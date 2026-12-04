@@ -1,3 +1,5 @@
-fn main() {
-    println!("{}", tv_core::APP_NAME);
+mod window;
+
+fn main() -> anyhow::Result<()> {
+    window::run()
 }

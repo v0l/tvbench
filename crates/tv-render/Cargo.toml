@@ -9,3 +9,11 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+tv-core = { path = "../tv-core" }
+wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12"] }
+glyphon = "0.12"
+bytemuck = { version = "1", features = ["derive"] }
+png = "0.18"
+pollster = "0.4"
+anyhow = "1"
+log = "0.4"

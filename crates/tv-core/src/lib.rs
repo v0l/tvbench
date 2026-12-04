@@ -1,3 +1,5 @@
+pub mod geom;
+
 pub const APP_NAME: &str = "tvbench";
 
 #[cfg(test)]

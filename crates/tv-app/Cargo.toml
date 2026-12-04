@@ -15,3 +15,7 @@ path = "src/main.rs"
 [dependencies]
 tv-core = { path = "../tv-core" }
 tv-render = { path = "../tv-render" }
+wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12"] }
+winit = "0.30"
+anyhow = "1"
+log = "0.4"

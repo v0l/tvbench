@@ -1,1 +1,11 @@
-pub const CRATE_NAME: &str = "tv-render";
+mod renderer;
+mod scene;
+pub mod showcase;
+mod text;
+
+pub mod image_out;
+
+pub use renderer::{FrameStats, Gpu, Quality, Renderer, SCENE_FORMAT};
+pub use scene::{Painter, TextAlign, TextStyle, TextureId};
+pub use text::{FONT_FAMILY, TextEngine, TextMetrics};
+pub use tv_core::geom::{Color, Rect};
