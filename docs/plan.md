@@ -74,4 +74,4 @@ S1 and S2 first. S3 needs S1 (or a desktop baseline). S4 follows S3. S5, S6 foll
 
 ## Issues
 
-Filled in below after filing.
+S1 #1923, S2 #1924, S3 #1925, S4 #1928, S5 #1930, S6 #1929, S7 #1931, S8 #1932, S9 #1933, S10 #1926, S11 #1934, S12 #1927, S13 #1935, S14 #1936, S15 #1937.
