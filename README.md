@@ -13,9 +13,31 @@ Not goals: torrent, debrid or pirated sources, ads, trackers or telemetry, any r
 
 ## Chosen platform
 
-A Linux kiosk image: Buildroot, the Raspberry Pi kernel, the cage Wayland kiosk compositor, a Rust launcher (egui, with Slint as the fallback) and libmpv for playback. Updates use RAUC with two root slots and the Pi firmware tryboot flag. The reasons and the sources are in `docs/analysis.md`. The slice plan is in `docs/plan.md`.
+A Linux kiosk image: Buildroot, the Raspberry Pi kernel, the cage Wayland kiosk compositor, a Rust launcher and libmpv for playback. Updates use RAUC with two root slots and the Pi firmware tryboot flag. The reasons and the sources are in `docs/analysis.md`. The slice plan is in `docs/plan.md`.
 
-Status: planning only. There is no product code yet, so the commands below are the planned interface and do not work until slices 1 and 2 land.
+The launcher is written in Rust on wgpu and winit (see `docs/architecture.md`). The image build and flashing scripts below are still planned and do not work yet.
+
+## Launcher layout
+
+- `crates/tv-core`: media model, provider traits, focus engine. No GPU code.
+- `crates/tv-render`: the wgpu 2D renderer. Windowed and offscreen share one code path.
+- `crates/tv-app`: the `tvbench` binary.
+- `crates/tv-providers`: Jellyfin, LocalFolder and the out of process provider adapter.
+- `docs/architecture.md`: stack choices and reasons.
+
+## Build and test the launcher
+
+```
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+Tests that draw use software Vulkan (lavapipe), so no GPU is needed:
+
+```
+export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json
+```
 
 ## Build and flash (planned)
 

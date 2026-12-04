@@ -1,0 +1,17 @@
+[package]
+name = "tv-app"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "tvbench"
+path = "src/main.rs"
+
+[dependencies]
+tv-core = { path = "../tv-core" }
+tv-render = { path = "../tv-render" }
