@@ -9,3 +9,11 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
+async-trait = "0.1"
+thiserror = "2"
+toml = "0.9"
+pollster = "0.4"
+
+[dev-dependencies]
+serde_json = "1"

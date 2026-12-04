@@ -1,13 +1,151 @@
+pub mod demo;
 pub mod geom;
+pub mod media;
+pub mod provider;
+pub mod provider_tests;
+pub mod registry;
 
 pub const APP_NAME: &str = "tvbench";
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::sync::Arc;
+
+    use super::demo::*;
+    use super::media::*;
+    use super::provider::*;
+    use super::provider_tests::*;
+    use super::registry::*;
+
+    pub fn demo_fixture(p: &str) -> Fixture {
+        Fixture {
+            search_query: "orchestra".into(),
+            search_hit_title: "Evening Orchestra".into(),
+            details: vec![
+                (MediaId::new(p, "movie-1"), MediaKind::Movie, false),
+                (MediaId::new(p, "show-1"), MediaKind::Show, true),
+                (MediaId::new(p, "show-1-s1"), MediaKind::Season, true),
+                (MediaId::new(p, "anime-1"), MediaKind::Anime, true),
+                (MediaId::new(p, "album-1"), MediaKind::Album, true),
+            ],
+            playable: MediaId::new(p, "movie-2"),
+            unplayable: Some(MediaId::new(p, "show-1")),
+            missing: MediaId::new(p, "nope"),
+            expect_kinds: vec![
+                MediaKind::Movie,
+                MediaKind::Show,
+                MediaKind::Anime,
+                MediaKind::Album,
+            ],
+        }
+    }
 
     #[test]
-    fn app_name_is_stable() {
-        assert_eq!(APP_NAME, "tvbench");
+    fn demo_passes_conformance() {
+        run_blocking(&Demo::new(), &demo_fixture("demo"));
+    }
+
+    #[test]
+    fn renamed_demo_passes_conformance() {
+        run_blocking(&Demo::with_id("demo2"), &demo_fixture("demo2"));
+    }
+
+    #[test]
+    fn anime_has_absolute_and_season_numbering() {
+        let d = Demo::new();
+        let p: &dyn Provider = &d;
+        let got = pollster::block_on(
+            p.details()
+                .unwrap()
+                .details(&Ctx::default(), &MediaId::new("demo", "anime-1")),
+        )
+        .unwrap();
+        assert_eq!(got.children.len(), 24);
+        let e14 = got
+            .children
+            .iter()
+            .find(|c| c.absolute_number == Some(14))
+            .unwrap();
+        assert_eq!(e14.season_number, Some(2));
+        assert_eq!(e14.episode_number, Some(2));
+        assert!(got.item.audio.contains(&AudioLang::Dub));
+    }
+
+    #[test]
+    fn config_rejects_inline_secrets_and_duplicates() {
+        let bad = "[[provider]]\nid='a'\ntype='jellyfin'\npassword='x'\n";
+        assert!(matches!(
+            Config::parse(bad),
+            Err(ConfigError::InlineSecret(_))
+        ));
+        let dup = "[[provider]]\nid='a'\ntype='demo'\n[[provider]]\nid='a'\ntype='demo'\n";
+        assert_eq!(
+            Config::parse(dup),
+            Err(ConfigError::DuplicateId("a".into()))
+        );
+    }
+
+    fn two_demo_registry() -> Registry {
+        let mut r = Registry::new();
+        r.register_type(
+            "demo",
+            Box::new(|c| Ok(Arc::new(Demo::with_id(&c.entry.id)) as Arc<dyn Provider>)),
+        );
+        let cfg = Config::parse(
+            "[[provider]]\nid='one'\ntype='demo'\nname='Living room'\n[[provider]]\nid='two'\ntype='demo'\nname='Study'\n[[provider]]\nid='off'\ntype='demo'\nenabled=false\n",
+        )
+        .unwrap();
+        let failures = r.build(&cfg, &MemoryCredentials::default());
+        assert!(failures.is_empty());
+        r
+    }
+
+    #[test]
+    fn registry_runs_two_instances_of_one_type() {
+        let r = two_demo_registry();
+        assert_eq!(r.providers().len(), 2);
+        assert!(r.get("off").is_none());
+    }
+
+    #[test]
+    fn merged_home_shares_continue_row_and_badges_items() {
+        let r = two_demo_registry();
+        let ctx = Ctx::default();
+        let rows = pollster::block_on(r.merged_rows(&ctx));
+        let cont: Vec<_> = rows
+            .iter()
+            .filter(|m| m.role == RowRole::ContinueWatching)
+            .collect();
+        assert_eq!(cont.len(), 1);
+        assert_eq!(cont[0].sources.len(), 2);
+        assert_eq!(rows[0].role, RowRole::ContinueWatching);
+        let items = pollster::block_on(r.row_items(&ctx, cont[0], 20)).unwrap();
+        assert!(items.iter().any(|i| i.badge == "Living room"));
+        assert!(items.iter().any(|i| i.badge == "Study"));
+        let movies: Vec<_> = rows
+            .iter()
+            .filter(|m| m.title.starts_with("Movies"))
+            .collect();
+        assert_eq!(movies.len(), 2);
+        assert!(movies[0].title.contains("on"));
+    }
+
+    #[test]
+    fn registry_round_trips_through_toml_without_secrets() {
+        let r = two_demo_registry();
+        let text = r.to_config().to_toml();
+        assert!(Config::parse(&text).is_ok());
+        assert!(!text.to_lowercase().contains("password"));
+    }
+
+    #[test]
+    fn unknown_type_is_reported_not_fatal() {
+        let mut r = Registry::new();
+        let cfg = Config::parse("[[provider]]\nid='x'\ntype='plex'\n").unwrap();
+        let failures = r.build(&cfg, &MemoryCredentials::default());
+        assert_eq!(
+            failures,
+            vec![("x".to_string(), ProviderError::Unsupported)]
+        );
     }
 }

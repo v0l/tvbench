@@ -1,0 +1,68 @@
+# Providers
+
+A provider is a source of media: a Jellyfin server, a folder on disk, a DLNA box. The launcher knows only the traits in `tv-core::provider`. Adding a provider means adding a module or crate that implements them and registers a factory. Nothing in `tv-render`, the focus engine or the screens changes.
+
+## Acceptance rule
+
+Providers are for services the user owns, and for free or licensed content. No torrent, debrid or pirated sources, ever. This is a project non goal and a pull request that adds one is closed.
+
+## Traits
+
+`Provider` is the identity: `id`, `display_name`, `icon`, `capabilities`, `auth_state`, `health`. It also hands out the capability objects, each optional:
+
+| Capability | Trait | What it gives |
+|---|---|---|
+| Browse | `Browse` | sections, home rows, paged items |
+| Search | `Search` | paged search results |
+| Details | `DetailsCap` | an item with children (seasons, episodes, tracks) and similar items |
+| Playable | `Playable` | one or more streams with audio, subtitle tracks, chapters and a resume position |
+| Progress | `Progress` | report position, set watched, set favourite |
+| Live | `Live` | channels and a programme guide |
+
+A provider that lacks a capability returns `None` from the accessor and the UI hides the matching action. The conformance suite checks that `capabilities()` and the accessors agree.
+
+## Media model
+
+`MediaKind` is Movie, Show, Season, Episode, Anime, Music, Album, Track, Photo, Channel, Collection or `Other(String)`. Anime is its own kind with absolute and per season numbering and sub or dub tags. Ids are `provider:id`, so two instances of one type never clash. Metadata is optional and typed. Artwork is a set of typed images (poster, backdrop, logo, thumb) with a url, a blurhash and a seed. An image with no url gets a generated placeholder from its seed.
+
+The UI renders by kind and capability: a movie card shows runtime, a show card the next episode, an anime card the episode count and sub or dub tags, an album card the track count. It never branches on a provider name.
+
+## Calls, cancellation and errors
+
+Every call is async and takes a `Ctx` with a request id, a timeout and a `CancelToken`. The app runs calls off the UI thread and cancels a call when the screen that asked for it goes away. Long lists page with an opaque cursor. Errors are typed: `Unauthorised`, `Offline`, `NotFound`, `RateLimited`, `Unsupported`, `Cancelled`, `Timeout`, `Other`. Every screen has a state for each.
+
+## Registry and configuration
+
+Providers are listed in a TOML file:
+
+```toml
+[[provider]]
+id = "living-room"
+type = "jellyfin"
+name = "Living room"
+url = "http://192.168.1.10:8096"
+credentials = "living-room"
+
+[[provider]]
+id = "films"
+type = "local_folder"
+path = "/media/films"
+```
+
+Several instances of one type can run. `credentials` is a reference into the credential store, never a secret: the parser refuses a `password`, `token`, `api_key`, `secret` or `access_token` key. Secrets live in the OS keychain on a desktop and in a 0600 file on the box.
+
+The Home screen merges rows from every enabled provider. Continue watching and Next up are one row across providers. Collection rows stay per provider and carry the provider name when more than one is active. Each card carries a source badge. The settings screen adds, removes, tests and reorders providers.
+
+## Extension without recompiling
+
+Three options were weighed.
+
+1. Rust crates compiled in, one feature flag per provider. Simple, fast, typed. Needs a rebuild to add one.
+2. Out of process providers speaking JSON over a Unix socket or HTTP. Any language, separate packages, a crash cannot take the launcher down. Costs a process and a protocol to keep stable.
+3. WASM components. Sandboxed and portable, but the component tooling and async story are still moving and a media provider needs network and file access anyway.
+
+Decision: (1) now, with the trait boundary shaped so (2) is a thin adapter, a `RemoteProvider` that translates each trait method to a protocol message. The protocol is written down in `docs/provider-protocol.md`. (3) is not planned. Building `RemoteProvider` is tracked as its own issue.
+
+## Conformance suite
+
+`tv-core::provider_tests::run_all` runs against any provider with a `Fixture`: identity and capability agreement, paging that matches one big page, search hit and miss, details of each kind, stream resolution, a progress round trip, error mapping and cancellation. Demo passes it offline in CI. Jellyfin and LocalFolder run the same suite.

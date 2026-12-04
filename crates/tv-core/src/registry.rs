@@ -1,0 +1,310 @@
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use serde::{Deserialize, Serialize};
+
+use crate::media::MediaItem;
+use crate::provider::*;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ProviderEntry {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    pub name: Option<String>,
+    pub url: Option<String>,
+    pub path: Option<String>,
+    pub credentials: Option<String>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Config {
+    #[serde(default, rename = "provider")]
+    pub providers: Vec<ProviderEntry>,
+}
+
+#[derive(Debug, thiserror::Error, PartialEq)]
+pub enum ConfigError {
+    #[error("config is not valid toml: {0}")]
+    Parse(String),
+    #[error("provider id {0} is used twice")]
+    DuplicateId(String),
+    #[error("provider id {0:?} is not allowed")]
+    BadId(String),
+    #[error("inline secret in field {0}: store credentials in the keychain, not the config")]
+    InlineSecret(String),
+}
+
+const SECRET_KEYS: [&str; 6] = [
+    "password",
+    "token",
+    "api_key",
+    "apikey",
+    "secret",
+    "access_token",
+];
+
+impl Config {
+    pub fn parse(text: &str) -> Result<Config, ConfigError> {
+        let raw: toml::Value =
+            toml::from_str(text).map_err(|e| ConfigError::Parse(e.to_string()))?;
+        if let Some(arr) = raw.get("provider").and_then(|p| p.as_array()) {
+            for p in arr {
+                if let Some(t) = p.as_table() {
+                    for k in t.keys() {
+                        if SECRET_KEYS.contains(&k.to_lowercase().as_str()) {
+                            return Err(ConfigError::InlineSecret(k.clone()));
+                        }
+                    }
+                }
+            }
+        }
+        let cfg: Config = toml::from_str(text).map_err(|e| ConfigError::Parse(e.to_string()))?;
+        let mut seen = Vec::new();
+        for p in &cfg.providers {
+            if p.id.is_empty() || p.id.contains(':') || p.id.contains(char::is_whitespace) {
+                return Err(ConfigError::BadId(p.id.clone()));
+            }
+            if seen.contains(&p.id) {
+                return Err(ConfigError::DuplicateId(p.id.clone()));
+            }
+            seen.push(p.id.clone());
+        }
+        Ok(cfg)
+    }
+
+    pub fn to_toml(&self) -> String {
+        toml::to_string_pretty(self).unwrap_or_default()
+    }
+}
+
+pub trait CredentialStore: Send + Sync {
+    fn get(&self, reference: &str) -> Option<String>;
+    fn set(&self, reference: &str, secret: &str) -> Result<(), String>;
+    fn remove(&self, reference: &str);
+}
+
+#[derive(Default)]
+pub struct MemoryCredentials(Mutex<HashMap<String, String>>);
+
+impl CredentialStore for MemoryCredentials {
+    fn get(&self, reference: &str) -> Option<String> {
+        self.0.lock().unwrap().get(reference).cloned()
+    }
+    fn set(&self, reference: &str, secret: &str) -> Result<(), String> {
+        self.0
+            .lock()
+            .unwrap()
+            .insert(reference.to_string(), secret.to_string());
+        Ok(())
+    }
+    fn remove(&self, reference: &str) {
+        self.0.lock().unwrap().remove(reference);
+    }
+}
+
+pub struct BuildContext<'a> {
+    pub entry: &'a ProviderEntry,
+    pub credentials: &'a dyn CredentialStore,
+}
+
+pub type Factory =
+    Box<dyn Fn(&BuildContext<'_>) -> Result<Arc<dyn Provider>, ProviderError> + Send + Sync>;
+
+#[derive(Default)]
+pub struct Registry {
+    factories: HashMap<String, Factory>,
+    instances: Vec<(ProviderEntry, Arc<dyn Provider>)>,
+}
+
+#[derive(Clone, Debug)]
+pub struct MergedRow {
+    pub key: String,
+    pub title: String,
+    pub role: RowRole,
+    pub sources: Vec<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct BadgedItem {
+    pub item: MediaItem,
+    pub badge: String,
+}
+
+impl Registry {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn register_type(&mut self, kind: &str, factory: Factory) {
+        self.factories.insert(kind.to_string(), factory);
+    }
+
+    pub fn has_type(&self, kind: &str) -> bool {
+        self.factories.contains_key(kind)
+    }
+
+    pub fn build(
+        &mut self,
+        cfg: &Config,
+        credentials: &dyn CredentialStore,
+    ) -> Vec<(String, ProviderError)> {
+        self.instances.clear();
+        let mut failures = Vec::new();
+        for entry in cfg.providers.iter().filter(|e| e.enabled) {
+            let Some(f) = self.factories.get(&entry.kind) else {
+                failures.push((entry.id.clone(), ProviderError::Unsupported));
+                continue;
+            };
+            match f(&BuildContext { entry, credentials }) {
+                Ok(p) => self.instances.push((entry.clone(), p)),
+                Err(e) => failures.push((entry.id.clone(), e)),
+            }
+        }
+        failures
+    }
+
+    pub fn add_instance(&mut self, entry: ProviderEntry, p: Arc<dyn Provider>) {
+        self.instances.push((entry, p));
+    }
+
+    pub fn move_instance(&mut self, id: &str, to: usize) {
+        if let Some(i) = self.instances.iter().position(|(e, _)| e.id == id) {
+            let item = self.instances.remove(i);
+            let to = to.min(self.instances.len());
+            self.instances.insert(to, item);
+        }
+    }
+
+    pub fn remove(&mut self, id: &str) {
+        self.instances.retain(|(e, _)| e.id != id);
+    }
+
+    pub fn providers(&self) -> Vec<Arc<dyn Provider>> {
+        self.instances.iter().map(|(_, p)| p.clone()).collect()
+    }
+
+    pub fn entries(&self) -> Vec<&ProviderEntry> {
+        self.instances.iter().map(|(e, _)| e).collect()
+    }
+
+    pub fn get(&self, id: &str) -> Option<Arc<dyn Provider>> {
+        self.instances
+            .iter()
+            .find(|(e, _)| e.id == id)
+            .map(|(_, p)| p.clone())
+    }
+
+    pub fn to_config(&self) -> Config {
+        Config {
+            providers: self.instances.iter().map(|(e, _)| e.clone()).collect(),
+        }
+    }
+
+    pub fn badge(&self, provider_id: &str) -> String {
+        self.instances
+            .iter()
+            .find(|(e, _)| e.id == provider_id)
+            .map(|(e, p)| {
+                e.name
+                    .clone()
+                    .unwrap_or_else(|| p.display_name().to_string())
+            })
+            .unwrap_or_else(|| provider_id.to_string())
+    }
+
+    pub async fn merged_rows(&self, ctx: &Ctx) -> Vec<MergedRow> {
+        let mut out: Vec<MergedRow> = Vec::new();
+        for (entry, p) in &self.instances {
+            let Some(b) = p.browse() else { continue };
+            let Ok(rows) = b.home_rows(ctx).await else {
+                continue;
+            };
+            for r in rows {
+                let shared = matches!(r.role, RowRole::ContinueWatching | RowRole::NextUp);
+                let key = if shared {
+                    format!("{:?}", r.role)
+                } else {
+                    format!("{}/{}", entry.id, r.id)
+                };
+                if let Some(m) = out.iter_mut().find(|m| m.key == key) {
+                    m.sources.push(format!("{}/{}", entry.id, r.id));
+                } else {
+                    let title = if shared || self.instances.len() == 1 {
+                        r.title.clone()
+                    } else {
+                        format!("{} on {}", r.title, self.badge(&entry.id))
+                    };
+                    out.push(MergedRow {
+                        key,
+                        title,
+                        role: r.role,
+                        sources: vec![format!("{}/{}", entry.id, r.id)],
+                    });
+                }
+            }
+        }
+        out.sort_by_key(|r| match r.role {
+            RowRole::ContinueWatching => 0,
+            RowRole::NextUp => 1,
+            RowRole::Latest => 2,
+            RowRole::Collection => 3,
+        });
+        out
+    }
+
+    pub async fn row_items(
+        &self,
+        ctx: &Ctx,
+        row: &MergedRow,
+        limit: usize,
+    ) -> ProviderResult<Vec<BadgedItem>> {
+        let mut out = Vec::new();
+        let mut last_err = None;
+        for src in &row.sources {
+            let Some((pid, rid)) = src.split_once('/') else {
+                continue;
+            };
+            let Some(p) = self.get(pid) else { continue };
+            let Some(b) = p.browse() else { continue };
+            match b.row_items(ctx, rid, PageRequest::first(limit)).await {
+                Ok(page) => {
+                    let badge = self.badge(pid);
+                    out.extend(page.items.into_iter().map(|item| BadgedItem {
+                        item,
+                        badge: badge.clone(),
+                    }));
+                }
+                Err(e) => last_err = Some(e),
+            }
+        }
+        if out.is_empty()
+            && let Some(e) = last_err
+        {
+            return Err(e);
+        }
+        out.truncate(limit);
+        Ok(out)
+    }
+
+    pub async fn search(&self, ctx: &Ctx, q: &str, limit: usize) -> Vec<BadgedItem> {
+        let mut out = Vec::new();
+        for (entry, p) in &self.instances {
+            let Some(s) = p.search() else { continue };
+            if let Ok(page) = s.search(ctx, q, PageRequest::first(limit)).await {
+                let badge = self.badge(&entry.id);
+                out.extend(page.items.into_iter().map(|item| BadgedItem {
+                    item,
+                    badge: badge.clone(),
+                }));
+            }
+        }
+        out
+    }
+}

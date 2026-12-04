@@ -1,0 +1,326 @@
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MediaKind {
+    Movie,
+    Show,
+    Season,
+    Episode,
+    Anime,
+    Music,
+    Album,
+    Track,
+    Photo,
+    Channel,
+    Collection,
+    Other(String),
+}
+
+impl MediaKind {
+    pub fn is_playable(&self) -> bool {
+        matches!(
+            self,
+            MediaKind::Movie
+                | MediaKind::Episode
+                | MediaKind::Track
+                | MediaKind::Channel
+                | MediaKind::Photo
+        )
+    }
+
+    pub fn has_children(&self) -> bool {
+        matches!(
+            self,
+            MediaKind::Show
+                | MediaKind::Season
+                | MediaKind::Anime
+                | MediaKind::Album
+                | MediaKind::Collection
+        )
+    }
+
+    pub fn is_poster_shaped(&self) -> bool {
+        !matches!(
+            self,
+            MediaKind::Episode | MediaKind::Channel | MediaKind::Photo | MediaKind::Track
+        )
+    }
+
+    pub fn label(&self) -> &str {
+        match self {
+            MediaKind::Movie => "Movie",
+            MediaKind::Show => "Show",
+            MediaKind::Season => "Season",
+            MediaKind::Episode => "Episode",
+            MediaKind::Anime => "Anime",
+            MediaKind::Music => "Music",
+            MediaKind::Album => "Album",
+            MediaKind::Track => "Track",
+            MediaKind::Photo => "Photo",
+            MediaKind::Channel => "Channel",
+            MediaKind::Collection => "Collection",
+            MediaKind::Other(s) => s,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct MediaId {
+    pub provider: String,
+    pub id: String,
+}
+
+impl MediaId {
+    pub fn new(provider: impl Into<String>, id: impl Into<String>) -> Self {
+        Self {
+            provider: provider.into(),
+            id: id.into(),
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        let (p, i) = s.split_once(':')?;
+        if p.is_empty() || i.is_empty() {
+            return None;
+        }
+        Some(Self::new(p, i))
+    }
+}
+
+impl fmt::Display for MediaId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}:{}", self.provider, self.id)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImageKind {
+    Poster,
+    Backdrop,
+    Logo,
+    Thumb,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Image {
+    pub kind: ImageKind,
+    pub url: Option<String>,
+    pub blurhash: Option<String>,
+    pub accent: Option<[u8; 3]>,
+    pub seed: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AudioLang {
+    Sub,
+    Dub,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MediaItem {
+    pub id: MediaId,
+    pub kind: MediaKind,
+    pub title: String,
+    pub subtitle: Option<String>,
+    pub overview: Option<String>,
+    pub year: Option<u16>,
+    pub runtime_secs: Option<u32>,
+    pub rating: Option<f32>,
+    pub content_rating: Option<String>,
+    pub language: Option<String>,
+    pub genres: Vec<String>,
+    pub cast: Vec<String>,
+    pub artwork: Vec<Image>,
+    pub parent: Option<MediaId>,
+    pub season_number: Option<u32>,
+    pub episode_number: Option<u32>,
+    pub absolute_number: Option<u32>,
+    pub child_count: Option<u32>,
+    pub audio: Vec<AudioLang>,
+    pub resume_secs: Option<u32>,
+    pub watched: bool,
+    pub favourite: bool,
+    pub next_up: Option<String>,
+}
+
+impl MediaItem {
+    pub fn new(id: MediaId, kind: MediaKind, title: impl Into<String>) -> Self {
+        Self {
+            id,
+            kind,
+            title: title.into(),
+            subtitle: None,
+            overview: None,
+            year: None,
+            runtime_secs: None,
+            rating: None,
+            content_rating: None,
+            language: None,
+            genres: Vec::new(),
+            cast: Vec::new(),
+            artwork: Vec::new(),
+            parent: None,
+            season_number: None,
+            episode_number: None,
+            absolute_number: None,
+            child_count: None,
+            audio: Vec::new(),
+            resume_secs: None,
+            watched: false,
+            favourite: false,
+            next_up: None,
+        }
+    }
+
+    pub fn image(&self, kind: ImageKind) -> Option<&Image> {
+        self.artwork.iter().find(|i| i.kind == kind)
+    }
+
+    pub fn progress(&self) -> Option<f32> {
+        let rt = self.runtime_secs? as f32;
+        let at = self.resume_secs? as f32;
+        if rt <= 0.0 {
+            return None;
+        }
+        Some((at / rt).clamp(0.0, 1.0))
+    }
+
+    pub fn art_seed(&self) -> u64 {
+        self.artwork
+            .first()
+            .map(|a| a.seed)
+            .unwrap_or_else(|| fnv(&self.id.to_string()))
+    }
+
+    pub fn meta_line(&self) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        if let Some(y) = self.year {
+            parts.push(y.to_string());
+        }
+        if let Some(r) = self.runtime_secs {
+            let m = r / 60;
+            if m >= 60 {
+                parts.push(format!("{} h {} min", m / 60, m % 60));
+            } else {
+                parts.push(format!("{m} min"));
+            }
+        }
+        if let Some(c) = &self.child_count {
+            match self.kind {
+                MediaKind::Show => parts.push(format!("{c} seasons")),
+                MediaKind::Anime => parts.push(format!("{c} episodes")),
+                MediaKind::Album => parts.push(format!("{c} tracks")),
+                _ => {}
+            }
+        }
+        if let Some(c) = &self.content_rating {
+            parts.push(c.clone());
+        }
+        if let Some(g) = self.genres.first() {
+            parts.push(g.clone());
+        }
+        parts.join("   ")
+    }
+}
+
+pub fn fnv(s: &str) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in s.bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AudioTrack {
+    pub id: String,
+    pub language: Option<String>,
+    pub title: Option<String>,
+    pub default: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SubtitleTrack {
+    pub id: String,
+    pub language: Option<String>,
+    pub title: Option<String>,
+    pub default: bool,
+    pub forced: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Chapter {
+    pub title: String,
+    pub start_secs: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Stream {
+    pub url: String,
+    pub headers: Vec<(String, String)>,
+    pub container: Option<String>,
+    pub audio: Vec<AudioTrack>,
+    pub subtitles: Vec<SubtitleTrack>,
+    pub chapters: Vec<Chapter>,
+    pub resume_secs: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Channel {
+    pub item: MediaItem,
+    pub number: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Programme {
+    pub channel: MediaId,
+    pub title: String,
+    pub start_secs: i64,
+    pub end_secs: i64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn media_id_round_trips() {
+        let id = MediaId::new("demo", "movie-1");
+        assert_eq!(MediaId::parse(&id.to_string()), Some(id));
+        assert_eq!(MediaId::parse("nocolon"), None);
+        assert_eq!(MediaId::parse(":x"), None);
+    }
+
+    #[test]
+    fn kind_serialises_with_other() {
+        let k = MediaKind::Other("podcast".into());
+        let s = serde_json::to_string(&k).unwrap();
+        assert_eq!(serde_json::from_str::<MediaKind>(&s).unwrap(), k);
+        assert_eq!(
+            serde_json::to_string(&MediaKind::Anime).unwrap(),
+            "\"anime\""
+        );
+    }
+
+    #[test]
+    fn progress_is_clamped() {
+        let mut m = MediaItem::new(MediaId::new("a", "b"), MediaKind::Movie, "x");
+        m.runtime_secs = Some(100);
+        m.resume_secs = Some(150);
+        assert_eq!(m.progress(), Some(1.0));
+    }
+
+    #[test]
+    fn meta_line_formats_runtime() {
+        let mut m = MediaItem::new(MediaId::new("a", "b"), MediaKind::Movie, "x");
+        m.year = Some(2020);
+        m.runtime_secs = Some(95 * 60);
+        assert_eq!(m.meta_line(), "2020   1 h 35 min");
+    }
+}
