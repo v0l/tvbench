@@ -251,7 +251,7 @@ impl Demo {
             let mut tr = MediaItem::new(
                 mid(&tid),
                 MediaKind::Track,
-                format!("{}", TRACK_TITLES[t as usize - 1]),
+                TRACK_TITLES[t as usize - 1].to_string(),
             );
             tr.parent = Some(mid("album-1"));
             tr.episode_number = Some(t);

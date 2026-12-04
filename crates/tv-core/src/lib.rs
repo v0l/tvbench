@@ -1,6 +1,8 @@
 pub mod demo;
+pub mod focus;
 pub mod geom;
 pub mod media;
+pub mod motion;
 pub mod provider;
 pub mod provider_tests;
 pub mod registry;
