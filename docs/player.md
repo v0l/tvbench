@@ -1,0 +1,66 @@
+# Player
+
+tvbench plays video through `lumina-video-core`, the egui free half of our own lumina-video crate (checked out at `~/git/lumina-video`, branch `tvbench-direct-texture`, depended on by path from `crates/tv-app`). `cargo tree -i egui` finds nothing in the tvbench tree. mpv is still the default `Player` until the overlay lands.
+
+## How a frame reaches our texture
+
+1. GStreamer decodes (`uridecodebin3`, VA-API where present) and hands frames to an appsink.
+2. `lumina_video_core::gpu_video::VideoRenderer` is created on tv-render's own `wgpu::Device`. `import_frame` turns a decoded frame into plane textures on that device: a DMABuf import into Vulkan when the decoder gives one (zero copy), otherwise an upload of the CPU frame.
+3. `draw_placed` draws the frame as a textured quad with the YUV to RGB conversion in lumina's WGSL, honouring fit, fill and stretch (fill crops the texture, so it never leaves the viewport).
+4. `tv-app/src/lumina_player.rs` (`LuminaPlayer`) wraps this behind the `Player` trait. The scene pass draws the video first, the UI is drawn over it.
+
+No egui type appears anywhere on this path.
+
+## What the backend gives, per feature
+
+| Feature | Route | State |
+|---|---|---|
+| Play, pause, seek, volume, mute | `CorePlayer` | verified on lavapipe |
+| Audio track list and selection | GStreamer stream collection and `select-streams` | verified (two track mkv) |
+| Embedded text subtitles | text pad into an appsink, cues stored per stream | verified, filtered by selected track |
+| External SRT and VTT | `lumina_video_core::subtitles` | existing parser |
+| Image subtitles (PGS, VOBSUB) | listed as bitmap, not selectable | ask the provider to burn them in |
+| Chapters | GStreamer TOC | verified (two chapters with titles) |
+| HLS and DASH variants | master playlist parsed, selection pins min and max bitrate on the adaptive demuxer | verified with a generated HLS master over loopback |
+| Jellyfin quality | provider side (transcode profiles), not the backend | not started |
+| Speed | flush seek with a rate, scheduler clock scaled | verified |
+| Aspect | `place_video` | verified by pixel readback |
+| Audio sink | `linux_video::set_audio_sink`, default alsasink | verified with a fakesink |
+
+## Platforms
+
+| Platform | Decode | Texture handoff | Tested |
+|---|---|---|---|
+| Linux desktop | GStreamer, VA-API | DMABuf to Vulkan, CPU upload fallback | this machine, CPU path on lavapipe |
+| Raspberry Pi 5 | GStreamer, v4l2 stateless HEVC | DMABuf to V3DV | not verified |
+| macOS | VideoToolbox | IOSurface import exists in core | track and variant methods not implemented, untested |
+| Windows | Media Foundation | D3D11 shared handle, behind a feature | untested |
+| Android | ExoPlayer | AHardwareBuffer | untested |
+
+Track, subtitle, variant and speed methods default to an error on backends that do not implement them, so the other platforms still compile and play.
+
+## HDR and passthrough
+
+The renderer converts BT.601 and BT.709 video range and full range YUV to an 8 bit SDR target. There is no HDR output and no audio passthrough, so the UI must not show an HDR badge.
+
+## Pi 5 checks (unverified, run on the box)
+
+```sh
+gst-inspect-1.0 | grep -i "v4l2slh265dec\|v4l2slh264dec"
+gst-launch-1.0 filesrc location=movie.mkv ! matroskademux ! h265parse ! v4l2slh265dec ! fakesink -v
+vulkaninfo --summary | grep -i "deviceName\|apiVersion"
+vulkaninfo | grep -i "VK_EXT_external_memory_dma_buf\|VK_EXT_image_drm_format_modifier"
+GST_DEBUG=gstvideodecoder:4 tvbench 2>&1 | grep -i dmabuf
+```
+
+The last line shows whether frames arrive as DMABuf. Record the result here once run.
+
+## Tests
+
+- `lumina-video-core/tests/gpu_video.rs`: a generated video decoded into a texture on lavapipe, pixel read back.
+- `lumina-video-core/tests/media_info.rs`: tracks, chapters, subtitle cues, audio selection and speed on a generated mkv.
+- `lumina-video-core/tests/hls_variants.rs`: variants from a generated HLS master.
+- `tv-app/tests/lumina_player.rs`: `LuminaPlayer` playing the same file, resume offset, failure on a missing file, draw modes by pixel.
+- `tv-app/src/playback.rs`: widened trait and session state with the fake backend.
+
+Run them with `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`.

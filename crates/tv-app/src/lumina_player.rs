@@ -1,0 +1,363 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use lumina_video_core::gpu_video::{ColorParams, VideoRenderer, VideoTexture};
+use lumina_video_core::media_info::{AspectMode, MediaInfo, SubtitleKind};
+use lumina_video_core::player::CorePlayer;
+use lumina_video_core::video::VideoState;
+use tv_render::Gpu;
+
+use crate::player::{Aspect, ChapterMark, Player, PlayerEvent, QualityVariant, Track};
+
+pub struct LuminaPlayer {
+    gpu: Arc<Gpu>,
+    renderer: VideoRenderer,
+    core: Option<CorePlayer>,
+    texture: Option<VideoTexture>,
+    last_info: Option<MediaInfo>,
+    last_position_ms: i64,
+    last_duration_ms: i64,
+    last_paused: Option<bool>,
+    last_buffering: i32,
+    ended: bool,
+    announced_ready: bool,
+    pending_start: u32,
+    aspect: AspectMode,
+    pixel_aspect: f32,
+    volume: u32,
+    muted: bool,
+}
+
+fn to_tracks(info: &MediaInfo) -> Vec<Track> {
+    let mut out = Vec::new();
+    for t in &info.audio_tracks {
+        let mut track = Track::new(t.index as i64, "audio");
+        track.lang = t.language.clone();
+        track.title = t.title.clone();
+        track.codec = t.codec.clone();
+        track.channels = t.channels;
+        track.default = t.default;
+        track.selected = info.selected_audio == Some(t.index);
+        out.push(track);
+    }
+    for t in &info.subtitle_tracks {
+        if t.kind == SubtitleKind::Bitmap {
+            continue;
+        }
+        let mut track = Track::new(t.index as i64, "sub");
+        track.lang = t.language.clone();
+        track.title = t.title.clone();
+        track.codec = t.codec.clone();
+        track.default = t.default;
+        track.forced = t.forced;
+        track.sdh = t.sdh;
+        track.selected = info.selected_subtitle == Some(t.index);
+        out.push(track);
+    }
+    out
+}
+
+fn to_mode(aspect: Aspect) -> AspectMode {
+    match aspect {
+        Aspect::Fit => AspectMode::Fit,
+        Aspect::Fill => AspectMode::Fill,
+        Aspect::Stretch => AspectMode::Stretch,
+    }
+}
+
+impl LuminaPlayer {
+    pub fn new(gpu: Arc<Gpu>, target_format: wgpu::TextureFormat) -> LuminaPlayer {
+        let renderer = VideoRenderer::new(&gpu.device, target_format);
+        LuminaPlayer {
+            gpu,
+            renderer,
+            core: None,
+            texture: None,
+            last_info: None,
+            last_position_ms: -1,
+            last_duration_ms: -1,
+            last_paused: None,
+            last_buffering: -1,
+            ended: false,
+            announced_ready: false,
+            pending_start: 0,
+            aspect: AspectMode::Fit,
+            pixel_aspect: 1.0,
+            volume: 100,
+            muted: false,
+        }
+    }
+
+    pub fn has_frame(&self) -> bool {
+        self.texture.is_some()
+    }
+
+    pub fn frame_size(&self) -> Option<(u32, u32)> {
+        self.texture.as_ref().map(|t| t.dimensions())
+    }
+
+    pub fn is_zero_copy(&self) -> bool {
+        self.texture.as_ref().is_some_and(|t| t.is_zero_copy())
+    }
+
+    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, width: f32, height: f32) {
+        let Some(texture) = &self.texture else { return };
+        self.renderer.draw_placed(
+            &self.gpu.queue,
+            pass,
+            texture,
+            ColorParams {
+                bt601: texture.dimensions().1 < 720,
+                ..ColorParams::default()
+            },
+            self.aspect,
+            self.pixel_aspect,
+            width,
+            height,
+        );
+    }
+
+    pub fn pull_frame(&mut self) {
+        let Some(core) = self.core.as_mut() else {
+            return;
+        };
+        let mut newest = None;
+        while let Some(frame) = core.poll_frame() {
+            newest = Some(frame);
+            if core.is_queue_empty() {
+                break;
+            }
+        }
+        if let Some(frame) = newest {
+            match self.renderer.import_frame(
+                &self.gpu.device,
+                &self.gpu.queue,
+                &frame.frame,
+                self.texture.take(),
+            ) {
+                Ok(t) => self.texture = Some(t),
+                Err(e) => log::warn!("video frame import failed: {e}"),
+            }
+        }
+    }
+
+    pub fn embedded_subtitle_text(&self, position_secs: f64) -> Option<String> {
+        self.core
+            .as_ref()
+            .and_then(|c| c.embedded_subtitle_at(Duration::from_secs_f64(position_secs.max(0.0))))
+    }
+}
+
+impl Player for LuminaPlayer {
+    fn start(&mut self, url: &str, start_secs: u32) -> Result<(), String> {
+        self.stop();
+        let url = if url.contains("://") {
+            url.to_string()
+        } else {
+            format!("file://{url}")
+        };
+        let mut core = CorePlayer::new(url);
+        core.init_decoder();
+        core.set_volume(self.volume);
+        core.set_muted(self.muted);
+        self.core = Some(core);
+        self.texture = None;
+        self.last_info = None;
+        self.last_position_ms = -1;
+        self.last_duration_ms = -1;
+        self.last_paused = None;
+        self.last_buffering = -1;
+        self.ended = false;
+        self.announced_ready = false;
+        self.pending_start = start_secs;
+        Ok(())
+    }
+
+    fn toggle_pause(&mut self) {
+        if let Some(core) = self.core.as_mut() {
+            if core.is_playback_requested() {
+                core.pause();
+            } else {
+                core.play();
+            }
+        }
+    }
+
+    fn seek(&mut self, delta_secs: f64) {
+        let Some(core) = self.core.as_ref() else {
+            return;
+        };
+        let target = (core.position().as_secs_f64() + delta_secs).max(0.0);
+        self.seek_to(target);
+    }
+
+    fn seek_to(&mut self, secs: f64) {
+        if let Some(core) = self.core.as_mut() {
+            let mut target = secs.max(0.0);
+            if let Some(d) = core.duration() {
+                target = target.min((d.as_secs_f64() - 0.5).max(0.0));
+            }
+            core.seek(Duration::from_secs_f64(target));
+        }
+    }
+
+    fn set_audio(&mut self, id: i64) {
+        if let Some(core) = self.core.as_mut() {
+            core.select_audio_track(id as u32);
+        }
+    }
+
+    fn set_subtitle(&mut self, id: Option<i64>) {
+        if let Some(core) = self.core.as_mut() {
+            core.select_subtitle_track(id.map(|i| i as u32));
+        }
+    }
+
+    fn set_volume(&mut self, percent: u32) {
+        self.volume = percent.min(100);
+        if let Some(core) = self.core.as_mut() {
+            core.set_volume(self.volume);
+        }
+    }
+
+    fn set_muted(&mut self, muted: bool) {
+        self.muted = muted;
+        if let Some(core) = self.core.as_mut() {
+            core.set_muted(muted);
+        }
+    }
+
+    fn set_speed(&mut self, speed: f32) {
+        if let Some(core) = self.core.as_mut() {
+            core.set_speed(speed);
+        }
+    }
+
+    fn set_aspect(&mut self, aspect: Aspect) {
+        self.aspect = to_mode(aspect);
+    }
+
+    fn set_variant(&mut self, index: Option<u32>) {
+        if let Some(core) = self.core.as_mut() {
+            core.select_variant(index);
+        }
+    }
+
+    fn embedded_subtitle(&self, position_secs: f64) -> Option<String> {
+        self.embedded_subtitle_text(position_secs)
+    }
+
+    fn stop(&mut self) {
+        self.core = None;
+        self.texture = None;
+    }
+
+    fn poll(&mut self) -> Vec<PlayerEvent> {
+        let mut out = Vec::new();
+        let Some(core) = self.core.as_mut() else {
+            return out;
+        };
+        if !core.is_initialized() {
+            core.check_init_complete();
+            if !core.is_initialized() {
+                return out;
+            }
+        }
+        if let VideoState::Error(e) = core.state() {
+            let msg = e.to_string();
+            self.core = None;
+            out.push(PlayerEvent::Failed(msg));
+            return out;
+        }
+        if !self.announced_ready {
+            self.announced_ready = true;
+            let start = self.pending_start;
+            if start > 0 {
+                core.seek(Duration::from_secs(start as u64));
+            }
+            core.play();
+        }
+        self.pull_frame();
+        let Some(core) = self.core.as_mut() else {
+            return out;
+        };
+
+        let duration = core
+            .duration()
+            .or_else(|| core.metadata().and_then(|m| m.duration));
+        if let Some(d) = duration {
+            let ms = (d.as_secs_f64() * 1000.0) as i64;
+            if ms != self.last_duration_ms {
+                self.last_duration_ms = ms;
+                out.push(PlayerEvent::Duration(d.as_secs_f64()));
+            }
+        }
+        if let Some(meta) = core.metadata() {
+            self.pixel_aspect = meta.pixel_aspect_ratio;
+        }
+        let pos = core.position().as_secs_f64();
+        let pos_ms = (pos * 1000.0) as i64;
+        if pos_ms != self.last_position_ms && (core.is_playing() || self.last_position_ms < 0) {
+            self.last_position_ms = pos_ms;
+            out.push(PlayerEvent::Position(pos));
+        }
+        let paused = !core.is_playback_requested();
+        if self.last_paused != Some(paused) {
+            self.last_paused = Some(paused);
+            out.push(PlayerEvent::Paused(paused));
+        }
+        let buffering = core.buffering_percent();
+        if buffering != self.last_buffering {
+            self.last_buffering = buffering;
+            out.push(PlayerEvent::Buffering(buffering));
+        }
+        let info = core.media_info();
+        if self.last_info.as_ref() != Some(&info) {
+            let previous = self.last_info.replace(info.clone());
+            let tracks = to_tracks(&info);
+            if previous.as_ref().map(to_tracks).as_ref() != Some(&tracks) {
+                out.push(PlayerEvent::Tracks(tracks));
+            }
+            if previous.as_ref().map(|p| &p.chapters) != Some(&info.chapters) {
+                out.push(PlayerEvent::Chapters(
+                    info.chapters
+                        .iter()
+                        .map(|c| ChapterMark {
+                            start_secs: c.start.as_secs_f64(),
+                            title: c.title.clone(),
+                        })
+                        .collect(),
+                ));
+            }
+            if previous.as_ref().map(|p| (&p.variants, p.selected_variant))
+                != Some((&info.variants, info.selected_variant))
+            {
+                out.push(PlayerEvent::Variants(
+                    info.variants
+                        .iter()
+                        .map(|v| QualityVariant {
+                            index: v.index,
+                            bitrate: v.bitrate,
+                            width: v.width,
+                            height: v.height,
+                        })
+                        .collect(),
+                    info.selected_variant,
+                ));
+            }
+        }
+        if !self.ended
+            && (core.is_eos() && core.is_queue_empty() || *core.state() == VideoState::Ended)
+        {
+            self.ended = true;
+            out.push(PlayerEvent::Ended { finished: true });
+            self.core = None;
+            self.texture = None;
+        }
+        out
+    }
+
+    fn is_running(&self) -> bool {
+        self.core.is_some()
+    }
+}

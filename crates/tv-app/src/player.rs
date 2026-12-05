@@ -14,6 +14,50 @@ pub struct Track {
     pub lang: Option<String>,
     pub title: Option<String>,
     pub selected: bool,
+    pub codec: Option<String>,
+    pub channels: Option<u32>,
+    pub default: bool,
+    pub forced: bool,
+    pub sdh: bool,
+}
+
+impl Track {
+    pub fn new(id: i64, kind: &str) -> Track {
+        Track {
+            id,
+            kind: kind.to_string(),
+            lang: None,
+            title: None,
+            selected: false,
+            codec: None,
+            channels: None,
+            default: false,
+            forced: false,
+            sdh: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChapterMark {
+    pub start_secs: f64,
+    pub title: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct QualityVariant {
+    pub index: u32,
+    pub bitrate: u64,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Aspect {
+    #[default]
+    Fit,
+    Fill,
+    Stretch,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -22,6 +66,9 @@ pub enum PlayerEvent {
     Duration(f64),
     Paused(bool),
     Tracks(Vec<Track>),
+    Chapters(Vec<ChapterMark>),
+    Variants(Vec<QualityVariant>, Option<u32>),
+    Buffering(i32),
     Ended { finished: bool },
     Exited,
     Failed(String),
@@ -36,6 +83,15 @@ pub trait Player {
     fn stop(&mut self);
     fn poll(&mut self) -> Vec<PlayerEvent>;
     fn is_running(&self) -> bool;
+    fn seek_to(&mut self, _secs: f64) {}
+    fn set_volume(&mut self, _percent: u32) {}
+    fn set_muted(&mut self, _muted: bool) {}
+    fn set_speed(&mut self, _speed: f32) {}
+    fn set_aspect(&mut self, _aspect: Aspect) {}
+    fn set_variant(&mut self, _index: Option<u32>) {}
+    fn embedded_subtitle(&self, _position_secs: f64) -> Option<String> {
+        None
+    }
 }
 
 pub const INPUT_CONF: &str = "LEFT seek -10\nRIGHT seek 10\nUP cycle audio\nDOWN cycle sub\nENTER cycle pause\nSPACE cycle pause\nESC quit\nBS quit\nq quit\n";
@@ -171,6 +227,11 @@ impl MpvIpc {
                         lang: t["lang"].as_str().map(str::to_string),
                         title: t["title"].as_str().map(str::to_string),
                         selected: t["selected"].as_bool().unwrap_or(false),
+                        codec: t["codec"].as_str().map(str::to_string),
+                        channels: t["demux-channel-count"].as_u64().map(|c| c as u32),
+                        default: t["default"].as_bool().unwrap_or(false),
+                        forced: t["forced"].as_bool().unwrap_or(false),
+                        sdh: false,
                     })
                     .collect()
             })
@@ -354,6 +415,24 @@ impl Player for SharedFake {
     fn is_running(&self) -> bool {
         self.0.lock().unwrap().is_running()
     }
+    fn seek_to(&mut self, secs: f64) {
+        self.0.lock().unwrap().seek_to(secs)
+    }
+    fn set_volume(&mut self, percent: u32) {
+        self.0.lock().unwrap().set_volume(percent)
+    }
+    fn set_muted(&mut self, muted: bool) {
+        self.0.lock().unwrap().set_muted(muted)
+    }
+    fn set_speed(&mut self, speed: f32) {
+        self.0.lock().unwrap().set_speed(speed)
+    }
+    fn set_aspect(&mut self, aspect: Aspect) {
+        self.0.lock().unwrap().set_aspect(aspect)
+    }
+    fn set_variant(&mut self, index: Option<u32>) {
+        self.0.lock().unwrap().set_variant(index)
+    }
 }
 
 impl Player for FakePlayer {
@@ -392,6 +471,24 @@ impl Player for FakePlayer {
     }
     fn is_running(&self) -> bool {
         self.running
+    }
+    fn seek_to(&mut self, secs: f64) {
+        self.actions.push(format!("seek_to {secs}"));
+    }
+    fn set_volume(&mut self, percent: u32) {
+        self.actions.push(format!("volume {percent}"));
+    }
+    fn set_muted(&mut self, muted: bool) {
+        self.actions.push(format!("muted {muted}"));
+    }
+    fn set_speed(&mut self, speed: f32) {
+        self.actions.push(format!("speed {speed}"));
+    }
+    fn set_aspect(&mut self, aspect: Aspect) {
+        self.actions.push(format!("aspect {aspect:?}"));
+    }
+    fn set_variant(&mut self, index: Option<u32>) {
+        self.actions.push(format!("variant {index:?}"));
     }
 }
 

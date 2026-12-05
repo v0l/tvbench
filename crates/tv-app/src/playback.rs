@@ -22,6 +22,10 @@ pub struct Session {
     pub phase: Phase,
     pub audio: Vec<Track>,
     pub subs: Vec<Track>,
+    pub chapters: Vec<crate::player::ChapterMark>,
+    pub variants: Vec<crate::player::QualityVariant>,
+    pub selected_variant: Option<u32>,
+    pub buffering: i32,
     pub last_report: f64,
 }
 
@@ -93,6 +97,10 @@ impl Playback {
             phase: Phase::Starting,
             audio: Vec::new(),
             subs: Vec::new(),
+            chapters: Vec::new(),
+            variants: Vec::new(),
+            selected_variant: None,
+            buffering: 100,
             last_report: 0.0,
         });
         self.pending = Some(data.play_job(id.clone()));
@@ -175,6 +183,12 @@ impl Playback {
                         s.audio = t.iter().filter(|x| x.kind == "audio").cloned().collect();
                         s.subs = t.iter().filter(|x| x.kind == "sub").cloned().collect();
                     }
+                    PlayerEvent::Chapters(c) => s.chapters = c,
+                    PlayerEvent::Variants(v, selected) => {
+                        s.variants = v;
+                        s.selected_variant = selected;
+                    }
+                    PlayerEvent::Buffering(p) => s.buffering = p,
                     PlayerEvent::Ended { finished } => ended = Some(finished),
                     PlayerEvent::Exited => {
                         if ended.is_none() {
@@ -262,6 +276,69 @@ mod tests {
             std::thread::sleep(Duration::from_millis(2));
         }
         pb.tick(d);
+    }
+
+    #[test]
+    fn chapters_variants_and_buffering_reach_the_session() {
+        use crate::player::{ChapterMark, QualityVariant};
+        let d = data();
+        let mut pb = Playback::with_fake();
+        pb.play(&d, &MediaId::new("demo", "movie-1"));
+        until_started(&mut pb, &d);
+        pb.push_event(PlayerEvent::Chapters(vec![
+            ChapterMark {
+                start_secs: 0.0,
+                title: Some("Opening".into()),
+            },
+            ChapterMark {
+                start_secs: 600.0,
+                title: None,
+            },
+        ]));
+        pb.push_event(PlayerEvent::Variants(
+            vec![QualityVariant {
+                index: 0,
+                bitrate: 8_000_000,
+                width: Some(1920),
+                height: Some(1080),
+            }],
+            Some(0),
+        ));
+        pb.push_event(PlayerEvent::Buffering(37));
+        pb.tick(&d);
+        let s = pb.session.as_ref().unwrap();
+        assert_eq!(s.chapters.len(), 2);
+        assert_eq!(s.chapters[0].title.as_deref(), Some("Opening"));
+        assert_eq!(s.variants[0].height, Some(1080));
+        assert_eq!(s.selected_variant, Some(0));
+        assert_eq!(s.buffering, 37);
+    }
+
+    #[test]
+    fn the_widened_player_controls_reach_the_backend() {
+        use crate::player::Aspect;
+        let d = data();
+        let mut pb = Playback::with_fake();
+        pb.play(&d, &MediaId::new("demo", "movie-1"));
+        until_started(&mut pb, &d);
+        pb.player.seek_to(120.0);
+        pb.player.set_volume(35);
+        pb.player.set_muted(true);
+        pb.player.set_speed(1.5);
+        pb.player.set_aspect(Aspect::Fill);
+        pb.player.set_variant(Some(2));
+        let actions = pb.fake.as_ref().unwrap().lock().unwrap().actions.clone();
+        assert_eq!(
+            actions,
+            [
+                "seek_to 120",
+                "volume 35",
+                "muted true",
+                "speed 1.5",
+                "aspect Fill",
+                "variant Some(2)"
+            ]
+        );
     }
 
     #[test]

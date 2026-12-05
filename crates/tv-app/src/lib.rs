@@ -6,6 +6,7 @@ pub mod home_load;
 pub mod images;
 pub mod jobs;
 pub mod layout;
+pub mod lumina_player;
 pub mod osk;
 pub mod playback;
 pub mod player;
