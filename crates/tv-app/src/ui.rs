@@ -1,15 +1,364 @@
+use std::collections::HashMap;
+
+use tv_core::focus::{Focus, FocusGrid};
 use tv_core::geom::{Color, Rect};
 use tv_core::media::{MediaItem, MediaKind};
+use tv_core::motion::{self, Crossfade, Spring, curve, spring_cfg, time};
 use tv_render::{Painter, TextAlign, TextStyle};
 
 use crate::art;
-use crate::stage::{Stage, has_poster, poster_seed};
+use crate::stage::{Stage, backdrop_seed, has_poster, poster_seed};
 
 pub const INK: Color = Color::new(0.043, 0.063, 0.086, 1.0);
 pub const PAPER: Color = Color::new(0.953, 0.933, 0.902, 1.0);
+pub const W: f32 = 1920.0;
+pub const H: f32 = 1080.0;
+pub const TABS: [&str; 6] = ["Search", "Home", "Movies", "Shows", "Library", "Settings"];
 
 pub fn paper(a: f32) -> Color {
     PAPER.alpha(a)
+}
+
+#[derive(Default)]
+pub struct FocusAnim {
+    springs: HashMap<(usize, usize), Spring>,
+    shine: HashMap<(usize, usize), f32>,
+}
+
+impl FocusAnim {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn sync(&mut self, grid: &FocusGrid, snap: bool) {
+        let f = grid.focus();
+        for r in 0..grid.row_count() {
+            for c in 0..grid.rows()[r].len {
+                let on = r == f.row && c == f.col;
+                let s = self
+                    .springs
+                    .entry((r, c))
+                    .or_insert_with(|| Spring::new(0.0, spring_cfg::FOCUS_SCALE));
+                s.set_target(if on { 1.0 } else { 0.0 });
+                if snap {
+                    s.snap(if on { 1.0 } else { 0.0 });
+                }
+            }
+        }
+    }
+
+    pub fn moved_to(&mut self, f: Focus) {
+        self.shine.insert((f.row, f.col), 0.0);
+    }
+
+    pub fn step(&mut self, dt: f32, reduced: bool) {
+        for s in self.springs.values_mut() {
+            if reduced {
+                let tgt = s.target;
+                s.snap(tgt);
+            } else {
+                s.step(dt);
+            }
+        }
+        for v in self.shine.values_mut() {
+            *v += dt;
+        }
+        self.shine.retain(|_, v| *v < time::SHINE + 0.5);
+    }
+
+    pub fn amt(&self, r: usize, c: usize) -> f32 {
+        self.springs.get(&(r, c)).map(|s| s.value).unwrap_or(0.0)
+    }
+
+    pub fn shine_at(&self, r: usize, c: usize, reduced: bool) -> Option<f32> {
+        if reduced {
+            return None;
+        }
+        let e = *self.shine.get(&(r, c))?;
+        let d = time::SHINE;
+        if e < 0.12 || e > d + 0.12 {
+            return None;
+        }
+        Some(curve::SCREEN.at(((e - 0.12) / d).clamp(0.0, 1.0)))
+    }
+
+    pub fn look(&self, r: usize, c: usize, reduced: bool, drift: (f32, f32)) -> CardLook {
+        let mut l = CardLook::new(self.amt(r, c));
+        l.shine = self.shine_at(r, c, reduced);
+        l.drift = drift;
+        l
+    }
+}
+
+#[derive(Default)]
+pub struct Backdrop {
+    pub cross: Crossfade,
+    last: Option<u64>,
+}
+
+impl Backdrop {
+    pub fn show(&mut self, st: &mut Stage, item: &MediaItem, reduced: bool) {
+        st.backdrop_for(item);
+        let seed = backdrop_seed(item);
+        if self.last != Some(seed) {
+            self.last = Some(seed);
+            self.cross.show(seed, reduced);
+        }
+    }
+
+    pub fn step(&mut self, dt: f32) {
+        self.cross.step(dt);
+    }
+
+    pub fn paint(&self, st: &mut Stage, p: &mut Painter, rect: Rect, drift: (f32, f32)) -> Color {
+        let mix = self.cross.mix();
+        let mut accent = Color::new(0.5, 0.6, 0.9, 1.0);
+        p.fill(rect, 0.0, INK);
+        p.push_clip(rect);
+        p.push_scale_about(rect.x + rect.w * 0.5, rect.y + rect.h * 0.5, 1.07);
+        p.push_translate(drift.0, drift.1);
+        let full = Rect::new(0.0, 0.0, 1.0, 1.0);
+        match (self.cross.from, self.cross.to) {
+            (Some(f), Some(t)) => {
+                if let Some((tex, fa)) = st.backdrop_by_seed(f) {
+                    p.image(tex, rect, 0.0, full, Color::WHITE);
+                    accent = fa;
+                }
+                if let Some((tex, ta)) = st.backdrop_by_seed(t) {
+                    p.image(tex, rect, 0.0, full, Color::WHITE.alpha(mix));
+                    accent = accent.mix(ta, mix);
+                }
+            }
+            (_, Some(t)) => {
+                if let Some((tex, a)) = st.backdrop_by_seed(t) {
+                    p.image(tex, rect, 0.0, full, Color::WHITE);
+                    accent = a;
+                }
+            }
+            _ => {}
+        }
+        p.pop_transform();
+        p.pop_transform();
+        p.pop_clip();
+        accent
+    }
+}
+
+pub fn drift_for(t: f32, reduced: bool) -> (f32, f32) {
+    if reduced {
+        (0.0, 0.0)
+    } else {
+        motion::slow_drift(t, 38.0, 16.0)
+    }
+}
+
+pub fn glass(p: &mut Painter, rect: Rect, radius: f32, dark: f32) {
+    p.blurred_backdrop(rect, radius, 1.0);
+    p.fill(rect, radius, INK.alpha(dark));
+    p.fill(rect, radius, paper(0.055));
+    p.ring(rect, radius, 1.5, paper(0.16));
+}
+
+pub fn blur_ramp(p: &mut Painter, rect: Rect, bands: usize) {
+    let bh = rect.h / bands as f32;
+    for i in 0..bands {
+        let t = (i + 1) as f32 / bands as f32;
+        let a = t * t * (3.0 - 2.0 * t);
+        p.blurred_backdrop(
+            Rect::new(rect.x, rect.y + bh * i as f32, rect.w, bh + 0.5),
+            0.0,
+            a,
+        );
+    }
+}
+
+pub fn tab_bar(
+    st: &mut Stage,
+    p: &mut Painter,
+    anim: &FocusAnim,
+    focus_row: Option<usize>,
+    x: f32,
+    y: f32,
+    selected: usize,
+) {
+    let pill_h = 80.0;
+    let mut cx = x;
+    for (i, name) in TABS.iter().enumerate() {
+        let style = TextStyle::new(30.0, 700, paper(0.86));
+        let tw = st.r.measure_text(name, &style).width;
+        let w = tw + 64.0;
+        let rect = Rect::new(cx, y, w, pill_h);
+        let f = focus_row
+            .map(|r| anim.amt(r, i))
+            .unwrap_or(0.0)
+            .clamp(0.0, 1.0);
+        let ty = rect.y + (pill_h - 30.0 * 1.25) * 0.5;
+        if f > 0.02 {
+            p.push_scale_about(rect.x + w * 0.5, rect.y + pill_h * 0.5, 1.0 + 0.08 * f);
+            p.glow(rect, pill_h * 0.5, 36.0, paper(0.30 * f));
+            p.fill(rect, pill_h * 0.5, paper(0.96 * f));
+            p.text(
+                rect.x + 32.0,
+                ty,
+                name,
+                TextStyle::new(30.0, 700, INK.alpha(f)).width(tw + 4.0),
+            );
+            p.pop_transform();
+        }
+        let a = 1.0 - f;
+        if a > 0.02 {
+            let sel = i == selected;
+            if sel {
+                p.fill(rect, pill_h * 0.5, paper(0.14 * a));
+            }
+            let c = paper((if sel { 0.98_f32 } else { 0.7 }) * a);
+            p.text(
+                rect.x + 32.0,
+                ty,
+                name,
+                TextStyle::new(30.0, if sel { 700 } else { 500 }, c).width(tw + 4.0),
+            );
+        }
+        cx += w + 12.0;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn button(
+    st: &mut Stage,
+    p: &mut Painter,
+    label: &str,
+    x: f32,
+    y: f32,
+    focus: f32,
+    shine: Option<f32>,
+    primary: bool,
+    accent: Color,
+) -> f32 {
+    let style = TextStyle::new(32.0, 700, INK);
+    let tw = st.r.measure_text(label, &style).width;
+    let w = tw + 96.0;
+    let hgt = 88.0;
+    let rect = Rect::new(x, y, w, hgt);
+    let f = focus.clamp(0.0, 1.2);
+    p.push_scale_about(x + w * 0.5, y + hgt * 0.5, 1.0 + 0.07 * f);
+    if f > 0.02 {
+        p.glow(rect, hgt * 0.5, 50.0, accent.alpha(0.55 * f.min(1.0)));
+        p.shadow(
+            rect,
+            hgt * 0.5,
+            40.0,
+            Color::BLACK.alpha(0.45 * f.min(1.0)),
+            0.0,
+            10.0,
+        );
+    }
+    if primary || f > 0.02 {
+        p.fill(
+            rect,
+            hgt * 0.5,
+            if primary { paper(0.16) } else { paper(0.0) },
+        );
+        p.fill(rect, hgt * 0.5, paper(0.96).fade(f.min(1.0)));
+    } else {
+        p.fill(rect, hgt * 0.5, paper(0.12));
+    }
+    if !primary {
+        p.ring(rect, hgt * 0.5, 1.5, paper(0.2 * (1.0 - f.min(1.0))));
+    }
+    let c = paper(0.95).mix(INK, f.min(1.0));
+    p.text(
+        x + 48.0,
+        y + (hgt - 32.0 * 1.25) * 0.5,
+        label,
+        TextStyle::new(32.0, 700, c).width(tw + 4.0),
+    );
+    if let Some(s) = shine {
+        p.shine(rect, hgt * 0.5, s, paper(0.35));
+    }
+    p.pop_transform();
+    w
+}
+
+pub fn clock(p: &mut Painter, x_right: f32, y: f32) {
+    let s = TextStyle::new(30.0, 500, paper(0.75))
+        .align(TextAlign::Right)
+        .width(200.0);
+    p.text(x_right - 200.0, y, "21:40", s);
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn hero_text(
+    st: &mut Stage,
+    p: &mut Painter,
+    item: &MediaItem,
+    x: f32,
+    y: f32,
+    width: f32,
+    alpha: f32,
+    title_size: f32,
+    overview_lines: usize,
+) -> f32 {
+    let mut y = y;
+    p.push_alpha(alpha);
+    let title = TextStyle::new(title_size, 700, PAPER)
+        .width(width)
+        .lines(2)
+        .leading(1.05);
+    let m = st.r.measure_text(&item.title, &title);
+    p.text(x, y, &item.title, title);
+    y += m.height + 22.0;
+    let mut meta = item.meta_line();
+    if let Some(sub) = &item.next_up {
+        meta = format!("Next up {sub}   {meta}");
+    }
+    p.text(
+        x,
+        y,
+        &meta,
+        TextStyle::new(28.0, 500, paper(0.8)).width(width).lines(1),
+    );
+    y += 28.0 * 1.25 + 14.0;
+    if let Some(o) = &item.overview {
+        let style = TextStyle::new(30.0, 400, paper(0.78))
+            .width(width.min(820.0))
+            .lines(overview_lines)
+            .leading(1.35);
+        let m = st.r.measure_text(o, &style);
+        p.text(x, y, o, style);
+        y += m.height;
+    }
+    p.pop_alpha();
+    y
+}
+
+pub fn message(p: &mut Painter, x: f32, y: f32, title: &str, hint: &str) {
+    p.text(
+        x,
+        y,
+        title,
+        TextStyle::new(34.0, 700, paper(0.9)).width(1400.0).lines(2),
+    );
+    p.text(
+        x,
+        y + 56.0,
+        hint,
+        TextStyle::new(28.0, 400, paper(0.62))
+            .width(1400.0)
+            .lines(2),
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn skeleton_row(p: &mut Painter, x: f32, y: f32, w: f32, h: f32, pitch: f32, n: usize, t: f32) {
+    for i in 0..n {
+        let rect = Rect::new(x + i as f32 * pitch, y, w, h);
+        p.fill(rect, 20.0, paper(0.07));
+        let sweep = ((t * 0.8 - i as f32 * 0.12).rem_euclid(2.0)) / 2.0;
+        p.push_clip(rect);
+        p.shine(rect, 20.0, sweep, paper(0.10));
+        p.pop_clip();
+    }
 }
 
 pub fn tag_for(item: &MediaItem) -> Option<String> {

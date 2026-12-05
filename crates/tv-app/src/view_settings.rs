@@ -1,0 +1,291 @@
+use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
+use tv_core::geom::{Color, Rect};
+use tv_core::motion::{Tween, curve, time};
+use tv_render::{Painter, Quality, TextAlign, TextStyle};
+
+use crate::app::Env;
+use crate::stage::Stage;
+use crate::ui::{self, FocusAnim, H, INK, W, paper};
+use crate::view_home::Outcome;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pref {
+    Quality,
+    ReducedMotion,
+    Overscan,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Settings {
+    pub reduced: bool,
+    pub quality: Option<Quality>,
+    pub overscan: u32,
+}
+
+pub fn quality_label(q: Option<Quality>) -> &'static str {
+    match q {
+        None => "Auto",
+        Some(Quality::Low) => "Low",
+        Some(Quality::Medium) => "Medium",
+        Some(Quality::High) => "High",
+    }
+}
+
+pub fn next_quality(q: Option<Quality>) -> Option<Quality> {
+    match q {
+        None => Some(Quality::Low),
+        Some(Quality::Low) => Some(Quality::Medium),
+        Some(Quality::Medium) => Some(Quality::High),
+        Some(Quality::High) => None,
+    }
+}
+
+pub struct SettingsView {
+    pub grid: FocusGrid,
+    pub anim: FocusAnim,
+    appear: Tween,
+    pub pref_rows: Vec<Pref>,
+    pub provider_ids: Vec<String>,
+    t: f32,
+}
+
+impl SettingsView {
+    pub fn new(env: &Env) -> SettingsView {
+        let provider_ids: Vec<String> = env
+            .data
+            .registry
+            .entries()
+            .iter()
+            .map(|e| e.id.clone())
+            .collect();
+        let pref_rows = vec![Pref::Quality, Pref::ReducedMotion, Pref::Overscan];
+        let mut specs = Vec::new();
+        for _ in &provider_ids {
+            specs.push(RowSpec::strip(3));
+        }
+        for _ in &pref_rows {
+            specs.push(RowSpec::strip(1));
+        }
+        let mut grid = FocusGrid::new(specs);
+        grid.set_focus(0, 0);
+        let mut anim = FocusAnim::new();
+        anim.sync(&grid, true);
+        SettingsView {
+            grid,
+            anim,
+            appear: Tween::new(0.0),
+            pref_rows,
+            provider_ids,
+            t: 0.0,
+        }
+    }
+
+    pub fn open(&mut self, reduced: bool) {
+        self.appear
+            .retarget(1.0, if reduced { 0.0 } else { time::SCREEN }, curve::SCREEN);
+    }
+
+    pub fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
+        let before = self.grid.focus();
+        match self.grid.press(key) {
+            Action::Moved => {
+                let f = self.grid.focus();
+                if f != before {
+                    self.anim.moved_to(f);
+                    self.anim.sync(&self.grid, false);
+                }
+                Outcome::None
+            }
+            Action::Back => Outcome::Back,
+            Action::Select => self.select(env),
+            _ => Outcome::None,
+        }
+    }
+
+    fn select(&mut self, env: &mut Env) -> Outcome {
+        let f = self.grid.focus();
+        let n = self.provider_ids.len();
+        if f.row < n {
+            let id = self.provider_ids[f.row].clone();
+            return match f.col {
+                0 => {
+                    let ok = env
+                        .data
+                        .registry
+                        .get(&id)
+                        .map(|p| pollster::block_on(p.health(&tv_core::provider::Ctx::default())))
+                        .map(|h| h.is_ok())
+                        .unwrap_or(false);
+                    Outcome::Toast(if ok {
+                        format!("{id} is reachable")
+                    } else {
+                        format!("{id} is not reachable")
+                    })
+                }
+                1 => {
+                    if f.row > 0 {
+                        env.data.registry.move_instance(&id, f.row - 1);
+                        self.provider_ids.swap(f.row, f.row - 1);
+                        self.grid.set_focus(f.row - 1, 1);
+                        Outcome::ProvidersChanged
+                    } else {
+                        Outcome::Toast("Already first".into())
+                    }
+                }
+                _ => {
+                    if self.provider_ids.len() > 1 {
+                        env.data.registry.remove(&id);
+                        Outcome::ProvidersChanged
+                    } else {
+                        Outcome::Toast("Keep at least one source".into())
+                    }
+                }
+            };
+        }
+        match self.pref_rows[f.row - n] {
+            Pref::Quality => env.settings.quality = next_quality(env.settings.quality),
+            Pref::ReducedMotion => env.settings.reduced = !env.settings.reduced,
+            Pref::Overscan => env.settings.overscan = (env.settings.overscan + 1) % 6,
+        }
+        Outcome::None
+    }
+
+    pub fn step(&mut self, dt: f32, env: &Env) {
+        self.t += dt;
+        self.anim.step(dt, env.settings.reduced);
+        self.appear.step(dt);
+    }
+
+    pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
+        let e = self.appear.value();
+        p.gradient(
+            Rect::new(0.0, 0.0, W, H),
+            0.0,
+            INK,
+            Color::hex(0x15202f),
+            160.0,
+        );
+        p.radial(
+            Rect::new(-300.0, 300.0, 1400.0, 1000.0),
+            0.0,
+            Color::hex(0x2f6b7a).alpha(0.25),
+            Color::hex(0x2f6b7a).alpha(0.0),
+        );
+        p.snapshot_backdrop();
+        ui::glass(p, Rect::new(96.0, 44.0, 1180.0, 88.0), 44.0, 0.15);
+        ui::tab_bar(st, p, &FocusAnim::new(), None, 110.0, 48.0, 5);
+        ui::clock(p, W - 96.0, 70.0);
+
+        p.push_alpha(e);
+        p.push_translate(0.0, (1.0 - e) * 40.0);
+        p.text(
+            96.0,
+            190.0,
+            "Sources",
+            TextStyle::new(52.0, 700, paper(1.0)),
+        );
+        let n = self.provider_ids.len();
+        for (i, id) in self.provider_ids.iter().enumerate() {
+            let y = 290.0 + i as f32 * 130.0;
+            let panel = Rect::new(96.0, y, 1728.0, 110.0);
+            ui::glass(p, panel, 32.0, 0.25);
+            let entry = env
+                .data
+                .registry
+                .entries()
+                .into_iter()
+                .find(|e| &e.id == id)
+                .cloned();
+            let name = env.data.registry.badge(id);
+            p.text(
+                136.0,
+                y + 18.0,
+                &name,
+                TextStyle::new(36.0, 700, paper(1.0)).width(700.0).lines(1),
+            );
+            let kind = entry.map(|e| e.kind).unwrap_or_default();
+            p.text(
+                136.0,
+                y + 62.0,
+                &format!("Type {kind}, id {id}"),
+                TextStyle::new(26.0, 400, paper(0.6)).width(700.0).lines(1),
+            );
+            let labels = ["Test", "Move up", "Remove"];
+            let mut x = 1000.0;
+            for (c, label) in labels.iter().enumerate() {
+                let f = self.anim.amt(i, c).clamp(0.0, 1.0);
+                let w = 240.0;
+                let rect = Rect::new(x, y + 15.0, w, 80.0);
+                p.push_scale_about(rect.x + w * 0.5, rect.y + 40.0, 1.0 + 0.07 * f);
+                if f > 0.02 {
+                    p.glow(rect, 40.0, 40.0, paper(0.3 * f));
+                }
+                p.fill(rect, 40.0, paper(0.10 + 0.86 * f));
+                p.text(
+                    rect.x,
+                    rect.y + 20.0,
+                    label,
+                    TextStyle::new(32.0, 700, paper(0.9).mix(INK, f))
+                        .width(w)
+                        .align(TextAlign::Center),
+                );
+                p.pop_transform();
+                x += w + 20.0;
+            }
+        }
+        let base = 290.0 + n as f32 * 130.0 + 40.0;
+        p.text(96.0, base, "Display", TextStyle::new(52.0, 700, paper(1.0)));
+        for (i, pref) in self.pref_rows.iter().enumerate() {
+            let y = base + 90.0 + i as f32 * 110.0;
+            let panel = Rect::new(96.0, y, 1728.0, 94.0);
+            ui::glass(p, panel, 30.0, 0.25);
+            let (label, value, hint) = match pref {
+                Pref::Quality => (
+                    "Quality",
+                    quality_label(env.settings.quality).to_string(),
+                    "Auto steps down when frames are late",
+                ),
+                Pref::ReducedMotion => (
+                    "Reduced motion",
+                    if env.settings.reduced { "On" } else { "Off" }.to_string(),
+                    "Fades only, no scale or drift",
+                ),
+                Pref::Overscan => (
+                    "Safe area margin",
+                    format!("{} percent", env.settings.overscan),
+                    "Pulls content in from the screen edge",
+                ),
+            };
+            p.text(
+                136.0,
+                y + 14.0,
+                label,
+                TextStyle::new(34.0, 700, paper(1.0)).width(600.0),
+            );
+            p.text(
+                136.0,
+                y + 56.0,
+                hint,
+                TextStyle::new(24.0, 400, paper(0.55)).width(800.0).lines(1),
+            );
+            let f = self.anim.amt(n + i, 0).clamp(0.0, 1.0);
+            let rect = Rect::new(1424.0, y + 7.0, 360.0, 80.0);
+            p.push_scale_about(rect.x + 180.0, rect.y + 40.0, 1.0 + 0.06 * f);
+            if f > 0.02 {
+                p.glow(rect, 40.0, 40.0, paper(0.3 * f));
+            }
+            p.fill(rect, 40.0, paper(0.10 + 0.86 * f));
+            p.text(
+                rect.x,
+                rect.y + 20.0,
+                &value,
+                TextStyle::new(32.0, 700, paper(0.92).mix(INK, f))
+                    .width(360.0)
+                    .align(TextAlign::Center),
+            );
+            p.pop_transform();
+        }
+        p.pop_transform();
+        p.pop_alpha();
+    }
+}

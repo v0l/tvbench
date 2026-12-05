@@ -219,7 +219,7 @@ impl MediaItem {
             }
         }
         if let Some(c) = &self.content_rating {
-            parts.push(c.clone());
+            parts.push(format!("Rated {c}"));
         }
         if let Some(g) = self.genres.first() {
             parts.push(g.clone());

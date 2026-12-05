@@ -1,4 +1,10 @@
+pub mod app;
 pub mod art;
+pub mod data;
 pub mod proto;
 pub mod stage;
 pub mod ui;
+pub mod view_details;
+pub mod view_home;
+pub mod view_search;
+pub mod view_settings;

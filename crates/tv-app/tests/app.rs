@@ -1,0 +1,151 @@
+use tv_app::app::App;
+use tv_app::view_details::POSTER;
+use tv_core::focus::Key;
+
+fn app() -> App {
+    let mut a = App::new();
+    a.settle(1.0);
+    a
+}
+
+fn to_tabs(a: &mut App) {
+    a.press(Key::Up);
+    a.settle(0.3);
+}
+
+#[test]
+fn select_on_a_card_opens_details_and_back_closes_it() {
+    let mut a = app();
+    a.press(Key::Down);
+    a.press(Key::Down);
+    assert_eq!(a.details_open(), 0);
+    a.press(Key::Select);
+    assert_eq!(a.details_open(), 1);
+    a.settle(1.0);
+    a.press(Key::Back);
+    a.settle(1.0);
+    assert_eq!(a.details_open(), 0);
+}
+
+#[test]
+fn poster_travels_from_the_card_to_the_details_slot_and_back() {
+    let mut a = app();
+    a.press(Key::Down);
+    a.press(Key::Down);
+    a.settle(0.6);
+    a.press(Key::Select);
+    let start = a.details_poster_rect().unwrap();
+    let mut prev_x = start.x;
+    let mut monotonic = true;
+    for _ in 0..40 {
+        a.step(1.0 / 60.0);
+        let r = a.details_poster_rect().unwrap();
+        if (r.x - prev_x) * (POSTER.x - start.x).signum() < -0.01 {
+            monotonic = false;
+        }
+        prev_x = r.x;
+    }
+    assert!(monotonic);
+    a.settle(1.0);
+    let end = a.details_poster_rect().unwrap();
+    assert_eq!(end, POSTER);
+    assert_ne!(start, end);
+    a.press(Key::Back);
+    a.settle(1.0);
+    assert!(a.details_poster_rect().is_none());
+}
+
+#[test]
+fn reduced_motion_opens_details_instantly() {
+    let mut a = app();
+    a.env.settings.reduced = true;
+    a.press(Key::Down);
+    a.press(Key::Down);
+    a.press(Key::Select);
+    a.step(1.0 / 60.0);
+    assert_eq!(a.details_poster_rect().unwrap(), POSTER);
+}
+
+#[test]
+fn tabs_reach_search_and_back_returns_home() {
+    let mut a = app();
+    to_tabs(&mut a);
+    assert_eq!(a.screen_name(), "home");
+    a.press(Key::Select);
+    assert_eq!(a.screen_name(), "home");
+    a.press(Key::Left);
+    a.press(Key::Select);
+    assert_eq!(a.screen_name(), "search");
+    a.press(Key::Back);
+    assert_eq!(a.screen_name(), "home");
+}
+
+#[test]
+fn search_finds_a_title_and_reports_no_match() {
+    let mut a = app();
+    to_tabs(&mut a);
+    a.press(Key::Left);
+    a.press(Key::Select);
+    a.type_text("quiet");
+    assert_eq!(a.search_results(), vec!["Quiet Machines".to_string()]);
+    a.type_text("zzz");
+    assert!(a.search_results().is_empty());
+}
+
+#[test]
+fn settings_toggle_reduced_motion_and_quality() {
+    let mut a = app();
+    to_tabs(&mut a);
+    for _ in 0..4 {
+        a.press(Key::Right);
+    }
+    a.press(Key::Select);
+    assert_eq!(a.screen_name(), "settings");
+    a.press(Key::Down);
+    a.press(Key::Select);
+    assert_eq!(a.env.settings.quality, Some(tv_render::Quality::Low));
+    a.press(Key::Down);
+    a.press(Key::Select);
+    assert!(a.env.settings.reduced);
+}
+
+#[test]
+fn quality_ladder_steps_down_when_frames_are_late_and_stays_when_pinned() {
+    let mut a = app();
+    let start = a.quality();
+    for _ in 0..60 {
+        a.note_frame(40.0);
+    }
+    assert!(a.quality() != start);
+    let mut b = app();
+    b.env.settings.quality = Some(tv_render::Quality::High);
+    for _ in 0..200 {
+        b.note_frame(80.0);
+    }
+    assert_eq!(b.quality(), tv_render::Quality::High);
+}
+
+#[test]
+fn moving_focus_springs_the_new_card_up_and_the_old_one_down() {
+    let mut a = app();
+    assert!(a.focus_amount(1, 0) > 0.99);
+    assert!(a.focus_amount(2, 0) < 0.01);
+    a.press(Key::Down);
+    a.settle(0.05);
+    let mid = a.focus_amount(2, 0);
+    assert!(mid > 0.01 && mid < 0.99, "{mid}");
+    a.settle(1.0);
+    assert_eq!(a.focus_amount(2, 0), 1.0);
+    assert_eq!(a.focus_amount(1, 0), 0.0);
+    a.press(Key::Right);
+    a.settle(1.0);
+    assert_eq!(a.focus_amount(2, 0), 0.0);
+    assert_eq!(a.focus_amount(2, 1), 1.0);
+}
+
+#[test]
+fn play_reports_a_resolvable_stream() {
+    let mut a = app();
+    a.press(Key::Select);
+    assert!(a.playing.is_some());
+}
