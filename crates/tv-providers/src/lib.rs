@@ -3,7 +3,11 @@ pub mod dlna;
 #[cfg(any(feature = "jellyfin", feature = "radio", feature = "dlna"))]
 mod http;
 #[cfg(feature = "jellyfin")]
+pub mod discovery;
+#[cfg(feature = "jellyfin")]
 pub mod jellyfin;
+#[cfg(feature = "jellyfin")]
+pub mod jellyfin_setup;
 #[cfg(feature = "local-folder")]
 pub mod local_folder;
 #[cfg(any(feature = "local-folder", feature = "radio", feature = "dlna"))]

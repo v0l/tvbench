@@ -1,0 +1,120 @@
+use std::io::ErrorKind;
+use std::net::{SocketAddr, UdpSocket};
+use std::time::{Duration, Instant};
+
+use serde::Deserialize;
+use tv_core::setup::Server;
+
+pub const DISCOVERY_PORT: u16 = 7359;
+pub const DISCOVERY_MESSAGE: &[u8] = b"Who is JellyfinServer?";
+pub const DISCOVERY_WINDOW: Duration = Duration::from_millis(1500);
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Reply {
+    address: String,
+    id: String,
+    name: String,
+}
+
+pub fn parse_reply(bytes: &[u8]) -> Option<Server> {
+    let reply: Reply = serde_json::from_slice(bytes).ok()?;
+    let address = reply.address.trim().trim_end_matches('/').to_string();
+    if address.is_empty() || reply.id.is_empty() {
+        return None;
+    }
+    Some(Server {
+        id: reply.id,
+        name: reply.name,
+        address,
+    })
+}
+
+pub fn broadcast_target() -> SocketAddr {
+    SocketAddr::from(([255, 255, 255, 255], DISCOVERY_PORT))
+}
+
+pub fn discover(target: SocketAddr, window: Duration) -> std::io::Result<Vec<Server>> {
+    let socket = UdpSocket::bind(("0.0.0.0", 0))?;
+    socket.set_broadcast(true)?;
+    socket.send_to(DISCOVERY_MESSAGE, target)?;
+    let deadline = Instant::now() + window;
+    let mut found: Vec<Server> = Vec::new();
+    let mut buf = [0u8; 4096];
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            break;
+        }
+        socket.set_read_timeout(Some(left))?;
+        match socket.recv_from(&mut buf) {
+            Ok((n, _)) => {
+                if let Some(server) = parse_reply(&buf[..n])
+                    && !found.iter().any(|s| s.id == server.id)
+                {
+                    found.push(server);
+                }
+            }
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => break,
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn responder(replies: Vec<String>) -> (SocketAddr, std::thread::JoinHandle<Vec<u8>>) {
+        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let addr = socket.local_addr().unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let handle = std::thread::spawn(move || {
+            let mut buf = [0u8; 256];
+            let (n, from) = socket.recv_from(&mut buf).unwrap();
+            for r in replies {
+                socket.send_to(r.as_bytes(), from).unwrap();
+            }
+            buf[..n].to_vec()
+        });
+        (addr, handle)
+    }
+
+    fn reply(id: &str, name: &str, addr: &str) -> String {
+        format!(r#"{{"Address":"{addr}","Id":"{id}","Name":"{name}","EndpointAddress":null}}"#)
+    }
+
+    #[test]
+    fn servers_answering_on_a_loopback_socket_are_found_once_each() {
+        let (addr, handle) = responder(vec![
+            reply("a", "Den", "http://10.0.0.5:8096/"),
+            reply("b", "Garage", "http://10.0.0.6:8096"),
+            reply("a", "Den", "http://10.0.0.5:8096"),
+            "garbage".into(),
+        ]);
+        let found = discover(addr, Duration::from_millis(400)).unwrap();
+        assert_eq!(handle.join().unwrap(), DISCOVERY_MESSAGE);
+        let names: Vec<_> = found.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, ["Den", "Garage"]);
+        assert_eq!(found[0].address, "http://10.0.0.5:8096");
+    }
+
+    #[test]
+    fn silence_gives_an_empty_list_after_the_window() {
+        let silent = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let start = Instant::now();
+        let found = discover(silent.local_addr().unwrap(), Duration::from_millis(200)).unwrap();
+        assert!(found.is_empty());
+        assert!(start.elapsed() < Duration::from_secs(3));
+    }
+
+    #[test]
+    fn replies_without_an_id_or_address_are_dropped() {
+        assert!(parse_reply(br#"{"Address":"","Id":"x","Name":"n"}"#).is_none());
+        assert!(parse_reply(br#"{"Address":"http://a","Id":"","Name":"n"}"#).is_none());
+        assert!(parse_reply(b"{}").is_none());
+    }
+}

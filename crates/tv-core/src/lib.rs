@@ -7,6 +7,7 @@ pub mod motion;
 pub mod provider;
 pub mod provider_tests;
 pub mod registry;
+pub mod setup;
 
 pub const APP_NAME: &str = "tvbench";
 

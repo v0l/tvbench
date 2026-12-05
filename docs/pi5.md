@@ -49,6 +49,18 @@ HDMI CEC keys arrive as keyboard events. With `cec-client` or the kernel CEC inp
 
 Leave the box on Home for 5 minutes. The screensaver should start and one key press should wake it without moving focus. Playback must keep it awake.
 
+## First boot setup and wifi
+
+On a box with no `providers.toml` the launcher opens the setup screens instead of Home. With a network cable it goes straight to finding the server. Without one it scans for wifi through `NmcliNetwork` (`crates/tv-app/src/setup_net.rs`), which runs `nmcli` and needs NetworkManager on the image. This code was never run on a real network here, only its parsing and the setup flow against a fake `Network`. Check on the Pi:
+
+```bash
+nmcli --terse --fields SSID,SIGNAL,SECURITY device wifi list --rescan yes
+sudo rm -f ~tvbench/.config/tvbench/providers.toml
+sudo systemctl restart tvbench.service
+```
+
+Then pick a network with the remote, type the password with the on screen keyboard, and confirm the box joins it and shows the server list or the Quick Connect code. Ethernet is read from `/sys/class/net/eth*/carrier` and `en*`. `TVBENCH_SETUP_NETWORK=fake-wifi` or `fake-wired` and `TVBENCH_DISCOVERY_TARGET=host:port` replace the network and the broadcast target for development. `TVBENCH_SKIP_SETUP=1` opens Home with the demo library.
+
 ## What to report back
 
 The V3DV driver line, the median frame times with the quality step they settled on, the `hwdec-current` value for a 4K HEVC file, and whether the key presses from the real remote work. File anything that fails as a new issue.

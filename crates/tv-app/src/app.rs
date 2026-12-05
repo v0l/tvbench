@@ -15,6 +15,7 @@ use crate::view_home::{HomeView, Outcome};
 use crate::view_library::{Library, LibraryView};
 use crate::view_search::SearchView;
 use crate::view_settings::{Settings, SettingsView};
+use crate::view_setup::SetupView;
 
 pub struct Env {
     pub data: Data,
@@ -40,6 +41,7 @@ pub struct App {
     pub idle_override: Option<f32>,
     saver: Option<Screensaver>,
     screen: Screen,
+    setup: Option<Box<SetupView>>,
     home_load: Option<HomeLoader>,
     saved_focus: Option<(tv_core::focus::Focus, Option<(usize, usize)>)>,
     details: Vec<DetailsView>,
@@ -64,10 +66,38 @@ impl App {
     }
 
     pub fn from_config() -> App {
+        if crate::setup_boot::needed() {
+            let mut app = App::new();
+            app.begin_setup(crate::setup_boot::production_runner());
+            return app;
+        }
         let (registry, failures) = crate::data::registry_from_config_dir();
         let mut data = Data::new(registry);
         data.failures = failures;
         App::with_data(data)
+    }
+
+    pub fn begin_setup(&mut self, runner: tv_core::setup::Runner) {
+        self.home_load = None;
+        self.setup = Some(Box::new(SetupView::new(runner)));
+    }
+
+    pub fn in_setup(&self) -> bool {
+        self.setup.is_some()
+    }
+
+    pub fn setup_screen(&self) -> Option<&tv_core::setup::Screen> {
+        self.setup.as_ref().map(|s| &s.setup.screen)
+    }
+
+    fn finish_setup(&mut self) {
+        self.setup = None;
+        let (registry, failures) = crate::data::registry_from_config_dir();
+        let mut data = Data::new(registry);
+        data.failures = failures;
+        self.env.data = data;
+        self.screen = Screen::Home(Box::new(HomeView::loading()));
+        self.home_load = Some(HomeLoader::start(&self.env.data));
     }
 
     pub fn with_data(data: Data) -> App {
@@ -88,6 +118,7 @@ impl App {
             idle: IdleClock::new(idle_override.unwrap_or(300.0)),
             saver: None,
             screen: Screen::Home(Box::new(HomeView::loading())),
+            setup: None,
             home_load: Some(loader),
             saved_focus: None,
             details: Vec::new(),
@@ -168,12 +199,22 @@ impl App {
 
     pub fn type_text(&mut self, text: &str) {
         self.wake();
+        if let Some(s) = &mut self.setup {
+            for c in text.chars() {
+                s.type_char(c);
+            }
+            return;
+        }
         if let Screen::Search(s) = &mut self.screen {
             s.type_text(text, &self.env.data);
         }
     }
 
     pub fn backspace(&mut self) {
+        if let Some(s) = &mut self.setup {
+            s.backspace();
+            return;
+        }
         if let Screen::Search(s) = &mut self.screen {
             s.backspace(&self.env.data);
         }
@@ -181,6 +222,7 @@ impl App {
 
     pub fn in_search(&self) -> bool {
         matches!(self.screen, Screen::Search(_))
+            || self.setup.as_ref().is_some_and(|s| s.in_text_entry())
     }
 
     fn dispatch(&mut self, ev: KeyEvent) {
@@ -190,6 +232,10 @@ impl App {
         };
         if self.playback.is_active() {
             self.playback_key(key);
+            return;
+        }
+        if let Some(s) = &mut self.setup {
+            s.press(key);
             return;
         }
         let out = if let Some(d) = self.details.last_mut() {
@@ -379,6 +425,18 @@ impl App {
     }
 
     pub fn step(&mut self, dt: f32) {
+        if let Some(s) = &mut self.setup {
+            s.step(dt, &self.env);
+            if s.is_complete(self.env.settings.reduced) {
+                self.finish_setup();
+            }
+            self.last_dt = dt;
+            self.now += dt;
+            for ev in self.keys.tick(self.now) {
+                self.dispatch(ev);
+            }
+            return;
+        }
         self.poll_loaders();
         self.tick_playback();
         self.idle.set_timeout(
@@ -468,7 +526,9 @@ impl App {
         if m > 0.0 {
             p.push_scale_about(W * 0.5, H * 0.5, 1.0 - m * 2.0);
         }
-        if self.saver.is_none() {
+        if let Some(v) = &mut self.setup {
+            v.paint(st, &mut p, &self.env);
+        } else if self.saver.is_none() {
             match &mut self.screen {
                 Screen::Home(v) => v.paint(st, &mut p, &self.env),
                 Screen::Search(v) => v.paint(st, &mut p, &self.env),
