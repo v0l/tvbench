@@ -15,6 +15,7 @@ pub enum Pref {
     HighContrast,
     Screensaver,
     Overscan,
+    Subtitle(crate::subtitle_prefs::Row),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -24,6 +25,7 @@ pub struct Settings {
     pub quality: Option<Quality>,
     pub overscan: u32,
     pub screensaver: usize,
+    pub subtitles: crate::subtitle_prefs::SubtitlePrefs,
 }
 
 pub fn idle_choices() -> [u32; 5] {
@@ -85,7 +87,14 @@ impl SettingsView {
             Pref::HighContrast,
             Pref::Screensaver,
             Pref::Overscan,
-        ];
+        ]
+        .into_iter()
+        .chain(
+            crate::subtitle_prefs::ROWS
+                .iter()
+                .map(|r| Pref::Subtitle(*r)),
+        )
+        .collect::<Vec<_>>();
         let mut specs = Vec::new();
         for _ in &provider_ids {
             specs.push(RowSpec::strip(3));
@@ -126,8 +135,23 @@ impl SettingsView {
             }
             Action::Back => Outcome::Back,
             Action::Select => self.select(env),
+            _ if matches!(key, Key::Left | Key::Right) => self.nudge(key, env),
             _ => Outcome::None,
         }
+    }
+
+    fn nudge(&mut self, key: Key, env: &mut Env) -> Outcome {
+        let f = self.grid.focus();
+        let n = self.provider_ids.len();
+        if f.row < n {
+            return Outcome::None;
+        }
+        if let Some(Pref::Subtitle(row)) = self.pref_rows.get(f.row - n) {
+            let dir = if key == Key::Left { -1 } else { 1 };
+            env.settings.subtitles.adjust(*row, dir);
+            return Outcome::SubtitlesChanged;
+        }
+        Outcome::None
     }
 
     fn select(&mut self, env: &mut Env) -> Outcome {
@@ -168,6 +192,10 @@ impl SettingsView {
                 env.settings.screensaver = (env.settings.screensaver + 1) % idle_choices().len()
             }
             Pref::Overscan => env.settings.overscan = (env.settings.overscan + 1) % 6,
+            Pref::Subtitle(row) => {
+                env.settings.subtitles.adjust(row, 1);
+                return Outcome::SubtitlesChanged;
+            }
         }
         Outcome::None
     }
@@ -322,6 +350,9 @@ impl SettingsView {
                     format!("{} percent", env.settings.overscan),
                     "Pulls content in from the screen edge",
                 ),
+                Pref::Subtitle(row) => {
+                    (row.label(), env.settings.subtitles.value(*row), row.hint())
+                }
             };
             let value_x = panel.right() - 40.0 - 360.0;
             p.text(

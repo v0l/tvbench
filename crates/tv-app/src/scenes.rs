@@ -40,6 +40,7 @@ pub enum Step {
         grandchild: Option<usize>,
     },
     Player(PlayerState),
+    SettingsSubtitles,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,6 +64,8 @@ pub enum PlayerState {
     Buffering,
     Stalled,
     Subtitle,
+    SubtitleCjk,
+    SubtitleArabic,
 }
 
 #[derive(Clone, Debug)]
@@ -86,6 +89,7 @@ pub fn scenes() -> Vec<Scene> {
         s("shows", Step::Tab(3), false),
         s("library", Step::Tab(4), false),
         s("settings", Step::Tab(5), false),
+        s("settings_subtitles", Step::SettingsSubtitles, false),
         s("search_empty", Step::Search(""), false),
         s("search_results", Step::Search("the"), false),
         s("search_long_query", Step::Search(LONG_SEARCH), false),
@@ -150,6 +154,8 @@ pub const PLAYER_SCENES: &[(&str, PlayerState)] = &[
     ("player_buffering", PlayerState::Buffering),
     ("player_stalled", PlayerState::Stalled),
     ("player_subtitle", PlayerState::Subtitle),
+    ("player_subtitle_cjk", PlayerState::SubtitleCjk),
+    ("player_subtitle_arabic", PlayerState::SubtitleArabic),
 ];
 
 pub const ARABIC_TRACK: &str = "العربية، الدبلجة الكاملة للفيلم الطويل";
@@ -337,6 +343,12 @@ pub fn enter_player(app: &mut App, state: PlayerState) -> Result<(), String> {
             app.settle(0.1);
             app.playback_force_stall();
         }
+        PlayerState::SubtitleCjk => app.set_scene_subtitle(
+            "夜明けの港で、灯台守の娘は失われたオーケストラを探していた。長い旅の途中、嵐が来た。",
+        ),
+        PlayerState::SubtitleArabic => app.set_scene_subtitle(
+            "في الميناء عند الفجر، كانت ابنة حارس المنارة تبحث عن الأوركسترا المفقودة طوال الرحلة الطويلة.",
+        ),
         PlayerState::Subtitle => {
             app.set_scene_subtitle(
                 "Wait. Where did the lamp go? It was burning a minute ago and now the whole tower is dark, and nobody has come down the stairs since the boat left.",
@@ -402,6 +414,15 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
             app.open_details(&id);
         }
         Step::Player(state) => return enter_player(app, *state),
+        Step::SettingsSubtitles => {
+            app.open_tab(5);
+            app.settle(0.4);
+            let rows = app.settings_provider_rows() + 5;
+            for _ in 0..rows + 2 {
+                app.press(tv_core::focus::Key::Down);
+                app.settle(0.05);
+            }
+        }
     }
     app.wait_loaded();
     Ok(())

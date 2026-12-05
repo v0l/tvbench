@@ -30,6 +30,7 @@ pub enum Outcome {
     Toast(String),
     Play(MediaId),
     ProvidersChanged,
+    SubtitlesChanged,
 }
 
 pub struct HomeView {

@@ -58,6 +58,7 @@ pub struct App {
     pub pause_card: bool,
     video_live: bool,
     lumina: bool,
+    persist_dir: Option<std::path::PathBuf>,
     pub stats_overlay: bool,
     pub frame_ms: f32,
     late_frames: u32,
@@ -111,7 +112,9 @@ impl App {
         let (registry, failures) = crate::data::registry_from_config_dir();
         let mut data = Data::new(registry);
         data.failures = failures;
-        App::with_data(data)
+        let mut app = App::with_data(data);
+        app.load_saved_settings();
+        app
     }
 
     pub fn begin_setup(&mut self, runner: tv_core::setup::Runner) {
@@ -171,6 +174,7 @@ impl App {
             pause_card: true,
             video_live: false,
             lumina: false,
+            persist_dir: None,
             stats_overlay: std::env::var("TVBENCH_STATS").is_ok(),
             frame_ms: 0.0,
             late_frames: 0,
@@ -319,7 +323,30 @@ impl App {
             Outcome::Toast(t) => self.toast = Some(Toast { text: t, age: 0.0 }),
             Outcome::Play(id) => self.start_playback(id),
             Outcome::ProvidersChanged => self.reload_home(),
+            Outcome::SubtitlesChanged => self.subtitles_changed(),
         }
+    }
+
+    fn subtitles_changed(&mut self) {
+        self.controls.prefs.subtitles = self.env.settings.subtitles.clone();
+        if let Some(dir) = &self.persist_dir {
+            self.env.settings.subtitles.save(dir);
+        }
+    }
+
+    pub fn persist_to(&mut self, dir: &std::path::Path) {
+        self.persist_dir = Some(dir.to_path_buf());
+    }
+
+    pub fn settings_provider_rows(&self) -> usize {
+        self.env.data.registry.entries().len()
+    }
+
+    pub fn load_saved_settings(&mut self) {
+        let saved = crate::subtitle_prefs::SubtitlePrefs::load(&crate::config::config_dir());
+        self.env.settings.subtitles = saved.clone();
+        self.controls.prefs.subtitles = saved;
+        self.persist_dir = Some(crate::config::config_dir());
     }
 
     fn reload_home(&mut self) {

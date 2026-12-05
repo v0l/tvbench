@@ -3750,6 +3750,7 @@ dependencies = [
  "log",
  "lumina-video-core",
  "pollster",
+ "serde",
  "serde_json",
  "tv-core",
  "tv-providers",

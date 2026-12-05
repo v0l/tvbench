@@ -21,6 +21,7 @@ pub struct Subtitle {
     pub size: f32,
     pub lines_from_bottom: f32,
     pub background: bool,
+    pub opacity: f32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -383,7 +384,7 @@ fn paint_seek(st: &mut Stage, p: &mut Painter, v: &View, placed: &Placed, accent
         );
     }
     if v.overlay.scrub.is_some() {
-        paint_bubble(st, p, v, seek, knob_x, shown);
+        paint_bubble(st, p, v, seek, placed.bar, knob_x, shown);
     }
 }
 
@@ -414,7 +415,15 @@ pub fn bubble_crop(st: &mut Stage, tp: &tv_core::playback::Trickplay, t: f64) ->
     })
 }
 
-fn paint_bubble(st: &mut Stage, p: &mut Painter, v: &View, seek: Rect, knob_x: f32, shown: f64) {
+fn paint_bubble(
+    st: &mut Stage,
+    p: &mut Painter,
+    v: &View,
+    seek: Rect,
+    bar: Rect,
+    knob_x: f32,
+    shown: f64,
+) {
     let label = clock(shown);
     let style = TextStyle::new(30.0, 700, INK);
     let tw = st.r.measure_text(&label, &style).width;
@@ -426,7 +435,7 @@ fn paint_bubble(st: &mut Stage, p: &mut Painter, v: &View, seek: Rect, knob_x: f
     let w = (tw + 48.0).max(tw_img + 16.0);
     let h = 56.0 + if th_img > 0.0 { th_img + 8.0 } else { 0.0 };
     let x = (knob_x - w * 0.5).clamp(seek.x, seek.right() - w);
-    let rect = Rect::new(x, seek.y - 24.0 - h, w, h);
+    let rect = Rect::new(x, bar.y - 20.0 - h, w, h);
     p.shadow(rect, 20.0, 30.0, Color::BLACK.alpha(0.5), 0.0, 8.0);
     p.fill(rect, 20.0, paper(0.96));
     if let Some(c) = crop {
@@ -597,6 +606,27 @@ fn menu_chip(m: Menu) -> Option<Chip> {
     }
 }
 
+pub fn plate_rect(
+    sub: &Subtitle,
+    text_w: f32,
+    text_h: f32,
+    x: f32,
+    y: f32,
+    w: f32,
+) -> Option<Rect> {
+    if !sub.background || sub.opacity <= 0.01 {
+        return None;
+    }
+    let pad = 18.0;
+    let tw = text_w.min(w);
+    Some(Rect::new(
+        x + (w - tw) * 0.5 - pad,
+        y - pad * 0.5,
+        tw + pad * 2.0,
+        text_h + pad,
+    ))
+}
+
 fn paint_subtitle(
     st: &mut Stage,
     p: &mut Painter,
@@ -618,18 +648,9 @@ fn paint_subtitle(
     let lift = if bar_up { bar_lift } else { 0.0 };
     let y = lay.h - 96.0 - sub.lines_from_bottom * size - m.height - lift;
     let x = (lay.w - w) * 0.5;
-    let pad = 18.0;
-    let tw = m.width.min(w);
-    p.fill(
-        Rect::new(
-            x + (w - tw) * 0.5 - pad,
-            y - pad * 0.5,
-            tw + pad * 2.0,
-            m.height + pad,
-        ),
-        16.0,
-        INK.alpha(if sub.background { 0.62 } else { 0.28 }),
-    );
+    if let Some(plate) = plate_rect(sub, m.width, m.height, x, y, w) {
+        p.fill(plate, 16.0, INK.alpha(sub.opacity));
+    }
     p.text(x, y, &sub.text, style);
 }
 

@@ -11,20 +11,14 @@ pub const SPEEDS: [f32; 6] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 #[derive(Clone, Debug, PartialEq)]
 pub struct Prefs {
     pub hide_after: f32,
-    pub subtitle_size: f32,
-    pub subtitle_background: bool,
-    pub subtitle_lines_from_bottom: f32,
-    pub subtitle_delay: f64,
+    pub subtitles: crate::subtitle_prefs::SubtitlePrefs,
 }
 
 impl Default for Prefs {
     fn default() -> Self {
         Prefs {
             hide_after: 5.0,
-            subtitle_size: 44.0,
-            subtitle_background: true,
-            subtitle_lines_from_bottom: 0.0,
-            subtitle_delay: 0.0,
+            subtitles: crate::subtitle_prefs::SubtitlePrefs::default(),
         }
     }
 }
@@ -399,7 +393,8 @@ impl Controls {
     pub fn subtitle_for(&self, pb: &Playback) -> Option<Subtitle> {
         let s = pb.session.as_ref()?;
         self.subtitle_track?;
-        let t = (s.position - self.prefs.subtitle_delay).max(0.0);
+        let sp = &self.prefs.subtitles;
+        let t = (s.position - sp.delay_secs()).max(0.0);
         let text = pb.player.embedded_subtitle(t).or_else(|| {
             self.external_subtitle
                 .as_ref()
@@ -408,9 +403,10 @@ impl Controls {
         })?;
         Some(Subtitle {
             text,
-            size: self.prefs.subtitle_size,
-            lines_from_bottom: self.prefs.subtitle_lines_from_bottom,
-            background: self.prefs.subtitle_background,
+            size: sp.size(),
+            lines_from_bottom: sp.lines_from_bottom(),
+            background: sp.plate,
+            opacity: sp.opacity(),
         })
     }
 }
@@ -650,7 +646,7 @@ mod tests {
         pb.push_event(PlayerEvent::Position(11.0));
         pb.tick(&d);
         assert_eq!(c.subtitle_for(&pb).unwrap().text, "Hello");
-        c.prefs.subtitle_delay = 2.5;
+        c.prefs.subtitles.delay_tenths = 25;
         assert!(c.subtitle_for(&pb).is_none());
         pb.push_event(PlayerEvent::Position(15.0));
         pb.tick(&d);
