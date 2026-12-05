@@ -19,7 +19,21 @@ pub fn base_registry() -> Registry {
             Ok(Arc::new(Demo::with_id(&c.entry.id)) as Arc<dyn Provider>)
         }),
     );
+    r.register_type(
+        tv_core::demo::STRESS_TYPE,
+        Arc::new(|c: &tv_core::registry::BuildContext<'_>| {
+            Ok(Arc::new(Demo::stress_with_id(&c.entry.id)) as Arc<dyn Provider>)
+        }),
+    );
     tv_providers::register_all(&mut r);
+    r
+}
+
+pub fn stress_registry() -> Registry {
+    let mut r = base_registry();
+    let cfg =
+        Config::parse("[[provider]]\nid='demo'\ntype='stress'\nname='Stress library'\n").unwrap();
+    r.build(&cfg, &MemoryCredentials::default());
     r
 }
 

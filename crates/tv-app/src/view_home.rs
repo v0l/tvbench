@@ -360,7 +360,18 @@ impl HomeView {
         }
         let hy = self.hero_dy;
         let hero_w = 1000.0_f32.min(lay.w - 192.0);
-        let end = ui::hero_text(st, p, &self.hero, 96.0, 230.0 + hy, hero_w, hero_a, 88.0, 3);
+        let end = ui::hero_text(
+            st,
+            p,
+            &self.hero,
+            96.0,
+            230.0 + hy,
+            hero_w,
+            hero_a,
+            88.0,
+            3,
+            540.0 + hy,
+        );
         let by = end.max(500.0 + hy) + 26.0;
         let by = by.min(560.0 + hy);
         p.push_alpha(hero_a);

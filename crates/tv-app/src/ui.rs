@@ -395,13 +395,17 @@ pub fn hero_text(
     alpha: f32,
     title_size: f32,
     overview_lines: usize,
+    bottom: f32,
 ) -> f32 {
     let mut y = y;
     p.push_alpha(alpha);
-    let title = TextStyle::new(title_size, 700, PAPER)
+    let mut title = TextStyle::new(title_size, 700, PAPER)
         .width(width)
         .lines(2)
         .leading(1.05);
+    if st.r.measure_text(&item.title, &title).truncated {
+        title.size = (title_size * 0.82).round();
+    }
     let m = st.r.measure_text(&item.title, &title);
     p.text(x, y, &item.title, title);
     y += m.height + 22.0;
@@ -419,16 +423,46 @@ pub fn hero_text(
     );
     y += 28.0 * 1.25 + 14.0;
     if let Some(o) = &item.overview {
-        let style = TextStyle::new(30.0, 400, crate::ui::txt(0.78))
-            .width(width.min(820.0))
-            .lines(overview_lines)
-            .leading(1.35);
-        let m = st.r.measure_text(o, &style);
-        p.text(x, y, o, style);
-        y += m.height;
+        let line_h = 30.0 * 1.35;
+        let fit = ((bottom - y) / line_h).floor().max(0.0) as usize;
+        let lines = overview_lines.min(fit);
+        if lines > 0 {
+            let style = TextStyle::new(30.0, 400, crate::ui::txt(0.78))
+                .width(width.min(820.0))
+                .lines(lines)
+                .leading(1.35);
+            let m = st.r.measure_text(o, &style);
+            p.text(x, y, o, style);
+            y += m.height;
+        }
     }
     p.pop_alpha();
     y
+}
+
+pub fn message_fit(
+    st: &mut Stage,
+    p: &mut Painter,
+    x: f32,
+    y: f32,
+    max_w: f32,
+    title: &str,
+    hint: &str,
+) {
+    let w = max_w.clamp(240.0, 1400.0);
+    let title_style = TextStyle::new(34.0, 700, crate::ui::txt(0.9))
+        .width(w)
+        .lines(2);
+    let h = st.r.measure_text(title, &title_style).height;
+    p.text(x, y, title, title_style);
+    p.text(
+        x,
+        y + h + 14.0,
+        hint,
+        TextStyle::new(28.0, 400, crate::ui::txt(0.62))
+            .width(w)
+            .lines(2),
+    );
 }
 
 pub fn message(p: &mut Painter, x: f32, y: f32, title: &str, hint: &str) {
@@ -467,7 +501,10 @@ pub fn tag_for(item: &MediaItem) -> Option<String> {
         MediaKind::Anime => Some(format!("{} episodes", item.child_count.unwrap_or(0))),
         MediaKind::Show => item.next_up.clone().map(|n| format!("Next {n}")),
         MediaKind::Album => Some(format!("{} tracks", item.child_count.unwrap_or(0))),
-        MediaKind::Movie => item.runtime_secs.map(|r| format!("{} min", r / 60)),
+        MediaKind::Movie => item
+            .runtime_secs
+            .filter(|r| *r >= 60)
+            .map(|r| format!("{} min", r / 60)),
         _ => None,
     }
 }

@@ -67,6 +67,37 @@ impl App {
         App::with_data(Data::new(default_registry()))
     }
 
+    pub fn stress() -> App {
+        App::with_data(Data::new(crate::data::stress_registry()))
+    }
+
+    pub fn open_tab(&mut self, i: usize) {
+        self.details.clear();
+        self.set_hide(None);
+        self.switch_tab(i);
+    }
+
+    pub fn open_details(&mut self, id: &MediaId) {
+        let from = Rect::new(self.env.layout.w * 0.5 - 100.0, 400.0, 200.0, 300.0);
+        let ctx = tv_core::provider::Ctx::default();
+        let result = self
+            .env
+            .data
+            .details_blocking(&ctx, id)
+            .map_err(|e| format!("{e:?}"));
+        let item = match &result {
+            Ok(d) => d.item.clone(),
+            Err(_) => return,
+        };
+        self.details
+            .push(DetailsView::with_result(item, result, from, &self.env));
+    }
+
+    pub fn search_for(&mut self, q: &str) {
+        self.open_tab(0);
+        self.type_text(q);
+    }
+
     pub fn from_config() -> App {
         if crate::setup_boot::needed() {
             let mut app = App::new();

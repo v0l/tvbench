@@ -263,10 +263,12 @@ impl SearchView {
         } else if self.results.is_empty() && self.pending.is_some() {
             ui::skeleton_row(p, 96.0 + dx, stacked_y, 176.0, 264.0, 208.0, 6, self.t);
         } else if self.results.is_empty() {
-            ui::message(
+            ui::message_fit(
+                st,
                 p,
                 mx,
                 my,
+                lay.right() - mx,
                 &format!("Nothing matches {}.", self.query),
                 "Try fewer letters or a genre.",
             );

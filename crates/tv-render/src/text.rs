@@ -285,7 +285,13 @@ fn break_lines(fs: &mut FontSystem, text: &str, style: &TextStyle) -> Vec<String
     if out.len() > limit {
         out.truncate(limit);
     }
-    if !consumed_all && let Some(last) = out.last_mut() {
+    let last_too_wide = match out.last() {
+        Some(l) => natural_width(fs, l, style) > max_w,
+        None => false,
+    };
+    if (!consumed_all || last_too_wide)
+        && let Some(last) = out.last_mut()
+    {
         *last = ellipsize(fs, last, style, max_w);
     }
     for l in &mut out {

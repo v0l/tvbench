@@ -9,6 +9,7 @@ pub mod layout;
 pub mod osk;
 pub mod playback;
 pub mod player;
+pub mod scenes;
 pub mod screensaver;
 pub mod setup_boot;
 pub mod setup_net;

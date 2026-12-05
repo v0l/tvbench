@@ -251,7 +251,7 @@ impl SettingsView {
             let kind = entry.map(|e| e.kind).unwrap_or_default();
             p.text(
                 panel.x + 40.0,
-                y + 62.0,
+                y + 66.0,
                 &format!("Type {kind}, id {id}"),
                 TextStyle::new(26.0, 400, crate::ui::txt(0.6))
                     .width(text_w)
