@@ -117,9 +117,9 @@ fn sample_servers() -> Vec<Server> {
 
 fn wifi_flow(out: &Path, w: f32, h: f32, tag: &str, dir: &Path) -> Result<()> {
     let mut net = FakeNetwork::wireless("hunter2");
-    net.delay_ms = 600;
+    net.delay_ms = 4000;
     let mut api = FakeServer::new(sample_servers());
-    api.delay_ms = 600;
+    api.delay_ms = 4000;
     let mut r = Rec::new(w, h, fake_app(net, Arc::new(api), dir.join("wifi")))?;
     r.shot(out, tag, "wifi_scanning")?;
     r.until("wifi list", |a| is(a, "WifiList"))?;

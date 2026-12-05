@@ -514,12 +514,17 @@ impl SetupView {
         let ring = Rect::new(PANEL_X + PANEL_W * 0.5 - 110.0, 330.0, 220.0, 220.0);
         p.glow(ring, 110.0, 60.0, Color::hex(0x6fd3a5).alpha(0.35));
         p.fill(ring, 110.0, Color::hex(0x6fd3a5));
-        let a = Rect::new(ring.x + 62.0, ring.y + 108.0, 48.0, 14.0);
-        let b = Rect::new(ring.x + 88.0, ring.y + 70.0, 14.0, 82.0);
-        p.push_scale_about(ring.x + 110.0, ring.y + 110.0, 1.0);
-        p.fill(a, 7.0, INK);
-        p.fill(b, 7.0, INK);
-        p.pop_transform();
+        let corner = (ring.x + 92.0, ring.y + 148.0);
+        let dots = |p: &mut Painter, from: (f32, f32), to: (f32, f32), n: usize| {
+            for i in 0..=n {
+                let k = i as f32 / n as f32;
+                let x = from.0 + (to.0 - from.0) * k;
+                let y = from.1 + (to.1 - from.1) * k;
+                p.fill(Rect::new(x - 8.0, y - 8.0, 16.0, 16.0), 8.0, INK);
+            }
+        };
+        dots(p, (ring.x + 58.0, ring.y + 112.0), corner, 8);
+        dots(p, corner, (ring.x + 166.0, ring.y + 70.0), 14);
     }
 
     fn paint_code(&self, st: &mut Stage, p: &mut Painter, reduced: bool) {

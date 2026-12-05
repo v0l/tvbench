@@ -70,6 +70,8 @@ fn keycode(name: &str) -> Option<u32> {
                     22, 47, 17, 45, 21, 44,
                 ][(c as u8 - b'a') as usize],
                 ' ' => 57,
+                '1'..='9' => 2 + (c as u8 - b'1') as u32,
+                '0' => 11,
                 _ => return None,
             }
         }

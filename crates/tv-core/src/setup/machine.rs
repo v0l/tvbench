@@ -346,7 +346,7 @@ impl Setup {
         match (reply, self.screen.clone()) {
             (Reply::Scanned(r), Screen::WifiScanning) => {
                 self.networks = r.unwrap_or_default();
-                self.networks.sort_by(|a, b| b.signal.cmp(&a.signal));
+                self.networks.sort_by_key(|a| std::cmp::Reverse(a.signal));
                 self.networks.dedup_by(|a, b| a.ssid == b.ssid);
                 self.wifi_list();
                 Vec::new()
