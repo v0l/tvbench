@@ -34,7 +34,7 @@ fn cache_dir(tag: &str) -> std::path::PathBuf {
 fn frame(app: &mut App, st: &mut Stage) -> f32 {
     let t = Instant::now();
     app.step(1.0 / 60.0);
-    let p = app.paint(st, 640.0, 360.0);
+    let p = app.paint(st, 720.0, 1280.0);
     st.r.render(&p).unwrap();
     st.r.wait_idle();
     t.elapsed().as_secs_f32() * 1000.0

@@ -172,6 +172,10 @@ impl DetailsView {
         self.closing && self.enter.is_done() && self.enter.value() <= 0.0
     }
 
+    pub fn covers_screen(&self) -> bool {
+        !self.closing && self.enter.value() >= 0.999
+    }
+
     pub fn progress(&self) -> f32 {
         self.enter.value()
     }

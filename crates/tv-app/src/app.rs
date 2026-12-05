@@ -536,11 +536,14 @@ impl App {
         if let Some(v) = &mut self.setup {
             v.paint(st, &mut p, &self.env);
         } else if self.saver.is_none() {
-            match &mut self.screen {
-                Screen::Home(v) => v.paint(st, &mut p, &self.env),
-                Screen::Search(v) => v.paint(st, &mut p, &self.env),
-                Screen::Settings(v) => v.paint(st, &mut p, &self.env),
-                Screen::Library(v) => v.paint(st, &mut p, &self.env),
+            let covered = self.details.last().is_some_and(|d| d.covers_screen());
+            if !covered {
+                match &mut self.screen {
+                    Screen::Home(v) => v.paint(st, &mut p, &self.env),
+                    Screen::Search(v) => v.paint(st, &mut p, &self.env),
+                    Screen::Settings(v) => v.paint(st, &mut p, &self.env),
+                    Screen::Library(v) => v.paint(st, &mut p, &self.env),
+                }
             }
             for d in &mut self.details {
                 d.paint(st, &mut p, &self.env);
@@ -701,12 +704,7 @@ fn clock_text(secs: f64) -> String {
     }
 }
 
-fn paint_now_playing(
-    st: &mut Stage,
-    p: &mut Painter,
-    s: &crate::playback::Session,
-    lay: &Layout,
-) {
+fn paint_now_playing(st: &mut Stage, p: &mut Painter, s: &crate::playback::Session, lay: &Layout) {
     use crate::playback::Phase;
     p.fill(lay.full, 0.0, INK.alpha(0.94));
     let x = lay.col_x() + 64.0;

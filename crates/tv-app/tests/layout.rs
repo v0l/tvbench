@@ -1,0 +1,275 @@
+use std::sync::Arc;
+
+use tv_app::app::App;
+use tv_app::stage::Stage;
+use tv_core::focus::Key;
+use tv_render::Gpu;
+
+type TextBox = (String, f32, f32, f32, f32);
+
+const SIZES: [(f32, f32); 5] = [
+    (1280.0, 720.0),
+    (1920.0, 1080.0),
+    (2560.0, 1080.0),
+    (5120.0, 1440.0),
+    (1080.0, 1920.0),
+];
+
+fn overlaps(a: &TextBox, b: &TextBox) -> bool {
+    let x = a.1 < b.1 + b.3 - 1.0 && b.1 < a.1 + a.3 - 1.0;
+    let y = a.2 < b.2 + b.4 - 1.0 && b.2 < a.2 + a.4 - 1.0;
+    x && y
+}
+
+fn frame(app: &mut App, st: &mut Stage, w: f32, h: f32) -> Vec<TextBox> {
+    st.begin_frame(1.0 / 60.0);
+    let p = app.paint(st, w, h);
+    app.step(1.0 / 60.0);
+    p.text_boxes()
+}
+
+fn settled(app: &mut App, st: &mut Stage, w: f32, h: f32) -> Vec<TextBox> {
+    for _ in 0..4 {
+        app.settle(0.5);
+        frame(app, st, w, h);
+    }
+    frame(app, st, w, h)
+}
+
+fn inside_window(what: &str, boxes: &[TextBox], w: f32, h: f32) {
+    for b in boxes {
+        assert!(
+            b.1 >= -1.0 && b.2 >= -1.0,
+            "{what} at {w}x{h}: {:?} starts outside the window at ({}, {})",
+            b.0,
+            b.1,
+            b.2
+        );
+    }
+}
+
+fn chrome_inside(what: &str, boxes: &[TextBox], w: f32, h: f32, rows_from: f32) {
+    for b in boxes {
+        if b.2 >= rows_from {
+            continue;
+        }
+        assert!(
+            b.1 + b.3 <= w + 1.0,
+            "{what} at {w}x{h}: {:?} runs past the right edge ({} + {})",
+            b.0,
+            b.1,
+            b.3
+        );
+    }
+}
+
+fn no_overlaps(what: &str, boxes: &[TextBox], w: f32, h: f32) {
+    for (i, a) in boxes.iter().enumerate() {
+        for b in &boxes[i + 1..] {
+            assert!(
+                !overlaps(a, b),
+                "{what} at {w}x{h}: {:?} at ({}, {}) overlaps {:?} at ({}, {})",
+                a.0,
+                a.1,
+                a.2,
+                b.0,
+                b.1,
+                b.2
+            );
+        }
+    }
+}
+
+fn visible(boxes: Vec<TextBox>, w: f32, h: f32) -> Vec<TextBox> {
+    boxes
+        .into_iter()
+        .filter(|b| b.1 + b.3 > 0.0 && b.1 < w && b.2 >= 0.0 && b.2 + b.4 <= h)
+        .collect()
+}
+
+fn check(what: &str, app: &mut App, st: &mut Stage, w: f32, h: f32, scale_rows: bool) {
+    let boxes = settled(app, st, w, h);
+    inside_window(what, &boxes, w, h);
+    chrome_inside(what, &boxes, w, h, if scale_rows { h * 0.4 } else { h });
+    no_overlaps(what, &visible(boxes, w, h), w, h);
+}
+
+fn go(app: &mut App, keys: &[Key]) {
+    for k in keys {
+        app.press(*k);
+        app.settle(0.3);
+    }
+    app.wait_loaded();
+}
+
+fn stage() -> Stage {
+    Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap()
+}
+
+#[test]
+fn home_lays_out_at_every_window_shape() {
+    let mut st = stage();
+    for (w, h) in SIZES {
+        let mut app = App::new();
+        app.wait_loaded();
+        for step in 0..4 {
+            check(
+                &format!("home after {step} downs"),
+                &mut app,
+                &mut st,
+                w,
+                h,
+                true,
+            );
+            go(&mut app, &[Key::Down]);
+        }
+    }
+}
+
+#[test]
+fn details_lay_out_at_every_window_shape() {
+    let mut st = stage();
+    for (w, h) in SIZES {
+        let mut app = App::new();
+        app.wait_loaded();
+        go(&mut app, &[Key::Down, Key::Down, Key::Select]);
+        assert_eq!(app.details_open(), 1);
+        check("details", &mut app, &mut st, w, h, false);
+        go(&mut app, &[Key::Down, Key::Right]);
+        check("details lower row", &mut app, &mut st, w, h, false);
+    }
+}
+
+#[test]
+fn search_lays_out_at_every_window_shape() {
+    let mut st = stage();
+    for (w, h) in SIZES {
+        let mut app = App::new();
+        app.wait_loaded();
+        go(
+            &mut app,
+            &[Key::Up, Key::Up, Key::Up, Key::Left, Key::Select],
+        );
+        assert_eq!(app.screen_name(), "search");
+        check("search empty", &mut app, &mut st, w, h, false);
+        app.type_text("ligh");
+        app.wait_loaded();
+        check("search results", &mut app, &mut st, w, h, false);
+    }
+}
+
+#[test]
+fn settings_lay_out_at_every_window_shape() {
+    let mut st = stage();
+    for (w, h) in SIZES {
+        let mut app = App::new();
+        app.wait_loaded();
+        go(
+            &mut app,
+            &[
+                Key::Up,
+                Key::Up,
+                Key::Right,
+                Key::Right,
+                Key::Right,
+                Key::Right,
+                Key::Select,
+            ],
+        );
+        assert_eq!(app.screen_name(), "settings");
+        check("settings", &mut app, &mut st, w, h, false);
+    }
+}
+
+#[test]
+fn library_lays_out_at_every_window_shape() {
+    let mut st = stage();
+    for (w, h) in SIZES {
+        let mut app = App::new();
+        app.wait_loaded();
+        go(&mut app, &[Key::Up, Key::Up, Key::Right, Key::Select]);
+        assert_eq!(app.screen_name(), "movies");
+        check("library", &mut app, &mut st, w, h, false);
+        go(&mut app, &[Key::Down, Key::Right]);
+        check("library focus", &mut app, &mut st, w, h, false);
+    }
+}
+
+#[test]
+fn screensaver_lays_out_at_every_window_shape() {
+    let mut st = stage();
+    for (w, h) in SIZES {
+        let mut app = App::new();
+        app.wait_loaded();
+        app.idle_override = Some(1.0);
+        app.settle(2.0);
+        assert!(app.saver_active());
+        check("screensaver", &mut app, &mut st, w, h, false);
+    }
+}
+
+#[test]
+fn setup_lays_out_at_every_window_shape() {
+    use tv_app::setup_boot;
+    use tv_core::setup::fakes::{FakeNetwork, FakeServer};
+    let mut st = stage();
+    for (w, h) in SIZES {
+        let dir = std::env::temp_dir().join(format!("tvb-layout-setup-{}", std::process::id()));
+        let mut api = FakeServer::new(vec![FakeServer::sample()]);
+        api.quick_connect = true;
+        let runner = setup_boot::runner(Arc::new(FakeNetwork::wired()), Arc::new(api), dir.clone());
+        let mut app = App::new();
+        app.begin_setup(runner);
+        let t = std::time::Instant::now();
+        while !matches!(
+            app.setup_screen(),
+            Some(tv_core::setup::Screen::QuickConnect { code: Some(_), .. })
+        ) && t.elapsed() < std::time::Duration::from_secs(20)
+        {
+            app.step(1.0 / 60.0);
+            std::thread::sleep(std::time::Duration::from_millis(3));
+        }
+        check("setup quick connect", &mut app, &mut st, w, h, false);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[test]
+fn resizing_mid_run_relayouts_without_a_restart() {
+    let mut st = stage();
+    let mut app = App::new();
+    app.wait_loaded();
+    go(&mut app, &[Key::Down, Key::Right, Key::Right, Key::Down]);
+    let focus_before = app.screen_name();
+    let mut last: Option<Vec<TextBox>> = None;
+    for (w, h) in [
+        (1920.0, 1080.0),
+        (5120.0, 1440.0),
+        (1080.0, 1920.0),
+        (1280.0, 720.0),
+        (1920.0, 1080.0),
+    ] {
+        let boxes = settled(&mut app, &mut st, w, h);
+        inside_window("resize", &boxes, w, h);
+        no_overlaps("resize", &visible(boxes.clone(), w, h), w, h);
+        assert_eq!(app.screen_name(), focus_before);
+        if let Some(prev) = &last {
+            assert_ne!(prev.len() + boxes.len(), 0);
+        }
+        last = Some(boxes);
+    }
+    let first = settled(&mut app, &mut st, 1920.0, 1080.0);
+    let again = settled(&mut app, &mut st, 1920.0, 1080.0);
+    assert_eq!(first, again, "a size seen twice lays out the same way");
+}
+
+#[test]
+fn backdrop_covers_the_whole_window_at_every_shape() {
+    use tv_app::layout::Layout;
+    for (w, h) in SIZES {
+        let l = Layout::new(w, h, 0);
+        assert!(l.full.x <= 0.01 && l.full.y <= 0.01);
+        assert!(l.full.right() >= l.w - 0.01 && l.full.bottom() >= l.h - 0.01);
+        assert!((l.w * l.scale - w).abs() < 0.5 && (l.h * l.scale - h).abs() < 0.5);
+    }
+}

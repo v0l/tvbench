@@ -314,11 +314,17 @@ impl LibraryView {
         p.blurred_backdrop(full, 0.0, 0.9);
         p.fill(full, 0.0, INK.alpha(0.62));
 
-        ui::nav(st, p, &FocusAnim::new(), None, match self.lib {
-            Library::Movies => 2,
-            Library::Shows => 3,
-            Library::All => 4,
-        });
+        ui::nav(
+            st,
+            p,
+            &FocusAnim::new(),
+            None,
+            match self.lib {
+                Library::Movies => 2,
+                Library::Shows => 3,
+                Library::All => 4,
+            },
+        );
         ui::clock(p, &st.wall, &lay);
         let x0 = self.x0;
 

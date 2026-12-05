@@ -391,6 +391,12 @@ impl Painter {
                         && t.y < t.clip.y + t.clip.h =>
                 {
                     let lines = t.style.max_lines.max(1) as f32;
+                    let chars = t.text.chars().count() as f32;
+                    let want = (chars * t.style.size * 0.55
+                        / t.style.max_width.unwrap_or(f32::MAX).max(1.0))
+                    .ceil()
+                    .max(1.0);
+                    let lines = want.min(lines);
                     let w = t
                         .style
                         .max_width

@@ -11,7 +11,7 @@ use crate::layout::Layout;
 use crate::stage::Stage;
 use crate::ui::{self, Backdrop, FocusAnim, INK, TABS, paper};
 
-pub const ROW_PITCH: f32 = 420.0;
+pub const ROW_PITCH: f32 = 470.0;
 const NAV_BOTTOM: f32 = 140.0;
 
 fn skeleton_count(lay: &Layout) -> usize {
@@ -298,7 +298,12 @@ impl HomeView {
         );
         let dim = 0.35 + 0.35 * (1.0 - hero_a);
         p.gradient(
-            Rect::new(full.x, full.y, 1180.0 + (lay.w - 1920.0).max(0.0) * 0.2, full.h),
+            Rect::new(
+                full.x,
+                full.y,
+                1180.0 + (lay.w - 1920.0).max(0.0) * 0.2,
+                full.h,
+            ),
             0.0,
             INK.alpha(0.88),
             INK.alpha(0.0),
@@ -325,7 +330,16 @@ impl HomeView {
         if self.empty && self.loading {
             p.fill(Rect::new(96.0, 250.0, 760.0, 70.0), 14.0, paper(0.10));
             p.fill(Rect::new(96.0, 350.0, 520.0, 28.0), 10.0, paper(0.07));
-            ui::skeleton_row(p, 96.0, base, 368.0, 207.0, 392.0, skeleton_count(&lay), self.t);
+            ui::skeleton_row(
+                p,
+                96.0,
+                base,
+                368.0,
+                207.0,
+                392.0,
+                skeleton_count(&lay),
+                self.t,
+            );
             return;
         }
         if self.empty {
@@ -391,7 +405,7 @@ impl HomeView {
             ));
             p.text(
                 96.0,
-                ry - 56.0,
+                ry - 50.0,
                 &title,
                 TextStyle::new(34.0, 700, crate::ui::txt(if focused { 1.0 } else { 0.72 }))
                     .width(1200.0)

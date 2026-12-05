@@ -42,7 +42,11 @@ impl Geo {
     }
 
     fn panel_x(&self, stacked_x: f32) -> f32 {
-        if self.stacked { stacked_x } else { self.x + PANEL_REL_X }
+        if self.stacked {
+            stacked_x
+        } else {
+            self.x + PANEL_REL_X
+        }
     }
 
     fn panel_w(&self) -> f32 {
@@ -710,7 +714,9 @@ impl SetupView {
             return;
         };
         let g = self.geo;
-        let title = TextStyle::new(52.0, 700, txt(1.0)).width(g.col_w.min(1080.0)).lines(1);
+        let title = TextStyle::new(52.0, 700, txt(1.0))
+            .width(g.col_w.min(1080.0))
+            .lines(1);
         p.text(g.x, 160.0 + g.dy, &copy.title, title);
         let lift = if g.stacked { 60.0 } else { 0.0 };
         if g.stacked {
