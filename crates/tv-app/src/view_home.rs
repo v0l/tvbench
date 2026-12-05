@@ -296,7 +296,14 @@ impl Pointable for HomeView {
         self.press(key, env)
     }
 
-    fn scroll(&mut self, at: (f32, f32), dx: f32, dy: f32, direct: bool, env: &mut Env) -> bool {
+    fn scroll(
+        &mut self,
+        at: (f32, f32),
+        dx: f32,
+        dy: f32,
+        direct: bool,
+        env: &mut Env,
+    ) -> bool {
         let dur = if direct || env.settings.reduced {
             0.0
         } else {

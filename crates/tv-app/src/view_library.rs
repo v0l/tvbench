@@ -7,6 +7,7 @@ use tv_render::{Painter, TextStyle};
 use crate::app::Env;
 use crate::data::Data;
 use crate::layout::Layout;
+use crate::pointer::{Hits, Indicator, Pointable};
 use crate::stage::Stage;
 use crate::ui::{self, Backdrop, FocusAnim, INK, paper};
 use crate::view_home::Outcome;
@@ -102,6 +103,7 @@ pub struct LibraryView {
     x0: f32,
     view_w: f32,
     view_h: f32,
+    hits: Hits,
 }
 
 impl LibraryView {
@@ -124,6 +126,7 @@ impl LibraryView {
             x0: 96.0,
             view_w: 1920.0,
             view_h: 1080.0,
+            hits: Hits::default(),
         };
         v.rebuild();
         v
@@ -230,6 +233,25 @@ impl LibraryView {
         self.yscroll.retarget(target, dur, curve::SCROLL);
     }
 
+    fn max_y(&self) -> f32 {
+        let rows = self.shown.len().div_ceil(self.cols);
+        let fit = (((self.view_h - 300.0 - 40.0) / PITCH_Y).floor() as usize).max(1);
+        if rows <= fit {
+            0.0
+        } else {
+            (rows - fit) as f32 * PITCH_Y + 40.0
+        }
+    }
+
+    fn after_move(&mut self, before: tv_core::focus::Focus, env: &Env) {
+        let f = self.grid.focus();
+        if f != before {
+            self.anim.moved_to(f);
+            self.anim.sync(&self.grid, false);
+        }
+        self.retarget(env.settings.reduced);
+    }
+
     pub fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
         self.fit(&env.layout);
         let before = self.grid.focus();
@@ -314,7 +336,8 @@ impl LibraryView {
         p.blurred_backdrop(full, 0.0, 0.9);
         p.fill(full, 0.0, INK.alpha(0.62));
 
-        ui::nav(
+        self.hits.begin();
+        let tabs = ui::nav(
             st,
             p,
             &FocusAnim::new(),
@@ -325,6 +348,7 @@ impl LibraryView {
                 Library::All => 4,
             },
         );
+        self.hits.tabs(&tabs);
         ui::clock(p, &st.wall, &lay);
         let x0 = self.x0;
 
@@ -339,6 +363,7 @@ impl LibraryView {
             let style = TextStyle::new(28.0, 700, INK);
             let tw = st.r.measure_text(label, &style).width;
             let rect = Rect::new(x, 168.0, tw + 56.0, 56.0);
+            self.hits.item(rect, None, 0, i);
             let fa = self.anim.amt(0, i).clamp(0.0, 1.0);
             let on = i == self.filter_index();
             p.push_scale_about(rect.x + rect.w * 0.5, rect.y + 28.0, 1.0 + 0.08 * fa);
@@ -402,10 +427,92 @@ impl LibraryView {
             p.push_translate(0.0, lift);
             let look = self.anim.look(row, c, reduced, drift);
             ui::card(st, p, &self.all[*idx].0, rect, look);
+            self.hits.item(
+                Rect::new(rect.x, rect.y, rect.w, rect.h + 40.0),
+                Some(Rect::new(0.0, 250.0, lay.w, lay.h - 250.0)),
+                row,
+                c,
+            );
             p.pop_transform();
             p.pop_alpha();
         }
         p.pop_clip();
+    }
+}
+
+impl Pointable for LibraryView {
+    fn hits(&self) -> &Hits {
+        &self.hits
+    }
+
+    fn focus_at(&mut self, row: usize, col: usize, _env: &mut Env) -> bool {
+        if !self.grid.focus_at(row, col) {
+            return false;
+        }
+        self.anim.moved_to(self.grid.focus());
+        self.anim.sync(&self.grid, false);
+        true
+    }
+
+    fn nav(&mut self, n: tv_core::focus::Nav, env: &mut Env) -> bool {
+        let before = self.grid.focus();
+        let moved = self.grid.navigate(n);
+        if moved {
+            self.after_move(before, env);
+        }
+        moved
+    }
+
+    fn key(&mut self, key: Key, env: &mut Env) -> Outcome {
+        self.press(key, env)
+    }
+
+    fn scroll(&mut self, _at: (f32, f32), _dx: f32, dy: f32, direct: bool, env: &mut Env) -> bool {
+        let dur = if direct || env.settings.reduced {
+            0.0
+        } else {
+            0.12
+        };
+        let to = (self.yscroll.target() + dy).clamp(0.0, self.max_y());
+        if to == self.yscroll.target() {
+            return false;
+        }
+        self.yscroll.retarget(to, dur, curve::SCROLL);
+        true
+    }
+
+    fn type_ahead(&mut self, c: char, env: &mut Env) -> bool {
+        let n = self.shown.len();
+        if n == 0 {
+            return false;
+        }
+        let f = self.grid.focus();
+        let cur = f.row.checked_sub(1).map(|r| r * self.cols + f.col).unwrap_or(0);
+        let hit = (1..=n).map(|d| (cur + d) % n).find(|i| {
+            self.all
+                .get(self.shown[*i])
+                .is_some_and(|(it, _)| it.title.to_lowercase().starts_with(c))
+        });
+        let Some(i) = hit else {
+            return false;
+        };
+        let before = f;
+        self.grid.set_focus(i / self.cols + 1, i % self.cols);
+        self.after_move(before, env);
+        true
+    }
+
+    fn indicator(&self, env: &Env) -> Option<Indicator> {
+        let max = self.max_y();
+        if max <= 0.0 {
+            return None;
+        }
+        let total = max + self.view_h - 300.0;
+        Some(Indicator {
+            start: (self.yscroll.value() / total).clamp(0.0, 1.0),
+            size: ((self.view_h - 300.0) / total).clamp(0.05, 1.0),
+            track: Rect::new(env.layout.right() + 56.0, 260.0, 6.0, self.view_h - 340.0),
+        })
     }
 }
 
