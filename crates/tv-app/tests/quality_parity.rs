@@ -7,7 +7,7 @@ use tv_render::{Gpu, Quality};
 fn luma(rgba: &[u8]) -> f64 {
     let mut s = 0.0;
     let mut n = 0.0;
-    for px in rgba.chunks_exact(4) {
+    for px in rgba.as_chunks::<4>().0 {
         s += 0.2126 * px[0] as f64 + 0.7152 * px[1] as f64 + 0.0722 * px[2] as f64;
         n += 1.0;
     }
