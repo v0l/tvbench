@@ -10,7 +10,8 @@ use crate::data::{HomeRow, RowState};
 use crate::stage::Stage;
 use crate::ui::{self, Backdrop, FocusAnim, H, INK, TABS, W, paper};
 
-pub const ROW_PITCH: f32 = 380.0;
+pub const ROW_PITCH: f32 = 420.0;
+const NAV_BOTTOM: f32 = 140.0;
 
 pub enum Outcome {
     None,
@@ -334,6 +335,13 @@ impl HomeView {
             }
             let focused = self.grid.focus().row == grid_row;
             let title = self.rows[ri].merged.title.clone();
+            let top = (ry - 70.0).max(NAV_BOTTOM);
+            p.push_clip(Rect::new(
+                0.0,
+                top,
+                W,
+                (ry - 70.0 + ROW_PITCH + 60.0 - top).max(0.0),
+            ));
             p.text(
                 96.0,
                 ry - 56.0,
@@ -344,7 +352,6 @@ impl HomeView {
             );
             let (cw, ch, pitch) = self.pitch(grid_row);
             let sx = self.xscroll[grid_row].value();
-            p.push_clip(Rect::new(0.0, ry - 70.0, W, ROW_PITCH + 60.0));
             match &self.rows[ri].state {
                 RowState::Ready(items) => {
                     for (ci, b) in items.iter().enumerate() {

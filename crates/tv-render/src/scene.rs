@@ -381,6 +381,34 @@ impl Painter {
             .collect()
     }
 
+    pub fn text_boxes(&self) -> Vec<(String, f32, f32, f32, f32)> {
+        self.items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Text(t)
+                    if t.style.color.a > 0.05
+                        && t.y + t.style.size * t.scale > t.clip.y
+                        && t.y < t.clip.y + t.clip.h =>
+                {
+                    let lines = t.style.max_lines.max(1) as f32;
+                    let w = t
+                        .style
+                        .max_width
+                        .unwrap_or(t.text.chars().count() as f32 * t.style.size * 0.5);
+                    let w = w.min(t.text.chars().count() as f32 * t.style.size * 0.55);
+                    Some((
+                        t.text.clone(),
+                        t.x,
+                        t.y,
+                        w * t.scale,
+                        t.style.size * 1.1 * lines * t.scale,
+                    ))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     pub fn text(&mut self, x: f32, y: f32, text: &str, style: TextStyle) {
         if text.is_empty() {
             return;
