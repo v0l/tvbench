@@ -9,9 +9,10 @@ publish.workspace = true
 workspace = true
 
 [features]
-default = ["jellyfin", "local-folder", "remote", "radio"]
+default = ["jellyfin", "local-folder", "remote", "radio", "dlna"]
 jellyfin = ["dep:ureq"]
 radio = ["dep:ureq"]
+dlna = ["dep:ureq", "dep:roxmltree"]
 local-folder = []
 remote = []
 
@@ -26,6 +27,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 async-trait = "0.1"
 ureq = { version = "3", features = ["json"], optional = true }
+roxmltree = { version = "0.20", optional = true }
 
 pollster = "0.4"
 

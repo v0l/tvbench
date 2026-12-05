@@ -1,10 +1,12 @@
-#[cfg(any(feature = "jellyfin", feature = "radio"))]
+#[cfg(feature = "dlna")]
+pub mod dlna;
+#[cfg(any(feature = "jellyfin", feature = "radio", feature = "dlna"))]
 mod http;
 #[cfg(feature = "jellyfin")]
 pub mod jellyfin;
 #[cfg(feature = "local-folder")]
 pub mod local_folder;
-#[cfg(any(feature = "local-folder", feature = "radio"))]
+#[cfg(any(feature = "local-folder", feature = "radio", feature = "dlna"))]
 mod paging;
 #[cfg(feature = "radio")]
 pub mod radio;
@@ -20,6 +22,8 @@ pub fn register_all(r: &mut Registry) {
     local_folder::register(r);
     #[cfg(feature = "radio")]
     radio::register(r);
+    #[cfg(feature = "dlna")]
+    dlna::register(r);
     #[cfg(all(feature = "remote", unix))]
     remote_factory::register(r);
 }
