@@ -4,8 +4,14 @@ use tv_core::focus::Key;
 
 fn app() -> App {
     let mut a = App::new();
+    a.wait_loaded();
     a.settle(1.0);
     a
+}
+
+fn loaded(a: &mut App) {
+    a.wait_loaded();
+    a.settle(0.3);
 }
 
 fn to_tabs(a: &mut App) {
@@ -21,6 +27,7 @@ fn select_on_a_card_opens_details_and_back_closes_it() {
     assert_eq!(a.details_open(), 0);
     a.press(Key::Select);
     assert_eq!(a.details_open(), 1);
+    loaded(&mut a);
     a.settle(1.0);
     a.press(Key::Back);
     a.settle(1.0);
@@ -63,6 +70,7 @@ fn reduced_motion_opens_details_instantly() {
     a.press(Key::Down);
     a.press(Key::Select);
     a.step(1.0 / 60.0);
+    loaded(&mut a);
     assert_eq!(a.details_poster_rect().unwrap(), POSTER);
 }
 
@@ -76,6 +84,7 @@ fn tabs_reach_search_and_back_returns_home() {
     a.press(Key::Left);
     a.press(Key::Select);
     assert_eq!(a.screen_name(), "search");
+    loaded(&mut a);
     a.press(Key::Back);
     assert_eq!(a.screen_name(), "home");
 }
@@ -87,8 +96,10 @@ fn search_finds_a_title_and_reports_no_match() {
     a.press(Key::Left);
     a.press(Key::Select);
     a.type_text("quiet");
+    loaded(&mut a);
     assert_eq!(a.search_results(), vec!["Quiet Machines".to_string()]);
     a.type_text("zzz");
+    loaded(&mut a);
     assert!(a.search_results().is_empty());
 }
 
@@ -157,6 +168,7 @@ fn movies_shows_and_library_tabs_are_real_screens() {
     for (steps, name) in [(1, "movies"), (2, "shows"), (3, "library")] {
         open_tab(&mut a, steps);
         assert_eq!(a.screen_name(), name);
+        loaded(&mut a);
         a.settle(0.5);
         a.press(Key::Back);
         assert_eq!(a.screen_name(), "home");
@@ -169,6 +181,7 @@ fn shows_has_an_anime_filter_that_narrows_the_grid() {
     let mut a = app();
     open_tab(&mut a, 2);
     assert_eq!(a.screen_name(), "shows");
+    loaded(&mut a);
     let all = a.library_titles();
     assert!(all.contains(&"Lighthouse Row".to_string()));
     assert!(all.contains(&"Cloud Cartographers".to_string()));
@@ -188,9 +201,11 @@ fn library_card_opens_details_with_the_shared_transition() {
     let mut a = app();
     open_tab(&mut a, 1);
     assert_eq!(a.screen_name(), "movies");
+    loaded(&mut a);
     a.press(Key::Down);
     a.press(Key::Select);
     assert_eq!(a.details_open(), 1);
+    loaded(&mut a);
     a.settle(1.0);
     a.press(Key::Back);
     a.settle(1.0);
@@ -207,6 +222,7 @@ fn play_starts_the_player_at_the_resume_point_and_back_stops_it() {
     a.press(Key::Select);
     assert!(a.playing.is_some());
     assert_eq!(a.playback_phase(), Some(Phase::Starting));
+    loaded(&mut a);
     a.fake_event(PlayerEvent::Duration(7080.0));
     a.fake_event(PlayerEvent::Position(2460.0));
     a.step(1.0 / 60.0);
@@ -244,7 +260,152 @@ fn a_player_that_cannot_start_is_reported_without_a_stuck_screen() {
         Broken
     }));
     a.press(Key::Select);
+    loaded(&mut a);
     assert!(a.playback_phase().is_none());
     a.press(Key::Right);
     assert_eq!(a.screen_name(), "home");
+}
+
+#[test]
+fn a_slow_source_never_blocks_a_frame() {
+    use std::time::{Duration, Instant};
+    use tv_core::demo::Demo;
+    use tv_core::registry::BuildContext;
+
+    struct Slow(Demo);
+    #[async_trait::async_trait]
+    impl tv_core::provider::Provider for Slow {
+        fn id(&self) -> &str {
+            self.0.id()
+        }
+        fn display_name(&self) -> &str {
+            self.0.display_name()
+        }
+        fn capabilities(&self) -> Vec<tv_core::provider::Capability> {
+            self.0.capabilities()
+        }
+        async fn health(
+            &self,
+            ctx: &tv_core::provider::Ctx,
+        ) -> tv_core::provider::ProviderResult<tv_core::provider::Health> {
+            self.0.health(ctx).await
+        }
+        fn browse(&self) -> Option<&dyn tv_core::provider::Browse> {
+            Some(self)
+        }
+        fn details(&self) -> Option<&dyn tv_core::provider::DetailsCap> {
+            Some(self)
+        }
+    }
+    #[async_trait::async_trait]
+    impl tv_core::provider::Browse for Slow {
+        async fn sections(
+            &self,
+            ctx: &tv_core::provider::Ctx,
+        ) -> tv_core::provider::ProviderResult<Vec<tv_core::provider::Section>> {
+            tv_core::provider::Provider::browse(&self.0)
+                .unwrap()
+                .sections(ctx)
+                .await
+        }
+        async fn section_items(
+            &self,
+            ctx: &tv_core::provider::Ctx,
+            s: &str,
+            p: tv_core::provider::PageRequest,
+        ) -> tv_core::provider::ProviderResult<tv_core::provider::Page<tv_core::media::MediaItem>>
+        {
+            tv_core::provider::Provider::browse(&self.0)
+                .unwrap()
+                .section_items(ctx, s, p)
+                .await
+        }
+        async fn home_rows(
+            &self,
+            ctx: &tv_core::provider::Ctx,
+        ) -> tv_core::provider::ProviderResult<Vec<tv_core::provider::HomeRow>> {
+            std::thread::sleep(Duration::from_millis(600));
+            tv_core::provider::Provider::browse(&self.0)
+                .unwrap()
+                .home_rows(ctx)
+                .await
+        }
+        async fn row_items(
+            &self,
+            ctx: &tv_core::provider::Ctx,
+            r: &str,
+            p: tv_core::provider::PageRequest,
+        ) -> tv_core::provider::ProviderResult<tv_core::provider::Page<tv_core::media::MediaItem>>
+        {
+            std::thread::sleep(Duration::from_millis(300));
+            tv_core::provider::Provider::browse(&self.0)
+                .unwrap()
+                .row_items(ctx, r, p)
+                .await
+        }
+    }
+    #[async_trait::async_trait]
+    impl tv_core::provider::DetailsCap for Slow {
+        async fn details(
+            &self,
+            ctx: &tv_core::provider::Ctx,
+            id: &tv_core::media::MediaId,
+        ) -> tv_core::provider::ProviderResult<tv_core::provider::Details> {
+            std::thread::sleep(Duration::from_millis(500));
+            tv_core::provider::Provider::details(&self.0)
+                .unwrap()
+                .details(ctx, id)
+                .await
+        }
+    }
+
+    let mut r = tv_app::data::base_registry();
+    r.register_type(
+        "slow",
+        std::sync::Arc::new(|c: &BuildContext<'_>| {
+            Ok(std::sync::Arc::new(Slow(Demo::with_id(&c.entry.id)))
+                as std::sync::Arc<dyn tv_core::provider::Provider>)
+        }),
+    );
+    let cfg = tv_core::registry::Config::parse("[[provider]]\nid='s'\ntype='slow'\nname='Slow'\n")
+        .unwrap();
+    r.build(&cfg, &tv_core::registry::MemoryCredentials::default());
+    let mut a = App::with_data(tv_app::data::Data::new(r));
+
+    let mut worst = 0.0f32;
+    let mut frames = 0;
+    let started = Instant::now();
+    while a.home_is_loading() && started.elapsed() < Duration::from_secs(20) {
+        let t = Instant::now();
+        a.step(1.0 / 60.0);
+        worst = worst.max(t.elapsed().as_secs_f32() * 1000.0);
+        frames += 1;
+        std::thread::sleep(Duration::from_millis(4));
+    }
+    assert!(!a.home_is_loading(), "home finished loading");
+    assert!(
+        frames > 20,
+        "the UI kept stepping while the source was slow: {frames}"
+    );
+    assert!(worst < 50.0, "a step took {worst} ms while loading");
+
+    a.press(Key::Down);
+    a.press(Key::Down);
+    let t = Instant::now();
+    a.press(Key::Select);
+    assert!(
+        t.elapsed() < Duration::from_millis(50),
+        "opening details did not wait for the source"
+    );
+    assert_eq!(a.details_open(), 1);
+    let mut worst = 0.0f32;
+    let started = Instant::now();
+    while a.is_busy() && started.elapsed() < Duration::from_secs(10) {
+        let t = Instant::now();
+        a.step(1.0 / 60.0);
+        worst = worst.max(t.elapsed().as_secs_f32() * 1000.0);
+        std::thread::sleep(Duration::from_millis(4));
+    }
+    assert!(worst < 50.0, "a step took {worst} ms while details loaded");
+    assert!(!a.is_busy());
 }

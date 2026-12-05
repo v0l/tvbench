@@ -24,6 +24,7 @@ pub enum PlayerEvent {
     Tracks(Vec<Track>),
     Ended { finished: bool },
     Exited,
+    Failed(String),
 }
 
 pub trait Player {
@@ -42,7 +43,8 @@ pub const INPUT_CONF: &str = "LEFT seek -10\nRIGHT seek 10\nUP cycle audio\nDOWN
 pub struct MpvIpc {
     bin: String,
     extra: Vec<String>,
-    dir: PathBuf,
+    dir: Option<PathBuf>,
+    connecting: Option<(PathBuf, Instant)>,
     child: Option<Child>,
     writer: Option<UnixStream>,
     events: Option<Receiver<PlayerEvent>>,
@@ -68,13 +70,11 @@ impl MpvIpc {
     }
 
     pub fn with_args(extra: Vec<String>) -> MpvIpc {
-        static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!("tvbench-mpv-{}-{n}", std::process::id()));
         MpvIpc {
             bin: std::env::var("TVBENCH_MPV").unwrap_or_else(|_| "mpv".into()),
             extra,
-            dir,
+            dir: None,
+            connecting: None,
             child: None,
             writer: None,
             events: None,
@@ -93,6 +93,71 @@ impl MpvIpc {
             let mut line = msg.to_string();
             line.push('\n');
             let _ = w.write_all(line.as_bytes());
+        }
+    }
+
+    fn attach(&mut self, stream: UnixStream) -> Result<(), String> {
+        let reader = stream.try_clone().map_err(|e| e.to_string())?;
+        self.writer = Some(stream);
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(reader).lines() {
+                let Ok(line) = line else { break };
+                if let Some(ev) = MpvIpc::parse_line(&line)
+                    && tx.send(ev).is_err()
+                {
+                    return;
+                }
+            }
+            let _ = tx.send(PlayerEvent::Exited);
+        });
+        self.events = Some(rx);
+        for (i, prop) in ["time-pos", "duration", "pause", "track-list"]
+            .iter()
+            .enumerate()
+        {
+            self.send(json!(["observe_property", i as i64 + 1, prop]));
+        }
+        Ok(())
+    }
+
+    fn shutdown(&mut self, wait: bool) {
+        if self.writer.is_some() {
+            self.send(json!(["quit"]));
+        }
+        self.writer = None;
+        self.events = None;
+        self.connecting = None;
+        let dir = self.dir.take();
+        let Some(mut child) = self.child.take() else {
+            if let Some(d) = dir {
+                let _ = std::fs::remove_dir_all(d);
+            }
+            return;
+        };
+        let reap = move || {
+            let deadline = Instant::now() + Duration::from_secs(2);
+            loop {
+                match child.try_wait() {
+                    Ok(Some(_)) => break,
+                    Ok(None) if Instant::now() < deadline => {
+                        std::thread::sleep(Duration::from_millis(20))
+                    }
+                    _ => {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        break;
+                    }
+                }
+            }
+            if let Some(d) = dir {
+                let _ = std::fs::remove_dir_all(d);
+            }
+        };
+        if wait {
+            reap();
+        } else {
+            std::thread::spawn(reap);
         }
     }
 
@@ -138,11 +203,13 @@ impl Default for MpvIpc {
 
 impl Player for MpvIpc {
     fn start(&mut self, url: &str, start_secs: u32) -> Result<(), String> {
-        self.stop();
-        std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
-        let sock = self.dir.join("ipc.sock");
-        let _ = std::fs::remove_file(&sock);
-        let conf = self.dir.join("input.conf");
+        static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        self.shutdown(false);
+        let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!("tvbench-mpv-{}-{n}", std::process::id()));
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let sock = dir.join("ipc.sock");
+        let conf = dir.join("input.conf");
         std::fs::write(&conf, INPUT_CONF).map_err(|e| e.to_string())?;
         let mut cmd = Command::new(&self.bin);
         cmd.arg(format!("--input-ipc-server={}", sock.display()))
@@ -164,52 +231,20 @@ impl Player for MpvIpc {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        let child = cmd.spawn().map_err(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                "mpv is not installed".to_string()
-            } else {
-                e.to_string()
+        let child = match cmd.spawn() {
+            Ok(c) => c,
+            Err(e) => {
+                let _ = std::fs::remove_dir_all(&dir);
+                return Err(if e.kind() == std::io::ErrorKind::NotFound {
+                    "mpv is not installed".to_string()
+                } else {
+                    e.to_string()
+                });
             }
-        })?;
-        self.child = Some(child);
-        let started = Instant::now();
-        let stream = loop {
-            if let Ok(s) = UnixStream::connect(&sock) {
-                break s;
-            }
-            if let Some(c) = &mut self.child
-                && let Ok(Some(status)) = c.try_wait()
-            {
-                self.child = None;
-                return Err(format!("mpv exited early with {status}"));
-            }
-            if started.elapsed() > Duration::from_secs(10) {
-                self.stop();
-                return Err("mpv did not open its control socket".into());
-            }
-            std::thread::sleep(Duration::from_millis(25));
         };
-        let reader = stream.try_clone().map_err(|e| e.to_string())?;
-        self.writer = Some(stream);
-        let (tx, rx) = channel();
-        std::thread::spawn(move || {
-            for line in BufReader::new(reader).lines() {
-                let Ok(line) = line else { break };
-                if let Some(ev) = MpvIpc::parse_line(&line)
-                    && tx.send(ev).is_err()
-                {
-                    return;
-                }
-            }
-            let _ = tx.send(PlayerEvent::Exited);
-        });
-        self.events = Some(rx);
-        for (i, prop) in ["time-pos", "duration", "pause", "track-list"]
-            .iter()
-            .enumerate()
-        {
-            self.send(json!(["observe_property", i as i64 + 1, prop]));
-        }
+        self.child = Some(child);
+        self.dir = Some(dir);
+        self.connecting = Some((sock, Instant::now()));
         Ok(())
     }
 
@@ -233,43 +268,42 @@ impl Player for MpvIpc {
     }
 
     fn stop(&mut self) {
-        if self.writer.is_some() {
-            self.send(json!(["quit"]));
-        }
-        self.writer = None;
-        if let Some(mut c) = self.child.take() {
-            let deadline = Instant::now() + Duration::from_secs(2);
-            loop {
-                match c.try_wait() {
-                    Ok(Some(_)) => break,
-                    Ok(None) if Instant::now() < deadline => {
-                        std::thread::sleep(Duration::from_millis(20))
-                    }
-                    _ => {
-                        let _ = c.kill();
-                        let _ = c.wait();
-                        break;
-                    }
-                }
-            }
-        }
-        self.events = None;
-        let _ = std::fs::remove_dir_all(&self.dir);
+        self.shutdown(false);
     }
 
     fn poll(&mut self) -> Vec<PlayerEvent> {
         let mut out = Vec::new();
+        if let Some((sock, since)) = self.connecting.clone() {
+            if let Ok(s) = UnixStream::connect(&sock) {
+                self.connecting = None;
+                if let Err(e) = self.attach(s) {
+                    self.shutdown(false);
+                    out.push(PlayerEvent::Failed(e));
+                    return out;
+                }
+            } else if let Some(c) = &mut self.child
+                && let Ok(Some(status)) = c.try_wait()
+            {
+                self.shutdown(false);
+                out.push(PlayerEvent::Failed(format!(
+                    "mpv exited early with {status}"
+                )));
+                return out;
+            } else if since.elapsed() > Duration::from_secs(10) {
+                self.shutdown(false);
+                out.push(PlayerEvent::Failed(
+                    "mpv did not open its control socket".into(),
+                ));
+                return out;
+            }
+        }
         if let Some(rx) = &self.events {
             while let Ok(e) = rx.try_recv() {
                 out.push(e);
             }
         }
         if out.iter().any(|e| matches!(e, PlayerEvent::Exited)) {
-            self.writer = None;
-            if let Some(mut c) = self.child.take() {
-                let _ = c.wait();
-            }
-            self.events = None;
+            self.shutdown(false);
         }
         out
     }
@@ -281,7 +315,7 @@ impl Player for MpvIpc {
 
 impl Drop for MpvIpc {
     fn drop(&mut self) {
-        self.stop();
+        self.shutdown(true);
     }
 }
 
@@ -346,10 +380,12 @@ impl Player for FakePlayer {
     }
     fn poll(&mut self) -> Vec<PlayerEvent> {
         let out = std::mem::take(&mut self.queue);
-        if out
-            .iter()
-            .any(|e| matches!(e, PlayerEvent::Ended { .. } | PlayerEvent::Exited))
-        {
+        if out.iter().any(|e| {
+            matches!(
+                e,
+                PlayerEvent::Ended { .. } | PlayerEvent::Exited | PlayerEvent::Failed(_)
+            )
+        }) {
             self.running = false;
         }
         out

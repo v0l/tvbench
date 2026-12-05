@@ -21,6 +21,7 @@ impl Rec {
         let mut st = Stage::new()?;
         st.r.quality = Quality::High;
         let mut app = App::new();
+        app.wait_loaded();
         app.env.settings.quality = Some(Quality::High);
         Ok(Rec {
             st,
@@ -48,6 +49,7 @@ impl Rec {
     }
 
     fn settle_images(&mut self) -> Result<()> {
+        self.app.wait_loaded();
         for _ in 0..90 {
             self.app.step(1.0 / 60.0);
             let _ = self.grab()?;

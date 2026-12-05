@@ -38,6 +38,7 @@ pub struct HomeView {
     pub hide: Option<(usize, usize)>,
     first_row: usize,
     pub empty: bool,
+    pub loading: bool,
     pub problems: Vec<String>,
 }
 
@@ -46,11 +47,23 @@ fn wide_row(r: &HomeRow) -> bool {
 }
 
 impl HomeView {
-    pub fn new(rows: Vec<HomeRow>) -> Option<HomeView> {
-        Some(HomeView::build(rows, Vec::new()))
+    pub fn loading() -> HomeView {
+        HomeView::build(Vec::new(), Vec::new(), true)
     }
 
-    pub fn build(rows: Vec<HomeRow>, problems: Vec<String>) -> HomeView {
+    pub fn restore_focus(&mut self, f: tv_core::focus::Focus, hide: Option<(usize, usize)>) {
+        if f.row < self.grid.row_count() && self.grid.rows()[f.row].len > 0 {
+            self.grid.set_focus(f.row, f.col);
+            self.anim.sync(&self.grid, true);
+            if let Some(it) = self.item_at(f.row, f.col) {
+                self.hero = it.clone();
+            }
+            self.retarget(true, false);
+        }
+        self.hide = hide;
+    }
+
+    pub fn build(rows: Vec<HomeRow>, problems: Vec<String>, loading: bool) -> HomeView {
         let hero = rows.iter().find_map(|r| match &r.state {
             RowState::Ready(v) => v.first().map(|b| b.item.clone()),
             _ => None,
@@ -88,6 +101,7 @@ impl HomeView {
             hide: None,
             first_row: 2,
             empty,
+            loading,
             problems,
         };
         v.anim.sync(&v.grid, true);
@@ -262,6 +276,12 @@ impl HomeView {
         ui::tab_bar(st, p, &self.anim, Some(0), 110.0, 48.0, 1);
         ui::clock(p, W - 96.0, 70.0);
 
+        if self.empty && self.loading {
+            p.fill(Rect::new(96.0, 250.0, 760.0, 70.0), 14.0, paper(0.10));
+            p.fill(Rect::new(96.0, 350.0, 520.0, 28.0), 10.0, paper(0.07));
+            ui::skeleton_row(p, 96.0, 700.0, 368.0, 207.0, 392.0, 4, self.t);
+            return;
+        }
         if self.empty {
             let (title, hint) = if self.problems.is_empty() {
                 (

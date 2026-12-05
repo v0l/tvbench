@@ -18,6 +18,7 @@ fn an_unreachable_server_gives_an_empty_home_with_a_reason_not_a_crash() {
     let mut a = app_with(
         "[[provider]]\nid='jf'\ntype='jellyfin'\nname='Dead server'\nurl='http://127.0.0.1:1'\n",
     );
+    a.wait_loaded();
     a.settle(0.5);
     assert_eq!(a.screen_name(), "home");
     assert!(a.home_is_empty());
@@ -37,6 +38,7 @@ fn an_unreachable_server_gives_an_empty_home_with_a_reason_not_a_crash() {
 #[test]
 fn no_sources_at_all_shows_the_add_a_source_state() {
     let mut a = app_with("");
+    a.wait_loaded();
     a.settle(0.5);
     assert!(a.home_is_empty());
     assert!(a.home_problems().is_empty());
@@ -44,7 +46,8 @@ fn no_sources_at_all_shows_the_add_a_source_state() {
 
 #[test]
 fn an_unknown_provider_type_is_reported() {
-    let a = app_with("[[provider]]\nid='x'\ntype='plex'\n");
+    let mut a = app_with("[[provider]]\nid='x'\ntype='plex'\n");
+    a.wait_loaded();
     assert!(a.home_is_empty());
     assert!(a.home_problems().iter().any(|p| p.contains("x")));
 }

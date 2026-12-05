@@ -26,6 +26,8 @@ pub struct DetailsView {
     pub closing: bool,
     xscroll: Tween,
     buttons: Vec<(String, ButtonKind)>,
+    job: Option<crate::jobs::Job<Result<Details, String>>>,
+    loading: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -37,24 +39,76 @@ pub enum ButtonKind {
 }
 
 impl DetailsView {
-    pub fn new(
+    pub fn new(item: MediaItem, from: Rect, env: &Env) -> DetailsView {
+        let job = env.data.details_job(item.id.clone());
+        let mut v = DetailsView::empty(item, from, env);
+        v.job = Some(job);
+        v
+    }
+
+    pub fn with_result(
         item: MediaItem,
         details: Result<Details, String>,
         from: Rect,
         env: &Env,
     ) -> DetailsView {
+        let mut v = DetailsView::empty(item, from, env);
+        v.fill(details);
+        v
+    }
+
+    fn empty(item: MediaItem, from: Rect, env: &Env) -> DetailsView {
+        let mut enter = Tween::new(0.0);
+        let dur = if env.settings.reduced {
+            0.0
+        } else {
+            time::SCREEN
+        };
+        enter.retarget(1.0, dur, curve::SCREEN);
+        let mut v = DetailsView {
+            item,
+            details: None,
+            error: None,
+            grid: FocusGrid::new(vec![RowSpec::strip(1)]),
+            anim: FocusAnim::new(),
+            backdrop: Backdrop::default(),
+            enter,
+            from,
+            t: 0.0,
+            closing: false,
+            xscroll: Tween::new(0.0),
+            buttons: Vec::new(),
+            job: None,
+            loading: true,
+        };
+        v.layout(true);
+        v
+    }
+
+    pub fn is_loading(&self) -> bool {
+        self.loading
+    }
+
+    fn fill(&mut self, details: Result<Details, String>) {
         let (d, err) = match details {
             Ok(d) => (Some(d), None),
             Err(e) => (None, Some(e)),
         };
-        let shown = d
-            .as_ref()
-            .map(|d| d.item.clone())
-            .unwrap_or_else(|| item.clone());
+        if let Some(d) = &d {
+            self.item = d.item.clone();
+        }
+        self.details = d;
+        self.error = err;
+        self.loading = false;
+        self.layout(false);
+    }
+
+    fn layout(&mut self, snap: bool) {
+        let shown = self.item.clone();
+        let d = self.details.as_ref();
         let mut buttons = Vec::new();
         let playable = shown.kind.is_playable()
-            || d.as_ref()
-                .map(|d| first_children_playable(&d.children).is_some())
+            || d.map(|d| first_children_playable(&d.children).is_some())
                 .unwrap_or(false);
         if playable {
             if shown.resume_secs.is_some() {
@@ -81,36 +135,18 @@ impl DetailsView {
             .to_string(),
             ButtonKind::Favourite,
         ));
-        let children = d.as_ref().map(|d| d.children.len()).unwrap_or(0);
+        let children = d.map(|d| d.children.len()).unwrap_or(0);
         let mut specs = vec![RowSpec::strip(buttons.len())];
         if children > 0 {
             specs.push(RowSpec::strip(children));
         }
         let mut grid = FocusGrid::new(specs);
         grid.set_focus(0, 0);
-        let mut anim = FocusAnim::new();
-        anim.sync(&grid, true);
-        let mut enter = Tween::new(0.0);
-        let dur = if env.settings.reduced {
-            0.0
-        } else {
-            time::SCREEN
-        };
-        enter.retarget(1.0, dur, curve::SCREEN);
-        DetailsView {
-            item: shown,
-            details: d,
-            error: err,
-            grid,
-            anim,
-            backdrop: Backdrop::default(),
-            enter,
-            from,
-            t: 0.0,
-            closing: false,
-            xscroll: Tween::new(0.0),
-            buttons,
-        }
+        self.buttons = buttons;
+        self.grid = grid;
+        self.anim = FocusAnim::new();
+        self.anim.sync(&self.grid, snap);
+        self.xscroll = Tween::new(0.0);
     }
 
     pub fn start_close(&mut self, env: &Env) {
@@ -167,12 +203,12 @@ impl DetailsView {
                 self.start_close(env);
                 Outcome::None
             }
-            Action::Select => self.select(),
+            Action::Select => self.select(env),
             _ => Outcome::None,
         }
     }
 
-    fn select(&mut self) -> Outcome {
+    fn select(&mut self, env: &Env) -> Outcome {
         let f = self.grid.focus();
         if f.row == 0 {
             let (_, kind) = self.buttons[f.col].clone();
@@ -189,6 +225,7 @@ impl DetailsView {
                 }
                 ButtonKind::Watched => {
                     self.item.watched = !self.item.watched;
+                    env.data.set_watched(&self.item.id, self.item.watched);
                     self.buttons[f.col].0 = if self.item.watched {
                         "Mark unwatched"
                     } else {
@@ -206,6 +243,7 @@ impl DetailsView {
                 }
                 ButtonKind::Favourite => {
                     self.item.favourite = !self.item.favourite;
+                    env.data.set_favourite(&self.item.id, self.item.favourite);
                     self.buttons[f.col].0 = if self.item.favourite {
                         "Remove favourite"
                     } else {
@@ -235,6 +273,15 @@ impl DetailsView {
     }
 
     pub fn step(&mut self, dt: f32, env: &Env) {
+        if let Some(job) = &mut self.job {
+            if let Some(result) = job.poll() {
+                self.job = None;
+                self.fill(result);
+            } else if !job.is_pending() {
+                self.job = None;
+                self.fill(Err("the source did not answer".into()));
+            }
+        }
         self.t += dt;
         self.anim.step(dt, env.settings.reduced);
         self.enter.step(dt);
@@ -292,6 +339,11 @@ impl DetailsView {
         if let Some(err) = &self.error {
             ui::message(p, tx, by, "Details could not load.", err);
             by += 130.0;
+        }
+        if self.loading {
+            p.fill(Rect::new(tx, by, 760.0, 30.0), 10.0, paper(0.09));
+            p.fill(Rect::new(tx, by + 46.0, 520.0, 30.0), 10.0, paper(0.06));
+            by += 100.0;
         }
         let mut bx = tx;
         for (i, (label, _)) in self.buttons.iter().enumerate() {

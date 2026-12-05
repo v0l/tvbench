@@ -62,10 +62,14 @@ impl Library {
     }
 }
 
-pub fn load(data: &Data, lib: Library) -> Vec<(MediaItem, String)> {
+pub fn load_blocking(
+    data: &Data,
+    ctx: &tv_core::provider::Ctx,
+    lib: Library,
+) -> Vec<(MediaItem, String)> {
     let mut seen: Vec<tv_core::media::MediaId> = Vec::new();
     let mut out = Vec::new();
-    for row in data.home_rows() {
+    for row in data.home_rows_blocking(ctx) {
         if let crate::data::RowState::Ready(items) = row.state {
             for b in items {
                 if lib.keeps(&b.item.kind) && !seen.contains(&b.item.id) {
@@ -91,14 +95,17 @@ pub struct LibraryView {
     appear: f32,
     t: f32,
     pub hide: Option<usize>,
+    job: Option<crate::jobs::Job<Vec<(MediaItem, String)>>>,
+    pub loading: bool,
 }
 
 impl LibraryView {
     pub fn new(lib: Library, data: &Data) -> LibraryView {
-        let all = load(data, lib);
         let mut v = LibraryView {
             lib,
-            all,
+            all: Vec::new(),
+            job: Some(data.library_job(lib)),
+            loading: true,
             filter: Filter::Everything,
             shown: Vec::new(),
             grid: FocusGrid::new(vec![RowSpec::strip(1)]),
@@ -225,6 +232,18 @@ impl LibraryView {
     }
 
     pub fn step(&mut self, dt: f32, env: &Env) {
+        if let Some(job) = &mut self.job
+            && let Some(items) = job.poll()
+        {
+            self.all = items;
+            self.job = None;
+            self.loading = false;
+            self.appear = if env.settings.reduced { 10.0 } else { 0.0 };
+            self.rebuild();
+        } else if self.job.as_ref().map(|j| !j.is_pending()).unwrap_or(false) {
+            self.job = None;
+            self.loading = false;
+        }
         self.t += dt;
         self.appear += dt;
         self.anim.step(dt, env.settings.reduced);
@@ -301,6 +320,10 @@ impl LibraryView {
                 .align(tv_render::TextAlign::Right),
         );
 
+        if self.loading {
+            ui::skeleton_row(p, 96.0, 300.0, CARD.0, CARD.1, PITCH_X, COLS, self.t);
+            return;
+        }
         if self.shown.is_empty() {
             ui::message(
                 p,

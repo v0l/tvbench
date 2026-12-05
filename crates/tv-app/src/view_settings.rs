@@ -46,6 +46,7 @@ pub struct SettingsView {
     appear: Tween,
     pub pref_rows: Vec<Pref>,
     pub provider_ids: Vec<String>,
+    health: Option<(String, crate::jobs::Job<bool>)>,
     t: f32,
 }
 
@@ -76,6 +77,7 @@ impl SettingsView {
             appear: Tween::new(0.0),
             pref_rows,
             provider_ids,
+            health: None,
             t: 0.0,
         }
     }
@@ -109,18 +111,8 @@ impl SettingsView {
             let id = self.provider_ids[f.row].clone();
             return match f.col {
                 0 => {
-                    let ok = env
-                        .data
-                        .registry
-                        .get(&id)
-                        .map(|p| pollster::block_on(p.health(&tv_core::provider::Ctx::default())))
-                        .map(|h| h.is_ok())
-                        .unwrap_or(false);
-                    Outcome::Toast(if ok {
-                        format!("{id} is reachable")
-                    } else {
-                        format!("{id} is not reachable")
-                    })
+                    self.health = Some((id.clone(), env.data.health_job(id.clone())));
+                    Outcome::Toast(format!("Testing {id}"))
                 }
                 1 => {
                     if f.row > 0 {
@@ -148,6 +140,23 @@ impl SettingsView {
             Pref::Overscan => env.settings.overscan = (env.settings.overscan + 1) % 6,
         }
         Outcome::None
+    }
+
+    pub fn take_health(&mut self) -> Option<(String, bool)> {
+        let (id, job) = self.health.as_mut()?;
+        match job.poll() {
+            Some(ok) => {
+                let id = id.clone();
+                self.health = None;
+                Some((id, ok))
+            }
+            None if !job.is_pending() => {
+                let id = id.clone();
+                self.health = None;
+                Some((id, false))
+            }
+            None => None,
+        }
     }
 
     pub fn step(&mut self, dt: f32, env: &Env) {

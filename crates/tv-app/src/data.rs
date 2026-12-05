@@ -9,6 +9,7 @@ use tv_core::registry::{
 };
 
 use crate::config::{FileCredentials, config_dir};
+use crate::jobs::{Job, Reporter};
 
 pub fn base_registry() -> Registry {
     let mut r = Registry::new();
@@ -57,10 +58,14 @@ pub struct HomeRow {
     pub state: RowState,
 }
 
+pub type RowJob = Job<RowState>;
+
+#[derive(Clone)]
 pub struct Data {
     pub registry: Registry,
     pub timeout: Duration,
     pub failures: Vec<(String, ProviderError)>,
+    pub reporter: Arc<Reporter>,
 }
 
 impl Data {
@@ -69,22 +74,130 @@ impl Data {
             registry,
             timeout: Duration::from_secs(15),
             failures: Vec::new(),
+            reporter: Arc::new(Reporter::new()),
         }
     }
 
-    fn ctx(&self) -> Ctx {
-        let mut c = Ctx::new(0);
-        c.timeout = self.timeout;
-        c
+    pub fn merged_rows_job(&self) -> Job<Vec<MergedRow>> {
+        let d = self.clone();
+        Job::spawn(self.timeout, move |ctx| {
+            d.reporter.flush();
+            pollster::block_on(d.registry.merged_rows(&ctx))
+        })
     }
 
-    pub fn home_rows(&self) -> Vec<HomeRow> {
-        let ctx = self.ctx();
-        let merged = pollster::block_on(self.registry.merged_rows(&ctx));
+    pub fn report(&self, id: &MediaId, position_secs: u32, finished: bool) {
+        let d = self.clone();
+        let id = id.clone();
+        self.reporter.run(move || {
+            let _ = d.report_blocking(&id, position_secs, finished);
+        });
+    }
+
+    pub fn set_watched(&self, id: &MediaId, watched: bool) {
+        let d = self.clone();
+        let id = id.clone();
+        self.reporter.run(move || {
+            let mut ctx = Ctx::new(0);
+            ctx.timeout = d.timeout;
+            if let Some(p) = d.registry.get(&id.provider)
+                && let Some(pr) = p.progress()
+            {
+                let _ = pollster::block_on(pr.set_watched(&ctx, &id, watched));
+            }
+        });
+    }
+
+    pub fn set_favourite(&self, id: &MediaId, favourite: bool) {
+        let d = self.clone();
+        let id = id.clone();
+        self.reporter.run(move || {
+            let mut ctx = Ctx::new(0);
+            ctx.timeout = d.timeout;
+            if let Some(p) = d.registry.get(&id.provider)
+                && let Some(pr) = p.progress()
+            {
+                let _ = pollster::block_on(pr.set_favourite(&ctx, &id, favourite));
+            }
+        });
+    }
+
+    pub fn row_job(&self, merged: MergedRow) -> RowJob {
+        let d = self.clone();
+        Job::spawn(self.timeout, move |ctx| {
+            match pollster::block_on(d.registry.row_items(&ctx, &merged, 40)) {
+                Ok(v) => RowState::Ready(v),
+                Err(e) => RowState::Failed(e),
+            }
+        })
+    }
+
+    pub fn diagnose_job(&self) -> Job<Vec<(String, ProviderError)>> {
+        let d = self.clone();
+        Job::spawn(self.timeout, move |ctx| {
+            pollster::block_on(d.registry.diagnose(&ctx))
+        })
+    }
+
+    pub fn details_job(&self, id: MediaId) -> Job<Result<Details, String>> {
+        let d = self.clone();
+        Job::spawn(self.timeout, move |ctx| {
+            d.reporter.flush();
+            d.details_blocking(&ctx, &id).map_err(|e| e.to_string())
+        })
+    }
+
+    pub fn search_job(&self, q: String) -> Job<Vec<BadgedItem>> {
+        let d = self.clone();
+        Job::spawn(self.timeout, move |ctx| {
+            if q.trim().is_empty() {
+                return Vec::new();
+            }
+            pollster::block_on(d.registry.search(&ctx, &q, 40))
+        })
+    }
+
+    pub fn library_job(&self, lib: crate::view_library::Library) -> Job<Vec<(MediaItem, String)>> {
+        let d = self.clone();
+        Job::spawn(self.timeout, move |ctx| {
+            crate::view_library::load_blocking(&d, &ctx, lib)
+        })
+    }
+
+    pub fn health_job(&self, id: String) -> Job<bool> {
+        let d = self.clone();
+        Job::spawn(self.timeout, move |ctx| {
+            d.registry
+                .get(&id)
+                .map(|p| pollster::block_on(p.health(&ctx)).is_ok())
+                .unwrap_or(false)
+        })
+    }
+
+    pub fn play_job(
+        &self,
+        id: MediaId,
+    ) -> Job<Result<(MediaItem, tv_core::media::Stream), String>> {
+        let d = self.clone();
+        Job::spawn(self.timeout, move |ctx| {
+            d.reporter.flush();
+            let item = d
+                .details_blocking(&ctx, &id)
+                .map_err(|e| e.to_string())?
+                .item;
+            let stream = d
+                .first_stream_blocking(&ctx, &id)
+                .map_err(|e| e.to_string())?;
+            Ok((item, stream))
+        })
+    }
+
+    pub fn home_rows_blocking(&self, ctx: &Ctx) -> Vec<HomeRow> {
+        let merged = pollster::block_on(self.registry.merged_rows(ctx));
         merged
             .into_iter()
             .map(|m| {
-                let state = match pollster::block_on(self.registry.row_items(&ctx, &m, 40)) {
+                let state = match pollster::block_on(self.registry.row_items(ctx, &m, 40)) {
                     Ok(v) => RowState::Ready(v),
                     Err(e) => RowState::Failed(e),
                 };
@@ -93,50 +206,46 @@ impl Data {
             .collect()
     }
 
-    pub fn diagnose(&self) -> Vec<(String, ProviderError)> {
-        pollster::block_on(self.registry.diagnose(&self.ctx()))
-    }
-
-    pub fn details(&self, id: &MediaId) -> ProviderResult<Details> {
+    pub fn details_blocking(&self, ctx: &Ctx, id: &MediaId) -> ProviderResult<Details> {
         let p = self
             .registry
             .get(&id.provider)
             .ok_or(ProviderError::NotFound)?;
         let d = p.details().ok_or(ProviderError::Unsupported)?;
-        pollster::block_on(d.details(&self.ctx(), id))
+        pollster::block_on(d.details(ctx, id))
     }
 
-    pub fn search(&self, q: &str) -> Vec<BadgedItem> {
-        if q.trim().is_empty() {
-            return Vec::new();
-        }
-        pollster::block_on(self.registry.search(&self.ctx(), q, 40))
-    }
-
-    pub fn first_stream(&self, id: &MediaId) -> ProviderResult<tv_core::media::Stream> {
+    pub fn first_stream_blocking(
+        &self,
+        ctx: &Ctx,
+        id: &MediaId,
+    ) -> ProviderResult<tv_core::media::Stream> {
         let p = self
             .registry
             .get(&id.provider)
             .ok_or(ProviderError::NotFound)?;
         let pl = p.playable().ok_or(ProviderError::Unsupported)?;
-        pollster::block_on(pl.streams(&self.ctx(), id))?
+        pollster::block_on(pl.streams(ctx, id))?
             .into_iter()
             .next()
             .ok_or(ProviderError::NotFound)
     }
 
-    pub fn first_stream_url(&self, id: &MediaId) -> ProviderResult<String> {
-        self.first_stream(id).map(|s| s.url)
-    }
-
-    pub fn report(&self, id: &MediaId, position_secs: u32, finished: bool) -> ProviderResult<()> {
+    pub fn report_blocking(
+        &self,
+        id: &MediaId,
+        position_secs: u32,
+        finished: bool,
+    ) -> ProviderResult<()> {
+        let mut ctx = Ctx::new(0);
+        ctx.timeout = self.timeout;
         let p = self
             .registry
             .get(&id.provider)
             .ok_or(ProviderError::NotFound)?;
         let pr = p.progress().ok_or(ProviderError::Unsupported)?;
         pollster::block_on(pr.report(
-            &self.ctx(),
+            &ctx,
             id,
             tv_core::provider::ProgressReport {
                 position_secs,

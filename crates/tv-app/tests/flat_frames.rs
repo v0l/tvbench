@@ -51,6 +51,7 @@ fn slow_images_do_not_stall_frames_and_arrive_with_a_fade() {
     )
     .unwrap();
     let mut app = App::new();
+    app.wait_loaded();
 
     let mut times = Vec::new();
     for _ in 0..8 {
@@ -116,6 +117,7 @@ fn second_run_serves_everything_from_the_disk_cache_without_fetching() {
         )
         .unwrap();
         let mut app = App::new();
+        app.wait_loaded();
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(20) {
             frame(&mut app, &mut st);

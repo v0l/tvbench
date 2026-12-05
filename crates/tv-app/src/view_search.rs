@@ -22,6 +22,7 @@ pub struct SearchView {
     t: f32,
     pub hide: Option<usize>,
     appear: Tween,
+    pending: Option<crate::jobs::Job<Vec<tv_core::registry::BadgedItem>>>,
 }
 
 impl SearchView {
@@ -43,6 +44,7 @@ impl SearchView {
             t: 0.0,
             hide: None,
             appear: Tween::new(0.0),
+            pending: None,
         }
     }
 
@@ -56,12 +58,15 @@ impl SearchView {
     }
 
     fn refresh(&mut self, data: &Data) {
-        self.results = data
-            .search(&self.query)
-            .into_iter()
-            .map(|b| (b.item, b.badge))
-            .collect();
-        self.grid.set_row_len(KEY_ROWS, self.results.len());
+        self.pending = Some(data.search_job(self.query.clone()));
+        if self.query.trim().is_empty() {
+            self.results.clear();
+            self.grid.set_row_len(KEY_ROWS, 0);
+        }
+    }
+
+    pub fn is_searching(&self) -> bool {
+        self.pending.is_some()
     }
 
     pub fn type_text(&mut self, s: &str, data: &Data) {
@@ -127,6 +132,20 @@ impl SearchView {
     }
 
     pub fn step(&mut self, dt: f32, env: &Env) {
+        if let Some(job) = &mut self.pending
+            && let Some(found) = job.poll()
+        {
+            self.pending = None;
+            self.results = found.into_iter().map(|b| (b.item, b.badge)).collect();
+            self.grid.set_row_len(KEY_ROWS, self.results.len());
+        } else if self
+            .pending
+            .as_ref()
+            .map(|j| !j.is_pending())
+            .unwrap_or(false)
+        {
+            self.pending = None;
+        }
         self.t += dt;
         self.anim.step(dt, env.settings.reduced);
         self.appear.step(dt);
@@ -218,6 +237,8 @@ impl SearchView {
                 "Search all your sources",
                 "Pick letters with the arrows and press select.",
             );
+        } else if self.results.is_empty() && self.pending.is_some() {
+            ui::skeleton_row(p, 96.0, 720.0, 176.0, 264.0, 208.0, 6, self.t);
         } else if self.results.is_empty() {
             ui::message(
                 p,

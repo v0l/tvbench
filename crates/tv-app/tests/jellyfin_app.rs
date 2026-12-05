@@ -31,11 +31,13 @@ fn the_app_shows_a_real_jellyfin_server_after_login() {
     .unwrap();
     assert!(r.build(&cfg, &creds).is_empty());
     let mut a = App::with_data(Data::new(r));
+    a.wait_loaded();
     a.settle(0.5);
     a.press(Key::Down);
     a.press(Key::Down);
     a.press(Key::Select);
     assert_eq!(a.details_open(), 1);
+    a.wait_loaded();
     a.settle(1.0);
     let _ = Arc::new(0);
 }

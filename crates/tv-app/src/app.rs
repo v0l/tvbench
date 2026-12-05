@@ -4,6 +4,7 @@ use tv_core::media::MediaId;
 use tv_render::{Painter, Quality, TextStyle};
 
 use crate::data::{Data, default_registry};
+use crate::home_load::HomeLoader;
 use crate::playback::Playback;
 use crate::stage::Stage;
 use crate::ui::{self, H, INK, W, paper};
@@ -33,6 +34,8 @@ struct Toast {
 pub struct App {
     pub env: Env,
     screen: Screen,
+    home_load: Option<HomeLoader>,
+    saved_focus: Option<(tv_core::focus::Focus, Option<(usize, usize)>)>,
     details: Vec<DetailsView>,
     underlay_hide: Option<(usize, usize)>,
     toast: Option<Toast>,
@@ -66,10 +69,12 @@ impl App {
             data,
             settings: Settings::default(),
         };
-        let home = build_home(&env.data);
+        let loader = HomeLoader::start(&env.data);
         App {
             env,
-            screen: Screen::Home(Box::new(home)),
+            screen: Screen::Home(Box::new(HomeView::loading())),
+            home_load: Some(loader),
+            saved_focus: None,
             details: Vec::new(),
             underlay_hide: None,
             toast: None,
@@ -146,13 +151,12 @@ impl App {
         match out {
             Outcome::None => {}
             Outcome::OpenDetails { item, from, slot } => {
-                let details = self.env.data.details(&item.id).map_err(|e| e.to_string());
                 let from = if from.w <= 0.0 {
                     Rect::new(W * 0.5 - 100.0, H * 0.5 - 150.0, 200.0, 300.0)
                 } else {
                     from
                 };
-                let view = DetailsView::new(*item, details, from, &self.env);
+                let view = DetailsView::new(*item, from, &self.env);
                 if self.details.is_empty() {
                     self.underlay_hide = Some(slot);
                     self.set_hide(Some(slot));
@@ -167,33 +171,64 @@ impl App {
             }
             Outcome::Toast(t) => self.toast = Some(Toast { text: t, age: 0.0 }),
             Outcome::Play(id) => self.start_playback(id),
-            Outcome::ProvidersChanged => {
-                let h = build_home(&self.env.data);
-                self.screen_home_replace(h);
-            }
+            Outcome::ProvidersChanged => self.reload_home(),
         }
     }
 
+    fn reload_home(&mut self) {
+        if matches!(self.screen, Screen::Home(_)) {
+            self.screen = Screen::Home(Box::new(HomeView::loading()));
+        }
+        self.home_load = Some(HomeLoader::start(&self.env.data));
+    }
+
     fn start_playback(&mut self, id: MediaId) {
-        let item = match self.env.data.details(&id) {
-            Ok(d) => d.item,
-            Err(e) => {
-                self.toast = Some(Toast {
-                    text: format!("Cannot play: {e}"),
-                    age: 0.0,
-                });
-                return;
+        self.playback.play(&self.env.data, &id);
+        self.playing = Some(id);
+    }
+
+    fn poll_loaders(&mut self) {
+        let mut finished: Option<(Vec<crate::data::HomeRow>, Vec<String>, bool)> = None;
+        if let Some(l) = &mut self.home_load {
+            let changed = l.poll();
+            if changed || l.is_done() {
+                finished = Some((l.rows(), l.problems.clone(), l.is_pending()));
             }
-        };
-        match self.playback.play(&self.env.data, &item) {
-            Ok(()) => self.playing = Some(id),
-            Err(e) => {
-                self.toast = Some(Toast {
-                    text: format!("Cannot play: {e}"),
-                    age: 0.0,
-                });
-                self.playback.dismiss_failure();
+            if l.is_done() {
+                self.home_load = None;
             }
+        }
+        if let Some((rows, problems, pending)) = finished {
+            let was = match &self.screen {
+                Screen::Home(h) if !h.empty => Some((h.grid.focus(), h.hide)),
+                _ => None,
+            };
+            let mut view = HomeView::build(rows, problems, pending);
+            if let Some((f, hide)) = was.or(self.saved_focus.take()) {
+                view.restore_focus(f, hide);
+            }
+            if matches!(self.screen, Screen::Home(_)) {
+                self.screen = Screen::Home(Box::new(view));
+            }
+        }
+        if let Some(msg) = self.playback.take_failure() {
+            self.playing = None;
+            self.toast = Some(Toast {
+                text: format!("Cannot play: {msg}"),
+                age: 0.0,
+            });
+        }
+        if let Screen::Settings(s) = &mut self.screen
+            && let Some((id, ok)) = s.take_health()
+        {
+            self.toast = Some(Toast {
+                text: if ok {
+                    format!("{id} is reachable")
+                } else {
+                    format!("{id} is not reachable")
+                },
+                age: 0.0,
+            });
         }
     }
 
@@ -212,8 +247,9 @@ impl App {
     }
 
     fn refresh_home(&mut self) {
-        if matches!(self.screen, Screen::Home(_)) {
-            self.screen = Screen::Home(Box::new(build_home(&self.env.data)));
+        if let Screen::Home(h) = &self.screen {
+            self.saved_focus = Some((h.grid.focus(), h.hide));
+            self.reload_home();
         }
     }
 
@@ -237,12 +273,6 @@ impl App {
         if self.playback.tick(&self.env.data) {
             self.playing = None;
             self.refresh_home();
-        }
-    }
-
-    fn screen_home_replace(&mut self, h: HomeView) {
-        if matches!(self.screen, Screen::Home(_)) {
-            self.screen = Screen::Home(Box::new(h));
         }
     }
 
@@ -282,13 +312,16 @@ impl App {
             }
             _ => {
                 if !matches!(self.screen, Screen::Home(_)) {
-                    self.screen = Screen::Home(Box::new(build_home(&self.env.data)));
+                    self.screen = Screen::Home(Box::new(HomeView::loading()));
+                    self.saved_focus = None;
+                    self.home_load = Some(HomeLoader::start(&self.env.data));
                 }
             }
         }
     }
 
     pub fn step(&mut self, dt: f32) {
+        self.poll_loaders();
         self.tick_playback();
         self.last_dt = dt;
         self.now += dt;
@@ -415,7 +448,31 @@ impl App {
     }
 
     pub fn home_is_empty(&self) -> bool {
-        matches!(&self.screen, Screen::Home(h) if h.empty)
+        matches!(&self.screen, Screen::Home(h) if h.empty && !h.loading)
+    }
+
+    pub fn home_is_loading(&self) -> bool {
+        self.home_load.is_some() || matches!(&self.screen, Screen::Home(h) if h.loading)
+    }
+
+    pub fn wait_loaded(&mut self) {
+        let t = std::time::Instant::now();
+        while self.is_busy() && t.elapsed() < std::time::Duration::from_secs(20) {
+            self.step(1.0 / 60.0);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        self.step(1.0 / 60.0);
+    }
+
+    pub fn is_busy(&self) -> bool {
+        self.home_load.is_some()
+            || self.playback.is_resolving()
+            || self.details.iter().any(|d| d.is_loading())
+            || match &self.screen {
+                Screen::Library(v) => v.loading,
+                Screen::Search(s) => s.is_searching(),
+                _ => false,
+            }
     }
 
     pub fn home_problems(&self) -> Vec<String> {
@@ -474,21 +531,6 @@ impl App {
             t += 1.0 / 60.0;
         }
     }
-}
-
-pub fn build_home(data: &Data) -> HomeView {
-    let rows = data.home_rows();
-    let mut problems: Vec<String> = data
-        .failures
-        .iter()
-        .map(|(id, e)| format!("{id}: {e}"))
-        .collect();
-    if rows.is_empty() {
-        for (name, e) in data.diagnose() {
-            problems.push(format!("{name}: {e}"));
-        }
-    }
-    HomeView::build(rows, problems)
 }
 
 fn clock_text(secs: f64) -> String {
