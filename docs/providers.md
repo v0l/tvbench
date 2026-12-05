@@ -63,6 +63,21 @@ Three options were weighed.
 
 Decision: (1) now, with the trait boundary shaped so (2) is a thin adapter, a `RemoteProvider` that translates each trait method to a protocol message. The protocol is written down in `docs/provider-protocol.md`. (3) is not planned. `RemoteProvider` is built (`crates/tv-providers/src/remote.rs`), speaks the protocol over a Unix socket and runs the same conformance suite as every other provider against a separate process.
 
+## Shipped providers
+
+Each is a cargo feature of `tv-providers` and passes the conformance suite against a fake server written in its test, with no network.
+
+| type | feature | config | notes |
+|---|---|---|---|
+| `jellyfin` | `jellyfin` | `url`, `credentials` | credentials entry is `user_id:token` |
+| `emby` | `emby` | `url`, `credentials` | same client as Jellyfin with an Emby flavor: `/emby` path prefix, `X-Emby-Authorization` header and Emby user data paths |
+| `local_folder` | `local-folder` | `path` | sidecar json or nfo |
+| `radio` | `radio` | `path` to a station list, or `url` of a radio-browser server | Music kind, one stream url per station, free to air only. The list is an m3u with EXTINF lines or lines of `name \| url \| genres` |
+| `dlna` | `dlna` | `url` of the device description, or none to find a MediaServer with SSDP | ContentDirectory Browse and Search, resources with http-get become streams |
+| `remote` | `remote` | `path` to a program | out of process |
+
+Plex is not built. Emby shares the whole Jellyfin module: only the base path, auth header name and two url shapes differ.
+
 ## Conformance suite
 
 `tv-core::provider_tests::run_all` runs against any provider with a `Fixture`: identity and capability agreement, paging that matches one big page, search hit and miss, details of each kind, stream resolution, a progress round trip, error mapping and cancellation. Demo passes it offline in CI. Jellyfin and LocalFolder run the same suite.
