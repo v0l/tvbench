@@ -66,6 +66,10 @@ impl Keyboard {
         self
     }
 
+    pub fn grid(&self) -> &FocusGrid {
+        &self.grid
+    }
+
     pub fn focus(&self) -> (usize, usize) {
         let f = self.grid.focus();
         (f.row, f.col)

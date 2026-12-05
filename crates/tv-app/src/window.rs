@@ -112,7 +112,11 @@ impl ApplicationHandler for Shell {
                         return;
                     }
                     if let Some(t) = &event.text
-                        && t.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ')
+                        && t.chars().all(|c| {
+                            c.is_ascii_alphanumeric()
+                                || c == ' '
+                                || (self.app.in_setup() && c.is_ascii_graphic())
+                        })
                         && !t.is_empty()
                     {
                         self.app.type_text(t);

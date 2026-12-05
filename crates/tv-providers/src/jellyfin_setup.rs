@@ -51,7 +51,9 @@ struct AuthUser {
 fn classify(e: ureq::Error) -> ApiError {
     match e {
         ureq::Error::StatusCode(c) => ApiError::Rejected(format!("The server answered {c}")),
-        ureq::Error::Timeout(_) => ApiError::Unreachable("The server did not answer in time".into()),
+        ureq::Error::Timeout(_) => {
+            ApiError::Unreachable("The server did not answer in time".into())
+        }
         ureq::Error::Io(_) | ureq::Error::ConnectionFailed | ureq::Error::HostNotFound => {
             ApiError::Unreachable("Cannot reach the server".into())
         }
@@ -59,7 +61,9 @@ fn classify(e: ureq::Error) -> ApiError {
     }
 }
 
-fn parse<T: for<'de> Deserialize<'de>>(mut resp: ureq::http::Response<ureq::Body>) -> Result<T, ApiError> {
+fn parse<T: for<'de> Deserialize<'de>>(
+    mut resp: ureq::http::Response<ureq::Body>,
+) -> Result<T, ApiError> {
     resp.body_mut()
         .read_json()
         .map_err(|_| ApiError::Unreachable("That address did not answer like Jellyfin".into()))

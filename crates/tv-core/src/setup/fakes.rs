@@ -5,6 +5,7 @@ use super::{
 };
 
 pub struct FakeNetwork {
+    pub delay_ms: u64,
     pub ethernet: bool,
     pub networks: Vec<WifiNetwork>,
     pub password: Option<String>,
@@ -15,6 +16,7 @@ pub struct FakeNetwork {
 impl FakeNetwork {
     pub fn wired() -> FakeNetwork {
         FakeNetwork {
+            delay_ms: 0,
             ethernet: true,
             networks: Vec::new(),
             password: None,
@@ -30,6 +32,7 @@ impl FakeNetwork {
             secured,
         };
         FakeNetwork {
+            delay_ms: 0,
             ethernet: false,
             networks: vec![
                 net("Hollow Oak 5G", 82, true),
@@ -51,10 +54,12 @@ impl Network for FakeNetwork {
     }
 
     fn scan(&self) -> Result<Vec<WifiNetwork>, String> {
+        pause(self.delay_ms);
         Ok(self.networks.clone())
     }
 
     fn connect(&self, ssid: &str, password: Option<&str>) -> Result<(), String> {
+        pause(self.delay_ms);
         self.attempts
             .lock()
             .unwrap()
@@ -72,7 +77,14 @@ impl Network for FakeNetwork {
     }
 }
 
+fn pause(ms: u64) {
+    if ms > 0 {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
+}
+
 pub struct FakeServer {
+    pub delay_ms: u64,
     pub servers: Vec<Server>,
     pub quick_connect: bool,
     pub approve_after_polls: Mutex<u32>,
@@ -84,6 +96,7 @@ pub struct FakeServer {
 impl FakeServer {
     pub fn new(servers: Vec<Server>) -> FakeServer {
         FakeServer {
+            delay_ms: 0,
             servers,
             quick_connect: true,
             approve_after_polls: Mutex::new(1),
@@ -116,11 +129,13 @@ impl FakeServer {
 
 impl ServerApi for FakeServer {
     fn discover(&self) -> Result<Vec<Server>, String> {
+        pause(self.delay_ms);
         self.note("discover");
         Ok(self.servers.clone())
     }
 
     fn probe(&self, address: &str) -> Result<Server, ApiError> {
+        pause(self.delay_ms);
         self.note("probe");
         self.servers
             .iter()

@@ -7,7 +7,7 @@ use tv_render::{Painter, TextStyle};
 use crate::app::Env;
 use crate::data::Data;
 use crate::stage::Stage;
-use crate::ui::{self, FocusAnim, H, INK, W, paper};
+use crate::ui::{self, FocusAnim, H, W, paper};
 use crate::view_home::Outcome;
 
 const KEYS: [&str; 4] = ["abcdefg", "hijklmn", "opqrstu", "vwxyz  "];
@@ -213,21 +213,7 @@ impl SearchView {
                 let x = 96.0 + c as f32 * 90.0 + if r == 3 && c == 6 { 40.0 } else { 0.0 };
                 let rect = Rect::new(x, 300.0 + r as f32 * 90.0, w, 76.0);
                 let f = self.anim.amt(r, c).clamp(0.0, 1.0);
-                p.push_scale_about(rect.x + w * 0.5, rect.y + 38.0, 1.0 + 0.1 * f);
-                if f > 0.02 {
-                    p.glow(rect, 24.0, 36.0, paper(0.28 * f));
-                }
-                p.fill(rect, 24.0, paper(0.10 + 0.86 * f));
-                let col = paper(0.9).mix(INK, f);
-                p.text(
-                    rect.x,
-                    rect.y + 17.0,
-                    &label,
-                    TextStyle::new(34.0, 700, col)
-                        .width(w)
-                        .align(tv_render::TextAlign::Center),
-                );
-                p.pop_transform();
+                crate::osk::paint_key(p, rect, &label, f, 34.0, false);
             }
         }
 
