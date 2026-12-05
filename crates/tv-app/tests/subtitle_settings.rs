@@ -7,10 +7,9 @@ use tv_app::subtitle_prefs::{ROWS, Row, SubtitlePrefs};
 use tv_core::focus::Key;
 use tv_render::Gpu;
 
-fn shot(
-    st: &mut Stage,
-    app: &mut App,
-) -> (Vec<(String, f32, f32, f32, f32)>, Vec<tv_core::geom::Rect>) {
+type Boxes = Vec<(String, f32, f32, f32, f32)>;
+
+fn shot(st: &mut Stage, app: &mut App) -> (Boxes, Vec<tv_core::geom::Rect>) {
     for _ in 0..4 {
         app.settle(0.3);
         st.begin_frame(1.0 / 60.0);
@@ -139,7 +138,7 @@ fn the_settings_screen_changes_the_live_player_and_is_saved() {
     app.open_tab(5);
     app.settle(0.5);
     let providers = app.settings_provider_rows();
-    let first_sub = providers + 5;
+    let first_sub = providers + 6;
     for _ in 0..first_sub {
         app.press(Key::Down);
         app.settle(0.05);

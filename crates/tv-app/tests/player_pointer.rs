@@ -177,6 +177,8 @@ fn clicking_the_skip_button_skips_the_intro() {
 #[test]
 fn clicking_the_next_episode_card_plays_the_next_episode() {
     let (mut app, mut st) = setup(PlayerState::NextEpisode);
+    app.playback.countdown_secs = 600.0;
+    frames(&mut app, &mut st, 3);
     let card = app.player_hits.card.expect("card painted");
     let started = app.fake_started().len();
     click(&mut app, centre(card));
