@@ -91,6 +91,55 @@ fn dispatch(demo: &Demo, method: &str, params: &Value, ctx: &Ctx) -> Result<Valu
             let r = pollster::block_on(p.streams(ctx, &own_id(demo, params, "id")))?;
             Ok(serde_json::to_value(r).unwrap())
         }
+        "tracks.tracks" => {
+            let p = demo.tracks().ok_or(ProviderError::Unsupported)?;
+            let r = pollster::block_on(p.tracks(ctx, &own_id(demo, params, "id")))?;
+            Ok(serde_json::to_value(r).unwrap())
+        }
+        "chapters.chapters" => {
+            let p = demo.chapters().ok_or(ProviderError::Unsupported)?;
+            let r = pollster::block_on(p.chapters(ctx, &own_id(demo, params, "id")))?;
+            Ok(serde_json::to_value(r).unwrap())
+        }
+        "quality.quality" => {
+            let p = demo.quality().ok_or(ProviderError::Unsupported)?;
+            let r = pollster::block_on(p.quality(ctx, &own_id(demo, params, "id")))?;
+            Ok(serde_json::to_value(r).unwrap())
+        }
+        "quality.stream_with" => {
+            let p = demo.quality().ok_or(ProviderError::Unsupported)?;
+            let r = pollster::block_on(p.stream_with(
+                ctx,
+                &own_id(demo, params, "id"),
+                str_param(params, "option"),
+                params["start_secs"].as_u64().unwrap_or(0) as u32,
+            ))?;
+            Ok(serde_json::to_value(r).unwrap())
+        }
+        "segments.segments" => {
+            let p = demo.segments().ok_or(ProviderError::Unsupported)?;
+            let r = pollster::block_on(p.segments(ctx, &own_id(demo, params, "id")))?;
+            Ok(serde_json::to_value(r).unwrap())
+        }
+        "trickplay.trickplay" => {
+            let p = demo.trickplay().ok_or(ProviderError::Unsupported)?;
+            let r = pollster::block_on(p.trickplay(ctx, &own_id(demo, params, "id")))?;
+            Ok(serde_json::to_value(r).unwrap())
+        }
+        "session.started" | "session.progressed" | "session.stopped" => {
+            let p = demo.play_session().ok_or(ProviderError::Unsupported)?;
+            let id = own_id(demo, params, "id");
+            let state = tv_core::playback::SessionState {
+                position_secs: params["position_secs"].as_f64().unwrap_or(0.0),
+                paused: params["paused"].as_bool().unwrap_or(false),
+            };
+            match method {
+                "session.started" => pollster::block_on(p.started(ctx, &id, state))?,
+                "session.progressed" => pollster::block_on(p.progressed(ctx, &id, state))?,
+                _ => pollster::block_on(p.stopped(ctx, &id, state))?,
+            }
+            Ok(Value::Null)
+        }
         "progress.report" => {
             let p = demo.progress().ok_or(ProviderError::Unsupported)?;
             pollster::block_on(p.report(

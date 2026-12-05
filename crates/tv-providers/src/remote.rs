@@ -324,6 +324,36 @@ impl Provider for RemoteProvider {
     fn live(&self) -> Option<&dyn Live> {
         self.has(Capability::Live).then_some(self as &dyn Live)
     }
+
+    fn tracks(&self) -> Option<&dyn tv_core::playback::Tracks> {
+        self.has(Capability::Tracks)
+            .then_some(self as &dyn tv_core::playback::Tracks)
+    }
+
+    fn chapters(&self) -> Option<&dyn tv_core::playback::Chapters> {
+        self.has(Capability::Chapters)
+            .then_some(self as &dyn tv_core::playback::Chapters)
+    }
+
+    fn quality(&self) -> Option<&dyn tv_core::playback::Quality> {
+        self.has(Capability::Quality)
+            .then_some(self as &dyn tv_core::playback::Quality)
+    }
+
+    fn segments(&self) -> Option<&dyn tv_core::playback::Segments> {
+        self.has(Capability::Segments)
+            .then_some(self as &dyn tv_core::playback::Segments)
+    }
+
+    fn trickplay(&self) -> Option<&dyn tv_core::playback::TrickplayCap> {
+        self.has(Capability::Trickplay)
+            .then_some(self as &dyn tv_core::playback::TrickplayCap)
+    }
+
+    fn play_session(&self) -> Option<&dyn tv_core::playback::PlaySession> {
+        self.has(Capability::PlaySession)
+            .then_some(self as &dyn tv_core::playback::PlaySession)
+    }
 }
 
 #[async_trait]
@@ -450,6 +480,128 @@ impl Live for RemoteProvider {
     async fn guide(&self, ctx: &Ctx, channel: &MediaId) -> ProviderResult<Vec<Programme>> {
         self.rpc(ctx, "live.guide", json!({ "channel": channel }))
             .await
+    }
+}
+
+#[async_trait]
+impl tv_core::playback::Tracks for RemoteProvider {
+    async fn tracks(
+        &self,
+        ctx: &Ctx,
+        id: &MediaId,
+    ) -> ProviderResult<tv_core::playback::TrackList> {
+        self.rpc(ctx, "tracks.tracks", json!({ "id": id })).await
+    }
+}
+
+#[async_trait]
+impl tv_core::playback::Chapters for RemoteProvider {
+    async fn chapters(
+        &self,
+        ctx: &Ctx,
+        id: &MediaId,
+    ) -> ProviderResult<Vec<tv_core::playback::ChapterInfo>> {
+        self.rpc(ctx, "chapters.chapters", json!({ "id": id }))
+            .await
+    }
+}
+
+#[async_trait]
+impl tv_core::playback::Quality for RemoteProvider {
+    async fn quality(
+        &self,
+        ctx: &Ctx,
+        id: &MediaId,
+    ) -> ProviderResult<tv_core::playback::QualityOptions> {
+        self.rpc(ctx, "quality.quality", json!({ "id": id })).await
+    }
+
+    async fn stream_with(
+        &self,
+        ctx: &Ctx,
+        id: &MediaId,
+        option: &str,
+        start_secs: u32,
+    ) -> ProviderResult<(Stream, tv_core::playback::StreamInfo)> {
+        self.rpc(
+            ctx,
+            "quality.stream_with",
+            json!({ "id": id, "option": option, "start_secs": start_secs }),
+        )
+        .await
+    }
+}
+
+#[async_trait]
+impl tv_core::playback::Segments for RemoteProvider {
+    async fn segments(
+        &self,
+        ctx: &Ctx,
+        id: &MediaId,
+    ) -> ProviderResult<Vec<tv_core::playback::Segment>> {
+        self.rpc(ctx, "segments.segments", json!({ "id": id }))
+            .await
+    }
+}
+
+#[async_trait]
+impl tv_core::playback::TrickplayCap for RemoteProvider {
+    async fn trickplay(
+        &self,
+        ctx: &Ctx,
+        id: &MediaId,
+    ) -> ProviderResult<Option<tv_core::playback::Trickplay>> {
+        self.rpc(ctx, "trickplay.trickplay", json!({ "id": id }))
+            .await
+    }
+}
+
+#[async_trait]
+impl tv_core::playback::PlaySession for RemoteProvider {
+    async fn started(
+        &self,
+        ctx: &Ctx,
+        id: &MediaId,
+        state: tv_core::playback::SessionState,
+    ) -> ProviderResult<()> {
+        self.session_call(ctx, "session.started", id, state).await
+    }
+
+    async fn progressed(
+        &self,
+        ctx: &Ctx,
+        id: &MediaId,
+        state: tv_core::playback::SessionState,
+    ) -> ProviderResult<()> {
+        self.session_call(ctx, "session.progressed", id, state)
+            .await
+    }
+
+    async fn stopped(
+        &self,
+        ctx: &Ctx,
+        id: &MediaId,
+        state: tv_core::playback::SessionState,
+    ) -> ProviderResult<()> {
+        self.session_call(ctx, "session.stopped", id, state).await
+    }
+}
+
+impl RemoteProvider {
+    async fn session_call(
+        &self,
+        ctx: &Ctx,
+        method: &str,
+        id: &MediaId,
+        state: tv_core::playback::SessionState,
+    ) -> ProviderResult<()> {
+        self.rpc::<Value>(
+            ctx,
+            method,
+            json!({ "id": id, "position_secs": state.position_secs, "paused": state.paused }),
+        )
+        .await
+        .map(|_| ())
     }
 }
 

@@ -70,7 +70,7 @@ git -C ~/git/lumina-video checkout tvbench-direct-texture
 cp .cargo/config.toml.example .cargo/config.toml
 ```
 
-Then edit the path in `.cargo/config.toml` to the checkout. `/.cargo/config.toml` is in `.gitignore`. With the override in place `cargo metadata`, `cargo build` and `cargo test --workspace` work from a fresh clone of tvbench. Once the branch is pushed, drop the override and keep the pin.
+Then edit the path in `.cargo/config.toml` to the checkout. `/.cargo/config.toml` is in `.gitignore`. With the override in place `cargo metadata`, `cargo build` and `cargo test --workspace` work from a fresh clone of tvbench. The committed `Cargo.lock` was resolved under the override, so its lumina-video-core entry has no git `source` line. Once the branch is pushed, delete the override and run `cargo update -p lumina-video-core` once to record the git source, then commit the lock.
 
 `Cargo.lock` gains 106 package names, 100 of them on the Linux build graph (194 crates before, 294 after). The new top level crates and their licences:
 

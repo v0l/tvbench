@@ -108,17 +108,17 @@ async fn playback_capabilities(p: &dyn Provider, fx: &Fixture) {
             assert!(seg.end_secs > seg.start_secs, "segment must have length");
         }
     }
-    if let Some(t) = p.trickplay() {
-        if let Some(tp) = t.trickplay(&ctx, &fx.playable).await.unwrap() {
-            assert!(tp.interval_ms > 0 && tp.tile_columns > 0 && tp.tile_rows > 0);
-            assert!(!tp.sheet_urls.is_empty());
-            let per = (tp.tile_columns * tp.tile_rows) as usize;
-            assert_eq!(
-                tp.sheet_urls.len(),
-                (tp.thumbnail_count as usize).div_ceil(per),
-                "one sheet per tile grid"
-            );
-        }
+    if let Some(t) = p.trickplay()
+        && let Some(tp) = t.trickplay(&ctx, &fx.playable).await.unwrap()
+    {
+        assert!(tp.interval_ms > 0 && tp.tile_columns > 0 && tp.tile_rows > 0);
+        assert!(!tp.sheet_urls.is_empty());
+        let per = (tp.tile_columns * tp.tile_rows) as usize;
+        assert_eq!(
+            tp.sheet_urls.len(),
+            (tp.thumbnail_count as usize).div_ceil(per),
+            "one sheet per tile grid"
+        );
     }
     if let Some(s) = p.play_session() {
         use crate::playback::SessionState;
