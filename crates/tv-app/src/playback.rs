@@ -120,6 +120,12 @@ pub fn should_mark_finished(position: f64, duration: f64, reached_end: bool) -> 
     reached_end || (duration > 0.0 && position / duration >= FINISHED_FRACTION)
 }
 
+fn session_finished(s: &Session, reached_end: bool) -> bool {
+    should_mark_finished(s.position, s.duration, reached_end)
+        || s.countdown.is_some()
+        || segment_at(&s.segments, SegmentKind::Credits, s.position).is_some()
+}
+
 impl Playback {
     pub fn new(player: Box<dyn Player>) -> Playback {
         Playback {
@@ -554,7 +560,7 @@ impl Playback {
         if let Some(reached_end) = ended {
             let s = self.session.take().unwrap();
             self.started = false;
-            let finished = should_mark_finished(s.position, s.duration, reached_end);
+            let finished = session_finished(&s, reached_end);
             data.session_event(&s.id, SessionPhase::Stopped, s.position, false);
             data.report(&s.id, s.position as u32, finished);
             return true;
@@ -570,7 +576,7 @@ impl Playback {
         if let Some(s) = self.session.take() {
             self.player.stop();
             if started {
-                let finished = should_mark_finished(s.position, s.duration, false);
+                let finished = session_finished(&s, false);
                 data.session_event(&s.id, SessionPhase::Stopped, s.position, false);
                 data.report(&s.id, s.position as u32, finished);
             }
@@ -849,6 +855,42 @@ mod tests {
         pb.tick_at(&d, t0 + Duration::from_secs(100));
         assert!(pb.take_autoplay().is_none());
         assert!(pb.session.as_ref().unwrap().countdown.is_none());
+    }
+
+    #[test]
+    fn handing_over_to_the_next_episode_from_the_credits_marks_the_first_watched() {
+        let (mut pb, d) = playing("show-1-s1e1");
+        let t0 = Instant::now();
+        let duration = pb.session.as_ref().unwrap().duration;
+        pb.session.as_mut().unwrap().segments = vec![tv_core::playback::Segment {
+            kind: tv_core::playback::SegmentKind::Credits,
+            start_secs: duration * 0.4,
+            end_secs: duration,
+        }];
+        pb.push_event(PlayerEvent::Position(duration * 0.5));
+        pb.tick_at(&d, t0);
+        assert!(pb.session.as_ref().unwrap().countdown.is_some());
+        assert!(pb.play_next(&d));
+        until_started(&mut pb, &d);
+        let first = movie(&d, "show-1-s1e1");
+        assert!(first.watched, "episode 1 stays unwatched after handover");
+        assert_eq!(first.resume_secs, None);
+    }
+
+    #[test]
+    fn backing_out_in_the_credits_marks_the_episode_watched() {
+        let (mut pb, d) = playing("show-1-s1e1");
+        let t0 = Instant::now();
+        let duration = pb.session.as_ref().unwrap().duration;
+        pb.session.as_mut().unwrap().segments = vec![tv_core::playback::Segment {
+            kind: tv_core::playback::SegmentKind::Credits,
+            start_secs: duration * 0.4,
+            end_secs: duration,
+        }];
+        pb.push_event(PlayerEvent::Position(duration * 0.5));
+        pb.tick_at(&d, t0);
+        pb.stop(&d);
+        assert!(movie(&d, "show-1-s1e1").watched);
     }
 
     #[test]
