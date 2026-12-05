@@ -221,7 +221,7 @@ impl SettingsView {
             96.0,
             190.0,
             "Sources",
-            TextStyle::new(52.0, 700, paper(1.0)),
+            TextStyle::new(52.0, 700, crate::ui::txt(1.0)),
         );
         let n = self.provider_ids.len();
         for (i, id) in self.provider_ids.iter().enumerate() {
@@ -240,14 +240,18 @@ impl SettingsView {
                 136.0,
                 y + 18.0,
                 &name,
-                TextStyle::new(36.0, 700, paper(1.0)).width(700.0).lines(1),
+                TextStyle::new(36.0, 700, crate::ui::txt(1.0))
+                    .width(700.0)
+                    .lines(1),
             );
             let kind = entry.map(|e| e.kind).unwrap_or_default();
             p.text(
                 136.0,
                 y + 62.0,
                 &format!("Type {kind}, id {id}"),
-                TextStyle::new(26.0, 400, paper(0.6)).width(700.0).lines(1),
+                TextStyle::new(26.0, 400, crate::ui::txt(0.6))
+                    .width(700.0)
+                    .lines(1),
             );
             let labels = ["Test", "Move up", "Remove"];
             let mut x = 1000.0;
@@ -264,7 +268,7 @@ impl SettingsView {
                     rect.x,
                     rect.y + 20.0,
                     label,
-                    TextStyle::new(32.0, 700, paper(0.9).mix(INK, f))
+                    TextStyle::new(32.0, 700, crate::ui::txt(0.9).mix(INK, f))
                         .width(w)
                         .align(TextAlign::Center),
                 );
@@ -273,7 +277,12 @@ impl SettingsView {
             }
         }
         let base = 290.0 + n as f32 * 130.0 + 10.0;
-        p.text(96.0, base, "Display", TextStyle::new(46.0, 700, paper(1.0)));
+        p.text(
+            96.0,
+            base,
+            "Display",
+            TextStyle::new(46.0, 700, crate::ui::txt(1.0)),
+        );
         for (i, pref) in self.pref_rows.iter().enumerate() {
             let y = base + 84.0 + i as f32 * 98.0;
             let panel = Rect::new(96.0, y, 1728.0, 86.0);
@@ -314,13 +323,15 @@ impl SettingsView {
                 136.0,
                 y + 8.0,
                 label,
-                TextStyle::new(32.0, 700, paper(1.0)).width(600.0),
+                TextStyle::new(32.0, 700, crate::ui::txt(1.0)).width(600.0),
             );
             p.text(
                 136.0,
                 y + 50.0,
                 hint,
-                TextStyle::new(23.0, 400, paper(0.55)).width(800.0).lines(1),
+                TextStyle::new(23.0, 400, crate::ui::txt(0.55))
+                    .width(800.0)
+                    .lines(1),
             );
             let f = self.anim.amt(n + i, 0).clamp(0.0, 1.0);
             let rect = Rect::new(1424.0, y + 7.0, 360.0, 72.0);
@@ -333,7 +344,7 @@ impl SettingsView {
                 rect.x,
                 rect.y + 16.0,
                 &value,
-                TextStyle::new(32.0, 700, paper(0.92).mix(INK, f))
+                TextStyle::new(32.0, 700, crate::ui::txt(0.92).mix(INK, f))
                     .width(360.0)
                     .align(TextAlign::Center),
             );

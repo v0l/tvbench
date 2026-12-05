@@ -79,19 +79,23 @@ impl Screensaver {
             96.0,
             860.0,
             &item.title,
-            TextStyle::new(72.0, 700, paper(1.0)).width(1400.0).lines(1),
+            TextStyle::new(72.0, 700, crate::ui::txt(1.0))
+                .width(1400.0)
+                .lines(1),
         );
         p.text(
             96.0,
             950.0,
             &ui::tag_for(&item).unwrap_or_default(),
-            TextStyle::new(30.0, 500, paper(0.7)).width(900.0).lines(1),
+            TextStyle::new(30.0, 500, crate::ui::txt(0.7))
+                .width(900.0)
+                .lines(1),
         );
         p.text(
             W - 496.0,
             90.0,
             clock,
-            TextStyle::new(64.0, 500, paper(0.9))
+            TextStyle::new(64.0, 500, crate::ui::txt(0.9))
                 .width(400.0)
                 .align(TextAlign::Right),
         );

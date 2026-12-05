@@ -185,11 +185,13 @@ impl SearchView {
             box_r.x + 40.0,
             box_r.y + 26.0,
             &shown,
-            TextStyle::new(40.0, 500, paper(a)).width(720.0).lines(1),
+            TextStyle::new(40.0, 500, crate::ui::txt(a))
+                .width(720.0)
+                .lines(1),
         );
         if !reduced && (self.t * 1.6).fract() < 0.55 && !self.query.is_empty() {
             let w =
-                st.r.measure_text(&self.query, &TextStyle::new(40.0, 500, paper(1.0)))
+                st.r.measure_text(&self.query, &TextStyle::new(40.0, 500, crate::ui::txt(1.0)))
                     .width;
             p.fill(
                 Rect::new(box_r.x + 44.0 + w, box_r.y + 24.0, 3.0, 48.0),
@@ -256,7 +258,7 @@ impl SearchView {
                 } else {
                     format!("{} results", self.results.len())
                 },
-                TextStyle::new(34.0, 700, paper(0.85)),
+                TextStyle::new(34.0, 700, crate::ui::txt(0.85)),
             );
         }
         let drift = (0.0, 0.0);
@@ -274,7 +276,9 @@ impl SearchView {
                 rect.x + 4.0,
                 rect.bottom() + 54.0,
                 badge,
-                TextStyle::new(22.0, 500, paper(0.5)).width(rect.w).lines(1),
+                TextStyle::new(22.0, 500, crate::ui::txt(0.5))
+                    .width(rect.w)
+                    .lines(1),
             );
         }
         p.pop_alpha();

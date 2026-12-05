@@ -285,7 +285,7 @@ impl LibraryView {
             96.0,
             160.0,
             self.lib.title(),
-            TextStyle::new(52.0, 700, paper(1.0)),
+            TextStyle::new(52.0, 700, crate::ui::txt(1.0)),
         );
         let mut x = 420.0;
         for (i, (_, label)) in self.lib.filters().iter().enumerate() {
@@ -315,7 +315,7 @@ impl LibraryView {
             W - 396.0,
             180.0,
             &count,
-            TextStyle::new(28.0, 500, paper(0.6))
+            TextStyle::new(28.0, 500, crate::ui::txt(0.6))
                 .width(300.0)
                 .align(tv_render::TextAlign::Right),
         );

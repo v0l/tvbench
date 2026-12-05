@@ -332,7 +332,7 @@ impl DetailsView {
             tx,
             220.0,
             &kind,
-            TextStyle::new(28.0, 500, paper(0.7)).width(600.0),
+            TextStyle::new(28.0, 500, crate::ui::txt(0.7)).width(600.0),
         );
         let end = ui::hero_text(st, p, &self.item, tx, 262.0, 1180.0, 1.0, 76.0, 4);
         let mut by = end + 34.0;
@@ -367,7 +367,7 @@ impl DetailsView {
                 tx,
                 by + 118.0,
                 &line,
-                TextStyle::new(26.0, 400, paper(0.62))
+                TextStyle::new(26.0, 400, crate::ui::txt(0.62))
                     .width(1100.0)
                     .lines(1),
             );
@@ -384,7 +384,12 @@ impl DetailsView {
                 _ => "Contents",
             };
             p.push_alpha(text_a);
-            p.text(96.0, 790.0, title, TextStyle::new(34.0, 700, paper(0.9)));
+            p.text(
+                96.0,
+                790.0,
+                title,
+                TextStyle::new(34.0, 700, crate::ui::txt(0.9)),
+            );
             p.push_clip(Rect::new(0.0, 820.0, W, 260.0));
             let sx = self.xscroll.value();
             for (i, c) in kids.iter().enumerate() {

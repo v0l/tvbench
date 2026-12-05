@@ -15,6 +15,24 @@ pub const W: f32 = 1920.0;
 pub const H: f32 = 1080.0;
 pub const TABS: [&str; 6] = ["Search", "Home", "Movies", "Shows", "Library", "Settings"];
 
+static HIGH_CONTRAST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_high_contrast(on: bool) {
+    HIGH_CONTRAST.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn high_contrast() -> bool {
+    HIGH_CONTRAST.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn txt(a: f32) -> Color {
+    if high_contrast() {
+        paper((0.55 + a * 0.45).min(1.0))
+    } else {
+        paper(a)
+    }
+}
+
 pub fn paper(a: f32) -> Color {
     PAPER.alpha(a)
 }
@@ -160,10 +178,39 @@ pub fn drift_for(t: f32, reduced: bool) -> (f32, f32) {
 }
 
 pub fn glass(p: &mut Painter, rect: Rect, radius: f32, dark: f32) {
+    if high_contrast() {
+        p.fill(rect, radius, INK.alpha(0.96));
+        p.ring(rect, radius, 2.5, paper(0.7));
+        return;
+    }
     p.blurred_backdrop(rect, radius, 1.0);
     p.fill(rect, radius, INK.alpha(dark));
     p.fill(rect, radius, paper(0.055));
     p.ring(rect, radius, 1.5, paper(0.16));
+}
+
+pub fn panel_colors() -> (Color, Color) {
+    if high_contrast() {
+        (INK.alpha(0.96), paper(0.95))
+    } else {
+        (INK.alpha(0.5), paper(0.75))
+    }
+}
+
+pub fn contrast_ratio(a: Color, b: Color) -> f32 {
+    fn lin(c: f32) -> f32 {
+        if c <= 0.03928 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    }
+    fn lum(c: Color) -> f32 {
+        0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
+    }
+    let (la, lb) = (lum(a), lum(b));
+    let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
+    (hi + 0.05) / (lo + 0.05)
 }
 
 pub fn blur_ramp(p: &mut Painter, rect: Rect, bands: usize) {
@@ -191,7 +238,7 @@ pub fn tab_bar(
     let pill_h = 80.0;
     let mut cx = x;
     for (i, name) in TABS.iter().enumerate() {
-        let style = TextStyle::new(30.0, 700, paper(0.86));
+        let style = TextStyle::new(30.0, 700, crate::ui::txt(0.86));
         let tw = st.r.measure_text(name, &style).width;
         let w = tw + 64.0;
         let rect = Rect::new(cx, y, w, pill_h);
@@ -260,6 +307,7 @@ pub fn button(
             10.0,
         );
     }
+    let hc = high_contrast();
     if primary || f > 0.02 {
         p.fill(
             rect,
@@ -267,11 +315,23 @@ pub fn button(
             if primary { paper(0.16) } else { paper(0.0) },
         );
         p.fill(rect, hgt * 0.5, paper(0.96).fade(f.min(1.0)));
+    } else if hc {
+        p.fill(rect, hgt * 0.5, INK.alpha(0.96));
     } else {
         p.fill(rect, hgt * 0.5, paper(0.12));
     }
     if !primary {
-        p.ring(rect, hgt * 0.5, 1.5, paper(0.2 * (1.0 - f.min(1.0))));
+        let ring_a = if hc { 0.8 } else { 0.2 };
+        let ring_w = if hc { 2.5 } else { 1.5 };
+        p.ring(rect, hgt * 0.5, ring_w, paper(ring_a * (1.0 - f.min(1.0))));
+    }
+    if hc && f > 0.02 {
+        p.ring(
+            rect.inflate(6.0),
+            hgt * 0.5 + 6.0,
+            5.0,
+            Color::WHITE.alpha(f.min(1.0)),
+        );
     }
     let c = paper(0.95).mix(INK, f.min(1.0));
     p.text(
@@ -288,7 +348,7 @@ pub fn button(
 }
 
 pub fn clock(p: &mut Painter, text: &str, x_right: f32, y: f32) {
-    let s = TextStyle::new(30.0, 500, paper(0.75))
+    let s = TextStyle::new(30.0, 500, crate::ui::txt(0.75))
         .align(TextAlign::Right)
         .width(200.0);
     p.text(x_right - 200.0, y, text, s);
@@ -327,11 +387,13 @@ pub fn hero_text(
         x,
         y,
         &meta,
-        TextStyle::new(28.0, 500, paper(0.8)).width(width).lines(1),
+        TextStyle::new(28.0, 500, crate::ui::txt(0.8))
+            .width(width)
+            .lines(1),
     );
     y += 28.0 * 1.25 + 14.0;
     if let Some(o) = &item.overview {
-        let style = TextStyle::new(30.0, 400, paper(0.78))
+        let style = TextStyle::new(30.0, 400, crate::ui::txt(0.78))
             .width(width.min(820.0))
             .lines(overview_lines)
             .leading(1.35);
@@ -348,13 +410,15 @@ pub fn message(p: &mut Painter, x: f32, y: f32, title: &str, hint: &str) {
         x,
         y,
         title,
-        TextStyle::new(34.0, 700, paper(0.9)).width(1400.0).lines(2),
+        TextStyle::new(34.0, 700, crate::ui::txt(0.9))
+            .width(1400.0)
+            .lines(2),
     );
     p.text(
         x,
         y + 56.0,
         hint,
-        TextStyle::new(28.0, 400, paper(0.62))
+        TextStyle::new(28.0, 400, crate::ui::txt(0.62))
             .width(1400.0)
             .lines(2),
     );
@@ -447,7 +511,7 @@ pub fn card(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rect, look:
             rect.x,
             rect.y + rect.h * 0.28,
             &initial,
-            TextStyle::new(rect.h * 0.34, 700, paper(letter_a))
+            TextStyle::new(rect.h * 0.34, 700, crate::ui::txt(letter_a))
                 .width(rect.w)
                 .align(TextAlign::Center),
         );
@@ -472,7 +536,12 @@ pub fn card(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rect, look:
         }
     }
     if look.dim > 0.0 {
-        p.fill(rect, radius, INK.alpha(look.dim * (1.0 - fc)));
+        let dim = if high_contrast() {
+            look.dim * 0.4
+        } else {
+            look.dim
+        };
+        p.fill(rect, radius, INK.alpha(dim * (1.0 - fc)));
     }
     if let Some(pr) = item.progress() {
         let bar = Rect::new(rect.x + 18.0, rect.bottom() - 26.0, rect.w - 36.0, 8.0);
@@ -487,12 +556,15 @@ pub fn card(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rect, look:
         p.fill(Rect::new(bar.x, bar.y, bar.w * pr, bar.h), 4.0, paper(0.95));
     }
     if let Some(tag) = tag_for(item) {
-        let style = TextStyle::new(22.0, 700, paper(0.95));
+        let style = TextStyle::new(22.0, 700, crate::ui::txt(0.95));
         let tw = st.r.measure_text(&tag, &style).width;
         let chip = Rect::new(rect.x + 14.0, rect.y + 14.0, tw + 28.0, 40.0);
         p.fill(chip, 20.0, INK.alpha(0.55));
         p.ring(chip, 20.0, 1.0, paper(0.2));
         p.text(chip.x + 14.0, chip.y + 7.0, &tag, style.width(tw + 4.0));
+    }
+    if fc > 0.02 && high_contrast() {
+        p.ring(rect.inflate(7.0), radius + 7.0, 6.0, Color::WHITE.alpha(fc));
     }
     if fc > 0.02 {
         p.ring(rect.inflate(1.0), radius, 3.0, paper(0.10 * fc));
@@ -508,7 +580,7 @@ pub fn card(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rect, look:
     }
     if look.title_below {
         let a = 0.62 + 0.38 * fc;
-        let style = TextStyle::new(26.0, if fc > 0.5 { 700 } else { 500 }, paper(a))
+        let style = TextStyle::new(26.0, if fc > 0.5 { 700 } else { 500 }, crate::ui::txt(a))
             .width(rect.w)
             .lines(1);
         p.text(

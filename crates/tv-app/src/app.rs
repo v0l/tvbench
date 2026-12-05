@@ -459,6 +459,7 @@ impl App {
     pub fn paint(&mut self, st: &mut Stage, w: f32, h: f32) -> Painter {
         st.r.quality = self.quality();
         st.reduced = self.env.settings.reduced;
+        ui::set_high_contrast(self.env.settings.high_contrast);
         st.begin_frame(self.last_dt);
         st.wall = (self.wall_clock)();
         let mut p = Painter::new(w, h);
@@ -483,7 +484,7 @@ impl App {
         }
         if let Some(t) = &self.toast {
             let a = (1.0 - (t.age - 1.8).max(0.0) / 0.4).clamp(0.0, 1.0);
-            let style = TextStyle::new(30.0, 700, paper(a));
+            let style = TextStyle::new(30.0, 700, crate::ui::txt(a));
             let tw = st.r.measure_text(&t.text, &style).width;
             let rect = Rect::new(W * 0.5 - tw * 0.5 - 40.0, H - 150.0, tw + 80.0, 72.0);
             p.shadow(
@@ -521,7 +522,9 @@ impl App {
                 r.x + 14.0,
                 r.y + 7.0,
                 &line,
-                TextStyle::new(24.0, 500, paper(0.95)).width(640.0).lines(1),
+                TextStyle::new(24.0, 500, crate::ui::txt(0.95))
+                    .width(640.0)
+                    .lines(1),
             );
         }
         let _ = ui::H;
@@ -640,9 +643,11 @@ fn paint_now_playing(st: &mut Stage, p: &mut Painter, s: &crate::playback::Sessi
         160.0,
         360.0,
         &status,
-        TextStyle::new(34.0, 500, paper(0.7)).width(1400.0).lines(2),
+        TextStyle::new(34.0, 500, crate::ui::txt(0.7))
+            .width(1400.0)
+            .lines(2),
     );
-    let title = TextStyle::new(84.0, 700, paper(1.0))
+    let title = TextStyle::new(84.0, 700, crate::ui::txt(1.0))
         .width(1500.0)
         .lines(2)
         .leading(1.05);
@@ -664,7 +669,7 @@ fn paint_now_playing(st: &mut Stage, p: &mut Painter, s: &crate::playback::Sessi
         160.0,
         y + 30.0,
         &times,
-        TextStyle::new(30.0, 500, paper(0.75)).width(900.0),
+        TextStyle::new(30.0, 500, crate::ui::txt(0.75)).width(900.0),
     );
     let langs = |v: &[crate::player::Track]| {
         v.iter()
@@ -677,7 +682,7 @@ fn paint_now_playing(st: &mut Stage, p: &mut Painter, s: &crate::playback::Sessi
             160.0,
             y + 90.0,
             &format!("Audio {}", langs(&s.audio)),
-            TextStyle::new(26.0, 400, paper(0.55))
+            TextStyle::new(26.0, 400, crate::ui::txt(0.55))
                 .width(1500.0)
                 .lines(1),
         );
@@ -686,7 +691,9 @@ fn paint_now_playing(st: &mut Stage, p: &mut Painter, s: &crate::playback::Sessi
         160.0,
         H - 120.0,
         "Select pauses, left and right seek, back returns to the launcher",
-        TextStyle::new(26.0, 400, paper(0.5)).width(1500.0).lines(1),
+        TextStyle::new(26.0, 400, crate::ui::txt(0.5))
+            .width(1500.0)
+            .lines(1),
     );
 }
 

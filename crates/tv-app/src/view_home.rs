@@ -338,7 +338,7 @@ impl HomeView {
                 96.0,
                 ry - 56.0,
                 &title,
-                TextStyle::new(34.0, 700, paper(if focused { 1.0 } else { 0.72 }))
+                TextStyle::new(34.0, 700, crate::ui::txt(if focused { 1.0 } else { 0.72 }))
                     .width(1200.0)
                     .lines(1),
             );
