@@ -8,6 +8,10 @@ pub mod provider;
 pub mod provider_tests;
 pub mod registry;
 pub mod setup;
+pub mod text_field;
+
+#[cfg(test)]
+mod text_field_tests;
 
 pub const APP_NAME: &str = "tvbench";
 
