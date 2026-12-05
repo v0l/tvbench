@@ -338,6 +338,19 @@ fn letters_outside_fields_jump_by_initial() {
 }
 
 #[test]
+fn the_text_of_a_key_that_acted_as_a_command_is_not_typed_afterwards() {
+    let mut i = kb();
+    key(&mut i, KeyName::Char('/'), Mods::default(), plain());
+    assert!(i.handle(Event::Text("/".into()), typing()).is_empty());
+    assert_eq!(
+        i.handle(Event::Text("/".into()), typing()),
+        vec![Command::Edit(Edit::Insert("/".into()))]
+    );
+    key(&mut i, KeyName::Space, Mods::default(), plain());
+    assert!(i.handle(Event::Text(" ".into()), typing()).is_empty());
+}
+
+#[test]
 fn text_and_cjk_and_emoji_reach_the_field_whole() {
     let mut i = kb();
     for s in ["a", "千と千尋", "\u{1F600}", "é"] {

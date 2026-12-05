@@ -16,15 +16,30 @@ pub enum Pref {
     HighContrast,
     Screensaver,
     Overscan,
+    KeyHints,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub reduced: bool,
     pub high_contrast: bool,
     pub quality: Option<Quality>,
     pub overscan: u32,
     pub screensaver: usize,
+    pub key_hints: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            reduced: false,
+            high_contrast: false,
+            quality: None,
+            overscan: 0,
+            screensaver: 0,
+            key_hints: true,
+        }
+    }
 }
 
 pub fn idle_choices() -> [u32; 5] {
@@ -116,6 +131,7 @@ impl SettingsView {
             Pref::HighContrast,
             Pref::Screensaver,
             Pref::Overscan,
+            Pref::KeyHints,
         ];
         let mut specs = Vec::new();
         for _ in &provider_ids {
@@ -200,6 +216,7 @@ impl SettingsView {
                 env.settings.screensaver = (env.settings.screensaver + 1) % idle_choices().len()
             }
             Pref::Overscan => env.settings.overscan = (env.settings.overscan + 1) % 6,
+            Pref::KeyHints => env.settings.key_hints = !env.settings.key_hints,
         }
         Outcome::None
     }
@@ -351,6 +368,11 @@ impl SettingsView {
                     "Screensaver",
                     idle_label(env.settings.screensaver),
                     "Slow backdrops after the box sits idle",
+                ),
+                Pref::KeyHints => (
+                    "Key hints",
+                    if env.settings.key_hints { "On" } else { "Off" }.to_string(),
+                    "Show the keys you can press at the bottom of the screen",
                 ),
                 Pref::Overscan => (
                     "Safe area margin",

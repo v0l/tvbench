@@ -143,6 +143,7 @@ pub struct Input {
     dragged: bool,
     last_click: Option<(f32, Point, u8)>,
     typing: bool,
+    swallow: Option<String>,
     finger: Option<Finger>,
     inertia: Option<Inertia>,
 }
@@ -193,6 +194,7 @@ impl Input {
             dragged: false,
             last_click: None,
             typing: false,
+            swallow: None,
             finger: None,
             inertia: None,
         }
@@ -371,14 +373,11 @@ impl Input {
             return match key {
                 KeyName::Up => vec![Command::Key(Key::Up, false)],
                 KeyName::Down => vec![Command::Key(Key::Down, false)],
-                KeyName::Left if !self.typing => vec![Command::Key(Key::Left, false)],
-                KeyName::Right if !self.typing => vec![Command::Key(Key::Right, false)],
-                KeyName::Enter if !self.typing && !mods.alt => {
-                    vec![Command::Key(Key::Select, false)]
-                }
-                KeyName::Space if !ctx.text_field => vec![Command::Key(Key::Select, false)],
-                KeyName::Escape => vec![Command::Key(Key::Back, false)],
-                KeyName::Backspace if !ctx.text_field => vec![Command::Key(Key::Back, false)],
+                KeyName::Left => vec![Command::Key(Key::Left, false)],
+                KeyName::Right => vec![Command::Key(Key::Right, false)],
+                KeyName::Enter => vec![Command::Key(Key::Select, false)],
+                KeyName::Space => vec![Command::Key(Key::Select, false)],
+                KeyName::Escape | KeyName::Backspace => vec![Command::Key(Key::Back, false)],
                 _ => Vec::new(),
             };
         }
@@ -399,7 +398,10 @@ impl Input {
                 }
             }
             KeyName::Char('f') if mods.ctrl => once(repeat, Command::OpenSearch),
-            KeyName::Char('/') if !field && !mods.ctrl => once(repeat, Command::OpenSearch),
+            KeyName::Char('/') if !field && !mods.ctrl => {
+                self.swallow = Some("/".into());
+                once(repeat, Command::OpenSearch)
+            }
             KeyName::Char('a') if mods.ctrl && field => edit(self, Edit::SelectAll),
             KeyName::Char('c') if mods.ctrl && field => vec![Command::Copy],
             KeyName::Char('x') if mods.ctrl && field => {
@@ -434,7 +436,10 @@ impl Input {
             KeyName::Right => vec![Command::Key(Key::Right, true)],
             KeyName::Enter if field && self.typing => vec![Command::Submit],
             KeyName::Enter => vec![Command::Key(Key::Select, true)],
-            KeyName::Space if !field => vec![Command::Key(Key::Select, true)],
+            KeyName::Space if !field => {
+                self.swallow = Some(" ".into());
+                vec![Command::Key(Key::Select, true)]
+            }
             KeyName::Escape => vec![Command::Key(Key::Back, true)],
             KeyName::Backspace if field => edit(self, Edit::Backspace { word: mods.ctrl }),
             KeyName::Backspace => vec![Command::Key(Key::Back, true)],
@@ -459,6 +464,9 @@ impl Input {
 
     fn text(&mut self, s: String, ctx: Context) -> Vec<Command> {
         if s.is_empty() {
+            return Vec::new();
+        }
+        if self.swallow.take().as_deref() == Some(s.as_str()) {
             return Vec::new();
         }
         self.keyboard_active();
