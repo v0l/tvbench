@@ -1,0 +1,48 @@
+[Unit]
+Description=tvbench launcher
+After=systemd-user-sessions.service network-online.target sound.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+Conflicts=getty@tty1.service
+After=getty@tty1.service
+
+[Service]
+Type=simple
+User=tvbench
+Group=tvbench
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+Environment=XDG_RUNTIME_DIR=/run/user/%U
+Environment=XDG_SESSION_TYPE=wayland
+Environment=TVBENCH_KIOSK=1
+Environment=TVBENCH_QUALITY=auto
+Environment=TVBENCH_CONFIG_DIR=/var/lib/tvbench/config
+Environment=TVBENCH_CACHE=/var/cache/tvbench/images
+Environment=WLR_LIBINPUT_NO_DEVICES=1
+Environment=VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/broadcom_icd.aarch64.json
+ExecStartPre=/usr/bin/install -d -m 0700 -o tvbench -g tvbench /var/lib/tvbench/config
+ExecStartPre=/usr/bin/install -d -m 0755 -o tvbench -g tvbench /var/cache/tvbench/images
+ExecStart=/usr/bin/cage -s -- /usr/bin/tvbench
+Restart=always
+RestartSec=2
+ProtectSystem=strict
+ReadWritePaths=/var/lib/tvbench /var/cache/tvbench /run/user
+PrivateTmp=true
+NoNewPrivileges=true
+DeviceAllow=/dev/dri/* rw
+DeviceAllow=/dev/input/* rw
+DeviceAllow=/dev/tty1 rw
+SupplementaryGroups=video input render audio
+
+[Install]
+WantedBy=graphical.target
+Alias=display-manager.service

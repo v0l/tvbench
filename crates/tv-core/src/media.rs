@@ -206,6 +206,8 @@ impl MediaItem {
             let m = r / 60;
             if m >= 60 {
                 parts.push(format!("{} h {} min", m / 60, m % 60));
+            } else if m == 0 {
+                parts.push(format!("{r} s"));
             } else {
                 parts.push(format!("{m} min"));
             }
@@ -314,6 +316,13 @@ mod tests {
         m.runtime_secs = Some(100);
         m.resume_secs = Some(150);
         assert_eq!(m.progress(), Some(1.0));
+    }
+
+    #[test]
+    fn sub_minute_runtimes_show_seconds_not_zero_minutes() {
+        let mut m = MediaItem::new(MediaId::new("a", "b"), MediaKind::Episode, "x");
+        m.runtime_secs = Some(8);
+        assert_eq!(m.meta_line(), "8 s");
     }
 
     #[test]
