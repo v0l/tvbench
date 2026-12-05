@@ -49,6 +49,7 @@ pub enum PlayerState {
     BarMovie,
     Seek,
     Scrub,
+    ScrubThumb,
     Chapters,
     Audio,
     Subtitles,
@@ -135,6 +136,7 @@ pub const PLAYER_SCENES: &[(&str, PlayerState)] = &[
     ("player_bar_movie", PlayerState::BarMovie),
     ("player_seek", PlayerState::Seek),
     ("player_scrub", PlayerState::Scrub),
+    ("player_scrub_thumb", PlayerState::ScrubThumb),
     ("player_chapters", PlayerState::Chapters),
     ("player_audio", PlayerState::Audio),
     ("player_subtitles", PlayerState::Subtitles),
@@ -263,7 +265,17 @@ pub fn enter_player(app: &mut App, state: PlayerState) -> Result<(), String> {
         PlayerState::BarHidden => {}
         PlayerState::Bar | PlayerState::BarMovie => go(app, &[Key::Up]),
         PlayerState::Seek => go(app, &[Key::Up, Key::Up]),
-        PlayerState::Scrub => go(app, &[Key::Right, Key::Right, Key::Right, Key::Right]),
+        PlayerState::Scrub => {
+            app.playback_clear_trickplay();
+            go(app, &[Key::Right, Key::Right, Key::Right, Key::Right]);
+        }
+        PlayerState::ScrubThumb => {
+            go(app, &[Key::Right, Key::Right, Key::Right, Key::Right]);
+            for _ in 0..20 {
+                app.settle(0.05);
+                std::thread::sleep(std::time::Duration::from_millis(15));
+            }
+        }
         PlayerState::Chapters => {
             let n = chips_to(app, crate::overlay::Chip::Info);
             chip(app, n);

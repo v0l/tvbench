@@ -13,7 +13,7 @@ impl Fetcher for SlowPng {
         std::thread::sleep(Duration::from_millis(self.0));
         let seed = match s {
             ImageSource::Generated { seed, .. } => *seed,
-            ImageSource::Url(u) => tv_core::media::fnv(u),
+            ImageSource::Url(u) | ImageSource::Sheet(u) => tv_core::media::fnv(u),
         };
         let img = image::RgbaImage::from_fn(240, 360, |x, y| {
             image::Rgba([(x as u64 ^ seed) as u8, (y as u64 + seed) as u8, 120, 255])

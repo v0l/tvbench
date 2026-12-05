@@ -63,6 +63,12 @@ impl Stage {
         self.tex.get(&src, size)
     }
 
+    pub fn sheet(&mut self, url: &str) -> Option<Ready> {
+        let src = crate::images::ImageSource::Sheet(url.to_string());
+        self.tex.want(src.clone(), (0, 0));
+        self.tex.get(&src, (0, 0))
+    }
+
     pub fn backdrop_for(&mut self, item: &MediaItem) -> Option<Ready> {
         let (src, size) = Textures::source_for(item, ImageKind::Backdrop);
         self.tex.want(src.clone(), size);
@@ -73,7 +79,9 @@ impl Stage {
         let (src, _) = Textures::source_for(item, ImageKind::Backdrop);
         match src {
             crate::images::ImageSource::Generated { seed, .. } => seed,
-            crate::images::ImageSource::Url(u) => tv_core::media::fnv(&u),
+            crate::images::ImageSource::Url(u) | crate::images::ImageSource::Sheet(u) => {
+                tv_core::media::fnv(&u)
+            }
         }
     }
 

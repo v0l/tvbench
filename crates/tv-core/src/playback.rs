@@ -129,6 +129,28 @@ impl Trickplay {
     }
 }
 
+impl Trickplay {
+    pub fn tile_uv(&self, secs: f64, sheet_w: u32, sheet_h: u32) -> Option<(usize, [f32; 4])> {
+        let slot = self.slot_at(secs)?;
+        if sheet_w == 0 || sheet_h == 0 {
+            return None;
+        }
+        let tile_w = self.thumb_width as f32 / sheet_w as f32;
+        let tile_h = self.thumb_height as f32 / sheet_h as f32;
+        let x = slot.column as f32 * tile_w;
+        let y = slot.row as f32 * tile_h;
+        Some((slot.sheet, [x, y, x + tile_w, y + tile_h]))
+    }
+
+    pub fn aspect(&self) -> f32 {
+        if self.thumb_height == 0 {
+            1.0
+        } else {
+            self.thumb_width as f32 / self.thumb_height as f32
+        }
+    }
+}
+
 pub fn segment_at(segments: &[Segment], kind: SegmentKind, position_secs: f64) -> Option<Segment> {
     segments
         .iter()
@@ -232,6 +254,20 @@ mod tests {
                 row: 0
             })
         );
+    }
+
+    #[test]
+    fn tile_uv_crops_the_right_cell_of_the_sheet() {
+        let t = sheet();
+        let (s, uv) = t.tile_uv(35.0, 960, 360).unwrap();
+        assert_eq!(s, 0);
+        assert!((uv[0] - 0.0).abs() < 1e-6 && (uv[1] - 0.5).abs() < 1e-6);
+        assert!((uv[2] - 1.0 / 3.0).abs() < 1e-6 && (uv[3] - 1.0).abs() < 1e-6);
+        let (s, uv) = t.tile_uv(25.0, 960, 360).unwrap();
+        assert_eq!(s, 0);
+        assert!((uv[0] - 2.0 / 3.0).abs() < 1e-6 && uv[1] == 0.0);
+        assert_eq!(t.tile_uv(65.0, 960, 360).unwrap().0, 1);
+        assert!(t.tile_uv(1.0, 0, 0).is_none());
     }
 
     #[test]

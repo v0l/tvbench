@@ -12,6 +12,7 @@ pub trait Fetcher: Send + Sync {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum ImageSource {
     Url(String),
+    Sheet(String),
     Generated { seed: u64, kind: u8 },
 }
 
@@ -19,6 +20,7 @@ impl ImageSource {
     pub fn cache_key(&self, w: u32, h: u32) -> String {
         let raw = match self {
             ImageSource::Url(u) => format!("u:{u}:{w}x{h}"),
+            ImageSource::Sheet(u) => format!("s:{u}"),
             ImageSource::Generated { seed, kind } => format!("g:{seed}:{kind}:{w}x{h}"),
         };
         format!("{:016x}", tv_core::media::fnv(&raw))
@@ -113,6 +115,17 @@ impl DiskCache {
     }
 }
 
+pub fn decode_whole(bytes: &[u8]) -> Result<Decoded, String> {
+    let rgba = image::load_from_memory(bytes)
+        .map_err(|e| e.to_string())?
+        .to_rgba8();
+    Ok(Decoded {
+        w: rgba.width(),
+        h: rgba.height(),
+        rgba: rgba.into_raw(),
+    })
+}
+
 pub fn decode_and_fit(bytes: &[u8], w: u32, h: u32) -> Result<Decoded, String> {
     let img = image::load_from_memory(bytes).map_err(|e| e.to_string())?;
     let img = img.resize_to_fill(w, h, image::imageops::FilterType::Triangle);
@@ -165,9 +178,16 @@ impl ImagePipeline {
                     let result = if let Some(d) = cache.get(&key) {
                         Ok(d)
                     } else {
+                        let sheet = matches!(req.source, ImageSource::Sheet(_));
                         fetcher
                             .fetch(&req.source)
-                            .and_then(|b| decode_and_fit(&b, req.w, req.h))
+                            .and_then(|b| {
+                                if sheet {
+                                    decode_whole(&b)
+                                } else {
+                                    decode_and_fit(&b, req.w, req.h)
+                                }
+                            })
                             .inspect(|d| cache.put(&key, d))
                     };
                     if tx_out.send(Loaded { id: req.id, result }).is_err() {

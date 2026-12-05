@@ -28,9 +28,41 @@ impl Fetcher for GeneratedFetcher {
                     .map_err(|e| e.to_string())?;
                 Ok(out)
             }
-            ImageSource::Url(u) => http_get(u),
+            ImageSource::Sheet(u) if u.starts_with("demo://") => demo_sheet(u),
+            ImageSource::Url(u) | ImageSource::Sheet(u) => http_get(u),
         }
     }
+}
+
+pub const DEMO_SHEET_CELLS: (u32, u32, u32, u32) = (10, 10, 32, 18);
+
+pub fn demo_cell_colour(col: u32, row: u32) -> [u8; 4] {
+    let n = row * DEMO_SHEET_CELLS.0 + col;
+    [
+        ((n * 53) % 200 + 40) as u8,
+        ((n * 97) % 200 + 40) as u8,
+        ((n * 31) % 200 + 40) as u8,
+        255,
+    ]
+}
+
+fn demo_sheet(_url: &str) -> Result<Vec<u8>, String> {
+    let (cols, rows, cw, ch) = DEMO_SHEET_CELLS;
+    let img = image::RgbaImage::from_fn(cols * cw, rows * ch, |x, y| {
+        let c = demo_cell_colour(x / cw, y / ch);
+        let edge = (x % cw) / 4 + (y % ch) / 4;
+        let shade = 255 - (edge.min(8) * 6) as u8;
+        image::Rgba([
+            (c[0] as u16 * shade as u16 / 255) as u8,
+            (c[1] as u16 * shade as u16 / 255) as u8,
+            (c[2] as u16 * shade as u16 / 255) as u8,
+            255,
+        ])
+    });
+    let mut out = Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .map_err(|e| e.to_string())?;
+    Ok(out)
 }
 
 pub fn http_get(url: &str) -> Result<Vec<u8>, String> {

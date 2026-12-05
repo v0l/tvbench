@@ -429,6 +429,12 @@ impl App {
         }
     }
 
+    pub fn playback_clear_trickplay(&mut self) {
+        if let Some(s) = self.playback.session.as_mut() {
+            s.trickplay = None;
+        }
+    }
+
     pub fn playback_clear_chapters(&mut self) {
         self.fake_event(crate::player::PlayerEvent::Chapters(Vec::new()));
         self.settle(0.1);
@@ -650,7 +656,7 @@ impl App {
             aspect,
             end_clock: end_clock.as_deref(),
             fade: c.fade.value(),
-            thumb: None,
+            thumb: s.trickplay.as_ref(),
             info_lines: Vec::new(),
             synopsis: synopsis.as_deref(),
             reduced: self.env.settings.reduced,

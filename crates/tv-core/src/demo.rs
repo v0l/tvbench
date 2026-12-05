@@ -660,9 +660,9 @@ impl crate::playback::TrickplayCap for Demo {
             interval_ms: 10_000,
             tile_columns: 10,
             tile_rows: 10,
-            thumb_width: 320,
-            thumb_height: 180,
-            thumbnail_count: 60,
+            thumb_width: 32,
+            thumb_height: 18,
+            thumbnail_count: 100,
         }))
     }
 }

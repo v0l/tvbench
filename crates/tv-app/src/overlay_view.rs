@@ -43,7 +43,7 @@ pub struct View<'a> {
     pub aspect: &'a str,
     pub end_clock: Option<&'a str>,
     pub fade: f32,
-    pub thumb: Option<(tv_render::TextureId, Rect)>,
+    pub thumb: Option<&'a tv_core::playback::Trickplay>,
     pub info_lines: Vec<(String, String)>,
     pub synopsis: Option<&'a str>,
     pub reduced: bool,
@@ -393,12 +393,34 @@ pub fn chapter_name(s: &Session, t: f64) -> Option<String> {
     s.chapters[i].title.clone().filter(|t| !t.is_empty())
 }
 
+pub struct Crop {
+    pub tex: tv_render::TextureId,
+    pub uv: [f32; 4],
+    pub size: (f32, f32),
+}
+
+pub const THUMB_W: f32 = 320.0;
+
+pub fn bubble_crop(st: &mut Stage, tp: &tv_core::playback::Trickplay, t: f64) -> Option<Crop> {
+    let slot = tp.slot_at(t)?;
+    let url = tp.sheet_urls.get(slot.sheet)?.clone();
+    let ready = st.sheet(&url)?;
+    let (sw, sh) = st.r.texture_size(ready.tex)?;
+    let (_, uv) = tp.tile_uv(t, sw, sh)?;
+    Some(Crop {
+        tex: ready.tex,
+        uv,
+        size: (THUMB_W, THUMB_W / tp.aspect()),
+    })
+}
+
 fn paint_bubble(st: &mut Stage, p: &mut Painter, v: &View, seek: Rect, knob_x: f32, shown: f64) {
     let label = clock(shown);
     let style = TextStyle::new(30.0, 700, INK);
     let tw = st.r.measure_text(&label, &style).width;
-    let (tw_img, th_img) = match v.thumb {
-        Some((_, r)) => (r.w, r.h),
+    let crop = v.thumb.and_then(|tp| bubble_crop(st, tp, shown));
+    let (tw_img, th_img) = match &crop {
+        Some(c) => (c.size.0, c.size.1),
         None => (0.0, 0.0),
     };
     let w = (tw + 48.0).max(tw_img + 16.0);
@@ -407,9 +429,20 @@ fn paint_bubble(st: &mut Stage, p: &mut Painter, v: &View, seek: Rect, knob_x: f
     let rect = Rect::new(x, seek.y - 24.0 - h, w, h);
     p.shadow(rect, 20.0, 30.0, Color::BLACK.alpha(0.5), 0.0, 8.0);
     p.fill(rect, 20.0, paper(0.96));
-    if let Some((tex, r)) = v.thumb {
-        let img = Rect::new(rect.x + (rect.w - r.w) * 0.5, rect.y + 8.0, r.w, r.h);
-        p.image(tex, img, 12.0, Rect::new(0.0, 0.0, 1.0, 1.0), Color::WHITE);
+    if let Some(c) = crop {
+        let img = Rect::new(
+            rect.x + (rect.w - c.size.0) * 0.5,
+            rect.y + 8.0,
+            c.size.0,
+            c.size.1,
+        );
+        p.image(
+            c.tex,
+            img,
+            12.0,
+            Rect::new(c.uv[0], c.uv[1], c.uv[2] - c.uv[0], c.uv[3] - c.uv[1]),
+            Color::WHITE,
+        );
     }
     p.text(
         rect.x + (rect.w - tw) * 0.5,
