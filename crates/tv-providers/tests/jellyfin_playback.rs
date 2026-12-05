@@ -211,7 +211,11 @@ fn segments_request_returns_intro_and_credits_from_the_chapter_provider_on_the_l
     let s = Provider::segments(&j).unwrap();
     let list = pollster::block_on(s.segments(&Ctx::default(), &id)).unwrap();
     let kinds: Vec<_> = list.iter().map(|x| x.kind).collect();
-    assert_eq!(kinds, [SegmentKind::Intro, SegmentKind::Credits], "{list:?}");
+    assert_eq!(
+        kinds,
+        [SegmentKind::Intro, SegmentKind::Credits],
+        "{list:?}"
+    );
     assert_eq!((list[0].start_secs, list[0].end_secs), (0.0, 20.0));
     assert_eq!((list[1].start_secs, list[1].end_secs), (250.0, 300.0));
 }

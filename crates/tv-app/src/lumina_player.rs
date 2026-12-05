@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use lumina_video_core::gpu_video::{ColorParams, VideoRenderer, VideoTexture};
+use lumina_video_core::gpu_video::{ColorParams, Placement, VideoRenderer, VideoTexture};
 use lumina_video_core::media_info::{AspectMode, MediaInfo, SubtitleKind};
 use lumina_video_core::player::CorePlayer;
 use lumina_video_core::video::VideoState;
@@ -34,10 +34,12 @@ impl tv_render::VideoLayer for LuminaLayer {
                 bt601: texture.dimensions().1 < 720,
                 ..ColorParams::default()
             },
-            s.aspect,
-            s.pixel_aspect,
-            width,
-            height,
+            Placement {
+                mode: s.aspect,
+                pixel_aspect: s.pixel_aspect,
+                target_width: width,
+                target_height: height,
+            },
         );
     }
 }
@@ -98,7 +100,8 @@ fn to_mode(aspect: Aspect) -> AspectMode {
 
 impl LuminaPlayer {
     pub fn new(gpu: Arc<Gpu>, target_format: wgpu::TextureFormat) -> LuminaPlayer {
-        let renderer = VideoRenderer::new(&gpu.device, target_format);
+        let renderer = VideoRenderer::new(&gpu.device, target_format)
+            .expect("the scene format is not sRGB, so the video renderer accepts it");
         LuminaPlayer {
             gpu,
             shared: Arc::new(Mutex::new(Shared {
