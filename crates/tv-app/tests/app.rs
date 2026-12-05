@@ -199,8 +199,52 @@ fn library_card_opens_details_with_the_shared_transition() {
 }
 
 #[test]
-fn play_reports_a_resolvable_stream() {
+fn play_starts_the_player_at_the_resume_point_and_back_stops_it() {
+    use tv_app::playback::Phase;
+    use tv_app::player::PlayerEvent;
     let mut a = app();
+    a.use_fake_player();
     a.press(Key::Select);
     assert!(a.playing.is_some());
+    assert_eq!(a.playback_phase(), Some(Phase::Starting));
+    a.fake_event(PlayerEvent::Duration(7080.0));
+    a.fake_event(PlayerEvent::Position(2460.0));
+    a.step(1.0 / 60.0);
+    assert_eq!(a.playback_phase(), Some(Phase::Playing));
+    assert_eq!(a.playback_position(), Some(2460.0));
+    a.fake_event(PlayerEvent::Paused(true));
+    a.step(1.0 / 60.0);
+    assert_eq!(a.playback_phase(), Some(Phase::Paused));
+    a.press(Key::Back);
+    assert!(a.playback_phase().is_none());
+    assert!(a.playing.is_none());
+}
+
+#[test]
+fn a_player_that_cannot_start_is_reported_without_a_stuck_screen() {
+    let mut a = app();
+    a.playback = tv_app::playback::Playback::new(Box::new({
+        struct Broken;
+        impl tv_app::player::Player for Broken {
+            fn start(&mut self, _: &str, _: u32) -> Result<(), String> {
+                Err("mpv is not installed".into())
+            }
+            fn toggle_pause(&mut self) {}
+            fn seek(&mut self, _: f64) {}
+            fn set_audio(&mut self, _: i64) {}
+            fn set_subtitle(&mut self, _: Option<i64>) {}
+            fn stop(&mut self) {}
+            fn poll(&mut self) -> Vec<tv_app::player::PlayerEvent> {
+                Vec::new()
+            }
+            fn is_running(&self) -> bool {
+                false
+            }
+        }
+        Broken
+    }));
+    a.press(Key::Select);
+    assert!(a.playback_phase().is_none());
+    a.press(Key::Right);
+    assert_eq!(a.screen_name(), "home");
 }

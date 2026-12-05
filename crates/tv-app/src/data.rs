@@ -93,6 +93,10 @@ impl Data {
             .collect()
     }
 
+    pub fn diagnose(&self) -> Vec<(String, ProviderError)> {
+        pollster::block_on(self.registry.diagnose(&self.ctx()))
+    }
+
     pub fn details(&self, id: &MediaId) -> ProviderResult<Details> {
         let p = self
             .registry

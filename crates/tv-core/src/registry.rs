@@ -219,6 +219,20 @@ impl Registry {
             .unwrap_or_else(|| provider_id.to_string())
     }
 
+    pub async fn diagnose(&self, ctx: &Ctx) -> Vec<(String, ProviderError)> {
+        let mut out = Vec::new();
+        for (entry, p) in &self.instances {
+            if let Err(e) = p.health(ctx).await {
+                out.push((self.badge(&entry.id), e));
+            } else if let Some(b) = p.browse()
+                && let Err(e) = b.home_rows(ctx).await
+            {
+                out.push((self.badge(&entry.id), e));
+            }
+        }
+        out
+    }
+
     pub async fn merged_rows(&self, ctx: &Ctx) -> Vec<MergedRow> {
         let mut out: Vec<MergedRow> = Vec::new();
         for (entry, p) in &self.instances {

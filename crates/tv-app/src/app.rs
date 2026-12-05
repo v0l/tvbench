@@ -66,8 +66,7 @@ impl App {
             data,
             settings: Settings::default(),
         };
-        let rows = env.data.home_rows();
-        let home = HomeView::new(rows).expect("demo library has items");
+        let home = build_home(&env.data);
         App {
             env,
             screen: Screen::Home(Box::new(home)),
@@ -169,10 +168,8 @@ impl App {
             Outcome::Toast(t) => self.toast = Some(Toast { text: t, age: 0.0 }),
             Outcome::Play(id) => self.start_playback(id),
             Outcome::ProvidersChanged => {
-                let rows = self.env.data.home_rows();
-                if let Some(h) = HomeView::new(rows) {
-                    self.screen_home_replace(h);
-                }
+                let h = build_home(&self.env.data);
+                self.screen_home_replace(h);
             }
         }
     }
@@ -215,10 +212,8 @@ impl App {
     }
 
     fn refresh_home(&mut self) {
-        if matches!(self.screen, Screen::Home(_))
-            && let Some(h) = HomeView::new(self.env.data.home_rows())
-        {
-            self.screen = Screen::Home(Box::new(h));
+        if matches!(self.screen, Screen::Home(_)) {
+            self.screen = Screen::Home(Box::new(build_home(&self.env.data)));
         }
     }
 
@@ -287,10 +282,7 @@ impl App {
             }
             _ => {
                 if !matches!(self.screen, Screen::Home(_)) {
-                    let rows = self.env.data.home_rows();
-                    if let Some(h) = HomeView::new(rows) {
-                        self.screen = Screen::Home(Box::new(h));
-                    }
+                    self.screen = Screen::Home(Box::new(build_home(&self.env.data)));
                 }
             }
         }
@@ -422,6 +414,17 @@ impl App {
         self.env.settings.reduced
     }
 
+    pub fn home_is_empty(&self) -> bool {
+        matches!(&self.screen, Screen::Home(h) if h.empty)
+    }
+
+    pub fn home_problems(&self) -> Vec<String> {
+        match &self.screen {
+            Screen::Home(h) => h.problems.clone(),
+            _ => Vec::new(),
+        }
+    }
+
     pub fn library_titles(&self) -> Vec<String> {
         match &self.screen {
             Screen::Library(v) => v.shown.iter().filter_map(|i| v.title_at(*i)).collect(),
@@ -471,6 +474,21 @@ impl App {
             t += 1.0 / 60.0;
         }
     }
+}
+
+pub fn build_home(data: &Data) -> HomeView {
+    let rows = data.home_rows();
+    let mut problems: Vec<String> = data
+        .failures
+        .iter()
+        .map(|(id, e)| format!("{id}: {e}"))
+        .collect();
+    if rows.is_empty() {
+        for (name, e) in data.diagnose() {
+            problems.push(format!("{name}: {e}"));
+        }
+    }
+    HomeView::build(rows, problems)
 }
 
 fn clock_text(secs: f64) -> String {

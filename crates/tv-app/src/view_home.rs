@@ -37,6 +37,8 @@ pub struct HomeView {
     pub t: f32,
     pub hide: Option<(usize, usize)>,
     first_row: usize,
+    pub empty: bool,
+    pub problems: Vec<String>,
 }
 
 fn wide_row(r: &HomeRow) -> bool {
@@ -45,10 +47,22 @@ fn wide_row(r: &HomeRow) -> bool {
 
 impl HomeView {
     pub fn new(rows: Vec<HomeRow>) -> Option<HomeView> {
+        Some(HomeView::build(rows, Vec::new()))
+    }
+
+    pub fn build(rows: Vec<HomeRow>, problems: Vec<String>) -> HomeView {
         let hero = rows.iter().find_map(|r| match &r.state {
             RowState::Ready(v) => v.first().map(|b| b.item.clone()),
             _ => None,
-        })?;
+        });
+        let empty = hero.is_none();
+        let hero = hero.unwrap_or_else(|| {
+            MediaItem::new(
+                MediaId::new("none", "empty"),
+                tv_core::media::MediaKind::Collection,
+                "Nothing to show yet",
+            )
+        });
         let mut specs = vec![RowSpec::bar(TABS.len()), RowSpec::strip(2)];
         for r in &rows {
             let len = match &r.state {
@@ -73,10 +87,12 @@ impl HomeView {
             t: 0.0,
             hide: None,
             first_row: 2,
+            empty,
+            problems,
         };
         v.anim.sync(&v.grid, true);
         v.retarget(true, false);
-        Some(v)
+        v
     }
 
     pub fn item_at(&self, grid_row: usize, col: usize) -> Option<&MediaItem> {
@@ -246,6 +262,22 @@ impl HomeView {
         ui::tab_bar(st, p, &self.anim, Some(0), 110.0, 48.0, 1);
         ui::clock(p, W - 96.0, 70.0);
 
+        if self.empty {
+            let (title, hint) = if self.problems.is_empty() {
+                (
+                    "No sources yet.".to_string(),
+                    "Open Settings to add a source such as a Jellyfin server or a folder."
+                        .to_string(),
+                )
+            } else {
+                (
+                    "Sources could not be reached.".to_string(),
+                    self.problems.join(". ") + ". Check the address in Settings.",
+                )
+            };
+            ui::message(p, 96.0, 300.0, &title, &hint);
+            return;
+        }
         let end = ui::hero_text(st, p, &self.hero, 96.0, 230.0, 1000.0, hero_a, 88.0, 3);
         let by = end.max(500.0) + 26.0;
         let by = by.min(560.0);
