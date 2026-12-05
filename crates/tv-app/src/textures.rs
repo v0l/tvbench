@@ -86,7 +86,7 @@ pub struct Textures {
 fn average_accent(rgba: &[u8]) -> Color {
     let mut acc = [0.0f32; 3];
     let mut wsum = 0.0f32;
-    for px in rgba.chunks_exact(4).step_by(7) {
+    for px in rgba.as_chunks::<4>().0.iter().step_by(7) {
         let c = [
             px[0] as f32 / 255.0,
             px[1] as f32 / 255.0,
@@ -142,9 +142,9 @@ impl Textures {
                 let seed = img
                     .map(|i| i.seed)
                     .unwrap_or_else(|| item.art_seed() ^ 0x51ed);
-                let st = if backdrop && !matches!(style, Style::Anime | Style::Album) {
-                    Style::Still
-                } else if matches!(kind, ImageKind::Thumb) {
+                let st = if (backdrop && !matches!(style, Style::Anime | Style::Album))
+                    || matches!(kind, ImageKind::Thumb)
+                {
                     Style::Still
                 } else {
                     style
