@@ -128,7 +128,7 @@ fn chapters_have_names_starts_and_working_images() {
     let names: Vec<_> = list.iter().map(|c| c.title.as_str()).collect();
     assert_eq!(names, ["Intro", "Main", "Credits"]);
     let starts: Vec<_> = list.iter().map(|c| c.start_secs).collect();
-    assert_eq!(starts, [0, 5, 20]);
+    assert_eq!(starts, [0, 20, 250]);
     let url = list[1].image_url.clone().expect("chapter image url");
     let (status, body, ctype) = get_bytes(&url);
     assert_eq!(status, 200);
@@ -203,14 +203,17 @@ fn trickplay_describes_tiles_and_the_sheet_downloads() {
 }
 
 #[test]
-fn segments_request_works_on_the_live_server_and_is_empty_without_a_segment_plugin() {
+fn segments_request_returns_intro_and_credits_from_the_chapter_provider_on_the_live_server() {
     let Some((j, _)) = server("tvbench-test-segments") else {
         return;
     };
     let id = movie(&j);
     let s = Provider::segments(&j).unwrap();
     let list = pollster::block_on(s.segments(&Ctx::default(), &id)).unwrap();
-    assert!(list.is_empty(), "{list:?}");
+    let kinds: Vec<_> = list.iter().map(|x| x.kind).collect();
+    assert_eq!(kinds, [SegmentKind::Intro, SegmentKind::Credits], "{list:?}");
+    assert_eq!((list[0].start_secs, list[0].end_secs), (0.0, 20.0));
+    assert_eq!((list[1].start_secs, list[1].end_secs), (250.0, 300.0));
 }
 
 #[test]

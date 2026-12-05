@@ -1,0 +1,121 @@
+shot home 12
+keys up up
+keys wait:700 right enter
+sleep 6
+shot movies 1
+keys wait:600 right
+sleep 1
+keys wait:600 right
+sleep 2
+keys wait:600 enter
+sleep 6
+shot movie_details 1
+keys enter
+waitplayer 'Walk Feature.*phase=Playing flow=Smooth focus=Hidden' 120
+sleep 2
+shot playing_direct 1
+bar
+shot bar 1
+go 'focus=Seek' up
+go 'focus=Seek pos=[0-9]+ ' right
+go 'focus=Seek' right
+shot scrub_bubble 1
+keys wait:300 enter
+sleep 5
+shot after_seek 1
+open_menu 6
+shot audio_menu 1
+menu_item 1
+go 'audio=Some\(1\)' enter
+sleep 4
+shot audio_japanese 1
+bar
+open_menu 7
+shot subtitle_menu 1
+menu_item 1
+go 'sub=Some\(0\)' enter
+sleep 4
+shot subtitle_embedded 1
+open_menu 7
+menu_item 2
+go 'sub=Some\(1000\)' enter
+sleep 5
+shot subtitle_external 1
+bar
+open_menu 8
+shot quality_menu 1
+menu_item 5
+echo "before switch: $(lastplayer | cut -c1-170)"
+go 'method=Some\(Transcode\)' enter
+sleep 10
+shot quality_4mbps 1
+echo "after switch: $(lastplayer | cut -c1-170)"
+bar
+open_menu 11
+shot chapters_menu 1
+menu_item 1
+echo "before chapter: $(lastplayer | cut -c1-170)"
+go 'pos=(6[0-9]|7[0-9]|8[0-9]) ' enter
+sleep 5
+shot chapter_jumped 1
+echo "after chapter: $(lastplayer | cut -c1-170)"
+bar
+chip 2
+go 'phase=Paused' enter
+go 'focus=Hidden' esc
+sleep 5
+shot paused_card 1
+go 'phase=Playing' enter
+sleep 4
+shot resumed 1
+echo "movie before exit: $(lastplayer | cut -c1-170)"
+go 'focus=Hidden' esc
+keys wait:300 esc
+sleep 8
+shot back_out 1
+echo "SERVER movie: $(server_state $MOVIE)"
+keys up
+sleep 1
+keys wait:700 right right enter
+sleep 6
+shot shows 1
+keys wait:600 enter
+sleep 6
+shot show_details 1
+keys wait:400 down
+sleep 2
+keys wait:400 enter
+sleep 6
+shot season 1
+keys wait:400 enter
+sleep 6
+shot episode_details 1
+keys wait:400 enter
+waitplayer 'Bars 1 pos=[0-9]+ phase=Playing' 120
+sleep 1
+bar
+go 'skipf=true' down
+shot skip_intro 1
+echo "skip offered: $(lastplayer | cut -c1-190)"
+go 'pos=(4[0-9]|5[0-9]) ' enter
+sleep 2
+shot after_skip_intro 1
+echo "after skip: $(lastplayer | cut -c1-170)"
+go 'focus=Seek' up
+go 'pos=1[0-4][0-9] ' right
+keys wait:300 enter
+waitplayer 'countdown=Some' 120
+sleep 1
+shot next_episode_card 1
+echo "card: $(lastplayer | cut -c1-190)"
+waitplayer 'Bars 2 pos=[0-9] ' 60
+sleep 3
+shot episode2_autoplayed 1
+echo "ep2: $(lastplayer | cut -c1-150)"
+sleep 2
+go 'focus=Hidden' esc
+keys wait:300 esc
+sleep 8
+shot back_home 1
+for id in $EPS; do echo "SERVER episode: $(server_state $id)"; done
+echo "SERVER movie: $(server_state $MOVIE)"

@@ -536,7 +536,7 @@ impl App {
             return;
         };
         let line = format!(
-            "player {} pos={} phase={:?} flow={:?} focus={:?} sub={:?} method={:?} next={} countdown={:?}",
+            "player {} pos={} phase={:?} flow={:?} focus={:?} sub={:?} method={:?} next={} countdown={:?} audio={:?} skip={} skipf={} cardf={}",
             s.title,
             s.position as u32,
             s.phase,
@@ -546,6 +546,10 @@ impl App {
             s.stream_info.as_ref().map(|i| i.method),
             s.next.is_some(),
             s.countdown.map(|c| c as u32),
+            s.audio.iter().position(|t| t.selected),
+            self.playback.skip_target().is_some(),
+            self.controls.overlay.skip_focused,
+            self.controls.overlay.card_focused,
         );
         let mut last = LAST.lock().unwrap();
         if *last != line {
