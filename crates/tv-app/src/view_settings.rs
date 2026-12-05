@@ -316,15 +316,21 @@ impl SettingsView {
             lay.full.bottom(),
         ));
         p.push_translate(0.0, (1.0 - e) * 40.0 - self.scroll);
-        p.text(
-            px,
-            190.0,
-            "Sources",
-            TextStyle::new(52.0, 700, crate::ui::txt(1.0)),
-        );
+        let top_cut = self.scroll + 150.0 - (1.0 - e) * 40.0;
+        if top_cut <= 250.0 {
+            p.text(
+                px,
+                190.0,
+                "Sources",
+                TextStyle::new(52.0, 700, crate::ui::txt(1.0)),
+            );
+        }
         let n = self.provider_ids.len();
         for (i, id) in self.provider_ids.iter().enumerate() {
             let y = 290.0 + i as f32 * 130.0;
+            if y < top_cut {
+                continue;
+            }
             let panel = Rect::new(px, y, pw, 110.0);
             ui::glass(p, panel, 32.0, 0.25);
             let entry = env
@@ -383,14 +389,19 @@ impl SettingsView {
             }
         }
         let base = 290.0 + n as f32 * 130.0 + 10.0;
-        p.text(
-            px,
-            base,
-            "Display",
-            TextStyle::new(46.0, 700, crate::ui::txt(1.0)),
-        );
+        if base + 60.0 >= top_cut {
+            p.text(
+                px,
+                base,
+                "Display",
+                TextStyle::new(46.0, 700, crate::ui::txt(1.0)),
+            );
+        }
         for (i, pref) in self.pref_rows.iter().enumerate() {
             let y = base + 84.0 + i as f32 * 98.0;
+            if y < top_cut {
+                continue;
+            }
             let panel = Rect::new(px, y, pw, 86.0);
             ui::glass(p, panel, 30.0, 0.25);
             let (label, value, hint) = match pref {

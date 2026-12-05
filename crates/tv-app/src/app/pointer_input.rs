@@ -194,7 +194,7 @@ impl App {
         d / lay.scale / k
     }
 
-    fn from_design(&self, x: f32, y: f32) -> Point {
+    fn window_point(&self, x: f32, y: f32) -> Point {
         let lay = self.env.layout;
         let (mut x, mut y) = (x, y);
         if lay.overscan > 0.0 {
@@ -211,8 +211,8 @@ impl App {
     pub fn register_seek_bar(&mut self) {
         let bar = if self.playback.is_active() && self.controls.overlay.visible() {
             self.player_hits.seek.map(|r| {
-                let a = self.from_design(r.x, r.y);
-                let b = self.from_design(r.right(), r.bottom());
+                let a = self.window_point(r.x, r.y);
+                let b = self.window_point(r.right(), r.bottom());
                 tv_core::input::SeekBar {
                     x: a.x,
                     y: a.y,
