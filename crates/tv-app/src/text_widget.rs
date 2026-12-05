@@ -4,7 +4,7 @@ use tv_render::{Painter, TextStyle};
 
 use crate::pointer::FieldGeom;
 use crate::stage::Stage;
-use crate::ui::{INK, paper, txt};
+use crate::ui::{paper, txt};
 
 pub struct FieldLook<'a> {
     pub size: f32,
@@ -32,24 +32,27 @@ pub fn paint(
         }
     };
     let limit = rect.w - look.pad * 2.0;
-    let caret_x = width(&d.text[..d.caret]);
-    let offset = (caret_x - limit + 6.0).max(0.0);
-    let text_x = rect.x + look.pad - offset;
+    let bounds = d.boundaries();
+    let start = bounds
+        .iter()
+        .copied()
+        .find(|b| *b <= d.caret && width(&d.text[*b..d.caret]) <= limit - 8.0)
+        .unwrap_or(d.caret);
+    let text_x = rect.x + look.pad;
     let line = look.size * 1.25;
     let y = rect.y + (rect.h - line) * 0.5;
-    let inner = Rect::new(
-        rect.x + look.pad - 4.0,
-        rect.y,
-        limit + 8.0,
-        rect.h,
-    );
-    let mut edges = Vec::new();
-    for b in d.boundaries() {
-        edges.push((b, width(&d.text[..b])));
-    }
+    let rel = |s: &mut dyn FnMut(&str) -> f32, b: usize| s(&d.text[start..b.max(start)]);
+    let caret_x = rel(&mut width, d.caret);
+    let edges: Vec<(usize, f32)> = bounds
+        .iter()
+        .copied()
+        .filter(|b| *b >= start)
+        .map(|b| (b, rel(&mut width, b)))
+        .collect();
+    let inner = Rect::new(rect.x + look.pad - 4.0, rect.y, limit + 8.0, rect.h);
     p.push_clip(inner);
     if let Some((a, b)) = d.selection {
-        let (xa, xb) = (width(&d.text[..a]), width(&d.text[..b]));
+        let (xa, xb) = (rel(&mut width, a), rel(&mut width, b));
         p.fill(
             Rect::new(text_x + xa, y - 2.0, xb - xa, line + 4.0),
             6.0,
@@ -58,7 +61,7 @@ pub fn paint(
     }
     if d.text.is_empty() {
         p.text(
-            rect.x + look.pad,
+            text_x,
             y,
             look.placeholder,
             TextStyle::new(look.size, 500, txt(0.45))
@@ -66,16 +69,12 @@ pub fn paint(
                 .lines(1),
         );
     } else {
-        let full = width(&d.text);
-        p.text(
-            text_x,
-            y,
-            &d.text,
-            style.width(full + look.size).lines(1),
-        );
+        let shown = &d.text[start..];
+        let full = width(shown);
+        p.text(text_x, y, shown, style.width(full + look.size).lines(1));
     }
     if let Some((a, b)) = d.preedit {
-        let (xa, xb) = (width(&d.text[..a]), width(&d.text[..b]));
+        let (xa, xb) = (rel(&mut width, a), rel(&mut width, b));
         p.fill(
             Rect::new(text_x + xa, y + line - 2.0, xb - xa, 3.0),
             1.5,
@@ -90,7 +89,6 @@ pub fn paint(
         );
     }
     p.pop_clip();
-    let _ = INK;
     FieldGeom {
         rect,
         text_x,
