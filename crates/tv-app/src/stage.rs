@@ -17,7 +17,7 @@ pub struct Stage {
 impl Stage {
     pub fn new() -> Result<Stage> {
         let gpu = Arc::new(Gpu::headless()?);
-        Ok(Stage::with_gpu(gpu)?)
+        Stage::with_gpu(gpu)
     }
 
     pub fn with_gpu(gpu: Arc<Gpu>) -> Result<Stage> {

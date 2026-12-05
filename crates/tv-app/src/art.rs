@@ -94,9 +94,9 @@ pub fn generate(seed: u64, w: u32, h: u32, style: Style) -> Art {
         0.28 + rng.next() * 0.18,
         0.1 + rng.next() * 0.08,
     );
-    let ridge_phase = rng.next() * 6.28;
+    let ridge_phase = rng.next() * std::f32::consts::TAU;
     let ridge_freq = 2.0 + rng.next() * 3.0;
-    let stripe_angle = rng.next() * 3.14;
+    let stripe_angle = rng.next() * std::f32::consts::PI;
     let aspect = w as f32 / h as f32;
     let mut rgba = Vec::with_capacity((w * h * 4) as usize);
     let mut acc = [0.0f32; 3];
@@ -128,7 +128,9 @@ pub fn generate(seed: u64, w: u32, h: u32, style: Style) -> Art {
                         let base = 0.58 + layer as f32 * 0.12;
                         let ridge = base
                             + 0.045
-                                * (u * ridge_freq * (1.0 + layer as f32 * 0.7) * 6.28
+                                * (u * ridge_freq
+                                    * (1.0 + layer as f32 * 0.7)
+                                    * std::f32::consts::TAU
                                     + ridge_phase
                                     + layer as f32)
                                     .sin()

@@ -231,10 +231,14 @@ fn break_lines(fs: &mut FontSystem, text: &str, style: &TextStyle) -> Vec<String
     let mut out: Vec<String> = Vec::new();
     for para in text.split('\n') {
         let mut line = String::new();
-        let words: Vec<&str> = para.split_whitespace().collect();
+        let words: Vec<&str> = para.split(' ').collect();
         let mut i = 0;
         while i < words.len() {
             let w = words[i];
+            if w.is_empty() && line.is_empty() {
+                i += 1;
+                continue;
+            }
             let candidate = if line.is_empty() {
                 w.to_string()
             } else {
@@ -332,7 +336,7 @@ mod tests {
         let title = "Episode 3: A Light Goes Out";
         for w in [200.0, 260.0, 320.0, 480.0] {
             let lines = t.wrap_lines(title, &style(w, 0));
-            assert!(lines.len() >= 1);
+            assert!(!lines.is_empty());
             for l in &lines {
                 assert_eq!(l, l.trim(), "width {w}: {lines:?}");
             }
@@ -381,6 +385,20 @@ mod tests {
         let mut t = TextEngine::new(false);
         let lines = t.wrap_lines("Salt and Signal", &style(600.0, 2));
         assert_eq!(lines, vec!["Salt and Signal".to_string()]);
+    }
+
+    #[test]
+    fn inner_runs_of_spaces_are_kept_and_edges_trimmed() {
+        let mut t = TextEngine::new(false);
+        let lines = t.wrap_lines("2023   1 h 58 min   PG", &style(900.0, 0));
+        assert_eq!(lines, vec!["2023   1 h 58 min   PG".to_string()]);
+        let narrow = t.wrap_lines(
+            "2023   1 h 58 min   PG   Drama   Thriller",
+            &style(330.0, 0),
+        );
+        for l in &narrow {
+            assert_eq!(l, l.trim(), "{narrow:?}");
+        }
     }
 
     #[test]
