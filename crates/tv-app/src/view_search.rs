@@ -170,7 +170,7 @@ impl SearchView {
         p.snapshot_backdrop();
         ui::glass(p, Rect::new(96.0, 44.0, 1180.0, 88.0), 44.0, 0.15);
         ui::tab_bar(st, p, &FocusAnim::new(), None, 110.0, 48.0, 0);
-        ui::clock(p, W - 96.0, 70.0);
+        ui::clock(p, &st.wall, W - 96.0, 70.0);
 
         p.push_alpha(e);
         let box_r = Rect::new(96.0, 170.0, 800.0, 96.0);

@@ -1,11 +1,13 @@
 use tv_core::focus::{InputConfig, Key, KeyEvent, KeyState};
 use tv_core::geom::Rect;
+use tv_core::idle::IdleClock;
 use tv_core::media::MediaId;
 use tv_render::{Painter, Quality, TextStyle};
 
 use crate::data::{Data, default_registry};
 use crate::home_load::HomeLoader;
 use crate::playback::Playback;
+use crate::screensaver::Screensaver;
 use crate::stage::Stage;
 use crate::ui::{self, H, INK, W, paper};
 use crate::view_details::DetailsView;
@@ -33,6 +35,10 @@ struct Toast {
 
 pub struct App {
     pub env: Env,
+    pub wall_clock: Box<dyn Fn() -> String + Send>,
+    idle: IdleClock,
+    pub idle_override: Option<f32>,
+    saver: Option<Screensaver>,
     screen: Screen,
     home_load: Option<HomeLoader>,
     saved_focus: Option<(tv_core::focus::Focus, Option<(usize, usize)>)>,
@@ -70,8 +76,17 @@ impl App {
             settings: Settings::default(),
         };
         let loader = HomeLoader::start(&env.data);
+        let idle_override = std::env::var("TVBENCH_SCREENSAVER_SECS")
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok());
+        let mut env = env;
+        env.settings.screensaver = 2;
         App {
             env,
+            wall_clock: Box::new(ui::wall_clock_text),
+            idle_override,
+            idle: IdleClock::new(idle_override.unwrap_or(300.0)),
+            saver: None,
             screen: Screen::Home(Box::new(HomeView::loading())),
             home_load: Some(loader),
             saved_focus: None,
@@ -92,13 +107,55 @@ impl App {
         }
     }
 
+    pub fn saver_active(&self) -> bool {
+        self.saver.is_some()
+    }
+
+    pub fn saver_index(&self) -> Option<usize> {
+        self.saver.as_ref().map(|s| s.index())
+    }
+
+    pub fn idle_secs(&self) -> f32 {
+        self.idle.idle_for()
+    }
+
+    fn wake(&mut self) -> bool {
+        self.idle.activity();
+        self.saver.take().is_some()
+    }
+
+    fn start_saver(&mut self) {
+        let mut items: Vec<tv_core::media::MediaItem> = Vec::new();
+        if let Screen::Home(h) = &self.screen {
+            for r in &h.rows {
+                if let crate::data::RowState::Ready(v) = &r.state {
+                    for b in v {
+                        if !items.iter().any(|i| i.id == b.item.id) {
+                            items.push(b.item.clone());
+                        }
+                    }
+                }
+            }
+        }
+        if items.is_empty() {
+            self.idle.activity();
+            return;
+        }
+        items.truncate(12);
+        self.saver = Some(Screensaver::new(items, self.env.settings.reduced));
+    }
+
     pub fn key_down(&mut self, key: Key) {
+        if self.wake() {
+            return;
+        }
         for ev in self.keys.down(key, self.now) {
             self.dispatch(ev);
         }
     }
 
     pub fn key_up(&mut self, key: Key) {
+        self.idle.activity();
         for ev in self.keys.up(key) {
             self.dispatch(ev);
         }
@@ -110,6 +167,7 @@ impl App {
     }
 
     pub fn type_text(&mut self, text: &str) {
+        self.wake();
         if let Screen::Search(s) = &mut self.screen {
             s.type_text(text, &self.env.data);
         }
@@ -323,6 +381,26 @@ impl App {
     pub fn step(&mut self, dt: f32) {
         self.poll_loaders();
         self.tick_playback();
+        self.idle.set_timeout(
+            self.idle_override.unwrap_or_else(|| {
+                crate::view_settings::idle_seconds(self.env.settings.screensaver)
+            }),
+        );
+        if self.playback.is_active() {
+            self.idle.activity();
+        }
+        self.idle.tick(dt);
+        if self.saver.is_none()
+            && self.idle.is_idle()
+            && !self.playback.is_active()
+            && matches!(self.screen, Screen::Home(_))
+            && self.details.is_empty()
+        {
+            self.start_saver();
+        }
+        if let Some(s) = &mut self.saver {
+            s.step(dt);
+        }
         self.last_dt = dt;
         self.now += dt;
         for ev in self.keys.tick(self.now) {
@@ -382,20 +460,23 @@ impl App {
         st.r.quality = self.quality();
         st.reduced = self.env.settings.reduced;
         st.begin_frame(self.last_dt);
+        st.wall = (self.wall_clock)();
         let mut p = Painter::new(w, h);
         p.push_scale_about(0.0, 0.0, w / W);
         let m = self.env.settings.overscan as f32 * 0.01;
         if m > 0.0 {
             p.push_scale_about(W * 0.5, H * 0.5, 1.0 - m * 2.0);
         }
-        match &mut self.screen {
-            Screen::Home(v) => v.paint(st, &mut p, &self.env),
-            Screen::Search(v) => v.paint(st, &mut p, &self.env),
-            Screen::Settings(v) => v.paint(st, &mut p, &self.env),
-            Screen::Library(v) => v.paint(st, &mut p, &self.env),
-        }
-        for d in &mut self.details {
-            d.paint(st, &mut p, &self.env);
+        if self.saver.is_none() {
+            match &mut self.screen {
+                Screen::Home(v) => v.paint(st, &mut p, &self.env),
+                Screen::Search(v) => v.paint(st, &mut p, &self.env),
+                Screen::Settings(v) => v.paint(st, &mut p, &self.env),
+                Screen::Library(v) => v.paint(st, &mut p, &self.env),
+            }
+            for d in &mut self.details {
+                d.paint(st, &mut p, &self.env);
+            }
         }
         if let Some(s) = &self.playback.session {
             paint_now_playing(st, &mut p, s);
@@ -419,6 +500,10 @@ impl App {
         }
         if m > 0.0 {
             p.pop_transform();
+        }
+        if let Some(s) = &mut self.saver {
+            let clock = st.wall.clone();
+            s.paint(st, &mut p, self.env.settings.reduced, &clock);
         }
         if self.stats_overlay {
             let q = format!("{:?}", self.quality());

@@ -279,7 +279,7 @@ impl LibraryView {
             Library::All => 4,
         };
         ui::tab_bar(st, p, &FocusAnim::new(), None, 110.0, 48.0, tab);
-        ui::clock(p, W - 96.0, 70.0);
+        ui::clock(p, &st.wall, W - 96.0, 70.0);
 
         p.text(
             96.0,

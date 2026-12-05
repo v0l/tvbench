@@ -12,14 +12,34 @@ use crate::view_home::Outcome;
 pub enum Pref {
     Quality,
     ReducedMotion,
+    HighContrast,
+    Screensaver,
     Overscan,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Settings {
     pub reduced: bool,
+    pub high_contrast: bool,
     pub quality: Option<Quality>,
     pub overscan: u32,
+    pub screensaver: usize,
+}
+
+pub fn idle_choices() -> [u32; 5] {
+    [0, 60, 300, 900, 1800]
+}
+
+pub fn idle_seconds(choice: usize) -> f32 {
+    idle_choices()[choice.min(4)] as f32
+}
+
+pub fn idle_label(choice: usize) -> String {
+    match idle_choices()[choice.min(4)] {
+        0 => "Never".to_string(),
+        s if s < 3600 => format!("After {} min", s / 60),
+        s => format!("After {} h", s / 3600),
+    }
 }
 
 pub fn quality_label(q: Option<Quality>) -> &'static str {
@@ -59,7 +79,13 @@ impl SettingsView {
             .iter()
             .map(|e| e.id.clone())
             .collect();
-        let pref_rows = vec![Pref::Quality, Pref::ReducedMotion, Pref::Overscan];
+        let pref_rows = vec![
+            Pref::Quality,
+            Pref::ReducedMotion,
+            Pref::HighContrast,
+            Pref::Screensaver,
+            Pref::Overscan,
+        ];
         let mut specs = Vec::new();
         for _ in &provider_ids {
             specs.push(RowSpec::strip(3));
@@ -137,6 +163,10 @@ impl SettingsView {
         match self.pref_rows[f.row - n] {
             Pref::Quality => env.settings.quality = next_quality(env.settings.quality),
             Pref::ReducedMotion => env.settings.reduced = !env.settings.reduced,
+            Pref::HighContrast => env.settings.high_contrast = !env.settings.high_contrast,
+            Pref::Screensaver => {
+                env.settings.screensaver = (env.settings.screensaver + 1) % idle_choices().len()
+            }
             Pref::Overscan => env.settings.overscan = (env.settings.overscan + 1) % 6,
         }
         Outcome::None
@@ -183,7 +213,7 @@ impl SettingsView {
         p.snapshot_backdrop();
         ui::glass(p, Rect::new(96.0, 44.0, 1180.0, 88.0), 44.0, 0.15);
         ui::tab_bar(st, p, &FocusAnim::new(), None, 110.0, 48.0, 5);
-        ui::clock(p, W - 96.0, 70.0);
+        ui::clock(p, &st.wall, W - 96.0, 70.0);
 
         p.push_alpha(e);
         p.push_translate(0.0, (1.0 - e) * 40.0);
@@ -242,11 +272,11 @@ impl SettingsView {
                 x += w + 20.0;
             }
         }
-        let base = 290.0 + n as f32 * 130.0 + 40.0;
-        p.text(96.0, base, "Display", TextStyle::new(52.0, 700, paper(1.0)));
+        let base = 290.0 + n as f32 * 130.0 + 10.0;
+        p.text(96.0, base, "Display", TextStyle::new(46.0, 700, paper(1.0)));
         for (i, pref) in self.pref_rows.iter().enumerate() {
-            let y = base + 90.0 + i as f32 * 110.0;
-            let panel = Rect::new(96.0, y, 1728.0, 94.0);
+            let y = base + 84.0 + i as f32 * 98.0;
+            let panel = Rect::new(96.0, y, 1728.0, 86.0);
             ui::glass(p, panel, 30.0, 0.25);
             let (label, value, hint) = match pref {
                 Pref::Quality => (
@@ -259,6 +289,21 @@ impl SettingsView {
                     if env.settings.reduced { "On" } else { "Off" }.to_string(),
                     "Fades only, no scale or drift",
                 ),
+                Pref::HighContrast => (
+                    "High contrast",
+                    if env.settings.high_contrast {
+                        "On"
+                    } else {
+                        "Off"
+                    }
+                    .to_string(),
+                    "Stronger text, solid panels and a bold focus ring",
+                ),
+                Pref::Screensaver => (
+                    "Screensaver",
+                    idle_label(env.settings.screensaver),
+                    "Slow backdrops after the box sits idle",
+                ),
                 Pref::Overscan => (
                     "Safe area margin",
                     format!("{} percent", env.settings.overscan),
@@ -267,26 +312,26 @@ impl SettingsView {
             };
             p.text(
                 136.0,
-                y + 14.0,
+                y + 8.0,
                 label,
-                TextStyle::new(34.0, 700, paper(1.0)).width(600.0),
+                TextStyle::new(32.0, 700, paper(1.0)).width(600.0),
             );
             p.text(
                 136.0,
-                y + 56.0,
+                y + 50.0,
                 hint,
-                TextStyle::new(24.0, 400, paper(0.55)).width(800.0).lines(1),
+                TextStyle::new(23.0, 400, paper(0.55)).width(800.0).lines(1),
             );
             let f = self.anim.amt(n + i, 0).clamp(0.0, 1.0);
-            let rect = Rect::new(1424.0, y + 7.0, 360.0, 80.0);
-            p.push_scale_about(rect.x + 180.0, rect.y + 40.0, 1.0 + 0.06 * f);
+            let rect = Rect::new(1424.0, y + 7.0, 360.0, 72.0);
+            p.push_scale_about(rect.x + 180.0, rect.y + 36.0, 1.0 + 0.06 * f);
             if f > 0.02 {
                 p.glow(rect, 40.0, 40.0, paper(0.3 * f));
             }
             p.fill(rect, 40.0, paper(0.10 + 0.86 * f));
             p.text(
                 rect.x,
-                rect.y + 20.0,
+                rect.y + 16.0,
                 &value,
                 TextStyle::new(32.0, 700, paper(0.92).mix(INK, f))
                     .width(360.0)

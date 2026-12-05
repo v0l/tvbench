@@ -274,7 +274,7 @@ impl HomeView {
 
         ui::glass(p, Rect::new(96.0, 44.0, 1180.0, 88.0), 44.0, 0.15);
         ui::tab_bar(st, p, &self.anim, Some(0), 110.0, 48.0, 1);
-        ui::clock(p, W - 96.0, 70.0);
+        ui::clock(p, &st.wall, W - 96.0, 70.0);
 
         if self.empty && self.loading {
             p.fill(Rect::new(96.0, 250.0, 760.0, 70.0), 14.0, paper(0.10));

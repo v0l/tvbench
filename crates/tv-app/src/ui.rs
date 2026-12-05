@@ -287,11 +287,15 @@ pub fn button(
     w
 }
 
-pub fn clock(p: &mut Painter, x_right: f32, y: f32) {
+pub fn clock(p: &mut Painter, text: &str, x_right: f32, y: f32) {
     let s = TextStyle::new(30.0, 500, paper(0.75))
         .align(TextAlign::Right)
         .width(200.0);
-    p.text(x_right - 200.0, y, "21:40", s);
+    p.text(x_right - 200.0, y, text, s);
+}
+
+pub fn wall_clock_text() -> String {
+    chrono::Local::now().format("%H:%M").to_string()
 }
 
 #[allow(clippy::too_many_arguments)]

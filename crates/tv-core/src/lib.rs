@@ -1,6 +1,7 @@
 pub mod demo;
 pub mod focus;
 pub mod geom;
+pub mod idle;
 pub mod media;
 pub mod motion;
 pub mod provider;

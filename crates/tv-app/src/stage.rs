@@ -13,6 +13,7 @@ pub struct Stage {
     pub tex: Textures,
     pub reduced: bool,
     pub clock: f32,
+    pub wall: String,
 }
 
 impl Stage {
@@ -27,6 +28,7 @@ impl Stage {
             tex: Textures::for_demo(),
             reduced: false,
             clock: 0.0,
+            wall: String::new(),
         })
     }
 
@@ -40,6 +42,7 @@ impl Stage {
             tex: Textures::new(fetcher, cache),
             reduced: false,
             clock: 0.0,
+            wall: String::new(),
         })
     }
 

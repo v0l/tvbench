@@ -24,4 +24,5 @@ anyhow = "1"
 log = "0.4"
 pollster = "0.4"
 async-trait = "0.1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }

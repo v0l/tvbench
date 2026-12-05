@@ -7,6 +7,7 @@ pub mod images;
 pub mod jobs;
 pub mod playback;
 pub mod player;
+pub mod screensaver;
 pub mod stage;
 pub mod textures;
 pub mod ui;
