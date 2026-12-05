@@ -4,6 +4,7 @@ use tv_core::motion::{Tween, curve, time};
 use tv_render::{Painter, Quality, TextAlign, TextStyle};
 
 use crate::app::Env;
+use crate::pointer::{Hits, Pointable};
 use crate::stage::Stage;
 use crate::ui::{self, FocusAnim, INK, paper};
 use crate::view_home::Outcome;
@@ -60,6 +61,35 @@ pub fn next_quality(q: Option<Quality>) -> Option<Quality> {
     }
 }
 
+impl Pointable for SettingsView {
+    fn hits(&self) -> &Hits {
+        &self.hits
+    }
+
+    fn focus_at(&mut self, row: usize, col: usize, _env: &mut Env) -> bool {
+        if !self.grid.focus_at(row, col) {
+            return false;
+        }
+        self.anim.moved_to(self.grid.focus());
+        self.anim.sync(&self.grid, false);
+        true
+    }
+
+    fn nav(&mut self, n: tv_core::focus::Nav, _env: &mut Env) -> bool {
+        let before = self.grid.focus();
+        let moved = self.grid.navigate(n);
+        if moved && self.grid.focus() != before {
+            self.anim.moved_to(self.grid.focus());
+            self.anim.sync(&self.grid, false);
+        }
+        moved
+    }
+
+    fn key(&mut self, key: Key, env: &mut Env) -> Outcome {
+        self.press(key, env)
+    }
+}
+
 pub struct SettingsView {
     pub grid: FocusGrid,
     pub anim: FocusAnim,
@@ -68,6 +98,7 @@ pub struct SettingsView {
     pub provider_ids: Vec<String>,
     health: Option<(String, crate::jobs::Job<bool>)>,
     t: f32,
+    hits: Hits,
 }
 
 impl SettingsView {
@@ -105,6 +136,7 @@ impl SettingsView {
             provider_ids,
             health: None,
             t: 0.0,
+            hits: Hits::default(),
         }
     }
 
@@ -212,7 +244,9 @@ impl SettingsView {
             Color::hex(0x2f6b7a).alpha(0.0),
         );
         p.snapshot_backdrop();
-        ui::nav(st, p, &FocusAnim::new(), None, 5);
+        self.hits.begin();
+        let tabs = ui::nav(st, p, &FocusAnim::new(), None, 5);
+        self.hits.tabs(&tabs);
         ui::clock(p, &st.wall, &lay);
         let px = lay.col_x();
         let pw = lay.col_w();
@@ -263,6 +297,7 @@ impl SettingsView {
                 let f = self.anim.amt(i, c).clamp(0.0, 1.0);
                 let w = 240.0;
                 let rect = Rect::new(x, y + 15.0, w, 80.0);
+                self.hits.item(rect, None, i, c);
                 p.push_scale_about(rect.x + w * 0.5, rect.y + 40.0, 1.0 + 0.07 * f);
                 if f > 0.02 {
                     p.glow(rect, 40.0, 40.0, paper(0.3 * f));
@@ -340,6 +375,7 @@ impl SettingsView {
             );
             let f = self.anim.amt(n + i, 0).clamp(0.0, 1.0);
             let rect = Rect::new(value_x, y + 7.0, 360.0, 72.0);
+            self.hits.item(Rect::new(panel.x, y, panel.w, 86.0), None, n + i, 0);
             p.push_scale_about(rect.x + 180.0, rect.y + 36.0, 1.0 + 0.06 * f);
             if f > 0.02 {
                 p.glow(rect, 40.0, 40.0, paper(0.3 * f));
