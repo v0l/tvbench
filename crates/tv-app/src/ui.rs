@@ -403,7 +403,7 @@ pub fn hero_text(
         .width(width)
         .lines(2)
         .leading(1.05);
-    if st.r.measure_text(&item.title, &title).truncated {
+    if st.r.measure_text(&item.title, &title).lines > 1 {
         title.size = (title_size * 0.82).round();
     }
     let m = st.r.measure_text(&item.title, &title);

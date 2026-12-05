@@ -73,6 +73,42 @@ impl Demo {
         acc.artwork = art(fnv("s-accent"), true);
         add(acc);
 
+        let scripts: [(&str, &str, &str); 5] = [
+            (
+                "s-arabic",
+                "الرجل الذي باع العالم والرحلة الطويلة عبر البحار السبعة",
+                "قصة طويلة عن حارس منارة يبحث عن الأوركسترا المفقودة. ",
+            ),
+            (
+                "s-hebrew",
+                "הסיפור הארוך של שומר המגדלור המחפש את התזמורת האבודה",
+                "סיפור ארוך על שומר מגדלור בים. ",
+            ),
+            (
+                "s-thai",
+                "ต้มยำกุ้งและการเดินทางอันแสนยาวไกลข้ามทะเลเจ็ดแห่ง",
+                "เรื่องราวยาวเกี่ยวกับผู้ดูแลประการบนหอคอย. ",
+            ),
+            (
+                "s-hindi",
+                "दंगल और लगान की लंबी कहानी जो सात समुद्रों पार तक जाती है",
+                "लाइटहाउस कीपर की बेटी की लंबी कहानी. ",
+            ),
+            (
+                "s-korean",
+                "기생충과 올드보이 그리고 일곱 바다를 건넌 등대지기의 딸 이야기",
+                "등대지기의 딸이 잃어버린 오케스트라를 찾는 긴 이야기. ",
+            ),
+        ];
+        for (key, title, over) in scripts {
+            let mut m = MediaItem::new(mid(key), MediaKind::Movie, title);
+            m.year = Some(2010);
+            m.runtime_secs = Some(110 * 60);
+            m.overview = Some(over.repeat(6));
+            m.artwork = art(fnv(key), true);
+            add(m);
+        }
+
         let mut bare = MediaItem::new(mid("s-bare"), MediaKind::Movie, "No artwork, no year");
         bare.resume_secs = Some(5 * 60);
         add(bare);

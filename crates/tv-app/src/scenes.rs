@@ -18,6 +18,11 @@ pub const LONG_MOVIE: &str = "The Extraordinarily Long and Winding Chronicle";
 pub const NO_SPACES: &str = "Supercalifragilisticexpialidocious";
 pub const CJK_MOVIE: &str = "千と千尋";
 pub const ACCENT_MOVIE: &str = "Amélie à Zürich";
+pub const ARABIC_MOVIE: &str = "الرجل الذي";
+pub const HEBREW_MOVIE: &str = "הסיפור הארוך";
+pub const THAI_MOVIE: &str = "ต้มยำกุ้ง";
+pub const HINDI_MOVIE: &str = "दंगल और";
+pub const KOREAN_MOVIE: &str = "기생충과";
 pub const BARE_MOVIE: &str = "No artwork, no year";
 pub const MANY_SEASONS: &str = "Thirty Seasons of Harbour Lights";
 pub const LONG_SEARCH: &str =
@@ -64,6 +69,11 @@ pub fn scenes() -> Vec<Scene> {
         s("details_no_spaces", Step::Details(NO_SPACES), false),
         s("details_cjk", Step::Details(CJK_MOVIE), false),
         s("details_accent", Step::Details(ACCENT_MOVIE), false),
+        s("details_arabic", Step::Details(ARABIC_MOVIE), false),
+        s("details_hebrew", Step::Details(HEBREW_MOVIE), false),
+        s("details_thai", Step::Details(THAI_MOVIE), false),
+        s("details_hindi", Step::Details(HINDI_MOVIE), false),
+        s("details_korean", Step::Details(KOREAN_MOVIE), false),
         s("details_bare", Step::Details(BARE_MOVIE), false),
         s(
             "details_show_30_seasons",
@@ -167,6 +177,58 @@ pub fn rows_from(scene: &Scene, boxes: &[TextBox], h: f32) -> f32 {
         .filter(|b| matches!(b.0.as_str(), "Seasons" | "Episodes" | "Tracks" | "Contents"))
         .map(|b| b.2)
         .fold(h, f32::min)
+}
+
+pub fn rect_violations(
+    boxes: &[TextBox],
+    rects: &[tv_core::geom::Rect],
+    w: f32,
+    h: f32,
+    rows_from: f32,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    let live: Vec<&tv_core::geom::Rect> = rects
+        .iter()
+        .filter(|r| r.y >= 0.0 && r.bottom() <= h && r.right() > 0.0 && r.x < w)
+        .collect();
+    for r in &live {
+        if r.y < rows_from && (r.x < -1.0 || r.right() > w + 1.0) {
+            out.push(format!(
+                "button or panel at ({:.0},{:.0}) {:.0}x{:.0} leaves the window",
+                r.x, r.y, r.w, r.h
+            ));
+        }
+        for b in boxes {
+            let tb = tv_core::geom::Rect::new(b.1, b.2, b.3, b.4);
+            let Some(i) = tb.intersect(r) else { continue };
+            let covered = i.w * i.h;
+            let own = tb.w * tb.h;
+            let inside = covered >= own - 1.0;
+            if !inside && i.w > 2.0 && i.h > 2.0 && covered > own * 0.02 {
+                out.push(format!(
+                    "button or panel at ({:.0},{:.0}) {:.0}x{:.0} covers part of {:?}",
+                    r.x,
+                    r.y,
+                    r.w,
+                    r.h,
+                    short(&b.0)
+                ));
+            }
+        }
+    }
+    for (i, a) in live.iter().enumerate() {
+        for b in &live[i + 1..] {
+            let Some(x) = a.intersect(b) else { continue };
+            let inside = x.w * x.h >= (a.w * a.h).min(b.w * b.h) - 1.0;
+            if !inside && x.w > 3.0 && x.h > 3.0 {
+                out.push(format!(
+                    "buttons or panels at ({:.0},{:.0}) and ({:.0},{:.0}) overlap",
+                    a.x, a.y, b.x, b.y
+                ));
+            }
+        }
+    }
+    out
 }
 
 pub fn violations(boxes: &[TextBox], w: f32, h: f32, rows_from: f32) -> Vec<String> {

@@ -12,6 +12,18 @@ const INTER_REGULAR: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular
 const INTER_MEDIUM: &[u8] = include_bytes!("../../../assets/fonts/Inter-Medium.ttf");
 const INTER_BOLD: &[u8] = include_bytes!("../../../assets/fonts/Inter-Bold.ttf");
 
+const FALLBACK_FONTS: [&[u8]; 9] = [
+    include_bytes!("../../../assets/fonts/NotoSansCJK-Subset-Regular.otf"),
+    include_bytes!("../../../assets/fonts/NotoSansArabic-Regular.ttf"),
+    include_bytes!("../../../assets/fonts/NotoSansArabic-Bold.ttf"),
+    include_bytes!("../../../assets/fonts/NotoSansHebrew-Regular.ttf"),
+    include_bytes!("../../../assets/fonts/NotoSansHebrew-Bold.ttf"),
+    include_bytes!("../../../assets/fonts/NotoSansThai-Regular.ttf"),
+    include_bytes!("../../../assets/fonts/NotoSansThai-Bold.ttf"),
+    include_bytes!("../../../assets/fonts/NotoSansDevanagari-Regular.ttf"),
+    include_bytes!("../../../assets/fonts/NotoSansDevanagari-Bold.ttf"),
+];
+
 pub const FONT_FAMILY: &str = "Inter";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -70,6 +82,9 @@ impl TextEngine {
         db.load_font_data(INTER_REGULAR.to_vec());
         db.load_font_data(INTER_MEDIUM.to_vec());
         db.load_font_data(INTER_BOLD.to_vec());
+        for f in FALLBACK_FONTS {
+            db.load_font_data(f.to_vec());
+        }
         db.set_sans_serif_family(FONT_FAMILY);
         db.set_serif_family(FONT_FAMILY);
         db.set_monospace_family(FONT_FAMILY);
@@ -384,6 +399,56 @@ mod tests {
         assert_eq!(lines.len(), 2);
         assert!(lines[1].ends_with('\u{2026}'), "{lines:?}");
         assert!(natural_width(&mut t.font_system, &lines[1], &s) <= 300.5);
+    }
+
+    #[test]
+    fn every_supported_script_shapes_to_real_glyphs() {
+        let mut t = TextEngine::new(false);
+        let s = TextStyle::new(40.0, 700, Color::WHITE);
+        let samples = [
+            ("japanese", "千と千尋の神隠し ひらがな カタカナ"),
+            ("chinese", "让子弹飞 臥虎藏龍"),
+            ("korean", "기생충 올드보이"),
+            ("arabic", "الرجل الذي باع العالم"),
+            ("hebrew", "ואלס עם באשיר"),
+            ("thai", "ต้มยำกุ้ง"),
+            ("devanagari", "दंगल और लगान"),
+        ];
+        for (name, text) in samples {
+            let mut buffer = Buffer::new(&mut t.font_system, Metrics::new(40.0, 50.0));
+            let attrs = Attrs::new()
+                .family(Family::Name(FONT_FAMILY))
+                .weight(Weight(s.weight));
+            buffer.set_text(text, &attrs, Shaping::Advanced, None);
+            buffer.shape_until_scroll(&mut t.font_system, false);
+            let mut glyphs = 0;
+            for run in buffer.layout_runs() {
+                for g in run.glyphs {
+                    glyphs += 1;
+                    assert_ne!(
+                        g.glyph_id,
+                        0,
+                        "{name}: .notdef glyph for {:?}",
+                        &text[g.start..g.end]
+                    );
+                }
+            }
+            assert!(glyphs > 0, "{name}");
+        }
+    }
+
+    #[test]
+    fn latin_still_uses_inter() {
+        let mut t = TextEngine::new(false);
+        let mut buffer = Buffer::new(&mut t.font_system, Metrics::new(40.0, 50.0));
+        let attrs = Attrs::new().family(Family::Name(FONT_FAMILY));
+        buffer.set_text("Hello Привет Γειά", &attrs, Shaping::Advanced, None);
+        buffer.shape_until_scroll(&mut t.font_system, false);
+        let ids: std::collections::HashSet<_> = buffer
+            .layout_runs()
+            .flat_map(|r| r.glyphs.iter().map(|g| g.font_id))
+            .collect();
+        assert_eq!(ids.len(), 1);
     }
 
     #[test]
