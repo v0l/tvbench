@@ -18,6 +18,8 @@ use crate::view_search::SearchView;
 use crate::view_settings::{Settings, SettingsView};
 use crate::view_setup::SetupView;
 
+mod pointer_input;
+
 pub struct Env {
     pub data: Data,
     pub settings: Settings,
@@ -56,6 +58,7 @@ pub struct App {
     pub playback: Playback,
     pub controls: crate::controls::Controls,
     pub pause_card: bool,
+    pub player_hits: crate::overlay_view::PlayerHits,
     video_live: bool,
     lumina: bool,
     persist_dir: Option<std::path::PathBuf>,
@@ -65,6 +68,14 @@ pub struct App {
     ok_frames: u32,
     pub effective_quality: Quality,
     pub quit: bool,
+    input: tv_core::input::Input,
+    clipboard: Box<dyn crate::clipboard::Clipboard>,
+    hint_age: f32,
+    scroll_age: f32,
+    rehover: f32,
+    drag_field: bool,
+    fullscreen_toggle: bool,
+    hold_overlays: bool,
 }
 
 impl App {
@@ -172,6 +183,7 @@ impl App {
             playback: Playback::new(Box::new(crate::player::MpvIpc::new())),
             controls: crate::controls::Controls::new(crate::controls::Prefs::default()),
             pause_card: true,
+            player_hits: crate::overlay_view::PlayerHits::default(),
             video_live: false,
             lumina: false,
             persist_dir: None,
@@ -181,7 +193,19 @@ impl App {
             ok_frames: 0,
             effective_quality: Quality::from_env().unwrap_or(Quality::High),
             quit: false,
+            input: tv_core::input::Input::new(std::env::var("TVBENCH_KIOSK").is_ok()),
+            clipboard: Box::new(crate::clipboard::MemoryClipboard::default()),
+            hint_age: 99.0,
+            scroll_age: 99.0,
+            rehover: 0.0,
+            drag_field: false,
+            fullscreen_toggle: false,
+            hold_overlays: false,
         }
+    }
+
+    pub fn use_system_clipboard(&mut self) {
+        self.clipboard = Box::new(crate::clipboard::SystemClipboard::default());
     }
 
     pub fn saver_active(&self) -> bool {
@@ -438,6 +462,22 @@ impl App {
         self.playback.push_event(e);
     }
 
+    pub fn fake_actions(&self) -> Vec<String> {
+        self.playback
+            .fake
+            .as_ref()
+            .map(|f| f.lock().unwrap().actions.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn fake_started(&self) -> Vec<(String, u32)> {
+        self.playback
+            .fake
+            .as_ref()
+            .map(|f| f.lock().unwrap().started.clone())
+            .unwrap_or_default()
+    }
+
     pub fn start_playback_for_scene(&mut self, id: MediaId) {
         self.controls.reset();
         self.start_playback(id);
@@ -586,6 +626,7 @@ impl App {
     }
 
     pub fn step(&mut self, dt: f32) {
+        self.input_tick(dt);
         if let Some(s) = &mut self.setup {
             s.step(dt, &self.env);
             if s.is_complete(self.env.settings.reduced) {
@@ -680,12 +721,12 @@ impl App {
         p: &mut Painter,
         s: &crate::playback::Session,
         lay: &Layout,
-    ) {
+    ) -> crate::overlay_view::PlayerHits {
         use crate::overlay::Focus;
         use crate::playback::Phase;
         if !self.video_live || matches!(s.phase, Phase::Starting | Phase::Failed(_)) {
             paint_now_playing(st, p, s, lay);
-            return;
+            return crate::overlay_view::PlayerHits::default();
         }
         let c = &self.controls;
         let chips = crate::controls::chips_for(s);
@@ -717,7 +758,7 @@ impl App {
             reduced: self.env.settings.reduced,
         };
         let accent = tv_core::geom::Color::new(0.55, 0.78, 1.0, 1.0);
-        crate::overlay_view::paint(st, p, &view, lay, accent);
+        let hits = crate::overlay_view::paint(st, p, &view, lay, accent);
         if s.phase == Phase::Paused
             && self.pause_card
             && !c.overlay.visible()
@@ -725,6 +766,7 @@ impl App {
         {
             crate::overlay_view::paint_pause_card(st, p, s, text, episode.as_deref(), lay);
         }
+        hits
     }
 
     pub fn note_frame(&mut self, ms: f32) {
@@ -757,6 +799,10 @@ impl App {
         st.r.quality = self.quality();
         st.reduced = self.env.settings.reduced;
         ui::set_high_contrast(self.env.settings.high_contrast);
+        ui::set_pointer_mode(matches!(
+            self.input.device(),
+            tv_core::input::Device::Pointer | tv_core::input::Device::Touch
+        ));
         st.begin_frame(self.last_dt);
         st.wall = (self.wall_clock)();
         let mut p = Painter::new(w, h);
@@ -783,9 +829,13 @@ impl App {
                 d.paint(st, &mut p, &self.env);
             }
         }
-        if let Some(s) = &self.playback.session {
-            self.paint_player(st, &mut p, s, &lay);
-        }
+        let hits = self
+            .playback
+            .session
+            .as_ref()
+            .map(|s| self.paint_player(st, &mut p, s, &lay));
+        self.player_hits = hits.unwrap_or_default();
+        self.register_seek_bar();
         if let Some(t) = &self.toast {
             let a = (1.0 - (t.age - 1.8).max(0.0) / 0.4).clamp(0.0, 1.0);
             let style = TextStyle::new(30.0, 700, crate::ui::txt(a));
@@ -807,6 +857,9 @@ impl App {
             p.fill(rect, 36.0, INK.alpha(0.88 * a));
             p.ring(rect, 36.0, 1.5, paper(0.2 * a));
             p.text(rect.x + 40.0, rect.y + 17.0, &t.text, style.width(tw + 4.0));
+        }
+        if self.saver.is_none() {
+            self.paint_input_overlays(st, &mut p, &lay);
         }
         if m > 0.0 {
             p.pop_transform();

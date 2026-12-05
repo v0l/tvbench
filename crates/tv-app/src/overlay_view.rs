@@ -16,6 +16,17 @@ pub const SEEK_H: f32 = 12.0;
 pub const MENU_ROW_H: f32 = 76.0;
 
 #[derive(Clone, Debug, Default, PartialEq)]
+pub struct PlayerHits {
+    pub chips: Vec<(Chip, Rect)>,
+    pub seek: Option<Rect>,
+    pub menu: Vec<(usize, Rect)>,
+    pub menu_rect: Option<Rect>,
+    pub skip: Option<Rect>,
+    pub card: Option<Rect>,
+    pub bar: Option<Rect>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Subtitle {
     pub text: String,
     pub size: f32,
@@ -182,7 +193,8 @@ pub fn place(st: &mut Stage, v: &View, lay: &Layout) -> Placed {
     }
 }
 
-pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Color) {
+pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Color) -> PlayerHits {
+    let mut hits = PlayerHits::default();
     let s = v.session;
     let hc = crate::ui::high_contrast();
     let fade = v.fade.clamp(0.0, 1.0);
@@ -205,16 +217,33 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
             paint_stalled(st, p, lay, ceiling);
         }
         if let Some(sk) = skip_label(s) {
-            paint_skip(st, p, &sk, v.overlay.skip_focused, lay, accent, ceiling);
+            hits.skip = Some(paint_skip(
+                st,
+                p,
+                &sk,
+                v.overlay.skip_focused,
+                lay,
+                accent,
+                ceiling,
+            ));
         }
         if let Some(left) = s.countdown
             && let Some(n) = &s.next
         {
-            paint_next_card(st, p, n, left, v.overlay.card_focused, lay, accent, ceiling);
+            hits.card = Some(paint_next_card(
+                st,
+                p,
+                n,
+                left,
+                v.overlay.card_focused,
+                lay,
+                accent,
+                ceiling,
+            ));
         }
     }
     if fade <= 0.01 {
-        return;
+        return hits;
     }
     p.push_alpha(fade);
     let dim = Rect::new(
@@ -248,9 +277,15 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
     }
     p.pop_alpha();
 
+    hits.bar = Some(placed.bar);
+    hits.seek = Some(placed.seek);
+    hits.chips = placed.chips.clone();
     if let Some((menu, items)) = &v.menu {
-        paint_menu(st, p, *menu, items, v, &placed, lay, accent);
+        let (rect, rows) = paint_menu(st, p, *menu, items, v, &placed, lay, accent);
+        hits.menu_rect = Some(rect);
+        hits.menu = rows;
     }
+    hits
 }
 
 fn paint_title(st: &mut Stage, p: &mut Painter, v: &View, x: f32, y: f32, w: f32) {
@@ -471,7 +506,8 @@ fn paint_menu(
     placed: &Placed,
     lay: &Layout,
     accent: Color,
-) {
+) -> (Rect, Vec<(usize, Rect)>) {
+    let mut rows_out = Vec::new();
     let focus_idx = match v.overlay.focus {
         Focus::Menu(_, i) => i,
         _ => 0,
@@ -527,6 +563,7 @@ fn paint_menu(
             MENU_ROW_H - 8.0,
         );
         let f = i == focus_idx;
+        rows_out.push((i, row));
         if f {
             p.glow(row, 20.0, 30.0, accent.alpha(0.4));
             p.fill(row, 20.0, paper(0.96));
@@ -581,6 +618,7 @@ fn paint_menu(
         );
     }
     let _ = st;
+    (rect, rows_out)
 }
 
 pub fn menu_title(m: Menu) -> &'static str {
@@ -736,7 +774,7 @@ fn paint_skip(
     lay: &Layout,
     accent: Color,
     ceiling: f32,
-) {
+) -> Rect {
     let style = TextStyle::new(32.0, 700, INK);
     let tw =
         st.r.measure_text(label, &style)
@@ -758,6 +796,7 @@ fn paint_skip(
         label,
         style.color_with(c).width(tw + 4.0).lines(1),
     );
+    rect
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -770,7 +809,7 @@ fn paint_next_card(
     lay: &Layout,
     accent: Color,
     ceiling: f32,
-) {
+) -> Rect {
     let w = 640.0_f32.min(lay.col_w() - 80.0);
     let rect = Rect::new(lay.col_right() - w, ceiling - 220.0, w, 220.0);
     p.shadow(rect, 32.0, 50.0, Color::BLACK.alpha(0.5), 0.0, 12.0);
@@ -799,6 +838,7 @@ fn paint_next_card(
             .lines(1),
     );
     let _ = st;
+    rect
 }
 
 pub fn paint_pause_card(

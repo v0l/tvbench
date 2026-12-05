@@ -2,6 +2,7 @@ pub mod demo;
 pub mod focus;
 pub mod geom;
 pub mod idle;
+pub mod input;
 pub mod media;
 pub mod motion;
 pub mod playback;
@@ -9,6 +10,12 @@ pub mod provider;
 pub mod provider_tests;
 pub mod registry;
 pub mod setup;
+pub mod text_field;
+
+#[cfg(test)]
+mod input_tests;
+#[cfg(test)]
+mod text_field_tests;
 
 pub const APP_NAME: &str = "tvbench";
 

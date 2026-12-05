@@ -171,6 +171,13 @@ impl Overlay {
         self.focus != Focus::Hidden
     }
 
+    pub fn show(&mut self, cx: &Context) {
+        self.idle = 0.0;
+        if self.focus == Focus::Hidden {
+            self.focus = Focus::Bar(self.default_chip(cx));
+        }
+    }
+
     pub fn step(&mut self, dt: f32, paused: bool) {
         if matches!(self.focus, Focus::Menu(..)) || paused {
             self.idle = 0.0;

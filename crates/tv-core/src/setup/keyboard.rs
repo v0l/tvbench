@@ -1,4 +1,5 @@
 use crate::focus::{Action, FocusGrid, Key, RowSpec};
+use crate::text_field::{Edit, TextField};
 
 pub const ROWS: [&str; 5] = [
     "1234567890",
@@ -37,9 +38,7 @@ pub enum Outcome {
 
 #[derive(Clone, Debug)]
 pub struct Keyboard {
-    pub text: String,
-    pub secret: bool,
-    pub reveal: bool,
+    pub field: TextField,
     pub shift: bool,
     pub done_label: &'static str,
     grid: FocusGrid,
@@ -52,9 +51,11 @@ impl Keyboard {
         let mut grid = FocusGrid::new(specs);
         grid.set_focus(1, 0);
         Keyboard {
-            text: String::new(),
-            secret,
-            reveal: false,
+            field: if secret {
+                TextField::new(MAX_LEN).secret()
+            } else {
+                TextField::new(MAX_LEN)
+            },
             shift: false,
             done_label,
             grid,
@@ -62,7 +63,7 @@ impl Keyboard {
     }
 
     pub fn with_text(mut self, text: &str) -> Keyboard {
-        self.text = text.chars().take(MAX_LEN).collect();
+        self.field.set_text(text);
         self
     }
 
@@ -93,18 +94,28 @@ impl Keyboard {
             Cell::Shift => "Shift".into(),
             Cell::Space => "Space".into(),
             Cell::Delete => "Delete".into(),
-            Cell::Toggle if self.secret => if self.reveal { "Hide" } else { "Show" }.into(),
+            Cell::Toggle if self.field.is_secret() => {
+                if self.field.reveal { "Hide" } else { "Show" }.into()
+            }
             Cell::Toggle => "Clear".into(),
             Cell::Done => self.done_label.into(),
         }
     }
 
+    pub fn text(&self) -> &str {
+        self.field.text()
+    }
+
     pub fn shown(&self) -> String {
-        if self.secret && !self.reveal {
-            "\u{2022}".repeat(self.text.chars().count())
-        } else {
-            self.text.clone()
-        }
+        self.field.display().text
+    }
+
+    pub fn focus_cell(&mut self, row: usize, col: usize) -> bool {
+        self.grid.focus_at(row, col)
+    }
+
+    pub fn navigate(&mut self, n: crate::focus::Nav) -> bool {
+        self.grid.navigate(n)
     }
 
     pub fn press(&mut self, key: Key) -> Outcome {
@@ -134,26 +145,26 @@ impl Keyboard {
             Cell::Shift => self.shift = !self.shift,
             Cell::Space => self.push(' '),
             Cell::Delete => self.backspace(),
-            Cell::Toggle if self.secret => self.reveal = !self.reveal,
-            Cell::Toggle => self.text.clear(),
+            Cell::Toggle if self.field.is_secret() => self.field.reveal = !self.field.reveal,
+            Cell::Toggle => self.field.clear(),
             Cell::Done => {}
         }
     }
 
     fn push(&mut self, c: char) {
-        if self.text.chars().count() < MAX_LEN {
-            self.text.push(c);
-        }
+        self.field.apply(Edit::Insert(c.to_string()));
     }
 
     pub fn type_char(&mut self, c: char) {
-        if c.is_ascii_graphic() || c == ' ' {
-            self.push(c);
-        }
+        self.push(c);
+    }
+
+    pub fn edit(&mut self, e: Edit) {
+        self.field.apply(e);
     }
 
     pub fn backspace(&mut self) {
-        self.text.pop();
+        self.field.apply(Edit::Backspace { word: false });
     }
 }
 
@@ -172,7 +183,7 @@ mod tests {
         select_at(&mut k, 1, 0);
         select_at(&mut k, 0, 3);
         select_at(&mut k, 4, 0);
-        assert_eq!(k.text, "q4!");
+        assert_eq!(k.text(), "q4!");
     }
 
     #[test]
@@ -182,7 +193,7 @@ mod tests {
         assert!(k.shift);
         select_at(&mut k, 1, 0);
         select_at(&mut k, 1, 0);
-        assert_eq!(k.text, "Qq");
+        assert_eq!(k.text(), "Qq");
         assert!(!k.shift);
     }
 
@@ -200,30 +211,30 @@ mod tests {
         let mut k = Keyboard::new(false, "Next").with_text("abc");
         assert_eq!(k.label(Cell::Toggle), "Clear");
         select_at(&mut k, ACTION_ROW, 1);
-        assert!(k.text.is_empty());
+        assert!(k.text().is_empty());
     }
 
     #[test]
     fn delete_removes_and_done_and_back_are_reported() {
         let mut k = Keyboard::new(false, "Next").with_text("ab");
         select_at(&mut k, ACTION_ROW, 3);
-        assert_eq!(k.text, "a");
+        assert_eq!(k.text(), "a");
         assert_eq!(select_at(&mut k, ACTION_ROW, 4), Outcome::Done);
         assert_eq!(k.press(Key::Back), Outcome::Back);
     }
 
     #[test]
-    fn typed_characters_are_filtered_and_capped() {
+    fn typed_characters_keep_unicode_drop_controls_and_are_capped() {
         let mut k = Keyboard::new(false, "Next");
         k.type_char('a');
         k.type_char('\n');
         k.type_char('\u{e9}');
         k.type_char(' ');
-        assert_eq!(k.text, "a ");
+        assert_eq!(k.text(), "a\u{e9} ");
         for _ in 0..200 {
             k.type_char('x');
         }
-        assert_eq!(k.text.chars().count(), MAX_LEN);
+        assert_eq!(k.text().chars().count(), MAX_LEN);
     }
 
     #[test]

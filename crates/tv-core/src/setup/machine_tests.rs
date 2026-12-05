@@ -125,7 +125,7 @@ fn a_secured_network_asks_for_a_password_and_a_wrong_one_can_be_retried() {
     let Screen::WifiPassword { keyboard, .. } = &s.screen else {
         panic!("{:?}", s.screen)
     };
-    assert!(keyboard.text.is_empty());
+    assert!(keyboard.text().is_empty());
     type_text(&mut s, "hunter2");
     let fx = one(done_key(&mut s));
     let fx = one(reply(&mut s, &fx, Reply::WifiConnected(Ok(()))));

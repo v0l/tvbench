@@ -1,0 +1,195 @@
+use std::sync::Arc;
+
+use tv_app::app::App;
+use tv_app::overlay::{Chip, Focus, Menu};
+use tv_app::scenes::{PlayerState, enter_player};
+use tv_app::stage::Stage;
+use tv_core::geom::Rect;
+use tv_core::input::{Button, Event, Point, TouchPhase};
+use tv_render::Gpu;
+
+const W: f32 = 1920.0;
+const H: f32 = 1080.0;
+
+fn setup(state: PlayerState) -> (App, Stage) {
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut app = App::stress();
+    app.wait_loaded();
+    enter_player(&mut app, state).unwrap();
+    frames(&mut app, &mut st, 6);
+    (app, st)
+}
+
+fn frames(app: &mut App, st: &mut Stage, n: usize) {
+    for _ in 0..n {
+        app.settle(0.1);
+        st.begin_frame(1.0 / 60.0);
+        let _ = app.paint(st, W, H);
+    }
+}
+
+fn centre(r: Rect) -> Point {
+    let (x, y) = r.center();
+    Point { x, y }
+}
+
+fn chip_rect(app: &App, chip: Chip) -> Rect {
+    app.player_hits
+        .chips
+        .iter()
+        .find(|(c, _)| *c == chip)
+        .map(|(_, r)| *r)
+        .unwrap_or_else(|| panic!("no {chip:?} chip painted"))
+}
+
+fn click(app: &mut App, p: Point) {
+    app.input(Event::PointerMoved(p));
+    for down in [true, false] {
+        app.input(Event::PointerButton {
+            button: Button::Left,
+            down,
+        });
+    }
+}
+
+fn actions(app: &App) -> Vec<String> {
+    app.fake_actions()
+}
+
+#[test]
+fn moving_the_pointer_shows_the_bar_and_the_cursor_stays_hidden_over_the_video() {
+    let (mut app, mut st) = setup(PlayerState::BarHidden);
+    assert!(!app.controls.overlay.visible());
+    app.input(Event::PointerMoved(Point { x: 900.0, y: 400.0 }));
+    frames(&mut app, &mut st, 6);
+    assert!(app.controls.overlay.visible());
+    assert!(!app.cursor_visible());
+}
+
+#[test]
+fn clicking_a_chip_acts_on_it() {
+    let (mut app, mut st) = setup(PlayerState::Bar);
+    let before = actions(&app).len();
+    let pause = chip_rect(&app, Chip::PlayPause);
+    click(&mut app, centre(pause));
+    frames(&mut app, &mut st, 2);
+    assert!(actions(&app).len() > before);
+    assert!(actions(&app).last().unwrap().contains("pause"));
+    let fwd = chip_rect(&app, Chip::Forward30);
+    click(&mut app, centre(fwd));
+    assert!(actions(&app).last().unwrap().contains("seek"));
+}
+
+#[test]
+fn clicking_a_chip_opens_its_menu_and_a_row_picks() {
+    let (mut app, mut st) = setup(PlayerState::Bar);
+    let audio = chip_rect(&app, Chip::Audio);
+    click(&mut app, centre(audio));
+    frames(&mut app, &mut st, 4);
+    assert!(matches!(
+        app.controls.overlay.focus,
+        Focus::Menu(Menu::Audio, _)
+    ));
+    let row = app.player_hits.menu.get(2).expect("menu rows").1;
+    click(&mut app, centre(row));
+    frames(&mut app, &mut st, 2);
+    assert!(
+        actions(&app)
+            .iter()
+            .any(|a| a.starts_with("audio") && a.ends_with('2')),
+        "{:?}",
+        actions(&app)
+    );
+}
+
+#[test]
+fn clicking_outside_an_open_menu_closes_it() {
+    let (mut app, mut st) = setup(PlayerState::Audio);
+    frames(&mut app, &mut st, 4);
+    assert!(matches!(
+        app.controls.overlay.focus,
+        Focus::Menu(Menu::Audio, _)
+    ));
+    click(&mut app, Point { x: 60.0, y: 60.0 });
+    frames(&mut app, &mut st, 2);
+    assert!(!matches!(app.controls.overlay.focus, Focus::Menu(..)));
+}
+
+#[test]
+fn pressing_and_dragging_the_seek_bar_scrubs_and_release_seeks() {
+    let (mut app, mut st) = setup(PlayerState::Bar);
+    let seek = app.player_hits.seek.expect("seek bar painted");
+    let y = seek.y + seek.h * 0.5;
+    app.input(Event::PointerMoved(Point {
+        x: seek.x + seek.w * 0.25,
+        y,
+    }));
+    app.input(Event::PointerButton {
+        button: Button::Left,
+        down: true,
+    });
+    frames(&mut app, &mut st, 2);
+    assert!(app.controls.overlay.scrub.is_some());
+    app.input(Event::PointerMoved(Point {
+        x: seek.x + seek.w * 0.5,
+        y,
+    }));
+    frames(&mut app, &mut st, 2);
+    let scrub = app.controls.overlay.scrub.unwrap();
+    assert!((scrub - 22.0 * 60.0).abs() < 20.0, "scrub at {scrub}");
+    app.input(Event::PointerButton {
+        button: Button::Left,
+        down: false,
+    });
+    frames(&mut app, &mut st, 2);
+    assert!(app.controls.overlay.scrub.is_none());
+    assert!(
+        actions(&app).iter().any(|a| a.starts_with("seek_to")),
+        "{:?}",
+        actions(&app)
+    );
+}
+
+#[test]
+fn a_touch_tap_on_the_seek_bar_seeks() {
+    let (mut app, mut st) = setup(PlayerState::Bar);
+    let seek = app.player_hits.seek.expect("seek bar painted");
+    let at = Point {
+        x: seek.x + seek.w * 0.75,
+        y: seek.y + seek.h * 0.5,
+    };
+    for phase in [TouchPhase::Started, TouchPhase::Ended] {
+        app.input(Event::Touch { id: 1, phase, at });
+    }
+    frames(&mut app, &mut st, 3);
+    assert!(actions(&app).iter().any(|a| a.starts_with("seek_to")));
+}
+
+#[test]
+fn clicking_the_skip_button_skips_the_intro() {
+    let (mut app, mut st) = setup(PlayerState::SkipIntro);
+    let skip = app.player_hits.skip.expect("skip painted");
+    click(&mut app, centre(skip));
+    frames(&mut app, &mut st, 2);
+    assert!(actions(&app).iter().any(|a| a.starts_with("seek_to")));
+}
+
+#[test]
+fn clicking_the_next_episode_card_plays_the_next_episode() {
+    let (mut app, mut st) = setup(PlayerState::NextEpisode);
+    let card = app.player_hits.card.expect("card painted");
+    let started = app.fake_started().len();
+    click(&mut app, centre(card));
+    frames(&mut app, &mut st, 4);
+    assert!(app.fake_started().len() > started);
+}
+
+#[test]
+fn clicking_the_bare_video_toggles_pause_when_the_bar_is_hidden() {
+    let (mut app, mut st) = setup(PlayerState::BarHidden);
+    frames(&mut app, &mut st, 2);
+    let before = actions(&app).len();
+    click(&mut app, Point { x: 900.0, y: 300.0 });
+    frames(&mut app, &mut st, 2);
+    assert!(actions(&app).len() > before);
+}

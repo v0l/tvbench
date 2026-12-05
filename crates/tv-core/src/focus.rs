@@ -9,6 +9,25 @@ pub enum Key {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Jump {
+    RowStart,
+    RowEnd,
+    First,
+    Last,
+    PageUp,
+    PageDown,
+}
+
+pub const PAGE_ROWS: usize = 3;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Nav {
+    Tab(bool),
+    Jump(Jump),
+    Point(usize, usize),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Moved,
     Blocked(Key),
@@ -148,6 +167,86 @@ impl FocusGrid {
             Key::Left | Key::Right => self.horizontal(key),
             Key::Up | Key::Down => self.vertical(key),
         }
+    }
+
+    pub fn navigate(&mut self, n: Nav) -> bool {
+        match n {
+            Nav::Tab(forward) => self.tab(forward),
+            Nav::Jump(j) => self.jump(j),
+            Nav::Point(r, c) => self.focus_at(r, c),
+        }
+    }
+
+    pub fn set_remembered(&mut self, row: usize, col: usize) {
+        if row < self.rows.len() && self.rows[row].len > 0 {
+            self.remembered[row] = col.min(self.rows[row].len - 1);
+        }
+    }
+
+    pub fn focus_at(&mut self, row: usize, col: usize) -> bool {
+        let before = self.focus;
+        self.set_focus(row, col);
+        self.focus != before
+    }
+
+    pub fn tab(&mut self, forward: bool) -> bool {
+        let f = self.focus;
+        let to = if forward {
+            if f.col + 1 < self.rows[f.row].len {
+                Some((f.row, f.col + 1))
+            } else {
+                (f.row + 1..self.rows.len())
+                    .find(|r| self.rows[*r].len > 0)
+                    .map(|r| (r, 0))
+            }
+        } else if f.col > 0 {
+            Some((f.row, f.col - 1))
+        } else {
+            (0..f.row)
+                .rev()
+                .find(|r| self.rows[*r].len > 0)
+                .map(|r| (r, self.rows[r].len - 1))
+        };
+        match to {
+            Some((r, c)) => self.focus_at(r, c),
+            None => false,
+        }
+    }
+
+    pub fn jump(&mut self, j: Jump) -> bool {
+        let before = self.focus;
+        match j {
+            Jump::RowStart => self.set_focus(before.row, 0),
+            Jump::RowEnd => {
+                let len = self.rows[before.row].len;
+                if len > 0 {
+                    self.set_focus(before.row, len - 1);
+                }
+            }
+            Jump::First => {
+                if let Some(r) = self.first_non_empty() {
+                    self.set_focus(r, 0);
+                }
+            }
+            Jump::Last => {
+                if let Some(r) = (0..self.rows.len()).rev().find(|r| self.rows[*r].len > 0) {
+                    self.set_focus(r, self.rows[r].len - 1);
+                }
+            }
+            Jump::PageUp | Jump::PageDown => {
+                let key = if j == Jump::PageDown {
+                    Key::Down
+                } else {
+                    Key::Up
+                };
+                for _ in 0..PAGE_ROWS {
+                    if self.vertical(key) != Action::Moved {
+                        break;
+                    }
+                }
+            }
+        }
+        self.focus != before
     }
 
     fn horizontal(&mut self, key: Key) -> Action {
@@ -324,6 +423,62 @@ mod tests {
             RowSpec::strip(0),
             RowSpec::strip(6),
         ])
+    }
+
+    #[test]
+    fn tab_order_reads_across_rows_and_stops_at_the_ends() {
+        let mut g = FocusGrid::new(vec![RowSpec::bar(2), RowSpec::strip(0), RowSpec::strip(2)]);
+        assert!(g.tab(true));
+        assert_eq!(g.focus(), Focus { row: 0, col: 1 });
+        assert!(g.tab(true));
+        assert_eq!(g.focus(), Focus { row: 2, col: 0 });
+        g.tab(true);
+        assert!(!g.tab(true));
+        assert!(g.tab(false));
+        assert!(g.tab(false));
+        assert_eq!(g.focus(), Focus { row: 0, col: 1 });
+    }
+
+    #[test]
+    fn row_start_and_end_jump_within_the_row() {
+        let mut g = grid();
+        g.set_focus(2, 4);
+        assert!(g.jump(Jump::RowEnd));
+        assert_eq!(g.focus().col, 9);
+        assert!(!g.jump(Jump::RowEnd));
+        assert!(g.jump(Jump::RowStart));
+        assert_eq!(g.focus().col, 0);
+    }
+
+    #[test]
+    fn pages_move_several_rows_and_stop_at_the_ends() {
+        let mut g = FocusGrid::new((0..9).map(|_| RowSpec::strip(3)).collect());
+        assert!(g.jump(Jump::PageDown));
+        assert_eq!(g.focus().row, PAGE_ROWS);
+        g.jump(Jump::PageDown);
+        g.jump(Jump::PageDown);
+        assert_eq!(g.focus().row, 8);
+        assert!(!g.jump(Jump::PageDown));
+        g.jump(Jump::PageUp);
+        assert_eq!(g.focus().row, 5);
+    }
+
+    #[test]
+    fn first_and_last_go_to_the_ends_of_the_grid() {
+        let mut g = grid();
+        g.set_focus(2, 4);
+        assert!(g.jump(Jump::Last));
+        assert_eq!(g.focus(), Focus { row: 4, col: 5 });
+        assert!(g.jump(Jump::First));
+        assert_eq!(g.focus(), Focus { row: 0, col: 0 });
+    }
+
+    #[test]
+    fn focus_at_moves_only_when_the_target_differs() {
+        let mut g = grid();
+        assert!(g.focus_at(2, 3));
+        assert!(!g.focus_at(2, 3));
+        assert!(!g.focus_at(3, 0));
     }
 
     #[test]

@@ -8,6 +8,7 @@ use tv_render::{Painter, TextAlign, TextStyle};
 use crate::app::Env;
 use crate::layout::Layout;
 use crate::osk;
+use crate::pointer::Hits;
 use crate::stage::Stage;
 use crate::ui::{self, FocusAnim, INK, paper, txt};
 
@@ -94,6 +95,7 @@ pub struct SetupView {
     done_age: f32,
     traced_code: Option<String>,
     geo: Geo,
+    hits: Hits,
 }
 
 fn step_of(screen: &Screen) -> usize {
@@ -309,11 +311,34 @@ impl SetupView {
             done_age: 0.0,
             traced_code: None,
             geo: Geo::new(&Layout::design()),
+            hits: Hits::default(),
         }
     }
 
     pub fn in_text_entry(&self) -> bool {
         self.setup.keyboard().is_some()
+    }
+
+    pub fn hits(&self) -> &Hits {
+        &self.hits
+    }
+
+    pub fn field(&self) -> Option<&tv_core::text_field::TextField> {
+        self.setup.keyboard().map(|k| &k.field)
+    }
+
+    pub fn handle(&mut self, event: Event) {
+        self.feed(event);
+    }
+
+    pub fn sync_keys(&mut self) {
+        if let Some(kb) = self.setup.keyboard() {
+            self.keys.moved_to(tv_core::focus::Focus {
+                row: kb.focus().0,
+                col: kb.focus().1,
+            });
+            self.keys.sync(kb.grid(), false);
+        }
     }
 
     pub fn is_complete(&self, reduced: bool) -> bool {
@@ -421,6 +446,7 @@ impl SetupView {
         p.snapshot_backdrop();
         self.paint_header(st, p, &lay);
         let copy = describe(&self.setup);
+        self.hits.begin();
         let e = self.appear.value();
         p.push_alpha(e);
         p.push_translate(0.0, (1.0 - e) * 36.0);
@@ -620,7 +646,7 @@ impl SetupView {
         );
     }
 
-    fn paint_menu(&self, p: &mut Painter, rows: &[Row], top: f32, reduced: bool) {
+    fn paint_menu(&mut self, p: &mut Painter, rows: &[Row], top: f32, reduced: bool) {
         let shown = rows.len().min(VISIBLE_ROWS);
         let g = self.geo;
         let panel = Rect::new(
@@ -647,6 +673,12 @@ impl SetupView {
             if y < panel.y - ROW_PITCH || y > panel.bottom() {
                 continue;
             }
+            self.hits.item(
+                Rect::new(panel.x + 12.0, y, panel.w - 24.0, ROW_H),
+                Some(panel),
+                i,
+                0,
+            );
             let f = (1.0 - (i as f32 - sel).abs()).clamp(0.0, 1.0);
             let color = txt(0.92).mix(INK, f);
             let sub = txt(0.6).mix(INK.alpha(0.7), f);
@@ -734,37 +766,22 @@ impl SetupView {
         let keys_y = g.keys_y() + lift;
         let field = Rect::new(g.x, 262.0 + g.dy + lift, 1068.0, 104.0);
         ui::glass(p, field, 52.0, 0.28);
-        let shown = kb.shown();
-        let empty = shown.is_empty();
-        let style = |a: f32| TextStyle::new(44.0, 500, txt(a));
-        let limit = field.w - 120.0;
-        let mut visible = shown.clone();
-        while !visible.is_empty() && st.r.measure_text(&visible, &style(1.0)).width > limit {
-            visible.remove(0);
-        }
-        let tw = st.r.measure_text(&visible, &style(1.0)).width;
-        if empty {
-            p.text(
-                field.x + 44.0,
-                field.y + (104.0 - 44.0 * 1.25) * 0.5,
-                "Start typing",
-                style(0.4).width(limit).lines(1),
-            );
-        } else {
-            p.text(
-                field.x + 44.0,
-                field.y + (104.0 - 44.0 * 1.25) * 0.5,
-                &visible,
-                style(1.0).width(limit + 8.0).lines(1),
-            );
-        }
-        if reduced || (self.t * 1.6).fract() < 0.6 {
-            p.fill(
-                Rect::new(field.x + 48.0 + tw, field.y + 26.0, 3.0, 52.0),
-                1.5,
-                paper(0.9),
-            );
-        }
+        let geom = crate::text_widget::paint(
+            st,
+            p,
+            field,
+            &kb.field,
+            &crate::text_widget::FieldLook {
+                size: 44.0,
+                pad: 44.0,
+                focused: true,
+                time: self.t,
+                reduced,
+                placeholder: "Start typing",
+            },
+        );
+        self.hits.begin();
+        self.hits.set_field(geom);
 
         let cols = tv_core::setup::keyboard::COLS;
         for r in 0..tv_core::setup::keyboard::ROWS.len() {
@@ -777,6 +794,7 @@ impl SetupView {
                     KEY_H,
                 );
                 let f = self.keys.amt(r, c);
+                self.hits.item(rect, None, r, c);
                 osk::paint_key(p, rect, &kb.label(cell), f, 36.0, false);
             }
         }
@@ -787,6 +805,7 @@ impl SetupView {
             let Some(cell) = kb.cell(ar, c) else { continue };
             let rect = Rect::new(x, y, *w, KEY_H);
             let f = self.keys.amt(ar, c);
+            self.hits.item(rect, None, ar, c);
             let primary = matches!(cell, tv_core::setup::Cell::Done);
             let lit = matches!(cell, tv_core::setup::Cell::Shift) && kb.shift;
             osk::paint_key(

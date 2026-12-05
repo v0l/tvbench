@@ -8,6 +8,7 @@ use tv_render::{Painter, TextStyle};
 use crate::app::Env;
 use crate::data::first_children_playable;
 use crate::layout::Layout;
+use crate::pointer::{Hits, Indicator, Pointable};
 use crate::stage::Stage;
 use crate::ui::{self, Backdrop, FocusAnim, INK, paper};
 use crate::view_home::Outcome;
@@ -33,6 +34,7 @@ pub struct DetailsView {
     dy: f32,
     view_w: f32,
     text_w: f32,
+    hits: Hits,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -89,6 +91,7 @@ impl DetailsView {
             dy: 0.0,
             view_w: 1920.0,
             text_w: 1180.0,
+            hits: Hits::default(),
         };
         v.layout(true);
         v
@@ -199,6 +202,24 @@ impl DetailsView {
             .unwrap_or(&[])
     }
 
+    fn children_max_x(&self) -> f32 {
+        (self.children().len() as f32 * 340.0 - (self.view_w - 144.0 - self.dx)).max(0.0)
+    }
+
+    fn scroll_children_to_focus(&mut self, env: &Env) {
+        let f = self.grid.focus();
+        if f.row == 1 {
+            let target = (f.col as f32 * 340.0 - 200.0).max(0.0);
+            let dur = if env.settings.reduced {
+                0.0
+            } else {
+                time::SCROLL
+            };
+            self.xscroll
+                .retarget(target.min(self.children_max_x()), dur, curve::SCROLL);
+        }
+    }
+
     pub fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
         self.fit(&env.layout);
         if self.closing {
@@ -209,18 +230,7 @@ impl DetailsView {
                 let f = self.grid.focus();
                 self.anim.moved_to(f);
                 self.anim.sync(&self.grid, false);
-                if f.row == 1 {
-                    let target = (f.col as f32 * 340.0 - 200.0).max(0.0);
-                    let max = (self.children().len() as f32 * 340.0
-                        - (self.view_w - 144.0 - self.dx))
-                        .max(0.0);
-                    let dur = if env.settings.reduced {
-                        0.0
-                    } else {
-                        time::SCROLL
-                    };
-                    self.xscroll.retarget(target.min(max), dur, curve::SCROLL);
-                }
+                self.scroll_children_to_focus(env);
                 Outcome::None
             }
             Action::Back => {
@@ -230,6 +240,10 @@ impl DetailsView {
             Action::Select => self.select(env),
             _ => Outcome::None,
         }
+    }
+
+    pub fn children_len(&self) -> usize {
+        self.children().len()
     }
 
     fn select(&mut self, env: &Env) -> Outcome {
@@ -386,6 +400,7 @@ impl DetailsView {
             by += 100.0;
         }
         let mut bx = tx;
+        self.hits.begin();
         for (i, (label, _)) in self.buttons.iter().enumerate() {
             let primary = i == 0;
             let w = ui::button(
@@ -399,6 +414,7 @@ impl DetailsView {
                 primary,
                 accent,
             );
+            self.hits.item(Rect::new(bx, by, w, 88.0), None, 0, i);
             bx += w + 20.0;
         }
         if !self.item.cast.is_empty() {
@@ -440,11 +456,91 @@ impl DetailsView {
                 let rect = Rect::new(x, 850.0 + dy, 312.0, 175.0);
                 let look = self.anim.look(1, i, reduced, drift);
                 ui::card(st, p, c, rect, look);
+                self.hits.item(
+                    Rect::new(rect.x, rect.y, rect.w, rect.h + 40.0),
+                    Some(Rect::new(0.0, 820.0 + dy, lay.w, 260.0)),
+                    1,
+                    i,
+                );
             }
             p.pop_clip();
             p.pop_alpha();
         }
         let _ = Color::WHITE;
         let _: Option<MediaId> = None;
+    }
+}
+
+impl Pointable for DetailsView {
+    fn hits(&self) -> &Hits {
+        &self.hits
+    }
+
+    fn focus_at(&mut self, row: usize, col: usize, env: &mut Env) -> bool {
+        if self.closing || !self.grid.focus_at(row, col) {
+            return false;
+        }
+        self.anim.moved_to(self.grid.focus());
+        self.anim.sync(&self.grid, false);
+        self.scroll_children_to_focus(env);
+        true
+    }
+
+    fn nav(&mut self, n: tv_core::focus::Nav, env: &mut Env) -> bool {
+        if self.closing {
+            return false;
+        }
+        let before = self.grid.focus();
+        let moved = self.grid.navigate(n);
+        if moved {
+            let f = self.grid.focus();
+            if f != before {
+                self.anim.moved_to(f);
+                self.anim.sync(&self.grid, false);
+            }
+            self.scroll_children_to_focus(env);
+        }
+        moved
+    }
+
+    fn key(&mut self, key: Key, env: &mut Env) -> Outcome {
+        self.press(key, env)
+    }
+
+    fn scroll(&mut self, at: (f32, f32), dx: f32, dy: f32, direct: bool, env: &mut Env) -> bool {
+        let d = if dx.abs() >= dy.abs() { dx } else { dy };
+        if self.hits.row_at(at.1) != Some(1) && dx.abs() <= dy.abs() {
+            return false;
+        }
+        let dur = if direct || env.settings.reduced {
+            0.0
+        } else {
+            0.12
+        };
+        let to = (self.xscroll.target() + d).clamp(0.0, self.children_max_x());
+        if to == self.xscroll.target() {
+            return false;
+        }
+        self.xscroll.retarget(to, dur, curve::SCROLL);
+        true
+    }
+
+    fn type_ahead(&mut self, c: char, env: &mut Env) -> bool {
+        let f = self.grid.focus();
+        if f.row != 1 {
+            return false;
+        }
+        let n = self.children().len();
+        let hit = (1..=n)
+            .map(|d| (f.col + d) % n)
+            .find(|i| self.children()[*i].title.to_lowercase().starts_with(c));
+        match hit {
+            Some(i) => self.focus_at(1, i, env),
+            None => false,
+        }
+    }
+
+    fn indicator(&self, _env: &Env) -> Option<Indicator> {
+        None
     }
 }

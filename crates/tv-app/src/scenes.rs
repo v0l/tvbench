@@ -1,3 +1,4 @@
+use tv_core::input::{Event, KeyName, Mods, Point};
 use tv_core::media::MediaId;
 use tv_core::provider::Ctx;
 
@@ -41,6 +42,13 @@ pub enum Step {
     },
     Player(PlayerState),
     SettingsSubtitles,
+    KeyHintsHome,
+    KeyHintsSearch(&'static str),
+    HoverCard {
+        row: usize,
+        col: usize,
+    },
+    ScrollIndicator(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,6 +101,11 @@ pub fn scenes() -> Vec<Scene> {
         s("search_empty", Step::Search(""), false),
         s("search_results", Step::Search("the"), false),
         s("search_long_query", Step::Search(LONG_SEARCH), false),
+        s("hints_home", Step::KeyHintsHome, true),
+        s("hints_search_cjk", Step::KeyHintsSearch(CJK_MOVIE), false),
+        s("hover_card", Step::HoverCard { row: 2, col: 0 }, true),
+        s("scroll_indicator_library", Step::ScrollIndicator(4), false),
+        s("scroll_indicator_home", Step::ScrollIndicator(1), true),
         s("details_long_movie", Step::Details(LONG_MOVIE), false),
         s("details_no_spaces", Step::Details(NO_SPACES), false),
         s("details_cjk", Step::Details(CJK_MOVIE), false),
@@ -388,6 +401,54 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
         }
         Step::Tab(i) => {
             app.open_tab(*i);
+        }
+        Step::KeyHintsHome => {
+            app.open_tab(1);
+            app.wait_loaded();
+            app.input(Event::Key {
+                key: KeyName::Down,
+                down: true,
+                mods: Mods::default(),
+                repeat: false,
+            });
+            app.input(Event::Key {
+                key: KeyName::Down,
+                down: false,
+                mods: Mods::default(),
+                repeat: false,
+            });
+            app.hold_input_overlays();
+        }
+        Step::KeyHintsSearch(q) => {
+            app.open_tab(0);
+            app.input(Event::Text(q.to_string()));
+            app.input(Event::Text(LONG_SEARCH.to_string()));
+            app.hold_input_overlays();
+        }
+        Step::HoverCard { row, col } => {
+            app.open_tab(1);
+            app.wait_loaded();
+            app.settle(0.5);
+            for _ in 0..*row - 1 {
+                app.press(tv_core::focus::Key::Down);
+            }
+            for _ in 0..*col {
+                app.press(tv_core::focus::Key::Right);
+            }
+            app.input(Event::PointerMoved(Point { x: 5.0, y: 5.0 }));
+        }
+        Step::ScrollIndicator(tab) => {
+            app.open_tab(*tab);
+            app.wait_loaded();
+            app.settle(0.5);
+            app.input(Event::PointerMoved(Point { x: 600.0, y: 500.0 }));
+            app.input(Event::Wheel {
+                dx: 0.0,
+                dy: -0.04,
+                lines: true,
+                mods: Mods::default(),
+            });
+            app.hold_input_overlays();
         }
         Step::Search(q) => {
             app.open_tab(0);

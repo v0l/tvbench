@@ -7,16 +7,19 @@ use tv_render::{Painter, TextStyle};
 use crate::app::Env;
 use crate::data::Data;
 use crate::layout::Layout;
+use crate::pointer::{Hits, Indicator, Pointable};
 use crate::stage::Stage;
-use crate::ui::{self, FocusAnim, paper};
+use crate::text_widget::{self, FieldLook};
+use crate::ui::{self, FocusAnim};
 use crate::view_home::Outcome;
+use tv_core::text_field::{Edit, TextField};
 
 const KEYS: [&str; 4] = ["abcdefg", "hijklmn", "opqrstu", "vwxyz  "];
 pub const KEY_ROWS: usize = 4;
 const KEY_COLS: usize = 7;
 
 pub struct SearchView {
-    pub query: String,
+    pub query: TextField,
     pub results: Vec<(MediaItem, String)>,
     pub grid: FocusGrid,
     pub anim: FocusAnim,
@@ -28,6 +31,8 @@ pub struct SearchView {
     dy: f32,
     view_w: f32,
     side_by_side: bool,
+    hits: Hits,
+    pub focus_field: bool,
 }
 
 impl SearchView {
@@ -42,7 +47,7 @@ impl SearchView {
         let mut anim = FocusAnim::new();
         anim.sync(&grid, true);
         SearchView {
-            query: String::new(),
+            query: TextField::new(80),
             results: Vec::new(),
             grid,
             anim,
@@ -54,6 +59,8 @@ impl SearchView {
             dy: 0.0,
             view_w: 1920.0,
             side_by_side: true,
+            hits: Hits::default(),
+            focus_field: false,
         }
     }
 
@@ -67,10 +74,22 @@ impl SearchView {
     }
 
     fn refresh(&mut self, data: &Data) {
-        self.pending = Some(data.search_job(self.query.clone()));
-        if self.query.trim().is_empty() {
+        self.pending = Some(data.search_job(self.query.text().to_string()));
+        if self.query.text().trim().is_empty() {
             self.results.clear();
             self.grid.set_row_len(KEY_ROWS, 0);
+        }
+    }
+
+    pub fn query_text(&self) -> &str {
+        self.query.text()
+    }
+
+    pub fn edit(&mut self, e: Edit, data: &Data) {
+        let before = self.query.text().to_string();
+        self.query.apply(e);
+        if self.query.text() != before {
+            self.refresh(data);
         }
     }
 
@@ -79,17 +98,11 @@ impl SearchView {
     }
 
     pub fn type_text(&mut self, s: &str, data: &Data) {
-        for ch in s.chars() {
-            if ch.is_alphanumeric() || ch == ' ' {
-                self.query.push(ch.to_ascii_lowercase());
-            }
-        }
-        self.refresh(data);
+        self.edit(Edit::Insert(s.to_string()), data);
     }
 
     pub fn backspace(&mut self, data: &Data) {
-        self.query.pop();
-        self.refresh(data);
+        self.edit(Edit::Backspace { word: false }, data);
     }
 
     pub fn fit(&mut self, lay: &Layout) {
@@ -137,8 +150,7 @@ impl SearchView {
                             self.refresh(&env.data);
                         }
                         Some(c) => {
-                            self.query.push(c);
-                            self.refresh(&env.data);
+                            self.edit(Edit::Insert(c.to_string()), &env.data);
                         }
                         None => {}
                     }
@@ -197,36 +209,29 @@ impl SearchView {
             tv_core::geom::Color::hex(0x5a3a8a).alpha(0.0),
         );
         p.snapshot_backdrop();
-        ui::nav(st, p, &FocusAnim::new(), None, 0);
+        self.hits.begin();
+        let tabs = ui::nav(st, p, &FocusAnim::new(), None, 0);
+        self.hits.tabs(&tabs);
         ui::clock(p, &st.wall, &lay);
 
         p.push_alpha(e);
         let box_r = Rect::new(96.0 + dx, 170.0 + dy, 800.0, 96.0);
         ui::glass(p, box_r, 48.0, 0.25);
-        let shown = if self.query.is_empty() {
-            "Search titles and genres".to_string()
-        } else {
-            self.query.clone()
-        };
-        let a = if self.query.is_empty() { 0.5 } else { 1.0 };
-        p.text(
-            box_r.x + 40.0,
-            box_r.y + 26.0,
-            &shown,
-            TextStyle::new(40.0, 500, crate::ui::txt(a))
-                .width(720.0)
-                .lines(1),
+        let geom = text_widget::paint(
+            st,
+            p,
+            box_r,
+            &self.query,
+            &FieldLook {
+                size: 40.0,
+                pad: 40.0,
+                focused: true,
+                time: self.t,
+                reduced,
+                placeholder: "Search titles and genres",
+            },
         );
-        if !reduced && (self.t * 1.6).fract() < 0.55 && !self.query.is_empty() {
-            let w =
-                st.r.measure_text(&self.query, &TextStyle::new(40.0, 500, crate::ui::txt(1.0)))
-                    .width;
-            p.fill(
-                Rect::new(box_r.x + 44.0 + w, box_r.y + 24.0, 3.0, 48.0),
-                1.5,
-                paper(0.9),
-            );
-        }
+        self.hits.set_field(geom);
 
         for r in 0..KEY_ROWS {
             for c in 0..KEY_COLS {
@@ -242,6 +247,7 @@ impl SearchView {
                 let rect = Rect::new(x, 300.0 + dy + r as f32 * 90.0, w, 76.0);
                 let f = self.anim.amt(r, c).clamp(0.0, 1.0);
                 crate::osk::paint_key(p, rect, &label, f, 34.0, false);
+                self.hits.item(rect, None, r, c);
             }
         }
 
@@ -252,7 +258,7 @@ impl SearchView {
         };
         let results_y = self.results_y();
         let stacked_y = results_y;
-        if self.query.is_empty() {
+        if self.query.text().is_empty() {
             ui::message(
                 p,
                 mx,
@@ -269,7 +275,7 @@ impl SearchView {
                 mx,
                 my,
                 lay.right() - mx,
-                &format!("Nothing matches {}.", self.query),
+                &format!("Nothing matches {}.", self.query.text()),
                 "Try fewer letters or a genre.",
             );
         } else {
@@ -296,6 +302,12 @@ impl SearchView {
             }
             let look = self.anim.look(KEY_ROWS, i, reduced, drift);
             ui::card(st, p, it, rect, look);
+            self.hits.item(
+                Rect::new(rect.x, rect.y, rect.w, rect.h + 40.0),
+                None,
+                KEY_ROWS,
+                i,
+            );
             p.text(
                 rect.x + 4.0,
                 rect.bottom() + 54.0,
@@ -306,6 +318,50 @@ impl SearchView {
             );
         }
         p.pop_alpha();
+    }
+}
+
+impl Pointable for SearchView {
+    fn hits(&self) -> &Hits {
+        &self.hits
+    }
+
+    fn focus_at(&mut self, row: usize, col: usize, _env: &mut Env) -> bool {
+        if !self.grid.focus_at(row, col) {
+            return false;
+        }
+        self.anim.moved_to(self.grid.focus());
+        self.anim.sync(&self.grid, false);
+        true
+    }
+
+    fn nav(&mut self, n: tv_core::focus::Nav, _env: &mut Env) -> bool {
+        let before = self.grid.focus();
+        let moved = self.grid.navigate(n);
+        if moved {
+            let f = self.grid.focus();
+            if f != before {
+                self.anim.moved_to(f);
+                self.anim.sync(&self.grid, false);
+            }
+        }
+        moved
+    }
+
+    fn key(&mut self, key: Key, env: &mut Env) -> Outcome {
+        self.press(key, env)
+    }
+
+    fn indicator(&self, _env: &Env) -> Option<Indicator> {
+        None
+    }
+
+    fn field(&self) -> Option<&TextField> {
+        Some(&self.query)
+    }
+
+    fn edit(&mut self, e: Edit, env: &mut Env) {
+        SearchView::edit(self, e, &env.data);
     }
 }
 
