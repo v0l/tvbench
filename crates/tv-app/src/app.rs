@@ -35,6 +35,7 @@ pub struct App {
     toast: Option<Toast>,
     keys: KeyState,
     now: f32,
+    last_dt: f32,
     pub playing: Option<MediaId>,
     pub stats_overlay: bool,
     pub frame_ms: f32,
@@ -60,6 +61,7 @@ impl App {
             toast: None,
             keys: KeyState::new(InputConfig::default()),
             now: 0.0,
+            last_dt: 0.0,
             playing: None,
             stats_overlay: std::env::var("TVBENCH_STATS").is_ok(),
             frame_ms: 0.0,
@@ -203,6 +205,7 @@ impl App {
     }
 
     pub fn step(&mut self, dt: f32) {
+        self.last_dt = dt;
         self.now += dt;
         for ev in self.keys.tick(self.now) {
             self.dispatch(ev);
@@ -258,6 +261,8 @@ impl App {
 
     pub fn paint(&mut self, st: &mut Stage, w: f32, h: f32) -> Painter {
         st.r.quality = self.quality();
+        st.reduced = self.env.settings.reduced;
+        st.begin_frame(self.last_dt);
         let mut p = Painter::new(w, h);
         p.push_scale_about(0.0, 0.0, w / W);
         let m = self.env.settings.overscan as f32 * 0.01;
@@ -295,16 +300,20 @@ impl App {
         if self.stats_overlay {
             let q = format!("{:?}", self.quality());
             let line = format!(
-                "frame {:.1} ms   quality {}   quads {}   draws {}",
-                self.frame_ms, q, st.r.stats.quads, st.r.stats.draws
+                "{:.1} ms  {}  q{} d{} img{}",
+                self.frame_ms,
+                q,
+                st.r.stats.quads,
+                st.r.stats.draws,
+                st.tex.in_flight()
             );
-            let r = Rect::new(W - 900.0, H - 70.0, 880.0, 48.0);
-            p.fill(r, 12.0, tv_core::geom::Color::BLACK.alpha(0.6));
+            let r = Rect::new(W - 760.0, 100.0, 664.0, 44.0);
+            p.fill(r, 12.0, tv_core::geom::Color::BLACK.alpha(0.55));
             p.text(
                 r.x + 14.0,
-                r.y + 8.0,
+                r.y + 7.0,
                 &line,
-                TextStyle::new(26.0, 500, paper(0.95)).width(850.0).lines(1),
+                TextStyle::new(24.0, 500, paper(0.95)).width(640.0).lines(1),
             );
         }
         let _ = ui::H;

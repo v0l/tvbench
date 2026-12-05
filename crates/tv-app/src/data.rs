@@ -10,7 +10,7 @@ pub fn default_registry() -> Registry {
     let mut r = Registry::new();
     r.register_type(
         "demo",
-        Box::new(|c| {
+        Arc::new(|c: &tv_core::registry::BuildContext<'_>| {
             Ok(Arc::new(Demo::with_id(&c.entry.id)) as Arc<dyn tv_core::provider::Provider>)
         }),
     );

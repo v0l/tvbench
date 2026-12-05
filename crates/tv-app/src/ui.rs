@@ -7,7 +7,7 @@ use tv_core::motion::{self, Crossfade, Spring, curve, spring_cfg, time};
 use tv_render::{Painter, TextAlign, TextStyle};
 
 use crate::art;
-use crate::stage::{Stage, backdrop_seed, has_poster, poster_seed};
+use crate::stage::{Stage, poster_seed};
 
 pub const INK: Color = Color::new(0.043, 0.063, 0.086, 1.0);
 pub const PAPER: Color = Color::new(0.953, 0.933, 0.902, 1.0);
@@ -94,12 +94,14 @@ impl FocusAnim {
 pub struct Backdrop {
     pub cross: Crossfade,
     last: Option<u64>,
+    items: std::collections::HashMap<u64, MediaItem>,
 }
 
 impl Backdrop {
     pub fn show(&mut self, st: &mut Stage, item: &MediaItem, reduced: bool) {
         st.backdrop_for(item);
-        let seed = backdrop_seed(item);
+        let seed = Stage::backdrop_key(item);
+        self.items.insert(seed, item.clone());
         if self.last != Some(seed) {
             self.last = Some(seed);
             self.cross.show(seed, reduced);
@@ -108,6 +110,11 @@ impl Backdrop {
 
     pub fn step(&mut self, dt: f32) {
         self.cross.step(dt);
+    }
+
+    fn ready(&self, st: &mut Stage, key: u64) -> Option<crate::textures::Ready> {
+        let item = self.items.get(&key)?;
+        st.backdrop_for(item)
     }
 
     pub fn paint(&self, st: &mut Stage, p: &mut Painter, rect: Rect, drift: (f32, f32)) -> Color {
@@ -120,19 +127,19 @@ impl Backdrop {
         let full = Rect::new(0.0, 0.0, 1.0, 1.0);
         match (self.cross.from, self.cross.to) {
             (Some(f), Some(t)) => {
-                if let Some((tex, fa)) = st.backdrop_by_seed(f) {
-                    p.image(tex, rect, 0.0, full, Color::WHITE);
-                    accent = fa;
+                if let Some(r) = self.ready(st, f) {
+                    p.image(r.tex, rect, 0.0, full, Color::WHITE.alpha(r.fade));
+                    accent = r.accent;
                 }
-                if let Some((tex, ta)) = st.backdrop_by_seed(t) {
-                    p.image(tex, rect, 0.0, full, Color::WHITE.alpha(mix));
-                    accent = accent.mix(ta, mix);
+                if let Some(r) = self.ready(st, t) {
+                    p.image(r.tex, rect, 0.0, full, Color::WHITE.alpha(mix * r.fade));
+                    accent = accent.mix(r.accent, mix);
                 }
             }
             (_, Some(t)) => {
-                if let Some((tex, a)) = st.backdrop_by_seed(t) {
-                    p.image(tex, rect, 0.0, full, Color::WHITE);
-                    accent = a;
+                if let Some(r) = self.ready(st, t) {
+                    p.image(r.tex, rect, 0.0, full, Color::WHITE.alpha(r.fade));
+                    accent = r.accent;
                 }
             }
             _ => {}
@@ -398,9 +405,13 @@ pub fn card(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rect, look:
     let f = look.focus.clamp(0.0, 1.25);
     let fc = f.min(1.0);
     let radius = look.radius;
-    let (tex, accent) = st.poster_for(item);
     let (cx, cy) = rect.center();
     p.push_scale_about(cx, cy, 1.0 + 0.11 * f);
+    let (pa, pb) = art::placeholder_colors(poster_seed(item));
+    let ready = st.poster_for(item);
+    let accent = ready
+        .map(|r| r.accent)
+        .unwrap_or(pb.mix(Color::WHITE, 0.35));
     if fc > 0.02 {
         p.shadow(
             rect,
@@ -419,34 +430,39 @@ pub fn card(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rect, look:
     } else {
         p.shadow(rect, radius, 22.0, Color::BLACK.alpha(0.35), 0.0, 8.0);
     }
-    if has_poster(item) {
-        let par = 0.03 * fc;
-        let ux = 0.03 + par * (look.drift.0 / 16.0) * 0.5;
-        let uy = 0.03 + par * (look.drift.1 / 16.0) * 0.5;
-        let uv = if rect.w > rect.h {
-            Rect::new(0.02 + ux * 0.3, 0.03 + uy * 0.3, 0.96, 0.94)
-        } else {
-            Rect::new(ux, uy, 0.94, 0.94)
-        };
-        p.image(tex, rect, radius, uv, Color::WHITE);
-    } else {
-        let seed = poster_seed(item);
-        let (a, b) = art::placeholder_colors(seed);
-        p.gradient(rect, radius, a, b, 160.0);
-        let initial: String = item
-            .title
-            .chars()
-            .next()
-            .map(|c| c.to_string())
-            .unwrap_or_default();
-        p.text(
-            rect.x,
-            rect.y + rect.h * 0.28,
-            &initial,
-            TextStyle::new(rect.h * 0.34, 700, paper(0.22))
-                .width(rect.w)
-                .align(TextAlign::Center),
-        );
+    p.gradient(rect, radius, pa, pb, 160.0);
+    let initial: String = item
+        .title
+        .chars()
+        .next()
+        .map(|c| c.to_string())
+        .unwrap_or_default();
+    p.text(
+        rect.x,
+        rect.y + rect.h * 0.28,
+        &initial,
+        TextStyle::new(rect.h * 0.34, 700, paper(0.22))
+            .width(rect.w)
+            .align(TextAlign::Center),
+    );
+    match ready {
+        Some(r) => {
+            let par = 0.03 * fc;
+            let ux = 0.03 + par * (look.drift.0 / 16.0) * 0.5;
+            let uy = 0.03 + par * (look.drift.1 / 16.0) * 0.5;
+            let uv = if rect.w > rect.h {
+                Rect::new(0.02 + ux * 0.3, 0.03 + uy * 0.3, 0.96, 0.94)
+            } else {
+                Rect::new(ux, uy, 0.94, 0.94)
+            };
+            p.image(r.tex, rect, radius, uv, Color::WHITE.alpha(r.fade));
+        }
+        None => {
+            let sweep = ((look.drift.0 * 0.0 + st.clock) * 0.7).rem_euclid(1.6) / 1.6;
+            p.push_clip(rect);
+            p.shine(rect, radius, sweep, paper(0.12));
+            p.pop_clip();
+        }
     }
     if look.dim > 0.0 {
         p.fill(rect, radius, INK.alpha(look.dim * (1.0 - fc)));

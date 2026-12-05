@@ -115,11 +115,11 @@ pub struct BuildContext<'a> {
 }
 
 pub type Factory =
-    Box<dyn Fn(&BuildContext<'_>) -> Result<Arc<dyn Provider>, ProviderError> + Send + Sync>;
+    Arc<dyn Fn(&BuildContext<'_>) -> Result<Arc<dyn Provider>, ProviderError> + Send + Sync>;
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Registry {
-    factories: HashMap<String, Factory>,
+    factories: Arc<HashMap<String, Factory>>,
     instances: Vec<(ProviderEntry, Arc<dyn Provider>)>,
 }
 
@@ -143,7 +143,7 @@ impl Registry {
     }
 
     pub fn register_type(&mut self, kind: &str, factory: Factory) {
-        self.factories.insert(kind.to_string(), factory);
+        Arc::make_mut(&mut self.factories).insert(kind.to_string(), factory);
     }
 
     pub fn has_type(&self, kind: &str) -> bool {

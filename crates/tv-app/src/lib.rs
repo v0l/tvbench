@@ -1,8 +1,9 @@
 pub mod app;
 pub mod art;
 pub mod data;
-pub mod proto;
+pub mod images;
 pub mod stage;
+pub mod textures;
 pub mod ui;
 pub mod view_details;
 pub mod view_home;

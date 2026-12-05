@@ -91,7 +91,9 @@ mod tests {
         let mut r = Registry::new();
         r.register_type(
             "demo",
-            Box::new(|c| Ok(Arc::new(Demo::with_id(&c.entry.id)) as Arc<dyn Provider>)),
+            Arc::new(|c: &BuildContext<'_>| {
+                Ok(Arc::new(Demo::with_id(&c.entry.id)) as Arc<dyn Provider>)
+            }),
         );
         let cfg = Config::parse(
             "[[provider]]\nid='one'\ntype='demo'\nname='Living room'\n[[provider]]\nid='two'\ntype='demo'\nname='Study'\n[[provider]]\nid='off'\ntype='demo'\nenabled=false\n",
