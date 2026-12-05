@@ -99,7 +99,7 @@ fn jellyfin_episodes_resume_and_stream_url_work() {
     let streams = pollster::block_on(Provider::playable(&j).unwrap().streams(&ctx, &ep)).unwrap();
     assert!(streams[0].url.contains("/Videos/"));
     assert_eq!(streams[0].resume_secs, 3);
-    assert!(streams[0].audio.len() >= 1);
+    assert!(!streams[0].audio.is_empty());
 }
 
 #[test]

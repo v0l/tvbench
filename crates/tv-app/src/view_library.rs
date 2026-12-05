@@ -75,7 +75,7 @@ pub fn load(data: &Data, lib: Library) -> Vec<(MediaItem, String)> {
             }
         }
     }
-    out.sort_by(|a, b| a.0.title.to_lowercase().cmp(&b.0.title.to_lowercase()));
+    out.sort_by_key(|a| a.0.title.to_lowercase());
     out
 }
 
@@ -201,13 +201,13 @@ impl LibraryView {
             Action::Select => {
                 let f = self.grid.focus();
                 if f.row == 0 {
-                    if let Some((flt, _)) = self.lib.filters().get(f.col) {
-                        if *flt != self.filter {
-                            self.filter = *flt;
-                            self.rebuild();
-                            self.grid.set_focus(0, f.col);
-                            self.anim.sync(&self.grid, true);
-                        }
+                    if let Some((flt, _)) = self.lib.filters().get(f.col)
+                        && *flt != self.filter
+                    {
+                        self.filter = *flt;
+                        self.rebuild();
+                        self.grid.set_focus(0, f.col);
+                        self.anim.sync(&self.grid, true);
                     }
                     return Outcome::None;
                 }
