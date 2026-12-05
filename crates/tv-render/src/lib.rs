@@ -3,6 +3,7 @@ mod scene;
 pub mod showcase;
 mod text;
 
+pub mod frames;
 pub mod image_out;
 
 pub use renderer::{FrameStats, Gpu, Quality, Renderer, SCENE_FORMAT};

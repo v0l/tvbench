@@ -19,3 +19,4 @@ wgpu = { version = "30", default-features = false, features = ["std", "parking_l
 winit = "0.30"
 anyhow = "1"
 log = "0.4"
+pollster = "0.4"

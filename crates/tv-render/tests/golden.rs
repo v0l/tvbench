@@ -72,7 +72,11 @@ fn showcase_has_expected_pixels() {
     };
     let k = w as f32 / 1920.0;
     let paper = px((1360.0 * k) as u32, (340.0 * k) as u32);
-    assert_eq!(paper, [0xe8, 0xe0, 0xd0, 255]);
+    assert!(paper[2] > paper[0] && paper[3] == 255);
+    let clip_edge_in = px((596.0 * k) as u32, (665.0 * k) as u32);
+    let clip_edge_out = px((604.0 * k) as u32, (665.0 * k) as u32);
+    assert!(clip_edge_in[2] > 200);
+    assert!(clip_edge_out[2] < 100);
     let outside_clip = px((900.0 * k) as u32, (600.0 * k) as u32);
     let inside_clip = px((300.0 * k) as u32, (600.0 * k) as u32);
     assert_ne!(outside_clip, inside_clip);

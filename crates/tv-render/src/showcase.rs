@@ -1,5 +1,9 @@
 use crate::{Color, Painter, Rect, Renderer, TextAlign, TextStyle};
 
+fn tv_core_placeholder() -> (Color, Color) {
+    (Color::hex(0x2c3a52), Color::hex(0x4a3a62))
+}
+
 pub fn checker_texture(w: u32, h: u32) -> Vec<u8> {
     let mut v = Vec::with_capacity((w * h * 4) as usize);
     for y in 0..h {
@@ -80,10 +84,15 @@ pub fn showcase(r: &mut Renderer, w: f32, h: f32) -> Painter {
         0.5,
         Color::new(1.0, 1.0, 1.0, 0.5),
     );
-    p.fill(
-        Rect::new(1240.0, 160.0, 240.0, 360.0),
-        20.0,
-        Color::hex(0xe8e0d0),
+    let (pa, pb) = tv_core_placeholder();
+    p.gradient(Rect::new(1240.0, 160.0, 240.0, 360.0), 20.0, pa, pb, 160.0);
+    p.text(
+        1240.0,
+        230.0,
+        "E",
+        TextStyle::new(120.0, 700, Color::new(0.95, 0.93, 0.9, 0.22))
+            .width(240.0)
+            .align(TextAlign::Center),
     );
     p.radial(
         Rect::new(1540.0, 160.0, 300.0, 300.0),
