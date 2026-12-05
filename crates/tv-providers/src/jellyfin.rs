@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tv_core::media::*;
+use tv_core::playback::*;
 use tv_core::provider::*;
 
 use crate::http::{agent, map_err};
@@ -40,6 +41,7 @@ pub struct Jellyfin {
     device_id: String,
     agent: ureq::Agent,
     session: Mutex<Option<Session>>,
+    play_sessions: Mutex<std::collections::HashMap<String, String>>,
 }
 
 #[derive(Deserialize)]
@@ -81,6 +83,7 @@ impl Jellyfin {
             device_id: device_id.to_string(),
             agent,
             session: Mutex::new(None),
+            play_sessions: Mutex::default(),
         }
     }
 
@@ -431,13 +434,22 @@ impl Provider for Jellyfin {
     }
 
     fn capabilities(&self) -> Vec<Capability> {
-        vec![
+        let mut caps = vec![
             Capability::Browse,
             Capability::Search,
             Capability::Details,
             Capability::Playable,
             Capability::Progress,
-        ]
+            Capability::Tracks,
+            Capability::Chapters,
+            Capability::Quality,
+            Capability::PlaySession,
+        ];
+        if self.flavor == Flavor::Jellyfin {
+            caps.push(Capability::Segments);
+            caps.push(Capability::Trickplay);
+        }
+        caps
     }
 
     fn auth_state(&self) -> AuthState {
@@ -475,6 +487,508 @@ impl Provider for Jellyfin {
     fn progress(&self) -> Option<&dyn Progress> {
         Some(self)
     }
+    fn tracks(&self) -> Option<&dyn tv_core::playback::Tracks> {
+        Some(self)
+    }
+    fn chapters(&self) -> Option<&dyn tv_core::playback::Chapters> {
+        Some(self)
+    }
+    fn quality(&self) -> Option<&dyn tv_core::playback::Quality> {
+        Some(self)
+    }
+    fn segments(&self) -> Option<&dyn tv_core::playback::Segments> {
+        (self.flavor == Flavor::Jellyfin).then_some(self as &dyn tv_core::playback::Segments)
+    }
+    fn trickplay(&self) -> Option<&dyn tv_core::playback::TrickplayCap> {
+        (self.flavor == Flavor::Jellyfin).then_some(self as &dyn tv_core::playback::TrickplayCap)
+    }
+    fn play_session(&self) -> Option<&dyn tv_core::playback::PlaySession> {
+        Some(self)
+    }
+}
+
+fn dashed(id: &str) -> String {
+    if id.len() == 32 && !id.contains('-') {
+        format!(
+            "{}-{}-{}-{}-{}",
+            &id[..8],
+            &id[8..12],
+            &id[12..16],
+            &id[16..20],
+            &id[20..]
+        )
+    } else {
+        id.to_string()
+    }
+}
+
+fn query_pairs(url: &str) -> Vec<(String, String)> {
+    url.split_once('?')
+        .map(|(_, q)| {
+            q.split('&')
+                .filter_map(|kv| kv.split_once('='))
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+const QUALITY_STEPS: [(&str, &str, u64, u32); 5] = [
+    ("120", "1080p 120 Mbps", 120_000_000, 1080),
+    ("60", "1080p 60 Mbps", 60_000_000, 1080),
+    ("20", "1080p 20 Mbps", 20_000_000, 1080),
+    ("8", "720p 8 Mbps", 8_000_000, 720),
+    ("4", "480p 4 Mbps", 4_000_000, 480),
+];
+
+fn device_profile(max_bitrate: u64) -> Value {
+    json!({
+        "MaxStreamingBitrate": max_bitrate,
+        "MaxStaticBitrate": max_bitrate,
+        "DirectPlayProfiles": [{
+            "Container": "mkv,mp4,webm,mov,avi",
+            "Type": "Video",
+            "VideoCodec": "h264,hevc,vp9,av1,mpeg2video",
+            "AudioCodec": "aac,mp3,ac3,eac3,opus,flac,vorbis,dts"
+        }],
+        "TranscodingProfiles": [{
+            "Container": "ts",
+            "Type": "Video",
+            "VideoCodec": "h264",
+            "AudioCodec": "aac",
+            "Protocol": "hls",
+            "Context": "Streaming",
+            "MaxAudioChannels": "2"
+        }],
+        "CodecProfiles": [],
+        "SubtitleProfiles": [
+            { "Format": "srt", "Method": "External" },
+            { "Format": "srt", "Method": "Embed" }
+        ]
+    })
+}
+
+impl Jellyfin {
+    fn post_json(
+        &self,
+        ctx: &Ctx,
+        path: &str,
+        query: &[(&str, String)],
+        body: &Value,
+    ) -> ProviderResult<Value> {
+        ctx.cancel.check()?;
+        let s = self.session()?;
+        let mut req = self
+            .agent
+            .post(&format!("{}{}", self.base, path))
+            .header(self.auth_name(), &self.auth_header(Some(&s.token)));
+        for (k, v) in query {
+            req = req.query(k, v);
+        }
+        let mut resp = req.send_json(body).map_err(map_err)?;
+        resp.body_mut()
+            .read_json()
+            .map_err(|e| ProviderError::Other(e.to_string()))
+    }
+
+    fn item_json(&self, ctx: &Ctx, id: &MediaId, fields: &str) -> ProviderResult<Value> {
+        if id.provider != self.id {
+            return Err(ProviderError::NotFound);
+        }
+        let s = self.session()?;
+        let v = self.get(
+            ctx,
+            &format!("/Users/{}/Items/{}", s.user_id, id.id),
+            &[("Fields", fields.to_string())],
+        )?;
+        let kind = self.kind_of(&v);
+        if matches!(kind, MediaKind::Other(_)) {
+            return Err(ProviderError::NotFound);
+        }
+        if !kind.is_playable() {
+            return Err(ProviderError::Unsupported);
+        }
+        Ok(v)
+    }
+
+    fn chapter_image(&self, item: &str, index: usize, tag: &str) -> String {
+        format!(
+            "{}/Items/{}/Images/Chapter/{}?tag={}&maxWidth=480",
+            self.base, item, index, tag
+        )
+    }
+
+    fn playback_info(
+        &self,
+        ctx: &Ctx,
+        id: &MediaId,
+        max_bitrate: u64,
+        start_secs: u32,
+    ) -> ProviderResult<Value> {
+        let s = self.session()?;
+        self.post_json(
+            ctx,
+            &format!("/Items/{}/PlaybackInfo", id.id),
+            &[
+                ("UserId", s.user_id.clone()),
+                ("MaxStreamingBitrate", max_bitrate.to_string()),
+                ("StartTimeTicks", (start_secs as u64 * TICKS).to_string()),
+                ("AutoOpenLiveStream", "false".into()),
+                ("EnableDirectPlay", "true".into()),
+                ("EnableDirectStream", "true".into()),
+                ("EnableTranscoding", "true".into()),
+            ],
+            &json!({ "DeviceProfile": device_profile(max_bitrate) }),
+        )
+    }
+
+    fn info_from_source(src: &Value, transcode: bool, reason: Option<String>) -> StreamInfo {
+        let video = src["MediaStreams"]
+            .as_array()
+            .and_then(|a| a.iter().find(|x| x["Type"].as_str() == Some("Video")));
+        let audio = src["MediaStreams"]
+            .as_array()
+            .and_then(|a| a.iter().find(|x| x["Type"].as_str() == Some("Audio")));
+        let direct_stream = src["SupportsDirectStream"].as_bool().unwrap_or(false)
+            && !src["SupportsDirectPlay"].as_bool().unwrap_or(false);
+        StreamInfo {
+            container: src["Container"].as_str().map(str::to_string),
+            video_codec: video.and_then(|v| v["Codec"].as_str()).map(str::to_string),
+            audio_codec: audio.and_then(|v| v["Codec"].as_str()).map(str::to_string),
+            width: video.and_then(|v| v["Width"].as_u64()).map(|w| w as u32),
+            height: video.and_then(|v| v["Height"].as_u64()).map(|w| w as u32),
+            bitrate: src["Bitrate"].as_u64(),
+            method: if transcode {
+                PlayMethod::Transcode
+            } else if direct_stream {
+                PlayMethod::DirectStream
+            } else {
+                PlayMethod::DirectPlay
+            },
+            reason,
+        }
+    }
+
+    fn session_body(&self, id: &MediaId, state: SessionState, play_id: &str) -> Value {
+        json!({
+            "ItemId": id.id,
+            "MediaSourceId": id.id,
+            "PlaySessionId": play_id,
+            "PositionTicks": (state.position_secs.max(0.0) * TICKS as f64) as u64,
+            "IsPaused": state.paused,
+            "CanSeek": true,
+            "PlayMethod": "DirectPlay",
+        })
+    }
+}
+
+#[async_trait]
+impl Tracks for Jellyfin {
+    async fn tracks(&self, ctx: &Ctx, id: &MediaId) -> ProviderResult<TrackList> {
+        let v = self.item_json(ctx, id, "MediaSources")?;
+        let s = self.session()?;
+        let src = v["MediaSources"]
+            .as_array()
+            .and_then(|a| a.first())
+            .cloned()
+            .ok_or(ProviderError::NotFound)?;
+        let sid = src["Id"].as_str().unwrap_or(&id.id).to_string();
+        let mut list = TrackList::default();
+        for st in src["MediaStreams"].as_array().cloned().unwrap_or_default() {
+            let idx = st["Index"].as_u64().unwrap_or(0);
+            let language = st["Language"].as_str().map(str::to_string);
+            let title = st["DisplayTitle"].as_str().map(str::to_string);
+            let codec = st["Codec"].as_str().map(str::to_string);
+            let default = st["IsDefault"].as_bool().unwrap_or(false);
+            match st["Type"].as_str() {
+                Some("Audio") => list.audio.push(AudioTrackInfo {
+                    id: idx.to_string(),
+                    language,
+                    title,
+                    codec,
+                    channels: st["Channels"].as_u64().map(|c| c as u32),
+                    default,
+                }),
+                Some("Subtitle") => {
+                    let external = st["IsExternal"].as_bool().unwrap_or(false);
+                    let format = codec.clone().unwrap_or_default();
+                    list.subtitles.push(SubtitleTrackInfo {
+                        id: idx.to_string(),
+                        language,
+                        title,
+                        codec,
+                        default,
+                        forced: st["IsForced"].as_bool().unwrap_or(false),
+                        sdh: st["IsHearingImpaired"].as_bool().unwrap_or(false),
+                        external,
+                        text_based: st["IsTextSubtitleStream"].as_bool().unwrap_or(false),
+                        url: external.then(|| {
+                            format!(
+                                "{}/Videos/{}/{}/Subtitles/{}/0/Stream.{}?api_key={}",
+                                self.base,
+                                id.id,
+                                sid,
+                                idx,
+                                if format == "subrip" { "srt" } else { &format },
+                                s.token
+                            )
+                        }),
+                    });
+                }
+                _ => {}
+            }
+        }
+        Ok(list)
+    }
+}
+
+#[async_trait]
+impl Chapters for Jellyfin {
+    async fn chapters(&self, ctx: &Ctx, id: &MediaId) -> ProviderResult<Vec<ChapterInfo>> {
+        let v = self.item_json(ctx, id, "Chapters")?;
+        let mut out: Vec<ChapterInfo> = v["Chapters"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .enumerate()
+            .map(|(i, c)| ChapterInfo {
+                title: c["Name"].as_str().unwrap_or("").to_string(),
+                start_secs: (c["StartPositionTicks"].as_u64().unwrap_or(0) / TICKS) as u32,
+                image_url: c["ImageTag"]
+                    .as_str()
+                    .map(|tag| self.chapter_image(&id.id, i, tag)),
+            })
+            .collect();
+        out.sort_by_key(|c| c.start_secs);
+        Ok(out)
+    }
+}
+
+#[async_trait]
+impl Quality for Jellyfin {
+    async fn quality(&self, ctx: &Ctx, id: &MediaId) -> ProviderResult<QualityOptions> {
+        let v = self.item_json(ctx, id, "MediaSources")?;
+        let src = v["MediaSources"]
+            .as_array()
+            .and_then(|a| a.first())
+            .cloned()
+            .ok_or(ProviderError::NotFound)?;
+        let source_height = src["MediaStreams"]
+            .as_array()
+            .and_then(|a| a.iter().find(|x| x["Type"].as_str() == Some("Video")))
+            .and_then(|x| x["Height"].as_u64())
+            .map(|h| h as u32);
+        let mut options = vec![QualityOption {
+            id: "direct".into(),
+            label: "Direct play".into(),
+            max_bitrate: None,
+            width: None,
+            height: source_height,
+            direct: true,
+        }];
+        for (key, label, rate, height) in QUALITY_STEPS {
+            options.push(QualityOption {
+                id: key.into(),
+                label: label.into(),
+                max_bitrate: Some(rate),
+                width: Some(height * 16 / 9),
+                height: Some(height),
+                direct: false,
+            });
+        }
+        Ok(QualityOptions {
+            options,
+            current: Jellyfin::info_from_source(&src, false, None),
+            selected: "direct".into(),
+        })
+    }
+
+    async fn stream_with(
+        &self,
+        ctx: &Ctx,
+        id: &MediaId,
+        option: &str,
+        start_secs: u32,
+    ) -> ProviderResult<(Stream, StreamInfo)> {
+        let max = if option == "direct" {
+            1_000_000_000
+        } else {
+            QUALITY_STEPS
+                .iter()
+                .find(|(k, ..)| *k == option)
+                .map(|(_, _, r, _)| *r)
+                .ok_or_else(|| ProviderError::Other(format!("unknown quality {option}")))?
+        };
+        let mut base = Playable::streams(self, ctx, id)
+            .await?
+            .into_iter()
+            .next()
+            .ok_or(ProviderError::NotFound)?;
+        let info = self.playback_info(ctx, id, max, start_secs)?;
+        let src = info["MediaSources"]
+            .as_array()
+            .and_then(|a| a.first())
+            .cloned()
+            .ok_or(ProviderError::NotFound)?;
+        let s = self.session()?;
+        base.resume_secs = start_secs;
+        if let Some(t) = src["TranscodingUrl"].as_str() {
+            let reason = query_pairs(t)
+                .into_iter()
+                .find(|(k, _)| k == "TranscodeReasons")
+                .map(|(_, v)| v);
+            base.url = format!("{}{}", self.base.trim_end_matches("/emby"), t);
+            if self.flavor == Flavor::Emby {
+                base.url = format!("{}{}", self.base, t);
+            }
+            base.container = Some("ts".into());
+            let mut info = Jellyfin::info_from_source(&src, true, reason);
+            info.container = Some("ts".into());
+            info.bitrate = Some(max);
+            return Ok((base, info));
+        }
+        let direct = src["SupportsDirectPlay"].as_bool().unwrap_or(false);
+        base.url = format!(
+            "{}/Videos/{}/stream?static={}&MediaSourceId={}&api_key={}",
+            self.base,
+            id.id,
+            direct,
+            src["Id"].as_str().unwrap_or(&id.id),
+            s.token
+        );
+        Ok((base, Jellyfin::info_from_source(&src, false, None)))
+    }
+}
+
+#[async_trait]
+impl Segments for Jellyfin {
+    async fn segments(&self, ctx: &Ctx, id: &MediaId) -> ProviderResult<Vec<Segment>> {
+        self.item_json(ctx, id, "")?;
+        let v = match self.get(ctx, &format!("/MediaSegments/{}", dashed(&id.id)), &[]) {
+            Ok(v) => v,
+            Err(ProviderError::NotFound) => return Ok(Vec::new()),
+            Err(e) => return Err(e),
+        };
+        let mut out: Vec<Segment> = v["Items"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|x| {
+                let kind = match x["Type"].as_str()? {
+                    "Intro" => SegmentKind::Intro,
+                    "Outro" => SegmentKind::Credits,
+                    "Recap" => SegmentKind::Recap,
+                    "Preview" => SegmentKind::Preview,
+                    _ => return None,
+                };
+                let start = x["StartTicks"].as_u64()? as f64 / TICKS as f64;
+                let end = x["EndTicks"].as_u64()? as f64 / TICKS as f64;
+                (end > start).then_some(Segment {
+                    kind,
+                    start_secs: start,
+                    end_secs: end,
+                })
+            })
+            .collect();
+        out.sort_by(|a, b| a.start_secs.total_cmp(&b.start_secs));
+        Ok(out)
+    }
+}
+
+#[async_trait]
+impl TrickplayCap for Jellyfin {
+    async fn trickplay(&self, ctx: &Ctx, id: &MediaId) -> ProviderResult<Option<Trickplay>> {
+        let v = self.item_json(ctx, id, "Trickplay")?;
+        let s = self.session()?;
+        let Some(by_source) = v["Trickplay"].as_object() else {
+            return Ok(None);
+        };
+        let Some(widths) = by_source.values().next().and_then(|w| w.as_object()) else {
+            return Ok(None);
+        };
+        let Some((width, info)) = widths
+            .iter()
+            .max_by_key(|(k, _)| k.parse::<u32>().unwrap_or(0))
+        else {
+            return Ok(None);
+        };
+        let cols = info["TileWidth"].as_u64().unwrap_or(0) as u32;
+        let rows = info["TileHeight"].as_u64().unwrap_or(0) as u32;
+        let count = info["ThumbnailCount"].as_u64().unwrap_or(0) as u32;
+        let interval = info["Interval"].as_u64().unwrap_or(0) as u32;
+        if cols == 0 || rows == 0 || count == 0 || interval == 0 {
+            return Ok(None);
+        }
+        let sheets = (count as usize).div_ceil((cols * rows) as usize);
+        Ok(Some(Trickplay {
+            sheet_urls: (0..sheets)
+                .map(|i| {
+                    format!(
+                        "{}/Videos/{}/Trickplay/{}/{}.jpg?ApiKey={}",
+                        self.base, id.id, width, i, s.token
+                    )
+                })
+                .collect(),
+            interval_ms: interval,
+            tile_columns: cols,
+            tile_rows: rows,
+            thumb_width: info["Width"].as_u64().unwrap_or(0) as u32,
+            thumb_height: info["Height"].as_u64().unwrap_or(0) as u32,
+            thumbnail_count: count,
+        }))
+    }
+}
+
+#[async_trait]
+impl PlaySession for Jellyfin {
+    async fn started(&self, ctx: &Ctx, id: &MediaId, state: SessionState) -> ProviderResult<()> {
+        self.post(
+            ctx,
+            "/Sessions/Playing",
+            &self.session_body(id, state, &self.play_session_id(id)),
+        )
+    }
+
+    async fn progressed(&self, ctx: &Ctx, id: &MediaId, state: SessionState) -> ProviderResult<()> {
+        self.post(
+            ctx,
+            "/Sessions/Playing/Progress",
+            &self.session_body(id, state, &self.play_session_id(id)),
+        )
+    }
+
+    async fn stopped(&self, ctx: &Ctx, id: &MediaId, state: SessionState) -> ProviderResult<()> {
+        let r = self.post(
+            ctx,
+            "/Sessions/Playing/Stopped",
+            &self.session_body(id, state, &self.play_session_id(id)),
+        );
+        self.play_sessions.lock().unwrap().remove(&id.id);
+        r
+    }
+}
+
+impl Jellyfin {
+    fn play_session_id(&self, id: &MediaId) -> String {
+        let mut map = self.play_sessions.lock().unwrap();
+        map.entry(id.id.clone())
+            .or_insert_with(|| {
+                format!(
+                    "tvb{:016x}",
+                    tv_core::media::fnv(&format!("{}{}", id.id, self.device_id)) ^ map_seed()
+                )
+            })
+            .clone()
+    }
+}
+
+fn map_seed() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0)
 }
 
 #[async_trait]

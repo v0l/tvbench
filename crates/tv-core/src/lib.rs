@@ -4,6 +4,7 @@ pub mod geom;
 pub mod idle;
 pub mod media;
 pub mod motion;
+pub mod playback;
 pub mod provider;
 pub mod provider_tests;
 pub mod registry;

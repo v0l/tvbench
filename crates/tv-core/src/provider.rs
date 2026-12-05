@@ -87,6 +87,12 @@ pub enum Capability {
     Playable,
     Progress,
     Live,
+    Tracks,
+    Chapters,
+    Quality,
+    Segments,
+    Trickplay,
+    PlaySession,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -194,6 +200,24 @@ pub trait Provider: Send + Sync {
         None
     }
     fn live(&self) -> Option<&dyn Live> {
+        None
+    }
+    fn tracks(&self) -> Option<&dyn crate::playback::Tracks> {
+        None
+    }
+    fn chapters(&self) -> Option<&dyn crate::playback::Chapters> {
+        None
+    }
+    fn quality(&self) -> Option<&dyn crate::playback::Quality> {
+        None
+    }
+    fn segments(&self) -> Option<&dyn crate::playback::Segments> {
+        None
+    }
+    fn trickplay(&self) -> Option<&dyn crate::playback::TrickplayCap> {
+        None
+    }
+    fn play_session(&self) -> Option<&dyn crate::playback::PlaySession> {
         None
     }
 }

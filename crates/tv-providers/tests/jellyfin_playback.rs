@@ -1,0 +1,311 @@
+mod common;
+
+use tv_core::media::MediaId;
+use tv_core::playback::*;
+use tv_core::provider::*;
+use tv_providers::jellyfin::Jellyfin;
+
+fn env(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|v| !v.is_empty())
+}
+
+fn server(device: &str) -> Option<(Jellyfin, String)> {
+    let url = env("TVBENCH_JELLYFIN_URL")?;
+    let user = env("TVBENCH_JELLYFIN_USER")?;
+    let pw = env("TVBENCH_JELLYFIN_PASSWORD")?;
+    let j = Jellyfin::new("jf", "Jellyfin test", &url, device);
+    j.login(&user, &pw).expect("login against the test server");
+    Some((j, url))
+}
+
+fn movie(j: &Jellyfin) -> MediaId {
+    let page = pollster::block_on(Provider::browse(j).unwrap().row_items(
+        &Ctx::default(),
+        "movies",
+        PageRequest::first(50),
+    ))
+    .unwrap();
+    page.items
+        .into_iter()
+        .find(|i| i.title == "Test Pattern (2020)")
+        .expect("test movie")
+        .id
+}
+
+fn get_bytes(url: &str) -> (u16, Vec<u8>, String) {
+    use std::io::Read;
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let mut resp = agent.get(url).call().unwrap();
+    let status = resp.status().as_u16();
+    let ctype = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+    let mut buf = Vec::new();
+    resp.body_mut()
+        .as_reader()
+        .take(2_000_000)
+        .read_to_end(&mut buf)
+        .unwrap();
+    (status, buf, ctype)
+}
+
+fn server_get(url: &str, user: &str, pw: &str, path: &str) -> serde_json::Value {
+    let agent: ureq::Agent = ureq::Agent::config_builder().build().into();
+    let auth =
+        "MediaBrowser Client=\"tvbench-test\", Device=\"t\", DeviceId=\"readback\", Version=\"1\"";
+    let mut resp = agent
+        .post(&format!("{url}/Users/AuthenticateByName"))
+        .header("Authorization", auth)
+        .send_json(serde_json::json!({ "Username": user, "Pw": pw }))
+        .unwrap();
+    let v: serde_json::Value = resp.body_mut().read_json().unwrap();
+    let token = v["AccessToken"].as_str().unwrap().to_string();
+    let mut r = agent
+        .get(&format!("{url}{path}"))
+        .header("Authorization", &format!("{auth}, Token=\"{token}\""))
+        .call()
+        .unwrap();
+    r.body_mut().read_json().unwrap()
+}
+
+#[test]
+fn tracks_list_embedded_and_external_with_flags() {
+    let Some((j, _)) = server("tvbench-test-tracks") else {
+        return;
+    };
+    let id = movie(&j);
+    let t = Provider::tracks(&j).unwrap();
+    let list = pollster::block_on(t.tracks(&Ctx::default(), &id)).unwrap();
+    assert_eq!(list.audio.len(), 2);
+    let eng = list
+        .audio
+        .iter()
+        .find(|a| a.language.as_deref() == Some("eng"))
+        .unwrap();
+    assert!(eng.default);
+    assert_eq!(eng.channels, Some(2));
+    assert_eq!(eng.codec.as_deref(), Some("aac"));
+    assert!(
+        list.audio
+            .iter()
+            .any(|a| a.language.as_deref() == Some("jpn") && !a.default)
+    );
+    assert_eq!(list.subtitles.len(), 2);
+    let ext = list
+        .subtitles
+        .iter()
+        .find(|s| s.external)
+        .expect("external subtitle");
+    assert_eq!(ext.language.as_deref(), Some("fra"));
+    assert!(ext.text_based);
+    let url = ext.url.clone().expect("external subtitle has a url");
+    let (status, body, _) = get_bytes(&url);
+    assert_eq!(status, 200);
+    assert!(String::from_utf8_lossy(&body).contains("External french"));
+    let emb = list
+        .subtitles
+        .iter()
+        .find(|s| !s.external)
+        .expect("embedded subtitle");
+    assert_eq!(emb.language.as_deref(), Some("eng"));
+    assert!(emb.url.is_none());
+}
+
+#[test]
+fn chapters_have_names_starts_and_working_images() {
+    let Some((j, _)) = server("tvbench-test-chapters") else {
+        return;
+    };
+    let id = movie(&j);
+    let c = Provider::chapters(&j).unwrap();
+    let list = pollster::block_on(c.chapters(&Ctx::default(), &id)).unwrap();
+    let names: Vec<_> = list.iter().map(|c| c.title.as_str()).collect();
+    assert_eq!(names, ["Intro", "Main", "Credits"]);
+    let starts: Vec<_> = list.iter().map(|c| c.start_secs).collect();
+    assert_eq!(starts, [0, 5, 20]);
+    let url = list[1].image_url.clone().expect("chapter image url");
+    let (status, body, ctype) = get_bytes(&url);
+    assert_eq!(status, 200);
+    assert_eq!(ctype, "image/jpeg");
+    assert!(body.len() > 200 && body.starts_with(&[0xff, 0xd8]));
+}
+
+#[test]
+fn quality_lists_profiles_and_a_low_cap_gives_an_hls_transcode_with_a_reason() {
+    let Some((j, _)) = server("tvbench-test-quality") else {
+        return;
+    };
+    let id = movie(&j);
+    let q = Provider::quality(&j).unwrap();
+    let ctx = Ctx::default();
+    let opts = pollster::block_on(q.quality(&ctx, &id)).unwrap();
+    let ids: Vec<_> = opts.options.iter().map(|o| o.id.as_str()).collect();
+    assert_eq!(ids, ["direct", "120", "60", "20", "8", "4"]);
+    assert_eq!(opts.selected, "direct");
+    assert_eq!(opts.current.height, Some(720));
+    assert_eq!(opts.current.video_codec.as_deref(), Some("h264"));
+    assert_eq!(opts.current.container.as_deref(), Some("mkv"));
+    assert_eq!(opts.current.method, PlayMethod::DirectPlay);
+
+    let (direct, info) = pollster::block_on(q.stream_with(&ctx, &id, "direct", 7)).unwrap();
+    assert_eq!(info.method, PlayMethod::DirectPlay);
+    assert_eq!(direct.resume_secs, 7);
+    assert!(direct.url.contains("/stream?static=true"));
+    assert_eq!(get_bytes(&direct.url).0, 200);
+
+    let (low, info) = pollster::block_on(q.stream_with(&ctx, &id, "4", 7)).unwrap();
+    assert_eq!(info.method, PlayMethod::Transcode);
+    assert!(
+        info.reason
+            .as_deref()
+            .is_some_and(|r| r.contains("Bitrate")),
+        "reason was {:?}",
+        info.reason
+    );
+    assert_eq!(info.bitrate, Some(4_000_000));
+    assert!(low.url.contains("/master.m3u8"), "{}", low.url);
+    assert_eq!(low.resume_secs, 7);
+    let (status, body, _) = get_bytes(&low.url);
+    assert_eq!(status, 200);
+    let text = String::from_utf8_lossy(&body);
+    assert!(text.starts_with("#EXTM3U"), "{text}");
+
+    assert!(pollster::block_on(q.stream_with(&ctx, &id, "bogus", 0)).is_err());
+}
+
+#[test]
+fn trickplay_describes_tiles_and_the_sheet_downloads() {
+    let Some((j, _)) = server("tvbench-test-trickplay") else {
+        return;
+    };
+    let id = movie(&j);
+    let t = Provider::trickplay(&j).unwrap();
+    let tp = pollster::block_on(t.trickplay(&Ctx::default(), &id))
+        .unwrap()
+        .expect("trickplay is generated for the test movie");
+    assert_eq!(tp.interval_ms, 10_000);
+    assert_eq!((tp.tile_columns, tp.tile_rows), (10, 10));
+    assert_eq!((tp.thumb_width, tp.thumb_height), (320, 180));
+    assert_eq!(tp.thumbnail_count, 3);
+    assert_eq!(tp.sheet_urls.len(), 1);
+    let (status, body, ctype) = get_bytes(&tp.sheet_urls[0]);
+    assert_eq!(status, 200);
+    assert_eq!(ctype, "image/jpeg");
+    assert!(body.starts_with(&[0xff, 0xd8]));
+    let slot = tp.slot_at(25.0).unwrap();
+    assert_eq!((slot.sheet, slot.column, slot.row), (0, 2, 0));
+}
+
+#[test]
+fn segments_request_works_on_the_live_server_and_is_empty_without_a_segment_plugin() {
+    let Some((j, _)) = server("tvbench-test-segments") else {
+        return;
+    };
+    let id = movie(&j);
+    let s = Provider::segments(&j).unwrap();
+    let list = pollster::block_on(s.segments(&Ctx::default(), &id)).unwrap();
+    assert!(list.is_empty(), "{list:?}");
+}
+
+#[test]
+fn segments_map_jellyfin_json_into_seconds_and_kinds() {
+    use common::{Request, Response, serve};
+    let id = "108007db95e5d5b0b862f122427c81de";
+    let server = serve(move |req: &Request| {
+        let path = req.path.split('?').next().unwrap();
+        match path {
+            "/Users/AuthenticateByName" => {
+                Response::json("{\"AccessToken\":\"tok\",\"User\":{\"Id\":\"u1\"}}")
+            }
+            p if p == format!("/Users/u1/Items/{id}") => Response::json(&format!(
+                "{{\"Id\":\"{id}\",\"Type\":\"Movie\",\"Name\":\"M\"}}"
+            )),
+            "/MediaSegments/108007db-95e5-d5b0-b862-f122427c81de" => Response::json(
+                "{\"Items\":[\
+                {\"Type\":\"Outro\",\"StartTicks\":200000000,\"EndTicks\":300000000},\
+                {\"Type\":\"Intro\",\"StartTicks\":30000000,\"EndTicks\":100000000},\
+                {\"Type\":\"Recap\",\"StartTicks\":0,\"EndTicks\":20000000},\
+                {\"Type\":\"Commercial\",\"StartTicks\":5,\"EndTicks\":9},\
+                {\"Type\":\"Preview\",\"StartTicks\":50,\"EndTicks\":50}],\
+                \"TotalRecordCount\":5,\"StartIndex\":0}",
+            ),
+            _ => Response::status(404),
+        }
+    });
+    let j = Jellyfin::new("jf", "J", &server.base, "dev");
+    j.login("u", "p").unwrap();
+    let list = pollster::block_on(
+        Provider::segments(&j)
+            .unwrap()
+            .segments(&Ctx::default(), &MediaId::new("jf", id)),
+    )
+    .unwrap();
+    let kinds: Vec<_> = list.iter().map(|s| s.kind).collect();
+    assert_eq!(
+        kinds,
+        [SegmentKind::Recap, SegmentKind::Intro, SegmentKind::Credits]
+    );
+    let intro = segment_at(&list, SegmentKind::Intro, 4.0).unwrap();
+    assert_eq!((intro.start_secs, intro.end_secs), (3.0, 10.0));
+    let credits = segment_at(&list, SegmentKind::Credits, 25.0).unwrap();
+    assert_eq!((credits.start_secs, credits.end_secs), (20.0, 30.0));
+    assert!(segment_at(&list, SegmentKind::Intro, 15.0).is_none());
+}
+
+#[test]
+fn play_session_reports_show_on_the_server_and_stop_saves_the_position() {
+    let Some((j, url)) = server("tvbench-test-session") else {
+        return;
+    };
+    let user = env("TVBENCH_JELLYFIN_USER").unwrap();
+    let pw = env("TVBENCH_JELLYFIN_PASSWORD").unwrap();
+    let id = movie(&j);
+    let s = Provider::play_session(&j).unwrap();
+    let ctx = Ctx::default();
+    let state = |p: f64, paused: bool| SessionState {
+        position_secs: p,
+        paused,
+    };
+
+    pollster::block_on(s.started(&ctx, &id, state(0.0, false))).unwrap();
+    let sessions = server_get(&url, &user, &pw, "/Sessions");
+    let mine = sessions
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["DeviceId"].as_str() == Some("tvbench-test-session"))
+        .expect("session for this device");
+    assert_eq!(mine["NowPlayingItem"]["Id"].as_str(), Some(id.id.as_str()));
+
+    pollster::block_on(s.progressed(&ctx, &id, state(12.0, true))).unwrap();
+    let sessions = server_get(&url, &user, &pw, "/Sessions");
+    let mine = sessions
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["DeviceId"].as_str() == Some("tvbench-test-session"))
+        .unwrap();
+    assert_eq!(
+        mine["PlayState"]["PositionTicks"].as_u64(),
+        Some(120_000_000)
+    );
+    assert_eq!(mine["PlayState"]["IsPaused"].as_bool(), Some(true));
+
+    pollster::block_on(s.stopped(&ctx, &id, state(15.0, false))).unwrap();
+    let sessions = server_get(&url, &user, &pw, "/Sessions");
+    let gone = sessions
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["DeviceId"].as_str() == Some("tvbench-test-session"))
+        .is_none_or(|x| x["NowPlayingItem"].is_null());
+    assert!(gone, "now playing must clear after stop");
+    let d = pollster::block_on(Provider::details(&j).unwrap().details(&ctx, &id)).unwrap();
+    assert_eq!(d.item.resume_secs, Some(15));
+}

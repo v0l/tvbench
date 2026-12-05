@@ -25,6 +25,111 @@ pub async fn run_all(p: &dyn Provider, fx: &Fixture) {
     error_mapping(p, fx).await;
     cancellation(p).await;
     kinds_present(p, fx).await;
+    playback_capabilities(p, fx).await;
+}
+
+async fn playback_capabilities(p: &dyn Provider, fx: &Fixture) {
+    let ctx = Ctx::default();
+    let caps = p.capabilities();
+    for (cap, present) in [
+        (Capability::Tracks, p.tracks().is_some()),
+        (Capability::Chapters, p.chapters().is_some()),
+        (Capability::Quality, p.quality().is_some()),
+        (Capability::Segments, p.segments().is_some()),
+        (Capability::Trickplay, p.trickplay().is_some()),
+        (Capability::PlaySession, p.play_session().is_some()),
+    ] {
+        assert_eq!(
+            caps.contains(&cap),
+            present,
+            "capability {cap:?} disagrees with accessor"
+        );
+    }
+    if let Some(t) = p.tracks() {
+        let list = t.tracks(&ctx, &fx.playable).await.unwrap();
+        let mut ids: Vec<_> = list.audio.iter().map(|a| a.id.clone()).collect();
+        ids.extend(list.subtitles.iter().map(|s| s.id.clone()));
+        let unique: std::collections::HashSet<_> = ids.iter().collect();
+        assert_eq!(unique.len(), ids.len(), "track ids must be unique");
+        assert!(list.audio.iter().filter(|a| a.default).count() <= 1);
+        assert_eq!(
+            t.tracks(&ctx, &fx.missing).await.unwrap_err(),
+            ProviderError::NotFound
+        );
+    }
+    if let Some(c) = p.chapters() {
+        let list = c.chapters(&ctx, &fx.playable).await.unwrap();
+        assert!(
+            list.windows(2).all(|w| w[0].start_secs <= w[1].start_secs),
+            "chapters must be ordered by start"
+        );
+        assert_eq!(
+            c.chapters(&ctx, &fx.missing).await.unwrap_err(),
+            ProviderError::NotFound
+        );
+    }
+    if let Some(q) = p.quality() {
+        let opts = q.quality(&ctx, &fx.playable).await.unwrap();
+        assert!(!opts.options.is_empty());
+        assert!(
+            opts.options.iter().any(|o| o.id == opts.selected),
+            "selected option must be listed"
+        );
+        let ids: std::collections::HashSet<_> = opts.options.iter().map(|o| &o.id).collect();
+        assert_eq!(ids.len(), opts.options.len(), "option ids must be unique");
+        for o in &opts.options {
+            assert!(!o.label.is_empty());
+        }
+        let pick = opts.options.last().unwrap();
+        let (stream, info) = q
+            .stream_with(&ctx, &fx.playable, &pick.id, 30)
+            .await
+            .unwrap();
+        assert!(!stream.url.is_empty());
+        if let (Some(cap), Some(rate)) = (pick.max_bitrate, info.bitrate) {
+            assert!(rate <= cap, "stream bitrate {rate} exceeds cap {cap}");
+        }
+        if info.method == crate::playback::PlayMethod::Transcode {
+            assert!(info.reason.is_some(), "a transcode must say why");
+        }
+        assert!(
+            q.stream_with(&ctx, &fx.playable, "no-such-option", 0)
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            q.quality(&ctx, &fx.missing).await.unwrap_err(),
+            ProviderError::NotFound
+        );
+    }
+    if let Some(s) = p.segments() {
+        let list = s.segments(&ctx, &fx.playable).await.unwrap();
+        for seg in &list {
+            assert!(seg.end_secs > seg.start_secs, "segment must have length");
+        }
+    }
+    if let Some(t) = p.trickplay() {
+        if let Some(tp) = t.trickplay(&ctx, &fx.playable).await.unwrap() {
+            assert!(tp.interval_ms > 0 && tp.tile_columns > 0 && tp.tile_rows > 0);
+            assert!(!tp.sheet_urls.is_empty());
+            let per = (tp.tile_columns * tp.tile_rows) as usize;
+            assert_eq!(
+                tp.sheet_urls.len(),
+                (tp.thumbnail_count as usize).div_ceil(per),
+                "one sheet per tile grid"
+            );
+        }
+    }
+    if let Some(s) = p.play_session() {
+        use crate::playback::SessionState;
+        let st = |position_secs: f64| SessionState {
+            position_secs,
+            paused: false,
+        };
+        s.started(&ctx, &fx.playable, st(0.0)).await.unwrap();
+        s.progressed(&ctx, &fx.playable, st(12.0)).await.unwrap();
+        s.stopped(&ctx, &fx.playable, st(12.0)).await.unwrap();
+    }
 }
 
 fn assert_namespaced(p: &dyn Provider, it: &MediaItem) {

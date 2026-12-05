@@ -411,6 +411,12 @@ impl Provider for Demo {
             Capability::Details,
             Capability::Playable,
             Capability::Progress,
+            Capability::Tracks,
+            Capability::Chapters,
+            Capability::Quality,
+            Capability::Segments,
+            Capability::Trickplay,
+            Capability::PlaySession,
         ]
     }
 
@@ -433,6 +439,252 @@ impl Provider for Demo {
     }
     fn progress(&self) -> Option<&dyn Progress> {
         Some(self)
+    }
+    fn tracks(&self) -> Option<&dyn crate::playback::Tracks> {
+        Some(self)
+    }
+    fn chapters(&self) -> Option<&dyn crate::playback::Chapters> {
+        Some(self)
+    }
+    fn quality(&self) -> Option<&dyn crate::playback::Quality> {
+        Some(self)
+    }
+    fn segments(&self) -> Option<&dyn crate::playback::Segments> {
+        Some(self)
+    }
+    fn trickplay(&self) -> Option<&dyn crate::playback::TrickplayCap> {
+        Some(self)
+    }
+    fn play_session(&self) -> Option<&dyn crate::playback::PlaySession> {
+        Some(self)
+    }
+}
+
+fn demo_stream_info(option: &str) -> crate::playback::StreamInfo {
+    use crate::playback::{PlayMethod, StreamInfo};
+    let (h, rate, method, reason) = match option {
+        "direct" => (1080, 8_000_000, PlayMethod::DirectPlay, None),
+        "1080" => (1080, 8_000_000, PlayMethod::Transcode, Some("bitrate cap")),
+        _ => (480, 1_500_000, PlayMethod::Transcode, Some("bitrate cap")),
+    };
+    StreamInfo {
+        container: Some("mp4".into()),
+        video_codec: Some("h264".into()),
+        audio_codec: Some("aac".into()),
+        width: Some(h * 16 / 9),
+        height: Some(h),
+        bitrate: Some(rate),
+        method,
+        reason: reason.map(str::to_string),
+    }
+}
+
+#[async_trait]
+impl crate::playback::Tracks for Demo {
+    async fn tracks(&self, ctx: &Ctx, id: &MediaId) -> ProviderResult<crate::playback::TrackList> {
+        use crate::playback::*;
+        ctx.cancel.check()?;
+        let item = self.lookup(id)?;
+        if !item.kind.is_playable() {
+            return Err(ProviderError::Unsupported);
+        }
+        Ok(TrackList {
+            audio: vec![
+                AudioTrackInfo {
+                    id: "a1".into(),
+                    language: Some("en".into()),
+                    title: Some("English".into()),
+                    codec: Some("eac3".into()),
+                    channels: Some(6),
+                    default: true,
+                },
+                AudioTrackInfo {
+                    id: "a2".into(),
+                    language: Some("ja".into()),
+                    title: Some("Japanese".into()),
+                    codec: Some("aac".into()),
+                    channels: Some(2),
+                    default: false,
+                },
+            ],
+            subtitles: vec![SubtitleTrackInfo {
+                id: "s1".into(),
+                language: Some("en".into()),
+                title: Some("English".into()),
+                codec: Some("subrip".into()),
+                default: false,
+                forced: false,
+                sdh: true,
+                external: false,
+                text_based: true,
+                url: None,
+            }],
+        })
+    }
+}
+
+#[async_trait]
+impl crate::playback::Chapters for Demo {
+    async fn chapters(
+        &self,
+        ctx: &Ctx,
+        id: &MediaId,
+    ) -> ProviderResult<Vec<crate::playback::ChapterInfo>> {
+        use crate::playback::ChapterInfo;
+        ctx.cancel.check()?;
+        let item = self.lookup(id)?;
+        let half = item.runtime_secs.unwrap_or(600) / 2;
+        Ok(vec![
+            ChapterInfo {
+                title: "Opening".into(),
+                start_secs: 0,
+                image_url: None,
+            },
+            ChapterInfo {
+                title: "Middle".into(),
+                start_secs: half,
+                image_url: None,
+            },
+        ])
+    }
+}
+
+#[async_trait]
+impl crate::playback::Quality for Demo {
+    async fn quality(
+        &self,
+        ctx: &Ctx,
+        id: &MediaId,
+    ) -> ProviderResult<crate::playback::QualityOptions> {
+        use crate::playback::*;
+        ctx.cancel.check()?;
+        self.lookup(id)?;
+        let opt = |id: &str, label: &str, rate: Option<u64>, h: Option<u32>, direct: bool| {
+            QualityOption {
+                id: id.into(),
+                label: label.into(),
+                max_bitrate: rate,
+                width: h.map(|h| h * 16 / 9),
+                height: h,
+                direct,
+            }
+        };
+        Ok(QualityOptions {
+            options: vec![
+                opt("direct", "Direct play", None, None, true),
+                opt("1080", "1080p 8 Mbps", Some(8_000_000), Some(1080), false),
+                opt("480", "480p 1.5 Mbps", Some(1_500_000), Some(480), false),
+            ],
+            current: demo_stream_info("direct"),
+            selected: "direct".into(),
+        })
+    }
+
+    async fn stream_with(
+        &self,
+        ctx: &Ctx,
+        id: &MediaId,
+        option: &str,
+        start_secs: u32,
+    ) -> ProviderResult<(Stream, crate::playback::StreamInfo)> {
+        ctx.cancel.check()?;
+        if !matches!(option, "direct" | "1080" | "480") {
+            return Err(ProviderError::Other(format!("unknown option {option}")));
+        }
+        let mut s = Playable::streams(self, ctx, id)
+            .await?
+            .into_iter()
+            .next()
+            .ok_or(ProviderError::NotFound)?;
+        s.url = format!("{}?q={option}", s.url);
+        s.resume_secs = start_secs;
+        Ok((s, demo_stream_info(option)))
+    }
+}
+
+#[async_trait]
+impl crate::playback::Segments for Demo {
+    async fn segments(
+        &self,
+        ctx: &Ctx,
+        id: &MediaId,
+    ) -> ProviderResult<Vec<crate::playback::Segment>> {
+        use crate::playback::{Segment, SegmentKind};
+        ctx.cancel.check()?;
+        let item = self.lookup(id)?;
+        let run = item.runtime_secs.unwrap_or(600) as f64;
+        Ok(vec![
+            Segment {
+                kind: SegmentKind::Intro,
+                start_secs: 30.0,
+                end_secs: 90.0,
+            },
+            Segment {
+                kind: SegmentKind::Credits,
+                start_secs: run - 60.0,
+                end_secs: run,
+            },
+        ])
+    }
+}
+
+#[async_trait]
+impl crate::playback::TrickplayCap for Demo {
+    async fn trickplay(
+        &self,
+        ctx: &Ctx,
+        id: &MediaId,
+    ) -> ProviderResult<Option<crate::playback::Trickplay>> {
+        ctx.cancel.check()?;
+        self.lookup(id)?;
+        Ok(Some(crate::playback::Trickplay {
+            sheet_urls: vec![format!("demo://{}/trickplay/0", id.id)],
+            interval_ms: 10_000,
+            tile_columns: 10,
+            tile_rows: 10,
+            thumb_width: 320,
+            thumb_height: 180,
+            thumbnail_count: 60,
+        }))
+    }
+}
+
+#[async_trait]
+impl crate::playback::PlaySession for Demo {
+    async fn started(
+        &self,
+        ctx: &Ctx,
+        id: &MediaId,
+        _state: crate::playback::SessionState,
+    ) -> ProviderResult<()> {
+        ctx.cancel.check()?;
+        self.lookup(id)?;
+        Ok(())
+    }
+
+    async fn progressed(
+        &self,
+        ctx: &Ctx,
+        id: &MediaId,
+        state: crate::playback::SessionState,
+    ) -> ProviderResult<()> {
+        ctx.cancel.check()?;
+        self.lookup(id)?;
+        self.state
+            .lock()
+            .unwrap()
+            .resume
+            .insert(id.id.clone(), state.position_secs as u32);
+        Ok(())
+    }
+
+    async fn stopped(
+        &self,
+        ctx: &Ctx,
+        id: &MediaId,
+        state: crate::playback::SessionState,
+    ) -> ProviderResult<()> {
+        self.progressed(ctx, id, state).await
     }
 }
 

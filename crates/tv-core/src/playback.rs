@@ -1,0 +1,273 @@
+use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
+
+use crate::media::{MediaId, Stream};
+use crate::provider::{Ctx, ProviderResult};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AudioTrackInfo {
+    pub id: String,
+    pub language: Option<String>,
+    pub title: Option<String>,
+    pub codec: Option<String>,
+    pub channels: Option<u32>,
+    pub default: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SubtitleTrackInfo {
+    pub id: String,
+    pub language: Option<String>,
+    pub title: Option<String>,
+    pub codec: Option<String>,
+    pub default: bool,
+    pub forced: bool,
+    pub sdh: bool,
+    pub external: bool,
+    pub text_based: bool,
+    pub url: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct TrackList {
+    pub audio: Vec<AudioTrackInfo>,
+    pub subtitles: Vec<SubtitleTrackInfo>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ChapterInfo {
+    pub title: String,
+    pub start_secs: u32,
+    pub image_url: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlayMethod {
+    DirectPlay,
+    DirectStream,
+    Transcode,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StreamInfo {
+    pub container: Option<String>,
+    pub video_codec: Option<String>,
+    pub audio_codec: Option<String>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub bitrate: Option<u64>,
+    pub method: PlayMethod,
+    pub reason: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct QualityOption {
+    pub id: String,
+    pub label: String,
+    pub max_bitrate: Option<u64>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub direct: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct QualityOptions {
+    pub options: Vec<QualityOption>,
+    pub current: StreamInfo,
+    pub selected: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SegmentKind {
+    Intro,
+    Credits,
+    Recap,
+    Preview,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Segment {
+    pub kind: SegmentKind,
+    pub start_secs: f64,
+    pub end_secs: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Trickplay {
+    pub sheet_urls: Vec<String>,
+    pub interval_ms: u32,
+    pub tile_columns: u32,
+    pub tile_rows: u32,
+    pub thumb_width: u32,
+    pub thumb_height: u32,
+    pub thumbnail_count: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ThumbSlot {
+    pub sheet: usize,
+    pub column: u32,
+    pub row: u32,
+}
+
+impl Trickplay {
+    pub fn slot_at(&self, secs: f64) -> Option<ThumbSlot> {
+        if self.interval_ms == 0 || self.thumbnail_count == 0 || secs < 0.0 {
+            return None;
+        }
+        let per_sheet = self.tile_columns.checked_mul(self.tile_rows)?.max(1);
+        let index = ((secs * 1000.0) / self.interval_ms as f64) as u32;
+        let index = index.min(self.thumbnail_count - 1);
+        let within = index % per_sheet;
+        Some(ThumbSlot {
+            sheet: (index / per_sheet) as usize,
+            column: within % self.tile_columns.max(1),
+            row: within / self.tile_columns.max(1),
+        })
+    }
+}
+
+pub fn segment_at(segments: &[Segment], kind: SegmentKind, position_secs: f64) -> Option<Segment> {
+    segments
+        .iter()
+        .copied()
+        .find(|s| s.kind == kind && position_secs >= s.start_secs && position_secs < s.end_secs)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SessionState {
+    pub position_secs: f64,
+    pub paused: bool,
+}
+
+#[async_trait]
+pub trait Tracks: Send + Sync {
+    async fn tracks(&self, ctx: &Ctx, id: &MediaId) -> ProviderResult<TrackList>;
+}
+
+#[async_trait]
+pub trait Chapters: Send + Sync {
+    async fn chapters(&self, ctx: &Ctx, id: &MediaId) -> ProviderResult<Vec<ChapterInfo>>;
+}
+
+#[async_trait]
+pub trait Quality: Send + Sync {
+    async fn quality(&self, ctx: &Ctx, id: &MediaId) -> ProviderResult<QualityOptions>;
+    async fn stream_with(
+        &self,
+        ctx: &Ctx,
+        id: &MediaId,
+        option: &str,
+        start_secs: u32,
+    ) -> ProviderResult<(Stream, StreamInfo)>;
+}
+
+#[async_trait]
+pub trait Segments: Send + Sync {
+    async fn segments(&self, ctx: &Ctx, id: &MediaId) -> ProviderResult<Vec<Segment>>;
+}
+
+#[async_trait]
+pub trait TrickplayCap: Send + Sync {
+    async fn trickplay(&self, ctx: &Ctx, id: &MediaId) -> ProviderResult<Option<Trickplay>>;
+}
+
+#[async_trait]
+pub trait PlaySession: Send + Sync {
+    async fn started(&self, ctx: &Ctx, id: &MediaId, state: SessionState) -> ProviderResult<()>;
+    async fn progressed(&self, ctx: &Ctx, id: &MediaId, state: SessionState) -> ProviderResult<()>;
+    async fn stopped(&self, ctx: &Ctx, id: &MediaId, state: SessionState) -> ProviderResult<()>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sheet() -> Trickplay {
+        Trickplay {
+            sheet_urls: vec!["a".into(), "b".into()],
+            interval_ms: 10_000,
+            tile_columns: 3,
+            tile_rows: 2,
+            thumb_width: 320,
+            thumb_height: 180,
+            thumbnail_count: 8,
+        }
+    }
+
+    #[test]
+    fn trickplay_slot_walks_tiles_then_sheets() {
+        let t = sheet();
+        assert_eq!(
+            t.slot_at(0.0),
+            Some(ThumbSlot {
+                sheet: 0,
+                column: 0,
+                row: 0
+            })
+        );
+        assert_eq!(
+            t.slot_at(25.0),
+            Some(ThumbSlot {
+                sheet: 0,
+                column: 2,
+                row: 0
+            })
+        );
+        assert_eq!(
+            t.slot_at(35.0),
+            Some(ThumbSlot {
+                sheet: 0,
+                column: 0,
+                row: 1
+            })
+        );
+        assert_eq!(
+            t.slot_at(65.0),
+            Some(ThumbSlot {
+                sheet: 1,
+                column: 0,
+                row: 0
+            })
+        );
+    }
+
+    #[test]
+    fn trickplay_slot_clamps_to_the_last_thumbnail_and_rejects_bad_input() {
+        let t = sheet();
+        assert_eq!(
+            t.slot_at(9999.0),
+            Some(ThumbSlot {
+                sheet: 1,
+                column: 1,
+                row: 0
+            })
+        );
+        assert_eq!(t.slot_at(-1.0), None);
+        let mut zero = sheet();
+        zero.interval_ms = 0;
+        assert_eq!(zero.slot_at(1.0), None);
+    }
+
+    #[test]
+    fn segment_lookup_is_half_open_and_per_kind() {
+        let s = [
+            Segment {
+                kind: SegmentKind::Intro,
+                start_secs: 10.0,
+                end_secs: 40.0,
+            },
+            Segment {
+                kind: SegmentKind::Credits,
+                start_secs: 100.0,
+                end_secs: 120.0,
+            },
+        ];
+        assert!(segment_at(&s, SegmentKind::Intro, 10.0).is_some());
+        assert!(segment_at(&s, SegmentKind::Intro, 40.0).is_none());
+        assert!(segment_at(&s, SegmentKind::Credits, 20.0).is_none());
+        assert!(segment_at(&s, SegmentKind::Credits, 119.9).is_some());
+    }
+}

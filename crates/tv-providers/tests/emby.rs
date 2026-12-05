@@ -54,7 +54,22 @@ fn item_json(id: &str, state: &State) -> Option<Value> {
             "IsFavorite": ud.favourite,
             "PlaybackPositionTicks": ud.ticks
         },
-        "MediaSources": [{ "Id": id, "Container": "mkv", "MediaStreams": [] }]
+        "Chapters": [
+            { "Name": "Start", "StartPositionTicks": 0, "ImageTag": "t0" },
+            { "Name": "Middle", "StartPositionTicks": 600_000_000u64, "ImageTag": "t1" }
+        ],
+        "MediaSources": [{
+            "Id": id,
+            "Container": "mkv",
+            "Bitrate": 5_000_000,
+            "SupportsDirectPlay": true,
+            "SupportsDirectStream": true,
+            "MediaStreams": [
+                { "Type": "Video", "Index": 0, "Codec": "h264", "Width": 1920, "Height": 1080 },
+                { "Type": "Audio", "Index": 1, "Codec": "aac", "Language": "eng", "Channels": 2, "IsDefault": true, "DisplayTitle": "English" },
+                { "Type": "Subtitle", "Index": 2, "Codec": "subrip", "Language": "eng", "IsForced": true, "IsHearingImpaired": true, "IsTextSubtitleStream": true }
+            ]
+        }]
     }))
 }
 
@@ -161,6 +176,31 @@ fn fake(state: State, seen: Arc<Mutex<Vec<String>>>) -> common::FakeServer {
                 let id = p.rsplit('/').next().unwrap().to_string();
                 state.lock().unwrap().entry(id).or_default().favourite = true;
                 Response::json("{}")
+            }
+            ("POST", p) if p.starts_with("/Items/") && p.ends_with("/PlaybackInfo") => {
+                let id = p.split('/').nth(2).unwrap();
+                let mut v = item_json(id, &state).unwrap();
+                let cap: u64 = query(&req.path, "MaxStreamingBitrate")
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(u64::MAX);
+                let src = &mut v["MediaSources"][0];
+                if cap < 5_000_000 {
+                    src["SupportsDirectPlay"] = json!(false);
+                    src["SupportsDirectStream"] = json!(false);
+                    src["TranscodingUrl"] = json!(format!(
+                        "/videos/{id}/master.m3u8?TranscodeReasons=ContainerBitrateExceedsLimit&ApiKey={TOKEN}"
+                    ));
+                }
+                json(json!({ "MediaSources": [src.clone()], "PlaySessionId": "ps" }))
+            }
+            ("POST", "/Sessions/Playing")
+            | ("POST", "/Sessions/Playing/Progress")
+            | ("POST", "/Sessions/Playing/Stopped") => {
+                let body: Value = serde_json::from_str(&req.body).unwrap();
+                let id = body["ItemId"].as_str().unwrap().to_string();
+                let mut st = state.lock().unwrap();
+                st.entry(id).or_default().ticks = body["PositionTicks"].as_u64().unwrap_or(0);
+                Response::status(204)
             }
             _ => Response::status(404),
         }
