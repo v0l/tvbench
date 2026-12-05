@@ -8,6 +8,8 @@ use tv_core::media::*;
 use tv_core::provider::*;
 use tv_core::registry::{BuildContext, Registry};
 
+use crate::paging::paged;
+
 const VIDEO_EXT: [&str; 6] = ["mp4", "mkv", "webm", "avi", "mov", "m4v"];
 
 #[derive(Default, Serialize, Deserialize, Clone)]
@@ -385,25 +387,6 @@ impl LocalFolder {
             _ => Err(ProviderError::NotFound),
         }
     }
-}
-
-fn paged(all: Vec<MediaItem>, page: &PageRequest) -> ProviderResult<Page<MediaItem>> {
-    let start = match &page.cursor {
-        None => 0,
-        Some(c) => c.parse::<usize>().map_err(|_| ProviderError::NotFound)?,
-    };
-    let total = all.len();
-    let end = (start + page.limit.max(1)).min(total);
-    let items = all.get(start..end).unwrap_or(&[]).to_vec();
-    Ok(Page {
-        items,
-        total: Some(total),
-        next: if end < total {
-            Some(end.to_string())
-        } else {
-            None
-        },
-    })
 }
 
 #[async_trait]

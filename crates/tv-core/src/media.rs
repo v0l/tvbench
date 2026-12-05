@@ -26,6 +26,7 @@ impl MediaKind {
             MediaKind::Movie
                 | MediaKind::Episode
                 | MediaKind::Track
+                | MediaKind::Music
                 | MediaKind::Channel
                 | MediaKind::Photo
         )

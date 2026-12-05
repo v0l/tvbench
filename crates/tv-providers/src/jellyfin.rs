@@ -1,11 +1,12 @@
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tv_core::media::*;
 use tv_core::provider::*;
+
+use crate::http::{agent, map_err};
 
 pub const CLIENT: &str = "tvbench";
 const TICKS: u64 = 10_000_000;
@@ -48,29 +49,9 @@ struct AuthUser {
     id: String,
 }
 
-fn map_err(e: ureq::Error) -> ProviderError {
-    match e {
-        ureq::Error::StatusCode(401) | ureq::Error::StatusCode(403) => ProviderError::Unauthorised,
-        ureq::Error::StatusCode(404) => ProviderError::NotFound,
-        ureq::Error::StatusCode(429) => ProviderError::RateLimited {
-            retry_after_secs: None,
-        },
-        ureq::Error::StatusCode(c) => ProviderError::Other(format!("server answered {c}")),
-        ureq::Error::Timeout(_) => ProviderError::Timeout,
-        ureq::Error::Io(_) | ureq::Error::ConnectionFailed | ureq::Error::HostNotFound => {
-            ProviderError::Offline
-        }
-        other => ProviderError::Other(other.to_string()),
-    }
-}
-
 impl Jellyfin {
     pub fn new(id: &str, name: &str, base: &str, device_id: &str) -> Jellyfin {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(15)))
-            .http_status_as_error(true)
-            .build()
-            .into();
+        let agent = agent();
         Jellyfin {
             id: id.to_string(),
             name: name.to_string(),
