@@ -4,14 +4,14 @@ use std::time::Instant;
 use anyhow::Result;
 use tv_app::app::App;
 use tv_app::stage::Stage;
-use tv_core::focus::Key;
+use tv_core::input::{Button, Event, Ime, KeyName, Mods, Point, TouchPhase};
 use tv_render::Gpu;
 use winit::application::ApplicationHandler;
-use winit::dpi::LogicalSize;
-use winit::event::{ElementState, WindowEvent};
+use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
+use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::keyboard::{Key as WKey, NamedKey};
-use winit::window::{CursorIcon, Fullscreen, Window, WindowId};
+use winit::keyboard::{Key as WKey, ModifiersState, NamedKey};
+use winit::window::{Fullscreen, ImePurpose, Window, WindowId};
 
 struct Live {
     surface: wgpu::Surface<'static>,
@@ -19,6 +19,8 @@ struct Live {
     stage: Stage,
     window: Arc<Window>,
     last: Instant,
+    cursor_shown: bool,
+    ime_on: bool,
 }
 
 struct Shell {
@@ -26,17 +28,52 @@ struct Shell {
     app: App,
     failed: Option<anyhow::Error>,
     kiosk: bool,
+    mods: ModifiersState,
 }
 
-fn map_key(k: &WKey) -> Option<Key> {
+fn key_name(k: &WKey) -> KeyName {
     match k {
-        WKey::Named(NamedKey::ArrowUp) => Some(Key::Up),
-        WKey::Named(NamedKey::ArrowDown) => Some(Key::Down),
-        WKey::Named(NamedKey::ArrowLeft) => Some(Key::Left),
-        WKey::Named(NamedKey::ArrowRight) => Some(Key::Right),
-        WKey::Named(NamedKey::Enter) => Some(Key::Select),
-        WKey::Named(NamedKey::Escape) | WKey::Named(NamedKey::Backspace) => Some(Key::Back),
-        _ => None,
+        WKey::Named(n) => match n {
+            NamedKey::ArrowUp => KeyName::Up,
+            NamedKey::ArrowDown => KeyName::Down,
+            NamedKey::ArrowLeft => KeyName::Left,
+            NamedKey::ArrowRight => KeyName::Right,
+            NamedKey::Enter => KeyName::Enter,
+            NamedKey::Space => KeyName::Space,
+            NamedKey::Escape => KeyName::Escape,
+            NamedKey::Backspace => KeyName::Backspace,
+            NamedKey::Delete => KeyName::Delete,
+            NamedKey::Tab => KeyName::Tab,
+            NamedKey::Home => KeyName::Home,
+            NamedKey::End => KeyName::End,
+            NamedKey::PageUp => KeyName::PageUp,
+            NamedKey::PageDown => KeyName::PageDown,
+            NamedKey::F11 => KeyName::F11,
+            _ => KeyName::Other,
+        },
+        WKey::Character(s) => {
+            let mut it = s.chars();
+            match (it.next(), it.next()) {
+                (Some(c), None) => KeyName::Char(c.to_lowercase().next().unwrap_or(c)),
+                _ => KeyName::Other,
+            }
+        }
+        _ => KeyName::Other,
+    }
+}
+
+fn mods_of(m: ModifiersState) -> Mods {
+    Mods {
+        shift: m.shift_key(),
+        ctrl: m.control_key(),
+        alt: m.alt_key(),
+    }
+}
+
+fn point(p: PhysicalPosition<f64>) -> Point {
+    Point {
+        x: p.x as f32,
+        y: p.y as f32,
     }
 }
 
@@ -49,11 +86,8 @@ impl Shell {
             attrs = attrs.with_fullscreen(Some(Fullscreen::Borderless(None)));
         }
         let window = Arc::new(event_loop.create_window(attrs)?);
-        if self.kiosk {
-            window.set_cursor_visible(false);
-        } else {
-            window.set_cursor(CursorIcon::Default);
-        }
+        window.set_cursor_visible(!self.kiosk);
+        window.set_ime_purpose(ImePurpose::Normal);
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let surface = instance.create_surface(window.clone())?;
         let gpu = Arc::new(Gpu::with_instance(instance, Some(&surface))?);
@@ -72,6 +106,8 @@ impl Shell {
             stage,
             window,
             last: Instant::now(),
+            cursor_shown: !self.kiosk,
+            ime_on: false,
         });
         Ok(())
     }
@@ -98,6 +134,59 @@ impl ApplicationHandler for Shell {
                     .configure(&live.stage.r.gpu.device, &live.config);
                 live.window.request_redraw();
             }
+            WindowEvent::ModifiersChanged(m) => self.mods = m.state(),
+            WindowEvent::CursorMoved { position, .. } => {
+                self.app.input(Event::PointerMoved(point(position)));
+            }
+            WindowEvent::CursorLeft { .. } => self.app.input(Event::PointerLeft),
+            WindowEvent::MouseInput { state, button, .. } => {
+                let b = match button {
+                    MouseButton::Left => Button::Left,
+                    MouseButton::Right => Button::Right,
+                    MouseButton::Middle => Button::Middle,
+                    MouseButton::Back => Button::Back,
+                    MouseButton::Forward => Button::Forward,
+                    MouseButton::Other(_) => return,
+                };
+                self.app.input(Event::PointerButton {
+                    button: b,
+                    down: state == ElementState::Pressed,
+                });
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let (dx, dy, lines) = match delta {
+                    MouseScrollDelta::LineDelta(x, y) => (x, y, true),
+                    MouseScrollDelta::PixelDelta(p) => (p.x as f32, p.y as f32, false),
+                };
+                self.app.input(Event::Wheel {
+                    dx,
+                    dy,
+                    lines,
+                    mods: mods_of(self.mods),
+                });
+            }
+            WindowEvent::Touch(t) => {
+                let phase = match t.phase {
+                    winit::event::TouchPhase::Started => TouchPhase::Started,
+                    winit::event::TouchPhase::Moved => TouchPhase::Moved,
+                    winit::event::TouchPhase::Ended => TouchPhase::Ended,
+                    winit::event::TouchPhase::Cancelled => TouchPhase::Cancelled,
+                };
+                self.app.input(Event::Touch {
+                    id: t.id,
+                    phase,
+                    at: point(t.location),
+                });
+            }
+            WindowEvent::Ime(ime) => match ime {
+                winit::event::Ime::Preedit(text, cursor) => {
+                    self.app.input(Event::Ime(Ime::Preedit { text, cursor }));
+                }
+                winit::event::Ime::Commit(text) => {
+                    self.app.input(Event::Ime(Ime::Commit(text)));
+                }
+                _ => {}
+            },
             WindowEvent::KeyboardInput { event, .. } => {
                 let down = event.state == ElementState::Pressed;
                 if std::env::var("TVBENCH_TRACE").is_ok() {
@@ -106,29 +195,28 @@ impl ApplicationHandler for Shell {
                         event.logical_key, down, event.repeat, event.text
                     );
                 }
-                if down && self.app.in_search() {
-                    if let WKey::Named(NamedKey::Backspace) = &event.logical_key {
-                        self.app.backspace();
-                        return;
-                    }
-                    if let Some(t) = &event.text
-                        && t.chars().all(|c| {
-                            c.is_ascii_alphanumeric()
-                                || c == ' '
-                                || (self.app.in_setup() && c.is_ascii_graphic())
-                        })
-                        && !t.is_empty()
-                    {
-                        self.app.type_text(t);
-                        return;
-                    }
-                }
-                if let Some(k) = map_key(&event.logical_key) {
-                    if down {
-                        self.app.key_down(k);
-                    } else {
-                        self.app.key_up(k);
-                    }
+                let key = key_name(&event.logical_key);
+                self.app.input(Event::Key {
+                    key,
+                    down,
+                    mods: mods_of(self.mods),
+                    repeat: event.repeat,
+                });
+                let ctrl_or_alt = self.mods.control_key() || self.mods.alt_key();
+                if down
+                    && !ctrl_or_alt
+                    && let Some(t) = &event.text
+                    && !t.is_empty()
+                    && !matches!(
+                        key,
+                        KeyName::Enter
+                            | KeyName::Escape
+                            | KeyName::Backspace
+                            | KeyName::Tab
+                            | KeyName::Delete
+                    )
+                {
+                    self.app.input(Event::Text(t.to_string()));
                 }
                 live.window.request_redraw();
             }
@@ -137,6 +225,27 @@ impl ApplicationHandler for Shell {
                 let dt = now.duration_since(live.last).as_secs_f32().min(0.1);
                 live.last = now;
                 self.app.step(dt);
+                let want_cursor = self.app.cursor_visible();
+                if want_cursor != live.cursor_shown && !self.kiosk {
+                    live.window.set_cursor_visible(want_cursor);
+                    live.cursor_shown = want_cursor;
+                }
+                let want_ime = self.app.ime_wanted();
+                if want_ime != live.ime_on {
+                    live.window.set_ime_allowed(want_ime);
+                    live.ime_on = want_ime;
+                }
+                if want_ime && let Some(r) = self.app.ime_area() {
+                    live.window.set_ime_cursor_area(
+                        PhysicalPosition::new(r.x as f64, r.y as f64),
+                        PhysicalSize::new(r.w.max(1.0) as f64, r.h.max(1.0) as f64),
+                    );
+                }
+                if self.app.take_fullscreen_toggle() {
+                    let on = live.window.fullscreen().is_some();
+                    live.window
+                        .set_fullscreen((!on).then_some(Fullscreen::Borderless(None)));
+                }
                 let frame = match live.surface.get_current_texture() {
                     wgpu::CurrentSurfaceTexture::Success(f)
                     | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
@@ -182,9 +291,14 @@ pub fn run() -> Result<()> {
     event_loop.set_control_flow(ControlFlow::Poll);
     let mut shell = Shell {
         live: None,
-        app: App::from_config(),
+        app: {
+            let mut a = App::from_config();
+            a.use_system_clipboard();
+            a
+        },
         failed: None,
         kiosk: std::env::var("TVBENCH_KIOSK").is_ok(),
+        mods: ModifiersState::empty(),
     };
     event_loop.run_app(&mut shell)?;
     match shell.failed {
