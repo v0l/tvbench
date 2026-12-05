@@ -18,6 +18,7 @@ pub struct Demo {
     id: String,
     items: Vec<MediaItem>,
     state: Mutex<State>,
+    session_log: Option<std::sync::Arc<Mutex<Vec<String>>>>,
 }
 
 const MOVIES: &[(&str, u16, u32, &str, &str, &str)] = &[
@@ -268,9 +269,23 @@ impl Demo {
                 watched: HashMap::new(),
                 favourite: HashMap::new(),
             }),
+            session_log: None,
         };
         demo.rename(id);
         demo
+    }
+
+    pub fn with_session_log(mut self, log: std::sync::Arc<Mutex<Vec<String>>>) -> Self {
+        self.session_log = Some(log);
+        self
+    }
+
+    fn log_session(&self, what: &str, id: &MediaId, secs: f64) {
+        if let Some(l) = &self.session_log {
+            l.lock()
+                .unwrap()
+                .push(format!("{what} {} {}", id.id, secs as u32));
+        }
     }
 
     fn rename(&mut self, id: &str) {
@@ -655,10 +670,11 @@ impl crate::playback::PlaySession for Demo {
         &self,
         ctx: &Ctx,
         id: &MediaId,
-        _state: crate::playback::SessionState,
+        state: crate::playback::SessionState,
     ) -> ProviderResult<()> {
         ctx.cancel.check()?;
         self.lookup(id)?;
+        self.log_session("started", id, state.position_secs);
         Ok(())
     }
 
@@ -670,6 +686,7 @@ impl crate::playback::PlaySession for Demo {
     ) -> ProviderResult<()> {
         ctx.cancel.check()?;
         self.lookup(id)?;
+        self.log_session("progressed", id, state.position_secs);
         self.state
             .lock()
             .unwrap()
@@ -684,7 +701,15 @@ impl crate::playback::PlaySession for Demo {
         id: &MediaId,
         state: crate::playback::SessionState,
     ) -> ProviderResult<()> {
-        self.progressed(ctx, id, state).await
+        ctx.cancel.check()?;
+        self.lookup(id)?;
+        self.log_session("stopped", id, state.position_secs);
+        self.state
+            .lock()
+            .unwrap()
+            .resume
+            .insert(id.id.clone(), state.position_secs as u32);
+        Ok(())
     }
 }
 

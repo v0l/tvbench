@@ -1,6 +1,9 @@
-use tv_core::media::{MediaId, MediaItem, Stream};
+use std::time::{Duration, Instant};
 
-use crate::data::Data;
+use tv_core::media::{MediaId, MediaItem, Stream};
+use tv_core::playback::{QualityOptions, Segment, SegmentKind, StreamInfo, Trickplay, segment_at};
+
+use crate::data::{Data, Extras, SessionPhase};
 use crate::jobs::Job;
 use crate::player::{Player, PlayerEvent, Track};
 
@@ -11,6 +14,15 @@ pub enum Phase {
     Playing,
     Paused,
     Failed(String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Flow {
+    Smooth,
+    Buffering(i32),
+    Stalled,
+    Switching,
+    Recovering(u32),
 }
 
 #[derive(Clone, Debug)]
@@ -27,18 +39,46 @@ pub struct Session {
     pub selected_variant: Option<u32>,
     pub buffering: i32,
     pub last_report: f64,
+    pub flow: Flow,
+    pub quality: Option<QualityOptions>,
+    pub segments: Vec<Segment>,
+    pub trickplay: Option<Trickplay>,
+    pub next: Option<MediaItem>,
+    pub countdown: Option<f64>,
+    pub stream_info: Option<StreamInfo>,
 }
 
 type StartJob = Job<Result<(MediaItem, Stream), String>>;
+type SwitchJob = Job<Result<(Stream, StreamInfo), String>>;
+
+struct Switch {
+    job: SwitchJob,
+    option: String,
+    resume_at: u32,
+}
 
 pub struct Playback {
     pub player: Box<dyn Player>,
     pub fake: Option<std::sync::Arc<std::sync::Mutex<crate::player::FakePlayer>>>,
     pub session: Option<Session>,
     pub report_every_secs: f64,
+    pub stall_after_secs: f64,
+    pub countdown_secs: f64,
+    pub max_retries: u32,
+    pub autoplay: bool,
     pending: Option<StartJob>,
+    extras: Option<Job<Extras>>,
+    switch: Option<Switch>,
     started: bool,
     failure: Option<String>,
+    url: Option<String>,
+    first_frame: bool,
+    has_played: bool,
+    retries: u32,
+    buffering_since: Option<Instant>,
+    last_tick: Option<Instant>,
+    autoplay_ready: Option<MediaId>,
+    countdown_cancelled: bool,
 }
 
 pub const FINISHED_FRACTION: f64 = 0.92;
@@ -54,9 +94,23 @@ impl Playback {
             fake: None,
             session: None,
             report_every_secs: 10.0,
+            stall_after_secs: 8.0,
+            countdown_secs: 10.0,
+            max_retries: 3,
+            autoplay: true,
             pending: None,
+            extras: None,
+            switch: None,
             started: false,
             failure: None,
+            url: None,
+            first_frame: false,
+            has_played: false,
+            retries: 0,
+            buffering_since: None,
+            last_tick: None,
+            autoplay_ready: None,
+            countdown_cancelled: false,
         }
     }
 
@@ -85,10 +139,26 @@ impl Playback {
         self.pending.is_some()
     }
 
+    pub fn is_switching(&self) -> bool {
+        self.switch.is_some()
+    }
+
+    pub fn extras_pending(&self) -> bool {
+        self.extras.is_some()
+    }
+
     pub fn play(&mut self, data: &Data, id: &MediaId) {
         self.stop(data);
         self.failure = None;
         self.started = false;
+        self.url = None;
+        self.first_frame = false;
+        self.has_played = false;
+        self.retries = 0;
+        self.buffering_since = None;
+        self.last_tick = None;
+        self.autoplay_ready = None;
+        self.countdown_cancelled = false;
         self.session = Some(Session {
             id: id.clone(),
             title: String::new(),
@@ -102,8 +172,16 @@ impl Playback {
             selected_variant: None,
             buffering: 100,
             last_report: 0.0,
+            flow: Flow::Smooth,
+            quality: None,
+            segments: Vec::new(),
+            trickplay: None,
+            next: None,
+            countdown: None,
+            stream_info: None,
         });
         self.pending = Some(data.play_job(id.clone()));
+        self.extras = Some(data.extras_job(id.clone()));
     }
 
     pub fn take_failure(&mut self) -> Option<String> {
@@ -111,10 +189,16 @@ impl Playback {
         if f.is_some() {
             self.session = None;
             self.pending = None;
+            self.extras = None;
+            self.switch = None;
             self.started = false;
             self.player.stop();
         }
         f
+    }
+
+    pub fn take_autoplay(&mut self) -> Option<MediaId> {
+        self.autoplay_ready.take()
     }
 
     fn fail(&mut self, e: String) {
@@ -124,7 +208,7 @@ impl Playback {
         self.failure = Some(e);
     }
 
-    fn resolved(&mut self, item: MediaItem, stream: Stream) {
+    fn resolved(&mut self, data: &Data, item: MediaItem, stream: Stream) {
         let start = stream.resume_secs;
         let Some(s) = self.session.as_mut() else {
             return;
@@ -133,18 +217,159 @@ impl Playback {
         s.duration = item.runtime_secs.unwrap_or(0) as f64;
         s.position = start as f64;
         s.last_report = start as f64;
+        let id = s.id.clone();
+        self.url = Some(stream.url.clone());
         match self.player.start(&stream.url, start) {
-            Ok(()) => self.started = true,
+            Ok(()) => {
+                self.started = true;
+                data.session_event(&id, SessionPhase::Started, start as f64, false);
+            }
             Err(e) => self.fail(e),
         }
     }
 
+    pub fn choose_quality(&mut self, data: &Data, option: &str) -> bool {
+        let Some(s) = self.session.as_ref() else {
+            return false;
+        };
+        let known = s
+            .quality
+            .as_ref()
+            .is_some_and(|q| q.options.iter().any(|o| o.id == option));
+        if !known || self.switch.is_some() {
+            return false;
+        }
+        let resume_at = s.position as u32;
+        self.switch = Some(Switch {
+            job: data.stream_with_job(s.id.clone(), option.to_string(), resume_at),
+            option: option.to_string(),
+            resume_at,
+        });
+        true
+    }
+
+    pub fn retry(&mut self, data: &Data) -> bool {
+        let stalled = self
+            .session
+            .as_ref()
+            .is_some_and(|s| s.flow == Flow::Stalled);
+        if !stalled {
+            return false;
+        }
+        self.restart_here(data)
+    }
+
+    fn restart_here(&mut self, data: &Data) -> bool {
+        let (Some(url), Some(s)) = (self.url.clone(), self.session.as_mut()) else {
+            return false;
+        };
+        self.retries += 1;
+        let at = s.position as u32;
+        s.flow = Flow::Recovering(self.retries);
+        self.buffering_since = None;
+        let id = s.id.clone();
+        match self.player.start(&url, at) {
+            Ok(()) => {
+                self.first_frame = false;
+                data.session_event(&id, SessionPhase::Progress, at as f64, false);
+                true
+            }
+            Err(e) => {
+                self.fail(e);
+                false
+            }
+        }
+    }
+
+    pub fn skip_target(&self) -> Option<Segment> {
+        let s = self.session.as_ref()?;
+        segment_at(&s.segments, SegmentKind::Intro, s.position)
+            .or_else(|| segment_at(&s.segments, SegmentKind::Recap, s.position))
+    }
+
+    pub fn skip(&mut self, _data: &Data) -> bool {
+        let Some(seg) = self.skip_target() else {
+            return false;
+        };
+        self.player.seek_to(seg.end_secs);
+        if let Some(s) = self.session.as_mut() {
+            s.position = seg.end_secs;
+        }
+        true
+    }
+
+    pub fn cancel_next(&mut self) {
+        self.countdown_cancelled = true;
+        if let Some(s) = self.session.as_mut() {
+            s.countdown = None;
+        }
+    }
+
+    pub fn play_next(&mut self, data: &Data) -> bool {
+        let Some(next) = self.session.as_ref().and_then(|s| s.next.clone()) else {
+            return false;
+        };
+        self.play(data, &next.id);
+        true
+    }
+
     pub fn tick(&mut self, data: &Data) -> bool {
+        self.tick_at(data, Instant::now())
+    }
+
+    fn apply_extras(&mut self, extras: Extras) {
+        let Some(s) = self.session.as_mut() else {
+            return;
+        };
+        s.quality = extras.quality;
+        if let Some(q) = &s.quality {
+            s.stream_info = Some(q.current.clone());
+        }
+        s.segments = extras.segments;
+        s.trickplay = extras.trickplay;
+        s.next = extras.next;
+    }
+
+    fn poll_switch(&mut self, data: &Data) {
+        let Some(sw) = self.switch.as_mut() else {
+            return;
+        };
+        match sw.job.poll() {
+            Some(Ok((stream, info))) => {
+                let (option, resume_at) = (sw.option.clone(), sw.resume_at);
+                self.switch = None;
+                let Some(s) = self.session.as_mut() else {
+                    return;
+                };
+                self.url = Some(stream.url.clone());
+                match self.player.start(&stream.url, resume_at) {
+                    Ok(()) => {
+                        self.first_frame = false;
+                        s.position = resume_at as f64;
+                        s.flow = Flow::Switching;
+                        s.stream_info = Some(info.clone());
+                        if let Some(q) = s.quality.as_mut() {
+                            q.selected = option;
+                            q.current = info;
+                        }
+                        let id = s.id.clone();
+                        data.session_event(&id, SessionPhase::Progress, resume_at as f64, false);
+                    }
+                    Err(e) => self.fail(e),
+                }
+            }
+            Some(Err(_)) => self.switch = None,
+            None if !sw.job.is_pending() => self.switch = None,
+            None => {}
+        }
+    }
+
+    pub fn tick_at(&mut self, data: &Data, now: Instant) -> bool {
         if let Some(job) = &mut self.pending {
             match job.poll() {
                 Some(Ok((item, stream))) => {
                     self.pending = None;
-                    self.resolved(item, stream);
+                    self.resolved(data, item, stream);
                 }
                 Some(Err(e)) => {
                     self.pending = None;
@@ -157,9 +382,25 @@ impl Playback {
                 None => {}
             }
         }
+        if let Some(job) = &mut self.extras {
+            match job.poll() {
+                Some(extras) => {
+                    self.extras = None;
+                    self.apply_extras(extras);
+                }
+                None if !job.is_pending() => self.extras = None,
+                None => {}
+            }
+        }
+        self.poll_switch(data);
         if !self.started {
             return false;
         }
+        let dt = self
+            .last_tick
+            .map(|t| now.saturating_duration_since(t))
+            .unwrap_or(Duration::ZERO);
+        self.last_tick = Some(now);
         let events = self.player.poll();
         let mut ended = None;
         let mut failed = None;
@@ -173,6 +414,17 @@ impl Playback {
                         s.position = p;
                         if s.phase == Phase::Starting {
                             s.phase = Phase::Playing;
+                        }
+                        if matches!(
+                            s.flow,
+                            Flow::Switching | Flow::Recovering(_) | Flow::Stalled
+                        ) {
+                            s.flow = Flow::Smooth;
+                        }
+                        self.first_frame = true;
+                        self.has_played = true;
+                        if s.flow == Flow::Smooth {
+                            self.retries = 0;
                         }
                     }
                     PlayerEvent::Duration(d) => s.duration = d,
@@ -188,7 +440,22 @@ impl Playback {
                         s.variants = v;
                         s.selected_variant = selected;
                     }
-                    PlayerEvent::Buffering(p) => s.buffering = p,
+                    PlayerEvent::Buffering(p) => {
+                        s.buffering = p;
+                        if p >= 100 {
+                            self.buffering_since = None;
+                            if matches!(s.flow, Flow::Buffering(_) | Flow::Stalled) {
+                                s.flow = Flow::Smooth;
+                            }
+                        } else if !matches!(s.flow, Flow::Switching | Flow::Recovering(_)) {
+                            if self.buffering_since.is_none() {
+                                self.buffering_since = Some(now);
+                            }
+                            if s.flow != Flow::Stalled {
+                                s.flow = Flow::Buffering(p);
+                            }
+                        }
+                    }
                     PlayerEvent::Ended { finished } => ended = Some(finished),
                     PlayerEvent::Exited => {
                         if ended.is_none() {
@@ -198,15 +465,45 @@ impl Playback {
                     PlayerEvent::Failed(e) => failed = Some(e),
                 }
             }
+            if let (Some(since), Flow::Buffering(_)) = (self.buffering_since, s.flow)
+                && now.saturating_duration_since(since).as_secs_f64() >= self.stall_after_secs
+            {
+                s.flow = Flow::Stalled;
+            }
             if ended.is_none()
                 && failed.is_none()
                 && (s.position - s.last_report).abs() >= self.report_every_secs
             {
                 s.last_report = s.position;
-                data.report(&s.id, s.position as u32, false);
+                let (id, pos, paused) = (s.id.clone(), s.position, s.phase == Phase::Paused);
+                data.session_event(&id, SessionPhase::Progress, pos, paused);
+                data.report(&id, pos as u32, false);
+            }
+            let in_credits = s.next.is_some()
+                && (segment_at(&s.segments, SegmentKind::Credits, s.position).is_some()
+                    || (s.duration > 0.0 && s.duration - s.position <= self.countdown_secs * 1.5));
+            if !in_credits || self.countdown_cancelled {
+                s.countdown = None;
+            } else if self.autoplay {
+                let left = match s.countdown {
+                    None => self.countdown_secs,
+                    Some(l) if s.phase == Phase::Paused => l,
+                    Some(l) => l - dt.as_secs_f64(),
+                };
+                s.countdown = Some(left.max(0.0));
+                if left <= 0.0
+                    && let Some(n) = &s.next
+                {
+                    self.autoplay_ready = Some(n.id.clone());
+                }
             }
         }
         if let Some(e) = failed {
+            let retryable =
+                self.has_played && self.retries < self.max_retries && self.url.is_some();
+            if retryable && self.restart_here(data) {
+                return false;
+            }
             self.fail(e);
             return false;
         }
@@ -214,6 +511,7 @@ impl Playback {
             let s = self.session.take().unwrap();
             self.started = false;
             let finished = should_mark_finished(s.position, s.duration, reached_end);
+            data.session_event(&s.id, SessionPhase::Stopped, s.position, false);
             data.report(&s.id, s.position as u32, finished);
             return true;
         }
@@ -222,11 +520,14 @@ impl Playback {
 
     pub fn stop(&mut self, data: &Data) {
         self.pending = None;
+        self.extras = None;
+        self.switch = None;
         let started = std::mem::replace(&mut self.started, false);
         if let Some(s) = self.session.take() {
             self.player.stop();
             if started {
                 let finished = should_mark_finished(s.position, s.duration, false);
+                data.session_event(&s.id, SessionPhase::Stopped, s.position, false);
                 data.report(&s.id, s.position as u32, finished);
             }
         }
@@ -276,6 +577,312 @@ mod tests {
             std::thread::sleep(Duration::from_millis(2));
         }
         pb.tick(d);
+    }
+
+    fn wait_extras(pb: &mut Playback, d: &Data) {
+        let t = Instant::now();
+        while pb.extras_pending() && t.elapsed() < Duration::from_secs(5) {
+            pb.tick(d);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        pb.tick(d);
+    }
+
+    fn wait_switch(pb: &mut Playback, d: &Data) {
+        let t = Instant::now();
+        while pb.is_switching() && t.elapsed() < Duration::from_secs(5) {
+            pb.tick(d);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        pb.tick(d);
+    }
+
+    fn started(pb: &Playback) -> Vec<(String, u32)> {
+        pb.fake.as_ref().unwrap().lock().unwrap().started.clone()
+    }
+
+    fn playing(id: &str) -> (Playback, Data) {
+        let d = data();
+        let mut pb = Playback::with_fake();
+        pb.play(&d, &MediaId::new("demo", id));
+        until_started(&mut pb, &d);
+        wait_extras(&mut pb, &d);
+        (pb, d)
+    }
+
+    #[test]
+    fn quality_options_and_current_stream_info_load_after_start() {
+        let (pb, _d) = playing("movie-1");
+        let q = pb.session.as_ref().unwrap().quality.as_ref().unwrap();
+        let ids: Vec<_> = q.options.iter().map(|o| o.id.as_str()).collect();
+        assert_eq!(ids, ["direct", "1080", "480"]);
+        assert_eq!(q.selected, "direct");
+        assert_eq!(q.current.height, Some(1080));
+    }
+
+    #[test]
+    fn choosing_a_quality_restarts_the_stream_at_the_same_position() {
+        let (mut pb, d) = playing("movie-1");
+        pb.push_event(PlayerEvent::Position(1000.0));
+        pb.tick(&d);
+        assert!(pb.choose_quality(&d, "480"));
+        assert!(pb.is_switching());
+        wait_switch(&mut pb, &d);
+        let starts = started(&pb);
+        assert_eq!(starts.len(), 2);
+        assert!(starts[1].0.ends_with("q=480"), "{}", starts[1].0);
+        assert_eq!(starts[1].1, 1000);
+        let s = pb.session.as_ref().unwrap();
+        assert_eq!(s.position, 1000.0);
+        let q = s.quality.as_ref().unwrap();
+        assert_eq!(q.selected, "480");
+        assert_eq!(q.current.height, Some(480));
+        assert_eq!(s.flow, Flow::Switching);
+        pb.push_event(PlayerEvent::Position(1001.0));
+        pb.tick(&d);
+        assert_eq!(pb.session.as_ref().unwrap().flow, Flow::Smooth);
+    }
+
+    #[test]
+    fn choosing_an_unknown_quality_changes_nothing() {
+        let (mut pb, d) = playing("movie-1");
+        assert!(!pb.choose_quality(&d, "bogus"));
+        assert!(!pb.is_switching());
+        assert_eq!(started(&pb).len(), 1);
+    }
+
+    #[test]
+    fn a_network_drop_resumes_at_the_same_position() {
+        let (mut pb, d) = playing("movie-1");
+        pb.push_event(PlayerEvent::Position(500.0));
+        pb.push_event(PlayerEvent::Failed("network error".into()));
+        pb.tick(&d);
+        let starts = started(&pb);
+        assert_eq!(starts.len(), 2);
+        assert_eq!(starts[1].0, starts[0].0);
+        assert_eq!(starts[1].1, 500);
+        let s = pb.session.as_ref().unwrap();
+        assert_eq!(s.flow, Flow::Recovering(1));
+        assert!(pb.take_failure().is_none());
+        pb.push_event(PlayerEvent::Position(503.0));
+        pb.tick(&d);
+        assert_eq!(pb.session.as_ref().unwrap().flow, Flow::Smooth);
+    }
+
+    #[test]
+    fn repeated_drops_without_progress_give_up() {
+        let (mut pb, d) = playing("movie-1");
+        pb.push_event(PlayerEvent::Position(500.0));
+        pb.tick(&d);
+        for _ in 0..pb.max_retries {
+            pb.push_event(PlayerEvent::Failed("network error".into()));
+            pb.tick(&d);
+            assert!(pb.take_failure().is_none());
+        }
+        pb.push_event(PlayerEvent::Failed("network error".into()));
+        pb.tick(&d);
+        assert_eq!(pb.take_failure().as_deref(), Some("network error"));
+    }
+
+    #[test]
+    fn progress_between_drops_resets_the_retry_budget() {
+        let (mut pb, d) = playing("movie-1");
+        pb.push_event(PlayerEvent::Position(500.0));
+        pb.tick(&d);
+        for round in 0..(pb.max_retries * 2) {
+            pb.push_event(PlayerEvent::Failed("network error".into()));
+            pb.tick(&d);
+            pb.push_event(PlayerEvent::Position(510.0 + round as f64 * 10.0));
+            pb.tick(&d);
+            assert!(pb.take_failure().is_none(), "round {round}");
+        }
+    }
+
+    #[test]
+    fn a_failure_before_the_first_frame_is_not_retried() {
+        let (mut pb, d) = playing("movie-2");
+        pb.push_event(PlayerEvent::Failed("no such file".into()));
+        pb.tick(&d);
+        assert_eq!(pb.take_failure().as_deref(), Some("no such file"));
+        assert_eq!(started(&pb).len(), 1);
+    }
+
+    #[test]
+    fn slow_buffering_becomes_stalled_and_retry_restarts_at_the_position() {
+        let (mut pb, d) = playing("movie-1");
+        pb.push_event(PlayerEvent::Position(700.0));
+        pb.tick(&d);
+        let t0 = Instant::now();
+        pb.push_event(PlayerEvent::Buffering(20));
+        pb.tick_at(&d, t0);
+        assert_eq!(pb.session.as_ref().unwrap().flow, Flow::Buffering(20));
+        pb.tick_at(&d, t0 + Duration::from_secs_f64(pb.stall_after_secs - 1.0));
+        assert_eq!(pb.session.as_ref().unwrap().flow, Flow::Buffering(20));
+        pb.tick_at(&d, t0 + Duration::from_secs_f64(pb.stall_after_secs + 1.0));
+        assert_eq!(pb.session.as_ref().unwrap().flow, Flow::Stalled);
+        assert!(pb.retry(&d));
+        let starts = started(&pb);
+        assert_eq!(starts.len(), 2);
+        assert_eq!(starts[1].1, 700);
+        assert_eq!(pb.session.as_ref().unwrap().flow, Flow::Recovering(1));
+    }
+
+    #[test]
+    fn buffering_that_completes_never_stalls() {
+        let (mut pb, d) = playing("movie-1");
+        let t0 = Instant::now();
+        pb.push_event(PlayerEvent::Buffering(30));
+        pb.tick_at(&d, t0);
+        pb.push_event(PlayerEvent::Buffering(100));
+        pb.tick_at(&d, t0 + Duration::from_secs(2));
+        pb.tick_at(&d, t0 + Duration::from_secs(60));
+        assert_eq!(pb.session.as_ref().unwrap().flow, Flow::Smooth);
+        assert!(!pb.retry(&d));
+    }
+
+    #[test]
+    fn skip_intro_is_offered_only_inside_the_intro_and_seeks_to_its_end() {
+        let (mut pb, d) = playing("movie-1");
+        pb.push_event(PlayerEvent::Position(10.0));
+        pb.tick(&d);
+        assert!(pb.skip_target().is_none());
+        pb.push_event(PlayerEvent::Position(40.0));
+        pb.tick(&d);
+        let seg = pb.skip_target().expect("intro is offered at 40 s");
+        assert_eq!(seg.kind, tv_core::playback::SegmentKind::Intro);
+        assert!(pb.skip(&d));
+        let actions = pb.fake.as_ref().unwrap().lock().unwrap().actions.clone();
+        assert_eq!(actions.last().unwrap(), "seek_to 90");
+        pb.push_event(PlayerEvent::Position(91.0));
+        pb.tick(&d);
+        assert!(pb.skip_target().is_none());
+        assert!(!pb.skip(&d));
+    }
+
+    #[test]
+    fn a_countdown_to_the_next_episode_starts_in_the_credits_and_autoplays() {
+        let (mut pb, d) = playing("show-1-s1e1");
+        let next = pb
+            .session
+            .as_ref()
+            .unwrap()
+            .next
+            .clone()
+            .expect("next episode");
+        assert_eq!(next.id, MediaId::new("demo", "show-1-s1e2"));
+        pb.push_event(PlayerEvent::Position(100.0));
+        pb.tick(&d);
+        assert!(pb.session.as_ref().unwrap().countdown.is_none());
+        let t0 = Instant::now();
+        pb.push_event(PlayerEvent::Position(2590.0));
+        pb.tick_at(&d, t0);
+        let left = pb.session.as_ref().unwrap().countdown.unwrap();
+        assert!((left - pb.countdown_secs).abs() < 0.01, "{left}");
+        pb.tick_at(&d, t0 + Duration::from_secs(4));
+        let left = pb.session.as_ref().unwrap().countdown.unwrap();
+        assert!((left - (pb.countdown_secs - 4.0)).abs() < 0.01, "{left}");
+        assert!(pb.take_autoplay().is_none());
+        pb.tick_at(&d, t0 + Duration::from_secs_f64(pb.countdown_secs + 1.0));
+        assert_eq!(pb.take_autoplay(), Some(next.id));
+        assert!(pb.take_autoplay().is_none());
+    }
+
+    #[test]
+    fn the_countdown_freezes_while_paused_and_cancel_stops_autoplay() {
+        let (mut pb, d) = playing("show-1-s1e1");
+        let t0 = Instant::now();
+        pb.push_event(PlayerEvent::Position(2590.0));
+        pb.tick_at(&d, t0);
+        pb.push_event(PlayerEvent::Paused(true));
+        pb.tick_at(&d, t0 + Duration::from_secs(5));
+        pb.tick_at(&d, t0 + Duration::from_secs(30));
+        let left = pb.session.as_ref().unwrap().countdown.unwrap();
+        assert!((left - pb.countdown_secs).abs() < 0.01, "{left}");
+        pb.push_event(PlayerEvent::Paused(false));
+        pb.tick_at(&d, t0 + Duration::from_secs(31));
+        pb.cancel_next();
+        assert!(pb.session.as_ref().unwrap().countdown.is_none());
+        pb.tick_at(&d, t0 + Duration::from_secs(100));
+        assert!(pb.take_autoplay().is_none());
+        assert!(pb.session.as_ref().unwrap().countdown.is_none());
+    }
+
+    #[test]
+    fn with_autoplay_off_the_next_episode_waits_for_the_user() {
+        let (mut pb, d) = playing("show-1-s1e1");
+        pb.autoplay = false;
+        let t0 = Instant::now();
+        pb.push_event(PlayerEvent::Position(2590.0));
+        pb.tick_at(&d, t0);
+        pb.tick_at(&d, t0 + Duration::from_secs(60));
+        assert!(pb.take_autoplay().is_none());
+        assert!(pb.session.as_ref().unwrap().next.is_some());
+        assert!(pb.play_next(&d));
+        assert_eq!(
+            pb.session.as_ref().unwrap().id,
+            MediaId::new("demo", "show-1-s1e2")
+        );
+    }
+
+    #[test]
+    fn seeking_back_out_of_the_credits_clears_the_countdown() {
+        let (mut pb, d) = playing("show-1-s1e1");
+        let t0 = Instant::now();
+        pb.push_event(PlayerEvent::Position(2590.0));
+        pb.tick_at(&d, t0);
+        assert!(pb.session.as_ref().unwrap().countdown.is_some());
+        pb.push_event(PlayerEvent::Position(1200.0));
+        pb.tick_at(&d, t0 + Duration::from_secs(1));
+        assert!(pb.session.as_ref().unwrap().countdown.is_none());
+    }
+
+    #[test]
+    fn a_movie_has_no_next_episode() {
+        let (mut pb, d) = playing("movie-1");
+        assert!(pb.session.as_ref().unwrap().next.is_none());
+        pb.push_event(PlayerEvent::Position(550.0));
+        pb.tick(&d);
+        assert!(pb.session.as_ref().unwrap().countdown.is_none());
+    }
+
+    #[test]
+    fn play_start_progress_and_stop_are_reported_to_the_session_api() {
+        use std::sync::{Arc, Mutex};
+        let log = Arc::new(Mutex::new(Vec::<String>::new()));
+        let mut r = crate::data::base_registry();
+        let shared = log.clone();
+        r.register_type(
+            "demo",
+            Arc::new(move |c: &tv_core::registry::BuildContext<'_>| {
+                Ok(Arc::new(
+                    tv_core::demo::Demo::with_id(&c.entry.id).with_session_log(shared.clone()),
+                ) as Arc<dyn tv_core::provider::Provider>)
+            }),
+        );
+        let cfg = tv_core::registry::Config::parse(
+            "[[provider]]\nid='demo'\ntype='demo'\nname='Demo library'\n",
+        )
+        .unwrap();
+        r.build(&cfg, &tv_core::registry::MemoryCredentials::default());
+        let d = Data::new(r);
+        let mut pb = Playback::with_fake();
+        pb.play(&d, &MediaId::new("demo", "movie-2"));
+        until_started(&mut pb, &d);
+        pb.push_event(PlayerEvent::Position(5.0));
+        pb.tick(&d);
+        pb.push_event(PlayerEvent::Position(16.0));
+        pb.tick(&d);
+        pb.stop(&d);
+        d.reporter.flush();
+        let log = log.lock().unwrap().clone();
+        assert_eq!(
+            log,
+            [
+                "started movie-2 0",
+                "progressed movie-2 16",
+                "stopped movie-2 16"
+            ]
+        );
     }
 
     #[test]

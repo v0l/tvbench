@@ -2,7 +2,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tv_core::demo::Demo;
-use tv_core::media::{MediaId, MediaItem};
+use tv_core::media::{MediaId, MediaItem, MediaKind};
+use tv_core::playback::{
+    ChapterInfo, QualityOptions, Segment, SessionState, StreamInfo, TrackList, Trickplay,
+};
 use tv_core::provider::{Ctx, Details, Provider, ProviderError, ProviderResult};
 use tv_core::registry::{
     BadgedItem, Config, CredentialStore, MemoryCredentials, MergedRow, Registry,
@@ -59,6 +62,23 @@ pub struct HomeRow {
 }
 
 pub type RowJob = Job<RowState>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SessionPhase {
+    Started,
+    Progress,
+    Stopped,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Extras {
+    pub quality: Option<QualityOptions>,
+    pub segments: Vec<Segment>,
+    pub trickplay: Option<Trickplay>,
+    pub chapters: Vec<ChapterInfo>,
+    pub tracks: Option<TrackList>,
+    pub next: Option<MediaItem>,
+}
 
 #[derive(Clone)]
 pub struct Data {
@@ -172,6 +192,101 @@ impl Data {
                 .map(|p| pollster::block_on(p.health(&ctx)).is_ok())
                 .unwrap_or(false)
         })
+    }
+
+    pub fn extras_job(&self, id: MediaId) -> Job<Extras> {
+        let d = self.clone();
+        Job::spawn(self.timeout, move |ctx| d.extras_blocking(&ctx, &id))
+    }
+
+    pub fn extras_blocking(&self, ctx: &Ctx, id: &MediaId) -> Extras {
+        let mut out = Extras::default();
+        let Some(p) = self.registry.get(&id.provider) else {
+            return out;
+        };
+        if let Some(q) = p.quality() {
+            out.quality = pollster::block_on(q.quality(ctx, id)).ok();
+        }
+        if let Some(s) = p.segments() {
+            out.segments = pollster::block_on(s.segments(ctx, id)).unwrap_or_default();
+        }
+        if let Some(t) = p.trickplay() {
+            out.trickplay = pollster::block_on(t.trickplay(ctx, id)).ok().flatten();
+        }
+        if let Some(c) = p.chapters() {
+            out.chapters = pollster::block_on(c.chapters(ctx, id)).unwrap_or_default();
+        }
+        if let Some(t) = p.tracks() {
+            out.tracks = pollster::block_on(t.tracks(ctx, id)).ok();
+        }
+        if let Ok(d) = self.details_blocking(ctx, id) {
+            out.next = self.next_episode_blocking(ctx, &d.item);
+        }
+        out
+    }
+
+    pub fn next_episode_blocking(&self, ctx: &Ctx, item: &MediaItem) -> Option<MediaItem> {
+        if item.kind != MediaKind::Episode {
+            return None;
+        }
+        let season = item.parent.clone()?;
+        let season_details = self.details_blocking(ctx, &season).ok()?;
+        let kids = season_details.children;
+        let at = kids.iter().position(|k| k.id == item.id)?;
+        if let Some(n) = kids.get(at + 1) {
+            return Some(n.clone());
+        }
+        let show = season_details.item.parent?;
+        let seasons = self.details_blocking(ctx, &show).ok()?.children;
+        let si = seasons.iter().position(|s| s.id == season)?;
+        let next_season = seasons.get(si + 1)?;
+        self.details_blocking(ctx, &next_season.id)
+            .ok()?
+            .children
+            .into_iter()
+            .next()
+    }
+
+    pub fn stream_with_job(
+        &self,
+        id: MediaId,
+        option: String,
+        start_secs: u32,
+    ) -> Job<Result<(tv_core::media::Stream, StreamInfo), String>> {
+        let d = self.clone();
+        Job::spawn(self.timeout, move |ctx| {
+            let p = d
+                .registry
+                .get(&id.provider)
+                .ok_or_else(|| ProviderError::NotFound.to_string())?;
+            let q = p
+                .quality()
+                .ok_or_else(|| ProviderError::Unsupported.to_string())?;
+            pollster::block_on(q.stream_with(&ctx, &id, &option, start_secs))
+                .map_err(|e| e.to_string())
+        })
+    }
+
+    pub fn session_event(&self, id: &MediaId, phase: SessionPhase, secs: f64, paused: bool) {
+        let d = self.clone();
+        let id = id.clone();
+        self.reporter.run(move || {
+            let mut ctx = Ctx::new(0);
+            ctx.timeout = d.timeout;
+            let Some(p) = d.registry.get(&id.provider) else {
+                return;
+            };
+            let Some(s) = p.play_session() else { return };
+            let state = SessionState {
+                position_secs: secs,
+                paused,
+            };
+            let _ = match phase {
+                SessionPhase::Started => pollster::block_on(s.started(&ctx, &id, state)),
+                SessionPhase::Progress => pollster::block_on(s.progressed(&ctx, &id, state)),
+                SessionPhase::Stopped => pollster::block_on(s.stopped(&ctx, &id, state)),
+            };
+        });
     }
 
     pub fn play_job(
