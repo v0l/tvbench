@@ -1,0 +1,666 @@
+use tv_core::focus::Key;
+use tv_core::playback::{PlayMethod, QualityOption};
+
+use crate::overlay::{Action, Chip, Context, Focus, Menu, Overlay};
+use crate::overlay_view::{Fade, MenuItem, Subtitle};
+use crate::playback::{Phase, Playback, Session};
+use crate::player::{Aspect, Track};
+
+pub const SPEEDS: [f32; 6] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Prefs {
+    pub hide_after: f32,
+    pub subtitle_size: f32,
+    pub subtitle_background: bool,
+    pub subtitle_lines_from_bottom: f32,
+    pub subtitle_delay: f64,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Prefs {
+            hide_after: 5.0,
+            subtitle_size: 44.0,
+            subtitle_background: true,
+            subtitle_lines_from_bottom: 0.0,
+            subtitle_delay: 0.0,
+        }
+    }
+}
+
+pub struct Controls {
+    pub overlay: Overlay,
+    pub fade: Fade,
+    pub prefs: Prefs,
+    pub volume: u32,
+    pub muted: bool,
+    pub speed: f32,
+    pub aspect: Aspect,
+    pub subtitle_track: Option<i64>,
+    pub external_subtitle: Option<tv_core_subtitles::Cues>,
+}
+
+pub mod tv_core_subtitles {
+    #[derive(Clone, Debug, Default)]
+    pub struct Cues(pub Vec<(f64, f64, String)>);
+
+    impl Cues {
+        pub fn at(&self, t: f64) -> Option<&str> {
+            self.0
+                .iter()
+                .find(|(s, e, _)| t >= *s && t < *e)
+                .map(|(_, _, x)| x.as_str())
+        }
+    }
+}
+
+pub fn aspect_name(a: Aspect) -> &'static str {
+    match a {
+        Aspect::Fit => "Fit",
+        Aspect::Fill => "Fill",
+        Aspect::Stretch => "Stretch",
+    }
+}
+
+pub fn chips_for(s: &Session) -> Vec<Chip> {
+    let mut out = vec![
+        Chip::Previous,
+        Chip::Back10,
+        Chip::PlayPause,
+        Chip::Forward30,
+    ];
+    out.push(Chip::Next);
+    out.push(Chip::Volume);
+    if s.audio.len() > 1 {
+        out.push(Chip::Audio);
+    }
+    out.push(Chip::Subtitles);
+    if s.quality.as_ref().is_some_and(|q| q.options.len() > 1) {
+        out.push(Chip::Quality);
+    }
+    out.push(Chip::Speed);
+    out.push(Chip::Aspect);
+    out.push(Chip::Info);
+    out
+}
+
+pub fn track_label(t: &Track) -> (String, String) {
+    let lang = t
+        .lang
+        .clone()
+        .or_else(|| t.title.clone())
+        .unwrap_or_else(|| format!("Track {}", t.id + 1));
+    let mut detail: Vec<String> = Vec::new();
+    if let Some(c) = &t.codec {
+        detail.push(c.clone());
+    }
+    if let Some(ch) = t.channels {
+        detail.push(match ch {
+            1 => "Mono".to_string(),
+            2 => "Stereo".to_string(),
+            6 => "5.1".to_string(),
+            8 => "7.1".to_string(),
+            n => format!("{n} ch"),
+        });
+    }
+    if t.default {
+        detail.push("Default".into());
+    }
+    if t.forced {
+        detail.push("Forced".into());
+    }
+    if t.sdh {
+        detail.push("SDH".into());
+    }
+    let label = match (&t.title, &t.lang) {
+        (Some(title), Some(lang)) if title != lang => format!("{lang}, {title}"),
+        _ => lang,
+    };
+    (label, detail.join(", "))
+}
+
+pub fn quality_label(o: &QualityOption) -> (String, String) {
+    let detail = match (o.height, o.max_bitrate) {
+        (Some(h), Some(b)) => format!("{h}p, {} Mbps", b / 1_000_000),
+        (Some(h), None) => format!("{h}p"),
+        _ => String::new(),
+    };
+    (o.label.clone(), detail)
+}
+
+impl Controls {
+    pub fn new(prefs: Prefs) -> Controls {
+        Controls {
+            overlay: Overlay::new(prefs.hide_after),
+            fade: Fade::new(),
+            prefs,
+            volume: 100,
+            muted: false,
+            speed: 1.0,
+            aspect: Aspect::Fit,
+            subtitle_track: None,
+            external_subtitle: None,
+        }
+    }
+
+    pub fn reset(&mut self) {
+        let prefs = self.prefs.clone();
+        *self = Controls::new(prefs);
+    }
+
+    pub fn context(&self, pb: &Playback) -> Context {
+        let s = pb.session.as_ref();
+        let chips = s.map(chips_for).unwrap_or_default();
+        Context {
+            duration: s.map(|s| s.duration).unwrap_or(0.0),
+            position: s.map(|s| s.position).unwrap_or(0.0),
+            menu_len: match self.overlay.focus {
+                Focus::Menu(m, _) => s.map(|s| self.menu_items(m, s).len()).unwrap_or(0),
+                _ => 0,
+            },
+            skip_offered: pb.skip_target().is_some(),
+            card_offered: s.is_some_and(|s| s.countdown.is_some()),
+            paused: s.is_some_and(|s| s.phase == Phase::Paused),
+            has_next: s.is_some_and(|s| s.next.is_some()),
+            has_prev: false,
+            chips,
+        }
+    }
+
+    pub fn menu_items(&self, m: Menu, s: &Session) -> Vec<MenuItem> {
+        match m {
+            Menu::Audio => s
+                .audio
+                .iter()
+                .map(|t| {
+                    let (label, detail) = track_label(t);
+                    MenuItem {
+                        label,
+                        detail,
+                        selected: t.selected,
+                    }
+                })
+                .collect(),
+            Menu::Subtitles => {
+                let mut v = vec![MenuItem {
+                    label: "Off".into(),
+                    detail: String::new(),
+                    selected: self.subtitle_track.is_none(),
+                }];
+                for t in &s.subs {
+                    let (label, detail) = track_label(t);
+                    v.push(MenuItem {
+                        label,
+                        detail,
+                        selected: self.subtitle_track == Some(t.id),
+                    });
+                }
+                v
+            }
+            Menu::Quality => s
+                .quality
+                .as_ref()
+                .map(|q| {
+                    q.options
+                        .iter()
+                        .map(|o| {
+                            let (label, detail) = quality_label(o);
+                            MenuItem {
+                                label,
+                                detail,
+                                selected: q.selected == o.id,
+                            }
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
+            Menu::Speed => SPEEDS
+                .iter()
+                .map(|x| MenuItem {
+                    label: crate::overlay_view::speed_text(*x),
+                    detail: if (*x - 1.0).abs() < 0.001 {
+                        "Normal".into()
+                    } else {
+                        String::new()
+                    },
+                    selected: (self.speed - x).abs() < 0.001,
+                })
+                .collect(),
+            Menu::Aspect => [Aspect::Fit, Aspect::Fill, Aspect::Stretch]
+                .iter()
+                .map(|a| MenuItem {
+                    label: aspect_name(*a).into(),
+                    detail: match a {
+                        Aspect::Fit => "Whole picture, bars if needed".into(),
+                        Aspect::Fill => "Fills the screen, crops edges".into(),
+                        Aspect::Stretch => "Fills the screen, distorts".into(),
+                    },
+                    selected: self.aspect == *a,
+                })
+                .collect(),
+            Menu::Chapters => s
+                .chapters
+                .iter()
+                .map(|c| MenuItem {
+                    label: c
+                        .title
+                        .clone()
+                        .filter(|t| !t.is_empty())
+                        .unwrap_or_else(|| {
+                            format!("Chapter at {}", crate::overlay_view::clock(c.start_secs))
+                        }),
+                    detail: crate::overlay_view::clock(c.start_secs),
+                    selected: false,
+                })
+                .collect(),
+            Menu::Info => crate::overlay_view::info_rows(s)
+                .into_iter()
+                .map(|(k, v)| MenuItem {
+                    label: k,
+                    detail: v,
+                    selected: false,
+                })
+                .collect(),
+        }
+    }
+
+    pub fn key(&mut self, key: Key, pb: &mut Playback, data: &crate::data::Data) -> bool {
+        let cx = self.context(pb);
+        let focus_before = self.overlay.focus.clone();
+        let action = self.overlay.press(key, &cx);
+        let chapter_starts: Vec<f64> = pb
+            .session
+            .as_ref()
+            .map(|s| s.chapters.iter().map(|c| c.start_secs).collect())
+            .unwrap_or_default();
+        let position = pb.session.as_ref().map(|s| s.position).unwrap_or(0.0);
+        match action {
+            Action::None => {}
+            Action::TogglePause => pb.player.toggle_pause(),
+            Action::SeekBy(d) => pb.player.seek(d),
+            Action::SeekTo(t) => pb.player.seek_to(t),
+            Action::Previous => pb.player.seek_to(0.0),
+            Action::NextEpisode => {
+                pb.play_next(data);
+            }
+            Action::VolumeStep(d) => {
+                self.volume = (self.volume as i32 + d).clamp(0, 100) as u32;
+                pb.player.set_volume(self.volume);
+            }
+            Action::ToggleMute => {
+                self.muted = !self.muted;
+                pb.player.set_muted(self.muted);
+            }
+            Action::OpenMenu(Menu::Info) => {
+                if !chapter_starts.is_empty() {
+                    self.overlay.focus = Focus::Menu(Menu::Chapters, 0);
+                }
+            }
+            Action::OpenMenu(m) => {
+                let start = self.selected_index(m, pb);
+                self.overlay.focus = Focus::Menu(m, start);
+            }
+            Action::Pick(m, i) => self.pick(m, i, pb, data),
+            Action::Skip => {
+                pb.skip(data);
+            }
+            Action::CancelNext => pb.cancel_next(),
+            Action::ChapterJump(d) => {
+                if let Some(t) = crate::overlay::jump_chapter(&chapter_starts, position, d) {
+                    pb.player.seek_to(t);
+                }
+            }
+            Action::Stop => return true,
+        }
+        if cx.skip_offered && self.overlay.skip_focused && focus_before == Focus::Hidden {
+            self.overlay.focus = Focus::Hidden;
+        }
+        if pb
+            .session
+            .as_ref()
+            .is_some_and(|s| s.flow == crate::playback::Flow::Stalled)
+            && matches!(key, Key::Select)
+        {
+            pb.retry(data);
+        }
+        false
+    }
+
+    fn selected_index(&self, m: Menu, pb: &Playback) -> usize {
+        let Some(s) = pb.session.as_ref() else {
+            return 0;
+        };
+        self.menu_items(m, s)
+            .iter()
+            .position(|i| i.selected)
+            .unwrap_or(0)
+    }
+
+    fn pick(&mut self, m: Menu, i: usize, pb: &mut Playback, data: &crate::data::Data) {
+        let Some(s) = pb.session.as_ref() else {
+            return;
+        };
+        match m {
+            Menu::Audio => {
+                if let Some(t) = s.audio.get(i) {
+                    let id = t.id;
+                    pb.player.set_audio(id);
+                }
+            }
+            Menu::Subtitles => {
+                if i == 0 {
+                    self.subtitle_track = None;
+                    pb.player.set_subtitle(None);
+                } else if let Some(t) = s.subs.get(i - 1) {
+                    let id = t.id;
+                    self.subtitle_track = Some(id);
+                    pb.player.set_subtitle(Some(id));
+                }
+            }
+            Menu::Quality => {
+                let id = s
+                    .quality
+                    .as_ref()
+                    .and_then(|q| q.options.get(i))
+                    .map(|o| o.id.clone());
+                if let Some(id) = id {
+                    pb.choose_quality(data, &id);
+                }
+            }
+            Menu::Speed => {
+                if let Some(x) = SPEEDS.get(i) {
+                    self.speed = *x;
+                    pb.player.set_speed(*x);
+                }
+            }
+            Menu::Aspect => {
+                let a = [Aspect::Fit, Aspect::Fill, Aspect::Stretch][i.min(2)];
+                self.aspect = a;
+                pb.player.set_aspect(a);
+            }
+            Menu::Chapters => {
+                if let Some(c) = s.chapters.get(i) {
+                    let t = c.start_secs;
+                    pb.player.seek_to(t);
+                }
+            }
+            Menu::Info => {}
+        }
+    }
+
+    pub fn step(&mut self, dt: f32, paused: bool, reduced: bool) {
+        self.overlay.hide_after = self.prefs.hide_after;
+        self.overlay.step(dt, paused);
+        self.fade.follow(self.overlay.visible(), reduced);
+        self.fade.step(dt);
+    }
+
+    pub fn subtitle_for(&self, pb: &Playback) -> Option<Subtitle> {
+        let s = pb.session.as_ref()?;
+        self.subtitle_track?;
+        let t = (s.position - self.prefs.subtitle_delay).max(0.0);
+        let text = pb.player.embedded_subtitle(t).or_else(|| {
+            self.external_subtitle
+                .as_ref()
+                .and_then(|c| c.at(t))
+                .map(str::to_string)
+        })?;
+        Some(Subtitle {
+            text,
+            size: self.prefs.subtitle_size,
+            lines_from_bottom: self.prefs.subtitle_lines_from_bottom,
+            background: self.prefs.subtitle_background,
+        })
+    }
+}
+
+pub fn method_label(m: PlayMethod) -> &'static str {
+    match m {
+        PlayMethod::DirectPlay => "Direct play",
+        PlayMethod::DirectStream => "Direct stream",
+        PlayMethod::Transcode => "Transcoding",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data::{Data, default_registry};
+    use crate::player::PlayerEvent;
+    use tv_core::media::MediaId;
+
+    fn playing(id: &str) -> (Playback, Data, Controls) {
+        let d = Data::new(default_registry());
+        let mut pb = Playback::with_fake();
+        pb.play(&d, &MediaId::new("demo", id));
+        let t = std::time::Instant::now();
+        while (pb.is_resolving() || pb.extras_pending()) && t.elapsed().as_secs() < 5 {
+            pb.tick(&d);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        pb.tick(&d);
+        (pb, d, Controls::new(Prefs::default()))
+    }
+
+    fn actions(pb: &Playback) -> Vec<String> {
+        pb.fake.as_ref().unwrap().lock().unwrap().actions.clone()
+    }
+
+    fn tracks(pb: &Playback) {
+        use crate::player::Track;
+        let mut a1 = Track::new(0, "audio");
+        a1.lang = Some("English".into());
+        a1.selected = true;
+        let mut a2 = Track::new(1, "audio");
+        a2.lang = Some("Japanese".into());
+        let mut s1 = Track::new(0, "sub");
+        s1.lang = Some("English".into());
+        s1.forced = true;
+        pb.push_event(PlayerEvent::Tracks(vec![a1, a2, s1]));
+    }
+
+    #[test]
+    fn the_bar_offers_the_audio_chip_only_with_two_tracks() {
+        let (mut pb, d, _) = playing("movie-1");
+        assert!(!chips_for(pb.session.as_ref().unwrap()).contains(&Chip::Audio));
+        tracks(&pb);
+        pb.tick(&d);
+        let chips = chips_for(pb.session.as_ref().unwrap());
+        assert!(chips.contains(&Chip::Audio));
+        assert!(chips.contains(&Chip::Quality));
+    }
+
+    #[test]
+    fn choosing_an_audio_track_from_the_menu_reaches_the_player() {
+        let (mut pb, d, mut c) = playing("movie-1");
+        tracks(&pb);
+        pb.tick(&d);
+        c.key(Key::Up, &mut pb, &d);
+        let audio = chips_for(pb.session.as_ref().unwrap())
+            .iter()
+            .position(|x| *x == Chip::Audio)
+            .unwrap();
+        c.overlay.focus = Focus::Bar(audio);
+        c.key(Key::Select, &mut pb, &d);
+        assert_eq!(c.overlay.focus, Focus::Menu(Menu::Audio, 0));
+        c.key(Key::Down, &mut pb, &d);
+        c.key(Key::Select, &mut pb, &d);
+        assert_eq!(actions(&pb).last().unwrap(), "audio 1");
+    }
+
+    #[test]
+    fn subtitles_off_and_a_track_are_both_pickable() {
+        let (mut pb, d, mut c) = playing("movie-1");
+        tracks(&pb);
+        pb.tick(&d);
+        c.overlay.focus = Focus::Menu(Menu::Subtitles, 1);
+        c.key(Key::Select, &mut pb, &d);
+        assert_eq!(c.subtitle_track, Some(0));
+        assert_eq!(actions(&pb).last().unwrap(), "sub Some(0)");
+        c.overlay.focus = Focus::Menu(Menu::Subtitles, 0);
+        c.key(Key::Select, &mut pb, &d);
+        assert_eq!(c.subtitle_track, None);
+        assert_eq!(actions(&pb).last().unwrap(), "sub None");
+    }
+
+    #[test]
+    fn the_quality_menu_lists_provider_options_and_picking_restarts_in_place() {
+        let (mut pb, d, mut c) = playing("movie-1");
+        pb.push_event(PlayerEvent::Position(300.0));
+        pb.tick(&d);
+        let items = c.menu_items(Menu::Quality, pb.session.as_ref().unwrap());
+        let labels: Vec<_> = items.iter().map(|i| i.label.as_str()).collect();
+        assert_eq!(labels, ["Direct play", "1080p 8 Mbps", "480p 1.5 Mbps"]);
+        assert!(items[0].selected);
+        c.overlay.focus = Focus::Menu(Menu::Quality, 2);
+        c.key(Key::Select, &mut pb, &d);
+        let t = std::time::Instant::now();
+        while pb.is_switching() && t.elapsed().as_secs() < 5 {
+            pb.tick(&d);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let starts = pb.fake.as_ref().unwrap().lock().unwrap().started.clone();
+        assert_eq!(starts.len(), 2);
+        assert_eq!(starts[1].1, 300);
+    }
+
+    #[test]
+    fn speed_and_picture_menus_drive_the_player() {
+        let (mut pb, d, mut c) = playing("movie-1");
+        c.overlay.focus = Focus::Menu(Menu::Speed, 4);
+        c.key(Key::Select, &mut pb, &d);
+        assert_eq!(actions(&pb).last().unwrap(), "speed 1.5");
+        assert_eq!(c.speed, 1.5);
+        c.overlay.focus = Focus::Menu(Menu::Aspect, 1);
+        c.key(Key::Select, &mut pb, &d);
+        assert_eq!(actions(&pb).last().unwrap(), "aspect Fill");
+    }
+
+    #[test]
+    fn opening_a_menu_starts_on_the_current_choice() {
+        let (mut pb, d, mut c) = playing("movie-1");
+        c.speed = 1.25;
+        c.overlay.focus = Focus::Bar(
+            chips_for(pb.session.as_ref().unwrap())
+                .iter()
+                .position(|x| *x == Chip::Speed)
+                .unwrap(),
+        );
+        c.key(Key::Select, &mut pb, &d);
+        assert_eq!(c.overlay.focus, Focus::Menu(Menu::Speed, 3));
+    }
+
+    #[test]
+    fn the_info_chip_opens_chapters_when_the_stream_has_them() {
+        let (mut pb, d, mut c) = playing("movie-1");
+        pb.push_event(PlayerEvent::Chapters(vec![
+            crate::player::ChapterMark {
+                start_secs: 0.0,
+                title: Some("One".into()),
+            },
+            crate::player::ChapterMark {
+                start_secs: 100.0,
+                title: None,
+            },
+        ]));
+        pb.tick(&d);
+        let info = chips_for(pb.session.as_ref().unwrap())
+            .iter()
+            .position(|x| *x == Chip::Info)
+            .unwrap();
+        c.overlay.focus = Focus::Bar(info);
+        c.key(Key::Select, &mut pb, &d);
+        assert_eq!(c.overlay.focus, Focus::Menu(Menu::Chapters, 0));
+        let items = c.menu_items(Menu::Chapters, pb.session.as_ref().unwrap());
+        assert_eq!(items[1].label, "Chapter at 1:40");
+        c.key(Key::Down, &mut pb, &d);
+        c.key(Key::Select, &mut pb, &d);
+        assert_eq!(actions(&pb).last().unwrap(), "seek_to 100");
+    }
+
+    #[test]
+    fn the_seek_bar_commits_one_seek_on_select() {
+        let (mut pb, d, mut c) = playing("movie-1");
+        pb.push_event(PlayerEvent::Position(600.0));
+        pb.tick(&d);
+        c.key(Key::Right, &mut pb, &d);
+        c.key(Key::Right, &mut pb, &d);
+        assert!(actions(&pb).is_empty());
+        c.key(Key::Select, &mut pb, &d);
+        assert_eq!(actions(&pb).last().unwrap(), "seek_to 620");
+    }
+
+    #[test]
+    fn back_with_everything_closed_asks_to_stop() {
+        let (mut pb, d, mut c) = playing("movie-1");
+        assert!(c.key(Key::Back, &mut pb, &d));
+        c.key(Key::Up, &mut pb, &d);
+        assert!(!c.key(Key::Back, &mut pb, &d));
+        assert!(c.key(Key::Back, &mut pb, &d));
+    }
+
+    #[test]
+    fn select_on_a_stalled_stream_retries_from_the_same_place() {
+        let (mut pb, d, mut c) = playing("movie-1");
+        pb.push_event(PlayerEvent::Position(400.0));
+        pb.tick(&d);
+        let t0 = std::time::Instant::now();
+        pb.push_event(PlayerEvent::Buffering(10));
+        pb.tick_at(&d, t0);
+        pb.tick_at(&d, t0 + std::time::Duration::from_secs(30));
+        assert_eq!(
+            pb.session.as_ref().unwrap().flow,
+            crate::playback::Flow::Stalled
+        );
+        c.key(Key::Select, &mut pb, &d);
+        let starts = pb.fake.as_ref().unwrap().lock().unwrap().started.clone();
+        assert_eq!(starts.len(), 2);
+        assert_eq!(starts[1].1, 400);
+    }
+
+    #[test]
+    fn track_labels_carry_language_codec_channels_and_flags() {
+        let mut t = Track::new(2, "audio");
+        t.lang = Some("Japanese".into());
+        t.codec = Some("EAC3".into());
+        t.channels = Some(6);
+        t.default = true;
+        assert_eq!(
+            track_label(&t),
+            ("Japanese".to_string(), "EAC3, 5.1, Default".to_string())
+        );
+        let mut s = Track::new(0, "sub");
+        s.lang = Some("English".into());
+        s.title = Some("Commentary".into());
+        s.forced = true;
+        s.sdh = true;
+        assert_eq!(
+            track_label(&s),
+            ("English, Commentary".to_string(), "Forced, SDH".to_string())
+        );
+        assert_eq!(track_label(&Track::new(4, "audio")).0, "Track 5");
+    }
+
+    #[test]
+    fn subtitle_text_follows_the_position_and_the_delay() {
+        let (mut pb, d, mut c) = playing("movie-1");
+        c.subtitle_track = Some(0);
+        c.external_subtitle = Some(tv_core_subtitles::Cues(vec![(10.0, 14.0, "Hello".into())]));
+        pb.push_event(PlayerEvent::Position(11.0));
+        pb.tick(&d);
+        assert_eq!(c.subtitle_for(&pb).unwrap().text, "Hello");
+        c.prefs.subtitle_delay = 2.5;
+        assert!(c.subtitle_for(&pb).is_none());
+        pb.push_event(PlayerEvent::Position(15.0));
+        pb.tick(&d);
+        assert_eq!(c.subtitle_for(&pb).unwrap().text, "Hello");
+        pb.push_event(PlayerEvent::Position(17.0));
+        pb.tick(&d);
+        assert!(c.subtitle_for(&pb).is_none());
+        c.subtitle_track = None;
+        pb.push_event(PlayerEvent::Position(11.0));
+        pb.tick(&d);
+        assert!(c.subtitle_for(&pb).is_none());
+    }
+}

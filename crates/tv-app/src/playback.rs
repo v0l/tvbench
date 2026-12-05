@@ -46,6 +46,10 @@ pub struct Session {
     pub next: Option<MediaItem>,
     pub countdown: Option<f64>,
     pub stream_info: Option<StreamInfo>,
+    pub synopsis: Option<String>,
+    pub season: Option<u32>,
+    pub episode: Option<u32>,
+    pub episode_title: Option<String>,
 }
 
 type StartJob = Job<Result<(MediaItem, Stream), String>>;
@@ -179,6 +183,10 @@ impl Playback {
             next: None,
             countdown: None,
             stream_info: None,
+            synopsis: None,
+            season: None,
+            episode: None,
+            episode_title: None,
         });
         self.pending = Some(data.play_job(id.clone()));
         self.extras = Some(data.extras_job(id.clone()));
@@ -214,6 +222,11 @@ impl Playback {
             return;
         };
         s.title = item.title.clone();
+        s.synopsis = item.overview.clone();
+        s.season = item.season_number;
+        s.episode = item.episode_number;
+        s.episode_title =
+            (item.kind == tv_core::media::MediaKind::Episode).then(|| item.title.clone());
         s.duration = item.runtime_secs.unwrap_or(0) as f64;
         s.position = start as f64;
         s.last_report = start as f64;

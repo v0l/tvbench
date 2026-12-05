@@ -22,6 +22,7 @@ The list lives in `tv_app::scenes::SIZES`. A desktop only or 1080p only check is
 The Demo library is short and tidy, so it hides the faults real servers show. `Demo::stress()` (provider type `stress`, `App::stress()`) adds a 120 character title, a title with no spaces, CJK and accented titles, 2000 character overviews, a show with 30 seasons and a season with 100 episodes, and items with no artwork, no year or no runtime.
 
 - `tests/stress_layout.rs` runs every scene in `tv_app::scenes::scenes()` (Home, Movies, Shows, Library, Search with a long query, Settings, details of a movie, a show, a season and an episode) at every size and fails on any text outside the window or any two text boxes that overlap. Text is measured with the real shaper, not estimated.
+- The same test also runs every player overlay state in `scenes::PLAYER_SCENES` (see `docs/player.md`).
 - `tests/layout.rs` and `tests/row_layout.rs` cover the Demo library and the setup screens at every size.
 
 ## Screenshots

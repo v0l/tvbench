@@ -54,6 +54,10 @@ pub struct App {
     last_dt: f32,
     pub playing: Option<MediaId>,
     pub playback: Playback,
+    pub controls: crate::controls::Controls,
+    pub pause_card: bool,
+    video_live: bool,
+    lumina: bool,
     pub stats_overlay: bool,
     pub frame_ms: f32,
     late_frames: u32,
@@ -163,6 +167,10 @@ impl App {
             last_dt: 0.0,
             playing: None,
             playback: Playback::new(Box::new(crate::player::MpvIpc::new())),
+            controls: crate::controls::Controls::new(crate::controls::Prefs::default()),
+            pause_card: true,
+            video_live: false,
+            lumina: false,
             stats_overlay: std::env::var("TVBENCH_STATS").is_ok(),
             frame_ms: 0.0,
             late_frames: 0,
@@ -372,16 +380,11 @@ impl App {
     }
 
     fn playback_key(&mut self, key: Key) {
-        match key {
-            Key::Back => {
-                self.playback.stop(&self.env.data);
-                self.playing = None;
-                self.refresh_home();
-            }
-            Key::Select => self.playback.player.toggle_pause(),
-            Key::Left => self.playback.player.seek(-10.0),
-            Key::Right => self.playback.player.seek(10.0),
-            Key::Up | Key::Down => {}
+        if self.controls.key(key, &mut self.playback, &self.env.data) {
+            self.playback.stop(&self.env.data);
+            self.playing = None;
+            self.controls.reset();
+            self.refresh_home();
         }
     }
 
@@ -408,10 +411,71 @@ impl App {
         self.playback.push_event(e);
     }
 
+    pub fn start_playback_for_scene(&mut self, id: MediaId) {
+        self.controls.reset();
+        self.start_playback(id);
+        let t = std::time::Instant::now();
+        while (self.playback.is_resolving() || self.playback.extras_pending())
+            && t.elapsed() < std::time::Duration::from_secs(10)
+        {
+            self.step(1.0 / 60.0);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
+    pub fn playback_set_segments(&mut self, segments: Vec<tv_core::playback::Segment>) {
+        if let Some(s) = self.playback.session.as_mut() {
+            s.segments = segments;
+        }
+    }
+
+    pub fn playback_clear_chapters(&mut self) {
+        self.fake_event(crate::player::PlayerEvent::Chapters(Vec::new()));
+        self.settle(0.1);
+    }
+
+    pub fn playback_force_stall(&mut self) {
+        let now = std::time::Instant::now();
+        let later = now + std::time::Duration::from_secs_f64(self.playback.stall_after_secs + 1.0);
+        self.playback.tick_at(&self.env.data, later);
+    }
+
+    pub fn set_scene_subtitle(&mut self, text: &str) {
+        if let Some(f) = &self.playback.fake {
+            f.lock().unwrap().subtitle_cues = vec![(0.0, 1.0e9, text.to_string())];
+        }
+        self.controls.subtitle_track = Some(0);
+    }
+
+    pub fn player_keys(&mut self, keys: &[Key]) {
+        for k in keys {
+            self.press(*k);
+            self.settle(0.05);
+        }
+    }
+
     pub fn tick_playback(&mut self) {
+        if self.lumina {
+            self.video_live =
+                self.playback.session.as_ref().is_some_and(|s| {
+                    s.position > 0.0 || s.phase != crate::playback::Phase::Starting
+                });
+        }
+        let paused = self
+            .playback
+            .session
+            .as_ref()
+            .is_some_and(|s| s.phase == crate::playback::Phase::Paused);
+        self.controls
+            .step(self.last_dt, paused, self.env.settings.reduced);
         if self.playback.tick(&self.env.data) {
             self.playing = None;
+            self.controls.reset();
             self.refresh_home();
+        }
+        if let Some(next) = self.playback.take_autoplay() {
+            self.controls.reset();
+            self.start_playback(next);
         }
     }
 
@@ -524,6 +588,84 @@ impl App {
         }
     }
 
+    fn video_on_screen(&self) -> bool {
+        use crate::playback::Phase;
+        self.video_live
+            && self
+                .playback
+                .session
+                .as_ref()
+                .is_some_and(|s| !matches!(s.phase, Phase::Starting | Phase::Failed(_)))
+    }
+
+    pub fn use_lumina(&mut self, gpu: std::sync::Arc<tv_render::Gpu>, st: &mut Stage) {
+        let player = crate::lumina_player::LuminaPlayer::new(gpu, tv_render::SCENE_FORMAT);
+        st.r.set_video(Some(std::sync::Arc::new(player.layer())));
+        self.playback = Playback::new(Box::new(player));
+        self.lumina = true;
+    }
+
+    pub fn video_is_live(&self) -> bool {
+        self.video_live
+    }
+
+    pub fn set_video_live(&mut self, live: bool) {
+        self.video_live = live;
+    }
+
+    fn paint_player(
+        &self,
+        st: &mut Stage,
+        p: &mut Painter,
+        s: &crate::playback::Session,
+        lay: &Layout,
+    ) {
+        use crate::overlay::Focus;
+        use crate::playback::Phase;
+        if !self.video_live || matches!(s.phase, Phase::Starting | Phase::Failed(_)) {
+            paint_now_playing(st, p, s, lay);
+            return;
+        }
+        let c = &self.controls;
+        let chips = crate::controls::chips_for(s);
+        let subtitle = c.subtitle_for(&self.playback);
+        let episode = episode_line(s);
+        let end_clock = end_clock_text(s, &self.wall_clock);
+        let menu = match c.overlay.focus {
+            Focus::Menu(m, _) => Some((m, c.menu_items(m, s))),
+            _ => None,
+        };
+        let aspect = crate::controls::aspect_name(c.aspect);
+        let synopsis = s.synopsis.clone();
+        let view = crate::overlay_view::View {
+            session: s,
+            overlay: &c.overlay,
+            chips: &chips,
+            menu,
+            subtitle: subtitle.as_ref(),
+            episode_line: episode.as_deref(),
+            volume: c.volume,
+            muted: c.muted,
+            speed: c.speed,
+            aspect,
+            end_clock: end_clock.as_deref(),
+            fade: c.fade.value(),
+            thumb: None,
+            info_lines: Vec::new(),
+            synopsis: synopsis.as_deref(),
+            reduced: self.env.settings.reduced,
+        };
+        let accent = tv_core::geom::Color::new(0.55, 0.78, 1.0, 1.0);
+        crate::overlay_view::paint(st, p, &view, lay, accent);
+        if s.phase == Phase::Paused
+            && self.pause_card
+            && !c.overlay.visible()
+            && let Some(text) = synopsis.as_deref()
+        {
+            crate::overlay_view::paint_pause_card(st, p, s, text, episode.as_deref(), lay);
+        }
+    }
+
     pub fn note_frame(&mut self, ms: f32) {
         self.frame_ms = self.frame_ms * 0.9 + ms * 0.1;
         if self.env.settings.quality.is_some() {
@@ -566,7 +708,7 @@ impl App {
         }
         if let Some(v) = &mut self.setup {
             v.paint(st, &mut p, &self.env);
-        } else if self.saver.is_none() {
+        } else if self.saver.is_none() && !self.video_on_screen() {
             let covered = self.details.last().is_some_and(|d| d.covers_screen());
             if !covered {
                 match &mut self.screen {
@@ -581,7 +723,7 @@ impl App {
             }
         }
         if let Some(s) = &self.playback.session {
-            paint_now_playing(st, &mut p, s, &lay);
+            self.paint_player(st, &mut p, s, &lay);
         }
         if let Some(t) = &self.toast {
             let a = (1.0 - (t.age - 1.8).max(0.0) / 0.4).clamp(0.0, 1.0);
@@ -724,6 +866,27 @@ impl App {
             t += 1.0 / 60.0;
         }
     }
+}
+
+pub fn episode_line(s: &crate::playback::Session) -> Option<String> {
+    let (season, episode) = (s.season?, s.episode?);
+    let mut line = format!("Season {season}, episode {episode}");
+    if let Some(name) = &s.episode_title {
+        line.push_str(&format!(": {name}"));
+    }
+    Some(line)
+}
+
+pub fn end_clock_text(s: &crate::playback::Session, now: &dyn Fn() -> String) -> Option<String> {
+    if s.duration <= 0.0 {
+        return None;
+    }
+    let now_text = now();
+    let (h, m) = now_text.split_once(':')?;
+    let (h, m): (u32, u32) = (h.parse().ok()?, m.parse().ok()?);
+    let left = ((s.duration - s.position).max(0.0) / 60.0).round() as u32;
+    let total = h * 60 + m + left;
+    Some(format!("{:02}:{:02}", (total / 60) % 24, total % 60))
 }
 
 fn clock_text(secs: f64) -> String {

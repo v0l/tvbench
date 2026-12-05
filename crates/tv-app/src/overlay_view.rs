@@ -1,0 +1,837 @@
+use tv_core::geom::{Color, Rect};
+use tv_core::motion::{Tween, curve, time};
+use tv_render::{Painter, TextAlign, TextStyle};
+
+use crate::layout::Layout;
+use crate::overlay::{self, Chip, Focus, Menu, Overlay};
+use crate::playback::{Flow, Phase, Session};
+use crate::stage::Stage;
+use crate::ui::{INK, glass, paper, txt};
+
+pub const BAR_PAD: f32 = 40.0;
+pub const CHIP_H: f32 = 72.0;
+pub const CHIP_GAP: f32 = 14.0;
+pub const ROW_PITCH: f32 = CHIP_H + CHIP_GAP;
+pub const SEEK_H: f32 = 12.0;
+pub const MENU_ROW_H: f32 = 76.0;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Subtitle {
+    pub text: String,
+    pub size: f32,
+    pub lines_from_bottom: f32,
+    pub background: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct MenuItem {
+    pub label: String,
+    pub detail: String,
+    pub selected: bool,
+}
+
+pub struct View<'a> {
+    pub session: &'a Session,
+    pub overlay: &'a Overlay,
+    pub chips: &'a [Chip],
+    pub menu: Option<(Menu, Vec<MenuItem>)>,
+    pub subtitle: Option<&'a Subtitle>,
+    pub episode_line: Option<&'a str>,
+    pub volume: u32,
+    pub muted: bool,
+    pub speed: f32,
+    pub aspect: &'a str,
+    pub end_clock: Option<&'a str>,
+    pub fade: f32,
+    pub thumb: Option<(tv_render::TextureId, Rect)>,
+    pub info_lines: Vec<(String, String)>,
+    pub synopsis: Option<&'a str>,
+    pub reduced: bool,
+}
+
+pub fn clock(secs: f64) -> String {
+    let s = secs.max(0.0) as u32;
+    if s >= 3600 {
+        format!("{}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60)
+    } else {
+        format!("{}:{:02}", s / 60, s % 60)
+    }
+}
+
+pub fn chip_label(chip: Chip, v: &View) -> String {
+    match chip {
+        Chip::PlayPause => {
+            if v.session.phase == Phase::Paused {
+                "Play".into()
+            } else {
+                "Pause".into()
+            }
+        }
+        Chip::Previous => "Previous".into(),
+        Chip::Next => "Next".into(),
+        Chip::Back10 => "Back 10 s".into(),
+        Chip::Forward30 => "Forward 30 s".into(),
+        Chip::Volume => {
+            if v.muted {
+                "Muted".into()
+            } else {
+                format!("Volume {}", v.volume)
+            }
+        }
+        Chip::Audio => "Audio".into(),
+        Chip::Subtitles => "Subtitles".into(),
+        Chip::Quality => "Quality".into(),
+        Chip::Speed => format!("Speed {}", speed_text(v.speed)),
+        Chip::Aspect => format!("Picture {}", v.aspect),
+        Chip::Info => "Info".into(),
+    }
+}
+
+pub fn speed_text(s: f32) -> String {
+    if (s - s.round()).abs() < 0.001 {
+        format!("{}x", s as u32)
+    } else {
+        format!("{s:.2}x").trim_end_matches('0').to_string()
+    }
+}
+
+pub struct Fade {
+    pub tween: Tween,
+}
+
+impl Fade {
+    pub fn new() -> Fade {
+        Fade {
+            tween: Tween::new(0.0),
+        }
+    }
+
+    pub fn follow(&mut self, visible: bool, reduced: bool) {
+        let to = if visible { 1.0 } else { 0.0 };
+        if (self.tween.target() - to).abs() > 0.001 {
+            self.tween.retarget(
+                to,
+                if reduced { 0.0 } else { time::FADE_IN },
+                curve::FADE_IN,
+            );
+        }
+    }
+
+    pub fn step(&mut self, dt: f32) {
+        self.tween.step(dt);
+    }
+
+    pub fn value(&self) -> f32 {
+        self.tween.value()
+    }
+}
+
+impl Default for Fade {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+fn pill(p: &mut Painter, rect: Rect, focused: bool, accent: Color, hc: bool) {
+    let r = rect.h * 0.5;
+    if focused {
+        p.glow(rect, r, 40.0, accent.alpha(0.5));
+        p.fill(rect, r, paper(0.96));
+    } else if hc {
+        p.fill(rect, r, INK.alpha(0.96));
+        p.ring(rect, r, 2.0, paper(0.8));
+    } else {
+        p.fill(rect, r, paper(0.12));
+        p.ring(rect, r, 1.5, paper(0.2));
+    }
+}
+
+pub struct Placed {
+    pub chips: Vec<(Chip, Rect)>,
+    pub bar: Rect,
+    pub seek: Rect,
+}
+
+pub fn place(st: &mut Stage, v: &View, lay: &Layout) -> Placed {
+    let col_w = lay.col_w();
+    let x = lay.col_x();
+    let inner = col_w - BAR_PAD * 2.0;
+    let label = |c: Chip, st: &mut Stage| {
+        let style = TextStyle::new(28.0, 600, INK);
+        st.r.measure_text(&chip_label(c, v), &style).width + 56.0
+    };
+    let widths: Vec<f32> = v.chips.iter().map(|c| label(*c, st)).collect();
+    let (slots, rows) = overlay::flow(&widths, inner, CHIP_GAP, ROW_PITCH);
+    let chips_h = rows as f32 * ROW_PITCH - CHIP_GAP;
+    let title_h = 150.0;
+    let seek_h = 140.0;
+    let bar_h = BAR_PAD + title_h + seek_h + chips_h + BAR_PAD;
+    let bottom = lay.h - 48.0 - ((lay.full.h - lay.h) * 0.0);
+    let bar = Rect::new(x, bottom - bar_h, col_w, bar_h);
+    let chips_y = bar.bottom() - BAR_PAD - chips_h;
+    let mut out = Vec::new();
+    for (c, s) in v.chips.iter().zip(&slots) {
+        out.push((*c, Rect::new(x + BAR_PAD + s.x, chips_y + s.y, s.w, CHIP_H)));
+    }
+    let seek = Rect::new(x + BAR_PAD, bar.y + BAR_PAD + title_h + 36.0, inner, SEEK_H);
+    Placed {
+        chips: out,
+        bar,
+        seek,
+    }
+}
+
+pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Color) {
+    let s = v.session;
+    let hc = crate::ui::high_contrast();
+    let fade = v.fade.clamp(0.0, 1.0);
+
+    let placed = place(st, v, lay);
+    let rest = lay.h - 48.0;
+    let ceiling = rest - fade * (rest - placed.bar.y) - 24.0;
+    let menu_open = v.menu.is_some();
+    if let Some(sub) = v.subtitle {
+        paint_subtitle(st, p, sub, lay, placed.bar.h + 96.0, fade > 0.5);
+    }
+    if !menu_open {
+        if matches!(
+            s.flow,
+            Flow::Buffering(_) | Flow::Switching | Flow::Recovering(_)
+        ) {
+            paint_spinner(st, p, s, lay, ceiling);
+        }
+        if s.flow == Flow::Stalled {
+            paint_stalled(st, p, lay, ceiling);
+        }
+        if let Some(sk) = skip_label(s) {
+            paint_skip(st, p, &sk, v.overlay.skip_focused, lay, accent, ceiling);
+        }
+        if let Some(left) = s.countdown
+            && let Some(n) = &s.next
+        {
+            paint_next_card(st, p, n, left, v.overlay.card_focused, lay, accent, ceiling);
+        }
+    }
+    if fade <= 0.01 {
+        return;
+    }
+    p.push_alpha(fade);
+    let dim = Rect::new(
+        lay.full.x,
+        placed.bar.y - 140.0,
+        lay.full.w,
+        lay.full.bottom() - placed.bar.y + 140.0,
+    );
+    p.gradient(dim, 0.0, INK.alpha(0.0), INK.alpha(0.82), 180.0);
+    glass(p, placed.bar, 36.0, 0.58);
+
+    let x = placed.bar.x + BAR_PAD;
+    let inner = placed.bar.w - BAR_PAD * 2.0;
+    paint_title(st, p, v, x, placed.bar.y + BAR_PAD, inner);
+    paint_seek(st, p, v, &placed, accent);
+    let focus_chip = match v.overlay.focus {
+        Focus::Bar(i) if !v.overlay.skip_focused && !v.overlay.card_focused => Some(i),
+        _ => None,
+    };
+    for (i, (chip, rect)) in placed.chips.iter().enumerate() {
+        let f = focus_chip == Some(i);
+        pill(p, *rect, f, accent, hc);
+        let c = if f { INK } else { paper(0.95) };
+        let label = chip_label(*chip, v);
+        p.text(
+            rect.x + 28.0,
+            rect.y + (rect.h - 28.0 * 1.25) * 0.5,
+            &label,
+            TextStyle::new(28.0, 600, c).width(rect.w - 56.0).lines(1),
+        );
+    }
+    p.pop_alpha();
+
+    if let Some((menu, items)) = &v.menu {
+        paint_menu(st, p, *menu, items, v, &placed, lay, accent);
+    }
+}
+
+fn paint_title(st: &mut Stage, p: &mut Painter, v: &View, x: f32, y: f32, w: f32) {
+    let s = v.session;
+    let clock_w = 260.0;
+    let title_w = (w - clock_w - 24.0).max(200.0);
+    let title_style = TextStyle::new(44.0, 700, txt(1.0)).width(title_w).lines(1);
+    p.text(x, y, &s.title, title_style);
+    if let Some(line) = v.episode_line {
+        p.text(
+            x,
+            y + 62.0,
+            line,
+            TextStyle::new(28.0, 500, txt(0.7)).width(title_w).lines(1),
+        );
+    }
+    if let Some(end) = v.end_clock {
+        p.text(
+            x + w - clock_w,
+            y + 4.0,
+            &format!("Ends {end}"),
+            TextStyle::new(28.0, 500, txt(0.7))
+                .width(clock_w)
+                .align(TextAlign::Right)
+                .lines(1),
+        );
+    }
+    if let Some(info) = s.stream_info.as_ref().filter(|_| v.overlay.scrub.is_none()) {
+        let tag = stream_tag(info);
+        p.text(
+            x,
+            y + 102.0,
+            &tag,
+            TextStyle::new(24.0, 400, txt(0.55)).width(title_w).lines(1),
+        );
+    }
+    let _ = st;
+}
+
+pub fn stream_tag(i: &tv_core::playback::StreamInfo) -> String {
+    use tv_core::playback::PlayMethod;
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(h) = i.height {
+        parts.push(format!("{h}p"));
+    }
+    if let Some(c) = &i.video_codec {
+        parts.push(c.to_uppercase());
+    }
+    if let Some(b) = i.bitrate {
+        parts.push(format!("{:.1} Mbps", b as f64 / 1_000_000.0));
+    }
+    parts.push(
+        match i.method {
+            PlayMethod::DirectPlay => "Direct play",
+            PlayMethod::DirectStream => "Direct stream",
+            PlayMethod::Transcode => "Transcoding",
+        }
+        .to_string(),
+    );
+    parts.join("   ")
+}
+
+fn paint_seek(st: &mut Stage, p: &mut Painter, v: &View, placed: &Placed, accent: Color) {
+    let s = v.session;
+    let seek = placed.seek;
+    let focused = v.overlay.focus == Focus::Seek;
+    let dur = s.duration.max(0.0);
+    let shown = v.overlay.scrub.unwrap_or(s.position);
+    let frac = |t: f64| {
+        if dur > 0.0 {
+            (t / dur).clamp(0.0, 1.0) as f32
+        } else {
+            0.0
+        }
+    };
+    let thick = SEEK_H;
+    let track = Rect::new(seek.x, seek.y + (SEEK_H - thick) * 0.5, seek.w, thick);
+    p.fill(track, thick * 0.5, paper(0.2));
+    let buffered = frac(s.position + s.buffering as f64 * 0.0);
+    let _ = buffered;
+    let played = Rect::new(track.x, track.y, track.w * frac(shown), thick);
+    if played.w > 1.0 {
+        p.fill(played, thick * 0.5, paper(0.95));
+    }
+    for c in &s.chapters {
+        let cx = seek.x + seek.w * frac(c.start_secs);
+        if c.start_secs > 1.0 && c.start_secs < dur - 1.0 {
+            p.fill(
+                Rect::new(cx - 2.0, track.y - 6.0, 4.0, thick + 12.0),
+                2.0,
+                INK.alpha(0.9),
+            );
+        }
+    }
+    let knob_x = seek.x + seek.w * frac(shown);
+    let kr = if focused { 18.0 } else { 12.0 };
+    let knob = Rect::new(knob_x - kr, track.y + thick * 0.5 - kr, kr * 2.0, kr * 2.0);
+    if focused {
+        p.glow(knob, kr, 36.0, accent.alpha(0.6));
+    }
+    p.fill(knob, kr, paper(1.0));
+
+    let times_y = seek.y + 34.0;
+    let left = clock(shown);
+    let remaining = format!("-{}", clock((dur - shown).max(0.0)));
+    p.text(
+        seek.x,
+        times_y,
+        &left,
+        TextStyle::new(28.0, 600, txt(0.9)).width(220.0).lines(1),
+    );
+    p.text(
+        seek.x + seek.w - 260.0,
+        times_y,
+        &remaining,
+        TextStyle::new(28.0, 600, txt(0.7))
+            .width(260.0)
+            .align(TextAlign::Right)
+            .lines(1),
+    );
+    if let Some(name) = chapter_name(s, shown) {
+        let w = (seek.w - 560.0).max(160.0);
+        p.text(
+            seek.x + 280.0,
+            times_y,
+            &name,
+            TextStyle::new(26.0, 500, txt(0.65))
+                .width(w)
+                .align(TextAlign::Center)
+                .lines(1),
+        );
+    }
+    if v.overlay.scrub.is_some() {
+        paint_bubble(st, p, v, seek, knob_x, shown);
+    }
+}
+
+pub fn chapter_name(s: &Session, t: f64) -> Option<String> {
+    let starts: Vec<f64> = s.chapters.iter().map(|c| c.start_secs).collect();
+    let i = overlay::chapter_index(&starts, t)?;
+    s.chapters[i].title.clone().filter(|t| !t.is_empty())
+}
+
+fn paint_bubble(st: &mut Stage, p: &mut Painter, v: &View, seek: Rect, knob_x: f32, shown: f64) {
+    let label = clock(shown);
+    let style = TextStyle::new(30.0, 700, INK);
+    let tw = st.r.measure_text(&label, &style).width;
+    let (tw_img, th_img) = match v.thumb {
+        Some((_, r)) => (r.w, r.h),
+        None => (0.0, 0.0),
+    };
+    let w = (tw + 48.0).max(tw_img + 16.0);
+    let h = 56.0 + if th_img > 0.0 { th_img + 8.0 } else { 0.0 };
+    let x = (knob_x - w * 0.5).clamp(seek.x, seek.right() - w);
+    let rect = Rect::new(x, seek.y - 24.0 - h, w, h);
+    p.shadow(rect, 20.0, 30.0, Color::BLACK.alpha(0.5), 0.0, 8.0);
+    p.fill(rect, 20.0, paper(0.96));
+    if let Some((tex, r)) = v.thumb {
+        let img = Rect::new(rect.x + (rect.w - r.w) * 0.5, rect.y + 8.0, r.w, r.h);
+        p.image(tex, img, 12.0, Rect::new(0.0, 0.0, 1.0, 1.0), Color::WHITE);
+    }
+    p.text(
+        rect.x + (rect.w - tw) * 0.5,
+        rect.bottom() - 56.0 + (56.0 - 30.0 * 1.25) * 0.5,
+        &label,
+        style.width(tw + 4.0),
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn paint_menu(
+    st: &mut Stage,
+    p: &mut Painter,
+    menu: Menu,
+    items: &[MenuItem],
+    v: &View,
+    placed: &Placed,
+    lay: &Layout,
+    accent: Color,
+) {
+    let focus_idx = match v.overlay.focus {
+        Focus::Menu(_, i) => i,
+        _ => 0,
+    };
+    let title = menu_title(menu);
+    let w = 760.0_f32.min(lay.col_w() - 80.0);
+    let head = 96.0;
+    let room = (placed.bar.y - 32.0 - lay.full.y.max(0.0) - 48.0).max(MENU_ROW_H * 3.0);
+    let rows_fit = (((room - head - 24.0) / MENU_ROW_H).floor() as usize).max(3);
+    let total = items.len();
+    let first = if total <= rows_fit {
+        0
+    } else {
+        focus_idx.saturating_sub(rows_fit / 2).min(total - rows_fit)
+    };
+    let shown = rows_fit.min(total);
+    let h = head + shown as f32 * MENU_ROW_H + 24.0;
+    let anchor = placed
+        .chips
+        .iter()
+        .find(|(c, _)| menu_chip(menu) == Some(*c))
+        .map(|(_, r)| r.x)
+        .unwrap_or(placed.bar.x + BAR_PAD);
+    let x = anchor
+        .min(placed.bar.right() - w - BAR_PAD)
+        .max(placed.bar.x + BAR_PAD);
+    let rect = Rect::new(x, placed.bar.y - 24.0 - h, w, h);
+    p.shadow(rect, 32.0, 50.0, Color::BLACK.alpha(0.5), 0.0, 12.0);
+    glass(p, rect, 32.0, 0.78);
+    p.text(
+        rect.x + 36.0,
+        rect.y + 28.0,
+        title,
+        TextStyle::new(32.0, 700, txt(1.0)).width(w - 72.0).lines(1),
+    );
+    if first > 0 {
+        p.text(
+            rect.right() - 120.0,
+            rect.y + 32.0,
+            "More above",
+            TextStyle::new(22.0, 400, txt(0.5))
+                .width(96.0)
+                .align(TextAlign::Right)
+                .lines(1),
+        );
+    }
+    for (n, item) in items.iter().skip(first).take(shown).enumerate() {
+        let i = first + n;
+        let row = Rect::new(
+            rect.x + 20.0,
+            rect.y + head + n as f32 * MENU_ROW_H,
+            w - 40.0,
+            MENU_ROW_H - 8.0,
+        );
+        let f = i == focus_idx;
+        if f {
+            p.glow(row, 20.0, 30.0, accent.alpha(0.4));
+            p.fill(row, 20.0, paper(0.96));
+        }
+        let c = if f { INK } else { txt(0.92) };
+        let mark = if item.selected { "On" } else { "" };
+        let mark_w = if item.selected { 56.0 } else { 0.0 };
+        let detail_w = if item.detail.is_empty() {
+            0.0
+        } else {
+            (row.w * 0.34).min(240.0)
+        };
+        let label_w = row.w - 56.0 - detail_w - mark_w;
+        p.text(
+            row.x + 28.0,
+            row.y + (row.h - 30.0 * 1.25) * 0.5,
+            &item.label,
+            TextStyle::new(30.0, 600, c).width(label_w).lines(1),
+        );
+        if detail_w > 0.0 {
+            p.text(
+                row.x + row.w - 28.0 - mark_w - detail_w,
+                row.y + (row.h - 24.0 * 1.25) * 0.5,
+                &item.detail,
+                TextStyle::new(24.0, 400, if f { INK.alpha(0.7) } else { txt(0.55) })
+                    .width(detail_w)
+                    .align(TextAlign::Right)
+                    .lines(1),
+            );
+        }
+        if item.selected {
+            p.text(
+                row.x + row.w - 28.0 - mark_w,
+                row.y + (row.h - 24.0 * 1.25) * 0.5,
+                mark,
+                TextStyle::new(24.0, 700, c)
+                    .width(mark_w)
+                    .align(TextAlign::Right)
+                    .lines(1),
+            );
+        }
+    }
+    if first + shown < total {
+        p.text(
+            rect.right() - 160.0,
+            rect.bottom() - 40.0,
+            "More below",
+            TextStyle::new(22.0, 400, txt(0.5))
+                .width(136.0)
+                .align(TextAlign::Right)
+                .lines(1),
+        );
+    }
+    let _ = st;
+}
+
+pub fn menu_title(m: Menu) -> &'static str {
+    match m {
+        Menu::Audio => "Audio",
+        Menu::Subtitles => "Subtitles",
+        Menu::Quality => "Quality",
+        Menu::Speed => "Speed",
+        Menu::Aspect => "Picture",
+        Menu::Chapters => "Chapters",
+        Menu::Info => "Stream info",
+    }
+}
+
+fn menu_chip(m: Menu) -> Option<Chip> {
+    match m {
+        Menu::Audio => Some(Chip::Audio),
+        Menu::Subtitles => Some(Chip::Subtitles),
+        Menu::Quality => Some(Chip::Quality),
+        Menu::Speed => Some(Chip::Speed),
+        Menu::Aspect => Some(Chip::Aspect),
+        Menu::Chapters | Menu::Info => Some(Chip::Info),
+    }
+}
+
+fn paint_subtitle(
+    st: &mut Stage,
+    p: &mut Painter,
+    sub: &Subtitle,
+    lay: &Layout,
+    bar_lift: f32,
+    bar_up: bool,
+) {
+    if sub.text.is_empty() {
+        return;
+    }
+    let w = (lay.col_w() * 0.8).min(1500.0);
+    let size = sub.size.clamp(24.0, 72.0);
+    let style = TextStyle::new(size, 600, Color::WHITE)
+        .width(w)
+        .lines(3)
+        .align(TextAlign::Center);
+    let m = st.r.measure_text(&sub.text, &style);
+    let lift = if bar_up { bar_lift } else { 0.0 };
+    let y = lay.h - 96.0 - sub.lines_from_bottom * size - m.height - lift;
+    let x = (lay.w - w) * 0.5;
+    let pad = 18.0;
+    let tw = m.width.min(w);
+    p.fill(
+        Rect::new(
+            x + (w - tw) * 0.5 - pad,
+            y - pad * 0.5,
+            tw + pad * 2.0,
+            m.height + pad,
+        ),
+        16.0,
+        INK.alpha(if sub.background { 0.62 } else { 0.28 }),
+    );
+    p.text(x, y, &sub.text, style);
+}
+
+fn paint_spinner(st: &mut Stage, p: &mut Painter, s: &Session, lay: &Layout, ceiling: f32) {
+    let label = match s.flow {
+        Flow::Buffering(pc) => format!("Buffering {pc}%"),
+        Flow::Switching => "Changing quality".to_string(),
+        Flow::Recovering(n) => format!("Reconnecting, attempt {n}"),
+        _ => return,
+    };
+    let style = TextStyle::new(30.0, 600, txt(0.95));
+    let tw = st.r.measure_text(&label, &style).width.min(lay.w - 240.0);
+    let rect = Rect::new(
+        (lay.w - tw - 96.0) * 0.5,
+        (lay.h * 0.42).min(ceiling - 84.0),
+        tw + 96.0,
+        84.0,
+    );
+    glass(p, rect, 42.0, 0.7);
+    let t = st.clock;
+    for i in 0..3 {
+        let phase = ((t * 1.6 + i as f32 * 0.18) % 1.0 - 0.5).abs() * 2.0;
+        let r = 7.0 + (1.0 - phase) * 4.0;
+        p.fill(
+            Rect::new(
+                rect.x + 28.0 + i as f32 * 20.0 - r,
+                rect.y + 42.0 - r,
+                r * 2.0,
+                r * 2.0,
+            ),
+            r,
+            paper(0.5 + 0.5 * (1.0 - phase)),
+        );
+    }
+    p.text(
+        rect.x + 96.0,
+        rect.y + (rect.h - 30.0 * 1.25) * 0.5,
+        &label,
+        style.width(tw + 4.0).lines(1),
+    );
+}
+
+fn paint_stalled(st: &mut Stage, p: &mut Painter, lay: &Layout, ceiling: f32) {
+    let w = (lay.col_w() * 0.5).clamp(560.0, 900.0);
+    let rect = Rect::new(
+        (lay.w - w) * 0.5,
+        (lay.h * 0.34).min(ceiling - 230.0),
+        w,
+        230.0,
+    );
+    glass(p, rect, 36.0, 0.8);
+    p.text(
+        rect.x + 40.0,
+        rect.y + 36.0,
+        "The stream has stalled",
+        TextStyle::new(38.0, 700, txt(1.0)).width(w - 80.0).lines(1),
+    );
+    p.text(
+        rect.x + 40.0,
+        rect.y + 98.0,
+        "Select tries again from the same place. Back stops playback.",
+        TextStyle::new(28.0, 400, txt(0.7)).width(w - 80.0).lines(2),
+    );
+    let _ = st;
+}
+
+pub fn skip_label(s: &Session) -> Option<String> {
+    use tv_core::playback::{SegmentKind, segment_at};
+    if segment_at(&s.segments, SegmentKind::Intro, s.position).is_some() {
+        Some("Skip intro".into())
+    } else if segment_at(&s.segments, SegmentKind::Recap, s.position).is_some() {
+        Some("Skip recap".into())
+    } else {
+        None
+    }
+}
+
+fn paint_skip(
+    st: &mut Stage,
+    p: &mut Painter,
+    label: &str,
+    focused: bool,
+    lay: &Layout,
+    accent: Color,
+    ceiling: f32,
+) {
+    let style = TextStyle::new(32.0, 700, INK);
+    let tw =
+        st.r.measure_text(label, &style)
+            .width
+            .min(lay.col_w() - 200.0);
+    let w = tw + 96.0;
+    let y = ceiling - 88.0;
+    let rect = Rect::new(lay.col_right() - w, y, w, 88.0);
+    if focused {
+        p.glow(rect, 44.0, 50.0, accent.alpha(0.55));
+        p.fill(rect, 44.0, paper(0.96));
+    } else {
+        glass(p, rect, 44.0, 0.7);
+    }
+    let c = if focused { INK } else { paper(0.95) };
+    p.text(
+        rect.x + 48.0,
+        rect.y + (rect.h - 32.0 * 1.25) * 0.5,
+        label,
+        style.color_with(c).width(tw + 4.0).lines(1),
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn paint_next_card(
+    st: &mut Stage,
+    p: &mut Painter,
+    next: &tv_core::media::MediaItem,
+    left: f64,
+    focused: bool,
+    lay: &Layout,
+    accent: Color,
+    ceiling: f32,
+) {
+    let w = 640.0_f32.min(lay.col_w() - 80.0);
+    let rect = Rect::new(lay.col_right() - w, ceiling - 220.0, w, 220.0);
+    p.shadow(rect, 32.0, 50.0, Color::BLACK.alpha(0.5), 0.0, 12.0);
+    glass(p, rect, 32.0, 0.8);
+    if focused {
+        p.ring(rect.inflate(4.0), 36.0, 4.0, accent.alpha(0.9));
+    }
+    p.text(
+        rect.x + 36.0,
+        rect.y + 28.0,
+        &format!("Next episode in {}", left.ceil() as u32),
+        TextStyle::new(28.0, 500, txt(0.7)).width(w - 72.0).lines(1),
+    );
+    p.text(
+        rect.x + 36.0,
+        rect.y + 70.0,
+        &next.title,
+        TextStyle::new(36.0, 700, txt(1.0)).width(w - 72.0).lines(2),
+    );
+    p.text(
+        rect.x + 36.0,
+        rect.bottom() - 52.0,
+        "Select plays now. Back stays here.",
+        TextStyle::new(24.0, 400, txt(0.55))
+            .width(w - 72.0)
+            .lines(1),
+    );
+    let _ = st;
+}
+
+pub fn paint_pause_card(
+    st: &mut Stage,
+    p: &mut Painter,
+    s: &Session,
+    synopsis: &str,
+    episode_line: Option<&str>,
+    lay: &Layout,
+) {
+    let w = (lay.col_w() * 0.55).clamp(640.0, 1000.0);
+    let x = lay.col_x();
+    let y = 96.0;
+    let body = TextStyle::new(30.0, 400, txt(0.82))
+        .width(w - 80.0)
+        .lines(6);
+    let m = st.r.measure_text(synopsis, &body);
+    let head = if episode_line.is_some() { 150.0 } else { 100.0 };
+    let rect = Rect::new(x, y, w, head + m.height + 48.0);
+    p.shadow(rect, 36.0, 60.0, Color::BLACK.alpha(0.5), 0.0, 14.0);
+    glass(p, rect, 36.0, 0.72);
+    p.text(
+        rect.x + 40.0,
+        rect.y + 36.0,
+        &s.title,
+        TextStyle::new(46.0, 700, txt(1.0)).width(w - 80.0).lines(2),
+    );
+    let mut ty = rect.y + 36.0;
+    let title_h =
+        st.r.measure_text(
+            &s.title,
+            &TextStyle::new(46.0, 700, txt(1.0)).width(w - 80.0).lines(2),
+        )
+        .height;
+    ty += title_h + 10.0;
+    if let Some(line) = episode_line {
+        p.text(
+            rect.x + 40.0,
+            ty,
+            line,
+            TextStyle::new(28.0, 500, txt(0.65))
+                .width(w - 80.0)
+                .lines(1),
+        );
+        ty += 46.0;
+    }
+    p.text(rect.x + 40.0, ty + 14.0, synopsis, body);
+}
+
+pub fn info_rows(s: &Session) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    if let Some(i) = &s.stream_info {
+        out.push((
+            "Container".to_string(),
+            i.container.clone().unwrap_or_else(|| "unknown".into()),
+        ));
+        out.push((
+            "Video".to_string(),
+            format!(
+                "{} {}",
+                i.video_codec.clone().unwrap_or_default().to_uppercase(),
+                match (i.width, i.height) {
+                    (Some(w), Some(h)) => format!("{w}x{h}"),
+                    _ => String::new(),
+                }
+            )
+            .trim()
+            .to_string(),
+        ));
+        out.push((
+            "Audio".to_string(),
+            i.audio_codec.clone().unwrap_or_default().to_uppercase(),
+        ));
+        if let Some(b) = i.bitrate {
+            out.push(("Bitrate".to_string(), format!("{:.1} Mbps", b as f64 / 1e6)));
+        }
+        out.push((
+            "Playback".to_string(),
+            match i.method {
+                tv_core::playback::PlayMethod::DirectPlay => "Direct play".to_string(),
+                tv_core::playback::PlayMethod::DirectStream => "Direct stream".to_string(),
+                tv_core::playback::PlayMethod::Transcode => match &i.reason {
+                    Some(r) => format!("Transcoding, {r}"),
+                    None => "Transcoding".to_string(),
+                },
+            },
+        ));
+    }
+    out
+}

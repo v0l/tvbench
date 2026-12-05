@@ -386,6 +386,7 @@ pub struct FakePlayer {
     pub queue: Vec<PlayerEvent>,
     pub running: bool,
     pub actions: Vec<String>,
+    pub subtitle_cues: Vec<(f64, f64, String)>,
 }
 
 pub struct SharedFake(pub std::sync::Arc<std::sync::Mutex<FakePlayer>>);
@@ -432,6 +433,9 @@ impl Player for SharedFake {
     }
     fn set_variant(&mut self, index: Option<u32>) {
         self.0.lock().unwrap().set_variant(index)
+    }
+    fn embedded_subtitle(&self, position_secs: f64) -> Option<String> {
+        self.0.lock().unwrap().embedded_subtitle(position_secs)
     }
 }
 
@@ -489,6 +493,12 @@ impl Player for FakePlayer {
     }
     fn set_variant(&mut self, index: Option<u32>) {
         self.actions.push(format!("variant {index:?}"));
+    }
+    fn embedded_subtitle(&self, position_secs: f64) -> Option<String> {
+        self.subtitle_cues
+            .iter()
+            .find(|(s, e, _)| position_secs >= *s && position_secs < *e)
+            .map(|(_, _, t)| t.clone())
     }
 }
 

@@ -65,7 +65,10 @@ impl Shell {
         config.format = config.format.remove_srgb_suffix();
         config.view_formats = vec![];
         surface.configure(&gpu.device, &config);
-        let stage = Stage::with_gpu(gpu)?;
+        let mut stage = Stage::with_gpu(gpu.clone())?;
+        if std::env::var("TVBENCH_PLAYER").as_deref() != Ok("mpv") {
+            self.app.use_lumina(gpu, &mut stage);
+        }
         self.live = Some(Live {
             surface,
             config,

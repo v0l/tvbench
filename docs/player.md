@@ -55,6 +55,16 @@ GST_DEBUG=gstvideodecoder:4 tvbench 2>&1 | grep -i dmabuf
 
 The last line shows whether frames arrive as DMABuf. Record the result here once run.
 
+## The overlay
+
+`overlay.rs` holds the pure logic (key handling, chip wrapping, scrub speed, chapter jumps), `controls.rs` maps it onto the player and the track, quality, speed and picture menus, and `overlay_view.rs` paints it in the launcher's look: frosted glass bar, paper text, focus glow, the seek bar as the one distinctive element with chapter ticks and a time bubble.
+
+Keys: any key shows the bar. Left and right scrub when the bar is idle and Select commits one seek. Up and down move between the seek bar and the chips, left and right move along the chips, Select acts. Back closes a menu, then the bar, then stops playback. The bar hides after 5 seconds, never while paused or in a menu, and reduced motion removes the fade. Chips wrap to more rows instead of leaving the bar. Floating pieces (skip intro, next episode card, buffering, stalled) sit above the bar and move with it. Subtitles come from the embedded text cues or an external track, with size, plate and delay in `Prefs`.
+
+Every state is a scene in `scenes::PLAYER_SCENES` (bar hidden, bar, movie bar, seek, scrub, chapters, audio, subtitles, quality, speed, picture, info, paused, skip intro, next episode, buffering, stalled, subtitle) with a 15 track list in English, CJK and Arabic, 30 chapters with long names and a 120 character title, and `tests/stress_layout.rs` checks all of them at the 8 window sizes.
+
+The default player is `LuminaPlayer`; `TVBENCH_PLAYER=mpv` selects the old process player. Quality, recovery, stalls, skip intro and the next episode countdown live in `Playback`, with tests in `playback.rs` against the fake backend.
+
 ## Depending on lumina-video-core
 
 `crates/tv-app/Cargo.toml` pins lumina-video-core by git and commit:

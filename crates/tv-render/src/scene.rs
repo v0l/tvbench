@@ -50,6 +50,11 @@ impl TextStyle {
         self
     }
 
+    pub fn color_with(mut self, c: Color) -> Self {
+        self.color = c;
+        self
+    }
+
     pub fn leading(mut self, k: f32) -> Self {
         self.line_height = k;
         self

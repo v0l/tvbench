@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use lumina_video_core::gpu_video::{ColorParams, VideoRenderer, VideoTexture};
@@ -9,11 +9,43 @@ use tv_render::Gpu;
 
 use crate::player::{Aspect, ChapterMark, Player, PlayerEvent, QualityVariant, Track};
 
+struct Shared {
+    renderer: VideoRenderer,
+    texture: Option<VideoTexture>,
+    aspect: AspectMode,
+    pixel_aspect: f32,
+}
+
+#[derive(Clone)]
+pub struct LuminaLayer {
+    gpu: Arc<Gpu>,
+    shared: Arc<Mutex<Shared>>,
+}
+
+impl tv_render::VideoLayer for LuminaLayer {
+    fn draw(&self, pass: &mut wgpu::RenderPass<'_>, width: f32, height: f32) {
+        let s = self.shared.lock().unwrap();
+        let Some(texture) = &s.texture else { return };
+        s.renderer.draw_placed(
+            &self.gpu.queue,
+            pass,
+            texture,
+            ColorParams {
+                bt601: texture.dimensions().1 < 720,
+                ..ColorParams::default()
+            },
+            s.aspect,
+            s.pixel_aspect,
+            width,
+            height,
+        );
+    }
+}
+
 pub struct LuminaPlayer {
     gpu: Arc<Gpu>,
-    renderer: VideoRenderer,
+    shared: Arc<Mutex<Shared>>,
     core: Option<CorePlayer>,
-    texture: Option<VideoTexture>,
     last_info: Option<MediaInfo>,
     last_position_ms: i64,
     last_duration_ms: i64,
@@ -22,8 +54,6 @@ pub struct LuminaPlayer {
     ended: bool,
     announced_ready: bool,
     pending_start: u32,
-    aspect: AspectMode,
-    pixel_aspect: f32,
     volume: u32,
     muted: bool,
 }
@@ -70,9 +100,13 @@ impl LuminaPlayer {
         let renderer = VideoRenderer::new(&gpu.device, target_format);
         LuminaPlayer {
             gpu,
-            renderer,
+            shared: Arc::new(Mutex::new(Shared {
+                renderer,
+                texture: None,
+                aspect: AspectMode::Fit,
+                pixel_aspect: 1.0,
+            })),
             core: None,
-            texture: None,
             last_info: None,
             last_position_ms: -1,
             last_duration_ms: -1,
@@ -81,40 +115,42 @@ impl LuminaPlayer {
             ended: false,
             announced_ready: false,
             pending_start: 0,
-            aspect: AspectMode::Fit,
-            pixel_aspect: 1.0,
             volume: 100,
             muted: false,
         }
     }
 
+    pub fn layer(&self) -> LuminaLayer {
+        LuminaLayer {
+            gpu: self.gpu.clone(),
+            shared: self.shared.clone(),
+        }
+    }
+
     pub fn has_frame(&self) -> bool {
-        self.texture.is_some()
+        self.shared.lock().unwrap().texture.is_some()
     }
 
     pub fn frame_size(&self) -> Option<(u32, u32)> {
-        self.texture.as_ref().map(|t| t.dimensions())
+        self.shared
+            .lock()
+            .unwrap()
+            .texture
+            .as_ref()
+            .map(|t| t.dimensions())
     }
 
     pub fn is_zero_copy(&self) -> bool {
-        self.texture.as_ref().is_some_and(|t| t.is_zero_copy())
+        self.shared
+            .lock()
+            .unwrap()
+            .texture
+            .as_ref()
+            .is_some_and(|t| t.is_zero_copy())
     }
 
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, width: f32, height: f32) {
-        let Some(texture) = &self.texture else { return };
-        self.renderer.draw_placed(
-            &self.gpu.queue,
-            pass,
-            texture,
-            ColorParams {
-                bt601: texture.dimensions().1 < 720,
-                ..ColorParams::default()
-            },
-            self.aspect,
-            self.pixel_aspect,
-            width,
-            height,
-        );
+        tv_render::VideoLayer::draw(&self.layer(), pass, width, height);
     }
 
     pub fn pull_frame(&mut self) {
@@ -129,13 +165,13 @@ impl LuminaPlayer {
             }
         }
         if let Some(frame) = newest {
-            match self.renderer.import_frame(
-                &self.gpu.device,
-                &self.gpu.queue,
-                &frame.frame,
-                self.texture.take(),
-            ) {
-                Ok(t) => self.texture = Some(t),
+            let mut s = self.shared.lock().unwrap();
+            let reuse = s.texture.take();
+            match s
+                .renderer
+                .import_frame(&self.gpu.device, &self.gpu.queue, &frame.frame, reuse)
+            {
+                Ok(t) => s.texture = Some(t),
                 Err(e) => log::warn!("video frame import failed: {e}"),
             }
         }
@@ -161,7 +197,7 @@ impl Player for LuminaPlayer {
         core.set_volume(self.volume);
         core.set_muted(self.muted);
         self.core = Some(core);
-        self.texture = None;
+        self.shared.lock().unwrap().texture = None;
         self.last_info = None;
         self.last_position_ms = -1;
         self.last_duration_ms = -1;
@@ -234,7 +270,7 @@ impl Player for LuminaPlayer {
     }
 
     fn set_aspect(&mut self, aspect: Aspect) {
-        self.aspect = to_mode(aspect);
+        self.shared.lock().unwrap().aspect = to_mode(aspect);
     }
 
     fn set_variant(&mut self, index: Option<u32>) {
@@ -249,7 +285,7 @@ impl Player for LuminaPlayer {
 
     fn stop(&mut self) {
         self.core = None;
-        self.texture = None;
+        self.shared.lock().unwrap().texture = None;
     }
 
     fn poll(&mut self) -> Vec<PlayerEvent> {
@@ -293,7 +329,7 @@ impl Player for LuminaPlayer {
             }
         }
         if let Some(meta) = core.metadata() {
-            self.pixel_aspect = meta.pixel_aspect_ratio;
+            self.shared.lock().unwrap().pixel_aspect = meta.pixel_aspect_ratio;
         }
         let pos = core.position().as_secs_f64();
         let pos_ms = (pos * 1000.0) as i64;
@@ -352,7 +388,7 @@ impl Player for LuminaPlayer {
             self.ended = true;
             out.push(PlayerEvent::Ended { finished: true });
             self.core = None;
-            self.texture = None;
+            self.shared.lock().unwrap().texture = None;
         }
         out
     }

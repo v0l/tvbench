@@ -39,6 +39,29 @@ pub enum Step {
         index: usize,
         grandchild: Option<usize>,
     },
+    Player(PlayerState),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayerState {
+    BarHidden,
+    Bar,
+    BarMovie,
+    Seek,
+    Scrub,
+    Chapters,
+    Audio,
+    Subtitles,
+    Quality,
+    Speed,
+    Picture,
+    Info,
+    Paused,
+    SkipIntro,
+    NextEpisode,
+    Buffering,
+    Stalled,
+    Subtitle,
 }
 
 #[derive(Clone, Debug)]
@@ -54,7 +77,7 @@ pub fn scenes() -> Vec<Scene> {
         step,
         region_clipped,
     };
-    vec![
+    let all = vec![
         s("home", Step::Home(0), true),
         s("home_row2", Step::Home(1), true),
         s("home_row4", Step::Home(3), true),
@@ -98,7 +121,218 @@ pub fn scenes() -> Vec<Scene> {
             },
             false,
         ),
-    ]
+    ];
+    let mut all = all;
+    for (name, state) in PLAYER_SCENES {
+        all.push(s(name, Step::Player(*state), false));
+    }
+    all
+}
+
+pub const PLAYER_SCENES: &[(&str, PlayerState)] = &[
+    ("player_bar_hidden", PlayerState::BarHidden),
+    ("player_bar", PlayerState::Bar),
+    ("player_bar_movie", PlayerState::BarMovie),
+    ("player_seek", PlayerState::Seek),
+    ("player_scrub", PlayerState::Scrub),
+    ("player_chapters", PlayerState::Chapters),
+    ("player_audio", PlayerState::Audio),
+    ("player_subtitles", PlayerState::Subtitles),
+    ("player_quality", PlayerState::Quality),
+    ("player_speed", PlayerState::Speed),
+    ("player_picture", PlayerState::Picture),
+    ("player_info", PlayerState::Info),
+    ("player_paused", PlayerState::Paused),
+    ("player_skip_intro", PlayerState::SkipIntro),
+    ("player_next_episode", PlayerState::NextEpisode),
+    ("player_buffering", PlayerState::Buffering),
+    ("player_stalled", PlayerState::Stalled),
+    ("player_subtitle", PlayerState::Subtitle),
+];
+
+pub const ARABIC_TRACK: &str = "العربية، الدبلجة الكاملة للفيلم الطويل";
+pub const CJK_TRACK: &str = "日本語 オリジナル音声 ステレオ 長い名前のテスト";
+pub const LONG_TRACK: &str =
+    "English, Director's Commentary with the Cast and Crew, Extended Edition Remaster";
+
+pub fn awkward_tracks() -> Vec<crate::player::Track> {
+    use crate::player::Track;
+    let mut out = Vec::new();
+    let names = [
+        LONG_TRACK,
+        CJK_TRACK,
+        ARABIC_TRACK,
+        "Deutsch",
+        "Français",
+        "Español, Latinoamérica",
+        "Português",
+        "Italiano",
+        "Nederlands",
+        "Svenska",
+        "Norsk",
+        "Dansk",
+        "Suomi",
+        "Polski",
+        "Čeština",
+    ];
+    for (i, n) in names.iter().enumerate() {
+        let mut t = Track::new(i as i64, "audio");
+        t.lang = Some((*n).to_string());
+        t.codec = Some("EAC3".into());
+        t.channels = Some(if i % 2 == 0 { 6 } else { 2 });
+        t.default = i == 0;
+        t.selected = i == 0;
+        out.push(t);
+    }
+    for (i, n) in names.iter().enumerate() {
+        let mut t = Track::new(i as i64, "sub");
+        t.lang = Some((*n).to_string());
+        t.title = Some(LONG_TRACK.to_string());
+        t.forced = i % 4 == 0;
+        t.sdh = i % 3 == 0;
+        out.push(t);
+    }
+    out
+}
+
+pub fn awkward_chapters(duration: f64) -> Vec<crate::player::ChapterMark> {
+    (0..30)
+        .map(|i| crate::player::ChapterMark {
+            start_secs: duration * i as f64 / 30.0,
+            title: Some(match i % 5 {
+                0 => format!("Chapter {} {}", i + 1, LONG_TRACK),
+                1 => CJK_TRACK.to_string(),
+                2 => ARABIC_TRACK.to_string(),
+                3 => "Short".to_string(),
+                _ => format!(
+                    "A chapter whose name has no end in sight {}",
+                    "word ".repeat(12)
+                ),
+            }),
+        })
+        .collect()
+}
+
+pub fn awkward_variants() -> Vec<crate::player::QualityVariant> {
+    vec![]
+}
+
+pub fn enter_player(app: &mut App, state: PlayerState) -> Result<(), String> {
+    use tv_core::focus::Key;
+    let episode = matches!(
+        state,
+        PlayerState::Bar | PlayerState::NextEpisode | PlayerState::Paused
+    );
+    let id = if episode {
+        let p = find(app, MANY_SEASONS).ok_or("show not found")?;
+        let season = child(app, &p, 1).ok_or("no season")?;
+        child(app, &season, 0).ok_or("no episode")?
+    } else {
+        find(app, LONG_MOVIE).ok_or("movie not found")?
+    };
+    app.use_fake_player();
+    app.start_playback_for_scene(id);
+    app.wait_loaded();
+    app.set_video_live(true);
+    let duration = 44.0 * 60.0;
+    app.fake_event(crate::player::PlayerEvent::Duration(duration));
+    app.fake_event(crate::player::PlayerEvent::Position(120.0));
+    app.fake_event(crate::player::PlayerEvent::Tracks(awkward_tracks()));
+    app.fake_event(crate::player::PlayerEvent::Chapters(awkward_chapters(
+        duration,
+    )));
+    app.settle(0.2);
+    let go = |app: &mut App, keys: &[Key]| app.player_keys(keys);
+    let chip = |app: &mut App, n: usize| {
+        go(app, &[Key::Up]);
+        for _ in 0..n {
+            go(app, &[Key::Right]);
+        }
+    };
+    let chips_to = |app: &App, target: crate::overlay::Chip| -> usize {
+        let s = app.playback.session.as_ref();
+        let chips = s.map(crate::controls::chips_for).unwrap_or_default();
+        let at = chips.iter().position(|c| *c == target).unwrap_or(0);
+        let start = chips
+            .iter()
+            .position(|c| *c == crate::overlay::Chip::PlayPause)
+            .unwrap_or(0);
+        (at + chips.len() - start) % chips.len().max(1)
+    };
+    match state {
+        PlayerState::BarHidden => {}
+        PlayerState::Bar | PlayerState::BarMovie => go(app, &[Key::Up]),
+        PlayerState::Seek => go(app, &[Key::Up, Key::Up]),
+        PlayerState::Scrub => go(app, &[Key::Right, Key::Right, Key::Right, Key::Right]),
+        PlayerState::Chapters => {
+            let n = chips_to(app, crate::overlay::Chip::Info);
+            chip(app, n);
+            go(app, &[Key::Select, Key::Down, Key::Down]);
+        }
+        PlayerState::Audio => {
+            let n = chips_to(app, crate::overlay::Chip::Audio);
+            chip(app, n);
+            go(app, &[Key::Select, Key::Down]);
+        }
+        PlayerState::Subtitles => {
+            let n = chips_to(app, crate::overlay::Chip::Subtitles);
+            chip(app, n);
+            go(app, &[Key::Select, Key::Down, Key::Down]);
+        }
+        PlayerState::Quality => {
+            let n = chips_to(app, crate::overlay::Chip::Quality);
+            chip(app, n);
+            go(app, &[Key::Select, Key::Down]);
+        }
+        PlayerState::Speed => {
+            let n = chips_to(app, crate::overlay::Chip::Speed);
+            chip(app, n);
+            go(app, &[Key::Select, Key::Down]);
+        }
+        PlayerState::Picture => {
+            let n = chips_to(app, crate::overlay::Chip::Aspect);
+            chip(app, n);
+            go(app, &[Key::Select]);
+        }
+        PlayerState::Info => {
+            app.playback_clear_chapters();
+            let n = chips_to(app, crate::overlay::Chip::Info);
+            chip(app, n);
+            go(app, &[Key::Select]);
+        }
+        PlayerState::Paused => {
+            app.fake_event(crate::player::PlayerEvent::Paused(true));
+            app.settle(6.0);
+        }
+        PlayerState::SkipIntro => {
+            app.playback_set_segments(vec![tv_core::playback::Segment {
+                kind: tv_core::playback::SegmentKind::Intro,
+                start_secs: 60.0,
+                end_secs: 150.0,
+            }]);
+            go(app, &[Key::Up]);
+        }
+        PlayerState::NextEpisode => {
+            app.fake_event(crate::player::PlayerEvent::Position(duration - 12.0));
+            app.settle(1.0);
+        }
+        PlayerState::Buffering => {
+            app.fake_event(crate::player::PlayerEvent::Buffering(37));
+            go(app, &[Key::Up]);
+        }
+        PlayerState::Stalled => {
+            app.fake_event(crate::player::PlayerEvent::Buffering(12));
+            app.settle(0.1);
+            app.playback_force_stall();
+        }
+        PlayerState::Subtitle => {
+            app.set_scene_subtitle(
+                "Wait. Where did the lamp go? It was burning a minute ago and now the whole tower is dark, and nobody has come down the stairs since the boat left.",
+            );
+        }
+    }
+    app.settle(0.6);
+    Ok(())
 }
 
 pub fn find(app: &App, title: &str) -> Option<MediaId> {
@@ -155,6 +389,7 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
             app.open_tab(1);
             app.open_details(&id);
         }
+        Step::Player(state) => return enter_player(app, *state),
     }
     app.wait_loaded();
     Ok(())

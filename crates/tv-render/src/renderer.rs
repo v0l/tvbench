@@ -9,6 +9,10 @@ use crate::text::TextEngine;
 
 pub const SCENE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
+pub trait VideoLayer {
+    fn draw(&self, pass: &mut wgpu::RenderPass<'_>, width: f32, height: f32);
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Quality {
     Low,
@@ -172,6 +176,7 @@ pub struct Renderer {
     blit_shader: wgpu::ShaderModule,
     blur_pipeline_layout: wgpu::PipelineLayout,
     pub stats: FrameStats,
+    video: Option<std::sync::Arc<dyn VideoLayer + Send + Sync>>,
 }
 
 fn instance_layout() -> wgpu::VertexBufferLayout<'static> {
@@ -409,6 +414,7 @@ impl Renderer {
             blit_shader: blur_shader,
             blur_pipeline_layout,
             stats: FrameStats::default(),
+            video: None,
         };
         let white = r.upload_with_id(TextureId::WHITE, 1, 1, &[255, 255, 255, 255]);
         let _ = white;
@@ -526,6 +532,10 @@ impl Renderer {
         style: &crate::scene::TextStyle,
     ) -> crate::text::TextMetrics {
         self.text.measure(text, style)
+    }
+
+    pub fn set_video(&mut self, layer: Option<std::sync::Arc<dyn VideoLayer + Send + Sync>>) {
+        self.video = layer;
     }
 
     fn ensure_target(&mut self, w: u32, h: u32) {
@@ -802,6 +812,27 @@ impl Renderer {
             label: Some("frame"),
         });
         let mut first = true;
+        if let Some(video) = self.video.clone() {
+            let target = self.target.as_ref().unwrap();
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("video"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &target.view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            video.draw(&mut pass, w as f32, h as f32);
+            first = false;
+        }
         let mut text_i = 0;
         let mut open: Option<wgpu::RenderPass<'static>> = None;
         let mut draws = 0usize;

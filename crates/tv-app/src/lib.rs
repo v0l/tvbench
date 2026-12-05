@@ -1,6 +1,7 @@
 pub mod app;
 pub mod art;
 pub mod config;
+pub mod controls;
 pub mod data;
 pub mod home_load;
 pub mod images;
@@ -8,6 +9,8 @@ pub mod jobs;
 pub mod layout;
 pub mod lumina_player;
 pub mod osk;
+pub mod overlay;
+pub mod overlay_view;
 pub mod playback;
 pub mod player;
 pub mod scenes;
