@@ -143,7 +143,10 @@ pub enum Command {
     Fullscreen,
     Quit,
     OpenSearch,
-    Seek { fraction: f32, released: bool },
+    Seek {
+        fraction: f32,
+        released: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

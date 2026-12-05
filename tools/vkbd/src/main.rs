@@ -63,6 +63,7 @@ fn keycode(name: &str) -> Option<u32> {
         "esc" => 1,
         "backspace" => 14,
         "dot" => 52,
+        "slash" => 53,
         "colon" => 39,
         s if s.len() == 1 => {
             let c = s.chars().next()?;
@@ -126,8 +127,13 @@ fn main() -> Result<()> {
             std::thread::sleep(Duration::from_millis(ms.parse()?));
             continue;
         }
-        let code = keycode(a).with_context(|| format!("unknown key {a}"))?;
+        let ctrl = a.strip_prefix("ctrl+");
+        let code = keycode(ctrl.unwrap_or(a)).with_context(|| format!("unknown key {a}"))?;
         let shifted = a == "colon";
+        if ctrl.is_some() {
+            kb.modifiers(4, 0, 0, 0);
+            queue.roundtrip(&mut state)?;
+        }
         if shifted {
             kb.modifiers(1, 0, 0, 0);
             queue.roundtrip(&mut state)?;
@@ -137,7 +143,7 @@ fn main() -> Result<()> {
         std::thread::sleep(Duration::from_millis(40));
         kb.key(t(&start), code, 0);
         queue.roundtrip(&mut state)?;
-        if shifted {
+        if shifted || ctrl.is_some() {
             kb.modifiers(0, 0, 0, 0);
             queue.roundtrip(&mut state)?;
         }
