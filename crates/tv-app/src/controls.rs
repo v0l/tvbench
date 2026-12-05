@@ -33,6 +33,20 @@ pub struct Controls {
     pub aspect: Aspect,
     pub subtitle_track: Option<i64>,
     pub external_subtitle: Option<tv_core_subtitles::Cues>,
+    pub external_job: Option<crate::jobs::Job<Option<tv_core_subtitles::Cues>>>,
+}
+
+pub fn fetch_cues(url: &str) -> Option<tv_core_subtitles::Cues> {
+    let mut res = ureq::get(url).call().ok()?;
+    let text = res.body_mut().read_to_string().ok()?;
+    let track = lumina_video_core::subtitles::SubtitleTrack::from_srt(&text).ok()?;
+    Some(tv_core_subtitles::Cues(
+        track
+            .cues
+            .into_iter()
+            .map(|c| (c.start.as_secs_f64(), c.end.as_secs_f64(), c.text))
+            .collect(),
+    ))
 }
 
 pub mod tv_core_subtitles {
@@ -135,6 +149,7 @@ impl Controls {
             aspect: Aspect::Fit,
             subtitle_track: None,
             external_subtitle: None,
+            external_job: None,
         }
     }
 
@@ -188,6 +203,21 @@ impl Controls {
                         label,
                         detail,
                         selected: self.subtitle_track == Some(t.id),
+                    });
+                }
+                for e in &s.external_subs {
+                    let mut t = Track::new(e.id, "sub");
+                    t.lang = e.lang.clone();
+                    t.title = e.title.clone();
+                    let (label, detail) = track_label(&t);
+                    v.push(MenuItem {
+                        label,
+                        detail: if detail.is_empty() {
+                            "External".into()
+                        } else {
+                            format!("{detail}, External")
+                        },
+                        selected: self.subtitle_track == Some(e.id),
                     });
                 }
                 v
@@ -345,11 +375,24 @@ impl Controls {
             Menu::Subtitles => {
                 if i == 0 {
                     self.subtitle_track = None;
+                    self.external_subtitle = None;
+                    self.external_job = None;
                     pb.player.set_subtitle(None);
                 } else if let Some(t) = s.subs.get(i - 1) {
                     let id = t.id;
                     self.subtitle_track = Some(id);
+                    self.external_subtitle = None;
+                    self.external_job = None;
                     pb.player.set_subtitle(Some(id));
+                } else if let Some(e) = s.external_subs.get(i - 1 - s.subs.len()) {
+                    let (id, url) = (e.id, e.url.clone());
+                    self.subtitle_track = Some(id);
+                    self.external_subtitle = None;
+                    pb.player.set_subtitle(None);
+                    self.external_job = Some(crate::jobs::Job::spawn(
+                        std::time::Duration::from_secs(10),
+                        move |_| fetch_cues(&url),
+                    ));
                 }
             }
             Menu::Quality => {
@@ -384,6 +427,12 @@ impl Controls {
     }
 
     pub fn step(&mut self, dt: f32, paused: bool, reduced: bool) {
+        if let Some(job) = &mut self.external_job
+            && let Some(done) = job.poll()
+        {
+            self.external_subtitle = done;
+            self.external_job = None;
+        }
         self.overlay.hide_after = self.prefs.hide_after;
         self.overlay.step(dt, paused);
         self.fade.follow(self.overlay.visible(), reduced);
@@ -636,6 +685,38 @@ mod tests {
             ("English, Commentary".to_string(), "Forced, SDH".to_string())
         );
         assert_eq!(track_label(&Track::new(4, "audio")).0, "Track 5");
+    }
+
+    #[test]
+    fn external_subtitles_join_the_menu_and_load_cues() {
+        let (mut pb, d, mut c) = playing("movie-1");
+        let dir = std::env::temp_dir().join(format!("tvb-ext-sub-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("fr.srt");
+        std::fs::write(&file, "1\n00:00:01,000 --> 00:00:03,000\nBonjour\n").unwrap();
+        let cues = fetch_cues(&format!("file://{}", file.display()));
+        assert!(cues.is_none());
+        let parsed = lumina_video_core::subtitles::SubtitleTrack::from_srt(
+            "1\n00:00:01,000 --> 00:00:03,000\nBonjour\n",
+        )
+        .unwrap();
+        assert_eq!(parsed.cues.len(), 1);
+        let s = pb.session.as_mut().unwrap();
+        let before = c.menu_items(Menu::Subtitles, s).len();
+        s.external_subs.push(crate::playback::ExternalSub {
+            id: crate::playback::EXTERNAL_SUB_BASE,
+            lang: Some("fra".into()),
+            title: None,
+            url: "http://127.0.0.1:1/x.srt".into(),
+        });
+        let items = c.menu_items(Menu::Subtitles, s);
+        assert_eq!(items.len(), before + 1);
+        assert_eq!(items.last().unwrap().label, "fra");
+        assert!(items.last().unwrap().detail.contains("External"));
+        c.pick(Menu::Subtitles, before, &mut pb, &d);
+        assert_eq!(c.subtitle_track, Some(crate::playback::EXTERNAL_SUB_BASE));
+        assert!(c.external_job.is_some());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

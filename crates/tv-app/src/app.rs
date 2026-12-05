@@ -487,6 +487,33 @@ impl App {
         }
     }
 
+    fn trace_player(&self) {
+        static LAST: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+        if std::env::var("TVBENCH_TRACE").is_err() {
+            return;
+        }
+        let Some(s) = self.playback.session.as_ref() else {
+            return;
+        };
+        let line = format!(
+            "player {} pos={} phase={:?} flow={:?} focus={:?} sub={:?} method={:?} next={} countdown={:?}",
+            s.title,
+            s.position as u32,
+            s.phase,
+            s.flow,
+            self.controls.overlay.focus,
+            self.controls.subtitle_track,
+            s.stream_info.as_ref().map(|i| i.method),
+            s.next.is_some(),
+            s.countdown.map(|c| c as u32),
+        );
+        let mut last = LAST.lock().unwrap();
+        if *last != line {
+            eprintln!("{line}");
+            *last = line;
+        }
+    }
+
     pub fn tick_playback(&mut self) {
         if self.lumina {
             self.video_live =
@@ -506,6 +533,7 @@ impl App {
             self.controls.reset();
             self.refresh_home();
         }
+        self.trace_player();
         if let Some(next) = self.playback.take_autoplay() {
             self.controls.reset();
             self.start_playback(next);

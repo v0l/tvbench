@@ -7,6 +7,34 @@ use crate::data::{Data, Extras, SessionPhase};
 use crate::jobs::Job;
 use crate::player::{Player, PlayerEvent, Track};
 
+pub const EXTERNAL_SUB_BASE: i64 = 1000;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ExternalSub {
+    pub id: i64,
+    pub lang: Option<String>,
+    pub title: Option<String>,
+    pub url: String,
+}
+
+fn external_subs(tracks: Option<&tv_core::playback::TrackList>) -> Vec<ExternalSub> {
+    let Some(list) = tracks else {
+        return Vec::new();
+    };
+    list.subtitles
+        .iter()
+        .filter(|t| t.external && t.text_based)
+        .filter_map(|t| t.url.clone().map(|url| (t, url)))
+        .enumerate()
+        .map(|(i, (t, url))| ExternalSub {
+            id: EXTERNAL_SUB_BASE + i as i64,
+            lang: t.language.clone(),
+            title: t.title.clone(),
+            url,
+        })
+        .collect()
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Phase {
     Idle,
@@ -34,6 +62,7 @@ pub struct Session {
     pub phase: Phase,
     pub audio: Vec<Track>,
     pub subs: Vec<Track>,
+    pub external_subs: Vec<ExternalSub>,
     pub chapters: Vec<crate::player::ChapterMark>,
     pub variants: Vec<crate::player::QualityVariant>,
     pub selected_variant: Option<u32>,
@@ -171,6 +200,7 @@ impl Playback {
             phase: Phase::Starting,
             audio: Vec::new(),
             subs: Vec::new(),
+            external_subs: Vec::new(),
             chapters: Vec::new(),
             variants: Vec::new(),
             selected_variant: None,
@@ -338,6 +368,7 @@ impl Playback {
         if let Some(q) = &s.quality {
             s.stream_info = Some(q.current.clone());
         }
+        s.external_subs = external_subs(extras.tracks.as_ref());
         s.segments = extras.segments;
         s.trickplay = extras.trickplay;
         s.next = extras.next;

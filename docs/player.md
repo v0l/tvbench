@@ -73,7 +73,7 @@ The default player is `LuminaPlayer`; `TVBENCH_PLAYER=mpv` selects the old proce
 lumina-video-core = { git = "https://github.com/lumina-video/lumina-video.git", rev = "5b0c1ea5bf9b4c6e47f54be5b8a0d6d9a48efc46" }
 ```
 
-That commit is the head of the local branch `tvbench-direct-texture` in the lumina-video checkout. The branch has not been pushed, so until someone pushes it a clone cannot fetch the pin and `cargo metadata` fails with a fetch error. Anyone who has the branch checked out locally builds through an override that is not committed:
+That commit is the head of the local branch `tvbench-direct-texture` in the lumina-video checkout. The branch has not been pushed and pushing it is the user's step, not the agent's: until the user pushes it, a clone cannot fetch the pin and `cargo metadata` fails with a fetch error. Anyone who has the branch checked out locally builds through an override that is not committed:
 
 ```sh
 git -C ~/git/lumina-video checkout tvbench-direct-texture
@@ -98,6 +98,14 @@ Then edit the path in `.cargo/config.toml` to the checkout. `/.cargo/config.toml
 Symphonia is MPL-2.0, which is file level copyleft and fine for linking. No crate in the tree is GPL.
 
 The GStreamer bindings are crates; the GStreamer libraries and plugins are system packages. GStreamer core and the plugins the player uses (playback, typefind, matroska, isomp4, coreelements, app, videoconvertscale, audioconvert, audioresample, volume, alsa, va, vulkan) are LGPL. The `libav` decoder plugin is LGPL too. The only GPL plugin found on this machine is the `x264` encoder, which tvbench never loads, so keep it out of the flashable image.
+
+## Subtitle settings
+
+Settings, Display has five subtitle rows: size (28 to 72 px), plate on or off, plate opacity, position above the bottom edge, and delay in 0.1 s steps. Left and right change a value and Select steps it forward. The values are saved to `subtitles.json` in the config directory and copied into `Controls.prefs`, so a change shows on the next frame of a running video. External subtitle tracks the provider lists (Jellyfin external srt) appear in the subtitle menu after the embedded ones, marked External, and are fetched and parsed when picked.
+
+## Trickplay in the scrub bubble
+
+When the provider has a trickplay sheet for the item (Jellyfin `/Videos/{id}/Trickplay/{width}/{n}.jpg`), the time bubble above the bar shows the thumbnail for the scrub time, cropped from the tile sheet. Without trickplay the bubble shows the time only.
 
 ## Tests
 
