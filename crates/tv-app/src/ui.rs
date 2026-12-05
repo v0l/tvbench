@@ -437,14 +437,17 @@ pub fn card(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rect, look:
         .next()
         .map(|c| c.to_string())
         .unwrap_or_default();
-    p.text(
-        rect.x,
-        rect.y + rect.h * 0.28,
-        &initial,
-        TextStyle::new(rect.h * 0.34, 700, paper(0.22))
-            .width(rect.w)
-            .align(TextAlign::Center),
-    );
+    let letter_a = 0.22 * (1.0 - ready.map(|r| r.fade).unwrap_or(0.0));
+    if letter_a > 0.004 {
+        p.text(
+            rect.x,
+            rect.y + rect.h * 0.28,
+            &initial,
+            TextStyle::new(rect.h * 0.34, 700, paper(letter_a))
+                .width(rect.w)
+                .align(TextAlign::Center),
+        );
+    }
     match ready {
         Some(r) => {
             let par = 0.03 * fc;

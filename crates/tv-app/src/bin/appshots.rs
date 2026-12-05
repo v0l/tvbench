@@ -18,11 +18,12 @@ struct Rec {
 
 impl Rec {
     fn new(w: f32, h: f32) -> Result<Rec> {
+        let q = Quality::from_env().unwrap_or(Quality::High);
         let mut st = Stage::new()?;
-        st.r.quality = Quality::High;
+        st.r.quality = q;
         let mut app = App::new();
         app.wait_loaded();
-        app.env.settings.quality = Some(Quality::High);
+        app.env.settings.quality = Some(q);
         Ok(Rec {
             st,
             app,

@@ -371,6 +371,16 @@ impl Painter {
         );
     }
 
+    pub fn text_runs(&self) -> Vec<String> {
+        self.items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Text(t) => Some(t.text.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
     pub fn text(&mut self, x: f32, y: f32, text: &str, style: TextStyle) {
         if text.is_empty() {
             return;
