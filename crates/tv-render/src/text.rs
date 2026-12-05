@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use glyphon::{
     Attrs, Buffer, Color as GColor, Family, FontSystem, Metrics, Shaping, SwashCache, TextArea,
     TextAtlas, TextBounds, TextRenderer, Viewport, Weight, Wrap,
-    cosmic_text::{Align, Ellipsize, EllipsizeHeightLimit, fontdb},
+    cosmic_text::{Align, fontdb},
 };
 
 use crate::scene::{TextAlign, TextItem, TextStyle};
@@ -98,13 +98,8 @@ impl TextEngine {
         let leading = style.size * style.line_height;
         let mut buffer = Buffer::new(&mut self.font_system, Metrics::new(style.size, leading));
         let wrap_on = style.max_width.is_some();
-        buffer.set_wrap(if wrap_on { Wrap::Word } else { Wrap::None });
+        buffer.set_wrap(Wrap::None);
         buffer.set_size(style.max_width, None);
-        if style.max_lines > 0 && wrap_on {
-            buffer.set_ellipsize(Ellipsize::End(EllipsizeHeightLimit::Lines(style.max_lines)));
-        } else if wrap_on {
-            buffer.set_ellipsize(Ellipsize::None);
-        }
         let attrs = Attrs::new()
             .family(Family::Name(FONT_FAMILY))
             .weight(Weight(style.weight));
@@ -113,7 +108,13 @@ impl TextEngine {
             TextAlign::Center => Some(Align::Center),
             TextAlign::Right => Some(Align::Right),
         };
-        buffer.set_text(text, &attrs, Shaping::Advanced, align);
+        let lines_vec = if wrap_on {
+            break_lines(&mut self.font_system, text, style)
+        } else {
+            vec![text.to_string()]
+        };
+        let shown = lines_vec.join("\n");
+        buffer.set_text(&shown, &attrs, Shaping::Advanced, align);
         buffer.shape_until_scroll(&mut self.font_system, false);
         let mut width: f32 = 0.0;
         let mut lines = 0usize;
@@ -140,6 +141,13 @@ impl TextEngine {
             },
         );
         key
+    }
+
+    pub fn wrap_lines(&mut self, text: &str, style: &TextStyle) -> Vec<String> {
+        if style.max_width.is_none() {
+            return vec![text.to_string()];
+        }
+        break_lines(&mut self.font_system, text, style)
     }
 
     pub fn measure(&mut self, text: &str, style: &TextStyle) -> TextMetrics {
@@ -211,4 +219,178 @@ fn natural_width(fs: &mut FontSystem, text: &str, style: &TextStyle) -> f32 {
     b.set_text(text, &attrs, Shaping::Advanced, None);
     b.shape_until_scroll(fs, false);
     b.layout_runs().map(|r| r.line_w).fold(0.0, f32::max)
+}
+
+fn break_lines(fs: &mut FontSystem, text: &str, style: &TextStyle) -> Vec<String> {
+    let max_w = style.max_width.unwrap_or(f32::MAX);
+    let limit = if style.max_lines == 0 {
+        usize::MAX
+    } else {
+        style.max_lines
+    };
+    let mut out: Vec<String> = Vec::new();
+    for para in text.split('\n') {
+        let mut line = String::new();
+        let words: Vec<&str> = para.split_whitespace().collect();
+        let mut i = 0;
+        while i < words.len() {
+            let w = words[i];
+            let candidate = if line.is_empty() {
+                w.to_string()
+            } else {
+                format!("{line} {w}")
+            };
+            if line.is_empty() || natural_width(fs, &candidate, style) <= max_w {
+                if line.is_empty() && natural_width(fs, w, style) > max_w {
+                    let mut rest = w.to_string();
+                    loop {
+                        if natural_width(fs, &rest, style) <= max_w || out.len() + 1 >= limit {
+                            break;
+                        }
+                        let (head, tail) = split_word(fs, &rest, style, max_w);
+                        out.push(head);
+                        rest = tail;
+                    }
+                    line = rest;
+                } else {
+                    line = candidate;
+                }
+                i += 1;
+            } else {
+                out.push(std::mem::take(&mut line));
+            }
+            if out.len() >= limit {
+                break;
+            }
+        }
+        if out.len() < limit && (!line.is_empty() || words.is_empty()) {
+            out.push(line);
+        }
+        if out.len() >= limit {
+            break;
+        }
+    }
+    let consumed_all = {
+        let joined: Vec<&str> = text.split_whitespace().collect();
+        let shown: Vec<String> = out
+            .iter()
+            .flat_map(|l| l.split_whitespace().map(str::to_string))
+            .collect();
+        shown.len() >= joined.len()
+    };
+    if out.len() > limit {
+        out.truncate(limit);
+    }
+    if !consumed_all && let Some(last) = out.last_mut() {
+        *last = ellipsize(fs, last, style, max_w);
+    }
+    for l in &mut out {
+        *l = l.trim().to_string();
+    }
+    out
+}
+
+fn split_word(fs: &mut FontSystem, word: &str, style: &TextStyle, max_w: f32) -> (String, String) {
+    let chars: Vec<char> = word.chars().collect();
+    let mut n = chars.len();
+    while n > 1 {
+        let head: String = chars[..n].iter().collect();
+        if natural_width(fs, &head, style) <= max_w {
+            break;
+        }
+        n -= 1;
+    }
+    (chars[..n].iter().collect(), chars[n..].iter().collect())
+}
+
+fn ellipsize(fs: &mut FontSystem, line: &str, style: &TextStyle, max_w: f32) -> String {
+    let mut chars: Vec<char> = line.trim_end().chars().collect();
+    loop {
+        let s: String = chars.iter().collect::<String>().trim_end().to_string();
+        let with = format!("{s}\u{2026}");
+        if chars.is_empty() || natural_width(fs, &with, style) <= max_w {
+            return with;
+        }
+        chars.pop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tv_core::geom::Color;
+
+    fn style(width: f32, lines: usize) -> TextStyle {
+        TextStyle::new(40.0, 700, Color::WHITE)
+            .width(width)
+            .lines(lines)
+    }
+
+    #[test]
+    fn no_wrapped_line_starts_or_ends_with_whitespace() {
+        let mut t = TextEngine::new(false);
+        let title = "Episode 3: A Light Goes Out";
+        for w in [200.0, 260.0, 320.0, 480.0] {
+            let lines = t.wrap_lines(title, &style(w, 0));
+            assert!(lines.len() >= 1);
+            for l in &lines {
+                assert_eq!(l, l.trim(), "width {w}: {lines:?}");
+            }
+        }
+        let wrapped = t.wrap_lines(title, &style(300.0, 0));
+        assert!(wrapped.len() >= 2, "{wrapped:?}");
+        assert_eq!(wrapped.join(" "), title);
+    }
+
+    #[test]
+    fn description_wraps_without_leading_space() {
+        let mut t = TextEngine::new(false);
+        let s = TextStyle::new(30.0, 400, Color::WHITE).width(560.0);
+        let lines = t.wrap_lines(
+            "A conductor returns to her home town to save the failing orchestra that raised her.",
+            &s,
+        );
+        assert!(lines.len() >= 2);
+        assert!(lines.iter().all(|l| !l.starts_with(' ')), "{lines:?}");
+    }
+
+    #[test]
+    fn lines_never_exceed_width() {
+        let mut t = TextEngine::new(false);
+        let s = style(300.0, 0);
+        for l in t.wrap_lines("Episode 3: A Light Goes Out and then some more words", &s) {
+            assert!(natural_width(&mut t.font_system, &l, &s) <= 300.5, "{l}");
+        }
+    }
+
+    #[test]
+    fn max_lines_ends_with_ellipsis_inside_width() {
+        let mut t = TextEngine::new(false);
+        let s = style(300.0, 2);
+        let lines = t.wrap_lines(
+            "The Long Way Round Through the Northern Provinces and Back Again",
+            &s,
+        );
+        assert_eq!(lines.len(), 2);
+        assert!(lines[1].ends_with('\u{2026}'), "{lines:?}");
+        assert!(natural_width(&mut t.font_system, &lines[1], &s) <= 300.5);
+    }
+
+    #[test]
+    fn short_text_is_one_line_without_ellipsis() {
+        let mut t = TextEngine::new(false);
+        let lines = t.wrap_lines("Salt and Signal", &style(600.0, 2));
+        assert_eq!(lines, vec!["Salt and Signal".to_string()]);
+    }
+
+    #[test]
+    fn one_huge_word_is_broken_not_overflowed() {
+        let mut t = TextEngine::new(false);
+        let s = style(200.0, 0);
+        let lines = t.wrap_lines("Supercalifragilisticexpialidocious", &s);
+        assert!(lines.len() >= 2);
+        for l in &lines {
+            assert!(natural_width(&mut t.font_system, l, &s) <= 200.5, "{l}");
+        }
+    }
 }

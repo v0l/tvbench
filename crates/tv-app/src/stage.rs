@@ -6,7 +6,7 @@ use tv_core::geom::Color;
 use tv_core::media::{ImageKind, MediaItem};
 use tv_render::{Gpu, Renderer, TextureId};
 
-use crate::art;
+use crate::art::{self, Style};
 
 pub struct Stage {
     pub r: Renderer,
@@ -17,6 +17,10 @@ pub struct Stage {
 impl Stage {
     pub fn new() -> Result<Stage> {
         let gpu = Arc::new(Gpu::headless()?);
+        Ok(Stage::with_gpu(gpu)?)
+    }
+
+    pub fn with_gpu(gpu: Arc<Gpu>) -> Result<Stage> {
         Ok(Stage {
             r: Renderer::new(gpu)?,
             posters: HashMap::new(),
@@ -24,24 +28,41 @@ impl Stage {
         })
     }
 
-    pub fn poster(&mut self, seed: u64) -> (TextureId, Color) {
+    pub fn poster_for(&mut self, item: &MediaItem) -> (TextureId, Color) {
+        let seed = poster_seed(item);
         if let Some(v) = self.posters.get(&seed) {
             return *v;
         }
-        let a = art::generate(seed, 240, 360);
+        let style = art::style_for(&item.kind);
+        let (w, h) = if matches!(style, Style::Still) {
+            (384, 216)
+        } else {
+            (240, 360)
+        };
+        let a = art::generate(seed, w, h, style);
         let id = self.r.create_texture(a.w, a.h, &a.rgba);
         self.posters.insert(seed, (id, a.accent));
         (id, a.accent)
     }
 
-    pub fn backdrop(&mut self, seed: u64) -> (TextureId, Color) {
+    pub fn backdrop_for(&mut self, item: &MediaItem) -> (TextureId, Color) {
+        let seed = backdrop_seed(item);
         if let Some(v) = self.backs.get(&seed) {
             return *v;
         }
-        let a = art::generate(seed, 512, 288);
+        let style = match art::style_for(&item.kind) {
+            Style::Album => Style::Album,
+            Style::Anime => Style::Anime,
+            _ => Style::Still,
+        };
+        let a = art::generate(seed, 512, 288, style);
         let id = self.r.create_texture(a.w, a.h, &a.rgba);
         self.backs.insert(seed, (id, a.accent));
         (id, a.accent)
+    }
+
+    pub fn backdrop_by_seed(&mut self, seed: u64) -> Option<(TextureId, Color)> {
+        self.backs.get(&seed).copied()
     }
 }
 

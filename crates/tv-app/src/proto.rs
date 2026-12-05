@@ -3,13 +3,13 @@ use std::collections::HashMap;
 use tv_core::demo::Demo;
 use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::{Color, Rect};
-use tv_core::media::{MediaItem, MediaKind};
+use tv_core::media::MediaItem;
 use tv_core::motion::{self, Crossfade, Ease, Spring, Tween, curve, spring_cfg, time};
 use tv_core::provider::{Ctx, PageRequest, Provider};
 use tv_render::{Painter, TextAlign, TextStyle};
 
-use crate::art;
-use crate::stage::{Stage, backdrop_seed, has_poster, poster_seed};
+use crate::stage::{Stage, backdrop_seed};
+use crate::ui;
 
 pub const W: f32 = 1920.0;
 pub const H: f32 = 1080.0;
@@ -330,6 +330,10 @@ impl Proto {
     }
 
     pub fn paint(&mut self, st: &mut Stage, w: f32, h: f32) -> Painter {
+        for it in self.rows.iter().flat_map(|r| r.items.iter()) {
+            st.backdrop_for(it);
+            st.poster_for(it);
+        }
         let mut p = Painter::new(w, h);
         p.push_scale_about(0.0, 0.0, w / W);
         match self.layout {
@@ -358,7 +362,7 @@ impl Proto {
         p.push_scale_about(rect.x + rect.w * 0.5, rect.y + rect.h * 0.5, 1.07);
         p.push_translate(dx, dy);
         let mut draw = |p: &mut Painter, seed: u64, a: f32| {
-            let (tex, acc) = st.backdrop(seed);
+            let (tex, acc) = st.backdrop_by_seed(seed).unwrap();
             p.image(tex, rect, 0.0, Rect::new(0.0, 0.0, 1.0, 1.0), tint.alpha(a));
             acc
         };
@@ -366,7 +370,7 @@ impl Proto {
             (Some(f), Some(t)) => {
                 draw(p, f, 1.0);
                 accent = draw(p, t, mix);
-                let (_, fa) = st.backdrop(f);
+                let (_, fa) = st.backdrop_by_seed(f).unwrap();
                 accent = fa.mix(accent, mix);
             }
             (_, Some(t)) => {
@@ -526,118 +530,15 @@ impl Proto {
         dim: f32,
         title_below: bool,
     ) {
-        let f = self.focus_amt(row, col).clamp(0.0, 1.25);
-        let fc = f.min(1.0);
-        let radius = 20.0;
-        let seed = poster_seed(item);
-        let (tex, accent) = st.poster(seed);
-        let (cx, cy) = rect.center();
-        p.push_scale_about(cx, cy, 1.0 + 0.11 * f);
-        if fc > 0.02 {
-            p.shadow(
-                rect,
-                radius,
-                30.0 + 70.0 * fc,
-                Color::BLACK.alpha(0.55 * fc),
-                0.0,
-                10.0 + 26.0 * fc,
-            );
-            p.glow(
-                rect.inflate(2.0),
-                radius,
-                40.0 + 36.0 * fc,
-                accent.alpha(0.55 * fc),
-            );
-        } else {
-            p.shadow(rect, radius, 22.0, Color::BLACK.alpha(0.35), 0.0, 8.0);
-        }
-        let (dx, dy) = self.drift();
-        if has_poster(item) {
-            let par = 0.028 * fc;
-            let ux = 0.03 + par * (dx / 16.0) * 0.5;
-            let uy = 0.03 + par * (dy / 16.0) * 0.5;
-            let wide = rect.w > rect.h;
-            let uv = if wide {
-                Rect::new(
-                    ux,
-                    0.22 + uy * 0.2,
-                    0.94,
-                    0.94 * rect.h / rect.w * (240.0 / 360.0) * 1.0,
-                )
-            } else {
-                Rect::new(ux, uy, 0.94, 0.94)
-            };
-            p.image(tex, rect, radius, uv, Color::WHITE);
-        } else {
-            let (a, b) = art::placeholder_colors(seed);
-            p.gradient(rect, radius, a, b, 160.0);
-            let initial: String = item
-                .title
-                .chars()
-                .next()
-                .map(|c| c.to_string())
-                .unwrap_or_default();
-            p.text(
-                rect.x,
-                rect.y + rect.h * 0.28,
-                &initial,
-                TextStyle::new(rect.h * 0.34, 700, paper(0.22))
-                    .width(rect.w)
-                    .align(TextAlign::Center),
-            );
-        }
-        if dim > 0.0 {
-            p.fill(rect, radius, INK.alpha(dim * (1.0 - fc)));
-        }
-        if let Some(pr) = item.progress() {
-            let bar = Rect::new(rect.x + 18.0, rect.bottom() - 26.0, rect.w - 36.0, 8.0);
-            p.gradient(
-                Rect::new(rect.x, rect.bottom() - 90.0, rect.w, 90.0),
-                radius,
-                INK.alpha(0.0),
-                INK.alpha(0.7),
-                180.0,
-            );
-            p.fill(bar, 4.0, paper(0.25));
-            p.fill(Rect::new(bar.x, bar.y, bar.w * pr, bar.h), 4.0, paper(0.95));
-        }
-        if let Some(tag) = self.tag(item) {
-            let style = TextStyle::new(22.0, 700, paper(0.95));
-            let tw = st.r.measure_text(&tag, &style).width;
-            let chip = Rect::new(rect.x + 14.0, rect.y + 14.0, tw + 28.0, 40.0);
-            p.fill(chip, 20.0, INK.alpha(0.55));
-            p.ring(chip, 20.0, 1.0, paper(0.2));
-            p.text(chip.x + 14.0, chip.y + 7.0, &tag, style.width(tw + 4.0));
-        }
-        if fc > 0.02 {
-            p.ring(rect, radius, 4.0, paper(0.95 * fc));
-        }
-        if let Some(s) = self.shine_at(row, col) {
-            p.shine(rect, radius, s, paper(0.34));
-        }
-        if title_below {
-            let a = 0.62 + 0.38 * fc;
-            let style = TextStyle::new(26.0, if fc > 0.5 { 700 } else { 500 }, paper(a))
-                .width(rect.w)
-                .lines(1);
-            p.text(
-                rect.x + 2.0,
-                rect.bottom() + 20.0 + 8.0 * fc,
-                &item.title,
-                style,
-            );
-        }
-        p.pop_transform();
-    }
-
-    fn tag(&self, item: &MediaItem) -> Option<String> {
-        match item.kind {
-            MediaKind::Anime => Some(format!("{} episodes", item.child_count.unwrap_or(0))),
-            MediaKind::Show => item.next_up.clone().map(|n| format!("Next {n}")),
-            MediaKind::Album => Some(format!("{} tracks", item.child_count.unwrap_or(0))),
-            MediaKind::Movie => item.runtime_secs.map(|r| format!("{} min", r / 60)),
-            _ => None,
-        }
+        let look = ui::CardLook {
+            focus: self.focus_amt(row, col),
+            shine: self.shine_at(row, col),
+            dim,
+            drift: self.drift(),
+            title_below,
+            radius: 20.0,
+        };
+        ui::card(st, p, item, rect, look);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -809,7 +710,7 @@ impl Proto {
 
         self.hero_text(st, p, 96.0, 340.0, 1100.0, 1.0, 104.0, 2);
 
-        let dock = Rect::new(64.0, 722.0, W - 128.0, 306.0);
+        let dock = Rect::new(64.0, 690.0, W - 128.0, 340.0);
         self.glass(p, dock, 44.0, 0.28);
         let items: Vec<MediaItem> = self.flat_b().into_iter().cloned().collect();
         let sx = self.xscroll[1].value();
@@ -819,7 +720,7 @@ impl Proto {
             if x > W + 60.0 || x < -400.0 {
                 continue;
             }
-            let rect = Rect::new(x, 758.0, 338.0, 190.0);
+            let rect = Rect::new(x, 740.0, 338.0, 190.0);
             self.card(st, p, item, rect, 1, ci, 0.35, true);
         }
         p.pop_clip();
@@ -901,7 +802,7 @@ impl Proto {
         let panel = Rect::new(1372.0, 48.0, 500.0, 984.0);
         self.glass(p, panel, 44.0, 0.3);
         let item = self.hero().clone();
-        let (tex, _) = st.backdrop(backdrop_seed(&item));
+        let (tex, _) = st.backdrop_for(&item);
         let img = Rect::new(panel.x + 24.0, panel.y + 24.0, panel.w - 48.0, 254.0);
         p.shadow(img, 26.0, 30.0, Color::BLACK.alpha(0.5), 0.0, 10.0);
         p.image(tex, img, 26.0, Rect::new(0.0, 0.0, 1.0, 1.0), Color::WHITE);
