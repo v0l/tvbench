@@ -153,6 +153,97 @@ fn dragging_with_the_button_held_drags_and_does_not_click() {
     assert!(!up.iter().any(|c| matches!(c, Command::Click { .. })));
 }
 
+fn bar() -> SeekBar {
+    SeekBar {
+        x: 100.0,
+        y: 500.0,
+        w: 400.0,
+        h: 20.0,
+    }
+}
+
+#[test]
+fn pressing_the_seek_bar_seeks_and_dragging_follows_the_pointer() {
+    let mut i = kb();
+    i.set_seek_bar(Some(bar()));
+    i.handle(Event::PointerMoved(p(300.0, 510.0)), plain());
+    let down = i.handle(
+        Event::PointerButton {
+            button: Button::Left,
+            down: true,
+        },
+        plain(),
+    );
+    assert_eq!(
+        down,
+        vec![Command::Seek {
+            fraction: 0.5,
+            released: false
+        }]
+    );
+    let drag = i.handle(Event::PointerMoved(p(700.0, 900.0)), plain());
+    assert_eq!(
+        drag,
+        vec![Command::Seek {
+            fraction: 1.0,
+            released: false
+        }]
+    );
+    let up = i.handle(
+        Event::PointerButton {
+            button: Button::Left,
+            down: false,
+        },
+        plain(),
+    );
+    assert_eq!(
+        up,
+        vec![Command::Seek {
+            fraction: 1.0,
+            released: true
+        }]
+    );
+}
+
+#[test]
+fn a_press_off_the_seek_bar_is_a_normal_click_and_a_tap_on_it_seeks() {
+    let mut i = kb();
+    i.set_seek_bar(Some(bar()));
+    let out = click(&mut i, p(300.0, 100.0));
+    assert!(out.iter().any(|c| matches!(c, Command::Click { .. })));
+    let out = touch(&mut i, TouchPhase::Started, p(200.0, 505.0));
+    assert_eq!(
+        out,
+        vec![Command::Seek {
+            fraction: 0.25,
+            released: false
+        }]
+    );
+    let out = touch(&mut i, TouchPhase::Moved, p(300.0, 505.0));
+    assert_eq!(
+        out,
+        vec![Command::Seek {
+            fraction: 0.5,
+            released: false
+        }]
+    );
+    let out = touch(&mut i, TouchPhase::Ended, p(300.0, 505.0));
+    assert_eq!(
+        out,
+        vec![Command::Seek {
+            fraction: 0.5,
+            released: true
+        }]
+    );
+}
+
+#[test]
+fn without_a_seek_bar_nothing_seeks() {
+    let mut i = kb();
+    let out = click(&mut i, p(300.0, 510.0));
+    assert!(!out.iter().any(|c| matches!(c, Command::Seek { .. })));
+}
+
 #[test]
 fn right_click_and_the_back_button_go_back() {
     for b in [Button::Right, Button::Back] {
@@ -392,6 +483,42 @@ fn text_and_cjk_and_emoji_reach_the_field_whole() {
             vec![Command::Edit(Edit::Insert(s.into()))]
         );
     }
+}
+
+#[test]
+fn ime_preedit_then_commit_of_cjk_and_emoji_reaches_a_field_end_to_end() {
+    use crate::text_field::TextField;
+    let mut i = kb();
+    let mut f = TextField::new(64);
+    let mut feed = |i: &mut Input, f: &mut TextField, e: Event| {
+        for c in i.handle(e, typing()) {
+            if let Command::Edit(edit) = c {
+                f.apply(edit);
+            }
+        }
+    };
+    feed(
+        &mut i,
+        &mut f,
+        Event::Ime(Ime::Preedit {
+            text: "すし".into(),
+            cursor: Some((0, 6)),
+        }),
+    );
+    assert!(f.composing());
+    assert_eq!(f.text(), "");
+    feed(&mut i, &mut f, Event::Ime(Ime::Commit("寿司".into())));
+    feed(
+        &mut i,
+        &mut f,
+        Event::Ime(Ime::Preedit {
+            text: String::new(),
+            cursor: None,
+        }),
+    );
+    feed(&mut i, &mut f, Event::Ime(Ime::Commit("\u{1F363}".into())));
+    assert!(!f.composing());
+    assert_eq!(f.text(), "寿司\u{1F363}");
 }
 
 #[test]

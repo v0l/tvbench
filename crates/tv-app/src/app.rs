@@ -69,6 +69,7 @@ pub struct App {
     rehover: f32,
     drag_field: bool,
     fullscreen_toggle: bool,
+    hold_overlays: bool,
 }
 
 impl App {
@@ -185,6 +186,7 @@ impl App {
             rehover: 0.0,
             drag_field: false,
             fullscreen_toggle: false,
+            hold_overlays: false,
         }
     }
 

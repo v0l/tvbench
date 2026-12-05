@@ -27,9 +27,17 @@ impl App {
         }
     }
 
+    pub fn hold_input_overlays(&mut self) {
+        self.hold_overlays = true;
+        self.hint_age = 0.0;
+        self.scroll_age = 0.0;
+    }
+
     pub fn input_tick(&mut self, dt: f32) {
-        self.hint_age += dt;
-        self.scroll_age += dt;
+        if !self.hold_overlays {
+            self.hint_age += dt;
+            self.scroll_age += dt;
+        }
         let commands = self.input.tick(dt);
         self.run_commands(commands);
         if self.rehover > 0.0 {
@@ -244,6 +252,7 @@ impl App {
                     self.apply_edit(Edit::Paste(t));
                 }
             }
+            Command::Seek { .. } => {}
             Command::Fullscreen => self.fullscreen_toggle = true,
             Command::Quit => self.quit = true,
             Command::OpenSearch => {
@@ -474,7 +483,8 @@ fn paint_hints(
     }
     sizes.truncate(n);
     let w = total(&sizes) + 12.0;
-    let bar = Rect::new((lay.w - w) * 0.5, lay.h - 92.0, w, 68.0);
+    let top = if lay.h > 1400.0 { 150.0 } else { lay.h - 92.0 };
+    let bar = Rect::new((lay.w - w) * 0.5, top, w, 68.0);
     p.push_alpha(alpha);
     ui::glass(p, bar, 34.0, 0.5);
     let mut x = bar.x + 24.0;

@@ -143,9 +143,34 @@ pub enum Command {
     Fullscreen,
     Quit,
     OpenSearch,
+    Seek { fraction: f32, released: bool },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SeekBar {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+impl SeekBar {
+    pub fn contains(&self, p: Point) -> bool {
+        let pad = 14.0;
+        p.x >= self.x - pad
+            && p.x <= self.x + self.w + pad
+            && p.y >= self.y - pad
+            && p.y <= self.y + self.h + pad
+    }
+
+    pub fn fraction(&self, p: Point) -> f32 {
+        ((p.x - self.x) / self.w.max(1.0)).clamp(0.0, 1.0)
+    }
 }
 
 pub struct Input {
+    seek_bar: Option<SeekBar>,
+    seeking: bool,
     kiosk: bool,
     device: Device,
     now: f32,
@@ -197,6 +222,8 @@ fn dist(a: Point, b: Point) -> f32 {
 impl Input {
     pub fn new(kiosk: bool) -> Input {
         Input {
+            seek_bar: None,
+            seeking: false,
             kiosk,
             device: Device::Remote,
             now: 0.0,
@@ -212,6 +239,13 @@ impl Input {
             swallow: None,
             finger: None,
             inertia: None,
+        }
+    }
+
+    pub fn set_seek_bar(&mut self, bar: Option<SeekBar>) {
+        self.seek_bar = bar;
+        if bar.is_none() {
+            self.seeking = false;
         }
     }
 
@@ -308,6 +342,14 @@ impl Input {
         self.seen_pointer = true;
         self.pos = p;
         self.wake_pointer();
+        if self.seeking
+            && let Some(b) = self.seek_bar
+        {
+            return vec![Command::Seek {
+                fraction: b.fraction(p),
+                released: false,
+            }];
+        }
         if self.left_down {
             if dist(p, self.press_at) > CLICK_SLOP {
                 self.dragged = true;
@@ -322,6 +364,13 @@ impl Input {
         let at = self.pos;
         match (button, down) {
             (Button::Left, true) => {
+                if let Some(b) = self.seek_bar.filter(|b| b.contains(at)) {
+                    self.seeking = true;
+                    return vec![Command::Seek {
+                        fraction: b.fraction(at),
+                        released: false,
+                    }];
+                }
                 self.left_down = true;
                 self.dragged = false;
                 self.press_at = at;
@@ -335,6 +384,14 @@ impl Input {
                 vec![Command::Press { at, clicks }]
             }
             (Button::Left, false) => {
+                if self.seeking {
+                    self.seeking = false;
+                    let fraction = self.seek_bar.map(|b| b.fraction(at)).unwrap_or(0.0);
+                    return vec![Command::Seek {
+                        fraction,
+                        released: true,
+                    }];
+                }
                 if !self.left_down {
                     return Vec::new();
                 }
@@ -510,6 +567,29 @@ impl Input {
     }
 
     fn touch(&mut self, id: u64, phase: TouchPhase, at: Point) -> Vec<Command> {
+        if self.seeking && self.finger.as_ref().is_some_and(|f| f.id == id) {
+            let fraction = self.seek_bar.map(|b| b.fraction(at)).unwrap_or(0.0);
+            return match phase {
+                TouchPhase::Moved => vec![Command::Seek {
+                    fraction,
+                    released: false,
+                }],
+                TouchPhase::Ended => {
+                    self.seeking = false;
+                    self.finger = None;
+                    vec![Command::Seek {
+                        fraction,
+                        released: true,
+                    }]
+                }
+                TouchPhase::Cancelled => {
+                    self.seeking = false;
+                    self.finger = None;
+                    Vec::new()
+                }
+                TouchPhase::Started => Vec::new(),
+            };
+        }
         match phase {
             TouchPhase::Started => {
                 if self.finger.is_some() {
@@ -518,6 +598,23 @@ impl Input {
                 self.device = Device::Touch;
                 self.idle = 0.0;
                 self.inertia = None;
+                if let Some(b) = self.seek_bar.filter(|b| b.contains(at)) {
+                    self.finger = Some(Finger {
+                        id,
+                        start: at,
+                        last: at,
+                        start_t: self.now,
+                        dragging: false,
+                        horizontal: false,
+                        long_fired: true,
+                        samples: Vec::new(),
+                    });
+                    self.seeking = true;
+                    return vec![Command::Seek {
+                        fraction: b.fraction(at),
+                        released: false,
+                    }];
+                }
                 self.finger = Some(Finger {
                     id,
                     start: at,
