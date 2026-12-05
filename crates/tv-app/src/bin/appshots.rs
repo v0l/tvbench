@@ -98,9 +98,9 @@ fn save_seq(out: &Path, name: &str, frames: &[Frame], pick: usize) -> Result<()>
 }
 
 fn go_tab(r: &mut Rec, index: usize) {
-    while r.app.screen_name() != "home" {
+    while r.app.screen_name() != "home" || r.app.details_open() > 0 {
         r.press(&[Key::Back]);
-        r.app.settle(0.2);
+        r.app.settle(1.0);
     }
     r.app.settle(1.0);
     r.press(&[Key::Up, Key::Up, Key::Up, Key::Up]);
@@ -114,33 +114,134 @@ fn go_tab(r: &mut Rec, index: usize) {
         }
     }
     r.press(&[Key::Select]);
+    r.app.wait_loaded();
+    r.app.settle(0.5);
 }
 
 fn screens(out: &Path, w: f32, h: f32, tag: &str) -> Result<()> {
     let mut r = Rec::new(w, h)?;
+    r.app.idle_override = Some(0.0);
     r.app.settle(0.5);
     r.shot(out, &format!("home_{tag}"))?;
     r.press(&[Key::Down, Key::Down, Key::Right]);
     r.shot(out, &format!("home_focus_{tag}"))?;
+    r.press(&[Key::Down, Key::Down]);
+    r.shot(out, &format!("home_lower_rows_{tag}"))?;
+    r.press(&[Key::Up, Key::Up, Key::Up, Key::Up]);
+    r.press(&[Key::Down]);
+    r.press(&[Key::Down]);
     r.press(&[Key::Select]);
-    r.shot(out, &format!("details_{tag}"))?;
+    r.shot(out, &format!("details_movie_{tag}"))?;
     r.press(&[Key::Back]);
     r.app.settle(1.0);
+    go_tab(&mut r, 3);
+    r.press(&[Key::Down, Key::Right, Key::Select]);
+    assert_eq!(r.app.details_open(), 1, "series details opened");
+    r.shot(out, &format!("details_series_{tag}"))?;
+    r.press(&[Key::Down, Key::Right]);
+    r.shot(out, &format!("details_seasons_{tag}"))?;
+    go_tab(&mut r, 3);
+    r.press(&[Key::Down, Key::Select]);
+    assert_eq!(r.app.details_open(), 1, "anime details opened");
+    r.shot(out, &format!("details_anime_{tag}"))?;
+    r.press(&[Key::Down, Key::Right, Key::Right]);
+    r.shot(out, &format!("details_episodes_{tag}"))?;
     go_tab(&mut r, 2);
     r.press(&[Key::Down, Key::Right]);
     r.shot(out, &format!("movies_{tag}"))?;
     go_tab(&mut r, 3);
     r.press(&[Key::Down, Key::Right]);
     r.shot(out, &format!("shows_{tag}"))?;
+    r.press(&[Key::Up, Key::Right, Key::Right, Key::Select]);
+    r.shot(out, &format!("shows_anime_filter_{tag}"))?;
     go_tab(&mut r, 4);
     r.press(&[Key::Down, Key::Right, Key::Right]);
     r.shot(out, &format!("library_{tag}"))?;
     go_tab(&mut r, 0);
+    r.shot(out, &format!("search_empty_{tag}"))?;
     r.app.type_text("ligh");
-    r.shot(out, &format!("search_{tag}"))?;
+    r.shot(out, &format!("search_results_{tag}"))?;
+    r.app.type_text("zzzz");
+    r.shot(out, &format!("search_no_match_{tag}"))?;
     go_tab(&mut r, 5);
     r.shot(out, &format!("settings_{tag}"))?;
+    r.press(&[Key::Down, Key::Down, Key::Down, Key::Select]);
+    assert!(
+        r.app.env.settings.high_contrast,
+        "high contrast was switched on"
+    );
+    assert_eq!(r.app.env.settings.overscan, 0);
+    r.shot(out, &format!("settings_high_contrast_{tag}"))?;
+    go_tab(&mut r, 1);
+    r.shot(out, &format!("home_high_contrast_{tag}"))?;
+    r.press(&[Key::Down, Key::Down, Key::Right, Key::Select]);
+    r.shot(out, &format!("details_high_contrast_{tag}"))?;
+    go_tab(&mut r, 3);
+    r.press(&[Key::Down, Key::Right]);
+    r.shot(out, &format!("shows_high_contrast_{tag}"))?;
+    go_tab(&mut r, 5);
+    r.press(&[Key::Down, Key::Down, Key::Down, Key::Select]);
+    assert!(!r.app.env.settings.high_contrast);
+    go_tab(&mut r, 1);
+    r.app.wait_loaded();
+    r.app.idle_override = Some(5.0);
+    r.app.settle(6.0);
+    assert!(r.app.saver_active());
+    r.shot(out, &format!("screensaver_{tag}"))?;
+    r.press(&[Key::Select]);
+    assert!(!r.app.saver_active());
+    r.app.idle_override = Some(0.0);
+    r.app.use_fake_player();
+    go_tab(&mut r, 1);
+    r.press(&[Key::Down, Key::Select]);
+    r.app.wait_loaded();
+    r.app
+        .fake_event(tv_app::player::PlayerEvent::Duration(7080.0));
+    r.app
+        .fake_event(tv_app::player::PlayerEvent::Position(2460.0));
+    r.app.settle(0.5);
+    r.shot(out, &format!("now_playing_{tag}"))?;
     Ok(())
+}
+
+fn empty_states(out: &Path, w: f32, h: f32, tag: &str) -> Result<()> {
+    let st = Stage::new()?;
+    let mut st = st;
+    st.r.quality = Quality::High;
+    let mut r = Rec {
+        st,
+        app: empty_app(
+            "[[provider]]\nid='jf'\ntype='jellyfin'\nname='Living room server'\nurl='http://127.0.0.1:1'\n",
+        ),
+        frames: Vec::new(),
+        w,
+        h,
+    };
+    r.app.idle_override = Some(0.0);
+    r.shot(out, &format!("home_server_unreachable_{tag}"))?;
+    let mut r2 = Rec {
+        st: Stage::new()?,
+        app: empty_app(""),
+        frames: Vec::new(),
+        w,
+        h,
+    };
+    r2.st.r.quality = Quality::High;
+    r2.app.idle_override = Some(0.0);
+    r2.shot(out, &format!("home_no_sources_{tag}"))?;
+    Ok(())
+}
+
+fn empty_app(toml: &str) -> App {
+    let mut r = tv_app::data::base_registry();
+    let cfg = tv_core::registry::Config::parse(toml).unwrap();
+    let failures = r.build(&cfg, &tv_core::registry::MemoryCredentials::default());
+    let mut d = tv_app::data::Data::new(r);
+    d.failures = failures;
+    d.timeout = std::time::Duration::from_secs(2);
+    let mut a = App::with_data(d);
+    a.wait_loaded();
+    a
 }
 
 fn transitions(out: &Path) -> Result<()> {
@@ -195,11 +296,19 @@ fn main() -> Result<()> {
     let only = std::env::args().nth(2);
     match only.as_deref() {
         Some("transitions") => transitions(&out),
-        Some("1080") => screens(&out, 1920.0, 1080.0, "1080"),
-        Some("2160") => screens(&out, 3840.0, 2160.0, "2160"),
+        Some("1080") => {
+            screens(&out, 1920.0, 1080.0, "1080")?;
+            empty_states(&out, 1920.0, 1080.0, "1080")
+        }
+        Some("2160") => {
+            screens(&out, 3840.0, 2160.0, "2160")?;
+            empty_states(&out, 3840.0, 2160.0, "2160")
+        }
         _ => {
             screens(&out, 1920.0, 1080.0, "1080")?;
+            empty_states(&out, 1920.0, 1080.0, "1080")?;
             screens(&out, 3840.0, 2160.0, "2160")?;
+            empty_states(&out, 3840.0, 2160.0, "2160")?;
             transitions(&out)
         }
     }
