@@ -19,7 +19,7 @@ fn the_app_shows_a_real_jellyfin_server_after_login() {
         eprintln!("skipped: no Jellyfin test server configured");
         return;
     };
-    let j = tv_providers::jellyfin::Jellyfin::new("jf", "Jellyfin test", &url, "tvbench-app-test");
+    let j = tv_providers::jellyfin::Jellyfin::new("jf", "Jellyfin test", &url, "tvbench-test-app");
     let s = j.login(&user, &pw).unwrap();
     let creds = MemoryCredentials::default();
     tv_core::registry::CredentialStore::set(&creds, "jf", &format!("{}:{}", s.user_id, s.token))

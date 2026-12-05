@@ -68,7 +68,9 @@ impl MpvIpc {
     }
 
     pub fn with_args(extra: Vec<String>) -> MpvIpc {
-        let dir = std::env::temp_dir().join(format!("tvbench-mpv-{}", std::process::id()));
+        static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!("tvbench-mpv-{}-{n}", std::process::id()));
         MpvIpc {
             bin: std::env::var("TVBENCH_MPV").unwrap_or_else(|_| "mpv".into()),
             extra,

@@ -7,11 +7,11 @@ fn env(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.is_empty())
 }
 
-fn server() -> Option<Jellyfin> {
+fn server(device: &str) -> Option<Jellyfin> {
     let url = env("TVBENCH_JELLYFIN_URL")?;
     let user = env("TVBENCH_JELLYFIN_USER")?;
     let pw = env("TVBENCH_JELLYFIN_PASSWORD")?;
-    let j = Jellyfin::new("jf", "Jellyfin test", &url, "tvbench-test");
+    let j = Jellyfin::new("jf", "Jellyfin test", &url, device);
     j.login(&user, &pw).expect("login against the test server");
     Some(j)
 }
@@ -32,7 +32,7 @@ fn find(j: &Jellyfin, row: &str, title: &str) -> MediaId {
 
 #[test]
 fn jellyfin_passes_the_conformance_suite() {
-    let Some(j) = server() else {
+    let Some(j) = server("tvbench-test-conformance") else {
         eprintln!("skipped: set TVBENCH_JELLYFIN_URL, _USER and _PASSWORD");
         return;
     };
@@ -55,7 +55,7 @@ fn jellyfin_passes_the_conformance_suite() {
 
 #[test]
 fn jellyfin_episodes_resume_and_stream_url_work() {
-    let Some(j) = server() else {
+    let Some(j) = server("tvbench-test-episodes") else {
         return;
     };
     let ctx = Ctx::default();

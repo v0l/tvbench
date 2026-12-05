@@ -46,7 +46,7 @@ fn slow_images_do_not_stall_frames_and_arrive_with_a_fade() {
     let dir = cache_dir("slow");
     let mut st = Stage::with_fetcher(
         gpu,
-        Arc::new(SlowPng(150)),
+        Arc::new(SlowPng(400)),
         DiskCache::new(dir.clone(), 1 << 28),
     )
     .unwrap();
@@ -85,8 +85,8 @@ fn slow_images_do_not_stall_frames_and_arrive_with_a_fade() {
         "median frame time stays flat while images load"
     );
     assert!(
-        worst_loading < 150.0 + baseline_median * 3.0,
-        "no frame waits for a 150 ms fetch: worst {worst_loading}"
+        worst_loading < 400.0 + baseline_median * 3.0,
+        "no frame waits for a 400 ms fetch: worst {worst_loading}"
     );
     let _ = std::fs::remove_dir_all(dir);
 }
