@@ -100,6 +100,40 @@ impl App {
         }
     }
 
+    pub fn slot_center(&self, row: usize, col: usize) -> Option<Point> {
+        let r = if let Some(s) = &self.setup {
+            s.hits().rect_of(row, col)
+        } else {
+            self.active_ref().hits().rect_of(row, col)
+        }?;
+        let lay = self.env.layout;
+        let (mut x, mut y) = r.center();
+        if lay.overscan > 0.0 {
+            let k = lay.content_scale();
+            x = lay.w * 0.5 + (x - lay.w * 0.5) * k;
+            y = lay.h * 0.5 + (y - lay.h * 0.5) * k;
+        }
+        Some(Point {
+            x: x * lay.scale,
+            y: y * lay.scale,
+        })
+    }
+
+    pub fn focused(&self) -> Option<(usize, usize)> {
+        let f = match &self.screen {
+            _ if self.details.last().is_some() => self.details.last()?.grid.focus(),
+            Screen::Home(v) => v.grid.focus(),
+            Screen::Search(v) => v.grid.focus(),
+            Screen::Settings(v) => v.grid.focus(),
+            Screen::Library(v) => v.grid.focus(),
+        };
+        Some((f.row, f.col))
+    }
+
+    pub fn setup_selected(&self) -> Option<usize> {
+        self.setup.as_ref().map(|s| s.setup.selected())
+    }
+
     pub fn field_text(&self) -> Option<String> {
         self.field_ref().map(|f| f.text().to_string())
     }
