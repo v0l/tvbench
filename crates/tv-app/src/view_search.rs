@@ -10,9 +10,9 @@ use crate::layout::Layout;
 use crate::pointer::{Hits, Indicator, Pointable};
 use crate::stage::Stage;
 use crate::text_widget::{self, FieldLook};
-use tv_core::text_field::{Edit, TextField};
 use crate::ui::{self, FocusAnim};
 use crate::view_home::Outcome;
+use tv_core::text_field::{Edit, TextField};
 
 const KEYS: [&str; 4] = ["abcdefg", "hijklmn", "opqrstu", "vwxyz  "];
 pub const KEY_ROWS: usize = 4;

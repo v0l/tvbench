@@ -312,6 +312,7 @@ impl SettingsView {
             let mut x = btn_x;
             for (c, label) in labels.iter().enumerate() {
                 let f = self.anim.amt(i, c).clamp(0.0, 1.0);
+                let (f, ring) = ui::hover_split(f);
                 let w = 240.0;
                 let rect = Rect::new(x, y + 15.0, w, 80.0);
                 self.hits.item(rect, None, i, c);
@@ -320,6 +321,9 @@ impl SettingsView {
                     p.glow(rect, 40.0, 40.0, paper(0.3 * f));
                 }
                 p.fill(rect, 40.0, paper(0.10 + 0.86 * f));
+                if ring > 0.02 {
+                    p.ring(rect.inflate(2.0), 42.0, 4.0, paper(0.95 * ring));
+                }
                 p.text(
                     rect.x,
                     rect.y + 20.0,
@@ -396,13 +400,18 @@ impl SettingsView {
                     .lines(1),
             );
             let f = self.anim.amt(n + i, 0).clamp(0.0, 1.0);
+            let (f, ring) = ui::hover_split(f);
             let rect = Rect::new(value_x, y + 7.0, 360.0, 72.0);
-            self.hits.item(Rect::new(panel.x, y, panel.w, 86.0), None, n + i, 0);
+            self.hits
+                .item(Rect::new(panel.x, y, panel.w, 86.0), None, n + i, 0);
             p.push_scale_about(rect.x + 180.0, rect.y + 36.0, 1.0 + 0.06 * f);
             if f > 0.02 {
                 p.glow(rect, 40.0, 40.0, paper(0.3 * f));
             }
             p.fill(rect, 40.0, paper(0.10 + 0.86 * f));
+            if ring > 0.02 {
+                p.ring(rect.inflate(2.0), 42.0, 4.0, paper(0.95 * ring));
+            }
             p.text(
                 rect.x,
                 rect.y + 16.0,

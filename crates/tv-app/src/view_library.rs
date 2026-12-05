@@ -365,6 +365,7 @@ impl LibraryView {
             let rect = Rect::new(x, 168.0, tw + 56.0, 56.0);
             self.hits.item(rect, None, 0, i);
             let fa = self.anim.amt(0, i).clamp(0.0, 1.0);
+            let (fa, ring) = ui::hover_split(fa);
             let on = i == self.filter_index();
             p.push_scale_about(rect.x + rect.w * 0.5, rect.y + 28.0, 1.0 + 0.08 * fa);
             if fa > 0.02 {
@@ -372,6 +373,9 @@ impl LibraryView {
             }
             let base = if on { 0.20 } else { 0.08 };
             p.fill(rect, 28.0, paper(base + (0.96 - base) * fa));
+            if ring > 0.02 {
+                p.ring(rect.inflate(2.0), 30.0, 4.0, paper(0.95 * ring));
+            }
             let c = paper(if on { 1.0 } else { 0.75 }).mix(INK, fa);
             p.text(
                 rect.x + 28.0,
@@ -487,7 +491,11 @@ impl Pointable for LibraryView {
             return false;
         }
         let f = self.grid.focus();
-        let cur = f.row.checked_sub(1).map(|r| r * self.cols + f.col).unwrap_or(0);
+        let cur = f
+            .row
+            .checked_sub(1)
+            .map(|r| r * self.cols + f.col)
+            .unwrap_or(0);
         let hit = (1..=n).map(|d| (cur + d) % n).find(|i| {
             self.all
                 .get(self.shown[*i])

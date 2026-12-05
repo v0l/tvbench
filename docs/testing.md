@@ -36,6 +36,12 @@ cargo run -p tv-app --bin layoutshots -- out/layout
 
 `setupshots` does the same for the first boot and sign in screens.
 
+## Input
+
+The input layer is tested without a window. `tv-core/src/input_tests.rs` feeds winit free events to `Input` and checks the commands: hover, click and double click, wheel and shift wheel targets, tab order, Home, End and pages, fullscreen and quit keys, text, CJK, emoji and IME, pointer hiding, last device wins, touch tap, drag, inertia and long press. `text_field_tests.rs` covers editing (insert, delete, selection, word jumps, clipboard, IME preedit and commit, CJK, emoji, masking). `tv-app/tests/input.rs` drives a painted `App` with real slot rectangles.
+
+`tools/inputwalk.sh SIZE mouse|keys` walks the real binary in a private sway on lavapipe with `hsway` pointer and key injection and saves a screenshot per step. Read the pictures at 1366x768, 1920x1080 and 2560x1440 as well as the sizes above. `hsway-input type` goes through a virtual keyboard, so CJK text arrives as key text; IME composition itself is covered by the unit tests because the private sway has no input method.
+
 ## Real Jellyfin
 
 Start your own container on a spare port with generated media (ffmpeg `testsrc`), never the owner's containers, and remove it afterwards. `crates/tv-providers/tests/jellyfin.rs` and `crates/tv-app/tests/jellyfin_app.rs` read `TVBENCH_JELLYFIN_URL`, `TVBENCH_JELLYFIN_USER` and `TVBENCH_JELLYFIN_PASSWORD`.

@@ -26,6 +26,14 @@ pub fn pointer_mode() -> bool {
     POINTER_MODE.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+pub fn hover_split(f: f32) -> (f32, f32) {
+    if pointer_mode() {
+        (0.0, f.clamp(0.0, 1.0))
+    } else {
+        (f, 0.0)
+    }
+}
+
 pub fn pill_focus(p: &mut Painter, rect: Rect, radius: f32, f: f32, rest: f32, glow: f32) -> f32 {
     let f = f.clamp(0.0, 1.0);
     if pointer_mode() {
@@ -298,7 +306,11 @@ pub fn tab_bar(
             .clamp(0.0, 1.0);
         let ty = rect.y + (pill_h - 30.0 * 1.25) * 0.5;
         if f > 0.02 && pointer_mode() {
-            p.fill(rect, pill_h * 0.5, paper(0.2 * f + 0.14 * (i == selected) as u8 as f32));
+            p.fill(
+                rect,
+                pill_h * 0.5,
+                paper(0.2 * f + 0.14 * (i == selected) as u8 as f32),
+            );
             p.ring(rect, pill_h * 0.5, 3.0, paper(0.92 * f));
             p.text(
                 rect.x + 32.0,
@@ -371,6 +383,9 @@ pub fn button(
         );
     }
     let hc = high_contrast();
+    let hover = pointer_mode() && f > 0.02;
+    let hover_ring = f.min(1.0);
+    let f = if hover { 0.0 } else { f };
     if primary || f > 0.02 {
         p.fill(
             rect,
@@ -394,6 +409,14 @@ pub fn button(
             hgt * 0.5 + 6.0,
             5.0,
             Color::WHITE.alpha(f.min(1.0)),
+        );
+    }
+    if hover {
+        p.ring(
+            rect.inflate(3.0),
+            hgt * 0.5 + 3.0,
+            4.0,
+            paper(0.95 * hover_ring),
         );
     }
     let c = paper(0.95).mix(INK, f.min(1.0));

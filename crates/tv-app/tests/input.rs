@@ -2,9 +2,7 @@ use std::sync::Arc;
 
 use tv_app::app::App;
 use tv_app::stage::Stage;
-use tv_core::input::{
-    Button, Device, Event, Ime, KeyName, Mods, Point, TouchPhase,
-};
+use tv_core::input::{Button, Device, Event, Ime, KeyName, Mods, Point, TouchPhase};
 use tv_render::Gpu;
 
 fn app() -> App {
@@ -157,7 +155,11 @@ fn the_wheel_scrolls_the_page_vertically() {
         a.settle(0.05);
         frame(&mut a, &mut st, w, h);
     }
-    assert!(a.slot_center(2, 1).map(|q| q.y < p.y - 100.0).unwrap_or(true));
+    assert!(
+        a.slot_center(2, 1)
+            .map(|q| q.y < p.y - 100.0)
+            .unwrap_or(true)
+    );
 }
 
 #[test]
@@ -208,7 +210,13 @@ fn keyboard_and_pointer_do_not_fight() {
     assert_eq!(a.device(), Device::Keyboard);
     mv(&mut a, p);
     assert_eq!(a.device(), Device::Keyboard);
-    mv(&mut a, Point { x: p.x + 1.0, y: p.y });
+    mv(
+        &mut a,
+        Point {
+            x: p.x + 1.0,
+            y: p.y,
+        },
+    );
     assert_eq!(a.device(), Device::Pointer);
     assert_eq!(a.focused(), Some((2, 1)));
 }

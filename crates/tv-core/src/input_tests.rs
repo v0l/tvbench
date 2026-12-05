@@ -1,6 +1,6 @@
+use crate::focus::{Jump, Key};
 use crate::input::*;
 use crate::text_field::Edit;
-use crate::focus::{Jump, Key};
 
 fn p(x: f32, y: f32) -> Point {
     Point { x, y }
@@ -72,7 +72,10 @@ fn moving_the_pointer_hovers_and_staying_still_does_not() {
         i.handle(Event::PointerMoved(p(10.0, 20.0)), plain()),
         vec![Command::Hover(p(10.0, 20.0))]
     );
-    assert!(i.handle(Event::PointerMoved(p(10.0, 20.0)), plain()).is_empty());
+    assert!(
+        i.handle(Event::PointerMoved(p(10.0, 20.0)), plain())
+            .is_empty()
+    );
     assert_eq!(i.device(), Device::Pointer);
 }
 
@@ -154,7 +157,13 @@ fn dragging_with_the_button_held_drags_and_does_not_click() {
 fn right_click_and_the_back_button_go_back() {
     for b in [Button::Right, Button::Back] {
         let mut i = kb();
-        let out = i.handle(Event::PointerButton { button: b, down: true }, plain());
+        let out = i.handle(
+            Event::PointerButton {
+                button: b,
+                down: true,
+            },
+            plain(),
+        );
         assert_eq!(out, vec![Command::Back]);
     }
 }
@@ -277,19 +286,40 @@ fn tab_and_shift_tab_move_in_reading_order() {
         key(&mut i, KeyName::Tab, Mods::default(), plain()),
         vec![Command::Tab(true)]
     );
-    assert_eq!(key(&mut i, KeyName::Tab, shift(), plain()), vec![Command::Tab(false)]);
+    assert_eq!(
+        key(&mut i, KeyName::Tab, shift(), plain()),
+        vec![Command::Tab(false)]
+    );
 }
 
 #[test]
 fn home_end_and_pages_jump_outside_text_fields() {
     let mut i = kb();
     let m = Mods::default();
-    assert_eq!(key(&mut i, KeyName::Home, m, plain()), vec![Command::Jump(Jump::RowStart)]);
-    assert_eq!(key(&mut i, KeyName::End, m, plain()), vec![Command::Jump(Jump::RowEnd)]);
-    assert_eq!(key(&mut i, KeyName::Home, ctrl(), plain()), vec![Command::Jump(Jump::First)]);
-    assert_eq!(key(&mut i, KeyName::End, ctrl(), plain()), vec![Command::Jump(Jump::Last)]);
-    assert_eq!(key(&mut i, KeyName::PageUp, m, plain()), vec![Command::Jump(Jump::PageUp)]);
-    assert_eq!(key(&mut i, KeyName::PageDown, m, plain()), vec![Command::Jump(Jump::PageDown)]);
+    assert_eq!(
+        key(&mut i, KeyName::Home, m, plain()),
+        vec![Command::Jump(Jump::RowStart)]
+    );
+    assert_eq!(
+        key(&mut i, KeyName::End, m, plain()),
+        vec![Command::Jump(Jump::RowEnd)]
+    );
+    assert_eq!(
+        key(&mut i, KeyName::Home, ctrl(), plain()),
+        vec![Command::Jump(Jump::First)]
+    );
+    assert_eq!(
+        key(&mut i, KeyName::End, ctrl(), plain()),
+        vec![Command::Jump(Jump::Last)]
+    );
+    assert_eq!(
+        key(&mut i, KeyName::PageUp, m, plain()),
+        vec![Command::Jump(Jump::PageUp)]
+    );
+    assert_eq!(
+        key(&mut i, KeyName::PageDown, m, plain()),
+        vec![Command::Jump(Jump::PageDown)]
+    );
 }
 
 #[test]
@@ -299,7 +329,10 @@ fn f11_and_alt_enter_toggle_fullscreen() {
         key(&mut i, KeyName::F11, Mods::default(), plain()),
         vec![Command::Fullscreen]
     );
-    assert_eq!(key(&mut i, KeyName::Enter, alt(), plain()), vec![Command::Fullscreen]);
+    assert_eq!(
+        key(&mut i, KeyName::Enter, alt(), plain()),
+        vec![Command::Fullscreen]
+    );
 }
 
 #[test]
@@ -381,19 +414,32 @@ fn ime_preedit_and_commit_become_field_edits() {
         i.handle(Event::Ime(Ime::Commit("日本".into())), typing()),
         vec![Command::Edit(Edit::Insert("日本".into()))]
     );
-    assert!(i
-        .handle(Event::Ime(Ime::Commit("日本".into())), plain())
-        .is_empty());
+    assert!(
+        i.handle(Event::Ime(Ime::Commit("日本".into())), plain())
+            .is_empty()
+    );
 }
 
 #[test]
 fn text_field_shortcuts_are_edits_and_clipboard_commands() {
     let mut i = kb();
     let t = typing();
-    assert_eq!(key(&mut i, KeyName::Char('a'), ctrl(), t), vec![Command::Edit(Edit::SelectAll)]);
-    assert_eq!(key(&mut i, KeyName::Char('c'), ctrl(), t), vec![Command::Copy]);
-    assert_eq!(key(&mut i, KeyName::Char('x'), ctrl(), t), vec![Command::Cut]);
-    assert_eq!(key(&mut i, KeyName::Char('v'), ctrl(), t), vec![Command::Paste]);
+    assert_eq!(
+        key(&mut i, KeyName::Char('a'), ctrl(), t),
+        vec![Command::Edit(Edit::SelectAll)]
+    );
+    assert_eq!(
+        key(&mut i, KeyName::Char('c'), ctrl(), t),
+        vec![Command::Copy]
+    );
+    assert_eq!(
+        key(&mut i, KeyName::Char('x'), ctrl(), t),
+        vec![Command::Cut]
+    );
+    assert_eq!(
+        key(&mut i, KeyName::Char('v'), ctrl(), t),
+        vec![Command::Paste]
+    );
     assert_eq!(
         key(&mut i, KeyName::Backspace, ctrl(), t),
         vec![Command::Edit(Edit::Backspace { word: true })]
@@ -612,10 +658,7 @@ fn a_long_press_is_a_long_select_and_the_release_does_not_click() {
     let mut i = kb();
     touch(&mut i, TouchPhase::Started, p(70.0, 80.0));
     assert!(i.tick(0.3).is_empty());
-    assert_eq!(
-        i.tick(0.4),
-        vec![Command::LongSelect { at: p(70.0, 80.0) }]
-    );
+    assert_eq!(i.tick(0.4), vec![Command::LongSelect { at: p(70.0, 80.0) }]);
     assert!(i.tick(1.0).is_empty());
     assert!(touch(&mut i, TouchPhase::Ended, p(70.0, 80.0)).is_empty());
 }

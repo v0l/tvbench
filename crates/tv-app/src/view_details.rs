@@ -507,14 +507,7 @@ impl Pointable for DetailsView {
         self.press(key, env)
     }
 
-    fn scroll(
-        &mut self,
-        at: (f32, f32),
-        dx: f32,
-        dy: f32,
-        direct: bool,
-        env: &mut Env,
-    ) -> bool {
+    fn scroll(&mut self, at: (f32, f32), dx: f32, dy: f32, direct: bool, env: &mut Env) -> bool {
         let d = if dx.abs() >= dy.abs() { dx } else { dy };
         if self.hits.row_at(at.1) != Some(1) && dx.abs() <= dy.abs() {
             return false;

@@ -217,12 +217,7 @@ impl App {
                 self.hover(at);
                 self.dispatch(KeyEvent::LongSelect);
             }
-            Command::Scroll {
-                at,
-                dx,
-                dy,
-                touch,
-            } => self.scroll(at, dx, dy, touch),
+            Command::Scroll { at, dx, dy, touch } => self.scroll(at, dx, dy, touch),
             Command::Tab(forward) => self.navigate(Nav::Tab(forward)),
             Command::Jump(j) => self.navigate(Nav::Jump(j)),
             Command::TypeAhead(c) => {
@@ -279,11 +274,7 @@ impl App {
         if let Screen::Search(s) = &mut self.screen
             && self.details.is_empty()
         {
-            s.focus_at(
-                crate::view_search::KEY_ROWS,
-                0,
-                &mut self.env,
-            );
+            s.focus_at(crate::view_search::KEY_ROWS, 0, &mut self.env);
         }
     }
 
@@ -306,16 +297,13 @@ impl App {
         }
         let (x, y) = self.to_design(p);
         if let Some(s) = &mut self.setup {
-            match s.hits().at(x, y) {
-                Some(Target::Item(r, c)) => {
-                    if s.in_text_entry() {
-                        s.handle(SetupEvent::FocusCell(r, c));
-                        s.sync_keys();
-                    } else {
-                        s.handle(SetupEvent::Highlight(r));
-                    }
+            if let Some(Target::Item(r, c)) = s.hits().at(x, y) {
+                if s.in_text_entry() {
+                    s.handle(SetupEvent::FocusCell(r, c));
+                    s.sync_keys();
+                } else {
+                    s.handle(SetupEvent::Highlight(r));
                 }
-                _ => {}
             }
             return;
         }
@@ -416,13 +404,14 @@ impl App {
             && self.setup.is_none()
             && let Some(ind) = self.active_ref().indicator(&self.env)
         {
-            let fade = (1.0 - (self.scroll_age - 0.7).max(0.0) / (INDICATOR_SECS - 0.7))
-                .clamp(0.0, 1.0);
+            let fade =
+                (1.0 - (self.scroll_age - 0.7).max(0.0) / (INDICATOR_SECS - 0.7)).clamp(0.0, 1.0);
             let t = ind.track;
             p.fill(t, 3.0, paper(0.10 * fade));
             let h = t.h * ind.size;
-            let y = t.y + (t.h - h) * ind.start.clamp(0.0, 1.0).min(1.0 - ind.size).max(0.0)
-                / (1.0 - ind.size).max(0.001);
+            let y = t.y
+                + (t.h - h) * ind.start.clamp(0.0, 1.0).min(1.0 - ind.size).max(0.0)
+                    / (1.0 - ind.size).max(0.001);
             p.fill(Rect::new(t.x, y, t.w, h), 3.0, paper(0.55 * fade));
         }
         if self.env.settings.key_hints
@@ -485,7 +474,7 @@ fn paint_hints(
     }
     sizes.truncate(n);
     let w = total(&sizes) + 12.0;
-    let bar = Rect::new((lay.w - w) * 0.5, lay.h - 104.0, w, 68.0);
+    let bar = Rect::new((lay.w - w) * 0.5, lay.h - 92.0, w, 68.0);
     p.push_alpha(alpha);
     ui::glass(p, bar, 34.0, 0.5);
     let mut x = bar.x + 24.0;

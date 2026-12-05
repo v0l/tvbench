@@ -124,7 +124,8 @@ impl TextField {
     }
 
     pub fn selection(&self) -> Option<(usize, usize)> {
-        (self.caret != self.anchor).then(|| (self.caret.min(self.anchor), self.caret.max(self.anchor)))
+        (self.caret != self.anchor)
+            .then(|| (self.caret.min(self.anchor), self.caret.max(self.anchor)))
     }
 
     pub fn selected_text(&self) -> Option<String> {
@@ -163,7 +164,7 @@ impl TextField {
     fn prev_boundary(&self, from: usize) -> usize {
         self.text[..from]
             .grapheme_indices(true)
-            .last()
+            .next_back()
             .map(|(i, _)| i)
             .unwrap_or(0)
     }

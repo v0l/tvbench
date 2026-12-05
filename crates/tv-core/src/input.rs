@@ -110,13 +110,28 @@ pub struct Context {
 pub enum Command {
     Key(Key, bool),
     Hover(Point),
-    Press { at: Point, clicks: u8 },
+    Press {
+        at: Point,
+        clicks: u8,
+    },
     Drag(Point),
-    Release { at: Point },
-    Click { at: Point, clicks: u8 },
-    LongSelect { at: Point },
+    Release {
+        at: Point,
+    },
+    Click {
+        at: Point,
+        clicks: u8,
+    },
+    LongSelect {
+        at: Point,
+    },
     Back,
-    Scroll { at: Point, dx: f32, dy: f32, touch: bool },
+    Scroll {
+        at: Point,
+        dx: f32,
+        dy: f32,
+        touch: bool,
+    },
     Tab(bool),
     Jump(Jump),
     TypeAhead(char),
@@ -556,10 +571,8 @@ impl Input {
                     if let (Some(first), Some(last)) = (recent.first(), recent.last()) {
                         let span = last.0 - first.0;
                         if span > 0.0 {
-                            let (mut vx, mut vy) = (
-                                (first.1.x - last.1.x) / span,
-                                (first.1.y - last.1.y) / span,
-                            );
+                            let (mut vx, mut vy) =
+                                ((first.1.x - last.1.x) / span, (first.1.y - last.1.y) / span);
                             if f.horizontal {
                                 vy = 0.0;
                             } else {
