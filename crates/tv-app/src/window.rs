@@ -178,7 +178,7 @@ pub fn run() -> Result<()> {
     event_loop.set_control_flow(ControlFlow::Poll);
     let mut shell = Shell {
         live: None,
-        app: App::new(),
+        app: App::from_config(),
         failed: None,
         kiosk: std::env::var("TVBENCH_KIOSK").is_ok(),
     };

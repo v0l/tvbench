@@ -1,0 +1,110 @@
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use tv_core::registry::CredentialStore;
+
+pub struct FileCredentials {
+    path: PathBuf,
+    map: Mutex<HashMap<String, String>>,
+}
+
+impl FileCredentials {
+    pub fn open(path: PathBuf) -> FileCredentials {
+        let map = fs::read_to_string(&path)
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default();
+        FileCredentials {
+            path,
+            map: Mutex::new(map),
+        }
+    }
+
+    fn write(&self) -> Result<(), String> {
+        let text = serde_json::to_string(&*self.map.lock().unwrap()).map_err(|e| e.to_string())?;
+        if let Some(dir) = self.path.parent() {
+            fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        write_private(&self.path, text.as_bytes())
+    }
+}
+
+#[cfg(unix)]
+fn write_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let tmp = path.with_extension("tmp");
+    let mut f = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&tmp)
+        .map_err(|e| e.to_string())?;
+    f.write_all(bytes).map_err(|e| e.to_string())?;
+    f.sync_all().map_err(|e| e.to_string())?;
+    fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+#[cfg(not(unix))]
+fn write_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    fs::write(path, bytes).map_err(|e| e.to_string())
+}
+
+impl CredentialStore for FileCredentials {
+    fn get(&self, reference: &str) -> Option<String> {
+        self.map.lock().unwrap().get(reference).cloned()
+    }
+
+    fn set(&self, reference: &str, secret: &str) -> Result<(), String> {
+        self.map
+            .lock()
+            .unwrap()
+            .insert(reference.to_string(), secret.to_string());
+        self.write()
+    }
+
+    fn remove(&self, reference: &str) {
+        self.map.lock().unwrap().remove(reference);
+        let _ = self.write();
+    }
+}
+
+pub fn config_dir() -> PathBuf {
+    if let Ok(d) = std::env::var("TVBENCH_CONFIG_DIR") {
+        return PathBuf::from(d);
+    }
+    let base = std::env::var("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|_| std::env::var("HOME").map(|h| Path::new(&h).join(".config")))
+        .unwrap_or_else(|_| PathBuf::from("/etc"));
+    base.join("tvbench")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn secrets_round_trip_and_the_file_is_private() {
+        let dir = std::env::temp_dir().join(format!("tvb-cred-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let path = dir.join("credentials.json");
+        let c = FileCredentials::open(path.clone());
+        c.set("jf", "user:token").unwrap();
+        assert_eq!(c.get("jf").as_deref(), Some("user:token"));
+        let again = FileCredentials::open(path.clone());
+        assert_eq!(again.get("jf").as_deref(), Some("user:token"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+        again.remove("jf");
+        assert_eq!(FileCredentials::open(path).get("jf"), None);
+        let _ = fs::remove_dir_all(dir);
+    }
+}

@@ -8,6 +8,7 @@ use crate::stage::Stage;
 use crate::ui::{self, H, INK, W, paper};
 use crate::view_details::DetailsView;
 use crate::view_home::{HomeView, Outcome};
+use crate::view_library::{Library, LibraryView};
 use crate::view_search::SearchView;
 use crate::view_settings::{Settings, SettingsView};
 
@@ -20,6 +21,7 @@ enum Screen {
     Home(Box<HomeView>),
     Search(Box<SearchView>),
     Settings(Box<SettingsView>),
+    Library(Box<LibraryView>),
 }
 
 struct Toast {
@@ -47,8 +49,19 @@ pub struct App {
 
 impl App {
     pub fn new() -> App {
+        App::with_data(Data::new(default_registry()))
+    }
+
+    pub fn from_config() -> App {
+        let (registry, failures) = crate::data::registry_from_config_dir();
+        let mut data = Data::new(registry);
+        data.failures = failures;
+        App::with_data(data)
+    }
+
+    pub fn with_data(data: Data) -> App {
         let env = Env {
-            data: Data::new(default_registry()),
+            data,
             settings: Settings::default(),
         };
         let rows = env.data.home_rows();
@@ -117,6 +130,7 @@ impl App {
                 Screen::Home(h) => h.press(key, &mut self.env),
                 Screen::Search(s) => s.press(key, &mut self.env),
                 Screen::Settings(s) => s.press(key, &mut self.env),
+                Screen::Library(s) => s.press(key, &mut self.env),
             }
         };
         self.apply(out);
@@ -177,6 +191,9 @@ impl App {
             Screen::Home(h) => h.hide = slot,
             Screen::Search(s) => s.hide = slot.map(|s| s.1),
             Screen::Settings(_) => {}
+            Screen::Library(s) => {
+                s.hide = slot.map(|s| (s.0 - 1) * crate::view_library::COLS + s.1)
+            }
         }
     }
 
@@ -187,6 +204,16 @@ impl App {
                 let mut s = SearchView::new();
                 s.open(reduced);
                 self.screen = Screen::Search(Box::new(s));
+            }
+            2..=4 => {
+                let lib = match i {
+                    2 => Library::Movies,
+                    3 => Library::Shows,
+                    _ => Library::All,
+                };
+                let mut v = LibraryView::new(lib, &self.env.data);
+                v.open(reduced);
+                self.screen = Screen::Library(Box::new(v));
             }
             5 => {
                 let mut s = SettingsView::new(&self.env);
@@ -214,6 +241,7 @@ impl App {
             Screen::Home(h) => h.step(dt, &self.env),
             Screen::Search(s) => s.step(dt, &self.env),
             Screen::Settings(s) => s.step(dt, &self.env),
+            Screen::Library(s) => s.step(dt, &self.env),
         }
         for d in &mut self.details {
             d.step(dt, &self.env);
@@ -273,6 +301,7 @@ impl App {
             Screen::Home(v) => v.paint(st, &mut p, &self.env),
             Screen::Search(v) => v.paint(st, &mut p, &self.env),
             Screen::Settings(v) => v.paint(st, &mut p, &self.env),
+            Screen::Library(v) => v.paint(st, &mut p, &self.env),
         }
         for d in &mut self.details {
             d.paint(st, &mut p, &self.env);
@@ -324,6 +353,13 @@ impl App {
         self.env.settings.reduced
     }
 
+    pub fn library_titles(&self) -> Vec<String> {
+        match &self.screen {
+            Screen::Library(v) => v.shown.iter().filter_map(|i| v.title_at(*i)).collect(),
+            _ => Vec::new(),
+        }
+    }
+
     pub fn focus_amount(&self, row: usize, col: usize) -> f32 {
         match &self.screen {
             Screen::Home(h) => h.anim.amt(row, col),
@@ -340,10 +376,15 @@ impl App {
     }
 
     pub fn screen_name(&self) -> &'static str {
-        match self.screen {
+        match &self.screen {
             Screen::Home(_) => "home",
             Screen::Search(_) => "search",
             Screen::Settings(_) => "settings",
+            Screen::Library(v) => match v.lib {
+                Library::Movies => "movies",
+                Library::Shows => "shows",
+                Library::All => "library",
+            },
         }
     }
 

@@ -143,6 +143,61 @@ fn moving_focus_springs_the_new_card_up_and_the_old_one_down() {
     assert_eq!(a.focus_amount(2, 1), 1.0);
 }
 
+fn open_tab(a: &mut App, steps_right_of_home: usize) {
+    to_tabs(a);
+    for _ in 0..steps_right_of_home {
+        a.press(Key::Right);
+    }
+    a.press(Key::Select);
+}
+
+#[test]
+fn movies_shows_and_library_tabs_are_real_screens() {
+    let mut a = app();
+    for (steps, name) in [(1, "movies"), (2, "shows"), (3, "library")] {
+        open_tab(&mut a, steps);
+        assert_eq!(a.screen_name(), name);
+        a.settle(0.5);
+        a.press(Key::Back);
+        assert_eq!(a.screen_name(), "home");
+        a.settle(0.3);
+    }
+}
+
+#[test]
+fn shows_has_an_anime_filter_that_narrows_the_grid() {
+    let mut a = app();
+    open_tab(&mut a, 2);
+    assert_eq!(a.screen_name(), "shows");
+    let all = a.library_titles();
+    assert!(all.contains(&"Lighthouse Row".to_string()));
+    assert!(all.contains(&"Cloud Cartographers".to_string()));
+    assert!(!all.contains(&"Evening Orchestra".to_string()));
+    a.press(Key::Up);
+    a.press(Key::Right);
+    a.press(Key::Right);
+    a.press(Key::Select);
+    assert_eq!(a.library_titles(), vec!["Cloud Cartographers".to_string()]);
+    a.press(Key::Left);
+    a.press(Key::Select);
+    assert_eq!(a.library_titles(), vec!["Lighthouse Row".to_string()]);
+}
+
+#[test]
+fn library_card_opens_details_with_the_shared_transition() {
+    let mut a = app();
+    open_tab(&mut a, 1);
+    assert_eq!(a.screen_name(), "movies");
+    a.press(Key::Down);
+    a.press(Key::Select);
+    assert_eq!(a.details_open(), 1);
+    a.settle(1.0);
+    a.press(Key::Back);
+    a.settle(1.0);
+    assert_eq!(a.details_open(), 0);
+    assert_eq!(a.screen_name(), "movies");
+}
+
 #[test]
 fn play_reports_a_resolvable_stream() {
     let mut a = app();
