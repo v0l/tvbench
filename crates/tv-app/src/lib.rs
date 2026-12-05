@@ -3,6 +3,8 @@ pub mod art;
 pub mod config;
 pub mod data;
 pub mod images;
+pub mod playback;
+pub mod player;
 pub mod stage;
 pub mod textures;
 pub mod ui;

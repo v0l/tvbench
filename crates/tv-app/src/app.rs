@@ -4,6 +4,7 @@ use tv_core::media::MediaId;
 use tv_render::{Painter, Quality, TextStyle};
 
 use crate::data::{Data, default_registry};
+use crate::playback::Playback;
 use crate::stage::Stage;
 use crate::ui::{self, H, INK, W, paper};
 use crate::view_details::DetailsView;
@@ -39,6 +40,7 @@ pub struct App {
     now: f32,
     last_dt: f32,
     pub playing: Option<MediaId>,
+    pub playback: Playback,
     pub stats_overlay: bool,
     pub frame_ms: f32,
     late_frames: u32,
@@ -76,6 +78,7 @@ impl App {
             now: 0.0,
             last_dt: 0.0,
             playing: None,
+            playback: Playback::new(Box::new(crate::player::MpvIpc::new())),
             stats_overlay: std::env::var("TVBENCH_STATS").is_ok(),
             frame_ms: 0.0,
             late_frames: 0,
@@ -123,6 +126,10 @@ impl App {
             KeyEvent::Press(k) => k,
             KeyEvent::LongSelect => return,
         };
+        if self.playback.is_active() {
+            self.playback_key(key);
+            return;
+        }
         let out = if let Some(d) = self.details.last_mut() {
             d.press(key, &mut self.env)
         } else {
@@ -160,23 +167,81 @@ impl App {
                 }
             }
             Outcome::Toast(t) => self.toast = Some(Toast { text: t, age: 0.0 }),
-            Outcome::Play(id) => {
-                let url = self.env.data.first_stream_url(&id);
-                self.toast = Some(Toast {
-                    text: match url {
-                        Ok(_) => "Starting playback".to_string(),
-                        Err(e) => format!("Cannot play: {e}"),
-                    },
-                    age: 0.0,
-                });
-                self.playing = Some(id);
-            }
+            Outcome::Play(id) => self.start_playback(id),
             Outcome::ProvidersChanged => {
                 let rows = self.env.data.home_rows();
                 if let Some(h) = HomeView::new(rows) {
                     self.screen_home_replace(h);
                 }
             }
+        }
+    }
+
+    fn start_playback(&mut self, id: MediaId) {
+        let item = match self.env.data.details(&id) {
+            Ok(d) => d.item,
+            Err(e) => {
+                self.toast = Some(Toast {
+                    text: format!("Cannot play: {e}"),
+                    age: 0.0,
+                });
+                return;
+            }
+        };
+        match self.playback.play(&self.env.data, &item) {
+            Ok(()) => self.playing = Some(id),
+            Err(e) => {
+                self.toast = Some(Toast {
+                    text: format!("Cannot play: {e}"),
+                    age: 0.0,
+                });
+                self.playback.dismiss_failure();
+            }
+        }
+    }
+
+    fn playback_key(&mut self, key: Key) {
+        match key {
+            Key::Back => {
+                self.playback.stop(&self.env.data);
+                self.playing = None;
+                self.refresh_home();
+            }
+            Key::Select => self.playback.player.toggle_pause(),
+            Key::Left => self.playback.player.seek(-10.0),
+            Key::Right => self.playback.player.seek(10.0),
+            Key::Up | Key::Down => {}
+        }
+    }
+
+    fn refresh_home(&mut self) {
+        if matches!(self.screen, Screen::Home(_))
+            && let Some(h) = HomeView::new(self.env.data.home_rows())
+        {
+            self.screen = Screen::Home(Box::new(h));
+        }
+    }
+
+    pub fn playback_phase(&self) -> Option<crate::playback::Phase> {
+        self.playback.session.as_ref().map(|s| s.phase.clone())
+    }
+
+    pub fn playback_position(&self) -> Option<f64> {
+        self.playback.session.as_ref().map(|s| s.position)
+    }
+
+    pub fn use_fake_player(&mut self) {
+        self.playback = Playback::with_fake();
+    }
+
+    pub fn fake_event(&self, e: crate::player::PlayerEvent) {
+        self.playback.push_event(e);
+    }
+
+    pub fn tick_playback(&mut self) {
+        if self.playback.tick(&self.env.data) {
+            self.playing = None;
+            self.refresh_home();
         }
     }
 
@@ -232,6 +297,7 @@ impl App {
     }
 
     pub fn step(&mut self, dt: f32) {
+        self.tick_playback();
         self.last_dt = dt;
         self.now += dt;
         for ev in self.keys.tick(self.now) {
@@ -305,6 +371,9 @@ impl App {
         }
         for d in &mut self.details {
             d.paint(st, &mut p, &self.env);
+        }
+        if let Some(s) = &self.playback.session {
+            paint_now_playing(st, &mut p, s);
         }
         if let Some(t) = &self.toast {
             let a = (1.0 - (t.age - 1.8).max(0.0) / 0.4).clamp(0.0, 1.0);
@@ -402,6 +471,78 @@ impl App {
             t += 1.0 / 60.0;
         }
     }
+}
+
+fn clock_text(secs: f64) -> String {
+    let s = secs.max(0.0) as u32;
+    if s >= 3600 {
+        format!("{}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60)
+    } else {
+        format!("{}:{:02}", s / 60, s % 60)
+    }
+}
+
+fn paint_now_playing(st: &mut Stage, p: &mut Painter, s: &crate::playback::Session) {
+    use crate::playback::Phase;
+    p.fill(Rect::new(0.0, 0.0, W, H), 0.0, INK.alpha(0.94));
+    let status = match &s.phase {
+        Phase::Starting | Phase::Idle => "Starting playback".to_string(),
+        Phase::Playing => "Now playing".to_string(),
+        Phase::Paused => "Paused".to_string(),
+        Phase::Failed(e) => format!("Playback failed: {e}"),
+    };
+    p.text(
+        160.0,
+        360.0,
+        &status,
+        TextStyle::new(34.0, 500, paper(0.7)).width(1400.0).lines(2),
+    );
+    let title = TextStyle::new(84.0, 700, paper(1.0))
+        .width(1500.0)
+        .lines(2)
+        .leading(1.05);
+    let m = st.r.measure_text(&s.title, &title);
+    p.text(160.0, 420.0, &s.title, title);
+    let y = 420.0 + m.height + 60.0;
+    let track = Rect::new(160.0, y, 1600.0, 10.0);
+    p.fill(track, 5.0, paper(0.2));
+    if s.duration > 0.0 {
+        let f = (s.position / s.duration).clamp(0.0, 1.0) as f32;
+        p.fill(
+            Rect::new(track.x, track.y, track.w * f, track.h),
+            5.0,
+            paper(0.95),
+        );
+    }
+    let times = format!("{} of {}", clock_text(s.position), clock_text(s.duration));
+    p.text(
+        160.0,
+        y + 30.0,
+        &times,
+        TextStyle::new(30.0, 500, paper(0.75)).width(900.0),
+    );
+    let langs = |v: &[crate::player::Track]| {
+        v.iter()
+            .map(|t| t.lang.clone().unwrap_or_else(|| format!("track {}", t.id)))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    if !s.audio.is_empty() {
+        p.text(
+            160.0,
+            y + 90.0,
+            &format!("Audio {}", langs(&s.audio)),
+            TextStyle::new(26.0, 400, paper(0.55))
+                .width(1500.0)
+                .lines(1),
+        );
+    }
+    p.text(
+        160.0,
+        H - 120.0,
+        "Select pauses, left and right seek, back returns to the launcher",
+        TextStyle::new(26.0, 400, paper(0.5)).width(1500.0).lines(1),
+    );
 }
 
 impl Default for App {

@@ -1,0 +1,398 @@
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{Receiver, channel};
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Track {
+    pub id: i64,
+    pub kind: String,
+    pub lang: Option<String>,
+    pub title: Option<String>,
+    pub selected: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum PlayerEvent {
+    Position(f64),
+    Duration(f64),
+    Paused(bool),
+    Tracks(Vec<Track>),
+    Ended { finished: bool },
+    Exited,
+}
+
+pub trait Player {
+    fn start(&mut self, url: &str, start_secs: u32) -> Result<(), String>;
+    fn toggle_pause(&mut self);
+    fn seek(&mut self, delta_secs: f64);
+    fn set_audio(&mut self, id: i64);
+    fn set_subtitle(&mut self, id: Option<i64>);
+    fn stop(&mut self);
+    fn poll(&mut self) -> Vec<PlayerEvent>;
+    fn is_running(&self) -> bool;
+}
+
+pub const INPUT_CONF: &str = "LEFT seek -10\nRIGHT seek 10\nUP cycle audio\nDOWN cycle sub\nENTER cycle pause\nSPACE cycle pause\nESC quit\nBS quit\nq quit\n";
+
+pub struct MpvIpc {
+    bin: String,
+    extra: Vec<String>,
+    dir: PathBuf,
+    child: Option<Child>,
+    writer: Option<UnixStream>,
+    events: Option<Receiver<PlayerEvent>>,
+    request_id: u64,
+}
+
+pub fn mpv_available() -> bool {
+    Command::new("mpv")
+        .arg("--version")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+impl MpvIpc {
+    pub fn new() -> MpvIpc {
+        let extra = std::env::var("TVBENCH_MPV_ARGS")
+            .map(|s| s.split_whitespace().map(str::to_string).collect())
+            .unwrap_or_default();
+        MpvIpc::with_args(extra)
+    }
+
+    pub fn with_args(extra: Vec<String>) -> MpvIpc {
+        let dir = std::env::temp_dir().join(format!("tvbench-mpv-{}", std::process::id()));
+        MpvIpc {
+            bin: std::env::var("TVBENCH_MPV").unwrap_or_else(|_| "mpv".into()),
+            extra,
+            dir,
+            child: None,
+            writer: None,
+            events: None,
+            request_id: 0,
+        }
+    }
+
+    pub fn set_binary(&mut self, bin: &str) {
+        self.bin = bin.to_string();
+    }
+
+    fn send(&mut self, command: Value) {
+        self.request_id += 1;
+        let msg = json!({ "command": command, "request_id": self.request_id });
+        if let Some(w) = &mut self.writer {
+            let mut line = msg.to_string();
+            line.push('\n');
+            let _ = w.write_all(line.as_bytes());
+        }
+    }
+
+    fn parse_tracks(v: &Value) -> Vec<Track> {
+        v.as_array()
+            .map(|a| {
+                a.iter()
+                    .map(|t| Track {
+                        id: t["id"].as_i64().unwrap_or(0),
+                        kind: t["type"].as_str().unwrap_or("").to_string(),
+                        lang: t["lang"].as_str().map(str::to_string),
+                        title: t["title"].as_str().map(str::to_string),
+                        selected: t["selected"].as_bool().unwrap_or(false),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn parse_line(line: &str) -> Option<PlayerEvent> {
+        let v: Value = serde_json::from_str(line).ok()?;
+        match v["event"].as_str()? {
+            "property-change" => match v["name"].as_str()? {
+                "time-pos" => v["data"].as_f64().map(PlayerEvent::Position),
+                "duration" => v["data"].as_f64().map(PlayerEvent::Duration),
+                "pause" => v["data"].as_bool().map(PlayerEvent::Paused),
+                "track-list" => Some(PlayerEvent::Tracks(Self::parse_tracks(&v["data"]))),
+                _ => None,
+            },
+            "end-file" => Some(PlayerEvent::Ended {
+                finished: v["reason"].as_str() == Some("eof"),
+            }),
+            _ => None,
+        }
+    }
+}
+
+impl Default for MpvIpc {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Player for MpvIpc {
+    fn start(&mut self, url: &str, start_secs: u32) -> Result<(), String> {
+        self.stop();
+        std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
+        let sock = self.dir.join("ipc.sock");
+        let _ = std::fs::remove_file(&sock);
+        let conf = self.dir.join("input.conf");
+        std::fs::write(&conf, INPUT_CONF).map_err(|e| e.to_string())?;
+        let mut cmd = Command::new(&self.bin);
+        cmd.arg(format!("--input-ipc-server={}", sock.display()))
+            .arg(format!("--input-conf={}", conf.display()))
+            .arg("--no-input-default-bindings")
+            .arg("--fullscreen")
+            .arg("--no-terminal")
+            .arg("--force-window=yes")
+            .arg("--keep-open=no")
+            .arg("--osd-level=1")
+            .arg("--hwdec=auto-safe");
+        if start_secs > 0 {
+            cmd.arg(format!("--start={start_secs}"));
+        }
+        for a in &self.extra {
+            cmd.arg(a);
+        }
+        cmd.arg(url)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let child = cmd.spawn().map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                "mpv is not installed".to_string()
+            } else {
+                e.to_string()
+            }
+        })?;
+        self.child = Some(child);
+        let started = Instant::now();
+        let stream = loop {
+            if let Ok(s) = UnixStream::connect(&sock) {
+                break s;
+            }
+            if let Some(c) = &mut self.child
+                && let Ok(Some(status)) = c.try_wait()
+            {
+                self.child = None;
+                return Err(format!("mpv exited early with {status}"));
+            }
+            if started.elapsed() > Duration::from_secs(10) {
+                self.stop();
+                return Err("mpv did not open its control socket".into());
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        };
+        let reader = stream.try_clone().map_err(|e| e.to_string())?;
+        self.writer = Some(stream);
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(reader).lines() {
+                let Ok(line) = line else { break };
+                if let Some(ev) = MpvIpc::parse_line(&line)
+                    && tx.send(ev).is_err()
+                {
+                    return;
+                }
+            }
+            let _ = tx.send(PlayerEvent::Exited);
+        });
+        self.events = Some(rx);
+        for (i, prop) in ["time-pos", "duration", "pause", "track-list"]
+            .iter()
+            .enumerate()
+        {
+            self.send(json!(["observe_property", i as i64 + 1, prop]));
+        }
+        Ok(())
+    }
+
+    fn toggle_pause(&mut self) {
+        self.send(json!(["cycle", "pause"]));
+    }
+
+    fn seek(&mut self, delta_secs: f64) {
+        self.send(json!(["seek", delta_secs, "relative"]));
+    }
+
+    fn set_audio(&mut self, id: i64) {
+        self.send(json!(["set_property", "aid", id]));
+    }
+
+    fn set_subtitle(&mut self, id: Option<i64>) {
+        match id {
+            Some(i) => self.send(json!(["set_property", "sid", i])),
+            None => self.send(json!(["set_property", "sid", "no"])),
+        }
+    }
+
+    fn stop(&mut self) {
+        if self.writer.is_some() {
+            self.send(json!(["quit"]));
+        }
+        self.writer = None;
+        if let Some(mut c) = self.child.take() {
+            let deadline = Instant::now() + Duration::from_secs(2);
+            loop {
+                match c.try_wait() {
+                    Ok(Some(_)) => break,
+                    Ok(None) if Instant::now() < deadline => {
+                        std::thread::sleep(Duration::from_millis(20))
+                    }
+                    _ => {
+                        let _ = c.kill();
+                        let _ = c.wait();
+                        break;
+                    }
+                }
+            }
+        }
+        self.events = None;
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+
+    fn poll(&mut self) -> Vec<PlayerEvent> {
+        let mut out = Vec::new();
+        if let Some(rx) = &self.events {
+            while let Ok(e) = rx.try_recv() {
+                out.push(e);
+            }
+        }
+        if out.iter().any(|e| matches!(e, PlayerEvent::Exited)) {
+            self.writer = None;
+            if let Some(mut c) = self.child.take() {
+                let _ = c.wait();
+            }
+            self.events = None;
+        }
+        out
+    }
+
+    fn is_running(&self) -> bool {
+        self.child.is_some()
+    }
+}
+
+impl Drop for MpvIpc {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+#[derive(Default)]
+pub struct FakePlayer {
+    pub started: Vec<(String, u32)>,
+    pub queue: Vec<PlayerEvent>,
+    pub running: bool,
+    pub actions: Vec<String>,
+}
+
+pub struct SharedFake(pub std::sync::Arc<std::sync::Mutex<FakePlayer>>);
+
+impl Player for SharedFake {
+    fn start(&mut self, url: &str, start_secs: u32) -> Result<(), String> {
+        self.0.lock().unwrap().start(url, start_secs)
+    }
+    fn toggle_pause(&mut self) {
+        self.0.lock().unwrap().toggle_pause()
+    }
+    fn seek(&mut self, d: f64) {
+        self.0.lock().unwrap().seek(d)
+    }
+    fn set_audio(&mut self, id: i64) {
+        self.0.lock().unwrap().set_audio(id)
+    }
+    fn set_subtitle(&mut self, id: Option<i64>) {
+        self.0.lock().unwrap().set_subtitle(id)
+    }
+    fn stop(&mut self) {
+        self.0.lock().unwrap().stop()
+    }
+    fn poll(&mut self) -> Vec<PlayerEvent> {
+        self.0.lock().unwrap().poll()
+    }
+    fn is_running(&self) -> bool {
+        self.0.lock().unwrap().is_running()
+    }
+}
+
+impl Player for FakePlayer {
+    fn start(&mut self, url: &str, start_secs: u32) -> Result<(), String> {
+        self.started.push((url.to_string(), start_secs));
+        self.running = true;
+        Ok(())
+    }
+    fn toggle_pause(&mut self) {
+        self.actions.push("pause".into());
+    }
+    fn seek(&mut self, d: f64) {
+        self.actions.push(format!("seek {d}"));
+    }
+    fn set_audio(&mut self, id: i64) {
+        self.actions.push(format!("audio {id}"));
+    }
+    fn set_subtitle(&mut self, id: Option<i64>) {
+        self.actions.push(format!("sub {id:?}"));
+    }
+    fn stop(&mut self) {
+        self.running = false;
+        self.actions.push("stop".into());
+    }
+    fn poll(&mut self) -> Vec<PlayerEvent> {
+        let out = std::mem::take(&mut self.queue);
+        if out
+            .iter()
+            .any(|e| matches!(e, PlayerEvent::Ended { .. } | PlayerEvent::Exited))
+        {
+            self.running = false;
+        }
+        out
+    }
+    fn is_running(&self) -> bool {
+        self.running
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mpv_event_lines_parse() {
+        assert_eq!(
+            MpvIpc::parse_line(
+                r#"{"event":"property-change","id":1,"name":"time-pos","data":12.5}"#
+            ),
+            Some(PlayerEvent::Position(12.5))
+        );
+        assert_eq!(
+            MpvIpc::parse_line(r#"{"event":"property-change","id":3,"name":"pause","data":true}"#),
+            Some(PlayerEvent::Paused(true))
+        );
+        assert_eq!(
+            MpvIpc::parse_line(r#"{"event":"end-file","reason":"eof"}"#),
+            Some(PlayerEvent::Ended { finished: true })
+        );
+        assert_eq!(
+            MpvIpc::parse_line(r#"{"event":"end-file","reason":"quit"}"#),
+            Some(PlayerEvent::Ended { finished: false })
+        );
+        assert_eq!(MpvIpc::parse_line("not json"), None);
+        assert_eq!(MpvIpc::parse_line(r#"{"event":"idle"}"#), None);
+        let t = MpvIpc::parse_line(
+            r#"{"event":"property-change","name":"track-list","data":[{"id":1,"type":"audio","lang":"eng","selected":true},{"id":2,"type":"audio","lang":"jpn","selected":false}]}"#,
+        );
+        match t {
+            Some(PlayerEvent::Tracks(v)) => {
+                assert_eq!(v.len(), 2);
+                assert!(v[0].selected && !v[1].selected);
+                assert_eq!(v[1].lang.as_deref(), Some("jpn"));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+}
