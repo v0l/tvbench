@@ -61,7 +61,7 @@ Three options were weighed.
 2. Out of process providers speaking JSON over a Unix socket or HTTP. Any language, separate packages, a crash cannot take the launcher down. Costs a process and a protocol to keep stable.
 3. WASM components. Sandboxed and portable, but the component tooling and async story are still moving and a media provider needs network and file access anyway.
 
-Decision: (1) now, with the trait boundary shaped so (2) is a thin adapter, a `RemoteProvider` that translates each trait method to a protocol message. The protocol is written down in `docs/provider-protocol.md`. (3) is not planned. Building `RemoteProvider` is tracked as its own issue.
+Decision: (1) now, with the trait boundary shaped so (2) is a thin adapter, a `RemoteProvider` that translates each trait method to a protocol message. The protocol is written down in `docs/provider-protocol.md`. (3) is not planned. `RemoteProvider` is built (`crates/tv-providers/src/remote.rs`), speaks the protocol over a Unix socket and runs the same conformance suite as every other provider against a separate process.
 
 ## Conformance suite
 

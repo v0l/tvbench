@@ -44,6 +44,18 @@ The `tv-providers` crate holds Jellyfin and LocalFolder. The app reaches them on
 
 libmpv development files are not installed on this machine, and the mpv render API into a wgpu texture is not available through them here, so playback runs mpv as a separate process controlled over its JSON IPC socket. The launcher starts mpv fullscreen with its own input config, observes `time-pos`, `duration`, `pause` and `track-list`, and shows a now playing overlay underneath. Select pauses, left and right seek 10 seconds, back stops mpv and returns. Position is reported to the provider every 10 seconds and on exit, and a position past 92 percent or the end of the file marks the item watched. On a real Pi 5 `--hwdec=auto-safe` is set and hardware decode, 4K playback and the kiosk window handover are for the hardware step.
 
+## Threads and the UI
+
+No provider call runs on the UI thread. `jobs::Job` runs a closure on a worker thread with a `Ctx` that carries a request id, a timeout and a cancel token, and polls for the result each frame. Dropping a job cancels it. `Data` hands out jobs for the Home rows, details, search, library, health and play requests, and a single ordered `Reporter` thread sends progress, watched and favourite writes so they reach the server in the order they happened. `HomeLoader` shows a skeleton immediately, then fills each row as its own job finishes. mpv is started without blocking: `MpvIpc::start` spawns the process and `poll` connects to its socket once it appears, with a 10 second limit. `tests/app.rs` runs the real app against a provider that sleeps 300 to 600 ms per call and asserts that no `App::step` takes longer than 50 ms and that opening details returns at once.
+
+## Screensaver, high contrast and the clock
+
+`tv_core::idle::IdleClock` counts idle time from a delta, so tests drive it with a fake clock. Any key press ends the screensaver and is not passed on, playback keeps the box awake, and the delay is a setting (never, 1, 5, 15 or 30 minutes). The corner clock reads `App::wall_clock`, a closure tests replace. High contrast switches text to near full strength, panels to solid dark with a light border, and the focus ring to a thick white ring; `tests/high_contrast.rs` measures a 7:1 contrast ratio for the settings hint text.
+
+## Backdrop fade in captures
+
+A still taken in the first half second after a screen opens shows the backdrop texture part way through its 0.28 s fade, so it looks darker and flatter. That, not the quality level, made an earlier high quality Home still look darker than the low one. Captures wait for the load and for 24 frames. `tests/quality_parity.rs` checks that high and low render the same brightness once settled.
+
 ## Not Pi numbers
 
 All frame times quoted from this repository come from software rendering on a desktop CPU and say nothing about a Pi 5.

@@ -2,6 +2,8 @@
 pub mod jellyfin;
 #[cfg(feature = "local-folder")]
 pub mod local_folder;
+#[cfg(all(feature = "remote", unix))]
+pub mod remote;
 
 use tv_core::registry::Registry;
 
@@ -10,6 +12,38 @@ pub fn register_all(r: &mut Registry) {
     jellyfin_factory::register(r);
     #[cfg(feature = "local-folder")]
     local_folder::register(r);
+    #[cfg(all(feature = "remote", unix))]
+    remote_factory::register(r);
+}
+
+#[cfg(all(feature = "remote", unix))]
+mod remote_factory {
+    use std::sync::Arc;
+
+    use tv_core::provider::{Provider, ProviderError};
+    use tv_core::registry::{BuildContext, Registry};
+
+    use crate::remote::RemoteProvider;
+
+    pub fn register(r: &mut Registry) {
+        r.register_type(
+            "remote",
+            Arc::new(|c: &BuildContext<'_>| {
+                let e = c.entry;
+                let program = e
+                    .path
+                    .clone()
+                    .ok_or(ProviderError::Other("remote provider needs a path".into()))?;
+                let config = serde_json::json!({
+                    "id": e.id,
+                    "name": e.name,
+                    "url": e.url,
+                });
+                let p = RemoteProvider::spawn(&e.id, &program, &[], &config)?;
+                Ok(Arc::new(p) as Arc<dyn Provider>)
+            }),
+        );
+    }
 }
 
 #[cfg(feature = "jellyfin")]

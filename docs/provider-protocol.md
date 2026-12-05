@@ -1,6 +1,8 @@
 # Provider protocol, version 1
 
-How an out of process provider talks to the launcher, so a provider can be written in any language. A `RemoteProvider` in the launcher maps each trait method in `docs/providers.md` to one request. This protocol is specified here and not yet implemented.
+How an out of process provider talks to the launcher, so a provider can be written in any language. A `RemoteProvider` in the launcher (`crates/tv-providers/src/remote.rs`) maps each trait method in `docs/providers.md` to one request. The Unix socket transport is implemented and passes the conformance suite against `tvbench-demo-provider`, a small provider process in the same crate that serves the Demo library over this protocol. The HTTP transport and the Windows named pipe are specified but not implemented. A provider is enabled in `providers.toml` with `type = "remote"` and `path` set to the program to start.
+
+The launcher opens one connection per request and a second short connection to send `cancel`, so a provider may answer requests concurrently and must keep serving new connections.
 
 ## Transport
 

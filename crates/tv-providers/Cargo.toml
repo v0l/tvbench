@@ -9,9 +9,15 @@ publish.workspace = true
 workspace = true
 
 [features]
-default = ["jellyfin", "local-folder"]
+default = ["jellyfin", "local-folder", "remote"]
 jellyfin = ["dep:ureq"]
 local-folder = []
+remote = []
+
+[[bin]]
+name = "tvbench-demo-provider"
+path = "src/bin/tvbench-demo-provider.rs"
+required-features = ["remote"]
 
 [dependencies]
 tv-core = { path = "../tv-core" }
@@ -20,5 +26,6 @@ serde_json = "1"
 async-trait = "0.1"
 ureq = { version = "3", features = ["json"], optional = true }
 
-[dev-dependencies]
 pollster = "0.4"
+
+[dev-dependencies]
