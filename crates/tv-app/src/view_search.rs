@@ -6,8 +6,9 @@ use tv_render::{Painter, TextStyle};
 
 use crate::app::Env;
 use crate::data::Data;
+use crate::layout::Layout;
 use crate::stage::Stage;
-use crate::ui::{self, FocusAnim, H, W, paper};
+use crate::ui::{self, FocusAnim, paper};
 use crate::view_home::Outcome;
 
 const KEYS: [&str; 4] = ["abcdefg", "hijklmn", "opqrstu", "vwxyz  "];
@@ -23,6 +24,10 @@ pub struct SearchView {
     pub hide: Option<usize>,
     appear: Tween,
     pending: Option<crate::jobs::Job<Vec<tv_core::registry::BadgedItem>>>,
+    dx: f32,
+    dy: f32,
+    view_w: f32,
+    side_by_side: bool,
 }
 
 impl SearchView {
@@ -45,6 +50,10 @@ impl SearchView {
             hide: None,
             appear: Tween::new(0.0),
             pending: None,
+            dx: 0.0,
+            dy: 0.0,
+            view_w: 1920.0,
+            side_by_side: true,
         }
     }
 
@@ -83,11 +92,28 @@ impl SearchView {
         self.refresh(data);
     }
 
+    pub fn fit(&mut self, lay: &Layout) {
+        self.dx = lay.col_x() - 96.0;
+        self.dy = lay.vshift() * 0.6;
+        self.view_w = lay.w;
+        self.side_by_side = lay.col_right() - (1000.0 + self.dx) >= 520.0;
+    }
+
+    fn results_y(&self) -> f32 {
+        720.0 + self.dy
+    }
+
     pub fn result_rect(&self, col: usize) -> Rect {
-        Rect::new(96.0 + col as f32 * 208.0, 720.0, 176.0, 264.0)
+        Rect::new(
+            96.0 + self.dx + col as f32 * 208.0,
+            self.results_y(),
+            176.0,
+            264.0,
+        )
     }
 
     pub fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
+        self.fit(&env.layout);
         let before = self.grid.focus();
         match self.grid.press(key) {
             Action::Moved => {
@@ -153,27 +179,29 @@ impl SearchView {
 
     pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
         let reduced = env.settings.reduced;
+        let lay = env.layout;
+        self.fit(&lay);
+        let (dx, dy) = (self.dx, self.dy);
         let e = self.appear.value();
         p.gradient(
-            Rect::new(0.0, 0.0, W, H),
+            lay.full,
             0.0,
             crate::ui::INK,
             tv_core::geom::Color::hex(0x1b1530),
             160.0,
         );
         p.radial(
-            Rect::new(900.0, -200.0, 1400.0, 1000.0),
+            Rect::new(lay.w * 0.5 - 300.0, -200.0, 1400.0, 1000.0),
             0.0,
             tv_core::geom::Color::hex(0x5a3a8a).alpha(0.28),
             tv_core::geom::Color::hex(0x5a3a8a).alpha(0.0),
         );
         p.snapshot_backdrop();
-        ui::glass(p, Rect::new(96.0, 44.0, 1180.0, 88.0), 44.0, 0.15);
-        ui::tab_bar(st, p, &FocusAnim::new(), None, 110.0, 48.0, 0);
-        ui::clock(p, &st.wall, W - 96.0, 70.0);
+        ui::nav(st, p, &FocusAnim::new(), None, 0);
+        ui::clock(p, &st.wall, &lay);
 
         p.push_alpha(e);
-        let box_r = Rect::new(96.0, 170.0, 800.0, 96.0);
+        let box_r = Rect::new(96.0 + dx, 170.0 + dy, 800.0, 96.0);
         ui::glass(p, box_r, 48.0, 0.25);
         let shown = if self.query.is_empty() {
             "Search titles and genres".to_string()
@@ -210,35 +238,42 @@ impl SearchView {
                         .unwrap_or_default(),
                 };
                 let w = if r == 3 && c >= 5 { 118.0 } else { 78.0 };
-                let x = 96.0 + c as f32 * 90.0 + if r == 3 && c == 6 { 40.0 } else { 0.0 };
-                let rect = Rect::new(x, 300.0 + r as f32 * 90.0, w, 76.0);
+                let x = 96.0 + dx + c as f32 * 90.0 + if r == 3 && c == 6 { 40.0 } else { 0.0 };
+                let rect = Rect::new(x, 300.0 + dy + r as f32 * 90.0, w, 76.0);
                 let f = self.anim.amt(r, c).clamp(0.0, 1.0);
                 crate::osk::paint_key(p, rect, &label, f, 34.0, false);
             }
         }
 
+        let (mx, my) = if self.side_by_side {
+            (1000.0 + dx, 330.0 + dy)
+        } else {
+            (96.0 + dx, 300.0 + dy + 4.0 * 90.0 + 4.0)
+        };
+        let results_y = self.results_y();
+        let stacked_y = results_y;
         if self.query.is_empty() {
             ui::message(
                 p,
-                1000.0,
-                330.0,
+                mx,
+                my,
                 "Search all your sources",
                 "Pick letters with the arrows and press select.",
             );
         } else if self.results.is_empty() && self.pending.is_some() {
-            ui::skeleton_row(p, 96.0, 720.0, 176.0, 264.0, 208.0, 6, self.t);
+            ui::skeleton_row(p, 96.0 + dx, stacked_y, 176.0, 264.0, 208.0, 6, self.t);
         } else if self.results.is_empty() {
             ui::message(
                 p,
-                1000.0,
-                330.0,
+                mx,
+                my,
                 &format!("Nothing matches {}.", self.query),
                 "Try fewer letters or a genre.",
             );
         } else {
             p.text(
-                96.0,
-                668.0,
+                96.0 + dx,
+                668.0 + dy + (stacked_y - results_y),
                 &if self.results.len() == 1 {
                     "1 result".to_string()
                 } else {
@@ -252,8 +287,9 @@ impl SearchView {
             if self.hide == Some(i) {
                 continue;
             }
-            let rect = self.result_rect(i);
-            if rect.x > W {
+            let mut rect = self.result_rect(i);
+            rect.y = stacked_y;
+            if rect.x > lay.w {
                 break;
             }
             let look = self.anim.look(KEY_ROWS, i, reduced, drift);

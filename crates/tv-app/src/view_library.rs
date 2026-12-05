@@ -6,8 +6,9 @@ use tv_render::{Painter, TextStyle};
 
 use crate::app::Env;
 use crate::data::Data;
+use crate::layout::Layout;
 use crate::stage::Stage;
-use crate::ui::{self, Backdrop, FocusAnim, H, INK, W, paper};
+use crate::ui::{self, Backdrop, FocusAnim, INK, paper};
 use crate::view_home::Outcome;
 
 pub const COLS: usize = 7;
@@ -97,6 +98,10 @@ pub struct LibraryView {
     pub hide: Option<usize>,
     job: Option<crate::jobs::Job<Vec<(MediaItem, String)>>>,
     pub loading: bool,
+    pub cols: usize,
+    x0: f32,
+    view_w: f32,
+    view_h: f32,
 }
 
 impl LibraryView {
@@ -115,6 +120,10 @@ impl LibraryView {
             appear: 0.0,
             t: 0.0,
             hide: None,
+            cols: COLS,
+            x0: 96.0,
+            view_w: 1920.0,
+            view_h: 1080.0,
         };
         v.rebuild();
         v
@@ -122,6 +131,33 @@ impl LibraryView {
 
     pub fn open(&mut self, reduced: bool) {
         self.appear = if reduced { 10.0 } else { 0.0 };
+    }
+
+    pub fn fit(&mut self, lay: &Layout) {
+        self.x0 = lay.col_x();
+        self.view_w = lay.w;
+        self.view_h = lay.h;
+        let avail = lay.col_w();
+        let cols = (((avail - CARD.0) / PITCH_X).floor() as usize + 1).clamp(3, 14);
+        if cols != self.cols {
+            let f = self.grid.focus();
+            let flat = f.row.checked_sub(1).map(|r| r * self.cols + f.col);
+            self.cols = cols;
+            self.rebuild();
+            if let Some(i) = flat {
+                let i = i.min(self.shown.len().saturating_sub(1));
+                if !self.shown.is_empty() {
+                    self.grid.set_focus(i / cols + 1, i % cols);
+                    self.anim.sync(&self.grid, true);
+                }
+            }
+            self.retarget(true);
+            self.yscroll.snap(self.yscroll.target());
+        }
+    }
+
+    pub fn slot_index(&self, row: usize, col: usize) -> usize {
+        (row - 1) * self.cols + col
     }
 
     fn rebuild(&mut self) {
@@ -136,10 +172,11 @@ impl LibraryView {
             })
             .map(|(i, _)| i)
             .collect();
-        let rows = self.shown.len().div_ceil(COLS);
+        let cols = self.cols;
+        let rows = self.shown.len().div_ceil(cols);
         let mut specs = vec![RowSpec::bar(self.lib.filters().len())];
         for r in 0..rows {
-            specs.push(RowSpec::strip((self.shown.len() - r * COLS).min(COLS)));
+            specs.push(RowSpec::strip((self.shown.len() - r * cols).min(cols)));
         }
         let keep = self.filter_index();
         self.grid = FocusGrid::new(specs);
@@ -166,14 +203,14 @@ impl LibraryView {
 
     pub fn item_at(&self, row: usize, col: usize) -> Option<&MediaItem> {
         let r = row.checked_sub(1)?;
-        let i = *self.shown.get(r * COLS + col)?;
+        let i = *self.shown.get(r * self.cols + col)?;
         self.all.get(i).map(|(it, _)| it)
     }
 
     pub fn card_rect(&self, row: usize, col: usize) -> Rect {
         let r = (row - 1) as f32;
         let rect = Rect::new(
-            96.0 + col as f32 * PITCH_X,
+            self.x0 + col as f32 * PITCH_X,
             300.0 + r * PITCH_Y - self.yscroll.value(),
             CARD.0,
             CARD.1,
@@ -183,8 +220,9 @@ impl LibraryView {
 
     fn retarget(&mut self, reduced: bool) {
         let f = self.grid.focus();
-        let target = if f.row >= 2 {
-            (f.row - 2) as f32 * PITCH_Y + 40.0
+        let fit = (((self.view_h - 300.0 - 40.0) / PITCH_Y).floor() as usize).max(1);
+        let target = if f.row > fit {
+            (f.row - fit) as f32 * PITCH_Y + 40.0
         } else {
             0.0
         };
@@ -193,6 +231,7 @@ impl LibraryView {
     }
 
     pub fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
+        self.fit(&env.layout);
         let before = self.grid.focus();
         match self.grid.press(key) {
             Action::Moved => {
@@ -254,6 +293,9 @@ impl LibraryView {
 
     pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
         let reduced = env.settings.reduced;
+        let lay = env.layout;
+        self.fit(&lay);
+        let full = lay.full;
         let f = self.grid.focus();
         let focus_item = self
             .item_at(f.row, f.col)
@@ -267,27 +309,26 @@ impl LibraryView {
             self.backdrop.show(st, it, reduced);
         }
         let drift = ui::drift_for(self.t, reduced);
-        self.backdrop.paint(st, p, Rect::new(0.0, 0.0, W, H), drift);
+        self.backdrop.paint(st, p, full, drift);
         p.snapshot_backdrop();
-        p.blurred_backdrop(Rect::new(0.0, 0.0, W, H), 0.0, 0.9);
-        p.fill(Rect::new(0.0, 0.0, W, H), 0.0, INK.alpha(0.62));
+        p.blurred_backdrop(full, 0.0, 0.9);
+        p.fill(full, 0.0, INK.alpha(0.62));
 
-        ui::glass(p, Rect::new(96.0, 44.0, 1180.0, 88.0), 44.0, 0.15);
-        let tab = match self.lib {
+        ui::nav(st, p, &FocusAnim::new(), None, match self.lib {
             Library::Movies => 2,
             Library::Shows => 3,
             Library::All => 4,
-        };
-        ui::tab_bar(st, p, &FocusAnim::new(), None, 110.0, 48.0, tab);
-        ui::clock(p, &st.wall, W - 96.0, 70.0);
+        });
+        ui::clock(p, &st.wall, &lay);
+        let x0 = self.x0;
 
         p.text(
-            96.0,
+            x0,
             160.0,
             self.lib.title(),
             TextStyle::new(52.0, 700, crate::ui::txt(1.0)),
         );
-        let mut x = 420.0;
+        let mut x = x0 + 324.0;
         for (i, (_, label)) in self.lib.filters().iter().enumerate() {
             let style = TextStyle::new(28.0, 700, INK);
             let tw = st.r.measure_text(label, &style).width;
@@ -312,7 +353,7 @@ impl LibraryView {
         }
         let count = format!("{} titles", self.shown.len());
         p.text(
-            W - 396.0,
+            lay.col_right() - 300.0,
             180.0,
             &count,
             TextStyle::new(28.0, 500, crate::ui::txt(0.6))
@@ -321,30 +362,31 @@ impl LibraryView {
         );
 
         if self.loading {
-            ui::skeleton_row(p, 96.0, 300.0, CARD.0, CARD.1, PITCH_X, COLS, self.t);
+            ui::skeleton_row(p, x0, 300.0, CARD.0, CARD.1, PITCH_X, self.cols, self.t);
             return;
         }
         if self.shown.is_empty() {
             ui::message(
                 p,
-                96.0,
+                x0,
                 360.0,
                 "Nothing here yet.",
                 "Add a source in Settings or pick another filter.",
             );
             return;
         }
-        p.push_clip(Rect::new(0.0, 250.0, W, H - 250.0));
+        let cols = self.cols;
+        p.push_clip(Rect::new(0.0, 250.0, lay.w, lay.h - 250.0));
         for (i, idx) in self.shown.iter().enumerate() {
-            let (r, c) = (i / COLS, i % COLS);
+            let (r, c) = (i / cols, i % cols);
             let row = r + 1;
             let rect = Rect::new(
-                96.0 + c as f32 * PITCH_X,
+                x0 + c as f32 * PITCH_X,
                 300.0 + r as f32 * PITCH_Y - self.yscroll.value(),
                 CARD.0,
                 CARD.1,
             );
-            if rect.bottom() < 240.0 || rect.y > H + 20.0 || self.hide == Some(i) {
+            if rect.bottom() < 240.0 || rect.y > lay.h + 20.0 || self.hide == Some(i) {
                 continue;
             }
             let delay = motion_delay(r, c);

@@ -7,8 +7,9 @@ use tv_render::{Painter, TextStyle};
 
 use crate::app::Env;
 use crate::data::first_children_playable;
+use crate::layout::Layout;
 use crate::stage::Stage;
-use crate::ui::{self, Backdrop, FocusAnim, H, INK, W, paper};
+use crate::ui::{self, Backdrop, FocusAnim, INK, paper};
 use crate::view_home::Outcome;
 
 pub const POSTER: Rect = Rect::new(120.0, 220.0, 320.0, 480.0);
@@ -28,6 +29,10 @@ pub struct DetailsView {
     buttons: Vec<(String, ButtonKind)>,
     job: Option<crate::jobs::Job<Result<Details, String>>>,
     loading: bool,
+    dx: f32,
+    dy: f32,
+    view_w: f32,
+    text_w: f32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -80,6 +85,10 @@ impl DetailsView {
             buttons: Vec::new(),
             job: None,
             loading: true,
+            dx: 0.0,
+            dy: 0.0,
+            view_w: 1920.0,
+            text_w: 1180.0,
         };
         v.layout(true);
         v
@@ -167,8 +176,16 @@ impl DetailsView {
         self.enter.value()
     }
 
+    pub fn fit(&mut self, lay: &Layout) {
+        self.dx = lay.col_x() - 96.0;
+        self.dy = lay.vshift();
+        self.view_w = lay.w;
+        self.text_w = (lay.col_right() - (520.0 + self.dx)).clamp(560.0, 1180.0);
+    }
+
     pub fn poster_rect(&self) -> Rect {
-        self.from.lerp(&POSTER, self.enter.value())
+        self.from
+            .lerp(&POSTER.translate(self.dx, self.dy), self.enter.value())
     }
 
     fn children(&self) -> &[MediaItem] {
@@ -179,6 +196,7 @@ impl DetailsView {
     }
 
     pub fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
+        self.fit(&env.layout);
         if self.closing {
             return Outcome::None;
         }
@@ -189,7 +207,9 @@ impl DetailsView {
                 self.anim.sync(&self.grid, false);
                 if f.row == 1 {
                     let target = (f.col as f32 * 340.0 - 200.0).max(0.0);
-                    let max = (self.children().len() as f32 * 340.0 - (W - 240.0)).max(0.0);
+                    let max = (self.children().len() as f32 * 340.0
+                        - (self.view_w - 144.0 - self.dx))
+                        .max(0.0);
                     let dur = if env.settings.reduced {
                         0.0
                     } else {
@@ -291,23 +311,27 @@ impl DetailsView {
 
     pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
         let reduced = env.settings.reduced;
+        let lay = env.layout;
+        self.fit(&lay);
+        let (dx, dy) = (self.dx, self.dy);
+        let full = lay.full;
         let e = self.enter.value();
         self.backdrop.show(st, &self.item, reduced);
         let drift = ui::drift_for(self.t, reduced);
-        let accent = self.backdrop.paint(st, p, Rect::new(0.0, 0.0, W, H), drift);
+        let accent = self.backdrop.paint(st, p, full, drift);
         p.snapshot_backdrop();
         p.push_alpha(e);
-        p.blurred_backdrop(Rect::new(0.0, 0.0, W, H), 0.0, 0.85);
-        p.fill(Rect::new(0.0, 0.0, W, H), 0.0, INK.alpha(0.5));
+        p.blurred_backdrop(full, 0.0, 0.85);
+        p.fill(full, 0.0, INK.alpha(0.5));
         p.gradient(
-            Rect::new(0.0, 0.0, W, 300.0),
+            Rect::new(full.x, full.y, full.w, 300.0),
             0.0,
             INK.alpha(0.6),
             INK.alpha(0.0),
             180.0,
         );
         p.gradient(
-            Rect::new(0.0, 600.0, W, 480.0),
+            Rect::new(full.x, full.bottom() - 480.0, full.w, 480.0),
             0.0,
             INK.alpha(0.0),
             INK.alpha(0.85),
@@ -322,7 +346,8 @@ impl DetailsView {
         look.radius = 20.0 + 8.0 * e;
         ui::card(st, p, &self.item, pr, look);
 
-        let tx = 520.0;
+        let tx = 520.0 + dx;
+        let tw = self.text_w;
         let slide = (1.0 - e) * 60.0;
         let text_a = ((e - 0.35) / 0.65).clamp(0.0, 1.0);
         p.push_alpha(text_a);
@@ -330,11 +355,11 @@ impl DetailsView {
         let kind = self.item.kind.label().to_string();
         p.text(
             tx,
-            220.0,
+            220.0 + dy,
             &kind,
             TextStyle::new(28.0, 500, crate::ui::txt(0.7)).width(600.0),
         );
-        let end = ui::hero_text(st, p, &self.item, tx, 262.0, 1180.0, 1.0, 76.0, 4);
+        let end = ui::hero_text(st, p, &self.item, tx, 262.0 + dy, tw, 1.0, 76.0, 4);
         let mut by = end + 34.0;
         if let Some(err) = &self.error {
             ui::message(p, tx, by, "Details could not load.", err);
@@ -368,7 +393,7 @@ impl DetailsView {
                 by + 118.0,
                 &line,
                 TextStyle::new(26.0, 400, crate::ui::txt(0.62))
-                    .width(1100.0)
+                    .width((tw - 80.0).min(1100.0))
                     .lines(1),
             );
         }
@@ -385,19 +410,19 @@ impl DetailsView {
             };
             p.push_alpha(text_a);
             p.text(
-                96.0,
-                790.0,
+                96.0 + dx,
+                790.0 + dy,
                 title,
                 TextStyle::new(34.0, 700, crate::ui::txt(0.9)),
             );
-            p.push_clip(Rect::new(0.0, 820.0, W, 260.0));
+            p.push_clip(Rect::new(0.0, 820.0 + dy, lay.w, 260.0));
             let sx = self.xscroll.value();
             for (i, c) in kids.iter().enumerate() {
-                let x = 96.0 + i as f32 * 340.0 - sx;
-                if x > W || x < -340.0 {
+                let x = 96.0 + dx + i as f32 * 340.0 - sx;
+                if x > lay.w || x < -340.0 {
                     continue;
                 }
-                let rect = Rect::new(x, 850.0, 312.0, 175.0);
+                let rect = Rect::new(x, 850.0 + dy, 312.0, 175.0);
                 let look = self.anim.look(1, i, reduced, drift);
                 ui::card(st, p, c, rect, look);
             }

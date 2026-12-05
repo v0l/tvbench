@@ -7,12 +7,11 @@ use tv_core::motion::{self, Crossfade, Spring, curve, spring_cfg, time};
 use tv_render::{Painter, TextAlign, TextStyle};
 
 use crate::art;
+use crate::layout::Layout;
 use crate::stage::{Stage, poster_seed};
 
 pub const INK: Color = Color::new(0.043, 0.063, 0.086, 1.0);
 pub const PAPER: Color = Color::new(0.953, 0.933, 0.902, 1.0);
-pub const W: f32 = 1920.0;
-pub const H: f32 = 1080.0;
 pub const TABS: [&str; 6] = ["Search", "Home", "Movies", "Shows", "Library", "Settings"];
 
 static HIGH_CONTRAST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -142,7 +141,7 @@ impl Backdrop {
         p.push_clip(rect);
         p.push_scale_about(rect.x + rect.w * 0.5, rect.y + rect.h * 0.5, 1.07);
         p.push_translate(drift.0, drift.1);
-        let full = Rect::new(0.0, 0.0, 1.0, 1.0);
+        let full = cover_uv(rect);
         match (self.cross.from, self.cross.to) {
             (Some(f), Some(t)) => {
                 if let Some(r) = self.ready(st, f) {
@@ -167,6 +166,29 @@ impl Backdrop {
         p.pop_clip();
         accent
     }
+}
+
+pub fn cover_uv(rect: Rect) -> Rect {
+    let image = 16.0 / 9.0;
+    let aspect = rect.w / rect.h.max(1.0);
+    if aspect > image {
+        let k = image / aspect;
+        Rect::new(0.0, (1.0 - k) * 0.5, 1.0, k)
+    } else {
+        let k = aspect / image;
+        Rect::new((1.0 - k) * 0.5, 0.0, k, 1.0)
+    }
+}
+
+pub fn nav(
+    st: &mut Stage,
+    p: &mut Painter,
+    anim: &FocusAnim,
+    focus_row: Option<usize>,
+    selected: usize,
+) {
+    glass(p, Rect::new(96.0, 44.0, 1180.0, 88.0), 44.0, 0.15);
+    tab_bar(st, p, anim, focus_row, 110.0, 48.0, selected);
 }
 
 pub fn drift_for(t: f32, reduced: bool) -> (f32, f32) {
@@ -347,7 +369,11 @@ pub fn button(
     w
 }
 
-pub fn clock(p: &mut Painter, text: &str, x_right: f32, y: f32) {
+pub fn clock(p: &mut Painter, text: &str, lay: &Layout) {
+    clock_at(p, text, lay.right(), 70.0);
+}
+
+pub fn clock_at(p: &mut Painter, text: &str, x_right: f32, y: f32) {
     let s = TextStyle::new(30.0, 500, crate::ui::txt(0.75))
         .align(TextAlign::Right)
         .width(200.0);

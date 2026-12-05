@@ -5,6 +5,7 @@ pub mod data;
 pub mod home_load;
 pub mod images;
 pub mod jobs;
+pub mod layout;
 pub mod osk;
 pub mod playback;
 pub mod player;

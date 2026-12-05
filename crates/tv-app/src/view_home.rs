@@ -7,11 +7,16 @@ use tv_render::{Painter, TextAlign, TextStyle};
 
 use crate::app::Env;
 use crate::data::{HomeRow, RowState};
+use crate::layout::Layout;
 use crate::stage::Stage;
-use crate::ui::{self, Backdrop, FocusAnim, H, INK, TABS, W, paper};
+use crate::ui::{self, Backdrop, FocusAnim, INK, TABS, paper};
 
 pub const ROW_PITCH: f32 = 420.0;
 const NAV_BOTTOM: f32 = 140.0;
+
+fn skeleton_count(lay: &Layout) -> usize {
+    ((lay.w - 96.0) / 392.0).ceil() as usize
+}
 
 pub enum Outcome {
     None,
@@ -41,6 +46,10 @@ pub struct HomeView {
     pub empty: bool,
     pub loading: bool,
     pub problems: Vec<String>,
+    view_w: f32,
+    base: f32,
+    hero_dy: f32,
+    fit_rows: usize,
 }
 
 fn wide_row(r: &HomeRow) -> bool {
@@ -104,6 +113,10 @@ impl HomeView {
             empty,
             loading,
             problems,
+            view_w: 1920.0,
+            base: 700.0,
+            hero_dy: 0.0,
+            fit_rows: 1,
         };
         v.anim.sync(&v.grid, true);
         v.retarget(true, false);
@@ -131,6 +144,29 @@ impl HomeView {
         }
     }
 
+    pub fn fit(&mut self, lay: &Layout) {
+        let base = lay.rows_base();
+        let changed = (lay.w - self.view_w).abs() > 0.5
+            || (base - self.base).abs() > 0.5
+            || lay.rows_fit() != self.fit_rows;
+        self.view_w = lay.w;
+        self.base = base;
+        self.fit_rows = lay.rows_fit();
+        self.hero_dy = lay.hero_dy();
+        if changed {
+            let targets: Vec<f32> = (0..self.grid.row_count())
+                .map(|r| self.x_target(r))
+                .collect();
+            for (t, v) in self.xscroll.iter_mut().zip(targets) {
+                t.retarget(v, 0.0, curve::SCROLL);
+                t.snap(v);
+            }
+            let yt = self.y_target();
+            self.yscroll.retarget(yt, 0.0, curve::SCROLL);
+            self.yscroll.snap(yt);
+        }
+    }
+
     fn x_target(&self, row: usize) -> f32 {
         if row < self.first_row {
             return 0.0;
@@ -138,14 +174,15 @@ impl HomeView {
         let (_, _, pitch) = self.pitch(row);
         let len = self.grid.rows()[row].len as f32;
         let col = self.grid.remembered(row) as f32;
-        let visible = W - 192.0;
+        let visible = self.view_w - 192.0;
         (col * pitch).min((len * pitch - 24.0 - visible).max(0.0))
     }
 
     fn y_target(&self) -> f32 {
         let r = self.grid.focus().row;
-        if r >= 3 {
-            (r - 2) as f32 * ROW_PITCH
+        let ri = r.saturating_sub(self.first_row);
+        if r >= self.first_row && ri >= self.fit_rows {
+            (ri + 1 - self.fit_rows) as f32 * ROW_PITCH
         } else {
             0.0
         }
@@ -174,13 +211,14 @@ impl HomeView {
     pub fn card_rect(&self, row: usize, col: usize) -> Rect {
         let (cw, ch, pitch) = self.pitch(row);
         let ri = (row - self.first_row) as f32;
-        let ry = 700.0 - self.yscroll.value() + ri * ROW_PITCH;
+        let ry = self.base - self.yscroll.value() + ri * ROW_PITCH;
         let x = 96.0 + col as f32 * pitch - self.xscroll[row].value();
         let r = Rect::new(x, ry, cw, ch);
         r.scale_about_center(1.0 + 0.11 * self.anim.amt(row, col).clamp(0.0, 1.25))
     }
 
     pub fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
+        self.fit(&env.layout);
         let before = self.grid.focus();
         let a = self.grid.press(key);
         match a {
@@ -211,7 +249,7 @@ impl HomeView {
             return if f.col == 0 {
                 Outcome::Play(self.hero.id.clone())
             } else {
-                let from = Rect::new(96.0, 560.0, 300.0, 88.0);
+                let from = Rect::new(96.0, 560.0 + self.hero_dy, 300.0, 88.0);
                 let _ = env;
                 Outcome::OpenDetails {
                     item: Box::new(self.hero.clone()),
@@ -242,45 +280,52 @@ impl HomeView {
 
     pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
         let reduced = env.settings.reduced;
+        let lay = env.layout;
+        self.fit(&lay);
+        let full = lay.full;
+        let base = self.base;
         self.backdrop.show(st, &self.hero, reduced);
         let drift = ui::drift_for(self.t, reduced);
-        let accent = self.backdrop.paint(st, p, Rect::new(0.0, 0.0, W, H), drift);
+        let accent = self.backdrop.paint(st, p, full, drift);
         p.snapshot_backdrop();
         let y = self.yscroll.value();
         let hero_a = (1.0 - y / ROW_PITCH).clamp(0.0, 1.0);
-        ui::blur_ramp(p, Rect::new(0.0, 470.0, W, 300.0), 40);
-        p.blurred_backdrop(Rect::new(0.0, 770.0, W, 310.0), 0.0, 1.0);
+        ui::blur_ramp(p, Rect::new(full.x, base - 230.0, full.w, 300.0), 40);
+        p.blurred_backdrop(
+            Rect::new(full.x, base + 70.0, full.w, full.bottom() - base - 70.0),
+            0.0,
+            1.0,
+        );
         let dim = 0.35 + 0.35 * (1.0 - hero_a);
         p.gradient(
-            Rect::new(0.0, 0.0, 1180.0, H),
+            Rect::new(full.x, full.y, 1180.0 + (lay.w - 1920.0).max(0.0) * 0.2, full.h),
             0.0,
             INK.alpha(0.88),
             INK.alpha(0.0),
             90.0,
         );
         p.gradient(
-            Rect::new(0.0, 420.0, W, 660.0),
+            Rect::new(full.x, base - 280.0, full.w, full.bottom() - base + 280.0),
             0.0,
             INK.alpha(0.0),
             INK.alpha(0.55 + dim * 0.4),
             180.0,
         );
         p.gradient(
-            Rect::new(0.0, 0.0, W, 220.0),
+            Rect::new(full.x, full.y, full.w, 220.0),
             0.0,
             INK.alpha(0.55),
             INK.alpha(0.0),
             180.0,
         );
 
-        ui::glass(p, Rect::new(96.0, 44.0, 1180.0, 88.0), 44.0, 0.15);
-        ui::tab_bar(st, p, &self.anim, Some(0), 110.0, 48.0, 1);
-        ui::clock(p, &st.wall, W - 96.0, 70.0);
+        ui::nav(st, p, &self.anim, Some(0), 1);
+        ui::clock(p, &st.wall, &lay);
 
         if self.empty && self.loading {
             p.fill(Rect::new(96.0, 250.0, 760.0, 70.0), 14.0, paper(0.10));
             p.fill(Rect::new(96.0, 350.0, 520.0, 28.0), 10.0, paper(0.07));
-            ui::skeleton_row(p, 96.0, 700.0, 368.0, 207.0, 392.0, 4, self.t);
+            ui::skeleton_row(p, 96.0, base, 368.0, 207.0, 392.0, skeleton_count(&lay), self.t);
             return;
         }
         if self.empty {
@@ -296,12 +341,14 @@ impl HomeView {
                     self.problems.join(". ") + ". Check the address in Settings.",
                 )
             };
-            ui::message(p, 96.0, 300.0, &title, &hint);
+            ui::message(p, 96.0, 300.0 + self.hero_dy, &title, &hint);
             return;
         }
-        let end = ui::hero_text(st, p, &self.hero, 96.0, 230.0, 1000.0, hero_a, 88.0, 3);
-        let by = end.max(500.0) + 26.0;
-        let by = by.min(560.0);
+        let hy = self.hero_dy;
+        let hero_w = 1000.0_f32.min(lay.w - 192.0);
+        let end = ui::hero_text(st, p, &self.hero, 96.0, 230.0 + hy, hero_w, hero_a, 88.0, 3);
+        let by = end.max(500.0 + hy) + 26.0;
+        let by = by.min(560.0 + hy);
         p.push_alpha(hero_a);
         let w1 = ui::button(
             st,
@@ -329,8 +376,8 @@ impl HomeView {
 
         for ri in 0..self.rows.len() {
             let grid_row = ri + self.first_row;
-            let ry = 700.0 - y + ri as f32 * ROW_PITCH;
-            if ry > H + 40.0 || ry < -ROW_PITCH {
+            let ry = base - y + ri as f32 * ROW_PITCH;
+            if ry > full.bottom() + 40.0 || ry < -ROW_PITCH {
                 continue;
             }
             let focused = self.grid.focus().row == grid_row;
@@ -339,7 +386,7 @@ impl HomeView {
             p.push_clip(Rect::new(
                 0.0,
                 top,
-                W,
+                lay.w,
                 (ry - 70.0 + ROW_PITCH + 60.0 - top).max(0.0),
             ));
             p.text(
@@ -359,7 +406,7 @@ impl HomeView {
                             continue;
                         }
                         let x = 96.0 + ci as f32 * pitch - sx;
-                        if x > W + 40.0 || x + cw < -40.0 {
+                        if x > lay.w + 40.0 || x + cw < -40.0 {
                             continue;
                         }
                         let look = self.anim.look(grid_row, ci, reduced, drift);

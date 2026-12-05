@@ -6,10 +6,11 @@ use tv_render::{Painter, Quality, TextStyle};
 
 use crate::data::{Data, default_registry};
 use crate::home_load::HomeLoader;
+use crate::layout::Layout;
 use crate::playback::Playback;
 use crate::screensaver::Screensaver;
 use crate::stage::Stage;
-use crate::ui::{self, H, INK, W, paper};
+use crate::ui::{self, INK, paper};
 use crate::view_details::DetailsView;
 use crate::view_home::{HomeView, Outcome};
 use crate::view_library::{Library, LibraryView};
@@ -20,6 +21,7 @@ use crate::view_setup::SetupView;
 pub struct Env {
     pub data: Data,
     pub settings: Settings,
+    pub layout: Layout,
 }
 
 enum Screen {
@@ -104,6 +106,7 @@ impl App {
         let env = Env {
             data,
             settings: Settings::default(),
+            layout: Layout::design(),
         };
         let loader = HomeLoader::start(&env.data);
         let idle_override = std::env::var("TVBENCH_SCREENSAVER_SECS")
@@ -256,7 +259,8 @@ impl App {
             Outcome::None => {}
             Outcome::OpenDetails { item, from, slot } => {
                 let from = if from.w <= 0.0 {
-                    Rect::new(W * 0.5 - 100.0, H * 0.5 - 150.0, 200.0, 300.0)
+                    let lay = &self.env.layout;
+                    Rect::new(lay.w * 0.5 - 100.0, lay.h * 0.5 - 150.0, 200.0, 300.0)
                 } else {
                     from
                 };
@@ -386,7 +390,8 @@ impl App {
             Screen::Search(s) => s.hide = slot.map(|s| s.1),
             Screen::Settings(_) => {}
             Screen::Library(s) => {
-                s.hide = slot.map(|s| (s.0 - 1) * crate::view_library::COLS + s.1)
+                let flat = slot.map(|(r, c)| s.slot_index(r, c));
+                s.hide = flat;
             }
         }
     }
@@ -521,10 +526,12 @@ impl App {
         st.begin_frame(self.last_dt);
         st.wall = (self.wall_clock)();
         let mut p = Painter::new(w, h);
-        p.push_scale_about(0.0, 0.0, w / W);
+        let lay = Layout::new(w, h, self.env.settings.overscan);
+        self.env.layout = lay;
+        p.push_scale_about(0.0, 0.0, lay.scale);
         let m = self.env.settings.overscan as f32 * 0.01;
         if m > 0.0 {
-            p.push_scale_about(W * 0.5, H * 0.5, 1.0 - m * 2.0);
+            p.push_scale_about(lay.w * 0.5, lay.h * 0.5, lay.content_scale());
         }
         if let Some(v) = &mut self.setup {
             v.paint(st, &mut p, &self.env);
@@ -540,13 +547,18 @@ impl App {
             }
         }
         if let Some(s) = &self.playback.session {
-            paint_now_playing(st, &mut p, s);
+            paint_now_playing(st, &mut p, s, &lay);
         }
         if let Some(t) = &self.toast {
             let a = (1.0 - (t.age - 1.8).max(0.0) / 0.4).clamp(0.0, 1.0);
             let style = TextStyle::new(30.0, 700, crate::ui::txt(a));
             let tw = st.r.measure_text(&t.text, &style).width;
-            let rect = Rect::new(W * 0.5 - tw * 0.5 - 40.0, H - 150.0, tw + 80.0, 72.0);
+            let rect = Rect::new(
+                lay.w * 0.5 - tw * 0.5 - 40.0,
+                lay.h - 150.0,
+                tw + 80.0,
+                72.0,
+            );
             p.shadow(
                 rect,
                 36.0,
@@ -564,7 +576,7 @@ impl App {
         }
         if let Some(s) = &mut self.saver {
             let clock = st.wall.clone();
-            s.paint(st, &mut p, self.env.settings.reduced, &clock);
+            s.paint(st, &mut p, self.env.settings.reduced, &clock, &lay);
         }
         if self.stats_overlay {
             let q = format!("{:?}", self.quality());
@@ -576,7 +588,7 @@ impl App {
                 st.r.stats.draws,
                 st.tex.in_flight()
             );
-            let r = Rect::new(W - 760.0, 100.0, 664.0, 44.0);
+            let r = Rect::new(lay.right() - 664.0, 100.0, 664.0, 44.0);
             p.fill(r, 12.0, tv_core::geom::Color::BLACK.alpha(0.55));
             p.text(
                 r.x + 14.0,
@@ -587,7 +599,6 @@ impl App {
                     .lines(1),
             );
         }
-        let _ = ui::H;
         p
     }
 
@@ -690,31 +701,39 @@ fn clock_text(secs: f64) -> String {
     }
 }
 
-fn paint_now_playing(st: &mut Stage, p: &mut Painter, s: &crate::playback::Session) {
+fn paint_now_playing(
+    st: &mut Stage,
+    p: &mut Painter,
+    s: &crate::playback::Session,
+    lay: &Layout,
+) {
     use crate::playback::Phase;
-    p.fill(Rect::new(0.0, 0.0, W, H), 0.0, INK.alpha(0.94));
+    p.fill(lay.full, 0.0, INK.alpha(0.94));
+    let x = lay.col_x() + 64.0;
+    let cw = lay.col_w() - 128.0;
     let status = match &s.phase {
         Phase::Starting | Phase::Idle => "Starting playback".to_string(),
         Phase::Playing => "Now playing".to_string(),
         Phase::Paused => "Paused".to_string(),
         Phase::Failed(e) => format!("Playback failed: {e}"),
     };
+    let sy = lay.h * 0.5 - 180.0;
     p.text(
-        160.0,
-        360.0,
+        x,
+        sy,
         &status,
         TextStyle::new(34.0, 500, crate::ui::txt(0.7))
-            .width(1400.0)
+            .width(cw)
             .lines(2),
     );
     let title = TextStyle::new(84.0, 700, crate::ui::txt(1.0))
-        .width(1500.0)
+        .width(cw)
         .lines(2)
         .leading(1.05);
     let m = st.r.measure_text(&s.title, &title);
-    p.text(160.0, 420.0, &s.title, title);
-    let y = 420.0 + m.height + 60.0;
-    let track = Rect::new(160.0, y, 1600.0, 10.0);
+    p.text(x, sy + 60.0, &s.title, title);
+    let y = sy + 60.0 + m.height + 60.0;
+    let track = Rect::new(x, y, cw, 10.0);
     p.fill(track, 5.0, paper(0.2));
     if s.duration > 0.0 {
         let f = (s.position / s.duration).clamp(0.0, 1.0) as f32;
@@ -726,7 +745,7 @@ fn paint_now_playing(st: &mut Stage, p: &mut Painter, s: &crate::playback::Sessi
     }
     let times = format!("{} of {}", clock_text(s.position), clock_text(s.duration));
     p.text(
-        160.0,
+        x,
         y + 30.0,
         &times,
         TextStyle::new(30.0, 500, crate::ui::txt(0.75)).width(900.0),
@@ -739,20 +758,20 @@ fn paint_now_playing(st: &mut Stage, p: &mut Painter, s: &crate::playback::Sessi
     };
     if !s.audio.is_empty() {
         p.text(
-            160.0,
+            x,
             y + 90.0,
             &format!("Audio {}", langs(&s.audio)),
             TextStyle::new(26.0, 400, crate::ui::txt(0.55))
-                .width(1500.0)
+                .width(cw)
                 .lines(1),
         );
     }
     p.text(
-        160.0,
-        H - 120.0,
+        x,
+        lay.h - 120.0,
         "Select pauses, left and right seek, back returns to the launcher",
         TextStyle::new(26.0, 400, crate::ui::txt(0.5))
-            .width(1500.0)
+            .width(cw)
             .lines(1),
     );
 }

@@ -233,12 +233,20 @@ fn main() -> Result<()> {
     let out = PathBuf::from(std::env::args().nth(1).unwrap_or("out/setup".into()));
     std::fs::create_dir_all(&out)?;
     let dir = std::env::temp_dir().join(format!("tvb-setupshots-{}", std::process::id()));
-    let sizes: Vec<(f32, f32, &str)> = match std::env::args().nth(2).as_deref() {
-        Some("1080") => vec![(1920.0, 1080.0, "1080")],
-        Some("2160") => vec![(3840.0, 2160.0, "2160")],
-        _ => vec![(1920.0, 1080.0, "1080"), (3840.0, 2160.0, "2160")],
+    let sizes: Vec<(f32, f32, String)> = match std::env::args().nth(2).as_deref() {
+        Some(s) if tv_app::layout::parse_size(s).is_some() => {
+            let (w, h) = tv_app::layout::parse_size(s).unwrap();
+            vec![(w, h, s.to_string())]
+        }
+        Some("1080") => vec![(1920.0, 1080.0, "1080".into())],
+        Some("2160") => vec![(3840.0, 2160.0, "2160".into())],
+        _ => vec![
+            (1920.0, 1080.0, "1080".into()),
+            (3840.0, 2160.0, "2160".into()),
+        ],
     };
     for (w, h, tag) in sizes {
+        let tag = tag.as_str();
         wifi_flow(&out, w, h, tag, &dir)?;
         manual_flow(&out, w, h, tag, &dir)?;
         password_flow(&out, w, h, tag, &dir)?;

@@ -5,7 +5,7 @@ use tv_render::{Painter, Quality, TextAlign, TextStyle};
 
 use crate::app::Env;
 use crate::stage::Stage;
-use crate::ui::{self, FocusAnim, H, INK, W, paper};
+use crate::ui::{self, FocusAnim, INK, paper};
 use crate::view_home::Outcome;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -196,29 +196,31 @@ impl SettingsView {
     }
 
     pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
+        let lay = env.layout;
         let e = self.appear.value();
-        p.gradient(
-            Rect::new(0.0, 0.0, W, H),
-            0.0,
-            INK,
-            Color::hex(0x15202f),
-            160.0,
-        );
+        p.gradient(lay.full, 0.0, INK, Color::hex(0x15202f), 160.0);
         p.radial(
             Rect::new(-300.0, 300.0, 1400.0, 1000.0),
             0.0,
             Color::hex(0x2f6b7a).alpha(0.25),
             Color::hex(0x2f6b7a).alpha(0.0),
         );
+        p.radial(
+            Rect::new(lay.w - 1100.0, -200.0, 1200.0, 900.0),
+            0.0,
+            Color::hex(0x2f6b7a).alpha(0.12),
+            Color::hex(0x2f6b7a).alpha(0.0),
+        );
         p.snapshot_backdrop();
-        ui::glass(p, Rect::new(96.0, 44.0, 1180.0, 88.0), 44.0, 0.15);
-        ui::tab_bar(st, p, &FocusAnim::new(), None, 110.0, 48.0, 5);
-        ui::clock(p, &st.wall, W - 96.0, 70.0);
+        ui::nav(st, p, &FocusAnim::new(), None, 5);
+        ui::clock(p, &st.wall, &lay);
+        let px = lay.col_x();
+        let pw = lay.col_w();
 
         p.push_alpha(e);
         p.push_translate(0.0, (1.0 - e) * 40.0);
         p.text(
-            96.0,
+            px,
             190.0,
             "Sources",
             TextStyle::new(52.0, 700, crate::ui::txt(1.0)),
@@ -226,7 +228,7 @@ impl SettingsView {
         let n = self.provider_ids.len();
         for (i, id) in self.provider_ids.iter().enumerate() {
             let y = 290.0 + i as f32 * 130.0;
-            let panel = Rect::new(96.0, y, 1728.0, 110.0);
+            let panel = Rect::new(px, y, pw, 110.0);
             ui::glass(p, panel, 32.0, 0.25);
             let entry = env
                 .data
@@ -236,25 +238,27 @@ impl SettingsView {
                 .find(|e| &e.id == id)
                 .cloned();
             let name = env.data.registry.badge(id);
+            let btn_x = panel.right() - 40.0 - 760.0;
+            let text_w = (btn_x - panel.x - 40.0 - 24.0).max(200.0);
             p.text(
-                136.0,
+                panel.x + 40.0,
                 y + 18.0,
                 &name,
                 TextStyle::new(36.0, 700, crate::ui::txt(1.0))
-                    .width(700.0)
+                    .width(text_w)
                     .lines(1),
             );
             let kind = entry.map(|e| e.kind).unwrap_or_default();
             p.text(
-                136.0,
+                panel.x + 40.0,
                 y + 62.0,
                 &format!("Type {kind}, id {id}"),
                 TextStyle::new(26.0, 400, crate::ui::txt(0.6))
-                    .width(700.0)
+                    .width(text_w)
                     .lines(1),
             );
             let labels = ["Test", "Move up", "Remove"];
-            let mut x = 1000.0;
+            let mut x = btn_x;
             for (c, label) in labels.iter().enumerate() {
                 let f = self.anim.amt(i, c).clamp(0.0, 1.0);
                 let w = 240.0;
@@ -278,14 +282,14 @@ impl SettingsView {
         }
         let base = 290.0 + n as f32 * 130.0 + 10.0;
         p.text(
-            96.0,
+            px,
             base,
             "Display",
             TextStyle::new(46.0, 700, crate::ui::txt(1.0)),
         );
         for (i, pref) in self.pref_rows.iter().enumerate() {
             let y = base + 84.0 + i as f32 * 98.0;
-            let panel = Rect::new(96.0, y, 1728.0, 86.0);
+            let panel = Rect::new(px, y, pw, 86.0);
             ui::glass(p, panel, 30.0, 0.25);
             let (label, value, hint) = match pref {
                 Pref::Quality => (
@@ -319,22 +323,23 @@ impl SettingsView {
                     "Pulls content in from the screen edge",
                 ),
             };
+            let value_x = panel.right() - 40.0 - 360.0;
             p.text(
-                136.0,
+                panel.x + 40.0,
                 y + 8.0,
                 label,
                 TextStyle::new(32.0, 700, crate::ui::txt(1.0)).width(600.0),
             );
             p.text(
-                136.0,
+                panel.x + 40.0,
                 y + 50.0,
                 hint,
                 TextStyle::new(23.0, 400, crate::ui::txt(0.55))
-                    .width(800.0)
+                    .width((value_x - panel.x - 80.0).min(800.0))
                     .lines(1),
             );
             let f = self.anim.amt(n + i, 0).clamp(0.0, 1.0);
-            let rect = Rect::new(1424.0, y + 7.0, 360.0, 72.0);
+            let rect = Rect::new(value_x, y + 7.0, 360.0, 72.0);
             p.push_scale_about(rect.x + 180.0, rect.y + 36.0, 1.0 + 0.06 * f);
             if f > 0.02 {
                 p.glow(rect, 40.0, 40.0, paper(0.3 * f));

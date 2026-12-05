@@ -295,6 +295,11 @@ fn main() -> Result<()> {
     let out = PathBuf::from(std::env::args().nth(1).unwrap_or("out/app".into()));
     let only = std::env::args().nth(2);
     match only.as_deref() {
+        Some(s) if tv_app::layout::parse_size(s).is_some() => {
+            let (w, h) = tv_app::layout::parse_size(s).unwrap();
+            screens(&out, w, h, s)?;
+            empty_states(&out, w, h, s)
+        }
         Some("transitions") => transitions(&out),
         Some("1080") => {
             screens(&out, 1920.0, 1080.0, "1080")?;

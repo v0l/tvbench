@@ -3,8 +3,9 @@ use tv_core::media::MediaItem;
 use tv_core::motion::Tween;
 use tv_render::{Painter, TextAlign, TextStyle};
 
+use crate::layout::Layout;
 use crate::stage::Stage;
-use crate::ui::{self, Backdrop, H, INK, W};
+use crate::ui::{self, Backdrop, INK};
 
 pub const SLIDE_SECS: f32 = 12.0;
 
@@ -54,8 +55,15 @@ impl Screensaver {
         }
     }
 
-    pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, reduced: bool, clock: &str) {
-        let full = Rect::new(0.0, 0.0, W, H);
+    pub fn paint(
+        &mut self,
+        st: &mut Stage,
+        p: &mut Painter,
+        reduced: bool,
+        clock: &str,
+        lay: &Layout,
+    ) {
+        let full = Rect::new(0.0, 0.0, lay.w, lay.h);
         let Some(item) = self.items.get(self.index).cloned() else {
             p.fill(full, 0.0, INK);
             return;
@@ -67,7 +75,7 @@ impl Screensaver {
         p.blurred_backdrop(full, 0.0, 0.55);
         p.fill(full, 0.0, INK.alpha(0.42));
         p.gradient(
-            Rect::new(0.0, 640.0, W, 440.0),
+            Rect::new(0.0, lay.h - 440.0, lay.w, 440.0),
             0.0,
             INK.alpha(0.0),
             INK.alpha(0.85),
@@ -75,24 +83,26 @@ impl Screensaver {
         );
         let a = self.fade_in.value();
         p.push_alpha(a);
+        let tx = lay.col_x();
+        let tw = lay.col_w();
         p.text(
-            96.0,
-            860.0,
+            tx,
+            lay.h - 220.0,
             &item.title,
             TextStyle::new(72.0, 700, crate::ui::txt(1.0))
-                .width(1400.0)
+                .width(tw)
                 .lines(1),
         );
         p.text(
-            96.0,
-            950.0,
+            tx,
+            lay.h - 130.0,
             &ui::tag_for(&item).unwrap_or_default(),
             TextStyle::new(30.0, 500, crate::ui::txt(0.7))
                 .width(900.0)
                 .lines(1),
         );
         p.text(
-            W - 496.0,
+            lay.right() - 400.0,
             90.0,
             clock,
             TextStyle::new(64.0, 500, crate::ui::txt(0.9))

@@ -6,22 +6,53 @@ use tv_core::setup::{Keyboard, Runner};
 use tv_render::{Painter, TextAlign, TextStyle};
 
 use crate::app::Env;
+use crate::layout::Layout;
 use crate::osk;
 use crate::stage::Stage;
-use crate::ui::{self, FocusAnim, H, INK, W, paper, txt};
+use crate::ui::{self, FocusAnim, INK, paper, txt};
 
 const VISIBLE_ROWS: usize = 7;
 const ROW_PITCH: f32 = 104.0;
 const ROW_H: f32 = 92.0;
-const PANEL_X: f32 = 1000.0;
+const PANEL_REL_X: f32 = 904.0;
 const PANEL_W: f32 = 824.0;
 const DONE_HOLD: f32 = 1.8;
 const KEY_H: f32 = 80.0;
 const KEY_GAP: f32 = 12.0;
 const KEY_W: f32 = 96.0;
 const ACTION_W: [f32; 5] = [170.0, 170.0, 250.0, 170.0, 260.0];
-const KEYS_X: f32 = 96.0;
-const KEYS_Y: f32 = 410.0;
+const KEYS_REL_Y: f32 = 410.0;
+
+#[derive(Clone, Copy)]
+struct Geo {
+    x: f32,
+    dy: f32,
+    col_w: f32,
+    stacked: bool,
+}
+
+impl Geo {
+    fn new(lay: &Layout) -> Geo {
+        Geo {
+            x: lay.col_x(),
+            dy: lay.vshift(),
+            col_w: lay.col_w(),
+            stacked: lay.col_w() < 1728.0,
+        }
+    }
+
+    fn panel_x(&self, stacked_x: f32) -> f32 {
+        if self.stacked { stacked_x } else { self.x + PANEL_REL_X }
+    }
+
+    fn panel_w(&self) -> f32 {
+        if self.stacked { self.col_w } else { PANEL_W }
+    }
+
+    fn keys_y(&self) -> f32 {
+        KEYS_REL_Y + self.dy
+    }
+}
 
 struct Row {
     title: String,
@@ -58,6 +89,7 @@ pub struct SetupView {
     t: f32,
     done_age: f32,
     traced_code: Option<String>,
+    geo: Geo,
 }
 
 fn step_of(screen: &Screen) -> usize {
@@ -272,6 +304,7 @@ impl SetupView {
             t: 0.0,
             done_age: 0.0,
             traced_code: None,
+            geo: Geo::new(&Layout::design()),
         }
     }
 
@@ -366,13 +399,9 @@ impl SetupView {
 
     pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
         let reduced = env.settings.reduced;
-        p.gradient(
-            Rect::new(0.0, 0.0, W, H),
-            0.0,
-            INK,
-            Color::hex(0x12261f),
-            160.0,
-        );
+        let lay = env.layout;
+        self.geo = Geo::new(&lay);
+        p.gradient(lay.full, 0.0, INK, Color::hex(0x12261f), 160.0);
         p.radial(
             Rect::new(-200.0, 200.0, 1500.0, 1100.0),
             0.0,
@@ -380,13 +409,13 @@ impl SetupView {
             Color::hex(0x2f7a5f).alpha(0.0),
         );
         p.radial(
-            Rect::new(1100.0, -300.0, 1200.0, 900.0),
+            Rect::new(lay.w - 820.0, -300.0, 1200.0, 900.0),
             0.0,
             Color::hex(0x3b4f8a).alpha(0.2),
             Color::hex(0x3b4f8a).alpha(0.0),
         );
         p.snapshot_backdrop();
-        self.paint_header(st, p);
+        self.paint_header(st, p, &lay);
         let copy = describe(&self.setup);
         let e = self.appear.value();
         p.push_alpha(e);
@@ -400,7 +429,7 @@ impl SetupView {
         p.pop_alpha();
     }
 
-    fn paint_header(&self, st: &mut Stage, p: &mut Painter) {
+    fn paint_header(&self, st: &mut Stage, p: &mut Painter, lay: &Layout) {
         p.text(96.0, 58.0, "tvbench", TextStyle::new(38.0, 700, txt(1.0)));
         let labels = ["Network", "Server", "Sign in"];
         let current = step_of(&self.setup.screen);
@@ -414,7 +443,7 @@ impl SetupView {
             );
         }
         let total: f32 = widths.iter().sum::<f32>() + 12.0 * 2.0;
-        let bar = Rect::new(W - 96.0 - total - 16.0, 44.0, total + 16.0, 88.0);
+        let bar = Rect::new(lay.right() - total - 16.0, 44.0, total + 16.0, 88.0);
         ui::glass(p, bar, 44.0, 0.15);
         let mut x = bar.x + 8.0;
         for (i, l) in labels.iter().enumerate() {
@@ -462,37 +491,44 @@ impl SetupView {
             .lines(3)
             .leading(1.08);
         let m = st.r.measure_text(&copy.title, &title);
-        p.text(96.0, y, &copy.title, title);
+        p.text(self.geo.x, y, &copy.title, title);
         let sub = TextStyle::new(30.0, 400, txt(0.72))
             .width(width.min(780.0))
             .lines(5)
             .leading(1.4);
         let sy = y + m.height + 28.0;
         let sm = st.r.measure_text(&copy.sub, &sub);
-        p.text(96.0, sy, &copy.sub, sub);
+        p.text(self.geo.x, sy, &copy.sub, sub);
         sy + sm.height
     }
 
     fn paint_page(&mut self, st: &mut Stage, p: &mut Painter, copy: &Copy, reduced: bool) {
+        let g = self.geo;
         let is_code = matches!(self.setup.screen, Screen::QuickConnect { .. });
-        let end = self.title_block(st, p, copy, 200.0, 820.0);
+        let title_w = if g.stacked { g.col_w } else { 820.0 };
+        let end = self.title_block(st, p, copy, 200.0 + g.dy, title_w);
+        let mut flow = end + 56.0;
         if copy.waiting {
-            self.paint_waiting(p, end + 56.0, reduced);
+            self.paint_waiting(p, flow, reduced);
+            flow += 70.0;
         }
+        let mut menu_top = if g.stacked { flow } else { 190.0 + g.dy };
         if is_code {
-            self.paint_code(st, p, reduced);
+            let top = if g.stacked { flow } else { 190.0 + g.dy };
+            self.paint_code(p, top, reduced);
+            menu_top = if g.stacked { top + 400.0 } else { 600.0 + g.dy };
         }
         if matches!(self.setup.screen, Screen::Done { .. }) {
-            self.paint_done(p);
+            let top = if g.stacked { flow } else { 330.0 + g.dy };
+            self.paint_done(p, top);
         }
         if !copy.rows.is_empty() {
-            let top = if is_code { 600.0 } else { 190.0 };
-            self.paint_menu(st, p, &copy.rows, top, reduced);
+            self.paint_menu(p, &copy.rows, menu_top, reduced);
         }
     }
 
     fn paint_waiting(&self, p: &mut Painter, y: f32, reduced: bool) {
-        let track = Rect::new(96.0, y, 560.0, 10.0);
+        let track = Rect::new(self.geo.x, y, 560.0, 10.0);
         p.fill(track, 5.0, paper(0.12));
         p.push_clip(track);
         if reduced {
@@ -510,8 +546,10 @@ impl SetupView {
         p.pop_clip();
     }
 
-    fn paint_done(&self, p: &mut Painter) {
-        let ring = Rect::new(PANEL_X + PANEL_W * 0.5 - 110.0, 330.0, 220.0, 220.0);
+    fn paint_done(&self, p: &mut Painter, top: f32) {
+        let g = self.geo;
+        let cx = g.panel_x(g.x) + g.panel_w() * 0.5;
+        let ring = Rect::new(if g.stacked { g.x } else { cx - 110.0 }, top, 220.0, 220.0);
         p.glow(ring, 110.0, 60.0, Color::hex(0x6fd3a5).alpha(0.35));
         p.fill(ring, 110.0, Color::hex(0x6fd3a5));
         let corner = (ring.x + 92.0, ring.y + 148.0);
@@ -527,8 +565,9 @@ impl SetupView {
         dots(p, corner, (ring.x + 166.0, ring.y + 70.0), 14);
     }
 
-    fn paint_code(&self, st: &mut Stage, p: &mut Painter, reduced: bool) {
-        let panel = Rect::new(PANEL_X, 190.0, PANEL_W, 360.0);
+    fn paint_code(&self, p: &mut Painter, top: f32, reduced: bool) {
+        let g = self.geo;
+        let panel = Rect::new(g.panel_x(g.x), top, g.panel_w(), 360.0);
         ui::glass(p, panel, 44.0, 0.25);
         let code = match &self.setup.screen {
             Screen::QuickConnect { code: Some(c), .. } => c.clone(),
@@ -569,7 +608,6 @@ impl SetupView {
         let dot = Rect::new(panel.x + 56.0, panel.y + 276.0, 20.0, 20.0);
         p.glow(dot, 10.0, 20.0, Color::hex(0x6fd3a5).alpha(0.5 * pulse));
         p.fill(dot, 10.0, Color::hex(0x6fd3a5).alpha(pulse));
-        let _ = st;
         p.text(
             panel.x + 96.0,
             panel.y + 268.0,
@@ -578,9 +616,15 @@ impl SetupView {
         );
     }
 
-    fn paint_menu(&self, st: &mut Stage, p: &mut Painter, rows: &[Row], top: f32, reduced: bool) {
+    fn paint_menu(&self, p: &mut Painter, rows: &[Row], top: f32, reduced: bool) {
         let shown = rows.len().min(VISIBLE_ROWS);
-        let panel = Rect::new(PANEL_X, top, PANEL_W, shown as f32 * ROW_PITCH + 12.0);
+        let g = self.geo;
+        let panel = Rect::new(
+            g.panel_x(g.x),
+            top,
+            g.panel_w(),
+            shown as f32 * ROW_PITCH + 12.0,
+        );
         ui::glass(p, panel, 40.0, 0.25);
         p.push_clip(panel);
         let scroll = self.scroll.value;
@@ -642,7 +686,6 @@ impl SetupView {
             }
         }
         p.pop_clip();
-        let _ = st;
         if rows.len() > VISIBLE_ROWS {
             let track = Rect::new(panel.right() - 14.0, panel.y + 24.0, 5.0, panel.h - 48.0);
             p.fill(track, 2.5, paper(0.12));
@@ -666,9 +709,24 @@ impl SetupView {
         let Some(kb) = self.setup.keyboard() else {
             return;
         };
-        let title = TextStyle::new(52.0, 700, txt(1.0)).width(1080.0).lines(1);
-        p.text(96.0, 160.0, &copy.title, title);
-        let field = Rect::new(96.0, 262.0, 1068.0, 104.0);
+        let g = self.geo;
+        let title = TextStyle::new(52.0, 700, txt(1.0)).width(g.col_w.min(1080.0)).lines(1);
+        p.text(g.x, 160.0 + g.dy, &copy.title, title);
+        let lift = if g.stacked { 60.0 } else { 0.0 };
+        if g.stacked {
+            p.text(
+                g.x,
+                222.0 + g.dy,
+                &copy.sub,
+                TextStyle::new(28.0, 400, txt(0.72))
+                    .width(g.col_w)
+                    .lines(2)
+                    .leading(1.3),
+            );
+        }
+        let keys_x = g.x;
+        let keys_y = g.keys_y() + lift;
+        let field = Rect::new(g.x, 262.0 + g.dy + lift, 1068.0, 104.0);
         ui::glass(p, field, 52.0, 0.28);
         let shown = kb.shown();
         let empty = shown.is_empty();
@@ -707,8 +765,8 @@ impl SetupView {
             for c in 0..cols {
                 let Some(cell) = kb.cell(r, c) else { continue };
                 let rect = Rect::new(
-                    KEYS_X + c as f32 * (KEY_W + KEY_GAP),
-                    KEYS_Y + r as f32 * (KEY_H + KEY_GAP),
+                    keys_x + c as f32 * (KEY_W + KEY_GAP),
+                    keys_y + r as f32 * (KEY_H + KEY_GAP),
                     KEY_W,
                     KEY_H,
                 );
@@ -717,8 +775,8 @@ impl SetupView {
             }
         }
         let ar = tv_core::setup::keyboard::ACTION_ROW;
-        let mut x = KEYS_X;
-        let y = KEYS_Y + ar as f32 * (KEY_H + KEY_GAP) + 8.0;
+        let mut x = keys_x;
+        let y = keys_y + ar as f32 * (KEY_H + KEY_GAP) + 8.0;
         for (c, w) in ACTION_W.iter().enumerate() {
             let Some(cell) = kb.cell(ar, c) else { continue };
             let rect = Rect::new(x, y, *w, KEY_H);
@@ -736,7 +794,10 @@ impl SetupView {
             x += w + KEY_GAP;
         }
 
-        let side = Rect::new(1260.0, 262.0, 564.0, 440.0);
+        if g.stacked {
+            return;
+        }
+        let side = Rect::new(g.x + 1164.0, 262.0 + g.dy, 564.0, 440.0);
         ui::glass(p, side, 40.0, 0.2);
         let sub = TextStyle::new(30.0, 400, txt(0.78))
             .width(side.w - 80.0)
