@@ -490,7 +490,7 @@ fn ime_preedit_then_commit_of_cjk_and_emoji_reaches_a_field_end_to_end() {
     use crate::text_field::TextField;
     let mut i = kb();
     let mut f = TextField::new(64);
-    let mut feed = |i: &mut Input, f: &mut TextField, e: Event| {
+    let feed = |i: &mut Input, f: &mut TextField, e: Event| {
         for c in i.handle(e, typing()) {
             if let Command::Edit(edit) = c {
                 f.apply(edit);
