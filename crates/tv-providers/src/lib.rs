@@ -65,19 +65,31 @@ mod jellyfin_factory {
     use tv_core::provider::{Provider, ProviderError};
     use tv_core::registry::{BuildContext, Registry};
 
-    use crate::jellyfin::Jellyfin;
+    use crate::jellyfin::{Flavor, Jellyfin};
 
     pub fn register(r: &mut Registry) {
+        register_flavor(r, "jellyfin", Flavor::Jellyfin, "Jellyfin");
+        #[cfg(feature = "emby")]
+        register_flavor(r, "emby", Flavor::Emby, "Emby");
+    }
+
+    fn register_flavor(
+        r: &mut Registry,
+        kind: &'static str,
+        flavor: Flavor,
+        default_name: &'static str,
+    ) {
         r.register_type(
-            "jellyfin",
-            Arc::new(|c: &BuildContext<'_>| {
+            kind,
+            Arc::new(move |c: &BuildContext<'_>| {
                 let e = c.entry;
                 let url = e
                     .url
                     .clone()
-                    .ok_or(ProviderError::Other("jellyfin needs a url".into()))?;
-                let name = e.name.clone().unwrap_or_else(|| "Jellyfin".into());
-                let mut j = Jellyfin::new(&e.id, &name, &url, &format!("tvbench-{}", e.id));
+                    .ok_or(ProviderError::Other(format!("{kind} needs a url")))?;
+                let name = e.name.clone().unwrap_or_else(|| default_name.into());
+                let mut j =
+                    Jellyfin::with_flavor(flavor, &e.id, &name, &url, &format!("tvbench-{}", e.id));
                 if let Some(reference) = &e.credentials
                     && let Some(secret) = c.credentials.get(reference)
                     && let Some((user_id, token)) = secret.split_once(':')

@@ -26,10 +26,17 @@ impl std::fmt::Debug for Session {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Flavor {
+    Jellyfin,
+    Emby,
+}
+
 pub struct Jellyfin {
     id: String,
     name: String,
     base: String,
+    flavor: Flavor,
     device_id: String,
     agent: ureq::Agent,
     session: Mutex<Option<Session>>,
@@ -51,11 +58,26 @@ struct AuthUser {
 
 impl Jellyfin {
     pub fn new(id: &str, name: &str, base: &str, device_id: &str) -> Jellyfin {
+        Jellyfin::with_flavor(Flavor::Jellyfin, id, name, base, device_id)
+    }
+
+    pub fn with_flavor(
+        flavor: Flavor,
+        id: &str,
+        name: &str,
+        base: &str,
+        device_id: &str,
+    ) -> Jellyfin {
         let agent = agent();
+        let mut base = base.trim_end_matches('/').to_string();
+        if flavor == Flavor::Emby && !base.ends_with("/emby") {
+            base.push_str("/emby");
+        }
         Jellyfin {
             id: id.to_string(),
             name: name.to_string(),
-            base: base.trim_end_matches('/').to_string(),
+            base,
+            flavor,
             device_id: device_id.to_string(),
             agent,
             session: Mutex::new(None),
@@ -68,6 +90,27 @@ impl Jellyfin {
             user_id: user_id.to_string(),
         });
         self
+    }
+
+    fn auth_name(&self) -> &'static str {
+        match self.flavor {
+            Flavor::Jellyfin => "Authorization",
+            Flavor::Emby => "X-Emby-Authorization",
+        }
+    }
+
+    fn resume_path(&self, user_id: &str) -> String {
+        match self.flavor {
+            Flavor::Jellyfin => "/UserItems/Resume".to_string(),
+            Flavor::Emby => format!("/Users/{user_id}/Items/Resume"),
+        }
+    }
+
+    fn user_data_path(&self, user_id: &str, item: &str) -> String {
+        match self.flavor {
+            Flavor::Jellyfin => format!("/UserItems/{item}/UserData?userId={user_id}"),
+            Flavor::Emby => format!("/Users/{user_id}/Items/{item}/UserData"),
+        }
     }
 
     fn auth_header(&self, token: Option<&str>) -> String {
@@ -86,7 +129,7 @@ impl Jellyfin {
         let mut resp = self
             .agent
             .post(&format!("{}/Users/AuthenticateByName", self.base))
-            .header("Authorization", &self.auth_header(None))
+            .header(self.auth_name(), &self.auth_header(None))
             .send_json(&body)
             .map_err(map_err)?;
         let r: AuthResult = resp
@@ -115,7 +158,7 @@ impl Jellyfin {
         let mut req = self
             .agent
             .get(&format!("{}{}", self.base, path))
-            .header("Authorization", &self.auth_header(Some(&s.token)));
+            .header(self.auth_name(), &self.auth_header(Some(&s.token)));
         for (k, v) in query {
             req = req.query(k, v);
         }
@@ -131,7 +174,7 @@ impl Jellyfin {
         let s = self.session()?;
         self.agent
             .post(&format!("{}{}", self.base, path))
-            .header("Authorization", &self.auth_header(Some(&s.token)))
+            .header(self.auth_name(), &self.auth_header(Some(&s.token)))
             .send_json(body)
             .map_err(map_err)?;
         Ok(())
@@ -142,7 +185,7 @@ impl Jellyfin {
         let s = self.session()?;
         self.agent
             .delete(&format!("{}{}", self.base, path))
-            .header("Authorization", &self.auth_header(Some(&s.token)))
+            .header(self.auth_name(), &self.auth_header(Some(&s.token)))
             .call()
             .map_err(map_err)?;
         Ok(())
@@ -381,7 +424,10 @@ impl Provider for Jellyfin {
     }
 
     fn icon(&self) -> &str {
-        "jellyfin"
+        match self.flavor {
+            Flavor::Jellyfin => "jellyfin",
+            Flavor::Emby => "emby",
+        }
     }
 
     fn capabilities(&self) -> Vec<Capability> {
@@ -505,7 +551,7 @@ impl Browse for Jellyfin {
         match row {
             "continue" => self.items(
                 ctx,
-                "/UserItems/Resume",
+                &self.resume_path(&s.user_id),
                 vec![("MediaTypes", "Video".into()), ("Recursive", "true".into())],
                 &page,
             ),
@@ -679,13 +725,13 @@ impl Progress for Jellyfin {
         if report.finished {
             self.post(
                 ctx,
-                &format!("/UserItems/{}/UserData?userId={}", id.id, s.user_id),
+                &self.user_data_path(&s.user_id, &id.id),
                 &json!({ "PlaybackPositionTicks": 0, "Played": true }),
             )
         } else {
             self.post(
                 ctx,
-                &format!("/UserItems/{}/UserData?userId={}", id.id, s.user_id),
+                &self.user_data_path(&s.user_id, &id.id),
                 &json!({ "PlaybackPositionTicks": ticks, "Played": false }),
             )
         }

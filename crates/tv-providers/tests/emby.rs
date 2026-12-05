@@ -1,0 +1,259 @@
+#![cfg(feature = "emby")]
+
+mod common;
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use common::{Request, Response, serve};
+use serde_json::{Value, json};
+use tv_core::media::{MediaId, MediaKind};
+use tv_core::provider::*;
+use tv_core::provider_tests::{Fixture, run_blocking};
+use tv_core::registry::{Config, MemoryCredentials, Registry};
+use tv_providers::jellyfin::{Flavor, Jellyfin};
+
+#[derive(Default, Clone)]
+struct UserData {
+    ticks: u64,
+    played: bool,
+    favourite: bool,
+}
+
+type State = Arc<Mutex<HashMap<String, UserData>>>;
+
+const USER: &str = "u1";
+const TOKEN: &str = "tok";
+
+fn catalogue() -> Vec<(
+    &'static str,
+    &'static str,
+    &'static str,
+    Option<&'static str>,
+)> {
+    vec![
+        ("m1", "Movie", "Harbour Film", None),
+        ("m2", "Movie", "Salt Documentary", None),
+        ("s1", "Series", "Lighthouse Row", None),
+        ("se1", "Season", "Season 1", Some("s1")),
+    ]
+}
+
+fn item_json(id: &str, state: &State) -> Option<Value> {
+    let (id, kind, name, parent) = catalogue().into_iter().find(|c| c.0 == id)?;
+    let ud = state.lock().unwrap().get(id).cloned().unwrap_or_default();
+    Some(json!({
+        "Id": id,
+        "Type": kind,
+        "Name": name,
+        "SeriesId": parent,
+        "IndexNumber": 1,
+        "ChildCount": if kind == "Series" { 1 } else { 0 },
+        "UserData": {
+            "Played": ud.played,
+            "IsFavorite": ud.favourite,
+            "PlaybackPositionTicks": ud.ticks
+        },
+        "MediaSources": [{ "Id": id, "Container": "mkv", "MediaStreams": [] }]
+    }))
+}
+
+fn list(kinds: &[&str], state: &State, needle: Option<&str>) -> Value {
+    let items: Vec<Value> = catalogue()
+        .into_iter()
+        .filter(|c| kinds.contains(&c.1))
+        .filter(|c| needle.is_none_or(|n| c.2.to_lowercase().contains(n)))
+        .filter_map(|c| item_json(c.0, state))
+        .collect();
+    json!({ "Items": items, "TotalRecordCount": items.len() })
+}
+
+fn query(path: &str, key: &str) -> Option<String> {
+    let q = path.split_once('?')?.1;
+    q.split('&')
+        .filter_map(|p| p.split_once('='))
+        .find(|(k, _)| *k == key)
+        .map(|(_, v)| v.replace("%20", " ").replace("%2C", ","))
+}
+
+fn fake(state: State, seen: Arc<Mutex<Vec<String>>>) -> common::FakeServer {
+    serve(move |req: &Request| {
+        seen.lock()
+            .unwrap()
+            .push(format!("{} {}", req.method, req.path));
+        let path = req.path.split('?').next().unwrap();
+        let Some(path) = path.strip_prefix("/emby") else {
+            return Response::status(404);
+        };
+        if path == "/System/Info/Public" {
+            return Response::json("{}");
+        }
+        let header = req
+            .headers
+            .iter()
+            .find(|(k, _)| k == "x-emby-authorization")
+            .map(|(_, v)| v.clone());
+        if path == "/Users/AuthenticateByName" {
+            return match header {
+                Some(_) => Response::json(&format!(
+                    "{{\"AccessToken\":\"{TOKEN}\",\"User\":{{\"Id\":\"{USER}\"}}}}"
+                )),
+                None => Response::status(401),
+            };
+        }
+        if !header.is_some_and(|h| h.contains(&format!("Token=\"{TOKEN}\""))) {
+            return Response::status(401);
+        }
+        let json = |v: Value| Response::json(&v.to_string());
+        match (req.method.as_str(), path) {
+            ("GET", p) if p == format!("/Users/{USER}/Views") => json(json!({ "Items": [
+                { "Name": "Films", "CollectionType": "movies" },
+                { "Name": "Series", "CollectionType": "tvshows" }
+            ]})),
+            ("GET", "/Items") => {
+                let types = query(&req.path, "IncludeItemTypes").unwrap_or_default();
+                let kinds: Vec<&str> = types.split(',').collect();
+                let needle = query(&req.path, "searchTerm").map(|n| n.to_lowercase());
+                let mut v = list(&kinds, &state, needle.as_deref());
+                let all = v["Items"].as_array().unwrap().clone();
+                let start: usize = query(&req.path, "StartIndex")
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(0);
+                let limit: usize = query(&req.path, "Limit")
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(all.len());
+                v["Items"] = Value::Array(all.into_iter().skip(start).take(limit).collect());
+                json(v)
+            }
+            ("GET", p) if p == format!("/Users/{USER}/Items/Resume") => {
+                let mut v = list(&["Movie"], &state, None);
+                let items: Vec<Value> = v["Items"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|i| i["UserData"]["PlaybackPositionTicks"].as_u64().unwrap_or(0) > 0)
+                    .cloned()
+                    .collect();
+                v["Items"] = Value::Array(items);
+                json(v)
+            }
+            ("GET", "/Shows/NextUp") => json(json!({ "Items": [], "TotalRecordCount": 0 })),
+            ("GET", "/Shows/s1/Seasons") => json(list(&["Season"], &state, None)),
+            ("GET", p) if p.starts_with(&format!("/Users/{USER}/Items/")) => {
+                let id = p.rsplit('/').next().unwrap();
+                match item_json(id, &state) {
+                    Some(v) => json(v),
+                    None => Response::status(404),
+                }
+            }
+            ("POST", p)
+                if p.starts_with(&format!("/Users/{USER}/Items/")) && p.ends_with("/UserData") =>
+            {
+                let id = p.split('/').nth(4).unwrap().to_string();
+                let body: Value = serde_json::from_str(&req.body).unwrap();
+                let mut st = state.lock().unwrap();
+                let e = st.entry(id).or_default();
+                e.ticks = body["PlaybackPositionTicks"].as_u64().unwrap_or(0);
+                e.played = body["Played"].as_bool().unwrap_or(false);
+                Response::json("{}")
+            }
+            ("POST", p) if p.starts_with(&format!("/Users/{USER}/FavoriteItems/")) => {
+                let id = p.rsplit('/').next().unwrap().to_string();
+                state.lock().unwrap().entry(id).or_default().favourite = true;
+                Response::json("{}")
+            }
+            _ => Response::status(404),
+        }
+    })
+}
+
+fn signed_in(server: &common::FakeServer) -> Jellyfin {
+    let e = Jellyfin::with_flavor(Flavor::Emby, "emby", "Emby", &server.base, "tvbench-test");
+    e.login("user", "pw").unwrap();
+    e
+}
+
+#[test]
+fn emby_passes_the_conformance_suite() {
+    let state = State::default();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let server = fake(state, seen.clone());
+    let p = signed_in(&server);
+    let fx = Fixture {
+        search_query: "harbour".into(),
+        search_hit_title: "Harbour Film".into(),
+        details: vec![
+            (MediaId::new("emby", "m1"), MediaKind::Movie, false),
+            (MediaId::new("emby", "s1"), MediaKind::Show, true),
+        ],
+        playable: MediaId::new("emby", "m1"),
+        unplayable: None,
+        missing: MediaId::new("emby", "nope"),
+        expect_kinds: vec![MediaKind::Movie, MediaKind::Show],
+    };
+    run_blocking(&p, &fx);
+    let calls = seen.lock().unwrap();
+    assert!(
+        calls
+            .iter()
+            .all(|c| c.split(' ').nth(1).unwrap().starts_with("/emby/"))
+    );
+}
+
+#[test]
+fn emby_stream_url_carries_the_emby_prefix_and_token() {
+    let server = fake(State::default(), Arc::default());
+    let p = signed_in(&server);
+    let s = pollster::block_on(
+        Provider::playable(&p)
+            .unwrap()
+            .streams(&Ctx::default(), &MediaId::new("emby", "m1")),
+    )
+    .unwrap();
+    assert_eq!(
+        s[0].url,
+        format!(
+            "{}/Videos/m1/stream?static=true&MediaSourceId=m1&api_key={TOKEN}",
+            server.base.to_string() + "/emby"
+        )
+    );
+    assert_eq!(Provider::icon(&p), "emby");
+}
+
+#[test]
+fn registry_builds_emby_with_credentials_by_reference() {
+    let server = fake(State::default(), Arc::default());
+    let toml = format!(
+        "[[provider]]\nid='den'\ntype='emby'\nname='Den'\nurl='{}/'\ncredentials='den'\n",
+        server.base
+    );
+    assert!(Config::parse(&format!("{toml}token='x'\n")).is_err());
+    let cfg = Config::parse(&toml).unwrap();
+    let creds = MemoryCredentials::default();
+    tv_core::registry::CredentialStore::set(&creds, "den", &format!("{USER}:{TOKEN}")).unwrap();
+    let mut r = Registry::new();
+    tv_providers::register_all(&mut r);
+    assert!(r.build(&cfg, &creds).is_empty());
+    let p = r.get("den").unwrap();
+    assert_eq!(p.auth_state(), AuthState::SignedIn);
+    let rows = pollster::block_on(p.browse().unwrap().sections(&Ctx::default())).unwrap();
+    assert_eq!(rows.len(), 2);
+}
+
+#[test]
+fn emby_without_a_url_fails_to_build() {
+    let cfg = Config::parse("[[provider]]\nid='den'\ntype='emby'\n").unwrap();
+    let mut r = Registry::new();
+    tv_providers::register_all(&mut r);
+    let failures = r.build(&cfg, &MemoryCredentials::default());
+    assert_eq!(failures.len(), 1);
+}
+
+#[test]
+fn wrong_token_is_unauthorised() {
+    let server = fake(State::default(), Arc::default());
+    let p = Jellyfin::with_flavor(Flavor::Emby, "emby", "Emby", &server.base, "x")
+        .with_token("bad", USER);
+    let r = pollster::block_on(Provider::browse(&p).unwrap().sections(&Ctx::default()));
+    assert_eq!(r.unwrap_err(), ProviderError::Unauthorised);
+}
