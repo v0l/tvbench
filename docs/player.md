@@ -72,19 +72,18 @@ The default player is `LuminaPlayer`; `TVBENCH_PLAYER=mpv` selects the old proce
 `crates/tv-app/Cargo.toml` pins lumina-video-core by git and commit:
 
 ```toml
-lumina-video-core = { git = "https://github.com/lumina-video/lumina-video.git", rev = "e5995480ab25735478e07e847b82ef9974680f75" }
+lumina-video-core = { git = "https://github.com/lumina-video/lumina-video.git", rev = "d477f5fc2c6058ca1a0bcdd00c62ad0d326141b3" }
 ```
 
-That commit is the head of the local branch `tvbench-direct-texture` in the lumina-video checkout. The branch has not been pushed and pushing it is the user's step, not the agent's: until the user pushes it, a clone cannot fetch the pin and `cargo metadata` fails with a fetch error. Anyone who has the branch checked out locally builds through an override that is not committed:
+That is commit d477f5f on lumina-video main (the direct texture renderer, media tracks, chapters, HLS variants and the stream time pts fix). It is pushed, so the pin resolves from a fresh clone of tvbench with no override and `cargo metadata`, `cargo build` and `cargo test --workspace` work as they are. The committed `Cargo.lock` records the git source.
+
+To build against a local lumina-video checkout while changing it, copy the example override and set the path (`/.cargo/config.toml` is in `.gitignore`):
 
 ```sh
-git -C ~/git/lumina-video checkout tvbench-direct-texture
 cp .cargo/config.toml.example .cargo/config.toml
 ```
 
-Then edit the path in `.cargo/config.toml` to the checkout. `/.cargo/config.toml` is in `.gitignore`. With the override in place `cargo metadata`, `cargo build` and `cargo test --workspace` work from a fresh clone of tvbench. The committed `Cargo.lock` was resolved under the override, so its lumina-video-core entry has no git `source` line. Once the branch is pushed, delete the override and run `cargo update -p lumina-video-core` once to record the git source, then commit the lock.
-
-`Cargo.lock` gains 106 package names, 100 of them on the Linux build graph (194 crates before, 294 after). The new top level crates and their licences:
+`Cargo.lock` gains 106 package names, 100 of them on the Linux build graph (194 crates before, 294 after), and ffmpeg-next 9.1 from the lumina-video bump for the Mac CI. The new top level crates and their licences:
 
 | Crate | Licence |
 |---|---|
