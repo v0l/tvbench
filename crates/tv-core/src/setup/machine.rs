@@ -1,6 +1,7 @@
 use super::keyboard::{Keyboard, Outcome};
 use super::{ApiError, QuickConnectState, Server, Session, Ticket, WifiNetwork, normalize_address};
 use crate::focus::Key;
+use crate::text_field::Edit;
 
 pub const POLL_SECS: f32 = 2.0;
 pub const POLL_FAILURES_ALLOWED: u32 = 3;
@@ -97,6 +98,10 @@ pub enum Event {
     Key(Key),
     Text(char),
     Backspace,
+    Edit(Edit),
+    Submit,
+    Highlight(usize),
+    FocusCell(usize, usize),
     Tick(f32),
     Reply { id: u64, reply: Reply },
 }
@@ -207,6 +212,31 @@ impl Setup {
             Event::Backspace => {
                 if let Some(kb) = self.keyboard_mut() {
                     kb.backspace();
+                }
+                Vec::new()
+            }
+            Event::Edit(e) => {
+                if let Some(kb) = self.keyboard_mut() {
+                    kb.edit(e);
+                }
+                Vec::new()
+            }
+            Event::Submit => {
+                if self.keyboard().is_some() {
+                    self.keyboard_done()
+                } else {
+                    Vec::new()
+                }
+            }
+            Event::Highlight(i) => {
+                if let Some(s) = self.selected_mut() {
+                    *s = i;
+                }
+                Vec::new()
+            }
+            Event::FocusCell(r, c) => {
+                if let Some(kb) = self.keyboard_mut() {
+                    kb.focus_cell(r, c);
                 }
                 Vec::new()
             }
@@ -687,12 +717,12 @@ impl Setup {
     fn keyboard_done(&mut self) -> Vec<Effect> {
         match self.screen.clone() {
             Screen::WifiPassword { network, keyboard } => {
-                if keyboard.text.is_empty() {
+                if keyboard.text().is_empty() {
                     return Vec::new();
                 }
-                self.connect_wifi(network.ssid, Some(keyboard.text))
+                self.connect_wifi(network.ssid, Some(keyboard.text().to_string()))
             }
-            Screen::Address { keyboard, .. } => match normalize_address(&keyboard.text) {
+            Screen::Address { keyboard, .. } => match normalize_address(keyboard.text()) {
                 Some(address) => {
                     self.cancel();
                     self.screen = Screen::Probing {
@@ -713,7 +743,7 @@ impl Setup {
             Screen::UserName {
                 server, keyboard, ..
             } => {
-                let user = keyboard.text.trim().to_string();
+                let user = keyboard.text().trim().to_string();
                 if user.is_empty() {
                     return Vec::new();
                 }
@@ -735,7 +765,7 @@ impl Setup {
                 vec![self.issue(Action::Login {
                     address,
                     user,
-                    password: keyboard.text,
+                    password: keyboard.text().to_string(),
                 })]
             }
             _ => Vec::new(),

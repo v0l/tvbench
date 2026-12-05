@@ -201,6 +201,18 @@ impl TextField {
             .unwrap_or(0)
     }
 
+    pub fn index_from_display(&self, shown: usize) -> usize {
+        if !self.masked() {
+            return self.snap(shown);
+        }
+        let k = shown / MASK.len_utf8();
+        self.text
+            .grapheme_indices(true)
+            .nth(k)
+            .map(|(i, _)| i)
+            .unwrap_or(self.text.len())
+    }
+
     fn move_to(&mut self, to: usize, extend: bool) {
         self.caret = to;
         if !extend {

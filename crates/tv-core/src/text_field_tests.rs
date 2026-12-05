@@ -286,6 +286,17 @@ fn a_caret_index_inside_a_character_snaps_to_its_edge() {
 }
 
 #[test]
+fn display_offsets_map_back_to_text_offsets_when_masked() {
+    let mut f = TextField::new(64).secret();
+    ins(&mut f, "a😀b");
+    assert_eq!(f.index_from_display(3), 1);
+    assert_eq!(f.index_from_display(6), 5);
+    assert_eq!(f.index_from_display(99), 6);
+    f.reveal = true;
+    assert_eq!(f.index_from_display(1), 1);
+}
+
+#[test]
 fn double_click_selects_a_word() {
     let mut f = field("one two three");
     f.apply(Edit::Caret {

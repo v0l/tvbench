@@ -21,6 +21,13 @@ pub enum Jump {
 pub const PAGE_ROWS: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Nav {
+    Tab(bool),
+    Jump(Jump),
+    Point(usize, usize),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Moved,
     Blocked(Key),
@@ -159,6 +166,14 @@ impl FocusGrid {
             Key::Back => Action::Back,
             Key::Left | Key::Right => self.horizontal(key),
             Key::Up | Key::Down => self.vertical(key),
+        }
+    }
+
+    pub fn navigate(&mut self, n: Nav) -> bool {
+        match n {
+            Nav::Tab(forward) => self.tab(forward),
+            Nav::Jump(j) => self.jump(j),
+            Nav::Point(r, c) => self.focus_at(r, c),
         }
     }
 
