@@ -66,6 +66,7 @@ pub struct SettingsView {
     pub grid: FocusGrid,
     pub anim: FocusAnim,
     appear: Tween,
+    scroll: f32,
     pub pref_rows: Vec<Pref>,
     pub provider_ids: Vec<String>,
     health: Option<(String, crate::jobs::Job<bool>)>,
@@ -110,6 +111,7 @@ impl SettingsView {
             grid,
             anim,
             appear: Tween::new(0.0),
+            scroll: 0.0,
             pref_rows,
             provider_ids,
             health: None,
@@ -246,7 +248,22 @@ impl SettingsView {
         let pw = lay.col_w();
 
         p.push_alpha(e);
-        p.push_translate(0.0, (1.0 - e) * 40.0);
+        let n_prov = self.provider_ids.len();
+        let focus_row = self.grid.focus().row;
+        let focus_y = if focus_row < n_prov {
+            290.0 + focus_row as f32 * 130.0
+        } else {
+            290.0 + n_prov as f32 * 130.0 + 10.0 + 84.0 + (focus_row - n_prov) as f32 * 98.0
+        };
+        let want = (focus_y + 150.0 - lay.h).max(0.0);
+        self.scroll += (want - self.scroll) * if env.settings.reduced { 1.0 } else { 0.25 };
+        p.push_clip(Rect::new(
+            lay.full.x,
+            if self.scroll > 1.0 { 150.0 } else { lay.full.y },
+            lay.full.w,
+            lay.full.bottom(),
+        ));
+        p.push_translate(0.0, (1.0 - e) * 40.0 - self.scroll);
         p.text(
             px,
             190.0,
@@ -387,6 +404,7 @@ impl SettingsView {
             p.pop_transform();
         }
         p.pop_transform();
+        p.pop_clip();
         p.pop_alpha();
     }
 }
