@@ -18,7 +18,7 @@ tv-providers = { path = "../tv-providers" }
 serde_json = "1"
 ureq = "3"
 tv-render = { path = "../tv-render" }
-lumina-video-core = { path = "../../../../../lumina-video/crates/lumina-video-core" }
+lumina-video-core = { git = "https://github.com/lumina-video/lumina-video.git", rev = "5b0c1ea5bf9b4c6e47f54be5b8a0d6d9a48efc46" }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12"] }
 winit = "0.30"
 anyhow = "1"

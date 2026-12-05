@@ -55,6 +55,40 @@ GST_DEBUG=gstvideodecoder:4 tvbench 2>&1 | grep -i dmabuf
 
 The last line shows whether frames arrive as DMABuf. Record the result here once run.
 
+## Depending on lumina-video-core
+
+`crates/tv-app/Cargo.toml` pins lumina-video-core by git and commit:
+
+```toml
+lumina-video-core = { git = "https://github.com/lumina-video/lumina-video.git", rev = "5b0c1ea5bf9b4c6e47f54be5b8a0d6d9a48efc46" }
+```
+
+That commit is the head of the local branch `tvbench-direct-texture` in the lumina-video checkout. The branch has not been pushed, so until someone pushes it a clone cannot fetch the pin and `cargo metadata` fails with a fetch error. Anyone who has the branch checked out locally builds through an override that is not committed:
+
+```sh
+git -C ~/git/lumina-video checkout tvbench-direct-texture
+cp .cargo/config.toml.example .cargo/config.toml
+```
+
+Then edit the path in `.cargo/config.toml` to the checkout. `/.cargo/config.toml` is in `.gitignore`. With the override in place `cargo metadata`, `cargo build` and `cargo test --workspace` work from a fresh clone of tvbench. Once the branch is pushed, drop the override and keep the pin.
+
+`Cargo.lock` gains 106 package names, 100 of them on the Linux build graph (194 crates before, 294 after). The new top level crates and their licences:
+
+| Crate | Licence |
+|---|---|
+| lumina-video-core | MIT or Apache-2.0 |
+| gstreamer, gstreamer-app, gstreamer-video, gstreamer-allocators, gstreamer-base and the sys crates, glib, gio-sys, gobject-sys | MIT (some MIT or Apache-2.0) |
+| cpal, alsa, alsa-sys | Apache-2.0, MIT |
+| opus, audiopus_sys | MIT or Apache-2.0, ISC |
+| symphonia-core, symphonia-codec-aac | MPL-2.0 |
+| tokio, hyper, hyper-util, hyper-rustls, h2, http-body-util, tokio-rustls, tokio-util, mio | MIT, some with Apache-2.0 or ISC |
+| poll-promise, crossbeam-channel, dasp_sample, drm-fourcc, khronos-egl, glow | MIT, Apache-2.0, Zlib |
+| idna, url, icu_* | MIT or Apache-2.0, Unicode-3.0 |
+
+Symphonia is MPL-2.0, which is file level copyleft and fine for linking. No crate in the tree is GPL.
+
+The GStreamer bindings are crates; the GStreamer libraries and plugins are system packages. GStreamer core and the plugins the player uses (playback, typefind, matroska, isomp4, coreelements, app, videoconvertscale, audioconvert, audioresample, volume, alsa, va, vulkan) are LGPL. The `libav` decoder plugin is LGPL too. The only GPL plugin found on this machine is the `x264` encoder, which tvbench never loads, so keep it out of the flashable image.
+
 ## Tests
 
 - `lumina-video-core/tests/gpu_video.rs`: a generated video decoded into a texture on lavapipe, pixel read back.

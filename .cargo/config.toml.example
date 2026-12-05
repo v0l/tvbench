@@ -1,0 +1,2 @@
+[patch."https://github.com/lumina-video/lumina-video.git"]
+lumina-video-core = { path = "/absolute/path/to/lumina-video/crates/lumina-video-core" }
