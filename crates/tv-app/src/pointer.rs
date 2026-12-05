@@ -1,4 +1,9 @@
+use tv_core::focus::{Key, Nav};
 use tv_core::geom::Rect;
+use tv_core::text_field::{Edit, TextField};
+
+use crate::app::Env;
+use crate::view_home::Outcome;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
@@ -17,6 +22,7 @@ pub struct Slot {
 pub struct FieldGeom {
     pub rect: Rect,
     pub text_x: f32,
+    pub caret_x: f32,
     pub edges: Vec<(usize, f32)>,
 }
 
@@ -46,28 +52,17 @@ impl Hits {
         self.field = None;
     }
 
-    pub fn clear_slots(&mut self) {
-        self.slots.clear();
-        self.field = None;
-    }
-
     pub fn item(&mut self, rect: Rect, clip: Option<Rect>, row: usize, col: usize) {
-        self.add(rect, clip, Target::Item(row, col));
+        self.push(rect, clip, Target::Item(row, col));
     }
 
-    pub fn tab(&mut self, rect: Rect, i: usize) {
-        self.add(rect, None, Target::Tab(i));
+    pub fn tabs(&mut self, rects: &[Rect]) {
+        for (i, r) in rects.iter().enumerate() {
+            self.push(*r, None, Target::Tab(i));
+        }
     }
 
-    pub fn set_field(&mut self, geom: FieldGeom) {
-        self.slots.push(Slot {
-            rect: geom.rect,
-            target: Target::Field,
-        });
-        self.field = Some(geom);
-    }
-
-    fn add(&mut self, rect: Rect, clip: Option<Rect>, target: Target) {
+    fn push(&mut self, rect: Rect, clip: Option<Rect>, target: Target) {
         let rect = match clip {
             Some(c) => match rect.intersect(&c) {
                 Some(r) => r,
@@ -78,6 +73,14 @@ impl Hits {
         self.slots.push(Slot { rect, target });
     }
 
+    pub fn set_field(&mut self, geom: FieldGeom) {
+        self.slots.push(Slot {
+            rect: geom.rect,
+            target: Target::Field,
+        });
+        self.field = Some(geom);
+    }
+
     pub fn at(&self, x: f32, y: f32) -> Option<Target> {
         self.slots
             .iter()
@@ -86,8 +89,7 @@ impl Hits {
             .map(|s| s.target)
     }
 
-    pub fn row_at(&self, x: f32, y: f32) -> Option<usize> {
-        let _ = x;
+    pub fn row_at(&self, y: f32) -> Option<usize> {
         self.slots.iter().rev().find_map(|s| match s.target {
             Target::Item(r, _) if y >= s.rect.y && y <= s.rect.bottom() => Some(r),
             _ => None,
@@ -119,7 +121,6 @@ impl Hits {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Indicator {
-    pub vertical: bool,
     pub start: f32,
     pub size: f32,
     pub track: Rect,
@@ -127,15 +128,23 @@ pub struct Indicator {
 
 pub trait Pointable {
     fn hits(&self) -> &Hits;
-    fn focus_at(&mut self, row: usize, col: usize, env: &crate::app::Env) -> bool;
-    fn nav(&mut self, n: tv_core::focus::Nav, env: &crate::app::Env) -> bool;
-    fn scroll(&mut self, _at: (f32, f32), _dx: f32, _dy: f32, _env: &crate::app::Env) -> bool {
+    fn focus_at(&mut self, row: usize, col: usize, env: &mut Env) -> bool;
+    fn nav(&mut self, n: Nav, env: &mut Env) -> bool;
+    fn key(&mut self, key: Key, env: &mut Env) -> Outcome;
+    fn scroll(&mut self, _at: (f32, f32), _dx: f32, _dy: f32, _env: &mut Env) -> bool {
         false
     }
-    fn type_ahead(&mut self, _c: char, _env: &crate::app::Env) -> bool {
+    fn type_ahead(&mut self, _c: char, _env: &mut Env) -> bool {
         false
     }
-    fn indicator(&self) -> Option<Indicator> {
+    fn indicator(&self, _env: &Env) -> Option<Indicator> {
         None
+    }
+    fn field(&self) -> Option<&TextField> {
+        None
+    }
+    fn edit(&mut self, _e: Edit, _env: &mut Env) {}
+    fn submit(&mut self, _env: &mut Env) -> Outcome {
+        Outcome::None
     }
 }

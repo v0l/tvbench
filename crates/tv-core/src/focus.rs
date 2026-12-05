@@ -177,6 +177,12 @@ impl FocusGrid {
         }
     }
 
+    pub fn set_remembered(&mut self, row: usize, col: usize) {
+        if row < self.rows.len() && self.rows[row].len > 0 {
+            self.remembered[row] = col.min(self.rows[row].len - 1);
+        }
+    }
+
     pub fn focus_at(&mut self, row: usize, col: usize) -> bool {
         let before = self.focus;
         self.set_focus(row, col);

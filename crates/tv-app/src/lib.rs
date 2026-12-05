@@ -17,6 +17,8 @@ pub mod stage;
 pub mod textures;
 pub mod ui;
 pub mod view_details;
+pub mod pointer;
+pub mod text_widget;
 pub mod view_home;
 pub mod view_library;
 pub mod view_search;
