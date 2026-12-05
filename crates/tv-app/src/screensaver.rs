@@ -4,7 +4,7 @@ use tv_core::motion::Tween;
 use tv_render::{Painter, TextAlign, TextStyle};
 
 use crate::stage::Stage;
-use crate::ui::{self, Backdrop, H, INK, W, paper};
+use crate::ui::{self, Backdrop, H, INK, W};
 
 pub const SLIDE_SECS: f32 = 12.0;
 
