@@ -363,7 +363,18 @@ impl DetailsView {
             &kind,
             TextStyle::new(28.0, 500, crate::ui::txt(0.7)).width(600.0),
         );
-        let end = ui::hero_text(st, p, &self.item, tx, 262.0 + dy, tw, 1.0, 76.0, 4);
+        let end = ui::hero_text(
+            st,
+            p,
+            &self.item,
+            tx,
+            262.0 + dy,
+            tw,
+            1.0,
+            76.0,
+            4,
+            f32::MAX,
+        );
         let mut by = end + 34.0;
         if let Some(err) = &self.error {
             ui::message(p, tx, by, "Details could not load.", err);

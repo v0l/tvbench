@@ -59,14 +59,7 @@ fn run(w: f32, h: f32) {
 
 #[test]
 fn row_titles_never_overlap_the_card_labels_of_the_row_above() {
-    for (w, h) in [
-        (1920.0, 1080.0),
-        (1280.0, 720.0),
-        (2560.0, 1080.0),
-        (5120.0, 1440.0),
-        (1080.0, 1920.0),
-        (1024.0, 768.0),
-    ] {
+    for (w, h) in tv_app::scenes::SIZES {
         run(w, h);
     }
 }

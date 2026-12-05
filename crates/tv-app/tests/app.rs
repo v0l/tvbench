@@ -20,6 +20,29 @@ fn to_tabs(a: &mut App) {
 }
 
 #[test]
+fn rows_that_loaded_empty_are_dropped_from_home() {
+    use tv_app::data::{HomeRow, RowState};
+    use tv_app::view_home::HomeView;
+    use tv_core::provider::RowRole;
+    use tv_core::registry::MergedRow;
+    let row = |key: &str, title: &str| HomeRow {
+        merged: MergedRow {
+            key: key.into(),
+            title: title.into(),
+            role: RowRole::Collection,
+            sources: vec!["jf".into()],
+        },
+        state: RowState::Ready(Vec::new()),
+    };
+    let v = HomeView::build(
+        vec![row("continue", "Continue watching"), row("next", "Next up")],
+        Vec::new(),
+        false,
+    );
+    assert!(v.rows.is_empty());
+}
+
+#[test]
 fn select_on_a_card_opens_details_and_back_closes_it() {
     let mut a = app();
     a.press(Key::Down);

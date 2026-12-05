@@ -371,6 +371,34 @@ impl Painter {
         );
     }
 
+    pub fn panel_rects(&self) -> Vec<Rect> {
+        self.rects_of(KIND_FILL)
+    }
+
+    pub fn ring_rects(&self) -> Vec<Rect> {
+        self.rects_of(KIND_RING)
+    }
+
+    fn rects_of(&self, kind: f32) -> Vec<Rect> {
+        self.items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Quad(q, _)
+                    if q.misc[2] == kind
+                        && q.misc[0] > 4.0
+                        && q.c0[3] >= 0.05
+                        && q.rect[2] > 8.0
+                        && q.rect[3] > 24.0
+                        && q.rect[2] < self.width * 0.9
+                        && q.rect[3] < self.height * 0.9 =>
+                {
+                    Some(Rect::new(q.rect[0], q.rect[1], q.rect[2], q.rect[3]))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     pub fn text_runs(&self) -> Vec<String> {
         self.items
             .iter()

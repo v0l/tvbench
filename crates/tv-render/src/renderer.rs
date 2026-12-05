@@ -487,6 +487,39 @@ impl Renderer {
             .sum()
     }
 
+    pub fn measured_text_boxes(
+        &mut self,
+        p: &crate::scene::Painter,
+    ) -> Vec<(String, f32, f32, f32, f32)> {
+        let mut out = Vec::new();
+        for item in &p.items {
+            let crate::scene::Item::Text(t) = item else {
+                continue;
+            };
+            if t.style.color.a <= 0.05
+                || t.y + t.style.size * t.scale <= t.clip.y
+                || t.y >= t.clip.y + t.clip.h
+            {
+                continue;
+            }
+            let m = self.text.measure(&t.text, &t.style);
+            let slack = (t.style.max_width.unwrap_or(m.width) - m.width).max(0.0);
+            let dx = match t.style.align {
+                crate::scene::TextAlign::Left => 0.0,
+                crate::scene::TextAlign::Center => slack * 0.5,
+                crate::scene::TextAlign::Right => slack,
+            };
+            out.push((
+                t.text.clone(),
+                t.x + dx * t.scale,
+                t.y,
+                m.width * t.scale,
+                m.height * t.scale,
+            ));
+        }
+        out
+    }
+
     pub fn measure_text(
         &mut self,
         text: &str,

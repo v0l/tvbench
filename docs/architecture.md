@@ -22,7 +22,20 @@ vello was rejected: it needs compute shaders and a large storage buffer budget, 
 
 ### Text: glyphon over cosmic-text, Inter
 
-glyphon was adopted: it is a glyph atlas renderer on wgpu on top of cosmic-text, which gives shaping with rustybuzz (kerning, ligatures), font fallback, subpixel glyph placement through swash and ellipsis. A cache keyed by text, size, weight and width avoids reshaping every frame. The font is Inter (Regular, Medium and Bold), licensed under the SIL Open Font Licence 1.1, shipped in `assets/fonts` with its licence. System fonts are not loaded, so output is the same on every machine, which the golden tests rely on.
+glyphon was adopted: it is a glyph atlas renderer on wgpu on top of cosmic-text, which gives shaping with rustybuzz (kerning, ligatures), font fallback, subpixel glyph placement through swash and ellipsis. A cache keyed by text, size, weight and width avoids reshaping every frame. The font is Inter (Regular, Medium and Bold), licensed under the SIL Open Font Licence 1.1, shipped in `assets/fonts` with its licence. ### Fallback fonts for other scripts
+
+Inter has no CJK, Arabic, Hebrew, Thai or Devanagari glyphs, so those titles drew as boxes. The font database now also holds Noto Sans fonts under the SIL OFL (`assets/fonts/Noto-LICENSE.txt`). The database lists Inter first, so Latin, Greek and Cyrillic still use Inter (`latin_still_uses_inter`) and cosmic-text only falls back for characters Inter lacks. Sizes embedded in the binary:
+
+| Font | Size |
+|---|---|
+| Noto Sans CJK subset (kana, Hangul, about 12600 common Han, punctuation, Regular only) | 5.4 MB |
+| Noto Sans Arabic Regular and Bold | 0.50 MB |
+| Noto Sans Devanagari Regular and Bold | 0.49 MB |
+| Noto Sans Thai Regular and Bold | 0.08 MB |
+| Noto Sans Hebrew Regular and Bold | 0.05 MB |
+| Total | about 6.5 MB |
+
+The full Noto Sans CJK file is 19.5 MB per weight. The subset was made with fontTools from the common Han sets of GB2312, Big5, Shift JIS and KS X 1001, so rare characters fall back to a box. One regional font (JP) is used for all Han, so Chinese and Korean Hanja use Japanese forms. CJK has only a Regular weight, so bold titles in those scripts are not bold. The cost is binary size and a slightly slower start (about 6.5 MB more fonts to parse); on a Pi 5 image it is under 1 percent of the root file system. `every_supported_script_shapes_to_real_glyphs` checks Japanese, Chinese, Korean, Arabic, Hebrew, Thai and Devanagari shape to glyph ids other than 0.
 
 ### Layout
 

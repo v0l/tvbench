@@ -6,6 +6,9 @@ use async_trait::async_trait;
 use crate::media::*;
 use crate::provider::*;
 
+mod stress;
+pub use stress::STRESS_TYPE;
+
 pub const DEMO_ID: &str = "demo";
 
 struct State {

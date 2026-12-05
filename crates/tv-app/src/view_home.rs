@@ -74,6 +74,10 @@ impl HomeView {
     }
 
     pub fn build(rows: Vec<HomeRow>, problems: Vec<String>, loading: bool) -> HomeView {
+        let rows: Vec<HomeRow> = rows
+            .into_iter()
+            .filter(|r| !matches!(&r.state, RowState::Ready(v) if v.is_empty()))
+            .collect();
         let hero = rows.iter().find_map(|r| match &r.state {
             RowState::Ready(v) => v.first().map(|b| b.item.clone()),
             _ => None,
@@ -360,9 +364,20 @@ impl HomeView {
         }
         let hy = self.hero_dy;
         let hero_w = 1000.0_f32.min(lay.w - 192.0);
-        let end = ui::hero_text(st, p, &self.hero, 96.0, 230.0 + hy, hero_w, hero_a, 88.0, 3);
+        let end = ui::hero_text(
+            st,
+            p,
+            &self.hero,
+            96.0,
+            230.0 + hy,
+            hero_w,
+            hero_a,
+            88.0,
+            3,
+            510.0 + hy,
+        );
         let by = end.max(500.0 + hy) + 26.0;
-        let by = by.min(560.0 + hy);
+        let by = by.min(530.0 + hy);
         p.push_alpha(hero_a);
         let w1 = ui::button(
             st,
@@ -396,16 +411,16 @@ impl HomeView {
             }
             let focused = self.grid.focus().row == grid_row;
             let title = self.rows[ri].merged.title.clone();
-            let top = (ry - 70.0).max(NAV_BOTTOM);
+            let top = (ry - 80.0).max(NAV_BOTTOM);
             p.push_clip(Rect::new(
                 0.0,
                 top,
                 lay.w,
-                (ry - 70.0 + ROW_PITCH + 60.0 - top).max(0.0),
+                (ry - 80.0 + ROW_PITCH + 70.0 - top).max(0.0),
             ));
             p.text(
                 96.0,
-                ry - 50.0,
+                ry - 66.0,
                 &title,
                 TextStyle::new(34.0, 700, crate::ui::txt(if focused { 1.0 } else { 0.72 }))
                     .width(1200.0)

@@ -62,6 +62,8 @@ fn keycode(name: &str) -> Option<u32> {
         "enter" => 28,
         "esc" => 1,
         "backspace" => 14,
+        "dot" => 52,
+        "colon" => 39,
         s if s.len() == 1 => {
             let c = s.chars().next()?;
             match c {
@@ -125,11 +127,20 @@ fn main() -> Result<()> {
             continue;
         }
         let code = keycode(a).with_context(|| format!("unknown key {a}"))?;
+        let shifted = a == "colon";
+        if shifted {
+            kb.modifiers(1, 0, 0, 0);
+            queue.roundtrip(&mut state)?;
+        }
         kb.key(t(&start), code, 1);
         queue.roundtrip(&mut state)?;
         std::thread::sleep(Duration::from_millis(40));
         kb.key(t(&start), code, 0);
         queue.roundtrip(&mut state)?;
+        if shifted {
+            kb.modifiers(0, 0, 0, 0);
+            queue.roundtrip(&mut state)?;
+        }
         std::thread::sleep(gap);
     }
     queue.roundtrip(&mut state)?;
