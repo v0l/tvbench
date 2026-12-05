@@ -56,6 +56,10 @@ No provider call runs on the UI thread. `jobs::Job` runs a closure on a worker t
 
 A still taken in the first half second after a screen opens shows the backdrop texture part way through its 0.28 s fade, so it looks darker and flatter. That, not the quality level, made an earlier high quality Home still look darker than the low one. Captures wait for the load and for 24 frames. `tests/quality_parity.rs` checks that high and low render the same brightness once settled.
 
+## First boot setup
+
+Setup is a set of screens inside the launcher, not a second program. The state machine lives in `tv_core::setup` (no GPU, unit tested): every slow step is an `Action` with an id, a `Runner` executes it on a thread against the `Network` and `ServerApi` traits, and a reply whose id is no longer pending is ignored, which is how late answers after Back are dropped. `view_setup.rs` paints it with the same Inter text, glass panels, focus spring and screen tween as the other views, and `osk.rs` is the key painter shared with search. Discovery and Quick Connect are in `tv-providers` (`discovery.rs`, `jellyfin_setup.rs`). On success `setup::store` writes the Jellyfin entry to `providers.toml` and the token to the credentials file, and the app reloads its registry and opens Home. Later boots find the entry and skip setup. Privacy is in `docs/privacy.md`.
+
 ## Not Pi numbers
 
 All frame times quoted from this repository come from software rendering on a desktop CPU and say nothing about a Pi 5.
