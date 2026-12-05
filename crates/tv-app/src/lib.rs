@@ -1,5 +1,6 @@
 pub mod app;
 pub mod art;
+pub mod clipboard;
 pub mod config;
 pub mod data;
 pub mod home_load;

@@ -18,6 +18,8 @@ use crate::view_search::SearchView;
 use crate::view_settings::{Settings, SettingsView};
 use crate::view_setup::SetupView;
 
+mod pointer_input;
+
 pub struct Env {
     pub data: Data,
     pub settings: Settings,
@@ -60,6 +62,13 @@ pub struct App {
     ok_frames: u32,
     pub effective_quality: Quality,
     pub quit: bool,
+    input: tv_core::input::Input,
+    clipboard: Box<dyn crate::clipboard::Clipboard>,
+    hint_age: f32,
+    scroll_age: f32,
+    rehover: f32,
+    drag_field: bool,
+    fullscreen_toggle: bool,
 }
 
 impl App {
@@ -169,7 +178,18 @@ impl App {
             ok_frames: 0,
             effective_quality: Quality::from_env().unwrap_or(Quality::High),
             quit: false,
+            input: tv_core::input::Input::new(std::env::var("TVBENCH_KIOSK").is_ok()),
+            clipboard: Box::new(crate::clipboard::MemoryClipboard::default()),
+            hint_age: 99.0,
+            scroll_age: 99.0,
+            rehover: 0.0,
+            drag_field: false,
+            fullscreen_toggle: false,
         }
+    }
+
+    pub fn use_system_clipboard(&mut self) {
+        self.clipboard = Box::new(crate::clipboard::SystemClipboard::default());
     }
 
     pub fn saver_active(&self) -> bool {
@@ -461,6 +481,7 @@ impl App {
     }
 
     pub fn step(&mut self, dt: f32) {
+        self.input_tick(dt);
         if let Some(s) = &mut self.setup {
             s.step(dt, &self.env);
             if s.is_complete(self.env.settings.reduced) {
@@ -554,6 +575,10 @@ impl App {
         st.r.quality = self.quality();
         st.reduced = self.env.settings.reduced;
         ui::set_high_contrast(self.env.settings.high_contrast);
+        ui::set_pointer_mode(matches!(
+            self.input.device(),
+            tv_core::input::Device::Pointer | tv_core::input::Device::Touch
+        ));
         st.begin_frame(self.last_dt);
         st.wall = (self.wall_clock)();
         let mut p = Painter::new(w, h);
@@ -604,6 +629,9 @@ impl App {
             p.fill(rect, 36.0, INK.alpha(0.88 * a));
             p.ring(rect, 36.0, 1.5, paper(0.2 * a));
             p.text(rect.x + 40.0, rect.y + 17.0, &t.text, style.width(tw + 4.0));
+        }
+        if self.saver.is_none() {
+            self.paint_input_overlays(st, &mut p, &lay);
         }
         if m > 0.0 {
             p.pop_transform();
