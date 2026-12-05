@@ -8,6 +8,7 @@ use tv_render::{Painter, TextAlign, TextStyle};
 use crate::app::Env;
 use crate::data::{HomeRow, RowState};
 use crate::layout::Layout;
+use crate::pointer::{Hits, Indicator, Pointable};
 use crate::stage::Stage;
 use crate::ui::{self, Backdrop, FocusAnim, INK, TABS, paper};
 
@@ -50,6 +51,7 @@ pub struct HomeView {
     base: f32,
     hero_dy: f32,
     fit_rows: usize,
+    hits: Hits,
 }
 
 fn wide_row(r: &HomeRow) -> bool {
@@ -121,6 +123,7 @@ impl HomeView {
             base: 700.0,
             hero_dy: 0.0,
             fit_rows: 1,
+            hits: Hits::default(),
         };
         v.anim.sync(&v.grid, true);
         v.retarget(true, false);
@@ -227,15 +230,7 @@ impl HomeView {
         let a = self.grid.press(key);
         match a {
             Action::Moved => {
-                let f = self.grid.focus();
-                if f != before {
-                    self.anim.moved_to(f);
-                    self.anim.sync(&self.grid, false);
-                }
-                if let Some(it) = self.item_at(f.row, f.col) {
-                    self.hero = it.clone();
-                }
-                self.retarget(false, env.settings.reduced);
+                self.after_move(before, env);
                 Outcome::None
             }
             Action::Select => self.select(env),
@@ -243,6 +238,126 @@ impl HomeView {
             Action::LongSelect | Action::Blocked(_) => Outcome::None,
         }
     }
+
+    fn after_move(&mut self, before: tv_core::focus::Focus, env: &Env) {
+        let f = self.grid.focus();
+        if f != before {
+            self.anim.moved_to(f);
+            self.anim.sync(&self.grid, false);
+        }
+        if let Some(it) = self.item_at(f.row, f.col) {
+            self.hero = it.clone();
+        }
+        self.retarget(false, env.settings.reduced);
+    }
+
+    fn row_max_x(&self, row: usize) -> f32 {
+        let (_, _, pitch) = self.pitch(row);
+        let len = self.grid.rows()[row].len as f32;
+        (len * pitch - 24.0 - (self.view_w - 192.0)).max(0.0)
+    }
+
+    fn max_y(&self) -> f32 {
+        self.rows.len().saturating_sub(self.fit_rows) as f32 * ROW_PITCH
+    }
+}
+
+impl Pointable for HomeView {
+    fn hits(&self) -> &Hits {
+        &self.hits
+    }
+
+    fn focus_at(&mut self, row: usize, col: usize, _env: &mut Env) -> bool {
+        let before = self.grid.focus();
+        if !self.grid.focus_at(row, col) {
+            return false;
+        }
+        self.anim.moved_to(self.grid.focus());
+        self.anim.sync(&self.grid, false);
+        let f = self.grid.focus();
+        if f != before
+            && let Some(it) = self.item_at(f.row, f.col)
+        {
+            self.hero = it.clone();
+        }
+        true
+    }
+
+    fn nav(&mut self, n: tv_core::focus::Nav, env: &mut Env) -> bool {
+        let before = self.grid.focus();
+        let moved = self.grid.navigate(n);
+        if moved {
+            self.after_move(before, env);
+        }
+        moved
+    }
+
+    fn key(&mut self, key: Key, env: &mut Env) -> Outcome {
+        self.press(key, env)
+    }
+
+    fn scroll(&mut self, at: (f32, f32), dx: f32, dy: f32, direct: bool, env: &mut Env) -> bool {
+        let dur = if direct || env.settings.reduced {
+            0.0
+        } else {
+            0.12
+        };
+        if dx.abs() > dy.abs() {
+            let Some(row) = self.hits.row_at(at.1).filter(|r| *r >= self.first_row) else {
+                return false;
+            };
+            let to = (self.xscroll[row].target() + dx).clamp(0.0, self.row_max_x(row));
+            if to == self.xscroll[row].target() {
+                return false;
+            }
+            self.xscroll[row].retarget(to, dur, curve::SCROLL);
+            return true;
+        }
+        let to = (self.yscroll.target() + dy).clamp(0.0, self.max_y());
+        if to == self.yscroll.target() {
+            return false;
+        }
+        self.yscroll.retarget(to, dur, curve::SCROLL);
+        true
+    }
+
+    fn type_ahead(&mut self, c: char, env: &mut Env) -> bool {
+        let f = self.grid.focus();
+        if f.row < self.first_row {
+            return false;
+        }
+        let len = self.grid.rows()[f.row].len;
+        let starts = |s: &MediaItem| s.title.to_lowercase().starts_with(c);
+        let hit = (1..=len)
+            .map(|d| (f.col + d) % len)
+            .find(|col| self.item_at(f.row, *col).is_some_and(starts));
+        match hit {
+            Some(col) => {
+                let before = f;
+                self.grid.set_focus(f.row, col);
+                self.after_move(before, env);
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn indicator(&self, env: &Env) -> Option<Indicator> {
+        let max = self.max_y();
+        if max <= 0.0 {
+            return None;
+        }
+        let lay = env.layout;
+        let total = max + ROW_PITCH * self.fit_rows as f32;
+        Some(Indicator {
+            start: (self.yscroll.value() / total).clamp(0.0, 1.0),
+            size: (ROW_PITCH * self.fit_rows as f32 / total).clamp(0.05, 1.0),
+            track: Rect::new(lay.right() + 56.0, 220.0, 6.0, lay.h - 300.0),
+        })
+    }
+}
+
+impl HomeView {
 
     fn select(&mut self, env: &mut Env) -> Outcome {
         let f = self.grid.focus();
@@ -328,7 +443,11 @@ impl HomeView {
             180.0,
         );
 
-        ui::nav(st, p, &self.anim, Some(0), 1);
+        self.hits.begin();
+        let tabs = ui::nav(st, p, &self.anim, Some(0), 1);
+        for (i, r) in tabs.iter().enumerate() {
+            self.hits.item(*r, None, 0, i);
+        }
         ui::clock(p, &st.wall, &lay);
 
         if self.empty && self.loading {
@@ -390,7 +509,7 @@ impl HomeView {
             true,
             accent,
         );
-        ui::button(
+        let w2 = ui::button(
             st,
             p,
             "More info",
@@ -402,6 +521,11 @@ impl HomeView {
             accent,
         );
         p.pop_alpha();
+        if hero_a > 0.3 {
+            self.hits.item(Rect::new(96.0, by, w1, 88.0), None, 1, 0);
+            self.hits
+                .item(Rect::new(96.0 + w1 + 20.0, by, w2, 88.0), None, 1, 1);
+        }
 
         for ri in 0..self.rows.len() {
             let grid_row = ri + self.first_row;
@@ -440,6 +564,13 @@ impl HomeView {
                         }
                         let look = self.anim.look(grid_row, ci, reduced, drift);
                         ui::card(st, p, &b.item, Rect::new(x, ry, cw, ch), look);
+                        let clip = Rect::new(0.0, top, lay.w, ROW_PITCH);
+                        self.hits.item(
+                            Rect::new(x, ry, cw, ch + 40.0),
+                            Some(clip),
+                            grid_row,
+                            ci,
+                        );
                     }
                 }
                 RowState::Failed(e) => {

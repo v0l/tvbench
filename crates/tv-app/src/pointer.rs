@@ -131,7 +131,14 @@ pub trait Pointable {
     fn focus_at(&mut self, row: usize, col: usize, env: &mut Env) -> bool;
     fn nav(&mut self, n: Nav, env: &mut Env) -> bool;
     fn key(&mut self, key: Key, env: &mut Env) -> Outcome;
-    fn scroll(&mut self, _at: (f32, f32), _dx: f32, _dy: f32, _env: &mut Env) -> bool {
+    fn scroll(
+        &mut self,
+        _at: (f32, f32),
+        _dx: f32,
+        _dy: f32,
+        _direct: bool,
+        _env: &mut Env,
+    ) -> bool {
         false
     }
     fn type_ahead(&mut self, _c: char, _env: &mut Env) -> bool {
@@ -139,6 +146,9 @@ pub trait Pointable {
     }
     fn indicator(&self, _env: &Env) -> Option<Indicator> {
         None
+    }
+    fn wants_pointer(&self) -> bool {
+        true
     }
     fn field(&self) -> Option<&TextField> {
         None
