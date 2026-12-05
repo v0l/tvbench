@@ -46,6 +46,14 @@ pub struct Display {
     pub preedit: Option<(usize, usize)>,
 }
 
+impl Display {
+    pub fn boundaries(&self) -> Vec<usize> {
+        let mut v: Vec<usize> = self.text.grapheme_indices(true).map(|(i, _)| i).collect();
+        v.push(self.text.len());
+        v
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct TextField {
     text: String,

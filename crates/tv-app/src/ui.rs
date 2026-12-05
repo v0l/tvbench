@@ -16,6 +16,32 @@ pub const TABS: [&str; 6] = ["Search", "Home", "Movies", "Shows", "Library", "Se
 
 static HIGH_CONTRAST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+static POINTER_MODE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_pointer_mode(on: bool) {
+    POINTER_MODE.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn pointer_mode() -> bool {
+    POINTER_MODE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn pill_focus(p: &mut Painter, rect: Rect, radius: f32, f: f32, rest: f32, glow: f32) -> f32 {
+    let f = f.clamp(0.0, 1.0);
+    if pointer_mode() {
+        p.fill(rect, radius, paper(rest + (0.2 - rest).max(0.0) * f));
+        if f > 0.02 {
+            p.ring(rect.inflate(1.0), radius + 1.0, 3.0, paper(0.92 * f));
+        }
+        return 0.0;
+    }
+    if f > 0.02 && glow > 0.0 {
+        p.glow(rect, radius, glow, paper(0.3 * f));
+    }
+    p.fill(rect, radius, paper(rest + (0.96 - rest) * f));
+    f
+}
+
 pub fn set_high_contrast(on: bool) {
     HIGH_CONTRAST.store(on, std::sync::atomic::Ordering::Relaxed);
 }
@@ -186,9 +212,9 @@ pub fn nav(
     anim: &FocusAnim,
     focus_row: Option<usize>,
     selected: usize,
-) {
+) -> Vec<Rect> {
     glass(p, Rect::new(96.0, 44.0, 1180.0, 88.0), 44.0, 0.15);
-    tab_bar(st, p, anim, focus_row, 110.0, 48.0, selected);
+    tab_bar(st, p, anim, focus_row, 110.0, 48.0, selected)
 }
 
 pub fn drift_for(t: f32, reduced: bool) -> (f32, f32) {
@@ -256,19 +282,33 @@ pub fn tab_bar(
     x: f32,
     y: f32,
     selected: usize,
-) {
+) -> Vec<Rect> {
     let pill_h = 80.0;
     let mut cx = x;
+    let mut rects = Vec::new();
     for (i, name) in TABS.iter().enumerate() {
         let style = TextStyle::new(30.0, 700, crate::ui::txt(0.86));
         let tw = st.r.measure_text(name, &style).width;
         let w = tw + 64.0;
         let rect = Rect::new(cx, y, w, pill_h);
+        rects.push(rect);
         let f = focus_row
             .map(|r| anim.amt(r, i))
             .unwrap_or(0.0)
             .clamp(0.0, 1.0);
         let ty = rect.y + (pill_h - 30.0 * 1.25) * 0.5;
+        if f > 0.02 && pointer_mode() {
+            p.fill(rect, pill_h * 0.5, paper(0.2 * f + 0.14 * (i == selected) as u8 as f32));
+            p.ring(rect, pill_h * 0.5, 3.0, paper(0.92 * f));
+            p.text(
+                rect.x + 32.0,
+                ty,
+                name,
+                TextStyle::new(30.0, 700, crate::ui::txt(1.0)).width(tw + 4.0),
+            );
+            cx += w + 12.0;
+            continue;
+        }
         if f > 0.02 {
             p.push_scale_about(rect.x + w * 0.5, rect.y + pill_h * 0.5, 1.0 + 0.08 * f);
             p.glow(rect, pill_h * 0.5, 36.0, paper(0.30 * f));
@@ -297,6 +337,7 @@ pub fn tab_bar(
         }
         cx += w + 12.0;
     }
+    rects
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -552,12 +593,16 @@ pub fn card(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rect, look:
             0.0,
             12.0 + 34.0 * fc,
         );
-        p.glow(
-            rect.inflate(6.0 * fc),
-            radius + 6.0,
-            50.0 + 50.0 * fc,
-            accent.alpha(0.75 * fc),
-        );
+        if pointer_mode() {
+            p.ring(rect.inflate(4.0), radius + 4.0, 4.0, paper(0.95 * fc));
+        } else {
+            p.glow(
+                rect.inflate(6.0 * fc),
+                radius + 6.0,
+                50.0 + 50.0 * fc,
+                accent.alpha(0.75 * fc),
+            );
+        }
     } else {
         p.shadow(rect, radius, 22.0, Color::BLACK.alpha(0.35), 0.0, 8.0);
     }

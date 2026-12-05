@@ -102,6 +102,7 @@ pub enum Event {
     Submit,
     Highlight(usize),
     FocusCell(usize, usize),
+    Nav(crate::focus::Nav),
     Tick(f32),
     Reply { id: u64, reply: Reply },
 }
@@ -237,6 +238,33 @@ impl Setup {
             Event::FocusCell(r, c) => {
                 if let Some(kb) = self.keyboard_mut() {
                     kb.focus_cell(r, c);
+                }
+                Vec::new()
+            }
+            Event::Nav(n) => {
+                if let Some(kb) = self.keyboard_mut() {
+                    kb.navigate(n);
+                    return Vec::new();
+                }
+                let rows = self.menu_rows();
+                if rows == 0 {
+                    return Vec::new();
+                }
+                let last = rows as i32 - 1;
+                let cur = self.selected() as i32;
+                let to = match n {
+                    crate::focus::Nav::Tab(true) => cur + 1,
+                    crate::focus::Nav::Tab(false) => cur - 1,
+                    crate::focus::Nav::Jump(crate::focus::Jump::First) => 0,
+                    crate::focus::Nav::Jump(crate::focus::Jump::Last) => last,
+                    crate::focus::Nav::Jump(crate::focus::Jump::PageDown) => cur + 3,
+                    crate::focus::Nav::Jump(crate::focus::Jump::PageUp) => cur - 3,
+                    crate::focus::Nav::Jump(crate::focus::Jump::RowStart) => 0,
+                    crate::focus::Nav::Jump(crate::focus::Jump::RowEnd) => last,
+                    crate::focus::Nav::Point(r, _) => r as i32,
+                };
+                if let Some(s) = self.selected_mut() {
+                    *s = to.clamp(0, last) as usize;
                 }
                 Vec::new()
             }

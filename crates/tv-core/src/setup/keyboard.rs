@@ -114,6 +114,10 @@ impl Keyboard {
         self.grid.focus_at(row, col)
     }
 
+    pub fn navigate(&mut self, n: crate::focus::Nav) -> bool {
+        self.grid.navigate(n)
+    }
+
     pub fn press(&mut self, key: Key) -> Outcome {
         match self.grid.press(key) {
             Action::Back => Outcome::Back,
