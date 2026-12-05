@@ -54,6 +54,7 @@ pub struct LuminaPlayer {
     ended: bool,
     announced_ready: bool,
     pending_start: u32,
+    last_frame_pts: Option<f64>,
     volume: u32,
     muted: bool,
 }
@@ -115,6 +116,7 @@ impl LuminaPlayer {
             ended: false,
             announced_ready: false,
             pending_start: 0,
+            last_frame_pts: None,
             volume: 100,
             muted: false,
         }
@@ -153,6 +155,10 @@ impl LuminaPlayer {
         tv_render::VideoLayer::draw(&self.layer(), pass, width, height);
     }
 
+    pub fn last_frame_pts(&self) -> f64 {
+        self.last_frame_pts.unwrap_or(0.0)
+    }
+
     pub fn pull_frame(&mut self) {
         let Some(core) = self.core.as_mut() else {
             return;
@@ -165,6 +171,7 @@ impl LuminaPlayer {
             }
         }
         if let Some(frame) = newest {
+            self.last_frame_pts = Some(frame.pts.as_secs_f64());
             let mut s = self.shared.lock().unwrap();
             let reuse = s.texture.take();
             match s
@@ -200,6 +207,7 @@ impl Player for LuminaPlayer {
         self.shared.lock().unwrap().texture = None;
         self.last_info = None;
         self.last_position_ms = -1;
+        self.last_frame_pts = None;
         self.last_duration_ms = -1;
         self.last_paused = None;
         self.last_buffering = -1;
@@ -234,6 +242,7 @@ impl Player for LuminaPlayer {
                 target = target.min((d.as_secs_f64() - 0.5).max(0.0));
             }
             core.seek(Duration::from_secs_f64(target));
+            self.last_frame_pts = None;
         }
     }
 
@@ -331,7 +340,9 @@ impl Player for LuminaPlayer {
         if let Some(meta) = core.metadata() {
             self.shared.lock().unwrap().pixel_aspect = meta.pixel_aspect_ratio;
         }
-        let pos = core.position().as_secs_f64();
+        let pos = self
+            .last_frame_pts
+            .unwrap_or_else(|| core.position().as_secs_f64());
         let pos_ms = (pos * 1000.0) as i64;
         if pos_ms != self.last_position_ms && (core.is_playing() || self.last_position_ms < 0) {
             self.last_position_ms = pos_ms;

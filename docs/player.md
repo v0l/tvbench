@@ -72,7 +72,7 @@ The default player is `LuminaPlayer`; `TVBENCH_PLAYER=mpv` selects the old proce
 `crates/tv-app/Cargo.toml` pins lumina-video-core by git and commit:
 
 ```toml
-lumina-video-core = { git = "https://github.com/lumina-video/lumina-video.git", rev = "5b0c1ea5bf9b4c6e47f54be5b8a0d6d9a48efc46" }
+lumina-video-core = { git = "https://github.com/lumina-video/lumina-video.git", rev = "e5995480ab25735478e07e847b82ef9974680f75" }
 ```
 
 That commit is the head of the local branch `tvbench-direct-texture` in the lumina-video checkout. The branch has not been pushed and pushing it is the user's step, not the agent's: until the user pushes it, a clone cannot fetch the pin and `cargo metadata` fails with a fetch error. Anyone who has the branch checked out locally builds through an override that is not committed:
