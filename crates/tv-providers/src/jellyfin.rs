@@ -625,6 +625,7 @@ impl Jellyfin {
         max_bitrate: u64,
         start_secs: u32,
         audio_index: Option<u32>,
+        source_id: &str,
     ) -> ProviderResult<Value> {
         let s = self.session()?;
         let mut query = vec![
@@ -637,6 +638,7 @@ impl Jellyfin {
             ("EnableTranscoding", "true".into()),
         ];
         if let Some(i) = audio_index {
+            query.push(("MediaSourceId", source_id.to_string()));
             query.push(("AudioStreamIndex", i.to_string()));
         }
         self.post_json(
@@ -831,11 +833,13 @@ impl Quality for Jellyfin {
             .next()
             .ok_or(ProviderError::NotFound)?;
         let probe = self.item_json(ctx, id, "MediaSources")?;
-        let audio_index = probe["MediaSources"]
-            .as_array()
-            .and_then(|a| a.first())
-            .and_then(|src| playable_audio_index(&src["MediaStreams"]));
-        let info = self.playback_info(ctx, id, max, start_secs, audio_index)?;
+        let first_source = probe["MediaSources"].as_array().and_then(|a| a.first());
+        let audio_index = first_source.and_then(|src| playable_audio_index(&src["MediaStreams"]));
+        let source_id = first_source
+            .and_then(|src| src["Id"].as_str())
+            .unwrap_or(&id.id)
+            .to_string();
+        let info = self.playback_info(ctx, id, max, start_secs, audio_index, &source_id)?;
         let src = info["MediaSources"]
             .as_array()
             .and_then(|a| a.first())

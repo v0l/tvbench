@@ -129,7 +129,10 @@ pub fn chip_label(chip: Chip, v: &View) -> String {
         }
         Chip::Audio => "Audio".into(),
         Chip::Subtitles => "Subtitles".into(),
-        Chip::Quality => "Quality".into(),
+        Chip::Quality => match v.session.stream_info.as_ref() {
+            Some(i) => format!("Quality, {}", stream_tag(i)),
+            None => "Quality".into(),
+        },
         Chip::Speed => format!("Speed {}", speed_text(v.speed)),
         Chip::Aspect => format!("Picture {}", v.aspect),
         Chip::Info => "Info".into(),
@@ -316,15 +319,15 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
         let f = focus_chip == Some(i);
         pill(p, *rect, f, accent, hc);
         let c = if f { INK } else { paper(0.95) };
-        let label = chip_short(*chip, v);
-        p.text(
-            rect.x + 6.0,
-            rect.y + (rect.h - 22.0 * 1.25) * 0.5,
-            &label,
-            TextStyle::new(22.0, 600, c)
-                .width(rect.w - 12.0)
-                .align(TextAlign::Center)
-                .lines(1),
+        crate::icons::paint_icon(
+            p,
+            *chip,
+            *rect,
+            v.session.phase == Phase::Paused,
+            v.muted,
+            &speed_text(v.speed),
+            &v.aspect.to_string(),
+            c,
         );
         if *chip == Chip::Volume && f {
             let track = Rect::new(rect.x + 14.0, rect.bottom() - 12.0, rect.w - 28.0, 4.0);

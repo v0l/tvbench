@@ -106,6 +106,11 @@ fn percentile(v: &mut [f64], p: f64) -> f64 {
 }
 
 fn run(gpu: &Arc<Gpu>, clip: &Clip, measure_secs: f64) -> String {
+    lumina_video_core::linux_video::set_audio_sink_channel_limit(
+        std::env::var("PLAYBENCH_SINK_CHANNELS")
+            .ok()
+            .and_then(|v| v.parse().ok()),
+    );
     lumina_video_core::linux_video::set_audio_sink(Some(
         &std::env::var("PLAYBENCH_SINK").unwrap_or_else(|_| "fakesink".into()),
     ));
