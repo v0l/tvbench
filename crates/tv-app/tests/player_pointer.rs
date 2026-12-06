@@ -151,6 +151,105 @@ fn pressing_and_dragging_the_seek_bar_scrubs_and_release_seeks() {
 }
 
 #[test]
+fn a_drag_over_many_frames_commits_the_seek_where_the_button_was_released() {
+    let (mut app, mut st) = setup(PlayerState::Bar);
+    let seek = app.player_hits.seek.expect("seek bar painted");
+    let y = seek.y + seek.h * 0.5;
+    let at = |f: f32| Point {
+        x: seek.x + seek.w * f,
+        y,
+    };
+    app.input(Event::PointerMoved(at(0.2)));
+    frames(&mut app, &mut st, 1);
+    app.input(Event::PointerButton {
+        button: Button::Left,
+        down: true,
+    });
+    frames(&mut app, &mut st, 1);
+    for step in 1..=8 {
+        app.input(Event::PointerMoved(at(0.2 + 0.05 * step as f32)));
+        frames(&mut app, &mut st, 2);
+    }
+    assert!(
+        app.controls.overlay.scrub.is_some(),
+        "scrub was dropped mid drag"
+    );
+    frames(&mut app, &mut st, 20);
+    assert!(
+        app.controls.overlay.scrub.is_some(),
+        "scrub timed out while the button was held"
+    );
+    assert!(
+        !actions(&app).iter().any(|a| a.starts_with("seek_to")),
+        "seeked before release"
+    );
+    app.input(Event::PointerButton {
+        button: Button::Left,
+        down: false,
+    });
+    frames(&mut app, &mut st, 3);
+    let seeks: Vec<_> = actions(&app)
+        .into_iter()
+        .filter(|a| a.starts_with("seek_to"))
+        .collect();
+    assert_eq!(seeks.len(), 1, "{seeks:?}");
+    let duration = app.playback.session.as_ref().unwrap().duration;
+    let target: f64 = seeks[0].trim_start_matches("seek_to ").parse().unwrap();
+    assert!(
+        (target - duration * 0.6).abs() < duration * 0.02,
+        "seeked to {target} of {duration}, dropped at 60 percent"
+    );
+    assert!(app.controls.overlay.scrub.is_none());
+}
+
+#[test]
+fn a_press_right_after_the_move_that_reveals_the_bar_still_starts_a_scrub() {
+    let (probe, _st) = setup(PlayerState::Bar);
+    let seek = probe.player_hits.seek.expect("seek bar painted");
+    let y = seek.y + seek.h * 0.5;
+    let (mut app, mut st) = setup(PlayerState::Bar);
+    app.input(Event::PointerMoved(Point {
+        x: seek.x + seek.w * 0.2,
+        y,
+    }));
+    app.input(Event::PointerButton {
+        button: Button::Left,
+        down: true,
+    });
+    frames(&mut app, &mut st, 2);
+    for step in 1..=8 {
+        app.input(Event::PointerMoved(Point {
+            x: seek.x + seek.w * (0.2 + 0.05 * step as f32),
+            y,
+        }));
+        frames(&mut app, &mut st, 2);
+    }
+    for _ in 0..80 {
+        frames(&mut app, &mut st, 10);
+    }
+    assert!(
+        app.controls.overlay.visible(),
+        "the bar hid while the button was held"
+    );
+    app.input(Event::PointerButton {
+        button: Button::Left,
+        down: false,
+    });
+    frames(&mut app, &mut st, 3);
+    let seeks: Vec<_> = actions(&app)
+        .into_iter()
+        .filter(|a| a.starts_with("seek_to"))
+        .collect();
+    assert_eq!(seeks.len(), 1, "{seeks:?}");
+    let duration = app.playback.session.as_ref().unwrap().duration;
+    let target: f64 = seeks[0].trim_start_matches("seek_to ").parse().unwrap();
+    assert!(
+        (target - duration * 0.6).abs() < duration * 0.02,
+        "{target}"
+    );
+}
+
+#[test]
 fn a_touch_tap_on_the_seek_bar_seeks() {
     let (mut app, mut st) = setup(PlayerState::Bar);
     let seek = app.player_hits.seek.expect("seek bar painted");

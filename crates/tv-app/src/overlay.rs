@@ -179,7 +179,7 @@ impl Overlay {
     }
 
     pub fn step(&mut self, dt: f32, paused: bool) {
-        if matches!(self.focus, Focus::Menu(..)) || paused {
+        if matches!(self.focus, Focus::Menu(..)) || paused || self.scrub.is_some() {
             self.idle = 0.0;
             return;
         }
