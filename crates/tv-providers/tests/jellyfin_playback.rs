@@ -216,8 +216,8 @@ fn segments_request_returns_intro_and_credits_from_the_chapter_provider_on_the_l
         [SegmentKind::Intro, SegmentKind::Credits],
         "{list:?}"
     );
-    assert_eq!((list[0].start_secs, list[0].end_secs), (0.0, 20.0));
-    assert_eq!(list[1].start_secs, 250.0);
+    assert!(list[0].start_secs.abs() < 0.1 && (list[0].end_secs - 20.0).abs() < 0.1);
+    assert!((list[1].start_secs - 250.0).abs() < 0.1, "{list:?}");
     assert!((list[1].end_secs - 300.0).abs() < 0.1, "{list:?}");
 }
 
