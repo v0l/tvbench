@@ -1,0 +1,43 @@
+shot home 12
+keys up up
+keys wait:700 right enter
+sleep 6
+keys wait:600 right
+sleep 1
+keys wait:600 enter
+sleep 6
+keys enter
+waitplayer 'Test Pattern.*phase=Playing flow=Smooth focus=Hidden' 120
+sleep 3
+shot playing_no_cursor 1
+mouse move 900 300 wait 300 move 940 320
+sleep 2
+shot pointer_shows_bar 1
+echo "bar shown: $(lastplayer | cut -c1-120)"
+mouse move 400 736 wait 800 move 402 736 wait 600 down wait 600 move 700 736 wait 600 move 900 736 wait 600 move 1132 736 wait 600 up
+sleep 5
+shot drag_released_at_60_percent 1
+echo "after drag to 60 percent of 300 s: $(lastplayer | cut -c1-120)"
+sleep 6
+shot six_seconds_later 1
+echo "six seconds later: $(lastplayer | cut -c1-120)"
+mouse move 593 869 wait 400 click
+sleep 3
+shot click_pause_chip 1
+echo "after pause chip: $(lastplayer | cut -c1-120)"
+mouse move 400 736 wait 400 down wait 600 move 900 736 wait 600 move 1615 736 wait 600 up
+sleep 4
+shot paused_drag_to_88_percent 1
+echo "after paused drag to 88 percent: $(lastplayer | cut -c1-120)"
+mouse move 593 869 wait 400 click
+sleep 4
+shot click_play_chip 1
+echo "after play chip: $(lastplayer | cut -c1-120)"
+mouse move 960 300 wait 400 click
+sleep 3
+shot click_video_pauses 1
+echo "after video click: $(lastplayer | cut -c1-120)"
+mouse click right
+sleep 8
+shot right_click_goes_back 1
+echo "SERVER movie after exit: $(server_state $MOVIE)"

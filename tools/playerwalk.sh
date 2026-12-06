@@ -29,6 +29,7 @@ app_pid=$!
 n=0
 shot() { n=$((n+1)); sleep "${2:-1}"; f="$OUT/$(printf '%02d' $n)_${1}_${TAG}.png"; $E WAYLAND_DISPLAY=wayland-1 grim -t ppm "$rt/s.ppm" 2>>"$rt/grim.log" && python3 -c "import sys;from PIL import Image;Image.open(sys.argv[1]).save(sys.argv[2])" "$rt/s.ppm" "$f"; echo "shot $n $1: picture=$(pic_time "$f" 2>/dev/null) | $(lastplayer | cut -c1-175)"; }
 keys() { $E WAYLAND_DISPLAY=wayland-1 "$TARGET/vkbd" "$@" >>"$rt/vkbd.log" 2>&1; }
+mouse() { env -i XDG_RUNTIME_DIR=$rt WAYLAND_DISPLAY=wayland-1 PATH=$PATH "$HOME/.agents/bin/hsway-input" --size "${W}x${H}" "$@" >>"$rt/mouse.log" 2>&1; }
 lastplayer() { grep '^player ' "$rt/app.log" | tail -n 1; }
 curfocus() { lastplayer | sed -n 's/.*focus=\([A-Za-z]*([A-Za-z0-9, ]*)\|[A-Za-z]*\) .*/\1/p'; }
 field() { lastplayer | sed -n "s/.* $1=\([^ ]*\).*/\1/p"; }
@@ -60,6 +61,7 @@ PY
 }
 . "${WALK_STEPS:?}"
 cp "$rt/app.log" "$OUT/app_${TAG}.log" 2>/dev/null
+cp "$rt/mouse.log" "$OUT/mouse_${TAG}.log" 2>/dev/null
 kill $app_pid 2>/dev/null
 kill $sway_pid 2>/dev/null
 rm -rf "$rt" "$cfg"

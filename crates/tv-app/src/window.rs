@@ -141,8 +141,16 @@ impl ApplicationHandler for Shell {
             WindowEvent::CursorMoved { position, .. } => {
                 self.app.input(Event::PointerMoved(point(position)));
             }
-            WindowEvent::CursorLeft { .. } => self.app.input(Event::PointerLeft),
+            WindowEvent::CursorLeft { .. } => {
+                if std::env::var("TVBENCH_TRACE").is_ok() {
+                    eprintln!("cursor left");
+                }
+                self.app.input(Event::PointerLeft)
+            }
             WindowEvent::MouseInput { state, button, .. } => {
+                if std::env::var("TVBENCH_TRACE").is_ok() {
+                    eprintln!("mouse {button:?} {state:?}");
+                }
                 let b = match button {
                     MouseButton::Left => Button::Left,
                     MouseButton::Right => Button::Right,
