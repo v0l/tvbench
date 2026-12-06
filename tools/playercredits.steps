@@ -13,18 +13,23 @@ waitplayer 'Walk Feature.*phase=Playing flow=Smooth focus=Hidden' 120
 sleep 2
 bar
 open_menu 10
-shot chapters_menu 1
 menu_item 2
 go 'pos=(5[0-9][0-9]) ' enter
-sleep 2
+sleep 3
+echo "after the chapter jump to Credits: $(lastplayer | cut -c1-200)"
 bar
 go 'skipf=true' down
 shot skip_credits_card_focused 1
-echo "credits card: $(lastplayer | cut -c1-200)"
+echo "credits card focused: $(lastplayer | cut -c1-200)"
 keys wait:300 enter
-sleep 4
+sleep 3
 shot after_skip_credits 1
 echo "after skip credits: $(lastplayer | cut -c1-200)"
 sleep 6
-shot movie_over 1
-echo "SERVER movie after skipping credits: $(server_state $MOVIE)"
+shot after_the_end 1
+echo "after the end: $(lastplayer | cut -c1-200)"
+keys wait:400 esc
+sleep 2
+keys wait:400 esc
+sleep 6
+echo "SERVER movie after skipping credits and backing out: $(server_state $MOVIE)"
