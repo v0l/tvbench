@@ -8,11 +8,18 @@ use crate::playback::{Flow, Phase, Session};
 use crate::stage::Stage;
 use crate::ui::{INK, glass, paper, txt};
 
-pub const BAR_PAD: f32 = 40.0;
-pub const CHIP_H: f32 = 72.0;
-pub const CHIP_GAP: f32 = 14.0;
+pub const BAR_PAD: f32 = 28.0;
+pub const BAR_VPAD: f32 = 18.0;
+pub const CHIP_H: f32 = 56.0;
+pub const CHIP_W: f32 = 88.0;
+pub const CHIP_GAP: f32 = 10.0;
 pub const ROW_PITCH: f32 = CHIP_H + CHIP_GAP;
-pub const SEEK_H: f32 = 12.0;
+pub const TITLE_H: f32 = 36.0;
+pub const SEEK_ROW_H: f32 = 30.0;
+pub const SEEK_H: f32 = 10.0;
+pub const TIME_W: f32 = 104.0;
+pub const BAR_H: f32 = BAR_VPAD * 2.0 + TITLE_H + 6.0 + SEEK_ROW_H + 10.0 + CHIP_H;
+pub const LEFT_CHIPS: usize = 5;
 pub const MENU_ROW_H: f32 = 76.0;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -68,6 +75,35 @@ pub fn clock(secs: f64) -> String {
         format!("{}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60)
     } else {
         format!("{}:{:02}", s / 60, s % 60)
+    }
+}
+
+pub fn chip_short(chip: Chip, v: &View) -> String {
+    match chip {
+        Chip::PlayPause => {
+            if v.session.phase == Phase::Paused {
+                "Play".into()
+            } else {
+                "Pause".into()
+            }
+        }
+        Chip::Previous => "Prev".into(),
+        Chip::Next => "Next".into(),
+        Chip::Back10 => "-10".into(),
+        Chip::Forward30 => "+30".into(),
+        Chip::Volume => {
+            if v.muted {
+                "Mute".into()
+            } else {
+                "Vol".into()
+            }
+        }
+        Chip::Audio => "Audio".into(),
+        Chip::Subtitles => "Subs".into(),
+        Chip::Quality => "Qual".into(),
+        Chip::Speed => speed_text(v.speed),
+        Chip::Aspect => v.aspect.to_string(),
+        Chip::Info => "Info".into(),
     }
 }
 
@@ -166,27 +202,33 @@ pub struct Placed {
 }
 
 pub fn place(st: &mut Stage, v: &View, lay: &Layout) -> Placed {
+    let _ = st;
     let col_w = lay.col_w();
     let x = lay.col_x();
     let inner = col_w - BAR_PAD * 2.0;
-    let label = |c: Chip, st: &mut Stage| {
-        let style = TextStyle::new(28.0, 600, INK);
-        st.r.measure_text(&chip_label(c, v), &style).width + 56.0
-    };
-    let widths: Vec<f32> = v.chips.iter().map(|c| label(*c, st)).collect();
-    let (slots, rows) = overlay::flow(&widths, inner, CHIP_GAP, ROW_PITCH);
-    let chips_h = rows as f32 * ROW_PITCH - CHIP_GAP;
-    let title_h = 150.0;
-    let seek_h = 140.0;
-    let bar_h = BAR_PAD + title_h + seek_h + chips_h + BAR_PAD;
-    let bottom = lay.h - 48.0 - ((lay.full.h - lay.h) * 0.0);
+    let bar_h = BAR_H;
+    let bottom = lay.h - 48.0;
     let bar = Rect::new(x, bottom - bar_h, col_w, bar_h);
-    let chips_y = bar.bottom() - BAR_PAD - chips_h;
+    let chips_y = bar.bottom() - BAR_VPAD - CHIP_H;
+    let n = v.chips.len();
+    let left_n = n.min(LEFT_CHIPS);
     let mut out = Vec::new();
-    for (c, s) in v.chips.iter().zip(&slots) {
-        out.push((*c, Rect::new(x + BAR_PAD + s.x, chips_y + s.y, s.w, CHIP_H)));
+    for (i, c) in v.chips.iter().enumerate() {
+        let cx = if i < left_n {
+            x + BAR_PAD + i as f32 * (CHIP_W + CHIP_GAP)
+        } else {
+            let from_right = n - i;
+            x + col_w - BAR_PAD - from_right as f32 * CHIP_W - (from_right - 1) as f32 * CHIP_GAP
+        };
+        out.push((*c, Rect::new(cx, chips_y, CHIP_W, CHIP_H)));
     }
-    let seek = Rect::new(x + BAR_PAD, bar.y + BAR_PAD + title_h + 36.0, inner, SEEK_H);
+    let seek_y = bar.y + BAR_VPAD + TITLE_H + 6.0 + (SEEK_ROW_H - SEEK_H) * 0.5;
+    let seek = Rect::new(
+        x + BAR_PAD + TIME_W + 12.0,
+        seek_y,
+        (inner - (TIME_W + 12.0) * 2.0).max(40.0),
+        SEEK_H,
+    );
     Placed {
         chips: out,
         bar,
@@ -258,7 +300,13 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
 
     let x = placed.bar.x + BAR_PAD;
     let inner = placed.bar.w - BAR_PAD * 2.0;
-    paint_title(st, p, v, x, placed.bar.y + BAR_PAD, inner);
+    let caption = match v.overlay.focus {
+        Focus::Bar(i) if !v.overlay.skip_focused && !v.overlay.card_focused => {
+            placed.chips.get(i).map(|(c, _)| chip_label(*c, v))
+        }
+        _ => None,
+    };
+    paint_title(st, p, v, x, placed.bar.y + BAR_VPAD, inner, caption);
     paint_seek(st, p, v, &placed, accent);
     let focus_chip = match v.overlay.focus {
         Focus::Bar(i) if !v.overlay.skip_focused && !v.overlay.card_focused => Some(i),
@@ -268,13 +316,22 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
         let f = focus_chip == Some(i);
         pill(p, *rect, f, accent, hc);
         let c = if f { INK } else { paper(0.95) };
-        let label = chip_label(*chip, v);
+        let label = chip_short(*chip, v);
         p.text(
-            rect.x + 28.0,
-            rect.y + (rect.h - 28.0 * 1.25) * 0.5,
+            rect.x + 6.0,
+            rect.y + (rect.h - 22.0 * 1.25) * 0.5,
             &label,
-            TextStyle::new(28.0, 600, c).width(rect.w - 56.0).lines(1),
+            TextStyle::new(22.0, 600, c)
+                .width(rect.w - 12.0)
+                .align(TextAlign::Center)
+                .lines(1),
         );
+        if *chip == Chip::Volume && f {
+            let track = Rect::new(rect.x + 14.0, rect.bottom() - 12.0, rect.w - 28.0, 4.0);
+            p.fill(track, 2.0, INK.alpha(0.2));
+            let level = if v.muted { 0.0 } else { v.volume as f32 / 100.0 };
+            p.fill(Rect::new(track.x, track.y, track.w * level, 4.0), 2.0, INK);
+        }
     }
     p.pop_alpha();
 
@@ -289,38 +346,34 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
     hits
 }
 
-fn paint_title(st: &mut Stage, p: &mut Painter, v: &View, x: f32, y: f32, w: f32) {
+fn paint_title(
+    st: &mut Stage,
+    p: &mut Painter,
+    v: &View,
+    x: f32,
+    y: f32,
+    w: f32,
+    caption: Option<String>,
+) {
     let s = v.session;
-    let clock_w = 260.0;
-    let title_w = (w - clock_w - 24.0).max(200.0);
-    let title_style = TextStyle::new(44.0, 700, txt(1.0)).width(title_w).lines(1);
-    p.text(x, y, &s.title, title_style);
-    if let Some(line) = v.episode_line {
+    let side_w = 300.0;
+    let title_w = (w - side_w - 24.0).max(200.0);
+    p.text(
+        x,
+        y,
+        &s.title,
+        TextStyle::new(32.0, 700, txt(1.0)).width(title_w).lines(1),
+    );
+    let side = caption.or_else(|| v.end_clock.map(|e| format!("Ends {e}")));
+    if let Some(text) = side {
         p.text(
-            x,
-            y + 62.0,
-            line,
-            TextStyle::new(28.0, 500, txt(0.7)).width(title_w).lines(1),
-        );
-    }
-    if let Some(end) = v.end_clock {
-        p.text(
-            x + w - clock_w,
+            x + w - side_w,
             y + 4.0,
-            &format!("Ends {end}"),
-            TextStyle::new(28.0, 500, txt(0.7))
-                .width(clock_w)
+            &text,
+            TextStyle::new(26.0, 500, txt(0.75))
+                .width(side_w)
                 .align(TextAlign::Right)
                 .lines(1),
-        );
-    }
-    if let Some(info) = s.stream_info.as_ref().filter(|_| v.overlay.scrub.is_none()) {
-        let tag = stream_tag(info);
-        p.text(
-            x,
-            y + 102.0,
-            &tag,
-            TextStyle::new(24.0, 400, txt(0.55)).width(title_w).lines(1),
         );
     }
     let _ = st;
@@ -389,36 +442,25 @@ fn paint_seek(st: &mut Stage, p: &mut Painter, v: &View, placed: &Placed, accent
     }
     p.fill(knob, kr, paper(1.0));
 
-    let times_y = seek.y + 34.0;
+    let times_y = seek.y + SEEK_H * 0.5 - 28.0 * 1.25 * 0.5;
     let left = clock(shown);
     let remaining = format!("-{}", clock((dur - shown).max(0.0)));
     p.text(
-        seek.x,
+        seek.x - TIME_W - 12.0,
         times_y,
         &left,
-        TextStyle::new(28.0, 600, txt(0.9)).width(220.0).lines(1),
+        TextStyle::new(26.0, 600, txt(0.9)).width(TIME_W).lines(1),
     );
     p.text(
-        seek.x + seek.w - 260.0,
+        seek.x + seek.w + 12.0,
         times_y,
         &remaining,
-        TextStyle::new(28.0, 600, txt(0.7))
-            .width(260.0)
+        TextStyle::new(26.0, 600, txt(0.7))
+            .width(TIME_W)
             .align(TextAlign::Right)
             .lines(1),
     );
-    if let Some(name) = chapter_name(s, shown) {
-        let w = (seek.w - 560.0).max(160.0);
-        p.text(
-            seek.x + 280.0,
-            times_y,
-            &name,
-            TextStyle::new(26.0, 500, txt(0.65))
-                .width(w)
-                .align(TextAlign::Center)
-                .lines(1),
-        );
-    }
+    let _ = chapter_name;
     if v.overlay.scrub.is_some() {
         paint_bubble(st, p, v, seek, placed.bar, knob_x, shown);
     }
