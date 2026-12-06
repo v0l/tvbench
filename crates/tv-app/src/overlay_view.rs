@@ -319,20 +319,27 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
         let f = focus_chip == Some(i);
         pill(p, *rect, f, accent, hc);
         let c = if f { INK } else { paper(0.95) };
+        let speed = speed_text(v.speed);
         crate::icons::paint_icon(
             p,
             *chip,
             *rect,
-            v.session.phase == Phase::Paused,
-            v.muted,
-            &speed_text(v.speed),
-            &v.aspect.to_string(),
+            &crate::icons::IconState {
+                paused: v.session.phase == Phase::Paused,
+                muted: v.muted,
+                speed: &speed,
+                aspect: v.aspect,
+            },
             c,
         );
         if *chip == Chip::Volume && f {
             let track = Rect::new(rect.x + 14.0, rect.bottom() - 12.0, rect.w - 28.0, 4.0);
             p.fill(track, 2.0, INK.alpha(0.2));
-            let level = if v.muted { 0.0 } else { v.volume as f32 / 100.0 };
+            let level = if v.muted {
+                0.0
+            } else {
+                v.volume as f32 / 100.0
+            };
             p.fill(Rect::new(track.x, track.y, track.w * level, 4.0), 2.0, INK);
         }
     }

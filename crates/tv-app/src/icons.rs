@@ -43,16 +43,20 @@ fn label(p: &mut Painter, rect: Rect, text: &str, size: f32, color: Color) {
     );
 }
 
-pub fn paint_icon(
-    p: &mut Painter,
-    chip: Chip,
-    rect: Rect,
-    paused: bool,
-    muted: bool,
-    speed: &str,
-    aspect: &str,
-    color: Color,
-) {
+pub struct IconState<'a> {
+    pub paused: bool,
+    pub muted: bool,
+    pub speed: &'a str,
+    pub aspect: &'a str,
+}
+
+pub fn paint_icon(p: &mut Painter, chip: Chip, rect: Rect, state: &IconState, color: Color) {
+    let IconState {
+        paused,
+        muted,
+        speed,
+        aspect,
+    } = *state;
     let (cx, cy) = rect.center();
     match chip {
         Chip::PlayPause => {
@@ -73,10 +77,22 @@ pub fn paint_icon(
         }
         Chip::Back10 => {
             wedge(p, cx - 26.0, cy, 14.0, 18.0, Dir::Left, color);
-            label(p, Rect::new(cx - 10.0, rect.y, 36.0, rect.h), "10", 22.0, color);
+            label(
+                p,
+                Rect::new(cx - 10.0, rect.y, 36.0, rect.h),
+                "10",
+                22.0,
+                color,
+            );
         }
         Chip::Forward30 => {
-            label(p, Rect::new(cx - 26.0, rect.y, 36.0, rect.h), "30", 22.0, color);
+            label(
+                p,
+                Rect::new(cx - 26.0, rect.y, 36.0, rect.h),
+                "30",
+                22.0,
+                color,
+            );
             wedge(p, cx + 12.0, cy, 14.0, 18.0, Dir::Right, color);
         }
         Chip::Volume => {
@@ -115,8 +131,19 @@ pub fn paint_icon(
             p.fill(inner, 2.0, color);
         }
         Chip::Info => {
-            p.ring(Rect::new(cx - 15.0, cy - 15.0, 30.0, 30.0), 15.0, 2.5, color);
-            label(p, Rect::new(cx - 15.0, cy - 15.0, 30.0, 30.0), "i", 22.0, color);
+            p.ring(
+                Rect::new(cx - 15.0, cy - 15.0, 30.0, 30.0),
+                15.0,
+                2.5,
+                color,
+            );
+            label(
+                p,
+                Rect::new(cx - 15.0, cy - 15.0, 30.0, 30.0),
+                "i",
+                22.0,
+                color,
+            );
         }
     }
 }

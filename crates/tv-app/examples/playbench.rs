@@ -44,7 +44,10 @@ fn make_clip(dir: &Path, codec: &str, width: u32, height: u32, channels: u32) ->
                 "sine=frequency=440:duration=10,aformat=channel_layouts={layout}"
             ))
             .args(&video)
-            .args(["-g", &std::env::var("PLAYBENCH_GOP").unwrap_or_else(|_| "48".into())])
+            .args([
+                "-g",
+                &std::env::var("PLAYBENCH_GOP").unwrap_or_else(|_| "48".into()),
+            ])
             .args([
                 "-b:v", "19M", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "384k",
             ])
@@ -166,11 +169,12 @@ fn run(gpu: &Arc<Gpu>, clip: &Clip, measure_secs: f64) -> String {
         "   sink max channels {} negotiated {}",
         sink.max_channels, negotiated
     );
-    let verdict = if rate < 0.97 || dropped > media_secs * 24.0 * 0.2 || (clip.width <= 1920 && p95 > 8.0) {
-        "FAIL"
-    } else {
-        "ok"
-    };
+    let verdict =
+        if rate < 0.97 || dropped > media_secs * 24.0 * 0.2 || (clip.width <= 1920 && p95 > 8.0) {
+            "FAIL"
+        } else {
+            "ok"
+        };
     format!(
         "{verdict} {name:22} fps {fps:5.1} media {media_secs:4.2}s dropped {dropped:3.0} first {first_frame_ms:4} ms zero_copy {zero_copy} poll mean {mean:6.2} p95 {p95:6.2} max {max:6.1} ms | pull {pm:6.2} get_next {gm:6.2} import {im:6.2} ms per frame | main cpu {main_cpu:5.1}% process {proc_cpu:6.1}%",
         name = clip.name,

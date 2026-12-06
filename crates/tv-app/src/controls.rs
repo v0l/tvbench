@@ -201,7 +201,7 @@ impl Controls {
                     label: "Off".into(),
                     detail: String::new(),
                     selected: self.subtitle_track.is_none(),
-disabled: None,
+                    disabled: None,
                 }];
                 for t in &s.subs {
                     let (label, detail) = track_label(t);
@@ -209,7 +209,7 @@ disabled: None,
                         label,
                         detail,
                         selected: self.subtitle_track == Some(t.id),
-disabled: None,
+                        disabled: None,
                     });
                 }
                 for e in &s.external_subs {
@@ -225,7 +225,7 @@ disabled: None,
                             format!("{detail}, External")
                         },
                         selected: self.subtitle_track == Some(e.id),
-disabled: None,
+                        disabled: None,
                     });
                 }
                 v
@@ -242,7 +242,7 @@ disabled: None,
                                 label,
                                 detail,
                                 selected: q.selected == o.id,
-disabled: None,
+                                disabled: None,
                             }
                         })
                         .collect()
@@ -258,7 +258,7 @@ disabled: None,
                         String::new()
                     },
                     selected: (self.speed - x).abs() < 0.001,
-disabled: None,
+                    disabled: None,
                 })
                 .collect(),
             Menu::Aspect => [Aspect::Fit, Aspect::Fill, Aspect::Stretch]
@@ -271,7 +271,7 @@ disabled: None,
                         Aspect::Stretch => "Fills the screen, distorts".into(),
                     },
                     selected: self.aspect == *a,
-disabled: None,
+                    disabled: None,
                 })
                 .collect(),
             Menu::Chapters => s
@@ -287,7 +287,7 @@ disabled: None,
                         }),
                     detail: crate::overlay_view::clock(c.start_secs),
                     selected: false,
-disabled: None,
+                    disabled: None,
                 })
                 .collect(),
             Menu::Info => crate::overlay_view::info_rows(s)
@@ -296,7 +296,7 @@ disabled: None,
                     label: k,
                     detail: v,
                     selected: false,
-disabled: None,
+                    disabled: None,
                 })
                 .collect(),
         }

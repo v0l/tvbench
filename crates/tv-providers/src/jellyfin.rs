@@ -1330,15 +1330,16 @@ fn audio_streams(media_streams: &Value) -> Vec<(u32, String, bool, u32)> {
 
 fn bitstream_only(codec: &str) -> bool {
     let c = codec.to_lowercase();
-    c.contains("truehd") || c.contains("mlp") || c.contains("dts-hd") || c.contains("dts:x") || c.contains("dtshd")
+    c.contains("truehd")
+        || c.contains("mlp")
+        || c.contains("dts-hd")
+        || c.contains("dts:x")
+        || c.contains("dtshd")
 }
 
 pub fn playable_audio_index(media_streams: &Value) -> Option<u32> {
     let tracks = audio_streams(media_streams);
-    let default = tracks
-        .iter()
-        .find(|t| t.2)
-        .or_else(|| tracks.first())?;
+    let default = tracks.iter().find(|t| t.2).or_else(|| tracks.first())?;
     if !bitstream_only(&default.1) {
         return None;
     }

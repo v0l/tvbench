@@ -124,32 +124,30 @@ Run them with `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`.
 
 Cause found with it: `FrameScheduler::get_next_frame` returned `current_frame.clone()` on every poll, a deep copy of the planes, and `pull_frame` looped until the queue was empty. GStreamer gives system memory here (`vapostproc` is not installed, `nvh265dec` outputs CUDA memory that is downloaded), so every frame was a CPU frame and every poll copied it.
 
-Baseline, current code before the fix, 60 Hz poll, 3 s per clip:
+Baseline on master lumina (deep copy per poll), measured on GPU1 with the real NVDEC path, 60 Hz poll, 3 s per clip: 9.1 to 10.2 fps and 67 to 74 percent main thread CPU, see the comparison below.
 
-| clip | adapter | fps delivered | pull_frame per frame | main thread CPU |
-| --- | --- | --- | --- | --- |
-| HEVC 1080p | GPU1 | 12.9 | 15.2 ms | 51.8 percent |
-| H.264 1080p | GPU1 | 13.0 | 15.6 ms | 51.9 percent |
-| HEVC 1632p | GPU1 | 12.1 | 14.3 ms | 54.0 percent |
-| HEVC 2160p | GPU1 | 12.3 | 16.1 ms | 55.4 percent |
-| HEVC 1080p | lavapipe | 9.6 | 27.9 ms | 69.0 percent |
-| H.264 1080p | lavapipe | 9.9 | 26.2 ms | 69.2 percent |
-| HEVC 1632p | lavapipe | 7.2 | 41.8 ms | 78.3 percent |
-| HEVC 8 channel audio 1080p | lavapipe | 9.6 | 25.9 ms | 69.3 percent |
+After, same machine and run, GPU1 with the real NVDEC path (master lumina is the baseline above):
 
-After, `get_next_frame` shares an `Arc` and `poll_new_frame` hands out each frame once:
+| clip | fps delivered | pull_frame per frame | main thread CPU |
+| --- | --- | --- | --- |
+| HEVC 1080p | 23.7 | 0.6 ms | 1.3 percent |
+| H.264 1080p | 23.7 | 0.6 ms | 1.3 percent |
+| HEVC 1080p with 7.1 audio | 23.7 | 0.6 ms | 1.3 percent |
+| HEVC 1632p | 23.7 | 0.7 ms | 2.0 percent |
+| H.264 1632p | 23.7 | 0.7 ms | 1.7 percent |
+| HEVC 2160p | 23.7 | 1.2 ms | 3.0 percent |
+| H.264 2160p | 23.7 | 1.4 ms | 3.0 percent |
 
-| clip | adapter | fps delivered | pull_frame per frame | main thread CPU |
-| --- | --- | --- | --- | --- |
-| HEVC 1080p | GPU1 | 17.5 | 0.6 ms | 1.0 percent |
-| H.264 1080p | GPU1 | 17.5 | 0.6 ms | 1.0 percent |
-| HEVC 1632p | GPU1 | 17.5 | 0.9 ms | 1.0 percent |
-| HEVC 2160p | GPU1 | 17.5 | 1.3 ms | 2.5 percent |
-| HEVC 1080p | lavapipe | 20.0 | 1.1 ms | 2.2 percent |
-| H.264 1080p | lavapipe | 20.0 | 1.0 ms | 2.0 percent |
-| HEVC 1632p | lavapipe | 20.0 | 1.9 ms | 4.0 percent |
+The master baseline on the same GPU1 run, same clips: HEVC 1080p 9.9 fps and 67.8 percent main thread CPU, H.264 1080p 10.0 fps and 68.7 percent, HEVC 1080p with 7.1 audio 9.9 fps and 67.4 percent, HEVC 1632p 10.2 fps and 68.6 percent, H.264 1632p 10.2 fps and 69.2 percent, HEVC 2160p 9.1 fps and 74.3 percent, H.264 2160p 9.6 fps and 70.8 percent, with `pull_frame` 22 to 33 ms per frame. 23.7 of 24 is the 3 s window ending between frames and no frame was dropped. On lavapipe the same clips give 23.3 to 23.8 fps.
 
-The copy is gone: the UI thread uses 1 to 4 percent instead of 50 to 80 and playback keeps real time (media clock equals wall clock). Delivery is still about 20 fps of 24 because the scheduler skips about 7 frames in a burst every 1 to 2 seconds (a 290 ms jump in picture time, about 3 per 5 s) that the lumina reject window logic causes with a fake audio sink. That is the next item to chase with a real audio clock.
+Two causes, found one at a time with the bench:
+
+1. `get_next_frame` deep copied the frame on every poll, and `pull_frame` looped until the queue was empty. Fixed by sharing an `Arc` and handing each frame out once (`poll_new_frame`). That alone gave 17.5 fps on GPU1 and 20 fps on lavapipe.
+2. About 7 frames were skipped in a burst every 1 to 2 seconds. The GStreamer decoder never fed its playback position to the audio clock (`current_time` was not implemented and the Linux decode thread did not pass the audio handle), so the scheduler waited 500 ms for an audio clock that never started, fell back to wall time and jumped ahead to catch up. A fake sink and a real PipeWire null sink behaved the same, so the sink was not the cause, and the keyframe interval made no difference. The fix is `current_time` on the GStreamer decoder and `DecodeThread::with_audio_handle` on Linux, covered by `lumina-video-core/tests/frame_pacing.rs` (red before, green after).
+
+The 2160p H.264 clip gave no frame on lavapipe only because the generator was killed halfway by a memory limit, which left a truncated file. `ffprobe` and `gst-discoverer` reject the truncated file, the regenerated clip is H.264 Constrained Baseline level 5.1 and plays at 23.7 fps.
+
+Use `PLAYBENCH_SINK=pulsesink PULSE_SINK=<null sink>` for a real sink, `PLAYBENCH_SINK_CHANNELS=2` to make the sink stereo only, `PLAYBENCH_GOP` for the keyframe interval and `PLAYBENCH_LOG=lumina_video_core=debug` for scheduler logs. The bench prints the sink channels and the negotiated sink caps: a 7.1 clip on a sink limited to 2 channels negotiates `audio/x-raw, format=F32LE, channels=2`.
 
 The GPU1 numbers are the real NVDEC path (`zero_copy false`, a CPU download). Zero copy needs `vapostproc` or `vulkanh265dec` with DMABuf export, which this machine lacks or which lumina does not take yet. On the Pi 5 (unverified, it is the user's hardware) the v4l2 stateless decoder gives DMABuf frames that the Vulkan import can take, so it should take the zero copy path; V3DV does not decode video, so there is no Vulkan video decode there.
 
