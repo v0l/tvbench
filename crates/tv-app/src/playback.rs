@@ -376,6 +376,16 @@ impl Playback {
         }
         s.external_subs = external_subs(extras.tracks.as_ref());
         s.segments = extras.segments;
+        if s.chapters.is_empty() {
+            s.chapters = extras
+                .chapters
+                .iter()
+                .map(|c| crate::player::ChapterMark {
+                    start_secs: c.start_secs as f64,
+                    title: Some(c.title.clone()),
+                })
+                .collect();
+        }
         s.trickplay = extras.trickplay;
         s.next = extras.next;
     }
@@ -485,7 +495,11 @@ impl Playback {
                         s.audio = t.iter().filter(|x| x.kind == "audio").cloned().collect();
                         s.subs = t.iter().filter(|x| x.kind == "sub").cloned().collect();
                     }
-                    PlayerEvent::Chapters(c) => s.chapters = c,
+                    PlayerEvent::Chapters(c) => {
+                        if !c.is_empty() || s.chapters.is_empty() {
+                            s.chapters = c;
+                        }
+                    }
                     PlayerEvent::Variants(v, selected) => {
                         s.variants = v;
                         s.selected_variant = selected;
@@ -1005,6 +1019,28 @@ mod tests {
         assert_eq!(s.variants[0].height, Some(1080));
         assert_eq!(s.selected_variant, Some(0));
         assert_eq!(s.buffering, 37);
+    }
+
+    #[test]
+    fn chapters_survive_a_stream_that_reports_none() {
+        use crate::player::ChapterMark;
+        let d = data();
+        let mut pb = Playback::with_fake();
+        pb.play(&d, &MediaId::new("demo", "movie-1"));
+        until_started(&mut pb, &d);
+        pb.push_event(PlayerEvent::Chapters(vec![ChapterMark {
+            start_secs: 0.0,
+            title: Some("Opening".into()),
+        }]));
+        pb.tick(&d);
+        assert_eq!(pb.session.as_ref().unwrap().chapters.len(), 1);
+        pb.push_event(PlayerEvent::Chapters(Vec::new()));
+        pb.tick(&d);
+        assert_eq!(
+            pb.session.as_ref().unwrap().chapters.len(),
+            1,
+            "an HLS stream without chapters wiped the list"
+        );
     }
 
     #[test]
