@@ -11,7 +11,7 @@ cp --sparse=always "$images/tvbench-qemu.img" "$disk"
 if [ -n "${BOOT_ENV:-}" ]; then
     envfile=$(mktemp)
     printf '%s\n' $BOOT_ENV > "$envfile"
-    mcopy -o -i "$disk@@1M" "$envfile" ::tvbench.env
+    mcopy -o -i "$disk@@512" "$envfile" ::tvbench.env
     rm -f "$envfile"
 fi
 mon=$(mktemp -u /tmp/tvb-mon.XXXX)
