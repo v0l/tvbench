@@ -1,5 +1,11 @@
 # Testing
 
+## The time limit
+
+No test, script or check may take more than 10 minutes in total, and each single test must finish in under 1 minute. The full run (`cargo test --workspace` plus the layout checks in `stress_layout.rs`) takes about 40 seconds on the desktop with no server, about 55 seconds with the Jellyfin variables set. Nothing in the suite or in a report may depend on driving the real binary: tests drive `App` in process with synthetic events (`App::input`, `App::press`), a fake player, a fake provider (the Demo and stress libraries) and explicit instants (`Playback::tick_at`), and assert on app state and on layout boxes (`player_hits`, `measured_text_boxes`, `panel_rects`), not on screenshots, sleeps or a real mpv, sway or server.
+
+The walk scripts in `tools/` (`walk.sh`, `inputwalk.sh`, `setupwalk.sh`, `clipwalk.sh`, `playerwalk.sh` with its `*.steps` files) drive the real binary in a private sway and are manual tools for looking at the app. They poll, wait and retry, so they take far longer than the limit and no test or report depends on them.
+
 ## Window sizes: the standing rule
 
 tvbench is a fullscreen TV app first and also runs in a desktop window or on a tablet. Every UI change is rendered and read at all of these window sizes, not one or two:
@@ -15,7 +21,7 @@ tvbench is a fullscreen TV app first and also runs in a desktop window or on a t
 | 1080x1920 | portrait window |
 | 1280x800 | tablet |
 
-The list lives in `tv_app::scenes::SIZES`. A desktop only or 1080p only check is not done.
+The list lives in `tv_app::scenes::SIZES`. A desktop only or 1080p only check is not done. The in process player tests in `tests/player_flow.rs` run the movie, episode and credits flows at every size in the list and assert the skip and next episode cards stay inside the window.
 
 ## Layout tests use awkward data
 
@@ -41,7 +47,7 @@ cargo run -p tv-app --bin layoutshots -- out/layout
 
 The input layer is tested without a window. `tv-core/src/input_tests.rs` feeds winit free events to `Input` and checks the commands: hover, click and double click, wheel and shift wheel targets, tab order, Home, End and pages, fullscreen and quit keys, text, CJK, emoji and IME, pointer hiding, last device wins, touch tap, drag, inertia and long press. `text_field_tests.rs` covers editing (insert, delete, selection, word jumps, clipboard, IME preedit and commit, CJK, emoji, masking). `tv-app/tests/input.rs` drives a painted `App` with real slot rectangles.
 
-`tools/inputwalk.sh SIZE mouse|keys` walks the real binary in a private sway on lavapipe with `hsway` pointer and key injection and saves a screenshot per step. Read the pictures at 1366x768, 1920x1080 and 2560x1440 as well as the sizes above. `hsway-input type` goes through a virtual keyboard, so CJK text arrives as key text; IME composition itself is covered by the unit tests because the private sway has no input method.
+`tools/inputwalk.sh SIZE mouse|keys|playermouse|playerkeys` is a manual tool: it walks the real binary in a private sway on lavapipe with `hsway` pointer and key injection and saves a screenshot per step. `hsway-input type` goes through a virtual keyboard, so CJK text arrives as key text; IME composition itself is covered by the unit tests because the private sway has no input method. The player overlay is covered in process by `tests/player_pointer.rs` (hover, chips, menus, skip card, next card, touch, a seek bar drag over many frames that must commit where the button is released) and `tests/player_flow.rs`.
 
 ## Merging the player branch with the input layer
 
