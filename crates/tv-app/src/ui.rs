@@ -175,21 +175,22 @@ impl Backdrop {
         p.push_clip(rect);
         p.push_scale_about(rect.x + rect.w * 0.5, rect.y + rect.h * 0.5, 1.07);
         p.push_translate(drift.0, drift.1);
-        let full = cover_uv(rect);
+        let full =
+            |r: &crate::textures::Ready| cover_uv(r.size, rect.w / rect.h.max(1.0), (0.5, 0.5));
         match (self.cross.from, self.cross.to) {
             (Some(f), Some(t)) => {
                 if let Some(r) = self.ready(st, f) {
-                    p.image(r.tex, rect, 0.0, full, Color::WHITE.alpha(r.fade));
+                    p.image(r.tex, rect, 0.0, full(&r), Color::WHITE.alpha(r.fade));
                     accent = r.accent;
                 }
                 if let Some(r) = self.ready(st, t) {
-                    p.image(r.tex, rect, 0.0, full, Color::WHITE.alpha(mix * r.fade));
+                    p.image(r.tex, rect, 0.0, full(&r), Color::WHITE.alpha(mix * r.fade));
                     accent = accent.mix(r.accent, mix);
                 }
             }
             (_, Some(t)) => {
                 if let Some(r) = self.ready(st, t) {
-                    p.image(r.tex, rect, 0.0, full, Color::WHITE.alpha(r.fade));
+                    p.image(r.tex, rect, 0.0, full(&r), Color::WHITE.alpha(r.fade));
                     accent = r.accent;
                 }
             }
@@ -202,16 +203,8 @@ impl Backdrop {
     }
 }
 
-pub fn cover_uv(rect: Rect) -> Rect {
-    let image = 16.0 / 9.0;
-    let aspect = rect.w / rect.h.max(1.0);
-    if aspect > image {
-        let k = image / aspect;
-        Rect::new(0.0, (1.0 - k) * 0.5, 1.0, k)
-    } else {
-        let k = aspect / image;
-        Rect::new((1.0 - k) * 0.5, 0.0, k, 1.0)
-    }
+pub fn cover_uv(tex_size: (u32, u32), dest_aspect: f32, focus: (f32, f32)) -> Rect {
+    tv_render::cover_uv(tex_size, dest_aspect, focus)
 }
 
 pub fn nav(
@@ -603,7 +596,7 @@ pub fn card(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rect, look:
     let (cx, cy) = rect.center();
     p.push_scale_about(cx, cy, 1.0 + 0.11 * f);
     let (pa, pb) = art::placeholder_colors(poster_seed(item));
-    let ready = st.poster_for(item);
+    let ready = st.poster_for(item, rect.w / rect.h.max(1.0));
     let accent = ready
         .map(|r| r.accent)
         .unwrap_or(pb.mix(Color::WHITE, 0.35));
@@ -650,14 +643,16 @@ pub fn card(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rect, look:
     match ready {
         Some(r) => {
             let par = 0.03 * fc;
-            let ux = 0.03 + par * (look.drift.0 / 16.0) * 0.5;
-            let uy = 0.03 + par * (look.drift.1 / 16.0) * 0.5;
-            let uv = if rect.w > rect.h {
-                Rect::new(0.02 + ux * 0.3, 0.03 + uy * 0.3, 0.96, 0.94)
-            } else {
-                Rect::new(ux, uy, 0.94, 0.94)
-            };
-            p.image(r.tex, rect, radius, uv, Color::WHITE.alpha(r.fade));
+            let fx = (0.5 + par * (look.drift.0 / 16.0)).clamp(0.0, 1.0);
+            let fy = (0.35 + par * (look.drift.1 / 16.0)).clamp(0.0, 1.0);
+            p.image_cover(
+                r.tex,
+                r.size,
+                rect,
+                radius,
+                (fx, fy),
+                Color::WHITE.alpha(r.fade),
+            );
         }
         None => {
             let sweep = ((look.drift.0 * 0.0 + st.clock) * 0.7).rem_euclid(1.6) / 1.6;

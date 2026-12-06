@@ -35,7 +35,12 @@ fn the_placeholder_letter_is_gone_once_the_poster_has_faded_in() {
         if i == 0 {
             shown_early = letters == 1;
         }
-        if letters == 0 && st.poster_for(&m).map(|r| r.fade >= 0.999).unwrap_or(false) {
+        if letters == 0
+            && st
+                .poster_for(&m, 2.0 / 3.0)
+                .map(|r| r.fade >= 0.999)
+                .unwrap_or(false)
+        {
             gone_late = true;
         }
         std::thread::sleep(std::time::Duration::from_millis(3));

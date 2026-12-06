@@ -14,6 +14,36 @@ pub const STILL_SIZE: (u32, u32) = (384, 216);
 pub const BACKDROP_SIZE: (u32, u32) = (512, 288);
 pub const UPLOADS_PER_FRAME: usize = 3;
 
+pub fn sized_url(url: &str, size: (u32, u32), crop: bool) -> String {
+    if !url.contains("/Images/") {
+        return url.to_string();
+    }
+    let base = url
+        .split('&')
+        .filter(|p| {
+            !(p.starts_with("maxWidth=")
+                || p.starts_with("maxHeight=")
+                || p.starts_with("fillWidth=")
+                || p.starts_with("fillHeight="))
+        })
+        .collect::<Vec<_>>()
+        .join("&");
+    let sep = if base.contains('?') { '&' } else { '?' };
+    let mut out = format!(
+        "{base}{sep}maxWidth={}&maxHeight={}",
+        size.0 * 2,
+        size.1 * 2
+    );
+    if crop {
+        out.push_str(&format!(
+            "&fillWidth={}&fillHeight={}",
+            size.0 * 2,
+            size.1 * 2
+        ));
+    }
+    out
+}
+
 struct GeneratedFetcher;
 
 impl Fetcher for GeneratedFetcher {
@@ -111,11 +141,12 @@ pub struct Ready {
     pub tex: TextureId,
     pub accent: Color,
     pub fade: f32,
+    pub size: (u32, u32),
 }
 
 struct Slot {
     id: u64,
-    tex: Option<(TextureId, Color)>,
+    tex: Option<(TextureId, Color, (u32, u32))>,
     fade: Tween,
     failed: bool,
 }
@@ -170,9 +201,36 @@ impl Textures {
         Textures::new(Arc::new(GeneratedFetcher), DiskCache::new(dir, 256 << 20))
     }
 
+    pub fn tile_source(item: &MediaItem, tile_aspect: f32) -> (ImageSource, (u32, u32)) {
+        let wide = tile_aspect > 1.0;
+        let fallback = if wide {
+            ImageKind::Thumb
+        } else {
+            ImageKind::Poster
+        };
+        let img = item.pick_image(tile_aspect);
+        let kind = img.map(|i| i.kind).unwrap_or(fallback);
+        let (src, _) = Self::source_of(item, img, kind);
+        let size = if wide { STILL_SIZE } else { POSTER_SIZE };
+        let src = match (src, img) {
+            (ImageSource::Url(u), Some(i)) => {
+                ImageSource::Url(sized_url(&u, size, i.needs_crop(tile_aspect)))
+            }
+            (s, _) => s,
+        };
+        (src, size)
+    }
+
     pub fn source_for(item: &MediaItem, kind: ImageKind) -> (ImageSource, (u32, u32)) {
+        Self::source_of(item, item.image(kind), kind)
+    }
+
+    fn source_of(
+        item: &MediaItem,
+        img: Option<&tv_core::media::Image>,
+        kind: ImageKind,
+    ) -> (ImageSource, (u32, u32)) {
         let style = art::style_for(&item.kind);
-        let img = item.image(kind);
         let backdrop = kind == ImageKind::Backdrop;
         let size = if backdrop {
             BACKDROP_SIZE
@@ -223,11 +281,12 @@ impl Textures {
 
     pub fn get(&self, source: &ImageSource, size: (u32, u32)) -> Option<Ready> {
         let s = self.slots.get(&(source.clone(), size.0, size.1))?;
-        let (tex, accent) = s.tex?;
+        let (tex, accent, size) = s.tex?;
         Some(Ready {
             tex,
             accent,
             fade: s.fade.value(),
+            size,
         })
     }
 
@@ -253,7 +312,7 @@ impl Textures {
                 Ok(d) => {
                     let accent = average_accent(&d.rgba);
                     let tex = r.create_texture(d.w, d.h, &d.rgba);
-                    slot.tex = Some((tex, accent));
+                    slot.tex = Some((tex, accent, (d.w, d.h)));
                     slot.fade
                         .retarget(1.0, if reduced { 0.0 } else { 0.28 }, Ease::OutQuad);
                     self.uploads_total += 1;

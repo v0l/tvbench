@@ -449,6 +449,7 @@ impl Dlna {
             url: e.art.clone(),
             blurhash: None,
             accent: None,
+            size: None,
             seed: fnv(&e.id),
         }];
         Some(m)

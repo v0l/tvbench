@@ -97,14 +97,24 @@ fn art(seed: u64, with_backdrop: bool) -> Vec<Image> {
         url: None,
         blurhash: None,
         accent: None,
+        size: Some((1000, 1500)),
         seed,
     }];
     if with_backdrop {
+        v.push(Image {
+            kind: ImageKind::Thumb,
+            url: None,
+            blurhash: None,
+            accent: None,
+            size: Some((1920, 1080)),
+            seed: seed ^ 0x7f4a_7c15,
+        });
         v.push(Image {
             kind: ImageKind::Backdrop,
             url: None,
             blurhash: None,
             accent: None,
+            size: Some((1920, 1080)),
             seed: seed ^ 0x9e37_79b9,
         });
     }
@@ -189,6 +199,7 @@ impl Demo {
                     url: None,
                     blurhash: None,
                     accent: None,
+                    size: None,
                     seed: fnv(&eid),
                 }];
                 if s == 1 && e == 3 {
@@ -235,6 +246,7 @@ impl Demo {
                 url: None,
                 blurhash: None,
                 accent: None,
+                size: None,
                 seed: fnv(&eid),
             }];
             if n < 13 {

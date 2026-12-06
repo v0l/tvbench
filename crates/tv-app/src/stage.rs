@@ -52,13 +52,8 @@ impl Stage {
         self.tex.pump(&mut self.r, self.reduced);
     }
 
-    pub fn poster_for(&mut self, item: &MediaItem) -> Option<Ready> {
-        let kind = if item.image(ImageKind::Poster).is_some() {
-            ImageKind::Poster
-        } else {
-            ImageKind::Thumb
-        };
-        let (src, size) = Textures::source_for(item, kind);
+    pub fn poster_for(&mut self, item: &MediaItem, tile_aspect: f32) -> Option<Ready> {
+        let (src, size) = Textures::tile_source(item, tile_aspect);
         self.tex.want(src.clone(), size);
         self.tex.get(&src, size)
     }
