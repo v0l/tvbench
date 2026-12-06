@@ -1,0 +1,42 @@
+[Unit]
+Description=tvbench launcher under cage
+After=seatd.service systemd-user-sessions.service data.mount boot.mount
+Wants=seatd.service
+Conflicts=getty@tty1.service
+After=getty@tty1.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=tvbench
+Group=tvbench
+SupplementaryGroups=video input render audio seat
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal+console
+StandardError=journal+console
+RuntimeDirectory=tvbench
+RuntimeDirectoryMode=0700
+Environment=XDG_RUNTIME_DIR=/run/tvbench
+Environment=XDG_SESSION_TYPE=wayland
+Environment=LIBSEAT_BACKEND=seatd
+Environment=WLR_LIBINPUT_NO_DEVICES=1
+Environment=HOME=/data/tvbench
+Environment=TVBENCH_KIOSK=1
+Environment=TVBENCH_QUALITY=auto
+Environment=TVBENCH_CONFIG_DIR=/data/tvbench/config
+Environment=TVBENCH_CACHE=/data/tvbench/cache
+EnvironmentFile=-/boot/tvbench.env
+ExecStartPre=+/usr/bin/install -d -m 0700 -o tvbench -g tvbench /data/tvbench/config
+ExecStartPre=+/usr/bin/install -d -m 0755 -o tvbench -g tvbench /data/tvbench/cache
+ExecStart=/usr/bin/cage -s -- /usr/bin/tvbench
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

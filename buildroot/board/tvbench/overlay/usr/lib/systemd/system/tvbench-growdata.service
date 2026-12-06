@@ -1,0 +1,13 @@
+[Unit]
+Description=Grow the data partition to fill the card
+DefaultDependencies=no
+After=systemd-udevd.service
+Before=data.mount local-fs.target
+ConditionPathExists=!/run/tvbench-growdata.done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/tvbench-growdata
+
+[Install]
+WantedBy=local-fs.target
