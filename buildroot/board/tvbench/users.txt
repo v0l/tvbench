@@ -1,3 +1,3 @@
-tvbench -1 tvbench -1 * /data/tvbench /bin/false video,audio,render,input tvbench launcher
+tvbench -1 tvbench -1 * /data/tvbench /bin/false video,audio,render,input,seat tvbench launcher
 - - input -1 - - - - -
 - - render -1 - - - - -
