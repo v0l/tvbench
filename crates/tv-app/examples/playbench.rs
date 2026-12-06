@@ -18,6 +18,7 @@ struct Clip {
 fn make_clip(dir: &Path, codec: &str, width: u32, height: u32, channels: u32) -> Option<Clip> {
     let name = format!("{codec}_{width}x{height}_{channels}ch");
     let path = dir.join(format!("{name}.mkv"));
+    let partial = dir.join(format!("{name}.partial.mkv"));
     if !path.exists() {
         let video: Vec<&str> = match codec {
             "hevc" => vec![
@@ -43,16 +44,19 @@ fn make_clip(dir: &Path, codec: &str, width: u32, height: u32, channels: u32) ->
                 "sine=frequency=440:duration=10,aformat=channel_layouts={layout}"
             ))
             .args(&video)
+            .args(["-g", &std::env::var("PLAYBENCH_GOP").unwrap_or_else(|_| "48".into())])
             .args([
                 "-b:v", "19M", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "384k",
             ])
-            .arg(&path)
+            .arg(&partial)
             .status()
             .ok()?
             .success();
         if !ok {
+            std::fs::remove_file(&partial).ok();
             return None;
         }
+        std::fs::rename(&partial, &path).ok()?;
     }
     Some(Clip { name, path, width })
 }
@@ -102,7 +106,9 @@ fn percentile(v: &mut [f64], p: f64) -> f64 {
 }
 
 fn run(gpu: &Arc<Gpu>, clip: &Clip, measure_secs: f64) -> String {
-    lumina_video_core::linux_video::set_audio_sink(Some("fakesink"));
+    lumina_video_core::linux_video::set_audio_sink(Some(
+        &std::env::var("PLAYBENCH_SINK").unwrap_or_else(|_| "fakesink".into()),
+    ));
     let mut p = LuminaPlayer::new(gpu.clone(), SCENE_FORMAT);
     p.start(&format!("file://{}", clip.path.display()), 0)
         .unwrap();
@@ -149,6 +155,12 @@ fn run(gpu: &Arc<Gpu>, clip: &Clip, measure_secs: f64) -> String {
     let max = pulls.iter().cloned().fold(0.0, f64::max);
     let dropped = (media_secs * 24.0 - delivered as f64).max(0.0);
     let rate = media_secs / wall;
+    let sink = lumina_video_core::audio_policy::last_sink_caps();
+    let negotiated = lumina_video_core::audio_policy::negotiated_sink_caps().unwrap_or_default();
+    println!(
+        "   sink max channels {} negotiated {}",
+        sink.max_channels, negotiated
+    );
     let verdict = if rate < 0.97 || dropped > media_secs * 24.0 * 0.2 || (clip.width <= 1920 && p95 > 8.0) {
         "FAIL"
     } else {
@@ -164,12 +176,21 @@ fn run(gpu: &Arc<Gpu>, clip: &Clip, measure_secs: f64) -> String {
 }
 
 fn main() {
+    if let Ok(filter) = std::env::var("PLAYBENCH_LOG") {
+        tracing_subscriber::fmt()
+            .with_env_filter(filter)
+            .with_writer(std::io::stderr)
+            .init();
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let secs: f64 = std::env::var("PLAYBENCH_SECS")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(3.0);
-    let dir = std::env::temp_dir().join("tvb-playbench");
+    let dir = std::env::temp_dir().join(format!(
+        "tvb-playbench-g{}",
+        std::env::var("PLAYBENCH_GOP").unwrap_or_else(|_| "48".into())
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let gpu = pick_gpu();
     println!("adapter {}", gpu.adapter_name());
