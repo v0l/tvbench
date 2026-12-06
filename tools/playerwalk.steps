@@ -71,64 +71,26 @@ echo "movie before credits: $(lastplayer | cut -c1-170)"
 bar
 open_menu 10
 menu_item 2
-go 'pos=(5[0-9][0-9]) ' enter
-sleep 3
-shot skip_credits_offered 1
-echo "credits reached: $(lastplayer | cut -c1-190)"
-go 'skipf=true' enter
-sleep 6
-shot after_skip_credits 1
-echo "after skip credits: $(lastplayer | cut -c1-190)"
-sleep 8
-shot movie_ended 1
-echo "SERVER movie after skipping credits: $(server_state $MOVIE)"
-keys wait:400 esc
-sleep 3
-keys wait:400 esc
+keys wait:300 enter
 sleep 4
-shot back_at_movies 1
-keys wait:600 up
-sleep 1
-keys wait:700 right enter
-sleep 6
-shot shows 1
-keys wait:600 enter
-sleep 6
-shot show_details 1
-keys wait:400 down
+keys wait:300 esc
 sleep 2
-keys wait:400 enter
-sleep 6
-shot season 1
-keys wait:400 enter
-sleep 6
-shot episode_details 1
-keys wait:400 enter
-waitplayer 'Bars 1 pos=[0-9]+ phase=Playing' 120
-sleep 1
+echo "credits reached: $(lastplayer | cut -c1-190)"
 bar
 go 'skipf=true' down
-shot skip_intro 1
-echo "skip offered: $(lastplayer | cut -c1-190)"
-go 'pos=(4[0-9]|5[0-9]) ' enter
-sleep 2
-shot after_skip_intro 1
-echo "after skip: $(lastplayer | cut -c1-170)"
-go 'focus=Seek' up
-go 'pos=1[0-4][0-9] ' right
+shot skip_credits_offered 1
+echo "skip credits focused: $(lastplayer | cut -c1-190)"
 keys wait:300 enter
-waitplayer 'countdown=Some' 120
-sleep 1
-shot next_episode_card 1
-echo "card: $(lastplayer | cut -c1-190)"
-waitplayer 'Bars 2 pos=[0-9] ' 60
 sleep 3
-shot episode2_autoplayed 1
-echo "ep2: $(lastplayer | cut -c1-150)"
+shot after_skip_credits 1
+echo "after skip credits: $(lastplayer | cut -c1-190)"
+sleep 12
+shot movie_ended 1
+echo "SERVER movie after skipping credits and the end: $(server_state $MOVIE)"
+keys wait:400 esc
 sleep 2
-go 'focus=Hidden' esc
-keys wait:300 esc
-sleep 8
-shot back_home 1
-for id in $EPS; do echo "SERVER episode: $(server_state $id)"; done
-echo "SERVER movie: $(server_state $MOVIE)"
+keys wait:400 esc
+sleep 2
+keys wait:400 esc
+sleep 3
+shot backed_out 1

@@ -1,0 +1,45 @@
+shot home 12
+keys up up
+keys wait:700 right right enter
+sleep 6
+shot shows 1
+keys wait:600 enter
+sleep 6
+shot show_details 1
+keys wait:400 down
+sleep 2
+keys wait:400 enter
+sleep 6
+shot season 1
+keys wait:400 enter
+sleep 6
+shot episode_details 1
+keys wait:400 enter
+waitplayer 'Bars 1 pos=[0-9]+ phase=Playing' 120
+sleep 1
+bar
+go 'skipf=true' down
+shot skip_intro 1
+echo "skip offered: $(lastplayer | cut -c1-190)"
+go 'pos=(4[0-9]|5[0-9]) ' enter
+sleep 2
+shot after_skip_intro 1
+echo "after skip: $(lastplayer | cut -c1-170)"
+go 'focus=Seek' up
+go 'pos=1[0-4][0-9] ' right
+keys wait:300 enter
+waitplayer 'countdown=Some' 120
+sleep 1
+shot next_episode_card 1
+echo "card: $(lastplayer | cut -c1-190)"
+waitplayer 'Bars 2 pos=[0-9] ' 60
+sleep 3
+shot episode2_autoplayed 1
+echo "ep2: $(lastplayer | cut -c1-150)"
+sleep 2
+keys wait:400 esc
+sleep 2
+keys wait:400 esc
+sleep 8
+shot back_out 1
+for id in $EPS; do echo "SERVER episode: $(server_state $id)"; done
