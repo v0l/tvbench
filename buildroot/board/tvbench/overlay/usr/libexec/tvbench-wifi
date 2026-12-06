@@ -1,0 +1,24 @@
+#!/bin/bash
+set -eu
+conf=$1
+ssid=""
+psk=""
+country=""
+while IFS='=' read -r key value; do
+    value=${value%$'\r'}
+    case "$key" in
+        ssid) ssid=$value ;;
+        psk) psk=$value ;;
+        country) country=$value ;;
+    esac
+done < "$conf"
+[ -n "$ssid" ] || { echo "no ssid in $conf"; exit 0; }
+[ -z "$country" ] || iw reg set "$country" 2>/dev/null || true
+nmcli -w 30 general status >/dev/null
+nmcli connection delete tvbench-boot >/dev/null 2>&1 || true
+args=(connection add type wifi con-name tvbench-boot ssid "$ssid" connection.autoconnect yes)
+if [ -n "$psk" ]; then
+    args+=(wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$psk")
+fi
+nmcli "${args[@]}"
+nmcli -w 30 connection up tvbench-boot || true

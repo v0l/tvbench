@@ -1,0 +1,20 @@
+config BR2_PACKAGE_TVBENCH
+	bool "tvbench"
+	depends on BR2_PACKAGE_HOST_RUSTC_TARGET_ARCH_SUPPORTS
+	depends on BR2_PACKAGE_HAS_LIBEGL
+	depends on BR2_PACKAGE_HAS_LIBGLES
+	depends on BR2_PACKAGE_HAS_UDEV
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	depends on !BR2_STATIC_LIBS
+	depends on BR2_INSTALL_LIBSTDCPP
+	select BR2_PACKAGE_HOST_RUSTC
+	select BR2_PACKAGE_CAGE
+	select BR2_PACKAGE_SEATD
+	select BR2_PACKAGE_SEATD_DAEMON
+	select BR2_PACKAGE_VULKAN_LOADER
+	select BR2_PACKAGE_MPV
+	select BR2_PACKAGE_NETWORK_MANAGER
+	select BR2_PACKAGE_NETWORK_MANAGER_CLI
+	help
+	  The tvbench launcher, built from this repository with the
+	  release profile, and the units that start it under cage.
