@@ -1,0 +1,12 @@
+[Unit]
+Description=Join wifi from the boot partition
+After=NetworkManager.service boot.mount data.mount
+Wants=NetworkManager.service
+ConditionPathExists=/boot/tvbench-wifi.conf
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/tvbench-wifi /boot/tvbench-wifi.conf
+
+[Install]
+WantedBy=multi-user.target
