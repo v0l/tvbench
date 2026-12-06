@@ -2,7 +2,6 @@ shot home 12
 keys up up
 keys wait:700 right enter
 sleep 6
-shot movies 1
 keys wait:600 right
 sleep 1
 keys wait:600 right
@@ -17,7 +16,7 @@ shot playing_direct 1
 bar
 shot bar 1
 go 'focus=Seek' up
-go 'focus=Seek pos=[0-9]+ ' right
+go 'focus=Seek' right
 go 'focus=Seek' right
 shot scrub_bubble 1
 keys wait:300 enter
@@ -51,7 +50,7 @@ sleep 10
 shot quality_4mbps 1
 echo "after switch: $(lastplayer | cut -c1-170)"
 bar
-open_menu 11
+open_menu 10
 shot chapters_menu 1
 menu_item 1
 echo "before chapter: $(lastplayer | cut -c1-170)"
@@ -68,15 +67,29 @@ shot paused_card 1
 go 'phase=Playing' enter
 sleep 4
 shot resumed 1
-echo "movie before exit: $(lastplayer | cut -c1-170)"
-go 'focus=Hidden' esc
-keys wait:300 esc
+echo "movie before credits: $(lastplayer | cut -c1-170)"
+bar
+open_menu 10
+menu_item 2
+go 'pos=(5[0-9][0-9]) ' enter
+sleep 3
+shot skip_credits_offered 1
+echo "credits reached: $(lastplayer | cut -c1-190)"
+go 'skipf=true' enter
+sleep 6
+shot after_skip_credits 1
+echo "after skip credits: $(lastplayer | cut -c1-190)"
 sleep 8
-shot back_out 1
-echo "SERVER movie: $(server_state $MOVIE)"
-keys up
+shot movie_ended 1
+echo "SERVER movie after skipping credits: $(server_state $MOVIE)"
+keys wait:400 esc
+sleep 3
+keys wait:400 esc
+sleep 4
+shot back_at_movies 1
+keys wait:600 up
 sleep 1
-keys wait:700 right right enter
+keys wait:700 right enter
 sleep 6
 shot shows 1
 keys wait:600 enter
