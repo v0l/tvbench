@@ -9,6 +9,37 @@ use tv_render::Gpu;
 
 use crate::player::{Aspect, ChapterMark, Player, PlayerEvent, QualityVariant, Track};
 
+#[derive(Clone, Copy, Default, Debug)]
+pub struct PullStats {
+    pub pulls: u64,
+    pub frames: u64,
+    pub pull_ns: u64,
+    pub poll_frame_ns: u64,
+    pub import_ns: u64,
+}
+
+impl PullStats {
+    fn per_frame_ms(&self, ns: u64) -> f64 {
+        if self.frames == 0 {
+            0.0
+        } else {
+            ns as f64 / self.frames as f64 / 1e6
+        }
+    }
+
+    pub fn pull_ms_per_frame(&self) -> f64 {
+        self.per_frame_ms(self.pull_ns)
+    }
+
+    pub fn poll_frame_ms_per_frame(&self) -> f64 {
+        self.per_frame_ms(self.poll_frame_ns)
+    }
+
+    pub fn import_ms_per_frame(&self) -> f64 {
+        self.per_frame_ms(self.import_ns)
+    }
+}
+
 struct Shared {
     renderer: VideoRenderer,
     texture: Option<VideoTexture>,
@@ -59,6 +90,7 @@ pub struct LuminaPlayer {
     last_frame_pts: Option<f64>,
     volume: u32,
     muted: bool,
+    stats: PullStats,
 }
 
 fn to_tracks(info: &MediaInfo) -> Vec<Track> {
@@ -122,7 +154,12 @@ impl LuminaPlayer {
             last_frame_pts: None,
             volume: 100,
             muted: false,
+            stats: PullStats::default(),
         }
+    }
+
+    pub fn stats(&self) -> PullStats {
+        self.stats
     }
 
     pub fn layer(&self) -> LuminaLayer {
@@ -166,15 +203,14 @@ impl LuminaPlayer {
         let Some(core) = self.core.as_mut() else {
             return;
         };
-        let mut newest = None;
-        while let Some(frame) = core.poll_frame() {
-            newest = Some(frame);
-            if core.is_queue_empty() {
-                break;
-            }
-        }
+        let started = std::time::Instant::now();
+        let newest = core.poll_new_frame();
+        let polled = started.elapsed();
+        self.stats.pulls += 1;
+        self.stats.poll_frame_ns += polled.as_nanos() as u64;
         if let Some(frame) = newest {
             self.last_frame_pts = Some(frame.pts.as_secs_f64());
+            let imported = std::time::Instant::now();
             let mut s = self.shared.lock().unwrap();
             let reuse = s.texture.take();
             match s
@@ -184,7 +220,10 @@ impl LuminaPlayer {
                 Ok(t) => s.texture = Some(t),
                 Err(e) => log::warn!("video frame import failed: {e}"),
             }
+            self.stats.frames += 1;
+            self.stats.import_ns += imported.elapsed().as_nanos() as u64;
         }
+        self.stats.pull_ns += started.elapsed().as_nanos() as u64;
     }
 
     pub fn embedded_subtitle_text(&self, position_secs: f64) -> Option<String> {
