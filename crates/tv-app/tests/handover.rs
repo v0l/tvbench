@@ -82,7 +82,7 @@ fn an_episode_that_hands_over_to_the_next_is_played_on_the_real_server() {
             .call();
     }
     let before = user_data(&url, &s.token, &s.user_id, &eps[0]);
-    assert_eq!(before.0, false);
+    assert!(!before.0);
 
     let mut pb = Playback::with_fake();
     pb.play(&d, &MediaId::new("jf", &eps[0]));
