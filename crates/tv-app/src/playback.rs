@@ -334,6 +334,12 @@ impl Playback {
         let s = self.session.as_ref()?;
         segment_at(&s.segments, SegmentKind::Intro, s.position)
             .or_else(|| segment_at(&s.segments, SegmentKind::Recap, s.position))
+            .or_else(|| {
+                s.next
+                    .is_none()
+                    .then(|| segment_at(&s.segments, SegmentKind::Credits, s.position))
+                    .flatten()
+            })
     }
 
     pub fn skip(&mut self, _data: &Data) -> bool {
@@ -821,6 +827,30 @@ mod tests {
         pb.tick(&d);
         assert!(pb.skip_target().is_none());
         assert!(!pb.skip(&d));
+    }
+
+    #[test]
+    fn skip_credits_is_offered_inside_the_credits_of_a_movie_and_seeks_to_their_end() {
+        let (mut pb, d) = playing("movie-1");
+        pb.session.as_mut().unwrap().segments = vec![tv_core::playback::Segment {
+            kind: tv_core::playback::SegmentKind::Credits,
+            start_secs: 500.0,
+            end_secs: 600.0,
+        }];
+        pb.push_event(PlayerEvent::Position(100.0));
+        pb.tick(&d);
+        assert!(pb.skip_target().is_none());
+        pb.push_event(PlayerEvent::Position(520.0));
+        pb.tick(&d);
+        let seg = pb.skip_target().expect("credits are offered at 520 s");
+        assert_eq!(seg.kind, tv_core::playback::SegmentKind::Credits);
+        assert_eq!(
+            crate::overlay_view::skip_label(pb.session.as_ref().unwrap()).as_deref(),
+            Some("Skip credits")
+        );
+        assert!(pb.skip(&d));
+        let actions = pb.fake.as_ref().unwrap().lock().unwrap().actions.clone();
+        assert_eq!(actions.last().unwrap(), "seek_to 600");
     }
 
     #[test]

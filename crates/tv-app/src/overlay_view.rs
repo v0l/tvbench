@@ -761,6 +761,10 @@ pub fn skip_label(s: &Session) -> Option<String> {
         Some("Skip intro".into())
     } else if segment_at(&s.segments, SegmentKind::Recap, s.position).is_some() {
         Some("Skip recap".into())
+    } else if s.next.is_none()
+        && segment_at(&s.segments, SegmentKind::Credits, s.position).is_some()
+    {
+        Some("Skip credits".into())
     } else {
         None
     }
