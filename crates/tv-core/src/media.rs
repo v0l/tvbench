@@ -361,12 +361,8 @@ mod tests {
         let unknown_poster = img(ImageKind::Poster, None);
         let unknown_thumb = img(ImageKind::Thumb, None);
         let logo = img(ImageKind::Logo, Some((800, 200)));
-        let table: Vec<(
-            &str,
-            Vec<Image>,
-            f32,
-            Option<(ImageKind, Option<(u32, u32)>)>,
-        )> = vec![
+        type Want = Option<(ImageKind, Option<(u32, u32)>)>;
+        let table: Vec<(&str, Vec<Image>, f32, Want)> = vec![
             (
                 "poster only wide",
                 vec![poster.clone()],
