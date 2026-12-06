@@ -55,7 +55,7 @@ open_menu 11
 shot chapters_menu 1
 menu_item 1
 echo "before chapter: $(lastplayer | cut -c1-170)"
-go 'pos=(6[0-9]|7[0-9]|8[0-9]) ' enter
+go 'pos=(3[0-9]|4[0-9]) ' enter
 sleep 5
 shot chapter_jumped 1
 echo "after chapter: $(lastplayer | cut -c1-170)"
