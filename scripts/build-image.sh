@@ -2,7 +2,7 @@
 set -euo pipefail
 
 board=${1:-}
-[ "$board" = pi5 ] || { echo "usage: $0 pi5" >&2; exit 2; }
+case "$board" in pi5|qemu) ;; *) echo "usage: $0 pi5|qemu" >&2; exit 2 ;; esac
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
 work=${TVBENCH_BUILD_DIR:-/mnt/data/cargo-target/tvbench-buildroot}
