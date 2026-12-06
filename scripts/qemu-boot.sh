@@ -8,6 +8,12 @@ secs=${BOOT_SECS:-150}
 mkdir -p "$out"
 disk=$out/disk.img
 cp --sparse=always "$images/tvbench-qemu.img" "$disk"
+if [ -n "${BOOT_ENV:-}" ]; then
+    envfile=$(mktemp)
+    printf '%s\n' $BOOT_ENV > "$envfile"
+    mcopy -o -i "$disk@@1M" "$envfile" ::tvbench.env
+    rm -f "$envfile"
+fi
 mon=$(mktemp -u /tmp/tvb-mon.XXXX)
 timeout $((secs + 20)) qemu-system-aarch64 \
     -M virt -cpu cortex-a72 -smp 4 -m 3G \
