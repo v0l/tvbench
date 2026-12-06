@@ -17,7 +17,7 @@ pub struct Prefs {
 impl Default for Prefs {
     fn default() -> Self {
         Prefs {
-            hide_after: 5.0,
+            hide_after: 4.0,
             subtitles: crate::subtitle_prefs::SubtitlePrefs::default(),
         }
     }
@@ -755,6 +755,18 @@ mod tests {
         pb.push_event(PlayerEvent::Position(11.0));
         pb.tick(&d);
         assert!(c.subtitle_for(&pb).is_none());
+    }
+
+    #[test]
+    fn the_default_bar_hides_after_four_idle_seconds_on_the_fake_clock() {
+        let (pb, _d, mut c) = playing("movie-1");
+        let cx = c.context(&pb);
+        c.overlay.show(&cx);
+        assert!(c.overlay.visible());
+        c.overlay.step(3.9, false);
+        assert!(c.overlay.visible());
+        c.overlay.step(0.2, false);
+        assert!(!c.overlay.visible());
     }
 
     #[test]
