@@ -103,6 +103,7 @@ fn to_tracks(info: &MediaInfo) -> Vec<Track> {
         track.channels = t.channels;
         track.default = t.default;
         track.selected = info.selected_audio == Some(t.index);
+        track.unavailable = t.unavailable.clone();
         out.push(track);
     }
     for t in &info.subtitle_tracks {

@@ -101,7 +101,11 @@ pub fn track_label(t: &Track) -> (String, String) {
         .unwrap_or_else(|| format!("Track {}", t.id + 1));
     let mut detail: Vec<String> = Vec::new();
     if let Some(c) = &t.codec {
-        detail.push(c.clone());
+        let atmos = crate::player::atmos_core_suffix(c, t.title.as_deref());
+        match atmos {
+            Some(s) => detail.push(format!("{c} ({s})")),
+            None => detail.push(c.clone()),
+        }
     }
     if let Some(ch) = t.channels {
         detail.push(match ch {
@@ -188,6 +192,7 @@ impl Controls {
                         label,
                         detail,
                         selected: t.selected,
+                        disabled: t.unavailable.clone(),
                     }
                 })
                 .collect(),
@@ -196,6 +201,7 @@ impl Controls {
                     label: "Off".into(),
                     detail: String::new(),
                     selected: self.subtitle_track.is_none(),
+disabled: None,
                 }];
                 for t in &s.subs {
                     let (label, detail) = track_label(t);
@@ -203,6 +209,7 @@ impl Controls {
                         label,
                         detail,
                         selected: self.subtitle_track == Some(t.id),
+disabled: None,
                     });
                 }
                 for e in &s.external_subs {
@@ -218,6 +225,7 @@ impl Controls {
                             format!("{detail}, External")
                         },
                         selected: self.subtitle_track == Some(e.id),
+disabled: None,
                     });
                 }
                 v
@@ -234,6 +242,7 @@ impl Controls {
                                 label,
                                 detail,
                                 selected: q.selected == o.id,
+disabled: None,
                             }
                         })
                         .collect()
@@ -249,6 +258,7 @@ impl Controls {
                         String::new()
                     },
                     selected: (self.speed - x).abs() < 0.001,
+disabled: None,
                 })
                 .collect(),
             Menu::Aspect => [Aspect::Fit, Aspect::Fill, Aspect::Stretch]
@@ -261,6 +271,7 @@ impl Controls {
                         Aspect::Stretch => "Fills the screen, distorts".into(),
                     },
                     selected: self.aspect == *a,
+disabled: None,
                 })
                 .collect(),
             Menu::Chapters => s
@@ -276,6 +287,7 @@ impl Controls {
                         }),
                     detail: crate::overlay_view::clock(c.start_secs),
                     selected: false,
+disabled: None,
                 })
                 .collect(),
             Menu::Info => crate::overlay_view::info_rows(s)
@@ -284,6 +296,7 @@ impl Controls {
                     label: k,
                     detail: v,
                     selected: false,
+disabled: None,
                 })
                 .collect(),
         }
@@ -368,6 +381,9 @@ impl Controls {
         match m {
             Menu::Audio => {
                 if let Some(t) = s.audio.get(i) {
+                    if t.unavailable.is_some() {
+                        return;
+                    }
                     let id = t.id;
                     pb.player.set_audio(id);
                 }
@@ -739,5 +755,32 @@ mod tests {
         pb.push_event(PlayerEvent::Position(11.0));
         pb.tick(&d);
         assert!(c.subtitle_for(&pb).is_none());
+    }
+
+    #[test]
+    fn unavailable_audio_tracks_are_marked_with_the_reason_and_never_picked() {
+        use crate::player::Track;
+        let (mut pb, d, mut c) = playing("movie-1");
+        let mut a1 = Track::new(0, "audio");
+        a1.lang = Some("English".into());
+        a1.codec = Some("TrueHD".into());
+        a1.title = Some("TrueHD Atmos 7.1".into());
+        a1.channels = Some(8);
+        a1.unavailable = Some("No decoder here".into());
+        let mut a2 = Track::new(1, "audio");
+        a2.lang = Some("English".into());
+        a2.codec = Some("AAC".into());
+        a2.channels = Some(2);
+        a2.selected = true;
+        pb.push_event(PlayerEvent::Tracks(vec![a1, a2]));
+        pb.tick(&d);
+        let s = pb.session.as_ref().unwrap();
+        let items = c.menu_items(Menu::Audio, s);
+        assert_eq!(items[0].disabled.as_deref(), Some("No decoder here"));
+        assert!(items[1].disabled.is_none());
+        assert!(items[0].detail.contains("TrueHD (Atmos core)"));
+        let before = actions(&pb).len();
+        c.pick(Menu::Audio, 0, &mut pb, &d);
+        assert_eq!(actions(&pb).len(), before);
     }
 }

@@ -40,6 +40,7 @@ pub struct MenuItem {
     pub label: String,
     pub detail: String,
     pub selected: bool,
+    pub disabled: Option<String>,
 }
 
 pub struct View<'a> {
@@ -568,10 +569,16 @@ fn paint_menu(
             p.glow(row, 20.0, 30.0, accent.alpha(0.4));
             p.fill(row, 20.0, paper(0.96));
         }
-        let c = if f { INK } else { txt(0.92) };
+        let c = if item.disabled.is_some() {
+            txt(0.38)
+        } else if f {
+            INK
+        } else {
+            txt(0.92)
+        };
         let mark = if item.selected { "On" } else { "" };
         let mark_w = if item.selected { 56.0 } else { 0.0 };
-        let detail_w = if item.detail.is_empty() {
+        let detail_w = if item.detail.is_empty() && item.disabled.is_none() {
             0.0
         } else {
             (row.w * 0.34).min(240.0)
@@ -587,7 +594,7 @@ fn paint_menu(
             p.text(
                 row.x + row.w - 28.0 - mark_w - detail_w,
                 row.y + (row.h - 24.0 * 1.25) * 0.5,
-                &item.detail,
+                item.disabled.as_deref().unwrap_or(&item.detail),
                 TextStyle::new(24.0, 400, if f { INK.alpha(0.7) } else { txt(0.55) })
                     .width(detail_w)
                     .align(TextAlign::Right)
