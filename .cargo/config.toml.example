@@ -1,2 +1,4 @@
 [patch."https://github.com/lumina-video/lumina-video.git"]
 lumina-video-core = { path = "/absolute/path/to/lumina-video/crates/lumina-video-core" }
+# The player needs the lumina-video branch issue-playback-no-frame-copy (commit 595c358, not pushed yet):
+# frames shared by Arc, poll_new_frame, audio track ranking against the sink caps.

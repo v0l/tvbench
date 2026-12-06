@@ -117,3 +117,42 @@ When the provider has a trickplay sheet for the item (Jellyfin `/Videos/{id}/Tri
 - `tv-app/src/playback.rs`: widened trait and session state with the fake backend.
 
 Run them with `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`.
+
+## Playback measurement
+
+`cargo run --release --example playbench -p tv-app [filter]` generates 10 s clips with ffmpeg (HEVC and H.264 at 1920x1080, 3072x1632 and 3840x2160, plus a 7.1 audio clip), plays them through `LuminaPlayer` with a 60 Hz poll loop and prints delivered frames per second, media seconds played, dropped frames, `pull_frame`, `get_next_frame` and `import_frame` time per frame, main thread CPU and process CPU. It exits non zero when playback runs slower than real time or `pull_frame` has a p95 over 8 ms at 1080p. `PLAYBENCH_ADAPTER` picks the wgpu adapter (default llvmpipe, a PCI bus id such as 0000:21:00.0 for GPU1), `PLAYBENCH_SECS` the seconds per clip. Real GPU runs go through `gpu-run 1`.
+
+Cause found with it: `FrameScheduler::get_next_frame` returned `current_frame.clone()` on every poll, a deep copy of the planes, and `pull_frame` looped until the queue was empty. GStreamer gives system memory here (`vapostproc` is not installed, `nvh265dec` outputs CUDA memory that is downloaded), so every frame was a CPU frame and every poll copied it.
+
+Baseline, current code before the fix, 60 Hz poll, 3 s per clip:
+
+| clip | adapter | fps delivered | pull_frame per frame | main thread CPU |
+| --- | --- | --- | --- | --- |
+| HEVC 1080p | GPU1 | 12.9 | 15.2 ms | 51.8 percent |
+| H.264 1080p | GPU1 | 13.0 | 15.6 ms | 51.9 percent |
+| HEVC 1632p | GPU1 | 12.1 | 14.3 ms | 54.0 percent |
+| HEVC 2160p | GPU1 | 12.3 | 16.1 ms | 55.4 percent |
+| HEVC 1080p | lavapipe | 9.6 | 27.9 ms | 69.0 percent |
+| H.264 1080p | lavapipe | 9.9 | 26.2 ms | 69.2 percent |
+| HEVC 1632p | lavapipe | 7.2 | 41.8 ms | 78.3 percent |
+| HEVC 8 channel audio 1080p | lavapipe | 9.6 | 25.9 ms | 69.3 percent |
+
+After, `get_next_frame` shares an `Arc` and `poll_new_frame` hands out each frame once:
+
+| clip | adapter | fps delivered | pull_frame per frame | main thread CPU |
+| --- | --- | --- | --- | --- |
+| HEVC 1080p | GPU1 | 17.5 | 0.6 ms | 1.0 percent |
+| H.264 1080p | GPU1 | 17.5 | 0.6 ms | 1.0 percent |
+| HEVC 1632p | GPU1 | 17.5 | 0.9 ms | 1.0 percent |
+| HEVC 2160p | GPU1 | 17.5 | 1.3 ms | 2.5 percent |
+| HEVC 1080p | lavapipe | 20.0 | 1.1 ms | 2.2 percent |
+| H.264 1080p | lavapipe | 20.0 | 1.0 ms | 2.0 percent |
+| HEVC 1632p | lavapipe | 20.0 | 1.9 ms | 4.0 percent |
+
+The copy is gone: the UI thread uses 1 to 4 percent instead of 50 to 80 and playback keeps real time (media clock equals wall clock). Delivery is still about 20 fps of 24 because the scheduler skips about 7 frames in a burst every 1 to 2 seconds (a 290 ms jump in picture time, about 3 per 5 s) that the lumina reject window logic causes with a fake audio sink. That is the next item to chase with a real audio clock.
+
+The GPU1 numbers are the real NVDEC path (`zero_copy false`, a CPU download). Zero copy needs `vapostproc` or `vulkanh265dec` with DMABuf export, which this machine lacks or which lumina does not take yet. On the Pi 5 (unverified, it is the user's hardware) the v4l2 stateless decoder gives DMABuf frames that the Vulkan import can take, so it should take the zero copy path; V3DV does not decode video, so there is no Vulkan video decode there.
+
+## Audio output
+
+The sink is probed once (`audio_policy::SinkCaps`, channels from the real sink pad caps) and a capsfilter limits the sink to those channels, with audioconvert and audioresample in front, so a 7.1 source plays as stereo on a stereo sink and the sink opens as PCM, never as the source format. Tracks are ranked by `audio_policy::choose_track`: language first, then a track that fits the sink channels without downmix, bitstream formats (TrueHD, DTS-HD) last, then the default flag. Tracks with no decoder and no passthrough are marked unavailable in the audio menu with the reason and are never picked automatically or by hand. TrueHD with Atmos gives the 7.1 or 5.1 core, not objects, and the menu says `TrueHD (Atmos core)`. For Jellyfin direct play, when the default audio is TrueHD or DTS-HD the stream request carries the `AudioStreamIndex` of a playable track and the stream info says so.
