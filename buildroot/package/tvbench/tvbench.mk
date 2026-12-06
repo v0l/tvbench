@@ -6,7 +6,7 @@ TVBENCH_LICENSE = MIT
 TVBENCH_LICENSE_FILES = LICENSE
 TVBENCH_OVERRIDE_SRCDIR_RSYNC_EXCLUSIONS = \
 	--exclude=/target --exclude=/out --exclude=/buildroot --exclude=/docs
-TVBENCH_DEPENDENCIES = host-rustc cage mesa3d vulkan-loader gstreamer1 gst1-plugins-base gst1-plugins-good gst1-plugins-bad gst1-libav network-manager seatd
+TVBENCH_DEPENDENCIES = host-rustc cage mesa3d vulkan-loader gstreamer1 gst1-plugins-base gst1-plugins-good gst1-plugins-bad gst1-libav network-manager seatd xkeyboard-config
 TVBENCH_CARGO_ENV = \
 	CARGO_PROFILE_RELEASE_LTO=thin \
 	CARGO_PROFILE_RELEASE_CODEGEN_UNITS=4 \

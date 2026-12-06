@@ -14,6 +14,9 @@ if [ -n "${BOOT_ENV:-}" ]; then
     mcopy -o -i "$disk@@512" "$envfile" ::tvbench.env
     rm -f "$envfile"
 fi
+for f in ${BOOT_COPY:-}; do
+    mcopy -s -o -i "$disk@@512" "$f" ::
+done
 mon=$(mktemp -u /tmp/tvb-mon.XXXX)
 timeout $((secs + 20)) qemu-system-aarch64 \
     -M virt -cpu cortex-a72 -smp 4 -m 3G \
@@ -23,9 +26,18 @@ timeout $((secs + 20)) qemu-system-aarch64 \
     -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
     -device virtio-gpu-pci,xres=1280,yres=720 -device qemu-xhci -device usb-kbd \
     -display none -serial file:"$out/serial.log" \
-    -monitor unix:"$mon",server,nowait &
+    -monitor unix:"$mon",server,nowait ${QEMU_EXTRA:-} &
 pid=$!
-sleep "$secs"
+start=$SECONDS
+for step in ${KEYS:-}; do
+    at=${step%%:*}
+    key=${step#*:}
+    now=$((SECONDS - start))
+    [ "$at" -gt "$now" ] && sleep $((at - now))
+    echo "sendkey $key" | socat - UNIX-CONNECT:"$mon" >/dev/null || true
+done
+now=$((SECONDS - start))
+[ "$secs" -gt "$now" ] && sleep $((secs - now))
 echo "screendump $out/screen.ppm" | socat - UNIX-CONNECT:"$mon" >/dev/null || true
 sleep 2
 echo quit | socat - UNIX-CONNECT:"$mon" >/dev/null || true
