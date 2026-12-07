@@ -9,6 +9,11 @@ ln -sf /usr/lib/systemd/system/tvbench-growdata.service \
     "${TARGET_DIR}/etc/systemd/system/multi-user.target.wants/tvbench-growdata.service"
 ln -sf /usr/lib/systemd/system/tvbench-timeline.service \
     "${TARGET_DIR}/etc/systemd/system/multi-user.target.wants/tvbench-timeline.service"
+for unit in systemd-networkd.service systemd-networkd.socket systemd-networkd-wait-online.service \
+    systemd-networkd-varlink.socket systemd-networkd-varlink-metrics.socket systemd-networkd-resolve-hook.socket \
+    systemd-networkd-persistent-storage.service; do
+    ln -sf /dev/null "${TARGET_DIR}/etc/systemd/system/${unit}"
+done
 fw="${TARGET_DIR}/lib/firmware/brcm"
 if [ -d "${fw}" ]; then
     for ext in bin txt clm_blob; do
