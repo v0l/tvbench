@@ -503,6 +503,9 @@ impl App {
     }
 
     pub fn playback_clear_chapters(&mut self) {
+        if let Some(s) = self.playback.session.as_mut() {
+            s.chapters.clear();
+        }
         self.fake_event(crate::player::PlayerEvent::Chapters(Vec::new()));
         self.settle(0.1);
     }
