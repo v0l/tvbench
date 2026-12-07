@@ -61,7 +61,7 @@ What each change does, and why it matters more on a Pi than the qemu row suggest
 1. **growdata** is now `WantedBy=multi-user.target`, `After=data.mount`, niced and idle IO class, and no longer runs `e2fsck`. Before, the data partition could not mount until sfdisk, partx, e2fsck and resize2fs had finished. On a real SD card with a large partition, that resize is the slowest step by far and only happens once, at first boot. The `e2fsck -fp` was dropped because resize2fs grows a mounted ext4 online and does not need it (it also would refuse a mounted filesystem).
 2. **CEC** no longer has `Before=tvbench.service`. It still wakes the TV, in parallel, niced. The `Wants=tvbench.service` link is gone, the launcher is wanted by `multi-user.target` on its own.
 3. **systemd-networkd masked.** NetworkManager does the network, networkd and its wait-online were a second manager. DHCP in qemu still gets `10.0.2.15` from NetworkManager.
-4. **Pi cmdline**: `quiet loglevel=3 systemd.show_status=0` on both slots (`cmdline-a.txt`, `cmdline-b.txt`). Writing a boot log to a console is slow on a real UART at 115200 baud, a few hundred lines at 11 KB/s cost a noticeable fraction of a second, which qemu's fast serial hides. Errors still reach the serial console at loglevel 3.
+4. **Pi cmdline**: `loglevel=4` on both slots (`cmdline-a.txt`, `cmdline-b.txt`), without `quiet` and `systemd.show_status=0`. They were removed in issue 2037 so a boot failure shows on the TV until a real Pi 5 has booted this image once. Put `quiet` back after that if the UART cost matters (it was worth about 1.2 s in qemu).
 5. **fstab pass 0** for `/data`: no fsck at boot, a power cut during a write is repaired by ext4's journal replay on mount.
 
 Not changed on purpose:
@@ -79,6 +79,22 @@ Not changed on purpose:
 4. For the split, connect the debug UART (`ttyAMA10`, 115200 8N1) or, after boot, read `journalctl -b -o short-monotonic -u tvbench-timeline` or `journalctl -k | grep tvbench-timeline`. The lines `first_frame=NN.NNs`, `unit=tvbench.service ... exec=` and `init_start=` are seconds since the kernel started. The number the stopwatch shows minus `first_frame` is the time before the kernel started.
 5. That time before the kernel is the Pi 5 firmware: the SoC boot ROM, the EEPROM bootloader, reading `autoboot.txt` and `config.txt`, loading `Image` and the device tree, and the HDMI handover. The image cannot change it except by `config.txt` options (for example `boot_delay=0`, which is already the default) and the EEPROM settings, which are not part of this image. Expect a few seconds, and the stopwatch minus `first_frame` is how to find out.
 6. Report: stopwatch times, `first_frame`, `exec=` of `tvbench.service`, and `systemd-analyze` is not in the image, so use the timeline lines.
+
+## Issue 2037: cursor only and reboot on the Pi 5
+
+Cause, proven: the kernel built every module as `.ko.xz` (1899 of 1899) but the image kmod 34.3 is `-XZ +ZLIB -ZSTD`. Run on `vc4.ko.xz` with the same options, `modinfo` fails with `could not get modinfo from 'vc4': Function not implemented`, and `modprobe -n` plans an `insmod` of the `.ko.xz` files that the kernel (no `CONFIG_MODULE_DECOMPRESS`) cannot load. So vc4 and v3d never load, no `/dev/dri/card0`, cage cannot start. qemu does not need those modules. qemu-user is not installed, so the proof used kmod 34.3 built from the Buildroot source tree with `-Dxz=disabled -Dzstd=disabled`.
+
+Fix: `linux.fragment` sets `# CONFIG_MODULE_COMPRESS is not set` (this kernel has no `MODULE_COMPRESS_NONE`, the choice only exists under `MODULE_COMPRESS`). All 1899 modules are plain `.ko` now. The squashfs root went from 107376640 to 106033152 bytes (the root is xz compressed anyway), the image stays 377489408 bytes, 90 percent of the 400 MB budget.
+
+Guards: `scripts/check-modules.sh` (run by `build-image.sh pi5` and by hand on a target tree) fails if any module is in a compression the image kmod lacks, if a plain module is not an ELF or modinfo cannot read it, if `modules.dep` names a missing file, or if vc4, v3d or drm_dma_helper are missing. `scripts/test-boot-units.sh` (CI job image-checks) checks the cmdline files and runs `tvbench-display-check` against fakes.
+
+`tvbench-display-check.service` waits until 15 s of uptime, and if no `/dev/dri/card*` exists prints one line on tty1, the journal and kmsg with the `modprobe -v vc4` result and the last vc4, v3d and drm dmesg lines. It never reboots.
+
+Watchdog: `RuntimeWatchdogSec=20` only makes PID 1 ping the hardware watchdog, it reboots only if systemd itself hangs, not when a service loops. `tvbench.service` has `StartLimitBurst=5` in 60 s with the default `StartLimitAction=none`, so a looping launcher ends up failed and shows its error on tty1, no reboot. The only deliberate reboot is `tvbench-markgood` after 90 s without a first frame, and only on a tryboot (trial) boot. `test-boot-units.sh` fails if any unit gets a reboot failure action.
+
+Checked statically and found fine: the tvbench user is in video, audio, render, input and seat in the built `/etc/group`; udev rules give `/dev/dri/card*` group video and `renderD*` group render mode 0666; `seatd -g seat` allows char-drm and tty; `XDG_RUNTIME_DIR=/run/tvbench` is a RuntimeDirectory; `LIBSEAT_BACKEND=seatd`; cage, libwlroots-0.20, libseat, libgbm with `gbm/dri_gbm.so`, `libgallium` (v3d) and the Broadcom Vulkan ICD are in the target; `config.txt` has `dtoverlay=vc4-kms-v3d` and the overlay file is in the firmware dir; the kernel has `DRM_VC4=m`, `DRM_V3D=m`, `CLK/RESET_RASPBERRYPI=y`. No further bug found.
+
+Still unverified until a real Pi 5 boots it: that vc4 and v3d load and probe on HDMI, that cage starts on V3D, that the 4 KB page kernel and Mesa get a frame, and the new modules in the real initial coldplug.
 
 ## Pi 5 image after these changes
 
