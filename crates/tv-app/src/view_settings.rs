@@ -228,6 +228,13 @@ impl SettingsView {
         }
     }
 
+    pub fn row_of(&self, pref: Pref) -> Option<usize> {
+        self.pref_rows
+            .iter()
+            .position(|p| *p == pref)
+            .map(|i| i + self.provider_ids.len() + 1)
+    }
+
     pub fn focus_row(&mut self, row: usize) {
         let max = self.grid.row_count().saturating_sub(1);
         self.grid.set_focus(row.min(max), 0);

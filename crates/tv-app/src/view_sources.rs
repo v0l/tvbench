@@ -49,7 +49,9 @@ pub struct SourceFlow {
 }
 
 pub fn specs_of(registry: &Registry) -> Vec<ConfigSpec> {
-    registry.types().into_iter().cloned().collect()
+    let mut v: Vec<ConfigSpec> = registry.listed_types().into_iter().cloned().collect();
+    v.extend(registry.types().into_iter().filter(|s| !s.listed).cloned());
+    v
 }
 
 pub fn connectors_of(

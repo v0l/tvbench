@@ -282,6 +282,9 @@ impl App {
         self.sources.as_ref().map(|s| &s.editor)
     }
 
+    pub fn sources_editor_mut(&mut self) -> Option<&mut tv_core::sources::Editor> {
+        self.sources.as_mut().map(|s| &mut s.editor)
+    }
     fn source_command(&mut self, cmd: SourceCmd) {
         let mut book = self.book.clone();
         let result = match &cmd {
@@ -547,6 +550,28 @@ impl App {
 
     pub fn settings_provider_rows(&self) -> usize {
         self.env.data.registry.configured().len() + 1
+    }
+
+    pub fn go_to_settings_row(&mut self, pref: crate::view_settings::Pref) {
+        let Some(target) = self.settings_row_of(pref) else {
+            return;
+        };
+        for _ in 0..200 {
+            let now = self.focused().map(|f| f.0).unwrap_or(0);
+            if now == target {
+                break;
+            }
+            self.press(if now < target { Key::Down } else { Key::Up });
+            self.settle(0.05);
+        }
+        self.settle(1.0);
+    }
+
+    pub fn settings_row_of(&self, pref: crate::view_settings::Pref) -> Option<usize> {
+        match &self.screen {
+            Screen::Settings(s) => s.row_of(pref),
+            _ => None,
+        }
     }
 
     pub fn load_saved_settings(&mut self) {

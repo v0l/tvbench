@@ -95,9 +95,7 @@ fn high_contrast_setting_is_in_settings_and_toggles() {
     }
     a.press(Key::Select);
     assert_eq!(a.screen_name(), "settings");
-    a.press(Key::Down);
-    a.press(Key::Down);
-    a.press(Key::Down);
+    a.go_to_settings_row(tv_app::view_settings::Pref::HighContrast);
     a.press(Key::Select);
     assert!(a.env.settings.high_contrast);
     a.press(Key::Select);

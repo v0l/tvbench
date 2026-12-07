@@ -174,11 +174,7 @@ fn pressing_ok_on_the_updates_row_checks_once_and_shows_the_answer() {
     app.wait_loaded();
     app.open_tab(5);
     app.settle(0.3);
-    let rows = app.settings_provider_rows() + 5 + tv_app::subtitle_prefs::ROWS.len();
-    for _ in 0..rows + 4 {
-        app.press(tv_core::focus::Key::Down);
-        app.settle(0.05);
-    }
+    app.go_to_settings_row(tv_app::view_settings::Pref::Updates);
     app.press(tv_core::focus::Key::Select);
     let t = Instant::now();
     while app.env.updates.status != Status::Available("99.0.0".into())
@@ -197,11 +193,7 @@ fn pressing_ok_with_no_url_makes_no_request_and_says_so() {
     app.wait_loaded();
     app.open_tab(5);
     app.settle(0.3);
-    let rows = app.settings_provider_rows() + 5 + tv_app::subtitle_prefs::ROWS.len();
-    for _ in 0..rows + 4 {
-        app.press(tv_core::focus::Key::Down);
-        app.settle(0.05);
-    }
+    app.go_to_settings_row(tv_app::view_settings::Pref::Updates);
     app.press(tv_core::focus::Key::Select);
     app.settle(0.2);
     assert_eq!(app.env.updates.status, Status::Off);

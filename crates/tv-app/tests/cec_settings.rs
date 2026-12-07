@@ -9,14 +9,7 @@ use tv_render::Gpu;
 fn open_cec_row(app: &mut App) {
     app.open_tab(5);
     app.settle(0.4);
-    let rows = app.settings_provider_rows() + 6 + tv_app::subtitle_prefs::ROWS.len();
-    for _ in 0..rows + 12 {
-        app.press(Key::Down);
-        app.settle(0.05);
-    }
-    app.press(Key::Up);
-    app.press(Key::Up);
-    app.settle(1.5);
+    app.go_to_settings_row(tv_app::view_settings::Pref::CecWake);
 }
 
 fn boxes(st: &mut Stage, app: &mut App, w: f32, h: f32) -> Vec<(String, f32, f32, f32, f32)> {
