@@ -197,6 +197,7 @@ fn movies_shows_and_library_tabs_are_real_screens() {
         a.settle(0.5);
         a.press(Key::Back);
         assert_eq!(a.screen_name(), "home");
+        a.wait_loaded();
         a.settle(0.3);
     }
 }
