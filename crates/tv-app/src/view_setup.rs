@@ -94,6 +94,7 @@ pub struct SetupView {
     last_selected: usize,
     t: f32,
     link_clock: f32,
+    last_step: std::time::Instant,
     done_age: f32,
     traced_code: Option<String>,
     geo: Geo,
@@ -319,6 +320,7 @@ impl SetupView {
             last_selected: 0,
             t: 0.0,
             link_clock: 0.0,
+            last_step: std::time::Instant::now(),
             done_age: 0.0,
             traced_code: None,
             geo: Geo::new(&Layout::design()),
@@ -384,7 +386,10 @@ impl SetupView {
     }
 
     pub fn step(&mut self, dt: f32, env: &Env) {
-        self.link_clock += dt;
+        let wall = self.last_step.elapsed().as_secs_f32();
+        self.last_step = std::time::Instant::now();
+        let dt_clock = dt.max(wall);
+        self.link_clock += dt_clock;
         if self.link_clock >= LINK_POLL_SECS {
             self.link_clock = 0.0;
             if matches!(
@@ -397,7 +402,7 @@ impl SetupView {
         for ev in self.runner.poll() {
             self.feed(ev);
         }
-        self.feed(Event::Tick(dt));
+        self.feed(Event::Tick(dt_clock));
         self.t += dt;
         if std::env::var("TVBENCH_TRACE").is_ok()
             && let Screen::QuickConnect { code: Some(c), .. } = &self.setup.screen
