@@ -5,7 +5,8 @@ use std::thread;
 use std::time::Duration;
 
 use tv_core::input::Event;
-use tv_core::remote::{EvdevDecoder, InputDevice, RECORD_LEN, parse_proc_devices};
+use tv_core::input::KeyName;
+use tv_core::remote::{Dedup, EvdevDecoder, InputDevice, RECORD_LEN, Source, parse_proc_devices};
 
 pub struct DeviceInput {
     rx: Receiver<Event>,
@@ -21,6 +22,67 @@ impl DeviceInput {
 
     pub fn drain(&self) -> Vec<Event> {
         self.rx.try_iter().collect()
+    }
+}
+
+pub trait EventSource {
+    fn drain(&self) -> Vec<Event>;
+}
+
+impl EventSource for DeviceInput {
+    fn drain(&self) -> Vec<Event> {
+        DeviceInput::drain(self)
+    }
+}
+
+pub fn devices_wanted(kiosk: bool, evdev: bool) -> bool {
+    kiosk || evdev
+}
+
+pub struct InputRouter {
+    source: Option<Box<dyn EventSource>>,
+    dedup: Dedup,
+}
+
+impl InputRouter {
+    pub fn new(source: Option<Box<dyn EventSource>>) -> InputRouter {
+        InputRouter {
+            source,
+            dedup: Dedup::new(),
+        }
+    }
+
+    pub fn from_env(kiosk: bool, evdev: bool) -> InputRouter {
+        let source = devices_wanted(kiosk, evdev)
+            .then(|| Box::new(DeviceInput::start()) as Box<dyn EventSource>);
+        InputRouter::new(source)
+    }
+
+    pub fn reads_devices(&self) -> bool {
+        self.source.is_some()
+    }
+
+    pub fn window_key(&mut self, key: KeyName, down: bool, repeat: bool, at: f32) -> bool {
+        self.dedup.accept(Source::Window, key, down, repeat, at)
+    }
+
+    pub fn poll(&mut self, at: f32) -> Vec<Event> {
+        let Some(source) = &self.source else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for ev in source.drain() {
+            let pass = match &ev {
+                Event::Key {
+                    key, down, repeat, ..
+                } => self.dedup.accept(Source::Device, *key, *down, *repeat, at),
+                _ => true,
+            };
+            if pass {
+                out.push(ev);
+            }
+        }
+        out
     }
 }
 

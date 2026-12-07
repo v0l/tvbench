@@ -3,10 +3,9 @@ use std::time::Instant;
 
 use anyhow::Result;
 use tv_app::app::App;
-use tv_app::device_input::DeviceInput;
+use tv_app::device_input::InputRouter;
 use tv_app::stage::Stage;
 use tv_core::input::{Button, Event, Ime, KeyName, Mods, Point, TouchPhase};
-use tv_core::remote::{Dedup, Source};
 use tv_render::Gpu;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
@@ -31,8 +30,7 @@ struct Shell {
     failed: Option<anyhow::Error>,
     kiosk: bool,
     mods: ModifiersState,
-    devices: Option<DeviceInput>,
-    dedup: Dedup,
+    router: InputRouter,
     started: Instant,
 }
 
@@ -213,10 +211,7 @@ impl ApplicationHandler for Shell {
                 }
                 let key = key_name(&event.logical_key);
                 let at = self.started.elapsed().as_secs_f32();
-                if !self
-                    .dedup
-                    .accept(Source::Window, key, down, event.repeat, at)
-                {
+                if !self.router.window_key(key, down, event.repeat, at) {
                     return;
                 }
                 self.app.input(Event::Key {
@@ -245,19 +240,9 @@ impl ApplicationHandler for Shell {
             }
             WindowEvent::RedrawRequested => {
                 let now = Instant::now();
-                if let Some(d) = &self.devices {
-                    let at = self.started.elapsed().as_secs_f32();
-                    for ev in d.drain() {
-                        let pass = match &ev {
-                            Event::Key {
-                                key, down, repeat, ..
-                            } => self.dedup.accept(Source::Device, *key, *down, *repeat, at),
-                            _ => true,
-                        };
-                        if pass {
-                            self.app.input(ev);
-                        }
-                    }
+                let at = self.started.elapsed().as_secs_f32();
+                for ev in self.router.poll(at) {
+                    self.app.input(ev);
                 }
                 let dt = now.duration_since(live.last).as_secs_f32().min(0.1);
                 live.last = now;
@@ -336,9 +321,10 @@ pub fn run() -> Result<()> {
         failed: None,
         kiosk: std::env::var("TVBENCH_KIOSK").is_ok(),
         mods: ModifiersState::empty(),
-        devices: (std::env::var("TVBENCH_KIOSK").is_ok() || std::env::var("TVBENCH_EVDEV").is_ok())
-            .then(DeviceInput::start),
-        dedup: Dedup::new(),
+        router: InputRouter::from_env(
+            std::env::var("TVBENCH_KIOSK").is_ok(),
+            std::env::var("TVBENCH_EVDEV").is_ok(),
+        ),
         started: Instant::now(),
     };
     event_loop.run_app(&mut shell)?;
