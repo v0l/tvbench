@@ -1,3 +1,5 @@
+pub mod aa;
+pub mod mips;
 mod renderer;
 mod scene;
 pub mod showcase;

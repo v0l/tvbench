@@ -58,6 +58,13 @@ impl Quality {
         }
     }
 
+    pub fn msaa_samples(self) -> u32 {
+        match self {
+            Quality::High => 4,
+            Quality::Medium | Quality::Low => 1,
+        }
+    }
+
     pub fn step_up(self) -> Option<Quality> {
         match self {
             Quality::Low => Some(Quality::Medium),
@@ -123,12 +130,19 @@ pub struct FrameStats {
 struct Tex {
     bind: wgpu::BindGroup,
     size: (u32, u32),
+    bytes: usize,
 }
 
 struct Target {
     view: wgpu::TextureView,
     texture: wgpu::Texture,
     size: (u32, u32),
+}
+
+struct MsaaTarget {
+    view: wgpu::TextureView,
+    size: (u32, u32),
+    samples: u32,
 }
 
 struct Glass {
@@ -155,11 +169,17 @@ pub struct Renderer {
     pub gpu: std::sync::Arc<Gpu>,
     pub text: TextEngine,
     pub quality: Quality,
+    pub mipmaps: bool,
+    pub msaa_override: Option<u32>,
     swash: SwashCache,
     atlas: TextAtlas,
     viewport: Viewport,
     text_renderers: Vec<TextRenderer>,
-    ui_pipeline: wgpu::RenderPipeline,
+    ui_pipelines: HashMap<u32, wgpu::RenderPipeline>,
+    ui_shader: wgpu::ShaderModule,
+    ui_layout: wgpu::PipelineLayout,
+    text_samples: u32,
+    msaa_target: Option<MsaaTarget>,
     tex_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     globals_buf: wgpu::Buffer,
@@ -209,6 +229,46 @@ const PREMUL_OVER: wgpu::BlendState = wgpu::BlendState {
     },
 };
 
+fn make_ui_pipeline(
+    device: &wgpu::Device,
+    shader: &wgpu::ShaderModule,
+    layout: &wgpu::PipelineLayout,
+    samples: u32,
+) -> wgpu::RenderPipeline {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("ui"),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module: shader,
+            entry_point: Some("vs_main"),
+            compilation_options: Default::default(),
+            buffers: &[Some(instance_layout())],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: shader,
+            entry_point: Some("fs_main"),
+            compilation_options: Default::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format: SCENE_FORMAT,
+                blend: Some(PREMUL_OVER),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        primitive: wgpu::PrimitiveState {
+            topology: wgpu::PrimitiveTopology::TriangleStrip,
+            ..Default::default()
+        },
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState {
+            count: samples,
+            mask: !0,
+            alpha_to_coverage_enabled: false,
+        },
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
 impl Renderer {
     pub fn new(gpu: std::sync::Arc<Gpu>) -> Result<Renderer> {
         let device = &gpu.device;
@@ -256,40 +316,16 @@ impl Renderer {
             bind_group_layouts: &[Some(&globals_layout), Some(&tex_layout)],
             immediate_size: 0,
         });
-        let ui_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("ui"),
-            layout: Some(&layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_main"),
-                compilation_options: Default::default(),
-                buffers: &[Some(instance_layout())],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_main"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: SCENE_FORMAT,
-                    blend: Some(PREMUL_OVER),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
-                ..Default::default()
-            },
-            depth_stencil: None,
-            multisample: Default::default(),
-            multiview_mask: None,
-            cache: None,
-        });
+        let mut ui_pipelines = HashMap::new();
+        ui_pipelines.insert(1, make_ui_pipeline(device, &shader, &layout, 1));
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("linear"),
             address_mode_u: wgpu::AddressMode::ClampToEdge,
             address_mode_v: wgpu::AddressMode::ClampToEdge,
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
+            anisotropy_clamp: 4,
             ..Default::default()
         });
         let globals_buf = device.create_buffer(&wgpu::BufferDescriptor {
@@ -393,11 +429,17 @@ impl Renderer {
             gpu: gpu.clone(),
             text: TextEngine::new(false),
             quality: Quality::from_env().unwrap_or(Quality::High),
+            mipmaps: true,
+            msaa_override: None,
             swash: SwashCache::new(),
             atlas,
             viewport,
             text_renderers: Vec::new(),
-            ui_pipeline,
+            ui_pipelines,
+            ui_shader: shader,
+            ui_layout: layout,
+            text_samples: 1,
+            msaa_target: None,
             tex_layout,
             sampler,
             globals_buf,
@@ -441,6 +483,18 @@ impl Renderer {
     }
 
     fn upload_with_id(&mut self, id: TextureId, w: u32, h: u32, rgba: &[u8]) -> TextureId {
+        let mips = if self.mipmaps && w > 1 && h > 1 {
+            crate::mips::mip_count(w, h)
+        } else {
+            1
+        };
+        let chain;
+        let data: &[u8] = if mips > 1 {
+            chain = crate::mips::mip_chain(w, h, rgba);
+            &chain
+        } else {
+            rgba
+        };
         let texture = self.gpu.device.create_texture_with_data(
             &self.gpu.queue,
             &wgpu::TextureDescriptor {
@@ -450,7 +504,7 @@ impl Renderer {
                     height: h,
                     depth_or_array_layers: 1,
                 },
-                mip_level_count: 1,
+                mip_level_count: mips,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: wgpu::TextureFormat::Rgba8Unorm,
@@ -458,11 +512,18 @@ impl Renderer {
                 view_formats: &[],
             },
             wgpu::util::TextureDataOrder::LayerMajor,
-            rgba,
+            data,
         );
         let view = texture.create_view(&Default::default());
         let bind = self.make_tex_bind(&view);
-        self.textures.insert(id, Tex { bind, size: (w, h) });
+        self.textures.insert(
+            id,
+            Tex {
+                bind,
+                size: (w, h),
+                bytes: data.len(),
+            },
+        );
         id
     }
 
@@ -487,10 +548,7 @@ impl Renderer {
     }
 
     pub fn texture_bytes(&self) -> usize {
-        self.textures
-            .values()
-            .map(|t| (t.size.0 * t.size.1 * 4) as usize)
-            .sum()
+        self.textures.values().map(|t| t.bytes).sum()
     }
 
     pub fn measured_text_boxes(
@@ -565,6 +623,47 @@ impl Renderer {
             size: (w, h),
         });
         self.glass = None;
+    }
+
+    fn ensure_msaa(&mut self, w: u32, h: u32, samples: u32) {
+        if samples > 1 && !self.ui_pipelines.contains_key(&samples) {
+            let p = make_ui_pipeline(&self.gpu.device, &self.ui_shader, &self.ui_layout, samples);
+            self.ui_pipelines.insert(samples, p);
+        }
+        if samples != self.text_samples {
+            self.text_renderers.clear();
+            self.text_samples = samples;
+        }
+        if samples <= 1 {
+            self.msaa_target = None;
+            return;
+        }
+        if self
+            .msaa_target
+            .as_ref()
+            .is_some_and(|m| m.size == (w, h) && m.samples == samples)
+        {
+            return;
+        }
+        let texture = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("scene msaa"),
+            size: wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: samples,
+            dimension: wgpu::TextureDimension::D2,
+            format: SCENE_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        self.msaa_target = Some(MsaaTarget {
+            view: texture.create_view(&Default::default()),
+            size: (w, h),
+            samples,
+        });
     }
 
     fn make_rt(&self, w: u32, h: u32) -> (wgpu::Texture, wgpu::TextureView) {
@@ -744,6 +843,24 @@ impl Renderer {
         let w = painter.width.round().max(1.0) as u32;
         let h = painter.height.round().max(1.0) as u32;
         self.ensure_target(w, h);
+        let samples = if self.video.is_some() {
+            1
+        } else {
+            self.msaa_override.unwrap_or(self.quality.msaa_samples())
+        };
+        let samples = if samples > 1
+            && !self
+                .gpu
+                .adapter
+                .get_texture_format_features(SCENE_FORMAT)
+                .flags
+                .sample_count_supported(samples)
+        {
+            1
+        } else {
+            samples
+        };
+        self.ensure_msaa(w, h, samples);
         self.text.begin_frame();
         self.stats = FrameStats::default();
         let queue = self.gpu.queue.clone();
@@ -785,7 +902,11 @@ impl Renderer {
             self.text_renderers.push(TextRenderer::new(
                 &mut self.atlas,
                 &device,
-                wgpu::MultisampleState::default(),
+                wgpu::MultisampleState {
+                    count: samples,
+                    mask: !0,
+                    alpha_to_coverage_enabled: false,
+                },
                 None,
             ));
         }
@@ -855,13 +976,17 @@ impl Renderer {
                     wgpu::LoadOp::Load
                 };
                 first = false;
+                let (view, resolve) = match (&self.msaa_target, samples > 1) {
+                    (Some(m), true) => (&m.view, Some(&target.view)),
+                    _ => (&target.view, None),
+                };
                 let pass = encoder
                     .begin_render_pass(&wgpu::RenderPassDescriptor {
                         label: Some("scene"),
                         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                            view: &target.view,
+                            view,
                             depth_slice: None,
-                            resolve_target: None,
+                            resolve_target: resolve,
                             ops: wgpu::Operations {
                                 load,
                                 store: wgpu::StoreOp::Store,
@@ -878,7 +1003,7 @@ impl Renderer {
             let pass = open.as_mut().unwrap();
             match b {
                 Batch::Quads { tex, range } => {
-                    pass.set_pipeline(&self.ui_pipeline);
+                    pass.set_pipeline(&self.ui_pipelines[&samples]);
                     pass.set_bind_group(0, &self.globals_bind, &[]);
                     let bind = if *tex == TextureId::GLASS {
                         self.glass.as_ref().map(|g| &g.result_bind)

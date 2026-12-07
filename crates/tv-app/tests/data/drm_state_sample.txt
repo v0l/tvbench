@@ -1,0 +1,24 @@
+crtc[84]: crtc-2
+	enable=1
+	active=1
+	mode: "3840x2160": 60 594000 3840 4016 4104 4400 2160 2168 2178 2250 0x48 0x5
+connector[32]: HDMI-A-1
+	crtc=crtc-2
+	self_refresh_aware=0
+	max_requested_bpc=8
+	colorspace=Default
+	broadcast_rgb=Automatic
+	is_limited_range=n
+	output_bpc=8
+	output_format=YUV 4:2:2
+	tmds_char_rate=594000000
+connector[40]: HDMI-A-2
+	crtc=(null)
+	max_requested_bpc=8
+	colorspace=Default
+	output_bpc=0
+	output_format=RGB
+	tmds_char_rate=0
+connector[48]: Writeback-1
+	crtc=(null)
+	max_requested_bpc=8
