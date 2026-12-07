@@ -1,8 +1,10 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::Instant;
 
 use super::machine::{Action, Effect, Event, Reply};
-use super::{Network, Server, ServerApi, Session};
+use super::{Network, Server, ServerApi, Session, WiredLink};
 
 pub type SaveFn = Arc<dyn Fn(&Server, &Session) -> Result<(), String> + Send + Sync>;
 
@@ -12,22 +14,61 @@ pub struct Runner {
     save: SaveFn,
     tx: Sender<(u64, Reply)>,
     rx: Receiver<(u64, Reply)>,
+    link_tx: Sender<Option<WiredLink>>,
+    link_rx: Receiver<Option<WiredLink>>,
+    link_busy: Arc<AtomicBool>,
+    link_logged: AtomicBool,
+    started: Instant,
 }
 
 impl Runner {
     pub fn new(net: Arc<dyn Network>, api: Arc<dyn ServerApi>, save: SaveFn) -> Runner {
         let (tx, rx) = channel();
+        let (link_tx, link_rx) = channel();
         Runner {
             net,
             api,
             save,
             tx,
             rx,
+            link_tx,
+            link_rx,
+            link_busy: Arc::new(AtomicBool::new(false)),
+            link_logged: AtomicBool::new(false),
+            started: Instant::now(),
         }
     }
 
+    pub fn check_link(&self) {
+        if self.link_busy.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let net = self.net.clone();
+        let tx = self.link_tx.clone();
+        let busy = self.link_busy.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(net.wired_link());
+            busy.store(false, Ordering::SeqCst);
+        });
+    }
+
     pub fn has_ethernet(&self) -> bool {
-        self.net.has_ethernet()
+        let link = self.net.wired_link();
+        if let Some(link) = &link {
+            self.log_link_up(link);
+        }
+        link.is_some()
+    }
+
+    fn log_link_up(&self, link: &WiredLink) {
+        if !self.link_logged.swap(true, Ordering::SeqCst) {
+            eprintln!(
+                "setup: wired link up {:.1} s after launcher start, source {}, interface {}",
+                self.started.elapsed().as_secs_f32(),
+                link.source,
+                link.interface
+            );
+        }
     }
 
     pub fn run(&self, effects: Vec<Effect>) {
@@ -44,10 +85,21 @@ impl Runner {
     }
 
     pub fn poll(&self) -> Vec<Event> {
-        self.rx
-            .try_iter()
-            .map(|(id, reply)| Event::Reply { id, reply })
-            .collect()
+        let mut events: Vec<Event> = Vec::new();
+        for link in self.link_rx.try_iter() {
+            if let Some(link) = &link {
+                self.log_link_up(link);
+            }
+            events.push(Event::LinkChanged {
+                has_ethernet: link.is_some(),
+            });
+        }
+        events.extend(
+            self.rx
+                .try_iter()
+                .map(|(id, reply)| Event::Reply { id, reply }),
+        );
+        events
     }
 }
 

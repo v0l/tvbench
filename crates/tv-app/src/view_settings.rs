@@ -21,6 +21,9 @@ pub enum Pref {
     Remote,
     Updates,
     System,
+    CecWake,
+    CecActive,
+    Display,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -120,6 +123,7 @@ pub struct SettingsView {
     pub provider_ids: Vec<String>,
     health: Option<(String, crate::jobs::Job<bool>)>,
     pub system: crate::diag::SystemInfo,
+    pub hdmi: Option<crate::hdmi_link::HdmiLink>,
     t: f32,
     hits: Hits,
 }
@@ -153,8 +157,13 @@ impl SettingsView {
             )
             .collect::<Vec<_>>();
         let mut pref_rows = pref_rows;
+        pref_rows.push(Pref::CecWake);
+        pref_rows.push(Pref::CecActive);
         pref_rows.push(Pref::Updates);
         pref_rows.push(Pref::System);
+        if crate::hdmi_link::HdmiLink::load().is_some() {
+            pref_rows.push(Pref::Display);
+        }
         let mut specs = Vec::new();
         for _ in &provider_ids {
             specs.push(RowSpec::strip(3));
@@ -175,6 +184,7 @@ impl SettingsView {
             provider_ids,
             health: None,
             system: crate::diag::SystemInfo::load(),
+            hdmi: crate::hdmi_link::HdmiLink::load(),
             t: 0.0,
             hits: Hits::default(),
         }
@@ -260,6 +270,10 @@ impl SettingsView {
                 return Outcome::SubtitlesChanged;
             }
             Pref::KeyHints => env.settings.key_hints = !env.settings.key_hints,
+            Pref::Display => {
+                self.hdmi = crate::hdmi_link::HdmiLink::load();
+                return Outcome::Toast("Display link refreshed".into());
+            }
             Pref::Updates => {
                 if env.updates.start() {
                     return Outcome::Toast("Checking for updates".into());
@@ -269,6 +283,21 @@ impl SettingsView {
             Pref::System => {
                 self.system = crate::diag::SystemInfo::load();
                 return Outcome::Toast("System details refreshed".into());
+            }
+            Pref::CecWake => {
+                return if env.cec.wake() {
+                    Outcome::Toast("Wake sent to the TV".into())
+                } else {
+                    Outcome::Toast("CEC service not running".into())
+                };
+            }
+            Pref::CecActive => {
+                return if env.cec.make_active() {
+                    env.cec.dump();
+                    Outcome::Toast("Claimed the HDMI input".into())
+                } else {
+                    Outcome::Toast("CEC service not running".into())
+                };
             }
             Pref::Remote => {
                 if let Some(r) = &env.remote {
@@ -435,10 +464,32 @@ impl SettingsView {
             let remote_hint;
             let update_hint;
             let system_hint;
+            let cec_hint;
+            let display_hint;
+            let display_value;
             let (label, value, hint) = match pref {
                 Pref::System => {
                     system_hint = self.system.hint();
                     ("System", self.system.uptime_label(), system_hint.as_str())
+                }
+                Pref::CecWake => {
+                    cec_hint = env.cec.summary();
+                    (
+                        "HDMI control (CEC)",
+                        "Send wake now".to_string(),
+                        cec_hint.as_str(),
+                    )
+                }
+                Pref::CecActive => (
+                    "HDMI input",
+                    "Make active source".to_string(),
+                    "Tell the TV to switch to this box",
+                ),
+                Pref::Display => {
+                    let link = self.hdmi.as_ref();
+                    display_hint = link.map(|l| l.hint()).unwrap_or_default();
+                    display_value = link.map(|l| l.value_label()).unwrap_or_default();
+                    ("Display link", display_value.clone(), display_hint.as_str())
                 }
                 Pref::Updates => {
                     update_hint = env.updates.hint();

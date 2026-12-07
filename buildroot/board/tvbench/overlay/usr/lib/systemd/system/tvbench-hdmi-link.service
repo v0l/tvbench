@@ -1,0 +1,12 @@
+[Unit]
+Description=Record the negotiated HDMI mode, bits per component and colour format
+After=tvbench.service data.mount boot.mount
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/tvbench-hdmi-link run
+TimeoutStartSec=0
+Nice=15
+
+[Install]
+WantedBy=multi-user.target

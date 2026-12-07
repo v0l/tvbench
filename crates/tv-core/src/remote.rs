@@ -21,7 +21,7 @@ pub fn evdev_key(code: u16) -> Option<KeyName> {
         28 | 96 | 352 | 353 => KeyName::Enter,
         57 => KeyName::Space,
         87 => KeyName::F11,
-        102 | 172 => KeyName::Home,
+        102 | 172 | 618 => KeyName::Home,
         103 => KeyName::Up,
         104 | 402 => KeyName::PageUp,
         105 => KeyName::Left,
@@ -199,7 +199,11 @@ impl InputDevice {
     }
 
     pub fn path(&self) -> String {
-        format!("/dev/input/{}", self.event)
+        self.path_in("/dev/input")
+    }
+
+    pub fn path_in(&self, dir: &str) -> String {
+        format!("{dir}/{}", self.event)
     }
 }
 

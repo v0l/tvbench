@@ -1,4 +1,6 @@
 pub mod apps;
+pub mod cec;
+pub mod cec_monitor;
 pub mod demo;
 pub mod focus;
 pub mod geom;
@@ -14,6 +16,10 @@ pub mod remote;
 pub mod setup;
 pub mod text_field;
 
+#[cfg(test)]
+mod cec_monitor_tests;
+#[cfg(test)]
+mod cec_tests;
 #[cfg(test)]
 mod input_tests;
 #[cfg(test)]

@@ -175,7 +175,7 @@ fn pressing_ok_on_the_updates_row_checks_once_and_shows_the_answer() {
     app.open_tab(5);
     app.settle(0.3);
     let rows = app.settings_provider_rows() + 5 + tv_app::subtitle_prefs::ROWS.len();
-    for _ in 0..rows + 2 {
+    for _ in 0..rows + 4 {
         app.press(tv_core::focus::Key::Down);
         app.settle(0.05);
     }
@@ -198,7 +198,7 @@ fn pressing_ok_with_no_url_makes_no_request_and_says_so() {
     app.open_tab(5);
     app.settle(0.3);
     let rows = app.settings_provider_rows() + 5 + tv_app::subtitle_prefs::ROWS.len();
-    for _ in 0..rows + 2 {
+    for _ in 0..rows + 4 {
         app.press(tv_core::focus::Key::Down);
         app.settle(0.05);
     }
@@ -261,7 +261,7 @@ fn the_launcher_writes_no_marker_when_it_cannot_start_a_window() {
 type Boxes = Vec<(String, f32, f32, f32, f32)>;
 
 fn settled(app: &mut App, st: &mut Stage, w: f32, h: f32) -> (Boxes, Vec<Rect>) {
-    for _ in 0..6 {
+    for _ in 0..16 {
         app.settle(0.5);
         st.begin_frame(1.0 / 60.0);
         let _ = app.paint(st, w, h);

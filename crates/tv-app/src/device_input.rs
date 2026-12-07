@@ -87,28 +87,38 @@ impl InputRouter {
 }
 
 fn watch(tx: Sender<Event>) {
+    watch_paths(
+        "/proc/bus/input/devices".into(),
+        "/dev/input".into(),
+        Duration::from_secs(3),
+        tx,
+    );
+}
+
+pub fn watch_paths(proc_devices: String, dev_dir: String, every: Duration, tx: Sender<Event>) {
     let mut open: Vec<String> = Vec::new();
     loop {
-        let text = std::fs::read_to_string("/proc/bus/input/devices").unwrap_or_default();
+        let text = std::fs::read_to_string(&proc_devices).unwrap_or_default();
         for dev in parse_proc_devices(&text) {
             if !dev.is_remote_or_keyboard() || open.contains(&dev.event) {
                 continue;
             }
-            match File::open(dev.path()) {
+            let path = dev.path_in(&dev_dir);
+            match File::open(&path) {
                 Ok(f) => {
                     open.push(dev.event.clone());
                     let tx = tx.clone();
-                    thread::spawn(move || read_device(dev, f, tx));
+                    thread::spawn(move || read_device(dev, path, f, tx));
                 }
-                Err(e) => log::debug!("input {}: {e}", dev.path()),
+                Err(e) => log::warn!("input {path}: {e}"),
             }
         }
-        thread::sleep(Duration::from_secs(3));
+        thread::sleep(every);
     }
 }
 
-fn read_device(dev: InputDevice, mut f: File, tx: Sender<Event>) {
-    log::info!("reading input device {} ({})", dev.path(), dev.name);
+fn read_device(dev: InputDevice, path: String, mut f: File, tx: Sender<Event>) {
+    log::info!("reading input device {path} ({})", dev.name);
     let mut decoder = EvdevDecoder::new();
     let mut buf = [0u8; RECORD_LEN];
     while f.read_exact(&mut buf).is_ok() {
@@ -118,5 +128,5 @@ fn read_device(dev: InputDevice, mut f: File, tx: Sender<Event>) {
             }
         }
     }
-    log::info!("input device {} gone", dev.path());
+    log::info!("input device {path} gone");
 }
