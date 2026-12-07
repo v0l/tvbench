@@ -117,3 +117,40 @@ When the provider has a trickplay sheet for the item (Jellyfin `/Videos/{id}/Tri
 - `tv-app/src/playback.rs`: widened trait and session state with the fake backend.
 
 Run them with `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`.
+
+## Playback measurement
+
+`cargo run --release --example playbench -p tv-app [filter]` generates 10 s clips with ffmpeg (HEVC and H.264 at 1920x1080, 3072x1632 and 3840x2160, plus a 7.1 audio clip), plays them through `LuminaPlayer` with a 60 Hz poll loop and prints delivered frames per second, media seconds played, dropped frames, `pull_frame`, `get_next_frame` and `import_frame` time per frame, main thread CPU and process CPU. It exits non zero when playback runs slower than real time or `pull_frame` has a p95 over 8 ms at 1080p. `PLAYBENCH_ADAPTER` picks the wgpu adapter (default llvmpipe, a PCI bus id such as 0000:21:00.0 for GPU1), `PLAYBENCH_SECS` the seconds per clip. Real GPU runs go through `gpu-run 1`.
+
+Cause found with it: `FrameScheduler::get_next_frame` returned `current_frame.clone()` on every poll, a deep copy of the planes, and `pull_frame` looped until the queue was empty. GStreamer gives system memory here (`vapostproc` is not installed, `nvh265dec` outputs CUDA memory that is downloaded), so every frame was a CPU frame and every poll copied it.
+
+Baseline on master lumina (deep copy per poll), measured on GPU1 with the real NVDEC path, 60 Hz poll, 3 s per clip: 9.1 to 10.2 fps and 67 to 74 percent main thread CPU, see the comparison below.
+
+After, same machine and run, GPU1 with the real NVDEC path (master lumina is the baseline above):
+
+| clip | fps delivered | pull_frame per frame | main thread CPU |
+| --- | --- | --- | --- |
+| HEVC 1080p | 23.7 | 0.6 ms | 1.3 percent |
+| H.264 1080p | 23.7 | 0.6 ms | 1.3 percent |
+| HEVC 1080p with 7.1 audio | 23.7 | 0.6 ms | 1.3 percent |
+| HEVC 1632p | 23.7 | 0.7 ms | 2.0 percent |
+| H.264 1632p | 23.7 | 0.7 ms | 1.7 percent |
+| HEVC 2160p | 23.7 | 1.2 ms | 3.0 percent |
+| H.264 2160p | 23.7 | 1.4 ms | 3.0 percent |
+
+The master baseline on the same GPU1 run, same clips: HEVC 1080p 9.9 fps and 67.8 percent main thread CPU, H.264 1080p 10.0 fps and 68.7 percent, HEVC 1080p with 7.1 audio 9.9 fps and 67.4 percent, HEVC 1632p 10.2 fps and 68.6 percent, H.264 1632p 10.2 fps and 69.2 percent, HEVC 2160p 9.1 fps and 74.3 percent, H.264 2160p 9.6 fps and 70.8 percent, with `pull_frame` 22 to 33 ms per frame. 23.7 of 24 is the 3 s window ending between frames and no frame was dropped. On lavapipe the same clips give 23.3 to 23.8 fps.
+
+Two causes, found one at a time with the bench:
+
+1. `get_next_frame` deep copied the frame on every poll, and `pull_frame` looped until the queue was empty. Fixed by sharing an `Arc` and handing each frame out once (`poll_new_frame`). That alone gave 17.5 fps on GPU1 and 20 fps on lavapipe.
+2. About 7 frames were skipped in a burst every 1 to 2 seconds. The GStreamer decoder never fed its playback position to the audio clock (`current_time` was not implemented and the Linux decode thread did not pass the audio handle), so the scheduler waited 500 ms for an audio clock that never started, fell back to wall time and jumped ahead to catch up. A fake sink and a real PipeWire null sink behaved the same, so the sink was not the cause, and the keyframe interval made no difference. The fix is `current_time` on the GStreamer decoder and `DecodeThread::with_audio_handle` on Linux, covered by `lumina-video-core/tests/frame_pacing.rs` (red before, green after).
+
+The 2160p H.264 clip gave no frame on lavapipe only because the generator was killed halfway by a memory limit, which left a truncated file. `ffprobe` and `gst-discoverer` reject the truncated file, the regenerated clip is H.264 Constrained Baseline level 5.1 and plays at 23.7 fps.
+
+Use `PLAYBENCH_SINK=pulsesink PULSE_SINK=<null sink>` for a real sink, `PLAYBENCH_SINK_CHANNELS=2` to make the sink stereo only, `PLAYBENCH_GOP` for the keyframe interval and `PLAYBENCH_LOG=lumina_video_core=debug` for scheduler logs. The bench prints the sink channels and the negotiated sink caps: a 7.1 clip on a sink limited to 2 channels negotiates `audio/x-raw, format=F32LE, channels=2`.
+
+The GPU1 numbers are the real NVDEC path (`zero_copy false`, a CPU download). Zero copy needs `vapostproc` or `vulkanh265dec` with DMABuf export, which this machine lacks or which lumina does not take yet. On the Pi 5 (unverified, it is the user's hardware) the v4l2 stateless decoder gives DMABuf frames that the Vulkan import can take, so it should take the zero copy path; V3DV does not decode video, so there is no Vulkan video decode there.
+
+## Audio output
+
+The sink is probed once (`audio_policy::SinkCaps`, channels from the real sink pad caps) and a capsfilter limits the sink to those channels, with audioconvert and audioresample in front, so a 7.1 source plays as stereo on a stereo sink and the sink opens as PCM, never as the source format. Tracks are ranked by `audio_policy::choose_track`: language first, then a track that fits the sink channels without downmix, bitstream formats (TrueHD, DTS-HD) last, then the default flag. Tracks with no decoder and no passthrough are marked unavailable in the audio menu with the reason and are never picked automatically or by hand. TrueHD with Atmos gives the 7.1 or 5.1 core, not objects, and the menu says `TrueHD (Atmos core)`. For Jellyfin direct play, when the default audio is TrueHD or DTS-HD the stream request carries the `AudioStreamIndex` of a playable track and the stream info says so.

@@ -19,7 +19,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ureq = "3"
 tv-render = { path = "../tv-render" }
-lumina-video-core = { git = "https://github.com/lumina-video/lumina-video.git", rev = "d477f5fc2c6058ca1a0bcdd00c62ad0d326141b3" }
+lumina-video-core = { git = "https://github.com/lumina-video/lumina-video.git", rev = "2ed36449db4dd2ffb5fb593932d3e05194623aaa" }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12"] }
 winit = "0.30"
 anyhow = "1"
@@ -29,3 +29,6 @@ async-trait = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 arboard = { version = "3.7.0", default-features = false, features = ["wayland-data-control"] }
+
+[dev-dependencies]
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

@@ -19,6 +19,14 @@ pub struct Track {
     pub default: bool,
     pub forced: bool,
     pub sdh: bool,
+    pub unavailable: Option<String>,
+}
+
+pub fn atmos_core_suffix(codec: &str, title: Option<&str>) -> Option<&'static str> {
+    lumina_video_core::audio_policy::label_suffix(
+        lumina_video_core::audio_policy::AudioCodec::classify(codec),
+        title,
+    )
 }
 
 impl Track {
@@ -34,6 +42,7 @@ impl Track {
             default: false,
             forced: false,
             sdh: false,
+            unavailable: None,
         }
     }
 }
@@ -232,6 +241,7 @@ impl MpvIpc {
                         default: t["default"].as_bool().unwrap_or(false),
                         forced: t["forced"].as_bool().unwrap_or(false),
                         sdh: false,
+                        unavailable: None,
                     })
                     .collect()
             })

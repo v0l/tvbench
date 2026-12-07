@@ -57,13 +57,46 @@ fn actions(app: &App) -> Vec<String> {
 }
 
 #[test]
-fn moving_the_pointer_shows_the_bar_and_the_cursor_stays_hidden_over_the_video() {
+fn moving_the_pointer_shows_the_bar_and_the_cursor() {
     let (mut app, mut st) = setup(PlayerState::BarHidden);
     assert!(!app.controls.overlay.visible());
     app.input(Event::PointerMoved(Point { x: 900.0, y: 400.0 }));
     frames(&mut app, &mut st, 6);
     assert!(app.controls.overlay.visible());
+    assert!(app.cursor_visible());
+}
+
+#[test]
+fn the_cursor_stays_visible_over_the_video_while_the_pointer_moves() {
+    let (mut app, mut st) = setup(PlayerState::BarHidden);
+    app.input(Event::PointerMoved(Point { x: 900.0, y: 400.0 }));
+    frames(&mut app, &mut st, 6);
+    assert!(app.cursor_visible());
+}
+
+#[test]
+fn the_cursor_hides_after_three_idle_seconds_once_the_bar_is_hidden_and_returns_on_movement() {
+    let (mut app, mut st) = setup(PlayerState::BarHidden);
+    app.input(Event::PointerMoved(Point { x: 900.0, y: 400.0 }));
+    app.settle(2.0);
+    assert!(app.cursor_visible());
+    app.settle(5.0);
+    frames(&mut app, &mut st, 2);
+    assert!(!app.controls.overlay.visible());
     assert!(!app.cursor_visible());
+    app.input(Event::PointerMoved(Point { x: 910.0, y: 400.0 }));
+    assert!(app.cursor_visible());
+}
+
+#[test]
+fn the_cursor_stays_while_the_bar_is_up_even_when_the_pointer_is_idle() {
+    let (mut app, mut st) = setup(PlayerState::Bar);
+    app.input(Event::PointerMoved(Point { x: 900.0, y: 400.0 }));
+    app.settle(3.5);
+    frames(&mut app, &mut st, 2);
+    if app.controls.overlay.visible() {
+        assert!(app.cursor_visible());
+    }
 }
 
 #[test]
