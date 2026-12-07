@@ -66,7 +66,7 @@ What each change does, and why it matters more on a Pi than the qemu row suggest
 
 Not changed on purpose:
 
-- The launcher does not wait for the network. `tvbench.service` has no `network-online.target` and `NetworkManager-wait-online` is not enabled. The launcher already handles a missing server.
+- The launcher does not wait for the network. `tvbench.service` has no `network-online.target` and `NetworkManager-wait-online` is not enabled. The launcher already handles a missing server. First boot setup only holds its Starting screen for `LINK_GRACE_SECS` (3.4 s, the launcher to NetworkManager gap of 8.4 s minus 6.0 s plus one poll) so a cable still negotiating is not mistaken for no cable, and it keeps polling the link after that (see `docs/pi5.md`).
 - No initramfs exists: the kernel mounts the squashfs root directly from the partition.
 - `console=tty1` stays: it does not cost time in the qemu run and it is what shows messages on the TV if the launcher fails.
 - `tvbench-markgood` still waits for the first frame file and for `rauc.service`, the 90 second trial timeout is unchanged, `rauc.service` is still wanted by `multi-user.target`. All are off the launcher's path (nothing is ordered after them).

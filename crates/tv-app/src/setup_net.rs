@@ -72,9 +72,25 @@ pub fn carrier_on(sys_class_net: &Path) -> bool {
     })
 }
 
+pub fn wired_connected(nmcli_states: &str) -> bool {
+    nmcli_states.lines().any(|line| {
+        let f = split_fields(line);
+        f.get(1).map(|t| t.trim()) == Some("ethernet")
+            && f.get(2).map(|s| s.trim()) == Some("connected")
+    })
+}
+
+fn nmcli_wired_connected() -> bool {
+    Command::new("nmcli")
+        .args(["--terse", "--fields", "DEVICE,TYPE,STATE", "device"])
+        .output()
+        .map(|o| o.status.success() && wired_connected(&String::from_utf8_lossy(&o.stdout)))
+        .unwrap_or(false)
+}
+
 impl Network for NmcliNetwork {
     fn has_ethernet(&self) -> bool {
-        carrier_on(Path::new("/sys/class/net"))
+        carrier_on(Path::new("/sys/class/net")) || nmcli_wired_connected()
     }
 
     fn scan(&self) -> Result<Vec<WifiNetwork>, String> {
@@ -147,6 +163,29 @@ mod tests {
             explain_failure("boom"),
             "The box could not join that network"
         );
+    }
+
+    #[test]
+    fn a_connected_wired_nmcli_device_counts_even_without_a_carrier_reading() {
+        assert!(wired_connected("end0:ethernet:connected\nwlan0:wifi:disconnected\n"));
+        assert!(!wired_connected("eth0:ethernet:unavailable\nwlan0:wifi:connected\n"));
+        assert!(!wired_connected(""));
+    }
+
+    #[test]
+    fn the_carrier_is_read_again_on_every_call() {
+        let dir = std::env::temp_dir().join(format!("tvb-net-live-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("end0")).unwrap();
+        let readings: Vec<bool> = ["0\n", "0\n", "1\n", "0\n"]
+            .iter()
+            .map(|v| {
+                std::fs::write(dir.join("end0/carrier"), v).unwrap();
+                carrier_on(&dir)
+            })
+            .collect();
+        assert_eq!(readings, [false, false, true, false]);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

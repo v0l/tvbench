@@ -1,5 +1,5 @@
 use super::fakes::{FakeNetwork, FakeServer};
-use super::machine::{Action, Effect, Event, Reply, Screen, Setup};
+use super::machine::{Action, Effect, Event, LINK_GRACE_SECS, Reply, Screen, Setup};
 use super::{ApiError, QuickConnectState, Runner, Server, Session, Ticket};
 use crate::focus::Key;
 use std::sync::Arc;
@@ -26,6 +26,103 @@ fn reply(s: &mut Setup, fx: &Effect, r: Reply) -> Vec<Effect> {
 fn one(fx: Vec<Effect>) -> Effect {
     assert_eq!(fx.len(), 1, "{fx:?}");
     fx.into_iter().next().unwrap()
+}
+
+fn boot_without_cable(s: &mut Setup) -> Effect {
+    assert!(s.handle(Event::Boot { has_ethernet: false }).is_empty());
+    assert!(matches!(s.screen, Screen::Starting));
+    one(s.handle(Event::Tick(LINK_GRACE_SECS)))
+}
+
+fn link(s: &mut Setup, has_ethernet: bool) -> Vec<Effect> {
+    s.handle(Event::LinkChanged { has_ethernet })
+}
+
+#[test]
+fn a_cable_that_comes_up_during_the_grace_goes_to_discovery_without_a_key() {
+    let mut s = Setup::new();
+    assert!(s.handle(Event::Boot { has_ethernet: false }).is_empty());
+    assert!(s.handle(Event::Tick(1.0)).is_empty());
+    assert!(link(&mut s, false).is_empty());
+    assert!(s.handle(Event::Tick(1.0)).is_empty());
+    let fx = one(link(&mut s, true));
+    assert_eq!(fx.action, Action::Discover);
+    assert!(matches!(s.screen, Screen::Discovering));
+    assert!(s.has_ethernet);
+}
+
+#[test]
+fn the_screen_stays_on_starting_until_the_grace_has_passed() {
+    let mut s = Setup::new();
+    s.handle(Event::Boot { has_ethernet: false });
+    assert!(s.handle(Event::Tick(LINK_GRACE_SECS - 0.5)).is_empty());
+    assert!(matches!(s.screen, Screen::Starting));
+    let fx = one(s.handle(Event::Tick(0.5)));
+    assert_eq!(fx.action, Action::ScanWifi);
+}
+
+#[test]
+fn a_cable_that_comes_up_while_wifi_is_showing_goes_to_discovery() {
+    let net = FakeNetwork::wireless("pw");
+    let mut s = Setup::new();
+    let scan = boot_without_cable(&mut s);
+    let fx = one(link(&mut s, true));
+    assert_eq!(fx.action, Action::Discover);
+    assert!(reply(&mut s, &scan, Reply::Scanned(Ok(net.networks.clone()))).is_empty());
+    assert!(matches!(s.screen, Screen::Discovering));
+
+    let mut s = Setup::new();
+    let fx = boot_without_cable(&mut s);
+    reply(&mut s, &fx, Reply::Scanned(Ok(net.networks.clone())));
+    assert!(matches!(s.screen, Screen::WifiList { .. }));
+    let fx = one(link(&mut s, true));
+    assert_eq!(fx.action, Action::Discover);
+    assert!(matches!(s.screen, Screen::Discovering));
+}
+
+#[test]
+fn link_flapping_after_a_server_was_chosen_changes_nothing() {
+    let mut s = Setup::new();
+    to_quick_connect(&mut s);
+    assert!(link(&mut s, false).is_empty());
+    assert!(link(&mut s, true).is_empty());
+    assert!(link(&mut s, false).is_empty());
+    assert!(matches!(s.screen, Screen::QuickConnect { .. }));
+}
+
+#[test]
+fn link_flapping_while_discovering_does_not_restart_it() {
+    let mut s = Setup::new();
+    s.handle(Event::Boot { has_ethernet: true });
+    assert!(link(&mut s, false).is_empty());
+    assert!(link(&mut s, true).is_empty());
+    assert!(matches!(s.screen, Screen::Discovering));
+}
+
+#[test]
+fn a_late_cable_does_not_interrupt_a_wifi_attempt() {
+    let net = FakeNetwork::wireless("pw");
+    let mut s = Setup::new();
+    let fx = boot_without_cable(&mut s);
+    reply(&mut s, &fx, Reply::Scanned(Ok(net.networks.clone())));
+    let fx = one(press(&mut s, &[Key::Down, Key::Down, Key::Select]));
+    assert!(link(&mut s, true).is_empty());
+    assert!(matches!(s.screen, Screen::WifiConnecting { .. }));
+    let fx = one(reply(&mut s, &fx, Reply::WifiConnected(Ok(()))));
+    assert_eq!(fx.action, Action::Discover);
+}
+
+#[test]
+fn a_box_with_no_cable_ever_still_gets_the_wifi_list() {
+    let net = FakeNetwork::wireless("pw");
+    let mut s = Setup::new();
+    let fx = boot_without_cable(&mut s);
+    assert_eq!(fx.action, Action::ScanWifi);
+    for _ in 0..5 {
+        assert!(link(&mut s, false).is_empty());
+    }
+    reply(&mut s, &fx, Reply::Scanned(Ok(net.networks.clone())));
+    assert!(matches!(s.screen, Screen::WifiList { .. }));
 }
 
 fn press(s: &mut Setup, keys: &[Key]) -> Vec<Effect> {
@@ -81,9 +178,7 @@ fn ethernet_goes_straight_to_discovery() {
 fn no_ethernet_scans_wifi_and_lists_the_strongest_first_without_duplicates() {
     let net = FakeNetwork::wireless("hunter2");
     let mut s = Setup::new();
-    let fx = one(s.handle(Event::Boot {
-        has_ethernet: false,
-    }));
+    let fx = boot_without_cable(&mut s);
     assert_eq!(fx.action, Action::ScanWifi);
     reply(&mut s, &fx, Reply::Scanned(Ok(net.networks.clone())));
     let Screen::WifiList { networks, .. } = &s.screen else {
@@ -100,9 +195,7 @@ fn no_ethernet_scans_wifi_and_lists_the_strongest_first_without_duplicates() {
 fn a_secured_network_asks_for_a_password_and_a_wrong_one_can_be_retried() {
     let net = FakeNetwork::wireless("hunter2");
     let mut s = Setup::new();
-    let fx = one(s.handle(Event::Boot {
-        has_ethernet: false,
-    }));
+    let fx = boot_without_cable(&mut s);
     reply(&mut s, &fx, Reply::Scanned(Ok(net.networks.clone())));
     assert!(press(&mut s, &[Key::Select]).is_empty());
     assert!(matches!(s.screen, Screen::WifiPassword { .. }));
@@ -136,9 +229,7 @@ fn a_secured_network_asks_for_a_password_and_a_wrong_one_can_be_retried() {
 fn an_open_network_connects_without_a_password() {
     let net = FakeNetwork::wireless("x");
     let mut s = Setup::new();
-    let fx = one(s.handle(Event::Boot {
-        has_ethernet: false,
-    }));
+    let fx = boot_without_cable(&mut s);
     reply(&mut s, &fx, Reply::Scanned(Ok(net.networks.clone())));
     let fx = one(press(&mut s, &[Key::Down, Key::Down, Key::Select]));
     assert_eq!(
@@ -154,9 +245,7 @@ fn an_open_network_connects_without_a_password() {
 fn an_empty_wifi_password_is_not_submitted() {
     let net = FakeNetwork::wireless("x");
     let mut s = Setup::new();
-    let fx = one(s.handle(Event::Boot {
-        has_ethernet: false,
-    }));
+    let fx = boot_without_cable(&mut s);
     reply(&mut s, &fx, Reply::Scanned(Ok(net.networks.clone())));
     press(&mut s, &[Key::Select]);
     assert!(done_key(&mut s).is_empty());
@@ -409,9 +498,7 @@ fn late_replies_are_ignored() {
 fn a_reply_after_backing_out_of_a_wait_is_ignored() {
     let net = FakeNetwork::wireless("pw");
     let mut s = Setup::new();
-    let fx = one(s.handle(Event::Boot {
-        has_ethernet: false,
-    }));
+    let fx = boot_without_cable(&mut s);
     reply(&mut s, &fx, Reply::Scanned(Ok(net.networks.clone())));
     let fx = one(press(&mut s, &[Key::Down, Key::Down, Key::Select]));
     assert!(matches!(s.screen, Screen::WifiConnecting { .. }));

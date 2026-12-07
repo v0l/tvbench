@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use super::machine::{Action, Effect, Event, Reply};
@@ -12,18 +13,38 @@ pub struct Runner {
     save: SaveFn,
     tx: Sender<(u64, Reply)>,
     rx: Receiver<(u64, Reply)>,
+    link_tx: Sender<bool>,
+    link_rx: Receiver<bool>,
+    link_busy: Arc<AtomicBool>,
 }
 
 impl Runner {
     pub fn new(net: Arc<dyn Network>, api: Arc<dyn ServerApi>, save: SaveFn) -> Runner {
         let (tx, rx) = channel();
+        let (link_tx, link_rx) = channel();
         Runner {
             net,
             api,
             save,
             tx,
             rx,
+            link_tx,
+            link_rx,
+            link_busy: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    pub fn check_link(&self) {
+        if self.link_busy.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let net = self.net.clone();
+        let tx = self.link_tx.clone();
+        let busy = self.link_busy.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(net.has_ethernet());
+            busy.store(false, Ordering::SeqCst);
+        });
     }
 
     pub fn has_ethernet(&self) -> bool {
@@ -44,10 +65,17 @@ impl Runner {
     }
 
     pub fn poll(&self) -> Vec<Event> {
-        self.rx
+        let mut events: Vec<Event> = self
+            .link_rx
             .try_iter()
-            .map(|(id, reply)| Event::Reply { id, reply })
-            .collect()
+            .map(|has_ethernet| Event::LinkChanged { has_ethernet })
+            .collect();
+        events.extend(
+            self.rx
+                .try_iter()
+                .map(|(id, reply)| Event::Reply { id, reply }),
+        );
+        events
     }
 }
 
