@@ -375,13 +375,18 @@ async fn live(p: &dyn Provider, fx: &Fixture) {
         assert_eq!(ch.item.id.provider, p.id());
         assert!(!ch.item.title.is_empty());
     }
-    let Some(channel) = &fx.live_channel else { return };
+    let Some(channel) = &fx.live_channel else {
+        return;
+    };
     let guide: Vec<Programme> = l.guide(&ctx, channel).await.unwrap();
     assert!(!guide.is_empty(), "no guide data for {channel}");
     for p in &guide {
         assert_eq!(&p.channel, channel);
         assert!(!p.title.is_empty());
-        assert!(p.end_secs > p.start_secs, "programme {p:?} ends before it starts");
+        assert!(
+            p.end_secs > p.start_secs,
+            "programme {p:?} ends before it starts"
+        );
     }
     let mut ordered = guide.clone();
     ordered.sort_by_key(|p| p.start_secs);

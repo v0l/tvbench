@@ -687,7 +687,11 @@ impl App {
     }
 
     pub fn playback_is_live(&self) -> bool {
-        self.playback.session.as_ref().map(|s| s.live).unwrap_or(false)
+        self.playback
+            .session
+            .as_ref()
+            .map(|s| s.live)
+            .unwrap_or(false)
     }
 
     pub fn use_fake_player(&mut self) {
@@ -1263,6 +1267,13 @@ impl App {
         }
     }
 
+    pub fn home_row_titles(&self) -> Vec<String> {
+        match &self.screen {
+            Screen::Home(h) => h.rows.iter().map(|r| r.merged.title.clone()).collect(),
+            _ => Vec::new(),
+        }
+    }
+
     pub fn focus_amount(&self, row: usize, col: usize) -> f32 {
         match &self.screen {
             Screen::Home(h) => h.anim.amt(row, col),
@@ -1272,6 +1283,10 @@ impl App {
 
     pub fn details_open(&self) -> usize {
         self.details.len()
+    }
+
+    pub fn details_have_guide(&self) -> bool {
+        self.details.last().is_some_and(|d| !d.guide.is_empty())
     }
 
     pub fn details_poster_rect(&self) -> Option<Rect> {

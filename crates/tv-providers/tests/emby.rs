@@ -164,14 +164,14 @@ fn fake(state: State, seen: Arc<Mutex<Vec<String>>>) -> common::FakeServer {
                 let items: Vec<Value> = catalogue()
                     .into_iter()
                     .filter(|c| c.1 == "TvChannel")
-                    .filter_map(|(id, kind, name, parent)| {
-                        Some(json!({
+                    .map(|(id, kind, name, parent)| {
+                        json!({
                             "Id": id,
                             "Type": kind,
                             "Name": name,
                             "Number": "101",
                             "SeriesId": parent,
-                        }))
+                        })
                     })
                     .collect();
                 json(json!({ "Items": items, "TotalRecordCount": items.len() }))

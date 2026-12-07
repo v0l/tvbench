@@ -315,7 +315,54 @@ fn a_live_channel_plays_without_a_scrub_bar_and_ignores_seek() {
     assert_eq!(started[0].1, 0);
     a.press(Key::Right);
     a.step(1.0 / 60.0);
-    assert!(!fake.lock().unwrap().actions.iter().any(|x| x.contains("seek")));
+    assert!(
+        !fake
+            .lock()
+            .unwrap()
+            .actions
+            .iter()
+            .any(|x| x.contains("seek"))
+    );
+    a.press(Key::Back);
+    assert!(a.playback_phase().is_none());
+}
+
+#[test]
+fn the_home_screen_offers_a_live_tv_row() {
+    let a = app();
+    let titles = a.home_row_titles();
+    assert!(
+        titles.iter().any(|t| t == "Live TV"),
+        "{titles:?} has no Live TV row"
+    );
+}
+
+#[test]
+fn a_channel_opens_details_that_load_its_guide_and_play_from_there() {
+    let mut a = app();
+    a.use_fake_player();
+    to_tabs(&mut a);
+    a.press(Key::Left);
+    a.press(Key::Select);
+    a.type_text("coastal nature");
+    loaded(&mut a);
+    assert_eq!(a.search_results(), vec!["Coastal Nature".to_string()]);
+    for _ in 0..4 {
+        a.press(Key::Down);
+    }
+    a.settle(0.3);
+    a.press(Key::Select);
+    assert_eq!(a.details_open(), 1);
+    loaded(&mut a);
+    a.settle(1.0);
+    assert!(
+        a.details_have_guide(),
+        "channel details did not load a guide"
+    );
+    a.press(Key::Select);
+    loaded(&mut a);
+    assert!(a.playback.is_active());
+    assert!(a.playback_is_live());
     a.press(Key::Back);
     assert!(a.playback_phase().is_none());
 }

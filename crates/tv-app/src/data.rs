@@ -181,6 +181,19 @@ impl Data {
         })
     }
 
+    pub fn guide_job(&self, id: MediaId) -> Job<Vec<tv_core::media::Programme>> {
+        let d = self.clone();
+        Job::spawn(self.timeout, move |ctx| {
+            let Some(p) = d.registry.get(&id.provider) else {
+                return Vec::new();
+            };
+            let Some(l) = p.live() else {
+                return Vec::new();
+            };
+            pollster::block_on(l.guide(&ctx, &id)).unwrap_or_default()
+        })
+    }
+
     pub fn search_job(&self, q: String) -> Job<Vec<BadgedItem>> {
         let d = self.clone();
         Job::spawn(self.timeout, move |ctx| {

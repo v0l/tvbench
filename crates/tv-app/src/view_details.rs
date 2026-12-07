@@ -1,6 +1,6 @@
 use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::{Color, Rect};
-use tv_core::media::{MediaId, MediaItem, MediaKind};
+use tv_core::media::{MediaId, MediaItem, MediaKind, Programme};
 use tv_core::motion::{Tween, curve, time};
 use tv_core::provider::Details;
 use tv_render::{Painter, TextStyle};
@@ -19,6 +19,7 @@ pub struct DetailsView {
     pub item: MediaItem,
     pub details: Option<Details>,
     pub error: Option<String>,
+    pub guide: Vec<Programme>,
     pub grid: FocusGrid,
     pub anim: FocusAnim,
     pub backdrop: Backdrop,
@@ -29,6 +30,7 @@ pub struct DetailsView {
     xscroll: Tween,
     buttons: Vec<(String, ButtonKind)>,
     job: Option<crate::jobs::Job<Result<Details, String>>>,
+    guide_job: Option<crate::jobs::Job<Vec<Programme>>>,
     loading: bool,
     dx: f32,
     dy: f32,
@@ -48,8 +50,11 @@ pub enum ButtonKind {
 impl DetailsView {
     pub fn new(item: MediaItem, from: Rect, env: &Env) -> DetailsView {
         let job = env.data.details_job(item.id.clone());
+        let guide_job =
+            (item.kind == MediaKind::Channel).then(|| env.data.guide_job(item.id.clone()));
         let mut v = DetailsView::empty(item, from, env);
         v.job = Some(job);
+        v.guide_job = guide_job;
         v
     }
 
@@ -76,6 +81,7 @@ impl DetailsView {
             item,
             details: None,
             error: None,
+            guide: Vec::new(),
             grid: FocusGrid::new(vec![RowSpec::strip(1)]),
             anim: FocusAnim::new(),
             backdrop: Backdrop::default(),
@@ -86,6 +92,7 @@ impl DetailsView {
             xscroll: Tween::new(0.0),
             buttons: Vec::new(),
             job: None,
+            guide_job: None,
             loading: true,
             dx: 0.0,
             dy: 0.0,
@@ -320,6 +327,12 @@ impl DetailsView {
                 self.fill(Err("the source did not answer".into()));
             }
         }
+        if let Some(job) = &mut self.guide_job
+            && let Some(found) = job.poll()
+        {
+            self.guide = found;
+            self.guide_job = None;
+        }
         self.t += dt;
         self.anim.step(dt, env.settings.reduced);
         self.enter.step(dt);
@@ -427,6 +440,28 @@ impl DetailsView {
                     .width((tw - 80.0).min(1100.0))
                     .lines(1),
             );
+        }
+        if self.item.kind == MediaKind::Channel
+            && let Some((now, next)) = ui::now_line(&self.guide, now_secs())
+        {
+            p.text(
+                tx,
+                by + 118.0,
+                &now,
+                TextStyle::new(28.0, 700, crate::ui::txt(0.9))
+                    .width((tw - 80.0).min(1100.0))
+                    .lines(1),
+            );
+            if let Some(next) = next {
+                p.text(
+                    tx,
+                    by + 162.0,
+                    &next,
+                    TextStyle::new(26.0, 400, crate::ui::txt(0.62))
+                        .width((tw - 80.0).min(1100.0))
+                        .lines(1),
+                );
+            }
         }
         p.pop_transform();
         p.pop_alpha();
@@ -543,4 +578,11 @@ impl Pointable for DetailsView {
     fn indicator(&self, _env: &Env) -> Option<Indicator> {
         None
     }
+}
+
+pub fn now_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }

@@ -57,7 +57,12 @@ mod tests {
             playable: MediaId::new(p, "movie-2"),
             unplayable: Some(MediaId::new(p, "show-1")),
             missing: MediaId::new(p, "nope"),
-            live_channel: None,
+            expect_kinds: vec![
+                MediaKind::Movie,
+                MediaKind::Show,
+                MediaKind::Anime,
+                MediaKind::Album,
+            ],
             live_channel: Some(MediaId::new(p, "channel-1")),
         }
     }
@@ -133,9 +138,12 @@ mod tests {
         let rows = pollster::block_on(p.browse().unwrap().home_rows(&Ctx::default())).unwrap();
         let live = rows.iter().find(|r| r.id == "live").expect("live row");
         assert_eq!(live.title, "Live TV");
-        let items =
-            pollster::block_on(p.browse().unwrap().row_items(&Ctx::default(), "live", PageRequest::first(10)))
-                .unwrap();
+        let items = pollster::block_on(p.browse().unwrap().row_items(
+            &Ctx::default(),
+            "live",
+            PageRequest::first(10),
+        ))
+        .unwrap();
         assert_eq!(items.items.len(), 3);
         assert!(items.items.iter().all(|i| i.kind == MediaKind::Channel));
     }

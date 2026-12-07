@@ -291,14 +291,19 @@ impl Demo {
             items.push(c);
         }
 
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        let anchor = now - now.rem_euclid(1800);
         let programs: Vec<Programme> = PROGRAMS
             .iter()
             .enumerate()
             .map(|(i, (title, _mins, _over))| Programme {
                 channel: mid(&format!("channel-{}", i % CHANNELS.len() + 1)),
                 title: title.to_string(),
-                start_secs: (i as i64) * 1800,
-                end_secs: (i as i64 + 1) * 1800,
+                start_secs: anchor + (i as i64) * 1800,
+                end_secs: anchor + (i as i64 + 1) * 1800,
             })
             .collect();
 
@@ -453,41 +458,13 @@ const PROGRAMS: &[(&str, u32, &str)] = &[
         30,
         "The week ahead, seen from the pier.",
     ),
-    (
-        "Tide Tables",
-        30,
-        "When the water comes and goes.",
-    ),
-    (
-        "Gannet Cam Live",
-        30,
-        "The cliff colony, uninterrupted.",
-    ),
-    (
-        "Salt Marsh Walk",
-        30,
-        "A slow walk along the boardwalk.",
-    ),
-    (
-        "Night Shift",
-        30,
-        "Who keeps the buoys lit.",
-    ),
-    (
-        "Morning Playlist",
-        30,
-        "Ambient picks for a slow start.",
-    ),
-    (
-        "Radio Hour",
-        30,
-        "One hour, one theme.",
-    ),
-    (
-        "Evening Set",
-        30,
-        "Long form ambient for the dark.",
-    ),
+    ("Tide Tables", 30, "When the water comes and goes."),
+    ("Gannet Cam Live", 30, "The cliff colony, uninterrupted."),
+    ("Salt Marsh Walk", 30, "A slow walk along the boardwalk."),
+    ("Night Shift", 30, "Who keeps the buoys lit."),
+    ("Morning Playlist", 30, "Ambient picks for a slow start."),
+    ("Radio Hour", 30, "One hour, one theme."),
+    ("Evening Set", 30, "Long form ambient for the dark."),
 ];
 
 fn paged(all: Vec<MediaItem>, page: &PageRequest) -> ProviderResult<Page<MediaItem>> {
@@ -882,12 +859,7 @@ impl Browse for Demo {
             row("shows", "Shows", RowRole::Collection, MediaKind::Show),
             row("anime", "Anime", RowRole::Collection, MediaKind::Anime),
             row("music", "Music", RowRole::Collection, MediaKind::Album),
-            row(
-                "live",
-                "Live TV",
-                RowRole::Collection,
-                MediaKind::Channel,
-            ),
+            row("live", "Live TV", RowRole::Collection, MediaKind::Channel),
         ])
     }
 
