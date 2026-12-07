@@ -26,15 +26,14 @@ secs() {
     fi
 }
 
-waited=0
-tick=0
+emit "timeline_started=$(uptime_s)s"
+deadline=$(awk -v l="$limit" -v n="$(uptime_s)" 'BEGIN { print n + l }')
 while [ ! -e "$frame" ]; do
-    if [ "$tick" -ge $((limit * 20)) ]; then
+    if awk -v d="$deadline" -v n="$(uptime_s)" 'BEGIN { exit !(n > d) }'; then
         emit "no first frame after ${limit}s"
         break
     fi
-    sleep 0.05
-    tick=$((tick + 1))
+    sleep 0.1
 done
 frame_at=$(uptime_s)
 
