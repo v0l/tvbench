@@ -19,7 +19,9 @@ pub struct Maker {
     pub source_kind: SourceKind,
     pub image_path: String,
     pub download_dir: PathBuf,
+    pub release_url: String,
     pub confirming: bool,
+    pub confirm_text: String,
     pub handle: Handle,
 }
 
@@ -32,7 +34,9 @@ impl Maker {
             source_kind: SourceKind::Release,
             image_path: String::new(),
             download_dir,
+            release_url: crate::source::RELEASE_URL.to_string(),
             confirming: false,
+            confirm_text: String::new(),
             handle: Handle::default(),
         }
     }
@@ -62,7 +66,10 @@ impl Maker {
 
     pub fn source(&self) -> Option<Source> {
         match self.source_kind {
-            SourceKind::Release => Some(Source::release(self.download_dir.clone())),
+            SourceKind::Release => Some(Source::release_at(
+                &self.release_url,
+                self.download_dir.clone(),
+            )),
             SourceKind::File => {
                 let path = self.image_path.trim();
                 (!path.is_empty()).then(|| Source::Local(PathBuf::from(path)))
@@ -80,8 +87,17 @@ impl Maker {
         self.source().is_some() && self.target().is_some() && !self.handle.phase().running()
     }
 
+    pub fn confirm_matches(&self) -> bool {
+        self.target()
+            .is_some_and(|target| self.confirm_text.trim() == target.path)
+    }
+
     pub fn begin(&mut self) -> Option<std::thread::JoinHandle<()>> {
+        if !self.confirm_matches() {
+            return None;
+        }
         self.confirming = false;
+        self.confirm_text.clear();
         self.handle.reset();
         let source = self.source()?;
         let target = self.target()?.clone();
@@ -176,7 +192,11 @@ impl Maker {
                     }
                 });
                 if !device.allowed() {
-                    note(ui, format!("refused: {}", device.refused.join("; ")), FAULT);
+                    note(
+                        ui,
+                        format!("{} refused: {}", device.path, device.refused.join("; ")),
+                        FAULT,
+                    );
                 }
             }
             if ui
@@ -234,6 +254,7 @@ impl Maker {
                     .clicked()
             {
                 self.confirming = true;
+                self.confirm_text.clear();
             }
         });
     }
@@ -263,9 +284,17 @@ impl Maker {
                     ),
                     FAULT,
                 );
+                note(ui, format!("Type {} to confirm.", target.path), LEGEND);
+                field(ui, &mut self.confirm_text, &target.path);
+                let matches = self.confirm_text.trim() == target.path;
                 footer(ui, |ui| {
                     if ui
-                        .add(Key::new("erase and write").solid(FAULT).min_width(100.0))
+                        .add(
+                            Key::new("erase and write")
+                                .solid(FAULT)
+                                .min_width(100.0)
+                                .enabled(matches),
+                        )
                         .clicked()
                     {
                         go = true;
@@ -285,6 +314,7 @@ impl Maker {
             self.begin();
         } else if close {
             self.confirming = false;
+            self.confirm_text.clear();
         }
     }
 }

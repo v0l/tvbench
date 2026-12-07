@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 pub const RELEASE_URL: &str =
     "https://github.com/v0l/tvbench/releases/latest/download/tvbench-pi5.img";
 
+pub const NO_RELEASE: &str = "no release published yet";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
     Local(PathBuf),
@@ -18,8 +20,12 @@ pub enum Source {
 
 impl Source {
     pub fn release(into: PathBuf) -> Source {
+        Source::release_at(RELEASE_URL, into)
+    }
+
+    pub fn release_at(url: &str, into: PathBuf) -> Source {
         Source::Download {
-            url: RELEASE_URL.to_string(),
+            url: url.to_string(),
             sha256: None,
             into,
         }
@@ -93,10 +99,10 @@ fn download(
         .timeout_recv_body(Some(std::time::Duration::from_secs(60)))
         .build()
         .into();
-    let mut response = agent
-        .get(url)
-        .call()
-        .map_err(|err| format!("download failed: {err}"))?;
+    let mut response = agent.get(url).call().map_err(|err| match err {
+        ureq::Error::StatusCode(404) => NO_RELEASE.to_string(),
+        err => format!("download failed: {err}"),
+    })?;
     let total = response
         .headers()
         .get("content-length")

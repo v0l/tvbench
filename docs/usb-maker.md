@@ -8,4 +8,4 @@ The bench-suite repo is not in this checkout, so the launcher registration is fi
 
 Tests: `cargo test -p tvbench-usb` covers the device list, write and verify onto a loop file, size refusal, stop, download with a checksum and a bad checksum against a local server, and layout at 1000 and 390 px wide. `TVBENCH_SAVE_SHOTS=1` with `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json` rewrites `docs/screens/usb_maker_*.png`.
 
-The release URL in `source.rs` is a placeholder until releases are published. A real card write was not done.
+The release URL in `source.rs` points at the public repo `github.com/v0l/tvbench`, where no release exists yet. A 404 shows "no release published yet" in the panel and leaves no file behind. The erase modal needs the device path typed before the button works. A real card write was not done.
