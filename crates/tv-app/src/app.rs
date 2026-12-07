@@ -76,6 +76,9 @@ pub struct App {
     drag_field: bool,
     fullscreen_toggle: bool,
     hold_overlays: bool,
+    pub catalogue: tv_core::apps::Catalogue,
+    pub launcher: Box<dyn crate::launch_app::AppLauncher>,
+    pub opened_settings_for: Option<String>,
 }
 
 impl App {
@@ -124,6 +127,8 @@ impl App {
         let mut data = Data::new(registry);
         data.failures = failures;
         let mut app = App::with_data(data);
+        app.catalogue = crate::launch_app::load_catalogue();
+        app.launcher = Box::new(crate::launch_app::SystemLauncher);
         app.load_saved_settings();
         app
     }
@@ -201,6 +206,9 @@ impl App {
             drag_field: false,
             fullscreen_toggle: false,
             hold_overlays: false,
+            catalogue: tv_core::apps::Catalogue::builtin(),
+            launcher: Box::new(crate::launch_app::FakeLauncher::default()),
+            opened_settings_for: None,
         }
     }
 
@@ -339,6 +347,7 @@ impl App {
                 self.details.push(view);
             }
             Outcome::SwitchTab(i) => self.switch_tab(i),
+            Outcome::OpenApp(id) => self.open_app(&id),
             Outcome::Back => {
                 if !matches!(self.screen, Screen::Home(_)) {
                     self.switch_tab(1);
@@ -349,6 +358,27 @@ impl App {
             Outcome::ProvidersChanged => self.reload_home(),
             Outcome::SubtitlesChanged => self.subtitles_changed(),
         }
+    }
+
+    fn open_app(&mut self, id: &str) {
+        let Some(entry) = self.catalogue.get(id).cloned() else {
+            return;
+        };
+        let profile = crate::launch_app::profile_dir();
+        let browser = crate::launch_app::browser_program();
+        let text = match crate::launch_app::plan(&entry, &browser, &profile) {
+            crate::launch_app::Launch::Blocked(why) => why,
+            crate::launch_app::Launch::Settings => {
+                self.opened_settings_for = Some(entry.id.clone());
+                self.switch_tab(5);
+                return;
+            }
+            crate::launch_app::Launch::Browser(plan) => match self.launcher.spawn(&plan) {
+                Ok(()) => format!("Opening {}", entry.name),
+                Err(e) => format!("Cannot open {}: {e}", entry.name),
+            },
+        };
+        self.toast = Some(Toast { text, age: 0.0 });
     }
 
     fn subtitles_changed(&mut self) {
@@ -401,7 +431,12 @@ impl App {
                 Screen::Home(h) if !h.empty => Some((h.grid.focus(), h.hide)),
                 _ => None,
             };
-            let mut view = HomeView::build(rows, problems, pending);
+            let mut view = HomeView::build_with_apps(
+                rows,
+                problems,
+                pending,
+                self.catalogue.entries().to_vec(),
+            );
             if let Some((f, hide)) = was.or(self.saved_focus.take()) {
                 view.restore_focus(f, hide);
             }
@@ -926,6 +961,24 @@ impl App {
                 Screen::Search(s) => s.is_searching(),
                 _ => false,
             }
+    }
+
+    pub fn home_apps_row(&self) -> Option<usize> {
+        match &self.screen {
+            Screen::Home(h) => h.apps_row(),
+            _ => None,
+        }
+    }
+
+    pub fn home_app_count(&self) -> usize {
+        match &self.screen {
+            Screen::Home(h) => h.apps.len(),
+            _ => 0,
+        }
+    }
+
+    pub fn toast_text(&self) -> Option<&str> {
+        self.toast.as_ref().map(|t| t.text.as_str())
     }
 
     pub fn home_problems(&self) -> Vec<String> {

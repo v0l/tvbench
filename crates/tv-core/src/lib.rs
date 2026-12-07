@@ -1,3 +1,4 @@
+pub mod apps;
 pub mod demo;
 pub mod focus;
 pub mod geom;
