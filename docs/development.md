@@ -68,7 +68,10 @@ cargo run --release -p tv-app --bin appshots -- out/app 1080
 cargo run --release -p tv-app --bin appshots -- out/app transitions
 cargo run --release -p tv-app --bin setupshots -- out/setup 1080
 cargo run --release -p tv-app --bin layoutshots -- out/layout 1920x1080
+cargo run --release -p tv-app --bin readmeshots -- out/readme
 ```
+
+`readmeshots` makes the player, Details, Search and Quick Connect stills with a short track list and generated art behind the player.
 
 `tour.gif` is every second frame of `seq_row_scroll`, `seq_home_focus` and `seq_open_details` from `appshots transitions`, at 960x540 and 15 fps.
 

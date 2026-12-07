@@ -65,6 +65,7 @@ pub struct App {
     pub pause_card: bool,
     pub player_hits: crate::overlay_view::PlayerHits,
     video_live: bool,
+    pub video_backdrop: Option<(tv_render::TextureId, (u32, u32))>,
     lumina: bool,
     persist_dir: Option<std::path::PathBuf>,
     pub stats_overlay: bool,
@@ -198,6 +199,7 @@ impl App {
             pause_card: true,
             player_hits: crate::overlay_view::PlayerHits::default(),
             video_live: false,
+            video_backdrop: None,
             lumina: false,
             persist_dir: None,
             stats_overlay: std::env::var("TVBENCH_STATS").is_ok(),
@@ -888,6 +890,16 @@ impl App {
             for d in &mut self.details {
                 d.paint(st, &mut p, &self.env);
             }
+        }
+        if let (true, Some((tex, size))) = (self.video_on_screen(), self.video_backdrop) {
+            p.image_cover(
+                tex,
+                size,
+                lay.full,
+                0.0,
+                (0.5, 0.5),
+                tv_core::geom::Color::WHITE,
+            );
         }
         let hits = self
             .playback
