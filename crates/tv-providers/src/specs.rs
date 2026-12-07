@@ -112,8 +112,28 @@ impl Connector for Generic {
                 Ok(r.lines.get(1).cloned().unwrap_or_else(|| "Scanned".into()))
             }
             "add_station" => add_station(values),
+            "restart" => Ok(restart_report(values)),
             other => Err(format!("Unknown action {other}")),
         }
+    }
+}
+
+fn restart_report(values: &Values) -> String {
+    let id = values.get("id").map(String::as_str).unwrap_or("");
+    #[cfg(all(feature = "remote", unix))]
+    let lines = crate::remote::stderr_tail(id, 3);
+    #[cfg(not(all(feature = "remote", unix)))]
+    let lines: Vec<String> = {
+        let _ = id;
+        Vec::new()
+    };
+    if lines.is_empty() {
+        "Restarted. The stopped run printed nothing to stderr".into()
+    } else {
+        format!(
+            "Restarted. Last stderr lines of the stopped run:\n{}",
+            lines.join("\n")
+        )
     }
 }
 
@@ -577,5 +597,10 @@ pub fn remote_spec() -> ConfigSpec {
     .field(
         Field::option("args", "Arguments", FieldKind::Text)
             .help("Arguments passed to the program, separated by spaces"),
+    )
+    .action(
+        "restart",
+        "Restart the program",
+        "Stop it, start it again and show the last stderr lines",
     )
 }

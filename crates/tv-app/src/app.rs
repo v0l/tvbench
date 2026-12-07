@@ -282,6 +282,12 @@ impl App {
         self.sources.as_ref().map(|s| &s.editor)
     }
 
+    pub fn sources_submit(&mut self) {
+        if let Some(s) = &mut self.sources {
+            s.handle(tv_core::sources::editor::Event::Submit);
+        }
+    }
+
     pub fn press_test_in_sources(&mut self) {
         if let Some(s) = &mut self.sources {
             s.start_test();
@@ -842,6 +848,9 @@ impl App {
     pub fn step(&mut self, dt: f32) {
         if let Some(s) = &mut self.sources {
             s.step(dt, &self.env);
+            if s.take_reload() {
+                self.sources_changed(None);
+            }
         }
         self.finish_sources();
         if matches!(self.screen, Screen::Settings(_)) {
@@ -1129,6 +1138,28 @@ impl App {
 
     pub fn reduced(&self) -> bool {
         self.env.settings.reduced
+    }
+
+    pub fn home_row_titles(&self) -> Vec<String> {
+        match &self.screen {
+            Screen::Home(h) => h.rows.iter().map(|r| r.merged.title.clone()).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    pub fn wait_sources_idle(&mut self) {
+        for _ in 0..600 {
+            self.step(1.0 / 60.0);
+            if !self.sources_editor().is_some_and(|e| e.is_waiting()) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
+    pub fn open_home(&mut self) {
+        self.open_tab(1);
+        self.wait_loaded();
     }
 
     pub fn home_is_empty(&self) -> bool {

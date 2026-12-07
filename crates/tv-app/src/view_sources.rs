@@ -101,7 +101,15 @@ impl SourceFlow {
         book: Book,
         entry: &tv_core::registry::ProviderEntry,
     ) -> Option<SourceFlow> {
-        Editor::edit(specs_of(registry), connectors_of(registry), book, entry).map(SourceFlow::new)
+        let mut flow = Editor::edit(specs_of(registry), connectors_of(registry), book, entry)
+            .map(SourceFlow::new)?;
+        let fx = flow.editor.start_libraries();
+        flow.run(fx);
+        Some(flow)
+    }
+
+    pub fn take_reload(&mut self) -> bool {
+        std::mem::take(&mut self.editor.reload)
     }
 
     pub fn hits(&self) -> &Hits {
@@ -362,7 +370,9 @@ impl SourceFlow {
             return out;
         }
         if let Some(n) = &ed.notice {
-            out.push((n.clone(), false));
+            for line in n.lines().take(4) {
+                out.push((line.to_string(), false));
+            }
         }
         match &ed.test {
             TestState::Idle => {}

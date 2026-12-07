@@ -77,6 +77,7 @@ pub enum Row {
     SignOut,
     Test,
     Library(usize),
+    Account,
     Action(&'static str),
     Reset,
     Save,
@@ -157,6 +158,8 @@ pub struct Editor {
     pub edit_id: Option<String>,
     pub signed_in: Option<String>,
     pub saved_credential: bool,
+    pub reload: bool,
+    restart_pending: bool,
     choices: Vec<TypeChoice>,
     specs: Vec<ConfigSpec>,
     connectors: Vec<(&'static str, Arc<dyn Connector>)>,
@@ -203,6 +206,8 @@ impl Editor {
             edit_id: None,
             signed_in: None,
             saved_credential: false,
+            reload: false,
+            restart_pending: false,
             choices,
             specs,
             connectors,
@@ -401,6 +406,13 @@ impl Editor {
             }
             if self.signed_in.is_some() || self.saved_credential || self.credential_now().is_some()
             {
+                if let Some(who) = &self.signed_in {
+                    out.push(RowView {
+                        row: Row::Account,
+                        value: who.clone(),
+                        ..plain("Account", "The user this source is signed in as")
+                    });
+                }
                 out.push(RowView {
                     row: Row::SignOut,
                     value: String::new(),
@@ -856,6 +868,7 @@ impl Editor {
                 self.test = TestState::Running;
                 vec![self.issue(Task::Test)]
             }
+            Row::Account => Vec::new(),
             Row::Library(i) => {
                 if let Some(lib) = self.libraries.get(i).cloned() {
                     let mut hidden: Vec<String> = self
@@ -880,6 +893,9 @@ impl Editor {
             }
             Row::Action(key) => {
                 self.notice = None;
+                if key == "restart" {
+                    self.restart_pending = true;
+                }
                 self.stage = Stage::Working {
                     what: "Working".into(),
                 };
@@ -1081,6 +1097,7 @@ impl Editor {
                     self.signed(account);
                     self.back_to_form();
                     self.notice = self.signed_in.as_ref().map(|u| format!("Signed in as {u}"));
+                    return self.start_libraries();
                 }
                 Err(e) => self.fail_to_form(e.message().to_string()),
             },
@@ -1115,6 +1132,17 @@ impl Editor {
                 }
             },
             Reply::Acted(r) => {
+                if self.restart_pending {
+                    self.restart_pending = false;
+                    self.reload = true;
+                }
+                if r.is_ok() {
+                    for k in ["station_name", "station_url"] {
+                        if self.values.contains_key(k) {
+                            self.values.insert(k.into(), String::new());
+                        }
+                    }
+                }
                 self.notice = Some(match r {
                     Ok(m) | Err(m) => m,
                 });
@@ -1147,6 +1175,14 @@ impl Editor {
                 self.notice = Some(e);
             }
         }
+    }
+
+    pub fn start_libraries(&mut self) -> Vec<Effect> {
+        let wanted = self.spec.as_ref().is_some_and(|s| s.libraries);
+        if wanted && self.credential_now().is_some() && self.pending.is_none() {
+            return vec![self.issue(Task::Libraries)];
+        }
+        Vec::new()
     }
 
     pub fn start_test(&mut self) -> Vec<Effect> {
