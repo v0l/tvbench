@@ -10,7 +10,7 @@ uptime_s() {
 
 emit() {
     echo "$*"
-    echo "<6>tvbench-timeline: $*" > /dev/kmsg 2>/dev/null || true
+    echo "<3>tvbench-timeline: $*" > /dev/kmsg 2>/dev/null || true
 }
 
 usec_of() {
