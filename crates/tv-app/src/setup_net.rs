@@ -167,8 +167,12 @@ mod tests {
 
     #[test]
     fn a_connected_wired_nmcli_device_counts_even_without_a_carrier_reading() {
-        assert!(wired_connected("end0:ethernet:connected\nwlan0:wifi:disconnected\n"));
-        assert!(!wired_connected("eth0:ethernet:unavailable\nwlan0:wifi:connected\n"));
+        assert!(wired_connected(
+            "end0:ethernet:connected\nwlan0:wifi:disconnected\n"
+        ));
+        assert!(!wired_connected(
+            "eth0:ethernet:unavailable\nwlan0:wifi:connected\n"
+        ));
         assert!(!wired_connected(""));
     }
 

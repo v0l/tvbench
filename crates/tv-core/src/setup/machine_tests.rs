@@ -29,7 +29,12 @@ fn one(fx: Vec<Effect>) -> Effect {
 }
 
 fn boot_without_cable(s: &mut Setup) -> Effect {
-    assert!(s.handle(Event::Boot { has_ethernet: false }).is_empty());
+    assert!(
+        s.handle(Event::Boot {
+            has_ethernet: false
+        })
+        .is_empty()
+    );
     assert!(matches!(s.screen, Screen::Starting));
     one(s.handle(Event::Tick(LINK_GRACE_SECS)))
 }
@@ -41,7 +46,12 @@ fn link(s: &mut Setup, has_ethernet: bool) -> Vec<Effect> {
 #[test]
 fn a_cable_that_comes_up_during_the_grace_goes_to_discovery_without_a_key() {
     let mut s = Setup::new();
-    assert!(s.handle(Event::Boot { has_ethernet: false }).is_empty());
+    assert!(
+        s.handle(Event::Boot {
+            has_ethernet: false
+        })
+        .is_empty()
+    );
     assert!(s.handle(Event::Tick(1.0)).is_empty());
     assert!(link(&mut s, false).is_empty());
     assert!(s.handle(Event::Tick(1.0)).is_empty());
@@ -54,7 +64,9 @@ fn a_cable_that_comes_up_during_the_grace_goes_to_discovery_without_a_key() {
 #[test]
 fn the_screen_stays_on_starting_until_the_grace_has_passed() {
     let mut s = Setup::new();
-    s.handle(Event::Boot { has_ethernet: false });
+    s.handle(Event::Boot {
+        has_ethernet: false,
+    });
     assert!(s.handle(Event::Tick(LINK_GRACE_SECS - 0.5)).is_empty());
     assert!(matches!(s.screen, Screen::Starting));
     let fx = one(s.handle(Event::Tick(0.5)));
