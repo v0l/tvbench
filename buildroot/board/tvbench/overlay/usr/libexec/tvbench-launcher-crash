@@ -43,6 +43,7 @@ prune_cores() {
         [ "$used" -le "$cap_kb" ] && break
         f=$(ls -1tr "$cores" | head -1)
         [ -n "$f" ] || break
+        [ "$(ls -1 "$cores" | wc -l)" -gt 1 ] || break
         rm -f "$cores/$f"
     done
 }

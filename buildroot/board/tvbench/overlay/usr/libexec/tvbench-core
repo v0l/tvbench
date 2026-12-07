@@ -1,0 +1,19 @@
+#!/bin/bash
+set -u
+cores=${TVBENCH_CORE_DIR:-/data/tvbench/diag/cores}
+data_dir=${TVBENCH_DATA_DIR:-/data}
+name=${1:-unknown}
+pid=${2:-0}
+when=${3:-0}
+mkdir -p "$cores"
+echo "<6>tvbench-core: $name $pid" > /dev/kmsg 2>/dev/null || true
+total_kb=$(df -Pk "$data_dir" 2>/dev/null | awk 'NR==2 { print $2 }')
+cap_kb=$(( ${total_kb:-0} / 40 ))
+[ "$cap_kb" -gt 0 ] || { cat > /dev/null; exit 0; }
+free_kb=$(df -Pk "$data_dir" 2>/dev/null | awk 'NR==2 { print $4 }')
+[ "$free_kb" -lt "$cap_kb" ] && cap_kb=$((free_kb / 2))
+ls -1tr "$cores" 2>/dev/null | head -n -2 | while read -r f; do rm -f "$cores/$f"; done
+head -c $((cap_kb * 1024)) > "$cores/core.$name.$pid.$when"
+cat > /dev/null
+chown -R tvbench:tvbench "$cores" 2>/dev/null || true
+exit 0

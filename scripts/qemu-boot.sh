@@ -7,7 +7,9 @@ out=${1:-$repo/out/qemu}
 secs=${BOOT_SECS:-150}
 mkdir -p "$out"
 disk=$out/disk.img
-cp --sparse=always "$images/tvbench-qemu.img" "$disk"
+if [ -z "${BOOT_KEEP_DISK:-}" ] || [ ! -e "$disk" ]; then
+    cp --sparse=always "$images/tvbench-qemu.img" "$disk"
+fi
 if [ -n "${BOOT_ENV:-}" ]; then
     envfile=$(mktemp)
     printf '%s\n' $BOOT_ENV > "$envfile"

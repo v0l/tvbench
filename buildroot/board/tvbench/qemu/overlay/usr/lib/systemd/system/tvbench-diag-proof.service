@@ -1,0 +1,12 @@
+[Unit]
+Description=Run the diagnostics proof script from the boot partition (qemu only)
+ConditionKernelCommandLine=tvbench.proof
+After=data.mount boot.mount
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /boot/guest-diag-proof.sh
+TimeoutStartSec=0
+
+[Install]
+WantedBy=multi-user.target

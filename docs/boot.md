@@ -106,3 +106,41 @@ Still unverified until a real Pi 5 boots it: that vc4 and v3d load and probe on 
 - First frame time after the launcher starts on V3D (the qemu value is llvmpipe).
 - Whether online growdata is safe on a real card: sfdisk and partx on the disk of a mounted data partition, then resize2fs online. The qemu image has no spare room, so growdata took its "nothing to grow" path and the grow itself was not run.
 - The effect of `quiet` on the real 115200 baud UART.
+
+## Finding out why it restarted
+
+Issue 2079. The user saw the screen go black for a second and the setup screen start over, so the launcher (or cage) crashes and systemd restarts it after 2 seconds. A board reboot would show the Raspberry Pi logo first. The image now keeps the evidence.
+
+What is kept, all on the data partition under `/data/tvbench/diag`, with a copy of the newest on the FAT partition so it can be read in a PC:
+
+- The journal is persistent (`/data/log/journal`, bind mounted on `/var/log/journal`, `Storage=persistent`, journald's own default limits).
+- `launcher-crashes.txt`: one block per launcher stop that was not a clean exit, with the time, the result, the exit code or signal, the restart count and the last 50 journal lines of `tvbench.service` (cage's stderr is in there). The newest block is copied to `/boot/tvbench-diag/last-launcher-crash.txt`.
+- `panic.txt`: written by the launcher's panic hook with the thread, place, message, uptime and a backtrace.
+- `cores/`: core dumps, written by `/usr/libexec/tvbench-core`. One dump is capped at 1/40 of the data partition and only the two newest are kept.
+- `boot-N.txt` and `/boot/tvbench-diag/last-boot.txt`: the boot record, written at every boot.
+- `pstore-N/`: kernel panic logs from RAM (`dtoverlay=ramoops` in `config.txt`), saved at the next boot and cleared. A hard reset from power loss leaves nothing here.
+
+## Reading it
+
+Put the card in a PC. Open the first (FAT) partition and read `tvbench-diag/last-boot.txt` and `tvbench-diag/last-launcher-crash.txt`. For more, mount the data partition (ext4) and read `tvbench/diag`, and use `journalctl -D log/journal --list-boots`.
+
+Lines of the boot record:
+
+| Line | Meaning |
+|---|---|
+| `previous_boot_shutdown` | `clean`, `unclean` (power was cut or the box reset), `none` (first boot) |
+| `previous_boot_launcher_restarts` | the restart counter systemd logged in the previous boot |
+| `previous_boot_launcher_last_exit` | the last exit or failure line of `tvbench.service` |
+| `previous_boot_first_frame_uptime` | uptime in seconds when the launcher first drew a frame |
+| `previous_boot_undervoltage_events` | kernel undervoltage messages in the previous boot |
+| `previous_boot_growdata` | the last growdata line |
+| `last_panic` | first line of `panic.txt` |
+| `pstore_files_saved` | kernel crash logs recovered from RAM |
+| `reset_reason` | firmware values from the device tree when present |
+| `undervoltage_now` | `1` or `0` from the `rpi_volt` hwmon, `unknown` if absent |
+
+After 3 launcher stops within 60 seconds the screen shows `The launcher stopped N times: see /boot/tvbench-diag` instead of a blank screen. Settings has a System row with the uptime, boot count, previous boot, launcher restarts and the undervoltage flag.
+
+One question for the user: does the Raspberry Pi rainbow or boot logo appear at each restart (a real reboot), or does the screen only go black for a second and the setup screen come back (a launcher restart)? The user has said it is the second.
+
+Proof in qemu (`scripts/qemu-boot.sh` with `BOOT_APPEND=tvbench.proof=crash`, the proof unit only exists in the qemu image): five `kill -SEGV` of the launcher give five blocks in `launcher-crashes.txt` with `exit_status=SEGV`, `NRestarts=5`, then `start-limit-hit`, the screen line after the third, a core dump per crash, and the next boot's record says `unclean`. `scripts/test-boot-units.sh` runs the scripts against fakes. The panic file is tested by `crates/tv-app/tests/diag.rs`.
