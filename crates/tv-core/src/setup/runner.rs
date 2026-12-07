@@ -1,9 +1,10 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::Instant;
 
 use super::machine::{Action, Effect, Event, Reply};
-use super::{Network, Server, ServerApi, Session};
+use super::{Network, Server, ServerApi, Session, WiredLink};
 
 pub type SaveFn = Arc<dyn Fn(&Server, &Session) -> Result<(), String> + Send + Sync>;
 
@@ -13,9 +14,11 @@ pub struct Runner {
     save: SaveFn,
     tx: Sender<(u64, Reply)>,
     rx: Receiver<(u64, Reply)>,
-    link_tx: Sender<bool>,
-    link_rx: Receiver<bool>,
+    link_tx: Sender<Option<WiredLink>>,
+    link_rx: Receiver<Option<WiredLink>>,
     link_busy: Arc<AtomicBool>,
+    link_logged: AtomicBool,
+    started: Instant,
 }
 
 impl Runner {
@@ -31,6 +34,8 @@ impl Runner {
             link_tx,
             link_rx,
             link_busy: Arc::new(AtomicBool::new(false)),
+            link_logged: AtomicBool::new(false),
+            started: Instant::now(),
         }
     }
 
@@ -42,13 +47,28 @@ impl Runner {
         let tx = self.link_tx.clone();
         let busy = self.link_busy.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(net.has_ethernet());
+            let _ = tx.send(net.wired_link());
             busy.store(false, Ordering::SeqCst);
         });
     }
 
     pub fn has_ethernet(&self) -> bool {
-        self.net.has_ethernet()
+        let link = self.net.wired_link();
+        if let Some(link) = &link {
+            self.log_link_up(link);
+        }
+        link.is_some()
+    }
+
+    fn log_link_up(&self, link: &WiredLink) {
+        if !self.link_logged.swap(true, Ordering::SeqCst) {
+            eprintln!(
+                "setup: wired link up {:.1} s after launcher start, source {}, interface {}",
+                self.started.elapsed().as_secs_f32(),
+                link.source,
+                link.interface
+            );
+        }
     }
 
     pub fn run(&self, effects: Vec<Effect>) {
@@ -65,11 +85,15 @@ impl Runner {
     }
 
     pub fn poll(&self) -> Vec<Event> {
-        let mut events: Vec<Event> = self
-            .link_rx
-            .try_iter()
-            .map(|has_ethernet| Event::LinkChanged { has_ethernet })
-            .collect();
+        let mut events: Vec<Event> = Vec::new();
+        for link in self.link_rx.try_iter() {
+            if let Some(link) = &link {
+                self.log_link_up(link);
+            }
+            events.push(Event::LinkChanged {
+                has_ethernet: link.is_some(),
+            });
+        }
         events.extend(
             self.rx
                 .try_iter()
