@@ -1,13 +1,12 @@
 [Unit]
 Description=Wake the TV and claim the HDMI input over CEC
 After=systemd-udev-settle.service
-Before=tvbench.service
-Wants=tvbench.service
 
 [Service]
 Type=oneshot
 ExecStart=/usr/libexec/tvbench-cec /dev/cec0
 TimeoutStartSec=30
+Nice=10
 
 [Install]
 WantedBy=multi-user.target
