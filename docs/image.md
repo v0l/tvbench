@@ -24,17 +24,34 @@ The launcher is the `tvbench` package in `buildroot/package/tvbench`. It rsyncs 
 
 Partitions are found by `PARTUUID=7b3c0bee-NN`. The root is mounted read only and `/var` is a tmpfs. The launcher writes only under `/data/tvbench` (`config/` with `providers.toml` and `credentials.json`, `cache/` for posters). `tvbench-growdata.service` grows partition 3 and its filesystem to the end of the card at boot.
 
+## Player stack
+
+The launcher plays video with `lumina-video-core` (docs/player.md), which decodes with GStreamer on Linux. The image carries GStreamer 1.24.13 and no mpv. What lumina asks for at run time (`linux_video.rs` in lumina-video): `uridecodebin3` and `playbin3` for demuxing and decoder selection, `queue2`, `vapostproc` when a VA-API driver exists (the Pi has none, so it takes the `videoconvert` path to an `appsink` with NV12 caps, still `video/x-raw(memory:DMABuf)` when the decoder offers it), `audioconvert`, `audioresample`, `volume`, and `alsasink` as the audio sink (`autoaudiosink` as the fallback, pulse and pipewire only by environment variable).
+
+| Package | Plugins enabled | Why | Licence |
+|---|---|---|---|
+| gstreamer1 | core, coreelements, typefind | pipeline, queue2, base classes | LGPL-2.1+ |
+| gst1-plugins-base | app, playback (uridecodebin3, playbin3, decodebin3), typefind, audioconvert, audioresample, volume, videoconvertscale, alsa, opus, ogg, vorbis | the elements named above, ALSA output, Opus and Vorbis audio | LGPL-2.1+ |
+| gst1-plugins-good | isomp4, matroska, audioparsers, autodetect, id3demux, souphttpsrc (plus avi, wavparse from defaults) | mp4 and mkv demuxers, aac and ac3 parsers, http streams from Jellyfin | LGPL-2.1+ |
+| gst1-plugins-bad | v4l2codecs, videoparsersbad, mpegtsdemux, hls, waylandsink (default) | `v4l2slh265dec` and the other stateless decoders for the Pi 5 HEVC block, h264 and h265 parsers, mpeg ts, HLS from Jellyfin transcodes | LGPL-2.0+ (no GPL plugin is enabled: no faad, x265, mpeg2enc, dvdread) |
+| gst1-libav | libav decoders | software decode for what has no V4L2 decoder (h264 on the Pi 5, aac, ac3, eac3, mp3, flac, dts, truehd) and for the qemu proof | LGPL-2.1+ |
+| ffmpeg (for gst1-libav) | decoders limited to h264, hevc, mpeg2video, mpeg4, vp9, vc1, aac, aac_latm, ac3, eac3, mp3, mp2, flac, dca, truehd, pcm; no encoders, muxers, demuxers, ffmpeg binary or devices | libavcodec for gst1-libav | LGPL-2.1+ because `BR2_PACKAGE_FFMPEG_GPL` and `BR2_PACKAGE_FFMPEG_NONFREE` are off, so configure runs without `--enable-gpl` and `--enable-nonfree` |
+| glib-networking, libsoup3 | gio TLS module, http client | souphttpsrc over https | LGPL-2.1+ |
+| libgudev, opus, xkeyboard-config | | v4l2codecs needs libgudev, the opus plugin needs libopus, cage needs keymaps (without them no key reaches the launcher) | LGPL-2.1+, BSD-3-Clause, MIT |
+
+No gst1-plugins-ugly and no GPL only plugin is installed. gst1-libav and ffmpeg stay LGPL as long as `BR2_PACKAGE_FFMPEG_GPL` stays off. DMABuf import into wgpu on V3D is done by lumina through `VK_EXT_external_memory_dma_buf` and is not verified here.
+
+The qemu kernel also gets virtio sound (`CONFIG_SND_VIRTIO`) so the audio sink has a device to open.
+
 ## Size against the 400 MB budget
 
-The image file is 240648704 bytes (229.5 MiB), 60 percent of the budget, 178 MB under it. The first boot grows the data partition, so the card use is larger but the flashed image is this size.
+The image file is 239964672 bytes (228.8 MiB), 57 percent of the budget. The image before this change was 240648704 bytes, so the swap is 684032 bytes smaller overall: mpv, the full ffmpeg (all codecs, ffmpeg binary, devices, filters) and their libraries went out, GStreamer (5.8 MB of libraries, 5.0 MB of plugins), a trimmed libavcodec (14 MB of libav and libsw libraries), libsoup, glib-networking and keymaps came in. The first boot grows the data partition, so the card use is larger but the flashed image is this size.
 
 | Part | Size |
 |---|---|
-| boot partition (24.7 MB used of 64 MB) | 64 MiB |
-| root squashfs | 101.5 MiB |
+| boot partition | 64 MiB |
+| root squashfs | 100.8 MiB |
 | data partition | 64 MiB |
-
-The root is 169 MB of `/usr/lib` and 103 MB of `/usr/bin` before compression. The launcher binary is 22 MB, ffmpeg libraries about 16 MB for libavcodec, the V3D Vulkan driver 12 MB.
 
 ## Wifi and network
 
@@ -72,6 +89,7 @@ Under `qemu-system-aarch64 -M virt` (software rendering only, no host GPU), seri
 - seatd starts, the `tvbench.service` unit starts cage as the unprivileged `tvbench` user, cage takes the DRM output
 - the launcher draws: with no config it shows the first boot setup screen (`docs/image/setup-screen.png`), with `TVBENCH_SKIP_SETUP=1` it shows Home with the demo provider (`docs/image/home-demo.png`)
 - the userland is the same one the Pi image is built from, including the aarch64 release launcher binary
+- playback: with a LocalFolder provider pointing at a generated 10 s H.264 and AAC clip on the boot partition, Select on Home starts the real lumina player. The decoded frames reach the screen (`docs/image/qemu-playback.png`, burned in timecode 3.040 s and frame 76 with the player bar drawn over it) and the virtio sound card receives non silent PCM from `alsasink` (peak -17.7 dB in the qemu wav capture). Decode is software (`avdec_h264` through gst1-libav) on llvmpipe, which is expected in qemu
 
 The Pi 5 image itself was built successfully: kernel with the Raspberry Pi bcm2712 config, all three device trees, firmware, the partition table, the boot partition contents and the user and group tables were inspected in the output.
 
@@ -80,7 +98,8 @@ The Pi 5 image itself was built successfully: kernel with the Raspberry Pi bcm27
 - the real Pi 5 boot: firmware loading `Image`, the kernel starting on bcm2712 with this `cmdline.txt` and the `PARTUUID` root
 - V3D 7.1 Vulkan (the launcher on `broadcom_icd`) and VC4 KMS: the Pi image has no software Vulkan fallback, so a V3D failure shows as a black screen. Look at `journalctl -u tvbench`
 - HDMI output at 1080p and 4K, `hdmi_enable_4kp60`, overscan
-- hardware HEVC decode and any mpv playback. The player (#1948) is not in this image yet, mpv is only installed
+- hardware HEVC decode with `v4l2slh265dec` on the Pi 5 and the V3D DMABuf import into wgpu: the qemu proof ran software decode into a CPU copy
+- 4K playback, and audio over HDMI (qemu used a virtio sound card)
 - HDMI CEC
 - wifi on the Pi 5 (brcmfmac firmware names for the Pi 5 are linked to the Pi 4 files and are a guess)
 - remote and USB keyboard input on the real device

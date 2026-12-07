@@ -9,7 +9,7 @@ cargo build --release -p tv-app --bin tvbench
 sudo install -m 0755 target/release/tvbench /usr/bin/tvbench
 sudo install -m 0644 dist/tvbench.service /etc/systemd/system/tvbench.service
 sudo useradd --system --create-home --groups video,input,render,audio tvbench
-sudo apt install cage mpv mesa-vulkan-drivers libvulkan1 vulkan-tools
+sudo apt install cage gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav mesa-vulkan-drivers libvulkan1 vulkan-tools
 sudo systemctl disable getty@tty1
 sudo systemctl enable --now tvbench.service
 ```
@@ -35,11 +35,11 @@ The overlay under the clock shows milliseconds per frame, the quality step and t
 ## Playback with hardware decode
 
 ```bash
-mpv --hwdec=auto-safe --vo=gpu --gpu-context=wayland --fs /path/to/test_4k_hevc.mkv
-mpv --hwdec=v4l2m2m-copy --vo=gpu --gpu-context=wayland --fs /path/to/test_1080p_h264.mkv
+gst-inspect-1.0 v4l2slh265dec
+gst-launch-1.0 filesrc location=/path/to/test_4k_hevc.mkv ! matroskademux ! h265parse ! v4l2slh265dec ! fakesink
 ```
 
-The launcher itself starts mpv with `--hwdec=auto-safe`. Check with `echo '{"command":["get_property","hwdec-current"]}' | socat - /tmp/tvbench-mpv-*/ipc.sock` while a video plays. It should not say `no`. Press Select to pause, left and right to seek, Back to return, and confirm the launcher comes back without a flash of the desktop.
+The launcher plays through lumina and GStreamer. Run it with `GST_DEBUG=2,v4l2codecs:4` and look for `v4l2slh265dec` in the log while a HEVC file plays. Press Select to pause, left and right to seek, Back to return, and confirm the launcher comes back without a flash of the desktop.
 
 ## Remote control
 

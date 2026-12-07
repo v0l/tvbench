@@ -1,6 +1,6 @@
 # Player
 
-tvbench plays video through `lumina-video-core`, the egui free half of our own lumina-video crate (checked out at `~/git/lumina-video`, branch `tvbench-direct-texture`, depended on by path from `crates/tv-app`). `cargo tree -i egui` finds nothing in the tvbench tree. mpv is still the default `Player` until the overlay lands.
+tvbench plays video through `lumina-video-core`, the egui free half of our own lumina-video crate (checked out at `~/git/lumina-video`, branch `tvbench-direct-texture`, depended on by path from `crates/tv-app`). `cargo tree -i egui` finds nothing in the tvbench tree.
 
 ## How a frame reaches our texture
 
@@ -65,7 +65,7 @@ Pointer and touch: moving the pointer over the video shows the bar and the curso
 
 Every state is a scene in `scenes::PLAYER_SCENES` (bar hidden, bar, movie bar, seek, scrub, chapters, audio, subtitles, quality, speed, picture, info, paused, skip intro, next episode, buffering, stalled, subtitle) with a 15 track list in English, CJK and Arabic, 30 chapters with long names and a 120 character title, and `tests/stress_layout.rs` checks all of them at the 8 window sizes.
 
-The default player is `LuminaPlayer`; `TVBENCH_PLAYER=mpv` selects the old process player. Quality, recovery, stalls, skip intro and the next episode countdown live in `Playback`, with tests in `playback.rs` against the fake backend.
+The player is `LuminaPlayer`. Quality, recovery, stalls, skip intro and the next episode countdown live in `Playback`, with tests in `playback.rs` against the fake backend.
 
 ## Depending on lumina-video-core
 
