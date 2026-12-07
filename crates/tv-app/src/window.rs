@@ -323,6 +323,22 @@ impl ApplicationHandler for Shell {
     }
 }
 
+fn attach_remote(app: &mut App) {
+    if std::env::var("TVBENCH_REMOTE").is_ok_and(|v| v == "0") {
+        return;
+    }
+    let bind = std::env::var("TVBENCH_REMOTE_BIND")
+        .unwrap_or_else(|_| format!("0.0.0.0:{}", tv_remote::protocol::PORT));
+    let store = tv_app::config::config_dir().join("remote.json");
+    match tv_remote::Remote::start(&bind, Some(store)) {
+        Ok(r) => app.attach_remote(tv_app::app::RemoteLink {
+            url: r.url(),
+            service: r.service,
+        }),
+        Err(e) => log::warn!("phone remote not started: {e}"),
+    }
+}
+
 pub fn run() -> Result<()> {
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Poll);
@@ -331,6 +347,7 @@ pub fn run() -> Result<()> {
         app: {
             let mut a = App::from_config();
             a.use_system_clipboard();
+            attach_remote(&mut a);
             a
         },
         failed: None,

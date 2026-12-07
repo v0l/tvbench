@@ -3953,6 +3953,7 @@ dependencies = [
  "serde_json",
  "tv-core",
  "tv-providers",
+ "tv-remote",
  "tv-render",
  "ureq",
  "wgpu",
@@ -3983,6 +3984,14 @@ dependencies = [
  "serde_json",
  "tv-core",
  "ureq",
+]
+
+[[package]]
+name = "tv-remote"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

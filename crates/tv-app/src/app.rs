@@ -19,8 +19,12 @@ use crate::view_settings::{Settings, SettingsView};
 use crate::view_setup::SetupView;
 
 mod pointer_input;
+mod remote;
+
+pub use remote::RemoteLink;
 
 pub struct Env {
+    pub remote: Option<RemoteLink>,
     pub data: Data,
     pub settings: Settings,
     pub layout: Layout,
@@ -153,6 +157,7 @@ impl App {
 
     pub fn with_data(data: Data) -> App {
         let env = Env {
+            remote: None,
             data,
             settings: Settings::default(),
             layout: Layout::design(),
@@ -223,6 +228,14 @@ impl App {
     fn wake(&mut self) -> bool {
         self.idle.activity();
         self.saver.take().is_some()
+    }
+
+    fn idle_activity(&mut self) {
+        self.wake();
+    }
+
+    fn setup_active(&self) -> bool {
+        self.setup.is_some()
     }
 
     fn start_saver(&mut self) {
@@ -630,6 +643,7 @@ impl App {
     }
 
     pub fn step(&mut self, dt: f32) {
+        self.pump_remote();
         self.input_tick(dt);
         if let Some(s) = &mut self.setup {
             s.step(dt, &self.env);
