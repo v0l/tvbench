@@ -5,9 +5,50 @@ pub struct HdmiLink {
     pub bpc: Option<u32>,
     pub format: Option<String>,
     pub tmds_char_rate_hz: Option<u64>,
+    pub max_requested_bpc: Option<u32>,
+    pub active: bool,
 }
 
+pub const DEFAULT_STATE_FILE: &str = "/run/tvbench/hdmi-state";
+
 impl HdmiLink {
+    pub fn load() -> Option<HdmiLink> {
+        let path = std::env::var_os("TVBENCH_HDMI_STATE")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| DEFAULT_STATE_FILE.into());
+        let text = std::fs::read_to_string(path).ok()?;
+        parse_state(&text).into_iter().next()
+    }
+
+    pub fn load_from(path: &std::path::Path) -> Option<HdmiLink> {
+        let text = std::fs::read_to_string(path).ok()?;
+        parse_state(&text).into_iter().next()
+    }
+
+    pub fn hint(&self) -> String {
+        let rate = self
+            .tmds_char_rate_hz
+            .map(|r| format!(", TMDS {} MHz", r / 1_000_000))
+            .unwrap_or_default();
+        if self.subsampled() {
+            format!(
+                "Colour is subsampled{rate}. Pick 1080p or 4K at 30 Hz on the TV for sharp text"
+            )
+        } else {
+            format!("Full colour{rate}")
+        }
+    }
+
+    pub fn value_label(&self) -> String {
+        let mode = self
+            .mode
+            .map(|(w, h, r)| format!("{w}x{h} {r} Hz"))
+            .unwrap_or_else(|| "unknown".into());
+        let bpc = self.bpc.map(|b| format!("{b} bit")).unwrap_or_default();
+        let fmt = self.format.clone().unwrap_or_default();
+        format!("{mode} {bpc} {fmt}").trim().to_string()
+    }
+
     pub fn subsampled(&self) -> bool {
         self.format.as_deref().is_some_and(|f| {
             f.contains("4:2:2")
@@ -56,6 +97,8 @@ pub fn parse_state(text: &str) -> Vec<HdmiLink> {
                 bpc: None,
                 format: None,
                 tmds_char_rate_hz: None,
+                max_requested_bpc: None,
+                active: false,
             });
             continue;
         }
@@ -77,6 +120,10 @@ pub fn parse_state(text: &str) -> Vec<HdmiLink> {
         let Some(c) = current.as_mut() else { continue };
         if let Some(v) = value(line, "output_bpc") {
             c.bpc = v.parse().ok();
+        } else if let Some(v) = value(line, "max_requested_bpc") {
+            c.max_requested_bpc = v.parse().ok();
+        } else if let Some(v) = value(line, "crtc") {
+            c.active = v != "(null)";
         } else if let Some(v) = value(line, "output_format") {
             c.format = Some(v.to_string());
         } else if let Some(v) = value(line, "tmds_char_rate") {
@@ -90,6 +137,9 @@ pub fn parse_state(text: &str) -> Vec<HdmiLink> {
         c.mode = mode;
     }
     out.retain(|c| c.connector.contains("HDMI") && c.format.is_some());
+    if out.iter().any(|c| c.active) {
+        out.retain(|c| c.active);
+    }
     out
 }
 
@@ -97,7 +147,7 @@ pub fn parse_state(text: &str) -> Vec<HdmiLink> {
 mod tests {
     use super::*;
 
-    const STATE: &str = "crtc[84]: crtc-2\n\tenable=1\n\tmode: \"3840x2160\": 60 594000 3840 4016 4104 4400 2160 2168 2178 2250 0x48 0x5\nconnector[32]: HDMI-A-1\n\tcrtc=crtc-2\n\tmax_requested_bpc=8\n\toutput_bpc=8\n\toutput_format=YUV 4:2:2\n\ttmds_char_rate=594000000\nconnector[40]: Writeback-1\n\tcrtc=(null)\n";
+    const STATE: &str = include_str!("../tests/data/drm_state_sample.txt");
 
     #[test]
     fn reads_the_negotiated_format_from_the_kernel_state_dump() {

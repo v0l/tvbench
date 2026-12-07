@@ -248,7 +248,15 @@ pub fn class_errors(
     want: &Frame,
     regions: &[(&'static str, Rect)],
 ) -> Vec<ClassError> {
-    let k = got.w as f32 / 1920.0;
+    class_errors_scaled(got, want, regions, got.w as f32 / 1920.0)
+}
+
+pub fn class_errors_scaled(
+    got: &Frame,
+    want: &Frame,
+    regions: &[(&'static str, Rect)],
+    k: f32,
+) -> Vec<ClassError> {
     regions
         .iter()
         .map(|(name, rect)| {
@@ -282,6 +290,99 @@ pub fn class_errors(
             }
         })
         .collect()
+}
+
+pub fn text_scene(k: f32, size: f32, text: &str, dx: f32, dy: f32) -> Painter {
+    let mut p = Painter::new(640.0 * k, 120.0 * k);
+    p.push_scale_about(0.0, 0.0, k);
+    p.fill(Rect::new(0.0, 0.0, 640.0, 120.0), 0.0, Color::hex(0x10141f));
+    p.text(
+        20.0 + dx,
+        30.0 + dy,
+        text,
+        TextStyle::new(size, 500, Color::WHITE),
+    );
+    p.pop_transform();
+    p
+}
+
+fn shifted(f: &Frame, sx: i32, sy: i32) -> Frame {
+    let mut rgba = Vec::with_capacity(f.rgba.len());
+    for y in 0..f.h as i32 {
+        for x in 0..f.w as i32 {
+            let xx = (x - sx).clamp(0, f.w as i32 - 1) as u32;
+            let yy = (y - sy).clamp(0, f.h as i32 - 1) as u32;
+            let i = ((yy * f.w + xx) * 4) as usize;
+            rgba.extend_from_slice(&f.rgba[i..i + 4]);
+        }
+    }
+    Frame {
+        w: f.w,
+        h: f.h,
+        rgba,
+    }
+}
+
+pub struct TextError {
+    pub edge_mae: f64,
+    pub region_mae: f64,
+    pub aligned_edge_mae: f64,
+    pub aligned_region_mae: f64,
+    pub best_shift: (i32, i32),
+}
+
+pub fn text_error_aligned(
+    r: &mut Renderer,
+    k: f32,
+    size: f32,
+    text: &str,
+    dx: f32,
+    dy: f32,
+) -> TextError {
+    let render = |r: &mut Renderer, scale: f32| {
+        r.render(&text_scene(scale, size, text, dx, dy)).unwrap();
+        let (w, h, rgba) = r.read_rgba().unwrap();
+        Frame { w, h, rgba }
+    };
+    let got = render(r, k);
+    let big = render(r, k * SUPERSAMPLE as f32);
+    let region = Rect::new(0.0, 0.0, 640.0, 120.0);
+    let score = |sx: i32, sy: i32| {
+        let want = downscale(&shifted(&big, sx, sy), got.w);
+        let e = class_errors_scaled(&got, &want, &[("text", region)], k);
+        (e[0].edge_mae, e[0].region_mae)
+    };
+    let plain = score(0, 0);
+    let mut best = (plain, (0, 0));
+    for sy in -4..=4 {
+        for sx in -1..=1 {
+            let s = score(sx, sy);
+            if s.0 < best.0.0 {
+                best = (s, (sx, sy));
+            }
+        }
+    }
+    TextError {
+        edge_mae: plain.0,
+        region_mae: plain.1,
+        aligned_edge_mae: best.0.0,
+        aligned_region_mae: best.0.1,
+        best_shift: best.1,
+    }
+}
+
+pub fn text_error(r: &mut Renderer, k: f32, size: f32, text: &str, dx: f32, dy: f32) -> (f64, f64) {
+    let render = |r: &mut Renderer, scale: f32| {
+        r.render(&text_scene(scale, size, text, dx, dy)).unwrap();
+        let (w, h, rgba) = r.read_rgba().unwrap();
+        Frame { w, h, rgba }
+    };
+    let got = render(r, k);
+    let big = render(r, k * SUPERSAMPLE as f32);
+    let want = downscale(&big, got.w);
+    let region = Rect::new(0.0, 0.0, 640.0, 120.0);
+    let e = class_errors_scaled(&got, &want, &[("text", region)], k);
+    (e[0].edge_mae, e[0].region_mae)
 }
 
 pub fn crop_zoom(f: &Frame, x: u32, y: u32, w: u32, h: u32, zoom: u32) -> Frame {

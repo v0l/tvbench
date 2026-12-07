@@ -22,6 +22,8 @@ const H: u32 = 540;
 const POSTER_2X_MIPS_EDGE_MAE_MAX: f64 = 3.0;
 const POSTER_4X_MIPS_EDGE_MAE_MAX: f64 = 1.2;
 const MIP_GAIN_MIN: f64 = 2.0;
+const TEXT_ALIGNED_EDGE_MAE_MAX: f64 = 6.5;
+const TEXT_ALIGNED_REGION_MAE_MAX: f64 = 0.35;
 
 #[test]
 fn minified_posters_match_the_supersampled_reference_with_mips() {
@@ -53,6 +55,30 @@ fn msaa_does_not_move_geometry() {
     assert!(d.mean_abs < 0.5, "{d:?}");
     let big = diff(&flat.rgba, &msaa.rgba, 48);
     assert!(big.bad_fraction < 0.001, "{big:?}");
+}
+
+#[test]
+fn text_stems_are_not_hinted_to_whole_pixels() {
+    let gpu = Arc::new(Gpu::headless().unwrap());
+    let mut r = renderer(&gpu, true, 1);
+    for (k, size) in [(1.0, 28.0), (1.5, 28.0), (2.0, 20.0)] {
+        let e =
+            tv_render::aa::text_error_aligned(&mut r, k, size, "Connect to network to", 0.0, 0.0);
+        eprintln!(
+            "scale {k} size {size}: aligned edge {:.2} region {:.2}",
+            e.aligned_edge_mae, e.aligned_region_mae
+        );
+        assert!(
+            e.aligned_edge_mae < TEXT_ALIGNED_EDGE_MAE_MAX,
+            "{}",
+            e.aligned_edge_mae
+        );
+        assert!(
+            e.aligned_region_mae < TEXT_ALIGNED_REGION_MAE_MAX,
+            "{}",
+            e.aligned_region_mae
+        );
+    }
 }
 
 #[test]

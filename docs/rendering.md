@@ -46,6 +46,24 @@ Scaling by cage is ruled out by the app side only as far as the surface size goe
 
 Text positioning: glyphon snaps glyphs to physical pixels only when `snap_to_physical_pixel` is set on a glyph, and it uses subpixel bins otherwise. tvbench does not set it, and cosmic-text hinting is `Disabled` by default, so glyphs have subpixel positions.
 
+## Text, measured at the real size
+
+The first table compared 1x text with a 4x render and the number was large, which I wrongly put down to the comparison. The aligned test (`cargo run --release -p tv-render --example textmeasure`) renders the same string at scale 1, 1.5 and 2 (the factors for 1080p and 4K outputs), sizes 20, 28 and 40, at whole and fractional origins, against the same string rendered at 4x scale and box filtered, with a search over small shifts to line up the baselines. Edge MAE over edge pixels, aligned:
+
+| scale | before (hinted stems) | after (no hinting) |
+|---|---|---|
+| 1 | 8.65 to 10.33 | 3.34 to 5.56 |
+| 1.5 | 7.97 to 10.03 | 3.40 to 4.48 |
+| 2 | 8.14 to 12.44 | 2.61 to 4.31 |
+
+Region MAE fell from 0.2 to 1.6 down to 0.09 to 0.32. So the text really did alias: swash hints every glyph unless `DISABLE_HINTING` is set, which snaps stems and baselines to whole pixels. That gives the stair steps and alternating stem weights. Glyph positions were already subpixel (4 horizontal bins) and the origin is not rounded in `scene.rs`. The atlas is sampled with nearest at integer positions, which is correct for glyph quads. Glyphs are now cached unhinted (`CacheKeyFlags::DISABLE_HINTING` on the text attributes in `crates/tv-render/src/text.rs`). The golden image was re-blessed for that reason. Test `text_stems_are_not_hinted_to_whole_pixels` fails on the hinted renderer (aligned edge 9.60 at scale 1, size 28, limit 6.5) and passes now. It stays above the shapes (under 1) because glyph outlines are thin and the 4x reference is itself rasterised.
+
+The words from the photo, "twork to", at 28 px (real size, then 4x zoom). Before: ![](rendering/twork_before_1x_real.png) ![](rendering/twork_before_1x_zoom.png) After: ![](rendering/twork_after_1x_real.png) ![](rendering/twork_after_1x_zoom.png) Reference: ![](rendering/twork_reference_1x_zoom.png). The 2x versions are `twork_before_2x_*` and `twork_after_2x_*`. This is a software render; the photo's green and magenta fringes are not in either, which is why the link format is still the suspect for the colour.
+
+## Reading the link format on the box
+
+The image has no shell and debugfs is root only, so the launcher cannot read the state itself. `tvbench-hdmi-link.service` (root oneshot, script `usr/libexec/tvbench-hdmi-link`) mounts debugfs if needed, waits for the launcher's first frame file, reads `/sys/kernel/debug/dri/*/state` and again 30 s later, and writes the HDMI connector lines (mode, `max_requested_bpc`, `output_bpc`, `output_format`, `tmds_char_rate`) to `/data/tvbench/diag/hdmi.txt`, to `/boot/tvbench-diag/hdmi.txt` on the card (same directory and remount method as the boot record unit) and to `/run/tvbench/hdmi-state`, world readable, which the launcher reads. Settings shows a Display link row with the mode, bit depth and format, and a hint when the colour is subsampled. The row appears only when that file exists. It is separate from the System row of the boot record work. Tested on this desktop with a fake debugfs directory and a sample dump (`crates/tv-app/tests/hdmi_unit.rs`); not run on the Pi.
+
 ## What changed
 
 - Textures get a full mip chain at upload, built on the CPU (`crates/tv-render/src/mips.rs`, alpha weighted so transparent texels do not bleed colour) and sampled with a trilinear, 4x anisotropic sampler. Cost per poster: a full chain is 4/3 of the base. A 240x360 poster is 337 KB base and 449 KB with mips (112 KB extra); the 480x720 poster used in the measurements is 1.35 MB and 1.8 MB. `Renderer::texture_bytes` counts the chain. CPU time for the chain on this machine is small, but it is unmeasured on the Pi.

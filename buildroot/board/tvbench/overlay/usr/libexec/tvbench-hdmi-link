@@ -1,0 +1,93 @@
+#!/bin/bash
+set -u
+dri=${TVBENCH_DRI_DIR:-/sys/kernel/debug/dri}
+boot_dir=${TVBENCH_BOOT_DIR:-/boot}
+diag=${TVBENCH_DIAG_DIR:-/data/tvbench/diag}
+run_dir=${TVBENCH_RUN_DIR:-/run/tvbench}
+frame=${TVBENCH_FIRST_FRAME:-/run/tvbench/first-frame}
+frame_wait=${TVBENCH_FRAME_WAIT:-120}
+again=${TVBENCH_HDMI_AGAIN:-30}
+owner=${TVBENCH_DIAG_OWNER:-tvbench:tvbench}
+
+ensure_debugfs() {
+    [ -n "${TVBENCH_NO_MOUNT:-}" ] && return 0
+    [ -d "$dri" ] || mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null
+    return 0
+}
+
+excerpt() {
+    local f
+    for f in "$dri"/*/state; do
+        [ -r "$f" ] || continue
+        awk '
+            /^[^\t ]/ { keep = 0 }
+            /^connector\[[0-9]+\]: HDMI/ { keep = 1; print; next }
+            keep && /^[\t ]+(crtc|max_requested_bpc|colorspace|output_bpc|output_format|tmds_char_rate)=/ { print; next }
+            /^[\t ]+mode: "/ { print }
+        ' "$f"
+    done
+}
+
+mirror_to_boot() {
+    local src=$1 name=$2
+    [ -d "$boot_dir" ] || return 0
+    if [ -z "${TVBENCH_NO_REMOUNT:-}" ]; then
+        mount -o remount,rw "$boot_dir" 2>/dev/null || return 0
+    fi
+    mkdir -p "$boot_dir/tvbench-diag" && cp "$src" "$boot_dir/tvbench-diag/$name.new" &&
+        mv "$boot_dir/tvbench-diag/$name.new" "$boot_dir/tvbench-diag/$name"
+    sync
+    if [ -z "${TVBENCH_NO_REMOUNT:-}" ]; then
+        mount -o remount,ro "$boot_dir" 2>/dev/null || true
+    fi
+    return 0
+}
+
+record() {
+    local label=$1 tmp text
+    ensure_debugfs
+    text=$(excerpt)
+    mkdir -p "$diag" "$run_dir"
+    tmp=$diag/hdmi.txt.new
+    {
+        echo "read=$label uptime=$(cut -d' ' -f1 "${TVBENCH_UPTIME_FILE:-/proc/uptime}")"
+        if [ -n "$text" ]; then
+            printf '%s\n' "$text"
+        else
+            echo "no HDMI state readable under $dri"
+        fi
+    } >> "$diag/hdmi.log" 2>/dev/null
+    {
+        printf '%s\n' "${text:-no HDMI state readable}"
+        echo "--- history"
+        tail -n 60 "$diag/hdmi.log" 2>/dev/null
+    } > "$tmp"
+    mv "$tmp" "$diag/hdmi.txt"
+    printf '%s\n' "$text" > "$run_dir/hdmi-state.new"
+    chmod 0644 "$run_dir/hdmi-state.new"
+    mv "$run_dir/hdmi-state.new" "$run_dir/hdmi-state"
+    chown -R "$owner" "$diag" 2>/dev/null || true
+    mirror_to_boot "$diag/hdmi.txt" hdmi.txt
+}
+
+wait_for_frame() {
+    local waited=0
+    while [ ! -e "$frame" ]; do
+        [ "$waited" -ge "$frame_wait" ] && return 0
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+
+case ${1:-run} in
+    run)
+        : > "${diag}/hdmi.log" 2>/dev/null || { mkdir -p "$diag"; : > "$diag/hdmi.log"; }
+        wait_for_frame
+        record first-frame
+        sleep "$again"
+        record "after-${again}s"
+        ;;
+    once) record once ;;
+    *) echo "usage: tvbench-hdmi-link run|once" >&2; exit 2 ;;
+esac
+exit 0
