@@ -37,6 +37,41 @@ pub fn write_panic(dir: &Path, report: &str) {
     let _ = std::fs::write(dir.join("panic.txt"), report);
 }
 
+pub fn write_gpu_event(dir: &Path, kind: &str, text: &str) {
+    let _ = std::fs::create_dir_all(dir);
+    let line = format!(
+        "uptime={}s {kind}: {}\n",
+        uptime().map(|u| u.as_secs()).unwrap_or(0),
+        text.replace('\n', " ")
+    );
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("gpu-errors.txt"))
+    {
+        let _ = f.write_all(line.as_bytes());
+    }
+}
+
+pub fn install_gpu_handlers(device: &wgpu::Device, dir: Option<PathBuf>) {
+    let on_error = dir.clone();
+    device.on_uncaptured_error(std::sync::Arc::new(move |e: wgpu::Error| {
+        let text = e.to_string();
+        eprintln!("tvbench: gpu error: {text}");
+        if let Some(d) = &on_error {
+            write_gpu_event(d, "uncaptured gpu error", &text);
+        }
+    }));
+    device.set_device_lost_callback(move |reason, message| {
+        let text = format!("{reason:?}: {message}");
+        eprintln!("tvbench: gpu device lost: {text}");
+        if let Some(d) = &dir {
+            write_gpu_event(d, "gpu device lost", &text);
+        }
+    });
+}
+
 pub fn install_panic_hook(dir: Option<PathBuf>) {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {

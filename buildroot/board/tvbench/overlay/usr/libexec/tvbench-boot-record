@@ -2,6 +2,7 @@
 set -u
 diag=${TVBENCH_DIAG_DIR:-/data/tvbench/diag}
 boot_dir=${TVBENCH_BOOT_DIR:-/boot}
+boot_diag_cmd=${TVBENCH_BOOT_DIAG:-/usr/libexec/tvbench-boot-diag}
 journal_dir=${TVBENCH_JOURNAL_DIR:-/data/log/journal}
 pstore=${TVBENCH_PSTORE_DIR:-/sys/fs/pstore}
 hwmon=${TVBENCH_HWMON_DIR:-/sys/class/hwmon}
@@ -26,16 +27,7 @@ prev_journal() {
 
 mirror_to_boot() {
     local src=$1 name=${2:-last-boot.txt}
-    [ -d "$boot_dir" ] || return 0
-    if [ -z "${TVBENCH_NO_REMOUNT:-}" ]; then
-        mount -o remount,rw "$boot_dir" 2>/dev/null || return 0
-    fi
-    mkdir -p "$boot_dir/tvbench-diag" && cp "$src" "$boot_dir/tvbench-diag/$name.new" &&
-        mv "$boot_dir/tvbench-diag/$name.new" "$boot_dir/tvbench-diag/$name"
-    sync
-    if [ -z "${TVBENCH_NO_REMOUNT:-}" ]; then
-        mount -o remount,ro "$boot_dir" 2>/dev/null || true
-    fi
+    $boot_diag_cmd "$src" "$name" 2>/dev/null
     return 0
 }
 

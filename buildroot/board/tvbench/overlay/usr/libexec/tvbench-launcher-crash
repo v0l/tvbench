@@ -2,6 +2,7 @@
 set -u
 diag=${TVBENCH_DIAG_DIR:-/data/tvbench/diag}
 boot_dir=${TVBENCH_BOOT_DIR:-/boot}
+boot_diag_cmd=${TVBENCH_BOOT_DIAG:-/usr/libexec/tvbench-boot-diag}
 journalctl_cmd=${TVBENCH_JOURNALCTL:-journalctl}
 systemctl_cmd=${TVBENCH_SYSTEMCTL:-systemctl}
 tty=${TVBENCH_DISPLAY_CHECK_TTY:-/dev/tty1}
@@ -18,17 +19,7 @@ log=$diag/launcher-crashes.txt
 mkdir -p "$diag"
 
 mirror_last() {
-    [ -d "$boot_dir" ] || return 0
-    if [ -z "${TVBENCH_NO_REMOUNT:-}" ]; then
-        mount -o remount,rw "$boot_dir" 2>/dev/null || return 0
-    fi
-    mkdir -p "$boot_dir/tvbench-diag" &&
-        cp "$1" "$boot_dir/tvbench-diag/last-launcher-crash.txt.new" &&
-        mv "$boot_dir/tvbench-diag/last-launcher-crash.txt.new" "$boot_dir/tvbench-diag/last-launcher-crash.txt"
-    sync
-    if [ -z "${TVBENCH_NO_REMOUNT:-}" ]; then
-        mount -o remount,ro "$boot_dir" 2>/dev/null || true
-    fi
+    $boot_diag_cmd "$1" last-launcher-crash.txt 2>/dev/null
     return 0
 }
 

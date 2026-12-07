@@ -60,6 +60,18 @@ fn system_info_reads_boot_state_restarts_and_undervoltage() {
 }
 
 #[test]
+fn gpu_events_are_appended_to_gpu_errors_file() {
+    let dir = scratch("gpu");
+    tv_app::diag::write_gpu_event(&dir, "gpu device lost", "Unknown: vk error\nsecond line");
+    tv_app::diag::write_gpu_event(&dir, "uncaptured gpu error", "out of memory");
+    let text = std::fs::read_to_string(dir.join("gpu-errors.txt")).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 2);
+    assert!(lines[0].contains("gpu device lost: Unknown: vk error second line"));
+    assert!(lines[1].contains("uncaptured gpu error: out of memory"));
+}
+
+#[test]
 fn system_info_without_files_says_unknown() {
     let info = SystemInfo::read(Some(Path::new("/nonexistent/tvbench")), None, Path::new("/nonexistent"));
     assert_eq!(info.uptime_label(), "Unknown");

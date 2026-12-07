@@ -9,7 +9,6 @@ ln -sf /usr/lib/systemd/system/tvbench-growdata.service \
     "${TARGET_DIR}/etc/systemd/system/multi-user.target.wants/tvbench-growdata.service"
 ln -sf /usr/lib/systemd/system/tvbench-timeline.service \
     "${TARGET_DIR}/etc/systemd/system/multi-user.target.wants/tvbench-timeline.service"
-<<<<<<< HEAD
 mkdir -p "${TARGET_DIR}/var/log/journal"
 for unit in tvbench-boot-record tvbench-boot-frame tvbench-journal-dir; do
     ln -sf "/usr/lib/systemd/system/${unit}.service" \
@@ -18,12 +17,9 @@ done
 mkdir -p "${TARGET_DIR}/etc/systemd/system/sysinit.target.wants"
 ln -sf /usr/lib/systemd/system/var-log-journal.mount \
     "${TARGET_DIR}/etc/systemd/system/sysinit.target.wants/var-log-journal.mount"
-for unit in systemd-pstore.service systemd-networkd.service systemd-networkd.socket systemd-networkd-wait-online.service \
-=======
 ln -sf /usr/lib/systemd/system/tvbench-hdmi-link.service \
     "${TARGET_DIR}/etc/systemd/system/multi-user.target.wants/tvbench-hdmi-link.service"
-for unit in systemd-networkd.service systemd-networkd.socket systemd-networkd-wait-online.service \
->>>>>>> main
+for unit in systemd-pstore.service systemd-networkd.service systemd-networkd.socket systemd-networkd-wait-online.service \
     systemd-networkd-varlink.socket systemd-networkd-varlink-metrics.socket systemd-networkd-resolve-hook.socket \
     systemd-networkd-persistent-storage.service; do
     ln -sf /dev/null "${TARGET_DIR}/etc/systemd/system/${unit}"

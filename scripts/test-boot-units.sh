@@ -83,7 +83,7 @@ record() {
         TVBENCH_SYSTEMCTL=$fake/systemctl TVBENCH_UPTIME_FILE=$work/uptime TVBENCH_PSTORE_DIR=$work/pstore \
         TVBENCH_HWMON_DIR=$work/hwmon TVBENCH_RAUC=true TVBENCH_FDTGET=false TVBENCH_DIAG_OWNER=$(id -un) \
         TVBENCH_DISPLAY_CHECK_TTY=$work/tty TVBENCH_CRASH_WINDOW=60 TVBENCH_DATA_DIR=$work TVBENCH_FIRST_FRAME=$work/frame \
-        TVBENCH_FRAME_WAIT=1 "$@"
+        TVBENCH_FRAME_WAIT=1 TVBENCH_NO_REMOUNT=1 TVBENCH_BOOT_DIAG=$overlay/usr/libexec/tvbench-boot-diag "$@"
 }
 mkdir -p "$work/pstore"; echo oops > "$work/pstore/dmesg-ramoops-0"
 record "$overlay/usr/libexec/tvbench-boot-record" start
@@ -118,6 +118,30 @@ grep -c 'exit_status' "$d/launcher-crashes.txt" | grep -qx 3 || bad "clean stop 
 : > "$work/tty"
 record "$overlay/usr/libexec/tvbench-launcher-crash" failed
 grep -q 'The launcher stopped 3 times' "$work/tty" || bad "failed unit line wrong"
+
+if git -C "$repo" rev-parse --git-dir >/dev/null 2>&1; then
+    if git -C "$repo" grep -nIE '^(<<<<<<< |=======$|>>>>>>> )' -- . ':!*.md' >"$work/markers" 2>/dev/null; then
+        bad "conflict markers in the tracked tree: $(head -3 "$work/markers" | tr '\n' ' ')"
+    fi
+fi
+while IFS= read -r f; do
+    case $(head -c 64 "$f" 2>/dev/null | head -1) in
+        '#!'*bash* | '#!'*/sh*) bash -n "$f" 2>/dev/null || bad "syntax error in ${f#"$repo"/}" ;;
+    esac
+done < <(find "$repo/buildroot/board" "$repo/scripts" -type f)
+
+target=$work/target
+mkdir -p "$target/usr/lib" "$target/etc"
+TARGET_DIR=$target bash "$repo/buildroot/board/tvbench/post-build.sh" >/dev/null 2>&1 || bad "post-build.sh failed on a fake tree"
+while IFS= read -r link; do
+    dest=$(readlink "$link")
+    [ "$dest" = /dev/null ] && continue
+    [ -e "$overlay$dest" ] || [ -e "$pi5/overlay$dest" ] || bad "post-build enables $dest but no overlay has it"
+done < <(find "$target/etc/systemd/system" -type l)
+for u in tvbench-boot-record tvbench-boot-frame tvbench-journal-dir tvbench-hdmi-link; do
+    [ -L "$target/etc/systemd/system/multi-user.target.wants/$u.service" ] || bad "$u is not enabled by post-build"
+done
+[ -L "$target/etc/systemd/system/sysinit.target.wants/var-log-journal.mount" ] || bad "var-log-journal.mount is not enabled"
 
 [ "$fail" = 0 ] && echo "test-boot-units: ok"
 exit "$fail"

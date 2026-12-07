@@ -95,6 +95,7 @@ impl Shell {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let surface = instance.create_surface(window.clone())?;
         let gpu = Arc::new(Gpu::with_instance(instance, Some(&surface))?);
+        tv_app::diag::install_gpu_handlers(&gpu.device, tv_app::diag::diag_dir());
         let size = window.inner_size();
         let mode = window.current_monitor().map(|m| {
             let s = m.size();
