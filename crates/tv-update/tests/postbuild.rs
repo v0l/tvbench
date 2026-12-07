@@ -114,7 +114,11 @@ fn a_release_with_no_keyring_is_refused() {
 fn a_dev_build_with_the_dev_cert_is_accepted() {
     let dir = tempfile::tempdir().unwrap();
     let out = run(dir.path(), false, None);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     assert_eq!(
         installed(dir.path()).unwrap(),
         fs::read(repo().join("keys/dev/dev.crt")).unwrap()
@@ -126,7 +130,11 @@ fn a_release_with_a_different_cert_is_accepted_and_installed() {
     let dir = tempfile::tempdir().unwrap();
     let cert = other_cert(dir.path());
     let out = run(dir.path(), true, Some(&cert));
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     assert_eq!(installed(dir.path()).unwrap(), fs::read(&cert).unwrap());
 }
 
