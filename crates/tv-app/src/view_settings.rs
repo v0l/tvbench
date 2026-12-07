@@ -18,6 +18,7 @@ pub enum Pref {
     Overscan,
     Subtitle(crate::subtitle_prefs::Row),
     KeyHints,
+    Remote,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -129,21 +130,25 @@ impl SettingsView {
             .iter()
             .map(|e| e.id.clone())
             .collect();
-        let pref_rows = vec![
+        let mut pref_rows = vec![
             Pref::Quality,
             Pref::ReducedMotion,
             Pref::HighContrast,
             Pref::Screensaver,
             Pref::Overscan,
             Pref::KeyHints,
-        ]
-        .into_iter()
-        .chain(
-            crate::subtitle_prefs::ROWS
-                .iter()
-                .map(|r| Pref::Subtitle(*r)),
-        )
-        .collect::<Vec<_>>();
+        ];
+        if env.remote.is_some() {
+            pref_rows.insert(0, Pref::Remote);
+        }
+        let pref_rows = pref_rows
+            .into_iter()
+            .chain(
+                crate::subtitle_prefs::ROWS
+                    .iter()
+                    .map(|r| Pref::Subtitle(*r)),
+            )
+            .collect::<Vec<_>>();
         let mut specs = Vec::new();
         for _ in &provider_ids {
             specs.push(RowSpec::strip(3));
@@ -248,6 +253,12 @@ impl SettingsView {
                 return Outcome::SubtitlesChanged;
             }
             Pref::KeyHints => env.settings.key_hints = !env.settings.key_hints,
+            Pref::Remote => {
+                if let Some(r) = &env.remote {
+                    r.service.forget_all();
+                    return Outcome::Toast("Paired phones forgotten".into());
+                }
+            }
         }
         Outcome::None
     }
@@ -404,6 +415,7 @@ impl SettingsView {
             }
             let panel = Rect::new(px, y, pw, 86.0);
             ui::glass(p, panel, 30.0, 0.25);
+            let remote_hint;
             let (label, value, hint) = match pref {
                 Pref::Quality => (
                     "Quality",
@@ -440,6 +452,15 @@ impl SettingsView {
                     format!("{} percent", env.settings.overscan),
                     "Pulls content in from the screen edge",
                 ),
+                Pref::Remote => {
+                    let (code, url, n) = match &env.remote {
+                        Some(r) => (r.service.code(), r.url.clone(), r.service.paired_count()),
+                        None => (String::new(), String::new(), 0),
+                    };
+                    remote_hint =
+                        format!("Open {url} on your phone ({n} paired, press OK to forget them)");
+                    ("Phone remote", format!("Code {code}"), remote_hint.as_str())
+                }
                 Pref::Subtitle(row) => {
                     (row.label(), env.settings.subtitles.value(*row), row.hint())
                 }

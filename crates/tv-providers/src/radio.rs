@@ -258,6 +258,7 @@ impl Radio {
             url: s.favicon.clone(),
             blurhash: None,
             accent: None,
+            size: None,
             seed: fnv(&s.key),
         }];
         m

@@ -113,6 +113,31 @@ pub struct Image {
     pub blurhash: Option<String>,
     pub accent: Option<[u8; 3]>,
     pub seed: u64,
+    #[serde(default)]
+    pub size: Option<(u32, u32)>,
+}
+
+pub const CROP_TOLERANCE: f32 = 0.15;
+
+impl Image {
+    pub fn aspect(&self) -> f32 {
+        match self.size {
+            Some((w, h)) if w > 0 && h > 0 => w as f32 / h as f32,
+            _ => match self.kind {
+                ImageKind::Poster => 2.0 / 3.0,
+                ImageKind::Thumb | ImageKind::Backdrop => 16.0 / 9.0,
+                ImageKind::Logo => 4.0,
+            },
+        }
+    }
+
+    pub fn pixels(&self) -> u64 {
+        self.size.map(|(w, h)| w as u64 * h as u64).unwrap_or(0)
+    }
+
+    pub fn needs_crop(&self, tile_aspect: f32) -> bool {
+        (self.aspect() / tile_aspect.max(0.01)).ln().abs() > (1.0 + CROP_TOLERANCE).ln()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -180,6 +205,20 @@ impl MediaItem {
 
     pub fn image(&self, kind: ImageKind) -> Option<&Image> {
         self.artwork.iter().find(|i| i.kind == kind)
+    }
+
+    pub fn pick_image(&self, tile_aspect: f32) -> Option<&Image> {
+        let tile = tile_aspect.max(0.01);
+        self.artwork
+            .iter()
+            .filter(|i| i.kind != ImageKind::Logo)
+            .min_by(|a, b| {
+                let da = (a.aspect() / tile).ln().abs();
+                let db = (b.aspect() / tile).ln().abs();
+                da.partial_cmp(&db)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .then(b.pixels().cmp(&a.pixels()))
+            })
     }
 
     pub fn progress(&self) -> Option<f32> {
@@ -291,6 +330,112 @@ pub struct Programme {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn img(kind: ImageKind, size: Option<(u32, u32)>) -> Image {
+        Image {
+            kind,
+            url: None,
+            blurhash: None,
+            accent: None,
+            seed: 1,
+            size,
+        }
+    }
+
+    fn item(art: Vec<Image>) -> MediaItem {
+        let mut m = MediaItem::new(MediaId::new("a", "b"), MediaKind::Movie, "x");
+        m.artwork = art;
+        m
+    }
+
+    const WIDE: f32 = 16.0 / 9.0;
+    const TALL: f32 = 2.0 / 3.0;
+
+    #[test]
+    fn chooser_picks_the_image_closest_to_the_tile_aspect() {
+        let poster = img(ImageKind::Poster, Some((1000, 1500)));
+        let thumb = img(ImageKind::Thumb, Some((1280, 720)));
+        let b1 = img(ImageKind::Backdrop, Some((1920, 1080)));
+        let b2 = img(ImageKind::Backdrop, Some((3840, 2160)));
+        let b3 = img(ImageKind::Backdrop, Some((1500, 1500)));
+        let unknown_poster = img(ImageKind::Poster, None);
+        let unknown_thumb = img(ImageKind::Thumb, None);
+        let logo = img(ImageKind::Logo, Some((800, 200)));
+        type Want = Option<(ImageKind, Option<(u32, u32)>)>;
+        let table: Vec<(&str, Vec<Image>, f32, Want)> = vec![
+            (
+                "poster only wide",
+                vec![poster.clone()],
+                WIDE,
+                Some((ImageKind::Poster, poster.size)),
+            ),
+            (
+                "poster only tall",
+                vec![poster.clone()],
+                TALL,
+                Some((ImageKind::Poster, poster.size)),
+            ),
+            (
+                "poster and thumb wide",
+                vec![poster.clone(), thumb.clone()],
+                WIDE,
+                Some((ImageKind::Thumb, thumb.size)),
+            ),
+            (
+                "poster and thumb tall",
+                vec![thumb.clone(), poster.clone()],
+                TALL,
+                Some((ImageKind::Poster, poster.size)),
+            ),
+            (
+                "several backdrops wide takes the largest",
+                vec![poster.clone(), b1.clone(), b2.clone()],
+                WIDE,
+                Some((ImageKind::Backdrop, b2.size)),
+            ),
+            (
+                "square backdrop loses to poster for tall",
+                vec![b3.clone(), poster.clone()],
+                TALL,
+                Some((ImageKind::Poster, poster.size)),
+            ),
+            (
+                "square backdrop beats poster for square",
+                vec![poster.clone(), b3.clone()],
+                1.0,
+                Some((ImageKind::Backdrop, b3.size)),
+            ),
+            (
+                "unknown aspects use the kind default wide",
+                vec![unknown_poster.clone(), unknown_thumb.clone()],
+                WIDE,
+                Some((ImageKind::Thumb, None)),
+            ),
+            (
+                "unknown aspects use the kind default tall",
+                vec![unknown_thumb.clone(), unknown_poster.clone()],
+                TALL,
+                Some((ImageKind::Poster, None)),
+            ),
+            ("logo never wins", vec![logo.clone()], WIDE, None),
+            ("none", vec![], TALL, None),
+        ];
+        for (name, art, tile, want) in table {
+            let m = item(art);
+            let got = m.pick_image(tile).map(|i| (i.kind, i.size));
+            assert_eq!(got, want, "{name}");
+        }
+    }
+
+    #[test]
+    fn crop_is_needed_only_beyond_the_tolerance() {
+        let near = img(ImageKind::Thumb, Some((1600, 900)));
+        assert!(!near.needs_crop(WIDE));
+        assert!(!near.needs_crop(1.9));
+        let poster = img(ImageKind::Poster, Some((1000, 1500)));
+        assert!(poster.needs_crop(WIDE));
+        assert!(!poster.needs_crop(0.7));
+    }
 
     #[test]
     fn media_id_round_trips() {

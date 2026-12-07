@@ -9,11 +9,14 @@ pub mod playback;
 pub mod provider;
 pub mod provider_tests;
 pub mod registry;
+pub mod remote;
 pub mod setup;
 pub mod text_field;
 
 #[cfg(test)]
 mod input_tests;
+#[cfg(test)]
+mod remote_tests;
 #[cfg(test)]
 mod text_field_tests;
 

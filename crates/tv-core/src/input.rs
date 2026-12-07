@@ -261,7 +261,11 @@ impl Input {
     }
 
     pub fn pointer_visible(&self) -> bool {
-        !self.kiosk && self.device == Device::Pointer && self.inside && self.idle < HIDE_AFTER
+        self.pointer_present() && self.idle < HIDE_AFTER
+    }
+
+    pub fn pointer_present(&self) -> bool {
+        !self.kiosk && self.device == Device::Pointer && self.inside
     }
 
     pub fn typing(&self) -> bool {

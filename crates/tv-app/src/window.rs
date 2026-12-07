@@ -3,6 +3,7 @@ use std::time::Instant;
 
 use anyhow::Result;
 use tv_app::app::App;
+use tv_app::device_input::InputRouter;
 use tv_app::stage::Stage;
 use tv_core::input::{Button, Event, Ime, KeyName, Mods, Point, TouchPhase};
 use tv_render::Gpu;
@@ -29,6 +30,8 @@ struct Shell {
     failed: Option<anyhow::Error>,
     kiosk: bool,
     mods: ModifiersState,
+    router: InputRouter,
+    started: Instant,
 }
 
 fn key_name(k: &WKey) -> KeyName {
@@ -205,6 +208,10 @@ impl ApplicationHandler for Shell {
                     );
                 }
                 let key = key_name(&event.logical_key);
+                let at = self.started.elapsed().as_secs_f32();
+                if !self.router.window_key(key, down, event.repeat, at) {
+                    return;
+                }
                 self.app.input(Event::Key {
                     key,
                     down,
@@ -231,6 +238,10 @@ impl ApplicationHandler for Shell {
             }
             WindowEvent::RedrawRequested => {
                 let now = Instant::now();
+                let at = self.started.elapsed().as_secs_f32();
+                for ev in self.router.poll(at) {
+                    self.app.input(ev);
+                }
                 let dt = now.duration_since(live.last).as_secs_f32().min(0.1);
                 live.last = now;
                 self.app.step(dt);
@@ -303,11 +314,17 @@ pub fn run() -> Result<()> {
         app: {
             let mut a = App::from_config();
             a.use_system_clipboard();
+            tv_app::remote_boot::attach_from_env(&mut a);
             a
         },
         failed: None,
         kiosk: std::env::var("TVBENCH_KIOSK").is_ok(),
         mods: ModifiersState::empty(),
+        router: InputRouter::from_env(
+            std::env::var("TVBENCH_KIOSK").is_ok(),
+            std::env::var("TVBENCH_EVDEV").is_ok(),
+        ),
+        started: Instant::now(),
     };
     event_loop.run_app(&mut shell)?;
     match shell.failed {

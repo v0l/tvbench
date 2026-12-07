@@ -164,6 +164,7 @@ impl Demo {
                         url: None,
                         blurhash: None,
                         accent: None,
+                        size: None,
                         seed: fnv(&eid),
                     }];
                 }
