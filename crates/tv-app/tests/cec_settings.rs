@@ -26,15 +26,41 @@ fn boxes(st: &mut Stage, app: &mut App, w: f32, h: f32) -> Vec<(String, f32, f32
         let _ = app.paint(st, w, h);
     }
     let p = app.paint(st, w, h);
+    let cut = st.r.truncated_texts(&p);
+    let own: Vec<&String> = cut
+        .iter()
+        .filter(|t| {
+            t.contains("cec")
+                || t.starts_with("HDMI")
+                || t.contains("Make active")
+                || t.contains("Send wake")
+                || t.contains("Tell the TV")
+        })
+        .collect();
+    assert!(own.is_empty(), "{w}x{h}: truncated CEC text {own:?}");
     st.r.measured_text_boxes(&p)
 }
 
 fn fake_service() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("cmd")).unwrap();
+    let adapters = [
+        tv_core::cec::AdapterState {
+            device: "/dev/cec0".into(),
+            physical: Some(0x1000),
+            logical: Some(4),
+            tv_name: Some("LG TV".into()),
+            tv_power: Some("on".into()),
+            log: vec![],
+        },
+        tv_core::cec::AdapterState {
+            device: "/dev/cec1".into(),
+            ..Default::default()
+        },
+    ];
     std::fs::write(
         dir.path().join("summary"),
-        "/dev/cec0  addr 1.0.0.0  logical 4  TV LG TV  on\n/dev/cec1  addr unknown  logical none  TV no reply  no reply",
+        tv_core::cec::settings_lines(&adapters).join("\n"),
     )
     .unwrap();
     dir
@@ -48,7 +74,7 @@ fn the_cec_row_shows_each_adapter_and_both_buttons_write_commands() {
     app.wait_loaded();
     open_cec_row(&mut app);
     app.settle(1.2);
-    assert!(app.env.cec.summary().contains("/dev/cec1"));
+    assert!(app.env.cec.summary().contains("cec1"));
     app.press(Key::Select);
     app.settle(0.2);
     assert!(dir.path().join("cmd/wake").exists());
@@ -87,7 +113,7 @@ fn the_cec_rows_fit_at_both_tv_sizes() {
             .unwrap_or_else(|| panic!("{w}x{h}: CEC row not painted: {b:?}"));
         assert!(row.2 >= 0.0 && row.2 + row.4 <= h, "{w}x{h}: {row:?}");
         assert!(row.1 >= 0.0 && row.1 + row.3 <= w, "{w}x{h}: {row:?}");
-        let hint = b.iter().find(|b| b.0.contains("/dev/cec0"));
+        let hint = b.iter().find(|b| b.0.contains("cec0"));
         assert!(hint.is_some(), "{w}x{h}: adapter line missing");
         if let Some(out) = std::env::var_os("TVBENCH_SHOT_DIR") {
             let p = app.paint(&mut st, w, h);

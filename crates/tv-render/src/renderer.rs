@@ -584,6 +584,22 @@ impl Renderer {
         out
     }
 
+    pub fn truncated_texts(&mut self, p: &crate::scene::Painter) -> Vec<String> {
+        let mut out = Vec::new();
+        for item in &p.items {
+            let crate::scene::Item::Text(t) = item else {
+                continue;
+            };
+            if t.style.color.a <= 0.05 {
+                continue;
+            }
+            if self.text.measure(&t.text, &t.style).truncated {
+                out.push(t.text.clone());
+            }
+        }
+        out
+    }
+
     pub fn measure_text(
         &mut self,
         text: &str,
