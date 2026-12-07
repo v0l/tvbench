@@ -20,11 +20,11 @@ Netflix, Disney+, Prime Video, Max, Apple TV+ and the Spotify web player need Wi
 | Local files | built in source | Works | A folder on the box or a USB drive. |
 | DLNA servers | built in source | Works | Media servers on the local network. |
 | Internet radio | built in source | Works | Station lists and the radio-browser directory. |
-| YouTube | web app | Partial | The `youtube.com/tv` site plays without a Google account. Purchased and Premium content needs Widevine. Not yet tried on a Pi 5 with a TV remote. |
-| Twitch | web app | Partial | Live streams play. The site expects a mouse, so the remote drives a cursor. |
-| PeerTube | web app | Works | Open video sites, no DRM. The user picks an instance. |
-| Internet Archive | web app | Works | Public domain films and live music, no DRM. |
-| Plex | web app | Partial | Plays from your own server in the browser. Needs a Plex account and a cursor style remote. |
+| YouTube | web app | Partial | Unverified, never run. The `youtube.com/tv` site plays without a Google account. Purchased and Premium content needs Widevine. Not yet tried on a Pi 5 with a TV remote. |
+| Twitch | web app | Partial | Unverified, never run. Live streams play. The site expects a mouse, so the remote drives a cursor. |
+| PeerTube | web app | Works | Unverified, never run. Open video sites, no DRM. The user picks an instance. |
+| Internet Archive | web app | Works | Unverified, never run. Public domain films and live music, no DRM. |
+| Plex | web app | Partial | Unverified, never run. Plays from your own server in the browser. Needs a Plex account and a cursor style remote. |
 | Netflix | web app | Does not work | Widevine. |
 | Disney+ | web app | Does not work | Widevine. |
 | Prime Video | web app | Does not work | Widevine. |
@@ -32,11 +32,22 @@ Netflix, Disney+, Prime Video, Max, Apple TV+ and the Spotify web player need Wi
 | Apple TV+ | web app | Does not work | DRM module the image does not have. |
 | Spotify | web app | Does not work | The web player needs Widevine. |
 
-"Partial" means it launches and the main use works, with a stated limit. Web app verdicts reflect what the site is known to need. They have not been walked on a Pi 5, because that needs the hardware and a browser package in the image (see "Not done yet").
+Every web app verdict above is unverified. No browser is in the image and none has been run, so the verdicts come from what each site is known to need, not from a test. "Partial" means it should launch and the main use should work, with a stated limit. The Widevine verdicts are different: they follow from the image having no Widevine module.
+
+### What to walk on a Pi 5
+
+After a kiosk browser is in the image, on a Pi 5 with the real remote, for each of YouTube, Twitch, PeerTube, Internet Archive and Plex:
+
+1. Select the tile on the Apps row. The browser opens full screen and the launcher stays running underneath.
+2. Reach the site start page and play one video. Check that picture and sound work and that the box does not drop frames.
+3. Move through the page using only the remote (arrows, Select, Back). Note where focus gets stuck.
+4. Sign in where the app needs it, close the browser with Back or Home, open the app again and check the login survived.
+5. Open a second app and check it is not signed in as the first (separate profile folders).
+6. Change the verdict in `crates/tv-core/data/apps.toml` and this table to what happened.
 
 ## The catalogue file
 
-The built in list is `crates/tv-core/data/apps.toml`, parsed by `tv_core::apps::Catalogue`. A file named `apps.toml` in the config directory (`TVBENCH_CONFIG_DIR`) adds apps or replaces one with the same id. A bad override file is ignored with a log line and the built in list stays.
+The built in list is `crates/tv-core/data/apps.toml`, parsed by `tv_core::apps::Catalogue`. A file named `apps.toml` in the config directory (`TVBENCH_CONFIG_DIR`) adds apps or replaces one with the same id, except that an entry marked `widevine = true` in the built in list can never be replaced, so a user file cannot make a Widevine app claim to work. The same checks apply to the user file as to the built in one, so it cannot list a torrent, debrid or piracy entry. A bad override file is ignored with a log line and the built in list stays.
 
 ```toml
 [[app]]
@@ -82,5 +93,5 @@ Screenshots: `docs/screens/home_apps_1920x1080.png` and `docs/screens/home_apps_
 
 ## Not done yet
 
-- The image has no browser. Adding `cog` and `wpewebkit` to the Buildroot config is its own piece of work and needs a Pi 5 to check video decode and the remote.
+- The image has no browser. Adding a kiosk browser to the Buildroot config is its own issue (packages and licences to check) and needs a Pi 5 to check video decode and the remote.
 - Web apps need a cursor or spatial navigation mode for the remote. Today the browser gets whatever the remote sends as keys.
