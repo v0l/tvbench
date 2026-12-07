@@ -43,7 +43,7 @@ The launcher itself starts mpv with `--hwdec=auto-safe`. Check with `echo '{"com
 
 ## Remote control
 
-HDMI CEC keys arrive as keyboard events. With `cec-client` or the kernel CEC input device, confirm the arrow keys, OK (Enter) and Back (Escape or Backspace) move focus. `evtest` on the CEC device shows what the remote sends.
+HDMI CEC keys arrive through the kernel: the vc4 HDMI driver exposes `/dev/cec0` and, with `CONFIG_MEDIA_CEC_RC`, an `rc-cec` input device. The launcher (kiosk mode, or `TVBENCH_EVDEV=1`) scans `/proc/bus/input/devices` every 3 seconds, opens each keyboard, USB remote, IR rc and CEC device under `/dev/input` and maps evdev codes to the same key events as the window (`tv_core::remote`, `tv_app::device_input`). A press seen from both the window and a device within 50 ms counts once. `tvbench-cec.service` runs `cec-ctl` at boot to register as a playback device, send image view on and text view on to the TV and claim the active source. Check with the TV remote that arrows, OK (Enter) and Back move focus, that the TV powers on and switches input at boot, and use `evtest` or `cec-ctl --monitor` to see what the remote sends. Back on the TV remote is CEC code 0x0d (Escape).
 
 ## Idle and screensaver
 

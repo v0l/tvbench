@@ -4,6 +4,7 @@ pub mod clipboard;
 pub mod config;
 pub mod controls;
 pub mod data;
+pub mod device_input;
 pub mod home_load;
 pub mod images;
 pub mod jobs;
