@@ -23,6 +23,7 @@ if git -C "$repo" ls-files | grep -q 'authorized_keys'; then bad "authorized_key
 [ -L "$target/$wants" ] || bad "target lacks the enable symlink $wants"
 [ -x "$target/usr/sbin/dropbear" ] || bad "target lacks /usr/sbin/dropbear"
 [ -x "$target/usr/bin/dropbearkey" ] || bad "target lacks /usr/bin/dropbearkey"
+[ "$(readlink "$target/etc/systemd/system/dropbear.service")" = /dev/null ] || bad "stock dropbear.service is not masked"
 mode() { stat -c %a "$1" 2>/dev/null; }
 if [ -n "${TVBENCH_SSH_KEYS:-}" ]; then
     ak=$target/root/.ssh/authorized_keys

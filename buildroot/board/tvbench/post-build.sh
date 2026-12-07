@@ -35,6 +35,9 @@ if [ -d "${fw}" ]; then
     done
 fi
 rm -rf "${TARGET_DIR}/root/.ssh"
+rm -f "${TARGET_DIR}/etc/systemd/system/multi-user.target.wants/dropbear.service"
+ln -sf /dev/null "${TARGET_DIR}/etc/systemd/system/dropbear.service"
+rm -f "${TARGET_DIR}/etc/init.d/S50dropbear"
 if [ -n "${TVBENCH_SSH_KEYS:-}" ]; then
     [ -s "${TVBENCH_SSH_KEYS}" ] || { echo "post-build: TVBENCH_SSH_KEYS is empty or missing" >&2; exit 1; }
     mkdir -p "${TARGET_DIR}/root/.ssh"
