@@ -982,7 +982,7 @@ mod tests {
         let mut r = crate::data::base_registry();
         let shared = log.clone();
         r.register_type(
-            "demo",
+            tv_core::sources::built_in_spec("demo", "Demo"),
             Arc::new(move |c: &tv_core::registry::BuildContext<'_>| {
                 Ok(Arc::new(
                     tv_core::demo::Demo::with_id(&c.entry.id).with_session_log(shared.clone()),

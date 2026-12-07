@@ -14,6 +14,7 @@ pub mod provider_tests;
 pub mod registry;
 pub mod remote;
 pub mod setup;
+pub mod sources;
 pub mod text_field;
 
 #[cfg(test)]
@@ -110,7 +111,7 @@ mod tests {
     fn two_demo_registry() -> Registry {
         let mut r = Registry::new();
         r.register_type(
-            "demo",
+            crate::sources::built_in_spec("demo", "Demo"),
             Arc::new(|c: &BuildContext<'_>| {
                 Ok(Arc::new(Demo::with_id(&c.entry.id)) as Arc<dyn Provider>)
             }),

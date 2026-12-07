@@ -19,6 +19,23 @@ use tv_core::provider::{
 
 pub const PROTOCOL_VERSION: u32 = 1;
 
+fn work_dir(id: &str) -> PathBuf {
+    std::env::temp_dir().join(format!(
+        "tvbench-provider-{}-{}",
+        std::process::id(),
+        id.replace(|c: char| !c.is_ascii_alphanumeric(), "_")
+    ))
+}
+
+pub fn stderr_tail(id: &str, lines: usize) -> Vec<String> {
+    let text = std::fs::read_to_string(work_dir(id).join("stderr.log")).unwrap_or_default();
+    let all: Vec<&str> = text.lines().collect();
+    all[all.len().saturating_sub(lines)..]
+        .iter()
+        .map(|l| l.to_string())
+        .collect()
+}
+
 #[derive(Deserialize)]
 struct Hello {
     version: u32,
@@ -153,14 +170,13 @@ impl RemoteProvider {
         config: &Value,
         env: &[(&str, &str)],
     ) -> ProviderResult<RemoteProvider> {
-        let dir = std::env::temp_dir().join(format!(
-            "tvbench-provider-{}-{}",
-            std::process::id(),
-            id.replace(|c: char| !c.is_ascii_alphanumeric(), "_")
-        ));
+        let dir = work_dir(id);
         std::fs::create_dir_all(&dir).map_err(|e| ProviderError::Other(e.to_string()))?;
         let socket = dir.join("provider.sock");
         let _ = std::fs::remove_file(&socket);
+        let stderr = std::fs::File::create(dir.join("stderr.log"))
+            .map(Stdio::from)
+            .unwrap_or_else(|_| Stdio::null());
         let mut child = Command::new(program)
             .args(args)
             .env("TVBENCH_PROVIDER_SOCKET", &socket)
@@ -168,7 +184,7 @@ impl RemoteProvider {
             .envs(env.iter().copied())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(stderr)
             .spawn()
             .map_err(|e| {
                 if e.kind() == std::io::ErrorKind::NotFound {

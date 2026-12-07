@@ -27,6 +27,8 @@ pub struct LocalFolder {
     state: Mutex<State>,
     items: Vec<MediaItem>,
     files: HashMap<String, PathBuf>,
+    recurse: bool,
+    sidecar: String,
 }
 
 #[derive(Default, Deserialize)]
@@ -84,12 +86,16 @@ pub fn parse_episode(stem: &str) -> Option<(u32, u32)> {
     None
 }
 
-fn read_sidecar(base: &Path) -> Sidecar {
+fn read_sidecar(kind: &str, base: &Path) -> Sidecar {
     let json = base.with_extension("json");
-    if let Ok(t) = std::fs::read_to_string(&json)
+    if matches!(kind, "both" | "json")
+        && let Ok(t) = std::fs::read_to_string(&json)
         && let Ok(s) = serde_json::from_str::<Sidecar>(&t)
     {
         return s;
+    }
+    if !matches!(kind, "both" | "nfo") {
+        return Sidecar::default();
     }
     let nfo = base.with_extension("nfo");
     if let Ok(t) = std::fs::read_to_string(&nfo) {
@@ -161,9 +167,23 @@ impl LocalFolder {
             state: Mutex::new(state),
             items: Vec::new(),
             files: HashMap::new(),
+            recurse: true,
+            sidecar: "both".to_string(),
         };
         lf.scan();
         lf
+    }
+
+    pub fn configure(&mut self, recurse: bool, sidecar: &str) {
+        self.recurse = recurse;
+        self.sidecar = sidecar.to_string();
+        self.items.clear();
+        self.files.clear();
+        self.scan();
+    }
+
+    pub fn count(&self) -> usize {
+        self.items.len()
     }
 
     fn mid(&self, s: &str) -> MediaId {
@@ -178,7 +198,9 @@ impl LocalFolder {
         dirs.sort();
         for d in dirs {
             if d.is_dir() {
-                self.scan_entry(&d);
+                if self.recurse {
+                    self.scan_entry(&d);
+                }
             } else if is_video(&d) {
                 self.add_movie(&d);
             }
@@ -222,7 +244,7 @@ impl LocalFolder {
             .file_stem()
             .and_then(|s| s.to_str())
             .unwrap_or("Untitled");
-        let side = read_sidecar(&file.with_extension(""));
+        let side = read_sidecar(&self.sidecar, &file.with_extension(""));
         let (title, year) = split_year(stem);
         let key = format!("movie-{:016x}", fnv(stem));
         let mut m = MediaItem::new(
@@ -243,7 +265,7 @@ impl LocalFolder {
 
     fn add_series(&mut self, dir: &Path) {
         let folder = dir.file_name().and_then(|s| s.to_str()).unwrap_or("Series");
-        let side = read_sidecar(&dir.join("series"));
+        let side = read_sidecar(&self.sidecar, &dir.join("series"));
         let (title, year) = split_year(folder);
         let key = format!("series-{:016x}", fnv(folder));
         let kind = if side.anime.unwrap_or(false) {
@@ -292,7 +314,7 @@ impl LocalFolder {
                 let (s, e) = parse_episode(stem).unwrap_or((sn, count + 1));
                 absolute += 1;
                 let ekey = format!("{key}-s{s}e{e}");
-                let eside = read_sidecar(&f.with_extension(""));
+                let eside = read_sidecar(&self.sidecar, &f.with_extension(""));
                 let mut ep = MediaItem::new(
                     self.mid(&ekey),
                     MediaKind::Episode,
@@ -628,7 +650,7 @@ impl Progress for LocalFolder {
 
 pub fn register(r: &mut Registry) {
     r.register_type(
-        "local_folder",
+        crate::specs::local_folder_spec(),
         Arc::new(|c: &BuildContext<'_>| {
             let e = c.entry;
             let path = e
@@ -637,10 +659,12 @@ pub fn register(r: &mut Registry) {
                 .ok_or(ProviderError::Other("local_folder needs a path".into()))?;
             let name = e.name.clone().unwrap_or_else(|| "Folder".into());
             let state = Path::new(&path).join(".tvbench-state.json");
-            Ok(
-                Arc::new(LocalFolder::open(&e.id, &name, Path::new(&path), state))
-                    as Arc<dyn Provider>,
-            )
+            let mut lf = LocalFolder::open(&e.id, &name, Path::new(&path), state);
+            lf.configure(
+                e.options.get("recurse").map(String::as_str) != Some("false"),
+                e.options.get("sidecar").map(String::as_str).unwrap_or("both"),
+            );
+            Ok(Arc::new(lf) as Arc<dyn Provider>)
         }),
     );
 }

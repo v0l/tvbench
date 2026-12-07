@@ -34,6 +34,7 @@ pub fn remember(
             url: Some(server.address.clone()),
             path: None,
             credentials: Some(PROVIDER_ID.into()),
+            options: Default::default(),
         },
     );
     credentials.set(

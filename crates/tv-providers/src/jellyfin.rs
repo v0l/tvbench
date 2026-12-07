@@ -43,6 +43,31 @@ pub struct Jellyfin {
     session: Mutex<Option<Session>>,
     play_sessions: Mutex<std::collections::HashMap<String, String>>,
     image_infos: Mutex<std::collections::HashMap<String, Value>>,
+    options: Options,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Options {
+    pub hidden_libraries: Vec<String>,
+    pub quality_cap: Option<String>,
+    pub audio_language: Option<String>,
+    pub subtitle_language: Option<String>,
+    pub direct_play: bool,
+}
+
+impl Options {
+    pub fn from_map(m: &std::collections::BTreeMap<String, String>) -> Options {
+        let get = |k: &str| m.get(k).filter(|v| !v.is_empty()).cloned();
+        Options {
+            hidden_libraries: get("hidden_libraries")
+                .map(|v| v.split(',').map(str::to_string).collect())
+                .unwrap_or_default(),
+            quality_cap: get("quality_cap").filter(|v| v != "auto"),
+            audio_language: get("audio_language"),
+            subtitle_language: get("subtitle_language"),
+            direct_play: m.get("direct_play").map(String::as_str) != Some("false"),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -86,7 +111,16 @@ impl Jellyfin {
             session: Mutex::new(None),
             play_sessions: Mutex::default(),
             image_infos: Mutex::default(),
+            options: Options {
+                direct_play: true,
+                ..Options::default()
+            },
         }
+    }
+
+    pub fn with_options(mut self, options: Options) -> Jellyfin {
+        self.options = options;
+        self
     }
 
     pub fn with_token(self, token: &str, user_id: &str) -> Jellyfin {
@@ -857,7 +891,12 @@ impl Quality for Jellyfin {
         Ok(QualityOptions {
             options,
             current: Jellyfin::info_from_source(&src, false, None),
-            selected: "direct".into(),
+            selected: self
+                .options
+                .quality_cap
+                .clone()
+                .filter(|c| QUALITY_STEPS.iter().any(|(k, ..)| k == c))
+                .unwrap_or_else(|| "direct".into()),
         })
     }
 
@@ -1082,6 +1121,10 @@ impl Browse for Jellyfin {
                 Some("music") => ("music", MediaKind::Album),
                 _ => continue,
             };
+            let name = it["Name"].as_str().unwrap_or(id);
+            if self.options.hidden_libraries.iter().any(|h| h == name) {
+                continue;
+            }
             out.push(Section {
                 id: id.into(),
                 title: it["Name"].as_str().unwrap_or(id).to_string(),
@@ -1279,6 +1322,28 @@ impl Playable for Jellyfin {
                     _ => {}
                 }
             }
+            let prefer = |lang: &Option<String>, l: &Option<String>| {
+                lang.as_ref()
+                    .is_some_and(|w| l.as_ref().is_some_and(|x| x.eq_ignore_ascii_case(w)))
+            };
+            if self.options.audio_language.is_some()
+                && audio
+                    .iter()
+                    .any(|a| prefer(&self.options.audio_language, &a.language))
+            {
+                for a in audio.iter_mut() {
+                    a.default = prefer(&self.options.audio_language, &a.language);
+                }
+            }
+            if self.options.subtitle_language.is_some()
+                && subs
+                    .iter()
+                    .any(|a| prefer(&self.options.subtitle_language, &a.language))
+            {
+                for a in subs.iter_mut() {
+                    a.default = prefer(&self.options.subtitle_language, &a.language);
+                }
+            }
             let chapters = v["Chapters"]
                 .as_array()
                 .map(|a| {
@@ -1292,8 +1357,8 @@ impl Playable for Jellyfin {
                 })
                 .unwrap_or_default();
             let url = format!(
-                "{}/Videos/{}/stream?static=true&MediaSourceId={}&api_key={}",
-                self.base, id.id, sid, s.token
+                "{}/Videos/{}/stream?static={}&MediaSourceId={}&api_key={}",
+                self.base, id.id, self.options.direct_play, sid, s.token
             );
             out.push(Stream {
                 url,

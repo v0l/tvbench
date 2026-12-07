@@ -242,6 +242,7 @@ enum Where {
 pub struct Dlna {
     id: String,
     name: String,
+    start: String,
     origin: Where,
     agent: ureq::Agent,
     control: Mutex<Option<Control>>,
@@ -263,6 +264,13 @@ impl Dlna {
         )
     }
 
+    pub fn starting_at(mut self, container: &str) -> Dlna {
+        if !container.is_empty() {
+            self.start = container.to_string();
+        }
+        self
+    }
+
     fn new(id: &str, name: &str, origin: Where) -> Dlna {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(15)))
@@ -272,6 +280,7 @@ impl Dlna {
         Dlna {
             id: id.to_string(),
             name: name.to_string(),
+            start: ROOT.to_string(),
             origin,
             agent,
             control: Mutex::new(None),
@@ -512,7 +521,7 @@ impl Provider for Dlna {
 #[async_trait]
 impl Browse for Dlna {
     async fn sections(&self, ctx: &Ctx) -> ProviderResult<Vec<Section>> {
-        let l = self.browse(ctx, ROOT, "BrowseDirectChildren", 0, 200)?;
+        let l = self.browse(ctx, &self.start, "BrowseDirectChildren", 0, 200)?;
         Ok(l.entries
             .iter()
             .filter(|e| e.class.starts_with("object.container"))
@@ -659,7 +668,7 @@ impl Playable for Dlna {
 
 pub fn register(r: &mut Registry) {
     r.register_type(
-        "dlna",
+        crate::specs::dlna_spec(),
         Arc::new(|c: &BuildContext<'_>| {
             let e = c.entry;
             let name = e.name.clone().unwrap_or_else(|| "Media server".into());
@@ -667,7 +676,8 @@ pub fn register(r: &mut Registry) {
                 Some(url) => Dlna::at(&e.id, &name, url),
                 None => Dlna::discovering(&e.id, &name, SSDP_ADDR, Duration::from_secs(3)),
             };
-            Ok(Arc::new(p) as Arc<dyn Provider>)
+            let start = e.options.get("container").cloned().unwrap_or_default();
+            Ok(Arc::new(p.starting_at(&start)) as Arc<dyn Provider>)
         }),
     );
 }

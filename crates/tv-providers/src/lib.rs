@@ -16,20 +16,80 @@ mod paging;
 pub mod radio;
 #[cfg(all(feature = "remote", unix))]
 pub mod remote;
+pub mod specs;
 
-use tv_core::registry::Registry;
+use std::sync::Arc;
+
+use tv_core::registry::{BuildContext, MemoryCredentials, Registry};
+use tv_core::sources::{ConfigSpec, Connector};
+
+#[cfg(feature = "jellyfin")]
+fn device_id() -> String {
+    let id = std::fs::read_to_string("/etc/machine-id")
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default();
+    if id.is_empty() {
+        "tvbench-box".into()
+    } else {
+        format!("tvbench-{}", &id[..id.len().min(12)])
+    }
+}
+
+fn generic(
+    r: &mut Registry,
+    spec: ConfigSpec,
+    scan_label: &'static str,
+    finder: Option<specs::Finder>,
+) {
+    let kind = spec.kind;
+    let factory = r.factory_of(kind);
+    let Some(factory) = factory else { return };
+    let build: specs::Build = Arc::new(move |entry| {
+        let creds = MemoryCredentials::default();
+        factory(&BuildContext {
+            entry,
+            credentials: &creds,
+        })
+    });
+    r.set_connector(
+        kind,
+        Arc::new(specs::Generic {
+            spec,
+            build,
+            scan_label,
+            finder,
+        }) as Arc<dyn Connector>,
+    );
+}
 
 pub fn register_all(r: &mut Registry) {
     #[cfg(feature = "jellyfin")]
     jellyfin_factory::register(r);
     #[cfg(feature = "local-folder")]
-    local_folder::register(r);
+    {
+        local_folder::register(r);
+        generic(r, specs::local_folder_spec(), "videos", None);
+    }
     #[cfg(feature = "radio")]
-    radio::register(r);
+    {
+        radio::register(r);
+        generic(r, specs::radio_spec(), "station groups", None);
+    }
     #[cfg(feature = "dlna")]
-    dlna::register(r);
+    {
+        dlna::register(r);
+        generic(
+            r,
+            specs::dlna_spec(),
+            "containers",
+            Some(Arc::new(specs::find_dlna)),
+        );
+    }
     #[cfg(all(feature = "remote", unix))]
-    remote_factory::register(r);
+    {
+        remote_factory::register(r);
+        generic(r, specs::remote_spec(), "sections", None);
+    }
 }
 
 #[cfg(all(feature = "remote", unix))]
@@ -43,19 +103,24 @@ mod remote_factory {
 
     pub fn register(r: &mut Registry) {
         r.register_type(
-            "remote",
+            crate::specs::remote_spec(),
             Arc::new(|c: &BuildContext<'_>| {
                 let e = c.entry;
                 let program = e
                     .path
                     .clone()
                     .ok_or(ProviderError::Other("remote provider needs a path".into()))?;
+                let args: Vec<String> = e
+                    .options
+                    .get("args")
+                    .map(|a| a.split_whitespace().map(str::to_string).collect())
+                    .unwrap_or_default();
                 let config = serde_json::json!({
                     "id": e.id,
                     "name": e.name,
                     "url": e.url,
                 });
-                let p = RemoteProvider::spawn(&e.id, &program, &[], &config)?;
+                let p = RemoteProvider::spawn(&e.id, &program, &args, &config)?;
                 Ok(Arc::new(p) as Arc<dyn Provider>)
             }),
         );
@@ -68,8 +133,10 @@ mod jellyfin_factory {
 
     use tv_core::provider::{Provider, ProviderError};
     use tv_core::registry::{BuildContext, Registry};
+    use tv_core::sources::Connector;
 
-    use crate::jellyfin::{Flavor, Jellyfin};
+    use crate::jellyfin::{Flavor, Jellyfin, Options};
+    use crate::specs::{self, JellyfinConnector};
 
     pub fn register(r: &mut Registry) {
         register_flavor(r, "jellyfin", Flavor::Jellyfin, "Jellyfin");
@@ -83,8 +150,20 @@ mod jellyfin_factory {
         flavor: Flavor,
         default_name: &'static str,
     ) {
-        r.register_type(
+        let spec = match flavor {
+            Flavor::Jellyfin => specs::jellyfin_spec(),
+            Flavor::Emby => specs::emby_spec(),
+        };
+        r.set_connector(
             kind,
+            Arc::new(JellyfinConnector {
+                flavor,
+                spec: spec.clone(),
+                device_id: super::device_id(),
+            }) as Arc<dyn Connector>,
+        );
+        r.register_type(
+            spec,
             Arc::new(move |c: &BuildContext<'_>| {
                 let e = c.entry;
                 let url = e
@@ -93,7 +172,8 @@ mod jellyfin_factory {
                     .ok_or(ProviderError::Other(format!("{kind} needs a url")))?;
                 let name = e.name.clone().unwrap_or_else(|| default_name.into());
                 let mut j =
-                    Jellyfin::with_flavor(flavor, &e.id, &name, &url, &format!("tvbench-{}", e.id));
+                    Jellyfin::with_flavor(flavor, &e.id, &name, &url, &format!("tvbench-{}", e.id))
+                        .with_options(Options::from_map(&e.options));
                 if let Some(reference) = &e.credentials
                     && let Some(secret) = c.credentials.get(reference)
                     && let Some((user_id, token)) = secret.split_once(':')

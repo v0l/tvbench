@@ -384,7 +384,7 @@ fn a_slow_source_never_blocks_a_frame() {
 
     let mut r = tv_app::data::base_registry();
     r.register_type(
-        "slow",
+        tv_core::sources::built_in_spec("slow", "Slow"),
         std::sync::Arc::new(|c: &BuildContext<'_>| {
             Ok(std::sync::Arc::new(Slow(Demo::with_id(&c.entry.id)))
                 as std::sync::Arc<dyn tv_core::provider::Provider>)

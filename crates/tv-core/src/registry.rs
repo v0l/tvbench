@@ -1,10 +1,11 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 
 use crate::media::MediaItem;
 use crate::provider::*;
+use crate::sources::{ConfigSpec, Connector};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ProviderEntry {
@@ -17,6 +18,8 @@ pub struct ProviderEntry {
     pub url: Option<String>,
     pub path: Option<String>,
     pub credentials: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub options: BTreeMap<String, String>,
 }
 
 fn default_true() -> bool {
@@ -60,6 +63,13 @@ impl Config {
                     for k in t.keys() {
                         if SECRET_KEYS.contains(&k.to_lowercase().as_str()) {
                             return Err(ConfigError::InlineSecret(k.clone()));
+                        }
+                    }
+                    if let Some(o) = t.get("options").and_then(|o| o.as_table()) {
+                        for k in o.keys() {
+                            if SECRET_KEYS.contains(&k.to_lowercase().as_str()) {
+                                return Err(ConfigError::InlineSecret(k.clone()));
+                            }
                         }
                     }
                 }
@@ -120,6 +130,9 @@ pub type Factory =
 #[derive(Default, Clone)]
 pub struct Registry {
     factories: Arc<HashMap<String, Factory>>,
+    specs: Arc<HashMap<String, ConfigSpec>>,
+    connectors: Arc<HashMap<String, Arc<dyn Connector>>>,
+    all: Vec<ProviderEntry>,
     instances: Vec<(ProviderEntry, Arc<dyn Provider>)>,
 }
 
@@ -142,8 +155,63 @@ impl Registry {
         Self::default()
     }
 
-    pub fn register_type(&mut self, kind: &str, factory: Factory) {
-        Arc::make_mut(&mut self.factories).insert(kind.to_string(), factory);
+    pub fn register_type(&mut self, spec: ConfigSpec, factory: Factory) {
+        let kind = spec.kind.to_string();
+        Arc::make_mut(&mut self.factories).insert(kind.clone(), factory);
+        Arc::make_mut(&mut self.specs).insert(kind, spec);
+    }
+
+    pub fn factory_of(&self, kind: &str) -> Option<Factory> {
+        self.factories.get(kind).cloned()
+    }
+
+    pub fn set_connector(&mut self, kind: &str, connector: Arc<dyn Connector>) {
+        Arc::make_mut(&mut self.connectors).insert(kind.to_string(), connector);
+    }
+
+    pub fn connector(&self, kind: &str) -> Option<Arc<dyn Connector>> {
+        self.connectors.get(kind).cloned()
+    }
+
+    pub fn config_spec(&self, kind: &str) -> Option<&ConfigSpec> {
+        self.specs.get(kind)
+    }
+
+    pub fn types(&self) -> Vec<&ConfigSpec> {
+        let mut v: Vec<&ConfigSpec> = self.specs.values().collect();
+        v.sort_by_key(|s| s.kind);
+        v
+    }
+
+    pub fn listed_types(&self) -> Vec<&ConfigSpec> {
+        let order = ["jellyfin", "emby", "local_folder", "radio", "dlna", "remote"];
+        let mut v: Vec<&ConfigSpec> = self.specs.values().filter(|s| s.listed).collect();
+        v.sort_by_key(|s| {
+            (
+                order
+                    .iter()
+                    .position(|k| *k == s.kind)
+                    .unwrap_or(order.len()),
+                s.kind,
+            )
+        });
+        v
+    }
+
+    pub fn configured(&self) -> &[ProviderEntry] {
+        &self.all
+    }
+
+    pub fn build_entry(
+        &self,
+        entry: &ProviderEntry,
+        credentials: &dyn CredentialStore,
+    ) -> Result<Arc<dyn Provider>, ProviderError> {
+        let f = self
+            .factories
+            .get(&entry.kind)
+            .ok_or(ProviderError::Unsupported)?;
+        f(&BuildContext { entry, credentials })
     }
 
     pub fn has_type(&self, kind: &str) -> bool {
@@ -156,6 +224,7 @@ impl Registry {
         credentials: &dyn CredentialStore,
     ) -> Vec<(String, ProviderError)> {
         self.instances.clear();
+        self.all = cfg.providers.clone();
         let mut failures = Vec::new();
         for entry in cfg.providers.iter().filter(|e| e.enabled) {
             let Some(f) = self.factories.get(&entry.kind) else {
@@ -171,6 +240,7 @@ impl Registry {
     }
 
     pub fn add_instance(&mut self, entry: ProviderEntry, p: Arc<dyn Provider>) {
+        self.all.push(entry.clone());
         self.instances.push((entry, p));
     }
 
@@ -183,6 +253,7 @@ impl Registry {
     }
 
     pub fn remove(&mut self, id: &str) {
+        self.all.retain(|e| e.id != id);
         self.instances.retain(|(e, _)| e.id != id);
     }
 
@@ -203,7 +274,7 @@ impl Registry {
 
     pub fn to_config(&self) -> Config {
         Config {
-            providers: self.instances.iter().map(|(e, _)| e.clone()).collect(),
+            providers: self.all.clone(),
         }
     }
 

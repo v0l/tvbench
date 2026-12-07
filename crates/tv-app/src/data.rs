@@ -17,13 +17,13 @@ use crate::jobs::{Job, Reporter};
 pub fn base_registry() -> Registry {
     let mut r = Registry::new();
     r.register_type(
-        "demo",
+        tv_core::sources::built_in_spec("demo", "Demo library"),
         Arc::new(|c: &tv_core::registry::BuildContext<'_>| {
             Ok(Arc::new(Demo::with_id(&c.entry.id)) as Arc<dyn Provider>)
         }),
     );
     r.register_type(
-        tv_core::demo::STRESS_TYPE,
+        tv_core::sources::built_in_spec(tv_core::demo::STRESS_TYPE, "Stress library"),
         Arc::new(|c: &tv_core::registry::BuildContext<'_>| {
             Ok(Arc::new(Demo::stress_with_id(&c.entry.id)) as Arc<dyn Provider>)
         }),

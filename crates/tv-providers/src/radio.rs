@@ -37,6 +37,7 @@ pub struct Radio {
     agent: ureq::Agent,
     seen: Mutex<HashMap<String, Station>>,
     listing: Mutex<Option<Vec<Station>>>,
+    filters: String,
 }
 
 fn attr(header: &str, name: &str) -> Option<String> {
@@ -187,6 +188,16 @@ impl Radio {
         )
     }
 
+    pub fn with_filters(mut self, country: &str, language: &str) -> Radio {
+        if !country.is_empty() {
+            self.filters.push_str(&format!("&countrycode={}", encode(country)));
+        }
+        if !language.is_empty() {
+            self.filters.push_str(&format!("&language={}", encode(language)));
+        }
+        self
+    }
+
     fn new(id: &str, name: &str, source: Source) -> Radio {
         Radio {
             id: id.to_string(),
@@ -195,6 +206,7 @@ impl Radio {
             agent: agent(),
             seen: Mutex::new(HashMap::new()),
             listing: Mutex::new(None),
+            filters: String::new(),
         }
     }
 
@@ -239,7 +251,8 @@ impl Radio {
                 let list = self.fetch(
                     base,
                     &format!(
-                        "/json/stations/search?limit={DIRECTORY_LIMIT}&order=votes&reverse=true&hidebroken=true"
+                        "/json/stations/search?limit={DIRECTORY_LIMIT}&order=votes&reverse=true&hidebroken=true{}",
+                        self.filters
                     ),
                 )?;
                 *self.listing.lock().unwrap() = Some(list.clone());
@@ -391,7 +404,8 @@ impl Search for Radio {
                 self.fetch(
                     base,
                     &format!(
-                        "/json/stations/search?limit={DIRECTORY_LIMIT}&order=votes&reverse=true&hidebroken=true&name={}",
+                        "/json/stations/search?limit={DIRECTORY_LIMIT}&order=votes&reverse=true&hidebroken=true{}&name={}",
+                        self.filters,
                         encode(&q)
                     ),
                 )?
@@ -439,13 +453,15 @@ impl Playable for Radio {
 
 pub fn register(r: &mut Registry) {
     r.register_type(
-        "radio",
+        crate::specs::radio_spec(),
         Arc::new(|c: &BuildContext<'_>| {
             let e = c.entry;
             let name = e.name.clone().unwrap_or_else(|| "Radio".into());
+            let opt = |k: &str| e.options.get(k).cloned().unwrap_or_default();
             let radio = match (&e.path, &e.url) {
                 (Some(path), _) => Radio::from_file(&e.id, &name, path),
-                (None, Some(url)) => Radio::from_directory(&e.id, &name, url),
+                (None, Some(url)) => Radio::from_directory(&e.id, &name, url)
+                    .with_filters(&opt("country"), &opt("language")),
                 (None, None) => {
                     return Err(ProviderError::Other(
                         "radio needs a path to a station list or the url of a radio-browser server"
