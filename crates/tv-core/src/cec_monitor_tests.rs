@@ -90,7 +90,10 @@ fn a_reply_becomes_cec_ctl_arguments_the_source_accepts() {
     let ver = send_args(&Msg::new(4, 0, op::CEC_VERSION, &[5])).unwrap();
     assert_eq!(ver[2], "--cec-version=cec-version=version-1-4");
     let abort = send_args(&Msg::new(4, 0, op::FEATURE_ABORT, &[0xa0, 0])).unwrap();
-    assert_eq!(abort[2], "--feature-abort=abort-msg=0xa0,reason=unrecognized-op");
+    assert_eq!(
+        abort[2],
+        "--feature-abort=abort-msg=0xa0,reason=unrecognized-op"
+    );
     let pa = send_args(&Msg::new(4, 15, op::REPORT_PHYSICAL_ADDRESS, &[0x10, 0, 4])).unwrap();
     assert_eq!(
         pa[2],

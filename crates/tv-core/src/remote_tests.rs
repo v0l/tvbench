@@ -116,6 +116,23 @@ fn ctrl_chords_do_not_type_text() {
 }
 
 #[test]
+fn rc_cec_keymap_codes_from_the_kernel_map_to_navigation() {
+    let kernel_codes = [
+        (0x160u16, KeyName::Enter),
+        (103, KeyName::Up),
+        (108, KeyName::Down),
+        (105, KeyName::Left),
+        (106, KeyName::Right),
+        (174, KeyName::Escape),
+        (158, KeyName::Escape),
+        (0x26a, KeyName::Home),
+    ];
+    for (code, key) in kernel_codes {
+        assert_eq!(evdev_key(code), Some(key), "code {code}");
+    }
+}
+
+#[test]
 fn non_key_events_are_ignored() {
     let mut d = EvdevDecoder::new();
     assert!(d.feed(0, 0, 0).is_empty());
