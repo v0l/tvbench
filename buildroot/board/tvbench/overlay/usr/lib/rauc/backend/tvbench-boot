@@ -1,0 +1,111 @@
+#!/bin/bash
+set -u
+
+boot_dir=${TVBENCH_BOOT_DIR:-/boot}
+fdt=${TVBENCH_FDT:-/sys/firmware/fdt}
+partition_a=${TVBENCH_PARTITION_A:-2}
+partition_b=${TVBENCH_PARTITION_B:-3}
+autoboot=$boot_dir/autoboot.txt
+
+fail() {
+    echo "tvbench-boot: $*" >&2
+    exit 1
+}
+
+slot_of() {
+    case "$1" in
+        "$partition_a") echo A ;;
+        "$partition_b") echo B ;;
+        *) fail "unknown boot partition $1" ;;
+    esac
+}
+
+section_value() {
+    awk -v want="$1" '
+        /^\[/ { section = $0; next }
+        section == "[" want "]" && /^boot_partition=/ { sub(/^boot_partition=/, ""); print; exit }
+    ' "$autoboot"
+}
+
+default_partition() {
+    local p
+    p=$(section_value all)
+    [ -n "$p" ] || fail "no boot_partition in [all]"
+    echo "$p"
+}
+
+tryboot_partition() {
+    local p
+    p=$(section_value tryboot)
+    [ -n "$p" ] || fail "no boot_partition in [tryboot]"
+    echo "$p"
+}
+
+fdt_value() {
+    fdtget "$fdt" /chosen/bootloader "$1" 2>/dev/null || echo 0
+}
+
+booted_partition() {
+    local p
+    p=$(fdtget "$fdt" /chosen/bootloader partition 2>/dev/null) || fail "no partition in the device tree"
+    echo "$p"
+}
+
+is_trial() {
+    [ "$(fdt_value tryboot)" = 1 ] && [ "$(booted_partition)" = "$(tryboot_partition)" ]
+}
+
+commit() {
+    local default tryboot
+    default=$(default_partition)
+    tryboot=$(tryboot_partition)
+    if [ -z "${TVBENCH_NO_REMOUNT:-}" ]; then
+        mount -o remount,rw "$boot_dir" || fail "cannot remount $boot_dir"
+    fi
+    printf '[all]\ntryboot_a_b=1\nboot_partition=%s\n[tryboot]\nboot_partition=%s\n' \
+        "$tryboot" "$default" > "$autoboot.new" || fail "cannot write $autoboot.new"
+    sync
+    mv "$autoboot.new" "$autoboot" || fail "cannot replace $autoboot"
+    sync
+    if [ -z "${TVBENCH_NO_REMOUNT:-}" ]; then
+        mount -o remount,ro "$boot_dir" || true
+    fi
+}
+
+set_tryboot() {
+    vcmailbox 0x00038064 4 0 1 > /dev/null || fail "vcmailbox failed"
+}
+
+case "${1:-}" in
+    get-primary)
+        slot_of "$(default_partition)"
+        ;;
+    get-current)
+        slot_of "$(booted_partition)"
+        ;;
+    get-state)
+        [ $# -eq 2 ] || fail "usage: get-state SLOT"
+        if [ "$2" = "$(slot_of "$(booted_partition)")" ] || [ "$(fdt_value tryboot)" = 1 ]; then
+            echo good
+        else
+            echo bad
+        fi
+        ;;
+    set-primary)
+        [ $# -eq 2 ] || fail "usage: set-primary SLOT"
+        if is_trial && [ "$2" = "$(slot_of "$(booted_partition)")" ]; then
+            commit
+        elif [ "$2" != "$(slot_of "$(default_partition)")" ]; then
+            set_tryboot
+        fi
+        ;;
+    set-state)
+        [ $# -eq 3 ] || fail "usage: set-state SLOT STATE"
+        if [ "$3" = good ] && is_trial && [ "$2" = "$(slot_of "$(booted_partition)")" ]; then
+            commit
+        fi
+        ;;
+    *)
+        fail "usage: get-primary | get-current | get-state SLOT | set-primary SLOT | set-state SLOT good|bad"
+        ;;
+esac

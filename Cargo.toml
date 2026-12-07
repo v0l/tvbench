@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/tv-core", "crates/tv-render", "crates/tv-app", "crates/tv-providers", "crates/tv-remote", "tools/vkbd", "crates/tvbench-flash"]
+members = ["crates/tv-core", "crates/tv-render", "crates/tv-app", "crates/tv-providers", "crates/tv-remote", "tools/vkbd", "crates/tvbench-flash", "crates/tv-update"]
 
 [workspace.package]
 edition = "2024"
