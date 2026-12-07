@@ -51,7 +51,10 @@ fn system_info_reads_boot_state_restarts_and_undervoltage() {
     assert_eq!(info.boot_count, Some(7));
     assert_eq!(info.launcher_restarts, 2);
     assert_eq!(info.uptime_label(), "2 min 5 s");
-    assert_eq!(info.previous_label(), "unclean, power was cut or the box reset");
+    assert_eq!(
+        info.previous_label(),
+        "unclean, power was cut or the box reset"
+    );
     assert_eq!(info.undervoltage_label(), "undervoltage now");
     assert_eq!(
         info.hint(),
@@ -73,8 +76,15 @@ fn gpu_events_are_appended_to_gpu_errors_file() {
 
 #[test]
 fn system_info_without_files_says_unknown() {
-    let info = SystemInfo::read(Some(Path::new("/nonexistent/tvbench")), None, Path::new("/nonexistent"));
+    let info = SystemInfo::read(
+        Some(Path::new("/nonexistent/tvbench")),
+        None,
+        Path::new("/nonexistent"),
+    );
     assert_eq!(info.uptime_label(), "Unknown");
     assert_eq!(info.launcher_restarts, 0);
-    assert_eq!(info.hint(), "Boot unknown, last: unknown, launcher restarts 0, power unknown");
+    assert_eq!(
+        info.hint(),
+        "Boot unknown, last: unknown, launcher restarts 0, power unknown"
+    );
 }

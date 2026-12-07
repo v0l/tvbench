@@ -44,6 +44,7 @@ No Raspberry Pi 5 has booted a tvbench image. Every row below that needs one is 
 | Display link format reading (RGB or 4:2:2) | not yet tried | |
 | Boot time under 10 seconds | not yet tried | |
 | Quality ladder and frame times on V3D | not yet tried | |
+| Edge anti-aliasing at every quality level | works in tests | edge error limits hold at High, Medium and Low on llvmpipe, not yet tried on a real Pi 5 |
 | Web apps in a kiosk browser | not yet tried | no browser is in the image |
 | HDR output, Dolby Vision, audio passthrough | not yet tried | not implemented, SDR and PCM only |
 | Writing a real card with the USB maker | not yet tried | only loop files were written |

@@ -59,10 +59,7 @@ impl Quality {
     }
 
     pub fn msaa_samples(self) -> u32 {
-        match self {
-            Quality::High => 4,
-            Quality::Medium | Quality::Low => 1,
-        }
+        1
     }
 
     pub fn step_up(self) -> Option<Quality> {

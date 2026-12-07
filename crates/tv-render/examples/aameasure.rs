@@ -9,23 +9,39 @@ struct Config {
     name: &'static str,
     mipmaps: bool,
     msaa: u32,
+    quality: Option<tv_render::Quality>,
 }
 
-const CONFIGS: [Config; 3] = [
+const CONFIGS: [Config; 5] = [
     Config {
         name: "before (no mips, no msaa)",
         mipmaps: false,
         msaa: 1,
+        quality: None,
     },
     Config {
         name: "mips",
         mipmaps: true,
         msaa: 1,
+        quality: None,
     },
     Config {
         name: "mips + msaa 4x",
         mipmaps: true,
         msaa: 4,
+        quality: None,
+    },
+    Config {
+        name: "quality medium",
+        mipmaps: true,
+        msaa: 0,
+        quality: Some(tv_render::Quality::Medium),
+    },
+    Config {
+        name: "quality low",
+        mipmaps: true,
+        msaa: 0,
+        quality: Some(tv_render::Quality::Low),
     },
 ];
 
@@ -41,8 +57,23 @@ fn main() {
     for c in &CONFIGS {
         let mut r = Renderer::new(gpu.clone()).unwrap();
         r.mipmaps = c.mipmaps;
-        r.msaa_override = Some(c.msaa);
+        r.msaa_override = (c.msaa > 0).then_some(c.msaa);
+        if let Some(q) = c.quality {
+            r.quality = q;
+        }
         table.push((c.name.to_string(), measure(&mut r, w, h)));
+        let scene = aa_scene(&mut r, w as f32, h as f32);
+        r.render(&scene.painter).unwrap();
+        let started = std::time::Instant::now();
+        for _ in 0..20 {
+            r.render(&scene.painter).unwrap();
+            let _ = r.read_rgba().unwrap();
+        }
+        eprintln!(
+            "{}: {:.1} ms per frame on this software rasteriser, not a Pi number",
+            c.name,
+            started.elapsed().as_secs_f64() * 50.0
+        );
         if let Some(dir) = &crops {
             let f = render_frame(&mut r, w, h);
             let tag = c.name.split(' ').next().unwrap_or("x");

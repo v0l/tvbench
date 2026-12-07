@@ -184,7 +184,14 @@ impl Registry {
     }
 
     pub fn listed_types(&self) -> Vec<&ConfigSpec> {
-        let order = ["jellyfin", "emby", "local_folder", "radio", "dlna", "remote"];
+        let order = [
+            "jellyfin",
+            "emby",
+            "local_folder",
+            "radio",
+            "dlna",
+            "remote",
+        ];
         let mut v: Vec<&ConfigSpec> = self.specs.values().filter(|s| s.listed).collect();
         v.sort_by_key(|s| {
             (

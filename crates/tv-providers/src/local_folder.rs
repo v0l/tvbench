@@ -662,7 +662,10 @@ pub fn register(r: &mut Registry) {
             let mut lf = LocalFolder::open(&e.id, &name, Path::new(&path), state);
             lf.configure(
                 e.options.get("recurse").map(String::as_str) != Some("false"),
-                e.options.get("sidecar").map(String::as_str).unwrap_or("both"),
+                e.options
+                    .get("sidecar")
+                    .map(String::as_str)
+                    .unwrap_or("both"),
             );
             Ok(Arc::new(lf) as Arc<dyn Provider>)
         }),

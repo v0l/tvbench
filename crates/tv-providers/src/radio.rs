@@ -190,10 +190,12 @@ impl Radio {
 
     pub fn with_filters(mut self, country: &str, language: &str) -> Radio {
         if !country.is_empty() {
-            self.filters.push_str(&format!("&countrycode={}", encode(country)));
+            self.filters
+                .push_str(&format!("&countrycode={}", encode(country)));
         }
         if !language.is_empty() {
-            self.filters.push_str(&format!("&language={}", encode(language)));
+            self.filters
+                .push_str(&format!("&language={}", encode(language)));
         }
         self
     }

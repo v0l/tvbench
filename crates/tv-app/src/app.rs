@@ -31,6 +31,7 @@ pub struct Env {
     pub layout: Layout,
     pub updates: crate::updates::UpdateCheck,
     pub cec: crate::cec_link::CecLink,
+    pub ladder: crate::quality_ladder::Ladder,
 }
 
 enum Screen {
@@ -74,9 +75,8 @@ pub struct App {
     persist_dir: Option<std::path::PathBuf>,
     pub stats_overlay: bool,
     pub frame_ms: f32,
-    late_frames: u32,
-    ok_frames: u32,
-    pub effective_quality: Quality,
+    ladder_sig: (&'static str, usize, bool, bool, (u32, u32)),
+    paint_size: (u32, u32),
     pub quit: bool,
     input: tv_core::input::Input,
     clipboard: Box<dyn crate::clipboard::Clipboard>,
@@ -177,6 +177,9 @@ impl App {
             layout: Layout::design(),
             updates: crate::updates::UpdateCheck::new(None),
             cec: crate::cec_link::CecLink::new(None),
+            ladder: crate::quality_ladder::Ladder::new(
+                Quality::from_env().unwrap_or(Quality::High),
+            ),
         };
         let book = tv_core::sources::Book::in_memory(
             env.data.registry.to_config(),
@@ -217,9 +220,8 @@ impl App {
             persist_dir: None,
             stats_overlay: std::env::var("TVBENCH_STATS").is_ok(),
             frame_ms: 0.0,
-            late_frames: 0,
-            ok_frames: 0,
-            effective_quality: Quality::from_env().unwrap_or(Quality::High),
+            ladder_sig: ("home", 0, false, false, (0, 0)),
+            paint_size: (0, 0),
             quit: false,
             input: tv_core::input::Input::new(std::env::var("TVBENCH_KIOSK").is_ok()),
             clipboard: Box::new(crate::clipboard::MemoryClipboard::default()),
@@ -310,7 +312,9 @@ impl App {
                     .config()
                     .ok()
                     .and_then(|c| c.providers.into_iter().find(|p| &p.id == id));
-                match entry.and_then(|e| SourceFlow::edit(&self.env.data.registry, book.clone(), &e)) {
+                match entry
+                    .and_then(|e| SourceFlow::edit(&self.env.data.registry, book.clone(), &e))
+                {
                     Some(mut flow) => {
                         if *test {
                             flow.start_test();
@@ -1003,31 +1007,31 @@ impl App {
 
     pub fn note_frame(&mut self, ms: f32) {
         self.frame_ms = self.frame_ms * 0.9 + ms * 0.1;
-        if self.env.settings.quality.is_some() {
-            return;
+        let sig = (
+            self.screen_name(),
+            self.details.len(),
+            self.playing.is_some(),
+            self.setup.is_some(),
+            self.paint_size,
+        );
+        if sig != self.ladder_sig {
+            self.ladder_sig = sig;
+            self.env.ladder.hold(self.now as f64);
         }
-        if ms > 22.0 {
-            self.late_frames += 1;
-            self.ok_frames = 0;
-        } else {
-            self.ok_frames += 1;
-            if self.ok_frames > 120 {
-                self.late_frames = 0;
-            }
-        }
-        if self.late_frames >= 20
-            && let Some(q) = self.effective_quality.step_down()
-        {
-            self.effective_quality = q;
-            self.late_frames = 0;
-        }
+        self.env.ladder.pinned = self.env.settings.quality.is_some();
+        self.env.ladder.frame(self.now as f64, ms);
+    }
+
+    pub fn set_refresh_hz(&mut self, hz: f32) {
+        self.env.ladder.set_refresh_hz(hz);
     }
 
     pub fn quality(&self) -> Quality {
-        self.env.settings.quality.unwrap_or(self.effective_quality)
+        self.env.settings.quality.unwrap_or(self.env.ladder.level)
     }
 
     pub fn paint(&mut self, st: &mut Stage, w: f32, h: f32) -> Painter {
+        self.paint_size = (w as u32, h as u32);
         st.r.quality = self.quality();
         st.reduced = self.env.settings.reduced;
         ui::set_high_contrast(self.env.settings.high_contrast);

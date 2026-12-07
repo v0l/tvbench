@@ -163,6 +163,12 @@ mod tests {
     }
 
     #[test]
+    fn the_settings_label_names_mode_depth_and_format() {
+        let l = &parse_state(STATE)[0];
+        assert_eq!(l.value_label(), "3840x2160 60 Hz 8 bit YUV 4:2:2");
+    }
+
+    #[test]
     fn rgb_is_not_subsampled() {
         let l = parse_state(&STATE.replace("YUV 4:2:2", "RGB"));
         assert!(!l[0].subsampled());
