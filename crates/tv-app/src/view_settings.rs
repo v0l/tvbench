@@ -20,6 +20,7 @@ pub enum Pref {
     KeyHints,
     Remote,
     Updates,
+    System,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -118,6 +119,7 @@ pub struct SettingsView {
     pub pref_rows: Vec<Pref>,
     pub provider_ids: Vec<String>,
     health: Option<(String, crate::jobs::Job<bool>)>,
+    pub system: crate::diag::SystemInfo,
     t: f32,
     hits: Hits,
 }
@@ -152,6 +154,7 @@ impl SettingsView {
             .collect::<Vec<_>>();
         let mut pref_rows = pref_rows;
         pref_rows.push(Pref::Updates);
+        pref_rows.push(Pref::System);
         let mut specs = Vec::new();
         for _ in &provider_ids {
             specs.push(RowSpec::strip(3));
@@ -171,6 +174,7 @@ impl SettingsView {
             pref_rows,
             provider_ids,
             health: None,
+            system: crate::diag::SystemInfo::load(),
             t: 0.0,
             hits: Hits::default(),
         }
@@ -261,6 +265,10 @@ impl SettingsView {
                     return Outcome::Toast("Checking for updates".into());
                 }
                 return Outcome::Toast("No update address is set".into());
+            }
+            Pref::System => {
+                self.system = crate::diag::SystemInfo::load();
+                return Outcome::Toast("System details refreshed".into());
             }
             Pref::Remote => {
                 if let Some(r) = &env.remote {
@@ -426,7 +434,12 @@ impl SettingsView {
             ui::glass(p, panel, 30.0, 0.25);
             let remote_hint;
             let update_hint;
+            let system_hint;
             let (label, value, hint) = match pref {
+                Pref::System => {
+                    system_hint = self.system.hint();
+                    ("System", self.system.uptime_label(), system_hint.as_str())
+                }
                 Pref::Updates => {
                     update_hint = env.updates.hint();
                     ("Updates", env.updates.value_label(), update_hint.as_str())

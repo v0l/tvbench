@@ -1,0 +1,14 @@
+[Unit]
+Description=Persistent journal on the data partition
+After=data.mount tvbench-journal-dir.service
+Requires=data.mount tvbench-journal-dir.service
+Before=systemd-journal-flush.service
+
+[Mount]
+What=/data/log/journal
+Where=/var/log/journal
+Type=none
+Options=bind
+
+[Install]
+WantedBy=sysinit.target

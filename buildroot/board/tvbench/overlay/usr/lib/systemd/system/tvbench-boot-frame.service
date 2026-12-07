@@ -1,0 +1,12 @@
+[Unit]
+Description=Add the uptime of the first frame to the boot record
+After=tvbench-boot-record.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/tvbench-boot-record frame
+TimeoutStartSec=0
+Nice=15
+
+[Install]
+WantedBy=multi-user.target

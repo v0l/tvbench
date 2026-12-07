@@ -1,0 +1,6 @@
+[Unit]
+Description=Say on screen that the launcher keeps stopping
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/tvbench-launcher-crash failed

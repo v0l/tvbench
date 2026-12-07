@@ -1,0 +1,166 @@
+#!/bin/bash
+set -u
+diag=${TVBENCH_DIAG_DIR:-/data/tvbench/diag}
+boot_dir=${TVBENCH_BOOT_DIR:-/boot}
+journal_dir=${TVBENCH_JOURNAL_DIR:-/data/log/journal}
+pstore=${TVBENCH_PSTORE_DIR:-/sys/fs/pstore}
+hwmon=${TVBENCH_HWMON_DIR:-/sys/class/hwmon}
+uptime_file=${TVBENCH_UPTIME_FILE:-/proc/uptime}
+frame=${TVBENCH_FIRST_FRAME:-/run/tvbench/first-frame}
+frame_wait=${TVBENCH_FRAME_WAIT:-120}
+journalctl_cmd=${TVBENCH_JOURNALCTL:-journalctl}
+systemctl_cmd=${TVBENCH_SYSTEMCTL:-systemctl}
+rauc_cmd=${TVBENCH_RAUC:-rauc}
+fdtget_cmd=${TVBENCH_FDTGET:-fdtget}
+fdt=${TVBENCH_FDT:-/sys/firmware/fdt}
+keep=${TVBENCH_DIAG_KEEP:-20}
+owner=${TVBENCH_DIAG_OWNER:-tvbench:tvbench}
+
+uptime_s() {
+    cut -d' ' -f1 "$uptime_file" | cut -d. -f1
+}
+
+prev_journal() {
+    $journalctl_cmd -D "$journal_dir" -b -1 --no-pager "$@" 2>/dev/null
+}
+
+mirror_to_boot() {
+    local src=$1 name=${2:-last-boot.txt}
+    [ -d "$boot_dir" ] || return 0
+    if [ -z "${TVBENCH_NO_REMOUNT:-}" ]; then
+        mount -o remount,rw "$boot_dir" 2>/dev/null || return 0
+    fi
+    mkdir -p "$boot_dir/tvbench-diag" && cp "$src" "$boot_dir/tvbench-diag/$name.new" &&
+        mv "$boot_dir/tvbench-diag/$name.new" "$boot_dir/tvbench-diag/$name"
+    sync
+    if [ -z "${TVBENCH_NO_REMOUNT:-}" ]; then
+        mount -o remount,ro "$boot_dir" 2>/dev/null || true
+    fi
+    return 0
+}
+
+undervoltage_now() {
+    local d name
+    for d in "$hwmon"/hwmon*; do
+        [ -r "$d/name" ] || continue
+        name=$(cat "$d/name")
+        if [ "$name" = rpi_volt ] && [ -r "$d/in0_lcrit_alarm" ]; then
+            cat "$d/in0_lcrit_alarm"
+            return
+        fi
+    done
+    echo unknown
+}
+
+save_pstore() {
+    local n=$1 saved=0 f dest
+    [ -d "$pstore" ] || { echo 0; return; }
+    for f in "$pstore"/*; do
+        [ -e "$f" ] || continue
+        dest=$diag/pstore-$n
+        mkdir -p "$dest"
+        cp "$f" "$dest/" 2>/dev/null && rm -f "$f" 2>/dev/null
+        saved=$((saved + 1))
+    done
+    echo "$saved"
+}
+
+reset_reason() {
+    local v
+    for p in "/chosen/bootloader rsts" "/chosen/power power_reset"; do
+        v=$($fdtget_cmd -t x "$fdt" $p 2>/dev/null) && [ -n "$v" ] && printf '%s=%s ' "${p##* }" "$v"
+    done
+    echo
+}
+
+prune() {
+    local f
+    ls -1 "$diag"/boot-*.txt 2>/dev/null | sort -t- -k2 -n | head -n -"$keep" | while read -r f; do
+        rm -f "$f"
+    done
+}
+
+start() {
+    mkdir -p "$diag"
+    local n=0 prev
+    [ -r "$diag/boot-count" ] && n=$(cat "$diag/boot-count")
+    case $n in '' | *[!0-9]*) n=0 ;; esac
+    prev=$n
+    n=$((n + 1))
+    echo "$n" > "$diag/boot-count"
+
+    local shutdown=clean
+    if [ "$prev" = 0 ]; then
+        shutdown=none
+    elif [ -e "$diag/running" ]; then
+        shutdown=unclean
+    fi
+    : > "$diag/running"
+
+    local log restarts last_exit under panic saved
+    log=$(prev_journal -u tvbench.service -o cat)
+    restarts=$(printf '%s\n' "$log" | sed -n 's/.*restart counter is at \([0-9]*\).*/\1/p' | tail -1)
+    last_exit=$(printf '%s\n' "$log" | grep -E 'Main process exited|Failed with result' | tail -1)
+    under=$(prev_journal -k -o cat | grep -ci 'undervoltage detected')
+    panic=none
+    [ -s "$diag/panic.txt" ] && panic=$(head -1 "$diag/panic.txt")
+    saved=$(save_pstore "$prev")
+    local grow
+    grow=$(prev_journal -u tvbench-growdata.service -o cat | tail -1)
+    local prev_frame
+    prev_frame=$(sed -n 's/^first_frame_uptime=//p' "$diag/boot-$prev.txt" 2>/dev/null | tail -1)
+    rm -f "$diag/launcher-stops" "$diag/launcher-stops-total"
+
+    local out=$diag/boot-$n.txt tmp
+    tmp=$out.new
+    {
+        echo "boot=$n"
+        echo "uptime_at_record=$(uptime_s)"
+        echo "previous_boot_shutdown=$shutdown"
+        echo "previous_boot_launcher_restarts=${restarts:-0}"
+        echo "previous_boot_launcher_last_exit=${last_exit:-none}"
+        echo "previous_boot_first_frame_uptime=${prev_frame:-none}"
+        echo "previous_boot_undervoltage_events=${under:-0}"
+        echo "previous_boot_growdata=${grow:-none}"
+        echo "last_panic=$panic"
+        echo "pstore_files_saved=$saved"
+        echo "reset_reason=$(reset_reason)"
+        echo "undervoltage_now=$(undervoltage_now)"
+        echo "rauc_status=$($rauc_cmd status --output-format=shortened 2>/dev/null | tr '\n' ' ' | cut -c1-300)"
+        echo "--- previous boot journal, last 100 lines"
+        prev_journal -n 100 -o short-monotonic
+    } > "$tmp"
+    mv "$tmp" "$out"
+    {
+        echo "boot_count=$n"
+        echo "previous=$shutdown"
+        echo "undervoltage_events=${under:-0}"
+    } > "$diag/state.env"
+    chown -R "$owner" "$diag" 2>/dev/null || true
+    prune
+    mirror_to_boot "$out"
+}
+
+stop() {
+    rm -f "$diag/running"
+}
+
+frame_time() {
+    local n waited=0
+    [ -r "$diag/boot-count" ] || exit 0
+    n=$(cat "$diag/boot-count")
+    while [ ! -e "$frame" ]; do
+        [ "$waited" -ge "$frame_wait" ] && exit 0
+        sleep 1
+        waited=$((waited + 1))
+    done
+    echo "first_frame_uptime=$(uptime_s)" >> "$diag/boot-$n.txt"
+}
+
+case ${1:-start} in
+    start) start ;;
+    stop) stop ;;
+    frame) frame_time ;;
+    *) echo "usage: tvbench-boot-record start|stop|frame" >&2; exit 2 ;;
+esac
+exit 0

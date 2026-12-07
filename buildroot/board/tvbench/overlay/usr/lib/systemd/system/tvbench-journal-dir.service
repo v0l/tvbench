@@ -1,0 +1,14 @@
+[Unit]
+Description=Make the persistent journal directory on the data partition
+DefaultDependencies=no
+After=data.mount
+Requires=data.mount
+Before=systemd-journal-flush.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/install -d -m 2755 -g systemd-journal /data/log/journal
+
+[Install]
+WantedBy=sysinit.target

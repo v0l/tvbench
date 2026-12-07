@@ -6,6 +6,7 @@ pub mod config;
 pub mod controls;
 pub mod data;
 pub mod device_input;
+pub mod diag;
 pub mod home_load;
 pub mod icons;
 pub mod images;

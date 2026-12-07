@@ -1,0 +1,15 @@
+[Unit]
+Description=Write the boot record: why the previous boot ended
+After=data.mount systemd-journal-flush.service
+Requires=data.mount
+Before=tvbench.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/tvbench-boot-record start
+ExecStop=/usr/libexec/tvbench-boot-record stop
+TimeoutStartSec=30
+
+[Install]
+WantedBy=multi-user.target

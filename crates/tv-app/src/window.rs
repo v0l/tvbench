@@ -313,6 +313,7 @@ impl ApplicationHandler for Shell {
 }
 
 pub fn run() -> Result<()> {
+    tv_app::diag::install_panic_hook(tv_app::diag::diag_dir());
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Poll);
     let mut shell = Shell {

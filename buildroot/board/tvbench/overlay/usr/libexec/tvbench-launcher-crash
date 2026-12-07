@@ -1,0 +1,93 @@
+#!/bin/bash
+set -u
+diag=${TVBENCH_DIAG_DIR:-/data/tvbench/diag}
+boot_dir=${TVBENCH_BOOT_DIR:-/boot}
+journalctl_cmd=${TVBENCH_JOURNALCTL:-journalctl}
+systemctl_cmd=${TVBENCH_SYSTEMCTL:-systemctl}
+tty=${TVBENCH_DISPLAY_CHECK_TTY:-/dev/tty1}
+uptime_file=${TVBENCH_UPTIME_FILE:-/proc/uptime}
+window=${TVBENCH_CRASH_WINDOW:-60}
+show_after=${TVBENCH_CRASH_SHOW_AFTER:-3}
+data_dir=${TVBENCH_DATA_DIR:-/data}
+cores=${TVBENCH_CORE_DIR:-$diag/cores}
+owner=${TVBENCH_DIAG_OWNER:-tvbench:tvbench}
+
+mode=${1:-stop}
+now=$(cut -d' ' -f1 "$uptime_file" | cut -d. -f1)
+log=$diag/launcher-crashes.txt
+mkdir -p "$diag"
+
+mirror_last() {
+    [ -d "$boot_dir" ] || return 0
+    if [ -z "${TVBENCH_NO_REMOUNT:-}" ]; then
+        mount -o remount,rw "$boot_dir" 2>/dev/null || return 0
+    fi
+    mkdir -p "$boot_dir/tvbench-diag" &&
+        cp "$1" "$boot_dir/tvbench-diag/last-launcher-crash.txt.new" &&
+        mv "$boot_dir/tvbench-diag/last-launcher-crash.txt.new" "$boot_dir/tvbench-diag/last-launcher-crash.txt"
+    sync
+    if [ -z "${TVBENCH_NO_REMOUNT:-}" ]; then
+        mount -o remount,ro "$boot_dir" 2>/dev/null || true
+    fi
+    return 0
+}
+
+prune_cores() {
+    [ -d "$cores" ] || return 0
+    local total_kb cap_kb used f
+    total_kb=$(df -Pk "$data_dir" 2>/dev/null | awk 'NR==2 { print $2 }')
+    [ -n "$total_kb" ] || return 0
+    cap_kb=$((total_kb / 20))
+    while :; do
+        used=$(du -sk "$cores" | cut -f1)
+        [ "$used" -le "$cap_kb" ] && break
+        f=$(ls -1tr "$cores" | head -1)
+        [ -n "$f" ] || break
+        rm -f "$cores/$f"
+    done
+}
+
+record() {
+    local entry=$diag/crash-entry.$$
+    {
+        echo "=== launcher stopped at uptime ${now}s"
+        echo "service_result=${SERVICE_RESULT:-unknown}"
+        echo "exit_code=${EXIT_CODE:-unknown}"
+        echo "exit_status=${EXIT_STATUS:-unknown}"
+        echo "restarts_so_far=$($systemctl_cmd show tvbench.service -p NRestarts --value 2>/dev/null)"
+        echo "--- last 50 journal lines of tvbench.service"
+        $journalctl_cmd -u tvbench.service -n 50 --no-pager -o short-monotonic 2>/dev/null
+    } > "$entry"
+    cat "$entry" >> "$log"
+    echo "$now" >> "$diag/launcher-stops-total"
+    chown -R "$owner" "$diag" 2>/dev/null || true
+    mirror_last "$entry"
+    rm -f "$entry"
+    prune_cores
+}
+
+count_recent() {
+    local starts=$diag/launcher-stops
+    echo "$now" >> "$starts"
+    awk -v n="$now" -v w="$window" '$1 >= n - w' "$starts" > "$starts.new" && mv "$starts.new" "$starts"
+    wc -l < "$starts"
+}
+
+case $mode in
+    stop)
+        if [ "${SERVICE_RESULT:-success}" = success ] && [ "${EXIT_STATUS:-0}" = 0 ]; then
+            exit 0
+        fi
+        record
+        n=$(count_recent)
+        if [ "$n" -ge "$show_after" ]; then
+            printf '\nThe launcher stopped %s times: see /boot/tvbench-diag\n' "$n" > "$tty" 2>/dev/null || true
+        fi
+        ;;
+    failed)
+        n=$(awk -v n="$now" -v w="$window" '$1 >= n - w' "$diag/launcher-stops" 2>/dev/null | wc -l)
+        printf '\nThe launcher stopped %s times: see /boot/tvbench-diag\n' "$n" > "$tty" 2>/dev/null || true
+        echo "tvbench-launcher-crash: the launcher stopped $n times" >&2
+        ;;
+esac
+exit 0
