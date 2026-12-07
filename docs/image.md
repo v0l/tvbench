@@ -45,7 +45,7 @@ The qemu kernel also gets virtio sound (`CONFIG_SND_VIRTIO`) so the audio sink h
 
 ## Size against the 400 MB budget
 
-The image file is 239964672 bytes (228.8 MiB), 57 percent of the budget. The image before this change was 240648704 bytes, so the swap is 684032 bytes smaller overall: mpv, the full ffmpeg (all codecs, ffmpeg binary, devices, filters) and their libraries went out, GStreamer (5.8 MB of libraries, 5.0 MB of plugins), a trimmed libavcodec (14 MB of libav and libsw libraries), libsoup, glib-networking and keymaps came in. The first boot grows the data partition, so the card use is larger but the flashed image is this size.
+The image file is 241136128 bytes (230.0 MiB), 57 percent of the budget. The image before this change was 240648704 bytes, so the swap is 487424 bytes larger overall (the merged CEC service is in this figure): mpv, the full ffmpeg (all codecs, ffmpeg binary, devices, filters) and their libraries went out, GStreamer (5.8 MB of libraries, 5.0 MB of plugins), a trimmed libavcodec (14 MB of libav and libsw libraries), libsoup, glib-networking and keymaps came in. The first boot grows the data partition, so the card use is larger but the flashed image is this size.
 
 | Part | Size |
 |---|---|
