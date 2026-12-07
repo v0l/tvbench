@@ -1,4 +1,4 @@
-use crate::media::{MediaId, MediaItem, MediaKind};
+use crate::media::{MediaId, MediaItem, MediaKind, Programme};
 use crate::provider::*;
 
 pub struct Fixture {
@@ -9,6 +9,7 @@ pub struct Fixture {
     pub unplayable: Option<MediaId>,
     pub missing: MediaId,
     pub expect_kinds: Vec<MediaKind>,
+    pub live_channel: Option<MediaId>,
 }
 
 pub fn run_blocking(p: &dyn Provider, fx: &Fixture) {
@@ -26,6 +27,7 @@ pub async fn run_all(p: &dyn Provider, fx: &Fixture) {
     cancellation(p).await;
     kinds_present(p, fx).await;
     playback_capabilities(p, fx).await;
+    live(p, fx).await;
 }
 
 async fn playback_capabilities(p: &dyn Provider, fx: &Fixture) {
@@ -361,4 +363,27 @@ async fn kinds_present(p: &dyn Provider, fx: &Fixture) {
     for k in &fx.expect_kinds {
         assert!(kinds.contains(k), "no item of kind {k:?}");
     }
+}
+
+async fn live(p: &dyn Provider, fx: &Fixture) {
+    let Some(l) = p.live() else { return };
+    let ctx = Ctx::default();
+    let channels = l.channels(&ctx).await.unwrap();
+    assert!(!channels.is_empty(), "a live provider lists no channels");
+    for ch in &channels {
+        assert_eq!(ch.item.kind, MediaKind::Channel);
+        assert_eq!(ch.item.id.provider, p.id());
+        assert!(!ch.item.title.is_empty());
+    }
+    let Some(channel) = &fx.live_channel else { return };
+    let guide: Vec<Programme> = l.guide(&ctx, channel).await.unwrap();
+    assert!(!guide.is_empty(), "no guide data for {channel}");
+    for p in &guide {
+        assert_eq!(&p.channel, channel);
+        assert!(!p.title.is_empty());
+        assert!(p.end_secs > p.start_secs, "programme {p:?} ends before it starts");
+    }
+    let mut ordered = guide.clone();
+    ordered.sort_by_key(|p| p.start_secs);
+    assert_eq!(ordered, guide, "guide is not in start order");
 }

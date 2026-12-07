@@ -63,6 +63,7 @@ mod tests {
                 MediaKind::Anime,
                 MediaKind::Album,
             ],
+            live_channel: Some(MediaId::new(p, "channel-1")),
         }
     }
 
@@ -109,6 +110,39 @@ mod tests {
             Config::parse(dup),
             Err(ConfigError::DuplicateId("a".into()))
         );
+    }
+
+    #[test]
+    fn demo_lists_channels_and_a_guide_that_follows_the_channel() {
+        let d = Demo::new();
+        let p: &dyn Provider = &d;
+        let live = p.live().unwrap();
+        let channels = pollster::block_on(live.channels(&Ctx::default())).unwrap();
+        assert_eq!(channels.len(), 3);
+        assert!(channels.iter().all(|c| c.item.kind == MediaKind::Channel));
+        let first = channels[0].item.id.clone();
+        let guide = pollster::block_on(live.guide(&Ctx::default(), &first)).unwrap();
+        assert!(!guide.is_empty());
+        assert!(guide.iter().all(|g| g.channel == first));
+        let other = MediaId::new("demo", "channel-3");
+        let g3 = pollster::block_on(live.guide(&Ctx::default(), &other)).unwrap();
+        assert!(!g3.is_empty());
+        assert!(g3.iter().all(|g| g.channel == other));
+        assert_ne!(guide[0].title, g3[0].title);
+    }
+
+    #[test]
+    fn demo_home_has_a_live_tv_row_of_channels() {
+        let d = Demo::new();
+        let p: &dyn Provider = &d;
+        let rows = pollster::block_on(p.browse().unwrap().home_rows(&Ctx::default())).unwrap();
+        let live = rows.iter().find(|r| r.id == "live").expect("live row");
+        assert_eq!(live.title, "Live TV");
+        let items =
+            pollster::block_on(p.browse().unwrap().row_items(&Ctx::default(), "live", PageRequest::first(10)))
+                .unwrap();
+        assert_eq!(items.items.len(), 3);
+        assert!(items.items.iter().all(|i| i.kind == MediaKind::Channel));
     }
 
     fn two_demo_registry() -> Registry {

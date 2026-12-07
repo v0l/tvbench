@@ -20,6 +20,7 @@ struct State {
 pub struct Demo {
     id: String,
     items: Vec<MediaItem>,
+    programs: Vec<Programme>,
     state: Mutex<State>,
     session_log: Option<std::sync::Arc<Mutex<Vec<String>>>>,
 }
@@ -290,9 +291,21 @@ impl Demo {
             items.push(c);
         }
 
+        let programs: Vec<Programme> = PROGRAMS
+            .iter()
+            .enumerate()
+            .map(|(i, (title, _mins, _over))| Programme {
+                channel: mid(&format!("channel-{}", i % CHANNELS.len() + 1)),
+                title: title.to_string(),
+                start_secs: (i as i64) * 1800,
+                end_secs: (i as i64 + 1) * 1800,
+            })
+            .collect();
+
         let mut demo = Demo {
             id: id.to_string(),
             items,
+            programs,
             state: Mutex::new(State {
                 resume: HashMap::new(),
                 watched: HashMap::new(),
@@ -326,6 +339,9 @@ impl Demo {
             if let Some(p) = &mut it.parent {
                 p.provider = id.to_string();
             }
+        }
+        for p in &mut self.programs {
+            p.channel.provider = id.to_string();
         }
     }
 
@@ -403,6 +419,12 @@ impl Demo {
             "shows" => Ok(self.top_level(&MediaKind::Show)),
             "anime" => Ok(self.top_level(&MediaKind::Anime)),
             "music" => Ok(self.top_level(&MediaKind::Album)),
+            "live" => Ok(self
+                .items
+                .iter()
+                .filter(|i| i.kind == MediaKind::Channel)
+                .map(|i| self.overlay(i))
+                .collect()),
             _ => Err(ProviderError::NotFound),
         }
     }
@@ -423,6 +445,49 @@ const CHANNELS: &[(&str, &str)] = &[
     ("Harbour Weather", "101"),
     ("Coastal Nature", "102"),
     ("Lighthouse Music", "103"),
+];
+
+const PROGRAMS: &[(&str, u32, &str)] = &[
+    (
+        "Harbour Forecast",
+        30,
+        "The week ahead, seen from the pier.",
+    ),
+    (
+        "Tide Tables",
+        30,
+        "When the water comes and goes.",
+    ),
+    (
+        "Gannet Cam Live",
+        30,
+        "The cliff colony, uninterrupted.",
+    ),
+    (
+        "Salt Marsh Walk",
+        30,
+        "A slow walk along the boardwalk.",
+    ),
+    (
+        "Night Shift",
+        30,
+        "Who keeps the buoys lit.",
+    ),
+    (
+        "Morning Playlist",
+        30,
+        "Ambient picks for a slow start.",
+    ),
+    (
+        "Radio Hour",
+        30,
+        "One hour, one theme.",
+    ),
+    (
+        "Evening Set",
+        30,
+        "Long form ambient for the dark.",
+    ),
 ];
 
 fn paged(all: Vec<MediaItem>, page: &PageRequest) -> ProviderResult<Page<MediaItem>> {
@@ -467,6 +532,7 @@ impl Provider for Demo {
             Capability::Segments,
             Capability::Trickplay,
             Capability::PlaySession,
+            Capability::Live,
         ]
     }
 
@@ -488,6 +554,9 @@ impl Provider for Demo {
         Some(self)
     }
     fn progress(&self) -> Option<&dyn Progress> {
+        Some(self)
+    }
+    fn live(&self) -> Option<&dyn Live> {
         Some(self)
     }
     fn tracks(&self) -> Option<&dyn crate::playback::Tracks> {
@@ -813,6 +882,12 @@ impl Browse for Demo {
             row("shows", "Shows", RowRole::Collection, MediaKind::Show),
             row("anime", "Anime", RowRole::Collection, MediaKind::Anime),
             row("music", "Music", RowRole::Collection, MediaKind::Album),
+            row(
+                "live",
+                "Live TV",
+                RowRole::Collection,
+                MediaKind::Channel,
+            ),
         ])
     }
 
@@ -951,5 +1026,33 @@ impl Progress for Demo {
             .favourite
             .insert(id.id.clone(), favourite);
         Ok(())
+    }
+}
+
+#[async_trait]
+impl Live for Demo {
+    async fn channels(&self, ctx: &Ctx) -> ProviderResult<Vec<Channel>> {
+        ctx.cancel.check()?;
+        Ok(self
+            .items
+            .iter()
+            .filter(|i| i.kind == MediaKind::Channel)
+            .map(|i| {
+                let item = self.overlay(i);
+                let number = item.subtitle.clone();
+                Channel { item, number }
+            })
+            .collect())
+    }
+
+    async fn guide(&self, ctx: &Ctx, channel: &MediaId) -> ProviderResult<Vec<Programme>> {
+        ctx.cancel.check()?;
+        self.lookup(channel)?;
+        Ok(self
+            .programs
+            .iter()
+            .filter(|p| &p.channel == channel)
+            .cloned()
+            .collect())
     }
 }
