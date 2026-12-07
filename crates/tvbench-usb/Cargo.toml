@@ -1,0 +1,20 @@
+[package]
+name = "tvbench-usb"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+tvbench-flash = { path = "../tvbench-flash" }
+egui = "0.37"
+egui_bench = "0.10"
+ureq = "3"
+sha2 = "0.10"
+
+[dev-dependencies]
+tempfile = "3"
+egui_kittest = { version = "0.37", features = ["snapshot", "wgpu"] }
