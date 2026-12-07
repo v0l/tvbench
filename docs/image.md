@@ -18,11 +18,16 @@ The launcher is the `tvbench` package in `buildroot/package/tvbench`. It rsyncs 
 
 | Partition | Type | Content |
 |---|---|---|
-| 1 boot, 64 MB | FAT32 | Pi firmware, kernel `Image`, device trees, `config.txt`, `cmdline.txt`, optional `tvbench-wifi.conf` and `tvbench.env` |
-| 2 root | squashfs (xz), read only | the whole system |
-| 3 data, 64 MB, grown to fill the card on first boot | ext4 | credentials, poster cache, saved wifi |
+| 1 control, 8 MB | FAT16 | `autoboot.txt`, optional `tvbench-wifi.conf` and `tvbench.env`. Mounted at `/boot` |
+| 2 boot A, 40 MB | FAT32 | Pi firmware config, kernel `Image`, device trees, `config.txt`, `cmdline-a.txt`, `cmdline-b.txt` |
+| 3 boot B, 40 MB | FAT32 | same as boot A |
+| 5 root A, 120 MB | squashfs (xz), read only | the whole system |
+| 6 root B, 120 MB | squashfs (xz), read only | the whole system, a copy of root A on a fresh card |
+| 7 data, 32 MB, grown to fill the card on first boot | ext4 | credentials, poster cache, saved wifi, RAUC state |
 
-Partitions are found by `PARTUUID=7b3c0bee-NN`. The root is mounted read only and `/var` is a tmpfs. The launcher writes only under `/data/tvbench` (`config/` with `providers.toml` and `credentials.json`, `cache/` for posters). `tvbench-growdata.service` grows partition 3 and its filesystem to the end of the card at boot.
+Partition 4 is the MBR extended partition that holds 5 to 7. The slot design, RAUC setup, signing and failure handling are in docs/updates.md.
+
+Partitions are found by `PARTUUID=7b3c0bee-NN`. The root is mounted read only and `/var` is a tmpfs. The launcher writes only under `/data/tvbench` (`config/` with `providers.toml` and `credentials.json`, `cache/` for posters). `tvbench-growdata.service` grows partition 7 and its filesystem to the end of the card at boot.
 
 ## Player stack
 
@@ -45,13 +50,14 @@ The qemu kernel also gets virtio sound (`CONFIG_SND_VIRTIO`) so the audio sink h
 
 ## Size against the 400 MB budget
 
-The image file is 241136128 bytes (230.0 MiB), 57 percent of the budget. The image before this change was 240648704 bytes, so the swap is 487424 bytes larger overall (the merged CEC service is in this figure): mpv, the full ffmpeg (all codecs, ffmpeg binary, devices, filters) and their libraries went out, GStreamer (5.8 MB of libraries, 5.0 MB of plugins), a trimmed libavcodec (14 MB of libav and libsw libraries), libsoup, glib-networking and keymaps came in. The first boot grows the data partition, so the card use is larger but the flashed image is this size.
+The image file is 377489408 bytes (360.0 MiB), 90 percent of the 400 MB (419430400 byte) budget, after the A/B layout with RAUC. The squashfs root is 107376640 bytes (102.4 MiB) in a 120 MiB slot, and `scripts/build-bundle.sh pi5` makes a 118486367 byte (113 MiB) signed bundle from it. The image before the A/B change was 241136128 bytes. The first boot grows the data partition, so the card use is larger but the flashed image is this size.
 
 | Part | Size |
 |---|---|
-| boot partition | 64 MiB |
-| root squashfs | 100.8 MiB |
-| data partition | 64 MiB |
+| control partition | 8 MiB |
+| boot A and boot B | 40 MiB each |
+| root A and root B | 120 MiB each (102.4 MiB used) |
+| data partition | 32 MiB |
 
 ## Wifi and network
 

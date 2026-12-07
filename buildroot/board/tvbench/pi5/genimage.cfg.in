@@ -1,7 +1,6 @@
 image control.vfat {
 	vfat {
 		label = "CONTROL"
-		extraargs = "-F 16"
 		files = {
 			"autoboot.txt"
 		}
