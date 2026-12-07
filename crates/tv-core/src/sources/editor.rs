@@ -20,6 +20,21 @@ pub struct TypeChoice {
     pub icon: &'static str,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Detected {
+    pub kind: &'static str,
+    pub kind_title: &'static str,
+    pub icon: &'static str,
+    pub found: Found,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PickItem {
+    Detected(usize),
+    Type(usize),
+    Skip,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     Add,
@@ -97,6 +112,7 @@ pub struct RowView {
 pub enum Task {
     Test,
     Discover,
+    Detect,
     SignIn { user: String, password: String },
     QuickConnectStart,
     QuickConnectPoll { secret: String },
@@ -118,6 +134,7 @@ pub struct Effect {
 pub enum Reply {
     Tested(Result<Report, String>),
     Discovered(Result<Vec<Found>, String>),
+    Detected(Result<Vec<Found>, String>),
     SignedIn(Result<Account, ApiError>),
     QuickConnectStarted(Result<Ticket, ApiError>),
     QuickConnectPolled(Result<QuickConnectState, ApiError>),
@@ -142,6 +159,7 @@ pub enum Event {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Saved { id: String },
+    Skipped,
     Cancelled,
 }
 
@@ -171,6 +189,11 @@ pub struct Editor {
     poll_failures: u32,
     existing_ids: Vec<String>,
     after_discover: bool,
+    skip_card: bool,
+    guided: bool,
+    detected: Vec<Detected>,
+    detecting: Vec<(u64, &'static str)>,
+    pick_columns: usize,
 }
 
 impl Editor {
@@ -219,7 +242,131 @@ impl Editor {
             poll_failures: 0,
             existing_ids,
             after_discover: false,
+            skip_card: false,
+            guided: false,
+            detected: Vec::new(),
+            detecting: Vec::new(),
+            pick_columns: 4,
         }
+    }
+
+    pub fn with_skip_card(mut self) -> Editor {
+        self.skip_card = true;
+        self
+    }
+
+    pub fn set_pick_columns(&mut self, columns: usize) {
+        self.pick_columns = columns.max(1);
+    }
+
+    pub fn pick_columns(&self) -> usize {
+        self.pick_columns
+    }
+
+    pub fn detected(&self) -> &[Detected] {
+        &self.detected
+    }
+
+    pub fn is_detecting(&self) -> bool {
+        !self.detecting.is_empty()
+    }
+
+    pub fn pick_items(&self) -> Vec<PickItem> {
+        let mut v: Vec<PickItem> = (0..self.detected.len()).map(PickItem::Detected).collect();
+        v.extend((0..self.choices.len()).map(PickItem::Type));
+        if self.skip_card {
+            v.push(PickItem::Skip);
+        }
+        v
+    }
+
+    pub fn detect(&mut self) -> Vec<Effect> {
+        let kinds: Vec<&'static str> = self
+            .specs
+            .iter()
+            .filter(|s| s.listed && s.discovery.is_some())
+            .map(|s| s.kind)
+            .collect();
+        let mut out = Vec::new();
+        for kind in kinds {
+            let id = self.next_id;
+            self.next_id += 1;
+            self.detecting.push((id, kind));
+            out.push(Effect {
+                id,
+                kind,
+                values: Values::new(),
+                credential: None,
+                task: Task::Detect,
+            });
+        }
+        out
+    }
+
+    fn take_detected(&mut self, kind: &'static str, found: Vec<Found>) {
+        let Some(spec) = self.specs.iter().find(|s| s.kind == kind).cloned() else {
+            return;
+        };
+        let known: Vec<String> = self
+            .book
+            .config()
+            .map(|c| c.providers.into_iter().filter_map(|p| p.url).collect())
+            .unwrap_or_default();
+        let before = self.detected.len();
+        for f in found {
+            let url = f.values.get("url").cloned().unwrap_or_default();
+            let seen = self
+                .detected
+                .iter()
+                .any(|d| d.kind == kind && d.found.values.get("url") == f.values.get("url"));
+            if seen || (!url.is_empty() && known.iter().any(|k| k.trim_end_matches('/') == url)) {
+                continue;
+            }
+            self.detected.push(Detected {
+                kind,
+                kind_title: spec.title,
+                icon: spec.icon,
+                found: f,
+            });
+        }
+        let added = self.detected.len() - before;
+        if added > 0
+            && let Stage::Pick { selected } = &mut self.stage
+            && *selected >= before
+        {
+            *selected += added;
+        }
+    }
+
+    fn begin_guided(&mut self) -> Vec<Effect> {
+        self.guided = true;
+        let Some(spec) = self.spec.clone() else {
+            return Vec::new();
+        };
+        if spec.has_style(SignIn::QuickConnect) && self.require_server().is_ok() {
+            self.stage = Stage::QuickConnect {
+                code: None,
+                selected: 0,
+            };
+            return vec![self.issue(Task::QuickConnectStart)];
+        }
+        if spec.has_style(SignIn::UserPassword) {
+            self.open_sign_in_user();
+            return Vec::new();
+        }
+        if spec.sign_in.iter().all(|s| *s == SignIn::None) {
+            return self.finish_guided();
+        }
+        self.guided = false;
+        Vec::new()
+    }
+
+    fn finish_guided(&mut self) -> Vec<Effect> {
+        self.stage = Stage::Working {
+            what: "Checking the connection".into(),
+        };
+        self.test = TestState::Running;
+        vec![self.issue(Task::Test)]
     }
 
     pub fn for_type(
@@ -304,11 +451,11 @@ impl Editor {
 
     pub fn menu_rows(&self) -> usize {
         match &self.stage {
-            Stage::Pick { .. } => self.choices.len(),
+            Stage::Pick { .. } => self.pick_items().len(),
             Stage::Form { .. } => self.rows().len(),
             Stage::Found { list, .. } => list.len() + 1,
             Stage::Folder { entries, .. } => entries.len() + 3,
-            Stage::QuickConnect { .. } => 1,
+            Stage::QuickConnect { .. } => 1 + self.has_password() as usize,
             _ => 0,
         }
     }
@@ -322,6 +469,12 @@ impl Editor {
         self.errors.clear();
         self.test = TestState::Idle;
         self.stage = Stage::Form { selected: 0 };
+    }
+
+    pub fn has_password(&self) -> bool {
+        self.spec
+            .as_ref()
+            .is_some_and(|s| s.has_style(SignIn::UserPassword))
     }
 
     pub fn can_find(&self) -> bool {
@@ -621,6 +774,13 @@ impl Editor {
             }
             Event::Tick(dt) => self.tick(dt),
             Event::Reply { id, reply } => {
+                if let Some(at) = self.detecting.iter().position(|(d, _)| *d == id) {
+                    let (_, kind) = self.detecting.remove(at);
+                    if let Reply::Detected(Ok(found)) = reply {
+                        self.take_detected(kind, found);
+                    }
+                    return Vec::new();
+                }
                 if self.pending != Some(id) {
                     return Vec::new();
                 }
@@ -641,6 +801,16 @@ impl Editor {
                 KeyOutcome::None => Vec::new(),
             };
         }
+        if self.is_picking() {
+            self.pick_move(key);
+            if matches!(key, Key::Select) {
+                return self.select();
+            }
+            if matches!(key, Key::Back) {
+                return self.back();
+            }
+            return Vec::new();
+        }
         match key {
             Key::Up => {
                 let s = self.selected();
@@ -657,6 +827,53 @@ impl Editor {
             Key::Back => self.back(),
             Key::Select => self.select(),
         }
+    }
+
+    fn pick_move(&mut self, key: Key) {
+        let total = self.pick_items().len();
+        let Stage::Pick { selected } = self.stage else {
+            return;
+        };
+        if total == 0 {
+            return;
+        }
+        let d = self.detected.len();
+        let t = total - d;
+        let cols = self.pick_columns.max(1);
+        let to = match key {
+            Key::Left => selected.saturating_sub(1),
+            Key::Right => (selected + 1).min(total - 1),
+            Key::Down if selected < d => {
+                if selected + cols < d {
+                    selected + cols
+                } else if t > 0 {
+                    d + (selected % cols).min(t - 1)
+                } else {
+                    selected
+                }
+            }
+            Key::Down => {
+                let i = selected - d;
+                if i / cols < (t - 1) / cols {
+                    d + (i + cols).min(t - 1)
+                } else {
+                    selected
+                }
+            }
+            Key::Up if selected < d => selected.checked_sub(cols).unwrap_or(selected),
+            Key::Up => {
+                let i = selected - d;
+                if i >= cols {
+                    selected - cols
+                } else if d > 0 {
+                    (((d - 1) / cols) * cols + i % cols).min(d - 1)
+                } else {
+                    selected
+                }
+            }
+            _ => selected,
+        };
+        self.set_selected(to);
     }
 
     fn nudge(&mut self, forward: bool) -> Vec<Effect> {
@@ -689,6 +906,7 @@ impl Editor {
     fn back(&mut self) -> Vec<Effect> {
         match &self.stage {
             Stage::Pick { .. } | Stage::Done => {
+                self.guided = false;
                 self.outcome = Some(Outcome::Cancelled);
             }
             Stage::Form { .. } => {
@@ -712,6 +930,7 @@ impl Editor {
     }
 
     fn back_to_form(&mut self) {
+        self.guided = false;
         self.cancel_pending();
         let at = self
             .rows()
@@ -735,13 +954,27 @@ impl Editor {
 
     fn select(&mut self) -> Vec<Effect> {
         match self.stage.clone() {
-            Stage::Pick { selected } => {
-                if let Some(c) = self.choices.get(selected) {
-                    let kind = c.kind;
+            Stage::Pick { selected } => match self.pick_items().get(selected).copied() {
+                Some(PickItem::Type(i)) => {
+                    let kind = self.choices[i].kind;
+                    self.guided = false;
                     self.choose(kind);
+                    Vec::new()
                 }
-                Vec::new()
-            }
+                Some(PickItem::Detected(i)) => {
+                    let d = self.detected[i].clone();
+                    self.choose(d.kind);
+                    for (k, v) in &d.found.values {
+                        self.values.insert(k.clone(), v.clone());
+                    }
+                    self.begin_guided()
+                }
+                Some(PickItem::Skip) => {
+                    self.outcome = Some(Outcome::Skipped);
+                    Vec::new()
+                }
+                None => Vec::new(),
+            },
             Stage::Form { selected } => {
                 let rows = self.rows();
                 let Some(row) = rows.get(selected) else {
@@ -769,8 +1002,13 @@ impl Editor {
                 self.folder_select(key, path, entries, selected);
                 Vec::new()
             }
-            Stage::QuickConnect { .. } => {
-                self.back_to_form();
+            Stage::QuickConnect { selected, .. } => {
+                if self.has_password() && selected == 0 {
+                    self.cancel_pending();
+                    self.open_sign_in_user();
+                } else {
+                    self.back_to_form();
+                }
                 Vec::new()
             }
             Stage::Keyboard { .. } | Stage::Working { .. } | Stage::Done => Vec::new(),
@@ -824,6 +1062,7 @@ impl Editor {
             }
             Row::Discover => {
                 self.after_discover = true;
+                self.guided = false;
                 self.stage = Stage::Working {
                     what: "Looking on your network".into(),
                 };
@@ -1061,6 +1300,17 @@ impl Editor {
     fn reply(&mut self, reply: Reply) -> Vec<Effect> {
         match reply {
             Reply::Tested(r) => {
+                if std::mem::take(&mut self.guided)
+                    && let Ok(report) = &r
+                {
+                    if let Some(u) = &report.user {
+                        self.values.insert("user".into(), u.clone());
+                    }
+                    self.save();
+                    if self.outcome.is_some() {
+                        return Vec::new();
+                    }
+                }
                 self.test = match r {
                     Ok(report) => {
                         if let Some(u) = &report.user {
@@ -1092,9 +1342,13 @@ impl Editor {
                     Err(e) => self.fail_to_form(e),
                 }
             }
+            Reply::Detected(_) => {}
             Reply::SignedIn(r) => match r {
                 Ok(account) => {
                     self.signed(account);
+                    if self.guided {
+                        return self.finish_guided();
+                    }
                     self.back_to_form();
                     self.notice = self.signed_in.as_ref().map(|u| format!("Signed in as {u}"));
                     return self.start_libraries();
@@ -1109,6 +1363,13 @@ impl Editor {
                         code: Some(t.code),
                         selected: 0,
                     };
+                }
+                Err(e) if self.guided && self.spec.as_ref().is_some_and(|s| s.has_style(SignIn::UserPassword)) => {
+                    self.cancel_pending();
+                    self.open_sign_in_user();
+                    if let Stage::Keyboard { notice, .. } = &mut self.stage {
+                        *notice = Some(e.message().to_string());
+                    }
                 }
                 Err(e) => self.fail_to_form(e.message().to_string()),
             },
@@ -1196,6 +1457,17 @@ impl Editor {
         }
     }
 
+    pub fn connector_of(&self, kind: &str) -> Option<Arc<dyn Connector>> {
+        self.connectors
+            .iter()
+            .find(|(k, _)| *k == kind)
+            .map(|(_, c)| c.clone())
+    }
+
+    pub fn connectors(&self) -> Vec<(&'static str, Arc<dyn Connector>)> {
+        self.connectors.clone()
+    }
+
     pub fn connector(&self) -> Option<Arc<dyn Connector>> {
         let kind = self.spec.as_ref()?.kind;
         self.connectors
@@ -1211,9 +1483,33 @@ impl Editor {
     }
 }
 
+pub fn run_effect(connectors: &[(&'static str, Arc<dyn Connector>)], effect: &Effect) -> Reply {
+    match connectors.iter().find(|(k, _)| *k == effect.kind) {
+        Some((_, c)) => run_task(&**c, effect),
+        None => {
+            let no = "This kind of source has nothing to run here".to_string();
+            match effect.task {
+                Task::Test => Reply::Tested(Err(no)),
+                Task::Discover => Reply::Discovered(Err(no)),
+                Task::Detect => Reply::Detected(Err(no)),
+                Task::SignIn { .. } | Task::QuickConnectFinish { .. } => {
+                    Reply::SignedIn(Err(ApiError::Rejected(no)))
+                }
+                Task::QuickConnectStart => Reply::QuickConnectStarted(Err(ApiError::Rejected(no))),
+                Task::QuickConnectPoll { .. } => {
+                    Reply::QuickConnectPolled(Err(ApiError::Rejected(no)))
+                }
+                Task::Libraries => Reply::Libraries(Ok(Vec::new())),
+                Task::Action { .. } => Reply::Acted(Err(no)),
+            }
+        }
+    }
+}
+
 pub fn run_task(connector: &dyn Connector, effect: &Effect) -> Reply {
     let cred = effect.credential.as_deref();
     match &effect.task {
+        Task::Detect => Reply::Detected(connector.discover()),
         Task::Test => Reply::Tested(connector.test(&effect.values, cred)),
         Task::Discover => Reply::Discovered(connector.discover()),
         Task::SignIn { user, password } => {

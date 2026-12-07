@@ -246,16 +246,17 @@ impl JellyfinConnector {
 
 impl Connector for JellyfinConnector {
     fn discover(&self) -> Result<Vec<Found>, String> {
-        let (api, _) = self
-            .setup_api(&Values::new())
-            .or_else(|_| {
-                Ok::<_, ApiError>((
-                    crate::jellyfin_setup::JellyfinSetup::new(&self.device_id),
-                    String::new(),
-                ))
-            })
-            .map_err(|e| e.message().to_string())?;
-        let servers = api.discover()?;
+        let target = std::env::var("TVBENCH_DISCOVERY_TARGET")
+            .ok()
+            .and_then(|t| t.parse().ok())
+            .unwrap_or_else(crate::discovery::broadcast_target);
+        let message = match self.flavor {
+            crate::jellyfin::Flavor::Jellyfin => crate::discovery::DISCOVERY_MESSAGE,
+            crate::jellyfin::Flavor::Emby => crate::discovery::EMBY_DISCOVERY_MESSAGE,
+        };
+        let servers =
+            crate::discovery::discover_with(target, message, crate::discovery::DISCOVERY_WINDOW)
+                .map_err(|e| e.to_string())?;
         Ok(servers
             .into_iter()
             .map(|s| {
@@ -477,7 +478,8 @@ pub fn emby_spec() -> ConfigSpec {
             "Movies, shows and music from an Emby server you own",
             "emby",
         )
-        .sign_in(&[SignIn::UserPassword]),
+        .sign_in(&[SignIn::UserPassword])
+        .discovery("Find on the network", "Emby server"),
     )
 }
 

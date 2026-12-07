@@ -7,6 +7,7 @@ use tv_core::setup::Server;
 
 pub const DISCOVERY_PORT: u16 = 7359;
 pub const DISCOVERY_MESSAGE: &[u8] = b"Who is JellyfinServer?";
+pub const EMBY_DISCOVERY_MESSAGE: &[u8] = b"who is EmbyServer?";
 pub const DISCOVERY_WINDOW: Duration = Duration::from_millis(1500);
 
 #[derive(Deserialize)]
@@ -35,9 +36,17 @@ pub fn broadcast_target() -> SocketAddr {
 }
 
 pub fn discover(target: SocketAddr, window: Duration) -> std::io::Result<Vec<Server>> {
+    discover_with(target, DISCOVERY_MESSAGE, window)
+}
+
+pub fn discover_with(
+    target: SocketAddr,
+    message: &[u8],
+    window: Duration,
+) -> std::io::Result<Vec<Server>> {
     let socket = UdpSocket::bind(("0.0.0.0", 0))?;
     socket.set_broadcast(true)?;
-    socket.send_to(DISCOVERY_MESSAGE, target)?;
+    socket.send_to(message, target)?;
     let deadline = Instant::now() + window;
     let mut found: Vec<Server> = Vec::new();
     let mut buf = [0u8; 4096];
@@ -100,6 +109,14 @@ mod tests {
         let names: Vec<_> = found.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(names, ["Den", "Garage"]);
         assert_eq!(found[0].address, "http://10.0.0.5:8096");
+    }
+
+    #[test]
+    fn the_emby_question_is_sent_and_its_answers_are_read() {
+        let (addr, handle) = responder(vec![reply("e", "Study", "http://10.0.0.9:8096")]);
+        let found = discover_with(addr, EMBY_DISCOVERY_MESSAGE, Duration::from_millis(400)).unwrap();
+        assert_eq!(handle.join().unwrap(), EMBY_DISCOVERY_MESSAGE);
+        assert_eq!(found[0].name, "Study");
     }
 
     #[test]

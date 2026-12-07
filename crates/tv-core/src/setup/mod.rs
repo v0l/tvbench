@@ -8,7 +8,7 @@ pub mod store;
 mod machine_tests;
 
 pub use keyboard::{Cell, Keyboard};
-pub use machine::{Effect, Event, Screen, Setup};
+pub use machine::{Action, Effect, Event, Screen, Setup};
 pub use runner::Runner;
 
 #[derive(Clone, Debug, PartialEq, Eq)]

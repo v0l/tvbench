@@ -1,7 +1,8 @@
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
-use super::{
-    ApiError, Network, QuickConnectState, Server, ServerApi, Session, Ticket, WifiNetwork,
+use super::{ApiError, Network, QuickConnectState, Ticket, WifiNetwork};
+use crate::sources::{
+    Account, ConfigSpec, Connector, Field, FieldKind, Found, Report, SignIn, Store, Values,
 };
 
 pub struct FakeNetwork {
@@ -83,9 +84,85 @@ fn pause(ms: u64) {
     }
 }
 
-pub struct FakeServer {
+pub const FAKE_TOKEN: &str = "good-token";
+
+pub fn fake_found(name: &str, url: &str) -> Found {
+    let mut values = Values::new();
+    values.insert("url".into(), url.into());
+    values.insert("name".into(), name.into());
+    Found {
+        label: name.into(),
+        detail: url.into(),
+        values,
+    }
+}
+
+pub fn jelly_spec() -> ConfigSpec {
+    ConfigSpec::new(
+        "fakejelly",
+        "Fake Jellyfin",
+        "A server with Quick Connect",
+        "jellyfin",
+    )
+    .sign_in(&[SignIn::QuickConnect, SignIn::UserPassword])
+    .discovery("Find on the network", "Fake Jellyfin server")
+    .field(
+        Field::new("url", "Server address", FieldKind::Url, Store::Url)
+            .required()
+            .port(8096)
+            .help("Where the server listens"),
+    )
+    .field(Field::transient("username", "User name", FieldKind::Text).help("Account name"))
+    .field(Field::transient("password", "Password", FieldKind::Secret).help("Account password"))
+    .field(
+        Field::new(
+            "credential",
+            "Saved sign in",
+            FieldKind::Secret,
+            Store::Credential,
+        )
+        .internal()
+        .help("Kept in the credential store"),
+    )
+}
+
+pub fn token_spec() -> ConfigSpec {
+    ConfigSpec::new(
+        "faketoken",
+        "Fake token server",
+        "A server that wants an API key",
+        "generic",
+    )
+    .sign_in(&[SignIn::Token])
+    .field(
+        Field::new("url", "Server address", FieldKind::Url, Store::Url)
+            .required()
+            .port(9000)
+            .help("Where the server listens"),
+    )
+    .field(
+        Field::new("credential", "API key", FieldKind::Secret, Store::Credential)
+            .required()
+            .help("Made in the server settings"),
+    )
+}
+
+pub fn plain_spec() -> ConfigSpec {
+    ConfigSpec::new("fakeplain", "Fake folder", "A folder of files", "folder").field(
+        Field::new("path", "Folder", FieldKind::Path, Store::Path)
+            .required()
+            .help("Where the files are"),
+    )
+}
+
+pub fn fake_specs() -> Vec<ConfigSpec> {
+    vec![jelly_spec(), token_spec(), plain_spec()]
+}
+
+#[derive(Default)]
+pub struct FakeBackend {
     pub delay_ms: u64,
-    pub servers: Vec<Server>,
+    pub found: Vec<Found>,
     pub quick_connect: bool,
     pub approve_after_polls: Mutex<u32>,
     pub user: String,
@@ -93,61 +170,71 @@ pub struct FakeServer {
     pub calls: Mutex<Vec<String>>,
 }
 
-impl FakeServer {
-    pub fn new(servers: Vec<Server>) -> FakeServer {
-        FakeServer {
-            delay_ms: 0,
-            servers,
+impl FakeBackend {
+    pub fn new() -> FakeBackend {
+        FakeBackend {
             quick_connect: true,
             approve_after_polls: Mutex::new(1),
             user: "ada".into(),
             password: "pw".into(),
-            calls: Mutex::new(Vec::new()),
+            ..FakeBackend::default()
         }
     }
 
-    pub fn sample() -> Server {
-        Server {
-            id: "7f3c9a".into(),
-            name: "Living room server".into(),
-            address: "http://192.168.1.20:8096".into(),
-        }
+    pub fn with_found(mut self, found: Vec<Found>) -> FakeBackend {
+        self.found = found;
+        self
     }
 
     fn note(&self, call: &str) {
         self.calls.lock().unwrap().push(call.to_string());
     }
 
-    fn session(&self) -> Session {
-        Session {
-            user_id: "uid-1".into(),
+    fn account(&self) -> Account {
+        Account {
             user_name: self.user.clone(),
-            token: "token-1".into(),
+            credential: "uid-1:token-1".into(),
         }
     }
 }
 
-impl ServerApi for FakeServer {
-    fn discover(&self) -> Result<Vec<Server>, String> {
+impl Connector for FakeBackend {
+    fn discover(&self) -> Result<Vec<Found>, String> {
         pause(self.delay_ms);
         self.note("discover");
-        Ok(self.servers.clone())
+        Ok(self.found.clone())
     }
 
-    fn probe(&self, address: &str) -> Result<Server, ApiError> {
+    fn test(&self, values: &Values, credential: Option<&str>) -> Result<Report, String> {
         pause(self.delay_ms);
-        self.note("probe");
-        self.servers
-            .iter()
-            .find(|s| s.address == address)
-            .cloned()
-            .ok_or_else(|| ApiError::Unreachable("No answer from that address".into()))
+        self.note("test");
+        if values.get("url").map(String::as_str) == Some("http://down:9000") {
+            return Err("Cannot reach the server".into());
+        }
+        if values.get("url").is_some_and(|u| u.ends_with(":9000")) && credential != Some(FAKE_TOKEN)
+        {
+            return Err("The server did not accept that key".into());
+        }
+        Ok(Report {
+            lines: vec!["Reached the fake server".into()],
+            user: credential.map(|_| self.user.clone()),
+            signed_out: credential.is_none(),
+        })
     }
 
-    fn quick_connect_start(&self, _address: &str) -> Result<Ticket, ApiError> {
+    fn sign_in(&self, _values: &Values, user: &str, password: &str) -> Result<Account, ApiError> {
+        self.note("login");
+        if user == self.user && password == self.password {
+            Ok(self.account())
+        } else {
+            Err(ApiError::Rejected("rejected".into()))
+        }
+    }
+
+    fn quick_connect_start(&self, _values: &Values) -> Result<Ticket, ApiError> {
         self.note("qc_start");
         if !self.quick_connect {
-            return Err(ApiError::Rejected("rejected".into()));
+            return Err(ApiError::Rejected("Quick Connect is switched off".into()));
         }
         Ok(Ticket {
             code: "482913".into(),
@@ -157,7 +244,7 @@ impl ServerApi for FakeServer {
 
     fn quick_connect_poll(
         &self,
-        _address: &str,
+        _values: &Values,
         _secret: &str,
     ) -> Result<QuickConnectState, ApiError> {
         self.note("qc_poll");
@@ -170,17 +257,20 @@ impl ServerApi for FakeServer {
         }
     }
 
-    fn quick_connect_session(&self, _address: &str, _secret: &str) -> Result<Session, ApiError> {
-        self.note("qc_session");
-        Ok(self.session())
+    fn quick_connect_finish(&self, _values: &Values, _secret: &str) -> Result<Account, ApiError> {
+        self.note("qc_finish");
+        Ok(self.account())
     }
+}
 
-    fn login(&self, _address: &str, user: &str, password: &str) -> Result<Session, ApiError> {
-        self.note("login");
-        if user == self.user && password == self.password {
-            Ok(self.session())
-        } else {
-            Err(ApiError::Rejected("rejected".into()))
-        }
-    }
+pub fn fake_connectors(
+    jelly: Arc<FakeBackend>,
+    token: Arc<FakeBackend>,
+    plain: Arc<FakeBackend>,
+) -> Vec<(&'static str, Arc<dyn Connector>)> {
+    vec![
+        ("fakejelly", jelly as Arc<dyn Connector>),
+        ("faketoken", token as Arc<dyn Connector>),
+        ("fakeplain", plain as Arc<dyn Connector>),
+    ]
 }

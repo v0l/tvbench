@@ -442,7 +442,7 @@ fn the_picker_lists_the_types_and_leads_to_their_form() {
     assert!(ed.is_picking());
     assert_eq!(ed.types().len(), 2);
     assert_eq!(ed.types()[1].icon, "folder");
-    press(&mut ed, Key::Down);
+    press(&mut ed, Key::Right);
     press(&mut ed, Key::Select);
     assert_eq!(ed.spec.as_ref().unwrap().kind, "folder");
     press(&mut ed, Key::Back);

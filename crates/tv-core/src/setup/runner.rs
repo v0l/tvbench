@@ -4,14 +4,17 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Instant;
 
 use super::machine::{Action, Effect, Event, Reply};
-use super::{Network, Server, ServerApi, Session, WiredLink};
+use super::{Network, WiredLink};
+use crate::sources::Connector;
+use crate::sources::editor::run_effect;
 
-pub type SaveFn = Arc<dyn Fn(&Server, &Session) -> Result<(), String> + Send + Sync>;
+pub type MarkFn = Arc<dyn Fn() -> Result<(), String> + Send + Sync>;
+pub type Connectors = Vec<(&'static str, Arc<dyn Connector>)>;
 
 pub struct Runner {
     net: Arc<dyn Network>,
-    api: Arc<dyn ServerApi>,
-    save: SaveFn,
+    connectors: Arc<Connectors>,
+    mark: MarkFn,
     tx: Sender<(u64, Reply)>,
     rx: Receiver<(u64, Reply)>,
     link_tx: Sender<Option<WiredLink>>,
@@ -22,13 +25,13 @@ pub struct Runner {
 }
 
 impl Runner {
-    pub fn new(net: Arc<dyn Network>, api: Arc<dyn ServerApi>, save: SaveFn) -> Runner {
+    pub fn new(net: Arc<dyn Network>, connectors: Connectors, mark: MarkFn) -> Runner {
         let (tx, rx) = channel();
         let (link_tx, link_rx) = channel();
         Runner {
             net,
-            api,
-            save,
+            connectors: Arc::new(connectors),
+            mark,
             tx,
             rx,
             link_tx,
@@ -74,11 +77,11 @@ impl Runner {
     pub fn run(&self, effects: Vec<Effect>) {
         for effect in effects {
             let net = self.net.clone();
-            let api = self.api.clone();
-            let save = self.save.clone();
+            let connectors = self.connectors.clone();
+            let mark = self.mark.clone();
             let tx = self.tx.clone();
             std::thread::spawn(move || {
-                let reply = execute(&*net, &*api, &save, effect.action);
+                let reply = execute(&*net, &connectors, &mark, effect.action);
                 let _ = tx.send((effect.id, reply));
             });
         }
@@ -103,28 +106,16 @@ impl Runner {
     }
 }
 
-fn execute(net: &dyn Network, api: &dyn ServerApi, save: &SaveFn, action: Action) -> Reply {
+fn execute(net: &dyn Network, connectors: &Connectors, mark: &MarkFn, action: Action) -> Reply {
     match action {
         Action::ScanWifi => Reply::Scanned(net.scan()),
         Action::ConnectWifi { ssid, password } => {
             Reply::WifiConnected(net.connect(&ssid, password.as_deref()))
         }
-        Action::Discover => Reply::Discovered(api.discover()),
-        Action::Probe { address } => Reply::Probed(api.probe(&address)),
-        Action::StartQuickConnect { address } => {
-            Reply::QuickConnectStarted(api.quick_connect_start(&address))
+        Action::Source(generation, effect) => Reply::Source(generation, run_effect(connectors, &effect)),
+        Action::MarkDone => {
+            let _ = mark();
+            Reply::Marked
         }
-        Action::PollQuickConnect { address, secret } => {
-            Reply::QuickConnectPolled(api.quick_connect_poll(&address, &secret))
-        }
-        Action::OpenQuickConnectSession { address, secret } => {
-            Reply::SessionOpened(api.quick_connect_session(&address, &secret))
-        }
-        Action::Login {
-            address,
-            user,
-            password,
-        } => Reply::SessionOpened(api.login(&address, &user, &password)),
-        Action::Save { server, session } => Reply::Saved(save(&server, &session)),
     }
 }
