@@ -236,11 +236,7 @@ impl Playback {
     }
 
     fn active_source(&self) -> Msg {
-        self.to(
-            BROADCAST,
-            op::ACTIVE_SOURCE,
-            &self.physical.to_be_bytes(),
-        )
+        self.to(BROADCAST, op::ACTIVE_SOURCE, &self.physical.to_be_bytes())
     }
 
     pub fn make_active(&mut self) -> Vec<Msg> {
@@ -353,11 +349,8 @@ impl Playback {
             }
             op::FEATURE_ABORT => {}
             _ if for_us && m.from != BROADCAST => {
-                r.send.push(self.to(
-                    m.from,
-                    op::FEATURE_ABORT,
-                    &[m.opcode, 0],
-                ));
+                r.send
+                    .push(self.to(m.from, op::FEATURE_ABORT, &[m.opcode, 0]));
             }
             _ => {}
         }

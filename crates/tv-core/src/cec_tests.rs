@@ -56,7 +56,10 @@ fn wake_sends_view_on_then_claims_the_source() {
     let mut p = box_at(0x1000);
     let out = p.wake();
     let ops: Vec<u8> = out.iter().map(|m| m.opcode).collect();
-    assert_eq!(ops, vec![op::IMAGE_VIEW_ON, op::TEXT_VIEW_ON, op::ACTIVE_SOURCE]);
+    assert_eq!(
+        ops,
+        vec![op::IMAGE_VIEW_ON, op::TEXT_VIEW_ON, op::ACTIVE_SOURCE]
+    );
     assert_eq!(out[0].to, TV);
     assert_eq!(out[2].to, BROADCAST);
     assert_eq!(out[2].params, vec![0x10, 0x00]);
@@ -87,14 +90,26 @@ fn user_control_pressed_and_released_become_key_events() {
     assert_eq!(down.keys.len(), 1);
     assert!(matches!(
         down.keys[0],
-        Event::Key { key: KeyName::Up, down: true, .. }
+        Event::Key {
+            key: KeyName::Up,
+            down: true,
+            ..
+        }
     ));
     let up = p.on_message(&tv_msg(op::USER_CONTROL_RELEASED, &[]));
     assert!(matches!(
         up.keys[0],
-        Event::Key { key: KeyName::Up, down: false, .. }
+        Event::Key {
+            key: KeyName::Up,
+            down: false,
+            ..
+        }
     ));
-    assert!(p.on_message(&tv_msg(op::USER_CONTROL_RELEASED, &[])).keys.is_empty());
+    assert!(
+        p.on_message(&tv_msg(op::USER_CONTROL_RELEASED, &[]))
+            .keys
+            .is_empty()
+    );
 }
 
 #[test]
@@ -103,14 +118,32 @@ fn a_new_press_releases_the_held_key_first() {
     p.on_message(&tv_msg(op::USER_CONTROL_PRESSED, &[0x01]));
     let r = p.on_message(&tv_msg(op::USER_CONTROL_PRESSED, &[0x02]));
     assert_eq!(r.keys.len(), 2);
-    assert!(matches!(r.keys[0], Event::Key { key: KeyName::Up, down: false, .. }));
-    assert!(matches!(r.keys[1], Event::Key { key: KeyName::Down, down: true, .. }));
+    assert!(matches!(
+        r.keys[0],
+        Event::Key {
+            key: KeyName::Up,
+            down: false,
+            ..
+        }
+    ));
+    assert!(matches!(
+        r.keys[1],
+        Event::Key {
+            key: KeyName::Down,
+            down: true,
+            ..
+        }
+    ));
 }
 
 #[test]
 fn unmapped_keys_make_no_event() {
     let mut p = box_at(0x1000);
-    assert!(p.on_message(&tv_msg(op::USER_CONTROL_PRESSED, &[0x44])).keys.is_empty());
+    assert!(
+        p.on_message(&tv_msg(op::USER_CONTROL_PRESSED, &[0x44]))
+            .keys
+            .is_empty()
+    );
 }
 
 #[test]
@@ -156,7 +189,10 @@ fn standby_only_follows_the_tv_when_enabled() {
 fn identity_queries_are_answered() {
     let mut p = box_at(0x1000);
     let name = p.on_message(&tv_msg(op::GIVE_OSD_NAME, &[]));
-    assert_eq!(name.send, vec![Msg::new(4, TV, op::SET_OSD_NAME, b"tvbench")]);
+    assert_eq!(
+        name.send,
+        vec![Msg::new(4, TV, op::SET_OSD_NAME, b"tvbench")]
+    );
     let ver = p.on_message(&tv_msg(op::GET_CEC_VERSION, &[]));
     assert_eq!(ver.send, vec![Msg::new(4, TV, op::CEC_VERSION, &[5])]);
     let vendor = p.on_message(&tv_msg(op::GIVE_VENDOR_ID, &[]));

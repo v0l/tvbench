@@ -1,6 +1,7 @@
 pub mod app;
 pub mod app_tile;
 pub mod art;
+pub mod cec_link;
 pub mod clipboard;
 pub mod config;
 pub mod controls;

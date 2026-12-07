@@ -29,6 +29,7 @@ pub struct Env {
     pub settings: Settings,
     pub layout: Layout,
     pub updates: crate::updates::UpdateCheck,
+    pub cec: crate::cec_link::CecLink,
 }
 
 enum Screen {
@@ -137,6 +138,7 @@ impl App {
         app.launcher = Box::new(crate::launch_app::SystemLauncher);
         app.load_saved_settings();
         app.env.updates = crate::updates::UpdateCheck::from_dir(&crate::config::config_dir());
+        app.env.cec = crate::cec_link::CecLink::from_env();
         app
     }
 
@@ -170,6 +172,7 @@ impl App {
             settings: Settings::default(),
             layout: Layout::design(),
             updates: crate::updates::UpdateCheck::new(None),
+            cec: crate::cec_link::CecLink::new(None),
         };
         let loader = HomeLoader::start(&env.data);
         let idle_override = std::env::var("TVBENCH_SCREENSAVER_SECS")
@@ -686,6 +689,9 @@ impl App {
     }
 
     pub fn step(&mut self, dt: f32) {
+        if matches!(self.screen, Screen::Settings(_)) {
+            self.env.cec.refresh();
+        }
         self.pump_remote();
         self.input_tick(dt);
         if let Some(s) = &mut self.setup {

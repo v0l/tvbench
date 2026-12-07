@@ -53,18 +53,19 @@ impl MonitorParser {
             return None;
         }
         let indented = line.starts_with(char::is_whitespace);
-        if !indented && (trimmed.starts_with("Received from") || trimmed.starts_with("Transmitted by"))
+        if !indented
+            && (trimmed.starts_with("Received from") || trimmed.starts_with("Transmitted by"))
         {
             let done = self.pending.take();
             self.pending = self.header(trimmed);
             return done;
         }
         if let Some(p) = self.pending.as_mut() {
-            if p.opcode == 0xff {
-                if let Some(code) = last_hex(trimmed) {
-                    p.opcode = code;
-                    return None;
-                }
+            if p.opcode == 0xff
+                && let Some(code) = last_hex(trimmed)
+            {
+                p.opcode = code;
+                return None;
             }
             Self::param(p, trimmed);
         }
@@ -136,7 +137,10 @@ pub fn send_args(m: &Msg) -> Option<Vec<String>> {
             a.push(format!("--report-power-status=pwr-state={state}"));
         }
         op::ACTIVE_SOURCE => {
-            let pa = crate::cec::format_phys(u16::from_be_bytes([*m.params.first()?, *m.params.get(1)?]));
+            let pa = crate::cec::format_phys(u16::from_be_bytes([
+                *m.params.first()?,
+                *m.params.get(1)?,
+            ]));
             a.push(format!("--active-source=phys-addr={pa}"));
         }
         op::SET_OSD_NAME => {
@@ -146,12 +150,19 @@ pub fn send_args(m: &Msg) -> Option<Vec<String>> {
         op::CEC_VERSION => a.push("--cec-version=cec-version=1.4".into()),
         op::DEVICE_VENDOR_ID => a.push("--device-vendor-id=vendor-id=0".into()),
         op::REPORT_PHYSICAL_ADDRESS => {
-            let pa = crate::cec::format_phys(u16::from_be_bytes([*m.params.first()?, *m.params.get(1)?]));
-            a.push(format!("--report-physical-addr=phys-addr={pa},prim-devtype=playback"));
+            let pa = crate::cec::format_phys(u16::from_be_bytes([
+                *m.params.first()?,
+                *m.params.get(1)?,
+            ]));
+            a.push(format!(
+                "--report-physical-addr=phys-addr={pa},prim-devtype=playback"
+            ));
         }
         op::FEATURE_ABORT => {
             let op = m.params.first()?;
-            a.push(format!("--feature-abort=opcode=0x{op:02x},reason=unrecognized-op"));
+            a.push(format!(
+                "--feature-abort=opcode=0x{op:02x},reason=unrecognized-op"
+            ));
         }
         _ => return None,
     }

@@ -20,6 +20,8 @@ pub enum Pref {
     KeyHints,
     Remote,
     Updates,
+    CecWake,
+    CecActive,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -151,6 +153,8 @@ impl SettingsView {
             )
             .collect::<Vec<_>>();
         let mut pref_rows = pref_rows;
+        pref_rows.push(Pref::CecWake);
+        pref_rows.push(Pref::CecActive);
         pref_rows.push(Pref::Updates);
         let mut specs = Vec::new();
         for _ in &provider_ids {
@@ -261,6 +265,21 @@ impl SettingsView {
                     return Outcome::Toast("Checking for updates".into());
                 }
                 return Outcome::Toast("No update address is set".into());
+            }
+            Pref::CecWake => {
+                return if env.cec.wake() {
+                    Outcome::Toast("Wake sent to the TV".into())
+                } else {
+                    Outcome::Toast("CEC service not running".into())
+                };
+            }
+            Pref::CecActive => {
+                return if env.cec.make_active() {
+                    env.cec.dump();
+                    Outcome::Toast("Claimed the HDMI input".into())
+                } else {
+                    Outcome::Toast("CEC service not running".into())
+                };
             }
             Pref::Remote => {
                 if let Some(r) = &env.remote {
@@ -426,7 +445,21 @@ impl SettingsView {
             ui::glass(p, panel, 30.0, 0.25);
             let remote_hint;
             let update_hint;
+            let cec_hint;
             let (label, value, hint) = match pref {
+                Pref::CecWake => {
+                    cec_hint = env.cec.summary();
+                    (
+                        "HDMI control (CEC)",
+                        "Send wake now".to_string(),
+                        cec_hint.as_str(),
+                    )
+                }
+                Pref::CecActive => (
+                    "HDMI input",
+                    "Make active source".to_string(),
+                    "Tell the TV to switch to this box",
+                ),
                 Pref::Updates => {
                     update_hint = env.updates.hint();
                     ("Updates", env.updates.value_label(), update_hint.as_str())
