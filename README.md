@@ -75,7 +75,7 @@ scripts/flash.sh /dev/sdX
 
 The first image build takes a few hours. `scripts/flash.sh` with no arguments lists the cards it is willing to write, and it refuses system disks.
 
-Status: built and tested in software, hardware check pending. The image builds, and under qemu it boots to the launcher and plays a video in software. The Jellyfin code is tested against a real Jellyfin container. A Pi 5 has not booted it yet, so hardware HEVC decode, V3D rendering, 4K, HDMI audio, CEC and the boot time are all unconfirmed. The checklist is in [docs/pi5.md](docs/pi5.md).
+Status: built and tested in software, hardware check pending. The image builds, and under qemu it boots to the launcher and plays a video in software. The Jellyfin code is tested against a real Jellyfin container. A Pi 5 has not booted it yet, so hardware HEVC decode, V3D rendering, 4K, HDMI audio, CEC and the boot time are all unconfirmed. The checklist is in [docs/status.md](docs/status.md).
 
 ## Safe updates
 
@@ -87,7 +87,7 @@ No torrent, debrid or pirated sources, no ads, no trackers or telemetry, and no 
 
 ## Developing
 
-Crate layout, build and test commands and the screenshot tools are in [docs/development.md](docs/development.md).
+Crate layout, build and test commands and the screenshot tools are in [docs/development.md](docs/development.md). All documents are listed in [docs/README.md](docs/README.md).
 
 ## Licence
 

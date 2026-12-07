@@ -25,7 +25,7 @@ timeout $((secs + 20)) qemu-system-aarch64 \
     -kernel "$images/Image" \
     -append "${BOOT_CMDLINE:-root=PARTUUID=7b3c0bee-02 ro rootfstype=squashfs rootwait console=tty1 console=ttyAMA0,115200 loglevel=7 systemd.show_status=1 systemd.journald.forward_to_console=1} ${BOOT_APPEND:-}" \
     -drive file="$disk",if=none,format=raw,id=hd0 -device virtio-blk-pci,drive=hd0 \
-    -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
+    -netdev user,id=n0${SSH_PORT:+,hostfwd=tcp:127.0.0.1:$SSH_PORT-:22} -device virtio-net-pci,netdev=n0 \
     -device virtio-gpu-pci,xres=1280,yres=720 -device qemu-xhci -device usb-kbd \
     -display none -serial file:"$out/serial.log" \
     -monitor unix:"$mon",server,nowait ${QEMU_EXTRA:-} &

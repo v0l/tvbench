@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 const base = process.env.REMOTE_URL ?? "http://127.0.0.1:8095";
 const currentCode = () => readFileSync(process.env.REMOTE_CODE_FILE ?? "/tmp/remote_code", "utf8").trim();
-const out = process.env.SHOTS_DIR ?? "../../../docs/screens";
+const out = process.env.SHOTS_DIR ?? "../../../target/shots";
 
 const sizes = [
   { name: "phone", width: 390, height: 844 },

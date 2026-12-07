@@ -1,88 +1,83 @@
 # Architecture
 
+How the launcher is put together. Playback is in [player.md](player.md), providers in [providers.md](providers.md).
+
 ## Crates
 
-- `tv-core`: media model, provider traits, registry, focus engine. Pure logic, no GPU, so it is unit tested anywhere.
-- `tv-render`: the wgpu renderer. One code path draws to a scene texture; the window blits it to the surface and the offscreen path reads it back to a PNG.
-- `tv-app`: winit event loop, screens, input mapping, the `tvbench` binary.
-
-## Stack decisions
-
-### Window and GPU: winit 0.30 and wgpu 30
-
-winit gives one event loop on Wayland (the kiosk case), X11, macOS and Windows. wgpu runs on Vulkan (Mesa V3DV on the Pi 5), Metal and DX12, so there is no GPU specific code. The window path renders the scene into an `Rgba8Unorm` texture and blits it to the surface with the sRGB suffix removed, so window output and PNG output match byte for byte in colour handling.
-
-### 2D drawing: own instanced renderer
-
-vello was rejected: it needs compute shaders and a large storage buffer budget, which a Pi 5 class Vulkan driver handles poorly, and a launcher draws a few hundred rounded rectangles and images, not arbitrary vector paths. The renderer is one pipeline with one instance per primitive. The fragment shader computes a signed distance field for the rounded rectangle, which gives crisp anti aliased edges, rings, soft shadows and glows (a logistic approximation of a gaussian falloff from the same distance), gradients, radial gradients, textured quads with rounded corners and a moving shine band. Consecutive quads with the same texture become one draw call. Clip rectangles and alpha are stacked on the CPU and baked into each instance.
-
-### Blur and frosted glass
-
-`snapshot_backdrop` ends the current pass and builds a blurred copy of everything drawn so far: scene to half size, quarter size, then an eighth size (sixteenth on low quality), then separable 9 tap gaussian passes at that size, twice on high quality. `blurred_backdrop` then draws that texture clipped to a rounded rectangle, which is the frosted glass used by bars and panels. Blurring at a reduced size makes the cost nearly independent of the output resolution.
-
-### Text: glyphon over cosmic-text, Inter
-
-glyphon was adopted: it is a glyph atlas renderer on wgpu on top of cosmic-text, which gives shaping with rustybuzz (kerning, ligatures), font fallback, subpixel glyph placement through swash and ellipsis. A cache keyed by text, size, weight and width avoids reshaping every frame. The font is Inter (Regular, Medium and Bold), licensed under the SIL Open Font Licence 1.1, shipped in `assets/fonts` with its licence. ### Fallback fonts for other scripts
-
-Inter has no CJK, Arabic, Hebrew, Thai or Devanagari glyphs, so those titles drew as boxes. The font database now also holds Noto Sans fonts under the SIL OFL (`assets/fonts/Noto-LICENSE.txt`). The database lists Inter first, so Latin, Greek and Cyrillic still use Inter (`latin_still_uses_inter`) and cosmic-text only falls back for characters Inter lacks. Sizes embedded in the binary:
-
-| Font | Size |
+| Crate | Holds |
 |---|---|
-| Noto Sans CJK subset (kana, Hangul, about 12600 common Han, punctuation, Regular only) | 5.4 MB |
-| Noto Sans Arabic Regular and Bold | 0.50 MB |
-| Noto Sans Devanagari Regular and Bold | 0.49 MB |
-| Noto Sans Thai Regular and Bold | 0.08 MB |
-| Noto Sans Hebrew Regular and Bold | 0.05 MB |
-| Total | about 6.5 MB |
+| `tv-core` | media model, provider traits, registry, focus engine, input translation, setup state machine. No GPU code, so it is unit tested anywhere |
+| `tv-render` | the wgpu 2D renderer. One path draws to a scene texture, the window blits it and the offscreen path reads it back to a PNG |
+| `tv-app` | winit event loop, screens, overlay, the `tvbench` binary, `tvbench-cec` and the screenshot tools |
+| `tv-providers` | Jellyfin, Emby, local folder, radio, DLNA and the out of process adapter |
+| `tv-remote` | the phone remote service and its web page |
+| `tv-update` | the A/B slot state machine and its tests |
+| `tvbench-flash`, `tvbench-usb` | the card writer and its panel |
 
-The full Noto Sans CJK file is 19.5 MB per weight. The subset was made with fontTools from the common Han sets of GB2312, Big5, Shift JIS and KS X 1001, so rare characters fall back to a box. One regional font (JP) is used for all Han, so Chinese and Korean Hanja use Japanese forms. CJK has only a Regular weight, so bold titles in those scripts are not bold. The cost is binary size and a slightly slower start (about 6.5 MB more fonts to parse); on a Pi 5 image it is under 1 percent of the root file system. `every_supported_script_shapes_to_real_glyphs` checks Japanese, Chinese, Korean, Arabic, Hebrew, Thai and Devanagari shape to glyph ids other than 0.
+## Data flow
 
-### Layout
+```
+ remote, keyboard, mouse, touch, CEC
+              |
+        winit / evdev
+              v
+   tv_core::input::Input  -->  Command
+              v
+            App  <---- jobs (worker threads) <---- Provider registry
+              |                                        |
+   views paint into a Scene                     Jellyfin, folder, DLNA, remote
+              v
+   tv-render: one scene texture --> window surface or PNG
+              ^
+   video layer (lumina-video-core, drawn first)
+```
 
-Hand written row and column layout in the app, not taffy: the screens are a fixed set of rails, rows and panels with sizes derived from one scale factor, and focus needs the exact rectangles anyway.
+No provider call runs on the UI thread. `jobs::Job` runs a closure on a worker thread with a request id, a timeout and a cancel token, and the app polls it each frame. Dropping a job cancels it. `HomeLoader` shows a skeleton at once and fills each row as its own job finishes. A single ordered `Reporter` thread sends progress, watched and favourite writes so they reach the server in order. `tests/app.rs` runs the real app against a provider that sleeps 300 to 600 ms per call and asserts no `App::step` takes longer than 50 ms.
 
-### Golden image tolerance
+## Render path
 
-The same scene rendered twice, and on two separate renderer instances, on lavapipe (llvmpipe, LLVM 19.1.7) differs by 0 in every channel. Only one lavapipe version is installed here, so a cross version spread could not be measured. The golden test therefore allows 3 of 255 per channel on at most 0.05 percent of values: that absorbs one step of rounding differences between rasteriser versions while still failing on any real change such as a moved edge or a wrong colour.
+Window and GPU: winit and wgpu give one code path on Wayland (the kiosk), X11, macOS and Windows. wgpu runs on Mesa V3DV on the Pi 5. The scene is rendered into an `Rgba8Unorm` texture and blitted to the surface without the sRGB suffix, so window and PNG output match.
+
+2D drawing is an own instanced renderer: one pipeline, one instance per primitive. The fragment shader computes a signed distance field for rounded rectangles, which gives crisp edges, rings, soft shadows and glows, plus gradients, textured quads and a shine band. Consecutive quads with one texture become one draw call. Clips and alpha are baked into each instance. vello was rejected because it needs compute shaders and a large storage budget that a Pi class driver handles poorly.
+
+Blur: `snapshot_backdrop` builds a blurred copy of everything drawn so far at a reduced size (half, quarter, then an eighth, a sixteenth on low quality) with separable gaussian passes. `blurred_backdrop` draws it clipped to a rounded rectangle, which is the frosted glass of bars and panels. Cost is nearly independent of output size.
+
+Textures get a full mip chain at upload (built on the CPU, alpha weighted) and are sampled trilinear with 4x anisotropy, which cut the edge error of minified posters by 3x to 8x against the unmipped version. MSAA 4x applies to the scene target on the High quality step and is off while a video layer is attached. Shapes with analytic coverage gain nothing from MSAA. Text is cached unhinted (`DISABLE_HINTING`), because hinting snapped stems and baselines to whole pixels and made stairs and uneven stem weights.
+
+Text is glyphon over cosmic-text with Inter (SIL OFL), shipped in `assets/fonts`. Noto Sans subsets cover CJK, Arabic, Hebrew, Thai and Devanagari, about 6.5 MB in the binary, listed after Inter so Latin keeps Inter. CJK has one weight and one regional font for all Han.
+
+Layout is hand written rows, columns and panels from one scale factor, with safe margins for overscan. Focus needs the exact rectangles anyway.
+
+Surface size follows the output mode in kiosk mode (`plan_surface`), so cage does not rescale.
+
+Quality has three steps (High, Medium, Low). `auto` picks from the measured frame time. `TVBENCH_QUALITY` forces one and `TVBENCH_STATS=1` shows frame times.
+
+## Golden image
+
+`crates/tv-render/tests/golden` is a committed reference render. The test allows 3 of 255 per channel on at most 0.05 percent of values, which absorbs rasteriser rounding and still fails on a moved edge or a wrong colour. Bless a new one only for an intended visual change.
 
 ## Images
 
-Posters and backdrops load on three worker threads: fetch (a `Fetcher`, generated art for Demo and LocalFolder, HTTP for Jellyfin), decode with the `image` crate, resize to the card size (240x360 posters, 384x216 stills, 512x288 backdrops), then store the decoded RGBA in an on disk cache keyed by source and size. The cache has a size cap (256 MB) and evicts the least recently used file first. The UI thread only polls finished images and uploads at most three textures a frame, so a slow server cannot stall a frame. Until an image arrives the card shows a seeded gradient with a shimmer, then the image fades in over 0.28 s. `tests/flat_frames.rs` runs the real app against a fetcher that sleeps 400 ms per image and asserts the median frame time stays within noise and no frame waits for a fetch. A warm cache run needs no fetch at all.
+Posters and backdrops load on three worker threads: fetch, decode, resize to the card size, then store decoded RGBA in an on disk cache with a 256 MB cap and least recently used eviction. The UI thread uploads at most three textures a frame. Until an image arrives the card shows a seeded gradient, then fades the image in over 0.28 s. A capture taken in the first half second shows the fade part way, so captures wait for the load and 24 frames.
 
-## Providers in practice
+## Focus and input
 
-The `tv-providers` crate holds Jellyfin and LocalFolder. The app reaches them only through `register_all` and the registry, so adding LocalFolder changed no file in `tv-render`, the focus engine or the screens (`git show --stat` for that commit lists two files, both under `crates/tv-providers`). Both pass `tv-core::provider_tests`. Jellyfin was tested against a real Jellyfin 12.4 container with a library generated by ffmpeg (`testsrc`, `smptebars` and sine tones, no copyrighted media). The suite found one real quirk: Jellyfin answers an unknown id with its root folder, which the provider now maps to not found. Jellyfin 12 rejects the old `X-Emby-Authorization` header, so the client sends `Authorization: MediaBrowser ...`. Progress is written with the user data endpoint so that a stopped position lands in Continue watching. Tokens are stored by reference in `credentials.json`, created with mode 0600, never in `providers.toml`.
+Everything goes through one winit free layer. `window.rs` converts winit events into `tv_core::input::Event` and hands them to `App::input`. `Input` translates them into `Command` values: remote keys, hover, click with a count, drag, long select, scroll, tab, jumps, type ahead, text edits, clipboard, fullscreen, quit, search.
 
-## Playback
+The latest device wins, so pointer hover and keyboard focus never fight. The pointer hides after 3 seconds, never in kiosk mode and never over playback. Pointer and touch focus is a bright ring, remote and keyboard focus keeps the lifted glow.
 
-libmpv development files are not installed on this machine, and the mpv render API into a wgpu texture is not available through them here, so playback runs mpv as a separate process controlled over its JSON IPC socket. The launcher starts mpv fullscreen with its own input config, observes `time-pos`, `duration`, `pause` and `track-list`, and shows a now playing overlay underneath. Select pauses, left and right seek 10 seconds, back stops mpv and returns. Position is reported to the provider every 10 seconds and on exit, and a position past 92 percent or the end of the file marks the item watched. On a real Pi 5 `--hwdec=auto-safe` is set and hardware decode, 4K playback and the kiosk window handover are for the hardware step.
+Hit testing reuses the painted layout. Each view records a `pointer::Hits` list while it paints. `Pointable` is the small trait every view implements: focus at a slot, navigate, scroll, type ahead and an optional text field. `Nav` in `tv_core::focus` holds Tab, Home, End and pages.
 
-## Threads and the UI
+Text goes through `tv_core::text_field::TextField`: grapheme aware caret and selection, word jumps, clipboard edits, a masked mode and IME preedit. Search and every setup field use it, and the on screen keyboard edits the same field.
 
-No provider call runs on the UI thread. `jobs::Job` runs a closure on a worker thread with a `Ctx` that carries a request id, a timeout and a cancel token, and polls for the result each frame. Dropping a job cancels it. `Data` hands out jobs for the Home rows, details, search, library, health and play requests, and a single ordered `Reporter` thread sends progress, watched and favourite writes so they reach the server in the order they happened. `HomeLoader` shows a skeleton immediately, then fills each row as its own job finishes. mpv is started without blocking: `MpvIpc::start` spawns the process and `poll` connects to its socket once it appears, with a 10 second limit. `tests/app.rs` runs the real app against a provider that sleeps 300 to 600 ms per call and asserts that no `App::step` takes longer than 50 ms and that opening details returns at once.
+Device input reads `/proc/bus/input/devices` every 3 seconds and opens keyboards, remotes, IR and CEC input devices (`tv_core::remote`, `tv_app::device_input`). A press seen from both the window and a device within 50 ms counts once.
 
-## Screensaver, high contrast and the clock
+## Setup, screensaver, contrast
 
-`tv_core::idle::IdleClock` counts idle time from a delta, so tests drive it with a fake clock. Any key press ends the screensaver and is not passed on, playback keeps the box awake, and the delay is a setting (never, 1, 5, 15 or 30 minutes). The corner clock reads `App::wall_clock`, a closure tests replace. High contrast switches text to near full strength, panels to solid dark with a light border, and the focus ring to a thick white ring; `tests/high_contrast.rs` measures a 7:1 contrast ratio for the settings hint text.
+First boot setup is a set of screens inside the launcher. The state machine in `tv_core::setup` turns every slow step into an `Action` with an id, a `Runner` executes it on a thread against the `Network` and `ServerApi` traits, and a reply whose id is no longer pending is dropped, which is how late answers after Back are ignored. On success `setup::store` writes `providers.toml` and the credentials file and the app reloads its registry.
 
-## Backdrop fade in captures
+`tv_core::idle::IdleClock` counts idle time from a delta, so tests use a fake clock. A key press ends the screensaver and is not passed on, and playback keeps the box awake. High contrast switches text to near full strength, panels to solid dark and the focus ring to a thick white ring.
 
-A still taken in the first half second after a screen opens shows the backdrop texture part way through its 0.28 s fade, so it looks darker and flatter. That, not the quality level, made an earlier high quality Home still look darker than the low one. Captures wait for the load and for 24 frames. `tests/quality_parity.rs` checks that high and low render the same brightness once settled.
+## Display link
 
-## First boot setup
-
-Setup is a set of screens inside the launcher, not a second program. The state machine lives in `tv_core::setup` (no GPU, unit tested): every slow step is an `Action` with an id, a `Runner` executes it on a thread against the `Network` and `ServerApi` traits, and a reply whose id is no longer pending is ignored, which is how late answers after Back are dropped. `view_setup.rs` paints it with the same Inter text, glass panels, focus spring and screen tween as the other views, and `osk.rs` is the key painter shared with search. Discovery and Quick Connect are in `tv-providers` (`discovery.rs`, `jellyfin_setup.rs`). On success `setup::store` writes the Jellyfin entry to `providers.toml` and the token to the credentials file, and the app reloads its registry and opens Home. Later boots find the entry and skip setup. Privacy is in `docs/privacy.md`.
-
-## Input
-
-The remote, a mouse, a keyboard and touch all go through one winit free layer. `window.rs` only converts winit events into `tv_core::input::Event` (pointer moved, button, wheel, key with modifiers, text, IME, touch) and hands them to `App::input`. `tv_core::input::Input` translates them into `Command` values: remote keys, hover, press, click with a click count, drag, long select, scroll, tab, jumps, type ahead, text field edits, copy, cut, paste, fullscreen, quit and open search. It also owns the last device rule (the latest device wins, so the pointer hover and the keyboard focus never fight), the pointer hide timer (3 seconds, never in kiosk mode, never over playback) and touch inertia.
-
-Hit testing reuses the painted layout. Each view records a `pointer::Hits` list while it paints (card, button, tab and key rectangles, already clipped to their row), so there is no second layout. `Pointable` is the small trait every view implements: focus at a slot, navigate (Tab, Home, End, pages), scroll, type ahead and an optional text field. `App` in `app/pointer_input.rs` maps window pixels to the design canvas (scale and safe area) and calls the active view, the top details view first.
-
-Text goes through `tv_core::text_field::TextField`: grapheme aware caret and selection, word jumps, Backspace and Delete, clipboard edits, a masked mode for passwords, and IME preedit shown underlined at the caret. The search box and every setup field use it, so any Unicode text is accepted. The on screen keyboard edits the same field. The clipboard is `arboard` with the Wayland data control feature, with an in memory fallback.
-
-Pointer and touch focus is drawn as a bright ring and the keyboard and remote focus keeps the lifted glow, so the two are never confused. A thin scroll indicator appears for a moment after scrolling, and a key hints bar appears after keyboard use (Settings, Key hints turns it off).
-
-## Not Pi numbers
-
-All frame times quoted from this repository come from software rendering on a desktop CPU and say nothing about a Pi 5.
+The HDMI link format matters because a 4:2:2 link fringes white text. `tvbench-hdmi-link.service` reads the DRM state after the first frame and writes the HDMI mode, bit depth and colour format to `/run/tvbench/hdmi-state`. Settings shows a Display link row when that file exists, with a hint when the format is subsampled. The parser is `crates/tv-app/src/hdmi_link.rs`.

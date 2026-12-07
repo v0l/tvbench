@@ -64,8 +64,9 @@ fn screen_fits_desktop_and_phone_widths() {
         assert!(right <= w + 0.5, "{name}: content reaches {right} of {w}");
         let image = harness.render().unwrap();
         let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join(format!("../../docs/screens/usb_maker_{name}.png"));
+            .join(format!("../../target/shots/usb_maker_{name}.png"));
         if std::env::var("TVBENCH_SAVE_SHOTS").is_ok() {
+            std::fs::create_dir_all(out.parent().unwrap()).unwrap();
             image.save(out).unwrap();
         }
     }
@@ -82,7 +83,8 @@ fn confirm_modal_fits_a_phone() {
     let image = harness.render().unwrap();
     if std::env::var("TVBENCH_SAVE_SHOTS").is_ok() {
         let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../docs/screens/usb_maker_confirm_phone.png");
+            .join("../../target/shots/usb_maker_confirm_phone.png");
+        std::fs::create_dir_all(out.parent().unwrap()).unwrap();
         image.save(out).unwrap();
     }
 }

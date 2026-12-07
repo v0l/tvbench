@@ -1,0 +1,19 @@
+# Documentation
+
+Each file answers one question and describes what is true now. History is in git and the issue tracker. Hardware results are only in `status.md`.
+
+| Read | When you want to |
+|---|---|
+| [status.md](status.md) | know what works, and how each thing was checked |
+| [architecture.md](architecture.md) | understand the crates, the render path, focus and data flow |
+| [player.md](player.md) | understand playback, tracks, the overlay and audio output |
+| [providers.md](providers.md) | add a media source, in Rust or as a separate process |
+| [apps.md](apps.md) | add an entry to the apps row |
+| [image.md](image.md) | build, flash and check the Pi 5 image |
+| [updates.md](updates.md) | understand A/B slots, signing and rollback, and install a bundle |
+| [boot.md](boot.md) | see what runs at boot, measure it, and read the crash evidence |
+| [remote.md](remote.md) | use or secure the phone remote |
+| [privacy.md](privacy.md) | see what the box sends over the network |
+| [testing.md](testing.md) | run the tests, write a layout test, make screenshots |
+| [development.md](development.md) | get started on the code |
+| [decisions.md](decisions.md) | see why the platform looks the way it does |
