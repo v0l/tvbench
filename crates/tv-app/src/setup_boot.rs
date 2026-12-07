@@ -1,13 +1,14 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use tv_core::registry::CredentialStore;
 use tv_core::setup::fakes::FakeNetwork;
-use tv_core::setup::runner::SaveFn;
-use tv_core::setup::{Network, Runner, ServerApi, store};
-use tv_providers::jellyfin_setup::JellyfinSetup;
+use tv_core::setup::machine::EditorFactory;
+use tv_core::setup::runner::Connectors;
+use tv_core::setup::{Network, Runner, store};
+use tv_core::sources::{Book, ConfigSpec, Editor};
 
 use crate::config::{FileCredentials, config_dir};
+use crate::view_sources::{connectors_of, specs_of};
 
 pub fn device_id() -> String {
     let id = std::fs::read_to_string("/etc/machine-id")
@@ -20,15 +21,21 @@ pub fn device_id() -> String {
     }
 }
 
-pub fn save_to(dir: PathBuf) -> SaveFn {
-    Arc::new(move |server, session| {
-        let creds = FileCredentials::open(dir.join("credentials.json"));
-        store::remember(&dir, server, session, &creds as &dyn CredentialStore)
-    })
+pub fn mark_to(dir: PathBuf) -> tv_core::setup::runner::MarkFn {
+    Arc::new(move || store::mark_done(&dir))
 }
 
-pub fn runner(net: Arc<dyn Network>, api: Arc<dyn ServerApi>, dir: PathBuf) -> Runner {
-    Runner::new(net, api, save_to(dir))
+pub fn runner(net: Arc<dyn Network>, connectors: Connectors, dir: PathBuf) -> Runner {
+    Runner::new(net, connectors, mark_to(dir))
+}
+
+pub fn book_at(dir: PathBuf) -> Book {
+    let creds = FileCredentials::open(dir.join("credentials.json"));
+    Book::on_disk(dir, Arc::new(creds))
+}
+
+pub fn factory(specs: Vec<ConfigSpec>, connectors: Connectors, dir: PathBuf) -> EditorFactory {
+    Arc::new(move || Editor::add(specs.clone(), connectors.clone(), book_at(dir.clone())))
 }
 
 struct LateWired {
@@ -58,22 +65,21 @@ fn late_wired(var: &str) -> Option<Arc<dyn Network>> {
     }))
 }
 
-pub fn production_runner() -> Runner {
-    let device = device_id();
-    let api = match std::env::var("TVBENCH_DISCOVERY_TARGET")
-        .ok()
-        .and_then(|t| t.parse().ok())
-    {
-        Some(target) => JellyfinSetup::with_broadcast(&device, target),
-        None => JellyfinSetup::new(&device),
-    };
+pub fn production_parts() -> (Runner, EditorFactory) {
+    let registry = crate::data::base_registry();
+    let specs = specs_of(&registry);
+    let connectors = connectors_of(&registry);
     let setup_net = std::env::var("TVBENCH_SETUP_NETWORK").unwrap_or_default();
     let net: Arc<dyn Network> = match setup_net.as_str() {
         "fake-wifi" => Arc::new(FakeNetwork::wireless("hunter2")),
         "fake-wired" => Arc::new(FakeNetwork::wired()),
         other => late_wired(other).unwrap_or_else(|| Arc::new(crate::setup_net::NmcliNetwork)),
     };
-    runner(net, Arc::new(api), config_dir())
+    let dir = config_dir();
+    (
+        runner(net, connectors.clone(), dir.clone()),
+        factory(specs, connectors, dir),
+    )
 }
 
 pub fn needed() -> bool {

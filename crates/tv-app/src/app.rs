@@ -130,7 +130,8 @@ impl App {
     pub fn from_config() -> App {
         if crate::setup_boot::needed() {
             let mut app = App::new();
-            app.begin_setup(crate::setup_boot::production_runner());
+            let (runner, factory) = crate::setup_boot::production_parts();
+            app.begin_setup(runner, factory);
             return app;
         }
         let (registry, failures) = crate::data::registry_from_config_dir();
@@ -146,9 +147,13 @@ impl App {
         app
     }
 
-    pub fn begin_setup(&mut self, runner: tv_core::setup::Runner) {
+    pub fn begin_setup(
+        &mut self,
+        runner: tv_core::setup::Runner,
+        factory: tv_core::setup::machine::EditorFactory,
+    ) {
         self.home_load = None;
-        self.setup = Some(Box::new(SetupView::new(runner)));
+        self.setup = Some(Box::new(SetupView::new(runner, factory)));
     }
 
     pub fn in_setup(&self) -> bool {
@@ -157,6 +162,16 @@ impl App {
 
     pub fn setup_screen(&self) -> Option<&tv_core::setup::Screen> {
         self.setup.as_ref().map(|s| &s.setup.screen)
+    }
+
+    pub fn setup_editor(&self) -> Option<&tv_core::sources::Editor> {
+        self.setup.as_ref().and_then(|s| s.setup.editor())
+    }
+
+    pub fn setup_submit(&mut self) {
+        if let Some(s) = &mut self.setup {
+            s.handle(tv_core::setup::Event::Submit);
+        }
     }
 
     fn finish_setup(&mut self) {

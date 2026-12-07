@@ -40,4 +40,5 @@ pub mod view_library;
 pub mod view_search;
 pub mod view_settings;
 pub mod view_setup;
+pub mod glyphs;
 pub mod view_sources;

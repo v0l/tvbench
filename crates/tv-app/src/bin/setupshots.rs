@@ -7,9 +7,8 @@ use tv_app::app::App;
 use tv_app::setup_boot;
 use tv_app::stage::Stage;
 use tv_core::focus::Key;
-use tv_core::setup::fakes::{FakeNetwork, FakeServer};
-use tv_core::setup::{Server, ServerApi};
-use tv_providers::jellyfin_setup::JellyfinSetup;
+use tv_core::setup::Network;
+use tv_core::setup::fakes::{FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs};
 use tv_render::Quality;
 use tv_render::image_out::write_png;
 
@@ -84,11 +83,6 @@ impl Rec {
         }
         Ok(())
     }
-
-    fn submit(&mut self) -> Result<()> {
-        self.press(&[Key::Down, Key::Down, Key::Down, Key::Down, Key::Down])?;
-        self.press(&[Key::Right, Key::Right, Key::Right, Key::Right, Key::Select])
-    }
 }
 
 fn is(app: &App, name: &str) -> bool {
@@ -97,135 +91,80 @@ fn is(app: &App, name: &str) -> bool {
         .unwrap_or(false)
 }
 
-fn fake_app(net: FakeNetwork, api: Arc<dyn ServerApi>, dir: PathBuf) -> App {
-    let runner = setup_boot::runner(Arc::new(net), api, dir);
-    let mut app = App::new();
-    app.begin_setup(runner);
-    app
+fn found() -> Vec<tv_core::sources::Found> {
+    vec![
+        fake_found("Living room server", "http://192.168.1.20:8096"),
+        fake_found("Garage media", "http://192.168.1.31:8096"),
+    ]
 }
 
-fn sample_servers() -> Vec<Server> {
-    vec![
-        FakeServer::sample(),
-        Server {
-            id: "b2".into(),
-            name: "Garage media".into(),
-            address: "http://192.168.1.31:8096".into(),
-        },
-    ]
+fn fake_app(net: FakeNetwork, jelly: FakeBackend, dir: PathBuf) -> App {
+    let net: Arc<dyn Network> = Arc::new(net);
+    let conns = fake_connectors(
+        Arc::new(jelly),
+        Arc::new(FakeBackend::new()),
+        Arc::new(FakeBackend::new()),
+    );
+    let runner = setup_boot::runner(net, conns.clone(), dir.clone());
+    let factory = setup_boot::factory(fake_specs(), conns, dir);
+    let mut app = App::new();
+    app.begin_setup(runner, factory);
+    app
 }
 
 fn wifi_flow(out: &Path, w: f32, h: f32, tag: &str, dir: &Path) -> Result<()> {
     let mut net = FakeNetwork::wireless("hunter2");
-    net.delay_ms = 4000;
-    let mut api = FakeServer::new(sample_servers());
-    api.delay_ms = 4000;
-    let mut r = Rec::new(w, h, fake_app(net, Arc::new(api), dir.join("wifi")))?;
+    net.delay_ms = 1500;
+    let jelly = FakeBackend {
+        delay_ms: 1500,
+        ..FakeBackend::new().with_found(found())
+    };
+    let mut r = Rec::new(w, h, fake_app(net, jelly, dir.join("wifi")))?;
     r.shot(out, tag, "wifi_scanning")?;
     r.until("wifi list", |a| is(a, "WifiList"))?;
     r.shot(out, tag, "wifi_list")?;
-    r.press(&[Key::Select])?;
-    r.shot(out, tag, "wifi_password_empty")?;
-    r.type_text("nope")?;
-    r.press(&[
-        Key::Down,
-        Key::Down,
-        Key::Down,
-        Key::Down,
-        Key::Down,
-        Key::Right,
-    ])?;
-    r.shot(out, tag, "wifi_password_typed")?;
-    r.press(&[Key::Right, Key::Right, Key::Right, Key::Select])?;
-    r.shot(out, tag, "wifi_connecting")?;
-    r.until("wifi failed", |a| is(a, "WifiFailed"))?;
-    r.shot(out, tag, "wifi_failed")?;
-    r.press(&[Key::Select])?;
-    r.type_text("hunter2")?;
-    r.submit()?;
-    r.until("discovering", |a| is(a, "Discovering"))?;
-    r.shot(out, tag, "discovering")?;
-    r.until("server list", |a| is(a, "ServerList"))?;
-    r.shot(out, tag, "server_list")?;
+    r.press(&[Key::Down, Key::Down, Key::Select])?;
+    r.until("grid", |a| is(a, "Sources"))?;
+    r.shot(out, tag, "sources_detecting")?;
+    r.until("detected", |a| {
+        a.setup_editor().is_some_and(|e| e.detected().len() == 2)
+    })?;
+    r.shot(out, tag, "sources_detected")?;
     Ok(())
 }
 
-fn manual_flow(out: &Path, w: f32, h: f32, tag: &str, dir: &Path) -> Result<()> {
-    let mut api = FakeServer::new(vec![]);
-    api.delay_ms = 300;
+fn grid_flow(out: &Path, w: f32, h: f32, tag: &str, dir: &Path) -> Result<()> {
     let mut r = Rec::new(
         w,
         h,
-        fake_app(FakeNetwork::wired(), Arc::new(api), dir.join("manual")),
+        fake_app(
+            FakeNetwork::wired(),
+            FakeBackend::new().with_found(found()),
+            dir.join("grid"),
+        ),
     )?;
-    r.until("no servers", |a| is(a, "NoServers"))?;
-    r.shot(out, tag, "no_servers")?;
-    r.press(&[Key::Down, Key::Select])?;
-    r.type_text("192.168.1.20")?;
-    r.shot(out, tag, "address_typed")?;
-    r.submit()?;
-    r.until("unreachable", |a| is(a, "ServerUnreachable"))?;
-    r.shot(out, tag, "server_unreachable")?;
-    Ok(())
-}
-
-fn real_flow(out: &Path, w: f32, h: f32, tag: &str, dir: &Path) -> Result<()> {
-    let url = std::env::var("TVBENCH_JELLYFIN_URL")?;
-    let user = std::env::var("TVBENCH_JELLYFIN_USER")?;
-    let pw = std::env::var("TVBENCH_JELLYFIN_PASSWORD")?;
-    let target = std::env::var("TVBENCH_DISCOVERY_TARGET")?.parse()?;
-    let config = dir.join("real");
-    let api = Arc::new(JellyfinSetup::with_broadcast("tvbench-shots", target));
-    let owner = api
-        .login(&url, &user, &pw)
-        .map_err(|e| anyhow::anyhow!("{e:?}"))?;
-    let mut r = Rec::new(w, h, fake_app(FakeNetwork::wired(), api, config.clone()))?;
-    r.until("quick connect code", |a| {
-        matches!(
-            a.setup_screen(),
-            Some(tv_core::setup::Screen::QuickConnect { code: Some(_), .. })
-        )
+    r.until("detected", |a| {
+        a.setup_editor().is_some_and(|e| e.detected().len() == 2)
+    })?;
+    r.shot(out, tag, "grid")?;
+    r.press(&[Key::Left, Key::Select])?;
+    r.until("code", |a| {
+        a.setup_editor().is_some_and(|e| {
+            matches!(
+                e.stage,
+                tv_core::sources::editor::Stage::QuickConnect { code: Some(_), .. }
+            )
+        })
     })?;
     r.shot(out, tag, "quick_connect")?;
-    let code = match r.app.setup_screen() {
-        Some(tv_core::setup::Screen::QuickConnect { code: Some(c), .. }) => c.clone(),
-        _ => unreachable!(),
-    };
-    ureq::post(&format!("{url}/QuickConnect/Authorize"))
-        .query("code", &code)
-        .header(
-            "Authorization",
-            &format!(
-                "MediaBrowser Client=\"shots\", Device=\"d\", DeviceId=\"approver\", Version=\"1\", Token=\"{}\"",
-                owner.token
-            ),
-        )
-        .send_empty()?;
-    r.until("done", |a| is(a, "Done"))?;
-    r.shot(out, tag, "done")?;
-    let toml = std::fs::read_to_string(config.join("providers.toml"))?;
-    anyhow::ensure!(!toml.contains(&owner.token), "token leaked into the toml");
-    println!("providers.toml:\n{toml}");
-    Ok(())
-}
-
-fn password_flow(out: &Path, w: f32, h: f32, tag: &str, dir: &Path) -> Result<()> {
-    let mut api = FakeServer::new(vec![FakeServer::sample()]);
-    api.quick_connect = false;
-    let mut r = Rec::new(
-        w,
-        h,
-        fake_app(FakeNetwork::wired(), Arc::new(api), dir.join("password")),
-    )?;
-    r.until("user name", |a| is(a, "UserName"))?;
-    r.shot(out, tag, "user_name_quick_connect_off")?;
-    r.type_text("ada")?;
-    r.submit()?;
-    r.type_text("wrong")?;
-    r.shot(out, tag, "password_masked")?;
-    r.submit()?;
-    r.until("failed", |a| is(a, "SignInFailed"))?;
-    r.shot(out, tag, "sign_in_failed")?;
+    r.until("added", |a| is(a, "AddAnother"))?;
+    r.shot(out, tag, "add_another")?;
+    r.press(&[Key::Select])?;
+    r.press(&[Key::Right, Key::Right, Key::Select])?;
+    r.shot(out, tag, "token_form")?;
+    r.press(&[Key::Select])?;
+    r.type_text("nas.local")?;
+    r.shot(out, tag, "address_typed")?;
     Ok(())
 }
 
@@ -248,11 +187,7 @@ fn main() -> Result<()> {
     for (w, h, tag) in sizes {
         let tag = tag.as_str();
         wifi_flow(&out, w, h, tag, &dir)?;
-        manual_flow(&out, w, h, tag, &dir)?;
-        password_flow(&out, w, h, tag, &dir)?;
-        if std::env::var("TVBENCH_JELLYFIN_URL").is_ok() {
-            real_flow(&out, w, h, tag, &dir)?;
-        }
+        grid_flow(&out, w, h, tag, &dir)?;
     }
     let _ = std::fs::remove_dir_all(dir);
     Ok(())

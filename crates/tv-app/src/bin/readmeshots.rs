@@ -148,23 +148,27 @@ fn browse(st: &mut Stage, out: &Path) -> Result<()> {
 }
 
 fn setup_shot(st: &mut Stage, out: &Path) -> Result<()> {
-    use tv_core::setup::fakes::{FakeNetwork, FakeServer};
+    use tv_core::setup::fakes::{FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs};
     let dir = std::env::temp_dir().join(format!("tvb-readme-{}", std::process::id()));
-    let api = FakeServer::new(vec![FakeServer::sample()]);
-    let runner =
-        tv_app::setup_boot::runner(Arc::new(FakeNetwork::wired()), Arc::new(api), dir.clone());
+    let conns = fake_connectors(
+        Arc::new(FakeBackend::new().with_found(vec![fake_found(
+            "Living room server",
+            "http://192.168.1.20:8096",
+        )])),
+        Arc::new(FakeBackend::new()),
+        Arc::new(FakeBackend::new()),
+    );
+    let runner = tv_app::setup_boot::runner(Arc::new(FakeNetwork::wired()), conns.clone(), dir.clone());
+    let factory = tv_app::setup_boot::factory(fake_specs(), conns, dir.clone());
     let mut app = App::new();
-    app.begin_setup(runner);
+    app.begin_setup(runner, factory);
     let start = std::time::Instant::now();
-    while !matches!(
-        app.setup_screen(),
-        Some(tv_core::setup::Screen::QuickConnect { code: Some(_), .. })
-    ) {
-        anyhow::ensure!(start.elapsed().as_secs() < 20, "no quick connect code");
+    while app.setup_editor().is_none_or(|e| e.detected().is_empty()) {
+        anyhow::ensure!(start.elapsed().as_secs() < 20, "no detected server");
         app.settle(0.05);
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
-    shot(st, &mut app, out, "setup_quick_connect")?;
+    shot(st, &mut app, out, "setup_sources")?;
     let _ = std::fs::remove_dir_all(dir);
     Ok(())
 }

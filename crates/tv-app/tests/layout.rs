@@ -214,25 +214,93 @@ fn screensaver_lays_out_at_every_window_shape() {
 #[test]
 fn setup_lays_out_at_every_window_shape() {
     use tv_app::setup_boot;
-    use tv_core::setup::fakes::{FakeNetwork, FakeServer};
+    use tv_core::setup::fakes::{FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs};
     let mut st = stage();
     for (w, h) in SIZES {
         let dir = std::env::temp_dir().join(format!("tvb-layout-setup-{}", std::process::id()));
-        let mut api = FakeServer::new(vec![FakeServer::sample()]);
-        api.quick_connect = true;
-        let runner = setup_boot::runner(Arc::new(FakeNetwork::wired()), Arc::new(api), dir.clone());
+        let jelly = FakeBackend::new().with_found(vec![
+            fake_found("Living room server with a rather long name indeed", "http://192.168.1.20:8096"),
+            fake_found("Garage", "http://192.168.1.31:8096"),
+            fake_found("Attic", "http://192.168.1.32:8096"),
+            fake_found("Cellar", "http://192.168.1.33:8096"),
+            fake_found("Shed", "http://192.168.1.34:8096"),
+        ]);
+        let conns = fake_connectors(
+            Arc::new(jelly),
+            Arc::new(FakeBackend::new()),
+            Arc::new(FakeBackend::new()),
+        );
+        let runner = setup_boot::runner(Arc::new(FakeNetwork::wired()), conns.clone(), dir.clone());
+        let factory = setup_boot::factory(fake_specs(), conns, dir.clone());
         let mut app = App::new();
-        app.begin_setup(runner);
+        app.begin_setup(runner, factory);
         let t = std::time::Instant::now();
-        while !matches!(
-            app.setup_screen(),
-            Some(tv_core::setup::Screen::QuickConnect { code: Some(_), .. })
-        ) && t.elapsed() < std::time::Duration::from_secs(20)
+        while app.setup_editor().is_none_or(|e| e.detected().len() < 5)
+            && t.elapsed() < std::time::Duration::from_secs(20)
         {
             app.step(1.0 / 60.0);
             std::thread::sleep(std::time::Duration::from_millis(3));
         }
+        check("setup grid", &mut app, &mut st, w, h, false);
+        for k in 0..9 {
+            app.press(Key::Down);
+            check(&format!("setup grid focus {k}"), &mut app, &mut st, w, h, false);
+        }
+        for _ in 0..9 {
+            app.press(Key::Up);
+        }
+        app.press(Key::Select);
         check("setup quick connect", &mut app, &mut st, w, h, false);
+        for _ in 0..30 {
+            app.step(1.0 / 60.0);
+            std::thread::sleep(std::time::Duration::from_millis(3));
+        }
+        app.press(Key::Back);
+        app.press(Key::Right);
+        app.press(Key::Right);
+        app.press(Key::Select);
+        check("setup form", &mut app, &mut st, w, h, false);
+        app.press(Key::Select);
+        check("setup keyboard", &mut app, &mut st, w, h, false);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[test]
+fn setup_add_another_and_skip_cards_lay_out_at_every_window_shape() {
+    use tv_app::setup_boot;
+    use tv_core::setup::fakes::{FakeBackend, FakeNetwork, fake_connectors, fake_specs};
+    let mut st = stage();
+    for (w, h) in SIZES {
+        let dir = std::env::temp_dir().join(format!("tvb-layout-setup2-{}", std::process::id()));
+        let conns = fake_connectors(
+            Arc::new(FakeBackend::new()),
+            Arc::new(FakeBackend::new()),
+            Arc::new(FakeBackend::new()),
+        );
+        let runner = setup_boot::runner(Arc::new(FakeNetwork::wired()), conns.clone(), dir.clone());
+        let factory = setup_boot::factory(fake_specs(), conns, dir.clone());
+        let mut app = App::new();
+        app.begin_setup(runner, factory);
+        let t = std::time::Instant::now();
+        while !matches!(app.setup_screen(), Some(tv_core::setup::Screen::Sources))
+            && t.elapsed() < std::time::Duration::from_secs(20)
+        {
+            app.step(1.0 / 60.0);
+            std::thread::sleep(std::time::Duration::from_millis(3));
+        }
+        for _ in 0..8 {
+            app.press(Key::Right);
+        }
+        check("setup skip card focused", &mut app, &mut st, w, h, false);
+        app.press(Key::Select);
+        let t = std::time::Instant::now();
+        while !matches!(app.setup_screen(), Some(tv_core::setup::Screen::Done { .. }))
+            && t.elapsed() < std::time::Duration::from_secs(20)
+        {
+            app.step(1.0 / 60.0);
+        }
+        check("setup done without sources", &mut app, &mut st, w, h, false);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

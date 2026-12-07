@@ -11,6 +11,7 @@ use crate::osk;
 use crate::pointer::Hits;
 use crate::stage::Stage;
 use crate::ui::{self, FocusAnim, INK, paper, txt};
+use crate::view_sources::SourceUi;
 
 const VISIBLE_ROWS: usize = 7;
 const ROW_PITCH: f32 = 104.0;
@@ -99,6 +100,7 @@ pub struct SetupView {
     traced_code: Option<String>,
     geo: Geo,
     hits: Hits,
+    source_ui: SourceUi,
 }
 
 fn step_of(screen: &Screen) -> usize {
@@ -109,13 +111,8 @@ fn step_of(screen: &Screen) -> usize {
         | Screen::WifiPassword { .. }
         | Screen::WifiConnecting { .. }
         | Screen::WifiFailed { .. } => 0,
-        Screen::Discovering
-        | Screen::ServerList { .. }
-        | Screen::NoServers { .. }
-        | Screen::Address { .. }
-        | Screen::Probing { .. }
-        | Screen::ServerUnreachable { .. } => 1,
-        _ => 2,
+        Screen::Sources | Screen::AddAnother { .. } => 1,
+        Screen::Done { .. } => 2,
     }
 }
 
@@ -180,116 +177,28 @@ fn describe(setup: &Setup) -> Copy {
             rows.push(Row::plain("Choose another network"));
             (format!("Could not join {ssid}"), reason.clone())
         }
-        Screen::Discovering => {
-            waiting = true;
+        Screen::Sources => (String::new(), String::new()),
+        Screen::AddAnother { .. } => {
+            rows.push(Row::plain("Add another source"));
+            rows.push(Row::plain("Finish setup"));
             (
-                "Looking for your Jellyfin server".to_string(),
-                "Asking the devices on your network. Nothing leaves your home.".to_string(),
+                "Source added".to_string(),
+                format!(
+                    "{} saved. Add another one, or finish and open Home.",
+                    match setup.added() {
+                        1 => "One source is".to_string(),
+                        n => format!("{n} sources are"),
+                    }
+                ),
             )
         }
-        Screen::ServerList { servers, .. } => {
-            for s in servers {
-                rows.push(Row {
-                    title: s.name.clone(),
-                    detail: Some(s.address.clone()),
-                    signal: None,
-                });
-            }
-            rows.push(Row::plain("Enter an address"));
-            rows.push(Row::plain("Search again"));
-            (
-                "Choose your server".to_string(),
-                "More than one Jellyfin server answered.".to_string(),
-            )
-        }
-        Screen::NoServers { .. } => {
-            rows.push(Row::plain("Search again"));
-            rows.push(Row::plain("Enter an address"));
-            if !setup.has_ethernet {
-                rows.push(Row::plain("Change wifi network"));
-            }
-            (
-                "No server found".to_string(),
-                "Check that your Jellyfin server is on and on this network, or type its address."
-                    .to_string(),
-            )
-        }
-        Screen::Address { notice, .. } => (
-            "Server address".to_string(),
-            notice.clone().unwrap_or_else(|| {
-                "Type the address of your Jellyfin server, like 192.168.1.20 or media.example.org."
-                    .to_string()
-            }),
-        ),
-        Screen::Probing { address } => {
-            waiting = true;
-            (
-                format!("Contacting {address}"),
-                "Waiting for the server to answer.".to_string(),
-            )
-        }
-        Screen::ServerUnreachable {
-            address, reason, ..
-        } => {
-            rows.push(Row::plain("Try again"));
-            rows.push(Row::plain("Enter another address"));
-            rows.push(Row::plain("Search again"));
-            (format!("Cannot reach {address}"), reason.clone())
-        }
-        Screen::SignInStarting { server } => {
-            waiting = true;
-            (
-                format!("Contacting {}", server.name),
-                "Getting a sign in code.".to_string(),
-            )
-        }
-        Screen::QuickConnect { server, code, .. } => {
-            rows.push(Row::plain("Use a user name and password"));
-            rows.push(Row::plain("Choose another server"));
-            (
-                format!("Sign in to {}", server.name),
-                if code.is_some() {
-                    "On your phone or computer, open Jellyfin, go to Quick Connect in your user settings and enter this code."
-                        .to_string()
-                } else {
-                    "That code ran out. Getting a new one.".to_string()
-                },
-            )
-        }
-        Screen::UserName { server, notice, .. } => (
-            format!("User name for {}", server.name),
-            notice
-                .clone()
-                .unwrap_or_else(|| "Type the name you use to sign in to Jellyfin.".to_string()),
-        ),
-        Screen::Password { user, .. } => (
-            format!("Password for {user}"),
-            "Type your Jellyfin password. The box keeps a sign in token, not the password."
-                .to_string(),
-        ),
-        Screen::SigningIn { server } => {
-            waiting = true;
-            (
-                format!("Signing in to {}", server.name),
-                "One moment.".to_string(),
-            )
-        }
-        Screen::SignInFailed { reason, .. } => {
-            rows.push(Row::plain("Enter user name and password"));
-            rows.push(Row::plain("Get a new Quick Connect code"));
-            rows.push(Row::plain("Choose another server"));
-            ("Sign in did not work".to_string(), reason.clone())
-        }
-        Screen::Saving { .. } => {
-            waiting = true;
-            (
-                "Saving your sign in".to_string(),
-                "Keeping the server and your sign in token on this box.".to_string(),
-            )
-        }
-        Screen::Done { server } => (
+        Screen::Done { added } => (
             "You are all set".to_string(),
-            format!("Opening {}.", server.name),
+            if *added == 0 {
+                "Opening Home. Add a source any time in Settings.".to_string()
+            } else {
+                "Opening Home.".to_string()
+            },
         ),
     };
     Copy {
@@ -301,8 +210,8 @@ fn describe(setup: &Setup) -> Copy {
 }
 
 impl SetupView {
-    pub fn new(runner: Runner) -> SetupView {
-        let mut setup = Setup::new();
+    pub fn new(runner: Runner, factory: tv_core::setup::machine::EditorFactory) -> SetupView {
+        let mut setup = Setup::new(factory);
         let effects = setup.handle(Event::Boot {
             has_ethernet: runner.has_ethernet(),
         });
@@ -325,6 +234,11 @@ impl SetupView {
             traced_code: None,
             geo: Geo::new(&Layout::design()),
             hits: Hits::default(),
+            source_ui: {
+                let mut u = SourceUi::new();
+                u.heading = "";
+                u
+            },
         }
     }
 
@@ -333,7 +247,11 @@ impl SetupView {
     }
 
     pub fn hits(&self) -> &Hits {
-        &self.hits
+        if matches!(self.setup.screen, Screen::Sources) {
+            self.source_ui.hits()
+        } else {
+            &self.hits
+        }
     }
 
     pub fn field(&self) -> Option<&tv_core::text_field::TextField> {
@@ -405,13 +323,23 @@ impl SetupView {
         self.feed(Event::Tick(dt_clock));
         self.t += dt;
         if std::env::var("TVBENCH_TRACE").is_ok()
-            && let Screen::QuickConnect { code: Some(c), .. } = &self.setup.screen
+            && let Some(tv_core::sources::editor::Stage::QuickConnect { code: Some(c), .. }) =
+                self.setup.editor().map(|e| &e.stage)
             && self.traced_code.as_deref() != Some(c.as_str())
         {
             eprintln!("quick connect code {c}");
             self.traced_code = Some(c.clone());
         }
         self.appear.step(dt);
+        if matches!(self.setup.screen, Screen::Sources) {
+            let cols = crate::view_sources::pick_columns(&env.layout);
+            if let Some(ed) = self.setup.editor_mut() {
+                ed.set_pick_columns(cols);
+            }
+            if let Some(ed) = self.setup.editor() {
+                self.source_ui.step(ed, dt, env);
+            }
+        }
         if self.setup.finished {
             self.done_age += dt;
         }
@@ -470,6 +398,13 @@ impl SetupView {
             Color::hex(0x3b4f8a).alpha(0.0),
         );
         p.snapshot_backdrop();
+        if matches!(self.setup.screen, Screen::Sources)
+            && let Some(ed) = self.setup.editor()
+        {
+            self.source_ui.paint(ed, st, p, env);
+            self.paint_header(st, p, &lay);
+            return;
+        }
         self.paint_header(st, p, &lay);
         let copy = describe(&self.setup);
         self.hits.begin();
@@ -487,7 +422,7 @@ impl SetupView {
 
     fn paint_header(&self, st: &mut Stage, p: &mut Painter, lay: &Layout) {
         p.text(96.0, 58.0, "tvbench", TextStyle::new(38.0, 700, txt(1.0)));
-        let labels = ["Network", "Server", "Sign in"];
+        let labels = ["Network", "Sources", "Done"];
         let current = step_of(&self.setup.screen);
         let style = |c: Color, w: u16| TextStyle::new(28.0, w, c);
         let mut widths = Vec::new();
@@ -560,7 +495,6 @@ impl SetupView {
 
     fn paint_page(&mut self, st: &mut Stage, p: &mut Painter, copy: &Copy, reduced: bool) {
         let g = self.geo;
-        let is_code = matches!(self.setup.screen, Screen::QuickConnect { .. });
         let title_w = if g.stacked { g.col_w } else { 820.0 };
         let end = self.title_block(st, p, copy, 200.0 + g.dy, title_w);
         let mut flow = end + 56.0;
@@ -568,12 +502,7 @@ impl SetupView {
             self.paint_waiting(p, flow, reduced);
             flow += 70.0;
         }
-        let mut menu_top = if g.stacked { flow } else { 190.0 + g.dy };
-        if is_code {
-            let top = if g.stacked { flow } else { 190.0 + g.dy };
-            self.paint_code(p, top, reduced);
-            menu_top = if g.stacked { top + 400.0 } else { 600.0 + g.dy };
-        }
+        let menu_top = if g.stacked { flow } else { 190.0 + g.dy };
         if matches!(self.setup.screen, Screen::Done { .. }) {
             let top = if g.stacked { flow } else { 330.0 + g.dy };
             self.paint_done(p, top);
@@ -619,57 +548,6 @@ impl SetupView {
         };
         dots(p, (ring.x + 58.0, ring.y + 112.0), corner, 8);
         dots(p, corner, (ring.x + 166.0, ring.y + 70.0), 14);
-    }
-
-    fn paint_code(&self, p: &mut Painter, top: f32, reduced: bool) {
-        let g = self.geo;
-        let panel = Rect::new(g.panel_x(g.x), top, g.panel_w(), 360.0);
-        ui::glass(p, panel, 44.0, 0.25);
-        let code = match &self.setup.screen {
-            Screen::QuickConnect { code: Some(c), .. } => c.clone(),
-            _ => String::new(),
-        };
-        if code.is_empty() {
-            ui::message(
-                p,
-                panel.x + 56.0,
-                panel.y + 130.0,
-                "Getting a new code",
-                "One moment.",
-            );
-            return;
-        }
-        let n = code.chars().count() as f32;
-        let tw = 104.0;
-        let gap = 14.0;
-        let total = n * tw + (n - 1.0) * gap;
-        let x0 = panel.x + (panel.w - total) * 0.5;
-        for (i, ch) in code.chars().enumerate() {
-            let tile = Rect::new(x0 + i as f32 * (tw + gap), panel.y + 56.0, tw, 176.0);
-            p.fill(tile, 28.0, paper(0.96));
-            p.text(
-                tile.x,
-                tile.y + (176.0 - 112.0 * 1.25) * 0.5,
-                &ch.to_string(),
-                TextStyle::new(112.0, 700, INK)
-                    .width(tw)
-                    .align(TextAlign::Center),
-            );
-        }
-        let pulse = if reduced {
-            0.8
-        } else {
-            0.55 + 0.45 * (self.t * 3.0).sin().abs()
-        };
-        let dot = Rect::new(panel.x + 56.0, panel.y + 276.0, 20.0, 20.0);
-        p.glow(dot, 10.0, 20.0, Color::hex(0x6fd3a5).alpha(0.5 * pulse));
-        p.fill(dot, 10.0, Color::hex(0x6fd3a5).alpha(pulse));
-        p.text(
-            panel.x + 96.0,
-            panel.y + 268.0,
-            "Waiting for you to approve it",
-            TextStyle::new(30.0, 500, txt(0.85)).width(640.0).lines(1),
-        );
     }
 
     fn paint_menu(&mut self, p: &mut Painter, rows: &[Row], top: f32, reduced: bool) {

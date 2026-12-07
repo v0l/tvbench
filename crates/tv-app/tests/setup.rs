@@ -4,9 +4,10 @@ use std::time::{Duration, Instant};
 use tv_app::app::App;
 use tv_app::setup_boot;
 use tv_core::focus::Key;
-use tv_core::setup::fakes::{FakeNetwork, FakeServer};
-use tv_core::setup::{Network, Screen, ServerApi, store};
-use tv_providers::jellyfin_setup::JellyfinSetup;
+use tv_core::setup::fakes::{
+    FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs,
+};
+use tv_core::setup::{Network, Screen, store};
 
 fn temp(name: &str) -> std::path::PathBuf {
     let d = std::env::temp_dir().join(format!("tvb-appsetup-{name}-{}", std::process::id()));
@@ -26,28 +27,49 @@ fn wait(app: &mut App, what: &str, f: impl Fn(&App) -> bool) {
     }
 }
 
-fn env(n: &str) -> Option<String> {
-    std::env::var(n).ok().filter(|v| !v.is_empty())
+fn app_with(net: Arc<dyn Network>, jelly: FakeBackend, dir: &std::path::Path) -> App {
+    let conns = fake_connectors(
+        Arc::new(jelly),
+        Arc::new(FakeBackend::new()),
+        Arc::new(FakeBackend::new()),
+    );
+    let runner = setup_boot::runner(net, conns.clone(), dir.to_path_buf());
+    let factory = setup_boot::factory(fake_specs(), conns, dir.to_path_buf());
+    let mut app = App::new();
+    app.begin_setup(runner, factory);
+    app
+}
+
+fn found_jelly() -> FakeBackend {
+    FakeBackend::new().with_found(vec![fake_found("Living room", "http://192.168.1.20:8096")])
+}
+
+fn on_grid(a: &App) -> bool {
+    matches!(a.setup_screen(), Some(Screen::Sources))
+}
+
+fn detected(a: &App) -> usize {
+    a.setup_editor().map(|e| e.detected().len()).unwrap_or(0)
 }
 
 #[test]
-fn setup_with_fakes_ends_on_home_and_a_later_boot_skips_setup() {
-    let dir = temp("fakes");
-    let api = Arc::new(FakeServer::new(vec![FakeServer::sample()]));
-    let runner = setup_boot::runner(Arc::new(FakeNetwork::wired()), api, dir.clone());
-    let mut app = App::new();
-    app.begin_setup(runner);
-    assert!(app.in_setup());
-    wait(&mut app, "code", |a| {
-        matches!(
-            a.setup_screen(),
-            Some(Screen::QuickConnect { code: Some(_), .. })
-        )
+fn a_detected_server_connects_by_quick_connect_and_a_later_boot_skips_setup() {
+    let dir = temp("detected");
+    let mut app = app_with(Arc::new(FakeNetwork::wired()), found_jelly(), &dir);
+    wait(&mut app, "detected row", |a| on_grid(a) && detected(a) == 1);
+    assert_eq!(app.setup_selected(), Some(1));
+    app.press(Key::Left);
+    app.press(Key::Select);
+    wait(&mut app, "add another", |a| {
+        matches!(a.setup_screen(), Some(Screen::AddAnother { .. }))
     });
+    app.press(Key::Down);
+    app.press(Key::Select);
     wait(&mut app, "home", |a| !a.in_setup());
     assert_eq!(app.screen_name(), "home");
     assert!(store::is_configured(&dir));
     let toml = std::fs::read_to_string(dir.join("providers.toml")).unwrap();
+    assert!(toml.contains("fakejelly") && toml.contains("192.168.1.20"));
     assert!(!toml.contains("token-1"));
     let creds = std::fs::read_to_string(dir.join("credentials.json")).unwrap();
     assert!(creds.contains("token-1"));
@@ -55,7 +77,45 @@ fn setup_with_fakes_ends_on_home_and_a_later_boot_skips_setup() {
 }
 
 #[test]
-fn a_cable_whose_carrier_arrives_after_the_first_frame_ends_in_discovery() {
+fn skip_for_now_lands_on_home_with_no_sources_and_setup_does_not_return() {
+    let dir = temp("skip");
+    let mut app = app_with(Arc::new(FakeNetwork::wired()), FakeBackend::new(), &dir);
+    wait(&mut app, "grid", on_grid);
+    for _ in 0..8 {
+        app.press(Key::Right);
+    }
+    app.press(Key::Select);
+    wait(&mut app, "home", |a| !a.in_setup());
+    assert_eq!(app.screen_name(), "home");
+    assert!(!dir.join("providers.toml").exists());
+    wait(&mut app, "marker", |_| dir.join(store::MARKER).exists());
+    assert!(store::is_configured(&dir));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn the_grid_is_usable_while_detection_is_still_running() {
+    let dir = temp("slow");
+    let jelly = FakeBackend {
+        delay_ms: 600,
+        ..found_jelly()
+    };
+    let mut app = app_with(Arc::new(FakeNetwork::wired()), jelly, &dir);
+    wait(&mut app, "grid", on_grid);
+    assert_eq!(detected(&app), 0);
+    app.press(Key::Right);
+    let before = app.setup_selected();
+    wait(&mut app, "late result", |a| detected(a) == 1);
+    assert_eq!(
+        app.setup_selected(),
+        before.map(|b| b + 1),
+        "the focus follows its card, not its index"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_cable_that_arrives_late_still_reaches_the_grid() {
     struct DirNet(std::path::PathBuf, FakeNetwork);
     impl Network for DirNet {
         fn has_ethernet(&self) -> bool {
@@ -73,25 +133,16 @@ fn a_cable_whose_carrier_arrives_after_the_first_frame_ends_in_discovery() {
     std::fs::create_dir_all(sys.join("end0")).unwrap();
     std::fs::write(sys.join("end0/carrier"), "0\n").unwrap();
     let net = Arc::new(DirNet(sys.clone(), FakeNetwork::wireless("pw")));
-    let api = Arc::new(FakeServer::new(vec![FakeServer::sample()]));
-    let runner = setup_boot::runner(net, api, dir.join("cfg"));
-    let mut app = App::new();
-    app.begin_setup(runner);
+    let mut app = app_with(net, FakeBackend::new(), &dir.join("cfg"));
     for _ in 0..4 {
         app.step(1.0);
         std::thread::sleep(Duration::from_millis(20));
     }
-    assert!(!matches!(
-        app.setup_screen(),
-        Some(Screen::Discovering | Screen::QuickConnect { .. })
-    ));
+    assert!(!on_grid(&app));
     std::fs::write(sys.join("end0/carrier"), "1\n").unwrap();
     let start = Instant::now();
-    while !matches!(
-        app.setup_screen(),
-        Some(Screen::QuickConnect { code: Some(_), .. })
-    ) {
-        assert!(start.elapsed() < Duration::from_secs(20), "no discovery");
+    while !on_grid(&app) {
+        assert!(start.elapsed() < Duration::from_secs(20), "no grid");
         app.step(1.0);
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -101,113 +152,23 @@ fn a_cable_whose_carrier_arrives_after_the_first_frame_ends_in_discovery() {
 #[test]
 fn remote_keys_alone_drive_the_user_and_password_path() {
     let dir = temp("keys");
-    let mut fake = FakeServer::new(vec![FakeServer::sample()]);
-    fake.quick_connect = false;
-    let runner = setup_boot::runner(Arc::new(FakeNetwork::wired()), Arc::new(fake), dir.clone());
-    let mut app = App::new();
-    app.begin_setup(runner);
+    let jelly = FakeBackend {
+        quick_connect: false,
+        ..found_jelly()
+    };
+    let mut app = app_with(Arc::new(FakeNetwork::wired()), jelly, &dir);
+    wait(&mut app, "detected row", |a| on_grid(a) && detected(a) == 1);
+    app.press(Key::Left);
+    app.press(Key::Select);
     wait(&mut app, "user name", |a| {
-        matches!(a.setup_screen(), Some(Screen::UserName { .. }))
+        a.setup_editor().is_some_and(|e| e.keyboard().is_some())
     });
     app.type_text("ada");
-    for _ in 0..5 {
-        app.press(Key::Down);
-    }
-    for _ in 0..4 {
-        app.press(Key::Right);
-    }
-    app.press(Key::Select);
-    assert!(matches!(app.setup_screen(), Some(Screen::Password { .. })));
+    app.setup_submit();
     app.type_text("pw");
-    for _ in 0..5 {
-        app.press(Key::Down);
-    }
-    for _ in 0..4 {
-        app.press(Key::Right);
-    }
-    app.press(Key::Select);
-    wait(&mut app, "home", |a| !a.in_setup());
-    let _ = std::fs::remove_dir_all(dir);
-}
-
-#[test]
-fn quick_connect_against_a_real_jellyfin_saves_the_server_and_token() {
-    let (Some(url), Some(user), Some(pw)) = (
-        env("TVBENCH_JELLYFIN_URL"),
-        env("TVBENCH_JELLYFIN_USER"),
-        env("TVBENCH_JELLYFIN_PASSWORD"),
-    ) else {
-        eprintln!("skipped: no Jellyfin test server configured");
-        return;
-    };
-    let dead = "127.0.0.1:9".parse().unwrap();
-    let api = Arc::new(JellyfinSetup::with_broadcast(
-        "tvbench-test-app-setup",
-        dead,
-    ));
-    let owner = api.login(&url, &user, &pw).unwrap();
-    let dir = temp("real");
-    let runner = setup_boot::runner(Arc::new(FakeNetwork::wired()), api, dir.clone());
-    let mut app = App::new();
-    app.begin_setup(runner);
-    wait(&mut app, "no server found", |a| {
-        matches!(a.setup_screen(), Some(Screen::NoServers { .. }))
+    app.setup_submit();
+    wait(&mut app, "added", |a| {
+        matches!(a.setup_screen(), Some(Screen::AddAnother { .. }))
     });
-    app.press(Key::Down);
-    app.press(Key::Select);
-    app.type_text(&url.replace("http://", ""));
-    for _ in 0..5 {
-        app.press(Key::Down);
-    }
-    for _ in 0..4 {
-        app.press(Key::Right);
-    }
-    app.press(Key::Select);
-    wait(&mut app, "code", |a| {
-        matches!(
-            a.setup_screen(),
-            Some(Screen::QuickConnect { code: Some(_), .. })
-        )
-    });
-    let Some(Screen::QuickConnect {
-        code: Some(code), ..
-    }) = app.setup_screen()
-    else {
-        unreachable!()
-    };
-    let code = code.clone();
-    ureq::post(&format!("{url}/QuickConnect/Authorize"))
-        .query("code", &code)
-        .header(
-            "Authorization",
-            &format!(
-                "MediaBrowser Client=\"t\", Device=\"t\", DeviceId=\"approver\", Version=\"1\", Token=\"{}\"",
-                owner.token
-            ),
-        )
-        .send_empty()
-        .unwrap();
-    wait(&mut app, "done", |a| {
-        matches!(a.setup_screen(), Some(Screen::Done { .. })) || !a.in_setup()
-    });
-    let toml = std::fs::read_to_string(dir.join("providers.toml")).unwrap();
-    assert!(toml.contains(&url));
-    assert!(!toml.contains(&owner.token));
-    let creds = std::fs::read_to_string(dir.join("credentials.json")).unwrap();
-    let creds: std::collections::HashMap<String, String> = serde_json::from_str(&creds).unwrap();
-    let (user_id, token) = creds["jellyfin"].split_once(':').unwrap();
-    assert_eq!(user_id, owner.user_id);
-    assert!(!token.is_empty());
-    assert_ne!(token, owner.token);
-    let provider = tv_providers::jellyfin::Jellyfin::new("jf", "t", &url, "tvbench-test-saved")
-        .with_token(token, user_id);
-    assert!(
-        pollster::block_on(
-            tv_core::provider::Provider::browse(&provider)
-                .unwrap()
-                .sections(&tv_core::provider::Ctx::default())
-        )
-        .is_ok()
-    );
     let _ = std::fs::remove_dir_all(dir);
 }

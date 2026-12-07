@@ -4,9 +4,8 @@ use tv_core::focus::{Focus, Key, Nav};
 use tv_core::geom::{Color, Rect};
 use tv_core::motion::{Spring, Tween, curve, spring_cfg, time};
 use tv_core::registry::Registry;
-use tv_core::setup::ApiError;
 use tv_core::sources::editor::{
-    Editor, Effect, Event, Mode, Outcome, Reply, Stage, Task, TestState, run_task,
+    Editor, Effect, Event, Mode, Outcome, Reply, Stage, TestState, run_effect,
 };
 use tv_core::sources::{Book, ConfigSpec};
 use tv_render::{Painter, TextAlign, TextStyle};
@@ -37,15 +36,20 @@ pub struct SourceFlow {
     pub editor: Editor,
     tx: Sender<(u64, Reply)>,
     rx: Receiver<(u64, Reply)>,
+    ui: SourceUi,
+}
+
+pub struct SourceUi {
     appear: Tween,
     sel: Spring,
     scroll: Spring,
     keys: ui::FocusAnim,
-    last_stage: std::mem::Discriminant<Stage>,
+    last_stage: Option<std::mem::Discriminant<Stage>>,
     last_key_focus: Option<(usize, usize)>,
     t: f32,
     hits: Hits,
     visible: usize,
+    pub heading: &'static str,
 }
 
 pub fn specs_of(registry: &Registry) -> Vec<ConfigSpec> {
@@ -67,33 +71,55 @@ pub fn connectors_of(
         .collect()
 }
 
-impl SourceFlow {
-    pub fn new(editor: Editor) -> SourceFlow {
-        let (tx, rx) = channel();
+impl SourceUi {
+    pub fn new() -> SourceUi {
         let mut appear = Tween::new(0.0);
         appear.retarget(1.0, time::SCREEN, curve::SCREEN);
-        SourceFlow {
-            last_stage: std::mem::discriminant(&editor.stage),
-            editor,
-            tx,
-            rx,
+        SourceUi {
             appear,
             sel: Spring::new(0.0, spring_cfg::FOCUS_SCALE),
             scroll: Spring::new(0.0, spring_cfg::CARD_LIFT),
             keys: ui::FocusAnim::new(),
+            last_stage: None,
             last_key_focus: None,
             t: 0.0,
             hits: Hits::default(),
             visible: 6,
+            heading: "Sources",
+        }
+    }
+
+    pub fn hits(&self) -> &Hits {
+        &self.hits
+    }
+}
+
+impl Default for SourceUi {
+    fn default() -> Self {
+        SourceUi::new()
+    }
+}
+
+impl SourceFlow {
+    pub fn new(editor: Editor) -> SourceFlow {
+        let (tx, rx) = channel();
+        SourceFlow {
+            editor,
+            tx,
+            rx,
+            ui: SourceUi::new(),
         }
     }
 
     pub fn add(registry: &Registry, book: Book) -> SourceFlow {
-        SourceFlow::new(Editor::add(
+        let mut flow = SourceFlow::new(Editor::add(
             specs_of(registry),
             connectors_of(registry),
             book,
-        ))
+        ));
+        let fx = flow.editor.detect();
+        flow.run(fx);
+        flow
     }
 
     pub fn edit(
@@ -113,7 +139,7 @@ impl SourceFlow {
     }
 
     pub fn hits(&self) -> &Hits {
-        &self.hits
+        &self.ui.hits
     }
 
     pub fn finished(&self) -> Option<Outcome> {
@@ -158,33 +184,11 @@ impl SourceFlow {
     fn run(&self, effects: Vec<Effect>) {
         for e in effects {
             let tx = self.tx.clone();
-            match self.editor.connector() {
-                Some(c) => {
-                    std::thread::spawn(move || {
-                        let reply = run_task(&*c, &e);
-                        let _ = tx.send((e.id, reply));
-                    });
-                }
-                None => {
-                    let no = "This kind of source has nothing to run here".to_string();
-                    let reply = match e.task {
-                        Task::Test => Reply::Tested(Err(no)),
-                        Task::Discover => Reply::Discovered(Err(no)),
-                        Task::SignIn { .. } | Task::QuickConnectFinish { .. } => {
-                            Reply::SignedIn(Err(ApiError::Rejected(no)))
-                        }
-                        Task::QuickConnectStart => {
-                            Reply::QuickConnectStarted(Err(ApiError::Rejected(no)))
-                        }
-                        Task::QuickConnectPoll { .. } => {
-                            Reply::QuickConnectPolled(Err(ApiError::Rejected(no)))
-                        }
-                        Task::Libraries => Reply::Libraries(Ok(Vec::new())),
-                        Task::Action { .. } => Reply::Acted(Err(no)),
-                    };
-                    let _ = tx.send((e.id, reply));
-                }
-            }
+            let connectors = self.editor.connectors();
+            std::thread::spawn(move || {
+                let reply = run_effect(&connectors, &e);
+                let _ = tx.send((e.id, reply));
+            });
         }
     }
 
@@ -194,11 +198,34 @@ impl SourceFlow {
             self.handle(Event::Reply { id, reply });
         }
         self.handle(Event::Tick(dt));
+        self.ui.step(&self.editor, dt, env);
+    }
+
+    pub fn paint(&mut self, st: &mut Canvas, p: &mut Painter, env: &Env) {
+        self.editor.set_pick_columns(pick_columns(&env.layout));
+        self.ui.paint(&self.editor, st, p, env);
+    }
+}
+
+pub const CARD_W: f32 = 400.0;
+pub const CARD_H: f32 = 176.0;
+pub const CARD_GAP: f32 = 24.0;
+
+pub fn pick_columns(lay: &crate::layout::Layout) -> usize {
+    let w = lay.col_w().min(1700.0);
+    (((w + CARD_GAP) / (CARD_W + CARD_GAP)).floor() as usize).clamp(1, 4)
+}
+
+impl SourceUi {
+    pub fn step(&mut self, ed: &Editor, dt: f32, env: &Env) {
+        if self.last_stage.is_none() {
+            self.last_stage = Some(std::mem::discriminant(&ed.stage));
+        }
         self.t += dt;
         self.appear.step(dt);
-        let kind = std::mem::discriminant(&self.editor.stage);
-        if kind != self.last_stage {
-            self.last_stage = kind;
+        let kind = std::mem::discriminant(&ed.stage);
+        if self.last_stage != Some(kind) {
+            self.last_stage = Some(kind);
             self.appear.snap(0.0);
             self.appear.retarget(
                 1.0,
@@ -209,13 +236,13 @@ impl SourceFlow {
                 },
                 curve::SCREEN,
             );
-            let s = self.editor.selected() as f32;
+            let s = ed.selected() as f32;
             self.sel.snap(s);
             self.scroll.snap(0.0);
             self.keys = ui::FocusAnim::new();
             self.last_key_focus = None;
         }
-        if let Some(kb) = self.editor.keyboard() {
+        if let Some(kb) = ed.keyboard() {
             let f = kb.focus();
             if self.last_key_focus != Some(f) {
                 self.keys.moved_to(Focus { row: f.0, col: f.1 });
@@ -223,7 +250,7 @@ impl SourceFlow {
                 self.last_key_focus = Some(f);
             }
         }
-        let selected = self.editor.selected();
+        let selected = ed.selected();
         self.sel.set_target(selected as f32);
         let visible = self.visible.max(1);
         let max_first = selected.saturating_sub(visible - 1);
@@ -240,8 +267,7 @@ impl SourceFlow {
         self.keys.step(dt, env.settings.reduced);
     }
 
-    fn title(&self) -> (String, String) {
-        let ed = &self.editor;
+    fn title(&self, ed: &Editor) -> (String, String) {
         let spec_title = ed.spec.as_ref().map(|s| s.title).unwrap_or("source");
         match &ed.stage {
             Stage::Pick { .. } => (
@@ -301,8 +327,7 @@ impl SourceFlow {
         }
     }
 
-    fn rows(&self) -> Vec<ListRow> {
-        let ed = &self.editor;
+    fn rows(&self, ed: &Editor) -> Vec<ListRow> {
         match &ed.stage {
             Stage::Pick { .. } => ed
                 .types()
@@ -363,8 +388,7 @@ impl SourceFlow {
         }
     }
 
-    fn status_lines(&self) -> Vec<(String, bool)> {
-        let ed = &self.editor;
+    fn status_lines(&self, ed: &Editor) -> Vec<(String, bool)> {
         let mut out = Vec::new();
         if !matches!(ed.stage, Stage::Form { .. }) {
             return out;
@@ -388,7 +412,7 @@ impl SourceFlow {
         out
     }
 
-    pub fn paint(&mut self, st: &mut Canvas, p: &mut Painter, env: &Env) {
+    pub fn paint(&mut self, ed: &Editor, st: &mut Canvas, p: &mut Painter, env: &Env) {
         let lay = env.layout;
         p.gradient(lay.full, 0.0, INK, Color::hex(0x161f33), 160.0);
         p.radial(
@@ -408,24 +432,221 @@ impl SourceFlow {
         let e = self.appear.value();
         p.push_alpha(e);
         p.push_translate(0.0, (1.0 - e) * 36.0);
-        p.text(
-            lay.col_x(),
-            58.0,
-            "Sources",
-            TextStyle::new(38.0, 700, txt(0.7)),
-        );
-        ui::clock(p, &st.wall, &lay);
-        if self.editor.keyboard().is_some() {
-            self.paint_keyboard(st, p, env);
+        if !self.heading.is_empty() {
+            p.text(
+                lay.col_x(),
+                58.0,
+                self.heading,
+                TextStyle::new(38.0, 700, txt(0.7)),
+            );
+            ui::clock(p, &st.wall, &lay);
+        }
+        if ed.keyboard().is_some() {
+            self.paint_keyboard(ed, st, p, env);
+        } else if ed.is_picking() {
+            self.paint_pick(ed, p, env);
         } else {
-            self.paint_list(st, p, env);
+            self.paint_list(ed, st, p, env);
         }
         p.pop_transform();
         p.pop_alpha();
     }
 
-    fn paint_heading(&self, p: &mut Painter, x: f32, w: f32, dy: f32) {
-        let (title, sub) = self.title();
+    fn paint_pick(&mut self, ed: &Editor, p: &mut Painter, env: &Env) {
+        let lay = env.layout;
+        let dy = lay.vshift();
+        let x = lay.col_x();
+        let w = lay.col_w().min(1700.0);
+        self.paint_heading(ed, p, x, w, dy);
+        let cols = ed.pick_columns();
+        let items = ed.pick_items();
+        let detected = ed.detected().len();
+        let selected = ed.selected();
+        let top = 262.0 + dy;
+        let bottom = lay.h - 60.0;
+        let label_h = 56.0;
+        let row_h = CARD_H + CARD_GAP;
+        let det_rows = detected.div_ceil(cols);
+        let type_rows = (items.len() - detected).div_ceil(cols);
+        let det_block = if detected > 0 {
+            label_h + det_rows as f32 * row_h
+        } else if ed.is_detecting() {
+            label_h
+        } else {
+            0.0
+        };
+        let place = |i: usize| -> Rect {
+            if i < detected {
+                Rect::new(
+                    x + (i % cols) as f32 * (CARD_W + CARD_GAP),
+                    top + label_h + (i / cols) as f32 * row_h,
+                    CARD_W,
+                    CARD_H,
+                )
+            } else {
+                let k = i - detected;
+                Rect::new(
+                    x + (k % cols) as f32 * (CARD_W + CARD_GAP),
+                    top + det_block + label_h + (k / cols) as f32 * row_h,
+                    CARD_W,
+                    CARD_H,
+                )
+            }
+        };
+        let total_bottom = top + det_block + label_h + type_rows as f32 * row_h;
+        let sel_rect = place(selected.min(items.len().saturating_sub(1)));
+        let shift = if sel_rect.bottom() > bottom {
+            (sel_rect.bottom() - bottom).min((total_bottom - bottom).max(0.0))
+        } else {
+            0.0
+        };
+        let view = Rect::new(0.0, top - 8.0, lay.w, bottom - top + 8.0);
+        p.push_clip(view);
+        if detected > 0 || ed.is_detecting() {
+            let ly = top - shift;
+            let label = if detected > 0 {
+                "Found on your network"
+            } else {
+                "Looking on your network"
+            };
+            p.text(
+                x,
+                ly,
+                label,
+                TextStyle::new(30.0, 700, txt(0.8)).width(w - 120.0).lines(1),
+            );
+            if ed.is_detecting() {
+                let bar = Rect::new(x + w - 100.0, ly + 14.0, 100.0, 8.0);
+                p.fill(bar, 4.0, paper(0.12));
+                let sweep = if env.settings.reduced {
+                    0.4
+                } else {
+                    (self.t * 0.8).rem_euclid(1.0)
+                };
+                p.push_clip(bar);
+                p.fill(
+                    Rect::new(bar.x - 40.0 + (bar.w + 40.0) * sweep, bar.y, 40.0, bar.h),
+                    4.0,
+                    paper(0.85),
+                );
+                p.pop_clip();
+            }
+        }
+        let ty = top + det_block - shift;
+        p.text(
+            x,
+            ty,
+            if detected > 0 || ed.is_detecting() {
+                "Or pick a kind of source"
+            } else {
+                "Pick a kind of source"
+            },
+            TextStyle::new(30.0, 700, txt(0.8)).width(w).lines(1),
+        );
+        for (i, item) in items.iter().enumerate() {
+            let mut r = place(i);
+            r.y -= shift;
+            if r.bottom() < view.y || r.y > view.bottom() {
+                continue;
+            }
+            self.hits.item(r, Some(view), i, 0);
+            let focused = i == selected;
+            self.paint_card(ed, p, r, *item, focused, env.settings.reduced);
+        }
+        p.pop_clip();
+    }
+
+    fn paint_card(
+        &self,
+        ed: &Editor,
+        p: &mut Painter,
+        r: Rect,
+        item: tv_core::sources::editor::PickItem,
+        focused: bool,
+        reduced: bool,
+    ) {
+        use tv_core::sources::editor::PickItem;
+        let (icon, title, sub, note) = match item {
+            PickItem::Detected(i) => {
+                let d = &ed.detected()[i];
+                (
+                    Some(d.icon),
+                    d.found.label.clone(),
+                    d.found.detail.clone(),
+                    d.kind_title.to_string(),
+                )
+            }
+            PickItem::Type(i) => {
+                let t = &ed.types()[i];
+                (
+                    Some(t.icon),
+                    t.title.to_string(),
+                    String::new(),
+                    t.description.to_string(),
+                )
+            }
+            PickItem::Skip => (
+                None,
+                "Skip for now".to_string(),
+                String::new(),
+                "Go to Home and add a source later in Settings".to_string(),
+            ),
+        };
+        let detected = matches!(item, PickItem::Detected(_));
+        if focused {
+            if !reduced {
+                p.glow(r, 36.0, 40.0, paper(0.22));
+            }
+            p.fill(r, 36.0, paper(0.96));
+            if ui::high_contrast() {
+                p.ring(r.inflate(5.0), 40.0, 5.0, Color::WHITE);
+            }
+        } else {
+            ui::glass(p, r, 36.0, 0.25);
+        }
+        let main = if focused { INK } else { txt(0.95) };
+        let dim = if focused { INK.alpha(0.7) } else { txt(0.62) };
+        let badge = Rect::new(r.x + 24.0, r.y + 22.0, 72.0, 72.0);
+        match icon {
+            Some(k) => crate::glyphs::icon_badge(p, badge, k),
+            None => crate::glyphs::skip_glyph(p, badge, main),
+        }
+        let tx = badge.right() + 20.0;
+        let tw = r.right() - tx - 24.0;
+        p.text(tx, r.y + 22.0, &title, TextStyle::new(32.0, 700, main).width(tw).lines(1));
+        if !sub.is_empty() {
+            p.text(tx, r.y + 62.0, &sub, TextStyle::new(24.0, 400, dim).width(tw).lines(1));
+        }
+        if detected {
+            let pill = Rect::new(r.right() - 24.0 - 150.0, r.y + r.h - 24.0 - 48.0, 150.0, 48.0);
+            p.fill(pill, 24.0, if focused { INK } else { paper(0.16) });
+            p.text(
+                pill.x,
+                pill.y + (48.0 - 26.0 * 1.25) * 0.5,
+                "Connect",
+                TextStyle::new(26.0, 700, if focused { paper(0.96) } else { txt(0.95) })
+                    .width(pill.w)
+                    .align(TextAlign::Center)
+                    .lines(1),
+            );
+            p.text(
+                r.x + 24.0,
+                r.y + r.h - 24.0 - 34.0,
+                &note,
+                TextStyle::new(24.0, 400, dim).width(r.w - 48.0 - 170.0).lines(1),
+            );
+        } else {
+            p.text(
+                r.x + 24.0,
+                r.y + 106.0,
+                &note,
+                TextStyle::new(24.0, 400, dim).width(r.w - 48.0).lines(2),
+            );
+        }
+    }
+
+    fn paint_heading(&self, ed: &Editor, p: &mut Painter, x: f32, w: f32, dy: f32) {
+        let (title, sub) = self.title(ed);
         p.text(
             x,
             130.0 + dy,
@@ -440,14 +661,14 @@ impl SourceFlow {
         );
     }
 
-    fn paint_list(&mut self, _st: &mut Canvas, p: &mut Painter, env: &Env) {
+    fn paint_list(&mut self, ed: &Editor, _st: &mut Canvas, p: &mut Painter, env: &Env) {
         let lay = env.layout;
         let dy = lay.vshift();
         let x = lay.col_x();
         let w = lay.col_w().min(1500.0);
-        self.paint_heading(p, x, w, dy);
+        self.paint_heading(ed, p, x, w, dy);
         let mut top = 262.0 + dy;
-        let status = self.status_lines();
+        let status = self.status_lines(ed);
         if !status.is_empty() {
             let h = 28.0 + status.len() as f32 * 40.0;
             let panel = Rect::new(x, top, w, h);
@@ -463,15 +684,15 @@ impl SourceFlow {
             }
             top += h + 16.0;
         }
-        let rows = self.rows();
+        let rows = self.rows(ed);
         let room = lay.h - top - 110.0;
         self.visible = ((room / ROW_PITCH).floor() as usize).clamp(3, 14);
         let shown = rows.len().min(self.visible);
-        if let Stage::QuickConnect { code, .. } = &self.editor.stage {
+        if let Stage::QuickConnect { code, .. } = &ed.stage {
             self.paint_code(p, x, top, w, code.as_deref());
             top += 200.0;
         }
-        if let Stage::Working { .. } = &self.editor.stage {
+        if let Stage::Working { .. } = &ed.stage {
             self.paint_working(p, x, top, w, env.settings.reduced);
             return;
         }
@@ -603,18 +824,18 @@ impl SourceFlow {
         }
     }
 
-    fn paint_keyboard(&mut self, st: &mut Canvas, p: &mut Painter, env: &Env) {
-        let Some(kb) = self.editor.keyboard() else {
+    fn paint_keyboard(&mut self, ed: &Editor, st: &mut Canvas, p: &mut Painter, env: &Env) {
+        let Some(kb) = ed.keyboard() else {
             return;
         };
         let lay = env.layout;
         let dy = lay.vshift();
         let x = lay.col_x();
-        let notice = match &self.editor.stage {
+        let notice = match &ed.stage {
             Stage::Keyboard { notice, .. } => notice.clone(),
             _ => None,
         };
-        let (title, sub) = self.title();
+        let (title, sub) = self.title(ed);
         p.text(
             x,
             110.0 + dy,
@@ -697,31 +918,4 @@ fn plain(title: &str) -> ListRow {
     }
 }
 
-pub fn icon_color(key: &str) -> Color {
-    match key {
-        "jellyfin" => Color::hex(0x6b5bd6),
-        "emby" => Color::hex(0x3f9b5a),
-        "folder" => Color::hex(0xc98a2b),
-        "radio" => Color::hex(0xc4503f),
-        "dlna" => Color::hex(0x2f8aa0),
-        "plugin" => Color::hex(0x6f7a8a),
-        _ => Color::hex(0x4f6f8f),
-    }
-}
-
-pub fn icon_badge(p: &mut Painter, rect: Rect, key: &str) {
-    p.fill(rect, rect.h * 0.28, icon_color(key));
-    let letter: String = key
-        .chars()
-        .next()
-        .map(|c| c.to_ascii_uppercase().to_string())
-        .unwrap_or_default();
-    p.text(
-        rect.x,
-        rect.y + (rect.h - rect.h * 0.55 * 1.25) * 0.5,
-        &letter,
-        TextStyle::new(rect.h * 0.55, 700, Color::WHITE)
-            .width(rect.w)
-            .align(TextAlign::Center),
-    );
-}
+pub use crate::glyphs::{icon_badge, icon_color};
