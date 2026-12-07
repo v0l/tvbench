@@ -60,6 +60,7 @@ pub struct Session {
     pub position: f64,
     pub duration: f64,
     pub phase: Phase,
+    pub live: bool,
     pub audio: Vec<Track>,
     pub subs: Vec<Track>,
     pub external_subs: Vec<ExternalSub>,
@@ -204,6 +205,7 @@ impl Playback {
             position: 0.0,
             duration: 0.0,
             phase: Phase::Starting,
+            live: false,
             audio: Vec::new(),
             subs: Vec::new(),
             external_subs: Vec::new(),
@@ -263,7 +265,12 @@ impl Playback {
         s.episode = item.episode_number;
         s.episode_title =
             (item.kind == tv_core::media::MediaKind::Episode).then(|| item.title.clone());
-        s.duration = item.runtime_secs.unwrap_or(0) as f64;
+        s.live = stream.live;
+        s.duration = if s.live {
+            0.0
+        } else {
+            item.runtime_secs.unwrap_or(0) as f64
+        };
         s.position = start as f64;
         s.last_report = start as f64;
         let id = s.id.clone();
@@ -495,7 +502,8 @@ impl Playback {
                             self.retries = 0;
                         }
                     }
-                    PlayerEvent::Duration(d) => s.duration = d,
+                    PlayerEvent::Duration(d) if !s.live => s.duration = d,
+                    PlayerEvent::Duration(_) => {}
                     PlayerEvent::Paused(p) => {
                         s.phase = if p { Phase::Paused } else { Phase::Playing }
                     }
@@ -544,6 +552,7 @@ impl Playback {
             }
             if ended.is_none()
                 && failed.is_none()
+                && !s.live
                 && (s.position - s.last_report).abs() >= self.report_every_secs
             {
                 s.last_report = s.position;
@@ -582,9 +591,11 @@ impl Playback {
         if let Some(reached_end) = ended {
             let s = self.session.take().unwrap();
             self.started = false;
-            let finished = session_finished(&s, reached_end);
             data.session_event(&s.id, SessionPhase::Stopped, s.position, false);
-            data.report(&s.id, s.position as u32, finished);
+            if !s.live {
+                let finished = session_finished(&s, reached_end);
+                data.report(&s.id, s.position as u32, finished);
+            }
             return true;
         }
         false
@@ -602,8 +613,10 @@ impl Playback {
         if let Some(s) = self.session.take() {
             self.player.stop();
             if started {
-                let finished = session_finished(&s, false);
                 data.session_event(&s.id, SessionPhase::Stopped, s.position, false);
+            }
+            if started && !s.live {
+                let finished = session_finished(&s, false);
                 data.report(&s.id, s.position as u32, finished);
             }
         }
@@ -1174,6 +1187,63 @@ mod tests {
         assert!(!should_mark_finished(50.0, 100.0, false));
         assert!(should_mark_finished(1.0, 100.0, true));
         assert!(!should_mark_finished(10.0, 0.0, false));
+    }
+
+    #[test]
+    fn a_live_stream_starts_at_zero_with_no_duration_and_no_resume() {
+        let d = data();
+        let mut pb = Playback::with_fake();
+        pb.play(&d, &MediaId::new("demo", "channel-1"));
+        until_started(&mut pb, &d);
+        let s = pb.session.as_ref().unwrap();
+        assert!(s.live);
+        assert_eq!(s.duration, 0.0);
+        assert_eq!(s.position, 0.0);
+        let started = pb.fake.as_ref().unwrap().lock().unwrap().started.clone();
+        assert_eq!(started[0].1, 0);
+    }
+
+    #[test]
+    fn a_live_session_reports_no_progress_and_is_never_marked_finished() {
+        let d = data();
+        let mut pb = Playback::with_fake();
+        pb.report_every_secs = 5.0;
+        pb.play(&d, &MediaId::new("demo", "channel-1"));
+        until_started(&mut pb, &d);
+        pb.push_event(PlayerEvent::Position(120.0));
+        pb.tick(&d);
+        pb.push_event(PlayerEvent::Position(130.0));
+        pb.tick(&d);
+        assert_eq!(resume_of(&d, "channel-1"), None);
+        pb.push_event(PlayerEvent::Ended { finished: false });
+        assert!(pb.tick(&d));
+        assert_eq!(resume_of(&d, "channel-1"), None);
+        assert!(!movie(&d, "channel-1").watched);
+    }
+
+    #[test]
+    fn a_live_session_ignores_the_duration_the_player_reports() {
+        let d = data();
+        let mut pb = Playback::with_fake();
+        pb.play(&d, &MediaId::new("demo", "channel-1"));
+        until_started(&mut pb, &d);
+        pb.push_event(PlayerEvent::Duration(3600.0));
+        pb.push_event(PlayerEvent::Position(10.0));
+        pb.tick(&d);
+        assert_eq!(pb.session.as_ref().unwrap().duration, 0.0);
+    }
+
+    #[test]
+    fn stopping_a_live_session_reports_nothing() {
+        let d = data();
+        let mut pb = Playback::with_fake();
+        pb.play(&d, &MediaId::new("demo", "channel-1"));
+        until_started(&mut pb, &d);
+        pb.push_event(PlayerEvent::Position(60.0));
+        pb.tick(&d);
+        pb.stop(&d);
+        assert!(!pb.is_active());
+        assert_eq!(resume_of(&d, "channel-1"), None);
     }
 
     #[test]

@@ -686,6 +686,10 @@ impl App {
         self.playback.session.as_ref().map(|s| s.position)
     }
 
+    pub fn playback_is_live(&self) -> bool {
+        self.playback.session.as_ref().map(|s| s.live).unwrap_or(false)
+    }
+
     pub fn use_fake_player(&mut self) {
         self.playback = Playback::with_fake();
     }
@@ -1360,23 +1364,32 @@ fn paint_now_playing(st: &mut Stage, p: &mut Painter, s: &crate::playback::Sessi
     let m = st.r.measure_text(&s.title, &title);
     p.text(x, sy + 60.0, &s.title, title);
     let y = sy + 60.0 + m.height + 60.0;
-    let track = Rect::new(x, y, cw, 10.0);
-    p.fill(track, 5.0, paper(0.2));
-    if s.duration > 0.0 {
-        let f = (s.position / s.duration).clamp(0.0, 1.0) as f32;
-        p.fill(
-            Rect::new(track.x, track.y, track.w * f, track.h),
-            5.0,
-            paper(0.95),
+    if s.live {
+        p.text(
+            x,
+            y,
+            "Live",
+            TextStyle::new(30.0, 500, crate::ui::txt(0.75)).width(900.0),
+        );
+    } else {
+        let track = Rect::new(x, y, cw, 10.0);
+        p.fill(track, 5.0, paper(0.2));
+        if s.duration > 0.0 {
+            let f = (s.position / s.duration).clamp(0.0, 1.0) as f32;
+            p.fill(
+                Rect::new(track.x, track.y, track.w * f, track.h),
+                5.0,
+                paper(0.95),
+            );
+        }
+        let times = format!("{} of {}", clock_text(s.position), clock_text(s.duration));
+        p.text(
+            x,
+            y + 30.0,
+            &times,
+            TextStyle::new(30.0, 500, crate::ui::txt(0.75)).width(900.0),
         );
     }
-    let times = format!("{} of {}", clock_text(s.position), clock_text(s.duration));
-    p.text(
-        x,
-        y + 30.0,
-        &times,
-        TextStyle::new(30.0, 500, crate::ui::txt(0.75)).width(900.0),
-    );
     let langs = |v: &[crate::player::Track]| {
         v.iter()
             .map(|t| t.lang.clone().unwrap_or_else(|| format!("track {}", t.id)))
@@ -1393,10 +1406,15 @@ fn paint_now_playing(st: &mut Stage, p: &mut Painter, s: &crate::playback::Sessi
                 .lines(1),
         );
     }
+    let hint = if s.live {
+        "Select pauses, back returns to the launcher"
+    } else {
+        "Select pauses, left and right seek, back returns to the launcher"
+    };
     p.text(
         x,
         lay.h - 120.0,
-        "Select pauses, left and right seek, back returns to the launcher",
+        hint,
         TextStyle::new(26.0, 400, crate::ui::txt(0.5))
             .width(cw)
             .lines(1),

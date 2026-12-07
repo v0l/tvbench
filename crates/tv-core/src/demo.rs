@@ -281,6 +281,15 @@ impl Demo {
             items.push(tr);
         }
 
+        for (i, (title, number)) in CHANNELS.iter().enumerate() {
+            let key = format!("channel-{}", i + 1);
+            let mut c = MediaItem::new(mid(&key), MediaKind::Channel, *title);
+            c.subtitle = Some(format!("Channel {}", number));
+            c.live = true;
+            c.artwork = art(fnv(&key), false);
+            items.push(c);
+        }
+
         let mut demo = Demo {
             id: id.to_string(),
             items,
@@ -409,6 +418,12 @@ const ANIME_TITLES: [&str; 6] = [
     "The Long Descent",
 ];
 const TRACK_TITLES: [&str; 5] = ["Low Water", "Anemone", "Kelp Light", "Slack Tide", "Return"];
+
+const CHANNELS: &[(&str, &str)] = &[
+    ("Harbour Weather", "101"),
+    ("Coastal Nature", "102"),
+    ("Lighthouse Music", "103"),
+];
 
 fn paged(all: Vec<MediaItem>, page: &PageRequest) -> ProviderResult<Page<MediaItem>> {
     let start = match &page.cursor {
@@ -896,6 +911,7 @@ impl Playable for Demo {
             ],
             resume_secs: item.resume_secs.unwrap_or(0),
             colour: Some(item.colour.unwrap_or_else(crate::colour::ColourInfo::sdr)),
+            live: item.is_live(),
         }])
     }
 }

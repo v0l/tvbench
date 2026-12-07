@@ -1400,6 +1400,7 @@ impl Playable for Jellyfin {
                 chapters,
                 resume_secs: item.resume_secs.unwrap_or(0),
                 colour: Self::colour_of_source(&src),
+                live: item.is_live(),
             });
         }
         if out.is_empty() {
