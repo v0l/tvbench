@@ -33,13 +33,6 @@ fn app_with_book(dir: &std::path::Path) -> App {
     a
 }
 
-fn down(a: &mut App, n: usize) {
-    for _ in 0..n {
-        a.press(Key::Down);
-        a.settle(0.02);
-    }
-}
-
 fn focus_row(a: &mut App, target: usize) {
     for _ in 0..100 {
         let now = a.focused().unwrap().0;
