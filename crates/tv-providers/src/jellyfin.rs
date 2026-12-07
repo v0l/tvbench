@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tv_core::media::*;
@@ -550,6 +551,7 @@ impl Provider for Jellyfin {
             Capability::Details,
             Capability::Playable,
             Capability::Progress,
+            Capability::Live,
             Capability::Tracks,
             Capability::Chapters,
             Capability::Quality,
@@ -595,6 +597,9 @@ impl Provider for Jellyfin {
         Some(self)
     }
     fn progress(&self) -> Option<&dyn Progress> {
+        Some(self)
+    }
+    fn live(&self) -> Option<&dyn Live> {
         Some(self)
     }
     fn tracks(&self) -> Option<&dyn tv_core::playback::Tracks> {
@@ -1448,6 +1453,97 @@ impl Progress for Jellyfin {
         } else {
             self.delete(ctx, &path)
         }
+    }
+}
+
+fn epoch_utc(v: &str) -> Option<i64> {
+    DateTime::parse_from_rfc3339(v)
+        .map(|t| t.with_timezone(&Utc).timestamp())
+        .ok()
+}
+
+fn channel_number(v: &Value) -> Option<String> {
+    let n = &v["Number"];
+    if let Some(s) = n.as_str().filter(|s| !s.is_empty()) {
+        return Some(s.to_string());
+    }
+    n.as_u64().map(|n| n.to_string())
+}
+
+#[async_trait]
+impl Live for Jellyfin {
+    async fn channels(&self, ctx: &Ctx) -> ProviderResult<Vec<Channel>> {
+        let v = self
+            .get(
+                ctx,
+                "/LiveTv/Channels",
+                &[("userId", self.session()?.user_id.clone())],
+            )
+            .map_err(|e| match e {
+                ProviderError::NotFound => ProviderError::Unsupported,
+                other => other,
+            })?;
+        Ok(v["Items"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|c| {
+                let item = self.to_item(c)?;
+                if item.kind != MediaKind::Channel {
+                    return None;
+                }
+                Some(Channel {
+                    number: channel_number(c),
+                    item,
+                })
+            })
+            .collect())
+    }
+
+    async fn guide(&self, ctx: &Ctx, channel: &MediaId) -> ProviderResult<Vec<Programme>> {
+        if channel.provider != self.id {
+            return Err(ProviderError::NotFound);
+        }
+        let user_id = self.session()?.user_id;
+        let now = Utc::now();
+        let end = now + chrono::Duration::hours(12);
+        let fmt = chrono::SecondsFormat::Secs;
+        let v = self
+            .get(
+                ctx,
+                "/LiveTv/Programs",
+                &[
+                    ("userId", user_id),
+                    ("ChannelIds", channel.id.clone()),
+                    (
+                        "StartUtc",
+                        now.with_timezone(&Utc).to_rfc3339_opts(fmt, true),
+                    ),
+                    ("EndUtc", end.to_rfc3339_opts(fmt, true)),
+                ],
+            )
+            .map_err(|e| match e {
+                ProviderError::NotFound => ProviderError::Unsupported,
+                other => other,
+            })?;
+        let mut out = Vec::new();
+        for p in v["Items"].as_array().cloned().unwrap_or_default() {
+            let (Some(start), Some(stop)) = (
+                p["StartDate"].as_str().and_then(epoch_utc),
+                p["EndDate"].as_str().and_then(epoch_utc),
+            ) else {
+                continue;
+            };
+            out.push(Programme {
+                channel: channel.clone(),
+                title: p["Name"].as_str().unwrap_or("Untitled").to_string(),
+                start_secs: start,
+                end_secs: stop,
+            });
+        }
+        out.sort_by_key(|p| p.start_secs);
+        Ok(out)
     }
 }
 

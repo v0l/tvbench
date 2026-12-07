@@ -5507,6 +5507,7 @@ name = "tv-providers"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "chrono",
  "pollster 0.4.0",
  "roxmltree",
  "serde",
