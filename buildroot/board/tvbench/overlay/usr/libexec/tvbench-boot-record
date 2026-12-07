@@ -65,6 +65,10 @@ reset_reason() {
     echo
 }
 
+watchdog_bootstatus() {
+    cat "${TVBENCH_WATCHDOG_DIR:-/sys/class/watchdog/watchdog0}/bootstatus" 2>/dev/null || echo unknown
+}
+
 prune() {
     local f
     ls -1 "$diag"/boot-*.txt 2>/dev/null | sort -t- -k2 -n | head -n -"$keep" | while read -r f; do
@@ -117,6 +121,7 @@ start() {
         echo "last_panic=$panic"
         echo "pstore_files_saved=$saved"
         echo "reset_reason=$(reset_reason)"
+        echo "watchdog_bootstatus=$(watchdog_bootstatus)"
         echo "undervoltage_now=$(undervoltage_now)"
         echo "rauc_status=$($rauc_cmd status --output-format=shortened 2>/dev/null | tr '\n' ' ' | cut -c1-300)"
         echo "--- previous boot journal, last 100 lines"

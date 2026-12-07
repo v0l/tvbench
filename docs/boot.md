@@ -53,12 +53,13 @@ To read it, put the card in a PC, open the first (FAT) partition and read `tvben
 | `previous_boot_growdata` | the last growdata line |
 | `last_panic` | first line of `panic.txt` |
 | `pstore_files_saved` | kernel crash logs recovered from RAM |
+| `watchdog_bootstatus` | `bootstatus` of watchdog0, nonzero when the last reset came from the watchdog |
 | `reset_reason` | firmware values from the device tree when present |
 | `undervoltage_now` | `1` or `0` from the `rpi_volt` hwmon, `unknown` if absent |
 
 After 3 launcher stops within 60 seconds the screen shows `The launcher stopped N times: see /boot/tvbench-diag`. Settings has a System row with uptime, boot count, previous boot, launcher restarts and the undervoltage flag. A black second with the setup screen returning is a launcher restart, the Raspberry Pi logo again is a reboot.
 
-Watchdog and reboots: `RuntimeWatchdogSec=20` only makes PID 1 ping the hardware watchdog. `tvbench.service` has `StartLimitBurst=5` in 60 s with no start limit action. The only deliberate reboot is `tvbench-markgood` after 90 s without a first frame on a trial boot.
+Watchdog and reboots: the bcm2835 watchdog holds at most 15 s, so a longer `RuntimeWatchdogSec` is wrapped by the driver and resets the board every 30 to 40 s while systemd feeds it. `RuntimeWatchdogSec=15` only makes PID 1 ping the hardware watchdog. `tvbench.service` has `StartLimitBurst=5` in 60 s with no start limit action. The only deliberate reboot is `tvbench-markgood` after 90 s without a first frame on a trial boot.
 
 `scripts/qemu-boot.sh` with `BOOT_APPEND=tvbench.proof=crash` runs a proof unit that exists only in the qemu image. `scripts/test-boot-units.sh` runs the scripts against fakes, and `crates/tv-app/tests/diag.rs` tests the panic file.
 

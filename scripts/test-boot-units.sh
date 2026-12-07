@@ -20,6 +20,8 @@ for u in "$overlay"/usr/lib/systemd/system/*.service "$pi5"/overlay/usr/lib/syst
         bad "$(basename "$u") reboots the box when it fails"
 done
 grep -qE '^RuntimeWatchdogSec=' "$pi5/overlay/etc/systemd/system.conf.d/watchdog.conf" || bad "no RuntimeWatchdogSec"
+wd=$(sed -n 's/^RuntimeWatchdogSec=//p' "$pi5/overlay/etc/systemd/system.conf.d/watchdog.conf")
+[ "${wd:-99}" -le 15 ] || bad "RuntimeWatchdogSec=$wd exceeds the 15 s bcm2835 limit and resets the board"
 grep -rqE '^(DefaultStartLimitAction|CrashAction)=' "$pi5/overlay/etc/systemd/system.conf.d" "$overlay/etc/systemd" 2>/dev/null &&
     bad "system.conf sets an action that reboots on a crash loop"
 
