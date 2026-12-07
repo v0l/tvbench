@@ -1,0 +1,13 @@
+[Unit]
+Description=Say why there is no display if no DRM device appears
+After=systemd-udevd.service
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/tvbench-display-check
+TimeoutStartSec=0
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target

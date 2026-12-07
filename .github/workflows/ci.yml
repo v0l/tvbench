@@ -37,6 +37,13 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
 
+  image-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Boot unit checks
+        run: scripts/test-boot-units.sh
+
   bundle:
     runs-on: ubuntu-latest
     steps:

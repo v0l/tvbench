@@ -36,6 +36,10 @@ run_make() {
 run_make "tvbench_${board}_defconfig"
 run_make
 
+if [ "$board" = pi5 ]; then
+    "$repo/scripts/check-modules.sh" "$out/target"
+fi
+
 img=$out/images/tvbench-$board.img
 cp --sparse=always "$img" "$repo/out/tvbench-$board.img"
 size=$(stat -c %s "$repo/out/tvbench-$board.img")

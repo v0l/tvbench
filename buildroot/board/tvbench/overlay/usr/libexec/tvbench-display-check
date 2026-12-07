@@ -1,0 +1,38 @@
+#!/bin/bash
+set -u
+dri=${TVBENCH_DRI_GLOB:-/dev/dri/card*}
+limit=${TVBENCH_DISPLAY_CHECK_SECS:-15}
+tty=${TVBENCH_DISPLAY_CHECK_TTY:-/dev/tty1}
+uptime_file=${TVBENCH_UPTIME_FILE:-/proc/uptime}
+dmesg_cmd=${TVBENCH_DMESG_CMD:-dmesg}
+modprobe_cmd=${TVBENCH_MODPROBE_CMD:-modprobe}
+
+uptime_s() {
+    cut -d' ' -f1 "$uptime_file" | cut -d. -f1
+}
+
+have_card() {
+    local f
+    for f in $dri; do
+        [ -e "$f" ] && return 0
+    done
+    return 1
+}
+
+now=$(uptime_s)
+if [ "$now" -lt "$limit" ]; then
+    sleep $((limit - now))
+fi
+
+if have_card; then
+    echo "tvbench-display-check: display device present"
+    exit 0
+fi
+
+tail_lines=$($dmesg_cmd 2>/dev/null | grep -iE 'vc4|v3d|drm' | tail -3 | tr '\n' ';')
+retry=$($modprobe_cmd -v vc4 2>&1 | tail -1)
+reason="no /dev/dri/card after ${limit}s, vc4 did not load: ${retry:-modprobe vc4 printed nothing}. dmesg: ${tail_lines:-no vc4, v3d or drm lines}"
+echo "tvbench-display-check: $reason" >&2
+echo "<3>tvbench-display-check: $reason" > /dev/kmsg 2>/dev/null || true
+printf '\ntvbench-display-check: %s\n' "$reason" > "$tty" 2>/dev/null || true
+exit 0
