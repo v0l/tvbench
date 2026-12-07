@@ -316,6 +316,7 @@ pub fn run() -> Result<()> {
         app: {
             let mut a = App::from_config();
             a.use_system_clipboard();
+            tv_app::remote_boot::attach_from_env(&mut a);
             a
         },
         failed: None,
