@@ -131,6 +131,21 @@ pub(crate) enum Item {
     Snapshot,
 }
 
+pub fn cover_uv(tex_size: (u32, u32), dest_aspect: f32, focus: (f32, f32)) -> Rect {
+    let tw = tex_size.0.max(1) as f32;
+    let th = tex_size.1.max(1) as f32;
+    let tex_aspect = tw / th;
+    let dest = dest_aspect.max(0.01);
+    let (fx, fy) = (focus.0.clamp(0.0, 1.0), focus.1.clamp(0.0, 1.0));
+    if tex_aspect > dest {
+        let k = dest / tex_aspect;
+        Rect::new((1.0 - k) * fx, 0.0, k, 1.0)
+    } else {
+        let k = tex_aspect / dest;
+        Rect::new(0.0, (1.0 - k) * fy, 1.0, k)
+    }
+}
+
 pub struct Painter {
     pub(crate) items: Vec<Item>,
     pub(crate) width: f32,
@@ -340,6 +355,33 @@ impl Painter {
             [radius, 0.0, KIND_IMAGE, 0.0],
             tex,
         );
+    }
+
+    pub fn image_cover(
+        &mut self,
+        tex: TextureId,
+        tex_size: (u32, u32),
+        rect: Rect,
+        radius: f32,
+        focus: (f32, f32),
+        tint: Color,
+    ) {
+        let uv = cover_uv(tex_size, rect.w / rect.h.max(1.0), focus);
+        self.image(tex, rect, radius, uv, tint);
+    }
+
+    pub fn image_draws(&self) -> Vec<(TextureId, Rect, Rect)> {
+        self.items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Quad(q, tex) if q.misc[2] == KIND_IMAGE => Some((
+                    *tex,
+                    Rect::new(q.rect[0], q.rect[1], q.rect[2], q.rect[3]),
+                    Rect::new(q.uv[0], q.uv[1], q.uv[2] - q.uv[0], q.uv[3] - q.uv[1]),
+                )),
+                _ => None,
+            })
+            .collect()
     }
 
     pub fn shine(&mut self, rect: Rect, radius: f32, progress: f32, color: Color) {

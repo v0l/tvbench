@@ -1,0 +1,1 @@
+source "$BR2_EXTERNAL_TVBENCH_PATH/package/tvbench/Config.in"

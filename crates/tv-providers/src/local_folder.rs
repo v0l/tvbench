@@ -131,6 +131,7 @@ fn art(seed: u64, backdrop: bool) -> Vec<Image> {
         url: None,
         blurhash: None,
         accent: None,
+        size: None,
         seed,
     }];
     if backdrop {
@@ -139,6 +140,7 @@ fn art(seed: u64, backdrop: bool) -> Vec<Image> {
             url: None,
             blurhash: None,
             accent: None,
+            size: None,
             seed: seed ^ 0xb4,
         });
     }
@@ -309,6 +311,7 @@ impl LocalFolder {
                     url: None,
                     blurhash: None,
                     accent: None,
+                    size: None,
                     seed: fnv(&ekey),
                 }];
                 self.files.insert(ekey, f.clone());

@@ -1,0 +1,9 @@
+kernel=Image
+disable_overscan=1
+arm_64bit=1
+hdmi_enable_4kp60=1
+dtparam=audio=on
+dtoverlay=vc4-kms-v3d
+max_framebuffers=2
+disable_splash=1
+boot_delay=0

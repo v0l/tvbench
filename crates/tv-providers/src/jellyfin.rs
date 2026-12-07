@@ -42,6 +42,7 @@ pub struct Jellyfin {
     agent: ureq::Agent,
     session: Mutex<Option<Session>>,
     play_sessions: Mutex<std::collections::HashMap<String, String>>,
+    image_infos: Mutex<std::collections::HashMap<String, Value>>,
 }
 
 #[derive(Deserialize)]
@@ -84,6 +85,7 @@ impl Jellyfin {
             agent,
             session: Mutex::new(None),
             play_sessions: Mutex::default(),
+            image_infos: Mutex::default(),
         }
     }
 
@@ -317,31 +319,79 @@ impl Jellyfin {
                     } else {
                         kind
                     };
+                    let size = (jf == "Primary")
+                        .then(|| v["PrimaryImageAspectRatio"].as_f64())
+                        .flatten()
+                        .filter(|a| *a > 0.05)
+                        .map(|a| ((a * 1000.0) as u32, 1000));
                     m.artwork.push(Image {
                         kind,
                         url: Some(self.image_url(raw_id, jf, tag)),
                         blurhash: hash,
                         accent: None,
+                        size,
                         seed: tv_core::media::fnv(raw_id),
                     });
                 }
             }
         }
-        if let Some(tags) = v["BackdropImageTags"].as_array()
-            && let Some(tag) = tags.first().and_then(|t| t.as_str())
-        {
-            m.artwork.push(Image {
-                kind: ImageKind::Backdrop,
-                url: Some(format!(
-                    "{}/Items/{}/Images/Backdrop/0?tag={}&maxWidth=1280",
-                    self.base, raw_id, tag
-                )),
-                blurhash: None,
-                accent: None,
-                seed: tv_core::media::fnv(raw_id) ^ 0xb4,
-            });
+        if let Some(tags) = v["BackdropImageTags"].as_array() {
+            for (index, tag) in tags.iter().filter_map(|t| t.as_str()).enumerate().take(4) {
+                m.artwork.push(Image {
+                    kind: ImageKind::Backdrop,
+                    url: Some(format!(
+                        "{}/Items/{}/Images/Backdrop/{}?tag={}&maxWidth=1280",
+                        self.base, raw_id, index, tag
+                    )),
+                    blurhash: None,
+                    accent: None,
+                    size: None,
+                    seed: tv_core::media::fnv(raw_id) ^ 0xb4 ^ index as u64,
+                });
+            }
         }
         Some(m)
+    }
+
+    pub fn apply_image_info(item: &mut MediaItem, info: &Value) {
+        let Some(list) = info.as_array() else {
+            return;
+        };
+        for img in item.artwork.iter_mut() {
+            let Some(url) = img.url.as_deref() else {
+                continue;
+            };
+            let hit = list.iter().find(|e| {
+                let ty = e["ImageType"].as_str().unwrap_or("");
+                let index = e["ImageIndex"].as_u64().unwrap_or(0);
+                let tag = e["ImageTag"].as_str().unwrap_or("");
+                !tag.is_empty()
+                    && url.contains(&format!("/Images/{ty}"))
+                    && url.contains(&format!("tag={tag}"))
+                    && (ty != "Backdrop" || url.contains(&format!("/Backdrop/{index}?")))
+            });
+            if let Some(e) = hit
+                && let (Some(w), Some(h)) = (e["Width"].as_u64(), e["Height"].as_u64())
+                && w > 0
+                && h > 0
+            {
+                img.size = Some((w as u32, h as u32));
+            }
+        }
+    }
+
+    fn image_info(&self, ctx: &Ctx, raw_id: &str) -> Option<Value> {
+        if let Some(v) = self.image_infos.lock().unwrap().get(raw_id) {
+            return Some(v.clone());
+        }
+        let v = self
+            .get(ctx, &format!("/Items/{raw_id}/Images"), &[])
+            .ok()?;
+        self.image_infos
+            .lock()
+            .unwrap()
+            .insert(raw_id.to_string(), v.clone());
+        Some(v)
     }
 
     fn items(
@@ -1144,7 +1194,10 @@ impl DetailsCap for Jellyfin {
         }
         let s = self.session()?;
         let v = self.get(ctx, &format!("/Users/{}/Items/{}", s.user_id, id.id), &[])?;
-        let item = self.to_item(&v).ok_or(ProviderError::NotFound)?;
+        let mut item = self.to_item(&v).ok_or(ProviderError::NotFound)?;
+        if let Some(info) = self.image_info(ctx, &id.id) {
+            Self::apply_image_info(&mut item, &info);
+        }
         if matches!(item.kind, MediaKind::Other(_)) {
             return Err(ProviderError::NotFound);
         }
@@ -1390,5 +1443,69 @@ mod audio_pick_tests {
             {"Type": "Audio", "Index": 2, "Codec": "aac", "IsDefault": false, "Channels": 2}
         ]);
         assert_eq!(playable_audio_index(&v), Some(2));
+    }
+}
+
+#[cfg(test)]
+mod image_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn jf() -> Jellyfin {
+        Jellyfin::new("jf", "Jf", "http://h", "dev")
+    }
+
+    #[test]
+    fn every_backdrop_index_is_kept_and_primary_ratio_gives_a_size() {
+        let v = json!({
+            "Id": "m1", "Type": "Movie", "Name": "Croods",
+            "ImageTags": {"Primary": "p1", "Thumb": "t1"},
+            "PrimaryImageAspectRatio": 0.6667,
+            "BackdropImageTags": ["b0", "b1"]
+        });
+        let m = jf().to_item(&v).unwrap();
+        let backs: Vec<_> = m
+            .artwork
+            .iter()
+            .filter(|i| i.kind == ImageKind::Backdrop)
+            .collect();
+        assert_eq!(backs.len(), 2);
+        assert!(
+            backs[1]
+                .url
+                .as_ref()
+                .unwrap()
+                .contains("/Backdrop/1?tag=b1")
+        );
+        let poster = m.image(ImageKind::Poster).unwrap();
+        assert!((poster.aspect() - 0.6667).abs() < 0.01);
+        assert_eq!(m.image(ImageKind::Thumb).unwrap().size, None);
+    }
+
+    #[test]
+    fn image_info_fills_sizes_by_type_tag_and_index() {
+        let v = json!({
+            "Id": "m1", "Type": "Movie", "Name": "Croods",
+            "ImageTags": {"Primary": "p1", "Thumb": "t1"},
+            "BackdropImageTags": ["b0", "b1"]
+        });
+        let mut m = jf().to_item(&v).unwrap();
+        let info = json!([
+            {"ImageType": "Primary", "ImageIndex": null, "ImageTag": "p1", "Width": 1000, "Height": 1500},
+            {"ImageType": "Thumb", "ImageTag": "t1", "Width": 1280, "Height": 720},
+            {"ImageType": "Backdrop", "ImageIndex": 0, "ImageTag": "b0", "Width": 1920, "Height": 1080},
+            {"ImageType": "Backdrop", "ImageIndex": 1, "ImageTag": "b1", "Width": 1500, "Height": 1500}
+        ]);
+        Jellyfin::apply_image_info(&mut m, &info);
+        let sizes: Vec<_> = m.artwork.iter().map(|i| (i.kind, i.size)).collect();
+        assert_eq!(
+            sizes,
+            vec![
+                (ImageKind::Poster, Some((1000, 1500))),
+                (ImageKind::Thumb, Some((1280, 720))),
+                (ImageKind::Backdrop, Some((1920, 1080))),
+                (ImageKind::Backdrop, Some((1500, 1500))),
+            ]
+        );
     }
 }
