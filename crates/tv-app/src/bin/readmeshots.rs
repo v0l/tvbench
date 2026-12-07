@@ -148,7 +148,9 @@ fn browse(st: &mut Stage, out: &Path) -> Result<()> {
 }
 
 fn setup_shot(st: &mut Stage, out: &Path) -> Result<()> {
-    use tv_core::setup::fakes::{FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs};
+    use tv_core::setup::fakes::{
+        FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs,
+    };
     let dir = std::env::temp_dir().join(format!("tvb-readme-{}", std::process::id()));
     let conns = fake_connectors(
         Arc::new(FakeBackend::new().with_found(vec![fake_found(
@@ -158,7 +160,8 @@ fn setup_shot(st: &mut Stage, out: &Path) -> Result<()> {
         Arc::new(FakeBackend::new()),
         Arc::new(FakeBackend::new()),
     );
-    let runner = tv_app::setup_boot::runner(Arc::new(FakeNetwork::wired()), conns.clone(), dir.clone());
+    let runner =
+        tv_app::setup_boot::runner(Arc::new(FakeNetwork::wired()), conns.clone(), dir.clone());
     let factory = tv_app::setup_boot::factory(fake_specs(), conns, dir.clone());
     let mut app = App::new();
     app.begin_setup(runner, factory);

@@ -142,12 +142,7 @@ pub fn skip_glyph(p: &mut Painter, rect: Rect, color: Color) {
     );
     triangle(p, r, color);
     p.fill(
-        Rect::new(
-            r.right() + rect.w * 0.04,
-            r.y,
-            rect.w * 0.06,
-            r.h,
-        ),
+        Rect::new(r.right() + rect.w * 0.04, r.y, rect.w * 0.06, r.h),
         2.0,
         color,
     );

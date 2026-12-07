@@ -20,7 +20,8 @@ No Raspberry Pi 5 has booted a tvbench image. Every row below that needs one is 
 | Player overlay, subtitles, trickplay thumbnails | works in tests | `tv-app` player tests with a fake backend |
 | Audio sink policy, 7.1 down to stereo | works in tests | fake sink in `audio_policy` tests |
 | Playback frame pacing | works in tests | `frame_pacing.rs`, `playbench` on lavapipe and an NVIDIA GPU |
-| First boot setup, wifi list, wired link detection | works in tests | setup state machine tests with fake network |
+| First boot setup, wifi list, wired link detection, source grid, add another, skip | works in tests | setup state machine and app journeys with fake network and fake connectors, layout at 8 sizes |
+| Discovery on a real LAN (Jellyfin, Emby, DLNA) | works only against loopback fakes | one run against a real server is still to do on a Pi |
 | Phone remote and pairing | works in tests | `tv-remote` protocol tests and a headless browser at phone width |
 | Apps catalogue and row | works in tests | parser tests and `tests/apps_row.rs` |
 | A/B slot logic, tryboot, mark good, rollback | works in tests | `tv-update` simulator against a model of the Pi firmware, real scripts with fake tools |

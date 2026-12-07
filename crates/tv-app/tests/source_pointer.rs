@@ -127,7 +127,7 @@ fn the_remote_restart_row_can_be_clicked_with_the_pointer() {
     a.press(Key::Down);
     a.press(Key::Select);
     for _ in 0..5 {
-        a.press(Key::Down);
+        a.press(Key::Right);
     }
     a.press(Key::Select);
     frames(&mut a, &mut st, 3);
@@ -157,7 +157,7 @@ fn the_radio_and_remote_action_rows_can_be_clicked_with_the_pointer() {
     a.press(Key::Down);
     a.press(Key::Select);
     for _ in 0..3 {
-        a.press(Key::Down);
+        a.press(Key::Right);
     }
     a.press(Key::Select);
     frames(&mut a, &mut st, 3);

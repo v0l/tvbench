@@ -4,9 +4,7 @@ use std::time::{Duration, Instant};
 use tv_app::app::App;
 use tv_app::setup_boot;
 use tv_core::focus::Key;
-use tv_core::setup::fakes::{
-    FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs,
-};
+use tv_core::setup::fakes::{FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs};
 use tv_core::setup::{Network, Screen, store};
 
 fn temp(name: &str) -> std::path::PathBuf {

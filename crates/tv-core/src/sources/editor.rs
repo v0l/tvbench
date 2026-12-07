@@ -1364,7 +1364,13 @@ impl Editor {
                         selected: 0,
                     };
                 }
-                Err(e) if self.guided && self.spec.as_ref().is_some_and(|s| s.has_style(SignIn::UserPassword)) => {
+                Err(e)
+                    if self.guided
+                        && self
+                            .spec
+                            .as_ref()
+                            .is_some_and(|s| s.has_style(SignIn::UserPassword)) =>
+                {
                     self.cancel_pending();
                     self.open_sign_in_user();
                     if let Stage::Keyboard { notice, .. } = &mut self.stage {

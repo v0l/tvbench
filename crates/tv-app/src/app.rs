@@ -325,7 +325,9 @@ impl App {
                     .config()
                     .ok()
                     .and_then(|c| c.providers.into_iter().find(|p| &p.id == id));
-                match entry.and_then(|e| SourceFlow::edit(&self.env.data.registry, book.clone(), &e)) {
+                match entry
+                    .and_then(|e| SourceFlow::edit(&self.env.data.registry, book.clone(), &e))
+                {
                     Some(mut flow) => {
                         if *test {
                             flow.start_test();

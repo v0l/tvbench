@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use super::keyboard::{Keyboard, Outcome};
 use super::WifiNetwork;
+use super::keyboard::{Keyboard, Outcome};
 use crate::focus::Key;
 use crate::sources::editor::{self, Editor, Outcome as EditorOutcome};
 use crate::text_field::Edit;

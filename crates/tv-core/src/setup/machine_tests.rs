@@ -1,6 +1,4 @@
-use super::fakes::{
-    FAKE_TOKEN, FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs,
-};
+use super::fakes::{FAKE_TOKEN, FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs};
 use super::machine::{Action, Effect, Event, LINK_GRACE_SECS, Reply, Screen, Setup};
 use super::runner::Connectors;
 use super::{QuickConnectState, Runner};
@@ -127,7 +125,10 @@ fn reply_detect(rig: &mut Rig, fx: &Effect, found: Vec<Found>) {
     };
     let more = rig.setup.handle(Event::Reply {
         id: fx.id,
-        reply: Reply::Source(*generation, crate::sources::editor::Reply::Detected(Ok(found))),
+        reply: Reply::Source(
+            *generation,
+            crate::sources::editor::Reply::Detected(Ok(found)),
+        ),
     });
     assert!(more.is_empty());
 }
@@ -232,7 +233,13 @@ fn a_detected_server_skips_the_address_step_and_signs_in_by_quick_connect_then_s
     assert_eq!(saved[0].kind, "fakejelly");
     assert_eq!(saved[0].url.as_deref(), Some("http://192.168.1.20:8096"));
     assert!(saved[0].credentials.is_some());
-    assert!(rig.jelly.calls.lock().unwrap().contains(&"qc_finish".to_string()));
+    assert!(
+        rig.jelly
+            .calls
+            .lock()
+            .unwrap()
+            .contains(&"qc_finish".to_string())
+    );
 }
 
 #[test]
@@ -336,7 +343,10 @@ fn add_another_source_starts_a_fresh_grid_without_the_skip_card() {
     rig.type_into("path", "/a");
     rig.go_to_row(Row::Save);
     rig.key(Key::Select);
-    assert!(matches!(rig.setup.screen, Screen::AddAnother { selected: 0 }));
+    assert!(matches!(
+        rig.setup.screen,
+        Screen::AddAnother { selected: 0 }
+    ));
     rig.key(Key::Select);
     assert!(matches!(rig.setup.screen, Screen::Sources));
     assert!(rig.ed().is_picking());
@@ -428,7 +438,11 @@ fn a_server_already_saved_is_not_offered_again() {
 fn the_same_server_answering_twice_is_listed_once() {
     let mut rig = Rig::new(found());
     let fx = rig.boot();
-    reply_detect(&mut rig, &fx[0], vec![found()[0].clone(), found()[0].clone()]);
+    reply_detect(
+        &mut rig,
+        &fx[0],
+        vec![found()[0].clone(), found()[0].clone()],
+    );
     assert_eq!(rig.ed().detected().len(), 1);
 }
 
@@ -437,7 +451,11 @@ fn back_from_the_grid_with_no_cable_returns_to_the_wifi_list() {
     let net = FakeNetwork::wireless("pw");
     let mut rig = wifi_rig();
     let fx = boot_without_cable(&mut rig.setup);
-    reply(&mut rig.setup, &fx, Reply::Scanned(Ok(net.networks.clone())));
+    reply(
+        &mut rig.setup,
+        &fx,
+        Reply::Scanned(Ok(net.networks.clone())),
+    );
     let fx = one(press(&mut rig.setup, &[Key::Down, Key::Down, Key::Select]));
     let fx = one(reply(&mut rig.setup, &fx, Reply::WifiConnected(Ok(()))));
     assert!(is_detect(&fx));
@@ -471,7 +489,11 @@ fn the_screen_stays_on_starting_until_the_grace_has_passed() {
     rig.setup.handle(Event::Boot {
         has_ethernet: false,
     });
-    assert!(rig.setup.handle(Event::Tick(LINK_GRACE_SECS - 0.5)).is_empty());
+    assert!(
+        rig.setup
+            .handle(Event::Tick(LINK_GRACE_SECS - 0.5))
+            .is_empty()
+    );
     assert!(matches!(rig.setup.screen, Screen::Starting));
     let fx = one(rig.setup.handle(Event::Tick(0.5)));
     assert!(matches!(fx.action, Action::ScanWifi));
@@ -484,12 +506,23 @@ fn a_cable_that_comes_up_while_wifi_is_showing_goes_to_the_grid() {
     let scan = boot_without_cable(&mut rig.setup);
     let fx = one(link(&mut rig.setup, true));
     assert!(is_detect(&fx));
-    assert!(reply(&mut rig.setup, &scan, Reply::Scanned(Ok(net.networks.clone()))).is_empty());
+    assert!(
+        reply(
+            &mut rig.setup,
+            &scan,
+            Reply::Scanned(Ok(net.networks.clone()))
+        )
+        .is_empty()
+    );
     assert!(matches!(rig.setup.screen, Screen::Sources));
 
     let mut rig = wifi_rig();
     let fx = boot_without_cable(&mut rig.setup);
-    reply(&mut rig.setup, &fx, Reply::Scanned(Ok(net.networks.clone())));
+    reply(
+        &mut rig.setup,
+        &fx,
+        Reply::Scanned(Ok(net.networks.clone())),
+    );
     assert!(matches!(rig.setup.screen, Screen::WifiList { .. }));
     let fx = one(link(&mut rig.setup, true));
     assert!(is_detect(&fx));
@@ -523,7 +556,11 @@ fn a_late_cable_does_not_interrupt_a_wifi_attempt() {
     let net = FakeNetwork::wireless("pw");
     let mut rig = wifi_rig();
     let fx = boot_without_cable(&mut rig.setup);
-    reply(&mut rig.setup, &fx, Reply::Scanned(Ok(net.networks.clone())));
+    reply(
+        &mut rig.setup,
+        &fx,
+        Reply::Scanned(Ok(net.networks.clone())),
+    );
     let fx = one(press(&mut rig.setup, &[Key::Down, Key::Down, Key::Select]));
     assert!(link(&mut rig.setup, true).is_empty());
     assert!(matches!(rig.setup.screen, Screen::WifiConnecting { .. }));
@@ -540,7 +577,11 @@ fn a_box_with_no_cable_ever_still_gets_the_wifi_list() {
     for _ in 0..5 {
         assert!(link(&mut rig.setup, false).is_empty());
     }
-    reply(&mut rig.setup, &fx, Reply::Scanned(Ok(net.networks.clone())));
+    reply(
+        &mut rig.setup,
+        &fx,
+        Reply::Scanned(Ok(net.networks.clone())),
+    );
     let Screen::WifiList { networks, .. } = &rig.setup.screen else {
         panic!("{:?}", rig.setup.screen)
     };
@@ -556,7 +597,11 @@ fn a_secured_network_asks_for_a_password_and_a_wrong_one_can_be_retried() {
     let net = FakeNetwork::wireless("hunter2");
     let mut rig = wifi_rig();
     let fx = boot_without_cable(&mut rig.setup);
-    reply(&mut rig.setup, &fx, Reply::Scanned(Ok(net.networks.clone())));
+    reply(
+        &mut rig.setup,
+        &fx,
+        Reply::Scanned(Ok(net.networks.clone())),
+    );
     assert!(press(&mut rig.setup, &[Key::Select]).is_empty());
     assert!(matches!(rig.setup.screen, Screen::WifiPassword { .. }));
     type_text(&mut rig.setup, "nope");
@@ -584,7 +629,11 @@ fn an_open_network_connects_without_a_password() {
     let net = FakeNetwork::wireless("x");
     let mut rig = wifi_rig();
     let fx = boot_without_cable(&mut rig.setup);
-    reply(&mut rig.setup, &fx, Reply::Scanned(Ok(net.networks.clone())));
+    reply(
+        &mut rig.setup,
+        &fx,
+        Reply::Scanned(Ok(net.networks.clone())),
+    );
     let fx = one(press(&mut rig.setup, &[Key::Down, Key::Down, Key::Select]));
     assert!(matches!(
         &fx.action,
@@ -597,7 +646,11 @@ fn an_empty_wifi_password_is_not_submitted() {
     let net = FakeNetwork::wireless("x");
     let mut rig = wifi_rig();
     let fx = boot_without_cable(&mut rig.setup);
-    reply(&mut rig.setup, &fx, Reply::Scanned(Ok(net.networks.clone())));
+    reply(
+        &mut rig.setup,
+        &fx,
+        Reply::Scanned(Ok(net.networks.clone())),
+    );
     press(&mut rig.setup, &[Key::Select]);
     assert!(done_key(&mut rig.setup).is_empty());
     assert!(matches!(rig.setup.screen, Screen::WifiPassword { .. }));

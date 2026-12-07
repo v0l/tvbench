@@ -105,7 +105,7 @@ fn start_add(a: &mut App, kind: &str) {
         .position(|t| t.kind == kind)
         .unwrap();
     for _ in 0..at {
-        a.press(Key::Down);
+        a.press(Key::Right);
     }
     a.press(Key::Select);
     assert!(matches!(a.sources_stage(), Some(Stage::Form { .. })));

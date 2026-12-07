@@ -112,7 +112,9 @@ fn execute(net: &dyn Network, connectors: &Connectors, mark: &MarkFn, action: Ac
         Action::ConnectWifi { ssid, password } => {
             Reply::WifiConnected(net.connect(&ssid, password.as_deref()))
         }
-        Action::Source(generation, effect) => Reply::Source(generation, run_effect(connectors, &effect)),
+        Action::Source(generation, effect) => {
+            Reply::Source(generation, run_effect(connectors, &effect))
+        }
         Action::MarkDone => {
             let _ = mark();
             Reply::Marked

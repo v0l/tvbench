@@ -141,9 +141,14 @@ pub fn token_spec() -> ConfigSpec {
             .help("Where the server listens"),
     )
     .field(
-        Field::new("credential", "API key", FieldKind::Secret, Store::Credential)
-            .required()
-            .help("Made in the server settings"),
+        Field::new(
+            "credential",
+            "API key",
+            FieldKind::Secret,
+            Store::Credential,
+        )
+        .required()
+        .help("Made in the server settings"),
     )
 }
 

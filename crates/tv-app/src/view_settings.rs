@@ -463,7 +463,11 @@ impl SettingsView {
             let kind = entry.as_ref().map(|e| e.kind.clone()).unwrap_or_default();
             let spec = env.data.registry.config_spec(&kind);
             let icon = spec.map(|s| s.icon).unwrap_or("source");
-            crate::view_sources::icon_badge(p, Rect::new(panel.x + 28.0, y + 25.0, 60.0, 60.0), icon);
+            crate::view_sources::icon_badge(
+                p,
+                Rect::new(panel.x + 28.0, y + 25.0, 60.0, 60.0),
+                icon,
+            );
             let tx = panel.x + 108.0;
             let text_w = text_w - 68.0;
             p.text(

@@ -513,7 +513,9 @@ impl SourceUi {
                 x,
                 ly,
                 label,
-                TextStyle::new(30.0, 700, txt(0.8)).width(w - 120.0).lines(1),
+                TextStyle::new(30.0, 700, txt(0.8))
+                    .width(w - 120.0)
+                    .lines(1),
             );
             if ed.is_detecting() {
                 let bar = Rect::new(x + w - 100.0, ly + 14.0, 100.0, 8.0);
@@ -613,12 +615,27 @@ impl SourceUi {
         }
         let tx = badge.right() + 20.0;
         let tw = r.right() - tx - 24.0;
-        p.text(tx, r.y + 22.0, &title, TextStyle::new(32.0, 700, main).width(tw).lines(1));
+        p.text(
+            tx,
+            r.y + 22.0,
+            &title,
+            TextStyle::new(32.0, 700, main).width(tw).lines(1),
+        );
         if !sub.is_empty() {
-            p.text(tx, r.y + 62.0, &sub, TextStyle::new(24.0, 400, dim).width(tw).lines(1));
+            p.text(
+                tx,
+                r.y + 62.0,
+                &sub,
+                TextStyle::new(24.0, 400, dim).width(tw).lines(1),
+            );
         }
         if detected {
-            let pill = Rect::new(r.right() - 24.0 - 150.0, r.y + r.h - 24.0 - 48.0, 150.0, 48.0);
+            let pill = Rect::new(
+                r.right() - 24.0 - 150.0,
+                r.y + r.h - 24.0 - 48.0,
+                150.0,
+                48.0,
+            );
             p.fill(pill, 24.0, if focused { INK } else { paper(0.16) });
             p.text(
                 pill.x,
@@ -633,7 +650,9 @@ impl SourceUi {
                 r.x + 24.0,
                 r.y + r.h - 24.0 - 34.0,
                 &note,
-                TextStyle::new(24.0, 400, dim).width(r.w - 48.0 - 170.0).lines(1),
+                TextStyle::new(24.0, 400, dim)
+                    .width(r.w - 48.0 - 170.0)
+                    .lines(1),
             );
         } else {
             p.text(

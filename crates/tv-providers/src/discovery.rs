@@ -114,7 +114,8 @@ mod tests {
     #[test]
     fn the_emby_question_is_sent_and_its_answers_are_read() {
         let (addr, handle) = responder(vec![reply("e", "Study", "http://10.0.0.9:8096")]);
-        let found = discover_with(addr, EMBY_DISCOVERY_MESSAGE, Duration::from_millis(400)).unwrap();
+        let found =
+            discover_with(addr, EMBY_DISCOVERY_MESSAGE, Duration::from_millis(400)).unwrap();
         assert_eq!(handle.join().unwrap(), EMBY_DISCOVERY_MESSAGE);
         assert_eq!(found[0].name, "Study");
     }

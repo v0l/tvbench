@@ -214,12 +214,17 @@ fn screensaver_lays_out_at_every_window_shape() {
 #[test]
 fn setup_lays_out_at_every_window_shape() {
     use tv_app::setup_boot;
-    use tv_core::setup::fakes::{FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs};
+    use tv_core::setup::fakes::{
+        FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs,
+    };
     let mut st = stage();
     for (w, h) in SIZES {
         let dir = std::env::temp_dir().join(format!("tvb-layout-setup-{}", std::process::id()));
         let jelly = FakeBackend::new().with_found(vec![
-            fake_found("Living room server with a rather long name indeed", "http://192.168.1.20:8096"),
+            fake_found(
+                "Living room server with a rather long name indeed",
+                "http://192.168.1.20:8096",
+            ),
             fake_found("Garage", "http://192.168.1.31:8096"),
             fake_found("Attic", "http://192.168.1.32:8096"),
             fake_found("Cellar", "http://192.168.1.33:8096"),
@@ -244,7 +249,14 @@ fn setup_lays_out_at_every_window_shape() {
         check("setup grid", &mut app, &mut st, w, h, false);
         for k in 0..9 {
             app.press(Key::Down);
-            check(&format!("setup grid focus {k}"), &mut app, &mut st, w, h, false);
+            check(
+                &format!("setup grid focus {k}"),
+                &mut app,
+                &mut st,
+                w,
+                h,
+                false,
+            );
         }
         for _ in 0..9 {
             app.press(Key::Up);
@@ -295,8 +307,10 @@ fn setup_add_another_and_skip_cards_lay_out_at_every_window_shape() {
         check("setup skip card focused", &mut app, &mut st, w, h, false);
         app.press(Key::Select);
         let t = std::time::Instant::now();
-        while !matches!(app.setup_screen(), Some(tv_core::setup::Screen::Done { .. }))
-            && t.elapsed() < std::time::Duration::from_secs(20)
+        while !matches!(
+            app.setup_screen(),
+            Some(tv_core::setup::Screen::Done { .. })
+        ) && t.elapsed() < std::time::Duration::from_secs(20)
         {
             app.step(1.0 / 60.0);
         }
