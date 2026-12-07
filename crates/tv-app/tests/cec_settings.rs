@@ -89,5 +89,12 @@ fn the_cec_rows_fit_at_both_tv_sizes() {
         assert!(row.1 >= 0.0 && row.1 + row.3 <= w, "{w}x{h}: {row:?}");
         let hint = b.iter().find(|b| b.0.contains("/dev/cec0"));
         assert!(hint.is_some(), "{w}x{h}: adapter line missing");
+        if let Some(out) = std::env::var_os("TVBENCH_SHOT_DIR") {
+            let p = app.paint(&mut st, w, h);
+            st.r.render(&p).unwrap();
+            let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+            let path = std::path::Path::new(&out).join(format!("settings_cec_{w}x{h}.png"));
+            tv_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        }
     }
 }

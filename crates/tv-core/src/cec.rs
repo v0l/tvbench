@@ -408,10 +408,10 @@ pub fn settings_lines(adapters: &[AdapterState]) -> Vec<String> {
         .iter()
         .map(|a| {
             format!(
-                "{}  addr {}  logical {}  TV {}  {}",
-                a.device,
-                a.physical.map_or("unknown".into(), format_phys),
-                a.logical.map_or("none".into(), |l| l.to_string()),
+                "{} {} LA {} {} {}",
+                a.device.trim_start_matches("/dev/"),
+                a.physical.map_or("no addr".into(), format_phys),
+                a.logical.map_or("-".into(), |l| l.to_string()),
                 a.tv_name.as_deref().unwrap_or("no reply"),
                 a.tv_power.as_deref().unwrap_or("no reply"),
             )
