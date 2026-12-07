@@ -299,7 +299,13 @@ impl Playback {
                 r.send.push(self.to(m.from, op::REPORT_POWER_STATUS, &[0]));
             }
             op::REPORT_POWER_STATUS if m.from == TV => {
+                let before = self.tv_power;
                 self.tv_power = m.params.first().copied().and_then(Power::from_byte);
+                let woke = matches!(before, Some(Power::Standby | Power::ToOn))
+                    && self.tv_power == Some(Power::On);
+                if woke && self.has_address() {
+                    r.send.extend(self.make_active());
+                }
             }
             op::STANDBY => {
                 if m.from == TV {

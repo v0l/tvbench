@@ -132,6 +132,17 @@ fn power_status_is_answered_and_tracked() {
 }
 
 #[test]
+fn a_tv_that_wakes_after_the_box_gets_the_active_source() {
+    let mut p = box_at(0x1000);
+    p.on_message(&tv_msg(op::REPORT_POWER_STATUS, &[1]));
+    let r = p.on_message(&tv_msg(op::REPORT_POWER_STATUS, &[0]));
+    assert_eq!(r.send.len(), 1);
+    assert_eq!(r.send[0].opcode, op::ACTIVE_SOURCE);
+    let again = p.on_message(&tv_msg(op::REPORT_POWER_STATUS, &[0]));
+    assert!(again.send.is_empty());
+}
+
+#[test]
 fn standby_only_follows_the_tv_when_enabled() {
     let mut p = box_at(0x1000);
     let m = Msg::new(TV, BROADCAST, op::STANDBY, &[]);
