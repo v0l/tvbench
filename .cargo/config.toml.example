@@ -1,4 +1,5 @@
+# The lumina-video-core pin in crates/tv-app/Cargo.toml is the pushed branch
+# issue-playback-no-frame-copy at commit 2ed36449db4dd2ffb5fb593932d3e05194623aaa.
+# Copy this file to .cargo/config.toml only to build against a local checkout:
 [patch."https://github.com/lumina-video/lumina-video.git"]
 lumina-video-core = { path = "/absolute/path/to/lumina-video/crates/lumina-video-core" }
-# The player needs the lumina-video branch issue-playback-no-frame-copy (commit 595c358, not pushed yet):
-# frames shared by Arc, poll_new_frame, audio track ranking against the sink caps.
