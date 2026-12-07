@@ -1,0 +1,8 @@
+config BR2_PACKAGE_RPI_VCMAILBOX
+	bool "rpi-vcmailbox"
+	help
+	  vcmailbox from the Raspberry Pi utils. The RAUC backend uses
+	  it to set the one shot tryboot flag. Needs the Raspberry Pi
+	  kernel (vcio driver).
+
+	  https://github.com/raspberrypi/utils

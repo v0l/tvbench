@@ -1,11 +1,23 @@
+image control.vfat {
+	vfat {
+		label = "CONTROL"
+		extraargs = "-F 16"
+		files = {
+			"autoboot.txt"
+		}
+	}
+	size = 8M
+}
+
 image boot.vfat {
 	vfat {
 		label = "BOOT"
+		extraargs = "-F 32"
 		files = {
 #BOOT_FILES#
 		}
 	}
-	size = 64M
+	size = 40M
 }
 
 image data.ext4 {
@@ -13,7 +25,7 @@ image data.ext4 {
 		label = "data"
 		use-mke2fs = true
 	}
-	size = 64M
+	size = 32M
 }
 
 image tvbench-pi5.img {
@@ -21,15 +33,32 @@ image tvbench-pi5.img {
 		disk-signature = 0x7b3c0bee
 	}
 
-	partition boot {
+	partition control {
 		partition-type = 0xC
 		bootable = "true"
+		image = "control.vfat"
+	}
+
+	partition boot-a {
+		partition-type = 0xC
 		image = "boot.vfat"
 	}
 
-	partition rootfs {
+	partition boot-b {
+		partition-type = 0xC
+		image = "boot.vfat"
+	}
+
+	partition root-a {
 		partition-type = 0x83
 		image = "rootfs.squashfs"
+		size = 120M
+	}
+
+	partition root-b {
+		partition-type = 0x83
+		image = "rootfs.squashfs"
+		size = 120M
 	}
 
 	partition data {

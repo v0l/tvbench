@@ -1,0 +1,10 @@
+#!/bin/bash
+set -u
+dev=$(blkid -t PARTUUID=7b3c0bee-07 -o device) || exit 0
+disk=/dev/$(lsblk -no pkname "$dev")
+if echo ", +" | sfdisk --no-reread --no-tell-kernel -N 7 "$disk" >/dev/null 2>&1; then
+    partx -u "$disk" || true
+    e2fsck -fp "$dev" || true
+    resize2fs "$dev" || true
+fi
+exit 0

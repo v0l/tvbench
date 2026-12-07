@@ -1,0 +1,22 @@
+#!/bin/bash
+set -u
+frame=${TVBENCH_FIRST_FRAME:-/run/tvbench/first-frame}
+limit=${TVBENCH_MARKGOOD_TIMEOUT:-90}
+fdt=${TVBENCH_FDT:-/sys/firmware/fdt}
+
+waited=0
+while [ ! -e "$frame" ]; do
+    if [ "$waited" -ge "$limit" ]; then
+        if [ "$(fdtget "$fdt" /chosen/bootloader tryboot 2>/dev/null || echo 0)" = 1 ]; then
+            echo "no first frame after ${limit}s on a trial boot, rebooting to the old slot" >&2
+            systemctl reboot
+            exit 0
+        fi
+        echo "no first frame after ${limit}s, leaving the slot alone" >&2
+        exit 0
+    fi
+    sleep 1
+    waited=$((waited + 1))
+done
+
+exec rauc status mark-good

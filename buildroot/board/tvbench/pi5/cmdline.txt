@@ -1,1 +1,0 @@
-root=PARTUUID=7b3c0bee-02 ro rootfstype=squashfs rootwait console=tty1 console=ttyAMA10,115200 fsck.mode=skip loglevel=4

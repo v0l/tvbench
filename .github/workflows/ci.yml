@@ -36,3 +36,21 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build rauc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y meson ninja-build libglib2.0-dev libssl-dev squashfs-tools
+          curl -fsSL -o rauc.tar.xz https://github.com/rauc/rauc/releases/download/v1.15.2/rauc-1.15.2.tar.xz
+          echo "127a24cde208c65b837ae978c695a00730f1094ee8b6c7d48cf58ef846eae340  rauc.tar.xz" | sha256sum -c -
+          tar -xf rauc.tar.xz
+          meson setup rauc-build rauc-1.15.2 -Dtests=false -Dservice=false -Dnetwork=false -Dstreaming=false -Djson=disabled -Dgpt=disabled
+          ninja -C rauc-build
+          echo "RAUC=$PWD/rauc-build/rauc" >> "$GITHUB_ENV"
+      - name: Bundle build and signature tests
+        run: cargo test -p tv-update -- --test-threads=1

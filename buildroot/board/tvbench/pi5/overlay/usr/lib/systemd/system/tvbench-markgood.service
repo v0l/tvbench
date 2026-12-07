@@ -1,0 +1,12 @@
+[Unit]
+Description=Mark this slot good once the launcher has drawn a frame
+After=tvbench.service rauc.service
+Wants=rauc.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/tvbench-markgood
+TimeoutStartSec=0
+
+[Install]
+WantedBy=multi-user.target

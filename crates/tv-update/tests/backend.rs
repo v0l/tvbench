@@ -68,7 +68,7 @@ fn script(path: &Path, body: &str) {
 
 fn backend() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../buildroot/board/tvbench/overlay/usr/lib/rauc/backend/tvbench-boot")
+        .join("../../buildroot/board/tvbench/pi5/overlay/usr/lib/rauc/backend/tvbench-boot")
 }
 
 fn model(default: u32, tryboot: u32, booted: u32, flag: bool) -> BootEnv {
