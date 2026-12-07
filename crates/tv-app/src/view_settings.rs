@@ -7,7 +7,30 @@ use crate::app::Env;
 use crate::pointer::{Hits, Pointable};
 use crate::stage::Stage;
 use crate::ui::{self, FocusAnim, INK, paper};
-use crate::view_home::Outcome;
+use crate::view_home::{Outcome, SourceCmd};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SourceState {
+    Checking,
+    Connected,
+    Unreachable,
+    SignedOut,
+    Disabled,
+}
+
+impl SourceState {
+    pub fn label(self) -> &'static str {
+        match self {
+            SourceState::Checking => "Checking",
+            SourceState::Connected => "Connected",
+            SourceState::Unreachable => "Unreachable",
+            SourceState::SignedOut => "Signed out",
+            SourceState::Disabled => "Disabled",
+        }
+    }
+}
+
+pub const SOURCE_BUTTONS: usize = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pref {
@@ -121,7 +144,9 @@ pub struct SettingsView {
     scroll: f32,
     pub pref_rows: Vec<Pref>,
     pub provider_ids: Vec<String>,
-    health: Option<(String, crate::jobs::Job<bool>)>,
+    states: std::collections::HashMap<String, SourceState>,
+    state_jobs: Vec<(String, crate::jobs::Job<SourceState>)>,
+    confirm_remove: Option<String>,
     pub system: crate::diag::SystemInfo,
     pub hdmi: Option<crate::hdmi_link::HdmiLink>,
     t: f32,
@@ -133,10 +158,20 @@ impl SettingsView {
         let provider_ids: Vec<String> = env
             .data
             .registry
-            .entries()
+            .configured()
             .iter()
             .map(|e| e.id.clone())
             .collect();
+        let mut states = std::collections::HashMap::new();
+        let mut state_jobs = Vec::new();
+        for e in env.data.registry.configured() {
+            if e.enabled {
+                states.insert(e.id.clone(), SourceState::Checking);
+                state_jobs.push((e.id.clone(), env.data.source_state_job(e.id.clone())));
+            } else {
+                states.insert(e.id.clone(), SourceState::Disabled);
+            }
+        }
         let mut pref_rows = vec![
             Pref::Quality,
             Pref::ReducedMotion,
@@ -165,9 +200,10 @@ impl SettingsView {
             pref_rows.push(Pref::Display);
         }
         let mut specs = Vec::new();
-        for _ in &provider_ids {
-            specs.push(RowSpec::strip(3));
+        for _ in 0..provider_ids.len() {
+            specs.push(RowSpec::strip(SOURCE_BUTTONS));
         }
+        specs.push(RowSpec::strip(1));
         for _ in &pref_rows {
             specs.push(RowSpec::strip(1));
         }
@@ -182,12 +218,21 @@ impl SettingsView {
             scroll: 0.0,
             pref_rows,
             provider_ids,
-            health: None,
+            states,
+            state_jobs,
+            confirm_remove: None,
             system: crate::diag::SystemInfo::load(),
             hdmi: crate::hdmi_link::HdmiLink::load(),
             t: 0.0,
             hits: Hits::default(),
         }
+    }
+
+    pub fn focus_row(&mut self, row: usize) {
+        let max = self.grid.row_count().saturating_sub(1);
+        self.grid.set_focus(row.min(max), 0);
+        self.anim.moved_to(self.grid.focus());
+        self.anim.sync(&self.grid, true);
     }
 
     pub fn open(&mut self, reduced: bool) {
@@ -215,7 +260,7 @@ impl SettingsView {
 
     fn nudge(&mut self, key: Key, env: &mut Env) -> Outcome {
         let f = self.grid.focus();
-        let n = self.provider_ids.len();
+        let n = self.provider_ids.len() + 1;
         if f.row < n {
             return Outcome::None;
         }
@@ -229,31 +274,26 @@ impl SettingsView {
 
     fn select(&mut self, env: &mut Env) -> Outcome {
         let f = self.grid.focus();
-        let n = self.provider_ids.len();
-        if f.row < n {
+        let count = self.provider_ids.len();
+        let n = count + 1;
+        if f.row == count {
+            return Outcome::Sources(SourceCmd::Add);
+        }
+        if f.row < count {
             let id = self.provider_ids[f.row].clone();
+            if self.confirm_remove.as_deref() == Some(id.as_str()) && f.col == 4 {
+                self.confirm_remove = None;
+                return Outcome::Sources(SourceCmd::Remove(id));
+            }
+            self.confirm_remove = None;
             return match f.col {
-                0 => {
-                    self.health = Some((id.clone(), env.data.health_job(id.clone())));
-                    Outcome::Toast(format!("Testing {id}"))
-                }
-                1 => {
-                    if f.row > 0 {
-                        env.data.registry.move_instance(&id, f.row - 1);
-                        self.provider_ids.swap(f.row, f.row - 1);
-                        self.grid.set_focus(f.row - 1, 1);
-                        Outcome::ProvidersChanged
-                    } else {
-                        Outcome::Toast("Already first".into())
-                    }
-                }
+                0 => Outcome::Sources(SourceCmd::Edit { id, test: false }),
+                1 => Outcome::Sources(SourceCmd::Edit { id, test: true }),
+                2 => Outcome::Sources(SourceCmd::Toggle(id)),
+                3 => Outcome::Sources(SourceCmd::Up(id)),
                 _ => {
-                    if self.provider_ids.len() > 1 {
-                        env.data.registry.remove(&id);
-                        Outcome::ProvidersChanged
-                    } else {
-                        Outcome::Toast("Keep at least one source".into())
-                    }
+                    self.confirm_remove = Some(id.clone());
+                    Outcome::Toast(format!("Press again to remove {id}"))
                 }
             };
         }
@@ -309,24 +349,32 @@ impl SettingsView {
         Outcome::None
     }
 
-    pub fn take_health(&mut self) -> Option<(String, bool)> {
-        let (id, job) = self.health.as_mut()?;
-        match job.poll() {
-            Some(ok) => {
-                let id = id.clone();
-                self.health = None;
-                Some((id, ok))
+    pub fn poll_states(&mut self) {
+        let mut done = Vec::new();
+        for (i, (id, job)) in self.state_jobs.iter_mut().enumerate() {
+            match job.poll() {
+                Some(s) => {
+                    self.states.insert(id.clone(), s);
+                    done.push(i);
+                }
+                None if !job.is_pending() => {
+                    self.states.insert(id.clone(), SourceState::Unreachable);
+                    done.push(i);
+                }
+                None => {}
             }
-            None if !job.is_pending() => {
-                let id = id.clone();
-                self.health = None;
-                Some((id, false))
-            }
-            None => None,
+        }
+        for i in done.into_iter().rev() {
+            self.state_jobs.remove(i);
         }
     }
 
+    pub fn state_of(&self, id: &str) -> Option<SourceState> {
+        self.states.get(id).copied()
+    }
+
     pub fn step(&mut self, dt: f32, env: &Env) {
+        self.poll_states();
         self.t += dt;
         self.anim.step(dt, env.settings.reduced);
         self.appear.step(dt);
@@ -359,10 +407,10 @@ impl SettingsView {
         p.push_alpha(e);
         let n_prov = self.provider_ids.len();
         let focus_row = self.grid.focus().row;
-        let focus_y = if focus_row < n_prov {
+        let focus_y = if focus_row <= n_prov {
             290.0 + focus_row as f32 * 130.0
         } else {
-            290.0 + n_prov as f32 * 130.0 + 10.0 + 84.0 + (focus_row - n_prov) as f32 * 98.0
+            290.0 + n_prov as f32 * 130.0 + 108.0 + 84.0 + (focus_row - n_prov - 1) as f32 * 98.0
         };
         let want = (focus_y + 150.0 - lay.h).max(0.0);
         self.scroll += (want - self.scroll) * if env.settings.reduced { 1.0 } else { 0.25 };
@@ -393,36 +441,73 @@ impl SettingsView {
             let entry = env
                 .data
                 .registry
-                .entries()
-                .into_iter()
+                .configured()
+                .iter()
                 .find(|e| &e.id == id)
                 .cloned();
-            let name = env.data.registry.badge(id);
-            let btn_x = panel.right() - 40.0 - 760.0;
+            let name = entry
+                .as_ref()
+                .and_then(|e| e.name.clone())
+                .unwrap_or_else(|| id.clone());
+            let btn_w = 150.0;
+            let btn_gap = 12.0;
+            let btn_x = panel.right() - 32.0 - (btn_w * 5.0 + btn_gap * 4.0);
             let text_w = (btn_x - panel.x - 40.0 - 24.0).max(200.0);
+            let kind = entry.as_ref().map(|e| e.kind.clone()).unwrap_or_default();
+            let spec = env.data.registry.config_spec(&kind);
+            let icon = spec.map(|s| s.icon).unwrap_or("source");
+            crate::view_sources::icon_badge(p, Rect::new(panel.x + 28.0, y + 25.0, 60.0, 60.0), icon);
+            let tx = panel.x + 108.0;
+            let text_w = text_w - 68.0;
             p.text(
-                panel.x + 40.0,
-                y + 18.0,
+                tx,
+                y + 14.0,
                 &name,
-                TextStyle::new(36.0, 700, crate::ui::txt(1.0))
+                TextStyle::new(34.0, 700, crate::ui::txt(1.0))
                     .width(text_w)
                     .lines(1),
             );
-            let kind = entry.map(|e| e.kind).unwrap_or_default();
+            let state = self
+                .states
+                .get(id)
+                .copied()
+                .unwrap_or(SourceState::Checking);
+            let user = entry.as_ref().and_then(|e| e.options.get("user").cloned());
+            let type_title = spec.map(|s| s.title).unwrap_or(kind.as_str());
+            let mut line = format!("{type_title}, {}", state.label());
+            if let Some(u) = user {
+                line.push_str(&format!(", signed in as {u}"));
+            }
+            let tint = match state {
+                SourceState::Connected => Color::hex(0x8fd9a8),
+                SourceState::Unreachable => Color::hex(0xff9a8a),
+                SourceState::SignedOut => Color::hex(0xf0c674),
+                _ => crate::ui::txt(0.6),
+            };
             p.text(
-                panel.x + 40.0,
-                y + 66.0,
-                &format!("Type {kind}, id {id}"),
-                TextStyle::new(26.0, 400, crate::ui::txt(0.6))
-                    .width(text_w)
-                    .lines(1),
+                tx,
+                y + 62.0,
+                &line,
+                TextStyle::new(26.0, 500, tint).width(text_w).lines(1),
             );
-            let labels = ["Test", "Move up", "Remove"];
+            let enabled = entry.as_ref().map(|e| e.enabled).unwrap_or(true);
+            let remove_label = if self.confirm_remove.as_deref() == Some(id.as_str()) {
+                "Confirm"
+            } else {
+                "Remove"
+            };
+            let labels = [
+                "Edit",
+                "Test",
+                if enabled { "Disable" } else { "Enable" },
+                "Move up",
+                remove_label,
+            ];
             let mut x = btn_x;
             for (c, label) in labels.iter().enumerate() {
                 let f = self.anim.amt(i, c).clamp(0.0, 1.0);
                 let (f, ring) = ui::hover_split(f);
-                let w = 240.0;
+                let w = btn_w;
                 let rect = Rect::new(x, y + 15.0, w, 80.0);
                 self.hits.item(rect, None, i, c);
                 p.push_scale_about(rect.x + w * 0.5, rect.y + 40.0, 1.0 + 0.07 * f);
@@ -435,17 +520,43 @@ impl SettingsView {
                 }
                 p.text(
                     rect.x,
-                    rect.y + 20.0,
+                    rect.y + 22.0,
                     label,
-                    TextStyle::new(32.0, 700, crate::ui::txt(0.9).mix(INK, f))
+                    TextStyle::new(28.0, 700, crate::ui::txt(0.9).mix(INK, f))
                         .width(w)
-                        .align(TextAlign::Center),
+                        .align(TextAlign::Center)
+                        .lines(1),
                 );
                 p.pop_transform();
-                x += w + 20.0;
+                x += w + btn_gap;
             }
         }
-        let base = 290.0 + n as f32 * 130.0 + 10.0;
+        let add_y = 290.0 + n as f32 * 130.0;
+        {
+            let panel = Rect::new(px, add_y, pw, 86.0);
+            ui::glass(p, panel, 30.0, 0.25);
+            let f = self.anim.amt(n, 0).clamp(0.0, 1.0);
+            let (f, ring) = ui::hover_split(f);
+            let rect = Rect::new(panel.x + 12.0, add_y + 7.0, panel.w - 24.0, 72.0);
+            self.hits.item(panel, None, n, 0);
+            if f > 0.02 {
+                p.glow(rect, 36.0, 36.0, paper(0.3 * f));
+            }
+            p.fill(rect, 36.0, paper(0.10 + 0.86 * f));
+            if ring > 0.02 {
+                p.ring(rect.inflate(2.0), 38.0, 4.0, paper(0.95 * ring));
+            }
+            p.text(
+                rect.x,
+                rect.y + 16.0,
+                "Add source",
+                TextStyle::new(32.0, 700, crate::ui::txt(0.92).mix(INK, f))
+                    .width(rect.w)
+                    .align(TextAlign::Center),
+            );
+        }
+        let n = n + 1;
+        let base = 290.0 + n as f32 * 130.0 - 22.0;
         if base + 60.0 >= top_cut {
             p.text(
                 px,

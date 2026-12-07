@@ -35,7 +35,17 @@ pub enum Outcome {
     Toast(String),
     Play(MediaId),
     ProvidersChanged,
+    Sources(SourceCmd),
     SubtitlesChanged,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SourceCmd {
+    Add,
+    Edit { id: String, test: bool },
+    Toggle(String),
+    Up(String),
+    Remove(String),
 }
 
 pub struct HomeView {

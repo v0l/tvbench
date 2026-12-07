@@ -1,6 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use crate::registry::{Config, CredentialStore, ProviderEntry};
 
@@ -127,7 +127,7 @@ fn write_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
 #[derive(Clone)]
 pub struct Book {
     dir: Option<PathBuf>,
-    memory: Config,
+    memory: Arc<Mutex<Config>>,
     creds: Arc<dyn CredentialStore>,
 }
 
@@ -135,7 +135,7 @@ impl Book {
     pub fn on_disk(dir: PathBuf, creds: Arc<dyn CredentialStore>) -> Book {
         Book {
             dir: Some(dir),
-            memory: Config::default(),
+            memory: Arc::default(),
             creds,
         }
     }
@@ -143,7 +143,7 @@ impl Book {
     pub fn in_memory(config: Config, creds: Arc<dyn CredentialStore>) -> Book {
         Book {
             dir: None,
-            memory: config,
+            memory: Arc::new(Mutex::new(config)),
             creds,
         }
     }
@@ -159,14 +159,14 @@ impl Book {
     pub fn config(&self) -> Result<Config, String> {
         match &self.dir {
             Some(d) => load(d),
-            None => Ok(self.memory.clone()),
+            None => Ok(self.memory.lock().unwrap().clone()),
         }
     }
 
     fn store(&mut self, config: Config) -> Result<Config, String> {
         match &self.dir {
             Some(d) => save(d, &config)?,
-            None => self.memory = config.clone(),
+            None => *self.memory.lock().unwrap() = config.clone(),
         }
         Ok(config)
     }

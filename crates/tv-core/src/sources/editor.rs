@@ -1046,6 +1046,7 @@ impl Editor {
                     Ok(report) => {
                         if let Some(u) = &report.user {
                             self.signed_in = Some(u.clone());
+                            self.values.insert("user".into(), u.clone());
                         }
                         TestState::Passed(report)
                     }
@@ -1141,6 +1142,17 @@ impl Editor {
                 self.errors = spec.validate(&self.values, &self.existing_ids, self.mode == Mode::Edit);
                 self.notice = Some(e);
             }
+        }
+    }
+
+    pub fn start_test(&mut self) -> Vec<Effect> {
+        let at = self.rows().iter().position(|r| r.row == Row::Test);
+        match at {
+            Some(i) => {
+                self.set_selected(i);
+                self.activate(Row::Test)
+            }
+            None => Vec::new(),
         }
     }
 

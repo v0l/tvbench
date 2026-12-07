@@ -208,6 +208,24 @@ impl Data {
         })
     }
 
+    pub fn source_state_job(&self, id: String) -> Job<crate::view_settings::SourceState> {
+        use crate::view_settings::SourceState;
+        use tv_core::provider::AuthState;
+        let d = self.clone();
+        Job::spawn(self.timeout, move |ctx| {
+            let Some(p) = d.registry.get(&id) else {
+                return SourceState::Unreachable;
+            };
+            if pollster::block_on(p.health(&ctx)).is_err() {
+                return SourceState::Unreachable;
+            }
+            match p.auth_state() {
+                AuthState::SignedOut | AuthState::Expired => SourceState::SignedOut,
+                _ => SourceState::Connected,
+            }
+        })
+    }
+
     pub fn extras_job(&self, id: MediaId) -> Job<Extras> {
         let d = self.clone();
         Job::spawn(self.timeout, move |ctx| d.extras_blocking(&ctx, &id))

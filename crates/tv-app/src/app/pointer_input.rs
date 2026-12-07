@@ -86,6 +86,9 @@ impl App {
         if let Some(s) = &self.setup {
             return s.in_text_entry();
         }
+        if let Some(s) = &self.sources {
+            return s.in_text_entry();
+        }
         self.details.is_empty()
             && !self.playback.is_active()
             && matches!(self.screen, Screen::Search(_))
@@ -93,6 +96,9 @@ impl App {
 
     fn field_ref(&self) -> Option<&TextField> {
         if let Some(s) = &self.setup {
+            return s.field();
+        }
+        if let Some(s) = &self.sources {
             return s.field();
         }
         match &self.screen {
@@ -105,6 +111,9 @@ impl App {
         if let Some(s) = &self.setup {
             return s.hits().field.clone();
         }
+        if let Some(s) = &self.sources {
+            return s.hits().field.clone();
+        }
         match &self.screen {
             Screen::Search(s) if self.details.is_empty() => s.hits().field.clone(),
             _ => None,
@@ -113,6 +122,8 @@ impl App {
 
     pub fn slot_center(&self, row: usize, col: usize) -> Option<Point> {
         let r = if let Some(s) = &self.setup {
+            s.hits().rect_of(row, col)
+        } else if let Some(s) = &self.sources {
             s.hits().rect_of(row, col)
         } else {
             self.active_ref().hits().rect_of(row, col)
@@ -142,6 +153,9 @@ impl App {
     }
 
     pub fn setup_selected(&self) -> Option<usize> {
+        if let Some(s) = &self.sources {
+            return Some(s.editor.selected());
+        }
         self.setup.as_ref().map(|s| s.setup.selected())
     }
 
@@ -368,7 +382,7 @@ impl App {
             Command::Tab(forward) => self.navigate(Nav::Tab(forward)),
             Command::Jump(j) => self.navigate(Nav::Jump(j)),
             Command::TypeAhead(c) => {
-                if self.setup.is_none() && !self.playback.is_active() {
+                if self.setup.is_none() && self.sources.is_none() && !self.playback.is_active() {
                     let (v, env) = self.active();
                     v.type_ahead(c, env);
                 }
@@ -399,7 +413,7 @@ impl App {
             Command::Fullscreen => self.fullscreen_toggle = true,
             Command::Quit => self.quit = true,
             Command::OpenSearch => {
-                if self.setup.is_none() && !self.playback.is_active() {
+                if self.setup.is_none() && self.sources.is_none() && !self.playback.is_active() {
                     self.open_tab(0);
                 }
             }
@@ -409,6 +423,10 @@ impl App {
     fn apply_edit(&mut self, e: Edit) {
         if let Some(s) = &mut self.setup {
             s.handle(SetupEvent::Edit(e));
+            return;
+        }
+        if let Some(s) = &mut self.sources {
+            s.handle(tv_core::sources::editor::Event::Edit(e));
             return;
         }
         if self.details.is_empty()
@@ -421,6 +439,10 @@ impl App {
     fn submit(&mut self) {
         if let Some(s) = &mut self.setup {
             s.handle(SetupEvent::Submit);
+            return;
+        }
+        if let Some(s) = &mut self.sources {
+            s.handle(tv_core::sources::editor::Event::Submit);
             return;
         }
         if let Screen::Search(s) = &mut self.screen
@@ -437,6 +459,10 @@ impl App {
         if let Some(s) = &mut self.setup {
             s.handle(SetupEvent::Nav(n));
             s.sync_keys();
+            return;
+        }
+        if let Some(s) = &mut self.sources {
+            s.nav(n);
             return;
         }
         let (v, env) = self.active();
@@ -460,6 +486,12 @@ impl App {
             }
             return;
         }
+        if let Some(s) = &mut self.sources {
+            if let Some(Target::Item(r, c)) = s.hits().at(x, y) {
+                s.focus_at(r, c);
+            }
+            return;
+        }
         let (v, env) = self.active();
         if let Some(Target::Item(r, c)) = v.hits().at(x, y) {
             v.focus_at(r, c, env);
@@ -478,6 +510,14 @@ impl App {
         if self.setup.is_some() {
             self.hover(p);
             let hit = self.setup.as_ref().and_then(|s| s.hits().at(x, y));
+            if matches!(hit, Some(Target::Item(..))) {
+                self.press(Key::Select);
+            }
+            return;
+        }
+        if self.sources.is_some() {
+            self.hover(p);
+            let hit = self.sources.as_ref().and_then(|s| s.hits().at(x, y));
             if matches!(hit, Some(Target::Item(..))) {
                 self.press(Key::Select);
             }
@@ -540,7 +580,7 @@ impl App {
     }
 
     fn scroll(&mut self, p: Point, dx: f32, dy: f32, touch: bool) {
-        if self.playback.is_active() || self.setup.is_some() {
+        if self.playback.is_active() || self.setup.is_some() || self.sources.is_some() {
             return;
         }
         let at = self.to_design(p);
@@ -555,6 +595,7 @@ impl App {
     pub fn paint_input_overlays(&mut self, st: &mut Stage, p: &mut Painter, lay: &Layout) {
         if self.scroll_age < INDICATOR_SECS
             && self.setup.is_none()
+            && self.sources.is_none()
             && let Some(ind) = self.active_ref().indicator(&self.env)
         {
             let fade =
@@ -593,7 +634,7 @@ impl App {
             ("Esc", "back"),
             ("Tab", "next"),
         ];
-        if self.setup.is_none() {
+        if self.setup.is_none() && self.sources.is_none() {
             v.push(("/", "search"));
             v.push(("F11", "fullscreen"));
         }

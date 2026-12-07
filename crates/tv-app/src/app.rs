@@ -12,11 +12,12 @@ use crate::screensaver::Screensaver;
 use crate::stage::Stage;
 use crate::ui::{self, INK, paper};
 use crate::view_details::DetailsView;
-use crate::view_home::{HomeView, Outcome};
+use crate::view_home::{HomeView, Outcome, SourceCmd};
 use crate::view_library::{Library, LibraryView};
 use crate::view_search::SearchView;
 use crate::view_settings::{Settings, SettingsView};
 use crate::view_setup::SetupView;
+use crate::view_sources::SourceFlow;
 
 mod pointer_input;
 mod remote;
@@ -52,6 +53,8 @@ pub struct App {
     saver: Option<Screensaver>,
     screen: Screen,
     setup: Option<Box<SetupView>>,
+    sources: Option<Box<SourceFlow>>,
+    pub book: tv_core::sources::Book,
     home_load: Option<HomeLoader>,
     saved_focus: Option<(tv_core::focus::Focus, Option<(usize, usize)>)>,
     details: Vec<DetailsView>,
@@ -137,6 +140,7 @@ impl App {
         app.catalogue = crate::launch_app::load_catalogue();
         app.launcher = Box::new(crate::launch_app::SystemLauncher);
         app.load_saved_settings();
+        app.use_config_dir_for_sources();
         app.env.updates = crate::updates::UpdateCheck::from_dir(&crate::config::config_dir());
         app.env.cec = crate::cec_link::CecLink::from_env();
         app
@@ -174,6 +178,10 @@ impl App {
             updates: crate::updates::UpdateCheck::new(None),
             cec: crate::cec_link::CecLink::new(None),
         };
+        let book = tv_core::sources::Book::in_memory(
+            env.data.registry.to_config(),
+            std::sync::Arc::new(tv_core::registry::MemoryCredentials::default()),
+        );
         let loader = HomeLoader::start(&env.data);
         let idle_override = std::env::var("TVBENCH_SCREENSAVER_SECS")
             .ok()
@@ -188,6 +196,8 @@ impl App {
             saver: None,
             screen: Screen::Home(Box::new(HomeView::loading())),
             setup: None,
+            sources: None,
+            book,
             home_load: Some(loader),
             saved_focus: None,
             details: Vec::new(),
@@ -251,7 +261,113 @@ impl App {
     }
 
     fn setup_active(&self) -> bool {
-        self.setup.is_some()
+        self.setup.is_some() || self.sources.is_some()
+    }
+
+    pub fn use_config_dir_for_sources(&mut self) {
+        let dir = crate::config::config_dir();
+        let creds = crate::config::FileCredentials::open(dir.join("credentials.json"));
+        self.book = tv_core::sources::Book::on_disk(dir, std::sync::Arc::new(creds));
+    }
+
+    pub fn in_sources(&self) -> bool {
+        self.sources.is_some()
+    }
+
+    pub fn sources_stage(&self) -> Option<&tv_core::sources::editor::Stage> {
+        self.sources.as_ref().map(|s| &s.editor.stage)
+    }
+
+    pub fn sources_editor(&self) -> Option<&tv_core::sources::Editor> {
+        self.sources.as_ref().map(|s| &s.editor)
+    }
+
+    fn source_command(&mut self, cmd: SourceCmd) {
+        let mut book = self.book.clone();
+        let result = match &cmd {
+            SourceCmd::Add => {
+                let flow = SourceFlow::add(&self.env.data.registry, book.clone());
+                self.sources = Some(Box::new(flow));
+                return;
+            }
+            SourceCmd::Edit { id, test } => {
+                let entry = book
+                    .config()
+                    .ok()
+                    .and_then(|c| c.providers.into_iter().find(|p| &p.id == id));
+                match entry.and_then(|e| SourceFlow::edit(&self.env.data.registry, book.clone(), &e)) {
+                    Some(mut flow) => {
+                        if *test {
+                            flow.start_test();
+                        }
+                        self.sources = Some(Box::new(flow));
+                    }
+                    None => self.toast("That source type is not available"),
+                }
+                return;
+            }
+            SourceCmd::Toggle(id) => {
+                let on = book
+                    .config()
+                    .ok()
+                    .and_then(|c| c.providers.iter().find(|p| &p.id == id).map(|p| p.enabled))
+                    .unwrap_or(true);
+                book.set_enabled(id, !on)
+            }
+            SourceCmd::Up(id) => book.move_up(id),
+            SourceCmd::Remove(id) => book.remove(id),
+        };
+        match result {
+            Ok(_) => self.sources_changed(Some(match cmd {
+                SourceCmd::Toggle(_) => "Source updated",
+                SourceCmd::Up(_) => "Source moved up",
+                _ => "Source removed",
+            })),
+            Err(e) => self.toast(&e),
+        }
+    }
+
+    fn toast(&mut self, text: &str) {
+        self.toast = Some(Toast {
+            text: text.to_string(),
+            age: 0.0,
+        });
+    }
+
+    fn sources_changed(&mut self, message: Option<&str>) {
+        match self.book.config() {
+            Ok(cfg) => {
+                let creds = self.book.credentials();
+                let failures = self.env.data.registry.build(&cfg, &*creds);
+                self.env.data.failures = failures;
+            }
+            Err(e) => {
+                self.toast(&e);
+                return;
+            }
+        }
+        if let Screen::Settings(old) = &self.screen {
+            let row = old.grid.focus().row;
+            let mut s = SettingsView::new(&self.env);
+            s.open(true);
+            s.focus_row(row);
+            self.screen = Screen::Settings(Box::new(s));
+        }
+        if let Some(m) = message {
+            self.toast(m);
+        }
+        self.reload_home();
+    }
+
+    fn finish_sources(&mut self) {
+        let Some(flow) = &self.sources else { return };
+        let Some(outcome) = flow.finished() else {
+            return;
+        };
+        self.sources = None;
+        if let tv_core::sources::editor::Outcome::Saved { id } = outcome {
+            self.sources_changed(Some(&format!("Saved {id}")));
+        }
     }
 
     fn start_saver(&mut self) {
@@ -304,6 +420,12 @@ impl App {
             }
             return;
         }
+        if let Some(s) = &mut self.sources {
+            for c in text.chars() {
+                s.handle(tv_core::sources::editor::Event::Text(c));
+            }
+            return;
+        }
         if let Screen::Search(s) = &mut self.screen {
             s.type_text(text, &self.env.data);
         }
@@ -314,6 +436,10 @@ impl App {
             s.backspace();
             return;
         }
+        if let Some(s) = &mut self.sources {
+            s.handle(tv_core::sources::editor::Event::Backspace);
+            return;
+        }
         if let Screen::Search(s) = &mut self.screen {
             s.backspace(&self.env.data);
         }
@@ -322,6 +448,7 @@ impl App {
     pub fn in_search(&self) -> bool {
         matches!(self.screen, Screen::Search(_))
             || self.setup.as_ref().is_some_and(|s| s.in_text_entry())
+            || self.sources.as_ref().is_some_and(|s| s.in_text_entry())
     }
 
     fn dispatch(&mut self, ev: KeyEvent) {
@@ -334,6 +461,10 @@ impl App {
             return;
         }
         if let Some(s) = &mut self.setup {
+            s.press(key);
+            return;
+        }
+        if let Some(s) = &mut self.sources {
             s.press(key);
             return;
         }
@@ -377,6 +508,7 @@ impl App {
             Outcome::Toast(t) => self.toast = Some(Toast { text: t, age: 0.0 }),
             Outcome::Play(id) => self.start_playback(id),
             Outcome::ProvidersChanged => self.reload_home(),
+            Outcome::Sources(cmd) => self.source_command(cmd),
             Outcome::SubtitlesChanged => self.subtitles_changed(),
         }
     }
@@ -414,7 +546,7 @@ impl App {
     }
 
     pub fn settings_provider_rows(&self) -> usize {
-        self.env.data.registry.entries().len()
+        self.env.data.registry.configured().len() + 1
     }
 
     pub fn load_saved_settings(&mut self) {
@@ -469,18 +601,6 @@ impl App {
             self.playing = None;
             self.toast = Some(Toast {
                 text: format!("Cannot play: {msg}"),
-                age: 0.0,
-            });
-        }
-        if let Screen::Settings(s) = &mut self.screen
-            && let Some((id, ok)) = s.take_health()
-        {
-            self.toast = Some(Toast {
-                text: if ok {
-                    format!("{id} is reachable")
-                } else {
-                    format!("{id} is not reachable")
-                },
                 age: 0.0,
             });
         }
@@ -689,6 +809,10 @@ impl App {
     }
 
     pub fn step(&mut self, dt: f32) {
+        if let Some(s) = &mut self.sources {
+            s.step(dt, &self.env);
+        }
+        self.finish_sources();
         if matches!(self.screen, Screen::Settings(_)) {
             self.env.cec.refresh();
         }
@@ -882,6 +1006,8 @@ impl App {
             p.push_scale_about(lay.w * 0.5, lay.h * 0.5, lay.content_scale());
         }
         if let Some(v) = &mut self.setup {
+            v.paint(st, &mut p, &self.env);
+        } else if let Some(v) = &mut self.sources {
             v.paint(st, &mut p, &self.env);
         } else if self.saver.is_none() && !self.video_on_screen() {
             let covered = self.details.last().is_some_and(|d| d.covers_screen());

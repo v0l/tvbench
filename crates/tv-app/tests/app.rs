@@ -135,7 +135,9 @@ fn settings_toggle_reduced_motion_and_quality() {
     }
     a.press(Key::Select);
     assert_eq!(a.screen_name(), "settings");
-    a.press(Key::Down);
+    for _ in 0..a.settings_provider_rows() {
+        a.press(Key::Down);
+    }
     a.press(Key::Select);
     assert_eq!(a.env.settings.quality, Some(tv_render::Quality::Low));
     a.press(Key::Down);
