@@ -20,7 +20,7 @@ fn panic_hook_writes_message_place_and_backtrace() {
     let result = std::thread::Builder::new()
         .name("scan".into())
         .spawn(|| {
-            let v: Option<u8> = None;
+            let v: Option<u8> = std::env::var("TVBENCH_DIAG_TEST_NEVER_SET").ok().map(|_| 1);
             v.expect("scan result missing")
         })
         .unwrap()
