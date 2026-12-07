@@ -1,2 +1,2 @@
 PARTUUID=7b3c0bee-01 /boot vfat ro,noatime,nofail,umask=0022 0 0
-PARTUUID=7b3c0bee-07 /data ext4 rw,noatime,nofail,x-systemd.device-timeout=30 0 2
+PARTUUID=7b3c0bee-07 /data ext4 rw,noatime,nofail,x-systemd.device-timeout=30 0 0
