@@ -28,9 +28,14 @@ fn server_spec() -> ConfigSpec {
                 .help("Account password"),
         )
         .field(
-            Field::new("credential", "Saved sign in", FieldKind::Secret, Store::Credential)
-                .internal()
-                .help("Kept in the credential store"),
+            Field::new(
+                "credential",
+                "Saved sign in",
+                FieldKind::Secret,
+                Store::Credential,
+            )
+            .internal()
+            .help("Kept in the credential store"),
         )
         .field(
             Field::option("quality", "Quality", FieldKind::Choice)
@@ -147,8 +152,12 @@ fn type_into(ed: &mut Editor, field: &'static str, text: &str) {
 fn every_spec_field_is_checked_for_label_help_and_secrets() {
     assert!(problems(&server_spec()).is_empty());
     assert!(problems(&folder_spec()).is_empty());
-    let bad = ConfigSpec::new("bad", "Bad", "Bad", "x")
-        .field(Field::new("k", "", FieldKind::Secret, Store::Option));
+    let bad = ConfigSpec::new("bad", "Bad", "Bad", "x").field(Field::new(
+        "k",
+        "",
+        FieldKind::Secret,
+        Store::Option,
+    ));
     let p = problems(&bad).join("\n");
     assert!(p.contains("label is empty"));
     assert!(p.contains("help is empty"));
@@ -175,7 +184,11 @@ fn a_folder_that_does_not_exist_is_refused() {
     let f = folder_spec();
     let field = f.get("path").unwrap();
     assert!(field.normalise("/definitely/not/here").is_err());
-    assert!(field.normalise(&std::env::temp_dir().to_string_lossy()).is_ok());
+    assert!(
+        field
+            .normalise(&std::env::temp_dir().to_string_lossy())
+            .is_ok()
+    );
 }
 
 #[test]
@@ -414,11 +427,9 @@ fn test_connection_reports_failure_and_success() {
     type_into(&mut ed, "url", "down");
     go_to(&mut ed, Row::Test);
     press(&mut ed, Key::Select);
-    assert_eq!(
-        ed.test,
-        TestState::Failed("Cannot reach the server".into())
-    );
-    ed.values.insert("url".into(), "http://10.0.0.5:8096".into());
+    assert_eq!(ed.test, TestState::Failed("Cannot reach the server".into()));
+    ed.values
+        .insert("url".into(), "http://10.0.0.5:8096".into());
     go_to(&mut ed, Row::Test);
     press(&mut ed, Key::Select);
     assert!(matches!(&ed.test, TestState::Passed(r) if r.lines == vec!["Fake 1.0".to_string()]));

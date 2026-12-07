@@ -53,6 +53,34 @@ Several instances of one type can run. `credentials` is a reference into the cre
 
 The Home screen merges rows from every enabled provider. Continue watching and Next up are one row across providers. Collection rows stay per provider and carry the provider name when more than one is active. Each card carries a source badge. The settings screen adds, removes, tests and reorders providers.
 
+## Config spec: required for every provider type
+
+Every type is registered with `Registry::register_type(spec, factory)`. The `ConfigSpec` (in `tv_core::sources`) is not optional: a type cannot be registered without one, and `crates/tv-providers/tests/config_specs.rs` fails when a spec has a field with no label or help, a secret field stored in `providers.toml`, a credential field that is not a secret, or a listed type with no connector. `Registry::config_spec(type)` returns it.
+
+A spec holds: `kind`, `title`, `description` (one line shown in the Add list), `icon` key, `sign_in` styles (`None`, `UserPassword`, `QuickConnect`, `Token`), an optional `discovery` (label and kind label, filled by `Connector::discover`, which returns `Found` entries with the values to fill in), `listed` (false for built in test libraries), `libraries` (show library visibility rows), `require_any` groups, `actions`, and ordered `fields`.
+
+A field has `key`, `label`, `kind` (`Text`, `Url`, `Path`, `Folder`, `Secret`, `Choice`, `Toggle`, `Number`), `store` (`Id`, `Name`, `Enabled`, `Url`, `Path` go to the toml entry, `Option` goes to `[provider.options]`, `Credential` goes to the credential store, `Transient` is never saved), `default`, `help`, `required`, `choices`, a number range, `must_exist`, `executable`, a default `port` and `internal` for values the UI sets itself.
+
+The Add flow is `tv_core::sources::Editor`, a state machine with no GPU: pick a type, fill the form, test, save. `Editor::add` and `Editor::edit` drive it and `Book` (add, edit, remove, enable, move up, sign out) writes `providers.toml` atomically with mode 0600. A malformed file is copied to `providers.toml.bak` and never overwritten. The Settings Sources screen is only one host of that flow (`view_sources.rs`), so first boot setup can reuse the same `Editor` for any type.
+
+Spec fields per shipped type:
+
+| type | fields |
+|---|---|
+| `jellyfin` | id, name, enabled, server address, username, password (never saved), saved sign in (credential), default quality cap, preferred audio and subtitle language, direct play. Quick Connect, password sign in, network discovery, library visibility |
+| `emby` | same as Jellyfin without Quick Connect and discovery |
+| `local_folder` | id, name, enabled, folder (picked from the app's own list), include sub folders, sidecar kind, Scan now |
+| `radio` | id, name, enabled, station list file, radio-browser server, country and language filters, add one station by name and stream address |
+| `dlna` | id, name, enabled, device description address, start container, find devices with SSDP |
+| `remote` | id, name, enabled, program path, arguments |
+
+### Adding a provider
+
+1. Write the module and its factory as before.
+2. Write a `ConfigSpec` next to it and pass it to `register_type`.
+3. Register a `Connector` (`Registry::set_connector`) for Test connection. `specs::Generic` builds one from the factory for simple types.
+4. Run `cargo test -p tv-providers --test config_specs`.
+
 ## Extension without recompiling
 
 Three options were weighed.

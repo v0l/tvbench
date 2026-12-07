@@ -358,8 +358,9 @@ impl Editor {
                 help: f.help.into(),
                 error: err(f.key),
             });
-            if f.key == "name" && spec.discovery.is_some() {
-                let d = spec.discovery.as_ref().unwrap();
+            if f.store == Store::Url
+                && let Some(d) = spec.discovery.as_ref()
+            {
                 out.push(RowView {
                     row: Row::Discover,
                     value: String::new(),
@@ -665,7 +666,11 @@ impl Editor {
         let cur = self.values.get(f.key).cloned().unwrap_or_default();
         let at = f.choices.iter().position(|(v, _)| *v == cur).unwrap_or(0);
         let n = f.choices.len();
-        let to = if forward { (at + 1) % n } else { (at + n - 1) % n };
+        let to = if forward {
+            (at + 1) % n
+        } else {
+            (at + n - 1) % n
+        };
         self.values.insert(f.key.into(), f.choices[to].0.into());
     }
 
@@ -951,9 +956,7 @@ impl Editor {
                 };
                 self.stage = Stage::Keyboard {
                     key: f.key,
-                    keyboard: Box::new(
-                        Keyboard::new(f.is_secret(), "Done").with_text(&text),
-                    ),
+                    keyboard: Box::new(Keyboard::new(f.is_secret(), "Done").with_text(&text)),
                     notice: None,
                 };
             }
@@ -1139,7 +1142,8 @@ impl Editor {
                 self.outcome = Some(Outcome::Saved { id });
             }
             Err(e) => {
-                self.errors = spec.validate(&self.values, &self.existing_ids, self.mode == Mode::Edit);
+                self.errors =
+                    spec.validate(&self.values, &self.existing_ids, self.mode == Mode::Edit);
                 self.notice = Some(e);
             }
         }

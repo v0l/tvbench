@@ -87,7 +87,14 @@ fn the_add_flow_lists_every_type_with_a_description_and_an_icon() {
     let kinds: Vec<&str> = ed.types().iter().map(|t| t.kind).collect();
     assert_eq!(
         kinds,
-        vec!["jellyfin", "emby", "local_folder", "radio", "dlna", "remote"]
+        vec![
+            "jellyfin",
+            "emby",
+            "local_folder",
+            "radio",
+            "dlna",
+            "remote"
+        ]
     );
     for t in ed.types() {
         assert!(!t.description.is_empty() && !t.icon.is_empty());
@@ -215,7 +222,12 @@ fn a_malformed_providers_file_is_kept_and_the_error_is_shown() {
     add_folder_source(&mut a, "Films", &media);
     assert!(a.in_sources());
     let ed = a.sources_editor().unwrap();
-    assert!(ed.notice.as_deref().unwrap_or("").contains("providers.toml.bak"));
+    assert!(
+        ed.notice
+            .as_deref()
+            .unwrap_or("")
+            .contains("providers.toml.bak")
+    );
     assert_eq!(
         std::fs::read_to_string(dir.join("providers.toml")).unwrap(),
         "[[provider]\nid="

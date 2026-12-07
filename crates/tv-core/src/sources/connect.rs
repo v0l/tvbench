@@ -63,7 +63,11 @@ pub trait Connector: Send + Sync {
         Err(ApiError::Rejected("Quick Connect is not available".into()))
     }
 
-    fn libraries(&self, _values: &Values, _credential: Option<&str>) -> Result<Vec<Library>, String> {
+    fn libraries(
+        &self,
+        _values: &Values,
+        _credential: Option<&str>,
+    ) -> Result<Vec<Library>, String> {
         Ok(Vec::new())
     }
 

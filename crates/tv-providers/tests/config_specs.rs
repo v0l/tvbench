@@ -11,7 +11,14 @@ fn registry() -> Registry {
 fn every_registered_type_has_a_complete_config_spec() {
     let r = registry();
     let kinds: Vec<&str> = r.types().iter().map(|s| s.kind).collect();
-    for k in ["jellyfin", "emby", "local_folder", "radio", "dlna", "remote"] {
+    for k in [
+        "jellyfin",
+        "emby",
+        "local_folder",
+        "radio",
+        "dlna",
+        "remote",
+    ] {
         assert!(kinds.contains(&k), "{k} missing from {kinds:?}");
     }
     for spec in r.types() {
@@ -91,11 +98,7 @@ fn type_specific_validation_refuses_bad_values() {
     );
     let jf = r.config_spec("jellyfin").unwrap();
     let mut v = jf.defaults();
-    assert!(
-        jf.validate(&v, &[], false)
-            .iter()
-            .any(|(k, _)| k == "url")
-    );
+    assert!(jf.validate(&v, &[], false).iter().any(|(k, _)| k == "url"));
     v.insert("url".into(), "http://".into());
     assert!(!jf.validate(&v, &[], false).is_empty());
 }

@@ -56,7 +56,10 @@ pub fn specs_of(registry: &Registry) -> Vec<ConfigSpec> {
 
 pub fn connectors_of(
     registry: &Registry,
-) -> Vec<(&'static str, std::sync::Arc<dyn tv_core::sources::Connector>)> {
+) -> Vec<(
+    &'static str,
+    std::sync::Arc<dyn tv_core::sources::Connector>,
+)> {
     registry
         .types()
         .into_iter()
@@ -208,8 +211,7 @@ impl SourceFlow {
             let f = kb.focus();
             if self.last_key_focus != Some(f) {
                 self.keys.moved_to(Focus { row: f.0, col: f.1 });
-                self.keys
-                    .sync(kb.grid(), self.last_key_focus.is_none());
+                self.keys.sync(kb.grid(), self.last_key_focus.is_none());
                 self.last_key_focus = Some(f);
             }
         }
@@ -247,7 +249,10 @@ impl SourceFlow {
                     .unwrap_or_default();
                 match ed.mode {
                     Mode::Add => (format!("Add {spec_title}"), sub),
-                    Mode::Edit => (format!("Edit {}", if name.is_empty() { spec_title } else { &name }), sub),
+                    Mode::Edit => (
+                        format!("Edit {}", if name.is_empty() { spec_title } else { &name }),
+                        sub,
+                    ),
                 }
             }
             Stage::Keyboard { key, .. } => {
@@ -393,7 +398,12 @@ impl SourceFlow {
         let e = self.appear.value();
         p.push_alpha(e);
         p.push_translate(0.0, (1.0 - e) * 36.0);
-        p.text(lay.col_x(), 58.0, "Sources", TextStyle::new(38.0, 700, txt(0.7)));
+        p.text(
+            lay.col_x(),
+            58.0,
+            "Sources",
+            TextStyle::new(38.0, 700, txt(0.7)),
+        );
         ui::clock(p, &st.wall, &lay);
         if self.editor.keyboard().is_some() {
             self.paint_keyboard(st, p, env);
@@ -433,11 +443,7 @@ impl SourceFlow {
             let panel = Rect::new(x, top, w, h);
             ui::glass(p, panel, 32.0, 0.3);
             for (i, (line, bad)) in status.iter().enumerate() {
-                let c = if *bad {
-                    Color::hex(ERROR)
-                } else {
-                    txt(0.9)
-                };
+                let c = if *bad { Color::hex(ERROR) } else { txt(0.9) };
                 p.text(
                     x + 40.0,
                     top + 16.0 + i as f32 * 40.0,
@@ -615,9 +621,7 @@ impl SourceFlow {
             x,
             178.0 + dy,
             &line,
-            TextStyle::new(26.0, 400, color)
-                .width(lay.col_w())
-                .lines(1),
+            TextStyle::new(26.0, 400, color).width(lay.col_w()).lines(1),
         );
         let field = Rect::new(x, 232.0 + dy, 1068.0f32.min(lay.col_w()), 104.0);
         ui::glass(p, field, 52.0, 0.28);

@@ -187,6 +187,7 @@ mod socket {
         assert_ne!(remote.service.code(), code);
 
         a.open_tab(1);
+        a.wait_loaded();
         a.settle(1.0);
         let mut reference = App::new();
         reference.wait_loaded();

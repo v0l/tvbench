@@ -321,7 +321,12 @@ impl ConfigSpec {
     }
 
     pub fn field(mut self, f: Field) -> ConfigSpec {
-        self.fields.push(f);
+        let at = self
+            .fields
+            .iter()
+            .position(|x| x.store == Store::Enabled)
+            .unwrap_or(self.fields.len());
+        self.fields.insert(at, f);
         self
     }
 

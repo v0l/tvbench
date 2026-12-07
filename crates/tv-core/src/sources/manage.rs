@@ -178,11 +178,7 @@ impl Book {
             .is_some_and(|r| self.creds.get(r).is_some())
     }
 
-    pub fn add(
-        &mut self,
-        spec: &ConfigSpec,
-        values: &Values,
-    ) -> Result<(Config, String), String> {
+    pub fn add(&mut self, spec: &ConfigSpec, values: &Values) -> Result<(Config, String), String> {
         let mut config = self.config()?;
         let ids: Vec<String> = config.providers.iter().map(|p| p.id.clone()).collect();
         if let Some((_, e)) = spec.validate(values, &ids, false).into_iter().next() {
@@ -205,12 +201,7 @@ impl Book {
         Ok((config, id))
     }
 
-    pub fn edit(
-        &mut self,
-        spec: &ConfigSpec,
-        id: &str,
-        values: &Values,
-    ) -> Result<Config, String> {
+    pub fn edit(&mut self, spec: &ConfigSpec, id: &str, values: &Values) -> Result<Config, String> {
         let mut config = self.config()?;
         if let Some((_, e)) = spec.validate(values, &[], true).into_iter().next() {
             return Err(e);

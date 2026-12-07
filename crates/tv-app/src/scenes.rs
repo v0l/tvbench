@@ -43,6 +43,11 @@ pub enum Step {
     Player(PlayerState),
     SettingsSubtitles,
     SettingsUpdates,
+    SourcesAdd,
+    SourcesForm(&'static str),
+    SourcesKeyboard(&'static str, &'static str),
+    SourcesFolder,
+    SourcesTested(&'static str),
     KeyHintsHome,
     KeyHintsSearch(&'static str),
     HoverCard {
@@ -101,6 +106,32 @@ pub fn scenes() -> Vec<Scene> {
         s("settings", Step::Tab(5), false),
         s("settings_subtitles", Step::SettingsSubtitles, false),
         s("settings_updates", Step::SettingsUpdates, false),
+        s("sources_add", Step::SourcesAdd, false),
+        s(
+            "sources_form_jellyfin",
+            Step::SourcesForm("jellyfin"),
+            false,
+        ),
+        s("sources_form_emby", Step::SourcesForm("emby"), false),
+        s(
+            "sources_form_folder",
+            Step::SourcesForm("local_folder"),
+            false,
+        ),
+        s("sources_form_radio", Step::SourcesForm("radio"), false),
+        s("sources_form_dlna", Step::SourcesForm("dlna"), false),
+        s("sources_form_remote", Step::SourcesForm("remote"), false),
+        s(
+            "sources_keyboard",
+            Step::SourcesKeyboard("jellyfin", "url"),
+            false,
+        ),
+        s("sources_folder_picker", Step::SourcesFolder, false),
+        s(
+            "sources_test_failed",
+            Step::SourcesTested("jellyfin"),
+            false,
+        ),
         s("search_empty", Step::Search(""), false),
         s("search_results", Step::Search("the"), false),
         s("search_long_query", Step::Search(LONG_SEARCH), false),
@@ -493,6 +524,62 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
                 app.settle(0.05);
             }
         }
+        Step::SourcesAdd => {
+            app.open_tab(5);
+            app.settle(0.3);
+            app.press(tv_core::focus::Key::Down);
+            app.press(tv_core::focus::Key::Select);
+            app.settle(0.4);
+        }
+        Step::SourcesForm(kind) => open_source_form(app, kind),
+        Step::SourcesKeyboard(kind, field) => {
+            open_source_form(app, kind);
+            if let Some(ed) = app.sources_editor_mut() {
+                let at = ed
+                    .rows()
+                    .iter()
+                    .position(|r| r.row == tv_core::sources::editor::Row::Field(field))
+                    .unwrap_or(0);
+                ed.handle(tv_core::sources::editor::Event::Highlight(at));
+            }
+            app.press(tv_core::focus::Key::Select);
+            app.type_text("192.168.1.20");
+            app.settle(0.4);
+        }
+        Step::SourcesFolder => {
+            open_source_form(app, "local_folder");
+            if let Some(ed) = app.sources_editor_mut() {
+                let at = ed
+                    .rows()
+                    .iter()
+                    .position(|r| r.row == tv_core::sources::editor::Row::Field("path"))
+                    .unwrap_or(0);
+                ed.handle(tv_core::sources::editor::Event::Highlight(at));
+            }
+            app.press(tv_core::focus::Key::Select);
+            app.settle(0.4);
+        }
+        Step::SourcesTested(kind) => {
+            open_source_form(app, kind);
+            if let Some(ed) = app.sources_editor_mut() {
+                ed.values.insert("url".into(), "http://127.0.0.1:1".into());
+            }
+            app.press_test_in_sources();
+            for _ in 0..200 {
+                app.settle(0.05);
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                let done = app.sources_editor().is_some_and(|e| {
+                    !matches!(
+                        e.test,
+                        tv_core::sources::editor::TestState::Running
+                            | tv_core::sources::editor::TestState::Idle
+                    )
+                });
+                if done {
+                    break;
+                }
+            }
+        }
         Step::SettingsSubtitles => {
             app.open_tab(5);
             app.settle(0.4);
@@ -508,6 +595,22 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
 }
 
 pub type TextBox = (String, f32, f32, f32, f32);
+
+fn open_source_form(app: &mut App, kind: &str) {
+    app.open_tab(5);
+    app.settle(0.3);
+    app.press(tv_core::focus::Key::Down);
+    app.press(tv_core::focus::Key::Select);
+    app.settle(0.2);
+    if let Some(ed) = app.sources_editor() {
+        let at = ed.types().iter().position(|t| t.kind == kind).unwrap_or(0);
+        for _ in 0..at {
+            app.press(tv_core::focus::Key::Down);
+        }
+    }
+    app.press(tv_core::focus::Key::Select);
+    app.settle(0.4);
+}
 
 fn overlaps(a: &TextBox, b: &TextBox) -> bool {
     let x = a.1 < b.1 + b.3 - 1.0 && b.1 < a.1 + a.3 - 1.0;

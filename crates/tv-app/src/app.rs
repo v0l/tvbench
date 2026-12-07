@@ -282,6 +282,12 @@ impl App {
         self.sources.as_ref().map(|s| &s.editor)
     }
 
+    pub fn press_test_in_sources(&mut self) {
+        if let Some(s) = &mut self.sources {
+            s.start_test();
+        }
+    }
+
     pub fn sources_editor_mut(&mut self) -> Option<&mut tv_core::sources::Editor> {
         self.sources.as_mut().map(|s| &mut s.editor)
     }

@@ -10,7 +10,8 @@ use tv_core::sources::{
     Account, ConfigSpec, Connector, Field, FieldKind, Found, Library, Report, SignIn, Store, Values,
 };
 
-pub type Build = Arc<dyn Fn(&ProviderEntry) -> Result<Arc<dyn Provider>, ProviderError> + Send + Sync>;
+pub type Build =
+    Arc<dyn Fn(&ProviderEntry) -> Result<Arc<dyn Provider>, ProviderError> + Send + Sync>;
 
 pub fn error_text(e: &ProviderError) -> String {
     match e {
@@ -207,7 +208,10 @@ impl JellyfinConnector {
             .map_err(|_| "That address did not answer like this kind of server".to_string())
     }
 
-    fn setup_api(&self, values: &Values) -> Result<(crate::jellyfin_setup::JellyfinSetup, String), ApiError> {
+    fn setup_api(
+        &self,
+        values: &Values,
+    ) -> Result<(crate::jellyfin_setup::JellyfinSetup, String), ApiError> {
         let base = self.base(values).map_err(ApiError::Rejected)?;
         let api = match std::env::var("TVBENCH_DISCOVERY_TARGET")
             .ok()
@@ -225,7 +229,10 @@ impl Connector for JellyfinConnector {
         let (api, _) = self
             .setup_api(&Values::new())
             .or_else(|_| {
-                Ok::<_, ApiError>((crate::jellyfin_setup::JellyfinSetup::new(&self.device_id), String::new()))
+                Ok::<_, ApiError>((
+                    crate::jellyfin_setup::JellyfinSetup::new(&self.device_id),
+                    String::new(),
+                ))
             })
             .map_err(|e| e.message().to_string())?;
         let servers = api.discover()?;
@@ -296,10 +303,9 @@ impl Connector for JellyfinConnector {
             }
             other => ApiError::Unreachable(classify(other)),
         })?;
-        let v: Value = resp
-            .body_mut()
-            .read_json()
-            .map_err(|_| ApiError::Unreachable("That address did not answer like this server".into()))?;
+        let v: Value = resp.body_mut().read_json().map_err(|_| {
+            ApiError::Unreachable("That address did not answer like this server".into())
+        })?;
         Ok(Account {
             user_name: v["User"]["Name"].as_str().unwrap_or(user).to_string(),
             credential: format!(
@@ -315,7 +321,11 @@ impl Connector for JellyfinConnector {
         api.quick_connect_start(&base)
     }
 
-    fn quick_connect_poll(&self, values: &Values, secret: &str) -> Result<QuickConnectState, ApiError> {
+    fn quick_connect_poll(
+        &self,
+        values: &Values,
+        secret: &str,
+    ) -> Result<QuickConnectState, ApiError> {
         let (api, base) = self.setup_api(values)?;
         api.quick_connect_poll(&base, secret)
     }
@@ -370,9 +380,14 @@ fn media_server_fields(spec: ConfigSpec) -> ConfigSpec {
             .help("The password of that account. It is used once and never saved"),
     )
     .field(
-        Field::new("credential", "Saved sign in", FieldKind::Secret, Store::Credential)
-            .internal()
-            .help("The sign in token, kept in the credential store and never shown"),
+        Field::new(
+            "credential",
+            "Saved sign in",
+            FieldKind::Secret,
+            Store::Credential,
+        )
+        .internal()
+        .help("The sign in token, kept in the credential store and never shown"),
     )
     .field(
         Field::option("user", "Signed in as", FieldKind::Text)
@@ -398,12 +413,20 @@ fn media_server_fields(spec: ConfigSpec) -> ConfigSpec {
             .help("The quality picked first when a video starts"),
     )
     .field(
-        Field::option("audio_language", "Preferred audio language", FieldKind::Text)
-            .help("A language code such as eng or jpn. Empty keeps the server default"),
+        Field::option(
+            "audio_language",
+            "Preferred audio language",
+            FieldKind::Text,
+        )
+        .help("A language code such as eng or jpn. Empty keeps the server default"),
     )
     .field(
-        Field::option("subtitle_language", "Preferred subtitle language", FieldKind::Text)
-            .help("A language code such as eng. Empty keeps the server default"),
+        Field::option(
+            "subtitle_language",
+            "Preferred subtitle language",
+            FieldKind::Text,
+        )
+        .help("A language code such as eng. Empty keeps the server default"),
     )
     .field(
         Field::option("direct_play", "Direct play", FieldKind::Toggle)
@@ -467,7 +490,11 @@ pub fn local_folder_spec() -> ConfigSpec {
             .default("both")
             .help("Which files beside a video carry its title and details"),
     )
-    .action("scan", "Scan now", "Look through the folder and count what is there")
+    .action(
+        "scan",
+        "Scan now",
+        "Look through the folder and count what is there",
+    )
 }
 
 pub fn radio_spec() -> ConfigSpec {
@@ -518,8 +545,13 @@ pub fn dlna_spec() -> ConfigSpec {
     )
     .discovery("Find devices", "DLNA media server")
     .field(
-        Field::new("url", "Device description address", FieldKind::Url, Store::Url)
-            .help("The address of the device description. Leave empty to find the device each time"),
+        Field::new(
+            "url",
+            "Device description address",
+            FieldKind::Url,
+            Store::Url,
+        )
+        .help("The address of the device description. Leave empty to find the device each time"),
     )
     .field(
         Field::option("container", "Start container", FieldKind::Text)
