@@ -89,7 +89,7 @@ The same logic is a pure Rust state machine in `crates/tv-update`. Its tests dri
 
 ## Mark good
 
-`tvbench-markgood.service` starts after `tvbench.service`. The launcher creates `/run/tvbench/first-frame` once it has presented its first frame. The service waits for that file, then runs `rauc status mark-good`, which calls `set-state` on the booted slot. If the file has not appeared after 90 seconds, a trial boot reboots at once and the firmware returns to the old slot, and a normal boot leaves the slot alone. `RuntimeWatchdogSec=20` makes systemd feed the Pi watchdog, so a hung system reboots and a trial that hangs also ends on the old slot. `tvbench.service` has `StartLimitBurst=5` in 60 s with no reboot action, so a looping launcher ends up failed and shows its error on tty1.
+`tvbench-markgood.service` starts after `tvbench.service`. The launcher creates `/run/tvbench/first-frame` once it has presented its first frame. The service waits for that file, then runs `rauc status mark-good`, which calls `set-state` on the booted slot. If the file has not appeared after 90 seconds, a trial boot reboots at once and the firmware returns to the old slot, and a normal boot leaves the slot alone. `RuntimeWatchdogSec=15` makes systemd feed the Pi watchdog, so a hung system reboots and a trial that hangs also ends on the old slot. `tvbench.service` has `StartLimitBurst=5` in 60 s with no reboot action, so a looping launcher ends up failed and shows its error on tty1.
 
 ## Signing
 
