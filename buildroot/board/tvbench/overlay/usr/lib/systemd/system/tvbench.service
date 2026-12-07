@@ -29,6 +29,7 @@ Environment=HOME=/data/tvbench
 Environment=TVBENCH_KIOSK=1
 Environment=TVBENCH_QUALITY=auto
 Environment=TVBENCH_CONFIG_DIR=/data/tvbench/config
+Environment=TVBENCH_FIRST_FRAME=/run/tvbench/first-frame
 Environment=TVBENCH_CACHE=/data/tvbench/cache
 EnvironmentFile=-/boot/tvbench.env
 ExecStartPre=+/usr/bin/install -d -m 0700 -o tvbench -g tvbench /data/tvbench/config

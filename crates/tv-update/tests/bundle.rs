@@ -19,7 +19,13 @@ fn rauc() -> Option<String> {
 fn images(dir: &Path) -> PathBuf {
     let images = dir.join("images");
     fs::create_dir(&images).unwrap();
-    fs::write(images.join("rootfs.squashfs"), (0..300_000u32).map(|i| (i.wrapping_mul(2654435761) >> 13) as u8).collect::<Vec<u8>>()).unwrap();
+    fs::write(
+        images.join("rootfs.squashfs"),
+        (0..300_000u32)
+            .map(|i| (i.wrapping_mul(2654435761) >> 13) as u8)
+            .collect::<Vec<u8>>(),
+    )
+    .unwrap();
     fs::write(images.join("boot.vfat"), vec![9u8; 200_000]).unwrap();
     images
 }
@@ -57,21 +63,41 @@ fn the_dev_key_builds_a_bundle_the_dev_keyring_accepts_and_another_keyring_rejec
     let images = images(dir.path());
     let out = dir.path().join("out");
     let built = build(&rauc, &images, &out, &[]);
-    assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
     let bundle = out.join("tvbench-pi5.raucb");
     assert!(bundle.exists());
 
     let dev = repo().join("keys/dev/dev.crt");
     let ok = info(&rauc, &bundle, &dev);
     let text = String::from_utf8_lossy(&ok.stdout);
-    assert!(ok.status.success(), "{}", String::from_utf8_lossy(&ok.stderr));
+    assert!(
+        ok.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
     assert!(text.contains("tvbench-pi5"), "{text}");
     assert!(text.contains("9.9.9"), "{text}");
 
     let other = dir.path().join("other.crt");
     let other_key = dir.path().join("other.key");
     let made = Command::new("openssl")
-        .args(["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "2", "-subj", "/CN=other"])
+        .args([
+            "req",
+            "-x509",
+            "-newkey",
+            "ec",
+            "-pkeyopt",
+            "ec_paramgen_curve:prime256v1",
+            "-nodes",
+            "-days",
+            "2",
+            "-subj",
+            "/CN=other",
+        ])
         .args(["-addext", "keyUsage=digitalSignature"])
         .arg("-keyout")
         .arg(&other_key)
@@ -81,7 +107,10 @@ fn the_dev_key_builds_a_bundle_the_dev_keyring_accepts_and_another_keyring_rejec
         .unwrap();
     assert!(made.status.success());
     let bad = info(&rauc, &bundle, &other);
-    assert!(!bad.status.success(), "a bundle signed by the dev key must not verify against another keyring");
+    assert!(
+        !bad.status.success(),
+        "a bundle signed by the dev key must not verify against another keyring"
+    );
 }
 
 #[test]
@@ -96,7 +125,19 @@ fn a_bundle_signed_with_another_key_is_rejected_by_the_dev_keyring() {
     let key = dir.path().join("k.key");
     let cert = dir.path().join("k.crt");
     let made = Command::new("openssl")
-        .args(["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "2", "-subj", "/CN=wrong"])
+        .args([
+            "req",
+            "-x509",
+            "-newkey",
+            "ec",
+            "-pkeyopt",
+            "ec_paramgen_curve:prime256v1",
+            "-nodes",
+            "-days",
+            "2",
+            "-subj",
+            "/CN=wrong",
+        ])
         .args(["-addext", "keyUsage=digitalSignature"])
         .arg("-keyout")
         .arg(&key)
@@ -114,9 +155,17 @@ fn a_bundle_signed_with_another_key_is_rejected_by_the_dev_keyring() {
             ("TVBENCH_RAUC_CERT", cert.to_str().unwrap()),
         ],
     );
-    assert!(built.status.success(), "{}", String::from_utf8_lossy(&built.stderr));
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
     let bundle = out.join("tvbench-pi5.raucb");
-    assert!(!info(&rauc, &bundle, &repo().join("keys/dev/dev.crt")).status.success());
+    assert!(
+        !info(&rauc, &bundle, &repo().join("keys/dev/dev.crt"))
+            .status
+            .success()
+    );
     assert!(info(&rauc, &bundle, &cert).status.success());
 }
 
@@ -158,7 +207,11 @@ fn a_release_build_refuses_the_dev_key() {
     let r = build("true", &images, &out, &[("TVBENCH_RELEASE", "1")]);
     assert!(!r.status.success());
     assert!(String::from_utf8_lossy(&r.stderr).contains("release"));
-    let dev = repo().join("keys/dev/dev.key").to_str().unwrap().to_string();
+    let dev = repo()
+        .join("keys/dev/dev.key")
+        .to_str()
+        .unwrap()
+        .to_string();
     let r = build(
         "true",
         &images,
@@ -177,6 +230,9 @@ fn a_release_build_refuses_the_dev_key() {
 fn the_repository_holds_no_production_key() {
     let dev = fs::read_to_string(repo().join("keys/dev/dev.crt")).unwrap();
     assert!(dev.contains("BEGIN CERTIFICATE"));
-    let listing: Vec<_> = fs::read_dir(repo().join("keys")).unwrap().flatten().collect();
+    let listing: Vec<_> = fs::read_dir(repo().join("keys"))
+        .unwrap()
+        .flatten()
+        .collect();
     assert_eq!(listing.len(), 1);
 }

@@ -188,9 +188,7 @@ fn a_bundle_signed_by_the_wrong_key_changes_nothing() {
     let mut d = Device::new("1.0.0", PROD);
     d.boot();
     let before = d.autoboot_file.clone();
-    let err = d
-        .install(&Bundle::good("2.0.0", DEV), None)
-        .unwrap_err();
+    let err = d.install(&Bundle::good("2.0.0", DEV), None).unwrap_err();
     assert_eq!(err, InstallError::WrongKey);
     assert!(!d.tryboot_pending);
     assert_eq!(d.autoboot_file, before);

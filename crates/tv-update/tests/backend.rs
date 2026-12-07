@@ -155,13 +155,27 @@ fn check(rig: &Rig, start: &str, effects: &[Effect]) {
 
 #[test]
 fn the_script_refuses_a_partition_it_does_not_know() {
-    let rig = Rig::new(&Autoboot { default: 2, tryboot: 3 }, 9, false);
+    let rig = Rig::new(
+        &Autoboot {
+            default: 2,
+            tryboot: 3,
+        },
+        9,
+        false,
+    );
     assert!(!rig.run(&["get-current"]).0);
 }
 
 #[test]
 fn the_script_refuses_an_autoboot_file_without_a_tryboot_section() {
-    let rig = Rig::new(&Autoboot { default: 2, tryboot: 3 }, 2, false);
+    let rig = Rig::new(
+        &Autoboot {
+            default: 2,
+            tryboot: 3,
+        },
+        2,
+        false,
+    );
     fs::write(
         rig.dir.path().join("boot/autoboot.txt"),
         "[all]\nboot_partition=2\n",

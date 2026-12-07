@@ -28,6 +28,7 @@ pub struct Env {
     pub data: Data,
     pub settings: Settings,
     pub layout: Layout,
+    pub updates: crate::updates::UpdateCheck,
 }
 
 enum Screen {
@@ -129,6 +130,7 @@ impl App {
         data.failures = failures;
         let mut app = App::with_data(data);
         app.load_saved_settings();
+        app.env.updates = crate::updates::UpdateCheck::from_dir(&crate::config::config_dir());
         app
     }
 
@@ -161,6 +163,7 @@ impl App {
             data,
             settings: Settings::default(),
             layout: Layout::design(),
+            updates: crate::updates::UpdateCheck::new(None),
         };
         let loader = HomeLoader::start(&env.data);
         let idle_override = std::env::var("TVBENCH_SCREENSAVER_SECS")
@@ -661,6 +664,7 @@ impl App {
             return;
         }
         self.poll_loaders();
+        self.env.updates.poll();
         self.tick_playback();
         self.idle.set_timeout(
             self.idle_override.unwrap_or_else(|| {

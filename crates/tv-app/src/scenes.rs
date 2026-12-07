@@ -42,6 +42,7 @@ pub enum Step {
     },
     Player(PlayerState),
     SettingsSubtitles,
+    SettingsUpdates,
     KeyHintsHome,
     KeyHintsSearch(&'static str),
     HoverCard {
@@ -98,6 +99,7 @@ pub fn scenes() -> Vec<Scene> {
         s("library", Step::Tab(4), false),
         s("settings", Step::Tab(5), false),
         s("settings_subtitles", Step::SettingsSubtitles, false),
+        s("settings_updates", Step::SettingsUpdates, false),
         s("search_empty", Step::Search(""), false),
         s("search_results", Step::Search("the"), false),
         s("search_long_query", Step::Search(LONG_SEARCH), false),
@@ -475,6 +477,21 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
             app.open_details(&id);
         }
         Step::Player(state) => return enter_player(app, *state),
+        Step::SettingsUpdates => {
+            app.env.updates = crate::updates::UpdateCheck::new(Some(
+                "https://updates.example.org/tvbench/latest.json".into(),
+            ));
+            app.env.updates.status = crate::updates::Status::Failed(
+                "Connection refused by the update address and a very long reason follows".into(),
+            );
+            app.open_tab(5);
+            app.settle(0.4);
+            let rows = app.settings_provider_rows() + 5 + crate::subtitle_prefs::ROWS.len();
+            for _ in 0..rows + 4 {
+                app.press(tv_core::focus::Key::Down);
+                app.settle(0.05);
+            }
+        }
         Step::SettingsSubtitles => {
             app.open_tab(5);
             app.settle(0.4);

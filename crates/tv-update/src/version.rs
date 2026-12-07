@@ -16,13 +16,11 @@ impl Version {
             None => (text, None),
         };
         let mut parts = [0u64; 3];
-        let mut count = 0;
-        for piece in core.split('.') {
+        for (count, piece) in core.split('.').enumerate() {
             if count == 3 || piece.is_empty() || !piece.bytes().all(|b| b.is_ascii_digit()) {
                 return None;
             }
             parts[count] = piece.parse().ok()?;
-            count += 1;
         }
         Some(Version { parts, pre })
     }

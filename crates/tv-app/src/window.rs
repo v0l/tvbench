@@ -32,6 +32,7 @@ struct Shell {
     mods: ModifiersState,
     router: InputRouter,
     started: Instant,
+    first_frame: tv_app::updates::FirstFrame,
 }
 
 fn key_name(k: &WKey) -> KeyName {
@@ -294,6 +295,7 @@ impl ApplicationHandler for Shell {
                     log::error!("render: {e}");
                 }
                 live.stage.r.gpu.queue.present(frame);
+                self.first_frame.note_presented();
                 self.app.note_frame(now.elapsed().as_secs_f32() * 1000.0);
                 if self.app.quit {
                     event_loop.exit();
@@ -325,6 +327,7 @@ pub fn run() -> Result<()> {
             std::env::var("TVBENCH_EVDEV").is_ok(),
         ),
         started: Instant::now(),
+        first_frame: tv_app::updates::FirstFrame::from_env(),
     };
     event_loop.run_app(&mut shell)?;
     match shell.failed {

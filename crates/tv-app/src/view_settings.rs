@@ -19,6 +19,7 @@ pub enum Pref {
     Subtitle(crate::subtitle_prefs::Row),
     KeyHints,
     Remote,
+    Updates,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -149,6 +150,8 @@ impl SettingsView {
                     .map(|r| Pref::Subtitle(*r)),
             )
             .collect::<Vec<_>>();
+        let mut pref_rows = pref_rows;
+        pref_rows.push(Pref::Updates);
         let mut specs = Vec::new();
         for _ in &provider_ids {
             specs.push(RowSpec::strip(3));
@@ -253,6 +256,12 @@ impl SettingsView {
                 return Outcome::SubtitlesChanged;
             }
             Pref::KeyHints => env.settings.key_hints = !env.settings.key_hints,
+            Pref::Updates => {
+                if env.updates.start() {
+                    return Outcome::Toast("Checking for updates".into());
+                }
+                return Outcome::Toast("No update address is set".into());
+            }
             Pref::Remote => {
                 if let Some(r) = &env.remote {
                     r.service.forget_all();
@@ -416,7 +425,12 @@ impl SettingsView {
             let panel = Rect::new(px, y, pw, 86.0);
             ui::glass(p, panel, 30.0, 0.25);
             let remote_hint;
+            let update_hint;
             let (label, value, hint) = match pref {
+                Pref::Updates => {
+                    update_hint = env.updates.hint();
+                    ("Updates", env.updates.value_label(), update_hint.as_str())
+                }
                 Pref::Quality => (
                     "Quality",
                     quality_label(env.settings.quality).to_string(),

@@ -14,9 +14,21 @@ fn env(default: u32, tryboot: u32, booted: u32, flag: bool) -> BootEnv {
 fn autoboot_text_round_trips() {
     let text = "[all]\ntryboot_a_b=1\nboot_partition=2\n[tryboot]\nboot_partition=3\n";
     let ab = Autoboot::parse(text).unwrap();
-    assert_eq!(ab, Autoboot { default: 2, tryboot: 3 });
+    assert_eq!(
+        ab,
+        Autoboot {
+            default: 2,
+            tryboot: 3
+        }
+    );
     assert_eq!(ab.render(), text);
-    assert_eq!(ab.swapped(), Autoboot { default: 3, tryboot: 2 });
+    assert_eq!(
+        ab.swapped(),
+        Autoboot {
+            default: 3,
+            tryboot: 2
+        }
+    );
 }
 
 #[test]
@@ -68,14 +80,25 @@ fn set_primary_to_the_running_default_is_a_no_op_outside_a_trial() {
 #[test]
 fn set_primary_during_a_trial_commits_by_swapping_the_file() {
     let e = env(2, 3, 3, true);
-    let swapped = Autoboot { default: 3, tryboot: 2 }.render();
-    assert_eq!(e.set_primary(Slot::B), Ok(vec![Effect::WriteAutoboot(swapped)]));
+    let swapped = Autoboot {
+        default: 3,
+        tryboot: 2,
+    }
+    .render();
+    assert_eq!(
+        e.set_primary(Slot::B),
+        Ok(vec![Effect::WriteAutoboot(swapped)])
+    );
 }
 
 #[test]
 fn marking_the_trial_slot_good_commits() {
     let e = env(2, 3, 3, true);
-    let swapped = Autoboot { default: 3, tryboot: 2 }.render();
+    let swapped = Autoboot {
+        default: 3,
+        tryboot: 2,
+    }
+    .render();
     assert_eq!(
         e.set_state(Slot::B, State::Good),
         Ok(vec![Effect::WriteAutoboot(swapped)])
