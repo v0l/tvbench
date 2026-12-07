@@ -94,6 +94,7 @@ pub fn scenes() -> Vec<Scene> {
         s("home", Step::Home(0), true),
         s("home_row2", Step::Home(1), true),
         s("home_row4", Step::Home(3), true),
+        s("home_apps", Step::Home(30), true),
         s("movies", Step::Tab(2), false),
         s("shows", Step::Tab(3), false),
         s("library", Step::Tab(4), false),
@@ -515,6 +516,9 @@ fn overlaps(a: &TextBox, b: &TextBox) -> bool {
 }
 
 pub fn rows_from(scene: &Scene, boxes: &[TextBox], h: f32) -> f32 {
+    if scene.name == "home_apps" {
+        return 0.0;
+    }
     if scene.region_clipped {
         return h * 0.4;
     }

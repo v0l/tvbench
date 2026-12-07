@@ -1,0 +1,125 @@
+[[app]]
+id = "jellyfin"
+name = "Jellyfin"
+kind = "source"
+provider = "jellyfin"
+verdict = "works"
+note = "The main backend. Add your server in Settings."
+
+[[app]]
+id = "local-files"
+name = "Local files"
+kind = "source"
+provider = "local-folder"
+verdict = "works"
+note = "Play a folder on the box or a USB drive."
+
+[[app]]
+id = "dlna"
+name = "DLNA servers"
+kind = "source"
+provider = "dlna"
+verdict = "works"
+note = "Browse media servers on your network."
+
+[[app]]
+id = "radio"
+name = "Internet radio"
+kind = "source"
+provider = "radio"
+verdict = "works"
+note = "Station lists and the radio-browser directory."
+
+[[app]]
+id = "youtube"
+name = "YouTube"
+kind = "web"
+url = "https://www.youtube.com/tv"
+verdict = "partial"
+note = "The TV site runs in the browser and plays without a Google account. Purchased and Premium content needs Widevine."
+
+[[app]]
+id = "twitch"
+name = "Twitch"
+kind = "web"
+url = "https://www.twitch.tv/"
+verdict = "partial"
+note = "Live streams play. The site is built for a mouse, so the remote drives a cursor."
+
+[[app]]
+id = "peertube"
+name = "PeerTube"
+kind = "web"
+url = "https://joinpeertube.org/instances"
+verdict = "works"
+note = "Open video sites with no DRM. Pick an instance."
+
+[[app]]
+id = "internet-archive"
+name = "Internet Archive"
+kind = "web"
+url = "https://archive.org/details/movies"
+verdict = "works"
+note = "Public domain films and live music, no DRM."
+
+[[app]]
+id = "plex-web"
+name = "Plex"
+kind = "web"
+url = "https://app.plex.tv/desktop"
+verdict = "partial"
+note = "Your own Plex server plays in the browser. Needs a Plex account and a cursor style remote."
+
+[[app]]
+id = "netflix"
+name = "Netflix"
+kind = "web"
+url = "https://www.netflix.com/"
+verdict = "no"
+widevine = true
+note = "Needs Widevine. The Pi 5 image has no Widevine module."
+
+[[app]]
+id = "disney-plus"
+name = "Disney+"
+kind = "web"
+url = "https://www.disneyplus.com/"
+verdict = "no"
+widevine = true
+note = "Needs Widevine."
+
+[[app]]
+id = "prime-video"
+name = "Prime Video"
+kind = "web"
+url = "https://www.primevideo.com/"
+verdict = "no"
+widevine = true
+note = "Needs Widevine."
+
+[[app]]
+id = "max"
+name = "Max"
+kind = "web"
+url = "https://www.max.com/"
+verdict = "no"
+widevine = true
+note = "Needs Widevine."
+
+[[app]]
+id = "apple-tv-plus"
+name = "Apple TV+"
+kind = "web"
+url = "https://tv.apple.com/"
+verdict = "no"
+widevine = true
+note = "Needs a DRM module the image does not have."
+
+[[app]]
+id = "spotify"
+name = "Spotify"
+kind = "web"
+url = "https://open.spotify.com/"
+verdict = "no"
+widevine = true
+note = "The web player needs Widevine to play."

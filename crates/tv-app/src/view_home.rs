@@ -1,3 +1,4 @@
+use tv_core::apps::AppEntry;
 use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::{MediaId, MediaItem};
@@ -13,6 +14,8 @@ use crate::stage::Stage;
 use crate::ui::{self, Backdrop, FocusAnim, INK, TABS, paper};
 
 pub const ROW_PITCH: f32 = 470.0;
+pub const APP_W: f32 = 320.0;
+pub const APP_H: f32 = 180.0;
 const NAV_BOTTOM: f32 = 140.0;
 
 fn skeleton_count(lay: &Layout) -> usize {
@@ -27,6 +30,7 @@ pub enum Outcome {
         slot: (usize, usize),
     },
     SwitchTab(usize),
+    OpenApp(String),
     Back,
     Toast(String),
     Play(MediaId),
@@ -36,6 +40,7 @@ pub enum Outcome {
 
 pub struct HomeView {
     pub rows: Vec<HomeRow>,
+    pub apps: Vec<AppEntry>,
     pub grid: FocusGrid,
     pub anim: FocusAnim,
     xscroll: Vec<Tween>,
@@ -77,6 +82,15 @@ impl HomeView {
     }
 
     pub fn build(rows: Vec<HomeRow>, problems: Vec<String>, loading: bool) -> HomeView {
+        HomeView::build_with_apps(rows, problems, loading, Vec::new())
+    }
+
+    pub fn build_with_apps(
+        rows: Vec<HomeRow>,
+        problems: Vec<String>,
+        loading: bool,
+        apps: Vec<AppEntry>,
+    ) -> HomeView {
         let rows: Vec<HomeRow> = rows
             .into_iter()
             .filter(|r| !matches!(&r.state, RowState::Ready(v) if v.is_empty()))
@@ -101,6 +115,10 @@ impl HomeView {
             };
             specs.push(RowSpec::strip(len));
         }
+        if !apps.is_empty() && !empty {
+            specs.push(RowSpec::strip(apps.len()));
+        }
+        let apps = if empty { Vec::new() } else { apps };
         let mut grid = FocusGrid::new(specs);
         grid.set_focus(1, 0);
         grid.set_focus(0, 1);
@@ -108,6 +126,7 @@ impl HomeView {
         let n = grid.row_count();
         let mut v = HomeView {
             rows,
+            apps,
             grid,
             anim: FocusAnim::new(),
             xscroll: (0..n).map(|_| Tween::new(0.0)).collect(),
@@ -131,6 +150,14 @@ impl HomeView {
         v
     }
 
+    pub fn apps_row(&self) -> Option<usize> {
+        (!self.apps.is_empty()).then_some(self.first_row + self.rows.len())
+    }
+
+    fn total_rows(&self) -> usize {
+        self.rows.len() + usize::from(!self.apps.is_empty())
+    }
+
     pub fn item_at(&self, grid_row: usize, col: usize) -> Option<&MediaItem> {
         let i = grid_row.checked_sub(self.first_row)?;
         match &self.rows.get(i)?.state {
@@ -140,6 +167,9 @@ impl HomeView {
     }
 
     fn pitch(&self, grid_row: usize) -> (f32, f32, f32) {
+        if self.apps_row() == Some(grid_row) {
+            return (APP_W, APP_H, APP_W + 24.0);
+        }
         let wide = self
             .rows
             .get(grid_row - self.first_row)
@@ -259,7 +289,7 @@ impl HomeView {
     }
 
     fn max_y(&self) -> f32 {
-        self.rows.len().saturating_sub(self.fit_rows) as f32 * ROW_PITCH
+        self.total_rows().saturating_sub(self.fit_rows) as f32 * ROW_PITCH
     }
 }
 
@@ -359,6 +389,48 @@ impl Pointable for HomeView {
 }
 
 impl HomeView {
+    #[allow(clippy::too_many_arguments)]
+    fn paint_apps(
+        &mut self,
+        st: &mut Stage,
+        p: &mut Painter,
+        lay: &Layout,
+        ry: f32,
+        grid_row: usize,
+        focused: bool,
+        (drift, reduced): ((f32, f32), bool),
+    ) {
+        let top = (ry - 80.0).max(NAV_BOTTOM);
+        p.push_clip(Rect::new(
+            0.0,
+            top,
+            lay.w,
+            (ry - 80.0 + ROW_PITCH + 70.0 - top).max(0.0),
+        ));
+        p.text(
+            96.0,
+            ry - 66.0,
+            "Apps",
+            TextStyle::new(34.0, 700, crate::ui::txt(if focused { 1.0 } else { 0.72 }))
+                .width(1200.0)
+                .lines(1),
+        );
+        let (cw, ch, pitch) = self.pitch(grid_row);
+        let sx = self.xscroll[grid_row].value();
+        for ci in 0..self.apps.len() {
+            let x = 96.0 + ci as f32 * pitch - sx;
+            if x > lay.w + 40.0 || x + cw < -40.0 {
+                continue;
+            }
+            let look = self.anim.look(grid_row, ci, reduced, drift);
+            crate::app_tile::paint(st, p, &self.apps[ci], Rect::new(x, ry, cw, ch), look);
+            let clip = Rect::new(0.0, top, lay.w, ROW_PITCH);
+            self.hits
+                .item(Rect::new(x, ry, cw, ch + 40.0), Some(clip), grid_row, ci);
+        }
+        p.pop_clip();
+    }
+
     fn select(&mut self, env: &mut Env) -> Outcome {
         let f = self.grid.focus();
         if f.row == 0 {
@@ -375,6 +447,12 @@ impl HomeView {
                     from,
                     slot: (1, 1),
                 }
+            };
+        }
+        if self.apps_row() == Some(f.row) {
+            return match self.apps.get(f.col) {
+                Some(a) => Outcome::OpenApp(a.id.clone()),
+                None => Outcome::None,
             };
         }
         match self.item_at(f.row, f.col) {
@@ -527,13 +605,17 @@ impl HomeView {
                 .item(Rect::new(96.0 + w1 + 20.0, by, w2, 88.0), None, 1, 1);
         }
 
-        for ri in 0..self.rows.len() {
+        for ri in 0..self.total_rows() {
             let grid_row = ri + self.first_row;
             let ry = base - y + ri as f32 * ROW_PITCH;
             if ry > full.bottom() + 40.0 || ry < -ROW_PITCH {
                 continue;
             }
             let focused = self.grid.focus().row == grid_row;
+            if ri >= self.rows.len() {
+                self.paint_apps(st, p, &lay, ry, grid_row, focused, (drift, reduced));
+                continue;
+            }
             let title = self.rows[ri].merged.title.clone();
             let top = (ry - 80.0).max(NAV_BOTTOM);
             p.push_clip(Rect::new(

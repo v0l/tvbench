@@ -1,4 +1,5 @@
 pub mod app;
+pub mod app_tile;
 pub mod art;
 pub mod clipboard;
 pub mod config;
@@ -9,6 +10,7 @@ pub mod home_load;
 pub mod icons;
 pub mod images;
 pub mod jobs;
+pub mod launch_app;
 pub mod layout;
 pub mod lumina_player;
 pub mod osk;
