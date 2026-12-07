@@ -1,7 +1,7 @@
 #!/bin/bash
 set -u
 frame=${TVBENCH_FIRST_FRAME:-/run/tvbench/first-frame}
-limit=${TVBENCH_TIMELINE_TIMEOUT:-120}
+limit=${TVBENCH_TIMELINE_TIMEOUT:-25}
 units=${TVBENCH_TIMELINE_UNITS:-"systemd-journald.service systemd-udevd.service tvbench-growdata.service data.mount systemd-timesyncd.service dbus.service seatd.service NetworkManager.service NetworkManager-wait-online.service rauc.service tvbench-cec.service tvbench.service tvbench-markgood.service multi-user.target network-online.target"}
 
 uptime_s() {
@@ -45,4 +45,5 @@ for u in $units; do
     emit "unit=$u start=$(secs "$start")s active=$(secs "$end")s exec=$(secs "$exec_at")s"
 done
 emit "first_frame=${frame_at}s"
+emit "run_dir=$(ls /run/tvbench 2>&1 | tr '\n' ' ')"
 exit 0
