@@ -317,3 +317,41 @@ fn play_session_reports_show_on_the_server_and_stop_saves_the_position() {
     let d = pollster::block_on(Provider::details(&j).unwrap().details(&ctx, &id)).unwrap();
     assert_eq!(d.item.resume_secs, Some(15));
 }
+
+#[test]
+fn a_truehd_default_asks_the_server_for_the_playable_audio_track() {
+    let Some(url) = env("TVBENCH_JELLYFIN_ATMOS_URL") else {
+        return;
+    };
+    let (user, pw) = (
+        env("TVBENCH_JELLYFIN_USER").unwrap(),
+        env("TVBENCH_JELLYFIN_PASSWORD").unwrap(),
+    );
+    let j = Jellyfin::new("jf", "Jellyfin test", &url, "tvbench-test-atmos");
+    j.login(&user, &pw).unwrap();
+    let page = pollster::block_on(Provider::browse(&j).unwrap().row_items(
+        &Ctx::default(),
+        "movies",
+        PageRequest::first(50),
+    ))
+    .unwrap();
+    let id = page
+        .items
+        .into_iter()
+        .find(|i| i.title.starts_with("Atmos Test"))
+        .expect("atmos movie")
+        .id;
+    let q = Provider::quality(&j).unwrap();
+    let (stream, info) =
+        pollster::block_on(q.stream_with(&Ctx::default(), &id, "direct", 0)).unwrap();
+    assert!(
+        stream.url.contains("AudioStreamIndex=2"),
+        "url was {}",
+        stream.url
+    );
+    assert_eq!(info.audio_codec.as_deref(), Some("aac"));
+    assert!(info.reason.is_some());
+    let (status, body, _) = get_bytes(&stream.url);
+    assert_eq!(status, 200);
+    assert!(!body.is_empty());
+}

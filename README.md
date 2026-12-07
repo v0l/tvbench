@@ -13,7 +13,7 @@ Not goals: torrent, debrid or pirated sources, ads, trackers or telemetry, any r
 
 ## Chosen platform
 
-A Linux kiosk image: Buildroot, the Raspberry Pi kernel, the cage Wayland kiosk compositor, a Rust launcher and libmpv for playback. Updates use RAUC with two root slots and the Pi firmware tryboot flag. The reasons and the sources are in `docs/analysis.md`. The slice plan is in `docs/plan.md`.
+A Linux kiosk image: Buildroot, the Raspberry Pi kernel, the cage Wayland kiosk compositor, a Rust launcher and lumina-video with GStreamer for playback. Updates use RAUC with two root slots and the Pi firmware tryboot flag. The reasons and the sources are in `docs/analysis.md`. The slice plan is in `docs/plan.md`.
 
 The launcher is written in Rust on wgpu and winit (see `docs/architecture.md`). The image build and flashing scripts below are still planned and do not work yet.
 
@@ -50,4 +50,4 @@ The bootable USB maker will also be offered inside the bench-suite launcher, bui
 
 ## Licence
 
-MIT, see `LICENSE`. The image bundles GPL components (libmpv, libcec, the Linux kernel), so a shipped image is distributed under their terms with sources offered.
+MIT, see `LICENSE`. The image bundles GPL components (libcec, the Linux kernel), so a shipped image is distributed under their terms with sources offered.
