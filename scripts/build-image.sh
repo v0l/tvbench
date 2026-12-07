@@ -27,6 +27,8 @@ fi
 run_make() {
     nice -n 19 systemd-run --user --wait --collect --pipe -p MemoryMax="$memmax" \
         --working-directory="$src" \
+        --setenv=TVBENCH_RELEASE="${TVBENCH_RELEASE:-0}" \
+        --setenv=TVBENCH_RAUC_KEYRING="${TVBENCH_RAUC_KEYRING:-}" \
         make O="$out" BR2_EXTERNAL="$repo/buildroot" BR2_DL_DIR="$dl" BR2_JLEVEL="$jobs" \
         "$@"
 }
