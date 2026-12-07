@@ -237,6 +237,7 @@ fn fixture(id: &str) -> Fixture {
         unplayable: Some(MediaId::new(id, "a1")),
         missing: MediaId::new(id, "nope"),
         expect_kinds: vec![MediaKind::Album, MediaKind::Movie, MediaKind::Track],
+        live_channel: None,
     }
 }
 

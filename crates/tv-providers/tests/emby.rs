@@ -230,6 +230,7 @@ fn emby_passes_the_conformance_suite() {
         unplayable: None,
         missing: MediaId::new("emby", "nope"),
         expect_kinds: vec![MediaKind::Movie, MediaKind::Show],
+        live_channel: None,
     };
     run_blocking(&p, &fx);
     let calls = seen.lock().unwrap();

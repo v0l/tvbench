@@ -57,12 +57,7 @@ mod tests {
             playable: MediaId::new(p, "movie-2"),
             unplayable: Some(MediaId::new(p, "show-1")),
             missing: MediaId::new(p, "nope"),
-            expect_kinds: vec![
-                MediaKind::Movie,
-                MediaKind::Show,
-                MediaKind::Anime,
-                MediaKind::Album,
-            ],
+            live_channel: None,
             live_channel: Some(MediaId::new(p, "channel-1")),
         }
     }

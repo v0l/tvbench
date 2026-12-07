@@ -67,6 +67,7 @@ fn fixture(id: &str) -> Fixture {
         unplayable: None,
         missing: MediaId::new(id, "nope"),
         expect_kinds: vec![MediaKind::Music],
+        live_channel: None,
     }
 }
 
@@ -187,6 +188,7 @@ fn radio_list_file_passes_the_conformance_suite() {
         unplayable: None,
         missing: MediaId::new("radio", "nope"),
         expect_kinds: vec![MediaKind::Music],
+        live_channel: None,
     };
     run_blocking(&p, &fx);
     let _ = fs::remove_file(path);
