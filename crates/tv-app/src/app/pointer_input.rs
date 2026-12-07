@@ -54,7 +54,10 @@ impl App {
     }
 
     pub fn cursor_visible(&self) -> bool {
-        self.input.pointer_visible() && !self.playback.is_active()
+        self.input.pointer_visible()
+            || (self.playback.is_active()
+                && self.controls.overlay.visible()
+                && self.input.pointer_present())
     }
 
     pub fn take_fullscreen_toggle(&mut self) -> bool {

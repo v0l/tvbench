@@ -19,8 +19,12 @@ use crate::view_settings::{Settings, SettingsView};
 use crate::view_setup::SetupView;
 
 mod pointer_input;
+mod remote;
+
+pub use remote::RemoteLink;
 
 pub struct Env {
+    pub remote: Option<RemoteLink>,
     pub data: Data,
     pub settings: Settings,
     pub layout: Layout,
@@ -158,6 +162,7 @@ impl App {
 
     pub fn with_data(data: Data) -> App {
         let env = Env {
+            remote: None,
             data,
             settings: Settings::default(),
             layout: Layout::design(),
@@ -185,7 +190,7 @@ impl App {
             now: 0.0,
             last_dt: 0.0,
             playing: None,
-            playback: Playback::new(Box::new(crate::player::MpvIpc::new())),
+            playback: Playback::new(Box::new(crate::player::FakePlayer::default())),
             controls: crate::controls::Controls::new(crate::controls::Prefs::default()),
             pause_card: true,
             player_hits: crate::overlay_view::PlayerHits::default(),
@@ -231,6 +236,14 @@ impl App {
     fn wake(&mut self) -> bool {
         self.idle.activity();
         self.saver.take().is_some()
+    }
+
+    fn idle_activity(&mut self) {
+        self.wake();
+    }
+
+    fn setup_active(&self) -> bool {
+        self.setup.is_some()
     }
 
     fn start_saver(&mut self) {
@@ -538,6 +551,9 @@ impl App {
     }
 
     pub fn playback_clear_chapters(&mut self) {
+        if let Some(s) = self.playback.session.as_mut() {
+            s.chapters.clear();
+        }
         self.fake_event(crate::player::PlayerEvent::Chapters(Vec::new()));
         self.settle(0.1);
     }
@@ -665,6 +681,7 @@ impl App {
     }
 
     pub fn step(&mut self, dt: f32) {
+        self.pump_remote();
         self.input_tick(dt);
         if let Some(s) = &mut self.setup {
             s.step(dt, &self.env);

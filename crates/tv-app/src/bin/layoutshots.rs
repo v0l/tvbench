@@ -41,7 +41,11 @@ fn main() -> Result<()> {
     std::fs::create_dir_all(&out)?;
     let gpu = Arc::new(Gpu::headless()?);
     let mut bad = 0;
-    for (w, h) in SIZES {
+    let sizes: Vec<(f32, f32)> = match only_size {
+        Some(s) => vec![s],
+        None => SIZES.to_vec(),
+    };
+    for (w, h) in sizes {
         if only_size.is_some_and(|s| s != (w, h)) {
             continue;
         }

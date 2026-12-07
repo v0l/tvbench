@@ -1,9 +1,10 @@
 use std::sync::Arc;
 
-use tv_app::app::App;
+use tv_app::app::{App, RemoteLink};
 use tv_app::scenes::{SIZES, enter, rect_violations, rows_from, scenes, violations};
 use tv_app::stage::Stage;
 use tv_core::geom::Rect;
+use tv_remote::service::{Service, os_rng};
 use tv_render::Gpu;
 
 type Boxes = Vec<(String, f32, f32, f32, f32)>;
@@ -25,6 +26,10 @@ fn every_screen_holds_awkward_library_data_at_every_window_size() {
     for (w, h) in SIZES {
         for scene in scenes() {
             let mut app = App::stress();
+            app.attach_remote(RemoteLink {
+                service: std::sync::Arc::new(Service::new(os_rng(), None)),
+                url: "http://192.168.100.200:8095".into(),
+            });
             app.wait_loaded();
             enter(&mut app, &scene).unwrap();
             let (boxes, rects) = settled(&mut app, &mut st, w, h);
@@ -44,6 +49,29 @@ fn every_screen_holds_awkward_library_data_at_every_window_size() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn the_phone_remote_row_is_on_screen_in_settings_at_every_window_size() {
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    for (w, h) in SIZES {
+        let mut app = App::stress();
+        app.attach_remote(RemoteLink {
+            service: std::sync::Arc::new(Service::new(os_rng(), None)),
+            url: "http://192.168.100.200:8095".into(),
+        });
+        app.wait_loaded();
+        let scene = scenes().into_iter().find(|s| s.name == "settings").unwrap();
+        enter(&mut app, &scene).unwrap();
+        let (boxes, _) = settled(&mut app, &mut st, w, h);
+        let on_screen = |label: &str| {
+            boxes
+                .iter()
+                .any(|b| b.0.starts_with(label) && b.2 >= 0.0 && b.2 + b.4 <= h)
+        };
+        assert!(on_screen("Phone remote"), "{w}x{h}: no Phone remote row");
+        assert!(on_screen("Code "), "{w}x{h}: no code shown");
+    }
 }
 
 #[test]

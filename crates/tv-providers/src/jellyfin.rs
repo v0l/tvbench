@@ -674,20 +674,27 @@ impl Jellyfin {
         id: &MediaId,
         max_bitrate: u64,
         start_secs: u32,
+        audio_index: Option<u32>,
+        source_id: &str,
     ) -> ProviderResult<Value> {
         let s = self.session()?;
+        let mut query = vec![
+            ("UserId", s.user_id.clone()),
+            ("MaxStreamingBitrate", max_bitrate.to_string()),
+            ("StartTimeTicks", (start_secs as u64 * TICKS).to_string()),
+            ("AutoOpenLiveStream", "false".into()),
+            ("EnableDirectPlay", "true".into()),
+            ("EnableDirectStream", "true".into()),
+            ("EnableTranscoding", "true".into()),
+        ];
+        if let Some(i) = audio_index {
+            query.push(("MediaSourceId", source_id.to_string()));
+            query.push(("AudioStreamIndex", i.to_string()));
+        }
         self.post_json(
             ctx,
             &format!("/Items/{}/PlaybackInfo", id.id),
-            &[
-                ("UserId", s.user_id.clone()),
-                ("MaxStreamingBitrate", max_bitrate.to_string()),
-                ("StartTimeTicks", (start_secs as u64 * TICKS).to_string()),
-                ("AutoOpenLiveStream", "false".into()),
-                ("EnableDirectPlay", "true".into()),
-                ("EnableDirectStream", "true".into()),
-                ("EnableTranscoding", "true".into()),
-            ],
+            &query,
             &json!({ "DeviceProfile": device_profile(max_bitrate) }),
         )
     }
@@ -875,7 +882,14 @@ impl Quality for Jellyfin {
             .into_iter()
             .next()
             .ok_or(ProviderError::NotFound)?;
-        let info = self.playback_info(ctx, id, max, start_secs)?;
+        let probe = self.item_json(ctx, id, "MediaSources")?;
+        let first_source = probe["MediaSources"].as_array().and_then(|a| a.first());
+        let audio_index = first_source.and_then(|src| playable_audio_index(&src["MediaStreams"]));
+        let source_id = first_source
+            .and_then(|src| src["Id"].as_str())
+            .unwrap_or(&id.id)
+            .to_string();
+        let info = self.playback_info(ctx, id, max, start_secs, audio_index, &source_id)?;
         let src = info["MediaSources"]
             .as_array()
             .and_then(|a| a.first())
@@ -899,15 +913,29 @@ impl Quality for Jellyfin {
             return Ok((base, info));
         }
         let direct = src["SupportsDirectPlay"].as_bool().unwrap_or(false);
+        let audio_param = audio_index
+            .map(|i| format!("&AudioStreamIndex={i}"))
+            .unwrap_or_default();
         base.url = format!(
-            "{}/Videos/{}/stream?static={}&MediaSourceId={}&api_key={}",
+            "{}/Videos/{}/stream?static={}&MediaSourceId={}&api_key={}{}",
             self.base,
             id.id,
-            direct,
+            direct && audio_index.is_none(),
             src["Id"].as_str().unwrap_or(&id.id),
-            s.token
+            s.token,
+            audio_param
         );
-        Ok((base, Jellyfin::info_from_source(&src, false, None)))
+        let mut info = Jellyfin::info_from_source(&src, false, None);
+        if let Some(i) = audio_index {
+            info.audio_codec = src["MediaStreams"]
+                .as_array()
+                .and_then(|a| a.iter().find(|x| x["Index"].as_u64() == Some(i as u64)))
+                .and_then(|x| x["Codec"].as_str())
+                .map(str::to_string);
+            info.method = PlayMethod::DirectStream;
+            info.reason = Some("The default audio track cannot be played here".into());
+        }
+        Ok((base, info))
     }
 }
 
@@ -1327,6 +1355,95 @@ impl Progress for Jellyfin {
 
 pub fn shared(j: Jellyfin) -> Arc<dyn Provider> {
     Arc::new(j)
+}
+
+fn audio_streams(media_streams: &Value) -> Vec<(u32, String, bool, u32)> {
+    media_streams
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter(|x| x["Type"].as_str() == Some("Audio"))
+                .map(|x| {
+                    let codec = format!(
+                        "{} {}",
+                        x["Codec"].as_str().unwrap_or_default(),
+                        x["Profile"].as_str().unwrap_or_default()
+                    );
+                    (
+                        x["Index"].as_u64().unwrap_or(0) as u32,
+                        codec,
+                        x["IsDefault"].as_bool().unwrap_or(false),
+                        x["Channels"].as_u64().unwrap_or(2) as u32,
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn bitstream_only(codec: &str) -> bool {
+    let c = codec.to_lowercase();
+    c.contains("truehd")
+        || c.contains("mlp")
+        || c.contains("dts-hd")
+        || c.contains("dts:x")
+        || c.contains("dtshd")
+}
+
+pub fn playable_audio_index(media_streams: &Value) -> Option<u32> {
+    let tracks = audio_streams(media_streams);
+    let default = tracks.iter().find(|t| t.2).or_else(|| tracks.first())?;
+    if !bitstream_only(&default.1) {
+        return None;
+    }
+    tracks
+        .iter()
+        .filter(|t| !bitstream_only(&t.1))
+        .max_by_key(|t| (t.3.min(6), std::cmp::Reverse(t.0)))
+        .map(|t| t.0)
+}
+
+#[cfg(test)]
+mod audio_pick_tests {
+    use super::*;
+
+    fn streams() -> Value {
+        json!([
+            {"Type": "Video", "Index": 0, "Codec": "hevc"},
+            {"Type": "Audio", "Index": 1, "Codec": "truehd", "Profile": "", "IsDefault": true, "Channels": 8},
+            {"Type": "Audio", "Index": 2, "Codec": "ac3", "IsDefault": false, "Channels": 6},
+            {"Type": "Audio", "Index": 3, "Codec": "aac", "IsDefault": false, "Channels": 2}
+        ])
+    }
+
+    #[test]
+    fn a_truehd_default_asks_for_the_five_one_track() {
+        assert_eq!(playable_audio_index(&streams()), Some(2));
+    }
+
+    #[test]
+    fn a_playable_default_keeps_the_servers_choice() {
+        let v = json!([
+            {"Type": "Audio", "Index": 1, "Codec": "aac", "IsDefault": true, "Channels": 2},
+            {"Type": "Audio", "Index": 2, "Codec": "truehd", "IsDefault": false, "Channels": 8}
+        ]);
+        assert_eq!(playable_audio_index(&v), None);
+    }
+
+    #[test]
+    fn only_truehd_leaves_it_to_the_player_to_downmix() {
+        let v = json!([{"Type": "Audio", "Index": 1, "Codec": "truehd", "IsDefault": true, "Channels": 8}]);
+        assert_eq!(playable_audio_index(&v), None);
+    }
+
+    #[test]
+    fn dts_hd_master_audio_counts_as_bitstream_only() {
+        let v = json!([
+            {"Type": "Audio", "Index": 1, "Codec": "dts", "Profile": "DTS-HD MA", "IsDefault": true, "Channels": 8},
+            {"Type": "Audio", "Index": 2, "Codec": "aac", "IsDefault": false, "Channels": 2}
+        ]);
+        assert_eq!(playable_audio_index(&v), Some(2));
+    }
 }
 
 #[cfg(test)]

@@ -225,6 +225,7 @@ impl Catalogue {
     pub fn with_overrides(mut self, extra: Catalogue) -> Catalogue {
         for e in extra.entries {
             match self.entries.iter_mut().find(|x| x.id == e.id) {
+                Some(slot) if slot.needs_widevine => {}
                 Some(slot) => *slot = e,
                 None => self.entries.push(e),
             }
@@ -408,11 +409,32 @@ mod tests {
     fn overrides_replace_by_id_and_append_new_ones() {
         let base = Catalogue::builtin();
         let n = base.entries().len();
-        let extra = Catalogue::parse(&web("").replace("id='a'", "id='netflix'")).unwrap();
+        let extra = Catalogue::parse(&web("").replace("id='a'", "id='peertube'")).unwrap();
         let merged = base.with_overrides(extra);
         assert_eq!(merged.entries().len(), n);
-        assert_eq!(merged.get("netflix").unwrap().verdict, Verdict::Works);
+        assert_eq!(merged.get("peertube").unwrap().name, "A");
         let more = Catalogue::parse(&web("")).unwrap();
         assert_eq!(merged.with_overrides(more).entries().len(), n + 1);
+    }
+
+    #[test]
+    fn a_user_file_cannot_make_a_widevine_app_work() {
+        let base = Catalogue::builtin();
+        let before = base.get("netflix").unwrap().clone();
+        assert!(before.needs_widevine);
+        let extra = Catalogue::parse(&web("").replace("id='a'", "id='netflix'")).unwrap();
+        let merged = base.with_overrides(extra);
+        assert_eq!(merged.get("netflix").unwrap(), &before);
+        assert!(!merged.get("netflix").unwrap().launchable());
+    }
+
+    #[test]
+    fn a_user_file_cannot_add_a_prohibited_entry() {
+        let t = web("").replace("name='A'", "name='Torrent Time'");
+        assert!(Catalogue::parse(&t).is_err());
+        let t = web("")
+            .replace("id='a'", "id='netflix'")
+            .replace("name='A'", "name='Real-Debrid'");
+        assert!(Catalogue::parse(&t).is_err());
     }
 }
