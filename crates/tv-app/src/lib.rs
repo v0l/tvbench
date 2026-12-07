@@ -16,6 +16,7 @@ pub mod overlay_view;
 pub mod playback;
 pub mod player;
 pub mod pointer;
+pub mod remote_boot;
 pub mod scenes;
 pub mod screensaver;
 pub mod setup_boot;

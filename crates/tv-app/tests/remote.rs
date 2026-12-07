@@ -107,3 +107,142 @@ fn phone_cannot_drive_the_app_without_pairing() {
     a.step(1.0 / 60.0);
     assert_ne!(a.screen_name(), "search");
 }
+
+mod socket {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+    use std::sync::Arc;
+
+    use tv_app::app::{App, RemoteLink};
+    use tv_app::remote_boot::{bind_address, start};
+    use tv_app::stage::Stage;
+    use tv_remote::Remote;
+
+    fn http(port: u16, method: &str, path: &str, token: Option<&str>, body: &str) -> (u16, String) {
+        let mut c = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let auth = token
+            .map(|t| format!("Authorization: Bearer {t}\r\n"))
+            .unwrap_or_default();
+        write!(
+            c,
+            "{method} {path} HTTP/1.1\r\nHost: x\r\n{auth}Content-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+        let mut out = String::new();
+        c.read_to_string(&mut out).unwrap();
+        let status = out[9..12].parse().unwrap();
+        let body = out
+            .split_once("\r\n\r\n")
+            .map(|x| x.1.to_string())
+            .unwrap_or_default();
+        (status, body)
+    }
+
+    fn shown_code(app: &mut App, st: &mut Stage) -> String {
+        for _ in 0..6 {
+            app.settle(0.5);
+            st.begin_frame(1.0 / 60.0);
+            let _ = app.paint(st, 1920.0, 1080.0);
+        }
+        let p = app.paint(st, 1920.0, 1080.0);
+        st.r.measured_text_boxes(&p)
+            .into_iter()
+            .find_map(|b| b.0.strip_prefix("Code ").map(String::from))
+            .expect("settings row shows the pairing code")
+    }
+
+    #[test]
+    fn pair_with_the_code_on_the_settings_row_and_drive_the_app_over_a_socket() {
+        let mut st = Stage::with_gpu(Arc::new(tv_render::Gpu::headless().unwrap())).unwrap();
+        let remote = Remote::start("127.0.0.1:0", None).unwrap();
+        let port = remote.port;
+        let mut a = App::new();
+        a.wait_loaded();
+        a.attach_remote(RemoteLink {
+            service: remote.service.clone(),
+            url: remote.url(),
+        });
+        a.open_tab(5);
+        let code = shown_code(&mut a, &mut st);
+        assert_eq!(code, remote.service.code());
+
+        assert_eq!(
+            http(port, "POST", "/api/pair", None, r#"{"code":"1"}"#).0,
+            403
+        );
+        let (status, body) = http(
+            port,
+            "POST",
+            "/api/pair",
+            None,
+            &format!(r#"{{"code":"{code}"}}"#),
+        );
+        assert_eq!(status, 200);
+        let token = serde_json::from_str::<serde_json::Value>(&body).unwrap()["token"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert_ne!(remote.service.code(), code);
+
+        a.open_tab(1);
+        a.settle(1.0);
+        let mut reference = App::new();
+        reference.wait_loaded();
+        reference.settle(1.0);
+        let before = (a.focus_amount(1, 0), a.focus_amount(1, 1));
+        assert_eq!(
+            before,
+            (reference.focus_amount(1, 0), reference.focus_amount(1, 1))
+        );
+        for key in ["down", "right"] {
+            let body = format!(r#"{{"cmd":"key","key":"{key}"}}"#);
+            assert_eq!(
+                http(port, "POST", "/api/command", Some(&token), &body).0,
+                200
+            );
+        }
+        reference.press(tv_core::focus::Key::Down);
+        reference.press(tv_core::focus::Key::Right);
+        a.step(1.0 / 60.0);
+        a.settle(1.0);
+        reference.settle(1.0);
+        let after = (a.focus_amount(1, 0), a.focus_amount(1, 1));
+        assert_eq!(
+            after,
+            (reference.focus_amount(1, 0), reference.focus_amount(1, 1))
+        );
+        assert_ne!(after, before);
+
+        let typed = r#"{"cmd":"text","text":"orchestra"}"#;
+        assert_eq!(
+            http(port, "POST", "/api/command", Some(&token), typed).0,
+            200
+        );
+        a.step(1.0 / 60.0);
+        a.wait_loaded();
+        a.settle(1.0);
+        assert_eq!(a.screen_name(), "search");
+        assert!(
+            a.search_results().iter().any(|t| t.contains("Orchestra")),
+            "{:?}",
+            a.search_results()
+        );
+        let (_, state) = http(port, "GET", "/api/state", Some(&token), "");
+        assert!(state.contains(r#""text_entry":true"#), "{state}");
+    }
+
+    #[test]
+    fn remote_off_binds_nothing_and_the_default_is_every_interface() {
+        assert_eq!(bind_address(Some("0"), None), None);
+        assert_eq!(bind_address(Some("0"), Some("1.2.3.4:1")), None);
+        assert_eq!(bind_address(None, None).as_deref(), Some("0.0.0.0:8095"));
+        assert_eq!(
+            bind_address(Some("1"), Some("127.0.0.1:0")).as_deref(),
+            Some("127.0.0.1:0")
+        );
+        assert!(start(None, None).is_none());
+        let link = start(bind_address(None, Some("127.0.0.1:0")), None).unwrap();
+        assert_eq!(link.service.paired_count(), 0);
+    }
+}
