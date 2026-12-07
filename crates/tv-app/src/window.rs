@@ -100,9 +100,7 @@ impl Shell {
         config.view_formats = vec![];
         surface.configure(&gpu.device, &config);
         let mut stage = Stage::with_gpu(gpu.clone())?;
-        if std::env::var("TVBENCH_PLAYER").as_deref() != Ok("mpv") {
-            self.app.use_lumina(gpu, &mut stage);
-        }
+        self.app.use_lumina(gpu, &mut stage);
         self.live = Some(Live {
             surface,
             config,

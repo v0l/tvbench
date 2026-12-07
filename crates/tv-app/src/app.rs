@@ -180,7 +180,7 @@ impl App {
             now: 0.0,
             last_dt: 0.0,
             playing: None,
-            playback: Playback::new(Box::new(crate::player::MpvIpc::new())),
+            playback: Playback::new(Box::new(crate::player::FakePlayer::default())),
             controls: crate::controls::Controls::new(crate::controls::Prefs::default()),
             pause_card: true,
             player_hits: crate::overlay_view::PlayerHits::default(),
