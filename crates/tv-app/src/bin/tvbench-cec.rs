@@ -131,7 +131,7 @@ fn serve(dev: &str, phys: u16, shared: &Shared, commands: &Receiver<Command_>) {
     }
     let (tx, rx) = channel::<Msg>();
     let stdout = child.stdout.take().unwrap();
-    let reader = thread::spawn(move || read_messages(stdout, logical, tx));
+    let reader = thread::spawn(move || read_messages(stdout, tx));
     let mut last_phys_check = Instant::now();
     loop {
         match rx.recv_timeout(Duration::from_millis(500)) {
@@ -177,8 +177,8 @@ fn serve(dev: &str, phys: u16, shared: &Shared, commands: &Receiver<Command_>) {
     let _ = reader.join();
 }
 
-fn read_messages(stdout: std::process::ChildStdout, logical: u8, tx: Sender<Msg>) {
-    let mut parser = MonitorParser::new(logical);
+fn read_messages(stdout: std::process::ChildStdout, tx: Sender<Msg>) {
+    let mut parser = MonitorParser::new();
     for line in BufReader::new(stdout).lines().map_while(Result::ok) {
         if let Some(m) = parser.feed(&line)
             && tx.send(m).is_err()

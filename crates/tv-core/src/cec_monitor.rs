@@ -1,16 +1,8 @@
-use crate::cec::{BROADCAST, Msg, op};
+use crate::cec::{Msg, op};
 
 #[derive(Default)]
 pub struct MonitorParser {
     pending: Option<Msg>,
-    ours: u8,
-}
-
-fn paren_number(s: &str) -> Option<(u8, usize)> {
-    let open = s.find('(')?;
-    let close = s[open..].find(')')? + open;
-    let n: u8 = s[open + 1..close].trim().parse().ok()?;
-    Some((n, close + 1))
 }
 
 fn last_hex(s: &str) -> Option<u8> {
@@ -32,15 +24,8 @@ fn power_byte(text: &str) -> Option<u8> {
 }
 
 impl MonitorParser {
-    pub fn new(our_logical: u8) -> MonitorParser {
-        MonitorParser {
-            pending: None,
-            ours: our_logical,
-        }
-    }
-
-    pub fn set_logical(&mut self, la: u8) {
-        self.ours = la;
+    pub fn new() -> MonitorParser {
+        MonitorParser::default()
     }
 
     pub fn flush(&mut self) -> Option<Msg> {
@@ -73,17 +58,19 @@ impl MonitorParser {
     }
 
     fn header(&self, line: &str) -> Option<Msg> {
-        let sent = line.starts_with("Transmitted by");
-        let (from, after_from) = paren_number(line)?;
-        let rest = &line[after_from..];
-        let (to, tail) = match rest.find(" to ") {
-            Some(i) => {
-                let (to, used) = paren_number(&rest[i..])?;
-                (to, &rest[i + used..])
+        let mut rest = line;
+        let (from, to, after) = loop {
+            let open = rest.find('(')?;
+            let close = rest[open..].find(')')? + open;
+            let inner = &rest[open + 1..close];
+            if let Some((a, b)) = inner.split_once(" to ")
+                && let (Ok(a), Ok(b)) = (a.trim().parse::<u8>(), b.trim().parse::<u8>())
+            {
+                break (a, b, &rest[close + 1..]);
             }
-            None => (if sent { BROADCAST } else { self.ours }, rest),
+            rest = &rest[close + 1..];
         };
-        let opcode = last_hex(tail).unwrap_or(0xff);
+        let opcode = last_hex(after).unwrap_or(0xff);
         Some(Msg {
             from,
             to,
@@ -147,7 +134,7 @@ pub fn send_args(m: &Msg) -> Option<Vec<String>> {
             let name = String::from_utf8_lossy(&m.params);
             a.push(format!("--set-osd-name=name={name}"));
         }
-        op::CEC_VERSION => a.push("--cec-version=cec-version=1.4".into()),
+        op::CEC_VERSION => a.push("--cec-version=cec-version=version-1-4".into()),
         op::DEVICE_VENDOR_ID => a.push("--device-vendor-id=vendor-id=0".into()),
         op::REPORT_PHYSICAL_ADDRESS => {
             let pa = crate::cec::format_phys(u16::from_be_bytes([
@@ -161,7 +148,7 @@ pub fn send_args(m: &Msg) -> Option<Vec<String>> {
         op::FEATURE_ABORT => {
             let op = m.params.first()?;
             a.push(format!(
-                "--feature-abort=opcode=0x{op:02x},reason=unrecognized-op"
+                "--feature-abort=abort-msg=0x{op:02x},reason=unrecognized-op"
             ));
         }
         _ => return None,
@@ -183,16 +170,10 @@ pub fn parse_phys_line(cec_ctl_output: &str) -> Option<u16> {
 pub fn parse_logical_line(cec_ctl_output: &str) -> Option<u8> {
     cec_ctl_output.lines().find_map(|l| {
         let (k, v) = l.split_once(':')?;
-        if k.trim() == "Logical Addresses" || k.trim() == "Logical Address" {
-            let digits: String = v
-                .trim()
-                .chars()
-                .skip_while(|c| !c.is_ascii_digit())
-                .take_while(char::is_ascii_digit)
-                .collect();
-            digits.parse().ok()
-        } else {
-            None
+        if k.trim() != "Logical Address" {
+            return None;
         }
+        let digits: String = v.trim().chars().take_while(char::is_ascii_digit).collect();
+        digits.parse().ok()
     })
 }
