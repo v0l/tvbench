@@ -54,5 +54,70 @@ mkdir -p "$work/dri"; : > "$work/dri/card0"; : > "$work/tty"
 run_check
 [ ! -s "$work/tty" ] || bad "message printed although a card exists"
 
+for f in tvbench-boot-record tvbench-launcher-crash; do
+    [ -x "$overlay/usr/libexec/$f" ] || bad "$f is not executable"
+done
+grep -q '^OnFailure=tvbench-launcher-failed.service' "$overlay/usr/lib/systemd/system/tvbench.service" || bad "launcher has no OnFailure"
+grep -q '^ExecStopPost=.*tvbench-launcher-crash stop' "$overlay/usr/lib/systemd/system/tvbench.service" || bad "launcher has no crash capture"
+grep -q '^Storage=persistent' "$overlay/usr/lib/systemd/journald.conf.d/tvbench.conf" || bad "journal is not persistent"
+
+d=$work/diag
+fake=$work/fake
+mkdir -p "$fake" "$work/bootdir"
+cat > "$fake/journalctl" <<'E'
+#!/bin/bash
+case "$*" in
+    *-u\ tvbench.service*-o\ cat*) echo 'tvbench.service: Main process exited, code=killed, status=11/SEGV'; echo 'tvbench.service: Scheduled restart job, restart counter is at 5.' ;;
+    *-k*) echo 'hwmon hwmon3: Undervoltage detected!' ;;
+    *-n\ 100*) echo '[1.0] last line of previous boot' ;;
+    *-n\ 50*) echo '[2.0] launcher line' ;;
+esac
+E
+cat > "$fake/systemctl" <<'E'
+#!/bin/bash
+echo 4
+E
+chmod +x "$fake/journalctl" "$fake/systemctl"
+record() {
+    TVBENCH_DIAG_DIR=$d TVBENCH_BOOT_DIR=$work/bootdir TVBENCH_NO_REMOUNT=1 TVBENCH_JOURNALCTL=$fake/journalctl \
+        TVBENCH_SYSTEMCTL=$fake/systemctl TVBENCH_UPTIME_FILE=$work/uptime TVBENCH_PSTORE_DIR=$work/pstore \
+        TVBENCH_HWMON_DIR=$work/hwmon TVBENCH_RAUC=true TVBENCH_FDTGET=false TVBENCH_DIAG_OWNER=$(id -un) \
+        TVBENCH_DISPLAY_CHECK_TTY=$work/tty TVBENCH_CRASH_WINDOW=60 TVBENCH_DATA_DIR=$work TVBENCH_FIRST_FRAME=$work/frame \
+        TVBENCH_FRAME_WAIT=1 "$@"
+}
+mkdir -p "$work/pstore"; echo oops > "$work/pstore/dmesg-ramoops-0"
+record "$overlay/usr/libexec/tvbench-boot-record" start
+[ "$(sed -n 's/^previous_boot_shutdown=//p' "$d/boot-1.txt")" = none ] || bad "first boot not marked none"
+record "$overlay/usr/libexec/tvbench-boot-record" start
+grep -q '^previous_boot_shutdown=unclean' "$d/boot-2.txt" || bad "boot 2 after no shutdown is not unclean"
+grep -q '^previous_boot_launcher_restarts=5' "$d/boot-2.txt" || bad "restarts not in the boot record"
+grep -q 'status=11/SEGV' "$d/boot-2.txt" || bad "signal not in the boot record"
+grep -q 'undervoltage_events=1' "$d/boot-2.txt" || bad "undervoltage events not in the boot record"
+grep -q 'last line of previous boot' "$d/boot-2.txt" || bad "previous journal tail missing"
+grep -q 'last line of previous boot' "$work/bootdir/tvbench-diag/last-boot.txt" || bad "boot record not mirrored to /boot"
+[ -e "$d/pstore-0/dmesg-ramoops-0" ] || bad "pstore file not saved"
+[ ! -e "$work/pstore/dmesg-ramoops-0" ] || bad "pstore not cleared"
+record "$overlay/usr/libexec/tvbench-boot-record" stop
+record "$overlay/usr/libexec/tvbench-boot-record" start
+grep -q '^previous_boot_shutdown=clean' "$d/boot-3.txt" || bad "boot 3 after clean stop is not clean"
+grep -q '^boot_count=3' "$d/state.env" || bad "state.env boot_count"
+
+: > "$work/tty"
+for i in 1 2 3; do
+    printf '%s.00 1.00\n' $((100 + i)) > "$work/uptime"
+    SERVICE_RESULT=signal EXIT_CODE=killed EXIT_STATUS=SEGV record "$overlay/usr/libexec/tvbench-launcher-crash" stop
+done
+grep -c 'exit_status=SEGV' "$d/launcher-crashes.txt" | grep -qx 3 || bad "three crashes not recorded"
+grep -q 'launcher line' "$d/launcher-crashes.txt" || bad "launcher journal not in crash record"
+grep -q 'The launcher stopped 3 times: see /boot/tvbench-diag' "$work/tty" || bad "crash loop line not shown on screen"
+grep -q 'exit_status=SEGV' "$work/bootdir/tvbench-diag/last-launcher-crash.txt" || bad "last crash not mirrored to /boot"
+: > "$work/tty"
+SERVICE_RESULT=success EXIT_STATUS=0 record "$overlay/usr/libexec/tvbench-launcher-crash" stop
+[ ! -s "$work/tty" ] || bad "clean stop printed on screen"
+grep -c 'exit_status' "$d/launcher-crashes.txt" | grep -qx 3 || bad "clean stop was recorded as a crash"
+: > "$work/tty"
+record "$overlay/usr/libexec/tvbench-launcher-crash" failed
+grep -q 'The launcher stopped 3 times' "$work/tty" || bad "failed unit line wrong"
+
 [ "$fail" = 0 ] && echo "test-boot-units: ok"
 exit "$fail"
