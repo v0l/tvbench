@@ -1,1 +1,1 @@
-root=PARTUUID=7b3c0bee-06 rauc.slot=B ro rootfstype=squashfs rootwait console=tty1 console=ttyAMA10,115200 fsck.mode=skip loglevel=4
+root=PARTUUID=7b3c0bee-06 rauc.slot=B ro rootfstype=squashfs rootwait console=tty1 console=ttyAMA10,115200 fsck.mode=skip quiet loglevel=3 systemd.show_status=0
