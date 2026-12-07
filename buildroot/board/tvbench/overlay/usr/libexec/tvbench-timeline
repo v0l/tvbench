@@ -1,0 +1,49 @@
+#!/bin/bash
+set -u
+frame=${TVBENCH_FIRST_FRAME:-/run/tvbench/first-frame}
+limit=${TVBENCH_TIMELINE_TIMEOUT:-120}
+units=${TVBENCH_TIMELINE_UNITS:-"systemd-journald.service systemd-udevd.service tvbench-growdata.service data.mount systemd-timesyncd.service dbus.service seatd.service NetworkManager.service NetworkManager-wait-online.service rauc.service tvbench-cec.service tvbench.service tvbench-markgood.service multi-user.target network-online.target"}
+
+uptime_s() {
+    cut -d' ' -f1 /proc/uptime
+}
+
+emit() {
+    echo "$*"
+    echo "<6>tvbench-timeline: $*" > /dev/kmsg 2>/dev/null || true
+}
+
+usec_of() {
+    systemctl show -p "$2" --value "$1" 2>/dev/null
+}
+
+secs() {
+    local us=${1:-0}
+    if [ -z "$us" ] || [ "$us" = 0 ]; then
+        echo "-"
+    else
+        awk -v us="$us" 'BEGIN { printf "%.3f", us / 1000000 }'
+    fi
+}
+
+waited=0
+tick=0
+while [ ! -e "$frame" ]; do
+    if [ "$tick" -ge $((limit * 20)) ]; then
+        emit "no first frame after ${limit}s"
+        break
+    fi
+    sleep 0.05
+    tick=$((tick + 1))
+done
+frame_at=$(uptime_s)
+
+emit "init_start=$(secs "$(systemctl show -p UserspaceTimestampMonotonic --value)")s"
+for u in $units; do
+    start=$(usec_of "$u" InactiveExitTimestampMonotonic)
+    end=$(usec_of "$u" ActiveEnterTimestampMonotonic)
+    exec_at=$(usec_of "$u" ExecMainStartTimestampMonotonic)
+    emit "unit=$u start=$(secs "$start")s active=$(secs "$end")s exec=$(secs "$exec_at")s"
+done
+emit "first_frame=${frame_at}s"
+exit 0

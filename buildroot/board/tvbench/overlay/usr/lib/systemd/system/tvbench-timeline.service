@@ -1,0 +1,13 @@
+[Unit]
+Description=Log the boot timeline once the first frame is up
+After=tvbench.service
+Wants=tvbench.service
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/tvbench-timeline
+TimeoutStartSec=0
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

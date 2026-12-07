@@ -7,6 +7,9 @@ ln -sf ../usr/lib/os-release "${TARGET_DIR}/etc/os-release"
 mkdir -p "${TARGET_DIR}/etc/systemd/system/local-fs.target.wants"
 ln -sf /usr/lib/systemd/system/tvbench-growdata.service \
     "${TARGET_DIR}/etc/systemd/system/local-fs.target.wants/tvbench-growdata.service"
+mkdir -p "${TARGET_DIR}/etc/systemd/system/multi-user.target.wants"
+ln -sf /usr/lib/systemd/system/tvbench-timeline.service \
+    "${TARGET_DIR}/etc/systemd/system/multi-user.target.wants/tvbench-timeline.service"
 fw="${TARGET_DIR}/lib/firmware/brcm"
 if [ -d "${fw}" ]; then
     for ext in bin txt clm_blob; do

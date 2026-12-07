@@ -21,7 +21,7 @@ mon=$(mktemp -u /tmp/tvb-mon.XXXX)
 timeout $((secs + 20)) qemu-system-aarch64 \
     -M virt -cpu cortex-a72 -smp 4 -m 3G \
     -kernel "$images/Image" \
-    -append "root=PARTUUID=7b3c0bee-02 ro rootfstype=squashfs rootwait console=tty1 console=ttyAMA0,115200 loglevel=7 systemd.show_status=1 systemd.journald.forward_to_console=1" \
+    -append "${BOOT_CMDLINE:-root=PARTUUID=7b3c0bee-02 ro rootfstype=squashfs rootwait console=tty1 console=ttyAMA0,115200 loglevel=7 systemd.show_status=1 systemd.journald.forward_to_console=1} ${BOOT_APPEND:-}" \
     -drive file="$disk",if=none,format=raw,id=hd0 -device virtio-blk-pci,drive=hd0 \
     -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
     -device virtio-gpu-pci,xres=1280,yres=720 -device qemu-xhci -device usb-kbd \
