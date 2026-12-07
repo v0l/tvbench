@@ -13,7 +13,7 @@ use tv_core::cec::{
 use tv_core::cec_monitor::{MonitorParser, parse_logical_line, parse_phys_line, send_args};
 
 const RUN_DIR: &str = "/run/tvbench-cec";
-const DIAG_DIR: &str = "/boot/tvbench-diag";
+const BOOT_DIAG: &str = "/usr/libexec/tvbench-boot-diag";
 const OSD_NAME: &str = "tvbench";
 const POLL: Duration = Duration::from_secs(3);
 
@@ -227,15 +227,16 @@ fn journal_and_dmesg() -> String {
 }
 
 fn write_boot_diag(text: &str) {
-    let _ = Command::new("mount")
-        .args(["-o", "remount,rw", "/boot"])
-        .status();
-    let _ = fs::create_dir_all(DIAG_DIR);
-    let _ = fs::write(Path::new(DIAG_DIR).join("cec.txt"), text);
-    let _ = Command::new("sync").status();
-    let _ = Command::new("mount")
-        .args(["-o", "remount,ro", "/boot"])
-        .status();
+    let staged = Path::new(RUN_DIR).join("cec.txt");
+    if let Err(e) = fs::write(&staged, text) {
+        eprintln!("tvbench-cec: cannot stage {}: {e}", staged.display());
+        return;
+    }
+    match Command::new(BOOT_DIAG).arg(&staged).arg("cec.txt").status() {
+        Ok(s) if s.success() => {}
+        Ok(s) => eprintln!("tvbench-cec: {BOOT_DIAG} failed with {s}"),
+        Err(e) => eprintln!("tvbench-cec: cannot run {BOOT_DIAG}: {e}"),
+    }
 }
 
 fn publish(shared: &Shared, with_boot: bool) {

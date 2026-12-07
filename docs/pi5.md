@@ -51,7 +51,7 @@ Leave the box on Home for 5 minutes. The screensaver should start and one key pr
 
 ## First boot setup and wifi
 
-On a box with no `providers.toml` the launcher opens the setup screens instead of Home. With a network cable it goes straight to finding the server. Without one it scans for wifi through `NmcliNetwork` (`crates/tv-app/src/setup_net.rs`), which runs `nmcli` and needs NetworkManager on the image. This code was never run on a real network here, only its parsing and the setup flow against a fake `Network`. Check on the Pi:
+On a box with no `providers.toml` the launcher opens the setup screens instead of Home. The wired link is read live, not once: the setup view checks `/sys/class/net/eth*/carrier` and `en*` (fast path) and `nmcli device` for an `ethernet:connected` device (source of truth) every second while the Starting, WifiScanning and WifiList screens show, and a cable that appears moves the screen to finding the server (`Event::LinkChanged`). The Starting screen is held for `LINK_GRACE_SECS` (3.4 s) before wifi is offered. That number is the observed worst gap from launcher start to NetworkManager active in `docs/boot.md` (8.4 s minus 6.0 s) plus one poll; the real carrier up time on a Pi 5 is not measured yet. A cable that arrives later still wins, and a wifi attempt in progress is never interrupted. The onboard NIC is matched by the `eth` and `en` prefixes, so both `eth0` and the systemd name `end0` work (the interface actually seen is in the journal line `setup: wired link up`). Without a cable it scans for wifi through `NmcliNetwork` (`crates/tv-app/src/setup_net.rs`), which runs `nmcli` and needs NetworkManager on the image. Check on the Pi:
 
 ```bash
 nmcli --terse --fields SSID,SIGNAL,SECURITY device wifi list --rescan yes
@@ -59,7 +59,7 @@ sudo rm -f ~tvbench/.config/tvbench/providers.toml
 sudo systemctl restart tvbench.service
 ```
 
-Then pick a network with the remote, type the password with the on screen keyboard, and confirm the box joins it and shows the server list or the Quick Connect code. Ethernet is read from `/sys/class/net/eth*/carrier` and `en*`. `TVBENCH_SETUP_NETWORK=fake-wifi` or `fake-wired` and `TVBENCH_DISCOVERY_TARGET=host:port` replace the network and the broadcast target for development. `TVBENCH_SKIP_SETUP=1` opens Home with the demo library.
+Then pick a network with the remote, type the password with the on screen keyboard, and confirm the box joins it and shows the server list or the Quick Connect code. Plug the cable in while the wifi list shows and the screen should move on by itself. `TVBENCH_SETUP_NETWORK=fake-wifi` or `fake-wired` and `TVBENCH_DISCOVERY_TARGET=host:port` replace the network and the broadcast target for development. `TVBENCH_SKIP_SETUP=1` opens Home with the demo library.
 
 ## What to report back
 

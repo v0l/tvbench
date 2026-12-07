@@ -5,7 +5,7 @@ use tv_app::app::App;
 use tv_app::setup_boot;
 use tv_core::focus::Key;
 use tv_core::setup::fakes::{FakeNetwork, FakeServer};
-use tv_core::setup::{Screen, ServerApi, store};
+use tv_core::setup::{Network, Screen, ServerApi, store};
 use tv_providers::jellyfin_setup::JellyfinSetup;
 
 fn temp(name: &str) -> std::path::PathBuf {
@@ -51,6 +51,50 @@ fn setup_with_fakes_ends_on_home_and_a_later_boot_skips_setup() {
     assert!(!toml.contains("token-1"));
     let creds = std::fs::read_to_string(dir.join("credentials.json")).unwrap();
     assert!(creds.contains("token-1"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_cable_whose_carrier_arrives_after_the_first_frame_ends_in_discovery() {
+    struct DirNet(std::path::PathBuf, FakeNetwork);
+    impl Network for DirNet {
+        fn has_ethernet(&self) -> bool {
+            tv_app::setup_net::carrier_on(&self.0)
+        }
+        fn scan(&self) -> Result<Vec<tv_core::setup::WifiNetwork>, String> {
+            self.1.scan()
+        }
+        fn connect(&self, ssid: &str, password: Option<&str>) -> Result<(), String> {
+            self.1.connect(ssid, password)
+        }
+    }
+    let dir = temp("carrier");
+    let sys = dir.join("sys_class_net");
+    std::fs::create_dir_all(sys.join("end0")).unwrap();
+    std::fs::write(sys.join("end0/carrier"), "0\n").unwrap();
+    let net = Arc::new(DirNet(sys.clone(), FakeNetwork::wireless("pw")));
+    let api = Arc::new(FakeServer::new(vec![FakeServer::sample()]));
+    let runner = setup_boot::runner(net, api, dir.join("cfg"));
+    let mut app = App::new();
+    app.begin_setup(runner);
+    for _ in 0..4 {
+        app.step(1.0);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!matches!(
+        app.setup_screen(),
+        Some(Screen::Discovering | Screen::QuickConnect { .. })
+    ));
+    std::fs::write(sys.join("end0/carrier"), "1\n").unwrap();
+    let start = Instant::now();
+    while !matches!(
+        app.setup_screen(),
+        Some(Screen::QuickConnect { code: Some(_), .. })
+    ) {
+        assert!(start.elapsed() < Duration::from_secs(20), "no discovery");
+        app.step(1.0);
+        std::thread::sleep(Duration::from_millis(20));
+    }
     let _ = std::fs::remove_dir_all(dir);
 }
 

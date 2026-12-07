@@ -5,6 +5,7 @@ use crate::text_field::Edit;
 
 pub const POLL_SECS: f32 = 2.0;
 pub const POLL_FAILURES_ALLOWED: u32 = 3;
+pub const LINK_GRACE_SECS: f32 = 3.4;
 
 #[derive(Clone, Debug)]
 pub enum Screen {
@@ -95,6 +96,7 @@ pub enum Reply {
 #[derive(Clone, Debug)]
 pub enum Event {
     Boot { has_ethernet: bool },
+    LinkChanged { has_ethernet: bool },
     Key(Key),
     Text(char),
     Backspace,
@@ -203,6 +205,7 @@ impl Setup {
     pub fn handle(&mut self, event: Event) -> Vec<Effect> {
         match event {
             Event::Boot { has_ethernet } => self.boot(has_ethernet),
+            Event::LinkChanged { has_ethernet } => self.link_changed(has_ethernet),
             Event::Key(k) => self.key(k),
             Event::Text(c) => {
                 if let Some(kb) = self.keyboard_mut() {
@@ -307,8 +310,21 @@ impl Setup {
         if has_ethernet {
             self.start_discovery()
         } else {
-            self.start_scan()
+            self.poll_clock = 0.0;
+            Vec::new()
         }
+    }
+
+    fn link_changed(&mut self, has_ethernet: bool) -> Vec<Effect> {
+        let waiting_for_wifi = matches!(
+            self.screen,
+            Screen::Starting | Screen::WifiScanning | Screen::WifiList { .. }
+        );
+        if has_ethernet && waiting_for_wifi {
+            self.has_ethernet = true;
+            return self.start_discovery();
+        }
+        Vec::new()
     }
 
     fn start_scan(&mut self) -> Vec<Effect> {
@@ -374,6 +390,13 @@ impl Setup {
     }
 
     fn tick(&mut self, dt: f32) -> Vec<Effect> {
+        if matches!(self.screen, Screen::Starting) {
+            self.poll_clock += dt;
+            if self.poll_clock >= LINK_GRACE_SECS {
+                return self.start_scan();
+            }
+            return Vec::new();
+        }
         let Screen::QuickConnect {
             server,
             code: Some(_),

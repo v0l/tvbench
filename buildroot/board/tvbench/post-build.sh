@@ -9,6 +9,8 @@ ln -sf /usr/lib/systemd/system/tvbench-growdata.service \
     "${TARGET_DIR}/etc/systemd/system/multi-user.target.wants/tvbench-growdata.service"
 ln -sf /usr/lib/systemd/system/tvbench-timeline.service \
     "${TARGET_DIR}/etc/systemd/system/multi-user.target.wants/tvbench-timeline.service"
+ln -sf /usr/lib/systemd/system/tvbench-hdmi-link.service \
+    "${TARGET_DIR}/etc/systemd/system/multi-user.target.wants/tvbench-hdmi-link.service"
 for unit in systemd-networkd.service systemd-networkd.socket systemd-networkd-wait-online.service \
     systemd-networkd-varlink.socket systemd-networkd-varlink-metrics.socket systemd-networkd-resolve-hook.socket \
     systemd-networkd-persistent-storage.service; do

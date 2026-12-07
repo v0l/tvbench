@@ -96,8 +96,27 @@ impl Shell {
         let surface = instance.create_surface(window.clone())?;
         let gpu = Arc::new(Gpu::with_instance(instance, Some(&surface))?);
         let size = window.inner_size();
+        let mode = window.current_monitor().map(|m| {
+            let s = m.size();
+            (s.width, s.height)
+        });
+        let plan = tv_app::surface_size::plan_surface((size.width, size.height), mode, self.kiosk);
+        if let Some(m) = mode {
+            let line = tv_app::surface_size::describe(
+                &plan,
+                (size.width, size.height),
+                m,
+                window.scale_factor(),
+            );
+            if plan.smaller_than_mode {
+                log::warn!("{line}");
+            } else {
+                log::info!("{line}");
+            }
+            eprintln!("{line}");
+        }
         let mut config = surface
-            .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
+            .get_default_config(&gpu.adapter, plan.size.0, plan.size.1)
             .ok_or_else(|| anyhow::anyhow!("surface not supported"))?;
         config.present_mode = wgpu::PresentMode::Fifo;
         config.format = config.format.remove_srgb_suffix();

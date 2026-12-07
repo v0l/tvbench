@@ -1,0 +1,28 @@
+#!/bin/bash
+set -u
+src=${1:?usage: tvbench-boot-diag SOURCE NAME}
+name=${2:?usage: tvbench-boot-diag SOURCE NAME}
+boot_dir=${TVBENCH_BOOT_DIR:-/boot}
+dest=$boot_dir/tvbench-diag
+
+fail() {
+    echo "tvbench-boot-diag: $name: $*" >&2
+    remount_ro
+    exit 1
+}
+
+remount_ro() {
+    [ -z "${TVBENCH_NO_REMOUNT:-}" ] && mount -o remount,ro "$boot_dir" 2>/dev/null
+    return 0
+}
+
+[ -d "$boot_dir" ] || { echo "tvbench-boot-diag: $name: no $boot_dir" >&2; exit 1; }
+if [ -z "${TVBENCH_NO_REMOUNT:-}" ]; then
+    mount -o remount,rw "$boot_dir" 2>/dev/null || fail "remount rw failed"
+fi
+mkdir -p "$dest" || fail "cannot create $dest"
+cp "$src" "$dest/$name.new" || fail "cannot write $dest/$name.new"
+mv "$dest/$name.new" "$dest/$name" || fail "cannot rename into $dest/$name"
+sync
+remount_ro
+exit 0

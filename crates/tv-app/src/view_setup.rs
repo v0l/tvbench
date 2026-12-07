@@ -18,6 +18,7 @@ const ROW_H: f32 = 92.0;
 const PANEL_REL_X: f32 = 904.0;
 const PANEL_W: f32 = 824.0;
 const DONE_HOLD: f32 = 1.8;
+const LINK_POLL_SECS: f32 = 1.0;
 const KEY_H: f32 = 80.0;
 const KEY_GAP: f32 = 12.0;
 const KEY_W: f32 = 96.0;
@@ -92,6 +93,8 @@ pub struct SetupView {
     last_kind: std::mem::Discriminant<Screen>,
     last_selected: usize,
     t: f32,
+    link_clock: f32,
+    last_step: std::time::Instant,
     done_age: f32,
     traced_code: Option<String>,
     geo: Geo,
@@ -120,11 +123,19 @@ fn describe(setup: &Setup) -> Copy {
     let mut rows = Vec::new();
     let mut waiting = false;
     let (title, sub) = match &setup.screen {
-        Screen::Starting | Screen::WifiScanning => {
+        Screen::Starting => {
+            waiting = true;
+            (
+                "Checking your network".to_string(),
+                "Looking for a network cable. If there is none, the box will look for wifi."
+                    .to_string(),
+            )
+        }
+        Screen::WifiScanning => {
             waiting = true;
             (
                 "Looking for wifi".to_string(),
-                "No network cable found, so the box is scanning for wifi networks.".to_string(),
+                "No network cable found, so the box is scanning for wifi networks. Or plug in a network cable.".to_string(),
             )
         }
         Screen::WifiList { networks, .. } => {
@@ -146,10 +157,10 @@ fn describe(setup: &Setup) -> Copy {
             (
                 "Choose your wifi".to_string(),
                 if networks.is_empty() {
-                    "No networks were found. Move the box closer to your router and scan again."
+                    "No networks were found. Move the box closer to your router and scan again. Or plug in a network cable."
                         .to_string()
                 } else {
-                    "No network cable found. Pick your home network to get online.".to_string()
+                    "No network cable found. Pick your home network to get online. Or plug in a network cable.".to_string()
                 },
             )
         }
@@ -308,6 +319,8 @@ impl SetupView {
             keys: FocusAnim::new(),
             last_selected: 0,
             t: 0.0,
+            link_clock: 0.0,
+            last_step: std::time::Instant::now(),
             done_age: 0.0,
             traced_code: None,
             geo: Geo::new(&Layout::design()),
@@ -373,10 +386,23 @@ impl SetupView {
     }
 
     pub fn step(&mut self, dt: f32, env: &Env) {
+        let wall = self.last_step.elapsed().as_secs_f32();
+        self.last_step = std::time::Instant::now();
+        let dt_clock = dt.max(wall);
+        self.link_clock += dt_clock;
+        if self.link_clock >= LINK_POLL_SECS {
+            self.link_clock = 0.0;
+            if matches!(
+                self.setup.screen,
+                Screen::Starting | Screen::WifiScanning | Screen::WifiList { .. }
+            ) {
+                self.runner.check_link();
+            }
+        }
         for ev in self.runner.poll() {
             self.feed(ev);
         }
-        self.feed(Event::Tick(dt));
+        self.feed(Event::Tick(dt_clock));
         self.t += dt;
         if std::env::var("TVBENCH_TRACE").is_ok()
             && let Screen::QuickConnect { code: Some(c), .. } = &self.setup.screen

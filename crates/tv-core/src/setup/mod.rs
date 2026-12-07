@@ -69,8 +69,19 @@ pub enum QuickConnectState {
     Expired,
 }
 
+pub struct WiredLink {
+    pub source: &'static str,
+    pub interface: String,
+}
+
 pub trait Network: Send + Sync {
     fn has_ethernet(&self) -> bool;
+    fn wired_link(&self) -> Option<WiredLink> {
+        self.has_ethernet().then(|| WiredLink {
+            source: "fake",
+            interface: "fake0".into(),
+        })
+    }
     fn scan(&self) -> Result<Vec<WifiNetwork>, String>;
     fn connect(&self, ssid: &str, password: Option<&str>) -> Result<(), String>;
 }
