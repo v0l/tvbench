@@ -287,15 +287,19 @@ impl ApplicationHandler for Shell {
                     live.config.width as f32,
                     live.config.height as f32,
                 );
-                if let Err(e) = live
+                let rendered = match live
                     .stage
                     .r
                     .render_to(&p, Some((&view, live.config.format)))
                 {
-                    log::error!("render: {e}");
-                }
+                    Ok(()) => true,
+                    Err(e) => {
+                        log::error!("render: {e}");
+                        false
+                    }
+                };
                 live.stage.r.gpu.queue.present(frame);
-                self.first_frame.note_presented();
+                self.first_frame.note_render(rendered);
                 self.app.note_frame(now.elapsed().as_secs_f32() * 1000.0);
                 if self.app.quit {
                     event_loop.exit();

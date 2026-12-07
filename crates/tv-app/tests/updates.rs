@@ -221,6 +221,43 @@ fn the_first_frame_marker_is_written_once_after_a_presented_frame() {
     FirstFrame::new(None).note_presented();
 }
 
+#[test]
+fn the_first_frame_marker_is_not_written_for_a_failed_render() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("run/first-frame");
+    let mut f = FirstFrame::new(Some(path.clone()));
+    f.note_render(false);
+    f.note_render(false);
+    assert!(!path.exists());
+    f.note_render(true);
+    assert!(path.exists());
+}
+
+#[test]
+fn a_stale_first_frame_marker_is_removed_when_the_launcher_starts() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("first-frame");
+    std::fs::write(&path, b"1\n").unwrap();
+    let _f = FirstFrame::new(Some(path.clone()));
+    assert!(!path.exists());
+}
+
+#[test]
+fn the_launcher_writes_no_marker_when_it_cannot_start_a_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("run/first-frame");
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_tvbench"))
+        .env_clear()
+        .env("HOME", dir.path())
+        .env("XDG_RUNTIME_DIR", dir.path())
+        .env("TVBENCH_FIRST_FRAME", &path)
+        .env("TVBENCH_CONFIG_DIR", dir.path())
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(!path.exists());
+}
+
 type Boxes = Vec<(String, f32, f32, f32, f32)>;
 
 fn settled(app: &mut App, st: &mut Stage, w: f32, h: f32) -> (Boxes, Vec<Rect>) {

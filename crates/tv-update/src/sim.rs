@@ -29,6 +29,20 @@ impl Bundle {
             draws_frame: true,
         }
     }
+
+    pub fn launcher_exits_at_start(version: &str, signer: &str) -> Bundle {
+        Bundle {
+            draws_frame: false,
+            ..Bundle::good(version, signer)
+        }
+    }
+
+    pub fn hangs_before_first_frame(version: &str, signer: &str) -> Bundle {
+        Bundle {
+            draws_frame: false,
+            ..Bundle::good(version, signer)
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -97,6 +111,11 @@ impl Device {
 
     pub fn slot(&self, slot: Slot) -> &Content {
         &self.slots[index(slot)]
+    }
+
+    pub fn slot_state(&self, slot: Slot) -> State {
+        let (partition, tryboot) = self.running;
+        self.env(partition, tryboot).get_state(slot).unwrap()
     }
 
     pub fn default_slot(&self) -> Slot {

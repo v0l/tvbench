@@ -175,9 +175,18 @@ impl FirstFrame {
     }
 
     pub fn new(path: Option<PathBuf>) -> FirstFrame {
+        if let Some(path) = &path {
+            let _ = std::fs::remove_file(path);
+        }
         FirstFrame {
             path,
             written: false,
+        }
+    }
+
+    pub fn note_render(&mut self, rendered: bool) {
+        if rendered {
+            self.note_presented();
         }
     }
 

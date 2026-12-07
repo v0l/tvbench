@@ -168,5 +168,16 @@ These cannot be run in software, and have not been run. The Pi 5 needs the EEPRO
 4. Install: `rauc install /data/tvbench-pi5.raucb`, then `reboot`.
 5. Expect the box to come up in slot B (`rauc status` shows booted B, `cat /boot/autoboot.txt` has `boot_partition=3` once `tvbench-markgood` has run, about a second after the home screen).
 6. Pull power during step 4: start the install, and unplug the Pi while `rauc install` is still writing. Power on again. Expect slot A, `rauc status` slot B marked bad, and a second `rauc install` to succeed.
-7. Break the trial: build a bundle whose launcher exits at start, install it, reboot. Expect a black screen for about 90 seconds, a reboot, and slot A back, with B marked bad. (S11 turns this into a standing test.)
-8. Wrong key: sign a bundle with another key (`openssl` throwaway) and run `rauc install`. Expect `signature verification failed` and no change in `rauc status`.
+7. Break the trial. Build the three broken bundles the way the tests do (`crates/tv-update/tests/rollback.rs`): one whose launcher exits at start, one whose launcher hangs before the first frame, and one that draws but is signed by another key. Install the first, then `reboot`.
+   - Expect a black screen for about 90 seconds after the reboot into slot B, then a second reboot, and slot A back on the home screen. About 2 to 3 minutes in total from `reboot`.
+   - `rauc status` then shows `booted: rootfs.0` (slot A), `boot status: good` for A, and `boot status: bad` for B. `cat /boot/autoboot.txt` still has `boot_partition=2` under `[all]`. Running `reboot` again stays on A, B is never retried.
+   - On the serial console (the Pi 5 debug UART, 115200 baud) or `journalctl -b -1 -u tvbench-markgood`, look for `no first frame after 90s on a trial boot, rebooting to the old slot`. On the next boot `journalctl -b -u tvbench-markgood` shows no such line.
+   - The hung bundle ends the same way. If the whole system hangs the 20 second watchdog reboots it, which is also back on A.
+8. Wrong key: install the third bundle with `rauc install`. Expect `signature verification failed` and no change in `rauc status`.
+
+### What was proven without a Pi
+
+- `crates/tv-update/tests/rollback.rs` builds all three broken bundles with `scripts/build-bundle.sh` and the dev key (the third with a throwaway key), checks with `rauc info` which keyring accepts each, and drives the simulator through install, trial boot, no first frame, the 90 second timeout, return to slot A, slot A good, slot B bad and not retried over three more boots.
+- `crates/tv-update/tests/markgood.rs` runs the real `tvbench-markgood` script with fake `rauc`, `systemctl` and `fdtget`: it does nothing until the frame file exists, then calls `rauc status mark-good` once, and on a trial with no frame calls `systemctl reboot` after the timeout.
+- `crates/tv-app/tests/updates.rs` checks the launcher writes the frame file only after a rendered and presented frame, not after a failed render, not when the window cannot start, and removes a stale file at start.
+- qemu was not used. The qemu image has no Pi firmware, so no `tryboot`, no `autoboot.txt` and no slot switch, and its overlay does not carry `tvbench-markgood`, the rauc backend or a second root. A qemu boot could only show the launcher reaching a first frame, which `docs/image.md` already records. The timeout and reboot logic is the same script the Pi runs and is covered above.
