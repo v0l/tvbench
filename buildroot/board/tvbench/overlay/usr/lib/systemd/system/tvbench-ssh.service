@@ -1,0 +1,15 @@
+[Unit]
+Description=SSH server, key login only
+After=data.mount network.target
+Requires=data.mount
+
+[Service]
+Type=simple
+ExecStartPre=/bin/mkdir -p /data/tvbench/ssh
+ExecStartPre=/bin/sh -c '[ -s /data/tvbench/ssh/dropbear_ed25519_host_key ] || /usr/bin/dropbearkey -t ed25519 -f /data/tvbench/ssh/dropbear_ed25519_host_key'
+ExecStart=/usr/sbin/dropbear -F -E -s -g -r /data/tvbench/ssh/dropbear_ed25519_host_key -p 22
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -15,6 +15,14 @@ jobs=${BR2_JLEVEL:-8}
 memmax=${TVBENCH_MEMORY_MAX:-16G}
 budget=$((400 * 1024 * 1024))
 
+if [ -n "${TVBENCH_SSH_KEYS:-}" ] && [ ! -s "$TVBENCH_SSH_KEYS" ]; then
+    echo "TVBENCH_SSH_KEYS $TVBENCH_SSH_KEYS is missing or empty" >&2
+    exit 2
+fi
+if [ -n "${TVBENCH_SSH_KEYS:-}" ]; then
+    TVBENCH_SSH_KEYS=$(realpath "$TVBENCH_SSH_KEYS")
+fi
+
 mkdir -p "$work" "$dl" "$repo/out"
 
 if [ ! -d "$src" ]; then
@@ -29,6 +37,7 @@ run_make() {
         --working-directory="$src" \
         --setenv=TVBENCH_RELEASE="${TVBENCH_RELEASE:-0}" \
         --setenv=TVBENCH_RAUC_KEYRING="${TVBENCH_RAUC_KEYRING:-}" \
+        --setenv=TVBENCH_SSH_KEYS="${TVBENCH_SSH_KEYS:-}" \
         make O="$out" BR2_EXTERNAL="$repo/buildroot" BR2_DL_DIR="$dl" BR2_JLEVEL="$jobs" \
         "$@"
 }

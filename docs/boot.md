@@ -146,3 +146,14 @@ After 3 launcher stops within 60 seconds the screen shows `The launcher stopped 
 One question for the user: does the Raspberry Pi rainbow or boot logo appear at each restart (a real reboot), or does the screen only go black for a second and the setup screen come back (a launcher restart)? The user has said it is the second.
 
 Proof in qemu (`scripts/qemu-boot.sh` with `BOOT_APPEND=tvbench.proof=crash`, the proof unit only exists in the qemu image): five `kill -SEGV` of the launcher give five blocks in `launcher-crashes.txt` with `exit_status=SEGV`, `NRestarts=5`, then `start-limit-hit`, the screen line after the third, a core dump per crash, and the next boot's record says `unclean`. `scripts/test-boot-units.sh` runs the scripts against fakes. The panic file is tested by `crates/tv-app/tests/diag.rs`.
+
+## SSH
+
+The image runs dropbear (`tvbench-ssh.service`, port 22, up before and independent of the launcher). Login is by public key only, as root: password logins are off (`-s`, `-g`) and the root password stays locked. Keys are never committed. Build with a file of public keys, one per line:
+
+```
+TVBENCH_SSH_KEYS=/path/to/keys.pub scripts/build-image.sh pi5
+ssh root@tvbench journalctl -u tvbench -n 50
+```
+
+The keys land in `/root/.ssh/authorized_keys` on the read only root. With the variable unset the image has no keys and nobody can log in. The host key is made on first start in `/data/tvbench/ssh/dropbear_ed25519_host_key`, so it survives reboots and updates. `scripts/check-ssh.sh` checks the build target.
