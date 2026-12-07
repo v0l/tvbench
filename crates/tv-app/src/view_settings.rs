@@ -591,7 +591,11 @@ impl SettingsView {
             let display_value;
             let (label, value, hint) = match pref {
                 Pref::System => {
-                    system_hint = self.system.hint();
+                    let base = format!("{}. {}", self.system.hint(), env.ladder.diag());
+                    system_hint = match &self.hdmi {
+                        Some(l) => format!("{base}. link {}", l.summary()),
+                        None => base,
+                    };
                     ("System", self.system.uptime_label(), system_hint.as_str())
                 }
                 Pref::CecWake => {
@@ -619,8 +623,11 @@ impl SettingsView {
                 }
                 Pref::Quality => (
                     "Quality",
-                    quality_label(env.settings.quality).to_string(),
-                    "Auto steps down when frames are late",
+                    match env.settings.quality {
+                        Some(_) => quality_label(env.settings.quality).to_string(),
+                        None => env.ladder.row_value(),
+                    },
+                    "Auto steps down when frames are late. Edges stay smooth at every level",
                 ),
                 Pref::ReducedMotion => (
                     "Reduced motion",

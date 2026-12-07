@@ -82,11 +82,32 @@ fn text_stems_are_not_hinted_to_whole_pixels() {
 }
 
 #[test]
-fn msaa_quality_ladder() {
+fn edge_anti_aliasing_does_not_depend_on_the_quality_level() {
     use tv_render::Quality;
-    assert_eq!(Quality::High.msaa_samples(), 4);
-    assert_eq!(Quality::Medium.msaa_samples(), 1);
-    assert_eq!(Quality::Low.msaa_samples(), 1);
+    let samples = Quality::High.msaa_samples();
+    assert_eq!(Quality::Medium.msaa_samples(), samples);
+    assert_eq!(Quality::Low.msaa_samples(), samples);
+    let gpu = Arc::new(Gpu::headless().unwrap());
+    for q in [Quality::High, Quality::Medium, Quality::Low] {
+        let mut r = Renderer::new(gpu.clone()).unwrap();
+        r.quality = q;
+        let rows = measure(&mut r, W, H);
+        for (name, max) in [
+            ("card edges", 1.0),
+            ("focus ring", 1.0),
+            ("icons", 1.5),
+            ("poster 2x minified", POSTER_2X_MIPS_EDGE_MAE_MAX),
+            ("poster 4x minified", POSTER_4X_MIPS_EDGE_MAE_MAX),
+        ] {
+            let e = class(&rows, name).edge_mae;
+            eprintln!("{q:?} {name}: edge {e:.2}");
+            assert!(e <= max, "{q:?} {name} edge error {e:.2} above {max}");
+        }
+        let t =
+            tv_render::aa::text_error_aligned(&mut r, 1.0, 28.0, "Connect to network", 0.0, 0.0);
+        eprintln!("{q:?} text aligned edge {:.2}", t.aligned_edge_mae);
+        assert!(t.aligned_edge_mae < TEXT_ALIGNED_EDGE_MAE_MAX);
+    }
 }
 
 #[test]

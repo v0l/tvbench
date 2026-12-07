@@ -124,6 +124,16 @@ impl Shell {
         config.view_formats = vec![];
         surface.configure(&gpu.device, &config);
         let mut stage = Stage::with_gpu(gpu.clone())?;
+        let monitor_hz = window
+            .current_monitor()
+            .and_then(|m| m.refresh_rate_millihertz())
+            .map(|mhz| mhz as f32 / 1000.0);
+        let link_hz = tv_app::hdmi_link::HdmiLink::load()
+            .and_then(|l| l.mode)
+            .map(|(_, _, hz)| hz as f32);
+        if let Some(hz) = link_hz.or(monitor_hz) {
+            self.app.set_refresh_hz(hz);
+        }
         self.app.use_lumina(gpu, &mut stage);
         self.live = Some(Live {
             surface,
