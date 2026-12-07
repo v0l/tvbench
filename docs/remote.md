@@ -34,4 +34,4 @@ Direction keys, select, back, home, text, backspace, play and pause, volume step
 
 ## Screenshots
 
-`docs/screens/remote_*.png` at 390x844, 412x900, 360x640 and 1280x800, made by `crates/tv-remote/web/scripts/shots.ts` against a running service.
+Stills at 390x844, 412x900, 360x640 and 1280x800 are made by `crates/tv-remote/web/scripts/shots.ts` against a running service into `target/shots`.

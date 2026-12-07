@@ -1,9 +1,0 @@
-Linux version 6.18.7 (kieran@ripper) (aarch64-linux-gcc.br_real (toolchains.bootlin.com 2026.08-1) 16.2.0, GNU ld (GNU Binutils) 2.46.1) #1 SMP Sun Dec  6 22:59:22 GMT 2026
-VFS: Mounted root (squashfs filesystem) readonly on device 254:2.
-Welcome to tvbench!
-systemd[1]: Mounted /data.
-systemd[1]: Starting tvbench launcher under cage...
-seatd[186]: 00:00:00.001 [INFO] [seatd/seatd.c:194] seatd started
-systemd[1]: Started tvbench launcher under cage.
-tvbench login: seatd[186]: 00:00:06.661 [INFO] [seatd/server.c:145] New client connected (pid: 200, uid: 104, gid: 112)
-cage[200]: 00:00:02.570 [INFO] [backend/drm/drm.c:980] connector Virtual-1: Modesetting with 1280x720 @ 74.998 Hz

@@ -1,4 +1,5 @@
 target/
 *.swp
 /out/
+/docs/screens/
 /.cargo/config.toml

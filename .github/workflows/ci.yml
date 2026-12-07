@@ -41,6 +41,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Docs check
+        run: scripts/check-docs.sh
       - name: Boot unit checks
         run: scripts/test-boot-units.sh
 

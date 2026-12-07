@@ -1,6 +1,6 @@
-# tvbench image
+# Image
 
-`out/tvbench-pi5.img` is a flashable Raspberry Pi 5 image built with Buildroot 2026.11 from the external tree in `buildroot/`.
+`out/tvbench-pi5.img` is a flashable Raspberry Pi 5 image built with Buildroot from the external tree in `buildroot/`. What has been run on it is in [status.md](status.md).
 
 ## Build
 
@@ -8,60 +8,58 @@
 scripts/build-image.sh pi5
 ```
 
-The script downloads Buildroot, then runs make under `systemd-run --user` with `MemoryMax=16G`, `nice -n 19` and `BR2_JLEVEL=8`. Output goes to `/mnt/data/cargo-target/tvbench-buildroot/output-pi5` and the sources to `/mnt/data/tvbench-dl`. Override with `TVBENCH_BUILD_DIR`, `BR2_DL_DIR`, `BR2_JLEVEL` and `TVBENCH_MEMORY_MAX`.
+The script downloads Buildroot and runs make under `systemd-run --user` with `MemoryMax=16G`, `nice -n 19` and `BR2_JLEVEL=8`. Output goes to `/mnt/data/cargo-target/tvbench-buildroot/output-pi5` and sources to `/mnt/data/tvbench-dl`. Override with `TVBENCH_BUILD_DIR`, `BR2_DL_DIR`, `BR2_JLEVEL` and `TVBENCH_MEMORY_MAX`.
 
-The launcher is the `tvbench` package in `buildroot/package/tvbench`. It rsyncs this repository, vendors the crates with `cargo vendor --locked` and cross builds `tv-app` for aarch64 with the release profile (thin LTO). The first build took about 3 hours of wall time on a busy 48 core host with 8 jobs (host rustc, the Raspberry Pi kernel and mesa dominate). A rebuild after a launcher change takes minutes.
+The launcher is the `tvbench` package in `buildroot/package/tvbench`. It rsyncs this repository, vendors crates with `cargo vendor --locked` and cross builds `tv-app` for aarch64 (release, thin LTO). The first build takes hours, a rebuild after a launcher change takes minutes.
 
-`scripts/build-image.sh qemu` builds the same userland for a qemu `virt` machine with llvmpipe and lavapipe in place of V3D. `scripts/qemu-boot.sh` boots it headless, writes the serial console to `out/qemu/serial.log` and a screen dump to `out/qemu/screen.ppm`. `BOOT_ENV="TVBENCH_SKIP_SETUP=1 ..."` replaces `tvbench.env` on the boot partition for that run.
+`scripts/build-image.sh qemu` builds the same userland for a qemu `virt` machine with llvmpipe and lavapipe in place of V3D. `scripts/qemu-boot.sh` boots it headless and writes the serial console to `out/qemu/serial.log` and a screen dump to `out/qemu/screen.ppm`. `BOOT_ENV="TVBENCH_SKIP_SETUP=1 ..."` replaces `tvbench.env` for that run.
+
+`TVBENCH_SSH_KEYS=/path/to/keys.pub` adds public keys for root login, see [boot.md](boot.md).
 
 ## Layout
 
 | Partition | Type | Content |
 |---|---|---|
 | 1 control, 8 MB | FAT16 | `autoboot.txt`, optional `tvbench-wifi.conf` and `tvbench.env`. Mounted at `/boot` |
-| 2 boot A, 40 MB | FAT32 | Pi firmware config, kernel `Image`, device trees, `config.txt`, `cmdline-a.txt`, `cmdline-b.txt` |
+| 2 boot A, 40 MB | FAT32 | firmware config, kernel `Image`, device trees, `config.txt`, `cmdline-a.txt`, `cmdline-b.txt` |
 | 3 boot B, 40 MB | FAT32 | same as boot A |
 | 5 root A, 120 MB | squashfs (xz), read only | the whole system |
-| 6 root B, 120 MB | squashfs (xz), read only | the whole system, a copy of root A on a fresh card |
-| 7 data, 32 MB, grown to fill the card on first boot | ext4 | credentials, poster cache, saved wifi, RAUC state |
+| 6 root B, 120 MB | squashfs (xz), read only | a copy of root A on a fresh card |
+| 7 data, 32 MB, grown to the card on first boot | ext4 | credentials, poster cache, saved wifi, RAUC state |
 
-Partition 4 is the MBR extended partition that holds 5 to 7. The slot design, RAUC setup, signing and failure handling are in docs/updates.md.
+Partition 4 is the MBR extended partition that holds 5 to 7. Slot design, RAUC and signing are in [updates.md](updates.md).
 
-Partitions are found by `PARTUUID=7b3c0bee-NN`. The root is mounted read only and `/var` is a tmpfs. The launcher writes only under `/data/tvbench` (`config/` with `providers.toml` and `credentials.json`, `cache/` for posters). `tvbench-growdata.service` grows partition 7 and its filesystem to the end of the card at boot.
+Partitions are found by `PARTUUID=7b3c0bee-NN`. The root is read only and `/var` is a tmpfs. The launcher writes only under `/data/tvbench` (`config/` with `providers.toml` and `credentials.json`, `cache/` for posters). `tvbench-growdata.service` grows partition 7 and its filesystem to the end of the card after boot.
+
+## Size budget
+
+The image is 360 MiB against a budget of 400 MB (419430400 bytes). The squashfs root is 102 MiB in a 120 MiB slot, and the signed bundle is 113 MiB. Check the size after every build, and do not let it pass the budget.
 
 ## Player stack
 
-The launcher plays video with `lumina-video-core` (docs/player.md), which decodes with GStreamer on Linux. The image carries GStreamer 1.24.13 and no mpv. What lumina asks for at run time (`linux_video.rs` in lumina-video): `uridecodebin3` and `playbin3` for demuxing and decoder selection, `queue2`, `vapostproc` when a VA-API driver exists (the Pi has none, so it takes the `videoconvert` path to an `appsink` with NV12 caps, still `video/x-raw(memory:DMABuf)` when the decoder offers it), `audioconvert`, `audioresample`, `volume`, and `alsasink` as the audio sink (`autoaudiosink` as the fallback, pulse and pipewire only by environment variable).
+The launcher plays video with `lumina-video-core` ([player.md](player.md)) on GStreamer 1.24. There is no mpv in the image. What lumina asks for at run time: `uridecodebin3` and `playbin3`, `queue2`, `videoconvert` to an `appsink` with NV12 caps (DMABuf memory when the decoder offers it), `audioconvert`, `audioresample`, `volume` and `alsasink`.
 
-| Package | Plugins enabled | Why | Licence |
-|---|---|---|---|
-| gstreamer1 | core, coreelements, typefind | pipeline, queue2, base classes | LGPL-2.1+ |
-| gst1-plugins-base | app, playback (uridecodebin3, playbin3, decodebin3), typefind, audioconvert, audioresample, volume, videoconvertscale, alsa, opus, ogg, vorbis | the elements named above, ALSA output, Opus and Vorbis audio | LGPL-2.1+ |
-| gst1-plugins-good | isomp4, matroska, audioparsers, autodetect, id3demux, souphttpsrc (plus avi, wavparse from defaults) | mp4 and mkv demuxers, aac and ac3 parsers, http streams from Jellyfin | LGPL-2.1+ |
-| gst1-plugins-bad | v4l2codecs, videoparsersbad, mpegtsdemux, hls, waylandsink (default) | `v4l2slh265dec` and the other stateless decoders for the Pi 5 HEVC block, h264 and h265 parsers, mpeg ts, HLS from Jellyfin transcodes | LGPL-2.0+ (no GPL plugin is enabled: no faad, x265, mpeg2enc, dvdread) |
-| gst1-libav | libav decoders | software decode for what has no V4L2 decoder (h264 on the Pi 5, aac, ac3, eac3, mp3, flac, dts, truehd) and for the qemu proof | LGPL-2.1+ |
-| ffmpeg (for gst1-libav) | decoders limited to h264, hevc, mpeg2video, mpeg4, vp9, vc1, aac, aac_latm, ac3, eac3, mp3, mp2, flac, dca, truehd, pcm; no encoders, muxers, demuxers, ffmpeg binary or devices | libavcodec for gst1-libav | LGPL-2.1+ because `BR2_PACKAGE_FFMPEG_GPL` and `BR2_PACKAGE_FFMPEG_NONFREE` are off, so configure runs without `--enable-gpl` and `--enable-nonfree` |
-| glib-networking, libsoup3 | gio TLS module, http client | souphttpsrc over https | LGPL-2.1+ |
-| libgudev, opus, xkeyboard-config | | v4l2codecs needs libgudev, the opus plugin needs libopus, cage needs keymaps (without them no key reaches the launcher) | LGPL-2.1+, BSD-3-Clause, MIT |
+| Package | Plugins | Why |
+|---|---|---|
+| gstreamer1 | core, coreelements, typefind | pipeline and base classes |
+| gst1-plugins-base | app, playback, typefind, audioconvert, audioresample, volume, videoconvertscale, alsa, opus, ogg, vorbis | the elements above and ALSA output |
+| gst1-plugins-good | isomp4, matroska, audioparsers, autodetect, id3demux, souphttpsrc, avi, wavparse | mp4 and mkv demuxers, parsers, http streams from Jellyfin |
+| gst1-plugins-bad | v4l2codecs, videoparsersbad, mpegtsdemux, hls, waylandsink | `v4l2slh265dec` for the Pi 5 HEVC block, parsers, mpeg ts, HLS |
+| gst1-libav and ffmpeg | h264, hevc, mpeg2video, mpeg4, vp9, vc1, aac, ac3, eac3, mp3, mp2, flac, dca, truehd, pcm decoders only | software decode for what has no V4L2 decoder |
+| glib-networking, libsoup3 | gio TLS, http client | https streams |
+| libgudev, opus, xkeyboard-config | | v4l2codecs, the opus plugin, and cage keymaps (without them no key reaches the launcher) |
 
-No gst1-plugins-ugly and no GPL only plugin is installed. gst1-libav and ffmpeg stay LGPL as long as `BR2_PACKAGE_FFMPEG_GPL` stays off. DMABuf import into wgpu on V3D is done by lumina through `VK_EXT_external_memory_dma_buf` and is not verified here.
+No GPL plugin is installed. The image stays LGPL as long as `BR2_PACKAGE_FFMPEG_GPL` and `BR2_PACKAGE_FFMPEG_NONFREE` stay off. The qemu kernel also gets virtio sound so the audio sink has a device.
 
-The qemu kernel also gets virtio sound (`CONFIG_SND_VIRTIO`) so the audio sink has a device to open.
+## Kernel modules
 
-## Size against the 400 MB budget
+All modules must be plain `.ko`: the image kmod has no xz support and the kernel no `CONFIG_MODULE_DECOMPRESS`, so `.ko.xz` modules would leave vc4 and v3d unloaded and cage with no `/dev/dri/card0`. `linux.fragment` sets `# CONFIG_MODULE_COMPRESS is not set`. `scripts/check-modules.sh` runs in `build-image.sh pi5` and fails on a compressed module, a plain module that is not an ELF or that modinfo cannot read, a `modules.dep` entry for a missing file, or a missing vc4, v3d or drm_dma_helper.
 
-The image file is 377489408 bytes (360.0 MiB), 90 percent of the 400 MB (419430400 byte) budget, after the A/B layout with RAUC. The squashfs root is 107376640 bytes (102.4 MiB) in a 120 MiB slot, and `scripts/build-bundle.sh pi5` makes a 118486367 byte (113 MiB) signed bundle from it. The image before the A/B change was 241136128 bytes. The first boot grows the data partition, so the card use is larger but the flashed image is this size.
-
-| Part | Size |
-|---|---|
-| control partition | 8 MiB |
-| boot A and boot B | 40 MiB each |
-| root A and root B | 120 MiB each (102.4 MiB used) |
-| data partition | 32 MiB |
+`tvbench-display-check.service` waits until 15 s of uptime and, if no `/dev/dri/card*` exists, prints one line on tty1, the journal and kmsg with the `modprobe -v vc4` result and the last vc4, v3d and drm dmesg lines. It never reboots. `scripts/test-boot-units.sh` (the CI job `image-checks`) checks the cmdline files and runs the display check against fakes, and fails if any unit gets a reboot failure action.
 
 ## Wifi and network
 
-Ethernet gets an address from NetworkManager's DHCP. For wifi, put a file `tvbench-wifi.conf` on the boot partition (the FAT partition, readable from any computer):
+Ethernet gets an address from NetworkManager's DHCP. For wifi, put `tvbench-wifi.conf` on the boot partition (the FAT partition, readable from any computer):
 
 ```
 ssid=My Network
@@ -69,13 +67,25 @@ psk=my password
 country=IE
 ```
 
-`tvbench-wifi.service` runs only when that file exists, creates a NetworkManager connection from it and brings it up. The first boot setup screen also scans and joins wifi with the remote and the on screen keyboard (it calls `nmcli`). Saved connections live on the data partition.
+`tvbench-wifi.service` runs only when that file exists, creates a NetworkManager connection and brings it up. First boot setup also scans and joins wifi with the remote and on screen keyboard through `nmcli`. Saved connections live on the data partition.
 
 Extra launcher environment variables go in `tvbench.env` on the boot partition, one `NAME=value` per line.
 
-## Flash by hand
+First boot setup reads the wired link live: `/sys/class/net/eth*/carrier` and `en*` as the fast path and `nmcli device` as the source of truth, every second while the Starting, WifiScanning and WifiList screens show. A cable that appears moves the screen on (`Event::LinkChanged`). The Starting screen is held for `LINK_GRACE_SECS` (3.4 s) before wifi is offered, so a cable still negotiating is not taken for no cable. The launcher logs `setup: wired link up N.N s after launcher start`. `TVBENCH_SETUP_NETWORK=fake-wifi` or `fake-wired` and `TVBENCH_DISCOVERY_TARGET=host:port` replace the network and the broadcast target for development, and `TVBENCH_SKIP_SETUP=1` opens Home with the demo library.
 
-Check the device name twice, this erases it.
+## Remote control and CEC
+
+The vc4 HDMI driver exposes `/dev/cec0` and, with `CONFIG_MEDIA_CEC_RC`, an `rc-cec` input device. The launcher (kiosk mode or `TVBENCH_EVDEV=1`) maps evdev codes from keyboards, USB remotes, IR and CEC to the same keys as the window.
+
+`tvbench-cec.service` runs the `tvbench-cec` binary (`crates/tv-app/src/bin/tvbench-cec.rs`, protocol in `tv_core::cec`). It never gives up: it watches `/dev/cec*` for both HDMI ports, re-reads the physical address from `cec-ctl` every 3 s, registers as a playback device, sends image view on, text view on and active source when the address appears and when the TV leaves standby, and answers OSD name, vendor id, CEC version and power status queries. Keys reach the launcher through `rc-cec`, only once a logical address is configured, and only when the adapter has `CEC_CAP_RC` and passthrough (`cec-ctl --playback` sets it). The events are Linux key codes (KEY_OK, KEY_EXIT, KEY_ROOT_MENU), mapped by `evdev_key`.
+
+Settings, HDMI control (CEC) shows each adapter and sends a wake or claims the input on OK. The same text plus `journalctl -b -u tvbench-cec` and `dmesg | grep -i cec` is written to `/boot/tvbench-diag/cec.txt` 15 s, 45 s and 135 s after boot. Creating `/boot/tvbench-cec-standby` makes a CEC standby from the TV power the box off. `hdmi_force_hotplug` is not used, it is ignored under `vc4-kms-v3d`. `scripts/check-cec.sh` fails when the unit, its enable symlink, `/usr/bin/tvbench-cec` or the boot diag helper is missing from the overlay or the built target.
+
+## Flash
+
+`scripts/flash.sh /dev/sdX` writes `out/tvbench-pi5.img` (`TVBENCH_IMAGE` names another file). With no arguments it lists the devices it would accept. The writer (`crates/tvbench-flash`) refuses system disks, NVMe, ZFS, RAID and anything too large, needs the device name typed again, and verifies by reading back.
+
+By hand, checking the device name twice because this erases it:
 
 ```bash
 lsblk
@@ -83,35 +93,18 @@ sudo dd if=out/tvbench-pi5.img of=/dev/sdX bs=4M conv=fsync status=progress
 sync
 ```
 
-Or use the flash tool from issue #1924 when it lands.
+`tvbench_usb::ui::Maker` in `crates/tvbench-usb` is the same writer as an egui_bench panel for the bench-suite launcher: pick the latest release (downloaded, optionally checked against a sha256) or an image file, choose a removable device, confirm in a modal, then write and verify. Not root, it runs `tvbench-flash write IMAGE DEVICE --yes-device DEVICE` through `pkexec` and reads its progress. A 404 on the release url shows "no release published yet" and leaves no file. `TOOL_ID`, `TOOL_TITLE` and `TOOL_SUMMARY` in the crate are what a launcher registry entry needs.
 
-## Verified
+## What to read on a Pi
 
-Under `qemu-system-aarch64 -M virt` (software rendering only, no host GPU), serial log in `docs/image/home-serial-excerpt.txt`:
+```bash
+vulkaninfo --summary | grep -E "deviceName|driverName"
+journalctl -u tvbench -b
+journalctl -b -o short-monotonic -u tvbench-timeline
+```
 
-- the kernel boots (Linux 6.18.7 for the virt machine, not the Pi kernel)
-- the read only squashfs root mounts
-- systemd starts, `/data` mounts, the data partition resize step runs
-- seatd starts, the `tvbench.service` unit starts cage as the unprivileged `tvbench` user, cage takes the DRM output
-- the launcher draws: with no config it shows the first boot setup screen (`docs/image/setup-screen.png`), with `TVBENCH_SKIP_SETUP=1` it shows Home with the demo provider (`docs/image/home-demo.png`)
-- the userland is the same one the Pi image is built from, including the aarch64 release launcher binary
-- playback: with a LocalFolder provider pointing at a generated 10 s H.264 and AAC clip on the boot partition, Select on Home starts the real lumina player. The decoded frames reach the screen (`docs/image/qemu-playback.png`, burned in timecode 3.040 s and frame 76 with the player bar drawn over it) and the virtio sound card receives non silent PCM from `alsasink` (peak -17.7 dB in the qemu wav capture). Decode is software (`avdec_h264` through gst1-libav) on llvmpipe, which is expected in qemu
+The Vulkan line should say `V3D 7.1` and `V3DV Mesa`. If it names llvmpipe the box is on software rendering. The Pi image has no software Vulkan fallback, so a V3D failure shows as a black screen. For frame times run the launcher with `TVBENCH_STATS=1`, walk Home, a row and Details at 1920x1080 and 3840x2160, and compare `TVBENCH_QUALITY=high`, `medium` and `low` against `auto`. The budget is 16.6 ms.
 
-The Pi 5 image itself was built successfully: kernel with the Raspberry Pi bcm2712 config, all three device trees, firmware, the partition table, the boot partition contents and the user and group tables were inspected in the output.
+Idle: leave the box on Home for 5 minutes. The screensaver should start and one key press wakes it without moving focus. Playback keeps it awake.
 
-## NOT verified, check by booting the card
-
-- the real Pi 5 boot: firmware loading `Image`, the kernel starting on bcm2712 with this `cmdline.txt` and the `PARTUUID` root
-- V3D 7.1 Vulkan (the launcher on `broadcom_icd`) and VC4 KMS: the Pi image has no software Vulkan fallback, so a V3D failure shows as a black screen. Look at `journalctl -u tvbench`
-- HDMI output at 1080p and 4K, `hdmi_enable_4kp60`, overscan
-- hardware HEVC decode with `v4l2slh265dec` on the Pi 5 and the V3D DMABuf import into wgpu: the qemu proof ran software decode into a CPU copy
-- 4K playback, and audio over HDMI (qemu used a virtio sound card)
-- HDMI CEC
-- wifi on the Pi 5 (brcmfmac firmware names for the Pi 5 are linked to the Pi 4 files and are a guess)
-- remote and USB keyboard input on the real device
-- audio over HDMI
-- the first boot data partition grow on a real SD card
-- boot time, and the serial console `ttyAMA10` on the debug header
-- shutdown and power loss behaviour with the read only root
-
-Nothing here was flashed to a card by the worker.
+Record what you find in [status.md](status.md) and file failures as issues.
