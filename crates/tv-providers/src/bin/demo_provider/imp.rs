@@ -234,7 +234,7 @@ fn serve(stream: UnixStream, demo: Arc<Demo>, inflight: InFlight) {
     }
 }
 
-fn main() {
+pub fn main() {
     let Ok(sock) = std::env::var("TVBENCH_PROVIDER_SOCKET") else {
         eprintln!("TVBENCH_PROVIDER_SOCKET is not set");
         std::process::exit(2);

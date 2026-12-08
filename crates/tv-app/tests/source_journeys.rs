@@ -414,6 +414,7 @@ fn demo_provider() -> PathBuf {
     find_demo(&exe).expect("demo provider built")
 }
 
+#[cfg(unix)]
 #[test]
 fn a_remote_program_is_added_tested_restarted_and_removed() {
     let bin = demo_provider();

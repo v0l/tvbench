@@ -19,7 +19,7 @@ remote = []
 
 [[bin]]
 name = "tvbench-demo-provider"
-path = "src/bin/tvbench-demo-provider.rs"
+path = "src/bin/demo_provider/main.rs"
 required-features = ["remote"]
 
 [dependencies]
