@@ -10,7 +10,7 @@ The launcher does not wait for the network at boot. It must show a screen with n
 - `/proc/net/fib_trie` for IPv4 addresses (host LOCAL entries, not loopback or link local).
 - `/proc/net/route` for a default route (destination 0, flags up and gateway).
 
-The network is up when an interface has carrier and is up, an address is assigned and the default route goes out of a live interface. A change is reported only when the whole state differs between two reads, so a flap inside one poll round is not seen. There is no netlink listener: polling once per second gives at most one second of latency, which is enough for a retry that then takes a health check to finish.
+The network is up when an interface has carrier and is up, an address is assigned and the default route goes out of a live interface. A change is reported only when the whole state differs between two reads, so a flap inside one poll interval is not seen. There is no netlink listener: polling once per second gives at most one second of latency, which is enough for a retry that then takes a health check to finish.
 
 ## Retry rules
 
