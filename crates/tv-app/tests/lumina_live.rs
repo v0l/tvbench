@@ -1,0 +1,78 @@
+#![cfg(target_os = "linux")]
+
+use std::time::{Duration, Instant};
+
+use tv_app::lumina_player::LuminaPlayer;
+use tv_app::player::{Player, PlayerEvent};
+use tv_render::{Gpu, SCENE_FORMAT};
+
+fn lavapipe_gpu() -> Option<std::sync::Arc<Gpu>> {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+        backends: wgpu::Backends::VULKAN,
+        ..wgpu::InstanceDescriptor::new_without_display_handle()
+    });
+    let gpu = Gpu::with_instance(instance, None).ok()?;
+    gpu.adapter_name()
+        .to_lowercase()
+        .contains("llvmpipe")
+        .then(|| std::sync::Arc::new(gpu))
+}
+
+#[test]
+fn lumina_plays_a_generated_mpeg_ts_file_without_a_vaapi_post_processor() {
+    let Some(gpu) = lavapipe_gpu() else {
+        eprintln!("skipped: no llvmpipe adapter");
+        return;
+    };
+    let ts = std::env::temp_dir().join(format!("tvb-live-{}.ts", std::process::id()));
+    let made = std::process::Command::new("ffmpeg")
+        .args(["-loglevel", "error", "-y"])
+        .args([
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=size=1280x720:rate=25:duration=20",
+        ])
+        .args(["-f", "lavfi", "-i", "sine=frequency=440:duration=20"])
+        .args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "mp2"])
+        .args(["-f", "mpegts"])
+        .arg(&ts)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if !made {
+        eprintln!("skipped: no ffmpeg");
+        return;
+    }
+    lumina_video_core::linux_video::set_audio_sink(Some("fakesink"));
+    let mut player = LuminaPlayer::new(gpu, SCENE_FORMAT);
+    player
+        .start(
+            &std::env::var("TVB_LIVE_URL").unwrap_or_else(|_| format!("file://{}", ts.display())),
+            0,
+        )
+        .unwrap();
+    let t = Instant::now();
+    let mut failed = None;
+    let mut positions = 0;
+    while t.elapsed() < Duration::from_secs(15) {
+        for e in player.poll() {
+            match e {
+                PlayerEvent::Failed(m) => failed = Some(m),
+                PlayerEvent::Position(_) => positions += 1,
+                _ => {}
+            }
+        }
+        if failed.is_some() || positions > 5 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    player.stop();
+    let _ = std::fs::remove_file(ts);
+    assert!(failed.is_none(), "lumina failed: {failed:?}");
+    assert!(
+        positions > 5,
+        "no playback progress ({positions} positions)"
+    );
+}

@@ -14,6 +14,7 @@ use crate::stage::Stage;
 use crate::ui::{self, Backdrop, FocusAnim, INK, TABS, paper};
 
 pub const ROW_PITCH: f32 = 470.0;
+pub const FOCUS_LIFT: f32 = 160.0;
 pub const APP_W: f32 = 320.0;
 pub const APP_H: f32 = 180.0;
 const NAV_BOTTOM: f32 = 140.0;
@@ -226,11 +227,23 @@ impl HomeView {
         (col * pitch).min((len * pitch - 24.0 - visible).max(0.0))
     }
 
+    fn lift(&self) -> f32 {
+        if self.fit_rows > 1 {
+            return 16.0;
+        }
+        FOCUS_LIFT.min((self.base - 180.0).max(0.0))
+    }
+
     fn y_target(&self) -> f32 {
         let r = self.grid.focus().row;
         let ri = r.saturating_sub(self.first_row);
-        if r >= self.first_row && ri >= self.fit_rows {
-            (ri + 1 - self.fit_rows) as f32 * ROW_PITCH
+        if r < self.first_row {
+            return 0.0;
+        }
+        if ri >= self.fit_rows {
+            (ri + 1 - self.fit_rows) as f32 * ROW_PITCH + self.lift()
+        } else if self.fit_rows > 1 && ri + 1 == self.fit_rows {
+            self.lift()
         } else {
             0.0
         }
@@ -299,7 +312,14 @@ impl HomeView {
     }
 
     fn max_y(&self) -> f32 {
-        self.total_rows().saturating_sub(self.fit_rows) as f32 * ROW_PITCH
+        let total = self.total_rows();
+        if total > self.fit_rows {
+            (total - self.fit_rows) as f32 * ROW_PITCH + self.lift()
+        } else if self.fit_rows > 1 && total == self.fit_rows {
+            self.lift()
+        } else {
+            0.0
+        }
     }
 }
 
@@ -619,10 +639,10 @@ impl HomeView {
         for ri in 0..self.total_rows() {
             let grid_row = ri + self.first_row;
             let ry = base - y + ri as f32 * ROW_PITCH;
-            if ry > full.bottom() + 40.0 || ry < -ROW_PITCH {
+            let focused = self.grid.focus().row == grid_row;
+            if ry > full.bottom() + 40.0 || ry < -ROW_PITCH || (ry < NAV_BOTTOM && !focused) {
                 continue;
             }
-            let focused = self.grid.focus().row == grid_row;
             if ri >= self.rows.len() {
                 self.paint_apps(st, p, &lay, ry, grid_row, focused, (drift, reduced));
                 continue;
@@ -637,7 +657,7 @@ impl HomeView {
             ));
             p.text(
                 96.0,
-                ry - 66.0,
+                (ry - 66.0).max(NAV_BOTTOM),
                 &title,
                 TextStyle::new(34.0, 700, crate::ui::txt(if focused { 1.0 } else { 0.72 }))
                     .width(1200.0)

@@ -582,6 +582,24 @@ pub fn dlna_spec() -> ConfigSpec {
     )
 }
 
+pub fn iptv_spec() -> ConfigSpec {
+    ConfigSpec::new(
+        "iptv",
+        "Live TV playlist",
+        "Live channels from an M3U playlist, such as a SAT>IP server, with an optional XMLTV guide",
+        "live",
+    )
+    .field(
+        Field::new("url", "Playlist", FieldKind::Url, Store::Url)
+            .required()
+            .help("The address or full path of an M3U playlist"),
+    )
+    .field(
+        Field::new("path", "Guide", FieldKind::Path, Store::Path)
+            .help("The address or full path of an XMLTV guide. Leave empty for no guide"),
+    )
+}
+
 pub fn remote_spec() -> ConfigSpec {
     ConfigSpec::new(
         "remote",

@@ -88,6 +88,7 @@ fn local_folder_passes_the_conformance_suite() {
         unplayable: None,
         missing: MediaId::new("films", "nope"),
         expect_kinds: vec![MediaKind::Movie, MediaKind::Show],
+        live_channel: None,
     };
     run_blocking(&p, &fx);
     let _ = fs::remove_dir_all(root);

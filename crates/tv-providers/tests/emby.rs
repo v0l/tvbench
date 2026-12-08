@@ -36,6 +36,7 @@ fn catalogue() -> Vec<(
         ("m2", "Movie", "Salt Documentary", None),
         ("s1", "Series", "Lighthouse Row", None),
         ("se1", "Season", "Season 1", Some("s1")),
+        ("c1", "TvChannel", "Harbour Weather", None),
     ]
 }
 
@@ -89,6 +90,11 @@ fn query(path: &str, key: &str) -> Option<String> {
         .filter_map(|p| p.split_once('='))
         .find(|(k, _)| *k == key)
         .map(|(_, v)| v.replace("%20", " ").replace("%2C", ","))
+}
+
+fn rfc3339(offset_secs: i64) -> String {
+    let t = chrono::Utc::now() + chrono::Duration::seconds(offset_secs);
+    t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 
 fn fake(state: State, seen: Arc<Mutex<Vec<String>>>) -> common::FakeServer {
@@ -154,6 +160,38 @@ fn fake(state: State, seen: Arc<Mutex<Vec<String>>>) -> common::FakeServer {
             }
             ("GET", "/Shows/NextUp") => json(json!({ "Items": [], "TotalRecordCount": 0 })),
             ("GET", "/Shows/s1/Seasons") => json(list(&["Season"], &state, None)),
+            ("GET", "/LiveTv/Channels") => {
+                let items: Vec<Value> = catalogue()
+                    .into_iter()
+                    .filter(|c| c.1 == "TvChannel")
+                    .map(|(id, kind, name, parent)| {
+                        json!({
+                            "Id": id,
+                            "Type": kind,
+                            "Name": name,
+                            "Number": "101",
+                            "SeriesId": parent,
+                        })
+                    })
+                    .collect();
+                json(json!({ "Items": items, "TotalRecordCount": items.len() }))
+            }
+            ("GET", "/LiveTv/Programs") => {
+                let wants = query(&req.path, "ChannelIds").unwrap_or_default();
+                let items: Vec<Value> = (0..3)
+                    .filter(|_| wants == "c1")
+                    .map(|i| {
+                        json!({
+                            "Id": format!("p{i}"),
+                            "ChannelId": "c1",
+                            "Name": format!("Harbour Programme {i}"),
+                            "StartDate": rfc3339(i as i64 * 1800 - 600),
+                            "EndDate": rfc3339((i + 1) as i64 * 1800 - 600),
+                        })
+                    })
+                    .collect();
+                json(json!({ "Items": items, "TotalRecordCount": items.len() }))
+            }
             ("GET", p) if p.starts_with(&format!("/Users/{USER}/Items/")) => {
                 let id = p.rsplit('/').next().unwrap();
                 match item_json(id, &state) {
@@ -235,6 +273,7 @@ fn emby_passes_the_conformance_suite() {
         unplayable: None,
         missing: MediaId::new("emby", "nope"),
         expect_kinds: vec![MediaKind::Movie, MediaKind::Show],
+        live_channel: Some(MediaId::new("emby", "c1")),
     };
     run_blocking(&p, &fx);
     let calls = seen.lock().unwrap();

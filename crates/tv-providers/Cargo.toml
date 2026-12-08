@@ -9,10 +9,11 @@ publish.workspace = true
 workspace = true
 
 [features]
-default = ["jellyfin", "local-folder", "remote", "radio", "dlna", "emby"]
+default = ["jellyfin", "local-folder", "remote", "radio", "dlna", "emby", "iptv"]
 jellyfin = ["dep:ureq"]
 emby = ["jellyfin"]
 radio = ["dep:ureq"]
+iptv = ["dep:ureq", "dep:roxmltree"]
 dlna = ["dep:ureq", "dep:roxmltree"]
 local-folder = []
 remote = []
@@ -26,6 +27,7 @@ required-features = ["remote"]
 tv-core = { path = "../tv-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 async-trait = "0.1"
 ureq = { version = "3", features = ["json"], optional = true }
 roxmltree = { version = "0.20", optional = true }

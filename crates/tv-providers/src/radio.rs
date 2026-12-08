@@ -450,6 +450,7 @@ impl Playable for Radio {
             chapters: Vec::new(),
             resume_secs: 0,
             colour: None,
+            live: false,
         }])
     }
 }
