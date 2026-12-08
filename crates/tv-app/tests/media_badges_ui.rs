@@ -4,7 +4,6 @@ use tv_app::app::App;
 use tv_app::data::{Data, default_registry};
 use tv_app::scenes::{SIZES, violations};
 use tv_app::stage::Stage;
-use tv_app::ui;
 use tv_core::media::MediaId;
 use glass_bench_render::Gpu;
 use glass_bench_render::image_out::write_png;
@@ -22,7 +21,20 @@ fn demo_id(n: u32) -> MediaId {
 }
 
 fn details_boxes(st: &mut Stage, id: &MediaId, w: f32, h: f32, shot: Option<&str>) -> Boxes {
+    details_with(st, id, w, h, shot, 8, Vec::new())
+}
+
+fn details_with(
+    st: &mut Stage,
+    id: &MediaId,
+    w: f32,
+    h: f32,
+    shot: Option<&str>,
+    channels: u32,
+    takes: Vec<tv_core::badges::Bitstream>,
+) -> Boxes {
     let mut a = App::with_data(Data::new(default_registry()));
+    a.env.audio.force(channels, takes);
     a.wait_loaded();
     a.open_details(id);
     for _ in 0..8 {
@@ -50,8 +62,6 @@ fn pill_boxes<'a>(boxes: &'a Boxes, texts: &[&str]) -> Vec<&'a (String, f32, f32
 #[test]
 fn details_badges_fit_the_meta_row_at_every_size_and_portrait() {
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
-    ui::clear_audio_output();
-    ui::set_audio_output(8, Vec::new());
     let mut failures = Vec::new();
     for (w, h) in sizes() {
         let boxes = details_boxes(&mut st, &demo_id(4), w, h, None);
@@ -78,7 +88,6 @@ fn details_badges_fit_the_meta_row_at_every_size_and_portrait() {
             failures.push(format!("{w}x{h}: {v}"));
         }
     }
-    ui::clear_audio_output();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
@@ -95,16 +104,21 @@ fn a_sd_item_shows_sd_and_no_hdr_badge() {
 #[test]
 fn the_note_under_the_audio_line_says_what_this_box_plays() {
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
-    ui::set_audio_output(6, Vec::new());
-    let lesser = details_boxes(&mut st, &demo_id(4), 1920.0, 1080.0, None);
+    let lesser = details_with(&mut st, &demo_id(4), 1920.0, 1080.0, None, 6, Vec::new());
     assert!(
         lesser.iter().any(|b| b.0 == "plays as 5.1 on this box"),
         "{lesser:?}"
     );
-    ui::set_audio_output(2, vec![tv_core::badges::Bitstream::TrueHd]);
-    let exact = details_boxes(&mut st, &demo_id(4), 1920.0, 1080.0, None);
+    let exact = details_with(
+        &mut st,
+        &demo_id(4),
+        1920.0,
+        1080.0,
+        None,
+        2,
+        vec![tv_core::badges::Bitstream::TrueHd],
+    );
     assert!(!exact.iter().any(|b| b.0.contains("plays as")));
-    ui::clear_audio_output();
 }
 
 #[test]
@@ -144,7 +158,6 @@ fn stills_of_a_4k_atmos_item_and_an_sd_item() {
     let dir = std::path::Path::new("../../target/shots");
     std::fs::create_dir_all(dir).unwrap();
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
-    ui::set_audio_output(6, Vec::new());
     for (name, id) in [("badges_4k_atmos", 4), ("badges_sd", 1)] {
         for (w, h) in [(1920.0, 1080.0), (1278.0, 1390.0)] {
             let path = dir.join(format!("{name}_{w}x{h}.png"));
@@ -152,5 +165,4 @@ fn stills_of_a_4k_atmos_item_and_an_sd_item() {
             assert!(path.exists());
         }
     }
-    ui::clear_audio_output();
 }

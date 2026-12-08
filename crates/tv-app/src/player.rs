@@ -118,6 +118,8 @@ pub trait Player {
     fn seek_to(&mut self, _secs: f64) {}
     fn set_volume(&mut self, _percent: u32) {}
     fn set_muted(&mut self, _muted: bool) {}
+    fn set_audio_output(&mut self, _device: Option<&str>, _channels: u32) {}
+    fn set_audio_delay_ms(&mut self, _ms: i32) {}
     fn set_speed(&mut self, _speed: f32) {}
     fn set_aspect(&mut self, _aspect: Aspect) {}
     fn set_variant(&mut self, _index: Option<u32>) {}
@@ -182,6 +184,12 @@ impl Player for SharedFake {
     }
     fn set_muted(&mut self, muted: bool) {
         self.0.lock().unwrap().set_muted(muted)
+    }
+    fn set_audio_output(&mut self, device: Option<&str>, channels: u32) {
+        self.0.lock().unwrap().set_audio_output(device, channels)
+    }
+    fn set_audio_delay_ms(&mut self, ms: i32) {
+        self.0.lock().unwrap().set_audio_delay_ms(ms)
     }
     fn set_speed(&mut self, speed: f32) {
         self.0.lock().unwrap().set_speed(speed)
@@ -251,6 +259,13 @@ impl Player for FakePlayer {
     }
     fn set_muted(&mut self, muted: bool) {
         self.actions.push(format!("muted {muted}"));
+    }
+    fn set_audio_output(&mut self, device: Option<&str>, channels: u32) {
+        self.actions
+            .push(format!("audio_output {device:?} {channels}"));
+    }
+    fn set_audio_delay_ms(&mut self, ms: i32) {
+        self.actions.push(format!("audio_delay {ms}"));
     }
     fn set_speed(&mut self, speed: f32) {
         self.actions.push(format!("speed {speed}"));

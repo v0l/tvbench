@@ -22,6 +22,7 @@ pub struct Stage {
     pub reduced: bool,
     pub clock: f32,
     pub wall: String,
+    pub audio_output: crate::ui::AudioOut,
 }
 
 impl Stage {
@@ -37,6 +38,7 @@ impl Stage {
             reduced: false,
             clock: 0.0,
             wall: String::new(),
+            audio_output: (2, Vec::new()),
         })
     }
 
@@ -51,6 +53,7 @@ impl Stage {
             reduced: false,
             clock: 0.0,
             wall: String::new(),
+            audio_output: (2, Vec::new()),
         })
     }
 
