@@ -39,6 +39,7 @@ pub mod playback;
 pub mod playback_info;
 pub mod player;
 pub mod pointer;
+pub mod present;
 pub use glass_bench_render::governor as quality_ladder;
 pub mod remote_boot;
 pub mod scenes;
