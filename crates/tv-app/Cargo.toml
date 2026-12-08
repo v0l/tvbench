@@ -23,7 +23,7 @@ serde_json = "1"
 ureq = "3"
 glass_bench_core = { path = "../../glass/core" }
 glass_bench_ui = { path = "../../glass/ui" }
-glass_bench_render = { path = "../../glass/render", features = ["bundled-fonts", "hdr", "dolby_vision", "kit"] }
+glass_bench_render = { path = "../../glass/render", features = ["bundled-fonts", "dolby_vision", "kit"] }
 lumina-video-core = { git = "https://github.com/lumina-video/lumina-video.git", rev = "2ed36449db4dd2ffb5fb593932d3e05194623aaa" }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12"] }
 winit = "0.30"

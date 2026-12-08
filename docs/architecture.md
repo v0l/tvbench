@@ -7,7 +7,7 @@ How the launcher is put together. Playback is in [player.md](player.md), provide
 | Crate | Holds |
 |---|---|
 | `tv-core` | media model, provider traits, registry, focus engine, input translation, setup state machine. No GPU code, so it is unit tested anywhere |
-| `tv-render` | the wgpu 2D renderer. One path draws to a scene texture, the window blits it and the offscreen path reads it back to a PNG |
+| `glass_bench_render` | the wgpu 2D renderer. One path draws to a scene texture, the window blits it and the offscreen path reads it back to a PNG |
 | `tv-app` | winit event loop, screens, overlay, the `tvbench` binary, `tvbench-cec` and the screenshot tools |
 | `tv-providers` | Jellyfin, Emby, local folder, radio, DLNA and the out of process adapter |
 | `tv-remote` | the phone remote service and its web page |
@@ -27,7 +27,7 @@ How the launcher is put together. Playback is in [player.md](player.md), provide
               |                                        |
    views paint into a Scene                     Jellyfin, folder, DLNA, remote
               v
-   tv-render: one scene texture --> window surface or PNG
+   glass_bench_render: one scene texture --> window surface or PNG
               ^
    video layer (lumina-video-core, drawn first)
 ```
@@ -42,7 +42,7 @@ Window and GPU: winit and wgpu give one code path on Wayland (the kiosk), X11, m
 
 Blur: `snapshot_backdrop` builds a blurred copy of everything drawn so far at a reduced size (half, quarter, then an eighth, a sixteenth on low quality) with separable gaussian passes. `blurred_backdrop` draws it clipped to a rounded rectangle, which is the frosted glass of bars and panels. Cost is nearly independent of output size.
 
-Textures get a full mip chain at upload (built on the CPU, alpha weighted) and are sampled trilinear with 4x anisotropy, which cut the edge error of minified posters by 3x to 8x against the unmipped version. MSAA is off at every quality level (`Quality::msaa_samples` is 1). Edge anti-aliasing is analytic: rounded rectangles, rings and posters take their coverage from the signed distance in the shader, one pixel wide, so it costs nothing and cannot be dropped by the auto ladder. The aligned edge error test in `crates/tv-render/tests/aa.rs` holds the same limits at High, Medium and Low. `msaa_override` stays for measurement. On llvmpipe at 1920x1080 the test scene took 9.5 ms with MSAA 4x and 6.8 ms without, which says only that the work shrank, not what a Pi 5 will do. Text is cached unhinted (`DISABLE_HINTING`), because hinting snapped stems and baselines to whole pixels and made stairs and uneven stem weights.
+Textures get a full mip chain at upload (built on the CPU, alpha weighted) and are sampled trilinear with 4x anisotropy, which cut the edge error of minified posters by 3x to 8x against the unmipped version. MSAA is off at every quality level (`Quality::msaa_samples` is 1). Edge anti-aliasing is analytic: rounded rectangles, rings and posters take their coverage from the signed distance in the shader, one pixel wide, so it costs nothing and cannot be dropped by the auto ladder. The aligned edge error test in `glass/render/tests/aa.rs` holds the same limits at High, Medium and Low. `msaa_override` stays for measurement. On llvmpipe at 1920x1080 the test scene took 9.5 ms with MSAA 4x and 6.8 ms without, which says only that the work shrank, not what a Pi 5 will do. Text is cached unhinted (`DISABLE_HINTING`), because hinting snapped stems and baselines to whole pixels and made stairs and uneven stem weights.
 
 Text is glyphon over cosmic-text with Inter (SIL OFL), shipped in `assets/fonts`. Noto Sans subsets cover CJK, Arabic, Hebrew, Thai and Devanagari, about 6.5 MB in the binary, listed after Inter so Latin keeps Inter. CJK has one weight and one regional font for all Han.
 
@@ -54,7 +54,7 @@ Quality has three steps (High, Medium, Low) that change blur size and passes onl
 
 ## Golden image
 
-`crates/tv-render/tests/golden` is a committed reference render. The test allows 3 of 255 per channel on at most 0.05 percent of values, which absorbs rasteriser rounding and still fails on a moved edge or a wrong colour. Bless a new one only for an intended visual change.
+`glass/render/tests/golden` is a committed reference render. The test allows 3 of 255 per channel on at most 0.05 percent of values, which absorbs rasteriser rounding and still fails on a moved edge or a wrong colour. Bless a new one only for an intended visual change.
 
 ## Images
 

@@ -1,6 +1,6 @@
 # Providers
 
-A provider is a source of media: a Jellyfin server, a folder, a DLNA box. The launcher knows only the traits in `tv-core::provider`. A new provider is a module or crate that implements them and registers a factory. Nothing in `tv-render`, the focus engine or the screens changes.
+A provider is a source of media: a Jellyfin server, a folder, a DLNA box. The launcher knows only the traits in `tv-core::provider`. A new provider is a module or crate that implements them and registers a factory. Nothing in `glass_bench_render`, the focus engine or the screens changes.
 
 Providers are for services you own and for free or licensed content. No torrent, debrid or pirated sources, ever. A change that adds one is closed.
 

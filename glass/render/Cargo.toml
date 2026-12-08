@@ -15,8 +15,7 @@ workspace = true
 
 [features]
 bundled-fonts = ["dep:glass_bench_fonts"]
-hdr = []
-dolby_vision = ["hdr", "dep:dolby_vision"]
+dolby_vision = ["dep:dolby_vision"]
 kit = ["dep:png"]
 
 [dependencies]
@@ -32,5 +31,5 @@ log = "0.4"
 dolby_vision = { version = "3.4.0", default-features = false, optional = true }
 
 [dev-dependencies]
-glass_bench_render = { path = ".", features = ["bundled-fonts", "hdr", "dolby_vision", "kit"] }
+glass_bench_render = { path = ".", features = ["bundled-fonts", "dolby_vision", "kit"] }
 dolby_vision = { version = "3.4.0", default-features = false }

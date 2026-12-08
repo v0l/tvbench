@@ -20,7 +20,7 @@ The video pass writes linear BT.2020 into an `Rgba16Float` target (`tonemap_hdr.
 
 ## Proof and tolerances
 
-CPU references of the same formulas are in `crates/tv-render/src/tonemap.rs`, generic over f32 and f64. The GPU result on lavapipe is compared with the f64 reference.
+CPU references of the same formulas are in `glass/render/src/tonemap.rs`, generic over f32 and f64. The GPU result on lavapipe is compared with the f64 reference.
 
 SDR path: tolerance is half an 8 bit step plus the largest f32 versus f64 difference measured on the same pixels (0.09 on ramps, 0.11 on the HDR10 clip, 0.005 on HLG). Worst GPU error: 0.55 on the HDR10 clip and 0.50 on the HLG clip. Three runs give the same numbers to every digit because lavapipe is deterministic. The margin on HLG is thin because the error there is the rounding itself: the mean is 0.25 codes, uniform rounding. No LUT or approximation is in the allowed value, the shader uses `pow` and `exp`.
 
@@ -33,7 +33,7 @@ HDR path (`tests/hdr_output.rs`), in 10 bit codes, tolerance = store bound + f32
 
 UI compositing over video is tested at a translucent pixel against the same chain, and a pixel outside the UI against the video only.
 
-Test clips are 1 second, 320x180, generated with ffmpeg `smptehdbars` (no third party content): `crates/tv-app/tests/data/hdr10.mp4`, `hlg.mp4`, golden NV12 frames in `crates/tv-render/tests/golden`.
+Test clips are 1 second, 320x180, generated with ffmpeg `smptehdbars` (no third party content): `crates/tv-app/tests/data/hdr10.mp4`, `hlg.mp4`, golden NV12 frames in `glass/render/tests/golden`.
 
 Stills: ![SDR tone map before and after](media/hdr10-before-after.png) is the old BT.709 conversion (left) against the tone map (right). ![HDR output](media/hdr10-output-signal.png) is the SDR tone map (left) against the 10 bit PQ signal the TV would receive (right, top 8 bits per channel). The PQ signal looks bright and flat on an SDR display, as PQ does.
 

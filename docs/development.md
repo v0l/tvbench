@@ -7,7 +7,7 @@ A Linux kiosk image: Buildroot, the Raspberry Pi kernel, the cage Wayland kiosk 
 ## Crates
 
 - `crates/tv-core`: media model, provider traits, focus engine. No GPU code.
-- `crates/tv-render`: the wgpu 2D renderer. Windowed and offscreen share one code path.
+- `glass/render`: the wgpu 2D renderer. Windowed and offscreen share one code path.
 - `crates/tv-app`: the `tvbench` binary and the screenshot tools (`layoutshots`, `appshots`, `setupshots`, `readmeshots`).
 - `crates/tv-providers`: Jellyfin, Emby, LocalFolder, radio, DLNA and the out of process provider adapter.
 - `crates/tv-remote`: the phone remote service and its web page, see [remote.md](remote.md).

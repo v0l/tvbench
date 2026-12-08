@@ -11,7 +11,7 @@ No Raspberry Pi 5 has booted a tvbench image. Every row below that needs one is 
 
 | Feature | State | How it was checked |
 |---|---|---|
-| Home, Details, Search, Settings, Library screens | works in tests | in process app tests at the eight window sizes, golden render in `tv-render` |
+| Home, Details, Search, Settings, Library screens | works in tests | in process app tests at the eight window sizes, golden render in `glass_bench_render` |
 | Focus, pointer, touch, keyboard, IME | works in tests | `tv-core` input tests and `tv-app/tests/input.rs` |
 | Jellyfin browse, search, progress, Quick Connect | works in tests | provider suite against a real Jellyfin container started for the run |
 | Emby, DLNA, radio, local folder providers | works in tests | provider suite against fake servers |

@@ -16,10 +16,10 @@ Nothing in `glass/` names `tv_core`, `tv_providers`, `MediaItem`, `Jellyfin` or 
 
 | Crate | Holds | Dependencies and licences |
 |---|---|---|
-| `glass_bench_core` | `Color`, `Rect`, `Transfer`, `Scale`, `Spring`, `Ease`, `Tween`, `Crossfade`, `FocusGrid` with column memory and `Align`, `Input`, `TextField`, `IdleClock` | `unicode-segmentation` (MIT or Apache-2.0), `serde` optional |
+| `glass_bench_core` | `Color`, `Rect`, `Transfer`, `Scale`, `Spring`, `Ease`, `Crossfade`, `FocusGrid` with column memory and `Align`, `Input`, `TextField`, `IdleClock` | `unicode-segmentation` (MIT or Apache-2.0), `serde` optional |
 | `glass_bench_fonts` | Inter (SIL OFL) and the Noto subsets (SIL OFL), about 7.6 MB | none |
-| `glass_bench_render` | `Gpu`, `Renderer`, `Painter`, `TextEngine`, `Quality`, `Governor`, mips, analytic edge coverage | `wgpu` 30 (MIT or Apache-2.0), `glyphon` 0.12 (MIT or Apache-2.0 or Zlib), `bytemuck` (Zlib or Apache-2.0 or MIT), `pollster`, `anyhow`, `log` (MIT or Apache-2.0) |
-| `glass_bench_ui` | `Theme`, `Skin`, `FocusAnim`, glass panel, pill focus, tabs, button, pill, hero text, message, skeleton, toast, rail and list layout | core, render |
+| `glass_bench_render` | `Gpu`, `Renderer`, `Painter`, `FontSet`, `TextEngine`, `Quality`, `governor::Ladder`, mips, analytic edge coverage, `tonemap`, optional `dovi`, `kit` helpers | `wgpu` 30 (MIT or Apache-2.0), `glyphon` 0.12 (MIT or Apache-2.0 or Zlib), `bytemuck` (Zlib or Apache-2.0 or MIT), `pollster`, `anyhow`, `log` (MIT or Apache-2.0), `png` and `dolby_vision` (MIT) optional |
+| `glass_bench_ui` | `Theme`, `Skin`, `FocusAnim`, glass panel, pill focus, tabs, button, pill, message, skeleton, toast, rail and list rects | core, render |
 | `glass_bench` | re-exports, features | all of the above |
 
 ## Features
@@ -27,16 +27,17 @@ Nothing in `glass/` names `tv_core`, `tv_providers`, `MediaItem`, `Jellyfin` or 
 | Feature | Default | Effect |
 |---|---|---|
 | `bundled-fonts` | off | `FontSet::bundled()` and the default font set of `Renderer::new` carry Inter and the Noto fallbacks (about 6.5 MB). Without it the caller passes fonts with `Renderer::with_fonts` |
-| `hdr` | off | `tonemap`: CPU and GPU tone mapping, the HDR composer, `VideoLayer` output path |
-| `dolby_vision` | off | `dovi`: RPU parsing with the `dolby_vision` crate (MIT), implies `hdr` |
-| `kit` | off | `kit`: deterministic frame sequences, layout box checks, stills as PNG (`png`, MIT or Apache-2.0), the aa measurement scene |
+| `dolby_vision` | off | `dovi`: RPU parsing with the `dolby_vision` crate (MIT) |
+| `kit` | off | `aa`, `frames`, `image_out`, `showcase`: deterministic frame sequences, layout box checks, stills as PNG (`png`, MIT or Apache-2.0), the aa measurement scene |
+
+`tonemap` (CPU and GPU tone mapping, the HDR composer, the `VideoLayer` output path) is always built because the renderer's video path uses it. `dovi` is the only part of the HDR work behind a feature, so `dolby_vision` stays off by default.
 | `serde` | off | serde derives on `Transfer` |
 
-No `image` crate, no network and no provider is in any crate. Images reach the renderer as RGBA bytes through `Renderer::create_texture`, and apps load them through their own code. A caller trait for that is `glass_bench_ui::TextureSource`.
+No `image` crate, no network and no provider is in any crate. Images reach the renderer as RGBA bytes through `Renderer::create_texture`, and apps load them through their own code.
 
 ## What stays in tvbench
 
-The card for a `MediaItem`, `tag_for`, corner pills and badge rows, the wall clock, the audio note, `Backdrop` (it loads through tvbench textures), the `Layout` margins and the screens. `crates/tv-app/src/ui.rs` keeps the old function names as thin wrappers that pass `Theme::cinema()` and the global high contrast and pointer flags to the glass components.
+The card for a `MediaItem`, `tag_for`, corner pills and badge rows, hero text, the wall clock, the audio note, `Backdrop` (it loads through tvbench textures), the `Layout` margins and the screens. `crates/tv-app/src/ui.rs` keeps the old function names as thin wrappers that pass `Theme::cinema()` and the global high contrast and pointer flags to the glass components. The card and hero text still use literal cinema values and move onto theme tokens when they are generalised.
 
 ## Theme
 
@@ -56,11 +57,11 @@ pub struct Theme {
 }
 ```
 
-`GlassTokens` holds the dark tint, the paper tint, the ring alpha and width, the blur strength and the high contrast fill. `FocusTokens` holds the glow blur and alpha, the focus fill, the ring widths for pointer mode and high contrast, and the scale gain. `Radii` holds panel, card, chip and the pill ratio. `TypeScale` holds sizes and weights for tab, button, title, meta, body, hint and chip. `Spacing` holds the pill height, the tab padding and gap, and the button height. `MotionPreset` holds the focus and lift springs, the shine time and the focus move time. `Theme::cinema()` reproduces tvbench exactly. `Theme::daylight()` is a light theme with dark ink. `theme.high_contrast()` returns the high contrast variant.
+`GlassTokens` holds the dark tint, the ring alpha and width, the blur strength and the high contrast values. `FocusTokens` holds the glow, the focus fill, the ring widths for pointer mode and high contrast, and the scale gains. `Radii` holds panel, card and skeleton. `TypeScale` holds sizes and weights. `Spacing` holds the tab, button and pill measures. `MotionPreset` holds the focus spring, the shine time and the focus move time. `Theme::cinema()` reproduces tvbench. `Theme::daylight()` is a light theme. `theme.with_high_contrast(true)` gives the high contrast variant.
 
 ## Quality, Scale, Skin
 
-`Quality` has three levels, and `Quality::effects()` says per level which effects are on and how big the blur is. `Governor` is the auto ladder: every interval is a multiple of the display refresh interval, set with `set_refresh_hz`, and it has no other thresholds. `Scale::fit(window_w, window_h, design_h, min_w)` turns dp into pixels for 720p, 1080p, 4K, ultrawide, portrait and tablet. `Skin` is a `Theme` plus the pointer mode flag and is the first argument of every component.
+`Quality` has three levels. `governor::Ladder` is the auto ladder: every interval is a multiple of the display refresh interval, set with `set_refresh_hz`, and it has no other thresholds. `Scale::fit(window_w, window_h, design_h, min_w)` turns dp into pixels for 720p, 1080p, 4K, ultrawide, portrait and tablet. `Skin` is a `Theme` plus the pointer mode flag and is the first argument of every component.
 
 ## Tests
 

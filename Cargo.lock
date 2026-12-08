@@ -2223,6 +2223,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "glass_bench"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "glass_bench",
+ "glass_bench_core",
+ "glass_bench_render",
+ "glass_bench_ui",
+ "pollster 0.4.0",
+ "wgpu",
+ "winit",
+]
+
+[[package]]
 name = "glass_bench_core"
 version = "0.1.0"
 dependencies = [

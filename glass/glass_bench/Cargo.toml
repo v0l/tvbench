@@ -1,0 +1,41 @@
+[package]
+name = "glass_bench"
+description = "Themeable wgpu glass UI toolkit for TV and tablet apps: renderer, motion, focus, input and components"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version = "1.85"
+repository = "https://github.com/v0l/glass_bench"
+keywords = ["wgpu", "ui", "tv", "glass", "focus"]
+categories = ["gui", "rendering"]
+readme = "README.md"
+
+[lints]
+workspace = true
+
+[features]
+bundled-fonts = ["glass_bench_render/bundled-fonts"]
+dolby_vision = ["glass_bench_render/dolby_vision"]
+kit = ["glass_bench_render/kit"]
+serde = ["glass_bench_core/serde"]
+
+[dependencies]
+glass_bench_core = { path = "../core" }
+glass_bench_render = { path = "../render" }
+glass_bench_ui = { path = "../ui" }
+
+[dev-dependencies]
+glass_bench = { path = ".", features = ["bundled-fonts", "kit"] }
+winit = "0.30"
+wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12"] }
+pollster = "0.4"
+anyhow = "1"
+
+[[example]]
+name = "gallery"
+required-features = ["bundled-fonts", "kit"]
+
+[[example]]
+name = "hello"
+required-features = ["bundled-fonts"]

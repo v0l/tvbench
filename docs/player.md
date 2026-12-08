@@ -5,7 +5,7 @@ tvbench plays video through `lumina-video-core`, the egui free half of the lumin
 ## How a frame reaches the screen
 
 1. GStreamer decodes (`uridecodebin3`, a stateless V4L2 decoder on the Pi, VA-API where present) and hands frames to an appsink.
-2. `lumina_video_core::gpu_video::VideoRenderer` is created on tv-render's own `wgpu::Device`. `import_frame` turns a frame into plane textures: a DMABuf import into Vulkan when the decoder gives one, otherwise an upload of the CPU frame.
+2. `lumina_video_core::gpu_video::VideoRenderer` is created on glass_bench_render's own `wgpu::Device`. `import_frame` turns a frame into plane textures: a DMABuf import into Vulkan when the decoder gives one, otherwise an upload of the CPU frame.
 3. `draw_placed` draws the frame as a textured quad with the YUV to RGB conversion in WGSL, honouring fit, fill and stretch.
 4. `tv-app/src/lumina_player.rs` (`LuminaPlayer`) wraps this behind the `Player` trait. The scene pass draws the video first and the UI over it.
 

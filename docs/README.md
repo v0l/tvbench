@@ -18,4 +18,5 @@ Each file answers one question and describes what is true now. History is in git
 | [privacy.md](privacy.md) | see what the box sends over the network |
 | [testing.md](testing.md) | run the tests, write a layout test, make screenshots |
 | [development.md](development.md) | get started on the code |
+| [glass-bench.md](glass-bench.md) | see how the UI system is split into the `glass/` crates, its Theme and features |
 | [decisions.md](decisions.md) | see why the platform looks the way it does |

@@ -353,6 +353,7 @@ pub fn pill(
     w
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn message_fit(
     r: &mut Renderer,
     p: &mut Painter,

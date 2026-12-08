@@ -24,7 +24,7 @@ Profile 8.1 files with an RPU that differs from the HDR10 base layer (shot by sh
 
 The Pi 5 has no Dolby Vision hardware path and no licence. The HEVC decode is V4L2 stateless or software. The RPU travels in the bitstream as HEVC NAL unit type 62 (unspecified 62), so it is readable without a Dolby component.
 
-- `crates/tv-render/src/dovi.rs` finds NAL 62 units (`find_rpu_nals`), parses one with the `dolby_vision` crate (`DoviParams::from_nal`) and keeps the reshaping curves, the YCC to RGB matrix and offset, the RGB to LMS matrix and the source luminance.
+- `glass/render/src/dovi.rs` finds NAL 62 units (`find_rpu_nals`), parses one with the `dolby_vision` crate (`DoviParams::from_nal`) and keeps the reshaping curves, the YCC to RGB matrix and offset, the RGB to LMS matrix and the source luminance.
 - The shader (`dovi_common.wgsl`) applies the reshaping per component (polynomial and MMR pieces, up to 8 pieces, order 3 MMR), subtracts the offset, applies the matrix, decodes PQ to LMS nits, and converts LMS to BT.2020 RGB with the fixed Dolby matrix times the RPU RGB to LMS matrix. The result goes through the same BT.2390 tone map as HDR10 and then to the SDR or the HDR target.
 - The RPU is read once at the start of playback (the first frame that carries one) and applied to every frame. Per frame RPU updates and the display management trims (L1 to L8 metadata) are not applied.
 - The dolby_vision crate panics on one coding (linear interpolation pieces). `from_nal` catches it and the file then plays as if no RPU were found.
@@ -49,7 +49,7 @@ So even with the RPU embedded in pixels by the player, the box could not announc
 
 | Component | Licence | Use |
 |---|---|---|
-| `dolby_vision` crate 3.4.0 (quietvoid) | MIT | RPU parsing, linked into `tv-render` |
+| `dolby_vision` crate 3.4.0 (quietvoid) | MIT | RPU parsing, linked into `glass_bench_render` |
 | `dolby_vision` dependencies (anyhow, bitvec, bitvec_helpers, crc, tinyvec) | MIT or Apache-2.0 | transitive, see `Cargo.lock` |
 | libplacebo (`colorspace.c`, `pl_dovi` code) | LGPL-2.1-or-later | read only for the published constants and the order of operations. No code or binary is used. |
 | dovi_tool | MIT | not used |
@@ -60,7 +60,7 @@ Trademark: the words Dolby Vision are used in the UI as a label of what the sour
 
 ## Test data
 
-No Dolby test content is in the repo. The tests generate RPUs with `GenerateConfig` from the `dolby_vision` crate (profile 5, 8.1 and 8.4), write them to NAL bytes and parse those back. `crates/tv-render/tests/dovi.rs` checks the parse, corrupt input, the polynomial and MMR maths and the NAL scanner. `crates/tv-render/tests/dovi_gpu.rs` renders a synthetic profile 5 bar frame on lavapipe, compares the GPU to the CPU reference, and compares both with the intended colours.
+No Dolby test content is in the repo. The tests generate RPUs with `GenerateConfig` from the `dolby_vision` crate (profile 5, 8.1 and 8.4), write them to NAL bytes and parse those back. `glass/render/tests/dovi.rs` checks the parse, corrupt input, the polynomial and MMR maths and the NAL scanner. `glass/render/tests/dovi_gpu.rs` renders a synthetic profile 5 bar frame on lavapipe, compares the GPU to the CPU reference, and compares both with the intended colours.
 
 `crates/tv-app/tests/dovi_player.rs` makes its own HEVC stream at test time: ffmpeg (run as a tool) encodes 12 frames of one flat colour with x265, and the test splices a generated profile 5 or 8.1 RPU NAL after every picture. Nothing is stored in the repo and no Dolby content is involved. The tests run `probe_rpu` on it and assert the profile, run the player on it and compare the mapped centre pixel with the CPU reference (within 6 codes), and compare it with the same file played as plain HDR10. These tests skip unless the first Vulkan adapter is llvmpipe, so run them with `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json` on a machine with a real GPU.
 

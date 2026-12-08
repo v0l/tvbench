@@ -27,7 +27,7 @@ The scripts in `tools/` (`walk.sh`, `inputwalk.sh`, `setupwalk.sh`, `clipwalk.sh
 | Kind | Needs | Examples |
 |---|---|---|
 | Unit and in process tests | nothing | `tv-core`, `tv-update`, `tv-app/tests` |
-| Drawing tests | lavapipe | `tv-render` golden, `stress_layout`, `player_flow` |
+| Drawing tests | lavapipe | `glass_bench_render` golden, `stress_layout`, `player_flow` |
 | Real server tests | a Jellyfin container you start on a spare port with ffmpeg `testsrc` media, never someone else's | `tv-providers/tests/jellyfin.rs` and `tv-app/tests/jellyfin_app.rs` read `TVBENCH_JELLYFIN_URL`, `TVBENCH_JELLYFIN_USER`, `TVBENCH_JELLYFIN_PASSWORD` |
 | Bundle tests | `rauc` and `squashfs-tools` | `tv-update/tests/rollback.rs`, CI job `bundle` |
 | Image script tests | bash | `scripts/test-boot-units.sh`, `check-cec.sh`, `check-ssh.sh`, `check-modules.sh` |
@@ -71,4 +71,4 @@ Screenshots are test output and are not committed. `scripts/shots.sh [DIR]` rege
 
 The pictures in the top level README are in `docs/media` and come from `appshots`, `readmeshots` and `setupshots`. `tour.gif` is every second frame of `seq_row_scroll`, `seq_home_focus` and `seq_open_details` from `appshots transitions`, at 960x540 and 15 fps. Replace them only when the look changes, and keep each under 500 KB (`scripts/check-docs.sh` enforces it).
 
-The only committed reference images are `crates/tv-render/tests/golden`.
+The only committed reference images are `glass/render/tests/golden`.
