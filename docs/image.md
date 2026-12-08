@@ -57,6 +57,17 @@ All modules must be plain `.ko`: the image kmod has no xz support and the kernel
 
 `tvbench-display-check.service` waits until 15 s of uptime and, if no `/dev/dri/card*` exists, prints one line on tty1, the journal and kmsg with the `modprobe -v vc4` result and the last vc4, v3d and drm dmesg lines. It never reboots. `scripts/test-boot-units.sh` (the CI job `image-checks`) checks the cmdline files and runs the display check against fakes, and fails if any unit gets a reboot failure action.
 
+## Direct display image changes
+
+The launcher can present without a compositor (see the decision record in [hdr.md](hdr.md)). Changes the image slice needs, none made yet:
+
+1. Remove `BR2_PACKAGE_CAGE` and `BR2_PACKAGE_WLROOTS` from `tvbench_pi5_defconfig`.
+2. Build the launcher with `--features direct-drm` (adds the `drm` crates through wgpu).
+3. `tvbench.service`: `ExecStart=/usr/bin/tvbench` with `TVBENCH_DIRECT=1`, drop `XDG_SESSION_TYPE=wayland`, keep `LIBSEAT_BACKEND=seatd`, keep the `seat` and `video` groups, `render` and `input`.
+4. Implement the real libseat and udev types behind `Seat` and `Hotplug`, and open `/dev/dri/card0` through the seat only.
+5. Keep `libudev` and xkb data in the image. Wayland client libraries stay only if the browser needs them.
+6. Check on the box: `cat /run/tvbench/hdmi-state`, `modetest -M vc4 -c`, and the TV info screen while `hdr10.mp4` plays.
+
 ## Wifi and network
 
 Ethernet gets an address from NetworkManager's DHCP. For wifi, put `tvbench-wifi.conf` on the boot partition (the FAT partition, readable from any computer):
