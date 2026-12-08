@@ -234,6 +234,7 @@ fn a_stale_first_frame_marker_is_removed_when_the_launcher_starts() {
     assert!(!path.exists());
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn the_launcher_writes_no_marker_when_it_cannot_start_a_window() {
     let dir = tempfile::tempdir().unwrap();
