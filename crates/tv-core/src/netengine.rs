@@ -10,6 +10,7 @@ pub struct Output {
 
 pub trait Nmcli {
     fn run(&mut self, args: &[String]) -> Output;
+    fn run_with_secret(&mut self, args: &[String], secret: &str) -> Output;
 }
 
 pub fn split_fields(line: &str) -> Vec<String> {
@@ -56,17 +57,39 @@ pub fn argv_rescan() -> Vec<String> {
     args(&["device", "wifi", "rescan"])
 }
 
-pub fn argv_connect(ssid: &str, secret: Option<&str>, hidden: bool) -> Vec<String> {
+pub fn argv_connect_open(ssid: &str, hidden: bool) -> Vec<String> {
     let mut v = args(&["--wait", "30", "device", "wifi", "connect", ssid]);
-    if let Some(p) = secret {
-        v.push("password".into());
-        v.push(p.into());
-    }
     if hidden {
         v.push("hidden".into());
         v.push("yes".into());
     }
     v
+}
+
+pub fn argv_add_psk(ssid: &str, hidden: bool) -> Vec<String> {
+    let mut v = args(&[
+        "connection",
+        "add",
+        "type",
+        "wifi",
+        "con-name",
+        ssid,
+        "ssid",
+        ssid,
+        "wifi-sec.key-mgmt",
+        "wpa-psk",
+        "wifi-sec.psk-flags",
+        "0",
+    ]);
+    if hidden {
+        v.push("802-11-wireless.hidden".into());
+        v.push("yes".into());
+    }
+    v
+}
+
+pub fn passwd_file_text(secret: &str) -> String {
+    format!("wifi-sec.psk:{secret}\n")
 }
 
 pub fn argv_up(name: &str) -> Vec<String> {
@@ -349,12 +372,27 @@ impl<N: Nmcli> Engine<N> {
             .profiles()
             .iter()
             .any(|(n, t)| n == ssid && t == WIRELESS);
-        let argv = match secret {
-            Some(p) => argv_connect(ssid, Some(p), hidden),
-            None if existed => argv_up(ssid),
-            None => argv_connect(ssid, None, hidden),
+        let out = match secret {
+            Some(p) => {
+                let added = if existed {
+                    Output {
+                        ok: true,
+                        stdout: String::new(),
+                        stderr: String::new(),
+                    }
+                } else {
+                    self.nmcli.run(&argv_add_psk(ssid, hidden))
+                };
+                if added.ok {
+                    self.nmcli
+                        .run_with_secret(&argv_up(ssid), &passwd_file_text(p))
+                } else {
+                    added
+                }
+            }
+            None if existed => self.nmcli.run(&argv_up(ssid)),
+            None => self.nmcli.run(&argv_connect_open(ssid, hidden)),
         };
-        let out = self.nmcli.run(&argv);
         if out.ok {
             return Reply::new(id, Event::Done, &format!("Connected to {ssid}"));
         }
@@ -475,6 +513,7 @@ pub mod fake {
 
     pub struct FakeNmcli {
         pub calls: Vec<Vec<String>>,
+        pub secrets: Vec<String>,
         pub profiles: Vec<(String, String)>,
         pub active: Vec<(String, String, String)>,
         pub ipv4: Ipv4Settings,
@@ -493,6 +532,7 @@ pub mod fake {
         pub fn new() -> FakeNmcli {
             FakeNmcli {
                 calls: Vec::new(),
+                secrets: Vec::new(),
                 profiles: vec![
                     ("Wired connection 1".into(), WIRED.into()),
                     ("Hollow Oak".into(), WIRELESS.into()),
@@ -523,6 +563,15 @@ pub mod fake {
     }
 
     impl Nmcli for FakeNmcli {
+        fn run_with_secret(&mut self, a: &[String], secret: &str) -> Output {
+            self.calls.push(a.to_vec());
+            self.secrets.push(secret.to_string());
+            match &self.fail_connect {
+                Some(e) => out(false, "", e),
+                None => out(true, "", ""),
+            }
+        }
+
         fn run(&mut self, a: &[String]) -> Output {
             self.calls.push(a.to_vec());
             let s: Vec<&str> = a.iter().map(String::as_str).collect();
@@ -604,9 +653,12 @@ pub mod fake {
                         out(true, "", "")
                     }
                 }
+                ["connection", "add", "type", "wifi", "con-name", name, ..] => {
+                    self.profiles.push((name.to_string(), WIRELESS.into()));
+                    out(true, "", "")
+                }
                 ["--wait", "30", "device", "wifi", "connect", ssid, ..] => {
                     if let Some(e) = &self.fail_connect {
-                        self.profiles.push((ssid.to_string(), WIRELESS.into()));
                         out(false, "", e)
                     } else {
                         if !self.profiles.iter().any(|(n, _)| n == ssid) {
@@ -662,31 +714,28 @@ mod tests {
     }
 
     #[test]
-    fn connect_with_a_password_uses_the_fixed_argv() {
-        let mut e = Engine::new(FakeNmcli::new());
-        let req = Request::WifiConnect {
-            ssid: "Cafe: Guest; $(id)".into(),
-            hidden: false,
-        };
-        let r = e.handle(at(0), 2, &req, Some("p w'd\"x"));
-        assert_eq!(r.event, Event::Done);
-        assert_eq!(
-            e.nmcli().mutating(),
-            vec![s(&[
-                "--wait",
-                "30",
-                "device",
-                "wifi",
-                "connect",
-                "Cafe: Guest; $(id)",
-                "password",
-                "p w'd\"x"
-            ])]
-        );
+    fn the_password_is_in_no_argv_of_any_call() {
+        let secret = "p w'd\"x-9f3";
+        for hidden in [false, true] {
+            let mut e = Engine::new(FakeNmcli::new());
+            let req = Request::WifiConnect {
+                ssid: "Cafe: Guest; $(id)".into(),
+                hidden,
+            };
+            let r = e.handle(at(0), 2, &req, Some(secret));
+            assert_eq!(r.event, Event::Done);
+            for call in &e.nmcli().calls {
+                assert!(
+                    call.iter().all(|a| !a.contains(secret)),
+                    "password in argv {call:?}"
+                );
+            }
+            assert_eq!(e.nmcli().secrets, vec![passwd_file_text(secret)]);
+        }
     }
 
     #[test]
-    fn hidden_networks_add_the_hidden_flag() {
+    fn a_password_join_adds_the_profile_then_raises_it_with_the_secret_file() {
         let mut e = Engine::new(FakeNmcli::new());
         let req = Request::WifiConnect {
             ssid: "Quiet".into(),
@@ -695,11 +744,43 @@ mod tests {
         e.handle(at(0), 2, &req, Some("pw"));
         assert_eq!(
             e.nmcli().mutating(),
+            vec![
+                s(&[
+                    "connection",
+                    "add",
+                    "type",
+                    "wifi",
+                    "con-name",
+                    "Quiet",
+                    "ssid",
+                    "Quiet",
+                    "wifi-sec.key-mgmt",
+                    "wpa-psk",
+                    "wifi-sec.psk-flags",
+                    "0",
+                    "802-11-wireless.hidden",
+                    "yes"
+                ]),
+                s(&["--wait", "30", "connection", "up", "id", "Quiet"]),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_open_hidden_network_uses_the_connect_verb_with_no_secret() {
+        let mut e = Engine::new(FakeNmcli::new());
+        let req = Request::WifiConnect {
+            ssid: "Quiet".into(),
+            hidden: true,
+        };
+        e.handle(at(0), 2, &req, None);
+        assert_eq!(
+            e.nmcli().mutating(),
             vec![s(&[
-                "--wait", "30", "device", "wifi", "connect", "Quiet", "password", "pw", "hidden",
-                "yes"
+                "--wait", "30", "device", "wifi", "connect", "Quiet", "hidden", "yes"
             ])]
         );
+        assert!(e.nmcli().secrets.is_empty());
     }
 
     #[test]

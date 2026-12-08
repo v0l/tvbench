@@ -16,6 +16,7 @@ pub const SAVED_FILE: &str = "net-saved";
 
 pub struct SystemNmcli {
     program: OsString,
+    secret_path: PathBuf,
 }
 
 impl SystemNmcli {
@@ -26,7 +27,13 @@ impl SystemNmcli {
     pub fn at(program: impl Into<OsString>) -> SystemNmcli {
         SystemNmcli {
             program: program.into(),
+            secret_path: PathBuf::from("/run/tvbench-net-psk"),
         }
+    }
+
+    pub fn with_secret_path(mut self, path: impl Into<PathBuf>) -> SystemNmcli {
+        self.secret_path = path.into();
+        self
     }
 }
 
@@ -37,6 +44,33 @@ impl Default for SystemNmcli {
 }
 
 impl Nmcli for SystemNmcli {
+    fn run_with_secret(&mut self, args: &[String], secret: &str) -> Output {
+        let _ = std::fs::remove_file(&self.secret_path);
+        let made = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&self.secret_path);
+        let written = match made {
+            Ok(mut f) => f.write_all(secret.as_bytes()).is_ok(),
+            Err(_) => false,
+        };
+        if !written {
+            let _ = std::fs::remove_file(&self.secret_path);
+            return Output {
+                ok: false,
+                stdout: String::new(),
+                stderr: "could not write the password file".into(),
+            };
+        }
+        let mut full = args.to_vec();
+        full.push("passwd-file".into());
+        full.push(self.secret_path.to_string_lossy().to_string());
+        let out = self.run(&full);
+        let _ = std::fs::remove_file(&self.secret_path);
+        out
+    }
+
     fn run(&mut self, args: &[String]) -> Output {
         let out = Command::new(&self.program)
             .args(args)
@@ -336,7 +370,9 @@ mod tests {
         let log = root.join("calls.log");
         let nmcli = root.join("nmcli");
         let script = format!(
-            "#!/bin/bash\nprintf '%s\\n' \"$*\" >> '{}'\nfor a in \"$@\"; do printf '[%s]' \"$a\" >> '{}.argv'; done; echo >> '{}.argv'\ncase \"$*\" in\n  *'connection show'*'--active'*) echo 'Wired connection 1:802-3-ethernet:end0';;\n  *'connection show id'*) printf 'ipv4.method:auto\\nipv4.addresses:--\\nipv4.gateway:--\\nipv4.dns:--\\n';;\n  *'NAME,TYPE'*) printf 'Wired connection 1:802-3-ethernet\\nHollow Oak:802-11-wireless\\n';;\n  *'wifi connect'*) echo 'Error: Secrets were required, but not provided.' >&2; exit 4;;\nesac\nexit 0\n",
+            "#!/bin/bash\nprintf '%s\\n' \"$*\" >> '{}'\nfor a in \"$@\"; do printf '[%s]' \"$a\" >> '{}.argv'; done; echo >> '{}.argv'\nall=(\"$@\"); for ((i=0;i<${{#all[@]}};i++)); do if [ \"${{all[i]}}\" = passwd-file ]; then cat \"${{all[i+1]}}\" > '{}.psk'; stat -c %a \"${{all[i+1]}}\" > '{}.mode'; fi; done\ncase \"$*\" in\n  *'connection show'*'--active'*) echo 'Wired connection 1:802-3-ethernet:end0';;\n  *'connection show id'*) printf 'ipv4.method:auto\\nipv4.addresses:--\\nipv4.gateway:--\\nipv4.dns:--\\n';;\n  *'NAME,TYPE'*) printf 'Wired connection 1:802-3-ethernet\\nHollow Oak:802-11-wireless\\n';;\n  *'connection up id Cafe'*) echo 'Error: Secrets were required, but not provided.' >&2; exit 4;;\nesac\nexit 0\n",
+            log.display(),
+            log.display(),
             log.display(),
             log.display(),
             log.display()
@@ -362,7 +398,7 @@ mod tests {
                     reply_owner: None,
                     boot: SystemTime::UNIX_EPOCH,
                 },
-                SystemNmcli::at(&self.nmcli),
+                SystemNmcli::at(&self.nmcli).with_secret_path(self.root.join("psk")),
             )
         }
 
@@ -416,8 +452,15 @@ mod tests {
         r.put(REQUEST_FILE, b"3 wifi-connect Cafe: Guest; $(id)\n");
         h.step(at(0));
         assert!(!r.dir.join(SECRET_FILE).exists());
+        assert!(!r.root.join("psk").exists());
         let argv = std::fs::read_to_string(format!("{}.argv", r.log.display())).unwrap();
-        assert!(argv.contains("[device][wifi][connect][Cafe: Guest; $(id)][password][hunter2 x]"));
+        assert!(!argv.contains("hunter2"), "password on a command line: {argv}");
+        assert!(argv.contains("[connection][add][type][wifi][con-name][Cafe: Guest; $(id)]"));
+        assert!(argv.contains("[passwd-file]"));
+        let seen = std::fs::read_to_string(format!("{}.psk", r.log.display())).unwrap();
+        assert_eq!(seen, "wifi-sec.psk:hunter2 x\n");
+        let mode = std::fs::read_to_string(format!("{}.mode", r.log.display())).unwrap();
+        assert_eq!(mode.trim(), "600");
         let reply = r.reply().unwrap();
         assert_eq!(reply.event, Event::Failed);
         assert_eq!(reply.message, "The password was not accepted");

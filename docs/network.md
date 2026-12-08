@@ -56,7 +56,7 @@ A request is `ID VERB ARGS`. The helper refuses and deletes, running nothing, an
 | Verb | Check | Root runs (fixed argv, no shell) |
 |---|---|---|
 | `wifi-rescan` | none | `nmcli device wifi rescan` |
-| `wifi-connect SSID` | 1 to 32 bytes, no control character, not starting with `-`; password file 1 to 64 bytes | `nmcli --wait 30 device wifi connect SSID password PW`, or `connection up id SSID` for a saved network with no new password |
+| `wifi-connect SSID` | 1 to 32 bytes, no control character, not starting with `-`; password file 1 to 64 bytes | with a password: `nmcli connection add type wifi con-name SSID ssid SSID wifi-sec.key-mgmt wpa-psk wifi-sec.psk-flags 0`, then `nmcli --wait 30 connection up id SSID passwd-file F`; a saved network with no new password: `connection up id SSID`; an open network: `device wifi connect SSID` |
 | `wifi-connect-hidden SSID` | same | the same with `hidden yes` |
 | `wifi-forget NAME` | same as SSID, and NAME must be a saved Wi-Fi profile | `nmcli connection delete id NAME` |
 | `wifi-disconnect` | a connected Wi-Fi device must exist | `nmcli device disconnect DEV` |
@@ -65,7 +65,7 @@ A request is `ID VERB ARGS`. The helper refuses and deletes, running nothing, an
 | `set-hostname NAME` | 1 to 63 letters, digits and hyphens, no leading or trailing hyphen | `nmcli general hostname NAME` |
 | `confirm`, `revert` | a change must be pending | keep it, or restore it now |
 
-A SSID such as `a;b`, `$(id)` or `x -x` is passed as one argument and never interpreted. A failed join with a new profile deletes the half made profile.
+A SSID such as `a;b`, `$(id)` or `x -x` is passed as one argument and never interpreted. The password never appears on any command line: the helper writes it to `/run/tvbench-net-psk` (mode 0600, `wifi-sec.psk:PASSWORD`), nmcli reads it through `passwd-file`, and the helper deletes it as soon as nmcli returns. A failed join deletes the half made profile.
 
 ## The revert timer
 
