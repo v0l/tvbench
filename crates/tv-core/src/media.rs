@@ -169,6 +169,7 @@ pub struct MediaItem {
     pub child_count: Option<u32>,
     pub audio: Vec<AudioLang>,
     pub resume_secs: Option<u32>,
+    pub live: bool,
     pub watched: bool,
     pub favourite: bool,
     pub next_up: Option<String>,
@@ -200,6 +201,7 @@ impl MediaItem {
             child_count: None,
             audio: Vec::new(),
             resume_secs: None,
+            live: false,
             watched: false,
             favourite: false,
             next_up: None,
@@ -228,6 +230,10 @@ impl MediaItem {
                     .unwrap_or(std::cmp::Ordering::Equal)
                     .then(b.pixels().cmp(&a.pixels()))
             })
+    }
+
+    pub fn is_live(&self) -> bool {
+        self.live || self.kind == MediaKind::Channel
     }
 
     pub fn progress(&self) -> Option<f32> {
@@ -321,6 +327,7 @@ pub struct Stream {
     pub chapters: Vec<Chapter>,
     pub resume_secs: u32,
     pub colour: Option<crate::colour::ColourInfo>,
+    pub live: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

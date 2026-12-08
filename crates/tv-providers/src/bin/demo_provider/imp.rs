@@ -170,6 +170,16 @@ fn dispatch(demo: &Demo, method: &str, params: &Value, ctx: &Ctx) -> Result<Valu
             ))?;
             Ok(Value::Null)
         }
+        "live.channels" => {
+            let l = demo.live().ok_or(ProviderError::Unsupported)?;
+            let ch = pollster::block_on(l.channels(ctx))?;
+            Ok(serde_json::to_value(ch).unwrap())
+        }
+        "live.guide" => {
+            let l = demo.live().ok_or(ProviderError::Unsupported)?;
+            let g = pollster::block_on(l.guide(ctx, &own_id(demo, params, "channel")))?;
+            Ok(serde_json::to_value(g).unwrap())
+        }
         _ => Err(ProviderError::Unsupported),
     }
 }

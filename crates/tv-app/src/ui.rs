@@ -3,7 +3,7 @@ use glass_bench_core::geom::{Color, Rect};
 use glass_bench_core::motion::{self, Crossfade};
 use glass_bench_render::{Painter, TextAlign, TextStyle};
 use glass_bench_ui::{Skin, Theme};
-use tv_core::media::{MediaItem, MediaKind};
+use tv_core::media::{MediaItem, MediaKind, Programme};
 
 use crate::art;
 use crate::layout::Layout;
@@ -433,6 +433,57 @@ pub fn message_fit(
     hint: &str,
 ) {
     glass_bench_ui::message_fit(&mut st.r, p, &skin(), x, y, max_w, title, hint);
+}
+
+pub fn clock_hm(secs: i64) -> String {
+    let s = secs.max(0) % 86_400;
+    format!("{:02}:{:02}", s / 3600, (s % 3600) / 60)
+}
+
+pub fn now_line(guide: &[Programme], now: i64) -> Option<(String, Option<String>)> {
+    let current = guide
+        .iter()
+        .find(|p| now >= p.start_secs && now < p.end_secs)?;
+    let next = guide.iter().find(|p| p.start_secs >= current.end_secs);
+    Some((
+        format!(
+            "Now   {}   {} to {}",
+            current.title,
+            clock_hm(current.start_secs),
+            clock_hm(current.end_secs)
+        ),
+        next.map(|n| format!("Next   {}   {}", n.title, clock_hm(n.start_secs))),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn prog(title: &str, start: i64, end: i64) -> Programme {
+        Programme {
+            channel: tv_core::media::MediaId::new("demo", "channel-1"),
+            title: title.to_string(),
+            start_secs: start,
+            end_secs: end,
+        }
+    }
+
+    #[test]
+    fn the_now_line_names_the_current_and_next_programme() {
+        let guide = vec![
+            prog("Harbour Forecast", 36_000, 37_800),
+            prog("Tide Tables", 37_800, 39_600),
+            prog("Gannet Cam Live", 39_600, 41_400),
+        ];
+        let (now, next) = now_line(&guide, 37_000).unwrap();
+        assert!(now.starts_with("Now   Harbour Forecast"));
+        assert_eq!(next.unwrap(), "Next   Tide Tables   10:30");
+        let (now, next) = now_line(&guide, 39_700).unwrap();
+        assert!(now.starts_with("Now   Gannet Cam Live"));
+        assert_eq!(next, None);
+        assert!(now_line(&guide, 35_000).is_none());
+    }
 }
 
 pub fn message(p: &mut Painter, x: f32, y: f32, title: &str, hint: &str) {

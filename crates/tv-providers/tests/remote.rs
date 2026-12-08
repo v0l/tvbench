@@ -32,6 +32,7 @@ fn fixture(p: &str) -> Fixture {
             MediaKind::Anime,
             MediaKind::Album,
         ],
+        live_channel: Some(MediaId::new(p, "channel-1")),
     }
 }
 

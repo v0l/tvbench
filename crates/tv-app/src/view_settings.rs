@@ -32,6 +32,9 @@ impl SourceState {
 
 pub const SOURCE_BUTTONS: usize = 5;
 
+const SCROLL_TOP_CLEARANCE: f32 = 150.0;
+const SCROLL_BOTTOM_CLEARANCE: f32 = 110.0;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pref {
     Quality,
@@ -131,12 +134,38 @@ impl Pointable for SettingsView {
         if moved && self.grid.focus() != before {
             self.anim.moved_to(self.grid.focus());
             self.anim.sync(&self.grid, false);
+            self.reveal_focus = true;
         }
         moved
     }
 
     fn key(&mut self, key: Key, env: &mut Env) -> Outcome {
         self.press(key, env)
+    }
+
+    fn scroll(&mut self, _at: (f32, f32), _dx: f32, dy: f32, direct: bool, env: &mut Env) -> bool {
+        let to = (self.scroll_to + dy).clamp(0.0, self.max_scroll);
+        if to == self.scroll_to {
+            return false;
+        }
+        self.scroll_to = to;
+        if direct || env.settings.reduced {
+            self.scroll = to;
+        }
+        true
+    }
+
+    fn indicator(&self, env: &Env) -> Option<crate::pointer::Indicator> {
+        if self.max_scroll <= 0.0 {
+            return None;
+        }
+        let view = env.layout.h - 150.0;
+        let total = self.max_scroll + view;
+        Some(crate::pointer::Indicator {
+            start: (self.scroll / total).clamp(0.0, 1.0),
+            size: (view / total).clamp(0.05, 1.0),
+            track: Rect::new(env.layout.right() + 56.0, 170.0, 6.0, view - 40.0),
+        })
     }
 }
 
@@ -145,6 +174,9 @@ pub struct SettingsView {
     pub anim: FocusAnim,
     appear: Tween,
     scroll: f32,
+    scroll_to: f32,
+    max_scroll: f32,
+    reveal_focus: bool,
     pub pref_rows: Vec<Pref>,
     pub provider_ids: Vec<String>,
     states: std::collections::HashMap<String, SourceState>,
@@ -220,6 +252,9 @@ impl SettingsView {
             anim,
             appear: Tween::new(0.0),
             scroll: 0.0,
+            scroll_to: 0.0,
+            max_scroll: 0.0,
+            reveal_focus: false,
             pref_rows,
             provider_ids,
             states,
@@ -259,6 +294,7 @@ impl SettingsView {
                 if f != before {
                     self.anim.moved_to(f);
                     self.anim.sync(&self.grid, false);
+                    self.reveal_focus = true;
                 }
                 Outcome::None
             }
@@ -385,6 +421,21 @@ impl SettingsView {
         self.states.get(id).copied()
     }
 
+    fn row_span(&self, row: usize) -> (f32, f32) {
+        let providers = self.provider_ids.len();
+        if row < providers {
+            let y = 290.0 + row as f32 * 130.0;
+            (y, y + 110.0)
+        } else if row == providers {
+            let y = 290.0 + providers as f32 * 130.0;
+            (y, y + 86.0)
+        } else {
+            let first = 290.0 + (providers + 1) as f32 * 130.0 - 22.0 + 84.0;
+            let y = first + (row - providers - 1) as f32 * 98.0;
+            (y, y + 86.0)
+        }
+    }
+
     pub fn step(&mut self, dt: f32, env: &Env) {
         self.poll_states();
         self.t += dt;
@@ -418,14 +469,28 @@ impl SettingsView {
 
         p.push_alpha(e);
         let n_prov = self.provider_ids.len();
-        let focus_row = self.grid.focus().row;
-        let focus_y = if focus_row <= n_prov {
-            290.0 + focus_row as f32 * 130.0
-        } else {
-            290.0 + n_prov as f32 * 130.0 + 108.0 + 84.0 + (focus_row - n_prov - 1) as f32 * 98.0
-        };
-        let want = (focus_y + 150.0 - lay.h).max(0.0);
-        self.scroll += (want - self.scroll) * if env.settings.reduced { 1.0 } else { 0.25 };
+        let (span_top, span_bottom) = self.row_span(self.grid.focus().row);
+        let last_bottom = self.row_span(self.grid.row_count().saturating_sub(1)).1;
+        let bottom_limit = lay.h - SCROLL_BOTTOM_CLEARANCE;
+        self.max_scroll = (last_bottom + 24.0 - bottom_limit).max(0.0);
+        if self.reveal_focus {
+            self.reveal_focus = false;
+            if span_bottom - self.scroll_to > bottom_limit {
+                self.scroll_to = span_bottom - bottom_limit;
+            } else if span_top - self.scroll_to < SCROLL_TOP_CLEARANCE {
+                self.scroll_to = span_top - SCROLL_TOP_CLEARANCE;
+            }
+        }
+        self.scroll_to = self.scroll_to.clamp(0.0, self.max_scroll);
+        self.scroll +=
+            (self.scroll_to - self.scroll) * if env.settings.reduced { 1.0 } else { 0.25 };
+        let visible = Rect::new(
+            0.0,
+            SCROLL_TOP_CLEARANCE,
+            lay.w,
+            bottom_limit - SCROLL_TOP_CLEARANCE,
+        );
+        let _ = n_prov;
         p.push_clip(Rect::new(
             lay.full.x,
             if self.scroll > 1.0 { 150.0 } else { lay.full.y },
@@ -525,7 +590,8 @@ impl SettingsView {
                 let (f, ring) = ui::hover_split(f);
                 let w = btn_w;
                 let rect = Rect::new(x, y + 15.0, w, 80.0);
-                self.hits.item(rect, None, i, c);
+                self.hits
+                    .item(rect.translate(0.0, -self.scroll), Some(visible), i, c);
                 p.push_scale_about(rect.x + w * 0.5, rect.y + 40.0, 1.0 + 0.07 * f);
                 if f > 0.02 {
                     p.glow(rect, 40.0, 40.0, paper(0.3 * f));
@@ -554,7 +620,8 @@ impl SettingsView {
             let f = self.anim.amt(n, 0).clamp(0.0, 1.0);
             let (f, ring) = ui::hover_split(f);
             let rect = Rect::new(panel.x + 12.0, add_y + 7.0, panel.w - 24.0, 72.0);
-            self.hits.item(panel, None, n, 0);
+            self.hits
+                .item(panel.translate(0.0, -self.scroll), Some(visible), n, 0);
             if f > 0.02 {
                 p.glow(rect, 36.0, 36.0, paper(0.3 * f));
             }
@@ -709,8 +776,12 @@ impl SettingsView {
             let f = self.anim.amt(n + i, 0).clamp(0.0, 1.0);
             let (f, ring) = ui::hover_split(f);
             let rect = Rect::new(value_x, y + 7.0, 360.0, 72.0);
-            self.hits
-                .item(Rect::new(panel.x, y, panel.w, 86.0), None, n + i, 0);
+            self.hits.item(
+                Rect::new(panel.x, y, panel.w, 86.0).translate(0.0, -self.scroll),
+                Some(visible),
+                n + i,
+                0,
+            );
             p.push_scale_about(rect.x + 180.0, rect.y + 36.0, 1.0 + 0.06 * f);
             if f > 0.02 {
                 p.glow(rect, 40.0, 40.0, paper(0.3 * f));

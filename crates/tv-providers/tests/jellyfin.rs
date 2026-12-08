@@ -49,6 +49,7 @@ fn jellyfin_passes_the_conformance_suite() {
         unplayable: None,
         missing: MediaId::new("jf", "00000000000000000000000000000000"),
         expect_kinds: vec![MediaKind::Movie, MediaKind::Show],
+        live_channel: None,
     };
     run_blocking(&j, &fx);
 }

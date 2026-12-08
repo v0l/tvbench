@@ -65,7 +65,13 @@ impl Frame {
         let fy = (y + 0.5) / 2.0 - 0.5;
         let (x0, y0) = (fx.floor(), fy.floor());
         let (tx, ty) = (fx - x0, fy - y0);
-        let q = |t: f64| if steps > 0.0 { (t * steps).round() / steps } else { t };
+        let q = |t: f64| {
+            if steps > 0.0 {
+                (t * steps).round() / steps
+            } else {
+                t
+            }
+        };
         let (tx, ty) = (q(tx), q(ty));
         let at = |cx: i64, cy: i64, c: usize| {
             let cx = cx.clamp(0, cw - 1);
@@ -164,7 +170,14 @@ pub fn render_gpu(g: &glass_bench_render::Gpu, f: &Frame, p: &ToneParams) -> Vec
             occlusion_query_set: None,
             multiview_mask: None,
         });
-        tm.draw(&g.device, &mut pass, &luma, &chroma, p, [1.0, 1.0, 0.0, 0.0]);
+        tm.draw(
+            &g.device,
+            &mut pass,
+            &luma,
+            &chroma,
+            p,
+            [1.0, 1.0, 0.0, 0.0],
+        );
     }
     enc.copy_texture_to_buffer(
         wgpu::TexelCopyTextureInfo {
@@ -400,7 +413,9 @@ fn gpu_matches_the_cpu_reference_within_the_measured_float_spread() {
     let g = gpu();
     let (spread, _) = cpu_spread_code_units();
     let tolerance = 0.5 + spread;
-    eprintln!("tolerance {tolerance:.4} code units = half an 8 bit step (output rounding) + measured f32 vs f64 spread {spread:.4}");
+    eprintln!(
+        "tolerance {tolerance:.4} code units = half an 8 bit step (output rounding) + measured f32 vs f64 spread {spread:.4}"
+    );
     let f = ramp_frame(&chroma_set());
     for p in all_params() {
         let gpu_px = render_gpu(&g, &f, &p);
@@ -515,7 +530,9 @@ fn real_hdr10_and_hlg_clips_match_the_cpu_reference_on_the_gpu() {
             sum / n
         );
         let tolerance = 0.5 + spread;
-        eprintln!("{name} tolerance {tolerance:.4} = half an 8 bit step + f32 vs f64 spread {spread:.4}");
+        eprintln!(
+            "{name} tolerance {tolerance:.4} = half an 8 bit step + f32 vs f64 spread {spread:.4}"
+        );
         assert!(worst <= tolerance, "{name}: worst {worst} > {tolerance}");
     }
 }
@@ -529,7 +546,9 @@ fn tone_mapped_hdr_is_not_washed_out_and_matches_golden() {
     let before = naive_rgba(&f);
     let (b_mean, a_mean) = (mean_luma(&before), mean_luma(&after));
     let (b_sd, a_sd) = (contrast_spread(&before), contrast_spread(&after));
-    eprintln!("mean luma before {b_mean:.1} after {a_mean:.1}, contrast before {b_sd:.1} after {a_sd:.1}");
+    eprintln!(
+        "mean luma before {b_mean:.1} after {a_mean:.1}, contrast before {b_sd:.1} after {a_sd:.1}"
+    );
     assert!(a_sd > b_sd * 1.5, "tone mapping must restore contrast");
     let path = golden_dir().join("hdr10_tonemapped_320x180.png");
     if std::env::var("GLASS_BENCH_BLESS").is_ok() || !path.exists() {

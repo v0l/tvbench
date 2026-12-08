@@ -2,15 +2,27 @@
 pub mod discovery;
 #[cfg(feature = "dlna")]
 pub mod dlna;
-#[cfg(any(feature = "jellyfin", feature = "radio", feature = "dlna"))]
+#[cfg(any(
+    feature = "jellyfin",
+    feature = "radio",
+    feature = "dlna",
+    feature = "iptv"
+))]
 mod http;
+#[cfg(feature = "iptv")]
+pub mod iptv;
 #[cfg(feature = "jellyfin")]
 pub mod jellyfin;
 #[cfg(feature = "jellyfin")]
 pub mod jellyfin_setup;
 #[cfg(feature = "local-folder")]
 pub mod local_folder;
-#[cfg(any(feature = "local-folder", feature = "radio", feature = "dlna"))]
+#[cfg(any(
+    feature = "local-folder",
+    feature = "radio",
+    feature = "dlna",
+    feature = "iptv"
+))]
 mod paging;
 #[cfg(feature = "radio")]
 pub mod radio;
@@ -84,6 +96,11 @@ pub fn register_all(r: &mut Registry) {
             "containers",
             Some(Arc::new(specs::find_dlna)),
         );
+    }
+    #[cfg(feature = "iptv")]
+    {
+        iptv::register(r);
+        generic(r, specs::iptv_spec(), "channels", None);
     }
     #[cfg(all(feature = "remote", unix))]
     {

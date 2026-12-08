@@ -3,3 +3,4 @@ target/
 /out/
 /docs/screens/
 /.cargo/config.toml
+__pycache__/

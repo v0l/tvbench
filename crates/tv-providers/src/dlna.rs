@@ -658,6 +658,7 @@ impl Playable for Dlna {
                 chapters: Vec::new(),
                 resume_secs: 0,
                 colour: None,
+                live: false,
             })
             .collect();
         if streams.is_empty() {
