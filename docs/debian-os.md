@@ -95,7 +95,7 @@ The image carries `linux-image-rpi-2712` 6.18.65. Its modules include `vc4`, `v3
 
 ## Updates and recovery
 
-Updates are apt. `unattended-upgrades` is installed for security updates and nothing upgrades on its own beyond that. A bad upgrade is undone over ssh with `apt install package=oldversion`. Old packages stay in `/var/cache/apt/archives` until `apt clean`. There is no pre upgrade snapshot in this image. The Settings Updates screen with a narrow root helper is not built yet.
+Updates are apt. `unattended-upgrades` is installed for security updates and nothing upgrades on its own beyond that. A bad upgrade is undone over ssh with `apt install package=oldversion`. Old packages stay in `/var/cache/apt/archives` until `apt clean`. There is no pre upgrade snapshot in this image. The Settings Updates rows and the root helper are described in [updates.md](updates.md).
 
 ## App repository
 
