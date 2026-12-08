@@ -148,6 +148,39 @@ fn a_cable_that_arrives_late_still_reaches_the_grid() {
 }
 
 #[test]
+fn the_server_address_is_typed_by_arrow_keys_on_the_first_boot_keyboard() {
+    use tv_core::sources::editor::Row;
+    let dir = temp("address");
+    let mut app = app_with(Arc::new(FakeNetwork::wired()), FakeBackend::new(), &dir);
+    wait(&mut app, "grid", on_grid);
+    app.press(Key::Right);
+    app.press(Key::Select);
+    for _ in 0..10 {
+        let ed = app.setup_editor().unwrap();
+        if ed.rows()[ed.selected()].row == Row::Field("url") {
+            break;
+        }
+        app.press(Key::Down);
+    }
+    app.press(Key::Select);
+    for k in [
+        Key::Down,
+        Key::Right,
+        Key::Right,
+        Key::Select,
+        Key::Up,
+        Key::Select,
+        Key::Up,
+        Key::Select,
+    ] {
+        app.press(k);
+    }
+    let kb = app.setup_editor().unwrap().keyboard().unwrap();
+    assert_eq!(kb.text(), "de3");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn remote_keys_alone_drive_the_user_and_password_path() {
     let dir = temp("keys");
     let jelly = FakeBackend {

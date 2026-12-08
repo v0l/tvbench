@@ -120,6 +120,25 @@ impl App {
         }
     }
 
+    pub fn slot_rect(&self, row: usize, col: usize) -> Option<tv_core::geom::Rect> {
+        if let Some(s) = &self.setup {
+            s.hits().rect_of(row, col)
+        } else if let Some(s) = &self.sources {
+            s.hits().rect_of(row, col)
+        } else {
+            self.active_ref().hits().rect_of(row, col)
+        }
+    }
+
+    pub fn osk_focus(&self) -> Option<(usize, usize)> {
+        let kb = if let Some(s) = &self.setup {
+            s.setup.keyboard()
+        } else {
+            self.sources.as_ref().and_then(|s| s.editor.keyboard())
+        }?;
+        Some(kb.focus())
+    }
+
     pub fn slot_center(&self, row: usize, col: usize) -> Option<Point> {
         let r = if let Some(s) = &self.setup {
             s.hits().rect_of(row, col)

@@ -1,0 +1,203 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use tv_app::app::App;
+use tv_app::setup_boot;
+use tv_app::stage::Stage;
+use tv_core::focus::Key;
+use tv_core::geom::Rect;
+use tv_core::registry::MemoryCredentials;
+use tv_core::setup::fakes::{FakeBackend, FakeNetwork, fake_connectors, fake_specs};
+use tv_core::setup::keyboard::{ACTION_CELLS, ACTION_ROW, COLS, ROWS};
+use tv_core::sources::Book;
+use tv_core::sources::editor::{Row, Stage as EditorStage};
+use tv_render::Gpu;
+
+const SIZES: [(f32, f32); 8] = [
+    (1280.0, 720.0),
+    (1366.0, 768.0),
+    (1920.0, 1080.0),
+    (2560.0, 1440.0),
+    (3840.0, 2160.0),
+    (5120.0, 1440.0),
+    (1080.0, 1920.0),
+    (1280.0, 800.0),
+];
+
+fn stage() -> Stage {
+    Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap()
+}
+
+fn temp(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("tvb-kbl-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn paint(app: &mut App, st: &mut Stage, w: f32, h: f32) {
+    for _ in 0..3 {
+        app.settle(0.3);
+        st.begin_frame(1.0 / 60.0);
+        app.paint(st, w, h);
+    }
+}
+
+fn cells_in(row: usize) -> usize {
+    if row == ACTION_ROW {
+        ACTION_CELLS.len()
+    } else {
+        COLS
+    }
+}
+
+fn gap(r: &Rect, x: f32) -> f32 {
+    if x < r.x {
+        r.x - x
+    } else if x > r.x + r.w {
+        x - r.x - r.w
+    } else {
+        0.0
+    }
+}
+
+fn reach(app: &mut App, row: usize, col: usize) {
+    for _ in 0..ROWS.len() + 1 {
+        app.press(Key::Up);
+    }
+    for _ in 0..COLS {
+        app.press(Key::Left);
+    }
+    for _ in 0..col {
+        app.press(Key::Right);
+    }
+    for _ in 0..row {
+        app.press(Key::Down);
+    }
+}
+
+fn check_every_down_move(what: &str, app: &mut App, st: &mut Stage, w: f32, h: f32) {
+    paint(app, st, w, h);
+    for row in 0..ACTION_ROW {
+        let below = row + 1;
+        let drawn: Vec<Rect> = (0..cells_in(below))
+            .map(|c| app.slot_rect(below, c).expect("drawn key"))
+            .collect();
+        for col in 0..cells_in(row) {
+            reach(app, row, col);
+            assert_eq!(app.osk_focus(), Some((row, col)), "{what} {w}x{h}");
+            let from = app.slot_rect(row, col).unwrap();
+            let x = from.x + from.w / 2.0;
+            let want = (0..drawn.len())
+                .min_by(|a, b| gap(&drawn[*a], x).partial_cmp(&gap(&drawn[*b], x)).unwrap())
+                .unwrap();
+            app.press(Key::Down);
+            assert_eq!(
+                app.osk_focus(),
+                Some((below, want)),
+                "{what} {w}x{h}: down from row {row} col {col}"
+            );
+            let landed = app.slot_rect(below, want).unwrap();
+            assert!(
+                gap(&landed, x) <= 0.5 * (landed.w + 12.0),
+                "{what} {w}x{h}: row {row} col {col} lands away from its x"
+            );
+        }
+    }
+}
+
+fn setup_app(dir: &std::path::Path) -> App {
+    let conns = fake_connectors(
+        Arc::new(FakeBackend::new()),
+        Arc::new(FakeBackend::new()),
+        Arc::new(FakeBackend::new()),
+    );
+    let runner = setup_boot::runner(
+        Arc::new(FakeNetwork::wired()),
+        conns.clone(),
+        dir.to_path_buf(),
+    );
+    let factory = setup_boot::factory(fake_specs(), conns, dir.to_path_buf());
+    let mut app = App::new();
+    app.begin_setup(runner, factory);
+    let t = std::time::Instant::now();
+    while !matches!(app.setup_screen(), Some(tv_core::setup::Screen::Sources))
+        && t.elapsed() < std::time::Duration::from_secs(20)
+    {
+        app.step(1.0 / 60.0);
+        std::thread::sleep(std::time::Duration::from_millis(3));
+    }
+    app
+}
+
+#[test]
+fn the_setup_keyboard_focus_follows_the_keys_it_draws_at_every_size() {
+    let mut st = stage();
+    for (w, h) in SIZES {
+        let dir = temp("setup");
+        let mut app = setup_app(&dir);
+        for k in [Key::Right, Key::Right, Key::Select, Key::Select] {
+            app.press(k);
+            app.settle(0.3);
+        }
+        assert!(app.osk_focus().is_some(), "keyboard not open");
+        check_every_down_move("setup keyboard", &mut app, &mut st, w, h);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[test]
+fn the_sources_form_keyboard_focus_follows_the_keys_it_draws_at_every_size() {
+    let mut st = stage();
+    for (w, h) in SIZES {
+        let dir = temp("sources");
+        let mut a = App::stress();
+        a.book = Book::on_disk(dir.clone(), Arc::new(MemoryCredentials::default()));
+        a.wait_loaded();
+        a.open_tab(5);
+        a.settle(0.3);
+        let add_row = a.settings_provider_rows() - 1;
+        for _ in 0..100 {
+            let now = a.focused().unwrap().0;
+            if now == add_row {
+                break;
+            }
+            a.press(if now < add_row { Key::Down } else { Key::Up });
+        }
+        a.press(Key::Select);
+        let at = a
+            .sources_editor()
+            .unwrap()
+            .types()
+            .iter()
+            .position(|t| t.kind == "jellyfin")
+            .unwrap();
+        for _ in 0..at {
+            a.press(Key::Right);
+        }
+        a.press(Key::Select);
+        for _ in 0..60 {
+            let ed = a.sources_editor().unwrap();
+            let want = ed
+                .rows()
+                .iter()
+                .position(|r| r.row == Row::Field("url"))
+                .unwrap();
+            if ed.selected() == want {
+                break;
+            }
+            a.press(if want > ed.selected() {
+                Key::Down
+            } else {
+                Key::Up
+            });
+        }
+        a.press(Key::Select);
+        assert!(matches!(
+            a.sources_stage(),
+            Some(EditorStage::Keyboard { .. })
+        ));
+        check_every_down_move("sources keyboard", &mut a, &mut st, w, h);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
