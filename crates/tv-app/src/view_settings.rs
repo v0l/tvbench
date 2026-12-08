@@ -647,7 +647,7 @@ impl SettingsView {
             }
         }
         let add_y = 290.0 + n as f32 * 130.0;
-        {
+        if add_y >= top_cut {
             let panel = Rect::new(px, add_y, pw, 86.0);
             ui::glass(p, panel, 30.0, 0.25);
             let f = self.anim.amt(n, 0).clamp(0.0, 1.0);

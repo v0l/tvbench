@@ -96,7 +96,7 @@ fn the_position_readout_starts_at_the_requested_offset_for_an_hls_stream_with_an
     }
     let stop = Arc::new(AtomicBool::new(false));
     let port = serve(dir.clone(), Arc::clone(&stop));
-    lumina_video_core::linux_video::set_audio_sink(Some("fakesink"));
+    tv_app::audio_sink::use_fake();
     let mut player = LuminaPlayer::new(Arc::new(gpu), SCENE_FORMAT);
     player
         .start(&format!("http://127.0.0.1:{port}/index.m3u8"), 0)

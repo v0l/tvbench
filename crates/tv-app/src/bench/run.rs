@@ -309,7 +309,7 @@ pub fn run_headless(
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     if scenario.needs_item {
         #[cfg(target_os = "linux")]
-        lumina_video_core::linux_video::set_audio_sink(Some("fakesink"));
+        crate::audio_sink::use_fake();
         let gpu = stage.r.gpu.clone();
         app.use_lumina(gpu, stage);
     }

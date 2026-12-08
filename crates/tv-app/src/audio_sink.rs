@@ -25,6 +25,16 @@ impl Default for SinkChoice {
 }
 
 static CHOICE: Mutex<Option<SinkChoice>> = Mutex::new(None);
+static FAKE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn use_fake() {
+    FAKE.store(true, std::sync::atomic::Ordering::SeqCst);
+    lumina_video_core::linux_video::set_audio_sink(Some("fakesink"));
+}
+
+pub fn is_fake() -> bool {
+    FAKE.load(std::sync::atomic::Ordering::SeqCst)
+}
 static LIVE: Mutex<Option<glib::WeakRef<gst::Element>>> = Mutex::new(None);
 
 pub fn choice() -> SinkChoice {
@@ -39,7 +49,11 @@ fn offset_ns(delay_ms: i32) -> i64 {
     delay_ms as i64 * 1_000_000
 }
 
-pub fn install(choice: SinkChoice) -> bool {
+pub fn install(mut choice: SinkChoice) -> bool {
+    if is_fake() {
+        choice.factory = "fakesink".into();
+        choice.device = None;
+    }
     if gst::init().is_err() {
         return false;
     }
