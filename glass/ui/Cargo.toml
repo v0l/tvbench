@@ -1,0 +1,21 @@
+[package]
+name = "glass_bench_ui"
+description = "Themeable glass components for glass_bench: panel, pill focus, tabs, button, message, skeleton, toast"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version = "1.85"
+repository = "https://github.com/v0l/glass_bench"
+keywords = ["ui", "theme", "glass", "tv", "wgpu"]
+categories = ["gui"]
+
+[lints]
+workspace = true
+
+[dependencies]
+glass_bench_core = { path = "../core" }
+glass_bench_render = { path = "../render" }
+
+[dev-dependencies]
+glass_bench_render = { path = "../render", features = ["bundled-fonts", "kit"] }

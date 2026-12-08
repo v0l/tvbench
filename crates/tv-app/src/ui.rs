@@ -1,10 +1,9 @@
-use std::collections::HashMap;
-
-use tv_core::focus::{Focus, FocusGrid};
-use tv_core::geom::{Color, Rect};
-use tv_core::media::{MediaItem, MediaKind};
-use tv_core::motion::{self, Crossfade, Spring, curve, spring_cfg, time};
+use glass_bench_core::focus::{Focus, FocusGrid};
+use glass_bench_core::geom::{Color, Rect};
+use glass_bench_core::motion::{self, Crossfade};
 use glass_bench_render::{Painter, TextAlign, TextStyle};
+use glass_bench_ui::{Skin, Theme};
+use tv_core::media::{MediaItem, MediaKind};
 
 use crate::art;
 use crate::layout::Layout;
@@ -26,30 +25,6 @@ pub fn pointer_mode() -> bool {
     POINTER_MODE.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-pub fn hover_split(f: f32) -> (f32, f32) {
-    if pointer_mode() {
-        (0.0, f.clamp(0.0, 1.0))
-    } else {
-        (f, 0.0)
-    }
-}
-
-pub fn pill_focus(p: &mut Painter, rect: Rect, radius: f32, f: f32, rest: f32, glow: f32) -> f32 {
-    let f = f.clamp(0.0, 1.0);
-    if pointer_mode() {
-        p.fill(rect, radius, paper(rest + (0.2 - rest).max(0.0) * f));
-        if f > 0.02 {
-            p.ring(rect.inflate(1.0), radius + 1.0, 3.0, paper(0.92 * f));
-        }
-        return 0.0;
-    }
-    if f > 0.02 && glow > 0.0 {
-        p.glow(rect, radius, glow, paper(0.3 * f));
-    }
-    p.fill(rect, radius, paper(rest + (0.96 - rest) * f));
-    f
-}
-
 pub fn set_high_contrast(on: bool) {
     HIGH_CONTRAST.store(on, std::sync::atomic::Ordering::Relaxed);
 }
@@ -58,12 +33,20 @@ pub fn high_contrast() -> bool {
     HIGH_CONTRAST.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+pub fn skin() -> Skin {
+    Skin::new(Theme::cinema().with_high_contrast(high_contrast())).with_pointer(pointer_mode())
+}
+
+pub fn hover_split(f: f32) -> (f32, f32) {
+    skin().hover_split(f)
+}
+
+pub fn pill_focus(p: &mut Painter, rect: Rect, radius: f32, f: f32, rest: f32, glow: f32) -> f32 {
+    glass_bench_ui::pill_focus(p, &skin(), rect, radius, f, rest, glow)
+}
+
 pub fn txt(a: f32) -> Color {
-    if high_contrast() {
-        paper((0.55 + a * 0.45).min(1.0))
-    } else {
-        paper(a)
-    }
+    skin().txt(a)
 }
 
 pub fn paper(a: f32) -> Color {
@@ -71,9 +54,19 @@ pub fn paper(a: f32) -> Color {
 }
 
 #[derive(Default)]
-pub struct FocusAnim {
-    springs: HashMap<(usize, usize), Spring>,
-    shine: HashMap<(usize, usize), f32>,
+pub struct FocusAnim(glass_bench_ui::FocusAnim);
+
+impl std::ops::Deref for FocusAnim {
+    type Target = glass_bench_ui::FocusAnim;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for FocusAnim {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
 }
 
 impl FocusAnim {
@@ -82,55 +75,11 @@ impl FocusAnim {
     }
 
     pub fn sync(&mut self, grid: &FocusGrid, snap: bool) {
-        let f = grid.focus();
-        for r in 0..grid.row_count() {
-            for c in 0..grid.rows()[r].len {
-                let on = r == f.row && c == f.col;
-                let s = self
-                    .springs
-                    .entry((r, c))
-                    .or_insert_with(|| Spring::new(0.0, spring_cfg::FOCUS_SCALE));
-                s.set_target(if on { 1.0 } else { 0.0 });
-                if snap {
-                    s.snap(if on { 1.0 } else { 0.0 });
-                }
-            }
-        }
+        self.0.sync(grid, snap);
     }
 
     pub fn moved_to(&mut self, f: Focus) {
-        self.shine.insert((f.row, f.col), 0.0);
-    }
-
-    pub fn step(&mut self, dt: f32, reduced: bool) {
-        for s in self.springs.values_mut() {
-            if reduced {
-                let tgt = s.target;
-                s.snap(tgt);
-            } else {
-                s.step(dt);
-            }
-        }
-        for v in self.shine.values_mut() {
-            *v += dt;
-        }
-        self.shine.retain(|_, v| *v < time::SHINE + 0.5);
-    }
-
-    pub fn amt(&self, r: usize, c: usize) -> f32 {
-        self.springs.get(&(r, c)).map(|s| s.value).unwrap_or(0.0)
-    }
-
-    pub fn shine_at(&self, r: usize, c: usize, reduced: bool) -> Option<f32> {
-        if reduced {
-            return None;
-        }
-        let e = *self.shine.get(&(r, c))?;
-        let d = time::SHINE;
-        if e < 0.12 || e > d + 0.12 {
-            return None;
-        }
-        Some(curve::SCREEN.at(((e - 0.12) / d).clamp(0.0, 1.0)))
+        self.0.moved_to(f);
     }
 
     pub fn look(&self, r: usize, c: usize, reduced: bool, drift: (f32, f32)) -> CardLook {
@@ -227,52 +176,19 @@ pub fn drift_for(t: f32, reduced: bool) -> (f32, f32) {
 }
 
 pub fn glass(p: &mut Painter, rect: Rect, radius: f32, dark: f32) {
-    if high_contrast() {
-        p.fill(rect, radius, INK.alpha(0.96));
-        p.ring(rect, radius, 2.5, paper(0.7));
-        return;
-    }
-    p.blurred_backdrop(rect, radius, 1.0);
-    p.fill(rect, radius, INK.alpha(dark));
-    p.fill(rect, radius, paper(0.055));
-    p.ring(rect, radius, 1.5, paper(0.16));
+    glass_bench_ui::glass(p, &skin(), rect, radius, dark);
 }
 
 pub fn panel_colors() -> (Color, Color) {
-    if high_contrast() {
-        (INK.alpha(0.96), paper(0.95))
-    } else {
-        (INK.alpha(0.5), paper(0.75))
-    }
+    glass_bench_ui::panel_colors(&skin())
 }
 
 pub fn contrast_ratio(a: Color, b: Color) -> f32 {
-    fn lin(c: f32) -> f32 {
-        if c <= 0.03928 {
-            c / 12.92
-        } else {
-            ((c + 0.055) / 1.055).powf(2.4)
-        }
-    }
-    fn lum(c: Color) -> f32 {
-        0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
-    }
-    let (la, lb) = (lum(a), lum(b));
-    let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
-    (hi + 0.05) / (lo + 0.05)
+    glass_bench_ui::contrast_ratio(a, b)
 }
 
 pub fn blur_ramp(p: &mut Painter, rect: Rect, bands: usize) {
-    let bh = rect.h / bands as f32;
-    for i in 0..bands {
-        let t = (i + 1) as f32 / bands as f32;
-        let a = t * t * (3.0 - 2.0 * t);
-        p.blurred_backdrop(
-            Rect::new(rect.x, rect.y + bh * i as f32, rect.w, bh + 0.5),
-            0.0,
-            a,
-        );
-    }
+    glass_bench_ui::blur_ramp(p, rect, bands);
 }
 
 pub fn tab_bar(
@@ -284,65 +200,17 @@ pub fn tab_bar(
     y: f32,
     selected: usize,
 ) -> Vec<Rect> {
-    let pill_h = 80.0;
-    let mut cx = x;
-    let mut rects = Vec::new();
-    for (i, name) in TABS.iter().enumerate() {
-        let style = TextStyle::new(30.0, 700, crate::ui::txt(0.86));
-        let tw = st.r.measure_text(name, &style).width;
-        let w = tw + 64.0;
-        let rect = Rect::new(cx, y, w, pill_h);
-        rects.push(rect);
-        let f = focus_row
-            .map(|r| anim.amt(r, i))
-            .unwrap_or(0.0)
-            .clamp(0.0, 1.0);
-        let ty = rect.y + (pill_h - 30.0 * 1.25) * 0.5;
-        if f > 0.02 && pointer_mode() {
-            p.fill(
-                rect,
-                pill_h * 0.5,
-                paper(0.2 * f + 0.14 * (i == selected) as u8 as f32),
-            );
-            p.ring(rect, pill_h * 0.5, 3.0, paper(0.92 * f));
-            p.text(
-                rect.x + 32.0,
-                ty,
-                name,
-                TextStyle::new(30.0, 700, crate::ui::txt(1.0)).width(tw + 4.0),
-            );
-            cx += w + 12.0;
-            continue;
-        }
-        if f > 0.02 {
-            p.push_scale_about(rect.x + w * 0.5, rect.y + pill_h * 0.5, 1.0 + 0.08 * f);
-            p.glow(rect, pill_h * 0.5, 36.0, paper(0.30 * f));
-            p.fill(rect, pill_h * 0.5, paper(0.96 * f));
-            p.text(
-                rect.x + 32.0,
-                ty,
-                name,
-                TextStyle::new(30.0, 700, INK.alpha(f)).width(tw + 4.0),
-            );
-            p.pop_transform();
-        }
-        let a = 1.0 - f;
-        if a > 0.02 {
-            let sel = i == selected;
-            if sel {
-                p.fill(rect, pill_h * 0.5, paper(0.14 * a));
-            }
-            let c = paper((if sel { 0.98_f32 } else { 0.7 }) * a);
-            p.text(
-                rect.x + 32.0,
-                ty,
-                name,
-                TextStyle::new(30.0, if sel { 700 } else { 500 }, c).width(tw + 4.0),
-            );
-        }
-        cx += w + 12.0;
-    }
-    rects
+    glass_bench_ui::tab_bar(
+        &mut st.r,
+        p,
+        &skin(),
+        &TABS,
+        &anim.0,
+        focus_row,
+        x,
+        y,
+        selected,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -357,73 +225,18 @@ pub fn button(
     primary: bool,
     accent: Color,
 ) -> f32 {
-    let style = TextStyle::new(32.0, 700, INK);
-    let tw = st.r.measure_text(label, &style).width;
-    let w = tw + 96.0;
-    let hgt = 88.0;
-    let rect = Rect::new(x, y, w, hgt);
-    let f = focus.clamp(0.0, 1.2);
-    p.push_scale_about(x + w * 0.5, y + hgt * 0.5, 1.0 + 0.07 * f);
-    if f > 0.02 {
-        p.glow(rect, hgt * 0.5, 50.0, accent.alpha(0.55 * f.min(1.0)));
-        p.shadow(
-            rect,
-            hgt * 0.5,
-            40.0,
-            Color::BLACK.alpha(0.45 * f.min(1.0)),
-            0.0,
-            10.0,
-        );
-    }
-    let hc = high_contrast();
-    let hover = pointer_mode() && f > 0.02;
-    let hover_ring = f.min(1.0);
-    let f = if hover { 0.0 } else { f };
-    if primary || f > 0.02 {
-        p.fill(
-            rect,
-            hgt * 0.5,
-            if primary { paper(0.16) } else { paper(0.0) },
-        );
-        p.fill(rect, hgt * 0.5, paper(0.96).fade(f.min(1.0)));
-    } else if hc {
-        p.fill(rect, hgt * 0.5, INK.alpha(0.96));
-    } else {
-        p.fill(rect, hgt * 0.5, paper(0.12));
-    }
-    if !primary {
-        let ring_a = if hc { 0.8 } else { 0.2 };
-        let ring_w = if hc { 2.5 } else { 1.5 };
-        p.ring(rect, hgt * 0.5, ring_w, paper(ring_a * (1.0 - f.min(1.0))));
-    }
-    if hc && f > 0.02 {
-        p.ring(
-            rect.inflate(6.0),
-            hgt * 0.5 + 6.0,
-            5.0,
-            Color::WHITE.alpha(f.min(1.0)),
-        );
-    }
-    if hover {
-        p.ring(
-            rect.inflate(3.0),
-            hgt * 0.5 + 3.0,
-            4.0,
-            paper(0.95 * hover_ring),
-        );
-    }
-    let c = paper(0.95).mix(INK, f.min(1.0));
-    p.text(
-        x + 48.0,
-        y + (hgt - 32.0 * 1.25) * 0.5,
+    glass_bench_ui::button(
+        &mut st.r,
+        p,
+        &skin(),
         label,
-        TextStyle::new(32.0, 700, c).width(tw + 4.0),
-    );
-    if let Some(s) = shine {
-        p.shine(rect, hgt * 0.5, s, paper(0.35));
-    }
-    p.pop_transform();
-    w
+        x,
+        y,
+        focus,
+        shine,
+        primary,
+        accent,
+    )
 }
 
 pub fn clock(p: &mut Painter, text: &str, lay: &Layout) {
@@ -445,22 +258,11 @@ pub const PILL_H: f32 = 44.0;
 pub const PILL_GAP: f32 = 12.0;
 
 pub fn pill_width(st: &mut Stage, text: &str, size: f32) -> f32 {
-    let style = TextStyle::new(size, 700, PAPER).width(2000.0).lines(1);
-    st.r.measure_text(text, &style).width.ceil() + size * 1.1
+    glass_bench_ui::pill_width(&mut st.r, &skin(), text, size)
 }
 
 pub fn pill_colors(solid: bool) -> (Color, Color, Color) {
-    if high_contrast() {
-        if solid {
-            (paper(1.0), paper(1.0), INK)
-        } else {
-            (INK.alpha(0.96), paper(0.9), Color::WHITE)
-        }
-    } else if solid {
-        (paper(0.92), paper(0.0), INK)
-    } else {
-        (INK.alpha(0.8), paper(0.42), paper(0.96))
-    }
+    glass_bench_ui::pill_colors(&skin(), solid)
 }
 
 pub fn pill(
@@ -472,22 +274,7 @@ pub fn pill(
     text: &str,
     solid: bool,
 ) -> f32 {
-    let size = (h * 0.55).round();
-    let w = pill_width(st, text, size);
-    let rect = Rect::new(x, y, w, h);
-    let (fill, ring, ink) = pill_colors(solid);
-    p.fill(rect, h * 0.5, fill);
-    if ring.a > 0.0 {
-        p.ring(rect, h * 0.5, if high_contrast() { 2.5 } else { 1.5 }, ring);
-    }
-    let style = TextStyle::new(size, 700, ink).width(w);
-    p.text(
-        x + size * 0.55,
-        y + (h - size * 1.25) * 0.5,
-        text,
-        style.width(w - size * 0.55),
-    );
-    w
+    glass_bench_ui::pill(&mut st.r, p, &skin(), x, y, h, text, solid)
 }
 
 fn badge_row(
@@ -645,51 +432,16 @@ pub fn message_fit(
     title: &str,
     hint: &str,
 ) {
-    let w = max_w.clamp(240.0, 1400.0);
-    let title_style = TextStyle::new(34.0, 700, crate::ui::txt(0.9))
-        .width(w)
-        .lines(2);
-    let h = st.r.measure_text(title, &title_style).height;
-    p.text(x, y, title, title_style);
-    p.text(
-        x,
-        y + h + 14.0,
-        hint,
-        TextStyle::new(28.0, 400, crate::ui::txt(0.62))
-            .width(w)
-            .lines(2),
-    );
+    glass_bench_ui::message_fit(&mut st.r, p, &skin(), x, y, max_w, title, hint);
 }
 
 pub fn message(p: &mut Painter, x: f32, y: f32, title: &str, hint: &str) {
-    p.text(
-        x,
-        y,
-        title,
-        TextStyle::new(34.0, 700, crate::ui::txt(0.9))
-            .width(1400.0)
-            .lines(2),
-    );
-    p.text(
-        x,
-        y + 56.0,
-        hint,
-        TextStyle::new(28.0, 400, crate::ui::txt(0.62))
-            .width(1400.0)
-            .lines(2),
-    );
+    glass_bench_ui::message(p, &skin(), x, y, title, hint);
 }
 
 #[allow(clippy::too_many_arguments)]
 pub fn skeleton_row(p: &mut Painter, x: f32, y: f32, w: f32, h: f32, pitch: f32, n: usize, t: f32) {
-    for i in 0..n {
-        let rect = Rect::new(x + i as f32 * pitch, y, w, h);
-        p.fill(rect, 20.0, paper(0.07));
-        let sweep = ((t * 0.8 - i as f32 * 0.12).rem_euclid(2.0)) / 2.0;
-        p.push_clip(rect);
-        p.shine(rect, 20.0, sweep, paper(0.10));
-        p.pop_clip();
-    }
+    glass_bench_ui::skeleton_row(p, &skin(), x, y, w, h, pitch, n, t);
 }
 
 pub fn corner_pills(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rect) {
