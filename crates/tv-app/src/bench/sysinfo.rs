@@ -52,6 +52,9 @@ impl Roots {
     }
 }
 
+type TicksByPid = HashMap<(u32, u32), (String, u64)>;
+type TicksByTid = HashMap<u32, (String, u64)>;
+
 struct Prev {
     t: f64,
     cores: Vec<(u64, u64)>,
@@ -272,7 +275,7 @@ impl SysReader {
         &self,
         t: f64,
         dt: f64,
-    ) -> (Vec<(String, f32)>, HashMap<(u32, u32), (String, u64)>) {
+    ) -> (Vec<(String, f32)>, TicksByPid) {
         let mut now = HashMap::new();
         if let Ok(rd) = std::fs::read_dir(&self.roots.proc) {
             for e in rd.filter_map(|e| e.ok()) {
@@ -307,7 +310,7 @@ impl SysReader {
         (tops, now)
     }
 
-    fn threads(&self, dt: f64) -> (Vec<(String, f32)>, HashMap<u32, (String, u64)>) {
+    fn threads(&self, dt: f64) -> (Vec<(String, f32)>, TicksByTid) {
         let mut now = HashMap::new();
         let dir = self.roots.proc.join(self.pid.to_string()).join("task");
         if let Ok(rd) = std::fs::read_dir(dir) {
