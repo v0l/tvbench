@@ -4,7 +4,9 @@ use std::process::ExitCode;
 use tv_app::bench::{html, model, report};
 
 fn usage() -> ExitCode {
-    eprintln!("usage: tvbench-bench report FILE [FILE2]\n       tvbench-bench html FILE [OUT.html]");
+    eprintln!(
+        "usage: tvbench-bench report FILE [FILE2]\n       tvbench-bench html FILE [OUT.html]"
+    );
     ExitCode::from(2)
 }
 

@@ -161,7 +161,12 @@ impl Recorder {
         let summary = if frames.is_empty() {
             None
         } else {
-            Some(summary::summarise(&meta, &frames, &self.markers, &self.samples))
+            Some(summary::summarise(
+                &meta,
+                &frames,
+                &self.markers,
+                &self.samples,
+            ))
         };
         RunFile {
             sources: sources_note(&self.samples),
@@ -263,23 +268,36 @@ mod tests {
         for _ in 0..10 {
             r.frame(fr(3.0));
         }
-        r.sample(Sample { t: 1.0, ..Sample::default() });
+        r.sample(Sample {
+            t: 1.0,
+            ..Sample::default()
+        });
         let json = r.json_path().to_path_buf();
         let run = r.finish().unwrap();
         assert!(run.complete);
         let (back, frames) = model::load(&json).unwrap();
         assert!(back.complete);
         assert_eq!(frames.len(), 20);
-        assert_eq!(frames.iter().map(|f| f.i).collect::<Vec<_>>(), (0..20).collect::<Vec<_>>());
+        assert_eq!(
+            frames.iter().map(|f| f.i).collect::<Vec<_>>(),
+            (0..20).collect::<Vec<_>>()
+        );
         assert_eq!(back.samples.len(), 1);
         assert_eq!(back.meta.version, FORMAT_VERSION);
-        assert!(json.file_name().unwrap().to_string_lossy().starts_with("bench-2000"));
+        assert!(
+            json.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("bench-2000")
+        );
     }
 
     #[test]
     fn the_ring_bounds_memory_but_the_csv_keeps_every_frame() {
         let dir = tempfile::tempdir().unwrap();
-        let mut r = Recorder::new(dir.path(), meta(), 3000).unwrap().with_ring(5);
+        let mut r = Recorder::new(dir.path(), meta(), 3000)
+            .unwrap()
+            .with_ring(5);
         r.begin_step("a", 0.0);
         for _ in 0..4 {
             r.frame(fr(1.0));

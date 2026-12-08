@@ -16,6 +16,7 @@ Each file answers one question and describes what is true now. History is in git
 | [boot.md](boot.md) | see what runs at boot, measure it, and read the crash evidence |
 | [remote.md](remote.md) | use or secure the phone remote |
 | [privacy.md](privacy.md) | see what the box sends over the network |
+| [benchmark.md](benchmark.md) | run the benchmark on the box, pull the files and read or compare them |
 | [testing.md](testing.md) | run the tests, write a layout test, make screenshots |
 | [development.md](development.md) | get started on the code |
 | [glass-bench.md](glass-bench.md) | see how the UI system is split into the `glass/` crates, its Theme and features |

@@ -71,6 +71,10 @@ mod tests {
         assert_eq!(id.provider, SOURCE_ID);
         let ctx = tv_core::provider::Ctx::default();
         let stream = app.env.data.first_stream_blocking(&ctx, &id).unwrap();
-        assert!(stream.url.ends_with("Test Clip (2020).mp4"), "{}", stream.url);
+        assert!(
+            stream.url.ends_with("Test Clip (2020).mp4"),
+            "{}",
+            stream.url
+        );
     }
 }

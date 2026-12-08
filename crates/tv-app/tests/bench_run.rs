@@ -35,7 +35,15 @@ fn a_fake_run_on_lavapipe_writes_the_json_and_the_csv() {
     let mut stage = Stage::new().unwrap();
     let mut app = App::stress();
     app.wait_loaded();
-    let run = run_headless(&opts, app, &mut stage, (640, 360), out.path(), roots(out.path())).unwrap();
+    let run = run_headless(
+        &opts,
+        app,
+        &mut stage,
+        (640, 360),
+        out.path(),
+        roots(out.path()),
+    )
+    .unwrap();
     assert!(run.complete);
     assert!(run.frames_recorded > 5);
     assert_eq!(run.markers.len(), 3);
@@ -59,9 +67,16 @@ fn a_player_scenario_without_an_item_is_refused_before_any_frame() {
     };
     let mut stage = Stage::new().unwrap();
     let app = App::stress();
-    let err = run_headless(&opts, app, &mut stage, (320, 180), out.path(), roots(out.path()))
-        .err()
-        .unwrap();
+    let err = run_headless(
+        &opts,
+        app,
+        &mut stage,
+        (320, 180),
+        out.path(),
+        roots(out.path()),
+    )
+    .err()
+    .unwrap();
     assert!(err.contains("--bench-item"), "{err}");
 }
 

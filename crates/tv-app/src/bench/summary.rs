@@ -148,7 +148,10 @@ fn stats_for(name: &str, frames: &[&FrameRec], samples: &[&Sample], interval_ms:
 
     let cores = samples.iter().map(|s| s.cpu_pct.len()).max().unwrap_or(0);
     for c in 0..cores {
-        let vals: Vec<f32> = samples.iter().filter_map(|s| s.cpu_pct.get(c).copied()).collect();
+        let vals: Vec<f32> = samples
+            .iter()
+            .filter_map(|s| s.cpu_pct.get(c).copied())
+            .collect();
         st.cpu_mean.push(mean(vals.iter().copied()));
         st.cpu_max.push(vals.iter().copied().fold(0.0, f32::max));
     }
@@ -246,7 +249,10 @@ pub fn summarise(
         }
         let t0 = fs.first().map(|f| f.t).unwrap_or(0.0);
         let t1 = fs.last().map(|f| f.t).unwrap_or(0.0);
-        let ss: Vec<&Sample> = samples.iter().filter(|s| s.t >= t0 && s.t <= t1 + 1.0).collect();
+        let ss: Vec<&Sample> = samples
+            .iter()
+            .filter(|s| s.t >= t0 && s.t <= t1 + 1.0)
+            .collect();
         steps.push(stats_for(&m.name, &fs, &ss, meta.interval_ms));
     }
     Summary {
@@ -283,19 +289,34 @@ pub fn text(summary: &Summary, meta: &Meta) -> String {
         meta.interval_ms,
         meta.adapter,
         meta.backend,
-        if meta.software_renderer { ", SOFTWARE Vulkan" } else { "" }
+        if meta.software_renderer {
+            ", SOFTWARE Vulkan"
+        } else {
+            ""
+        }
     );
     for st in std::iter::once(&summary.overall).chain(summary.steps.iter()) {
         out += &format!(
             "{:<24} {:>6} frames  {:>6.1} fps  p50 {:>6.2}  p95 {:>6.2}  p99 {:>6.2}  max {:>7.2} ms  over {:>5.1}%\n",
-            st.name, st.frames, st.fps, st.p50_ms, st.p95_ms, st.p99_ms, st.max_ms, st.over_budget_pct
+            st.name,
+            st.frames,
+            st.fps,
+            st.p50_ms,
+            st.p95_ms,
+            st.p99_ms,
+            st.max_ms,
+            st.over_budget_pct
         );
     }
     let o = &summary.overall;
     if let Some(d) = &o.decoder {
         out += &format!(
             "\ndecoder {d} ({}), source {} at {:.2} fps, decoded {:.1} fps, dropped {:.1} percent\n",
-            if o.hardware == Some(true) { "hardware" } else { "software" },
+            if o.hardware == Some(true) {
+                "hardware"
+            } else {
+                "software"
+            },
             o.source.clone().unwrap_or_default(),
             o.src_fps.unwrap_or(0.0),
             o.decoded_fps.unwrap_or(0.0),
@@ -313,7 +334,12 @@ pub fn text(summary: &Summary, meta: &Meta) -> String {
         out += &format!("cpu mean/max percent  {}\n", cores.join("  "));
     }
     match o.max_temp_c {
-        Some(t) => out += &format!("highest temperature {t:.1} C, throttling {}\n", if o.throttled { "seen" } else { "not seen" }),
+        Some(t) => {
+            out += &format!(
+                "highest temperature {t:.1} C, throttling {}\n",
+                if o.throttled { "seen" } else { "not seen" }
+            )
+        }
         None => out += "temperature not available on this machine\n",
     }
     out += &format!("\n{}\n", o.sentence);
@@ -456,8 +482,16 @@ mod tests {
             ..Meta::default()
         };
         let markers = vec![
-            Marker { name: "a".into(), t: 0.0, frame: 0 },
-            Marker { name: "b".into(), t: 0.1, frame: 10 },
+            Marker {
+                name: "a".into(),
+                t: 0.0,
+                frame: 0,
+            },
+            Marker {
+                name: "b".into(),
+                t: 0.1,
+                frame: 10,
+            },
         ];
         let frames: Vec<FrameRec> = (0..20)
             .map(|i| FrameRec {
@@ -470,6 +504,10 @@ mod tests {
         assert_eq!(s.steps[0].over_budget_pct, 0.0);
         assert_eq!(s.steps[1].over_budget_pct, 100.0);
         let t = text(&s, &meta);
-        assert!(t.contains("menus") && t.contains("120.00 Hz") && t.contains("temperature not available"));
+        assert!(
+            t.contains("menus")
+                && t.contains("120.00 Hz")
+                && t.contains("temperature not available")
+        );
     }
 }

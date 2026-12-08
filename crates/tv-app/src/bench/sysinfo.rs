@@ -136,7 +136,10 @@ pub fn parse_drm_engine_ns(fdinfo: &str) -> Option<u64> {
         if let Some(rest) = line.strip_prefix("drm-engine-")
             && let Some((name, value)) = rest.split_once(':')
             && !name.contains("capacity")
-            && let Some(n) = value.split_whitespace().next().and_then(|n| n.parse::<u64>().ok())
+            && let Some(n) = value
+                .split_whitespace()
+                .next()
+                .and_then(|n| n.parse::<u64>().ok())
         {
             sum = Some(sum.unwrap_or(0) + n);
         }
@@ -182,7 +185,9 @@ impl SysReader {
             return out;
         }
         for i in 0..256 {
-            let p = self.cpu_dir().join(format!("cpu{i}/cpufreq/scaling_cur_freq"));
+            let p = self
+                .cpu_dir()
+                .join(format!("cpu{i}/cpufreq/scaling_cur_freq"));
             match read_num::<u64>(&p) {
                 Some(f) => out.push((format!("cpu{i}"), f)),
                 None if !self.cpu_dir().join(format!("cpu{i}")).exists() => break,
@@ -263,7 +268,11 @@ impl SysReader {
         None
     }
 
-    fn processes(&self, t: f64, dt: f64) -> (Vec<(String, f32)>, HashMap<(u32, u32), (String, u64)>) {
+    fn processes(
+        &self,
+        t: f64,
+        dt: f64,
+    ) -> (Vec<(String, f32)>, HashMap<(u32, u32), (String, u64)>) {
         let mut now = HashMap::new();
         if let Ok(rd) = std::fs::read_dir(&self.roots.proc) {
             for e in rd.filter_map(|e| e.ok()) {
@@ -398,18 +407,54 @@ impl SysReader {
 pub fn sources_note(samples: &[Sample]) -> Vec<(String, bool)> {
     let any = |f: &dyn Fn(&Sample) -> bool| samples.iter().any(f);
     vec![
-        ("per core CPU use from /proc/stat".into(), any(&|s| !s.cpu_pct.is_empty())),
-        ("load and runnable tasks from /proc/loadavg".into(), any(&|s| s.load1.is_some())),
-        ("memory available and swap from /proc/meminfo".into(), any(&|s| s.mem_available_kb.is_some())),
-        ("CPU frequency from cpufreq scaling_cur_freq".into(), any(&|s| !s.freq_khz.is_empty())),
-        ("SoC temperature from thermal_zone0".into(), any(&|s| s.temp_c.is_some())),
-        ("throttle flags from the firmware get_throttled file".into(), any(&|s| s.throttled.is_some())),
-        ("undervoltage from the rpi_volt hwmon in0_lcd_alarm".into(), any(&|s| s.undervoltage.is_some())),
-        ("GPU frequency from a devfreq v3d or gpu node".into(), any(&|s| s.gpu_hz.is_some())),
-        ("GPU busy from drm-engine in /proc/self/fdinfo".into(), any(&|s| s.gpu_busy_pct.is_some())),
-        ("connected DRM connector and its first mode from /sys/class/drm".into(), any(&|s| s.drm_mode.is_some())),
-        ("HDMI link from the hdmi state file".into(), any(&|s| s.link.is_some())),
-        ("top processes from /proc/PID/stat, names only".into(), any(&|s| !s.top_processes.is_empty())),
+        (
+            "per core CPU use from /proc/stat".into(),
+            any(&|s| !s.cpu_pct.is_empty()),
+        ),
+        (
+            "load and runnable tasks from /proc/loadavg".into(),
+            any(&|s| s.load1.is_some()),
+        ),
+        (
+            "memory available and swap from /proc/meminfo".into(),
+            any(&|s| s.mem_available_kb.is_some()),
+        ),
+        (
+            "CPU frequency from cpufreq scaling_cur_freq".into(),
+            any(&|s| !s.freq_khz.is_empty()),
+        ),
+        (
+            "SoC temperature from thermal_zone0".into(),
+            any(&|s| s.temp_c.is_some()),
+        ),
+        (
+            "throttle flags from the firmware get_throttled file".into(),
+            any(&|s| s.throttled.is_some()),
+        ),
+        (
+            "undervoltage from the rpi_volt hwmon in0_lcd_alarm".into(),
+            any(&|s| s.undervoltage.is_some()),
+        ),
+        (
+            "GPU frequency from a devfreq v3d or gpu node".into(),
+            any(&|s| s.gpu_hz.is_some()),
+        ),
+        (
+            "GPU busy from drm-engine in /proc/self/fdinfo".into(),
+            any(&|s| s.gpu_busy_pct.is_some()),
+        ),
+        (
+            "connected DRM connector and its first mode from /sys/class/drm".into(),
+            any(&|s| s.drm_mode.is_some()),
+        ),
+        (
+            "HDMI link from the hdmi state file".into(),
+            any(&|s| s.link.is_some()),
+        ),
+        (
+            "top processes from /proc/PID/stat, names only".into(),
+            any(&|s| !s.top_processes.is_empty()),
+        ),
     ]
 }
 
@@ -439,23 +484,58 @@ mod tests {
     fn pi_tree(dir: &Path, step: u64) {
         put(dir, "proc/stat", &stat(step));
         put(dir, "proc/loadavg", "3.50 2.00 1.00 4/200 999\n");
-        put(dir, "proc/meminfo", "MemTotal: 8000000 kB\nMemAvailable: 6000000 kB\nSwapTotal: 100 kB\nSwapFree: 40 kB\n");
+        put(
+            dir,
+            "proc/meminfo",
+            "MemTotal: 8000000 kB\nMemAvailable: 6000000 kB\nSwapTotal: 100 kB\nSwapFree: 40 kB\n",
+        );
         put(dir, "proc/10/stat", &pid_stat("tvbench", 100 * step));
-        put(dir, "proc/11/stat", &pid_stat("Xorg (weird) name", 20 * step));
+        put(
+            dir,
+            "proc/11/stat",
+            &pid_stat("Xorg (weird) name", 20 * step),
+        );
         put(dir, "proc/12/stat", &pid_stat("kworker", 10 * step));
         put(dir, "proc/13/stat", &pid_stat("sshd", step));
         put(dir, "proc/10/task/10/stat", &pid_stat("main", 10 * step));
-        put(dir, "proc/10/task/11/stat", &pid_stat("avdec_h264:sink", 90 * step));
-        put(dir, "proc/10/fdinfo/5", &format!("drm-driver:\tv3d\ndrm-engine-render:\t{} ns\ndrm-engine-capacity-render:\t1\n", 500_000_000 * step));
-        put(dir, "sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq", "2400000\n");
+        put(
+            dir,
+            "proc/10/task/11/stat",
+            &pid_stat("avdec_h264:sink", 90 * step),
+        );
+        put(
+            dir,
+            "proc/10/fdinfo/5",
+            &format!(
+                "drm-driver:\tv3d\ndrm-engine-render:\t{} ns\ndrm-engine-capacity-render:\t1\n",
+                500_000_000 * step
+            ),
+        );
+        put(
+            dir,
+            "sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq",
+            "2400000\n",
+        );
         put(dir, "sys/class/thermal/thermal_zone0/temp", "61500\n");
-        put(dir, "sys/devices/platform/soc/soc:firmware/get_throttled", "0x50005\n");
+        put(
+            dir,
+            "sys/devices/platform/soc/soc:firmware/get_throttled",
+            "0x50005\n",
+        );
         put(dir, "sys/class/hwmon/hwmon2/name", "rpi_volt\n");
         put(dir, "sys/class/hwmon/hwmon2/in0_lcd_alarm", "0\n");
         put(dir, "sys/class/devfreq/v3d/cur_freq", "960000000\n");
         put(dir, "sys/class/drm/card1-HDMI-A-1/status", "connected\n");
-        put(dir, "sys/class/drm/card1-HDMI-A-1/modes", "3840x1080\n1920x1080\n");
-        put(dir, "hdmi-state", "connector[1]: HDMI-A-1\n\tcrtc=crtc-1\n\toutput_bpc=8\n\toutput_format=RGB\n\tmode: \"3840x1080\": 120 594000 3840 3888 3920 4000 1080 1083 1088 1100 0x0 0x0\n");
+        put(
+            dir,
+            "sys/class/drm/card1-HDMI-A-1/modes",
+            "3840x1080\n1920x1080\n",
+        );
+        put(
+            dir,
+            "hdmi-state",
+            "connector[1]: HDMI-A-1\n\tcrtc=crtc-1\n\toutput_bpc=8\n\toutput_format=RGB\n\tmode: \"3840x1080\": 120 594000 3840 3888 3920 4000 1080 1083 1088 1100 0x0 0x0\n",
+        );
     }
 
     fn roots(dir: &Path) -> Roots {
@@ -503,8 +583,16 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         put(dir.path(), "proc/stat", &stat(1));
         put(dir.path(), "proc/meminfo", "MemAvailable: 100 kB\n");
-        put(dir.path(), "sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", "3000000\n");
-        put(dir.path(), "sys/devices/system/cpu/cpu1/cpufreq/scaling_cur_freq", "3100000\n");
+        put(
+            dir.path(),
+            "sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq",
+            "3000000\n",
+        );
+        put(
+            dir.path(),
+            "sys/devices/system/cpu/cpu1/cpufreq/scaling_cur_freq",
+            "3100000\n",
+        );
         let mut r = SysReader::new(roots(dir.path()));
         r.sample(0.0);
         let s = r.sample(1.0);

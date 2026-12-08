@@ -4,7 +4,9 @@ const W: f64 = 1100.0;
 const H: f64 = 200.0;
 
 fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 struct Chart {
@@ -21,7 +23,10 @@ fn polyline(points: &[(f64, f64)], t_max: f64, y_max: f64, colour: &str) -> Stri
         .iter()
         .map(|(t, y)| format!("{:.1},{:.1}", t / t_max * W, H - (y / y_max).min(1.0) * H))
         .collect();
-    format!("<polyline fill=\"none\" stroke=\"{colour}\" stroke-width=\"1\" points=\"{}\"/>", pts.join(" "))
+    format!(
+        "<polyline fill=\"none\" stroke=\"{colour}\" stroke-width=\"1\" points=\"{}\"/>",
+        pts.join(" ")
+    )
 }
 
 fn decimate(points: Vec<(f64, f64)>, max: usize) -> Vec<(f64, f64)> {
@@ -58,7 +63,10 @@ fn frame_chart(run: &RunFile, frames: &[FrameRec], t_max: f64) -> Chart {
             .fold(0.0, f64::max)
             .min(interval * 12.0),
     );
-    let pts = decimate(frames.iter().map(|f| (f.t, f.total_ms as f64)).collect(), 2200);
+    let pts = decimate(
+        frames.iter().map(|f| (f.t, f.total_ms as f64)).collect(),
+        2200,
+    );
     let budget_y = H - (interval / y_max) * H;
     let mut body = polyline(&pts, t_max, y_max, "#1f77b4");
     body.push_str(&format!(
@@ -67,13 +75,22 @@ fn frame_chart(run: &RunFile, frames: &[FrameRec], t_max: f64) -> Chart {
     Chart {
         title: "Frame time".into(),
         body,
-        legend: format!("blue: frame time, 0 to {y_max:.0} ms. red: the {interval:.2} ms refresh interval"),
+        legend: format!(
+            "blue: frame time, 0 to {y_max:.0} ms. red: the {interval:.2} ms refresh interval"
+        ),
     }
 }
 
 fn cpu_chart(run: &RunFile, t_max: f64) -> Chart {
-    let colours = ["#1f77b4", "#ff7f0e", "#2ca02c", "#9467bd", "#8c564b", "#e377c2", "#7f7f7f", "#17becf"];
-    let cores = run.samples.iter().map(|s| s.cpu_pct.len()).max().unwrap_or(0);
+    let colours = [
+        "#1f77b4", "#ff7f0e", "#2ca02c", "#9467bd", "#8c564b", "#e377c2", "#7f7f7f", "#17becf",
+    ];
+    let cores = run
+        .samples
+        .iter()
+        .map(|s| s.cpu_pct.len())
+        .max()
+        .unwrap_or(0);
     let mut body = String::new();
     let mut legend = Vec::new();
     for c in 0..cores {
@@ -89,7 +106,11 @@ fn cpu_chart(run: &RunFile, t_max: f64) -> Chart {
     Chart {
         title: "CPU per core, percent".into(),
         body,
-        legend: if cores == 0 { "no CPU counters in this file".into() } else { legend.join(" ") },
+        legend: if cores == 0 {
+            "no CPU counters in this file".into()
+        } else {
+            legend.join(" ")
+        },
     }
 }
 
@@ -141,7 +162,12 @@ fn clock_chart(run: &RunFile, t_max: f64) -> Chart {
         let pts: Vec<(f64, f64)> = run
             .samples
             .iter()
-            .filter_map(|s| s.freq_khz.iter().find(|f| &f.0 == n).map(|f| (s.t, f.1 as f64)))
+            .filter_map(|s| {
+                s.freq_khz
+                    .iter()
+                    .find(|f| &f.0 == n)
+                    .map(|f| (s.t, f.1 as f64))
+            })
             .collect();
         let colour = colours[k % colours.len()];
         body.push_str(&polyline(&pts, t_max, y_max, colour));
@@ -179,7 +205,10 @@ pub fn page(run: &RunFile, frames: &[FrameRec]) -> String {
         .max(0.001);
     let m = &run.meta;
     let mut out = String::from("<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">");
-    out.push_str(&format!("<title>tvbench benchmark {}</title>", esc(&m.scenario)));
+    out.push_str(&format!(
+        "<title>tvbench benchmark {}</title>",
+        esc(&m.scenario)
+    ));
     out.push_str("<style>body{font-family:sans-serif;margin:1.5em;max-width:1150px}pre{background:#f4f4f4;padding:.8em;overflow:auto}h2{margin-bottom:.2em}</style></head><body>");
     out.push_str(&format!("<h1>Benchmark {}</h1>", esc(&m.scenario)));
     out.push_str(&format!(
@@ -190,11 +219,22 @@ pub fn page(run: &RunFile, frames: &[FrameRec]) -> String {
         esc(&m.refresh_source),
         esc(&m.adapter),
         esc(&m.backend),
-        if m.software_renderer { ", software Vulkan, not the Pi" } else { "" },
-        if run.complete { "" } else { ", this run did not finish" }
+        if m.software_renderer {
+            ", software Vulkan, not the Pi"
+        } else {
+            ""
+        },
+        if run.complete {
+            ""
+        } else {
+            ", this run did not finish"
+        }
     ));
     if let Some(s) = &run.summary {
-        out.push_str(&format!("<pre class=\"summary\">{}</pre>", esc(&super::summary::text(s, m))));
+        out.push_str(&format!(
+            "<pre class=\"summary\">{}</pre>",
+            esc(&super::summary::text(s, m))
+        ));
     }
     for chart in [
         frame_chart(run, frames, t_max),
@@ -206,7 +246,12 @@ pub fn page(run: &RunFile, frames: &[FrameRec]) -> String {
     }
     out.push_str("<h2>Scenario steps</h2><ol class=\"steps\">");
     for mk in &run.markers {
-        out.push_str(&format!("<li>{} at {:.1} s, frame {}</li>", esc(&mk.name), mk.t, mk.frame));
+        out.push_str(&format!(
+            "<li>{} at {:.1} s, frame {}</li>",
+            esc(&mk.name),
+            mk.t,
+            mk.frame
+        ));
     }
     out.push_str("</ol></body></html>\n");
     out
@@ -263,13 +308,20 @@ mod tests {
         let html = page(&run, &frames);
         assert!(html.starts_with("<!DOCTYPE html>"));
         assert_eq!(html.matches("<svg").count(), 4);
-        assert!(html.contains("Frame time") && html.contains("CPU per core") && html.contains("SoC temperature") && html.contains("CPU clock"));
+        assert!(
+            html.contains("Frame time")
+                && html.contains("CPU per core")
+                && html.contains("SoC temperature")
+                && html.contains("CPU clock")
+        );
         assert!(html.contains("class=\"budget\""));
         assert_eq!(html.matches("class=\"marker\"").count(), 2 * 4);
         assert!(html.contains("home_idle") && html.contains("details"));
         assert!(html.contains("class=\"throttle\""));
         assert!(html.contains("menus &lt;&amp;&gt;"));
-        assert!(!html.contains("<script") && !html.contains("http://") && !html.contains("https://"));
+        assert!(
+            !html.contains("<script") && !html.contains("http://") && !html.contains("https://")
+        );
     }
 
     #[test]

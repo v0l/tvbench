@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-use super::sysinfo::Sample;
 use super::summary::Summary;
+use super::sysinfo::Sample;
 
 pub const FORMAT_VERSION: u32 = 1;
 

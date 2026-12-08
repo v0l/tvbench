@@ -16,7 +16,10 @@ pub struct Options {
 
 fn parse_size(v: &str) -> Option<(u32, u32)> {
     let (w, h) = v.split_once('x')?;
-    Some((w.parse().ok().filter(|w| *w > 0)?, h.parse().ok().filter(|h| *h > 0)?))
+    Some((
+        w.parse().ok().filter(|w| *w > 0)?,
+        h.parse().ok().filter(|h| *h > 0)?,
+    ))
 }
 
 fn parse_quality(v: &str) -> Option<glass_bench_render::Quality> {
@@ -53,7 +56,9 @@ pub fn parse_args(
             "--bench" => on = true,
             "--bench-out" => o.out_dir = Some(PathBuf::from(value("--bench-out")?)),
             "--bench-scenario" => o.scenario = value("--bench-scenario")?,
-            "--bench-scenarios" => o.scenario_dir = Some(PathBuf::from(value("--bench-scenarios")?)),
+            "--bench-scenarios" => {
+                o.scenario_dir = Some(PathBuf::from(value("--bench-scenarios")?))
+            }
             "--bench-headless" => o.headless = true,
             "--bench-hz" => {
                 let v = value("--bench-hz")?;
@@ -66,16 +71,14 @@ pub fn parse_args(
             }
             "--bench-size" => {
                 let v = value("--bench-size")?;
-                o.size = Some(
-                    parse_size(&v).ok_or_else(|| format!("--bench-size needs WxH, got {v}"))?,
-                );
+                o.size =
+                    Some(parse_size(&v).ok_or_else(|| format!("--bench-size needs WxH, got {v}"))?);
             }
             "--bench-quality" => {
                 let v = value("--bench-quality")?;
-                o.quality = Some(
-                    parse_quality(&v)
-                        .ok_or_else(|| format!("--bench-quality needs low, medium or high, got {v}"))?,
-                );
+                o.quality = Some(parse_quality(&v).ok_or_else(|| {
+                    format!("--bench-quality needs low, medium or high, got {v}")
+                })?);
             }
             "--bench-item" => o.item = Some(value("--bench-item")?),
             "--bench-secs" => {
@@ -121,7 +124,17 @@ mod tests {
     #[test]
     fn flags_and_the_kiosk_env_both_turn_it_on() {
         let o = parse_args(
-            &args(&["--bench", "--bench-out", "/x", "--bench-scenario", "player", "--bench-item", "jf:1", "--bench-secs", "7"]),
+            &args(&[
+                "--bench",
+                "--bench-out",
+                "/x",
+                "--bench-scenario",
+                "player",
+                "--bench-item",
+                "jf:1",
+                "--bench-secs",
+                "7",
+            ]),
             &no_env,
         )
         .unwrap()

@@ -22,7 +22,10 @@ fn delta(before: f64, after: f64) -> String {
 }
 
 fn row(label: &str, a: f64, b: f64, unit: &str) -> String {
-    format!("{label:<22} {a:>10.2} {b:>10.2} {unit:<4} {:>8}\n", delta(a, b))
+    format!(
+        "{label:<22} {a:>10.2} {b:>10.2} {unit:<4} {:>8}\n",
+        delta(a, b)
+    )
 }
 
 fn compare_stats(a: &Stats, b: &Stats, out: &mut String) {
@@ -32,7 +35,12 @@ fn compare_stats(a: &Stats, b: &Stats, out: &mut String) {
     out.push_str(&row("  p95", a.p95_ms as f64, b.p95_ms as f64, "ms"));
     out.push_str(&row("  p99", a.p99_ms as f64, b.p99_ms as f64, "ms"));
     out.push_str(&row("  max", a.max_ms as f64, b.max_ms as f64, "ms"));
-    out.push_str(&row("  over budget", a.over_budget_pct as f64, b.over_budget_pct as f64, "%"));
+    out.push_str(&row(
+        "  over budget",
+        a.over_budget_pct as f64,
+        b.over_budget_pct as f64,
+        "%",
+    ));
     if let (Some(x), Some(y)) = (a.dropped_pct, b.dropped_pct) {
         out.push_str(&row("  dropped", x as f64, y as f64, "%"));
     }
@@ -58,7 +66,10 @@ pub fn compare(a: &(RunFile, Vec<FrameRec>), b: &(RunFile, Vec<FrameRec>)) -> St
     if a.0.meta.scenario != b.0.meta.scenario {
         out.push_str("warning: the two runs are different scenarios\n\n");
     }
-    out.push_str(&format!("{:<22} {:>10} {:>10} {:<4} {:>8}\n", "", "A", "B", "", "change"));
+    out.push_str(&format!(
+        "{:<22} {:>10} {:>10} {:<4} {:>8}\n",
+        "", "A", "B", "", "change"
+    ));
     if let (Some(sa), Some(sb)) = (&a.0.summary, &b.0.summary) {
         compare_stats(&sa.overall, &sb.overall, &mut out);
         for step in &sa.steps {
@@ -73,7 +84,10 @@ pub fn compare(a: &(RunFile, Vec<FrameRec>), b: &(RunFile, Vec<FrameRec>)) -> St
         ));
     }
     if let (Some(sa), Some(sb)) = (&a.0.summary, &b.0.summary) {
-        out.push_str(&format!("\nA: {}\nB: {}\n", sa.overall.sentence, sb.overall.sentence));
+        out.push_str(&format!(
+            "\nA: {}\nB: {}\n",
+            sa.overall.sentence, sb.overall.sentence
+        ));
     }
     out
 }

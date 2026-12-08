@@ -19,4 +19,10 @@ define TVBENCH_VENDOR_SOURCES
 endef
 TVBENCH_PRE_CONFIGURE_HOOKS += TVBENCH_VENDOR_SOURCES
 
+define TVBENCH_INSTALL_BENCH_SCENARIOS
+	$(INSTALL) -d -m 0755 $(TARGET_DIR)/usr/share/tvbench/bench
+	$(INSTALL) -m 0644 $(@D)/dist/bench/*.toml $(TARGET_DIR)/usr/share/tvbench/bench/
+endef
+TVBENCH_POST_INSTALL_TARGET_HOOKS += TVBENCH_INSTALL_BENCH_SCENARIOS
+
 $(eval $(cargo-package))

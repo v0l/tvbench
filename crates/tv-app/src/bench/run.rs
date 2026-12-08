@@ -154,7 +154,9 @@ impl Runner {
                     return false;
                 }
             }
-            let Some(a) = self.active.as_mut() else { continue };
+            let Some(a) = self.active.as_mut() else {
+                continue;
+            };
             let done = if a.step.action == Action::Keys {
                 if now >= a.next_key_at
                     && let Some(k) = a.keys.pop_front()
@@ -266,7 +268,9 @@ pub fn headless_meta(
             "the adapter does not support timestamp queries, so GPU time is the wait for the queue to drain in headless runs and not recorded on a window".into()
         },
         quality_pinned: opts.quality.map(|q| format!("{q:?}").to_lowercase()),
-        host_cores: std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1),
+        host_cores: std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1),
         notes: Vec::new(),
         ..Meta::default()
     }
@@ -319,11 +323,7 @@ pub fn run_headless(
         let built = frame_start.elapsed();
         let rendered = stage.r.render(&painter);
         let waited = Instant::now();
-        let _ = stage
-            .r
-            .gpu
-            .device
-            .poll(wgpu::PollType::wait_indefinitely());
+        let _ = stage.r.gpu.device.poll(wgpu::PollType::wait_indefinitely());
         let wait_ms = waited.elapsed().as_secs_f32() * 1000.0;
         let total = frame_start.elapsed().as_secs_f32() * 1000.0;
         if let Err(e) = rendered {

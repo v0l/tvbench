@@ -537,7 +537,9 @@ fn start_bench(
         .unwrap_or(0);
     let recorder = tv_app::bench::record::Recorder::new(&out, meta, unix)?;
     let item = match &opts.item {
-        Some(i) => Some(tv_app::bench::source::resolve_item(app, i, &out).map_err(anyhow::Error::msg)?),
+        Some(i) => {
+            Some(tv_app::bench::source::resolve_item(app, i, &out).map_err(anyhow::Error::msg)?)
+        }
         None => None,
     };
     if let Some(q) = opts.quality {

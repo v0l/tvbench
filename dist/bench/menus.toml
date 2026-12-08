@@ -44,7 +44,7 @@ repeat = 8
 [[step]]
 do = "keys"
 label = "details"
-keys = ["select"]
+keys = ["down", "select"]
 
 [[step]]
 do = "idle"
