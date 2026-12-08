@@ -41,6 +41,7 @@ pub mod screensaver;
 pub mod setup_boot;
 pub mod setup_net;
 pub mod stage;
+pub mod stills;
 pub mod subtitle_prefs;
 pub mod surface_size;
 pub mod text_widget;

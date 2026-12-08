@@ -56,7 +56,7 @@ fn main() -> Result<()> {
                 continue;
             }
             let mut app = jellyfin_app().unwrap_or_else(App::stress);
-            app.wall_clock = Box::new(|| "12:00".to_string());
+            tv_app::stills::freeze(&mut app);
             app.wait_loaded();
             if let Err(e) = enter(&mut app, &scene) {
                 println!("{w}x{h} {}: SKIP {e}", scene.name);

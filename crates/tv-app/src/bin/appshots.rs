@@ -22,6 +22,7 @@ impl Rec {
         let mut st = Stage::new()?;
         st.r.quality = q;
         let mut app = App::new();
+        tv_app::stills::freeze(&mut app);
         app.wait_loaded();
         app.env.settings.quality = Some(q);
         Ok(Rec {
@@ -240,6 +241,7 @@ fn empty_app(toml: &str) -> App {
     d.failures = failures;
     d.timeout = std::time::Duration::from_secs(2);
     let mut a = App::with_data(d);
+    tv_app::stills::freeze(&mut a);
     a.wait_loaded();
     a
 }
