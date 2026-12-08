@@ -278,6 +278,7 @@ pub fn pill(
     glass_bench_ui::pill(&mut st.r, p, &skin(), x, y, h, text, solid)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn badge_row(
     audio: &AudioOut,
     r: &mut Renderer,
