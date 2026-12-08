@@ -24,9 +24,11 @@ pub fn map_err(e: ureq::Error) -> ProviderError {
         },
         ureq::Error::StatusCode(c) => ProviderError::Other(format!("server answered {c}")),
         ureq::Error::Timeout(_) => ProviderError::Timeout,
-        ureq::Error::Io(_) | ureq::Error::ConnectionFailed | ureq::Error::HostNotFound => {
-            ProviderError::Offline
+        ureq::Error::HostNotFound => ProviderError::NameNotFound,
+        ureq::Error::Io(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => {
+            ProviderError::Refused
         }
+        ureq::Error::Io(_) | ureq::Error::ConnectionFailed => ProviderError::Offline,
         other => ProviderError::Other(tv_core::redact::hide_urls(&other.to_string())),
     }
 }

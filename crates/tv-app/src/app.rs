@@ -32,6 +32,7 @@ pub struct Env {
     pub updates: crate::updates::UpdateCheck,
     pub cec: crate::cec_link::CecLink,
     pub ladder: crate::quality_ladder::Ladder,
+    pub network: tv_core::network::NetworkStatus,
 }
 
 enum Screen {
@@ -40,6 +41,13 @@ enum Screen {
     Settings(Box<SettingsView>),
     Library(Box<LibraryView>),
 }
+
+type Finished = (
+    Vec<crate::data::HomeRow>,
+    Vec<String>,
+    bool,
+    Vec<(String, tv_core::provider::ProviderError)>,
+);
 
 struct Toast {
     text: String,
@@ -58,6 +66,7 @@ pub struct App {
     pub book: tv_core::sources::Book,
     home_load: Option<HomeLoader>,
     saved_focus: Option<(tv_core::focus::Focus, Option<(usize, usize)>)>,
+    sources_failing: bool,
     details: Vec<DetailsView>,
     underlay_hide: Option<(usize, usize)>,
     toast: Option<Toast>,
@@ -89,6 +98,8 @@ pub struct App {
     pub catalogue: tv_core::apps::Catalogue,
     pub launcher: Box<dyn crate::launch_app::AppLauncher>,
     pub opened_settings_for: Option<String>,
+    net: tv_core::network::NetworkMonitor,
+    net_backoff: tv_core::retry::Backoff,
 }
 
 impl App {
@@ -145,6 +156,8 @@ impl App {
         app.use_config_dir_for_sources();
         app.env.updates = crate::updates::UpdateCheck::from_dir(&crate::config::config_dir());
         app.env.cec = crate::cec_link::CecLink::from_env();
+        app.net =
+            tv_core::network::NetworkMonitor::new(Box::new(tv_core::network::LinuxProbe::system()));
         app.toast_config_problem();
         app
     }
@@ -211,7 +224,9 @@ impl App {
             ladder: crate::quality_ladder::Ladder::new(
                 Quality::from_env_var("TVBENCH_QUALITY").unwrap_or(Quality::High),
             ),
+            network: tv_core::network::NetworkStatus::Up,
         };
+        let net_backoff = tv_core::retry::Backoff::new(env.data.timeout);
         let book = tv_core::sources::Book::in_memory(
             env.data.registry.to_config(),
             std::sync::Arc::new(tv_core::registry::MemoryCredentials::default()),
@@ -234,6 +249,7 @@ impl App {
             book,
             home_load: Some(loader),
             saved_focus: None,
+            sources_failing: false,
             details: Vec::new(),
             underlay_hide: None,
             toast: None,
@@ -265,6 +281,8 @@ impl App {
             catalogue: tv_core::apps::Catalogue::builtin(),
             launcher: Box::new(crate::launch_app::FakeLauncher::default()),
             opened_settings_for: None,
+            net: tv_core::network::NetworkMonitor::always_up(),
+            net_backoff,
         }
     }
 
@@ -557,7 +575,10 @@ impl App {
             }
             Outcome::Toast(t) => self.toast = Some(Toast { text: t, age: 0.0 }),
             Outcome::Play(id) => self.start_playback(id),
-            Outcome::ProvidersChanged => self.reload_home(),
+            Outcome::ProvidersChanged => {
+                self.net_backoff.reset();
+                self.reload_home()
+            }
             Outcome::Sources(cmd) => self.source_command(cmd),
             Outcome::SubtitlesChanged => self.subtitles_changed(),
         }
@@ -640,18 +661,82 @@ impl App {
         self.playing = Some(id);
     }
 
+    fn net_tick(&mut self) {
+        let now = std::time::Duration::from_secs_f32(self.now);
+        let change = self.net.poll(now);
+        self.env.network = self.net.status();
+        if !self.env.network.is_up() {
+            self.net_backoff.cancel();
+            return;
+        }
+        let regained = change.is_some() && self.sources_failing;
+        if regained {
+            self.net_backoff.reset();
+            self.retry_sources();
+        } else if self.net_backoff.is_due(now) {
+            self.retry_sources();
+        }
+    }
+
+    fn retry_sources(&mut self) {
+        self.net_backoff.cancel();
+        match &mut self.screen {
+            Screen::Settings(s) => s.recheck_failed(&self.env),
+            Screen::Home(_) => self.refresh_home(),
+            _ => {}
+        }
+        if !matches!(self.screen, Screen::Home(_)) {
+            self.home_load = Some(HomeLoader::start(&self.env.data));
+        }
+    }
+
+    fn note_load_result(&mut self, failing: bool) {
+        self.sources_failing = failing;
+        let now = std::time::Duration::from_secs_f32(self.now);
+        if !failing {
+            self.net_backoff.reset();
+        } else if self.env.network.is_up() && !self.net_backoff.is_waiting() {
+            self.net_backoff.failed(now);
+        }
+    }
+
+    pub fn set_network_probe(&mut self, probe: Box<dyn tv_core::network::NetworkProbe>) {
+        self.net = tv_core::network::NetworkMonitor::new(probe);
+    }
+
+    pub fn network_status(&self) -> tv_core::network::NetworkStatus {
+        self.env.network
+    }
+
+    pub fn retry_waiting(&self) -> bool {
+        self.net_backoff.is_waiting()
+    }
+
     fn poll_loaders(&mut self) {
-        let mut finished: Option<(Vec<crate::data::HomeRow>, Vec<String>, bool)> = None;
+        let mut finished: Option<Finished> = None;
         if let Some(l) = &mut self.home_load {
             let changed = l.poll();
             if changed || l.is_done() {
-                finished = Some((l.rows(), l.problems.clone(), l.is_pending()));
+                finished = Some((
+                    l.rows(),
+                    l.problems.clone(),
+                    l.is_pending(),
+                    l.failed.clone(),
+                ));
             }
             if l.is_done() {
                 self.home_load = None;
             }
         }
-        if let Some((rows, problems, pending)) = finished {
+        if let Some((rows, mut problems, pending, failed)) = finished {
+            if !pending {
+                self.note_load_result(!failed.is_empty());
+            }
+            for (name, e) in &failed {
+                let host = self.env.data.registry.host_of_badge(name);
+                let text = tv_core::network::failure_text(self.env.network, e, host.as_deref());
+                problems.push(format!("{name}: {text}"));
+            }
             let was = match &self.screen {
                 Screen::Home(h) if !h.empty => Some((h.grid.focus(), h.hide)),
                 _ => None,
@@ -1006,6 +1091,7 @@ impl App {
             }
             return;
         }
+        self.net_tick();
         self.poll_loaders();
         self.env.updates.poll();
         self.tick_playback();

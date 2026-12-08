@@ -18,6 +18,8 @@ pub fn error_text(e: &ProviderError) -> String {
         ProviderError::Unauthorised => "The server refused the sign in".into(),
         ProviderError::Offline => "Cannot reach it".into(),
         ProviderError::Timeout => "It did not answer in time".into(),
+        ProviderError::NameNotFound => "The server name was not found".into(),
+        ProviderError::Refused => "The server refused the connection".into(),
         ProviderError::NotFound => "Nothing was found at that address".into(),
         ProviderError::Unsupported => "That source type is not available in this build".into(),
         other => tv_core::redact::hide_urls(&other.to_string()),

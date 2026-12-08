@@ -178,7 +178,7 @@ fn an_unreachable_playlist_reports_offline() {
     let p = Iptv::new("sat", "Satellite", "http://127.0.0.1:1/playlist.m3u", None);
     assert_eq!(
         pollster::block_on(Provider::health(&p, &Ctx::default())),
-        Err(ProviderError::Offline)
+        Err(ProviderError::Refused)
     );
 }
 

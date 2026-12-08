@@ -226,20 +226,23 @@ impl Data {
         })
     }
 
-    pub fn source_state_job(&self, id: String) -> Job<crate::view_settings::SourceState> {
+    pub fn source_state_job(
+        &self,
+        id: String,
+    ) -> Job<(crate::view_settings::SourceState, Option<ProviderError>)> {
         use crate::view_settings::SourceState;
         use tv_core::provider::AuthState;
         let d = self.clone();
         Job::spawn(self.timeout, move |ctx| {
             let Some(p) = d.registry.get(&id) else {
-                return SourceState::Unreachable;
+                return (SourceState::Unreachable, None);
             };
-            if pollster::block_on(p.health(&ctx)).is_err() {
-                return SourceState::Unreachable;
+            if let Err(e) = pollster::block_on(p.health(&ctx)) {
+                return (SourceState::Unreachable, Some(e));
             }
             match p.auth_state() {
-                AuthState::SignedOut | AuthState::Expired => SourceState::SignedOut,
-                _ => SourceState::Connected,
+                AuthState::SignedOut | AuthState::Expired => (SourceState::SignedOut, None),
+                _ => (SourceState::Connected, None),
             }
         })
     }
