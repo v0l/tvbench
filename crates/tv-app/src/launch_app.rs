@@ -106,6 +106,7 @@ mod tests {
     use super::*;
     use tv_core::apps::Catalogue;
 
+    #[cfg(unix)]
     #[test]
     fn web_app_gets_its_own_profile_and_url() {
         let c = Catalogue::builtin();

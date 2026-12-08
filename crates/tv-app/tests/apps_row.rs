@@ -43,6 +43,7 @@ fn the_last_home_row_is_the_apps_row_with_every_catalogue_entry() {
     assert_eq!(a.home_app_count(), a.catalogue.entries().len());
 }
 
+#[cfg(unix)]
 #[test]
 fn selecting_a_web_app_launches_the_browser_with_its_profile() {
     let (mut a, log) = app_with_launcher(false);

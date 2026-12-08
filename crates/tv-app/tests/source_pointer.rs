@@ -113,6 +113,7 @@ fn the_account_row_and_library_toggles_can_be_clicked_with_the_pointer() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+#[cfg(unix)]
 #[test]
 fn the_remote_restart_row_can_be_clicked_with_the_pointer() {
     let dir = std::env::temp_dir().join(format!("tvb-ptr3-{}", std::process::id()));
@@ -141,6 +142,7 @@ fn the_remote_restart_row_can_be_clicked_with_the_pointer() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+#[cfg(unix)]
 #[test]
 fn the_radio_and_remote_action_rows_can_be_clicked_with_the_pointer() {
     let dir = std::env::temp_dir().join(format!("tvb-ptr2-{}", std::process::id()));

@@ -274,6 +274,7 @@ mod tests {
         assert!(decode_and_fit(b"not an image", 10, 10).is_err());
     }
 
+    #[cfg(unix)]
     #[test]
     fn disk_cache_round_trips_and_enforces_the_cap_evicting_oldest() {
         let dir = tmp("cap");

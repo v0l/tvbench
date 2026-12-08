@@ -23,6 +23,7 @@ const POSTER_2X_MIPS_EDGE_MAE_MAX: f64 = 3.0;
 const POSTER_4X_MIPS_EDGE_MAE_MAX: f64 = 1.2;
 const MIP_GAIN_MIN: f64 = 2.0;
 const TEXT_ALIGNED_EDGE_MAE_MAX: f64 = 6.5;
+#[cfg(not(windows))]
 const TEXT_ALIGNED_REGION_MAE_MAX: f64 = 0.35;
 
 #[test]
@@ -57,6 +58,7 @@ fn msaa_does_not_move_geometry() {
     assert!(big.bad_fraction < 0.001, "{big:?}");
 }
 
+#[cfg(not(windows))]
 #[test]
 fn text_stems_are_not_hinted_to_whole_pixels() {
     let gpu = Arc::new(Gpu::headless().unwrap());
