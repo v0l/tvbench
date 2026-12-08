@@ -249,7 +249,9 @@ pub fn apply_device_show(info: &mut IfaceInfo, output: &str) {
                     info.dns.push(d);
                 }
             }
-            "GENERAL.CONNECTION" if info.profile.is_none() && value != "--" && !value.is_empty() => {
+            "GENERAL.CONNECTION"
+                if info.profile.is_none() && value != "--" && !value.is_empty() =>
+            {
                 info.profile = Some(value)
             }
             _ => {}
@@ -442,7 +444,10 @@ mod tests {
         );
         assert_eq!(names(PI_BOTH).iter().filter(|n| n.2).count(), 2);
         assert_eq!(names(NONE).iter().filter(|n| n.2).count(), 0);
-        assert_eq!(info(PI_WIFI_UP, "wlan0").profile.as_deref(), Some("Hollow Oak 5G"));
+        assert_eq!(
+            info(PI_WIFI_UP, "wlan0").profile.as_deref(),
+            Some("Hollow Oak 5G")
+        );
         assert_eq!(info(PI_ETH_UP, "wlan0").profile, None);
     }
 
@@ -479,7 +484,10 @@ mod tests {
         assert_eq!(parse_proc_wireless(t, "wlan0"), Some(-52));
         assert_eq!(parse_proc_wireless(t, "wlan1"), None);
         let old = " wlan0: 0000   58.  204.  -256        0      0      0      0      0        0\n";
-        assert_eq!(parse_proc_wireless(&format!("a\nb\n{old}"), "wlan0"), Some(-52));
+        assert_eq!(
+            parse_proc_wireless(&format!("a\nb\n{old}"), "wlan0"),
+            Some(-52)
+        );
     }
 
     #[test]
@@ -557,7 +565,12 @@ mod tests {
         let labels: Vec<_> = all.iter().map(|c| (c.label.as_str(), c.ok)).collect();
         assert_eq!(
             labels,
-            [("Link", true), ("Address", true), ("Router", true), ("Name server", true)]
+            [
+                ("Link", true),
+                ("Address", true),
+                ("Router", true),
+                ("Name server", true)
+            ]
         );
         assert!(internet_line(&all).is_some());
 

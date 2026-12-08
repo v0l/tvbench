@@ -34,3 +34,102 @@ The network is up when an interface has carrier and is up, an address is assigne
 | Sign in refused | Signed out |
 
 HOST is the host and port of the source address, without credentials. Home also shows a slim banner, "No network. Waiting for it.", under the tab bar while the network is down. It goes away when the link is back. Settings Sources rows show the same text instead of Unreachable.
+
+## How the launcher could change the network before
+
+The setup wizard (`setup_net.rs`) runs `nmcli` as the launcher user `tvbench`. Nothing in the image authorises that: the overlay has no polkit rule, no `auth-polkit` setting in `/etc/NetworkManager` and no network group. The Buildroot package selects NetworkManager and its CLI but not polkit, and NetworkManager refuses changes from a non root user it cannot authorise, so the wizard's join depends on NetworkManager's own defaults and is not something the image grants on purpose. The Debian image ships polkit, where a non root user not in a seat session is also refused. Handing the launcher more (`auth-polkit=false` lets any local user edit any connection, VPN and system setting) would be far more than a settings screen needs, so the launcher keeps only read access and asks a root helper for changes. `tvbench-wifi.service` (boot partition join) already runs as root and is unchanged.
+
+## Settings, Network
+
+Settings has a Network row that opens a screen with five parts: status (interfaces, link, speed or SSID with dBm and percent, address, gateway, DNS, MAC, device name, and Internet reachable), Wi-Fi (scan sorted by signal, Secured or Open, Saved, connect, forget, disconnect, hidden network), Addressing (Automatic or Manual, Apply, a keep prompt), Device name, and Test connection.
+
+Internet reachable is Yes only when a TCP connect to the default gateway and to the first DNS server on port 53 gets an answer (open or refused). No third party host is contacted. Test connection lists Link, Address, Router and Name server one by one, then each enabled source with the reason text from the table above.
+
+Status is read by the launcher with read only `nmcli -t` calls, `/sys/class/net/*/carrier` and `speed`, and `/proc/net/wireless`. Every job has a timeout (20 s for status, 10 s for a scan), and a change that gets no reply from the helper in 45 s ends with an error, so the screen cannot hang.
+
+## The root helper
+
+`tvbench-net.service` runs `/usr/bin/tvbench-net` as root. The launcher writes `/run/tvbench/net-request` (one line, at most 512 bytes, mode 0600, renamed into place) and, for a join, the password in its own file `/run/tvbench/net-secret` (0600, at most 64 bytes). The helper polls the directory, reads and deletes both, and writes `/run/tvbench/net-reply` and `/run/tvbench/net-saved` (the saved Wi-Fi names), owned by `tvbench`.
+
+A request is `ID VERB ARGS`. The helper refuses and deletes, running nothing, any request that is not a regular file (symlinks are never followed), is owned by a user other than root or `tvbench`, is older than this boot, is longer than 512 bytes, holds a control character, has extra lines or arguments, or fails the checks below.
+
+| Verb | Check | Root runs (fixed argv, no shell) |
+|---|---|---|
+| `wifi-rescan` | none | `nmcli device wifi rescan` |
+| `wifi-connect SSID` | 1 to 32 bytes, no control character, not starting with `-`; password file 1 to 64 bytes | `nmcli --wait 30 device wifi connect SSID password PW`, or `connection up id SSID` for a saved network with no new password |
+| `wifi-connect-hidden SSID` | same | the same with `hidden yes` |
+| `wifi-forget NAME` | same as SSID, and NAME must be a saved Wi-Fi profile | `nmcli connection delete id NAME` |
+| `wifi-disconnect` | a connected Wi-Fi device must exist | `nmcli device disconnect DEV` |
+| `set-ip dhcp` | an active connection must exist | `nmcli connection modify id P ipv4.method auto ...` then `connection up` |
+| `set-ip static A/P GW [DNS] [DNS]` | IPv4 literals, prefix 8 to 30, gateway in the same subnet, not 0.0.0.0, loopback, multicast, link local, network or broadcast address, at most two DNS | `connection modify id P ipv4.method manual ipv4.addresses A/P ipv4.gateway GW ipv4.dns D` then `connection up` |
+| `set-hostname NAME` | 1 to 63 letters, digits and hyphens, no leading or trailing hyphen | `nmcli general hostname NAME` |
+| `confirm`, `revert` | a change must be pending | keep it, or restore it now |
+
+A SSID such as `a;b`, `$(id)` or `x -x` is passed as one argument and never interpreted. A failed join with a new profile deletes the half made profile.
+
+## The revert timer
+
+A `set-ip` reads the current IPv4 settings of the active profile, applies the new ones and replies `pending` with 20 seconds. If no `confirm` arrives within 20 seconds the helper itself restores the saved settings and brings the profile up again, and replies `reverted`. The timer is in the helper, not the launcher, so it fires even when the launcher is gone or the box lost its address. A second `set-ip` while one is pending cancels the first timer and keeps the original settings as the ones to revert to. The pending change is written to `/run/tvbench-net-pending`, so if the helper restarts inside the window it restores on start. The screen counts down from 20 and Back during the prompt reverts at once.
+
+## Checks
+
+`cargo test -p tv-core net` covers the grammar with hostile input, the fixed argv on a fake nmcli, the timer with a fake clock, a helper run against a fake nmcli script, and status parsing from recorded `nmcli -t` output (Ethernet up, Wi-Fi up, both, none, hidden SSID, an SSID with a colon and a space). `cargo test -p tv-app --test network_settings` covers the screen flows with a fake backend and the layout at the eight window sizes, 390x844 and 1278x1390. `scripts/test-boot-units.sh` checks the unit. Hardware results are in `status.md`.
+
+## Network settings
+
+Settings, `Network` opens a screen with five pages: status, Wi-Fi, addressing, the device name and a connection test. Back from the status page returns to Settings. The screen is hosted by `App` like the sources editor, `view_settings` only returns `Outcome::OpenNetwork`. The text entry reuses the on screen keyboard of the sources editor, so the remote, the pointer and the phone remote text entry all type into it. The password field is masked and the keyboard `Show` key reveals it.
+
+### What authorised nmcli before
+
+The first run wizard (`setup_net.rs`, `NmcliNetwork`) runs `nmcli` as the launcher user `tvbench`. Nothing in the image authorises that: the overlay has no polkit rule and no `auth-polkit` setting in `/etc/NetworkManager/conf.d` (only `dhcp=internal` and `rc-manager=symlink`), and `tvbench-wifi.service` and `libexec/tvbench-wifi` run as root. Reading is open to any user over the NetworkManager D-Bus. Changing a connection as a non root user needs polkit or `auth-polkit=false`, and neither is set. The wizard join is therefore expected to be refused on a box with polkit. This was read from the overlay files, it has not been tried on a box.
+
+Opening `auth-polkit=false` would let the launcher do anything NetworkManager can do (edit any connection, VPN, system settings), which is more than this screen needs. So the launcher keeps read only access and every change goes through a root helper.
+
+### The helper
+
+`tvbench-net.service` runs `/usr/bin/tvbench-net` as root. It polls `/run/tvbench` every 250 ms for a request file written by the launcher, the same pattern as the power and ssh requests. The files are in tmpfs, owned by `tvbench`, mode 0600, written to a temporary name and renamed so they appear whole.
+
+| File | Writer | Content |
+|---|---|---|
+| `net-request` | launcher | one line: request id, a verb and its arguments |
+| `net-secret` | launcher | the Wi-Fi password, one line, read only by `wifi-connect` |
+| `net-reply` | helper | `id`, `event` (done, failed, pending, confirmed, reverted), `revert_secs`, `message` |
+| `net-saved` | helper | names of saved Wi-Fi profiles, one per line |
+| `/run/tvbench-net-pending` | helper | the previous address settings while a change waits for confirmation |
+
+The request grammar is fixed and parsed in `tv-core/src/netctl.rs`. The helper runs only the argv below, with no shell and no text taken from the file except the validated arguments.
+
+| Verb | Root runs (nmcli) |
+|---|---|
+| `wifi-rescan` | `device wifi rescan` |
+| `wifi-connect SSID` | `--wait 30 device wifi connect SSID password PW` (no password: `connection up id SSID` for a saved network, else an open connect) |
+| `wifi-connect-hidden SSID` | the same with `hidden yes` |
+| `wifi-forget NAME` | `connection delete id NAME`, only for a saved Wi-Fi profile |
+| `wifi-disconnect` | `device disconnect DEV` for the connected Wi-Fi device found by the helper |
+| `set-ip dhcp` | `connection modify id ACTIVE ipv4.method auto ...` then `connection up id ACTIVE` |
+| `set-ip static ADDR/PREFIX GATEWAY [DNS1 [DNS2]]` | `connection modify id ACTIVE ipv4.method manual ipv4.addresses ... ipv4.gateway ... ipv4.dns ...` then `connection up` |
+| `set-hostname NAME` | `general hostname NAME` |
+| `confirm` | nothing, keeps a pending change |
+| `revert` | restores the previous settings now |
+
+The active profile is chosen by the helper from `nmcli connection show --active`, wired first, never named by the launcher.
+
+### What the helper refuses
+
+The file is deleted in every case and nothing is run: a line over 512 bytes, a control character, an unknown verb or extra arguments, a request id that is not digits, an SSID or profile name that is empty, over 32 or 64 bytes or starts with `-`, a hostname that is not letters, digits and hyphens with no hyphen at either end and 1 to 63 long, an address that is not an IPv4 literal, a static address that fails the table (0.0.0.0, loopback, multicast, link local, network or broadcast address, gateway outside the subnet, prefix outside 8 to 30), a password with a control character or over 64 bytes, a symbolic link or anything that is not a regular file, an owner that is neither root nor `tvbench`, and a file older than this boot. The password file is deleted after every request.
+
+### The revert timer
+
+A static or DHCP change is applied at once, and the helper keeps the previous ipv4 settings of that profile. If no `confirm` arrives within 20 seconds the helper itself restores them and brings the profile up again. The timer lives in the helper, not in the launcher, so a launcher that crashed or lost its screen still gets the old address back. A second change while one is pending cancels the first timer and keeps the original settings as the one to go back to. The pending state is written to `/run/tvbench-net-pending`, so a helper restart during the window reverts on start. The screen shows `Keep these settings?` with a countdown, Select keeps, Back or the second row goes back now.
+
+### Reading
+
+Status is read by the launcher without root: `nmcli -t` for devices, addresses, gateway, DNS and the scan list, `/sys/class/net/*/carrier` and `speed`, `/proc/net/wireless` for dBm and `/proc/sys/kernel/hostname`. Wi-Fi signal percent comes from the scan list. `Internet reachable` is Yes only when a TCP connect to port 53 of the gateway and of the first DNS server answers (a refused connect counts as an answer). No third party host is contacted. Reads and the scan run in jobs with a timeout, a request waits at most 45 seconds for the helper, so the screen cannot hang.
+
+### Connection test
+
+The test row runs, in order, link, address, router, name server (the reason texts of the table above for a missing link) and then every enabled source through its health check, one result each. A step that fails stops the network steps after it.
+
+### Checks
+
+`cargo test -p tv-core net` covers the grammar with hostile input, the fixed argv on a fake nmcli, the revert timer on a fake clock, the status parsers on recorded nmcli output and the helper on a fake `nmcli` script in a temporary directory. `cargo test -p tv-app --test network_settings` drives the screen against a fake backend at the eight sizes of testing.md, 390x844 and 1278x1390. No test runs the real nmcli.

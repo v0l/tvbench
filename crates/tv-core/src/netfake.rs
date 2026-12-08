@@ -42,8 +42,7 @@ fn ap(ssid: &str, signal: u8, secured: bool, saved: bool) -> WifiAp {
 
 impl FakeBackend {
     pub fn pi() -> FakeBackend {
-        let mut eth = parse_devices("end0:ethernet:connected:Wired connection 1\n")
-            .remove(0);
+        let mut eth = parse_devices("end0:ethernet:connected:Wired connection 1\n").remove(0);
         apply_device_show(
             &mut eth,
             "GENERAL.HWADDR:2C\\:CF\\:67\\:AA\\:BB\\:CC\nIP4.ADDRESS[1]:192.168.1.20/24\nIP4.GATEWAY:192.168.1.1\nIP4.DNS[1]:192.168.1.1\nIP4.DNS[2]:9.9.9.9\n",
@@ -170,12 +169,22 @@ impl NetBackend for FakeBackend {
             .collect();
         let manual = i.engine.nmcli().ipv4.clone();
         if manual.method == "manual"
-            && let Some(eth) = s.ifaces.iter_mut().find(|x| x.kind == Kind::Ethernet && x.connected)
+            && let Some(eth) = s
+                .ifaces
+                .iter_mut()
+                .find(|x| x.kind == Kind::Ethernet && x.connected)
             && let Some((a, p)) = manual.addresses.split_once('/')
         {
-            eth.addr = Some((a.parse().unwrap_or(Ipv4Addr::UNSPECIFIED), p.parse().unwrap_or(24)));
+            eth.addr = Some((
+                a.parse().unwrap_or(Ipv4Addr::UNSPECIFIED),
+                p.parse().unwrap_or(24),
+            ));
             eth.gateway = manual.gateway.parse().ok();
-            eth.dns = manual.dns.split(',').filter_map(|d| d.parse().ok()).collect();
+            eth.dns = manual
+                .dns
+                .split(',')
+                .filter_map(|d| d.parse().ok())
+                .collect();
         }
         if let Some(ssid) = &i.joined
             && let Some(w) = s.ifaces.iter_mut().find(|x| x.kind == Kind::Wifi)
@@ -234,14 +243,15 @@ impl NetBackend for FakeBackend {
                 .iter()
                 .any(|(n, t)| n == ssid && t == "802-11-wireless");
             let in_range = known.is_some() || *hidden;
-            let needs = known.as_ref().map(|a| a.secured).unwrap_or(false) || (*hidden && secret.is_some());
+            let needs =
+                known.as_ref().map(|a| a.secured).unwrap_or(false) || (*hidden && secret.is_some());
             let good = secret == Some(i.password.as_str());
             let fail = if !in_range {
                 Some("Error: No network with SSID 'x' found.")
-            } else if needs && !saved && !good {
-                Some("Error: Connection activation failed: Secrets were required, but not provided.")
-            } else if needs && saved && secret.is_some() && !good {
-                Some("Error: Connection activation failed: Secrets were required, but not provided.")
+            } else if needs && !good && (!saved || secret.is_some()) {
+                Some(
+                    "Error: Connection activation failed: Secrets were required, but not provided.",
+                )
             } else {
                 None
             };

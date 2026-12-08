@@ -18,7 +18,8 @@ fn main() {
         std::env::var("TVBENCH_NET_DIR").unwrap_or_else(|_| "/run/tvbench".to_string()),
     );
     let state = PathBuf::from(
-        std::env::var("TVBENCH_NET_STATE").unwrap_or_else(|_| "/run/tvbench-net-pending".to_string()),
+        std::env::var("TVBENCH_NET_STATE")
+            .unwrap_or_else(|_| "/run/tvbench-net-pending".to_string()),
     );
     let owner = std::fs::read_to_string("/etc/passwd")
         .ok()

@@ -6,7 +6,9 @@ use tv_core::focus::{Focus, Key, Nav};
 use tv_core::geom::{Color, Rect};
 use tv_core::motion::{Tween, curve, time};
 use tv_core::netctl::{self, Event, Reply, Request, StaticIp};
-use tv_core::netstatus::{Check, NetBackend, NetSnapshot, WifiAp, internet_line, run_checks, summary};
+use tv_core::netstatus::{
+    Check, NetBackend, NetSnapshot, WifiAp, internet_line, run_checks, summary,
+};
 use tv_core::network::{NetworkState, failure_text};
 use tv_core::provider::ProviderError;
 use tv_core::setup::Keyboard;
@@ -115,6 +117,7 @@ struct Wait {
 }
 
 type SourceResult = (SourceState, Option<ProviderError>);
+type ScanResult = Result<Vec<WifiAp>, String>;
 
 pub struct NetworkView {
     backend: Arc<dyn NetBackend>,
@@ -127,7 +130,7 @@ pub struct NetworkView {
     checks: Vec<Check>,
     state: NetworkState,
     load: Option<(Job<Loaded>, f32)>,
-    scan: Option<(Job<Result<Vec<WifiAp>, String>>, f32)>,
+    scan: Option<(Job<ScanResult>, f32)>,
     rescan_in: Option<f32>,
     sources: Vec<(String, Job<SourceResult>)>,
     source_rows: Vec<(String, Option<SourceResult>)>,
@@ -421,9 +424,12 @@ impl NetworkView {
                             {
                                 self.fields[0] = a.to_string();
                                 self.fields[1] = p.to_string();
-                                self.fields[2] = i.gateway.map(|g| g.to_string()).unwrap_or_default();
-                                self.fields[3] = i.dns.first().map(|d| d.to_string()).unwrap_or_default();
-                                self.fields[4] = i.dns.get(1).map(|d| d.to_string()).unwrap_or_default();
+                                self.fields[2] =
+                                    i.gateway.map(|g| g.to_string()).unwrap_or_default();
+                                self.fields[3] =
+                                    i.dns.first().map(|d| d.to_string()).unwrap_or_default();
+                                self.fields[4] =
+                                    i.dns.get(1).map(|d| d.to_string()).unwrap_or_default();
                             }
                             self.snap = Some(s);
                             self.checks = l.checks;
@@ -487,8 +493,18 @@ impl NetworkView {
             Page::Net(ap) => self.net_rows(ap),
             Page::Addressing => self.addr_rows(),
             Page::Keep => vec![
-                row("Keep these settings", "", "Press this to keep the new address", Act::Keep),
-                row("Go back to the old settings", "", "Restores the previous address now", Act::RevertNow),
+                row(
+                    "Keep these settings",
+                    "",
+                    "Press this to keep the new address",
+                    Act::Keep,
+                ),
+                row(
+                    "Go back to the old settings",
+                    "",
+                    "Restores the previous address now",
+                    Act::RevertNow,
+                ),
             ],
             Page::Test => self.test_rows(),
         }
@@ -498,7 +514,7 @@ impl NetworkView {
         let mut out = Vec::new();
         if let Some(s) = &self.snap {
             for i in &s.ifaces {
-                let mut detail = format!("{}", i.address_text());
+                let mut detail = i.address_text();
                 if let Some(g) = i.gateway {
                     detail.push_str(&format!(" via {g}"));
                 }
@@ -521,7 +537,12 @@ impl NetworkView {
         }
         let reach = internet_line(&self.checks);
         out.push(match (&reach, self.checks.is_empty()) {
-            (Some(l), _) => info("Internet reachable", "Yes", &format!("{l}, checked on port 53"), false),
+            (Some(l), _) => info(
+                "Internet reachable",
+                "Yes",
+                &format!("{l}, checked on port 53"),
+                false,
+            ),
             (None, true) => info(
                 "Internet reachable",
                 "Not checked",
@@ -535,11 +556,35 @@ impl NetworkView {
                 true,
             ),
         });
-        out.push(row("Wi-Fi", "", "Join, forget or disconnect a network", Act::OpenWifi));
-        out.push(row("Addressing", "", "Automatic or a fixed address", Act::OpenAddr));
-        let host = self.snap.as_ref().map(|s| s.hostname.clone()).unwrap_or_default();
-        out.push(row("Device name", &host, "The name of this box on the network", Act::OpenHost));
-        out.push(row("Test connection", "", "Link, address, router, name server and sources", Act::OpenTest));
+        out.push(row(
+            "Wi-Fi",
+            "",
+            "Join, forget or disconnect a network",
+            Act::OpenWifi,
+        ));
+        out.push(row(
+            "Addressing",
+            "",
+            "Automatic or a fixed address",
+            Act::OpenAddr,
+        ));
+        let host = self
+            .snap
+            .as_ref()
+            .map(|s| s.hostname.clone())
+            .unwrap_or_default();
+        out.push(row(
+            "Device name",
+            &host,
+            "The name of this box on the network",
+            Act::OpenHost,
+        ));
+        out.push(row(
+            "Test connection",
+            "",
+            "Link, address, router, name server and sources",
+            Act::OpenTest,
+        ));
         out.push(row("Back", "", "", Act::Close));
         out
     }
@@ -571,7 +616,12 @@ impl NetworkView {
             out.push(info(text, "", "", false));
         }
         out.push(row("Scan again", "", "", Act::Rescan));
-        out.push(row("Hidden network", "", "Type the name of a network that is not listed", Act::Hidden));
+        out.push(row(
+            "Hidden network",
+            "",
+            "Type the name of a network that is not listed",
+            Act::Hidden,
+        ));
         out.push(row("Back", "", "", Act::Back));
         out
     }
@@ -593,7 +643,11 @@ impl NetworkView {
     fn addr_rows(&self) -> Vec<Row> {
         let mut out = vec![row(
             "Mode",
-            if self.mode_static { "Manual" } else { "Automatic" },
+            if self.mode_static {
+                "Manual"
+            } else {
+                "Automatic"
+            },
             "Press to switch between automatic (DHCP) and manual",
             Act::ToggleMode,
         )];
@@ -602,7 +656,12 @@ impl NetworkView {
                 out.push(row(label, &self.fields[i], "", Act::Field(i)));
             }
         }
-        out.push(row("Apply", "", "You get 20 seconds to keep the change", Act::Apply));
+        out.push(row(
+            "Apply",
+            "",
+            "You get 20 seconds to keep the change",
+            Act::Apply,
+        ));
         out.push(row("Back", "", "", Act::Back));
         out
     }
@@ -625,7 +684,9 @@ impl NetworkView {
             out.push(match res {
                 None => info(name, "Checking", "", false),
                 Some((SourceState::Connected, _)) => info(name, "OK", "Source answered", false),
-                Some((SourceState::Disabled, _)) => info(name, "Off", "Source is switched off", false),
+                Some((SourceState::Disabled, _)) => {
+                    info(name, "Off", "Source is switched off", false)
+                }
                 Some((SourceState::SignedOut, _)) => info(name, "Failed", "Signed out", true),
                 Some((SourceState::Unreachable, e)) => {
                     let err = e.clone().unwrap_or(ProviderError::Offline);
@@ -645,7 +706,10 @@ impl NetworkView {
     }
 
     fn first_actionable(&self) -> usize {
-        self.rows().iter().position(|r| r.act.is_some()).unwrap_or(0)
+        self.rows()
+            .iter()
+            .position(|r| r.act.is_some())
+            .unwrap_or(0)
     }
 
     fn clamp_sel(&mut self) {
@@ -773,7 +837,11 @@ impl NetworkView {
                 None,
             ),
             EntryKind::Hostname => {
-                let host = self.snap.as_ref().map(|s| s.hostname.clone()).unwrap_or_default();
+                let host = self
+                    .snap
+                    .as_ref()
+                    .map(|s| s.hostname.clone())
+                    .unwrap_or_default();
                 (Keyboard::new(false, "Save").with_text(&host), None)
             }
         };
@@ -943,7 +1011,10 @@ impl NetworkView {
                     self.keep_left.max(0.0).ceil() as u32
                 ),
             ),
-            Page::Test => ("Test connection".into(), summary(&self.state, self.snap.as_ref())),
+            Page::Test => (
+                "Test connection".into(),
+                summary(&self.state, self.snap.as_ref()),
+            ),
         }
     }
 
@@ -1076,7 +1147,11 @@ impl NetworkView {
             }
             let main = if focused { INK } else { txt(0.92) };
             let dim = if r.error {
-                if focused { Color::hex(0xb02a1a) } else { Color::hex(ERROR) }
+                if focused {
+                    Color::hex(0xb02a1a)
+                } else {
+                    Color::hex(ERROR)
+                }
             } else if focused {
                 INK.alpha(0.7)
             } else {
@@ -1086,8 +1161,17 @@ impl NetworkView {
             let value_w = if r.value.is_empty() { 0.0 } else { 360.0 };
             let text_w = (rect.right() - tx - 36.0 - value_w - 24.0).max(160.0);
             let two = !r.detail.is_empty();
-            let ty = if two { y + 10.0 } else { y + (ROW_H - 34.0 * 1.25) * 0.5 };
-            p.text(tx, ty, &r.title, TextStyle::new(34.0, 700, main).width(text_w).lines(1));
+            let ty = if two {
+                y + 10.0
+            } else {
+                y + (ROW_H - 34.0 * 1.25) * 0.5
+            };
+            p.text(
+                tx,
+                ty,
+                &r.title,
+                TextStyle::new(34.0, 700, main).width(text_w).lines(1),
+            );
             if two {
                 p.text(
                     tx,
@@ -1097,7 +1181,11 @@ impl NetworkView {
                 );
             }
             if !r.value.is_empty() {
-                let vc = if r.error && r.act.is_none() { Color::hex(ERROR) } else { main };
+                let vc = if r.error && r.act.is_none() {
+                    Color::hex(ERROR)
+                } else {
+                    main
+                };
                 p.text(
                     rect.right() - 36.0 - value_w,
                     y + (ROW_H - 30.0 * 1.25) * 0.5,

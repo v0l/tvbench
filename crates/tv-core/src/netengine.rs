@@ -245,9 +245,14 @@ impl<N: Nmcli> Engine<N> {
     }
 
     pub fn pending_text(&self) -> Option<String> {
-        self.pending
-            .as_ref()
-            .map(|p| format!("id={}\nprofile={}\n{}", p.id, p.profile, p.previous.to_text()))
+        self.pending.as_ref().map(|p| {
+            format!(
+                "id={}\nprofile={}\n{}",
+                p.id,
+                p.profile,
+                p.previous.to_text()
+            )
+        })
     }
 
     pub fn recover(&mut self, text: &str) -> Option<Reply> {
@@ -286,17 +291,15 @@ impl<N: Nmcli> Engine<N> {
         if modify.ok && up.ok {
             Reply::new(p.id, Event::Reverted, "Went back to the previous settings")
         } else {
-            Reply::new(p.id, Event::Failed, "Could not restore the previous settings")
+            Reply::new(
+                p.id,
+                Event::Failed,
+                "Could not restore the previous settings",
+            )
         }
     }
 
-    pub fn handle(
-        &mut self,
-        now: Duration,
-        id: u64,
-        req: &Request,
-        secret: Option<&str>,
-    ) -> Reply {
+    pub fn handle(&mut self, now: Duration, id: u64, req: &Request, secret: Option<&str>) -> Reply {
         match req {
             Request::WifiRescan => {
                 let out = self.nmcli.run(&argv_rescan());
@@ -400,7 +403,10 @@ impl<N: Nmcli> Engine<N> {
         let out = self.nmcli.run(&argv_list_active());
         let rows: Vec<Vec<String>> = out.stdout.lines().map(split_fields).collect();
         for kind in [WIRED, WIRELESS] {
-            if let Some(r) = rows.iter().find(|r| r.get(1).map(String::as_str) == Some(kind)) {
+            if let Some(r) = rows
+                .iter()
+                .find(|r| r.get(1).map(String::as_str) == Some(kind))
+            {
                 return r.first().cloned().filter(|n| !n.is_empty());
             }
         }
@@ -477,6 +483,12 @@ pub mod fake {
         pub fail_up_with_method: Option<String>,
     }
 
+    impl Default for FakeNmcli {
+        fn default() -> Self {
+            FakeNmcli::new()
+        }
+    }
+
     impl FakeNmcli {
         pub fn new() -> FakeNmcli {
             FakeNmcli {
@@ -524,7 +536,14 @@ pub mod fake {
                         .collect::<String>(),
                     "",
                 ),
-                ["-t", "-f", "NAME,TYPE,DEVICE", "connection", "show", "--active"] => out(
+                [
+                    "-t",
+                    "-f",
+                    "NAME,TYPE,DEVICE",
+                    "connection",
+                    "show",
+                    "--active",
+                ] => out(
                     true,
                     &self
                         .active
@@ -556,8 +575,20 @@ pub mod fake {
                     ),
                     "",
                 ),
-                ["connection", "modify", "id", _, "ipv4.method", m, "ipv4.addresses", ad, "ipv4.gateway", g, "ipv4.dns", d] =>
-                {
+                [
+                    "connection",
+                    "modify",
+                    "id",
+                    _,
+                    "ipv4.method",
+                    m,
+                    "ipv4.addresses",
+                    ad,
+                    "ipv4.gateway",
+                    g,
+                    "ipv4.dns",
+                    d,
+                ] => {
                     self.ipv4 = Ipv4Settings {
                         method: m.to_string(),
                         addresses: ad.to_string(),
@@ -794,7 +825,14 @@ mod tests {
                     "ipv4.dns",
                     "192.168.1.1"
                 ]),
-                s(&["--wait", "30", "connection", "up", "id", "Wired connection 1"]),
+                s(&[
+                    "--wait",
+                    "30",
+                    "connection",
+                    "up",
+                    "id",
+                    "Wired connection 1"
+                ]),
             ]
         );
         assert_eq!(e.deadline(), Some(at(120)));

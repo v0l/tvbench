@@ -25,6 +25,9 @@ wd=$(sed -n 's/^RuntimeWatchdogSec=//p' "$pi5/overlay/etc/systemd/system.conf.d/
 grep -rqE '^(DefaultStartLimitAction|CrashAction)=' "$pi5/overlay/etc/systemd/system.conf.d" "$overlay/etc/systemd" 2>/dev/null &&
     bad "system.conf sets an action that reboots on a crash loop"
 
+grep -q '^ExecStart=/usr/bin/tvbench-net$' "$overlay/usr/lib/systemd/system/tvbench-net.service" || bad "tvbench-net unit has no fixed ExecStart"
+[ -L "$overlay/etc/systemd/system/multi-user.target.wants/tvbench-net.service" ] || bad "tvbench-net is not enabled"
+grep -q '^User=' "$overlay/usr/lib/systemd/system/tvbench-net.service" && bad "tvbench-net must run as root"
 [ -x "$overlay/usr/libexec/tvbench-display-check" ] || bad "tvbench-display-check is not executable"
 [ -L "$overlay/etc/systemd/system/multi-user.target.wants/tvbench-display-check.service" ] || bad "tvbench-display-check is not enabled"
 

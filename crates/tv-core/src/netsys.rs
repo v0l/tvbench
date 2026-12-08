@@ -194,7 +194,13 @@ mod tests {
     fn tree(name: &str) -> PathBuf {
         let root = std::env::temp_dir().join(format!("tvb-netsys-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        for d in ["sys/class/net/end0", "sys/class/net/wlan0", "proc/net", "proc/sys/kernel", "run"] {
+        for d in [
+            "sys/class/net/end0",
+            "sys/class/net/wlan0",
+            "proc/net",
+            "proc/sys/kernel",
+            "run",
+        ] {
             std::fs::create_dir_all(root.join(d)).unwrap();
         }
         std::fs::write(root.join("sys/class/net/end0/carrier"), "1\n").unwrap();
@@ -274,7 +280,10 @@ esac
         assert_eq!(req, format!("{id} wifi-connect Cafe: Guest\n"));
         let meta = std::fs::metadata(root.join("run/net-secret")).unwrap();
         assert_eq!(meta.permissions().mode() & 0o777, 0o600);
-        assert_eq!(std::fs::read_to_string(root.join("run/net-secret")).unwrap(), "pw d\n");
+        assert_eq!(
+            std::fs::read_to_string(root.join("run/net-secret")).unwrap(),
+            "pw d\n"
+        );
         b.send(&Request::WifiRescan, Some("ignored")).unwrap();
         assert!(!root.join("run/net-secret").exists());
         let _ = std::fs::remove_dir_all(root);

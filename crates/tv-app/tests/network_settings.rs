@@ -11,6 +11,9 @@ use tv_core::netengine::Ipv4Settings;
 use tv_core::netfake::FakeBackend;
 use tv_core::network::{NetworkState, SharedProbe};
 
+type Boxes = Vec<(String, f32, f32, f32, f32)>;
+type Framed = (Boxes, Vec<tv_core::geom::Rect>);
+
 fn rig(backend: FakeBackend) -> (App, Arc<FakeBackend>) {
     let b = Arc::new(backend);
     let mut a = App::new();
@@ -100,7 +103,11 @@ fn a_wrong_wifi_password_shows_a_clear_error_and_a_retry_connects() {
     pump(&mut a);
     assert_eq!(message(&a), "Connected to Hollow Oak 5G");
     assert_eq!(value_of(&a, "Hollow Oak 5G"), "Connected");
-    assert!(b.sent().iter().any(|r| matches!(r, Request::WifiConnect { ssid, .. } if ssid == "Hollow Oak 5G")));
+    assert!(
+        b.sent()
+            .iter()
+            .any(|r| matches!(r, Request::WifiConnect { ssid, .. } if ssid == "Hollow Oak 5G"))
+    );
 }
 
 #[test]
@@ -142,10 +149,11 @@ fn a_hidden_network_is_typed_by_name_then_by_password() {
     a.type_text("hunter2");
     a.network_mut().unwrap().submit();
     pump(&mut a);
-    assert!(b
-        .sent()
-        .iter()
-        .any(|r| matches!(r, Request::WifiConnect { ssid, hidden: true } if ssid == "Quiet Net")));
+    assert!(
+        b.sent().iter().any(
+            |r| matches!(r, Request::WifiConnect { ssid, hidden: true } if ssid == "Quiet Net")
+        )
+    );
 }
 
 #[test]
@@ -335,7 +343,7 @@ fn network_is_a_row_in_settings_and_opens_the_screen() {
     assert!(a.network().is_some());
 }
 
-fn frames(a: &mut App, st: &mut Stage, w: f32, h: f32) -> (Vec<(String, f32, f32, f32, f32)>, Vec<tv_core::geom::Rect>) {
+fn frames(a: &mut App, st: &mut Stage, w: f32, h: f32) -> Framed {
     pump(a);
     for _ in 0..4 {
         a.settle(0.3);
@@ -405,7 +413,13 @@ fn the_password_keyboard_fits_inside_a_phone_width_window() {
     let last = tv_core::setup::keyboard::ACTION_ROW;
     for c in 0..kb.grid().rows()[last].len {
         let r = a.slot_rect(last, c).expect("action key drawn");
-        assert!(r.x >= 0.0 && r.right() * a.env.layout.scale <= w + 1.0, "action {c} {r:?}");
-        assert!(r.bottom() * a.env.layout.scale <= h + 1.0, "action {c} bottom {r:?}");
+        assert!(
+            r.x >= 0.0 && r.right() * a.env.layout.scale <= w + 1.0,
+            "action {c} {r:?}"
+        );
+        assert!(
+            r.bottom() * a.env.layout.scale <= h + 1.0,
+            "action {c} bottom {r:?}"
+        );
     }
 }

@@ -14,7 +14,7 @@ count=$(git -C "$repo" rev-list --count HEAD 2> /dev/null || echo 0)
 version=${TVBENCH_VERSION:-$base+git$count}
 maintainer=${TVBENCH_MAINTAINER:-tvbench <tvbench@example.com>}
 
-units="tvbench tvbench-cec tvbench-display-check tvbench-hdmi-link tvbench-wifi tvbench-boot-record tvbench-boot-frame tvbench-timeline tvbench-launcher-failed"
+units="tvbench tvbench-cec tvbench-net tvbench-display-check tvbench-hdmi-link tvbench-wifi tvbench-boot-record tvbench-boot-frame tvbench-timeline tvbench-launcher-failed"
 helpers="tvbench-start tvbench-core tvbench-display-check tvbench-hdmi-link tvbench-launcher-crash tvbench-wifi tvbench-boot-record tvbench-boot-diag tvbench-timeline"
 
 depends_app="libc6, libgcc-s1, libglib2.0-0t64, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, cage, seatd, libseat1, libvulkan1, mesa-vulkan-drivers, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-libav, gstreamer1.0-alsa, v4l-utils, network-manager, libdrm2, libudev1, xkb-data, adduser"
@@ -36,7 +36,7 @@ map_paths() {
 
 build_binaries() {
     if [ -n "$bin_dir" ]; then
-        for b in tvbench tvbench-cec tvbench-bench; do
+        for b in tvbench tvbench-cec tvbench-bench tvbench-net; do
             [ -x "$bin_dir/$b" ] || die "$bin_dir/$b is missing or not executable"
         done
         return
@@ -44,7 +44,7 @@ build_binaries() {
     case "$(uname -m)" in aarch64 | arm64) ;; *) die "build on an arm64 host or set TVBENCH_BIN_DIR to a directory of arm64 binaries" ;; esac
     target=${CARGO_TARGET_DIR:-/mnt/data/cargo-target/tvbench-deb}
     (cd "$repo" && CARGO_TARGET_DIR=$target cargo build --release --locked \
-        -p tv-app --features direct-drm --bin tvbench --bin tvbench-cec --bin tvbench-bench)
+        -p tv-app --features direct-drm --bin tvbench --bin tvbench-cec --bin tvbench-bench --bin tvbench-net)
     bin_dir=$target/release
 }
 
@@ -55,7 +55,7 @@ stage_tvbench() {
         "$root/usr/lib/sysctl.d" "$root/usr/lib/tmpfiles.d" \
         "$root/usr/lib/systemd/journald.conf.d" "$root/usr/share/tvbench/bench" \
         "$root/usr/share/doc/tvbench" "$root/etc/NetworkManager/conf.d"
-    for b in tvbench tvbench-cec tvbench-bench; do
+    for b in tvbench tvbench-cec tvbench-bench tvbench-net; do
         file -L "$bin_dir/$b" | grep -q 'ARM aarch64' || die "$bin_dir/$b is not an aarch64 binary"
         install -m 0755 -s --strip-program="${TVBENCH_STRIP:-strip}" "$bin_dir/$b" "$root/usr/bin/$b"
     done
@@ -175,7 +175,7 @@ EOF
 #!/bin/sh
 set -e
 if [ "$1" = configure ]; then
-    for u in tvbench tvbench-cec tvbench-hdmi-link tvbench-wifi tvbench-boot-record tvbench-boot-frame tvbench-timeline tvbench-display-check; do
+    for u in tvbench tvbench-cec tvbench-net tvbench-hdmi-link tvbench-wifi tvbench-boot-record tvbench-boot-frame tvbench-timeline tvbench-display-check; do
         deb-systemd-helper enable "$u.service" > /dev/null || true
     done
     if [ -d /run/systemd/system ]; then

@@ -131,6 +131,9 @@ impl<N: Nmcli> Helper<N> {
     }
 
     pub fn step(&mut self, now: Duration) {
+        if !self.saved_written && self.dir.is_dir() {
+            self.write_saved();
+        }
         if let Some(r) = self.engine.tick(now) {
             let _ = std::fs::remove_file(&self.state);
             self.write_reply(&r);
@@ -169,9 +172,12 @@ impl<N: Nmcli> Helper<N> {
                 eprintln!("tvbench-net: refused the password: {why}");
                 Reply::new(id, Event::Failed, "The password was refused")
             }
-            _ => self
-                .engine
-                .handle(now, id, &req, secret.as_ref().ok().and_then(|s| s.as_deref())),
+            _ => self.engine.handle(
+                now,
+                id,
+                &req,
+                secret.as_ref().ok().and_then(|s| s.as_deref()),
+            ),
         };
         match self.engine.pending_text() {
             Some(t) => {
@@ -185,11 +191,7 @@ impl<N: Nmcli> Helper<N> {
         self.write_saved();
     }
 
-    fn read_secret(
-        &self,
-        path: &Path,
-        req: &Request,
-    ) -> Result<Option<String>, &'static str> {
+    fn read_secret(&self, path: &Path, req: &Request) -> Result<Option<String>, &'static str> {
         let taken = self.take(path, MAX_SECRET_BYTES + 1);
         if !req.takes_secret() {
             return Ok(None);
@@ -287,7 +289,7 @@ impl<N: Nmcli> Helper<N> {
         let out = self.engine_saved();
         let text: String = out.iter().map(|n| format!("{n}\n")).collect();
         self.write_private(SAVED_FILE, &text);
-        self.saved_written = true;
+        self.saved_written = self.dir.join(SAVED_FILE).exists();
     }
 
     fn engine_saved(&mut self) -> Vec<String> {
@@ -326,7 +328,8 @@ mod tests {
     }
 
     fn rig(name: &str) -> Rig {
-        let root = std::env::temp_dir().join(format!("tvb-nethelper-{name}-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("tvb-nethelper-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let dir = root.join("run");
         std::fs::create_dir_all(&dir).unwrap();
@@ -480,7 +483,10 @@ mod tests {
         let r = rig("revert");
         let mut h = r.helper();
         h.start();
-        r.put(REQUEST_FILE, b"4 set-ip static 192.168.1.50/24 192.168.1.1 192.168.1.1\n");
+        r.put(
+            REQUEST_FILE,
+            b"4 set-ip static 192.168.1.50/24 192.168.1.1 192.168.1.1\n",
+        );
         h.step(at(100));
         let pending = r.reply().unwrap();
         assert_eq!((pending.event, pending.revert_secs), (Event::Pending, 20));
@@ -492,8 +498,17 @@ mod tests {
         assert_eq!((reverted.id, reverted.event), (4, Event::Reverted));
         assert!(!r.root.join("pending").exists());
         let calls = r.mutating_calls();
-        assert!(calls.iter().any(|c| c.contains("ipv4.method manual ipv4.addresses 192.168.1.50/24")));
-        assert!(calls.last().unwrap().contains("connection up id Wired connection 1"));
+        assert!(
+            calls
+                .iter()
+                .any(|c| c.contains("ipv4.method manual ipv4.addresses 192.168.1.50/24"))
+        );
+        assert!(
+            calls
+                .last()
+                .unwrap()
+                .contains("connection up id Wired connection 1")
+        );
         assert!(calls.iter().any(|c| c.contains("ipv4.method auto")));
     }
 
@@ -502,7 +517,10 @@ mod tests {
         let r = rig("confirm");
         let mut h = r.helper();
         h.start();
-        r.put(REQUEST_FILE, b"4 set-ip static 192.168.1.50/24 192.168.1.1\n");
+        r.put(
+            REQUEST_FILE,
+            b"4 set-ip static 192.168.1.50/24 192.168.1.1\n",
+        );
         h.step(at(0));
         r.put(REQUEST_FILE, b"5 confirm\n");
         h.step(at(5));
@@ -518,7 +536,10 @@ mod tests {
         let r = rig("restart");
         let mut h = r.helper();
         h.start();
-        r.put(REQUEST_FILE, b"4 set-ip static 192.168.1.50/24 192.168.1.1\n");
+        r.put(
+            REQUEST_FILE,
+            b"4 set-ip static 192.168.1.50/24 192.168.1.1\n",
+        );
         h.step(at(0));
         drop(h);
         let mut fresh = r.helper();

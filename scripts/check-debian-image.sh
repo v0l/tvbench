@@ -38,6 +38,7 @@ check "userconfig wizard not enabled" disabled userconfig.service
 check "getty on tty1 masked" test "$(readlink "$mnt/etc/systemd/system/getty@tty1.service")" = /dev/null
 check "tvbench.service enabled" enabled tvbench.service
 check "tvbench-cec.service enabled" enabled tvbench-cec.service
+check "tvbench-net.service enabled" enabled tvbench-net.service
 check "root authorized_keys written" test -s "$mnt/root/.ssh/authorized_keys"
 keys_match() {
     [ -n "${TVBENCH_SSH_KEYS:-}" ] && [ -s "$TVBENCH_SSH_KEYS" ] || return 1

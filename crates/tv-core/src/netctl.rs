@@ -206,8 +206,10 @@ impl StaticIp {
         if u32::from(self.gateway) & mask != self.network() {
             return Err("The address and the gateway must be in the same subnet".into());
         }
-        for (a, label) in [(u32::from(self.addr), "address"), (u32::from(self.gateway), "gateway")]
-        {
+        for (a, label) in [
+            (u32::from(self.addr), "address"),
+            (u32::from(self.gateway), "gateway"),
+        ] {
             if a == self.network() {
                 return Err(format!("The {label} cannot be the network address"));
             }
@@ -466,7 +468,10 @@ mod tests {
         ];
         for (i, r) in all.iter().enumerate() {
             let line = r.line(i as u64 + 1);
-            assert_eq!(parse_request(line.as_bytes()).unwrap(), (i as u64 + 1, r.clone()));
+            assert_eq!(
+                parse_request(line.as_bytes()).unwrap(),
+                (i as u64 + 1, r.clone())
+            );
         }
     }
 
@@ -488,7 +493,17 @@ mod tests {
         ] {
             bad(line.as_bytes());
         }
-        for ssid in ["a;b", "$(reboot)", "`id`", "a\"b", "it's", "a|b&c", "a b", "-", "x -x"] {
+        for ssid in [
+            "a;b",
+            "$(reboot)",
+            "`id`",
+            "a\"b",
+            "it's",
+            "a|b&c",
+            "a b",
+            "-",
+            "x -x",
+        ] {
             let r = parse_request(format!("1 wifi-connect {ssid}\n").as_bytes());
             if ssid == "-" {
                 assert!(r.is_err());
@@ -568,13 +583,27 @@ mod tests {
         let good = f("192.168.1.50", "24", "192.168.1.1", "1.1.1.1", "");
         assert_eq!(good.unwrap().dns, vec![Ipv4Addr::new(1, 1, 1, 1)]);
         assert_eq!(
-            f("192.168.1.50", "255.255.255.0", "192.168.1.1", "", "").unwrap().prefix,
+            f("192.168.1.50", "255.255.255.0", "192.168.1.1", "", "")
+                .unwrap()
+                .prefix,
             24
         );
         assert_eq!(f("10.1.2.3", "/16", "10.1.0.1", "", "").unwrap().prefix, 16);
         let table: [(&str, &str, &str, &str, &str); 16] = [
-            ("0.0.0.0", "24", "192.168.1.1", "", "address cannot be 0.0.0.0"),
-            ("192.168.1.50", "24", "0.0.0.0", "", "gateway cannot be 0.0.0.0"),
+            (
+                "0.0.0.0",
+                "24",
+                "192.168.1.1",
+                "",
+                "address cannot be 0.0.0.0",
+            ),
+            (
+                "192.168.1.50",
+                "24",
+                "0.0.0.0",
+                "",
+                "gateway cannot be 0.0.0.0",
+            ),
             ("192.168.1.255", "24", "192.168.1.1", "", "broadcast"),
             ("192.168.1.0", "24", "192.168.1.1", "", "network address"),
             ("192.168.1.50", "24", "192.168.1.255", "", "broadcast"),
@@ -601,7 +630,16 @@ mod tests {
         for good in ["tvbench", "a", "Living-Room-2", &"a".repeat(63)] {
             assert!(valid_hostname(good).is_ok(), "{good}");
         }
-        for bad in ["", "-a", "a-", "a b", "a_b", "a.b", "\u{e9}", &"a".repeat(64)] {
+        for bad in [
+            "",
+            "-a",
+            "a-",
+            "a b",
+            "a_b",
+            "a.b",
+            "\u{e9}",
+            &"a".repeat(64),
+        ] {
             assert!(valid_hostname(bad).is_err(), "{bad}");
         }
     }
