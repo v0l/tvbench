@@ -266,6 +266,14 @@ impl Input {
         self.pointer_present() && self.idle < HIDE_AFTER
     }
 
+    pub fn idle_secs(&self) -> f32 {
+        self.idle
+    }
+
+    pub fn kiosk(&self) -> bool {
+        self.kiosk
+    }
+
     pub fn pointer_present(&self) -> bool {
         !self.kiosk && self.device == Device::Pointer && self.inside
     }
