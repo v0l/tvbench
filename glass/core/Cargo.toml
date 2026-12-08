@@ -1,0 +1,21 @@
+[package]
+name = "glass_bench_core"
+description = "Geometry, motion, focus grid, input routing and text field for glass_bench UIs"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version = "1.85"
+repository = "https://github.com/v0l/glass_bench"
+keywords = ["ui", "focus", "animation", "tv", "input"]
+categories = ["gui", "game-development"]
+
+[lints]
+workspace = true
+
+[features]
+serde = ["dep:serde"]
+
+[dependencies]
+unicode-segmentation = "1.13.3"
+serde = { version = "1", features = ["derive"], optional = true }

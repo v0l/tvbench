@@ -1,3 +1,5 @@
+pub use glass_bench_core::{focus, geom, idle, input, motion, text_field};
+
 pub mod apps;
 pub mod badges;
 pub mod cec;
@@ -5,13 +7,8 @@ pub mod cec_monitor;
 pub mod colour;
 pub mod demo;
 pub mod dovi;
-pub mod focus;
-pub mod geom;
 pub mod hdr;
-pub mod idle;
-pub mod input;
 pub mod media;
-pub mod motion;
 pub mod playback;
 pub mod provider;
 pub mod provider_tests;
@@ -19,18 +16,13 @@ pub mod registry;
 pub mod remote;
 pub mod setup;
 pub mod sources;
-pub mod text_field;
 
 #[cfg(test)]
 mod cec_monitor_tests;
 #[cfg(test)]
 mod cec_tests;
 #[cfg(test)]
-mod input_tests;
-#[cfg(test)]
 mod remote_tests;
-#[cfg(test)]
-mod text_field_tests;
 
 pub const APP_NAME: &str = "tvbench";
 

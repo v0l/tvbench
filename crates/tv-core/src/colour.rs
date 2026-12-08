@@ -13,13 +13,7 @@ pub enum VideoRange {
     DolbyVisionSdr,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Transfer {
-    Sdr,
-    Pq,
-    Hlg,
-}
+pub use glass_bench_core::Transfer;
 
 impl VideoRange {
     pub fn from_jellyfin(value: &str) -> Option<VideoRange> {
