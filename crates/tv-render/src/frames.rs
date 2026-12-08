@@ -26,15 +26,15 @@ pub fn downscale(f: &Frame, nw: u32) -> Frame {
             for yy in y0..y1 {
                 for xx in x0..x1 {
                     let i = ((yy * f.w + xx) * 4) as usize;
-                    for c in 0..4 {
-                        acc[c] += f.rgba[i + c] as u32;
+                    for (c, a) in acc.iter_mut().enumerate() {
+                        *a += f.rgba[i + c] as u32;
                     }
                     n += 1;
                 }
             }
             let o = ((y * nw + x) * 4) as usize;
-            for c in 0..4 {
-                out[o + c] = (acc[c] / n.max(1)) as u8;
+            for (c, a) in acc.iter().enumerate() {
+                out[o + c] = (a / n.max(1)) as u8;
             }
         }
     }

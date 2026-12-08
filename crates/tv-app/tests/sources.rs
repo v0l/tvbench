@@ -71,6 +71,7 @@ fn add_folder_source(a: &mut App, name: &str, path: &std::path::Path) {
     a.settle(0.3);
 }
 
+#[cfg(unix)]
 #[test]
 fn the_add_flow_lists_every_type_with_a_description_and_an_icon() {
     let dir = temp("types");

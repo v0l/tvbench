@@ -1,5 +1,7 @@
 use tv_core::registry::Registry;
-use tv_core::sources::{FieldKind, Store, spec::problems};
+#[cfg(unix)]
+use tv_core::sources::spec::problems;
+use tv_core::sources::{FieldKind, Store};
 
 fn registry() -> Registry {
     let mut r = Registry::new();
@@ -7,6 +9,7 @@ fn registry() -> Registry {
     r
 }
 
+#[cfg(unix)]
 #[test]
 fn every_registered_type_has_a_complete_config_spec() {
     let r = registry();

@@ -5,7 +5,9 @@ use std::sync::Arc;
 
 use tv_app::app::App;
 use tv_core::focus::Key;
-use tv_core::registry::{Config, CredentialStore, MemoryCredentials};
+#[cfg(unix)]
+use tv_core::registry::Config;
+use tv_core::registry::{CredentialStore, MemoryCredentials};
 use tv_core::sources::Book;
 use tv_core::sources::editor::{Row, Stage, TestState};
 
@@ -387,12 +389,14 @@ fn dlna_is_tested_and_added_against_a_loopback_device() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+#[cfg(unix)]
 fn find_demo(exe: &Path) -> Option<PathBuf> {
     exe.ancestors()
         .map(|p| p.join("tvbench-demo-provider"))
         .find(|p| p.is_file())
 }
 
+#[cfg(unix)]
 fn demo_provider() -> PathBuf {
     let exe = std::env::current_exe().unwrap();
     if let Some(bin) = find_demo(&exe) {
@@ -414,6 +418,7 @@ fn demo_provider() -> PathBuf {
     find_demo(&exe).expect("demo provider built")
 }
 
+#[cfg(unix)]
 #[test]
 fn a_remote_program_is_added_tested_restarted_and_removed() {
     let bin = demo_provider();
