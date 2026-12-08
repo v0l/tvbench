@@ -5570,6 +5570,7 @@ dependencies = [
  "tv-providers",
  "tv-remote",
  "tv-update",
+ "tvbench-apt-helper",
  "ureq",
  "wgpu",
  "winit",
@@ -5616,6 +5617,16 @@ dependencies = [
 name = "tv-update"
 version = "0.1.0"
 dependencies = [
+ "tempfile",
+]
+
+[[package]]
+name = "tvbench-apt-helper"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
  "tempfile",
 ]
 

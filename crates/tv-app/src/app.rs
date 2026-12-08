@@ -31,6 +31,7 @@ pub struct Env {
     pub settings: Settings,
     pub layout: Layout,
     pub updates: crate::updates::UpdateCheck,
+    pub os_updates: crate::os_updates::OsUpdates,
     pub cec: crate::cec_link::CecLink,
     pub ladder: crate::quality_ladder::Ladder,
     pub audio: crate::audio_control::AudioControl,
@@ -164,6 +165,7 @@ impl App {
         app.use_system_audio();
         app.use_config_dir_for_sources();
         app.env.updates = crate::updates::UpdateCheck::from_dir(&crate::config::config_dir());
+        app.env.os_updates = crate::os_updates::OsUpdates::from_env();
         app.env.cec = crate::cec_link::CecLink::from_env();
         app.net =
             tv_core::network::NetworkMonitor::new(Box::new(tv_core::network::LinuxProbe::system()));
@@ -230,6 +232,7 @@ impl App {
             settings: Settings::default(),
             layout: Layout::design(),
             updates: crate::updates::UpdateCheck::new(None),
+            os_updates: crate::os_updates::OsUpdates::absent(),
             cec: crate::cec_link::CecLink::new(None),
             ladder: crate::quality_ladder::Ladder::new(
                 Quality::from_env_var("TVBENCH_QUALITY").unwrap_or(Quality::High),
@@ -471,6 +474,20 @@ impl App {
             })),
             Err(e) => self.toast(&e),
         }
+    }
+
+    fn sync_restart_row(&mut self) {
+        let Page::Settings(old) = &self.screen else {
+            return;
+        };
+        if old.shows_restart() == self.env.os_updates.reboot_required() {
+            return;
+        }
+        let row = old.grid.focus().row;
+        let mut s = SettingsView::new(&self.env);
+        s.open(true);
+        s.focus_row(row);
+        self.screen = Page::Settings(Box::new(s));
     }
 
     fn toast(&mut self, text: &str) {
@@ -1226,6 +1243,8 @@ impl App {
         self.net_tick();
         self.poll_loaders();
         self.env.updates.poll();
+        self.env.os_updates.poll();
+        self.sync_restart_row();
         self.tick_playback();
         self.idle.set_timeout(
             self.idle_override.unwrap_or_else(|| {
