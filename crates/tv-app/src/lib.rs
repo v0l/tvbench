@@ -50,6 +50,7 @@ pub mod surface_size;
 pub mod text_widget;
 pub mod textures;
 pub mod ui;
+pub mod uevent;
 pub mod updates;
 pub mod view_details;
 pub mod view_home;

@@ -5566,6 +5566,7 @@ dependencies = [
  "gstreamer-app",
  "gstreamer-video",
  "image",
+ "libc",
  "libloading",
  "log",
  "lumina-video-core",
