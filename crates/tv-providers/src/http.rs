@@ -3,8 +3,13 @@ use std::time::Duration;
 use tv_core::provider::ProviderError;
 
 pub fn agent() -> ureq::Agent {
+    agent_with_deadline(Duration::from_secs(15))
+}
+
+pub fn agent_with_deadline(deadline: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(15)))
+        .timeout_global(Some(deadline))
+        .timeout_connect(Some(Duration::from_secs(5)))
         .http_status_as_error(true)
         .build()
         .into()
@@ -22,6 +27,19 @@ pub fn map_err(e: ureq::Error) -> ProviderError {
         ureq::Error::Io(_) | ureq::Error::ConnectionFailed | ureq::Error::HostNotFound => {
             ProviderError::Offline
         }
-        other => ProviderError::Other(other.to_string()),
+        other => ProviderError::Other(tv_core::redact::hide_urls(&other.to_string())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bad_uri_error_never_carries_the_credentials() {
+        let e = map_err(ureq::Error::BadUri(
+            "bad http://bob:pw1@h.example/x?password=pw1 here".into(),
+        ));
+        assert_eq!(e.to_string(), "bad uri: bad http://h.example here");
     }
 }

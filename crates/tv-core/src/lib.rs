@@ -12,6 +12,7 @@ pub mod media;
 pub mod playback;
 pub mod provider;
 pub mod provider_tests;
+pub mod redact;
 pub mod registry;
 pub mod remote;
 pub mod setup;

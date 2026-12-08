@@ -287,6 +287,7 @@ pub struct ConfigSpec {
     pub fields: Vec<Field>,
     pub require_any: Vec<Vec<&'static str>>,
     pub actions: Vec<Action>,
+    pub url_secrets: bool,
 }
 
 impl ConfigSpec {
@@ -317,7 +318,13 @@ impl ConfigSpec {
             ],
             require_any: Vec::new(),
             actions: Vec::new(),
+            url_secrets: false,
         }
+    }
+
+    pub fn url_secrets(mut self) -> ConfigSpec {
+        self.url_secrets = true;
+        self
     }
 
     pub fn field(mut self, f: Field) -> ConfigSpec {

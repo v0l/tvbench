@@ -20,7 +20,7 @@ pub fn error_text(e: &ProviderError) -> String {
         ProviderError::Timeout => "It did not answer in time".into(),
         ProviderError::NotFound => "Nothing was found at that address".into(),
         ProviderError::Unsupported => "That source type is not available in this build".into(),
-        other => other.to_string(),
+        other => tv_core::redact::hide_urls(&other.to_string()),
     }
 }
 
@@ -589,6 +589,7 @@ pub fn iptv_spec() -> ConfigSpec {
         "Live channels from an M3U playlist, such as a SAT>IP server, with an optional XMLTV guide",
         "live",
     )
+    .url_secrets()
     .field(
         Field::new("url", "Playlist", FieldKind::Url, Store::Url)
             .required()

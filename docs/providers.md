@@ -83,6 +83,7 @@ Each is a cargo feature of `tv-providers`.
 | `radio` | `radio` | `path` to a station list or `url` of a radio-browser server | free to air only |
 | `dlna` | `dlna` | `url` of the device description, or none to find one with SSDP | ContentDirectory Browse and Search |
 | `remote` | `remote` | `path` to a program | out of process |
+| `iptv` | `iptv` | `url` of an M3U playlist, `path` of an XMLTV guide | playlist capped at 8 MiB and guide at 128 MiB, 60 second deadline. The caps come from a generated 5,000 channel guide of three days at 24 programmes a day with descriptions (105 MB) and a 5,000 channel playlist (0.86 MB). A playlist or guide address with a user name, password or token is kept in the credential store as `<id>.url` and `<id>.path`, and `providers.toml` holds only the host. Errors, the info panel and logs show the host only. `tools/satip/satip_epg.py` builds both files from a SAT>IP box whose address you pass with `--base` |
 
 ## Write one
 

@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::io::Read;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -8,10 +9,18 @@ use tv_core::media::*;
 use tv_core::provider::*;
 use tv_core::registry::{BuildContext, Registry};
 
-use crate::http::{agent, map_err};
+use crate::http::{agent_with_deadline, map_err};
 use crate::paging::paged;
 
 const GUIDE_TTL: Duration = Duration::from_secs(600);
+const GUIDE_DEADLINE: Duration = Duration::from_secs(60);
+
+pub const PLAYLIST_CAP: u64 = 8 * 1024 * 1024;
+pub const GUIDE_CAP: u64 = 128 * 1024 * 1024;
+
+fn mib(bytes: u64) -> u64 {
+    bytes / (1024 * 1024)
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct LiveChannel {
@@ -153,21 +162,45 @@ impl Iptv {
             name: name.to_string(),
             playlist: playlist.to_string(),
             guide: guide.map(str::to_string),
-            agent: agent(),
+            agent: agent_with_deadline(GUIDE_DEADLINE),
             channels: Mutex::new(None),
             guide_cache: Mutex::new(None),
         }
     }
 
-    fn read(&self, source: &str) -> ProviderResult<String> {
+    pub fn with_deadline(mut self, deadline: Duration) -> Iptv {
+        self.agent = agent_with_deadline(deadline);
+        self
+    }
+
+    fn read(&self, source: &str, what: &str, cap: u64) -> ProviderResult<String> {
+        let too_big = || {
+            ProviderError::Other(format!(
+                "the {what} is larger than {} MiB, so it was not loaded",
+                mib(cap)
+            ))
+        };
         if source.starts_with("http://") || source.starts_with("https://") {
             let mut resp = self.agent.get(source).call().map_err(map_err)?;
             return resp
                 .body_mut()
+                .with_config()
+                .limit(cap)
                 .read_to_string()
-                .map_err(|e| ProviderError::Other(e.to_string()));
+                .map_err(|e| match e {
+                    ureq::Error::BodyExceedsLimit(_) => too_big(),
+                    other => map_err(other),
+                });
         }
-        std::fs::read_to_string(source).map_err(|_| ProviderError::Offline)
+        let file = std::fs::File::open(source).map_err(|_| ProviderError::Offline)?;
+        let mut text = String::new();
+        file.take(cap + 1)
+            .read_to_string(&mut text)
+            .map_err(|_| ProviderError::Offline)?;
+        if text.len() as u64 > cap {
+            return Err(too_big());
+        }
+        Ok(text)
     }
 
     fn all(&self, ctx: &Ctx) -> ProviderResult<Vec<LiveChannel>> {
@@ -175,7 +208,7 @@ impl Iptv {
         if let Some(c) = self.channels.lock().unwrap().clone() {
             return Ok(c);
         }
-        let list = parse_playlist(&self.read(&self.playlist)?);
+        let list = parse_playlist(&self.read(&self.playlist, "playlist", PLAYLIST_CAP)?);
         *self.channels.lock().unwrap() = Some(list.clone());
         Ok(list)
     }
@@ -190,7 +223,7 @@ impl Iptv {
         let Some(source) = &self.guide else {
             return Ok(HashMap::new());
         };
-        let data = parse_xmltv(&self.read(source)?);
+        let data = parse_xmltv(&self.read(source, "guide", GUIDE_CAP)?);
         *self.guide_cache.lock().unwrap() = Some((Instant::now(), data.clone()));
         Ok(data)
     }
@@ -400,6 +433,13 @@ impl Live for Iptv {
     }
 }
 
+fn stored_or(c: &BuildContext<'_>, slot: &str, shown: String) -> String {
+    c.credentials
+        .get(&format!("{}.{slot}", c.entry.id))
+        .filter(|full| tv_core::redact::host_only(full) == shown)
+        .unwrap_or(shown)
+}
+
 pub fn register(r: &mut Registry) {
     r.register_type(
         crate::specs::iptv_spec(),
@@ -408,11 +448,10 @@ pub fn register(r: &mut Registry) {
             let playlist = e.url.clone().ok_or(ProviderError::Other(
                 "iptv needs url set to an M3U playlist address or file path".into(),
             ))?;
+            let guide = e.path.clone().map(|g| stored_or(c, "path", g));
+            let playlist = stored_or(c, "url", playlist);
             let name = e.name.clone().unwrap_or_else(|| "Live TV".into());
-            Ok(
-                Arc::new(Iptv::new(&e.id, &name, &playlist, e.path.as_deref()))
-                    as Arc<dyn Provider>,
-            )
+            Ok(Arc::new(Iptv::new(&e.id, &name, &playlist, guide.as_deref())) as Arc<dyn Provider>)
         }),
     );
 }
