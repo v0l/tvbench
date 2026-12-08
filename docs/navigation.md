@@ -1,0 +1,52 @@
+# Navigation
+
+One navigation structure for the whole app. The top menu belongs to the shell (`App`), not to a screen. Code: `tv-app/src/nav.rs` (the tree, `Region`, the `Screen` trait) and `tv-app/src/app/shell.rs` (focus regions, memory, drawing the menu).
+
+## The tree
+
+| Destination | Menu label | Kind | Screen |
+|---|---|---|---|
+| Search | Search | top level | `SearchView` |
+| Home | Home | top level | `HomeView` |
+| Movies | Movies | top level | `LibraryView` |
+| Shows | Shows | top level | `LibraryView` |
+| Library | Library | top level | `LibraryView` |
+| Settings | Settings | top level | `SettingsView` |
+
+| Pushed screen | Opened from | Menu shown | Back |
+|---|---|---|---|
+| Details | any card or hero button | no | returns to the card that opened it |
+| Player | Play | no | closes menus, then stops and returns |
+| Sources editor | Settings | no | leaves the editor |
+| Setup | first boot | no | steps back in the flow |
+
+`Destination::ALL` is the table the conformance test walks, so a new top level screen is tested as soon as it is added.
+
+## Regions
+
+Focus lives in exactly one region: Menu, Content, or Overlay (a pushed screen is up). Every top level screen draws the same menu bar at the same place, from the shell.
+
+## Keys
+
+| Key | In content of a top level screen | In the Menu | In a pushed screen |
+|---|---|---|---|
+| Up | moves up, and from the first row moves focus to the Menu on the current tab | nothing | moves up, stops at the top |
+| Down | moves down | returns to the content, on the remembered cell | moves down |
+| Left, Right | moves in the row | moves between tabs (wraps) | moves in the row |
+| Select | acts on the cell | switches destination, focus stays in the Menu | acts on the cell |
+| Back | focuses the Menu | on Home nothing, elsewhere goes Home and stays in the Menu | closes the screen |
+
+## Memory
+
+| What | Remembered |
+|---|---|
+| Menu | the tab, which is the current destination |
+| Each top level screen | its row and column, restored when you come back to it |
+| Library filter bar | the chosen filter, restored with the cell |
+| Details | the card that opened it gets the focus back |
+
+Pointer and touch: tapping a tab moves region focus to the Menu, tapping a card moves it to the Content.
+
+## Remote
+
+The phone remote sends the same keys, so Up from a filter reaches the Menu the same way.

@@ -11,7 +11,7 @@ use crate::data::{HomeRow, RowState};
 use crate::layout::Layout;
 use crate::pointer::{Hits, Indicator, Pointable};
 use crate::stage::Stage;
-use crate::ui::{self, Backdrop, FocusAnim, INK, TABS, paper};
+use crate::ui::{self, Backdrop, FocusAnim, INK, paper};
 
 pub const ROW_PITCH: f32 = 470.0;
 pub const FOCUS_LIFT: f32 = 160.0;
@@ -30,7 +30,7 @@ pub enum Outcome {
         from: Rect,
         slot: (usize, usize),
     },
-    SwitchTab(usize),
+    FocusMenu,
     OpenApp(String),
     Back,
     Toast(String),
@@ -118,7 +118,7 @@ impl HomeView {
                 "Nothing to show yet",
             )
         });
-        let mut specs = vec![RowSpec::bar(TABS.len()), RowSpec::strip(2)];
+        let mut specs = vec![RowSpec::strip(0), RowSpec::strip(2)];
         for r in &rows {
             let len = match &r.state {
                 RowState::Ready(v) => v.len(),
@@ -131,8 +131,6 @@ impl HomeView {
         }
         let apps = if empty { Vec::new() } else { apps };
         let mut grid = FocusGrid::new(specs);
-        grid.set_focus(1, 0);
-        grid.set_focus(0, 1);
         grid.set_focus(1, 0);
         let n = grid.row_count();
         let mut v = HomeView {
@@ -289,6 +287,7 @@ impl HomeView {
             }
             Action::Select => self.select(env),
             Action::Back => Outcome::Back,
+            Action::Blocked(Key::Up) => Outcome::FocusMenu,
             Action::LongSelect | Action::Blocked(_) => Outcome::None,
         }
     }
@@ -319,6 +318,24 @@ impl HomeView {
             self.lift()
         } else {
             0.0
+        }
+    }
+}
+
+impl crate::nav::Screen for HomeView {
+    fn grid(&self) -> &FocusGrid {
+        &self.grid
+    }
+
+    fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
+        HomeView::press(self, key, env)
+    }
+
+    fn show_focus(&mut self, on: bool) {
+        if on {
+            self.anim.sync(&self.grid, false);
+        } else {
+            self.anim.blur(&self.grid);
         }
     }
 }
@@ -463,9 +480,6 @@ impl HomeView {
 
     fn select(&mut self, env: &mut Env) -> Outcome {
         let f = self.grid.focus();
-        if f.row == 0 {
-            return Outcome::SwitchTab(f.col);
-        }
         if f.row == 1 && self.empty {
             return Outcome::ProvidersChanged;
         }
@@ -555,26 +569,6 @@ impl HomeView {
         );
 
         self.hits.begin();
-        let tabs = ui::nav(st, p, &self.anim, Some(0), 1);
-        for (i, r) in tabs.iter().enumerate() {
-            self.hits.item(*r, None, 0, i);
-        }
-        if let tv_core::network::NetworkStatus::Down(why) = env.network
-            && !self.empty
-        {
-            let text = format!("No network. Waiting for it. {}", why.detail());
-            let style = TextStyle::new(26.0, 600, crate::ui::txt(0.95));
-            let w = st.r.measure_text(&text, &style).width + 56.0;
-            let w = w.min(lay.w - 192.0);
-            let rect = Rect::new(96.0, 142.0, w, 44.0);
-            ui::glass(p, rect, 22.0, 0.35);
-            p.text(
-                rect.x + 28.0,
-                rect.y + 7.0,
-                &text,
-                style.width(w - 40.0).lines(1),
-            );
-        }
         ui::clock(p, &st.wall, &lay);
 
         if self.empty && self.loading {

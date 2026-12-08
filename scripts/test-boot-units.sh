@@ -155,5 +155,50 @@ for want in 'crtc[84]: crtc-2' 'active=1' 'mode: "3840x2160"' 'crtc=crtc-2'; do
     grep -qF "$want" "$hdmi/run/hdmi-state" || bad "hdmi-state lacks $want"
 done
 
+unit=$overlay/usr/lib/systemd/system/tvbench.service
+start=$overlay/usr/libexec/tvbench-start
+grep -qE '^ExecStart=/usr/libexec/tvbench-start$' "$unit" || bad "tvbench.service does not start through tvbench-start"
+[ -x "$start" ] || bad "tvbench-start is not executable"
+grep -q '^Environment=LIBSEAT_BACKEND=seatd$' "$unit" || bad "tvbench.service lacks LIBSEAT_BACKEND=seatd"
+grep -q '^EnvironmentFile=-/boot/tvbench.env$' "$unit" || bad "tvbench.service does not read /boot/tvbench.env"
+grep -q '^After=seatd.service' "$unit" || bad "tvbench.service does not wait for seatd"
+grep -q 'TVBENCH_DISPLAY=direct' "$unit" && bad "tvbench.service selects direct by default"
+for g in video input render seat; do
+    grep -E '^SupplementaryGroups=' "$unit" | grep -qw "$g" || bad "tvbench.service lacks group $g"
+done
+grep -q 'BR2_PACKAGE_CAGE' "$repo/buildroot/package/tvbench/Config.in" || bad "cage is no longer selected"
+grep -q 'cage' "$repo/buildroot/package/tvbench/tvbench.mk" || bad "tvbench.mk lost the cage dependency"
+grep -q 'direct-drm' "$repo/buildroot/package/tvbench/tvbench.mk" || bad "tvbench.mk lacks the direct-drm feature"
+[ -f "$overlay/usr/lib/udev/rules.d/71-tvbench-seat.rules" ] || bad "seat udev rules missing"
+
+s=$work/start
+mkdir -p "$s"
+run_start() {
+    env -i PATH="$PATH" TVBENCH_DIAG_DIR="$s" TVBENCH_FIRST_FRAME="$s/first-frame" \
+        TVBENCH_CAGE_CMD="echo cage-ran" TVBENCH_DIRECT_CMD="$s/direct-bin" \
+        TVBENCH_DIRECT_WATCH_SECS=2 "$@" bash "$start" 2>&1
+}
+printf '#!/bin/bash\necho direct-ran\nexit 1\n' > "$s/direct-bin"
+chmod +x "$s/direct-bin"
+out=$(run_start)
+echo "$out" | grep -q 'cage-ran' || bad "unset TVBENCH_DISPLAY did not run cage"
+echo "$out" | grep -q 'direct-ran' && bad "unset TVBENCH_DISPLAY ran direct"
+[ -e "$s/direct-failures" ] && bad "cage start touched the failure counter"
+out=$(run_start TVBENCH_DISPLAY=cage)
+echo "$out" | grep -q 'cage-ran' || bad "TVBENCH_DISPLAY=cage did not run cage"
+out=$(run_start TVBENCH_DISPLAY=direct)
+echo "$out" | grep -q 'direct-ran' || bad "TVBENCH_DISPLAY=direct did not run direct"
+[ "$(cat "$s/direct-failures")" = 1 ] || bad "first direct start did not count"
+out=$(run_start TVBENCH_DISPLAY=direct)
+echo "$out" | grep -q 'direct-ran' || bad "second direct start did not run direct"
+out=$(run_start TVBENCH_DISPLAY=direct)
+echo "$out" | grep -q 'cage-ran' || bad "third start did not fall back to cage"
+echo "$out" | grep -q 'direct-ran' && bad "third start still ran direct"
+echo "$out" | grep -q 'using cage' || bad "fallback did not say why"
+printf '#!/bin/bash\necho direct-ran\ntouch "$TVBENCH_FIRST_FRAME"\nsleep 3\n' > "$s/direct-bin"
+echo 1 > "$s/direct-failures"
+run_start TVBENCH_DISPLAY=direct > /dev/null
+[ "$(cat "$s/direct-failures")" = 0 ] || bad "a first frame did not clear the failure counter"
+
 [ "$fail" = 0 ] && echo "test-boot-units: ok"
 exit "$fail"

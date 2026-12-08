@@ -21,6 +21,7 @@ use crate::view_sources::SourceFlow;
 
 mod pointer_input;
 mod remote;
+mod shell;
 
 pub use remote::RemoteLink;
 
@@ -35,7 +36,7 @@ pub struct Env {
     pub network: tv_core::network::NetworkStatus,
 }
 
-enum Screen {
+enum Page {
     Home(Box<HomeView>),
     Search(Box<SearchView>),
     Settings(Box<SettingsView>),
@@ -60,7 +61,8 @@ pub struct App {
     idle: IdleClock,
     pub idle_override: Option<f32>,
     saver: Option<Screensaver>,
-    screen: Screen,
+    screen: Page,
+    shell: shell::Shell,
     setup: Option<Box<SetupView>>,
     sources: Option<Box<SourceFlow>>,
     pub book: tv_core::sources::Book,
@@ -115,6 +117,7 @@ impl App {
         self.details.clear();
         self.set_hide(None);
         self.switch_tab(i);
+        self.focus_content();
     }
 
     pub fn open_details(&mut self, id: &MediaId) {
@@ -209,7 +212,7 @@ impl App {
         self.env.data = data;
         self.use_config_dir_for_sources();
         self.load_saved_settings();
-        self.screen = Screen::Home(Box::new(HomeView::loading()));
+        self.screen = Page::Home(Box::new(HomeView::loading()));
         self.home_load = Some(HomeLoader::start(&self.env.data));
     }
 
@@ -243,7 +246,8 @@ impl App {
             idle_override,
             idle: IdleClock::new(idle_override.unwrap_or(300.0)),
             saver: None,
-            screen: Screen::Home(Box::new(HomeView::loading())),
+            screen: Page::Home(Box::new(HomeView::loading())),
+            shell: shell::Shell::new(),
             setup: None,
             sources: None,
             book,
@@ -414,12 +418,12 @@ impl App {
                 return;
             }
         }
-        if let Screen::Settings(old) = &self.screen {
+        if let Page::Settings(old) = &self.screen {
             let row = old.grid.focus().row;
             let mut s = SettingsView::new(&self.env);
             s.open(true);
             s.focus_row(row);
-            self.screen = Screen::Settings(Box::new(s));
+            self.screen = Page::Settings(Box::new(s));
         }
         if let Some(m) = message {
             self.toast(m);
@@ -440,7 +444,7 @@ impl App {
 
     fn start_saver(&mut self) {
         let mut items: Vec<tv_core::media::MediaItem> = Vec::new();
-        if let Screen::Home(h) = &self.screen {
+        if let Page::Home(h) = &self.screen {
             for r in &h.rows {
                 if let crate::data::RowState::Ready(v) = &r.state {
                     for b in v {
@@ -494,7 +498,7 @@ impl App {
             }
             return;
         }
-        if let Screen::Search(s) = &mut self.screen {
+        if let Page::Search(s) = &mut self.screen {
             s.type_text(text, &self.env.data);
         }
     }
@@ -508,13 +512,13 @@ impl App {
             s.handle(tv_core::sources::editor::Event::Backspace);
             return;
         }
-        if let Screen::Search(s) = &mut self.screen {
+        if let Page::Search(s) = &mut self.screen {
             s.backspace(&self.env.data);
         }
     }
 
     pub fn in_search(&self) -> bool {
-        matches!(self.screen, Screen::Search(_))
+        matches!(self.screen, Page::Search(_))
             || self.setup.as_ref().is_some_and(|s| s.in_text_entry())
             || self.sources.as_ref().is_some_and(|s| s.in_text_entry())
     }
@@ -536,14 +540,18 @@ impl App {
             s.press(key);
             return;
         }
+        if self.details.is_empty() && self.shell.region == Some(crate::nav::Region::Menu) {
+            self.menu_key(key);
+            return;
+        }
         let out = if let Some(d) = self.details.last_mut() {
             d.press(key, &mut self.env)
         } else {
             match &mut self.screen {
-                Screen::Home(h) => h.press(key, &mut self.env),
-                Screen::Search(s) => s.press(key, &mut self.env),
-                Screen::Settings(s) => s.press(key, &mut self.env),
-                Screen::Library(s) => s.press(key, &mut self.env),
+                Page::Home(h) => h.press(key, &mut self.env),
+                Page::Search(s) => s.press(key, &mut self.env),
+                Page::Settings(s) => s.press(key, &mut self.env),
+                Page::Library(s) => s.press(key, &mut self.env),
             }
         };
         self.apply(out);
@@ -566,13 +574,13 @@ impl App {
                 }
                 self.details.push(view);
             }
-            Outcome::SwitchTab(i) => self.switch_tab(i),
-            Outcome::OpenApp(id) => self.open_app(&id),
-            Outcome::Back => {
-                if !matches!(self.screen, Screen::Home(_)) {
-                    self.switch_tab(1);
+            Outcome::FocusMenu => {
+                if self.details.is_empty() {
+                    self.focus_menu();
                 }
             }
+            Outcome::OpenApp(id) => self.open_app(&id),
+            Outcome::Back => self.focus_menu(),
             Outcome::Toast(t) => self.toast = Some(Toast { text: t, age: 0.0 }),
             Outcome::Play(id) => self.start_playback(id),
             Outcome::ProvidersChanged => {
@@ -637,7 +645,7 @@ impl App {
 
     pub fn settings_row_of(&self, pref: crate::view_settings::Pref) -> Option<usize> {
         match &self.screen {
-            Screen::Settings(s) => s.row_of(pref),
+            Page::Settings(s) => s.row_of(pref),
             _ => None,
         }
     }
@@ -650,8 +658,8 @@ impl App {
     }
 
     fn reload_home(&mut self) {
-        if matches!(self.screen, Screen::Home(_)) {
-            self.screen = Screen::Home(Box::new(HomeView::loading()));
+        if matches!(self.screen, Page::Home(_)) {
+            self.screen = Page::Home(Box::new(HomeView::loading()));
         }
         self.home_load = Some(HomeLoader::start(&self.env.data));
     }
@@ -681,11 +689,11 @@ impl App {
     fn retry_sources(&mut self) {
         self.net_backoff.cancel();
         match &mut self.screen {
-            Screen::Settings(s) => s.recheck_failed(&self.env),
-            Screen::Home(_) => self.refresh_home(),
+            Page::Settings(s) => s.recheck_failed(&self.env),
+            Page::Home(_) => self.refresh_home(),
             _ => {}
         }
-        if !matches!(self.screen, Screen::Home(_)) {
+        if !matches!(self.screen, Page::Home(_)) {
             self.home_load = Some(HomeLoader::start(&self.env.data));
         }
     }
@@ -738,7 +746,7 @@ impl App {
                 problems.push(format!("{name}: {text}"));
             }
             let was = match &self.screen {
-                Screen::Home(h) if !h.empty => Some((h.grid.focus(), h.hide)),
+                Page::Home(h) if !h.empty => Some((h.grid.focus(), h.hide)),
                 _ => None,
             };
             let mut view = HomeView::build_with_apps(
@@ -750,8 +758,8 @@ impl App {
             if let Some((f, hide)) = was.or(self.saved_focus.take()) {
                 view.restore_focus(f, hide);
             }
-            if matches!(self.screen, Screen::Home(_)) {
-                self.screen = Screen::Home(Box::new(view));
+            if matches!(self.screen, Page::Home(_)) {
+                self.screen = Page::Home(Box::new(view));
             }
         }
         if let Some(msg) = self.playback.take_failure() {
@@ -773,7 +781,7 @@ impl App {
     }
 
     fn refresh_home(&mut self) {
-        if let Screen::Home(h) = &self.screen {
+        if let Page::Home(h) = &self.screen {
             self.saved_focus = Some((h.grid.focus(), h.hide));
             self.reload_home();
         }
@@ -1023,10 +1031,10 @@ impl App {
 
     fn set_hide(&mut self, slot: Option<(usize, usize)>) {
         match &mut self.screen {
-            Screen::Home(h) => h.hide = slot,
-            Screen::Search(s) => s.hide = slot.map(|s| s.1),
-            Screen::Settings(_) => {}
-            Screen::Library(s) => {
+            Page::Home(h) => h.hide = slot,
+            Page::Search(s) => s.hide = slot.map(|s| s.1),
+            Page::Settings(_) => {}
+            Page::Library(s) => {
                 let flat = slot.map(|(r, c)| s.slot_index(r, c));
                 s.hide = flat;
             }
@@ -1034,12 +1042,19 @@ impl App {
     }
 
     fn switch_tab(&mut self, i: usize) {
+        self.remember_screen();
+        self.shell.menu_tab = i;
+        self.switch_screen(i);
+        self.restore_screen();
+    }
+
+    fn switch_screen(&mut self, i: usize) {
         let reduced = self.env.settings.reduced;
         match i {
             0 => {
                 let mut s = SearchView::new();
                 s.open(reduced);
-                self.screen = Screen::Search(Box::new(s));
+                self.screen = Page::Search(Box::new(s));
             }
             2..=4 => {
                 let lib = match i {
@@ -1049,17 +1064,25 @@ impl App {
                 };
                 let mut v = LibraryView::new(lib, &self.env.data);
                 v.open(reduced);
-                self.screen = Screen::Library(Box::new(v));
+                self.screen = Page::Library(Box::new(v));
             }
             5 => {
                 let mut s = SettingsView::new(&self.env);
                 s.open(reduced);
-                self.screen = Screen::Settings(Box::new(s));
+                self.screen = Page::Settings(Box::new(s));
             }
             _ => {
-                if !matches!(self.screen, Screen::Home(_)) {
-                    self.screen = Screen::Home(Box::new(HomeView::loading()));
-                    self.saved_focus = None;
+                if !matches!(self.screen, Page::Home(_)) {
+                    self.screen = Page::Home(Box::new(HomeView::loading()));
+                    self.saved_focus = self.shell.memos.get(&crate::nav::Destination::Home).map(|m| {
+                        (
+                            tv_core::focus::Focus {
+                                row: m.row,
+                                col: m.col,
+                            },
+                            None,
+                        )
+                    });
                     self.home_load = Some(HomeLoader::start(&self.env.data));
                 }
             }
@@ -1074,7 +1097,7 @@ impl App {
             }
         }
         self.finish_sources();
-        if matches!(self.screen, Screen::Settings(_)) {
+        if matches!(self.screen, Page::Settings(_)) {
             self.env.cec.refresh();
         }
         self.pump_remote();
@@ -1107,7 +1130,7 @@ impl App {
         if self.saver.is_none()
             && self.idle.is_idle()
             && !self.playback.is_active()
-            && matches!(self.screen, Screen::Home(_))
+            && matches!(self.screen, Page::Home(_))
             && self.details.is_empty()
         {
             self.start_saver();
@@ -1121,11 +1144,12 @@ impl App {
             self.dispatch(ev);
         }
         match &mut self.screen {
-            Screen::Home(h) => h.step(dt, &self.env),
-            Screen::Search(s) => s.step(dt, &self.env),
-            Screen::Settings(s) => s.step(dt, &self.env),
-            Screen::Library(s) => s.step(dt, &self.env),
+            Page::Home(h) => h.step(dt, &self.env),
+            Page::Search(s) => s.step(dt, &self.env),
+            Page::Settings(s) => s.step(dt, &self.env),
+            Page::Library(s) => s.step(dt, &self.env),
         }
+        self.apply_pending();
         for d in &mut self.details {
             d.step(dt, &self.env);
         }
@@ -1224,20 +1248,34 @@ impl App {
         hits
     }
 
+    pub fn hdr_decision(
+        &self,
+        display: Option<tv_core::hdr::DisplayHdr>,
+        link: tv_core::hdr::HdrLink,
+    ) -> (
+        tv_core::hdr::HdrDecision,
+        Option<tv_core::colour::ColourInfo>,
+    ) {
+        let colour = self
+            .playback
+            .player_colour()
+            .filter(|_| self.video_on_screen());
+        let decision = tv_core::hdr::decide_hdr_output(
+            self.env.settings.hdr_output,
+            display,
+            colour.as_ref(),
+            link,
+        );
+        (decision, colour)
+    }
+
     pub fn hdr_display_peak_nits(
         &self,
         display: Option<tv_core::hdr::DisplayHdr>,
         link: tv_core::hdr::HdrLink,
         peak_nits: f32,
     ) -> Option<f32> {
-        let colour = self.playback.player_colour();
-        let on_screen = self.video_on_screen();
-        let decision = tv_core::hdr::decide_hdr_output(
-            self.env.settings.hdr_output,
-            display,
-            colour.as_ref().filter(|_| on_screen),
-            link,
-        );
+        let (decision, _) = self.hdr_decision(display, link);
         decision.is_hdr().then_some(peak_nits)
     }
 
@@ -1293,11 +1331,12 @@ impl App {
             let covered = self.details.last().is_some_and(|d| d.covers_screen());
             if !covered {
                 match &mut self.screen {
-                    Screen::Home(v) => v.paint(st, &mut p, &self.env),
-                    Screen::Search(v) => v.paint(st, &mut p, &self.env),
-                    Screen::Settings(v) => v.paint(st, &mut p, &self.env),
-                    Screen::Library(v) => v.paint(st, &mut p, &self.env),
+                    Page::Home(v) => v.paint(st, &mut p, &self.env),
+                    Page::Search(v) => v.paint(st, &mut p, &self.env),
+                    Page::Settings(v) => v.paint(st, &mut p, &self.env),
+                    Page::Library(v) => v.paint(st, &mut p, &self.env),
                 }
+                self.paint_menu(st, &mut p);
             }
             for d in &mut self.details {
                 d.paint(st, &mut p, &self.env);
@@ -1382,7 +1421,7 @@ impl App {
 
     pub fn home_row_titles(&self) -> Vec<String> {
         match &self.screen {
-            Screen::Home(h) => h.rows.iter().map(|r| r.merged.title.clone()).collect(),
+            Page::Home(h) => h.rows.iter().map(|r| r.merged.title.clone()).collect(),
             _ => Vec::new(),
         }
     }
@@ -1403,11 +1442,11 @@ impl App {
     }
 
     pub fn home_is_empty(&self) -> bool {
-        matches!(&self.screen, Screen::Home(h) if h.empty && !h.loading)
+        matches!(&self.screen, Page::Home(h) if h.empty && !h.loading)
     }
 
     pub fn home_is_loading(&self) -> bool {
-        self.home_load.is_some() || matches!(&self.screen, Screen::Home(h) if h.loading)
+        self.home_load.is_some() || matches!(&self.screen, Page::Home(h) if h.loading)
     }
 
     pub fn wait_loaded(&mut self) {
@@ -1424,22 +1463,22 @@ impl App {
             || self.playback.is_resolving()
             || self.details.iter().any(|d| d.is_loading())
             || match &self.screen {
-                Screen::Library(v) => v.loading,
-                Screen::Search(s) => s.is_searching(),
+                Page::Library(v) => v.loading,
+                Page::Search(s) => s.is_searching(),
                 _ => false,
             }
     }
 
     pub fn home_apps_row(&self) -> Option<usize> {
         match &self.screen {
-            Screen::Home(h) => h.apps_row(),
+            Page::Home(h) => h.apps_row(),
             _ => None,
         }
     }
 
     pub fn home_app_count(&self) -> usize {
         match &self.screen {
-            Screen::Home(h) => h.apps.len(),
+            Page::Home(h) => h.apps.len(),
             _ => 0,
         }
     }
@@ -1450,21 +1489,21 @@ impl App {
 
     pub fn home_problems(&self) -> Vec<String> {
         match &self.screen {
-            Screen::Home(h) => h.problems.clone(),
+            Page::Home(h) => h.problems.clone(),
             _ => Vec::new(),
         }
     }
 
     pub fn library_titles(&self) -> Vec<String> {
         match &self.screen {
-            Screen::Library(v) => v.shown.iter().filter_map(|i| v.title_at(*i)).collect(),
+            Page::Library(v) => v.shown.iter().filter_map(|i| v.title_at(*i)).collect(),
             _ => Vec::new(),
         }
     }
 
     pub fn focus_amount(&self, row: usize, col: usize) -> f32 {
         match &self.screen {
-            Screen::Home(h) => h.anim.amt(row, col),
+            Page::Home(h) => h.anim.amt(row, col),
             _ => 0.0,
         }
     }
@@ -1483,10 +1522,10 @@ impl App {
 
     pub fn screen_name(&self) -> &'static str {
         match &self.screen {
-            Screen::Home(_) => "home",
-            Screen::Search(_) => "search",
-            Screen::Settings(_) => "settings",
-            Screen::Library(v) => match v.lib {
+            Page::Home(_) => "home",
+            Page::Search(_) => "search",
+            Page::Settings(_) => "settings",
+            Page::Library(v) => match v.lib {
                 Library::Movies => "movies",
                 Library::Shows => "shows",
                 Library::All => "library",
@@ -1496,7 +1535,7 @@ impl App {
 
     pub fn search_results(&self) -> Vec<String> {
         match &self.screen {
-            Screen::Search(s) => s.results.iter().map(|(i, _)| i.title.clone()).collect(),
+            Page::Search(s) => s.results.iter().map(|(i, _)| i.title.clone()).collect(),
             _ => Vec::new(),
         }
     }

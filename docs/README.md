@@ -15,6 +15,7 @@ Each file answers one question and describes what is true now. History is in git
 | [updates.md](updates.md) | understand A/B slots, signing and rollback, and install a bundle |
 | [boot.md](boot.md) | see what runs at boot, measure it, and read the crash evidence |
 | [remote.md](remote.md) | use or secure the phone remote |
+| [navigation.md](navigation.md) | see the screen tree, the menu region and the key rules |
 | [network.md](network.md) | see how the network is watched, when sources retry and what the reason texts say |
 | [privacy.md](privacy.md) | see what the box sends over the network |
 | [benchmark.md](benchmark.md) | run the benchmark on the box, pull the files and read or compare them |

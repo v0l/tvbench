@@ -138,6 +138,7 @@ impl SearchView {
                 Outcome::None
             }
             Action::Back => Outcome::Back,
+            Action::Blocked(Key::Up) => Outcome::FocusMenu,
             Action::Select => {
                 let f = self.grid.focus();
                 if f.row < KEY_ROWS {
@@ -210,8 +211,6 @@ impl SearchView {
         );
         p.snapshot_backdrop();
         self.hits.begin();
-        let tabs = ui::nav(st, p, &FocusAnim::new(), None, 0);
-        self.hits.tabs(&tabs);
         ui::clock(p, &st.wall, &lay);
 
         p.push_alpha(e);
@@ -318,6 +317,24 @@ impl SearchView {
             );
         }
         p.pop_alpha();
+    }
+}
+
+impl crate::nav::Screen for SearchView {
+    fn grid(&self) -> &FocusGrid {
+        &self.grid
+    }
+
+    fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
+        SearchView::press(self, key, env)
+    }
+
+    fn show_focus(&mut self, on: bool) {
+        if on {
+            self.anim.sync(&self.grid, false);
+        } else {
+            self.anim.blur(&self.grid);
+        }
     }
 }
 

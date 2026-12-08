@@ -135,6 +135,7 @@ fn settings_toggle_reduced_motion_and_quality() {
     }
     a.press(Key::Select);
     assert_eq!(a.screen_name(), "settings");
+    a.press(Key::Down);
     for _ in 0..a.settings_provider_rows() {
         a.press(Key::Down);
     }
@@ -234,6 +235,7 @@ fn shows_has_an_anime_filter_that_narrows_the_grid() {
     assert!(all.contains(&"Lighthouse Row".to_string()));
     assert!(all.contains(&"Cloud Cartographers".to_string()));
     assert!(!all.contains(&"Evening Orchestra".to_string()));
+    a.press(Key::Down);
     a.press(Key::Up);
     a.press(Key::Right);
     a.press(Key::Right);
@@ -295,7 +297,7 @@ fn a_live_channel_plays_without_a_scrub_bar_and_ignores_seek() {
     a.type_text("harbour weather");
     loaded(&mut a);
     assert_eq!(a.search_results(), vec!["Harbour Weather".to_string()]);
-    for _ in 0..4 {
+    for _ in 0..5 {
         a.press(Key::Down);
     }
     a.settle(0.3);
@@ -348,7 +350,7 @@ fn a_channel_opens_details_that_load_its_guide_and_play_from_there() {
     a.type_text("coastal nature");
     loaded(&mut a);
     assert_eq!(a.search_results(), vec!["Coastal Nature".to_string()]);
-    for _ in 0..4 {
+    for _ in 0..5 {
         a.press(Key::Down);
     }
     a.settle(0.3);

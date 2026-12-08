@@ -51,14 +51,29 @@ Read from the image build tree: Buildroot 2026.11, cage 0.3.1, wlroots 0.20.2, M
 
 - wlroots 0.19.x never writes `HDR_OUTPUT_METADATA` or `Colorspace`. 0.20.0 and later do: `backend/drm/atomic.c` builds the blob from the output image description, `util.c` offers PQ only when the EDID has a type 1 PQ block, and `wlr_scene_set_color_manager_v1` plus the `wp_color_management_v1` protocol carry a client's image description to the output. 0.20.2 is new enough.
 - The vc4 driver in 6.12 attaches the `Colorspace` property (`drm_mode_create_hdmi_colorspace_property`, `drm_connector_attach_colorspace_property`) and its EDID path handles `hdr_output_metadata` in `vc4_hdmi.c`.
-- What is missing is on the cage side. Cage never creates a `wlr_color_manager_v1` and never calls `wlr_scene_set_color_manager_v1`, so no client can send an image description, and wlroots never sets the connector properties. The window also has to request `wp_color_management_v1` through the Wayland path of winit, which this tree does not do.
+- cage 0.3.1 never creates a `wlr_color_manager_v1`, so under cage no client can send an image description. A cage patch was built and run headless (the client saw the global and cage recorded a PQ BT.2020 description), then dropped, see the decision record below.
 
-Two ways forward:
+## Decision record: drive the display directly on the image
 
-1. Patch cage to create the colour manager (about 20 lines in `cage.c`, a Buildroot patch in `buildroot/patches/cage`), and have the launcher create a surface image description with PQ and BT.2020 primaries and the content mastering metadata. Cost: one small cage patch and a Wayland protocol client in the launcher (the `wayland-protocols` 1.48 in the image has the protocol). The compositor then owns the connector, so recovery, CEC and the link reader keep working.
-2. Replace cage with the launcher as DRM master and write the properties itself with an atomic commit. Cost: input, seat, VT and output handling move into the launcher, which is a larger change.
+Decision: the Pi image drops cage and the launcher presents straight to the display. Linux desktop, Android and Windows keep the windowed backend and get HDR from the OS through the wgpu surface colour space.
 
-Route 1 is recommended. `drm_hdr.rs` (`DrmConnector` trait, `apply_decision`, the 32 byte `hdr_output_metadata` blob, tested against `FakeConnector`) is what route 2 would use directly and what a test of route 1 can compare against. Neither real device is written.
+What the sources say:
+
+- Kernel 6.12 vc4 (`vc4_hdmi.c`, `drm_connector.c`): the HDMI connector has `Colorspace`, `max bpc` (up to 12 on the Pi 5 variants) and `HDR_OUTPUT_METADATA` (attached when max bpc is above 8). Atomic commits with a modeset write them, and the HDMI state helper builds the DRM infoframe from the blob.
+- wgpu 30 with its `drm` feature offers `SurfaceTargetUnsafe::Drm { fd, plane, connector_id, width, height, refresh_rate }`. wgpu-hal's Vulkan backend acquires the display with `VK_EXT_acquire_drm_display` and makes a `VK_KHR_display` plane surface. It panics with `expect` if the acquire fails, so the seat must be checked first. The feature adds the MIT crates `drm`, `drm-ffi`, `drm-sys` and `linux-raw-sys`.
+- Mesa 26.2.8 v3dv lists `KHR_display`, `EXT_direct_mode_display`, `EXT_acquire_drm_display` and `EXT_hdr_metadata`. Its display WSI offers `A2B10G10R10` and `A2R10G10B10` with `VK_COLOR_SPACE_HDR10_ST2084_EXT`, and on the first flip after a colour space change it writes `HDR_OUTPUT_METADATA` and `Colorspace` itself with a modeset. So the Vulkan route writes the connector without our code.
+- Limit of that route: wgpu has no call for `vkSetHdrMetadataEXT`, so Mesa sends the display's own EDID values as mastering data, not the content's. Content metadata needs our `DrmConnector` writer (`drm_hdr.rs`) or an upstream wgpu change.
+- EGL on GBM is the alternative if Vulkan display fails on the Pi. Our writer then does all the connector work, and the swapchain is a GBM surface. It is more code and not needed unless the Vulkan route fails.
+- Master and input: libseat with seatd (already in the image) hands over the DRM fd and revokes it on VT switch. Input stays our evdev reader. Hotplug comes from udev.
+- What a compositor free launcher loses: winit, multi window, and window management for web apps. The player renders through our own wgpu texture, so video is unaffected. The browser for web apps needs its own plan.
+
+Built here and tested with fakes (`tests/direct_display.rs`): the `DisplayBackend` seam (`display_backend.rs`), `DirectDisplay` over `Seat`, `Hotplug` and `DrmDevice` traits (`direct_display.rs`), the `direct-drm` cargo feature, and the present path: `max bpc`, metadata blob and `Colorspace` written once per change, 10 bit frame for HDR, SDR clear on content change, pause on seat loss, rewrite on seat return or hotplug, SDR fallback with the reason when the connector refuses.
+
+Not verified on hardware: that v3dv acquires the vc4 display through `VK_EXT_acquire_drm_display`, that wgpu presents there, that the TV receives the infoframe, and the real libseat and udev implementations. Built and tested against fakes only: `LibseatSeat` (fake function table), `UdevHotplug` (recorded uevent bytes), `KmsDevice` (fake `KmsIo`, one atomic commit with `max bpc`, the metadata blob and `Colorspace`), and `present.rs` (format and colour space plan, acquire check, offscreen lavapipe render), and `direct_run.rs` (the present loop and first frame file against an offscreen target). `main.rs` takes that path only when `TVBENCH_DISPLAY=direct`; the image default stays cage, and `tvbench-start` falls back to cage after 2 starts without a first frame. The real `DrmKms` over the drm crate and the netlink socket have never touched a card.
+
+Plan if Vulkan display fails on v3dv (EGL on GBM): add the `gbm` and `khronos-egl` crates (both MIT), open a `gbm_device` on the seat fd, create an EGL surface on a GBM surface with an `A2B10G10R10` format, render through the same glass renderer into a GL texture path, lock the front buffer after each swap, add it as a framebuffer with `drm_mode_addfb2` and flip it in the same atomic commit that `KmsDevice` already builds. `max bpc`, the blob and `Colorspace` stay ours as written. Nothing from the sources shows the Vulkan route cannot work on v3dv, so this is not started.
+
+The cage patch, for the record: about 100 lines in `cage.c` and `output.c` creating the colour manager, setting it on the scene, and copying a PQ BT.2020 surface description to the output state. It worked headless on pixman. wlroots refused it on the headless output because the output lacks PQ support, which is correct.
 
 ## wgpu surface colour space
 
@@ -69,5 +84,5 @@ wgpu 30 can request it. `SurfaceConfiguration::color_space` takes `SurfaceColorS
 1. `cat /run/tvbench/hdmi-state` while an HDR clip plays: expect 10 bpc, and at 4K60 YUV 4:2:2 or 4:2:0.
 2. `modetest -M vc4 -c | grep -A3 -E 'Colorspace|HDR_OUTPUT_METADATA'`: the properties and their values.
 3. `cat /sys/class/drm/card*-HDMI-A-*/edid | edid-decode | grep -A8 'HDR Static'`: what the TV claims.
-4. Play `hdr10.mp4` and read the TV info screen. Today the TV shows SDR, which is expected until route 1 is built.
+4. Play `hdr10.mp4` and read the TV info screen. Today the TV shows SDR, which is expected until the direct backend runs on the image.
 5. Report the result so it is recorded in `docs/status.md`.

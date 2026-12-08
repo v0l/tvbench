@@ -6,7 +6,7 @@ What runs at boot, how to measure it, and where the evidence of a bad boot is ke
 
 1. Firmware reads `autoboot.txt`, picks a boot partition, loads `Image`, the device tree and the matching command line ([updates.md](updates.md)).
 2. The kernel mounts the squashfs root directly, with no initramfs.
-3. systemd starts journald and udevd, mounts `/data`, then starts `seatd`, `tvbench.service` (cage, then the launcher), `NetworkManager`, `tvbench-cec`, `tvbench-markgood`, `rauc`, `tvbench-timeline` and `tvbench-growdata`.
+3. systemd starts journald and udevd, mounts `/data`, then starts `seatd`, `tvbench.service` (cage by default, or the launcher on the display directly, see image.md), `NetworkManager`, `tvbench-cec`, `tvbench-markgood`, `rauc`, `tvbench-timeline` and `tvbench-growdata`.
 4. The launcher presents its first frame and writes `/run/tvbench/first-frame`. Mark good and the timeline tool wait for that file.
 
 The launcher does not wait for the network. `tvbench.service` has no `network-online.target` and `NetworkManager-wait-online` is off. The launcher handles a missing server, and first boot setup holds its Starting screen only for a short link grace.

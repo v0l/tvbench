@@ -159,6 +159,19 @@ impl LibraryView {
         }
     }
 
+    pub fn filter_choice(&self) -> usize {
+        self.filter_index()
+    }
+
+    pub fn choose_filter(&mut self, index: usize) {
+        if let Some((f, _)) = self.lib.filters().get(index)
+            && *f != self.filter
+        {
+            self.filter = *f;
+            self.rebuild();
+        }
+    }
+
     pub fn slot_index(&self, row: usize, col: usize) -> usize {
         (row - 1) * self.cols + col
     }
@@ -266,6 +279,7 @@ impl LibraryView {
                 Outcome::None
             }
             Action::Back => Outcome::Back,
+            Action::Blocked(Key::Up) => Outcome::FocusMenu,
             Action::Select => {
                 let f = self.grid.focus();
                 if f.row == 0 {
@@ -337,18 +351,6 @@ impl LibraryView {
         p.fill(full, 0.0, INK.alpha(0.62));
 
         self.hits.begin();
-        let tabs = ui::nav(
-            st,
-            p,
-            &FocusAnim::new(),
-            None,
-            match self.lib {
-                Library::Movies => 2,
-                Library::Shows => 3,
-                Library::All => 4,
-            },
-        );
-        self.hits.tabs(&tabs);
         ui::clock(p, &st.wall, &lay);
         let x0 = self.x0;
 
@@ -441,6 +443,24 @@ impl LibraryView {
             p.pop_alpha();
         }
         p.pop_clip();
+    }
+}
+
+impl crate::nav::Screen for LibraryView {
+    fn grid(&self) -> &FocusGrid {
+        &self.grid
+    }
+
+    fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
+        LibraryView::press(self, key, env)
+    }
+
+    fn show_focus(&mut self, on: bool) {
+        if on {
+            self.anim.sync(&self.grid, false);
+        } else {
+            self.anim.blur(&self.grid);
+        }
     }
 }
 

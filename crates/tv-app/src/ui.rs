@@ -1,4 +1,4 @@
-use glass_bench_core::focus::{Focus, FocusGrid};
+use glass_bench_core::focus::{Focus, FocusGrid, RowSpec};
 use glass_bench_core::geom::{Color, Rect};
 use glass_bench_core::motion::{self, Crossfade};
 use glass_bench_render::{Painter, Renderer, TextAlign, TextStyle};
@@ -84,6 +84,15 @@ impl FocusAnim {
 
     pub fn moved_to(&mut self, f: Focus) {
         self.0.moved_to(f);
+    }
+
+    pub fn blur(&mut self, grid: &FocusGrid) {
+        let mut rows: Vec<RowSpec> = grid.rows().to_vec();
+        let away = rows.len();
+        rows.push(RowSpec::strip(1));
+        let mut off = FocusGrid::new(rows);
+        off.set_focus(away, 0);
+        self.0.sync(&off, false);
     }
 
     pub fn look(&self, r: usize, c: usize, reduced: bool, drift: (f32, f32)) -> CardLook {
