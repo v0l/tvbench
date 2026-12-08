@@ -112,7 +112,22 @@ for s in build-debian-image.sh build-deb.sh build-repo.sh check-debian-image.sh 
     check "bash -n $s" bash -n "$repo/scripts/$s"
     check "shellcheck $s" shellcheck -S warning "$repo/scripts/$s"
 done
+builder_refuses_bad_keys() {
+    [ "$(uname -m)" = aarch64 ] && [ "$(id -u)" = 0 ] || return 0
+    local d out
+    d=$(mktemp -d)
+    ssh-keygen -q -t ed25519 -N '' -C test -f "$d/k"
+    mkdir -p "$d/debs"
+    : > "$d/debs/tvbench_x.deb"
+    : > "$d/debs/tvbench-os_x.deb"
+    export TVBENCH_DEB_DIR=$d/debs
+    ! out=$(TVBENCH_SSH_KEYS=$d/k.pub "$repo/scripts/build-debian-image.sh" 2>&1) && grep -q 'comment test' <<< "$out" || return 1
+    ! out=$(TVBENCH_SSH_KEYS=$d/missing.pub "$repo/scripts/build-debian-image.sh" 2>&1) && grep -q 'missing or empty' <<< "$out" || return 1
+    ! out=$(env -u TVBENCH_SSH_KEYS "$repo/scripts/build-debian-image.sh" 2>&1) && grep -q 'set TVBENCH_SSH_KEYS' <<< "$out" || return 1
+    rm -rf "$d"
+}
 check "image builder refuses a non arm64 host" refuses_off_arm64
+check "image builder refuses a test key, a missing key and no key" builder_refuses_bad_keys
 check "image builder refuses non root" refuses_non_root
 check "deb builder rejects non aarch64 binaries" rejects_wrong_arch_binaries
 

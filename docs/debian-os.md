@@ -39,6 +39,28 @@ The Buildroot layout (read only root, a `/data` partition, `/boot` as the FAT pa
 
 `build-deb.sh` rewrites the paths in the units and helpers while staging, so the Buildroot overlay stays the single source. The root partition is grown to fill the card by the image's own first boot resize, there is no data partition and no `tvbench-growdata.service`.
 
+## Flashing
+
+The image is 4,185,915,392 bytes, so the card must be 8 GB or larger. The image has its own partition table (FAT boot partition and an ext4 root) and the root grows to the card on first boot. The Pi 5 in use has a Buildroot card already in it, so flash a second card and keep that one as the way back. `TVBENCH_SSH_KEYS` must be the real public key, and `scripts/check-debian-image.sh` compares its fingerprint with the one in the image.
+
+Read the key in the image without mounting it (the root partition starts at sector 1064960, byte 545259520):
+
+```bash
+debugfs -R "cat /root/.ssh/authorized_keys" "out/tvbench-rpios-pi5.img?offset=545259520" | ssh-keygen -lf /dev/stdin
+```
+
+`scripts/flash.sh` writes `out/tvbench-pi5.img` by default and refuses devices it does not accept, so it fits this image with `TVBENCH_IMAGE` set:
+
+```bash
+TVBENCH_IMAGE=out/tvbench-rpios-pi5.img scripts/flash.sh /dev/sdX
+```
+
+The plain alternative, with `sdX` replaced by the card as listed by `lsblk`:
+
+```bash
+sudo dd if=out/tvbench-rpios-pi5.img of=/dev/sdX bs=4M conv=fsync status=progress
+```
+
 ## Packages
 
 `tvbench` holds the three binaries, the units (`tvbench`, `tvbench-cec`, `tvbench-display-check`, `tvbench-hdmi-link`, `tvbench-wifi`, `tvbench-boot-record`, `tvbench-boot-frame`, `tvbench-timeline`, `tvbench-launcher-failed`), the helpers in `/usr/libexec`, the seat udev rule, the crash sysctl, the journald drop in, the tmpfiles rule and the benchmark scenarios. Its maintainer scripts create the `tvbench` system user, add it to `video`, `audio`, `render`, `input` and `seat` when they exist, and create the directories under `/var/lib/tvbench`. Purge removes the user and the data. `tvbench-os` is the metapackage: it depends on `tvbench` at the same version and adds ssh, unattended upgrades, fonts, htop and nano, and enables the units.

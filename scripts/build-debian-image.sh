@@ -31,6 +31,8 @@ preflight() {
     need curl "curl"
     [ -n "${TVBENCH_SSH_KEYS:-}" ] || die "set TVBENCH_SSH_KEYS to a public key file"
     [ -s "$TVBENCH_SSH_KEYS" ] || die "TVBENCH_SSH_KEYS $TVBENCH_SSH_KEYS is missing or empty"
+    ssh-keygen -lf "$TVBENCH_SSH_KEYS" > /dev/null 2>&1 || die "TVBENCH_SSH_KEYS $TVBENCH_SSH_KEYS is not a public key file"
+    ! ssh-keygen -lf "$TVBENCH_SSH_KEYS" | grep -qE ' test \(' || die "TVBENCH_SSH_KEYS $TVBENCH_SSH_KEYS has the comment test, use the real public key"
         ls "$debs"/tvbench_*.deb "$debs"/tvbench-os_*.deb > /dev/null 2>&1 || die "no tvbench debs in $debs: run scripts/build-deb.sh first"
 }
 

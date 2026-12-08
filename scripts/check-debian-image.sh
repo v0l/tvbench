@@ -39,6 +39,16 @@ check "getty on tty1 masked" test "$(readlink "$mnt/etc/systemd/system/getty@tty
 check "tvbench.service enabled" enabled tvbench.service
 check "tvbench-cec.service enabled" enabled tvbench-cec.service
 check "root authorized_keys written" test -s "$mnt/root/.ssh/authorized_keys"
+keys_match() {
+    [ -n "${TVBENCH_SSH_KEYS:-}" ] && [ -s "$TVBENCH_SSH_KEYS" ] || return 1
+    local want got
+    want=$(ssh-keygen -lf "$TVBENCH_SSH_KEYS" | awk '{print $2}' | sort)
+    got=$(ssh-keygen -lf "$mnt/root/.ssh/authorized_keys" | awk '{print $2}' | sort)
+    [ -n "$want" ] && [ "$want" = "$got" ]
+}
+no_test_key() { ! ssh-keygen -lf "$mnt/root/.ssh/authorized_keys" | grep -qE ' test \('; }
+check "root authorized_keys fingerprints equal TVBENCH_SSH_KEYS" keys_match
+check "root authorized_keys has no key commented test" no_test_key
 check "password login off" grep -q '^PasswordAuthentication no' "$mnt/etc/ssh/sshd_config.d/10-tvbench.conf"
 check "hostname set" test "$(cat "$mnt/etc/hostname")" = "${TVBENCH_HOSTNAME:-tvbench}"
 check "empty tvbench apt source present" present "$mnt/etc/apt/sources.list.d/tvbench.sources"
