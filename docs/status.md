@@ -51,6 +51,7 @@ No Raspberry Pi 5 has booted a tvbench image. Every row below that needs one is 
 | HDR output, audio passthrough | not yet tried | not implemented, SDR and PCM only |
 | Dolby Vision profiles 5, 7, 8.1, 8.2, 8.4 | works in tests | plays as HDR10, HLG or mapped with the RPU in software on lavapipe, not verified on a TV, see dolby-vision.md |
 | Writing a real card with the USB maker | not yet tried | only loop files were written |
+| Sources load by themselves when the network comes up late | works in tests | `tv-app/tests/network_retry.rs` and the monitor tests in `tv-core/src/network.rs` use fake probes and fake /sys and /proc trees. NOT VERIFIED ON HARDWARE. On box check: unplug the cable, run `systemctl restart tvbench`, see "No network" and the banner, plug the cable, Home loads by itself within a few seconds with no key pressed; repeat with Wi-Fi turned off and on |
 | Adding a source keeps every existing source | works in tests | `tv-app/tests/data_loss.rs` and the `sources` tests in `tv-core`. NOT VERIFIED ON HARDWARE until a source is added on the box |
 
 ## Config files on the box

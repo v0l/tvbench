@@ -71,6 +71,15 @@ impl NetworkState {
         }
     }
 
+    pub fn unplugged() -> NetworkState {
+        let mut s = NetworkState::up();
+        s.ifaces[0].carrier = false;
+        s.ifaces[0].up = false;
+        s.addresses.clear();
+        s.default_via.clear();
+        s
+    }
+
     pub fn status(&self) -> NetworkStatus {
         let live: Vec<&IfaceState> = self.ifaces.iter().filter(|i| i.carrier && i.up).collect();
         if live.is_empty() {
