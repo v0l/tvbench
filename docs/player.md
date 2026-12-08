@@ -28,7 +28,7 @@ Frame pacing depends on the decoder feeding its position to the audio clock (`cu
 
 Track, subtitle, variant and speed methods default to an error on backends that do not implement them, so other platforms still compile and play. The Linux GStreamer path is the one tvbench ships. macOS (VideoToolbox), Windows (Media Foundation) and Android (ExoPlayer) backends exist in lumina and are not exercised here.
 
-The renderer converts BT.601 and BT.709 YUV, video and full range, to an 8 bit SDR target. There is no HDR output and no audio passthrough, so the UI never shows an HDR badge.
+The renderer converts BT.601 and BT.709 YUV, video and full range, to an 8 bit SDR target. HDR10 and HLG are tone mapped to SDR, see [hdr.md](hdr.md). There is no HDR output (not verified on hardware) and no audio passthrough.
 
 ## The overlay
 

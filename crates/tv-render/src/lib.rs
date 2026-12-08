@@ -4,6 +4,7 @@ mod renderer;
 mod scene;
 pub mod showcase;
 mod text;
+pub mod tonemap;
 
 pub mod frames;
 pub mod image_out;

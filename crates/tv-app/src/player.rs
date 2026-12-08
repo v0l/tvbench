@@ -89,6 +89,7 @@ pub trait Player {
     fn set_speed(&mut self, _speed: f32) {}
     fn set_aspect(&mut self, _aspect: Aspect) {}
     fn set_variant(&mut self, _index: Option<u32>) {}
+    fn set_colour(&mut self, _colour: Option<tv_core::colour::ColourInfo>) {}
     fn embedded_subtitle(&self, _position_secs: f64) -> Option<String> {
         None
     }
@@ -101,6 +102,7 @@ pub struct FakePlayer {
     pub running: bool,
     pub actions: Vec<String>,
     pub subtitle_cues: Vec<(f64, f64, String)>,
+    pub colour: Option<tv_core::colour::ColourInfo>,
 }
 
 pub struct SharedFake(pub std::sync::Arc<std::sync::Mutex<FakePlayer>>);
@@ -147,6 +149,9 @@ impl Player for SharedFake {
     }
     fn set_variant(&mut self, index: Option<u32>) {
         self.0.lock().unwrap().set_variant(index)
+    }
+    fn set_colour(&mut self, colour: Option<tv_core::colour::ColourInfo>) {
+        self.0.lock().unwrap().set_colour(colour)
     }
     fn embedded_subtitle(&self, position_secs: f64) -> Option<String> {
         self.0.lock().unwrap().embedded_subtitle(position_secs)
@@ -207,6 +212,9 @@ impl Player for FakePlayer {
     }
     fn set_variant(&mut self, index: Option<u32>) {
         self.actions.push(format!("variant {index:?}"));
+    }
+    fn set_colour(&mut self, colour: Option<tv_core::colour::ColourInfo>) {
+        self.colour = colour;
     }
     fn embedded_subtitle(&self, position_secs: f64) -> Option<String> {
         self.subtitle_cues

@@ -268,6 +268,7 @@ impl Playback {
         s.last_report = start as f64;
         let id = s.id.clone();
         self.url = Some(stream.url.clone());
+        self.player.set_colour(stream.colour);
         match self.player.start(&stream.url, start) {
             Ok(()) => {
                 self.started = true;
@@ -408,6 +409,7 @@ impl Playback {
                     return;
                 };
                 self.url = Some(stream.url.clone());
+                self.player.set_colour(info.colour);
                 match self.player.start(&stream.url, resume_at) {
                     Ok(()) => {
                         self.first_frame = false;

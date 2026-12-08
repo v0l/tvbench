@@ -2,6 +2,8 @@ pub mod app;
 pub mod app_tile;
 pub mod art;
 pub mod cec_link;
+#[cfg(target_os = "linux")]
+pub mod colour_probe;
 pub mod clipboard;
 pub mod config;
 pub mod controls;

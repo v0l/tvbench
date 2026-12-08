@@ -4,8 +4,9 @@ use std::time::Duration;
 use lumina_video_core::gpu_video::{ColorParams, Placement, VideoRenderer, VideoTexture};
 use lumina_video_core::media_info::{AspectMode, MediaInfo, SubtitleKind};
 use lumina_video_core::player::CorePlayer;
-use lumina_video_core::video::VideoState;
+use lumina_video_core::video::{PixelFormat, VideoState};
 use tv_render::Gpu;
+use tv_render::tonemap::{ToneMapper, ToneParams};
 
 use crate::player::{Aspect, ChapterMark, Player, PlayerEvent, QualityVariant, Track};
 
@@ -42,6 +43,9 @@ impl PullStats {
 
 struct Shared {
     renderer: VideoRenderer,
+    tone_mapper: ToneMapper,
+    tone: Option<ToneParams>,
+    generation: u64,
     texture: Option<VideoTexture>,
     aspect: AspectMode,
     pixel_aspect: f32,
@@ -57,6 +61,25 @@ impl tv_render::VideoLayer for LuminaLayer {
     fn draw(&self, pass: &mut wgpu::RenderPass<'_>, width: f32, height: f32) {
         let s = self.shared.lock().unwrap();
         let Some(texture) = &s.texture else { return };
+        if let Some(tone) = &s.tone
+            && texture.format() == PixelFormat::Nv12
+        {
+            let (w, h) = texture.dimensions();
+            let (rect, crop) = lumina_video_core::media_info::place_video(
+                w,
+                h,
+                s.pixel_aspect,
+                width,
+                height,
+                s.aspect,
+            );
+            pass.set_viewport(rect.x, rect.y, rect.width, rect.height, 0.0, 1.0);
+            let planes = texture.planes();
+            s.tone_mapper
+                .draw(&self.gpu.device, pass, &planes[0], &planes[1], tone, crop);
+            pass.set_viewport(0.0, 0.0, width, height, 0.0, 1.0);
+            return;
+        }
         s.renderer.draw_placed(
             &self.gpu.queue,
             pass,
@@ -87,6 +110,7 @@ pub struct LuminaPlayer {
     ended: bool,
     announced_ready: bool,
     pending_start: u32,
+    colour_declared: bool,
     last_frame_pts: Option<f64>,
     volume: u32,
     muted: bool,
@@ -135,10 +159,14 @@ impl LuminaPlayer {
     pub fn new(gpu: Arc<Gpu>, target_format: wgpu::TextureFormat) -> LuminaPlayer {
         let renderer = VideoRenderer::new(&gpu.device, target_format)
             .expect("the scene format is not sRGB, so the video renderer accepts it");
+        let tone_mapper = ToneMapper::new(&gpu.device, target_format);
         LuminaPlayer {
             gpu,
             shared: Arc::new(Mutex::new(Shared {
                 renderer,
+                tone_mapper,
+                tone: None,
+                generation: 0,
                 texture: None,
                 aspect: AspectMode::Fit,
                 pixel_aspect: 1.0,
@@ -152,6 +180,7 @@ impl LuminaPlayer {
             ended: false,
             announced_ready: false,
             pending_start: 0,
+            colour_declared: false,
             last_frame_pts: None,
             volume: 100,
             muted: false,
@@ -234,6 +263,35 @@ impl LuminaPlayer {
     }
 }
 
+impl LuminaPlayer {
+    fn probe_colour(&mut self, url: &str) {
+        let generation = {
+            let mut s = self.shared.lock().unwrap();
+            s.generation += 1;
+            if !self.colour_declared {
+                s.tone = None;
+            }
+            s.generation
+        };
+        #[cfg(target_os = "linux")]
+        {
+            let shared = self.shared.clone();
+            let url = url.to_string();
+            std::thread::spawn(move || {
+                let Some(colour) = crate::colour_probe::probe(&url, Duration::from_secs(10)) else {
+                    return;
+                };
+                let mut s = shared.lock().unwrap();
+                if s.generation == generation {
+                    s.tone = ToneParams::from_colour(&colour);
+                }
+            });
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = (url, generation);
+    }
+}
+
 impl Player for LuminaPlayer {
     fn start(&mut self, url: &str, start_secs: u32) -> Result<(), String> {
         self.stop();
@@ -242,7 +300,8 @@ impl Player for LuminaPlayer {
         } else {
             format!("file://{url}")
         };
-        let mut core = CorePlayer::new(url);
+        let mut core = CorePlayer::new(url.clone());
+        self.probe_colour(&url);
         core.init_decoder();
         core.set_volume(self.volume);
         core.set_muted(self.muted);
@@ -323,6 +382,11 @@ impl Player for LuminaPlayer {
 
     fn set_aspect(&mut self, aspect: Aspect) {
         self.shared.lock().unwrap().aspect = to_mode(aspect);
+    }
+
+    fn set_colour(&mut self, colour: Option<tv_core::colour::ColourInfo>) {
+        self.colour_declared = colour.is_some();
+        self.shared.lock().unwrap().tone = colour.as_ref().and_then(ToneParams::from_colour);
     }
 
     fn set_variant(&mut self, index: Option<u32>) {
