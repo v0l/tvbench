@@ -844,6 +844,21 @@ mod tests {
     }
 
     #[test]
+    fn an_xtream_playlist_url_shows_only_the_host_in_the_info_panel() {
+        let s = hevc_hdr10();
+        let r = reading();
+        let t = eac3_track();
+        let mut inputs = base(Some(&s), &r, Some(&t));
+        inputs.source_url =
+            Some("http://bob:pw1@iptv.example:8080/live/bob/pw1/101.ts?username=bob&password=pw1");
+        let text = PlaybackInfo::build(&inputs).all_text();
+        for needle in ["bob", "pw1", "username", "password", "/live"] {
+            assert!(!text.contains(needle), "{needle} leaked into {text}");
+        }
+        assert!(text.contains("iptv.example:8080"));
+    }
+
+    #[test]
     fn hosts_come_from_urls_and_local_paths_say_local() {
         assert_eq!(
             host_of("http://10.0.0.5:8096/a?b=c"),

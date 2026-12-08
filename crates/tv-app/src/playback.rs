@@ -296,6 +296,7 @@ impl Playback {
     }
 
     fn fail(&mut self, e: String) {
+        let e = tv_core::redact::hide_urls(&e);
         if let Some(s) = self.session.as_mut() {
             s.phase = Phase::Failed(e.clone());
         }
@@ -789,6 +790,18 @@ mod tests {
         assert!(!pb.choose_quality(&d, "bogus"));
         assert!(!pb.is_switching());
         assert_eq!(started(&pb).len(), 1);
+    }
+
+    #[test]
+    fn a_failure_never_shows_a_url_with_credentials() {
+        let (mut pb, d) = playing("movie-1");
+        pb.push_event(PlayerEvent::Failed(
+            "could not open http://bob:pw1@iptv.example/get.php?username=bob&password=pw1".into(),
+        ));
+        pb.tick(&d);
+        let shown = pb.take_failure().unwrap_or_default();
+        assert!(!shown.contains("pw1") && !shown.contains("bob"), "{shown}");
+        assert!(shown.contains("http://iptv.example"), "{shown}");
     }
 
     #[test]

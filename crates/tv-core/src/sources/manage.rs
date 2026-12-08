@@ -2,11 +2,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use crate::redact::{carries_secret, host_only};
 use crate::registry::{Config, CredentialStore, ProviderEntry};
 
 use super::spec::{ConfigSpec, Store, Values, auto_id};
 
 pub const FILE: &str = "providers.toml";
+pub const URL_SLOT: &str = "url";
+pub const PATH_SLOT: &str = "path";
 
 pub fn values_of(spec: &ConfigSpec, entry: &ProviderEntry) -> Values {
     let mut v = spec.defaults();
@@ -196,6 +199,7 @@ impl Book {
             self.creds.set(&id, &secret)?;
             entry.credentials = Some(id.clone());
         }
+        self.keep_url_secrets(spec, &mut entry, &id)?;
         config.providers.push(entry);
         let config = self.store(config)?;
         Ok((config, id))
@@ -217,12 +221,46 @@ impl Book {
             self.creds.set(&reference, &secret)?;
             entry.credentials = Some(reference);
         }
+        self.keep_url_secrets(spec, &mut entry, id)?;
         config.providers[at] = entry;
         self.store(config)
     }
 
+    fn keep_url_secrets(
+        &self,
+        spec: &ConfigSpec,
+        entry: &mut ProviderEntry,
+        id: &str,
+    ) -> Result<(), String> {
+        if !spec.url_secrets {
+            return Ok(());
+        }
+        for (slot, field) in [(URL_SLOT, &mut entry.url), (PATH_SLOT, &mut entry.path)] {
+            let reference = format!("{id}.{slot}");
+            let Some(typed) = field.clone() else {
+                self.creds.remove(&reference);
+                continue;
+            };
+            if carries_secret(&typed) {
+                self.creds.set(&reference, &typed)?;
+                *field = Some(host_only(&typed));
+                continue;
+            }
+            let kept = self
+                .creds
+                .get(&reference)
+                .is_some_and(|stored| host_only(&stored) == typed);
+            if !kept {
+                self.creds.remove(&reference);
+            }
+        }
+        Ok(())
+    }
+
     pub fn remove(&mut self, id: &str) -> Result<Config, String> {
         let mut config = self.config()?;
+        self.creds.remove(&format!("{id}.{URL_SLOT}"));
+        self.creds.remove(&format!("{id}.{PATH_SLOT}"));
         if let Some(p) = config.providers.iter().find(|p| p.id == id)
             && let Some(r) = &p.credentials
         {

@@ -203,3 +203,168 @@ fn the_registry_builds_iptv_from_toml_and_a_missing_url_is_reported() {
     assert_eq!(failures.len(), 1);
     assert!(failures[0].1.to_string().contains("url"));
 }
+
+fn endless(
+    rate_pause: Option<std::time::Duration>,
+) -> (String, std::sync::Arc<std::sync::atomic::AtomicBool>) {
+    use std::io::{Read, Write};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let stop = std::sync::Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut s) = stream else { continue };
+            let flag = flag.clone();
+            std::thread::spawn(move || {
+                let mut buf = [0u8; 2048];
+                let _ = s.read(&mut buf);
+                if s.write_all(b"HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\n\r\n")
+                    .is_err()
+                {
+                    return;
+                }
+                let chunk = vec![b'a'; 65_536];
+                while !flag.load(Ordering::SeqCst) {
+                    let sent = match rate_pause {
+                        Some(p) => {
+                            std::thread::sleep(p);
+                            s.write_all(b"a")
+                        }
+                        None => s.write_all(&chunk),
+                    };
+                    if sent.is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+    });
+    (base, stop)
+}
+
+fn stop(flag: &std::sync::atomic::AtomicBool) {
+    flag.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+#[test]
+fn an_endless_playlist_stops_at_the_cap_with_a_clear_error() {
+    let (base, flag) = endless(None);
+    let p = Iptv::new("sat", "Satellite", &format!("{base}/p.m3u"), None);
+    let started = std::time::Instant::now();
+    let err = pollster::block_on(Provider::health(&p, &Ctx::default())).unwrap_err();
+    stop(&flag);
+    let ProviderError::Other(text) = err else {
+        panic!("{err:?}")
+    };
+    assert!(text.contains("playlist is larger than 8 MiB"), "{text}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(20));
+}
+
+#[test]
+fn an_endless_guide_stops_at_the_cap_with_a_clear_error() {
+    let s = server();
+    let (base, flag) = endless(None);
+    let p = Iptv::new(
+        "sat",
+        "Satellite",
+        &format!("{}/playlist.m3u", s.base),
+        Some(&format!("{base}/g.xml")),
+    );
+    let one = first_channel(&p);
+    let err =
+        pollster::block_on(Provider::live(&p).unwrap().guide(&Ctx::default(), &one)).unwrap_err();
+    stop(&flag);
+    let ProviderError::Other(text) = err else {
+        panic!("{err:?}")
+    };
+    assert!(text.contains("guide is larger than 128 MiB"), "{text}");
+}
+
+#[test]
+fn a_trickling_body_hits_the_deadline() {
+    let (base, flag) = endless(Some(std::time::Duration::from_millis(50)));
+    let p = Iptv::new("sat", "Satellite", &format!("{base}/p.m3u"), None)
+        .with_deadline(std::time::Duration::from_secs(1));
+    let started = std::time::Instant::now();
+    let err = pollster::block_on(Provider::health(&p, &Ctx::default())).unwrap_err();
+    stop(&flag);
+    assert_eq!(err, ProviderError::Timeout);
+    assert!(started.elapsed() < std::time::Duration::from_secs(10));
+}
+
+#[test]
+fn a_local_file_over_the_cap_is_refused() {
+    let path = std::env::temp_dir().join(format!("tvb-big-{}.m3u", std::process::id()));
+    let f = std::fs::File::create(&path).unwrap();
+    f.set_len(tv_providers::iptv::PLAYLIST_CAP + 1).unwrap();
+    let p = Iptv::new("sat", "Satellite", path.to_str().unwrap(), None);
+    let err = pollster::block_on(Provider::health(&p, &Ctx::default())).unwrap_err();
+    let _ = std::fs::remove_file(&path);
+    assert!(matches!(err, ProviderError::Other(t) if t.contains("larger than 8 MiB")));
+}
+
+#[test]
+fn playlist_credentials_live_in_the_credential_store_and_still_fetch() {
+    use tv_core::registry::CredentialStore;
+    use tv_core::sources::Book;
+    let s = serve(|req| {
+        if req.path.starts_with("/get.php?username=bob&password=pw1") {
+            Response {
+                status: 200,
+                content_type: "audio/x-mpegurl",
+                body: PLAYLIST.to_string(),
+            }
+        } else {
+            Response::status(403)
+        }
+    });
+    let secret_url = format!("{}/get.php?username=bob&password=pw1", s.base);
+    let creds = std::sync::Arc::new(MemoryCredentials::default());
+    let mut book = Book::in_memory(Config::default(), creds.clone());
+    let spec = tv_providers::specs::iptv_spec();
+    let mut values = spec.defaults();
+    values.insert("name".into(), "Box".into());
+    values.insert("url".into(), secret_url.clone());
+    let (config, id) = book.add(&spec, &values).unwrap();
+    let toml = config.to_toml();
+    assert!(!toml.contains("bob") && !toml.contains("pw1"), "{toml}");
+    assert!(toml.contains(&s.base));
+    assert_eq!(
+        creds.get(&format!("{id}.url")).as_deref(),
+        Some(secret_url.as_str())
+    );
+
+    let mut r = Registry::new();
+    tv_providers::register_all(&mut r);
+    assert!(r.build(&config, &*creds).is_empty());
+    let rows = pollster::block_on(r.merged_rows(&Ctx::default()));
+    assert!(rows.iter().any(|m| m.title == "Live TV"));
+
+    values.insert("url".into(), s.base.clone());
+    let kept = book.edit(&spec, &id, &values).unwrap();
+    assert_eq!(kept.providers[0].url.as_deref(), Some(s.base.as_str()));
+    assert_eq!(
+        creds.get(&format!("{id}.url")).as_deref(),
+        Some(secret_url.as_str())
+    );
+
+    values.insert("url".into(), "http://127.0.0.1:9".into());
+    let edited = book.edit(&spec, &id, &values).unwrap();
+    assert_eq!(
+        edited.providers[0].url.as_deref(),
+        Some("http://127.0.0.1:9")
+    );
+    assert_eq!(creds.get(&format!("{id}.url")), None);
+
+    book.remove(&id).unwrap();
+}
+
+#[test]
+fn error_text_for_a_credential_url_shows_only_the_host() {
+    let shown = tv_providers::specs::error_text(&ProviderError::Other(
+        "cannot open http://bob:pw1@h.example/get.php?username=bob&password=pw1".into(),
+    ));
+    assert_eq!(shown, "cannot open http://h.example");
+}
