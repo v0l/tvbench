@@ -8,25 +8,34 @@ use tv_core::registry::CredentialStore;
 pub struct FileCredentials {
     path: PathBuf,
     map: Mutex<HashMap<String, String>>,
+    unreadable: bool,
 }
 
 impl FileCredentials {
     pub fn open(path: PathBuf) -> FileCredentials {
-        let map = fs::read_to_string(&path)
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default();
+        let text = fs::read_to_string(&path).ok();
+        let parsed: Option<HashMap<String, String>> =
+            text.as_deref().and_then(|t| serde_json::from_str(t).ok());
+        let unreadable = text.as_deref().is_some_and(|t| !t.trim().is_empty()) && parsed.is_none();
+        if unreadable {
+            let _ = tv_core::sources::manage::keep_previous(&path);
+        }
         FileCredentials {
             path,
-            map: Mutex::new(map),
+            map: Mutex::new(parsed.unwrap_or_default()),
+            unreadable,
         }
     }
 
     fn write(&self) -> Result<(), String> {
+        if self.unreadable {
+            return Err("credentials.json cannot be read, it was kept as credentials.json.bak and not changed".into());
+        }
         let text = serde_json::to_string(&*self.map.lock().unwrap()).map_err(|e| e.to_string())?;
         if let Some(dir) = self.path.parent() {
             fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
+        tv_core::sources::manage::keep_previous(&self.path)?;
         write_private(&self.path, text.as_bytes())
     }
 }

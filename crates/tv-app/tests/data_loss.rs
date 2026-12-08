@@ -165,3 +165,69 @@ fn adding_a_detected_dlna_after_first_run_setup_keeps_the_existing_jellyfin() {
     assert_eq!(live, ids);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_corrupt_providers_file_shows_no_demo_is_not_overwritten_and_the_toast_names_the_bak() {
+    let dir = temp("corrupt");
+    let broken = "[[provider]\nid=";
+    std::fs::write(dir.join("providers.toml"), broken).unwrap();
+    std::fs::write(dir.join(tv_core::setup::store::MARKER), "1\n").unwrap();
+    tv_app::config::override_config_dir_on_this_thread(Some(dir.clone()));
+    let mut app = App::from_config();
+    app.wait_loaded();
+    let live: Vec<String> = app
+        .env
+        .data
+        .registry
+        .configured()
+        .iter()
+        .map(|e| e.id.clone())
+        .collect();
+    assert!(live.is_empty(), "{live:?}");
+    let toast = app.toast_text().unwrap_or_default().to_string();
+    assert!(toast.contains("providers.toml.bak"), "{toast}");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("providers.toml")).unwrap(),
+        broken
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_missing_providers_file_after_setup_is_an_empty_library_not_the_demo() {
+    let dir = temp("missing");
+    std::fs::write(dir.join(tv_core::setup::store::MARKER), "1\n").unwrap();
+    tv_app::config::override_config_dir_on_this_thread(Some(dir.clone()));
+    let mut app = App::from_config();
+    app.wait_loaded();
+    assert!(app.env.data.registry.configured().is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_detected_dlna_added_beside_jellyfin_and_emby_keeps_all_three() {
+    let dir = temp("three");
+    std::fs::write(
+        dir.join("providers.toml"),
+        "[[provider]]\nid = \"jf\"\ntype = \"jellyfin\"\nname = \"Jelly\"\nurl = \"http://127.0.0.1:1\"\ncredentials = \"jf\"\n\n[[provider]]\nid = \"em\"\ntype = \"emby\"\nname = \"Emby\"\nurl = \"http://127.0.0.1:2\"\ncredentials = \"em\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("credentials.json"),
+        "{\"jf\":\"a:one\",\"em\":\"b:two\"}",
+    )
+    .unwrap();
+    std::fs::write(dir.join(tv_core::setup::store::MARKER), "1\n").unwrap();
+    tv_app::config::override_config_dir_on_this_thread(Some(dir.clone()));
+    let mut app = App::from_config();
+    app.wait_loaded();
+    add_detected_dlna(&mut app);
+    let ids = provider_ids(&dir);
+    assert_eq!(ids.len(), 3, "{ids:?}");
+    assert_eq!(&ids[..2], &["jf".to_string(), "em".to_string()]);
+    let creds = std::fs::read_to_string(dir.join("credentials.json")).unwrap();
+    assert!(creds.contains("a:one") && creds.contains("b:two"));
+    let bak = std::fs::read_to_string(dir.join("providers.toml.bak")).unwrap();
+    assert!(bak.contains("emby") && !bak.contains("dlna"));
+    let _ = std::fs::remove_dir_all(dir);
+}

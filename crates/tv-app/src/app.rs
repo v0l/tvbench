@@ -130,6 +130,7 @@ impl App {
     pub fn from_config() -> App {
         if crate::setup_boot::needed() {
             let mut app = App::new();
+            app.use_config_dir_for_sources();
             let (runner, factory) = crate::setup_boot::production_parts();
             app.begin_setup(runner, factory);
             return app;
@@ -144,7 +145,17 @@ impl App {
         app.use_config_dir_for_sources();
         app.env.updates = crate::updates::UpdateCheck::from_dir(&crate::config::config_dir());
         app.env.cec = crate::cec_link::CecLink::from_env();
+        app.toast_config_problem();
         app
+    }
+
+    fn toast_config_problem(&mut self) {
+        let message = self.env.data.failures.iter().find_map(|(id, e)| {
+            (id == tv_core::sources::manage::FILE).then(|| e.to_string())
+        });
+        if let Some(m) = message {
+            self.toast(&m);
+        }
     }
 
     pub fn begin_setup(
@@ -180,6 +191,7 @@ impl App {
         let mut data = Data::new(registry);
         data.failures = failures;
         self.env.data = data;
+        self.use_config_dir_for_sources();
         self.screen = Screen::Home(Box::new(HomeView::loading()));
         self.home_load = Some(HomeLoader::start(&self.env.data));
     }
