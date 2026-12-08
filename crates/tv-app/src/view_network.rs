@@ -322,7 +322,8 @@ impl NetworkView {
     }
 
     fn on_reply(&mut self, r: Reply) {
-        let mine = self.waiting.as_ref().is_some_and(|w| w.id == r.id);
+        let mine = self.waiting.as_ref().is_some_and(|w| w.id == r.id)
+            || matches!(r.event, Event::Confirmed | Event::Reverted) && self.page == Page::Keep;
         if mine {
             self.waiting = None;
         }

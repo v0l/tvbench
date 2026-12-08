@@ -387,6 +387,18 @@ impl App {
         self.book = tv_core::sources::Book::on_disk(dir, std::sync::Arc::new(creds));
     }
 
+    pub fn network(&self) -> Option<&crate::view_network::NetworkView> {
+        self.network_view.as_deref()
+    }
+
+    pub fn network_mut(&mut self) -> Option<&mut crate::view_network::NetworkView> {
+        self.network_view.as_deref_mut()
+    }
+
+    pub fn open_network(&mut self) {
+        self.apply(Outcome::OpenNetwork);
+    }
+
     pub fn in_sources(&self) -> bool {
         self.sources.is_some()
     }
