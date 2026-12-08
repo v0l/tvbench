@@ -143,8 +143,57 @@ url = "https://example.org/tvbench/latest.json"
 { "version": "0.2.0", "bundle": "https://example.org/tvbench/tvbench-0.2.0.raucb" }
 ```
 
+## Updates from Settings on the Debian image
+
+The Debian image updates with apt, not slots. Settings has these rows after Updates, shown only when `/var/lib/tvbench/apt-request` exists:
+
+| Row | What it does |
+|---|---|
+| Check for updates | runs `apt-get update` and lists what would change. Shows when it last ran and how many packages are waiting |
+| Install updates | the first press asks for confirmation and lists the packages with old and new versions, the second press runs `apt-get -y upgrade` |
+| Restart to finish | only shown when `/var/run/reboot-required` exists, reboots the box |
+| Install security updates automatically | off by default, writes `/etc/apt/apt.conf.d/52tvbench-security-only` so `unattended-upgrades` takes only the Debian security origin, never reboots and never removes |
+| Last update result | state, exit code and a plain error text |
+
+Nothing updates unless you press a button or switch the automatic security option on. The only network traffic is apt talking to the sources in `/etc/apt`.
+
+### The helper
+
+The launcher runs as the user `tvbench` and cannot run apt. It writes one line to `/var/lib/tvbench/apt-request/request`. `tvbench-apt-helper.path` sees the file and starts `tvbench-apt-helper.service`, which runs `/usr/libexec/tvbench-apt-helper` as root. The helper refuses to run as any other user, reads the file without following links, deletes it, and accepts only these lines, each ending in a newline and at most 32 bytes:
+
+```
+check
+upgrade
+reboot
+security-on
+security-off
+```
+
+Anything else is refused, logged to the journal and shown as Refused. The only commands it ever runs are `apt-get -q update`, `apt-get -q -s upgrade`, `apt-get -y -q upgrade` (with `Dpkg::Options::=--force-confold` and `APT::Keep-Downloaded-Packages=true`), `dpkg-query -W` for versions, and `systemctl reboot` when the reboot marker exists. Never `dist-upgrade`, never remove, never install a new package.
+
+### Status file
+
+`/var/lib/tvbench-updates/status.json`, written by the helper and read by the launcher: `state` (`idle`, `running`, `done`, `failed`, `refused`), `action`, `last_check`, `upgradable` (name, from, to), `before` and `after` versions, `reboot_required`, `security_auto`, `exit_code`, `error` and the last 12 lines of the apt output in `log`.
+
+### Recovery and pinning
+
+`/etc/apt/apt.conf.d/51tvbench-keep-debs` keeps downloaded packages and nothing runs `apt-get clean`, so old versions stay in `/var/cache/apt/archives`. Go back over ssh:
+
+```bash
+ls /var/cache/apt/archives | grep libfoo
+sudo apt install libfoo=1.0-1
+```
+
+Pin a version so upgrade leaves it alone:
+
+```bash
+sudo apt-mark hold libfoo
+sudo apt-mark unhold libfoo
+```
+
 ## Tests
 
+- `crates/tvbench-apt-helper/tests` covers the request grammar and a table of refused lines, the helper against a fake `apt-get` on PATH that records its arguments, the status file read back and the refusal to run as a non root user. `crates/tv-app/tests/os_updates.rs` covers the rows with a fake status file and their layout at the eight sizes, 1278x1390 and 390 wide.
 - `tests/rollback.rs` builds the three broken bundles with `scripts/build-bundle.sh`, checks with `rauc info` which keyring accepts each, and drives the simulator through install, trial boot, the 90 second timeout, return to A, A good, B bad and not retried.
 - `tests/markgood.rs` runs the real `tvbench-markgood` script with fake `rauc`, `systemctl` and `fdtget`.
 - `crates/tv-app/tests/updates.rs` checks the launcher writes the frame file only after a presented frame, not after a failed render, and removes a stale file at start.

@@ -28,7 +28,7 @@ refuses_non_root() {
 rejects_wrong_arch_binaries() {
     local d
     d=$(mktemp -d)
-    for b in tvbench tvbench-cec tvbench-bench; do
+    for b in tvbench tvbench-cec tvbench-bench tvbench-apt-helper; do
         cp /bin/true "$d/$b"
     done
     [ "$(uname -m)" = aarch64 ] && return 0
@@ -51,6 +51,8 @@ deb_contents_and_scripts() {
     local list
     list=$(dpkg-deb --contents "$deb")
     for f in usr/bin/tvbench usr/bin/tvbench-cec usr/bin/tvbench-bench usr/libexec/tvbench-start \
+        usr/libexec/tvbench-apt-helper usr/lib/systemd/system/tvbench-apt-helper.path \
+        usr/lib/systemd/system/tvbench-apt-helper.service etc/apt/apt.conf.d/51tvbench-keep-debs \
         usr/lib/systemd/system/tvbench.service usr/lib/udev/rules.d/71-tvbench-seat.rules \
         usr/share/tvbench/bench/player.toml usr/lib/tmpfiles.d/tvbench.conf; do
         grep -q "\./$f\$" <<< "$list" || return 1
