@@ -3,6 +3,7 @@ use tv_core::media::{MediaItem, MediaKind};
 use tv_providers::jellyfin::{Flavor, Jellyfin};
 
 const ATMOS: &str = include_str!("data/jellyfin_atmos_item.json");
+const REAL: &str = include_str!("data/jellyfin_12_4_real_item.json");
 
 fn provider(flavor: Flavor) -> Jellyfin {
     Jellyfin::with_flavor(flavor, "jf", "Test", "http://127.0.0.1:1", "badges-test")
@@ -39,6 +40,17 @@ fn a_truehd_stream_without_the_spatial_flag_or_title_is_not_atmos() {
     let item = provider(Flavor::Jellyfin).to_item(&v).unwrap();
     assert!(texts(&item).contains(&"TrueHD 7.1".to_string()));
     assert!(!texts(&item).iter().any(|t| t.contains("Atmos")));
+}
+
+#[test]
+fn a_real_jellyfin_12_4_response_maps_to_4k_and_truehd_5_1_without_atmos() {
+    let v: Value = serde_json::from_str(REAL).unwrap();
+    for flavor in [Flavor::Jellyfin, Flavor::Emby] {
+        let item = provider(flavor).to_item(&v).unwrap();
+        assert_eq!(texts(&item), ["4K", "TrueHD 5.1", "HEVC"]);
+        assert_eq!(item.media.audio.len(), 2);
+        assert!(item.media.audio.iter().all(|a| a.spatial.is_none()));
+    }
 }
 
 #[test]

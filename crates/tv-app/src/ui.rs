@@ -449,6 +449,20 @@ pub fn pill_width(st: &mut Stage, text: &str, size: f32) -> f32 {
     st.r.measure_text(text, &style).width.ceil() + size * 1.1
 }
 
+pub fn pill_colors(solid: bool) -> (Color, Color, Color) {
+    if high_contrast() {
+        if solid {
+            (paper(1.0), paper(1.0), INK)
+        } else {
+            (INK.alpha(0.96), paper(0.9), Color::WHITE)
+        }
+    } else if solid {
+        (paper(0.92), paper(0.0), INK)
+    } else {
+        (INK.alpha(0.8), paper(0.42), paper(0.96))
+    }
+}
+
 pub fn pill(
     st: &mut Stage,
     p: &mut Painter,
@@ -461,17 +475,7 @@ pub fn pill(
     let size = (h * 0.55).round();
     let w = pill_width(st, text, size);
     let rect = Rect::new(x, y, w, h);
-    let (fill, ring, ink) = if high_contrast() {
-        if solid {
-            (paper(1.0), paper(1.0), INK)
-        } else {
-            (INK.alpha(0.96), paper(0.9), Color::WHITE)
-        }
-    } else if solid {
-        (paper(0.92), paper(0.0), INK)
-    } else {
-        (INK.alpha(0.55), paper(0.42), paper(0.96))
-    };
+    let (fill, ring, ink) = pill_colors(solid);
     p.fill(rect, h * 0.5, fill);
     if ring.a > 0.0 {
         p.ring(rect, h * 0.5, if high_contrast() { 2.5 } else { 1.5 }, ring);
@@ -693,25 +697,28 @@ pub fn corner_pills(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rec
     let h = (rect.h * 0.11).clamp(26.0, 36.0);
     let size = (h * 0.55).round();
     let tile = badges.tile();
+    let chip = tag_for(item).is_some();
+    let room = rect.w - 28.0;
     let mut widths = Vec::new();
     let mut used = 0.0;
     for b in &tile {
         let w = pill_width(st, b.short(), size);
         let need = used + w + if widths.is_empty() { 0.0 } else { 8.0 };
-        if need > rect.w - 24.0 {
+        if need > room {
             break;
         }
         used = need;
         widths.push(w);
     }
-    let mut x = rect.right() - 12.0 - used;
+    let top = rect.y + 14.0 + if chip { 40.0 + 8.0 } else { 0.0 };
+    let mut x = rect.x + 14.0;
     for (i, w) in widths.iter().enumerate() {
         let b = tile[i];
         pill(
             st,
             p,
             x,
-            rect.y + 12.0,
+            top,
             h,
             b.short(),
             b.kind == tv_core::badges::BadgeKind::Resolution,
@@ -858,7 +865,7 @@ pub fn card(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rect, look:
         p.ring(chip, 20.0, 1.0, paper(0.2));
         p.text(chip.x + 14.0, chip.y + 7.0, &tag, style.width(tw + 4.0));
     }
-    if look.badges && tag_for(item).is_none() {
+    if look.badges {
         corner_pills(st, p, item, rect);
     }
     if fc > 0.02 && high_contrast() {

@@ -1,4 +1,5 @@
 {
+  "_provenance": "Hand written to the Jellyfin 12.4.0 OpenAPI schema (MediaStream fields, AudioSpatialFormat is None, DolbyAtmos or DTSX), not recorded: ffmpeg cannot author an Atmos track. The real shape is in jellyfin_12_4_real_item.json.",
   "Id": "8f3c1a52d1e04b7a9f0b6c2e5d7a4b10",
   "Type": "Movie",
   "Name": "Harbour Film",
