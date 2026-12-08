@@ -1,6 +1,6 @@
 # glass_bench
 
-`glass_bench` is the UI system of tvbench as a reusable family of crates: an instanced wgpu renderer, springs and tweens, a directional focus grid, pointer and key routing, and glass style components, all driven by a `Theme`. It lives in `glass/` inside the tvbench workspace and is split into its own repository later, see the end of this file. It is not published.
+`glass_bench` is the UI system of tvbench as a reusable family of crates: an instanced wgpu renderer, springs and tweens, a directional focus grid, pointer and key routing, and glass style components, all driven by a `Theme`. It lives in its own public repository, https://github.com/v0l/glass_bench, and tvbench depends on it by git rev. It is not published to crates.io.
 
 ## Crates and dependency direction
 
@@ -12,7 +12,7 @@ glass_bench_ui      -> core, render   theme, components, focus animation, layout
 glass_bench         -> all   facade that re-exports
 ```
 
-Nothing in `glass/` names `tv_core`, `tv_providers`, `MediaItem`, `Jellyfin` or `tvbench`. `glass/core/tests/no_tvbench.rs` fails if a source file does. tvbench depends on the crates by path, and `tv-core` re-exports `glass_bench_core::{geom, focus, motion, input, idle, text_field}` so `tv_core::focus::Key` keeps working.
+Nothing in those crates names `tv_core`, `tv_providers`, `MediaItem`, `Jellyfin` or `tvbench`; the glass_bench repository tests that. tvbench has no copy: `crates/tv-app/tests/no_glass_copy.rs` fails on a `glass/` directory, a path dependency on one, or a glass package that does not come from the git source. `tv-core` re-exports `glass_bench_core::{geom, focus, motion, input, idle, text_field}` so `tv_core::focus::Key` keeps working.
 
 | Crate | Holds | Dependencies and licences |
 |---|---|---|
@@ -37,7 +37,7 @@ No `image` crate, no network and no provider is in any crate. Images reach the r
 
 ## What stays in tvbench
 
-The tvbench card art (`MediaItem` to `CardArt`), `tag_for`, badge rows, the wall clock, the audio note, `Backdrop` (it loads through tvbench textures), the `Layout` margins and the screens. `crates/tv-app/src/ui.rs` keeps the old function names as thin wrappers that build a `Skin` from `Theme::cinema()` plus tvbench's high contrast and pointer settings, and call the glass components. No global state lives under `glass/`: high contrast, pointer mode and reduced motion are fields of `Theme` and `Skin`.
+The tvbench card art (`MediaItem` to `CardArt`), `tag_for`, badge rows, the wall clock, the audio note, `Backdrop` (it loads through tvbench textures), the `Layout` margins and the screens. `crates/tv-app/src/ui.rs` keeps the old function names as thin wrappers that build a `Skin` from `Theme::cinema()` plus tvbench's high contrast and pointer settings, and call the glass components. No global state lives in glass_bench: high contrast, pointer mode and reduced motion are fields of `Theme` and `Skin`.
 
 ## Theme
 
@@ -65,22 +65,38 @@ pub struct Theme {
 
 ## Tests
 
-Tests move with their code: the focus, motion, input and text field tests in core, the aa, mips, cover, golden and text tests in render, the governor tests, and in tvbench the stress layout and flat frame tests keep running through the wrappers. New tests render every component in both themes at the eight sizes of [testing.md](testing.md) and fail on overlapping text boxes or panels. The still check is `layoutshots` before and after each move with the PNGs compared byte for byte.
+Tests live with their code in the glass_bench repository: the focus, motion, input and text field tests in core, the aa, mips, cover, golden and text tests in render, the governor tests, and in tvbench the stress layout and flat frame tests keep running through the wrappers. New tests render every component in both themes at the eight sizes of [testing.md](testing.md) and fail on overlapping text boxes or panels. The still check is `layoutshots` before and after each move with the PNGs compared byte for byte.
 
 ## Examples
 
-`glass/glass_bench/examples/gallery.rs` renders every component in both themes to PNG headless, and with `--window` opens a winit window. `hello.rs` is a window with a rail of cards, focus and motion in under 150 lines. Neither is run by tests on a real display.
+`examples/gallery.rs` in glass_bench renders every component in both themes to PNG headless, and with `--window` opens a winit window. `hello.rs` is a window with a rail of cards, focus and motion in under 150 lines. Neither is run by tests on a real display.
 
-## Splitting into its own repository
+## Where it lives and how a fix lands
 
-Run these only after the user has added the project. They copy `glass/` with its history and leave tvbench history alone.
+The workspace `Cargo.toml` has one `[workspace.dependencies]` entry per crate (`glass_bench_core`, `glass_bench_render`, `glass_bench_ui`), each pinned to the same `rev`. `tv-core` and `tv-app` use them with `workspace = true` and the features listed above. `Cargo.lock` records the resolved commit.
+
+A fix lands in the glass_bench repository first, with its tests. Then bump the rev here:
 
 ```
-git clone --no-local /path/to/tvbench glass_bench_split
-cd glass_bench_split
-git subtree split --prefix=glass -b glass-only
-cd ../glass_bench
-git pull ../glass_bench_split glass-only
+scripts/bump-glass.sh [REV]
 ```
 
-Then in the new repo add a workspace `Cargo.toml` listing the five crates, run `cargo test --workspace` and `cargo publish --dry-run` in dependency order (fonts, core, render, ui, facade). In tvbench replace the path dependencies with the git or registry version and delete `glass/`.
+Without an argument it takes the head of glass_bench main. It rewrites the rev, runs `cargo update` for the three packages and prints the new `Cargo.lock` lines. Run `layoutshots` before and after a bump and compare the PNGs byte for byte when the change should not be visible.
+
+## Local override
+
+Keep a checkout next to tvbench and point cargo at it in `.cargo/config.toml`, which git ignores:
+
+```
+[patch."https://github.com/v0l/glass_bench"]
+glass_bench_core = { path = "/home/user/git/glass_bench/core" }
+glass_bench_render = { path = "/home/user/git/glass_bench/render" }
+glass_bench_ui = { path = "/home/user/git/glass_bench/ui" }
+glass_bench_fonts = { path = "/home/user/git/glass_bench/fonts" }
+```
+
+Remove the file to go back to the pinned rev. Do not commit a change that only works with the override.
+
+## Image build
+
+`cargo vendor --locked` in the Buildroot package hook vendors the git crates (including the 7.6 MB of fonts) next to the crates.io ones and prints a `[source."git+https://github.com/v0l/glass_bench?rev=..."]` section with `replace-with = "vendored-sources"`. The hook writes that output to `.cargo/config.toml`, so the git source needs no extra step.

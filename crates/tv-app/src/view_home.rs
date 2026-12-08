@@ -336,7 +336,7 @@ impl crate::nav::Screen for HomeView {
         if on {
             self.anim.sync(&self.grid, false);
         } else {
-            self.anim.blur();
+            self.anim.blur(&self.grid);
         }
     }
 }

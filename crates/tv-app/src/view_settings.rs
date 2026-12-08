@@ -132,7 +132,7 @@ impl crate::nav::Screen for SettingsView {
         if on {
             self.anim.sync(&self.grid, false);
         } else {
-            self.anim.blur();
+            self.anim.blur(&self.grid);
         }
     }
 }

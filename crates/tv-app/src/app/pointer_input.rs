@@ -55,9 +55,13 @@ impl App {
 
     pub fn cursor_visible(&self) -> bool {
         crate::cursor_policy::CursorPolicy {
-            kiosk: self.input.kiosk(),
+            kiosk: false,
             pointer_present: self.input.pointer_present(),
-            idle_secs: self.input.idle_secs(),
+            idle_secs: if self.input.pointer_visible() {
+                0.0
+            } else {
+                crate::cursor_policy::HIDE_AFTER_SECS
+            },
             overlay_visible: self.playback.is_active() && self.controls.overlay.visible(),
         }
         .visible()

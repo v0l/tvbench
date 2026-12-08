@@ -459,7 +459,7 @@ impl crate::nav::Screen for LibraryView {
         if on {
             self.anim.sync(&self.grid, false);
         } else {
-            self.anim.blur();
+            self.anim.blur(&self.grid);
         }
     }
 }

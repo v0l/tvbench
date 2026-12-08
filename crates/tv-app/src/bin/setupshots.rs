@@ -108,6 +108,8 @@ fn fake_app(net: FakeNetwork, jelly: FakeBackend, dir: PathBuf) -> App {
     let runner = setup_boot::runner(net, conns.clone(), dir.clone());
     let factory = setup_boot::factory(fake_specs(), conns, dir);
     let mut app = App::new();
+    tv_app::stills::freeze(&mut app);
+    app.env.settings.reduced = true;
     app.begin_setup(runner, factory);
     app
 }
@@ -116,7 +118,7 @@ fn wifi_flow(out: &Path, w: f32, h: f32, tag: &str, dir: &Path) -> Result<()> {
     let mut net = FakeNetwork::wireless("hunter2");
     net.delay_ms = 1500;
     let jelly = FakeBackend {
-        delay_ms: 1500,
+        delay_ms: 10000,
         ..FakeBackend::new().with_found(found())
     };
     let mut r = Rec::new(w, h, fake_app(net, jelly, dir.join("wifi")))?;

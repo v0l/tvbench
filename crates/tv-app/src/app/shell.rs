@@ -114,7 +114,8 @@ impl App {
 
     pub fn focus_content(&mut self) {
         self.shell.region = Some(Region::Content);
-        self.shell.anim.blur();
+        let menu = FocusGrid::new(vec![RowSpec::bar(ui::TABS.len())]);
+        self.shell.anim.blur(&menu);
         self.view_mut().show_focus(true);
     }
 
