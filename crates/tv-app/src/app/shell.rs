@@ -240,16 +240,16 @@ impl App {
         }
         let lay = self.env.layout;
         let text = format!("No network. Waiting for it. {}", why.detail());
-        let style = glass_bench_render::TextStyle::new(26.0, 600, ui::txt(0.95));
-        let w = (st.r.measure_text(&text, &style).width + 56.0).min(lay.w - 192.0);
-        let rect = tv_core::geom::Rect::new(96.0, 142.0, w, 44.0);
+        let style = glass_bench_render::TextStyle::new(20.0, 600, ui::txt(0.95));
+        let w = (st.r.measure_text(&text, &style).width + 40.0).min(lay.w - 192.0);
+        let rect = tv_core::geom::Rect::new(96.0, 136.0, w, 24.0);
         self.shell.banner = Some(rect);
-        ui::glass(p, rect, 22.0, 0.35);
+        ui::glass(p, rect, 12.0, 0.35);
         p.text(
-            rect.x + 28.0,
-            rect.y + 7.0,
+            rect.x + 20.0,
+            rect.y + 1.0,
             &text,
-            style.width(w - 40.0).lines(1),
+            style.width(w - 30.0).lines(1),
         );
     }
 
