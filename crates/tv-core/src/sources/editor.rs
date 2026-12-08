@@ -303,6 +303,10 @@ impl Editor {
         out
     }
 
+    pub fn offer_detected(&mut self, kind: &'static str, found: Vec<Found>) {
+        self.take_detected(kind, found);
+    }
+
     fn take_detected(&mut self, kind: &'static str, found: Vec<Found>) {
         let Some(spec) = self.specs.iter().find(|s| s.kind == kind).cloned() else {
             return;

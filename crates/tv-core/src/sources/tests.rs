@@ -533,3 +533,88 @@ fn folders_are_picked_with_the_apps_own_list() {
     assert!(matches!(ed.stage, Stage::Form { .. }));
     let _ = std::fs::remove_dir_all(root);
 }
+
+fn add_folder(book: &mut Book, name: &str) -> String {
+    let mut v = folder_spec().defaults();
+    v.insert("name".into(), name.into());
+    v.insert("path".into(), std::env::temp_dir().to_string_lossy().into());
+    book.add(&folder_spec(), &v).unwrap().1
+}
+
+fn ids_on_disk(dir: &std::path::Path) -> Vec<String> {
+    let text = std::fs::read_to_string(dir.join("providers.toml")).unwrap();
+    Config::parse(&text)
+        .unwrap()
+        .providers
+        .into_iter()
+        .map(|p| p.id)
+        .collect()
+}
+
+#[test]
+fn a_write_that_drops_a_source_is_refused_and_writes_nothing() {
+    let dir = temp("shrink");
+    let mut book = Book::on_disk(dir.clone(), Arc::new(MemoryCredentials::default()));
+    let a = add_folder(&mut book, "One");
+    let b = add_folder(&mut book, "Two");
+    let before = std::fs::read_to_string(dir.join("providers.toml")).unwrap();
+    let mut shrunk = book.config().unwrap();
+    shrunk.providers.retain(|p| p.id != a);
+    let err = book.replace_all(shrunk).unwrap_err();
+    assert!(err.contains(&a), "{err}");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("providers.toml")).unwrap(),
+        before
+    );
+    assert_eq!(ids_on_disk(&dir), vec![a, b]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn an_in_memory_book_refuses_a_shrinking_write_too() {
+    let mut book = Book::in_memory(Config::default(), Arc::new(MemoryCredentials::default()));
+    let a = add_folder(&mut book, "One");
+    add_folder(&mut book, "Two");
+    let mut shrunk = book.config().unwrap();
+    shrunk.providers.retain(|p| p.id != a);
+    assert!(book.replace_all(shrunk).is_err());
+    assert_eq!(book.config().unwrap().providers.len(), 2);
+}
+
+#[cfg(unix)]
+#[test]
+fn every_write_keeps_the_previous_good_file_as_a_private_bak() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = temp("bak");
+    let mut book = Book::on_disk(dir.clone(), Arc::new(MemoryCredentials::default()));
+    add_folder(&mut book, "One");
+    let first = std::fs::read_to_string(dir.join("providers.toml")).unwrap();
+    add_folder(&mut book, "Two");
+    let bak = dir.join("providers.toml.bak");
+    assert_eq!(std::fs::read_to_string(&bak).unwrap(), first);
+    let mode = std::fs::metadata(&bak).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
+    let second = std::fs::read_to_string(dir.join("providers.toml")).unwrap();
+    add_folder(&mut book, "Three");
+    assert_eq!(std::fs::read_to_string(&bak).unwrap(), second);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn remove_edit_and_move_still_write() {
+    let dir = temp("mutate");
+    let mut book = Book::on_disk(dir.clone(), Arc::new(MemoryCredentials::default()));
+    let a = add_folder(&mut book, "One");
+    let b = add_folder(&mut book, "Two");
+    let c = add_folder(&mut book, "Three");
+    book.move_up(&c).unwrap();
+    assert_eq!(ids_on_disk(&dir), vec![a.clone(), c.clone(), b.clone()]);
+    let mut v = folder_spec().defaults();
+    v.insert("name".into(), "Renamed".into());
+    v.insert("path".into(), std::env::temp_dir().to_string_lossy().into());
+    book.edit(&folder_spec(), &b, &v).unwrap();
+    assert_eq!(ids_on_disk(&dir).len(), 3);
+    book.remove(&a).unwrap();
+    assert_eq!(ids_on_disk(&dir), vec![c, b]);
+    let _ = std::fs::remove_dir_all(dir);
+}

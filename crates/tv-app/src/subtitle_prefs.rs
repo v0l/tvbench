@@ -76,7 +76,9 @@ impl SubtitlePrefs {
     pub fn save(&self, dir: &Path) {
         let _ = fs::create_dir_all(dir);
         if let Ok(t) = serde_json::to_string_pretty(self) {
-            let _ = fs::write(dir.join("subtitles.json"), t);
+            let path = dir.join("subtitles.json");
+            let _ = tv_core::sources::manage::keep_previous(&path);
+            let _ = fs::write(path, t);
         }
     }
 }

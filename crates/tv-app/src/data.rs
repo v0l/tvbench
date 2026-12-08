@@ -50,11 +50,16 @@ pub fn default_registry() -> Registry {
 pub fn registry_from_config_dir() -> (Registry, Vec<(String, ProviderError)>) {
     let dir = config_dir();
     let mut r = base_registry();
-    let text = std::fs::read_to_string(dir.join("providers.toml")).unwrap_or_default();
-    let cfg = match Config::parse(&text) {
-        Ok(c) if !c.providers.is_empty() => c,
-        Ok(_) | Err(_) => {
-            return (default_registry(), Vec::new());
+    let cfg = match tv_core::sources::manage::load(&dir) {
+        Ok(c) => c,
+        Err(e) => {
+            return (
+                r,
+                vec![(
+                    tv_core::sources::manage::FILE.to_string(),
+                    ProviderError::Other(e),
+                )],
+            );
         }
     };
     let creds = FileCredentials::open(dir.join("credentials.json"));

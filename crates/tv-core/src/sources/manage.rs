@@ -93,15 +93,53 @@ pub fn load(dir: &Path) -> Result<Config, String> {
         return Ok(Config::default());
     }
     Config::parse(&text).map_err(|e| {
-        let _ = fs::copy(&path, dir.join(format!("{FILE}.bak")));
+        let bak = dir.join(format!("{FILE}.bak"));
+        let good_bak = fs::read_to_string(&bak).is_ok_and(|t| Config::parse(&t).is_ok());
+        if !good_bak {
+            let _ = fs::copy(&path, &bak);
+        }
         format!("{FILE} was kept as {FILE}.bak and not changed: {e}")
     })
 }
 
 pub fn save(dir: &Path, config: &Config) -> Result<(), String> {
+    let old = load(dir)?;
+    keep_all_sources(&old, config)?;
+    save_unchecked(dir, config)
+}
+
+pub fn save_removing(dir: &Path, config: &Config) -> Result<(), String> {
     load(dir)?;
+    save_unchecked(dir, config)
+}
+
+fn keep_all_sources(old: &Config, new: &Config) -> Result<(), String> {
+    match old
+        .providers
+        .iter()
+        .find(|o| !new.providers.iter().any(|n| n.id == o.id))
+    {
+        Some(lost) => Err(format!(
+            "Refused to save: it would drop the source {}",
+            lost.id
+        )),
+        None => Ok(()),
+    }
+}
+
+pub fn keep_previous(path: &Path) -> Result<(), String> {
+    let Ok(bytes) = fs::read(path) else {
+        return Ok(());
+    };
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
+    let bak = path.with_file_name(format!("{}.bak", name.unwrap_or_default()));
+    write_private(&bak, &bytes)
+}
+
+fn save_unchecked(dir: &Path, config: &Config) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let path = dir.join(FILE);
+    keep_previous(&path)?;
     let tmp = dir.join(format!("{FILE}.tmp"));
     write_private(&tmp, config.to_toml().as_bytes())?;
     fs::rename(&tmp, &path).map_err(|e| e.to_string())
@@ -166,9 +204,25 @@ impl Book {
         }
     }
 
+    pub fn replace_all(&mut self, config: Config) -> Result<Config, String> {
+        self.store(config)
+    }
+
     fn store(&mut self, config: Config) -> Result<Config, String> {
         match &self.dir {
             Some(d) => save(d, &config)?,
+            None => {
+                let mut mem = self.memory.lock().unwrap();
+                keep_all_sources(&mem, &config)?;
+                *mem = config.clone();
+            }
+        }
+        Ok(config)
+    }
+
+    fn store_removing(&mut self, config: Config) -> Result<Config, String> {
+        match &self.dir {
+            Some(d) => save_removing(d, &config)?,
             None => *self.memory.lock().unwrap() = config.clone(),
         }
         Ok(config)
@@ -267,7 +321,7 @@ impl Book {
             self.creds.remove(r);
         }
         config.providers.retain(|p| p.id != id);
-        self.store(config)
+        self.store_removing(config)
     }
 
     pub fn set_enabled(&mut self, id: &str, on: bool) -> Result<Config, String> {
