@@ -1,0 +1,36 @@
+	mode: "": 0 0 0 0 0 0 0 0 0 0 0x0 0x0
+	mode: "": 0 0 0 0 0 0 0 0 0 0 0x0 0x0
+	mode: "2560x1440": 60 241500 2560 2608 2640 2720 1440 1443 1448 1481 0x48 0x9
+	mode: "": 0 0 0 0 0 0 0 0 0 0 0x0 0x0
+connector[33]: HDMI-A-1
+	crtc=crtc-2
+	max_requested_bpc=8
+	colorspace=Default
+	output_bpc=8
+	output_format=RGB
+	tmds_char_rate=241500000
+connector[42]: HDMI-A-2
+	crtc=(null)
+	max_requested_bpc=8
+	colorspace=Default
+	output_bpc=0
+	output_format=RGB
+	tmds_char_rate=0
+	mode: "": 0 0 0 0 0 0 0 0 0 0 0x0 0x0
+	mode: "": 0 0 0 0 0 0 0 0 0 0 0x0 0x0
+	mode: "2560x1440": 60 241500 2560 2608 2640 2720 1440 1443 1448 1481 0x48 0x9
+	mode: "": 0 0 0 0 0 0 0 0 0 0 0x0 0x0
+connector[33]: HDMI-A-1
+	crtc=crtc-2
+	max_requested_bpc=8
+	colorspace=Default
+	output_bpc=8
+	output_format=RGB
+	tmds_char_rate=241500000
+connector[42]: HDMI-A-2
+	crtc=(null)
+	max_requested_bpc=8
+	colorspace=Default
+	output_bpc=0
+	output_format=RGB
+	tmds_char_rate=0
