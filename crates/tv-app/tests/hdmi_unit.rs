@@ -1,3 +1,5 @@
+#![cfg(unix)]
+
 use tv_app::hdmi_link::{HdmiLink, parse_state};
 
 const SAMPLE: &str = include_str!("data/drm_state_sample.txt");

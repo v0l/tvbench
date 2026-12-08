@@ -123,6 +123,7 @@ impl Shell {
         config.format = config.format.remove_srgb_suffix();
         config.view_formats = vec![];
         surface.configure(&gpu.device, &config);
+        #[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(unused_mut))]
         let mut stage = Stage::with_gpu(gpu.clone())?;
         let monitor_hz = window
             .current_monitor()
