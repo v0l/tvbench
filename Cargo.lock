@@ -5581,6 +5581,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "glass_bench_core",
+ "libc",
  "pollster 0.4.0",
  "serde",
  "serde_json",
