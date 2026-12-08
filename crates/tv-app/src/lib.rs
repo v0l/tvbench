@@ -8,6 +8,8 @@ pub mod colour_probe;
 pub mod config;
 pub mod controls;
 pub mod data;
+#[cfg(target_os = "linux")]
+pub mod decoder_probe;
 pub mod device_input;
 pub mod diag;
 pub mod drm_hdr;
@@ -17,6 +19,7 @@ pub mod hdmi_link;
 pub mod home_load;
 pub mod icons;
 pub mod images;
+pub mod info_panel;
 pub mod jobs;
 pub mod launch_app;
 pub mod layout;

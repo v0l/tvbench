@@ -136,11 +136,14 @@ fn play_mode(i: &Inputs) -> Section {
         .or(i.stream.map(|s| s.method));
     let mode = match method {
         Some(PlayMethod::DirectPlay) => "Direct play",
-        Some(PlayMethod::DirectStream) => "Direct stream, container remuxed, streams copied",
+        Some(PlayMethod::DirectStream) => "Direct stream",
         Some(PlayMethod::Transcode) => "Transcode",
         None => UNKNOWN,
     };
     let mut rows = vec![row("Play mode", mode)];
+    if method == Some(PlayMethod::DirectStream) {
+        rows.push(row("", "container remuxed, streams copied"));
+    }
     if method == Some(PlayMethod::Transcode)
         && let Some(r) = i.report
     {
@@ -161,8 +164,11 @@ fn play_mode(i: &Inputs) -> Section {
     {
         reasons.push(r);
     }
-    for (n, r) in reasons.into_iter().enumerate() {
-        rows.push(row(if n == 0 { "Why" } else { "" }, r));
+    if !reasons.is_empty() {
+        rows.push(row("Why", ""));
+    }
+    for r in reasons {
+        rows.push(row("", r));
     }
     let container = i
         .stream
@@ -206,7 +212,10 @@ fn video(i: &Inputs) -> Section {
     let rate = s
         .and_then(|s| s.bitrate)
         .or(i.report.and_then(|r| r.bitrate));
-    rows.push(row("Bitrate", rate.map(mbps).unwrap_or_else(|| UNKNOWN.into())));
+    rows.push(row(
+        "Bitrate",
+        rate.map(mbps).unwrap_or_else(|| UNKNOWN.into()),
+    ));
     let decoder = i.reading.decoder.as_ref().map(|d| {
         format!(
             "{}, {}",
@@ -309,10 +318,7 @@ fn hdr(i: &Inputs) -> Section {
     if hdr_involved {
         rows.push(row("Verified", "HDR output not verified on hardware"));
     }
-    Section {
-        title: "HDR",
-        rows,
-    }
+    Section { title: "HDR", rows }
 }
 
 fn sink_channels(caps: &str) -> Option<u32> {
@@ -356,7 +362,10 @@ fn audio(i: &Inputs) -> Section {
                 rows.push(row("Language", l));
             }
             if let Some(hz) = t.sample_rate {
-                rows.push(row("Sample rate", format!("{} kHz", trim_fps(hz as f32 / 1000.0))));
+                rows.push(row(
+                    "Sample rate",
+                    format!("{} kHz", trim_fps(hz as f32 / 1000.0)),
+                ));
             }
             if let Some(b) = t.bitrate {
                 rows.push(row("Bitrate", format!("{} kb/s", b / 1000)));
@@ -413,9 +422,13 @@ fn subtitles(i: &Inputs) -> Section {
 
 fn network(i: &Inputs) -> Section {
     let mut rows = vec![row("Source", source_label(i.source_url))];
-    if let Some(p) = i.reading.buffer_percent {
-        rows.push(row("Buffer", format!("{p} percent full")));
-    }
+    rows.push(row(
+        "Buffer",
+        i.reading
+            .buffer_percent
+            .map(|p| format!("{p} percent full"))
+            .unwrap_or_else(|| UNKNOWN.into()),
+    ));
     if let Some(b) = i.reading.average_bitrate {
         rows.push(row("Last 10 s", mbps(b)));
     }
@@ -428,8 +441,8 @@ fn network(i: &Inputs) -> Section {
 impl PlaybackInfo {
     pub fn build(i: &Inputs) -> PlaybackInfo {
         PlaybackInfo {
-            left: vec![play_mode(i), video(i), hdr(i)],
-            right: vec![audio(i), subtitles(i), network(i)],
+            left: vec![play_mode(i), video(i), network(i)],
+            right: vec![hdr(i), audio(i), subtitles(i)],
         }
     }
 
@@ -627,7 +640,10 @@ mod tests {
             Some("not supported yet")
         );
         assert_eq!(info.value_in("Audio", "Downmix"), None);
-        assert_eq!(info.value_in("Network", "Source"), Some("media.example.org:8920"));
+        assert_eq!(
+            info.value_in("Network", "Source"),
+            Some("media.example.org:8920")
+        );
         assert_eq!(info.value_in("Network", "Last 10 s"), Some("38.1 Mbps"));
     }
 
@@ -657,10 +673,7 @@ mod tests {
         assert_eq!(info.value_in("Playback", "Play mode"), Some("Transcode"));
         assert_eq!(info.value_in("Playback", "Video"), Some("re-encoded"));
         assert_eq!(info.value_in("Playback", "Audio"), Some("copied"));
-        assert_eq!(
-            info.value_in("Playback", "Why"),
-            Some("audio codec not supported by this box")
-        );
+        assert_eq!(info.value_in("Playback", "Why"), Some(""));
         let rows: Vec<&str> = info
             .sections()
             .find(|s| s.title == "Playback")
@@ -670,7 +683,13 @@ mod tests {
             .filter(|r| r.label.is_empty())
             .map(|r| r.value.as_str())
             .collect();
-        assert_eq!(rows, ["bitrate is above the quality limit"]);
+        assert_eq!(
+            rows,
+            [
+                "audio codec not supported by this box",
+                "bitrate is above the quality limit"
+            ]
+        );
         assert_eq!(
             info.value_in("HDR", "Handled as"),
             Some("tone mapped to SDR")
@@ -743,7 +762,7 @@ mod tests {
             Some("not supported yet")
         );
         assert_eq!(info.value_in("Network", "Source"), Some(UNKNOWN));
-        assert_eq!(info.value_in("Network", "Buffer"), None);
+        assert_eq!(info.value_in("Network", "Buffer"), Some(UNKNOWN));
         assert_eq!(info.value_in("Network", "Last 10 s"), None);
     }
 
@@ -802,19 +821,34 @@ mod tests {
         let r = reading();
         let t = eac3_track();
         let mut inputs = base(Some(&s), &r, Some(&t));
-        inputs.source_url =
-            Some("https://user:hunter2@media.example.org/Videos/1/master.m3u8?ApiKey=SECRET123&api_key=SECRET123");
+        inputs.source_url = Some(
+            "https://user:hunter2@media.example.org/Videos/1/master.m3u8?ApiKey=SECRET123&api_key=SECRET123",
+        );
         let info = PlaybackInfo::build(&inputs);
         let text = info.all_text();
-        for needle in ["SECRET123", "hunter2", "ApiKey", "api_key", "user:", "master.m3u8", "?"] {
+        for needle in [
+            "SECRET123",
+            "hunter2",
+            "ApiKey",
+            "api_key",
+            "user:",
+            "master.m3u8",
+            "?",
+        ] {
             assert!(!text.contains(needle), "{needle} leaked into {text}");
         }
-        assert_eq!(info.value_in("Network", "Source"), Some("media.example.org"));
+        assert_eq!(
+            info.value_in("Network", "Source"),
+            Some("media.example.org")
+        );
     }
 
     #[test]
     fn hosts_come_from_urls_and_local_paths_say_local() {
-        assert_eq!(host_of("http://10.0.0.5:8096/a?b=c"), Some("10.0.0.5:8096".into()));
+        assert_eq!(
+            host_of("http://10.0.0.5:8096/a?b=c"),
+            Some("10.0.0.5:8096".into())
+        );
         assert_eq!(host_of("https://u:p@h.example/x"), Some("h.example".into()));
         assert_eq!(source_label(Some("file:///media/a.mkv")), "local file");
         assert_eq!(source_label(Some("/media/a.mkv")), "local file");

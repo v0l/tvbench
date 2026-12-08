@@ -59,6 +59,7 @@ fn key_name(k: &WKey) -> KeyName {
             NamedKey::PageUp => KeyName::PageUp,
             NamedKey::PageDown => KeyName::PageDown,
             NamedKey::F11 => KeyName::F11,
+            NamedKey::Info => KeyName::Info,
             _ => KeyName::Other,
         },
         WKey::Character(s) => {
@@ -161,6 +162,10 @@ impl Shell {
             })
             .unwrap_or(tv_core::hdr::HdrLink::Rgb10);
         let sdr_format = config.format;
+        self.app.set_hdr_env(tv_app::controls::HdrEnv {
+            display: display_hdr,
+            link: Some(hdr_link),
+        });
         self.live = Some(Live {
             surface,
             config,

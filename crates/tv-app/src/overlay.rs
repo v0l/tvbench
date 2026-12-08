@@ -14,10 +14,11 @@ pub enum Chip {
     Speed,
     Aspect,
     Info,
+    Stats,
 }
 
 impl Chip {
-    pub const ALL: [Chip; 12] = [
+    pub const ALL: [Chip; 13] = [
         Chip::Previous,
         Chip::Back10,
         Chip::PlayPause,
@@ -30,6 +31,7 @@ impl Chip {
         Chip::Speed,
         Chip::Aspect,
         Chip::Info,
+        Chip::Stats,
     ];
 }
 
@@ -101,6 +103,7 @@ pub enum Menu {
     Aspect,
     Chapters,
     Info,
+    Stats,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -336,6 +339,10 @@ impl Overlay {
         }
     }
 
+    pub fn focus_chip_index(&self, cx: &Context, chip: Chip) -> Option<usize> {
+        cx.chips.iter().position(|c| *c == chip)
+    }
+
     fn default_chip(&self, cx: &Context) -> usize {
         cx.chips
             .iter()
@@ -351,6 +358,7 @@ impl Overlay {
             Menu::Speed => Chip::Speed,
             Menu::Aspect => Chip::Aspect,
             Menu::Chapters | Menu::Info => Chip::Info,
+            Menu::Stats => Chip::Stats,
         };
         cx.chips
             .iter()
@@ -403,6 +411,7 @@ impl Overlay {
             Some(Chip::Speed) => open(self, Menu::Speed),
             Some(Chip::Aspect) => open(self, Menu::Aspect),
             Some(Chip::Info) => open(self, Menu::Info),
+            Some(Chip::Stats) => open(self, Menu::Stats),
         }
     }
 }

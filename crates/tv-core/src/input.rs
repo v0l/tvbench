@@ -59,6 +59,7 @@ pub enum KeyName {
     PageUp,
     PageDown,
     F11,
+    Info,
     Char(char),
     Other,
 }
@@ -143,6 +144,7 @@ pub enum Command {
     Fullscreen,
     Quit,
     OpenSearch,
+    ToggleInfo,
     Seek {
         fraction: f32,
         released: bool,
@@ -468,6 +470,10 @@ impl Input {
         };
         match key {
             KeyName::F11 => once(repeat, Command::Fullscreen),
+            KeyName::Info => once(repeat, Command::ToggleInfo),
+            KeyName::Char('i') if !field && !mods.ctrl && !mods.alt => {
+                once(repeat, Command::ToggleInfo)
+            }
             KeyName::Enter if mods.alt => once(repeat, Command::Fullscreen),
             KeyName::Char('q') if mods.ctrl => {
                 if self.kiosk {

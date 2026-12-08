@@ -279,6 +279,16 @@ impl Data {
             .next()
     }
 
+    pub fn play_report_job(&self, id: MediaId) -> Job<tv_core::playback::PlayReport> {
+        let d = self.clone();
+        Job::spawn(self.timeout, move |ctx| {
+            let Some(p) = d.registry.get(&id.provider) else {
+                return tv_core::playback::PlayReport::unknown();
+            };
+            pollster::block_on(p.play_report(&ctx, &id)).unwrap_or_default()
+        })
+    }
+
     pub fn stream_with_job(
         &self,
         id: MediaId,

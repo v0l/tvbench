@@ -793,6 +793,98 @@ impl App {
         }
     }
 
+    pub fn scene_playback_info(&mut self) {
+        use tv_core::colour::{ColourInfo, VideoRange};
+        use tv_core::playback::{PlayMethod, PlayReport, StreamInfo};
+        let Some(fake) = self.playback.fake.clone() else {
+            return;
+        };
+        fake.lock().unwrap().reading = crate::player::PipelineReading {
+            decoder: Some(crate::player::DecoderPick {
+                element: "v4l2slh265dec-with-a-very-long-element-name".into(),
+                hardware: true,
+            }),
+            decoded_size: Some((1920, 1080)),
+            fps: Some(23.97),
+            dropped_frames: Some(12),
+            late_frames: Some(340),
+            buffer_percent: Some(87),
+            average_bitrate: Some(61_300_000),
+            sink_caps: Some("audio/x-raw, format=(string)S16LE, channels=(int)2".into()),
+            sink_max_channels: Some(2),
+        };
+        if let Some(s) = self.playback.session.as_mut() {
+            s.stream_info = Some(StreamInfo {
+                container: Some("matroska,webm,extra-long-container-name".into()),
+                video_codec: Some("hevc".into()),
+                audio_codec: Some("truehd".into()),
+                width: Some(3840),
+                height: Some(2160),
+                bitrate: Some(86_400_000),
+                method: PlayMethod::Transcode,
+                reason: None,
+                colour: Some(ColourInfo::new(VideoRange::Hdr10Plus)),
+                video_profile: Some("Main 10 Tier High Extended Range".into()),
+                video_level: Some(5.1),
+                frame_rate: Some(23.976),
+            });
+        }
+        self.playback.set_report(PlayReport {
+            method: Some(PlayMethod::Transcode),
+            video_direct: Some(false),
+            audio_direct: Some(false),
+            reasons: [
+                "ContainerNotSupported",
+                "VideoCodecNotSupported",
+                "AudioCodecNotSupported",
+                "AudioChannelsNotSupported",
+                "SubtitleCodecNotSupported",
+                "ContainerBitrateExceedsLimit",
+                "DirectPlayError",
+                "UnknownAudioStreamInfo",
+            ]
+            .iter()
+            .map(|r| r.to_string())
+            .collect(),
+            ..PlayReport::unknown()
+        });
+        self.controls.subtitle_track = Some(0);
+        self.controls.info_age = f32::MAX;
+    }
+
+    pub fn set_hdr_env(&mut self, env: crate::controls::HdrEnv) {
+        self.controls.hdr_env = env;
+    }
+
+    pub fn hdr_link_text(&self) -> Option<String> {
+        crate::hdmi_link::HdmiLink::load().map(|l| l.value_label())
+    }
+
+    pub fn toggle_info(&mut self) {
+        if self.playback.is_active() {
+            self.controls.toggle_info(&self.playback);
+        }
+    }
+
+    fn refresh_stats(&mut self) {
+        let open = matches!(
+            self.controls.overlay.focus,
+            crate::overlay::Focus::Menu(crate::overlay::Menu::Stats, _)
+        );
+        if !open {
+            self.controls.info_age = f32::MAX;
+            return;
+        }
+        self.playback
+            .want_report(&self.env.data, self.last_dt as f64);
+        self.controls.info_age += self.last_dt;
+        if self.controls.info_age >= crate::controls::INFO_REFRESH_SECS {
+            let link = self.hdr_link_text();
+            self.controls
+                .refresh_info(&self.playback, self.env.settings.hdr_output, link);
+        }
+    }
+
     pub fn tick_playback(&mut self) {
         if self.lumina {
             self.video_live =
@@ -807,6 +899,7 @@ impl App {
             .is_some_and(|s| s.phase == crate::playback::Phase::Paused);
         self.controls
             .step(self.last_dt, paused, self.env.settings.reduced);
+        self.refresh_stats();
         if self.playback.tick(&self.env.data) {
             self.playing = None;
             self.controls.reset();
@@ -1005,7 +1098,7 @@ impl App {
             end_clock: end_clock.as_deref(),
             fade: c.fade.value(),
             thumb: s.trickplay.as_ref(),
-            info_lines: Vec::new(),
+            stats: c.info.as_ref(),
             synopsis: synopsis.as_deref(),
             reduced: self.env.settings.reduced,
         };

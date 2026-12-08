@@ -1,7 +1,9 @@
 use std::time::{Duration, Instant};
 
 use tv_core::media::{MediaId, MediaItem, Stream};
-use tv_core::playback::{QualityOptions, Segment, SegmentKind, StreamInfo, Trickplay, segment_at};
+use tv_core::playback::{
+    PlayReport, QualityOptions, Segment, SegmentKind, StreamInfo, Trickplay, segment_at,
+};
 
 use crate::data::{Data, Extras, SessionPhase};
 use crate::jobs::Job;
@@ -112,9 +114,13 @@ pub struct Playback {
     last_tick: Option<Instant>,
     autoplay_ready: Option<MediaId>,
     countdown_cancelled: bool,
+    pub play_report: Option<PlayReport>,
+    report_job: Option<Job<PlayReport>>,
+    report_age: f64,
 }
 
 pub const FINISHED_FRACTION: f64 = 0.92;
+pub const REPORT_EVERY_SECS: f64 = 5.0;
 
 pub fn should_mark_finished(position: f64, duration: f64, reached_end: bool) -> bool {
     reached_end || (duration > 0.0 && position / duration >= FINISHED_FRACTION)
@@ -150,6 +156,45 @@ impl Playback {
             last_tick: None,
             autoplay_ready: None,
             countdown_cancelled: false,
+            play_report: None,
+            report_job: None,
+            report_age: f64::MAX,
+        }
+    }
+
+    pub fn set_report(&mut self, report: PlayReport) {
+        self.play_report = Some(report);
+        self.report_job = None;
+        self.report_age = 0.0;
+    }
+
+    pub fn source_url(&self) -> Option<&str> {
+        self.url.as_deref()
+    }
+
+    pub fn want_report(&mut self, data: &Data, dt: f64) {
+        self.report_age += dt;
+        if self.report_job.is_some() || self.report_age < REPORT_EVERY_SECS {
+            return;
+        }
+        let Some(s) = self.session.as_ref() else {
+            return;
+        };
+        self.report_age = 0.0;
+        self.report_job = Some(data.play_report_job(s.id.clone()));
+    }
+
+    fn poll_report(&mut self) {
+        let Some(job) = self.report_job.as_mut() else {
+            return;
+        };
+        match job.poll() {
+            Some(r) => {
+                self.report_job = None;
+                self.play_report = Some(r);
+            }
+            None if !job.is_pending() => self.report_job = None,
+            None => {}
         }
     }
 
@@ -198,6 +243,9 @@ impl Playback {
         self.last_tick = None;
         self.autoplay_ready = None;
         self.countdown_cancelled = false;
+        self.play_report = None;
+        self.report_job = None;
+        self.report_age = f64::MAX;
         self.session = Some(Session {
             id: id.clone(),
             title: String::new(),
@@ -461,6 +509,7 @@ impl Playback {
             }
         }
         self.poll_switch(data);
+        self.poll_report();
         if !self.started {
             return false;
         }

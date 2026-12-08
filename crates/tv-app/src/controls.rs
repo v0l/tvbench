@@ -34,7 +34,19 @@ pub struct Controls {
     pub subtitle_track: Option<i64>,
     pub external_subtitle: Option<tv_core_subtitles::Cues>,
     pub external_job: Option<crate::jobs::Job<Option<tv_core_subtitles::Cues>>>,
+    pub info: Option<crate::playback_info::PlaybackInfo>,
+    pub info_age: f32,
+    pub hdr_view: crate::playback_info::HdrView,
+    pub hdr_env: HdrEnv,
 }
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HdrEnv {
+    pub display: Option<tv_core::hdr::DisplayHdr>,
+    pub link: Option<tv_core::hdr::HdrLink>,
+}
+
+pub const INFO_REFRESH_SECS: f32 = 1.0;
 
 pub fn fetch_cues(url: &str) -> Option<tv_core_subtitles::Cues> {
     let mut res = ureq::get(url).call().ok()?;
@@ -90,6 +102,7 @@ pub fn chips_for(s: &Session) -> Vec<Chip> {
     out.push(Chip::Speed);
     out.push(Chip::Aspect);
     out.push(Chip::Info);
+    out.push(Chip::Stats);
     out
 }
 
@@ -154,12 +167,65 @@ impl Controls {
             subtitle_track: None,
             external_subtitle: None,
             external_job: None,
+            info: None,
+            info_age: 0.0,
+            hdr_view: crate::playback_info::HdrView::default(),
+            hdr_env: HdrEnv::default(),
         }
+    }
+
+    pub fn refresh_info(&mut self, pb: &Playback, setting_auto: bool, link_text: Option<String>) {
+        let Some(s) = pb.session.as_ref() else {
+            self.info = None;
+            return;
+        };
+        let reading = pb.player.reading();
+        let colour = pb
+            .player_colour()
+            .or(s.stream_info.as_ref().and_then(|i| i.colour));
+        let decision = tv_core::hdr::decide_hdr_output(
+            setting_auto,
+            self.hdr_env.display,
+            colour.as_ref(),
+            self.hdr_env.link.unwrap_or(tv_core::hdr::HdrLink::Rgb10),
+        );
+        self.hdr_view = crate::playback_info::HdrView {
+            setting_auto,
+            decision: Some(decision),
+            link: link_text,
+        };
+        let audio = s.audio.iter().find(|t| t.selected);
+        let inputs = crate::playback_info::Inputs {
+            stream: s.stream_info.as_ref(),
+            report: pb.play_report.as_ref(),
+            colour,
+            reading: &reading,
+            audio,
+            audio_pick: crate::playback_info::audio_pick_reason(&s.audio),
+            subtitle: crate::playback_info::subtitle_view(
+                &s.subs,
+                &s.external_subs,
+                self.subtitle_track,
+            ),
+            hdr: self.hdr_view.clone(),
+            source_url: pb.source_url(),
+        };
+        self.info = Some(crate::playback_info::PlaybackInfo::build(&inputs));
+        self.info_age = 0.0;
+    }
+
+    pub fn info_rows(&self) -> usize {
+        self.info
+            .as_ref()
+            .map(|i| crate::info_panel::flat_rows(i).len())
+            .unwrap_or(0)
     }
 
     pub fn reset(&mut self) {
         let prefs = self.prefs.clone();
+        let env = self.hdr_env;
         *self = Controls::new(prefs);
+        self.hdr_env = env;
     }
 
     pub fn context(&self, pb: &Playback) -> Context {
@@ -169,6 +235,7 @@ impl Controls {
             duration: s.map(|s| s.duration).unwrap_or(0.0),
             position: s.map(|s| s.position).unwrap_or(0.0),
             menu_len: match self.overlay.focus {
+                Focus::Menu(Menu::Stats, _) => self.info_rows(),
                 Focus::Menu(m, _) => s.map(|s| self.menu_items(m, s).len()).unwrap_or(0),
                 _ => 0,
             },
@@ -290,15 +357,7 @@ impl Controls {
                     disabled: None,
                 })
                 .collect(),
-            Menu::Info => crate::overlay_view::info_rows(s)
-                .into_iter()
-                .map(|(k, v)| MenuItem {
-                    label: k,
-                    detail: v,
-                    selected: false,
-                    disabled: None,
-                })
-                .collect(),
+            Menu::Info | Menu::Stats => Vec::new(),
         }
     }
 
@@ -330,9 +389,16 @@ impl Controls {
                 pb.player.set_muted(self.muted);
             }
             Action::OpenMenu(Menu::Info) => {
-                if !chapter_starts.is_empty() {
+                if chapter_starts.is_empty() {
+                    self.overlay.focus = Focus::Menu(Menu::Stats, 0);
+                    self.info_age = f32::MAX;
+                } else {
                     self.overlay.focus = Focus::Menu(Menu::Chapters, 0);
                 }
+            }
+            Action::OpenMenu(Menu::Stats) => {
+                self.overlay.focus = Focus::Menu(Menu::Stats, 0);
+                self.info_age = f32::MAX;
             }
             Action::OpenMenu(m) => {
                 let start = self.selected_index(m, pb);
@@ -438,8 +504,27 @@ impl Controls {
                     pb.player.seek_to(t);
                 }
             }
-            Menu::Info => {}
+            Menu::Info | Menu::Stats => {}
         }
+    }
+
+    pub fn toggle_info(&mut self, pb: &Playback) {
+        if pb.session.is_none() {
+            return;
+        }
+        if matches!(self.overlay.focus, Focus::Menu(Menu::Stats, _)) {
+            let back = pb
+                .session
+                .as_ref()
+                .map(chips_for)
+                .and_then(|c| c.iter().position(|x| *x == Chip::Stats))
+                .unwrap_or(0);
+            self.overlay.focus = Focus::Bar(back);
+            return;
+        }
+        self.overlay.idle = 0.0;
+        self.overlay.focus = Focus::Menu(Menu::Stats, 0);
+        self.info_age = f32::MAX;
     }
 
     pub fn step(&mut self, dt: f32, paused: bool, reduced: bool) {

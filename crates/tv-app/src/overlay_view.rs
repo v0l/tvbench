@@ -5,6 +5,7 @@ use tv_render::{Painter, TextAlign, TextStyle};
 use crate::layout::Layout;
 use crate::overlay::{self, Chip, Focus, Menu, Overlay};
 use crate::playback::{Flow, Phase, Session};
+use crate::playback_info::PlaybackInfo;
 use crate::stage::Stage;
 use crate::ui::{INK, glass, paper, txt};
 
@@ -64,7 +65,7 @@ pub struct View<'a> {
     pub end_clock: Option<&'a str>,
     pub fade: f32,
     pub thumb: Option<&'a tv_core::playback::Trickplay>,
-    pub info_lines: Vec<(String, String)>,
+    pub stats: Option<&'a PlaybackInfo>,
     pub synopsis: Option<&'a str>,
     pub reduced: bool,
 }
@@ -104,6 +105,7 @@ pub fn chip_short(chip: Chip, v: &View) -> String {
         Chip::Speed => speed_text(v.speed),
         Chip::Aspect => v.aspect.to_string(),
         Chip::Info => "Info".into(),
+        Chip::Stats => "Stats".into(),
     }
 }
 
@@ -136,6 +138,7 @@ pub fn chip_label(chip: Chip, v: &View) -> String {
         Chip::Speed => format!("Speed {}", speed_text(v.speed)),
         Chip::Aspect => format!("Picture {}", v.aspect),
         Chip::Info => "Info".into(),
+        Chip::Stats => "Playback info".into(),
     }
 }
 
@@ -349,7 +352,17 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
     hits.seek = Some(placed.seek);
     hits.chips = placed.chips.clone();
     if let Some((menu, items)) = &v.menu {
-        let (rect, rows) = paint_menu(st, p, *menu, items, v, &placed, lay, accent);
+        let (rect, rows) = if *menu == Menu::Stats {
+            match v.stats {
+                Some(info) => paint_stats_menu(st, p, info, v, &placed, lay, accent),
+                None => (
+                    Rect::new(placed.bar.x, placed.bar.y - 24.0, placed.bar.w, 0.0),
+                    Vec::new(),
+                ),
+            }
+        } else {
+            paint_menu(st, p, *menu, items, v, &placed, lay, accent)
+        };
         hits.menu_rect = Some(rect);
         hits.menu = rows;
     }
@@ -549,6 +562,24 @@ fn paint_bubble(
     );
 }
 
+fn paint_stats_menu(
+    st: &mut Stage,
+    p: &mut Painter,
+    info: &PlaybackInfo,
+    v: &View,
+    placed: &Placed,
+    lay: &Layout,
+    accent: Color,
+) -> (Rect, Vec<(usize, Rect)>) {
+    let focus = match v.overlay.focus {
+        Focus::Menu(_, i) => i,
+        _ => 0,
+    };
+    let mut measure = |text: &str, style: &TextStyle| st.r.measure_text(text, style).truncated;
+    let hits = crate::info_panel::paint_stats(p, info, focus, lay, placed, accent, &mut measure);
+    (hits.rect, hits.rows)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn paint_menu(
     st: &mut Stage,
@@ -689,6 +720,7 @@ pub fn menu_title(m: Menu) -> &'static str {
         Menu::Aspect => "Picture",
         Menu::Chapters => "Chapters",
         Menu::Info => "Stream info",
+        Menu::Stats => "Playback info",
     }
 }
 
@@ -700,6 +732,7 @@ fn menu_chip(m: Menu) -> Option<Chip> {
         Menu::Speed => Some(Chip::Speed),
         Menu::Aspect => Some(Chip::Aspect),
         Menu::Chapters | Menu::Info => Some(Chip::Info),
+        Menu::Stats => Some(Chip::Stats),
     }
 }
 
@@ -949,46 +982,4 @@ pub fn paint_pause_card(
         ty += 46.0;
     }
     p.text(rect.x + 40.0, ty + 14.0, synopsis, body);
-}
-
-pub fn info_rows(s: &Session) -> Vec<(String, String)> {
-    let mut out = Vec::new();
-    if let Some(i) = &s.stream_info {
-        out.push((
-            "Container".to_string(),
-            i.container.clone().unwrap_or_else(|| "unknown".into()),
-        ));
-        out.push((
-            "Video".to_string(),
-            format!(
-                "{} {}",
-                i.video_codec.clone().unwrap_or_default().to_uppercase(),
-                match (i.width, i.height) {
-                    (Some(w), Some(h)) => format!("{w}x{h}"),
-                    _ => String::new(),
-                }
-            )
-            .trim()
-            .to_string(),
-        ));
-        out.push((
-            "Audio".to_string(),
-            i.audio_codec.clone().unwrap_or_default().to_uppercase(),
-        ));
-        if let Some(b) = i.bitrate {
-            out.push(("Bitrate".to_string(), format!("{:.1} Mbps", b as f64 / 1e6)));
-        }
-        out.push((
-            "Playback".to_string(),
-            match i.method {
-                tv_core::playback::PlayMethod::DirectPlay => "Direct play".to_string(),
-                tv_core::playback::PlayMethod::DirectStream => "Direct stream".to_string(),
-                tv_core::playback::PlayMethod::Transcode => match &i.reason {
-                    Some(r) => format!("Transcoding, {r}"),
-                    None => "Transcoding".to_string(),
-                },
-            },
-        ));
-    }
-    out
 }

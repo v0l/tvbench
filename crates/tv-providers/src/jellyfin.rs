@@ -1487,6 +1487,14 @@ impl Playable for Jellyfin {
                 "{}/Videos/{}/stream?static={}&MediaSourceId={}&api_key={}",
                 self.base, id.id, self.options.direct_play, sid, s.token
             );
+            self.remember_method(
+                id,
+                if self.options.direct_play {
+                    PlayMethod::DirectPlay
+                } else {
+                    PlayMethod::DirectStream
+                },
+            );
             out.push(Stream {
                 url,
                 headers: Vec::new(),

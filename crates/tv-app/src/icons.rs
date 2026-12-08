@@ -145,5 +145,17 @@ pub fn paint_icon(p: &mut Painter, chip: Chip, rect: Rect, state: &IconState, co
                 color,
             );
         }
+        Chip::Stats => {
+            for (i, h) in [12.0, 20.0, 30.0].iter().enumerate() {
+                bar(
+                    p,
+                    cx - 14.0 + i as f32 * 14.0,
+                    cy + 15.0 - h * 0.5,
+                    8.0,
+                    *h,
+                    color,
+                );
+            }
+        }
     }
 }

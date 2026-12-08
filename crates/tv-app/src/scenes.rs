@@ -72,6 +72,7 @@ pub enum PlayerState {
     Speed,
     Picture,
     Info,
+    PlaybackInfo,
     Paused,
     SkipIntro,
     NextEpisode,
@@ -195,6 +196,7 @@ pub const PLAYER_SCENES: &[(&str, PlayerState)] = &[
     ("player_speed", PlayerState::Speed),
     ("player_picture", PlayerState::Picture),
     ("player_info", PlayerState::Info),
+    ("player_playback_info", PlayerState::PlaybackInfo),
     ("player_paused", PlayerState::Paused),
     ("player_skip_intro", PlayerState::SkipIntro),
     ("player_next_episode", PlayerState::NextEpisode),
@@ -364,6 +366,17 @@ pub fn enter_player(app: &mut App, state: PlayerState) -> Result<(), String> {
             let n = chips_to(app, crate::overlay::Chip::Info);
             chip(app, n);
             go(app, &[Key::Select]);
+        }
+        PlayerState::PlaybackInfo => {
+            app.scene_playback_info();
+            go(app, &[Key::Up]);
+            let n = chips_to(app, crate::overlay::Chip::Stats);
+            for _ in 0..n {
+                go(app, &[Key::Right]);
+            }
+            go(app, &[Key::Select]);
+            app.scene_playback_info();
+            app.settle(0.2);
         }
         PlayerState::Paused => {
             app.fake_event(crate::player::PlayerEvent::Paused(true));

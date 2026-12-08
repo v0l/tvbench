@@ -42,6 +42,21 @@ Quality, recovery, stalls, skip intro and the next episode countdown live in `Pl
 
 Every overlay state is a scene in `scenes::PLAYER_SCENES` with a 15 track list in English, CJK and Arabic, 30 chapters with long names and a 120 character title. `tests/stress_layout.rs` checks all of them at the eight window sizes.
 
+## Playback info
+
+The info key, the keyboard I, or the stats chip at the right end of the bar opens a two column glass panel above the bar. It is at most 60 percent of the screen height, scrolls with the focused row, refreshes once a second and Back closes it. A value that does not fit ends in an ellipsis and the footer shows the full text of the focused row. Rows come from `playback_info::PlaybackInfo`, a pure model built from the provider report, the stream info, the colour info and a `PipelineReading` from the player. A row with no source says unknown, or is left out when it only makes sense with data (dropped frames, buffer, last 10 seconds).
+
+| Section | Row | Where it comes from |
+|---|---|---|
+| Playback | Play mode, Video, Audio copied or re-encoded, Why, Container | `Provider::play_report` (Jellyfin and Emby read `/Sessions`: `PlayState.PlayMethod`, `TranscodingInfo`), else the stream info. Local folders report direct play, other providers report unknown. Reason codes such as `AudioCodecNotSupported` are shown as plain words. |
+| Video | Codec with profile and level, Source, Decoded, Bitrate, Decoder, Frames, Playing at | Jellyfin media source for the source. The decoded size, current fps and late frames come from the lumina sync metrics. Dropped frames are counted from gaps in frame timestamps. The decoder is the last decoder element GStreamer created, hardware or software from its klass. |
+| HDR | Range, Handled as, Output, Why SDR, HDMI link, Verified | `ColourInfo`, `decide_hdr_output` and the `hdmi-state` file. HDR output is marked not verified on hardware, see [hdr.md](hdr.md). |
+| Audio | Track, Language, Sample rate, Bitrate, Output, Passthrough, Downmix, Picked | The selected track and the negotiated sink caps. Everything is decoded to PCM, so Passthrough always says not supported yet. Picked says why a different track than the default was chosen. |
+| Subtitles | Track, Format, Drawn | Burned in by the server only when the server report lists the subtitle codec as a transcode reason. |
+| Network | Source, Buffer, Last 10 s | The host only, never a path or token. Buffer is the pipeline buffering percent. |
+
+The average bitrate over the last 10 seconds is not measured by the pipeline yet, so that row is left out.
+
 ## Subtitles
 
 Settings, Display has five subtitle rows: size (28 to 72 px), plate on or off, plate opacity, position above the bottom edge and delay in 0.1 s steps. Values are saved to `subtitles.json` in the config directory and copied into `Controls.prefs`, so a change shows on the next frame. External tracks the provider lists appear in the subtitle menu after the embedded ones and are fetched and parsed when picked.

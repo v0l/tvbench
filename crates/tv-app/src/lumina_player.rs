@@ -9,7 +9,9 @@ use tv_render::Gpu;
 use tv_render::dovi::{DoviMapper, DoviParams};
 use tv_render::tonemap::{ToneMapper, ToneParams};
 
-use crate::player::{Aspect, ChapterMark, Player, PlayerEvent, QualityVariant, Track};
+use crate::player::{
+    Aspect, ChapterMark, PipelineReading, Player, PlayerEvent, QualityVariant, Track,
+};
 
 #[derive(Clone, Copy, Default, Debug)]
 pub struct PullStats {
@@ -185,6 +187,8 @@ pub struct LuminaPlayer {
     pending_start: u32,
     colour_declared: bool,
     last_frame_pts: Option<f64>,
+    frame_interval: Option<f64>,
+    dropped_frames: u64,
     volume: u32,
     muted: bool,
     stats: PullStats,
@@ -201,6 +205,8 @@ fn to_tracks(info: &MediaInfo) -> Vec<Track> {
         track.default = t.default;
         track.selected = info.selected_audio == Some(t.index);
         track.unavailable = t.unavailable.clone();
+        track.sample_rate = t.sample_rate;
+        track.bitrate = t.bitrate;
         out.push(track);
     }
     for t in &info.subtitle_tracks {
@@ -261,6 +267,8 @@ impl LuminaPlayer {
             pending_start: 0,
             colour_declared: false,
             last_frame_pts: None,
+            frame_interval: None,
+            dropped_frames: 0,
             volume: 100,
             muted: false,
             stats: PullStats::default(),
@@ -322,7 +330,15 @@ impl LuminaPlayer {
         self.stats.pulls += 1;
         self.stats.poll_frame_ns += polled.as_nanos() as u64;
         if let Some(frame) = newest {
-            self.last_frame_pts = Some(frame.pts.as_secs_f64());
+            let pts = frame.pts.as_secs_f64();
+            if self.frame_interval.is_none() {
+                self.frame_interval = core
+                    .frame_rate()
+                    .filter(|f| *f > 1.0)
+                    .map(|f| 1.0 / f as f64);
+            }
+            self.count_dropped(pts);
+            self.last_frame_pts = Some(pts);
             let imported = std::time::Instant::now();
             let mut s = self.shared.lock().unwrap();
             let reuse = s.texture.take();
@@ -343,6 +359,16 @@ impl LuminaPlayer {
         self.core
             .as_ref()
             .and_then(|c| c.embedded_subtitle_at(Duration::from_secs_f64(position_secs.max(0.0))))
+    }
+
+    fn count_dropped(&mut self, pts: f64) {
+        let (Some(last), Some(interval)) = (self.last_frame_pts, self.frame_interval) else {
+            return;
+        };
+        let gap = pts - last;
+        if gap > interval * 1.5 && gap < interval * 20.0 {
+            self.dropped_frames += (gap / interval).round() as u64 - 1;
+        }
     }
 }
 
@@ -393,6 +419,11 @@ impl LuminaPlayer {
 impl Player for LuminaPlayer {
     fn start(&mut self, url: &str, start_secs: u32) -> Result<(), String> {
         self.stop();
+        #[cfg(target_os = "linux")]
+        {
+            crate::decoder_probe::install();
+            crate::decoder_probe::reset();
+        }
         let url = if url.contains("://") {
             url.to_string()
         } else {
@@ -408,6 +439,8 @@ impl Player for LuminaPlayer {
         self.last_info = None;
         self.last_position_ms = -1;
         self.last_frame_pts = None;
+        self.frame_interval = None;
+        self.dropped_frames = 0;
         self.last_duration_ms = -1;
         self.last_paused = None;
         self.last_buffering = -1;
@@ -491,6 +524,26 @@ impl Player for LuminaPlayer {
 
     fn colour(&self) -> Option<tv_core::colour::ColourInfo> {
         self.shared.lock().unwrap().colour
+    }
+
+    fn reading(&self) -> PipelineReading {
+        let mut out = PipelineReading::default();
+        if let Some(core) = self.core.as_ref() {
+            out.decoded_size = core.dimensions();
+            let metrics = core.sync_metrics_snapshot();
+            out.fps = Some(metrics.current_fps).filter(|f| *f > 0.0);
+            out.late_frames = Some(metrics.steady_out_of_sync_count);
+            out.dropped_frames = Some(self.dropped_frames);
+            out.buffer_percent = Some(core.buffering_percent());
+        }
+        #[cfg(target_os = "linux")]
+        {
+            out.decoder = crate::decoder_probe::picked();
+        }
+        out.sink_caps = lumina_video_core::audio_policy::negotiated_sink_caps();
+        out.sink_max_channels =
+            Some(lumina_video_core::audio_policy::last_sink_caps().max_channels);
+        out
     }
 
     fn set_variant(&mut self, index: Option<u32>) {

@@ -430,6 +430,7 @@ impl App {
                 }
             }
             Command::Fullscreen => self.fullscreen_toggle = true,
+            Command::ToggleInfo => self.toggle_info(),
             Command::Quit => self.quit = true,
             Command::OpenSearch => {
                 if self.setup.is_none() && self.sources.is_none() && !self.playback.is_active() {
