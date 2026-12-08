@@ -285,6 +285,7 @@ pub mod real {
 
     use std::os::fd::{AsFd, BorrowedFd, FromRawFd, OwnedFd};
 
+    use drm::Device as _;
     use drm::control::{
         AtomicCommitFlags, Device as ControlDevice, ModeTypeFlags, atomic::AtomicModeReq,
         connector, property,
@@ -316,6 +317,10 @@ pub mod real {
                 return Err(format!("dup drm fd: {}", std::io::Error::last_os_error()));
             }
             let card = Card(unsafe { OwnedFd::from_raw_fd(dup) });
+            card.set_client_capability(drm::ClientCapability::UniversalPlanes, true)
+                .map_err(|e| format!("universal planes: {e}"))?;
+            card.set_client_capability(drm::ClientCapability::Atomic, true)
+                .map_err(|e| format!("atomic: {e}"))?;
             let connector = Self::first_connected(&card)?;
             Ok(DrmKms { card, connector })
         }
@@ -335,6 +340,44 @@ pub mod real {
 
         pub fn connector_id(&self) -> u32 {
             self.connector.into()
+        }
+
+        pub fn primary_plane(&self) -> Option<u32> {
+            let crtc_index = self.crtc_index()?;
+            let planes = self.card.plane_handles().ok()?;
+            planes.into_iter().find_map(|plane| {
+                let info = self.card.get_plane(plane).ok()?;
+                let possible = self
+                    .card
+                    .resource_handles()
+                    .ok()?
+                    .filter_crtcs(info.possible_crtcs());
+                let crtcs = self.card.resource_handles().ok()?;
+                let wanted = crtcs.crtcs().get(crtc_index)?;
+                if !possible.contains(wanted) {
+                    return None;
+                }
+                let props = self.card.get_properties(plane).ok()?;
+                let is_primary = props.iter().any(|(id, value)| {
+                    self.card
+                        .get_property(*id)
+                        .map(|p| p.name().to_bytes() == b"type" && *value == 1)
+                        .unwrap_or(false)
+                });
+                is_primary.then(|| u32::from(plane))
+            })
+        }
+
+        fn crtc_index(&self) -> Option<usize> {
+            let info = self.card.get_connector(self.connector, false).ok()?;
+            let enc = self.card.get_encoder(info.current_encoder()?).ok()?;
+            let crtc = enc.crtc()?;
+            self.card
+                .resource_handles()
+                .ok()?
+                .crtcs()
+                .iter()
+                .position(|c| *c == crtc)
         }
 
         pub fn raw_fd(&self) -> i32 {

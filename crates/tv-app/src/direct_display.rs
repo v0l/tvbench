@@ -64,6 +64,19 @@ impl<S: Seat, H: Hotplug, D: DrmDevice> DirectDisplay<S, H, D> {
         })
     }
 
+    pub fn adopt(seat: S, hotplug: H, dev: D) -> Self {
+        let mode = dev.connected_mode();
+        DirectDisplay {
+            seat,
+            hotplug,
+            dev,
+            active: true,
+            mode,
+            applied: None,
+            fell_back: None,
+        }
+    }
+
     pub fn device(&self) -> &D {
         &self.dev
     }

@@ -1,0 +1,52 @@
+#!/bin/bash
+set -u
+diag=${TVBENCH_DIAG_DIR:-/data/tvbench/diag}
+counter=${TVBENCH_DIRECT_FAILS:-$diag/direct-failures}
+limit=${TVBENCH_DIRECT_LIMIT:-2}
+first_frame=${TVBENCH_FIRST_FRAME:-/run/tvbench/first-frame}
+cage_cmd=${TVBENCH_CAGE_CMD:-/usr/bin/cage -s -- /usr/bin/tvbench}
+direct_cmd=${TVBENCH_DIRECT_CMD:-/usr/bin/tvbench}
+watch_secs=${TVBENCH_DIRECT_WATCH_SECS:-120}
+mode=${TVBENCH_DISPLAY:-cage}
+
+say() { echo "tvbench-start: $*" >&2; }
+
+fails=0
+[ -r "$counter" ] && fails=$(cat "$counter" 2>/dev/null)
+case $fails in '' | *[!0-9]*) fails=0 ;; esac
+
+if [ "$mode" = direct ] && [ "$fails" -ge "$limit" ]; then
+    say "direct display failed $fails times without a frame, using cage (delete $counter to try again)"
+    mode=cage
+fi
+
+if [ "$mode" != direct ]; then
+    export TVBENCH_DISPLAY=cage
+    say "display cage"
+    exec $cage_cmd
+fi
+
+mkdir -p "$(dirname "$counter")" 2>/dev/null
+echo $((fails + 1)) > "$counter"
+export TVBENCH_DISPLAY=direct
+say "display direct, start $((fails + 1)) of $limit before falling back"
+
+$direct_cmd &
+child=$!
+(
+    waited=0
+    while [ "$waited" -lt "$watch_secs" ]; do
+        if [ -e "$first_frame" ]; then
+            echo 0 > "$counter"
+            exit 0
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+) &
+watcher=$!
+trap 'kill "$child" 2>/dev/null' TERM INT
+wait "$child"
+code=$?
+kill "$watcher" 2>/dev/null
+exit "$code"
