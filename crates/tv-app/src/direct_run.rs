@@ -202,103 +202,22 @@ mod real {
     use crate::drm_device::KmsDevice;
     use crate::drm_device::real::DrmKms;
     use crate::libseat::LibseatSeat;
-    use crate::present::{AcquireFacts, DrmSurfaceParams, check_acquire, surface_target};
+    use crate::kms_scanout::{KmsScanout, ScanoutTarget};
     use crate::uevent::{UdevHotplug, netlink::NetlinkUevents};
 
-    pub struct DrmTarget {
-        instance: wgpu::Instance,
-        gpu: Option<Arc<Gpu>>,
-        surface: Option<wgpu::Surface<'static>>,
-        params: DrmSurfaceParams,
-        config: Option<wgpu::SurfaceConfiguration>,
-    }
-
-    fn create_surface(
-        instance: &wgpu::Instance,
-        params: DrmSurfaceParams,
-    ) -> Result<wgpu::Surface<'static>, String> {
-        let target = surface_target(params);
-        let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
-            instance.create_surface_unsafe(target)
-        }));
-        match made {
-            Ok(Ok(s)) => Ok(s),
-            Ok(Err(e)) => Err(format!("display surface refused: {e}")),
-            Err(_) => Err("wgpu could not acquire the DRM display".into()),
-        }
-    }
-
-    impl DrmTarget {
-        fn adapter_caps(&self) -> Option<wgpu::SurfaceCapabilities> {
-            let gpu = self.gpu.as_ref()?;
-            Some(self.surface.as_ref()?.get_capabilities(&gpu.adapter))
-        }
-    }
-
-    impl FrameTarget for DrmTarget {
-        fn formats(&self) -> Vec<wgpu::TextureFormat> {
-            self.adapter_caps().map(|c| c.formats).unwrap_or_default()
-        }
-
-        fn pq_formats(&self) -> Vec<wgpu::TextureFormat> {
-            match self.adapter_caps() {
-                Some(c)
-                    if c.color_spaces(HDR_FORMAT)
-                        .contains(wgpu::SurfaceColorSpaces::BT2100_PQ) =>
-                {
-                    vec![HDR_FORMAT]
-                }
-                _ => Vec::new(),
-            }
-        }
-
-        fn configure(&mut self, size: (u32, u32), plan: SurfacePlan) -> Result<(), String> {
-            if size != (self.params.mode.width, self.params.mode.height) {
-                self.params.mode.width = size.0;
-                self.params.mode.height = size.1;
-                self.surface = None;
-                self.surface = Some(create_surface(&self.instance, self.params)?);
-            }
-            let gpu = self.gpu.as_ref().ok_or("no gpu")?;
-            let surface = self.surface.as_ref().ok_or("no surface")?;
-            let mut config = surface
-                .get_default_config(&gpu.adapter, size.0, size.1)
-                .ok_or("surface not supported")?;
-            config.present_mode = wgpu::PresentMode::Fifo;
-            config.format = plan.format;
-            config.color_space = plan.color_space;
-            config.view_formats = vec![];
-            surface.configure(&gpu.device, &config);
-            self.config = Some(config);
-            Ok(())
-        }
-
-        fn draw(&mut self, f: &mut DrawFn) -> bool {
-            let (Some(surface), Some(config), Some(gpu)) = (&self.surface, &self.config, &self.gpu)
-            else {
-                return false;
-            };
-            let frame = match surface.get_current_texture() {
-                wgpu::CurrentSurfaceTexture::Success(t)
-                | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
-                _ => return false,
-            };
-            let view = frame.texture.create_view(&Default::default());
-            let ok = f(&view, config.format, (config.width, config.height));
-            gpu.queue.present(frame);
-            ok
-        }
-    }
-
-    fn card_path() -> String {
-        std::env::var("TVBENCH_DRM_CARD").unwrap_or_else(|_| "/dev/dri/card0".into())
+    fn card_path() -> Result<String> {
+        let over = std::env::var("TVBENCH_DRM_CARD").ok();
+        let card = crate::display_card::display_card(over.as_deref())
+            .map_err(|e| fail("discover card", e))?;
+        log::info!("display card {}: {}", card.path, card.reason);
+        Ok(card.path)
     }
 
     pub fn run() -> Result<()> {
         tv_app_diag();
         let first_frame = FirstFrame::from_env();
         let mut seat = LibseatSeat::open().map_err(|e| fail("seat", e))?;
-        let card = card_path();
+        let card = card_path()?;
         seat.open_device(&card).map_err(|e| fail("open card", e))?;
         let fd = seat
             .device_fd()
@@ -310,23 +229,11 @@ mod real {
         let mode = device.connected_mode();
         let capability = device.kms().display_capability();
         let hotplug = UdevHotplug::new(NetlinkUevents::open().map_err(|e| fail("udev", e))?);
-        let params = check_acquire(
-            fd,
-            AcquireFacts {
-                seat_active: true,
-                fd_valid: true,
-                connector_id,
-                plane,
-                mode,
-                driver_has_acquire_extension: true,
-            },
-        )
-        .map_err(|e| fail("acquire", e))?;
+        log::info!("connector {connector_id}, primary plane {plane:?}, mode {mode:?}");
+        let scanout = KmsScanout::open(fd).map_err(|e| fail("scanout", e))?;
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let surface = create_surface(&instance, params).map_err(|e| fail("surface", e))?;
-        let gpu = Arc::new(
-            Gpu::with_instance(instance.clone(), Some(&surface)).context("direct display: gpu")?,
-        );
+        let gpu = Arc::new(Gpu::with_instance(instance, None).context("direct display: gpu")?);
+        log::info!("render adapter {}", gpu.adapter_name());
         crate::diag::install_gpu_handlers(&gpu.device, crate::diag::diag_dir());
         let mut app = App::from_config();
         app.use_system_clipboard();
@@ -336,13 +243,7 @@ mod real {
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         app.use_lumina(gpu.clone(), &mut stage);
         let display = DirectDisplay::adopt(seat, hotplug, device);
-        let target = DrmTarget {
-            instance,
-            gpu: Some(gpu),
-            surface: Some(surface),
-            params,
-            config: None,
-        };
+        let target = ScanoutTarget::new(gpu, scanout);
         let mut lp = DirectLoop::new(app, stage, display, target, first_frame);
         lp.display_hdr = capability
             .as_ref()

@@ -18,6 +18,9 @@ pub mod decoder_probe;
 pub mod device_input;
 pub mod diag;
 pub mod direct_boot;
+pub mod display_card;
+#[cfg(target_os = "linux")]
+pub mod kms_scanout;
 pub mod direct_display;
 pub mod direct_run;
 pub mod display_backend;
