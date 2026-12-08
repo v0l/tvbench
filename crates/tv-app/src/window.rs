@@ -22,6 +22,12 @@ struct Live {
     last: Instant,
     cursor_shown: bool,
     ime_on: bool,
+    hdr_capable: bool,
+    hdr_active: bool,
+    sdr_format: wgpu::TextureFormat,
+    display_hdr: Option<tv_core::hdr::DisplayHdr>,
+    display_peak_nits: f32,
+    hdr_link: tv_core::hdr::HdrLink,
 }
 
 struct Shell {
@@ -136,7 +142,25 @@ impl Shell {
             self.app.set_refresh_hz(hz);
         }
         #[cfg(any(target_os = "linux", target_os = "macos"))]
-        self.app.use_lumina(gpu, &mut stage);
+        self.app.use_lumina(gpu.clone(), &mut stage);
+        let hdr_capable = surface
+            .get_capabilities(&gpu.adapter)
+            .color_spaces(tv_render::tonemap::HDR_OUTPUT_FORMAT)
+            .contains(wgpu::SurfaceColorSpaces::BT2100_PQ);
+        let capability = tv_app::edid::display_capability(std::path::Path::new("/sys/class/drm"));
+        let display_hdr = capability
+            .as_ref()
+            .map(tv_app::edid::display_hdr_from_capability);
+        let display_peak_nits = capability
+            .and_then(|c| c.max_nits)
+            .unwrap_or(tv_render::tonemap::DEFAULT_DISPLAY_PEAK_NITS as f32);
+        let hdr_link = tv_app::hdmi_link::HdmiLink::load()
+            .and_then(|l| {
+                let c = tv_app::edid::display_capability(std::path::Path::new("/sys/class/drm"))?;
+                l.hdr_link(c.ycbcr422, c.ycbcr420)
+            })
+            .unwrap_or(tv_core::hdr::HdrLink::Rgb10);
+        let sdr_format = config.format;
         self.live = Some(Live {
             surface,
             config,
@@ -145,6 +169,12 @@ impl Shell {
             last: Instant::now(),
             cursor_shown: !self.kiosk,
             ime_on: false,
+            hdr_capable,
+            hdr_active: false,
+            sdr_format,
+            display_hdr,
+            display_peak_nits,
+            hdr_link,
         });
         Ok(())
     }
@@ -299,6 +329,30 @@ impl ApplicationHandler for Shell {
                     live.window
                         .set_fullscreen((!on).then_some(Fullscreen::Borderless(None)));
                 }
+                let want_hdr = live.hdr_capable
+                    && self
+                        .app
+                        .hdr_display_peak_nits(
+                            live.display_hdr,
+                            live.hdr_link,
+                            live.display_peak_nits,
+                        )
+                        .is_some();
+                if want_hdr != live.hdr_active {
+                    if want_hdr {
+                        live.config.format = tv_render::tonemap::HDR_OUTPUT_FORMAT;
+                        live.config.color_space = wgpu::SurfaceColorSpace::Bt2100Pq;
+                    } else {
+                        live.config.format = live.sdr_format;
+                        live.config.color_space = wgpu::SurfaceColorSpace::Auto;
+                    }
+                    live.surface
+                        .configure(&live.stage.r.gpu.device, &live.config);
+                    live.hdr_active = want_hdr;
+                }
+                live.stage
+                    .r
+                    .set_hdr_output(want_hdr.then_some(live.display_peak_nits));
                 let frame = match live.surface.get_current_texture() {
                     wgpu::CurrentSurfaceTexture::Success(f)
                     | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,

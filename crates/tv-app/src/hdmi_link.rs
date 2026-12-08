@@ -148,44 +148,9 @@ pub fn parse_state(text: &str) -> Vec<HdmiLink> {
     out
 }
 
-pub const HDMI_2_0_MAX_TMDS_CHAR_RATE_HZ: u64 = 600_000_000;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HdrLink {
-    Rgb10,
-    Ycbcr422,
-    Ycbcr420,
-    Unreachable,
-}
-
-pub fn tmds_char_rate_hz(pixel_clock_khz: u64, format: HdrLink, bpc: u32) -> u64 {
-    let pixel = pixel_clock_khz * 1000;
-    match format {
-        HdrLink::Rgb10 => pixel * bpc as u64 / 8,
-        HdrLink::Ycbcr422 => pixel,
-        HdrLink::Ycbcr420 => pixel / 2 * bpc as u64 / 8,
-        HdrLink::Unreachable => 0,
-    }
-}
-
-pub fn choose_hdr_link(
-    pixel_clock_khz: u64,
-    max_tmds_hz: u64,
-    sink_422: bool,
-    sink_420: bool,
-) -> HdrLink {
-    if tmds_char_rate_hz(pixel_clock_khz, HdrLink::Rgb10, 10) <= max_tmds_hz {
-        HdrLink::Rgb10
-    } else if sink_422 && tmds_char_rate_hz(pixel_clock_khz, HdrLink::Ycbcr422, 10) <= max_tmds_hz
-    {
-        HdrLink::Ycbcr422
-    } else if sink_420 && tmds_char_rate_hz(pixel_clock_khz, HdrLink::Ycbcr420, 10) <= max_tmds_hz
-    {
-        HdrLink::Ycbcr420
-    } else {
-        HdrLink::Unreachable
-    }
-}
+pub use tv_core::hdr::{
+    HDMI_2_0_MAX_TMDS_CHAR_RATE_HZ, HdrLink, choose_hdr_link, tmds_char_rate_hz,
+};
 
 impl HdmiLink {
     pub fn hdr_link(&self, sink_422: bool, sink_420: bool) -> Option<HdrLink> {

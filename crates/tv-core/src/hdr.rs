@@ -1,0 +1,228 @@
+use crate::colour::{ColourInfo, Transfer};
+
+pub const HDMI_2_0_MAX_TMDS_CHAR_RATE_HZ: u64 = 600_000_000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HdrLink {
+    Rgb10,
+    Ycbcr422,
+    Ycbcr420,
+    Unreachable,
+}
+
+pub fn tmds_char_rate_hz(pixel_clock_khz: u64, format: HdrLink, bpc: u32) -> u64 {
+    let pixel = pixel_clock_khz * 1000;
+    match format {
+        HdrLink::Rgb10 => pixel * bpc as u64 / 8,
+        HdrLink::Ycbcr422 => pixel,
+        HdrLink::Ycbcr420 => pixel / 2 * bpc as u64 / 8,
+        HdrLink::Unreachable => 0,
+    }
+}
+
+pub fn choose_hdr_link(
+    pixel_clock_khz: u64,
+    max_tmds_hz: u64,
+    sink_422: bool,
+    sink_420: bool,
+) -> HdrLink {
+    if tmds_char_rate_hz(pixel_clock_khz, HdrLink::Rgb10, 10) <= max_tmds_hz {
+        HdrLink::Rgb10
+    } else if sink_422 && tmds_char_rate_hz(pixel_clock_khz, HdrLink::Ycbcr422, 10) <= max_tmds_hz {
+        HdrLink::Ycbcr422
+    } else if sink_420 && tmds_char_rate_hz(pixel_clock_khz, HdrLink::Ycbcr420, 10) <= max_tmds_hz {
+        HdrLink::Ycbcr420
+    } else {
+        HdrLink::Unreachable
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DisplayHdr {
+    pub pq: bool,
+    pub hlg: bool,
+    pub static_metadata_type1: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SdrReason {
+    SettingOff,
+    ContentIsSdr,
+    ContentRangeUnknown,
+    DisplayHasNoPq,
+    LinkCannotCarryHdr,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HdrDecision {
+    Sdr(SdrReason),
+    Pq { link: HdrLink },
+}
+
+impl HdrDecision {
+    pub fn is_hdr(self) -> bool {
+        matches!(self, HdrDecision::Pq { .. })
+    }
+}
+
+pub fn decide_hdr_output(
+    setting_auto: bool,
+    display: Option<DisplayHdr>,
+    content: Option<&ColourInfo>,
+    link: HdrLink,
+) -> HdrDecision {
+    if !setting_auto {
+        return HdrDecision::Sdr(SdrReason::SettingOff);
+    }
+    let Some(content) = content else {
+        return HdrDecision::Sdr(SdrReason::ContentRangeUnknown);
+    };
+    match content.range.transfer() {
+        Some(Transfer::Pq) | Some(Transfer::Hlg) => {}
+        Some(Transfer::Sdr) => return HdrDecision::Sdr(SdrReason::ContentIsSdr),
+        None => return HdrDecision::Sdr(SdrReason::ContentRangeUnknown),
+    }
+    match display {
+        Some(d) if d.pq && d.static_metadata_type1 => {}
+        _ => return HdrDecision::Sdr(SdrReason::DisplayHasNoPq),
+    }
+    if link == HdrLink::Unreachable {
+        return HdrDecision::Sdr(SdrReason::LinkCannotCarryHdr);
+    }
+    HdrDecision::Pq { link }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::colour::VideoRange;
+
+    const PQ_TV: DisplayHdr = DisplayHdr {
+        pq: true,
+        hlg: true,
+        static_metadata_type1: true,
+    };
+    const HLG_ONLY_TV: DisplayHdr = DisplayHdr {
+        pq: false,
+        hlg: true,
+        static_metadata_type1: true,
+    };
+    const SDR_TV: DisplayHdr = DisplayHdr {
+        pq: false,
+        hlg: false,
+        static_metadata_type1: false,
+    };
+
+    fn content(range: VideoRange) -> ColourInfo {
+        ColourInfo::new(range)
+    }
+
+    #[test]
+    fn hdr10_on_a_pq_tv_with_rgb_link_goes_out_as_pq() {
+        let d = decide_hdr_output(
+            true,
+            Some(PQ_TV),
+            Some(&content(VideoRange::Hdr10)),
+            HdrLink::Rgb10,
+        );
+        assert_eq!(
+            d,
+            HdrDecision::Pq {
+                link: HdrLink::Rgb10
+            }
+        );
+    }
+
+    #[test]
+    fn hlg_content_on_a_pq_tv_goes_out_as_pq() {
+        let d = decide_hdr_output(
+            true,
+            Some(PQ_TV),
+            Some(&content(VideoRange::Hlg)),
+            HdrLink::Rgb10,
+        );
+        assert!(d.is_hdr());
+    }
+
+    #[test]
+    fn a_tv_without_pq_keeps_the_sdr_tone_map() {
+        for tv in [Some(SDR_TV), None] {
+            let d = decide_hdr_output(true, tv, Some(&content(VideoRange::Hdr10)), HdrLink::Rgb10);
+            assert_eq!(d, HdrDecision::Sdr(SdrReason::DisplayHasNoPq));
+        }
+    }
+
+    #[test]
+    fn a_hlg_only_tv_is_not_sent_pq() {
+        let d = decide_hdr_output(
+            true,
+            Some(HLG_ONLY_TV),
+            Some(&content(VideoRange::Hlg)),
+            HdrLink::Rgb10,
+        );
+        assert_eq!(d, HdrDecision::Sdr(SdrReason::DisplayHasNoPq));
+    }
+
+    #[test]
+    fn four_k_sixty_falls_to_422_and_stays_hdr() {
+        let link = choose_hdr_link(594_000, HDMI_2_0_MAX_TMDS_CHAR_RATE_HZ, true, true);
+        assert_eq!(link, HdrLink::Ycbcr422);
+        let d = decide_hdr_output(true, Some(PQ_TV), Some(&content(VideoRange::Hdr10)), link);
+        assert_eq!(
+            d,
+            HdrDecision::Pq {
+                link: HdrLink::Ycbcr422
+            }
+        );
+    }
+
+    #[test]
+    fn four_k_thirty_is_rgb() {
+        let link = choose_hdr_link(297_000, HDMI_2_0_MAX_TMDS_CHAR_RATE_HZ, true, true);
+        let d = decide_hdr_output(true, Some(PQ_TV), Some(&content(VideoRange::Hdr10)), link);
+        assert_eq!(
+            d,
+            HdrDecision::Pq {
+                link: HdrLink::Rgb10
+            }
+        );
+    }
+
+    #[test]
+    fn a_link_that_cannot_carry_ten_bit_falls_back_to_sdr() {
+        let link = choose_hdr_link(594_000, HDMI_2_0_MAX_TMDS_CHAR_RATE_HZ, false, false);
+        let d = decide_hdr_output(true, Some(PQ_TV), Some(&content(VideoRange::Hdr10)), link);
+        assert_eq!(d, HdrDecision::Sdr(SdrReason::LinkCannotCarryHdr));
+    }
+
+    #[test]
+    fn off_wins_over_everything() {
+        let d = decide_hdr_output(
+            false,
+            Some(PQ_TV),
+            Some(&content(VideoRange::Hdr10)),
+            HdrLink::Rgb10,
+        );
+        assert_eq!(d, HdrDecision::Sdr(SdrReason::SettingOff));
+    }
+
+    #[test]
+    fn sdr_and_unknown_content_stay_sdr() {
+        let sdr = decide_hdr_output(
+            true,
+            Some(PQ_TV),
+            Some(&content(VideoRange::Sdr)),
+            HdrLink::Rgb10,
+        );
+        assert_eq!(sdr, HdrDecision::Sdr(SdrReason::ContentIsSdr));
+        let unknown = decide_hdr_output(true, Some(PQ_TV), None, HdrLink::Rgb10);
+        assert_eq!(unknown, HdrDecision::Sdr(SdrReason::ContentRangeUnknown));
+        let dovi = decide_hdr_output(
+            true,
+            Some(PQ_TV),
+            Some(&content(VideoRange::DolbyVision)),
+            HdrLink::Rgb10,
+        );
+        assert_eq!(dovi, HdrDecision::Sdr(SdrReason::ContentRangeUnknown));
+    }
+}

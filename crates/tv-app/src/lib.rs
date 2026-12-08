@@ -2,14 +2,15 @@ pub mod app;
 pub mod app_tile;
 pub mod art;
 pub mod cec_link;
+pub mod clipboard;
 #[cfg(target_os = "linux")]
 pub mod colour_probe;
-pub mod clipboard;
 pub mod config;
 pub mod controls;
 pub mod data;
 pub mod device_input;
 pub mod diag;
+pub mod drm_hdr;
 pub mod edid;
 pub mod glyphs;
 pub mod hdmi_link;

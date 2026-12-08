@@ -1021,6 +1021,23 @@ impl App {
         hits
     }
 
+    pub fn hdr_display_peak_nits(
+        &self,
+        display: Option<tv_core::hdr::DisplayHdr>,
+        link: tv_core::hdr::HdrLink,
+        peak_nits: f32,
+    ) -> Option<f32> {
+        let colour = self.playback.player_colour();
+        let on_screen = self.video_on_screen();
+        let decision = tv_core::hdr::decide_hdr_output(
+            self.env.settings.hdr_output,
+            display,
+            colour.as_ref().filter(|_| on_screen),
+            link,
+        );
+        decision.is_hdr().then_some(peak_nits)
+    }
+
     pub fn note_frame(&mut self, ms: f32) {
         self.frame_ms = self.frame_ms * 0.9 + ms * 0.1;
         let sig = (

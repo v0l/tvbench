@@ -656,7 +656,12 @@ impl SettingsView {
                 ),
                 Pref::HdrOutput => (
                     "HDR output",
-                    if env.settings.hdr_output { "Auto" } else { "Off" }.to_string(),
+                    if env.settings.hdr_output {
+                        "Auto"
+                    } else {
+                        "Off"
+                    }
+                    .to_string(),
                     if crate::edid::display_supports_pq(std::path::Path::new("/sys/class/drm")) {
                         "The TV reports HDR10 support. Auto sends HDR when the video is HDR"
                     } else {

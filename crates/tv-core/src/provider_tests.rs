@@ -270,10 +270,10 @@ async fn streams(p: &dyn Provider, fx: &Fixture) {
             }
         }
     }
-    if let (Some(d), Some(sc)) = (p.details(), s[0].colour) {
-        if let Some(ic) = d.details(&ctx, &fx.playable).await.unwrap().item.colour {
-            assert_eq!(ic.range, sc.range, "details and stream disagree on range");
-        }
+    if let (Some(d), Some(sc)) = (p.details(), s[0].colour)
+        && let Some(ic) = d.details(&ctx, &fx.playable).await.unwrap().item.colour
+    {
+        assert_eq!(ic.range, sc.range, "details and stream disagree on range");
     }
     if let Some(bad) = &fx.unplayable {
         assert_eq!(

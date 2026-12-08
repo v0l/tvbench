@@ -1,10 +1,11 @@
 pub mod apps;
 pub mod cec;
-pub mod colour;
 pub mod cec_monitor;
+pub mod colour;
 pub mod demo;
 pub mod focus;
 pub mod geom;
+pub mod hdr;
 pub mod idle;
 pub mod input;
 pub mod media;

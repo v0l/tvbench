@@ -45,6 +45,8 @@ struct Shared {
     renderer: VideoRenderer,
     tone_mapper: ToneMapper,
     tone: Option<ToneParams>,
+    colour: Option<tv_core::colour::ColourInfo>,
+    hdr_mapper: tv_render::tonemap::HdrVideoMapper,
     generation: u64,
     texture: Option<VideoTexture>,
     aspect: AspectMode,
@@ -58,6 +60,45 @@ pub struct LuminaLayer {
 }
 
 impl tv_render::VideoLayer for LuminaLayer {
+    fn draw_hdr(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        width: f32,
+        height: f32,
+        display_peak_nits: f32,
+    ) -> bool {
+        let s = self.shared.lock().unwrap();
+        let (Some(texture), Some(tone)) = (&s.texture, &s.tone) else {
+            return false;
+        };
+        if texture.format() != PixelFormat::Nv12 {
+            return false;
+        }
+        let (w, h) = texture.dimensions();
+        let (rect, crop) = lumina_video_core::media_info::place_video(
+            w,
+            h,
+            s.pixel_aspect,
+            width,
+            height,
+            s.aspect,
+        );
+        let mut params = *tone;
+        params.display_peak_nits = display_peak_nits as f64;
+        pass.set_viewport(rect.x, rect.y, rect.width, rect.height, 0.0, 1.0);
+        let planes = texture.planes();
+        s.hdr_mapper.draw(
+            &self.gpu.device,
+            pass,
+            &planes[0],
+            &planes[1],
+            &params,
+            crop,
+        );
+        pass.set_viewport(0.0, 0.0, width, height, 0.0, 1.0);
+        true
+    }
+
     fn draw(&self, pass: &mut wgpu::RenderPass<'_>, width: f32, height: f32) {
         let s = self.shared.lock().unwrap();
         let Some(texture) = &s.texture else { return };
@@ -160,12 +201,15 @@ impl LuminaPlayer {
         let renderer = VideoRenderer::new(&gpu.device, target_format)
             .expect("the scene format is not sRGB, so the video renderer accepts it");
         let tone_mapper = ToneMapper::new(&gpu.device, target_format);
+        let hdr_mapper = tv_render::tonemap::HdrVideoMapper::new(&gpu.device);
         LuminaPlayer {
             gpu,
             shared: Arc::new(Mutex::new(Shared {
                 renderer,
                 tone_mapper,
                 tone: None,
+                colour: None,
+                hdr_mapper,
                 generation: 0,
                 texture: None,
                 aspect: AspectMode::Fit,
@@ -270,6 +314,7 @@ impl LuminaPlayer {
             s.generation += 1;
             if !self.colour_declared {
                 s.tone = None;
+                s.colour = None;
             }
             s.generation
         };
@@ -284,6 +329,7 @@ impl LuminaPlayer {
                 let mut s = shared.lock().unwrap();
                 if s.generation == generation {
                     s.tone = ToneParams::from_colour(&colour);
+                    s.colour = Some(colour);
                 }
             });
         }
@@ -386,7 +432,13 @@ impl Player for LuminaPlayer {
 
     fn set_colour(&mut self, colour: Option<tv_core::colour::ColourInfo>) {
         self.colour_declared = colour.is_some();
-        self.shared.lock().unwrap().tone = colour.as_ref().and_then(ToneParams::from_colour);
+        let mut s = self.shared.lock().unwrap();
+        s.tone = colour.as_ref().and_then(ToneParams::from_colour);
+        s.colour = colour;
+    }
+
+    fn colour(&self) -> Option<tv_core::colour::ColourInfo> {
+        self.shared.lock().unwrap().colour
     }
 
     fn set_variant(&mut self, index: Option<u32>) {

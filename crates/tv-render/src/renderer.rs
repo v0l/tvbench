@@ -11,6 +11,15 @@ pub const SCENE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 pub trait VideoLayer {
     fn draw(&self, pass: &mut wgpu::RenderPass<'_>, width: f32, height: f32);
+    fn draw_hdr(
+        &self,
+        _pass: &mut wgpu::RenderPass<'_>,
+        _width: f32,
+        _height: f32,
+        _display_peak_nits: f32,
+    ) -> bool {
+        false
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -194,6 +203,9 @@ pub struct Renderer {
     blur_pipeline_layout: wgpu::PipelineLayout,
     pub stats: FrameStats,
     video: Option<std::sync::Arc<dyn VideoLayer + Send + Sync>>,
+    hdr_peak: Option<f32>,
+    hdr_video: Option<Target>,
+    hdr_composer: Option<crate::tonemap::HdrComposer>,
 }
 
 fn instance_layout() -> wgpu::VertexBufferLayout<'static> {
@@ -454,6 +466,9 @@ impl Renderer {
             blur_pipeline_layout,
             stats: FrameStats::default(),
             video: None,
+            hdr_peak: None,
+            hdr_video: None,
+            hdr_composer: None,
         };
         let white = r.upload_with_id(TextureId::WHITE, 1, 1, &[255, 255, 255, 255]);
         let _ = white;
@@ -607,6 +622,40 @@ impl Renderer {
 
     pub fn set_video(&mut self, layer: Option<std::sync::Arc<dyn VideoLayer + Send + Sync>>) {
         self.video = layer;
+    }
+
+    pub fn set_hdr_output(&mut self, display_peak_nits: Option<f32>) {
+        self.hdr_peak = display_peak_nits;
+    }
+
+    pub fn hdr_output(&self) -> Option<f32> {
+        self.hdr_peak
+    }
+
+    fn ensure_hdr_video(&mut self, w: u32, h: u32) {
+        if self.hdr_video.as_ref().is_some_and(|t| t.size == (w, h)) {
+            return;
+        }
+        let texture = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("hdr_video"),
+            size: wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: crate::tonemap::HDR_VIDEO_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&Default::default());
+        self.hdr_video = Some(Target {
+            view,
+            texture,
+            size: (w, h),
+        });
     }
 
     fn ensure_target(&mut self, w: u32, h: u32) {
@@ -945,9 +994,30 @@ impl Renderer {
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("frame"),
         });
+        let hdr_path = self.hdr_peak.is_some()
+            && self.video.is_some()
+            && present.is_some_and(|(_, f)| f == crate::tonemap::HDR_OUTPUT_FORMAT);
+        if hdr_path {
+            self.ensure_hdr_video(w, h);
+            if self.hdr_composer.is_none() {
+                self.hdr_composer = Some(crate::tonemap::HdrComposer::new(
+                    &self.gpu.device,
+                    crate::tonemap::HDR_OUTPUT_FORMAT,
+                ));
+            }
+        }
+        let clear = if hdr_path {
+            wgpu::Color::TRANSPARENT
+        } else {
+            wgpu::Color::BLACK
+        };
         let mut first = true;
         if let Some(video) = self.video.clone() {
-            let target = self.target.as_ref().unwrap();
+            let target = if hdr_path {
+                self.hdr_video.as_ref().unwrap()
+            } else {
+                self.target.as_ref().unwrap()
+            };
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("video"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -964,8 +1034,17 @@ impl Renderer {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            video.draw(&mut pass, w as f32, h as f32);
-            first = false;
+            if hdr_path {
+                video.draw_hdr(
+                    &mut pass,
+                    w as f32,
+                    h as f32,
+                    self.hdr_peak.unwrap_or(1000.0),
+                );
+            } else {
+                video.draw(&mut pass, w as f32, h as f32);
+                first = false;
+            }
         }
         let mut text_i = 0;
         let mut open: Option<wgpu::RenderPass<'static>> = None;
@@ -984,7 +1063,7 @@ impl Renderer {
             if open.is_none() {
                 let target = self.target.as_ref().unwrap();
                 let load = if first {
-                    wgpu::LoadOp::Clear(wgpu::Color::BLACK)
+                    wgpu::LoadOp::Clear(clear)
                 } else {
                     wgpu::LoadOp::Load
                 };
@@ -1052,7 +1131,7 @@ impl Renderer {
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        load: wgpu::LoadOp::Clear(clear),
                         store: wgpu::StoreOp::Store,
                     },
                 })],
@@ -1066,7 +1145,19 @@ impl Renderer {
         self.stats.draws = draws;
 
         if let Some((view, format)) = present {
-            self.blit(&mut encoder, view, format);
+            if hdr_path {
+                let video = &self.hdr_video.as_ref().unwrap().view;
+                let ui = &self.target.as_ref().unwrap().view;
+                self.hdr_composer.as_ref().unwrap().compose(
+                    &self.gpu.device,
+                    &mut encoder,
+                    video,
+                    ui,
+                    view,
+                );
+            } else {
+                self.blit(&mut encoder, view, format);
+            }
         }
         queue.submit(Some(encoder.finish()));
         self.atlas.trim();

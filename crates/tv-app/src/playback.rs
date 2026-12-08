@@ -590,6 +590,10 @@ impl Playback {
         false
     }
 
+    pub fn player_colour(&self) -> Option<tv_core::colour::ColourInfo> {
+        self.player.colour()
+    }
+
     pub fn stop(&mut self, data: &Data) {
         self.pending = None;
         self.extras = None;

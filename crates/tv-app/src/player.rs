@@ -90,6 +90,9 @@ pub trait Player {
     fn set_aspect(&mut self, _aspect: Aspect) {}
     fn set_variant(&mut self, _index: Option<u32>) {}
     fn set_colour(&mut self, _colour: Option<tv_core::colour::ColourInfo>) {}
+    fn colour(&self) -> Option<tv_core::colour::ColourInfo> {
+        None
+    }
     fn embedded_subtitle(&self, _position_secs: f64) -> Option<String> {
         None
     }
@@ -153,6 +156,9 @@ impl Player for SharedFake {
     fn set_colour(&mut self, colour: Option<tv_core::colour::ColourInfo>) {
         self.0.lock().unwrap().set_colour(colour)
     }
+    fn colour(&self) -> Option<tv_core::colour::ColourInfo> {
+        self.0.lock().unwrap().colour()
+    }
     fn embedded_subtitle(&self, position_secs: f64) -> Option<String> {
         self.0.lock().unwrap().embedded_subtitle(position_secs)
     }
@@ -215,6 +221,9 @@ impl Player for FakePlayer {
     }
     fn set_colour(&mut self, colour: Option<tv_core::colour::ColourInfo>) {
         self.colour = colour;
+    }
+    fn colour(&self) -> Option<tv_core::colour::ColourInfo> {
+        self.colour
     }
     fn embedded_subtitle(&self, position_secs: f64) -> Option<String> {
         self.subtitle_cues

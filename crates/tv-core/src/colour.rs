@@ -168,7 +168,12 @@ mod tests {
     fn jellyfin_range_types_map_to_what_the_source_is() {
         let cases = [
             ("SDR", VideoRange::Sdr, None, Some(Transfer::Sdr)),
-            ("HDR10", VideoRange::Hdr10, Some("HDR10"), Some(Transfer::Pq)),
+            (
+                "HDR10",
+                VideoRange::Hdr10,
+                Some("HDR10"),
+                Some(Transfer::Pq),
+            ),
             (
                 "HDR10Plus",
                 VideoRange::Hdr10Plus,

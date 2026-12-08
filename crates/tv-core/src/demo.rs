@@ -158,7 +158,9 @@ impl Demo {
                 m.resume_secs = Some(41 * 60);
             }
             if i == 3 {
-                m.colour = Some(crate::colour::ColourInfo::new(crate::colour::VideoRange::Hdr10));
+                m.colour = Some(crate::colour::ColourInfo::new(
+                    crate::colour::VideoRange::Hdr10,
+                ));
             }
             if i == 2 {
                 m.resume_secs = Some(12 * 60);
@@ -893,10 +895,7 @@ impl Playable for Demo {
                 },
             ],
             resume_secs: item.resume_secs.unwrap_or(0),
-            colour: Some(
-                item.colour
-                    .unwrap_or_else(crate::colour::ColourInfo::sdr),
-            ),
+            colour: Some(item.colour.unwrap_or_else(crate::colour::ColourInfo::sdr)),
         }])
     }
 }

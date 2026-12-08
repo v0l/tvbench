@@ -6,6 +6,10 @@ pub const FALLBACK_SOURCE_PEAK_NITS: f64 = 1000.0;
 pub const HLG_NOMINAL_PEAK_NITS: f64 = 1000.0;
 pub const HLG_SYSTEM_GAMMA: f64 = 1.2;
 pub const PQ_PEAK_NITS: f64 = 10000.0;
+pub const HDR_OUTPUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgb10a2Unorm;
+pub const HDR_VIDEO_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+pub const DEFAULT_DISPLAY_PEAK_NITS: f64 = 1000.0;
+pub const HDR_STORE_ERROR_CODES: f64 = 1.0;
 
 const KR: f64 = 0.2627;
 const KG: f64 = 0.6780;
@@ -15,6 +19,12 @@ const BT2020_TO_BT709: [[f64; 3]; 3] = [
     [1.6605, -0.5876, -0.0728],
     [-0.1246, 1.1329, -0.0083],
     [-0.0182, -0.1006, 1.1187],
+];
+
+const BT709_TO_BT2020: [[f64; 3]; 3] = [
+    [0.6274, 0.3293, 0.0433],
+    [0.0691, 0.9195, 0.0114],
+    [0.0164, 0.0880, 0.8956],
 ];
 
 const PQ_M1: f64 = 2610.0 / 16384.0;
@@ -85,6 +95,7 @@ pub struct ToneParams {
     pub source_peak_nits: f64,
     pub source_min_nits: f64,
     pub target_white_nits: f64,
+    pub display_peak_nits: f64,
     pub full_range: bool,
 }
 
@@ -95,6 +106,7 @@ impl ToneParams {
             source_peak_nits: FALLBACK_SOURCE_PEAK_NITS,
             source_min_nits: 0.0,
             target_white_nits: SDR_REFERENCE_WHITE_NITS,
+            display_peak_nits: DEFAULT_DISPLAY_PEAK_NITS,
             full_range: false,
         }
     }
@@ -160,6 +172,13 @@ pub fn hlg_inverse_oetf<T: Real>(e: T) -> T {
 }
 
 pub fn bt2390_eetf<T: Real>(y_nits: T, source_peak: f64, source_min: f64, target_max: f64) -> T {
+    if target_max >= source_peak {
+        return if y_nits < T::k(source_peak) {
+            y_nits
+        } else {
+            T::k(source_peak)
+        };
+    }
     let lw = pq_inverse_eotf(T::k(source_peak / PQ_PEAK_NITS));
     let lb = pq_inverse_eotf(T::k(source_min / PQ_PEAK_NITS));
     let tmax = pq_inverse_eotf(T::k(target_max / PQ_PEAK_NITS));
@@ -224,20 +243,63 @@ pub fn display_light_nits<T: Real>(nonlinear: [T; 3], transfer: Transfer) -> [T;
     }
 }
 
+pub fn hdr_linear_pixel<T: Real>(
+    y: f64,
+    cb: f64,
+    cr: f64,
+    p: &ToneParams,
+    display_peak: f64,
+) -> [T; 3] {
+    let nonlinear = ycbcr_to_bt2020_nonlinear::<T>(y, cb, cr, p.full_range);
+    let light = display_light_nits(nonlinear, p.transfer);
+    let luma = T::k(KR) * light[0] + T::k(KG) * light[1] + T::k(KB) * light[2];
+    let scale = if luma > T::k(1e-6) {
+        bt2390_eetf(luma, p.source_peak_nits, p.source_min_nits, display_peak) / luma
+    } else {
+        T::k(0.0)
+    };
+    light.map(|c| c * scale / T::k(SDR_REFERENCE_WHITE_NITS))
+}
+
+pub fn pq_encode_scene_linear<T: Real>(linear: [T; 3]) -> [T; 3] {
+    linear.map(|c| pq_inverse_eotf(c * T::k(SDR_REFERENCE_WHITE_NITS / PQ_PEAK_NITS)))
+}
+
+pub fn srgb_eotf<T: Real>(e: T) -> T {
+    let e = clamp(e, 0.0, 1.0);
+    if e <= T::k(0.04045) {
+        e / T::k(12.92)
+    } else {
+        ((e + T::k(0.055)) / T::k(1.055)).powf(T::k(2.4))
+    }
+}
+
+pub fn compose_pixel<T: Real>(video_linear2020: [T; 3], ui_straight_srgb_rgba: [T; 4]) -> [T; 3] {
+    let a = ui_straight_srgb_rgba[3];
+    let lin = [0, 1, 2].map(|i| srgb_eotf(ui_straight_srgb_rgba[i]));
+    let m = BT709_TO_BT2020;
+    let ui =
+        [0, 1, 2].map(|i| T::k(m[i][0]) * lin[0] + T::k(m[i][1]) * lin[1] + T::k(m[i][2]) * lin[2]);
+    [0, 1, 2].map(|i| ui[i] * a + video_linear2020[i] * (T::k(1.0) - a))
+}
+
 pub fn tone_map_linear<T: Real>(y: f64, cb: f64, cr: f64, p: &ToneParams) -> [T; 3] {
     let nonlinear = ycbcr_to_bt2020_nonlinear::<T>(y, cb, cr, p.full_range);
     let light = display_light_nits(nonlinear, p.transfer);
     let luma = T::k(KR) * light[0] + T::k(KG) * light[1] + T::k(KB) * light[2];
     let scale = if luma > T::k(1e-6) {
-        bt2390_eetf(luma, p.source_peak_nits, p.source_min_nits, p.target_white_nits) / luma
+        bt2390_eetf(
+            luma,
+            p.source_peak_nits,
+            p.source_min_nits,
+            p.target_white_nits,
+        ) / luma
     } else {
         T::k(0.0)
     };
     let sdr = light.map(|c| c * scale / T::k(p.target_white_nits));
     let m = BT2020_TO_BT709;
-    let row = |i: usize| {
-        T::k(m[i][0]) * sdr[0] + T::k(m[i][1]) * sdr[1] + T::k(m[i][2]) * sdr[2]
-    };
+    let row = |i: usize| T::k(m[i][0]) * sdr[0] + T::k(m[i][1]) * sdr[1] + T::k(m[i][2]) * sdr[2];
     [0, 1, 2].map(row)
 }
 
@@ -274,11 +336,155 @@ pub struct ToneMapper {
     sampler: wgpu::Sampler,
 }
 
+const COMMON_WGSL: &str = include_str!("shaders/tonemap_common.wgsl");
+
+pub struct HdrVideoMapper(ToneMapper);
+
+impl HdrVideoMapper {
+    pub fn new(device: &wgpu::Device) -> HdrVideoMapper {
+        HdrVideoMapper(ToneMapper::with_shader(
+            device,
+            HDR_VIDEO_FORMAT,
+            include_str!("shaders/tonemap_hdr.wgsl"),
+        ))
+    }
+
+    pub fn draw(
+        &self,
+        device: &wgpu::Device,
+        pass: &mut wgpu::RenderPass<'_>,
+        luma: &wgpu::Texture,
+        chroma: &wgpu::Texture,
+        params: &ToneParams,
+        crop: [f32; 4],
+    ) {
+        let mut p = *params;
+        p.target_white_nits = params.display_peak_nits;
+        self.0.draw(device, pass, luma, chroma, &p, crop);
+    }
+}
+
+pub struct HdrComposer {
+    layout: wgpu::BindGroupLayout,
+    pipeline: wgpu::RenderPipeline,
+}
+
+impl HdrComposer {
+    pub fn new(device: &wgpu::Device, target_format: wgpu::TextureFormat) -> HdrComposer {
+        let source = format!("{COMMON_WGSL}\n{}", include_str!("shaders/hdr_output.wgsl"));
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("hdr_output"),
+            source: wgpu::ShaderSource::Wgsl(source.into()),
+        });
+        let tex = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        };
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hdr_output"),
+            entries: &[tex(0), tex(1)],
+        });
+        let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("hdr_output"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("hdr_output"),
+            layout: Some(&pl),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: target_format,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+        HdrComposer { layout, pipeline }
+    }
+
+    pub fn compose(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        video: &wgpu::TextureView,
+        ui: &wgpu::TextureView,
+        target: &wgpu::TextureView,
+    ) {
+        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("hdr_output"),
+            layout: &self.layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(video),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(ui),
+                },
+            ],
+        });
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("hdr_output"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, &bind, &[]);
+        pass.draw(0..3, 0..1);
+    }
+}
+
 impl ToneMapper {
     pub fn new(device: &wgpu::Device, target_format: wgpu::TextureFormat) -> ToneMapper {
+        ToneMapper::with_shader(
+            device,
+            target_format,
+            include_str!("shaders/tonemap_sdr.wgsl"),
+        )
+    }
+
+    fn with_shader(
+        device: &wgpu::Device,
+        target_format: wgpu::TextureFormat,
+        body: &str,
+    ) -> ToneMapper {
+        let source = format!("{COMMON_WGSL}\n{body}");
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("tonemap"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("shaders/tonemap.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(source.into()),
         });
         let tex = |binding| wgpu::BindGroupLayoutEntry {
             binding,
