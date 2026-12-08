@@ -33,6 +33,7 @@ pub mod info_panel;
 pub mod jobs;
 pub mod launch_app;
 pub mod nav;
+pub mod os_updates;
 pub mod layout;
 #[cfg(target_os = "linux")]
 pub mod libseat;

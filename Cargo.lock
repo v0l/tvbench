@@ -5570,6 +5570,7 @@ dependencies = [
  "tv-providers",
  "tv-remote",
  "tv-update",
+ "tvbench-apt-helper",
  "ureq",
  "wgpu",
  "winit",
