@@ -3,9 +3,9 @@ use std::sync::Arc;
 use glass_bench_render::Gpu;
 use tv_app::app::{App, RemoteLink};
 use tv_app::audio_control::AudioControl;
+use tv_app::audio_control::Row;
 use tv_app::scenes::{SIZES, violations};
 use tv_app::stage::Stage;
-use tv_app::audio_control::Row;
 use tv_app::view_settings::Pref;
 use tv_core::audio::eld::{Eld, Format, Sad};
 use tv_core::audio::outputs::{FakeOutputs, Kind, Output};
@@ -94,7 +94,14 @@ fn focus(a: &mut App, row: Row) {
 }
 
 fn actions(a: &App) -> Vec<String> {
-    a.playback.fake.as_ref().unwrap().lock().unwrap().actions.clone()
+    a.playback
+        .fake
+        .as_ref()
+        .unwrap()
+        .lock()
+        .unwrap()
+        .actions
+        .clone()
 }
 
 #[test]
@@ -162,10 +169,16 @@ fn unplugging_the_chosen_output_falls_back_with_a_message_and_returns() {
     let mut a = app_with(dir.path(), fake.clone());
     a.env.audio.settings.output = "vc4hdmi1:0".into();
     a.audio_changed();
-    assert_eq!(a.env.audio.resolved.output.as_ref().unwrap().id, "vc4hdmi1:0");
+    assert_eq!(
+        a.env.audio.resolved.output.as_ref().unwrap().id,
+        "vc4hdmi1:0"
+    );
     fake.set(outputs(false));
     a.settle(2.5);
-    assert_eq!(a.env.audio.resolved.output.as_ref().unwrap().id, "vc4hdmi0:0");
+    assert_eq!(
+        a.env.audio.resolved.output.as_ref().unwrap().id,
+        "vc4hdmi0:0"
+    );
     assert!(
         a.toast_text().unwrap().contains("HDMI 2 not connected"),
         "{:?}",
@@ -174,7 +187,10 @@ fn unplugging_the_chosen_output_falls_back_with_a_message_and_returns() {
     assert_eq!(AudioSettings::load(dir.path()).0.output, "vc4hdmi1:0");
     fake.set(outputs(true));
     a.settle(2.5);
-    assert_eq!(a.env.audio.resolved.output.as_ref().unwrap().id, "vc4hdmi1:0");
+    assert_eq!(
+        a.env.audio.resolved.output.as_ref().unwrap().id,
+        "vc4hdmi1:0"
+    );
 }
 
 #[test]

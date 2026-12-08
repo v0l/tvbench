@@ -184,7 +184,10 @@ impl Eld {
         let mut parts: Vec<String> = Vec::new();
         for s in &self.sads {
             let label = match s.format {
-                Format::Lpcm => format!("PCM {}", Layout::from_channels(s.max_channels as u32).label()),
+                Format::Lpcm => format!(
+                    "PCM {}",
+                    Layout::from_channels(s.max_channels as u32).label()
+                ),
                 Format::Ac3 => "DD".to_string(),
                 Format::Eac3 => "DD+".to_string(),
                 Format::TrueHd => "TrueHD".to_string(),
@@ -205,7 +208,10 @@ impl Eld {
         let mut parts = Vec::new();
         for s in &self.sads {
             let label = match s.format {
-                Format::Lpcm => format!("PCM {}", Layout::from_channels(s.max_channels as u32).label()),
+                Format::Lpcm => format!(
+                    "PCM {}",
+                    Layout::from_channels(s.max_channels as u32).label()
+                ),
                 f => f.short_label(),
             };
             if !parts.contains(&label) {
@@ -439,10 +445,7 @@ sad2_rates\t\t[0x40] 48000
         assert!(eld.accepts(Format::TrueHd));
         assert!(eld.accepts(Format::Eac3));
         assert!(!eld.accepts(Format::Dts));
-        assert_eq!(
-            eld.accepts_summary(),
-            "PCM 7.1, DD+, TrueHD"
-        );
+        assert_eq!(eld.accepts_summary(), "PCM 7.1, DD+, TrueHD");
         assert_eq!(eld.accepts_compact(), "PCM 7.1, DD+, TrueHD");
     }
 

@@ -365,10 +365,7 @@ mod tests {
         assert_eq!(r.layout, Layout::Surround51);
         assert_eq!(r.channels, 6);
         assert!(r.fallback.is_none());
-        assert_eq!(
-            r.receiver_line(),
-            "Receiver accepts: PCM 5.1, TrueHD"
-        );
+        assert_eq!(r.receiver_line(), "Receiver accepts: PCM 5.1, TrueHD");
     }
 
     #[test]
