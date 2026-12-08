@@ -101,3 +101,67 @@ fn the_settings_benchmark_row_shows_the_last_run() {
     app.settle(0.5);
     assert!(app.settings_row_of(Pref::Benchmark).is_some());
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_player_scenario_records_decoder_and_frame_counters_for_a_real_file() {
+    let scen = tempfile::tempdir().unwrap();
+    let out = tempfile::tempdir().unwrap();
+    std::fs::write(
+        scen.path().join("clip.toml"),
+        "name='clip'\nneeds_item=true\n[[step]]\ndo='play'\nlabel='play'\nsecs=2.5\n[[step]]\ndo='idle'\nlabel='after'\nsecs=0.3\n",
+    )
+    .unwrap();
+    let fixture =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/bench_clip.mp4");
+    let opts = Options {
+        scenario: "clip".into(),
+        scenario_dir: Some(scen.path().to_path_buf()),
+        item: Some(fixture.display().to_string()),
+        refresh_hz: Some(60.0),
+        ..Options::default()
+    };
+    let mut stage = Stage::new().unwrap();
+    let mut app = App::stress();
+    app.wait_loaded();
+    let run = run_headless(
+        &opts,
+        app,
+        &mut stage,
+        (640, 360),
+        out.path(),
+        roots(out.path()),
+    )
+    .unwrap();
+    let json = tv_app::bench::record::last_run(out.path()).unwrap();
+    let (back, frames) = model::load(&json).unwrap();
+    assert!(back.complete && run.complete);
+    let players: Vec<_> = frames.iter().filter_map(|f| f.player.as_ref()).collect();
+    assert!(!players.is_empty(), "no frame carried player columns");
+    let last = players.last().unwrap();
+    assert!(
+        !last.decoder.is_empty() && last.decoder != "unknown",
+        "{}",
+        last.decoder
+    );
+    let best = players.iter().map(|p| p.decoded).max().unwrap();
+    assert!(
+        best > 0,
+        "no frames decoded: {last:?} frames {}",
+        players.len()
+    );
+    assert_eq!((last.dec_w, last.dec_h), (1280, 720));
+    assert_eq!((last.src_w, last.src_h), (1280, 720));
+    assert!(last.src_fps.is_some_and(|f| f > 1.0));
+    assert!(players.iter().any(|p| p.upload_ms > 0.0));
+    let csv = std::fs::read_to_string(json.with_extension("csv")).unwrap();
+    let filled = csv
+        .lines()
+        .skip(1)
+        .filter(|l| l.split(',').nth(12).is_some_and(|d| !d.is_empty()))
+        .count();
+    assert!(filled > 0);
+    let s = back.summary.unwrap().overall;
+    assert!(s.decoder.is_some() && s.decoded_fps.is_some() && s.bound.is_some());
+    assert!(!s.sentence.is_empty());
+}

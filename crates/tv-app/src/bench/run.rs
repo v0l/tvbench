@@ -200,7 +200,7 @@ impl Runner {
             src_h: sh,
             dec_w: dw,
             dec_h: dh,
-            src_fps: info.and_then(|i| i.frame_rate),
+            src_fps: info.and_then(|i| i.frame_rate).or(c.src_fps),
             fps: r.fps,
             decoded: c.frames_decoded,
             dropped: r.dropped_frames.unwrap_or(0),
@@ -306,6 +306,13 @@ pub fn run_headless(
         app.env.settings.quality = Some(q);
     }
     app.set_refresh_hz(hz);
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    if scenario.needs_item {
+        #[cfg(target_os = "linux")]
+        lumina_video_core::linux_video::set_audio_sink(Some("fakesink"));
+        let gpu = stage.r.gpu.clone();
+        app.use_lumina(gpu, stage);
+    }
     app.wait_loaded();
     let mut runner = Runner::new(&scenario, opts, item, recorder, SysReader::new(roots))?;
     let start = Instant::now();

@@ -204,6 +204,7 @@ pub struct LuminaPlayer {
     stats: PullStats,
     last_pull_ms: f32,
     last_import_ms: f32,
+    last_depth: u32,
 }
 
 fn to_tracks(info: &MediaInfo) -> Vec<Track> {
@@ -286,6 +287,7 @@ impl LuminaPlayer {
             stats: PullStats::default(),
             last_pull_ms: 0.0,
             last_import_ms: 0.0,
+            last_depth: 0,
         }
     }
 
@@ -339,6 +341,7 @@ impl LuminaPlayer {
             return;
         };
         let started = std::time::Instant::now();
+        let depth_before = core.frame_queue().len() as u32;
         let newest = core.poll_new_frame();
         let polled = started.elapsed();
         self.stats.pulls += 1;
@@ -366,9 +369,10 @@ impl LuminaPlayer {
             self.stats.frames += 1;
             self.stats.import_ns += imported.elapsed().as_nanos() as u64;
             self.last_import_ms = imported.elapsed().as_secs_f32() * 1000.0;
+            self.last_pull_ms = started.elapsed().as_secs_f32() * 1000.0;
+            self.last_depth = depth_before;
         }
         self.stats.pull_ns += started.elapsed().as_nanos() as u64;
-        self.last_pull_ms = started.elapsed().as_secs_f32() * 1000.0;
     }
 
     pub fn embedded_subtitle_text(&self, position_secs: f64) -> Option<String> {
@@ -547,11 +551,12 @@ impl Player for LuminaPlayer {
             frames_decoded: self.stats.frames,
             pull_ms: self.last_pull_ms,
             upload_ms: self.last_import_ms,
-            queue_depth: self
+            queue_depth: self.last_depth,
+            src_fps: self
                 .core
                 .as_ref()
-                .map(|c| c.frame_queue().len() as u32)
-                .unwrap_or(0),
+                .and_then(|c| c.frame_rate())
+                .filter(|f| *f > 1.0),
         }
     }
 

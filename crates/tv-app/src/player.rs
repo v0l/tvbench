@@ -103,6 +103,7 @@ pub struct PlayerCounters {
     pub pull_ms: f32,
     pub upload_ms: f32,
     pub queue_depth: u32,
+    pub src_fps: Option<f32>,
 }
 
 pub trait Player {

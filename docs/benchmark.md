@@ -66,6 +66,12 @@ All read only, from `/proc` and `/sys`, no `vcgencmd`, no root. A source that is
 
 The v3d `v3d_ident` and busy files in debugfs need root and are not read.
 
+## What is shown working and what only means something on the Pi
+
+Shown working on a desktop with lavapipe, headless, with a real H.264 file played through the player scenario and with the `both` scenario: the scenario runner and all its steps, the per frame and per second recording, the checkpoints, the decoder name and hardware flag (on that desktop GStreamer picked `nvh264dec`, the NVIDIA decoder, so "hardware" there says nothing about the Pi), source and decoded size, source and decoded fps, frames decoded, dropped and late, pull and upload times, decode queue depth, per core CPU use, load, memory, CPU clock, the DRM mode, the top processes and threads, the summary with its bound sentence, `report`, `html`, and the Settings row.
+
+Only meaningful on the Pi, and read there for the first time: the temperature, the throttle flags, the undervoltage alarm, the GPU clock and GPU busy, the hdmi state link, and the refresh interval taken from the real display mode. On a desktop these show as not read in the report. A run on the box is also the first time the decoder name can be hardware HEVC through the stateless V4L2 decoder or software `avdec_h264`.
+
 ## How the summary decides
 
 Nothing is a fixed threshold. The budget is the display refresh interval, read from the hdmi state file or the monitor mode and printed at the top of every report.
