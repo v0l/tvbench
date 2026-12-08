@@ -1,0 +1,134 @@
+#!/bin/bash
+set -uo pipefail
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+fail=0
+check() {
+    local name=$1
+    shift
+    if "$@" > /dev/null 2>&1; then
+        echo "ok   $name"
+    else
+        echo "FAIL $name"
+        fail=1
+    fi
+}
+
+refuses_off_arm64() {
+    [ "$(uname -m)" = aarch64 ] && return 0
+    ! out=$("$repo/scripts/build-debian-image.sh" 2>&1) && grep -q "arm64 Linux machine" <<< "$out"
+}
+
+refuses_non_root() {
+    [ "$(id -u)" = 0 ] && return 0
+    [ "$(uname -m)" = aarch64 ] || return 0
+    ! out=$("$repo/scripts/build-debian-image.sh" 2>&1) && grep -q "as root" <<< "$out"
+}
+
+rejects_wrong_arch_binaries() {
+    local d
+    d=$(mktemp -d)
+    for b in tvbench tvbench-cec tvbench-bench; do
+        cp /bin/true "$d/$b"
+    done
+    [ "$(uname -m)" = aarch64 ] && return 0
+    ! out=$(TVBENCH_BIN_DIR=$d TVBENCH_DEB_OUT=$d/out TVBENCH_DEB_WORK=$d/work "$repo/scripts/build-deb.sh" 2>&1) \
+        && grep -q "not an aarch64 binary" <<< "$out"
+    local rc=$?
+    rm -rf "$d"
+    return $rc
+}
+
+deb_contents_and_scripts() {
+    local d
+    d=$(mktemp -d)
+    TVBENCH_BIN_DIR=$TVBENCH_BIN_DIR TVBENCH_DEB_OUT=$d/out TVBENCH_DEB_WORK=$d/work TVBENCH_VERSION=0.0.0+test \
+        "$repo/scripts/build-deb.sh" > /dev/null || return 1
+    local deb=$d/out/tvbench_0.0.0+test_arm64.deb os=$d/out/tvbench-os_0.0.0+test_all.deb
+    dpkg-deb --info "$deb" | grep -q 'Depends: .*cage' || return 1
+    dpkg-deb --info "$deb" | grep -q 'Architecture: arm64' || return 1
+    dpkg-deb --info "$os" | grep -q 'Depends: tvbench (= 0.0.0+test), openssh-server' || return 1
+    local list
+    list=$(dpkg-deb --contents "$deb")
+    for f in usr/bin/tvbench usr/bin/tvbench-cec usr/bin/tvbench-bench usr/libexec/tvbench-start \
+        usr/lib/systemd/system/tvbench.service usr/lib/udev/rules.d/71-tvbench-seat.rules \
+        usr/share/tvbench/bench/player.toml usr/lib/tmpfiles.d/tvbench.conf; do
+        grep -q "\./$f\$" <<< "$list" || return 1
+    done
+    dpkg-deb --extract "$deb" "$d/root"
+    if grep -rhE '(^|[^a-z])/data($|/)|/boot/[a-z]' "$d/root/usr/lib/systemd/system" "$d/root/usr/libexec" | grep -qv '/boot/firmware'; then return 1; fi
+    grep -q 'EnvironmentFile=-/boot/firmware/tvbench.env' "$d/root/usr/lib/systemd/system/tvbench.service" || return 1
+    grep -q 'HOME=/var/lib/tvbench' "$d/root/usr/lib/systemd/system/tvbench.service" || return 1
+    dpkg-deb --control "$deb" "$d/ctl"
+    local stubs=$d/stubs calls=$d/calls
+    mkdir -p "$stubs"
+    for c in getent adduser deluser install systemctl udevadm deb-systemd-helper; do
+        printf '#!/bin/sh\necho "%s $*" >> "%s"\n[ "%s" = getent ] && exit 1\nexit 0\n' "$c" "$calls" "$c" > "$stubs/$c"
+        chmod +x "$stubs/$c"
+    done
+    PATH=$stubs:$PATH sh "$d/ctl/postinst" configure || return 1
+    grep -q 'adduser --system --group --home /var/lib/tvbench' "$calls" || return 1
+    grep -q 'install -d -m 0700 -o tvbench -g tvbench /var/lib/tvbench/config' "$calls" || return 1
+    PATH=$stubs:$PATH sh "$d/ctl/prerm" remove || return 1
+    PATH=$stubs:$PATH sh "$d/ctl/postrm" remove || return 1
+    rm -rf "$d"
+}
+
+repo_signed_inrelease() {
+    command -v reprepro > /dev/null && command -v gpg > /dev/null || return 0
+    local d
+    d=$(mktemp -d)
+    export GNUPGHOME=$d/gnupg
+    mkdir -m 0700 "$GNUPGHOME"
+    gpg --batch --quick-generate-key --passphrase '' tvbench-test@example.com ed25519 sign never || return 1
+    local id
+    id=$(gpg --list-keys --with-colons tvbench-test@example.com | awk -F: '/^fpr/ {print $10; exit}')
+    mkdir -p "$d/debs"
+    [ -n "${TVBENCH_BIN_DIR:-}" ] || return 0
+    TVBENCH_BIN_DIR=$TVBENCH_BIN_DIR TVBENCH_DEB_OUT=$d/debs TVBENCH_DEB_WORK=$d/work TVBENCH_VERSION=0.0.0+test \
+        "$repo/scripts/build-deb.sh" > /dev/null || return 1
+    TVBENCH_DEB_DIR=$d/debs TVBENCH_REPO_OUT=$d/apt TVBENCH_REPO_KEY_DIR=$GNUPGHOME TVBENCH_REPO_KEY_ID=$id \
+        "$repo/scripts/build-repo.sh" > /dev/null || return 1
+    [ -s "$d/apt/dists/stable/InRelease" ] || return 1
+    gpg --verify "$d/apt/dists/stable/InRelease" || return 1
+    [ -s "$d/apt/tvbench-archive-keyring.pgp" ] || return 1
+    ls "$d/apt/pool/main/t/tvbench/"*.deb || return 1
+    unset GNUPGHOME
+    rm -rf "$d"
+}
+
+repo_refuses_key_inside_repo() {
+    local out
+    ! out=$(TVBENCH_REPO_KEY_DIR=$repo/scripts TVBENCH_REPO_KEY_ID=x "$repo/scripts/build-repo.sh" 2>&1) && grep -q outside <<< "$out"
+}
+
+if [ -n "${TVBENCH_BIN_DIR:-}" ]; then
+    check "deb contents, info and maintainer scripts in a fake root" deb_contents_and_scripts
+    check "apt repository has a signed InRelease" repo_signed_inrelease
+fi
+check "repository builder refuses a key inside the repo" repo_refuses_key_inside_repo
+
+for s in build-debian-image.sh build-deb.sh build-repo.sh check-debian-image.sh test-debian-scripts.sh; do
+    check "bash -n $s" bash -n "$repo/scripts/$s"
+    check "shellcheck $s" shellcheck -S warning "$repo/scripts/$s"
+done
+builder_refuses_bad_keys() {
+    [ "$(uname -m)" = aarch64 ] && [ "$(id -u)" = 0 ] || return 0
+    local d out
+    d=$(mktemp -d)
+    ssh-keygen -q -t ed25519 -N '' -C test -f "$d/k"
+    mkdir -p "$d/debs"
+    : > "$d/debs/tvbench_x.deb"
+    : > "$d/debs/tvbench-os_x.deb"
+    export TVBENCH_DEB_DIR=$d/debs
+    ! out=$(TVBENCH_SSH_KEYS=$d/k.pub "$repo/scripts/build-debian-image.sh" 2>&1) && grep -q 'comment test' <<< "$out" || return 1
+    ! out=$(TVBENCH_SSH_KEYS=$d/missing.pub "$repo/scripts/build-debian-image.sh" 2>&1) && grep -q 'missing or empty' <<< "$out" || return 1
+    ! out=$(env -u TVBENCH_SSH_KEYS "$repo/scripts/build-debian-image.sh" 2>&1) && grep -q 'set TVBENCH_SSH_KEYS' <<< "$out" || return 1
+    rm -rf "$d"
+}
+check "image builder refuses a non arm64 host" refuses_off_arm64
+check "image builder refuses a test key, a missing key and no key" builder_refuses_bad_keys
+check "image builder refuses non root" refuses_non_root
+check "deb builder rejects non aarch64 binaries" rejects_wrong_arch_binaries
+
+exit $fail
