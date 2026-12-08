@@ -145,5 +145,15 @@ for u in tvbench-boot-record tvbench-boot-frame tvbench-journal-dir tvbench-hdmi
 done
 [ -L "$target/etc/systemd/system/sysinit.target.wants/var-log-journal.mount" ] || bad "var-log-journal.mount is not enabled"
 
+hdmi=$work/hdmi
+mkdir -p "$hdmi/dri/0" "$hdmi/boot"
+cp "$repo/crates/tv-app/tests/data/drm_state_sample.txt" "$hdmi/dri/0/state"
+TVBENCH_DRI_DIR=$hdmi/dri TVBENCH_BOOT_DIR=$hdmi/boot TVBENCH_DIAG_DIR=$hdmi/diag TVBENCH_RUN_DIR=$hdmi/run \
+    TVBENCH_NO_MOUNT=1 TVBENCH_NO_REMOUNT=1 TVBENCH_DIAG_OWNER="$(id -un):$(id -gn)" \
+    bash "$overlay/usr/libexec/tvbench-hdmi-link" once >/dev/null 2>&1
+for want in 'crtc[84]: crtc-2' 'active=1' 'mode: "3840x2160"' 'crtc=crtc-2'; do
+    grep -qF "$want" "$hdmi/run/hdmi-state" || bad "hdmi-state lacks $want"
+done
+
 [ "$fail" = 0 ] && echo "test-boot-units: ok"
 exit "$fail"

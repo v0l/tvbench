@@ -64,6 +64,27 @@ fn the_root_unit_writes_the_hdmi_lines_to_boot_data_and_run() {
 }
 
 #[test]
+fn the_root_unit_keeps_the_crtc_lines_the_parser_follows() {
+    let tmp = std::env::temp_dir().join(format!("tvb-hdmi-crtc-{}", std::process::id()));
+    let dri = tmp.join("dri");
+    std::fs::create_dir_all(dri.join("0")).unwrap();
+    std::fs::create_dir_all(tmp.join("boot")).unwrap();
+    let dump = format!(
+        "crtc[90]: crtc-0\n\tenable=0\n\tactive=0\n\tmode: \"\": 0 0 0 0 0 0 0 0 0 0 0x0 0x0\n{}crtc[96]: crtc-1\n\tenable=0\n\tactive=0\n\tmode: \"\": 0 0 0 0 0 0 0 0 0 0 0x0 0x0\n",
+        SAMPLE
+    );
+    std::fs::write(dri.join("0/state"), dump).unwrap();
+    let o = run_unit(&dri, &tmp);
+    assert!(o.status.success(), "{o:?}");
+    let run = std::fs::read_to_string(tmp.join("run/hdmi-state")).unwrap();
+    assert!(run.contains("crtc[84]: crtc-2"), "{run}");
+    assert!(run.contains("active=1"), "{run}");
+    let link = parse_state(&run).into_iter().next().unwrap();
+    assert_eq!(link.value_label(), "3840x2160 60 Hz 8 bit YUV 4:2:2");
+    let _ = std::fs::remove_dir_all(tmp);
+}
+
+#[test]
 fn an_unreadable_debugfs_says_so_instead_of_failing() {
     let tmp = std::env::temp_dir().join(format!("tvb-hdmi-none-{}", std::process::id()));
     std::fs::create_dir_all(&tmp).unwrap();
