@@ -462,6 +462,18 @@ impl Provider for LocalFolder {
     fn progress(&self) -> Option<&dyn Progress> {
         Some(self)
     }
+
+    async fn play_report(
+        &self,
+        ctx: &Ctx,
+        id: &MediaId,
+    ) -> ProviderResult<tv_core::playback::PlayReport> {
+        ctx.cancel.check()?;
+        if id.provider != self.id {
+            return Err(ProviderError::NotFound);
+        }
+        Ok(tv_core::playback::PlayReport::direct_play())
+    }
 }
 
 #[async_trait]

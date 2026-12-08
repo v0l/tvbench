@@ -130,6 +130,16 @@ async fn playback_capabilities(p: &dyn Provider, fx: &Fixture) {
         s.progressed(&ctx, &fx.playable, st(12.0)).await.unwrap();
         s.stopped(&ctx, &fx.playable, st(12.0)).await.unwrap();
     }
+    let report = p.play_report(&ctx, &fx.playable).await.unwrap();
+    if report.method == Some(crate::playback::PlayMethod::Transcode) {
+        assert!(
+            !report.reasons.is_empty(),
+            "a transcode report must say why"
+        );
+    }
+    if report.method == Some(crate::playback::PlayMethod::DirectPlay) {
+        assert!(report.reasons.is_empty(), "direct play has no reasons");
+    }
 }
 
 fn assert_namespaced(p: &dyn Provider, it: &MediaItem) {

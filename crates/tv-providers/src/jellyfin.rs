@@ -42,6 +42,7 @@ pub struct Jellyfin {
     agent: ureq::Agent,
     session: Mutex<Option<Session>>,
     play_sessions: Mutex<std::collections::HashMap<String, String>>,
+    play_methods: Mutex<std::collections::HashMap<String, PlayMethod>>,
     image_infos: Mutex<std::collections::HashMap<String, Value>>,
     options: Options,
 }
@@ -110,6 +111,7 @@ impl Jellyfin {
             agent,
             session: Mutex::new(None),
             play_sessions: Mutex::default(),
+            play_methods: Mutex::default(),
             image_infos: Mutex::default(),
             options: Options {
                 direct_play: true,
@@ -615,6 +617,18 @@ impl Provider for Jellyfin {
     fn play_session(&self) -> Option<&dyn tv_core::playback::PlaySession> {
         Some(self)
     }
+
+    async fn play_report(&self, ctx: &Ctx, id: &MediaId) -> ProviderResult<PlayReport> {
+        if id.provider != self.id {
+            return Err(ProviderError::NotFound);
+        }
+        let sessions = self.get(ctx, "/Sessions", &[])?;
+        let mut report = Jellyfin::report_from_sessions(&sessions, &self.device_id, &id.id);
+        if report.method.is_none() {
+            report.method = self.play_methods.lock().unwrap().get(&id.id).copied();
+        }
+        Ok(report)
+    }
 }
 
 fn dashed(id: &str) -> String {
@@ -783,11 +797,82 @@ impl Jellyfin {
                 PlayMethod::DirectPlay
             },
             reason,
+            video_profile: video
+                .and_then(|v| v["Profile"].as_str())
+                .map(str::to_string),
+            video_level: video.and_then(|v| v["Level"].as_f64()).map(|l| l as f32),
+            frame_rate: video
+                .and_then(|v| {
+                    v["RealFrameRate"]
+                        .as_f64()
+                        .or(v["AverageFrameRate"].as_f64())
+                })
+                .map(|f| f as f32),
             colour: if transcode {
                 None
             } else {
                 Self::colour_of_source(src)
             },
+        }
+    }
+
+    pub fn report_from_sessions(sessions: &Value, device_id: &str, item: &str) -> PlayReport {
+        let Some(session) = sessions.as_array().and_then(|a| {
+            a.iter().find(|s| {
+                s["DeviceId"].as_str() == Some(device_id)
+                    && s["NowPlayingItem"]["Id"]
+                        .as_str()
+                        .is_some_and(|i| i.replace('-', "") == item.replace('-', ""))
+            })
+        }) else {
+            return PlayReport::unknown();
+        };
+        let method = match session["PlayState"]["PlayMethod"].as_str() {
+            Some("DirectPlay") => Some(PlayMethod::DirectPlay),
+            Some("DirectStream") => Some(PlayMethod::DirectStream),
+            Some("Transcode") => Some(PlayMethod::Transcode),
+            _ => None,
+        };
+        let t = &session["TranscodingInfo"];
+        let reasons = t["TranscodeReasons"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|r| r.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        PlayReport {
+            method,
+            video_direct: t["IsVideoDirect"].as_bool(),
+            audio_direct: t["IsAudioDirect"].as_bool(),
+            container: t["Container"].as_str().map(str::to_string),
+            video_codec: t["VideoCodec"].as_str().map(str::to_string),
+            audio_codec: t["AudioCodec"].as_str().map(str::to_string),
+            bitrate: t["Bitrate"].as_u64(),
+            width: t["Width"].as_u64().map(|w| w as u32),
+            height: t["Height"].as_u64().map(|h| h as u32),
+            audio_channels: t["AudioChannels"].as_u64().map(|c| c as u32),
+            hardware: t["HardwareAccelerationType"]
+                .as_str()
+                .filter(|h| *h != "none")
+                .map(str::to_string),
+            reasons,
+        }
+    }
+
+    fn remember_method(&self, id: &MediaId, method: PlayMethod) {
+        self.play_methods
+            .lock()
+            .unwrap()
+            .insert(id.id.clone(), method);
+    }
+
+    fn play_method_name(&self, id: &MediaId) -> &'static str {
+        match self.play_methods.lock().unwrap().get(&id.id) {
+            Some(PlayMethod::Transcode) => "Transcode",
+            Some(PlayMethod::DirectStream) => "DirectStream",
+            _ => "DirectPlay",
         }
     }
 
@@ -799,7 +884,7 @@ impl Jellyfin {
             "PositionTicks": (state.position_secs.max(0.0) * TICKS as f64) as u64,
             "IsPaused": state.paused,
             "CanSeek": true,
-            "PlayMethod": "DirectPlay",
+            "PlayMethod": self.play_method_name(id),
         })
     }
 }
@@ -980,6 +1065,7 @@ impl Quality for Jellyfin {
             let mut info = Jellyfin::info_from_source(&src, true, reason);
             info.container = Some("ts".into());
             info.bitrate = Some(max);
+            self.remember_method(id, PlayMethod::Transcode);
             return Ok((base, info));
         }
         let direct = src["SupportsDirectPlay"].as_bool().unwrap_or(false);
@@ -1005,6 +1091,7 @@ impl Quality for Jellyfin {
             info.method = PlayMethod::DirectStream;
             info.reason = Some("The default audio track cannot be played here".into());
         }
+        self.remember_method(id, info.method);
         Ok((base, info))
     }
 }

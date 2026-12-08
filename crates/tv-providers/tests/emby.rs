@@ -202,6 +202,11 @@ fn fake(state: State, seen: Arc<Mutex<Vec<String>>>) -> common::FakeServer {
                 st.entry(id).or_default().ticks = body["PositionTicks"].as_u64().unwrap_or(0);
                 Response::status(204)
             }
+            ("GET", "/Sessions") => json(json!([{
+                "DeviceId": "tvbench-test",
+                "NowPlayingItem": { "Id": "m1" },
+                "PlayState": { "PlayMethod": "DirectPlay" }
+            }])),
             _ => Response::status(404),
         }
     })

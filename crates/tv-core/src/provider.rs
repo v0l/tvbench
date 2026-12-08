@@ -184,6 +184,14 @@ pub trait Provider: Send + Sync {
     }
     async fn health(&self, ctx: &Ctx) -> ProviderResult<Health>;
 
+    async fn play_report(
+        &self,
+        _ctx: &Ctx,
+        _id: &MediaId,
+    ) -> ProviderResult<crate::playback::PlayReport> {
+        Ok(crate::playback::PlayReport::unknown())
+    }
+
     fn browse(&self) -> Option<&dyn Browse> {
         None
     }

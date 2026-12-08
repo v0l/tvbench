@@ -512,6 +512,9 @@ fn demo_stream_info(option: &str) -> crate::playback::StreamInfo {
         method,
         reason: reason.map(str::to_string),
         colour: Some(crate::colour::ColourInfo::sdr()),
+        video_profile: Some("High".into()),
+        video_level: Some(4.0),
+        frame_rate: Some(24.0),
     }
 }
 

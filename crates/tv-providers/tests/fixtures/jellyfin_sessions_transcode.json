@@ -1,0 +1,23 @@
+{
+  "Provenance": "GET /Sessions from jellyfin/jellyfin 12.4.0 in a container, one 640x360 h264 aac mp4 played with a device profile that lists only mkv direct play, so the server transcodes to HLS ts. Trimmed to the fields tvbench reads.",
+  "Sessions": [
+    {
+      "DeviceId": "x",
+      "NowPlayingItem": { "Id": "93e43585f0a2aee5c3fcd27371d47313", "Type": "Movie" },
+      "PlayState": { "PlayMethod": "Transcode" },
+      "TranscodingInfo": {
+        "AudioCodec": "aac",
+        "VideoCodec": "h264",
+        "Container": "ts",
+        "IsVideoDirect": true,
+        "IsAudioDirect": true,
+        "Bitrate": 1058800,
+        "Width": 640,
+        "Height": 360,
+        "AudioChannels": 1,
+        "HardwareAccelerationType": "none",
+        "TranscodeReasons": ["ContainerNotSupported"]
+      }
+    }
+  ]
+}

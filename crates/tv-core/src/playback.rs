@@ -60,6 +60,80 @@ pub struct StreamInfo {
     pub method: PlayMethod,
     pub reason: Option<String>,
     pub colour: Option<crate::colour::ColourInfo>,
+    #[serde(default)]
+    pub video_profile: Option<String>,
+    #[serde(default)]
+    pub video_level: Option<f32>,
+    #[serde(default)]
+    pub frame_rate: Option<f32>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlayReport {
+    pub method: Option<PlayMethod>,
+    pub video_direct: Option<bool>,
+    pub audio_direct: Option<bool>,
+    pub container: Option<String>,
+    pub video_codec: Option<String>,
+    pub audio_codec: Option<String>,
+    pub bitrate: Option<u64>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub audio_channels: Option<u32>,
+    pub hardware: Option<String>,
+    pub reasons: Vec<String>,
+}
+
+impl PlayReport {
+    pub fn unknown() -> PlayReport {
+        PlayReport::default()
+    }
+
+    pub fn direct_play() -> PlayReport {
+        PlayReport {
+            method: Some(PlayMethod::DirectPlay),
+            ..PlayReport::default()
+        }
+    }
+}
+
+pub fn reason_codes(text: &str) -> Vec<String> {
+    text.split(',')
+        .map(str::trim)
+        .filter(|c| !c.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+pub fn reason_words(code: &str) -> String {
+    match code {
+        "ContainerBitrateExceedsLimit" => return "bitrate is above the quality limit".into(),
+        "DirectPlayError" => return "direct play failed on this box".into(),
+        "UnknownVideoStreamInfo" => return "the video stream could not be read".into(),
+        "UnknownAudioStreamInfo" => return "the audio stream could not be read".into(),
+        _ => {}
+    }
+    let mut words: Vec<String> = Vec::new();
+    let mut word = String::new();
+    for c in code.chars() {
+        if c.is_uppercase() && !word.is_empty() {
+            words.push(word.to_lowercase());
+            word.clear();
+        }
+        word.push(c);
+    }
+    if !word.is_empty() {
+        words.push(word.to_lowercase());
+    }
+    let mut text = words.join(" ");
+    if text.ends_with("not supported") {
+        text.push_str(" by this box");
+    }
+    if text.is_empty() {
+        "unknown reason".into()
+    } else {
+        text
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -218,6 +292,26 @@ mod tests {
             thumb_height: 180,
             thumbnail_count: 8,
         }
+    }
+
+    #[test]
+    fn reason_codes_read_as_plain_words() {
+        assert_eq!(
+            reason_words("AudioCodecNotSupported"),
+            "audio codec not supported by this box"
+        );
+        assert_eq!(
+            reason_words("ContainerBitrateExceedsLimit"),
+            "bitrate is above the quality limit"
+        );
+        assert_eq!(
+            reason_words("SubtitleCodecNotSupported"),
+            "subtitle codec not supported by this box"
+        );
+        assert_eq!(
+            reason_codes("A, B,,C"),
+            ["A".to_string(), "B".into(), "C".into()]
+        );
     }
 
     #[test]

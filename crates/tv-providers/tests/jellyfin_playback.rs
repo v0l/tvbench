@@ -355,3 +355,46 @@ fn a_truehd_default_asks_the_server_for_the_playable_audio_track() {
     assert_eq!(status, 200);
     assert!(!body.is_empty());
 }
+
+#[test]
+fn the_recorded_sessions_shape_gives_a_transcode_report_with_the_reason() {
+    let raw = include_str!("fixtures/jellyfin_sessions_transcode.json");
+    let v: serde_json::Value = serde_json::from_str(raw).unwrap();
+    let report =
+        Jellyfin::report_from_sessions(&v["Sessions"], "x", "93e43585-f0a2-aee5-c3fc-d27371d47313");
+    assert_eq!(report.method, Some(PlayMethod::Transcode));
+    assert_eq!(report.video_direct, Some(true));
+    assert_eq!(report.audio_direct, Some(true));
+    assert_eq!(report.container.as_deref(), Some("ts"));
+    assert_eq!(report.bitrate, Some(1_058_800));
+    assert_eq!(report.reasons, ["ContainerNotSupported"]);
+    assert_eq!(report.hardware, None);
+    let other = Jellyfin::report_from_sessions(&v["Sessions"], "another-box", "93e4");
+    assert_eq!(other, PlayReport::unknown());
+}
+
+#[test]
+fn a_live_transcode_session_reports_its_method_and_reasons() {
+    let Some((j, _)) = server("tvbench-test-report") else {
+        return;
+    };
+    let id = movie(&j);
+    let q = Provider::quality(&j).unwrap();
+    let ctx = Ctx::default();
+    let (stream, info) = pollster::block_on(q.stream_with(&ctx, &id, "4", 0)).unwrap();
+    assert_eq!(get_bytes(&stream.url).0, 200);
+    let s = Provider::play_session(&j).unwrap();
+    let state = SessionState {
+        position_secs: 1.0,
+        paused: false,
+    };
+    pollster::block_on(s.started(&ctx, &id, state)).unwrap();
+    pollster::block_on(s.progressed(&ctx, &id, state)).unwrap();
+    let report = pollster::block_on(Provider::play_report(&j, &ctx, &id)).unwrap();
+    pollster::block_on(s.stopped(&ctx, &id, state)).unwrap();
+    assert_eq!(report.method, Some(info.method));
+    if info.method == PlayMethod::Transcode {
+        assert!(!report.reasons.is_empty());
+    }
+    assert!(report.video_codec.is_some() || info.method == PlayMethod::DirectPlay);
+}
