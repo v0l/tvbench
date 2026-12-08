@@ -42,6 +42,16 @@ impl Row {
     }
 }
 
+const VALUE_CHARS: usize = 20;
+
+fn short_name(name: &str) -> String {
+    if name.chars().count() <= VALUE_CHARS {
+        return name.to_string();
+    }
+    let cut: String = name.chars().take(VALUE_CHARS - 3).collect();
+    format!("{}...", cut.trim_end())
+}
+
 pub struct AudioControl {
     pub settings: AudioSettings,
     outputs: Arc<dyn AudioOutputs>,
@@ -127,7 +137,7 @@ impl AudioControl {
             Row::Mute => if self.settings.mute { "On" } else { "Off" }.to_string(),
             Row::Delay => delay_label(self.settings.delay_ms),
             Row::Receiver => match &self.resolved.eld {
-                Some(e) if !e.monitor_name.is_empty() => e.monitor_name.clone(),
+                Some(e) if !e.monitor_name.is_empty() => short_name(&e.monitor_name),
                 Some(_) => "Connected".to_string(),
                 None => "Not reported".to_string(),
             },
@@ -261,6 +271,14 @@ impl AudioControl {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn long_monitor_names_are_cut_to_fit_the_value_pill() {
+        assert_eq!(super::short_name("LG TV"), "LG TV");
+        let cut = super::short_name("Living room receiver with a long name");
+        assert!(cut.chars().count() <= super::VALUE_CHARS, "{cut}");
+        assert!(cut.ends_with("..."));
+    }
+
     use super::*;
     use tv_core::audio::outputs::{FakeOutputs, Kind};
     use tv_core::audio::settings::ChannelChoice;
