@@ -59,27 +59,30 @@ All modules must be plain `.ko`: the image kmod has no xz support and the kernel
 
 ## Direct display image changes
 
-The launcher can present without a compositor (see the decision record in [hdr.md](hdr.md)). The image tree has these changes, built by no one yet:
+The launcher can present without a compositor (see the decision record in [hdr.md](hdr.md)). Cage stays the default. Direct display is opt in and never changes a boot unless asked.
 
-1. `BR2_PACKAGE_CAGE` is no longer selected or depended on (wlroots only came with cage).
-2. The launcher is built with `--features direct-drm` (`tvbench.mk`).
-3. `tvbench.service` runs `/usr/bin/tvbench` with `TVBENCH_DISPLAY=direct`, `TVBENCH_DIRECT=1` and `LIBSEAT_BACKEND=seatd`, after `seatd.service`, with the `seat`, `video`, `input` and `render` groups.
-4. `LibseatSeat` (`libseat.rs`), `UdevHotplug` over a netlink uevent socket (`uevent.rs`) and `KmsDevice` over the drm crate (`drm_device.rs`) implement `Seat`, `Hotplug` and `DrmDevice`. `present.rs` holds the surface plan and the acquire check. These are not yet called from `window.rs`, so the launcher still opens a winit window until that wiring lands.
-5. `usr/lib/udev/rules.d/71-tvbench-seat.rules` tags the card for the seat and sets render and input groups. `libudev` and xkb data stay in the image.
-6. `scripts/test-boot-units.sh` checks the unit, the feature flag and that cage is gone.
-7. Check on the box: `cat /run/tvbench/hdmi-state`, `modetest -M vc4 -c`, and the TV info screen while `hdr10.mp4` plays.
+1. `tvbench.service` starts `/usr/libexec/tvbench-start`. The script reads `TVBENCH_DISPLAY` (from `/boot/tvbench.env`, which the unit already reads). Unset or `cage` runs `cage -s -- /usr/bin/tvbench` exactly as before. `direct` runs `/usr/bin/tvbench` with the same variable, and the launcher takes the direct path in `direct_run.rs` (seat, udev hotplug, connector commit, wgpu DRM surface, first frame file).
+2. Each direct start adds one to `/data/tvbench/diag/direct-failures`. A first frame resets it to 0. After 2 starts in a row without a first frame, `tvbench-start` runs cage instead and says why in the journal. Delete the counter file to try direct again.
+3. The launcher is built with `--features direct-drm` (`tvbench.mk`), so one image holds both paths. Cage and seatd stay installed.
+4. `libseat.rs`, `uevent.rs`, `drm_device.rs`, `present.rs` and `direct_run.rs` hold the code, tested against fakes and lavapipe.
+5. `usr/lib/udev/rules.d/71-tvbench-seat.rules` tags the card for the seat and sets render and input groups.
+6. `scripts/test-boot-units.sh` runs `tvbench-start` with fake commands: unset and `cage` run cage, `direct` runs direct, the third failed start falls back to cage, a first frame clears the counter.
 
-`libseat.rs` loads `libseat.so.1` at run time (libloading), so the binary builds and starts without it, and `LibseatSeat` opens the DRM fd through seatd and turns the enable and disable callbacks into `SeatEvent`. Tested against a fake function table only. Safe on box checks for the seat, run over ssh with the launcher stopped (`systemctl stop tvbench`):
+What changed without cage on the direct path: the first frame marker `/run/tvbench/first-frame` is written by `FirstFrame::note_presented` after the first frame is presented on the display, so `tvbench-markgood`, `tvbench-timeline` and `tvbench-boot-record` work unchanged. `tvbench-hdmi-link` reads kernel debugfs and needs no compositor, so `/run/tvbench/hdmi-state` keeps working. Input is read from the evdev devices directly, as before.
 
-```
-systemctl status seatd
-ls -l /run/seatd.sock
-id tvbench
-ls -l /usr/lib/libseat.so.1
-seatd-launch -h 2>&1 | head -1
-```
+A blind box is not possible from this path: `direct_run::run` logs `direct display failed at <stage>: <reason>` and exits non zero when the seat, the card, the connector, the acquire check or the surface fails, so `Restart=always`, `OnFailure=tvbench-launcher-failed.service` and the failure counter see it, and `tvbench-start` returns to cage after 2 starts. A build without `direct-drm` exits non zero the same way. If cage is later removed from the image, that fallback goes with it, and recovery is ssh and the A/B slot (the other slot boots the previous image, see [updates.md](updates.md)). Do not remove cage before every check below passes.
 
-Then start the launcher and read `journalctl -u tvbench -b | grep -i seat`: expect no `libseat_open_seat failed`. Not verified on hardware.
+On box checks, in order. All of this is NOT VERIFIED ON HARDWARE.
+
+1. Way back to cage first. On a laptop, mount the FAT boot partition and delete the `TVBENCH_DISPLAY=direct` line from `tvbench.env`. Or over ssh: `sed -i '/^TVBENCH_DISPLAY=/d' /boot/tvbench.env && systemctl restart tvbench`. Then `journalctl -u tvbench -b | grep tvbench-start` must say `display cage`.
+2. Safe seat checks, with the launcher stopped (`systemctl stop tvbench`): `systemctl status seatd`, `ls -l /run/seatd.sock`, `id tvbench`, `ls -l /usr/lib/libseat.so.1`.
+3. Opt in: add `TVBENCH_DISPLAY=direct` to `/boot/tvbench.env`, then `systemctl restart tvbench`. The journal must say `display direct, start 1 of 2`, and `ls /run/tvbench/first-frame` must exist within a minute.
+4. Look at the TV: the home screen must show with no cursor. `cat /data/tvbench/diag/direct-failures` must read 0.
+5. `cat /run/tvbench/hdmi-state` and `modetest -M vc4 -c | grep -A3 -E 'Colorspace|HDR_OUTPUT_METADATA'`: the connector is active at the TV mode.
+6. Play `hdr10.mp4` and read the TV info screen: it must show HDR10. `max bpc` reads 10 in the state file.
+7. Unplug and replug the HDMI cable: the picture must come back within a few seconds.
+8. Switch VT with ctrl alt F2 and back: the picture must resume.
+9. Report each result so it is recorded in `docs/status.md`.
 
 ## Wifi and network
 

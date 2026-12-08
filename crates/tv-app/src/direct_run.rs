@@ -396,6 +396,10 @@ pub fn run() -> anyhow::Result<()> {
     Err(anyhow::anyhow!(line))
 }
 
+pub fn direct_selected(value: Option<&str>) -> bool {
+    value == Some("direct")
+}
+
 pub fn direct_requested() -> bool {
-    std::env::var("TVBENCH_DISPLAY").is_ok_and(|v| v == "direct")
+    direct_selected(std::env::var("TVBENCH_DISPLAY").ok().as_deref())
 }
