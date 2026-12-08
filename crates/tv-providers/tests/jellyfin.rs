@@ -114,9 +114,9 @@ fn wrong_password_is_unauthorised_and_dead_server_is_offline() {
         ProviderError::Unauthorised
     );
     let dead = Jellyfin::new("jf", "x", "http://127.0.0.1:1", "tvbench-test");
-    assert_eq!(dead.login("a", "b").unwrap_err(), ProviderError::Offline);
+    assert_eq!(dead.login("a", "b").unwrap_err(), ProviderError::Refused);
     assert_eq!(
         pollster::block_on(Provider::health(&dead, &Ctx::default())),
-        Err(ProviderError::Offline)
+        Err(ProviderError::Refused)
     );
 }

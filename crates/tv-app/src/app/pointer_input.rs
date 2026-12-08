@@ -515,9 +515,12 @@ impl App {
             }
             return;
         }
+        if let Some(i) = self.menu_hit(x, y) {
+            self.focus_menu_tab(i);
+            return;
+        }
         let (v, env) = self.active();
-        let hit = v.hits().at(x, y);
-        if let Some(Target::Item(r, c)) = hit {
+        if let Some(Target::Item(r, c)) = v.hits().at(x, y) {
             v.focus_at(r, c, env);
             if self.shell.region == Some(crate::nav::Region::Menu) {
                 self.focus_content();

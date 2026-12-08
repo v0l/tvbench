@@ -134,7 +134,7 @@ fn unreachable_directory_reports_offline() {
     let p = Radio::from_directory("radio", "Radio", "http://127.0.0.1:1");
     assert_eq!(
         pollster::block_on(Provider::health(&p, &Ctx::default())),
-        Err(ProviderError::Offline)
+        Err(ProviderError::Refused)
     );
 }
 

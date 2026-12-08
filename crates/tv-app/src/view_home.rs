@@ -1,10 +1,10 @@
+use glass_bench_render::{Painter, TextAlign, TextStyle};
 use tv_core::apps::AppEntry;
 use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::{MediaId, MediaItem};
 use tv_core::motion::{Tween, curve, time};
 use tv_core::provider::RowRole;
-use glass_bench_render::{Painter, TextAlign, TextStyle};
 
 use crate::app::Env;
 use crate::data::{HomeRow, RowState};
@@ -480,6 +480,9 @@ impl HomeView {
 
     fn select(&mut self, env: &mut Env) -> Outcome {
         let f = self.grid.focus();
+        if f.row == 1 && self.empty {
+            return Outcome::ProvidersChanged;
+        }
         if f.row == 1 {
             return if f.col == 0 {
                 Outcome::Play(self.hero.id.clone())
@@ -584,7 +587,12 @@ impl HomeView {
             return;
         }
         if self.empty {
-            let (title, hint) = if self.problems.is_empty() {
+            let (title, hint) = if let tv_core::network::NetworkStatus::Down(why) = env.network {
+                (
+                    "No network.".to_string(),
+                    format!("{}. Waiting for it.", why.detail()),
+                )
+            } else if self.problems.is_empty() {
                 (
                     "No sources yet.".to_string(),
                     "Open Settings to add a source such as a Jellyfin server or a folder."

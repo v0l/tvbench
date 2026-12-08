@@ -12,6 +12,9 @@ workspace = true
 name = "tvbench"
 path = "src/main.rs"
 
+[features]
+direct-drm = ["wgpu/drm"]
+
 [dependencies]
 tv-core = { path = "../tv-core" }
 tv-providers = { path = "../tv-providers" }
@@ -39,6 +42,9 @@ arboard = { version = "3.7.0", default-features = false, features = ["wayland-da
 gstreamer = "0.24"
 gstreamer-app = "0.24"
 gstreamer-video = "0.24"
+libloading = "0.8"
+drm = "0.15"
+libc = "0.2"
 
 [dev-dependencies]
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

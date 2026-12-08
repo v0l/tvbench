@@ -18,6 +18,7 @@ pub struct Shell {
     pub hits: Hits,
     pub memos: HashMap<Destination, Memo>,
     pub pending: Option<Memo>,
+    pub banner: Option<tv_core::geom::Rect>,
 }
 
 impl Shell {
@@ -77,6 +78,10 @@ impl App {
             x: x * lay.scale,
             y: y * lay.scale,
         })
+    }
+
+    pub fn banner_rect(&self) -> Option<tv_core::geom::Rect> {
+        self.shell.banner
     }
 
     pub fn menu_rect(&self) -> Option<tv_core::geom::Rect> {
@@ -220,8 +225,32 @@ impl App {
 
     pub(super) fn paint_menu(&mut self, st: &mut Stage, p: &mut glass_bench_render::Painter) {
         self.shell.hits.begin();
+        self.shell.banner = None;
         let rects = ui::nav(st, p, &self.shell.anim, Some(0), self.destination().index());
         self.shell.hits.tabs(&rects);
+        self.paint_network_banner(st, p);
+    }
+
+    fn paint_network_banner(&mut self, st: &mut Stage, p: &mut glass_bench_render::Painter) {
+        let tv_core::network::NetworkStatus::Down(why) = self.env.network else {
+            return;
+        };
+        if matches!(&self.screen, Page::Home(h) if h.empty) {
+            return;
+        }
+        let lay = self.env.layout;
+        let text = format!("No network. Waiting for it. {}", why.detail());
+        let style = glass_bench_render::TextStyle::new(26.0, 600, ui::txt(0.95));
+        let w = (st.r.measure_text(&text, &style).width + 56.0).min(lay.w - 192.0);
+        let rect = tv_core::geom::Rect::new(96.0, 142.0, w, 44.0);
+        self.shell.banner = Some(rect);
+        ui::glass(p, rect, 22.0, 0.35);
+        p.text(
+            rect.x + 28.0,
+            rect.y + 7.0,
+            &text,
+            style.width(w - 40.0).lines(1),
+        );
     }
 
     pub(super) fn menu_hit(&self, x: f32, y: f32) -> Option<usize> {

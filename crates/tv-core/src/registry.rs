@@ -297,6 +297,20 @@ impl Registry {
             .unwrap_or_else(|| provider_id.to_string())
     }
 
+    pub fn host_of_badge(&self, badge: &str) -> Option<String> {
+        self.instances
+            .iter()
+            .find(|(e, _)| self.badge(&e.id) == badge)
+            .and_then(|(e, _)| e.url.as_deref().map(crate::network::host_of))
+    }
+
+    pub fn host_of_id(&self, id: &str) -> Option<String> {
+        self.instances
+            .iter()
+            .find(|(e, _)| e.id == id)
+            .and_then(|(e, _)| e.url.as_deref().map(crate::network::host_of))
+    }
+
     pub async fn diagnose(&self, ctx: &Ctx) -> Vec<(String, ProviderError)> {
         let mut out = Vec::new();
         for (entry, p) in &self.instances {
