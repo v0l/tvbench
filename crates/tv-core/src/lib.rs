@@ -1,6 +1,7 @@
 pub use glass_bench_core::{focus, geom, idle, input, motion, text_field};
 
 pub mod apps;
+pub mod audio;
 pub mod badges;
 pub mod cec;
 pub mod cec_monitor;
