@@ -697,7 +697,6 @@ pub fn corner_pills(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rec
     let h = (rect.h * 0.11).clamp(26.0, 36.0);
     let size = (h * 0.55).round();
     let tile = badges.tile();
-    let chip = tag_for(item).is_some();
     let room = rect.w - 28.0;
     let mut widths = Vec::new();
     let mut used = 0.0;
@@ -710,7 +709,12 @@ pub fn corner_pills(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rec
         used = need;
         widths.push(w);
     }
-    let top = rect.y + 14.0 + if chip { 40.0 + 8.0 } else { 0.0 };
+    let lift = if item.progress().is_some() {
+        44.0
+    } else {
+        20.0
+    };
+    let top = rect.bottom() - lift - h;
     let mut x = rect.x + 14.0;
     for (i, w) in widths.iter().enumerate() {
         let b = tile[i];
