@@ -16,6 +16,7 @@ pub mod images;
 pub mod jobs;
 pub mod launch_app;
 pub mod layout;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod lumina_player;
 pub mod osk;
 pub mod overlay;

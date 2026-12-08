@@ -134,6 +134,7 @@ impl Shell {
         if let Some(hz) = link_hz.or(monitor_hz) {
             self.app.set_refresh_hz(hz);
         }
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         self.app.use_lumina(gpu, &mut stage);
         self.live = Some(Live {
             surface,

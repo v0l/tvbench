@@ -951,6 +951,7 @@ impl App {
                 .is_some_and(|s| !matches!(s.phase, Phase::Starting | Phase::Failed(_)))
     }
 
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     pub fn use_lumina(&mut self, gpu: std::sync::Arc<tv_render::Gpu>, st: &mut Stage) {
         let player = crate::lumina_player::LuminaPlayer::new(gpu, tv_render::SCENE_FORMAT);
         st.r.set_video(Some(std::sync::Arc::new(player.layer())));

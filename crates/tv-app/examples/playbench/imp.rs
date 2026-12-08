@@ -184,7 +184,7 @@ fn run(gpu: &Arc<Gpu>, clip: &Clip, measure_secs: f64) -> String {
     )
 }
 
-fn main() {
+pub fn main() {
     if let Ok(filter) = std::env::var("PLAYBENCH_LOG") {
         tracing_subscriber::fmt()
             .with_env_filter(filter)
