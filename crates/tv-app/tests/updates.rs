@@ -10,7 +10,7 @@ use tv_app::scenes::{SIZES, enter, rect_violations, rows_from, scenes, violation
 use tv_app::stage::Stage;
 use tv_app::updates::{FirstFrame, Status, UpdateCheck, check, evaluate, url_from_config};
 use tv_core::geom::Rect;
-use tv_render::Gpu;
+use glass_bench_render::Gpu;
 
 struct Fake {
     url: String,

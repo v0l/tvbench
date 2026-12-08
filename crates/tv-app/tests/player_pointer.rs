@@ -6,7 +6,7 @@ use tv_app::scenes::{PlayerState, enter_player};
 use tv_app::stage::Stage;
 use tv_core::geom::Rect;
 use tv_core::input::{Button, Event, Point, TouchPhase};
-use tv_render::Gpu;
+use glass_bench_render::Gpu;
 
 const W: f32 = 1920.0;
 const H: f32 = 1080.0;

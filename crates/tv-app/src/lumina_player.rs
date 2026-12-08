@@ -5,13 +5,23 @@ use lumina_video_core::gpu_video::{ColorParams, Placement, VideoRenderer, VideoT
 use lumina_video_core::media_info::{AspectMode, MediaInfo, SubtitleKind};
 use lumina_video_core::player::CorePlayer;
 use lumina_video_core::video::{PixelFormat, VideoState};
-use tv_render::Gpu;
-use tv_render::dovi::{DoviMapper, DoviParams};
-use tv_render::tonemap::{ToneMapper, ToneParams};
+use glass_bench_render::Gpu;
+use glass_bench_render::dovi::{DoviMapper, DoviParams};
+use glass_bench_render::tonemap::{ToneMapper, ToneParams};
 
 use crate::player::{
     Aspect, ChapterMark, PipelineReading, Player, PlayerEvent, QualityVariant, Track,
 };
+
+fn tone_params(colour: &tv_core::colour::ColourInfo) -> Option<ToneParams> {
+    ToneParams::from_metadata(
+        colour.output_transfer()?,
+        colour
+            .mastering
+            .map(|m| (m.max_nits as f64, m.min_nits as f64)),
+        colour.light.map(|l| l.max_content_nits as f64),
+    )
+}
 
 #[derive(Clone, Copy, Default, Debug)]
 pub struct PullStats {
@@ -49,7 +59,7 @@ struct Shared {
     tone_mapper: ToneMapper,
     tone: Option<ToneParams>,
     colour: Option<tv_core::colour::ColourInfo>,
-    hdr_mapper: tv_render::tonemap::HdrVideoMapper,
+    hdr_mapper: glass_bench_render::tonemap::HdrVideoMapper,
     dovi_mapper: DoviMapper,
     dovi: Option<DoviParams>,
     generation: u64,
@@ -74,7 +84,7 @@ pub struct LuminaLayer {
     shared: Arc<Mutex<Shared>>,
 }
 
-impl tv_render::VideoLayer for LuminaLayer {
+impl glass_bench_render::VideoLayer for LuminaLayer {
     fn draw_hdr(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
@@ -239,7 +249,7 @@ impl LuminaPlayer {
         let renderer = VideoRenderer::new(&gpu.device, target_format)
             .expect("the scene format is not sRGB, so the video renderer accepts it");
         let tone_mapper = ToneMapper::new(&gpu.device, target_format);
-        let hdr_mapper = tv_render::tonemap::HdrVideoMapper::new(&gpu.device);
+        let hdr_mapper = glass_bench_render::tonemap::HdrVideoMapper::new(&gpu.device);
         let dovi_mapper = DoviMapper::new(&gpu.device, target_format);
         LuminaPlayer {
             gpu,
@@ -313,7 +323,7 @@ impl LuminaPlayer {
     }
 
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, width: f32, height: f32) {
-        tv_render::VideoLayer::draw(&self.layer(), pass, width, height);
+        glass_bench_render::VideoLayer::draw(&self.layer(), pass, width, height);
     }
 
     pub fn last_frame_pts(&self) -> f64 {
@@ -406,7 +416,7 @@ impl LuminaPlayer {
                 };
                 let mut s = shared.lock().unwrap();
                 if s.generation == generation {
-                    s.tone = ToneParams::from_colour(&colour);
+                    s.tone = tone_params(&colour);
                     s.colour = Some(colour);
                 }
             });
@@ -518,7 +528,7 @@ impl Player for LuminaPlayer {
     fn set_colour(&mut self, colour: Option<tv_core::colour::ColourInfo>) {
         self.colour_declared = colour.is_some();
         let mut s = self.shared.lock().unwrap();
-        s.tone = colour.as_ref().and_then(ToneParams::from_colour);
+        s.tone = colour.as_ref().and_then(tone_params);
         s.colour = colour;
     }
 

@@ -11,7 +11,7 @@ use tv_core::geom::Rect;
 use tv_core::input::{Event, KeyName, Mods};
 use tv_core::media::MediaId;
 use tv_core::playback::{PlayMethod, PlayReport, StreamInfo};
-use tv_render::Gpu;
+use glass_bench_render::Gpu;
 
 const SIZES: [(f32, f32); 9] = [
     (1280.0, 720.0),

@@ -9,8 +9,8 @@ use tv_app::stage::Stage;
 use tv_core::focus::Key;
 use tv_core::setup::Network;
 use tv_core::setup::fakes::{FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs};
-use tv_render::Quality;
-use tv_render::image_out::write_png;
+use glass_bench_render::Quality;
+use glass_bench_render::image_out::write_png;
 
 struct Rec {
     st: Stage,

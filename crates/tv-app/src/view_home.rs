@@ -4,7 +4,7 @@ use tv_core::geom::Rect;
 use tv_core::media::{MediaId, MediaItem};
 use tv_core::motion::{Tween, curve, time};
 use tv_core::provider::RowRole;
-use tv_render::{Painter, TextAlign, TextStyle};
+use glass_bench_render::{Painter, TextAlign, TextStyle};
 
 use crate::app::Env;
 use crate::data::{HomeRow, RowState};

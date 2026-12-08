@@ -2,7 +2,7 @@ use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::MediaItem;
 use tv_core::motion::{Tween, curve, time};
-use tv_render::{Painter, TextStyle};
+use glass_bench_render::{Painter, TextStyle};
 
 use crate::app::Env;
 use crate::data::Data;

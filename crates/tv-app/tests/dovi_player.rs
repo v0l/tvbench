@@ -12,8 +12,8 @@ use tv_app::lumina_player::LuminaPlayer;
 use tv_app::player::{Player, PlayerEvent};
 use tv_core::colour::{ColourInfo, VideoRange};
 use tv_core::dovi::DoviInfo;
-use tv_render::dovi::{DoviParams, dovi_sdr_pixel};
-use tv_render::{Gpu, SCENE_FORMAT};
+use glass_bench_render::dovi::{DoviParams, dovi_sdr_pixel};
+use glass_bench_render::{Gpu, SCENE_FORMAT};
 
 fn lavapipe_gpu() -> Option<std::sync::Arc<Gpu>> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {

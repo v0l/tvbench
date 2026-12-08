@@ -3,7 +3,7 @@ use std::sync::Arc;
 use tv_app::app::App;
 use tv_app::stage::Stage;
 use tv_core::input::{Button, Device, Event, Ime, KeyName, Mods, Point, TouchPhase};
-use tv_render::Gpu;
+use glass_bench_render::Gpu;
 
 fn app() -> App {
     let mut a = App::new();

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use tv_app::app::App;
 use tv_app::stage::Stage;
 use tv_core::focus::Key;
-use tv_render::Gpu;
+use glass_bench_render::Gpu;
 
 type TextBox = (String, f32, f32, f32, f32);
 

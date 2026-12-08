@@ -1,0 +1,36 @@
+[package]
+name = "glass_bench_render"
+description = "Instanced wgpu renderer for glass UIs: rounded rects, rings, glow, shadows, images, text and frosted blur"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version = "1.85"
+repository = "https://github.com/v0l/glass_bench"
+keywords = ["wgpu", "ui", "renderer", "blur", "tv"]
+categories = ["gui", "rendering"]
+
+[lints]
+workspace = true
+
+[features]
+bundled-fonts = ["dep:glass_bench_fonts"]
+hdr = []
+dolby_vision = ["hdr", "dep:dolby_vision"]
+kit = ["dep:png"]
+
+[dependencies]
+glass_bench_core = { path = "../core" }
+glass_bench_fonts = { path = "../fonts", optional = true }
+wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12"] }
+glyphon = "0.12"
+bytemuck = { version = "1", features = ["derive"] }
+png = { version = "0.18", optional = true }
+pollster = "0.4"
+anyhow = "1"
+log = "0.4"
+dolby_vision = { version = "3.4.0", default-features = false, optional = true }
+
+[dev-dependencies]
+glass_bench_render = { path = ".", features = ["bundled-fonts", "hdr", "dolby_vision", "kit"] }
+dolby_vision = { version = "3.4.0", default-features = false }

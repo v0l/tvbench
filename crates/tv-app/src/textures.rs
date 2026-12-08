@@ -4,7 +4,7 @@ use std::sync::Arc;
 use tv_core::geom::Color;
 use tv_core::media::{ImageKind, MediaItem};
 use tv_core::motion::{Ease, Tween};
-use tv_render::{Renderer, TextureId};
+use glass_bench_render::{Renderer, TextureId};
 
 use crate::art::{self, Style};
 use crate::images::{DiskCache, Fetcher, ImagePipeline, ImageSource};

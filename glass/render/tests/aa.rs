@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use tv_render::aa::{CLASSES, ClassError, measure, render_frame};
-use tv_render::image_out::diff;
-use tv_render::{Color, Gpu, Painter, Rect, Renderer, TextStyle};
+use glass_bench_render::aa::{CLASSES, ClassError, measure, render_frame};
+use glass_bench_render::image_out::diff;
+use glass_bench_render::{Color, Gpu, Painter, Rect, Renderer, TextStyle};
 
 fn renderer(gpu: &Arc<Gpu>, mipmaps: bool, msaa: u32) -> Renderer {
     let mut r = Renderer::new(gpu.clone()).unwrap();
@@ -65,7 +65,7 @@ fn text_stems_are_not_hinted_to_whole_pixels() {
     let mut r = renderer(&gpu, true, 1);
     for (k, size) in [(1.0, 28.0), (1.5, 28.0), (2.0, 20.0)] {
         let e =
-            tv_render::aa::text_error_aligned(&mut r, k, size, "Connect to network to", 0.0, 0.0);
+            glass_bench_render::aa::text_error_aligned(&mut r, k, size, "Connect to network to", 0.0, 0.0);
         eprintln!(
             "scale {k} size {size}: aligned edge {:.2} region {:.2}",
             e.aligned_edge_mae, e.aligned_region_mae
@@ -85,7 +85,7 @@ fn text_stems_are_not_hinted_to_whole_pixels() {
 
 #[test]
 fn edge_anti_aliasing_does_not_depend_on_the_quality_level() {
-    use tv_render::Quality;
+    use glass_bench_render::Quality;
     let samples = Quality::High.msaa_samples();
     assert_eq!(Quality::Medium.msaa_samples(), samples);
     assert_eq!(Quality::Low.msaa_samples(), samples);
@@ -106,7 +106,7 @@ fn edge_anti_aliasing_does_not_depend_on_the_quality_level() {
             assert!(e <= max, "{q:?} {name} edge error {e:.2} above {max}");
         }
         let t =
-            tv_render::aa::text_error_aligned(&mut r, 1.0, 28.0, "Connect to network", 0.0, 0.0);
+            glass_bench_render::aa::text_error_aligned(&mut r, 1.0, 28.0, "Connect to network", 0.0, 0.0);
         eprintln!("{q:?} text aligned edge {:.2}", t.aligned_edge_mae);
         assert!(t.aligned_edge_mae < TEXT_ALIGNED_EDGE_MAE_MAX);
     }

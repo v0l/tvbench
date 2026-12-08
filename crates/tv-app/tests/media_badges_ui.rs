@@ -6,8 +6,8 @@ use tv_app::scenes::{SIZES, violations};
 use tv_app::stage::Stage;
 use tv_app::ui;
 use tv_core::media::MediaId;
-use tv_render::Gpu;
-use tv_render::image_out::write_png;
+use glass_bench_render::Gpu;
+use glass_bench_render::image_out::write_png;
 
 type Boxes = Vec<(String, f32, f32, f32, f32)>;
 

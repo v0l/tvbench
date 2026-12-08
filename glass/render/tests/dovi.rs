@@ -2,7 +2,7 @@ use dolby_vision::rpu::dovi_rpu::DoviRpu;
 use dolby_vision::rpu::extension_metadata::blocks::ExtMetadataBlockLevel5;
 use dolby_vision::rpu::generate::{GenerateConfig, GenerateProfile, VideoShot};
 use dolby_vision::rpu::vdr_dm_data::CmVersion;
-use tv_render::dovi::*;
+use glass_bench_render::dovi::*;
 
 fn generated(profile: GenerateProfile) -> DoviRpu {
     let cfg = GenerateConfig {
@@ -106,7 +106,7 @@ fn forward_ipt(p: &DoviParams, rgb_nits: [f64; 3]) -> [f64; 3] {
         [0, 1, 2].map(|i| m[i][0] * v[0] + m[i][1] * v[1] + m[i][2] * v[2])
     };
     let lms = mul(&inv(&p.lms_to_rgb), rgb_nits);
-    let nl = lms.map(|c| tv_render::tonemap::pq_inverse_eotf::<f64>(c / 10000.0));
+    let nl = lms.map(|c| glass_bench_render::tonemap::pq_inverse_eotf::<f64>(c / 10000.0));
     let v = mul(&inv(&p.nonlinear), nl);
     [0, 1, 2].map(|i| v[i] + p.offset[i])
 }

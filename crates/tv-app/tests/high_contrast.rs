@@ -5,7 +5,7 @@ use tv_app::stage::Stage;
 use tv_app::ui;
 use tv_core::focus::Key;
 use tv_core::geom::Color;
-use tv_render::{Gpu, Quality};
+use glass_bench_render::{Gpu, Quality};
 
 fn lin(c: f32) -> f32 {
     if c <= 0.03928 {

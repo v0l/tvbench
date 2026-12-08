@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use tv_render::showcase::showcase;
-use tv_render::{Gpu, Renderer};
+use glass_bench_render::showcase::showcase;
+use glass_bench_render::{Gpu, Renderer};
 
 fn fnv(bytes: &[u8]) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;

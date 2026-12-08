@@ -9,8 +9,8 @@ use tv_app::player::{ChapterMark, PlayerEvent, Track};
 use tv_app::scenes::find;
 use tv_app::stage::Stage;
 use tv_core::focus::Key;
-use tv_render::image_out::write_png;
-use tv_render::{Gpu, Quality};
+use glass_bench_render::image_out::write_png;
+use glass_bench_render::{Gpu, Quality};
 
 const DURATION: f64 = 7080.0;
 
@@ -97,7 +97,7 @@ fn shot(st: &mut Stage, app: &mut App, out: &Path, name: &str) -> Result<()> {
     write_png(&out.join(format!("{name}.png")), fw, fh, &rgba)
 }
 
-fn player(st: &mut Stage, bg: (tv_render::TextureId, (u32, u32))) -> Result<App> {
+fn player(st: &mut Stage, bg: (glass_bench_render::TextureId, (u32, u32))) -> Result<App> {
     let mut app = App::new();
     app.wait_loaded();
     let id = find(&app, "Evening Orchestra").ok_or_else(|| anyhow::anyhow!("no movie"))?;

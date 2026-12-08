@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use tv_app::app::App;
 use tv_app::stage::Stage;
-use tv_render::{Gpu, Quality};
+use glass_bench_render::{Gpu, Quality};
 
 fn luma(rgba: &[u8]) -> f64 {
     let mut s = 0.0;

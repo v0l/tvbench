@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use tv_app::app::App;
 use tv_app::images::{DiskCache, Fetcher, ImageSource};
 use tv_app::stage::Stage;
-use tv_render::Gpu;
+use glass_bench_render::Gpu;
 
 struct SlowPng(u64);
 

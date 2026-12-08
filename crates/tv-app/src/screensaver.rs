@@ -1,7 +1,7 @@
 use tv_core::geom::Rect;
 use tv_core::media::MediaItem;
 use tv_core::motion::Tween;
-use tv_render::{Painter, TextAlign, TextStyle};
+use glass_bench_render::{Painter, TextAlign, TextStyle};
 
 use crate::layout::Layout;
 use crate::stage::Stage;

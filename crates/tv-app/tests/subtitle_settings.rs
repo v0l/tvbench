@@ -5,7 +5,7 @@ use tv_app::overlay_view::{Subtitle, plate_rect};
 use tv_app::stage::Stage;
 use tv_app::subtitle_prefs::{ROWS, Row, SubtitlePrefs};
 use tv_core::focus::Key;
-use tv_render::Gpu;
+use glass_bench_render::Gpu;
 
 type Boxes = Vec<(String, f32, f32, f32, f32)>;
 

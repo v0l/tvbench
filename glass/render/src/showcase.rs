@@ -1,6 +1,6 @@
 use crate::{Color, Painter, Rect, Renderer, TextAlign, TextStyle};
 
-fn tv_core_placeholder() -> (Color, Color) {
+fn placeholder_pair() -> (Color, Color) {
     (Color::hex(0x2c3a52), Color::hex(0x4a3a62))
 }
 
@@ -84,7 +84,7 @@ pub fn showcase(r: &mut Renderer, w: f32, h: f32) -> Painter {
         0.5,
         Color::new(1.0, 1.0, 1.0, 0.5),
     );
-    let (pa, pb) = tv_core_placeholder();
+    let (pa, pb) = placeholder_pair();
     p.gradient(Rect::new(1240.0, 160.0, 240.0, 360.0), 20.0, pa, pb, 160.0);
     p.text(
         1240.0,

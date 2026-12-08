@@ -2,7 +2,7 @@ use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::{MediaItem, MediaKind};
 use tv_core::motion::{Tween, curve, spring_cfg, time};
-use tv_render::{Painter, TextStyle};
+use glass_bench_render::{Painter, TextStyle};
 
 use crate::app::Env;
 use crate::data::Data;
@@ -393,7 +393,7 @@ impl LibraryView {
             &count,
             TextStyle::new(28.0, 500, crate::ui::txt(0.6))
                 .width(300.0)
-                .align(tv_render::TextAlign::Right),
+                .align(glass_bench_render::TextAlign::Right),
         );
 
         if self.loading {

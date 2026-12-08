@@ -3,7 +3,7 @@ use tv_core::geom::Rect;
 use tv_core::input::{Command, Context, Device, Event, Point};
 use tv_core::setup::machine::Event as SetupEvent;
 use tv_core::text_field::{Edit, TextField};
-use tv_render::{Painter, TextStyle};
+use glass_bench_render::{Painter, TextStyle};
 
 use super::{App, Screen};
 use crate::layout::Layout;

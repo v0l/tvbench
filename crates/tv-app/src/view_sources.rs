@@ -9,7 +9,7 @@ use tv_core::sources::editor::{
     Editor, Effect, Event, Mode, Outcome, Reply, Stage, TestState, run_effect,
 };
 use tv_core::sources::{Book, ConfigSpec};
-use tv_render::{Painter, TextAlign, TextStyle};
+use glass_bench_render::{Painter, TextAlign, TextStyle};
 
 use crate::app::Env;
 use crate::osk;

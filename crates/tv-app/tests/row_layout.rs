@@ -3,7 +3,7 @@ use std::sync::Arc;
 use tv_app::app::App;
 use tv_app::stage::Stage;
 use tv_core::focus::Key;
-use tv_render::Gpu;
+use glass_bench_render::Gpu;
 
 fn overlaps(a: &(String, f32, f32, f32, f32), b: &(String, f32, f32, f32, f32)) -> bool {
     let x = a.1 < b.1 + b.3 && b.1 < a.1 + a.3;

@@ -2,8 +2,8 @@ use dolby_vision::rpu::dovi_rpu::DoviRpu;
 use dolby_vision::rpu::extension_metadata::blocks::ExtMetadataBlockLevel5;
 use dolby_vision::rpu::generate::{GenerateConfig, GenerateProfile, VideoShot};
 use dolby_vision::rpu::vdr_dm_data::CmVersion;
-use tv_render::dovi::*;
-use tv_render::tonemap::{quantise, srgb_oetf};
+use glass_bench_render::dovi::*;
+use glass_bench_render::tonemap::{quantise, srgb_oetf};
 use wgpu::util::DeviceExt;
 
 const W: u32 = 320;
@@ -88,7 +88,7 @@ fn interior(x: u32) -> bool {
 }
 
 fn upload(
-    g: &tv_render::Gpu,
+    g: &glass_bench_render::Gpu,
     w: u32,
     h: u32,
     format: wgpu::TextureFormat,
@@ -115,7 +115,7 @@ fn upload(
     )
 }
 
-fn render_sdr(g: &tv_render::Gpu, f: &Frame, p: &DoviParams) -> Vec<u8> {
+fn render_sdr(g: &glass_bench_render::Gpu, f: &Frame, p: &DoviParams) -> Vec<u8> {
     let luma = upload(g, W, H, wgpu::TextureFormat::R8Unorm, &f.y);
     let chroma = upload(g, W / 2, H / 2, wgpu::TextureFormat::Rg8Unorm, &f.uv);
     let target = g.device.create_texture(&wgpu::TextureDescriptor {
@@ -238,7 +238,7 @@ fn expected_bar(p: &DoviParams, bar: usize) -> [f64; 3] {
 fn profile_5_gpu_matches_the_cpu_reference_and_shows_the_intended_colours() {
     let p = profile5();
     let f = frame(&p);
-    let g = tv_render::Gpu::headless().unwrap();
+    let g = glass_bench_render::Gpu::headless().unwrap();
     let after = render_sdr(&g, &f, &p);
     let mut worst = 0.0f64;
     for row in 8..H - 8 {
@@ -294,12 +294,12 @@ fn profile_5_gpu_matches_the_cpu_reference_and_shows_the_intended_colours() {
     }
     let stills = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../docs/media/dolby-vision-p5-before-after.png");
-    if std::env::var("TVBENCH_BLESS").is_ok() || !stills.exists() {
-        tv_render::image_out::write_png(&stills, W * 2, H, &both).unwrap();
+    if std::env::var("GLASS_BENCH_BLESS").is_ok() || !stills.exists() {
+        glass_bench_render::image_out::write_png(&stills, W * 2, H, &both).unwrap();
     }
-    let (gw, gh, want) = tv_render::image_out::read_png(&stills).unwrap();
+    let (gw, gh, want) = glass_bench_render::image_out::read_png(&stills).unwrap();
     assert_eq!((gw, gh), (W * 2, H));
-    let d = tv_render::image_out::diff(&both, &want, 1);
+    let d = glass_bench_render::image_out::diff(&both, &want, 1);
     assert!(d.bad_fraction <= 0.0005, "{d:?}");
 }
 

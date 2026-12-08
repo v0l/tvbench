@@ -1,15 +1,15 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use tv_render::aa::{aa_scene, crop_zoom, measure, reference_frame, render_frame};
-use tv_render::image_out::write_png;
-use tv_render::{Gpu, Renderer};
+use glass_bench_render::aa::{aa_scene, crop_zoom, measure, reference_frame, render_frame};
+use glass_bench_render::image_out::write_png;
+use glass_bench_render::{Gpu, Renderer};
 
 struct Config {
     name: &'static str,
     mipmaps: bool,
     msaa: u32,
-    quality: Option<tv_render::Quality>,
+    quality: Option<glass_bench_render::Quality>,
 }
 
 const CONFIGS: [Config; 5] = [
@@ -35,13 +35,13 @@ const CONFIGS: [Config; 5] = [
         name: "quality medium",
         mipmaps: true,
         msaa: 0,
-        quality: Some(tv_render::Quality::Medium),
+        quality: Some(glass_bench_render::Quality::Medium),
     },
     Config {
         name: "quality low",
         mipmaps: true,
         msaa: 0,
-        quality: Some(tv_render::Quality::Low),
+        quality: Some(glass_bench_render::Quality::Low),
     },
 ];
 
@@ -53,7 +53,7 @@ fn main() {
     let gpu = Arc::new(Gpu::headless().unwrap());
     eprintln!("adapter: {}", gpu.adapter_name());
     println!("size {w}x{h}, reference {}x{} box filtered", w * 4, h * 4);
-    let mut table: Vec<(String, Vec<tv_render::aa::ClassError>)> = Vec::new();
+    let mut table: Vec<(String, Vec<glass_bench_render::aa::ClassError>)> = Vec::new();
     for c in &CONFIGS {
         let mut r = Renderer::new(gpu.clone()).unwrap();
         r.mipmaps = c.mipmaps;
@@ -135,7 +135,7 @@ fn main() {
         print!("---|");
     }
     println!("---|");
-    for (i, class) in tv_render::aa::CLASSES.iter().enumerate() {
+    for (i, class) in glass_bench_render::aa::CLASSES.iter().enumerate() {
         print!("| {class} |");
         for (_, rows) in &table {
             print!(" {:.2} / {:.2} |", rows[i].edge_mae, rows[i].region_mae);

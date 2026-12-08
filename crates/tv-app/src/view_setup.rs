@@ -4,7 +4,7 @@ use tv_core::motion::{Spring, Tween, curve, spring_cfg, time};
 use tv_core::setup::keyboard::{ACTION_W, KEY_GAP, KEY_W};
 use tv_core::setup::machine::{Event, Screen, Setup};
 use tv_core::setup::{Keyboard, Runner};
-use tv_render::{Painter, TextAlign, TextStyle};
+use glass_bench_render::{Painter, TextAlign, TextStyle};
 
 use crate::app::Env;
 use crate::layout::Layout;

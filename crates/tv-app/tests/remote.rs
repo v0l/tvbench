@@ -154,7 +154,7 @@ mod socket {
 
     #[test]
     fn pair_with_the_code_on_the_settings_row_and_drive_the_app_over_a_socket() {
-        let mut st = Stage::with_gpu(Arc::new(tv_render::Gpu::headless().unwrap())).unwrap();
+        let mut st = Stage::with_gpu(Arc::new(glass_bench_render::Gpu::headless().unwrap())).unwrap();
         let remote = Remote::start("127.0.0.1:0", None).unwrap();
         let port = remote.port;
         let mut a = App::new();

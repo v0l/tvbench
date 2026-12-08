@@ -8,7 +8,7 @@ use tv_app::ui;
 use tv_core::badges::BadgeKind;
 use tv_core::geom::Color;
 use tv_core::media::MediaId;
-use tv_render::Gpu;
+use glass_bench_render::Gpu;
 
 type Boxes = Vec<(String, f32, f32, f32, f32)>;
 

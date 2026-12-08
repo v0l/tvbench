@@ -2231,6 +2231,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "glass_bench_fonts"
+version = "0.1.0"
+
+[[package]]
+name = "glass_bench_render"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "dolby_vision",
+ "glass_bench_core",
+ "glass_bench_fonts",
+ "glass_bench_render",
+ "glyphon",
+ "log",
+ "png",
+ "pollster 0.4.0",
+ "wgpu",
+]
+
+[[package]]
 name = "glib"
 version = "0.21.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5475,6 +5496,7 @@ dependencies = [
  "async-trait",
  "chrono",
  "dolby_vision",
+ "glass_bench_render",
  "gstreamer",
  "gstreamer-app",
  "gstreamer-video",
@@ -5490,7 +5512,6 @@ dependencies = [
  "tv-core",
  "tv-providers",
  "tv-remote",
- "tv-render",
  "tv-update",
  "ureq",
  "wgpu",
@@ -5529,21 +5550,6 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "tv-render"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "bytemuck",
- "dolby_vision",
- "glyphon",
- "log",
- "png",
- "pollster 0.4.0",
- "tv-core",
- "wgpu",
 ]
 
 [[package]]

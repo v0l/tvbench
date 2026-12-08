@@ -1,4 +1,4 @@
-use tv_render::Quality;
+use crate::Quality;
 
 const LATE_NUM: f64 = 7.0;
 const LATE_DEN: f64 = 5.0;

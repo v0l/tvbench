@@ -3,7 +3,7 @@ use std::sync::Arc;
 use tv_app::app::App;
 use tv_app::stage::Stage;
 use tv_app::view_settings::Pref;
-use tv_render::Gpu;
+use glass_bench_render::Gpu;
 
 fn texts(a: &mut App, st: &mut Stage, pref: Pref) -> Vec<String> {
     a.open_tab(5);

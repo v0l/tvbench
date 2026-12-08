@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use tv_core::colour::Transfer;
-use tv_core::geom::{Color, Rect};
-use tv_render::tonemap::*;
-use tv_render::{Gpu, Painter, Renderer, VideoLayer};
+use glass_bench_core::Transfer;
+use glass_bench_core::geom::{Color, Rect};
+use glass_bench_render::tonemap::*;
+use glass_bench_render::{Gpu, Painter, Renderer, VideoLayer};
 use wgpu::util::DeviceExt;
 
 const W: u32 = 320;
@@ -350,7 +350,7 @@ fn the_hdr_output_still_is_written_next_to_the_sdr_tone_map() {
     }
     let sdr_path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests/golden/hdr10_tonemapped_320x180.png");
-    let (_, _, sdr) = tv_render::image_out::read_png(&sdr_path).unwrap();
+    let (_, _, sdr) = glass_bench_render::image_out::read_png(&sdr_path).unwrap();
     let mut both = Vec::new();
     for row in 0..f.h as usize {
         let s = row * f.w as usize * 4;
@@ -359,8 +359,8 @@ fn the_hdr_output_still_is_written_next_to_the_sdr_tone_map() {
     }
     let out = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../docs/media/hdr10-output-signal.png");
-    if std::env::var("TVBENCH_BLESS").is_ok() || !out.exists() {
-        tv_render::image_out::write_png(&out, f.w * 2, f.h, &both).unwrap();
+    if std::env::var("GLASS_BENCH_BLESS").is_ok() || !out.exists() {
+        glass_bench_render::image_out::write_png(&out, f.w * 2, f.h, &both).unwrap();
     }
     let lit = pq_signal.chunks(4).filter(|c| c[0] > 8).count();
     assert!(lit > pq_signal.len() / 8);

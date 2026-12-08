@@ -1,4 +1,4 @@
-use tv_core::colour::{ColourInfo, Transfer};
+use glass_bench_core::Transfer;
 use wgpu::util::DeviceExt;
 
 pub const SDR_REFERENCE_WHITE_NITS: f64 = 203.0;
@@ -111,19 +111,22 @@ impl ToneParams {
         }
     }
 
-    pub fn from_colour(colour: &ColourInfo) -> Option<ToneParams> {
-        let transfer = colour.output_transfer()?;
+    pub fn from_metadata(
+        transfer: Transfer,
+        mastering_nits: Option<(f64, f64)>,
+        content_peak_nits: Option<f64>,
+    ) -> Option<ToneParams> {
         if transfer == Transfer::Sdr {
             return None;
         }
         let mut p = ToneParams::for_transfer(transfer);
         if transfer == Transfer::Pq {
-            if let Some(m) = &colour.mastering {
-                p.source_peak_nits = m.max_nits as f64;
-                p.source_min_nits = m.min_nits as f64;
+            if let Some((max, min)) = mastering_nits {
+                p.source_peak_nits = max;
+                p.source_min_nits = min;
             }
-            if let Some(l) = &colour.light {
-                p.source_peak_nits = l.max_content_nits as f64;
+            if let Some(peak) = content_peak_nits {
+                p.source_peak_nits = peak;
             }
         }
         Some(p)

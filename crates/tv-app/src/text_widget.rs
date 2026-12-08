@@ -1,6 +1,6 @@
 use tv_core::geom::Rect;
 use tv_core::text_field::TextField;
-use tv_render::{Painter, TextStyle};
+use glass_bench_render::{Painter, TextStyle};
 
 use crate::pointer::FieldGeom;
 use crate::stage::Stage;

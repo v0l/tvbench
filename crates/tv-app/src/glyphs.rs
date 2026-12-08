@@ -1,5 +1,5 @@
 use tv_core::geom::{Color, Rect};
-use tv_render::Painter;
+use glass_bench_render::Painter;
 
 pub fn icon_color(key: &str) -> Color {
     match key {

@@ -1,4 +1,4 @@
-use tv_core::geom::{Color, Rect};
+use glass_bench_core::geom::{Color, Rect};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TextureId(pub u32);

@@ -1,4 +1,4 @@
-use tv_render::Gpu;
+use glass_bench_render::Gpu;
 
 const N: u32 = 1024;
 
@@ -131,7 +131,7 @@ fn the_ten_bit_store_error_stays_below_one_code_for_any_fraction() {
     }
     eprintln!("rgb10a2 store, worst distance from the exact value {worst:.3} codes");
     assert!(
-        worst < tv_render::tonemap::HDR_STORE_ERROR_CODES as f32,
+        worst < glass_bench_render::tonemap::HDR_STORE_ERROR_CODES as f32,
         "{worst}"
     );
 }

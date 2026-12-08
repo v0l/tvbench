@@ -8,23 +8,34 @@ use glyphon::{
 
 use crate::scene::{TextAlign, TextItem, TextStyle};
 
-const INTER_REGULAR: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
-const INTER_MEDIUM: &[u8] = include_bytes!("../../../assets/fonts/Inter-Medium.ttf");
-const INTER_BOLD: &[u8] = include_bytes!("../../../assets/fonts/Inter-Bold.ttf");
+#[derive(Clone, Debug, Default)]
+pub struct FontSet {
+    pub family: String,
+    pub faces: Vec<std::borrow::Cow<'static, [u8]>>,
+}
 
-const FALLBACK_FONTS: [&[u8]; 9] = [
-    include_bytes!("../../../assets/fonts/NotoSansCJK-Subset-Regular.otf"),
-    include_bytes!("../../../assets/fonts/NotoSansArabic-Regular.ttf"),
-    include_bytes!("../../../assets/fonts/NotoSansArabic-Bold.ttf"),
-    include_bytes!("../../../assets/fonts/NotoSansHebrew-Regular.ttf"),
-    include_bytes!("../../../assets/fonts/NotoSansHebrew-Bold.ttf"),
-    include_bytes!("../../../assets/fonts/NotoSansThai-Regular.ttf"),
-    include_bytes!("../../../assets/fonts/NotoSansThai-Bold.ttf"),
-    include_bytes!("../../../assets/fonts/NotoSansDevanagari-Regular.ttf"),
-    include_bytes!("../../../assets/fonts/NotoSansDevanagari-Bold.ttf"),
-];
+impl FontSet {
+    pub fn new(family: &str) -> FontSet {
+        FontSet {
+            family: family.to_string(),
+            faces: Vec::new(),
+        }
+    }
 
-pub const FONT_FAMILY: &str = "Inter";
+    pub fn with_face(mut self, bytes: impl Into<std::borrow::Cow<'static, [u8]>>) -> FontSet {
+        self.faces.push(bytes.into());
+        self
+    }
+
+    #[cfg(feature = "bundled-fonts")]
+    pub fn bundled() -> FontSet {
+        let mut set = FontSet::new(glass_bench_fonts::FAMILY);
+        for f in glass_bench_fonts::all() {
+            set = set.with_face(f);
+        }
+        set
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextMetrics {
@@ -74,20 +85,24 @@ pub struct TextEngine {
 }
 
 impl TextEngine {
+    #[cfg(feature = "bundled-fonts")]
     pub fn new(system_fonts: bool) -> Self {
+        Self::with_fonts(system_fonts, &FontSet::bundled())
+    }
+
+    pub fn with_fonts(system_fonts: bool, fonts: &FontSet) -> Self {
         let mut db = fontdb::Database::new();
         if system_fonts {
             db.load_system_fonts();
         }
-        db.load_font_data(INTER_REGULAR.to_vec());
-        db.load_font_data(INTER_MEDIUM.to_vec());
-        db.load_font_data(INTER_BOLD.to_vec());
-        for f in FALLBACK_FONTS {
+        for f in &fonts.faces {
             db.load_font_data(f.to_vec());
         }
-        db.set_sans_serif_family(FONT_FAMILY);
-        db.set_serif_family(FONT_FAMILY);
-        db.set_monospace_family(FONT_FAMILY);
+        if !fonts.family.is_empty() {
+            db.set_sans_serif_family(fonts.family.as_str());
+            db.set_serif_family(fonts.family.as_str());
+            db.set_monospace_family(fonts.family.as_str());
+        }
         let font_system = FontSystem::new_with_locale_and_db("en-US".to_string(), db);
         Self {
             font_system,
@@ -116,7 +131,7 @@ impl TextEngine {
         buffer.set_wrap(Wrap::None);
         buffer.set_size(style.max_width, None);
         let attrs = Attrs::new()
-            .family(Family::Name(FONT_FAMILY))
+            .family(Family::SansSerif)
             .weight(Weight(style.weight))
             .cache_key_flags(glyphon::cosmic_text::CacheKeyFlags::DISABLE_HINTING);
         let align = match style.align {
@@ -230,7 +245,7 @@ fn natural_width(fs: &mut FontSystem, text: &str, style: &TextStyle) -> f32 {
     b.set_wrap(Wrap::None);
     b.set_size(None, None);
     let attrs = Attrs::new()
-        .family(Family::Name(FONT_FAMILY))
+        .family(Family::SansSerif)
         .weight(Weight(style.weight));
     b.set_text(text, &attrs, Shaping::Advanced, None);
     b.shape_until_scroll(fs, false);
@@ -344,7 +359,7 @@ fn ellipsize(fs: &mut FontSystem, line: &str, style: &TextStyle, max_w: f32) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tv_core::geom::Color;
+    use glass_bench_core::geom::Color;
 
     fn style(width: f32, lines: usize) -> TextStyle {
         TextStyle::new(40.0, 700, Color::WHITE)
@@ -418,7 +433,7 @@ mod tests {
         for (name, text) in samples {
             let mut buffer = Buffer::new(&mut t.font_system, Metrics::new(40.0, 50.0));
             let attrs = Attrs::new()
-                .family(Family::Name(FONT_FAMILY))
+                .family(Family::SansSerif)
                 .weight(Weight(s.weight));
             buffer.set_text(text, &attrs, Shaping::Advanced, None);
             buffer.shape_until_scroll(&mut t.font_system, false);
@@ -442,7 +457,7 @@ mod tests {
     fn latin_still_uses_inter() {
         let mut t = TextEngine::new(false);
         let mut buffer = Buffer::new(&mut t.font_system, Metrics::new(40.0, 50.0));
-        let attrs = Attrs::new().family(Family::Name(FONT_FAMILY));
+        let attrs = Attrs::new().family(Family::SansSerif);
         buffer.set_text("Hello Привет Γειά", &attrs, Shaping::Advanced, None);
         buffer.shape_until_scroll(&mut t.font_system, false);
         let ids: std::collections::HashSet<_> = buffer

@@ -1,6 +1,6 @@
 use dolby_vision::rpu::dovi_rpu::DoviRpu;
 use dolby_vision::rpu::rpu_data_mapping::DoviMappingMethod;
-use tv_core::colour::Transfer;
+use glass_bench_core::Transfer;
 
 use crate::tonemap::{
     HDR_VIDEO_FORMAT, PQ_PEAK_NITS, SDR_REFERENCE_WHITE_NITS, ToneMapper, ToneParams, bt2390_eetf,

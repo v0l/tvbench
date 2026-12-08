@@ -9,7 +9,7 @@ use tv_core::input::{Button, Event, Point};
 use tv_core::registry::{CredentialStore, MemoryCredentials};
 use tv_core::sources::Book;
 use tv_core::sources::editor::{Row, Stage as Flow};
-use tv_render::Gpu;
+use glass_bench_render::Gpu;
 
 fn click(a: &mut App, p: Point) {
     a.input(Event::PointerMoved(p));

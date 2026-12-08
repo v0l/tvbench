@@ -7,8 +7,8 @@ use tv_app::data::{Data, base_registry};
 use tv_app::scenes::{SIZES, enter, scenes, violations};
 use tv_app::stage::Stage;
 use tv_core::registry::{Config, MemoryCredentials};
-use tv_render::image_out::write_png;
-use tv_render::{Gpu, Quality};
+use glass_bench_render::image_out::write_png;
+use glass_bench_render::{Gpu, Quality};
 
 fn env(n: &str) -> Option<String> {
     std::env::var(n).ok().filter(|v| !v.is_empty())
@@ -56,6 +56,7 @@ fn main() -> Result<()> {
                 continue;
             }
             let mut app = jellyfin_app().unwrap_or_else(App::stress);
+            app.wall_clock = Box::new(|| "12:00".to_string());
             app.wait_loaded();
             if let Err(e) = enter(&mut app, &scene) {
                 println!("{w}x{h} {}: SKIP {e}", scene.name);

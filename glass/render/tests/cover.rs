@@ -1,4 +1,4 @@
-use tv_render::{Color, Painter, Rect, TextureId, cover_uv};
+use glass_bench_render::{Color, Painter, Rect, TextureId, cover_uv};
 
 const TEXTURES: [(u32, u32); 6] = [
     (240, 360),

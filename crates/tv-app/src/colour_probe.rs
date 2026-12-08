@@ -16,7 +16,7 @@ pub fn colour_from_structure(s: &gst::StructureRef) -> Option<ColourInfo> {
     )
 }
 
-pub fn probe_rpu(url: &str, timeout: Duration) -> Option<tv_render::dovi::DoviParams> {
+pub fn probe_rpu(url: &str, timeout: Duration) -> Option<glass_bench_render::dovi::DoviParams> {
     gst::init().ok()?;
     let pipeline = gst::Pipeline::new();
     let source = gst::ElementFactory::make("uridecodebin")
@@ -68,9 +68,9 @@ pub fn probe_rpu(url: &str, timeout: Duration) -> Option<tv_render::dovi::DoviPa
         let Ok(map) = buffer.map_readable() else {
             continue;
         };
-        found = tv_render::dovi::find_rpu_nals(map.as_slice())
+        found = glass_bench_render::dovi::find_rpu_nals(map.as_slice())
             .iter()
-            .find_map(|nal| tv_render::dovi::DoviParams::from_nal(nal).ok());
+            .find_map(|nal| glass_bench_render::dovi::DoviParams::from_nal(nal).ok());
     }
     let _ = pipeline.set_state(gst::State::Null);
     found

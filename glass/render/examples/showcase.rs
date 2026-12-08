@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use tv_render::image_out::write_png;
-use tv_render::showcase::showcase;
-use tv_render::{Gpu, Renderer};
+use glass_bench_render::image_out::write_png;
+use glass_bench_render::showcase::showcase;
+use glass_bench_render::{Gpu, Renderer};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();

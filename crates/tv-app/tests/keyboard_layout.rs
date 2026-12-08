@@ -11,7 +11,7 @@ use tv_core::setup::fakes::{FakeBackend, FakeNetwork, fake_connectors, fake_spec
 use tv_core::setup::keyboard::{ACTION_CELLS, ACTION_ROW, COLS, ROWS};
 use tv_core::sources::Book;
 use tv_core::sources::editor::{Row, Stage as EditorStage};
-use tv_render::Gpu;
+use glass_bench_render::Gpu;
 
 const SIZES: [(f32, f32); 8] = [
     (1280.0, 720.0),

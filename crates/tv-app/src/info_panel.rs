@@ -1,5 +1,5 @@
 use tv_core::geom::{Color, Rect};
-use tv_render::{Painter, TextAlign, TextStyle};
+use glass_bench_render::{Painter, TextAlign, TextStyle};
 
 use crate::layout::Layout;
 use crate::overlay_view::Placed;

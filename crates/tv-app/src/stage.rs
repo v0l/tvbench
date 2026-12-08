@@ -3,10 +3,18 @@ use std::sync::Arc;
 use anyhow::Result;
 use tv_core::geom::Color;
 use tv_core::media::{ImageKind, MediaItem};
-use tv_render::{Gpu, Renderer};
+use glass_bench_render::{Gpu, Renderer};
 
 use crate::images::{DiskCache, Fetcher};
 use crate::textures::{Ready, Textures};
+
+fn renderer(gpu: Arc<Gpu>) -> Result<Renderer> {
+    let mut r = Renderer::new(gpu)?;
+    if let Some(q) = glass_bench_render::Quality::from_env_var("TVBENCH_QUALITY") {
+        r.quality = q;
+    }
+    Ok(r)
+}
 
 pub struct Stage {
     pub r: Renderer,
@@ -24,7 +32,7 @@ impl Stage {
 
     pub fn with_gpu(gpu: Arc<Gpu>) -> Result<Stage> {
         Ok(Stage {
-            r: Renderer::new(gpu)?,
+            r: renderer(gpu)?,
             tex: Textures::for_demo(),
             reduced: false,
             clock: 0.0,
@@ -38,7 +46,7 @@ impl Stage {
         cache: DiskCache,
     ) -> Result<Stage> {
         Ok(Stage {
-            r: Renderer::new(gpu)?,
+            r: renderer(gpu)?,
             tex: Textures::new(fetcher, cache),
             reduced: false,
             clock: 0.0,

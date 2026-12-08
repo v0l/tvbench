@@ -10,7 +10,7 @@ use tv_core::geom::Rect;
 use tv_core::input::{Button, Event, Point};
 use tv_core::media::MediaId;
 use tv_core::playback::{Segment, SegmentKind};
-use tv_render::Gpu;
+use glass_bench_render::Gpu;
 
 const DURATION: f64 = 600.0;
 

@@ -1,9 +1,9 @@
-use tv_core::colour::Transfer;
-use tv_render::tonemap::*;
+use glass_bench_core::Transfer;
+use glass_bench_render::tonemap::*;
 use wgpu::util::DeviceExt;
 
-pub fn gpu() -> tv_render::Gpu {
-    tv_render::Gpu::headless().unwrap()
+pub fn gpu() -> glass_bench_render::Gpu {
+    glass_bench_render::Gpu::headless().unwrap()
 }
 
 pub struct Frame {
@@ -93,7 +93,7 @@ impl Frame {
 }
 
 fn upload(
-    g: &tv_render::Gpu,
+    g: &glass_bench_render::Gpu,
     w: u32,
     h: u32,
     format: wgpu::TextureFormat,
@@ -120,7 +120,7 @@ fn upload(
     )
 }
 
-pub fn render_gpu(g: &tv_render::Gpu, f: &Frame, p: &ToneParams) -> Vec<u8> {
+pub fn render_gpu(g: &glass_bench_render::Gpu, f: &Frame, p: &ToneParams) -> Vec<u8> {
     let luma = upload(g, f.w, f.h, wgpu::TextureFormat::R8Unorm, &f.y);
     let chroma = upload(g, f.w / 2, f.h / 2, wgpu::TextureFormat::Rg8Unorm, &f.uv);
     let target = g.device.create_texture(&wgpu::TextureDescriptor {
@@ -438,13 +438,7 @@ fn clip(name: &str) -> Frame {
 fn clip_params(transfer: Transfer) -> ToneParams {
     let mut p = ToneParams::for_transfer(transfer);
     if transfer == Transfer::Pq {
-        let info = tv_core::colour::ColourInfo::from_caps(
-            Some("bt2100-pq"),
-            Some("34000:16000:13250:34500:7500:3000:15635:16450:10000000:1"),
-            Some("1000:400"),
-        )
-        .unwrap();
-        p = ToneParams::from_colour(&info).unwrap();
+        p = ToneParams::from_metadata(Transfer::Pq, Some((1000.0, 0.0001)), Some(1000.0)).unwrap();
     }
     p
 }
@@ -538,8 +532,8 @@ fn tone_mapped_hdr_is_not_washed_out_and_matches_golden() {
     eprintln!("mean luma before {b_mean:.1} after {a_mean:.1}, contrast before {b_sd:.1} after {a_sd:.1}");
     assert!(a_sd > b_sd * 1.5, "tone mapping must restore contrast");
     let path = golden_dir().join("hdr10_tonemapped_320x180.png");
-    if std::env::var("TVBENCH_BLESS").is_ok() || !path.exists() {
-        tv_render::image_out::write_png(&path, f.w, f.h, &after).unwrap();
+    if std::env::var("GLASS_BENCH_BLESS").is_ok() || !path.exists() {
+        glass_bench_render::image_out::write_png(&path, f.w, f.h, &after).unwrap();
         let mut both = Vec::new();
         for row in 0..f.h as usize {
             let s = row * f.w as usize * 4;
@@ -548,12 +542,12 @@ fn tone_mapped_hdr_is_not_washed_out_and_matches_golden() {
         }
         let stills = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../docs/media/hdr10-before-after.png");
-        tv_render::image_out::write_png(&stills, f.w * 2, f.h, &both).unwrap();
+        glass_bench_render::image_out::write_png(&stills, f.w * 2, f.h, &both).unwrap();
         return;
     }
-    let (gw, gh, want) = tv_render::image_out::read_png(&path).unwrap();
+    let (gw, gh, want) = glass_bench_render::image_out::read_png(&path).unwrap();
     assert_eq!((gw, gh), (f.w, f.h));
-    let d = tv_render::image_out::diff(&after, &want, 1);
+    let d = glass_bench_render::image_out::diff(&after, &want, 1);
     eprintln!("golden spread {d:?}");
     assert!(d.bad_fraction <= 0.0005, "{d:?}");
 }
@@ -567,8 +561,8 @@ fn the_cpu_reference_alone_matches_the_golden_within_rounding() {
     if !path.exists() {
         return;
     }
-    let (_, _, want) = tv_render::image_out::read_png(&path).unwrap();
-    let d = tv_render::image_out::diff(&cpu, &want, 1);
+    let (_, _, want) = glass_bench_render::image_out::read_png(&path).unwrap();
+    let d = glass_bench_render::image_out::diff(&cpu, &want, 1);
     eprintln!("cpu vs golden {d:?}");
     assert!(d.bad_fraction <= 0.0005, "{d:?}");
 }

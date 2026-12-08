@@ -3,7 +3,7 @@ use tv_core::geom::{Color, Rect};
 use tv_core::media::{MediaId, MediaItem, MediaKind};
 use tv_core::motion::{Tween, curve, time};
 use tv_core::provider::Details;
-use tv_render::{Painter, TextStyle};
+use glass_bench_render::{Painter, TextStyle};
 
 use crate::app::Env;
 use crate::data::first_children_playable;

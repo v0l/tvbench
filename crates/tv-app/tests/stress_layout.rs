@@ -5,7 +5,7 @@ use tv_app::scenes::{SIZES, enter, rect_violations, rows_from, scenes, violation
 use tv_app::stage::Stage;
 use tv_core::geom::Rect;
 use tv_remote::service::{Service, os_rng};
-use tv_render::Gpu;
+use glass_bench_render::Gpu;
 
 type Boxes = Vec<(String, f32, f32, f32, f32)>;
 

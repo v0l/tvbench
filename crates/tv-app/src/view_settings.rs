@@ -1,7 +1,7 @@
 use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::{Color, Rect};
 use tv_core::motion::{Tween, curve, time};
-use tv_render::{Painter, Quality, TextAlign, TextStyle};
+use glass_bench_render::{Painter, Quality, TextAlign, TextStyle};
 
 use crate::app::Env;
 use crate::pointer::{Hits, Pointable};

@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use tv_render::image_out::{diff, read_png, write_png};
-use tv_render::showcase::showcase;
-use tv_render::{Gpu, Renderer};
+use glass_bench_render::image_out::{diff, read_png, write_png};
+use glass_bench_render::showcase::showcase;
+use glass_bench_render::{Gpu, Renderer};
 
 fn golden_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden")
@@ -50,7 +50,7 @@ fn showcase_matches_golden() {
     let (w, h) = (640u32, 360u32);
     let got = render(&mut r, w as f32, h as f32);
     let path = golden_dir().join("showcase_640x360.png");
-    if std::env::var("TVBENCH_BLESS").is_ok() || !path.exists() {
+    if std::env::var("GLASS_BENCH_BLESS").is_ok() || !path.exists() {
         write_png(&path, w, h, &got).unwrap();
         return;
     }

@@ -1,0 +1,15 @@
+[package]
+name = "glass_bench_fonts"
+description = "Inter and Noto Sans subsets as bytes for glass_bench"
+edition.workspace = true
+version.workspace = true
+license = "OFL-1.1"
+publish.workspace = true
+rust-version = "1.85"
+repository = "https://github.com/v0l/glass_bench"
+keywords = ["font", "inter", "noto", "ui"]
+categories = ["gui"]
+include = ["src/**", "fonts/**", "LICENSE*", "Cargo.toml"]
+
+[lints]
+workspace = true

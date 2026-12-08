@@ -4,7 +4,7 @@ use tv_app::app::App;
 use tv_app::cec_link::CecLink;
 use tv_app::stage::Stage;
 use tv_core::focus::Key;
-use tv_render::Gpu;
+use glass_bench_render::Gpu;
 
 fn open_cec_row(app: &mut App) {
     app.open_tab(5);
@@ -113,7 +113,7 @@ fn the_cec_rows_fit_at_both_tv_sizes() {
             st.r.render(&p).unwrap();
             let (fw, fh, rgba) = st.r.read_rgba().unwrap();
             let path = std::path::Path::new(&out).join(format!("settings_cec_{w}x{h}.png"));
-            tv_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+            glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
         }
     }
 }

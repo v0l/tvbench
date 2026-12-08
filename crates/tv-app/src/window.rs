@@ -6,7 +6,7 @@ use tv_app::app::App;
 use tv_app::device_input::InputRouter;
 use tv_app::stage::Stage;
 use tv_core::input::{Button, Event, Ime, KeyName, Mods, Point, TouchPhase};
-use tv_render::Gpu;
+use glass_bench_render::Gpu;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
@@ -146,7 +146,7 @@ impl Shell {
         self.app.use_lumina(gpu.clone(), &mut stage);
         let hdr_capable = surface
             .get_capabilities(&gpu.adapter)
-            .color_spaces(tv_render::tonemap::HDR_OUTPUT_FORMAT)
+            .color_spaces(glass_bench_render::tonemap::HDR_OUTPUT_FORMAT)
             .contains(wgpu::SurfaceColorSpaces::BT2100_PQ);
         let capability = tv_app::edid::display_capability(std::path::Path::new("/sys/class/drm"));
         let display_hdr = capability
@@ -154,7 +154,7 @@ impl Shell {
             .map(tv_app::edid::display_hdr_from_capability);
         let display_peak_nits = capability
             .and_then(|c| c.max_nits)
-            .unwrap_or(tv_render::tonemap::DEFAULT_DISPLAY_PEAK_NITS as f32);
+            .unwrap_or(glass_bench_render::tonemap::DEFAULT_DISPLAY_PEAK_NITS as f32);
         let hdr_link = tv_app::hdmi_link::HdmiLink::load()
             .and_then(|l| {
                 let c = tv_app::edid::display_capability(std::path::Path::new("/sys/class/drm"))?;
@@ -345,7 +345,7 @@ impl ApplicationHandler for Shell {
                         .is_some();
                 if want_hdr != live.hdr_active {
                     if want_hdr {
-                        live.config.format = tv_render::tonemap::HDR_OUTPUT_FORMAT;
+                        live.config.format = glass_bench_render::tonemap::HDR_OUTPUT_FORMAT;
                         live.config.color_space = wgpu::SurfaceColorSpace::Bt2100Pq;
                     } else {
                         live.config.format = live.sdr_format;

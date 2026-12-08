@@ -2,7 +2,7 @@ use tv_core::focus::{InputConfig, Key, KeyEvent, KeyState};
 use tv_core::geom::Rect;
 use tv_core::idle::IdleClock;
 use tv_core::media::MediaId;
-use tv_render::{Painter, Quality, TextStyle};
+use glass_bench_render::{Painter, Quality, TextStyle};
 
 use crate::data::{Data, default_registry};
 use crate::home_load::HomeLoader;
@@ -70,7 +70,7 @@ pub struct App {
     pub pause_card: bool,
     pub player_hits: crate::overlay_view::PlayerHits,
     video_live: bool,
-    pub video_backdrop: Option<(tv_render::TextureId, (u32, u32))>,
+    pub video_backdrop: Option<(glass_bench_render::TextureId, (u32, u32))>,
     lumina: bool,
     persist_dir: Option<std::path::PathBuf>,
     pub stats_overlay: bool,
@@ -193,7 +193,7 @@ impl App {
             updates: crate::updates::UpdateCheck::new(None),
             cec: crate::cec_link::CecLink::new(None),
             ladder: crate::quality_ladder::Ladder::new(
-                Quality::from_env().unwrap_or(Quality::High),
+                Quality::from_env_var("TVBENCH_QUALITY").unwrap_or(Quality::High),
             ),
         };
         let book = tv_core::sources::Book::in_memory(
@@ -1045,8 +1045,8 @@ impl App {
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    pub fn use_lumina(&mut self, gpu: std::sync::Arc<tv_render::Gpu>, st: &mut Stage) {
-        let player = crate::lumina_player::LuminaPlayer::new(gpu, tv_render::SCENE_FORMAT);
+    pub fn use_lumina(&mut self, gpu: std::sync::Arc<glass_bench_render::Gpu>, st: &mut Stage) {
+        let player = crate::lumina_player::LuminaPlayer::new(gpu, glass_bench_render::SCENE_FORMAT);
         st.r.set_video(Some(std::sync::Arc::new(player.layer())));
         self.playback = Playback::new(Box::new(player));
         self.lumina = true;

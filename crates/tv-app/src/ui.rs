@@ -4,7 +4,7 @@ use tv_core::focus::{Focus, FocusGrid};
 use tv_core::geom::{Color, Rect};
 use tv_core::media::{MediaItem, MediaKind};
 use tv_core::motion::{self, Crossfade, Spring, curve, spring_cfg, time};
-use tv_render::{Painter, TextAlign, TextStyle};
+use glass_bench_render::{Painter, TextAlign, TextStyle};
 
 use crate::art;
 use crate::layout::Layout;
@@ -204,7 +204,7 @@ impl Backdrop {
 }
 
 pub fn cover_uv(tex_size: (u32, u32), dest_aspect: f32, focus: (f32, f32)) -> Rect {
-    tv_render::cover_uv(tex_size, dest_aspect, focus)
+    glass_bench_render::cover_uv(tex_size, dest_aspect, focus)
 }
 
 pub fn nav(

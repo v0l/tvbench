@@ -4,9 +4,9 @@ use anyhow::Result;
 use tv_app::app::App;
 use tv_app::stage::Stage;
 use tv_core::focus::Key;
-use tv_render::Quality;
-use tv_render::frames::{Frame, contact_sheet, write_apng};
-use tv_render::image_out::write_png;
+use glass_bench_render::Quality;
+use glass_bench_render::frames::{Frame, contact_sheet, write_apng};
+use glass_bench_render::image_out::write_png;
 
 struct Rec {
     st: Stage,
@@ -18,7 +18,7 @@ struct Rec {
 
 impl Rec {
     fn new(w: f32, h: f32) -> Result<Rec> {
-        let q = Quality::from_env().unwrap_or(Quality::High);
+        let q = Quality::from_env_var("TVBENCH_QUALITY").unwrap_or(Quality::High);
         let mut st = Stage::new()?;
         st.r.quality = q;
         let mut app = App::new();

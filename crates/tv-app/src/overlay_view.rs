@@ -1,6 +1,6 @@
 use tv_core::geom::{Color, Rect};
 use tv_core::motion::{Tween, curve, time};
-use tv_render::{Painter, TextAlign, TextStyle};
+use glass_bench_render::{Painter, TextAlign, TextStyle};
 
 use crate::layout::Layout;
 use crate::overlay::{self, Chip, Focus, Menu, Overlay};
@@ -496,7 +496,7 @@ pub fn chapter_name(s: &Session, t: f64) -> Option<String> {
 }
 
 pub struct Crop {
-    pub tex: tv_render::TextureId,
+    pub tex: glass_bench_render::TextureId,
     pub uv: [f32; 4],
     pub size: (f32, f32),
 }

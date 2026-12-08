@@ -4,7 +4,7 @@ use tv_app::app::App;
 use tv_app::stage::Stage;
 use tv_core::geom::Rect;
 use tv_core::media::{MediaId, MediaItem, MediaKind};
-use tv_render::Gpu;
+use glass_bench_render::Gpu;
 
 fn item() -> MediaItem {
     let mut m = MediaItem::new(MediaId::new("demo", "ghost"), MediaKind::Movie, "Zebra");
@@ -12,7 +12,7 @@ fn item() -> MediaItem {
     m
 }
 
-fn count_text(p: &tv_render::Painter, needle: &str) -> usize {
+fn count_text(p: &glass_bench_render::Painter, needle: &str) -> usize {
     p.text_runs()
         .iter()
         .filter(|t| t.as_str() == needle)
@@ -29,7 +29,7 @@ fn the_placeholder_letter_is_gone_once_the_poster_has_faded_in() {
     let mut gone_late = false;
     for i in 0..240 {
         st.begin_frame(1.0 / 60.0);
-        let mut p = tv_render::Painter::new(960.0, 540.0);
+        let mut p = glass_bench_render::Painter::new(960.0, 540.0);
         tv_app::ui::card(&mut st, &mut p, &m, rect, tv_app::ui::CardLook::new(0.0));
         let letters = count_text(&p, "Z");
         if i == 0 {

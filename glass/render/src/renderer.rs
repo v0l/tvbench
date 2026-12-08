@@ -30,12 +30,8 @@ pub enum Quality {
 }
 
 impl Quality {
-    pub fn from_env() -> Option<Quality> {
-        match std::env::var("TVBENCH_QUALITY")
-            .ok()?
-            .to_lowercase()
-            .as_str()
-        {
+    pub fn from_env_var(name: &str) -> Option<Quality> {
+        match std::env::var(name).ok()?.to_lowercase().as_str() {
             "low" => Some(Quality::Low),
             "medium" => Some(Quality::Medium),
             "high" => Some(Quality::High),
@@ -105,7 +101,7 @@ impl Gpu {
         }))
         .context("no adapter")?;
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            label: Some("tvbench"),
+            label: Some("glass_bench"),
             required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
             ..Default::default()
         }))
@@ -279,7 +275,15 @@ fn make_ui_pipeline(
 }
 
 impl Renderer {
+    #[cfg(feature = "bundled-fonts")]
     pub fn new(gpu: std::sync::Arc<Gpu>) -> Result<Renderer> {
+        Self::with_fonts(gpu, &crate::text::FontSet::bundled())
+    }
+
+    pub fn with_fonts(
+        gpu: std::sync::Arc<Gpu>,
+        fonts: &crate::text::FontSet,
+    ) -> Result<Renderer> {
         let device = &gpu.device;
         let queue = &gpu.queue;
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -436,8 +440,8 @@ impl Renderer {
 
         let mut r = Renderer {
             gpu: gpu.clone(),
-            text: TextEngine::new(false),
-            quality: Quality::from_env().unwrap_or(Quality::High),
+            text: TextEngine::with_fonts(false, fonts),
+            quality: Quality::High,
             mipmaps: true,
             msaa_override: None,
             swash: SwashCache::new(),

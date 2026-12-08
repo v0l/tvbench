@@ -5,7 +5,7 @@ use tv_app::data::{Data, default_registry};
 use tv_app::stage::Stage;
 use tv_core::colour::VideoRange;
 use tv_core::media::{MediaId, MediaKind};
-use tv_render::Gpu;
+use glass_bench_render::Gpu;
 
 fn demo_id(n: u32) -> MediaId {
     MediaId::new("demo", format!("movie-{n}"))

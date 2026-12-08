@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use tv_app::lumina_player::LuminaPlayer;
 use tv_app::player::Player;
-use tv_render::{Gpu, SCENE_FORMAT};
+use glass_bench_render::{Gpu, SCENE_FORMAT};
 
 const FRAME_TICK: Duration = Duration::from_micros(16_667);
 
