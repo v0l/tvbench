@@ -1267,13 +1267,6 @@ impl App {
         }
     }
 
-    pub fn home_row_titles(&self) -> Vec<String> {
-        match &self.screen {
-            Screen::Home(h) => h.rows.iter().map(|r| r.merged.title.clone()).collect(),
-            _ => Vec::new(),
-        }
-    }
-
     pub fn focus_amount(&self, row: usize, col: usize) -> f32 {
         match &self.screen {
             Screen::Home(h) => h.anim.amt(row, col),

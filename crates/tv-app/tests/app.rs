@@ -324,6 +324,7 @@ fn a_live_channel_plays_without_a_scrub_bar_and_ignores_seek() {
             .any(|x| x.contains("seek"))
     );
     a.press(Key::Back);
+    a.press(Key::Back);
     assert!(a.playback_phase().is_none());
 }
 

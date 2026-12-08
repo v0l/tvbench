@@ -72,13 +72,17 @@ pub fn aspect_name(a: Aspect) -> &'static str {
 }
 
 pub fn chips_for(s: &Session) -> Vec<Chip> {
-    let mut out = vec![
-        Chip::Previous,
-        Chip::Back10,
-        Chip::PlayPause,
-        Chip::Forward30,
-    ];
-    out.push(Chip::Next);
+    let mut out = if s.live {
+        vec![Chip::PlayPause]
+    } else {
+        vec![
+            Chip::Previous,
+            Chip::Back10,
+            Chip::PlayPause,
+            Chip::Forward30,
+            Chip::Next,
+        ]
+    };
     out.push(Chip::Volume);
     if s.audio.len() > 1 {
         out.push(Chip::Audio);
@@ -87,7 +91,9 @@ pub fn chips_for(s: &Session) -> Vec<Chip> {
     if s.quality.as_ref().is_some_and(|q| q.options.len() > 1) {
         out.push(Chip::Quality);
     }
-    out.push(Chip::Speed);
+    if !s.live {
+        out.push(Chip::Speed);
+    }
     out.push(Chip::Aspect);
     out.push(Chip::Info);
     out
@@ -650,6 +656,36 @@ mod tests {
         assert!(actions(&pb).is_empty());
         c.key(Key::Select, &mut pb, &d);
         assert_eq!(actions(&pb).last().unwrap(), "seek_to 620");
+    }
+
+    #[test]
+    fn a_live_stream_has_no_seek_chips_and_arrows_and_select_never_seek() {
+        let (mut pb, d, mut c) = playing("channel-1");
+        assert!(pb.session.as_ref().unwrap().live);
+        let chips = chips_for(pb.session.as_ref().unwrap());
+        for gone in [
+            crate::overlay::Chip::Previous,
+            crate::overlay::Chip::Back10,
+            crate::overlay::Chip::Forward30,
+            crate::overlay::Chip::Next,
+            crate::overlay::Chip::Speed,
+        ] {
+            assert!(
+                !chips.contains(&gone),
+                "{gone:?} should not be offered live"
+            );
+        }
+        assert!(chips.contains(&crate::overlay::Chip::PlayPause));
+        pb.push_event(PlayerEvent::Position(600.0));
+        pb.tick(&d);
+        c.key(Key::Right, &mut pb, &d);
+        c.key(Key::Right, &mut pb, &d);
+        c.key(Key::Select, &mut pb, &d);
+        assert!(
+            !actions(&pb).iter().any(|a| a.contains("seek")),
+            "{:?}",
+            actions(&pb)
+        );
     }
 
     #[test]

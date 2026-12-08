@@ -8,6 +8,7 @@ pub fn icon_color(key: &str) -> Color {
         "folder" => Color::hex(0xc98a2b),
         "radio" => Color::hex(0xc4503f),
         "dlna" => Color::hex(0x2f8aa0),
+        "live" => Color::hex(0xb5469a),
         "plugin" => Color::hex(0x6f7a8a),
         _ => Color::hex(0x4f6f8f),
     }
@@ -119,6 +120,20 @@ pub fn draw_glyph(p: &mut Painter, rect: Rect, key: &str, color: Color) {
             p.fill(
                 Rect::new(r.x, r.y + r.h * 0.28, r.w, r.h * 0.68),
                 r.h * 0.1,
+                color,
+            );
+        }
+        "live" => {
+            let d = r.w * 0.78;
+            p.fill(Rect::new(r.x, r.y + r.h * 0.22, d, d), d * 0.5, color);
+            p.fill(
+                Rect::new(r.x + d * 0.62, r.y, r.w * 0.09, r.h * 0.62),
+                2.0,
+                color,
+            );
+            p.fill(
+                Rect::new(r.x + d * 0.5, r.y, r.w * 0.28, r.h * 0.14),
+                r.h * 0.07,
                 color,
             );
         }

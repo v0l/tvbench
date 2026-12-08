@@ -359,6 +359,9 @@ impl Overlay {
     }
 
     fn arrow(&mut self, key: Key, cx: &Context) -> Action {
+        if cx.duration <= 0.0 {
+            return Action::None;
+        }
         let dir = if key == Key::Left { -1.0 } else { 1.0 };
         if dir == self.last_dir {
             self.held += 0.12;

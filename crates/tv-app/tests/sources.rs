@@ -89,7 +89,8 @@ fn the_add_flow_lists_every_type_with_a_description_and_an_icon() {
             "local_folder",
             "radio",
             "dlna",
-            "remote"
+            "remote",
+            "iptv"
         ]
     );
     for t in ed.types() {

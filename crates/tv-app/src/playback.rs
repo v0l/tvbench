@@ -279,7 +279,9 @@ impl Playback {
         match self.player.start(&stream.url, start) {
             Ok(()) => {
                 self.started = true;
-                data.session_event(&id, SessionPhase::Started, start as f64, false);
+                if !stream.live {
+                    data.session_event(&id, SessionPhase::Started, start as f64, false);
+                }
             }
             Err(e) => self.fail(e),
         }
@@ -591,8 +593,8 @@ impl Playback {
         if let Some(reached_end) = ended {
             let s = self.session.take().unwrap();
             self.started = false;
-            data.session_event(&s.id, SessionPhase::Stopped, s.position, false);
             if !s.live {
+                data.session_event(&s.id, SessionPhase::Stopped, s.position, false);
                 let finished = session_finished(&s, reached_end);
                 data.report(&s.id, s.position as u32, finished);
             }
@@ -612,7 +614,7 @@ impl Playback {
         let started = std::mem::replace(&mut self.started, false);
         if let Some(s) = self.session.take() {
             self.player.stop();
-            if started {
+            if started && !s.live {
                 data.session_event(&s.id, SessionPhase::Stopped, s.position, false);
             }
             if started && !s.live {
