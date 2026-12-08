@@ -1,3 +1,4 @@
+#[cfg(any(target_os = "linux", target_os = "android", target_os = "freebsd"))]
 use nix::fcntl::{PosixFadviseAdvice, posix_fadvise};
 use sha2::{Digest, Sha256};
 use std::fs::{File, OpenOptions};
@@ -64,9 +65,13 @@ pub fn target_size(target: &File) -> io::Result<u64> {
     handle.seek(SeekFrom::End(0))
 }
 
+#[cfg(any(target_os = "linux", target_os = "android", target_os = "freebsd"))]
 fn drop_cache(file: &File) {
     let _ = posix_fadvise(file, 0, 0, PosixFadviseAdvice::POSIX_FADV_DONTNEED);
 }
+
+#[cfg(not(any(target_os = "linux", target_os = "android", target_os = "freebsd")))]
+fn drop_cache(_file: &File) {}
 
 pub fn write_image(
     image: &Path,
