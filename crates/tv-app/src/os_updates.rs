@@ -205,10 +205,11 @@ impl OsUpdates {
         let Some(read) = Status::read(&self.status_dir) else {
             return;
         };
-        if let Some((seq, _)) = self.waiting_for {
-            if read.seq > seq && read.state != State::Running {
-                self.waiting_for = None;
-            }
+        if let Some((seq, _)) = self.waiting_for
+            && read.seq > seq
+            && read.state != State::Running
+        {
+            self.waiting_for = None;
         }
         self.status = Some(read);
     }

@@ -221,19 +221,21 @@ fn security_switch_writes_a_security_only_origin_and_reads_back() {
 #[test]
 fn the_status_file_round_trips() {
     let dir = tempfile::tempdir().unwrap();
-    let mut s = Status::default();
-    s.seq = 7;
-    s.state = State::Failed;
-    s.action = "upgrade".into();
-    s.last_check = Some(1_700_000_000);
-    s.upgradable = vec![tvbench_apt_helper::status::Package {
-        name: "a".into(),
-        from: "1".into(),
-        to: "2".into(),
-    }];
-    s.exit_code = Some(100);
-    s.error = "x".into();
-    s.log = vec!["l1".into(), "l2".into()];
+    let s = Status {
+        seq: 7,
+        state: State::Failed,
+        action: "upgrade".into(),
+        last_check: Some(1_700_000_000),
+        upgradable: vec![tvbench_apt_helper::status::Package {
+            name: "a".into(),
+            from: "1".into(),
+            to: "2".into(),
+        }],
+        exit_code: Some(100),
+        error: "x".into(),
+        log: vec!["l1".into(), "l2".into()],
+        ..Status::default()
+    };
     s.write(dir.path()).unwrap();
     assert_eq!(Status::read(dir.path()), Some(s));
     let mode = std::fs::metadata(status_path(dir.path()))
