@@ -26,6 +26,7 @@ pub mod osk;
 pub mod overlay;
 pub mod overlay_view;
 pub mod playback;
+pub mod playback_info;
 pub mod player;
 pub mod pointer;
 pub mod quality_ladder;

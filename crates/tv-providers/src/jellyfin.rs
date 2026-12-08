@@ -631,6 +631,12 @@ impl Provider for Jellyfin {
     }
 }
 
+fn v_codec_is_hevc(video: Option<&Value>) -> bool {
+    video
+        .and_then(|v| v["Codec"].as_str())
+        .is_some_and(|c| c.eq_ignore_ascii_case("hevc") || c.eq_ignore_ascii_case("h265"))
+}
+
 fn dashed(id: &str) -> String {
     if id.len() == 32 && !id.contains('-') {
         format!(
@@ -800,7 +806,10 @@ impl Jellyfin {
             video_profile: video
                 .and_then(|v| v["Profile"].as_str())
                 .map(str::to_string),
-            video_level: video.and_then(|v| v["Level"].as_f64()).map(|l| l as f32),
+            video_level: video.and_then(|v| v["Level"].as_f64()).map(|l| {
+                let hevc = v_codec_is_hevc(video);
+                (if hevc { l / 30.0 } else { l / 10.0 }) as f32
+            }),
             frame_rate: video
                 .and_then(|v| {
                     v["RealFrameRate"]

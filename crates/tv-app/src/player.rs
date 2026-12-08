@@ -11,6 +11,27 @@ pub struct Track {
     pub forced: bool,
     pub sdh: bool,
     pub unavailable: Option<String>,
+    pub sample_rate: Option<u32>,
+    pub bitrate: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct DecoderPick {
+    pub element: String,
+    pub hardware: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PipelineReading {
+    pub decoder: Option<DecoderPick>,
+    pub decoded_size: Option<(u32, u32)>,
+    pub fps: Option<f32>,
+    pub dropped_frames: Option<u64>,
+    pub late_frames: Option<u64>,
+    pub buffer_percent: Option<i32>,
+    pub average_bitrate: Option<u64>,
+    pub sink_caps: Option<String>,
+    pub sink_max_channels: Option<u32>,
 }
 
 pub fn atmos_core_suffix(codec: &str, title: Option<&str>) -> Option<&'static str> {
@@ -34,6 +55,8 @@ impl Track {
             forced: false,
             sdh: false,
             unavailable: None,
+            sample_rate: None,
+            bitrate: None,
         }
     }
 }
@@ -93,6 +116,9 @@ pub trait Player {
     fn colour(&self) -> Option<tv_core::colour::ColourInfo> {
         None
     }
+    fn reading(&self) -> PipelineReading {
+        PipelineReading::default()
+    }
     fn embedded_subtitle(&self, _position_secs: f64) -> Option<String> {
         None
     }
@@ -106,6 +132,7 @@ pub struct FakePlayer {
     pub actions: Vec<String>,
     pub subtitle_cues: Vec<(f64, f64, String)>,
     pub colour: Option<tv_core::colour::ColourInfo>,
+    pub reading: PipelineReading,
 }
 
 pub struct SharedFake(pub std::sync::Arc<std::sync::Mutex<FakePlayer>>);
@@ -158,6 +185,9 @@ impl Player for SharedFake {
     }
     fn colour(&self) -> Option<tv_core::colour::ColourInfo> {
         self.0.lock().unwrap().colour()
+    }
+    fn reading(&self) -> PipelineReading {
+        self.0.lock().unwrap().reading()
     }
     fn embedded_subtitle(&self, position_secs: f64) -> Option<String> {
         self.0.lock().unwrap().embedded_subtitle(position_secs)
@@ -224,6 +254,9 @@ impl Player for FakePlayer {
     }
     fn colour(&self) -> Option<tv_core::colour::ColourInfo> {
         self.colour
+    }
+    fn reading(&self) -> PipelineReading {
+        self.reading.clone()
     }
     fn embedded_subtitle(&self, position_secs: f64) -> Option<String> {
         self.subtitle_cues
