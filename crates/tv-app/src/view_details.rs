@@ -361,6 +361,7 @@ impl DetailsView {
         let mut look = ui::CardLook::new(0.0);
         look.title_below = false;
         look.dim = 0.0;
+        look.badges = false;
         look.radius = 20.0 + 8.0 * e;
         ui::card(st, p, &self.item, pr, look);
 
@@ -388,6 +389,7 @@ impl DetailsView {
             76.0,
             4,
             f32::MAX,
+            true,
         );
         let mut by = end + 34.0;
         if let Some(err) = &self.error {

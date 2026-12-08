@@ -582,6 +582,7 @@ impl HomeView {
             88.0,
             3,
             510.0 + hy,
+            false,
         );
         let by = end.max(500.0 + hy) + 26.0;
         let by = by.min(530.0 + hy);

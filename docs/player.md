@@ -56,6 +56,22 @@ The sink is probed once (`audio_policy::SinkCaps`, channels from the real sink p
 
 `audio_policy::choose_track` ranks tracks: language first, then a track that fits the sink channels without downmix, bitstream formats (TrueHD, DTS-HD) last, then the default flag. Tracks with no decoder and no passthrough are marked unavailable in the menu with the reason and are never picked. TrueHD with Atmos gives the 7.1 or 5.1 core, shown as `TrueHD (Atmos core)`. For Jellyfin direct play, when the default audio is TrueHD or DTS-HD the stream request carries the `AudioStreamIndex` of a playable track.
 
+## Media badges
+
+Details shows up to four pills under the meta line, Home and Search cards show a corner pill for resolution and HDR only. They come from `MediaItem::badges()` in `tv-core/src/badges.rs`, built from the source's own stream info (`MediaItem::media`) and its `ColourInfo`. A provider that does not know a field leaves it empty and the badge does not show. Nothing is rounded up to an invented "HD".
+
+| Badge | Derived from |
+|---|---|
+| Resolution | the real frame size: 8K for width 7000 or more, 4K for width 3200 or more or height 2000 or more, 1080p for width 1800 or more or height 1000 or more, 720p, else SD. A 1920x800 scope film is 1080p |
+| HDR | `ColourInfo`: HDR10, HDR10+, HLG, or the Dolby Vision path wording. SDR shows nothing |
+| Audio | the best audio track by family, then channels. Channels from the stream, else its layout text |
+| Video codec | HEVC, H.264 or AV1 when the codec is one of them |
+| Subtitles | SDH when a subtitle stream is flagged hearing impaired or titled SDH, CC for EIA 608 or 708 |
+
+Dolby Atmos is shown only for TrueHD or Dolby Digital Plus when Jellyfin's `AudioSpatialFormat` is `DolbyAtmos`, or the stream profile or title says Atmos. DTS:X is shown only for DTS when the flag is `DTSX` or the profile or title says DTS:X. A TrueHD track with neither is TrueHD 7.1, never Atmos. The codec alone never makes a spatial claim.
+
+Badges drop in the order resolution, HDR, audio, video codec, subtitles, and never past four. When the audio output cannot play the source as it is (no passthrough for that format, or fewer channels than the source, or a spatial track decoded as plain channels), Details adds a quiet line under the pills such as `plays as 5.1 on this box`, read from the sink caps of `audio_policy`.
+
 ## Depending on lumina-video-core
 
 `crates/tv-app/Cargo.toml` pins lumina-video-core by git and commit, so a fresh clone builds with no override. To build against a local checkout, copy the example override (`/.cargo/config.toml` is ignored by git):
