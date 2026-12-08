@@ -59,6 +59,52 @@ fn a_fake_run_on_lavapipe_writes_the_json_and_the_csv() {
 }
 
 #[test]
+fn a_player_that_never_yields_a_frame_ends_the_run_with_player_stalled() {
+    use tv_app::bench::run::Runner;
+    use tv_app::bench::scenario::parse;
+    use tv_app::bench::sysinfo::SysReader;
+    let out = tempfile::tempdir().unwrap();
+    let scenario = parse(
+        "name='clip'\nneeds_item=true\n[[step]]\ndo='play'\nlabel='play'\nsecs=2.0\n[[step]]\ndo='idle'\nlabel='after'\nsecs=1.0\n",
+    )
+    .unwrap();
+    let opts = Options::default();
+    let mut app = App::stress();
+    app.wait_loaded();
+    let recorder = tv_app::bench::record::Recorder::new(
+        out.path(),
+        tv_app::bench::model::Meta::default(),
+        4000,
+    )
+    .unwrap();
+    let item = tv_core::media::MediaId::new("demo", "movie-1");
+    let mut runner = Runner::new(
+        &scenario,
+        &opts,
+        Some(item),
+        recorder,
+        SysReader::new(roots(out.path())),
+    )
+    .unwrap();
+    let mut t = 0.0;
+    while runner.before_frame(&mut app, t) {
+        app.step(0.05);
+        t += 0.05;
+        assert!(t < 10.0, "the run did not end");
+    }
+    assert!((2.0..3.0).contains(&t), "{t}");
+    let error = runner.error.clone().unwrap();
+    assert!(error.contains("player_stalled"), "{error}");
+    let run = runner.finish(&mut app).unwrap();
+    let stall = run.meta.player_stalled.unwrap();
+    assert_eq!(stall.step, "play");
+    assert_eq!(stall.frames_decoded, 0);
+    let json = tv_app::bench::record::last_run(out.path()).unwrap();
+    let (back, _) = model::load(&json).unwrap();
+    assert!(back.meta.player_stalled.is_some());
+}
+
+#[test]
 fn a_player_scenario_without_an_item_is_refused_before_any_frame() {
     let out = tempfile::tempdir().unwrap();
     let opts = Options {

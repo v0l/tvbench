@@ -208,14 +208,17 @@ impl Shell {
             self.bench = Some(start_bench(
                 &opts,
                 &mut self.app,
-                &stage,
+                gpu.clone(),
+                &mut stage,
                 (config.width, config.height),
                 hz,
                 hz_source,
             )?);
         }
         #[cfg(any(target_os = "linux", target_os = "macos"))]
-        self.app.use_lumina(gpu.clone(), &mut stage);
+        if self.bench.is_none() {
+            self.app.use_lumina(gpu.clone(), &mut stage);
+        }
         let hdr_capable = surface
             .get_capabilities(&gpu.adapter)
             .color_spaces(glass_bench_render::tonemap::HDR_OUTPUT_FORMAT)
@@ -520,7 +523,8 @@ pub fn run_bench(opts: tv_app::bench::options::Options) -> Result<()> {
 fn start_bench(
     opts: &tv_app::bench::options::Options,
     app: &mut App,
-    stage: &Stage,
+    gpu: Arc<Gpu>,
+    stage: &mut Stage,
     size: (u32, u32),
     hz: f32,
     hz_source: &str,
@@ -545,9 +549,23 @@ fn start_bench(
     if let Some(q) = opts.quality {
         app.env.settings.quality = Some(q);
     }
+    tv_app::bench::run::attach_player_for_scenario(
+        app,
+        gpu,
+        stage,
+        &scenario,
+        tv_app::bench::run::BenchSink::System,
+    );
     let sys = tv_app::bench::sysinfo::SysReader::new(tv_app::bench::sysinfo::Roots::real());
-    let runner = tv_app::bench::run::Runner::new(&scenario, opts, item, recorder, sys)
+    let mut runner = tv_app::bench::run::Runner::new(&scenario, opts, item, recorder, sys)
         .map_err(anyhow::Error::msg)?;
+    let watchdog = tv_app::bench::watchdog::Watchdog::spawn(
+        tv_app::bench::watchdog::limit_secs(&scenario, opts.play_secs),
+        runner.recorder().json_path().to_path_buf(),
+        runner.recorder().meta().clone(),
+        Box::new(|code| std::process::exit(code)),
+    );
+    runner.attach_watchdog(watchdog);
     Ok(BenchRun {
         runner,
         started: Instant::now(),

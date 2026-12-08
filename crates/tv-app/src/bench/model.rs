@@ -65,6 +65,18 @@ pub struct Meta {
     pub quality_pinned: Option<String>,
     pub host_cores: usize,
     pub notes: Vec<String>,
+    #[serde(default)]
+    pub player_stalled: Option<PlayerStall>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PlayerStall {
+    pub step: String,
+    pub waited_secs: f64,
+    pub decoder: String,
+    pub frames_decoded: u64,
+    pub queue_depth: u32,
+    pub reason: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

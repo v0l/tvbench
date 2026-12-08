@@ -9,3 +9,4 @@ pub mod scenario;
 pub mod source;
 pub mod summary;
 pub mod sysinfo;
+pub mod watchdog;

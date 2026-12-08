@@ -44,6 +44,7 @@ pub struct Runner {
     sys: SysReader,
     next_sample: f64,
     finished: bool,
+    watchdog: Option<super::watchdog::Watchdog>,
     pub error: Option<String>,
 }
 
@@ -70,8 +71,62 @@ impl Runner {
             sys,
             next_sample: 0.0,
             finished: false,
+            watchdog: None,
             error: None,
         })
+    }
+
+    pub fn attach_watchdog(&mut self, watchdog: super::watchdog::Watchdog) {
+        self.watchdog = Some(watchdog);
+    }
+
+    fn report_to_watchdog(&self, app: &App) {
+        let (Some(dog), Some(a)) = (&self.watchdog, &self.active) else {
+            return;
+        };
+        let r = app.playback.player.reading();
+        let c = app.playback.player.counters();
+        dog.update(super::watchdog::WatchState {
+            step: a.step.name(),
+            decoder: r
+                .decoder
+                .map(|d| d.element)
+                .unwrap_or_else(|| "unknown".into()),
+            frames_decoded: c.frames_decoded,
+            queue_depth: c.queue_depth,
+        });
+    }
+
+    fn stalled(&mut self, app: &App, now: f64) -> bool {
+        let Some(a) = &self.active else {
+            return false;
+        };
+        if a.step.action != Action::Play || now - a.started < a.duration {
+            return false;
+        }
+        let r = app.playback.player.reading();
+        let c = app.playback.player.counters();
+        if c.frames_decoded > 0 {
+            return false;
+        }
+        let decoder = r
+            .decoder
+            .map(|d| d.element)
+            .unwrap_or_else(|| "unknown".into());
+        let stall = super::model::PlayerStall {
+            step: a.step.name(),
+            waited_secs: now - a.started,
+            decoder: decoder.clone(),
+            frames_decoded: 0,
+            queue_depth: c.queue_depth,
+            reason: "no frame was decoded before the play step ended".into(),
+        };
+        self.error = Some(format!(
+            "player_stalled: no frame decoded in {:.0} s, decoder {decoder}, queue depth {}",
+            stall.waited_secs, c.queue_depth
+        ));
+        self.recorder.meta_mut().player_stalled = Some(stall);
+        true
     }
 
     pub fn recorder(&self) -> &Recorder {
@@ -140,6 +195,11 @@ impl Runner {
             self.recorder.sample(s);
         }
         self.recorder.checkpoint_if_due(now);
+        self.report_to_watchdog(app);
+        if self.stalled(app, now) {
+            self.finished = true;
+            return false;
+        }
         loop {
             if self.active.is_none() {
                 let Some(step) = self.steps.pop_front() else {
@@ -230,6 +290,9 @@ impl Runner {
     }
 
     pub fn finish(self, app: &mut App) -> std::io::Result<RunFile> {
+        if let Some(dog) = &self.watchdog {
+            dog.disarm();
+        }
         if self.active.is_some() || !self.steps.is_empty() {
             Self::stop_playback(app);
         }
@@ -276,6 +339,41 @@ pub fn headless_meta(
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BenchSink {
+    Fake,
+    System,
+}
+
+pub fn attach_player_for_scenario(
+    app: &mut App,
+    gpu: std::sync::Arc<glass_bench_render::Gpu>,
+    stage: &mut Stage,
+    scenario: &Scenario,
+    sink: BenchSink,
+) -> bool {
+    if !scenario.needs_item && sink == BenchSink::Fake {
+        return false;
+    }
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    {
+        #[cfg(target_os = "linux")]
+        if sink == BenchSink::Fake {
+            crate::audio_sink::use_fake();
+        }
+        app.use_lumina(gpu, stage);
+        if sink == BenchSink::System {
+            app.env.audio.apply(&mut *app.playback.player);
+        }
+        true
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        let _ = (app, gpu, stage);
+        false
+    }
+}
+
 pub fn run_headless(
     opts: &Options,
     mut app: App,
@@ -306,15 +404,16 @@ pub fn run_headless(
         app.env.settings.quality = Some(q);
     }
     app.set_refresh_hz(hz);
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    if scenario.needs_item {
-        #[cfg(target_os = "linux")]
-        crate::audio_sink::use_fake();
-        let gpu = stage.r.gpu.clone();
-        app.use_lumina(gpu, stage);
-    }
+    let gpu = stage.r.gpu.clone();
+    attach_player_for_scenario(&mut app, gpu, stage, &scenario, BenchSink::Fake);
     app.wait_loaded();
     let mut runner = Runner::new(&scenario, opts, item, recorder, SysReader::new(roots))?;
+    runner.attach_watchdog(super::watchdog::Watchdog::spawn(
+        super::watchdog::limit_secs(&scenario, opts.play_secs),
+        runner.recorder().json_path().to_path_buf(),
+        runner.recorder().meta().clone(),
+        Box::new(|code| std::process::exit(code)),
+    ));
     let start = Instant::now();
     let mut last = start;
     loop {
