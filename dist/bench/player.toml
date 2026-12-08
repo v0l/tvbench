@@ -1,0 +1,47 @@
+name = "player"
+needs_item = true
+
+[[step]]
+do = "play"
+label = "player_start"
+secs = 20.0
+
+[[step]]
+do = "idle"
+label = "overlay_hidden"
+secs = 5.0
+
+[[step]]
+do = "keys"
+label = "overlay_shown"
+keys = ["up"]
+
+[[step]]
+do = "idle"
+label = "overlay_idle"
+secs = 5.0
+
+[[step]]
+do = "info"
+label = "info_panel"
+secs = 5.0
+
+[[step]]
+do = "seek"
+label = "seek_forward"
+secs = 30.0
+
+[[step]]
+do = "idle"
+label = "after_seek_forward"
+secs = 3.0
+
+[[step]]
+do = "seek"
+label = "seek_back"
+secs = -15.0
+
+[[step]]
+do = "idle"
+label = "after_seek_back"
+secs = 3.0

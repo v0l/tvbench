@@ -1,0 +1,9 @@
+name = "both"
+
+[[step]]
+do = "include"
+include = "menus"
+
+[[step]]
+do = "include"
+include = "player"

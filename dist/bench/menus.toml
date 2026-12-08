@@ -1,0 +1,78 @@
+name = "menus"
+
+[[step]]
+do = "idle"
+label = "home_idle"
+secs = 5.0
+
+[[step]]
+do = "keys"
+label = "home_scroll_right"
+keys = ["right"]
+repeat = 8
+
+[[step]]
+do = "keys"
+label = "home_scroll_left"
+keys = ["left"]
+repeat = 8
+
+[[step]]
+do = "keys"
+label = "home_scroll_down"
+keys = ["down"]
+repeat = 8
+
+[[step]]
+do = "keys"
+label = "home_scroll_up"
+keys = ["up"]
+repeat = 8
+
+[[step]]
+do = "keys"
+label = "home_scroll_down_again"
+keys = ["down"]
+repeat = 8
+
+[[step]]
+do = "keys"
+label = "home_scroll_up_again"
+keys = ["up"]
+repeat = 8
+
+[[step]]
+do = "keys"
+label = "details"
+keys = ["select"]
+
+[[step]]
+do = "idle"
+label = "details_idle"
+secs = 2.0
+
+[[step]]
+do = "keys"
+label = "details_back"
+keys = ["back"]
+
+[[step]]
+do = "tab"
+label = "settings"
+tab = 5
+
+[[step]]
+do = "keys"
+label = "settings_scroll"
+keys = ["down"]
+repeat = 6
+
+[[step]]
+do = "tab"
+label = "search"
+tab = 0
+
+[[step]]
+do = "keys"
+label = "search_typing"
+keys = ["select", "right", "right", "select", "down", "left", "select", "up", "left", "select"]
