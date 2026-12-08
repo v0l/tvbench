@@ -1,0 +1,25 @@
+[package]
+name = "tvbench-apt-helper"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "tvbench_apt_helper"
+path = "src/lib.rs"
+
+[[bin]]
+name = "tvbench-apt-helper"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"

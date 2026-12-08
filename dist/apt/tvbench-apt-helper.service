@@ -1,0 +1,13 @@
+[Unit]
+Description=tvbench apt helper, runs one validated update request as root
+ConditionPathExists=/var/lib/tvbench/apt-request/request
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/tvbench-apt-helper
+TimeoutStartSec=3600
+Environment=TVBENCH_APT_REQUEST=/var/lib/tvbench/apt-request/request
+Environment=TVBENCH_APT_STATUS_DIR=/var/lib/tvbench-updates
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true

@@ -5619,6 +5619,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tvbench-apt-helper"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "tvbench-flash"
 version = "0.1.0"
 dependencies = [
