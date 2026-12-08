@@ -59,14 +59,15 @@ All modules must be plain `.ko`: the image kmod has no xz support and the kernel
 
 ## Direct display image changes
 
-The launcher can present without a compositor (see the decision record in [hdr.md](hdr.md)). Changes the image slice needs, none made yet:
+The launcher can present without a compositor (see the decision record in [hdr.md](hdr.md)). The image tree has these changes, built by no one yet:
 
-1. Remove `BR2_PACKAGE_CAGE` and `BR2_PACKAGE_WLROOTS` from `tvbench_pi5_defconfig`.
-2. Build the launcher with `--features direct-drm` (adds the `drm` crates through wgpu).
-3. `tvbench.service`: `ExecStart=/usr/bin/tvbench` with `TVBENCH_DIRECT=1`, drop `XDG_SESSION_TYPE=wayland`, keep `LIBSEAT_BACKEND=seatd`, keep the `seat` and `video` groups, `render` and `input`.
-4. Implement the real libseat and udev types behind `Seat` and `Hotplug`, and open `/dev/dri/card0` through the seat only.
-5. Keep `libudev` and xkb data in the image. Wayland client libraries stay only if the browser needs them.
-6. Check on the box: `cat /run/tvbench/hdmi-state`, `modetest -M vc4 -c`, and the TV info screen while `hdr10.mp4` plays.
+1. `BR2_PACKAGE_CAGE` is no longer selected or depended on (wlroots only came with cage).
+2. The launcher is built with `--features direct-drm` (`tvbench.mk`).
+3. `tvbench.service` runs `/usr/bin/tvbench` with `TVBENCH_DISPLAY=direct`, `TVBENCH_DIRECT=1` and `LIBSEAT_BACKEND=seatd`, after `seatd.service`, with the `seat`, `video`, `input` and `render` groups.
+4. `LibseatSeat` (`libseat.rs`), `UdevHotplug` over a netlink uevent socket (`uevent.rs`) and `KmsDevice` over the drm crate (`drm_device.rs`) implement `Seat`, `Hotplug` and `DrmDevice`. `present.rs` holds the surface plan and the acquire check. These are not yet called from `window.rs`, so the launcher still opens a winit window until that wiring lands.
+5. `usr/lib/udev/rules.d/71-tvbench-seat.rules` tags the card for the seat and sets render and input groups. `libudev` and xkb data stay in the image.
+6. `scripts/test-boot-units.sh` checks the unit, the feature flag and that cage is gone.
+7. Check on the box: `cat /run/tvbench/hdmi-state`, `modetest -M vc4 -c`, and the TV info screen while `hdr10.mp4` plays.
 
 `libseat.rs` loads `libseat.so.1` at run time (libloading), so the binary builds and starts without it, and `LibseatSeat` opens the DRM fd through seatd and turns the enable and disable callbacks into `SeatEvent`. Tested against a fake function table only. Safe on box checks for the seat, run over ssh with the launcher stopped (`systemctl stop tvbench`):
 

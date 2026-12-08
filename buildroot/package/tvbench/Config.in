@@ -8,7 +8,6 @@ config BR2_PACKAGE_TVBENCH
 	depends on !BR2_STATIC_LIBS
 	depends on BR2_INSTALL_LIBSTDCPP
 	select BR2_PACKAGE_HOST_RUSTC
-	select BR2_PACKAGE_CAGE
 	select BR2_PACKAGE_SEATD
 	select BR2_PACKAGE_XKEYBOARD_CONFIG
 	select BR2_PACKAGE_SEATD_DAEMON
@@ -22,4 +21,4 @@ config BR2_PACKAGE_TVBENCH
 	select BR2_PACKAGE_NETWORK_MANAGER_CLI
 	help
 	  The tvbench launcher, built from this repository with the
-	  release profile, and the units that start it under cage.
+	  release profile, and the units that start it on the display directly under seatd.

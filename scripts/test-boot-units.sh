@@ -155,5 +155,18 @@ for want in 'crtc[84]: crtc-2' 'active=1' 'mode: "3840x2160"' 'crtc=crtc-2'; do
     grep -qF "$want" "$hdmi/run/hdmi-state" || bad "hdmi-state lacks $want"
 done
 
+unit=$overlay/usr/lib/systemd/system/tvbench.service
+grep -qE '^ExecStart=/usr/bin/tvbench$' "$unit" || bad "tvbench.service does not start the launcher directly"
+grep -qi 'cage' "$unit" && bad "tvbench.service still mentions cage"
+grep -q '^Environment=TVBENCH_DISPLAY=direct$' "$unit" || bad "tvbench.service lacks TVBENCH_DISPLAY=direct"
+grep -q '^Environment=LIBSEAT_BACKEND=seatd$' "$unit" || bad "tvbench.service lacks LIBSEAT_BACKEND=seatd"
+grep -q '^After=seatd.service' "$unit" || bad "tvbench.service does not wait for seatd"
+for g in video input render seat; do
+    grep -E '^SupplementaryGroups=' "$unit" | grep -qw "$g" || bad "tvbench.service lacks group $g"
+done
+grep -q 'BR2_PACKAGE_CAGE' "$repo"/buildroot/package/tvbench/Config.in "$repo"/buildroot/configs/* 2>/dev/null && bad "cage is still selected"
+grep -q 'direct-drm' "$repo/buildroot/package/tvbench/tvbench.mk" || bad "tvbench.mk lacks the direct-drm feature"
+[ -f "$overlay/usr/lib/udev/rules.d/71-tvbench-seat.rules" ] || bad "seat udev rules missing"
+
 [ "$fail" = 0 ] && echo "test-boot-units: ok"
 exit "$fail"
