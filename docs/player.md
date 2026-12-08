@@ -67,7 +67,7 @@ When the provider has a trickplay sheet for the item (Jellyfin `/Videos/{id}/Tri
 
 ## Audio output
 
-The sink is probed once (`audio_policy::SinkCaps`, channels from the real sink pad caps) and a capsfilter limits the sink to those channels, with audioconvert and audioresample in front. A 7.1 source plays as stereo on a stereo sink and the sink opens as PCM, never as the source format.
+The output, channel count, volume, mute and delay come from the settings in [audio.md](audio.md). The sink is probed once (`audio_policy::SinkCaps`, channels from the real sink pad caps) and a capsfilter limits the sink to those channels, with audioconvert and audioresample in front. A 7.1 source plays as stereo on a stereo sink and the sink opens as PCM, never as the source format.
 
 `audio_policy::choose_track` ranks tracks: language first, then a track that fits the sink channels without downmix, bitstream formats (TrueHD, DTS-HD) last, then the default flag. Tracks with no decoder and no passthrough are marked unavailable in the menu with the reason and are never picked. TrueHD with Atmos gives the 7.1 or 5.1 core, shown as `TrueHD (Atmos core)`. For Jellyfin direct play, when the default audio is TrueHD or DTS-HD the stream request carries the `AudioStreamIndex` of a playable track.
 
