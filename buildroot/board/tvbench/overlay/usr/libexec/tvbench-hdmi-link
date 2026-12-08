@@ -20,7 +20,9 @@ excerpt() {
     for f in "$dri"/*/state; do
         [ -r "$f" ] || continue
         awk '
-            /^[^\t ]/ { keep = 0 }
+            /^[^\t ]/ { keep = 0; incrtc = 0 }
+            /^crtc\[[0-9]+\]: / { incrtc = 1; print; next }
+            incrtc && /^[\t ]+(enable|active)=/ { print; next }
             /^connector\[[0-9]+\]: HDMI/ { keep = 1; print; next }
             keep && /^[\t ]+(crtc|max_requested_bpc|colorspace|output_bpc|output_format|tmds_char_rate)=/ { print; next }
             /^[\t ]+mode: "/ { print }

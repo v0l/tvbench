@@ -1,13 +1,14 @@
+use glass_bench_render::{Painter, Quality, TextAlign, TextStyle};
 use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::{Color, Rect};
 use tv_core::motion::{Tween, curve, time};
-use glass_bench_render::{Painter, Quality, TextAlign, TextStyle};
 
 use crate::app::Env;
 use crate::pointer::{Hits, Pointable};
 use crate::stage::Stage;
 use crate::ui::{self, FocusAnim, INK, paper};
 use crate::view_home::{Outcome, SourceCmd};
+use tv_core::provider::ProviderError;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SourceState {
@@ -31,6 +32,8 @@ impl SourceState {
 }
 
 pub const SOURCE_BUTTONS: usize = 5;
+
+pub type SourceStateResult = (SourceState, Option<ProviderError>);
 
 const SCROLL_TOP_CLEARANCE: f32 = 150.0;
 const SCROLL_BOTTOM_CLEARANCE: f32 = 110.0;
@@ -181,7 +184,8 @@ pub struct SettingsView {
     pub pref_rows: Vec<Pref>,
     pub provider_ids: Vec<String>,
     states: std::collections::HashMap<String, SourceState>,
-    state_jobs: Vec<(String, crate::jobs::Job<SourceState>)>,
+    state_jobs: Vec<(String, crate::jobs::Job<SourceStateResult>)>,
+    reasons: std::collections::HashMap<String, Option<ProviderError>>,
     confirm_remove: Option<String>,
     pub system: crate::diag::SystemInfo,
     pub hdmi: Option<crate::hdmi_link::HdmiLink>,
@@ -262,6 +266,7 @@ impl SettingsView {
             provider_ids,
             states,
             state_jobs,
+            reasons: std::collections::HashMap::new(),
             confirm_remove: None,
             system: crate::diag::SystemInfo::load(),
             hdmi: crate::hdmi_link::HdmiLink::load(),
@@ -409,12 +414,14 @@ impl SettingsView {
         let mut done = Vec::new();
         for (i, (id, job)) in self.state_jobs.iter_mut().enumerate() {
             match job.poll() {
-                Some(s) => {
+                Some((s, e)) => {
                     self.states.insert(id.clone(), s);
+                    self.reasons.insert(id.clone(), e);
                     done.push(i);
                 }
                 None if !job.is_pending() => {
                     self.states.insert(id.clone(), SourceState::Unreachable);
+                    self.reasons.insert(id.clone(), None);
                     done.push(i);
                 }
                 None => {}
@@ -423,6 +430,35 @@ impl SettingsView {
         for i in done.into_iter().rev() {
             self.state_jobs.remove(i);
         }
+    }
+
+    pub fn recheck_failed(&mut self, env: &Env) {
+        for id in self.provider_ids.clone() {
+            let failed = self.states.get(&id) == Some(&SourceState::Unreachable);
+            if failed && !self.state_jobs.iter().any(|(j, _)| *j == id) {
+                self.states.insert(id.clone(), SourceState::Checking);
+                self.state_jobs
+                    .push((id.clone(), env.data.source_state_job(id)));
+            }
+        }
+    }
+
+    pub fn reason_of(&self, id: &str, env: &Env) -> Option<String> {
+        if self.states.get(id) != Some(&SourceState::Unreachable) {
+            return None;
+        }
+        let err = self
+            .reasons
+            .get(id)
+            .cloned()
+            .flatten()
+            .unwrap_or(ProviderError::Offline);
+        let host = env.data.registry.host_of_id(id);
+        Some(tv_core::network::failure_text(
+            env.network,
+            &err,
+            host.as_deref(),
+        ))
     }
 
     pub fn state_of(&self, id: &str) -> Option<SourceState> {
@@ -563,7 +599,11 @@ impl SettingsView {
                 .unwrap_or(SourceState::Checking);
             let user = entry.as_ref().and_then(|e| e.options.get("user").cloned());
             let type_title = spec.map(|s| s.title).unwrap_or(kind.as_str());
-            let mut line = format!("{type_title}, {}", state.label());
+            let reason = self.reason_of(id, env);
+            let mut line = format!(
+                "{type_title}, {}",
+                reason.as_deref().unwrap_or_else(|| state.label())
+            );
             if let Some(u) = user {
                 line.push_str(&format!(", signed in as {u}"));
             }

@@ -297,7 +297,7 @@ fn unreachable_device_reports_offline() {
     let p = Dlna::at("x", "X", "http://127.0.0.1:1/desc.xml");
     assert_eq!(
         pollster::block_on(Provider::health(&p, &Ctx::default())),
-        Err(ProviderError::Offline)
+        Err(ProviderError::Refused)
     );
 }
 

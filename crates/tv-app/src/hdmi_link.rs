@@ -8,25 +8,65 @@ pub struct HdmiLink {
     pub tmds_char_rate_hz: Option<u64>,
     pub max_requested_bpc: Option<u32>,
     pub active: bool,
+    pub unreadable: bool,
 }
 
 pub const DEFAULT_STATE_FILE: &str = "/run/tvbench/hdmi-state";
+const UNREADABLE_MARKER: &str = "no HDMI state readable";
+
+static STATE_PATH: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+
+pub fn set_state_path(path: Option<std::path::PathBuf>) {
+    if let Ok(mut p) = STATE_PATH.lock() {
+        *p = path;
+    }
+}
+
+fn parse_file(text: &str) -> Option<HdmiLink> {
+    if text.trim_start().starts_with(UNREADABLE_MARKER) {
+        return Some(HdmiLink::unreadable());
+    }
+    parse_state(text).into_iter().next()
+}
 
 impl HdmiLink {
     pub fn load() -> Option<HdmiLink> {
-        let path = std::env::var_os("TVBENCH_HDMI_STATE")
-            .map(std::path::PathBuf::from)
+        let path = STATE_PATH
+            .lock()
+            .ok()
+            .and_then(|p| p.clone())
+            .or_else(|| std::env::var_os("TVBENCH_HDMI_STATE").map(std::path::PathBuf::from))
             .unwrap_or_else(|| DEFAULT_STATE_FILE.into());
         let text = std::fs::read_to_string(path).ok()?;
-        parse_state(&text).into_iter().next()
+        parse_file(&text)
     }
 
     pub fn load_from(path: &std::path::Path) -> Option<HdmiLink> {
         let text = std::fs::read_to_string(path).ok()?;
-        parse_state(&text).into_iter().next()
+        parse_file(&text)
+    }
+
+    fn unreadable() -> HdmiLink {
+        HdmiLink {
+            connector: String::new(),
+            mode: None,
+            pixel_clock_khz: None,
+            bpc: None,
+            format: None,
+            tmds_char_rate_hz: None,
+            max_requested_bpc: None,
+            active: false,
+            unreadable: true,
+        }
     }
 
     pub fn hint(&self) -> String {
+        if self.unreadable {
+            return "The display state needs root to read".into();
+        }
+        if !self.active {
+            return "No HDMI display is active".into();
+        }
         let rate = self
             .tmds_char_rate_hz
             .map(|r| format!(", TMDS {} MHz", r / 1_000_000))
@@ -41,10 +81,16 @@ impl HdmiLink {
     }
 
     pub fn value_label(&self) -> String {
+        if self.unreadable {
+            return "unknown (debugfs not readable)".into();
+        }
+        if !self.active {
+            return "no signal".into();
+        }
         let mode = self
             .mode
             .map(|(w, h, r)| format!("{w}x{h} {r} Hz"))
-            .unwrap_or_else(|| "unknown".into());
+            .unwrap_or_else(|| "unknown mode".into());
         let bpc = self.bpc.map(|b| format!("{b} bit")).unwrap_or_default();
         let fmt = self.format.clone().unwrap_or_default();
         format!("{mode} {bpc} {fmt}").trim().to_string()
@@ -60,6 +106,9 @@ impl HdmiLink {
     }
 
     pub fn summary(&self) -> String {
+        if self.unreadable {
+            return "display state unreadable".into();
+        }
         let mode = self
             .mode
             .map(|(w, h, r)| format!("{w}x{h}@{r}"))
@@ -80,19 +129,54 @@ fn value<'a>(line: &'a str, key: &str) -> Option<&'a str> {
     line.trim().strip_prefix(key)?.strip_prefix('=')
 }
 
+#[derive(Default)]
+struct CrtcBlock {
+    enable: Option<bool>,
+    active: Option<bool>,
+    mode: Option<Mode>,
+}
+
+type Mode = ((u32, u32, u32), u64);
+
+fn parse_mode(line: &str) -> Option<Option<Mode>> {
+    let rest = line.strip_prefix("mode: ")?;
+    let (_, geometry) = rest.split_once("\": ")?;
+    let mut it = geometry.split_whitespace();
+    let refresh: u32 = it.next()?.parse().ok()?;
+    let clock: u64 = it.next()?.parse().ok()?;
+    let width: u32 = it.next()?.parse().ok()?;
+    let height: u32 = it.nth(3)?.parse().ok()?;
+    if width == 0 || height == 0 || refresh == 0 {
+        return Some(None);
+    }
+    Some(Some(((width, height, refresh), clock)))
+}
+
 pub fn parse_state(text: &str) -> Vec<HdmiLink> {
     let mut out: Vec<HdmiLink> = Vec::new();
     let mut current: Option<HdmiLink> = None;
-    let mut mode: Option<(u32, u32, u32)> = None;
-    let mut clock_khz: Option<u64> = None;
+    let mut crtc_of: Vec<Option<String>> = Vec::new();
+    let mut crtcs: std::collections::HashMap<String, CrtcBlock> = Default::default();
+    let mut in_crtc: Option<String> = None;
+    let mut bare_mode: Option<Mode> = None;
     for raw in text.lines() {
         let line = raw.trim();
+        if let Some(rest) = line.strip_prefix("crtc[")
+            && let Some((_, name)) = rest.split_once("]: ")
+        {
+            let name = name.trim().to_string();
+            crtcs.entry(name.clone()).or_default();
+            in_crtc = Some(name);
+            continue;
+        }
         if let Some(rest) = line.strip_prefix("connector[")
             && let Some((_, name)) = rest.split_once("]: ")
         {
+            in_crtc = None;
             if let Some(c) = current.take() {
                 out.push(c);
             }
+            crtc_of.push(None);
             current = Some(HdmiLink {
                 connector: name.trim().to_string(),
                 mode: None,
@@ -102,24 +186,25 @@ pub fn parse_state(text: &str) -> Vec<HdmiLink> {
                 tmds_char_rate_hz: None,
                 max_requested_bpc: None,
                 active: false,
+                unreadable: false,
             });
             continue;
         }
-        if let Some(rest) = line.strip_prefix("mode: ")
-            && let Some((_, geometry)) = rest.split_once("\": ")
-        {
-            let mut it = geometry.split_whitespace();
-            let refresh = it.next().and_then(|v| v.parse().ok());
-            let clock = it.next().and_then(|v| v.parse::<u64>().ok());
-            let width = it.next().and_then(|v| v.parse().ok());
-            let _hss = it.next();
-            let _hse = it.next();
-            let _ht = it.next();
-            let height = it.next().and_then(|v| v.parse().ok());
-            if let (Some(r), Some(w), Some(h)) = (refresh, width, height) {
-                mode = Some((w, h, r));
-                clock_khz = clock;
+        if let Some(parsed) = parse_mode(line) {
+            match &in_crtc {
+                Some(name) => crtcs.entry(name.clone()).or_default().mode = parsed,
+                None => bare_mode = parsed.or(bare_mode),
             }
+            continue;
+        }
+        if let Some(name) = &in_crtc {
+            let block = crtcs.entry(name.clone()).or_default();
+            if let Some(v) = value(line, "active") {
+                block.active = Some(v == "1");
+            } else if let Some(v) = value(line, "enable") {
+                block.enable = Some(v == "1");
+            }
+            continue;
         }
         let Some(c) = current.as_mut() else { continue };
         if let Some(v) = value(line, "output_bpc") {
@@ -127,7 +212,9 @@ pub fn parse_state(text: &str) -> Vec<HdmiLink> {
         } else if let Some(v) = value(line, "max_requested_bpc") {
             c.max_requested_bpc = v.parse().ok();
         } else if let Some(v) = value(line, "crtc") {
-            c.active = v != "(null)";
+            if v != "(null)" {
+                *crtc_of.last_mut().expect("connector open") = Some(v.to_string());
+            }
         } else if let Some(v) = value(line, "output_format") {
             c.format = Some(v.to_string());
         } else if let Some(v) = value(line, "tmds_char_rate") {
@@ -137,9 +224,17 @@ pub fn parse_state(text: &str) -> Vec<HdmiLink> {
     if let Some(c) = current.take() {
         out.push(c);
     }
-    for c in &mut out {
-        c.mode = mode;
-        c.pixel_clock_khz = clock_khz;
+    for (c, crtc) in out.iter_mut().zip(&crtc_of) {
+        let Some(name) = crtc else { continue };
+        let (live, mode) = match crtcs.get(name) {
+            Some(b) => (b.active.or(b.enable).unwrap_or(true), b.mode),
+            None => (true, bare_mode),
+        };
+        c.active = live;
+        if live {
+            c.mode = mode.map(|m| m.0);
+            c.pixel_clock_khz = mode.map(|m| m.1);
+        }
     }
     out.retain(|c| c.connector.contains("HDMI") && c.format.is_some());
     if out.iter().any(|c| c.active) {
@@ -240,6 +335,122 @@ mod state_tests {
     fn rgb_is_not_subsampled() {
         let l = parse_state(&STATE.replace("YUV 4:2:2", "RGB"));
         assert!(!l[0].subsampled());
+    }
+
+    const PI5: &str = include_str!("../tests/data/pi5_hdmi_state_2560x1440.txt");
+
+    const CRTC_BLOCKS: &str = "crtc[84]: crtc-2
+\tenable=1
+\tactive=1
+\tmode: \"3840x2160\": 60 594000 3840 4016 4104 4400 2160 2168 2178 2250 0x48 0x5
+crtc[90]: crtc-0
+\tenable=0
+\tactive=0
+\tmode: \"\": 0 0 0 0 0 0 0 0 0 0 0x0 0x0
+crtc[96]: crtc-1
+\tenable=0
+\tactive=0
+\tmode: \"\": 0 0 0 0 0 0 0 0 0 0 0x0 0x0
+connector[32]: HDMI-A-1
+\tcrtc=crtc-2
+\toutput_bpc=10
+\toutput_format=RGB
+\ttmds_char_rate=594000000
+connector[40]: HDMI-A-2
+\tcrtc=(null)
+\toutput_bpc=0
+\toutput_format=RGB
+\ttmds_char_rate=0
+";
+
+    #[test]
+    fn the_real_pi5_dump_reads_the_mode_not_the_idle_zero_modes() {
+        let l = &parse_state(PI5)[0];
+        assert_eq!(l.connector, "HDMI-A-1");
+        assert_eq!(l.mode, Some((2560, 1440, 60)));
+        assert_eq!(l.pixel_clock_khz, Some(241_500));
+        assert_eq!(l.value_label(), "2560x1440 60 Hz 8 bit RGB");
+        assert!(l.hint().contains("TMDS 241 MHz"));
+    }
+
+    #[test]
+    fn the_mode_comes_from_the_crtc_the_connector_names() {
+        let links = parse_state(CRTC_BLOCKS);
+        assert_eq!(links.len(), 1);
+        assert_eq!(links[0].mode, Some((3840, 2160, 60)));
+        assert_eq!(links[0].value_label(), "3840x2160 60 Hz 10 bit RGB");
+    }
+
+    #[test]
+    fn a_connector_on_a_disabled_crtc_says_no_signal() {
+        let text = CRTC_BLOCKS.replace("crtc=crtc-2", "crtc=crtc-0");
+        let l = &parse_state(&text)[0];
+        assert_eq!(l.mode, None);
+        assert_eq!(l.value_label(), "no signal");
+    }
+
+    #[test]
+    fn an_active_crtc_with_a_zero_mode_is_unknown_mode_not_zero_by_zero() {
+        let text = CRTC_BLOCKS
+            .replace("crtc=crtc-2", "crtc=crtc-0")
+            .replace("enable=0\n\tactive=0", "enable=1\n\tactive=1");
+        let l = &parse_state(&text)[0];
+        assert_eq!(l.mode, None);
+        assert!(l.value_label().starts_with("unknown mode"));
+        assert!(!l.value_label().contains("0x0"));
+    }
+
+    #[test]
+    fn both_connectors_active_each_get_their_own_mode() {
+        let text = CRTC_BLOCKS
+            .replace("\tcrtc=(null)", "\tcrtc=crtc-1")
+            .replace(
+                "crtc[96]: crtc-1\n\tenable=0\n\tactive=0\n\tmode: \"\": 0 0 0 0 0 0 0 0 0 0 0x0 0x0",
+                "crtc[96]: crtc-1\n\tenable=1\n\tactive=1\n\tmode: \"1920x1080\": 60 148500 1920 2008 2052 2200 1080 1084 1089 1125 0x48 0x5",
+            )
+            .replace("output_bpc=0", "output_bpc=8");
+        let links = parse_state(&text);
+        assert_eq!(links.len(), 2);
+        assert_eq!(links[0].mode, Some((3840, 2160, 60)));
+        assert_eq!(links[1].mode, Some((1920, 1080, 60)));
+    }
+
+    #[test]
+    fn bare_zero_modes_are_ignored_and_the_one_real_mode_is_taken() {
+        let text = "\tmode: \"\": 0 0 0 0 0 0 0 0 0 0 0x0 0x0\n\tmode: \"1920x1080\": 60 148500 1920 2008 2052 2200 1080 1084 1089 1125 0x48 0x5\n\tmode: \"\": 0 0 0 0 0 0 0 0 0 0 0x0 0x0\nconnector[32]: HDMI-A-1\n\tcrtc=crtc-2\n\toutput_bpc=8\n\toutput_format=RGB\n";
+        assert_eq!(parse_state(text)[0].mode, Some((1920, 1080, 60)));
+    }
+
+    #[test]
+    fn only_zero_modes_give_unknown_mode() {
+        let text = "\tmode: \"\": 0 0 0 0 0 0 0 0 0 0 0x0 0x0\nconnector[32]: HDMI-A-1\n\tcrtc=crtc-2\n\toutput_bpc=8\n\toutput_format=RGB\n";
+        let l = &parse_state(text)[0];
+        assert_eq!(l.mode, None);
+        assert!(!l.value_label().contains("0x0"));
+    }
+
+    #[test]
+    fn no_active_connector_says_no_signal() {
+        let text = STATE.replace("crtc=crtc-2", "crtc=(null)");
+        let l = &parse_state(&text)[0];
+        assert_eq!(l.value_label(), "no signal");
+        assert_eq!(l.hint(), "No HDMI display is active");
+    }
+
+    #[test]
+    fn an_empty_file_gives_nothing() {
+        assert!(parse_state("").is_empty());
+    }
+
+    #[test]
+    fn the_unreadable_marker_gives_an_unknown_row() {
+        let dir = std::env::temp_dir().join(format!("tvb-hdmi-marker-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("hdmi-state");
+        std::fs::write(&path, "no HDMI state readable\n").unwrap();
+        let l = HdmiLink::load_from(&path).unwrap();
+        assert_eq!(l.value_label(), "unknown (debugfs not readable)");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

@@ -24,6 +24,10 @@ pub enum ProviderError {
     Cancelled,
     #[error("timed out")]
     Timeout,
+    #[error("name not found")]
+    NameNotFound,
+    #[error("connection refused")]
+    Refused,
     #[error("{0}")]
     Other(String),
 }
