@@ -14,7 +14,7 @@ async-trait = "0.1"
 thiserror = "2"
 toml = "0.9"
 pollster = "0.4"
-glass_bench_core = { path = "../../glass/core", features = ["serde"] }
+glass_bench_core = { workspace = true, features = ["serde"] }
 
 [dev-dependencies]
 serde_json = "1"

@@ -2223,22 +2223,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "glass_bench"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "glass_bench",
- "glass_bench_core",
- "glass_bench_render",
- "glass_bench_ui",
- "pollster 0.4.0",
- "wgpu",
- "winit",
-]
-
-[[package]]
 name = "glass_bench_core"
 version = "0.1.0"
+source = "git+https://github.com/v0l/glass_bench?rev=4d5be0a03944d0d3e8c68071901868b6c7b473be#4d5be0a03944d0d3e8c68071901868b6c7b473be"
 dependencies = [
  "serde",
  "unicode-segmentation",
@@ -2247,17 +2234,18 @@ dependencies = [
 [[package]]
 name = "glass_bench_fonts"
 version = "0.1.0"
+source = "git+https://github.com/v0l/glass_bench?rev=4d5be0a03944d0d3e8c68071901868b6c7b473be#4d5be0a03944d0d3e8c68071901868b6c7b473be"
 
 [[package]]
 name = "glass_bench_render"
 version = "0.1.0"
+source = "git+https://github.com/v0l/glass_bench?rev=4d5be0a03944d0d3e8c68071901868b6c7b473be#4d5be0a03944d0d3e8c68071901868b6c7b473be"
 dependencies = [
  "anyhow",
  "bytemuck",
  "dolby_vision",
  "glass_bench_core",
  "glass_bench_fonts",
- "glass_bench_render",
  "glyphon",
  "log",
  "png",
@@ -2268,6 +2256,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_ui"
 version = "0.1.0"
+source = "git+https://github.com/v0l/glass_bench?rev=4d5be0a03944d0d3e8c68071901868b6c7b473be#4d5be0a03944d0d3e8c68071901868b6c7b473be"
 dependencies = [
  "glass_bench_core",
  "glass_bench_render",
