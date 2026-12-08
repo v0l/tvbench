@@ -227,6 +227,42 @@ fn phone_volume_and_mute_are_saved_like_the_settings() {
 }
 
 #[test]
+fn a_phone_volume_change_shows_in_the_settings_row_on_the_next_frame() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut a = app_with(dir.path(), Arc::new(FakeOutputs::new(outputs(true))));
+    let service = Arc::new(Service::new(os_rng(), None));
+    a.attach_remote(RemoteLink {
+        service: service.clone(),
+        url: "http://x".into(),
+    });
+    let r = service.handle(&Request {
+        method: "POST".into(),
+        path: "/api/pair".into(),
+        bearer: None,
+        body: format!(r#"{{"code":"{}"}}"#, service.code()).into_bytes(),
+    });
+    let v: serde_json::Value = serde_json::from_slice(&r.body).unwrap();
+    let token = v["token"].as_str().unwrap().to_string();
+    focus(&mut a, Row::Volume);
+    service.handle(&Request {
+        method: "POST".into(),
+        path: "/api/command".into(),
+        bearer: Some(token),
+        body: br#"{"cmd":"volume","delta":-45}"#.to_vec(),
+    });
+    a.pump_remote();
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    for _ in 0..20 {
+        a.settle(0.3);
+        st.begin_frame(1.0 / 60.0);
+        let _ = a.paint(&mut st, 1920.0, 1080.0);
+    }
+    let p = a.paint(&mut st, 1920.0, 1080.0);
+    let boxes = st.r.measured_text_boxes(&p);
+    assert!(boxes.iter().any(|b| b.0 == "55 percent"), "{boxes:?}");
+}
+
+#[test]
 fn the_audio_rows_fit_at_every_size_and_stills_are_written() {
     let dir = tempfile::tempdir().unwrap();
     let shots = std::path::Path::new("../../target/shots");
@@ -234,6 +270,7 @@ fn the_audio_rows_fit_at_every_size_and_stills_are_written() {
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     let mut sizes = SIZES.to_vec();
     sizes.push((1278.0, 1390.0));
+    sizes.push((390.0, 844.0));
     let mut failures = Vec::new();
     for (w, h) in sizes {
         let mut a = app_with(dir.path(), Arc::new(FakeOutputs::new(outputs(false))));

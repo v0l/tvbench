@@ -33,7 +33,7 @@ Every two seconds the list is read again. When the chosen output is not connecte
 
 The channel count and bitstream list for the badge note under the audio badge are read from `AudioControl` in `Env` and copied to `Stage` once per frame, so a change on the main thread shows in the same frame. There is no global for it.
 
-The phone remote volume and mute commands go through the same settings, so they are saved too.
+The phone remote volume and mute commands go through the same settings, so they change the saved `volume` and `mute` and show in the Settings rows on the next frame.
 
 ## Not tested on the Pi 5
 
