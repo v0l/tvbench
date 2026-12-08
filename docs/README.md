@@ -19,5 +19,5 @@ Each file answers one question and describes what is true now. History is in git
 | [benchmark.md](benchmark.md) | run the benchmark on the box, pull the files and read or compare them |
 | [testing.md](testing.md) | run the tests, write a layout test, make screenshots |
 | [development.md](development.md) | get started on the code |
-| [glass-bench.md](glass-bench.md) | see how the UI system is split into the `glass/` crates, its Theme and features |
+| [glass-bench.md](glass-bench.md) | see where the glass_bench UI crates live, how to bump them, its Theme and features |
 | [decisions.md](decisions.md) | see why the platform looks the way it does |
