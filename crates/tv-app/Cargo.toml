@@ -42,6 +42,7 @@ arboard = { version = "3.7.0", default-features = false, features = ["wayland-da
 gstreamer = "0.24"
 gstreamer-app = "0.24"
 gstreamer-video = "0.24"
+libloading = "0.8"
 
 [dev-dependencies]
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

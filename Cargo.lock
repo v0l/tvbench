@@ -5566,6 +5566,7 @@ dependencies = [
  "gstreamer-app",
  "gstreamer-video",
  "image",
+ "libloading",
  "log",
  "lumina-video-core",
  "pollster 0.4.0",

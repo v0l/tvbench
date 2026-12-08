@@ -27,6 +27,8 @@ pub mod info_panel;
 pub mod jobs;
 pub mod launch_app;
 pub mod layout;
+#[cfg(target_os = "linux")]
+pub mod libseat;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod lumina_player;
 pub mod osk;

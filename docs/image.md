@@ -68,6 +68,18 @@ The launcher can present without a compositor (see the decision record in [hdr.m
 5. Keep `libudev` and xkb data in the image. Wayland client libraries stay only if the browser needs them.
 6. Check on the box: `cat /run/tvbench/hdmi-state`, `modetest -M vc4 -c`, and the TV info screen while `hdr10.mp4` plays.
 
+`libseat.rs` loads `libseat.so.1` at run time (libloading), so the binary builds and starts without it, and `LibseatSeat` opens the DRM fd through seatd and turns the enable and disable callbacks into `SeatEvent`. Tested against a fake function table only. Safe on box checks for the seat, run over ssh with the launcher stopped (`systemctl stop tvbench`):
+
+```
+systemctl status seatd
+ls -l /run/seatd.sock
+id tvbench
+ls -l /usr/lib/libseat.so.1
+seatd-launch -h 2>&1 | head -1
+```
+
+Then start the launcher and read `journalctl -u tvbench -b | grep -i seat`: expect no `libseat_open_seat failed`. Not verified on hardware.
+
 ## Wifi and network
 
 Ethernet gets an address from NetworkManager's DHCP. For wifi, put `tvbench-wifi.conf` on the boot partition (the FAT partition, readable from any computer):
