@@ -99,6 +99,7 @@ pub struct App {
     hint_age: f32,
     scroll_age: f32,
     rehover: f32,
+    key_anchor: Option<tv_core::input::Point>,
     drag_field: bool,
     fullscreen_toggle: bool,
     hold_overlays: bool,
@@ -293,6 +294,7 @@ impl App {
             hint_age: 99.0,
             scroll_age: 99.0,
             rehover: 0.0,
+            key_anchor: None,
             drag_field: false,
             fullscreen_toggle: false,
             hold_overlays: false,
@@ -1437,10 +1439,13 @@ impl App {
         st.r.quality = self.quality();
         st.reduced = self.env.settings.reduced;
         ui::set_high_contrast(self.env.settings.high_contrast);
-        ui::set_pointer_mode(matches!(
-            self.input.device(),
-            tv_core::input::Device::Pointer | tv_core::input::Device::Touch
-        ));
+        ui::set_pointer_mode(
+            self.key_anchor.is_none()
+                && matches!(
+                    self.input.device(),
+                    tv_core::input::Device::Pointer | tv_core::input::Device::Touch
+                ),
+        );
         st.begin_frame(self.last_dt);
         st.audio_output = (self.env.audio.max_channels(), self.env.audio.takes());
         st.wall = (self.wall_clock)();
@@ -1636,6 +1641,13 @@ impl App {
         match &self.screen {
             Page::Home(h) => h.anim.amt(row, col),
             _ => 0.0,
+        }
+    }
+
+    pub fn settings_rows(&self) -> usize {
+        match &self.screen {
+            Page::Settings(s) => s.grid.row_count(),
+            _ => 0,
         }
     }
 

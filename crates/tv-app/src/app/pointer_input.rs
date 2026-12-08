@@ -14,6 +14,7 @@ use crate::ui::{self, INK, paper};
 const INDICATOR_SECS: f32 = 1.2;
 const HINT_SECS: f32 = 4.0;
 const REHOVER_SECS: f32 = 0.7;
+const NOISE_SLOP_PX: f32 = 6.0;
 
 impl App {
     pub fn input(&mut self, event: Event) {
@@ -50,6 +51,9 @@ impl App {
     }
 
     pub fn device(&self) -> Device {
+        if self.key_anchor.is_some() && self.input.device() == Device::Pointer {
+            return Device::Keyboard;
+        }
         self.input.device()
     }
 
@@ -408,17 +412,32 @@ impl App {
         match cmd {
             Command::Key(k, down) => {
                 if down {
+                    self.key_anchor = Some(self.input.pointer());
                     self.key_down(k);
                 } else {
                     self.key_up(k);
                 }
             }
             Command::Back => self.press(Key::Back),
-            Command::Hover(p) => self.hover(p),
-            Command::Press { at, clicks } => self.pointer_press(at, clicks),
+            Command::Hover(p) => {
+                if let Some(a) = self.key_anchor {
+                    if (a.x - p.x).hypot(a.y - p.y) < NOISE_SLOP_PX {
+                        return;
+                    }
+                    self.key_anchor = None;
+                }
+                self.hover(p)
+            }
+            Command::Press { at, clicks } => {
+                self.key_anchor = None;
+                self.pointer_press(at, clicks)
+            }
             Command::Drag(p) => self.pointer_drag(p),
             Command::Release { .. } => self.drag_field = false,
-            Command::Click { at, clicks } => self.click(at, clicks),
+            Command::Click { at, clicks } => {
+                self.key_anchor = None;
+                self.click(at, clicks)
+            }
             Command::LongSelect { at } => {
                 self.hover(at);
                 self.dispatch(KeyEvent::LongSelect);

@@ -141,6 +141,123 @@ fn up_arrow_from_a_device_node_reaches_the_menu_on_every_screen() {
 }
 
 #[test]
+fn every_settings_row_reaches_the_menu_with_up_and_select_then_escape_keeps_it_reachable() {
+    let rows = {
+        let a = app_on(Destination::Settings);
+        a.settings_rows()
+    };
+    assert!(rows > 10);
+    for row in 0..rows {
+        let mut a = app_on(Destination::Settings);
+        for _ in 0..row {
+            key(&mut a, KeyName::Down);
+        }
+        assert_eq!(a.focused().map(|f| f.0), Some(row), "row {row}");
+        up_to_menu(&mut a);
+        assert!(a.menu_has_focus(), "row {row}");
+        key(&mut a, KeyName::Down);
+        for _ in 0..row {
+            key(&mut a, KeyName::Down);
+        }
+        key(&mut a, KeyName::Enter);
+        for _ in 0..6 {
+            key(&mut a, KeyName::Escape);
+            if a.destination() != Destination::Settings {
+                a.open_tab(Destination::Settings.index());
+            }
+        }
+        up_to_menu(&mut a);
+        assert!(a.menu_has_focus(), "row {row} after select");
+    }
+}
+
+#[test]
+fn a_one_pixel_mouse_twitch_between_arrow_keys_does_not_take_focus_off_the_menu() {
+    use std::sync::Arc;
+    use tv_app::stage::Stage;
+    let (w, h) = (1920.0, 1080.0);
+    let mut st = Stage::with_gpu(Arc::new(glass_bench_render::Gpu::headless().unwrap())).unwrap();
+    for d in Destination::ALL {
+        let mut a = app_on(d);
+        for _ in 0..3 {
+            st.begin_frame(1.0 / 60.0);
+            let _ = a.paint(&mut st, w, h);
+            a.step(1.0 / 60.0);
+        }
+        let at = Point { x: 700.0, y: 500.0 };
+        a.input(Event::PointerMoved(at));
+        a.settle(0.3);
+        let twitch = |a: &mut App, n: f32| {
+            a.input(Event::PointerMoved(Point {
+                x: at.x + n,
+                y: at.y,
+            }));
+            a.settle(0.05);
+        };
+        up_to_menu(&mut a);
+        twitch(&mut a, 1.0);
+        assert!(a.menu_has_focus(), "{} twitch after up", d.name());
+        key(&mut a, KeyName::Down);
+        twitch(&mut a, -1.0);
+        assert_eq!(a.region(), Region::Content, "{} down", d.name());
+        key(&mut a, KeyName::Up);
+        twitch(&mut a, 2.0);
+        assert_eq!(a.device(), Device::Keyboard, "{}", d.name());
+    }
+}
+
+#[test]
+fn real_keyboard_and_cec_sequences_with_syn_and_autorepeat_reach_the_menu() {
+    use tv_core::remote::{EV_KEY, EvdevDecoder, cec_event};
+    let syn = |a: &mut App, dec: &mut EvdevDecoder| {
+        for ev in dec.feed(0, 0, 0) {
+            a.input(ev);
+        }
+    };
+    for d in Destination::ALL {
+        let mut a = app_on(d);
+        let mut dec = EvdevDecoder::new();
+        for code in [108u16, 108, 108] {
+            for value in [1, 2, 2, 0] {
+                for ev in dec.feed(EV_KEY, code, value) {
+                    a.input(ev);
+                }
+                syn(&mut a, &mut dec);
+            }
+            a.settle(0.2);
+        }
+        for _ in 0..80 {
+            if a.menu_has_focus() {
+                break;
+            }
+            for value in [1, 2, 0] {
+                for ev in dec.feed(EV_KEY, 103, value) {
+                    a.input(ev);
+                }
+                syn(&mut a, &mut dec);
+            }
+            a.settle(0.2);
+        }
+        assert!(a.menu_has_focus(), "evdev {}", d.name());
+        for down in [true, false] {
+            a.input(cec_event(0x02, down).unwrap());
+        }
+        a.settle(0.2);
+        assert_eq!(a.region(), Region::Content, "cec down {}", d.name());
+        for _ in 0..80 {
+            if a.menu_has_focus() {
+                break;
+            }
+            for down in [true, false] {
+                a.input(cec_event(0x01, down).unwrap());
+            }
+            a.settle(0.2);
+        }
+        assert!(a.menu_has_focus(), "cec {}", d.name());
+    }
+}
+
+#[test]
 fn every_pushed_screen_is_listed_here() {
     for p in PUSHED {
         match p {
