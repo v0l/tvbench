@@ -1,0 +1,89 @@
+#!/bin/bash
+set -uo pipefail
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+fail=0
+check() {
+    local name=$1
+    shift
+    if "$@" > /dev/null 2>&1; then
+        echo "ok   $name"
+    else
+        echo "FAIL $name"
+        fail=1
+    fi
+}
+
+refuses_off_arm64() {
+    [ "$(uname -m)" = aarch64 ] && return 0
+    ! out=$("$repo/scripts/build-debian-image.sh" 2>&1) && grep -q "arm64 Linux machine" <<< "$out"
+}
+
+refuses_non_root() {
+    [ "$(id -u)" = 0 ] && return 0
+    [ "$(uname -m)" = aarch64 ] || return 0
+    ! out=$("$repo/scripts/build-debian-image.sh" 2>&1) && grep -q "as root" <<< "$out"
+}
+
+rejects_wrong_arch_binaries() {
+    local d
+    d=$(mktemp -d)
+    for b in tvbench tvbench-cec tvbench-bench; do
+        cp /bin/true "$d/$b"
+    done
+    [ "$(uname -m)" = aarch64 ] && return 0
+    ! out=$(TVBENCH_BIN_DIR=$d TVBENCH_DEB_OUT=$d/out TVBENCH_DEB_WORK=$d/work "$repo/scripts/build-deb.sh" 2>&1) \
+        && grep -q "not an aarch64 binary" <<< "$out"
+    local rc=$?
+    rm -rf "$d"
+    return $rc
+}
+
+deb_contents_and_scripts() {
+    local d
+    d=$(mktemp -d)
+    TVBENCH_BIN_DIR=$TVBENCH_BIN_DIR TVBENCH_DEB_OUT=$d/out TVBENCH_DEB_WORK=$d/work TVBENCH_VERSION=0.0.0+test \
+        "$repo/scripts/build-deb.sh" > /dev/null || return 1
+    local deb=$d/out/tvbench_0.0.0+test_arm64.deb os=$d/out/tvbench-os_0.0.0+test_all.deb
+    dpkg-deb --info "$deb" | grep -q 'Depends: .*cage' || return 1
+    dpkg-deb --info "$deb" | grep -q 'Architecture: arm64' || return 1
+    dpkg-deb --info "$os" | grep -q 'Depends: tvbench (= 0.0.0+test), openssh-server' || return 1
+    local list
+    list=$(dpkg-deb --contents "$deb")
+    for f in usr/bin/tvbench usr/bin/tvbench-cec usr/bin/tvbench-bench usr/libexec/tvbench-start \
+        usr/lib/systemd/system/tvbench.service usr/lib/udev/rules.d/71-tvbench-seat.rules \
+        usr/share/tvbench/bench/player.toml usr/lib/tmpfiles.d/tvbench.conf; do
+        grep -q "\./$f\$" <<< "$list" || return 1
+    done
+    dpkg-deb --extract "$deb" "$d/root"
+    if grep -rhE '(^|[^a-z])/data($|/)|/boot/[a-z]' "$d/root/usr/lib/systemd/system" "$d/root/usr/libexec" | grep -qv '/boot/firmware'; then return 1; fi
+    grep -q 'EnvironmentFile=-/boot/firmware/tvbench.env' "$d/root/usr/lib/systemd/system/tvbench.service" || return 1
+    grep -q 'HOME=/var/lib/tvbench' "$d/root/usr/lib/systemd/system/tvbench.service" || return 1
+    dpkg-deb --control "$deb" "$d/ctl"
+    local stubs=$d/stubs calls=$d/calls
+    mkdir -p "$stubs"
+    for c in getent adduser deluser install systemctl udevadm deb-systemd-helper; do
+        printf '#!/bin/sh\necho "%s $*" >> "%s"\n[ "%s" = getent ] && exit 1\nexit 0\n' "$c" "$calls" "$c" > "$stubs/$c"
+        chmod +x "$stubs/$c"
+    done
+    PATH=$stubs:$PATH sh "$d/ctl/postinst" configure || return 1
+    grep -q 'adduser --system --group --home /var/lib/tvbench' "$calls" || return 1
+    grep -q 'install -d -m 0700 -o tvbench -g tvbench /var/lib/tvbench/config' "$calls" || return 1
+    PATH=$stubs:$PATH sh "$d/ctl/prerm" remove || return 1
+    PATH=$stubs:$PATH sh "$d/ctl/postrm" remove || return 1
+    rm -rf "$d"
+}
+
+if [ -n "${TVBENCH_BIN_DIR:-}" ]; then
+    check "deb contents, info and maintainer scripts in a fake root" deb_contents_and_scripts
+fi
+
+for s in build-debian-image.sh build-deb.sh test-debian-scripts.sh; do
+    check "bash -n $s" bash -n "$repo/scripts/$s"
+    check "shellcheck $s" shellcheck -S warning "$repo/scripts/$s"
+done
+check "image builder refuses a non arm64 host" refuses_off_arm64
+check "image builder refuses non root" refuses_non_root
+check "deb builder rejects non aarch64 binaries" rejects_wrong_arch_binaries
+
+exit $fail

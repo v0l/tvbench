@@ -21,22 +21,17 @@ need() {
 }
 
 preflight() {
-    [ "$(id -u)" = 0 ] || die "run as root on an arm64 or qemu-user capable builder, not on a desktop (sudo $0)"
+    [ "$(uname -m)" = aarch64 ] || die "this builder is $(uname -m): run it as root inside an arm64 Linux machine, never on a desktop"
+    [ "$(id -u)" = 0 ] || die "run as root inside an arm64 Linux machine (sudo $0)"
     need losetup "util-linux"
     need systemd-nspawn "systemd-container"
     need resize2fs "e2fsprogs"
     need parted "parted"
     need xz "xz-utils"
     need curl "curl"
-    if [ "$(uname -m)" != aarch64 ]; then
-        [ -x /usr/bin/qemu-aarch64-static ] || die "missing /usr/bin/qemu-aarch64-static: install qemu-user-static and binfmt-support"
-        grep -q '^enabled' /proc/sys/fs/binfmt_misc/qemu-aarch64 2> /dev/null \
-            || grep -q . /proc/sys/fs/binfmt_misc/qemu-aarch64 2> /dev/null \
-            || die "binfmt_misc has no qemu-aarch64 entry: install qemu-user-static or register it"
-    fi
     [ -n "${TVBENCH_SSH_KEYS:-}" ] || die "set TVBENCH_SSH_KEYS to a public key file"
     [ -s "$TVBENCH_SSH_KEYS" ] || die "TVBENCH_SSH_KEYS $TVBENCH_SSH_KEYS is missing or empty"
-    ls "$debs"/tvbench_*.deb "$debs"/tvbench-os_*.deb > /dev/null 2>&1 || die "no tvbench debs in $debs: run scripts/build-deb.sh on an arm64 host first"
+        ls "$debs"/tvbench_*.deb "$debs"/tvbench-os_*.deb > /dev/null 2>&1 || die "no tvbench debs in $debs: run scripts/build-deb.sh first"
 }
 
 fetch_base() {
@@ -76,9 +71,6 @@ in_root() {
 }
 
 customise() {
-    if [ "$(uname -m)" != aarch64 ]; then
-        install -m 0755 /usr/bin/qemu-aarch64-static "$mnt/usr/bin/qemu-aarch64-static"
-    fi
     install -d "$mnt/root/debs"
     cp "$debs"/tvbench_*.deb "$debs"/tvbench-os_*.deb "$mnt/root/debs/"
 
@@ -116,7 +108,7 @@ Signed-By: /usr/share/keyrings/tvbench-archive-keyring.pgp
 Enabled: no
 EOF
 
-    rm -rf "$mnt/root/debs" "$mnt/usr/bin/qemu-aarch64-static"
+    rm -rf "$mnt/root/debs"
     : > "$mnt/etc/machine-id"
     rm -f "$mnt/etc/ssh/ssh_host_"*
 }

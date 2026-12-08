@@ -10,30 +10,28 @@ bin_dir=${TVBENCH_BIN_DIR:-}
 arch=${TVBENCH_DEB_ARCH:-arm64}
 
 base=$(sed -n 's/^version = "\(.*\)"/\1/p' "$repo/Cargo.toml" | head -1)
-count=$(git -C "$repo" rev-list --count HEAD)
+count=$(git -C "$repo" rev-list --count HEAD 2> /dev/null || echo 0)
 version=${TVBENCH_VERSION:-$base+git$count}
-maintainer=${TVBENCH_MAINTAINER:-tvbench <noreply@invalid>}
+maintainer=${TVBENCH_MAINTAINER:-tvbench <tvbench@example.com>}
 
 units="tvbench tvbench-cec tvbench-display-check tvbench-hdmi-link tvbench-wifi tvbench-boot-record tvbench-boot-frame tvbench-timeline tvbench-launcher-failed"
 helpers="tvbench-start tvbench-core tvbench-display-check tvbench-hdmi-link tvbench-launcher-crash tvbench-wifi tvbench-boot-record tvbench-boot-diag tvbench-timeline"
 
-depends_app="cage, seatd, libseat1, libvulkan1, mesa-vulkan-drivers, libgstreamer1.0-0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-libav, gstreamer1.0-alsa, v4l-utils, network-manager, libdrm2, libudev1, xkb-data, adduser"
+depends_app="libc6, libgcc-s1, libglib2.0-0t64, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, cage, seatd, libseat1, libvulkan1, mesa-vulkan-drivers, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-libav, gstreamer1.0-alsa, v4l-utils, network-manager, libdrm2, libudev1, xkb-data, adduser"
 depends_os="tvbench (= $version), openssh-server, unattended-upgrades, fonts-dejavu-core, htop, nano"
 
 die() { echo "build-deb: $*" >&2; exit 1; }
 
 map_paths() {
-    sed \
+    sed -E \
         -e 's#/data/tvbench#/var/lib/tvbench#g' \
         -e 's#/data/log#/var/log#g' \
-        -e 's#/boot/tvbench#/boot/firmware/tvbench#g' \
-        -e 's#=/boot\b#=/boot/firmware#g' \
-        -e 's#:-/boot}#:-/boot/firmware}#g' \
-        -e 's#-/boot/tvbench.env#-/boot/firmware/tvbench.env#g' \
-        -e 's# data\.mount##g' \
-        -e 's# boot\.mount##g' \
+        -e 's#TVBENCH_DATA_DIR:-/data\}#TVBENCH_DATA_DIR:-/var/lib/tvbench}#g' \
+        -e 's#/boot($|[^-A-Za-z0-9_.])#/boot/firmware\1#g' \
         -e '/^Requires=data\.mount$/d' \
-        -e 's#TVBENCH_DATA_DIR:-/data}#TVBENCH_DATA_DIR:-/var/lib/tvbench}#g'
+        -e 's#([= ])data\.mount( |$)#\1#g' \
+        -e 's#([= ])boot\.mount( |$)#\1#g' \
+        -e 's#[ ]+$##'
 }
 
 build_binaries() {
@@ -58,7 +56,8 @@ stage_tvbench() {
         "$root/usr/lib/systemd/journald.conf.d" "$root/usr/share/tvbench/bench" \
         "$root/usr/share/doc/tvbench" "$root/etc/NetworkManager/conf.d"
     for b in tvbench tvbench-cec tvbench-bench; do
-        install -m 0755 "$bin_dir/$b" "$root/usr/bin/$b"
+        file -L "$bin_dir/$b" | grep -q 'ARM aarch64' || die "$bin_dir/$b is not an aarch64 binary"
+        install -m 0755 -s --strip-program="${TVBENCH_STRIP:-strip}" "$bin_dir/$b" "$root/usr/bin/$b"
     done
     for h in $helpers; do
         map_paths < "$overlay/usr/libexec/$h" > "$root/usr/libexec/$h"
@@ -72,6 +71,13 @@ stage_tvbench() {
     map_paths < "$overlay/usr/lib/sysctl.d/50-tvbench-crash.conf" > "$root/usr/lib/sysctl.d/50-tvbench-crash.conf"
     install -m 0644 "$overlay/usr/lib/systemd/journald.conf.d/tvbench.conf" "$root/usr/lib/systemd/journald.conf.d/"
     install -m 0644 "$repo"/dist/bench/*.toml "$root/usr/share/tvbench/bench/"
+    gzip -9n > "$root/usr/share/doc/tvbench/changelog.gz" <<EOF
+tvbench ($version) stable; urgency=low
+
+  * Package build.
+
+ -- tvbench <tvbench@example.com>  $(date -R)
+EOF
     install -m 0644 "$repo/LICENSE" "$root/usr/share/doc/tvbench/copyright"
     cat > "$root/usr/lib/tmpfiles.d/tvbench.conf" <<'EOF'
 d /var/lib/tvbench 0755 tvbench tvbench -
@@ -91,8 +97,8 @@ Section: video
 Priority: optional
 Depends: $depends_app
 Installed-Size: $(du -sk "$root/usr" | cut -f1)
-Description: tvbench media centre launcher
- Home screen and player for TV boxes, started under cage on the console.
+Description: media centre launcher for TV boxes
+ Home screen and player, started under cage on the console.
 EOF
 
     cat > "$root/DEBIAN/postinst" <<'EOF'
@@ -146,6 +152,13 @@ EOF
 stage_os() {
     local root=$work/tvbench-os
     install -d -m 0755 "$root/DEBIAN" "$root/usr/share/doc/tvbench-os"
+    gzip -9n > "$root/usr/share/doc/tvbench-os/changelog.gz" <<EOF
+tvbench ($version) stable; urgency=low
+
+  * Package build.
+
+ -- tvbench <tvbench@example.com>  $(date -R)
+EOF
     install -m 0644 "$repo/LICENSE" "$root/usr/share/doc/tvbench-os/copyright"
     cat > "$root/DEBIAN/control" <<EOF
 Package: tvbench-os
@@ -162,11 +175,11 @@ EOF
 #!/bin/sh
 set -e
 if [ "$1" = configure ]; then
+    for u in tvbench tvbench-cec tvbench-hdmi-link tvbench-wifi tvbench-boot-record tvbench-boot-frame tvbench-timeline tvbench-display-check; do
+        deb-systemd-helper enable "$u.service" > /dev/null || true
+    done
     if [ -d /run/systemd/system ]; then
-        systemctl enable tvbench.service tvbench-cec.service tvbench-hdmi-link.service tvbench-boot-record.service tvbench-boot-frame.service tvbench-timeline.service tvbench-display-check.service || true
-        systemctl enable NetworkManager.service ssh.service seatd.service || true
-        systemctl disable getty@tty1.service || true
-        systemctl set-default multi-user.target || true
+        systemctl daemon-reload || true
     fi
 fi
 exit 0
