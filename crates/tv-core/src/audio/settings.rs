@@ -156,7 +156,7 @@ impl Resolved {
 
     pub fn receiver_line(&self) -> String {
         match &self.eld {
-            Some(e) => format!("Receiver accepts: {}", e.accepts_summary()),
+            Some(e) => format!("Receiver accepts: {}", e.accepts_compact()),
             None => "Receiver accepts: not reported".to_string(),
         }
     }
@@ -198,15 +198,11 @@ pub fn resolve(settings: &AudioSettings, outputs: &[Output]) -> Resolved {
         match outputs.iter().find(|o| o.id == settings.output) {
             Some(o) if o.is_usable() => Some(o),
             Some(o) => {
-                fallback = Some(format!(
-                    "{} is not connected, using automatic output",
-                    o.name
-                ));
+                fallback = Some(format!("{} not connected, using Auto", o.name));
                 auto_output(outputs)
             }
             None => {
-                fallback =
-                    Some("The chosen audio output is missing, using automatic output".into());
+                fallback = Some("Chosen output is missing, using Auto".into());
                 auto_output(outputs)
             }
         }
@@ -371,7 +367,7 @@ mod tests {
         assert!(r.fallback.is_none());
         assert_eq!(
             r.receiver_line(),
-            "Receiver accepts: PCM up to 6 channels, Dolby TrueHD"
+            "Receiver accepts: PCM 5.1, TrueHD"
         );
     }
 
@@ -417,7 +413,7 @@ mod tests {
         assert_eq!(r.output.as_ref().unwrap().id, "Device:0");
         assert_eq!(
             r.fallback.as_deref(),
-            Some("HDMI 2 is not connected, using automatic output")
+            Some("HDMI 2 not connected, using Auto")
         );
         assert_eq!(s.output, "b");
 

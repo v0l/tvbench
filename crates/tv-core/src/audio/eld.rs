@@ -58,6 +58,15 @@ impl Format {
         }
     }
 
+    pub fn short_label(self) -> String {
+        match self {
+            Format::Ac3 => "DD".into(),
+            Format::Eac3 => "DD+".into(),
+            Format::TrueHd => "TrueHD".into(),
+            f => f.label(),
+        }
+    }
+
     pub fn is_bitstream(self) -> bool {
         matches!(
             self,
@@ -168,6 +177,27 @@ impl Eld {
         out
     }
 
+    pub fn accepts_compact(&self) -> String {
+        if self.sads.is_empty() {
+            return "nothing reported".into();
+        }
+        let mut parts: Vec<String> = Vec::new();
+        for s in &self.sads {
+            let label = match s.format {
+                Format::Lpcm => format!("PCM {}", Layout::from_channels(s.max_channels as u32).label()),
+                Format::Ac3 => "DD".to_string(),
+                Format::Eac3 => "DD+".to_string(),
+                Format::TrueHd => "TrueHD".to_string(),
+                Format::DtsHd => "DTS-HD".to_string(),
+                f => f.label(),
+            };
+            if !parts.contains(&label) {
+                parts.push(label);
+            }
+        }
+        parts.join(", ")
+    }
+
     pub fn accepts_summary(&self) -> String {
         if self.sads.is_empty() {
             return "nothing reported".into();
@@ -175,8 +205,8 @@ impl Eld {
         let mut parts = Vec::new();
         for s in &self.sads {
             let label = match s.format {
-                Format::Lpcm => format!("PCM up to {} channels", s.max_channels),
-                f => f.label(),
+                Format::Lpcm => format!("PCM {}", Layout::from_channels(s.max_channels as u32).label()),
+                f => f.short_label(),
             };
             if !parts.contains(&label) {
                 parts.push(label);
@@ -411,8 +441,9 @@ sad2_rates\t\t[0x40] 48000
         assert!(!eld.accepts(Format::Dts));
         assert_eq!(
             eld.accepts_summary(),
-            "PCM up to 8 channels, Dolby Digital Plus, Dolby TrueHD"
+            "PCM 7.1, DD+, TrueHD"
         );
+        assert_eq!(eld.accepts_compact(), "PCM 7.1, DD+, TrueHD");
     }
 
     #[test]

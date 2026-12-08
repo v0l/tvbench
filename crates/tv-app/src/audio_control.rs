@@ -227,11 +227,10 @@ impl AudioControl {
             .map(|o| o.detail())
             .unwrap_or_default();
         let mut parts = Vec::new();
-        if !detail.is_empty() {
-            parts.push(detail);
-        }
         if let Some(f) = &self.resolved.fallback {
             parts.push(f.clone());
+        } else if !detail.is_empty() {
+            parts.push(detail);
         }
         if parts.is_empty() {
             "Left and right pick the output".to_string()
@@ -310,7 +309,7 @@ mod tests {
         assert_eq!(c.refresh(), None);
         fake.set(vec![usb(), hdmi(false)]);
         let msg = c.refresh().unwrap();
-        assert!(msg.contains("HDMI 1 is not connected"));
+        assert!(msg.contains("HDMI 1 not connected"));
         assert_eq!(c.refresh(), None);
         assert_eq!(c.resolved.output.as_ref().unwrap().id, "Device:0");
         assert_eq!(c.settings.output, "vc4hdmi0:0");

@@ -313,7 +313,7 @@ mod tests {
         assert_eq!(list[2].detail(), "Denon");
         assert_eq!(
             list[1].eld.as_ref().unwrap().accepts_summary(),
-            "PCM up to 2 channels, Dolby Digital"
+            "PCM 2.0, DD"
         );
         assert_eq!(list[0].connected, None);
     }

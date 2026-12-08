@@ -82,6 +82,7 @@ fn app_with(dir: &std::path::Path, fake: Arc<FakeOutputs>) -> App {
     let mut a = App::new();
     a.wait_loaded();
     a.env.audio = AudioControl::new(fake);
+    a.playback = tv_app::playback::Playback::with_fake();
     a.persist_to(dir);
     a.open_tab(5);
     a.settle(0.4);
@@ -166,7 +167,7 @@ fn unplugging_the_chosen_output_falls_back_with_a_message_and_returns() {
     a.settle(2.5);
     assert_eq!(a.env.audio.resolved.output.as_ref().unwrap().id, "vc4hdmi0:0");
     assert!(
-        a.toast_text().unwrap().contains("HDMI 2 is not connected"),
+        a.toast_text().unwrap().contains("HDMI 2 not connected"),
         "{:?}",
         a.toast_text()
     );
