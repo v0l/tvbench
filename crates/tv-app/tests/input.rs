@@ -106,7 +106,7 @@ fn clicking_a_tab_switches_screens() {
     let (w, h) = (1920.0, 1080.0);
     let mut a = app();
     let _st = painted(&mut a, w, h);
-    let p = a.slot_center(0, 5).unwrap();
+    let p = a.menu_center(5).unwrap();
     left_click(&mut a, p);
     a.settle(0.5);
     assert_eq!(a.screen_name(), "settings");

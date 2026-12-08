@@ -103,6 +103,13 @@ impl Hits {
             .map(|s| s.rect)
     }
 
+    pub fn items_tabs(&self) -> impl Iterator<Item = (usize, Rect)> + '_ {
+        self.slots.iter().filter_map(|s| match s.target {
+            Target::Tab(i) => Some((i, s.rect)),
+            _ => None,
+        })
+    }
+
     pub fn len(&self) -> usize {
         self.slots.len()
     }

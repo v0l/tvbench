@@ -55,6 +55,32 @@ fn phone_keys_move_focus_like_the_remote() {
 }
 
 #[test]
+fn phone_up_reaches_the_menu_like_the_remote() {
+    let (mut a, s) = app();
+    let t = pair(&s);
+    post(&s, &t, r#"{"cmd":"key","key":"up"}"#);
+    a.step(1.0 / 60.0);
+    assert!(a.menu_has_focus());
+    post(&s, &t, r#"{"cmd":"key","key":"down"}"#);
+    a.step(1.0 / 60.0);
+    assert!(!a.menu_has_focus());
+}
+
+#[test]
+fn phone_up_reaches_the_menu_and_down_returns_to_content() {
+    let (mut a, s) = app();
+    let t = pair(&s);
+    let cell = a.focused().unwrap();
+    post(&s, &t, r#"{"cmd":"key","key":"up"}"#);
+    a.step(1.0 / 60.0);
+    assert!(a.menu_has_focus());
+    post(&s, &t, r#"{"cmd":"key","key":"down"}"#);
+    a.step(1.0 / 60.0);
+    assert!(!a.menu_has_focus());
+    assert_eq!(a.focused(), Some(cell));
+}
+
+#[test]
 fn phone_text_opens_search_and_types() {
     let (mut a, s) = app();
     let t = pair(&s);

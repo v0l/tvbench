@@ -115,6 +115,24 @@ pub fn next_quality(q: Option<Quality>) -> Option<Quality> {
     }
 }
 
+impl crate::nav::Screen for SettingsView {
+    fn grid(&self) -> &FocusGrid {
+        &self.grid
+    }
+
+    fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
+        SettingsView::press(self, key, env)
+    }
+
+    fn show_focus(&mut self, on: bool) {
+        if on {
+            self.anim.sync(&self.grid, false);
+        } else {
+            self.anim.blur();
+        }
+    }
+}
+
 impl Pointable for SettingsView {
     fn hits(&self) -> &Hits {
         &self.hits
@@ -278,6 +296,14 @@ impl SettingsView {
             .map(|i| i + self.provider_ids.len() + 1)
     }
 
+    pub fn focus_cell(&mut self, row: usize, col: usize) {
+        let max = self.grid.row_count().saturating_sub(1);
+        self.grid.set_focus(row.min(max), col);
+        self.anim.moved_to(self.grid.focus());
+        self.anim.sync(&self.grid, true);
+        self.reveal_focus = true;
+    }
+
     pub fn focus_row(&mut self, row: usize) {
         let max = self.grid.row_count().saturating_sub(1);
         self.grid.set_focus(row.min(max), 0);
@@ -303,6 +329,7 @@ impl SettingsView {
                 Outcome::None
             }
             Action::Back => Outcome::Back,
+            Action::Blocked(Key::Up) => Outcome::FocusMenu,
             Action::Select => self.select(env),
             _ if matches!(key, Key::Left | Key::Right) => self.nudge(key, env),
             _ => Outcome::None,
@@ -469,8 +496,6 @@ impl SettingsView {
         );
         p.snapshot_backdrop();
         self.hits.begin();
-        let tabs = ui::nav(st, p, &FocusAnim::new(), None, 5);
-        self.hits.tabs(&tabs);
         ui::clock(p, &st.wall, &lay);
         let px = lay.col_x();
         let pw = lay.col_w();

@@ -24,6 +24,7 @@ pub mod images;
 pub mod info_panel;
 pub mod jobs;
 pub mod launch_app;
+pub mod nav;
 pub mod layout;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod lumina_player;

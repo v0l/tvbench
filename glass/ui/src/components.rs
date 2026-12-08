@@ -546,6 +546,12 @@ impl FocusAnim {
         self.shine.insert((f.row, f.col), 0.0);
     }
 
+    pub fn blur(&mut self) {
+        for sp in self.springs.values_mut() {
+            sp.set_target(0.0);
+        }
+    }
+
     pub fn step(&mut self, dt: f32, reduced: bool) {
         let reduced = reduced || self.reduced;
         for sp in self.springs.values_mut() {

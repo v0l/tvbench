@@ -5,7 +5,7 @@ use tv_core::setup::machine::Event as SetupEvent;
 use tv_core::text_field::{Edit, TextField};
 use glass_bench_render::{Painter, TextStyle};
 
-use super::{App, Screen};
+use super::{App, Page};
 use crate::layout::Layout;
 use crate::pointer::{FieldGeom, Pointable, Target};
 use crate::stage::Stage;
@@ -94,7 +94,7 @@ impl App {
         }
         self.details.is_empty()
             && !self.playback.is_active()
-            && matches!(self.screen, Screen::Search(_))
+            && matches!(self.screen, Page::Search(_))
     }
 
     fn field_ref(&self) -> Option<&TextField> {
@@ -105,7 +105,7 @@ impl App {
             return s.field();
         }
         match &self.screen {
-            Screen::Search(s) if self.details.is_empty() => Some(&s.query),
+            Page::Search(s) if self.details.is_empty() => Some(&s.query),
             _ => None,
         }
     }
@@ -118,7 +118,7 @@ impl App {
             return s.hits().field.clone();
         }
         match &self.screen {
-            Screen::Search(s) if self.details.is_empty() => s.hits().field.clone(),
+            Page::Search(s) if self.details.is_empty() => s.hits().field.clone(),
             _ => None,
         }
     }
@@ -166,10 +166,10 @@ impl App {
     pub fn focused(&self) -> Option<(usize, usize)> {
         let f = match &self.screen {
             _ if self.details.last().is_some() => self.details.last()?.grid.focus(),
-            Screen::Home(v) => v.grid.focus(),
-            Screen::Search(v) => v.grid.focus(),
-            Screen::Settings(v) => v.grid.focus(),
-            Screen::Library(v) => v.grid.focus(),
+            Page::Home(v) => v.grid.focus(),
+            Page::Search(v) => v.grid.focus(),
+            Page::Settings(v) => v.grid.focus(),
+            Page::Library(v) => v.grid.focus(),
         };
         Some((f.row, f.col))
     }
@@ -191,10 +191,10 @@ impl App {
             d
         } else {
             match &mut self.screen {
-                Screen::Home(v) => v.as_mut(),
-                Screen::Search(v) => v.as_mut(),
-                Screen::Settings(v) => v.as_mut(),
-                Screen::Library(v) => v.as_mut(),
+                Page::Home(v) => v.as_mut(),
+                Page::Search(v) => v.as_mut(),
+                Page::Settings(v) => v.as_mut(),
+                Page::Library(v) => v.as_mut(),
             }
         };
         (view, env)
@@ -205,10 +205,10 @@ impl App {
             return d;
         }
         match &self.screen {
-            Screen::Home(v) => v.as_ref(),
-            Screen::Search(v) => v.as_ref(),
-            Screen::Settings(v) => v.as_ref(),
-            Screen::Library(v) => v.as_ref(),
+            Page::Home(v) => v.as_ref(),
+            Page::Search(v) => v.as_ref(),
+            Page::Settings(v) => v.as_ref(),
+            Page::Library(v) => v.as_ref(),
         }
     }
 
@@ -453,7 +453,7 @@ impl App {
             return;
         }
         if self.details.is_empty()
-            && let Screen::Search(s) = &mut self.screen
+            && let Page::Search(s) = &mut self.screen
         {
             s.edit(e, &self.env.data);
         }
@@ -468,7 +468,7 @@ impl App {
             s.handle(tv_core::sources::editor::Event::Submit);
             return;
         }
-        if let Screen::Search(s) = &mut self.screen
+        if let Page::Search(s) = &mut self.screen
             && self.details.is_empty()
         {
             s.focus_at(crate::view_search::KEY_ROWS, 0, &mut self.env);
@@ -516,8 +516,12 @@ impl App {
             return;
         }
         let (v, env) = self.active();
-        if let Some(Target::Item(r, c)) = v.hits().at(x, y) {
+        let hit = v.hits().at(x, y);
+        if let Some(Target::Item(r, c)) = hit {
             v.focus_at(r, c, env);
+            if self.shell.region == Some(crate::nav::Region::Menu) {
+                self.focus_content();
+            }
         }
     }
 
@@ -547,15 +551,22 @@ impl App {
             return;
         }
         let hit = self.active_ref().hits().at(x, y);
+        let hit = self.menu_hit(x, y).map(Target::Tab).or(hit);
         match hit {
             Some(Target::Item(r, c)) => {
+                self.focus_content();
                 {
                     let (v, env) = self.active();
                     v.focus_at(r, c, env);
                 }
                 self.dispatch(KeyEvent::Press(Key::Select));
             }
-            Some(Target::Tab(i)) => self.apply(super::Outcome::SwitchTab(i)),
+            Some(Target::Tab(i)) => {
+                if i != self.destination().index() {
+                    self.switch_tab(i);
+                }
+                self.focus_menu_tab(i);
+            }
             _ => {}
         }
     }
