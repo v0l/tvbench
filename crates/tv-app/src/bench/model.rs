@@ -118,7 +118,7 @@ pub fn csv_row(f: &FrameRec) -> String {
             p.upload_ms,
             p.queue_depth
         )),
-        None => s.push_str(",,,,,,,,,,,,,"),
+        None => s.push_str(",,,,,,,,,,,,,,"),
     }
     s
 }
@@ -233,7 +233,7 @@ mod tests {
 
     #[test]
     fn a_torn_last_line_is_skipped() {
-        let text = format!("{CSV_HEADER}\n1,0.1,0,1,1,1,3,,high,1,1,1,,,,,,,,,,,,,,\n2,0.2,0,1");
+        let text = format!("{CSV_HEADER}\n1,0.1,0,1,1,1,3,,high,1,1,1,,,,,,,,,,,,,,,\n2,0.2,0,1");
         assert_eq!(parse_csv(&text).len(), 1);
     }
 }

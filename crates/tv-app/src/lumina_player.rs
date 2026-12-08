@@ -202,6 +202,8 @@ pub struct LuminaPlayer {
     volume: u32,
     muted: bool,
     stats: PullStats,
+    last_pull_ms: f32,
+    last_import_ms: f32,
 }
 
 fn to_tracks(info: &MediaInfo) -> Vec<Track> {
@@ -282,6 +284,8 @@ impl LuminaPlayer {
             volume: 100,
             muted: false,
             stats: PullStats::default(),
+            last_pull_ms: 0.0,
+            last_import_ms: 0.0,
         }
     }
 
@@ -361,8 +365,10 @@ impl LuminaPlayer {
             }
             self.stats.frames += 1;
             self.stats.import_ns += imported.elapsed().as_nanos() as u64;
+            self.last_import_ms = imported.elapsed().as_secs_f32() * 1000.0;
         }
         self.stats.pull_ns += started.elapsed().as_nanos() as u64;
+        self.last_pull_ms = started.elapsed().as_secs_f32() * 1000.0;
     }
 
     pub fn embedded_subtitle_text(&self, position_secs: f64) -> Option<String> {
@@ -534,6 +540,19 @@ impl Player for LuminaPlayer {
 
     fn colour(&self) -> Option<tv_core::colour::ColourInfo> {
         self.shared.lock().unwrap().colour
+    }
+
+    fn counters(&self) -> crate::player::PlayerCounters {
+        crate::player::PlayerCounters {
+            frames_decoded: self.stats.frames,
+            pull_ms: self.last_pull_ms,
+            upload_ms: self.last_import_ms,
+            queue_depth: self
+                .core
+                .as_ref()
+                .map(|c| c.frame_queue().len() as u32)
+                .unwrap_or(0),
+        }
     }
 
     fn reading(&self) -> PipelineReading {

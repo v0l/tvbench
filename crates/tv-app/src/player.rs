@@ -97,6 +97,14 @@ pub enum PlayerEvent {
     Failed(String),
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PlayerCounters {
+    pub frames_decoded: u64,
+    pub pull_ms: f32,
+    pub upload_ms: f32,
+    pub queue_depth: u32,
+}
+
 pub trait Player {
     fn start(&mut self, url: &str, start_secs: u32) -> Result<(), String>;
     fn toggle_pause(&mut self);
@@ -118,6 +126,9 @@ pub trait Player {
     }
     fn reading(&self) -> PipelineReading {
         PipelineReading::default()
+    }
+    fn counters(&self) -> PlayerCounters {
+        PlayerCounters::default()
     }
     fn embedded_subtitle(&self, _position_secs: f64) -> Option<String> {
         None

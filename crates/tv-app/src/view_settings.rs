@@ -47,6 +47,7 @@ pub enum Pref {
     Remote,
     Updates,
     System,
+    Benchmark,
     CecWake,
     CecActive,
     Display,
@@ -184,6 +185,7 @@ pub struct SettingsView {
     confirm_remove: Option<String>,
     pub system: crate::diag::SystemInfo,
     pub hdmi: Option<crate::hdmi_link::HdmiLink>,
+    pub bench: Option<crate::bench::last::LastRun>,
     t: f32,
     hits: Hits,
 }
@@ -231,6 +233,7 @@ impl SettingsView {
         pref_rows.push(Pref::CecActive);
         pref_rows.push(Pref::Updates);
         pref_rows.push(Pref::System);
+        pref_rows.push(Pref::Benchmark);
         pref_rows.push(Pref::HdrOutput);
         if crate::hdmi_link::HdmiLink::load().is_some() {
             pref_rows.push(Pref::Display);
@@ -262,6 +265,7 @@ impl SettingsView {
             confirm_remove: None,
             system: crate::diag::SystemInfo::load(),
             hdmi: crate::hdmi_link::HdmiLink::load(),
+            bench: crate::bench::last::LastRun::load(),
             t: 0.0,
             hits: Hits::default(),
         }
@@ -358,6 +362,10 @@ impl SettingsView {
             }
             Pref::KeyHints => env.settings.key_hints = !env.settings.key_hints,
             Pref::HdrOutput => env.settings.hdr_output = !env.settings.hdr_output,
+            Pref::Benchmark => {
+                self.bench = crate::bench::last::LastRun::load();
+                return Outcome::Toast("Benchmark details refreshed".into());
+            }
             Pref::Display => {
                 self.hdmi = crate::hdmi_link::HdmiLink::load();
                 return Outcome::Toast("Display link refreshed".into());
@@ -661,7 +669,21 @@ impl SettingsView {
             let cec_hint;
             let display_hint;
             let display_value;
+            let bench_value;
+            let bench_hint;
             let (label, value, hint) = match pref {
+                Pref::Benchmark => {
+                    let (v, h) = match &self.bench {
+                        Some(b) => (b.headline.clone(), b.path.clone()),
+                        None => (
+                            "No run yet".to_string(),
+                            "Run tvbench --bench over ssh, see docs/benchmark.md".to_string(),
+                        ),
+                    };
+                    bench_value = v;
+                    bench_hint = h;
+                    ("Benchmark", bench_value.clone(), bench_hint.as_str())
+                }
                 Pref::System => {
                     let base = format!("{}. {}", self.system.hint(), env.ladder.diag());
                     system_hint = match &self.hdmi {

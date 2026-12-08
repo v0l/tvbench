@@ -1,0 +1,354 @@
+use std::collections::VecDeque;
+use std::path::Path;
+use std::time::Instant;
+
+use tv_core::focus::Key;
+use tv_core::media::MediaId;
+
+use super::model::{FrameRec, Meta, PlayerFrame, RunFile};
+use super::options::Options;
+use super::record::Recorder;
+use super::scenario::{Action, KEY_GAP_SECS, Scenario, Step};
+use super::summary;
+use super::sysinfo::{Roots, SysReader};
+use crate::app::App;
+use crate::stage::Stage;
+
+pub const SAMPLE_EVERY_SECS: f64 = 1.0;
+pub const SETTLE_SECS: f64 = 0.5;
+pub const DEFAULT_PLAY_SECS: f32 = 20.0;
+pub const STOP_PRESSES: usize = 6;
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FrameTimes {
+    pub build_ms: f32,
+    pub present_ms: f32,
+    pub total_ms: f32,
+    pub gpu_ms: Option<f32>,
+}
+
+struct Active {
+    step: Step,
+    started: f64,
+    duration: f64,
+    keys: VecDeque<Key>,
+    next_key_at: f64,
+}
+
+pub struct Runner {
+    steps: VecDeque<Step>,
+    active: Option<Active>,
+    item: Option<MediaId>,
+    play_secs: Option<f32>,
+    recorder: Recorder,
+    sys: SysReader,
+    next_sample: f64,
+    finished: bool,
+    pub error: Option<String>,
+}
+
+impl Runner {
+    pub fn new(
+        scenario: &Scenario,
+        opts: &Options,
+        item: Option<MediaId>,
+        recorder: Recorder,
+        sys: SysReader,
+    ) -> Result<Runner, String> {
+        if scenario.needs_item && item.is_none() {
+            return Err(format!(
+                "scenario {} plays a video: pass --bench-item with a provider:id item or a file path",
+                scenario.name
+            ));
+        }
+        Ok(Runner {
+            steps: scenario.steps.iter().cloned().collect(),
+            active: None,
+            item,
+            play_secs: opts.play_secs,
+            recorder,
+            sys,
+            next_sample: 0.0,
+            finished: false,
+            error: None,
+        })
+    }
+
+    pub fn recorder(&self) -> &Recorder {
+        &self.recorder
+    }
+
+    pub fn is_finished(&self) -> bool {
+        self.finished
+    }
+
+    fn start(&mut self, step: Step, app: &mut App, now: f64) -> Active {
+        self.recorder.begin_step(&step.name(), now);
+        let mut keys = VecDeque::new();
+        let duration = match step.action {
+            Action::Idle | Action::Info => step.secs.unwrap_or(1.0) as f64,
+            Action::Keys => {
+                keys.extend(step.key_presses());
+                0.0
+            }
+            Action::Tab => {
+                app.open_tab(step.tab.unwrap_or(1));
+                SETTLE_SECS
+            }
+            Action::Play => {
+                match self.item.clone() {
+                    Some(id) => app.start_playback_for_scene(id),
+                    None => self.error = Some("no item to play".into()),
+                }
+                self.play_secs.or(step.secs).unwrap_or(DEFAULT_PLAY_SECS) as f64
+            }
+            Action::Seek => {
+                app.playback.player.seek(step.secs.unwrap_or(0.0) as f64);
+                SETTLE_SECS
+            }
+            Action::Include => 0.0,
+        };
+        if step.action == Action::Info {
+            app.toggle_info();
+        }
+        Active {
+            step,
+            started: now,
+            duration,
+            keys,
+            next_key_at: now,
+        }
+    }
+
+    fn stop_playback(app: &mut App) {
+        for _ in 0..STOP_PRESSES {
+            if !app.playback.is_active() {
+                break;
+            }
+            app.press(Key::Back);
+            app.settle(0.05);
+        }
+    }
+
+    pub fn before_frame(&mut self, app: &mut App, now: f64) -> bool {
+        if self.finished {
+            return false;
+        }
+        if now >= self.next_sample {
+            self.next_sample = now + SAMPLE_EVERY_SECS;
+            let s = self.sys.sample(now);
+            self.recorder.sample(s);
+        }
+        self.recorder.checkpoint_if_due(now);
+        loop {
+            if self.active.is_none() {
+                let Some(step) = self.steps.pop_front() else {
+                    Self::stop_playback(app);
+                    self.finished = true;
+                    return false;
+                };
+                let a = self.start(step, app, now);
+                self.active = Some(a);
+                if self.error.is_some() {
+                    self.finished = true;
+                    return false;
+                }
+            }
+            let Some(a) = self.active.as_mut() else { continue };
+            let done = if a.step.action == Action::Keys {
+                if now >= a.next_key_at
+                    && let Some(k) = a.keys.pop_front()
+                {
+                    app.press(k);
+                    a.next_key_at = now + KEY_GAP_SECS as f64;
+                }
+                a.keys.is_empty() && now >= a.next_key_at
+            } else {
+                now - a.started >= a.duration
+            };
+            if done {
+                self.active = None;
+                continue;
+            }
+            return true;
+        }
+    }
+
+    fn player_frame(app: &App) -> Option<PlayerFrame> {
+        let s = app.playback.session.as_ref()?;
+        if !app.playback.is_active() {
+            return None;
+        }
+        let r = app.playback.player.reading();
+        let c = app.playback.player.counters();
+        let info = s.stream_info.as_ref();
+        let (dw, dh) = r.decoded_size.unwrap_or((0, 0));
+        let (sw, sh) = (
+            info.and_then(|i| i.width).unwrap_or(dw),
+            info.and_then(|i| i.height).unwrap_or(dh),
+        );
+        Some(PlayerFrame {
+            decoder: r
+                .decoder
+                .as_ref()
+                .map(|d| d.element.clone())
+                .unwrap_or_else(|| "unknown".into()),
+            hardware: r.decoder.as_ref().is_some_and(|d| d.hardware),
+            src_w: sw,
+            src_h: sh,
+            dec_w: dw,
+            dec_h: dh,
+            src_fps: info.and_then(|i| i.frame_rate),
+            fps: r.fps,
+            decoded: c.frames_decoded,
+            dropped: r.dropped_frames.unwrap_or(0),
+            late: r.late_frames.unwrap_or(0),
+            pull_ms: c.pull_ms,
+            upload_ms: c.upload_ms,
+            queue_depth: c.queue_depth,
+        })
+    }
+
+    pub fn after_frame(&mut self, app: &App, st: &Stage, times: FrameTimes, now: f64) {
+        let stats = st.r.stats;
+        self.recorder.frame(FrameRec {
+            t: now,
+            build_ms: times.build_ms,
+            encode_ms: stats.cpu_ms,
+            present_ms: times.present_ms,
+            total_ms: times.total_ms,
+            gpu_ms: times.gpu_ms,
+            quality: format!("{:?}", app.quality()).to_lowercase(),
+            quads: stats.quads as u32,
+            texts: stats.texts as u32,
+            blur_passes: stats.blur_passes as u32,
+            player: Self::player_frame(app),
+            ..FrameRec::default()
+        });
+    }
+
+    pub fn finish(self, app: &mut App) -> std::io::Result<RunFile> {
+        if self.active.is_some() || !self.steps.is_empty() {
+            Self::stop_playback(app);
+        }
+        self.recorder.finish()
+    }
+}
+
+pub fn headless_meta(
+    opts: &Options,
+    gpu: &glass_bench_render::Gpu,
+    size: (u32, u32),
+    hz: f32,
+    source: &str,
+) -> Meta {
+    let info = gpu.adapter.get_info();
+    let timestamps = gpu
+        .adapter
+        .features()
+        .contains(wgpu::Features::TIMESTAMP_QUERY);
+    Meta {
+        scenario: opts.scenario.clone(),
+        item: opts.item.clone(),
+        width: size.0,
+        height: size.1,
+        refresh_hz: hz,
+        refresh_source: source.to_string(),
+        interval_ms: 1000.0 / hz,
+        adapter: info.name.clone(),
+        backend: format!("{:?}", info.backend),
+        software_renderer: info.device_type == wgpu::DeviceType::Cpu
+            || info.name.to_lowercase().contains("llvmpipe")
+            || info.name.to_lowercase().contains("lavapipe"),
+        gpu_timestamps: if timestamps {
+            "the adapter supports timestamp queries; the renderer does not use them, so GPU time is the wait for the queue to drain in headless runs and not recorded on a window".into()
+        } else {
+            "the adapter does not support timestamp queries, so GPU time is the wait for the queue to drain in headless runs and not recorded on a window".into()
+        },
+        quality_pinned: opts.quality.map(|q| format!("{q:?}").to_lowercase()),
+        host_cores: std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1),
+        notes: Vec::new(),
+        ..Meta::default()
+    }
+}
+
+pub fn run_headless(
+    opts: &Options,
+    mut app: App,
+    stage: &mut Stage,
+    size: (u32, u32),
+    out_dir: &Path,
+    roots: Roots,
+) -> Result<RunFile, String> {
+    let scenario = super::scenario::load(&opts.scenario, opts.scenario_dir.as_deref())
+        .map_err(|e| e.to_string())?;
+    let hz = opts.refresh_hz.unwrap_or(60.0);
+    let source = if opts.refresh_hz.is_some() {
+        "set on the command line"
+    } else {
+        "assumed, a headless run has no display"
+    };
+    let meta = headless_meta(opts, &stage.r.gpu, size, hz, source);
+    let unix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let recorder = Recorder::new(out_dir, meta, unix).map_err(|e| e.to_string())?;
+    let item = match &opts.item {
+        Some(i) => Some(super::source::resolve_item(&mut app, i, out_dir)?),
+        None => None,
+    };
+    if let Some(q) = opts.quality {
+        app.env.settings.quality = Some(q);
+    }
+    app.set_refresh_hz(hz);
+    app.wait_loaded();
+    let mut runner = Runner::new(&scenario, opts, item, recorder, SysReader::new(roots))?;
+    let start = Instant::now();
+    let mut last = start;
+    loop {
+        let now = start.elapsed().as_secs_f64();
+        if !runner.before_frame(&mut app, now) {
+            break;
+        }
+        let frame_start = Instant::now();
+        let dt = frame_start.duration_since(last).as_secs_f32().min(0.1);
+        last = frame_start;
+        app.step(dt);
+        let painter = app.paint(stage, size.0 as f32, size.1 as f32);
+        let built = frame_start.elapsed();
+        let rendered = stage.r.render(&painter);
+        let waited = Instant::now();
+        let _ = stage
+            .r
+            .gpu
+            .device
+            .poll(wgpu::PollType::wait_indefinitely());
+        let wait_ms = waited.elapsed().as_secs_f32() * 1000.0;
+        let total = frame_start.elapsed().as_secs_f32() * 1000.0;
+        if let Err(e) = rendered {
+            runner.error = Some(format!("render failed: {e}"));
+            break;
+        }
+        let times = FrameTimes {
+            build_ms: built.as_secs_f32() * 1000.0,
+            present_ms: wait_ms,
+            total_ms: total,
+            gpu_ms: Some(wait_ms),
+        };
+        runner.after_frame(&app, stage, times, now);
+        app.note_frame(total);
+    }
+    let error = runner.error.clone();
+    let run = runner.finish(&mut app).map_err(|e| e.to_string())?;
+    match error {
+        Some(e) => Err(e),
+        None => Ok(run),
+    }
+}
+
+pub fn print_summary(run: &RunFile) {
+    if let Some(s) = &run.summary {
+        println!("{}", summary::text(s, &run.meta));
+    }
+}

@@ -423,10 +423,11 @@ mod tests {
         std::fs::write(p, text).unwrap();
     }
 
-    fn stat(busy: [u64; 4]) -> String {
+    fn stat(step: u64) -> String {
+        let rows = [(100, 0), (50, 50), (0, 100), (10, 90)];
         let mut s = String::from("cpu 0 0 0 0 0 0 0 0\n");
-        for (i, b) in busy.iter().enumerate() {
-            s += &format!("cpu{i} {b} 0 0 {} 0 0 0 0\n", 1000 - b);
+        for (i, (busy, idle)) in rows.iter().enumerate() {
+            s += &format!("cpu{i} {} 0 0 {} 0 0 0 0\n", busy * step, idle * step);
         }
         s + "procs_running 3\n"
     }
@@ -436,7 +437,7 @@ mod tests {
     }
 
     fn pi_tree(dir: &Path, step: u64) {
-        put(dir, "proc/stat", &stat([100 * step, 50 * step, 0, 1000.min(10 * step)]));
+        put(dir, "proc/stat", &stat(step));
         put(dir, "proc/loadavg", "3.50 2.00 1.00 4/200 999\n");
         put(dir, "proc/meminfo", "MemTotal: 8000000 kB\nMemAvailable: 6000000 kB\nSwapTotal: 100 kB\nSwapFree: 40 kB\n");
         put(dir, "proc/10/stat", &pid_stat("tvbench", 100 * step));
@@ -454,7 +455,7 @@ mod tests {
         put(dir, "sys/class/devfreq/v3d/cur_freq", "960000000\n");
         put(dir, "sys/class/drm/card1-HDMI-A-1/status", "connected\n");
         put(dir, "sys/class/drm/card1-HDMI-A-1/modes", "3840x1080\n1920x1080\n");
-        put(dir, "hdmi-state", "connector=HDMI-A-1\nmode=3840x1080@120\nbpc=8\nformat=RGB\nactive=1\n");
+        put(dir, "hdmi-state", "connector[1]: HDMI-A-1\n\tcrtc=crtc-1\n\toutput_bpc=8\n\toutput_format=RGB\n\tmode: \"3840x1080\": 120 594000 3840 3888 3920 4000 1080 1083 1088 1100 0x0 0x0\n");
     }
 
     fn roots(dir: &Path) -> Roots {
@@ -500,7 +501,7 @@ mod tests {
     #[test]
     fn a_desktop_tree_with_fields_missing_still_samples() {
         let dir = tempfile::tempdir().unwrap();
-        put(dir.path(), "proc/stat", &stat([1, 1, 1, 1]));
+        put(dir.path(), "proc/stat", &stat(1));
         put(dir.path(), "proc/meminfo", "MemAvailable: 100 kB\n");
         put(dir.path(), "sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", "3000000\n");
         put(dir.path(), "sys/devices/system/cpu/cpu1/cpufreq/scaling_cur_freq", "3100000\n");

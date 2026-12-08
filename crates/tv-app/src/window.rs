@@ -67,7 +67,16 @@ impl Live {
     }
 }
 
+struct BenchRun {
+    runner: tv_app::bench::run::Runner,
+    started: Instant,
+    prev_frame: Option<Instant>,
+    error: Option<String>,
+}
+
 struct Shell {
+    bench_options: Option<tv_app::bench::options::Options>,
+    bench: Option<BenchRun>,
     live: Option<Live>,
     app: App,
     failed: Option<anyhow::Error>,
@@ -185,6 +194,25 @@ impl Shell {
             .map(|(_, _, hz)| hz as f32);
         if let Some(hz) = link_hz.or(monitor_hz) {
             self.app.set_refresh_hz(hz);
+        }
+        if let Some(opts) = self.bench_options.clone() {
+            let hz_source = if link_hz.is_some() {
+                "the hdmi state file"
+            } else if monitor_hz.is_some() {
+                "the monitor mode"
+            } else {
+                "assumed, no display mode was readable"
+            };
+            let hz = self.app.env.ladder.interval_ms();
+            let hz = if hz > 0.0 { 1000.0 / hz } else { 60.0 };
+            self.bench = Some(start_bench(
+                &opts,
+                &mut self.app,
+                &stage,
+                (config.width, config.height),
+                hz,
+                hz_source,
+            )?);
         }
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         self.app.use_lumina(gpu.clone(), &mut stage);
@@ -356,6 +384,14 @@ impl ApplicationHandler for Shell {
             }
             WindowEvent::RedrawRequested => {
                 let now = Instant::now();
+                if let Some(b) = &mut self.bench {
+                    let t = b.started.elapsed().as_secs_f64();
+                    if !b.runner.before_frame(&mut self.app, t) {
+                        b.error = b.runner.error.clone();
+                        event_loop.exit();
+                        return;
+                    }
+                }
                 let at = self.started.elapsed().as_secs_f32();
                 for ev in self.router.poll(at) {
                     self.app.input(ev);
@@ -420,12 +456,15 @@ impl ApplicationHandler for Shell {
                         return;
                     }
                 };
+                let acquired_ms = now.elapsed().as_secs_f32() * 1000.0;
                 let view = frame.texture.create_view(&Default::default());
+                let build_started = Instant::now();
                 let p = self.app.paint(
                     &mut live.stage,
                     live.config.width as f32,
                     live.config.height as f32,
                 );
+                let build_ms = build_started.elapsed().as_secs_f32() * 1000.0;
                 let rendered = match live
                     .stage
                     .r
@@ -440,6 +479,25 @@ impl ApplicationHandler for Shell {
                 live.stage.r.gpu.queue.present(frame);
                 self.first_frame.note_render(rendered);
                 self.app.note_frame(now.elapsed().as_secs_f32() * 1000.0);
+                if let Some(b) = &mut self.bench {
+                    let t = b.started.elapsed().as_secs_f64();
+                    let interval_ms = b
+                        .prev_frame
+                        .map(|p| now.duration_since(p).as_secs_f32() * 1000.0)
+                        .unwrap_or_else(|| now.elapsed().as_secs_f32() * 1000.0);
+                    b.prev_frame = Some(now);
+                    b.runner.after_frame(
+                        &self.app,
+                        &live.stage,
+                        tv_app::bench::run::FrameTimes {
+                            build_ms,
+                            present_ms: acquired_ms,
+                            total_ms: interval_ms,
+                            gpu_ms: None,
+                        },
+                        t,
+                    );
+                }
                 if self.app.quit {
                     event_loop.exit();
                     return;
@@ -452,10 +510,79 @@ impl ApplicationHandler for Shell {
 }
 
 pub fn run() -> Result<()> {
+    run_inner(None)
+}
+
+pub fn run_bench(opts: tv_app::bench::options::Options) -> Result<()> {
+    run_inner(Some(opts))
+}
+
+fn start_bench(
+    opts: &tv_app::bench::options::Options,
+    app: &mut App,
+    stage: &Stage,
+    size: (u32, u32),
+    hz: f32,
+    hz_source: &str,
+) -> Result<BenchRun> {
+    let scenario = tv_app::bench::scenario::load(&opts.scenario, opts.scenario_dir.as_deref())?;
+    let out = opts
+        .out_dir
+        .clone()
+        .unwrap_or_else(tv_app::bench::record::default_dir);
+    let meta = tv_app::bench::run::headless_meta(opts, &stage.r.gpu, size, hz, hz_source);
+    let unix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let recorder = tv_app::bench::record::Recorder::new(&out, meta, unix)?;
+    let item = match &opts.item {
+        Some(i) => Some(tv_app::bench::source::resolve_item(app, i, &out).map_err(anyhow::Error::msg)?),
+        None => None,
+    };
+    if let Some(q) = opts.quality {
+        app.env.settings.quality = Some(q);
+    }
+    let sys = tv_app::bench::sysinfo::SysReader::new(tv_app::bench::sysinfo::Roots::real());
+    let runner = tv_app::bench::run::Runner::new(&scenario, opts, item, recorder, sys)
+        .map_err(anyhow::Error::msg)?;
+    Ok(BenchRun {
+        runner,
+        started: Instant::now(),
+        prev_frame: None,
+        error: None,
+    })
+}
+
+pub fn run_bench_headless(opts: tv_app::bench::options::Options) -> Result<()> {
+    let size = opts.size.unwrap_or((1920, 1080));
+    let mut stage = Stage::new()?;
+    let mut app = App::from_config();
+    app.set_refresh_hz(opts.refresh_hz.unwrap_or(60.0));
+    let out = opts
+        .out_dir
+        .clone()
+        .unwrap_or_else(tv_app::bench::record::default_dir);
+    let run = tv_app::bench::run::run_headless(
+        &opts,
+        app,
+        &mut stage,
+        size,
+        &out,
+        tv_app::bench::sysinfo::Roots::real(),
+    )
+    .map_err(anyhow::Error::msg)?;
+    tv_app::bench::run::print_summary(&run);
+    Ok(())
+}
+
+fn run_inner(bench_options: Option<tv_app::bench::options::Options>) -> Result<()> {
     tv_app::diag::install_panic_hook(tv_app::diag::diag_dir());
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Poll);
     let mut shell = Shell {
+        bench_options,
+        bench: None,
         live: None,
         app: {
             let mut a = App::from_config();
@@ -474,6 +601,14 @@ pub fn run() -> Result<()> {
         first_frame: tv_app::updates::FirstFrame::from_env(),
     };
     event_loop.run_app(&mut shell)?;
+    if let Some(b) = shell.bench.take() {
+        let error = b.error.clone();
+        let run = b.runner.finish(&mut shell.app)?;
+        tv_app::bench::run::print_summary(&run);
+        if let Some(e) = error {
+            return Err(anyhow::Error::msg(e));
+        }
+    }
     match shell.failed {
         Some(e) => Err(e),
         None => Ok(()),
