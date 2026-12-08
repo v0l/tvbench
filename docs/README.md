@@ -21,6 +21,7 @@ Each file answers one question and describes what is true now. History is in git
 | [network.md](network.md) | see how the network is watched, when sources retry and what the reason texts say |
 | [privacy.md](privacy.md) | see what the box sends over the network |
 | [benchmark.md](benchmark.md) | run the benchmark on the box, pull the files and read or compare them |
+| [perf.md](perf.md) | measure the Pi 5 frame times per quality level and read the table |
 | [testing.md](testing.md) | run the tests, write a layout test, make screenshots |
 | [development.md](development.md) | get started on the code |
 | [glass-bench.md](glass-bench.md) | see where the glass_bench UI crates live, how to bump them, its Theme and features |
