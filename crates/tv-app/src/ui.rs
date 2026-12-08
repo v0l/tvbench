@@ -441,6 +441,143 @@ pub fn wall_clock_text() -> String {
     chrono::Local::now().format("%H:%M").to_string()
 }
 
+pub const PILL_H: f32 = 44.0;
+pub const PILL_GAP: f32 = 12.0;
+
+pub fn pill_width(st: &mut Stage, text: &str, size: f32) -> f32 {
+    let style = TextStyle::new(size, 700, PAPER).width(2000.0).lines(1);
+    st.r.measure_text(text, &style).width.ceil() + size * 1.1
+}
+
+pub fn pill_colors(solid: bool) -> (Color, Color, Color) {
+    if high_contrast() {
+        if solid {
+            (paper(1.0), paper(1.0), INK)
+        } else {
+            (INK.alpha(0.96), paper(0.9), Color::WHITE)
+        }
+    } else if solid {
+        (paper(0.92), paper(0.0), INK)
+    } else {
+        (INK.alpha(0.8), paper(0.42), paper(0.96))
+    }
+}
+
+pub fn pill(
+    st: &mut Stage,
+    p: &mut Painter,
+    x: f32,
+    y: f32,
+    h: f32,
+    text: &str,
+    solid: bool,
+) -> f32 {
+    let size = (h * 0.55).round();
+    let w = pill_width(st, text, size);
+    let rect = Rect::new(x, y, w, h);
+    let (fill, ring, ink) = pill_colors(solid);
+    p.fill(rect, h * 0.5, fill);
+    if ring.a > 0.0 {
+        p.ring(rect, h * 0.5, if high_contrast() { 2.5 } else { 1.5 }, ring);
+    }
+    let style = TextStyle::new(size, 700, ink).width(w);
+    p.text(
+        x + size * 0.55,
+        y + (h - size * 1.25) * 0.5,
+        text,
+        style.width(w - size * 0.55),
+    );
+    w
+}
+
+fn badge_row(
+    st: &mut Stage,
+    p: &mut Painter,
+    item: &MediaItem,
+    x: f32,
+    y: f32,
+    width: f32,
+    note: bool,
+) -> f32 {
+    let badges = item.badges();
+    if badges.badges.is_empty() {
+        return 0.0;
+    }
+    let mut cx = x;
+    for (i, b) in badges.shown(tv_core::badges::MAX_BADGES).iter().enumerate() {
+        let w = pill_width(st, &b.text, (PILL_H * 0.55).round());
+        if cx + w > x + width {
+            break;
+        }
+        pill(
+            st,
+            p,
+            cx,
+            y,
+            PILL_H,
+            &b.text,
+            b.kind == tv_core::badges::BadgeKind::Resolution && i == 0,
+        );
+        cx += w + PILL_GAP;
+    }
+    let mut h = PILL_H + 16.0;
+    if note && let Some(n) = audio_note(item) {
+        p.text(
+            x,
+            y + h,
+            &n,
+            TextStyle::new(24.0, 500, crate::ui::txt(0.7))
+                .width(width)
+                .lines(1),
+        );
+        h += 24.0 * 1.25 + 10.0;
+    }
+    h + 4.0
+}
+
+static AUDIO_OUTPUT: std::sync::Mutex<Option<(u32, Vec<tv_core::badges::Bitstream>)>> =
+    std::sync::Mutex::new(None);
+
+pub fn set_audio_output(max_channels: u32, takes: Vec<tv_core::badges::Bitstream>) {
+    *AUDIO_OUTPUT.lock().unwrap_or_else(|e| e.into_inner()) = Some((max_channels, takes));
+}
+
+pub fn clear_audio_output() {
+    *AUDIO_OUTPUT.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+fn audio_output() -> (u32, Vec<tv_core::badges::Bitstream>) {
+    use lumina_video_core::audio_policy::AudioCodec;
+    use tv_core::badges::Bitstream;
+    if let Some(o) = AUDIO_OUTPUT
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+    {
+        return o;
+    }
+    let sink = lumina_video_core::audio_policy::last_sink_caps();
+    let takes = sink
+        .passthrough
+        .iter()
+        .filter_map(|c| match c {
+            AudioCodec::Ac3 => Some(Bitstream::Ac3),
+            AudioCodec::Eac3 => Some(Bitstream::Eac3),
+            AudioCodec::Dts => Some(Bitstream::Dts),
+            AudioCodec::DtsHd => Some(Bitstream::DtsHd),
+            AudioCodec::TrueHd => Some(Bitstream::TrueHd),
+            _ => None,
+        })
+        .collect();
+    (sink.max_channels, takes)
+}
+
+pub fn audio_note(item: &MediaItem) -> Option<String> {
+    let choice = item.badges().best_audio?;
+    let (max, takes) = audio_output();
+    choice.output_note(max, &takes)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn hero_text(
     st: &mut Stage,
@@ -453,6 +590,7 @@ pub fn hero_text(
     title_size: f32,
     overview_lines: usize,
     bottom: f32,
+    details: bool,
 ) -> f32 {
     let mut y = y;
     p.push_alpha(alpha);
@@ -479,6 +617,7 @@ pub fn hero_text(
             .lines(1),
     );
     y += 28.0 * 1.25 + 14.0;
+    y += badge_row(st, p, item, x, y, width, details);
     if let Some(o) = &item.overview {
         let line_h = 30.0 * 1.35;
         let fit = ((bottom - y) / line_h).floor().max(0.0) as usize;
@@ -553,6 +692,45 @@ pub fn skeleton_row(p: &mut Painter, x: f32, y: f32, w: f32, h: f32, pitch: f32,
     }
 }
 
+pub fn corner_pills(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rect) {
+    let badges = item.badges();
+    let h = (rect.h * 0.11).clamp(26.0, 36.0);
+    let size = (h * 0.55).round();
+    let tile = badges.tile();
+    let room = rect.w - 28.0;
+    let mut widths = Vec::new();
+    let mut used = 0.0;
+    for b in &tile {
+        let w = pill_width(st, b.short(), size);
+        let need = used + w + if widths.is_empty() { 0.0 } else { 8.0 };
+        if need > room {
+            break;
+        }
+        used = need;
+        widths.push(w);
+    }
+    let lift = if item.progress().is_some() {
+        44.0
+    } else {
+        20.0
+    };
+    let top = rect.bottom() - lift - h;
+    let mut x = rect.x + 14.0;
+    for (i, w) in widths.iter().enumerate() {
+        let b = tile[i];
+        pill(
+            st,
+            p,
+            x,
+            top,
+            h,
+            b.short(),
+            b.kind == tv_core::badges::BadgeKind::Resolution,
+        );
+        x += w + 8.0;
+    }
+}
+
 pub fn tag_for(item: &MediaItem) -> Option<String> {
     match item.kind {
         MediaKind::Anime => Some(format!("{} episodes", item.child_count.unwrap_or(0))),
@@ -574,6 +752,7 @@ pub struct CardLook {
     pub drift: (f32, f32),
     pub title_below: bool,
     pub radius: f32,
+    pub badges: bool,
 }
 
 impl CardLook {
@@ -585,6 +764,7 @@ impl CardLook {
             drift: (0.0, 0.0),
             title_below: true,
             radius: 20.0,
+            badges: true,
         }
     }
 }
@@ -688,6 +868,9 @@ pub fn card(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rect, look:
         p.fill(chip, 20.0, INK.alpha(0.55));
         p.ring(chip, 20.0, 1.0, paper(0.2));
         p.text(chip.x + 14.0, chip.y + 7.0, &tag, style.width(tw + 4.0));
+    }
+    if look.badges {
+        corner_pills(st, p, item, rect);
     }
     if fc > 0.02 && high_contrast() {
         p.ring(rect.inflate(7.0), radius + 7.0, 6.0, Color::WHITE.alpha(fc));

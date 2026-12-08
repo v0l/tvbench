@@ -282,11 +282,50 @@ impl Jellyfin {
 
     pub fn to_item(&self, v: &Value) -> Option<MediaItem> {
         let mut item = self.to_item_plain(v)?;
-        item.colour = v["MediaSources"]
-            .as_array()
-            .and_then(|a| a.first())
-            .and_then(Self::colour_of_source);
+        let source = v["MediaSources"].as_array().and_then(|a| a.first());
+        item.colour = source.and_then(Self::colour_of_source);
+        if let Some(src) = source {
+            item.media = Self::media_info_of_source(src);
+        }
         Some(item)
+    }
+
+    pub fn media_info_of_source(src: &Value) -> tv_core::badges::MediaInfo {
+        let text = |v: &Value| {
+            v.as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        };
+        let streams = src["MediaStreams"].as_array().cloned().unwrap_or_default();
+        let mut info = tv_core::badges::MediaInfo::default();
+        for s in &streams {
+            match s["Type"].as_str() {
+                Some("Video") if info.video.is_none() => {
+                    info.video = Some(tv_core::badges::VideoInfo {
+                        width: s["Width"].as_u64().map(|n| n as u32),
+                        height: s["Height"].as_u64().map(|n| n as u32),
+                        codec: text(&s["Codec"]),
+                    });
+                }
+                Some("Audio") => info.audio.push(tv_core::badges::AudioInfo {
+                    codec: text(&s["Codec"]),
+                    profile: text(&s["Profile"]),
+                    title: text(&s["DisplayTitle"]).or_else(|| text(&s["Title"])),
+                    channels: s["Channels"].as_u64().map(|n| n as u32),
+                    layout: text(&s["ChannelLayout"]),
+                    spatial: text(&s["AudioSpatialFormat"]).filter(|f| f != "None"),
+                    default: s["IsDefault"].as_bool().unwrap_or(false),
+                }),
+                Some("Subtitle") => info.subtitles.push(tv_core::badges::SubtitleInfo {
+                    codec: text(&s["Codec"]),
+                    title: text(&s["DisplayTitle"]).or_else(|| text(&s["Title"])),
+                    hearing_impaired: s["IsHearingImpaired"].as_bool().unwrap_or(false),
+                }),
+                _ => {}
+            }
+        }
+        info
     }
 
     pub fn colour_of_source(src: &Value) -> Option<tv_core::colour::ColourInfo> {
@@ -473,7 +512,7 @@ impl Jellyfin {
         q.push(("Limit", page.limit.max(1).to_string()));
         q.push((
             "Fields",
-            "Overview,Genres,People,ChildCount,RecursiveItemCount,ProductionYear,OfficialRating,CommunityRating,Tags".into(),
+            "Overview,Genres,People,ChildCount,RecursiveItemCount,ProductionYear,OfficialRating,CommunityRating,Tags,MediaSources".into(),
         ));
         q.push(("EnableImageTypes", "Primary,Backdrop,Thumb,Logo".into()));
         q.push(("userId", s.user_id.clone()));

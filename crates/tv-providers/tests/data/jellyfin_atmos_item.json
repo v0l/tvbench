@@ -1,0 +1,58 @@
+{
+  "_provenance": "Hand written to the Jellyfin 12.4.0 OpenAPI schema (MediaStream fields, AudioSpatialFormat is None, DolbyAtmos or DTSX), not recorded: ffmpeg cannot author an Atmos track. The real shape is in jellyfin_12_4_real_item.json.",
+  "Id": "8f3c1a52d1e04b7a9f0b6c2e5d7a4b10",
+  "Type": "Movie",
+  "Name": "Harbour Film",
+  "ProductionYear": 2021,
+  "RunTimeTicks": 72000000000,
+  "MediaSources": [
+    {
+      "Id": "8f3c1a52d1e04b7a9f0b6c2e5d7a4b10",
+      "Container": "mkv",
+      "MediaStreams": [
+        {
+          "Type": "Video",
+          "Index": 0,
+          "Codec": "hevc",
+          "Profile": "Main 10",
+          "Width": 3840,
+          "Height": 1608,
+          "VideoRange": "HDR",
+          "VideoRangeType": "HDR10",
+          "IsDefault": true
+        },
+        {
+          "Type": "Audio",
+          "Index": 1,
+          "Codec": "truehd",
+          "Language": "eng",
+          "DisplayTitle": "English - Dolby TrueHD + Dolby Atmos - 7.1 - Default",
+          "Profile": "Dolby TrueHD + Dolby Atmos",
+          "ChannelLayout": "7.1",
+          "Channels": 8,
+          "AudioSpatialFormat": "DolbyAtmos",
+          "IsDefault": true
+        },
+        {
+          "Type": "Audio",
+          "Index": 2,
+          "Codec": "ac3",
+          "Language": "eng",
+          "DisplayTitle": "Commentary - Dolby Digital - Stereo",
+          "ChannelLayout": "stereo",
+          "Channels": 2,
+          "AudioSpatialFormat": "None",
+          "IsDefault": false
+        },
+        {
+          "Type": "Subtitle",
+          "Index": 3,
+          "Codec": "subrip",
+          "Language": "eng",
+          "DisplayTitle": "English - SDH - SUBRIP",
+          "IsHearingImpaired": true
+        }
+      ]
+    }
+  ]
+}

@@ -9,6 +9,29 @@ const CJK_TITLE: &str = "千と千尋の神隠し 長いタイトルのテスト
 const ACCENTED: &str = "Amélie à Zürich: Crème Brûlée, Ñandú et l'Œuvre Naïve";
 const LONG_EPISODE: &str = "Episode with a very long name that goes on and on about the keeper, the boat and the storm that came in from the north";
 
+const LONG_GENRE: &str = "Psychological Science Fiction Adventure Drama About Memory and Loss";
+
+pub fn full_media() -> crate::badges::MediaInfo {
+    crate::badges::MediaInfo {
+        video: Some(crate::badges::VideoInfo {
+            width: Some(3840),
+            height: Some(2160),
+            codec: Some("hevc".into()),
+        }),
+        audio: vec![crate::badges::AudioInfo {
+            codec: Some("truehd".into()),
+            channels: Some(8),
+            spatial: Some("DolbyAtmos".into()),
+            default: true,
+            ..Default::default()
+        }],
+        subtitles: vec![crate::badges::SubtitleInfo {
+            hearing_impaired: true,
+            ..Default::default()
+        }],
+    }
+}
+
 fn overview_2000() -> String {
     let sentence = "The keeper climbs the stairs again and finds the lamp already burning, though nobody has been up there since the autumn storm took the supply boat. ";
     let mut s = String::new();
@@ -30,7 +53,20 @@ impl Demo {
         let mut long = MediaItem::new(mid("s-long"), MediaKind::Movie, LONG_TITLE);
         long.year = Some(2019);
         long.runtime_secs = Some(187 * 60);
-        long.genres = vec!["Science fiction".into(), "Adventure".into(), "Drama".into()];
+        long.genres = vec![
+            format!("{LONG_GENRE} and Other Things Too"),
+            "Adventure".into(),
+            "Drama".into(),
+            "Thriller".into(),
+            "Mystery".into(),
+            "Romance".into(),
+            "War".into(),
+            "History".into(),
+        ];
+        long.colour = Some(crate::colour::ColourInfo::new(
+            crate::colour::VideoRange::Hdr10Plus,
+        ));
+        long.media = full_media();
         long.content_rating = Some("TV-MA".into());
         long.overview = Some(overview_2000());
         long.rating = Some(7.4);
@@ -56,6 +92,10 @@ impl Demo {
         cjk.year = Some(2001);
         cjk.runtime_secs = Some(125 * 60);
         cjk.language = Some("ja".into());
+        cjk.colour = Some(crate::colour::ColourInfo::new(
+            crate::colour::VideoRange::Hlg,
+        ));
+        cjk.media = full_media();
         cjk.overview = Some(
             "十歳の少女が両親と引っ越す途中、不思議な世界に迷い込む。名前を奪われた少女は、湯屋で働きながら元の世界に戻る方法を探す。"
                 .repeat(8),

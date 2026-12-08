@@ -161,6 +161,53 @@ impl Demo {
                 m.colour = Some(crate::colour::ColourInfo::new(
                     crate::colour::VideoRange::Hdr10,
                 ));
+                m.media = crate::badges::MediaInfo {
+                    video: Some(crate::badges::VideoInfo {
+                        width: Some(3840),
+                        height: Some(2160),
+                        codec: Some("hevc".into()),
+                    }),
+                    audio: vec![crate::badges::AudioInfo {
+                        codec: Some("truehd".into()),
+                        channels: Some(8),
+                        spatial: Some("DolbyAtmos".into()),
+                        default: true,
+                        ..Default::default()
+                    }],
+                    subtitles: Vec::new(),
+                };
+            }
+            if i == 0 {
+                m.media = crate::badges::MediaInfo {
+                    video: Some(crate::badges::VideoInfo {
+                        width: Some(720),
+                        height: Some(480),
+                        codec: Some("h264".into()),
+                    }),
+                    audio: vec![crate::badges::AudioInfo {
+                        codec: Some("aac".into()),
+                        channels: Some(2),
+                        default: true,
+                        ..Default::default()
+                    }],
+                    subtitles: Vec::new(),
+                };
+            }
+            if i == 1 {
+                m.media = crate::badges::MediaInfo {
+                    video: Some(crate::badges::VideoInfo {
+                        width: Some(1920),
+                        height: Some(1080),
+                        codec: Some("h264".into()),
+                    }),
+                    audio: vec![crate::badges::AudioInfo {
+                        codec: Some("ac3".into()),
+                        channels: Some(6),
+                        default: true,
+                        ..Default::default()
+                    }],
+                    subtitles: Vec::new(),
+                };
             }
             if i == 2 {
                 m.resume_secs = Some(12 * 60);

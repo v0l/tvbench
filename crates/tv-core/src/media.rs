@@ -173,6 +173,8 @@ pub struct MediaItem {
     pub favourite: bool,
     pub next_up: Option<String>,
     pub colour: Option<crate::colour::ColourInfo>,
+    #[serde(default)]
+    pub media: crate::badges::MediaInfo,
 }
 
 impl MediaItem {
@@ -202,7 +204,12 @@ impl MediaItem {
             favourite: false,
             next_up: None,
             colour: None,
+            media: crate::badges::MediaInfo::default(),
         }
+    }
+
+    pub fn badges(&self) -> crate::badges::MediaBadges {
+        crate::badges::MediaBadges::new(&self.media, self.colour.as_ref())
     }
 
     pub fn image(&self, kind: ImageKind) -> Option<&Image> {
@@ -267,9 +274,6 @@ impl MediaItem {
         }
         if let Some(g) = self.genres.first() {
             parts.push(g.clone());
-        }
-        if let Some(b) = self.colour.and_then(|c| c.badge()) {
-            parts.push(b.to_string());
         }
         parts.join("   ")
     }
@@ -478,22 +482,24 @@ mod tests {
     }
 
     #[test]
-    fn meta_line_badges_only_real_hdr() {
+    fn hdr_badges_only_real_hdr() {
         use crate::colour::{ColourInfo, VideoRange};
         let mut m = MediaItem::new(MediaId::new("a", "b"), MediaKind::Movie, "x");
         m.year = Some(2020);
+        let hdr = |m: &MediaItem| m.badges().badges.first().map(|b| b.text.clone());
         m.colour = Some(ColourInfo::sdr());
-        assert_eq!(m.meta_line(), "2020");
+        assert_eq!(hdr(&m), None);
         m.colour = Some(ColourInfo::new(VideoRange::Hdr10));
-        assert_eq!(m.meta_line(), "2020   HDR10");
+        assert_eq!(hdr(&m).as_deref(), Some("HDR10"));
         m.colour = Some(ColourInfo::new(VideoRange::Hlg));
-        assert_eq!(m.meta_line(), "2020   HLG");
+        assert_eq!(hdr(&m).as_deref(), Some("HLG"));
         m.colour = None;
+        assert_eq!(hdr(&m), None);
         assert_eq!(m.meta_line(), "2020");
     }
 
     #[test]
-    fn meta_line_says_how_dolby_vision_plays() {
+    fn badges_say_how_dolby_vision_plays() {
         use crate::colour::{ColourInfo, VideoRange};
         use crate::dovi::DoviInfo;
         let mut m = MediaItem::new(MediaId::new("a", "b"), MediaKind::Movie, "x");
@@ -521,7 +527,7 @@ mod tests {
         for (p, c, range, text) in cases {
             let info = DoviInfo::from_jellyfin(Some(p), Some(6), Some(c)).unwrap();
             m.colour = Some(ColourInfo::with_dovi(info, range));
-            assert_eq!(m.meta_line(), format!("2020   {text}"));
+            assert_eq!(m.badges().badges[0].text, text);
         }
     }
 

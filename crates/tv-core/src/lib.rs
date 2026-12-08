@@ -1,4 +1,5 @@
 pub mod apps;
+pub mod badges;
 pub mod cec;
 pub mod cec_monitor;
 pub mod colour;
