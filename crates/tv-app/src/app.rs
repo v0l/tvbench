@@ -42,6 +42,13 @@ enum Screen {
     Library(Box<LibraryView>),
 }
 
+type Finished = (
+    Vec<crate::data::HomeRow>,
+    Vec<String>,
+    bool,
+    Vec<(String, tv_core::provider::ProviderError)>,
+);
+
 struct Toast {
     text: String,
     age: f32,
@@ -706,12 +713,7 @@ impl App {
     }
 
     fn poll_loaders(&mut self) {
-        let mut finished: Option<(
-            Vec<crate::data::HomeRow>,
-            Vec<String>,
-            bool,
-            Vec<(String, tv_core::provider::ProviderError)>,
-        )> = None;
+        let mut finished: Option<Finished> = None;
         if let Some(l) = &mut self.home_load {
             let changed = l.poll();
             if changed || l.is_done() {
