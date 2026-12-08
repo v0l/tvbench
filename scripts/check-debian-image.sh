@@ -1,6 +1,11 @@
 #!/bin/bash
 set -uo pipefail
 
+if [ "${1:-}" = --boot ]; then
+    shift
+    exec "$(dirname "$0")/check-debian-boot.sh" "$@"
+fi
+
 img=${1:-out/tvbench-rpios-pi5.img}
 [ "$(id -u)" = 0 ] || { echo "run as root inside the arm64 builder" >&2; exit 2; }
 [ "$(uname -m)" = aarch64 ] || { echo "run inside the arm64 builder" >&2; exit 2; }
@@ -58,6 +63,17 @@ check "kernel has vc4" test -n "$(find "$mnt/lib/modules" -name 'vc4.ko*' | head
 check "kernel has rpi-hevc-dec" test -n "$(find "$mnt/lib/modules" -name 'rpi-hevc-dec.ko*' | head -1)"
 check "kernel has cec" test -n "$(find "$mnt/lib/modules" -name 'cec.ko*' | head -1)"
 check "tvbench user exists" grep -q '^tvbench:' "$mnt/etc/passwd"
+unit_groups_exist() {
+    local g bad=0
+    for g in $(grep -hE '^(Supplementary)?Groups?=' "$mnt"/usr/lib/systemd/system/tvbench*.service "$mnt"/etc/systemd/system/tvbench*.service 2> /dev/null | sed -E 's/^[A-Za-z]+=//' | tr ' ' '\n' | sort -u); do
+        grep -q "^$g:" "$mnt/etc/group" || { echo "missing group $g" >&2; bad=1; }
+    done
+    return "$bad"
+}
+check "every group named in a unit exists in /etc/group" unit_groups_exist
+check "first boot key unit present" present "$mnt/usr/lib/systemd/system/tvbench-first-boot.service"
+check "first boot key unit enabled" enabled tvbench-first-boot.service
+check "ssh.service enabled" enabled ssh.service
 check "tvbench binary is aarch64" file -L "$mnt/usr/bin/tvbench"
 
 echo "--- boot partition"

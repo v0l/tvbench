@@ -1,6 +1,6 @@
 # Debian OS
 
-The Debian image is a Raspberry Pi OS Lite (Debian 13, trixie, arm64) image with the tvbench packages installed on top. The Buildroot image in [image.md](image.md) stays the flashed image until this one passes the parity list below. Nothing here has run on a Pi yet, see [status.md](status.md).
+The Debian image is a Raspberry Pi OS Lite (Debian 13, trixie, arm64) image with the tvbench packages installed on top. The Buildroot image in [image.md](image.md) stays the flashed image until this one passes the parity list below. Nothing here has run on a Pi yet, see [status.md](status.md). The image is booted in qemu by `scripts/check-debian-image.sh --boot`, see Boot test below.
 
 ## Build
 
@@ -12,6 +12,7 @@ All of it runs inside an arm64 Linux machine as root. The scripts refuse to run 
 | packages | `TVBENCH_BIN_DIR=... scripts/build-deb.sh` | `out/deb/tvbench_*_arm64.deb`, `out/deb/tvbench-os_*_all.deb` |
 | image | `TVBENCH_SSH_KEYS=key.pub scripts/build-debian-image.sh` | `out/tvbench-rpios-pi5.img` |
 | image check | `scripts/check-debian-image.sh out/tvbench-rpios-pi5.img` | mounts the image read only and checks it |
+| boot test | `scripts/check-debian-image.sh --boot out/tvbench-rpios-pi5.img` | boots the image in qemu and checks ssh, first boot, failed units and the launcher |
 | repository | `TVBENCH_REPO_KEY_DIR=... TVBENCH_REPO_KEY_ID=... scripts/build-repo.sh` | `out/apt`, a static directory |
 | script tests | `scripts/test-debian-scripts.sh` | bash, shellcheck, deb contents, maintainer scripts in a fake root, signed repository |
 
@@ -104,6 +105,31 @@ Updates are apt. `unattended-upgrades` is installed for security updates and not
 ## Licence of the image
 
 The launcher is MIT. It links GStreamer, GLib and libc dynamically and plays through GStreamer plugins from Debian. Debian's `libavcodec61` (pulled in by `gstreamer1.0-libav`) is a GPL build, so the combined image is not LGPL only. The Buildroot image stayed LGPL by keeping FFmpeg GPL options off. The tvbench FFmpeg plan stays as it is, this image uses Debian's FFmpeg through GStreamer until that switch lands, and the licence for redistribution of the whole image is GPL for that part.
+
+## Boot test
+
+A Pi 5 cannot be emulated, so `scripts/qemu-boot-debian.sh` boots the same root partition under `qemu-system-aarch64 -M virt` with the kernel, initrd and modules of the Debian generic arm64 cloud image (`TVBENCH_QEMU_KERNEL`, `TVBENCH_QEMU_INITRD`, `TVBENCH_QEMU_MODULES`). The image is a virtio disk behind a qcow2 overlay, so it is never written. User networking forwards `127.0.0.1:$SSH_PORT` to port 22, a virtio-gpu gives cage a display, and the serial console goes to `serial.log`. Four units that need the Pi are masked on the kernel command line: `boot-firmware.mount`, `rpi-setup-loop@var-swap`, `systemd-zram-setup@zram0` and its swap. The modules are mounted from a second disk because the generic initrd carries only the boot modules. `modules-load=virtio_gpu` loads the display driver because the Pi's `tvbench-display-check` only waits for `vc4`.
+
+`--boot` then proves from outside: ssh as root with the key in `~/.ssh/agents` (or `TVBENCH_SSH_KEY`) and its fingerprint equal to the image's authorized key, host keys present, `ssh.service` active, `tvbench-first-boot.service` ran, `systemctl --failed` lists only units named in `TVBENCH_PI_ONLY_UNITS` (default `rpi-eeprom-update.service`, which needs the Pi EEPROM), `tvbench.service` active and running as user `tvbench`, the first frame marker, and a persistent journal. Run it in the arm64 builder or directly on any Linux host with qemu: it needs no root and no mounts.
+
+Proven in qemu: ssh with the user's key, first boot key generation, the unit and group set, the launcher under cage with software rendering (llvmpipe) to the first frame, journald persistence. Proven only on the Pi: V3D and vc4, HDR and the 10 bit link, HEVC hardware decode, CEC, the Pi kernel and firmware, the root resize on a real card.
+
+## Known failures
+
+The first image booted on a Pi 5 with ping but no open TCP port and no launcher. The qemu boot of that image showed both causes:
+
+```
+ssh.service: Failed to start OpenBSD Secure Shell server
+ls: cannot access '/etc/ssh/ssh_host_*': No such file or directory
+tvbench.service: Failed to determine supplementary groups: No such process
+tvbench.service: Failed at step GROUP spawning /usr/bin/install: No such process
+tvbench.service: Control process exited, code=exited, status=216/GROUP
+```
+
+- The image ships no ssh host keys and `/etc/machine-id` is empty but present, so Debian's `ConditionFirstBoot` key generation never runs. The fix is `tvbench-first-boot.service`, keyed on the missing `/etc/ssh/ssh_host_ed25519_key` file, `Before=ssh.service`, running `ssh-keygen -A`.
+- The Buildroot unit named a group `seat` that Debian does not have (seatd runs with `-g video`). The group is dropped from the unit and the postinst. `check-debian-image.sh` now fails when a tvbench unit names a group missing from the image's `/etc/group`.
+
+`/etc/tvbench` does not exist on purpose: configuration is in `/var/lib/tvbench/config` and the optional `/boot/firmware/tvbench.env`.
 
 ## Parity checklist
 

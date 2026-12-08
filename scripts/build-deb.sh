@@ -31,6 +31,7 @@ map_paths() {
         -e '/^Requires=data\.mount$/d' \
         -e 's#([= ])data\.mount( |$)#\1#g' \
         -e 's#([= ])boot\.mount( |$)#\1#g' \
+        -e 's#^(SupplementaryGroups=.*) seat( |$)#\1\2#' \
         -e 's#[ ]+$##'
 }
 
@@ -109,7 +110,7 @@ if [ "$1" = configure ]; then
         adduser --system --group --home /var/lib/tvbench --no-create-home \
             --shell /usr/sbin/nologin --gecos "tvbench launcher" tvbench
     fi
-    for g in video audio render input seat; do
+    for g in video audio render input; do
         if getent group "$g" > /dev/null; then
             adduser --quiet tvbench "$g" || true
         fi
@@ -160,6 +161,8 @@ tvbench ($version) stable; urgency=low
  -- tvbench <tvbench@example.com>  $(date -R)
 EOF
     install -m 0644 "$repo/LICENSE" "$root/usr/share/doc/tvbench-os/copyright"
+    install -d -m 0755 "$root/usr/lib/systemd/system"
+    install -m 0644 "$repo/scripts/units/tvbench-first-boot.service" "$root/usr/lib/systemd/system/tvbench-first-boot.service"
     cat > "$root/DEBIAN/control" <<EOF
 Package: tvbench-os
 Version: $version
@@ -175,7 +178,7 @@ EOF
 #!/bin/sh
 set -e
 if [ "$1" = configure ]; then
-    for u in tvbench tvbench-cec tvbench-hdmi-link tvbench-wifi tvbench-boot-record tvbench-boot-frame tvbench-timeline tvbench-display-check; do
+    for u in tvbench-first-boot tvbench tvbench-cec tvbench-hdmi-link tvbench-wifi tvbench-boot-record tvbench-boot-frame tvbench-timeline tvbench-display-check; do
         deb-systemd-helper enable "$u.service" > /dev/null || true
     done
     if [ -d /run/systemd/system ]; then
