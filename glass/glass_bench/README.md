@@ -3,6 +3,7 @@
 A themeable wgpu UI toolkit for TV and tablet apps: an instanced renderer (rounded rects, rings, glow, shadows, gradients, images with cover crop, text, frosted backdrop blur, shine), springs and tweens, a directional focus grid with column memory, pointer and key routing, and glass components. No egui, no network, no image decoding.
 
 ![Cinema theme](docs/gallery-cinema.png)
+![Daylight theme](docs/gallery-daylight.png)
 
 ```rust
 use glass_bench::{Gpu, Painter, Renderer, Skin, Theme};

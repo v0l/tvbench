@@ -3,10 +3,10 @@ use std::collections::HashMap;
 use glass_bench_core::Color;
 use glass_bench_core::Rect;
 use glass_bench_core::focus::{Focus, FocusGrid};
-use glass_bench_core::motion::{Spring, curve, spring_cfg, time};
+use glass_bench_core::motion::{Spring, SpringConfig, curve, spring_cfg, time};
 use glass_bench_render::{Painter, Renderer, TextAlign, TextStyle};
 
-use crate::theme::Skin;
+use crate::theme::{Skin, Theme};
 
 pub fn glass(p: &mut Painter, s: &Skin, rect: Rect, radius: f32, dark: f32) {
     let g = &s.theme.glass;
@@ -493,6 +493,9 @@ pub fn list_rects(area: Rect, count: usize, row_h: f32, gap: f32, scroll: f32) -
 pub struct FocusAnim {
     springs: HashMap<(usize, usize), Spring>,
     shine: HashMap<(usize, usize), f32>,
+    cfg: Option<SpringConfig>,
+    shine_seconds: Option<f32>,
+    reduced: bool,
 }
 
 impl FocusAnim {
@@ -500,15 +503,37 @@ impl FocusAnim {
         Self::default()
     }
 
+    pub fn themed(theme: &Theme) -> Self {
+        Self {
+            cfg: Some(SpringConfig {
+                stiffness: theme.motion.focus_stiffness,
+                damping: theme.motion.focus_damping,
+            }),
+            shine_seconds: Some(theme.motion.shine_seconds),
+            reduced: theme.reduced_motion,
+            ..Self::default()
+        }
+    }
+
+    fn spring_cfg(&self) -> SpringConfig {
+        self.cfg.unwrap_or(spring_cfg::FOCUS_SCALE)
+    }
+
+    fn shine_len(&self) -> f32 {
+        self.shine_seconds.unwrap_or(time::SHINE)
+    }
+
     pub fn sync(&mut self, grid: &FocusGrid, snap: bool) {
         let f = grid.focus();
+        let cfg = self.spring_cfg();
+        let snap = snap || self.reduced;
         for r in 0..grid.row_count() {
             for c in 0..grid.rows()[r].len {
                 let on = r == f.row && c == f.col;
                 let sp = self
                     .springs
                     .entry((r, c))
-                    .or_insert_with(|| Spring::new(0.0, spring_cfg::FOCUS_SCALE));
+                    .or_insert_with(|| Spring::new(0.0, cfg));
                 sp.set_target(if on { 1.0 } else { 0.0 });
                 if snap {
                     sp.snap(if on { 1.0 } else { 0.0 });
@@ -522,6 +547,7 @@ impl FocusAnim {
     }
 
     pub fn step(&mut self, dt: f32, reduced: bool) {
+        let reduced = reduced || self.reduced;
         for sp in self.springs.values_mut() {
             if reduced {
                 let tgt = sp.target;
@@ -533,7 +559,8 @@ impl FocusAnim {
         for v in self.shine.values_mut() {
             *v += dt;
         }
-        self.shine.retain(|_, v| *v < time::SHINE + 0.5);
+        let keep = self.shine_len() + 0.5;
+        self.shine.retain(|_, v| *v < keep);
     }
 
     pub fn amt(&self, r: usize, c: usize) -> f32 {
@@ -541,11 +568,11 @@ impl FocusAnim {
     }
 
     pub fn shine_at(&self, r: usize, c: usize, reduced: bool) -> Option<f32> {
-        if reduced {
+        if reduced || self.reduced {
             return None;
         }
         let e = *self.shine.get(&(r, c))?;
-        let d = time::SHINE;
+        let d = self.shine_len();
         if e < 0.12 || e > d + 0.12 {
             return None;
         }

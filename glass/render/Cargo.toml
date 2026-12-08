@@ -9,6 +9,7 @@ rust-version = "1.85"
 repository = "https://github.com/v0l/glass_bench"
 keywords = ["wgpu", "ui", "renderer", "blur", "tv"]
 categories = ["gui", "rendering"]
+readme = "README.md"
 
 [lints]
 workspace = true
@@ -19,8 +20,8 @@ dolby_vision = ["dep:dolby_vision"]
 kit = ["dep:png"]
 
 [dependencies]
-glass_bench_core = { path = "../core" }
-glass_bench_fonts = { path = "../fonts", optional = true }
+glass_bench_core = { version = "0.1.0", path = "../core" }
+glass_bench_fonts = { version = "0.1.0", path = "../fonts", optional = true }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12"] }
 glyphon = "0.12"
 bytemuck = { version = "1", features = ["derive"] }
@@ -31,5 +32,5 @@ log = "0.4"
 dolby_vision = { version = "3.4.0", default-features = false, optional = true }
 
 [dev-dependencies]
-glass_bench_render = { path = ".", features = ["bundled-fonts", "dolby_vision", "kit"] }
+glass_bench_render = { version = "0.1.0", path = ".", features = ["bundled-fonts", "dolby_vision", "kit"] }
 dolby_vision = { version = "3.4.0", default-features = false }

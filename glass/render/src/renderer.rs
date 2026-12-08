@@ -312,10 +312,7 @@ impl Renderer {
         Self::with_fonts(gpu, &crate::text::FontSet::bundled())
     }
 
-    pub fn with_fonts(
-        gpu: std::sync::Arc<Gpu>,
-        fonts: &crate::text::FontSet,
-    ) -> Result<Renderer> {
+    pub fn with_fonts(gpu: std::sync::Arc<Gpu>, fonts: &crate::text::FontSet) -> Result<Renderer> {
         let device = &gpu.device;
         let queue = &gpu.queue;
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {

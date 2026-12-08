@@ -9,6 +9,7 @@ rust-version = "1.85"
 repository = "https://github.com/v0l/glass_bench"
 keywords = ["ui", "focus", "animation", "tv", "input"]
 categories = ["gui", "game-development"]
+readme = "README.md"
 
 [lints]
 workspace = true

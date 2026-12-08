@@ -9,13 +9,14 @@ rust-version = "1.85"
 repository = "https://github.com/v0l/glass_bench"
 keywords = ["ui", "theme", "glass", "tv", "wgpu"]
 categories = ["gui"]
+readme = "README.md"
 
 [lints]
 workspace = true
 
 [dependencies]
-glass_bench_core = { path = "../core" }
-glass_bench_render = { path = "../render" }
+glass_bench_core = { version = "0.1.0", path = "../core" }
+glass_bench_render = { version = "0.1.0", path = "../render" }
 
 [dev-dependencies]
-glass_bench_render = { path = "../render", features = ["bundled-fonts", "kit"] }
+glass_bench_render = { version = "0.1.0", path = "../render", features = ["bundled-fonts", "kit"] }

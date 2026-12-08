@@ -66,6 +66,89 @@ pub struct MotionPreset {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CardTokens {
+    pub focus_scale_gain: f32,
+    pub rest_shadow_blur: f32,
+    pub rest_shadow_alpha: f32,
+    pub rest_shadow_dy: f32,
+    pub focus_shadow_blur: f32,
+    pub focus_shadow_gain: f32,
+    pub focus_shadow_alpha: f32,
+    pub focus_shadow_dy: f32,
+    pub focus_shadow_dy_gain: f32,
+    pub glow_inflate: f32,
+    pub glow_blur: f32,
+    pub glow_blur_gain: f32,
+    pub glow_alpha: f32,
+    pub pointer_ring_grow: f32,
+    pub pointer_ring_width: f32,
+    pub pointer_ring_alpha: f32,
+    pub dim: f32,
+    pub high_contrast_dim_factor: f32,
+    pub high_contrast_ring_grow: f32,
+    pub high_contrast_ring_width: f32,
+    pub edge_ring_alpha: f32,
+    pub edge_ring_width: f32,
+    pub accent_ring_alpha: f32,
+    pub accent_ring_mix: f32,
+    pub shine_alpha: f32,
+    pub title_size: f32,
+    pub title_gap: f32,
+    pub title_focus_lift: f32,
+    pub title_rest_alpha: f32,
+    pub initial_size: f32,
+    pub initial_alpha: f32,
+    pub progress_inset: f32,
+    pub progress_bottom: f32,
+    pub progress_height: f32,
+    pub progress_fade_height: f32,
+    pub progress_fade_alpha: f32,
+    pub progress_track_alpha: f32,
+    pub progress_fill_alpha: f32,
+    pub chip_size: f32,
+    pub chip_inset: f32,
+    pub chip_height: f32,
+    pub chip_pad: f32,
+    pub chip_fill_alpha: f32,
+    pub chip_ring_alpha: f32,
+    pub chip_ring_width: f32,
+    pub chip_text_dy: f32,
+    pub initial_top: f32,
+    pub parallax_gain: f32,
+    pub parallax_div: f32,
+    pub image_focus_y: f32,
+    pub placeholder_shine_alpha: f32,
+    pub placeholder_shine_rate: f32,
+    pub placeholder_shine_period: f32,
+    pub shadow_color: Color,
+    pub pill_h_ratio: f32,
+    pub pill_h_min: f32,
+    pub pill_h_max: f32,
+    pub pill_gap: f32,
+    pub pill_inset: f32,
+    pub pill_lift_progress: f32,
+    pub pill_lift: f32,
+    pub high_contrast_ring_color: Color,
+    pub accent_ring_tint: Color,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HeroTokens {
+    pub title_leading: f32,
+    pub title_shrink: f32,
+    pub title_gap: f32,
+    pub meta_size: f32,
+    pub meta_alpha: f32,
+    pub meta_gap: f32,
+    pub body_size: f32,
+    pub body_alpha: f32,
+    pub body_leading: f32,
+    pub body_max_width: f32,
+    pub note_size: f32,
+    pub note_alpha: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Theme {
     pub name: &'static str,
     pub paper: Color,
@@ -73,11 +156,14 @@ pub struct Theme {
     pub accent: Color,
     pub glass: GlassTokens,
     pub focus: FocusTokens,
+    pub card: CardTokens,
+    pub hero: HeroTokens,
     pub radii: Radii,
     pub type_scale: TypeScale,
     pub spacing: Spacing,
     pub motion: MotionPreset,
     pub high_contrast: bool,
+    pub reduced_motion: bool,
 }
 
 impl Theme {
@@ -110,6 +196,85 @@ impl Theme {
                 high_contrast_ring_width: 5.0,
                 high_contrast_ring_grow: 6.0,
             },
+            card: CardTokens {
+                focus_scale_gain: 0.11,
+                rest_shadow_blur: 22.0,
+                rest_shadow_alpha: 0.35,
+                rest_shadow_dy: 8.0,
+                focus_shadow_blur: 30.0,
+                focus_shadow_gain: 80.0,
+                focus_shadow_alpha: 0.6,
+                focus_shadow_dy: 12.0,
+                focus_shadow_dy_gain: 34.0,
+                glow_inflate: 6.0,
+                glow_blur: 50.0,
+                glow_blur_gain: 50.0,
+                glow_alpha: 0.75,
+                pointer_ring_grow: 4.0,
+                pointer_ring_width: 4.0,
+                pointer_ring_alpha: 0.95,
+                dim: 0.3,
+                high_contrast_dim_factor: 0.4,
+                high_contrast_ring_grow: 7.0,
+                high_contrast_ring_width: 6.0,
+                edge_ring_alpha: 0.10,
+                edge_ring_width: 3.0,
+                accent_ring_alpha: 0.38,
+                accent_ring_mix: 0.4,
+                shine_alpha: 0.34,
+                title_size: 26.0,
+                title_gap: 20.0,
+                title_focus_lift: 8.0,
+                title_rest_alpha: 0.62,
+                initial_size: 0.34,
+                initial_alpha: 0.22,
+                progress_inset: 18.0,
+                progress_bottom: 26.0,
+                progress_height: 8.0,
+                progress_fade_height: 90.0,
+                progress_fade_alpha: 0.7,
+                progress_track_alpha: 0.25,
+                progress_fill_alpha: 0.95,
+                chip_size: 22.0,
+                chip_inset: 14.0,
+                chip_height: 40.0,
+                chip_pad: 14.0,
+                chip_fill_alpha: 0.55,
+                chip_ring_alpha: 0.2,
+                chip_ring_width: 1.0,
+                chip_text_dy: 7.0,
+                initial_top: 0.28,
+                parallax_gain: 0.03,
+                parallax_div: 16.0,
+                image_focus_y: 0.35,
+                placeholder_shine_alpha: 0.12,
+                placeholder_shine_rate: 0.7,
+                placeholder_shine_period: 1.6,
+                shadow_color: Color::BLACK,
+                pill_h_ratio: 0.11,
+                pill_h_min: 26.0,
+                pill_h_max: 36.0,
+                pill_gap: 8.0,
+                pill_inset: 14.0,
+                pill_lift_progress: 44.0,
+                pill_lift: 20.0,
+                high_contrast_ring_color: Color::WHITE,
+                accent_ring_tint: Color::WHITE,
+            },
+            hero: HeroTokens {
+                title_leading: 1.05,
+                title_shrink: 0.82,
+                title_gap: 22.0,
+                meta_size: 28.0,
+                meta_alpha: 0.8,
+                meta_gap: 14.0,
+                body_size: 30.0,
+                body_alpha: 0.78,
+                body_leading: 1.35,
+                body_max_width: 820.0,
+                note_size: 24.0,
+                note_alpha: 0.7,
+            },
             radii: Radii {
                 panel: 44.0,
                 card: 20.0,
@@ -141,6 +306,7 @@ impl Theme {
                 focus_move_seconds: 0.22,
             },
             high_contrast: false,
+            reduced_motion: false,
         }
     }
 
@@ -158,12 +324,21 @@ impl Theme {
         t.type_scale.bold = 600;
         t.focus.glow_alpha = 0.18;
         t.focus.tab_glow_blur = 22.0;
+        t.card.focus_shadow_alpha = 0.3;
+        t.card.rest_shadow_alpha = 0.18;
+        t.card.dim = 0.12;
+        t.hero.body_alpha = 0.85;
         t.spacing.tab_pad = 28.0;
         t
     }
 
     pub fn with_high_contrast(mut self, on: bool) -> Theme {
         self.high_contrast = on;
+        self
+    }
+
+    pub fn with_reduced_motion(mut self, on: bool) -> Theme {
+        self.reduced_motion = on;
         self
     }
 }

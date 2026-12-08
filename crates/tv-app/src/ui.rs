@@ -1,7 +1,7 @@
 use glass_bench_core::focus::{Focus, FocusGrid};
 use glass_bench_core::geom::{Color, Rect};
 use glass_bench_core::motion::{self, Crossfade};
-use glass_bench_render::{Painter, TextAlign, TextStyle};
+use glass_bench_render::{Painter, Renderer, TextAlign, TextStyle};
 use glass_bench_ui::{Skin, Theme};
 use tv_core::media::{MediaItem, MediaKind, Programme};
 
@@ -278,7 +278,7 @@ pub fn pill(
 }
 
 fn badge_row(
-    st: &mut Stage,
+    r: &mut Renderer,
     p: &mut Painter,
     item: &MediaItem,
     x: f32,
@@ -286,19 +286,21 @@ fn badge_row(
     width: f32,
     note: bool,
 ) -> f32 {
+    let sk = skin();
     let badges = item.badges();
     if badges.badges.is_empty() {
         return 0.0;
     }
     let mut cx = x;
     for (i, b) in badges.shown(tv_core::badges::MAX_BADGES).iter().enumerate() {
-        let w = pill_width(st, &b.text, (PILL_H * 0.55).round());
+        let w = glass_bench_ui::pill_width(r, &sk, &b.text, (PILL_H * 0.55).round());
         if cx + w > x + width {
             break;
         }
-        pill(
-            st,
+        glass_bench_ui::pill(
+            r,
             p,
+            &sk,
             cx,
             y,
             PILL_H,
@@ -379,48 +381,26 @@ pub fn hero_text(
     bottom: f32,
     details: bool,
 ) -> f32 {
-    let mut y = y;
-    p.push_alpha(alpha);
-    let mut title = TextStyle::new(title_size, 700, PAPER)
-        .width(width)
-        .lines(2)
-        .leading(1.05);
-    if st.r.measure_text(&item.title, &title).lines > 1 {
-        title.size = (title_size * 0.82).round();
-    }
-    let m = st.r.measure_text(&item.title, &title);
-    p.text(x, y, &item.title, title);
-    y += m.height + 22.0;
     let mut meta = item.meta_line();
     if let Some(sub) = &item.next_up {
         meta = format!("Next up {sub}   {meta}");
     }
-    p.text(
+    let sk = skin();
+    let args = glass_bench_ui::HeroArgs {
+        title: &item.title,
+        meta,
+        overview: item.overview.as_deref(),
         x,
         y,
-        &meta,
-        TextStyle::new(28.0, 500, crate::ui::txt(0.8))
-            .width(width)
-            .lines(1),
-    );
-    y += 28.0 * 1.25 + 14.0;
-    y += badge_row(st, p, item, x, y, width, details);
-    if let Some(o) = &item.overview {
-        let line_h = 30.0 * 1.35;
-        let fit = ((bottom - y) / line_h).floor().max(0.0) as usize;
-        let lines = overview_lines.min(fit);
-        if lines > 0 {
-            let style = TextStyle::new(30.0, 400, crate::ui::txt(0.78))
-                .width(width.min(820.0))
-                .lines(lines)
-                .leading(1.35);
-            let m = st.r.measure_text(o, &style);
-            p.text(x, y, o, style);
-            y += m.height;
-        }
-    }
-    p.pop_alpha();
-    y
+        width,
+        alpha,
+        title_size,
+        overview_lines,
+        bottom,
+    };
+    glass_bench_ui::hero_text(&mut st.r, p, &sk, &args, &mut |r, p, y| {
+        badge_row(r, p, item, x, y, width, details)
+    })
 }
 
 pub fn message_fit(
@@ -497,41 +477,19 @@ pub fn skeleton_row(p: &mut Painter, x: f32, y: f32, w: f32, h: f32, pitch: f32,
 
 pub fn corner_pills(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rect) {
     let badges = item.badges();
-    let h = (rect.h * 0.11).clamp(26.0, 36.0);
-    let size = (h * 0.55).round();
     let tile = badges.tile();
-    let room = rect.w - 28.0;
-    let mut widths = Vec::new();
-    let mut used = 0.0;
-    for b in &tile {
-        let w = pill_width(st, b.short(), size);
-        let need = used + w + if widths.is_empty() { 0.0 } else { 8.0 };
-        if need > room {
-            break;
-        }
-        used = need;
-        widths.push(w);
-    }
-    let lift = if item.progress().is_some() {
-        44.0
-    } else {
-        20.0
-    };
-    let top = rect.bottom() - lift - h;
-    let mut x = rect.x + 14.0;
-    for (i, w) in widths.iter().enumerate() {
-        let b = tile[i];
-        pill(
-            st,
-            p,
-            x,
-            top,
-            h,
-            b.short(),
-            b.kind == tv_core::badges::BadgeKind::Resolution,
-        );
-        x += w + 8.0;
-    }
+    let items: Vec<(&str, bool)> = tile
+        .iter()
+        .map(|b| (b.short(), b.kind == tv_core::badges::BadgeKind::Resolution))
+        .collect();
+    glass_bench_ui::corner_pills(
+        &mut st.r,
+        p,
+        &skin(),
+        rect,
+        &items,
+        item.progress().is_some(),
+    );
 }
 
 pub fn tag_for(item: &MediaItem) -> Option<String> {
@@ -573,134 +531,48 @@ impl CardLook {
 }
 
 pub fn card(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rect, look: CardLook) {
-    let f = look.focus.clamp(0.0, 1.25);
-    let fc = f.min(1.0);
-    let radius = look.radius;
-    let (cx, cy) = rect.center();
-    p.push_scale_about(cx, cy, 1.0 + 0.11 * f);
     let (pa, pb) = art::placeholder_colors(poster_seed(item));
     let ready = st.poster_for(item, rect.w / rect.h.max(1.0));
-    let accent = ready
-        .map(|r| r.accent)
-        .unwrap_or(pb.mix(Color::WHITE, 0.35));
-    if fc > 0.02 {
-        p.shadow(
-            rect,
-            radius,
-            30.0 + 80.0 * fc,
-            Color::BLACK.alpha(0.6 * fc),
-            0.0,
-            12.0 + 34.0 * fc,
-        );
-        if pointer_mode() {
-            p.ring(rect.inflate(4.0), radius + 4.0, 4.0, paper(0.95 * fc));
-        } else {
-            p.glow(
-                rect.inflate(6.0 * fc),
-                radius + 6.0,
-                50.0 + 50.0 * fc,
-                accent.alpha(0.75 * fc),
-            );
-        }
-    } else {
-        p.shadow(rect, radius, 22.0, Color::BLACK.alpha(0.35), 0.0, 8.0);
-    }
-    p.gradient(rect, radius, pa, pb, 160.0);
-    let initial: String = item
-        .title
-        .chars()
-        .next()
-        .map(|c| c.to_string())
-        .unwrap_or_default();
-    let letter_a = 0.22 * (1.0 - ready.map(|r| r.fade).unwrap_or(0.0));
-    if letter_a > 0.004 {
-        p.text(
-            rect.x,
-            rect.y + rect.h * 0.28,
-            &initial,
-            TextStyle::new(rect.h * 0.34, 700, crate::ui::txt(letter_a))
-                .width(rect.w)
-                .align(TextAlign::Center),
-        );
-    }
-    match ready {
-        Some(r) => {
-            let par = 0.03 * fc;
-            let fx = (0.5 + par * (look.drift.0 / 16.0)).clamp(0.0, 1.0);
-            let fy = (0.35 + par * (look.drift.1 / 16.0)).clamp(0.0, 1.0);
-            p.image_cover(
-                r.tex,
-                r.size,
-                rect,
-                radius,
-                (fx, fy),
-                Color::WHITE.alpha(r.fade),
-            );
-        }
-        None => {
-            let sweep = ((look.drift.0 * 0.0 + st.clock) * 0.7).rem_euclid(1.6) / 1.6;
-            p.push_clip(rect);
-            p.shine(rect, radius, sweep, paper(0.12));
-            p.pop_clip();
-        }
-    }
-    if look.dim > 0.0 {
-        let dim = if high_contrast() {
-            look.dim * 0.4
-        } else {
-            look.dim
-        };
-        p.fill(rect, radius, INK.alpha(dim * (1.0 - fc)));
-    }
-    if let Some(pr) = item.progress() {
-        let bar = Rect::new(rect.x + 18.0, rect.bottom() - 26.0, rect.w - 36.0, 8.0);
-        p.gradient(
-            Rect::new(rect.x, rect.bottom() - 90.0, rect.w, 90.0),
-            radius,
-            INK.alpha(0.0),
-            INK.alpha(0.7),
-            180.0,
-        );
-        p.fill(bar, 4.0, paper(0.25));
-        p.fill(Rect::new(bar.x, bar.y, bar.w * pr, bar.h), 4.0, paper(0.95));
-    }
-    if let Some(tag) = tag_for(item) {
-        let style = TextStyle::new(22.0, 700, crate::ui::txt(0.95));
-        let tw = st.r.measure_text(&tag, &style).width;
-        let chip = Rect::new(rect.x + 14.0, rect.y + 14.0, tw + 28.0, 40.0);
-        p.fill(chip, 20.0, INK.alpha(0.55));
-        p.ring(chip, 20.0, 1.0, paper(0.2));
-        p.text(chip.x + 14.0, chip.y + 7.0, &tag, style.width(tw + 4.0));
-    }
-    if look.badges {
-        corner_pills(st, p, item, rect);
-    }
-    if fc > 0.02 && high_contrast() {
-        p.ring(rect.inflate(7.0), radius + 7.0, 6.0, Color::WHITE.alpha(fc));
-    }
-    if fc > 0.02 {
-        p.ring(rect.inflate(1.0), radius, 3.0, paper(0.10 * fc));
-        p.ring(
-            rect.inflate(-2.0),
-            radius - 2.0,
-            3.0,
-            accent.mix(Color::WHITE, 0.4).alpha(0.38 * fc),
-        );
-    }
-    if let Some(s) = look.shine {
-        p.shine(rect, radius, s, paper(0.34));
-    }
-    if look.title_below {
-        let a = 0.62 + 0.38 * fc;
-        let style = TextStyle::new(26.0, if fc > 0.5 { 700 } else { 500 }, crate::ui::txt(a))
-            .width(rect.w)
-            .lines(1);
-        p.text(
-            rect.x + 2.0,
-            rect.bottom() + 20.0 + 8.0 * fc,
-            &item.title,
-            style,
-        );
-    }
-    p.pop_transform();
+    let tag = tag_for(item);
+    let art = glass_bench_ui::CardArt {
+        title: &item.title,
+        from: pa,
+        to: pb,
+        image: ready.map(|r| glass_bench_ui::CardImage {
+            tex: r.tex,
+            size: r.size,
+            fade: r.fade,
+            accent: r.accent,
+        }),
+        progress: item.progress(),
+        tag: tag.as_deref(),
+    };
+    let glass_look = glass_bench_ui::CardLook {
+        focus: look.focus,
+        shine: look.shine,
+        dim: look.dim,
+        drift: look.drift,
+        title_below: look.title_below,
+        radius: look.radius,
+        badges: look.badges,
+    };
+    let clock = st.clock;
+    glass_bench_ui::card(
+        &mut st.r,
+        p,
+        &skin(),
+        rect,
+        &art,
+        &glass_look,
+        clock,
+        &mut |r, p| {
+            let badges = item.badges();
+            let tile = badges.tile();
+            let items: Vec<(&str, bool)> = tile
+                .iter()
+                .map(|b| (b.short(), b.kind == tv_core::badges::BadgeKind::Resolution))
+                .collect();
+            glass_bench_ui::corner_pills(r, p, &skin(), rect, &items, item.progress().is_some());
+        },
+    );
 }

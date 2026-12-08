@@ -9,6 +9,7 @@ rust-version = "1.85"
 repository = "https://github.com/v0l/glass_bench"
 keywords = ["font", "inter", "noto", "ui"]
 categories = ["gui"]
+readme = "README.md"
 include = ["src/**", "fonts/**", "LICENSE*", "Cargo.toml"]
 
 [lints]

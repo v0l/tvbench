@@ -19,7 +19,7 @@ Nothing in `glass/` names `tv_core`, `tv_providers`, `MediaItem`, `Jellyfin` or 
 | `glass_bench_core` | `Color`, `Rect`, `Transfer`, `Scale`, `Spring`, `Ease`, `Crossfade`, `FocusGrid` with column memory and `Align`, `Input`, `TextField`, `IdleClock` | `unicode-segmentation` (MIT or Apache-2.0), `serde` optional |
 | `glass_bench_fonts` | Inter (SIL OFL) and the Noto subsets (SIL OFL), about 7.6 MB | none |
 | `glass_bench_render` | `Gpu`, `Renderer`, `Painter`, `FontSet`, `TextEngine`, `Quality`, `governor::Ladder`, mips, analytic edge coverage, `tonemap`, optional `dovi`, `kit` helpers | `wgpu` 30 (MIT or Apache-2.0), `glyphon` 0.12 (MIT or Apache-2.0 or Zlib), `bytemuck` (Zlib or Apache-2.0 or MIT), `pollster`, `anyhow`, `log` (MIT or Apache-2.0), `png` and `dolby_vision` (MIT) optional |
-| `glass_bench_ui` | `Theme`, `Skin`, `FocusAnim`, glass panel, pill focus, tabs, button, pill, message, skeleton, toast, rail and list rects | core, render |
+| `glass_bench_ui` | `Theme`, `Skin`, `FocusAnim`, glass panel, pill focus, tabs, button, pill, card, corner pills, hero text, message, skeleton, toast, rail and list rects | core, render |
 | `glass_bench` | re-exports, features | all of the above |
 
 ## Features
@@ -37,7 +37,7 @@ No `image` crate, no network and no provider is in any crate. Images reach the r
 
 ## What stays in tvbench
 
-The card for a `MediaItem`, `tag_for`, corner pills and badge rows, hero text, the wall clock, the audio note, `Backdrop` (it loads through tvbench textures), the `Layout` margins and the screens. `crates/tv-app/src/ui.rs` keeps the old function names as thin wrappers that pass `Theme::cinema()` and the global high contrast and pointer flags to the glass components. The card and hero text still use literal cinema values and move onto theme tokens when they are generalised.
+The tvbench card art (`MediaItem` to `CardArt`), `tag_for`, badge rows, the wall clock, the audio note, `Backdrop` (it loads through tvbench textures), the `Layout` margins and the screens. `crates/tv-app/src/ui.rs` keeps the old function names as thin wrappers that build a `Skin` from `Theme::cinema()` plus tvbench's high contrast and pointer settings, and call the glass components. No global state lives under `glass/`: high contrast, pointer mode and reduced motion are fields of `Theme` and `Skin`.
 
 ## Theme
 
@@ -57,11 +57,11 @@ pub struct Theme {
 }
 ```
 
-`GlassTokens` holds the dark tint, the ring alpha and width, the blur strength and the high contrast values. `FocusTokens` holds the glow, the focus fill, the ring widths for pointer mode and high contrast, and the scale gains. `Radii` holds panel, card and skeleton. `TypeScale` holds sizes and weights. `Spacing` holds the tab, button and pill measures. `MotionPreset` holds the focus spring, the shine time and the focus move time. `Theme::cinema()` reproduces tvbench. `Theme::daylight()` is a light theme. `theme.with_high_contrast(true)` gives the high contrast variant.
+`GlassTokens` holds the dark tint, the ring alpha and width, the blur strength and the high contrast values. `FocusTokens` holds the glow, the focus fill, the ring widths for pointer mode and high contrast, and the scale gains. `Radii` holds panel, card and skeleton. `TypeScale` holds sizes and weights. `Spacing` holds the tab, button and pill measures. `MotionPreset` holds the focus spring, the shine time and the focus move time, and `Theme::with_reduced_motion(true)` makes every `FocusAnim` spring a snap. `CardTokens` and `HeroTokens` hold every card and hero measure. `Theme::cinema()` reproduces tvbench. `Theme::daylight()` is a light theme. `theme.with_high_contrast(true)` gives the high contrast variant.
 
 ## Quality, Scale, Skin
 
-`Quality` has three levels. `governor::Ladder` is the auto ladder: every interval is a multiple of the display refresh interval, set with `set_refresh_hz`, and it has no other thresholds. `Scale::fit(window_w, window_h, design_h, min_w)` turns dp into pixels for 720p, 1080p, 4K, ultrawide, portrait and tablet. `Skin` is a `Theme` plus the pointer mode flag and is the first argument of every component.
+`Quality` has three levels and `Quality::profile()` returns a `QualityProfile` per level: blur on, blur divisor and passes, shadow, glow, MSAA samples, anisotropy and mips. `governor::Ladder` is the auto ladder: every interval is a multiple of the display refresh interval, set with `set_refresh_hz`, and it has no other thresholds. `Scale::fit(window_w, window_h, design_h, min_w)` turns dp into pixels for 720p, 1080p, 4K, ultrawide, portrait and tablet. `Skin` is a `Theme` plus the pointer mode flag and is the first argument of every component.
 
 ## Tests
 

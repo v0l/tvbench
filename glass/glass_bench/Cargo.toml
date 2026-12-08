@@ -21,9 +21,9 @@ kit = ["glass_bench_render/kit"]
 serde = ["glass_bench_core/serde"]
 
 [dependencies]
-glass_bench_core = { path = "../core" }
-glass_bench_render = { path = "../render" }
-glass_bench_ui = { path = "../ui" }
+glass_bench_core = { version = "0.1.0", path = "../core" }
+glass_bench_render = { version = "0.1.0", path = "../render" }
+glass_bench_ui = { version = "0.1.0", path = "../ui" }
 
 [dev-dependencies]
 glass_bench = { path = ".", features = ["bundled-fonts", "kit"] }
