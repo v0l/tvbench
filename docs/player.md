@@ -67,7 +67,7 @@ When the provider has a trickplay sheet for the item (Jellyfin `/Videos/{id}/Tri
 
 ## Audio output
 
-The sink is probed once (`audio_policy::SinkCaps`, channels from the real sink pad caps) and a capsfilter limits the sink to those channels, with audioconvert and audioresample in front. A 7.1 source plays as stereo on a stereo sink and the sink opens as PCM, never as the source format.
+The output, channel count, volume, mute and delay come from the settings in [audio.md](audio.md). The sink is probed once (`audio_policy::SinkCaps`, channels from the real sink pad caps) and a capsfilter limits the sink to those channels, with audioconvert and audioresample in front. A 7.1 source plays as stereo on a stereo sink and the sink opens as PCM, never as the source format.
 
 `audio_policy::choose_track` ranks tracks: language first, then a track that fits the sink channels without downmix, bitstream formats (TrueHD, DTS-HD) last, then the default flag. Tracks with no decoder and no passthrough are marked unavailable in the menu with the reason and are never picked. TrueHD with Atmos gives the 7.1 or 5.1 core, shown as `TrueHD (Atmos core)`. For Jellyfin direct play, when the default audio is TrueHD or DTS-HD the stream request carries the `AudioStreamIndex` of a playable track.
 
@@ -85,7 +85,7 @@ Details shows up to four pills under the meta line, Home and Search cards show a
 
 Dolby Atmos is shown only for TrueHD or Dolby Digital Plus when Jellyfin's `AudioSpatialFormat` is `DolbyAtmos`, or the stream profile or title says Atmos. DTS:X is shown only for DTS when the flag is `DTSX` or the profile or title says DTS:X. A TrueHD track with neither is TrueHD 7.1, never Atmos. The codec alone never makes a spatial claim.
 
-Badges drop in the order resolution, HDR, audio, video codec, subtitles, and never past four. When the audio output cannot play the source as it is (no passthrough for that format, or fewer channels than the source, or a spatial track decoded as plain channels), Details adds a quiet line under the pills such as `plays as 5.1 on this box`, read from the sink caps of `audio_policy`.
+Badges drop in the order resolution, HDR, audio, video codec, subtitles, and never past four. When the audio output cannot play the source as it is (no passthrough for that format, or fewer channels than the source, or a spatial track decoded as plain channels), Details adds a quiet line under the pills such as `plays as 5.1 on this box`, read from the audio settings and the receiver ELD (see [audio.md](audio.md)), the same data the track ranking uses.
 
 ## Depending on lumina-video-core
 

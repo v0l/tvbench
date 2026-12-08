@@ -110,7 +110,7 @@ fn lumina_player_plays_a_real_file_and_reports_tracks_and_chapters() {
         eprintln!("ffmpeg missing, skipping");
         return;
     };
-    lumina_video_core::linux_video::set_audio_sink(Some("fakesink"));
+    tv_app::audio_sink::use_fake();
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     p.start(&format!("file://{}", video.display()), 0).unwrap();
     assert!(p.is_running());
@@ -166,7 +166,7 @@ fn lumina_player_resumes_from_a_start_offset() {
     let Some((dir, video)) = rich_video() else {
         return;
     };
-    lumina_video_core::linux_video::set_audio_sink(Some("fakesink"));
+    tv_app::audio_sink::use_fake();
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     p.start(&format!("file://{}", video.display()), 5).unwrap();
     let ev = pump(&mut p, 30, |ev, _| {
@@ -274,7 +274,7 @@ fn decoded_frames_draw_on_the_renderers_own_device_with_aspect_modes() {
     let Some((dir, video)) = rich_video() else {
         return;
     };
-    lumina_video_core::linux_video::set_audio_sink(Some("fakesink"));
+    tv_app::audio_sink::use_fake();
     let mut p = LuminaPlayer::new(gpu.clone(), SCENE_FORMAT);
     p.start(&format!("file://{}", video.display()), 0).unwrap();
     pump(&mut p, 30, |_, p| p.has_frame());

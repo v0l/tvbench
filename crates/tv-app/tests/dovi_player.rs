@@ -251,7 +251,7 @@ fn wait(p: &mut LuminaPlayer, secs: u64, mut done: impl FnMut(&LuminaPlayer) -> 
 }
 
 fn played(gpu: &std::sync::Arc<Gpu>, file: &Path, colour: ColourInfo, expect_rpu: bool) -> [u8; 3] {
-    lumina_video_core::linux_video::set_audio_sink(Some("fakesink"));
+    tv_app::audio_sink::use_fake();
     let mut p = LuminaPlayer::new(gpu.clone(), SCENE_FORMAT);
     p.set_colour(Some(colour));
     p.start(&format!("file://{}", file.display()), 0).unwrap();

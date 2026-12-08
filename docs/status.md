@@ -41,6 +41,7 @@ No Raspberry Pi 5 has booted a tvbench image. Every row below that needs one is 
 | V3D rendering, 1080p and 4K output | not yet tried | |
 | Hardware HEVC decode and DMABuf import | not yet tried | |
 | HDMI audio | not yet tried | |
+| Audio output settings (device, speakers, volume, mute, delay, receiver line) | NOT VERIFIED ON HARDWARE | fake `/proc` trees and fake sinks only. On the box: `cat /proc/asound/cards`, open Settings, Audio output, pick HDMI 1 then HDMI 2 and play a clip each time, set Speakers to 5.1 and play a 5.1 clip, change Volume and Audio delay while it plays, unplug the HDMI cable (a message appears and sound moves to Auto), replug it |
 | HDMI CEC wake, input switch, remote keys | not yet tried | |
 | Wifi on the Pi 5 | not yet tried | |
 | First boot data partition grow on a card | not yet tried | |

@@ -74,11 +74,13 @@ impl App {
                 self.idle_activity();
                 self.controls.volume = (self.controls.volume as i32 + delta).clamp(0, 100) as u32;
                 self.playback.player.set_volume(self.controls.volume);
+                self.adopt_player_volume_now();
             }
             Command::Mute => {
                 self.idle_activity();
                 self.controls.muted = !self.controls.muted;
                 self.playback.player.set_muted(self.controls.muted);
+                self.adopt_player_volume_now();
             }
         }
     }

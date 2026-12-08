@@ -33,6 +33,7 @@ pub struct Env {
     pub updates: crate::updates::UpdateCheck,
     pub cec: crate::cec_link::CecLink,
     pub ladder: crate::quality_ladder::Ladder,
+    pub audio: crate::audio_control::AudioControl,
     pub network: tv_core::network::NetworkStatus,
 }
 
@@ -100,6 +101,7 @@ pub struct App {
     pub catalogue: tv_core::apps::Catalogue,
     pub launcher: Box<dyn crate::launch_app::AppLauncher>,
     pub opened_settings_for: Option<String>,
+    audio_poll: f32,
     net: tv_core::network::NetworkMonitor,
     net_backoff: tv_core::retry::Backoff,
 }
@@ -156,6 +158,7 @@ impl App {
         app.catalogue = crate::launch_app::load_catalogue();
         app.launcher = Box::new(crate::launch_app::SystemLauncher);
         app.load_saved_settings();
+        app.use_system_audio();
         app.use_config_dir_for_sources();
         app.env.updates = crate::updates::UpdateCheck::from_dir(&crate::config::config_dir());
         app.env.cec = crate::cec_link::CecLink::from_env();
@@ -227,6 +230,7 @@ impl App {
             ladder: crate::quality_ladder::Ladder::new(
                 Quality::from_env_var("TVBENCH_QUALITY").unwrap_or(Quality::High),
             ),
+            audio: crate::audio_control::AudioControl::empty(),
             network: tv_core::network::NetworkStatus::Up,
         };
         let net_backoff = tv_core::retry::Backoff::new(env.data.timeout);
@@ -285,9 +289,60 @@ impl App {
             catalogue: tv_core::apps::Catalogue::builtin(),
             launcher: Box::new(crate::launch_app::FakeLauncher::default()),
             opened_settings_for: None,
+            audio_poll: 0.0,
             net: tv_core::network::NetworkMonitor::always_up(),
             net_backoff,
         }
+    }
+
+    pub fn audio_changed(&mut self) {
+        self.controls.volume = self.env.audio.settings.volume;
+        self.controls.muted = self.env.audio.settings.mute;
+        self.env.audio.save();
+        if let Some(msg) = self.env.audio.refresh() {
+            self.toast(&msg);
+        }
+        self.env.audio.apply(&mut *self.playback.player);
+    }
+
+    pub(crate) fn adopt_player_volume_now(&mut self) {
+        self.adopt_player_volume();
+    }
+
+    fn adopt_player_volume(&mut self) {
+        let s = &mut self.env.audio.settings;
+        if s.volume != self.controls.volume || s.mute != self.controls.muted {
+            s.volume = self.controls.volume;
+            s.mute = self.controls.muted;
+            self.env.audio.save();
+        }
+    }
+
+    fn poll_audio_outputs(&mut self, dt: f32) {
+        self.audio_poll += dt;
+        if self.audio_poll < 2.0 {
+            return;
+        }
+        self.audio_poll = 0.0;
+        let before = self.env.audio.resolved.output.as_ref().map(|o| o.id.clone());
+        if let Some(msg) = self.env.audio.refresh() {
+            self.toast(&msg);
+        }
+        let after = self.env.audio.resolved.output.as_ref().map(|o| o.id.clone());
+        if before != after {
+            self.env.audio.apply(&mut *self.playback.player);
+        }
+    }
+
+    pub fn use_system_audio(&mut self) {
+        self.env.audio = crate::audio_control::AudioControl::system();
+        self.env.audio.load_from(&crate::config::config_dir());
+        self.controls.volume = self.env.audio.settings.volume;
+        self.controls.muted = self.env.audio.settings.mute;
+        if let Some(n) = self.env.audio.notice.clone() {
+            self.toast(&n);
+        }
+        self.env.audio.apply(&mut *self.playback.player);
     }
 
     pub fn use_system_clipboard(&mut self) {
@@ -589,6 +644,7 @@ impl App {
             }
             Outcome::Sources(cmd) => self.source_command(cmd),
             Outcome::SubtitlesChanged => self.subtitles_changed(),
+            Outcome::AudioChanged => self.audio_changed(),
         }
     }
 
@@ -622,6 +678,7 @@ impl App {
 
     pub fn persist_to(&mut self, dir: &std::path::Path) {
         self.persist_dir = Some(dir.to_path_buf());
+        self.env.audio.persist_to(dir);
     }
 
     pub fn settings_provider_rows(&self) -> usize {
@@ -665,6 +722,8 @@ impl App {
     }
 
     fn start_playback(&mut self, id: MediaId) {
+        self.env.audio.refresh();
+        self.env.audio.apply(&mut *self.playback.player);
         self.playback.play(&self.env.data, &id);
         self.playing = Some(id);
     }
@@ -1016,6 +1075,8 @@ impl App {
             .is_some_and(|s| s.phase == crate::playback::Phase::Paused);
         self.controls
             .step(self.last_dt, paused, self.env.settings.reduced);
+        self.adopt_player_volume();
+        self.poll_audio_outputs(self.last_dt);
         self.refresh_stats();
         if self.playback.tick(&self.env.data) {
             self.playing = None;
@@ -1314,6 +1375,7 @@ impl App {
             tv_core::input::Device::Pointer | tv_core::input::Device::Touch
         ));
         st.begin_frame(self.last_dt);
+        st.audio_output = (self.env.audio.max_channels(), self.env.audio.takes());
         st.wall = (self.wall_clock)();
         let mut p = Painter::new(w, h);
         let lay = Layout::new(w, h, self.env.settings.overscan);

@@ -13,12 +13,9 @@ pub const INK: Color = Color::new(0.043, 0.063, 0.086, 1.0);
 pub const PAPER: Color = Color::new(0.953, 0.933, 0.902, 1.0);
 pub const TABS: [&str; 6] = ["Search", "Home", "Movies", "Shows", "Library", "Settings"];
 
-type AudioOutput = Option<(u32, Vec<tv_core::badges::Bitstream>)>;
-
 thread_local! {
     static HIGH_CONTRAST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static POINTER_MODE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static AUDIO_OUTPUT: std::cell::RefCell<AudioOutput> = const { std::cell::RefCell::new(None) };
 }
 
 pub fn set_pointer_mode(on: bool) {
@@ -281,7 +278,9 @@ pub fn pill(
     glass_bench_ui::pill(&mut st.r, p, &skin(), x, y, h, text, solid)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn badge_row(
+    audio: &AudioOut,
     r: &mut Renderer,
     p: &mut Painter,
     item: &MediaItem,
@@ -314,7 +313,7 @@ fn badge_row(
         cx += w + PILL_GAP;
     }
     let mut h = PILL_H + 16.0;
-    if note && let Some(n) = audio_note(item) {
+    if note && let Some(n) = audio_note(audio, item) {
         p.text(
             x,
             y + h,
@@ -328,40 +327,11 @@ fn badge_row(
     h + 4.0
 }
 
-pub fn set_audio_output(max_channels: u32, takes: Vec<tv_core::badges::Bitstream>) {
-    AUDIO_OUTPUT.with(|o| *o.borrow_mut() = Some((max_channels, takes)));
-}
+pub type AudioOut = (u32, Vec<tv_core::badges::Bitstream>);
 
-pub fn clear_audio_output() {
-    AUDIO_OUTPUT.with(|o| *o.borrow_mut() = None);
-}
-
-fn audio_output() -> (u32, Vec<tv_core::badges::Bitstream>) {
-    use lumina_video_core::audio_policy::AudioCodec;
-    use tv_core::badges::Bitstream;
-    if let Some(o) = AUDIO_OUTPUT.with(|o| o.borrow().clone()) {
-        return o;
-    }
-    let sink = lumina_video_core::audio_policy::last_sink_caps();
-    let takes = sink
-        .passthrough
-        .iter()
-        .filter_map(|c| match c {
-            AudioCodec::Ac3 => Some(Bitstream::Ac3),
-            AudioCodec::Eac3 => Some(Bitstream::Eac3),
-            AudioCodec::Dts => Some(Bitstream::Dts),
-            AudioCodec::DtsHd => Some(Bitstream::DtsHd),
-            AudioCodec::TrueHd => Some(Bitstream::TrueHd),
-            _ => None,
-        })
-        .collect();
-    (sink.max_channels, takes)
-}
-
-pub fn audio_note(item: &MediaItem) -> Option<String> {
+pub fn audio_note(audio: &AudioOut, item: &MediaItem) -> Option<String> {
     let choice = item.badges().best_audio?;
-    let (max, takes) = audio_output();
-    choice.output_note(max, &takes)
+    choice.output_note(audio.0, &audio.1)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -383,6 +353,7 @@ pub fn hero_text(
         meta = format!("Next up {sub}   {meta}");
     }
     let sk = skin();
+    let audio = st.audio_output.clone();
     let args = glass_bench_ui::HeroArgs {
         title: &item.title,
         meta,
@@ -396,7 +367,7 @@ pub fn hero_text(
         bottom,
     };
     glass_bench_ui::hero_text(&mut st.r, p, &sk, &args, &mut |r, p, y| {
-        badge_row(r, p, item, x, y, width, details)
+        badge_row(&audio, r, p, item, x, y, width, details)
     })
 }
 

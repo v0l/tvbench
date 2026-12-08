@@ -201,6 +201,7 @@ pub struct LuminaPlayer {
     dropped_frames: u64,
     volume: u32,
     muted: bool,
+    audio_delay_ms: i32,
     stats: PullStats,
     last_pull_ms: f32,
     last_import_ms: f32,
@@ -284,6 +285,7 @@ impl LuminaPlayer {
             dropped_frames: 0,
             volume: 100,
             muted: false,
+            audio_delay_ms: 0,
             stats: PullStats::default(),
             last_pull_ms: 0.0,
             last_import_ms: 0.0,
@@ -523,6 +525,31 @@ impl Player for LuminaPlayer {
         if let Some(core) = self.core.as_mut() {
             core.set_muted(muted);
         }
+    }
+
+    fn set_audio_output(&mut self, device: Option<&str>, channels: u32) {
+        #[cfg(target_os = "linux")]
+        {
+            let inner = if std::env::var("TVBENCH_FAKE_AUDIO").is_ok() {
+                "fakesink"
+            } else {
+                "alsasink"
+            };
+            crate::audio_sink::install(crate::audio_sink::SinkChoice {
+                factory: inner.to_string(),
+                device: device.map(str::to_string),
+                delay_ms: self.audio_delay_ms,
+            });
+            lumina_video_core::linux_video::set_audio_sink_channel_limit(Some(channels));
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = (device, channels);
+    }
+
+    fn set_audio_delay_ms(&mut self, ms: i32) {
+        self.audio_delay_ms = ms;
+        #[cfg(target_os = "linux")]
+        crate::audio_sink::apply_delay(ms);
     }
 
     fn set_speed(&mut self, speed: f32) {

@@ -541,7 +541,10 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
             );
             app.open_tab(5);
             app.settle(0.4);
-            let rows = app.settings_provider_rows() + 5 + crate::subtitle_prefs::ROWS.len();
+            let rows = app.settings_provider_rows()
+                + 5
+                + crate::subtitle_prefs::ROWS.len()
+                + crate::audio_control::ROWS.len();
             for _ in 0..rows + 6 {
                 app.press(tv_core::focus::Key::Down);
                 app.settle(0.05);

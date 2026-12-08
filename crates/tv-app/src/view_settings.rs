@@ -46,6 +46,7 @@ pub enum Pref {
     Screensaver,
     Overscan,
     Subtitle(crate::subtitle_prefs::Row),
+    Audio(crate::audio_control::Row),
     KeyHints,
     Remote,
     Updates,
@@ -249,6 +250,7 @@ impl SettingsView {
                     .iter()
                     .map(|r| Pref::Subtitle(*r)),
             )
+            .chain(crate::audio_control::ROWS.iter().map(|r| Pref::Audio(*r)))
             .collect::<Vec<_>>();
         let mut pref_rows = pref_rows;
         pref_rows.push(Pref::CecWake);
@@ -352,6 +354,14 @@ impl SettingsView {
             env.settings.subtitles.adjust(*row, dir);
             return Outcome::SubtitlesChanged;
         }
+        if let Some(Pref::Audio(row)) = self.pref_rows.get(f.row - n) {
+            let dir = if key == Key::Left { -1 } else { 1 };
+            return if env.audio.adjust(*row, dir) {
+                Outcome::AudioChanged
+            } else {
+                Outcome::None
+            };
+        }
         Outcome::None
     }
 
@@ -391,6 +401,21 @@ impl SettingsView {
             Pref::Subtitle(row) => {
                 env.settings.subtitles.adjust(row, 1);
                 return Outcome::SubtitlesChanged;
+            }
+            Pref::Audio(row) => {
+                return match row {
+                    crate::audio_control::Row::Receiver => {
+                        env.audio.refresh();
+                        Outcome::Toast("Audio outputs refreshed".into())
+                    }
+                    crate::audio_control::Row::Passthrough => Outcome::Toast(
+                        "Passthrough needs a later update, audio plays as PCM".into(),
+                    ),
+                    _ => {
+                        env.audio.cycle(row);
+                        Outcome::AudioChanged
+                    }
+                };
             }
             Pref::KeyHints => env.settings.key_hints = !env.settings.key_hints,
             Pref::HdrOutput => env.settings.hdr_output = !env.settings.hdr_output,
@@ -687,7 +712,7 @@ impl SettingsView {
             }
         }
         let add_y = 290.0 + n as f32 * 130.0;
-        {
+        if add_y >= top_cut {
             let panel = Rect::new(px, add_y, pw, 86.0);
             ui::glass(p, panel, 30.0, 0.25);
             let f = self.anim.amt(n, 0).clamp(0.0, 1.0);
@@ -736,6 +761,7 @@ impl SettingsView {
             let display_value;
             let bench_value;
             let bench_hint;
+            let audio_hint;
             let (label, value, hint) = match pref {
                 Pref::Benchmark => {
                     let (v, h) = match &self.bench {
@@ -840,6 +866,10 @@ impl SettingsView {
                     remote_hint =
                         format!("Open {url} on your phone ({n} paired, press OK to forget them)");
                     ("Phone remote", format!("Code {code}"), remote_hint.as_str())
+                }
+                Pref::Audio(row) => {
+                    audio_hint = env.audio.hint(*row);
+                    (row.label(), env.audio.value(*row), audio_hint.as_str())
                 }
                 Pref::Subtitle(row) => {
                     (row.label(), env.settings.subtitles.value(*row), row.hint())

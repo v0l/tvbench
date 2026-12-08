@@ -7,6 +7,7 @@ Each file answers one question and describes what is true now. History is in git
 | [status.md](status.md) | know what works, and how each thing was checked |
 | [architecture.md](architecture.md) | understand the crates, the render path, focus and data flow |
 | [player.md](player.md) | understand playback, tracks, the overlay and audio output |
+| [audio.md](audio.md) | see the audio output list, the ELD, the audio settings and how they reach the player |
 | [hdr.md](hdr.md) | see how HDR10 and HLG are read and tone mapped, and what is not verified |
 | [dolby-vision.md](dolby-vision.md) | see which Dolby Vision profiles play through which path, and what real Dolby Vision output would need |
 | [providers.md](providers.md) | add a media source, in Rust or as a separate process |

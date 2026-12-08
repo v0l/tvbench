@@ -30,6 +30,7 @@ fn settle(a: &mut App, st: &mut Stage, w: f32, h: f32) -> Boxes {
 
 fn details_of(st: &mut Stage, key: &str, w: f32, h: f32) -> Boxes {
     let mut a = App::stress();
+    a.env.audio.force(8, Vec::new());
     a.wait_loaded();
     a.open_details(&MediaId::new("demo", key));
     settle(&mut a, st, w, h)
@@ -73,7 +74,6 @@ fn check_row(boxes: &Boxes, texts: &[&str], w: f32, h: f32, tag: &str, failures:
 #[test]
 fn four_badges_with_long_genre_and_cjk_title_stay_on_one_row_at_every_size() {
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
-    ui::set_audio_output(8, Vec::new());
     let mut failures = Vec::new();
     for (w, h) in sizes() {
         let long = details_of(&mut st, "s-long", w, h);
@@ -111,7 +111,6 @@ fn four_badges_with_long_genre_and_cjk_title_stay_on_one_row_at_every_size() {
             &mut failures,
         );
     }
-    ui::clear_audio_output();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
@@ -121,6 +120,7 @@ fn search_rows_with_badges_keep_the_pills_off_the_title_and_runtime() {
     let mut failures = Vec::new();
     for (w, h) in sizes() {
         let mut a = App::stress();
+        a.env.audio.force(8, Vec::new());
         a.wait_loaded();
         a.search_for("paper");
         let mut boxes = settle(&mut a, &mut st, w, h);
