@@ -30,7 +30,7 @@ pub fn install() {
         if !keep_default {
             gst::log::remove_default_log_function();
         }
-        let handle = gst::log::add_log_function(
+        let _handle = gst::log::add_log_function(
             move |category, level, _file, _func, _line, _obj, message| {
                 let Some(text) = message.get() else { return };
                 if level <= gst::DebugLevel::Warning {
@@ -49,7 +49,6 @@ pub fn install() {
                 }
             },
         );
-        std::mem::forget(handle);
     });
 }
 

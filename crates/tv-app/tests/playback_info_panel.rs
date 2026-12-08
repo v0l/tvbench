@@ -176,17 +176,16 @@ fn every_value_is_whole_or_ellipsised_with_the_full_text_in_the_footer() {
         let rows = tv_app::info_panel::flat_rows(app.controls.info.as_ref().unwrap());
         assert!(rows.len() >= 20, "{} rows", rows.len());
         let mut truncated_without_footer = Vec::new();
-        for i in 0..rows.len() {
+        for (i, row) in rows.iter().enumerate() {
             fill_awkward(&mut app);
             app.controls.overlay.focus = Focus::Menu(Menu::Stats, i);
             frame(&mut app, &mut st, w, h, 2);
             let p = app.paint(&mut st, w, h);
             let cut = st.r.truncated_texts(&p);
-            let row = &rows[i];
             let footer = format!("{} {}", row.label, row.value).trim().to_string();
             let texts = p.text_runs();
             for c in &cut {
-                if *c == row.value && !texts.iter().any(|t| *t == footer) {
+                if *c == row.value && !texts.contains(&footer) {
                     truncated_without_footer.push(format!("{w}x{h} row {i}: {c}"));
                 }
             }
