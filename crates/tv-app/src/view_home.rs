@@ -39,6 +39,7 @@ pub enum Outcome {
     Sources(SourceCmd),
     SubtitlesChanged,
     AudioChanged,
+    OpenNetwork,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

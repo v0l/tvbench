@@ -49,6 +49,7 @@ impl App {
         if self.playback.is_active()
             || self.setup.is_some()
             || self.sources.is_some()
+            || self.network_view.is_some()
             || !self.details.is_empty()
         {
             return Region::Overlay;
@@ -255,7 +256,11 @@ impl App {
     }
 
     pub(super) fn menu_hit(&self, x: f32, y: f32) -> Option<usize> {
-        if !self.details.is_empty() || self.setup.is_some() || self.sources.is_some() {
+        if !self.details.is_empty()
+            || self.setup.is_some()
+            || self.sources.is_some()
+            || self.network_view.is_some()
+        {
             return None;
         }
         match self.shell.hits.at(x, y) {

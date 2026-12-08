@@ -96,6 +96,9 @@ impl App {
         if let Some(s) = &self.sources {
             return s.in_text_entry();
         }
+        if let Some(n) = &self.network_view {
+            return n.in_text_entry();
+        }
         self.details.is_empty()
             && !self.playback.is_active()
             && matches!(self.screen, Page::Search(_))
@@ -107,6 +110,9 @@ impl App {
         }
         if let Some(s) = &self.sources {
             return s.field();
+        }
+        if let Some(n) = &self.network_view {
+            return n.field();
         }
         match &self.screen {
             Page::Search(s) if self.details.is_empty() => Some(&s.query),
@@ -121,6 +127,9 @@ impl App {
         if let Some(s) = &self.sources {
             return s.hits().field.clone();
         }
+        if let Some(n) = &self.network_view {
+            return n.hits().field.clone();
+        }
         match &self.screen {
             Page::Search(s) if self.details.is_empty() => s.hits().field.clone(),
             _ => None,
@@ -132,6 +141,8 @@ impl App {
             s.hits().rect_of(row, col)
         } else if let Some(s) = &self.sources {
             s.hits().rect_of(row, col)
+        } else if let Some(n) = &self.network_view {
+            n.hits().rect_of(row, col)
         } else {
             self.active_ref().hits().rect_of(row, col)
         }
@@ -141,7 +152,10 @@ impl App {
         let kb = if let Some(s) = &self.setup {
             s.setup.keyboard()
         } else {
-            self.sources.as_ref().and_then(|s| s.editor.keyboard())
+            self.sources
+                .as_ref()
+                .and_then(|s| s.editor.keyboard())
+                .or_else(|| self.network_view.as_ref().and_then(|n| n.keyboard()))
         }?;
         Some(kb.focus())
     }
@@ -151,6 +165,8 @@ impl App {
             s.hits().rect_of(row, col)
         } else if let Some(s) = &self.sources {
             s.hits().rect_of(row, col)
+        } else if let Some(n) = &self.network_view {
+            n.hits().rect_of(row, col)
         } else {
             self.active_ref().hits().rect_of(row, col)
         }?;
@@ -181,6 +197,9 @@ impl App {
     pub fn setup_selected(&self) -> Option<usize> {
         if let Some(s) = &self.sources {
             return Some(s.editor.selected());
+        }
+        if let Some(n) = &self.network_view {
+            return Some(n.selected());
         }
         self.setup.as_ref().map(|s| s.setup.selected())
     }
@@ -408,7 +427,11 @@ impl App {
             Command::Tab(forward) => self.navigate(Nav::Tab(forward)),
             Command::Jump(j) => self.navigate(Nav::Jump(j)),
             Command::TypeAhead(c) => {
-                if self.setup.is_none() && self.sources.is_none() && !self.playback.is_active() {
+                if self.setup.is_none()
+                    && self.sources.is_none()
+                    && self.network_view.is_none()
+                    && !self.playback.is_active()
+                {
                     let (v, env) = self.active();
                     v.type_ahead(c, env);
                 }
@@ -440,7 +463,11 @@ impl App {
             Command::ToggleInfo => self.toggle_info(),
             Command::Quit => self.quit = true,
             Command::OpenSearch => {
-                if self.setup.is_none() && self.sources.is_none() && !self.playback.is_active() {
+                if self.setup.is_none()
+                    && self.sources.is_none()
+                    && self.network_view.is_none()
+                    && !self.playback.is_active()
+                {
                     self.open_tab(0);
                 }
             }
@@ -454,6 +481,10 @@ impl App {
         }
         if let Some(s) = &mut self.sources {
             s.handle(tv_core::sources::editor::Event::Edit(e));
+            return;
+        }
+        if let Some(n) = &mut self.network_view {
+            n.edit(e);
             return;
         }
         if self.details.is_empty()
@@ -470,6 +501,10 @@ impl App {
         }
         if let Some(s) = &mut self.sources {
             s.handle(tv_core::sources::editor::Event::Submit);
+            return;
+        }
+        if let Some(n) = &mut self.network_view {
+            n.submit();
             return;
         }
         if let Page::Search(s) = &mut self.screen
@@ -490,6 +525,10 @@ impl App {
         }
         if let Some(s) = &mut self.sources {
             s.nav(n);
+            return;
+        }
+        if let Some(v) = &mut self.network_view {
+            v.nav(n);
             return;
         }
         let (v, env) = self.active();
@@ -516,6 +555,12 @@ impl App {
         if let Some(s) = &mut self.sources {
             if let Some(Target::Item(r, c)) = s.hits().at(x, y) {
                 s.focus_at(r, c);
+            }
+            return;
+        }
+        if let Some(v) = &mut self.network_view {
+            if let Some(Target::Item(r, c)) = v.hits().at(x, y) {
+                v.focus_at(r, c);
             }
             return;
         }
@@ -552,6 +597,14 @@ impl App {
         if self.sources.is_some() {
             self.hover(p);
             let hit = self.sources.as_ref().and_then(|s| s.hits().at(x, y));
+            if matches!(hit, Some(Target::Item(..))) {
+                self.press(Key::Select);
+            }
+            return;
+        }
+        if self.network_view.is_some() {
+            self.hover(p);
+            let hit = self.network_view.as_ref().and_then(|s| s.hits().at(x, y));
             if matches!(hit, Some(Target::Item(..))) {
                 self.press(Key::Select);
             }
@@ -621,7 +674,11 @@ impl App {
     }
 
     fn scroll(&mut self, p: Point, dx: f32, dy: f32, touch: bool) {
-        if self.playback.is_active() || self.setup.is_some() || self.sources.is_some() {
+        if self.playback.is_active()
+            || self.setup.is_some()
+            || self.sources.is_some()
+            || self.network_view.is_some()
+        {
             return;
         }
         let at = self.to_design(p);
@@ -637,6 +694,7 @@ impl App {
         if self.scroll_age < INDICATOR_SECS
             && self.setup.is_none()
             && self.sources.is_none()
+            && self.network_view.is_none()
             && let Some(ind) = self.active_ref().indicator(&self.env)
         {
             let fade =
@@ -675,7 +733,7 @@ impl App {
             ("Esc", "back"),
             ("Tab", "next"),
         ];
-        if self.setup.is_none() && self.sources.is_none() {
+        if self.setup.is_none() && self.sources.is_none() && self.network_view.is_none() {
             v.push(("/", "search"));
             v.push(("F11", "fullscreen"));
         }

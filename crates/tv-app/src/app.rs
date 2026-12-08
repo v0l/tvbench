@@ -35,6 +35,8 @@ pub struct Env {
     pub ladder: crate::quality_ladder::Ladder,
     pub audio: crate::audio_control::AudioControl,
     pub network: tv_core::network::NetworkStatus,
+    pub network_state: tv_core::network::NetworkState,
+    pub net_backend: std::sync::Arc<dyn tv_core::netstatus::NetBackend>,
 }
 
 enum Page {
@@ -66,6 +68,7 @@ pub struct App {
     shell: shell::Shell,
     setup: Option<Box<SetupView>>,
     sources: Option<Box<SourceFlow>>,
+    network_view: Option<Box<crate::view_network::NetworkView>>,
     pub book: tv_core::sources::Book,
     home_load: Option<HomeLoader>,
     saved_focus: Option<(tv_core::focus::Focus, Option<(usize, usize)>)>,
@@ -164,6 +167,7 @@ impl App {
         app.env.cec = crate::cec_link::CecLink::from_env();
         app.net =
             tv_core::network::NetworkMonitor::new(Box::new(tv_core::network::LinuxProbe::system()));
+        app.env.net_backend = std::sync::Arc::new(tv_core::netsys::SystemBackend::system());
         app.toast_config_problem();
         app
     }
@@ -232,6 +236,8 @@ impl App {
             ),
             audio: crate::audio_control::AudioControl::empty(),
             network: tv_core::network::NetworkStatus::Up,
+            network_state: tv_core::network::NetworkState::up(),
+            net_backend: std::sync::Arc::new(tv_core::netfake::FakeBackend::pi()),
         };
         let net_backoff = tv_core::retry::Backoff::new(env.data.timeout);
         let book = tv_core::sources::Book::in_memory(
@@ -254,6 +260,7 @@ impl App {
             shell: shell::Shell::new(),
             setup: None,
             sources: None,
+            network_view: None,
             book,
             home_load: Some(loader),
             saved_focus: None,
@@ -371,7 +378,7 @@ impl App {
     }
 
     fn setup_active(&self) -> bool {
-        self.setup.is_some() || self.sources.is_some()
+        self.setup.is_some() || self.sources.is_some() || self.network_view.is_some()
     }
 
     pub fn use_config_dir_for_sources(&mut self) {
@@ -553,6 +560,12 @@ impl App {
             }
             return;
         }
+        if let Some(n) = &mut self.network_view {
+            for c in text.chars() {
+                n.type_char(c);
+            }
+            return;
+        }
         if let Page::Search(s) = &mut self.screen {
             s.type_text(text, &self.env.data);
         }
@@ -567,6 +580,10 @@ impl App {
             s.handle(tv_core::sources::editor::Event::Backspace);
             return;
         }
+        if let Some(n) = &mut self.network_view {
+            n.backspace();
+            return;
+        }
         if let Page::Search(s) = &mut self.screen {
             s.backspace(&self.env.data);
         }
@@ -576,6 +593,7 @@ impl App {
         matches!(self.screen, Page::Search(_))
             || self.setup.as_ref().is_some_and(|s| s.in_text_entry())
             || self.sources.as_ref().is_some_and(|s| s.in_text_entry())
+            || self.network_view.as_ref().is_some_and(|s| s.in_text_entry())
     }
 
     fn dispatch(&mut self, ev: KeyEvent) {
@@ -593,6 +611,10 @@ impl App {
         }
         if let Some(s) = &mut self.sources {
             s.press(key);
+            return;
+        }
+        if let Some(n) = &mut self.network_view {
+            n.press(key, &self.env);
             return;
         }
         if self.details.is_empty() && self.shell.region == Some(crate::nav::Region::Menu) {
@@ -643,6 +665,12 @@ impl App {
                 self.reload_home()
             }
             Outcome::Sources(cmd) => self.source_command(cmd),
+            Outcome::OpenNetwork => {
+                self.network_view = Some(Box::new(crate::view_network::NetworkView::new(
+                    self.env.net_backend.clone(),
+                    self.net.state(),
+                )));
+            }
             Outcome::SubtitlesChanged => self.subtitles_changed(),
             Outcome::AudioChanged => self.audio_changed(),
         }
@@ -732,6 +760,7 @@ impl App {
         let now = std::time::Duration::from_secs_f32(self.now);
         let change = self.net.poll(now);
         self.env.network = self.net.status();
+        self.env.network_state = self.net.state();
         if !self.env.network.is_up() {
             self.net_backoff.cancel();
             return;
@@ -1151,6 +1180,13 @@ impl App {
     }
 
     pub fn step(&mut self, dt: f32) {
+        if let Some(n) = &mut self.network_view {
+            let state = self.env.network_state.clone();
+            n.step(dt, &self.env, &state);
+            if n.finished() {
+                self.network_view = None;
+            }
+        }
         if let Some(s) = &mut self.sources {
             s.step(dt, &self.env);
             if s.take_reload() {
@@ -1388,6 +1424,8 @@ impl App {
         if let Some(v) = &mut self.setup {
             v.paint(st, &mut p, &self.env);
         } else if let Some(v) = &mut self.sources {
+            v.paint(st, &mut p, &self.env);
+        } else if let Some(v) = &mut self.network_view {
             v.paint(st, &mut p, &self.env);
         } else if self.saver.is_none() && !self.video_on_screen() {
             let covered = self.details.last().is_some_and(|d| d.covers_screen());

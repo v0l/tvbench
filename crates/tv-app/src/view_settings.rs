@@ -50,6 +50,7 @@ pub enum Pref {
     KeyHints,
     Remote,
     Updates,
+    Network,
     System,
     Benchmark,
     CecWake,
@@ -256,6 +257,7 @@ impl SettingsView {
         pref_rows.push(Pref::CecWake);
         pref_rows.push(Pref::CecActive);
         pref_rows.push(Pref::Updates);
+        pref_rows.push(Pref::Network);
         pref_rows.push(Pref::System);
         pref_rows.push(Pref::Benchmark);
         pref_rows.push(Pref::HdrOutput);
@@ -427,6 +429,7 @@ impl SettingsView {
                 self.hdmi = crate::hdmi_link::HdmiLink::load();
                 return Outcome::Toast("Display link refreshed".into());
             }
+            Pref::Network => return Outcome::OpenNetwork,
             Pref::Updates => {
                 if env.updates.start() {
                     return Outcome::Toast("Checking for updates".into());
@@ -755,6 +758,7 @@ impl SettingsView {
             ui::glass(p, panel, 30.0, 0.25);
             let remote_hint;
             let update_hint;
+            let network_hint;
             let system_hint;
             let cec_hint;
             let display_hint;
@@ -801,6 +805,10 @@ impl SettingsView {
                     display_hint = link.map(|l| l.hint()).unwrap_or_default();
                     display_value = link.map(|l| l.value_label()).unwrap_or_default();
                     ("Display link", display_value.clone(), display_hint.as_str())
+                }
+                Pref::Network => {
+                    network_hint = tv_core::netstatus::summary(&env.network_state, None);
+                    ("Network", "Open".to_string(), network_hint.as_str())
                 }
                 Pref::Updates => {
                     update_hint = env.updates.hint();

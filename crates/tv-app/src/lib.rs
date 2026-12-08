@@ -68,3 +68,4 @@ pub mod view_search;
 pub mod view_settings;
 pub mod view_setup;
 pub mod view_sources;
+pub mod view_network;
