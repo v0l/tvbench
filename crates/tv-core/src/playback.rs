@@ -59,6 +59,7 @@ pub struct StreamInfo {
     pub bitrate: Option<u64>,
     pub method: PlayMethod,
     pub reason: Option<String>,
+    pub colour: Option<crate::colour::ColourInfo>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

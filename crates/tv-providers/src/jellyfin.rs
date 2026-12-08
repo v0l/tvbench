@@ -279,6 +279,24 @@ impl Jellyfin {
     }
 
     pub fn to_item(&self, v: &Value) -> Option<MediaItem> {
+        let mut item = self.to_item_plain(v)?;
+        item.colour = v["MediaSources"]
+            .as_array()
+            .and_then(|a| a.first())
+            .and_then(Self::colour_of_source);
+        Some(item)
+    }
+
+    pub fn colour_of_source(src: &Value) -> Option<tv_core::colour::ColourInfo> {
+        let video = src["MediaStreams"]
+            .as_array()?
+            .iter()
+            .find(|x| x["Type"].as_str() == Some("Video"))?;
+        let range = tv_core::colour::VideoRange::from_jellyfin(video["VideoRangeType"].as_str()?)?;
+        Some(tv_core::colour::ColourInfo::new(range))
+    }
+
+    fn to_item_plain(&self, v: &Value) -> Option<MediaItem> {
         let raw_id = v["Id"].as_str()?;
         let kind = self.kind_of(v);
         let mut m = MediaItem::new(
@@ -757,6 +775,11 @@ impl Jellyfin {
                 PlayMethod::DirectPlay
             },
             reason,
+            colour: if transcode {
+                None
+            } else {
+                Self::colour_of_source(src)
+            },
         }
     }
 
@@ -1368,6 +1391,7 @@ impl Playable for Jellyfin {
                 subtitles: subs,
                 chapters,
                 resume_secs: item.resume_secs.unwrap_or(0),
+                colour: Self::colour_of_source(&src),
             });
         }
         if out.is_empty() {
@@ -1466,6 +1490,53 @@ pub fn playable_audio_index(media_streams: &Value) -> Option<u32> {
         .filter(|t| !bitstream_only(&t.1))
         .max_by_key(|t| (t.3.min(6), std::cmp::Reverse(t.0)))
         .map(|t| t.0)
+}
+
+#[cfg(test)]
+mod colour_tests {
+    use super::*;
+
+    fn source(range: &str) -> Value {
+        json!({"MediaStreams": [
+            {"Type": "Video", "Index": 0, "Codec": "hevc", "VideoRangeType": range},
+            {"Type": "Audio", "Index": 1, "Codec": "eac3"}
+        ]})
+    }
+
+    #[test]
+    fn each_range_type_is_read_per_stream() {
+        let want = [
+            ("SDR", Some(tv_core::colour::VideoRange::Sdr)),
+            ("HDR10", Some(tv_core::colour::VideoRange::Hdr10)),
+            ("HDR10Plus", Some(tv_core::colour::VideoRange::Hdr10Plus)),
+            ("HLG", Some(tv_core::colour::VideoRange::Hlg)),
+            ("DOVI", Some(tv_core::colour::VideoRange::DolbyVision)),
+            ("DOVIWithHDR10", Some(tv_core::colour::VideoRange::DolbyVisionHdr10)),
+            ("Unknown", None),
+        ];
+        for (name, range) in want {
+            let got = Jellyfin::colour_of_source(&source(name)).map(|c| c.range);
+            assert_eq!(got, range, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_source_without_the_field_has_no_colour_claim() {
+        let src = json!({"MediaStreams": [{"Type": "Video", "Codec": "h264"}]});
+        assert_eq!(Jellyfin::colour_of_source(&src), None);
+    }
+
+    #[test]
+    fn a_transcode_does_not_claim_the_source_range() {
+        let src = source("HDR10");
+        let direct = Jellyfin::info_from_source(&src, false, None);
+        assert_eq!(
+            direct.colour.map(|c| c.range),
+            Some(tv_core::colour::VideoRange::Hdr10)
+        );
+        let tc = Jellyfin::info_from_source(&src, true, Some("bitrate cap".into()));
+        assert_eq!(tc.colour, None);
+    }
 }
 
 #[cfg(test)]

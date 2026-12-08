@@ -258,6 +258,23 @@ async fn streams(p: &dyn Provider, fx: &Fixture) {
     let s = pl.streams(&ctx, &fx.playable).await.unwrap();
     assert!(!s.is_empty());
     assert!(!s[0].url.is_empty());
+    for stream in &s {
+        if let Some(c) = &stream.colour {
+            if let Some(m) = &c.mastering {
+                assert!(c.range.is_hdr(), "mastering data on an SDR stream");
+                assert!(m.max_nits > m.min_nits, "mastering max must exceed min");
+            }
+            if let Some(l) = &c.light {
+                assert!(c.range.is_hdr(), "light level on an SDR stream");
+                assert!(l.max_content_nits > 0.0);
+            }
+        }
+    }
+    if let (Some(d), Some(sc)) = (p.details(), s[0].colour) {
+        if let Some(ic) = d.details(&ctx, &fx.playable).await.unwrap().item.colour {
+            assert_eq!(ic.range, sc.range, "details and stream disagree on range");
+        }
+    }
     if let Some(bad) = &fx.unplayable {
         assert_eq!(
             pl.streams(&ctx, bad).await.unwrap_err(),

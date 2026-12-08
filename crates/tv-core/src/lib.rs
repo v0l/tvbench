@@ -1,5 +1,6 @@
 pub mod apps;
 pub mod cec;
+pub mod colour;
 pub mod cec_monitor;
 pub mod demo;
 pub mod focus;

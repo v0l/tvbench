@@ -449,6 +449,7 @@ impl Playable for Radio {
             subtitles: Vec::new(),
             chapters: Vec::new(),
             resume_secs: 0,
+            colour: None,
         }])
     }
 }

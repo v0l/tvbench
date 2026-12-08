@@ -157,6 +157,9 @@ impl Demo {
             if i == 0 {
                 m.resume_secs = Some(41 * 60);
             }
+            if i == 3 {
+                m.colour = Some(crate::colour::ColourInfo::new(crate::colour::VideoRange::Hdr10));
+            }
             if i == 2 {
                 m.resume_secs = Some(12 * 60);
             }
@@ -506,6 +509,7 @@ fn demo_stream_info(option: &str) -> crate::playback::StreamInfo {
         bitrate: Some(rate),
         method,
         reason: reason.map(str::to_string),
+        colour: Some(crate::colour::ColourInfo::sdr()),
     }
 }
 
@@ -889,6 +893,10 @@ impl Playable for Demo {
                 },
             ],
             resume_secs: item.resume_secs.unwrap_or(0),
+            colour: Some(
+                item.colour
+                    .unwrap_or_else(crate::colour::ColourInfo::sdr),
+            ),
         }])
     }
 }

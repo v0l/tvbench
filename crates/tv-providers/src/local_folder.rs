@@ -601,6 +601,7 @@ impl Playable for LocalFolder {
             subtitles: Vec::new(),
             chapters: Vec::new(),
             resume_secs: item.resume_secs.unwrap_or(0),
+            colour: None,
         }])
     }
 }

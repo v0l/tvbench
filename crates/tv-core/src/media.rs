@@ -172,6 +172,7 @@ pub struct MediaItem {
     pub watched: bool,
     pub favourite: bool,
     pub next_up: Option<String>,
+    pub colour: Option<crate::colour::ColourInfo>,
 }
 
 impl MediaItem {
@@ -200,6 +201,7 @@ impl MediaItem {
             watched: false,
             favourite: false,
             next_up: None,
+            colour: None,
         }
     }
 
@@ -266,6 +268,9 @@ impl MediaItem {
         if let Some(g) = self.genres.first() {
             parts.push(g.clone());
         }
+        if let Some(b) = self.colour.and_then(|c| c.badge()) {
+            parts.push(b.to_string());
+        }
         parts.join("   ")
     }
 }
@@ -311,6 +316,7 @@ pub struct Stream {
     pub subtitles: Vec<SubtitleTrack>,
     pub chapters: Vec<Chapter>,
     pub resume_secs: u32,
+    pub colour: Option<crate::colour::ColourInfo>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -469,6 +475,21 @@ mod tests {
         let mut m = MediaItem::new(MediaId::new("a", "b"), MediaKind::Episode, "x");
         m.runtime_secs = Some(8);
         assert_eq!(m.meta_line(), "8 s");
+    }
+
+    #[test]
+    fn meta_line_badges_only_real_hdr() {
+        use crate::colour::{ColourInfo, VideoRange};
+        let mut m = MediaItem::new(MediaId::new("a", "b"), MediaKind::Movie, "x");
+        m.year = Some(2020);
+        m.colour = Some(ColourInfo::sdr());
+        assert_eq!(m.meta_line(), "2020");
+        m.colour = Some(ColourInfo::new(VideoRange::Hdr10));
+        assert_eq!(m.meta_line(), "2020   HDR10");
+        m.colour = Some(ColourInfo::new(VideoRange::Hlg));
+        assert_eq!(m.meta_line(), "2020   HLG");
+        m.colour = None;
+        assert_eq!(m.meta_line(), "2020");
     }
 
     #[test]
