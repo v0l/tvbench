@@ -13,24 +13,28 @@ pub const INK: Color = Color::new(0.043, 0.063, 0.086, 1.0);
 pub const PAPER: Color = Color::new(0.953, 0.933, 0.902, 1.0);
 pub const TABS: [&str; 6] = ["Search", "Home", "Movies", "Shows", "Library", "Settings"];
 
-static HIGH_CONTRAST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+type AudioOutput = Option<(u32, Vec<tv_core::badges::Bitstream>)>;
 
-static POINTER_MODE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+thread_local! {
+    static HIGH_CONTRAST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static POINTER_MODE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static AUDIO_OUTPUT: std::cell::RefCell<AudioOutput> = const { std::cell::RefCell::new(None) };
+}
 
 pub fn set_pointer_mode(on: bool) {
-    POINTER_MODE.store(on, std::sync::atomic::Ordering::Relaxed);
+    POINTER_MODE.with(|c| c.set(on));
 }
 
 pub fn pointer_mode() -> bool {
-    POINTER_MODE.load(std::sync::atomic::Ordering::Relaxed)
+    POINTER_MODE.with(|c| c.get())
 }
 
 pub fn set_high_contrast(on: bool) {
-    HIGH_CONTRAST.store(on, std::sync::atomic::Ordering::Relaxed);
+    HIGH_CONTRAST.with(|c| c.set(on));
 }
 
 pub fn high_contrast() -> bool {
-    HIGH_CONTRAST.load(std::sync::atomic::Ordering::Relaxed)
+    HIGH_CONTRAST.with(|c| c.get())
 }
 
 pub fn skin() -> Skin {
@@ -324,25 +328,18 @@ fn badge_row(
     h + 4.0
 }
 
-static AUDIO_OUTPUT: std::sync::Mutex<Option<(u32, Vec<tv_core::badges::Bitstream>)>> =
-    std::sync::Mutex::new(None);
-
 pub fn set_audio_output(max_channels: u32, takes: Vec<tv_core::badges::Bitstream>) {
-    *AUDIO_OUTPUT.lock().unwrap_or_else(|e| e.into_inner()) = Some((max_channels, takes));
+    AUDIO_OUTPUT.with(|o| *o.borrow_mut() = Some((max_channels, takes)));
 }
 
 pub fn clear_audio_output() {
-    *AUDIO_OUTPUT.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    AUDIO_OUTPUT.with(|o| *o.borrow_mut() = None);
 }
 
 fn audio_output() -> (u32, Vec<tv_core::badges::Bitstream>) {
     use lumina_video_core::audio_policy::AudioCodec;
     use tv_core::badges::Bitstream;
-    if let Some(o) = AUDIO_OUTPUT
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone()
-    {
+    if let Some(o) = AUDIO_OUTPUT.with(|o| o.borrow().clone()) {
         return o;
     }
     let sink = lumina_video_core::audio_policy::last_sink_caps();
