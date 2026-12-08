@@ -4,6 +4,7 @@ use tv_core::focus::{Focus, Key, Nav};
 use tv_core::geom::{Color, Rect};
 use tv_core::motion::{Spring, Tween, curve, spring_cfg, time};
 use tv_core::registry::Registry;
+use tv_core::setup::keyboard::{ACTION_W, KEY_GAP, KEY_W};
 use tv_core::sources::editor::{
     Editor, Effect, Event, Mode, Outcome, Reply, Stage, TestState, run_effect,
 };
@@ -19,9 +20,6 @@ use crate::ui::{self, INK, paper, txt};
 const ROW_PITCH: f32 = 104.0;
 const ROW_H: f32 = 92.0;
 const KEY_H: f32 = 80.0;
-const KEY_GAP: f32 = 12.0;
-const KEY_W: f32 = 96.0;
-const ACTION_W: [f32; 5] = [170.0, 170.0, 250.0, 170.0, 260.0];
 const ERROR: u32 = 0xff9a8a;
 
 struct ListRow {

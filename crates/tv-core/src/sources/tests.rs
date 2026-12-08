@@ -319,6 +319,27 @@ fn the_form_validates_and_shows_messages_before_saving() {
 }
 
 #[test]
+fn the_editor_keyboard_is_typed_by_moving_down_right_and_up_on_the_keys() {
+    let book = Book::in_memory(Config::default(), Arc::new(MemoryCredentials::default()));
+    let mut ed = Editor::for_type(server_spec(), connectors(), book);
+    go_to(&mut ed, Row::Field("url"));
+    press(&mut ed, Key::Select);
+    for k in [
+        Key::Down,
+        Key::Right,
+        Key::Right,
+        Key::Select,
+        Key::Up,
+        Key::Select,
+        Key::Up,
+        Key::Select,
+    ] {
+        press(&mut ed, k);
+    }
+    assert_eq!(ed.keyboard().unwrap().text(), "de3");
+}
+
+#[test]
 fn a_bad_value_typed_on_the_keyboard_stays_on_the_keyboard_with_a_notice() {
     let book = Book::in_memory(Config::default(), Arc::new(MemoryCredentials::default()));
     let mut ed = Editor::for_type(server_spec(), connectors(), book);

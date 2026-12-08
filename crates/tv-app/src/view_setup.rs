@@ -1,6 +1,7 @@
 use tv_core::focus::Key;
 use tv_core::geom::{Color, Rect};
 use tv_core::motion::{Spring, Tween, curve, spring_cfg, time};
+use tv_core::setup::keyboard::{ACTION_W, KEY_GAP, KEY_W};
 use tv_core::setup::machine::{Event, Screen, Setup};
 use tv_core::setup::{Keyboard, Runner};
 use tv_render::{Painter, TextAlign, TextStyle};
@@ -21,9 +22,6 @@ const PANEL_W: f32 = 824.0;
 const DONE_HOLD: f32 = 1.8;
 const LINK_POLL_SECS: f32 = 1.0;
 const KEY_H: f32 = 80.0;
-const KEY_GAP: f32 = 12.0;
-const KEY_W: f32 = 96.0;
-const ACTION_W: [f32; 5] = [170.0, 170.0, 250.0, 170.0, 260.0];
 const KEYS_REL_Y: f32 = 410.0;
 
 #[derive(Clone, Copy)]

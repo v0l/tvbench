@@ -48,11 +48,19 @@ pub enum RowKind {
     Bar,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Align {
+    #[default]
+    Remembered,
+    Column,
+}
+
 #[derive(Clone, Debug)]
 pub struct RowSpec {
     pub len: usize,
     pub wrap: Wrap,
     pub kind: RowKind,
+    pub spans: Vec<(f32, f32)>,
 }
 
 impl RowSpec {
@@ -61,6 +69,7 @@ impl RowSpec {
             len,
             wrap: Wrap::Stop,
             kind: RowKind::Strip,
+            spans: Vec::new(),
         }
     }
 
@@ -69,7 +78,48 @@ impl RowSpec {
             len,
             wrap: Wrap::Wrap,
             kind: RowKind::Bar,
+            spans: Vec::new(),
         }
+    }
+
+    pub fn with_spans(mut self, spans: Vec<(f32, f32)>) -> Self {
+        self.spans = spans;
+        self
+    }
+
+    fn span(&self, col: usize) -> (f32, f32) {
+        match self.spans.get(col) {
+            Some(s) => *s,
+            None => (
+                col as f32 / self.len as f32,
+                (col + 1) as f32 / self.len as f32,
+            ),
+        }
+    }
+
+    fn centre(&self, col: usize) -> f32 {
+        let s = self.span(col);
+        (s.0 + s.1) / 2.0
+    }
+
+    fn col_at(&self, x: f32) -> usize {
+        let gap = |c: usize| {
+            let s = self.span(c);
+            if x < s.0 {
+                s.0 - x
+            } else if x > s.1 {
+                x - s.1
+            } else {
+                0.0
+            }
+        };
+        (0..self.len)
+            .min_by(|a, b| {
+                gap(*a)
+                    .partial_cmp(&gap(*b))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .unwrap_or(0)
     }
 }
 
@@ -84,6 +134,8 @@ pub struct FocusGrid {
     rows: Vec<RowSpec>,
     remembered: Vec<usize>,
     focus: Focus,
+    align: Align,
+    goal: Option<f32>,
 }
 
 impl FocusGrid {
@@ -93,9 +145,16 @@ impl FocusGrid {
             rows,
             remembered,
             focus: Focus { row: 0, col: 0 },
+            align: Align::Remembered,
+            goal: None,
         };
         g.focus.row = g.first_non_empty().unwrap_or(0);
         g
+    }
+
+    pub fn aligned(mut self, align: Align) -> Self {
+        self.align = align;
+        self
     }
 
     fn first_non_empty(&self) -> Option<usize> {
@@ -125,6 +184,7 @@ impl FocusGrid {
         let col = col.min(self.rows[row].len - 1);
         self.focus = Focus { row, col };
         self.remembered[row] = col;
+        self.goal = None;
     }
 
     pub fn set_row_len(&mut self, row: usize, len: usize) {
@@ -280,6 +340,7 @@ impl FocusGrid {
         }
         self.focus.col = next;
         self.remembered[self.focus.row] = next;
+        self.goal = None;
         Action::Moved
     }
 
@@ -304,7 +365,14 @@ impl FocusGrid {
                 break;
             }
         }
-        let col = self.remembered[r].min(self.rows[r].len - 1);
+        let col = match self.align {
+            Align::Remembered => self.remembered[r].min(self.rows[r].len - 1),
+            Align::Column => {
+                let from = self.rows[self.focus.row].centre(self.focus.col);
+                let x = *self.goal.get_or_insert(from);
+                self.rows[r].col_at(x)
+            }
+        };
         self.focus = Focus { row: r, col };
         Action::Moved
     }

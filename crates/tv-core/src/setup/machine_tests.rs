@@ -283,6 +283,49 @@ fn a_card_without_detection_opens_its_form() {
     assert_eq!(rig.ed().spec.as_ref().unwrap().kind, "faketoken");
 }
 
+const KEY_PATH: [Key; 8] = [
+    Key::Down,
+    Key::Right,
+    Key::Right,
+    Key::Select,
+    Key::Up,
+    Key::Select,
+    Key::Up,
+    Key::Select,
+];
+
+fn walk_keys(s: &mut Setup) {
+    press(s, &KEY_PATH);
+}
+
+#[test]
+fn the_wifi_password_is_typed_by_moving_down_right_and_up_on_the_keys() {
+    let net = FakeNetwork::wireless("hunter2");
+    let mut rig = wifi_rig();
+    let fx = boot_without_cable(&mut rig.setup);
+    reply(
+        &mut rig.setup,
+        &fx,
+        Reply::Scanned(Ok(net.networks.clone())),
+    );
+    press(&mut rig.setup, &[Key::Select]);
+    walk_keys(&mut rig.setup);
+    let kb = rig.setup.keyboard().unwrap();
+    assert_eq!(kb.field.text(), "de3");
+}
+
+#[test]
+fn a_source_field_is_typed_by_moving_down_right_and_up_on_the_keys() {
+    let mut rig = Rig::new(vec![]);
+    let fx = rig.boot();
+    reply_detect(&mut rig, &fx[0], vec![]);
+    rig.keys(&[Key::Right, Key::Right, Key::Select]);
+    rig.go_to_row(Row::Field("path"));
+    rig.key(Key::Select);
+    walk_keys(&mut rig.setup);
+    assert_eq!(rig.setup.keyboard().unwrap().text(), "de3");
+}
+
 #[test]
 fn a_card_with_no_sign_in_saves_from_its_form_and_loops_to_add_another() {
     let mut rig = Rig::new(vec![]);
