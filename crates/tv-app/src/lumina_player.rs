@@ -6,6 +6,7 @@ use lumina_video_core::media_info::{AspectMode, MediaInfo, SubtitleKind};
 use lumina_video_core::player::CorePlayer;
 use lumina_video_core::video::{PixelFormat, VideoState};
 use tv_render::Gpu;
+use tv_render::dovi::{DoviMapper, DoviParams};
 use tv_render::tonemap::{ToneMapper, ToneParams};
 
 use crate::player::{Aspect, ChapterMark, Player, PlayerEvent, QualityVariant, Track};
@@ -47,10 +48,22 @@ struct Shared {
     tone: Option<ToneParams>,
     colour: Option<tv_core::colour::ColourInfo>,
     hdr_mapper: tv_render::tonemap::HdrVideoMapper,
+    dovi_mapper: DoviMapper,
+    dovi: Option<DoviParams>,
     generation: u64,
     texture: Option<VideoTexture>,
     aspect: AspectMode,
     pixel_aspect: f32,
+}
+
+impl Shared {
+    fn rpu_for_mapping(&self) -> Option<&DoviParams> {
+        if self.colour.is_some_and(|c| c.maps_with_rpu()) {
+            self.dovi.as_ref()
+        } else {
+            None
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -87,6 +100,19 @@ impl tv_render::VideoLayer for LuminaLayer {
         params.display_peak_nits = display_peak_nits as f64;
         pass.set_viewport(rect.x, rect.y, rect.width, rect.height, 0.0, 1.0);
         let planes = texture.planes();
+        if let Some(dovi) = s.rpu_for_mapping() {
+            s.dovi_mapper.draw_hdr(
+                &self.gpu.device,
+                pass,
+                &planes[0],
+                &planes[1],
+                dovi,
+                display_peak_nits as f64,
+                crop,
+            );
+            pass.set_viewport(0.0, 0.0, width, height, 0.0, 1.0);
+            return true;
+        }
         s.hdr_mapper.draw(
             &self.gpu.device,
             pass,
@@ -116,6 +142,12 @@ impl tv_render::VideoLayer for LuminaLayer {
             );
             pass.set_viewport(rect.x, rect.y, rect.width, rect.height, 0.0, 1.0);
             let planes = texture.planes();
+            if let Some(dovi) = s.rpu_for_mapping() {
+                s.dovi_mapper
+                    .draw_sdr(&self.gpu.device, pass, &planes[0], &planes[1], dovi, crop);
+                pass.set_viewport(0.0, 0.0, width, height, 0.0, 1.0);
+                return;
+            }
             s.tone_mapper
                 .draw(&self.gpu.device, pass, &planes[0], &planes[1], tone, crop);
             pass.set_viewport(0.0, 0.0, width, height, 0.0, 1.0);
@@ -202,6 +234,7 @@ impl LuminaPlayer {
             .expect("the scene format is not sRGB, so the video renderer accepts it");
         let tone_mapper = ToneMapper::new(&gpu.device, target_format);
         let hdr_mapper = tv_render::tonemap::HdrVideoMapper::new(&gpu.device);
+        let dovi_mapper = DoviMapper::new(&gpu.device, target_format);
         LuminaPlayer {
             gpu,
             shared: Arc::new(Mutex::new(Shared {
@@ -210,6 +243,8 @@ impl LuminaPlayer {
                 tone: None,
                 colour: None,
                 hdr_mapper,
+                dovi_mapper,
+                dovi: None,
                 generation: 0,
                 texture: None,
                 aspect: AspectMode::Fit,
@@ -316,6 +351,7 @@ impl LuminaPlayer {
                 s.tone = None;
                 s.colour = None;
             }
+            s.dovi = None;
             s.generation
         };
         #[cfg(target_os = "linux")]
@@ -323,6 +359,18 @@ impl LuminaPlayer {
             let shared = self.shared.clone();
             let url = url.to_string();
             std::thread::spawn(move || {
+                let declared = shared.lock().unwrap().colour;
+                if declared.is_some_and(|c| c.maps_with_rpu()) {
+                    let rpu = crate::colour_probe::probe_rpu(&url, Duration::from_secs(10));
+                    let mut s = shared.lock().unwrap();
+                    if s.generation == generation {
+                        if let Some(rpu) = &rpu {
+                            s.tone = Some(rpu.tone());
+                        }
+                        s.dovi = rpu;
+                    }
+                    return;
+                }
                 let Some(colour) = crate::colour_probe::probe(&url, Duration::from_secs(10)) else {
                     return;
                 };

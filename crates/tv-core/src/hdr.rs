@@ -77,7 +77,7 @@ pub fn decide_hdr_output(
     let Some(content) = content else {
         return HdrDecision::Sdr(SdrReason::ContentRangeUnknown);
     };
-    match content.range.transfer() {
+    match content.output_transfer() {
         Some(Transfer::Pq) | Some(Transfer::Hlg) => {}
         Some(Transfer::Sdr) => return HdrDecision::Sdr(SdrReason::ContentIsSdr),
         None => return HdrDecision::Sdr(SdrReason::ContentRangeUnknown),
@@ -224,5 +224,25 @@ mod tests {
             HdrLink::Rgb10,
         );
         assert_eq!(dovi, HdrDecision::Sdr(SdrReason::ContentRangeUnknown));
+    }
+
+    #[test]
+    fn rpu_mapped_dolby_vision_goes_out_as_pq_and_base_layer_hdr10_too() {
+        use crate::dovi::DoviInfo;
+        let p5 = ColourInfo::with_dovi(
+            DoviInfo::from_jellyfin(Some(5), Some(6), Some(0)).unwrap(),
+            VideoRange::DolbyVision,
+        );
+        let d = decide_hdr_output(true, Some(PQ_TV), Some(&p5), HdrLink::Rgb10);
+        assert!(d.is_hdr());
+        let p81 = ColourInfo::with_dovi(
+            DoviInfo::from_jellyfin(Some(8), Some(6), Some(1)).unwrap(),
+            VideoRange::DolbyVisionHdr10,
+        );
+        assert!(decide_hdr_output(true, Some(PQ_TV), Some(&p81), HdrLink::Rgb10).is_hdr());
+        let off = decide_hdr_output(false, Some(PQ_TV), Some(&p5), HdrLink::Rgb10);
+        assert_eq!(off, HdrDecision::Sdr(SdrReason::SettingOff));
+        let no_tv = decide_hdr_output(true, Some(SDR_TV), Some(&p5), HdrLink::Rgb10);
+        assert_eq!(no_tv, HdrDecision::Sdr(SdrReason::DisplayHasNoPq));
     }
 }

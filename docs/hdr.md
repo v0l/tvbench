@@ -8,7 +8,7 @@ Status: HDR output to a real TV is not verified on hardware. Everything that tou
 
 ## Two paths
 
-`tv_core::hdr::decide_hdr_output` picks per frame. HDR output needs all of: the setting is Auto, the content is HDR10 or HLG, the TV EDID reports PQ and static metadata type 1, and `choose_hdr_link` finds a link that carries 10 bit. Anything else tone maps to SDR. Dolby Vision without a base layer range stays on SDR.
+`tv_core::hdr::decide_hdr_output` picks per frame. HDR output needs all of: the setting is Auto, the content is HDR10 or HLG, the TV EDID reports PQ and static metadata type 1, and `choose_hdr_link` finds a link that carries 10 bit. Anything else tone maps to SDR. Dolby Vision is covered in [dolby-vision.md](dolby-vision.md): profile 5 and 8.2 are mapped with the RPU and then follow the same decision as HDR10.
 
 ### SDR path
 

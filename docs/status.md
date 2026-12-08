@@ -47,5 +47,6 @@ No Raspberry Pi 5 has booted a tvbench image. Every row below that needs one is 
 | Quality ladder and frame times on V3D | not yet tried | |
 | Edge anti-aliasing at every quality level | works in tests | edge error limits hold at High, Medium and Low on llvmpipe, not yet tried on a real Pi 5 |
 | Web apps in a kiosk browser | not yet tried | no browser is in the image |
-| HDR output, Dolby Vision, audio passthrough | not yet tried | not implemented, SDR and PCM only |
+| HDR output, audio passthrough | not yet tried | not implemented, SDR and PCM only |
+| Dolby Vision profiles 5, 7, 8.1, 8.2, 8.4 | works in tests | plays as HDR10, HLG or mapped with the RPU in software on lavapipe, not verified on a TV, see dolby-vision.md |
 | Writing a real card with the USB maker | not yet tried | only loop files were written |

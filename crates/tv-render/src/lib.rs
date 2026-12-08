@@ -1,4 +1,5 @@
 pub mod aa;
+pub mod dovi;
 pub mod mips;
 mod renderer;
 mod scene;

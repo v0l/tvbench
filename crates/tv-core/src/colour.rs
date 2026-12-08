@@ -53,6 +53,16 @@ impl VideoRange {
         self != VideoRange::Sdr
     }
 
+    pub fn is_dolby_vision(self) -> bool {
+        matches!(
+            self,
+            VideoRange::DolbyVision
+                | VideoRange::DolbyVisionHdr10
+                | VideoRange::DolbyVisionHlg
+                | VideoRange::DolbyVisionSdr
+        )
+    }
+
     pub fn badge(self) -> Option<&'static str> {
         match self {
             VideoRange::Sdr => None,
@@ -87,6 +97,8 @@ pub struct ColourInfo {
     pub range: VideoRange,
     pub mastering: Option<MasteringDisplay>,
     pub light: Option<ContentLight>,
+    #[serde(default)]
+    pub dovi: Option<crate::dovi::DoviInfo>,
 }
 
 impl ColourInfo {
@@ -95,7 +107,14 @@ impl ColourInfo {
             range,
             mastering: None,
             light: None,
+            dovi: None,
         }
+    }
+
+    pub fn with_dovi(dovi: crate::dovi::DoviInfo, fallback: VideoRange) -> ColourInfo {
+        let mut c = ColourInfo::new(dovi.range().unwrap_or(fallback));
+        c.dovi = Some(dovi);
+        c
     }
 
     pub fn sdr() -> ColourInfo {
@@ -112,11 +131,27 @@ impl ColourInfo {
             range,
             mastering: mastering.and_then(parse_mastering_display_info),
             light: light.and_then(parse_content_light_level),
+            dovi: None,
         })
     }
 
     pub fn badge(&self) -> Option<&'static str> {
-        self.range.badge()
+        match self.dovi.and_then(|d| d.path()) {
+            Some(path) => Some(crate::dovi::badge_for(path)),
+            None => self.range.badge(),
+        }
+    }
+
+    pub fn maps_with_rpu(&self) -> bool {
+        self.dovi.and_then(|d| d.path()) == Some(crate::dovi::DoviPath::MapWithRpu)
+    }
+
+    pub fn output_transfer(&self) -> Option<Transfer> {
+        if self.maps_with_rpu() {
+            Some(Transfer::Pq)
+        } else {
+            self.range.transfer()
+        }
     }
 }
 

@@ -293,7 +293,15 @@ impl Jellyfin {
             .iter()
             .find(|x| x["Type"].as_str() == Some("Video"))?;
         let range = tv_core::colour::VideoRange::from_jellyfin(video["VideoRangeType"].as_str()?)?;
-        Some(tv_core::colour::ColourInfo::new(range))
+        let dovi = tv_core::dovi::DoviInfo::from_jellyfin(
+            video["DvProfile"].as_u64(),
+            video["DvLevel"].as_u64(),
+            video["DvBlCompatibilityId"].as_u64(),
+        );
+        Some(match dovi {
+            Some(d) if range.is_dolby_vision() => tv_core::colour::ColourInfo::with_dovi(d, range),
+            _ => tv_core::colour::ColourInfo::new(range),
+        })
     }
 
     fn to_item_plain(&self, v: &Value) -> Option<MediaItem> {
@@ -1511,12 +1519,35 @@ mod colour_tests {
             ("HDR10Plus", Some(tv_core::colour::VideoRange::Hdr10Plus)),
             ("HLG", Some(tv_core::colour::VideoRange::Hlg)),
             ("DOVI", Some(tv_core::colour::VideoRange::DolbyVision)),
-            ("DOVIWithHDR10", Some(tv_core::colour::VideoRange::DolbyVisionHdr10)),
+            (
+                "DOVIWithHDR10",
+                Some(tv_core::colour::VideoRange::DolbyVisionHdr10),
+            ),
             ("Unknown", None),
         ];
         for (name, range) in want {
             let got = Jellyfin::colour_of_source(&source(name)).map(|c| c.range);
             assert_eq!(got, range, "{name}");
+        }
+    }
+
+    #[test]
+    fn dolby_vision_fields_pick_the_badge() {
+        let src = |range: &str, p: u64, c: u64| {
+            json!({"MediaStreams": [{"Type": "Video", "VideoRangeType": range,
+                "DvProfile": p, "DvLevel": 6, "DvBlCompatibilityId": c}]})
+        };
+        let cases = [
+            ("DOVIWithHDR10", 8, 1, "Dolby Vision (plays as HDR10)"),
+            ("DOVIWithHLG", 8, 4, "Dolby Vision (plays as HLG)"),
+            ("DOVIWithSDR", 8, 2, "Dolby Vision (mapped by tvbench)"),
+            ("DOVI", 5, 0, "Dolby Vision (mapped by tvbench)"),
+            ("DOVIWithEL", 7, 6, "Dolby Vision (plays as HDR10)"),
+        ];
+        for (range, p, c, badge) in cases {
+            let got = Jellyfin::colour_of_source(&src(range, p, c)).unwrap();
+            assert_eq!(got.badge(), Some(badge), "{range} {p}.{c}");
+            assert_eq!(got.dovi.unwrap().profile as u64, p);
         }
     }
 

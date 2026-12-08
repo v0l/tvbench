@@ -112,7 +112,7 @@ impl ToneParams {
     }
 
     pub fn from_colour(colour: &ColourInfo) -> Option<ToneParams> {
-        let transfer = colour.range.transfer()?;
+        let transfer = colour.output_transfer()?;
         if transfer == Transfer::Sdr {
             return None;
         }
@@ -481,6 +481,15 @@ impl ToneMapper {
         target_format: wgpu::TextureFormat,
         body: &str,
     ) -> ToneMapper {
+        Self::with_shader_extra(device, target_format, body, false)
+    }
+
+    pub(crate) fn with_shader_extra(
+        device: &wgpu::Device,
+        target_format: wgpu::TextureFormat,
+        body: &str,
+        extra: bool,
+    ) -> ToneMapper {
         let source = format!("{COMMON_WGSL}\n{body}");
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("tonemap"),
@@ -496,28 +505,41 @@ impl ToneMapper {
             },
             count: None,
         };
+        let mut layout_entries = vec![
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            tex(1),
+            tex(2),
+            wgpu::BindGroupLayoutEntry {
+                binding: 3,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+        ];
+        if extra {
+            layout_entries.push(wgpu::BindGroupLayoutEntry {
+                binding: 4,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            });
+        }
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("tonemap"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                tex(1),
-                tex(2),
-                wgpu::BindGroupLayoutEntry {
-                    binding: 3,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                    count: None,
-                },
-            ],
+            entries: &layout_entries,
         });
         let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("tonemap"),
@@ -572,35 +594,63 @@ impl ToneMapper {
         params: &ToneParams,
         crop: [f32; 4],
     ) {
+        self.draw_ext(device, pass, luma, chroma, params, crop, None);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn draw_ext(
+        &self,
+        device: &wgpu::Device,
+        pass: &mut wgpu::RenderPass<'_>,
+        luma: &wgpu::Texture,
+        chroma: &wgpu::Texture,
+        params: &ToneParams,
+        crop: [f32; 4],
+        extra: Option<&[u8]>,
+    ) {
         let uniform = params.uniform(crop);
         let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("tonemap_params"),
             contents: bytemuck::cast_slice(&uniform),
             usage: wgpu::BufferUsages::UNIFORM,
         });
+        let extra_buffer = extra.map(|bytes| {
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("tonemap_extra"),
+                contents: bytes,
+                usage: wgpu::BufferUsages::UNIFORM,
+            })
+        });
         let yv = luma.create_view(&Default::default());
         let uv = chroma.create_view(&Default::default());
+        let mut entries = vec![
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: buffer.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::TextureView(&yv),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::TextureView(&uv),
+            },
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: wgpu::BindingResource::Sampler(&self.sampler),
+            },
+        ];
+        if let Some(b) = &extra_buffer {
+            entries.push(wgpu::BindGroupEntry {
+                binding: 4,
+                resource: b.as_entire_binding(),
+            });
+        }
         let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("tonemap"),
             layout: &self.layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: buffer.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&yv),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::TextureView(&uv),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::Sampler(&self.sampler),
-                },
-            ],
+            entries: &entries,
         });
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &bind, &[]);

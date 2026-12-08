@@ -3,6 +3,7 @@ pub mod cec;
 pub mod cec_monitor;
 pub mod colour;
 pub mod demo;
+pub mod dovi;
 pub mod focus;
 pub mod geom;
 pub mod hdr;

@@ -17,3 +17,4 @@ png = "0.18"
 pollster = "0.4"
 anyhow = "1"
 log = "0.4"
+dolby_vision = { version = "3.4.0", default-features = false }

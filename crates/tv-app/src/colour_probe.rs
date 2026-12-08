@@ -16,6 +16,65 @@ pub fn colour_from_structure(s: &gst::StructureRef) -> Option<ColourInfo> {
     )
 }
 
+pub fn probe_rpu(url: &str, timeout: Duration) -> Option<tv_render::dovi::DoviParams> {
+    gst::init().ok()?;
+    let pipeline = gst::Pipeline::new();
+    let source = gst::ElementFactory::make("uridecodebin")
+        .property("uri", url)
+        .property("caps", gst::Caps::builder("video/x-h265").build())
+        .build()
+        .ok()?;
+    let parse = gst::ElementFactory::make("h265parse").build().ok()?;
+    let sink = gst_app::AppSink::builder()
+        .caps(
+            &gst::Caps::builder("video/x-h265")
+                .field("stream-format", "byte-stream")
+                .field("alignment", "au")
+                .build(),
+        )
+        .max_buffers(8)
+        .drop(false)
+        .build();
+    pipeline
+        .add_many([&source, &parse, sink.upcast_ref()])
+        .ok()?;
+    parse.link(&sink).ok()?;
+    let parse_weak = parse.downgrade();
+    source.connect_pad_added(move |_, pad| {
+        let Some(parse) = parse_weak.upgrade() else {
+            return;
+        };
+        if let Some(sink_pad) = parse.static_pad("sink")
+            && !sink_pad.is_linked()
+        {
+            let _ = pad.link(&sink_pad);
+        }
+    });
+    pipeline.set_state(gst::State::Paused).ok()?;
+    let deadline = std::time::Instant::now() + timeout;
+    let mut found = None;
+    while found.is_none() && std::time::Instant::now() < deadline {
+        let wait = gst::ClockTime::from_mseconds(500);
+        let Some(sample) = sink.try_pull_sample(wait) else {
+            if sink.is_eos() {
+                break;
+            }
+            continue;
+        };
+        let Some(buffer) = sample.buffer() else {
+            continue;
+        };
+        let Ok(map) = buffer.map_readable() else {
+            continue;
+        };
+        found = tv_render::dovi::find_rpu_nals(map.as_slice())
+            .iter()
+            .find_map(|nal| tv_render::dovi::DoviParams::from_nal(nal).ok());
+    }
+    let _ = pipeline.set_state(gst::State::Null);
+    found
+}
+
 pub fn probe(url: &str, timeout: Duration) -> Option<ColourInfo> {
     gst::init().ok()?;
     let pipeline = gst::Pipeline::new();

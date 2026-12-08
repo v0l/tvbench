@@ -493,6 +493,39 @@ mod tests {
     }
 
     #[test]
+    fn meta_line_says_how_dolby_vision_plays() {
+        use crate::colour::{ColourInfo, VideoRange};
+        use crate::dovi::DoviInfo;
+        let mut m = MediaItem::new(MediaId::new("a", "b"), MediaKind::Movie, "x");
+        m.year = Some(2020);
+        let cases = [
+            (
+                8,
+                1,
+                VideoRange::DolbyVisionHdr10,
+                "Dolby Vision (plays as HDR10)",
+            ),
+            (
+                5,
+                0,
+                VideoRange::DolbyVision,
+                "Dolby Vision (mapped by tvbench)",
+            ),
+            (
+                7,
+                6,
+                VideoRange::DolbyVisionHdr10,
+                "Dolby Vision (plays as HDR10)",
+            ),
+        ];
+        for (p, c, range, text) in cases {
+            let info = DoviInfo::from_jellyfin(Some(p), Some(6), Some(c)).unwrap();
+            m.colour = Some(ColourInfo::with_dovi(info, range));
+            assert_eq!(m.meta_line(), format!("2020   {text}"));
+        }
+    }
+
+    #[test]
     fn meta_line_formats_runtime() {
         let mut m = MediaItem::new(MediaId::new("a", "b"), MediaKind::Movie, "x");
         m.year = Some(2020);
