@@ -10,6 +10,7 @@ pub mod controls;
 pub mod data;
 pub mod device_input;
 pub mod diag;
+pub mod edid;
 pub mod glyphs;
 pub mod hdmi_link;
 pub mod home_load;

@@ -2,6 +2,7 @@
 pub struct HdmiLink {
     pub connector: String,
     pub mode: Option<(u32, u32, u32)>,
+    pub pixel_clock_khz: Option<u64>,
     pub bpc: Option<u32>,
     pub format: Option<String>,
     pub tmds_char_rate_hz: Option<u64>,
@@ -83,6 +84,7 @@ pub fn parse_state(text: &str) -> Vec<HdmiLink> {
     let mut out: Vec<HdmiLink> = Vec::new();
     let mut current: Option<HdmiLink> = None;
     let mut mode: Option<(u32, u32, u32)> = None;
+    let mut clock_khz: Option<u64> = None;
     for raw in text.lines() {
         let line = raw.trim();
         if let Some(rest) = line.strip_prefix("connector[")
@@ -94,6 +96,7 @@ pub fn parse_state(text: &str) -> Vec<HdmiLink> {
             current = Some(HdmiLink {
                 connector: name.trim().to_string(),
                 mode: None,
+                pixel_clock_khz: None,
                 bpc: None,
                 format: None,
                 tmds_char_rate_hz: None,
@@ -107,7 +110,7 @@ pub fn parse_state(text: &str) -> Vec<HdmiLink> {
         {
             let mut it = geometry.split_whitespace();
             let refresh = it.next().and_then(|v| v.parse().ok());
-            let _clock = it.next();
+            let clock = it.next().and_then(|v| v.parse::<u64>().ok());
             let width = it.next().and_then(|v| v.parse().ok());
             let _hss = it.next();
             let _hse = it.next();
@@ -115,6 +118,7 @@ pub fn parse_state(text: &str) -> Vec<HdmiLink> {
             let height = it.next().and_then(|v| v.parse().ok());
             if let (Some(r), Some(w), Some(h)) = (refresh, width, height) {
                 mode = Some((w, h, r));
+                clock_khz = clock;
             }
         }
         let Some(c) = current.as_mut() else { continue };
@@ -135,6 +139,7 @@ pub fn parse_state(text: &str) -> Vec<HdmiLink> {
     }
     for c in &mut out {
         c.mode = mode;
+        c.pixel_clock_khz = clock_khz;
     }
     out.retain(|c| c.connector.contains("HDMI") && c.format.is_some());
     if out.iter().any(|c| c.active) {
@@ -143,8 +148,106 @@ pub fn parse_state(text: &str) -> Vec<HdmiLink> {
     out
 }
 
+pub const HDMI_2_0_MAX_TMDS_CHAR_RATE_HZ: u64 = 600_000_000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HdrLink {
+    Rgb10,
+    Ycbcr422,
+    Ycbcr420,
+    Unreachable,
+}
+
+pub fn tmds_char_rate_hz(pixel_clock_khz: u64, format: HdrLink, bpc: u32) -> u64 {
+    let pixel = pixel_clock_khz * 1000;
+    match format {
+        HdrLink::Rgb10 => pixel * bpc as u64 / 8,
+        HdrLink::Ycbcr422 => pixel,
+        HdrLink::Ycbcr420 => pixel / 2 * bpc as u64 / 8,
+        HdrLink::Unreachable => 0,
+    }
+}
+
+pub fn choose_hdr_link(
+    pixel_clock_khz: u64,
+    max_tmds_hz: u64,
+    sink_422: bool,
+    sink_420: bool,
+) -> HdrLink {
+    if tmds_char_rate_hz(pixel_clock_khz, HdrLink::Rgb10, 10) <= max_tmds_hz {
+        HdrLink::Rgb10
+    } else if sink_422 && tmds_char_rate_hz(pixel_clock_khz, HdrLink::Ycbcr422, 10) <= max_tmds_hz
+    {
+        HdrLink::Ycbcr422
+    } else if sink_420 && tmds_char_rate_hz(pixel_clock_khz, HdrLink::Ycbcr420, 10) <= max_tmds_hz
+    {
+        HdrLink::Ycbcr420
+    } else {
+        HdrLink::Unreachable
+    }
+}
+
+impl HdmiLink {
+    pub fn hdr_link(&self, sink_422: bool, sink_420: bool) -> Option<HdrLink> {
+        Some(choose_hdr_link(
+            self.pixel_clock_khz?,
+            HDMI_2_0_MAX_TMDS_CHAR_RATE_HZ,
+            sink_422,
+            sink_420,
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    const STATE: &str = include_str!("../tests/data/drm_state_sample.txt");
+
+    #[test]
+    fn the_clock_of_the_4k60_mode_is_read() {
+        let l = &parse_state(STATE)[0];
+        assert_eq!(l.pixel_clock_khz, Some(594_000));
+    }
+
+    #[test]
+    fn hdr_at_4k60_cannot_be_rgb_on_hdmi_2_0_and_takes_the_subsampled_format() {
+        assert_eq!(tmds_char_rate_hz(594_000, HdrLink::Rgb10, 10), 742_500_000);
+        assert_eq!(
+            choose_hdr_link(594_000, HDMI_2_0_MAX_TMDS_CHAR_RATE_HZ, true, true),
+            HdrLink::Ycbcr422
+        );
+        assert_eq!(
+            choose_hdr_link(594_000, HDMI_2_0_MAX_TMDS_CHAR_RATE_HZ, false, true),
+            HdrLink::Ycbcr420
+        );
+        assert_eq!(
+            choose_hdr_link(594_000, HDMI_2_0_MAX_TMDS_CHAR_RATE_HZ, false, false),
+            HdrLink::Unreachable
+        );
+    }
+
+    #[test]
+    fn hdr_at_4k30_and_1080p60_stays_rgb() {
+        assert_eq!(
+            choose_hdr_link(297_000, HDMI_2_0_MAX_TMDS_CHAR_RATE_HZ, true, true),
+            HdrLink::Rgb10
+        );
+        assert_eq!(
+            choose_hdr_link(148_500, HDMI_2_0_MAX_TMDS_CHAR_RATE_HZ, true, true),
+            HdrLink::Rgb10
+        );
+    }
+
+    #[test]
+    fn the_plan_follows_the_negotiated_mode_clock() {
+        let l = &parse_state(STATE)[0];
+        assert_eq!(l.hdr_link(true, true), Some(HdrLink::Ycbcr422));
+    }
+}
+
+#[cfg(test)]
+mod state_tests {
     use super::*;
 
     const STATE: &str = include_str!("../tests/data/drm_state_sample.txt");

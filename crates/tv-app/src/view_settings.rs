@@ -47,6 +47,7 @@ pub enum Pref {
     CecWake,
     CecActive,
     Display,
+    HdrOutput,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -58,6 +59,7 @@ pub struct Settings {
     pub screensaver: usize,
     pub subtitles: crate::subtitle_prefs::SubtitlePrefs,
     pub key_hints: bool,
+    pub hdr_output: bool,
 }
 
 impl Default for Settings {
@@ -70,6 +72,7 @@ impl Default for Settings {
             screensaver: 0,
             subtitles: crate::subtitle_prefs::SubtitlePrefs::default(),
             key_hints: true,
+            hdr_output: true,
         }
     }
 }
@@ -196,6 +199,7 @@ impl SettingsView {
         pref_rows.push(Pref::CecActive);
         pref_rows.push(Pref::Updates);
         pref_rows.push(Pref::System);
+        pref_rows.push(Pref::HdrOutput);
         if crate::hdmi_link::HdmiLink::load().is_some() {
             pref_rows.push(Pref::Display);
         }
@@ -317,6 +321,7 @@ impl SettingsView {
                 return Outcome::SubtitlesChanged;
             }
             Pref::KeyHints => env.settings.key_hints = !env.settings.key_hints,
+            Pref::HdrOutput => env.settings.hdr_output = !env.settings.hdr_output,
             Pref::Display => {
                 self.hdmi = crate::hdmi_link::HdmiLink::load();
                 return Outcome::Toast("Display link refreshed".into());
@@ -648,6 +653,15 @@ impl SettingsView {
                     "Screensaver",
                     idle_label(env.settings.screensaver),
                     "Slow backdrops after the box sits idle",
+                ),
+                Pref::HdrOutput => (
+                    "HDR output",
+                    if env.settings.hdr_output { "Auto" } else { "Off" }.to_string(),
+                    if crate::edid::display_supports_pq(std::path::Path::new("/sys/class/drm")) {
+                        "The TV reports HDR10 support. Auto sends HDR when the video is HDR"
+                    } else {
+                        "The TV did not report HDR10 support, HDR video is tone mapped to SDR"
+                    },
                 ),
                 Pref::KeyHints => (
                     "Key hints",

@@ -37,6 +37,8 @@ Your TV box should show your own films and shows, not a wall of promoted ones. t
 
 ![Quick Connect code on the setup screen](docs/media/setup.webp)
 
+**HDR.** HDR10 and HLG files are tone mapped to a normal SDR picture with the BT.2390 and BT.2100 formulas, and Details shows an HDR10 or HLG badge only when the file really is HDR. HDR output to the TV is not verified on hardware and is not implemented yet. See [docs/hdr.md](docs/hdr.md) for the on box checks.
+
 Settings has your sources, quality, reduced motion, high contrast and a screensaver.
 
 ![Settings with the sources list](docs/media/settings.webp)
