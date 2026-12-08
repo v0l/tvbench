@@ -43,6 +43,7 @@ gstreamer = "0.24"
 gstreamer-app = "0.24"
 gstreamer-video = "0.24"
 libloading = "0.8"
+drm = "0.15"
 libc = "0.2"
 
 [dev-dependencies]

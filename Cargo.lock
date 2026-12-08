@@ -5559,6 +5559,7 @@ dependencies = [
  "async-trait",
  "chrono",
  "dolby_vision",
+ "drm",
  "glass_bench_core",
  "glass_bench_render",
  "glass_bench_ui",

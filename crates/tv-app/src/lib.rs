@@ -16,6 +16,7 @@ pub mod device_input;
 pub mod diag;
 pub mod direct_display;
 pub mod display_backend;
+pub mod drm_device;
 pub mod drm_hdr;
 pub mod edid;
 pub mod glyphs;

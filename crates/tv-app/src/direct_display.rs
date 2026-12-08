@@ -27,6 +27,7 @@ pub trait Hotplug {
 pub trait DrmDevice: DrmConnector {
     fn connected_mode(&self) -> Option<OutputMode>;
     fn flip(&mut self, format: PixelFormat) -> Result<(), String>;
+    fn refresh(&mut self) {}
 }
 
 pub const MAX_BPC: &str = "max bpc";
@@ -91,6 +92,7 @@ impl<S: Seat, H: Hotplug, D: DrmDevice> DirectDisplay<S, H, D> {
             }
         }
         if !self.hotplug.poll().is_empty() {
+            self.dev.refresh();
             let mode = self.dev.connected_mode();
             if mode != self.mode {
                 self.applied = None;
@@ -110,7 +112,8 @@ impl<S: Seat, H: Hotplug, D: DrmDevice> DirectDisplay<S, H, D> {
             let bpc = if decision.is_hdr() { 10 } else { 8 };
             self.dev.set_property(MAX_BPC, bpc)?;
         }
-        apply_decision(&mut self.dev, decision, mastering, light).map_err(|e| format!("{e:?}"))
+        apply_decision(&mut self.dev, decision, mastering, light).map_err(|e| format!("{e:?}"))?;
+        self.dev.commit()
     }
 }
 
