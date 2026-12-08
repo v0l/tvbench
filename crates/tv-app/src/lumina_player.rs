@@ -282,6 +282,10 @@ impl LuminaPlayer {
         self.shared.lock().unwrap().texture.is_some()
     }
 
+    pub fn rpu_profile(&self) -> Option<u8> {
+        self.shared.lock().unwrap().dovi.as_ref().map(|d| d.profile)
+    }
+
     pub fn frame_size(&self) -> Option<(u32, u32)> {
         self.shared
             .lock()

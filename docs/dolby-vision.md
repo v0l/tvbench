@@ -62,6 +62,8 @@ Trademark: the words Dolby Vision are used in the UI as a label of what the sour
 
 No Dolby test content is in the repo. The tests generate RPUs with `GenerateConfig` from the `dolby_vision` crate (profile 5, 8.1 and 8.4), write them to NAL bytes and parse those back. `crates/tv-render/tests/dovi.rs` checks the parse, corrupt input, the polynomial and MMR maths and the NAL scanner. `crates/tv-render/tests/dovi_gpu.rs` renders a synthetic profile 5 bar frame on lavapipe, compares the GPU to the CPU reference, and compares both with the intended colours.
 
+`crates/tv-app/tests/dovi_player.rs` makes its own HEVC stream at test time: ffmpeg (run as a tool) encodes 12 frames of one flat colour with x265, and the test splices a generated profile 5 or 8.1 RPU NAL after every picture. Nothing is stored in the repo and no Dolby content is involved. The tests run `probe_rpu` on it and assert the profile, run the player on it and compare the mapped centre pixel with the CPU reference (within 6 codes), and compare it with the same file played as plain HDR10. These tests skip unless the first Vulkan adapter is llvmpipe, so run them with `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json` on a machine with a real GPU.
+
 Stills: ![Profile 5 frame without and with the RPU](media/dolby-vision-p5-before-after.png) is a synthetic profile 5 bar frame read as plain BT.709 YCbCr (left, the purple and green picture a player gets without the RPU) and after the RPU mapping (right).
 
 ## What to send to check a profile on a TV

@@ -34,6 +34,7 @@ pub fn probe_rpu(url: &str, timeout: Duration) -> Option<tv_render::dovi::DoviPa
         )
         .max_buffers(8)
         .drop(false)
+        .sync(false)
         .build();
     pipeline
         .add_many([&source, &parse, sink.upcast_ref()])
@@ -50,7 +51,7 @@ pub fn probe_rpu(url: &str, timeout: Duration) -> Option<tv_render::dovi::DoviPa
             let _ = pad.link(&sink_pad);
         }
     });
-    pipeline.set_state(gst::State::Paused).ok()?;
+    pipeline.set_state(gst::State::Playing).ok()?;
     let deadline = std::time::Instant::now() + timeout;
     let mut found = None;
     while found.is_none() && std::time::Instant::now() < deadline {
