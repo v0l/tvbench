@@ -3,10 +3,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tv_app::app::App;
-use tv_core::focus::Key;
 use tv_app::setup_boot;
-use tv_core::setup::fakes::{FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs};
+use tv_core::focus::Key;
 use tv_core::setup::Screen;
+use tv_core::setup::fakes::{FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs};
 use tv_core::sources::Found;
 use tv_core::sources::editor::{Row, Stage};
 
@@ -57,7 +57,8 @@ fn finish_first_run_setup(dir: &Path) -> App {
     tv_app::config::override_config_dir_on_this_thread(Some(dir.to_path_buf()));
     assert!(tv_app::setup_boot::needed());
     let mut app = App::new();
-    let jelly = FakeBackend::new().with_found(vec![fake_found("Living room", "http://192.168.1.20:8096")]);
+    let jelly =
+        FakeBackend::new().with_found(vec![fake_found("Living room", "http://192.168.1.20:8096")]);
     let conns = fake_connectors(
         Arc::new(jelly),
         Arc::new(FakeBackend::new()),

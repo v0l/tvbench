@@ -52,7 +52,15 @@ pub fn registry_from_config_dir() -> (Registry, Vec<(String, ProviderError)>) {
     let mut r = base_registry();
     let cfg = match tv_core::sources::manage::load(&dir) {
         Ok(c) => c,
-        Err(e) => return (r, vec![(tv_core::sources::manage::FILE.to_string(), ProviderError::Other(e))]),
+        Err(e) => {
+            return (
+                r,
+                vec![(
+                    tv_core::sources::manage::FILE.to_string(),
+                    ProviderError::Other(e),
+                )],
+            );
+        }
     };
     let creds = FileCredentials::open(dir.join("credentials.json"));
     let failures = r.build(&cfg, &creds as &dyn CredentialStore);

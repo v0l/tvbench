@@ -1,8 +1,8 @@
+use glass_bench_render::{Painter, Quality, TextStyle};
 use tv_core::focus::{InputConfig, Key, KeyEvent, KeyState};
 use tv_core::geom::Rect;
 use tv_core::idle::IdleClock;
 use tv_core::media::MediaId;
-use glass_bench_render::{Painter, Quality, TextStyle};
 
 use crate::data::{Data, default_registry};
 use crate::home_load::HomeLoader;
@@ -150,9 +150,12 @@ impl App {
     }
 
     fn toast_config_problem(&mut self) {
-        let message = self.env.data.failures.iter().find_map(|(id, e)| {
-            (id == tv_core::sources::manage::FILE).then(|| e.to_string())
-        });
+        let message = self
+            .env
+            .data
+            .failures
+            .iter()
+            .find_map(|(id, e)| (id == tv_core::sources::manage::FILE).then(|| e.to_string()));
         if let Some(m) = message {
             self.toast(&m);
         }
@@ -192,6 +195,7 @@ impl App {
         data.failures = failures;
         self.env.data = data;
         self.use_config_dir_for_sources();
+        self.load_saved_settings();
         self.screen = Screen::Home(Box::new(HomeView::loading()));
         self.home_load = Some(HomeLoader::start(&self.env.data));
     }

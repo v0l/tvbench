@@ -51,3 +51,35 @@ No Raspberry Pi 5 has booted a tvbench image. Every row below that needs one is 
 | HDR output, audio passthrough | not yet tried | not implemented, SDR and PCM only |
 | Dolby Vision profiles 5, 7, 8.1, 8.2, 8.4 | works in tests | plays as HDR10, HLG or mapped with the RPU in software on lavapipe, not verified on a TV, see dolby-vision.md |
 | Writing a real card with the USB maker | not yet tried | only loop files were written |
+| Adding a source keeps every existing source | works in tests | `tv-app/tests/data_loss.rs` and the `sources` tests in `tv-core`. NOT VERIFIED ON HARDWARE until a source is added on the box |
+
+## Config files on the box
+
+All live in the config directory (`/data/tvbench/config` on the box, `TVBENCH_CONFIG_DIR` in tests). Every write first copies the old file to `<name>.bak`, one generation, mode 600.
+
+| File | What holds the truth | What writes it | On a parse error |
+|---|---|---|---|
+| `providers.toml` | the file, read through the on disk `Book`; the app holds that book whenever it has a config dir, also right after first run setup | `Book` add, edit, remove, move, enable, option. A write that drops a source that is on disk is refused unless it is a remove | the file is kept, `providers.toml.bak` is made if no good one exists, the library is empty, a toast names the file and the bak, and nothing is written until the file is fixed |
+| `credentials.json` | the file, through `FileCredentials` | `Book` when a source is added, edited, signed out or removed | the file is kept as `credentials.json.bak`, every credential write is refused, secrets are not lost |
+| `setup-done` | the file | the setup runner when setup finishes | a missing marker with a providers file that has sources counts as set up |
+| `subtitles.json` | the file, read at start | the subtitle settings screen | defaults are used for this run; the old file is kept as `subtitles.json.bak` on the next save |
+| `apps.toml` | the file over the built in catalogue | nothing in the app, edited by hand | ignored with a log line, the built in catalogue is used, never written |
+
+The demo library exists only when the user picks it in the add source list, and in tests that build the app with `App::new`, which holds an in memory book that never touches the disk.
+
+## Recovering sources on the box
+
+Names only, never paste credentials.json:
+
+```
+ssh root@<pi> grep -E '^(id|type|name)' /data/tvbench/config/providers.toml
+ssh root@<pi> grep -E '^(id|type|name)' /data/tvbench/config/providers.toml.bak
+```
+
+To restore the previous version:
+
+```
+ssh root@<pi> cp /data/tvbench/config/providers.toml.bak /data/tvbench/config/providers.toml
+```
+
+The same works for `credentials.json.bak`. Restart the launcher afterwards.
