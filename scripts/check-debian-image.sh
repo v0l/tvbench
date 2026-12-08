@@ -1,0 +1,60 @@
+#!/bin/bash
+set -uo pipefail
+
+img=${1:-out/tvbench-rpios-pi5.img}
+[ "$(id -u)" = 0 ] || { echo "run as root inside the arm64 builder" >&2; exit 2; }
+[ "$(uname -m)" = aarch64 ] || { echo "run inside the arm64 builder" >&2; exit 2; }
+
+mnt=$(mktemp -d)
+loop=$(losetup --find --show --partscan "$img")
+fail=0
+cleanup() {
+    umount "$mnt/boot/firmware" 2> /dev/null
+    umount "$mnt" 2> /dev/null
+    losetup -d "$loop"
+    rmdir "$mnt"
+}
+trap cleanup EXIT
+
+mount -o ro "${loop}p2" "$mnt"
+mount -o ro "${loop}p1" "$mnt/boot/firmware"
+
+check() {
+    local name=$1
+    shift
+    if "$@" > /dev/null 2>&1; then echo "ok   $name"; else echo "FAIL $name"; fail=1; fi
+}
+absent() { [ ! -e "$1" ]; }
+present() { [ -e "$1" ]; }
+enabled() { [ -L "$mnt/etc/systemd/system/multi-user.target.wants/$1" ] || [ -L "$mnt/etc/systemd/system/sshd.service.wants/$1" ] || [ -e "$mnt/etc/systemd/system/multi-user.target.wants/$1" ]; }
+disabled() { ! enabled "$1"; }
+
+check "cloud-init disabled flag" present "$mnt/etc/cloud/cloud-init.disabled"
+check "no user-data on the boot partition" absent "$mnt/boot/firmware/user-data"
+check "no network-config on the boot partition" absent "$mnt/boot/firmware/network-config"
+check "no meta-data on the boot partition" absent "$mnt/boot/firmware/meta-data"
+check "no userconf.txt on the boot partition" absent "$mnt/boot/firmware/userconf.txt"
+check "userconfig wizard not enabled" disabled userconfig.service
+check "getty on tty1 masked" test "$(readlink "$mnt/etc/systemd/system/getty@tty1.service")" = /dev/null
+check "tvbench.service enabled" enabled tvbench.service
+check "tvbench-cec.service enabled" enabled tvbench-cec.service
+check "root authorized_keys written" test -s "$mnt/root/.ssh/authorized_keys"
+check "password login off" grep -q '^PasswordAuthentication no' "$mnt/etc/ssh/sshd_config.d/10-tvbench.conf"
+check "hostname set" test "$(cat "$mnt/etc/hostname")" = "${TVBENCH_HOSTNAME:-tvbench}"
+check "empty tvbench apt source present" present "$mnt/etc/apt/sources.list.d/tvbench.sources"
+check "raspberry pi apt source kept" present "$mnt/etc/apt/sources.list.d/raspi.sources"
+check "kernel has v3d" test -n "$(find "$mnt/lib/modules" -name 'v3d.ko*' | head -1)"
+check "kernel has vc4" test -n "$(find "$mnt/lib/modules" -name 'vc4.ko*' | head -1)"
+check "kernel has rpi-hevc-dec" test -n "$(find "$mnt/lib/modules" -name 'rpi-hevc-dec.ko*' | head -1)"
+check "kernel has cec" test -n "$(find "$mnt/lib/modules" -name 'cec.ko*' | head -1)"
+check "tvbench user exists" grep -q '^tvbench:' "$mnt/etc/passwd"
+check "tvbench binary is aarch64" file -L "$mnt/usr/bin/tvbench"
+
+echo "--- boot partition"
+ls "$mnt/boot/firmware" | tr '\n' ' '
+echo
+echo "--- packages"
+chroot "$mnt" dpkg-query -W -f='${Package} ${Version}\n' | grep -E '^(tvbench|tvbench-os|cage|seatd|libseat1|mesa-vulkan-drivers|libvulkan1|gstreamer1.0-(plugins-base|plugins-good|plugins-bad|libav)|v4l-utils|network-manager|openssh-server|unattended-upgrades|linux-image-rpi-2712|raspi-firmware|libavcodec61) '
+echo "total packages: $(chroot "$mnt" dpkg-query -W | wc -l)"
+
+exit "$fail"

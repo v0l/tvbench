@@ -93,6 +93,9 @@ PasswordAuthentication no
 KbdInteractiveAuthentication no
 EOF
 
+    in_root systemctl disable userconfig.service sshswitch.service avahi-daemon.service
+    in_root systemctl enable ssh.service
+    in_root systemctl mask getty@tty1.service
     install -d "$mnt/etc/cloud"
     touch "$mnt/etc/cloud/cloud-init.disabled"
     rm -f "$mnt/boot/firmware/user-data" "$mnt/boot/firmware/network-config" "$mnt/boot/firmware/meta-data"

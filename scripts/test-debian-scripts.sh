@@ -74,11 +74,41 @@ deb_contents_and_scripts() {
     rm -rf "$d"
 }
 
+repo_signed_inrelease() {
+    command -v reprepro > /dev/null && command -v gpg > /dev/null || return 0
+    local d
+    d=$(mktemp -d)
+    export GNUPGHOME=$d/gnupg
+    mkdir -m 0700 "$GNUPGHOME"
+    gpg --batch --quick-generate-key --passphrase '' tvbench-test@example.com ed25519 sign never || return 1
+    local id
+    id=$(gpg --list-keys --with-colons tvbench-test@example.com | awk -F: '/^fpr/ {print $10; exit}')
+    mkdir -p "$d/debs"
+    [ -n "${TVBENCH_BIN_DIR:-}" ] || return 0
+    TVBENCH_BIN_DIR=$TVBENCH_BIN_DIR TVBENCH_DEB_OUT=$d/debs TVBENCH_DEB_WORK=$d/work TVBENCH_VERSION=0.0.0+test \
+        "$repo/scripts/build-deb.sh" > /dev/null || return 1
+    TVBENCH_DEB_DIR=$d/debs TVBENCH_REPO_OUT=$d/apt TVBENCH_REPO_KEY_DIR=$GNUPGHOME TVBENCH_REPO_KEY_ID=$id \
+        "$repo/scripts/build-repo.sh" > /dev/null || return 1
+    [ -s "$d/apt/dists/stable/InRelease" ] || return 1
+    gpg --verify "$d/apt/dists/stable/InRelease" || return 1
+    [ -s "$d/apt/tvbench-archive-keyring.pgp" ] || return 1
+    ls "$d/apt/pool/main/t/tvbench/"*.deb || return 1
+    unset GNUPGHOME
+    rm -rf "$d"
+}
+
+repo_refuses_key_inside_repo() {
+    local out
+    ! out=$(TVBENCH_REPO_KEY_DIR=$repo/scripts TVBENCH_REPO_KEY_ID=x "$repo/scripts/build-repo.sh" 2>&1) && grep -q outside <<< "$out"
+}
+
 if [ -n "${TVBENCH_BIN_DIR:-}" ]; then
     check "deb contents, info and maintainer scripts in a fake root" deb_contents_and_scripts
+    check "apt repository has a signed InRelease" repo_signed_inrelease
 fi
+check "repository builder refuses a key inside the repo" repo_refuses_key_inside_repo
 
-for s in build-debian-image.sh build-deb.sh test-debian-scripts.sh; do
+for s in build-debian-image.sh build-deb.sh build-repo.sh check-debian-image.sh test-debian-scripts.sh; do
     check "bash -n $s" bash -n "$repo/scripts/$s"
     check "shellcheck $s" shellcheck -S warning "$repo/scripts/$s"
 done
