@@ -18,6 +18,6 @@ pub mod dovi;
 pub mod tonemap;
 
 pub use glass_bench_core::geom::{Color, Rect};
-pub use renderer::{FrameStats, Gpu, Quality, Renderer, SCENE_FORMAT, VideoLayer};
+pub use renderer::{FrameStats, Gpu, Quality, QualityProfile, Renderer, SCENE_FORMAT, VideoLayer};
 pub use scene::{Painter, TextAlign, TextStyle, TextureId, cover_uv};
 pub use text::{FontSet, TextEngine, TextMetrics};

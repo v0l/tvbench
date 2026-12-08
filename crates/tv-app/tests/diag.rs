@@ -13,6 +13,22 @@ fn scratch(name: &str) -> std::path::PathBuf {
 }
 
 #[test]
+fn a_pinned_uptime_overrides_the_real_one_for_stills() {
+    use std::time::Duration;
+    assert_eq!(
+        tv_app::diag::pinned_uptime(Some("1800")),
+        Some(Duration::from_secs(1800))
+    );
+    assert_eq!(tv_app::diag::pinned_uptime(Some("soon")), None);
+    assert_eq!(tv_app::diag::pinned_uptime(None), None);
+    let info = SystemInfo {
+        uptime_secs: Some(1800),
+        ..SystemInfo::default()
+    };
+    assert_eq!(info.uptime_label(), "30 min 0 s");
+}
+
+#[test]
 fn panic_hook_writes_message_place_and_backtrace() {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let dir = scratch("panic");

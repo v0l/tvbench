@@ -5,7 +5,14 @@ pub fn diag_dir() -> Option<PathBuf> {
     std::env::var_os("TVBENCH_DIAG_DIR").map(PathBuf::from)
 }
 
+pub fn pinned_uptime(value: Option<&str>) -> Option<Duration> {
+    value?.trim().parse::<u64>().ok().map(Duration::from_secs)
+}
+
 fn uptime() -> Option<Duration> {
+    if let Some(pinned) = pinned_uptime(std::env::var("TVBENCH_UPTIME_SECS").ok().as_deref()) {
+        return Some(pinned);
+    }
     let text = std::fs::read_to_string("/proc/uptime").ok()?;
     let secs: f64 = text.split_whitespace().next()?.parse().ok()?;
     Some(Duration::from_secs_f64(secs))

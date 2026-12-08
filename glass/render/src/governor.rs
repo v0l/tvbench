@@ -149,6 +149,48 @@ mod tests {
     }
 
     #[test]
+    fn every_level_has_a_profile_and_lower_levels_never_cost_more() {
+        let mut last: Option<crate::QualityProfile> = None;
+        for q in Quality::ALL {
+            let p = q.profile();
+            assert!(p.blur && p.shadow && p.glow && p.mips);
+            assert_eq!(p.msaa_samples, 1);
+            assert_eq!(p.anisotropy, 4);
+            if let Some(prev) = last {
+                assert!(p.blur_divisor >= prev.blur_divisor);
+                assert!(p.blur_passes <= prev.blur_passes);
+            }
+            last = Some(p);
+        }
+        assert_eq!(Quality::High.profile().blur_divisor, 4);
+        assert_eq!(Quality::Medium.profile().blur_divisor, 8);
+        assert_eq!(Quality::Low.profile().blur_divisor, 16);
+        assert_eq!(Quality::High.profile().blur_passes, 2);
+        assert_eq!(Quality::Low.profile().blur_passes, 1);
+    }
+
+    #[test]
+    fn the_governor_walks_the_profile_table_at_any_refresh_rate() {
+        for hz in [24.0, 30.0, 60.0, 120.0] {
+            let mut l = Ladder::new(Quality::High);
+            l.set_refresh_hz(hz);
+            let interval = 1.0 / hz as f64;
+            let mut t = l.warm_up_end() + 1.0;
+            let late_ms = l.late_threshold_ms() * 1.5;
+            let mut seen = vec![l.level.profile()];
+            for _ in 0..400 {
+                t += interval;
+                l.frame(t, late_ms);
+                if seen.last() != Some(&l.level.profile()) {
+                    seen.push(l.level.profile());
+                }
+            }
+            assert_eq!(seen.len(), 3, "{hz} Hz");
+            assert_eq!(l.level, Quality::Low);
+        }
+    }
+
+    #[test]
     fn late_frames_inside_the_warm_up_do_not_step_down() {
         let mut l = Ladder::new(Quality::High);
         let mut t = 0.0;

@@ -29,7 +29,47 @@ pub enum Quality {
     High,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct QualityProfile {
+    pub blur: bool,
+    pub blur_divisor: u32,
+    pub blur_passes: u32,
+    pub shadow: bool,
+    pub glow: bool,
+    pub msaa_samples: u32,
+    pub anisotropy: u16,
+    pub mips: bool,
+}
+
 impl Quality {
+    pub const ALL: [Quality; 3] = [Quality::High, Quality::Medium, Quality::Low];
+
+    pub fn profile(self) -> QualityProfile {
+        let high = QualityProfile {
+            blur: true,
+            blur_divisor: 4,
+            blur_passes: 2,
+            shadow: true,
+            glow: true,
+            msaa_samples: 1,
+            anisotropy: 4,
+            mips: true,
+        };
+        match self {
+            Quality::High => high,
+            Quality::Medium => QualityProfile {
+                blur_divisor: 8,
+                blur_passes: 1,
+                ..high
+            },
+            Quality::Low => QualityProfile {
+                blur_divisor: 16,
+                blur_passes: 1,
+                ..high
+            },
+        }
+    }
+
     pub fn from_env_var(name: &str) -> Option<Quality> {
         match std::env::var(name).ok()?.to_lowercase().as_str() {
             "low" => Some(Quality::Low),
@@ -40,19 +80,11 @@ impl Quality {
     }
 
     pub fn blur_divisor(self) -> u32 {
-        match self {
-            Quality::Low => 16,
-            Quality::Medium => 8,
-            Quality::High => 4,
-        }
+        self.profile().blur_divisor
     }
 
     pub fn blur_passes(self) -> u32 {
-        match self {
-            Quality::Low => 1,
-            Quality::Medium => 1,
-            Quality::High => 2,
-        }
+        self.profile().blur_passes
     }
 
     pub fn step_down(self) -> Option<Quality> {
@@ -64,7 +96,7 @@ impl Quality {
     }
 
     pub fn msaa_samples(self) -> u32 {
-        1
+        self.profile().msaa_samples
     }
 
     pub fn step_up(self) -> Option<Quality> {
@@ -338,7 +370,7 @@ impl Renderer {
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
             mipmap_filter: wgpu::MipmapFilterMode::Linear,
-            anisotropy_clamp: 4,
+            anisotropy_clamp: Quality::High.profile().anisotropy,
             ..Default::default()
         });
         let globals_buf = device.create_buffer(&wgpu::BufferDescriptor {
@@ -499,7 +531,7 @@ impl Renderer {
     }
 
     fn upload_with_id(&mut self, id: TextureId, w: u32, h: u32, rgba: &[u8]) -> TextureId {
-        let mips = if self.mipmaps && w > 1 && h > 1 {
+        let mips = if self.mipmaps && self.quality.profile().mips && w > 1 && h > 1 {
             crate::mips::mip_count(w, h)
         } else {
             1
