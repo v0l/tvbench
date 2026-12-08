@@ -12,6 +12,9 @@ workspace = true
 name = "tvbench"
 path = "src/main.rs"
 
+[features]
+direct-drm = ["wgpu/drm"]
+
 [dependencies]
 tv-core = { path = "../tv-core" }
 tv-providers = { path = "../tv-providers" }
