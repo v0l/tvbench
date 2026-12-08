@@ -32,6 +32,7 @@ pub const LONG_SEARCH: &str =
 #[derive(Clone, Debug)]
 pub enum Step {
     Home(usize),
+    HomeNoNetwork,
     Tab(usize),
     Search(&'static str),
     Details(&'static str),
@@ -98,6 +99,7 @@ pub fn scenes() -> Vec<Scene> {
     };
     let all = vec![
         s("home", Step::Home(0), true),
+        s("home_no_network", Step::HomeNoNetwork, true),
         s("home_row2", Step::Home(1), true),
         s("home_row4", Step::Home(3), true),
         s("home_apps", Step::Home(30), true),
@@ -448,6 +450,14 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
         }
         Step::Tab(i) => {
             app.open_tab(*i);
+        }
+        Step::HomeNoNetwork => {
+            app.open_tab(1);
+            app.wait_loaded();
+            app.set_network_probe(Box::new(tv_core::network::SharedProbe::new(
+                tv_core::network::NetworkState::unplugged(),
+            )));
+            app.settle(2.0);
         }
         Step::KeyHintsHome => {
             app.open_tab(1);

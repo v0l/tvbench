@@ -11,6 +11,7 @@ pub struct HomeLoader {
     diag: Option<Job<Vec<(String, ProviderError)>>>,
     diag_started: bool,
     pub problems: Vec<String>,
+    pub failed: Vec<(String, ProviderError)>,
     started_rows: bool,
     done: bool,
 }
@@ -30,6 +31,7 @@ impl HomeLoader {
                 .collect(),
             started_rows: false,
             done: false,
+            failed: Vec::new(),
         }
     }
 
@@ -101,7 +103,7 @@ impl HomeLoader {
             if let Some(j) = &mut self.diag {
                 if let Some(found) = j.poll() {
                     for (name, e) in found {
-                        self.problems.push(format!("{name}: {e}"));
+                        self.failed.push((name, e));
                     }
                     self.done = true;
                     changed = true;

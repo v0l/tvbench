@@ -6,6 +6,9 @@ pub trait DrmConnector {
     fn has_property(&self, property: &str) -> bool;
     fn create_blob(&mut self, bytes: &[u8]) -> Result<u32, String>;
     fn set_property(&mut self, property: &str, value: u64) -> Result<(), String>;
+    fn commit(&mut self) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 pub const EOTF_TRADITIONAL_SDR: u8 = 0;

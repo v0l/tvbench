@@ -10,12 +10,14 @@ pub mod demo;
 pub mod dovi;
 pub mod hdr;
 pub mod media;
+pub mod network;
 pub mod playback;
 pub mod provider;
 pub mod provider_tests;
 pub mod redact;
 pub mod registry;
 pub mod remote;
+pub mod retry;
 pub mod setup;
 pub mod sources;
 

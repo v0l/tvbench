@@ -7,6 +7,11 @@ fn main() -> anyhow::Result<()> {
     match options {
         Some(o) if o.headless => window::run_bench_headless(o),
         Some(o) => window::run_bench(o),
-        None => window::run(),
+        None => tv_app::direct_boot::run_with_fallback(
+            tv_app::direct_run::direct_requested(),
+            tv_app::direct_run::run,
+            window::run,
+            tv_app::diag::diag_dir().as_deref(),
+        ),
     }
 }

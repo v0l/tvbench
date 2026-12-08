@@ -35,6 +35,7 @@ No Raspberry Pi 5 has booted a tvbench image. Every row below that needs one is 
 | Launcher crash evidence kept across restarts | works in qemu | five forced crashes recorded, next boot says unclean |
 | SSH by key | works in tests | `scripts/check-ssh.sh` checks the built target for key only login |
 | Kiosk cursor hidden | not yet tried | NOT VERIFIED ON HARDWARE. `cursor_policy` tests cover the policy and that a transparent 1x1 cursor plus set_cursor_visible(false) is requested at start and again on cursor enter, focus, resize, fullscreen change and first pointer motion, through a fake window. The compositor was never seen. The winit part goes away when the direct display kiosk lands. On box check: plug a USB mouse, move it, no pointer may appear on the home screen; unplug and replug it and move it again; open the player overlay and a menu with the remote, and move the mouse over them, still no pointer |
+| Direct display (no cage), opt in with `TVBENCH_DISPLAY=direct` | not yet tried | NOT VERIFIED ON HARDWARE. Fakes and lavapipe cover the seat callbacks, uevent parsing, the atomic commit order, the surface plan, the loop and first frame file, and the fallback to cage after 2 failed starts (`scripts/test-boot-units.sh`). Never run against a real card, seatd, udev or v3dv. Steps in order, in [image.md](image.md): 1 know the way back (delete the variable from `/boot/tvbench.env`), 2 safe seat checks (expect seatd running and `libseat.so.1` present), 3 set the variable and restart (expect `display direct` in the journal and `/run/tvbench/first-frame` within a minute), 4 look at the TV (home screen, no cursor, `direct-failures` reads 0), 5 `modetest -M vc4 -c` (connector active), 6 play `hdr10.mp4` (TV shows HDR10, `max bpc` 10), 7 replug HDMI (picture returns), 8 VT switch away and back (picture resumes) |
 | Boot on a Pi 5 (firmware, kernel, modules vc4 and v3d) | not yet tried | |
 | V3D rendering, 1080p and 4K output | not yet tried | |
 | Hardware HEVC decode and DMABuf import | not yet tried | |
@@ -52,6 +53,7 @@ No Raspberry Pi 5 has booted a tvbench image. Every row below that needs one is 
 | HDR output, audio passthrough | not yet tried | not implemented, SDR and PCM only |
 | Dolby Vision profiles 5, 7, 8.1, 8.2, 8.4 | works in tests | plays as HDR10, HLG or mapped with the RPU in software on lavapipe, not verified on a TV, see dolby-vision.md |
 | Writing a real card with the USB maker | not yet tried | only loop files were written |
+| Sources load by themselves when the network comes up late | works in tests | `tv-app/tests/network_retry.rs` and the monitor tests in `tv-core/src/network.rs` use fake probes and fake /sys and /proc trees. NOT VERIFIED ON HARDWARE. On box check: unplug the cable, run `systemctl restart tvbench`, see "No network" and the banner, plug the cable, Home loads by itself within a few seconds with no key pressed; repeat with Wi-Fi turned off and on |
 | Adding a source keeps every existing source | works in tests | `tv-app/tests/data_loss.rs` and the `sources` tests in `tv-core`. NOT VERIFIED ON HARDWARE until a source is added on the box |
 
 ## Config files on the box
