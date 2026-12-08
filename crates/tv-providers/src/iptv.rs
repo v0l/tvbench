@@ -106,13 +106,12 @@ pub fn parse_xmltv(text: &str) -> HashMap<String, Vec<(i64, i64, String)>> {
         ) else {
             continue;
         };
-        let title = p
-            .children()
-            .find(|n| n.has_tag_name("title"))
-            .and_then(|n| n.text())
-            .unwrap_or("")
-            .trim()
-            .to_string();
+        let title = clean_text(
+            p.children()
+                .find(|n| n.has_tag_name("title"))
+                .and_then(|n| n.text())
+                .unwrap_or(""),
+        );
         if title.is_empty() || stop <= start {
             continue;
         }
@@ -124,6 +123,15 @@ pub fn parse_xmltv(text: &str) -> HashMap<String, Vec<(i64, i64, String)>> {
         v.sort_by_key(|p| p.0);
     }
     out
+}
+
+fn clean_text(s: &str) -> String {
+    s.chars()
+        .filter(|c| !c.is_control() || c.is_whitespace())
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 type GuideData = HashMap<String, Vec<(i64, i64, String)>>;
@@ -424,6 +432,13 @@ mod tests {
         assert_eq!(v[0].logo.as_deref(), Some("http://x/l.png"));
         assert_eq!(v[1].epg_id, None);
         assert_ne!(v[0].key, v[1].key);
+    }
+
+    #[test]
+    fn dvb_control_codes_in_xmltv_titles_are_dropped() {
+        let xml = "<tv><programme start=\"20261208100000 +0000\" stop=\"20261208103000 +0000\" channel=\"a.1\"><title>\u{86}BBC News\u{87}</title></programme></tv>";
+        let g = parse_xmltv(xml);
+        assert_eq!(g["a.1"][0].2, "BBC News");
     }
 
     #[test]

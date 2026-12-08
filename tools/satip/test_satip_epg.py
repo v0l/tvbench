@@ -75,6 +75,17 @@ class ChannelTests(unittest.TestCase):
 
 
 class EitTests(unittest.TestCase):
+    def test_pat_gives_the_pmt_pid_and_the_playlist_requests_it(self):
+        entries = (6963).to_bytes(2, "big") + bytes([0xE0 | (263 >> 8), 263 & 0xFF])
+        entries += (0).to_bytes(2, "big") + bytes([0xE0, 0x10])
+        length = 5 + len(entries) + 4
+        pat = bytes([0x00, 0xB0 | (length >> 8), length & 0xFF, 0, 1, 0xC1, 0, 0]) + entries + b"\0\0\0\0"
+        pmts = s.pmt_pids_from_ts(ts_packets(pat, pid=0))
+        self.assertEqual(pmts, {6963: 263})
+        channel = s.parse_channels(SCAN)[0]
+        channel["PMT_PID"] = str(pmts[6963])
+        self.assertIn("pids=0,17,18,263,5300,5305,5301", s.stream_url("http://box:8875", channel))
+
     def test_a_section_becomes_a_programme_with_utc_times(self):
         section = eit_section(6963, 61032, (0x20, 0x30, 0x00), (0x00, 0x30, 0x00), "News", "Headlines")
         events = s.events_from_ts(ts_packets(section))
@@ -86,8 +97,14 @@ class EitTests(unittest.TestCase):
         self.assertEqual(e["stop"] - e["start"], 1800)
         self.assertEqual(e["start"], (61032 - 40587) * 86400 + 20 * 3600 + 30 * 60)
 
+    def test_dvb_emphasis_and_line_break_codes_are_stripped_from_titles(self):
+        section = eit_section(6963, 61032, (0x20, 0x30, 0x00), (0x00, 0x30, 0x00), "\u0086BBC News\u0087", "Top\u008a stories")
+        events = s.events_from_ts(ts_packets(section))
+        self.assertEqual(events[0]["title"], "BBC News")
+        self.assertEqual(events[0]["desc"], "Top stories")
+
     def test_a_section_split_over_many_packets_is_reassembled(self):
-        long_text = "word " * 48
+        long_text = " ".join(["word"] * 48)
         section = eit_section(6963, 61032, (0x08, 0x00, 0x00), (0x01, 0x00, 0x00), "Film", long_text)
         events = s.events_from_ts(ts_packets(section))
         self.assertEqual(events[0]["desc"], long_text)

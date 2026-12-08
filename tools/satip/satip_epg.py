@@ -29,6 +29,8 @@ def channel_id(channel):
 
 def stream_url(base, channel):
     pids = ["0", "17", "18"]
+    if "PMT_PID" in channel:
+        pids.append(channel["PMT_PID"])
     for key in ("VIDEO_PID", "AUDIO_PID"):
         pids.extend(channel.get(key, "").split())
     pol = "h" if channel["POLARIZATION"].startswith("H") else "v"
@@ -73,10 +75,14 @@ def decode_text(raw):
     if not raw:
         return ""
     if raw[0] == 0x15:
-        return raw[1:].decode("utf-8", "replace")
-    if raw[0] < 0x20:
-        raw = raw[1:]
-    return raw.decode("latin-1", "replace").replace("\x8a", " ")
+        text = raw[1:].decode("utf-8", "replace")
+    else:
+        if raw[0] < 0x20:
+            raw = raw[1:]
+        text = raw.decode("latin-1", "replace")
+    text = text.replace("\x8a", " ")
+    text = "".join(c for c in text if not (0x80 <= ord(c) <= 0x9F or ord(c) < 0x20))
+    return " ".join(text.split())
 
 
 def short_event(descriptors):
@@ -140,6 +146,19 @@ def sections_from_ts(data, pid=18):
         yield from drain(buffer)
 
 
+def pmt_pids_from_ts(data):
+    pids = {}
+    for section in sections_from_ts(data, pid=0):
+        if section[0] != 0x00:
+            continue
+        end = 3 + (((section[1] & 0x0F) << 8) | section[2]) - 4
+        for i in range(8, end, 4):
+            program = (section[i] << 8) | section[i + 1]
+            if program:
+                pids[program] = ((section[i + 2] & 0x1F) << 8) | section[i + 3]
+    return pids
+
+
 def drain(buffer):
     while len(buffer) >= 3 and buffer[0] != 0xFF:
         length = 3 + (((buffer[1] & 0x0F) << 8) | buffer[2])
@@ -183,7 +202,7 @@ def xmltv(channels, events):
 
 
 def capture_eit(base, first_channel, seconds):
-    url = stream_url(base, first_channel).split("&pids=")[0] + "&pids=18"
+    url = stream_url(base, first_channel).split("&pids=")[0] + "&pids=0,18"
     chunks = []
     deadline = datetime.datetime.now() + datetime.timedelta(seconds=seconds)
     with urllib.request.urlopen(url, timeout=30) as response:
@@ -209,6 +228,11 @@ def main(argv):
         return 1
     data = capture_eit(args.base, channels[0], args.seconds)
     events = events_from_ts(data)
+    pmts = pmt_pids_from_ts(data)
+    for c in channels:
+        pmt = pmts.get(int(c["SERVICE_ID"]))
+        if pmt:
+            c["PMT_PID"] = str(pmt)
     open(args.m3u, "w", encoding="utf-8").write(m3u(args.base, channels))
     open(args.xmltv, "w", encoding="utf-8").write(xmltv(channels, events))
     print(f"{len(channels)} channels, {len(events)} programmes")

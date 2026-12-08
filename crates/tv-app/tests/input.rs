@@ -163,6 +163,54 @@ fn the_wheel_scrolls_the_page_vertically() {
 }
 
 #[test]
+fn the_wheel_scrolls_the_settings_list_and_the_last_row_becomes_clickable() {
+    use tv_app::view_settings::Pref;
+    let (w, h) = (1366.0, 768.0);
+    let mut a = app();
+    a.open_tab(5);
+    a.settle(0.5);
+    let mut st = painted(&mut a, w, h);
+    let last = a.settings_row_of(Pref::KeyHints).unwrap();
+    assert!(
+        a.slot_center(last, 0).is_none() || a.slot_center(last, 0).unwrap().y > h,
+        "the row should start below the window"
+    );
+    let anchor = a.slot_center(1, 0).or(a.slot_center(0, 0)).unwrap();
+    mv(
+        &mut a,
+        Point {
+            x: anchor.x,
+            y: 400.0,
+        },
+    );
+    let mut reached = None;
+    for _ in 0..80 {
+        a.input(Event::Wheel {
+            dx: 0.0,
+            dy: -1.0,
+            lines: true,
+            mods: plain(),
+        });
+        for _ in 0..4 {
+            a.settle(0.05);
+            frame(&mut a, &mut st, w, h);
+        }
+        if let Some(p) = a.slot_center(last, 0)
+            && p.y > 150.0
+            && p.y < h - 90.0
+        {
+            reached = Some(p);
+            break;
+        }
+    }
+    let at = reached.expect("the key hints row never scrolled into view");
+    assert!(at.y > 150.0 && at.y < h - 90.0, "row centre at {}", at.y);
+    left_click(&mut a, at);
+    a.settle(0.3);
+    assert_eq!(a.focused().map(|f| f.0), Some(last));
+}
+
+#[test]
 fn tab_walks_the_focus_in_reading_order() {
     let (w, h) = (1920.0, 1080.0);
     let mut a = app();
