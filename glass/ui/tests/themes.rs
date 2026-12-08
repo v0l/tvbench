@@ -142,7 +142,7 @@ fn the_two_themes_draw_different_pictures() {
 }
 
 #[test]
-fn cinema_keeps_the_values_tvbench_shipped() {
+fn cinema_keeps_the_original_values() {
     let t = Theme::cinema();
     assert_eq!(
         t.paper,
