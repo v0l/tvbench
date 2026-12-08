@@ -62,7 +62,11 @@ pub fn install() {
             move |category, level, _file, _func, _line, obj, message| {
                 if level <= gst::DebugLevel::Warning {
                     if let Some(text) = message.get() {
-                        log::warn!("gstreamer {}: {}", category.name(), text.as_str());
+                        log::warn!(
+                            "gstreamer {}: {}",
+                            category.name(),
+                            tv_core::redact::hide_urls(text.as_str())
+                        );
                     }
                     return;
                 }

@@ -7,6 +7,7 @@ pub mod clipboard;
 pub mod colour_probe;
 pub mod config;
 pub mod controls;
+pub mod cursor_policy;
 pub mod data;
 #[cfg(target_os = "linux")]
 pub mod decoder_probe;

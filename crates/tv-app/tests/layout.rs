@@ -314,7 +314,11 @@ fn setup_add_another_and_skip_cards_lay_out_at_every_window_shape() {
         {
             app.step(1.0 / 60.0);
         }
-        check("setup done without sources", &mut app, &mut st, w, h, false);
+        let boxes = frame(&mut app, &mut st, w, h);
+        assert!(app.in_setup(), "setup left before the done card was painted");
+        inside_window("setup done without sources", &boxes, w, h);
+        chrome_inside("setup done without sources", &boxes, w, h, h);
+        no_overlaps("setup done without sources", &visible(boxes, w, h), w, h);
         let _ = std::fs::remove_dir_all(dir);
     }
 }
@@ -323,6 +327,7 @@ fn setup_add_another_and_skip_cards_lay_out_at_every_window_shape() {
 fn resizing_mid_run_relayouts_without_a_restart() {
     let mut st = stage();
     let mut app = App::new();
+    app.wall_clock = Box::new(|| "12:00".to_string());
     app.wait_loaded();
     go(&mut app, &[Key::Down, Key::Right, Key::Right, Key::Down]);
     let focus_before = app.screen_name();

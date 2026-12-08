@@ -54,10 +54,13 @@ impl App {
     }
 
     pub fn cursor_visible(&self) -> bool {
-        self.input.pointer_visible()
-            || (self.playback.is_active()
-                && self.controls.overlay.visible()
-                && self.input.pointer_present())
+        crate::cursor_policy::CursorPolicy {
+            kiosk: self.input.kiosk(),
+            pointer_present: self.input.pointer_present(),
+            idle_secs: self.input.idle_secs(),
+            overlay_visible: self.playback.is_active() && self.controls.overlay.visible(),
+        }
+        .visible()
     }
 
     pub fn take_fullscreen_toggle(&mut self) -> bool {

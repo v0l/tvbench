@@ -2,17 +2,35 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::Result;
+use glass_bench_render::Gpu;
 use tv_app::app::App;
+use tv_app::cursor_policy::{CursorDriver, CursorEvent, CursorSink};
 use tv_app::device_input::InputRouter;
 use tv_app::stage::Stage;
 use tv_core::input::{Button, Event, Ime, KeyName, Mods, Point, TouchPhase};
-use glass_bench_render::Gpu;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key as WKey, ModifiersState, NamedKey};
-use winit::window::{Fullscreen, ImePurpose, Window, WindowId};
+use winit::window::{CustomCursor, Fullscreen, ImePurpose, Window, WindowId};
+
+struct WindowCursor<'a> {
+    window: &'a Window,
+    transparent: Option<&'a CustomCursor>,
+}
+
+impl CursorSink for WindowCursor<'_> {
+    fn set_visible(&mut self, visible: bool) {
+        self.window.set_cursor_visible(visible);
+    }
+
+    fn set_transparent(&mut self) {
+        if let Some(c) = self.transparent {
+            self.window.set_cursor(c.clone());
+        }
+    }
+}
 
 struct Live {
     surface: wgpu::Surface<'static>,
@@ -20,7 +38,8 @@ struct Live {
     stage: Stage,
     window: Arc<Window>,
     last: Instant,
-    cursor_shown: bool,
+    cursor: CursorDriver,
+    transparent_cursor: Option<CustomCursor>,
     ime_on: bool,
     hdr_capable: bool,
     hdr_active: bool,
@@ -28,6 +47,24 @@ struct Live {
     display_hdr: Option<tv_core::hdr::DisplayHdr>,
     display_peak_nits: f32,
     hdr_link: tv_core::hdr::HdrLink,
+}
+
+impl Live {
+    fn cursor_event(&mut self, event: CursorEvent) {
+        let mut sink = WindowCursor {
+            window: &self.window,
+            transparent: self.transparent_cursor.as_ref(),
+        };
+        self.cursor.event(event, &mut sink);
+    }
+
+    fn cursor_update(&mut self, want_visible: bool) {
+        let mut sink = WindowCursor {
+            window: &self.window,
+            transparent: self.transparent_cursor.as_ref(),
+        };
+        self.cursor.update(want_visible, &mut sink);
+    }
 }
 
 struct Shell {
@@ -97,7 +134,14 @@ impl Shell {
             attrs = attrs.with_fullscreen(Some(Fullscreen::Borderless(None)));
         }
         let window = Arc::new(event_loop.create_window(attrs)?);
-        window.set_cursor_visible(!self.kiosk);
+        let transparent_cursor = CustomCursor::from_rgba(vec![0, 0, 0, 0], 1, 1, 0, 0)
+            .ok()
+            .map(|s| event_loop.create_custom_cursor(s));
+        let mut cursor = CursorDriver::new(self.kiosk);
+        cursor.init(&mut WindowCursor {
+            window: &window,
+            transparent: transparent_cursor.as_ref(),
+        });
         window.set_ime_purpose(ImePurpose::Normal);
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let surface = instance.create_surface(window.clone())?;
@@ -172,7 +216,8 @@ impl Shell {
             stage,
             window,
             last: Instant::now(),
-            cursor_shown: !self.kiosk,
+            cursor,
+            transparent_cursor,
             ime_on: false,
             hdr_capable,
             hdr_active: false,
@@ -199,7 +244,10 @@ impl ApplicationHandler for Shell {
         let Some(live) = &mut self.live else { return };
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::Focused(true) => live.cursor_event(CursorEvent::FocusGained),
+            WindowEvent::CursorEntered { .. } => live.cursor_event(CursorEvent::Entered),
             WindowEvent::Resized(size) => {
+                live.cursor_event(CursorEvent::Resized);
                 live.config.width = size.width.max(1);
                 live.config.height = size.height.max(1);
                 live.surface
@@ -208,9 +256,11 @@ impl ApplicationHandler for Shell {
             }
             WindowEvent::ModifiersChanged(m) => self.mods = m.state(),
             WindowEvent::CursorMoved { position, .. } => {
+                live.cursor_event(CursorEvent::Moved);
                 self.app.input(Event::PointerMoved(point(position)));
             }
             WindowEvent::CursorLeft { .. } => {
+                live.cursor_event(CursorEvent::Left);
                 if std::env::var("TVBENCH_TRACE").is_ok() {
                     eprintln!("cursor left");
                 }
@@ -314,10 +364,7 @@ impl ApplicationHandler for Shell {
                 live.last = now;
                 self.app.step(dt);
                 let want_cursor = self.app.cursor_visible();
-                if want_cursor != live.cursor_shown && !self.kiosk {
-                    live.window.set_cursor_visible(want_cursor);
-                    live.cursor_shown = want_cursor;
-                }
+                live.cursor_update(want_cursor);
                 let want_ime = self.app.ime_wanted();
                 if want_ime != live.ime_on {
                     live.window.set_ime_allowed(want_ime);
@@ -333,6 +380,7 @@ impl ApplicationHandler for Shell {
                     let on = live.window.fullscreen().is_some();
                     live.window
                         .set_fullscreen((!on).then_some(Fullscreen::Borderless(None)));
+                    live.cursor_event(CursorEvent::FullscreenChanged);
                 }
                 let want_hdr = live.hdr_capable
                     && self

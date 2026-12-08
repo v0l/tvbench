@@ -34,6 +34,7 @@ No Raspberry Pi 5 has booted a tvbench image. Every row below that needs one is 
 | Video plays with sound from a local file | works in qemu | software H.264 and AAC, virtio sound received PCM |
 | Launcher crash evidence kept across restarts | works in qemu | five forced crashes recorded, next boot says unclean |
 | SSH by key | works in tests | `scripts/check-ssh.sh` checks the built target for key only login |
+| Kiosk cursor hidden | not yet tried | NOT VERIFIED ON HARDWARE. `cursor_policy` tests cover the policy and that a transparent 1x1 cursor plus set_cursor_visible(false) is requested at start and again on cursor enter, focus, resize, fullscreen change and first pointer motion, through a fake window. The compositor was never seen. The winit part goes away when the direct display kiosk lands. On box check: plug a USB mouse, move it, no pointer may appear on the home screen; unplug and replug it and move it again; open the player overlay and a menu with the remote, and move the mouse over them, still no pointer |
 | Boot on a Pi 5 (firmware, kernel, modules vc4 and v3d) | not yet tried | |
 | V3D rendering, 1080p and 4K output | not yet tried | |
 | Hardware HEVC decode and DMABuf import | not yet tried | |
