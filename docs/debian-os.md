@@ -131,7 +131,29 @@ tvbench.service: Control process exited, code=exited, status=216/GROUP
 
 `/etc/tvbench` does not exist on purpose: configuration is in `/var/lib/tvbench/config` and the optional `/boot/firmware/tvbench.env`.
 
+## Boot test
+
+`scripts/check-debian-image.sh --boot image.img` boots the image under `qemu-system-aarch64 -M virt` through `scripts/qemu-boot-debian.sh`. A Pi 5 cannot be emulated, so it boots the image's own root partition (`root=/dev/vda2`) with the Debian generic arm64 kernel and initrd from the Debian cloud image, the kernel modules of that kernel as a second read only disk, user networking with `hostfwd` to port 22, `virtio-gpu-pci` and a serial log. Run it inside an arm64 machine with TCG and give it minutes. It needs the private key matching `TVBENCH_SSH_KEYS` (default `~/.ssh/agents.pub`, key `~/.ssh/agents`).
+
+The boot units that need the Pi (`boot-firmware.mount`, the swap file loop and zram swap) are masked on the kernel command line, because the generic kernel has no Pi device tree and no `/dev/mmcblk0p1`.
+
+It asserts: ssh answers and accepts the key (fingerprint equal to the key file), `ssh.service` and `tvbench-first-boot.service` are active, `systemctl --failed` lists only `rpi-eeprom-update.service` (it needs the Pi EEPROM), `tvbench.service` is active, runs as user `tvbench` and writes `/run/tvbench/first-frame` under software rendering, and `/var/log/journal` exists.
+
+Proven in qemu: units, users and groups, ssh and its host keys, the tvbench start path through seatd and cage on virtio-gpu with llvmpipe. Proven only on a Pi: V3D, HDR and the 10 bit link, HEVC hardware decode, CEC, the Pi kernel and firmware boot, the root resize on a real card, the boot partition mount.
+
+`/etc/tvbench` is not used: configuration lives in `/var/lib/tvbench/config` and `/boot/firmware/tvbench.env`.
+
+## Known failures
+
+First Debian image on a Pi 5, found by reading the Pi's journal and reproduced under qemu:
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| nothing listens on port 22, ssh.service failed | `/etc/ssh` had no host keys. Raspberry Pi OS makes them in `regenerate_ssh_host_keys` and `sshd-keygen`, both guarded by `ConditionFirstBoot=yes`, which is false because the image already has `/etc/machine-id`. `sshd: no hostkeys available` | `tvbench-first-boot.service` runs `ssh-keygen -A` before `ssh.service` whenever `/etc/ssh/ssh_host_ed25519_key` is missing |
+| tvbench.service `status=216/GROUP`, `Failed to determine supplementary groups` | the unit listed the group `seat`, which does not exist on Debian (the seatd package has no such group, seatd serves the `video` group) | `build-deb.sh` drops `seat` from `SupplementaryGroups` and the postinst, and `check-debian-image.sh` checks that every group a tvbench unit names exists in the image's `/etc/group` |
+
 ## Parity checklist
+
 
 | Row | Check |
 |---|---|
