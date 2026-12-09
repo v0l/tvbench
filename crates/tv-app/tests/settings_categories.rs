@@ -51,7 +51,7 @@ fn app(dir: &std::path::Path) -> App {
     a.env.audio.load_from(dir);
     a.playback = tv_app::playback::Playback::with_fake();
     a.persist_to(dir);
-    a.open_tab(5);
+    a.open_tab(tv_app::nav::Destination::Settings.index());
     a.settle(0.4);
     a
 }
@@ -89,7 +89,7 @@ fn left_and_right_on_the_menu_still_switch_pages() {
     a.press(Key::Up);
     assert!(a.menu_has_focus());
     a.press(Key::Left);
-    assert_eq!(a.screen_name(), "library");
+    assert_eq!(a.screen_name(), "live");
     a.press(Key::Right);
     assert_eq!(a.screen_name(), "settings");
 }

@@ -112,6 +112,8 @@ fn app(name: &str) -> App {
                 end: now + 1200,
                 title: "Evening News".into(),
                 text: String::new(),
+                genre: String::new(),
+                rating: String::new(),
             },
             GuideEntry {
                 service_id: 100,
@@ -119,6 +121,8 @@ fn app(name: &str) -> App {
                 end: now + 3000,
                 title: "Weather".into(),
                 text: String::new(),
+                genre: String::new(),
+                rating: String::new(),
             },
         ],
     }
@@ -160,6 +164,20 @@ fn wait_panel_rows(a: &mut App, n: usize) {
     panic!("panel never filled: {:?}", a.panel_rows());
 }
 
+fn wait_live(a: &mut App, n: usize) {
+    for _ in 0..400 {
+        a.step(1.0 / 60.0);
+        if a.live_view().is_some_and(|v| {
+            !v.loading && v.model.count() >= n && v.model.channels().iter().all(|c| c.guide_loaded)
+        }) {
+            a.settle(0.3);
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!("the live screen never filled");
+}
+
 fn page(a: &mut App, key: KeyName) {
     for down in [true, false] {
         a.input(Event::Key {
@@ -178,26 +196,27 @@ fn started_urls(a: &App) -> Vec<String> {
 #[test]
 fn journey_open_live_tv_pick_a_channel_zap_and_go_back() {
     let mut a = app("journey");
-    a.open_tab(5);
-    a.settle(0.3);
-    a.go_to_settings_row(Pref::LiveTv);
-    a.press(Key::Select);
-    assert!(a.panel_open());
-    wait_panel_rows(&mut a, 3);
-    let rows = a.panel_rows();
-    assert!(rows[0].title.contains("BBC One NI HD"));
-    assert!(rows[0].detail.contains("Now Evening News"), "{:?}", rows[0]);
-    assert!(rows[0].detail.contains("Weather"), "{:?}", rows[0]);
-    assert!(rows[1].dim && rows[1].detail.contains("Encrypted"));
+    a.open_tab(tv_app::nav::Destination::Live.index());
+    wait_live(&mut a, 3);
+    assert_eq!(a.screen_name(), "live");
+    {
+        let v = a.live_view().unwrap();
+        assert!(!v.chips_focus);
+        assert_eq!(v.model.focused_channel().unwrap().name, "BBC One NI HD");
+        assert_eq!(v.model.focused_event().unwrap().title, "Evening News");
+    }
+    a.press(Key::Right);
+    assert_eq!(a.live_view().unwrap().model.focused_event().unwrap().title, "Weather");
+    a.press(Key::Left);
 
     a.press(Key::Down);
     a.press(Key::Select);
-    assert!(a.panel_open(), "an encrypted channel must not play");
+    assert!(a.live_view().is_some(), "an encrypted channel must not play");
+    assert!(a.toast_text().unwrap_or("").contains("Encrypted"));
     assert!(started_urls(&a).is_empty());
 
     a.press(Key::Up);
     a.press(Key::Select);
-    assert!(!a.panel_open());
     a.start_playback_for_scene_wait();
     assert_eq!(started_urls(&a).len(), 1, "{:?}", started_urls(&a));
     assert!(started_urls(&a)[0].contains("pids=100"));
@@ -239,7 +258,7 @@ fn journey_open_live_tv_pick_a_channel_zap_and_go_back() {
 #[test]
 fn the_tuner_screen_lists_each_frontend_with_in_use_and_readings() {
     let mut a = app("tuner");
-    a.open_tab(5);
+    a.open_tab(tv_app::nav::Destination::Settings.index());
     a.settle(0.3);
     a.go_to_settings_row(Pref::TunerStatus);
     a.press(Key::Select);
@@ -262,7 +281,7 @@ fn the_tuner_screen_lists_each_frontend_with_in_use_and_readings() {
 fn the_info_panel_shows_signal_and_zap_time_for_a_live_channel() {
     let mut a = app("info");
     a.open_channels();
-    wait_panel_rows(&mut a, 3);
+    wait_live(&mut a, 3);
     a.press(Key::Select);
     a.start_playback_for_scene_wait();
     a.fake_event(PlayerEvent::Position(1.0));
@@ -277,7 +296,7 @@ fn the_info_panel_shows_signal_and_zap_time_for_a_live_channel() {
     a.toggle_info();
     a.step(1.0 / 60.0);
     let text = a.info_text();
-    assert!(text.contains("locked, level 80%, quality 66%"), "{text}");
+    assert!(text.contains("80 percent, quality 66, locked"), "{text}");
     assert!(text.contains("Zap time"), "{text}");
 }
 
@@ -298,10 +317,11 @@ fn live_screens_fit_at_every_size_and_write_stills() {
             let mut a = app(&format!("{name}{w}"));
             if tuner {
                 a.open_tuner();
+                wait_panel_rows(&mut a, 2);
             } else {
                 a.open_channels();
+                wait_live(&mut a, 3);
             }
-            wait_panel_rows(&mut a, if tuner { 2 } else { 3 });
             for _ in 0..6 {
                 a.settle(0.3);
                 st.begin_frame(1.0 / 60.0);

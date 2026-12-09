@@ -8,6 +8,7 @@ pub enum CategoryId {
     Video,
     Audio,
     Subtitles,
+    Playback,
     LiveTv,
     Network,
     Remote,
@@ -82,7 +83,7 @@ const fn row_if(id: Pref, kind: Kind, visible_if: fn(&Context) -> bool) -> Row {
     }
 }
 
-pub static REGISTRY: [Category; 9] = [
+pub static REGISTRY: [Category; 10] = [
     Category {
         id: CategoryId::Sources,
         title: "Sources",
@@ -133,6 +134,16 @@ pub static REGISTRY: [Category; 9] = [
             row(Pref::Subtitle(SubtitleRow::Opacity), Kind::Choice),
             row(Pref::Subtitle(SubtitleRow::Position), Kind::Choice),
             row(Pref::Subtitle(SubtitleRow::Delay), Kind::Choice),
+        ],
+    },
+    Category {
+        id: CategoryId::Playback,
+        title: "Playback",
+        icon: "video",
+        help: "How video is prepared before it is shown",
+        rows: &[
+            row(Pref::Deinterlace, Kind::Choice),
+            row(Pref::DeinterlaceQuality, Kind::Choice),
         ],
     },
     Category {
@@ -272,6 +283,7 @@ mod tests {
             | Pref::HdrOutput
             | Pref::Display => CategoryId::Video,
             Pref::Subtitle(_) => CategoryId::Subtitles,
+            Pref::Deinterlace | Pref::DeinterlaceQuality => CategoryId::Playback,
             Pref::Audio(_) => CategoryId::Audio,
             Pref::KeyHints | Pref::Remote | Pref::CecWake | Pref::CecActive => CategoryId::Remote,
             Pref::Updates

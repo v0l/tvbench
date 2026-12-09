@@ -48,6 +48,7 @@ enum Page {
     Search(Box<SearchView>),
     Settings(Box<SettingsView>),
     Library(Box<LibraryView>),
+    Live(Box<crate::view_live::LiveView>),
 }
 
 type Finished = (
@@ -56,6 +57,8 @@ type Finished = (
     bool,
     Vec<(String, tv_core::provider::ProviderError)>,
 );
+
+const BANNER_SECS: f32 = 3.0;
 
 struct Toast {
     text: String,
@@ -82,6 +85,7 @@ pub struct App {
     zap_list: Vec<crate::data::LiveEntry>,
     zap_job: Option<crate::jobs::Job<Vec<crate::data::LiveEntry>>>,
     zap_pending: Option<i32>,
+    banner_age: f32,
     underlay_hide: Option<(usize, usize)>,
     toast: Option<Toast>,
     preplay_toast: Option<(MediaId, crate::jobs::Job<crate::data::Preplay>)>,
@@ -291,6 +295,7 @@ impl App {
             zap_list: Vec::new(),
             zap_job: None,
             zap_pending: None,
+            banner_age: 99.0,
             underlay_hide: None,
             toast: None,
             preplay_toast: None,
@@ -483,9 +488,28 @@ impl App {
     }
 
     pub fn open_channels_with(&mut self, entries: Vec<crate::data::LiveEntry>, now: i64) {
-        self.panel = Some(Box::new(crate::view_channels::ChannelsView::with_entries(
-            entries, now,
-        )));
+        self.screen = Page::Live(Box::new(crate::view_live::LiveView::with_entries(entries, now)));
+        self.shell.menu_tab = crate::nav::Destination::Live.index();
+    }
+
+    pub fn open_live_with_model(&mut self, model: tv_core::epg::EpgModel) {
+        self.screen = Page::Live(Box::new(crate::view_live::LiveView::with_model(model)));
+        self.shell.menu_tab = crate::nav::Destination::Live.index();
+        self.shell.region = Some(crate::nav::Region::Content);
+    }
+
+    pub fn live_view(&self) -> Option<&crate::view_live::LiveView> {
+        match &self.screen {
+            Page::Live(v) => Some(v),
+            _ => None,
+        }
+    }
+
+    pub fn live_view_mut(&mut self) -> Option<&mut crate::view_live::LiveView> {
+        match &mut self.screen {
+            Page::Live(v) => Some(v),
+            _ => None,
+        }
     }
 
     pub fn open_tuner_with(
@@ -804,7 +828,20 @@ impl App {
     fn dispatch(&mut self, ev: KeyEvent) {
         let key = match ev {
             KeyEvent::Press(k) => k,
-            KeyEvent::LongSelect => return,
+            KeyEvent::LongSelect => {
+                if self.details.is_empty()
+                    && !self.playback.is_active()
+                    && self.panel.is_none()
+                    && self.setup.is_none()
+                    && self.sources.is_none()
+                    && self.network_view.is_none()
+                    && self.shell.region != Some(crate::nav::Region::Menu)
+                    && let Page::Live(v) = &mut self.screen
+                {
+                    v.toggle_favourite(&self.env);
+                }
+                return;
+            }
         };
         if self.playback.is_active() {
             self.playback_key(key);
@@ -838,6 +875,7 @@ impl App {
                 Page::Search(s) => s.press(key, &mut self.env),
                 Page::Settings(s) => s.press(key, &mut self.env),
                 Page::Library(s) => s.press(key, &mut self.env),
+                Page::Live(s) => s.press(key, &mut self.env),
             }
         };
         self.apply(out);
@@ -887,7 +925,15 @@ impl App {
             }
             Outcome::Sources(cmd) => self.source_command(cmd),
             Outcome::OpenChannels => {
-                self.panel = Some(Box::new(crate::view_channels::ChannelsView::new(&self.env)));
+                self.switch_tab(crate::nav::Destination::Live.index());
+                self.focus_content();
+            }
+            Outcome::PlayLive(id) => {
+                if let Page::Live(v) = &mut self.screen {
+                    v.set_watching(true);
+                }
+                self.controls.reset();
+                self.start_playback(id);
             }
             Outcome::OpenTuner => {
                 self.panel = Some(Box::new(crate::view_tuner::TunerView::new(&self.env)));
@@ -900,6 +946,7 @@ impl App {
                 )));
             }
             Outcome::SubtitlesChanged => self.subtitles_changed(),
+            Outcome::DeinterlaceChanged => self.deinterlace_changed(),
             Outcome::AudioChanged => self.audio_changed(),
         }
     }
@@ -914,7 +961,7 @@ impl App {
             crate::launch_app::Launch::Blocked(why) => why,
             crate::launch_app::Launch::Settings => {
                 self.opened_settings_for = Some(entry.id.clone());
-                self.switch_tab(5);
+                self.switch_tab(crate::nav::Destination::Settings.index());
                 return;
             }
             crate::launch_app::Launch::Browser(plan) => match self.launcher.spawn(&plan) {
@@ -923,6 +970,14 @@ impl App {
             },
         };
         self.toast = Some(Toast { text, age: 0.0 });
+    }
+
+    pub fn deinterlace_changed(&mut self) {
+        let settings = self.env.settings.deinterlace;
+        self.playback.player.set_deinterlace(settings);
+        if let Some(dir) = &self.persist_dir {
+            crate::deinterlace_prefs::save(dir, &settings);
+        }
     }
 
     fn subtitles_changed(&mut self) {
@@ -967,6 +1022,9 @@ impl App {
         let saved = crate::subtitle_prefs::SubtitlePrefs::load(&crate::config::config_dir());
         self.env.settings.subtitles = saved.clone();
         self.controls.prefs.subtitles = saved;
+        let deinterlace = crate::deinterlace_prefs::load(&crate::config::config_dir());
+        self.env.settings.deinterlace = deinterlace;
+        self.playback.player.set_deinterlace(deinterlace);
         self.persist_dir = Some(crate::config::config_dir());
     }
 
@@ -978,6 +1036,13 @@ impl App {
     }
 
     fn start_playback(&mut self, id: MediaId) {
+        self.playback
+            .player
+            .set_deinterlace(self.env.settings.deinterlace);
+        self.banner_age = 0.0;
+        if self.zap_list.is_empty() && self.zap_job.is_none() {
+            self.zap_job = Some(self.env.data.channels_job());
+        }
         self.env.audio.refresh();
         self.env.audio.apply(&mut *self.playback.player);
         self.playback.play(&self.env.data, &id);
@@ -1088,6 +1153,9 @@ impl App {
     }
 
     fn playback_key(&mut self, key: Key) {
+        if matches!(key, Key::Up | Key::Down) && self.playback_is_live() {
+            self.banner_age = 0.0;
+        }
         if self.controls.key(key, &mut self.playback, &self.env.data) {
             self.playback.stop(&self.env.data);
             self.playing = None;
@@ -1249,6 +1317,7 @@ impl App {
             average_bitrate: Some(61_300_000),
             sink_caps: Some("audio/x-raw, format=(string)S16LE, channels=(int)2".into()),
             sink_max_channels: Some(2),
+            ..Default::default()
         };
         if let Some(s) = self.playback.session.as_mut() {
             s.stream_info = Some(StreamInfo {
@@ -1414,8 +1483,12 @@ impl App {
     fn set_hide(&mut self, slot: Option<(usize, usize)>) {
         match &mut self.screen {
             Page::Home(h) => h.hide = slot,
-            Page::Search(s) => s.hide = slot.map(|s| s.1),
+            Page::Search(s) => {
+                let flat = slot.map(|(r, c)| s.slot_index(r, c));
+                s.hide = flat;
+            }
             Page::Settings(_) => {}
+            Page::Live(_) => {}
             Page::Library(s) => {
                 let flat = slot.map(|(r, c)| s.slot_index(r, c));
                 s.hide = flat;
@@ -1449,6 +1522,10 @@ impl App {
                 self.screen = Page::Library(Box::new(v));
             }
             5 => {
+                let v = crate::view_live::LiveView::new(&self.env);
+                self.screen = Page::Live(Box::new(v));
+            }
+            6 => {
                 let mut s = SettingsView::new(&self.env);
                 s.open(reduced);
                 self.screen = Page::Settings(Box::new(s));
@@ -1541,6 +1618,7 @@ impl App {
             s.step(dt);
         }
         self.last_dt = dt;
+        self.banner_age += dt;
         self.now += dt;
         self.shell.anim.step(dt, self.env.settings.reduced);
         for ev in self.keys.tick(self.now) {
@@ -1551,6 +1629,10 @@ impl App {
             Page::Search(s) => s.step(dt, &self.env),
             Page::Settings(s) => s.step(dt, &self.env),
             Page::Library(s) => s.step(dt, &self.env),
+            Page::Live(s) => {
+                s.set_watching(self.playing.is_some() || self.playback.is_active());
+                s.step(dt, &self.env)
+            }
         }
         self.apply_pending();
         for d in &mut self.details {
@@ -1773,6 +1855,7 @@ impl App {
                     Page::Search(v) => v.paint(st, &mut p, &self.env),
                     Page::Settings(v) => v.paint(st, &mut p, &self.env),
                     Page::Library(v) => v.paint(st, &mut p, &self.env),
+                    Page::Live(v) => v.paint(st, &mut p, &self.env),
                 }
                 self.paint_menu(st, &mut p);
             }
@@ -1796,6 +1879,18 @@ impl App {
             .as_ref()
             .map(|s| self.paint_player(st, &mut p, s, &lay));
         self.player_hits = hits.unwrap_or_default();
+        if self.banner_age < BANNER_SECS
+            && self.playback_is_live()
+            && let Some(id) = &self.playing
+            && let Some((i, e)) = self
+                .zap_list
+                .iter()
+                .enumerate()
+                .find(|(_, e)| e.item.id == *id)
+        {
+            let a = (1.0 - (self.banner_age - (BANNER_SECS - 0.4)).max(0.0) / 0.4).clamp(0.0, 1.0);
+            crate::live_paint::paint_banner(st, &mut p, &lay, e, i, crate::view_details::now_secs(), a);
+        }
         self.register_seek_bar();
         if let Some(t) = &self.toast {
             let a = (1.0 - (t.age - 1.8).max(0.0) / 0.4).clamp(0.0, 1.0);
@@ -1910,6 +2005,7 @@ impl App {
             || self.details.iter().any(|d| d.is_loading())
             || match &self.screen {
                 Page::Library(v) => v.loading,
+                Page::Live(v) => v.loading,
                 Page::Search(s) => s.is_searching(),
                 _ => false,
             }
@@ -1982,6 +2078,7 @@ impl App {
             Page::Home(_) => "home",
             Page::Search(_) => "search",
             Page::Settings(_) => "settings",
+            Page::Live(_) => "live",
             Page::Library(v) => match v.lib {
                 Library::Movies => "movies",
                 Library::Shows => "shows",

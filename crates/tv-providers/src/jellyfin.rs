@@ -1694,6 +1694,8 @@ impl Live for Jellyfin {
                 Some(Channel {
                     number: channel_number(c),
                     item,
+                    tuned_to: None,
+                    radio: false,
                 })
             })
             .collect())
@@ -1733,12 +1735,20 @@ impl Live for Jellyfin {
             ) else {
                 continue;
             };
-            out.push(Programme {
-                channel: channel.clone(),
-                title: p["Name"].as_str().unwrap_or("Untitled").to_string(),
-                start_secs: start,
-                end_secs: stop,
-            });
+            let mut prog = Programme::new(
+                channel.clone(),
+                p["Name"].as_str().unwrap_or("Untitled"),
+                start,
+                stop,
+            );
+            prog.description = p["Overview"].as_str().unwrap_or("").to_string();
+            prog.genre = p["Genres"]
+                .as_array()
+                .and_then(|g| g.first())
+                .and_then(|g| g.as_str())
+                .unwrap_or("")
+                .to_string();
+            out.push(prog);
         }
         out.sort_by_key(|p| p.start_secs);
         Ok(out)

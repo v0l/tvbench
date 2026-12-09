@@ -6,7 +6,7 @@ use tv_app::stage::Stage;
 use tv_app::view_settings::Pref;
 
 fn texts(a: &mut App, st: &mut Stage, pref: Pref) -> Vec<String> {
-    a.open_tab(5);
+    a.open_tab(tv_app::nav::Destination::Settings.index());
     a.settle(0.4);
     a.go_to_settings_row(pref);
     for _ in 0..6 {

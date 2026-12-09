@@ -334,6 +334,10 @@ pub struct Stream {
 pub struct Channel {
     pub item: MediaItem,
     pub number: Option<String>,
+    #[serde(default)]
+    pub tuned_to: Option<String>,
+    #[serde(default)]
+    pub radio: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -359,6 +363,26 @@ pub struct Programme {
     pub title: String,
     pub start_secs: i64,
     pub end_secs: i64,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub genre: String,
+    #[serde(default)]
+    pub rating: String,
+}
+
+impl Programme {
+    pub fn new(channel: MediaId, title: impl Into<String>, start_secs: i64, end_secs: i64) -> Self {
+        Self {
+            channel,
+            title: title.into(),
+            start_secs,
+            end_secs,
+            description: String::new(),
+            genre: String::new(),
+            rating: String::new(),
+        }
+    }
 }
 
 #[cfg(test)]

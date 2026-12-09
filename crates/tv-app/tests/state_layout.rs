@@ -27,9 +27,17 @@ const SHAPES: [(f32, f32); 10] = [
 
 const FRAMES: [usize; 5] = [0, 1, 2, 4, 8];
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Scroll {
+    Never,
+    Vertical(&'static str),
+    Rows(&'static str),
+}
+
 struct Entry {
     name: &'static str,
     clipped: bool,
+    scroll: Scroll,
     focusable: bool,
     phone_ready: bool,
     build: fn() -> App,
@@ -69,23 +77,34 @@ fn visible(boxes: Vec<TextBox>, w: f32, h: f32) -> Vec<TextBox> {
         .collect()
 }
 
+#[derive(Clone, Copy)]
+struct Edges {
+    chrome: bool,
+    sides: bool,
+    top: bool,
+}
+
 fn verify(
     what: &str,
     boxes: Vec<TextBox>,
     w: f32,
     h: f32,
     rows_from: f32,
-    edges: bool,
+    edges: Edges,
 ) -> Vec<String> {
     let mut out = Vec::new();
-    for b in boxes.iter().filter(|b| edges && b.2 < rows_from) {
-        if b.1 < -1.0 || b.2 < -1.0 {
+    for b in boxes
+        .iter()
+        .filter(|b| (edges.chrome && b.2 < rows_from) || edges.sides || edges.top)
+    {
+        let chrome = edges.chrome && b.2 < rows_from;
+        if (b.1 < -1.0 && (chrome || edges.sides)) || (b.2 < -1.0 && (chrome || edges.top)) {
             out.push(format!(
                 "{what} at {w}x{h}: {:?} starts outside the window at ({}, {})",
                 b.0, b.1, b.2
             ));
         }
-        if b.1 + b.3 > w + 1.0 {
+        if b.1 + b.3 > w + 1.0 && (chrome || edges.sides) {
             out.push(format!(
                 "{what} at {w}x{h}: {:?} runs past the right edge ({} + {})",
                 b.0, b.1, b.3
@@ -112,18 +131,28 @@ struct Ctx<'a> {
     w: f32,
     h: f32,
     rows_from: f32,
+    scroll: Scroll,
     tally: Tally,
     failures: Vec<String>,
 }
 
 impl Ctx<'_> {
+    fn always(&self) -> Edges {
+        Edges {
+            chrome: false,
+            sides: !matches!(self.scroll, Scroll::Rows(_)),
+            top: self.scroll == Scroll::Never,
+        }
+    }
+
     fn sample(&mut self, app: &mut App, state: &str, moving: bool) {
         let last = *FRAMES.last().unwrap();
         for i in 0..=last {
             let boxes = frame(app, self.st, self.w, self.h);
             if FRAMES.contains(&i) && !moving {
                 let what = format!("{} {state} frame {i}", self.name);
-                let found = verify(&what, boxes, self.w, self.h, self.rows_from, false);
+                let edges = self.always();
+                let found = verify(&what, boxes, self.w, self.h, self.rows_from, edges);
                 self.failures.extend(found);
                 self.tally.samples += 1;
             }
@@ -133,13 +162,18 @@ impl Ctx<'_> {
             frame(app, self.st, self.w, self.h);
         }
         let boxes = frame(app, self.st, self.w, self.h);
+        let at_rest = state == "rest" || state.starts_with("hover") || state.starts_with("press");
+        let edges = Edges {
+            chrome: at_rest,
+            ..self.always()
+        };
         let found = verify(
             &format!("{} {state} settled", self.name),
             boxes,
             self.w,
             self.h,
             self.rows_from,
-            state == "rest" || state.starts_with("hover") || state.starts_with("press"),
+            edges,
         );
         self.failures.extend(found);
         self.tally.samples += 1;
@@ -158,6 +192,7 @@ fn check_states(
     w: f32,
     h: f32,
     rows_from: f32,
+    scroll: Scroll,
 ) -> (Tally, Vec<String>) {
     app.settle(0.5);
     for _ in 0..3 {
@@ -170,6 +205,7 @@ fn check_states(
         w,
         h,
         rows_from,
+        scroll,
         tally: Tally {
             cells: cells.len(),
             ..Tally::default()
@@ -388,11 +424,65 @@ fn channels() -> App {
             ),
             number: Some(i.to_string()),
             guide: Vec::new(),
+            tuned_to: Some("10847 MHz H 23000".into()),
+            radio: false,
         })
         .collect();
     let mut app = App::new();
     app.wait_loaded();
     app.open_channels_with(entries, 1_700_000_000);
+    app
+}
+
+fn live() -> App {
+    use tv_app::data::LiveEntry;
+    use tv_core::media::{MediaId, MediaItem, MediaKind, Programme};
+    let now = tv_app::view_details::now_secs();
+    let entries = (0..40)
+        .map(|i| {
+            let id = MediaId::new("sat", i.to_string());
+            let mut item = MediaItem::new(
+                id.clone(),
+                MediaKind::Channel,
+                format!("BBC One Wales {i} HD"),
+            );
+            item.favourite = i % 7 == 0;
+            if i % 5 == 3 {
+                item.overview = Some("Encrypted, needs a card".into());
+            }
+            let guide = if i % 9 == 8 {
+                Vec::new()
+            } else {
+                let mut start = now - 3600 - (i as i64 % 4) * 600;
+                (0..12)
+                    .map(|k| {
+                        let len = 900 + (k as i64 * 37 + i as i64 * 11) % 5 * 900;
+                        let mut p = Programme::new(
+                            id.clone(),
+                            format!("Programme {i} {k}"),
+                            start,
+                            start + len,
+                        );
+                        start += len;
+                        p.description = "A long description of what is on, written to fill the detail strip with more than one line of text so the layout is checked.".into();
+                        p.genre = "Drama".into();
+                        p.rating = "12+".into();
+                        p
+                    })
+                    .collect()
+            };
+            LiveEntry {
+                item,
+                number: Some((100 + i).to_string()),
+                guide,
+                tuned_to: Some("10847 MHz H 23000".into()),
+                radio: i % 11 == 10,
+            }
+        })
+        .collect();
+    let mut app = App::new();
+    app.wait_loaded();
+    app.open_channels_with(entries, now);
     app
 }
 
@@ -462,30 +552,35 @@ fn scan() -> App {
 }
 
 fn entries() -> Vec<Entry> {
-    let e = |name, clipped, build| Entry {
+    let e = |name, clipped, scroll, build| Entry {
         name,
         clipped,
+        scroll,
         focusable: name != "scan",
         phone_ready: name != "home",
         build,
     };
+    let rows = Scroll::Rows("rows slide sideways to keep the focused card in view");
+    let list = Scroll::Vertical("the list scrolls vertically to keep focus in view");
+    let grid = Scroll::Vertical("the poster grid scrolls vertically to keep focus in view");
     vec![
-        e("home", true, home),
-        e("movies", true, movies),
-        e("shows", true, shows),
-        e("library", true, library),
-        e("search", true, search),
-        e("settings", false, settings),
-        e("details", true, details),
-        e("sources", false, sources),
-        e("setup", false, setup),
-        e("search_satellite", true, search_satellite),
-        e("settings_subtitles", false, settings_subtitles),
-        e("settings_updates", false, settings_updates),
-        e("network", false, network),
-        e("channels", false, channels),
-        e("tuner", false, tuner),
-        e("scan", false, scan),
+        e("home", true, rows, home),
+        e("movies", true, grid, movies),
+        e("shows", true, grid, shows),
+        e("library", true, grid, library),
+        e("search", true, grid, search),
+        e("settings", false, list, settings),
+        e("details", true, rows, details),
+        e("sources", false, Scroll::Never, sources),
+        e("setup", false, Scroll::Never, setup),
+        e("search_satellite", true, grid, search_satellite),
+        e("settings_subtitles", false, list, settings_subtitles),
+        e("settings_updates", false, list, settings_updates),
+        e("network", false, Scroll::Never, network),
+        e("channels", false, list, channels),
+        e("live", false, list, live),
+        e("tuner", false, Scroll::Never, tuner),
+        e("scan", false, Scroll::Never, scan),
     ]
 }
 
@@ -504,7 +599,7 @@ fn run(names: &[&str]) {
             }
             let mut app = (entry.build)();
             let rows_from = if entry.clipped { h * 0.4 } else { h };
-            let (t, found) = check_states(entry.name, &mut app, &mut st, w, h, rows_from);
+            let (t, found) = check_states(entry.name, &mut app, &mut st, w, h, rows_from, entry.scroll);
             failures.extend(found);
             screen_samples += t.samples;
             screen_cells += t.cells;
@@ -553,7 +648,7 @@ fn pushed_screens_keep_text_apart_in_every_state() {
 
 #[test]
 fn live_and_tuner_screens_keep_text_apart_in_every_state() {
-    run(&["channels", "tuner", "scan"]);
+    run(&["channels", "live", "tuner", "scan"]);
 }
 
 fn write_still(st: &mut Stage, app: &mut App, w: f32, h: f32, name: &str) {

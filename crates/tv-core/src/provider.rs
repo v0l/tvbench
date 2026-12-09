@@ -298,4 +298,30 @@ pub trait Progress: Send + Sync {
 pub trait Live: Send + Sync {
     async fn channels(&self, ctx: &Ctx) -> ProviderResult<Vec<Channel>>;
     async fn guide(&self, ctx: &Ctx, channel: &MediaId) -> ProviderResult<Vec<Programme>>;
+
+    async fn guides(
+        &self,
+        ctx: &Ctx,
+        channels: &[MediaId],
+    ) -> ProviderResult<Vec<(MediaId, Vec<Programme>)>> {
+        let mut out = Vec::with_capacity(channels.len());
+        for c in channels {
+            ctx.cancel.check()?;
+            out.push((c.clone(), self.guide(ctx, c).await.unwrap_or_default()));
+        }
+        Ok(out)
+    }
+
+    async fn refresh_guide(&self, _ctx: &Ctx, _first: &[MediaId]) -> ProviderResult<String> {
+        Err(ProviderError::Unsupported)
+    }
+
+    async fn set_channel_favourite(
+        &self,
+        _ctx: &Ctx,
+        _id: &MediaId,
+        _favourite: bool,
+    ) -> ProviderResult<()> {
+        Err(ProviderError::Unsupported)
+    }
 }

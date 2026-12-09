@@ -189,7 +189,7 @@ mod socket {
             service: remote.service.clone(),
             url: remote.url(),
         });
-        a.open_tab(5);
+        a.open_tab(tv_app::nav::Destination::Settings.index());
         a.go_to_settings_row(tv_app::view_settings::Pref::Remote);
         let code = shown_code(&mut a, &mut st);
         assert_eq!(code, remote.service.code());

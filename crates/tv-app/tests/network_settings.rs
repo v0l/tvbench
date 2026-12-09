@@ -337,7 +337,7 @@ fn back_from_the_status_page_closes_the_screen() {
 #[test]
 fn network_is_a_row_in_settings_and_opens_the_screen() {
     let mut a = App::new();
-    a.open_tab(5);
+    a.open_tab(tv_app::nav::Destination::Settings.index());
     a.go_to_settings_row(tv_app::view_settings::Pref::Network);
     a.press(Key::Select);
     assert!(a.network().is_some());

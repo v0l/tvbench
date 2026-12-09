@@ -12,10 +12,12 @@ Each file answers one question and describes what is true now. History is in git
 | [hdr.md](hdr.md) | see how HDR10 and HLG are read and tone mapped, and what is not verified |
 | [dolby-vision.md](dolby-vision.md) | see which Dolby Vision profiles play through which path, and what real Dolby Vision output would need |
 | [providers.md](providers.md) | add a media source, in Rust or as a separate process |
+| [live-tv.md](live-tv.md) | see the Live screen, its keys, the EPG model and how the guide is read without stealing the tuner |
 | [apps.md](apps.md) | add an entry to the apps row |
 | [image.md](image.md) | build, flash and check the Pi 5 image |
 | [display.md](display.md) | see how a frame reaches the TV on split render and display GPUs, and the measured cost |
 | [debian-os.md](debian-os.md) | build the Raspberry Pi OS based image, the packages and the apt repository, and read the parity list |
+| [webos.md](webos.md) | see what an LG webOS TV lets a native app do and how tvbench would be packaged for it |
 | [updates.md](updates.md) | understand A/B slots, signing and rollback, and install a bundle |
 | [boot.md](boot.md) | see what runs at boot, measure it, and read the crash evidence |
 | [remote.md](remote.md) | use or secure the phone remote |
@@ -27,6 +29,7 @@ Each file answers one question and describes what is true now. History is in git
 | [perf.md](perf.md) | measure the Pi 5 frame times per quality level and read the table |
 | [playback-fixtures.md](playback-fixtures.md) | get the test films, cut them and run the playback conformance suite |
 | [decode.md](decode.md) | see the Pi decode path, the converter thread measurements and the 4K ceiling |
+| [video.md](video.md) | see how interlaced video is detected and deinterlaced on the GPU |
 | [testing.md](testing.md) | run the tests, write a layout test, make screenshots |
 | [development.md](development.md) | get started on the code |
 | [glass-bench.md](glass-bench.md) | see where the glass_bench UI crates live, how to bump them, its Theme and features |

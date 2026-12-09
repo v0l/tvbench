@@ -45,7 +45,7 @@ fn settings_frame(high: bool) -> (Vec<u8>, usize) {
     a.env.settings.quality = Some(Quality::High);
     a.env.settings.high_contrast = high;
     a.press(Key::Up);
-    for _ in 0..4 {
+    for _ in 0..5 {
         a.press(Key::Right);
     }
     a.press(Key::Select);
@@ -90,7 +90,7 @@ fn high_contrast_setting_is_in_settings_and_toggles() {
     let mut a = App::new();
     a.wait_loaded();
     a.press(Key::Up);
-    for _ in 0..4 {
+    for _ in 0..5 {
         a.press(Key::Right);
     }
     a.press(Key::Select);

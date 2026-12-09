@@ -10,6 +10,7 @@ pub struct Track {
     pub default: bool,
     pub forced: bool,
     pub sdh: bool,
+    pub description: bool,
     pub unavailable: Option<String>,
     pub sample_rate: Option<u32>,
     pub bitrate: Option<u32>,
@@ -32,6 +33,16 @@ pub struct PipelineReading {
     pub average_bitrate: Option<u64>,
     pub sink_caps: Option<String>,
     pub sink_max_channels: Option<u32>,
+    pub facts: Option<tv_core::scan::StreamFacts>,
+    pub scan: Option<tv_core::scan::Interlace>,
+    pub deinterlaced: Option<DeinterlaceReading>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DeinterlaceReading {
+    pub method: &'static str,
+    pub cost_ms: Option<f32>,
+    pub frame_fps: f32,
 }
 
 pub fn atmos_core_suffix(codec: &str, title: Option<&str>) -> Option<&'static str> {
@@ -54,6 +65,7 @@ impl Track {
             default: false,
             forced: false,
             sdh: false,
+            description: false,
             unavailable: None,
             sample_rate: None,
             bitrate: None,
@@ -140,6 +152,7 @@ pub trait Player {
     fn prefer_software(&mut self, _on: bool) -> bool {
         false
     }
+    fn set_deinterlace(&mut self, _settings: tv_core::deinterlace::Settings) {}
     fn counters(&self) -> PlayerCounters {
         PlayerCounters::default()
     }
@@ -226,6 +239,9 @@ impl Player for SharedFake {
     }
     fn prefer_software(&mut self, on: bool) -> bool {
         self.0.lock().unwrap().prefer_software(on)
+    }
+    fn set_deinterlace(&mut self, settings: tv_core::deinterlace::Settings) {
+        self.0.lock().unwrap().set_deinterlace(settings)
     }
     fn embedded_subtitle(&self, position_secs: f64) -> Option<String> {
         self.0.lock().unwrap().embedded_subtitle(position_secs)
@@ -314,6 +330,9 @@ impl Player for FakePlayer {
             self.actions.push("prefer_software true".into());
         }
         true
+    }
+    fn set_deinterlace(&mut self, settings: tv_core::deinterlace::Settings) {
+        self.actions.push(format!("deinterlace {settings:?}"));
     }
     fn embedded_subtitle(&self, position_secs: f64) -> Option<String> {
         self.subtitle_cues

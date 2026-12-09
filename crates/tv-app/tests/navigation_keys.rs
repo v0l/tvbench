@@ -457,6 +457,7 @@ fn up_scenarios(d: Destination) -> &'static str {
         Destination::Movies => "filters and grid",
         Destination::Shows => "filters and grid",
         Destination::Library => "filters and grid",
+        Destination::Live => "chips, guide grid and channel list",
         Destination::Settings => "every settings row",
     }
 }

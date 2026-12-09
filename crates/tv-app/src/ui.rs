@@ -11,7 +11,9 @@ use crate::stage::{Stage, poster_seed};
 
 pub const INK: Color = Color::new(0.043, 0.063, 0.086, 1.0);
 pub const PAPER: Color = Color::new(0.953, 0.933, 0.902, 1.0);
-pub const TABS: [&str; 6] = ["Search", "Home", "Movies", "Shows", "Library", "Settings"];
+pub const TABS: [&str; 7] = [
+    "Search", "Home", "Movies", "Shows", "Library", "Live", "Settings",
+];
 
 thread_local! {
     static HIGH_CONTRAST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -173,8 +175,8 @@ pub fn nav(
     focus_row: Option<usize>,
     selected: usize,
 ) -> Vec<Rect> {
-    glass(p, Rect::new(96.0, 44.0, 1180.0, 88.0), 44.0, 0.15);
-    tab_bar(st, p, anim, focus_row, 110.0, 48.0, selected)
+    glass(p, Rect::new(96.0, 44.0, 1214.0, 88.0), 44.0, 0.15);
+    tab_bar(st, p, anim, focus_row, 100.0, 48.0, selected)
 }
 
 pub fn drift_for(t: f32, reduced: bool) -> (f32, f32) {
@@ -256,8 +258,8 @@ pub fn clock(p: &mut Painter, text: &str, lay: &Layout) {
 pub fn clock_at(p: &mut Painter, text: &str, x_right: f32, y: f32) {
     let s = TextStyle::new(30.0, 500, crate::ui::txt(0.75))
         .align(TextAlign::Right)
-        .width(200.0);
-    p.text(x_right - 200.0, y, text, s);
+        .width(100.0);
+    p.text(x_right - 100.0, y, text, s);
 }
 
 pub fn wall_clock_text() -> String {
@@ -418,12 +420,12 @@ mod tests {
     use super::*;
 
     fn prog(title: &str, start: i64, end: i64) -> Programme {
-        Programme {
-            channel: tv_core::media::MediaId::new("demo", "channel-1"),
-            title: title.to_string(),
-            start_secs: start,
-            end_secs: end,
-        }
+        Programme::new(
+            tv_core::media::MediaId::new("demo", "channel-1"),
+            title,
+            start,
+            end,
+        )
     }
 
     #[test]

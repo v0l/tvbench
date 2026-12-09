@@ -44,7 +44,7 @@ impl Rig {
         let mut a = App::stress();
         a.wait_loaded();
         a.env.os_updates = self.updates();
-        a.open_tab(5);
+        a.open_tab(tv_app::nav::Destination::Settings.index());
         a.settle(0.4);
         a
     }
@@ -84,7 +84,7 @@ fn press_row(a: &mut App, pref: Pref) {
 fn the_rows_are_absent_when_there_is_no_helper_directory() {
     let mut a = App::stress();
     a.wait_loaded();
-    a.open_tab(5);
+    a.open_tab(tv_app::nav::Destination::Settings.index());
     a.settle(0.3);
     for p in [
         Pref::OsCheck,

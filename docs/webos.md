@@ -1,0 +1,104 @@
+# webOS
+
+How tvbench could run as a native app on an LG webOS TV, from what was read on an LG OLED65C44LA (C4, webOS 11.2.0). Nothing of tvbench has run on a TV. The only things done on the TV were read only shell commands, listed below. Hardware state is in [status.md](status.md).
+
+## Facts read from the TV
+
+Shell: the Homebrew Channel root telnet on port 23. `scripts/webos-facts.sh` repeats the main reads.
+
+| Question | Command | Answer |
+|---|---|---|
+| Kernel | `uname -a` | `6.12.44-352 aarch64`, 4 cores, Cortex-A76 class (`CPU part 0xd0b`) |
+| Userland | `od -An -tx1 -N20 /lib/libc.so.6` | `7f 45 4c 46 01 01 01 03 ... 03 00 28 00`: ELF class 32, machine 0x28 (ARM). Every app and library checked is 32 bit: `/bin/busybox`, `libmali.so`, `libNDL_directmedia.so`, `ld-linux.so.3`, the Netflix binary, and `/proc/PID/exe` of the compositor and audiod |
+| 64 bit loader | `ls -la /lib/ld-linux-aarch64.so.1` | a dangling link to `../lib64/...`; `/usr/lib64` holds 19 files and only a plain 64 bit libc, no GPU or Wayland libraries. A 64 bit app has no graphics stack to link |
+| ABI | `od -An -tx1 -j36 -N4 libmali.so` | `00 02 00 05`: EABI5 with the soft float flag. Rust target `armv7-unknown-linux-gnueabi` |
+| libc | `/lib/libc.so.6` | glibc 2.39. `libstdc++.so.6.0.32` is present |
+| OS | `luna-send ... osInfo/query` | webOS TV 11.2.0, core 11.2.0-3713, firmware 43.22.04, model `OLED65C44LA.DEKQLJP` |
+| Memory | `/proc/meminfo` | MemTotal 2018540 kB, MemAvailable about 300 MB with Netflix, YouTube, Disney+, the browser and live TV resident, CmaTotal 692224 kB, CmaFree 4 MB |
+| Storage | `df -h` | `/var` 966 MB overlay, `/tmp` 986 MB tmpfs, `/media` 6 GB ext4 (`/dev/mmcblk0p59`, 3.9 GB free), root squashfs read only |
+| Compositor | `ps` | `surface-manager --socket=wayland-0` (a Weston 10 style compositor with the `webos-shell-starfish.so` shell). Socket `/tmp/xdg/wayland-0`, mode `srw-rw----` owner root group `composit`. There is no `/run/user` |
+| Wayland globals | `XDG_RUNTIME_DIR=/tmp/xdg WAYLAND_DISPLAY=wayland-0 weston-info` | `wl_compositor` 4, `wl_subcompositor`, `wp_viewporter`, `wp_presentation`, `zwp_linux_dmabuf_v1` 3, `wl_drm` 2, `mali_buffer_sharing` 5, `weston_direct_display_v1`, `wl_shm`, two `wl_output`, `wl_webos_shell` 2, `wl_shell` 1, `wl_webos_input_manager`, `wl_webos_foreign`, `wl_webos_surface_group_compositor`, `wl_starfish_pointer`, `wl_starfish_output`, three `wl_seat` (`default`, `rcu_seat`, `mrcu_seat`). There is no `xdg_wm_base` and no `zxdg_decoration` |
+| Output modes | same | 1920x1080, 3840x2160 and 1280x720, all 60.000 Hz. `/sys/class/graphics/fb0/virtual_size` reads `1920,2160` |
+| GPU | `ls /usr/lib`, `strings libmali.so` | Arm Mali, driver `libmali.so.0.46.0`, `/dev/mali0` is mode 666. Reports OpenGL ES 3.2 and GLSL ES 3.20. `libEGL.so.1.4.0`, `libGLESv2.so.2`, `libgbm.so.1`, `libwayland-egl.so.1`. EGL client extensions `EGL_KHR_platform_wayland`, `EGL_EXT_platform_wayland`, `EGL_KHR_platform_gbm`, `EGL_EXT_platform_base`, plus `EGL_WL_bind_wayland_display` |
+| Vulkan | `ls /usr/share/vulkan/icd.d`, `strings libmali.so` | an ICD file `mali.json` (api 1.3.216) points at `libmali.so`, but the library holds no `vk*` symbol (count 0). There is no `libvulkan.so`. Vulkan is not usable |
+| /dev/dri | `ls -l /dev/dri` | `card0` and `renderD128` are mode 600 root only. `/dev/fb0` is group `composit`. A normal app does not open DRM, it is a Wayland client |
+| Input | `/proc/bus/input/devices` | `LGE RCU`, `LGE M-RCU - Builtin` (js0 to js2), `LGE W-RCU`, `LGE Simple Premium`, `IoT keypad`, all `event*` nodes group `composit`. Apps get them through the three Wayland seats, not the nodes |
+| Audio | `/proc/asound/cards`, `ps` | ALSA cards `lg115x` and `LGSIC`, `audiod` and a system wide `pulseaudio` (user `pulse`, socket `/var/run/pulse/native`). `libasound.so.2` and `libpulse.so.0` are on the TV |
+| Video | `ls /usr/lib` | `libNDL_directmedia.so.1`, `libNDL_media.so.1`, `libNDL_vt.so.1`, `libNDL_esplayer_impl`, `libSDL2-2.0.so.0` (2.0.14, the SDL-webOS fork), `libwayland-webos-client.so.1`, GStreamer 1.24 libraries. The kernel stateful decoder is `/dev/video21` (see hwmedia) |
+| Native apps | `grep '"type"' appinfo.json` | 18 system apps and Netflix are `"type": "native"`; Netflix has `"main": "bin/netflix.bin"` and `"cloudgame_active": true`. YouTube is native with `"main": "cobalt"`, the Home screen is `"type": "flutter"`. The Homebrew Channel is a web app plus a service |
+| Launch of a dev app | `/proc/PID/exe` | `/var/palm/jail/netflix/media/cryptofs/apps/usr/palm/applications/netflix/bin/netflix.bin`, owner uid 5326 group `jailer`: `sam` starts an app inside a jail |
+| Dev apps | `ls /media/developer` | `apps`, `jail_app.conf`, `log`, `temp`, `tmp`. Installed ipks live under `/media/cryptofs/apps/usr/palm/applications/<id>` (16 there today) |
+| Limits | `ulimit -a` | 524288 open files, 8 MB stack, memory not capped per process. The kill policy is in `sam` and `wam` config, not read |
+
+Notes from the table. The hwmedia run log says the same about the userland, so the facts agree: the kernel is 64 bit and the whole userland is 32 bit soft float. The Mali library has the GLES entry points only. The compositor does not offer `xdg_shell`, so a stock `winit` Wayland window cannot be made: `winit` 0.30 needs `xdg_wm_base`.
+
+## Packaging paths
+
+Sources: [webosbrew native app guide](https://www.webosbrew.org/develop/guides/native-app), [workflow](https://www.webosbrew.org/develop/guides/workflow), [environment setup](https://www.webosbrew.org/develop/guides/env-setup), [Wayland notes](https://www.webosbrew.org/develop/guides/wayland), [remote keys](https://www.webosbrew.org/develop/guides/native/remote), [media APIs](https://www.webosbrew.org/develop/guides/native/media), [appinfo.json](https://www.webosbrew.org/develop/guides/appinfo), [template-native-gui-app](https://github.com/webosbrew/template-native-gui-app), [native-toolchain](https://github.com/webosbrew/native-toolchain), [SDL-webOS](https://github.com/webosbrew/SDL-webOS), [SS4S](https://github.com/mariotaku/ss4s), [moonlight-tv](https://github.com/mariotaku/moonlight-tv), [wayland-protocols](https://github.com/webosbrew/wayland-protocols), [ares-cli-rs](https://github.com/webosbrew/ares-cli-rs).
+
+| Path | What it is | Verdict |
+|---|---|---|
+| A. Native ipk | `appinfo.json` with `"type": "native"` and `"main"` the binary, packed by `ares-package`, started by `sam`. The binary links the TV's own `libSDL2`, `libwayland-*`, `libEGL`, `libGLESv2`, `libNDL_directmedia` and bundles the rest | Implement this |
+| B. Web shell plus native service | An HTML app (Chromium) draws the UI, a native `luna` service does the work | Rejected: the home screen would be Chromium, not the wgpu renderer, and video would sit behind the web video element. A second UI is the thing tvbench avoids |
+| C. `libwebos_*` and playerAPIs | Same binary as A, using more TV libraries | Not a separate path: it is a choice inside A. The `libwebos_*` files on this TV are crypto and HAL helpers, not a UI or media API |
+
+Why A. A process only gets a window if `sam` launches it with its app id, the shell registration and `XDG_RUNTIME_DIR=/tmp/xdg` (hwmedia found a telnet launched process crashes in `wl_webos_shell_get_shell_surface`). Only a native ipk gets that. It is also the route moonlight-tv uses, with an SDL window, NDL for video and the TV libraries at run time. The native type draws on its own Wayland surface, so the hardware video plane under it stays reachable (the NDL exported window), which a web app cannot do for our renderer. Keys arrive through the compositor as keyboard and pointer events.
+
+The ipk has `appinfo.json` (`id`, `version`, `vendor`, `type`, `main`, `title`, `icon`, `largeIcon`, `splashBackground`, optional `cloudgame_active` and `noSplashOnLaunch`) and the binary. It installs with `ares-install` or the Homebrew Channel on a rooted TV. A stock TV installs only LG signed apps, so Developer Mode or root stays a user step.
+
+## Chosen design
+
+1. Build target `armv7-unknown-linux-gnueabi`, soft float, glibc 2.39 on the TV. Link with the webosbrew `arm-webos-linux-gnueabi_sdk-buildroot` toolchain so the glibc symbol versions are not newer than the TV. The Debian `gcc-arm-linux-gnueabi` linker works for hwmedia's 462 KB test program, the same is the first try for tvbench.
+2. Window and input: a `webos` backend of `tv-app` that does not use winit. It loads the TV's `libSDL2-2.0.so.0` with `dlopen` (as hwmedia does), creates one fullscreen window, and turns SDL events into the events the app already takes (`tv-core` input). Reasons: no `xdg_shell` on the TV, the webOS shell calls are in the TV's SDL, and the opcode of `wl_webos_shell` requests changes between releases ([Wayland notes](https://www.webosbrew.org/develop/guides/wayland)), which SDL-webOS handles.
+3. Rendering: `wgpu` with only the `gles` feature on this target (no `vulkan`), a surface from the SDL window's `wl_display` and `wl_surface`, the GLES 3.2 context from the Mali EGL.
+4. Video: first the hwmedia NDL backend with `PresentTarget::Layer` on the exported window of the SDL window (the TV scales and shows the picture under the UI, and the UI keeps a transparent hole). Fallback, needing no app id: the V4L2 stateful decoder into NV12 frames uploaded as textures.
+5. Audio: PCM to PulseAudio or ALSA first. Passthrough comes from the NDL audio path (hwmedia D21, audio presented), not from PCM.
+6. Data: state in `/media/developer/tvbench` (dev apps) or the jail's own data directory, config in a writable folder chosen at start, never a system partition.
+
+## Hard questions
+
+| Question | State | Evidence or the experiment |
+|---|---|---|
+| Does the TV give wgpu a Vulkan surface | no | `libmali` has 0 `vk` symbols, no `libvulkan.so`. wgpu must use GLES |
+| Does the Mali accept wgpu's GLES backend | unknown | The driver reports OpenGL ES 3.2, wgpu needs 3.0 for its shaders. Experiment: `ep1` below |
+| Can a native app open 3840x2160 at 60 Hz | unknown | The compositor lists the 3840x2160 mode at 60.000 Hz, the framebuffer reports `1920,2160`. Experiment: `ep2` |
+| Can the UI draw at 3840x2160 within 2 GB | unknown | MemAvailable is about 300 MB with other apps resident. A 4K RGBA target is 33 MB, double buffered 66 MB. Experiment: `ep2` reads the memory use. The renderer already has a lower render scale |
+| Video on the TV plane | unknown | hwmedia: NDL opens inside an app, `NDL_DirectMediaLoad` still segfaults. Experiment: `ep3` |
+| V4L2 into a texture | partly | decode to NV12 verified bit exact on this TV by hwmedia without a window. The upload and copy cost at 4K is unmeasured |
+| Audio passthrough | unknown | not tested. NDL takes PCM and Opus on webOS 5 and up per SS4S, AC3 only on webOS 4. Atmos over eARC through a third party app is not documented. Experiment: `ep4` |
+| Remote keys | partly | webosbrew documents arrows and OK as keyboard keys and the Magic Remote as a pointer, with Back, Exit, Home and colour keys behind an access policy that is off unless the app asks. Three seats exist on this TV (`default`, `rcu_seat`, `mrcu_seat`), so every `wl_seat` must be bound. Not tried by tvbench |
+| Lifecycle | unknown | Not read: the `sam` and `wam` memory policy. Netflix and YouTube are resident now, so the TV keeps several apps. Plan: save state on every screen change to the data directory and relaunch into it |
+
+Experiments, each a small file for the supervisor to approve, run as the installed app and all removable (`ares-install -r`):
+
+1. `ep1`: a native test ipk (`org.tvbench.glprobe`) that dlopens SDL, makes a window, makes a wgpu GLES device, clears the screen blue, and logs adapter info, limits, EGL extensions and frame times for 300 frames.
+2. `ep2`: the same at 1280x720, 1920x1080 and 3840x2160, logs `refresh`, frame time p50 and p99 and `MemAvailable` before and after.
+3. `ep3`: hwmedia `tv_check` as the installed app with `HWMEDIA_TV_STEP` set to `window`, then `video`, with the SDL window and a transparent hole.
+4. `ep4`: hwmedia `tv_check` audio step, then the PulseAudio route, then NDL direct audio with an AC3 sample.
+
+Each needs the TV's Developer Mode or a root `ares-install`, which the TV owner must allow. None was run.
+
+## Checked on the TV and not
+
+| Item | State |
+|---|---|
+| 32 bit soft float userland, glibc 2.39, 4 cores | read |
+| Wayland socket and globals | read |
+| GLES 3.2 string in `libmali`, no Vulkan symbols | read from the library file, no context made |
+| 3840x2160 at 60 Hz offered by the compositor | read |
+| Input device and seat list | read |
+| Audio cards and sound server | read |
+| hwmedia V4L2 decode and NDL probe | from the hwmedia run log, not rerun here |
+| Any tvbench or wgpu code on the TV | not tried |
+| Window, GLES context, frame times, video plane, passthrough, remote keys | not tried |
+
+## Follow up steps
+
+1. Cross build: add target `armv7-unknown-linux-gnueabi`, a `webos` feature that drops `vulkan` and `winit` and enables `wgpu/gles`. Check `webosbrew-toolbox-ipk-verify` against firmware 11. Done when `cargo build --release --target armv7-unknown-linux-gnueabi -p tv-app --features webos` links and `readelf -d` needs only libc, libm, libdl, libpthread, libgcc_s, libstdc++ and the TV's SDL, EGL and GLES libraries. Expect a binary of 15 to 30 MB stripped.
+2. Packager and appinfo: `scripts/webos-ipk.sh` writes `appinfo.json` (`id org.tvbench.app`, `type native`, `main tvbench`, `vendor tvbench`, `version` from the workspace, an 80x80 icon, a 130x130 large icon, a 1920x1080 splash) and runs `ares-package`. The ipk holds the binary, assets and the bundled FFmpeg built for armel. Budget under 80 MB.
+3. Window and input backend: `tv-app` `webos` module on the TV's SDL, one fullscreen window sized from the output (1920x1080 first, 3840x2160 after `ep2`), key map (arrows, Enter, Back with the access policy hint, colour keys), pointer events for the Magic Remote, all three seats. Layout tests stay in process with synthetic events.
+4. Video: the hwmedia NDL presented layer with the SDL exported window; V4L2 NM12 path as the fallback; the transparent hole in the renderer; no picture claim until a person sees it.
+5. Audio: PulseAudio first (one sink at 48 kHz stereo), then the NDL path and AC3 and EAC3 passthrough checks per [audio.md](audio.md). Atmos stays not claimed until heard through eARC.
+6. Install and update: `ares-install` for development, the Homebrew Channel repository manifest (a JSON package file next to the release ipk) for users. An update is a new ipk with a higher `version`. There is no rollback on the TV, the TV firmware is untouched, and removing the app is the way back.
+7. CI: a job that installs the webosbrew SDK archive, builds the ipk and runs `ipk-verify`, uploading the ipk as an artifact. No TV in CI.
+8. Release workflow: a webOS row that attaches `org.tvbench.app_<version>_arm.ipk` and its sha256 to a release. The status row stays not tried until a person ran it on a TV.

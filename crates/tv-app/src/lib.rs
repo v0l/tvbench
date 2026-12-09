@@ -1,4 +1,5 @@
 pub mod app;
+pub mod frame_pump;
 pub mod app_tile;
 pub mod art;
 pub mod audio_control;
@@ -11,6 +12,8 @@ pub mod cec_link;
 pub mod clipboard;
 #[cfg(target_os = "linux")]
 pub mod colour_probe;
+pub mod deinterlace;
+pub mod deinterlace_prefs;
 pub mod config;
 pub mod controls;
 pub mod cursor_policy;
@@ -39,8 +42,9 @@ pub mod images;
 pub mod info_panel;
 pub mod jobs;
 pub mod live;
+pub mod live_paint;
+pub mod view_live;
 pub mod panel;
-pub mod view_channels;
 pub mod view_scan;
 pub mod view_tuner;
 pub mod launch_app;
@@ -49,6 +53,8 @@ pub mod os_updates;
 pub mod layout;
 #[cfg(target_os = "linux")]
 pub mod libseat;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod lumina_deint;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod lumina_player;
 pub mod osk;
@@ -64,6 +70,8 @@ pub mod present;
 pub use glass_bench_render::governor as quality_ladder;
 pub mod remote_boot;
 pub mod scenes;
+#[cfg(target_os = "linux")]
+pub mod scan_probe;
 pub mod screensaver;
 pub mod setup_boot;
 pub mod setup_net;
