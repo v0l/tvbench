@@ -258,6 +258,67 @@ fn real_keyboard_and_cec_sequences_with_syn_and_autorepeat_reach_the_menu() {
 }
 
 #[test]
+fn an_idle_mouse_sending_lone_small_moves_for_a_minute_never_takes_the_menu() {
+    let gaps = [6.3f32, 2.0, 2.0, 17.2, 4.5, 12.8, 3.0, 9.0];
+    for d in Destination::ALL {
+        let mut a = app_on(d);
+        let at = Point { x: 900.0, y: 600.0 };
+        a.input(Event::PointerMoved(at));
+        a.settle(0.3);
+        up_to_menu(&mut a);
+        let (mut t, mut i, mut x) = (0.0f32, 0usize, at.x);
+        while t < 60.0 {
+            let gap = gaps[i % gaps.len()];
+            a.settle(gap);
+            t += gap;
+            i += 1;
+            x += 1.0;
+            a.input(Event::PointerMoved(Point { x, y: at.y }));
+            a.settle(0.05);
+            assert!(a.menu_has_focus(), "{} at {t}s", d.name());
+            key(&mut a, KeyName::Down);
+            assert_eq!(a.region(), Region::Content, "{} down at {t}s", d.name());
+            key(&mut a, KeyName::Up);
+            up_to_menu(&mut a);
+        }
+    }
+}
+
+#[test]
+fn real_mouse_use_still_takes_pointer_mode() {
+    let mut a = app_on(Destination::Home);
+    key(&mut a, KeyName::Down);
+    let at = Point { x: 500.0, y: 500.0 };
+    a.input(Event::PointerMoved(at));
+    for i in 1..=4 {
+        a.input(Event::PointerMoved(Point {
+            x: at.x + i as f32,
+            y: at.y,
+        }));
+    }
+    assert_eq!(a.device(), Device::Pointer);
+    key(&mut a, KeyName::Down);
+    a.input(Event::PointerMoved(Point { x: 520.0, y: 500.0 }));
+    assert_eq!(a.device(), Device::Pointer);
+    key(&mut a, KeyName::Down);
+    a.input(Event::Wheel {
+        dx: 0.0,
+        dy: 1.0,
+        lines: true,
+        mods: Mods::default(),
+    });
+    assert_eq!(a.device(), Device::Pointer);
+    key(&mut a, KeyName::Down);
+    for down in [true, false] {
+        a.input(Event::PointerButton {
+            button: tv_core::input::Button::Left,
+            down,
+        });
+    }
+    assert_eq!(a.device(), Device::Pointer);
+}
+
+#[test]
 fn every_pushed_screen_is_listed_here() {
     for p in PUSHED {
         match p {

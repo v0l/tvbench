@@ -14,6 +14,7 @@ No Raspberry Pi 5 has booted a tvbench image. Every row below that needs one is 
 | Home, Details, Search, Settings, Library screens | works in tests | in process app tests at the eight window sizes, golden render in `glass_bench_render` |
 | Focus, pointer, touch, keyboard, IME | works in tests | `tv-core` input tests and `tv-app/tests/input.rs` |
 | One navigation tree, top menu as a shell region, focus memory, Up from library filters reaches the menu | works in tests | `tv-app/tests/navigation.rs`: table driven over every destination and pushed screen, seeded random keys, menu rect at nine sizes, pointer, remote Up in `tests/remote.rs`; not tried on the box |
+| Arrow keys reach the top menu with an idle mouse attached | unconfirmed on the box | `tv-app/tests/navigation_keys.rs`: every screen and settings row through key, evdev and CEC events, and a replay of the logged idle mouse (a lone 1 px move every 2 to 28 s, seen from the Pi's Logitech G102 over 30 minutes) for a minute of simulated time; not confirmed on the Pi until the arrows are pressed on a build with the fix |
 | Jellyfin browse, search, progress, Quick Connect | works in tests | provider suite against a real Jellyfin container started for the run |
 | Emby, DLNA, radio, local folder providers | works in tests | provider suite against fake servers |
 | Out of process providers | works in tests | provider suite against `tvbench-demo-provider` |

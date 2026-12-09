@@ -15,6 +15,7 @@ const INDICATOR_SECS: f32 = 1.2;
 const HINT_SECS: f32 = 4.0;
 const REHOVER_SECS: f32 = 0.7;
 const NOISE_SLOP_PX: f32 = 6.0;
+const MOTION_BURST_SECS: f32 = REHOVER_SECS;
 
 impl App {
     pub fn input(&mut self, event: Event) {
@@ -413,6 +414,7 @@ impl App {
             Command::Key(k, down) => {
                 if down {
                     self.key_anchor = Some(self.input.pointer());
+                    self.last_motion = None;
                     self.key_down(k);
                 } else {
                     self.key_up(k);
@@ -421,7 +423,12 @@ impl App {
             Command::Back => self.press(Key::Back),
             Command::Hover(p) => {
                 if let Some(a) = self.key_anchor {
-                    if (a.x - p.x).hypot(a.y - p.y) < NOISE_SLOP_PX {
+                    let burst = self
+                        .last_motion
+                        .is_some_and(|t| self.now - t < MOTION_BURST_SECS);
+                    self.last_motion = Some(self.now);
+                    if !burst && (a.x - p.x).hypot(a.y - p.y) < NOISE_SLOP_PX {
+                        self.key_anchor = Some(p);
                         return;
                     }
                     self.key_anchor = None;
@@ -432,7 +439,10 @@ impl App {
                 self.key_anchor = None;
                 self.pointer_press(at, clicks)
             }
-            Command::Drag(p) => self.pointer_drag(p),
+            Command::Drag(p) => {
+                self.key_anchor = None;
+                self.pointer_drag(p)
+            }
             Command::Release { .. } => self.drag_field = false,
             Command::Click { at, clicks } => {
                 self.key_anchor = None;
@@ -442,7 +452,10 @@ impl App {
                 self.hover(at);
                 self.dispatch(KeyEvent::LongSelect);
             }
-            Command::Scroll { at, dx, dy, touch } => self.scroll(at, dx, dy, touch),
+            Command::Scroll { at, dx, dy, touch } => {
+                self.key_anchor = None;
+                self.scroll(at, dx, dy, touch)
+            }
             Command::Tab(forward) => self.navigate(Nav::Tab(forward)),
             Command::Jump(j) => self.navigate(Nav::Jump(j)),
             Command::TypeAhead(c) => {
