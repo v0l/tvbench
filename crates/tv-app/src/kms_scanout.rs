@@ -24,7 +24,13 @@ pub fn padded_stride(width: u32) -> u32 {
     (width * BYTES_PER_PIXEL).div_ceil(COPY_ALIGNMENT) * COPY_ALIGNMENT
 }
 
-pub fn copy_rows(src: &[u8], src_stride: usize, dst: &mut [u8], dst_pitch: usize, row_bytes: usize) {
+pub fn copy_rows(
+    src: &[u8],
+    src_stride: usize,
+    dst: &mut [u8],
+    dst_pitch: usize,
+    row_bytes: usize,
+) {
     let rows = (src.len() / src_stride.max(1)).min(dst.len() / dst_pitch.max(1));
     for row in 0..rows {
         let s = row * src_stride;
@@ -347,10 +353,10 @@ impl DrmIo {
             return Ok(c);
         }
         for enc in info.encoders() {
-            if let Ok(e) = card.get_encoder(*enc) {
-                if let Some(c) = res.filter_crtcs(e.possible_crtcs()).first() {
-                    return Ok(*c);
-                }
+            if let Ok(e) = card.get_encoder(*enc)
+                && let Some(c) = res.filter_crtcs(e.possible_crtcs()).first()
+            {
+                return Ok(*c);
             }
         }
         Err("no crtc for the connector".into())
@@ -383,7 +389,6 @@ impl DrmIo {
         }
         Err("no primary plane for the crtc".into())
     }
-
 }
 
 impl ScanoutIo for DrmIo {
@@ -406,13 +411,22 @@ impl ScanoutIo for DrmIo {
     fn write(&mut self, slot: usize, frame: &[u8], stride: usize) -> Result<(), String> {
         let (w, _) = self.size();
         let slot = &mut self.slots[slot];
-        let buffer = slot.buffer.as_mut().ok_or("slot is a dma-buf, not writable")?;
+        let buffer = slot
+            .buffer
+            .as_mut()
+            .ok_or("slot is a dma-buf, not writable")?;
         let pitch = drm::buffer::Buffer::pitch(buffer) as usize;
         let mut map = self
             .card
             .map_dumb_buffer(buffer)
             .map_err(|e| format!("map dumb buffer: {e}"))?;
-        copy_rows(frame, stride, &mut map, pitch, (w * BYTES_PER_PIXEL) as usize);
+        copy_rows(
+            frame,
+            stride,
+            &mut map,
+            pitch,
+            (w * BYTES_PER_PIXEL) as usize,
+        );
         Ok(())
     }
 
@@ -563,10 +577,9 @@ impl ScanoutTarget {
         }
         let mut first = None;
         for image in &images {
-            let slot = self.scanout.import_dmabuf(
-                std::os::fd::AsFd::as_fd(&image.fd),
-                image.pitch,
-            )?;
+            let slot = self
+                .scanout
+                .import_dmabuf(std::os::fd::AsFd::as_fd(&image.fd), image.pitch)?;
             first.get_or_insert(slot);
         }
         self.scanout.use_imported_buffers(first.unwrap_or(0));
@@ -697,9 +710,7 @@ impl FrameTarget for ScanoutTarget {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         }));
-        if self.zero_copy_allowed
-            && self.images.is_empty()
-            && plan.format == crate::dmabuf::FORMAT
+        if self.zero_copy_allowed && self.images.is_empty() && plan.format == crate::dmabuf::FORMAT
         {
             match self.try_zero_copy(size) {
                 Ok(()) => {
@@ -746,7 +757,7 @@ impl FrameTarget for ScanoutTarget {
 impl ScanoutTarget {
     fn note_frame(&mut self) {
         self.frames += 1;
-        if self.frames % 300 == 0 {
+        if self.frames.is_multiple_of(300) {
             let s = self.scanout.stats;
             log::info!(
                 "scanout {}: {} flips, mean interval {:.1} ms, last {:.1} ms, copy {:.1} ms, flip wait {:.1} ms",
@@ -783,8 +794,16 @@ mod tests {
         let mut dst = vec![0u8; pitch * 3];
         copy_rows(&src, stride, &mut dst, pitch, 400);
         for row in 0..3 {
-            assert!(dst[row * pitch..row * pitch + 400].iter().all(|b| *b == row as u8 + 1));
-            assert!(dst[row * pitch + 400..(row + 1) * pitch].iter().all(|b| *b == 0));
+            assert!(
+                dst[row * pitch..row * pitch + 400]
+                    .iter()
+                    .all(|b| *b == row as u8 + 1)
+            );
+            assert!(
+                dst[row * pitch + 400..(row + 1) * pitch]
+                    .iter()
+                    .all(|b| *b == 0)
+            );
         }
     }
 
@@ -825,11 +844,7 @@ mod tests {
             self.log.push(format!("commit {slot} modeset={modeset}"));
             Ok(())
         }
-        fn import_dmabuf(
-            &mut self,
-            _fd: BorrowedFd<'_>,
-            _pitch: u32,
-        ) -> Result<usize, String> {
+        fn import_dmabuf(&mut self, _fd: BorrowedFd<'_>, _pitch: u32) -> Result<usize, String> {
             self.log.push("import".into());
             Ok(2)
         }
@@ -895,8 +910,17 @@ mod tests {
         for n in 1..=4u8 {
             s.present(&[n], 1).unwrap();
         }
-        let writes: Vec<_> = s.io().log.iter().filter(|l| l.starts_with("write")).cloned().collect();
-        assert_eq!(writes, vec!["write 1 1", "write 0 2", "write 1 3", "write 0 4"]);
+        let writes: Vec<_> = s
+            .io()
+            .log
+            .iter()
+            .filter(|l| l.starts_with("write"))
+            .cloned()
+            .collect();
+        assert_eq!(
+            writes,
+            vec!["write 1 1", "write 0 2", "write 1 3", "write 0 4"]
+        );
         let commits: Vec<_> = s
             .io()
             .log

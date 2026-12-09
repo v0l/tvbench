@@ -58,7 +58,12 @@ pub fn scan(sysfs: &Path) -> Vec<CardFacts> {
             }
         })
         .collect();
-    cards.sort_by_key(|c| c.name.trim_start_matches("card").parse::<u32>().unwrap_or(u32::MAX));
+    cards.sort_by_key(|c| {
+        c.name
+            .trim_start_matches("card")
+            .parse::<u32>()
+            .unwrap_or(u32::MAX)
+    });
     cards
 }
 

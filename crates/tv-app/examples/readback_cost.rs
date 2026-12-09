@@ -45,7 +45,12 @@ mod imp {
             let mut kind = 0;
             let mut blob = 0;
             for (id, value) in props.iter() {
-                let name = card.get_property(*id).unwrap().name().to_string_lossy().into_owned();
+                let name = card
+                    .get_property(*id)
+                    .unwrap()
+                    .name()
+                    .to_string_lossy()
+                    .into_owned();
                 if name == "type" {
                     kind = *value;
                 }
@@ -240,7 +245,14 @@ mod imp {
         let n = (frames - 10) as f32;
         println!(
             "{w}x{h} {frames} frames: render and gpu wait {:.2} ms (worst {:.2}), copy to buffer and map {:.2} (worst {:.2}), memcpy to dumb {:.2} (worst {:.2}), total {:.2} (worst {:.2})",
-            sums[0] / n, worst[0], sums[1] / n, worst[1], sums[2] / n, worst[2], sums[3] / n, worst[3]
+            sums[0] / n,
+            worst[0],
+            sums[1] / n,
+            worst[1],
+            sums[2] / n,
+            worst[2],
+            sums[3] / n,
+            worst[3]
         );
     }
 }

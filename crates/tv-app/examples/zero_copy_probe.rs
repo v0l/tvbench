@@ -103,7 +103,10 @@ mod imp {
                 .expect("AddFB2 on card1");
             fbs.push(fb);
         }
-        println!("imported on {path} with PRIME and AddFB2: {} framebuffers", fbs.len());
+        println!(
+            "imported on {path} with PRIME and AddFB2: {} framebuffers",
+            fbs.len()
+        );
 
         app.step(1.0 / 60.0);
         let image = &images[0];
@@ -159,7 +162,9 @@ mod imp {
         let dma = read_dmabuf(image).expect("read dma-buf");
         let row = (w * 4) as usize;
         let rendered_hash = hash((0..h as usize).flat_map(|r| {
-            rendered[r * stride as usize..r * stride as usize + row].iter().copied()
+            rendered[r * stride as usize..r * stride as usize + row]
+                .iter()
+                .copied()
         }));
         let dma_pitch = image.pitch as usize;
         let dma_hash = hash(

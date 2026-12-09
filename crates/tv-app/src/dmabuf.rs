@@ -45,9 +45,11 @@ pub fn open_gpu(instance: wgpu::Instance) -> Result<(Gpu, bool), String> {
         }
         .map_err(|e| format!("device extensions: {e}"))?;
         let has = |name: &std::ffi::CStr| {
-            supported
-                .iter()
-                .any(|p| p.extension_name_as_c_str().map(|n| n == name).unwrap_or(false))
+            supported.iter().any(|p| {
+                p.extension_name_as_c_str()
+                    .map(|n| n == name)
+                    .unwrap_or(false)
+            })
         };
         if !wanted_extensions().iter().all(|e| has(e)) {
             return Err("the Vulkan device lacks the dma-buf export extensions".into());
@@ -200,12 +202,7 @@ pub fn export_image(gpu: &Arc<Gpu>, width: u32, height: u32) -> Result<DmaBufIma
                 wgpu::hal::vulkan::TextureMemory::External,
             )
         };
-        (
-            hal_texture,
-            fd,
-            layout.row_pitch as u32,
-            requirements.size,
-        )
+        (hal_texture, fd, layout.row_pitch as u32, requirements.size)
     };
     let texture = unsafe {
         gpu.device.create_texture_from_hal::<Vulkan>(
