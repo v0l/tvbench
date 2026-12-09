@@ -445,7 +445,7 @@ impl LibraryView {
                 CARD.0,
                 CARD.1,
             );
-            if rect.bottom() < 240.0 || rect.y > lay.h + 20.0 || self.hide == Some(i) {
+            if rect.bottom() + 100.0 < 250.0 || rect.y > lay.h + 20.0 || self.hide == Some(i) {
                 continue;
             }
             let delay = motion_delay(r, c);

@@ -92,3 +92,59 @@ fn a_channel_cell_partly_clipped_keeps_its_text() {
         assert!(has(&p, "7"), "offset {dy}: missing number");
     }
 }
+
+fn render(st: &mut tv_app::stage::Stage, p: &Painter) -> Vec<u8> {
+    st.begin_frame(1.0 / 60.0);
+    st.r.render(p).unwrap();
+    st.r.read_rgba().unwrap().2
+}
+
+#[test]
+fn a_partly_clipped_row_never_paints_outside_the_list_area() {
+    use std::sync::Arc;
+    let gpu = Arc::new(glass_bench_render::Gpu::headless().unwrap());
+    let mut st = tv_app::stage::Stage::with_gpu(gpu).unwrap();
+    let c = channel();
+    let a = area();
+    let blank = render(&mut st, &Painter::new(1280.0, 720.0));
+    for dy in [-60.0, -30.0, -1.0, 330.0, 380.0] {
+        let rect = Rect::new(a.x, a.y + dy, a.w, 110.0);
+        let mut p = Painter::new(1280.0, 720.0);
+        p.push_clip(a);
+        lp::paint_list_row(
+            &mut p,
+            rect,
+            a,
+            &ListRowLook {
+                channel: &c,
+                now: 100,
+                focused: true,
+                focus_visible: true,
+            },
+        );
+        p.pop_clip();
+        let img = render(&mut st, &p);
+        let mut inside = 0;
+        for y in 0..720usize {
+            for x in 0..1280usize {
+                let i = (y * 1280 + x) * 4;
+                let in_area = (x as f32) >= a.x
+                    && (x as f32) < a.right()
+                    && (y as f32) >= a.y
+                    && (y as f32) < a.bottom();
+                if in_area {
+                    if img[i..i + 4] != blank[i..i + 4] {
+                        inside += 1;
+                    }
+                } else {
+                    assert_eq!(
+                        img[i..i + 4],
+                        blank[i..i + 4],
+                        "offset {dy}: pixel ({x}, {y}) outside the list area was painted"
+                    );
+                }
+            }
+        }
+        assert!(inside > 0, "offset {dy}: nothing painted inside the area");
+    }
+}
