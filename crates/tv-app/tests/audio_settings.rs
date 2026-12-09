@@ -305,10 +305,8 @@ fn the_audio_rows_fit_at_every_size_and_stills_are_written() {
                 failures.push(format!("{w}x{h}: row Audio output not drawn when focused"));
             }
             if row == Row::Receiver {
-                for label in ["Receiver"] {
-                    if !boxes.iter().any(|b| b.0 == label) {
-                        failures.push(format!("{w}x{h}: row {label} not drawn"));
-                    }
+                if !boxes.iter().any(|b| b.0 == "Receiver") {
+                    failures.push(format!("{w}x{h}: row Receiver not drawn"));
                 }
                 if !boxes.iter().any(|b| b.0.starts_with("Receiver accepts")) {
                     failures.push(format!("{w}x{h}: receiver line not drawn"));
