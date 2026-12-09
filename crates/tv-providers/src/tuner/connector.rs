@@ -187,7 +187,16 @@ pub fn run_scan_limited(
     } else {
         Scan::resume(plan_key, &book.progress, book.services.clone())
     }
-    .unwrap_or_else(|| Scan::new(plan_key, table).truncated(cut));
+    .unwrap_or_else(|| {
+        let empty: HashSet<u32> = book
+            .progress
+            .done
+            .iter()
+            .filter(|d| d.1 == "no signal")
+            .map(|d| d.0)
+            .collect();
+        Scan::ordered(plan_key, table, &empty).truncated(cut)
+    });
     let ctl = control();
     if !ctl.running.load(Ordering::SeqCst) {
         ctl.reset_board(timing.lock_wait);
