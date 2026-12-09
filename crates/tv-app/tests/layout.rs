@@ -413,12 +413,10 @@ fn a_focused_search_result_keeps_its_title_clear_of_the_provider_line() {
             &mut app,
             &[Key::Down, Key::Down, Key::Down, Key::Down, Key::Down, Key::Right, Key::Right, Key::Right],
         );
-        eprintln!("focused {:?}", app.focused());
         for step in 0..12 {
             let boxes = visible(frame(&mut app, &mut st, w, h), w, h);
             assert!(boxes.iter().any(|b| b.0 == "Satellite"), "{w}x{h} no provider line");
             no_overlaps(&format!("focused result frame {step}"), &boxes, w, h);
-            if step == 11 { for b in boxes.iter().filter(|b| b.0.starts_with("BBC One Wales") || b.0 == "Satellite") { eprintln!("{w}x{h} {b:?}"); } }
         }
     }
 }
