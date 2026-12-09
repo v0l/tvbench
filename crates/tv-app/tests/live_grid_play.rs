@@ -161,11 +161,11 @@ fn a_channel_without_events_says_no_guide_yet_loading_instead_of_a_blank_row() {
     let mut chans = channels(3);
     chans[1].events.clear();
     chans[1].guide_loaded = false;
+    let c = chans[1].clone();
     let mut a = App::new();
     a.wait_loaded();
     a.open_live_with_model(EpgModel::new(chans, now(), 3 * 3600));
     a.settle(0.3);
-    let c = a.live_view().unwrap().model.channel(1).unwrap().clone();
     assert_eq!(
         tv_app::live_paint::missing_guide_text(&c, true),
         tv_app::view_live::NO_GUIDE_YET
