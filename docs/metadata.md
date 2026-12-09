@@ -47,7 +47,7 @@ Local data always wins. A field the source already has (a sidecar plot, an embed
 
 The score is the edit distance similarity of the normalised titles, from 0 to 100, minus a year penalty: 0 for the same year, 4 for one year apart, 35 for more, 8 when either year is unknown. The shared fuzzy matcher in `text_match.rs` must also accept the pair, which stops unrelated titles scoring on length alone.
 
-The default of 85 was measured on the table in `enricher_tests.rs`. The right pairs (The Matrix, Amelie against Amélie, a year off by one, Spider Man against Spider-Man) all score at or above it. The wrong pairs that must stay unmatched (a different film with a shared word, the same title a generation apart, a prefix of a longer title) all score below it. 85 sits in that gap, and `the_default_threshold_sits_between_the_right_and_wrong_pairs` fails if either side crosses it, so the default is derived from the table and not chosen by feel.
+The default of 85 was measured on the table in `enricher_tests.rs`. The right pairs (an exact title, an accented against a plain spelling, a year off by one, a hyphen against a space) all score at or above it. The wrong pairs that must stay unmatched (a different film with a shared word, the same title a generation apart, a prefix of a longer title) all score below it. 85 sits in that gap, and `the_default_threshold_sits_between_the_right_and_wrong_pairs` fails if either side crosses it, so the default is derived from the table and not chosen by feel.
 
 ## The cache
 

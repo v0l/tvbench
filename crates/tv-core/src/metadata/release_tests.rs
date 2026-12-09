@@ -40,10 +40,10 @@ const TABLE: &[Case] = &[
     case("Movie (2019) {tmdb-12345}.mkv", "Movie", Some(2019), None, None, None, KindHint::Movie),
     case("Movie (2019) [imdbid-tt1234567].mkv", "Movie", Some(2019), None, None, None, KindHint::Movie),
     case("Some Show (2010) {tvdb-123}/Season 01/Some Show S01E02.mkv", "Some Show", Some(2010), Some(1), Some(2), None, KindHint::Episode),
-    case("The.Daily.Show.2024.03.15.720p.WEB.h264-GRP.mkv", "The Daily Show", None, None, None, None, KindHint::Episode),
+    case("The.Nightly.Hour.2024.03.15.720p.WEB.h264-GRP.mkv", "The Nightly Hour", None, None, None, None, KindHint::Episode),
     case("Lighthouse Row S01E01.mp4", "Lighthouse Row", None, Some(1), Some(1), None, KindHint::Episode),
-    case("Blade.Runner.2049.2017.2160p.UHD.BluRay.x265-GRP.mkv", "Blade Runner 2049", Some(2017), None, None, None, KindHint::Movie),
-    case("2001.A.Space.Odyssey.1968.1080p.BluRay.mkv", "2001 A Space Odyssey", Some(1968), None, None, None, KindHint::Movie),
+    case("Copper.Tide.2.2017.2160p.UHD.BluRay.x265-GRP.mkv", "Copper Tide 2", Some(2017), None, None, None, KindHint::Movie),
+    case("2001.A.Harbour.Voyage.1968.1080p.BluRay.mkv", "2001 A Harbour Voyage", Some(1968), None, None, None, KindHint::Movie),
     case("show.s10e113.mkv", "show", None, Some(10), Some(113), None, KindHint::Episode),
     case("Show Name 1x05 Title.avi", "Show Name", None, Some(1), Some(5), None, KindHint::Episode),
     case("Untitled Home Video.mp4", "Untitled Home Video", None, None, None, None, KindHint::Unknown),
@@ -87,11 +87,11 @@ fn id_hints_are_read() {
 
 #[test]
 fn daily_shows_carry_a_date() {
-    let p = parse_release_name("The.Daily.Show.2024.03.15.720p.WEB.h264-GRP.mkv");
+    let p = parse_release_name("The.Nightly.Hour.2024.03.15.720p.WEB.h264-GRP.mkv");
     assert_eq!(p.date, Some((2024, 3, 15)));
-    let p = parse_release_name("Late Show 2024-03-15.mkv");
+    let p = parse_release_name("Midnight Desk 2024-03-15.mkv");
     assert_eq!(p.date, Some((2024, 3, 15)));
-    assert_eq!(p.title, "Late Show");
+    assert_eq!(p.title, "Midnight Desk");
 }
 
 #[test]
@@ -102,8 +102,8 @@ fn episode_title_is_kept() {
 
 #[test]
 fn a_year_in_the_title_is_not_the_release_year() {
-    let p = parse_release_name("2012.2009.1080p.BluRay.mkv");
-    assert_eq!(p.title, "2012");
+    let p = parse_release_name("1984.2009.1080p.BluRay.mkv");
+    assert_eq!(p.title, "1984");
     assert_eq!(p.year, Some(2009));
 }
 

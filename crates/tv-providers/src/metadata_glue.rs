@@ -46,3 +46,7 @@ pub fn enricher(config: ConfigStore, library: LibraryStore, language: &str) -> E
 }
 
 pub const IMAGE_DEADLINE: Duration = Duration::from_secs(20);
+
+pub fn scrub_for_tests(text: &str, secret: &str) -> String {
+    crate::metadata_http::scrub(text, secret)
+}

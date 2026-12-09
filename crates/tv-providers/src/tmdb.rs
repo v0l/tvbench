@@ -30,13 +30,17 @@ impl Tmdb {
             base: base.trim_end_matches('/').to_string(),
             key: key.trim().to_string(),
             language: language.to_string(),
-            http: Http::new(deadline, 20, 20.0),
+            http: {
+                let h = Http::new(deadline, 20, 20.0);
+                h.hide(key.trim());
+                h
+            },
             images: Mutex::new(None),
         }
     }
 
     fn bearer(&self) -> bool {
-        self.key.len() > 40
+        self.key.len() > 40 || self.key.starts_with("eyJ")
     }
 
     fn url(&self, path: &str, params: &[(&str, String)]) -> String {
@@ -251,7 +255,7 @@ impl MetadataService for Tmdb {
         if v["images"].is_null() {
             return Err(MetadataError::Malformed);
         }
-        let sample = self.search(SearchKind::Movie, "Blade Runner", Some(1982))?;
+        let sample = self.search(SearchKind::Movie, "Copper Tide", Some(1982))?;
         Ok(format!(
             "Key accepted, sample lookup found {} result{}",
             sample.len(),

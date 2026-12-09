@@ -179,7 +179,7 @@ fn a_wrong_match_stays_unmatched() {
         ("Paper Harbour (2017)", "Paper Moon", Some(1973)),
         ("Salt and Signal (2021)", "Signal", Some(2021)),
         ("Lighthouse Row", "Lighthouse", Some(2019)),
-        ("Heat (1995)", "Heat", Some(2013)),
+        ("Ember (1995)", "Ember", Some(2013)),
     ];
     for (name, cand, year) in pairs {
         let r = rig(&[("9", cand, year)]);
@@ -194,11 +194,11 @@ fn a_wrong_match_stays_unmatched() {
 #[test]
 fn right_matches_survive_punctuation_and_case() {
     let pairs = [
-        ("The.Matrix.1999.1080p.BluRay.x264-GRP.mkv", "The Matrix", Some(1999)),
-        ("Spider-Man (2002)", "Spider-Man", Some(2002)),
-        ("WALL-E (2008)", "WALL·E", Some(2008)),
-        ("Amelie (2001)", "Amélie", Some(2001)),
-        ("Blade.Runner.2049.2017.mkv", "Blade Runner 2049", Some(2017)),
+        ("The.Lantern.Maze.1999.1080p.BluRay.x264-GRP.mkv", "The Lantern Maze", Some(1999)),
+        ("Star-Weaver (2002)", "Star-Weaver", Some(2002)),
+        ("TIN-PILOT (2008)", "Tin·Pilot", Some(2008)),
+        ("Celine (2001)", "Céline", Some(2001)),
+        ("Copper.Tide.2.2017.mkv", "Copper Tide 2", Some(2017)),
         ("Evening Orchestra (2023)", "Evening Orchestra", Some(2024)),
     ];
     for (name, cand, year) in pairs {
@@ -213,15 +213,15 @@ fn right_matches_survive_punctuation_and_case() {
 #[test]
 fn the_default_threshold_sits_between_the_right_and_wrong_pairs() {
     let right = [
-        confidence("The Matrix", Some(1999), &cand("The Matrix", Some(1999))),
-        confidence("Amelie", Some(2001), &cand("Amélie", Some(2001))),
+        confidence("The Lantern Maze", Some(1999), &cand("The Lantern Maze", Some(1999))),
+        confidence("Celine", Some(2001), &cand("Céline", Some(2001))),
         confidence("Evening Orchestra", Some(2023), &cand("Evening Orchestra", Some(2024))),
-        confidence("Spider Man", Some(2002), &cand("Spider-Man", Some(2002))),
+        confidence("Star Weaver", Some(2002), &cand("Star-Weaver", Some(2002))),
     ];
     let wrong = [
         confidence("Evening Orchestra", Some(2023), &cand("The Evening Star", Some(1996))),
         confidence("Paper Harbour", Some(2017), &cand("Paper Moon", Some(1973))),
-        confidence("Heat", Some(1995), &cand("Heat", Some(2013))),
+        confidence("Ember", Some(1995), &cand("Ember", Some(2013))),
         confidence("Lighthouse Row", None, &cand("Lighthouse", Some(2019))),
     ];
     let lowest_right = *right.iter().min().unwrap();

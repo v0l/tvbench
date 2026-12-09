@@ -134,9 +134,9 @@ where
 
 const CONFIG: &str = r#"{"images":{"secure_base_url":"https://img.example/t/p/","poster_sizes":["w185","w500"]}}"#;
 const SEARCH_MOVIE: &str = r#"{"page":1,"results":[
-{"id":78,"title":"Blade Runner","release_date":"1982-06-25","overview":"A blade runner must pursue replicants.","poster_path":"/br.jpg"},
-{"id":335984,"title":"Blade Runner 2049","release_date":"2017-10-04","overview":"Thirty years later.","poster_path":"/br49.jpg"}],"total_results":2}"#;
-const MOVIE: &str = r#"{"id":78,"title":"Blade Runner","release_date":"1982-06-25","runtime":117,"overview":"A blade runner must pursue replicants.","vote_average":7.9,"original_language":"en","genres":[{"id":878,"name":"Science Fiction"},{"id":18,"name":"Drama"}],"poster_path":"/br.jpg","backdrop_path":"/brb.jpg","credits":{"cast":[{"name":"Harrison Ford"},{"name":"Rutger Hauer"}]},"release_dates":{"results":[{"iso_3166_1":"US","release_dates":[{"certification":"R"}]}]}}"#;
+{"id":78,"title":"Copper Tide","release_date":"1982-06-25","overview":"A salvage crew outruns the tide.","poster_path":"/br.jpg"},
+{"id":335984,"title":"Copper Tide 2","release_date":"2017-10-04","overview":"Thirty years later.","poster_path":"/br49.jpg"}],"total_results":2}"#;
+const MOVIE: &str = r#"{"id":78,"title":"Copper Tide","release_date":"1982-06-25","runtime":117,"overview":"A salvage crew outruns the tide.","vote_average":7.9,"original_language":"en","genres":[{"id":878,"name":"Science Fiction"},{"id":18,"name":"Drama"}],"poster_path":"/br.jpg","backdrop_path":"/brb.jpg","credits":{"cast":[{"name":"Tomas Reyes"},{"name":"Anke Dorsen"}]},"release_dates":{"results":[{"iso_3166_1":"US","release_dates":[{"certification":"R"}]}]}}"#;
 const TV_EPISODE: &str = r#"{"name":"Pilot","overview":"It begins.","runtime":45,"vote_average":8.1,"still_path":"/s.jpg"}"#;
 
 fn tmdb_handler(r: &Req) -> Reply {
@@ -160,7 +160,7 @@ fn tmdb(f: &Fake) -> Tmdb {
 #[test]
 fn tmdb_search_reads_candidates_and_builds_poster_urls() {
     let f = serve(tmdb_handler);
-    let c = tmdb(&f).search(SearchKind::Movie, "Blade Runner", Some(1982)).unwrap();
+    let c = tmdb(&f).search(SearchKind::Movie, "Copper Tide", Some(1982)).unwrap();
     assert_eq!(c.len(), 2);
     assert_eq!(c[0].id, "78");
     assert_eq!(c[0].year, Some(1982));
@@ -171,10 +171,10 @@ fn tmdb_search_reads_candidates_and_builds_poster_urls() {
 fn tmdb_fetch_reads_details_credits_and_certification() {
     let f = serve(tmdb_handler);
     let m = tmdb(&f).fetch(SearchKind::Movie, "78").unwrap();
-    assert_eq!(m.title, "Blade Runner");
+    assert_eq!(m.title, "Copper Tide");
     assert_eq!(m.runtime_secs, Some(117 * 60));
     assert_eq!(m.genres, vec!["Science Fiction", "Drama"]);
-    assert_eq!(m.cast, vec!["Harrison Ford", "Rutger Hauer"]);
+    assert_eq!(m.cast, vec!["Tomas Reyes", "Anke Dorsen"]);
     assert_eq!(m.content_rating.as_deref(), Some("R"));
     assert_eq!(m.backdrop_url.as_deref(), Some("https://img.example/t/p/w1280/brb.jpg"));
 }
@@ -191,11 +191,11 @@ fn tmdb_episode_reads_the_name_and_still() {
 #[test]
 fn tmdb_request_lines_and_headers_carry_only_title_year_and_key() {
     let f = serve(tmdb_handler);
-    tmdb(&f).search(SearchKind::Movie, "Blade Runner", Some(1982)).unwrap();
+    tmdb(&f).search(SearchKind::Movie, "Copper Tide", Some(1982)).unwrap();
     let lines = f.lines();
     assert_eq!(
         lines[0],
-        "GET /search/movie?language=en-US&query=Blade%20Runner&year=1982&api_key=abc123key HTTP/1.1"
+        "GET /search/movie?language=en-US&query=Copper%20Tide&year=1982&api_key=abc123key HTTP/1.1"
     );
     assert!(lines[1].starts_with("GET /configuration?language=en-US&api_key=abc123key"));
     let ua = f.header(0, "user-agent").unwrap();
@@ -214,7 +214,7 @@ fn a_long_token_goes_in_the_authorization_header_not_the_url() {
     let f = serve(tmdb_handler);
     let token = "eyJhbGciOiJIUzI1NiJ9.".to_string() + &"x".repeat(60);
     let t = Tmdb::with_base(&f.base, &token, "en-US", Duration::from_secs(2));
-    t.search(SearchKind::Movie, "Blade Runner", None).unwrap();
+    t.search(SearchKind::Movie, "Copper Tide", None).unwrap();
     assert!(!f.lines()[0].contains("api_key"));
     assert_eq!(f.header(0, "authorization"), Some(format!("Bearer {token}")));
 }
@@ -283,9 +283,9 @@ fn tmdb_images_download_with_the_app_user_agent() {
 }
 
 const LOGIN: &str = r#"{"status":"success","data":{"token":"tok-1"}}"#;
-const TVDB_SEARCH: &str = r#"{"status":"success","data":[{"tvdb_id":"121361","name":"Game of Thrones","year":"2011","overview":"Houses fight.","image_url":"https://art.example/p.jpg"}]}"#;
-const TVDB_SERIES: &str = r#"{"status":"success","data":{"id":121361,"name":"Game of Thrones","firstAired":"2011-04-17","overview":"Houses fight.","averageRuntime":57,"originalLanguage":"eng","genres":[{"name":"Drama"},{"name":"Fantasy"}],"characters":[{"peopleType":"Actor","personName":"Emilia Clarke"},{"peopleType":"Director","personName":"Someone"}],"artworks":[{"type":2,"image":"https://art.example/poster-low.jpg","score":10},{"type":2,"image":"https://art.example/poster-high.jpg","score":90},{"type":3,"image":"https://art.example/bg.jpg","score":5}]}}"#;
-const TVDB_EPISODES: &str = r#"{"status":"success","data":{"episodes":[{"name":"Winter Is Coming","number":1,"seasonNumber":1,"runtime":62,"overview":"A king arrives.","image":"https://art.example/e1.jpg"},{"name":"The Kingsroad","number":2,"seasonNumber":1}]}}"#;
+const TVDB_SEARCH: &str = r#"{"status":"success","data":[{"tvdb_id":"121361","name":"Crown of Ashes","year":"2011","overview":"Houses fight.","image_url":"https://art.example/p.jpg"}]}"#;
+const TVDB_SERIES: &str = r#"{"status":"success","data":{"id":121361,"name":"Crown of Ashes","firstAired":"2011-04-17","overview":"Houses fight.","averageRuntime":57,"originalLanguage":"eng","genres":[{"name":"Drama"},{"name":"Fantasy"}],"characters":[{"peopleType":"Actor","personName":"Ines Varga"},{"peopleType":"Director","personName":"Someone"}],"artworks":[{"type":2,"image":"https://art.example/poster-low.jpg","score":10},{"type":2,"image":"https://art.example/poster-high.jpg","score":90},{"type":3,"image":"https://art.example/bg.jpg","score":5}]}}"#;
+const TVDB_EPISODES: &str = r#"{"status":"success","data":{"episodes":[{"name":"The First Frost","number":1,"seasonNumber":1,"runtime":62,"overview":"A king arrives.","image":"https://art.example/e1.jpg"},{"name":"The Long Road","number":2,"seasonNumber":1}]}}"#;
 
 fn tvdb_handler(r: &Req) -> Reply {
     if r.line.starts_with("POST /login") {
@@ -309,7 +309,7 @@ fn tvdb(f: &Fake) -> Tvdb {
 fn tvdb_logs_in_once_and_reuses_the_bearer() {
     let f = serve(tvdb_handler);
     let t = tvdb(&f);
-    t.search(SearchKind::Tv, "Game of Thrones", Some(2011)).unwrap();
+    t.search(SearchKind::Tv, "Crown of Ashes", Some(2011)).unwrap();
     t.fetch(SearchKind::Tv, "121361").unwrap();
     let lines = f.lines();
     assert_eq!(lines.iter().filter(|l| l.starts_with("POST /login")).count(), 1);
@@ -317,7 +317,7 @@ fn tvdb_logs_in_once_and_reuses_the_bearer() {
     assert_eq!(f.log.lock().unwrap()[0].body, r#"{"apikey":"project-key"}"#);
     assert_eq!(
         lines[1],
-        "GET /search?query=Game%20of%20Thrones&type=series&year=2011 HTTP/1.1"
+        "GET /search?query=Crown%20of%20Ashes&type=series&year=2011 HTTP/1.1"
     );
 }
 
@@ -335,7 +335,7 @@ fn tvdb_reads_series_extended_with_best_scored_artwork() {
     let m = tvdb(&f).fetch(SearchKind::Tv, "121361").unwrap();
     assert_eq!(m.year, Some(2011));
     assert_eq!(m.runtime_secs, Some(57 * 60));
-    assert_eq!(m.cast, vec!["Emilia Clarke"]);
+    assert_eq!(m.cast, vec!["Ines Varga"]);
     assert_eq!(m.poster_url.as_deref(), Some("https://art.example/poster-high.jpg"));
     assert_eq!(m.backdrop_url.as_deref(), Some("https://art.example/bg.jpg"));
 }
@@ -344,7 +344,7 @@ fn tvdb_reads_series_extended_with_best_scored_artwork() {
 fn tvdb_episode_uses_the_season_type_in_the_path() {
     let f = serve(tvdb_handler);
     let e = tvdb(&f).episode("121361", 1, 1).unwrap();
-    assert_eq!(e.title.as_deref(), Some("Winter Is Coming"));
+    assert_eq!(e.title.as_deref(), Some("The First Frost"));
     assert!(f.lines().iter().any(|l| l.starts_with("GET /series/121361/episodes/default?season=1&episodeNumber=1")));
 
     let f = serve(tvdb_handler);
@@ -377,7 +377,7 @@ fn tvdb_refreshes_an_expired_token_once() {
             ok(TVDB_SEARCH)
         }
     });
-    let c = tvdb(&f).search(SearchKind::Tv, "Game of Thrones", None).unwrap();
+    let c = tvdb(&f).search(SearchKind::Tv, "Crown of Ashes", None).unwrap();
     assert_eq!(c.len(), 1);
     assert_eq!(*logins.lock().unwrap(), 2);
 }
@@ -422,6 +422,57 @@ fn tvdb_times_out_and_with_no_key_never_connects() {
     let t = Tvdb::with_base(&g.base, " ", "", Duration::from_secs(1));
     assert_eq!(t.search(SearchKind::Tv, "x", None), Err(MetadataError::NoKey));
     assert!(g.lines().is_empty());
+}
+
+#[test]
+fn no_error_text_or_debug_output_ever_carries_the_key() {
+    const KEY: &str = "k3y-SECRET-9f8e7d6c";
+    let f = serve(|r| {
+        if r.line.contains("query=a401") {
+            status(401)
+        } else if r.line.contains("query=a404") {
+            status(404)
+        } else if r.line.contains("query=a429") {
+            Reply { status: 429, retry_after: Some(3), body: String::new(), delay: Duration::ZERO }
+        } else if r.line.contains("query=a500") {
+            status(500)
+        } else if r.line.contains("query=abad") {
+            ok("{broken")
+        } else {
+            Reply { status: 200, retry_after: None, body: "{}".into(), delay: Duration::from_secs(3) }
+        }
+    });
+    let t = Tmdb::with_base(&f.base, KEY, "en-US", Duration::from_millis(400));
+    let mut errors = Vec::new();
+    for q in ["a401", "a404", "a429", "a500", "abad", "aslow"] {
+        errors.push(t.search(SearchKind::Movie, q, None).unwrap_err());
+    }
+    let dead = {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        format!("http://{}", l.local_addr().unwrap())
+    };
+    let refused = Tmdb::with_base(&dead, KEY, "en-US", Duration::from_millis(400));
+    errors.push(refused.search(SearchKind::Movie, "x", None).unwrap_err());
+    errors.push(refused.fetch(SearchKind::Movie, "1").unwrap_err());
+    errors.push(refused.test().unwrap_err());
+    let bad_scheme = Tmdb::with_base("ht!tp://bad host", KEY, "en-US", Duration::from_millis(400));
+    errors.push(bad_scheme.search(SearchKind::Movie, "x", None).unwrap_err());
+    assert!(errors.len() >= 10);
+    for e in &errors {
+        assert!(!e.to_string().contains(KEY), "display leaked: {e}");
+        assert!(!format!("{e:?}").contains(KEY), "debug leaked: {e:?}");
+    }
+    assert!(errors.contains(&MetadataError::Unauthorised));
+    assert!(errors.contains(&MetadataError::NotFound));
+    assert!(errors.contains(&MetadataError::Malformed));
+    assert!(errors.contains(&MetadataError::Timeout));
+    assert!(errors.contains(&MetadataError::Offline));
+}
+
+#[test]
+fn the_scrubber_removes_a_key_even_when_it_is_url_encoded() {
+    let s = tv_providers::metadata_glue::scrub_for_tests("GET /x?api_key=a%20b&q=1 failed, key a b", "a b");
+    assert!(!s.contains("a%20b") && !s.contains("a b"), "{s}");
 }
 
 #[test]

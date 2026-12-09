@@ -48,7 +48,11 @@ impl Tvdb {
             base: base.trim_end_matches('/').to_string(),
             key: key.trim().to_string(),
             pin: pin.trim().to_string(),
-            http: Http::new(deadline, 10, 10.0),
+            http: {
+                let h = Http::new(deadline, 10, 10.0);
+                h.hide(key.trim());
+                h
+            },
             token: Mutex::new(None),
             season_type: SeasonType::Default,
         }
@@ -304,7 +308,7 @@ impl MetadataService for Tvdb {
 
     fn test(&self) -> MetadataResult<String> {
         self.login()?;
-        let sample = self.search(SearchKind::Tv, "Doctor Who", Some(2005))?;
+        let sample = self.search(SearchKind::Tv, "Lamp Keepers", Some(2005))?;
         Ok(format!(
             "Key accepted, sample lookup found {} result{}",
             sample.len(),

@@ -130,9 +130,10 @@ pub fn threshold_of(config: &ConfigStore) -> u8 {
 
 fn needs(item: &MediaItem) -> bool {
     item.overview.is_none()
-        || item.genres.is_empty()
-        || item.rating.is_none()
-        || item.artwork.iter().all(|i| i.url.is_none())
+        || item
+            .artwork
+            .iter()
+            .all(|i| i.kind != ImageKind::Poster || i.url.is_none())
 }
 
 fn search_kind(kind: &MediaKind) -> Option<SearchKind> {

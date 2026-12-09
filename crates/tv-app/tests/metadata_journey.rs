@@ -222,7 +222,7 @@ fn the_key_to_poster_journey_survives_a_restart() {
             .lock()
             .unwrap()
             .iter()
-            .any(|l| l.starts_with("GET /search/movie?") && l.contains("&query=Blade%20Runner")),
+            .any(|l| l.starts_with("GET /search/movie?") && l.contains("&query=Copper%20Tide")),
         "the test action asked one sample title"
     );
     assert!(

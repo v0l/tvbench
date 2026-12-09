@@ -25,16 +25,29 @@ pub struct Http {
     agent: ureq::Agent,
     bucket: Mutex<TokenBucket>,
     start: Instant,
+    secret: Mutex<String>,
 }
 
-fn map_transport(e: ureq::Error) -> MetadataError {
+fn map_transport(e: ureq::Error, secret: &str) -> MetadataError {
     match e {
         ureq::Error::Timeout(_) => MetadataError::Timeout,
         ureq::Error::Io(_) | ureq::Error::ConnectionFailed | ureq::Error::HostNotFound => {
             MetadataError::Offline
         }
-        other => MetadataError::Other(tv_core::redact::hide_urls(&other.to_string())),
+        other => MetadataError::Other(scrub(
+            &tv_core::redact::hide_urls(&other.to_string()),
+            secret,
+        )),
     }
+}
+
+pub fn scrub(text: &str, secret: &str) -> String {
+    let mut out = text.to_string();
+    if !secret.is_empty() {
+        out = out.replace(secret, "***");
+        out = out.replace(&encode(secret), "***");
+    }
+    out
 }
 
 impl Http {
@@ -50,7 +63,16 @@ impl Http {
             agent,
             bucket: Mutex::new(TokenBucket::new(burst, per_sec)),
             start: Instant::now(),
+            secret: Mutex::new(String::new()),
         }
+    }
+
+    pub fn hide(&self, secret: &str) {
+        *self.secret.lock().unwrap_or_else(|e| e.into_inner()) = secret.to_string();
+    }
+
+    fn secret(&self) -> String {
+        self.secret.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     fn now(&self) -> f64 {
@@ -89,7 +111,10 @@ impl Http {
                     retry_after_secs: retry_after,
                 })
             }
-            c => Err(MetadataError::Other(format!("service answered {c}"))),
+            c => Err(MetadataError::Other(scrub(
+                &format!("service answered {c}"),
+                &self.secret(),
+            ))),
         }
     }
 
@@ -100,7 +125,7 @@ impl Http {
             req = req.header("Authorization", &format!("Bearer {t}"));
         }
         req = req.header("Accept", "application/json");
-        let resp = req.call().map_err(map_transport)?;
+        let resp = req.call().map_err(|e| map_transport(e, &self.secret()))?;
         let status = resp.status().as_u16();
         let retry = resp
             .headers()
@@ -110,13 +135,13 @@ impl Http {
         let body = resp
             .into_body()
             .read_to_string()
-            .map_err(map_transport)?;
+            .map_err(|e| map_transport(e, &self.secret()))?;
         self.judge(status, retry, body)
     }
 
     pub fn get_bytes(&self, url: &str) -> MetadataResult<Vec<u8>> {
         self.pace()?;
-        let resp = self.agent.get(url).call().map_err(map_transport)?;
+        let resp = self.agent.get(url).call().map_err(|e| map_transport(e, &self.secret()))?;
         let status = resp.status().as_u16();
         let retry = resp
             .headers()
@@ -130,7 +155,7 @@ impl Http {
             .with_config()
             .limit(20 * 1024 * 1024)
             .read_to_vec()
-            .map_err(map_transport)
+            .map_err(|e| map_transport(e, &self.secret()))
     }
 
     pub fn post_json(&self, url: &str, body: &str) -> MetadataResult<Reply> {
@@ -141,14 +166,14 @@ impl Http {
             .header("Content-Type", "application/json")
             .header("Accept", "application/json")
             .send(body)
-            .map_err(map_transport)?;
+            .map_err(|e| map_transport(e, &self.secret()))?;
         let status = resp.status().as_u16();
         let retry = resp
             .headers()
             .get("retry-after")
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.trim().parse().ok());
-        let text = resp.into_body().read_to_string().map_err(map_transport)?;
+        let text = resp.into_body().read_to_string().map_err(|e| map_transport(e, &self.secret()))?;
         self.judge(status, retry, text)
     }
 }
