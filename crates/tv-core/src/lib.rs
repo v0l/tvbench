@@ -13,6 +13,7 @@ pub mod dovi;
 pub mod epg;
 pub mod hdr;
 pub mod media;
+pub mod metadata;
 pub mod netctl;
 pub mod netengine;
 pub mod netfake;
