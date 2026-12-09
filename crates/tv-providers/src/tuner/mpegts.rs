@@ -477,6 +477,7 @@ pub struct EitEvent {
     pub texts: Vec<ShortEvent>,
     pub extended: Vec<(String, String)>,
     pub content: Option<u8>,
+    pub min_age: Option<u8>,
 }
 
 impl EitEvent {
@@ -573,6 +574,15 @@ fn content_nibble(d: &[u8]) -> Option<u8> {
         .filter(|n| *n != 0)
 }
 
+fn min_age(d: &[u8]) -> Option<u8> {
+    descriptors(d)
+        .into_iter()
+        .filter(|(tag, _)| *tag == 0x55)
+        .find_map(|(_, body)| body.chunks_exact(4).find_map(|c| c.get(3).copied()))
+        .filter(|r| (1..=0x0F).contains(r))
+        .map(|r| r + 3)
+}
+
 pub fn genre_label(nibble: u8) -> &'static str {
     match nibble {
         1 => "Movie",
@@ -622,6 +632,7 @@ pub fn parse_eit(section: &[u8]) -> Option<Eit> {
             texts,
             extended: extended_events(d),
             content: content_nibble(d),
+            min_age: min_age(d),
         });
     }
     Some(Eit {
@@ -1131,16 +1142,19 @@ mod tests {
         d.extend(extended_event_descriptor(1, 1, "eng", b"second part"));
         d.extend(extended_event_descriptor(0, 1, "eng", b"First part."));
         d.extend(content_descriptor(4));
+        d.extend(vec![0x55, 4, b'G', b'B', b'R', 13]);
         let s = eit(0x50, 100, 7, 2, &[event(1, T0, 1800, &d)]);
         let got = parse_eit(&s).unwrap();
         let e = &got.events[0];
         assert_eq!(e.extended_for(&["eng"]), Some("First part. second part"));
         assert_eq!(e.content, Some(4));
+        assert_eq!(e.min_age, Some(16));
         assert_eq!(genre_label(4), "Sport");
         let plain = eit(0x50, 100, 7, 2, &[event(2, T0, 60, &short_event_descriptor("eng", b"A", b"B"))]);
         let p = &parse_eit(&plain).unwrap().events[0];
         assert_eq!(p.extended_for(&["eng"]), None);
         assert_eq!(p.content, None);
+        assert_eq!(p.min_age, None);
     }
 
     #[test]

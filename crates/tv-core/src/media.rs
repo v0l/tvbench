@@ -367,6 +367,8 @@ pub struct Programme {
     pub description: String,
     #[serde(default)]
     pub genre: String,
+    #[serde(default)]
+    pub rating: String,
 }
 
 impl Programme {
@@ -378,6 +380,7 @@ impl Programme {
             end_secs,
             description: String::new(),
             genre: String::new(),
+            rating: String::new(),
         }
     }
 }

@@ -112,6 +112,8 @@ pub struct LiveEntry {
     pub item: MediaItem,
     pub number: Option<String>,
     pub guide: Vec<tv_core::media::Programme>,
+    pub tuned_to: Option<String>,
+    pub radio: bool,
 }
 
 #[derive(Clone)]
@@ -216,24 +218,110 @@ impl Data {
 
     pub fn channels_job(&self) -> Job<Vec<LiveEntry>> {
         let d = self.clone();
+        Job::spawn(self.timeout, move |ctx| d.lineup_blocking(&ctx, true))
+    }
+
+    pub fn lineup_job(&self) -> Job<Vec<LiveEntry>> {
+        let d = self.clone();
+        Job::spawn(self.timeout, move |ctx| d.lineup_blocking(&ctx, false))
+    }
+
+    fn lineup_blocking(&self, ctx: &Ctx, with_guide: bool) -> Vec<LiveEntry> {
+        let mut out = Vec::new();
+        for p in self.registry.providers() {
+            let Some(l) = p.live() else { continue };
+            let Ok(chs) = pollster::block_on(l.channels(ctx)) else {
+                continue;
+            };
+            let ids: Vec<MediaId> = chs.iter().map(|c| c.item.id.clone()).collect();
+            let mut guides: std::collections::HashMap<MediaId, Vec<tv_core::media::Programme>> =
+                if with_guide {
+                    pollster::block_on(l.guides(ctx, &ids))
+                        .unwrap_or_default()
+                        .into_iter()
+                        .collect()
+                } else {
+                    Default::default()
+                };
+            for c in chs {
+                let guide = guides.remove(&c.item.id).unwrap_or_default();
+                out.push(LiveEntry {
+                    item: c.item,
+                    number: c.number,
+                    guide,
+                    tuned_to: c.tuned_to,
+                    radio: c.radio,
+                });
+            }
+        }
+        out
+    }
+
+    pub fn guides_job(
+        &self,
+        ids: Vec<MediaId>,
+    ) -> Job<Vec<(MediaId, Vec<tv_core::media::Programme>)>> {
+        let d = self.clone();
         Job::spawn(self.timeout, move |ctx| {
             let mut out = Vec::new();
-            for p in d.registry.providers() {
-                let Some(l) = p.live() else { continue };
-                let Ok(chs) = pollster::block_on(l.channels(&ctx)) else {
+            let mut by_provider: Vec<(String, Vec<MediaId>)> = Vec::new();
+            for id in ids {
+                match by_provider.iter_mut().find(|(p, _)| *p == id.provider) {
+                    Some((_, v)) => v.push(id),
+                    None => by_provider.push((id.provider.clone(), vec![id])),
+                }
+            }
+            for (provider, ids) in by_provider {
+                let Some(p) = d.registry.get(&provider) else {
                     continue;
                 };
-                for c in chs {
-                    let guide = pollster::block_on(l.guide(&ctx, &c.item.id)).unwrap_or_default();
-                    out.push(LiveEntry {
-                        item: c.item,
-                        number: c.number,
-                        guide,
-                    });
+                let Some(l) = p.live() else { continue };
+                if let Ok(got) = pollster::block_on(l.guides(&ctx, &ids)) {
+                    out.extend(got);
                 }
             }
             out
         })
+    }
+
+    pub fn refresh_guide_job(&self, ids: Vec<MediaId>) -> Job<Result<String, String>> {
+        let d = self.clone();
+        Job::spawn(Duration::from_secs(900), move |ctx| {
+            let mut notes = Vec::new();
+            let mut by_provider: Vec<(String, Vec<MediaId>)> = Vec::new();
+            for id in ids {
+                match by_provider.iter_mut().find(|(p, _)| *p == id.provider) {
+                    Some((_, v)) => v.push(id),
+                    None => by_provider.push((id.provider.clone(), vec![id])),
+                }
+            }
+            for (provider, ids) in by_provider {
+                let Some(p) = d.registry.get(&provider) else {
+                    continue;
+                };
+                let Some(l) = p.live() else { continue };
+                match pollster::block_on(l.refresh_guide(&ctx, &ids)) {
+                    Ok(n) => notes.push(n),
+                    Err(ProviderError::Unsupported) => {}
+                    Err(e) => return Err(e.to_string()),
+                }
+            }
+            Ok(notes.join(", "))
+        })
+    }
+
+    pub fn set_channel_favourite(&self, id: &MediaId, favourite: bool) {
+        let d = self.clone();
+        let id = id.clone();
+        self.reporter.run(move || {
+            let mut ctx = Ctx::new(0);
+            ctx.timeout = d.timeout;
+            if let Some(p) = d.registry.get(&id.provider)
+                && let Some(l) = p.live()
+            {
+                let _ = pollster::block_on(l.set_channel_favourite(&ctx, &id, favourite));
+            }
+        });
     }
 
     pub fn signal_job(&self, id: MediaId) -> Job<Option<tv_core::media::SignalReading>> {

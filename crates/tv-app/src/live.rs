@@ -13,6 +13,23 @@ pub fn number_of(e: &LiveEntry, index: usize) -> String {
     e.number.clone().unwrap_or_else(|| (index + 1).to_string())
 }
 
+pub fn local_hm(secs: i64) -> String {
+    use chrono::TimeZone;
+    match chrono::Local.timestamp_opt(secs, 0).single() {
+        Some(t) => t.format("%H:%M").to_string(),
+        None => crate::ui::clock_hm(secs),
+    }
+}
+
+pub fn duration_text(secs: i64) -> String {
+    let mins = (secs.max(0) + 30) / 60;
+    match (mins / 60, mins % 60) {
+        (0, m) => format!("{m} min"),
+        (h, 0) => format!("{h} h"),
+        (h, m) => format!("{h} h {m} min"),
+    }
+}
+
 pub fn now_next(guide: &[Programme], now: i64) -> (Option<&Programme>, Option<&Programme>) {
     let current = guide
         .iter()
@@ -73,6 +90,8 @@ mod tests {
             item,
             number: Some(number.into()),
             guide: Vec::new(),
+            tuned_to: None,
+            radio: false,
         }
     }
 
@@ -109,6 +128,14 @@ mod tests {
         assert_eq!(neighbour(&only, &a, 1), None);
         assert_eq!(neighbour(&[], &a, 1), None);
         assert_eq!(neighbour(&l, &MediaId::new("t", "zz"), 1), None);
+    }
+
+    #[test]
+    fn durations_read_like_a_guide() {
+        assert_eq!(duration_text(45 * 60), "45 min");
+        assert_eq!(duration_text(3600), "1 h");
+        assert_eq!(duration_text(4500), "1 h 15 min");
+        assert_eq!(duration_text(-5), "0 min");
     }
 
     #[test]

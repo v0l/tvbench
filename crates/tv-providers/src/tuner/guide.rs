@@ -61,6 +61,7 @@ impl GuideBuilder {
                             .content
                             .map(|n| mpegts::genre_label(n).to_string())
                             .unwrap_or_default(),
+                        rating: e.min_age.map(|a| format!("{a}+")).unwrap_or_default(),
                     };
                     match self
                         .entries

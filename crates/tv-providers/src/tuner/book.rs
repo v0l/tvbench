@@ -125,6 +125,8 @@ pub struct GuideEntry {
     pub text: String,
     #[serde(default)]
     pub genre: String,
+    #[serde(default)]
+    pub rating: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

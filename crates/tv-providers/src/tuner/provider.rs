@@ -382,6 +382,7 @@ impl Live for Tuner {
                                 );
                                 p.description = e.text.clone();
                                 p.genre = e.genre.clone();
+                p.rating = e.rating.clone();
                                 p
                             })
                             .collect()
@@ -482,6 +483,7 @@ impl Live for Tuner {
                 let mut p = Programme::new(channel.clone(), e.title.clone(), e.start, e.end);
                 p.description = e.text.clone();
                 p.genre = e.genre.clone();
+                p.rating = e.rating.clone();
                 p
             })
             .collect())

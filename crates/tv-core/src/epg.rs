@@ -19,6 +19,7 @@ pub struct EpgEvent {
     pub title: String,
     pub description: String,
     pub genre: String,
+    pub rating: String,
 }
 
 impl EpgEvent {
@@ -29,6 +30,7 @@ impl EpgEvent {
             title: title.to_string(),
             description: String::new(),
             genre: String::new(),
+            rating: String::new(),
         }
     }
 
@@ -47,6 +49,7 @@ pub struct EpgChannel {
     pub hd: bool,
     pub radio: bool,
     pub favourite: bool,
+    pub transponder: String,
     pub events: Vec<EpgEvent>,
     pub guide_loaded: bool,
 }
@@ -61,6 +64,7 @@ impl EpgChannel {
             hd: name.contains("HD"),
             radio: false,
             favourite: false,
+            transponder: String::new(),
             events: Vec::new(),
             guide_loaded: false,
         }
@@ -451,6 +455,29 @@ impl EpgModel {
         self.normalise();
     }
 
+    pub fn toggle_favourite(&mut self, row: usize) -> Option<(MediaId, bool)> {
+        let idx = *self.visible.get(row)?;
+        let keep = self.focused_channel().map(|c| c.id.clone());
+        let c = &mut self.channels[idx];
+        c.favourite = !c.favourite;
+        let out = (c.id.clone(), c.favourite);
+        self.rebuild_visible();
+        self.focus_row = keep
+            .and_then(|id| self.row_of(&id))
+            .unwrap_or_else(|| row.min(self.visible.len().saturating_sub(1)));
+        self.normalise();
+        Some(out)
+    }
+
+    pub fn focus_block_index(&mut self, row: usize, index: usize) {
+        let start = self.blocks(row).get(index).map(|b| b.start);
+        if let Some(t) = start {
+            self.focus_block_at(row, t);
+        } else {
+            self.jump_to_row(row);
+        }
+    }
+
     pub fn focus_block_at(&mut self, row: usize, t: i64) {
         self.focus_row = row;
         self.focus_time = t;
@@ -757,6 +784,20 @@ mod tests {
         );
         assert_eq!(m.focus_row(), 2);
         assert_eq!(m.focused_event().unwrap().title, "Arrived");
+    }
+
+    #[test]
+    fn toggling_a_favourite_updates_the_group_and_keeps_the_focus_on_a_valid_row() {
+        let mut m = model();
+        let (id, on) = m.toggle_favourite(1).unwrap();
+        assert!(on && id == MediaId::new("t", "c2"));
+        m.set_group(Group::Favourites);
+        assert_eq!(m.count(), 1);
+        let (_, on) = m.toggle_favourite(0).unwrap();
+        assert!(!on);
+        assert_eq!(m.count(), 0);
+        assert!(m.focused_block().is_none());
+        assert!(m.toggle_favourite(0).is_none());
     }
 
     #[test]
