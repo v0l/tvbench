@@ -11,7 +11,7 @@ No Raspberry Pi 5 has booted a tvbench image. Every row below that needs one is 
 
 | Feature | State | How it was checked |
 |---|---|---|
-| iPad build (no video) | works in the simulator | `scripts/ios-build.sh sim`: first run screen renders on Metal in the iPad Air simulator; the iPad itself is not yet confirmed, see `ios.md` |
+| iPad build (no video) | works on real hardware | `scripts/ios-build.sh device`: installed and launched on an iPad Air 5th generation, first frame on Metal; touch and keys not yet tried, see `ios.md` |
 | Fuzzy search (tuner, IPTV, radio, local folder, demo, merged list) | works in tests | `tv_core::text_match`: accent and width fold, number words and roman numerals, tokens in any order, initials, joined words, typo tolerance (0 edits under 4 letters, 1 up to 7, 2 above), ranking, matched span and "Did you mean". Uses `unicode-normalization` (MIT or Apache 2). 20 000 candidates in release on the build host: median about 4.4 ms, p99 10 to 14 ms per query on one thread (five runs, host load average 8 to 16), off the render thread through `Job`. The p99 is under the 16.7 ms frame but the bound that is asserted is the 90 ms key repeat interval of `InputConfig::default()`, because a search must finish before the next typed letter. Tiers rank exact, prefix, word prefix, whole word tokens, digit glued tokens (`c4` against `Cúla4`), joined words, initials, substring, typos |
 | Home, Details, Search, Settings, Library screens | works in tests | in process app tests at the eight window sizes, golden render in `glass_bench_render` |
 | Focus, pointer, touch, keyboard, IME | works in tests | `tv-core` input tests and `tv-app/tests/input.rs` |

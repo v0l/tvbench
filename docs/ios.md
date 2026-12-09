@@ -26,9 +26,9 @@ A device build needs an Apple Development identity and a development provisionin
 
 - built for aarch64-apple-ios-sim and aarch64-apple-ios on the Mac (about 26 MB release binary, 100 s clean)
 - ran in the iPad Air 11-inch (M2) simulator: first frame renders through Metal at 1640x2310, the first run setup screen draws and fits portrait
+- ran on the iPad Air 5th generation (iPadOS 27.2.1): installed signed with the Apple Development identity, launched, first frame drew through Metal at 2360x1590 pixels; the first frames waited over 25 ms for the display, steady state not measured
 
 ## Not verified
 
-- the device run is not confirmed until the install and launch steps are seen to succeed on the iPad
-- touch, hardware keyboard, rotation and safe areas are not checked
+- touch, hardware keyboard, rotation and safe areas are not checked on the iPad
 - no video: the player is a stub until FFmpeg and hardware decode exist for iOS
