@@ -105,6 +105,64 @@ fn a_player_that_never_yields_a_frame_ends_the_run_with_player_stalled() {
 }
 
 #[test]
+fn a_player_that_fails_ends_the_run_with_player_error_and_its_text() {
+    use tv_app::bench::run::Runner;
+    use tv_app::bench::scenario::parse;
+    use tv_app::bench::sysinfo::SysReader;
+    let out = tempfile::tempdir().unwrap();
+    let scenario =
+        parse("name='clip'\nneeds_item=true\n[[step]]\ndo='play'\nlabel='play'\nsecs=5.0\n")
+            .unwrap();
+    let opts = Options::default();
+    let mut app = App::stress();
+    app.use_fake_player();
+    app.wait_loaded();
+    let recorder = tv_app::bench::record::Recorder::new(
+        out.path(),
+        tv_app::bench::model::Meta::default(),
+        4001,
+    )
+    .unwrap();
+    let item = tv_core::media::MediaId::new("demo", "movie-1");
+    let mut runner = Runner::new(
+        &scenario,
+        &opts,
+        Some(item),
+        recorder,
+        SysReader::new(roots(out.path())),
+    )
+    .unwrap();
+    let mut t = 0.0;
+    let mut failed = false;
+    while runner.before_frame(&mut app, t) {
+        app.step(0.05);
+        t += 0.05;
+        if !failed && t > 0.3 {
+            failed = true;
+            app.fake_event(tv_app::player::PlayerEvent::Failed(
+                "streaming stopped, reason not-negotiated (-4)".into(),
+            ));
+        }
+        assert!(t < 4.0, "the run did not end");
+    }
+    let error = runner.error.clone().unwrap();
+    assert!(error.contains("player_error"), "{error}");
+    assert!(error.contains("not-negotiated"), "{error}");
+    let run = runner.finish(&mut app).unwrap();
+    assert!(run.meta.player_stalled.is_none());
+    assert!(
+        run.meta
+            .player_error
+            .as_deref()
+            .unwrap()
+            .contains("not-negotiated")
+    );
+    let json = tv_app::bench::record::last_run(out.path()).unwrap();
+    let (back, _) = model::load(&json).unwrap();
+    assert!(back.meta.player_error.is_some());
+}
+
+#[test]
 fn a_player_scenario_without_an_item_is_refused_before_any_frame() {
     let out = tempfile::tempdir().unwrap();
     let opts = Options {

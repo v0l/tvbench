@@ -107,6 +107,7 @@ pub struct Playback {
     switch: Option<Switch>,
     started: bool,
     failure: Option<String>,
+    last_failure: Option<String>,
     url: Option<String>,
     first_frame: bool,
     has_played: bool,
@@ -149,6 +150,7 @@ impl Playback {
             switch: None,
             started: false,
             failure: None,
+            last_failure: None,
             url: None,
             first_frame: false,
             has_played: false,
@@ -235,6 +237,7 @@ impl Playback {
     pub fn play(&mut self, data: &Data, id: &MediaId) {
         self.stop(data);
         self.failure = None;
+        self.last_failure = None;
         self.started = false;
         self.url = None;
         self.first_frame = false;
@@ -300,7 +303,12 @@ impl Playback {
         if let Some(s) = self.session.as_mut() {
             s.phase = Phase::Failed(e.clone());
         }
+        self.last_failure = Some(e.clone());
         self.failure = Some(e);
+    }
+
+    pub fn last_failure(&self) -> Option<&str> {
+        self.last_failure.as_deref()
     }
 
     fn resolved(&mut self, data: &Data, item: MediaItem, stream: Stream) {

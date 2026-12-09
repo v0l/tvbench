@@ -101,6 +101,13 @@ impl Runner {
         let Some(a) = &self.active else {
             return false;
         };
+        if a.step.action == Action::Play
+            && let Some(text) = app.playback.last_failure()
+        {
+            self.error = Some(format!("player_error: {text}"));
+            self.recorder.meta_mut().player_error = Some(text.to_string());
+            return true;
+        }
         if a.step.action != Action::Play || now - a.started < a.duration {
             return false;
         }
