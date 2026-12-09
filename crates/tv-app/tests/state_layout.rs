@@ -388,6 +388,8 @@ fn channels() -> App {
             ),
             number: Some(i.to_string()),
             guide: Vec::new(),
+            tuned_to: Some("10847 MHz H 23000".into()),
+            radio: false,
         })
         .collect();
     let mut app = App::new();

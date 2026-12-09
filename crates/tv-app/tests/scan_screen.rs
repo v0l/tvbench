@@ -279,6 +279,7 @@ fn the_resume_hint_names_how_far_the_last_scan_got() {
             complete: false,
         },
         tot_offset_minutes: None,
+        favourites: Vec::new(),
     }
     .save(&book::path_for("sat"))
     .unwrap();
@@ -364,10 +365,10 @@ fn the_busy_channel_error_reaches_the_player_as_a_clear_message() {
     a.open_channels();
     for _ in 0..300 {
         a.step(1.0 / 60.0);
-        if !a.panel_rows().is_empty() {
+        if a.live_view().is_some_and(|v| v.model.count() > 0) {
             break;
         }
-        std::thread::sleep(Duration::from_millis(5));
+        std::thread::sleep(std::time::Duration::from_millis(5));
     }
     a.press(Key::Select);
     a.start_playback_for_scene_wait();

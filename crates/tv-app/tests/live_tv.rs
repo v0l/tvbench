@@ -279,7 +279,7 @@ fn the_tuner_screen_lists_each_frontend_with_in_use_and_readings() {
 fn the_info_panel_shows_signal_and_zap_time_for_a_live_channel() {
     let mut a = app("info");
     a.open_channels();
-    wait_panel_rows(&mut a, 3);
+    wait_live(&mut a, 3);
     a.press(Key::Select);
     a.start_playback_for_scene_wait();
     a.fake_event(PlayerEvent::Position(1.0));
@@ -315,10 +315,11 @@ fn live_screens_fit_at_every_size_and_write_stills() {
             let mut a = app(&format!("{name}{w}"));
             if tuner {
                 a.open_tuner();
+                wait_panel_rows(&mut a, 2);
             } else {
                 a.open_channels();
+                wait_live(&mut a, 3);
             }
-            wait_panel_rows(&mut a, if tuner { 2 } else { 3 });
             for _ in 0..6 {
                 a.settle(0.3);
                 st.begin_frame(1.0 / 60.0);
