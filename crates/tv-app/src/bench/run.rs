@@ -102,6 +102,14 @@ impl Runner {
             return false;
         };
         if a.step.action == Action::Play
+            && let Some(note) = app.playback.software_note()
+        {
+            let meta = self.recorder.meta_mut();
+            if !meta.notes.iter().any(|n| n == note) {
+                meta.notes.push(note.to_string());
+            }
+        }
+        if a.step.action == Action::Play
             && let Some(text) = app.playback.last_failure()
         {
             self.error = Some(format!("player_error: {text}"));
