@@ -201,11 +201,15 @@ impl LiveView {
         let row = self.model.focus_row();
         let blocks = self.model.blocks(row);
         self.grid.set_row_len(row + 1, blocks.len() + 1);
-        let at = blocks
-            .iter()
-            .position(|b| self.model.focus_time() >= b.start && self.model.focus_time() < b.end)
-            .map(|i| i + 1)
-            .unwrap_or(0);
+        let at = if self.list_mode() {
+            0
+        } else {
+            blocks
+                .iter()
+                .position(|b| self.model.focus_time() >= b.start && self.model.focus_time() < b.end)
+                .map(|i| i + 1)
+                .unwrap_or(0)
+        };
         self.grid.set_focus(row + 1, at);
     }
 
@@ -524,6 +528,7 @@ impl LiveView {
         self.start_guide_batch(env);
         self.poll_signal(dt, env);
         self.maybe_auto_refresh(dt, env);
+        self.sync_grid();
     }
 
     fn poll_lineup(&mut self, env: &Env) {

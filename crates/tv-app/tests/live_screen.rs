@@ -87,6 +87,98 @@ fn focused_number(a: &App) -> u32 {
 }
 
 #[test]
+fn the_channel_list_holds_the_scroll_anchor_line() {
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
+        let mut a = app_with(217, 1);
+        let lay = tv_app::layout::Layout::new(w, h, 0);
+        let mut line = Vec::new();
+        for n in 0..16 {
+            for _ in 0..40 {
+                frame(&mut a, &mut st, w, h);
+            }
+            let v = a.live_view().unwrap();
+            let area = v.geo.area;
+            let (r, c) = v.grid_cell();
+            let rect = a.slot_rect(r, c).unwrap();
+            let in_view = (rect.center().1 - area.y) / area.h;
+            let on_screen = rect.center().1 / lay.h;
+            line.push(format!("d{n}:{in_view:.2}/{on_screen:.2}"));
+            if n >= 6 {
+                assert!(
+                    (in_view - tv_core::scroll::ANCHOR).abs() < 0.12,
+                    "{w}x{h} down {n}: focused channel at {in_view:.2} of the list view"
+                );
+            }
+            key(&mut a, KeyName::Down);
+        }
+        println!("ANCHOR {w}x{h} (of list view / of screen) {}", line.join(" "));
+    }
+}
+
+fn still(a: &mut App, st: &mut Stage, w: f32, h: f32, name: &str) {
+    let Ok(dir) = std::env::var("TVBENCH_SHOTS") else {
+        return;
+    };
+    for _ in 0..8 {
+        frame(a, st, w, h);
+    }
+    st.begin_frame(1.0 / 60.0);
+    let p = a.paint(st, w, h);
+    st.r.render(&p).unwrap();
+    let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+    let path = std::path::Path::new(&dir).join(format!("{name}_{w}x{h}.png"));
+    glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+}
+
+#[test]
+fn write_stills_of_the_grid_the_phone_programmes_a_long_description_and_no_guide() {
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    for (w, h) in [(1280.0, 720.0), (3840.0, 2160.0)] {
+        let mut a = app_with(217, 1);
+        key(&mut a, KeyName::Down);
+        key(&mut a, KeyName::Right);
+        still(&mut a, &mut st, w, h, "grid");
+    }
+    let mut a = app_with(217, 1);
+    let mut st0 = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    for _ in 0..4 {
+        frame(&mut a, &mut st0, 390.0, 844.0);
+    }
+    key(&mut a, KeyName::Enter);
+    key(&mut a, KeyName::Down);
+    assert!(a.live_view().unwrap().programmes_row.is_some());
+    still(&mut a, &mut st, 390.0, 844.0, "phone_programmes");
+
+    let mut chans = channels(30, 1);
+    chans[0].events[3].title = "A very long programme title that keeps going past any block width".into();
+    chans[0].events[3].description = "A long description of the programme. ".repeat(14);
+    chans[0].events[3].genre = "Entertainment".into();
+    chans[0].events[3].rating = "16+".into();
+    chans[1].events.clear();
+    let m = EpgModel::new(chans, T0 + 600, 3 * 3600);
+    for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0)] {
+        let mut a = App::new();
+        a.wait_loaded();
+        a.open_live_with_model(m.clone());
+        a.settle(0.3);
+        for _ in 0..40 {
+            let on = a.live_view().unwrap().model.focused_event().map(|e| e.title.clone());
+            if on.is_some_and(|t| t.starts_with("A very long")) {
+                break;
+            }
+            key(&mut a, KeyName::Right);
+        }
+        let long = a.live_view().unwrap().model.focused_event().map(|e| e.title.clone());
+        assert!(long.is_some_and(|t| t.starts_with("A very long")), "focus the long programme");
+        still(&mut a, &mut st, w, h, "long_description");
+        key(&mut a, KeyName::Down);
+        assert!(a.live_view().unwrap().model.focused_event().is_none());
+        still(&mut a, &mut st, w, h, "no_guide");
+    }
+}
+
+#[test]
 fn page_keys_and_number_entry_move_the_channel_focus() {
     let mut a = app_with(217, 1);
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();

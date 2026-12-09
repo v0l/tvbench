@@ -49,7 +49,7 @@ pub fn geometry(lay: &Layout, grid: bool, row_h: f32, gap: f32) -> Geo {
     let chips_y = top;
     let header_y = top + CHIP_H + 12.0;
     let (area_y, bottom, detail) = if grid {
-        let detail = Rect::new(x, lay.h - 56.0 - DETAIL_H, w, DETAIL_H);
+        let detail = Rect::new(x, lay.h - 126.0 - DETAIL_H, w, DETAIL_H);
         (header_y + 42.0, detail.y - 16.0, Some(detail))
     } else {
         (header_y + 42.0, lay.h - 56.0, None)
@@ -437,18 +437,21 @@ pub fn paint_detail(_st: &mut Stage, p: &mut Painter, r: Rect, look: &DetailLook
             );
         }
         None => {
+            let loaded = c.guide_loaded;
             p.text(
                 lx,
                 r.y + 20.0,
-                "No guide data",
+                if loaded { "No guide data" } else { "Loading guide" },
                 TextStyle::new(34.0, 700, txt(0.7)).width(left_w).lines(1),
             );
-            p.text(
-                lx,
-                r.y + 66.0,
-                "Press the Refresh guide chip to read it from the air",
-                TextStyle::new(22.0, 400, txt(0.55)).width(left_w).lines(1),
-            );
+            if loaded {
+                p.text(
+                    lx,
+                    r.y + 66.0,
+                    "Press the Refresh guide chip to read it from the air",
+                    TextStyle::new(22.0, 400, txt(0.55)).width(left_w).lines(1),
+                );
+            }
         }
     }
     p.text(
