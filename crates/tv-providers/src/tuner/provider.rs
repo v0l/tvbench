@@ -21,6 +21,8 @@ pub fn fnv(s: &str) -> u64 {
     h
 }
 
+type XmltvGuide = HashMap<String, Vec<(i64, i64, String)>>;
+
 pub struct Tuner {
     id: String,
     name: String,
@@ -122,6 +124,23 @@ impl Tuner {
     }
 
     fn xmltv_for(&self, service: &Service) -> Option<Vec<(i64, i64, String)>> {
+        let all = self.xmltv_all()?;
+        Self::pick(&all, service)
+    }
+
+    fn pick(
+        all: &XmltvGuide,
+        service: &Service,
+    ) -> Option<Vec<(i64, i64, String)>> {
+        let sid = service.service_id.to_string();
+        all.get(&service.key)
+            .or_else(|| all.get(&sid))
+            .or_else(|| all.get(&service.name))
+            .filter(|v| !v.is_empty())
+            .cloned()
+    }
+
+    fn xmltv_all(&self) -> Option<XmltvGuide> {
         let source = self.xmltv.as_ref()?;
         let text = if source.starts_with("http://") || source.starts_with("https://") {
             let mut r = crate::http::agent().get(source).call().ok()?;
@@ -133,11 +152,17 @@ impl Tuner {
         } else {
             std::fs::read_to_string(source).ok()?
         };
-        let mut all: HashMap<String, Vec<(i64, i64, String)>> = crate::iptv::parse_xmltv(&text);
-        let sid = service.service_id.to_string();
-        all.remove(&service.key)
-            .or_else(|| all.remove(&sid))
-            .or_else(|| all.remove(&service.name))
+        Some(crate::iptv::parse_xmltv(&text))
+    }
+
+    fn without_xmltv(&self, services: Vec<Service>) -> Vec<Service> {
+        let Some(all) = self.xmltv_all() else {
+            return services;
+        };
+        services
+            .into_iter()
+            .filter(|s| Self::pick(&all, s).is_none())
+            .collect()
     }
 }
 
@@ -498,8 +523,12 @@ impl Live for Tuner {
             .filter(|i| i.provider == self.id)
             .map(|i| i.id.clone())
             .collect();
-        let order =
-            background::visit_order(&services, &book.favourites, &state.watched, &first_keys);
+        let order = background::visit_order(
+            &self.without_xmltv(services),
+            &book.favourites,
+            &state.watched,
+            &first_keys,
+        );
         let total = order.len();
         let progress = |state: &background::GuideState, read: usize| {
             let complete = state.visited.is_empty() && state.last_complete.is_some();

@@ -238,6 +238,30 @@ fn a_cancelled_step_stops_reading_within_one_frame_and_does_not_mark_the_transpo
 }
 
 #[test]
+fn services_the_xmltv_guide_covers_are_skipped_and_it_wins_for_them() {
+    let log = Arc::new(Log::default());
+    let (d, t, ids) = setup("xmltv", log.clone());
+    let xml = d.join("guide.xml");
+    std::fs::write(
+        &xml,
+        "<tv><programme start=\"20270115100000 +0000\" stop=\"20270115110000 +0000\" channel=\"9001\"><title>Invented</title></programme><programme start=\"20270115100000 +0000\" stop=\"20270115110000 +0000\" channel=\"9002\"><title>Invented two</title></programme></tv>",
+    )
+    .unwrap();
+    let t = t.with_xmltv(Some(xml.to_string_lossy().into()));
+    let p = step(&t);
+    assert_eq!(p.total, 1, "only the transponder xmltv does not cover is visited: {p:?}");
+    assert_eq!(log.tunes.lock().unwrap().as_slice(), &[10_847_000]);
+    let live = t.live().unwrap();
+    let far = MediaId::new("bg", "far1");
+    let g = pollster::block_on(live.guide(&Ctx::new(1), &far)).unwrap();
+    assert_eq!(g[0].title, "Invented");
+    let filled = MediaId::new("bg", format!("s{}", ids[0]));
+    let g = pollster::block_on(live.guide(&Ctx::new(1), &filled)).unwrap();
+    assert!(!g.is_empty(), "services xmltv lacks are filled from the air");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn now_and_next_reads_the_tuned_transponder_and_remembers_the_channel_as_watched() {
     let log = Arc::new(Log::default());
     let (d, t, ids) = setup("nownext", log.clone());

@@ -152,6 +152,33 @@ fn clear_cache_empties_the_library_and_never_touches_the_config() {
 }
 
 #[test]
+fn the_guide_state_survives_reopen_and_clear_cache_empties_it_and_the_events() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = LibraryStore::open(dir.path()).unwrap();
+    assert_eq!(lib.guide_state("sat"), None);
+    lib.save_guide_state("sat", "{\"visited\":[\"a\"]}").unwrap();
+    lib.save_guide(
+        "sat",
+        5,
+        &[tv_store::EventRow {
+            service_id: 1,
+            start: 10,
+            stop: 20,
+            title: "T".into(),
+            ..Default::default()
+        }],
+    )
+    .unwrap();
+    drop(lib);
+    let lib = LibraryStore::open(dir.path()).unwrap();
+    assert_eq!(lib.guide_state("sat").as_deref(), Some("{\"visited\":[\"a\"]}"));
+    assert_eq!(lib.guide("sat").1.len(), 1);
+    lib.clear().unwrap();
+    assert_eq!(lib.guide_state("sat"), None);
+    assert!(lib.guide("sat").1.is_empty());
+}
+
+#[test]
 fn the_metadata_store_expires_and_leases_jobs() {
     let dir = tempfile::tempdir().unwrap();
     let lib = LibraryStore::open(dir.path()).unwrap();

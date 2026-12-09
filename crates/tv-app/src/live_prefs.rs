@@ -1,26 +1,13 @@
-use std::fs;
 use std::path::Path;
-
-use serde::{Deserialize, Serialize};
-
-const FILE: &str = "live.json";
 
 pub const QUIET_CHOICES: [Option<(u32, u32)>; 3] = [None, Some((18, 23)), Some((22, 7))];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LivePrefs {
-    #[serde(default)]
     pub list: bool,
-    #[serde(default = "on")]
     pub guide_background: bool,
-    #[serde(default)]
     pub quiet: usize,
-    #[serde(default = "on")]
     pub only_idle: bool,
-}
-
-fn on() -> bool {
-    true
 }
 
 impl Default for LivePrefs {
@@ -36,21 +23,28 @@ impl Default for LivePrefs {
 
 impl LivePrefs {
     pub fn load(dir: &Path) -> LivePrefs {
-        fs::read_to_string(dir.join(FILE))
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
+        let d = LivePrefs::default();
+        let get = |name: &str| tv_core::store::settings_json::<serde_json::Value>(dir, name);
+        LivePrefs {
+            list: get("live_list_view").and_then(|v| v.as_bool()).unwrap_or(d.list),
+            guide_background: get("guide_background")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(d.guide_background),
+            quiet: get("guide_quiet")
+                .and_then(|v| v.as_u64())
+                .map(|n| (n as usize).min(QUIET_CHOICES.len() - 1))
+                .unwrap_or(d.quiet),
+            only_idle: get("guide_only_idle")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(d.only_idle),
+        }
     }
 
     pub fn save(&self, dir: &Path) {
-        let _ = fs::create_dir_all(dir);
-        if let Ok(t) = serde_json::to_string(self) {
-            let path = dir.join(FILE);
-            let tmp = path.with_extension("tmp");
-            if fs::write(&tmp, t).is_ok() {
-                let _ = fs::rename(&tmp, &path);
-            }
-        }
+        let _ = tv_core::store::save_setting(dir, "live_list_view", &self.list);
+        let _ = tv_core::store::save_setting(dir, "guide_background", &self.guide_background);
+        let _ = tv_core::store::save_setting(dir, "guide_quiet", &self.quiet);
+        let _ = tv_core::store::save_setting(dir, "guide_only_idle", &self.only_idle);
     }
 
     pub fn in_quiet_hours(&self, hour: u32) -> bool {
@@ -84,9 +78,10 @@ mod tests {
     }
 
     #[test]
-    fn a_saved_choice_comes_back_and_a_broken_file_gives_the_default() {
+    fn a_saved_choice_comes_back_through_the_settings_store() {
         let dir = std::env::temp_dir().join(format!("tvb-liveprefs-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(LivePrefs::load(&dir), LivePrefs::default());
         let chosen = LivePrefs {
             list: true,
             guide_background: false,
@@ -95,9 +90,7 @@ mod tests {
         };
         chosen.save(&dir);
         assert_eq!(LivePrefs::load(&dir), chosen);
-        fs::write(dir.join(FILE), "{nope").unwrap();
-        assert_eq!(LivePrefs::load(&dir), LivePrefs::default());
-        assert_eq!(LivePrefs::load(&dir.join("missing")), LivePrefs::default());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

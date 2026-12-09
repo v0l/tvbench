@@ -114,6 +114,7 @@ impl LibraryStore {
                 "services",
                 "scan_progress",
                 "events",
+                "guide_state",
                 "metadata_entries",
                 "queue",
                 "posters",
@@ -284,6 +285,30 @@ impl LibraryStore {
                 params![provider, fetched_at, crate::now()],
             )?;
             Ok(())
+        })
+    }
+
+    pub fn guide_state(&self, provider: &str) -> Option<String> {
+        self.db
+            .read(|c| {
+                c.query_row(
+                    "SELECT state FROM guide_state WHERE provider = ?1",
+                    [provider],
+                    |r| r.get(0),
+                )
+                .optional()
+            })
+            .ok()
+            .flatten()
+    }
+
+    pub fn save_guide_state(&self, provider: &str, state: &str) -> Result<()> {
+        self.db.write(|t| {
+            t.execute(
+                "INSERT OR REPLACE INTO guide_state (provider, state, updated_at) VALUES (?1, ?2, ?3)",
+                params![provider, state, crate::now()],
+            )
+            .map(|_| ())
         })
     }
 

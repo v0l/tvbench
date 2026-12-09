@@ -25,29 +25,19 @@ pub struct GuideState {
 }
 
 pub fn state_path_for(guide_path: &Path) -> PathBuf {
-    let stem = guide_path
-        .file_stem()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_default();
-    guide_path.with_file_name(format!("{stem}-state.json"))
+    guide_path.to_path_buf()
 }
 
 impl GuideState {
     pub fn load(path: &Path) -> GuideState {
-        std::fs::read_to_string(path)
-            .ok()
+        super::book::load_guide_state(path)
             .and_then(|t| serde_json::from_str(&t).ok())
             .unwrap_or_default()
     }
 
     pub fn save(&self, path: &Path) -> Result<(), String> {
-        if let Some(d) = path.parent() {
-            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-        }
         let text = serde_json::to_string(self).map_err(|e| e.to_string())?;
-        let tmp = path.with_extension("tmp");
-        std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+        super::book::save_guide_state(path, &text)
     }
 
     pub fn note_watched(&mut self, key: &str) {
@@ -183,6 +173,5 @@ mod tests {
         s.note_watched("k");
         s.save(&path).unwrap();
         assert_eq!(GuideState::load(&path), s);
-        assert!(path.ends_with("tuner-x-guide-state.json"));
     }
 }

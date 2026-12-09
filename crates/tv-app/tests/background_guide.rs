@@ -240,7 +240,11 @@ fn a_restart_shows_the_cached_guide_at_once() {
     drop(a);
 
     let log2 = Arc::new(Log::default());
-    std::fs::write(dir.join("live.json"), r#"{"guide_background":false}"#).unwrap();
+    tv_app::live_prefs::LivePrefs {
+        guide_background: false,
+        ..Default::default()
+    }
+    .save(&dir);
     let (mut b, _) = app_in(&dir, log2.clone(), false);
     b.open_tab(tv_app::nav::Destination::Live.index());
     run_until(&mut b, "events from the cache", |b| {
