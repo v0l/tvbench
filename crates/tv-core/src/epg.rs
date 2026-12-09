@@ -597,7 +597,7 @@ impl EpgModel {
 mod tests {
     use super::*;
 
-    const T0: i64 = 1_800_000_000 - 1_800_000_000 % 1800;
+    const T0: i64 = 1_800_000_000;
     const HOUR: i64 = 3600;
 
     fn ev(a: i64, b: i64, t: &str) -> EpgEvent {
@@ -605,7 +605,7 @@ mod tests {
     }
 
     fn chan(n: u32, name: &str, events: Vec<EpgEvent>) -> EpgChannel {
-        let mut c = EpgChannel::new(MediaId::new("t", &format!("c{n}")), n, name);
+        let mut c = EpgChannel::new(MediaId::new("t", format!("c{n}")), n, name);
         c.events = sanitise(events);
         c.guide_loaded = true;
         c

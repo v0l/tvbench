@@ -578,7 +578,7 @@ fn min_age(d: &[u8]) -> Option<u8> {
     descriptors(d)
         .into_iter()
         .filter(|(tag, _)| *tag == 0x55)
-        .find_map(|(_, body)| body.chunks_exact(4).find_map(|c| c.get(3).copied()))
+        .find_map(|(_, body)| body.get(3).copied())
         .filter(|r| (1..=0x0F).contains(r))
         .map(|r| r + 3)
 }

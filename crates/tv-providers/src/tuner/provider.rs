@@ -40,7 +40,7 @@ impl Tuner {
             book_path: path_for(id),
             guide_path: guide_path_for(id),
             xmltv: None,
-            guide_wait: Duration::from_secs(25),
+            guide_wait: Duration::from_secs(40),
             lineup: Mutex::new(None),
         }
     }

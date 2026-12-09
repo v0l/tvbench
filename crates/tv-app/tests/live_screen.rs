@@ -8,17 +8,16 @@ use tv_app::scenes::violations;
 use tv_app::stage::Stage;
 use tv_app::view_live::LiveView;
 use tv_core::epg::{EpgChannel, EpgEvent, EpgModel, Group};
-use tv_core::focus::Key;
 use tv_core::input::{Event, KeyName, Mods};
 use tv_core::media::MediaId;
 
-const T0: i64 = 1_800_000_000 - 1_800_000_000 % 1800;
+const T0: i64 = 1_800_000_000;
 
 fn channels(n: usize, days: i64) -> Vec<EpgChannel> {
     (1..=n)
         .map(|i| {
             let mut c = EpgChannel::new(
-                MediaId::new("demo", &format!("channel-{i}")),
+                MediaId::new("demo", format!("channel-{i}")),
                 i as u32,
                 &format!("Channel {i}{}", if i % 3 == 0 { " HD" } else { "" }),
             );

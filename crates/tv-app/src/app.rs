@@ -953,7 +953,7 @@ impl App {
             crate::launch_app::Launch::Blocked(why) => why,
             crate::launch_app::Launch::Settings => {
                 self.opened_settings_for = Some(entry.id.clone());
-                self.switch_tab(5);
+                self.switch_tab(crate::nav::Destination::Settings.index());
                 return;
             }
             crate::launch_app::Launch::Browser(plan) => match self.launcher.spawn(&plan) {

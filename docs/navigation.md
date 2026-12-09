@@ -11,6 +11,7 @@ One navigation structure for the whole app. The top menu belongs to the shell (`
 | Movies | Movies | top level | `LibraryView` |
 | Shows | Shows | top level | `LibraryView` |
 | Library | Library | top level | `LibraryView` |
+| Live | Live | top level | `LiveView` |
 | Settings | Settings | top level | `SettingsView` |
 
 | Pushed screen | Opened from | Menu shown | Back |

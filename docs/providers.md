@@ -108,7 +108,7 @@ The address field accepts `http://host:8875` for minisatip's HTTP streaming form
 
 HDHomeRun field names come from SiliconDust's HTTP API page (https://info.hdhomerun.com/info/http_api, the `discover.json` sample is used as a test fixture) and from Jellyfin's HDHomeRun client (https://github.com/jellyfin/jellyfin, `src/Jellyfin.LiveTv/TunerHosts/HdHomerun`: `GuideNumber`, `GuideName`, `VideoCodec`, `AudioCodec`, `URL`, `Favorite`, `DRM`, `HD` in `lineup.json`, and `ModelNumber`, `LineupURL`, `BaseURL`, `DeviceID`, `FriendlyName`, `TunerCount` in `discover.json`). No public source gave a `status.json` or `lineup_status.json` sample, so those two parsers are not checked against a device: they follow the documented names, are checked only against handmade samples (the tests say so in their names), ignore unknown fields and give no reading when a signal field is missing.
 
-Signal and frontend rows: `Provider::signal` and `Provider::frontends` carry the readings to the app. The Settings screen has Live TV (channel list with number, now and next from the guide, a signal meter for the focused channel) and Tuner (each frontend, its type, lock, level, quality and whether another client uses it) rows when a tuner source exists. While watching, Page Up and Page Down change channel and skip encrypted ones, and the playback info panel shows the signal and the zap time, the time from the key press to the first frame.
+Signal and frontend rows: `Provider::signal` and `Provider::frontends` carry the readings to the app. Live TV is the top level Live screen (see [live-tv.md](live-tv.md)), the Settings row opens it. The Tuner row lists each frontend, its type, lock, level, quality and whether another client uses it. While watching, Page Up and Page Down change channel and skip encrypted ones, and the playback info panel shows the signal and the zap time, the time from the key press to the first frame.
 
 Scan screen: Settings, Scan for channels opens a progress screen. A top block names what is tuned now (frequency, polarisation, symbol rate, system and modulation) with a live signal meter, quality, and a lock chip (locked, searching, no signal), refreshed about once a second from the stream's own reading (RTCP for RTSP, the state page for the HTTP form) off the render thread. Below it, the finished transponders on the left (pol, rate, system, lock, quality meter, seconds taken) and the services found so far on the right, newest first, with number, name, TV or Radio tag, HD tag and a lock icon for encrypted ones. A footer gives transponders done of total, TV, radio and encrypted counts, elapsed time and a time left that is the measured mean per finished transponder times the transponders left, shown after 3 transponders. Left and Right move between the lists, Select on a service shows its frequency, service id and pids. The model is `tuner::progress::Board`, fed by `scan::collect_watched`. Both columns stack at phone width. Back while scanning stops the scan and keeps what was found; opening the screen again carries on from the queue, and its subtitle says how far the last scan got. When every frontend is in use, playing a channel fails with a plain message saying to stop the other stream or wait.
 
@@ -160,8 +160,10 @@ The first request is `hello` with `{ "versions": [1] }`. The provider answers `{
 | `progress.report` | `id`, `position_secs`, `finished` | `null` |
 | `progress.set_watched` | `id`, `watched` | `null` |
 | `progress.set_favourite` | `id`, `favourite` | `null` |
-| `live.channels` | none | list of `{ item, number }` |
-| `live.guide` | `channel` | list of `{ channel, title, start_secs, end_secs }` |
+| `live.channels` | none | list of `{ item, number, tuned_to, radio }` |
+| `live.guide` | `channel` | list of `{ channel, title, start_secs, end_secs, description, genre, rating }` |
+
+The `Live` trait also has `guides` (a batch, defaults to one `guide` call each), `refresh_guide` (read the guide from the air for the given channels, default unsupported) and `set_channel_favourite` (default unsupported). The tuner answers `guides` from its EIT cache in one read, tunes once per transponder in `refresh_guide`, and keeps favourites in `tuner-<id>.json`.
 
 A method for an undeclared capability is answered with `unsupported`.
 
