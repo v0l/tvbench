@@ -327,6 +327,95 @@ fn settings_subtitles() -> App {
 fn settings_updates() -> App {
     on_scene("settings_updates")
 }
+fn settings_category(cat: tv_app::settings_registry::CategoryId, tuner: bool) -> App {
+    use tv_app::settings_registry as reg;
+    let mut app = if tuner { with_tuner() } else { stress_app() };
+    app.open_tab(Destination::Settings.index());
+    app.settle(0.4);
+    if let Some(first) = reg::category(cat).rows.first() {
+        app.go_to_settings_row(first.id);
+    }
+    app
+}
+
+fn with_tuner() -> App {
+    use tv_app::data::Data;
+    use tv_core::registry::ProviderEntry;
+    use tv_providers::tuner::provider::Tuner;
+    use tv_providers::tuner::{FrontendCaps, System, TsStream, Tune, TunerBackend, TunerError};
+
+    struct Idle;
+    impl TunerBackend for Idle {
+        fn kind(&self) -> &'static str {
+            "idle"
+        }
+        fn describe(&self) -> Result<FrontendCaps, TunerError> {
+            Ok(FrontendCaps {
+                systems: vec![(System::DvbS2, 1)],
+            })
+        }
+        fn open(&self, _: &Tune, _: &[u16]) -> Result<Box<dyn TsStream>, TunerError> {
+            Err(TunerError::Busy)
+        }
+        fn stream_url(&self, _: &Tune, _: &[u16]) -> String {
+            "http://127.0.0.1:1/".into()
+        }
+    }
+
+    let dir = std::env::temp_dir().join(format!("tvb-state-tuner-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    tv_providers::tuner::book::set_dir(Some(dir));
+    let mut r = tv_app::data::stress_registry();
+    r.add_instance(
+        ProviderEntry {
+            id: "sat".into(),
+            kind: "tuner".into(),
+            enabled: true,
+            name: Some("Dish".into()),
+            url: None,
+            path: None,
+            credentials: None,
+            options: Default::default(),
+        },
+        Arc::new(Tuner::new("sat", "Dish", Arc::new(Idle))),
+    );
+    let mut app = App::with_data(Data::new(r));
+    app.attach_remote(RemoteLink {
+        service: Arc::new(Service::new(os_rng(), None)),
+        url: "http://192.168.100.200:8095".into(),
+    });
+    app.wait_loaded();
+    app
+}
+
+macro_rules! category_scene {
+    ($name:ident, $cat:ident, $tuner:expr) => {
+        fn $name() -> App {
+            settings_category(tv_app::settings_registry::CategoryId::$cat, $tuner)
+        }
+    };
+}
+
+category_scene!(settings_sources, Sources, false);
+category_scene!(settings_video, Video, false);
+category_scene!(settings_audio, Audio, false);
+category_scene!(settings_subs, Subtitles, false);
+category_scene!(settings_playback, Playback, false);
+category_scene!(settings_livetv, LiveTv, true);
+category_scene!(settings_network, Network, false);
+category_scene!(settings_remote, Remote, false);
+category_scene!(settings_updates_cat, Updates, false);
+category_scene!(settings_system, System, false);
+
+fn settings_column() -> App {
+    let mut app = stress_app();
+    app.open_tab(Destination::Settings.index());
+    app.settle(0.4);
+    app.press(Key::Back);
+    app.settle(0.3);
+    app
+}
+
 fn details() -> App {
     on_scene("details_show_30_seasons")
 }
@@ -563,6 +652,9 @@ fn entries() -> Vec<Entry> {
     let rows = Scroll::Rows("rows slide sideways to keep the focused card in view");
     let list = Scroll::Vertical("the list scrolls vertically to keep focus in view");
     let grid = Scroll::Vertical("the poster grid scrolls vertically to keep focus in view");
+    let category = Scroll::Vertical("the rows of a category scroll vertically to keep focus in view");
+    let vertical_column =
+        Scroll::Vertical("the category column is a fixed list that fits, the pane scrolls");
     vec![
         e("home", true, rows, home),
         e("movies", true, grid, movies),
@@ -570,6 +662,17 @@ fn entries() -> Vec<Entry> {
         e("library", true, grid, library),
         e("search", true, grid, search),
         e("settings", false, list, settings),
+        e("settings_column", false, vertical_column, settings_column),
+        e("settings_sources", false, category, settings_sources),
+        e("settings_video", false, category, settings_video),
+        e("settings_audio", false, category, settings_audio),
+        e("settings_subtitles_cat", false, category, settings_subs),
+        e("settings_playback", false, category, settings_playback),
+        e("settings_livetv", false, category, settings_livetv),
+        e("settings_network", false, category, settings_network),
+        e("settings_remote", false, category, settings_remote),
+        e("settings_updates_cat", false, category, settings_updates_cat),
+        e("settings_system", false, category, settings_system),
         e("details", true, rows, details),
         e("sources", false, Scroll::Never, sources),
         e("setup", false, Scroll::Never, setup),
@@ -639,6 +742,48 @@ fn settings_screens_keep_text_apart_in_every_state() {
         "settings_updates",
         "network",
     ]);
+}
+
+#[test]
+fn settings_categories_keep_text_apart_in_every_state() {
+    run(&[
+        "settings_column",
+        "settings_sources",
+        "settings_video",
+        "settings_audio",
+        "settings_subtitles_cat",
+        "settings_playback",
+        "settings_livetv",
+        "settings_network",
+        "settings_remote",
+        "settings_updates_cat",
+        "settings_system",
+    ]);
+}
+
+#[test]
+fn every_settings_category_has_a_state_check() {
+    use tv_app::settings_registry::{CategoryId, REGISTRY};
+    let all = entries();
+    let names = [
+        (CategoryId::Sources, "settings_sources"),
+        (CategoryId::Video, "settings_video"),
+        (CategoryId::Audio, "settings_audio"),
+        (CategoryId::Subtitles, "settings_subtitles_cat"),
+        (CategoryId::Playback, "settings_playback"),
+        (CategoryId::LiveTv, "settings_livetv"),
+        (CategoryId::Network, "settings_network"),
+        (CategoryId::Remote, "settings_remote"),
+        (CategoryId::Updates, "settings_updates_cat"),
+        (CategoryId::System, "settings_system"),
+    ];
+    for c in &REGISTRY {
+        let (_, name) = names
+            .iter()
+            .find(|(id, _)| *id == c.id)
+            .unwrap_or_else(|| panic!("{:?} has no state check scene", c.id));
+        assert!(all.iter().any(|e| e.name == *name), "{name} missing");
+    }
 }
 
 #[test]

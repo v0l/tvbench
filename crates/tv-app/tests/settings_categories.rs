@@ -248,6 +248,32 @@ fn stills_of_the_audio_category_are_written() {
 }
 
 #[test]
+fn stills_of_other_categories_are_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let shots = std::path::Path::new("../../target/shots");
+    std::fs::create_dir_all(shots).unwrap();
+    for (name, pref) in [
+        ("video", Pref::Quality),
+        ("subtitles", Pref::Subtitle(tv_app::subtitle_prefs::Row::Size)),
+        ("updates", Pref::Updates),
+    ] {
+        let mut a = app(dir.path());
+        a.go_to_settings_row(pref);
+        for _ in 0..12 {
+            a.settle(0.3);
+            st.begin_frame(1.0 / 60.0);
+            let _ = a.paint(&mut st, 390.0, 844.0);
+        }
+        let p = a.paint(&mut st, 390.0, 844.0);
+        st.r.render(&p).unwrap();
+        let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+        let path = shots.join(format!("settings_{name}_390x844.png"));
+        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+    }
+}
+
+#[test]
 fn every_category_fits_at_every_size_with_no_cut_or_overlapping_text() {
     let dir = tempfile::tempdir().unwrap();
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();

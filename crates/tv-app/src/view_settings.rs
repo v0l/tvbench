@@ -1143,9 +1143,12 @@ impl SettingsView {
 
     fn paint_column(&mut self, p: &mut Painter, env: &Env, px: f32, width: f32) {
         let ids = self.cats_list.clone();
+        let room = env.layout.h - HELP_H - 24.0 - 14.0 - CAT_TOP;
+        let pitch = CAT_PITCH.min(room / ids.len().max(1) as f32);
+        let item_h = (pitch - 8.0).min(CAT_H);
         for (i, id) in ids.iter().enumerate() {
             let cat = registry::category(*id);
-            let rect = Rect::new(px, CAT_TOP + i as f32 * CAT_PITCH, width, CAT_H);
+            let rect = Rect::new(px, CAT_TOP + i as f32 * pitch, width, item_h);
             let focused = if self.level == Level::Column {
                 self.anim.amt(i, 0).clamp(0.0, 1.0)
             } else {
@@ -1169,21 +1172,21 @@ impl SettingsView {
             }
             crate::glyphs::icon_badge(
                 p,
-                Rect::new(rect.x + 14.0, rect.y + 10.0, 56.0, 56.0),
+                Rect::new(rect.x + 12.0, rect.y + (item_h - 52.0) * 0.5, 52.0, 52.0),
                 cat.icon,
             );
-            let text_w = width - 96.0;
+            let text_w = width - 92.0;
             p.text(
-                rect.x + 84.0,
-                rect.y + 6.0,
+                rect.x + 78.0,
+                rect.y + 4.0,
                 cat.title,
                 TextStyle::new(29.0, 700, ui::txt(1.0).mix(INK, f))
                     .width(text_w)
                     .lines(1),
             );
             p.text(
-                rect.x + 84.0,
-                rect.y + 44.0,
+                rect.x + 78.0,
+                rect.y + item_h - 31.0,
                 &self.summary_of(*id, env),
                 TextStyle::new(21.0, 500, ui::txt(0.62).mix(INK, f))
                     .width(text_w)
@@ -1339,7 +1342,10 @@ impl SettingsView {
             let label_w = (value_x - panel.x - 60.0).max(120.0);
             let label_style = TextStyle::new(28.0, 700, ui::txt(1.0)).width(label_w).lines(2);
             let lines = st.r.measure_text(&label, &label_style).height;
-            p.text(panel.x + 36.0, y + (ROW_H - lines) * 0.5, &label, label_style);
+            let text_top = y + (ROW_H - lines) * 0.5;
+            if text_top >= visible.y {
+                p.text(panel.x + 36.0, text_top, &label, label_style);
+            }
             let f = if self.level == Level::Rows {
                 self.anim.amt(i, 0).clamp(0.0, 1.0)
             } else {
@@ -1361,7 +1367,9 @@ impl SettingsView {
                 .align(TextAlign::Center)
                 .lines(2);
             let vh = st.r.measure_text(&value, &value_style).height;
-            p.text(rect.x + 12.0, rect.y + (rect.h - vh) * 0.5, &value, value_style);
+            if rect.y + (rect.h - vh) * 0.5 >= visible.y {
+                p.text(rect.x + 12.0, rect.y + (rect.h - vh) * 0.5, &value, value_style);
+            }
             p.pop_transform();
         }
     }
