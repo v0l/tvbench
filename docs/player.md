@@ -115,3 +115,9 @@ GST_DEBUG=gstvideodecoder:4 tvbench 2>&1 | grep -i dmabuf
 ```
 
 The last line shows whether frames arrive as DMABuf. Record the outcome in [status.md](status.md).
+
+## Live tuner streams
+
+A `tuner` channel gives the player one URL and `container = mpegts`: `rtsp://host:554/?src=1&freq=...&pids=...` for SAT>IP, the device's `/auto/v<channel>` HTTP address for an HDHomeRun, and a loopback `http://127.0.0.1:port/live.ts` that the app serves from `/dev/dvb` for a local card. The scan and guide code in `tv-providers::tuner` reads transport stream sections itself and never goes through the player.
+
+Gaps against what the player can be shown to do, none checked with a real stream: `uridecodebin3` should play MPEG-TS with several audio PIDs and list them as tracks, DVB subtitles (PES private data with a subtitling descriptor) are image subtitles and so listed but not selectable, teletext is not decoded, and an `rtsp://` SAT>IP URL needs the GStreamer `rtspsrc` plugin in the image. The signal strength and quality row, the zap time in the info panel and channel up and down are not built yet. The data is there: `TsStream::signal` returns strength and quality from the frontend.

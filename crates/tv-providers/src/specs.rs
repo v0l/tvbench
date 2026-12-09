@@ -587,8 +587,8 @@ pub fn dlna_spec() -> ConfigSpec {
 pub fn iptv_spec() -> ConfigSpec {
     ConfigSpec::new(
         "iptv",
-        "Live TV playlist",
-        "Live channels from an M3U playlist, such as a SAT>IP server, with an optional XMLTV guide",
+        "IPTV playlist",
+        "Live channels from an M3U playlist address or file, with an optional XMLTV guide",
         "live",
     )
     .url_secrets()
@@ -600,6 +600,83 @@ pub fn iptv_spec() -> ConfigSpec {
     .field(
         Field::new("path", "Guide", FieldKind::Path, Store::Path)
             .help("The address or full path of an XMLTV guide. Leave empty for no guide"),
+    )
+}
+
+#[cfg(feature = "tuner")]
+pub const TUNER_PLANS: &[(&str, &str)] = &[
+    ("astra-19.2e", "Astra 19.2E"),
+    ("astra-28.2e", "Astra 28.2E"),
+    ("hotbird-13e", "Hotbird 13E"),
+    ("uhf-8mhz-dvbt", "Terrestrial UHF 8 MHz, DVB-T"),
+    ("uhf-8mhz-dvbt2", "Terrestrial UHF 8 MHz, DVB-T2"),
+    ("cable-eu-64qam", "Cable Europe, 64 QAM"),
+    ("cable-eu-256qam", "Cable Europe, 256 QAM"),
+];
+
+#[cfg(feature = "tuner")]
+pub fn tuner_spec() -> ConfigSpec {
+    ConfigSpec::new(
+        "tuner",
+        "Tuner (SAT>IP, HDHomeRun, DVB)",
+        "Watch live TV from a SAT>IP server, an HDHomeRun or a DVB card, with a channel scan and the guide from the air",
+        "live",
+    )
+    .discovery("Find tuners", "Tuner")
+    .field(
+        Field::option("backend", "Tuner type", FieldKind::Choice)
+            .choices(&[
+                ("satip", "SAT>IP server"),
+                ("hdhomerun", "HDHomeRun"),
+                ("dvb", "DVB card in this box"),
+            ])
+            .default("satip")
+            .help("What kind of tuner this is"),
+    )
+    .field(
+        Field::new("url", "Tuner address", FieldKind::Text, Store::Url)
+            .help("The address of the SAT>IP server or HDHomeRun. Empty for a DVB card"),
+    )
+    .field(
+        Field::option("plan", "Network to scan", FieldKind::Choice)
+            .choices(TUNER_PLANS)
+            .help("The satellite, or the cable or terrestrial frequency plan, to scan for channels"),
+    )
+    .field(
+        Field::option("source", "Satellite position", FieldKind::Number)
+            .range(1, 4)
+            .default("1")
+            .help("Which LNB input of the SAT>IP server points at the dish, 1 to 4"),
+    )
+    .field(
+        Field::option("adapter", "DVB adapter", FieldKind::Number)
+            .range(0, 15)
+            .default("0")
+            .help("The number of the DVB adapter in this box, used for a DVB card"),
+    )
+    .field(
+        Field::new("path", "Guide override", FieldKind::Path, Store::Path)
+            .help("An XMLTV guide address or file that replaces the guide from the air. Leave empty to use the air"),
+    )
+    .action(
+        "scan",
+        "Scan for channels",
+        "Tune through the network and build the channel list. Carries on where it stopped",
+    )
+    .action(
+        "scan_fresh",
+        "Scan again from the start",
+        "Forget the stored channels and scan the whole network again",
+    )
+    .action(
+        "guide",
+        "Read the guide from the air",
+        "Listen for programme information on each transponder",
+    )
+    .action(
+        "device_rescan",
+        "Rescan on the device",
+        "Ask an HDHomeRun to scan its own channels",
     )
 }
 
