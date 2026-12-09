@@ -10,6 +10,7 @@ pub struct FrontendStatus {
     pub in_use: bool,
     pub freq_khz: u32,
     pub reading: Reading,
+    pub has_reading: bool,
 }
 
 impl FrontendStatus {
@@ -114,10 +115,20 @@ pub fn parse_minisatip_state(text: &str) -> Option<Vec<FrontendStatus>> {
             in_use,
             freq_khz: (ints("ad_freq", i).max(0) as u32) * 1000,
             reading: reading_from_satip(strength, (strength > 0 && snr > 0) as u32, snr),
+            has_reading: true,
         });
     }
     Some(out)
 }
+
+pub fn no_free_frontend(rows: &[FrontendStatus], wanted_khz: u32) -> bool {
+    !rows.is_empty()
+        && rows
+            .iter()
+            .all(|f| f.in_use && f.freq_khz / 1000 != wanted_khz / 1000)
+}
+
+pub const NO_FREE_FRONTEND: &str = "No free tuner. Every frontend is in use by another client. Stop the other stream or wait for it to end, then try again";
 
 pub fn parse_hdhomerun_status(text: &str) -> Vec<FrontendStatus> {
     let Ok(Value::Array(items)) = serde_json::from_str::<Value>(text) else {
@@ -134,19 +145,25 @@ pub fn parse_hdhomerun_status(text: &str) -> Vec<FrontendStatus> {
         else {
             continue;
         };
-        let pct = |k: &str| it[k].as_u64().unwrap_or(0).min(100) as u8;
         let in_use = it.get("VctNumber").is_some() || it.get("TargetIP").is_some();
+        let strength = it["SignalStrengthPercent"].as_u64();
+        let quality = it["SignalQualityPercent"].as_u64();
+        let reading = match (strength, quality) {
+            (Some(s), Some(q)) => Some(Reading {
+                locked: s > 0 && q > 0,
+                strength: s.min(100) as u8,
+                quality: q.min(100) as u8,
+            }),
+            _ => None,
+        };
         out.push(FrontendStatus {
             index: n,
             name: format!("HDHomeRun tuner {n}"),
             system: None,
             in_use,
             freq_khz: it["Frequency"].as_u64().unwrap_or(0) as u32 / 1000,
-            reading: Reading {
-                locked: pct("SignalStrengthPercent") > 0 && pct("SignalQualityPercent") > 0,
-                strength: pct("SignalStrengthPercent"),
-                quality: pct("SignalQualityPercent"),
-            },
+            reading: reading.unwrap_or_default(),
+            has_reading: reading.is_some(),
         });
     }
     out
@@ -165,6 +182,24 @@ mod tests {
         assert!(f[0].name.starts_with("TurboSight TBS 6522"));
         assert!(!f[0].in_use && !f[1].in_use);
         assert_eq!(f[0].line(), "Tuner 1 idle, free");
+    }
+
+    #[test]
+    fn every_busy_minisatip_frontend_means_no_free_tuner() {
+        let busy = MINISATIP
+            .replacen("\"ad_freq\":[0,0,", "\"ad_freq\":[10714,11000,", 1)
+            .replacen(
+                "\"ad_pids\":[\"\",\"\",",
+                "\"ad_pids\":[\"0,17\",\"0,18\",",
+                1,
+            );
+        let f = parse_minisatip_state(&busy).unwrap();
+        assert!(f.iter().all(|x| x.in_use));
+        assert!(no_free_frontend(&f, 10_847_000));
+        assert!(!no_free_frontend(&f, 10_714_000));
+        let idle = parse_minisatip_state(MINISATIP).unwrap();
+        assert!(!no_free_frontend(&idle, 10_847_000));
+        assert!(!no_free_frontend(&[], 10_847_000));
     }
 
     #[test]
@@ -227,7 +262,18 @@ mod tests {
     }
 
     #[test]
-    fn hdhomerun_status_maps_to_the_same_reading() {
+    fn hdhomerun_status_unverified_against_a_device_ignores_unknown_fields_and_gives_none_for_missing_signal()
+     {
+        let text = r#"[{"Resource":"tuner0","NewField":{"a":1},"Frequency":575000000},{"Resource":"tuner1","SignalStrengthPercent":50},{"Resource":"tuner2","SignalStrengthPercent":"x","SignalQualityPercent":70},{"nothing":1},{"Resource":"audio"}]"#;
+        let f = parse_hdhomerun_status(text);
+        assert_eq!(f.len(), 3);
+        assert!(f.iter().all(|x| !x.has_reading));
+        assert_eq!(f[0].freq_khz, 575_000);
+        assert!(parse_hdhomerun_status("{}").is_empty());
+    }
+
+    #[test]
+    fn hdhomerun_status_unverified_against_a_device_maps_to_the_same_reading() {
         let text = r#"[{"Resource":"tuner0","VctNumber":"5.1","VctName":"WCBS-HD","Frequency":575000000,"SignalStrengthPercent":88,"SignalQualityPercent":95,"SymbolQualityPercent":100,"TargetIP":"192.168.1.5"},{"Resource":"tuner1"}]"#;
         let f = parse_hdhomerun_status(text);
         assert_eq!(f.len(), 2);

@@ -42,6 +42,7 @@ pub enum Outcome {
     OpenNetwork,
     OpenChannels,
     OpenTuner,
+    OpenScan,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

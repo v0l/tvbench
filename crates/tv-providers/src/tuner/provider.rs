@@ -163,6 +163,7 @@ impl Provider for Tuner {
             .iter()
             .find(|f| f.in_use && f.freq_khz / 1000 == t.freq_khz / 1000)
             .or_else(|| rows.iter().find(|f| f.in_use))
+            .filter(|f| f.has_reading)
             .map(|f| SignalReading {
                 locked: f.reading.locked,
                 strength: f.reading.strength,
@@ -293,6 +294,11 @@ impl Playable for Tuner {
         let s = self.find(ctx, id)?;
         if let Some(reason) = s.reason() {
             return Err(ProviderError::Other(reason.into()));
+        }
+        if let (Some(t), Ok(rows)) = (s.tune.as_ref(), self.backend.frontends())
+            && super::status::no_free_frontend(&rows, t.freq_khz)
+        {
+            return Err(ProviderError::Other(super::status::NO_FREE_FRONTEND.into()));
         }
         let url = self
             .backend

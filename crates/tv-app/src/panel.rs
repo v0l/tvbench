@@ -167,7 +167,7 @@ pub fn paint_list(p: &mut Painter, hits: &mut Hits, env: &Env, look: &ListLook) 
     }
     p.pop_clip();
     if look.rows.is_empty() {
-        ui::message(p, x, top + 40.0, "Nothing here yet.", "");
+        ui::message(p, x + 36.0, top + 24.0, "Nothing here yet.", "");
     }
     shown
 }

@@ -19,6 +19,8 @@ pub struct ScanControl {
     pub found: AtomicU32,
     pub running: AtomicBool,
     pub label: Mutex<String>,
+    pub lines: Mutex<Vec<(u32, String)>>,
+    pub error: Mutex<Option<String>>,
 }
 
 static CONTROL: Mutex<Option<Arc<ScanControl>>> = Mutex::new(None);
@@ -40,6 +42,8 @@ pub struct ScanView {
     pub total: u32,
     pub found: u32,
     pub label: String,
+    pub lines: Vec<(u32, String)>,
+    pub error: Option<String>,
 }
 
 pub fn scan_view() -> ScanView {
@@ -50,6 +54,8 @@ pub fn scan_view() -> ScanView {
         total: c.total.load(Ordering::SeqCst),
         found: c.found.load(Ordering::SeqCst),
         label: c.label.lock().unwrap().clone(),
+        lines: c.lines.lock().unwrap().clone(),
+        error: c.error.lock().unwrap().clone(),
     }
 }
 
@@ -63,6 +69,41 @@ pub fn run_scan(
     let table = transponders(plan_key)
         .ok_or_else(|| TunerError::Refused("Pick a frequency plan first".into()))?;
     run_scan_with(id, backend, plan_key, table, timing, fresh)
+}
+
+pub fn start_scan(
+    id: String,
+    backend: Arc<dyn TunerBackend>,
+    plan_key: String,
+    table: Vec<super::Tune>,
+    timing: Collect,
+    fresh: bool,
+) {
+    let ctl = control();
+    ctl.cancel.store(false, Ordering::SeqCst);
+    ctl.running.store(true, Ordering::SeqCst);
+    ctl.done.store(0, Ordering::SeqCst);
+    ctl.found.store(0, Ordering::SeqCst);
+    ctl.total.store(table.len() as u32, Ordering::SeqCst);
+    *ctl.lines.lock().unwrap() = Vec::new();
+    *ctl.error.lock().unwrap() = None;
+    *ctl.label.lock().unwrap() = String::new();
+    std::thread::spawn(move || {
+        let _ = run_scan_with(&id, &*backend, &plan_key, table, &timing, fresh);
+    });
+}
+
+pub fn resume_hint(id: &str, plan_key: &str) -> Option<String> {
+    let book = ChannelBook::load(&path_for(id));
+    let p = &book.progress;
+    if p.plan != plan_key || p.complete || p.queued.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "{} of {} transponders done. Scan again to carry on",
+        p.done.len(),
+        p.done.len() + p.queued.len()
+    ))
 }
 
 pub fn run_scan_with(
@@ -84,12 +125,20 @@ pub fn run_scan_with(
     let ctl = control();
     ctl.cancel.store(false, Ordering::SeqCst);
     ctl.running.store(true, Ordering::SeqCst);
+    *ctl.error.lock().unwrap() = None;
+    *ctl.lines.lock().unwrap() = scan.progress().done;
+    ctl.found.store(scan.found() as u32, Ordering::SeqCst);
+    ctl.done
+        .store(scan.progress().done.len() as u32, Ordering::SeqCst);
     ctl.total.store(
         (scan.remaining() + scan.progress().done.len()) as u32,
         Ordering::SeqCst,
     );
     let outcome = scan_loop(&mut scan, backend, timing, &ctl, &mut book, &path);
     ctl.running.store(false, Ordering::SeqCst);
+    if let Err(e) = &outcome {
+        *ctl.error.lock().unwrap() = Some(e.to_string());
+    }
     outcome?;
     let cancelled = ctl.cancel.load(Ordering::SeqCst);
     if cancelled {
@@ -133,6 +182,7 @@ fn scan_loop(
             Ordering::SeqCst,
         );
         ctl.found.store(scan.found() as u32, Ordering::SeqCst);
+        *ctl.lines.lock().unwrap() = scan.progress().done;
         book.services = scan.finish();
         book.progress = scan.progress();
         book.save(path).map_err(TunerError::Refused)?;
@@ -193,6 +243,23 @@ impl Default for TunerConnector {
             guide_wait: Duration::from_secs(60),
         }
     }
+}
+
+pub fn scan_inputs(
+    url: &str,
+    options: &std::collections::BTreeMap<String, String>,
+) -> Result<(Arc<dyn TunerBackend>, String, Vec<super::Tune>), String> {
+    let kind = options
+        .get("backend")
+        .map(String::as_str)
+        .unwrap_or("satip");
+    let backend = build_backend(kind, url, options).map_err(|e| e.to_string())?;
+    let plan = options.get("plan").cloned().unwrap_or_default();
+    if family_of(&plan).is_none() {
+        return Err("Pick a frequency plan in the tuner settings first".into());
+    }
+    let lnb = super::Lnb::from_key(options.get("lnb").map(String::as_str).unwrap_or(""));
+    Ok((backend, plan.clone(), plan_for_lnb(&plan, lnb)))
 }
 
 fn id_of(values: &Values) -> String {

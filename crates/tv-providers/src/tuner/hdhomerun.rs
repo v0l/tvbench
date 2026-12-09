@@ -358,7 +358,7 @@ mod tests {
     }
 
     #[test]
-    fn the_lineup_gives_urls_numbers_and_the_drm_flag() {
+    fn the_lineup_unverified_against_a_device_gives_urls_numbers_and_the_drm_flag() {
         let l = parse_lineup(LINEUP, "http://x");
         assert_eq!(l.len(), 3);
         assert_eq!(l[0].name, "RTE One");
@@ -375,7 +375,13 @@ mod tests {
     }
 
     #[test]
-    fn scan_status_is_read() {
+    fn lineup_status_ignores_unknown_fields_and_defaults_missing_ones() {
+        let s = parse_scan_status(r#"{"Extra":[1,2],"ScanPossible":1}"#).unwrap();
+        assert!(s.possible && !s.in_progress && s.found == 0 && s.source.is_empty());
+    }
+
+    #[test]
+    fn scan_status_unverified_against_a_device_is_read() {
         let s = parse_scan_status(
             r#"{"ScanInProgress":1,"ScanPossible":1,"Source":"Antenna","Found":12}"#,
         )

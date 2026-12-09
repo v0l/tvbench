@@ -53,6 +53,7 @@ pub enum Pref {
     Network,
     LiveTv,
     TunerStatus,
+    TunerScan,
     OsCheck,
     OsInstall,
     OsRestart,
@@ -268,6 +269,7 @@ impl SettingsView {
         if env.data.registry.entries().iter().any(|e| e.kind == "tuner") {
             pref_rows.push(Pref::LiveTv);
             pref_rows.push(Pref::TunerStatus);
+            pref_rows.push(Pref::TunerScan);
         }
         if env.os_updates.available() {
             pref_rows.push(Pref::OsCheck);
@@ -456,6 +458,7 @@ impl SettingsView {
             Pref::Network => return Outcome::OpenNetwork,
             Pref::LiveTv => return Outcome::OpenChannels,
             Pref::TunerStatus => return Outcome::OpenTuner,
+            Pref::TunerScan => return Outcome::OpenScan,
             Pref::Updates => {
                 if env.updates.start() {
                     return Outcome::Toast("Checking for updates".into());
@@ -875,6 +878,11 @@ impl SettingsView {
                     "Live TV",
                     "Open".to_string(),
                     "Channels with now and next, signal while you pick",
+                ),
+                Pref::TunerScan => (
+                    "Scan for channels",
+                    "Open".to_string(),
+                    "Tune through the chosen network, see progress, stop and carry on later",
                 ),
                 Pref::TunerStatus => (
                     "Tuner",

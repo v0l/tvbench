@@ -50,6 +50,7 @@ impl TunerBackend for FakeBackend {
                     strength: 80,
                     quality: 66,
                 },
+                has_reading: true,
             },
             FrontendStatus {
                 index: 1,
@@ -58,6 +59,7 @@ impl TunerBackend for FakeBackend {
                 in_use: self.busy,
                 freq_khz: 0,
                 reading: Reading::default(),
+                has_reading: false,
             },
         ])
     }

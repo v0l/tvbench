@@ -34,6 +34,7 @@ pub mod jobs;
 pub mod live;
 pub mod panel;
 pub mod view_channels;
+pub mod view_scan;
 pub mod view_tuner;
 pub mod launch_app;
 pub mod nav;

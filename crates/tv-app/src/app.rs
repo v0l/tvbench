@@ -415,6 +415,37 @@ impl App {
         self.apply(Outcome::OpenChannels);
     }
 
+    pub fn open_scan_with(&mut self, job: crate::view_scan::ScanJob) {
+        self.panel = Some(Box::new(crate::view_scan::ScanScreen::new(job)));
+    }
+
+    fn open_scan_for_entry(&mut self) {
+        let Some(e) = self
+            .env
+            .data
+            .registry
+            .entries()
+            .into_iter()
+            .find(|e| e.kind == "tuner")
+            .cloned()
+        else {
+            return;
+        };
+        match tv_providers::tuner::connector::scan_inputs(
+            e.url.as_deref().unwrap_or(""),
+            &e.options,
+        ) {
+            Ok((backend, plan, table)) => self.open_scan_with(crate::view_scan::ScanJob {
+                id: e.id.clone(),
+                plan,
+                backend,
+                table,
+                timing: tv_providers::tuner::scan::Collect::default(),
+            }),
+            Err(m) => self.toast = Some(Toast { text: m, age: 0.0 }),
+        }
+    }
+
     pub fn open_tuner(&mut self) {
         self.apply(Outcome::OpenTuner);
     }
@@ -592,6 +623,10 @@ impl App {
         s.open(true);
         s.focus_row(row);
         self.screen = Page::Settings(Box::new(s));
+    }
+
+    pub fn failure_text(&self) -> String {
+        self.toast.as_ref().map(|t| t.text.clone()).unwrap_or_default()
     }
 
     pub fn show_toast(&mut self, text: &str) {
@@ -812,6 +847,7 @@ impl App {
             Outcome::OpenTuner => {
                 self.panel = Some(Box::new(crate::view_tuner::TunerView::new(&self.env)));
             }
+            Outcome::OpenScan => self.open_scan_for_entry(),
             Outcome::OpenNetwork => {
                 self.network_view = Some(Box::new(crate::view_network::NetworkView::new(
                     self.env.net_backend.clone(),
