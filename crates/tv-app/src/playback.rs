@@ -84,7 +84,7 @@ pub struct Session {
     pub episode_title: Option<String>,
 }
 
-type StartJob = Job<Result<(MediaItem, Stream, Option<StreamInfo>), String>>;
+type StartJob = Job<crate::data::PlayStart>;
 type SwitchJob = Job<Result<(Stream, StreamInfo), String>>;
 
 struct Switch {
@@ -451,10 +451,12 @@ impl Playback {
             return;
         };
         s.quality = extras.quality;
-        if let Some(q) = &s.quality {
-            if s.stream_info.as_ref().is_none_or(|i| i.method != tv_core::playback::PlayMethod::Transcode) {
-                s.stream_info = Some(q.current.clone());
-            }
+        if let Some(q) = &s.quality
+            && s.stream_info
+                .as_ref()
+                .is_none_or(|i| i.method != tv_core::playback::PlayMethod::Transcode)
+        {
+            s.stream_info = Some(q.current.clone());
         }
         s.external_subs = external_subs(extras.tracks.as_ref());
         s.segments = extras.segments;

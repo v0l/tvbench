@@ -89,6 +89,8 @@ pub enum SessionPhase {
     Stopped,
 }
 
+pub type PlayStart = Result<(MediaItem, tv_core::media::Stream, Option<StreamInfo>), String>;
+
 #[derive(Clone, Debug, Default)]
 pub struct Preplay {
     pub info: Option<StreamInfo>,
@@ -358,10 +360,7 @@ impl Data {
         });
     }
 
-    pub fn play_job(
-        &self,
-        id: MediaId,
-    ) -> Job<Result<(MediaItem, tv_core::media::Stream, Option<StreamInfo>), String>> {
+    pub fn play_job(&self, id: MediaId) -> Job<PlayStart> {
         self.play_job_with(id, None)
     }
 
@@ -393,11 +392,7 @@ impl Data {
             .is_some_and(|v| v == "true")
     }
 
-    pub fn play_job_with(
-        &self,
-        id: MediaId,
-        option: Option<String>,
-    ) -> Job<Result<(MediaItem, tv_core::media::Stream, Option<StreamInfo>), String>> {
+    pub fn play_job_with(&self, id: MediaId, option: Option<String>) -> Job<PlayStart> {
         let d = self.clone();
         Job::spawn(self.timeout, move |ctx| {
             d.reporter.flush();
@@ -414,9 +409,8 @@ impl Data {
                     .quality()
                     .ok_or_else(|| ProviderError::Unsupported.to_string())?;
                 let start = item.resume_secs.unwrap_or(0);
-                let (stream, info) =
-                    pollster::block_on(q.stream_with(&ctx, &id, &option, start))
-                        .map_err(|e| e.to_string())?;
+                let (stream, info) = pollster::block_on(q.stream_with(&ctx, &id, &option, start))
+                    .map_err(|e| e.to_string())?;
                 return Ok((item, stream, Some(info)));
             }
             let stream = d

@@ -824,6 +824,7 @@ impl Jellyfin {
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn playback_info(
         &self,
         ctx: &Ctx,

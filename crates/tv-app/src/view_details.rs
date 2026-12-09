@@ -1,9 +1,9 @@
+use glass_bench_render::{Painter, TextStyle};
 use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::{Color, Rect};
 use tv_core::media::{MediaId, MediaItem, MediaKind, Programme};
 use tv_core::motion::{Tween, curve, time};
 use tv_core::provider::Details;
-use glass_bench_render::{Painter, TextStyle};
 
 use crate::app::Env;
 use crate::data::first_children_playable;
@@ -206,7 +206,8 @@ impl DetailsView {
         });
         self.layout(false);
         if before.row >= 1 {
-            self.grid.set_focus(before.row + self.warn_rows(), before.col);
+            self.grid
+                .set_focus(before.row + self.warn_rows(), before.col);
             self.anim.moved_to(self.grid.focus());
             self.anim.sync(&self.grid, true);
         }
