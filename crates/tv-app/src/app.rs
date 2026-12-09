@@ -38,6 +38,9 @@ pub struct Env {
     pub network: tv_core::network::NetworkStatus,
     pub network_state: tv_core::network::NetworkState,
     pub net_backend: std::sync::Arc<dyn tv_core::netstatus::NetBackend>,
+    pub caps: tv_core::outlook::DecoderCaps,
+    pub display: tv_core::outlook::DisplayFacts,
+    pub choices: std::collections::HashMap<MediaId, tv_core::outlook::Choice>,
 }
 
 enum Page {
@@ -172,6 +175,7 @@ impl App {
         app.net =
             tv_core::network::NetworkMonitor::new(Box::new(tv_core::network::LinuxProbe::system()));
         app.env.net_backend = std::sync::Arc::new(tv_core::netsys::SystemBackend::system());
+        app.env.caps = crate::platform::probe();
         app.toast_config_problem();
         app
     }
@@ -243,6 +247,9 @@ impl App {
             network: tv_core::network::NetworkStatus::Up,
             network_state: tv_core::network::NetworkState::up(),
             net_backend: std::sync::Arc::new(tv_core::netfake::FakeBackend::pi()),
+            caps: tv_core::outlook::DecoderCaps::default(),
+            display: tv_core::outlook::DisplayFacts::default(),
+            choices: std::collections::HashMap::new(),
         };
         let net_backoff = tv_core::retry::Backoff::new(env.data.timeout);
         let book = tv_core::sources::Book::in_memory(
@@ -693,6 +700,13 @@ impl App {
             Outcome::Back => self.focus_menu(),
             Outcome::Toast(t) => self.toast = Some(Toast { text: t, age: 0.0 }),
             Outcome::Play(id) => self.start_playback(id),
+            Outcome::PlayWith { id, option, choice } => {
+                self.env.choices.insert(id.clone(), choice);
+                self.env.audio.refresh();
+                self.env.audio.apply(&mut *self.playback.player);
+                self.playback.play_with(&self.env.data, &id, option);
+                self.playing = Some(id);
+            }
             Outcome::ProvidersChanged => {
                 self.net_backoff.reset();
                 self.reload_home()
@@ -1105,6 +1119,17 @@ impl App {
         }
     }
 
+    pub fn outlook_reason(&self) -> Option<String> {
+        let s = self.playback.session.as_ref()?;
+        let choice = self.env.choices.get(&s.id);
+        if let Some(c @ tv_core::outlook::Choice::Transcoded { .. }) = choice {
+            return tv_core::outlook::reason_line(&tv_core::outlook::Outlook::Smooth, Some(c), "");
+        }
+        let facts = tv_core::outlook::StreamFacts::from_info(s.stream_info.as_ref()?)?;
+        let outlook = tv_core::outlook::playback_outlook(&facts, &self.env.caps, &self.env.display);
+        tv_core::outlook::reason_line(&outlook, choice, &facts.label())
+    }
+
     fn refresh_stats(&mut self) {
         let open = matches!(
             self.controls.overlay.focus,
@@ -1118,6 +1143,7 @@ impl App {
             .want_report(&self.env.data, self.last_dt as f64);
         self.controls.info_age += self.last_dt;
         if self.controls.info_age >= crate::controls::INFO_REFRESH_SECS {
+            self.controls.outlook_reason = self.outlook_reason();
             let link = self.hdr_link_text();
             self.controls
                 .refresh_info(&self.playback, self.env.settings.hdr_output, link);
@@ -1439,6 +1465,9 @@ impl App {
 
     pub fn paint(&mut self, st: &mut Stage, w: f32, h: f32) -> Painter {
         self.paint_size = (w as u32, h as u32);
+        self.env.display.width = w as u32;
+        self.env.display.height = h as u32;
+        self.env.display.refresh_hz = 1000.0 / self.env.ladder.interval_ms().max(1.0);
         st.r.quality = self.quality();
         st.reduced = self.env.settings.reduced;
         ui::set_high_contrast(self.env.settings.high_contrast);
@@ -1656,6 +1685,10 @@ impl App {
 
     pub fn details_open(&self) -> usize {
         self.details.len()
+    }
+
+    pub fn details_warning(&self) -> Option<&crate::view_details::Warn> {
+        self.details.last().and_then(|d| d.warning())
     }
 
     pub fn details_have_guide(&self) -> bool {

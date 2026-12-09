@@ -38,6 +38,7 @@ pub struct Controls {
     pub info_age: f32,
     pub hdr_view: crate::playback_info::HdrView,
     pub hdr_env: HdrEnv,
+    pub outlook_reason: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -177,6 +178,7 @@ impl Controls {
             info_age: 0.0,
             hdr_view: crate::playback_info::HdrView::default(),
             hdr_env: HdrEnv::default(),
+            outlook_reason: None,
         }
     }
 
@@ -215,6 +217,7 @@ impl Controls {
             ),
             hdr: self.hdr_view.clone(),
             source_url: pb.source_url(),
+            outlook: self.outlook_reason.clone(),
         };
         self.info = Some(crate::playback_info::PlaybackInfo::build(&inputs));
         self.info_age = 0.0;

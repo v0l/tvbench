@@ -148,7 +148,8 @@ impl DecoderCap {
         if self.codec != s.codec {
             return false;
         }
-        if self.max_width.is_some_and(|m| s.width > m) || self.max_height.is_some_and(|m| s.height > m)
+        if self.max_width.is_some_and(|m| s.width > m)
+            || self.max_height.is_some_and(|m| s.height > m)
         {
             return false;
         }
@@ -176,10 +177,13 @@ pub fn needed_fps(s: &StreamFacts, display: &DisplayFacts) -> Option<f32> {
 }
 
 impl Measurement {
-    fn applies(&self, s: &StreamFacts, hardware: bool) -> bool {
+    fn area(&self) -> u64 {
+        self.width as u64 * self.height as u64
+    }
+
+    fn same_kind(&self, s: &StreamFacts, hardware: bool) -> bool {
         self.hardware == hardware
             && self.codec == s.codec
-            && self.width as u64 * self.height as u64 >= s.width as u64 * s.height as u64
             && match (self.bit_depth, s.bit_depth) {
                 (Some(a), Some(b)) => a == b,
                 _ => true,
@@ -196,33 +200,44 @@ pub fn playback_outlook(
         return Outlook::Smooth;
     }
     let hardware = caps.hardware.iter().any(|c| c.handles(stream));
+    let area = stream.width as u64 * stream.height as u64;
     let needed = needed_fps(stream, display);
-    let closest = caps
-        .measured
-        .iter()
-        .filter(|m| m.applies(stream, hardware))
-        .min_by_key(|m| m.width as u64 * m.height as u64);
-    if let (Some(m), Some(needed)) = (closest, needed) {
-        let proves_smooth = m.bit_depth.is_some() && stream.bit_depth.is_some();
-        if m.decoded_fps < needed * MIN_RATE_RATIO {
-            return Outlook::TooSlowForResolution {
+    let floor = |n: f32| n * MIN_RATE_RATIO;
+    let slow = needed.and_then(|n| {
+        caps.measured
+            .iter()
+            .filter(|m| {
+                m.same_kind(stream, hardware) && m.area() <= area && m.decoded_fps < floor(n)
+            })
+            .max_by_key(|m| m.area())
+            .map(|m| Outlook::TooSlowForResolution {
                 measured_fps: m.decoded_fps,
-                needed_fps: needed,
-            };
-        }
-        if proves_smooth {
-            return Outlook::Smooth;
-        }
+                needed_fps: n,
+            })
+    });
+    if let Some(slow) = slow {
+        return slow;
     }
     if hardware {
-        Outlook::Smooth
-    } else {
-        Outlook::HardwareDecodeMissing {
-            codec: stream.codec.clone(),
-            profile: stream.profile.clone(),
-            bit_depth: stream.bit_depth,
-            resolution: (stream.width, stream.height),
-        }
+        return Outlook::Smooth;
+    }
+    let proven = needed.is_some_and(|n| {
+        stream.bit_depth.is_some()
+            && caps.measured.iter().any(|m| {
+                m.bit_depth.is_some()
+                    && m.same_kind(stream, false)
+                    && m.area() >= area
+                    && m.decoded_fps >= floor(n)
+            })
+    });
+    if proven {
+        return Outlook::Smooth;
+    }
+    Outlook::HardwareDecodeMissing {
+        codec: stream.codec.clone(),
+        profile: stream.profile.clone(),
+        bit_depth: stream.bit_depth,
+        resolution: (stream.width, stream.height),
     }
 }
 
@@ -291,11 +306,30 @@ pub fn transcode_target(
             scale = scale.min(m as f32 / stream.height.max(1) as f32);
         }
     }
-    TranscodeTarget {
+    let at = |s: f32| TranscodeTarget {
         codec: codec.to_string(),
-        width: even(stream.width as f32 * scale),
-        height: even(stream.height as f32 * scale),
+        width: even(stream.width as f32 * s),
+        height: even(stream.height as f32 * s),
+    };
+    let steps = [1.0f32, 0.75, 0.5, 0.375, 0.25];
+    let mut last = at(scale);
+    for step in steps {
+        let t = at(scale * step);
+        let probe = StreamFacts {
+            codec: t.codec.clone(),
+            profile: None,
+            bit_depth: Some(8),
+            width: t.width,
+            height: t.height,
+            frame_rate: stream.frame_rate,
+        };
+        let smooth = playback_outlook(&probe, caps, display) == Outlook::Smooth;
+        last = t.clone();
+        if smooth {
+            return t;
+        }
     }
+    last
 }
 
 pub fn transcode_offer(
@@ -355,7 +389,11 @@ pub enum Choice {
     Transcoded { because: Outlook, label: String },
 }
 
-pub fn reason_line(outlook: &Outlook, choice: Option<&Choice>, stream_label: &str) -> Option<String> {
+pub fn reason_line(
+    outlook: &Outlook,
+    choice: Option<&Choice>,
+    stream_label: &str,
+) -> Option<String> {
     match choice {
         Some(Choice::Transcoded { because, label }) => Some(format!(
             "Transcoded by your choice: {} ({label})",
@@ -728,6 +766,17 @@ mod tests {
         assert_eq!(transcode_target(&s, &with_h264, &d).codec, "h264");
         let small = transcode_target(&stream("av1", 8, 1280, 720, 24.0), &caps, &display());
         assert_eq!((small.width, small.height), (1280, 720));
+    }
+
+    #[test]
+    fn the_transcode_target_steps_down_until_the_measured_rate_is_enough() {
+        let caps = pi5();
+        let s = stream("av1", 10, 3840, 2160, 24.0);
+        let t = transcode_target(&s, &caps, &display());
+        assert_eq!(t.codec, "hevc");
+        assert!(t.width < 3840, "{t:?}");
+        let probe = stream("hevc", 8, t.width, t.height, 24.0);
+        assert_eq!(playback_outlook(&probe, &caps, &display()), Outlook::Smooth);
     }
 
     #[test]

@@ -48,6 +48,7 @@ pub struct Inputs<'a> {
     pub subtitle: Option<SubtitleView>,
     pub hdr: HdrView,
     pub source_url: Option<&'a str>,
+    pub outlook: Option<String>,
 }
 
 const UNKNOWN: &str = "unknown";
@@ -141,6 +142,9 @@ fn play_mode(i: &Inputs) -> Section {
         None => UNKNOWN,
     };
     let mut rows = vec![row("Play mode", mode)];
+    if let Some(o) = &i.outlook {
+        rows.push(row("Outlook", o.clone()));
+    }
     if method == Some(PlayMethod::DirectStream) {
         rows.push(row("", "container remuxed, streams copied"));
     }
@@ -597,6 +601,7 @@ mod tests {
                 link: Some("3840x2160 60 Hz 10 bit YCbCr 4:2:2".into()),
             },
             source_url: Some("https://media.example.org:8920/Videos/1/stream?api_key=SECRET123"),
+            outlook: None,
         }
     }
 

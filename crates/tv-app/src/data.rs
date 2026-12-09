@@ -90,6 +90,12 @@ pub enum SessionPhase {
 }
 
 #[derive(Clone, Debug, Default)]
+pub struct Preplay {
+    pub info: Option<StreamInfo>,
+    pub can_transcode: bool,
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct Extras {
     pub quality: Option<QualityOptions>,
     pub segments: Vec<Segment>,
@@ -355,7 +361,43 @@ impl Data {
     pub fn play_job(
         &self,
         id: MediaId,
-    ) -> Job<Result<(MediaItem, tv_core::media::Stream), String>> {
+    ) -> Job<Result<(MediaItem, tv_core::media::Stream, Option<StreamInfo>), String>> {
+        self.play_job_with(id, None)
+    }
+
+    pub fn preplay_job(&self, id: MediaId) -> Job<Preplay> {
+        let d = self.clone();
+        Job::spawn(self.timeout, move |ctx| {
+            let Some(p) = d.registry.get(&id.provider) else {
+                return Preplay::default();
+            };
+            let Some(q) = p.quality() else {
+                return Preplay::default();
+            };
+            match pollster::block_on(q.quality(&ctx, &id)) {
+                Ok(o) => Preplay {
+                    info: Some(o.current),
+                    can_transcode: o.can_transcode,
+                },
+                Err(_) => Preplay::default(),
+            }
+        })
+    }
+
+    pub fn transcode_allowed(&self, provider: &str) -> bool {
+        self.registry
+            .entries()
+            .iter()
+            .find(|e| e.id == provider)
+            .and_then(|e| e.options.get("allow_transcode"))
+            .is_some_and(|v| v == "true")
+    }
+
+    pub fn play_job_with(
+        &self,
+        id: MediaId,
+        option: Option<String>,
+    ) -> Job<Result<(MediaItem, tv_core::media::Stream, Option<StreamInfo>), String>> {
         let d = self.clone();
         Job::spawn(self.timeout, move |ctx| {
             d.reporter.flush();
@@ -363,10 +405,24 @@ impl Data {
                 .details_blocking(&ctx, &id)
                 .map_err(|e| e.to_string())?
                 .item;
+            if let Some(option) = option {
+                let p = d
+                    .registry
+                    .get(&id.provider)
+                    .ok_or_else(|| ProviderError::NotFound.to_string())?;
+                let q = p
+                    .quality()
+                    .ok_or_else(|| ProviderError::Unsupported.to_string())?;
+                let start = item.resume_secs.unwrap_or(0);
+                let (stream, info) =
+                    pollster::block_on(q.stream_with(&ctx, &id, &option, start))
+                        .map_err(|e| e.to_string())?;
+                return Ok((item, stream, Some(info)));
+            }
             let stream = d
                 .first_stream_blocking(&ctx, &id)
                 .map_err(|e| e.to_string())?;
-            Ok((item, stream))
+            Ok((item, stream, None))
         })
     }
 
