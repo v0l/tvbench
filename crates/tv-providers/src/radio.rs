@@ -462,6 +462,7 @@ impl Playable for Radio {
             resume_secs: 0,
             colour: None,
             live: false,
+            audio_only: false,
         }])
     }
 }

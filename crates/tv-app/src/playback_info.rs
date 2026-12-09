@@ -51,6 +51,8 @@ pub struct Inputs<'a> {
     pub signal: Option<tv_core::media::SignalReading>,
     pub zap_ms: Option<u32>,
     pub live: bool,
+    pub audio_only: bool,
+    pub container: Option<String>,
     pub outlook: Option<String>,
     pub decoder_note: Option<String>,
 }
@@ -181,7 +183,8 @@ fn play_mode(i: &Inputs) -> Section {
     let container = i
         .stream
         .and_then(|s| s.container.clone())
-        .or_else(|| i.report.and_then(|r| r.container.clone()));
+        .or_else(|| i.report.and_then(|r| r.container.clone()))
+        .or_else(|| i.container.as_deref().map(container_name));
     rows.push(row("Container", or_unknown(container)));
     Section {
         title: "Playback",
@@ -189,7 +192,20 @@ fn play_mode(i: &Inputs) -> Section {
     }
 }
 
+pub fn container_name(c: &str) -> String {
+    match c {
+        "mpegts" => "MPEG-TS".into(),
+        other => other.to_string(),
+    }
+}
+
 fn video(i: &Inputs) -> Section {
+    if i.audio_only {
+        return Section {
+            title: "Video",
+            rows: vec![row("Codec", "none, audio only")],
+        };
+    }
     let s = i.stream;
     let codec = s
         .and_then(|s| s.video_codec.as_deref())
@@ -623,6 +639,8 @@ mod tests {
             signal: None,
             zap_ms: None,
             live: false,
+            audio_only: false,
+            container: None,
             outlook: None,
             decoder_note: None,
         }

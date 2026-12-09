@@ -1030,6 +1030,7 @@ impl Playable for Demo {
             resume_secs: item.resume_secs.unwrap_or(0),
             colour: Some(item.colour.unwrap_or_else(crate::colour::ColourInfo::sdr)),
             live: item.is_live(),
+            audio_only: false,
         }])
     }
 }

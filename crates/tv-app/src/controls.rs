@@ -220,6 +220,8 @@ impl Controls {
             signal: pb.signal,
             zap_ms: pb.zap_ms,
             live: s.live,
+            audio_only: s.audio_only,
+            container: s.container.clone(),
             outlook: self.outlook_reason.clone(),
             decoder_note: pb.software_note().map(str::to_string),
         };
