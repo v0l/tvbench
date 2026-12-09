@@ -3,7 +3,9 @@ use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use super::{FrontendCaps, Polarisation, Signal, System, TsStream, Tune, TunerBackend, TunerError};
+use super::{
+    FrontendCaps, Polarisation, Reading, System, TsStream, Tune, TunerBackend, TunerError,
+};
 
 pub const DTV_FREQUENCY: u32 = 3;
 pub const DTV_MODULATION: u32 = 4;
@@ -129,7 +131,7 @@ pub fn lnb_for(tune: &Tune) -> Option<LnbSetup> {
 pub trait Frontend: Send {
     fn caps(&self) -> Vec<System>;
     fn tune(&mut self, props: &[(u32, u32)], lnb: Option<LnbSetup>) -> Result<(), TunerError>;
-    fn status(&mut self) -> Result<Signal, TunerError>;
+    fn status(&mut self) -> Result<Reading, TunerError>;
     fn add_pid(&mut self, pid: u16) -> Result<(), TunerError>;
     fn clear_pids(&mut self);
     fn read(&mut self, wait: Duration) -> Result<Vec<u8>, TunerError>;
@@ -176,7 +178,7 @@ impl LocalDvb {
 
 struct DvbStream {
     frontend: Arc<Mutex<Box<dyn Frontend>>>,
-    last: Option<Signal>,
+    last: Option<Reading>,
 }
 
 impl TsStream for DvbStream {
@@ -188,7 +190,7 @@ impl TsStream for DvbStream {
         f.read(wait)
     }
 
-    fn signal(&self) -> Option<Signal> {
+    fn signal(&self) -> Option<Reading> {
         self.last
     }
 }
@@ -274,7 +276,7 @@ mod sys {
     use std::time::Duration;
 
     use super::{Frontend, LnbSetup};
-    use crate::tuner::{Signal, System, TunerError};
+    use crate::tuner::{Reading, System, TunerError};
 
     const FE_READ_STATUS: libc::c_ulong = 0x8004_6f45;
     const FE_READ_SIGNAL_STRENGTH: libc::c_ulong = 0x8002_6f47;
@@ -391,7 +393,7 @@ mod sys {
             Ok(())
         }
 
-        fn status(&mut self) -> Result<Signal, TunerError> {
+        fn status(&mut self) -> Result<Reading, TunerError> {
             let fd = self.fe.as_raw_fd();
             let mut st: u32 = 0;
             let mut strength: u16 = 0;
@@ -403,7 +405,7 @@ mod sys {
                 libc::ioctl(fd, FE_READ_SIGNAL_STRENGTH, &mut strength);
                 libc::ioctl(fd, FE_READ_SNR, &mut snr);
             }
-            Ok(Signal {
+            Ok(Reading {
                 locked: st & FE_HAS_LOCK != 0,
                 strength: (strength as u32 * 100 / 65535) as u8,
                 quality: (snr as u32 * 100 / 65535) as u8,
@@ -479,8 +481,8 @@ mod tests {
             self.tuned.push(props.to_vec());
             Ok(())
         }
-        fn status(&mut self) -> Result<Signal, TunerError> {
-            Ok(Signal {
+        fn status(&mut self) -> Result<Reading, TunerError> {
+            Ok(Reading {
                 locked: self.locked,
                 strength: 80,
                 quality: 90,

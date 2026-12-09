@@ -5,7 +5,9 @@ use std::time::{Duration, Instant};
 
 use roxmltree::Document;
 
-use super::{FrontendCaps, Polarisation, Signal, System, TsStream, Tune, TunerBackend, TunerError};
+use super::{
+    FrontendCaps, Polarisation, Reading, System, TsStream, Tune, TunerBackend, TunerError,
+};
 
 pub const SSDP_ADDR: &str = "239.255.255.250:1900";
 pub const SSDP_TARGET: &str = "urn:ses-com:device:SatIPServer:1";
@@ -218,20 +220,8 @@ pub fn query(tune: &Tune, pids: &[u16]) -> String {
     format!("?{}", q.join("&"))
 }
 
-pub fn parse_tuner_status(text: &str) -> Option<Signal> {
-    let at = text.find("tuner=")?;
-    let rest = &text[at + 6..];
-    let rest = rest.split([';', '\r', '\n', '"']).next()?;
-    let mut f = rest.split(',');
-    let _fe = f.next()?;
-    let level: u32 = f.next()?.trim().parse().ok()?;
-    let lock: u32 = f.next()?.trim().parse().ok()?;
-    let quality: u32 = f.next()?.trim().parse().ok()?;
-    Some(Signal {
-        locked: lock != 0,
-        strength: (level.min(255) * 100 / 255) as u8,
-        quality: (quality.min(15) * 100 / 15) as u8,
-    })
+pub fn parse_tuner_status(text: &str) -> Option<Reading> {
+    super::status::parse_tuner_status(text).map(|(_, r)| r)
 }
 
 #[derive(Debug)]
@@ -380,7 +370,7 @@ pub struct SatIpStream {
     rtp: UdpSocket,
     rtcp: UdpSocket,
     stream_url: String,
-    signal: Mutex<Option<Signal>>,
+    signal: Mutex<Option<Reading>>,
     last_keepalive: Instant,
     keepalive: Duration,
 }
@@ -432,7 +422,7 @@ impl TsStream for SatIpStream {
         }
     }
 
-    fn signal(&self) -> Option<Signal> {
+    fn signal(&self) -> Option<Reading> {
         *self.signal.lock().unwrap()
     }
 }
@@ -447,6 +437,7 @@ impl Drop for SatIpStream {
 pub struct SatIp {
     host: String,
     port: u16,
+    http_port: Option<u16>,
     timeout: Duration,
     frontends: Option<FrontendCaps>,
     source: u8,
@@ -457,6 +448,7 @@ impl SatIp {
         SatIp {
             host: host.to_string(),
             port,
+            http_port: None,
             timeout: Duration::from_secs(5),
             frontends: None,
             source: 1,
@@ -478,10 +470,17 @@ impl SatIp {
         self
     }
 
+    pub fn with_http_port(mut self, port: u16) -> SatIp {
+        self.http_port = Some(port);
+        self
+    }
+
     pub fn from_address(address: &str) -> Result<SatIp, TunerError> {
-        let t = address
-            .trim()
+        let t = address.trim();
+        let http = t.starts_with("http://") || t.starts_with("https://");
+        let t = t
             .trim_start_matches("rtsp://")
+            .trim_start_matches("https://")
             .trim_start_matches("http://")
             .trim_end_matches('/');
         let t = t.split('/').next().unwrap_or("");
@@ -491,12 +490,11 @@ impl SatIp {
         match t.rsplit_once(':') {
             Some((h, p)) if p.parse::<u16>().is_ok() => {
                 let port = p.parse::<u16>().unwrap_or(DEFAULT_RTSP_PORT);
-                let port = if port == 80 || port == 8000 {
-                    DEFAULT_RTSP_PORT
+                if http {
+                    Ok(SatIp::new(h, DEFAULT_RTSP_PORT).with_http_port(port))
                 } else {
-                    port
-                };
-                Ok(SatIp::new(h, port))
+                    Ok(SatIp::new(h, port))
+                }
             }
             _ => Ok(SatIp::new(t, DEFAULT_RTSP_PORT)),
         }
@@ -515,7 +513,35 @@ impl SatIp {
     }
 
     pub fn description_url(&self) -> String {
-        format!("http://{}:8000/desc.xml", self.host)
+        format!(
+            "http://{}:{}/desc.xml",
+            self.host,
+            self.http_port.unwrap_or(8000)
+        )
+    }
+
+    fn fetch(&self, url: &str) -> Result<String, TunerError> {
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .timeout_global(Some(self.timeout))
+            .build()
+            .into();
+        let mut resp = agent
+            .get(url)
+            .call()
+            .map_err(|e| TunerError::Unreachable(tv_core::redact::hide_urls(&e.to_string())))?;
+        resp.body_mut()
+            .with_config()
+            .limit(2 * 1024 * 1024)
+            .read_to_string()
+            .map_err(|e| TunerError::Unreachable(e.to_string()))
+    }
+
+    pub fn state_url(&self) -> String {
+        format!(
+            "http://{}:{}/state.json",
+            self.host,
+            self.http_port.unwrap_or(8000)
+        )
     }
 }
 
@@ -554,26 +580,22 @@ impl TunerBackend for SatIp {
         if let Some(c) = &self.frontends {
             return Ok(c.clone());
         }
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_global(Some(self.timeout))
-            .build()
-            .into();
-        let mut resp = agent
-            .get(&self.description_url())
-            .call()
-            .map_err(|e| TunerError::Unreachable(tv_core::redact::hide_urls(&e.to_string())))?;
-        let xml = resp
-            .body_mut()
-            .with_config()
-            .limit(256 * 1024)
-            .read_to_string()
-            .map_err(|e| TunerError::Unreachable(e.to_string()))?;
+        let xml = self.fetch(&self.description_url())?;
         parse_description(&xml)
             .map(|d| d.caps)
             .ok_or_else(|| TunerError::Protocol("not a SAT>IP description".into()))
     }
 
+    fn frontends(&self) -> Result<Vec<super::status::FrontendStatus>, TunerError> {
+        let text = self.fetch(&self.state_url())?;
+        super::status::parse_minisatip_state(&text)
+            .ok_or_else(|| TunerError::Protocol("no frontend status page".into()))
+    }
+
     fn open(&self, tune: &Tune, pids: &[u16]) -> Result<Box<dyn TsStream>, TunerError> {
+        if let Some(port) = self.http_port {
+            return self.open_http(port, tune, pids);
+        }
         let (rtp, rtcp) = client_ports()?;
         let port = rtp.local_addr().map_err(io_err)?.port();
         let mut rtsp = Rtsp::connect(self.addr()?, self.base(), self.timeout)?;
@@ -621,7 +643,139 @@ impl TunerBackend for SatIp {
     fn stream_url(&self, tune: &Tune, pids: &[u16]) -> String {
         let mut t = tune.clone();
         t.source = self.source;
-        format!("{}/{}", self.base(), query(&t, pids))
+        match self.http_port {
+            Some(p) => format!("http://{}:{}/{}", self.host, p, query(&t, pids)),
+            None => format!("{}/{}", self.base(), query(&t, pids)),
+        }
+    }
+}
+
+pub struct HttpStream {
+    conn: TcpStream,
+    pending: Vec<u8>,
+    state_url: String,
+    freq_khz: u32,
+    polled: Instant,
+    reading: Mutex<Option<Reading>>,
+}
+
+impl TsStream for HttpStream {
+    fn read(&mut self, wait: Duration) -> Result<Vec<u8>, TunerError> {
+        self.conn
+            .set_read_timeout(Some(wait.max(Duration::from_millis(1))))
+            .map_err(io_err)?;
+        let mut buf = [0u8; 188 * 56];
+        self.refresh();
+        let n = self.conn.read(&mut buf).map_err(io_err)?;
+        if n == 0 {
+            return Err(TunerError::Unreachable("stream closed".into()));
+        }
+        self.pending.extend_from_slice(&buf[..n]);
+        let whole = self.pending.len() / 188 * 188;
+        let out: Vec<u8> = self.pending.drain(..whole).collect();
+        if out.is_empty() {
+            return Err(TunerError::Timeout);
+        }
+        Ok(out)
+    }
+
+    fn signal(&self) -> Option<Reading> {
+        *self.reading.lock().unwrap()
+    }
+}
+
+impl HttpStream {
+    fn refresh(&mut self) {
+        if self.polled.elapsed() < Duration::from_secs(2) {
+            return;
+        }
+        self.polled = Instant::now();
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_millis(800)))
+            .build()
+            .into();
+        let Ok(mut r) = agent.get(&self.state_url).call() else {
+            return;
+        };
+        let Ok(text) = r
+            .body_mut()
+            .with_config()
+            .limit(2 * 1024 * 1024)
+            .read_to_string()
+        else {
+            return;
+        };
+        let Some(fe) = super::status::parse_minisatip_state(&text) else {
+            return;
+        };
+        if let Some(f) = fe
+            .iter()
+            .find(|f| f.in_use && f.freq_khz / 1000 == self.freq_khz / 1000)
+        {
+            *self.reading.lock().unwrap() = Some(f.reading);
+        }
+    }
+}
+
+impl SatIp {
+    fn open_http(
+        &self,
+        port: u16,
+        tune: &Tune,
+        pids: &[u16],
+    ) -> Result<Box<dyn TsStream>, TunerError> {
+        let addr = (self.host.as_str(), port)
+            .to_socket_addrs()
+            .map_err(|e| TunerError::Unreachable(e.to_string()))?
+            .next()
+            .ok_or_else(|| TunerError::Unreachable("name not found".into()))?;
+        let mut conn = TcpStream::connect_timeout(&addr, self.timeout).map_err(io_err)?;
+        conn.set_read_timeout(Some(self.timeout)).map_err(io_err)?;
+        let mut t = tune.clone();
+        t.source = self.source;
+        let req = format!(
+            "GET /{} HTTP/1.0\r\nHost: {}:{}\r\nUser-Agent: tvbench\r\n\r\n",
+            query(&t, pids),
+            self.host,
+            port
+        );
+        conn.write_all(req.as_bytes()).map_err(io_err)?;
+        let mut head = Vec::new();
+        let mut chunk = [0u8; 1024];
+        let end = loop {
+            if let Some(i) = head.windows(4).position(|w| w == b"\r\n\r\n") {
+                break i;
+            }
+            if head.len() > 16 * 1024 {
+                return Err(TunerError::Protocol("reply head too long".into()));
+            }
+            let n = conn.read(&mut chunk).map_err(io_err)?;
+            if n == 0 {
+                return Err(TunerError::Unreachable("connection closed".into()));
+            }
+            head.extend_from_slice(&chunk[..n]);
+        };
+        let text = String::from_utf8_lossy(&head[..end]).to_string();
+        let status = text
+            .lines()
+            .next()
+            .and_then(|l| l.split_whitespace().nth(1))
+            .and_then(|c| c.parse::<u16>().ok())
+            .ok_or_else(|| TunerError::Protocol("no status line".into()))?;
+        if status != 200 {
+            return Err(match status {
+                503 | 404 | 453 => TunerError::Busy,
+                s => TunerError::Refused(format!("HTTP status {s}")),
+            });
+        }
+        Ok(Box::new(HttpStream {
+            conn,
+            pending: head[end + 4..].to_vec(),
+            state_url: self.state_url(),
+            freq_khz: tune.freq_khz,
+            polled: Instant::now() - Duration::from_secs(2),
+            reading: Mutex::new(None),
+        }))
     }
 }
 
@@ -649,6 +803,18 @@ mod tests {
             None
         );
         assert_eq!(parse_ssdp_reply("garbage"), None);
+    }
+
+    #[test]
+    fn the_real_minisatip_description_gives_two_dvbs2_frontends() {
+        let d = parse_description(include_str!(
+            "../../tests/fixtures/satip/minisatip_desc.xml"
+        ))
+        .unwrap();
+        assert_eq!(d.friendly_name, "minisatip");
+        assert_eq!(d.caps.count(System::DvbS2), 2);
+        assert_eq!(d.caps.total(), 2);
+        assert_eq!(d.presentation.as_deref(), Some("http://10.100.2.228:8875/"));
     }
 
     #[test]
@@ -723,7 +889,9 @@ mod tests {
     fn an_address_with_or_without_a_port_is_understood() {
         assert_eq!(SatIp::from_address("192.168.1.50").unwrap().port, 554);
         assert_eq!(SatIp::from_address("rtsp://box:8554/").unwrap().port, 8554);
-        assert_eq!(SatIp::from_address("http://box:80").unwrap().port, 554);
+        let m = SatIp::from_address("http://10.100.2.228:8875").unwrap();
+        assert_eq!(m.port, 554);
+        assert_eq!(m.description_url(), "http://10.100.2.228:8875/desc.xml");
         assert!(SatIp::from_address("").is_err());
     }
 }

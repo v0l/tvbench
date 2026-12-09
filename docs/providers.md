@@ -102,6 +102,10 @@ Plans: satellite tables are converted from the dtv-scan-tables project (linuxtv.
 
 Guide: the `guide` action listens to EIT (PID 18) and TDT on each stored transponder, parses present and following and schedule tables (EN 300 468), picks the short event text in the preferred language and falls back to the first one, and merges into `tuner-<id>-guide.json`. Times are UTC from MJD and BCD. The TOT local offset is read for display. `live.guide` answers from that file. An XMLTV `path` overrides it for a channel when it has the service id, key or name. The Python helper that did this outside the app is removed.
 
+Signal readings: every backend maps to one `Reading` (locked, strength percent, quality percent). SAT>IP reads the `ver=1.0;src=1;tuner=fe,level,lock,quality,...` string (level 0 to 255, quality 0 to 15, with minisatip's workarounds for servers that report level 0 or quality 0), from the RTCP packet over RTSP and from minisatip's `/state.json` over its HTTP form. `Tuner status` lists each frontend from `/state.json` (name, type, in use by another client, frequency, lock, level, quality) and HDHomeRun's `/status.json` is mapped to the same type.
+
+The address field accepts `http://host:8875` for minisatip's HTTP streaming form (`GET /?src=1&freq=...&pids=...` answered `200 video/mp2t`), `rtsp://host:554` or a bare host for RTSP. Fixtures `tests/fixtures/satip/minisatip_desc.xml` and `minisatip_state.json` are real replies from a minisatip v2.0.226 box. Not yet done: unicable LNBs, blind scan, other vendors' description XML fixtures.
+
 The SAT>IP, HDHomeRun and DVB paths run only against fakes. See [status.md](status.md).
 
 ## Write one

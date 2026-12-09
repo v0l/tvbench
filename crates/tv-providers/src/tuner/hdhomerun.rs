@@ -308,6 +308,11 @@ impl TunerBackend for HdHomeRun {
         Ok(Some(parse_lineup(&text, &self.base)))
     }
 
+    fn frontends(&self) -> Result<Vec<super::status::FrontendStatus>, TunerError> {
+        let text = self.get("/status.json")?;
+        Ok(super::status::parse_hdhomerun_status(&text))
+    }
+
     fn rescan(&self) -> Result<String, TunerError> {
         let status = self.scan_status()?;
         if status.in_progress {

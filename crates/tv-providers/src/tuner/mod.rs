@@ -8,6 +8,7 @@ pub mod plan;
 pub mod provider;
 pub mod satip;
 pub mod scan;
+pub mod status;
 
 use std::time::Duration;
 
@@ -146,7 +147,7 @@ impl From<TunerError> for tv_core::provider::ProviderError {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Signal {
+pub struct Reading {
     pub locked: bool,
     pub strength: u8,
     pub quality: u8,
@@ -154,7 +155,7 @@ pub struct Signal {
 
 pub trait TsStream: Send {
     fn read(&mut self, wait: Duration) -> Result<Vec<u8>, TunerError>;
-    fn signal(&self) -> Option<Signal>;
+    fn signal(&self) -> Option<Reading>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -192,6 +193,10 @@ pub trait TunerBackend: Send + Sync {
 
     fn lineup(&self) -> Result<Option<Vec<book::Service>>, TunerError> {
         Ok(None)
+    }
+
+    fn frontends(&self) -> Result<Vec<status::FrontendStatus>, TunerError> {
+        Ok(Vec::new())
     }
 
     fn channel_url(&self, service: &book::Service) -> Option<String> {

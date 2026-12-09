@@ -674,6 +674,11 @@ pub fn tuner_spec() -> ConfigSpec {
         "Listen for programme information on each transponder",
     )
     .action(
+        "frontends",
+        "Show tuner status",
+        "List each frontend with its type, lock, signal level, quality and whether another client is using it",
+    )
+    .action(
         "device_rescan",
         "Rescan on the device",
         "Ask an HDHomeRun to scan its own channels",

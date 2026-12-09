@@ -224,9 +224,10 @@ impl Connector for TunerConnector {
                 .location
                 .split("://")
                 .nth(1)
-                .and_then(|h| h.split(['/', ':']).next())
+                .and_then(|h| h.split('/').next())
                 .unwrap_or("")
                 .to_string();
+            let host = format!("http://{host}");
             let mut values = Values::new();
             values.insert("url".into(), host.clone());
             values.insert("backend".into(), "satip".into());
@@ -276,6 +277,9 @@ impl Connector for TunerConnector {
         let backend = backend_of(values)?;
         let caps = backend.describe().map_err(|e| e.to_string())?;
         let mut lines = vec![format!("Reached the tuner: {}", caps.label())];
+        if let Ok(fe) = backend.frontends() {
+            lines.extend(fe.iter().map(|f| f.line()));
+        }
         let book = ChannelBook::load(&path_for(&id_of(values)));
         if book.services.is_empty() {
             match backend.lineup() {
@@ -321,6 +325,13 @@ impl Connector for TunerConnector {
                     .map_err(|e| e.to_string())
             }
             "device_rescan" => backend.rescan().map_err(|e| e.to_string()),
+            "frontends" => {
+                let fe = backend.frontends().map_err(|e| e.to_string())?;
+                if fe.is_empty() {
+                    return Ok("This tuner does not report its frontends".into());
+                }
+                Ok(fe.iter().map(|f| f.line()).collect::<Vec<_>>().join("\n"))
+            }
             "guide" => run_guide(&id, &*backend, self.guide_wait).map_err(|e| e.to_string()),
             other => Err(format!("Unknown action {other}")),
         }

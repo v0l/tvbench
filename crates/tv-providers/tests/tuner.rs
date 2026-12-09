@@ -469,6 +469,65 @@ fn an_xmltv_file_overrides_the_air_guide() {
 }
 
 #[test]
+fn the_minisatip_http_form_streams_ts_and_reads_signal_from_the_state_page() {
+    let _d = dir("http");
+    let state = include_str!("fixtures/satip/minisatip_state.json")
+        .replacen("\"ad_enabled\":[0,", "\"ad_enabled\":[1,", 1)
+        .replacen("\"ad_freq\":[0,", "\"ad_freq\":[11000,", 1)
+        .replacen("\"ad_strength\":[0,", "\"ad_strength\":[204,", 1)
+        .replacen("\"ad_snr\":[0,", "\"ad_snr\":[240,", 1)
+        .replacen("\"ad_sys\":[0,", "\"ad_sys\":[6,", 1);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for conn in listener.incoming() {
+            let Ok(mut c) = conn else { continue };
+            let state = state.clone();
+            std::thread::spawn(move || {
+                let Some((_, url, _)) = read_request(&mut c) else {
+                    return;
+                };
+                if url.starts_with("/state.json") {
+                    let _ = c.write_all(
+                        format!(
+                            "HTTP/1.0 200 OK\r\nContent-Length: {}\r\n\r\n{}",
+                            state.len(),
+                            state
+                        )
+                        .as_bytes(),
+                    );
+                } else if url.starts_with("/?src=") {
+                    let _ = c.write_all(b"HTTP/1.0 200 OK\r\nContent-type: video/mp2t\r\n\r\n");
+                    let data = payload_for(11_000, &[0, 16, 17]);
+                    for _ in 0..200 {
+                        if c.write_all(&data).is_err() {
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(20));
+                    }
+                }
+            });
+        }
+    });
+    let satip = SatIp::from_address(&format!("http://127.0.0.1:{port}")).unwrap();
+    assert!(
+        satip
+            .stream_url(&tp(11_000), &[0])
+            .starts_with(&format!("http://127.0.0.1:{port}/?src=1&freq=11000"))
+    );
+    let fe = satip.frontends().unwrap();
+    assert_eq!(fe.len(), 2);
+    assert!(fe[0].in_use && fe[0].line().contains("in use by another client"));
+    let mut s = satip.open(&tp(11_000), &[0, 16, 17]).unwrap();
+    let chunk = s.read(Duration::from_secs(1)).unwrap();
+    assert_eq!(chunk.len() % 188, 0);
+    assert_eq!(chunk[0], 0x47);
+    let _ = s.read(Duration::from_secs(1));
+    let r = s.signal().unwrap();
+    assert_eq!((r.strength, r.quality, r.locked), (80, 100, true));
+}
+
+#[test]
 fn an_unreachable_tuner_is_reported_as_unreachable() {
     let _d = dir("down");
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
