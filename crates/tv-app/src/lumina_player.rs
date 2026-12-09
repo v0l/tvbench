@@ -238,6 +238,8 @@ pub struct LuminaPlayer {
     last_pull_ms: f32,
     last_import_ms: f32,
     last_depth: u32,
+    #[cfg(target_os = "linux")]
+    radio: Option<crate::radio_player::RadioCore>,
     last_arrival: Option<Instant>,
 }
 
@@ -336,6 +338,8 @@ impl LuminaPlayer {
             last_pull_ms: 0.0,
             last_import_ms: 0.0,
             last_depth: 0,
+            #[cfg(target_os = "linux")]
+            radio: None,
             last_arrival: None,
         }
     }
@@ -532,6 +536,18 @@ impl LuminaPlayer {
 }
 
 impl Player for LuminaPlayer {
+    #[cfg(target_os = "linux")]
+    fn start_audio_only(&mut self, url: &str, _start_secs: u32) -> Result<(), String> {
+        self.stop();
+        self.radio = Some(crate::radio_player::RadioCore::start(url, self.volume, self.muted)?);
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    fn audio_reading(&self) -> Option<crate::player::AudioReading> {
+        self.radio.as_ref().map(|r| r.reading())
+    }
+
     fn start(&mut self, url: &str, start_secs: u32) -> Result<(), String> {
         self.stop();
         #[cfg(target_os = "linux")]
@@ -567,6 +583,11 @@ impl Player for LuminaPlayer {
     }
 
     fn toggle_pause(&mut self) {
+        #[cfg(target_os = "linux")]
+        if let Some(r) = self.radio.as_mut() {
+            r.toggle_pause();
+            return;
+        }
         if let Some(core) = self.core.as_mut() {
             if core.is_playback_requested() {
                 core.pause();
@@ -609,6 +630,10 @@ impl Player for LuminaPlayer {
 
     fn set_volume(&mut self, percent: u32) {
         self.volume = percent.min(100);
+        #[cfg(target_os = "linux")]
+        if let Some(r) = self.radio.as_ref() {
+            r.set_volume(self.volume);
+        }
         if let Some(core) = self.core.as_mut() {
             core.set_volume(self.volume);
         }
@@ -616,6 +641,10 @@ impl Player for LuminaPlayer {
 
     fn set_muted(&mut self, muted: bool) {
         self.muted = muted;
+        #[cfg(target_os = "linux")]
+        if let Some(r) = self.radio.as_ref() {
+            r.set_muted(muted);
+        }
         if let Some(core) = self.core.as_mut() {
             core.set_muted(muted);
         }
@@ -757,11 +786,19 @@ impl Player for LuminaPlayer {
     }
 
     fn stop(&mut self) {
+        #[cfg(target_os = "linux")]
+        {
+            self.radio = None;
+        }
         self.core = None;
         self.shared.lock().unwrap().texture = None;
     }
 
     fn poll(&mut self) -> Vec<PlayerEvent> {
+        #[cfg(target_os = "linux")]
+        if let Some(r) = self.radio.as_mut() {
+            return r.poll();
+        }
         let mut out = Vec::new();
         let Some(core) = self.core.as_mut() else {
             return out;
@@ -871,6 +908,10 @@ impl Player for LuminaPlayer {
     }
 
     fn is_running(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        if self.radio.is_some() {
+            return true;
+        }
         self.core.is_some()
     }
 }

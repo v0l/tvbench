@@ -157,3 +157,7 @@ The last line shows whether frames arrive as DMABuf. Record the outcome in [stat
 A `tuner` channel gives the player one URL and `container = mpegts`: `rtsp://host:554/?src=1&freq=...&pids=...` for SAT>IP, the device's `/auto/v<channel>` HTTP address for an HDHomeRun, and a loopback `http://127.0.0.1:port/live.ts` that the app serves from `/dev/dvb` for a local card. The scan and guide code in `tv-providers::tuner` reads transport stream sections itself and never goes through the player.
 
 Gaps against what the player can be shown to do, none checked with a real stream: `uridecodebin3` should play MPEG-TS with several audio PIDs and list them as tracks, DVB subtitles (PES private data with a subtitling descriptor) are image subtitles and so listed but not selectable, teletext is not decoded, and an `rtsp://` SAT>IP URL needs the GStreamer `rtspsrc` plugin in the image. A minisatip channel uses the HTTP form `http://host:8875/?src=1&freq=...&pids=...` as its stream URL, so the player needs no `rtspsrc` plugin for it. The info panel shows Signal (lock, level, quality, polled from the provider every 2 seconds) and Zap time for a live channel, and Page Up and Page Down change channel.
+
+## Audio only streams
+
+`Player::start_audio_only` plays a stream with no video track (a satellite radio service). The lumina video path needs a first video sample, so it never starts one; the audio only path does not create a video sink. See [live-tv.md](live-tv.md).

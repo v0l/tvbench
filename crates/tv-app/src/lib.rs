@@ -66,6 +66,9 @@ pub mod platform;
 pub mod play_failure;
 pub mod player;
 pub mod pointer;
+pub mod radio_screen;
+#[cfg(target_os = "linux")]
+pub mod radio_player;
 pub mod present;
 pub use glass_bench_render::governor as quality_ladder;
 pub mod remote_boot;

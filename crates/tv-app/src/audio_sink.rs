@@ -305,6 +305,7 @@ mod imp {
                     continue;
                 }
                 if name == "fakesink" {
+                    el.set_property("sync", true);
                     return (el.clone(), el);
                 }
                 *LAST_ERROR.lock().unwrap_or_else(|e| e.into_inner()) = None;

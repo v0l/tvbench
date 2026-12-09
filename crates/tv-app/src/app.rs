@@ -1702,7 +1702,24 @@ impl App {
     ) -> crate::overlay_view::PlayerHits {
         use crate::overlay::Focus;
         use crate::playback::Phase;
-        if !self.video_live || matches!(s.phase, Phase::Starting | Phase::Failed(_)) {
+        if s.audio_only && !matches!(s.phase, Phase::Starting | Phase::Failed(_)) {
+            let index = self.zap_list.iter().position(|e| e.item.id == s.id);
+            let status = if s.phase == Phase::Paused { "Paused" } else { "Radio" };
+            crate::radio_screen::paint(
+                p,
+                lay,
+                &crate::radio_screen::RadioLook {
+                    title: &s.title,
+                    entry: index.map(|i| &self.zap_list[i]),
+                    index: index.unwrap_or(0),
+                    now: crate::view_details::now_secs(),
+                    status,
+                    reading: self.playback.player.audio_reading(),
+                    signal: self.playback.signal,
+                    phase_secs: self.now,
+                },
+            );
+        } else if !self.video_live || matches!(s.phase, Phase::Starting | Phase::Failed(_)) {
             paint_now_playing(st, p, s, lay);
             return crate::overlay_view::PlayerHits::default();
         }
@@ -1881,6 +1898,7 @@ impl App {
         self.player_hits = hits.unwrap_or_default();
         if self.banner_age < BANNER_SECS
             && self.playback_is_live()
+            && !self.playback.session.as_ref().is_some_and(|s| s.audio_only)
             && let Some(id) = &self.playing
             && let Some((i, e)) = self
                 .zap_list

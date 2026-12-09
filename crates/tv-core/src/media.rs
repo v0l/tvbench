@@ -328,6 +328,8 @@ pub struct Stream {
     pub resume_secs: u32,
     pub colour: Option<crate::colour::ColourInfo>,
     pub live: bool,
+    #[serde(default)]
+    pub audio_only: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
