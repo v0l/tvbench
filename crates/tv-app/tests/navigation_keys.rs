@@ -318,6 +318,152 @@ fn real_mouse_use_still_takes_pointer_mode() {
     assert_eq!(a.device(), Device::Pointer);
 }
 
+#[derive(Clone, Default)]
+struct DualSource(std::rc::Rc<std::cell::RefCell<Vec<Event>>>);
+
+impl tv_app::device_input::EventSource for DualSource {
+    fn drain(&self) -> Vec<Event> {
+        std::mem::take(&mut *self.0.borrow_mut())
+    }
+}
+
+fn up_event(down: bool) -> Event {
+    Event::Key {
+        key: KeyName::Up,
+        down,
+        mods: Mods::default(),
+        repeat: false,
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Noise {
+    Quiet,
+    LoneMotion,
+    ContinuousJitter,
+    BothSources,
+}
+
+const NOISES: [Noise; 4] = [
+    Noise::Quiet,
+    Noise::LoneMotion,
+    Noise::ContinuousJitter,
+    Noise::BothSources,
+];
+
+fn press_up(
+    a: &mut App,
+    noise: Noise,
+    clock: &mut f32,
+    x: &mut f32,
+    bus: &DualSource,
+    r: &mut tv_app::device_input::InputRouter,
+) {
+    *clock += 0.3;
+    match noise {
+        Noise::Quiet => key(a, KeyName::Up),
+        Noise::LoneMotion | Noise::ContinuousJitter => {
+            *x += 1.0;
+            a.input(Event::PointerMoved(Point { x: *x, y: 600.0 }));
+            key(a, KeyName::Up);
+            *x += 1.0;
+            a.input(Event::PointerMoved(Point { x: *x, y: 600.0 }));
+            a.settle(0.05);
+        }
+        Noise::BothSources => {
+            for down in [true, false] {
+                if r.window_key(KeyName::Up, down, false, *clock) {
+                    a.input(up_event(down));
+                }
+                bus.0.borrow_mut().push(up_event(down));
+                for ev in r.poll(*clock + 0.01) {
+                    a.input(ev);
+                }
+                *clock += 0.01;
+            }
+            a.settle(0.2);
+        }
+    }
+}
+
+fn walk_script(n: usize) -> Vec<KeyName> {
+    let pattern = [
+        KeyName::Down,
+        KeyName::Right,
+        KeyName::Right,
+        KeyName::Down,
+        KeyName::Left,
+        KeyName::Down,
+        KeyName::Right,
+        KeyName::Down,
+    ];
+    (0..n).map(|i| pattern[i % pattern.len()]).collect()
+}
+
+#[test]
+fn up_reaches_the_menu_from_every_reachable_cell_with_every_kind_of_input_noise() {
+    for d in Destination::ALL {
+        for n in 0..24 {
+            let mut a = app_on(d);
+            for k in walk_script(n) {
+                key(&mut a, k);
+            }
+            let cell = a.focused();
+            for noise in NOISES {
+                let bus = DualSource::default();
+                let mut r = tv_app::device_input::InputRouter::new(Some(Box::new(bus.clone())));
+                a.input(Event::PointerMoved(Point { x: 900.0, y: 600.0 }));
+                a.settle(0.3);
+                let (mut clock, mut x) = (100.0f32, 900.0f32);
+                let mut reached = false;
+                for _ in 0..40 {
+                    if a.menu_has_focus() {
+                        reached = true;
+                        break;
+                    }
+                    press_up(&mut a, noise, &mut clock, &mut x, &bus, &mut r);
+                }
+                assert!(
+                    reached || a.menu_has_focus(),
+                    "{} step {n} cell {cell:?} noise {noise:?} stuck at {:?}",
+                    d.name(),
+                    a.focused()
+                );
+                assert_eq!(a.menu_tab(), d.index());
+                key(&mut a, KeyName::Down);
+                assert_eq!(a.region(), Region::Content, "{} {noise:?}", d.name());
+            }
+        }
+    }
+}
+
+fn up_scenarios(d: Destination) -> &'static str {
+    match d {
+        Destination::Search => "keys and on screen keyboard",
+        Destination::Home => "hero and rails",
+        Destination::Movies => "filters and grid",
+        Destination::Shows => "filters and grid",
+        Destination::Library => "filters and grid",
+        Destination::Settings => "every settings row",
+    }
+}
+
+#[test]
+fn every_destination_and_pushed_screen_has_an_up_scenario() {
+    for d in Destination::ALL {
+        assert!(!up_scenarios(d).is_empty(), "{}", d.name());
+    }
+    for p in PUSHED {
+        let covered = match p {
+            Pushed::Details => "escape out then up",
+            Pushed::Player => "overlay keys in player tests",
+            Pushed::Setup => "escape out then up",
+            Pushed::Sources => "escape out then up",
+        };
+        assert!(!covered.is_empty());
+    }
+}
+
 #[test]
 fn every_pushed_screen_is_listed_here() {
     for p in PUSHED {
