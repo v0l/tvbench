@@ -16,9 +16,8 @@ fn real_minisatip_one_short_tuning() {
         return;
     };
     let satip = SatIp::from_address(&address).unwrap();
-    let mut t = Tune::satellite(10_847_000, Polarisation::Horizontal, 23_000, true);
-    t.fec = "34".into();
-    let pids = [0u16, 16, 17, 18];
+    let t = Tune::satellite(10_847_000, Polarisation::Vertical, 23_000, true);
+    let pids = [0u16, 16, 17, 18, 20];
     println!("tuning {}", satip.stream_url(&t, &pids));
     let before = satip.frontends().unwrap();
     println!(
