@@ -11,7 +11,7 @@ use crate::text_field::Edit;
 
 pub const POLL_SECS: f32 = 2.0;
 pub const POLL_FAILURES_ALLOWED: u32 = 3;
-pub const SUMMARY_LINES: usize = 8;
+pub const SUMMARY_LINES: usize = 12;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TypeChoice {
@@ -37,6 +37,7 @@ pub struct Search {
     pub offered: usize,
     pub rejected: Vec<String>,
     pub routes: Vec<String>,
+    pub listed: Vec<String>,
     pub error: Option<String>,
 }
 
@@ -52,6 +53,7 @@ impl Search {
             self.offered,
             self.rejected.len()
         )];
+        out.extend(self.listed.iter().map(|r| format!("  {r}")));
         out.extend(self.rejected.iter().map(|r| format!("  {r}")));
         out
     }
@@ -384,6 +386,13 @@ impl Editor {
             .unwrap_or(kind);
         match result {
             Ok(sweep) => {
+                let listed = sweep
+                    .found
+                    .iter()
+                    .zip(sweep.found_by.iter().chain(std::iter::repeat(&String::new())))
+                    .filter(|(_, by)| !by.is_empty())
+                    .map(|(f, by)| format!("{}: {title}, found by {by}", f.label))
+                    .collect();
                 self.take_detected(kind, sweep.found);
                 self.searches.push(Search {
                     kind,
@@ -392,6 +401,7 @@ impl Editor {
                     offered: self.detected.iter().filter(|d| d.kind == kind).count(),
                     rejected: sweep.rejected,
                     routes: sweep.routes,
+                    listed,
                     error: None,
                 });
             }
@@ -402,6 +412,7 @@ impl Editor {
                 offered: 0,
                 rejected: Vec::new(),
                 routes: Vec::new(),
+                listed: Vec::new(),
                 error: Some(e),
             }),
         }

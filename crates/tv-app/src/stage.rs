@@ -16,6 +16,8 @@ fn renderer(gpu: Arc<Gpu>) -> Result<Renderer> {
     Ok(r)
 }
 
+pub const ICON_SIZE: (u32, u32) = (96, 96);
+
 pub struct Stage {
     pub r: Renderer,
     pub tex: Textures,
@@ -67,6 +69,17 @@ impl Stage {
         let (src, size) = Textures::tile_source(item, tile_aspect);
         self.tex.want(src.clone(), size);
         self.tex.get(&src, size)
+    }
+
+    pub fn icon_for(&mut self, url: &str) -> Option<Ready> {
+        let src = crate::images::ImageSource::Url(format!("{}{url}", crate::textures::ICON_PREFIX));
+        self.tex.want(src.clone(), ICON_SIZE);
+        self.tex.get(&src, ICON_SIZE)
+    }
+
+    pub fn icon_failed(&self, url: &str) -> bool {
+        let src = crate::images::ImageSource::Url(format!("{}{url}", crate::textures::ICON_PREFIX));
+        self.tex.failed(&src, ICON_SIZE)
     }
 
     pub fn sheet(&mut self, url: &str) -> Option<Ready> {

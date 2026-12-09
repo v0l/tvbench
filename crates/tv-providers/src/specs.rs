@@ -296,6 +296,48 @@ impl JellyfinConnector {
     }
 }
 
+pub fn sweep_with(
+    flavor: crate::jellyfin::Flavor,
+    target: std::net::SocketAddr,
+    mdns_routes: Option<Vec<crate::lan::Route>>,
+) -> Result<Sweep, String> {
+    let (message, kind): (&[u8], &str) = match flavor {
+        crate::jellyfin::Flavor::Jellyfin => (crate::discovery::DISCOVERY_MESSAGE, "jellyfin"),
+        crate::jellyfin::Flavor::Emby => (crate::discovery::EMBY_DISCOVERY_MESSAGE, "emby"),
+    };
+    let mut sweep = Sweep::default();
+    let udp = crate::discovery::discover_with(target, message, crate::discovery::DISCOVERY_WINDOW)
+        .map_err(|e| e.to_string())?;
+    let mut seen: Vec<String> = Vec::new();
+    for s in udp {
+        seen.push(s.address.trim_end_matches('/').to_string());
+        sweep
+            .found
+            .push(found_server(&s.name, &s.address, "UDP 7359"));
+        sweep.found_by.push("UDP 7359".into());
+    }
+    if let Some(routes) = mdns_routes {
+        let payloads: Vec<Vec<u8>> = crate::mdns::SERVICES
+            .iter()
+            .map(|s| crate::mdns::question(s))
+            .collect();
+        for m in crate::mdns::exchange_services(&routes, &payloads, Duration::from_millis(1500)) {
+            if m.kind != kind {
+                continue;
+            }
+            let url = format!("http://{}:{}", m.host, m.port);
+            if !seen.contains(&url) {
+                seen.push(url.clone());
+                sweep.found.push(found_server(&m.name, &url, "mDNS"));
+                sweep.found_by.push("mDNS".into());
+            }
+        }
+    }
+    sweep.answered = sweep.found.len();
+    sweep.routes = vec!["UDP 7359".into(), "mDNS".into()];
+    Ok(sweep)
+}
+
 impl Connector for JellyfinConnector {
     fn discover(&self) -> Result<Vec<Found>, String> {
         self.sweep().map(|s| s.found)
@@ -322,37 +364,13 @@ impl Connector for JellyfinConnector {
             .ok()
             .and_then(|t| t.parse().ok())
             .unwrap_or_else(crate::discovery::broadcast_target);
-        let (message, kind): (&[u8], &str) = match self.flavor {
-            crate::jellyfin::Flavor::Jellyfin => (crate::discovery::DISCOVERY_MESSAGE, "jellyfin"),
-            crate::jellyfin::Flavor::Emby => (crate::discovery::EMBY_DISCOVERY_MESSAGE, "emby"),
+        let routes = if std::env::var("TVBENCH_DISCOVERY_TARGET").is_err() {
+            let target = std::net::SocketAddr::from((crate::mdns::GROUP, crate::mdns::PORT));
+            Some(crate::lan::routes_for(target, &crate::lan::interfaces()))
+        } else {
+            None
         };
-        let mut sweep = Sweep::default();
-        let udp =
-            crate::discovery::discover_with(target, message, crate::discovery::DISCOVERY_WINDOW)
-                .map_err(|e| e.to_string())?;
-        let mut seen: Vec<String> = Vec::new();
-        for s in udp {
-            seen.push(s.address.trim_end_matches('/').to_string());
-            sweep
-                .found
-                .push(found_server(&s.name, &s.address, "UDP 7359"));
-        }
-        if std::env::var("TVBENCH_DISCOVERY_TARGET").is_err() {
-            let ifaces = crate::lan::interfaces();
-            for m in crate::mdns::find(&ifaces, Duration::from_millis(1500)) {
-                if m.kind != kind {
-                    continue;
-                }
-                let url = format!("http://{}:{}", m.host, m.port);
-                if !seen.contains(&url) {
-                    seen.push(url.clone());
-                    sweep.found.push(found_server(&m.name, &url, "mDNS"));
-                }
-            }
-        }
-        sweep.answered = sweep.found.len();
-        sweep.routes = vec!["UDP 7359".into(), "mDNS".into()];
-        Ok(sweep)
+        sweep_with(self.flavor, target, routes)
     }
 
     fn test(&self, values: &Values, credential: Option<&str>) -> Result<Report, String> {

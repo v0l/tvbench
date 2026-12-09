@@ -447,7 +447,7 @@ impl SourceUi {
         if ed.keyboard().is_some() {
             self.paint_keyboard(ed, st, p, env);
         } else if ed.is_picking() {
-            self.paint_pick(ed, p, env);
+            self.paint_pick(ed, st, p, env);
         } else {
             self.paint_list(ed, st, p, env);
         }
@@ -455,7 +455,7 @@ impl SourceUi {
         p.pop_alpha();
     }
 
-    fn paint_pick(&mut self, ed: &Editor, p: &mut Painter, env: &Env) {
+    fn paint_pick(&mut self, ed: &Editor, st: &mut Canvas, p: &mut Painter, env: &Env) {
         let lay = env.layout;
         let dy = lay.vshift();
         let x = lay.col_x();
@@ -572,14 +572,16 @@ impl SourceUi {
             }
             self.hits.item(r, Some(view), i, 0);
             let focused = i == selected;
-            self.paint_card(ed, p, r, *item, focused, env.settings.reduced);
+            self.paint_card(ed, st, p, r, *item, focused, env.settings.reduced);
         }
         p.pop_clip();
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn paint_card(
         &self,
         ed: &Editor,
+        st: &mut Canvas,
         p: &mut Painter,
         r: Rect,
         item: tv_core::sources::editor::PickItem,
@@ -629,7 +631,20 @@ impl SourceUi {
         let dim = if focused { INK.alpha(0.7) } else { txt(0.62) };
         let badge = Rect::new(r.x + 24.0, r.y + 22.0, 72.0, 72.0);
         match icon {
-            Some(k) => crate::glyphs::icon_badge(p, badge, k),
+            Some(k) => {
+                let device = match item {
+                    PickItem::Detected(i) => ed.detected()[i].found.values.get("icon_url"),
+                    _ => None,
+                };
+                let ready = device.and_then(|u| st.icon_for(u));
+                match ready {
+                    Some(r) => {
+                        let uv = crate::ui::cover_uv(r.size, 1.0, (0.5, 0.5));
+                        p.image(r.tex, badge, badge.h * 0.28, uv, Color::WHITE.alpha(r.fade));
+                    }
+                    None => crate::glyphs::icon_badge(p, badge, k),
+                }
+            }
             None => crate::glyphs::skip_glyph(p, badge, main),
         }
         let tx = badge.right() + 20.0;

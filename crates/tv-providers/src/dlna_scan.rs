@@ -225,9 +225,11 @@ impl Survey {
                 }
             })
             .collect();
+        let found_by = vec!["SSDP".to_string(); self.libraries.len()];
         Sweep {
             answered: self.answered,
             found,
+            found_by,
             rejected: self
                 .rejected
                 .iter()
@@ -325,18 +327,18 @@ mod tests {
 
     #[test]
     fn the_real_minisatip_description_is_a_tuner_with_a_120_pixel_icon() {
-        let d = parse("http://10.100.2.228:8875/desc.xml", SATIP_XML).unwrap();
+        let d = parse("http://192.0.2.228:8875/desc.xml", SATIP_XML).unwrap();
         assert_eq!(d.friendly_name, "minisatip");
         assert_eq!(d.manufacturer, "cata");
-        assert_eq!(d.icon.as_deref(), Some("http://10.100.2.228:8875/lr.png"));
+        assert_eq!(d.icon.as_deref(), Some("http://192.0.2.228:8875/lr.png"));
         assert!(d.control.is_none());
-        let dev = device_of("http://10.100.2.228:8875/desc.xml", &d);
+        let dev = device_of("http://192.0.2.228:8875/desc.xml", &d);
         assert!(matches!(judge_description(&d, dev), Ok(Verdict::Tuner(_))));
     }
 
     #[test]
     fn the_real_marantz_description_is_rejected_for_having_no_library() {
-        let loc = "http://10.100.2.174:60006/upnp/desc/aios_device/aios_device.xml";
+        let loc = "http://192.0.2.174:60006/upnp/desc/aios_device/aios_device.xml";
         let d = parse(loc, MARANTZ_XML).unwrap();
         assert_eq!(d.friendly_name, "Marantz NR1711");
         assert!(d.control.is_none());

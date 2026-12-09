@@ -250,7 +250,7 @@ pub fn listen(group: Ipv4Addr, port: u16, ifaces: &[Iface], wait: Duration) -> V
 mod tests {
     use super::*;
 
-    const TRIE: &str = "Main:\n  +-- 0.0.0.0/0 3 0 5\n     |-- 0.0.0.0\n        /0 universe UNICAST\n     +-- 10.100.2.0/24 2 0 2\n        |-- 10.100.2.0\n           /24 link UNICAST\n        |-- 10.100.2.5\n           /32 host LOCAL\n        |-- 10.100.2.255\n           /32 link BROADCAST\n     +-- 127.0.0.0/8 2 0 2\n        |-- 127.0.0.1\n           /32 host LOCAL\n     +-- 192.168.9.0/25 2 0 2\n        |-- 192.168.9.7\n           /32 host LOCAL\nLocal:\n        |-- 10.100.2.5\n           /32 host LOCAL\n";
+    const TRIE: &str = "Main:\n  +-- 0.0.0.0/0 3 0 5\n     |-- 0.0.0.0\n        /0 universe UNICAST\n     +-- 192.0.2.0/24 2 0 2\n        |-- 192.0.2.0\n           /24 link UNICAST\n        |-- 192.0.2.5\n           /32 host LOCAL\n        |-- 192.0.2.255\n           /32 link BROADCAST\n     +-- 127.0.0.0/8 2 0 2\n        |-- 127.0.0.1\n           /32 host LOCAL\n     +-- 192.168.9.0/25 2 0 2\n        |-- 192.168.9.7\n           /32 host LOCAL\nLocal:\n        |-- 192.0.2.5\n           /32 host LOCAL\n";
 
     fn ip(s: &str) -> Ipv4Addr {
         s.parse().unwrap()
@@ -262,8 +262,8 @@ mod tests {
             parse_fib_trie(TRIE),
             vec![
                 Iface {
-                    addr: ip("10.100.2.5"),
-                    broadcast: ip("10.100.2.255")
+                    addr: ip("192.0.2.5"),
+                    broadcast: ip("192.0.2.255")
                 },
                 Iface {
                     addr: ip("192.168.9.7"),
@@ -293,11 +293,11 @@ mod tests {
         let r = routes_for(m, &ifaces);
         assert_eq!(r.len(), 2);
         assert!(r.iter().all(|x| x.target == m));
-        assert_eq!(r[0].bind, ip("10.100.2.5"));
+        assert_eq!(r[0].bind, ip("192.0.2.5"));
         assert_eq!(r[1].bind, ip("192.168.9.7"));
         let b: SocketAddr = "255.255.255.255:7359".parse().unwrap();
         let r = routes_for(b, &ifaces);
-        assert_eq!(r[0].target, "10.100.2.255:7359".parse().unwrap());
+        assert_eq!(r[0].target, "192.0.2.255:7359".parse().unwrap());
         assert_eq!(r[1].target, "192.168.9.127:7359".parse().unwrap());
     }
 

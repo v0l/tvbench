@@ -16,7 +16,7 @@
   <modelName>Marantz NR1711</modelName>
   <modelNumber>Aios 4.025</modelNumber>
   <serialNumber>REDACTED</serialNumber>
-  <UDN>uuid:ab3164df-7dc6-1064-0080-000678718e06</UDN>
+  <UDN>uuid:11111111-aaaa-4bbb-8ccc-000000000001</UDN>
   <DMH:X_Audyssey>00000002</DMH:X_Audyssey>
   <DMH:X_AudysseyPort>1256</DMH:X_AudysseyPort>
   <DMH:X_WebAPIPort>8080</DMH:X_WebAPIPort>
@@ -28,7 +28,7 @@
   <manufacturerURL>http://www.marantz.com</manufacturerURL>
   <modelName>Marantz NR1711</modelName>
   <modelNumber>Aios 4.025</modelNumber>
-  <UDN>uuid:4e377101-7ab8-186c-0080-000678718e06</UDN>
+  <UDN>uuid:11111111-aaaa-4bbb-8ccc-000000000002</UDN>
   <qq:X_QPlay_SoftwareCapability>QPlay:1</qq:X_QPlay_SoftwareCapability>
 <serviceList>
 <service>
@@ -61,7 +61,7 @@
   <manufacturerURL>http://www.marantz.com</manufacturerURL>
   <modelName>Marantz NR1711</modelName>
   <modelNumber>Aios 4.025</modelNumber>
-  <UDN>uuid:814af60f-93a7-102d-0080-000678718e06</UDN>
+  <UDN>uuid:11111111-aaaa-4bbb-8ccc-000000000003</UDN>
 <serviceList>
 <service>
    <serviceType>urn:schemas-denon-com:service:ErrorHandler:1</serviceType>
@@ -94,7 +94,7 @@
   <modelName>Marantz NR1711</modelName>
   <modelNumber>Aios 4.025</modelNumber>
   <serialNumber>REDACTED</serialNumber>
-  <UDN>uuid:1e418249-4c33-630f-cf70-df744d46c26c</UDN>
+  <UDN>uuid:11111111-aaaa-4bbb-8ccc-000000000004</UDN>
   <DeviceID>AIOS:0001</DeviceID>
   <capability_version>2</capability_version>
   <firmwareRevision>1732795910</firmwareRevision>
@@ -126,7 +126,7 @@
   <modelName>Marantz NR1711</modelName>
   <modelNumber>Aios 4.025</modelNumber>
   <serialNumber>REDACTED</serialNumber>
-  <UDN>uuid:ead94187-d8ef-adec-7831-8e50b693ecca</UDN>
+  <UDN>uuid:11111111-aaaa-4bbb-8ccc-000000000005</UDN>
   <avega_media_server:X_VirtualServersSupported>True</avega_media_server:X_VirtualServersSupported>
 <serviceList>
 <service>

@@ -181,6 +181,7 @@ pub fn sweep_for(address: &str, kind: &str) -> Sweep {
                 detail: url.clone(),
                 values,
             });
+            sweep.found_by.push("address".into());
             continue;
         }
         match hit {
@@ -205,6 +206,7 @@ pub fn sweep_for(address: &str, kind: &str) -> Sweep {
         locations.dedup();
         let vetted = crate::dlna_scan::vet_all(locations).into_sweep();
         sweep.found.extend(vetted.found);
+        sweep.found_by.extend(vetted.found_by.iter().map(|_| "address".to_string()));
         sweep.rejected.extend(vetted.rejected);
     } else if !locations.is_empty() {
         sweep

@@ -14,6 +14,7 @@ pub struct Sweep {
     pub answered: usize,
     pub rejected: Vec<String>,
     pub routes: Vec<String>,
+    pub found_by: Vec<String>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
