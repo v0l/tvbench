@@ -37,7 +37,9 @@ for cut in "$@"; do
     install -d -m 0755 -o tvbench -g tvbench "$d"
     env_line="XDG_RUNTIME_DIR=/run/tvbench HOME=/var/lib/tvbench TVBENCH_CONFIG_DIR=/var/lib/tvbench/config TVBENCH_CACHE=/var/lib/tvbench/cache TVBENCH_DIAG_DIR=/var/lib/tvbench/diag TVBENCH_TRACE=warn"
     args="--bench --bench-scenario conformance --bench-item $fixtures/$cut --bench-secs $secs --bench-out $d"
-    if [ "$mode" = window ]; then
+    if [ "$mode" = direct ]; then
+        su -s /bin/sh tvbench -c "export $env_line LIBSEAT_BACKEND=seatd TVBENCH_KIOSK=1 TVBENCH_DISPLAY=direct; timeout $((secs + 60)) $bin $args > $d/run.log 2>&1"
+    elif [ "$mode" = window ]; then
         rm -f /run/tvbench/wayland-0 /run/tvbench/wayland-0.lock
         su -s /bin/sh tvbench -c "export $env_line LIBSEAT_BACKEND=seatd WLR_LIBINPUT_NO_DEVICES=1; timeout $((secs + 60)) cage -s -- $bin $args > $d/run.log 2>&1"
     else
