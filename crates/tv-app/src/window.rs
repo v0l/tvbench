@@ -115,6 +115,7 @@ struct Shell {
     kiosk: bool,
     mods: ModifiersState,
     router: InputRouter,
+    touch_back: tv_app::touch_back::TouchBack,
     started: Instant,
     first_frame: tv_app::updates::FirstFrame,
     external_until: Instant,
@@ -435,6 +436,25 @@ impl ApplicationHandler for Shell {
                     winit::event::TouchPhase::Ended => TouchPhase::Ended,
                     winit::event::TouchPhase::Cancelled => TouchPhase::Cancelled,
                 };
+                let now = self.started.elapsed().as_secs_f32();
+                if self.touch_back.touch(
+                    t.id,
+                    phase,
+                    point(t.location),
+                    live.config.width as f32,
+                    now,
+                ) {
+                    let key = |down| Event::Key {
+                        key: KeyName::Escape,
+                        down,
+                        mods: Mods::default(),
+                        repeat: false,
+                    };
+                    self.app.input(key(true));
+                    self.app.input(key(false));
+                    live.window.request_redraw();
+                    return;
+                }
                 self.app.input(Event::Touch {
                     id: t.id,
                     phase,
@@ -739,6 +759,7 @@ fn run_inner(bench_options: Option<tv_app::bench::options::Options>) -> Result<(
             std::env::var("TVBENCH_EVDEV").is_ok(),
         ),
         started: Instant::now(),
+        touch_back: Default::default(),
         first_frame: tv_app::updates::FirstFrame::from_env(),
         external_until: Instant::now(),
         trace_loop: std::env::var("TVBENCH_TRACE_LOOP").is_ok(),

@@ -92,6 +92,7 @@ pub mod stills;
 pub mod subtitle_prefs;
 pub mod surface_size;
 pub mod text_widget;
+pub mod touch_back;
 pub mod textures;
 pub mod ui;
 pub mod uevent;
