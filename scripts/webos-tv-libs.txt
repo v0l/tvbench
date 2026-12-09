@@ -1,0 +1,17 @@
+libc.so.6
+libm.so.6
+libdl.so.2
+libpthread.so.0
+librt.so.1
+libgcc_s.so.1
+libstdc++.so.6
+ld-linux.so.3
+libSDL2-2.0.so.0
+libEGL.so.1
+libGLESv2.so.2
+libwayland-client.so.0
+libwayland-egl.so.1
+libwayland-cursor.so.0
+libasound.so.2
+libpulse.so.0
+libNDL_directmedia.so.1

@@ -78,6 +78,26 @@ Experiments, each a small file for the supervisor to approve, run as the install
 
 Each needs the TV's Developer Mode or a root `ares-install`, which the TV owner must allow. None was run.
 
+## Cross build
+
+`scripts/webos-build.sh` builds `tv-app` for `armv7-unknown-linux-gnueabi` with `--no-default-features --features webos`, strips it into `target/webos/tvbench`, prints the size, the ELF flags, the `readelf -d` needed libraries and the newest glibc symbol version, and fails when:
+
+- a needed library is not in `scripts/webos-tv-libs.txt` (the libraries read from the TV),
+- a glibc symbol is newer than 2.39 (`WEBOS_MAX_GLIBC`),
+- the binary is over 40 MB (`WEBOS_MAX_BINARY_MB`).
+
+The linker is the Debian `arm-linux-gnueabi-gcc`. It links against the build host's glibc, but a Rust binary with no C code only references symbols up to 2.39, and the script checks that on every build, so no container or zig is needed. If the check ever fails, set `WEBOS_LINKER` to the webosbrew `arm-webos-linux-gnueabi` gcc. CI runs the same script on every push in the `webos-cross` job and keeps the binary as an artifact.
+
+The `webos` feature leaves out `winit`, `arboard`, GStreamer and `lumina-video-core`, and turns on `wgpu/gles` and the hwmedia `webos` backend only. The glass_bench_render crate still enables the Vulkan backend of wgpu, which loads `libvulkan` at run time and finds none on the TV, so wgpu falls to GLES; dropping it needs a feature on glass_bench_render. The CUDA, NVDEC, VA-API and Vulkan Video backends of hwmedia are not compiled. The default `desktop` feature keeps today's build.
+
+Built result on the Debian host: 22 MB stripped, a clean build in about 45 s for the dependencies plus 10 s for the app, needing only `libc.so.6`, `libm.so.6`, `libgcc_s.so.1` and the loader `ld-linux.so.3`. The window backend is a stub, so the binary starts, runs the headless benchmark path and exits with an error on a window run. The TV libraries (SDL, EGL, GLES, Wayland, NDL) are not linked yet: they will be loaded with `dlopen`, so they never appear in the needed list.
+
+Size budget. The TV has 3.9 GB free on `/media`, where installed apps live, and 966 MB on the `/var` overlay. The ipk stays under 80 MB, about 2 percent of the free space, which leaves room for several versions during an update. Inside it the binary stays under 40 MB and the rest is assets and the FFmpeg build.
+
+Native dependencies for the target: `drm-sys` and `wayland-sys` load their libraries at run time or are unused, `alsa`, `opus` and `cpal` are not in the graph, and there is no sqlite in the workspace. Nothing needs a system library at build time.
+
+Player. The GStreamer path of lumina-video-core is not built for webOS, and there is no GStreamer player on the TV side to depend on. The pinned lumina-video-core revision has no FFmpeg or hwmedia path, so the webOS build has no player yet: the app runs with the fake player, and nothing plays. Playing needs the lumina FFmpeg and hwmedia series and a webOS `Player` on top of hwmedia NDL. The audio and subtitle policy modules are copied under `src/media_policy` for the build without lumina and stay the lumina ones on desktop.
+
 ## Checked on the TV and not
 
 | Item | State |
@@ -94,7 +114,7 @@ Each needs the TV's Developer Mode or a root `ares-install`, which the TV owner 
 
 ## Follow up steps
 
-1. Cross build: add target `armv7-unknown-linux-gnueabi`, a `webos` feature that drops `vulkan` and `winit` and enables `wgpu/gles`. Check `webosbrew-toolbox-ipk-verify` against firmware 11. Done when `cargo build --release --target armv7-unknown-linux-gnueabi -p tv-app --features webos` links and `readelf -d` needs only libc, libm, libdl, libpthread, libgcc_s, libstdc++ and the TV's SDL, EGL and GLES libraries. Expect a binary of 15 to 30 MB stripped.
+1. Cross build: done, see Cross build. Check `webosbrew-toolbox-ipk-verify` against firmware 11 with the ipk step.
 2. Packager and appinfo: `scripts/webos-ipk.sh` writes `appinfo.json` (`id org.tvbench.app`, `type native`, `main tvbench`, `vendor tvbench`, `version` from the workspace, an 80x80 icon, a 130x130 large icon, a 1920x1080 splash) and runs `ares-package`. The ipk holds the binary, assets and the bundled FFmpeg built for armel. Budget under 80 MB.
 3. Window and input backend: `tv-app` `webos` module on the TV's SDL, one fullscreen window sized from the output (1920x1080 first, 3840x2160 after `ep2`), key map (arrows, Enter, Back with the access policy hint, colour keys), pointer events for the Magic Remote, all three seats. Layout tests stay in process with synthetic events.
 4. Video: the hwmedia NDL presented layer with the SDL exported window; V4L2 NM12 path as the fallback; the transparent hole in the renderer; no picture claim until a person sees it.

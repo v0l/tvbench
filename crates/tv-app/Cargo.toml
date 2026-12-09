@@ -13,7 +13,10 @@ name = "tvbench"
 path = "src/main.rs"
 
 [features]
-direct-drm = ["wgpu/drm"]
+default = ["desktop"]
+desktop = ["dep:winit", "dep:arboard", "dep:gstreamer", "dep:gstreamer-app", "dep:gstreamer-video", "dep:lumina-video-core", "wgpu/vulkan"]
+direct-drm = ["desktop", "wgpu/drm"]
+webos = ["wgpu/gles", "dep:hwmedia"]
 
 [dependencies]
 tv-core = { path = "../tv-core" }
@@ -28,22 +31,23 @@ ureq = "3"
 glass_bench_core = { workspace = true }
 glass_bench_ui = { workspace = true }
 glass_bench_render = { workspace = true, features = ["bundled-fonts", "dolby_vision", "kit"] }
-lumina-video-core = { git = "https://github.com/lumina-video/lumina-video.git", rev = "2ed36449db4dd2ffb5fb593932d3e05194623aaa" }
-wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12"] }
-winit = "0.30"
+lumina-video-core = { optional = true, git = "https://github.com/lumina-video/lumina-video.git", rev = "2ed36449db4dd2ffb5fb593932d3e05194623aaa" }
+wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "metal", "dx12"] }
+winit = { version = "0.30", optional = true }
+hwmedia = { git = "https://github.com/v0l/hwmedia", rev = "5e041025359fb5887d9e631486e33d118bbc378d", default-features = false, features = ["webos"], optional = true }
 anyhow = "1"
 log = "0.4"
 pollster = "0.4"
 async-trait = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
-arboard = { version = "3.7.0", default-features = false, features = ["wayland-data-control"] }
+arboard = { version = "3.7.0", default-features = false, features = ["wayland-data-control"], optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt", "ansi"] }
-gstreamer = "0.24"
-gstreamer-app = "0.24"
-gstreamer-video = "0.24"
+gstreamer = { version = "0.24", optional = true }
+gstreamer-app = { version = "0.24", optional = true }
+gstreamer-video = { version = "0.24", optional = true }
 libloading = "0.8"
 drm = "0.15"
 libc = "0.2"

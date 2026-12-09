@@ -248,7 +248,7 @@ impl Shell {
                 hz_source,
             )?);
         }
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        #[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]
         if self.bench.is_none() {
             self.app.use_lumina(gpu.clone(), &mut stage);
         }

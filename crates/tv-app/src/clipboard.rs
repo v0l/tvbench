@@ -18,12 +18,14 @@ impl Clipboard for MemoryClipboard {
     }
 }
 
+#[cfg(feature = "desktop")]
 #[derive(Default)]
 pub struct SystemClipboard {
     inner: Option<arboard::Clipboard>,
     fallback: MemoryClipboard,
 }
 
+#[cfg(feature = "desktop")]
 impl SystemClipboard {
     fn open(&mut self) -> Option<&mut arboard::Clipboard> {
         if self.inner.is_none() {
@@ -33,6 +35,7 @@ impl SystemClipboard {
     }
 }
 
+#[cfg(feature = "desktop")]
 impl Clipboard for SystemClipboard {
     fn get(&mut self) -> Option<String> {
         match self.open().and_then(|c| c.get_text().ok()) {

@@ -1,5 +1,8 @@
+#[cfg(feature = "desktop")]
 use gstreamer as gst;
-use tv_core::outlook::{DecoderCap, DecoderCaps, Measurement};
+#[cfg(feature = "desktop")]
+use tv_core::outlook::DecoderCap;
+use tv_core::outlook::{DecoderCaps, Measurement};
 
 use crate::bench::model::RunFile;
 
@@ -34,6 +37,7 @@ pub fn codec_of_decoder(element: &str) -> Option<&'static str> {
     }
 }
 
+#[cfg(feature = "desktop")]
 fn range_max(s: &gst::StructureRef, field: &str) -> Option<u32> {
     if let Ok(v) = s.get::<i32>(field) {
         return Some(v.max(0) as u32);
@@ -43,6 +47,7 @@ fn range_max(s: &gst::StructureRef, field: &str) -> Option<u32> {
         .map(|r| r.max().max(0) as u32)
 }
 
+#[cfg(feature = "desktop")]
 fn profiles_of(s: &gst::StructureRef) -> Vec<String> {
     let Ok(v) = s.value("profile") else {
         return Vec::new();
@@ -56,6 +61,7 @@ fn profiles_of(s: &gst::StructureRef) -> Vec<String> {
     Vec::new()
 }
 
+#[cfg(feature = "desktop")]
 pub fn cap_of_structure(s: &gst::StructureRef) -> Option<DecoderCap> {
     let mpeg = s.get::<i32>("mpegversion").ok();
     let codec = codec_of_caps_name(s.name().as_str(), mpeg)?;
@@ -67,6 +73,7 @@ pub fn cap_of_structure(s: &gst::StructureRef) -> Option<DecoderCap> {
     })
 }
 
+#[cfg(feature = "desktop")]
 pub fn hardware_decoders() -> Vec<DecoderCap> {
     let mut out: Vec<DecoderCap> = Vec::new();
     let list = gst::ElementFactory::factories_with_type(
@@ -137,6 +144,7 @@ pub fn measurements_in(dir: &std::path::Path) -> Vec<Measurement> {
         .collect()
 }
 
+#[cfg(feature = "desktop")]
 pub fn probe() -> DecoderCaps {
     if gst::init().is_err() {
         return DecoderCaps::default();
@@ -148,12 +156,18 @@ pub fn probe() -> DecoderCaps {
     }
 }
 
+#[cfg(not(feature = "desktop"))]
+pub fn probe() -> DecoderCaps {
+    DecoderCaps::default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::bench::model::Meta;
     use crate::bench::summary::{Stats, Summary};
 
+    #[cfg(feature = "desktop")]
     #[test]
     fn a_decoder_sink_structure_becomes_a_capability() {
         gst::init().unwrap();

@@ -395,9 +395,13 @@ impl App {
         self.env.audio.apply(&mut *self.playback.player);
     }
 
+    #[cfg(feature = "desktop")]
     pub fn use_system_clipboard(&mut self) {
         self.clipboard = Box::new(crate::clipboard::SystemClipboard::default());
     }
+
+    #[cfg(not(feature = "desktop"))]
+    pub fn use_system_clipboard(&mut self) {}
 
     pub fn saver_active(&self) -> bool {
         self.saver.is_some()
@@ -1670,7 +1674,7 @@ impl App {
                 .is_some_and(|s| !matches!(s.phase, Phase::Starting | Phase::Failed(_)))
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]
     pub fn use_lumina(&mut self, gpu: std::sync::Arc<glass_bench_render::Gpu>, st: &mut Stage) {
         let player = crate::lumina_player::LuminaPlayer::new(gpu, glass_bench_render::SCENE_FORMAT);
         st.r.set_video(Some(std::sync::Arc::new(player.layer())));

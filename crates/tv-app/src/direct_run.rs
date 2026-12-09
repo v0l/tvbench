@@ -307,7 +307,7 @@ mod real {
         crate::remote_boot::attach_from_env(&mut app);
         #[allow(unused_mut)]
         let mut stage = Stage::with_gpu(gpu.clone())?;
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        #[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]
         if bench.is_none() {
             app.use_lumina(gpu.clone(), &mut stage);
         }

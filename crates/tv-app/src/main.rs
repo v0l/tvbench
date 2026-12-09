@@ -1,3 +1,7 @@
+#[cfg(feature = "desktop")]
+mod window;
+#[cfg(not(feature = "desktop"))]
+#[path = "webos_window.rs"]
 mod window;
 
 fn main() -> anyhow::Result<()> {

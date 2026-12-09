@@ -389,7 +389,7 @@ pub fn attach_player_for_scenario(
     if !scenario.needs_item && sink == BenchSink::Fake {
         return false;
     }
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]
     {
         #[cfg(target_os = "linux")]
         if sink == BenchSink::Fake {
@@ -401,7 +401,7 @@ pub fn attach_player_for_scenario(
         }
         true
     }
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(all(any(target_os = "linux", target_os = "macos"), feature = "desktop")))]
     {
         let _ = (app, gpu, stage);
         false

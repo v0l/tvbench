@@ -695,9 +695,9 @@ impl Player for LuminaPlayer {
         {
             out.decoder = crate::decoder_probe::picked();
         }
-        out.sink_caps = lumina_video_core::audio_policy::negotiated_sink_caps();
+        out.sink_caps = crate::media_policy::audio_policy::negotiated_sink_caps();
         out.sink_max_channels =
-            Some(lumina_video_core::audio_policy::last_sink_caps().max_channels);
+            Some(crate::media_policy::audio_policy::last_sink_caps().max_channels);
         let s = self.shared.lock().unwrap();
         out.facts = s.facts.clone();
         out.scan = (s.facts.is_some() || s.deint.decoded.is_some()).then(|| s.deint.interlace());

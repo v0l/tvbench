@@ -3,12 +3,13 @@ pub mod frame_pump;
 pub mod app_tile;
 pub mod art;
 pub mod audio_control;
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod audio_sink;
+pub mod media_policy;
 pub mod bench;
 pub mod cec_link;
 pub mod clipboard;
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod colour_probe;
 pub mod deinterlace;
 pub mod deinterlace_prefs;
@@ -16,15 +17,15 @@ pub mod config;
 pub mod controls;
 pub mod cursor_policy;
 pub mod data;
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod decoder_probe;
 pub mod device_input;
 pub mod diag;
 pub mod direct_boot;
 pub mod display_card;
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod dmabuf;
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod kms_scanout;
 pub mod direct_display;
 pub mod direct_run;
@@ -51,9 +52,9 @@ pub mod os_updates;
 pub mod layout;
 #[cfg(target_os = "linux")]
 pub mod libseat;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]
 pub mod lumina_deint;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]
 pub mod lumina_player;
 pub mod osk;
 pub mod overlay;
@@ -68,7 +69,7 @@ pub mod present;
 pub use glass_bench_render::governor as quality_ladder;
 pub mod remote_boot;
 pub mod scenes;
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod scan_probe;
 pub mod screensaver;
 pub mod setup_boot;

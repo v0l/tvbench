@@ -46,8 +46,8 @@ pub struct DeinterlaceReading {
 }
 
 pub fn atmos_core_suffix(codec: &str, title: Option<&str>) -> Option<&'static str> {
-    lumina_video_core::audio_policy::label_suffix(
-        lumina_video_core::audio_policy::AudioCodec::classify(codec),
+    crate::media_policy::audio_policy::label_suffix(
+        crate::media_policy::audio_policy::AudioCodec::classify(codec),
         title,
     )
 }
