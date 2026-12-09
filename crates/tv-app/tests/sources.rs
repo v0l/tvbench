@@ -90,7 +90,8 @@ fn the_add_flow_lists_every_type_with_a_description_and_an_icon() {
             "radio",
             "dlna",
             "remote",
-            "iptv"
+            "iptv",
+            "tuner"
         ]
     );
     for t in ed.types() {

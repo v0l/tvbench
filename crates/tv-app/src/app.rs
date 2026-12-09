@@ -38,6 +38,9 @@ pub struct Env {
     pub network: tv_core::network::NetworkStatus,
     pub network_state: tv_core::network::NetworkState,
     pub net_backend: std::sync::Arc<dyn tv_core::netstatus::NetBackend>,
+    pub caps: tv_core::outlook::DecoderCaps,
+    pub display: tv_core::outlook::DisplayFacts,
+    pub choices: std::collections::HashMap<MediaId, tv_core::outlook::Choice>,
 }
 
 enum Page {
@@ -75,8 +78,13 @@ pub struct App {
     saved_focus: Option<(tv_core::focus::Focus, Option<(usize, usize)>)>,
     sources_failing: bool,
     details: Vec<DetailsView>,
+    panel: Option<Box<dyn crate::panel::Panel>>,
+    zap_list: Vec<crate::data::LiveEntry>,
+    zap_job: Option<crate::jobs::Job<Vec<crate::data::LiveEntry>>>,
+    zap_pending: Option<i32>,
     underlay_hide: Option<(usize, usize)>,
     toast: Option<Toast>,
+    preplay_toast: Option<(MediaId, crate::jobs::Job<crate::data::Preplay>)>,
     keys: KeyState,
     now: f32,
     last_dt: f32,
@@ -172,6 +180,7 @@ impl App {
         app.net =
             tv_core::network::NetworkMonitor::new(Box::new(tv_core::network::LinuxProbe::system()));
         app.env.net_backend = std::sync::Arc::new(tv_core::netsys::SystemBackend::system());
+        app.env.caps = crate::platform::probe();
         app.toast_config_problem();
         app
     }
@@ -243,6 +252,9 @@ impl App {
             network: tv_core::network::NetworkStatus::Up,
             network_state: tv_core::network::NetworkState::up(),
             net_backend: std::sync::Arc::new(tv_core::netfake::FakeBackend::pi()),
+            caps: tv_core::outlook::DecoderCaps::default(),
+            display: tv_core::outlook::DisplayFacts::default(),
+            choices: std::collections::HashMap::new(),
         };
         let net_backoff = tv_core::retry::Backoff::new(env.data.timeout);
         let book = tv_core::sources::Book::in_memory(
@@ -271,8 +283,13 @@ impl App {
             saved_focus: None,
             sources_failing: false,
             details: Vec::new(),
+            panel: None,
+            zap_list: Vec::new(),
+            zap_job: None,
+            zap_pending: None,
             underlay_hide: None,
             toast: None,
+            preplay_toast: None,
             keys: KeyState::new(InputConfig::default()),
             now: 0.0,
             last_dt: 0.0,
@@ -385,7 +402,130 @@ impl App {
     }
 
     fn setup_active(&self) -> bool {
-        self.setup.is_some() || self.sources.is_some() || self.network_view.is_some()
+        self.setup.is_some()
+            || self.sources.is_some()
+            || self.network_view.is_some()
+            || self.panel.is_some()
+    }
+
+    pub fn panel_open(&self) -> bool {
+        self.panel.is_some()
+    }
+
+    pub fn panel_rows(&self) -> Vec<crate::panel::PanelRow> {
+        self.panel.as_ref().map(|p| p.rows()).unwrap_or_default()
+    }
+
+    pub fn panel_selected(&self) -> usize {
+        self.panel.as_ref().map(|p| p.selected()).unwrap_or(0)
+    }
+
+    pub fn open_channels(&mut self) {
+        self.apply(Outcome::OpenChannels);
+    }
+
+    pub fn open_scan_with(&mut self, job: crate::view_scan::ScanJob) {
+        self.panel = Some(Box::new(crate::view_scan::ScanScreen::new(job)));
+    }
+
+    fn open_scan_for_entry(&mut self) {
+        let Some(e) = self
+            .env
+            .data
+            .registry
+            .entries()
+            .into_iter()
+            .find(|e| e.kind == "tuner")
+            .cloned()
+        else {
+            return;
+        };
+        match tv_providers::tuner::connector::scan_inputs(
+            e.url.as_deref().unwrap_or(""),
+            &e.options,
+        ) {
+            Ok((backend, plan, table)) => self.open_scan_with(crate::view_scan::ScanJob {
+                id: e.id.clone(),
+                plan,
+                backend,
+                table,
+                timing: tv_providers::tuner::scan::Collect::default(),
+            }),
+            Err(m) => self.toast = Some(Toast { text: m, age: 0.0 }),
+        }
+    }
+
+    pub fn open_tuner(&mut self) {
+        self.apply(Outcome::OpenTuner);
+    }
+
+    pub fn open_channels_with(&mut self, entries: Vec<crate::data::LiveEntry>, now: i64) {
+        self.panel = Some(Box::new(crate::view_channels::ChannelsView::with_entries(
+            entries, now,
+        )));
+    }
+
+    pub fn open_tuner_with(
+        &mut self,
+        groups: Vec<(String, Vec<tv_core::media::FrontendRow>)>,
+    ) {
+        self.panel = Some(Box::new(crate::view_tuner::TunerView::with_groups(groups)));
+    }
+
+    pub fn zap(&mut self, step: i32) {
+        if !self.playback_is_live() {
+            return;
+        }
+        if self.zap_list.is_empty() {
+            if self.zap_job.is_none() {
+                self.zap_job = Some(self.env.data.channels_job());
+            }
+            self.zap_pending = Some(step);
+            return;
+        }
+        self.zap_now(step);
+    }
+
+    fn zap_now(&mut self, step: i32) {
+        let Some(current) = self.playing.clone() else {
+            return;
+        };
+        if let Some(i) = crate::live::neighbour(&self.zap_list, &current, step) {
+            let id = self.zap_list[i].item.id.clone();
+            self.controls.reset();
+            self.start_playback(id);
+        }
+    }
+
+    fn tick_zap(&mut self) {
+        let Some(job) = &mut self.zap_job else { return };
+        match job.poll() {
+            Some(list) => {
+                self.zap_list = list;
+                self.zap_job = None;
+                if let Some(step) = self.zap_pending.take() {
+                    self.zap_now(step);
+                }
+            }
+            None if !job.is_pending() => {
+                self.zap_job = None;
+                self.zap_pending = None;
+            }
+            None => {}
+        }
+    }
+
+    fn panel_key(&mut self, key: Key) {
+        let Some(p) = &mut self.panel else { return };
+        match p.press(key, &self.env) {
+            crate::panel::PanelOutcome::None => {}
+            crate::panel::PanelOutcome::Close => self.panel = None,
+            crate::panel::PanelOutcome::Play(id) => {
+                self.panel = None;
+                self.controls.reset();
+                self.start_playback(id);
+            }
+        }
     }
 
     pub fn use_config_dir_for_sources(&mut self) {
@@ -492,6 +632,14 @@ impl App {
         s.open(true);
         s.focus_row(row);
         self.screen = Page::Settings(Box::new(s));
+    }
+
+    pub fn failure_text(&self) -> String {
+        self.toast.as_ref().map(|t| t.text.clone()).unwrap_or_default()
+    }
+
+    pub fn show_toast(&mut self, text: &str) {
+        self.toast(text);
     }
 
     fn toast(&mut self, text: &str) {
@@ -650,6 +798,10 @@ impl App {
             n.press(key, &self.env);
             return;
         }
+        if self.panel.is_some() {
+            self.panel_key(key);
+            return;
+        }
         if self.details.is_empty() && self.shell.region == Some(crate::nav::Region::Menu) {
             self.menu_key(key);
             return;
@@ -692,12 +844,31 @@ impl App {
             Outcome::OpenApp(id) => self.open_app(&id),
             Outcome::Back => self.focus_menu(),
             Outcome::Toast(t) => self.toast = Some(Toast { text: t, age: 0.0 }),
-            Outcome::Play(id) => self.start_playback(id),
+            Outcome::Play(id) => {
+                if self.details.is_empty() {
+                    self.preplay_toast = Some((id.clone(), self.env.data.preplay_job(id.clone())));
+                }
+                self.start_playback(id)
+            }
+            Outcome::PlayWith { id, option, choice } => {
+                self.env.choices.insert(id.clone(), choice);
+                self.env.audio.refresh();
+                self.env.audio.apply(&mut *self.playback.player);
+                self.playback.play_with(&self.env.data, &id, option);
+                self.playing = Some(id);
+            }
             Outcome::ProvidersChanged => {
                 self.net_backoff.reset();
                 self.reload_home()
             }
             Outcome::Sources(cmd) => self.source_command(cmd),
+            Outcome::OpenChannels => {
+                self.panel = Some(Box::new(crate::view_channels::ChannelsView::new(&self.env)));
+            }
+            Outcome::OpenTuner => {
+                self.panel = Some(Box::new(crate::view_tuner::TunerView::new(&self.env)));
+            }
+            Outcome::OpenScan => self.open_scan_for_entry(),
             Outcome::OpenNetwork => {
                 self.network_view = Some(Box::new(crate::view_network::NetworkView::new(
                     self.env.net_backend.clone(),
@@ -886,7 +1057,7 @@ impl App {
         if let Some(msg) = self.playback.take_failure() {
             self.playing = None;
             self.toast = Some(Toast {
-                text: format!("Cannot play: {msg}"),
+                text: crate::play_failure::cannot_play(&msg),
                 age: 0.0,
             });
         }
@@ -899,6 +1070,10 @@ impl App {
             self.controls.reset();
             self.refresh_home();
         }
+    }
+
+    pub fn refresh_home_for_test(&mut self) {
+        self.refresh_home();
     }
 
     fn refresh_home(&mut self) {
@@ -1065,6 +1240,7 @@ impl App {
                 video_profile: Some("Main 10 Tier High Extended Range".into()),
                 video_level: Some(5.1),
                 frame_rate: Some(23.976),
+                bit_depth: Some(10),
             });
         }
         self.playback.set_report(PlayReport {
@@ -1098,10 +1274,68 @@ impl App {
         crate::hdmi_link::HdmiLink::load().map(|l| l.value_label())
     }
 
+    pub fn signal_seen(&self) -> bool {
+        self.playback.signal.is_some()
+    }
+
+    pub fn info_text(&self) -> String {
+        self.controls
+            .info
+            .as_ref()
+            .map(|i| i.all_text())
+            .unwrap_or_default()
+    }
+
+    pub fn start_playback_for_scene_wait(&mut self) {
+        let t = std::time::Instant::now();
+        while self.playback.is_resolving() && t.elapsed() < std::time::Duration::from_secs(10) {
+            self.step(1.0 / 60.0);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        self.step(1.0 / 60.0);
+    }
+
     pub fn toggle_info(&mut self) {
         if self.playback.is_active() {
             self.controls.toggle_info(&self.playback);
         }
+    }
+
+    fn hero_warning(&self, id: &MediaId, pre: crate::data::Preplay) -> Option<String> {
+        use tv_core::outlook::*;
+        if self.playing.as_ref() != Some(id)
+            || matches!(self.env.choices.get(id), Some(Choice::Transcoded { .. }))
+        {
+            return None;
+        }
+        let facts = StreamFacts::from_info(pre.info.as_ref()?)?;
+        let outlook = playback_outlook(&facts, &self.env.caps, &self.env.display);
+        let mut text = warning_sentence(&outlook)?;
+        let allowed = self.env.data.transcode_allowed(&id.provider);
+        let server = ServerFacts {
+            can_transcode: pre.can_transcode,
+        };
+        let offer = transcode_offer(&outlook, &facts, &self.env.caps, &self.env.display, &server, allowed);
+        let extra = match offer {
+            Offer::Available(_) => Some("Open Details to play transcoded.".to_string()),
+            other => offer_sentence(&other),
+        };
+        if let Some(e) = extra {
+            text.push(' ');
+            text.push_str(&e);
+        }
+        Some(text)
+    }
+
+    pub fn outlook_reason(&self) -> Option<String> {
+        let s = self.playback.session.as_ref()?;
+        let choice = self.env.choices.get(&s.id);
+        if let Some(c @ tv_core::outlook::Choice::Transcoded { .. }) = choice {
+            return tv_core::outlook::reason_line(&tv_core::outlook::Outlook::Smooth, Some(c), "");
+        }
+        let facts = tv_core::outlook::StreamFacts::from_info(s.stream_info.as_ref()?)?;
+        let outlook = tv_core::outlook::playback_outlook(&facts, &self.env.caps, &self.env.display);
+        tv_core::outlook::reason_line(&outlook, choice, &facts.label())
     }
 
     fn refresh_stats(&mut self) {
@@ -1117,6 +1351,7 @@ impl App {
             .want_report(&self.env.data, self.last_dt as f64);
         self.controls.info_age += self.last_dt;
         if self.controls.info_age >= crate::controls::INFO_REFRESH_SECS {
+            self.controls.outlook_reason = self.outlook_reason();
             let link = self.hdr_link_text();
             self.controls
                 .refresh_info(&self.playback, self.env.settings.hdr_output, link);
@@ -1213,6 +1448,13 @@ impl App {
     }
 
     pub fn step(&mut self, dt: f32) {
+        self.tick_zap();
+        if let Some(p) = &mut self.panel {
+            p.step(dt, &self.env);
+        }
+        if self.playback.is_active() {
+            self.playback.want_signal(&self.env.data, dt as f64);
+        }
         if let Some(n) = &mut self.network_view {
             let state = self.env.network_state.clone();
             n.step(dt, &self.env, &state);
@@ -1272,6 +1514,7 @@ impl App {
         }
         self.last_dt = dt;
         self.now += dt;
+        self.shell.anim.step(dt, self.env.settings.reduced);
         for ev in self.keys.tick(self.now) {
             self.dispatch(ev);
         }
@@ -1290,6 +1533,20 @@ impl App {
             if self.details.is_empty() {
                 self.underlay_hide = None;
                 self.set_hide(None);
+            }
+        }
+        if let Some((id, job)) = &mut self.preplay_toast {
+            let done = match job.poll() {
+                Some(pre) => Some(Some(pre)),
+                None if !job.is_pending() => Some(None),
+                None => None,
+            };
+            if let Some(pre) = done {
+                let id = id.clone();
+                self.preplay_toast = None;
+                if let Some(text) = pre.and_then(|p| self.hero_warning(&id, p)) {
+                    self.toast = Some(Toast { text, age: 0.0 });
+                }
             }
         }
         if let Some(t) = &mut self.toast {
@@ -1438,6 +1695,9 @@ impl App {
 
     pub fn paint(&mut self, st: &mut Stage, w: f32, h: f32) -> Painter {
         self.paint_size = (w as u32, h as u32);
+        self.env.display.width = w as u32;
+        self.env.display.height = h as u32;
+        self.env.display.refresh_hz = 1000.0 / self.env.ladder.interval_ms().max(1.0);
         st.r.quality = self.quality();
         st.reduced = self.env.settings.reduced;
         ui::set_high_contrast(self.env.settings.high_contrast);
@@ -1464,6 +1724,8 @@ impl App {
         } else if let Some(v) = &mut self.sources {
             v.paint(st, &mut p, &self.env);
         } else if let Some(v) = &mut self.network_view {
+            v.paint(st, &mut p, &self.env);
+        } else if let Some(v) = &mut self.panel {
             v.paint(st, &mut p, &self.env);
         } else if self.saver.is_none() && !self.video_on_screen() {
             let covered = self.details.last().is_some_and(|d| d.covers_screen());
@@ -1500,12 +1762,15 @@ impl App {
         if let Some(t) = &self.toast {
             let a = (1.0 - (t.age - 1.8).max(0.0) / 0.4).clamp(0.0, 1.0);
             let style = TextStyle::new(30.0, 700, crate::ui::txt(a));
-            let tw = st.r.measure_text(&t.text, &style).width;
+            let room = (lay.w - 2.0 * 56.0).clamp(200.0, 1200.0);
+            let probe = style.width(room - 80.0).lines(3);
+            let m = st.r.measure_text(&t.text, &probe);
+            let tw = m.width.min(room - 80.0);
             let rect = Rect::new(
                 lay.w * 0.5 - tw * 0.5 - 40.0,
-                lay.h - 150.0,
+                lay.h - 78.0 - m.height - 40.0,
                 tw + 80.0,
-                72.0,
+                m.height + 40.0,
             );
             p.shadow(
                 rect,
@@ -1517,7 +1782,12 @@ impl App {
             );
             p.fill(rect, 36.0, INK.alpha(0.88 * a));
             p.ring(rect, 36.0, 1.5, paper(0.2 * a));
-            p.text(rect.x + 40.0, rect.y + 17.0, &t.text, style.width(tw + 4.0));
+            p.text(
+                rect.x + 40.0,
+                rect.y + 20.0,
+                &t.text,
+                style.width(tw + 4.0).lines(3),
+            );
         }
         if self.saver.is_none() {
             self.paint_input_overlays(st, &mut p, &lay);
@@ -1655,6 +1925,10 @@ impl App {
 
     pub fn details_open(&self) -> usize {
         self.details.len()
+    }
+
+    pub fn details_warning(&self) -> Option<&crate::view_details::Warn> {
+        self.details.last().and_then(|d| d.warning())
     }
 
     pub fn details_have_guide(&self) -> bool {

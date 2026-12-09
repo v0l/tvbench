@@ -89,6 +89,14 @@ pub enum SessionPhase {
     Stopped,
 }
 
+pub type PlayStart = Result<(MediaItem, tv_core::media::Stream, Option<StreamInfo>), String>;
+
+#[derive(Clone, Debug, Default)]
+pub struct Preplay {
+    pub info: Option<StreamInfo>,
+    pub can_transcode: bool,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Extras {
     pub quality: Option<QualityOptions>,
@@ -97,6 +105,13 @@ pub struct Extras {
     pub chapters: Vec<ChapterInfo>,
     pub tracks: Option<TrackList>,
     pub next: Option<MediaItem>,
+}
+
+#[derive(Clone, Debug)]
+pub struct LiveEntry {
+    pub item: MediaItem,
+    pub number: Option<String>,
+    pub guide: Vec<tv_core::media::Programme>,
 }
 
 #[derive(Clone)]
@@ -196,6 +211,51 @@ impl Data {
                 return Vec::new();
             };
             pollster::block_on(l.guide(&ctx, &id)).unwrap_or_default()
+        })
+    }
+
+    pub fn channels_job(&self) -> Job<Vec<LiveEntry>> {
+        let d = self.clone();
+        Job::spawn(self.timeout, move |ctx| {
+            let mut out = Vec::new();
+            for p in d.registry.providers() {
+                let Some(l) = p.live() else { continue };
+                let Ok(chs) = pollster::block_on(l.channels(&ctx)) else {
+                    continue;
+                };
+                for c in chs {
+                    let guide = pollster::block_on(l.guide(&ctx, &c.item.id)).unwrap_or_default();
+                    out.push(LiveEntry {
+                        item: c.item,
+                        number: c.number,
+                        guide,
+                    });
+                }
+            }
+            out
+        })
+    }
+
+    pub fn signal_job(&self, id: MediaId) -> Job<Option<tv_core::media::SignalReading>> {
+        let d = self.clone();
+        Job::spawn(self.timeout, move |ctx| {
+            let p = d.registry.get(&id.provider)?;
+            pollster::block_on(p.signal(&ctx, &id)).ok().flatten()
+        })
+    }
+
+    pub fn frontends_job(&self) -> Job<Vec<(String, Vec<tv_core::media::FrontendRow>)>> {
+        let d = self.clone();
+        Job::spawn(self.timeout, move |ctx| {
+            let mut out = Vec::new();
+            for e in d.registry.entries() {
+                let Some(p) = d.registry.get(&e.id) else { continue };
+                let rows = pollster::block_on(p.frontends(&ctx)).unwrap_or_default();
+                if !rows.is_empty() {
+                    out.push((p.display_name().to_string(), rows));
+                }
+            }
+            out
         })
     }
 
@@ -352,10 +412,39 @@ impl Data {
         });
     }
 
-    pub fn play_job(
-        &self,
-        id: MediaId,
-    ) -> Job<Result<(MediaItem, tv_core::media::Stream), String>> {
+    pub fn play_job(&self, id: MediaId) -> Job<PlayStart> {
+        self.play_job_with(id, None)
+    }
+
+    pub fn preplay_job(&self, id: MediaId) -> Job<Preplay> {
+        let d = self.clone();
+        Job::spawn(self.timeout, move |ctx| {
+            let Some(p) = d.registry.get(&id.provider) else {
+                return Preplay::default();
+            };
+            let Some(q) = p.quality() else {
+                return Preplay::default();
+            };
+            match pollster::block_on(q.quality(&ctx, &id)) {
+                Ok(o) => Preplay {
+                    info: Some(o.current),
+                    can_transcode: o.can_transcode,
+                },
+                Err(_) => Preplay::default(),
+            }
+        })
+    }
+
+    pub fn transcode_allowed(&self, provider: &str) -> bool {
+        self.registry
+            .entries()
+            .iter()
+            .find(|e| e.id == provider)
+            .and_then(|e| e.options.get("allow_transcode"))
+            .is_some_and(|v| v == "true")
+    }
+
+    pub fn play_job_with(&self, id: MediaId, option: Option<String>) -> Job<PlayStart> {
         let d = self.clone();
         Job::spawn(self.timeout, move |ctx| {
             d.reporter.flush();
@@ -363,10 +452,23 @@ impl Data {
                 .details_blocking(&ctx, &id)
                 .map_err(|e| e.to_string())?
                 .item;
+            if let Some(option) = option {
+                let p = d
+                    .registry
+                    .get(&id.provider)
+                    .ok_or_else(|| ProviderError::NotFound.to_string())?;
+                let q = p
+                    .quality()
+                    .ok_or_else(|| ProviderError::Unsupported.to_string())?;
+                let start = item.resume_secs.unwrap_or(0);
+                let (stream, info) = pollster::block_on(q.stream_with(&ctx, &id, &option, start))
+                    .map_err(|e| e.to_string())?;
+                return Ok((item, stream, Some(info)));
+            }
             let stream = d
                 .first_stream_blocking(&ctx, &id)
                 .map_err(|e| e.to_string())?;
-            Ok((item, stream))
+            Ok((item, stream, None))
         })
     }
 

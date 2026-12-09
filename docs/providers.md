@@ -83,7 +83,38 @@ Each is a cargo feature of `tv-providers`.
 | `radio` | `radio` | `path` to a station list or `url` of a radio-browser server | free to air only |
 | `dlna` | `dlna` | `url` of the device description, or none to find one with SSDP | ContentDirectory Browse and Search |
 | `remote` | `remote` | `path` to a program | out of process |
-| `iptv` | `iptv` | `url` of an M3U playlist, `path` of an XMLTV guide | playlist capped at 8 MiB and guide at 128 MiB, 60 second deadline. The caps come from a generated 5,000 channel guide of three days at 24 programmes a day with descriptions (105 MB) and a 5,000 channel playlist (0.86 MB). A playlist or guide address with a user name, password or token is kept in the credential store as `<id>.url` and `<id>.path`, and `providers.toml` holds only the host. Errors, the info panel and logs show the host only. `tools/satip/satip_epg.py` builds both files from a SAT>IP box whose address you pass with `--base` |
+| `iptv` | `iptv` | `url` of an M3U playlist, `path` of an XMLTV guide | playlist capped at 8 MiB and guide at 128 MiB, 60 second deadline. The caps come from a generated 5,000 channel guide of three days at 24 programmes a day with descriptions (105 MB) and a 5,000 channel playlist (0.86 MB). A playlist or guide address with a user name, password or token is kept in the credential store as `<id>.url` and `<id>.path`, and `providers.toml` holds only the host. Errors, the info panel and logs show the host only. For a SAT>IP box use the `tuner` type, which scans and reads the guide itself |
+| `tuner` | `tuner` | `url` of a SAT>IP server or HDHomeRun, options `backend` (`satip`, `hdhomerun`, `dvb`), `plan`, `source`, `adapter`, `path` of an optional XMLTV override | see Tuner below |
+
+## Tuner
+
+The `iptv` type is only an M3U playlist and an XMLTV file, and the UI calls it IPTV playlist. The `tuner` type (feature `tuner`, module `tv-providers::tuner`) tunes inside the app. It sits behind the `TunerBackend` trait (`describe`, `open`, `stream_url`, optional `lineup` and `rescan`), so the provider, the scan and the guide never know which hardware is below.
+
+| backend | discovery | tuning | channels |
+|---|---|---|---|
+| `satip` | SSDP M-SEARCH for `urn:ses-com:device:SatIPServer:1`, device description gives the frontend count per DVB-S, S2, T, T2, C | RTSP SETUP and PLAY with the SAT>IP query (`src`, `freq`, `pol`, `msys`, `mtype`, `sr`, `fec`, `bw`, `pids`), RTP over UDP, keep alive, TEARDOWN, signal from the RTCP tuner string. A full server answers 503 and shows as no free tuner | from the app's own scan |
+| `hdhomerun` | UDP 65001 discover packet with CRC, then `discover.json` | the device's own `/auto/v<channel>` URLs | `lineup.json`, no app scan. `device_rescan` posts `lineup.post?scan=start` and reads `lineup_status.json` |
+| `dvb` | `/dev/dvb/adapterN`, hidden when `/dev/dvb` is absent | DVB v5 `FE_SET_PROPERTY`, LNB voltage and tone, demux PES filters to the dvr node, served to the player on a loopback HTTP address | from the app's own scan |
+
+Scan: the `scan` action walks the transponder list of the chosen `plan` through a pure state machine (`tuner::scan::Scan`). Per transponder it reads PAT, SDT and NIT, then each PMT. Services are keyed by original network, transport stream and service id, so one service heard on two transponders is listed once. NIT delivery descriptors add transponders the plan did not list, each visited once. A logical channel number from the NIT is used when present, other services fill the free numbers. Data services are dropped. A service with the scrambled flag in the SDT or a CA descriptor in the PMT is kept in the list, marked encrypted with the reason, and refused for playback. Progress is written to `tuner-<id>.json` in the config folder after every transponder, so Cancel keeps the channels found and the next scan carries on from the queue. `scan_fresh` starts again.
+
+Plans: satellite tables are converted from the dtv-scan-tables project (linuxtv.org, GPL 2 and LGPL 2.1 data files) into `tuner/plans/*.txt` for Astra 19.2E, Astra 28.2E and Hotbird 13E. Terrestrial UHF 8 MHz channels 21 to 69 and European cable 114 to 858 MHz at 6900 ksym/s are generated. The NIT widens each of them.
+
+Guide: the `guide` action listens to EIT (PID 18) and TDT on each stored transponder, parses present and following and schedule tables (EN 300 468), picks the short event text in the preferred language and falls back to the first one, and merges into `tuner-<id>-guide.json`. Times are UTC from MJD and BCD. The TOT local offset is read for display. `live.guide` answers from that file. An XMLTV `path` overrides it for a channel when it has the service id, key or name. The Python helper that did this outside the app is removed.
+
+Signal readings: every backend maps to one `Reading` (locked, strength percent, quality percent). SAT>IP reads the `ver=1.0;src=1;tuner=fe,level,lock,quality,...` string (level 0 to 255, quality 0 to 15, with minisatip's workarounds for servers that report level 0 or quality 0), from the RTCP packet over RTSP and from minisatip's `/state.json` over its HTTP form. `Tuner status` lists each frontend from `/state.json` (name, type, in use by another client, frequency, lock, level, quality) and HDHomeRun's `/status.json` is mapped to the same type.
+
+The address field accepts `http://host:8875` for minisatip's HTTP streaming form (`GET /?src=1&freq=...&pids=...` answered `200 video/mp2t`), `rtsp://host:554` or a bare host for RTSP. Fixtures `tests/fixtures/satip/minisatip_desc.xml` and `minisatip_state.json` are real replies from a minisatip v2.0.226 box. Not yet done: unicable LNBs, blind scan, other vendors' description XML fixtures.
+
+HDHomeRun field names come from SiliconDust's HTTP API page (https://info.hdhomerun.com/info/http_api, the `discover.json` sample is used as a test fixture) and from Jellyfin's HDHomeRun client (https://github.com/jellyfin/jellyfin, `src/Jellyfin.LiveTv/TunerHosts/HdHomerun`: `GuideNumber`, `GuideName`, `VideoCodec`, `AudioCodec`, `URL`, `Favorite`, `DRM`, `HD` in `lineup.json`, and `ModelNumber`, `LineupURL`, `BaseURL`, `DeviceID`, `FriendlyName`, `TunerCount` in `discover.json`). No public source gave a `status.json` or `lineup_status.json` sample, so those two parsers are not checked against a device: they follow the documented names, are checked only against handmade samples (the tests say so in their names), ignore unknown fields and give no reading when a signal field is missing.
+
+Signal and frontend rows: `Provider::signal` and `Provider::frontends` carry the readings to the app. The Settings screen has Live TV (channel list with number, now and next from the guide, a signal meter for the focused channel) and Tuner (each frontend, its type, lock, level, quality and whether another client uses it) rows when a tuner source exists. While watching, Page Up and Page Down change channel and skip encrypted ones, and the playback info panel shows the signal and the zap time, the time from the key press to the first frame.
+
+Scan screen: Settings, Scan for channels opens a progress screen (transponder x of y, services found, a quality bar per transponder). Back while scanning stops the scan and keeps what was found; opening the screen again carries on from the queue, and its subtitle says how far the last scan got. When every frontend is in use, playing a channel fails with a plain message saying to stop the other stream or wait.
+
+LNB: `lnb` is `universal` or `single` and a single band LNB scans only the low band. `source` is the DiSEqC input 1 to 4 and goes out as `src`. Unicable and blind scan are not built.
+
+The SAT>IP, HDHomeRun and DVB paths run only against fakes, apart from one short real tuning of a minisatip described in [status.md](status.md).
 
 ## Write one
 

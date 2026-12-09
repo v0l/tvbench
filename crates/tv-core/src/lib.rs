@@ -15,6 +15,7 @@ pub mod netengine;
 pub mod netfake;
 pub mod nethelper;
 pub mod netsys;
+pub mod outlook;
 pub mod netstatus;
 pub mod network;
 pub mod playback;

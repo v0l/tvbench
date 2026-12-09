@@ -57,6 +57,34 @@ The info key, the keyboard I, or the stats chip at the right end of the bar open
 
 The average bitrate over the last 10 seconds is not measured by the pipeline yet, so that row is left out.
 
+## Playback outlook
+
+`tv_core::outlook::playback_outlook(stream, decoder_caps, display)` is a pure function that says before playback whether this box can play a stream smoothly: `Smooth`, `HardwareDecodeMissing { codec, profile, bit_depth, resolution }` or `TooSlowForResolution { measured_fps, needed_fps }`. It never uses a threshold of its own.
+
+| Input | Where it comes from |
+|---|---|
+| Codec, profile, bit depth, size, frame rate | The provider's `StreamInfo` from `Quality::quality` (Jellyfin `MediaStreams`: `Codec`, `Profile`, `BitDepth`, `Width`, `Height`, `RealFrameRate`) |
+| Hardware decoders | `platform::hardware_decoders`: the sink pad caps (codec, profiles, maximum width and height) of every GStreamer video decoder whose klass says Hardware. Unknown until probed, and an unknown list never warns |
+| Measured rates | `platform::measurements_in`: finished benchmark runs on this box (decoder, hardware flag, source size, decoded fps). A run has no bit depth, so a measurement can raise TooSlow but cannot clear a missing decoder |
+| Needed rate | The stream's own frame rate, capped by the display refresh rate. TooSlow needs a measured rate below 90 percent of it (the same ratio as the conformance suite) |
+| Server | `QualityOptions::can_transcode` (Jellyfin and Emby: the user policy allows video transcoding) and the per source `allow_transcode` option |
+
+The Details screen asks for this when it opens. If the outlook warns, a chip with an icon sits under the buttons: "This video has no hardware decoder on this box, playback may stutter." It is focusable and never blocks Play. With `allow_transcode` on and a server that can transcode, a second row `Play transcoded: HEVC 1920x1080` starts `Quality::stream_with("transcode:CODEC:WxH")`. The target is a codec the box decodes in hardware at 8 bit, no larger than the display or the decoder limit, stepped down until the measured rate is enough. Without the setting, or a server that cannot transcode, the chip says so and points to Settings, Sources. Nothing switches to transcode by itself.
+
+The Jellyfin request for a transcode turns direct play and direct stream off, sends a device profile with the target codec and a `CodecProfiles` limit on width, height and `VideoBitDepth` 8, and fails when the server offers no transcode. A transcode option is refused when `allow_transcode` is off for that source.
+
+The choice is kept per title for the session (`Env::choices`). The playback info panel shows it as an Outlook row under Play mode: the reason for the warning, or `Transcoded by your choice`. `allow_transcode` is a per source option in `providers.toml`, default off, written through `Book::set_option` so a write that drops a source is refused.
+
+Tests: the table and property tests in `outlook.rs`, `tests/playback_outlook.rs` (key path, Back, session choice, layout at 1280x720, 1920x1080, 3840x2160 and phone widths; set `TVBENCH_STILLS_DIR` to write the stills), the provider test in `tv-providers/tests/emby.rs`.
+
+## Decoder fallback and failure wording
+
+A decoder that fails before the first frame (start or caps negotiation) does not leave a dead player. `Playback` asks the player to prefer software (`Player::prefer_software`, which ranks every hardware video decoder at none in the GStreamer registry) and starts the same url again once. When that plays, the playback info panel shows a `Decoder note` row under Decoder, and the benchmark run keeps the same text in the json notes. A failure after the software retry, or after the first frame, is reported as before and a benchmark run still records `player_error`. Each new `play` puts the ranks back, so hardware is tried first again.
+
+Failure text shown to a person goes through `play_failure::plain`: element names and the raw GStreamer chain are replaced by one sentence. The toast wraps to three lines inside the safe area, and `tests/toast_layout.rs` checks the longest known failure string at phone, 720p, 1080p and 4K widths.
+
+On a desktop with an NVIDIA driver, GStreamer's `va` plugin rejects the NVIDIA VA driver, so `vapostproc` does not exist and lumina uses NVDEC with a CPU copy. That path plays the fixture cuts, see `tests/playback_suite.rs`, which also plays a cut with the hardware decoders left on.
+
 ## Subtitles
 
 Settings, Display has five subtitle rows: size (28 to 72 px), plate on or off, plate opacity, position above the bottom edge and delay in 0.1 s steps. Values are saved to `subtitles.json` in the config directory and copied into `Controls.prefs`, so a change shows on the next frame. External tracks the provider lists appear in the subtitle menu after the embedded ones and are fetched and parsed when picked.
@@ -115,3 +143,9 @@ GST_DEBUG=gstvideodecoder:4 tvbench 2>&1 | grep -i dmabuf
 ```
 
 The last line shows whether frames arrive as DMABuf. Record the outcome in [status.md](status.md).
+
+## Live tuner streams
+
+A `tuner` channel gives the player one URL and `container = mpegts`: `rtsp://host:554/?src=1&freq=...&pids=...` for SAT>IP, the device's `/auto/v<channel>` HTTP address for an HDHomeRun, and a loopback `http://127.0.0.1:port/live.ts` that the app serves from `/dev/dvb` for a local card. The scan and guide code in `tv-providers::tuner` reads transport stream sections itself and never goes through the player.
+
+Gaps against what the player can be shown to do, none checked with a real stream: `uridecodebin3` should play MPEG-TS with several audio PIDs and list them as tracks, DVB subtitles (PES private data with a subtitling descriptor) are image subtitles and so listed but not selectable, teletext is not decoded, and an `rtsp://` SAT>IP URL needs the GStreamer `rtspsrc` plugin in the image. A minisatip channel uses the HTTP form `http://host:8875/?src=1&freq=...&pids=...` as its stream URL, so the player needs no `rtspsrc` plugin for it. The info panel shows Signal (lock, level, quality, polled from the provider every 2 seconds) and Zap time for a live channel, and Page Up and Page Down change channel.

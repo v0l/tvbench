@@ -343,7 +343,9 @@ mod real {
             display: lp.display_hdr,
             link: Some(lp.link),
         });
-        let mut router = crate::device_input::InputRouter::from_env(true, true);
+        let mut router = crate::device_input::InputRouter::direct(Some(Box::new(
+            crate::device_input::DeviceInput::start(),
+        )));
         let started = Instant::now();
         let mut last = Instant::now();
         let mut prev_frame: Option<Instant> = None;

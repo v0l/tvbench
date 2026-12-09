@@ -196,6 +196,17 @@ pub trait Provider: Send + Sync {
         Ok(crate::playback::PlayReport::unknown())
     }
 
+    async fn signal(
+        &self,
+        _ctx: &Ctx,
+        _id: &MediaId,
+    ) -> ProviderResult<Option<crate::media::SignalReading>> {
+        Ok(None)
+    }
+
+    async fn frontends(&self, _ctx: &Ctx) -> ProviderResult<Vec<crate::media::FrontendRow>> {
+        Ok(Vec::new())
+    }
     fn browse(&self) -> Option<&dyn Browse> {
         None
     }

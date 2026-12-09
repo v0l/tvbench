@@ -571,6 +571,31 @@ fn a_write_that_drops_a_source_is_refused_and_writes_nothing() {
 }
 
 #[test]
+fn allow_transcode_is_stored_per_source_on_disk_and_keeps_every_source() {
+    let dir = temp("allow-transcode");
+    let mut book = Book::on_disk(dir.clone(), Arc::new(MemoryCredentials::default()));
+    let a = add_folder(&mut book, "One");
+    let b = add_folder(&mut book, "Two");
+    let option = |book: &Book, id: &str| {
+        book.config()
+            .unwrap()
+            .providers
+            .into_iter()
+            .find(|p| p.id == id)
+            .unwrap()
+            .options
+            .get("allow_transcode")
+            .cloned()
+    };
+    assert_eq!(option(&book, &a), None);
+    book.set_option(&a, "allow_transcode", "true").unwrap();
+    assert_eq!(option(&book, &a).as_deref(), Some("true"));
+    assert_eq!(option(&book, &b), None);
+    assert_eq!(ids_on_disk(&dir), vec![a, b]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn an_in_memory_book_refuses_a_shrinking_write_too() {
     let mut book = Book::in_memory(Config::default(), Arc::new(MemoryCredentials::default()));
     let a = add_folder(&mut book, "One");
