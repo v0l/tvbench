@@ -420,6 +420,10 @@ impl App {
         self.saver.as_ref().map(|s| s.index())
     }
 
+    pub fn wants_continuous_frames(&self) -> bool {
+        self.saver.is_some() || self.playback.is_active() || self.idle.idle_for() < 2.0
+    }
+
     pub fn idle_secs(&self) -> f32 {
         self.idle.idle_for()
     }

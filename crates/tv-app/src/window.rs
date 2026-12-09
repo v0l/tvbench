@@ -323,8 +323,25 @@ impl ApplicationHandler for Shell {
         }
     }
 
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(live) = &self.live else { return };
+        match tv_app::frame_pump::next_wake(live.last, Instant::now()) {
+            tv_app::frame_pump::Wake::Sleep(until) => {
+                event_loop.set_control_flow(ControlFlow::WaitUntil(until))
+            }
+            tv_app::frame_pump::Wake::Redraw => {
+                live.pump.want_frame();
+                live.window.request_redraw();
+                event_loop.set_control_flow(ControlFlow::Wait);
+            }
+        }
+    }
+
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         let Some(live) = &mut self.live else { return };
+        if !matches!(event, WindowEvent::RedrawRequested) {
+            live.window.request_redraw();
+        }
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Focused(focused) => {
@@ -520,7 +537,9 @@ impl ApplicationHandler for Shell {
                     }
                 };
                 live.pump.present(frame);
-                live.pump.want_frame();
+                if self.app.wants_continuous_frames() || self.bench.is_some() {
+                    live.pump.want_frame();
+                }
                 self.first_frame.note_render(rendered);
                 self.app.note_frame(now.elapsed().as_secs_f32() * 1000.0);
                 if let Some(b) = &mut self.bench {
@@ -642,7 +661,7 @@ pub fn run_bench_headless(opts: tv_app::bench::options::Options) -> Result<()> {
 fn run_inner(bench_options: Option<tv_app::bench::options::Options>) -> Result<()> {
     tv_app::diag::install_panic_hook(tv_app::diag::diag_dir());
     let event_loop = EventLoop::new()?;
-    event_loop.set_control_flow(ControlFlow::Poll);
+    event_loop.set_control_flow(ControlFlow::Wait);
     let mut shell = Shell {
         bench_options,
         bench: None,

@@ -177,6 +177,23 @@ impl<S: FrameSurface> Drop for FramePump<S> {
     }
 }
 
+pub const MAX_IDLE_WAKE: Duration = Duration::from_millis(250);
+
+#[derive(Debug, PartialEq)]
+pub enum Wake {
+    Sleep(Instant),
+    Redraw,
+}
+
+pub fn next_wake(last_redraw: Instant, now: Instant) -> Wake {
+    let deadline = last_redraw + MAX_IDLE_WAKE;
+    if now >= deadline {
+        Wake::Redraw
+    } else {
+        Wake::Sleep(deadline)
+    }
+}
+
 pub struct GpuBusy {
     healthy: VecDeque<f32>,
     over: u32,
@@ -329,6 +346,35 @@ mod tests {
             || {},
         );
         (pump, configured, acquired)
+    }
+
+    #[test]
+    fn an_idle_loop_sleeps_to_a_deadline_and_never_spins() {
+        let t0 = Instant::now();
+        let mut wakes = 0;
+        let mut now = t0;
+        let mut last = t0;
+        while now < t0 + Duration::from_secs(10) {
+            match next_wake(last, now) {
+                Wake::Sleep(until) => now = until,
+                Wake::Redraw => {
+                    last = now;
+                    wakes += 1;
+                    now += Duration::from_micros(1);
+                }
+            }
+        }
+        assert!(wakes <= 10 * 4 + 1, "{wakes}");
+    }
+
+    #[test]
+    fn a_recent_redraw_defers_the_idle_wake() {
+        let t0 = Instant::now();
+        assert_eq!(
+            next_wake(t0, t0 + Duration::from_millis(10)),
+            Wake::Sleep(t0 + MAX_IDLE_WAKE)
+        );
+        assert_eq!(next_wake(t0, t0 + MAX_IDLE_WAKE), Wake::Redraw);
     }
 
     #[test]
