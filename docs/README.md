@@ -22,6 +22,7 @@ Each file answers one question and describes what is true now. History is in git
 | [privacy.md](privacy.md) | see what the box sends over the network |
 | [benchmark.md](benchmark.md) | run the benchmark on the box, pull the files and read or compare them |
 | [playback-fixtures.md](playback-fixtures.md) | get the test films, cut them and run the playback conformance suite |
+| [display.md](display.md) | see the Pi decode and display path, the converter thread measurements and the 4K ceiling |
 | [testing.md](testing.md) | run the tests, write a layout test, make screenshots |
 | [development.md](development.md) | get started on the code |
 | [glass-bench.md](glass-bench.md) | see where the glass_bench UI crates live, how to bump them, its Theme and features |
