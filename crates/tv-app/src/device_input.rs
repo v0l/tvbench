@@ -257,6 +257,7 @@ fn read_device(dev: InputDevice, path: String, mut f: File, tx: Sender<Event>) {
             if tx.send(ev).is_err() {
                 return;
             }
+            crate::wake::notify();
         }
     }
     log::info!("input device {path} gone");
