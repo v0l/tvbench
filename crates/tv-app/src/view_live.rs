@@ -787,6 +787,8 @@ impl LiveView {
                 "No channels in this group"
             };
             ui::message(p, self.geo.x + 36.0, self.geo.area.y + 24.0, "Nothing here yet.", hint);
+        } else if self.panel.is_some() {
+            self.paint_panel(st, p);
         } else if self.programmes_row.is_some() {
             self.paint_programmes(p);
         } else if self.list_mode() {
@@ -937,7 +939,6 @@ impl LiveView {
                 },
             );
         }
-        self.paint_panel(st, p);
     }
 
     fn paint_panel(&mut self, st: &mut Stage, p: &mut Painter) {

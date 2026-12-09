@@ -1,4 +1,9 @@
+use std::sync::Arc;
+
+use glass_bench_render::Gpu;
 use tv_app::app::App;
+use tv_app::scenes::violations;
+use tv_app::stage::Stage;
 use tv_app::view_live::PAST_REASON;
 use tv_core::epg::{EpgChannel, EpgEvent, EpgModel};
 use tv_core::input::{Event, KeyName, Mods};
@@ -111,7 +116,7 @@ fn select_on_a_past_programme_says_it_is_over_and_the_channel_name_plays() {
     assert_eq!(focused_title(&a), "Earlier 1");
     key(&mut a, KeyName::Enter);
     assert!(a.playing.is_none());
-    assert_eq!(a.toast_text().as_deref(), Some(PAST_REASON));
+    assert_eq!(a.toast_text(), Some(PAST_REASON));
     key(&mut a, KeyName::Left);
     key(&mut a, KeyName::Left);
     key(&mut a, KeyName::Enter);
@@ -162,7 +167,61 @@ fn a_channel_without_events_says_no_guide_yet_loading_instead_of_a_blank_row() {
     a.settle(0.3);
     let c = a.live_view().unwrap().model.channel(1).unwrap().clone();
     assert_eq!(
+        tv_app::live_paint::missing_guide_text(&c, true),
+        tv_app::view_live::NO_GUIDE_YET
+    );
+    assert_eq!(
         tv_app::live_paint::missing_guide_text(&c, false),
         tv_app::view_live::NO_GUIDE_YET
     );
+    let mut loaded = c.clone();
+    loaded.guide_loaded = true;
+    assert_eq!(tv_app::live_paint::missing_guide_text(&loaded, false), "No guide data");
+    assert_eq!(
+        tv_app::live_paint::missing_guide_text(&loaded, true),
+        tv_app::view_live::NO_GUIDE_YET
+    );
+}
+
+fn shot(a: &mut App, st: &mut Stage, w: f32, h: f32, name: &str) {
+    for _ in 0..8 {
+        st.begin_frame(1.0 / 60.0);
+        let _ = a.paint(st, w, h);
+        a.step(1.0 / 60.0);
+    }
+    st.begin_frame(1.0 / 60.0);
+    let p = a.paint(st, w, h);
+    let boxes = st.r.measured_text_boxes(&p);
+    let bad = violations(&boxes, w, h, 0.0);
+    assert!(bad.is_empty(), "{name} {w}x{h}: {bad:?}");
+    if let Ok(dir) = std::env::var("TVBENCH_SHOTS") {
+        st.r.render(&p).unwrap();
+        let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+        let path = std::path::Path::new(&dir).join(format!("{name}_{w}x{h}.png"));
+        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+    }
+}
+
+#[test]
+fn the_panel_the_no_guide_yet_rows_and_the_grid_fit_at_four_sizes() {
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0), (3840.0, 2160.0), (390.0, 844.0)] {
+        let mut chans = channels(30);
+        chans[1].events.clear();
+        chans[1].guide_loaded = false;
+        let mut a = App::new();
+        a.wait_loaded();
+        a.open_live_with_model(EpgModel::new(chans, now(), 3 * 3600));
+        a.settle(0.3);
+        shot(&mut a, &mut st, w, h, "live_play_grid");
+        if w > 1000.0 {
+            key(&mut a, KeyName::Right);
+            key(&mut a, KeyName::Enter);
+            assert!(a.live_view().unwrap().panel.is_some());
+            shot(&mut a, &mut st, w, h, "live_play_panel");
+        } else {
+            key(&mut a, KeyName::Down);
+            shot(&mut a, &mut st, w, h, "live_play_phone_list");
+        }
+    }
 }

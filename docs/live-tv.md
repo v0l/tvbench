@@ -35,6 +35,14 @@ The list is virtualised with `glass_bench_ui::ListMetrics`: only visible rows pl
 
 A channel banner (number, logo, name, now and next with progress) shows for three seconds when a live stream starts and on Up or Down in the player.
 
+## Playing from the grid
+
+Select on a channel name or on the programme on now plays the channel. Select on a future programme opens a panel with the title, time, description and Play channel now (no record or remind: the tuner has neither). Select on a past programme toasts that it is over. Tab switches between the grid and the list, keeps the focused channel and is remembered in `live.json`. Phone width is the list with now and next per channel.
+
+## Background guide
+
+A worker in the app steps through the transponders that carry the channels, one tune at a time, with no key press, through `Live::background_guide_step`. Dwell per transponder is 12 s: ETSI TR 101 211 section 4.4.1 asks for EIT schedule sections at least every 10 s on satellite and cable (present and following every 2 s, TDT and TOT every 30 s), so 10 s plus a fifth. Now and next on the tuned transponder uses 3 s (2 s repeat plus half). Order: channels given first, recently watched, favourites, then the biggest transponder. Progress is stored in `tuner-<id>-guide-state.json` next to the guide cache `tuner-<id>-guide.json`, so a restart resumes and the grid is full at start. The worker yields at once when a stream starts and resumes when it stops. When a channel is tuned the transponder is read once more for now and next. The status line reads Guide updating, N of M transponders, and rows without events say No guide yet, loading. Settings, Live TV has Guide in the background, quiet hours and only when idle (`live.json`).
+
 ## Radio services
 
 A service the book marks as radio (PMT with audio streams only, SDT type radio) is offered as `Stream::audio_only`. The video pipeline cannot play it: it waits for a video sample and never reaches playing. `Playback` therefore calls `Player::start_audio_only`, and `LuminaPlayer` runs `radio_player::RadioCore`, a GStreamer `playbin3` with only the audio chain, a fake video sink and a level probe (`AudioReading`: decoded frames, rms, peak). The app paints `radio_screen` instead of video: the logo tile, station name, now and next from the guide, a level meter driven by the measured rms, and the signal row. The info panel shows Container MPEG-TS, the audio codec and bitrate, and Video as none, audio only. Page Up and Page Down zap between radio services only, TV zaps between TV only, Back leaves as for TV.
