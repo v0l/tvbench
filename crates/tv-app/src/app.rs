@@ -905,6 +905,10 @@ impl App {
         }
     }
 
+    pub fn refresh_home_for_test(&mut self) {
+        self.refresh_home();
+    }
+
     fn refresh_home(&mut self) {
         if let Page::Home(h) = &self.screen {
             self.saved_focus = Some((h.grid.focus(), h.hide));
@@ -1276,6 +1280,7 @@ impl App {
         }
         self.last_dt = dt;
         self.now += dt;
+        self.shell.anim.step(dt, self.env.settings.reduced);
         for ev in self.keys.tick(self.now) {
             self.dispatch(ev);
         }
