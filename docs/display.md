@@ -23,7 +23,8 @@ Read from the Pi with `vulkaninfo` from the vulkan-tools package and the `readba
 - V3DV (Mesa 26.2.8, Vulkan 1.3) exposes VK_EXT_external_memory_dma_buf, VK_KHR_external_memory_fd, VK_EXT_image_drm_format_modifier, VK_EXT_physical_device_drm, VK_EXT_queue_family_foreign and VK_KHR_external_semaphore_fd.
 - For B8G8R8A8, A2B10G10R10 and A2R10G10B10 it lists two modifiers: linear (0x0) and 0x0700000000000006. Linear is renderable.
 - The vc4 primary planes accept linear (0x0) for XR24, AR24, XB30, XR30 and more, and the Broadcom modifiers 0x07..01, 04, 03 and 05 only for the NV12 family. Modifier 0x07..06 is not listed by any plane.
-- So the shared modifier is linear. A linear V3D image exported as a dma-buf can be imported on card1 with PRIME and scanned out, and no copy is needed. This is the design for the zero copy step. It is not built or run yet.
+- So the shared modifier is linear. `dmabuf.rs` creates the render images with the linear modifier and external memory, exports the dma-buf, and the scanout imports it on card1 with PRIME and AddFB2. Measured on the Pi 5 without a display: both images exported (pitch 10240, 14745664 bytes), both imported and framed on card1, and a hash of the dma-buf contents equals a hash of the rendered frame read back through wgpu. The commit and the IN_FENCE_FD are not tried because no output is connected, so the render is waited on with a GPU poll before each commit.
+- The scanout uses this path when the export works and falls back to the dumb buffer readback when the extensions, the export or the import fail. The log says `scanout path: zero copy dma-buf, linear` or `scanout path: dumb buffer readback`.
 
 ## Readback cost
 
@@ -36,4 +37,4 @@ Measured on the Pi 5 with no display, at 2560x1440 with the menus screen rendere
 | memcpy into a dumb buffer on card1 | 9.7 |
 | total | 62.9 |
 
-The render alone is 49 ms, so the frame rate is GPU bound at about 20 fps, in line with the window path. Readback adds 14 ms, which costs 60 fps only if the render gets under 33 ms. The linear zero copy path removes the 14 ms.
+The render alone is 49 ms, so the frame rate is GPU bound at about 20 fps, in line with the window path. Readback adds 14 ms, which costs 60 fps only if the render gets under 33 ms. The zero copy path measured the same 48.9 ms for render and wait with nothing added, so it saves the 14 ms.
