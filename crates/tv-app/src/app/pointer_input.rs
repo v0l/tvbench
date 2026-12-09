@@ -648,6 +648,10 @@ impl App {
             return;
         }
         let (x, y) = self.to_design(p);
+        if self.back_hit.is_some_and(|r| r.contains(x, y)) && self.back_control_wanted() {
+            self.press(Key::Back);
+            return;
+        }
         if self.setup.is_some() {
             self.hover(p);
             let hit = self.setup.as_ref().and_then(|s| s.hits().at(x, y));
@@ -754,7 +758,38 @@ impl App {
         }
     }
 
+    pub fn back_control_wanted(&self) -> bool {
+        ui::pointer_mode()
+            && !self.playback.is_active()
+            && (!self.details.is_empty()
+                || self.panel.is_some()
+                || self.setup.is_some()
+                || self.sources.is_some()
+                || self.network_view.is_some())
+    }
+
+    pub fn back_control_rect(&self) -> Option<Rect> {
+        self.back_hit
+    }
+
+    fn paint_back_control(&mut self, p: &mut Painter, lay: &Layout) {
+        if !self.back_control_wanted() {
+            self.back_hit = None;
+            return;
+        }
+        let r = Rect::new(lay.left().min(lay.w * 0.05), 28.0, 172.0, 60.0);
+        ui::glass(p, r, 30.0, 0.6);
+        p.text(
+            r.x + 26.0,
+            r.y + 14.0,
+            "< Back",
+            TextStyle::new(28.0, 700, ui::txt(0.95)).width(r.w - 40.0),
+        );
+        self.back_hit = Some(r);
+    }
+
     pub fn paint_input_overlays(&mut self, st: &mut Stage, p: &mut Painter, lay: &Layout) {
+        self.paint_back_control(p, lay);
         if self.scroll_age < INDICATOR_SECS
             && self.setup.is_none()
             && self.sources.is_none()
