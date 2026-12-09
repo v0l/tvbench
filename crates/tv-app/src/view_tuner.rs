@@ -53,13 +53,13 @@ pub fn rows_of(groups: &Groups) -> Vec<PanelRow> {
                 meter: f.in_use.then_some(f.reading.quality),
                 bad: f.in_use && !f.reading.locked,
             });
-            if f.in_use {
-                if let Some(last) = out.last_mut() {
-                    last.detail = format!(
-                        "{}  {}  level {} quality {}",
-                        last.detail, state, f.reading.strength, f.reading.quality
-                    );
-                }
+            if f.in_use
+                && let Some(last) = out.last_mut()
+            {
+                last.detail = format!(
+                    "{}  {}  level {} quality {}",
+                    last.detail, state, f.reading.strength, f.reading.quality
+                );
             }
         }
     }
