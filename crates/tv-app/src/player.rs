@@ -130,6 +130,9 @@ pub trait Player {
     fn reading(&self) -> PipelineReading {
         PipelineReading::default()
     }
+    fn prefer_software(&mut self, _on: bool) -> bool {
+        false
+    }
     fn counters(&self) -> PlayerCounters {
         PlayerCounters::default()
     }
@@ -147,6 +150,8 @@ pub struct FakePlayer {
     pub subtitle_cues: Vec<(f64, f64, String)>,
     pub colour: Option<tv_core::colour::ColourInfo>,
     pub reading: PipelineReading,
+    pub hardware_fails: bool,
+    pub software: bool,
 }
 
 pub struct SharedFake(pub std::sync::Arc<std::sync::Mutex<FakePlayer>>);
@@ -209,6 +214,9 @@ impl Player for SharedFake {
     fn reading(&self) -> PipelineReading {
         self.0.lock().unwrap().reading()
     }
+    fn prefer_software(&mut self, on: bool) -> bool {
+        self.0.lock().unwrap().prefer_software(on)
+    }
     fn embedded_subtitle(&self, position_secs: f64) -> Option<String> {
         self.0.lock().unwrap().embedded_subtitle(position_secs)
     }
@@ -218,6 +226,11 @@ impl Player for FakePlayer {
     fn start(&mut self, url: &str, start_secs: u32) -> Result<(), String> {
         self.started.push((url.to_string(), start_secs));
         self.running = true;
+        if self.hardware_fails && !self.software {
+            self.queue.push(PlayerEvent::Failed(
+                "Decoder initialization failed: not-negotiated".into(),
+            ));
+        }
         Ok(())
     }
     fn toggle_pause(&mut self) {
@@ -284,6 +297,13 @@ impl Player for FakePlayer {
     }
     fn reading(&self) -> PipelineReading {
         self.reading.clone()
+    }
+    fn prefer_software(&mut self, on: bool) -> bool {
+        self.software = on;
+        if on {
+            self.actions.push("prefer_software true".into());
+        }
+        true
     }
     fn embedded_subtitle(&self, position_secs: f64) -> Option<String> {
         self.subtitle_cues
