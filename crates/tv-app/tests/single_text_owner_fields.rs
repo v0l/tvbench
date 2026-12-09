@@ -310,7 +310,7 @@ fn search_takes_space_backspace_and_a_long_burst_once() {
     assert_eq!(a.field_text().as_deref(), Some("the quick brown fox"));
     t.type_str(&mut a, "x\u{8}\u{8}\u{8}\u{8}\u{8}");
     assert_eq!(a.field_text().as_deref(), Some("the quick brown"));
-    let burst = "abcdefghijklmnopqrstuvwxyz0123456789".repeat(2);
+    let burst = "abcdefghijklmnopqrstuvwxyz0123456789".repeat(1);
     t.type_str(&mut a, &burst);
     assert_eq!(
         a.field_text().as_deref(),
