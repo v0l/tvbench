@@ -203,5 +203,17 @@ echo 1 > "$s/direct-failures"
 run_start TVBENCH_DISPLAY=direct > /dev/null
 [ "$(cat "$s/direct-failures")" = 0 ] || bad "a first frame did not clear the failure counter"
 
+printf '#!/bin/bash\necho "direct display failed at scanout: no flip event within 200 ms" >&2\nexit 1\n' > "$s/direct-bin"
+echo 0 > "$s/direct-failures"
+rm -f "$s/first-frame"
+out=$(run_start TVBENCH_DISPLAY=direct)
+echo "$out" | grep -q 'failed at scanout' || bad "the scanout stage was not in the log"
+echo "$out" | grep -q 'cage-ran' || bad "a scanout failure did not run cage in the same start"
+[ "$(cat "$s/direct-failures")" = 1 ] || bad "the scanout failure was not counted"
+printf '#!/bin/bash\ntouch "$TVBENCH_FIRST_FRAME"\nexit 1\n' > "$s/direct-bin"
+out=$(run_start TVBENCH_DISPLAY=direct)
+echo "$out" | grep -q 'cage-ran' && bad "a crash after the first frame ran cage in the same start"
+rm -f "$s/first-frame"
+
 [ "$fail" = 0 ] && echo "test-boot-units: ok"
 exit "$fail"

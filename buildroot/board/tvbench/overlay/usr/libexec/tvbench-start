@@ -49,4 +49,9 @@ trap 'kill "$child" 2>/dev/null' TERM INT
 wait "$child"
 code=$?
 kill "$watcher" 2>/dev/null
+if [ "$code" -ne 0 ] && [ ! -e "$first_frame" ]; then
+    say "direct display exited with $code before a frame, using cage now"
+    export TVBENCH_DISPLAY=cage
+    exec $cage_cmd
+fi
 exit "$code"

@@ -61,10 +61,10 @@ All modules must be plain `.ko`: the image kmod has no xz support and the kernel
 
 The launcher can present without a compositor (see the decision record in [hdr.md](hdr.md)). Cage stays the default. Direct display is opt in and never changes a boot unless asked.
 
-1. `tvbench.service` starts `/usr/libexec/tvbench-start`. The script reads `TVBENCH_DISPLAY` (from `/boot/tvbench.env`, which the unit already reads). Unset or `cage` runs `cage -s -- /usr/bin/tvbench` exactly as before. `direct` runs `/usr/bin/tvbench` with the same variable, and the launcher takes the direct path in `direct_run.rs` (seat, udev hotplug, connector commit, wgpu DRM surface, first frame file).
+1. `tvbench.service` starts `/usr/libexec/tvbench-start`. The script reads `TVBENCH_DISPLAY` (from `/boot/tvbench.env`, which the unit already reads). Unset or `cage` runs `cage -s -- /usr/bin/tvbench` exactly as before. `direct` runs `/usr/bin/tvbench` with the same variable, and the launcher takes the direct path in `direct_run.rs` (seat, udev hotplug, connector commit, offscreen render, scanout, first frame file). A direct process that exits non zero before its first frame hands the same start to cage at once, so a scanout failure never leaves a blank box.
 2. Each direct start adds one to `/data/tvbench/diag/direct-failures`. A first frame resets it to 0. After 2 starts in a row without a first frame, `tvbench-start` runs cage instead and says why in the journal. Delete the counter file to try direct again.
 3. The launcher is built with `--features direct-drm` (`tvbench.mk`), so one image holds both paths. Cage and seatd stay installed.
-4. `libseat.rs`, `uevent.rs`, `drm_device.rs`, `present.rs` and `direct_run.rs` hold the code, tested against fakes and lavapipe.
+4. `libseat.rs`, `uevent.rs`, `drm_device.rs`, `display_card.rs`, `kms_scanout.rs`, `dmabuf.rs` and `direct_run.rs` hold the code, tested against fakes and lavapipe. How a frame reaches the TV is in [display.md](display.md).
 5. `usr/lib/udev/rules.d/71-tvbench-seat.rules` tags the card for the seat and sets render and input groups.
 6. `scripts/test-boot-units.sh` runs `tvbench-start` with fake commands: unset and `cage` run cage, `direct` runs direct, the third failed start falls back to cage, a first frame clears the counter.
 
@@ -73,6 +73,8 @@ What changed without cage on the direct path: the first frame marker `/run/tvben
 A blind box is not possible from this path: `direct_run::run` logs `direct display failed at <stage>: <reason>` and exits non zero when the seat, the card, the connector, the acquire check or the surface fails, so `Restart=always`, `OnFailure=tvbench-launcher-failed.service` and the failure counter see it, and `tvbench-start` returns to cage after 2 starts. A build without `direct-drm` exits non zero the same way. If cage is later removed from the image, that fallback goes with it, and recovery is ssh and the A/B slot (the other slot boots the previous image, see [updates.md](updates.md)). Do not remove cage before every check below passes.
 
 On box checks, in order. All of this is NOT VERIFIED ON HARDWARE.
+
+Recovery when the direct path shows nothing. Over ssh: `sed -i '/^TVBENCH_DISPLAY=/d' /boot/tvbench.env && systemctl restart tvbench` returns to cage, and `echo 2 > /data/tvbench/diag/direct-failures` makes the next start use cage even with the variable set. Without ssh: mount the FAT boot partition on a laptop and delete the `TVBENCH_DISPLAY=direct` line from `tvbench.env`. While cage is not installed, recovery is the other A/B slot.
 
 1. Way back to cage first. On a laptop, mount the FAT boot partition and delete the `TVBENCH_DISPLAY=direct` line from `tvbench.env`. Or over ssh: `sed -i '/^TVBENCH_DISPLAY=/d' /boot/tvbench.env && systemctl restart tvbench`. Then `journalctl -u tvbench -b | grep tvbench-start` must say `display cage`.
 2. Safe seat checks, with the launcher stopped (`systemctl stop tvbench`): `systemctl status seatd`, `ls -l /run/seatd.sock`, `id tvbench`, `ls -l /usr/lib/libseat.so.1`.
