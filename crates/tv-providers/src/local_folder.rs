@@ -622,6 +622,7 @@ impl Playable for LocalFolder {
             resume_secs: item.resume_secs.unwrap_or(0),
             colour: None,
             live: item.is_live(),
+            audio_only: false,
         }])
     }
 }

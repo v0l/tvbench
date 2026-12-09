@@ -81,6 +81,7 @@ pub struct Session {
     pub duration: f64,
     pub phase: Phase,
     pub live: bool,
+    pub audio_only: bool,
     pub audio: Vec<Track>,
     pub subs: Vec<Track>,
     pub external_subs: Vec<ExternalSub>,
@@ -331,6 +332,7 @@ impl Playback {
             duration: 0.0,
             phase: Phase::Starting,
             live: false,
+            audio_only: false,
             audio: Vec::new(),
             subs: Vec::new(),
             external_subs: Vec::new(),
@@ -417,6 +419,14 @@ impl Playback {
         self.player.start(&url, at).is_ok()
     }
 
+    fn begin(&mut self, url: &str, at: u32) -> Result<(), String> {
+        if self.session.as_ref().is_some_and(|s| s.audio_only) {
+            self.player.start_audio_only(url, at)
+        } else {
+            self.player.start(url, at)
+        }
+    }
+
     fn resolved(&mut self, data: &Data, item: MediaItem, stream: Stream, info: Option<StreamInfo>) {
         let start = stream.resume_secs;
         let Some(s) = self.session.as_mut() else {
@@ -432,6 +442,7 @@ impl Playback {
         s.episode_title =
             (item.kind == tv_core::media::MediaKind::Episode).then(|| item.title.clone());
         s.live = stream.live;
+        s.audio_only = stream.audio_only;
         s.container = stream.container.clone();
         s.duration = if s.live {
             0.0
@@ -443,7 +454,7 @@ impl Playback {
         let id = s.id.clone();
         self.url = Some(stream.url.clone());
         self.player.set_colour(stream.colour);
-        match self.player.start(&stream.url, start) {
+        match self.begin(&stream.url, start) {
             Ok(()) => {
                 self.started = true;
                 if !stream.live {
@@ -494,7 +505,7 @@ impl Playback {
         s.flow = Flow::Recovering(self.retries);
         self.buffering_since = None;
         let id = s.id.clone();
-        match self.player.start(&url, at) {
+        match self.begin(&url, at) {
             Ok(()) => {
                 self.first_frame = false;
                 data.session_event(&id, SessionPhase::Progress, at as f64, false);

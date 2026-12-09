@@ -189,6 +189,7 @@ mod imp {
                     continue;
                 }
                 if name == "fakesink" {
+                    el.set_property("sync", true);
                     return (el.clone(), el);
                 }
                 if let Ok(bin) = convert_chain(&el, None) {

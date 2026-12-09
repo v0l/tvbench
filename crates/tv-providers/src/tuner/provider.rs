@@ -324,6 +324,7 @@ impl Playable for Tuner {
             chapters: Vec::new(),
             resume_secs: 0,
             live: true,
+            audio_only: s.kind == Kind::Radio,
             colour: None,
         }])
     }

@@ -397,6 +397,7 @@ impl Playable for Iptv {
             chapters: Vec::new(),
             resume_secs: 0,
             live: true,
+            audio_only: false,
             colour: None,
         }])
     }

@@ -110,6 +110,13 @@ pub enum PlayerEvent {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct AudioReading {
+    pub frames: u64,
+    pub rms: f32,
+    pub peak: f32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PlayerCounters {
     pub frames_decoded: u64,
     pub pull_ms: f32,
@@ -120,6 +127,12 @@ pub struct PlayerCounters {
 
 pub trait Player {
     fn start(&mut self, url: &str, start_secs: u32) -> Result<(), String>;
+    fn start_audio_only(&mut self, url: &str, start_secs: u32) -> Result<(), String> {
+        self.start(url, start_secs)
+    }
+    fn audio_reading(&self) -> Option<AudioReading> {
+        None
+    }
     fn toggle_pause(&mut self);
     fn seek(&mut self, delta_secs: f64);
     fn set_audio(&mut self, id: i64);
@@ -157,6 +170,7 @@ pub trait Player {
 #[derive(Default)]
 pub struct FakePlayer {
     pub started: Vec<(String, u32)>,
+    pub started_audio_only: Vec<String>,
     pub queue: Vec<PlayerEvent>,
     pub running: bool,
     pub actions: Vec<String>,
@@ -172,6 +186,12 @@ pub struct SharedFake(pub std::sync::Arc<std::sync::Mutex<FakePlayer>>);
 impl Player for SharedFake {
     fn start(&mut self, url: &str, start_secs: u32) -> Result<(), String> {
         self.0.lock().unwrap().start(url, start_secs)
+    }
+    fn start_audio_only(&mut self, url: &str, start_secs: u32) -> Result<(), String> {
+        self.0.lock().unwrap().start_audio_only(url, start_secs)
+    }
+    fn audio_reading(&self) -> Option<AudioReading> {
+        self.0.lock().unwrap().audio_reading()
     }
     fn toggle_pause(&mut self) {
         self.0.lock().unwrap().toggle_pause()
@@ -239,6 +259,10 @@ impl Player for SharedFake {
 }
 
 impl Player for FakePlayer {
+    fn start_audio_only(&mut self, url: &str, start_secs: u32) -> Result<(), String> {
+        self.started_audio_only.push(url.to_string());
+        self.start(url, start_secs)
+    }
     fn start(&mut self, url: &str, start_secs: u32) -> Result<(), String> {
         self.started.push((url.to_string(), start_secs));
         self.running = true;

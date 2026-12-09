@@ -51,6 +51,7 @@ pub struct Inputs<'a> {
     pub signal: Option<tv_core::media::SignalReading>,
     pub zap_ms: Option<u32>,
     pub live: bool,
+    pub audio_only: bool,
     pub outlook: Option<String>,
     pub decoder_note: Option<String>,
     pub container: Option<String>,
@@ -251,6 +252,12 @@ fn play_mode(i: &Inputs) -> Section {
 }
 
 fn video(i: &Inputs) -> Section {
+    if i.audio_only {
+        return Section {
+            title: "Video",
+            rows: vec![row("Codec", "none, audio only")],
+        };
+    }
     let s = i.stream;
     let facts = i.reading.facts.as_ref();
     let codec = s
@@ -716,6 +723,7 @@ mod tests {
             signal: None,
             zap_ms: None,
             live: false,
+            audio_only: false,
             outlook: None,
             decoder_note: None,
             container: None,
