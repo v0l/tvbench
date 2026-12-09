@@ -187,7 +187,7 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
 }
 
 #[cfg(all(feature = "direct-drm", target_os = "linux"))]
-pub use real::run;
+pub use real::{run, run_bench};
 
 #[cfg(all(feature = "direct-drm", target_os = "linux"))]
 mod real {
@@ -214,6 +214,51 @@ mod real {
     }
 
     pub fn run() -> Result<()> {
+        run_with(None)
+    }
+
+    pub fn run_bench(opts: crate::bench::options::Options) -> Result<()> {
+        run_with(Some(opts))
+    }
+
+    fn start_bench(
+        opts: &crate::bench::options::Options,
+        app: &mut App,
+        gpu: Arc<Gpu>,
+        stage: &mut Stage,
+        size: (u32, u32),
+        hz: f32,
+    ) -> Result<crate::bench::run::Runner> {
+        use crate::bench::{record, run, scenario, source, sysinfo, watchdog};
+        let scenario = scenario::load(&opts.scenario, opts.scenario_dir.as_deref())?;
+        let out = opts.out_dir.clone().unwrap_or_else(record::default_dir);
+        let meta = run::headless_meta(opts, &stage.r.gpu, size, hz, "the direct display mode");
+        let unix = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let recorder = record::Recorder::new(&out, meta, unix)?;
+        let item = match &opts.item {
+            Some(i) => Some(source::resolve_item(app, i, &out).map_err(anyhow::Error::msg)?),
+            None => None,
+        };
+        if let Some(q) = opts.quality {
+            app.env.settings.quality = Some(q);
+        }
+        run::attach_player_for_scenario(app, gpu, stage, &scenario, run::BenchSink::System);
+        let sys = sysinfo::SysReader::new(sysinfo::Roots::real());
+        let mut runner =
+            run::Runner::new(&scenario, opts, item, recorder, sys).map_err(anyhow::Error::msg)?;
+        runner.attach_watchdog(watchdog::Watchdog::spawn(
+            watchdog::limit_secs(&scenario, opts.play_secs),
+            runner.recorder().json_path().to_path_buf(),
+            runner.recorder().meta().clone(),
+            Box::new(|code| std::process::exit(code)),
+        ));
+        Ok(runner)
+    }
+
+    fn run_with(bench: Option<crate::bench::options::Options>) -> Result<()> {
         tv_app_diag();
         let first_frame = FirstFrame::from_env();
         let mut seat = LibseatSeat::open().map_err(|e| fail("seat", e))?;
@@ -263,7 +308,25 @@ mod real {
         #[allow(unused_mut)]
         let mut stage = Stage::with_gpu(gpu.clone())?;
         #[cfg(any(target_os = "linux", target_os = "macos"))]
-        app.use_lumina(gpu.clone(), &mut stage);
+        if bench.is_none() {
+            app.use_lumina(gpu.clone(), &mut stage);
+        }
+        let bench_size = scanout.size();
+        let bench_hz = scanout.refresh_mhz() as f32 / 1000.0;
+        let mut runner = match &bench {
+            Some(opts) => {
+                app.set_refresh_hz(bench_hz);
+                Some(start_bench(
+                    opts,
+                    &mut app,
+                    gpu.clone(),
+                    &mut stage,
+                    bench_size,
+                    bench_hz,
+                )?)
+            }
+            None => None,
+        };
         let display = DirectDisplay::adopt(seat, hotplug, device);
         let mut target = ScanoutTarget::new(gpu, scanout);
         if zero_copy {
@@ -283,13 +346,28 @@ mod real {
         let mut router = crate::device_input::InputRouter::from_env(true, true);
         let started = Instant::now();
         let mut last = Instant::now();
+        let mut prev_frame: Option<Instant> = None;
         loop {
             let now = Instant::now();
             let dt = now.duration_since(last).as_secs_f32().min(0.1);
             last = now;
+            if let Some(r) = runner.as_mut()
+                && !r.before_frame(&mut lp.app, started.elapsed().as_secs_f64())
+            {
+                let error = r.error.clone();
+                if let Some(r) = runner.take() {
+                    let run = r.finish(&mut lp.app)?;
+                    crate::bench::run::print_summary(&run);
+                }
+                return match error {
+                    Some(e) => Err(fail("bench", e)),
+                    None => Ok(()),
+                };
+            }
             for ev in router.poll(started.elapsed().as_secs_f32()) {
                 lp.app.input(ev);
             }
+            let frames_before = lp.frames;
             match lp.tick(dt) {
                 Ok(PresentOutcome::Paused) | Ok(PresentOutcome::NoDisplay) => {
                     std::thread::sleep(Duration::from_millis(20));
@@ -299,6 +377,25 @@ mod real {
             }
             if let Some(e) = lp.target.take_failure() {
                 return Err(fail("scanout", e));
+            }
+            if let Some(r) = runner.as_mut()
+                && lp.frames > frames_before
+            {
+                let interval_ms = prev_frame
+                    .map(|p| now.duration_since(p).as_secs_f32() * 1000.0)
+                    .unwrap_or_else(|| now.elapsed().as_secs_f32() * 1000.0);
+                prev_frame = Some(now);
+                r.after_frame(
+                    &lp.app,
+                    &lp.stage,
+                    crate::bench::run::FrameTimes {
+                        build_ms: now.elapsed().as_secs_f32() * 1000.0,
+                        present_ms: lp.target.scanout().stats.wait_ms,
+                        total_ms: interval_ms,
+                        gpu_ms: None,
+                    },
+                    started.elapsed().as_secs_f64(),
+                );
             }
             if lp.app.quit {
                 return Ok(());
@@ -323,6 +420,11 @@ pub fn run() -> anyhow::Result<()> {
     let line = "direct display requested but this build has no direct-drm support";
     eprintln!("{line}");
     Err(anyhow::anyhow!(line))
+}
+
+#[cfg(not(all(feature = "direct-drm", target_os = "linux")))]
+pub fn run_bench(_opts: crate::bench::options::Options) -> anyhow::Result<()> {
+    run()
 }
 
 pub fn direct_selected(value: Option<&str>) -> bool {

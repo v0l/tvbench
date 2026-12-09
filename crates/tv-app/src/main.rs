@@ -6,6 +6,7 @@ fn main() -> anyhow::Result<()> {
         .map_err(anyhow::Error::msg)?;
     match options {
         Some(o) if o.headless => window::run_bench_headless(o),
+        Some(o) if tv_app::direct_run::direct_requested() => tv_app::direct_run::run_bench(o),
         Some(o) => window::run_bench(o),
         None => tv_app::direct_boot::run_with_fallback(
             tv_app::direct_run::direct_requested(),

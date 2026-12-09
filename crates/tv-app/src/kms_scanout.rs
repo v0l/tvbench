@@ -403,7 +403,7 @@ impl ScanoutIo for DrmIo {
 
     fn connected(&mut self) -> bool {
         self.card
-            .get_connector(self.connector, true)
+            .get_connector(self.connector, false)
             .map(|c| c.state() == connector::State::Connected)
             .unwrap_or(false)
     }
