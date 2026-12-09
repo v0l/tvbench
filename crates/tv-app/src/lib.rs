@@ -4,6 +4,7 @@ pub mod art;
 pub mod audio_control;
 #[cfg(target_os = "linux")]
 pub mod audio_server;
+pub mod settings_registry;
 pub mod audio_sink;
 pub mod bench;
 pub mod cec_link;

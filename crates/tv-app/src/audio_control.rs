@@ -315,6 +315,20 @@ impl AudioControl {
         lumina_video_core::audio_policy::SinkCaps::pcm(self.max_channels())
     }
 
+    pub fn summary(&self) -> String {
+        let output = match &self.resolved.target {
+            SinkTarget::Named(n) => self.server_state.description_of(n).unwrap_or_else(|| n.clone()),
+            SinkTarget::SystemDefault => "System default".to_string(),
+            _ => self.resolved.output_name(),
+        };
+        let layout = match self.resolved.layout {
+            tv_core::audio::eld::Layout::Stereo => "stereo",
+            tv_core::audio::eld::Layout::Surround51 => "5.1",
+            tv_core::audio::eld::Layout::Surround71 => "7.1",
+        };
+        format!("{}, {layout}", short_name(&output))
+    }
+
     pub fn output_label(&self) -> String {
         if self.host.uses_system_default() {
             return self.system_label();

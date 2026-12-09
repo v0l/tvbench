@@ -647,10 +647,9 @@ impl App {
         if old.shows_restart() == self.env.os_updates.reboot_required() {
             return;
         }
-        let row = old.grid.focus().row;
         let mut s = SettingsView::new(&self.env);
         s.open(true);
-        s.focus_row(row);
+        s.carry_over(old);
         self.screen = Page::Settings(Box::new(s));
     }
 
@@ -682,10 +681,9 @@ impl App {
             }
         }
         if let Page::Settings(old) = &self.screen {
-            let row = old.grid.focus().row;
             let mut s = SettingsView::new(&self.env);
             s.open(true);
-            s.focus_row(row);
+            s.carry_over(old);
             self.screen = Page::Settings(Box::new(s));
         }
         if let Some(m) = message {
@@ -941,18 +939,17 @@ impl App {
     }
 
     pub fn go_to_settings_row(&mut self, pref: crate::view_settings::Pref) {
-        let Some(target) = self.settings_row_of(pref) else {
-            return;
-        };
-        for _ in 0..200 {
-            let now = self.focused().map(|f| f.0).unwrap_or(0);
-            if now == target {
-                break;
-            }
-            self.press(if now < target { Key::Down } else { Key::Up });
-            self.settle(0.05);
+        if let Page::Settings(s) = &mut self.screen {
+            s.goto(pref, &mut self.env);
         }
         self.settle(1.0);
+    }
+
+    pub fn settings_view(&self) -> Option<&SettingsView> {
+        match &self.screen {
+            Page::Settings(s) => Some(s),
+            _ => None,
+        }
     }
 
     pub fn settings_row_of(&self, pref: crate::view_settings::Pref) -> Option<usize> {

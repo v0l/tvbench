@@ -97,6 +97,7 @@ pub static REGISTRY: [Category; 9] = [
         help: "Picture quality, motion, contrast, safe area and HDR",
         rows: &[
             row(Pref::Quality, Kind::Choice),
+            row(Pref::RenderScale, Kind::Choice),
             row(Pref::ReducedMotion, Kind::Toggle),
             row(Pref::HighContrast, Kind::Toggle),
             row(Pref::Overscan, Kind::Choice),
@@ -260,11 +261,36 @@ mod tests {
         assert_eq!(seen.len(), all.len());
     }
 
+    fn expected(p: Pref) -> CategoryId {
+        match p {
+            Pref::Quality
+            | Pref::RenderScale
+            | Pref::ReducedMotion
+            | Pref::HighContrast
+            | Pref::Screensaver
+            | Pref::Overscan
+            | Pref::HdrOutput
+            | Pref::Display => CategoryId::Video,
+            Pref::Subtitle(_) => CategoryId::Subtitles,
+            Pref::Audio(_) => CategoryId::Audio,
+            Pref::KeyHints | Pref::Remote | Pref::CecWake | Pref::CecActive => CategoryId::Remote,
+            Pref::Updates
+            | Pref::OsCheck
+            | Pref::OsInstall
+            | Pref::OsRestart
+            | Pref::OsSecurity
+            | Pref::OsResult => CategoryId::Updates,
+            Pref::Network => CategoryId::Network,
+            Pref::LiveTv | Pref::TunerStatus | Pref::TunerScan => CategoryId::LiveTv,
+            Pref::System | Pref::Benchmark => CategoryId::System,
+        }
+    }
+
     #[test]
-    fn pref_all_lists_every_variant() {
-        let kinds: std::collections::HashSet<usize> =
-            Pref::all().iter().map(|p| p.ordinal()).collect();
-        assert_eq!(kinds.len(), Pref::VARIANTS);
+    fn every_pref_sits_in_the_category_a_person_would_look_in() {
+        for p in Pref::all() {
+            assert_eq!(category_of(p), Some(expected(p)), "{p:?}");
+        }
     }
 
     #[test]
