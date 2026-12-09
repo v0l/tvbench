@@ -77,6 +77,14 @@ The choice is kept per title for the session (`Env::choices`). The playback info
 
 Tests: the table and property tests in `outlook.rs`, `tests/playback_outlook.rs` (key path, Back, session choice, layout at 1280x720, 1920x1080, 3840x2160 and phone widths; set `TVBENCH_STILLS_DIR` to write the stills), the provider test in `tv-providers/tests/emby.rs`.
 
+## Decoder fallback and failure wording
+
+A decoder that fails before the first frame (start or caps negotiation) does not leave a dead player. `Playback` asks the player to prefer software (`Player::prefer_software`, which ranks every hardware video decoder at none in the GStreamer registry) and starts the same url again once. When that plays, the playback info panel shows a `Decoder note` row under Decoder, and the benchmark run keeps the same text in the json notes. A failure after the software retry, or after the first frame, is reported as before and a benchmark run still records `player_error`. Each new `play` puts the ranks back, so hardware is tried first again.
+
+Failure text shown to a person goes through `play_failure::plain`: element names and the raw GStreamer chain are replaced by one sentence. The toast wraps to three lines inside the safe area, and `tests/toast_layout.rs` checks the longest known failure string at phone, 720p, 1080p and 4K widths.
+
+On a desktop with an NVIDIA driver, GStreamer's `va` plugin rejects the NVIDIA VA driver, so `vapostproc` does not exist and lumina uses NVDEC with a CPU copy. That path plays the fixture cuts, see `tests/playback_suite.rs`, which also plays a cut with the hardware decoders left on.
+
 ## Subtitles
 
 Settings, Display has five subtitle rows: size (28 to 72 px), plate on or off, plate opacity, position above the bottom edge and delay in 0.1 s steps. Values are saved to `subtitles.json` in the config directory and copied into `Controls.prefs`, so a change shows on the next frame. External tracks the provider lists appear in the subtitle menu after the embedded ones and are fetched and parsed when picked.

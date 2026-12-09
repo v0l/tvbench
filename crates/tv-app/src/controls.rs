@@ -218,6 +218,7 @@ impl Controls {
             hdr: self.hdr_view.clone(),
             source_url: pb.source_url(),
             outlook: self.outlook_reason.clone(),
+            decoder_note: pb.software_note().map(str::to_string),
         };
         self.info = Some(crate::playback_info::PlaybackInfo::build(&inputs));
         self.info_age = 0.0;

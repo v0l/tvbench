@@ -131,6 +131,10 @@ impl App {
         self.region() == Region::Menu
     }
 
+    pub fn menu_focus_amount(&self, tab: usize) -> f32 {
+        self.shell.anim.amt(0, tab)
+    }
+
     pub fn menu_selected(&self) -> usize {
         self.destination().index()
     }

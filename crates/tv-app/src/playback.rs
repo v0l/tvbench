@@ -108,6 +108,8 @@ pub struct Playback {
     started: bool,
     failure: Option<String>,
     last_failure: Option<String>,
+    software_note: Option<String>,
+    tried_software: bool,
     url: Option<String>,
     first_frame: bool,
     has_played: bool,
@@ -151,6 +153,8 @@ impl Playback {
             started: false,
             failure: None,
             last_failure: None,
+            software_note: None,
+            tried_software: false,
             url: None,
             first_frame: false,
             has_played: false,
@@ -242,6 +246,9 @@ impl Playback {
         self.stop(data);
         self.failure = None;
         self.last_failure = None;
+        self.software_note = None;
+        self.tried_software = false;
+        self.player.prefer_software(false);
         self.started = false;
         self.url = None;
         self.first_frame = false;
@@ -313,6 +320,37 @@ impl Playback {
 
     pub fn last_failure(&self) -> Option<&str> {
         self.last_failure.as_deref()
+    }
+
+    pub fn software_note(&self) -> Option<&str> {
+        self.software_note.as_deref().filter(|_| self.has_played)
+    }
+
+    fn hardware_may_have_failed(&self, raw: &str) -> bool {
+        let reading = self.player.reading();
+        let decoder_text = raw.contains("Decoder initialization")
+            || raw.contains("negotiat")
+            || raw.contains("decoder");
+        !self.tried_software
+            && !self.has_played
+            && (decoder_text || reading.decoder.is_some_and(|d| d.hardware))
+    }
+
+    fn restart_in_software(&mut self, raw: &str) -> bool {
+        let (Some(url), Some(s)) = (self.url.clone(), self.session.as_ref()) else {
+            return false;
+        };
+        let at = s.position as u32;
+        if !self.player.prefer_software(true) {
+            return false;
+        }
+        self.tried_software = true;
+        self.software_note = Some(format!(
+            "Hardware decoding failed, so this video plays in software and may stutter. {}",
+            crate::play_failure::plain(raw)
+        ));
+        self.buffering_since = None;
+        self.player.start(&url, at).is_ok()
     }
 
     fn resolved(&mut self, data: &Data, item: MediaItem, stream: Stream, info: Option<StreamInfo>) {
@@ -651,6 +689,9 @@ impl Playback {
             }
         }
         if let Some(e) = failed {
+            if self.hardware_may_have_failed(&e) && self.restart_in_software(&e) {
+                return false;
+            }
             let retryable =
                 self.has_played && self.retries < self.max_retries && self.url.is_some();
             if retryable && self.restart_here(data) {
@@ -761,6 +802,16 @@ mod tests {
         pb.fake.as_ref().unwrap().lock().unwrap().started.clone()
     }
 
+    fn playing_with(set: impl Fn(&mut crate::player::FakePlayer)) -> (Playback, Data) {
+        let d = data();
+        let mut pb = Playback::with_fake();
+        set(&mut pb.fake.as_ref().unwrap().lock().unwrap());
+        pb.play(&d, &MediaId::new("demo", "movie-1"));
+        until_started(&mut pb, &d);
+        wait_extras(&mut pb, &d);
+        (pb, d)
+    }
+
     fn playing(id: &str) -> (Playback, Data) {
         let d = data();
         let mut pb = Playback::with_fake();
@@ -868,6 +919,55 @@ mod tests {
             pb.tick(&d);
             assert!(pb.take_failure().is_none(), "round {round}");
         }
+    }
+
+    #[test]
+    fn a_hardware_decoder_that_fails_to_start_falls_back_to_software_with_a_note() {
+        let (mut pb, d) = playing_with(|f| f.hardware_fails = true);
+        pb.tick(&d);
+        assert!(pb.take_failure().is_none());
+        let starts = started(&pb);
+        assert_eq!(starts.len(), 2);
+        assert_eq!(starts[0].0, starts[1].0);
+        let actions = pb.fake.as_ref().unwrap().lock().unwrap().actions.clone();
+        assert!(actions.iter().any(|a| a == "prefer_software true"));
+        pb.push_event(PlayerEvent::Position(1.0));
+        pb.tick(&d);
+        let note = pb.software_note().expect("the note is shown once it plays");
+        assert!(note.contains("software"), "{note}");
+        assert!(!note.contains("not-negotiated"), "{note}");
+    }
+
+    #[test]
+    fn a_software_failure_after_the_fallback_still_fails_visibly() {
+        let (mut pb, d) = playing_with(|f| f.hardware_fails = true);
+        pb.tick(&d);
+        pb.push_event(PlayerEvent::Failed("no such file".into()));
+        pb.tick(&d);
+        assert_eq!(pb.take_failure().as_deref(), Some("no such file"));
+        assert_eq!(started(&pb).len(), 2);
+    }
+
+    #[test]
+    fn a_new_play_goes_back_to_hardware_first() {
+        let (mut pb, d) = playing_with(|f| f.hardware_fails = true);
+        pb.tick(&d);
+        pb.play(&d, &MediaId::new("demo", "movie-2"));
+        let f = pb.fake.as_ref().unwrap().lock().unwrap();
+        assert!(!f.software);
+        drop(f);
+        assert!(pb.software_note().is_none());
+    }
+
+    #[test]
+    fn a_failure_after_playing_is_not_blamed_on_the_hardware_decoder() {
+        let (mut pb, d) = playing("movie-1");
+        pb.push_event(PlayerEvent::Position(5.0));
+        pb.tick(&d);
+        pb.push_event(PlayerEvent::Failed("network error".into()));
+        pb.tick(&d);
+        let actions = pb.fake.as_ref().unwrap().lock().unwrap().actions.clone();
+        assert!(!actions.iter().any(|a| a == "prefer_software true"));
     }
 
     #[test]

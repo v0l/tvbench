@@ -607,6 +607,18 @@ impl Player for LuminaPlayer {
         out
     }
 
+    fn prefer_software(&mut self, on: bool) -> bool {
+        #[cfg(target_os = "linux")]
+        {
+            crate::decoder_probe::prefer_software(on)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = on;
+            false
+        }
+    }
+
     fn set_variant(&mut self, index: Option<u32>) {
         if let Some(core) = self.core.as_mut() {
             core.select_variant(index);
