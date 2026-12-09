@@ -60,6 +60,11 @@ mod tests {
     }
 
     #[test]
+    fn a_scanout_failure_falls_back_to_the_window() {
+        fails_at("scanout");
+    }
+
+    #[test]
     fn no_seat_falls_back_to_the_window() {
         fails_at("seat");
     }

@@ -187,7 +187,7 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
 }
 
 #[cfg(all(feature = "direct-drm", target_os = "linux"))]
-pub use real::run;
+pub use real::{run, run_bench};
 
 #[cfg(all(feature = "direct-drm", target_os = "linux"))]
 mod real {
@@ -201,105 +201,94 @@ mod real {
     use crate::direct_display::Seat;
     use crate::drm_device::KmsDevice;
     use crate::drm_device::real::DrmKms;
+    use crate::kms_scanout::{KmsScanout, ScanoutTarget};
     use crate::libseat::LibseatSeat;
-    use crate::present::{AcquireFacts, DrmSurfaceParams, check_acquire, surface_target};
     use crate::uevent::{UdevHotplug, netlink::NetlinkUevents};
 
-    pub struct DrmTarget {
-        instance: wgpu::Instance,
-        gpu: Option<Arc<Gpu>>,
-        surface: Option<wgpu::Surface<'static>>,
-        params: DrmSurfaceParams,
-        config: Option<wgpu::SurfaceConfiguration>,
-    }
-
-    fn create_surface(
-        instance: &wgpu::Instance,
-        params: DrmSurfaceParams,
-    ) -> Result<wgpu::Surface<'static>, String> {
-        let target = surface_target(params);
-        let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
-            instance.create_surface_unsafe(target)
-        }));
-        match made {
-            Ok(Ok(s)) => Ok(s),
-            Ok(Err(e)) => Err(format!("display surface refused: {e}")),
-            Err(_) => Err("wgpu could not acquire the DRM display".into()),
-        }
-    }
-
-    impl DrmTarget {
-        fn adapter_caps(&self) -> Option<wgpu::SurfaceCapabilities> {
-            let gpu = self.gpu.as_ref()?;
-            Some(self.surface.as_ref()?.get_capabilities(&gpu.adapter))
-        }
-    }
-
-    impl FrameTarget for DrmTarget {
-        fn formats(&self) -> Vec<wgpu::TextureFormat> {
-            self.adapter_caps().map(|c| c.formats).unwrap_or_default()
-        }
-
-        fn pq_formats(&self) -> Vec<wgpu::TextureFormat> {
-            match self.adapter_caps() {
-                Some(c)
-                    if c.color_spaces(HDR_FORMAT)
-                        .contains(wgpu::SurfaceColorSpaces::BT2100_PQ) =>
-                {
-                    vec![HDR_FORMAT]
-                }
-                _ => Vec::new(),
-            }
-        }
-
-        fn configure(&mut self, size: (u32, u32), plan: SurfacePlan) -> Result<(), String> {
-            if size != (self.params.mode.width, self.params.mode.height) {
-                self.params.mode.width = size.0;
-                self.params.mode.height = size.1;
-                self.surface = None;
-                self.surface = Some(create_surface(&self.instance, self.params)?);
-            }
-            let gpu = self.gpu.as_ref().ok_or("no gpu")?;
-            let surface = self.surface.as_ref().ok_or("no surface")?;
-            let mut config = surface
-                .get_default_config(&gpu.adapter, size.0, size.1)
-                .ok_or("surface not supported")?;
-            config.present_mode = wgpu::PresentMode::Fifo;
-            config.format = plan.format;
-            config.color_space = plan.color_space;
-            config.view_formats = vec![];
-            surface.configure(&gpu.device, &config);
-            self.config = Some(config);
-            Ok(())
-        }
-
-        fn draw(&mut self, f: &mut DrawFn) -> bool {
-            let (Some(surface), Some(config), Some(gpu)) = (&self.surface, &self.config, &self.gpu)
-            else {
-                return false;
-            };
-            let frame = match surface.get_current_texture() {
-                wgpu::CurrentSurfaceTexture::Success(t)
-                | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
-                _ => return false,
-            };
-            let view = frame.texture.create_view(&Default::default());
-            let ok = f(&view, config.format, (config.width, config.height));
-            gpu.queue.present(frame);
-            ok
-        }
-    }
-
-    fn card_path() -> String {
-        std::env::var("TVBENCH_DRM_CARD").unwrap_or_else(|_| "/dev/dri/card0".into())
+    fn card_path() -> Result<String> {
+        let over = std::env::var("TVBENCH_DRM_CARD").ok();
+        let card = crate::display_card::display_card(over.as_deref())
+            .map_err(|e| fail("discover card", e))?;
+        log::info!("display card {}: {}", card.path, card.reason);
+        Ok(card.path)
     }
 
     pub fn run() -> Result<()> {
+        run_with(None)
+    }
+
+    pub fn run_bench(opts: crate::bench::options::Options) -> Result<()> {
+        run_with(Some(opts))
+    }
+
+    fn start_bench(
+        opts: &crate::bench::options::Options,
+        app: &mut App,
+        gpu: Arc<Gpu>,
+        stage: &mut Stage,
+        size: (u32, u32),
+        hz: f32,
+    ) -> Result<crate::bench::run::Runner> {
+        use crate::bench::{record, run, scenario, source, sysinfo, watchdog};
+        let scenario = scenario::load(&opts.scenario, opts.scenario_dir.as_deref())?;
+        let out = opts.out_dir.clone().unwrap_or_else(record::default_dir);
+        let meta = run::headless_meta(opts, &stage.r.gpu, size, hz, "the direct display mode");
+        let unix = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let recorder = record::Recorder::new(&out, meta, unix)?;
+        let item = match &opts.item {
+            Some(i) => Some(source::resolve_item(app, i, &out).map_err(anyhow::Error::msg)?),
+            None => None,
+        };
+        if let Some(q) = opts.quality {
+            app.env.settings.quality = Some(q);
+        }
+        run::attach_player_for_scenario(app, gpu, stage, &scenario, run::BenchSink::System);
+        let sys = sysinfo::SysReader::new(sysinfo::Roots::real());
+        let mut runner =
+            run::Runner::new(&scenario, opts, item, recorder, sys).map_err(anyhow::Error::msg)?;
+        runner.attach_watchdog(watchdog::Watchdog::spawn(
+            watchdog::limit_secs(&scenario, opts.play_secs),
+            runner.recorder().json_path().to_path_buf(),
+            runner.recorder().meta().clone(),
+            Box::new(|code| std::process::exit(code)),
+        ));
+        Ok(runner)
+    }
+
+    fn run_with(bench: Option<crate::bench::options::Options>) -> Result<()> {
         tv_app_diag();
         let first_frame = FirstFrame::from_env();
         let mut seat = LibseatSeat::open().map_err(|e| fail("seat", e))?;
-        let card = card_path();
+        let card = card_path()?;
+        eprintln!("direct display card {card}");
         seat.open_device(&card).map_err(|e| fail("open card", e))?;
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let (gpu, zero_copy) = match crate::dmabuf::open_gpu(instance.clone()) {
+            Ok((gpu, _)) => {
+                let gpu = Arc::new(gpu);
+                match crate::dmabuf::export_image(&gpu, 64, 64) {
+                    Ok(_) => {
+                        eprintln!("scanout path: zero copy dma-buf, linear");
+                        (gpu, true)
+                    }
+                    Err(e) => {
+                        eprintln!("scanout path: dumb buffer readback, export failed: {e}");
+                        (gpu, false)
+                    }
+                }
+            }
+            Err(e) => {
+                eprintln!("scanout path: dumb buffer readback, {e}");
+                (
+                    Arc::new(Gpu::with_instance(instance, None).context("direct display: gpu")?),
+                    false,
+                )
+            }
+        };
+        log::info!("render adapter {}", gpu.adapter_name());
         let fd = seat
             .device_fd()
             .ok_or_else(|| anyhow!("direct display: the seat gave no DRM fd"))?;
@@ -310,23 +299,8 @@ mod real {
         let mode = device.connected_mode();
         let capability = device.kms().display_capability();
         let hotplug = UdevHotplug::new(NetlinkUevents::open().map_err(|e| fail("udev", e))?);
-        let params = check_acquire(
-            fd,
-            AcquireFacts {
-                seat_active: true,
-                fd_valid: true,
-                connector_id,
-                plane,
-                mode,
-                driver_has_acquire_extension: true,
-            },
-        )
-        .map_err(|e| fail("acquire", e))?;
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let surface = create_surface(&instance, params).map_err(|e| fail("surface", e))?;
-        let gpu = Arc::new(
-            Gpu::with_instance(instance.clone(), Some(&surface)).context("direct display: gpu")?,
-        );
+        log::info!("connector {connector_id}, primary plane {plane:?}, mode {mode:?}");
+        let scanout = KmsScanout::open(fd).map_err(|e| fail("scanout", e))?;
         crate::diag::install_gpu_handlers(&gpu.device, crate::diag::diag_dir());
         let mut app = App::from_config();
         app.use_system_clipboard();
@@ -334,15 +308,30 @@ mod real {
         #[allow(unused_mut)]
         let mut stage = Stage::with_gpu(gpu.clone())?;
         #[cfg(any(target_os = "linux", target_os = "macos"))]
-        app.use_lumina(gpu.clone(), &mut stage);
-        let display = DirectDisplay::adopt(seat, hotplug, device);
-        let target = DrmTarget {
-            instance,
-            gpu: Some(gpu),
-            surface: Some(surface),
-            params,
-            config: None,
+        if bench.is_none() {
+            app.use_lumina(gpu.clone(), &mut stage);
+        }
+        let bench_size = scanout.size();
+        let bench_hz = scanout.refresh_mhz() as f32 / 1000.0;
+        let mut runner = match &bench {
+            Some(opts) => {
+                app.set_refresh_hz(bench_hz);
+                Some(start_bench(
+                    opts,
+                    &mut app,
+                    gpu.clone(),
+                    &mut stage,
+                    bench_size,
+                    bench_hz,
+                )?)
+            }
+            None => None,
         };
+        let display = DirectDisplay::adopt(seat, hotplug, device);
+        let mut target = ScanoutTarget::new(gpu, scanout);
+        if zero_copy {
+            target.allow_zero_copy();
+        }
         let mut lp = DirectLoop::new(app, stage, display, target, first_frame);
         lp.display_hdr = capability
             .as_ref()
@@ -354,22 +343,68 @@ mod real {
             display: lp.display_hdr,
             link: Some(lp.link),
         });
-        let mut router = crate::device_input::InputRouter::from_env(true, true);
+        let mut router = crate::device_input::InputRouter::direct(Some(Box::new(
+            crate::device_input::DeviceInput::start(),
+        )));
+        let trace_input = std::env::var_os("TVBENCH_TRACE").is_some();
         let started = Instant::now();
         let mut last = Instant::now();
+        let mut prev_frame: Option<Instant> = None;
         loop {
             let now = Instant::now();
             let dt = now.duration_since(last).as_secs_f32().min(0.1);
             last = now;
-            for ev in router.poll(started.elapsed().as_secs_f32()) {
-                lp.app.input(ev);
+            if let Some(r) = runner.as_mut()
+                && !r.before_frame(&mut lp.app, started.elapsed().as_secs_f64())
+            {
+                let error = r.error.clone();
+                if let Some(r) = runner.take() {
+                    let run = r.finish(&mut lp.app)?;
+                    crate::bench::run::print_summary(&run);
+                }
+                return match error {
+                    Some(e) => Err(fail("bench", e)),
+                    None => Ok(()),
+                };
             }
+            for ev in router.poll(started.elapsed().as_secs_f32()) {
+                if trace_input {
+                    eprintln!("input {ev:?}");
+                }
+                lp.app.input(ev);
+                if trace_input {
+                    eprintln!("state {}", lp.app.input_state());
+                }
+            }
+            let frames_before = lp.frames;
             match lp.tick(dt) {
                 Ok(PresentOutcome::Paused) | Ok(PresentOutcome::NoDisplay) => {
                     std::thread::sleep(Duration::from_millis(20));
                 }
                 Ok(_) => {}
                 Err(e) => return Err(fail("present", e)),
+            }
+            if let Some(e) = lp.target.take_failure() {
+                return Err(fail("scanout", e));
+            }
+            if let Some(r) = runner.as_mut()
+                && lp.frames > frames_before
+            {
+                let interval_ms = prev_frame
+                    .map(|p| now.duration_since(p).as_secs_f32() * 1000.0)
+                    .unwrap_or_else(|| now.elapsed().as_secs_f32() * 1000.0);
+                prev_frame = Some(now);
+                r.after_frame(
+                    &lp.app,
+                    &lp.stage,
+                    crate::bench::run::FrameTimes {
+                        build_ms: now.elapsed().as_secs_f32() * 1000.0,
+                        present_ms: lp.target.scanout().stats.wait_ms,
+                        total_ms: interval_ms,
+                        gpu_ms: None,
+                    },
+                    started.elapsed().as_secs_f64(),
+                );
             }
             if lp.app.quit {
                 return Ok(());
@@ -394,6 +429,11 @@ pub fn run() -> anyhow::Result<()> {
     let line = "direct display requested but this build has no direct-drm support";
     eprintln!("{line}");
     Err(anyhow::anyhow!(line))
+}
+
+#[cfg(not(all(feature = "direct-drm", target_os = "linux")))]
+pub fn run_bench(_opts: crate::bench::options::Options) -> anyhow::Result<()> {
+    run()
 }
 
 pub fn direct_selected(value: Option<&str>) -> bool {

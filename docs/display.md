@@ -1,38 +1,48 @@
-# Display and decode path on the Pi 5
+# Display path on split GPUs
 
-How a decoded frame gets from the Pi 5's HEVC decoder to the screen, and what the measurements say. Hardware results are in [status.md](status.md).
+The Pi 5 has two DRM devices. `card0` is `v3d`, which renders and has no connectors. `card1` is `vc4-drm`, which owns the HDMI connectors, the CRTCs and the planes. wgpu's direct surface (VK_EXT_acquire_drm_display) needs one Vulkan device that also owns the display, so it cannot work here. The launcher renders offscreen and scans out itself.
 
-## The path today
+## Card discovery
 
-The pinned player builds `uridecodebin3`, `queue2`, `videoconvert`, `appsink` (NV12). `vapostproc` does not exist on a Pi, so the zero copy DMABuf pipeline is refused and the CPU copy pipeline runs. The Pi's `v4l2slh265dec` outputs NV12_128C8 (8 bit) or NV12_10LE32_128C8 (10 bit), tiled formats. `videoconvert` untiles them into NV12 on the CPU, and the app uploads that to wgpu. `videoconvert` runs on one thread by default, and that thread is the limit.
+`display_card.rs` reads `/sys/class/drm`. It picks the first card with a connected connector, else the first card with any connector, else the only card. `TVBENCH_DRM_CARD` overrides it. The choice and the reason are logged as `display card <path>: <reason>`. A card with no connectors is never opened for display.
 
-## Converter threads, measured on a Pi 5 (4 cores)
+## Present path
 
-`gst-launch-1.0 filesrc ! matroskademux ! h265parse ! v4l2slh265dec ! videoconvert n-threads=N ! video/x-raw,format=NV12 ! fakesink sync=false`, 240 frames of the 4K cuts:
+1. wgpu renders the frame into an offscreen texture on the V3D device.
+2. The frame is copied to a mapped buffer and then into one of two dumb buffers on the display card.
+3. The first frame is an atomic commit with a mode set: connector CRTC_ID, CRTC ACTIVE and MODE_ID, primary plane CRTC_ID, SRC and CRTC rectangles and FB_ID.
+4. Every later frame is a non blocking atomic commit that changes FB_ID and asks for a page flip event.
+5. The next frame waits for that event on the DRM fd before writing into the buffer that just left the screen. The interval between events is the vsync pacing, logged every 300 frames. A missing event for 200 ms is an error, and so is a connector that is no longer connected. Both end the direct path with `direct display failed at scanout: <reason>`.
 
-| n-threads | HEVC 8 bit 4K fps | HEVC 10 bit 4K fps |
-|---|---|---|
-| 1 | 11 | 6 |
-| 2 | 20 | 12 |
-| 3 | 27 | 16 |
-| 4 | 32 | 20 |
+HDR metadata and the 10 bit link stay on the connector properties in `drm_hdr.rs`. The readback path presents 8 bit only, so HDR output through it is not available yet.
 
-The app with the one line change below, headless suite, 12 s per cut: 19.6 fps (8 bit) and 12.0 fps (10 bit) against 24. The app also renders, uploads the frame and runs audio, so it sits below the pure pipeline numbers. The four converter threads use about 85 percent of each core.
+## Zero copy on the Pi 5
 
-Software decode on the same box (`GST_PLUGIN_FEATURE_RANK=v4l2slh265dec:0`, `avdec_h265`, converter with 4 threads in the app): 23.5 fps for 8 bit 4K (passes) and 17.5 fps for 10 bit 4K (fails). On this path software HEVC beats the hardware decoder, because the hardware output costs a CPU untile of every frame.
+Read from the Pi with `vulkaninfo` from the vulkan-tools package and the `readback_cost` example.
 
-## The ceiling and its cause
+- V3DV (Mesa 26.2.8, Vulkan 1.3) exposes VK_EXT_external_memory_dma_buf, VK_KHR_external_memory_fd, VK_EXT_image_drm_format_modifier, VK_EXT_physical_device_drm, VK_EXT_queue_family_foreign and VK_KHR_external_semaphore_fd.
+- For B8G8R8A8, A2B10G10R10 and A2R10G10B10 it lists two modifiers: linear (0x0) and 0x0700000000000006. Linear is renderable.
+- The vc4 primary planes accept linear (0x0) for XR24, AR24, XB30, XR30 and more, and the Broadcom modifiers 0x07..01, 04, 03 and 05 only for the NV12 family. Modifier 0x07..06 is not listed by any plane.
+- So the shared modifier is linear. `dmabuf.rs` creates the render images with the linear modifier and external memory, exports the dma-buf, and the scanout imports it on card1 with PRIME and AddFB2. Measured on the Pi 5 without a display: both images exported (pitch 10240, 14745664 bytes), both imported and framed on card1, and a hash of the dma-buf contents equals a hash of the rendered frame read back through wgpu. The commit and the IN_FENCE_FD are not tried because no output is connected, so the render is waited on with a GPU poll before each commit.
+- The scanout uses this path when the export works and falls back to the dumb buffer readback when the extensions, the export or the import fail. The log says `scanout path: zero copy dma-buf, linear` or `scanout path: dumb buffer readback`.
 
-With a CPU converter the 10 bit 4K cut cannot reach 24 fps on four cores, hardware or software decoder. The fix that removes the cost is to keep the frame in the decoder's DMABuf and import it into wgpu without a CPU copy (the `video/x-raw(memory:DMABuf)` caps of `v4l2slh265dec`), which needs a change in the player. The Pi 5 has no `v4l2convert`: `/sys/class/video4linux` lists `rpi-hevc-dec` and the `pispbe` ISP nodes only.
+## IN_FENCE_FD
 
-## One line change in the pinned player
+Read on the Pi 5 with the `zero_copy_probe` example: every plane on card1, primary and overlay, has the `IN_FENCE_FD` property. The plan for the commit with a connected output:
 
-In `crates/lumina-video-core/src/linux_video.rs`, `cpu_copy_pipeline`, the line `gst::ElementFactory::make("videoconvert")` gets `.property("n-threads", 4u32)`. Setting it from the app side does not take effect: a wrapper element that set the property on a `videoconvert` made by name was created and configured, but the player's own pipeline did not run on four threads. The one line change in a local copy of the crate, used as a `[patch]` path override, did.
+1. Export the render fence as a sync file fd (VK_KHR_external_semaphore_fd, which V3DV exposes) and set it as `IN_FENCE_FD` on the primary plane in the same atomic commit as `FB_ID`. The kernel then waits for the render before scanning out, and the CPU wait on the GPU goes away.
+2. When the plane has no `IN_FENCE_FD`, or the semaphore export fails, the commit keeps today's behaviour: wait for the GPU with a device poll, then commit. The log says which one ran.
+3. Until a TV is connected the fence path is not run, so the poll path is the shipped one.
 
-Upstream issue text: the CPU copy pipeline creates `videoconvert` with its default of one thread. On the Pi 5 the hardware decoder's tiled output makes that thread the bottleneck at 4K (11 fps for 8 bit, 6 fps for 10 bit). Please set `n-threads` to the core count, capped at 4.
+## Readback cost
 
-The override is not committed. Build with `cargo build --config 'patch."https://github.com/lumina-video/lumina-video.git".lumina-video-core.path="<local copy>/crates/lumina-video-core"'`.
+Measured on the Pi 5 with no display, at 2560x1440 with the menus screen rendered offscreen on V3D:
 
-## Display case
+| Stage | ms per frame |
+|---|---|
+| render and GPU wait | 48.9 |
+| copy to a mapped buffer | 4.3 |
+| memcpy into a dumb buffer on card1 | 9.7 |
+| total | 62.9 |
 
-The Pi has not been run with a connected display for these measurements: both HDMI ports read disconnected. The suite results above are headless.
+The render alone is 49 ms, so the frame rate is GPU bound at about 20 fps, in line with the window path. Readback adds 14 ms, which costs 60 fps only if the render gets under 33 ms. The zero copy path measured the same 48.9 ms for render and wait with nothing added, so it saves the 14 ms.

@@ -28,7 +28,7 @@ refuses_non_root() {
 rejects_wrong_arch_binaries() {
     local d
     d=$(mktemp -d)
-    for b in tvbench tvbench-cec tvbench-bench tvbench-apt-helper; do
+    for b in tvbench tvbench-cec tvbench-bench tvbench-net tvbench-apt-helper; do
         cp /bin/true "$d/$b"
     done
     [ "$(uname -m)" = aarch64 ] && return 0
@@ -45,7 +45,8 @@ deb_contents_and_scripts() {
     TVBENCH_BIN_DIR=$TVBENCH_BIN_DIR TVBENCH_DEB_OUT=$d/out TVBENCH_DEB_WORK=$d/work TVBENCH_VERSION=0.0.0+test \
         "$repo/scripts/build-deb.sh" > /dev/null || return 1
     local deb=$d/out/tvbench_0.0.0+test_arm64.deb os=$d/out/tvbench-os_0.0.0+test_all.deb
-    dpkg-deb --info "$deb" | grep -q 'Depends: .*cage' || return 1
+    dpkg-deb --info "$deb" | grep -q 'Depends: .*seatd' || return 1
+    dpkg-deb --info "$deb" | grep -qE 'Depends: .*\bcage\b' && return 1
     dpkg-deb --info "$deb" | grep -q 'Architecture: arm64' || return 1
     dpkg-deb --info "$os" | grep -q 'Depends: tvbench (= 0.0.0+test), openssh-server' || return 1
     local list

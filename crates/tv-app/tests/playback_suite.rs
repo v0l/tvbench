@@ -46,6 +46,10 @@ fn software_decoders_only() {
 }
 
 fn play_cut(name: &str, secs: f32) {
+    play_cut_with(name, secs, true);
+}
+
+fn play_cut_with(name: &str, secs: f32, software_only: bool) {
     let Some(cuts) = fixtures() else {
         eprintln!("no fixtures, skipping {name}");
         return;
@@ -56,7 +60,9 @@ fn play_cut(name: &str, secs: f32) {
         return;
     }
     tv_app::audio_sink::use_fake();
-    software_decoders_only();
+    if software_only {
+        software_decoders_only();
+    }
     let out = tempfile::tempdir().unwrap();
     let opts = Options {
         scenario: "conformance".into(),
@@ -80,13 +86,33 @@ fn play_cut(name: &str, secs: f32) {
         .unwrap_or_else(|| panic!("{name}: no result file, run said {:?}", result.err()));
     let row = conformance::judge_file(&json).unwrap();
     eprintln!("{}", conformance::table(std::slice::from_ref(&row)));
-    assert!(row.passed(), "{name}: {}", row.verdict());
+    if software_only {
+        assert!(row.passed(), "{name}: {}", row.verdict());
+    } else {
+        let hard: Vec<_> = row
+            .problems
+            .iter()
+            .filter(|p| !p.starts_with("decoded "))
+            .collect();
+        assert!(hard.is_empty(), "{name}: {hard:?}");
+        assert!(row.decoded_fps > 0.0, "{name}: no frame decoded");
+    }
+    if !software_only {
+        return;
+    }
     assert!(
         row.decoder.starts_with("avdec_") && !row.hardware,
         "{name}: expected a software decoder, got {} hardware {}",
         row.decoder,
         row.hardware
     );
+}
+
+#[test]
+fn a_hardware_decoder_on_this_desktop_plays_or_the_suite_fails() {
+    for cut in ["bbb_h264_1080p_aac.mp4", "tos_hevc10_4k_aac.mkv"] {
+        play_cut_with(cut, 8.0, false);
+    }
 }
 
 #[test]

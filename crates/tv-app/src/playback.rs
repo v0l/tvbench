@@ -84,7 +84,7 @@ pub struct Session {
     pub episode_title: Option<String>,
 }
 
-type StartJob = Job<Result<(MediaItem, Stream), String>>;
+type StartJob = Job<crate::data::PlayStart>;
 type SwitchJob = Job<Result<(Stream, StreamInfo), String>>;
 
 struct Switch {
@@ -108,6 +108,8 @@ pub struct Playback {
     started: bool,
     failure: Option<String>,
     last_failure: Option<String>,
+    software_note: Option<String>,
+    tried_software: bool,
     url: Option<String>,
     first_frame: bool,
     has_played: bool,
@@ -119,6 +121,11 @@ pub struct Playback {
     pub play_report: Option<PlayReport>,
     report_job: Option<Job<PlayReport>>,
     report_age: f64,
+    zap_started: Option<Instant>,
+    pub zap_ms: Option<u32>,
+    pub signal: Option<tv_core::media::SignalReading>,
+    signal_job: Option<Job<Option<tv_core::media::SignalReading>>>,
+    signal_age: f64,
 }
 
 pub const FINISHED_FRACTION: f64 = 0.92;
@@ -151,6 +158,8 @@ impl Playback {
             started: false,
             failure: None,
             last_failure: None,
+            software_note: None,
+            tried_software: false,
             url: None,
             first_frame: false,
             has_played: false,
@@ -162,7 +171,38 @@ impl Playback {
             play_report: None,
             report_job: None,
             report_age: f64::MAX,
+            zap_started: None,
+            zap_ms: None,
+            signal: None,
+            signal_job: None,
+            signal_age: f64::MAX,
         }
+    }
+
+    pub fn want_signal(&mut self, data: &Data, dt: f64) {
+        if let Some(job) = self.signal_job.as_mut() {
+            match job.poll() {
+                Some(r) => {
+                    self.signal_job = None;
+                    if r.is_some() {
+                        self.signal = r;
+                    }
+                }
+                None if !job.is_pending() => self.signal_job = None,
+                None => {}
+            }
+            return;
+        }
+        self.signal_age += dt;
+        let live = self.session.as_ref().is_some_and(|s| s.live);
+        if !live || self.signal_age < 2.0 {
+            return;
+        }
+        let Some(s) = self.session.as_ref() else {
+            return;
+        };
+        self.signal_age = 0.0;
+        self.signal_job = Some(data.signal_job(s.id.clone()));
     }
 
     pub fn set_report(&mut self, report: PlayReport) {
@@ -235,9 +275,16 @@ impl Playback {
     }
 
     pub fn play(&mut self, data: &Data, id: &MediaId) {
+        self.play_with(data, id, None);
+    }
+
+    pub fn play_with(&mut self, data: &Data, id: &MediaId, option: Option<String>) {
         self.stop(data);
         self.failure = None;
         self.last_failure = None;
+        self.software_note = None;
+        self.tried_software = false;
+        self.player.prefer_software(false);
         self.started = false;
         self.url = None;
         self.first_frame = false;
@@ -250,6 +297,11 @@ impl Playback {
         self.play_report = None;
         self.report_job = None;
         self.report_age = f64::MAX;
+        self.zap_started = Some(Instant::now());
+        self.zap_ms = None;
+        self.signal = None;
+        self.signal_job = None;
+        self.signal_age = f64::MAX;
         self.session = Some(Session {
             id: id.clone(),
             title: String::new(),
@@ -277,7 +329,7 @@ impl Playback {
             episode: None,
             episode_title: None,
         });
-        self.pending = Some(data.play_job(id.clone()));
+        self.pending = Some(data.play_job_with(id.clone(), option));
         self.extras = Some(data.extras_job(id.clone()));
     }
 
@@ -311,11 +363,45 @@ impl Playback {
         self.last_failure.as_deref()
     }
 
-    fn resolved(&mut self, data: &Data, item: MediaItem, stream: Stream) {
+    pub fn software_note(&self) -> Option<&str> {
+        self.software_note.as_deref().filter(|_| self.has_played)
+    }
+
+    fn hardware_may_have_failed(&self, raw: &str) -> bool {
+        let reading = self.player.reading();
+        let decoder_text = raw.contains("Decoder initialization")
+            || raw.contains("negotiat")
+            || raw.contains("decoder");
+        !self.tried_software
+            && !self.has_played
+            && (decoder_text || reading.decoder.is_some_and(|d| d.hardware))
+    }
+
+    fn restart_in_software(&mut self, raw: &str) -> bool {
+        let (Some(url), Some(s)) = (self.url.clone(), self.session.as_ref()) else {
+            return false;
+        };
+        let at = s.position as u32;
+        if !self.player.prefer_software(true) {
+            return false;
+        }
+        self.tried_software = true;
+        self.software_note = Some(format!(
+            "Hardware decoding failed, so this video plays in software and may stutter. {}",
+            crate::play_failure::plain(raw)
+        ));
+        self.buffering_since = None;
+        self.player.start(&url, at).is_ok()
+    }
+
+    fn resolved(&mut self, data: &Data, item: MediaItem, stream: Stream, info: Option<StreamInfo>) {
         let start = stream.resume_secs;
         let Some(s) = self.session.as_mut() else {
             return;
         };
+        if info.is_some() {
+            s.stream_info = info;
+        }
         s.title = item.title.clone();
         s.synopsis = item.overview.clone();
         s.season = item.season_number;
@@ -444,7 +530,11 @@ impl Playback {
             return;
         };
         s.quality = extras.quality;
-        if let Some(q) = &s.quality {
+        if let Some(q) = &s.quality
+            && s.stream_info
+                .as_ref()
+                .is_none_or(|i| i.method != tv_core::playback::PlayMethod::Transcode)
+        {
             s.stream_info = Some(q.current.clone());
         }
         s.external_subs = external_subs(extras.tracks.as_ref());
@@ -501,9 +591,9 @@ impl Playback {
     pub fn tick_at(&mut self, data: &Data, now: Instant) -> bool {
         if let Some(job) = &mut self.pending {
             match job.poll() {
-                Some(Ok((item, stream))) => {
+                Some(Ok((item, stream, info))) => {
                     self.pending = None;
-                    self.resolved(data, item, stream);
+                    self.resolved(data, item, stream, info);
                 }
                 Some(Err(e)) => {
                     self.pending = None;
@@ -557,6 +647,10 @@ impl Playback {
                             s.flow = Flow::Smooth;
                         }
                         self.first_frame = true;
+                        if let Some(t0) = self.zap_started.take() {
+                            self.zap_ms =
+                                Some(now.saturating_duration_since(t0).as_millis().min(60_000) as u32);
+                        }
                         self.has_played = true;
                         if s.flow == Flow::Smooth {
                             self.retries = 0;
@@ -640,6 +734,9 @@ impl Playback {
             }
         }
         if let Some(e) = failed {
+            if self.hardware_may_have_failed(&e) && self.restart_in_software(&e) {
+                return false;
+            }
             let retryable =
                 self.has_played && self.retries < self.max_retries && self.url.is_some();
             if retryable && self.restart_here(data) {
@@ -750,6 +847,16 @@ mod tests {
         pb.fake.as_ref().unwrap().lock().unwrap().started.clone()
     }
 
+    fn playing_with(set: impl Fn(&mut crate::player::FakePlayer)) -> (Playback, Data) {
+        let d = data();
+        let mut pb = Playback::with_fake();
+        set(&mut pb.fake.as_ref().unwrap().lock().unwrap());
+        pb.play(&d, &MediaId::new("demo", "movie-1"));
+        until_started(&mut pb, &d);
+        wait_extras(&mut pb, &d);
+        (pb, d)
+    }
+
     fn playing(id: &str) -> (Playback, Data) {
         let d = data();
         let mut pb = Playback::with_fake();
@@ -857,6 +964,55 @@ mod tests {
             pb.tick(&d);
             assert!(pb.take_failure().is_none(), "round {round}");
         }
+    }
+
+    #[test]
+    fn a_hardware_decoder_that_fails_to_start_falls_back_to_software_with_a_note() {
+        let (mut pb, d) = playing_with(|f| f.hardware_fails = true);
+        pb.tick(&d);
+        assert!(pb.take_failure().is_none());
+        let starts = started(&pb);
+        assert_eq!(starts.len(), 2);
+        assert_eq!(starts[0].0, starts[1].0);
+        let actions = pb.fake.as_ref().unwrap().lock().unwrap().actions.clone();
+        assert!(actions.iter().any(|a| a == "prefer_software true"));
+        pb.push_event(PlayerEvent::Position(1.0));
+        pb.tick(&d);
+        let note = pb.software_note().expect("the note is shown once it plays");
+        assert!(note.contains("software"), "{note}");
+        assert!(!note.contains("not-negotiated"), "{note}");
+    }
+
+    #[test]
+    fn a_software_failure_after_the_fallback_still_fails_visibly() {
+        let (mut pb, d) = playing_with(|f| f.hardware_fails = true);
+        pb.tick(&d);
+        pb.push_event(PlayerEvent::Failed("no such file".into()));
+        pb.tick(&d);
+        assert_eq!(pb.take_failure().as_deref(), Some("no such file"));
+        assert_eq!(started(&pb).len(), 2);
+    }
+
+    #[test]
+    fn a_new_play_goes_back_to_hardware_first() {
+        let (mut pb, d) = playing_with(|f| f.hardware_fails = true);
+        pb.tick(&d);
+        pb.play(&d, &MediaId::new("demo", "movie-2"));
+        let f = pb.fake.as_ref().unwrap().lock().unwrap();
+        assert!(!f.software);
+        drop(f);
+        assert!(pb.software_note().is_none());
+    }
+
+    #[test]
+    fn a_failure_after_playing_is_not_blamed_on_the_hardware_decoder() {
+        let (mut pb, d) = playing("movie-1");
+        pb.push_event(PlayerEvent::Position(5.0));
+        pb.tick(&d);
+        pb.push_event(PlayerEvent::Failed("network error".into()));
+        pb.tick(&d);
+        let actions = pb.fake.as_ref().unwrap().lock().unwrap().actions.clone();
+        assert!(!actions.iter().any(|a| a == "prefer_software true"));
     }
 
     #[test]

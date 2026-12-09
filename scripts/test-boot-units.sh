@@ -184,11 +184,18 @@ run_start() {
 printf '#!/bin/bash\necho direct-ran\nexit 1\n' > "$s/direct-bin"
 chmod +x "$s/direct-bin"
 out=$(run_start)
-echo "$out" | grep -q 'cage-ran' || bad "unset TVBENCH_DISPLAY did not run cage"
-echo "$out" | grep -q 'direct-ran' && bad "unset TVBENCH_DISPLAY ran direct"
-[ -e "$s/direct-failures" ] && bad "cage start touched the failure counter"
+echo "$out" | grep -q 'direct-ran' || bad "unset TVBENCH_DISPLAY did not run direct"
+echo "$out" | grep -q 'display direct' || bad "unset TVBENCH_DISPLAY did not say display direct"
+rm -f "$s/direct-failures"
 out=$(run_start TVBENCH_DISPLAY=cage)
 echo "$out" | grep -q 'cage-ran' || bad "TVBENCH_DISPLAY=cage did not run cage"
+echo "$out" | grep -q 'direct-ran' && bad "TVBENCH_DISPLAY=cage ran direct"
+[ -e "$s/direct-failures" ] && bad "cage start touched the failure counter"
+rm -f "$s/direct-failures"
+out=$(env -i PATH="$PATH" TVBENCH_DIAG_DIR="$s" TVBENCH_FIRST_FRAME="$s/first-frame" TVBENCH_CAGE_CMD=/nonexistent/cage TVBENCH_DIRECT_CMD="$s/direct-bin" TVBENCH_DIRECT_WATCH_SECS=2 bash "$start" 2>&1)
+echo "$out" | grep -q 'direct-ran' || bad "a box without cage did not run direct"
+echo "$out" | grep -q 'using cage' && bad "a box without cage tried to use cage after a failed direct start"
+rm -f "$s/direct-failures"
 out=$(run_start TVBENCH_DISPLAY=direct)
 echo "$out" | grep -q 'direct-ran' || bad "TVBENCH_DISPLAY=direct did not run direct"
 [ "$(cat "$s/direct-failures")" = 1 ] || bad "first direct start did not count"
@@ -202,6 +209,35 @@ printf '#!/bin/bash\necho direct-ran\ntouch "$TVBENCH_FIRST_FRAME"\nsleep 3\n' >
 echo 1 > "$s/direct-failures"
 run_start TVBENCH_DISPLAY=direct > /dev/null
 [ "$(cat "$s/direct-failures")" = 0 ] || bad "a first frame did not clear the failure counter"
+
+printf '#!/bin/bash\necho "direct display failed at scanout: no flip event within 200 ms" >&2\nexit 1\n' > "$s/direct-bin"
+echo 0 > "$s/direct-failures"
+rm -f "$s/first-frame"
+out=$(run_start TVBENCH_DISPLAY=direct)
+echo "$out" | grep -q 'failed at scanout' || bad "the scanout stage was not in the log"
+echo "$out" | grep -q 'cage-ran' || bad "a scanout failure did not run cage in the same start"
+[ "$(cat "$s/direct-failures")" = 1 ] || bad "the scanout failure was not counted"
+printf '#!/bin/bash\ntouch "$TVBENCH_FIRST_FRAME"\nexit 1\n' > "$s/direct-bin"
+out=$(run_start TVBENCH_DISPLAY=direct)
+echo "$out" | grep -q 'cage-ran' && bad "a crash after the first frame ran cage in the same start"
+rm -f "$s/first-frame"
+
+printf '#!/bin/bash\ntouch "$TVBENCH_FIRST_FRAME"\nsleep 1\nexit 1\n' > "$s/direct-bin"
+echo 0 > "$s/direct-failures"
+for i in 1 2 3 4; do
+    out=$(run_start TVBENCH_DISPLAY=direct TVBENCH_DIRECT_WATCH_SECS=4)
+    echo "$out" | grep -q 'cage-ran' && bad "transient crash $i after a frame sent the box to cage"
+    sleep 2
+    [ "$(cat "$s/direct-failures")" = 0 ] || bad "transient crash $i after a frame left the counter at $(cat "$s/direct-failures")"
+done
+
+printf '#!/bin/bash\nexit 1\n' > "$s/direct-bin"
+touch "$s/first-frame"
+echo 0 > "$s/direct-failures"
+out=$(run_start TVBENCH_DISPLAY=direct)
+echo "$out" | grep -q 'cage-ran' || bad "a stale first frame marker hid a failed start"
+[ "$(cat "$s/direct-failures")" = 1 ] || bad "a stale first frame marker cleared the counter"
+rm -f "$s/first-frame"
 
 [ "$fail" = 0 ] && echo "test-boot-units: ok"
 exit "$fail"

@@ -41,6 +41,20 @@ echo "ssh as root: $(box 'id -un; hostname')" | tr '\n' ' '
 echo
 
 host_keys_present() { [ "$(box 'ls /etc/ssh/ssh_host_*_key | wc -l')" -ge 1 ]; }
+modules_mount_active() {
+    box 'systemctl is-active "usr-lib-modules-*.mount"' | grep -qx active
+}
+check "kernel modules disk mounted (usr-lib-modules mount active)" modules_mount_active
+dri_card_present() {
+    local waited=0
+    while [ "$waited" -lt 60 ]; do
+        box 'ls /dev/dri/card*' > /dev/null 2>&1 && return 0
+        sleep 2
+        waited=$((waited + 2))
+    done
+    return 1
+}
+check "a DRM card exists in /dev/dri within 60 s" dri_card_present
 check "ssh host keys exist" host_keys_present
 check "ssh.service active" test "$(box systemctl is-active ssh)" = active
 first_boot_ran() { box 'systemctl show -p Result -p ActiveState tvbench-first-boot' | grep -q 'Result=success'; }
@@ -68,8 +82,8 @@ tvbench_state() {
 }
 check "tvbench.service active" tvbench_state
 echo "tvbench: $(box 'systemctl show tvbench -p ActiveState -p SubState -p ExecMainStatus -p NRestarts' | tr '\n' ' ')"
-echo "tvbench processes: $(box 'ps -o user=,comm= -C tvbench,cage | tr -s " " | tr "\n" ";"')"
-runs_as_tvbench() { [ "$(box 'ps -o user= -C tvbench,cage | sort -u | tr -d "\n "')" = tvbench ]; }
+echo "tvbench processes: $(box 'ps -o user=,comm= -C tvbench | tr -s " " | tr "\n" ";"')"
+runs_as_tvbench() { [ "$(box 'ps -o user= -C tvbench | sort -u | tr -d "\n "')" = tvbench ]; }
 check "tvbench runs as user tvbench" runs_as_tvbench
 frame_marker() {
     local waited=0

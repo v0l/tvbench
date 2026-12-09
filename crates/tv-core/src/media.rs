@@ -336,6 +336,23 @@ pub struct Channel {
     pub number: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignalReading {
+    pub locked: bool,
+    pub strength: u8,
+    pub quality: u8,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FrontendRow {
+    pub index: u32,
+    pub name: String,
+    pub kind: String,
+    pub in_use: bool,
+    pub freq_mhz: u32,
+    pub reading: SignalReading,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Programme {
     pub channel: MediaId,

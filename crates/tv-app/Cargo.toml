@@ -47,6 +47,7 @@ gstreamer-video = "0.24"
 libloading = "0.8"
 drm = "0.15"
 libc = "0.2"
+ash = "0.38"
 
 [dev-dependencies]
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

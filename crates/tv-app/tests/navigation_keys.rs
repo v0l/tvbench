@@ -318,6 +318,300 @@ fn real_mouse_use_still_takes_pointer_mode() {
     assert_eq!(a.device(), Device::Pointer);
 }
 
+#[derive(Clone, Default)]
+struct DualSource(std::rc::Rc<std::cell::RefCell<Vec<Event>>>);
+
+impl tv_app::device_input::EventSource for DualSource {
+    fn drain(&self) -> Vec<Event> {
+        std::mem::take(&mut *self.0.borrow_mut())
+    }
+}
+
+fn up_event(down: bool) -> Event {
+    Event::Key {
+        key: KeyName::Up,
+        down,
+        mods: Mods::default(),
+        repeat: false,
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Noise {
+    Quiet,
+    LoneMotion,
+    ContinuousJitter,
+    BothSources,
+}
+
+const NOISES: [Noise; 4] = [
+    Noise::Quiet,
+    Noise::LoneMotion,
+    Noise::ContinuousJitter,
+    Noise::BothSources,
+];
+
+fn press_up(
+    a: &mut App,
+    noise: Noise,
+    clock: &mut f32,
+    x: &mut f32,
+    bus: &DualSource,
+    r: &mut tv_app::device_input::InputRouter,
+) {
+    *clock += 0.3;
+    match noise {
+        Noise::Quiet => key(a, KeyName::Up),
+        Noise::LoneMotion | Noise::ContinuousJitter => {
+            *x += 1.0;
+            a.input(Event::PointerMoved(Point { x: *x, y: 600.0 }));
+            key(a, KeyName::Up);
+            *x += 1.0;
+            a.input(Event::PointerMoved(Point { x: *x, y: 600.0 }));
+            a.settle(0.05);
+        }
+        Noise::BothSources => {
+            for down in [true, false] {
+                if r.window_key(KeyName::Up, down, false, *clock) {
+                    a.input(up_event(down));
+                }
+                bus.0.borrow_mut().push(up_event(down));
+                for ev in r.poll(*clock + 0.01) {
+                    a.input(ev);
+                }
+                *clock += 0.01;
+            }
+            a.settle(0.2);
+        }
+    }
+}
+
+fn walk_script(n: usize) -> Vec<KeyName> {
+    let pattern = [
+        KeyName::Down,
+        KeyName::Right,
+        KeyName::Right,
+        KeyName::Down,
+        KeyName::Left,
+        KeyName::Down,
+        KeyName::Right,
+        KeyName::Down,
+    ];
+    (0..n).map(|i| pattern[i % pattern.len()]).collect()
+}
+
+#[test]
+fn up_reaches_the_menu_from_every_reachable_cell_with_every_kind_of_input_noise() {
+    for d in Destination::ALL {
+        for n in 0..24 {
+            let mut a = app_on(d);
+            for k in walk_script(n) {
+                key(&mut a, k);
+            }
+            let cell = a.focused();
+            for noise in NOISES {
+                let bus = DualSource::default();
+                let mut r = tv_app::device_input::InputRouter::new(Some(Box::new(bus.clone())));
+                a.input(Event::PointerMoved(Point { x: 900.0, y: 600.0 }));
+                a.settle(0.3);
+                let (mut clock, mut x) = (100.0f32, 900.0f32);
+                let mut reached = false;
+                for _ in 0..40 {
+                    if a.menu_has_focus() {
+                        reached = true;
+                        break;
+                    }
+                    press_up(&mut a, noise, &mut clock, &mut x, &bus, &mut r);
+                }
+                assert!(
+                    reached || a.menu_has_focus(),
+                    "{} step {n} cell {cell:?} noise {noise:?} stuck at {:?}",
+                    d.name(),
+                    a.focused()
+                );
+                assert_eq!(a.menu_tab(), d.index());
+                key(&mut a, KeyName::Down);
+                assert_eq!(a.region(), Region::Content, "{} {noise:?}", d.name());
+            }
+        }
+    }
+}
+
+fn up_scenarios(d: Destination) -> &'static str {
+    match d {
+        Destination::Search => "keys and on screen keyboard",
+        Destination::Home => "hero and rails",
+        Destination::Movies => "filters and grid",
+        Destination::Shows => "filters and grid",
+        Destination::Library => "filters and grid",
+        Destination::Settings => "every settings row",
+    }
+}
+
+#[test]
+fn every_destination_and_pushed_screen_has_an_up_scenario() {
+    for d in Destination::ALL {
+        assert!(!up_scenarios(d).is_empty(), "{}", d.name());
+    }
+    for p in PUSHED {
+        let covered = match p {
+            Pushed::Details => "escape out then up",
+            Pushed::Player => "overlay keys in player tests",
+            Pushed::Setup => "escape out then up",
+            Pushed::Sources => "escape out then up",
+        };
+        assert!(!covered.is_empty());
+    }
+}
+
+#[test]
+fn the_focused_menu_tab_is_drawn_focused_after_up_on_every_screen() {
+    for d in Destination::ALL {
+        let mut a = app_on(d);
+        up_to_menu(&mut a);
+        a.settle(1.0);
+        assert!(
+            a.menu_focus_amount(d.index()) > 0.9,
+            "{} menu focus ring amount {}",
+            d.name(),
+            a.menu_focus_amount(d.index())
+        );
+        key(&mut a, KeyName::Down);
+        a.settle(1.0);
+        assert!(
+            a.menu_focus_amount(d.index()) < 0.1,
+            "{} after down",
+            d.name()
+        );
+    }
+}
+
+fn home_on(stress: bool) -> App {
+    let mut a = if stress { App::stress() } else { App::new() };
+    a.wait_loaded();
+    a.settle(0.5);
+    a.open_tab(Destination::Home.index());
+    a.wait_loaded();
+    a.settle(0.5);
+    a
+}
+
+fn continue_row(a: &App) -> usize {
+    a.home_row_titles()
+        .iter()
+        .position(|t| t.starts_with("Continue"))
+        .map(|i| i + 2)
+        .expect("continue watching row")
+}
+
+fn focus_continue_col(a: &mut App, col: usize) {
+    key(a, KeyName::Down);
+    let row = continue_row(a);
+    for _ in 0..4 {
+        if a.focused().map(|f| f.0) == Some(row) {
+            break;
+        }
+        key(a, KeyName::Down);
+    }
+    assert_eq!(a.focused().map(|f| f.0), Some(row));
+    for _ in 0..col {
+        key(a, KeyName::Right);
+    }
+}
+
+fn up_hops(a: &mut App, what: &str) {
+    let mut seen = Vec::new();
+    for _ in 0..6 {
+        if a.menu_has_focus() {
+            return;
+        }
+        seen.push(a.focused());
+        key(a, KeyName::Up);
+    }
+    panic!("{what}: never reached the menu, focus trail {seen:?}");
+}
+
+#[test]
+fn up_from_every_continue_watching_tile_reaches_the_hero_then_the_menu() {
+    for stress in [false, true] {
+        let tiles = home_on(stress).home_row_titles().len().max(1);
+        assert!(tiles > 0);
+        for col in [0usize, 1, 2, 4, 9, 15] {
+            let mut a = home_on(stress);
+            focus_continue_col(&mut a, col);
+            let at = a.focused();
+            key(&mut a, KeyName::Up);
+            assert_eq!(
+                a.focused().map(|f| f.0),
+                Some(1),
+                "stress {stress} col {col} from {at:?}"
+            );
+            assert!(!a.menu_has_focus());
+            key(&mut a, KeyName::Up);
+            assert!(a.menu_has_focus(), "stress {stress} col {col}");
+            assert_eq!(a.menu_tab(), Destination::Home.index());
+        }
+    }
+}
+
+#[test]
+fn up_still_reaches_the_menu_when_the_rails_refresh_under_focus() {
+    for stress in [false, true] {
+        for refresh_at in 0..3 {
+            let mut a = home_on(stress);
+            focus_continue_col(&mut a, 2);
+            if refresh_at == 0 {
+                a.refresh_home_for_test();
+            }
+            key(&mut a, KeyName::Up);
+            if refresh_at == 1 {
+                a.refresh_home_for_test();
+            }
+            if refresh_at == 2 {
+                a.refresh_home_for_test();
+                a.wait_loaded();
+            }
+            up_hops(&mut a, &format!("stress {stress} refresh {refresh_at}"));
+            a.wait_loaded();
+            assert!(
+                a.menu_has_focus(),
+                "stress {stress} refresh {refresh_at} after load"
+            );
+        }
+    }
+}
+
+#[test]
+fn up_reaches_the_menu_while_the_home_rails_are_loading() {
+    let mut a = App::new();
+    for _ in 0..40 {
+        key(&mut a, KeyName::Up);
+        if a.menu_has_focus() {
+            break;
+        }
+    }
+    assert!(a.menu_has_focus());
+    key(&mut a, KeyName::Down);
+    a.refresh_home_for_test();
+    up_hops(&mut a, "loading");
+}
+
+#[test]
+fn up_reaches_the_menu_after_back_from_details_of_a_continue_watching_tile() {
+    for stress in [false, true] {
+        let mut a = home_on(stress);
+        focus_continue_col(&mut a, 1);
+        key(&mut a, KeyName::Enter);
+        a.settle(1.0);
+        assert!(a.details_open() > 0);
+        key(&mut a, KeyName::Escape);
+        a.settle(1.0);
+        assert_eq!(a.details_open(), 0);
+        up_hops(&mut a, &format!("back from details stress {stress}"));
+        assert!(a.menu_has_focus());
+    }
+}
+
 #[test]
 fn every_pushed_screen_is_listed_here() {
     for p in PUSHED {
@@ -330,4 +624,67 @@ fn every_pushed_screen_is_listed_here() {
     names.sort();
     names.dedup();
     assert_eq!(names.len(), Destination::ALL.len());
+}
+
+#[test]
+fn the_direct_router_with_an_idle_mouse_reaches_the_menu_and_switches_pages() {
+    for d in Destination::ALL {
+        let mut a = app_on(d);
+        let bus = DualSource::default();
+        let mut r = tv_app::device_input::InputRouter::direct(Some(Box::new(bus.clone())));
+        let mut clock = 100.0f32;
+        let mut x = 900.0f32;
+        let mut send = |a: &mut App, k: KeyName| {
+            clock += 0.5;
+            x += 1.0;
+            bus.0.borrow_mut().push(Event::PointerMoved(Point { x, y: 600.0 }));
+            for down in [true, false] {
+                bus.0.borrow_mut().push(Event::Key {
+                    key: k,
+                    down,
+                    mods: Mods::default(),
+                    repeat: false,
+                });
+            }
+            for ev in r.poll(clock) {
+                a.input(ev);
+            }
+            a.settle(0.2);
+        };
+        for _ in 0..80 {
+            if a.menu_has_focus() {
+                break;
+            }
+            send(&mut a, KeyName::Up);
+        }
+        assert!(a.menu_has_focus(), "{} up", d.name());
+        let next = Destination::from_index((d.index() + 1) % Destination::ALL.len());
+        send(&mut a, KeyName::Right);
+        a.wait_loaded();
+        assert_eq!(a.destination(), next, "{} right", d.name());
+        assert!(a.menu_has_focus(), "{} right", d.name());
+        send(&mut a, KeyName::Left);
+        a.wait_loaded();
+        assert_eq!(a.destination(), d, "{} left", d.name());
+        send(&mut a, KeyName::Down);
+        assert_eq!(a.region(), Region::Content, "{} down", d.name());
+    }
+}
+
+#[test]
+fn left_and_right_on_the_menu_switch_the_page_on_every_screen() {
+    for d in Destination::ALL {
+        let mut a = app_on(d);
+        up_to_menu(&mut a);
+        let next = Destination::from_index((d.index() + 1) % Destination::ALL.len());
+        key(&mut a, KeyName::Right);
+        a.wait_loaded();
+        assert_eq!(a.destination(), next, "{} right", d.name());
+        assert!(a.menu_has_focus(), "{} right keeps the menu", d.name());
+        assert_eq!(a.menu_tab(), next.index());
+        key(&mut a, KeyName::Left);
+        a.wait_loaded();
+        assert_eq!(a.destination(), d, "{} left", d.name());
+        assert!(a.menu_has_focus(), "{} left keeps the menu", d.name());
+    }
 }

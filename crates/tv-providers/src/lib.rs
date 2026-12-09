@@ -6,11 +6,14 @@ pub mod dlna;
     feature = "jellyfin",
     feature = "radio",
     feature = "dlna",
-    feature = "iptv"
+    feature = "iptv",
+    feature = "tuner"
 ))]
 mod http;
 #[cfg(feature = "iptv")]
 pub mod iptv;
+#[cfg(feature = "tuner")]
+pub mod tuner;
 #[cfg(feature = "jellyfin")]
 pub mod jellyfin;
 #[cfg(feature = "jellyfin")]
@@ -21,7 +24,8 @@ pub mod local_folder;
     feature = "local-folder",
     feature = "radio",
     feature = "dlna",
-    feature = "iptv"
+    feature = "iptv",
+    feature = "tuner"
 ))]
 mod paging;
 #[cfg(feature = "radio")]
@@ -101,6 +105,15 @@ pub fn register_all(r: &mut Registry) {
     {
         iptv::register(r);
         generic(r, specs::iptv_spec(), "channels", None);
+    }
+    #[cfg(feature = "tuner")]
+    {
+        tuner::provider::register(r);
+        let spec = specs::tuner_spec();
+        r.set_connector(
+            spec.kind,
+            Arc::new(tuner::connector::TunerConnector::default()) as Arc<dyn Connector>,
+        );
     }
     #[cfg(all(feature = "remote", unix))]
     {

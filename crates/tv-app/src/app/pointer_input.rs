@@ -548,6 +548,11 @@ impl App {
 
     fn navigate(&mut self, n: Nav) {
         if self.playback.is_active() {
+            match n {
+                Nav::Jump(tv_core::focus::Jump::PageUp) => self.zap(1),
+                Nav::Jump(tv_core::focus::Jump::PageDown) => self.zap(-1),
+                _ => {}
+            }
             return;
         }
         if let Some(s) = &mut self.setup {

@@ -35,11 +35,19 @@ pub enum Outcome {
     Back,
     Toast(String),
     Play(MediaId),
+    PlayWith {
+        id: MediaId,
+        option: Option<String>,
+        choice: tv_core::outlook::Choice,
+    },
     ProvidersChanged,
     Sources(SourceCmd),
     SubtitlesChanged,
     AudioChanged,
     OpenNetwork,
+    OpenChannels,
+    OpenTuner,
+    OpenScan,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

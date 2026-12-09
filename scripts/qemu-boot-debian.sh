@@ -27,7 +27,7 @@ mke2fs -q -t ext4 -d "$modules" -L qemumods "$out/modules.img"
 qemu-img create -q -f qcow2 -b "$(realpath "$img")" -F raw "$out/disk.qcow2"
 
 cmdline="root=${TVBENCH_QEMU_ROOT:-/dev/vda2} rootwait rw console=ttyAMA0,115200 loglevel=6"
-for unit in ${TVBENCH_QEMU_MASK:-boot-firmware.mount rpi-setup-loop@var-swap.service systemd-zram-setup@zram0.service dev-zram0.swap}; do
+for unit in ${TVBENCH_QEMU_MASK:-rpi-setup-loop@var-swap.service systemd-zram-setup@zram0.service dev-zram0.swap}; do
     cmdline="$cmdline systemd.mask=$unit"
 done
 cmdline="$cmdline modules-load=virtio_gpu systemd.mount-extra=/dev/vdb:/usr/lib/modules/$version:ext4:ro ${BOOT_APPEND:-}"
