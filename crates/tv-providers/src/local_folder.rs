@@ -556,21 +556,28 @@ impl Search for LocalFolder {
         page: PageRequest,
     ) -> ProviderResult<Page<MediaItem>> {
         ctx.cancel.check()?;
-        let q = query.trim().to_lowercase();
+        let q = query.trim();
         if q.is_empty() {
             return paged(Vec::new(), &page);
         }
-        let hits = self
-            .items
+        let hits = tv_core::text_match::rank(
+            q,
+            self.items.iter().filter(|i| i.parent.is_none()),
+            |i| i.title.as_str(),
+            |i| i.genres.as_slice(),
+        )
+        .into_iter()
+        .map(|i| self.overlay(i))
+        .collect();
+        paged(hits, &page)
+    }
+
+    async fn names(&self, _ctx: &Ctx) -> Vec<String> {
+        self.items
             .iter()
             .filter(|i| i.parent.is_none())
-            .filter(|i| {
-                i.title.to_lowercase().contains(&q)
-                    || i.genres.iter().any(|g| g.to_lowercase().contains(&q))
-            })
-            .map(|i| self.overlay(i))
-            .collect();
-        paged(hits, &page)
+            .map(|i| i.title.clone())
+            .collect()
     }
 }
 

@@ -354,17 +354,21 @@ impl Search for Iptv {
         query: &str,
         page: PageRequest,
     ) -> ProviderResult<Page<MediaItem>> {
-        let q = query.trim().to_lowercase();
+        let q = query.trim();
         if q.is_empty() {
             return paged(Vec::new(), &page);
         }
-        let hits = self
-            .all(ctx)?
+        let hits = tv_core::text_match::rank(q, self.all(ctx)?, |c| c.name.as_str(), |_| &[])
             .iter()
-            .filter(|c| c.name.to_lowercase().contains(&q))
             .map(|c| self.item(c))
             .collect();
         paged(hits, &page)
+    }
+
+    async fn names(&self, ctx: &Ctx) -> Vec<String> {
+        self.all(ctx)
+            .map(|v| v.into_iter().map(|c| c.name).collect())
+            .unwrap_or_default()
     }
 }
 

@@ -271,6 +271,10 @@ pub trait Search: Send + Sync {
         query: &str,
         page: PageRequest,
     ) -> ProviderResult<Page<MediaItem>>;
+
+    async fn names(&self, _ctx: &Ctx) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 #[async_trait]
