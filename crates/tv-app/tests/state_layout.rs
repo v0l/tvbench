@@ -429,6 +429,7 @@ category_scene!(settings_subs, Subtitles, false);
 category_scene!(settings_playback, Playback, false);
 category_scene!(settings_livetv, LiveTv, true);
 category_scene!(settings_network, Network, false);
+category_scene!(settings_metadata, Metadata, false);
 category_scene!(settings_remote, Remote, false);
 category_scene!(settings_updates_cat, Updates, false);
 category_scene!(settings_system, System, false);
@@ -710,6 +711,7 @@ fn entries() -> Vec<Entry> {
         e("settings_playback", false, category, settings_playback),
         e("settings_livetv", false, category, settings_livetv),
         e("settings_network", false, category, settings_network),
+        e("settings_metadata", false, category, settings_metadata),
         e("settings_remote", false, category, settings_remote),
         e("settings_updates_cat", false, category, settings_updates_cat),
         e("settings_system", false, category, settings_system),
@@ -797,6 +799,7 @@ fn settings_categories_keep_text_apart_in_every_state() {
         "settings_playback",
         "settings_livetv",
         "settings_network",
+        "settings_metadata",
         "settings_remote",
         "settings_updates_cat",
         "settings_system",
@@ -815,6 +818,7 @@ fn every_settings_category_has_a_state_check() {
         (CategoryId::Playback, "settings_playback"),
         (CategoryId::LiveTv, "settings_livetv"),
         (CategoryId::Network, "settings_network"),
+        (CategoryId::Metadata, "settings_metadata"),
         (CategoryId::Remote, "settings_remote"),
         (CategoryId::Updates, "settings_updates_cat"),
         (CategoryId::System, "settings_system"),

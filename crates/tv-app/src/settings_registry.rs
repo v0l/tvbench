@@ -11,6 +11,7 @@ pub enum CategoryId {
     Playback,
     LiveTv,
     Network,
+    Metadata,
     Remote,
     Updates,
     System,
@@ -83,7 +84,7 @@ const fn row_if(id: Pref, kind: Kind, visible_if: fn(&Context) -> bool) -> Row {
     }
 }
 
-pub static REGISTRY: [Category; 10] = [
+pub static REGISTRY: [Category; 11] = [
     Category {
         id: CategoryId::Sources,
         title: "Sources",
@@ -163,6 +164,13 @@ pub static REGISTRY: [Category; 10] = [
         icon: "network",
         help: "Connection status, Wi-Fi and address",
         rows: &[row(Pref::Network, Kind::Open)],
+    },
+    Category {
+        id: CategoryId::Metadata,
+        title: "Metadata",
+        icon: "folder",
+        help: "Posters, plots and cast from TMDB or TheTVDB for sources that have none",
+        rows: &[row(Pref::Metadata, Kind::Open)],
     },
     Category {
         id: CategoryId::Remote,
@@ -294,6 +302,7 @@ mod tests {
             | Pref::OsSecurity
             | Pref::OsResult => CategoryId::Updates,
             Pref::Network => CategoryId::Network,
+            Pref::Metadata => CategoryId::Metadata,
             Pref::LiveTv | Pref::TunerStatus | Pref::TunerScan => CategoryId::LiveTv,
             Pref::System | Pref::Benchmark | Pref::ClearCache => CategoryId::System,
         }

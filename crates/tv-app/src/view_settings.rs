@@ -64,6 +64,7 @@ pub enum Pref {
     Remote,
     Updates,
     Network,
+    Metadata,
     LiveTv,
     TunerStatus,
     TunerScan,
@@ -96,6 +97,7 @@ impl Pref {
             Pref::Remote,
             Pref::Updates,
             Pref::Network,
+            Pref::Metadata,
             Pref::LiveTv,
             Pref::TunerStatus,
             Pref::TunerScan,
@@ -727,6 +729,7 @@ impl SettingsView {
                 return Outcome::Toast("Display link refreshed".into());
             }
             Pref::Network => return Outcome::OpenNetwork,
+            Pref::Metadata => return Outcome::OpenMetadata,
             Pref::LiveTv => return Outcome::OpenChannels,
             Pref::TunerStatus => return Outcome::OpenTuner,
             Pref::TunerScan => return Outcome::OpenScan,
@@ -939,6 +942,25 @@ impl SettingsView {
                     "No network".to_string()
                 }
             }
+            CategoryId::Metadata => {
+                match crate::data::metadata_enricher(&crate::config::config_dir()) {
+                    Some(m) => {
+                        let on = env
+                            .data
+                            .registry
+                            .entries()
+                            .iter()
+                            .filter(|e| m.mode(&e.id) != tv_core::metadata::Mode::Off)
+                            .count();
+                        if on == 0 {
+                            "Off".to_string()
+                        } else {
+                            format!("On for {on}")
+                        }
+                    }
+                    None => "Off".to_string(),
+                }
+            }
             CategoryId::Remote => match &env.remote {
                 Some(r) => format!("Phone code {}", r.service.code()),
                 None => "TV remote and key hints".to_string(),
@@ -1006,6 +1028,11 @@ impl SettingsView {
                 s("Tuner"),
                 s("Open"),
                 s("Each frontend: type, lock, level, quality and who is using it"),
+            ),
+            Pref::Metadata => (
+                s("Metadata services"),
+                s("Open"),
+                s("Posters, plots and cast for sources with none. Off until you add a key and switch a source on"),
             ),
             Pref::Network => (
                 s("Network"),

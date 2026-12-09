@@ -98,6 +98,7 @@ fn demo_sheet(_url: &str) -> Result<Vec<u8>, String> {
 pub fn http_get(url: &str) -> Result<Vec<u8>, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(20)))
+        .user_agent(concat!("tvbench/", env!("CARGO_PKG_VERSION")))
         .build()
         .into();
     let mut resp = agent.get(url).call().map_err(|e| e.to_string())?;

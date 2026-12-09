@@ -47,9 +47,40 @@ pub fn default_registry() -> Registry {
     r
 }
 
+pub fn locale_tag() -> String {
+    let raw = std::env::var("LC_ALL")
+        .or_else(|_| std::env::var("LANG"))
+        .unwrap_or_default();
+    let base = raw.split(['.', '@']).next().unwrap_or("");
+    if base.len() >= 5 && base.as_bytes()[2] == b'_' {
+        base.replace('_', "-")
+    } else {
+        "en-US".to_string()
+    }
+}
+
+pub fn metadata_enricher(dir: &std::path::Path) -> Option<tv_core::metadata::enricher::Enricher> {
+    let config = tv_core::store::config_store(dir).ok()?;
+    let library = tv_core::store::library_store(dir).ok()?;
+    Some(tv_providers::metadata_glue::enricher(
+        config,
+        library,
+        &locale_tag(),
+    ))
+}
+
+pub fn attach_metadata(r: &mut Registry, dir: &std::path::Path) {
+    if let Some(e) = metadata_enricher(dir) {
+        r.set_wrapper(Arc::new(move |p| {
+            tv_core::metadata::wrapper::Enriched::wrap(p, e.clone())
+        }));
+    }
+}
+
 pub fn registry_from_config_dir() -> (Registry, Vec<(String, ProviderError)>) {
     let dir = config_dir();
     let mut r = base_registry();
+    attach_metadata(&mut r, &dir);
     let cfg = match tv_core::sources::manage::load(&dir) {
         Ok(c) => c,
         Err(e) => {

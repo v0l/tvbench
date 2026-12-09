@@ -127,8 +127,11 @@ pub struct BuildContext<'a> {
 pub type Factory =
     Arc<dyn Fn(&BuildContext<'_>) -> Result<Arc<dyn Provider>, ProviderError> + Send + Sync>;
 
+pub type Wrapper = Arc<dyn Fn(Arc<dyn Provider>) -> Arc<dyn Provider> + Send + Sync>;
+
 #[derive(Default, Clone)]
 pub struct Registry {
+    wrapper: Option<Wrapper>,
     factories: Arc<HashMap<String, Factory>>,
     specs: Arc<HashMap<String, ConfigSpec>>,
     connectors: Arc<HashMap<String, Arc<dyn Connector>>>,
@@ -153,6 +156,10 @@ pub struct BadgedItem {
 impl Registry {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn set_wrapper(&mut self, wrapper: Wrapper) {
+        self.wrapper = Some(wrapper);
     }
 
     pub fn register_type(&mut self, spec: ConfigSpec, factory: Factory) {
@@ -239,7 +246,13 @@ impl Registry {
                 continue;
             };
             match f(&BuildContext { entry, credentials }) {
-                Ok(p) => self.instances.push((entry.clone(), p)),
+                Ok(p) => {
+                    let p = match &self.wrapper {
+                        Some(w) => w(p),
+                        None => p,
+                    };
+                    self.instances.push((entry.clone(), p))
+                }
                 Err(e) => failures.push((entry.id.clone(), e)),
             }
         }
