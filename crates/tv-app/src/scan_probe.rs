@@ -1,8 +1,10 @@
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gstreamer as gst;
 use gstreamer::prelude::*;
 use gstreamer_app as gst_app;
+use tv_core::audio_desc::{PmtAudio, PmtFinder};
 use tv_core::scan::{Interlace, ScanCodec, StreamFacts, scan_h264, scan_mpeg2};
 
 const KEEP_BYTES: usize = 700_000;
@@ -11,6 +13,7 @@ const MAX_BYTES: usize = 6_000_000;
 
 pub struct ProbeResult {
     pub facts: StreamFacts,
+    pub audio: Vec<PmtAudio>,
 }
 
 fn elementary_caps() -> gst::Caps {
@@ -44,6 +47,33 @@ pub fn probe(url: &str, timeout: Duration) -> Option<ProbeResult> {
         .sync(false)
         .build();
     pipeline.add_many([&source, sink.upcast_ref()]).ok()?;
+    let audio_found: Arc<Mutex<Option<Vec<PmtAudio>>>> = Arc::new(Mutex::new(None));
+    if let Some(bin) = source.dynamic_cast_ref::<gst::Bin>() {
+        let found = audio_found.clone();
+        bin.connect_deep_element_added(move |_, _, element| {
+            let is_demux = element
+                .factory()
+                .is_some_and(|f| f.name() == "tsdemux");
+            let Some(pad) = element.static_pad("sink").filter(|_| is_demux) else {
+                return;
+            };
+            let found = found.clone();
+            let finder = Mutex::new(PmtFinder::default());
+            let _ = pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+                if let Some(gst::PadProbeData::Buffer(b)) = &info.data
+                    && let Ok(map) = b.map_readable()
+                {
+                    let mut finder = finder.lock().unwrap();
+                    for packet in map.as_slice().chunks_exact(188) {
+                        if let Some(audio) = finder.push(packet) {
+                            *found.lock().unwrap() = Some(audio);
+                        }
+                    }
+                }
+                gst::PadProbeReturn::Ok
+            });
+        });
+    }
     let sink_weak = sink.downgrade();
     let pipeline_weak = pipeline.downgrade();
     source.connect_pad_added(move |_, pad| {
@@ -130,7 +160,10 @@ pub fn probe(url: &str, timeout: Duration) -> Option<ProbeResult> {
         }
         _ => None,
     };
-    Some(ProbeResult { facts })
+    Some(ProbeResult {
+        facts,
+        audio: audio_found.lock().unwrap().take().unwrap_or_default(),
+    })
 }
 
 pub fn decoded_interlace(structure: &gst::StructureRef) -> Option<Interlace> {

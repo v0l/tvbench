@@ -10,6 +10,7 @@ use glass_bench_render::dovi::{DoviMapper, DoviParams};
 use glass_bench_render::tonemap::{ToneMapper, ToneParams};
 
 use crate::deinterlace::Deinterlacer;
+use tv_core::audio_desc::PmtAudio;
 use crate::lumina_deint::DeintState;
 use crate::player::{
     Aspect, ChapterMark, DeinterlaceReading, PipelineReading, Player, PlayerEvent, QualityVariant,
@@ -71,6 +72,7 @@ struct Shared {
     pixel_aspect: f32,
     deint: DeintState,
     facts: Option<tv_core::scan::StreamFacts>,
+    pmt_audio: Vec<PmtAudio>,
 }
 
 impl Shared {
@@ -217,6 +219,7 @@ pub struct LuminaPlayer {
     shared: Arc<Mutex<Shared>>,
     core: Option<CorePlayer>,
     last_info: Option<MediaInfo>,
+    last_kinds: Vec<PmtAudio>,
     last_position_ms: i64,
     last_duration_ms: i64,
     last_paused: Option<bool>,
@@ -238,7 +241,7 @@ pub struct LuminaPlayer {
     last_arrival: Option<Instant>,
 }
 
-fn to_tracks(info: &MediaInfo) -> Vec<Track> {
+fn to_tracks(info: &MediaInfo, kinds: &[PmtAudio]) -> Vec<Track> {
     let mut out = Vec::new();
     for t in &info.audio_tracks {
         let mut track = Track::new(t.index as i64, "audio");
@@ -247,10 +250,13 @@ fn to_tracks(info: &MediaInfo) -> Vec<Track> {
         track.codec = t.codec.clone();
         track.channels = t.channels;
         track.default = t.default;
+        let kind = tv_core::audio_desc::pid_of_track_id(&t.id)
+            .and_then(|pid| kinds.iter().find(|k| k.pid == pid))
+            .map(|k| k.kind);
         track.description = tv_core::audio_desc::is_audio_description(
             t.language.as_deref(),
             t.title.as_deref(),
-            None,
+            kind,
         );
         track.selected = info.selected_audio == Some(t.index);
         track.unavailable = t.unavailable.clone();
@@ -307,9 +313,11 @@ impl LuminaPlayer {
                 pixel_aspect: 1.0,
                 deint,
                 facts: None,
+                pmt_audio: Vec::new(),
             })),
             core: None,
             last_info: None,
+            last_kinds: Vec::new(),
             last_position_ms: -1,
             last_duration_ms: -1,
             last_paused: None,
@@ -470,6 +478,7 @@ impl LuminaPlayer {
             s.dovi = None;
             s.deint.reset_stream();
             s.facts = None;
+            s.pmt_audio.clear();
             s.generation
         };
         #[cfg(target_os = "linux")]
@@ -486,6 +495,7 @@ impl LuminaPlayer {
                 {
                     s.deint.stream = scanned.facts.interlace;
                     s.facts = Some(scanned.facts);
+                    s.pmt_audio = scanned.audio;
                 }
             });
             std::thread::spawn(move || {
@@ -542,6 +552,7 @@ impl Player for LuminaPlayer {
         self.core = Some(core);
         self.shared.lock().unwrap().texture = None;
         self.last_info = None;
+        self.last_kinds.clear();
         self.last_position_ms = -1;
         self.last_frame_pts = None;
         self.frame_interval = None;
@@ -797,10 +808,12 @@ impl Player for LuminaPlayer {
             out.push(PlayerEvent::Buffering(buffering));
         }
         let info = core.media_info();
-        if self.last_info.as_ref() != Some(&info) {
+        let kinds = self.shared.lock().unwrap().pmt_audio.clone();
+        if self.last_info.as_ref() != Some(&info) || self.last_kinds != kinds {
             let previous = self.last_info.replace(info.clone());
-            let tracks = to_tracks(&info);
-            if previous.as_ref().map(to_tracks).as_ref() != Some(&tracks) {
+            let previous_kinds = std::mem::replace(&mut self.last_kinds, kinds.clone());
+            let tracks = to_tracks(&info, &kinds);
+            if previous.as_ref().map(|p| to_tracks(p, &previous_kinds)).as_ref() != Some(&tracks) {
                 out.push(PlayerEvent::Tracks(tracks));
             }
             if previous.as_ref().map(|p| &p.chapters) != Some(&info.chapters) {

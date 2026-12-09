@@ -71,8 +71,17 @@ fn tone_fill(t: Tone, accent: Color) -> Color {
     }
 }
 
+const NARROW_BELOW: f32 = 1400.0;
+const NARROW_ROW_H: f32 = 84.0;
+const NARROW_PAD: f32 = 24.0;
+
+pub fn is_narrow(width: f32) -> bool {
+    width < NARROW_BELOW
+}
+
 struct Column<'a> {
     sections: &'a [Section],
+    narrow: bool,
 }
 
 impl Column<'_> {
@@ -84,7 +93,7 @@ impl Column<'_> {
                 if r.label == MODE_LABEL {
                     continue;
                 }
-                out.push(Item::Row(r));
+                out.push(Item::Row(r, self.narrow));
             }
         }
         out
@@ -93,14 +102,15 @@ impl Column<'_> {
 
 enum Item<'a> {
     Title(&'static str),
-    Row(&'a Row),
+    Row(&'a Row, bool),
 }
 
 impl Item<'_> {
     fn height(&self) -> f32 {
         match self {
             Item::Title(_) => TITLE_ROW_H,
-            Item::Row(_) => ROW_H,
+            Item::Row(_, true) => NARROW_ROW_H,
+            Item::Row(_, false) => ROW_H,
         }
     }
 }
@@ -146,7 +156,7 @@ fn scroll_for(col: &Column, focus_in_col: Option<usize>, view_h: f32, anchor: f3
     let mut focus_top = 0.0;
     let mut focus_h = ROW_H;
     for it in &items {
-        if let Item::Row(_) = it {
+        if let Item::Row(..) = it {
             if row == target {
                 focus_top = y;
                 focus_h = it.height();
@@ -170,11 +180,14 @@ pub fn paint_stats(
     accent: Color,
     measure: &mut dyn FnMut(&str, &TextStyle) -> bool,
 ) -> StatsHits {
+    let narrow = is_narrow(placed.bar.w);
     let left = Column {
         sections: &info.left,
+        narrow,
     };
     let right = Column {
         sections: &info.right,
+        narrow,
     };
     let content_h = column_height(&left).max(column_height(&right));
     let h = panel_height(lay, placed, content_h);
@@ -204,10 +217,11 @@ pub fn paint_stats(
             .lines(1),
     );
 
+    let pad = if narrow { NARROW_PAD } else { PAD };
     let body = Rect::new(
-        rect.x + PAD,
+        rect.x + pad,
         rect.y + HEAD_H,
-        w - PAD * 2.0,
+        w - pad * 2.0,
         h - HEAD_H - FOOT_H,
     );
     let col_w = (body.w - COLUMN_GAP) * 0.5;
@@ -253,7 +267,7 @@ pub fn paint_stats(
         paper(0.14),
     );
     let note = match flat.get(focus) {
-        Some(r) if !r.value.is_empty() && value_truncated(r, col_w, measure) => {
+        Some(r) if !r.value.is_empty() && value_truncated(r, col_w, narrow, measure) => {
             format!("{} {}", r.label, r.value).trim().to_string()
         }
         _ => "Up and down move through the rows. Back closes.".to_string(),
@@ -267,14 +281,20 @@ pub fn paint_stats(
     StatsHits { rect, rows: hits }
 }
 
-fn value_style(color: Color, width: f32) -> TextStyle {
+fn value_style(color: Color, width: f32, narrow: bool) -> TextStyle {
+    if narrow {
+        return TextStyle::new(22.0, 600, color).width(width).lines(1);
+    }
     TextStyle::new(26.0, 600, color)
         .width(width)
         .align(TextAlign::Right)
         .lines(1)
 }
 
-fn value_width(col_w: f32, labelled: bool) -> f32 {
+fn value_width(col_w: f32, labelled: bool, narrow: bool) -> f32 {
+    if narrow {
+        return col_w - 32.0;
+    }
     if labelled {
         col_w - 32.0 - LABEL_W - 16.0
     } else {
@@ -285,11 +305,12 @@ fn value_width(col_w: f32, labelled: bool) -> f32 {
 fn value_truncated(
     r: &PanelRow,
     col_w: f32,
+    narrow: bool,
     measure: &mut dyn FnMut(&str, &TextStyle) -> bool,
 ) -> bool {
     measure(
         &r.value,
-        &value_style(Color::WHITE, value_width(col_w, !r.label.is_empty())),
+        &value_style(Color::WHITE, value_width(col_w, !r.label.is_empty(), narrow), narrow),
     )
 }
 
@@ -322,7 +343,7 @@ fn paint_column(
                     );
                 }
             }
-            Item::Row(r) => {
+            Item::Row(r, narrow) => {
                 let rr = Rect::new(area.x, y, area.w, ih - 4.0);
                 let visible = rr.y >= area.y - 0.5 && rr.bottom() <= area.bottom() + 0.5;
                 if visible {
@@ -333,18 +354,37 @@ fn paint_column(
                     }
                     let label_c = if f { INK.alpha(0.7) } else { txt(0.6) };
                     let value_c = if f { INK } else { txt(0.96) };
+                    if narrow {
+                        p.text(
+                            rr.x + 16.0,
+                            rr.y + 6.0,
+                            &r.label,
+                            TextStyle::new(20.0, 500, label_c).width(rr.w - 32.0).lines(1),
+                        );
+                        let vw = value_width(area.w, true, true);
+                        p.text(
+                            rr.x + 16.0,
+                            rr.y + 40.0,
+                            &r.value,
+                            value_style(value_c, vw, true),
+                        );
+                        hits.push((base + row_no, rr));
+                        row_no += 1;
+                        y += ih;
+                        continue;
+                    }
                     p.text(
                         rr.x + 16.0,
                         rr.y + (rr.h - 24.0 * 1.25) * 0.5,
                         &r.label,
                         TextStyle::new(24.0, 500, label_c).width(LABEL_W).lines(1),
                     );
-                    let vw = value_width(area.w, !r.label.is_empty());
+                    let vw = value_width(area.w, !r.label.is_empty(), false);
                     p.text(
                         rr.right() - 16.0 - vw,
                         rr.y + (rr.h - 26.0 * 1.25) * 0.5,
                         &r.value,
-                        value_style(value_c, vw),
+                        value_style(value_c, vw, false),
                     );
                     hits.push((base + row_no, rr));
                 }
