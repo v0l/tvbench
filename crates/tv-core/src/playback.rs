@@ -66,6 +66,8 @@ pub struct StreamInfo {
     pub video_level: Option<f32>,
     #[serde(default)]
     pub frame_rate: Option<f32>,
+    #[serde(default)]
+    pub bit_depth: Option<u8>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

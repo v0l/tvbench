@@ -623,6 +623,7 @@ fn demo_stream_info(option: &str) -> crate::playback::StreamInfo {
         video_profile: Some("High".into()),
         video_level: Some(4.0),
         frame_rate: Some(24.0),
+        bit_depth: Some(8),
     }
 }
 

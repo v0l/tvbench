@@ -861,6 +861,7 @@ impl Jellyfin {
                         .or(v["AverageFrameRate"].as_f64())
                 })
                 .map(|f| f as f32),
+            bit_depth: video.and_then(|v| v["BitDepth"].as_u64()).map(|d| d as u8),
             colour: if transcode {
                 None
             } else {

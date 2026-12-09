@@ -65,6 +65,7 @@ fn long_stream() -> StreamInfo {
         video_profile: Some("Main 10 Tier High Extended Range".into()),
         video_level: Some(5.1),
         frame_rate: Some(23.976),
+                bit_depth: Some(10),
     }
 }
 
