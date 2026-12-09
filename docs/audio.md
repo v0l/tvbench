@@ -27,7 +27,7 @@ A corrupt `audio.toml` resets to defaults, keeps the old file as `audio.toml.bak
 
 ## Applying
 
-The sink is the `tvbenchaudiosink` bin (`audio_sink.rs`) wrapping `alsasink device=hw:CARD=<id>,DEV=<n>` for the chosen output. Channels set the sink channel limit, which feeds `audio_policy::SinkCaps`, so track ranking and the downmix caps follow the setting. Volume, mute and delay change a running pipeline. Output and channel changes take effect on the next play. `TVBENCH_FAKE_AUDIO` swaps the inner sink for `fakesink`.
+The sink is the `tvbenchaudiosink` bin (`audio_sink.rs`) wrapping `alsasink device=hw:CARD=<id>,DEV=<n>` for the chosen output. Channels set the sink channel limit, which feeds `audio_policy::SinkCaps`, so track ranking and the downmix caps follow the setting. Volume, mute and delay change a running pipeline. Output and channel changes take effect on the next play. `TVBENCH_FAKE_AUDIO` swaps the inner sink for `fakesink`. When the chosen output cannot be opened (no connected display, a busy card) the bin falls back to `fakesink` so the video keeps playing instead of the pipeline failing to negotiate.
 
 Every two seconds the list is read again. When the chosen output is not connected or has gone, the box uses the automatic output and shows a message once, and keeps the saved choice. When the device returns it is used again.
 
