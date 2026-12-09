@@ -261,7 +261,7 @@ fn keyboard_and_pointer_do_not_fight() {
     mv(
         &mut a,
         Point {
-            x: p.x + 1.0,
+            x: p.x + 8.0,
             y: p.y,
         },
     );
