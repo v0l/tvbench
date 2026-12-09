@@ -344,13 +344,9 @@ mod tests {
     fn a_transport_stream_capture_yields_the_pmt_audio_without_any_other_table() {
         let mut finder = PmtFinder::default();
         let mut found = None;
-        let mut counter = 0u8;
-        for chunk in BBC_ONE_CI_HD_PMT.chunks(183) {
-            let mut p = vec![0x47, 0x40 | 0x01, 0x00, 0x10 | counter, 0x00];
-            if counter > 0 {
-                p[1] = 0x01;
-            }
-            counter += 1;
+        for (counter, chunk) in BBC_ONE_CI_HD_PMT.chunks(183).enumerate() {
+            let start = if counter == 0 { 0x40 } else { 0x00 };
+            let mut p = vec![0x47, start | 0x01, 0x00, 0x10 | counter as u8, 0x00];
             p.extend_from_slice(chunk);
             p.resize(188, 0xFF);
             found = finder.push(&p).or(found);

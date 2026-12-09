@@ -101,12 +101,15 @@ fn app(name: &str, url: &str) -> App {
 fn wait_rows(a: &mut App, n: usize) {
     for _ in 0..400 {
         a.step(1.0 / 60.0);
-        if a.panel_rows().len() >= n {
+        if a.live_view().is_some_and(|v| {
+            !v.loading && v.model.count() >= n && v.model.channels().iter().all(|c| c.guide_loaded)
+        }) {
+            a.settle(0.3);
             return;
         }
         std::thread::sleep(Duration::from_millis(5));
     }
-    panic!("panel never filled");
+    panic!("the live screen never filled");
 }
 
 fn live_reading() -> PipelineReading {

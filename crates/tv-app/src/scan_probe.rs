@@ -64,7 +64,7 @@ pub fn probe(url: &str, timeout: Duration) -> Option<ProbeResult> {
                     && let Ok(map) = b.map_readable()
                 {
                     let mut finder = finder.lock().unwrap();
-                    for packet in map.as_slice().chunks_exact(188) {
+                    for packet in map.as_slice().as_chunks::<188>().0 {
                         if let Some(audio) = finder.push(packet) {
                             *found.lock().unwrap() = Some(audio);
                         }

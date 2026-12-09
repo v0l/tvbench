@@ -59,11 +59,11 @@ The average bitrate over the last 10 seconds is not measured by the pipeline yet
 
 ## Live channels in the panel
 
-A live channel has no provider report, so the panel fills from the stream itself: Play mode reads `Live, satellite` (from the `msys` of the url), Container comes from the stream container (`MPEG-TS`), and Codec, profile, level, size, frame rate, Scan and Bitrate come from `scan_probe` (SPS and sequence headers, bitrate counted over the first seconds of the elementary stream). Network shows the Transponder (frequency, polarisation, symbol rate) and a Signal row of the form `82 percent, quality 80, locked`.
+A live channel has no provider report, so the panel fills from the stream itself: Play mode reads `Live, satellite` (from the `msys` of the url), Container comes from the stream container (`MPEG-TS`), and Codec, profile, level, size, frame rate, Scan and Bitrate come from `scan_probe` (SPS and sequence headers, bitrate counted over the first seconds of the elementary stream). Network shows the Transponder (frequency, polarisation, symbol rate) and a Signal row of the form `82 percent, quality 80, locked`. Below a design width of 1400 the panel is one column with the label above the value, so no value is ellipsised at phone width (`tests/live_panel.rs`).
 
 ## Audio description
 
-A track is an audio description when the PMT audio type is 3, the language code is `NAR`, `AD`, `QAD` or `VIS`, or its title says so (`tv_core::audio_desc`). When the player picked such a track the session selects the first main track instead, preferring English, once per start; a later user choice is kept. The audio menu labels the track `Audio description`. The audio type itself is not exposed by the pinned GStreamer tags, so the language code and title decide for now.
+A track is an audio description when the PMT says so: the ISO 639 language descriptor audio type 3 (visual impaired commentary), or the AC-3 component type and AAC descriptor mix flags, read by `tv_core::audio_desc::PmtFinder` from the transport stream during the scan probe. Types 1 (clean effects) and 2 (hearing impaired) are never descriptions. Only when the PMT gives no type does the language code (`NAR`, `AD`, `QAD`, `VIS`) or the title decide. The real BBC One CI HD PMT tags its description track `NAR` with type 0, so the code is what catches it there. When the player picked such a track the session selects the first main track instead, preferring English, once per start; a later user choice is kept. The audio menu labels the track `Audio description`.
 
 ## Playback outlook
 
