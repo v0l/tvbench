@@ -483,6 +483,12 @@ impl App {
         self.shell.menu_tab = crate::nav::Destination::Live.index();
     }
 
+    pub fn open_live_with_model(&mut self, model: tv_core::epg::EpgModel) {
+        self.screen = Page::Live(Box::new(crate::view_live::LiveView::with_model(model)));
+        self.shell.menu_tab = crate::nav::Destination::Live.index();
+        self.shell.region = Some(crate::nav::Region::Content);
+    }
+
     pub fn live_view(&self) -> Option<&crate::view_live::LiveView> {
         match &self.screen {
             Page::Live(v) => Some(v),
@@ -1598,7 +1604,7 @@ impl App {
             Page::Settings(s) => s.step(dt, &self.env),
             Page::Library(s) => s.step(dt, &self.env),
             Page::Live(s) => {
-                s.set_watching(self.playback.is_active());
+                s.set_watching(self.playing.is_some() || self.playback.is_active());
                 s.step(dt, &self.env)
             }
         }

@@ -161,6 +161,15 @@ impl LiveView {
         self.refresh_job.is_some()
     }
 
+    pub fn mark_refreshing_for_test(&mut self) {
+        self.refresh_job = Some(Job::spawn(std::time::Duration::from_secs(60), |ctx| {
+            while !ctx.cancel.is_cancelled() {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            Err("cancelled".to_string())
+        }));
+    }
+
     pub fn set_watching(&mut self, on: bool) {
         self.watching = on;
         if on {
