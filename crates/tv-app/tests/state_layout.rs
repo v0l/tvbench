@@ -556,6 +556,63 @@ fn live_and_tuner_screens_keep_text_apart_in_every_state() {
     run(&["channels", "tuner", "scan"]);
 }
 
+fn write_still(st: &mut Stage, app: &mut App, w: f32, h: f32, name: &str) {
+    let Ok(dir) = std::env::var("TVBENCH_SHOTS") else {
+        return;
+    };
+    for _ in 0..3 {
+        frame(app, st, w, h);
+    }
+    st.begin_frame(1.0 / 60.0);
+    let p = app.paint(st, w, h);
+    st.r.render(&p).unwrap();
+    let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+    let path = std::path::Path::new(&dir).join(format!("{name}_{w}x{h}.png"));
+    glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+}
+
+#[test]
+fn focused_and_hovered_cards_write_stills() {
+    let mut st = stage();
+    for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
+        let mut app = search_satellite();
+        for _ in 0..4 {
+            app.press(Key::Down);
+        }
+        for _ in 0..3 {
+            app.press(Key::Right);
+        }
+        app.settle(0.6);
+        write_still(&mut st, &mut app, w, h, "search_focused");
+        let mut app = search_satellite();
+        frame(&mut app, &mut st, w, h);
+        let at = app.slot_center(4, 3).unwrap();
+        app.input(Event::PointerMoved(Point {
+            x: at.x + 0.5,
+            y: at.y,
+        }));
+        app.input(Event::PointerMoved(at));
+        app.settle(0.6);
+        write_still(&mut st, &mut app, w, h, "search_hovered");
+        let mut app = home();
+        app.press(Key::Down);
+        app.press(Key::Right);
+        app.settle(0.6);
+        write_still(&mut st, &mut app, w, h, "home_focused");
+        let mut app = home();
+        app.press(Key::Down);
+        frame(&mut app, &mut st, w, h);
+        let at = app.slot_center(2, 1).unwrap();
+        app.input(Event::PointerMoved(Point {
+            x: at.x + 0.5,
+            y: at.y,
+        }));
+        app.input(Event::PointerMoved(at));
+        app.settle(0.6);
+        write_still(&mut st, &mut app, w, h, "home_hovered");
+    }
+}
+
 #[test]
 fn every_screen_in_the_registry_has_a_state_check() {
     let all = entries();

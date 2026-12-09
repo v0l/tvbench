@@ -60,6 +60,7 @@ A desktop only or 1080p only check is not done.
 
 - `tests/stress_layout.rs` runs every scene in `tv_app::scenes::scenes()` and every player state in `scenes::PLAYER_SCENES` at every size and fails on any text outside the window or any two overlapping text boxes. Text is measured with the real shaper.
 - `tests/layout.rs` and `tests/row_layout.rs` cover the Demo library and the setup screens at every size.
+- `tests/state_layout.rs` is the state rule: every layout test covers focus, hover, press and the animation frames, not only the settled unfocused frame. For each screen it walks the focus with real keys, hovers and presses every focus cell with the pointer, and checks text overlaps on frames 0, 1, 2, 4, 8 and settled, at every size plus 390x844 and 412x900. The count of hovered cells must equal the screen's focus cell count, so a screen that reports no cells fails. A screen missing from the entry list fails the registry guard. Set `TVBENCH_SHOTS` to write the focused and hovered card stills.
 - `tests/player_flow.rs` runs the movie, episode and credits flows at every size and asserts the skip and next episode cards stay in the window.
 
 ## Input
