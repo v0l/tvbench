@@ -876,6 +876,7 @@ impl App {
                 )));
             }
             Outcome::SubtitlesChanged => self.subtitles_changed(),
+            Outcome::DeinterlaceChanged => self.deinterlace_changed(),
             Outcome::AudioChanged => self.audio_changed(),
         }
     }
@@ -899,6 +900,14 @@ impl App {
             },
         };
         self.toast = Some(Toast { text, age: 0.0 });
+    }
+
+    pub fn deinterlace_changed(&mut self) {
+        let settings = self.env.settings.deinterlace;
+        self.playback.player.set_deinterlace(settings);
+        if let Some(dir) = &self.persist_dir {
+            crate::deinterlace_prefs::save(dir, &settings);
+        }
     }
 
     fn subtitles_changed(&mut self) {
@@ -943,6 +952,9 @@ impl App {
         let saved = crate::subtitle_prefs::SubtitlePrefs::load(&crate::config::config_dir());
         self.env.settings.subtitles = saved.clone();
         self.controls.prefs.subtitles = saved;
+        let deinterlace = crate::deinterlace_prefs::load(&crate::config::config_dir());
+        self.env.settings.deinterlace = deinterlace;
+        self.playback.player.set_deinterlace(deinterlace);
         self.persist_dir = Some(crate::config::config_dir());
     }
 
@@ -954,6 +966,9 @@ impl App {
     }
 
     fn start_playback(&mut self, id: MediaId) {
+        self.playback
+            .player
+            .set_deinterlace(self.env.settings.deinterlace);
         self.env.audio.refresh();
         self.env.audio.apply(&mut *self.playback.player);
         self.playback.play(&self.env.data, &id);
@@ -1225,6 +1240,7 @@ impl App {
             average_bitrate: Some(61_300_000),
             sink_caps: Some("audio/x-raw, format=(string)S16LE, channels=(int)2".into()),
             sink_max_channels: Some(2),
+            ..Default::default()
         };
         if let Some(s) = self.playback.session.as_mut() {
             s.stream_info = Some(StreamInfo {

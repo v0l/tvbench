@@ -57,6 +57,7 @@ fn tone(mode: &str) -> Tone {
         "Direct play" => Tone::Direct,
         "Direct stream" => Tone::Remux,
         "Transcode" => Tone::Transcode,
+        m if m.starts_with("Live") => Tone::Direct,
         _ => Tone::Unknown,
     }
 }

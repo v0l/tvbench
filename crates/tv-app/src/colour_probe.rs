@@ -77,6 +77,20 @@ pub fn probe_rpu(url: &str, timeout: Duration) -> Option<glass_bench_render::dov
 }
 
 pub fn probe(url: &str, timeout: Duration) -> Option<ColourInfo> {
+    probe_with_caps(url, timeout).0
+}
+
+pub fn probe_with_caps(
+    url: &str,
+    timeout: Duration,
+) -> (Option<ColourInfo>, Option<tv_core::scan::Interlace>) {
+    probe_inner(url, timeout).unwrap_or((None, None))
+}
+
+fn probe_inner(
+    url: &str,
+    timeout: Duration,
+) -> Option<(Option<ColourInfo>, Option<tv_core::scan::Interlace>)> {
     gst::init().ok()?;
     let pipeline = gst::Pipeline::new();
     let source = gst::ElementFactory::make("uridecodebin")
@@ -113,11 +127,9 @@ pub fn probe(url: &str, timeout: Duration) -> Option<ColourInfo> {
     });
     pipeline.set_state(gst::State::Paused).ok()?;
     let sample = sink.try_pull_preroll(gst::ClockTime::from_nseconds(timeout.as_nanos() as u64));
-    let colour = sample
-        .as_ref()
-        .and_then(|s| s.caps())
-        .and_then(|c| c.structure(0))
-        .and_then(colour_from_structure);
+    let structure = sample.as_ref().and_then(|s| s.caps()).and_then(|c| c.structure(0));
+    let colour = structure.and_then(colour_from_structure);
+    let interlace = structure.and_then(crate::scan_probe::decoded_interlace);
     let _ = pipeline.set_state(gst::State::Null);
-    colour
+    Some((colour, interlace))
 }

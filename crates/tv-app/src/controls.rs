@@ -145,9 +145,13 @@ pub fn track_label(t: &Track) -> (String, String) {
     if t.sdh {
         detail.push("SDH".into());
     }
-    let label = match (&t.title, &t.lang) {
-        (Some(title), Some(lang)) if title != lang => format!("{lang}, {title}"),
-        _ => lang,
+    let label = if t.description {
+        "Audio description".to_string()
+    } else {
+        match (&t.title, &t.lang) {
+            (Some(title), Some(lang)) if title != lang => format!("{lang}, {title}"),
+            _ => lang,
+        }
     };
     (label, detail.join(", "))
 }
@@ -222,6 +226,7 @@ impl Controls {
             live: s.live,
             outlook: self.outlook_reason.clone(),
             decoder_note: pb.software_note().map(str::to_string),
+            container: s.container.clone(),
         };
         self.info = Some(crate::playback_info::PlaybackInfo::build(&inputs));
         self.info_age = 0.0;

@@ -1,5 +1,5 @@
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use lumina_video_core::gpu_video::{ColorParams, Placement, VideoRenderer, VideoTexture};
 use lumina_video_core::media_info::{AspectMode, MediaInfo, SubtitleKind};
@@ -9,8 +9,11 @@ use glass_bench_render::Gpu;
 use glass_bench_render::dovi::{DoviMapper, DoviParams};
 use glass_bench_render::tonemap::{ToneMapper, ToneParams};
 
+use crate::deinterlace::Deinterlacer;
+use crate::lumina_deint::DeintState;
 use crate::player::{
-    Aspect, ChapterMark, PipelineReading, Player, PlayerEvent, QualityVariant, Track,
+    Aspect, ChapterMark, DeinterlaceReading, PipelineReading, Player, PlayerEvent, QualityVariant,
+    Track,
 };
 
 fn tone_params(colour: &tv_core::colour::ColourInfo) -> Option<ToneParams> {
@@ -66,6 +69,21 @@ struct Shared {
     texture: Option<VideoTexture>,
     aspect: AspectMode,
     pixel_aspect: f32,
+    deint: DeintState,
+    facts: Option<tv_core::scan::StreamFacts>,
+}
+
+impl Shared {
+    fn deinterlaced_now(&self) -> bool {
+        self.tone.is_none() && self.deint.presenting()
+    }
+
+    fn picture_size(&self) -> Option<(u32, u32)> {
+        if self.deinterlaced_now() {
+            return self.deint.dimensions();
+        }
+        self.texture.as_ref().map(|t| t.dimensions())
+    }
 }
 
 impl Shared {
@@ -139,7 +157,25 @@ impl glass_bench_render::VideoLayer for LuminaLayer {
 
     fn draw(&self, pass: &mut wgpu::RenderPass<'_>, width: f32, height: f32) {
         let s = self.shared.lock().unwrap();
-        let Some(texture) = &s.texture else { return };
+        let Some(texture) = s.texture.as_ref().or(s.deint.latest()) else {
+            return;
+        };
+        if s.deinterlaced_now()
+            && let Some((w, h)) = s.deint.dimensions()
+        {
+            let (rect, crop) = lumina_video_core::media_info::place_video(
+                w,
+                h,
+                s.pixel_aspect,
+                width,
+                height,
+                s.aspect,
+            );
+            pass.set_viewport(rect.x, rect.y, rect.width, rect.height, 0.0, 1.0);
+            s.deint.engine.draw(&self.gpu.device, pass, crop);
+            pass.set_viewport(0.0, 0.0, width, height, 0.0, 1.0);
+            return;
+        }
         if let Some(tone) = &s.tone
             && texture.format() == PixelFormat::Nv12
         {
@@ -206,6 +242,7 @@ pub struct LuminaPlayer {
     last_pull_ms: f32,
     last_import_ms: f32,
     last_depth: u32,
+    last_arrival: Option<Instant>,
 }
 
 fn to_tracks(info: &MediaInfo) -> Vec<Track> {
@@ -217,6 +254,11 @@ fn to_tracks(info: &MediaInfo) -> Vec<Track> {
         track.codec = t.codec.clone();
         track.channels = t.channels;
         track.default = t.default;
+        track.description = tv_core::audio_desc::is_audio_description(
+            t.language.as_deref(),
+            t.title.as_deref(),
+            None,
+        );
         track.selected = info.selected_audio == Some(t.index);
         track.unavailable = t.unavailable.clone();
         track.sample_rate = t.sample_rate;
@@ -255,6 +297,7 @@ impl LuminaPlayer {
         let tone_mapper = ToneMapper::new(&gpu.device, target_format);
         let hdr_mapper = glass_bench_render::tonemap::HdrVideoMapper::new(&gpu.device);
         let dovi_mapper = DoviMapper::new(&gpu.device, target_format);
+        let deint = DeintState::new(Deinterlacer::new(&gpu.device, target_format));
         LuminaPlayer {
             gpu,
             shared: Arc::new(Mutex::new(Shared {
@@ -269,6 +312,8 @@ impl LuminaPlayer {
                 texture: None,
                 aspect: AspectMode::Fit,
                 pixel_aspect: 1.0,
+                deint,
+                facts: None,
             })),
             core: None,
             last_info: None,
@@ -290,6 +335,7 @@ impl LuminaPlayer {
             last_pull_ms: 0.0,
             last_import_ms: 0.0,
             last_depth: 0,
+            last_arrival: None,
         }
     }
 
@@ -305,7 +351,8 @@ impl LuminaPlayer {
     }
 
     pub fn has_frame(&self) -> bool {
-        self.shared.lock().unwrap().texture.is_some()
+        let s = self.shared.lock().unwrap();
+        s.texture.is_some() || s.deint.has_frames()
     }
 
     pub fn rpu_profile(&self) -> Option<u8> {
@@ -313,12 +360,11 @@ impl LuminaPlayer {
     }
 
     pub fn frame_size(&self) -> Option<(u32, u32)> {
-        self.shared
-            .lock()
-            .unwrap()
-            .texture
+        let s = self.shared.lock().unwrap();
+        s.texture
             .as_ref()
             .map(|t| t.dimensions())
+            .or_else(|| s.deint.dimensions())
     }
 
     pub fn is_zero_copy(&self) -> bool {
@@ -360,12 +406,31 @@ impl LuminaPlayer {
             self.last_frame_pts = Some(pts);
             let imported = std::time::Instant::now();
             let mut s = self.shared.lock().unwrap();
-            let reuse = s.texture.take();
+            let wants_deint = s.tone.is_none() && s.deint.candidate();
+            let reuse = if wants_deint {
+                s.deint.spare()
+            } else {
+                if s.deint.has_frames() {
+                    s.deint.clear();
+                }
+                s.texture.take()
+            };
             match s
                 .renderer
                 .import_frame(&self.gpu.device, &self.gpu.queue, &frame.frame, reuse)
             {
-                Ok(t) => s.texture = Some(t),
+                Ok(t) if wants_deint && DeintState::supports(t.format()) => {
+                    let gap = self.last_arrival.map(|a| a.elapsed());
+                    s.texture = None;
+                    s.deint
+                        .frame_in(&self.gpu.device, &self.gpu.queue, t, gap, Instant::now());
+                    self.last_arrival = Some(Instant::now());
+                }
+                Ok(t) => {
+                    s.deint.clear();
+                    s.texture = Some(t);
+                    self.last_arrival = Some(Instant::now());
+                }
                 Err(e) => log::warn!("video frame import failed: {e}"),
             }
             self.stats.frames += 1;
@@ -373,6 +438,12 @@ impl LuminaPlayer {
             self.last_import_ms = imported.elapsed().as_secs_f32() * 1000.0;
             self.last_pull_ms = started.elapsed().as_secs_f32() * 1000.0;
             self.last_depth = depth_before;
+        }
+        {
+            let mut s = self.shared.lock().unwrap();
+            if s.deint.second_field_due(Instant::now()) {
+                s.deint.second_field(&self.gpu.device, &self.gpu.queue);
+            }
         }
         self.stats.pull_ns += started.elapsed().as_nanos() as u64;
     }
@@ -404,6 +475,8 @@ impl LuminaPlayer {
                 s.colour = None;
             }
             s.dovi = None;
+            s.deint.reset_stream();
+            s.facts = None;
             s.generation
         };
         #[cfg(target_os = "linux")]
@@ -423,13 +496,26 @@ impl LuminaPlayer {
                     }
                     return;
                 }
-                let Some(colour) = crate::colour_probe::probe(&url, Duration::from_secs(10)) else {
-                    return;
-                };
+                let (colour, decoded) =
+                    crate::colour_probe::probe_with_caps(&url, Duration::from_secs(10));
+                {
+                    let mut s = shared.lock().unwrap();
+                    if s.generation != generation {
+                        return;
+                    }
+                    s.deint.decoded = decoded;
+                    if let Some(colour) = colour {
+                        s.tone = tone_params(&colour);
+                        s.colour = Some(colour);
+                    }
+                }
+                let scanned = crate::scan_probe::probe(&url, Duration::from_secs(8));
                 let mut s = shared.lock().unwrap();
-                if s.generation == generation {
-                    s.tone = tone_params(&colour);
-                    s.colour = Some(colour);
+                if s.generation == generation
+                    && let Some(scanned) = scanned
+                {
+                    s.deint.stream = scanned.facts.interlace;
+                    s.facts = Some(scanned.facts);
                 }
             });
         }
@@ -604,7 +690,21 @@ impl Player for LuminaPlayer {
         out.sink_caps = lumina_video_core::audio_policy::negotiated_sink_caps();
         out.sink_max_channels =
             Some(lumina_video_core::audio_policy::last_sink_caps().max_channels);
+        let s = self.shared.lock().unwrap();
+        out.facts = s.facts.clone();
+        out.scan = (s.facts.is_some() || s.deint.decoded.is_some()).then(|| s.deint.interlace());
+        out.deinterlaced = s.deinterlaced_now().then(|| DeinterlaceReading {
+            method: match s.deint.last_pass() {
+                Some(tv_core::deinterlace::Pass::Bob) => "bob",
+                _ => "motion adaptive",
+            },
+            cost_ms: s.deint.adaptive_cost_ms(),
+        });
         out
+    }
+
+    fn set_deinterlace(&mut self, settings: tv_core::deinterlace::Settings) {
+        self.shared.lock().unwrap().deint.set_settings(settings);
     }
 
     fn prefer_software(&mut self, on: bool) -> bool {

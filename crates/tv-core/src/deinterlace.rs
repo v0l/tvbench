@@ -187,6 +187,13 @@ impl CostGovernor {
     pub fn adaptive_cost_ms(&self) -> Option<f32> {
         (self.adaptive.count > 0).then_some(self.adaptive.value)
     }
+
+    pub fn samples(&self, pass: Pass) -> u32 {
+        match pass {
+            Pass::Bob => self.bob.count,
+            Pass::Adaptive => self.adaptive.count,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -207,6 +214,10 @@ impl FieldClock {
         if interval > Duration::ZERO {
             self.interval = interval;
         }
+    }
+
+    pub fn interval(&self) -> Duration {
+        self.interval
     }
 
     pub fn frame_arrived(&mut self, now: Instant, measured_gap: Option<Duration>) {

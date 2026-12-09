@@ -53,6 +53,7 @@ pub struct Inputs<'a> {
     pub live: bool,
     pub outlook: Option<String>,
     pub decoder_note: Option<String>,
+    pub container: Option<String>,
 }
 
 const UNKNOWN: &str = "unknown";
@@ -66,6 +67,62 @@ fn row(label: &str, value: impl Into<String>) -> Row {
 
 fn or_unknown(v: Option<String>) -> String {
     v.unwrap_or_else(|| UNKNOWN.to_string())
+}
+
+fn query_param<'a>(url: &'a str, key: &str) -> Option<&'a str> {
+    let query = url.split_once('?')?.1;
+    query
+        .split('&')
+        .find_map(|kv| kv.split_once('=').filter(|(k, _)| *k == key).map(|(_, v)| v))
+}
+
+pub fn live_label(url: Option<&str>) -> String {
+    let system = url.and_then(|u| query_param(u, "msys"));
+    match system {
+        Some(s) if s.starts_with("dvbs") => "Live, satellite".into(),
+        Some(s) if s.starts_with("dvbt") => "Live, terrestrial".into(),
+        Some(s) if s.starts_with("dvbc") => "Live, cable".into(),
+        _ if url.is_some_and(|u| query_param(u, "freq").is_some() && query_param(u, "sr").is_some()) => {
+            "Live, satellite".into()
+        }
+        _ => "Live".into(),
+    }
+}
+
+pub fn transponder_text(url: &str) -> Option<String> {
+    let freq = query_param(url, "freq")?;
+    let mut out = format!("{freq} MHz");
+    if let Some(p) = query_param(url, "pol") {
+        out.push(' ');
+        out.push_str(&p.to_uppercase());
+    }
+    if let Some(sr) = query_param(url, "sr") {
+        out.push_str(&format!(", {sr} ks/s"));
+    }
+    Some(out)
+}
+
+pub fn signal_row_text(r: &tv_core::media::SignalReading) -> String {
+    format!(
+        "{} percent, quality {}, {}",
+        r.strength,
+        r.quality,
+        if r.locked { "locked" } else { "no lock" }
+    )
+}
+
+pub fn scan_text(
+    interlace: tv_core::scan::Interlace,
+    deinterlaced: bool,
+) -> String {
+    if !interlace.is_interlaced() {
+        return interlace.words().to_string();
+    }
+    if deinterlaced {
+        format!("{}, deinterlaced", interlace.words())
+    } else {
+        format!("{}, not deinterlaced", interlace.words())
+    }
 }
 
 pub fn video_codec_name(codec: &str) -> String {
@@ -140,10 +197,11 @@ fn play_mode(i: &Inputs) -> Section {
         .and_then(|r| r.method)
         .or(i.stream.map(|s| s.method));
     let mode = match method {
-        Some(PlayMethod::DirectPlay) => "Direct play",
-        Some(PlayMethod::DirectStream) => "Direct stream",
-        Some(PlayMethod::Transcode) => "Transcode",
-        None => UNKNOWN,
+        Some(PlayMethod::DirectPlay) => "Direct play".to_string(),
+        Some(PlayMethod::DirectStream) => "Direct stream".to_string(),
+        Some(PlayMethod::Transcode) => "Transcode".to_string(),
+        None if i.live => live_label(i.source_url),
+        None => UNKNOWN.to_string(),
     };
     let mut rows = vec![row("Play mode", mode)];
     if let Some(o) = &i.outlook {
@@ -181,7 +239,10 @@ fn play_mode(i: &Inputs) -> Section {
     let container = i
         .stream
         .and_then(|s| s.container.clone())
-        .or_else(|| i.report.and_then(|r| r.container.clone()));
+        .or_else(|| i.report.and_then(|r| r.container.clone()))
+        .or_else(|| i.container.clone())
+        .or_else(|| i.reading.facts.as_ref().and_then(|f| f.container.clone()))
+        .map(|c| tv_core::scan::container_name(&c));
     rows.push(row("Container", or_unknown(container)));
     Section {
         title: "Playback",
@@ -191,16 +252,24 @@ fn play_mode(i: &Inputs) -> Section {
 
 fn video(i: &Inputs) -> Section {
     let s = i.stream;
+    let facts = i.reading.facts.as_ref();
     let codec = s
         .and_then(|s| s.video_codec.as_deref())
+        .or_else(|| facts.and_then(|f| f.video_codec.as_deref()))
         .map(video_codec_name);
+    let profile = s
+        .and_then(|s| s.video_profile.clone())
+        .or_else(|| facts.and_then(|f| f.profile.clone()));
+    let level = s
+        .and_then(|s| s.video_level)
+        .or_else(|| facts.and_then(|f| f.level));
     let name = codec.map(|c| {
         let mut out = c;
-        if let Some(p) = s.and_then(|s| s.video_profile.clone()) {
+        if let Some(p) = profile {
             out.push(' ');
             out.push_str(&p);
         }
-        if let Some(l) = s.and_then(|s| s.video_level) {
+        if let Some(l) = level {
             out.push_str(&format!(" level {}", trim_fps(l)));
         }
         out
@@ -209,17 +278,25 @@ fn video(i: &Inputs) -> Section {
     rows.push(row(
         "Source",
         resolution(
-            s.and_then(|s| s.width),
-            s.and_then(|s| s.height),
-            s.and_then(|s| s.frame_rate),
+            s.and_then(|s| s.width).or_else(|| facts.and_then(|f| f.width)),
+            s.and_then(|s| s.height).or_else(|| facts.and_then(|f| f.height)),
+            s.and_then(|s| s.frame_rate)
+                .or_else(|| facts.and_then(|f| f.frame_rate)),
         ),
     ));
+    if let Some(interlace) = i.reading.scan {
+        rows.push(row(
+            "Scan",
+            scan_text(interlace, i.reading.deinterlaced.is_some()),
+        ));
+    }
     if let Some((w, h)) = i.reading.decoded_size {
         rows.push(row("Decoded", format!("{w}x{h}")));
     }
     let rate = s
         .and_then(|s| s.bitrate)
-        .or(i.report.and_then(|r| r.bitrate));
+        .or(i.report.and_then(|r| r.bitrate))
+        .or_else(|| facts.and_then(|f| f.bitrate));
     rows.push(row(
         "Bitrate",
         rate.map(mbps).unwrap_or_else(|| UNKNOWN.into()),
@@ -238,8 +315,20 @@ fn video(i: &Inputs) -> Section {
     if let (Some(d), Some(l)) = (i.reading.dropped_frames, i.reading.late_frames) {
         rows.push(row("Frames", format!("{d} dropped, {l} late")));
     }
+    if let Some(d) = i.reading.deinterlaced {
+        rows.push(row(
+            "Deinterlacer",
+            match d.cost_ms {
+                Some(ms) => format!("{}, {:.1} ms per field", d.method, ms),
+                None => d.method.to_string(),
+            },
+        ));
+    }
     if let Some(f) = i.reading.fps.filter(|f| *f > 0.0) {
-        rows.push(row("Playing at", format!("{} fps", trim_fps(f))));
+        rows.push(row(
+            "Playing at",
+            tv_core::deinterlace::playing_text(f, i.reading.deinterlaced.is_some()),
+        ));
     }
     Section {
         title: "Video",
@@ -438,9 +527,12 @@ fn network(i: &Inputs) -> Section {
             "Signal",
             i.signal
                 .as_ref()
-                .map(crate::live::reading_text)
+                .map(signal_row_text)
                 .unwrap_or_else(|| "not reported by this tuner".into()),
         ));
+        if let Some(t) = i.source_url.and_then(transponder_text) {
+            rows.push(row("Transponder", t));
+        }
         if let Some(ms) = i.zap_ms {
             rows.push(row("Zap time", format!("{ms} ms")));
         }
@@ -596,6 +688,7 @@ mod tests {
             average_bitrate: Some(38_100_000),
             sink_caps: Some("audio/x-raw, format=(string)S16LE, channels=(int)6".into()),
             sink_max_channels: Some(6),
+            ..Default::default()
         }
     }
 
@@ -625,6 +718,7 @@ mod tests {
             live: false,
             outlook: None,
             decoder_note: None,
+            container: None,
         }
     }
 
@@ -897,5 +991,117 @@ mod tests {
         assert_eq!(source_label(Some("file:///media/a.mkv")), "local file");
         assert_eq!(source_label(Some("/media/a.mkv")), "local file");
         assert_eq!(source_label(None), UNKNOWN);
+    }
+
+    const LIVE_URL: &str = "http://10.100.2.228:8875/?src=1&freq=10788&pol=v&ro=0.35&msys=dvbs2&mtype=8psk&plts=on&sr=23000&pids=0,17,18,256";
+
+    fn live_inputs<'a>(reading: &'a PipelineReading) -> Inputs<'a> {
+        let mut i = base(None, reading, None);
+        i.live = true;
+        i.source_url = Some(LIVE_URL);
+        i.colour = None;
+        i.signal = Some(tv_core::media::SignalReading {
+            locked: true,
+            strength: 82,
+            quality: 80,
+        });
+        i
+    }
+
+    fn live_reading() -> PipelineReading {
+        PipelineReading {
+            decoded_size: Some((1920, 1080)),
+            fps: Some(25.16),
+            facts: Some(tv_core::scan::StreamFacts {
+                video_codec: Some("h264".into()),
+                profile: Some("High".into()),
+                level: Some(4.0),
+                width: Some(1920),
+                height: Some(1080),
+                frame_rate: Some(25.0),
+                interlace: Some(tv_core::scan::Interlace::TopFirst),
+                bitrate: Some(7_400_000),
+                ..Default::default()
+            }),
+            scan: Some(tv_core::scan::Interlace::TopFirst),
+            deinterlaced: Some(crate::player::DeinterlaceReading {
+                method: "motion adaptive",
+                cost_ms: Some(1.5),
+            }),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_live_channel_fills_container_codec_source_bitrate_and_the_chip_from_the_stream() {
+        let r = live_reading();
+        let mut i = live_inputs(&r);
+        i.container = Some("mpegts".into());
+        let info = PlaybackInfo::build(&i);
+        assert_eq!(info.value_in("Playback", "Play mode"), Some("Live, satellite"));
+        assert_eq!(info.value_in("Playback", "Container"), Some("MPEG-TS"));
+        assert_eq!(info.value_in("Video", "Codec"), Some("H.264 High level 4"));
+        assert_eq!(info.value_in("Video", "Source"), Some("1920x1080 at 25 fps"));
+        assert_eq!(info.value_in("Video", "Bitrate"), Some("7.4 Mbps"));
+        assert_eq!(
+            info.value_in("Video", "Scan"),
+            Some("Interlaced, top field first, deinterlaced")
+        );
+        assert_eq!(
+            info.value_in("Video", "Playing at"),
+            Some("50.32 fps (deinterlaced from 25i)")
+        );
+        assert_eq!(
+            info.value_in("Network", "Transponder"),
+            Some("10788 MHz V, 23000 ks/s")
+        );
+        for (section, label) in [
+            ("Playback", "Container"),
+            ("Video", "Codec"),
+            ("Video", "Source"),
+            ("Video", "Bitrate"),
+            ("Playback", "Play mode"),
+        ] {
+            assert_ne!(info.value_in(section, label), Some("unknown"), "{label}");
+        }
+    }
+
+    #[test]
+    fn the_signal_row_fits_in_the_value_column() {
+        let r = live_reading();
+        let info = PlaybackInfo::build(&live_inputs(&r));
+        let value = info.value_in("Network", "Signal").unwrap();
+        assert_eq!(value, "82 percent, quality 80, locked");
+        assert!(value.chars().count() <= 32);
+        assert!(!value.contains('%'));
+    }
+
+    #[test]
+    fn an_interlaced_stream_with_deinterlacing_off_says_it_is_not_deinterlaced() {
+        let mut r = live_reading();
+        r.deinterlaced = None;
+        let info = PlaybackInfo::build(&live_inputs(&r));
+        assert_eq!(
+            info.value_in("Video", "Scan"),
+            Some("Interlaced, top field first, not deinterlaced")
+        );
+        assert_eq!(info.value_in("Video", "Playing at"), Some("25.16 fps"));
+        assert_eq!(info.value_in("Video", "Deinterlacer"), None);
+    }
+
+    #[test]
+    fn a_progressive_stream_says_progressive() {
+        let mut r = live_reading();
+        r.deinterlaced = None;
+        r.scan = Some(tv_core::scan::Interlace::None);
+        let info = PlaybackInfo::build(&live_inputs(&r));
+        assert_eq!(info.value_in("Video", "Scan"), Some("Progressive"));
+    }
+
+    #[test]
+    fn the_live_label_follows_the_delivery_system() {
+        assert_eq!(live_label(Some(LIVE_URL)), "Live, satellite");
+        assert_eq!(live_label(Some("http://hd/auto/v5")), "Live");
+        assert_eq!(live_label(None), "Live");
     }
 }

@@ -46,6 +46,49 @@ pub enum ScanCodec {
     Mpeg2,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct StreamFacts {
+    pub container: Option<String>,
+    pub video_codec: Option<String>,
+    pub profile: Option<String>,
+    pub level: Option<f32>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub frame_rate: Option<f32>,
+    pub interlace: Option<Interlace>,
+    pub bitrate: Option<u64>,
+}
+
+impl StreamFacts {
+    pub fn from_scan(scan: &VideoScan) -> StreamFacts {
+        StreamFacts {
+            video_codec: Some(
+                match scan.codec {
+                    ScanCodec::H264 => "h264",
+                    ScanCodec::Mpeg2 => "mpeg2video",
+                }
+                .to_string(),
+            ),
+            profile: scan.profile.clone(),
+            level: scan.level,
+            width: scan.width,
+            height: scan.height,
+            frame_rate: scan.frame_rate,
+            interlace: Some(scan.interlace),
+            ..StreamFacts::default()
+        }
+    }
+}
+
+pub fn container_name(raw: &str) -> String {
+    match raw.to_lowercase().as_str() {
+        "mpegts" | "mpeg-ts" | "video/mpegts" => "MPEG-TS".into(),
+        "matroska" | "mkv" => "Matroska".into(),
+        "mp4" => "MP4".into(),
+        _ => raw.to_string(),
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct VideoScan {
     pub codec: ScanCodec,
