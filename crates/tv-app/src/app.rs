@@ -1959,6 +1959,31 @@ impl App {
         }
     }
 
+    pub fn search_pending(&self) -> bool {
+        matches!(&self.screen, Page::Search(s) if s.is_searching())
+    }
+
+    pub fn search_query(&self) -> String {
+        match &self.screen {
+            Page::Search(s) => s.query_text().to_string(),
+            _ => String::new(),
+        }
+    }
+
+    pub fn search_suggestion(&self) -> Option<String> {
+        match &self.screen {
+            Page::Search(s) => s.suggestion.clone(),
+            _ => None,
+        }
+    }
+
+    pub fn search_spans(&self) -> Vec<Vec<std::ops::Range<usize>>> {
+        match &self.screen {
+            Page::Search(s) => s.spans.clone(),
+            _ => Vec::new(),
+        }
+    }
+
     pub fn settle(&mut self, secs: f32) {
         let mut t = 0.0;
         while t < secs {
