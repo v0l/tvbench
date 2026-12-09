@@ -7,20 +7,29 @@ first_frame=${TVBENCH_FIRST_FRAME:-/run/tvbench/first-frame}
 cage_cmd=${TVBENCH_CAGE_CMD:-/usr/bin/cage -s -- /usr/bin/tvbench}
 direct_cmd=${TVBENCH_DIRECT_CMD:-/usr/bin/tvbench}
 watch_secs=${TVBENCH_DIRECT_WATCH_SECS:-120}
-mode=${TVBENCH_DISPLAY:-cage}
+mode=${TVBENCH_DISPLAY:-direct}
 
 say() { echo "tvbench-start: $*" >&2; }
+
+cage_installed() {
+    local first=${cage_cmd%% *}
+    command -v "$first" > /dev/null 2>&1
+}
 
 fails=0
 [ -r "$counter" ] && fails=$(cat "$counter" 2>/dev/null)
 case $fails in '' | *[!0-9]*) fails=0 ;; esac
 
-if [ "$mode" = direct ] && [ "$fails" -ge "$limit" ]; then
+if [ "$mode" = direct ] && [ "$fails" -ge "$limit" ] && cage_installed; then
     say "direct display failed $fails times without a frame, using cage (delete $counter to try again)"
     mode=cage
 fi
 
-if [ "$mode" != direct ]; then
+if [ "$mode" = cage ]; then
+    cage_installed || {
+        say "TVBENCH_DISPLAY=cage but cage is not installed, install it with apt or remove the variable"
+        exit 1
+    }
     export TVBENCH_DISPLAY=cage
     say "display cage"
     exec $cage_cmd
@@ -30,7 +39,7 @@ mkdir -p "$(dirname "$counter")" 2>/dev/null
 echo $((fails + 1)) > "$counter"
 rm -f "$first_frame"
 export TVBENCH_DISPLAY=direct
-say "display direct, start $((fails + 1)) of $limit before falling back"
+say "display direct, start $((fails + 1))"
 
 $direct_cmd &
 child=$!
@@ -53,7 +62,7 @@ kill "$watcher" 2>/dev/null
 if [ -e "$first_frame" ]; then
     echo 0 > "$counter"
 fi
-if [ "$code" -ne 0 ] && [ ! -e "$first_frame" ]; then
+if [ "$code" -ne 0 ] && [ ! -e "$first_frame" ] && cage_installed; then
     say "direct display exited with $code before a frame, using cage now"
     export TVBENCH_DISPLAY=cage
     exec $cage_cmd

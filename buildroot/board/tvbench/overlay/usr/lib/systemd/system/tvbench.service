@@ -1,5 +1,5 @@
 [Unit]
-Description=tvbench launcher under cage
+Description=tvbench launcher
 After=seatd.service systemd-user-sessions.service data.mount boot.mount
 Wants=seatd.service
 Conflicts=getty@tty1.service

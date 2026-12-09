@@ -68,8 +68,8 @@ tvbench_state() {
 }
 check "tvbench.service active" tvbench_state
 echo "tvbench: $(box 'systemctl show tvbench -p ActiveState -p SubState -p ExecMainStatus -p NRestarts' | tr '\n' ' ')"
-echo "tvbench processes: $(box 'ps -o user=,comm= -C tvbench,cage | tr -s " " | tr "\n" ";"')"
-runs_as_tvbench() { [ "$(box 'ps -o user= -C tvbench,cage | sort -u | tr -d "\n "')" = tvbench ]; }
+echo "tvbench processes: $(box 'ps -o user=,comm= -C tvbench | tr -s " " | tr "\n" ";"')"
+runs_as_tvbench() { [ "$(box 'ps -o user= -C tvbench | sort -u | tr -d "\n "')" = tvbench ]; }
 check "tvbench runs as user tvbench" runs_as_tvbench
 frame_marker() {
     local waited=0

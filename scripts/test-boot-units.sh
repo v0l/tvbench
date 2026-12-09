@@ -184,11 +184,18 @@ run_start() {
 printf '#!/bin/bash\necho direct-ran\nexit 1\n' > "$s/direct-bin"
 chmod +x "$s/direct-bin"
 out=$(run_start)
-echo "$out" | grep -q 'cage-ran' || bad "unset TVBENCH_DISPLAY did not run cage"
-echo "$out" | grep -q 'direct-ran' && bad "unset TVBENCH_DISPLAY ran direct"
-[ -e "$s/direct-failures" ] && bad "cage start touched the failure counter"
+echo "$out" | grep -q 'direct-ran' || bad "unset TVBENCH_DISPLAY did not run direct"
+echo "$out" | grep -q 'display direct' || bad "unset TVBENCH_DISPLAY did not say display direct"
+rm -f "$s/direct-failures"
 out=$(run_start TVBENCH_DISPLAY=cage)
 echo "$out" | grep -q 'cage-ran' || bad "TVBENCH_DISPLAY=cage did not run cage"
+echo "$out" | grep -q 'direct-ran' && bad "TVBENCH_DISPLAY=cage ran direct"
+[ -e "$s/direct-failures" ] && bad "cage start touched the failure counter"
+rm -f "$s/direct-failures"
+out=$(env -i PATH="$PATH" TVBENCH_DIAG_DIR="$s" TVBENCH_FIRST_FRAME="$s/first-frame" TVBENCH_CAGE_CMD=/nonexistent/cage TVBENCH_DIRECT_CMD="$s/direct-bin" TVBENCH_DIRECT_WATCH_SECS=2 bash "$start" 2>&1)
+echo "$out" | grep -q 'direct-ran' || bad "a box without cage did not run direct"
+echo "$out" | grep -q 'using cage' && bad "a box without cage tried to use cage after a failed direct start"
+rm -f "$s/direct-failures"
 out=$(run_start TVBENCH_DISPLAY=direct)
 echo "$out" | grep -q 'direct-ran' || bad "TVBENCH_DISPLAY=direct did not run direct"
 [ "$(cat "$s/direct-failures")" = 1 ] || bad "first direct start did not count"

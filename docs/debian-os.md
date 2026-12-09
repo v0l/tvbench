@@ -72,7 +72,6 @@ Depends, with the versions the Debian trixie and Raspberry Pi indexes gave when 
 
 | Package | Version |
 |---|---|
-| cage | 0.3.1-1~bpo13+1+rpt2 (Raspberry Pi repository) |
 | seatd, libseat1 | 0.9.1-1 |
 | libvulkan1 | 1.4.309.0-1 |
 | mesa-vulkan-drivers | 26.2.8-1~bpo13+0~rpt1 (Raspberry Pi repository) |
@@ -112,7 +111,7 @@ A Pi 5 cannot be emulated, so `scripts/qemu-boot-debian.sh` boots the same root 
 
 `--boot` then proves from outside: ssh as root with the key in `~/.ssh/agents` (or `TVBENCH_SSH_KEY`) and its fingerprint equal to the image's authorized key, host keys present, `ssh.service` active, `tvbench-first-boot.service` ran, `systemctl --failed` lists only units named in `TVBENCH_PI_ONLY_UNITS` (default `rpi-eeprom-update.service`, which needs the Pi EEPROM), `tvbench.service` active and running as user `tvbench`, the first frame marker, and a persistent journal. Run it in the arm64 builder or directly on any Linux host with qemu: it needs no root and no mounts.
 
-Proven in qemu: ssh with the user's key, first boot key generation, the unit and group set, the launcher under cage with software rendering (llvmpipe) to the first frame, journald persistence. Proven only on the Pi: V3D and vc4, HDR and the 10 bit link, HEVC hardware decode, CEC, the Pi kernel and firmware, the root resize on a real card.
+Proven in qemu: ssh with the user's key, first boot key generation, the unit and group set, journald persistence. The launcher now starts without cage and presents through KMS dumb buffers; the qemu boot test has not run on this build, so the first frame marker on virtio-gpu is not verified. Proven only on the Pi: V3D and vc4, HDR and the 10 bit link, HEVC hardware decode, CEC, the Pi kernel and firmware, the root resize on a real card.
 
 ## Known failures
 
@@ -137,9 +136,9 @@ tvbench.service: Control process exited, code=exited, status=216/GROUP
 
 The boot units that need the Pi (`boot-firmware.mount`, the swap file loop and zram swap) are masked on the kernel command line, because the generic kernel has no Pi device tree and no `/dev/mmcblk0p1`.
 
-It asserts: ssh answers and accepts the key (fingerprint equal to the key file), `ssh.service` and `tvbench-first-boot.service` are active, `systemctl --failed` lists only `rpi-eeprom-update.service` (it needs the Pi EEPROM), `tvbench.service` is active, runs as user `tvbench` and writes `/run/tvbench/first-frame` under software rendering, and `/var/log/journal` exists.
+It asserts: ssh answers and accepts the key (fingerprint equal to the key file), `ssh.service` and `tvbench-first-boot.service` are active, `systemctl --failed` lists only `rpi-eeprom-update.service` (it needs the Pi EEPROM), `tvbench.service` is active, runs as user `tvbench` and writes `/run/tvbench/first-frame` through the direct display path (no cage), and `/var/log/journal` exists.
 
-Proven in qemu: units, users and groups, ssh and its host keys, the tvbench start path through seatd and cage on virtio-gpu with llvmpipe. Proven only on a Pi: V3D, HDR and the 10 bit link, HEVC hardware decode, CEC, the Pi kernel and firmware boot, the root resize on a real card, the boot partition mount.
+Proven in qemu: units, users and groups, ssh and its host keys, the tvbench start path through seatd. The qemu boot test has not run without cage. Proven only on a Pi: V3D, HDR and the 10 bit link, HEVC hardware decode, CEC, the Pi kernel and firmware boot, the root resize on a real card, the boot partition mount.
 
 `/etc/tvbench` is not used: configuration lives in `/var/lib/tvbench/config` and `/boot/firmware/tvbench.env`.
 
