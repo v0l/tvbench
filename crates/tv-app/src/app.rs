@@ -48,6 +48,7 @@ enum Page {
     Search(Box<SearchView>),
     Settings(Box<SettingsView>),
     Library(Box<LibraryView>),
+    Live(Box<crate::view_live::LiveView>),
 }
 
 type Finished = (
@@ -474,9 +475,22 @@ impl App {
     }
 
     pub fn open_channels_with(&mut self, entries: Vec<crate::data::LiveEntry>, now: i64) {
-        self.panel = Some(Box::new(crate::view_channels::ChannelsView::with_entries(
-            entries, now,
-        )));
+        self.screen = Page::Live(Box::new(crate::view_live::LiveView::with_entries(entries, now)));
+        self.shell.menu_tab = crate::nav::Destination::Live.index();
+    }
+
+    pub fn live_view(&self) -> Option<&crate::view_live::LiveView> {
+        match &self.screen {
+            Page::Live(v) => Some(v),
+            _ => None,
+        }
+    }
+
+    pub fn live_view_mut(&mut self) -> Option<&mut crate::view_live::LiveView> {
+        match &mut self.screen {
+            Page::Live(v) => Some(v),
+            _ => None,
+        }
     }
 
     pub fn open_tuner_with(
@@ -797,7 +811,20 @@ impl App {
     fn dispatch(&mut self, ev: KeyEvent) {
         let key = match ev {
             KeyEvent::Press(k) => k,
-            KeyEvent::LongSelect => return,
+            KeyEvent::LongSelect => {
+                if self.details.is_empty()
+                    && !self.playback.is_active()
+                    && self.panel.is_none()
+                    && self.setup.is_none()
+                    && self.sources.is_none()
+                    && self.network_view.is_none()
+                    && self.shell.region != Some(crate::nav::Region::Menu)
+                    && let Page::Live(v) = &mut self.screen
+                {
+                    v.toggle_favourite(&self.env);
+                }
+                return;
+            }
         };
         if self.playback.is_active() {
             self.playback_key(key);
@@ -831,6 +858,7 @@ impl App {
                 Page::Search(s) => s.press(key, &mut self.env),
                 Page::Settings(s) => s.press(key, &mut self.env),
                 Page::Library(s) => s.press(key, &mut self.env),
+                Page::Live(s) => s.press(key, &mut self.env),
             }
         };
         self.apply(out);
@@ -880,7 +908,15 @@ impl App {
             }
             Outcome::Sources(cmd) => self.source_command(cmd),
             Outcome::OpenChannels => {
-                self.panel = Some(Box::new(crate::view_channels::ChannelsView::new(&self.env)));
+                self.switch_tab(crate::nav::Destination::Live.index());
+                self.focus_content();
+            }
+            Outcome::PlayLive(id) => {
+                if let Page::Live(v) = &mut self.screen {
+                    v.set_watching(true);
+                }
+                self.controls.reset();
+                self.start_playback(id);
             }
             Outcome::OpenTuner => {
                 self.panel = Some(Box::new(crate::view_tuner::TunerView::new(&self.env)));
@@ -1409,6 +1445,7 @@ impl App {
             Page::Home(h) => h.hide = slot,
             Page::Search(s) => s.hide = slot.map(|s| s.1),
             Page::Settings(_) => {}
+            Page::Live(_) => {}
             Page::Library(s) => {
                 let flat = slot.map(|(r, c)| s.slot_index(r, c));
                 s.hide = flat;
@@ -1442,6 +1479,10 @@ impl App {
                 self.screen = Page::Library(Box::new(v));
             }
             5 => {
+                let v = crate::view_live::LiveView::new(&self.env);
+                self.screen = Page::Live(Box::new(v));
+            }
+            6 => {
                 let mut s = SettingsView::new(&self.env);
                 s.open(reduced);
                 self.screen = Page::Settings(Box::new(s));
@@ -1544,6 +1585,10 @@ impl App {
             Page::Search(s) => s.step(dt, &self.env),
             Page::Settings(s) => s.step(dt, &self.env),
             Page::Library(s) => s.step(dt, &self.env),
+            Page::Live(s) => {
+                s.set_watching(self.playback.is_active());
+                s.step(dt, &self.env)
+            }
         }
         self.apply_pending();
         for d in &mut self.details {
@@ -1766,6 +1811,7 @@ impl App {
                     Page::Search(v) => v.paint(st, &mut p, &self.env),
                     Page::Settings(v) => v.paint(st, &mut p, &self.env),
                     Page::Library(v) => v.paint(st, &mut p, &self.env),
+                    Page::Live(v) => v.paint(st, &mut p, &self.env),
                 }
                 self.paint_menu(st, &mut p);
             }
@@ -1903,6 +1949,7 @@ impl App {
             || self.details.iter().any(|d| d.is_loading())
             || match &self.screen {
                 Page::Library(v) => v.loading,
+                Page::Live(v) => v.loading,
                 Page::Search(s) => s.is_searching(),
                 _ => false,
             }
@@ -1975,6 +2022,7 @@ impl App {
             Page::Home(_) => "home",
             Page::Search(_) => "search",
             Page::Settings(_) => "settings",
+            Page::Live(_) => "live",
             Page::Library(v) => match v.lib {
                 Library::Movies => "movies",
                 Library::Shows => "shows",

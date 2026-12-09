@@ -23,7 +23,7 @@ fn app_in(dir: &Path) -> (App, Arc<MemoryCredentials>) {
     let mut a = App::stress();
     a.book = Book::on_disk(dir.to_path_buf(), creds.clone());
     a.wait_loaded();
-    a.open_tab(5);
+    a.open_tab(tv_app::nav::Destination::Settings.index());
     a.settle(0.3);
     (a, creds)
 }
@@ -141,7 +141,7 @@ fn has_title(titles: &[String], start: &str) -> bool {
 }
 
 fn settings_buttons(a: &mut App, id: &str, col: usize) {
-    a.open_tab(5);
+    a.open_tab(tv_app::nav::Destination::Settings.index());
     a.settle(0.3);
     press_button(a, id, col);
 }
@@ -168,7 +168,7 @@ fn press_button(a: &mut App, id: &str, col: usize) {
 
 fn lifecycle(a: &mut App, dir: &Path, id: &str, title: &str) {
     assert!(has_title(&home_titles(a), title), "{title} after add");
-    a.open_tab(5);
+    a.open_tab(tv_app::nav::Destination::Settings.index());
     a.settle(0.3);
 
     settings_buttons(a, id, 0);

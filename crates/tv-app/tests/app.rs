@@ -175,7 +175,7 @@ fn quality_ladder_steps_down_when_frames_are_late_and_stays_when_pinned() {
 fn a_resize_or_screen_change_holds_the_ladder_and_good_frames_step_back_up() {
     let mut a = app();
     frames(&mut a, 200, 8.0);
-    a.open_tab(5);
+    a.open_tab(tv_app::nav::Destination::Settings.index());
     frames(&mut a, 10, 80.0);
     assert_eq!(a.quality(), glass_bench_render::Quality::High);
     frames(&mut a, 25, 25.0);

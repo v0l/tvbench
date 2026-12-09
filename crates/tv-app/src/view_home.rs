@@ -47,6 +47,7 @@ pub enum Outcome {
     AudioChanged,
     OpenNetwork,
     OpenChannels,
+    PlayLive(MediaId),
     OpenTuner,
     OpenScan,
 }

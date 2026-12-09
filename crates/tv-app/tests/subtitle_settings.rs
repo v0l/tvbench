@@ -135,7 +135,7 @@ fn the_settings_screen_changes_the_live_player_and_is_saved() {
     let mut app = App::stress();
     app.persist_to(&dir);
     app.wait_loaded();
-    app.open_tab(5);
+    app.open_tab(tv_app::nav::Destination::Settings.index());
     app.settle(0.5);
     let providers = app.settings_provider_rows();
     let first_sub = providers + 7;

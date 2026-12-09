@@ -78,7 +78,7 @@ fn the_account_row_and_library_toggles_can_be_clicked_with_the_pointer() {
     let mut a = App::with_data(tv_app::data::Data::new(r));
     a.book = Book::on_disk(dir.clone(), creds);
     a.wait_loaded();
-    a.open_tab(5);
+    a.open_tab(tv_app::nav::Destination::Settings.index());
     a.settle(0.3);
     a.press(Key::Select);
     frames(&mut a, &mut st, 3);
@@ -123,7 +123,7 @@ fn the_remote_restart_row_can_be_clicked_with_the_pointer() {
     let mut a = App::stress();
     a.book = Book::on_disk(dir.clone(), Arc::new(MemoryCredentials::default()));
     a.wait_loaded();
-    a.open_tab(5);
+    a.open_tab(tv_app::nav::Destination::Settings.index());
     a.settle(0.3);
     a.press(Key::Down);
     a.press(Key::Select);
@@ -154,7 +154,7 @@ fn the_radio_and_remote_action_rows_can_be_clicked_with_the_pointer() {
     let mut a = App::stress();
     a.book = Book::on_disk(dir.clone(), Arc::new(MemoryCredentials::default()));
     a.wait_loaded();
-    a.open_tab(5);
+    a.open_tab(tv_app::nav::Destination::Settings.index());
     a.settle(0.3);
     a.press(Key::Down);
     a.press(Key::Select);

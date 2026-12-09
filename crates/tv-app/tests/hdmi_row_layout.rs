@@ -26,7 +26,7 @@ fn check_row(st: &mut Stage, state: &str, label: &str, w: f32, h: f32) {
     tv_app::hdmi_link::set_state_path(Some(path));
     let mut app = App::stress();
     app.wait_loaded();
-    app.open_tab(5);
+    app.open_tab(tv_app::nav::Destination::Settings.index());
     app.settle(0.4);
     app.go_to_settings_row(Pref::Display);
     for _ in 0..24 {

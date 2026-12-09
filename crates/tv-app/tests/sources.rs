@@ -28,7 +28,7 @@ fn app_with_book(dir: &std::path::Path) -> App {
     let mut a = App::stress();
     a.book = Book::on_disk(dir.to_path_buf(), Arc::new(MemoryCredentials::default()));
     a.wait_loaded();
-    a.open_tab(5);
+    a.open_tab(tv_app::nav::Destination::Settings.index());
     a.settle(0.3);
     a
 }

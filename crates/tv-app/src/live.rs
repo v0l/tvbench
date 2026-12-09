@@ -13,6 +13,40 @@ pub fn number_of(e: &LiveEntry, index: usize) -> String {
     e.number.clone().unwrap_or_else(|| (index + 1).to_string())
 }
 
+pub fn epg_channels(entries: &[LiveEntry]) -> Vec<tv_core::epg::EpgChannel> {
+    entries
+        .iter()
+        .enumerate()
+        .map(|(i, e)| {
+            let number = number_of(e, i).parse::<u32>().unwrap_or(i as u32 + 1);
+            let mut c = tv_core::epg::EpgChannel::new(e.item.id.clone(), number, &e.item.title);
+            c.encrypted = is_encrypted(e);
+            c.radio = e.radio;
+            c.favourite = e.item.favourite;
+            c.transponder = e.tuned_to.clone().unwrap_or_default();
+            if !e.guide.is_empty() {
+                c.events = tv_core::epg::sanitise(epg_events(&e.guide));
+                c.guide_loaded = true;
+            }
+            c
+        })
+        .collect()
+}
+
+pub fn epg_events(guide: &[Programme]) -> Vec<tv_core::epg::EpgEvent> {
+    guide
+        .iter()
+        .map(|p| tv_core::epg::EpgEvent {
+            start: p.start_secs,
+            end: p.end_secs,
+            title: p.title.clone(),
+            description: p.description.clone(),
+            genre: p.genre.clone(),
+            rating: p.rating.clone(),
+        })
+        .collect()
+}
+
 pub fn local_hm(secs: i64) -> String {
     use chrono::TimeZone;
     match chrono::Local.timestamp_opt(secs, 0).single() {

@@ -10,16 +10,18 @@ pub enum Destination {
     Movies,
     Shows,
     Library,
+    Live,
     Settings,
 }
 
 impl Destination {
-    pub const ALL: [Destination; 6] = [
+    pub const ALL: [Destination; 7] = [
         Destination::Search,
         Destination::Home,
         Destination::Movies,
         Destination::Shows,
         Destination::Library,
+        Destination::Live,
         Destination::Settings,
     ];
 
@@ -42,6 +44,7 @@ impl Destination {
             Destination::Movies => "movies",
             Destination::Shows => "shows",
             Destination::Library => "library",
+            Destination::Live => "live",
             Destination::Settings => "settings",
         }
     }

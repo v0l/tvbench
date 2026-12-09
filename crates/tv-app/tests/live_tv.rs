@@ -112,6 +112,8 @@ fn app(name: &str) -> App {
                 end: now + 1200,
                 title: "Evening News".into(),
                 text: String::new(),
+                genre: String::new(),
+                rating: String::new(),
             },
             GuideEntry {
                 service_id: 100,
@@ -119,6 +121,8 @@ fn app(name: &str) -> App {
                 end: now + 3000,
                 title: "Weather".into(),
                 text: String::new(),
+                genre: String::new(),
+                rating: String::new(),
             },
         ],
     }
@@ -160,6 +164,18 @@ fn wait_panel_rows(a: &mut App, n: usize) {
     panic!("panel never filled: {:?}", a.panel_rows());
 }
 
+fn wait_live(a: &mut App, n: usize) {
+    for _ in 0..400 {
+        a.step(1.0 / 60.0);
+        if a.live_view().is_some_and(|v| !v.loading && v.model.count() >= n) {
+            a.settle(0.3);
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!("the live screen never filled");
+}
+
 fn page(a: &mut App, key: KeyName) {
     for down in [true, false] {
         a.input(Event::Key {
@@ -178,26 +194,27 @@ fn started_urls(a: &App) -> Vec<String> {
 #[test]
 fn journey_open_live_tv_pick_a_channel_zap_and_go_back() {
     let mut a = app("journey");
-    a.open_tab(5);
-    a.settle(0.3);
-    a.go_to_settings_row(Pref::LiveTv);
-    a.press(Key::Select);
-    assert!(a.panel_open());
-    wait_panel_rows(&mut a, 3);
-    let rows = a.panel_rows();
-    assert!(rows[0].title.contains("BBC One NI HD"));
-    assert!(rows[0].detail.contains("Now Evening News"), "{:?}", rows[0]);
-    assert!(rows[0].detail.contains("Weather"), "{:?}", rows[0]);
-    assert!(rows[1].dim && rows[1].detail.contains("Encrypted"));
+    a.open_tab(tv_app::nav::Destination::Live.index());
+    wait_live(&mut a, 3);
+    assert_eq!(a.screen_name(), "live");
+    {
+        let v = a.live_view().unwrap();
+        assert!(!v.chips_focus);
+        assert_eq!(v.model.focused_channel().unwrap().name, "BBC One NI HD");
+        assert_eq!(v.model.focused_event().unwrap().title, "Evening News");
+    }
+    a.press(Key::Right);
+    assert_eq!(a.live_view().unwrap().model.focused_event().unwrap().title, "Weather");
+    a.press(Key::Left);
 
     a.press(Key::Down);
     a.press(Key::Select);
-    assert!(a.panel_open(), "an encrypted channel must not play");
+    assert!(a.live_view().is_some(), "an encrypted channel must not play");
+    assert!(a.toast_text().unwrap_or("").contains("Encrypted"));
     assert!(started_urls(&a).is_empty());
 
     a.press(Key::Up);
     a.press(Key::Select);
-    assert!(!a.panel_open());
     a.start_playback_for_scene_wait();
     assert_eq!(started_urls(&a).len(), 1, "{:?}", started_urls(&a));
     assert!(started_urls(&a)[0].contains("pids=100"));
@@ -239,7 +256,7 @@ fn journey_open_live_tv_pick_a_channel_zap_and_go_back() {
 #[test]
 fn the_tuner_screen_lists_each_frontend_with_in_use_and_readings() {
     let mut a = app("tuner");
-    a.open_tab(5);
+    a.open_tab(tv_app::nav::Destination::Settings.index());
     a.settle(0.3);
     a.go_to_settings_row(Pref::TunerStatus);
     a.press(Key::Select);

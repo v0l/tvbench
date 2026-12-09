@@ -11,7 +11,9 @@ use crate::stage::{Stage, poster_seed};
 
 pub const INK: Color = Color::new(0.043, 0.063, 0.086, 1.0);
 pub const PAPER: Color = Color::new(0.953, 0.933, 0.902, 1.0);
-pub const TABS: [&str; 6] = ["Search", "Home", "Movies", "Shows", "Library", "Settings"];
+pub const TABS: [&str; 7] = [
+    "Search", "Home", "Movies", "Shows", "Library", "Live", "Settings",
+];
 
 thread_local! {
     static HIGH_CONTRAST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };

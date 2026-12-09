@@ -88,7 +88,7 @@ fn finish_first_run_setup(dir: &Path) -> App {
 }
 
 fn add_detected_dlna(a: &mut App) {
-    a.open_tab(5);
+    a.open_tab(tv_app::nav::Destination::Settings.index());
     a.settle(0.3);
     let add_row = a.settings_provider_rows() - 1;
     focus_row(a, add_row);

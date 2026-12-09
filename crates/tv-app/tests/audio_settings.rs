@@ -84,7 +84,7 @@ fn app_with(dir: &std::path::Path, fake: Arc<FakeOutputs>) -> App {
     a.env.audio = AudioControl::new(fake);
     a.playback = tv_app::playback::Playback::with_fake();
     a.persist_to(dir);
-    a.open_tab(5);
+    a.open_tab(tv_app::nav::Destination::Settings.index());
     a.settle(0.4);
     a
 }

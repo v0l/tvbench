@@ -201,7 +201,7 @@ fn the_settings_benchmark_row_shows_the_last_run() {
     use tv_app::view_settings::Pref;
     let mut app = App::new();
     app.wait_loaded();
-    app.open_tab(5);
+    app.open_tab(tv_app::nav::Destination::Settings.index());
     app.settle(0.5);
     assert!(app.settings_row_of(Pref::Benchmark).is_some());
 }

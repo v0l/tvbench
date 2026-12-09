@@ -326,6 +326,29 @@ impl EpgModel {
         self.normalise();
     }
 
+    pub fn invalidate_guides(&mut self) {
+        for c in &mut self.channels {
+            c.guide_loaded = false;
+        }
+    }
+
+    pub fn rows_missing_guide(&self, from: usize, to: usize, max: usize) -> Vec<MediaId> {
+        let to = to.min(self.visible.len());
+        (from.min(to)..to)
+            .map(|r| &self.channels[self.visible[r]])
+            .filter(|c| !c.guide_loaded)
+            .take(max)
+            .map(|c| c.id.clone())
+            .collect()
+    }
+
+    pub fn row_ids(&self, from: usize, to: usize) -> Vec<MediaId> {
+        let to = to.min(self.visible.len());
+        (from.min(to)..to)
+            .map(|r| self.channels[self.visible[r]].id.clone())
+            .collect()
+    }
+
     pub fn blocks(&self, row: usize) -> Vec<Block> {
         let Some(c) = self.channel(row) else {
             return Vec::new();
@@ -556,6 +579,11 @@ impl EpgModel {
                 self.window_start != before
             }
         }
+    }
+
+    pub fn with_window_start(&mut self, start: i64) {
+        self.window_start = self.clamp_window_start(floor_step(start));
+        self.normalise();
     }
 
     pub fn scroll_to_now(&mut self) {

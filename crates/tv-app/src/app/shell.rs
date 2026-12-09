@@ -37,6 +37,7 @@ impl App {
             Page::Home(_) => Destination::Home,
             Page::Search(_) => Destination::Search,
             Page::Settings(_) => Destination::Settings,
+            Page::Live(_) => Destination::Live,
             Page::Library(v) => match v.lib {
                 Library::Movies => Destination::Movies,
                 Library::Shows => Destination::Shows,
@@ -103,6 +104,7 @@ impl App {
             Page::Search(v) => v.as_mut(),
             Page::Settings(v) => v.as_mut(),
             Page::Library(v) => v.as_mut(),
+            Page::Live(v) => v.as_mut(),
         }
     }
 
@@ -224,6 +226,7 @@ impl App {
         };
         match &mut self.screen {
             Page::Home(_) => {}
+            Page::Live(_) => {}
             Page::Library(_) => self.shell.pending = Some(m),
             Page::Search(v) => {
                 v.grid.set_focus(m.row, m.col);

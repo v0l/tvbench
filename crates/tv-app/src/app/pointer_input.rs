@@ -215,6 +215,7 @@ impl App {
             Page::Search(v) => v.grid.focus(),
             Page::Settings(v) => v.grid.focus(),
             Page::Library(v) => v.grid.focus(),
+            Page::Live(v) => v.grid.focus(),
         };
         Some((f.row, f.col))
     }
@@ -243,6 +244,7 @@ impl App {
                 Page::Search(v) => v.as_mut(),
                 Page::Settings(v) => v.as_mut(),
                 Page::Library(v) => v.as_mut(),
+                Page::Live(v) => v.as_mut(),
             }
         };
         (view, env)
@@ -257,6 +259,7 @@ impl App {
             Page::Search(v) => v.as_ref(),
             Page::Settings(v) => v.as_ref(),
             Page::Library(v) => v.as_ref(),
+            Page::Live(v) => v.as_ref(),
         }
     }
 
