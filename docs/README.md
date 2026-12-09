@@ -14,6 +14,7 @@ Each file answers one question and describes what is true now. History is in git
 | [hdr.md](hdr.md) | see how HDR10 and HLG are read and tone mapped, and what is not verified |
 | [dolby-vision.md](dolby-vision.md) | see which Dolby Vision profiles play through which path, and what real Dolby Vision output would need |
 | [providers.md](providers.md) | add a media source, in Rust or as a separate process |
+| [metadata.md](metadata.md) | see how TMDB and TheTVDB fill in sources with no metadata, what is sent, and how a match is chosen |
 | [live-tv.md](live-tv.md) | see the Live screen, its keys, the EPG model and how the guide is read without stealing the tuner |
 | [apps.md](apps.md) | add an entry to the apps row |
 | [image.md](image.md) | build, flash and check the Pi 5 image |

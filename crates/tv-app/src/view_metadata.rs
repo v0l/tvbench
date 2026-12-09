@@ -175,12 +175,15 @@ impl MetadataView {
                 act: Some(Act::Source(id.clone())),
             });
         }
-        for (svc, label) in [(TMDB, "TMDB key"), (TVDB, "TheTVDB key")] {
+        for (svc, label, notice) in [
+            (TMDB, "TMDB key", TMDB_NOTICE),
+            (TVDB, "TheTVDB key", TVDB_NOTICE),
+        ] {
             let key = self.secret(svc);
             out.push(Row {
                 row: PanelRow {
                     title: label.into(),
-                    detail: "Your own key. It stays on this box and is never exported".into(),
+                    detail: notice.into(),
                     value: key.as_deref().map(mask).unwrap_or_else(|| "Not set".into()),
                     ..PanelRow::default()
                 },
@@ -245,24 +248,6 @@ impl MetadataView {
                 ..PanelRow::default()
             },
             act: Some(Act::ClearCache),
-        });
-        out.push(Row {
-            row: PanelRow {
-                title: "TMDB".into(),
-                detail: TMDB_NOTICE.into(),
-                dim: true,
-                ..PanelRow::default()
-            },
-            act: None,
-        });
-        out.push(Row {
-            row: PanelRow {
-                title: "TheTVDB".into(),
-                detail: TVDB_NOTICE.into(),
-                dim: true,
-                ..PanelRow::default()
-            },
-            act: None,
         });
         out.push(Row {
             row: PanelRow {

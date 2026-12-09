@@ -979,6 +979,18 @@ fn write_still(st: &mut Stage, app: &mut App, w: f32, h: f32, name: &str) {
 }
 
 #[test]
+fn metadata_screens_write_stills() {
+    let mut st = stage();
+    for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0), (3840.0, 2160.0), (390.0, 844.0)] {
+        let mut app = metadata();
+        app.press(Key::Down);
+        write_still(&mut st, &mut app, w, h, "metadata");
+        let mut app = fixmatch();
+        write_still(&mut st, &mut app, w, h, "fixmatch");
+    }
+}
+
+#[test]
 fn focused_and_hovered_cards_write_stills() {
     let mut st = stage();
     for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
