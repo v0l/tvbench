@@ -139,7 +139,7 @@ impl Ctx<'_> {
             self.w,
             self.h,
             self.rows_from,
-            state == "rest",
+            state == "rest" || state.starts_with("hover") || state.starts_with("press"),
         );
         self.failures.extend(found);
         self.tally.samples += 1;
