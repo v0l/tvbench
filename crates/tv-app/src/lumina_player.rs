@@ -650,6 +650,21 @@ impl Player for LuminaPlayer {
         }
     }
 
+    fn set_audio_target(&mut self, target: &tv_core::audio::settings::SinkTarget, channels: u32) {
+        #[cfg(target_os = "linux")]
+        {
+            let mut choice = crate::audio_sink::choice_for(target, self.audio_delay_ms);
+            if std::env::var("TVBENCH_FAKE_AUDIO").is_ok() {
+                choice.factory = "fakesink".to_string();
+                choice.device = None;
+            }
+            crate::audio_sink::install(choice);
+            lumina_video_core::linux_video::set_audio_sink_channel_limit(Some(channels));
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = (target, channels);
+    }
+
     fn set_audio_output(&mut self, device: Option<&str>, channels: u32) {
         #[cfg(target_os = "linux")]
         {

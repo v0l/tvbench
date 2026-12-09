@@ -6,6 +6,81 @@ use gstreamer::prelude::*;
 use gstreamer::subclass::prelude::*;
 
 pub const FACTORY: &str = "tvbenchaudiosink";
+pub const SYSTEM_FACTORY: &str = "system";
+
+static LAST_ERROR: Mutex<Option<String>> = Mutex::new(None);
+
+pub fn last_error() -> Option<String> {
+    LAST_ERROR.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+pub fn live_factory() -> Option<String> {
+    let live = LIVE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .and_then(|w| w.upgrade())?;
+    live.factory().map(|f| f.name().to_string())
+}
+
+pub fn choice_for(target: &tv_core::audio::settings::SinkTarget, delay_ms: i32) -> SinkChoice {
+    use tv_core::audio::settings::SinkTarget;
+    match target {
+        SinkTarget::SystemDefault => SinkChoice {
+            factory: SYSTEM_FACTORY.into(),
+            device: None,
+            delay_ms,
+        },
+        SinkTarget::Named(n) => SinkChoice {
+            factory: SYSTEM_FACTORY.into(),
+            device: Some(n.clone()),
+            delay_ms,
+        },
+        SinkTarget::Alsa(d) => SinkChoice {
+            factory: "alsasink".into(),
+            device: Some(d.clone()),
+            delay_ms,
+        },
+        SinkTarget::Unset => SinkChoice {
+            factory: "alsasink".into(),
+            device: None,
+            delay_ms,
+        },
+    }
+}
+
+pub fn play_tone(choice: &SinkChoice) -> Result<(), String> {
+    gst::init().map_err(|e| e.to_string())?;
+    let (inner, live) = imp::make_inner_pub(choice);
+    if let Some(err) = last_error() {
+        return Err(err);
+    }
+    if live.factory().is_some_and(|f| f.name() == "fakesink") && !is_fake() {
+        return Err("no audio sink is available".to_string());
+    }
+    let pipeline = gst::Pipeline::new();
+    let src = gst::ElementFactory::make("audiotestsrc")
+        .property("num-buffers", 50i32)
+        .property("samplesperbuffer", 960i32)
+        .property("freq", 440.0f64)
+        .property("volume", 0.3f64)
+        .build()
+        .map_err(|e| e.to_string())?;
+    pipeline.add_many([&src, &inner]).map_err(|e| e.to_string())?;
+    src.link(&inner).map_err(|e| e.to_string())?;
+    let bus = pipeline.bus().ok_or("no bus")?;
+    pipeline.set_state(gst::State::Playing).map_err(|e| e.to_string())?;
+    let msg = bus.timed_pop_filtered(
+        gst::ClockTime::from_seconds(5),
+        &[gst::MessageType::Eos, gst::MessageType::Error],
+    );
+    let _ = pipeline.set_state(gst::State::Null);
+    match msg.as_ref().map(|m| m.view()) {
+        Some(gst::MessageView::Error(e)) => Err(e.error().to_string()),
+        Some(gst::MessageView::Eos(_)) => Ok(()),
+        _ => Err("the tone did not finish".to_string()),
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct SinkChoice {
@@ -164,34 +239,76 @@ mod imp {
         Ok(bin)
     }
 
-    fn make_inner(c: &SinkChoice) -> (gst::Element, gst::Element) {
-        let mut names = vec![c.factory.as_str()];
+    pub fn candidates(c: &SinkChoice) -> Vec<&str> {
+        let mut names = if c.factory == SYSTEM_FACTORY {
+            vec!["pipewiresink", "pulsesink", "autoaudiosink"]
+        } else {
+            vec![c.factory.as_str()]
+        };
         if c.factory == "alsasink" && c.device.is_none() {
             names.push("autoaudiosink");
         }
         names.push("fakesink");
-        for name in names {
+        names
+    }
+
+    pub fn open_error(el: &gst::Element) -> Option<String> {
+        let bus = gst::Bus::new();
+        el.set_bus(Some(&bus));
+        let ok = el.set_state(gst::State::Ready).is_ok();
+        let _ = el.set_state(gst::State::Null);
+        let text = bus
+            .pop_filtered(&[gst::MessageType::Error])
+            .map(|m| match m.view() {
+                gst::MessageView::Error(e) => {
+                    let detail = e.debug().map(|d| format!(" ({d})")).unwrap_or_default();
+                    format!("{}{}", e.error(), detail)
+                }
+                _ => String::new(),
+            });
+        el.set_bus(None::<&gst::Bus>);
+        match (ok, text) {
+            (true, None) => None,
+            (_, Some(t)) => Some(t),
+            (false, None) => Some("the sink would not open".to_string()),
+        }
+    }
+
+    pub fn make_inner_pub(c: &SinkChoice) -> (gst::Element, gst::Element) {
+        make_inner(c)
+    }
+
+    fn make_inner(c: &SinkChoice) -> (gst::Element, gst::Element) {
+        *LAST_ERROR.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        for name in candidates(c) {
             if let Ok(el) = gst::ElementFactory::make(name).build() {
-                if let Some(dev) = &c.device
-                    && el.find_property("device").is_some()
-                {
-                    let dev = if name == "alsasink" {
-                        playable_device(dev)
-                    } else {
-                        dev.clone()
-                    };
-                    el.set_property("device", dev);
+                if let Some(dev) = &c.device {
+                    if el.find_property("device").is_some() {
+                        let dev = if name == "alsasink" {
+                            playable_device(dev)
+                        } else {
+                            dev.clone()
+                        };
+                        el.set_property("device", dev);
+                    } else if el.find_property("target-object").is_some() {
+                        el.set_property("target-object", dev.as_str());
+                    }
                 }
                 if el.find_property("ts-offset").is_some() {
                     el.set_property("ts-offset", offset_ns(c.delay_ms));
                 }
-                if name != "fakesink" && !opens(&el) {
+                if name != "fakesink"
+                    && let Some(err) = open_error(&el)
+                {
+                    *LAST_ERROR.lock().unwrap_or_else(|e| e.into_inner()) =
+                        Some(format!("{name}: {err}"));
                     continue;
                 }
                 if name == "fakesink" {
                     el.set_property("sync", true);
                     return (el.clone(), el);
                 }
+                *LAST_ERROR.lock().unwrap_or_else(|e| e.into_inner()) = None;
                 if let Ok(bin) = convert_chain(&el, None) {
                     return (bin.upcast(), el);
                 }
@@ -200,12 +317,6 @@ mod imp {
         }
         let el = gst::ElementFactory::make("fakesink").build().unwrap();
         (el.clone(), el)
-    }
-
-    fn opens(el: &gst::Element) -> bool {
-        let ok = el.set_state(gst::State::Ready).is_ok();
-        let _ = el.set_state(gst::State::Null);
-        ok
     }
 
     impl ObjectImpl for TvSink {

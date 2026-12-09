@@ -164,15 +164,17 @@ fn the_wheel_scrolls_the_page_vertically() {
 
 #[test]
 fn the_wheel_scrolls_the_settings_list_and_the_last_row_becomes_clickable() {
+    use tv_app::audio_control::Row;
     use tv_app::view_settings::Pref;
-    let (w, h) = (1366.0, 768.0);
+    let (w, h) = (1366.0, 600.0);
     let mut a = app();
     a.open_tab(tv_app::nav::Destination::Settings.index());
+    a.go_to_settings_row(Pref::Audio(Row::Output));
     a.settle(0.5);
     let mut st = painted(&mut a, w, h);
-    let last = a.settings_row_of(Pref::KeyHints).unwrap();
+    let last = a.settings_row_of(Pref::Audio(Row::Passthrough)).unwrap();
     assert!(
-        a.slot_center(last, 0).is_none() || a.slot_center(last, 0).unwrap().y > h,
+        a.slot_center(last, 0).is_none() || a.slot_center(last, 0).unwrap().y > h - 120.0,
         "the row should start below the window"
     );
     let anchor = a.slot_center(1, 0).or(a.slot_center(0, 0)).unwrap();

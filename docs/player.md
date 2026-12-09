@@ -23,7 +23,7 @@ Frame pacing depends on the decoder feeding its position to the audio clock (`cu
 | Chapters | GStreamer TOC |
 | HLS and DASH variants | master playlist parsed, selection pins min and max bitrate |
 | Aspect | `place_video` |
-| Audio sink | `linux_video::set_audio_sink`, default `alsasink` |
+| Audio sink | `linux_video::set_audio_sink`, the `tvbenchaudiosink` bin: system default through `pipewiresink`, `pulsesink` or `autoaudiosink` when a sound server runs, `alsasink` direct on the kiosk image, see [audio.md](audio.md) |
 | Jellyfin quality | provider side, through transcode profiles |
 
 Track, subtitle, variant and speed methods default to an error on backends that do not implement them, so other platforms still compile and play. The Linux GStreamer path is the one tvbench ships. macOS (VideoToolbox), Windows (Media Foundation) and Android (ExoPlayer) backends exist in lumina and are not exercised here.

@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use glass_bench_render::{Painter, Quality, TextAlign, TextStyle};
 use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::{Color, Rect};
@@ -5,6 +7,7 @@ use tv_core::motion::{Tween, curve, time};
 
 use crate::app::Env;
 use crate::pointer::{Hits, Pointable};
+use crate::settings_registry::{self as registry, CategoryId, Context};
 use crate::stage::Stage;
 use crate::ui::{self, FocusAnim, INK, paper};
 use crate::view_home::{Outcome, SourceCmd};
@@ -35,9 +38,17 @@ pub const SOURCE_BUTTONS: usize = 5;
 
 pub type SourceStateResult = (SourceState, Option<ProviderError>);
 
-const SCROLL_TOP_CLEARANCE: f32 = 150.0;
-const SCROLL_BOTTOM_CLEARANCE: f32 = 110.0;
-const SECTION_HEAD: f32 = 70.0;
+pub const COLUMN_BASE: usize = 10_000;
+const CONTENT_TOP: f32 = 250.0;
+const HELP_H: f32 = 76.0;
+const HELP_GAP: f32 = 36.0;
+const CAT_TOP: f32 = 170.0;
+const CAT_PITCH: f32 = 84.0;
+const CAT_H: f32 = 76.0;
+const SOURCE_PITCH: f32 = 210.0;
+const SOURCE_H: f32 = 190.0;
+const ROW_PITCH: f32 = 98.0;
+const ROW_H: f32 = 86.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pref {
@@ -69,6 +80,48 @@ pub enum Pref {
     HdrOutput,
     Deinterlace,
     DeinterlaceQuality,
+}
+
+impl Pref {
+    pub fn all() -> Vec<Pref> {
+        let mut v = vec![
+            Pref::Quality,
+            Pref::RenderScale,
+            Pref::ReducedMotion,
+            Pref::HighContrast,
+            Pref::Screensaver,
+            Pref::Overscan,
+            Pref::KeyHints,
+            Pref::Remote,
+            Pref::Updates,
+            Pref::Network,
+            Pref::LiveTv,
+            Pref::TunerStatus,
+            Pref::TunerScan,
+            Pref::OsCheck,
+            Pref::OsInstall,
+            Pref::OsRestart,
+            Pref::OsSecurity,
+            Pref::OsResult,
+            Pref::System,
+            Pref::Benchmark,
+            Pref::CecWake,
+            Pref::CecActive,
+            Pref::Display,
+            Pref::HdrOutput,
+            Pref::Deinterlace,
+            Pref::DeinterlaceQuality,
+        ];
+        v.extend(crate::subtitle_prefs::ROWS.iter().map(|r| Pref::Subtitle(*r)));
+        v.extend(crate::audio_control::ROWS.iter().map(|r| Pref::Audio(*r)));
+        v
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Level {
+    Column,
+    Rows,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -176,7 +229,7 @@ pub fn next_quality(q: Option<Quality>) -> Option<Quality> {
 
 impl crate::nav::Screen for SettingsView {
     fn grid(&self) -> &FocusGrid {
-        &self.grid
+        self.active_grid()
     }
 
     fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
@@ -185,9 +238,11 @@ impl crate::nav::Screen for SettingsView {
 
     fn show_focus(&mut self, on: bool) {
         if on {
-            self.anim.sync(&self.grid, false);
+            let g = self.active_grid().clone();
+            self.anim.sync(&g, false);
         } else {
-            self.anim.blur(&self.grid);
+            let g = self.active_grid().clone();
+            self.anim.blur(&g);
         }
     }
 }
@@ -197,21 +252,51 @@ impl Pointable for SettingsView {
         &self.hits
     }
 
-    fn focus_at(&mut self, row: usize, col: usize, _env: &mut Env) -> bool {
-        if !self.grid.focus_at(row, col) {
+    fn focus_at(&mut self, row: usize, col: usize, env: &mut Env) -> bool {
+        if row >= COLUMN_BASE {
+            let i = row - COLUMN_BASE;
+            if i >= self.cats_list.len() {
+                return false;
+            }
+            let changed = self.level != Level::Column || self.cat != i;
+            self.select_category(i, env);
+            self.level = Level::Column;
+            self.cats.set_focus(i, 0);
+            self.anim.moved_to(self.cats.focus());
+            let g = self.cats.clone();
+            self.anim.sync(&g, false);
+            return changed;
+        }
+        let before = (self.level, self.grid.focus());
+        if !self.grid.focus_at(row, col) && self.grid.focus().row != row {
             return false;
         }
+        self.level = Level::Rows;
+        self.remember();
         self.anim.moved_to(self.grid.focus());
-        self.anim.sync(&self.grid, false);
-        true
+        let g = self.grid.clone();
+        self.anim.sync(&g, false);
+        before != (self.level, self.grid.focus())
     }
 
     fn nav(&mut self, n: tv_core::focus::Nav, _env: &mut Env) -> bool {
-        let before = self.grid.focus();
-        let moved = self.grid.navigate(n);
-        if moved && self.grid.focus() != before {
-            self.anim.moved_to(self.grid.focus());
-            self.anim.sync(&self.grid, false);
+        let level = self.level;
+        let before = self.active_grid().focus();
+        let moved = match level {
+            Level::Column => self.cats.navigate(n),
+            Level::Rows => self.grid.navigate(n),
+        };
+        if moved && self.active_grid().focus() != before {
+            if level == Level::Column {
+                self.cat = self.cats.focus().row;
+                self.rebuild();
+            } else {
+                self.remember();
+            }
+            let f = self.active_grid().focus();
+            self.anim.moved_to(f);
+            let g = self.active_grid().clone();
+            self.anim.sync(&g, false);
             self.reveal_focus = true;
         }
         moved
@@ -237,29 +322,35 @@ impl Pointable for SettingsView {
         if self.max_scroll <= 0.0 {
             return None;
         }
-        let view = env.layout.h - 150.0;
+        let view = env.layout.h - CONTENT_TOP - HELP_H - HELP_GAP;
         let total = self.max_scroll + view;
         Some(crate::pointer::Indicator {
             start: (self.scroll / total).clamp(0.0, 1.0),
             size: (view / total).clamp(0.05, 1.0),
-            track: Rect::new(env.layout.right() + 56.0, 170.0, 6.0, view - 40.0),
+            track: Rect::new(env.layout.right() + 56.0, CONTENT_TOP, 6.0, view - 40.0),
         })
     }
 }
 
 pub struct SettingsView {
     pub grid: FocusGrid,
+    cats: FocusGrid,
     pub anim: FocusAnim,
     appear: Tween,
     scroll: f32,
     scroll_to: f32,
     max_scroll: f32,
     reveal_focus: bool,
-    pub pref_rows: Vec<Pref>,
+    ctx: Context,
+    cats_list: Vec<CategoryId>,
+    cat: usize,
+    level: Level,
+    memo: HashMap<CategoryId, (usize, usize)>,
+    rows: Vec<Pref>,
     pub provider_ids: Vec<String>,
-    states: std::collections::HashMap<String, SourceState>,
+    states: HashMap<String, SourceState>,
     state_jobs: Vec<(String, crate::jobs::Job<SourceStateResult>)>,
-    reasons: std::collections::HashMap<String, Option<ProviderError>>,
+    reasons: HashMap<String, Option<ProviderError>>,
     confirm_remove: Option<String>,
     pub system: crate::diag::SystemInfo,
     pub hdmi: Option<crate::hdmi_link::HdmiLink>,
@@ -277,7 +368,7 @@ impl SettingsView {
             .iter()
             .map(|e| e.id.clone())
             .collect();
-        let mut states = std::collections::HashMap::new();
+        let mut states = HashMap::new();
         let mut state_jobs = Vec::new();
         for e in env.data.registry.configured() {
             if e.enabled {
@@ -287,112 +378,137 @@ impl SettingsView {
                 states.insert(e.id.clone(), SourceState::Disabled);
             }
         }
-        let mut pref_rows = vec![
-            Pref::Quality,
-            Pref::RenderScale,
-            Pref::ReducedMotion,
-            Pref::HighContrast,
-            Pref::Screensaver,
-            Pref::Overscan,
-            Pref::KeyHints,
-        ];
-        if env.remote.is_some() {
-            pref_rows.insert(0, Pref::Remote);
-        }
-        let pref_rows = pref_rows
-            .into_iter()
-            .chain(
-                crate::subtitle_prefs::ROWS
-                    .iter()
-                    .map(|r| Pref::Subtitle(*r)),
-            )
-            .chain(crate::audio_control::ROWS.iter().map(|r| Pref::Audio(*r)))
-            .collect::<Vec<_>>();
-        let mut pref_rows = pref_rows;
-        pref_rows.push(Pref::CecWake);
-        pref_rows.push(Pref::CecActive);
-        pref_rows.push(Pref::Updates);
-        pref_rows.push(Pref::Network);
-        if env.data.registry.entries().iter().any(|e| e.kind == "tuner") {
-            pref_rows.push(Pref::LiveTv);
-            pref_rows.push(Pref::TunerStatus);
-            pref_rows.push(Pref::TunerScan);
-        }
-        if env.os_updates.available() {
-            pref_rows.push(Pref::OsCheck);
-            pref_rows.push(Pref::OsInstall);
-            if env.os_updates.reboot_required() {
-                pref_rows.push(Pref::OsRestart);
-            }
-            pref_rows.push(Pref::OsSecurity);
-            pref_rows.push(Pref::OsResult);
-        }
-        pref_rows.push(Pref::System);
-        pref_rows.push(Pref::Benchmark);
-        pref_rows.push(Pref::HdrOutput);
-        pref_rows.push(Pref::Deinterlace);
-        pref_rows.push(Pref::DeinterlaceQuality);
-        if crate::hdmi_link::HdmiLink::load().is_some() {
-            pref_rows.push(Pref::Display);
-        }
-        let mut specs = Vec::new();
-        for _ in 0..provider_ids.len() {
-            specs.push(RowSpec::strip(SOURCE_BUTTONS));
-        }
-        specs.push(RowSpec::strip(1));
-        for _ in &pref_rows {
-            specs.push(RowSpec::strip(1));
-        }
-        let mut grid = FocusGrid::new(specs);
-        grid.set_focus(0, 0);
+        let hdmi = crate::hdmi_link::HdmiLink::load();
+        let ctx = Context {
+            remote: env.remote.is_some(),
+            tuner: env.data.registry.entries().iter().any(|e| e.kind == "tuner"),
+            os_updates: env.os_updates.available(),
+            reboot_required: env.os_updates.reboot_required(),
+            display_link: hdmi.is_some(),
+        };
+        let cats_list = registry::visible_categories(&ctx);
+        let cats = FocusGrid::new(cats_list.iter().map(|_| RowSpec::strip(1)).collect());
         let mut anim = FocusAnim::new();
-        anim.sync(&grid, true);
-        SettingsView {
-            grid,
+        anim.sync(&cats, true);
+        let mut v = SettingsView {
+            grid: FocusGrid::new(vec![RowSpec::strip(1)]),
+            cats,
             anim,
             appear: Tween::new(0.0),
             scroll: 0.0,
             scroll_to: 0.0,
             max_scroll: 0.0,
             reveal_focus: false,
-            pref_rows,
+            ctx,
+            cats_list,
+            cat: 0,
+            level: Level::Column,
+            memo: HashMap::new(),
+            rows: Vec::new(),
             provider_ids,
             states,
             state_jobs,
-            reasons: std::collections::HashMap::new(),
+            reasons: HashMap::new(),
             confirm_remove: None,
             system: crate::diag::SystemInfo::load(),
-            hdmi: crate::hdmi_link::HdmiLink::load(),
+            hdmi,
             bench: crate::bench::last::LastRun::load(),
             t: 0.0,
             hits: Hits::default(),
+        };
+        v.rebuild();
+        v
+    }
+
+    pub fn active_grid(&self) -> &FocusGrid {
+        match self.level {
+            Level::Column => &self.cats,
+            Level::Rows => &self.grid,
         }
     }
 
+    pub fn category_focus(&self) -> tv_core::focus::Focus {
+        self.cats.focus()
+    }
+
+    pub fn level(&self) -> Level {
+        self.level
+    }
+
+    pub fn category(&self) -> CategoryId {
+        self.cats_list[self.cat]
+    }
+
+    pub fn categories(&self) -> &[CategoryId] {
+        &self.cats_list
+    }
+
     pub fn shows_restart(&self) -> bool {
-        self.pref_rows.contains(&Pref::OsRestart)
+        self.ctx.os_updates && self.ctx.reboot_required
+    }
+
+    pub fn visible_prefs(&self) -> Vec<Pref> {
+        self.cats_list
+            .iter()
+            .flat_map(|c| registry::visible_rows(*c, &self.ctx))
+            .collect()
     }
 
     pub fn row_of(&self, pref: Pref) -> Option<usize> {
-        self.pref_rows
+        let cat = registry::category_of(pref)?;
+        registry::visible_rows(cat, &self.ctx)
             .iter()
             .position(|p| *p == pref)
-            .map(|i| i + self.provider_ids.len() + 1)
     }
 
-    pub fn focus_cell(&mut self, row: usize, col: usize) {
-        let max = self.grid.row_count().saturating_sub(1);
-        self.grid.set_focus(row.min(max), col);
+    pub fn goto(&mut self, pref: Pref, env: &mut Env) -> bool {
+        let Some(cat) = registry::category_of(pref) else {
+            return false;
+        };
+        let Some(i) = self.cats_list.iter().position(|c| *c == cat) else {
+            return false;
+        };
+        let Some(row) = self.row_of(pref) else {
+            return false;
+        };
+        self.select_category(i, env);
+        self.cats.set_focus(i, 0);
+        self.grid.set_focus(row, 0);
+        self.level = Level::Rows;
+        self.remember();
         self.anim.moved_to(self.grid.focus());
-        self.anim.sync(&self.grid, true);
+        let g = self.grid.clone();
+        self.anim.sync(&g, true);
         self.reveal_focus = true;
+        true
     }
 
-    pub fn focus_row(&mut self, row: usize) {
-        let max = self.grid.row_count().saturating_sub(1);
-        self.grid.set_focus(row.min(max), 0);
-        self.anim.moved_to(self.grid.focus());
-        self.anim.sync(&self.grid, true);
+    pub fn carry_over(&mut self, old: &SettingsView) {
+        self.memo = old
+            .memo
+            .iter()
+            .map(|(k, v)| (*k, (v.0, if *k == CategoryId::Sources { 0 } else { v.1 })))
+            .collect();
+        let cat = old.category();
+        if let Some(i) = self.cats_list.iter().position(|c| *c == cat) {
+            self.cat = i;
+            self.cats.set_focus(i, 0);
+            self.rebuild();
+        }
+        self.level = old.level;
+        let g = self.active_grid().clone();
+        self.anim.sync(&g, true);
+    }
+
+    pub fn focus_cell(&mut self, row: usize, _col: usize) {
+        if row < self.cats_list.len() {
+            self.cat = row;
+            self.cats.set_focus(row, 0);
+            self.rebuild();
+            self.level = Level::Column;
+            let g = self.cats.clone();
+            self.anim.sync(&g, true);
+        }
     }
 
     pub fn open(&mut self, reduced: bool) {
@@ -400,19 +516,122 @@ impl SettingsView {
             .retarget(1.0, if reduced { 0.0 } else { time::SCREEN }, curve::SCREEN);
     }
 
+    fn remember(&mut self) {
+        let f = self.grid.focus();
+        self.memo.insert(self.category(), (f.row, f.col));
+    }
+
+    fn rebuild(&mut self) {
+        let id = self.category();
+        let mut specs = Vec::new();
+        if id == CategoryId::Sources {
+            self.rows.clear();
+            for _ in &self.provider_ids {
+                specs.push(RowSpec::strip(SOURCE_BUTTONS));
+            }
+            specs.push(RowSpec::strip(1));
+        } else {
+            self.rows = registry::visible_rows(id, &self.ctx);
+            for _ in &self.rows {
+                specs.push(RowSpec::strip(1));
+            }
+        }
+        self.grid = FocusGrid::new(specs);
+        let (r, c) = self.memo.get(&id).copied().unwrap_or((0, 0));
+        self.grid.set_focus(r, c);
+        self.scroll = 0.0;
+        self.scroll_to = 0.0;
+        self.reveal_focus = true;
+    }
+
+    fn select_category(&mut self, i: usize, env: &mut Env) {
+        if i == self.cat {
+            return;
+        }
+        self.cat = i;
+        self.rebuild();
+        if self.category() == CategoryId::Audio {
+            env.audio.refresh_server();
+        }
+    }
+
+    fn current_pref(&self) -> Option<Pref> {
+        if self.level != Level::Rows {
+            return None;
+        }
+        self.rows.get(self.grid.focus().row).copied()
+    }
+
+    fn leave_rows(&mut self) {
+        self.level = Level::Column;
+        self.cats.set_focus(self.cat, 0);
+        self.anim.moved_to(self.cats.focus());
+        let g = self.cats.clone();
+        self.anim.sync(&g, false);
+    }
+
+    pub fn enter_rows_now(&mut self) {
+        self.enter_rows();
+    }
+
+    fn enter_rows(&mut self) -> Outcome {
+        if self.grid.row_count() == 0 {
+            return Outcome::None;
+        }
+        self.level = Level::Rows;
+        self.anim.moved_to(self.grid.focus());
+        let g = self.grid.clone();
+        self.anim.sync(&g, false);
+        self.reveal_focus = true;
+        Outcome::None
+    }
+
     pub fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
+        match self.level {
+            Level::Column => self.press_column(key, env),
+            Level::Rows => self.press_rows(key, env),
+        }
+    }
+
+    fn press_column(&mut self, key: Key, env: &mut Env) -> Outcome {
+        let before = self.cats.focus();
+        match self.cats.press(key) {
+            Action::Moved => {
+                let f = self.cats.focus();
+                if f != before {
+                    self.select_category(f.row, env);
+                    self.anim.moved_to(f);
+                    let g = self.cats.clone();
+                    self.anim.sync(&g, false);
+                }
+                Outcome::None
+            }
+            Action::Back => Outcome::Back,
+            Action::Blocked(Key::Up) => Outcome::FocusMenu,
+            Action::Select => self.enter_rows(),
+            _ if key == Key::Right => self.enter_rows(),
+            _ => Outcome::None,
+        }
+    }
+
+    fn press_rows(&mut self, key: Key, env: &mut Env) -> Outcome {
         let before = self.grid.focus();
         match self.grid.press(key) {
             Action::Moved => {
                 let f = self.grid.focus();
                 if f != before {
+                    self.remember();
                     self.anim.moved_to(f);
-                    self.anim.sync(&self.grid, false);
+                    let g = self.grid.clone();
+                    self.anim.sync(&g, false);
                     self.reveal_focus = true;
                 }
                 Outcome::None
             }
-            Action::Back => Outcome::Back,
+            Action::Back => {
+                self.leave_rows();
+                Outcome::None
+            }
             Action::Blocked(Key::Up) => Outcome::FocusMenu,
             Action::Select => self.select(env),
             _ if matches!(key, Key::Left | Key::Right) => self.nudge(key, env),
@@ -421,53 +640,32 @@ impl SettingsView {
     }
 
     fn nudge(&mut self, key: Key, env: &mut Env) -> Outcome {
-        let f = self.grid.focus();
-        let n = self.provider_ids.len() + 1;
-        if f.row < n {
-            return Outcome::None;
+        let dir = if key == Key::Left { -1 } else { 1 };
+        match self.current_pref() {
+            Some(Pref::Subtitle(row)) => {
+                env.settings.subtitles.adjust(row, dir);
+                Outcome::SubtitlesChanged
+            }
+            Some(Pref::Audio(row)) => {
+                if env.audio.adjust(row, dir) {
+                    Outcome::AudioChanged
+                } else {
+                    Outcome::None
+                }
+            }
+            _ => Outcome::None,
         }
-        if let Some(Pref::Subtitle(row)) = self.pref_rows.get(f.row - n) {
-            let dir = if key == Key::Left { -1 } else { 1 };
-            env.settings.subtitles.adjust(*row, dir);
-            return Outcome::SubtitlesChanged;
-        }
-        if let Some(Pref::Audio(row)) = self.pref_rows.get(f.row - n) {
-            let dir = if key == Key::Left { -1 } else { 1 };
-            return if env.audio.adjust(*row, dir) {
-                Outcome::AudioChanged
-            } else {
-                Outcome::None
-            };
-        }
-        Outcome::None
     }
 
     fn select(&mut self, env: &mut Env) -> Outcome {
         let f = self.grid.focus();
-        let count = self.provider_ids.len();
-        let n = count + 1;
-        if f.row == count {
-            return Outcome::Sources(SourceCmd::Add);
+        if self.category() == CategoryId::Sources {
+            return self.select_source(f);
         }
-        if f.row < count {
-            let id = self.provider_ids[f.row].clone();
-            if self.confirm_remove.as_deref() == Some(id.as_str()) && f.col == 4 {
-                self.confirm_remove = None;
-                return Outcome::Sources(SourceCmd::Remove(id));
-            }
-            self.confirm_remove = None;
-            return match f.col {
-                0 => Outcome::Sources(SourceCmd::Edit { id, test: false }),
-                1 => Outcome::Sources(SourceCmd::Edit { id, test: true }),
-                2 => Outcome::Sources(SourceCmd::Toggle(id)),
-                3 => Outcome::Sources(SourceCmd::Up(id)),
-                _ => {
-                    self.confirm_remove = Some(id.clone());
-                    Outcome::Toast(format!("Press again to remove {id}"))
-                }
-            };
-        }
-        match self.pref_rows[f.row - n] {
+        let Some(pref) = self.rows.get(f.row).copied() else {
+            return Outcome::None;
+        };
+        match pref {
             Pref::Quality => env.settings.quality = next_quality(env.settings.quality),
             Pref::RenderScale => {
                 env.settings.render_scale = next_render_scale(env.settings.render_scale)
@@ -484,7 +682,12 @@ impl SettingsView {
             }
             Pref::Audio(row) => {
                 return match row {
+                    crate::audio_control::Row::TestSound => {
+                        env.audio.test_sound();
+                        Outcome::Toast("Playing a tone".into())
+                    }
                     crate::audio_control::Row::Receiver => {
+                        env.audio.refresh_server();
                         env.audio.refresh();
                         Outcome::Toast("Audio outputs refreshed".into())
                     }
@@ -592,6 +795,31 @@ impl SettingsView {
         Outcome::None
     }
 
+    fn select_source(&mut self, f: tv_core::focus::Focus) -> Outcome {
+        let count = self.provider_ids.len();
+        if f.row == count {
+            return Outcome::Sources(SourceCmd::Add);
+        }
+        let Some(id) = self.provider_ids.get(f.row).cloned() else {
+            return Outcome::None;
+        };
+        if self.confirm_remove.as_deref() == Some(id.as_str()) && f.col == 4 {
+            self.confirm_remove = None;
+            return Outcome::Sources(SourceCmd::Remove(id));
+        }
+        self.confirm_remove = None;
+        match f.col {
+            0 => Outcome::Sources(SourceCmd::Edit { id, test: false }),
+            1 => Outcome::Sources(SourceCmd::Edit { id, test: true }),
+            2 => Outcome::Sources(SourceCmd::Toggle(id)),
+            3 => Outcome::Sources(SourceCmd::Up(id)),
+            _ => {
+                self.confirm_remove = Some(id.clone());
+                Outcome::Toast(format!("Press again to remove {id}"))
+            }
+        }
+    }
+
     pub fn poll_states(&mut self) {
         let mut done = Vec::new();
         for (i, (id, job)) in self.state_jobs.iter_mut().enumerate() {
@@ -647,19 +875,23 @@ impl SettingsView {
         self.states.get(id).copied()
     }
 
-    fn row_span(&self, row: usize) -> (f32, f32) {
-        let providers = self.provider_ids.len();
-        if row < providers {
-            let y = 290.0 + row as f32 * 130.0;
-            (y, y + 110.0)
-        } else if row == providers {
-            let y = 290.0 + providers as f32 * 130.0;
-            (y, y + 86.0)
+    fn span(&self, row: usize) -> (f32, f32) {
+        if self.category() == CategoryId::Sources {
+            let n = self.provider_ids.len();
+            if row < n {
+                (row as f32 * SOURCE_PITCH, SOURCE_H)
+            } else {
+                (n as f32 * SOURCE_PITCH, ROW_H)
+            }
         } else {
-            let first = 290.0 + (providers + 1) as f32 * 130.0 - 22.0 + 84.0;
-            let y = first + (row - providers - 1) as f32 * 98.0;
-            (y, y + 86.0)
+            (row as f32 * ROW_PITCH, ROW_H)
         }
+    }
+
+    fn content_height(&self) -> f32 {
+        let last = self.grid.row_count().saturating_sub(1);
+        let (top, h) = self.span(last);
+        top + h + 24.0
     }
 
     pub fn step(&mut self, dt: f32, env: &Env) {
@@ -669,9 +901,231 @@ impl SettingsView {
         self.appear.step(dt);
     }
 
-    pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
-        let lay = env.layout;
-        let e = self.appear.value();
+    pub fn summary_of(&self, id: CategoryId, env: &Env) -> String {
+        match id {
+            CategoryId::Sources => match self.provider_ids.len() {
+                0 => "None added yet".to_string(),
+                1 => "1 source".to_string(),
+                n => format!("{n} sources"),
+            },
+            CategoryId::Video => format!(
+                "Quality {}, HDR {}",
+                quality_label(env.settings.quality).to_lowercase(),
+                if env.settings.hdr_output { "auto" } else { "off" }
+            ),
+            CategoryId::Audio => env.audio.summary(),
+            CategoryId::Subtitles => format!(
+                "{} px, plate {}",
+                env.settings.subtitles.size() as u32,
+                if env.settings.subtitles.plate { "on" } else { "off" }
+            ),
+            CategoryId::Playback => format!(
+                "Deinterlacing {}",
+                env.settings.deinterlace.mode.label().to_lowercase()
+            ),
+            CategoryId::LiveTv => "Tuners and channels".to_string(),
+            CategoryId::Network => {
+                if env.network.is_up() {
+                    "Connected".to_string()
+                } else {
+                    "No network".to_string()
+                }
+            }
+            CategoryId::Remote => match &env.remote {
+                Some(r) => format!("Phone code {}", r.service.code()),
+                None => "TV remote and key hints".to_string(),
+            },
+            CategoryId::Updates => env.updates.value_label(),
+            CategoryId::System => format!("Up {}", self.system.uptime_label()),
+        }
+    }
+
+    fn data(&self, pref: Pref, env: &Env) -> (String, String, String) {
+        let s = String::from;
+        match pref {
+            Pref::Benchmark => {
+                let (v, h) = match &self.bench {
+                    Some(b) => (b.headline.clone(), b.path.clone()),
+                    None => (
+                        "No run yet".to_string(),
+                        "Run tvbench --bench over ssh, see docs/benchmark.md".to_string(),
+                    ),
+                };
+                (s("Benchmark"), v, h)
+            }
+            Pref::System => {
+                let base = format!("{}. {}", self.system.hint(), env.ladder.diag());
+                let hint = match &self.hdmi {
+                    Some(l) => format!("{base}. link {}", l.summary()),
+                    None => base,
+                };
+                (s("System"), self.system.uptime_label(), hint)
+            }
+            Pref::CecWake => (
+                s("HDMI control (CEC)"),
+                s("Send wake now"),
+                env.cec.summary(),
+            ),
+            Pref::CecActive => (
+                s("HDMI input"),
+                s("Make active source"),
+                s("Tell the TV to switch to this box"),
+            ),
+            Pref::Display => {
+                let link = self.hdmi.as_ref();
+                (
+                    s("Display link"),
+                    link.map(|l| l.value_label()).unwrap_or_default(),
+                    link.map(|l| l.hint()).unwrap_or_default(),
+                )
+            }
+            Pref::LiveTv => (
+                s("Live TV"),
+                s("Open"),
+                s("Channels with now and next, signal while you pick"),
+            ),
+            Pref::TunerScan => (
+                s("Scan for channels"),
+                s("Open"),
+                s("Tune through the chosen network, see progress, stop and carry on later"),
+            ),
+            Pref::TunerStatus => (
+                s("Tuner"),
+                s("Open"),
+                s("Each frontend: type, lock, level, quality and who is using it"),
+            ),
+            Pref::Network => (
+                s("Network"),
+                s("Open"),
+                tv_core::netstatus::summary(&env.network_state, None),
+            ),
+            Pref::Updates => (s("Updates"), env.updates.value_label(), env.updates.hint()),
+            Pref::OsCheck => (
+                s("Check for updates"),
+                env.os_updates.check_value(),
+                env.os_updates.check_hint(),
+            ),
+            Pref::OsInstall => (
+                s("Install updates"),
+                env.os_updates.install_value(),
+                env.os_updates.install_hint(),
+            ),
+            Pref::OsRestart => (
+                s("Restart to finish"),
+                env.os_updates.restart_value(),
+                env.os_updates.restart_hint(),
+            ),
+            Pref::OsSecurity => (
+                s("Install security updates automatically"),
+                env.os_updates.security_value(),
+                env.os_updates.security_hint(),
+            ),
+            Pref::OsResult => (
+                s("Last update result"),
+                env.os_updates.result_value(),
+                env.os_updates.result_hint(),
+            ),
+            Pref::Quality => (
+                s("Quality"),
+                match env.settings.quality {
+                    Some(_) => quality_label(env.settings.quality).to_string(),
+                    None => env.ladder.row_value(),
+                },
+                s("Auto steps down when frames are late. Edges stay smooth at every level"),
+            ),
+            Pref::RenderScale => (
+                s("Render scale"),
+                match env.settings.render_scale {
+                    Some(_) => render_scale_label(env.settings.render_scale).to_string(),
+                    None if env.ladder.render_scale < 1.0 => format!(
+                        "Auto: {} percent",
+                        (env.ladder.render_scale * 100.0).round() as u32
+                    ),
+                    None => s("Auto: 100 percent"),
+                },
+                s("Auto lowers the scale only after every quality level is spent. A lower scale is softer"),
+            ),
+            Pref::ReducedMotion => (
+                s("Reduced motion"),
+                if env.settings.reduced { s("On") } else { s("Off") },
+                s("Fades only, no scale or drift"),
+            ),
+            Pref::HighContrast => (
+                s("High contrast"),
+                if env.settings.high_contrast { s("On") } else { s("Off") },
+                s("Stronger text, solid panels and a bold focus ring"),
+            ),
+            Pref::Screensaver => (
+                s("Screensaver"),
+                idle_label(env.settings.screensaver),
+                s("Slow backdrops after the box sits idle"),
+            ),
+            Pref::Deinterlace => (
+                s("Deinterlacing"),
+                env.settings.deinterlace.mode.label().to_string(),
+                s("Auto removes combing from interlaced channels and files and plays them at the field rate"),
+            ),
+            Pref::DeinterlaceQuality => (
+                s("Deinterlacing quality"),
+                env.settings.deinterlace.quality.label().to_string(),
+                s("Automatic uses the motion adaptive filter and drops to bob when the GPU is too slow"),
+            ),
+            Pref::HdrOutput => (
+                s("HDR output"),
+                if env.settings.hdr_output { s("Auto") } else { s("Off") },
+                if crate::edid::display_supports_pq(std::path::Path::new("/sys/class/drm")) {
+                    s("The TV reports HDR10 support. Auto sends HDR when the video is HDR")
+                } else {
+                    s("The TV did not report HDR10 support, HDR video is tone mapped to SDR")
+                },
+            ),
+            Pref::KeyHints => (
+                s("Key hints"),
+                if env.settings.key_hints { s("On") } else { s("Off") },
+                s("Show the keys you can press at the bottom of the screen"),
+            ),
+            Pref::Overscan => (
+                s("Safe area margin"),
+                format!("{} percent", env.settings.overscan),
+                s("Pulls content in from the screen edge"),
+            ),
+            Pref::Remote => {
+                let (code, url, n) = match &env.remote {
+                    Some(r) => (r.service.code(), r.url.clone(), r.service.paired_count()),
+                    None => (String::new(), String::new(), 0),
+                };
+                (
+                    s("Phone remote"),
+                    format!("Code {code}"),
+                    format!("Open {url} on your phone ({n} paired, press OK to forget them)"),
+                )
+            }
+            Pref::Audio(row) => (s(row.label()), env.audio.value(row), env.audio.hint(row)),
+            Pref::Subtitle(row) => (
+                s(row.label()),
+                env.settings.subtitles.value(row),
+                s(row.hint()),
+            ),
+        }
+    }
+
+    fn help_text(&self, env: &Env) -> String {
+        match self.level {
+            Level::Column => registry::category(self.category()).help.to_string(),
+            Level::Rows => match self.current_pref() {
+                Some(p) => self.data(p, env).2,
+                None => {
+                    if self.grid.focus().row == self.provider_ids.len() {
+                        "Add a server, a folder or a tuner".to_string()
+                    } else {
+                        "Edit, test, turn off, move up or remove this source".to_string()
+                    }
+                }
+            },
+        }
+    }
+
+    fn paint_background(&self, p: &mut Painter, lay: &crate::layout::Layout) {
         p.gradient(lay.full, 0.0, INK, Color::hex(0x15202f), 160.0);
         p.radial(
             Rect::new(-300.0, 300.0, 1400.0, 1000.0),
@@ -685,61 +1139,71 @@ impl SettingsView {
             Color::hex(0x2f6b7a).alpha(0.12),
             Color::hex(0x2f6b7a).alpha(0.0),
         );
-        p.snapshot_backdrop();
-        self.hits.begin();
-        ui::clock(p, &st.wall, &lay);
-        let px = lay.col_x();
-        let pw = lay.col_w();
+    }
 
-        p.push_alpha(e);
-        let n_prov = self.provider_ids.len();
-        let (span_top, span_bottom) = self.row_span(self.grid.focus().row);
-        let last_bottom = self.row_span(self.grid.row_count().saturating_sub(1)).1;
-        let bottom_limit = lay.h - SCROLL_BOTTOM_CLEARANCE;
-        self.max_scroll = (last_bottom + 24.0 - bottom_limit).max(0.0);
-        if self.reveal_focus {
-            self.reveal_focus = false;
-            let spec = tv_core::scroll::ScrollSpec::new(
-                last_bottom + 24.0 + SCROLL_BOTTOM_CLEARANCE,
-                lay.h,
-                lay.anchor,
-            )
-            .clearance(SCROLL_TOP_CLEARANCE + SECTION_HEAD);
-            self.scroll_to = tv_core::scroll::scroll_target(&spec, span_top, span_bottom - span_top);
-        }
-        self.scroll_to = self.scroll_to.clamp(0.0, self.max_scroll);
-        self.scroll +=
-            (self.scroll_to - self.scroll) * if env.settings.reduced { 1.0 } else { 0.25 };
-        let visible = Rect::new(
-            0.0,
-            SCROLL_TOP_CLEARANCE,
-            lay.w,
-            bottom_limit - SCROLL_TOP_CLEARANCE,
-        );
-        let _ = n_prov;
-        p.push_clip(Rect::new(
-            lay.full.x,
-            if self.scroll > 1.0 { 150.0 } else { lay.full.y },
-            lay.full.w,
-            lay.full.bottom(),
-        ));
-        p.push_translate(0.0, (1.0 - e) * 40.0 - self.scroll);
-        let top_cut = self.scroll + 150.0 - (1.0 - e) * 40.0;
-        if top_cut <= 250.0 {
+    fn paint_column(&mut self, p: &mut Painter, env: &Env, px: f32, width: f32) {
+        let ids = self.cats_list.clone();
+        let room = env.layout.h - HELP_H - 24.0 - 14.0 - CAT_TOP;
+        let pitch = CAT_PITCH.min(room / ids.len().max(1) as f32);
+        let item_h = (pitch - 8.0).min(CAT_H);
+        for (i, id) in ids.iter().enumerate() {
+            let cat = registry::category(*id);
+            let rect = Rect::new(px, CAT_TOP + i as f32 * pitch, width, item_h);
+            let focused = if self.level == Level::Column {
+                self.anim.amt(i, 0).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let selected = i == self.cat;
+            let (f, ring) = ui::hover_split(focused);
+            self.hits.item(rect, None, COLUMN_BASE + i, 0);
+            ui::glass(p, rect, 28.0, 0.25);
+            if selected && self.level == Level::Rows {
+                p.fill(rect, 28.0, paper(0.16));
+            }
+            if f > 0.02 {
+                p.glow(rect, 28.0, 30.0, paper(0.25 * f));
+            }
+            if f > 0.0 {
+                p.fill(rect, 28.0, paper(0.10 + 0.86 * f));
+            }
+            if ring > 0.02 {
+                p.ring(rect.inflate(2.0), 30.0, 4.0, paper(0.95 * ring));
+            }
+            crate::glyphs::icon_badge(
+                p,
+                Rect::new(rect.x + 12.0, rect.y + (item_h - 52.0) * 0.5, 52.0, 52.0),
+                cat.icon,
+            );
+            let text_w = width - 92.0;
             p.text(
-                px,
-                190.0,
-                "Sources",
-                TextStyle::new(52.0, 700, crate::ui::txt(1.0)),
+                rect.x + 78.0,
+                rect.y + 4.0,
+                cat.title,
+                TextStyle::new(29.0, 700, ui::txt(1.0).mix(INK, f))
+                    .width(text_w)
+                    .lines(1),
+            );
+            p.text(
+                rect.x + 78.0,
+                rect.y + item_h - 31.0,
+                &self.summary_of(*id, env),
+                TextStyle::new(21.0, 500, ui::txt(0.62).mix(INK, f))
+                    .width(text_w)
+                    .lines(1),
             );
         }
+    }
+
+    fn paint_sources(&mut self, p: &mut Painter, env: &Env, x: f32, w: f32, visible: Rect) {
+        let oy = CONTENT_TOP - self.scroll;
         let n = self.provider_ids.len();
-        for (i, id) in self.provider_ids.iter().enumerate() {
-            let y = 290.0 + i as f32 * 130.0;
-            if y < top_cut {
+        for (i, id) in self.provider_ids.clone().iter().enumerate() {
+            let y = oy + i as f32 * SOURCE_PITCH;
+            let panel = Rect::new(x, y, w, SOURCE_H);
+            if panel.bottom() < visible.y || y > visible.bottom() {
                 continue;
             }
-            let panel = Rect::new(px, y, pw, 110.0);
             ui::glass(p, panel, 32.0, 0.25);
             let entry = env
                 .data
@@ -752,33 +1216,19 @@ impl SettingsView {
                 .as_ref()
                 .and_then(|e| e.name.clone())
                 .unwrap_or_else(|| id.clone());
-            let btn_w = 150.0;
-            let btn_gap = 12.0;
-            let btn_x = panel.right() - 32.0 - (btn_w * 5.0 + btn_gap * 4.0);
-            let text_w = (btn_x - panel.x - 40.0 - 24.0).max(200.0);
             let kind = entry.as_ref().map(|e| e.kind.clone()).unwrap_or_default();
             let spec = env.data.registry.config_spec(&kind);
             let icon = spec.map(|s| s.icon).unwrap_or("source");
-            crate::view_sources::icon_badge(
-                p,
-                Rect::new(panel.x + 28.0, y + 25.0, 60.0, 60.0),
-                icon,
-            );
-            let tx = panel.x + 108.0;
-            let text_w = text_w - 68.0;
+            crate::view_sources::icon_badge(p, Rect::new(panel.x + 24.0, y + 16.0, 60.0, 60.0), icon);
+            let tx = panel.x + 104.0;
+            let text_w = (panel.right() - tx - 24.0).max(200.0);
             p.text(
                 tx,
-                y + 14.0,
+                y + 10.0,
                 &name,
-                TextStyle::new(34.0, 700, crate::ui::txt(1.0))
-                    .width(text_w)
-                    .lines(1),
+                TextStyle::new(32.0, 700, ui::txt(1.0)).width(text_w).lines(1),
             );
-            let state = self
-                .states
-                .get(id)
-                .copied()
-                .unwrap_or(SourceState::Checking);
+            let state = self.states.get(id).copied().unwrap_or(SourceState::Checking);
             let user = entry.as_ref().and_then(|e| e.options.get("user").cloned());
             let type_title = spec.map(|s| s.title).unwrap_or(kind.as_str());
             let reason = self.reason_of(id, env);
@@ -793,13 +1243,13 @@ impl SettingsView {
                 SourceState::Connected => Color::hex(0x8fd9a8),
                 SourceState::Unreachable => Color::hex(0xff9a8a),
                 SourceState::SignedOut => Color::hex(0xf0c674),
-                _ => crate::ui::txt(0.6),
+                _ => ui::txt(0.6),
             };
             p.text(
                 tx,
-                y + 62.0,
+                y + 52.0,
                 &line,
-                TextStyle::new(26.0, 500, tint).width(text_w).lines(1),
+                TextStyle::new(24.0, 500, tint).width(text_w).lines(1),
             );
             let enabled = entry.as_ref().map(|e| e.enabled).unwrap_or(true);
             let remove_label = if self.confirm_remove.as_deref() == Some(id.as_str()) {
@@ -814,44 +1264,51 @@ impl SettingsView {
                 "Move up",
                 remove_label,
             ];
-            let mut x = btn_x;
+            let gap = 10.0;
+            let btn_w = ((panel.w - 48.0 - gap * 4.0) / 5.0).min(170.0);
+            let mut bx = panel.x + 24.0;
             for (c, label) in labels.iter().enumerate() {
-                let f = self.anim.amt(i, c).clamp(0.0, 1.0);
+                let f = if self.level == Level::Rows {
+                    self.anim.amt(i, c).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
                 let (f, ring) = ui::hover_split(f);
-                let w = btn_w;
-                let rect = Rect::new(x, y + 15.0, w, 80.0);
-                self.hits
-                    .item(rect.translate(0.0, -self.scroll), Some(visible), i, c);
-                p.push_scale_about(rect.x + w * 0.5, rect.y + 40.0, 1.0 + 0.07 * f);
+                let rect = Rect::new(bx, y + 108.0, btn_w, 66.0);
+                self.hits.item(rect, Some(visible), i, c);
+                p.push_scale_about(rect.x + btn_w * 0.5, rect.y + 33.0, 1.0 + 0.07 * f);
                 if f > 0.02 {
-                    p.glow(rect, 40.0, 40.0, paper(0.3 * f));
+                    p.glow(rect, 33.0, 36.0, paper(0.3 * f));
                 }
-                p.fill(rect, 40.0, paper(0.10 + 0.86 * f));
+                p.fill(rect, 33.0, paper(0.10 + 0.86 * f));
                 if ring > 0.02 {
-                    p.ring(rect.inflate(2.0), 42.0, 4.0, paper(0.95 * ring));
+                    p.ring(rect.inflate(2.0), 35.0, 4.0, paper(0.95 * ring));
                 }
                 p.text(
                     rect.x,
-                    rect.y + 22.0,
+                    rect.y + 16.0,
                     label,
-                    TextStyle::new(28.0, 700, crate::ui::txt(0.9).mix(INK, f))
-                        .width(w)
+                    TextStyle::new(26.0, 700, ui::txt(0.9).mix(INK, f))
+                        .width(btn_w)
                         .align(TextAlign::Center)
                         .lines(1),
                 );
                 p.pop_transform();
-                x += w + btn_gap;
+                bx += btn_w + gap;
             }
         }
-        let add_y = 290.0 + n as f32 * 130.0;
-        if add_y >= top_cut {
-            let panel = Rect::new(px, add_y, pw, 86.0);
+        let add_y = oy + n as f32 * SOURCE_PITCH;
+        let panel = Rect::new(x, add_y, w, ROW_H);
+        if panel.bottom() >= visible.y && add_y <= visible.bottom() {
             ui::glass(p, panel, 30.0, 0.25);
-            let f = self.anim.amt(n, 0).clamp(0.0, 1.0);
+            let f = if self.level == Level::Rows {
+                self.anim.amt(n, 0).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
             let (f, ring) = ui::hover_split(f);
             let rect = Rect::new(panel.x + 12.0, add_y + 7.0, panel.w - 24.0, 72.0);
-            self.hits
-                .item(panel.translate(0.0, -self.scroll), Some(visible), n, 0);
+            self.hits.item(panel, Some(visible), n, 0);
             if f > 0.02 {
                 p.glow(rect, 36.0, 36.0, paper(0.3 * f));
             }
@@ -863,258 +1320,41 @@ impl SettingsView {
                 rect.x,
                 rect.y + 16.0,
                 "Add source",
-                TextStyle::new(32.0, 700, crate::ui::txt(0.92).mix(INK, f))
+                TextStyle::new(32.0, 700, ui::txt(0.92).mix(INK, f))
                     .width(rect.w)
                     .align(TextAlign::Center),
             );
         }
-        let n = n + 1;
-        let base = 290.0 + n as f32 * 130.0 - 22.0;
-        if base + 60.0 >= top_cut {
-            p.text(
-                px,
-                base,
-                "Display",
-                TextStyle::new(46.0, 700, crate::ui::txt(1.0)),
-            );
-        }
-        for (i, pref) in self.pref_rows.iter().enumerate() {
-            let y = base + 84.0 + i as f32 * 98.0;
-            if y < top_cut {
+    }
+
+    fn paint_rows(&mut self, st: &mut Stage, p: &mut Painter, env: &Env, x: f32, w: f32, visible: Rect) {
+        let oy = CONTENT_TOP - self.scroll;
+        let pill_w = (w * 0.5).clamp(260.0, 480.0);
+        for (i, pref) in self.rows.clone().iter().enumerate() {
+            let y = oy + i as f32 * ROW_PITCH;
+            if y + ROW_H < visible.y || y > visible.bottom() {
                 continue;
             }
-            let panel = Rect::new(px, y, pw, 86.0);
+            let (label, value, _hint) = self.data(*pref, env);
+            let panel = Rect::new(x, y, w, ROW_H);
             ui::glass(p, panel, 30.0, 0.25);
-            let remote_hint;
-            let update_hint;
-            let network_hint;
-            let system_hint;
-            let cec_hint;
-            let display_hint;
-            let display_value;
-            let bench_value;
-            let bench_hint;
-            let audio_hint;
-            let os_hint;
-            let (label, value, hint) = match pref {
-                Pref::Benchmark => {
-                    let (v, h) = match &self.bench {
-                        Some(b) => (b.headline.clone(), b.path.clone()),
-                        None => (
-                            "No run yet".to_string(),
-                            "Run tvbench --bench over ssh, see docs/benchmark.md".to_string(),
-                        ),
-                    };
-                    bench_value = v;
-                    bench_hint = h;
-                    ("Benchmark", bench_value.clone(), bench_hint.as_str())
-                }
-                Pref::System => {
-                    let base = format!("{}. {}", self.system.hint(), env.ladder.diag());
-                    system_hint = match &self.hdmi {
-                        Some(l) => format!("{base}. link {}", l.summary()),
-                        None => base,
-                    };
-                    ("System", self.system.uptime_label(), system_hint.as_str())
-                }
-                Pref::CecWake => {
-                    cec_hint = env.cec.summary();
-                    (
-                        "HDMI control (CEC)",
-                        "Send wake now".to_string(),
-                        cec_hint.as_str(),
-                    )
-                }
-                Pref::CecActive => (
-                    "HDMI input",
-                    "Make active source".to_string(),
-                    "Tell the TV to switch to this box",
-                ),
-                Pref::Display => {
-                    let link = self.hdmi.as_ref();
-                    display_hint = link.map(|l| l.hint()).unwrap_or_default();
-                    display_value = link.map(|l| l.value_label()).unwrap_or_default();
-                    ("Display link", display_value.clone(), display_hint.as_str())
-                }
-                Pref::LiveTv => (
-                    "Live TV",
-                    "Open".to_string(),
-                    "Channels with now and next, signal while you pick",
-                ),
-                Pref::TunerScan => (
-                    "Scan for channels",
-                    "Open".to_string(),
-                    "Tune through the chosen network, see progress, stop and carry on later",
-                ),
-                Pref::TunerStatus => (
-                    "Tuner",
-                    "Open".to_string(),
-                    "Each frontend: type, lock, level, quality and who is using it",
-                ),
-                Pref::Network => {
-                    network_hint = tv_core::netstatus::summary(&env.network_state, None);
-                    ("Network", "Open".to_string(), network_hint.as_str())
-                }
-                Pref::Updates => {
-                    update_hint = env.updates.hint();
-                    ("Updates", env.updates.value_label(), update_hint.as_str())
-                }
-                Pref::OsCheck => {
-                    os_hint = env.os_updates.check_hint();
-                    (
-                        "Check for updates",
-                        env.os_updates.check_value(),
-                        os_hint.as_str(),
-                    )
-                }
-                Pref::OsInstall => {
-                    os_hint = env.os_updates.install_hint();
-                    (
-                        "Install updates",
-                        env.os_updates.install_value(),
-                        os_hint.as_str(),
-                    )
-                }
-                Pref::OsRestart => {
-                    os_hint = env.os_updates.restart_hint();
-                    (
-                        "Restart to finish",
-                        env.os_updates.restart_value(),
-                        os_hint.as_str(),
-                    )
-                }
-                Pref::OsSecurity => {
-                    os_hint = env.os_updates.security_hint();
-                    (
-                        "Install security updates automatically",
-                        env.os_updates.security_value(),
-                        os_hint.as_str(),
-                    )
-                }
-                Pref::OsResult => {
-                    os_hint = env.os_updates.result_hint();
-                    (
-                        "Last update result",
-                        env.os_updates.result_value(),
-                        os_hint.as_str(),
-                    )
-                }
-                Pref::Quality => (
-                    "Quality",
-                    match env.settings.quality {
-                        Some(_) => quality_label(env.settings.quality).to_string(),
-                        None => env.ladder.row_value(),
-                    },
-                    "Auto steps down when frames are late. Edges stay smooth at every level",
-                ),
-                Pref::RenderScale => (
-                    "Render scale",
-                    match env.settings.render_scale {
-                        Some(_) => render_scale_label(env.settings.render_scale).to_string(),
-                        None if env.ladder.render_scale < 1.0 => format!(
-                            "Auto: {} percent",
-                            (env.ladder.render_scale * 100.0).round() as u32
-                        ),
-                        None => "Auto: 100 percent".to_string(),
-                    },
-                    "Auto lowers the scale only after every quality level is spent. A lower scale is softer",
-                ),
-                Pref::ReducedMotion => (
-                    "Reduced motion",
-                    if env.settings.reduced { "On" } else { "Off" }.to_string(),
-                    "Fades only, no scale or drift",
-                ),
-                Pref::HighContrast => (
-                    "High contrast",
-                    if env.settings.high_contrast {
-                        "On"
-                    } else {
-                        "Off"
-                    }
-                    .to_string(),
-                    "Stronger text, solid panels and a bold focus ring",
-                ),
-                Pref::Screensaver => (
-                    "Screensaver",
-                    idle_label(env.settings.screensaver),
-                    "Slow backdrops after the box sits idle",
-                ),
-                Pref::Deinterlace => (
-                    "Deinterlacing",
-                    env.settings.deinterlace.mode.label().to_string(),
-                    "Auto removes combing from interlaced channels and files and plays them at the field rate",
-                ),
-                Pref::DeinterlaceQuality => (
-                    "Deinterlacing quality",
-                    env.settings.deinterlace.quality.label().to_string(),
-                    "Automatic uses the motion adaptive filter and drops to bob when the GPU is too slow",
-                ),
-                Pref::HdrOutput => (
-                    "HDR output",
-                    if env.settings.hdr_output {
-                        "Auto"
-                    } else {
-                        "Off"
-                    }
-                    .to_string(),
-                    if crate::edid::display_supports_pq(std::path::Path::new("/sys/class/drm")) {
-                        "The TV reports HDR10 support. Auto sends HDR when the video is HDR"
-                    } else {
-                        "The TV did not report HDR10 support, HDR video is tone mapped to SDR"
-                    },
-                ),
-                Pref::KeyHints => (
-                    "Key hints",
-                    if env.settings.key_hints { "On" } else { "Off" }.to_string(),
-                    "Show the keys you can press at the bottom of the screen",
-                ),
-                Pref::Overscan => (
-                    "Safe area margin",
-                    format!("{} percent", env.settings.overscan),
-                    "Pulls content in from the screen edge",
-                ),
-                Pref::Remote => {
-                    let (code, url, n) = match &env.remote {
-                        Some(r) => (r.service.code(), r.url.clone(), r.service.paired_count()),
-                        None => (String::new(), String::new(), 0),
-                    };
-                    remote_hint =
-                        format!("Open {url} on your phone ({n} paired, press OK to forget them)");
-                    ("Phone remote", format!("Code {code}"), remote_hint.as_str())
-                }
-                Pref::Audio(row) => {
-                    audio_hint = env.audio.hint(*row);
-                    (row.label(), env.audio.value(*row), audio_hint.as_str())
-                }
-                Pref::Subtitle(row) => {
-                    (row.label(), env.settings.subtitles.value(*row), row.hint())
-                }
+            let value_x = panel.right() - 30.0 - pill_w;
+            let label_w = (value_x - panel.x - 60.0).max(120.0);
+            let label_style = TextStyle::new(28.0, 700, ui::txt(1.0)).width(label_w).lines(2);
+            let lines = st.r.measure_text(&label, &label_style).height;
+            let text_top = y + (ROW_H - lines) * 0.5;
+            if text_top >= visible.y {
+                p.text(panel.x + 36.0, text_top, &label, label_style);
+            }
+            let f = if self.level == Level::Rows {
+                self.anim.amt(i, 0).clamp(0.0, 1.0)
+            } else {
+                0.0
             };
-            let value_x = panel.right() - 40.0 - 360.0;
-            p.text(
-                panel.x + 40.0,
-                y + 8.0,
-                label,
-                TextStyle::new(32.0, 700, crate::ui::txt(1.0)).width(600.0),
-            );
-            p.text(
-                panel.x + 40.0,
-                y + 50.0,
-                hint,
-                TextStyle::new(23.0, 400, crate::ui::txt(0.55))
-                    .width((value_x - panel.x - 80.0).min(800.0))
-                    .lines(1),
-            );
-            let f = self.anim.amt(n + i, 0).clamp(0.0, 1.0);
             let (f, ring) = ui::hover_split(f);
-            let rect = Rect::new(value_x, y + 7.0, 360.0, 72.0);
-            self.hits.item(
-                Rect::new(panel.x, y, panel.w, 86.0).translate(0.0, -self.scroll),
-                Some(visible),
-                n + i,
-                0,
-            );
-            p.push_scale_about(rect.x + 180.0, rect.y + 36.0, 1.0 + 0.06 * f);
+            let rect = Rect::new(value_x, y + 7.0, pill_w, 72.0);
+            self.hits.item(panel, Some(visible), i, 0);
+            p.push_scale_about(rect.x + pill_w * 0.5, rect.y + 36.0, 1.0 + 0.06 * f);
             if f > 0.02 {
                 p.glow(rect, 40.0, 40.0, paper(0.3 * f));
             }
@@ -1122,18 +1362,75 @@ impl SettingsView {
             if ring > 0.02 {
                 p.ring(rect.inflate(2.0), 42.0, 4.0, paper(0.95 * ring));
             }
-            p.text(
-                rect.x,
-                rect.y + 16.0,
-                &value,
-                TextStyle::new(32.0, 700, crate::ui::txt(0.92).mix(INK, f))
-                    .width(360.0)
-                    .align(TextAlign::Center),
-            );
+            let value_style = TextStyle::new(26.0, 700, ui::txt(0.92).mix(INK, f))
+                .width(pill_w - 24.0)
+                .align(TextAlign::Center)
+                .lines(2);
+            let vh = st.r.measure_text(&value, &value_style).height;
+            if rect.y + (rect.h - vh) * 0.5 >= visible.y {
+                p.text(rect.x + 12.0, rect.y + (rect.h - vh) * 0.5, &value, value_style);
+            }
             p.pop_transform();
         }
-        p.pop_transform();
+    }
+
+    pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
+        let lay = env.layout;
+        let e = self.appear.value();
+        self.paint_background(p, &lay);
+        p.snapshot_backdrop();
+        self.hits.begin();
+        ui::clock(p, &st.wall, &lay);
+        let px = lay.col_x();
+        let pw = lay.col_w();
+        p.push_alpha(e);
+        p.push_translate(0.0, (1.0 - e) * 40.0);
+
+        let col_w = (pw * 0.31).clamp(380.0, 480.0);
+        self.paint_column(p, env, px, col_w);
+
+        let pane_x = px + col_w + 36.0;
+        let pane_w = pw - col_w - 36.0;
+        let cat = registry::category(self.category());
+        p.text(
+            pane_x,
+            CAT_TOP - 4.0,
+            cat.title,
+            TextStyle::new(46.0, 700, ui::txt(1.0)).width(pane_w).lines(1),
+        );
+
+        let bottom = lay.h - HELP_H - HELP_GAP;
+        let view_h = (bottom - CONTENT_TOP).max(100.0);
+        let total = self.content_height();
+        self.max_scroll = (total - view_h).max(0.0);
+        if self.reveal_focus {
+            self.reveal_focus = false;
+            let (top, h) = self.span(self.grid.focus().row);
+            let spec = tv_core::scroll::ScrollSpec::new(total, view_h, lay.anchor);
+            self.scroll_to = tv_core::scroll::scroll_target(&spec, top, h);
+        }
+        self.scroll_to = self.scroll_to.clamp(0.0, self.max_scroll);
+        self.scroll += (self.scroll_to - self.scroll) * if env.settings.reduced { 1.0 } else { 0.25 };
+        let visible = Rect::new(pane_x - 12.0, CONTENT_TOP - 8.0, pane_w + 24.0, view_h + 8.0);
+        p.push_clip(visible);
+        if self.category() == CategoryId::Sources {
+            self.paint_sources(p, env, pane_x, pane_w, visible);
+        } else {
+            self.paint_rows(st, p, env, pane_x, pane_w, visible);
+        }
         p.pop_clip();
+
+        let strip = Rect::new(px, lay.h - HELP_H - 24.0, pw, HELP_H);
+        ui::glass(p, strip, 30.0, 0.35);
+        p.text(
+            strip.x + 32.0,
+            strip.y + 12.0,
+            &self.help_text(env),
+            TextStyle::new(24.0, 500, ui::txt(0.8))
+                .width(strip.w - 64.0)
+                .lines(2),
+        );
+        p.pop_transform();
         p.pop_alpha();
     }
 }

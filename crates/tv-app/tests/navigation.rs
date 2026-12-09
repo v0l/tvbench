@@ -85,6 +85,9 @@ fn every_top_level_screen_reaches_the_menu_and_comes_back() {
         assert_eq!(a.region(), Region::Content, "{}", d.name());
         assert_eq!(a.focused(), Some(cell), "{}", d.name());
         press(&mut a, Key::Back);
+        if d == Destination::Settings {
+            press(&mut a, Key::Back);
+        }
         assert!(a.menu_has_focus(), "{} back from content", d.name());
         press(&mut a, Key::Back);
         assert!(a.menu_has_focus(), "{} back from menu", d.name());
@@ -215,11 +218,10 @@ fn random_keys_never_strand_the_focus_on_any_screen() {
 #[test]
 fn each_screen_remembers_its_cell_across_a_tab_switch() {
     let mut a = app_on(Destination::Settings);
-    press(&mut a, Key::Down);
-    press(&mut a, Key::Down);
+    press(&mut a, Key::Back);
     press(&mut a, Key::Down);
     let cell = a.focused().unwrap();
-    assert_eq!(cell.0, 3);
+    assert_eq!(cell.0, 1);
     press(&mut a, Key::Back);
     assert!(a.menu_has_focus());
     for _ in 0..5 {
