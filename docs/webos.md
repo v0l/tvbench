@@ -98,6 +98,25 @@ Native dependencies for the target: `drm-sys` and `wayland-sys` load their libra
 
 Player. The GStreamer path of lumina-video-core is not built for webOS, and there is no GStreamer player on the TV side to depend on. The pinned lumina-video-core revision has no FFmpeg or hwmedia path, so the webOS build has no player yet: the app runs with the fake player, and nothing plays. Playing needs the lumina FFmpeg and hwmedia series and a webOS `Player` on top of hwmedia NDL. The audio and subtitle policy modules are copied under `src/media_policy` for the build without lumina and stay the lumina ones on desktop.
 
+## Window, graphics and input backend
+
+Code: `crates/tv-app/src/webos_window.rs` (the SDL loop, only built with `webos`), `webos_host.rs` (window plan, SDL event decoding, lifecycle, all testable) and `webos_input.rs` (the key table). Window, graphics and input on the TV are UNTRIED until the first run below.
+
+- The window loads `libSDL2-2.0.so.0` with `dlopen`, opens one fullscreen window, reads `wl_display` and `wl_surface` with `SDL_GetWindowWMInfo` and makes a wgpu surface on the GL backend only. Surface formats and present modes are printed and logged, Fifo is used when offered.
+- Size: 1920x1080 when the output lists it. `TVBENCH_WEBOS_SIZE=3840x2160` asks for another listed mode, an unlisted one falls back with a note. 4K stays off until the memory experiment `ep2` is done. The layout scales from the 1080 design height, so 1080p and 4K give the same layout and overscan is 0 by default.
+- Render runs on the frame pump thread, the SDL loop only polls events and paints.
+- Lifecycle: SDL background saves state and pauses painting, foreground resumes, quit, terminating and the Exit key save state and close.
+- Keys use scancodes from SDL-webOS `SDL_scancode.h`. None is recorded from the TV yet, every row in `webos_input::TABLE` has `recorded: false`. Back and Exit are only delivered when the access policy hints are set, the window sets `SDL_WEBOS_ACCESS_POLICY_KEYS_BACK` and `_EXIT`. Home stays with the TV. Colour keys are only logged for now. Media keys drive the player, channel keys zap live TV, number keys type digits, the cursor hide key clears the pointer. Magic Remote motion, buttons and wheel become the pointer events the app already handles.
+- The hint bar shows OK and Back instead of Enter and Esc.
+
+First launch (needs the user's go, installed app started by `sam`, not from a telnet shell):
+
+```
+ares-launch org.tvbench.app
+```
+
+Read `webos.log` in the app's config directory (`TVBENCH_CONFIG_DIR`, else `$HOME/.config/tvbench`): the window size and modes, the adapter name and backend, the surface formats and present modes, `first frame presented`, and any `render:` line. Press each remote key and compare with the table.
+
 ## Checked on the TV and not
 
 | Item | State |
@@ -110,7 +129,7 @@ Player. The GStreamer path of lumina-video-core is not built for webOS, and ther
 | Audio cards and sound server | read |
 | hwmedia V4L2 decode and NDL probe | from the hwmedia run log, not rerun here |
 | Any tvbench or wgpu code on the TV | not tried |
-| Window, GLES context, frame times, video plane, passthrough, remote keys | not tried |
+| Window, GLES context, frame times, video plane, passthrough, remote keys | not tried (window, GLES and keys are written, see Window, graphics and input backend) |
 
 ## Follow up steps
 
