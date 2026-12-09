@@ -486,6 +486,132 @@ fn the_focused_menu_tab_is_drawn_focused_after_up_on_every_screen() {
     }
 }
 
+fn home_on(stress: bool) -> App {
+    let mut a = if stress { App::stress() } else { App::new() };
+    a.wait_loaded();
+    a.settle(0.5);
+    a.open_tab(Destination::Home.index());
+    a.wait_loaded();
+    a.settle(0.5);
+    a
+}
+
+fn continue_row(a: &App) -> usize {
+    a.home_row_titles()
+        .iter()
+        .position(|t| t.starts_with("Continue"))
+        .map(|i| i + 2)
+        .expect("continue watching row")
+}
+
+fn focus_continue_col(a: &mut App, col: usize) {
+    key(a, KeyName::Down);
+    let row = continue_row(a);
+    for _ in 0..4 {
+        if a.focused().map(|f| f.0) == Some(row) {
+            break;
+        }
+        key(a, KeyName::Down);
+    }
+    assert_eq!(a.focused().map(|f| f.0), Some(row));
+    for _ in 0..col {
+        key(a, KeyName::Right);
+    }
+}
+
+fn up_hops(a: &mut App, what: &str) {
+    let mut seen = Vec::new();
+    for _ in 0..6 {
+        if a.menu_has_focus() {
+            return;
+        }
+        seen.push(a.focused());
+        key(a, KeyName::Up);
+    }
+    panic!("{what}: never reached the menu, focus trail {seen:?}");
+}
+
+#[test]
+fn up_from_every_continue_watching_tile_reaches_the_hero_then_the_menu() {
+    for stress in [false, true] {
+        let tiles = home_on(stress).home_row_titles().len().max(1);
+        assert!(tiles > 0);
+        for col in [0usize, 1, 2, 4, 9, 15] {
+            let mut a = home_on(stress);
+            focus_continue_col(&mut a, col);
+            let at = a.focused();
+            key(&mut a, KeyName::Up);
+            assert_eq!(
+                a.focused().map(|f| f.0),
+                Some(1),
+                "stress {stress} col {col} from {at:?}"
+            );
+            assert!(!a.menu_has_focus());
+            key(&mut a, KeyName::Up);
+            assert!(a.menu_has_focus(), "stress {stress} col {col}");
+            assert_eq!(a.menu_tab(), Destination::Home.index());
+        }
+    }
+}
+
+#[test]
+fn up_still_reaches_the_menu_when_the_rails_refresh_under_focus() {
+    for stress in [false, true] {
+        for refresh_at in 0..3 {
+            let mut a = home_on(stress);
+            focus_continue_col(&mut a, 2);
+            if refresh_at == 0 {
+                a.refresh_home_for_test();
+            }
+            key(&mut a, KeyName::Up);
+            if refresh_at == 1 {
+                a.refresh_home_for_test();
+            }
+            if refresh_at == 2 {
+                a.refresh_home_for_test();
+                a.wait_loaded();
+            }
+            up_hops(&mut a, &format!("stress {stress} refresh {refresh_at}"));
+            a.wait_loaded();
+            assert!(
+                a.menu_has_focus(),
+                "stress {stress} refresh {refresh_at} after load"
+            );
+        }
+    }
+}
+
+#[test]
+fn up_reaches_the_menu_while_the_home_rails_are_loading() {
+    let mut a = App::new();
+    for _ in 0..40 {
+        key(&mut a, KeyName::Up);
+        if a.menu_has_focus() {
+            break;
+        }
+    }
+    assert!(a.menu_has_focus());
+    key(&mut a, KeyName::Down);
+    a.refresh_home_for_test();
+    up_hops(&mut a, "loading");
+}
+
+#[test]
+fn up_reaches_the_menu_after_back_from_details_of_a_continue_watching_tile() {
+    for stress in [false, true] {
+        let mut a = home_on(stress);
+        focus_continue_col(&mut a, 1);
+        key(&mut a, KeyName::Enter);
+        a.settle(1.0);
+        assert!(a.details_open() > 0);
+        key(&mut a, KeyName::Escape);
+        a.settle(1.0);
+        assert_eq!(a.details_open(), 0);
+        up_hops(&mut a, &format!("back from details stress {stress}"));
+        assert!(a.menu_has_focus());
+    }
+}
+
 #[test]
 fn every_pushed_screen_is_listed_here() {
     for p in PUSHED {

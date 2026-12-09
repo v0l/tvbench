@@ -901,6 +901,10 @@ impl App {
         }
     }
 
+    pub fn refresh_home_for_test(&mut self) {
+        self.refresh_home();
+    }
+
     fn refresh_home(&mut self) {
         if let Page::Home(h) = &self.screen {
             self.saved_focus = Some((h.grid.focus(), h.hide));
