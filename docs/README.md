@@ -13,6 +13,7 @@ Each file answers one question and describes what is true now. History is in git
 | [providers.md](providers.md) | add a media source, in Rust or as a separate process |
 | [apps.md](apps.md) | add an entry to the apps row |
 | [image.md](image.md) | build, flash and check the Pi 5 image |
+| [display.md](display.md) | see how a frame reaches the TV on split render and display GPUs, and the measured cost |
 | [debian-os.md](debian-os.md) | build the Raspberry Pi OS based image, the packages and the apt repository, and read the parity list |
 | [updates.md](updates.md) | understand A/B slots, signing and rollback, and install a bundle |
 | [boot.md](boot.md) | see what runs at boot, measure it, and read the crash evidence |
