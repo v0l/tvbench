@@ -173,6 +173,26 @@ mod tests {
     }
 
     #[test]
+    fn merged_search_ranks_across_providers_and_suggests() {
+        let r = two_demo_registry();
+        let ctx = Ctx::default();
+        let hits = pollster::block_on(r.search(&ctx, "evening orchestr", 20));
+        assert!(hits.len() >= 2);
+        assert_eq!(hits[0].item.title, "Evening Orchestra");
+        let scores: Vec<_> = hits
+            .iter()
+            .map(|h| crate::text_match::score("evening orchestr", &h.item.title).map(|s| s.tier))
+            .collect();
+        assert!(scores.windows(2).all(|w| w[0] >= w[1]));
+        let typo = pollster::block_on(r.search(&ctx, "evenin orchestra", 20));
+        assert_eq!(typo[0].item.title, "Evening Orchestra");
+        assert_eq!(
+            pollster::block_on(r.suggest(&ctx, "evning orchestr")),
+            Some("Evening Orchestra".to_string())
+        );
+    }
+
+    #[test]
     fn registry_runs_two_instances_of_one_type() {
         let r = two_demo_registry();
         assert_eq!(r.providers().len(), 2);

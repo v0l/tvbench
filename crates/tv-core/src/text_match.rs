@@ -414,6 +414,12 @@ fn windows(q: &Norm, c: &Norm, spans: &mut Spans) -> Option<Tier> {
     Some(tier)
 }
 
+fn same_digits(a: &[char], b: &[char]) -> bool {
+    a.iter()
+        .filter(|c| c.is_ascii_digit())
+        .eq(b.iter().filter(|c| c.is_ascii_digit()))
+}
+
 struct Scratch {
     buf: Vec<u16>,
 }
@@ -474,7 +480,10 @@ fn eval(
         }
         for len in [ql, ql + 1, ql.saturating_sub(1)] {
             let len = len.min(c.chars.len());
-            if len > 0 && dl(&q.chars, &c.chars[..len], budget, &mut sc.buf) <= budget {
+            if len > 0
+                && same_digits(&q.chars, &c.chars[..len])
+                && dl(&q.chars, &c.chars[..len], budget, &mut sc.buf) <= budget
+            {
                 spans.clear();
                 spans.push(c.span(0, len));
                 return Some(Tier::Fuzzy);
