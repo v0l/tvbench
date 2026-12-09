@@ -67,7 +67,33 @@ fn frame(app: &mut App, st: &mut Stage, w: f32, h: f32) -> Vec<TextBox> {
     st.begin_frame(1.0 / 60.0);
     let p = app.paint(st, w, h);
     app.step(1.0 / 60.0);
-    p.text_boxes()
+    let boxes = p.text_boxes();
+    let s = tv_app::layout::Layout::new(w, h, 0).scale;
+    let area = match (app.live_view(), app.settings_view()) {
+        (Some(v), _) => Some(v.geo.area),
+        (None, Some(_)) => Some(tv_core::geom::Rect::new(0.0, 242.0, w / s, h / s)),
+        _ => None,
+    };
+    match area {
+        Some(area) => {
+            let area = tv_core::geom::Rect::new(area.x * s, area.y * s, area.w * s, area.h * s);
+            boxes.into_iter().map(|b| clip_to_rows(b, area)).collect()
+        }
+        None => boxes,
+    }
+}
+
+fn clip_to_rows(b: TextBox, area: tv_core::geom::Rect) -> TextBox {
+    let inside_x = b.1 >= area.x - 1.0 && b.1 < area.right();
+    if !inside_x || b.2 >= area.bottom() || b.2 + b.4 <= area.y {
+        return b;
+    }
+    let top = b.2.max(area.y);
+    let bottom = (b.2 + b.4).min(area.bottom());
+    if top == b.2 && bottom == b.2 + b.4 {
+        return b;
+    }
+    (b.0, b.1, top, b.3, bottom - top)
 }
 
 fn visible(boxes: Vec<TextBox>, w: f32, h: f32) -> Vec<TextBox> {
@@ -575,6 +601,20 @@ fn live() -> App {
     app
 }
 
+fn live_scrolled(rows: f32) -> App {
+    let mut app = live();
+    app.live_view_mut().unwrap().hold_scroll_rows(rows);
+    app
+}
+
+fn live_half_row_under_the_header() -> App {
+    live_scrolled(0.5)
+}
+
+fn live_one_and_a_third_rows_under_the_header() -> App {
+    live_scrolled(1.35)
+}
+
 fn tuner() -> App {
     use tv_core::media::{FrontendRow, SignalReading};
     let rows = (0..3)
@@ -682,6 +722,8 @@ fn entries() -> Vec<Entry> {
         e("network", false, Scroll::Never, network),
         e("channels", false, list, channels),
         e("live", false, list, live),
+        e("live_half_row", false, list, live_half_row_under_the_header),
+        e("live_scrolled", false, list, live_one_and_a_third_rows_under_the_header),
         e("tuner", false, Scroll::Never, tuner),
         e("scan", false, Scroll::Never, scan),
     ]
@@ -792,8 +834,93 @@ fn pushed_screens_keep_text_apart_in_every_state() {
 }
 
 #[test]
+fn text_that_stays_inside_the_clip_never_disappears_while_a_list_scrolls() {
+    let mut st = stage();
+    let table: [(&str, f32); 5] = [
+        ("library", 250.0),
+        ("movies", 250.0),
+        ("shows", 250.0),
+        ("search_results", 150.0),
+        ("settings", 242.0),
+    ];
+    let (w, h) = (1920.0, 1080.0);
+    let mut failures = Vec::new();
+    for (name, clip_top) in table {
+        let mut app = on_scene(name);
+        app.settle(0.5);
+        for _ in 0..3 {
+            frame(&mut app, &mut st, w, h);
+        }
+        app.input(Event::PointerMoved(Point { x: w * 0.5, y: h * 0.7 }));
+        let mut steps = 0;
+        let mut before = frame(&mut app, &mut st, w, h);
+        for _ in 0..60 {
+            app.input(Event::Wheel {
+                dx: 0.0,
+                dy: -0.08,
+                lines: true,
+                mods: tv_core::input::Mods::default(),
+            });
+            for _ in 0..3 {
+                frame(&mut app, &mut st, w, h);
+            }
+            let after = frame(&mut app, &mut st, w, h);
+            let unique = |v: &[TextBox], t: &str| v.iter().filter(|b| b.0 == t).count() == 1;
+            let find = |v: &[TextBox], t: &str| v.iter().find(|b| b.0 == t).cloned();
+            let mut shifts: Vec<f32> = before
+                .iter()
+                .filter(|b| unique(&before, &b.0) && unique(&after, &b.0))
+                .filter_map(|b| find(&after, &b.0).map(|a| a.2 - b.2))
+                .collect();
+            shifts.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            if shifts.len() >= 3 {
+                let shift = shifts[shifts.len() / 2];
+                if shift.abs() > 1.0 {
+                    steps += 1;
+                }
+                for b in before.iter().filter(|b| unique(&before, &b.0) && b.2 >= clip_top && b.0.chars().count() > 1) {
+                    let y = b.2 + shift;
+                    if find(&after, &b.0).is_none() && y > clip_top + 2.0 && y + b.4 < h - 2.0 && b.3 > 4.0 {
+                        failures.push(format!("{name}: {:?} vanished at y {y} after a scroll step of {shift}", b.0));
+                    }
+                }
+            }
+            before = after;
+        }
+        println!("{name}: {steps} scroll steps checked");
+        if steps == 0 {
+            println!("{name}: content fits, no scroll");
+        } else {
+            assert!(steps > 3, "{name} scrolled only {steps} steps");
+        }
+    }
+    failures.dedup();
+    assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
+}
+
+#[test]
+fn a_live_list_scrolled_half_a_row_still_shows_the_name_and_number_of_the_top_row() {
+    let mut st = stage();
+    for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
+        for rows in [0.5, 1.35] {
+            let mut app = live_scrolled(rows);
+            st.begin_frame(1.0 / 60.0);
+            let p = app.paint(&mut st, w, h);
+            let runs = p.text_runs();
+            let first = rows.floor() as usize;
+            for want in [format!("BBC One Wales {first} HD"), (100 + first).to_string()] {
+                assert!(runs.contains(&want), "{w}x{h} scrolled {rows} rows: top row text {want:?} missing");
+            }
+            if rows == 0.5 {
+                write_still(&mut st, &mut app, w, h, "live_half_row");
+            }
+        }
+    }
+}
+
+#[test]
 fn live_and_tuner_screens_keep_text_apart_in_every_state() {
-    run(&["channels", "live", "tuner", "scan"]);
+    run(&["channels", "live", "live_half_row", "live_scrolled", "tuner", "scan"]);
 }
 
 fn write_still(st: &mut Stage, app: &mut App, w: f32, h: f32, name: &str) {
