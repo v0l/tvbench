@@ -376,6 +376,7 @@ impl Playback {
     }
 
     fn fail(&mut self, e: String) {
+        crate::wake::notify();
         let e = tv_core::redact::hide_urls(&e);
         if let Some(s) = self.session.as_mut() {
             s.phase = Phase::Failed(e.clone());
@@ -669,6 +670,9 @@ impl Playback {
                 return false;
             };
             for e in events {
+                if !matches!(e, PlayerEvent::Position(_)) {
+                    crate::wake::notify();
+                }
                 match e {
                     PlayerEvent::Position(p) => {
                         s.position = p;
@@ -682,6 +686,9 @@ impl Playback {
                             s.flow = Flow::Smooth;
                         }
                         self.first_frame = true;
+                        if self.zap_started.is_some() {
+                            crate::wake::notify();
+                        }
                         if let Some(t0) = self.zap_started.take() {
                             self.zap_ms =
                                 Some(now.saturating_duration_since(t0).as_millis().min(60_000) as u32);

@@ -788,9 +788,13 @@ impl Player for LuminaPlayer {
     fn stop(&mut self) {
         #[cfg(target_os = "linux")]
         {
-            self.radio = None;
+            if let Some(r) = self.radio.take() {
+                crate::jobs::discard(r);
+            }
         }
-        self.core = None;
+        if let Some(core) = self.core.take() {
+            crate::jobs::discard(core);
+        }
         self.shared.lock().unwrap().texture = None;
     }
 
@@ -811,7 +815,9 @@ impl Player for LuminaPlayer {
         }
         if let VideoState::Error(e) = core.state() {
             let msg = e.to_string();
-            self.core = None;
+            if let Some(core) = self.core.take() {
+                crate::jobs::discard(core);
+            }
             out.push(PlayerEvent::Failed(msg));
             return out;
         }
@@ -901,7 +907,9 @@ impl Player for LuminaPlayer {
         {
             self.ended = true;
             out.push(PlayerEvent::Ended { finished: true });
-            self.core = None;
+            if let Some(core) = self.core.take() {
+                crate::jobs::discard(core);
+            }
             self.shared.lock().unwrap().texture = None;
         }
         out

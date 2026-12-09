@@ -84,6 +84,13 @@ impl<T: Send + 'static> Job<T> {
     }
 }
 
+pub fn discard<T: Send + 'static>(value: T) {
+    std::thread::spawn(move || {
+        drop(value);
+        crate::wake::notify();
+    });
+}
+
 impl<T> Drop for Job<T> {
     fn drop(&mut self) {
         self.cancel.cancel();
@@ -138,6 +145,26 @@ impl Default for Reporter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct SlowDrop(std::sync::mpsc::Sender<()>);
+
+    impl Drop for SlowDrop {
+        fn drop(&mut self) {
+            std::thread::sleep(Duration::from_millis(110));
+            let _ = self.0.send(());
+        }
+    }
+
+    #[test]
+    fn discarding_a_slow_value_returns_at_once_and_drops_it_on_a_worker() {
+        let (tx, rx) = channel();
+        let t = Instant::now();
+        discard(SlowDrop(tx));
+        let took = t.elapsed();
+        println!("discard returned in {took:?}");
+        assert!(took < Duration::from_millis(16), "{took:?}");
+        rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    }
 
     #[test]
     fn a_slow_job_does_not_block_the_caller_and_arrives_later() {

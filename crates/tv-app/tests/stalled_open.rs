@@ -247,3 +247,102 @@ fn the_player_appears_within_a_frame_of_the_open_completing_whenever_it_finishes
     println!("worst lag {worst:?}, frame {frame:?}");
     assert!(worst < frame * 2, "the player showed {worst:?} after the open finished");
 }
+
+fn plain_app() -> App {
+    let mut a = App::with_data(Data::new(base_registry()));
+    a.wait_loaded();
+    a.use_fake_player();
+    a
+}
+
+fn notifies_after(a: &mut App, what: impl FnOnce(&mut App)) -> u64 {
+    let before = tv_app::wake::notify_count();
+    what(a);
+    a.step(1.0 / 60.0);
+    tv_app::wake::notify_count() - before
+}
+
+#[test]
+fn player_state_changes_wake_the_loop_outside_player_active() {
+    use tv_app::player::PlayerEvent;
+    let _g = ONE_AT_A_TIME.lock().unwrap();
+    let mut a = plain_app();
+    a.start_playback_for_scene(MediaId::new("demo", "movie-1"));
+    let table: Vec<(&str, PlayerEvent)> = vec![
+        ("first frame", PlayerEvent::Position(1.0)),
+        ("buffering", PlayerEvent::Buffering(40)),
+        ("paused", PlayerEvent::Paused(true)),
+        ("tracks", PlayerEvent::Tracks(Vec::new())),
+        ("error", PlayerEvent::Failed("boom".into())),
+    ];
+    for (name, ev) in table {
+        let n = notifies_after(&mut a, |a| a.fake_event(ev));
+        println!("{name}: {n} notifies");
+        assert!(n >= 1, "{name} did not wake the loop");
+    }
+    let mut a = plain_app();
+    a.start_playback_for_scene(MediaId::new("demo", "movie-1"));
+    let n = notifies_after(&mut a, |a| a.fake_event(PlayerEvent::Ended { finished: true }));
+    println!("ended: {n} notifies");
+    assert!(n >= 1, "ended did not wake the loop");
+}
+
+#[test]
+fn a_network_status_change_wakes_the_loop() {
+    use tv_core::network::{NetworkState, SharedProbe};
+    let _g = ONE_AT_A_TIME.lock().unwrap();
+    let mut a = plain_app();
+    let probe = SharedProbe::new(NetworkState::up());
+    a.set_network_probe(Box::new(probe.clone()));
+    a.settle(0.2);
+    let mut down = NetworkState::up();
+    down.ifaces[0].carrier = false;
+    down.ifaces[0].up = false;
+    down.addresses.clear();
+    down.default_via.clear();
+    probe.set(down);
+    let n = notifies_after(&mut a, |a| a.settle(1.5));
+    println!("network change: {n} notifies");
+    assert!(n >= 1);
+}
+
+#[test]
+fn select_to_playback_and_back_keeps_frame_pace_and_wakes_on_each_change() {
+    let _g = ONE_AT_A_TIME.lock().unwrap();
+    OPEN_MS_NOW.store(600, Ordering::SeqCst);
+    let (mut a, _) = slow_app();
+    let frame = a.frame_interval();
+    let mut lp = Loop::new();
+    select_play(&mut a);
+    let pressed = Instant::now();
+    assert!(a.is_busy());
+    let mut loading_frames = Vec::new();
+    let mut started_at = None;
+    lp.run_until(&mut a, pressed + Duration::from_millis(1500), |app, now| {
+        if app.is_busy() {
+            loading_frames.push(now);
+        } else if started_at.is_none() {
+            started_at = Some(now);
+        }
+    });
+    let started_at = started_at.expect("playback never started");
+    assert!(a.playback_phase().is_some());
+    let back_at = Instant::now();
+    a.press(Key::Back);
+    lp.run_until(&mut a, back_at + Duration::from_millis(400), |_, _| {});
+    let arrivals: Vec<String> = lp
+        .iterations
+        .iter()
+        .filter(|t| **t >= pressed && **t <= pressed + Duration::from_millis(700))
+        .map(|t| format!("{:.0}", t.duration_since(pressed).as_secs_f32() * 1000.0))
+        .collect();
+    println!("frame arrival ms after Select: {}", arrivals.join(" "));
+    println!("player seen at +{:?}", started_at.duration_since(pressed));
+    let loading_gap = loading_frames.windows(2).map(|w| w[1] - w[0]).max().unwrap_or_default();
+    let all_gap = lp.max_gap(pressed, back_at + Duration::from_millis(400));
+    println!("loading max gap {loading_gap:?}, whole journey max gap {all_gap:?}, frame {frame:?}");
+    assert!(loading_frames.len() * 10 >= (0.5 / frame.as_secs_f64()) as usize * 8);
+    assert!(loading_gap < frame * 2, "{loading_gap:?}");
+    assert!(all_gap < frame * 2, "{all_gap:?}");
+    assert!(a.playback_phase().is_none(), "Back did not return");
+}

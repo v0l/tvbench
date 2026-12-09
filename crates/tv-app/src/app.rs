@@ -1142,6 +1142,9 @@ impl App {
     fn net_tick(&mut self) {
         let now = std::time::Duration::from_secs_f32(self.now);
         let change = self.net.poll(now);
+        if change.is_some() {
+            crate::wake::notify();
+        }
         self.env.network = self.net.status();
         self.env.network_state = self.net.state();
         if !self.env.network.is_up() {
