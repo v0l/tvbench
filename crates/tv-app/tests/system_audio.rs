@@ -53,8 +53,8 @@ fn rms(path: &std::path::Path) -> f64 {
     let bytes = std::fs::read(path).unwrap_or_default();
     let data = bytes.get(44..).unwrap_or(&[]);
     let samples: Vec<f64> = data
-        .chunks_exact(2)
-        .map(|c| i16::from_le_bytes([c[0], c[1]]) as f64)
+        .as_chunks::<2>().0.iter()
+        .map(|c| i16::from_le_bytes(*c) as f64)
         .collect();
     if samples.is_empty() {
         return 0.0;
@@ -67,8 +67,8 @@ fn peak(path: &std::path::Path) -> f64 {
     bytes
         .get(44..)
         .unwrap_or(&[])
-        .chunks_exact(2)
-        .map(|c| (i16::from_le_bytes([c[0], c[1]]) as f64).abs())
+        .as_chunks::<2>().0.iter()
+        .map(|c| (i16::from_le_bytes(*c) as f64).abs())
         .fold(0.0, f64::max)
 }
 

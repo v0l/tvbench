@@ -111,7 +111,7 @@ fn each_category_remembers_its_row() {
 #[test]
 fn the_audio_category_lists_the_system_default_first_then_each_sink() {
     let dir = tempfile::tempdir().unwrap();
-    let mut a = app(dir.path());
+    let a = app(dir.path());
     assert_eq!(
         a.env.audio.output_label(),
         "System default, Focusrite Scarlett 2i2"
