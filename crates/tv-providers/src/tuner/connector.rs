@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -8,7 +9,7 @@ use super::book::{ChannelBook, GuideCache, guide_path_for, path_for};
 use super::guide::{GuideBuilder, listen};
 use super::plan::{family_of, transponders};
 use super::provider::build_backend;
-use super::scan::{Collect, Scan, collect};
+use super::scan::{Collect, Scan, WallClock, collect_with};
 use super::{TunerBackend, TunerError, hdhomerun, satip};
 
 #[derive(Default)]
@@ -165,10 +166,12 @@ fn scan_loop(
     book: &mut ChannelBook,
     path: &std::path::Path,
 ) -> Result<(), TunerError> {
+    let mut known_nit: HashSet<(u16, u16)> = HashSet::new();
     while !ctl.cancel.load(Ordering::SeqCst) {
         let Some(t) = scan.next_tune() else { break };
         *ctl.label.lock().unwrap() = format!("{} MHz", t.freq_khz / 1000);
-        let outcome = match collect(backend, &t, timing) {
+        known_nit.extend(scan.listed().iter().copied());
+        let outcome = match collect_with(backend, &t, timing, &WallClock::new(), &known_nit) {
             Ok(o) => o,
             Err(TunerError::Busy) => return Err(TunerError::Busy),
             Err(TunerError::Unreachable(e)) => return Err(TunerError::Unreachable(e)),

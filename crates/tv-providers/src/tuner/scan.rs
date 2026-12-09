@@ -46,6 +46,9 @@ pub struct Scan {
     done: Vec<(u32, String)>,
     total: usize,
     phase: Phase,
+    listed: HashSet<(u16, u16)>,
+    tried: HashSet<(u32, Option<Polarisation>)>,
+    resumed: HashSet<u32>,
 }
 
 impl Scan {
@@ -61,12 +64,26 @@ impl Scan {
             done: Vec::new(),
             total: 0,
             phase: Phase::Idle,
+            listed: HashSet::new(),
+            tried: HashSet::new(),
+            resumed: HashSet::new(),
         };
         for t in transponders {
             s.enqueue(t);
         }
         s.total = s.queue.len();
         s
+    }
+
+    pub fn ordered(plan: &str, transponders: Vec<Tune>, known_empty: &HashSet<u32>) -> Scan {
+        let (empty, rest): (Vec<Tune>, Vec<Tune>) = transponders
+            .into_iter()
+            .partition(|t| known_empty.contains(&t.freq_khz));
+        Scan::new(plan, rest.into_iter().chain(empty).collect())
+    }
+
+    pub fn listed(&self) -> &HashSet<(u16, u16)> {
+        &self.listed
     }
 
     pub fn resume(plan: &str, progress: &Progress, services: Vec<Service>) -> Option<Scan> {
@@ -78,6 +95,7 @@ impl Scan {
         s.total = s.queue.len() + s.done.len();
         for d in &progress.done {
             s.visited.insert((d.0, None));
+            s.resumed.insert(d.0);
         }
         for svc in services {
             s.seen.insert(svc.key.clone());
@@ -94,6 +112,19 @@ impl Scan {
         true
     }
 
+    fn announce(&mut self, t: Tune, announced: &mut Vec<Tune>) {
+        let key = tune_key(&t);
+        if self.tried.contains(&key)
+            || self.resumed.contains(&t.freq_khz)
+            || announced.iter().any(|a| tune_key(a) == key)
+        {
+            return;
+        }
+        self.queue.retain(|q| tune_key(q) != key);
+        self.visited.insert(key);
+        announced.push(t);
+    }
+
     pub fn phase(&self) -> &Phase {
         &self.phase
     }
@@ -104,6 +135,7 @@ impl Scan {
         }
         match self.queue.pop_front() {
             Some(t) => {
+                self.tried.insert(tune_key(&t));
                 self.current = Some(t.clone());
                 self.phase = Phase::Tuning;
                 Some(t)
@@ -137,7 +169,9 @@ impl Scan {
     fn absorb(&mut self, tune: &Tune, f: Found) -> usize {
         let mut added = 0;
         if let Some(nit) = &f.nit {
+            let mut announced: Vec<Tune> = Vec::new();
             for tr in &nit.transports {
+                self.listed.insert((tr.original_network_id, tr.ts_id));
                 for (sid, lcn) in &tr.lcn {
                     self.lcn.insert(
                         service_key(nit_onid(tr.original_network_id), tr.ts_id, *sid),
@@ -145,8 +179,11 @@ impl Scan {
                     );
                 }
                 if let Some(next) = tune_from_delivery(tune, tr.delivery) {
-                    self.enqueue(next);
+                    self.announce(next, &mut announced);
                 }
+            }
+            for t in announced.into_iter().rev() {
+                self.queue.push_front(t);
             }
         }
         let Some(sdt) = &f.sdt else {
@@ -310,28 +347,81 @@ impl Default for Collect {
     }
 }
 
-fn read_until(
-    stream: &mut dyn TsStream,
-    wait: Duration,
-    mut on_section: impl FnMut(&[u8]) -> bool,
-) -> Result<bool, TunerError> {
-    let mut reader = SectionReader::new();
-    let deadline = Instant::now() + wait;
-    while let Some(left) = deadline.checked_duration_since(Instant::now()) {
-        let chunk = match stream.read(left.min(Duration::from_millis(500))) {
-            Ok(c) => c,
-            Err(TunerError::Timeout) => continue,
-            Err(e) => return Err(e),
+pub trait Clock {
+    fn now(&self) -> Duration;
+}
+
+pub struct WallClock(Instant);
+
+impl WallClock {
+    pub fn new() -> WallClock {
+        WallClock(Instant::now())
+    }
+}
+
+impl Default for WallClock {
+    fn default() -> WallClock {
+        WallClock::new()
+    }
+}
+
+impl Clock for WallClock {
+    fn now(&self) -> Duration {
+        self.0.elapsed()
+    }
+}
+
+const POLL: Duration = Duration::from_millis(250);
+
+struct Gathered {
+    pat: Option<Pat>,
+    sdt: Option<Sdt>,
+    nit: Option<Nit>,
+    pmts: HashMap<u16, Pmt>,
+}
+
+impl Gathered {
+    fn has_tables(&self, known: &HashSet<(u16, u16)>) -> bool {
+        let (Some(pat), Some(sdt)) = (&self.pat, &self.sdt) else {
+            return false;
         };
-        for packet in chunk.chunks(mpegts::PACKET) {
-            for (_, section) in reader.push(packet) {
-                if on_section(&section) {
-                    return Ok(true);
+        self.nit.is_some() || known.contains(&(sdt.original_network_id, pat.ts_id))
+    }
+}
+
+fn feed(
+    stream: &mut dyn TsStream,
+    reader: &mut SectionReader,
+    wait: Duration,
+    g: &mut Gathered,
+) -> Result<(), TunerError> {
+    let chunk = match stream.read(wait) {
+        Ok(c) => c,
+        Err(TunerError::Timeout) => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    for packet in chunk.chunks(mpegts::PACKET) {
+        for (_, s) in reader.push(packet) {
+            match mpegts::table_id(&s) {
+                Some(mpegts::TABLE_PAT) if g.pat.is_none() => g.pat = parse_pat(&s),
+                Some(mpegts::TABLE_SDT_ACTUAL) if g.sdt.is_none() => g.sdt = parse_sdt(&s),
+                Some(mpegts::TABLE_NIT_ACTUAL) if g.nit.is_none() => g.nit = parse_nit(&s),
+                _ => {
+                    if let Some(p) = parse_pmt(&s) {
+                        g.pmts.insert(p.program, p);
+                    }
                 }
             }
         }
     }
-    Ok(false)
+    Ok(())
+}
+
+fn pmt_pids_of(pat: &Pat) -> Vec<u16> {
+    let mut pids: Vec<u16> = pat.programs.iter().map(|(_, pid)| *pid).collect();
+    pids.sort_unstable();
+    pids.dedup();
+    pids
 }
 
 pub fn collect(
@@ -339,49 +429,79 @@ pub fn collect(
     tune: &Tune,
     timing: &Collect,
 ) -> Result<Outcome, TunerError> {
-    let mut first = match backend.open(tune, &[0, 16, 17]) {
+    collect_with(backend, tune, timing, &WallClock::new(), &HashSet::new())
+}
+
+pub fn collect_with(
+    backend: &dyn TunerBackend,
+    tune: &Tune,
+    timing: &Collect,
+    clock: &dyn Clock,
+    known_nit: &HashSet<(u16, u16)>,
+) -> Result<Outcome, TunerError> {
+    let mut stream = match backend.open(tune, &[0, 16, 17]) {
         Ok(s) => s,
         Err(TunerError::NoLock) => return Ok(Outcome::NoLock),
         Err(e) => return Err(e),
     };
-    let mut pat: Option<Pat> = None;
-    let mut sdt: Option<Sdt> = None;
-    let mut nit: Option<Nit> = None;
-    let heard = read_until(first.as_mut(), timing.lock_wait + timing.table_wait, |s| {
-        match mpegts::table_id(s) {
-            Some(mpegts::TABLE_PAT) if pat.is_none() => pat = parse_pat(s),
-            Some(mpegts::TABLE_SDT_ACTUAL) if sdt.is_none() => sdt = parse_sdt(s),
-            Some(mpegts::TABLE_NIT_ACTUAL) if nit.is_none() => nit = parse_nit(s),
-            _ => {}
+    let started = clock.now();
+    let table_deadline = started + timing.lock_wait + timing.table_wait;
+    let mut reader = SectionReader::new();
+    let mut g = Gathered {
+        pat: None,
+        sdt: None,
+        nit: None,
+        pmts: HashMap::new(),
+    };
+    loop {
+        let now = clock.now();
+        if g.has_tables(known_nit) || now >= table_deadline {
+            break;
         }
-        pat.is_some() && sdt.is_some() && nit.is_some()
-    })?;
-    let _ = heard;
-    let reading = first.signal();
-    drop(first);
-    let Some(pat) = pat else {
+        if now >= started + timing.lock_wait
+            && g.pat.is_none()
+            && g.sdt.is_none()
+            && stream.signal().is_some_and(|r| !r.locked)
+        {
+            return Ok(Outcome::NoLock);
+        }
+        feed(stream.as_mut(), &mut reader, POLL.min(table_deadline - now), &mut g)?;
+    }
+    let Some(pat) = g.pat.clone() else {
         return Ok(Outcome::NoLock);
     };
-    let mut pmts: HashMap<u16, Pmt> = HashMap::new();
-    let pmt_pids: HashMap<u16, u16> = pat.programs.iter().map(|(p, pid)| (*pid, *p)).collect();
-    if !pmt_pids.is_empty() {
-        let mut pids: Vec<u16> = vec![0];
-        pids.extend(pmt_pids.keys().copied());
-        pids.sort_unstable();
-        pids.dedup();
-        let mut second = backend.open(tune, &pids)?;
-        read_until(second.as_mut(), timing.table_wait, |s| {
-            if let Some(p) = parse_pmt(s) {
-                pmts.insert(p.program, p);
+    let wanted = pmt_pids_of(&pat);
+    if !wanted.is_empty() {
+        let mut pmt_stream: Option<Box<dyn TsStream>> = None;
+        let mut pmt_reader = SectionReader::new();
+        if !stream.add_pids(&wanted) {
+            let mut pids = vec![0u16];
+            pids.extend(&wanted);
+            match backend.open(tune, &pids) {
+                Ok(s) => pmt_stream = Some(s),
+                Err(TunerError::Busy) | Err(TunerError::NoLock) => {}
+                Err(e) => return Err(e),
             }
-            pmts.len() >= pmt_pids.len()
-        })?;
+        }
+        let pmt_deadline = clock.now() + timing.table_wait / 4;
+        while g.pmts.len() < pat.programs.len() {
+            let now = clock.now();
+            if now >= pmt_deadline {
+                break;
+            }
+            let wait = POLL.min(pmt_deadline - now);
+            match pmt_stream.as_mut() {
+                Some(s) => feed(s.as_mut(), &mut pmt_reader, wait, &mut g)?,
+                None => feed(stream.as_mut(), &mut reader, wait, &mut g)?,
+            }
+        }
     }
+    let reading = stream.signal();
     Ok(Outcome::Found(Box::new(Found {
         pat,
-        sdt,
-        nit,
-        pmts,
+        sdt: g.sdt,
+        nit: g.nit,
+        pmts: g.pmts,
         reading,
     })))
 }
