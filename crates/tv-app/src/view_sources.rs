@@ -186,6 +186,7 @@ impl SourceFlow {
             std::thread::spawn(move || {
                 let reply = run_effect(&connectors, &e);
                 let _ = tx.send((e.id, reply));
+                crate::wake::notify();
             });
         }
     }

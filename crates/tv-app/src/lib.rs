@@ -89,6 +89,7 @@ pub mod textures;
 pub mod ui;
 pub mod uevent;
 pub mod updates;
+pub mod wake;
 pub mod view_details;
 pub mod view_home;
 pub mod view_library;

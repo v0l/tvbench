@@ -48,6 +48,7 @@ struct State {
 pub struct Service {
     state: Mutex<State>,
     store: Option<PathBuf>,
+    on_command: Mutex<Option<std::sync::Arc<dyn Fn() + Send + Sync>>>,
 }
 
 pub fn os_rng() -> Rng {
@@ -103,7 +104,12 @@ impl Service {
                 rng,
             }),
             store,
+            on_command: Mutex::new(None),
         }
+    }
+
+    pub fn on_command(&self, hook: impl Fn() + Send + Sync + 'static) {
+        *self.on_command.lock().unwrap() = Some(std::sync::Arc::new(hook));
     }
 
     pub fn code(&self) -> String {
@@ -152,7 +158,14 @@ impl Service {
             },
             ("POST", "/api/pair") => self.pair(req),
             ("GET", "/api/state") => self.authed(req, |s| Response::json(200, &s.status)),
-            ("POST", "/api/command") => self.authed(req, |s| command(s, req)),
+            ("POST", "/api/command") => {
+                let r = self.authed(req, |s| command(s, req));
+                let hook = self.on_command.lock().unwrap().clone();
+                if let Some(hook) = hook {
+                    hook();
+                }
+                r
+            }
             (_, "/api/pair" | "/api/state" | "/api/command") => {
                 Response::error(405, "method not allowed")
             }

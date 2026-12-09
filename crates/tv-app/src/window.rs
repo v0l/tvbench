@@ -117,6 +117,8 @@ struct Shell {
     router: InputRouter,
     started: Instant,
     first_frame: tv_app::updates::FirstFrame,
+    external_until: Instant,
+    trace_loop: bool,
 }
 
 fn key_name(k: &WKey) -> KeyName {
@@ -291,6 +293,10 @@ impl Shell {
                 move || window.request_redraw()
             },
         );
+        {
+            let window = window.clone();
+            tv_app::wake::install(move || window.request_redraw());
+        }
         pump.configure(config.clone());
         self.live = Some(Live {
             pump,
@@ -325,11 +331,26 @@ impl ApplicationHandler for Shell {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         let Some(live) = &self.live else { return };
-        match tv_app::frame_pump::next_wake(live.last, Instant::now()) {
-            tv_app::frame_pump::Wake::Sleep(until) => {
+        let now = Instant::now();
+        if tv_app::wake::take() {
+            self.external_until = now + tv_app::wake::EXTERNAL_ACTIVE;
+        }
+        let sources = self
+            .app
+            .wake_sources(live.stage.tex.in_flight(), now < self.external_until);
+        if self.trace_loop {
+            eprintln!(
+                "loop {:.4} since_redraw_ms={:.1} {:?}",
+                self.started.elapsed().as_secs_f64(),
+                now.duration_since(live.last).as_secs_f64() * 1000.0,
+                sources
+            );
+        }
+        match tv_app::wake::next_wake(&sources, live.last, now, self.app.frame_interval()) {
+            tv_app::wake::Wake::Sleep(until) => {
                 event_loop.set_control_flow(ControlFlow::WaitUntil(until))
             }
-            tv_app::frame_pump::Wake::Redraw => {
+            tv_app::wake::Wake::Redraw => {
                 live.pump.want_frame();
                 live.window.request_redraw();
                 event_loop.set_control_flow(ControlFlow::Wait);
@@ -537,7 +558,10 @@ impl ApplicationHandler for Shell {
                     }
                 };
                 live.pump.present(frame);
-                if self.app.wants_continuous_frames() || self.bench.is_some() {
+                let sources = self
+                    .app
+                    .wake_sources(live.stage.tex.in_flight(), now < self.external_until);
+                if sources.any() || self.bench.is_some() {
                     live.pump.want_frame();
                 }
                 self.first_frame.note_render(rendered);
@@ -681,6 +705,8 @@ fn run_inner(bench_options: Option<tv_app::bench::options::Options>) -> Result<(
         ),
         started: Instant::now(),
         first_frame: tv_app::updates::FirstFrame::from_env(),
+        external_until: Instant::now(),
+        trace_loop: std::env::var("TVBENCH_TRACE_LOOP").is_ok(),
     };
     event_loop.run_app(&mut shell)?;
     if let Some(b) = shell.bench.take() {

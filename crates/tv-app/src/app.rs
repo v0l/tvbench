@@ -420,8 +420,29 @@ impl App {
         self.saver.as_ref().map(|s| s.index())
     }
 
-    pub fn wants_continuous_frames(&self) -> bool {
-        self.saver.is_some() || self.playback.is_active() || self.idle.idle_for() < 2.0
+    pub fn wake_sources(&self, images_in_flight: usize, external_event: bool) -> crate::wake::Sources {
+        crate::wake::Sources {
+            recent_input: self.idle.idle_for() < crate::wake::INPUT_ACTIVE_SECS,
+            external_event,
+            pending_job: self.is_busy()
+                || self.zap_job.is_some()
+                || self.preplay_toast.is_some()
+                || self.playback.is_resolving()
+                || self.playback.is_switching()
+                || self.playback.extras_pending(),
+            image_in_flight: images_in_flight > 0,
+            player_active: self.playback.is_active(),
+            toast: self.toast.is_some(),
+            screensaver: self.saver.is_some(),
+            overlay_flow: self.setup.is_some()
+                || self.sources.is_some()
+                || self.network_view.is_some()
+                || self.panel.is_some(),
+        }
+    }
+
+    pub fn frame_interval(&self) -> std::time::Duration {
+        std::time::Duration::from_secs_f32(self.env.ladder.interval_ms().max(1.0) / 1000.0)
     }
 
     pub fn idle_secs(&self) -> f32 {

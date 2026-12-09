@@ -23,6 +23,7 @@ impl<T: Send + 'static> Job<T> {
         std::thread::spawn(move || {
             let out = f(ctx);
             let _ = tx.send(out);
+            crate::wake::notify();
         });
         Job {
             rx,
