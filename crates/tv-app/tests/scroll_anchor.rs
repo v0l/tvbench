@@ -176,6 +176,7 @@ fn registry_entry(d: Destination) -> Kind {
         Destination::Movies => Kind::Anchored(2),
         Destination::Shows => Kind::Anchored(2),
         Destination::Library => Kind::Anchored(2),
+        Destination::Live => Kind::Anchored(3),
         Destination::Settings => Kind::Anchored(1),
     }
 }

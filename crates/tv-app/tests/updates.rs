@@ -172,7 +172,7 @@ fn pressing_ok_on_the_updates_row_checks_once_and_shows_the_answer() {
     let mut app = App::stress();
     app.env.updates = UpdateCheck::new(Some(server.url.clone()));
     app.wait_loaded();
-    app.open_tab(5);
+    app.open_tab(tv_app::nav::Destination::Settings.index());
     app.settle(0.3);
     app.go_to_settings_row(tv_app::view_settings::Pref::Updates);
     app.press(tv_core::focus::Key::Select);
@@ -191,7 +191,7 @@ fn pressing_ok_on_the_updates_row_checks_once_and_shows_the_answer() {
 fn pressing_ok_with_no_url_makes_no_request_and_says_so() {
     let mut app = App::stress();
     app.wait_loaded();
-    app.open_tab(5);
+    app.open_tab(tv_app::nav::Destination::Settings.index());
     app.settle(0.3);
     app.go_to_settings_row(tv_app::view_settings::Pref::Updates);
     app.press(tv_core::focus::Key::Select);

@@ -451,6 +451,57 @@ fn the_guide_is_read_from_the_air_and_feeds_live_guide() {
 }
 
 #[test]
+fn live_guide_refresh_batches_one_listen_per_transponder_and_never_runs_with_every_frontend_busy() {
+    let d = dir("refresh");
+    let fake = fake_satip();
+    let satip = SatIp::new("127.0.0.1", fake.port).with_timeout(Duration::from_secs(2));
+    run_scan_with("rf", &satip, "plan", vec![tp(11_000)], &timing(), true).unwrap();
+    let provider = Tuner::new("rf", "Dish", Arc::new(SatIp::new("127.0.0.1", fake.port)))
+        .with_paths(book::path_for("rf"), book::guide_path_for("rf"))
+        .with_guide_wait(Duration::from_millis(400));
+    let live = provider.live().unwrap();
+    let chans = pollster::block_on(live.channels(&ctx())).unwrap();
+    assert!(chans.iter().any(|c| c.radio));
+    assert!(chans[0].tuned_to.as_deref().unwrap().starts_with("11000 MHz H"));
+    let ids: Vec<MediaId> = chans.iter().map(|c| c.item.id.clone()).collect();
+    let before = fake.setups.lock().unwrap().len();
+    let msg = pollster::block_on(live.refresh_guide(&ctx(), &ids)).unwrap();
+    assert!(msg.contains("programmes"), "{msg}");
+    assert_eq!(fake.setups.lock().unwrap().len(), before + 1, "one tune for one transponder");
+    let all = pollster::block_on(live.guides(&ctx(), &ids)).unwrap();
+    assert_eq!(all.len(), ids.len());
+    let first = all.iter().find(|(id, _)| *id == ids[0]).unwrap();
+    assert_eq!(first.1[0].title, "Evening News");
+    let stopped = Ctx::new(2);
+    stopped.cancel.cancel();
+    assert_eq!(
+        pollster::block_on(live.refresh_guide(&stopped, &ids)).err(),
+        Some(ProviderError::Cancelled)
+    );
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn favourites_are_stored_in_the_channel_book_and_come_back_on_the_channel_item() {
+    let d = dir("fav");
+    let fake = fake_satip();
+    let satip = SatIp::new("127.0.0.1", fake.port).with_timeout(Duration::from_secs(2));
+    run_scan_with("fv", &satip, "plan", vec![tp(11_000)], &timing(), true).unwrap();
+    let provider = Tuner::new("fv", "Dish", Arc::new(SatIp::new("127.0.0.1", fake.port)))
+        .with_paths(book::path_for("fv"), book::guide_path_for("fv"));
+    let live = provider.live().unwrap();
+    let chans = pollster::block_on(live.channels(&ctx())).unwrap();
+    let id = chans[1].item.id.clone();
+    pollster::block_on(live.set_channel_favourite(&ctx(), &id, true)).unwrap();
+    let again = pollster::block_on(live.channels(&ctx())).unwrap();
+    assert!(again[1].item.favourite && !again[0].item.favourite);
+    assert!(ChannelBook::load(&book::path_for("fv")).favourites.len() == 1);
+    pollster::block_on(live.set_channel_favourite(&ctx(), &id, false)).unwrap();
+    assert!(ChannelBook::load(&book::path_for("fv")).favourites.is_empty());
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn an_xmltv_file_overrides_the_air_guide() {
     let d = dir("xmltv");
     let fake = fake_satip();

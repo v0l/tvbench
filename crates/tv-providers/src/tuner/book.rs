@@ -65,6 +65,8 @@ pub struct ChannelBook {
     pub progress: Progress,
     #[serde(default)]
     pub tot_offset_minutes: Option<i32>,
+    #[serde(default)]
+    pub favourites: Vec<String>,
 }
 
 static DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
@@ -121,6 +123,10 @@ pub struct GuideEntry {
     pub end: i64,
     pub title: String,
     pub text: String,
+    #[serde(default)]
+    pub genre: String,
+    #[serde(default)]
+    pub rating: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

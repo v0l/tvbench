@@ -475,9 +475,24 @@ pub struct EitEvent {
     pub duration: i64,
     pub scrambled: bool,
     pub texts: Vec<ShortEvent>,
+    pub extended: Vec<(String, String)>,
+    pub content: Option<u8>,
+    pub min_age: Option<u8>,
 }
 
 impl EitEvent {
+    pub fn extended_for(&self, languages: &[&str]) -> Option<&str> {
+        languages
+            .iter()
+            .find_map(|l| {
+                self.extended
+                    .iter()
+                    .find(|(lang, _)| lang.eq_ignore_ascii_case(l))
+            })
+            .or_else(|| self.extended.first())
+            .map(|(_, t)| t.as_str())
+    }
+
     pub fn text_for(&self, languages: &[&str]) -> Option<&ShortEvent> {
         languages
             .iter()
@@ -518,6 +533,72 @@ fn short_event(b: &[u8]) -> Option<ShortEvent> {
     })
 }
 
+fn extended_events(d: &[u8]) -> Vec<(String, String)> {
+    let mut parts: Vec<(u8, String, String)> = Vec::new();
+    for (tag, body) in descriptors(d) {
+        if tag != 0x4E || body.len() < 6 {
+            continue;
+        }
+        let number = body[0] >> 4;
+        let language = String::from_utf8_lossy(&body[1..4]).to_string();
+        let items_len = body[4] as usize;
+        let Some(&text_len) = body.get(5 + items_len) else {
+            continue;
+        };
+        let Some(raw) = body.get(6 + items_len..6 + items_len + text_len as usize) else {
+            continue;
+        };
+        parts.push((number, language, decode_text(raw)));
+    }
+    parts.sort_by_key(|p| p.0);
+    let mut out: Vec<(String, String)> = Vec::new();
+    for (_, lang, text) in parts {
+        match out.iter_mut().find(|(l, _)| *l == lang) {
+            Some((_, t)) => {
+                if !t.is_empty() && !text.is_empty() {
+                    t.push(' ');
+                }
+                t.push_str(&text);
+            }
+            None => out.push((lang, text)),
+        }
+    }
+    out
+}
+
+fn content_nibble(d: &[u8]) -> Option<u8> {
+    descriptors(d)
+        .into_iter()
+        .filter(|(tag, _)| *tag == 0x54)
+        .find_map(|(_, body)| body.first().map(|b| b >> 4))
+        .filter(|n| *n != 0)
+}
+
+fn min_age(d: &[u8]) -> Option<u8> {
+    descriptors(d)
+        .into_iter()
+        .filter(|(tag, _)| *tag == 0x55)
+        .find_map(|(_, body)| body.get(3).copied())
+        .filter(|r| (1..=0x0F).contains(r))
+        .map(|r| r + 3)
+}
+
+pub fn genre_label(nibble: u8) -> &'static str {
+    match nibble {
+        1 => "Movie",
+        2 => "News",
+        3 => "Entertainment",
+        4 => "Sport",
+        5 => "Children",
+        6 => "Music",
+        7 => "Arts",
+        8 => "Society",
+        9 => "Education",
+        10 => "Leisure",
+        _ => "",
+    }
+}
+
 pub fn parse_eit(section: &[u8]) -> Option<Eit> {
     let s = checked(section)?;
     let t = s[0];
@@ -549,6 +630,9 @@ pub fn parse_eit(section: &[u8]) -> Option<Eit> {
             duration,
             scrambled: word & 0x1000 != 0,
             texts,
+            extended: extended_events(d),
+            content: content_nibble(d),
+            min_age: min_age(d),
         });
     }
     Some(Eit {
@@ -870,6 +954,19 @@ pub mod build {
         d
     }
 
+    pub fn extended_event_descriptor(number: u8, last: u8, lang: &str, text: &[u8]) -> Vec<u8> {
+        let mut d = vec![0x4E, (6 + text.len()) as u8, (number << 4) | last];
+        d.extend_from_slice(lang.as_bytes());
+        d.push(0);
+        d.push(text.len() as u8);
+        d.extend_from_slice(text);
+        d
+    }
+
+    pub fn content_descriptor(nibble: u8) -> Vec<u8> {
+        vec![0x54, 2, nibble << 4, 0]
+    }
+
     pub fn event(event_id: u16, start: i64, duration: i64, descriptors: &[u8]) -> Vec<u8> {
         let mut e = vec![(event_id >> 8) as u8, event_id as u8];
         e.extend_from_slice(&unix_to_mjd_bcd(start));
@@ -1046,6 +1143,27 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn extended_text_parts_join_in_order_and_the_genre_comes_from_the_content_nibble() {
+        let mut d = short_event_descriptor("eng", b"News", b"Short");
+        d.extend(extended_event_descriptor(1, 1, "eng", b"second part"));
+        d.extend(extended_event_descriptor(0, 1, "eng", b"First part."));
+        d.extend(content_descriptor(4));
+        d.extend(vec![0x55, 4, b'G', b'B', b'R', 13]);
+        let s = eit(0x50, 100, 7, 2, &[event(1, T0, 1800, &d)]);
+        let got = parse_eit(&s).unwrap();
+        let e = &got.events[0];
+        assert_eq!(e.extended_for(&["eng"]), Some("First part. second part"));
+        assert_eq!(e.content, Some(4));
+        assert_eq!(e.min_age, Some(16));
+        assert_eq!(genre_label(4), "Sport");
+        let plain = eit(0x50, 100, 7, 2, &[event(2, T0, 60, &short_event_descriptor("eng", b"A", b"B"))]);
+        let p = &parse_eit(&plain).unwrap().events[0];
+        assert_eq!(p.extended_for(&["eng"]), None);
+        assert_eq!(p.content, None);
+        assert_eq!(p.min_age, None);
     }
 
     #[test]

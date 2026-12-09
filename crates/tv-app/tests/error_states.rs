@@ -31,6 +31,7 @@ fn an_unreachable_server_gives_an_empty_home_with_a_reason_not_a_crash() {
     a.press(Key::Right);
     a.press(Key::Right);
     a.press(Key::Right);
+    a.press(Key::Right);
     a.press(Key::Select);
     assert_eq!(a.screen_name(), "settings");
 }

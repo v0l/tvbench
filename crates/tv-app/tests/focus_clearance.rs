@@ -76,7 +76,7 @@ fn the_focused_settings_row_stays_above_the_key_hints_bar_and_inside_the_window(
         let mut app = App::new();
         app.wait_loaded();
         app.settle(1.0);
-        app.open_tab(5);
+        app.open_tab(tv_app::nav::Destination::Settings.index());
         app.settle(0.5);
         let lay = tv_app::layout::Layout::new(w, h, 0);
         let last = app.settings_row_of(Pref::KeyHints).unwrap();

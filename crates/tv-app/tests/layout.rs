@@ -180,6 +180,7 @@ fn settings_lay_out_at_every_window_shape() {
                 Key::Right,
                 Key::Right,
                 Key::Right,
+                Key::Right,
                 Key::Select,
             ],
         );

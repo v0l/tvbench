@@ -154,7 +154,7 @@ fn the_sources_form_keyboard_focus_follows_the_keys_it_draws_at_every_size() {
         let mut a = App::stress();
         a.book = Book::on_disk(dir.clone(), Arc::new(MemoryCredentials::default()));
         a.wait_loaded();
-        a.open_tab(5);
+        a.open_tab(tv_app::nav::Destination::Settings.index());
         a.settle(0.3);
         let add_row = a.settings_provider_rows() - 1;
         for _ in 0..100 {

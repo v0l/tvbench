@@ -106,7 +106,8 @@ pub fn scenes() -> Vec<Scene> {
         s("movies", Step::Tab(2), false),
         s("shows", Step::Tab(3), false),
         s("library", Step::Tab(4), false),
-        s("settings", Step::Tab(5), false),
+        s("live", Step::Tab(5), false),
+        s("settings", Step::Tab(6), false),
         s("settings_subtitles", Step::SettingsSubtitles, false),
         s("settings_updates", Step::SettingsUpdates, false),
         s("sources_add", Step::SourcesAdd, false),
@@ -539,7 +540,7 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
             app.env.updates.status = crate::updates::Status::Failed(
                 "Connection refused by the update address and a very long reason follows".into(),
             );
-            app.open_tab(5);
+            app.open_tab(crate::nav::Destination::Settings.index());
             app.settle(0.4);
             let rows = app.settings_provider_rows()
                 + 5
@@ -551,7 +552,7 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
             }
         }
         Step::SourcesAdd => {
-            app.open_tab(5);
+            app.open_tab(crate::nav::Destination::Settings.index());
             app.settle(0.3);
             app.press(tv_core::focus::Key::Down);
             app.press(tv_core::focus::Key::Select);
@@ -607,7 +608,7 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
             }
         }
         Step::SettingsSubtitles => {
-            app.open_tab(5);
+            app.open_tab(crate::nav::Destination::Settings.index());
             app.settle(0.4);
             let rows = app.settings_provider_rows() + 5;
             for _ in 0..rows + 4 {
@@ -623,7 +624,7 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
 pub type TextBox = (String, f32, f32, f32, f32);
 
 fn open_source_form(app: &mut App, kind: &str) {
-    app.open_tab(5);
+    app.open_tab(crate::nav::Destination::Settings.index());
     app.settle(0.3);
     app.press(tv_core::focus::Key::Down);
     app.press(tv_core::focus::Key::Select);

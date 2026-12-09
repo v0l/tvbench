@@ -388,11 +388,65 @@ fn channels() -> App {
             ),
             number: Some(i.to_string()),
             guide: Vec::new(),
+            tuned_to: Some("10847 MHz H 23000".into()),
+            radio: false,
         })
         .collect();
     let mut app = App::new();
     app.wait_loaded();
     app.open_channels_with(entries, 1_700_000_000);
+    app
+}
+
+fn live() -> App {
+    use tv_app::data::LiveEntry;
+    use tv_core::media::{MediaId, MediaItem, MediaKind, Programme};
+    let now = tv_app::view_details::now_secs();
+    let entries = (0..40)
+        .map(|i| {
+            let id = MediaId::new("sat", i.to_string());
+            let mut item = MediaItem::new(
+                id.clone(),
+                MediaKind::Channel,
+                format!("BBC One Wales {i} HD"),
+            );
+            item.favourite = i % 7 == 0;
+            if i % 5 == 3 {
+                item.overview = Some("Encrypted, needs a card".into());
+            }
+            let guide = if i % 9 == 8 {
+                Vec::new()
+            } else {
+                let mut start = now - 3600 - (i as i64 % 4) * 600;
+                (0..12)
+                    .map(|k| {
+                        let len = 900 + (k as i64 * 37 + i as i64 * 11) % 5 * 900;
+                        let mut p = Programme::new(
+                            id.clone(),
+                            format!("Programme {i} {k}"),
+                            start,
+                            start + len,
+                        );
+                        start += len;
+                        p.description = "A long description of what is on, written to fill the detail strip with more than one line of text so the layout is checked.".into();
+                        p.genre = "Drama".into();
+                        p.rating = "12+".into();
+                        p
+                    })
+                    .collect()
+            };
+            LiveEntry {
+                item,
+                number: Some((100 + i).to_string()),
+                guide,
+                tuned_to: Some("10847 MHz H 23000".into()),
+                radio: i % 11 == 10,
+            }
+        })
+        .collect();
+    let mut app = App::new();
+    app.wait_loaded();
+    app.open_channels_with(entries, now);
     app
 }
 
@@ -484,6 +538,7 @@ fn entries() -> Vec<Entry> {
         e("settings_updates", false, settings_updates),
         e("network", false, network),
         e("channels", false, channels),
+        e("live", false, live),
         e("tuner", false, tuner),
         e("scan", false, scan),
     ]
@@ -553,7 +608,7 @@ fn pushed_screens_keep_text_apart_in_every_state() {
 
 #[test]
 fn live_and_tuner_screens_keep_text_apart_in_every_state() {
-    run(&["channels", "tuner", "scan"]);
+    run(&["channels", "live", "tuner", "scan"]);
 }
 
 fn write_still(st: &mut Stage, app: &mut App, w: f32, h: f32, name: &str) {

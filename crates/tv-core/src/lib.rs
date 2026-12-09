@@ -10,6 +10,7 @@ pub mod colour;
 pub mod deinterlace;
 pub mod demo;
 pub mod dovi;
+pub mod epg;
 pub mod hdr;
 pub mod media;
 pub mod netctl;

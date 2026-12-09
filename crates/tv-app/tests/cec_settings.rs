@@ -7,7 +7,7 @@ use tv_core::focus::Key;
 use glass_bench_render::Gpu;
 
 fn open_cec_row(app: &mut App) {
-    app.open_tab(5);
+    app.open_tab(tv_app::nav::Destination::Settings.index());
     app.settle(0.4);
     app.go_to_settings_row(tv_app::view_settings::Pref::CecWake);
 }

@@ -140,6 +140,6 @@ fn pointer_over_a_tab_then_a_key_moves_from_that_tab_in_the_menu() {
     assert_eq!(a.menu_tab(), Destination::Settings.index());
     press(&mut a, Key::Left);
     assert!(a.menu_has_focus());
-    assert_eq!(a.menu_tab(), Destination::Library.index());
-    assert_eq!(a.destination(), Destination::Library);
+    assert_eq!(a.menu_tab(), Destination::Live.index());
+    assert_eq!(a.destination(), Destination::Live);
 }
