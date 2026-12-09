@@ -556,6 +556,18 @@ pub fn dump_target() -> Option<std::path::PathBuf> {
 
 pub const DUMP_AFTER_FRAMES: u64 = 90;
 
+pub fn dump_every() -> Option<u64> {
+    std::env::var("TVBENCH_DUMP_EVERY")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .filter(|n| *n > 0)
+}
+
+pub fn numbered_path(path: &std::path::Path, frame: u64) -> std::path::PathBuf {
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("frame");
+    path.with_file_name(format!("{stem}-{frame:05}.png"))
+}
+
 pub fn non_blank_share(bgra: &[u8], width: usize, height: usize, stride: usize) -> f32 {
     let mut lit = 0usize;
     for row in 0..height {
@@ -825,7 +837,13 @@ impl ScanoutTarget {
 impl ScanoutTarget {
     fn note_frame(&mut self) {
         self.frames += 1;
-        if self.frames == DUMP_AFTER_FRAMES
+        if let Some(path) = dump_target()
+            && let Some(every) = dump_every()
+            && self.frames.is_multiple_of(every)
+        {
+            let numbered = numbered_path(&path, self.frames);
+            self.dump_committed(&numbered);
+        } else if self.frames == DUMP_AFTER_FRAMES
             && let Some(path) = dump_target()
         {
             self.dump_committed(&path);

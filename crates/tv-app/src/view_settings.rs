@@ -37,10 +37,12 @@ pub type SourceStateResult = (SourceState, Option<ProviderError>);
 
 const SCROLL_TOP_CLEARANCE: f32 = 150.0;
 const SCROLL_BOTTOM_CLEARANCE: f32 = 110.0;
+const SECTION_HEAD: f32 = 70.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pref {
     Quality,
+    RenderScale,
     ReducedMotion,
     HighContrast,
     Screensaver,
@@ -72,11 +74,13 @@ pub struct Settings {
     pub reduced: bool,
     pub high_contrast: bool,
     pub quality: Option<Quality>,
+    pub render_scale: Option<f32>,
     pub overscan: u32,
     pub screensaver: usize,
     pub subtitles: crate::subtitle_prefs::SubtitlePrefs,
     pub key_hints: bool,
     pub hdr_output: bool,
+    pub scroll_anchor: f32,
 }
 
 impl Default for Settings {
@@ -85,11 +89,13 @@ impl Default for Settings {
             reduced: false,
             high_contrast: false,
             quality: None,
+            render_scale: None,
             overscan: 0,
             screensaver: 0,
             subtitles: crate::subtitle_prefs::SubtitlePrefs::default(),
             key_hints: true,
             hdr_output: true,
+            scroll_anchor: tv_core::scroll::ANCHOR,
         }
     }
 }
@@ -116,6 +122,24 @@ pub fn quality_label(q: Option<Quality>) -> &'static str {
         Some(Quality::Low) => "Low",
         Some(Quality::Medium) => "Medium",
         Some(Quality::High) => "High",
+    }
+}
+
+pub fn render_scale_label(s: Option<f32>) -> &'static str {
+    match s {
+        None => "Auto",
+        Some(v) if v >= 1.0 => "100 percent",
+        Some(v) if v >= 0.75 => "75 percent",
+        Some(_) => "50 percent",
+    }
+}
+
+pub fn next_render_scale(s: Option<f32>) -> Option<f32> {
+    match s {
+        None => Some(1.0),
+        Some(v) if v >= 1.0 => Some(0.75),
+        Some(v) if v >= 0.75 => Some(0.5),
+        Some(_) => None,
     }
 }
 
@@ -243,6 +267,7 @@ impl SettingsView {
         }
         let mut pref_rows = vec![
             Pref::Quality,
+            Pref::RenderScale,
             Pref::ReducedMotion,
             Pref::HighContrast,
             Pref::Screensaver,
@@ -420,6 +445,9 @@ impl SettingsView {
         }
         match self.pref_rows[f.row - n] {
             Pref::Quality => env.settings.quality = next_quality(env.settings.quality),
+            Pref::RenderScale => {
+                env.settings.render_scale = next_render_scale(env.settings.render_scale)
+            }
             Pref::ReducedMotion => env.settings.reduced = !env.settings.reduced,
             Pref::HighContrast => env.settings.high_contrast = !env.settings.high_contrast,
             Pref::Screensaver => {
@@ -639,13 +667,13 @@ impl SettingsView {
         self.max_scroll = (last_bottom + 24.0 - bottom_limit).max(0.0);
         if self.reveal_focus {
             self.reveal_focus = false;
-            self.scroll_to = tv_core::scroll::scroll_target(
-                last_bottom + 24.0 - SCROLL_TOP_CLEARANCE,
-                bottom_limit - SCROLL_TOP_CLEARANCE,
-                span_top - SCROLL_TOP_CLEARANCE,
-                span_bottom - span_top,
-                tv_core::scroll::ANCHOR,
-            );
+            let spec = tv_core::scroll::ScrollSpec::new(
+                last_bottom + 24.0 + SCROLL_BOTTOM_CLEARANCE,
+                lay.h,
+                lay.anchor,
+            )
+            .clearance(SCROLL_TOP_CLEARANCE + SECTION_HEAD);
+            self.scroll_to = tv_core::scroll::scroll_target(&spec, span_top, span_bottom - span_top);
         }
         self.scroll_to = self.scroll_to.clamp(0.0, self.max_scroll);
         self.scroll +=
@@ -946,6 +974,18 @@ impl SettingsView {
                         None => env.ladder.row_value(),
                     },
                     "Auto steps down when frames are late. Edges stay smooth at every level",
+                ),
+                Pref::RenderScale => (
+                    "Render scale",
+                    match env.settings.render_scale {
+                        Some(_) => render_scale_label(env.settings.render_scale).to_string(),
+                        None if env.ladder.render_scale < 1.0 => format!(
+                            "Auto: {} percent",
+                            (env.ladder.render_scale * 100.0).round() as u32
+                        ),
+                        None => "Auto: 100 percent".to_string(),
+                    },
+                    "Auto lowers the scale only after every quality level is spent. A lower scale is softer",
                 ),
                 Pref::ReducedMotion => (
                     "Reduced motion",

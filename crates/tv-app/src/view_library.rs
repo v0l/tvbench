@@ -15,6 +15,7 @@ use crate::view_home::Outcome;
 pub const COLS: usize = 7;
 const PITCH_X: f32 = 244.0;
 const PITCH_Y: f32 = 400.0;
+const HEADER_CLEARANCE: f32 = 290.0;
 const CARD: (f32, f32) = (208.0, 312.0);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -103,6 +104,7 @@ pub struct LibraryView {
     x0: f32,
     view_w: f32,
     view_h: f32,
+    anchor: f32,
     hits: Hits,
 }
 
@@ -126,6 +128,7 @@ impl LibraryView {
             x0: 96.0,
             view_w: 1920.0,
             view_h: 1080.0,
+            anchor: tv_core::scroll::ANCHOR,
             hits: Hits::default(),
         };
         v.rebuild();
@@ -140,6 +143,7 @@ impl LibraryView {
         self.x0 = lay.col_x();
         self.view_w = lay.w;
         self.view_h = lay.h;
+        self.anchor = lay.anchor;
         let avail = lay.col_w();
         let cols = (((avail - CARD.0) / PITCH_X).floor() as usize + 1).clamp(3, 14);
         if cols != self.cols {
@@ -242,13 +246,10 @@ impl LibraryView {
     fn retarget(&mut self, reduced: bool) {
         let f = self.grid.focus();
         let target = if f.row > 1 {
-            tv_core::scroll::scroll_target(
-                self.content_h(),
-                self.view_h,
-                300.0 + (f.row - 1) as f32 * PITCH_Y,
-                CARD.1 + 60.0,
-                tv_core::scroll::ANCHOR,
-            )
+            let spec = tv_core::scroll::ScrollSpec::new(self.content_h(), self.view_h, self.anchor)
+                .end_room(self.view_h * (1.0 - self.anchor))
+                .clearance(HEADER_CLEARANCE);
+            tv_core::scroll::scroll_target(&spec, 300.0 + (f.row - 1) as f32 * PITCH_Y, CARD.1 + 60.0)
         } else {
             0.0
         };
@@ -257,7 +258,7 @@ impl LibraryView {
     }
 
     fn max_y(&self) -> f32 {
-        (self.content_h() - self.view_h).max(0.0)
+        (self.content_h() - self.view_h + self.view_h * (1.0 - self.anchor)).max(0.0)
     }
 
     fn after_move(&mut self, before: tv_core::focus::Focus, env: &Env) {

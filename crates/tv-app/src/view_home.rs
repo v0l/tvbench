@@ -77,6 +77,7 @@ pub struct HomeView {
     pub problems: Vec<String>,
     view_w: f32,
     view_h: f32,
+    anchor: f32,
     base: f32,
     hero_dy: f32,
     fit_rows: usize,
@@ -162,6 +163,7 @@ impl HomeView {
             problems,
             view_w: 1920.0,
             view_h: 1080.0,
+            anchor: tv_core::scroll::ANCHOR,
             base: 700.0,
             hero_dy: 0.0,
             fit_rows: 1,
@@ -212,6 +214,7 @@ impl HomeView {
             || lay.rows_fit() != self.fit_rows;
         self.view_w = lay.w;
         self.view_h = lay.h;
+        self.anchor = lay.anchor;
         self.base = base;
         self.fit_rows = lay.rows_fit();
         self.hero_dy = lay.hero_dy();
@@ -261,13 +264,8 @@ impl HomeView {
             return 0.0;
         }
         let (top, h) = self.row_box(r);
-        tv_core::scroll::scroll_target(
-            self.content_h(),
-            self.view_h,
-            top,
-            h,
-            tv_core::scroll::ANCHOR,
-        )
+        let spec = tv_core::scroll::ScrollSpec::new(self.content_h(), self.view_h, self.anchor);
+        tv_core::scroll::scroll_target(&spec, top, h)
     }
 
     fn retarget(&mut self, snap: bool, reduced: bool) {

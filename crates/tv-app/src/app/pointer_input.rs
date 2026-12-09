@@ -153,6 +153,24 @@ impl App {
         }
     }
 
+    pub fn focus_cells(&self) -> Vec<(usize, usize)> {
+        let hits = if let Some(s) = &self.setup {
+            s.hits()
+        } else if let Some(s) = &self.sources {
+            s.hits()
+        } else if let Some(n) = &self.network_view {
+            n.hits()
+        } else if let Some(p) = &self.panel {
+            p.hits()
+        } else {
+            self.active_ref().hits()
+        };
+        let mut cells: Vec<(usize, usize)> = hits.items().map(|(r, c, _)| (r, c)).collect();
+        cells.sort();
+        cells.dedup();
+        cells
+    }
+
     pub fn osk_focus(&self) -> Option<(usize, usize)> {
         let kb = if let Some(s) = &self.setup {
             s.setup.keyboard()
@@ -172,6 +190,8 @@ impl App {
             s.hits().rect_of(row, col)
         } else if let Some(n) = &self.network_view {
             n.hits().rect_of(row, col)
+        } else if let Some(p) = &self.panel {
+            p.hits().rect_of(row, col)
         } else {
             self.active_ref().hits().rect_of(row, col)
         }?;

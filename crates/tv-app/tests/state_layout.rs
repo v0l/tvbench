@@ -1,0 +1,635 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use glass_bench_render::Gpu;
+use tv_app::app::{App, RemoteLink};
+use tv_app::nav::{Destination, PUSHED, Pushed};
+use tv_app::scenes::{Scene, enter, scenes};
+use tv_app::stage::Stage;
+use tv_core::focus::Key;
+use tv_core::input::{Button, Event, Point};
+use tv_remote::service::{Service, os_rng};
+
+type TextBox = (String, f32, f32, f32, f32);
+
+const SHAPES: [(f32, f32); 10] = [
+    (1280.0, 720.0),
+    (1366.0, 768.0),
+    (1920.0, 1080.0),
+    (2560.0, 1440.0),
+    (3840.0, 2160.0),
+    (5120.0, 1440.0),
+    (1080.0, 1920.0),
+    (1280.0, 800.0),
+    (390.0, 844.0),
+    (412.0, 900.0),
+];
+
+const FRAMES: [usize; 5] = [0, 1, 2, 4, 8];
+
+struct Entry {
+    name: &'static str,
+    clipped: bool,
+    focusable: bool,
+    phone_ready: bool,
+    build: fn() -> App,
+}
+
+#[derive(Default, Debug)]
+struct Tally {
+    cells: usize,
+    keyed: usize,
+    hovered: usize,
+    off_window: usize,
+    pressed: usize,
+    samples: usize,
+}
+
+fn stage() -> Stage {
+    Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap()
+}
+
+fn overlaps(a: &TextBox, b: &TextBox) -> bool {
+    let x = a.1 < b.1 + b.3 - 1.0 && b.1 < a.1 + a.3 - 1.0;
+    let y = a.2 < b.2 + b.4 - 1.0 && b.2 < a.2 + a.4 - 1.0;
+    x && y
+}
+
+fn frame(app: &mut App, st: &mut Stage, w: f32, h: f32) -> Vec<TextBox> {
+    st.begin_frame(1.0 / 60.0);
+    let p = app.paint(st, w, h);
+    app.step(1.0 / 60.0);
+    p.text_boxes()
+}
+
+fn visible(boxes: Vec<TextBox>, w: f32, h: f32) -> Vec<TextBox> {
+    boxes
+        .into_iter()
+        .filter(|b| b.1 >= -1.0 && b.1 + b.3 <= w + 1.0 && b.2 >= 0.0 && b.2 + b.4 <= h)
+        .collect()
+}
+
+fn verify(
+    what: &str,
+    boxes: Vec<TextBox>,
+    w: f32,
+    h: f32,
+    rows_from: f32,
+    edges: bool,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    for b in boxes.iter().filter(|b| edges && b.2 < rows_from) {
+        if b.1 < -1.0 || b.2 < -1.0 {
+            out.push(format!(
+                "{what} at {w}x{h}: {:?} starts outside the window at ({}, {})",
+                b.0, b.1, b.2
+            ));
+        }
+        if b.1 + b.3 > w + 1.0 {
+            out.push(format!(
+                "{what} at {w}x{h}: {:?} runs past the right edge ({} + {})",
+                b.0, b.1, b.3
+            ));
+        }
+    }
+    let shown = visible(boxes, w, h);
+    for (i, a) in shown.iter().enumerate() {
+        for b in &shown[i + 1..] {
+            if overlaps(a, b) {
+                out.push(format!(
+                    "{what} at {w}x{h}: {:?} at ({}, {}) overlaps {:?} at ({}, {})",
+                    a.0, a.1, a.2, b.0, b.1, b.2
+                ));
+            }
+        }
+    }
+    out
+}
+
+struct Ctx<'a> {
+    name: &'a str,
+    st: &'a mut Stage,
+    w: f32,
+    h: f32,
+    rows_from: f32,
+    tally: Tally,
+    failures: Vec<String>,
+}
+
+impl Ctx<'_> {
+    fn sample(&mut self, app: &mut App, state: &str, moving: bool) {
+        let last = *FRAMES.last().unwrap();
+        for i in 0..=last {
+            let boxes = frame(app, self.st, self.w, self.h);
+            if FRAMES.contains(&i) && !moving {
+                let what = format!("{} {state} frame {i}", self.name);
+                let found = verify(&what, boxes, self.w, self.h, self.rows_from, false);
+                self.failures.extend(found);
+                self.tally.samples += 1;
+            }
+        }
+        app.settle(0.5);
+        for _ in 0..3 {
+            frame(app, self.st, self.w, self.h);
+        }
+        let boxes = frame(app, self.st, self.w, self.h);
+        let found = verify(
+            &format!("{} {state} settled", self.name),
+            boxes,
+            self.w,
+            self.h,
+            self.rows_from,
+            state == "rest" || state.starts_with("hover") || state.starts_with("press"),
+        );
+        self.failures.extend(found);
+        self.tally.samples += 1;
+    }
+}
+
+fn inside(app: &App, p: Point, w: f32, h: f32) -> bool {
+    let _ = app;
+    p.x >= 1.0 && p.y >= 1.0 && p.x <= w - 1.0 && p.y <= h - 1.0
+}
+
+fn check_states(
+    what: &str,
+    app: &mut App,
+    st: &mut Stage,
+    w: f32,
+    h: f32,
+    rows_from: f32,
+) -> (Tally, Vec<String>) {
+    app.settle(0.5);
+    for _ in 0..3 {
+        frame(app, st, w, h);
+    }
+    let cells = app.focus_cells();
+    let mut cx = Ctx {
+        name: what,
+        st,
+        w,
+        h,
+        rows_from,
+        tally: Tally {
+            cells: cells.len(),
+            ..Tally::default()
+        },
+        failures: Vec::new(),
+    };
+    cx.sample(app, "rest", false);
+
+    let limit = cells.len() * 2 + 4;
+    let mut horizontal = Key::Right;
+    let mut stuck = 0;
+    for _ in 0..limit {
+        let before = app.focused();
+        let key = if stuck >= 1 { Key::Down } else { horizontal };
+        app.press(key);
+        if key == Key::Down {
+            horizontal = if horizontal == Key::Right {
+                Key::Left
+            } else {
+                Key::Right
+            };
+            stuck = 0;
+        } else if app.focused() == before {
+            stuck += 1;
+        }
+        cx.sample(app, &format!("focus after {key:?}"), key == Key::Down);
+        cx.tally.keyed += 1;
+    }
+
+    for (row, col) in cells.iter().copied() {
+        let Some(at) = app.slot_center(row, col) else {
+            cx.tally.off_window += 1;
+            continue;
+        };
+        if !inside(app, at, w, h) {
+            cx.tally.off_window += 1;
+            continue;
+        }
+        app.input(Event::PointerMoved(Point {
+            x: at.x + 0.5,
+            y: at.y,
+        }));
+        app.input(Event::PointerMoved(at));
+        cx.sample(app, &format!("hover {row},{col}"), false);
+        cx.tally.hovered += 1;
+        app.input(Event::PointerButton {
+            button: Button::Left,
+            down: true,
+        });
+        cx.sample(app, &format!("press {row},{col}"), false);
+        app.input(Event::PointerMoved(Point {
+            x: at.x + 40.0,
+            y: at.y + 40.0,
+        }));
+        app.input(Event::PointerButton {
+            button: Button::Left,
+            down: false,
+        });
+        cx.tally.pressed += 1;
+    }
+    app.input(Event::PointerLeft);
+    cx.sample(app, "pointer gone", false);
+
+    let t = cx.tally;
+    let failures = cx.failures;
+    assert_eq!(
+        t.hovered + t.off_window,
+        t.cells,
+        "{what} at {w}x{h}: every focus cell is hovered or off the window"
+    );
+    println!(
+        "{what} at {w}x{h}: {} cells, {} keyed, {} hovered, {} pressed, {} off window, {} samples",
+        t.cells, t.keyed, t.hovered, t.pressed, t.off_window, t.samples
+    );
+    (t, failures)
+}
+
+fn stress_app() -> App {
+    let mut app = App::stress();
+    app.attach_remote(RemoteLink {
+        service: Arc::new(Service::new(os_rng(), None)),
+        url: "http://192.168.100.200:8095".into(),
+    });
+    app.wait_loaded();
+    app
+}
+
+fn scene(name: &str) -> Scene {
+    scenes().into_iter().find(|s| s.name == name).unwrap()
+}
+
+fn on_scene(name: &str) -> App {
+    let mut app = stress_app();
+    enter(&mut app, &scene(name)).unwrap();
+    app
+}
+
+fn home() -> App {
+    on_scene("home")
+}
+fn movies() -> App {
+    on_scene("movies")
+}
+fn shows() -> App {
+    on_scene("shows")
+}
+fn library() -> App {
+    on_scene("library")
+}
+fn search() -> App {
+    on_scene("search_results")
+}
+fn settings() -> App {
+    on_scene("settings")
+}
+fn settings_subtitles() -> App {
+    on_scene("settings_subtitles")
+}
+fn settings_updates() -> App {
+    on_scene("settings_updates")
+}
+fn details() -> App {
+    on_scene("details_show_30_seasons")
+}
+fn sources() -> App {
+    on_scene("sources_form_jellyfin")
+}
+
+fn search_satellite() -> App {
+    use tv_core::registry::{ProviderEntry, Registry};
+    use tv_providers::iptv::Iptv;
+    let mut list = String::from("#EXTM3U\n");
+    for i in 0..40 {
+        list.push_str(&format!(
+            "#EXTINF:-1 tvg-id=\"{i}\" tvg-chno=\"{i}\" group-title=\"tv\",BBC One Wales {i} HD\nhttp://box:8875/?freq=10847&pids={i}\n"
+        ));
+    }
+    let path = std::env::temp_dir().join(format!("tvb-state-sat-{}.m3u", std::process::id()));
+    std::fs::write(&path, list).unwrap();
+    let mut r = Registry::new();
+    let entry = ProviderEntry {
+        id: "sat".into(),
+        kind: "iptv".into(),
+        enabled: true,
+        name: Some("Satellite".into()),
+        url: None,
+        path: None,
+        credentials: None,
+        options: Default::default(),
+    };
+    r.add_instance(
+        entry,
+        Arc::new(Iptv::new("sat", "Satellite", path.to_str().unwrap(), None)),
+    );
+    let mut app = App::with_data(tv_app::data::Data::new(r));
+    app.wait_loaded();
+    app.open_tab(Destination::Search.index());
+    app.type_text("bbc");
+    app.wait_loaded();
+    assert_eq!(app.search_results().len(), 40);
+    app
+}
+
+fn network() -> App {
+    let mut app = stress_app();
+    app.open_tab(Destination::Settings.index());
+    app.wait_loaded();
+    app.open_network();
+    app.settle(0.5);
+    assert!(app.network().is_some());
+    app
+}
+
+fn setup() -> App {
+    use tv_app::setup_boot;
+    use tv_core::setup::fakes::{
+        FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs,
+    };
+    let dir = std::env::temp_dir().join(format!("tvb-state-setup-{}", std::process::id()));
+    let jelly = FakeBackend::new().with_found(vec![
+        fake_found(
+            "Living room server with a rather long name indeed",
+            "http://192.168.1.20:8096",
+        ),
+        fake_found("Garage", "http://192.168.1.31:8096"),
+        fake_found("Attic", "http://192.168.1.32:8096"),
+    ]);
+    let conns = fake_connectors(
+        Arc::new(jelly),
+        Arc::new(FakeBackend::new()),
+        Arc::new(FakeBackend::new()),
+    );
+    let runner = setup_boot::runner(Arc::new(FakeNetwork::wired()), conns.clone(), dir.clone());
+    let factory = setup_boot::factory(fake_specs(), conns, dir);
+    let mut app = App::new();
+    app.begin_setup(runner, factory);
+    let t = std::time::Instant::now();
+    while app.setup_editor().is_none_or(|e| e.detected().len() < 3)
+        && t.elapsed() < Duration::from_secs(20)
+    {
+        app.step(1.0 / 60.0);
+        std::thread::sleep(Duration::from_millis(3));
+    }
+    app
+}
+
+fn channels() -> App {
+    use tv_app::data::LiveEntry;
+    use tv_core::media::{MediaId, MediaItem, MediaKind};
+    let entries = (0..12)
+        .map(|i| LiveEntry {
+            item: MediaItem::new(
+                MediaId::new("sat", i.to_string()),
+                MediaKind::Channel,
+                format!("BBC One Wales {i} HD"),
+            ),
+            number: Some(i.to_string()),
+            guide: Vec::new(),
+        })
+        .collect();
+    let mut app = App::new();
+    app.wait_loaded();
+    app.open_channels_with(entries, 1_700_000_000);
+    app
+}
+
+fn tuner() -> App {
+    use tv_core::media::{FrontendRow, SignalReading};
+    let rows = (0..3)
+        .map(|i| FrontendRow {
+            index: i,
+            name: "TurboSight TBS 6522".into(),
+            kind: "DVB-S2".into(),
+            in_use: i == 0,
+            freq_mhz: 10847,
+            reading: SignalReading {
+                locked: true,
+                strength: 80,
+                quality: 66,
+            },
+        })
+        .collect();
+    let mut app = App::new();
+    app.wait_loaded();
+    app.open_tuner_with(vec![("Dish".into(), rows)]);
+    app
+}
+
+fn scan() -> App {
+    use tv_app::view_scan::ScanJob;
+    use tv_providers::tuner::mpegts::Polarisation;
+    use tv_providers::tuner::scan::Collect;
+    use tv_providers::tuner::{
+        FrontendCaps, System, TsStream, Tune, TunerBackend, TunerError,
+    };
+
+    struct Idle;
+    impl TunerBackend for Idle {
+        fn kind(&self) -> &'static str {
+            "idle"
+        }
+        fn describe(&self) -> Result<FrontendCaps, TunerError> {
+            Ok(FrontendCaps {
+                systems: vec![(System::DvbS2, 1)],
+            })
+        }
+        fn open(&self, _: &Tune, _: &[u16]) -> Result<Box<dyn TsStream>, TunerError> {
+            Err(TunerError::Busy)
+        }
+        fn stream_url(&self, _: &Tune, _: &[u16]) -> String {
+            "http://127.0.0.1:1/".into()
+        }
+    }
+
+    let mut app = App::new();
+    app.wait_loaded();
+    app.open_scan_with(ScanJob {
+        id: "sat".into(),
+        plan: "plan".into(),
+        backend: Arc::new(Idle),
+        table: vec![Tune::satellite(
+            10_714_000,
+            Polarisation::Horizontal,
+            22_000,
+            false,
+        )],
+        timing: Collect::default(),
+    });
+    app
+}
+
+fn entries() -> Vec<Entry> {
+    let e = |name, clipped, build| Entry {
+        name,
+        clipped,
+        focusable: name != "scan",
+        phone_ready: name != "home",
+        build,
+    };
+    vec![
+        e("home", true, home),
+        e("movies", true, movies),
+        e("shows", true, shows),
+        e("library", true, library),
+        e("search", true, search),
+        e("settings", false, settings),
+        e("details", true, details),
+        e("sources", false, sources),
+        e("setup", false, setup),
+        e("search_satellite", true, search_satellite),
+        e("settings_subtitles", false, settings_subtitles),
+        e("settings_updates", false, settings_updates),
+        e("network", false, network),
+        e("channels", false, channels),
+        e("tuner", false, tuner),
+        e("scan", false, scan),
+    ]
+}
+
+fn run(names: &[&str]) {
+    let mut st = stage();
+    let all = entries();
+    let mut checked = 0;
+    let mut failures: Vec<String> = Vec::new();
+    for name in names {
+        let entry = all.iter().find(|e| e.name == *name).unwrap();
+        let mut screen_samples = 0;
+        let mut screen_cells = 0;
+        for (w, h) in SHAPES {
+            if w < 600.0 && !entry.phone_ready {
+                continue;
+            }
+            let mut app = (entry.build)();
+            let rows_from = if entry.clipped { h * 0.4 } else { h };
+            let (t, found) = check_states(entry.name, &mut app, &mut st, w, h, rows_from);
+            failures.extend(found);
+            screen_samples += t.samples;
+            screen_cells += t.cells;
+        }
+        assert!(
+            screen_cells > 0 || !entry.focusable,
+            "{name} reported no focus cells at any size, so nothing was checked"
+        );
+        assert!(screen_samples > 0, "{name} sampled nothing");
+        checked += 1;
+    }
+    assert_eq!(checked, names.len());
+    failures.dedup();
+    assert!(
+        failures.is_empty(),
+        "{} failures:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
+
+#[test]
+fn home_and_library_screens_keep_text_apart_in_every_state() {
+    run(&["home", "movies", "shows", "library"]);
+}
+
+#[test]
+fn search_keeps_text_apart_in_every_state() {
+    run(&["search", "search_satellite"]);
+}
+
+#[test]
+fn settings_screens_keep_text_apart_in_every_state() {
+    run(&[
+        "settings",
+        "settings_subtitles",
+        "settings_updates",
+        "network",
+    ]);
+}
+
+#[test]
+fn pushed_screens_keep_text_apart_in_every_state() {
+    run(&["details", "sources", "setup"]);
+}
+
+#[test]
+fn live_and_tuner_screens_keep_text_apart_in_every_state() {
+    run(&["channels", "tuner", "scan"]);
+}
+
+fn write_still(st: &mut Stage, app: &mut App, w: f32, h: f32, name: &str) {
+    let Ok(dir) = std::env::var("TVBENCH_SHOTS") else {
+        return;
+    };
+    for _ in 0..3 {
+        frame(app, st, w, h);
+    }
+    st.begin_frame(1.0 / 60.0);
+    let p = app.paint(st, w, h);
+    st.r.render(&p).unwrap();
+    let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+    let path = std::path::Path::new(&dir).join(format!("{name}_{w}x{h}.png"));
+    glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+}
+
+#[test]
+fn focused_and_hovered_cards_write_stills() {
+    let mut st = stage();
+    for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
+        let mut app = search_satellite();
+        for _ in 0..4 {
+            app.press(Key::Down);
+        }
+        for _ in 0..3 {
+            app.press(Key::Right);
+        }
+        app.settle(0.6);
+        write_still(&mut st, &mut app, w, h, "search_focused");
+        let mut app = search_satellite();
+        frame(&mut app, &mut st, w, h);
+        let at = app.slot_center(4, 3).unwrap();
+        app.input(Event::PointerMoved(Point {
+            x: at.x + 0.5,
+            y: at.y,
+        }));
+        app.input(Event::PointerMoved(at));
+        app.settle(0.6);
+        write_still(&mut st, &mut app, w, h, "search_hovered");
+        let mut app = home();
+        app.press(Key::Down);
+        app.press(Key::Right);
+        app.settle(0.6);
+        write_still(&mut st, &mut app, w, h, "home_focused");
+        let mut app = home();
+        app.press(Key::Down);
+        frame(&mut app, &mut st, w, h);
+        let at = app.slot_center(2, 1).unwrap();
+        app.input(Event::PointerMoved(Point {
+            x: at.x + 0.5,
+            y: at.y,
+        }));
+        app.input(Event::PointerMoved(at));
+        app.settle(0.6);
+        write_still(&mut st, &mut app, w, h, "home_hovered");
+    }
+}
+
+#[test]
+fn every_screen_in_the_registry_has_a_state_check() {
+    let all = entries();
+    let has = |n: &str| all.iter().any(|e| e.name == n);
+    for d in Destination::ALL {
+        assert!(has(d.name()), "no state check for the {} screen", d.name());
+    }
+    for p in PUSHED {
+        let name = match p {
+            Pushed::Details => "details",
+            Pushed::Setup => "setup",
+            Pushed::Sources => "sources",
+            Pushed::Player => continue,
+        };
+        assert!(has(name), "no state check for the {name} screen");
+    }
+    for name in ["channels", "tuner", "scan", "network"] {
+        assert!(has(name), "no state check for the {name} screen");
+    }
+}

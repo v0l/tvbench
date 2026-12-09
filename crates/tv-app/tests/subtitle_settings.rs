@@ -138,7 +138,7 @@ fn the_settings_screen_changes_the_live_player_and_is_saved() {
     app.open_tab(5);
     app.settle(0.5);
     let providers = app.settings_provider_rows();
-    let first_sub = providers + 6;
+    let first_sub = providers + 7;
     for _ in 0..first_sub {
         app.press(Key::Down);
         app.settle(0.05);

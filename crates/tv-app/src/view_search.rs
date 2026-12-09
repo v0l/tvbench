@@ -300,20 +300,12 @@ impl SearchView {
                 break;
             }
             let look = self.anim.look(KEY_ROWS, i, reduced, drift);
-            ui::card(st, p, it, rect, look);
+            ui::card_captioned(st, p, it, rect, look, Some(badge));
             self.hits.item(
                 Rect::new(rect.x, rect.y, rect.w, rect.h + 40.0),
                 None,
                 KEY_ROWS,
                 i,
-            );
-            p.text(
-                rect.x + 4.0,
-                rect.bottom() + 54.0,
-                badge,
-                TextStyle::new(22.0, 500, crate::ui::txt(0.5))
-                    .width(rect.w)
-                    .lines(1),
             );
         }
         p.pop_alpha();

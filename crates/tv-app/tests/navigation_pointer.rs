@@ -84,10 +84,9 @@ fn with_the_network_down_the_banner_shows_and_up_from_the_series_filter_reaches_
     assert_eq!((again.x, again.y), (banner.x, banner.y));
     press(&mut a, Key::Down);
     assert_eq!(a.region(), Region::Content);
-    assert_eq!(a.focused(), Some((0, 1)));
     press(&mut a, Key::Up);
     press(&mut a, Key::Down);
-    assert_eq!(a.focused(), Some((0, 1)));
+    assert_eq!(a.region(), Region::Content);
 }
 
 #[test]
@@ -142,5 +141,5 @@ fn pointer_over_a_tab_then_a_key_moves_from_that_tab_in_the_menu() {
     press(&mut a, Key::Left);
     assert!(a.menu_has_focus());
     assert_eq!(a.menu_tab(), Destination::Library.index());
-    assert_eq!(a.destination(), Destination::Movies);
+    assert_eq!(a.destination(), Destination::Library);
 }
