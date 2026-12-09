@@ -173,6 +173,70 @@ fn up_and_down_reach_the_warning_and_select_on_play_transcoded_starts_the_transc
 }
 
 #[test]
+fn play_on_the_home_hero_starts_at_once_and_a_toast_warns_without_blocking() {
+    let mut a = app_with(Some("true"));
+    a.settle(0.5);
+    let mut guard = 0;
+    while a.screen_name() != "home" || a.focused().map(|f| f.0) != Some(1) {
+        a.press(Key::Down);
+        guard += 1;
+        assert!(guard < 6, "could not reach the hero buttons");
+    }
+    assert_eq!(a.focused().unwrap().1, 0);
+    a.press(Key::Select);
+    assert!(
+        a.toast_text().is_none(),
+        "no warning delays or replaces Play"
+    );
+    let t = std::time::Instant::now();
+    while a.toast_text().is_none() && t.elapsed() < std::time::Duration::from_secs(5) {
+        a.step(1.0 / 60.0);
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    let toast = a.toast_text().expect("the warning toast shows").to_string();
+    assert!(
+        toast.starts_with("This video has no hardware decoder"),
+        "{toast}"
+    );
+    assert!(toast.contains("Details"), "{toast}");
+    let t = std::time::Instant::now();
+    while a.playback.is_resolving() && t.elapsed() < std::time::Duration::from_secs(5) {
+        a.step(1.0 / 60.0);
+    }
+    let started = a
+        .playback
+        .fake
+        .as_ref()
+        .unwrap()
+        .lock()
+        .unwrap()
+        .started
+        .clone();
+    assert_eq!(started.len(), 1, "Play started the original stream");
+}
+
+#[test]
+fn play_on_the_home_hero_shows_no_toast_when_the_decoder_is_known() {
+    let mut a = app_with(None);
+    a.env.caps.hardware.push(DecoderCap {
+        codec: "h264".into(),
+        profiles: Vec::new(),
+        max_width: Some(4096),
+        max_height: Some(4096),
+    });
+    a.settle(0.5);
+    while a.focused().map(|f| f.0) != Some(1) {
+        a.press(Key::Down);
+    }
+    a.press(Key::Select);
+    for _ in 0..150 {
+        a.step(1.0 / 60.0);
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert!(a.toast_text().is_none());
+}
+
+#[test]
 fn back_leaves_the_details_from_the_warning_without_playing() {
     let mut a = app_with(Some("true"));
     open(&mut a);

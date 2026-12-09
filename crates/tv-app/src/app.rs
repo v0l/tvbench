@@ -80,6 +80,7 @@ pub struct App {
     details: Vec<DetailsView>,
     underlay_hide: Option<(usize, usize)>,
     toast: Option<Toast>,
+    preplay_toast: Option<(MediaId, crate::jobs::Job<crate::data::Preplay>)>,
     keys: KeyState,
     now: f32,
     last_dt: f32,
@@ -280,6 +281,7 @@ impl App {
             details: Vec::new(),
             underlay_hide: None,
             toast: None,
+            preplay_toast: None,
             keys: KeyState::new(InputConfig::default()),
             now: 0.0,
             last_dt: 0.0,
@@ -699,7 +701,12 @@ impl App {
             Outcome::OpenApp(id) => self.open_app(&id),
             Outcome::Back => self.focus_menu(),
             Outcome::Toast(t) => self.toast = Some(Toast { text: t, age: 0.0 }),
-            Outcome::Play(id) => self.start_playback(id),
+            Outcome::Play(id) => {
+                if self.details.is_empty() {
+                    self.preplay_toast = Some((id.clone(), self.env.data.preplay_job(id.clone())));
+                }
+                self.start_playback(id)
+            }
             Outcome::PlayWith { id, option, choice } => {
                 self.env.choices.insert(id.clone(), choice);
                 self.env.audio.refresh();
@@ -1119,6 +1126,32 @@ impl App {
         }
     }
 
+    fn hero_warning(&self, id: &MediaId, pre: crate::data::Preplay) -> Option<String> {
+        use tv_core::outlook::*;
+        if self.playing.as_ref() != Some(id)
+            || matches!(self.env.choices.get(id), Some(Choice::Transcoded { .. }))
+        {
+            return None;
+        }
+        let facts = StreamFacts::from_info(pre.info.as_ref()?)?;
+        let outlook = playback_outlook(&facts, &self.env.caps, &self.env.display);
+        let mut text = warning_sentence(&outlook)?;
+        let allowed = self.env.data.transcode_allowed(&id.provider);
+        let server = ServerFacts {
+            can_transcode: pre.can_transcode,
+        };
+        let offer = transcode_offer(&outlook, &facts, &self.env.caps, &self.env.display, &server, allowed);
+        let extra = match offer {
+            Offer::Available(_) => Some("Open Details to play transcoded.".to_string()),
+            other => offer_sentence(&other),
+        };
+        if let Some(e) = extra {
+            text.push(' ');
+            text.push_str(&e);
+        }
+        Some(text)
+    }
+
     pub fn outlook_reason(&self) -> Option<String> {
         let s = self.playback.session.as_ref()?;
         let choice = self.env.choices.get(&s.id);
@@ -1317,6 +1350,20 @@ impl App {
             if self.details.is_empty() {
                 self.underlay_hide = None;
                 self.set_hide(None);
+            }
+        }
+        if let Some((id, job)) = &mut self.preplay_toast {
+            let done = match job.poll() {
+                Some(pre) => Some(Some(pre)),
+                None if !job.is_pending() => Some(None),
+                None => None,
+            };
+            if let Some(pre) = done {
+                let id = id.clone();
+                self.preplay_toast = None;
+                if let Some(text) = pre.and_then(|p| self.hero_warning(&id, p)) {
+                    self.toast = Some(Toast { text, age: 0.0 });
+                }
             }
         }
         if let Some(t) = &mut self.toast {
