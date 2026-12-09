@@ -12,6 +12,7 @@ pub struct Options {
     pub quality: Option<glass_bench_render::Quality>,
     pub size: Option<(u32, u32)>,
     pub headless: bool,
+    pub passes: bool,
 }
 
 fn parse_size(v: &str) -> Option<(u32, u32)> {
@@ -60,6 +61,7 @@ pub fn parse_args(
                 o.scenario_dir = Some(PathBuf::from(value("--bench-scenarios")?))
             }
             "--bench-headless" => o.headless = true,
+            "--bench-passes" => o.passes = true,
             "--bench-hz" => {
                 let v = value("--bench-hz")?;
                 o.refresh_hz = Some(

@@ -53,7 +53,7 @@ tvbench-bench html bench/bench-1700000000.json
 
 Both files are written every 10 s while the run goes, so a crash keeps the data (the json is marked as not finished). The in memory ring holds the last 400000 frames, the csv keeps every frame.
 
-On a window run the frame time is the gap between two presented frames, so it includes vsync. Build time is the scene build in `App::paint`, encode is the renderer's own CPU time, present is the time to acquire the next surface texture. In a headless run total is build plus encode plus the wait for the queue to drain, and the GPU column is that wait. A window run leaves the GPU column empty: wgpu timestamp queries are not used by the renderer, and the file says so in its GPU time line.
+On a window run the frame time is the gap between two presented frames, so it includes vsync. Build time is the scene build in `App::paint`, encode is the renderer's own CPU time, present is the time to acquire the next surface texture. In a headless run total is build plus encode plus the wait for the queue to drain, and the GPU column is that wait. A window run leaves the GPU column empty. `--bench-passes` (window or headless) turns on wgpu timestamp queries, records the GPU time of each render pass in a `passes` column of the csv (`name=ms;name=ms`), and adds a per pass table to `report` and a table to the html page. Without it the renderer does not request the timestamp feature.
 
 ## Counters read
 

@@ -41,6 +41,8 @@ pub struct Stats {
     pub mean_build_ms: f32,
     pub mean_encode_ms: f32,
     pub mean_present_ms: f32,
+    #[serde(default)]
+    pub pass_ms: Vec<(String, f32)>,
     pub decoder: Option<String>,
     pub hardware: Option<bool>,
     pub source: Option<String>,
@@ -120,6 +122,7 @@ fn stats_for(name: &str, frames: &[&FrameRec], samples: &[&Sample], interval_ms:
     st.mean_build_ms = mean(frames.iter().map(|f| f.build_ms));
     st.mean_encode_ms = mean(frames.iter().map(|f| f.encode_ms));
     st.mean_present_ms = mean(frames.iter().map(|f| f.present_ms));
+    st.pass_ms = mean_passes(frames);
 
     let players: Vec<_> = frames.iter().filter_map(|f| f.player.as_ref()).collect();
     let player_times: Vec<f64> = frames
@@ -277,6 +280,43 @@ pub fn headline(s: &Stats) -> String {
     )
 }
 
+pub fn mean_passes(frames: &[&FrameRec]) -> Vec<(String, f32)> {
+    let mut sums: Vec<(String, f64, u64)> = Vec::new();
+    for f in frames {
+        for (n, ms) in &f.passes {
+            match sums.iter_mut().find(|s| s.0 == *n) {
+                Some(s) => {
+                    s.1 += *ms as f64;
+                    s.2 += 1;
+                }
+                None => sums.push((n.clone(), *ms as f64, 1)),
+            }
+        }
+    }
+    let timed = frames
+        .iter()
+        .filter(|f| !f.passes.is_empty())
+        .count()
+        .max(1);
+    sums.into_iter()
+        .map(|(n, s, _)| (n, (s / timed as f64) as f32))
+        .collect()
+}
+
+pub fn pass_table(passes: &[(String, f32)], _name: &str) -> String {
+    let total: f32 = passes.iter().map(|p| p.1).sum();
+    let mut out = format!(
+        "\nGPU time per pass, mean per frame\n{:<20} {:>8} {:>7}\n",
+        "pass", "ms", "share"
+    );
+    for (n, ms) in passes {
+        let share = if total > 0.0 { ms * 100.0 / total } else { 0.0 };
+        out += &format!("{n:<20} {ms:>8.3} {share:>6.1}%\n");
+    }
+    out += &format!("{:<20} {total:>8.3}\n", "all passes");
+    out
+}
+
 pub fn text(summary: &Summary, meta: &Meta) -> String {
     let mut out = String::new();
     out += &format!(
@@ -309,6 +349,9 @@ pub fn text(summary: &Summary, meta: &Meta) -> String {
         );
     }
     let o = &summary.overall;
+    if !o.pass_ms.is_empty() {
+        out += &pass_table(&o.pass_ms, &o.name);
+    }
     if let Some(d) = &o.decoder {
         out += &format!(
             "\ndecoder {d} ({}), source {} at {:.2} fps, decoded {:.1} fps, dropped {:.1} percent\n",
@@ -361,6 +404,26 @@ mod tests {
             present_ms: 1.0,
             ..FrameRec::default()
         }
+    }
+
+    #[test]
+    fn pass_times_are_averaged_per_frame_and_printed_as_a_table() {
+        let frames: Vec<FrameRec> = (0..4)
+            .map(|i| FrameRec {
+                passes: vec![("scene".into(), 2.0 + i as f32), ("blur_h".into(), 1.0)],
+                ..frame(i, 10.0)
+            })
+            .collect();
+        let meta = Meta {
+            scenario: "menus".into(),
+            interval_ms: 16.67,
+            ..Meta::default()
+        };
+        let s = summarise(&meta, &frames, &[], &[]);
+        assert_eq!(s.overall.pass_ms[0], ("scene".to_string(), 3.5));
+        assert_eq!(s.overall.pass_ms[1], ("blur_h".to_string(), 1.0));
+        let t = text(&s, &meta);
+        assert!(t.contains("GPU time per pass") && t.contains("scene") && t.contains("all passes"));
     }
 
     #[test]

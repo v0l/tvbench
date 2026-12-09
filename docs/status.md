@@ -50,7 +50,7 @@ No Raspberry Pi 5 has booted a tvbench image. Every row below that needs one is 
 | Tryboot, mark good and rollback on the real firmware | not yet tried | |
 | Display link format reading (RGB or 4:2:2) | not yet tried | NOT VERIFIED ON HARDWARE. The parser follows the connector to its CRTC and is tested on a real Pi 5 dump (`pi5_hdmi_state_2560x1440.txt`, expected row `2560x1440 60 Hz 8 bit rgb`). On box check: `ssh root@<pi> cat /run/tvbench/hdmi-state`, then read the Display link row in Settings. If it still reads zeros, capture the raw dump with `ssh root@<pi> 'cat /sys/kernel/debug/dri/*/state' > state.txt` (debugfs needs root) |
 | Boot time under 10 seconds | not yet tried | |
-| Quality ladder and frame times on V3D | not yet tried | |
+| Quality ladder and frame times on V3D | works on the Pi, below 60 fps | Headless menus scenario on a Pi 5: 1080p 49 fps at low and medium, 46 at high; 1440p 27 to 29 fps; 4K 13 fps. Down from 33, 27, 23 and 9 fps after the per draw kind shader split in glass_bench. No level holds 60 fps at any size. Per pass table and next costs in [perf.md](perf.md) |
 | Edge anti-aliasing at every quality level | works in tests | edge error limits hold at High, Medium and Low on llvmpipe, not yet tried on a real Pi 5 |
 | Web apps in a kiosk browser | not yet tried | no browser is in the image |
 | HDR output, audio passthrough | not yet tried | not implemented, SDR and PCM only |

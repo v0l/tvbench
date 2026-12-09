@@ -37,6 +37,8 @@ pub struct FrameRec {
     pub quads: u32,
     pub texts: u32,
     pub blur_passes: u32,
+    #[serde(default)]
+    pub passes: Vec<(String, f32)>,
     pub player: Option<PlayerFrame>,
 }
 
@@ -92,7 +94,24 @@ pub struct RunFile {
     pub sources: Vec<(String, bool)>,
 }
 
-pub const CSV_HEADER: &str = "frame,t,step,build_ms,encode_ms,present_ms,total_ms,gpu_ms,quality,quads,texts,blur_passes,decoder,hardware,src_w,src_h,dec_w,dec_h,src_fps,fps,decoded,dropped,late,pull_ms,upload_ms,queue_depth";
+pub const CSV_HEADER: &str = "frame,t,step,build_ms,encode_ms,present_ms,total_ms,gpu_ms,quality,quads,texts,blur_passes,decoder,hardware,src_w,src_h,dec_w,dec_h,src_fps,fps,decoded,dropped,late,pull_ms,upload_ms,queue_depth,passes";
+
+pub fn passes_cell(passes: &[(String, f32)]) -> String {
+    passes
+        .iter()
+        .map(|(n, ms)| format!("{n}={ms:.3}"))
+        .collect::<Vec<_>>()
+        .join(";")
+}
+
+pub fn parse_passes(cell: &str) -> Vec<(String, f32)> {
+    cell.split(';')
+        .filter_map(|p| {
+            let (n, v) = p.split_once('=')?;
+            Some((n.to_string(), v.parse().ok()?))
+        })
+        .collect()
+}
 
 fn opt(v: Option<f32>) -> String {
     v.map(|x| format!("{x:.3}")).unwrap_or_default()
@@ -134,6 +153,8 @@ pub fn csv_row(f: &FrameRec) -> String {
         )),
         None => s.push_str(",,,,,,,,,,,,,,"),
     }
+    s.push(',');
+    s.push_str(&passes_cell(&f.passes));
     s
 }
 
@@ -176,6 +197,7 @@ pub fn parse_csv(text: &str) -> Vec<FrameRec> {
             quads: u(9) as u32,
             texts: u(10) as u32,
             blur_passes: u(11) as u32,
+            passes: c.get(26).map(|p| parse_passes(p)).unwrap_or_default(),
             player,
         });
     }
@@ -215,6 +237,7 @@ mod tests {
             quads: 100,
             texts: 7,
             blur_passes: 3,
+            passes: vec![("scene".into(), 2.5), ("blur_h".into(), 0.75)],
             player: None,
         };
         let with = FrameRec {
@@ -247,7 +270,7 @@ mod tests {
 
     #[test]
     fn a_torn_last_line_is_skipped() {
-        let text = format!("{CSV_HEADER}\n1,0.1,0,1,1,1,3,,high,1,1,1,,,,,,,,,,,,,,,\n2,0.2,0,1");
+        let text = format!("{CSV_HEADER}\n1,0.1,0,1,1,1,3,,high,1,1,1,,,,,,,,,,,,,,,,\n2,0.2,0,1");
         assert_eq!(parse_csv(&text).len(), 1);
     }
 }

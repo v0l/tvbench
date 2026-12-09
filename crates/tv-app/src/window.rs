@@ -534,6 +534,9 @@ fn start_bench(
         .out_dir
         .clone()
         .unwrap_or_else(tv_app::bench::record::default_dir);
+    if opts.passes {
+        stage.r.set_pass_profiling(true);
+    }
     let meta = tv_app::bench::run::headless_meta(opts, &stage.r.gpu, size, hz, hz_source);
     let unix = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

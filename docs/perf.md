@@ -35,9 +35,43 @@ Frame times land on multiples of 16.7 ms: the window path is paced by vsync on t
 
 `TVBENCH_DISPLAY=direct`, `medium`, no compositor: 17.5 fps, lowest 11.0 ms, p50 66.2 ms, p95 84.4 ms, p99 97.1 ms, within budget 2.6%, 73.2 C. This is not better than cage on the menus scenario.
 
+## Where the GPU time goes
+
+`--bench-passes` turns on wgpu timestamp queries and adds a per pass table to the report and the html page (mean ms per frame over the run). Headless V3D, menus scenario, quality low.
+
+| Pass | 1080p before ms | 1080p after ms | 1440p after ms |
+|---|---|---|---|
+| scene (all quads and text) | 21.7 | 15.1 | 26.6 |
+| blur down to half | 1.57 | 1.57 | 3.00 |
+| blur down to quarter and eighth, blur h and v, final | 0.6 | 0.6 | 1.0 |
+
+Blur is under 10 percent at every size, so blur size, blur passes and the target format are not the lever. The scene pass is 87 to 91 percent. Dropping draw kinds in the scene (1080p low, p50 of the whole frame): without images 17.9 ms against 27.3, without shadows 25.9, without rings 26.6, without text 26.2. A fragment shader that returns one flat colour leaves the scene at 5.2 ms, so about 15 ms was the cost of the single shader that handled every draw kind. The V3D ran at its configured 960 MHz during the runs.
+
+The fix is one fragment entry point per draw kind (`fs_fill`, `fs_shadow`, `fs_ring`, `fs_image`, `fs_shine`, `fs_radial`), with batches split by kind so the pipeline changes between kinds only. Stills are byte identical (the pinned sdr hash test passes).
+
+Tried and dropped (each measured A/B on the Pi): anisotropy clamp 1 (no change), blend off (no change), skipping the clip maths for unclipped quads (0.2 ms, inside the noise), a cheaper dither hash (0.6 ms, changes the pixels and the pinned hash), removing the dither (1.7 ms, changes the pixels).
+
+## After the shader split
+
+A/B on the Pi, alternating runs of two binaries, 1080p low menus: p50 27.2 ms before, 19.5 ms after, p95 39.0 to 28.0. Two A/A runs of the same binary differ by 0.1 ms on p50.
+
+| Size | Quality | Before p50 ms | After p50 ms | After fps | After p95 ms |
+|---|---|---|---|---|---|
+| 1920x1080 | low | 27.4 | 20.2 | 49 | 29.0 |
+| 1920x1080 | medium | 34.8 | 20.3 | 49 | 29.3 |
+| 1920x1080 | high | 40.1 | 21.5 | 46 | 30.6 |
+| 2560x1440 | low | n/a | 34.5 | 29 | 49.0 |
+| 2560x1440 | medium | n/a | 34.7 | 29 | 48.6 |
+| 2560x1440 | high | n/a | 36.7 | 27 | 51.8 |
+| 3840x2160 | low | 114.5 | 73.9 | 13.5 | 97.9 |
+| 3840x2160 | medium | 124.8 | 74.5 | 13.4 | 100.4 |
+| 3840x2160 | high | 105.1 | 78.7 | 12.7 | 103.9 |
+
+No level holds 60 fps at any size yet. The best is 1080p low at 49 fps. The remaining cost is the scene pass at about 15 ms per 2 Mpx frame (7 ns per pixel): the fragment work per pixel of the remaining shader (rounded rect distance, per kind maths, clip, dither) and the overdraw, about 6 Mpx of filled rects, 4 Mpx of images and shadows per 1080p frame. The next steps are a cheaper rounded rect path for quads with no corner radius, a separate opaque path for the full screen background, and a render scale below native for 4K.
+
 ## Quality ladder
 
-No level holds 60 fps at 1080p, 1440p or 4K, so no ladder is set from a "holds 60 fps" rule. The default stays `auto`. Auto starts at High (`TVBENCH_QUALITY` unset) and only steps down on this box: with 99 percent of frames late it reaches Low within seconds of the first 120 intervals, and it can only climb back after 3600 intervals without a late frame, which never happens at these frame times. So the user sees Low on the Pi, and Low is still 1.6 times over budget at 1080p. The cost has to come down first: at 1080p even `low` takes 27 ms for an idle Home, so the blur passes and the wide target are the first thing to cut, then the 4K path needs a render scale below native.
+No level holds 60 fps at 1080p, 1440p or 4K, so no ladder is set from a "holds 60 fps" rule. The default stays `auto` and starts at High. After the shader split the three levels are within 1.3 ms of each other at 1080p (20.2, 20.3, 21.5 ms), so Auto stays on High at 1080p: its 21.5 ms is under the 23.3 ms late threshold (1.4 intervals), so no frame counts as late. At 1440p and 4K nearly every frame is late and Auto steps to Low. The governor test `pi_5_frame_times_keep_1080p_on_high_and_step_1440p_and_4k_down` records the measured frame times.
 
 ## Measure again
 
