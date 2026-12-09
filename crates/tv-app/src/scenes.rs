@@ -644,12 +644,20 @@ fn overlaps(a: &TextBox, b: &TextBox) -> bool {
     x && y
 }
 
+pub fn chrome_bottom(boxes: &[TextBox]) -> f32 {
+    boxes
+        .iter()
+        .filter(|b| crate::ui::TABS.contains(&b.0.as_str()) && b.2 < 200.0)
+        .map(|b| b.2 + b.4)
+        .fold(0.0, f32::max)
+}
+
 pub fn rows_from(scene: &Scene, boxes: &[TextBox], h: f32) -> f32 {
     if scene.name == "home_apps" {
         return 0.0;
     }
     if scene.region_clipped {
-        return h * 0.4;
+        return chrome_bottom(boxes);
     }
     boxes
         .iter()

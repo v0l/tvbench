@@ -142,6 +142,7 @@ fn settings_toggle_reduced_motion_and_quality() {
     a.press(Key::Select);
     assert_eq!(a.env.settings.quality, Some(glass_bench_render::Quality::Low));
     a.press(Key::Down);
+    a.press(Key::Down);
     a.press(Key::Select);
     assert!(a.env.settings.reduced);
 }

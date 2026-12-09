@@ -52,6 +52,8 @@ Surface size follows the output mode in kiosk mode (`plan_surface`), so cage doe
 
 Quality has three steps (High, Medium, Low) that change blur size and passes only. `auto` is the ladder in `quality_ladder.rs`. Every interval is a multiple of the display refresh interval, read from the HDMI link record or the monitor: a frame is late above 1.4 intervals, 20 late frames step down, the first 120 intervals after start are ignored, a screen change, a details open, playback start or a resize holds the ladder for 30 intervals, and 3600 intervals (a minute at 60 Hz) of frames that were not late step it back up. Settings, Quality shows `Auto: High` or `Auto: Medium (stepped down 3 min ago)`, and Settings, System shows the level, the step counts, the frame budget and the HDMI link format. `TVBENCH_QUALITY` forces a start level and `TVBENCH_STATS=1` shows frame times.
 
+Settings, Render scale is Auto, 100 percent, 75 percent or 50 percent. A fixed value is used as is. Auto lowers the scale only after every quality level is spent: 20 late frames at Low set the scale to the current scale times the square root of the frame budget over the mean late frame time, never below 50 percent, and a minute of frames that are not late sets it back to 100 percent. The scene is drawn at that fraction of the window and upsampled, so the picture is softer. The row reads `Auto: 100 percent` until the ladder lowers it. A video layer is always drawn at full scale.
+
 ## Golden image
 
 `render/tests/golden` in glass_bench is a committed reference render. The test allows 3 of 255 per channel on at most 0.05 percent of values, which absorbs rasteriser rounding and still fails on a moved edge or a wrong colour. Bless a new one only for an intended visual change.

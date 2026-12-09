@@ -244,6 +244,36 @@ pub fn page(run: &RunFile, frames: &[FrameRec]) -> String {
     ] {
         out.push_str(&svg(&chart, run, t_max));
     }
+    if let Some(s) = run
+        .summary
+        .as_ref()
+        .filter(|s| !s.overall.pass_ms.is_empty())
+    {
+        out.push_str("<h2>GPU time per pass</h2><table class=\"passes\"><tr><th>pass</th><th>mean ms per frame</th><th>share</th></tr>");
+        let total: f32 = s
+            .overall
+            .pass_ms
+            .iter()
+            .filter(|p| !p.0.starts_with("mpx_") && !p.0.starts_with("quads_"))
+            .map(|p| p.1)
+            .sum();
+        for (n, ms) in s
+            .overall
+            .pass_ms
+            .iter()
+            .filter(|p| !p.0.starts_with("mpx_") && !p.0.starts_with("quads_"))
+            .map(|p| (&p.0, &p.1))
+        {
+            out.push_str(&format!(
+                "<tr><td>{}</td><td>{ms:.3}</td><td>{:.1}%</td></tr>",
+                esc(n),
+                if total > 0.0 { ms * 100.0 / total } else { 0.0 }
+            ));
+        }
+        out.push_str(&format!(
+            "<tr><td>all passes</td><td>{total:.3}</td><td></td></tr></table>"
+        ));
+    }
     out.push_str("<h2>Scenario steps</h2><ol class=\"steps\">");
     for mk in &run.markers {
         out.push_str(&format!(

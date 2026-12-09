@@ -41,6 +41,10 @@ fn settled(app: &mut App, st: &mut Stage, w: f32, h: f32) -> Vec<TextBox> {
 
 fn inside_window(what: &str, boxes: &[TextBox], w: f32, h: f32) {
     for b in boxes {
+        let scrolled_away = what.ends_with("lower row") && b.2 + b.4 <= 0.0;
+        if scrolled_away {
+            continue;
+        }
         assert!(
             b.1 >= -1.0 && b.2 >= -1.0,
             "{what} at {w}x{h}: {:?} starts outside the window at ({}, {})",
@@ -93,7 +97,7 @@ fn visible(boxes: Vec<TextBox>, w: f32, h: f32) -> Vec<TextBox> {
 fn check(what: &str, app: &mut App, st: &mut Stage, w: f32, h: f32, scale_rows: bool) {
     let boxes = settled(app, st, w, h);
     inside_window(what, &boxes, w, h);
-    chrome_inside(what, &boxes, w, h, if scale_rows { h * 0.4 } else { h });
+    chrome_inside(what, &boxes, w, h, if scale_rows { tv_app::scenes::chrome_bottom(&boxes) } else { h });
     no_overlaps(what, &visible(boxes, w, h), w, h);
 }
 
@@ -361,5 +365,62 @@ fn backdrop_covers_the_whole_window_at_every_shape() {
         assert!(l.full.x <= 0.01 && l.full.y <= 0.01);
         assert!(l.full.right() >= l.w - 0.01 && l.full.bottom() >= l.h - 0.01);
         assert!((l.w * l.scale - w).abs() < 0.5 && (l.h * l.scale - h).abs() < 0.5);
+    }
+}
+
+fn satellite_app(n: usize) -> App {
+    use tv_core::registry::{ProviderEntry, Registry};
+    use tv_providers::iptv::Iptv;
+    let mut list = String::from("#EXTM3U\n");
+    for i in 0..n {
+        list.push_str(&format!(
+            "#EXTINF:-1 tvg-id=\"{i}\" tvg-chno=\"{i}\" group-title=\"tv\",BBC One Wales {i} HD\nhttp://box:8875/?freq=10847&pids={i}\n"
+        ));
+    }
+    let path = std::env::temp_dir().join(format!("tvb-layout-sat-{}.m3u", std::process::id()));
+    std::fs::write(&path, list).unwrap();
+    let mut r = Registry::new();
+    let entry = ProviderEntry {
+        id: "sat".into(),
+        kind: "iptv".into(),
+        enabled: true,
+        name: Some("Satellite".into()),
+        url: None,
+        path: None,
+        credentials: None,
+        options: Default::default(),
+    };
+    r.add_instance(
+        entry,
+        Arc::new(Iptv::new("sat", "Satellite", path.to_str().unwrap(), None)),
+    );
+    App::with_data(tv_app::data::Data::new(r))
+}
+
+#[test]
+fn a_focused_search_result_keeps_its_title_clear_of_the_provider_line() {
+    let mut st = stage();
+    let mut shapes = SIZES.to_vec();
+    shapes.extend([(390.0, 844.0), (412.0, 900.0)]);
+    for (w, h) in shapes {
+        let mut app = satellite_app(40);
+        app.wait_loaded();
+        go(
+            &mut app,
+            &[Key::Up, Key::Up, Key::Up, Key::Left, Key::Select],
+        );
+        assert_eq!(app.screen_name(), "search");
+        app.type_text("bbc");
+        app.wait_loaded();
+        assert_eq!(app.search_results().len(), 40);
+        go(
+            &mut app,
+            &[Key::Down, Key::Down, Key::Down, Key::Down, Key::Down, Key::Right, Key::Right, Key::Right],
+        );
+        for step in 0..12 {
+            let boxes = visible(frame(&mut app, &mut st, w, h), w, h);
+            assert!(boxes.iter().any(|b| b.0 == "Satellite"), "{w}x{h} no provider line");
+            no_overlaps(&format!("focused result frame {step}"), &boxes, w, h);
+        }
     }
 }
