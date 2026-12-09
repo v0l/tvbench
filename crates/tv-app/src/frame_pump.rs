@@ -1,5 +1,5 @@
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering as AtomicOrdering};
 use std::sync::mpsc::{Receiver, RecvError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -35,6 +35,8 @@ enum Msg<C, F> {
 struct Shared<F> {
     slot: Mutex<Option<Ready<F>>>,
     generation: AtomicU64,
+    want_queued: AtomicBool,
+    queued: AtomicU64,
 }
 
 pub struct FramePump<S: FrameSurface> {
@@ -70,6 +72,8 @@ impl<S: FrameSurface> Worker<S> {
                 self.surface.present(frame);
             }
             Msg::Want => {
+                self.shared.want_queued.store(false, AtomicOrdering::SeqCst);
+                self.shared.queued.fetch_sub(1, AtomicOrdering::SeqCst);
                 if !self.held {
                     self.wanted.get_or_insert_with(Instant::now);
                 }
@@ -125,6 +129,8 @@ impl<S: FrameSurface> FramePump<S> {
         let shared = Arc::new(Shared {
             slot: Mutex::new(None),
             generation: AtomicU64::new(0),
+            want_queued: AtomicBool::new(false),
+            queued: AtomicU64::new(0),
         });
         let worker = Worker {
             surface,
@@ -157,7 +163,19 @@ impl<S: FrameSurface> FramePump<S> {
     }
 
     pub fn want_frame(&self) {
+        if self
+            .shared
+            .want_queued
+            .swap(true, AtomicOrdering::SeqCst)
+        {
+            return;
+        }
+        self.shared.queued.fetch_add(1, AtomicOrdering::SeqCst);
         let _ = self.tx.send(Msg::Want);
+    }
+
+    pub fn queued_wants(&self) -> u64 {
+        self.shared.queued.load(AtomicOrdering::SeqCst)
     }
 
     pub fn take(&self) -> Option<Ready<S::Frame>> {
@@ -365,6 +383,17 @@ mod tests {
             }
         }
         assert!(wakes <= 10 * 4 + 1, "{wakes}");
+    }
+
+    #[test]
+    fn flooding_the_pump_with_wants_queues_one_entry() {
+        let (pump, _, _) = stalled(1000);
+        pump.want_frame();
+        std::thread::sleep(Duration::from_millis(100));
+        for _ in 0..100_000 {
+            pump.want_frame();
+        }
+        assert!(pump.queued_wants() <= 1, "{}", pump.queued_wants());
     }
 
     #[test]
