@@ -625,3 +625,66 @@ fn every_pushed_screen_is_listed_here() {
     names.dedup();
     assert_eq!(names.len(), Destination::ALL.len());
 }
+
+#[test]
+fn the_direct_router_with_an_idle_mouse_reaches_the_menu_and_switches_pages() {
+    for d in Destination::ALL {
+        let mut a = app_on(d);
+        let bus = DualSource::default();
+        let mut r = tv_app::device_input::InputRouter::direct(Some(Box::new(bus.clone())));
+        let mut clock = 100.0f32;
+        let mut x = 900.0f32;
+        let mut send = |a: &mut App, k: KeyName| {
+            clock += 0.5;
+            x += 1.0;
+            bus.0.borrow_mut().push(Event::PointerMoved(Point { x, y: 600.0 }));
+            for down in [true, false] {
+                bus.0.borrow_mut().push(Event::Key {
+                    key: k,
+                    down,
+                    mods: Mods::default(),
+                    repeat: false,
+                });
+            }
+            for ev in r.poll(clock) {
+                a.input(ev);
+            }
+            a.settle(0.2);
+        };
+        for _ in 0..80 {
+            if a.menu_has_focus() {
+                break;
+            }
+            send(&mut a, KeyName::Up);
+        }
+        assert!(a.menu_has_focus(), "{} up", d.name());
+        let next = Destination::from_index((d.index() + 1) % Destination::ALL.len());
+        send(&mut a, KeyName::Right);
+        a.wait_loaded();
+        assert_eq!(a.destination(), next, "{} right", d.name());
+        assert!(a.menu_has_focus(), "{} right", d.name());
+        send(&mut a, KeyName::Left);
+        a.wait_loaded();
+        assert_eq!(a.destination(), d, "{} left", d.name());
+        send(&mut a, KeyName::Down);
+        assert_eq!(a.region(), Region::Content, "{} down", d.name());
+    }
+}
+
+#[test]
+fn left_and_right_on_the_menu_switch_the_page_on_every_screen() {
+    for d in Destination::ALL {
+        let mut a = app_on(d);
+        up_to_menu(&mut a);
+        let next = Destination::from_index((d.index() + 1) % Destination::ALL.len());
+        key(&mut a, KeyName::Right);
+        a.wait_loaded();
+        assert_eq!(a.destination(), next, "{} right", d.name());
+        assert!(a.menu_has_focus(), "{} right keeps the menu", d.name());
+        assert_eq!(a.menu_tab(), next.index());
+        key(&mut a, KeyName::Left);
+        a.wait_loaded();
+        assert_eq!(a.destination(), d, "{} left", d.name());
+        assert!(a.menu_has_focus(), "{} left keeps the menu", d.name());
+    }
+}
