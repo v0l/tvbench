@@ -93,22 +93,150 @@ pub fn path_for(id: &str) -> PathBuf {
     dir().join(format!("tuner-{id}.json"))
 }
 
+fn split(path: &Path) -> Option<(PathBuf, String, bool)> {
+    let dir = path.parent()?.to_path_buf();
+    let stem = path.file_name()?.to_str()?.strip_prefix("tuner-")?.strip_suffix(".json")?;
+    Some(match stem.strip_suffix("-guide") {
+        Some(id) => (dir, id.to_string(), true),
+        None => (dir, stem.to_string(), false),
+    })
+}
+
+fn kind_text(k: Kind) -> &'static str {
+    match k {
+        Kind::Tv => "Tv",
+        Kind::Radio => "Radio",
+    }
+}
+
+fn kind_of(text: &str) -> Kind {
+    if text == "Radio" { Kind::Radio } else { Kind::Tv }
+}
+
+fn to_rows(book: &ChannelBook) -> tv_store::BookRow {
+    tv_store::BookRow {
+        services: book
+            .services
+            .iter()
+            .map(|s| tv_store::ServiceRow {
+                key: s.key.clone(),
+                name: s.name.clone(),
+                number: s.number,
+                kind: kind_text(s.kind).into(),
+                scrambled: s.scrambled,
+                service_id: s.service_id,
+                tune: s.tune.as_ref().and_then(|t| serde_json::to_string(t).ok()),
+                pids: serde_json::to_string(&s.pids).unwrap_or_else(|_| "[]".into()),
+                url: s.url.clone(),
+            })
+            .collect(),
+        progress: tv_store::ProgressRow {
+            plan: book.progress.plan.clone(),
+            complete: book.progress.complete,
+            done: serde_json::to_string(&book.progress.done).unwrap_or_else(|_| "[]".into()),
+            queued: serde_json::to_string(&book.progress.queued).unwrap_or_else(|_| "[]".into()),
+        },
+        tot_offset_minutes: book.tot_offset_minutes,
+    }
+}
+
+fn from_rows(rows: tv_store::BookRow) -> ChannelBook {
+    ChannelBook {
+        services: rows
+            .services
+            .into_iter()
+            .map(|s| Service {
+                key: s.key,
+                name: s.name,
+                number: s.number,
+                kind: kind_of(&s.kind),
+                scrambled: s.scrambled,
+                service_id: s.service_id,
+                tune: s.tune.and_then(|t| serde_json::from_str(&t).ok()),
+                pids: serde_json::from_str(&s.pids).unwrap_or_default(),
+                url: s.url,
+            })
+            .collect(),
+        progress: Progress {
+            plan: rows.progress.plan,
+            done: serde_json::from_str(&rows.progress.done).unwrap_or_default(),
+            queued: serde_json::from_str(&rows.progress.queued).unwrap_or_default(),
+            complete: rows.progress.complete,
+        },
+        tot_offset_minutes: rows.tot_offset_minutes,
+        favourites: Vec::new(),
+    }
+}
+
+fn adopt_old_files(dir: &Path, id: &str) {
+    let library = match tv_core::store::library_store(dir) {
+        Ok(l) => l,
+        Err(_) => return,
+    };
+    if library.has_book(id) {
+        return;
+    }
+    let old = dir.join(format!("tuner-{id}.json"));
+    if let Some(book) = std::fs::read_to_string(&old)
+        .ok()
+        .and_then(|t| serde_json::from_str::<ChannelBook>(&t).ok())
+    {
+        if library.save_book(id, &to_rows(&book)).is_ok() {
+            if let Ok(cfg) = tv_core::store::config_store(dir) {
+                let _ = cfg.set_favourites(id, &book.favourites);
+            }
+            tv_core::store::mark_imported(&old);
+        }
+    }
+    let old_guide = dir.join(format!("tuner-{id}-guide.json"));
+    if let Some(cache) = std::fs::read_to_string(&old_guide)
+        .ok()
+        .and_then(|t| serde_json::from_str::<GuideCache>(&t).ok())
+        && library.save_guide(id, cache.fetched_at, &event_rows(&cache)).is_ok()
+    {
+        tv_core::store::mark_imported(&old_guide);
+    }
+}
+
+fn event_rows(cache: &GuideCache) -> Vec<tv_store::EventRow> {
+    cache
+        .entries
+        .iter()
+        .map(|e| tv_store::EventRow {
+            service_id: e.service_id,
+            start: e.start,
+            stop: e.end,
+            title: e.title.clone(),
+            text: e.text.clone(),
+            genre: e.genre.clone(),
+            rating: e.rating.clone(),
+        })
+        .collect()
+}
+
 impl ChannelBook {
     pub fn load(path: &Path) -> ChannelBook {
-        std::fs::read_to_string(path)
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
+        let Some((dir, id, false)) = split(path) else {
+            return ChannelBook::default();
+        };
+        adopt_old_files(&dir, &id);
+        let Ok(library) = tv_core::store::library_store(&dir) else {
+            return ChannelBook::default();
+        };
+        let mut book = from_rows(library.book(&id));
+        if let Ok(cfg) = tv_core::store::config_store(&dir) {
+            book.favourites = cfg.favourites(&id);
+        }
+        book
     }
 
     pub fn save(&self, path: &Path) -> Result<(), String> {
-        if let Some(d) = path.parent() {
-            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-        }
-        let text = serde_json::to_string(self).map_err(|e| e.to_string())?;
-        let tmp = path.with_extension("tmp");
-        std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+        let Some((dir, id, false)) = split(path) else {
+            return Err(format!("{} is not a channel book", path.display()));
+        };
+        adopt_old_files(&dir, &id);
+        tv_core::store::library_store(&dir)?.save_book(&id, &to_rows(self))?;
+        tv_core::store::config_store(&dir)?.set_favourites(&id, &self.favourites)
     }
 
     pub fn playable(&self) -> impl Iterator<Item = &Service> {
@@ -141,20 +269,37 @@ pub fn guide_path_for(id: &str) -> PathBuf {
 
 impl GuideCache {
     pub fn load(path: &Path) -> GuideCache {
-        std::fs::read_to_string(path)
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
+        let Some((dir, id, true)) = split(path) else {
+            return GuideCache::default();
+        };
+        adopt_old_files(&dir, &id);
+        let Ok(library) = tv_core::store::library_store(&dir) else {
+            return GuideCache::default();
+        };
+        let (fetched_at, rows) = library.guide(&id);
+        GuideCache {
+            fetched_at,
+            entries: rows
+                .into_iter()
+                .map(|e| GuideEntry {
+                    service_id: e.service_id,
+                    start: e.start,
+                    end: e.stop,
+                    title: e.title,
+                    text: e.text,
+                    genre: e.genre,
+                    rating: e.rating,
+                })
+                .collect(),
+        }
     }
 
     pub fn save(&self, path: &Path) -> Result<(), String> {
-        if let Some(d) = path.parent() {
-            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-        }
-        let text = serde_json::to_string(self).map_err(|e| e.to_string())?;
-        let tmp = path.with_extension("tmp");
-        std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+        let Some((dir, id, true)) = split(path) else {
+            return Err(format!("{} is not a guide cache", path.display()));
+        };
+        adopt_old_files(&dir, &id);
+        tv_core::store::library_store(&dir)?.save_guide(&id, self.fetched_at, &event_rows(self))
     }
 
     pub fn merge(&mut self, fresh: Vec<GuideEntry>, now: i64) {

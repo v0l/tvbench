@@ -322,6 +322,19 @@ impl ConfigStore {
         })
     }
 
+    pub fn set_favourites(&self, provider: &str, items: &[String]) -> Result<()> {
+        self.db.write(|t| {
+            t.execute("DELETE FROM favourites WHERE provider = ?1", [provider])?;
+            for (i, item) in items.iter().enumerate() {
+                t.execute(
+                    "INSERT OR IGNORE INTO favourites (provider, item, position) VALUES (?1, ?2, ?3)",
+                    params![provider, item, i as i64],
+                )?;
+            }
+            Ok(())
+        })
+    }
+
     pub fn override_of(&self, scope: &str, item: &str) -> Option<String> {
         self.db
             .read(|c| {
