@@ -113,7 +113,7 @@ fn add_edit_disable_move_and_remove_go_through_the_toml_and_reload_home() {
     add_folder_source(&mut a, "Films", &media);
     assert!(!a.in_sources());
     assert_eq!(a.settings_provider_rows(), 2);
-    let toml = std::fs::read_to_string(dir.join("providers.toml")).unwrap();
+    let toml = tv_core::store::export_toml(&dir, false).unwrap();
     assert!(toml.contains("type = \"local_folder\""), "{toml}");
     assert!(toml.contains("name = \"Films\""));
     assert!(Config::parse(&toml).is_ok());
@@ -133,7 +133,7 @@ fn add_edit_disable_move_and_remove_go_through_the_toml_and_reload_home() {
     a.press(Key::Right);
     a.press(Key::Select);
     a.settle(0.3);
-    let toml = std::fs::read_to_string(dir.join("providers.toml")).unwrap();
+    let toml = tv_core::store::export_toml(&dir, false).unwrap();
     assert!(toml.contains("enabled = false"), "{toml}");
     assert!(a.env.data.registry.get("films").is_none());
     assert_eq!(a.settings_provider_rows(), 2);
@@ -149,7 +149,7 @@ fn add_edit_disable_move_and_remove_go_through_the_toml_and_reload_home() {
     editor_row(&mut a, Row::Save);
     a.press(Key::Select);
     a.settle(0.3);
-    let toml = std::fs::read_to_string(dir.join("providers.toml")).unwrap();
+    let toml = tv_core::store::export_toml(&dir, false).unwrap();
     assert!(toml.contains("Movies at home"), "{toml}");
     assert!(a.env.data.registry.get("films").is_some());
 
@@ -169,7 +169,7 @@ fn add_edit_disable_move_and_remove_go_through_the_toml_and_reload_home() {
     a.press(Key::Select);
     a.settle(0.3);
     assert_eq!(a.settings_provider_rows(), 1);
-    let toml = std::fs::read_to_string(dir.join("providers.toml")).unwrap();
+    let toml = tv_core::store::export_toml(&dir, false).unwrap();
     assert!(!toml.contains("films"), "{toml}");
     let _ = std::fs::remove_dir_all(dir);
 }

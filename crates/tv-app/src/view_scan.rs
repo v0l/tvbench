@@ -558,6 +558,9 @@ impl Panel for ScanScreen {
     fn press(&mut self, key: Key, _env: &Env) -> PanelOutcome {
         match key {
             Key::Back => {
+                if self.started {
+                    self.view = connector::scan_view();
+                }
                 if self.view.running {
                     connector::cancel_scan();
                     PanelOutcome::None

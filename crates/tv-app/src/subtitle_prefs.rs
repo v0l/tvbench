@@ -1,4 +1,3 @@
-use std::fs;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -67,19 +66,11 @@ impl SubtitlePrefs {
     }
 
     pub fn load(dir: &Path) -> SubtitlePrefs {
-        fs::read_to_string(dir.join("subtitles.json"))
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
+        tv_core::store::settings_json(dir, "subtitles").unwrap_or_default()
     }
 
     pub fn save(&self, dir: &Path) {
-        let _ = fs::create_dir_all(dir);
-        if let Ok(t) = serde_json::to_string_pretty(self) {
-            let path = dir.join("subtitles.json");
-            let _ = tv_core::sources::manage::keep_previous(&path);
-            let _ = fs::write(path, t);
-        }
+        let _ = tv_core::store::save_setting(dir, "subtitles", self);
     }
 }
 
@@ -170,6 +161,7 @@ pub fn position_label(i: usize) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn steps_stop_at_both_ends() {
@@ -213,10 +205,23 @@ mod tests {
         p.step_delay(-1);
         p.save(&dir);
         assert_eq!(SubtitlePrefs::load(&dir), p);
-        fs::write(dir.join("subtitles.json"), "{ not json").unwrap();
-        assert_eq!(SubtitlePrefs::load(&dir), SubtitlePrefs::default());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_old_subtitles_file_is_imported_and_a_broken_one_gives_the_default() {
+        let dir = std::env::temp_dir().join(format!("tvb-sub-old-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("subtitles.json"), "{\"plate\": false}").unwrap();
         assert!(!SubtitlePrefs::load(&dir).plate);
+        assert!(dir.join("subtitles.json.imported").exists());
+        let broken = std::env::temp_dir().join(format!("tvb-sub-bad-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&broken);
+        fs::create_dir_all(&broken).unwrap();
+        fs::write(broken.join("subtitles.json"), "{ not json").unwrap();
+        assert_eq!(SubtitlePrefs::load(&broken), SubtitlePrefs::default());
         let _ = fs::remove_dir_all(dir);
+        let _ = fs::remove_dir_all(broken);
     }
 }

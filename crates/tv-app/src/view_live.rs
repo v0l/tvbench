@@ -51,6 +51,7 @@ pub struct LiveView {
     stacked: bool,
     scroll: Tween,
     follow: bool,
+    held_px: Option<f32>,
     last_focus_row: usize,
     entry: String,
     entry_age: f32,
@@ -112,6 +113,7 @@ impl LiveView {
             stacked: false,
             scroll: Tween::new(0.0),
             follow: true,
+            held_px: None,
             last_focus_row: usize::MAX,
             entry: String::new(),
             entry_age: 0.0,
@@ -272,6 +274,10 @@ impl LiveView {
         let m = self.metrics();
         let spec = ScrollSpec::new(m.content_height(), self.geo.area.h, lay.anchor);
         scroll_target(&spec, self.focus_index() as f32 * m.pitch(), m.row_h())
+    }
+
+    pub fn hold_scroll_rows(&mut self, rows: f32) {
+        self.held_px = Some(rows);
     }
 
     pub fn scroll_offset(&self) -> f32 {
@@ -649,6 +655,12 @@ impl LiveView {
     }
 
     fn follow_focus(&mut self, lay: &Layout) {
+        if let Some(rows) = self.held_px.take() {
+            self.scroll.snap(rows * self.metrics().pitch());
+            self.follow = false;
+            self.last_focus_row = self.focus_index();
+            return;
+        }
         let idx = self.focus_index();
         if self.follow || idx != self.last_focus_row {
             self.last_focus_row = idx;
@@ -899,32 +911,7 @@ impl LiveView {
         self.hits.rect_of(r, c)
     }
 
-    pub fn grid_cell(&self) -> (usize, usize) {
-        let f = self.grid.focus();
-        (f.row, f.col)
-    }
-}
-
-impl crate::nav::Screen for LiveView {
-    fn grid(&self) -> &FocusGrid {
-        &self.grid
-    }
-
-    fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
-        LiveView::press(self, key, env)
-    }
-
-    fn show_focus(&mut self, on: bool) {
-        self.focus_visible = on;
-    }
-}
-
-impl Pointable for LiveView {
-    fn hits(&self) -> &Hits {
-        &self.hits
-    }
-
-    fn focus_at(&mut self, row: usize, col: usize, _env: &mut Env) -> bool {
+    fn focus_cell(&mut self, row: usize, col: usize) -> bool {
         if row == 0 {
             if col >= self.chip_count() {
                 return false;
@@ -953,6 +940,40 @@ impl Pointable for LiveView {
         }
         self.sync_grid();
         true
+    }
+
+    pub fn grid_cell(&self) -> (usize, usize) {
+        let f = self.grid.focus();
+        (f.row, f.col)
+    }
+}
+
+impl crate::nav::Screen for LiveView {
+    fn grid(&self) -> &FocusGrid {
+        &self.grid
+    }
+
+    fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
+        LiveView::press(self, key, env)
+    }
+
+    fn show_focus(&mut self, on: bool) {
+        self.focus_visible = on;
+    }
+}
+
+impl Pointable for LiveView {
+    fn hits(&self) -> &Hits {
+        &self.hits
+    }
+
+    fn focus_at(&mut self, row: usize, col: usize, env: &mut Env) -> bool {
+        let moved = self.focus_cell(row, col);
+        if moved && env.pointer_focus {
+            self.last_focus_row = self.focus_index();
+            self.follow = false;
+        }
+        moved
     }
 
     fn nav(&mut self, n: Nav, _env: &mut Env) -> bool {

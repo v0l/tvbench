@@ -8,10 +8,10 @@ use tv_core::playback::{
 };
 use tv_core::provider::{Ctx, Details, Provider, ProviderError, ProviderResult};
 use tv_core::registry::{
-    BadgedItem, Config, CredentialStore, MemoryCredentials, MergedRow, Registry,
+    BadgedItem, Config, MemoryCredentials, MergedRow, Registry,
 };
 
-use crate::config::{FileCredentials, config_dir};
+use crate::config::config_dir;
 use crate::jobs::{Job, Reporter};
 
 pub fn base_registry() -> Registry {
@@ -62,8 +62,8 @@ pub fn registry_from_config_dir() -> (Registry, Vec<(String, ProviderError)>) {
             );
         }
     };
-    let creds = FileCredentials::open(dir.join("credentials.json"));
-    let failures = r.build(&cfg, &creds as &dyn CredentialStore);
+    let creds = tv_core::store::credentials_at(&dir);
+    let failures = r.build(&cfg, &*creds);
     (r, failures)
 }
 

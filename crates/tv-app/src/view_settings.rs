@@ -74,6 +74,7 @@ pub enum Pref {
     OsResult,
     System,
     Benchmark,
+    ClearCache,
     CecWake,
     CecActive,
     Display,
@@ -105,6 +106,7 @@ impl Pref {
             Pref::OsResult,
             Pref::System,
             Pref::Benchmark,
+            Pref::ClearCache,
             Pref::CecWake,
             Pref::CecActive,
             Pref::Display,
@@ -714,6 +716,12 @@ impl SettingsView {
                 self.bench = crate::bench::last::LastRun::load();
                 return Outcome::Toast("Benchmark details refreshed".into());
             }
+            Pref::ClearCache => {
+                return match tv_core::store::clear_cache(&crate::config::config_dir()) {
+                    Ok(()) => Outcome::Toast("Cache cleared, settings and sources kept".into()),
+                    Err(e) => Outcome::Toast(format!("Cannot clear the cache: {e}")),
+                };
+            }
             Pref::Display => {
                 self.hdmi = crate::hdmi_link::HdmiLink::load();
                 return Outcome::Toast("Display link refreshed".into());
@@ -953,6 +961,11 @@ impl SettingsView {
                 };
                 (s("Benchmark"), v, h)
             }
+            Pref::ClearCache => (
+                s("Clear cache"),
+                s("Select to clear"),
+                s("Empties the channel books, guide and artwork index. Sources, settings and passwords are kept"),
+            ),
             Pref::System => {
                 let base = format!("{}. {}", self.system.hint(), env.ladder.diag());
                 let hint = match &self.hdmi {
@@ -1343,7 +1356,7 @@ impl SettingsView {
             let label_style = TextStyle::new(28.0, 700, ui::txt(1.0)).width(label_w).lines(2);
             let lines = st.r.measure_text(&label, &label_style).height;
             let text_top = y + (ROW_H - lines) * 0.5;
-            if text_top >= visible.y {
+            if text_top + lines > visible.y {
                 p.text(panel.x + 36.0, text_top, &label, label_style);
             }
             let f = if self.level == Level::Rows {
@@ -1367,7 +1380,7 @@ impl SettingsView {
                 .align(TextAlign::Center)
                 .lines(2);
             let vh = st.r.measure_text(&value, &value_style).height;
-            if rect.y + (rect.h - vh) * 0.5 >= visible.y {
+            if rect.y + (rect.h + vh) * 0.5 > visible.y {
                 p.text(rect.x + 12.0, rect.y + (rect.h - vh) * 0.5, &value, value_style);
             }
             p.pop_transform();

@@ -7,7 +7,7 @@ use tv_core::setup::runner::Connectors;
 use tv_core::setup::{Network, Runner, store};
 use tv_core::sources::{Book, ConfigSpec, Editor};
 
-use crate::config::{FileCredentials, config_dir};
+use crate::config::config_dir;
 use crate::view_sources::{connectors_of, specs_of};
 
 pub fn device_id() -> String {
@@ -30,8 +30,8 @@ pub fn runner(net: Arc<dyn Network>, connectors: Connectors, dir: PathBuf) -> Ru
 }
 
 pub fn book_at(dir: PathBuf) -> Book {
-    let creds = FileCredentials::open(dir.join("credentials.json"));
-    Book::on_disk(dir, Arc::new(creds))
+    let creds = tv_core::store::credentials_at(&dir);
+    Book::on_disk(dir, creds)
 }
 
 pub fn factory(specs: Vec<ConfigSpec>, connectors: Connectors, dir: PathBuf) -> EditorFactory {
