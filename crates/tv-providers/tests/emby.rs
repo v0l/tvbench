@@ -268,6 +268,31 @@ fn signed_in(server: &common::FakeServer) -> Jellyfin {
 }
 
 #[test]
+fn the_background_guide_worker_leaves_a_server_guide_alone() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let server = fake(State::default(), seen.clone());
+    let p = signed_in(&server);
+    let live = Provider::live(&p).unwrap();
+    let ctx = Ctx::default();
+    let before = pollster::block_on(live.guide(&ctx, &MediaId::new("emby", "c1"))).unwrap();
+    assert_eq!(before.len(), 3);
+    assert_eq!(
+        pollster::block_on(live.background_guide_step(&ctx, &[])),
+        Err(ProviderError::Unsupported)
+    );
+    assert_eq!(
+        pollster::block_on(live.now_next_here(&ctx, &MediaId::new("emby", "c1"))),
+        Err(ProviderError::Unsupported)
+    );
+    let after = pollster::block_on(live.guide(&ctx, &MediaId::new("emby", "c1"))).unwrap();
+    assert_eq!(before, after);
+    assert!(
+        !seen.lock().unwrap().iter().any(|c| c.contains("background")),
+        "no guide write path exists for a server guide"
+    );
+}
+
+#[test]
 fn emby_passes_the_conformance_suite() {
     let state = State::default();
     let seen = Arc::new(Mutex::new(Vec::new()));

@@ -262,6 +262,31 @@ fn services_the_xmltv_guide_covers_are_skipped_and_it_wins_for_them() {
 }
 
 #[test]
+fn a_transponder_whose_services_xmltv_fully_covers_is_never_tuned() {
+    let log = Arc::new(Log::default());
+    let (d, t, ids) = setup("xmltvskip", log.clone());
+    let xml = d.join("guide.xml");
+    let mut body = String::from("<tv>");
+    for sid in &ids {
+        body.push_str(&format!("<programme start=\"20270115100000 +0000\" stop=\"20270115110000 +0000\" channel=\"{sid}\"><title>Invented {sid}</title></programme>"));
+    }
+    body.push_str("</tv>");
+    std::fs::write(&xml, body).unwrap();
+    let t = t.with_xmltv(Some(xml.to_string_lossy().into()));
+    let mut p = step(&t);
+    for _ in 0..4 {
+        if p.complete {
+            break;
+        }
+        p = step(&t);
+    }
+    assert_eq!(p.total, 2, "{p:?}");
+    let tuned = log.tunes.lock().unwrap().clone();
+    assert!(!tuned.contains(&10_847_000), "the covered transponder was tuned: {tuned:?}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn now_and_next_reads_the_tuned_transponder_and_remembers_the_channel_as_watched() {
     let log = Arc::new(Log::default());
     let (d, t, ids) = setup("nownext", log.clone());
