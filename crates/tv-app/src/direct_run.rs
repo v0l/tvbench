@@ -264,6 +264,7 @@ mod real {
         let mut seat = LibseatSeat::open().map_err(|e| fail("seat", e))?;
         let card = card_path()?;
         eprintln!("direct display card {card}");
+        seat.open_device(&card).map_err(|e| fail("open card", e))?;
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let (gpu, zero_copy) = match crate::dmabuf::open_gpu(instance.clone()) {
             Ok((gpu, _)) => {
@@ -288,7 +289,6 @@ mod real {
             }
         };
         log::info!("render adapter {}", gpu.adapter_name());
-        seat.open_device(&card).map_err(|e| fail("open card", e))?;
         let fd = seat
             .device_fd()
             .ok_or_else(|| anyhow!("direct display: the seat gave no DRM fd"))?;

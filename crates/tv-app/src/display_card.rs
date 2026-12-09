@@ -100,6 +100,24 @@ pub fn discover(sysfs: &Path, dev: &Path) -> Result<DisplayCard, String> {
     choose(&scan(sysfs), dev)
 }
 
+pub fn discover_waiting(
+    sysfs: &Path,
+    dev: &Path,
+    wait: std::time::Duration,
+    poll: std::time::Duration,
+) -> Result<DisplayCard, String> {
+    let deadline = std::time::Instant::now() + wait;
+    loop {
+        match discover(sysfs, dev) {
+            Ok(card) => return Ok(card),
+            Err(e) if std::time::Instant::now() >= deadline => return Err(e),
+            Err(_) => std::thread::sleep(poll),
+        }
+    }
+}
+
+pub const DEFAULT_CARD_WAIT_SECS: u64 = 60;
+
 pub fn display_card(override_path: Option<&str>) -> Result<DisplayCard, String> {
     if let Some(p) = override_path.filter(|p| !p.is_empty()) {
         return Ok(DisplayCard {
@@ -107,7 +125,16 @@ pub fn display_card(override_path: Option<&str>) -> Result<DisplayCard, String> 
             reason: "TVBENCH_DRM_CARD override".into(),
         });
     }
-    discover(Path::new(SYSFS_DRM), &PathBuf::from(DEV_DRI))
+    let wait = std::env::var("TVBENCH_CARD_WAIT_SECS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(DEFAULT_CARD_WAIT_SECS);
+    discover_waiting(
+        Path::new(SYSFS_DRM),
+        &PathBuf::from(DEV_DRI),
+        std::time::Duration::from_secs(wait),
+        std::time::Duration::from_millis(500),
+    )
 }
 
 #[cfg(test)]
@@ -194,6 +221,39 @@ mod tests {
         card(t.path(), "card1");
         let err = discover(t.path(), Path::new("/dev/dri")).unwrap_err();
         assert!(err.contains("2 cards"), "{err}");
+    }
+
+    #[test]
+    fn a_card_that_appears_after_the_start_is_found_by_waiting() {
+        let t = tempfile::tempdir().unwrap();
+        let root = t.path().to_path_buf();
+        let late = root.clone();
+        let maker = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            card(&late, "card0");
+        });
+        let got = discover_waiting(
+            &root,
+            Path::new("/dev/dri"),
+            std::time::Duration::from_secs(10),
+            std::time::Duration::from_millis(20),
+        )
+        .unwrap();
+        maker.join().unwrap();
+        assert_eq!(got.path, "/dev/dri/card0");
+    }
+
+    #[test]
+    fn waiting_gives_up_with_the_card_count_after_the_deadline() {
+        let t = tempfile::tempdir().unwrap();
+        let err = discover_waiting(
+            t.path(),
+            Path::new("/dev/dri"),
+            std::time::Duration::from_millis(100),
+            std::time::Duration::from_millis(20),
+        )
+        .unwrap_err();
+        assert!(err.contains("0 cards"), "{err}");
     }
 
     #[test]
