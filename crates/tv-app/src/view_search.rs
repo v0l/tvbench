@@ -374,42 +374,25 @@ fn paint_title(
     let dim = 0.62 + 0.38 * fc;
     let y = rect.bottom() + 20.0 + 8.0 * fc;
     let x = rect.x + 2.0;
+    let style = TextStyle::new(26.0, weight, crate::ui::txt(dim))
+        .width(rect.w)
+        .lines(1);
+    p.text(x, y, title, style);
     if spans.is_empty() {
-        let style = TextStyle::new(26.0, weight, crate::ui::txt(dim))
-            .width(rect.w)
-            .lines(1);
-        p.text(x, y, title, style);
         return;
     }
-    let mut segments: Vec<(usize, usize, bool)> = Vec::new();
-    let mut at = 0;
-    for r in spans {
-        if r.start > at {
-            segments.push((at, r.start, false));
-        }
-        segments.push((r.start.max(at), r.end, true));
-        at = r.end;
-    }
-    if at < title.len() {
-        segments.push((at, title.len(), false));
-    }
     let measure = TextStyle::new(26.0, weight, crate::ui::txt(1.0));
-    let mut gap = 0.0;
-    for (a, b, hit) in segments {
-        let a = a + (title[a..b].len() - title[a..b].trim_start().len());
-        if a >= b {
+    for r in spans {
+        let start = text_w(st, &title[..r.start], &measure);
+        let end = text_w(st, &title[..r.end], &measure).min(rect.w);
+        if start >= rect.w || end <= start {
             continue;
         }
-        let off = text_w(st, &title[..a], &measure) + gap;
-        gap += 6.0;
-        if off >= rect.w {
-            break;
-        }
-        let alpha = if hit { 1.0 } else { dim * 0.8 };
-        let style = TextStyle::new(26.0, weight, crate::ui::txt(alpha))
-            .width(rect.w - off)
-            .lines(1);
-        p.text(x + off, y, &title[a..b], style);
+        p.fill(
+            Rect::new(x + start, y + 32.0, end - start, 3.0),
+            1.5,
+            crate::ui::txt(0.95),
+        );
     }
 }
 
