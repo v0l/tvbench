@@ -561,7 +561,9 @@ pub fn non_blank_share(bgra: &[u8], width: usize, height: usize, stride: usize) 
     for row in 0..height {
         let line = &bgra[row * stride..row * stride + width * 4];
         lit += line
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|p| p[0] > 8 || p[1] > 8 || p[2] > 8)
             .count();
     }
@@ -577,7 +579,10 @@ fn write_png(
 ) -> Result<(), String> {
     let mut rgba = Vec::with_capacity((width * height * 4) as usize);
     for row in 0..height as usize {
-        for p in bgra[row * stride..row * stride + width as usize * 4].chunks_exact(4) {
+        for p in bgra[row * stride..row * stride + width as usize * 4]
+            .as_chunks::<4>()
+            .0
+        {
             rgba.extend_from_slice(&[p[2], p[1], p[0], 255]);
         }
     }
@@ -849,8 +854,8 @@ mod tests {
         let (w, h, stride) = (4usize, 2usize, 20usize);
         let mut frame = vec![0u8; stride * h];
         assert_eq!(non_blank_share(&frame, w, h, stride), 0.0);
-        for p in frame[..w * 4].chunks_exact_mut(4) {
-            p.copy_from_slice(&[200, 100, 50, 255]);
+        for p in frame[..w * 4].as_chunks_mut::<4>().0 {
+            *p = [200, 100, 50, 255];
         }
         assert!((non_blank_share(&frame, w, h, stride) - 0.5).abs() < 1e-6);
     }
