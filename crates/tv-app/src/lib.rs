@@ -9,6 +9,7 @@ pub mod cec_link;
 pub mod clipboard;
 #[cfg(target_os = "linux")]
 pub mod colour_probe;
+pub mod deinterlace;
 pub mod config;
 pub mod controls;
 pub mod cursor_policy;
