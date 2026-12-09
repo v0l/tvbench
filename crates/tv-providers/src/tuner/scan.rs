@@ -341,8 +341,8 @@ pub struct Collect {
 impl Default for Collect {
     fn default() -> Collect {
         Collect {
-            lock_wait: Duration::from_secs(4),
-            table_wait: Duration::from_secs(12),
+            lock_wait: Duration::from_millis(2500),
+            table_wait: Duration::from_millis(7500),
         }
     }
 }
@@ -373,19 +373,77 @@ impl Clock for WallClock {
 
 const POLL: Duration = Duration::from_millis(250);
 
+struct Multi<T> {
+    parts: std::collections::BTreeMap<u8, T>,
+    last: u8,
+}
+
+impl<T> Multi<T> {
+    fn new() -> Multi<T> {
+        Multi {
+            parts: std::collections::BTreeMap::new(),
+            last: 0,
+        }
+    }
+
+    fn add(&mut self, section: &[u8], parsed: Option<T>) {
+        if let (Some(p), Some(&n), Some(&last)) = (parsed, section.get(6), section.get(7)) {
+            self.last = last;
+            self.parts.entry(n).or_insert(p);
+        }
+    }
+
+    fn complete(&self) -> bool {
+        !self.parts.is_empty() && (0..=self.last).all(|n| self.parts.contains_key(&n))
+    }
+
+    fn started(&self) -> bool {
+        !self.parts.is_empty()
+    }
+}
+
 struct Gathered {
-    pat: Option<Pat>,
-    sdt: Option<Sdt>,
-    nit: Option<Nit>,
+    pat: Multi<Pat>,
+    sdt: Multi<Sdt>,
+    nit: Multi<Nit>,
     pmts: HashMap<u16, Pmt>,
 }
 
 impl Gathered {
     fn has_tables(&self, known: &HashSet<(u16, u16)>) -> bool {
-        let (Some(pat), Some(sdt)) = (&self.pat, &self.sdt) else {
+        if !self.pat.complete() || !self.sdt.complete() {
             return false;
-        };
-        self.nit.is_some() || known.contains(&(sdt.original_network_id, pat.ts_id))
+        }
+        let ids = self.pat.parts.values().next().zip(self.sdt.parts.values().next());
+        self.nit.complete()
+            || ids.is_some_and(|(p, s)| known.contains(&(s.original_network_id, p.ts_id)))
+    }
+
+    fn merged_pat(&self) -> Option<Pat> {
+        let mut it = self.pat.parts.values();
+        let mut out = it.next()?.clone();
+        for p in it {
+            out.programs.extend(p.programs.iter().copied());
+        }
+        Some(out)
+    }
+
+    fn merged_sdt(&self) -> Option<Sdt> {
+        let mut it = self.sdt.parts.values();
+        let mut out = it.next()?.clone();
+        for p in it {
+            out.services.extend(p.services.iter().cloned());
+        }
+        Some(out)
+    }
+
+    fn merged_nit(&self) -> Option<Nit> {
+        let mut it = self.nit.parts.values();
+        let mut out = it.next()?.clone();
+        for p in it {
+            out.transports.extend(p.transports.iter().cloned());
+        }
+        Some(out)
     }
 }
 
@@ -403,9 +461,9 @@ fn feed(
     for packet in chunk.chunks(mpegts::PACKET) {
         for (_, s) in reader.push(packet) {
             match mpegts::table_id(&s) {
-                Some(mpegts::TABLE_PAT) if g.pat.is_none() => g.pat = parse_pat(&s),
-                Some(mpegts::TABLE_SDT_ACTUAL) if g.sdt.is_none() => g.sdt = parse_sdt(&s),
-                Some(mpegts::TABLE_NIT_ACTUAL) if g.nit.is_none() => g.nit = parse_nit(&s),
+                Some(mpegts::TABLE_PAT) => g.pat.add(&s, parse_pat(&s)),
+                Some(mpegts::TABLE_SDT_ACTUAL) => g.sdt.add(&s, parse_sdt(&s)),
+                Some(mpegts::TABLE_NIT_ACTUAL) => g.nit.add(&s, parse_nit(&s)),
                 _ => {
                     if let Some(p) = parse_pmt(&s) {
                         g.pmts.insert(p.program, p);
@@ -448,9 +506,9 @@ pub fn collect_with(
     let table_deadline = started + timing.lock_wait + timing.table_wait;
     let mut reader = SectionReader::new();
     let mut g = Gathered {
-        pat: None,
-        sdt: None,
-        nit: None,
+        pat: Multi::new(),
+        sdt: Multi::new(),
+        nit: Multi::new(),
         pmts: HashMap::new(),
     };
     loop {
@@ -459,15 +517,15 @@ pub fn collect_with(
             break;
         }
         if now >= started + timing.lock_wait
-            && g.pat.is_none()
-            && g.sdt.is_none()
+            && !g.pat.started()
+            && !g.sdt.started()
             && stream.signal().is_some_and(|r| !r.locked)
         {
             return Ok(Outcome::NoLock);
         }
         feed(stream.as_mut(), &mut reader, POLL.min(table_deadline - now), &mut g)?;
     }
-    let Some(pat) = g.pat.clone() else {
+    let Some(pat) = g.merged_pat() else {
         return Ok(Outcome::NoLock);
     };
     let wanted = pmt_pids_of(&pat);
@@ -499,8 +557,8 @@ pub fn collect_with(
     let reading = stream.signal();
     Ok(Outcome::Found(Box::new(Found {
         pat,
-        sdt: g.sdt,
-        nit: g.nit,
+        sdt: g.merged_sdt(),
+        nit: g.merged_nit(),
         pmts: g.pmts,
         reading,
     })))

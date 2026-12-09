@@ -53,6 +53,7 @@ struct World {
     pmt_late_ms: u64,
     add_pids_works: bool,
     nit_every_ms: u64,
+    split_sdt: bool,
 }
 
 impl World {
@@ -119,6 +120,23 @@ impl Stream {
         Some(first + ((after - first) / period + 1) * period)
     }
 
+    fn sections_for(&self, pid: u16) -> Vec<Vec<u8>> {
+        let tp = &self.w.tps[&self.freq];
+        if pid == PID_SDT && self.w.split_sdt && tp.services.len() > 1 {
+            let last = tp.services.len() as u8 - 1;
+            return tp
+                .services
+                .iter()
+                .enumerate()
+                .map(|(i, s)| {
+                    let d = vec![(s.0, s.1, service_descriptor(s.3, "P", &s.2))];
+                    numbered(&sdt(tp.ts_id, 2, &d), i as u8, last)
+                })
+                .collect();
+        }
+        vec![self.section_for(pid)]
+    }
+
     fn section_for(&self, pid: u16) -> Vec<u8> {
         let tp = &self.w.tps[&self.freq];
         let programs: Vec<(u16, u16)> = tp.services.iter().map(|s| (s.0, 256 + s.0)).collect();
@@ -166,9 +184,10 @@ impl TsStream for Stream {
             .collect();
         let mut out = Vec::new();
         for pid in due {
-            let section = self.section_for(pid);
-            let c = self.counters.entry(pid).or_insert(0);
-            out.extend(packets(pid, &section, c));
+            for section in self.sections_for(pid) {
+                let c = self.counters.entry(pid).or_insert(0);
+                out.extend(packets(pid, &section, c));
+            }
         }
         assert_eq!(out.len() % PACKET, 0);
         Ok(out)
@@ -256,6 +275,7 @@ fn world(busy: &[u32], extra_announced: &[u32]) -> Arc<World> {
         pmt_late_ms: 0,
         add_pids_works: true,
         nit_every_ms: NIT_EVERY_MS,
+        split_sdt: false,
     })
 }
 
@@ -483,6 +503,20 @@ fn late_pmts_give_a_service_list_from_the_pat_and_sdt_alone() {
     assert_eq!(r.pmts_seen, 0);
     let longest = r.per_tune_ms.iter().map(|p| p.1).max().unwrap();
     assert!(longest <= LOCK_MS + NIT_EVERY_MS + 5_000, "{longest}");
+}
+
+#[test]
+fn an_sdt_in_several_sections_gives_every_service_not_the_first_section_heard() {
+    let (fw, plan) = fixture();
+    let reference = drive(&fw, plan.clone(), false);
+    let (fw, _) = fixture();
+    let inner = Arc::try_unwrap(fw).ok().unwrap();
+    let w = Arc::new(World {
+        split_sdt: true,
+        ..inner
+    });
+    let split = drive(&w, plan, false);
+    assert_eq!(split.keys, reference.keys);
 }
 
 #[test]
