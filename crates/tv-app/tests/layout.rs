@@ -363,3 +363,62 @@ fn backdrop_covers_the_whole_window_at_every_shape() {
         assert!((l.w * l.scale - w).abs() < 0.5 && (l.h * l.scale - h).abs() < 0.5);
     }
 }
+
+fn satellite_app(n: usize) -> App {
+    use tv_core::registry::{ProviderEntry, Registry};
+    use tv_providers::iptv::Iptv;
+    let mut list = String::from("#EXTM3U\n");
+    for i in 0..n {
+        list.push_str(&format!(
+            "#EXTINF:-1 tvg-id=\"{i}\" tvg-chno=\"{i}\" group-title=\"tv\",BBC One Wales {i} HD\nhttp://box:8875/?freq=10847&pids={i}\n"
+        ));
+    }
+    let path = std::env::temp_dir().join(format!("tvb-layout-sat-{}.m3u", std::process::id()));
+    std::fs::write(&path, list).unwrap();
+    let mut r = Registry::new();
+    let entry = ProviderEntry {
+        id: "sat".into(),
+        kind: "iptv".into(),
+        enabled: true,
+        name: Some("Satellite".into()),
+        url: None,
+        path: None,
+        credentials: None,
+        options: Default::default(),
+    };
+    r.add_instance(
+        entry,
+        Arc::new(Iptv::new("sat", "Satellite", path.to_str().unwrap(), None)),
+    );
+    App::with_data(tv_app::data::Data::new(r))
+}
+
+#[test]
+fn a_focused_search_result_keeps_its_title_clear_of_the_provider_line() {
+    let mut st = stage();
+    let mut shapes = SIZES.to_vec();
+    shapes.extend([(390.0, 844.0), (412.0, 900.0)]);
+    for (w, h) in shapes {
+        let mut app = satellite_app(40);
+        app.wait_loaded();
+        go(
+            &mut app,
+            &[Key::Up, Key::Up, Key::Up, Key::Left, Key::Select],
+        );
+        assert_eq!(app.screen_name(), "search");
+        app.type_text("bbc");
+        app.wait_loaded();
+        assert_eq!(app.search_results().len(), 40);
+        go(
+            &mut app,
+            &[Key::Down, Key::Down, Key::Down, Key::Down, Key::Down, Key::Right, Key::Right, Key::Right],
+        );
+        eprintln!("focused {:?}", app.focused());
+        for step in 0..12 {
+            let boxes = visible(frame(&mut app, &mut st, w, h), w, h);
+            assert!(boxes.iter().any(|b| b.0 == "Satellite"), "{w}x{h} no provider line");
+            no_overlaps(&format!("focused result frame {step}"), &boxes, w, h);
+            if step == 11 { for b in boxes.iter().filter(|b| b.0.starts_with("BBC One Wales") || b.0 == "Satellite") { eprintln!("{w}x{h} {b:?}"); } }
+        }
+    }
+}
