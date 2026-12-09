@@ -119,6 +119,11 @@ pub struct Playback {
     pub play_report: Option<PlayReport>,
     report_job: Option<Job<PlayReport>>,
     report_age: f64,
+    zap_started: Option<Instant>,
+    pub zap_ms: Option<u32>,
+    pub signal: Option<tv_core::media::SignalReading>,
+    signal_job: Option<Job<Option<tv_core::media::SignalReading>>>,
+    signal_age: f64,
 }
 
 pub const FINISHED_FRACTION: f64 = 0.92;
@@ -162,7 +167,38 @@ impl Playback {
             play_report: None,
             report_job: None,
             report_age: f64::MAX,
+            zap_started: None,
+            zap_ms: None,
+            signal: None,
+            signal_job: None,
+            signal_age: f64::MAX,
         }
+    }
+
+    pub fn want_signal(&mut self, data: &Data, dt: f64) {
+        if let Some(job) = self.signal_job.as_mut() {
+            match job.poll() {
+                Some(r) => {
+                    self.signal_job = None;
+                    if r.is_some() {
+                        self.signal = r;
+                    }
+                }
+                None if !job.is_pending() => self.signal_job = None,
+                None => {}
+            }
+            return;
+        }
+        self.signal_age += dt;
+        let live = self.session.as_ref().is_some_and(|s| s.live);
+        if !live || self.signal_age < 2.0 {
+            return;
+        }
+        let Some(s) = self.session.as_ref() else {
+            return;
+        };
+        self.signal_age = 0.0;
+        self.signal_job = Some(data.signal_job(s.id.clone()));
     }
 
     pub fn set_report(&mut self, report: PlayReport) {
@@ -250,6 +286,11 @@ impl Playback {
         self.play_report = None;
         self.report_job = None;
         self.report_age = f64::MAX;
+        self.zap_started = Some(Instant::now());
+        self.zap_ms = None;
+        self.signal = None;
+        self.signal_job = None;
+        self.signal_age = f64::MAX;
         self.session = Some(Session {
             id: id.clone(),
             title: String::new(),
@@ -557,6 +598,10 @@ impl Playback {
                             s.flow = Flow::Smooth;
                         }
                         self.first_frame = true;
+                        if let Some(t0) = self.zap_started.take() {
+                            self.zap_ms =
+                                Some(now.saturating_duration_since(t0).as_millis().min(60_000) as u32);
+                        }
                         self.has_played = true;
                         if s.flow == Flow::Smooth {
                             self.retries = 0;

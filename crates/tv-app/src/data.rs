@@ -99,6 +99,13 @@ pub struct Extras {
     pub next: Option<MediaItem>,
 }
 
+#[derive(Clone, Debug)]
+pub struct LiveEntry {
+    pub item: MediaItem,
+    pub number: Option<String>,
+    pub guide: Vec<tv_core::media::Programme>,
+}
+
 #[derive(Clone)]
 pub struct Data {
     pub registry: Registry,
@@ -196,6 +203,51 @@ impl Data {
                 return Vec::new();
             };
             pollster::block_on(l.guide(&ctx, &id)).unwrap_or_default()
+        })
+    }
+
+    pub fn channels_job(&self) -> Job<Vec<LiveEntry>> {
+        let d = self.clone();
+        Job::spawn(self.timeout, move |ctx| {
+            let mut out = Vec::new();
+            for p in d.registry.providers() {
+                let Some(l) = p.live() else { continue };
+                let Ok(chs) = pollster::block_on(l.channels(&ctx)) else {
+                    continue;
+                };
+                for c in chs {
+                    let guide = pollster::block_on(l.guide(&ctx, &c.item.id)).unwrap_or_default();
+                    out.push(LiveEntry {
+                        item: c.item,
+                        number: c.number,
+                        guide,
+                    });
+                }
+            }
+            out
+        })
+    }
+
+    pub fn signal_job(&self, id: MediaId) -> Job<Option<tv_core::media::SignalReading>> {
+        let d = self.clone();
+        Job::spawn(self.timeout, move |ctx| {
+            let p = d.registry.get(&id.provider)?;
+            pollster::block_on(p.signal(&ctx, &id)).ok().flatten()
+        })
+    }
+
+    pub fn frontends_job(&self) -> Job<Vec<(String, Vec<tv_core::media::FrontendRow>)>> {
+        let d = self.clone();
+        Job::spawn(self.timeout, move |ctx| {
+            let mut out = Vec::new();
+            for e in d.registry.entries() {
+                let Some(p) = d.registry.get(&e.id) else { continue };
+                let rows = pollster::block_on(p.frontends(&ctx)).unwrap_or_default();
+                if !rows.is_empty() {
+                    out.push((p.display_name().to_string(), rows));
+                }
+            }
+            out
         })
     }
 

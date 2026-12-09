@@ -215,6 +215,9 @@ impl Controls {
             ),
             hdr: self.hdr_view.clone(),
             source_url: pb.source_url(),
+            signal: pb.signal,
+            zap_ms: pb.zap_ms,
+            live: s.live,
         };
         self.info = Some(crate::playback_info::PlaybackInfo::build(&inputs));
         self.info_age = 0.0;

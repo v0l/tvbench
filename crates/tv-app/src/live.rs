@@ -1,0 +1,135 @@
+use tv_core::media::{MediaId, Programme, SignalReading};
+
+use crate::data::LiveEntry;
+
+pub fn is_encrypted(e: &LiveEntry) -> bool {
+    e.item
+        .overview
+        .as_deref()
+        .is_some_and(|o| o.starts_with("Encrypted"))
+}
+
+pub fn number_of(e: &LiveEntry, index: usize) -> String {
+    e.number.clone().unwrap_or_else(|| (index + 1).to_string())
+}
+
+pub fn now_next(guide: &[Programme], now: i64) -> (Option<&Programme>, Option<&Programme>) {
+    let current = guide
+        .iter()
+        .find(|p| now >= p.start_secs && now < p.end_secs);
+    let after = current.map(|c| c.end_secs).unwrap_or(now);
+    let next = guide
+        .iter()
+        .filter(|p| p.start_secs >= after)
+        .min_by_key(|p| p.start_secs);
+    (current, next)
+}
+
+pub fn neighbour(list: &[LiveEntry], current: &MediaId, step: i32) -> Option<usize> {
+    let n = list.len() as i32;
+    if n == 0 {
+        return None;
+    }
+    let at = list.iter().position(|e| e.item.id == *current)? as i32;
+    for k in 1..=n {
+        let i = (at + step.signum() * k).rem_euclid(n) as usize;
+        if !is_encrypted(&list[i]) && i as i32 != at {
+            return Some(i);
+        }
+    }
+    None
+}
+
+pub fn meter_bars(percent: u8) -> usize {
+    match percent {
+        0 => 0,
+        1..=25 => 1,
+        26..=50 => 2,
+        51..=75 => 3,
+        _ => 4,
+    }
+}
+
+pub fn reading_text(r: &SignalReading) -> String {
+    format!(
+        "{}, level {}%, quality {}%",
+        if r.locked { "locked" } else { "no lock" },
+        r.strength,
+        r.quality
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tv_core::media::{MediaItem, MediaKind};
+
+    fn entry(key: &str, number: &str, encrypted: bool) -> LiveEntry {
+        let mut item = MediaItem::new(MediaId::new("t", key), MediaKind::Channel, key);
+        if encrypted {
+            item.overview = Some("Encrypted, needs a card".into());
+        }
+        LiveEntry {
+            item,
+            number: Some(number.into()),
+            guide: Vec::new(),
+        }
+    }
+
+    fn prog(title: &str, a: i64, b: i64) -> Programme {
+        Programme {
+            channel: MediaId::new("t", "a"),
+            title: title.into(),
+            start_secs: a,
+            end_secs: b,
+        }
+    }
+
+    #[test]
+    fn now_and_next_come_from_the_guide() {
+        let g = vec![prog("Late", 200, 300), prog("Now", 100, 200)];
+        let (n, x) = now_next(&g, 150);
+        assert_eq!(n.unwrap().title, "Now");
+        assert_eq!(x.unwrap().title, "Late");
+        let (n, x) = now_next(&g, 50);
+        assert!(n.is_none());
+        assert_eq!(x.unwrap().title, "Now");
+        assert!(now_next(&g, 999).0.is_none());
+    }
+
+    #[test]
+    fn channel_up_and_down_wrap_and_skip_encrypted_channels() {
+        let l = vec![
+            entry("a", "1", false),
+            entry("b", "2", true),
+            entry("c", "3", false),
+        ];
+        let a = MediaId::new("t", "a");
+        let c = MediaId::new("t", "c");
+        assert_eq!(neighbour(&l, &a, 1), Some(2));
+        assert_eq!(neighbour(&l, &c, 1), Some(0));
+        assert_eq!(neighbour(&l, &a, -1), Some(2));
+        assert_eq!(neighbour(&l, &c, -1), Some(0));
+        let only = vec![entry("a", "1", false)];
+        assert_eq!(neighbour(&only, &a, 1), None);
+        assert_eq!(neighbour(&[], &a, 1), None);
+        assert_eq!(neighbour(&l, &MediaId::new("t", "zz"), 1), None);
+    }
+
+    #[test]
+    fn the_meter_has_four_steps() {
+        let got: Vec<usize> = [0, 1, 25, 26, 50, 51, 75, 76, 100]
+            .iter()
+            .map(|p| meter_bars(*p))
+            .collect();
+        assert_eq!(got, vec![0, 1, 1, 2, 2, 3, 3, 4, 4]);
+        assert_eq!(
+            reading_text(&SignalReading {
+                locked: true,
+                strength: 80,
+                quality: 46
+            }),
+            "locked, level 80%, quality 46%"
+        );
+    }
+}

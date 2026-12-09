@@ -40,6 +40,8 @@ pub enum Outcome {
     SubtitlesChanged,
     AudioChanged,
     OpenNetwork,
+    OpenChannels,
+    OpenTuner,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

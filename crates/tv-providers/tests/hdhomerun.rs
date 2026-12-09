@@ -34,6 +34,15 @@ fn device(scans: Arc<AtomicU32>) -> common::FakeServer {
 }
 
 #[test]
+fn the_published_discover_json_sample_is_understood() {
+    let sample = r#"{"FriendlyName":"HDHomeRun FLEX 4K","ModelNumber":"HDFX-4K","FirmwareName":"hdhomerun_dvr_atsc3","FirmwareVersion":"20260326","DeviceID":"10AFFFFF","DeviceAuth":"sfqnCjyZhgyqkBr2oFvclmWF","BaseURL":"http://hdhr-10afffff.local","LineupURL":"http://hdhr-10afffff.local/lineup.json","TunerCount":4}"#;
+    assert_eq!(
+        hdhomerun::parse_discover_json(sample),
+        Some(("HDFX-4K".to_string(), 4))
+    );
+}
+
+#[test]
 fn the_provider_lists_the_device_lineup_and_hands_out_its_stream_urls() {
     let scans = Arc::new(AtomicU32::new(0));
     let server = device(scans.clone());

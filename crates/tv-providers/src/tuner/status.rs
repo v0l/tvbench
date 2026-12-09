@@ -96,7 +96,7 @@ pub fn parse_minisatip_state(text: &str) -> Option<Vec<FrontendStatus>> {
             .and_then(|a| a.get(i))
             .and_then(Value::as_str)
             .unwrap_or("");
-        let in_use = ints("ad_enabled", i) != 0 || !pids.is_empty() || ints("ad_sidcount", i) > 0;
+        let in_use = ints("ad_freq", i) > 0 || (!pids.is_empty() && pids != "none");
         let strength = ints("ad_strength", i).clamp(0, 255) as u32;
         let mut snr = ints("ad_snr", i).clamp(0, 65535) as u32;
         if snr > 15 {
@@ -164,6 +164,17 @@ mod tests {
         assert_eq!(f.len(), 2);
         assert!(f[0].name.starts_with("TurboSight TBS 6522"));
         assert!(!f[0].in_use && !f[1].in_use);
+        assert_eq!(f[0].line(), "Tuner 1 idle, free");
+    }
+
+    #[test]
+    fn a_frontend_left_enabled_after_a_stream_ended_is_not_in_use() {
+        let stale = MINISATIP
+            .replacen("\"ad_enabled\":[0,", "\"ad_enabled\":[1,", 1)
+            .replacen("\"ad_strength\":[0,", "\"ad_strength\":[23,", 1)
+            .replacen("\"ad_pids\":[\"\",", "\"ad_pids\":[\"none\",", 1);
+        let f = parse_minisatip_state(&stale).unwrap();
+        assert!(!f[0].in_use);
         assert_eq!(f[0].line(), "Tuner 1 idle, free");
     }
 

@@ -48,6 +48,9 @@ pub struct Inputs<'a> {
     pub subtitle: Option<SubtitleView>,
     pub hdr: HdrView,
     pub source_url: Option<&'a str>,
+    pub signal: Option<tv_core::media::SignalReading>,
+    pub zap_ms: Option<u32>,
+    pub live: bool,
 }
 
 const UNKNOWN: &str = "unknown";
@@ -422,6 +425,18 @@ fn subtitles(i: &Inputs) -> Section {
 
 fn network(i: &Inputs) -> Section {
     let mut rows = vec![row("Source", source_label(i.source_url))];
+    if i.live {
+        rows.push(row(
+            "Signal",
+            i.signal
+                .as_ref()
+                .map(crate::live::reading_text)
+                .unwrap_or_else(|| "not reported by this tuner".into()),
+        ));
+        if let Some(ms) = i.zap_ms {
+            rows.push(row("Zap time", format!("{ms} ms")));
+        }
+    }
     rows.push(row(
         "Buffer",
         i.reading
@@ -596,6 +611,9 @@ mod tests {
                 link: Some("3840x2160 60 Hz 10 bit YCbCr 4:2:2".into()),
             },
             source_url: Some("https://media.example.org:8920/Videos/1/stream?api_key=SECRET123"),
+            signal: None,
+            zap_ms: None,
+            live: false,
         }
     }
 
