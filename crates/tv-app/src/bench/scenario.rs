@@ -4,10 +4,14 @@ use serde::{Deserialize, Serialize};
 use tv_core::focus::Key;
 
 pub const KEY_GAP_SECS: f32 = 0.25;
-pub const BUILT_IN: [(&str, &str); 3] = [
+pub const BUILT_IN: [(&str, &str); 4] = [
     ("menus", include_str!("../../../../dist/bench/menus.toml")),
     ("player", include_str!("../../../../dist/bench/player.toml")),
     ("both", include_str!("../../../../dist/bench/both.toml")),
+    (
+        "conformance",
+        include_str!("../../../../dist/bench/conformance.toml"),
+    ),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

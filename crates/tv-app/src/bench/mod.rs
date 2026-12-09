@@ -1,3 +1,4 @@
+pub mod conformance;
 pub mod html;
 pub mod last;
 pub mod model;
