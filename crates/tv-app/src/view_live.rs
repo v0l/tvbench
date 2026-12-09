@@ -1,6 +1,6 @@
 use glass_bench_render::{Painter, TextStyle};
 use glass_bench_ui::ListMetrics;
-use tv_core::epg::{EpgEvent, EpgModel, Group};
+use tv_core::epg::{BlockKind, EpgEvent, EpgModel, Group};
 use tv_core::focus::{FocusGrid, Jump, Key, Nav, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::{MediaId, SignalReading};
@@ -27,7 +27,16 @@ const AUTO_EVERY_SECS: f32 = 1800.0;
 const ENTRY_SECS: f32 = 2.0;
 pub const ENCRYPTED_REASON: &str = "Encrypted, needs a card or subscription this box cannot read";
 
+pub const PAST_REASON: &str = "That programme is over";
+pub const NO_GUIDE_YET: &str = "No guide yet, loading";
+
 type GuideJob = Job<Vec<(MediaId, Vec<tv_core::media::Programme>)>>;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Panel {
+    pub row: usize,
+    pub event: usize,
+}
 
 pub struct LiveView {
     pub model: EpgModel,
@@ -61,11 +70,20 @@ pub struct LiveView {
     clock: f32,
     pub refreshes_started: usize,
     pub frame_rows: usize,
+    pub panel: Option<Panel>,
+    view_changed: Option<bool>,
+    seen_generation: u64,
+    guide_line: String,
+    guide_busy: bool,
+    reload_guides: bool,
+    name_focus: bool,
 }
 
 impl LiveView {
     pub fn new(env: &Env) -> LiveView {
         let mut v = LiveView::blank(crate::view_details::now_secs());
+        v.force_list = env.settings.live.list;
+        v.seen_generation = env.guide_view.generation;
         v.lineup_job = Some(env.data.lineup_job());
         v.loading = true;
         v
@@ -122,6 +140,13 @@ impl LiveView {
             clock: 0.0,
             refreshes_started: 0,
             frame_rows: 0,
+            panel: None,
+            view_changed: None,
+            seen_generation: 0,
+            guide_line: String::new(),
+            guide_busy: false,
+            reload_guides: false,
+            name_focus: false,
         }
     }
 
@@ -150,6 +175,25 @@ impl LiveView {
                     "Channel list".to_string()
                 }
             }
+        }
+    }
+
+    pub fn guide_status(&self) -> &str {
+        &self.guide_line
+    }
+
+    pub fn take_view_change(&mut self) -> Option<bool> {
+        self.view_changed.take()
+    }
+
+    pub fn toggle_view(&mut self) {
+        self.force_list = !self.force_list;
+        self.view_changed = Some(self.force_list);
+        self.follow = true;
+        self.panel = None;
+        if !self.force_list && self.model.count() > 0 {
+            let row = self.model.focus_row();
+            self.model.focus_block_at(row, self.now);
         }
     }
 
@@ -201,7 +245,7 @@ impl LiveView {
         let row = self.model.focus_row();
         let blocks = self.model.blocks(row);
         self.grid.set_row_len(row + 1, blocks.len() + 1);
-        let at = if self.list_mode() {
+        let at = if self.list_mode() || self.name_focus {
             0
         } else {
             blocks
@@ -315,8 +359,7 @@ impl LiveView {
                 Outcome::None
             }
             _ => {
-                self.force_list = !self.force_list;
-                self.follow = true;
+                self.toggle_view();
                 Outcome::None
             }
         }
@@ -350,6 +393,8 @@ impl LiveView {
                 Key::Back => Outcome::Back,
                 _ => Outcome::None,
             }
+        } else if self.panel.is_some() {
+            self.press_panel(key)
         } else if self.programmes_row.is_some() {
             self.press_programmes(key)
         } else if self.chips_focus {
@@ -387,6 +432,13 @@ impl LiveView {
     }
 
     fn press_grid(&mut self, key: Key) -> Outcome {
+        let from_name = self.name_focus;
+        if key != Key::Select {
+            self.name_focus = false;
+        }
+        if from_name && key == Key::Right {
+            return Outcome::None;
+        }
         match key {
             Key::Up => {
                 if !self.model.up() {
@@ -399,15 +451,57 @@ impl LiveView {
                 Outcome::None
             }
             Key::Left => {
-                self.model.left();
+                if !self.model.left() {
+                    self.name_focus = true;
+                }
                 Outcome::None
             }
             Key::Right => {
                 self.model.right();
                 Outcome::None
             }
-            Key::Select => self.tune(),
+            Key::Select => self.select_in_grid(),
             Key::Back => Outcome::Back,
+        }
+    }
+
+    fn select_in_grid(&mut self) -> Outcome {
+        if self.name_focus {
+            return self.tune();
+        }
+        let Some(block) = self.model.focused_block() else {
+            return self.tune();
+        };
+        let BlockKind::Event(i) = block.kind else {
+            return self.tune();
+        };
+        let Some(e) = self.model.focused_channel().and_then(|c| c.events.get(i)) else {
+            return self.tune();
+        };
+        if e.end <= self.now {
+            return Outcome::Toast(PAST_REASON.to_string());
+        }
+        if e.start > self.now {
+            self.panel = Some(Panel {
+                row: self.model.focus_row(),
+                event: i,
+            });
+            return Outcome::None;
+        }
+        self.tune()
+    }
+
+    fn press_panel(&mut self, key: Key) -> Outcome {
+        match key {
+            Key::Select => {
+                self.panel = None;
+                self.tune()
+            }
+            Key::Back => {
+                self.panel = None;
+                Outcome::None
+            }
+            _ => Outcome::None,
         }
     }
 
@@ -523,6 +617,7 @@ impl LiveView {
             self.entry.clear();
         }
         self.poll_lineup(env);
+        self.sync_guide_status(env);
         self.poll_guides();
         self.poll_refresh();
         self.start_guide_batch(env);
@@ -569,17 +664,32 @@ impl LiveView {
         }
     }
 
+    fn sync_guide_status(&mut self, env: &Env) {
+        let gv = &env.guide_view;
+        self.guide_busy = gv.waiting() || gv.active;
+        self.guide_line = gv.line(crate::live::local_hm);
+        if gv.generation != self.seen_generation {
+            self.seen_generation = gv.generation;
+            self.reload_guides = true;
+        }
+    }
+
     fn start_guide_batch(&mut self, env: &Env) {
         if self.guide_job.is_some() || self.loading {
             return;
         }
         let r = self.visible_range();
         let page = self.geo.visible;
-        let ids = self.model.rows_missing_guide(
-            r.start.saturating_sub(page),
-            r.end + page,
-            BATCH,
-        );
+        let from = r.start.saturating_sub(page);
+        let to = r.end + page;
+        let ids = if self.reload_guides {
+            self.reload_guides = false;
+            let mut ids = self.model.row_ids(from, to);
+            ids.truncate(BATCH);
+            ids
+        } else {
+            self.model.rows_missing_guide(from, to, BATCH)
+        };
         if !ids.is_empty() {
             self.guide_job = Some(env.data.guides_job(ids));
         }
@@ -754,6 +864,8 @@ impl LiveView {
                 .channel(row)
                 .map(|c| format!("{} {}", c.number, c.name))
                 .unwrap_or_default()
+        } else if !self.guide_line.is_empty() {
+            format!("{} channels, {}", self.model.count(), self.guide_line)
         } else {
             format!("{} channels", self.model.count())
         };
@@ -789,13 +901,17 @@ impl LiveView {
                 focused: row_focus,
                 focus_visible: focus_on,
                 now,
+                pending: self.guide_busy,
             };
             let chan_rect = Rect::new(g.x, rect.y, g.ch_w, g.row_h);
             lp::paint_channel_cell(p, chan_rect, area, c, &look);
             self.hits.item(chan_rect, Some(area), idx + 1, 0);
             for (bi, b) in self.model.blocks(idx).iter().enumerate() {
                 let br = lp::block_rect(&self.model, &g, rect.y, b);
-                let focused = row_focus && focus_time >= b.start && focus_time < b.end;
+                let focused = row_focus
+                    && !self.name_focus
+                    && focus_time >= b.start
+                    && focus_time < b.end;
                 lp::paint_block(p, br, area, c, b, &look, focused);
                 self.hits.item(br, Some(area), idx + 1, bi + 1);
             }
@@ -817,9 +933,68 @@ impl LiveView {
                     event,
                     now,
                     signal: self.signal,
+                    pending: self.guide_busy,
                 },
             );
         }
+        self.paint_panel(st, p);
+    }
+
+    fn paint_panel(&mut self, st: &mut Stage, p: &mut Painter) {
+        let Some(panel) = self.panel.clone() else {
+            return;
+        };
+        let Some(c) = self.model.channel(panel.row) else {
+            return;
+        };
+        let Some(e) = c.events.get(panel.event) else {
+            return;
+        };
+        let g = self.geo;
+        let w = (g.w * 0.6).clamp(420.0, 900.0).min(g.w);
+        let h = 360.0;
+        let r = Rect::new(g.x + (g.w - w) * 0.5, g.area.y + 20.0, w, h);
+        self.hits.item(r, None, 0, 99);
+        ui::glass(p, r, 36.0, 0.8);
+        let pad = 32.0;
+        let tw = w - pad * 2.0;
+        p.text(
+            r.x + pad,
+            r.y + 22.0,
+            &e.title,
+            TextStyle::new(34.0, 700, txt(1.0)).width(tw).lines(2),
+        );
+        p.text(
+            r.x + pad,
+            r.y + 100.0,
+            &format!(
+                "{} {}, {} to {}, {}",
+                c.number,
+                c.name,
+                crate::live::local_hm(e.start),
+                crate::live::local_hm(e.end),
+                crate::live::duration_text(e.end - e.start)
+            ),
+            TextStyle::new(22.0, 500, txt(0.8)).width(tw).lines(1),
+        );
+        let desc = if e.description.is_empty() {
+            "No description in the guide"
+        } else {
+            e.description.as_str()
+        };
+        p.text(
+            r.x + pad,
+            r.y + 140.0,
+            desc,
+            TextStyle::new(21.0, 400, txt(0.75)).width(tw).lines(3).leading(1.2),
+        );
+        let label = "Play channel now";
+        let size = 24.0;
+        let bw = ui::pill_width(st, label, size);
+        let bh = (size / 0.55_f32).round();
+        let b = Rect::new(r.x + pad, r.bottom() - pad - bh, bw, bh);
+        self.hits.item(b, None, 0, 98);
+        self.paint_chip(st, p, b, label, size, false, self.focus_visible);
     }
 
     fn paint_list(&mut self, p: &mut Painter) {
@@ -846,6 +1021,7 @@ impl LiveView {
                     now: self.now,
                     focused: idx == focus_row,
                     focus_visible: focus_on,
+                    pending: self.guide_busy,
                 },
             );
             self.hits.item(rect, Some(area), idx + 1, 0);
@@ -910,6 +1086,9 @@ impl LiveView {
             return true;
         }
         let idx = row - 1;
+        if self.panel.is_some() {
+            self.panel = None;
+        }
         if self.programmes_row.is_some() {
             if idx >= self.programme_events().len() {
                 return false;
@@ -921,6 +1100,7 @@ impl LiveView {
             return false;
         }
         self.chips_focus = false;
+        self.name_focus = col == 0 && !self.list_mode();
         if col == 0 {
             self.model.jump_to_row(idx);
         } else {
@@ -966,6 +1146,10 @@ impl Pointable for LiveView {
 
     fn nav(&mut self, n: Nav, _env: &mut Env) -> bool {
         match n {
+            Nav::Tab(_) if !self.stacked && !self.loading && self.model.count() > 0 => {
+                self.toggle_view();
+                true
+            }
             Nav::Jump(Jump::PageUp) => {
                 self.page(false);
                 true

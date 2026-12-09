@@ -155,6 +155,9 @@ pub static REGISTRY: [Category; 10] = [
             row_if(Pref::LiveTv, Kind::Open, tuner),
             row_if(Pref::TunerStatus, Kind::Open, tuner),
             row_if(Pref::TunerScan, Kind::Open, tuner),
+            row_if(Pref::GuideBackground, Kind::Toggle, tuner),
+            row_if(Pref::GuideQuiet, Kind::Choice, tuner),
+            row_if(Pref::GuideIdle, Kind::Toggle, tuner),
         ],
     },
     Category {
@@ -293,7 +296,12 @@ mod tests {
             | Pref::OsSecurity
             | Pref::OsResult => CategoryId::Updates,
             Pref::Network => CategoryId::Network,
-            Pref::LiveTv | Pref::TunerStatus | Pref::TunerScan => CategoryId::LiveTv,
+            Pref::LiveTv
+            | Pref::TunerStatus
+            | Pref::TunerScan
+            | Pref::GuideBackground
+            | Pref::GuideQuiet
+            | Pref::GuideIdle => CategoryId::LiveTv,
             Pref::System | Pref::Benchmark => CategoryId::System,
         }
     }
@@ -314,7 +322,7 @@ mod tests {
         assert!(!visible_rows(CategoryId::Video, &none).contains(&Pref::Display));
         assert!(!visible_rows(CategoryId::Remote, &none).contains(&Pref::Remote));
         let all = everything_on();
-        assert_eq!(visible_rows(CategoryId::LiveTv, &all).len(), 3);
+        assert_eq!(visible_rows(CategoryId::LiveTv, &all).len(), 6);
         assert!(visible_rows(CategoryId::Updates, &all).contains(&Pref::OsRestart));
         let no_reboot = Context {
             reboot_required: false,

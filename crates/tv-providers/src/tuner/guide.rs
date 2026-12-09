@@ -113,7 +113,7 @@ pub fn listen_until(
         if stop() {
             break;
         }
-        let chunk = match stream.read(left.min(Duration::from_millis(500))) {
+        let chunk = match stream.read(left.min(Duration::from_millis(16))) {
             Ok(c) => c,
             Err(TunerError::Timeout) => continue,
             Err(e) => return Err(e),

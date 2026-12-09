@@ -67,6 +67,9 @@ pub enum Pref {
     LiveTv,
     TunerStatus,
     TunerScan,
+    GuideBackground,
+    GuideQuiet,
+    GuideIdle,
     OsCheck,
     OsInstall,
     OsRestart,
@@ -98,6 +101,9 @@ impl Pref {
             Pref::LiveTv,
             Pref::TunerStatus,
             Pref::TunerScan,
+            Pref::GuideBackground,
+            Pref::GuideQuiet,
+            Pref::GuideIdle,
             Pref::OsCheck,
             Pref::OsInstall,
             Pref::OsRestart,
@@ -137,6 +143,7 @@ pub struct Settings {
     pub hdr_output: bool,
     pub deinterlace: tv_core::deinterlace::Settings,
     pub scroll_anchor: f32,
+    pub live: crate::live_prefs::LivePrefs,
 }
 
 impl Default for Settings {
@@ -153,6 +160,7 @@ impl Default for Settings {
             hdr_output: true,
             deinterlace: tv_core::deinterlace::Settings::default(),
             scroll_anchor: tv_core::scroll::ANCHOR,
+            live: crate::live_prefs::LivePrefs::default(),
         }
     }
 }
@@ -722,6 +730,18 @@ impl SettingsView {
             Pref::LiveTv => return Outcome::OpenChannels,
             Pref::TunerStatus => return Outcome::OpenTuner,
             Pref::TunerScan => return Outcome::OpenScan,
+            Pref::GuideBackground => {
+                env.settings.live.guide_background = !env.settings.live.guide_background;
+                return Outcome::LiveChanged;
+            }
+            Pref::GuideQuiet => {
+                env.settings.live.cycle_quiet();
+                return Outcome::LiveChanged;
+            }
+            Pref::GuideIdle => {
+                env.settings.live.only_idle = !env.settings.live.only_idle;
+                return Outcome::LiveChanged;
+            }
             Pref::Updates => {
                 if env.updates.start() {
                     return Outcome::Toast("Checking for updates".into());
@@ -993,6 +1013,21 @@ impl SettingsView {
                 s("Tuner"),
                 s("Open"),
                 s("Each frontend: type, lock, level, quality and who is using it"),
+            ),
+            Pref::GuideBackground => (
+                s("Guide in the background"),
+                if env.settings.live.guide_background { s("On") } else { s("Off") },
+                s("Read the programme guide from the air while nobody is watching"),
+            ),
+            Pref::GuideQuiet => (
+                s("Guide quiet hours"),
+                env.settings.live.quiet_label(),
+                s("No background tuning during these hours"),
+            ),
+            Pref::GuideIdle => (
+                s("Guide only when idle"),
+                if env.settings.live.only_idle { s("On") } else { s("Off") },
+                s("Wait until nobody has pressed a key for a while"),
             ),
             Pref::Network => (
                 s("Network"),

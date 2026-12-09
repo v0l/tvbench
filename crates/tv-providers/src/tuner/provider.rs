@@ -7,6 +7,7 @@ use tv_core::media::*;
 use tv_core::provider::*;
 use tv_core::registry::{BuildContext, Registry};
 
+use super::background;
 use super::book::{ChannelBook, GuideCache, Kind, Service, guide_path_for, path_for};
 use super::{TunerBackend, TunerError};
 use crate::paging::paged;
@@ -28,6 +29,8 @@ pub struct Tuner {
     guide_path: std::path::PathBuf,
     xmltv: Option<String>,
     guide_wait: Duration,
+    background_dwell: Duration,
+    now_next_dwell: Duration,
     lineup: Mutex<Option<Vec<Service>>>,
 }
 
@@ -41,12 +44,20 @@ impl Tuner {
             guide_path: guide_path_for(id),
             xmltv: None,
             guide_wait: Duration::from_secs(40),
+            background_dwell: background::DWELL,
+            now_next_dwell: background::NOW_NEXT_DWELL,
             lineup: Mutex::new(None),
         }
     }
 
     pub fn with_guide_wait(mut self, wait: Duration) -> Tuner {
         self.guide_wait = wait;
+        self
+    }
+
+    pub fn with_dwells(mut self, background: Duration, now_next: Duration) -> Tuner {
+        self.background_dwell = background;
+        self.now_next_dwell = now_next;
         self
     }
 
@@ -469,6 +480,118 @@ impl Live for Tuner {
             book.favourites.push(s.key);
         }
         book.save(&self.book_path).map_err(ProviderError::Other)
+    }
+
+    async fn background_guide_step(
+        &self,
+        ctx: &Ctx,
+        first: &[MediaId],
+    ) -> ProviderResult<GuideProgress> {
+        ctx.cancel.check()?;
+        let book = ChannelBook::load(&self.book_path);
+        let services = self.services(ctx)?;
+        let state_path = background::state_path_for(&self.guide_path);
+        let mut state = background::GuideState::load(&state_path);
+        let now = background::unix_now();
+        let first_keys: Vec<String> = first
+            .iter()
+            .filter(|i| i.provider == self.id)
+            .map(|i| i.id.clone())
+            .collect();
+        let order =
+            background::visit_order(&services, &book.favourites, &state.watched, &first_keys);
+        let total = order.len();
+        let progress = |state: &background::GuideState, read: usize| {
+            let complete = state.visited.is_empty() && state.last_complete.is_some();
+            GuideProgress {
+                done: if complete {
+                    total
+                } else {
+                    order
+                        .iter()
+                        .filter(|v| state.visited.contains(&v.key))
+                        .count()
+                },
+                total,
+                complete,
+                last_complete: state.last_complete,
+                events_read: read,
+            }
+        };
+        if total == 0 {
+            return Ok(progress(&state, 0));
+        }
+        if state.fresh(now) {
+            return Ok(progress(&state, 0));
+        }
+        let Some(next) = order.iter().find(|v| !state.visited.contains(&v.key)) else {
+            state.visited.clear();
+            state.last_complete = Some(now);
+            state.save(&state_path).map_err(ProviderError::Other)?;
+            return Ok(progress(&state, 0));
+        };
+        if let Ok(rows) = self.backend.frontends()
+            && super::status::no_free_frontend(&rows, next.tune.freq_khz)
+        {
+            return Err(ProviderError::Other(super::status::NO_FREE_FRONTEND.into()));
+        }
+        let mut builder = super::guide::GuideBuilder::new(&["eng"]);
+        let cancel = ctx.cancel.clone();
+        match super::guide::listen_until(
+            &*self.backend,
+            &next.tune,
+            self.background_dwell,
+            &mut builder,
+            &move || cancel.is_cancelled(),
+        ) {
+            Ok(()) => {}
+            Err(super::TunerError::Busy) => {
+                return Err(ProviderError::Other(super::status::NO_FREE_FRONTEND.into()));
+            }
+            Err(_) => {}
+        }
+        let read = builder.len();
+        let utc = builder.utc_now.unwrap_or(now);
+        let mut cache = GuideCache::load(&self.guide_path);
+        cache.merge(builder.finish(), utc);
+        cache.save(&self.guide_path).map_err(ProviderError::Other)?;
+        if ctx.cancel.is_cancelled() {
+            return Err(ProviderError::Cancelled);
+        }
+        state.visited.push(next.key.clone());
+        if order.iter().all(|v| state.visited.contains(&v.key)) {
+            state.visited.clear();
+            state.last_complete = Some(now);
+        }
+        state.save(&state_path).map_err(ProviderError::Other)?;
+        Ok(progress(&state, read))
+    }
+
+    async fn now_next_here(&self, ctx: &Ctx, id: &MediaId) -> ProviderResult<usize> {
+        let s = self.find(ctx, id)?;
+        let Some(t) = s.tune.as_ref() else {
+            return Ok(0);
+        };
+        let state_path = background::state_path_for(&self.guide_path);
+        let mut state = background::GuideState::load(&state_path);
+        state.note_watched(&s.key);
+        let _ = state.save(&state_path);
+        let mut builder = super::guide::GuideBuilder::new(&["eng"]);
+        let cancel = ctx.cancel.clone();
+        super::guide::listen_until(
+            &*self.backend,
+            t,
+            self.now_next_dwell,
+            &mut builder,
+            &move || cancel.is_cancelled(),
+        )
+        .map_err(ProviderError::from)?;
+        let read = builder.len();
+        let utc = builder.utc_now.unwrap_or_else(background::unix_now);
+        let mut cache = GuideCache::load(&self.guide_path);
+        cache.merge(builder.finish(), utc);
+        cache.save(&self.guide_path).map_err(ProviderError::Other)?;
+        Ok(read)
     }
 
     async fn guide(&self, ctx: &Ctx, channel: &MediaId) -> ProviderResult<Vec<Programme>> {

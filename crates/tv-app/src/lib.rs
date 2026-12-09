@@ -44,6 +44,8 @@ pub mod images;
 pub mod info_panel;
 pub mod jobs;
 pub mod live;
+pub mod live_prefs;
+pub mod guide_worker;
 pub mod live_paint;
 pub mod view_live;
 pub mod panel;
