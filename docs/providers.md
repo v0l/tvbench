@@ -114,7 +114,7 @@ Scan screen: Settings, Scan for channels opens a progress screen (transponder x 
 
 LNB: `lnb` is `universal` or `single` and a single band LNB scans only the low band. `source` is the DiSEqC input 1 to 4 and goes out as `src`. Unicable and blind scan are not built.
 
-The SAT>IP, HDHomeRun and DVB paths run only against fakes, apart from two short real tunings of a minisatip that got no lock, described in [status.md](status.md).
+The SAT>IP, HDHomeRun and DVB paths run only against fakes, apart from a real minisatip run (tune, scan with cancel and resume, signal, guide) described in [status.md](status.md). A minisatip with one cable on the second input must be started with `-e 1` so requests reach the wired frontend, and the playlist URLs need the right polarity and no `fec`.
 
 ## Write one
 
