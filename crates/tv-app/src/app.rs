@@ -103,6 +103,7 @@ pub struct App {
     pub video_backdrop: Option<(glass_bench_render::TextureId, (u32, u32))>,
     lumina: bool,
     persist_dir: Option<std::path::PathBuf>,
+    saved_simple: Option<(Option<f32>, bool, bool, bool, f32)>,
     pub stats_overlay: bool,
     pub frame_ms: f32,
     ladder_sig: (&'static str, usize, bool, bool, (u32, u32)),
@@ -112,6 +113,7 @@ pub struct App {
     input: tv_core::input::Input,
     clipboard: Box<dyn crate::clipboard::Clipboard>,
     hint_age: f32,
+    remote_names: Option<crate::webos_input::Hints>,
     scroll_age: f32,
     rehover: f32,
     key_anchor: Option<tv_core::input::Point>,
@@ -169,6 +171,20 @@ impl App {
     }
 
     pub fn from_config() -> App {
+        let started = std::time::Instant::now();
+        let app = App::from_config_inner();
+        for report in tv_core::store::take_import_reports(&crate::config::config_dir()) {
+            log::info!("{}", report.line());
+            eprintln!("tvbench: {}", report.line());
+        }
+        log::info!("config ready in {:?}", started.elapsed());
+        if std::env::var("TVBENCH_STARTUP_TIMING").is_ok() {
+            eprintln!("tvbench: config ready in {:?}", started.elapsed());
+        }
+        app
+    }
+
+    fn from_config_inner() -> App {
         if crate::setup_boot::needed() {
             let mut app = App::new();
             app.use_config_dir_for_sources();
@@ -316,6 +332,7 @@ impl App {
             video_backdrop: None,
             lumina: false,
             persist_dir: None,
+            saved_simple: None,
             stats_overlay: std::env::var("TVBENCH_STATS").is_ok(),
             frame_ms: 0.0,
             ladder_sig: ("home", 0, false, false, (0, 0)),
@@ -325,6 +342,7 @@ impl App {
             input: tv_core::input::Input::new(std::env::var("TVBENCH_KIOSK").is_ok()),
             clipboard: Box::new(crate::clipboard::MemoryClipboard::default()),
             hint_age: 99.0,
+            remote_names: None,
             scroll_age: 99.0,
             rehover: 0.0,
             key_anchor: None,
@@ -424,6 +442,31 @@ impl App {
 
     pub fn saver_index(&self) -> Option<usize> {
         self.saver.as_ref().map(|s| s.index())
+    }
+
+    pub fn wake_sources(&self, images_in_flight: usize, external_event: bool) -> crate::wake::Sources {
+        crate::wake::Sources {
+            recent_input: self.idle.idle_for() < crate::wake::INPUT_ACTIVE_SECS,
+            external_event,
+            pending_job: self.is_busy()
+                || self.zap_job.is_some()
+                || self.preplay_toast.is_some()
+                || self.playback.is_resolving()
+                || self.playback.is_switching()
+                || self.playback.extras_pending(),
+            image_in_flight: images_in_flight > 0,
+            player_active: self.playback.is_active(),
+            toast: self.toast.is_some(),
+            screensaver: self.saver.is_some(),
+            overlay_flow: self.setup.is_some()
+                || self.sources.is_some()
+                || self.network_view.is_some()
+                || self.panel.is_some(),
+        }
+    }
+
+    pub fn frame_interval(&self) -> std::time::Duration {
+        std::time::Duration::from_secs_f32(self.env.ladder.interval_ms().max(1.0) / 1000.0)
     }
 
     pub fn idle_secs(&self) -> f32 {
@@ -587,8 +630,8 @@ impl App {
 
     pub fn use_config_dir_for_sources(&mut self) {
         let dir = crate::config::config_dir();
-        let creds = crate::config::FileCredentials::open(dir.join("credentials.json"));
-        self.book = tv_core::sources::Book::on_disk(dir, std::sync::Arc::new(creds));
+        let creds = tv_core::store::credentials_at(&dir);
+        self.book = tv_core::sources::Book::on_disk(dir, creds);
     }
 
     pub fn network(&self) -> Option<&crate::view_network::NetworkView> {
@@ -892,6 +935,28 @@ impl App {
     }
 
     fn apply(&mut self, out: Outcome) {
+        self.apply_outcome(out);
+        self.persist_simple_settings();
+    }
+
+    fn persist_simple_settings(&mut self) {
+        let Some(dir) = self.persist_dir.clone() else {
+            return;
+        };
+        let s = &self.env.settings;
+        let now = (s.render_scale, s.reduced, s.high_contrast, s.key_hints, s.scroll_anchor);
+        if self.saved_simple == Some(now) {
+            return;
+        }
+        self.saved_simple = Some(now);
+        let _ = tv_core::store::save_setting(&dir, "render_scale", &now.0);
+        let _ = tv_core::store::save_setting(&dir, "reduced_motion", &now.1);
+        let _ = tv_core::store::save_setting(&dir, "high_contrast", &now.2);
+        let _ = tv_core::store::save_setting(&dir, "key_hints", &now.3);
+        let _ = tv_core::store::save_setting(&dir, "scroll_anchor", &now.4);
+    }
+
+    fn apply_outcome(&mut self, out: Outcome) {
         match out {
             Outcome::None => {}
             Outcome::OpenDetails { item, from, slot } => {
@@ -1057,6 +1122,25 @@ impl App {
         let deinterlace = crate::deinterlace_prefs::load(&crate::config::config_dir());
         self.env.settings.deinterlace = deinterlace;
         self.playback.player.set_deinterlace(deinterlace);
+        let dir = crate::config::config_dir();
+        let s = &mut self.env.settings;
+        let stored = |name: &str| tv_core::store::settings_json::<serde_json::Value>(&dir, name);
+        if let Some(v) = stored("render_scale") {
+            s.render_scale = serde_json::from_value(v).unwrap_or(None);
+        }
+        if let Some(v) = stored("reduced_motion").and_then(|v| v.as_bool()) {
+            s.reduced = v;
+        }
+        if let Some(v) = stored("high_contrast").and_then(|v| v.as_bool()) {
+            s.high_contrast = v;
+        }
+        if let Some(v) = stored("key_hints").and_then(|v| v.as_bool()) {
+            s.key_hints = v;
+        }
+        if let Some(v) = stored("scroll_anchor").and_then(|v| v.as_f64()) {
+            s.scroll_anchor = v as f32;
+        }
+        self.saved_simple = Some((s.render_scale, s.reduced, s.high_contrast, s.key_hints, s.scroll_anchor));
         self.persist_dir = Some(crate::config::config_dir());
         self.env.settings.live = crate::live_prefs::LivePrefs::load(&crate::config::config_dir());
     }

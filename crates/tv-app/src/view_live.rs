@@ -60,6 +60,7 @@ pub struct LiveView {
     stacked: bool,
     scroll: Tween,
     follow: bool,
+    held_px: Option<f32>,
     last_focus_row: usize,
     entry: String,
     entry_age: f32,
@@ -130,6 +131,7 @@ impl LiveView {
             stacked: false,
             scroll: Tween::new(0.0),
             follow: true,
+            held_px: None,
             last_focus_row: usize::MAX,
             entry: String::new(),
             entry_age: 0.0,
@@ -316,6 +318,10 @@ impl LiveView {
         let m = self.metrics();
         let spec = ScrollSpec::new(m.content_height(), self.geo.area.h, lay.anchor);
         scroll_target(&spec, self.focus_index() as f32 * m.pitch(), m.row_h())
+    }
+
+    pub fn hold_scroll_rows(&mut self, rows: f32) {
+        self.held_px = Some(rows);
     }
 
     pub fn scroll_offset(&self) -> f32 {
@@ -759,6 +765,12 @@ impl LiveView {
     }
 
     fn follow_focus(&mut self, lay: &Layout) {
+        if let Some(rows) = self.held_px.take() {
+            self.scroll.snap(rows * self.metrics().pitch());
+            self.follow = false;
+            self.last_focus_row = self.focus_index();
+            return;
+        }
         let idx = self.focus_index();
         if self.follow || idx != self.last_focus_row {
             self.last_focus_row = idx;

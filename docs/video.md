@@ -26,7 +26,7 @@ Bob (spatial only, no temporal pass) is the cheaper pass. Output is two pictures
 
 ## Settings
 
-Settings, Deinterlacing: Off, Auto (default, only when the stream is flagged interlaced), Always. Deinterlacing quality: Automatic, Motion adaptive, Bob. Saved in `deinterlace.json` in the config directory. In Automatic the measured cost of the adaptive pass (a timed, synchronised run on the first six fields and every 30th frame) is compared with half the field interval; when it is over, bob is used and the adaptive pass is tried again after 150 fields. Nothing is a fixed guess.
+Settings, Deinterlacing: Off, Auto (default, only when the stream is flagged interlaced), Always. Deinterlacing quality: Automatic, Motion adaptive, Bob. Saved under the `deinterlace` setting in `config.db`. In Automatic the measured cost of the adaptive pass (a timed, synchronised run on the first six fields and every 30th frame) is compared with half the field interval; when it is over, bob is used and the adaptive pass is tried again after 150 fields. Nothing is a fixed guess.
 
 The playback info panel shows `Scan` (`Interlaced, top field first, deinterlaced`, `Progressive`), `Deinterlacer` (method and cost) and `Playing at 50 fps (deinterlaced from 25i)`. The shown rate is counted from the fields actually presented over the last 2 seconds (`RateMeter`), the source rate from the frames; a progressive stream or Off reads the frame rate.
 

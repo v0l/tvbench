@@ -1,17 +1,397 @@
-use anyhow::{Result, anyhow};
-use tv_app::app::App;
-use tv_app::stage::Stage;
+#![allow(unsafe_code)]
 
-fn missing() -> anyhow::Error {
-    anyhow!("the webOS window backend is not built into this binary yet")
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
+use std::io::Write;
+use std::ptr::NonNull;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use anyhow::{Result, anyhow};
+use glass_bench_render::Gpu;
+use tv_app::app::App;
+use tv_app::frame_pump::{Acquired, FramePump, FrameSurface};
+use tv_app::stage::Stage;
+use tv_app::webos_host::{
+    Lifecycle, Out, SDL_EVENT_BYTES, WindowHost, decode_sdl, open_window, parse_size,
+    pick_present_mode, translate,
+};
+
+const SDL_INIT_VIDEO: u32 = 0x20;
+const SDL_WINDOW_SHOWN: u32 = 0x4;
+const SDL_WINDOW_FULLSCREEN_DESKTOP: u32 = 0x1001;
+const SDL_SUBSYSTEM_WAYLAND: i32 = 6;
+const LIBRARY: &str = "libSDL2-2.0.so.0";
+
+#[repr(C)]
+#[derive(Default, Clone, Copy)]
+struct DisplayMode {
+    format: u32,
+    w: c_int,
+    h: c_int,
+    refresh: c_int,
+    driverdata: usize,
+}
+
+#[repr(C, align(8))]
+struct WmInfo {
+    version: [u8; 3],
+    subsystem: i32,
+    display: *mut c_void,
+    surface: *mut c_void,
+    rest: [usize; 28],
+}
+
+struct Sdl {
+    lib: libloading::Library,
+}
+
+impl Sdl {
+    fn load() -> Result<Sdl> {
+        let lib = unsafe { libloading::Library::new(LIBRARY) }
+            .map_err(|e| anyhow!("cannot load {LIBRARY}: {e}"))?;
+        Ok(Sdl { lib })
+    }
+
+    fn sym<T>(&self, name: &str) -> Result<libloading::Symbol<'_, T>> {
+        unsafe { self.lib.get(name.as_bytes()) }.map_err(|e| anyhow!("{LIBRARY} has no {name}: {e}"))
+    }
+
+    fn error(&self) -> String {
+        let Ok(f) = self.sym::<unsafe extern "C" fn() -> *const c_char>("SDL_GetError") else {
+            return String::new();
+        };
+        let p = unsafe { f() };
+        if p.is_null() {
+            String::new()
+        } else {
+            unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()
+        }
+    }
+
+    fn set_hint(&self, name: &str, value: &str) {
+        if let Ok(f) = self
+            .sym::<unsafe extern "C" fn(*const c_char, *const c_char) -> c_int>("SDL_SetHint")
+        {
+            let (n, v) = (CString::new(name).unwrap(), CString::new(value).unwrap());
+            unsafe { f(n.as_ptr(), v.as_ptr()) };
+        }
+    }
+
+    fn modes(&self) -> Vec<(u32, u32)> {
+        let (Ok(count), Ok(get)) = (
+            self.sym::<unsafe extern "C" fn(c_int) -> c_int>("SDL_GetNumDisplayModes"),
+            self.sym::<unsafe extern "C" fn(c_int, c_int, *mut DisplayMode) -> c_int>(
+                "SDL_GetDisplayMode",
+            ),
+        ) else {
+            return Vec::new();
+        };
+        let n = unsafe { count(0) }.max(0);
+        let mut out = Vec::new();
+        for i in 0..n {
+            let mut m = DisplayMode::default();
+            if unsafe { get(0, i, &mut m) } == 0 && m.w > 0 && m.h > 0 {
+                let size = (m.w as u32, m.h as u32);
+                if !out.contains(&size) {
+                    out.push(size);
+                }
+            }
+        }
+        out
+    }
+}
+
+struct SdlHost<'a> {
+    sdl: &'a Sdl,
+    window: *mut c_void,
+}
+
+impl WindowHost for SdlHost<'_> {
+    fn output_modes(&self) -> Vec<(u32, u32)> {
+        self.sdl.modes()
+    }
+
+    fn create_fullscreen(&mut self, size: (u32, u32)) -> Result<(u32, u32), String> {
+        let create = self
+            .sdl
+            .sym::<unsafe extern "C" fn(*const c_char, c_int, c_int, c_int, c_int, u32) -> *mut c_void>(
+                "SDL_CreateWindow",
+            )
+            .map_err(|e| e.to_string())?;
+        let title = CString::new("tvbench").unwrap();
+        let w = unsafe {
+            create(
+                title.as_ptr(),
+                0,
+                0,
+                size.0 as c_int,
+                size.1 as c_int,
+                SDL_WINDOW_SHOWN | SDL_WINDOW_FULLSCREEN_DESKTOP,
+            )
+        };
+        if w.is_null() {
+            return Err(format!("SDL_CreateWindow: {}", self.sdl.error()));
+        }
+        self.window = w;
+        let get = self
+            .sdl
+            .sym::<unsafe extern "C" fn(*mut c_void, *mut c_int, *mut c_int)>("SDL_GetWindowSize")
+            .map_err(|e| e.to_string())?;
+        let (mut aw, mut ah) = (0, 0);
+        unsafe { get(w, &mut aw, &mut ah) };
+        Ok((aw.max(1) as u32, ah.max(1) as u32))
+    }
+}
+
+#[derive(Debug)]
+struct WaylandDisplay(NonNull<c_void>);
+
+unsafe impl Send for WaylandDisplay {}
+unsafe impl Sync for WaylandDisplay {}
+
+impl wgpu::rwh::HasDisplayHandle for WaylandDisplay {
+    fn display_handle(
+        &self,
+    ) -> Result<wgpu::rwh::DisplayHandle<'_>, wgpu::rwh::HandleError> {
+        let raw = wgpu::rwh::RawDisplayHandle::Wayland(wgpu::rwh::WaylandDisplayHandle::new(self.0));
+        Ok(unsafe { wgpu::rwh::DisplayHandle::borrow_raw(raw) })
+    }
+}
+
+struct WindowSurface {
+    surface: wgpu::Surface<'static>,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+}
+
+impl FrameSurface for WindowSurface {
+    type Frame = wgpu::SurfaceTexture;
+    type Config = wgpu::SurfaceConfiguration;
+
+    fn acquire(&mut self) -> Acquired<Self::Frame> {
+        match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(f)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(f) => Acquired::Frame(f),
+            wgpu::CurrentSurfaceTexture::Outdated => Acquired::Outdated,
+            _ => Acquired::Retry,
+        }
+    }
+
+    fn configure(&mut self, config: &Self::Config) {
+        self.surface.configure(&self.device, config);
+    }
+
+    fn present(&mut self, frame: Self::Frame) {
+        self.queue.present(frame);
+    }
+}
+
+struct Log {
+    file: Option<std::fs::File>,
+}
+
+impl Log {
+    fn open() -> Log {
+        let dir = tv_app::config::config_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        Log {
+            file: std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(dir.join("webos.log"))
+                .ok(),
+        }
+    }
+
+    fn line(&mut self, text: &str) {
+        eprintln!("{text}");
+        if let Some(f) = &mut self.file {
+            let _ = writeln!(f, "{text}");
+        }
+    }
 }
 
 pub fn run() -> Result<()> {
-    Err(missing())
+    let mut log = Log::open();
+    let result = run_window(&mut log);
+    if let Err(e) = &result {
+        log.line(&format!("webos window failed: {e}"));
+    }
+    result
+}
+
+fn run_window(log: &mut Log) -> Result<()> {
+    tv_app::diag::install_panic_hook(tv_app::diag::diag_dir());
+    let sdl = Sdl::load()?;
+    sdl.set_hint("SDL_WEBOS_ACCESS_POLICY_KEYS_BACK", "true");
+    sdl.set_hint("SDL_WEBOS_ACCESS_POLICY_KEYS_EXIT", "true");
+    let init = sdl.sym::<unsafe extern "C" fn(u32) -> c_int>("SDL_Init")?;
+    if unsafe { init(SDL_INIT_VIDEO) } != 0 {
+        return Err(anyhow!("SDL_Init: {}", sdl.error()));
+    }
+    let requested = std::env::var("TVBENCH_WEBOS_SIZE")
+        .ok()
+        .and_then(|v| parse_size(&v));
+    let mut host = SdlHost {
+        sdl: &sdl,
+        window: std::ptr::null_mut(),
+    };
+    let config = open_window(&mut host, requested).map_err(|e| anyhow!(e))?;
+    let window = host.window;
+    log.line(&format!(
+        "webos window {}x{} modes {:?}{}",
+        config.size.0,
+        config.size.1,
+        sdl.modes(),
+        config.note.map(|n| format!(" ({n})")).unwrap_or_default()
+    ));
+
+    let get_info = sdl.sym::<unsafe extern "C" fn(*mut c_void, *mut WmInfo) -> c_int>(
+        "SDL_GetWindowWMInfo",
+    )?;
+    let mut info = WmInfo {
+        version: [2, 0, 14],
+        subsystem: 0,
+        display: std::ptr::null_mut(),
+        surface: std::ptr::null_mut(),
+        rest: [0; 28],
+    };
+    if unsafe { get_info(window, &mut info) } == 0 {
+        return Err(anyhow!("SDL_GetWindowWMInfo: {}", sdl.error()));
+    }
+    if info.subsystem != SDL_SUBSYSTEM_WAYLAND {
+        return Err(anyhow!("SDL window is not a wayland window ({})", info.subsystem));
+    }
+    let display = NonNull::new(info.display).ok_or_else(|| anyhow!("no wl_display"))?;
+    let wl_surface = NonNull::new(info.surface).ok_or_else(|| anyhow!("no wl_surface"))?;
+
+    let mut desc = wgpu::InstanceDescriptor::new_with_display_handle(Box::new(WaylandDisplay(display)));
+    desc.backends = wgpu::Backends::GL;
+    let instance = wgpu::Instance::new(desc);
+    let target = wgpu::SurfaceTargetUnsafe::RawHandle {
+        raw_display_handle: Some(wgpu::rwh::RawDisplayHandle::Wayland(
+            wgpu::rwh::WaylandDisplayHandle::new(display),
+        )),
+        raw_window_handle: wgpu::rwh::RawWindowHandle::Wayland(wgpu::rwh::WaylandWindowHandle::new(
+            wl_surface,
+        )),
+    };
+    let surface = unsafe { instance.create_surface_unsafe(target)? };
+    let gpu = Arc::new(Gpu::with_instance(instance, Some(&surface))?);
+    tv_app::diag::install_gpu_handlers(&gpu.device, tv_app::diag::diag_dir());
+    let adapter = gpu.adapter.get_info();
+    log.line(&format!("webos adapter {:?} {:?}", adapter.name, adapter.backend));
+
+    let caps = surface.get_capabilities(&gpu.adapter);
+    let mode = pick_present_mode(&caps.present_modes);
+    log.line(&tv_app::webos_host::describe_capabilities(
+        &caps.formats,
+        &caps.present_modes,
+        mode,
+    ));
+    let mut surface_config = surface
+        .get_default_config(&gpu.adapter, config.size.0, config.size.1)
+        .ok_or_else(|| anyhow!("surface not supported"))?;
+    surface_config.present_mode = mode;
+    surface_config.format = surface_config.format.remove_srgb_suffix();
+    surface_config.view_formats = vec![];
+    surface_config.desired_maximum_frame_latency = 1;
+    surface.configure(&gpu.device, &surface_config);
+
+    let mut stage = Stage::with_gpu(gpu.clone())?;
+    let mut app = App::from_config();
+    app.use_remote_key_names(tv_app::webos_input::hint_names());
+    app.set_refresh_hz(60.0);
+    tv_app::remote_boot::attach_from_env(&mut app);
+
+    let pump = FramePump::spawn(
+        WindowSurface {
+            surface,
+            device: gpu.device.clone(),
+            queue: gpu.queue.clone(),
+        },
+        || {},
+    );
+    pump.configure(surface_config.clone());
+
+    let poll = sdl.sym::<unsafe extern "C" fn(*mut u8) -> c_int>("SDL_PollEvent")?;
+    let mut raw = [0u8; SDL_EVENT_BYTES];
+    let mut suspended = false;
+    let mut last = Instant::now();
+    let mut frames = 0u64;
+    let mut closing = false;
+    while !closing && !app.quit {
+        while unsafe { poll(raw.as_mut_ptr()) } != 0 {
+            let Some(event) = decode_sdl(&raw) else { continue };
+            for out in translate(event) {
+                match out {
+                    Out::Input(ev) => app.input(ev),
+                    Out::Media(k) => app.media_key(k),
+                    Out::Colour(c) => log.line(&format!("colour key {c:?}")),
+                    Out::Focus(_) => {}
+                    Out::Resize(w, h) => {
+                        surface_config.width = w;
+                        surface_config.height = h;
+                        pump.configure(surface_config.clone());
+                    }
+                    Out::Lifecycle(Lifecycle::Suspend) => {
+                        app.save_state();
+                        suspended = true;
+                        log.line("webos suspended, state saved");
+                    }
+                    Out::Lifecycle(Lifecycle::Resume) => {
+                        suspended = false;
+                        log.line("webos resumed");
+                    }
+                    Out::Lifecycle(Lifecycle::Close) => {
+                        app.save_state();
+                        log.line("webos closing, state saved");
+                        closing = true;
+                    }
+                }
+            }
+        }
+        if suspended {
+            std::thread::sleep(Duration::from_millis(50));
+            continue;
+        }
+        pump.want_frame();
+        let Some(ready) = pump.take() else {
+            std::thread::sleep(Duration::from_millis(2));
+            continue;
+        };
+        let now = Instant::now();
+        let dt = now.duration_since(last).as_secs_f32().min(0.1);
+        last = now;
+        app.step(dt);
+        let frame = ready.frame;
+        let view = frame.texture.create_view(&Default::default());
+        let p = app.paint(
+            &mut stage,
+            surface_config.width as f32,
+            surface_config.height as f32,
+        );
+        if let Err(e) = stage
+            .r
+            .render_to(&p, Some((&view, surface_config.format)))
+        {
+            log.line(&format!("render: {e}"));
+        }
+        pump.present(frame);
+        app.note_frame(now.elapsed().as_secs_f32() * 1000.0);
+        frames += 1;
+        if frames == 1 {
+            log.line("webos first frame presented");
+        }
+    }
+    drop(pump);
+    let quit = sdl.sym::<unsafe extern "C" fn()>("SDL_Quit")?;
+    unsafe { quit() };
+    Ok(())
 }
 
 pub fn run_bench(_opts: tv_app::bench::options::Options) -> Result<()> {
-    Err(missing())
+    Err(anyhow!("the benchmark window is not available on webOS yet, use the headless path"))
 }
 
 pub fn run_bench_headless(opts: tv_app::bench::options::Options) -> Result<()> {

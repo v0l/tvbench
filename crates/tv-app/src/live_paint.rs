@@ -186,7 +186,7 @@ pub struct RowLook {
 }
 
 fn inside_rows(area: Rect, y: f32, h: f32) -> bool {
-    y >= area.y - 0.5 && y + h <= area.bottom() + 0.5
+    y + h > area.y && y < area.bottom()
 }
 
 pub fn paint_channel_cell(p: &mut Painter, rect: Rect, area: Rect, c: &EpgChannel, look: &RowLook) {

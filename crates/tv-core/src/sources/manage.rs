@@ -83,23 +83,11 @@ pub fn credential_of(spec: &ConfigSpec, values: &Values) -> Option<String> {
 }
 
 pub fn load(dir: &Path) -> Result<Config, String> {
-    let path = dir.join(FILE);
-    let text = match fs::read_to_string(&path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Config::default()),
-        Err(e) => return Err(format!("Cannot read {FILE}: {e}")),
-    };
-    if text.trim().is_empty() {
-        return Ok(Config::default());
+    let store = crate::store::config_store(dir)?;
+    if let Some(problem) = store.problem(FILE) {
+        return Err(problem);
     }
-    Config::parse(&text).map_err(|e| {
-        let bak = dir.join(format!("{FILE}.bak"));
-        let good_bak = fs::read_to_string(&bak).is_ok_and(|t| Config::parse(&t).is_ok());
-        if !good_bak {
-            let _ = fs::copy(&path, &bak);
-        }
-        format!("{FILE} was kept as {FILE}.bak and not changed: {e}")
-    })
+    Ok(crate::store::config_of(store.providers()?))
 }
 
 pub fn save(dir: &Path, config: &Config) -> Result<(), String> {
@@ -137,12 +125,7 @@ pub fn keep_previous(path: &Path) -> Result<(), String> {
 }
 
 fn save_unchecked(dir: &Path, config: &Config) -> Result<(), String> {
-    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let path = dir.join(FILE);
-    keep_previous(&path)?;
-    let tmp = dir.join(format!("{FILE}.tmp"));
-    write_private(&tmp, config.to_toml().as_bytes())?;
-    fs::rename(&tmp, &path).map_err(|e| e.to_string())
+    crate::store::config_store(dir)?.replace_providers(&crate::store::records_of(config))
 }
 
 #[cfg(unix)]

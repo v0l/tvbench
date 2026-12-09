@@ -92,6 +92,7 @@ webos = ["wgpu/gles", "dep:hwmedia"]
 
 [dependencies]
 tv-core = { path = "../tv-core" }
+tv-store = { path = "../tv-store" }
 tv-providers = { path = "../tv-providers" }
 tv-remote = { path = "../tv-remote" }
 tv-update = { path = "../tv-update" }

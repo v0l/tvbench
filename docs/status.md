@@ -60,40 +60,38 @@ No Raspberry Pi 5 has booted a tvbench image. Every row below that needs one is 
 | Edge anti-aliasing at every quality level | works in tests | edge error limits hold at High, Medium and Low on llvmpipe, not yet tried on a real Pi 5 |
 | Web apps in a kiosk browser | not yet tried | no browser is in the image |
 | HDR output, audio passthrough | not yet tried | not implemented, SDR and PCM only |
-| webOS native app on an LG C4 | design only, not yet tried | `docs/webos.md`: read only facts from the TV (32 bit soft float userland, Wayland with webOS shell, Mali GLES 3.2, no Vulkan). No tvbench code has run on a TV |
+| webOS native app on an LG C4 | design only, not yet tried | `docs/webos.md`: read only facts from the TV (32 bit soft float userland, Wayland with webOS shell, Mali GLES 3.2, no Vulkan). No tvbench code has run on a TV. The SDL window, GLES surface and remote key map are written and tested in process with a fake window host and synthetic SDL events; window, graphics and input on the TV are UNTRIED |
 | Dolby Vision profiles 5, 7, 8.1, 8.2, 8.4 | works in tests | plays as HDR10, HLG or mapped with the RPU in software on lavapipe, not verified on a TV, see dolby-vision.md |
 | Writing a real card with the USB maker | not yet tried | only loop files were written |
 | Sources load by themselves when the network comes up late | works in tests | `tv-app/tests/network_retry.rs` and the monitor tests in `tv-core/src/network.rs` use fake probes and fake /sys and /proc trees. NOT VERIFIED ON HARDWARE. On box check: unplug the cable, run `systemctl restart tvbench`, see "No network" and the banner, plug the cable, Home loads by itself within a few seconds with no key pressed; repeat with Wi-Fi turned off and on |
 | Network settings: status, Wi-Fi join, forget and disconnect, DHCP or static address with a 20 second keep prompt, device name, connection test | works in tests | `tv-core` request grammar, engine and helper tests with a fake nmcli on the test's own PATH and fake sys trees, `tv-app/tests/network_settings.rs` with a fake backend at ten sizes. NOT VERIFIED ON HARDWARE. On box: (1) Settings, Network, Wi-Fi, pick your network, type the password, see Connected and the top line say the address; unplug the cable first to prove it works alone. (2) Addressing, Manual, enter a free address in your subnet with your router as gateway, Apply, and do NOT press Keep: after 20 seconds the old settings return and `ip addr` shows the old address. (3) Repeat and press Keep: the address stays after `systemctl restart tvbench-net`. (4) Device name, set `den`, then `hostnamectl` shows it and `ping den.local` works if mDNS is on the image. (5) Wrong password shows The password was not accepted and leaves no saved network. |
 | Adding a source keeps every existing source | works in tests | `tv-app/tests/data_loss.rs` and the `sources` tests in `tv-core`. NOT VERIFIED ON HARDWARE until a source is added on the box |
 
-## Config files on the box
+## Config storage on the box
 
-All live in the config directory (`/data/tvbench/config` on the box, `TVBENCH_CONFIG_DIR` in tests). Every write first copies the old file to `<name>.bak`, one generation, mode 600.
+All state lives in the config directory (`/data/tvbench/config` on the box, `TVBENCH_CONFIG_DIR` in tests) as two SQLite files, described in [storage.md](storage.md). Checked by the tests named in that file: the one time import over redacted real files, kill -9 during a write, concurrent writers, `Clear cache` leaving `config.db` alone. Measured on the desktop with a copy of a real config dir: the first start imported 5 files and the 545 service book in 178 ms of config work, a later start took 25 ms. The Pi is untried.
 
-| File | What holds the truth | What writes it | On a parse error |
-|---|---|---|---|
-| `providers.toml` | the file, read through the on disk `Book`; the app holds that book whenever it has a config dir, also right after first run setup | `Book` add, edit, remove, move, enable, option. A write that drops a source that is on disk is refused unless it is a remove | the file is kept, `providers.toml.bak` is made if no good one exists, the library is empty, a toast names the file and the bak, and nothing is written until the file is fixed |
-| `credentials.json` | the file, through `FileCredentials` | `Book` when a source is added, edited, signed out or removed | the file is kept as `credentials.json.bak`, every credential write is refused, secrets are not lost |
-| `setup-done` | the file | the setup runner when setup finishes | a missing marker with a providers file that has sources counts as set up |
-| `subtitles.json` | the file, read at start | the subtitle settings screen | defaults are used for this run; the old file is kept as `subtitles.json.bak` on the next save |
-| `apps.toml` | the file over the built in catalogue | nothing in the app, edited by hand | ignored with a log line, the built in catalogue is used, never written |
+| Data | Where | On a parse error of an old file |
+|---|---|---|
+| providers, options, settings, secrets, favourites, setup state | `config.db` | the old file is kept, copied to `<name>.bak`, a toast names it, nothing is imported from it |
+| tuner books, guide, metadata cache, queue, poster index | `library.db` | not applicable, it is a cache |
+| `apps.toml` | the file over the built in catalogue | ignored with a log line, never written |
 
 The demo library exists only when the user picks it in the add source list, and in tests that build the app with `App::new`, which holds an in memory book that never touches the disk.
 
 ## Recovering sources on the box
 
-Names only, never paste credentials.json:
+Names only, never print secrets:
 
 ```
-ssh root@<pi> grep -E '^(id|type|name)' /data/tvbench/config/providers.toml
-ssh root@<pi> grep -E '^(id|type|name)' /data/tvbench/config/providers.toml.bak
+ssh root@<pi> tvbench config export | grep -E '^(id|type|name)'
 ```
 
-To restore the previous version:
+To write the list to a file, edit it and load it again:
 
 ```
-ssh root@<pi> cp /data/tvbench/config/providers.toml.bak /data/tvbench/config/providers.toml
+ssh root@<pi> 'tvbench config export > /tmp/providers.toml'
+ssh root@<pi> tvbench config import /tmp/providers.toml
 ```
 
-The same works for `credentials.json.bak`. Restart the launcher afterwards.
+The old files stay beside the databases as `<name>.imported`. Restart the launcher afterwards.

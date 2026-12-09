@@ -29,7 +29,7 @@ The launcher is the `tvbench` package in `buildroot/package/tvbench`. It rsyncs 
 
 Partition 4 is the MBR extended partition that holds 5 to 7. Slot design, RAUC and signing are in [updates.md](updates.md).
 
-Partitions are found by `PARTUUID=7b3c0bee-NN`. The root is read only and `/var` is a tmpfs. The launcher writes only under `/data/tvbench` (`config/` with `providers.toml` and `credentials.json`, `cache/` for posters). `tvbench-growdata.service` grows partition 7 and its filesystem to the end of the card after boot.
+Partitions are found by `PARTUUID=7b3c0bee-NN`. The root is read only and `/var` is a tmpfs. The launcher writes only under `/data/tvbench` (`config/` with `config.db` and `library.db`, and `providers.toml`, `credentials.json` and `setup-done` restored on first boot, which the first start imports once, `cache/` for posters). `tvbench-growdata.service` grows partition 7 and its filesystem to the end of the card after boot.
 
 ## Size budget
 

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/tv-core", "crates/tv-app", "crates/tv-providers", "crates/tv-remote", "tools/vkbd", "crates/tvbench-flash", "crates/tvbench-usb", "crates/tv-update", "crates/tvbench-apt-helper"]
+members = ["crates/tv-core", "crates/tv-app", "crates/tv-providers", "crates/tv-remote", "tools/vkbd", "crates/tvbench-flash", "crates/tvbench-usb", "crates/tv-update", "crates/tvbench-apt-helper", "crates/tv-store"]
 
 [workspace.dependencies]
 glass_bench_core = { git = "https://github.com/v0l/glass_bench", rev = "c1705b16505208e1df3b21f3d0f6cae3c6015b07" }

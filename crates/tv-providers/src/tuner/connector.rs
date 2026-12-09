@@ -257,19 +257,24 @@ pub fn run_scan_clocked(
         Ordering::SeqCst,
     );
     let outcome = scan_loop(&mut scan, backend, timing, &ctl, &mut book, &path, clock);
+    let cancelled = ctl.cancel.load(Ordering::SeqCst);
+    let finished = if outcome.is_ok() {
+        if cancelled {
+            book.progress = scan.cancel();
+        } else {
+            book.progress = scan.progress();
+        }
+        book.services = scan.finish();
+        book.save(&path).map_err(TunerError::Refused)
+    } else {
+        Ok(())
+    };
     ctl.running.store(false, Ordering::SeqCst);
     if let Err(e) = &outcome {
         *ctl.error.lock().unwrap() = Some(e.to_string());
     }
     outcome?;
-    let cancelled = ctl.cancel.load(Ordering::SeqCst);
-    if cancelled {
-        book.progress = scan.cancel();
-    } else {
-        book.progress = scan.progress();
-    }
-    book.services = scan.finish();
-    book.save(&path).map_err(TunerError::Refused)?;
+    finished?;
     let playable = book.playable().count();
     let n = book.services.len();
     let kind = if quick { "Quick scan" } else { "Full scan" };
@@ -324,6 +329,9 @@ fn scan_loop(
             super::scan::Outcome::NoLock => None,
         };
         let added = scan.record(outcome);
+        book.services = scan.finish();
+        book.progress = scan.progress();
+        book.save(path).map_err(TunerError::Refused)?;
         ctl.board
             .lock()
             .unwrap()
@@ -337,9 +345,6 @@ fn scan_loop(
         );
         ctl.found.store(scan.found() as u32, Ordering::SeqCst);
         *ctl.lines.lock().unwrap() = scan.progress().done;
-        book.services = scan.finish();
-        book.progress = scan.progress();
-        book.save(path).map_err(TunerError::Refused)?;
     }
     Ok(())
 }

@@ -1,4 +1,3 @@
-use std::fs;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -98,29 +97,24 @@ impl AudioSettings {
     }
 
     pub fn load(dir: &Path) -> (AudioSettings, Option<String>) {
-        let path = dir.join(FILE);
-        let Ok(text) = fs::read_to_string(&path) else {
+        let reset = Some("audio.toml could not be read, audio settings were reset".to_string());
+        let Ok(store) = crate::store::config_store(dir) else {
             return (AudioSettings::default(), None);
         };
-        match toml::from_str::<AudioSettings>(&text) {
+        if store.problem(FILE).is_some() {
+            return (AudioSettings::default(), reset);
+        }
+        let Some(raw) = store.setting_raw("audio").ok().flatten() else {
+            return (AudioSettings::default(), None);
+        };
+        match serde_json::from_str::<AudioSettings>(&raw) {
             Ok(s) => (s.clamped(), None),
-            Err(_) => {
-                let _ = crate::sources::manage::keep_previous(&path);
-                (
-                    AudioSettings::default(),
-                    Some("audio.toml could not be read, audio settings were reset".to_string()),
-                )
-            }
+            Err(_) => (AudioSettings::default(), reset),
         }
     }
 
     pub fn save(&self, dir: &Path) -> Result<(), String> {
-        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        let text = toml::to_string_pretty(self).map_err(|e| e.to_string())?;
-        let path = dir.join(FILE);
-        let tmp = dir.join("audio.toml.tmp");
-        fs::write(&tmp, text).map_err(|e| e.to_string())?;
-        fs::rename(&tmp, &path).map_err(|e| e.to_string())
+        crate::store::save_setting(dir, "audio", self)
     }
 }
 
@@ -370,15 +364,13 @@ mod tests {
             passthrough: true,
         };
         s.save(dir.path()).unwrap();
-        let text = fs::read_to_string(dir.path().join(FILE)).unwrap();
-        assert!(text.contains("channels = \"5.1\""), "{text}");
         assert_eq!(AudioSettings::load(dir.path()), (s, None));
     }
 
     #[test]
     fn a_partial_file_keeps_defaults_and_out_of_range_values_clamp() {
         let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join(FILE), "volume = 400\ndelay_ms = 9000\n").unwrap();
+        std::fs::write(dir.path().join(FILE), "volume = 400\ndelay_ms = 9000\n").unwrap();
         let (s, notice) = AudioSettings::load(dir.path());
         assert_eq!(notice, None);
         assert_eq!(s.volume, 100);
@@ -389,13 +381,14 @@ mod tests {
     #[test]
     fn a_corrupt_file_resets_with_a_notice_and_keeps_a_copy() {
         let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join(FILE), "volume = [").unwrap();
+        std::fs::write(dir.path().join(FILE), "volume = [").unwrap();
         let (s, notice) = AudioSettings::load(dir.path());
         assert_eq!(s, AudioSettings::default());
         assert!(notice.unwrap().contains("reset"));
-        assert!(dir.path().join("audio.toml.bak").exists());
-        fs::write(dir.path().join(FILE), "channels = \"9.9\"\n").unwrap();
-        assert!(AudioSettings::load(dir.path()).1.is_some());
+        assert!(dir.path().join("audio.toml").exists());
+        let other = tempfile::tempdir().unwrap();
+        std::fs::write(other.path().join(FILE), "channels = \"9.9\"\n").unwrap();
+        assert!(AudioSettings::load(other.path()).1.is_some());
     }
 
     #[test]
