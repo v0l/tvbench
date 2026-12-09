@@ -508,6 +508,23 @@ impl CardLook {
 }
 
 pub fn card(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rect, look: CardLook) {
+    card_captioned(st, p, item, rect, look, None);
+}
+
+pub fn caption_sub_y(rect: Rect, focus: f32) -> f32 {
+    let s = skin();
+    let c = &s.theme.card;
+    rect.bottom() + c.title_gap + c.title_focus_lift * focus.clamp(0.0, 1.0) + c.title_size + 8.0
+}
+
+pub fn card_captioned(
+    st: &mut Stage,
+    p: &mut Painter,
+    item: &MediaItem,
+    rect: Rect,
+    look: CardLook,
+    sub: Option<&str>,
+) {
     let (pa, pb) = art::placeholder_colors(poster_seed(item));
     let ready = st.poster_for(item, rect.w / rect.h.max(1.0));
     let tag = tag_for(item);
@@ -552,4 +569,18 @@ pub fn card(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rect, look:
             glass_bench_ui::corner_pills(r, p, &skin(), rect, &items, item.progress().is_some());
         },
     );
+    if let Some(sub) = sub {
+        let (cx, cy) = rect.center();
+        let f = look.focus.clamp(0.0, 1.25);
+        p.push_scale_about(cx, cy, 1.0 + skin().theme.card.focus_scale_gain * f);
+        p.text(
+            rect.x + 4.0,
+            caption_sub_y(rect, look.focus),
+            sub,
+            TextStyle::new(22.0, 500, crate::ui::txt(0.5))
+                .width(rect.w)
+                .lines(1),
+        );
+        p.pop_transform();
+    }
 }

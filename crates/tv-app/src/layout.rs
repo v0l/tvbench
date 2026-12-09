@@ -15,6 +15,7 @@ pub struct Layout {
     pub scale: f32,
     pub overscan: f32,
     pub full: Rect,
+    pub anchor: f32,
 }
 
 impl Layout {
@@ -33,6 +34,7 @@ impl Layout {
             scale,
             overscan: m,
             full,
+            anchor: tv_core::scroll::ANCHOR,
         }
     }
 

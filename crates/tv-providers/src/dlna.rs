@@ -566,6 +566,30 @@ impl Browse for Dlna {
     }
 }
 
+pub fn server_criteria(q: &str) -> String {
+    let mut words: Vec<String> = Vec::new();
+    for w in q.split_whitespace() {
+        let w = w.replace('"', "");
+        if w.chars().count() >= 2 && !words.contains(&w) {
+            words.push(w);
+        }
+    }
+    let folded = tv_core::text_match::normalize(q);
+    for w in folded.split(' ') {
+        if w.chars().count() >= 2 && !words.iter().any(|x| x == w) {
+            words.push(w.to_string());
+        }
+    }
+    if words.is_empty() {
+        words.push(q.replace('"', ""));
+    }
+    words
+        .iter()
+        .map(|w| format!("dc:title contains \"{w}\""))
+        .collect::<Vec<_>>()
+        .join(" or ")
+}
+
 #[async_trait]
 impl Search for Dlna {
     async fn search(
@@ -589,7 +613,7 @@ impl Search for Dlna {
                 ("ContainerID", ROOT.to_string()),
                 (
                     "SearchCriteria",
-                    format!("dc:title contains \"{}\"", q.replace('"', "")),
+                    server_criteria(q),
                 ),
                 ("Filter", "*".into()),
                 ("StartingIndex", start.to_string()),
@@ -601,10 +625,12 @@ impl Search for Dlna {
             Err(ProviderError::Unsupported) => return paged(Vec::new(), &page),
             Err(e) => return Err(e),
         };
+        let mut items: Vec<MediaItem> = l.entries.iter().filter_map(|e| self.item(e)).collect();
+        items = tv_core::text_match::rank(q, items, |i| i.title.as_str(), |i| i.genres.as_slice());
         let end = start + l.returned;
         let more = l.total.is_some_and(|t| end < t) && l.returned > 0;
         Ok(Page {
-            items: l.entries.iter().filter_map(|e| self.item(e)).collect(),
+            items,
             total: l.total,
             next: more.then(|| end.to_string()),
         })

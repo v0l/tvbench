@@ -1,15 +1,17 @@
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tv_core::sources::{Connector, Found, Report, Values, spec::auto_id};
 
 use super::book::{ChannelBook, GuideCache, guide_path_for, path_for};
 use super::guide::{GuideBuilder, listen};
 use super::plan::{family_of, transponders};
+use super::progress::{Board, FoundService};
 use super::provider::build_backend;
-use super::scan::{Collect, Scan, collect};
-use super::{TunerBackend, TunerError, hdhomerun, satip};
+use super::scan::{Clock, Collect, Scan, WallClock, Watch, collect_with};
+use super::{Reading, TunerBackend, TunerError, hdhomerun, satip};
 
 #[derive(Default)]
 pub struct ScanControl {
@@ -21,6 +23,45 @@ pub struct ScanControl {
     pub label: Mutex<String>,
     pub lines: Mutex<Vec<(u32, String)>>,
     pub error: Mutex<Option<String>>,
+    pub board: Mutex<Board>,
+    pub rev: AtomicU32,
+    pub clock: Mutex<Option<Instant>>,
+}
+
+impl ScanControl {
+    pub fn now_ms(&self) -> u64 {
+        let mut c = self.clock.lock().unwrap();
+        c.get_or_insert_with(Instant::now).elapsed().as_millis() as u64
+    }
+
+    fn bump(&self) {
+        self.rev.fetch_add(1, Ordering::SeqCst);
+    }
+
+    pub fn reset_board(&self, lock_wait: Duration) {
+        *self.clock.lock().unwrap() = Some(Instant::now());
+        *self.board.lock().unwrap() = Board::new(0, lock_wait.as_millis() as u64);
+        self.bump();
+    }
+}
+
+struct BoardWatch<'a> {
+    ctl: &'a ScanControl,
+}
+
+impl Watch for BoardWatch<'_> {
+    fn signal(&mut self, reading: Option<Reading>) {
+        let now = self.ctl.now_ms();
+        if self.ctl.board.lock().unwrap().signal(reading, now) {
+            self.ctl.bump();
+        }
+    }
+
+    fn services(&mut self, list: Vec<FoundService>) {
+        if self.ctl.board.lock().unwrap().services(list) {
+            self.ctl.bump();
+        }
+    }
 }
 
 static CONTROL: Mutex<Option<Arc<ScanControl>>> = Mutex::new(None);
@@ -35,7 +76,7 @@ pub fn cancel_scan() {
     control().cancel.store(true, Ordering::SeqCst);
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ScanView {
     pub running: bool,
     pub done: u32,
@@ -44,6 +85,9 @@ pub struct ScanView {
     pub label: String,
     pub lines: Vec<(u32, String)>,
     pub error: Option<String>,
+    pub board: Board,
+    pub rev: u32,
+    pub now_ms: u64,
 }
 
 pub fn scan_view() -> ScanView {
@@ -56,7 +100,14 @@ pub fn scan_view() -> ScanView {
         label: c.label.lock().unwrap().clone(),
         lines: c.lines.lock().unwrap().clone(),
         error: c.error.lock().unwrap().clone(),
+        board: c.board.lock().unwrap().clone(),
+        rev: c.rev.load(Ordering::SeqCst),
+        now_ms: c.now_ms(),
     }
+}
+
+pub fn scan_rev() -> u32 {
+    control().rev.load(Ordering::SeqCst)
 }
 
 pub fn run_scan(
@@ -88,6 +139,7 @@ pub fn start_scan(
     *ctl.lines.lock().unwrap() = Vec::new();
     *ctl.error.lock().unwrap() = None;
     *ctl.label.lock().unwrap() = String::new();
+    ctl.reset_board(timing.lock_wait);
     std::thread::spawn(move || {
         let _ = run_scan_with(&id, &*backend, &plan_key, table, &timing, fresh);
     });
@@ -114,15 +166,85 @@ pub fn run_scan_with(
     timing: &Collect,
     fresh: bool,
 ) -> Result<String, TunerError> {
+    let total = table.len();
+    run_scan_limited(id, backend, plan_key, table, total, timing, fresh)
+}
+
+pub fn quick_table(book: &ChannelBook, plan_key: &str) -> Option<Vec<super::Tune>> {
+    if book.progress.plan != plan_key || !book.progress.complete {
+        return None;
+    }
+    let mut seen: HashSet<(u32, Option<super::Polarisation>)> = HashSet::new();
+    let table: Vec<super::Tune> = book
+        .services
+        .iter()
+        .filter_map(|s| s.tune.clone())
+        .filter(|t| seen.insert((t.freq_khz, t.pol)))
+        .collect();
+    (!table.is_empty()).then_some(table)
+}
+
+pub fn run_scan_limited(
+    id: &str,
+    backend: &dyn TunerBackend,
+    plan_key: &str,
+    table: Vec<super::Tune>,
+    plan_total: usize,
+    timing: &Collect,
+    fresh: bool,
+) -> Result<String, TunerError> {
+    run_scan_clocked(
+        id,
+        backend,
+        plan_key,
+        table,
+        plan_total,
+        timing,
+        fresh,
+        &|| Box::new(WallClock::new()),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn run_scan_clocked(
+    id: &str,
+    backend: &dyn TunerBackend,
+    plan_key: &str,
+    table: Vec<super::Tune>,
+    plan_total: usize,
+    timing: &Collect,
+    fresh: bool,
+    clock: &dyn Fn() -> Box<dyn Clock>,
+) -> Result<String, TunerError> {
+    let mut cut = plan_total.saturating_sub(table.len());
     let path = path_for(id);
     let mut book = ChannelBook::load(&path);
-    let mut scan = if fresh {
+    let resumed = if fresh {
         None
     } else {
         Scan::resume(plan_key, &book.progress, book.services.clone())
-    }
-    .unwrap_or_else(|| Scan::new(plan_key, table));
+    };
+    let mut quick = false;
+    let mut scan = resumed.unwrap_or_else(|| {
+        let quick_table = if fresh { None } else { quick_table(&book, plan_key) };
+        if let Some(known) = quick_table {
+            quick = true;
+            cut = 0;
+            return Scan::new(plan_key, known);
+        }
+        let empty: HashSet<u32> = book
+            .progress
+            .done
+            .iter()
+            .filter(|d| d.1 == "no signal")
+            .map(|d| d.0)
+            .collect();
+        Scan::ordered(plan_key, table, &empty).truncated(cut)
+    });
     let ctl = control();
+    if !ctl.running.load(Ordering::SeqCst) {
+        ctl.reset_board(timing.lock_wait);
+    }
     ctl.cancel.store(false, Ordering::SeqCst);
     ctl.running.store(true, Ordering::SeqCst);
     *ctl.error.lock().unwrap() = None;
@@ -134,7 +256,7 @@ pub fn run_scan_with(
         (scan.remaining() + scan.progress().done.len()) as u32,
         Ordering::SeqCst,
     );
-    let outcome = scan_loop(&mut scan, backend, timing, &ctl, &mut book, &path);
+    let outcome = scan_loop(&mut scan, backend, timing, &ctl, &mut book, &path, clock);
     ctl.running.store(false, Ordering::SeqCst);
     if let Err(e) = &outcome {
         *ctl.error.lock().unwrap() = Some(e.to_string());
@@ -150,10 +272,20 @@ pub fn run_scan_with(
     book.save(&path).map_err(TunerError::Refused)?;
     let playable = book.playable().count();
     let n = book.services.len();
+    let kind = if quick { "Quick scan" } else { "Full scan" };
     Ok(if cancelled {
         format!("Stopped with {n} channels so far. Scan again to carry on")
+    } else if scan.never_tuned() > 0 {
+        format!(
+            "{kind}, {} of {} transponders tuned. {n} channels found, {playable} can be watched",
+            scan.tuned(),
+            scan.planned()
+        )
     } else {
-        format!("{n} channels found, {playable} can be watched")
+        format!(
+            "{kind}, {} transponders. {n} channels found, {playable} can be watched",
+            scan.tuned()
+        )
     })
 }
 
@@ -164,17 +296,39 @@ fn scan_loop(
     ctl: &ScanControl,
     book: &mut ChannelBook,
     path: &std::path::Path,
+    clock: &dyn Fn() -> Box<dyn Clock>,
 ) -> Result<(), TunerError> {
+    let mut known_nit: HashSet<(u16, u16)> = HashSet::new();
     while !ctl.cancel.load(Ordering::SeqCst) {
         let Some(t) = scan.next_tune() else { break };
         *ctl.label.lock().unwrap() = format!("{} MHz", t.freq_khz / 1000);
-        let outcome = match collect(backend, &t, timing) {
+        known_nit.extend(scan.listed().iter().copied());
+        ctl.board.lock().unwrap().begin(&t, ctl.now_ms());
+        ctl.bump();
+        let outcome = match collect_with(
+            backend,
+            &t,
+            timing,
+            &*clock(),
+            &known_nit,
+            &mut BoardWatch { ctl },
+        ) {
             Ok(o) => o,
             Err(TunerError::Busy) => return Err(TunerError::Busy),
             Err(TunerError::Unreachable(e)) => return Err(TunerError::Unreachable(e)),
             Err(_) => super::scan::Outcome::NoLock,
         };
-        scan.record(outcome);
+        let no_lock = matches!(outcome, super::scan::Outcome::NoLock);
+        let reading = match &outcome {
+            super::scan::Outcome::Found(f) => f.reading,
+            super::scan::Outcome::NoLock => None,
+        };
+        let added = scan.record(outcome);
+        ctl.board
+            .lock()
+            .unwrap()
+            .finish(no_lock, added, reading, ctl.now_ms());
+        ctl.bump();
         ctl.done
             .store(scan.progress().done.len() as u32, Ordering::SeqCst);
         ctl.total.store(

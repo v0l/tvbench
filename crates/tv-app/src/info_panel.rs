@@ -132,7 +132,7 @@ fn flat_start(info: &PlaybackInfo, column: usize) -> usize {
         .count()
 }
 
-fn scroll_for(col: &Column, focus_in_col: Option<usize>, view_h: f32) -> f32 {
+fn scroll_for(col: &Column, focus_in_col: Option<usize>, view_h: f32, anchor: f32) -> f32 {
     let items = col.items();
     let total: f32 = items.iter().map(Item::height).sum();
     if total <= view_h {
@@ -156,8 +156,8 @@ fn scroll_for(col: &Column, focus_in_col: Option<usize>, view_h: f32) -> f32 {
         }
         y += it.height();
     }
-    let centred = focus_top + focus_h * 0.5 - view_h * 0.5;
-    centred.clamp(0.0, total - view_h)
+    let spec = tv_core::scroll::ScrollSpec::new(total, view_h, anchor);
+    tv_core::scroll::scroll_target(&spec, focus_top, focus_h.min(view_h))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -230,7 +230,7 @@ pub fn paint_stats(
             col_w,
             body.h,
         );
-        let offset = scroll_for(col, col_focus, body.h);
+        let offset = scroll_for(col, col_focus, body.h, lay.anchor);
         let base = flat_start(info, n);
         paint_column(p, col, col_rect, offset, col_focus, base, accent, &mut hits);
         if offset > 0.5 {

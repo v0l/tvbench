@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use tv_core::provider::*;
 use tv_providers::tuner::book::{self, ChannelBook};
-use tv_providers::tuner::connector::{control, run_scan_with};
+use tv_providers::tuner::connector::{control, run_scan_limited, run_scan_with};
 use tv_providers::tuner::guide::GuideBuilder;
 use tv_providers::tuner::mpegts::{
     PACKET, Polarisation, SectionReader, parse_nit, parse_pat, parse_sdt, service_kind, table_id,
@@ -161,6 +161,79 @@ fn real_minisatip_capture() {
     }
 }
 
+struct WaitIdle(SatIp);
+
+impl TunerBackend for WaitIdle {
+    fn kind(&self) -> &'static str {
+        "satip"
+    }
+    fn describe(&self) -> Result<tv_providers::tuner::FrontendCaps, tv_providers::tuner::TunerError> {
+        self.0.describe()
+    }
+    fn open(
+        &self,
+        tune: &Tune,
+        pids: &[u16],
+    ) -> Result<Box<dyn tv_providers::tuner::TsStream>, tv_providers::tuner::TunerError> {
+        let mut waited = 0;
+        loop {
+            let free = self
+                .0
+                .frontends()
+                .map(|f| f.iter().all(|x| !x.in_use || x.freq_khz / 1000 == tune.freq_khz / 1000))
+                .unwrap_or(false);
+            if free {
+                break;
+            }
+            waited += 1;
+            assert!(waited < 720, "frontend busy for an hour");
+            std::thread::sleep(Duration::from_secs(5));
+        }
+        self.0.open(tune, pids)
+    }
+    fn stream_url(&self, tune: &Tune, pids: &[u16]) -> String {
+        self.0.stream_url(tune, pids)
+    }
+}
+
+#[test]
+#[ignore]
+fn real_minisatip_full_scan() {
+    let Some(address) = address() else { return };
+    let dir = std::path::PathBuf::from(env_or("TVBENCH_SCAN_DIR", "/mnt/data/tmp/tvbench-full-scan"));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    book::set_dir(Some(dir));
+    let satip = WaitIdle(SatIp::from_address(&address).unwrap());
+    let limit: usize = env_or("TVBENCH_SCAN_LIMIT", "300").parse().unwrap();
+    let all = transponders("astra-28.2e").unwrap();
+    let total = all.len();
+    let before: Vec<u32> = std::env::var("TVBENCH_BOOK")
+        .ok()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| serde_json::from_str::<ChannelBook>(&t).ok())
+        .map(|b| b.progress.done.iter().map(|d| d.0).collect())
+        .unwrap_or_default();
+    let near = |t: &Tune| before.iter().any(|f| f.abs_diff(t.freq_khz) <= 2000);
+    let (seen, fresh): (Vec<Tune>, Vec<Tune>) = all.into_iter().partition(near);
+    let table: Vec<Tune> = fresh.into_iter().chain(seen).take(limit).collect();
+    println!("tuning {} of {total}", table.len());
+    let timing = Collect::default();
+    let r = run_scan_limited("real", &satip, "astra-28.2e", table, total, &timing, true);
+    println!("{r:?}");
+    let b = ChannelBook::load(&book::path_for("real"));
+    println!("complete {} done {}", b.progress.complete, b.progress.done.len());
+    for s in &b.services {
+        println!(
+            "SVC {} | {:?} | scrambled {} | {} MHz",
+            s.name,
+            s.kind,
+            s.scrambled,
+            s.tune.as_ref().map(|t| t.freq_khz / 1000).unwrap_or(0)
+        );
+    }
+}
+
 #[test]
 #[ignore]
 fn real_minisatip_scan_cancel_and_resume() {
@@ -170,7 +243,7 @@ fn real_minisatip_scan_cancel_and_resume() {
     std::fs::create_dir_all(&dir).unwrap();
     book::set_dir(Some(dir));
     let satip = SatIp::from_address(&address).unwrap();
-    let limit: usize = env_or("TVBENCH_SCAN_LIMIT", "40").parse().unwrap();
+    let limit: usize = env_or("TVBENCH_SCAN_LIMIT", "1000").parse().unwrap();
     let cancel_after: u32 = env_or("TVBENCH_CANCEL_AFTER", "3").parse().unwrap();
     let table: Vec<Tune> = transponders("astra-28.2e")
         .unwrap()
@@ -195,7 +268,16 @@ fn real_minisatip_scan_cancel_and_resume() {
             }
         }
     });
-    let first = run_scan_with("real", &satip, "astra-28.2e", table.clone(), &timing, true);
+    let total = transponders("astra-28.2e").unwrap().len();
+    let first = run_scan_limited(
+        "real",
+        &satip,
+        "astra-28.2e",
+        table.clone(),
+        total,
+        &timing,
+        true,
+    );
     let _ = watcher.join();
     println!("first run {first:?} after {:?}", started.elapsed());
     let b = ChannelBook::load(&book::path_for("real"));

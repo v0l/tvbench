@@ -395,7 +395,7 @@ impl Search for Radio {
         query: &str,
         page: PageRequest,
     ) -> ProviderResult<Page<MediaItem>> {
-        let q = query.trim().to_lowercase();
+        let q = query.trim();
         if q.is_empty() {
             return paged(Vec::new(), &page);
         }
@@ -408,20 +408,31 @@ impl Search for Radio {
                     &format!(
                         "/json/stations/search?limit={DIRECTORY_LIMIT}&order=votes&reverse=true&hidebroken=true{}&name={}",
                         self.filters,
-                        encode(&q)
+                        encode(&q.to_lowercase())
                     ),
                 )?
             }
         };
-        let hits = stations
-            .iter()
-            .filter(|s| {
-                s.name.to_lowercase().contains(&q)
-                    || s.genres.iter().any(|g| g.to_lowercase().contains(&q))
-            })
-            .map(|s| self.item(s))
-            .collect();
+        let hits = tv_core::text_match::rank(
+            q,
+            stations.iter(),
+            |s| s.name.as_str(),
+            |s| s.genres.as_slice(),
+        )
+        .into_iter()
+        .map(|s| self.item(s))
+        .collect();
         paged(hits, &page)
+    }
+
+    async fn names(&self, ctx: &Ctx) -> Vec<String> {
+        match &self.source {
+            Source::File(_) => self
+                .all(ctx)
+                .map(|v| v.into_iter().map(|s| s.name).collect())
+                .unwrap_or_default(),
+            Source::Directory(_) => Vec::new(),
+        }
     }
 }
 

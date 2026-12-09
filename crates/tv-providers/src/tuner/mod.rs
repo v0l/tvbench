@@ -5,6 +5,7 @@ pub mod guide;
 pub mod hdhomerun;
 pub mod mpegts;
 pub mod plan;
+pub mod progress;
 pub mod provider;
 pub mod satip;
 pub mod scan;
@@ -191,6 +192,10 @@ pub struct Reading {
 pub trait TsStream: Send {
     fn read(&mut self, wait: Duration) -> Result<Vec<u8>, TunerError>;
     fn signal(&self) -> Option<Reading>;
+
+    fn add_pids(&mut self, _pids: &[u16]) -> bool {
+        false
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
