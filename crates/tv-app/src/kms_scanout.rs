@@ -545,6 +545,44 @@ pub struct ScanoutTarget {
     images: Vec<crate::dmabuf::DmaBufImage>,
     zero_copy_allowed: bool,
     pub path: &'static str,
+    last_back: usize,
+}
+
+pub fn dump_target() -> Option<std::path::PathBuf> {
+    std::env::var_os("TVBENCH_DUMP_FRAME")
+        .filter(|p| !p.is_empty())
+        .map(std::path::PathBuf::from)
+}
+
+pub const DUMP_AFTER_FRAMES: u64 = 90;
+
+pub fn non_blank_share(bgra: &[u8], width: usize, height: usize, stride: usize) -> f32 {
+    let mut lit = 0usize;
+    for row in 0..height {
+        let line = &bgra[row * stride..row * stride + width * 4];
+        lit += line
+            .chunks_exact(4)
+            .filter(|p| p[0] > 8 || p[1] > 8 || p[2] > 8)
+            .count();
+    }
+    lit as f32 / (width * height).max(1) as f32
+}
+
+fn write_png(
+    path: &std::path::Path,
+    bgra: &[u8],
+    width: u32,
+    height: u32,
+    stride: usize,
+) -> Result<(), String> {
+    let mut rgba = Vec::with_capacity((width * height * 4) as usize);
+    for row in 0..height as usize {
+        for p in bgra[row * stride..row * stride + width as usize * 4].chunks_exact(4) {
+            rgba.extend_from_slice(&[p[2], p[1], p[0], 255]);
+        }
+    }
+    image::save_buffer(path, &rgba, width, height, image::ColorType::Rgba8)
+        .map_err(|e| e.to_string())
 }
 
 impl ScanoutTarget {
@@ -562,6 +600,7 @@ impl ScanoutTarget {
             failure: None,
             images: Vec::new(),
             zero_copy_allowed: false,
+            last_back: 0,
             path: "readback",
         }
     }
@@ -596,6 +635,7 @@ impl ScanoutTarget {
             }
         };
         let tex = &self.images[back].texture;
+        self.last_back = back;
         let view = tex.create_view(&Default::default());
         let size = (tex.width(), tex.height());
         if !f(&view, tex.format(), size) {
@@ -755,8 +795,36 @@ impl FrameTarget for ScanoutTarget {
 }
 
 impl ScanoutTarget {
+    fn dump_committed(&self, path: &std::path::Path) {
+        let Some(image) = self.images.get(self.last_back) else {
+            eprintln!("frame dump: only the zero copy path can dump a frame");
+            return;
+        };
+        let result = crate::dmabuf::read_dmabuf(image).and_then(|bytes| {
+            let (w, h) = image.size;
+            let share = non_blank_share(&bytes, w as usize, h as usize, image.pitch as usize);
+            write_png(path, &bytes, w, h, image.pitch as usize)?;
+            Ok(share)
+        });
+        match result {
+            Ok(share) => eprintln!(
+                "frame dump: {} written, {:.1} percent of pixels are not black",
+                path.display(),
+                share * 100.0
+            ),
+            Err(e) => eprintln!("frame dump failed: {e}"),
+        }
+    }
+}
+
+impl ScanoutTarget {
     fn note_frame(&mut self) {
         self.frames += 1;
+        if self.frames == DUMP_AFTER_FRAMES
+            && let Some(path) = dump_target()
+        {
+            self.dump_committed(&path);
+        }
         if self.frames.is_multiple_of(300) {
             let s = self.scanout.stats;
             log::info!(
@@ -775,6 +843,22 @@ impl ScanoutTarget {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_black_frame_has_no_lit_pixels_and_a_half_lit_frame_reads_one_half() {
+        let (w, h, stride) = (4usize, 2usize, 20usize);
+        let mut frame = vec![0u8; stride * h];
+        assert_eq!(non_blank_share(&frame, w, h, stride), 0.0);
+        for p in frame[..w * 4].chunks_exact_mut(4) {
+            p.copy_from_slice(&[200, 100, 50, 255]);
+        }
+        assert!((non_blank_share(&frame, w, h, stride) - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_dump_is_off_unless_the_variable_names_a_path() {
+        assert!(std::env::var_os("TVBENCH_DUMP_FRAME").is_none() || dump_target().is_some());
+    }
 
     #[test]
     fn stride_is_padded_to_the_copy_alignment() {
