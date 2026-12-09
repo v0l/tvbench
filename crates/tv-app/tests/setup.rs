@@ -66,10 +66,10 @@ fn a_detected_server_connects_by_quick_connect_and_a_later_boot_skips_setup() {
     wait(&mut app, "home", |a| !a.in_setup());
     assert_eq!(app.screen_name(), "home");
     assert!(store::is_configured(&dir));
-    let toml = std::fs::read_to_string(dir.join("providers.toml")).unwrap();
+    let toml = tv_core::store::export_toml(&dir, false).unwrap();
     assert!(toml.contains("fakejelly") && toml.contains("192.168.1.20"));
     assert!(!toml.contains("token-1"));
-    let creds = std::fs::read_to_string(dir.join("credentials.json")).unwrap();
+    let creds = tv_core::store::export_toml(&dir, true).unwrap();
     assert!(creds.contains("token-1"));
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -86,7 +86,7 @@ fn skip_for_now_lands_on_home_with_no_sources_and_setup_does_not_return() {
     wait(&mut app, "home", |a| !a.in_setup());
     assert_eq!(app.screen_name(), "home");
     assert!(!dir.join("providers.toml").exists());
-    wait(&mut app, "marker", |_| dir.join(store::MARKER).exists());
+    wait(&mut app, "marker", |_| tv_core::store::config_store(&dir).unwrap().setup_done());
     assert!(store::is_configured(&dir));
     let _ = std::fs::remove_dir_all(dir);
 }

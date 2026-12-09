@@ -236,7 +236,11 @@ impl ChannelBook {
         };
         adopt_old_files(&dir, &id);
         tv_core::store::library_store(&dir)?.save_book(&id, &to_rows(self))?;
-        tv_core::store::config_store(&dir)?.set_favourites(&id, &self.favourites)
+        let config = tv_core::store::config_store(&dir)?;
+        if config.favourites(&id) != self.favourites {
+            config.set_favourites(&id, &self.favourites)?;
+        }
+        Ok(())
     }
 
     pub fn playable(&self) -> impl Iterator<Item = &Service> {

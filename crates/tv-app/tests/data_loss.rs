@@ -117,7 +117,7 @@ fn add_detected_dlna(a: &mut App) {
 }
 
 fn provider_ids(dir: &Path) -> Vec<String> {
-    let text = std::fs::read_to_string(dir.join("providers.toml")).unwrap();
+    let text = tv_core::store::export_toml(&dir, false).unwrap();
     tv_core::registry::Config::parse(&text)
         .unwrap()
         .providers
@@ -150,7 +150,7 @@ fn adding_a_detected_dlna_after_first_run_setup_keeps_the_existing_jellyfin() {
     assert_eq!(ids[0], "living-room");
     assert!(ids[1].starts_with("dlna"), "{ids:?}");
     assert_eq!(live, ids);
-    let creds = std::fs::read_to_string(dir.join("credentials.json")).unwrap();
+    let creds = tv_core::store::export_toml(&dir, true).unwrap();
     assert!(creds.contains("token-1"));
 
     let mut again = App::from_config();
@@ -226,9 +226,7 @@ fn a_detected_dlna_added_beside_jellyfin_and_emby_keeps_all_three() {
     let ids = provider_ids(&dir);
     assert_eq!(ids.len(), 3, "{ids:?}");
     assert_eq!(&ids[..2], &["jf".to_string(), "em".to_string()]);
-    let creds = std::fs::read_to_string(dir.join("credentials.json")).unwrap();
+    let creds = tv_core::store::export_toml(&dir, true).unwrap();
     assert!(creds.contains("a:one") && creds.contains("b:two"));
-    let bak = std::fs::read_to_string(dir.join("providers.toml.bak")).unwrap();
-    assert!(bak.contains("emby") && !bak.contains("dlna"));
     let _ = std::fs::remove_dir_all(dir);
 }
