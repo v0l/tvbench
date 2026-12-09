@@ -7,7 +7,8 @@ use tv_core::registry::ProviderEntry;
 use tv_core::setup::{ApiError, QuickConnectState, ServerApi, Ticket};
 use tv_core::sources::manage::entry_of;
 use tv_core::sources::{
-    Account, ConfigSpec, Connector, Field, FieldKind, Found, Library, Report, SignIn, Store, Values,
+    Account, ConfigSpec, Connector, Field, FieldKind, Found, Library, Report, SignIn, Store, Sweep,
+    Values,
 };
 
 pub type Build =
@@ -31,26 +32,42 @@ pub struct Generic {
     pub build: Build,
     pub scan_label: &'static str,
     pub finder: Option<Finder>,
+    pub sweeper: Option<Sweeper>,
+    pub prober: Option<Prober>,
 }
 
 pub type Finder = Arc<dyn Fn() -> Result<Vec<Found>, String> + Send + Sync>;
+pub type Sweeper = Arc<dyn Fn() -> Result<Sweep, String> + Send + Sync>;
+pub type Prober = Arc<dyn Fn(&str) -> Result<Sweep, String> + Send + Sync>;
+
+#[cfg(feature = "dlna")]
+static SSDP_OVERRIDE: std::sync::Mutex<Option<(String, Duration)>> = std::sync::Mutex::new(None);
+
+#[cfg(feature = "dlna")]
+pub fn set_ssdp_target(target: Option<(String, Duration)>) {
+    *SSDP_OVERRIDE.lock().unwrap() = target;
+}
+
+#[cfg(feature = "dlna")]
+pub fn sweep_dlna() -> Result<Sweep, String> {
+    let (target, wait) = SSDP_OVERRIDE.lock().unwrap().clone().unwrap_or_else(|| {
+        (
+            std::env::var("TVBENCH_SSDP_TARGET")
+                .unwrap_or_else(|_| crate::dlna::SSDP_ADDR.to_string()),
+            Duration::from_secs(4),
+        )
+    });
+    Ok(crate::dlna_scan::survey(&target, wait).into_sweep())
+}
+
+#[cfg(feature = "dlna")]
+pub fn probe_dlna(host: &str) -> Result<Sweep, String> {
+    Ok(crate::probe::sweep_for(host, "dlna"))
+}
 
 #[cfg(feature = "dlna")]
 pub fn find_dlna() -> Result<Vec<Found>, String> {
-    Ok(
-        crate::dlna::discover(crate::dlna::SSDP_ADDR, Duration::from_secs(3))
-            .into_iter()
-            .map(|f| {
-                let mut values = Values::new();
-                values.insert("url".into(), f.location.clone());
-                Found {
-                    label: "Media server".into(),
-                    detail: f.location,
-                    values,
-                }
-            })
-            .collect(),
-    )
+    sweep_dlna().map(|s| s.found)
 }
 
 impl Generic {
@@ -90,6 +107,27 @@ impl Connector for Generic {
         match &self.finder {
             Some(f) => f(),
             None => Ok(Vec::new()),
+        }
+    }
+
+    fn sweep(&self) -> Result<Sweep, String> {
+        match &self.sweeper {
+            Some(s) => s(),
+            None => {
+                let found = self.discover()?;
+                Ok(Sweep {
+                    answered: found.len(),
+                    found,
+                    ..Sweep::default()
+                })
+            }
+        }
+    }
+
+    fn probe(&self, host: &str) -> Result<Sweep, String> {
+        match &self.prober {
+            Some(p) => p(host),
+            None => Ok(Sweep::default()),
         }
     }
 
@@ -171,6 +209,18 @@ pub struct JellyfinConnector {
     pub device_id: String,
 }
 
+fn found_server(name: &str, address: &str, route: &str) -> Found {
+    let address = address.trim_end_matches('/').to_string();
+    let mut values = Values::new();
+    values.insert("url".into(), address.clone());
+    values.insert("name".into(), name.to_string());
+    Found {
+        label: name.to_string(),
+        detail: format!("{address} via {route}"),
+        values,
+    }
+}
+
 fn classify(e: ureq::Error) -> String {
     match e {
         ureq::Error::StatusCode(401) | ureq::Error::StatusCode(403) => {
@@ -246,32 +296,81 @@ impl JellyfinConnector {
     }
 }
 
+pub fn sweep_with(
+    flavor: crate::jellyfin::Flavor,
+    target: std::net::SocketAddr,
+    mdns_routes: Option<Vec<crate::lan::Route>>,
+) -> Result<Sweep, String> {
+    let (message, kind): (&[u8], &str) = match flavor {
+        crate::jellyfin::Flavor::Jellyfin => (crate::discovery::DISCOVERY_MESSAGE, "jellyfin"),
+        crate::jellyfin::Flavor::Emby => (crate::discovery::EMBY_DISCOVERY_MESSAGE, "emby"),
+    };
+    let mut sweep = Sweep::default();
+    let udp = crate::discovery::discover_with(target, message, crate::discovery::DISCOVERY_WINDOW)
+        .map_err(|e| e.to_string())?;
+    let mut seen: Vec<String> = Vec::new();
+    for s in udp {
+        seen.push(s.address.trim_end_matches('/').to_string());
+        sweep
+            .found
+            .push(found_server(&s.name, &s.address, "UDP 7359"));
+        sweep.found_by.push("UDP 7359".into());
+    }
+    if let Some(routes) = mdns_routes {
+        let payloads: Vec<Vec<u8>> = crate::mdns::SERVICES
+            .iter()
+            .map(|s| crate::mdns::question(s))
+            .collect();
+        for m in crate::mdns::exchange_services(&routes, &payloads, Duration::from_millis(1500)) {
+            if m.kind != kind {
+                continue;
+            }
+            let url = format!("http://{}:{}", m.host, m.port);
+            if !seen.contains(&url) {
+                seen.push(url.clone());
+                sweep.found.push(found_server(&m.name, &url, "mDNS"));
+                sweep.found_by.push("mDNS".into());
+            }
+        }
+    }
+    sweep.answered = sweep.found.len();
+    sweep.routes = vec!["UDP 7359".into(), "mDNS".into()];
+    Ok(sweep)
+}
+
 impl Connector for JellyfinConnector {
     fn discover(&self) -> Result<Vec<Found>, String> {
+        self.sweep().map(|s| s.found)
+    }
+
+    fn probe(&self, host: &str) -> Result<Sweep, String> {
+        let kind = match self.flavor {
+            crate::jellyfin::Flavor::Jellyfin => "jellyfin",
+            crate::jellyfin::Flavor::Emby => "emby",
+        };
+        #[cfg(feature = "dlna")]
+        {
+            Ok(crate::probe::sweep_for(host, kind))
+        }
+        #[cfg(not(feature = "dlna"))]
+        {
+            let _ = (host, kind);
+            Ok(Sweep::default())
+        }
+    }
+
+    fn sweep(&self) -> Result<Sweep, String> {
         let target = std::env::var("TVBENCH_DISCOVERY_TARGET")
             .ok()
             .and_then(|t| t.parse().ok())
             .unwrap_or_else(crate::discovery::broadcast_target);
-        let message = match self.flavor {
-            crate::jellyfin::Flavor::Jellyfin => crate::discovery::DISCOVERY_MESSAGE,
-            crate::jellyfin::Flavor::Emby => crate::discovery::EMBY_DISCOVERY_MESSAGE,
+        let routes = if std::env::var("TVBENCH_DISCOVERY_TARGET").is_err() {
+            let target = std::net::SocketAddr::from((crate::mdns::GROUP, crate::mdns::PORT));
+            Some(crate::lan::routes_for(target, &crate::lan::interfaces()))
+        } else {
+            None
         };
-        let servers =
-            crate::discovery::discover_with(target, message, crate::discovery::DISCOVERY_WINDOW)
-                .map_err(|e| e.to_string())?;
-        Ok(servers
-            .into_iter()
-            .map(|s| {
-                let mut values = Values::new();
-                values.insert("url".into(), s.address.clone());
-                values.insert("name".into(), s.name.clone());
-                Found {
-                    label: s.name,
-                    detail: s.address,
-                    values,
-                }
-            })
-            .collect())
+        sweep_with(self.flavor, target, routes)
     }
 
     fn test(&self, values: &Values, credential: Option<&str>) -> Result<Report, String> {

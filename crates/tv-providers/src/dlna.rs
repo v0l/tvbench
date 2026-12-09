@@ -1,6 +1,6 @@
-use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
+use std::net::{SocketAddr, ToSocketAddrs};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use roxmltree::{Document, Node};
@@ -9,10 +9,16 @@ use tv_core::provider::*;
 use tv_core::registry::{BuildContext, Registry};
 
 use crate::http::map_err;
+use crate::lan;
 use crate::paging::paged;
 
 pub const SSDP_ADDR: &str = "239.255.255.250:1900";
-const SSDP_TARGET: &str = "urn:schemas-upnp-org:device:MediaServer:1";
+pub const SSDP_TARGET: &str = "urn:schemas-upnp-org:device:MediaServer:1";
+pub const SSDP_TARGET_DIRECTORY: &str = "urn:schemas-upnp-org:service:ContentDirectory:1";
+pub const NO_LIBRARY: &str = "This device has no media library";
+pub const BROWSE_UNANSWERED: &str = "The device did not answer the browse request";
+pub const UNREACHABLE: &str = "Cannot reach the device";
+pub const DESCRIPTION_UNREADABLE: &str = "The device description could not be read";
 const CONTENT_DIRECTORY: &str = "urn:schemas-upnp-org:service:ContentDirectory:1";
 const ROOT: &str = "0";
 
@@ -21,10 +27,35 @@ pub struct Found {
     pub location: String,
 }
 
+pub fn search_requests() -> Vec<Vec<u8>> {
+    [SSDP_TARGET, SSDP_TARGET_DIRECTORY]
+        .iter()
+        .map(|st| {
+            format!(
+                "M-SEARCH * HTTP/1.1\r\nHOST: {SSDP_ADDR}\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: {st}\r\n\r\n"
+            )
+            .into_bytes()
+        })
+        .collect()
+}
+
+pub fn location_of(text: &str, notify_only_alive: bool) -> Option<String> {
+    let mut location = None;
+    let mut alive = !notify_only_alive;
+    for line in text.lines() {
+        let Some((k, v)) = line.split_once(':') else {
+            continue;
+        };
+        match k.trim().to_ascii_lowercase().as_str() {
+            "location" => location = Some(v.trim().to_string()),
+            "nts" => alive = v.trim() == "ssdp:alive",
+            _ => {}
+        }
+    }
+    location.filter(|_| alive)
+}
+
 pub fn discover(target: &str, wait: Duration) -> Vec<Found> {
-    let Ok(socket) = UdpSocket::bind("0.0.0.0:0") else {
-        return Vec::new();
-    };
     let Some(addr) = target
         .to_socket_addrs()
         .ok()
@@ -33,35 +64,24 @@ pub fn discover(target: &str, wait: Duration) -> Vec<Found> {
     else {
         return Vec::new();
     };
-    let request = format!(
-        "M-SEARCH * HTTP/1.1\r\nHOST: {SSDP_ADDR}\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: {SSDP_TARGET}\r\n\r\n"
+    discover_on(&lan::routes(addr), wait)
+}
+
+pub fn discover_on(routes: &[lan::Route], wait: Duration) -> Vec<Found> {
+    let replies = lan::exchange(
+        routes,
+        &search_requests(),
+        wait,
+        Duration::from_millis(300),
+        3,
     );
-    if socket.send_to(request.as_bytes(), addr).is_err() {
-        return Vec::new();
-    }
-    let deadline = Instant::now() + wait;
     let mut found: Vec<Found> = Vec::new();
-    let mut buf = [0u8; 2048];
-    while let Some(left) = deadline.checked_duration_since(Instant::now()) {
-        if socket
-            .set_read_timeout(Some(left.max(Duration::from_millis(1))))
-            .is_err()
+    for r in replies {
+        let text = String::from_utf8_lossy(&r.bytes);
+        if let Some(location) = location_of(&text, false)
+            && !found.iter().any(|f| f.location == location)
         {
-            break;
-        }
-        let Ok((n, _)) = socket.recv_from(&mut buf) else {
-            break;
-        };
-        let text = String::from_utf8_lossy(&buf[..n]);
-        for line in text.lines() {
-            if let Some((k, v)) = line.split_once(':')
-                && k.trim().eq_ignore_ascii_case("location")
-            {
-                let location = v.trim().to_string();
-                if !found.iter().any(|f| f.location == location) {
-                    found.push(Found { location });
-                }
-            }
+            found.push(Found { location });
         }
     }
     found
@@ -72,7 +92,7 @@ struct Control {
     url: String,
 }
 
-fn join_url(location: &str, path: &str) -> String {
+pub(crate) fn join_url(location: &str, path: &str) -> String {
     if path.starts_with("http://") || path.starts_with("https://") {
         return path.to_string();
     }
@@ -89,7 +109,7 @@ fn join_url(location: &str, path: &str) -> String {
     format!("{}{}", &location[..dir_end], path)
 }
 
-fn text_of<'a>(n: Node<'a, 'a>, name: &str) -> Option<&'a str> {
+pub(crate) fn text_of<'a>(n: Node<'a, 'a>, name: &str) -> Option<&'a str> {
     n.descendants()
         .find(|d| d.is_element() && d.tag_name().name() == name)
         .and_then(|d| d.text())
@@ -98,23 +118,31 @@ fn text_of<'a>(n: Node<'a, 'a>, name: &str) -> Option<&'a str> {
 }
 
 fn parse_description(location: &str, xml: &str) -> ProviderResult<Control> {
-    let doc = Document::parse(xml).map_err(|e| ProviderError::Other(e.to_string()))?;
+    let doc = Document::parse(xml)
+        .map_err(|_| ProviderError::Other(DESCRIPTION_UNREADABLE.to_string()))?;
     let root = doc.root_element();
     let base = text_of(root, "URLBase")
         .map(str::to_string)
         .unwrap_or_else(|| location.to_string());
-    for svc in root
-        .descendants()
+    let device = root
+        .children()
+        .find(|c| c.is_element() && c.tag_name().name() == "device")
+        .ok_or_else(|| ProviderError::Other(NO_LIBRARY.to_string()))?;
+    for svc in device
+        .children()
+        .filter(|c| c.is_element() && c.tag_name().name() == "serviceList")
+        .flat_map(|l| l.children())
         .filter(|d| d.is_element() && d.tag_name().name() == "service")
     {
         if text_of(svc, "serviceType").is_some_and(|t| t.contains("ContentDirectory")) {
-            let control = text_of(svc, "controlURL").ok_or(ProviderError::Unsupported)?;
+            let control = text_of(svc, "controlURL")
+                .ok_or_else(|| ProviderError::Other(NO_LIBRARY.to_string()))?;
             return Ok(Control {
                 url: join_url(&base, control),
             });
         }
     }
-    Err(ProviderError::Unsupported)
+    Err(ProviderError::Other(NO_LIBRARY.to_string()))
 }
 
 fn escape(s: &str) -> String {
@@ -304,7 +332,7 @@ impl Dlna {
             return Ok(c);
         }
         let c = match &self.origin {
-            Where::Location(l) => self.describe(l)?,
+            Where::Location(l) => self.describe(l).map_err(plain)?,
             Where::Discover { target, wait } => {
                 let mut last = ProviderError::Offline;
                 let mut got = None;
@@ -327,33 +355,15 @@ impl Dlna {
     fn soap(&self, ctx: &Ctx, action: &str, args: &[(&str, String)]) -> ProviderResult<String> {
         ctx.cancel.check()?;
         let c = self.control()?;
-        let mut resp = self
-            .agent
-            .post(&c.url)
-            .header("Content-Type", "text/xml; charset=\"utf-8\"")
-            .header("SOAPACTION", &format!("\"{CONTENT_DIRECTORY}#{action}\""))
-            .send(envelope(action, args))
-            .map_err(map_err)?;
-        let status = resp.status().as_u16();
-        let body = resp
-            .body_mut()
-            .read_to_string()
-            .map_err(|e| ProviderError::Other(e.to_string()))?;
+        let body = post_soap(&self.agent, &c.url, action, args)?;
         ctx.cancel.check()?;
-        match status {
-            200..=299 => Ok(body),
-            401 | 403 => Err(ProviderError::Unauthorised),
-            429 => Err(ProviderError::RateLimited {
-                retry_after_secs: None,
-            }),
-            500 => Err(fault(&body)),
-            s => Err(ProviderError::Other(format!("server answered {s}"))),
-        }
+        Ok(body)
     }
 
     fn listing(&self, ctx: &Ctx, action: &str, args: &[(&str, String)]) -> ProviderResult<Listing> {
         let body = self.soap(ctx, action, args)?;
-        let doc = Document::parse(&body).map_err(|e| ProviderError::Other(e.to_string()))?;
+        let doc = Document::parse(&body)
+            .map_err(|_| ProviderError::Other(BROWSE_UNANSWERED.to_string()))?;
         let root = doc.root_element();
         let didl = text_of(root, "Result").unwrap_or("");
         let entries = if didl.is_empty() {
@@ -465,14 +475,120 @@ impl Dlna {
     }
 }
 
+pub const REFUSED: &str = "The server refused to list its content";
+
+pub fn explain(e: &ProviderError) -> String {
+    match e {
+        ProviderError::Timeout
+        | ProviderError::Refused
+        | ProviderError::Offline
+        | ProviderError::NameNotFound => UNREACHABLE.to_string(),
+        ProviderError::Unauthorised => {
+            format!("{REFUSED} (it wants a sign in this app cannot give)")
+        }
+        ProviderError::Other(m) if is_plain(m) => m.clone(),
+        ProviderError::Cancelled => "Cancelled".to_string(),
+        _ => BROWSE_UNANSWERED.to_string(),
+    }
+}
+
+fn is_plain(m: &str) -> bool {
+    ["The server", "The device", "This device", "Cannot reach"]
+        .iter()
+        .any(|p| m.starts_with(p))
+}
+
+pub fn is_refusal(e: &ProviderError) -> bool {
+    matches!(e, ProviderError::Other(m) if m.starts_with(REFUSED))
+}
+
+pub(crate) fn plain(e: ProviderError) -> ProviderError {
+    match e {
+        ProviderError::Cancelled => e,
+        other => ProviderError::Other(explain(&other)),
+    }
+}
+
+pub(crate) fn post_soap(
+    agent: &ureq::Agent,
+    url: &str,
+    action: &str,
+    args: &[(&str, String)],
+) -> ProviderResult<String> {
+    let mut resp = agent
+        .post(url)
+        .header("Content-Type", "text/xml; charset=\"utf-8\"")
+        .header("SOAPACTION", &format!("\"{CONTENT_DIRECTORY}#{action}\""))
+        .send(envelope(action, args))
+        .map_err(map_err)?;
+    let status = resp.status().as_u16();
+    let body = resp
+        .body_mut()
+        .read_to_string()
+        .map_err(|_| ProviderError::Other(BROWSE_UNANSWERED.to_string()))?;
+    match status {
+        200..=299 => Ok(body),
+        401 | 403 => Err(ProviderError::Unauthorised),
+        429 => Err(ProviderError::RateLimited {
+            retry_after_secs: None,
+        }),
+        500 => Err(fault(&body)),
+        _ => Err(ProviderError::Other(BROWSE_UNANSWERED.to_string())),
+    }
+}
+
+pub(crate) fn browse_probe(
+    agent: &ureq::Agent,
+    control_url: &str,
+    container: &str,
+) -> ProviderResult<usize> {
+    let body = post_soap(
+        agent,
+        control_url,
+        "Browse",
+        &[
+            ("ObjectID", container.to_string()),
+            ("BrowseFlag", "BrowseDirectChildren".into()),
+            ("Filter", "*".into()),
+            ("StartingIndex", "0".into()),
+            ("RequestedCount", "1".into()),
+            ("SortCriteria", String::new()),
+        ],
+    )?;
+    let doc =
+        Document::parse(&body).map_err(|_| ProviderError::Other(BROWSE_UNANSWERED.to_string()))?;
+    let answered = doc
+        .descendants()
+        .any(|n| n.is_element() && n.tag_name().name() == "BrowseResponse");
+    if answered {
+        Ok(text_of(doc.root_element(), "NumberReturned")
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0))
+    } else {
+        Err(ProviderError::Other(BROWSE_UNANSWERED.to_string()))
+    }
+}
+
+fn upnp_meaning(code: &str) -> &'static str {
+    match code {
+        "401" => "invalid action",
+        "402" => "invalid arguments",
+        "602" => "action not implemented",
+        _ => "refused",
+    }
+}
+
 fn fault(body: &str) -> ProviderError {
     let code = Document::parse(body)
         .ok()
         .and_then(|d| text_of(d.root_element(), "errorCode").map(str::to_string));
     match code.as_deref() {
         Some("701") | Some("710") | Some("720") => ProviderError::NotFound,
-        Some("401") | Some("402") | Some("602") => ProviderError::Unsupported,
-        _ => ProviderError::Other("the media server refused the request".into()),
+        Some(c @ ("401" | "402" | "602")) => {
+            ProviderError::Other(format!("{REFUSED} (UPnP error {c}: {})", upnp_meaning(c)))
+        }
+        Some(c) => ProviderError::Other(format!("{REFUSED} (UPnP error {c})")),
+        None => ProviderError::Other(BROWSE_UNANSWERED.to_string()),
     }
 }
 
@@ -501,7 +617,9 @@ impl Provider for Dlna {
 
     async fn health(&self, ctx: &Ctx) -> ProviderResult<Health> {
         ctx.cancel.check()?;
-        self.control().map(|_| Health::Ok)
+        let c = self.control().map_err(plain)?;
+        browse_probe(&self.agent, &c.url, &self.start).map_err(plain)?;
+        Ok(Health::Ok)
     }
 
     fn browse(&self) -> Option<&dyn Browse> {
@@ -611,10 +729,7 @@ impl Search for Dlna {
             "Search",
             &[
                 ("ContainerID", ROOT.to_string()),
-                (
-                    "SearchCriteria",
-                    server_criteria(q),
-                ),
+                ("SearchCriteria", server_criteria(q)),
                 ("Filter", "*".into()),
                 ("StartingIndex", start.to_string()),
                 ("RequestedCount", page.limit.max(1).to_string()),
@@ -622,7 +737,7 @@ impl Search for Dlna {
             ],
         ) {
             Ok(l) => l,
-            Err(ProviderError::Unsupported) => return paged(Vec::new(), &page),
+            Err(e) if is_refusal(&e) => return paged(Vec::new(), &page),
             Err(e) => return Err(e),
         };
         let mut items: Vec<MediaItem> = l.entries.iter().filter_map(|e| self.item(e)).collect();

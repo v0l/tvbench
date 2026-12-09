@@ -6,7 +6,7 @@ pub mod spec;
 #[cfg(test)]
 mod tests;
 
-pub use connect::{Account, Connector, Found, Library, Report};
+pub use connect::{Account, Connector, Found, Library, Report, Sweep};
 pub use editor::Editor;
 pub use manage::Book;
 pub use spec::{ConfigSpec, Field, FieldKind, SignIn, Store, Values};

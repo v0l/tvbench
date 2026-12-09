@@ -54,32 +54,22 @@ pub fn parse_ssdp_reply(text: &str) -> Option<SsdpReply> {
 }
 
 pub fn discover(target: &str, wait: Duration) -> Vec<SsdpReply> {
-    let Ok(socket) = UdpSocket::bind("0.0.0.0:0") else {
-        return Vec::new();
-    };
     let Some(addr) = target.to_socket_addrs().ok().and_then(|mut a| a.next()) else {
         return Vec::new();
     };
     let request = format!(
         "M-SEARCH * HTTP/1.1\r\nHOST: {SSDP_ADDR}\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: {SSDP_TARGET}\r\n\r\n"
     );
-    if socket.send_to(request.as_bytes(), addr).is_err() {
-        return Vec::new();
-    }
-    let deadline = Instant::now() + wait;
+    let replies = crate::lan::exchange(
+        &crate::lan::routes(addr),
+        &[request.into_bytes()],
+        wait,
+        Duration::from_millis(300),
+        3,
+    );
     let mut found: Vec<SsdpReply> = Vec::new();
-    let mut buf = [0u8; 2048];
-    while let Some(left) = deadline.checked_duration_since(Instant::now()) {
-        if socket
-            .set_read_timeout(Some(left.max(Duration::from_millis(1))))
-            .is_err()
-        {
-            break;
-        }
-        let Ok((n, _)) = socket.recv_from(&mut buf) else {
-            break;
-        };
-        if let Some(r) = parse_ssdp_reply(&String::from_utf8_lossy(&buf[..n]))
+    for reply in replies {
+        if let Some(r) = parse_ssdp_reply(&String::from_utf8_lossy(&reply.bytes))
             && !found.iter().any(|f| f.location == r.location)
         {
             found.push(r);
