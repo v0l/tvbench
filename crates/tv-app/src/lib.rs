@@ -1,4 +1,5 @@
 pub mod app;
+pub mod frame_pump;
 pub mod app_tile;
 pub mod art;
 pub mod audio_control;

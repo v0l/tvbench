@@ -1,11 +1,12 @@
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::cursor_policy::{CursorDriver, CursorEvent, CursorSink};
 use tv_app::device_input::InputRouter;
+use tv_app::frame_pump::{Acquired, FramePump, FrameSurface, GpuBusy};
 use tv_app::stage::Stage;
 use tv_core::input::{Button, Event, Ime, KeyName, Mods, Point, TouchPhase};
 use winit::application::ApplicationHandler;
@@ -32,8 +33,39 @@ impl CursorSink for WindowCursor<'_> {
     }
 }
 
-struct Live {
+struct WindowSurface {
     surface: wgpu::Surface<'static>,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    stall: Duration,
+}
+
+impl FrameSurface for WindowSurface {
+    type Frame = wgpu::SurfaceTexture;
+    type Config = wgpu::SurfaceConfiguration;
+
+    fn acquire(&mut self) -> Acquired<Self::Frame> {
+        std::thread::sleep(self.stall);
+        match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(f)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(f) => Acquired::Frame(f),
+            wgpu::CurrentSurfaceTexture::Outdated => Acquired::Outdated,
+            _ => Acquired::Retry,
+        }
+    }
+
+    fn configure(&mut self, config: &Self::Config) {
+        self.surface.configure(&self.device, config);
+    }
+
+    fn present(&mut self, frame: Self::Frame) {
+        self.queue.present(frame);
+    }
+}
+
+struct Live {
+    pump: FramePump<WindowSurface>,
+    busy: GpuBusy,
     config: wgpu::SurfaceConfiguration,
     stage: Stage,
     window: Arc<Window>,
@@ -182,6 +214,7 @@ impl Shell {
         config.present_mode = wgpu::PresentMode::Fifo;
         config.format = config.format.remove_srgb_suffix();
         config.view_formats = vec![];
+        config.desired_maximum_frame_latency = 1;
         surface.configure(&gpu.device, &config);
         #[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(unused_mut))]
         let mut stage = Stage::with_gpu(gpu.clone())?;
@@ -241,8 +274,27 @@ impl Shell {
             display: display_hdr,
             link: Some(hdr_link),
         });
+        let pump = FramePump::spawn(
+            WindowSurface {
+                surface,
+                device: gpu.device.clone(),
+                queue: gpu.queue.clone(),
+                stall: Duration::from_millis(
+                    std::env::var("TVBENCH_STALL_ACQUIRE_MS")
+                        .ok()
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0),
+                ),
+            },
+            {
+                let window = window.clone();
+                move || window.request_redraw()
+            },
+        );
+        pump.configure(config.clone());
         self.live = Some(Live {
-            surface,
+            pump,
+            busy: GpuBusy::new(),
             config,
             stage,
             window,
@@ -286,8 +338,7 @@ impl ApplicationHandler for Shell {
                 live.cursor_event(CursorEvent::Resized);
                 live.config.width = size.width.max(1);
                 live.config.height = size.height.max(1);
-                live.surface
-                    .configure(&live.stage.r.gpu.device, &live.config);
+                live.pump.configure(live.config.clone());
                 live.window.request_redraw();
             }
             WindowEvent::ModifiersChanged(m) => self.mods = m.state(),
@@ -377,6 +428,7 @@ impl ApplicationHandler for Shell {
                 live.window.request_redraw();
             }
             WindowEvent::RedrawRequested => {
+                live.pump.want_frame();
                 let now = Instant::now();
                 if let Some(b) = &mut self.bench {
                     let t = b.started.elapsed().as_secs_f64();
@@ -430,28 +482,23 @@ impl ApplicationHandler for Shell {
                         live.config.format = live.sdr_format;
                         live.config.color_space = wgpu::SurfaceColorSpace::Auto;
                     }
-                    live.surface
-                        .configure(&live.stage.r.gpu.device, &live.config);
+                    live.pump.configure(live.config.clone());
                     live.hdr_active = want_hdr;
                 }
                 live.stage
                     .r
                     .set_hdr_output(want_hdr.then_some(live.display_peak_nits));
-                let frame = match live.surface.get_current_texture() {
-                    wgpu::CurrentSurfaceTexture::Success(f)
-                    | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
-                    wgpu::CurrentSurfaceTexture::Outdated => {
-                        live.surface
-                            .configure(&live.stage.r.gpu.device, &live.config);
-                        live.window.request_redraw();
-                        return;
-                    }
-                    _ => {
-                        live.window.request_redraw();
-                        return;
-                    }
+                let Some(ready) = live.pump.take() else {
+                    live.pump.want_frame();
+                    return;
                 };
-                let acquired_ms = now.elapsed().as_secs_f32() * 1000.0;
+                let frame = ready.frame;
+                let acquired_ms = ready.waited.as_secs_f32() * 1000.0;
+                let interval_ms = self.app.env.ladder.interval_ms().max(1.0);
+                if let Some(hint) = live.busy.note(acquired_ms, interval_ms) {
+                    eprintln!("{hint}");
+                    self.app.show_toast("GPU busy, the display is slow to take frames");
+                }
                 let view = frame.texture.create_view(&Default::default());
                 let build_started = Instant::now();
                 let p = self.app.paint(
@@ -471,7 +518,8 @@ impl ApplicationHandler for Shell {
                         false
                     }
                 };
-                live.stage.r.gpu.queue.present(frame);
+                live.pump.present(frame);
+                live.pump.want_frame();
                 self.first_frame.note_render(rendered);
                 self.app.note_frame(now.elapsed().as_secs_f32() * 1000.0);
                 if let Some(b) = &mut self.bench {
@@ -495,9 +543,7 @@ impl ApplicationHandler for Shell {
                 }
                 if self.app.quit {
                     event_loop.exit();
-                    return;
                 }
-                live.window.request_redraw();
             }
             _ => {}
         }
