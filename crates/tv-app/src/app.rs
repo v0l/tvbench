@@ -1722,6 +1722,8 @@ impl App {
         st.r.quality = self.quality();
         st.r.render_scale = if let Some(s) = self.render_scale_override {
             s
+        } else if let Some(s) = self.env.settings.render_scale {
+            s
         } else if self.env.settings.quality.is_some() {
             1.0
         } else {
