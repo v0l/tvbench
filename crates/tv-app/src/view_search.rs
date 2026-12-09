@@ -355,6 +355,9 @@ fn text_w(st: &mut Stage, s: &str, style: &TextStyle) -> f32 {
     if s.is_empty() {
         return 0.0;
     }
+    if !s.ends_with(' ') {
+        return st.r.measure_text(s, style).width;
+    }
     let guard = format!("{s}l");
     st.r.measure_text(&guard, style).width - st.r.measure_text("l", style).width
 }
@@ -392,8 +395,14 @@ fn paint_title(
         segments.push((at, title.len(), false));
     }
     let measure = TextStyle::new(26.0, weight, crate::ui::txt(1.0));
+    let mut gap = 0.0;
     for (a, b, hit) in segments {
-        let off = text_w(st, &title[..a], &measure);
+        let a = a + (title[a..b].len() - title[a..b].trim_start().len());
+        if a >= b {
+            continue;
+        }
+        let off = text_w(st, &title[..a], &measure) + gap;
+        gap += 6.0;
         if off >= rect.w {
             break;
         }

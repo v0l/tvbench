@@ -11,7 +11,7 @@ Providers are for services you own and for free or licensed content. No torrent,
 | Capability | Trait | Gives |
 |---|---|---|
 | Browse | `Browse` | sections, home rows, paged items |
-| Search | `Search` | paged results |
+| Search | `Search` | paged results, ranked by `tv_core::text_match`. A provider may return a superset of the true matches and the registry ranks the merged list with the same scores (simpler than carrying a score through every provider, and it keeps server side search for Jellyfin and Emby unchanged). `names` lists titles for the "Did you mean" suggestion |
 | Details | `DetailsCap` | an item with children (seasons, episodes, tracks) and similar items |
 | Playable | `Playable` | streams with audio, subtitle tracks, chapters and a resume position |
 | Progress | `Progress` | report position, set watched, set favourite |

@@ -279,8 +279,8 @@ fn dl(a: &[char], b: &[char], max: usize, buf: &mut Vec<u16>) -> usize {
     for i in 0..=n {
         buf[i * w] = i as u16;
     }
-    for j in 0..=m {
-        buf[j] = j as u16;
+    for (j, cell) in buf.iter_mut().enumerate().take(m + 1) {
+        *cell = j as u16;
     }
     for i in 1..=n {
         for j in 1..=m {

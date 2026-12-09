@@ -195,10 +195,9 @@ fn the_emphasised_span_does_not_move_the_layout() {
         if let (Some(lo), Some(hi)) = (
             title_y.iter().cloned().reduce(f32::min),
             title_y.iter().cloned().reduce(f32::max),
-        ) {
-            if hi - lo > 1.0 {
-                failures.push(format!("{w}x{h}: title pieces differ in y {title_y:?}"));
-            }
+        ) && hi - lo > 1.0
+        {
+            failures.push(format!("{w}x{h}: title pieces differ in y {title_y:?}"));
         }
         if let Some(dir) = &shots {
             st.r.render(&p).unwrap();

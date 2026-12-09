@@ -11,6 +11,7 @@ No Raspberry Pi 5 has booted a tvbench image. Every row below that needs one is 
 
 | Feature | State | How it was checked |
 |---|---|---|
+| Fuzzy search (tuner, IPTV, radio, local folder, demo, merged list) | works in tests | `tv_core::text_match`: accent and width fold, number words and roman numerals, tokens in any order, initials, joined words, typo tolerance (0 edits under 4 letters, 1 up to 7, 2 above), ranking, matched span and "Did you mean". Uses `unicode-normalization` (MIT or Apache 2). 20 000 candidates in release on the build host: median about 14 ms, p99 about 40 ms per query on one thread, off the render thread through `Job` |
 | Home, Details, Search, Settings, Library screens | works in tests | in process app tests at the eight window sizes, golden render in `glass_bench_render` |
 | Focus, pointer, touch, keyboard, IME | works in tests | `tv-core` input tests and `tv-app/tests/input.rs` |
 | One navigation tree, top menu as a shell region, focus memory, Up from library filters reaches the menu | works in tests | `tv-app/tests/navigation.rs`: table driven over every destination and pushed screen, seeded random keys, menu rect at nine sizes, pointer, remote Up in `tests/remote.rs`; not tried on the box |
