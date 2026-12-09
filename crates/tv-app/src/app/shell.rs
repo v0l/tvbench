@@ -200,7 +200,10 @@ impl App {
             Page::Library(v) => v.filter_choice(),
             _ => 0,
         };
-        let f = self.view_mut().grid().focus();
+        let f = match &self.screen {
+            Page::Settings(v) => v.category_focus(),
+            _ => self.view_mut().grid().focus(),
+        };
         Memo {
             row: f.row,
             col: f.col,

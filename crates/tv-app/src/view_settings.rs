@@ -403,6 +403,10 @@ impl SettingsView {
         }
     }
 
+    pub fn category_focus(&self) -> tv_core::focus::Focus {
+        self.cats.focus()
+    }
+
     pub fn level(&self) -> Level {
         self.level
     }
