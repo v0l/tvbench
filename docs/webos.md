@@ -98,6 +98,46 @@ Native dependencies for the target: `drm-sys` and `wayland-sys` load their libra
 
 Player. The GStreamer path of lumina-video-core is not built for webOS, and there is no GStreamer player on the TV side to depend on. The pinned lumina-video-core revision has no FFmpeg or hwmedia path, so the webOS build has no player yet: the app runs with the fake player, and nothing plays. Playing needs the lumina FFmpeg and hwmedia series and a webOS `Player` on top of hwmedia NDL. The audio and subtitle policy modules are copied under `src/media_policy` for the build without lumina and stay the lumina ones on desktop.
 
+## Package
+
+`scripts/webos-package.sh` takes `target/webos/tvbench` from the cross build and writes `target/webos/org.tvbench.app_<version>_arm.ipk`. `ares-package` is not installed on the build host, so the script builds the ipk by hand: an `ar` archive of `debian-binary` (`2.0`), `control.tar.gz` and `data.tar.gz`, with fixed owner and time so the result is repeatable. If `ares-package` is on the path the script also runs `ares-package --info` on the result.
+
+Layout of `data.tar.gz`, all under `usr/palm/applications/org.tvbench.app/`:
+
+| File | Content |
+|---|---|
+| `appinfo.json` | `id org.tvbench.app`, `version` from the workspace, `vendor tvbench`, `type native`, `main tvbench`, `title`, `icon`, `largeIcon`, `splashBackground` |
+| `tvbench` | the stripped 32 bit ARM binary, mode 0755 |
+| `icon.png`, `largeIcon.png`, `splash.png` | 80x80, 130x130 and 1920x1080, rendered by the `webos_icons` example of `tv-app` (the app's own renderer and bold wordmark on the dark brand gradient, run headless on the software Vulkan driver by `scripts/webos-icons.sh`) |
+
+No `requiredPermissions` are set: the spike found none needed for a window. Fonts and shaders are compiled into the binary, so there are no other files. The script fails if the binary is not ARM, a file is over 40 MB (`WEBOS_MAX_FILE_MB`) or the ipk is over 80 MB (`WEBOS_MAX_IPK_MB`).
+
+`scripts/test-webos-package.sh` unpacks the ipk and checks the members, the appinfo fields, id and type, that the version equals the workspace version, that every file the manifest names exists, that the main file is an executable ELF32 ARM, the icon sizes, the file size limit, that no secret patterns appear, and that only the app dir is written. It also runs both scripts in dry run. It needs no TV and builds a tiny ARM stub when `WEBOS_BIN` is not set.
+
+## Install and remove
+
+Both scripts need the TV address as an argument and never assume one. Each prints every command before it runs, and `--dry-run` prints the plan and touches nothing.
+
+```
+scripts/webos-build.sh
+scripts/webos-package.sh
+scripts/webos-install.sh <tv-address> --dry-run
+scripts/webos-install.sh <tv-address>
+scripts/webos-remove.sh <tv-address> --dry-run
+scripts/webos-remove.sh <tv-address>
+```
+
+Routes, chosen with `--route`:
+
+| Route | How |
+|---|---|
+| `telnet` (default) | The Homebrew Channel root shell on port 23. The desktop serves the ipk with a short lived `python3 -m http.server`, the TV fetches it with `wget` into `/tmp`, then `luna-send` calls `com.webos.appInstallService/dev/install` |
+| `ssh` | The Developer Mode jail on port 9922 (`prisoner`, key from `WEBOS_SSH_KEY`, default `~/.ssh/lgtv4_webos_rsa`). The ipk is streamed into `/tmp` and installed with the same luna call |
+
+After the install the script reads `luna://com.webos.applicationManager/listApps` and fails unless `org.tvbench.app` is listed. It then deletes the copied ipk. The remove script calls `appInstallService/dev/remove` for the app id, deletes `/media/developer/tvbench` and any copied ipk in `/tmp`, and checks the app is gone from the list. It refuses a data dir outside `/media/developer`. The `appInstallService/dev/install` call is known to work on this TV: the hwmedia test app was installed through it on the C4. Whether this ipk installs is not known. Neither script touches a system partition or a TV setting.
+
+First run: open the launcher and pick tvbench. Until the window backend exists the app starts, runs the headless path and exits, so the first useful run is the `ep1` probe, not the home screen. If the install call reports an error, read `/media/developer/log` on the TV before trying again. The ssh route needs Developer Mode switched on and its session extended.
+
 ## Checked on the TV and not
 
 | Item | State |
@@ -109,13 +149,16 @@ Player. The GStreamer path of lumina-video-core is not built for webOS, and ther
 | Input device and seat list | read |
 | Audio cards and sound server | read |
 | hwmedia V4L2 decode and NDL probe | from the hwmedia run log, not rerun here |
+| ipk built from the real cross build (13 MB), members, appinfo, icons, ELF arch, size and version checked by `scripts/test-webos-package.sh` | done, no TV |
+| Install and remove scripts in dry run | done, no TV |
+| Install, appears in the launcher list, launch, remove | not tried |
 | Any tvbench or wgpu code on the TV | not tried |
 | Window, GLES context, frame times, video plane, passthrough, remote keys | not tried |
 
 ## Follow up steps
 
 1. Cross build: done, see Cross build. Check `webosbrew-toolbox-ipk-verify` against firmware 11 with the ipk step.
-2. Packager and appinfo: `scripts/webos-ipk.sh` writes `appinfo.json` (`id org.tvbench.app`, `type native`, `main tvbench`, `vendor tvbench`, `version` from the workspace, an 80x80 icon, a 130x130 large icon, a 1920x1080 splash) and runs `ares-package`. The ipk holds the binary, assets and the bundled FFmpeg built for armel. Budget under 80 MB.
+2. Packager and appinfo: done, see Package. The bundled FFmpeg built for armel is added when the player exists.
 3. Window and input backend: `tv-app` `webos` module on the TV's SDL, one fullscreen window sized from the output (1920x1080 first, 3840x2160 after `ep2`), key map (arrows, Enter, Back with the access policy hint, colour keys), pointer events for the Magic Remote, all three seats. Layout tests stay in process with synthetic events.
 4. Video: the hwmedia NDL presented layer with the SDL exported window; V4L2 NM12 path as the fallback; the transparent hole in the renderer; no picture claim until a person sees it.
 5. Audio: PulseAudio first (one sink at 48 kHz stereo), then the NDL path and AC3 and EAC3 passthrough checks per [audio.md](audio.md). Atmos stays not claimed until heard through eARC.
