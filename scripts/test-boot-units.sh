@@ -215,5 +215,22 @@ out=$(run_start TVBENCH_DISPLAY=direct)
 echo "$out" | grep -q 'cage-ran' && bad "a crash after the first frame ran cage in the same start"
 rm -f "$s/first-frame"
 
+printf '#!/bin/bash\ntouch "$TVBENCH_FIRST_FRAME"\nsleep 1\nexit 1\n' > "$s/direct-bin"
+echo 0 > "$s/direct-failures"
+for i in 1 2 3 4; do
+    out=$(run_start TVBENCH_DISPLAY=direct TVBENCH_DIRECT_WATCH_SECS=4)
+    echo "$out" | grep -q 'cage-ran' && bad "transient crash $i after a frame sent the box to cage"
+    sleep 2
+    [ "$(cat "$s/direct-failures")" = 0 ] || bad "transient crash $i after a frame left the counter at $(cat "$s/direct-failures")"
+done
+
+printf '#!/bin/bash\nexit 1\n' > "$s/direct-bin"
+touch "$s/first-frame"
+echo 0 > "$s/direct-failures"
+out=$(run_start TVBENCH_DISPLAY=direct)
+echo "$out" | grep -q 'cage-ran' || bad "a stale first frame marker hid a failed start"
+[ "$(cat "$s/direct-failures")" = 1 ] || bad "a stale first frame marker cleared the counter"
+rm -f "$s/first-frame"
+
 [ "$fail" = 0 ] && echo "test-boot-units: ok"
 exit "$fail"

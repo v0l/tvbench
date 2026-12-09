@@ -28,6 +28,7 @@ fi
 
 mkdir -p "$(dirname "$counter")" 2>/dev/null
 echo $((fails + 1)) > "$counter"
+rm -f "$first_frame"
 export TVBENCH_DISPLAY=direct
 say "display direct, start $((fails + 1)) of $limit before falling back"
 
@@ -49,6 +50,9 @@ trap 'kill "$child" 2>/dev/null' TERM INT
 wait "$child"
 code=$?
 kill "$watcher" 2>/dev/null
+if [ -e "$first_frame" ]; then
+    echo 0 > "$counter"
+fi
 if [ "$code" -ne 0 ] && [ ! -e "$first_frame" ]; then
     say "direct display exited with $code before a frame, using cage now"
     export TVBENCH_DISPLAY=cage

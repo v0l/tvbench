@@ -26,6 +26,14 @@ Read from the Pi with `vulkaninfo` from the vulkan-tools package and the `readba
 - So the shared modifier is linear. `dmabuf.rs` creates the render images with the linear modifier and external memory, exports the dma-buf, and the scanout imports it on card1 with PRIME and AddFB2. Measured on the Pi 5 without a display: both images exported (pitch 10240, 14745664 bytes), both imported and framed on card1, and a hash of the dma-buf contents equals a hash of the rendered frame read back through wgpu. The commit and the IN_FENCE_FD are not tried because no output is connected, so the render is waited on with a GPU poll before each commit.
 - The scanout uses this path when the export works and falls back to the dumb buffer readback when the extensions, the export or the import fail. The log says `scanout path: zero copy dma-buf, linear` or `scanout path: dumb buffer readback`.
 
+## IN_FENCE_FD
+
+Read on the Pi 5 with the `zero_copy_probe` example: every plane on card1, primary and overlay, has the `IN_FENCE_FD` property. The plan for the commit with a connected output:
+
+1. Export the render fence as a sync file fd (VK_KHR_external_semaphore_fd, which V3DV exposes) and set it as `IN_FENCE_FD` on the primary plane in the same atomic commit as `FB_ID`. The kernel then waits for the render before scanning out, and the CPU wait on the GPU goes away.
+2. When the plane has no `IN_FENCE_FD`, or the semaphore export fails, the commit keeps today's behaviour: wait for the GPU with a device poll, then commit. The log says which one ran.
+3. Until a TV is connected the fence path is not run, so the poll path is the shipped one.
+
 ## Readback cost
 
 Measured on the Pi 5 with no display, at 2560x1440 with the menus screen rendered offscreen on V3D:

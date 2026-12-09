@@ -6,6 +6,7 @@ mod imp {
     use std::sync::Arc;
     use std::time::Instant;
 
+    use drm::Device as _;
     use drm::control::Device as ControlDevice;
     use tv_app::app::App;
     use tv_app::dmabuf::{FORMAT, export_image, open_gpu, read_dmabuf};
@@ -73,6 +74,33 @@ mod imp {
             .open(&path)
             .unwrap();
         let card = Card(file.into());
+        card.set_client_capability(drm::ClientCapability::UniversalPlanes, true)
+            .ok();
+        card.set_client_capability(drm::ClientCapability::Atomic, true)
+            .ok();
+        for p in card.plane_handles().unwrap() {
+            let props = card.get_properties(p).unwrap();
+            let mut names = Vec::new();
+            let mut kind = 0;
+            for (id, value) in props.iter() {
+                let name = card
+                    .get_property(*id)
+                    .unwrap()
+                    .name()
+                    .to_string_lossy()
+                    .into_owned();
+                if name == "type" {
+                    kind = *value;
+                }
+                names.push(name);
+            }
+            println!(
+                "plane {} type {kind} has IN_FENCE_FD {}: {}",
+                u32::from(p),
+                names.iter().any(|n| n == "IN_FENCE_FD"),
+                names.join(" ")
+            );
+        }
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let (gpu, _) = open_gpu(instance).expect("open gpu with export extensions");
         let gpu = Arc::new(gpu);

@@ -201,8 +201,8 @@ mod real {
     use crate::direct_display::Seat;
     use crate::drm_device::KmsDevice;
     use crate::drm_device::real::DrmKms;
-    use crate::libseat::LibseatSeat;
     use crate::kms_scanout::{KmsScanout, ScanoutTarget};
+    use crate::libseat::LibseatSeat;
     use crate::uevent::{UdevHotplug, netlink::NetlinkUevents};
 
     fn card_path() -> Result<String> {
