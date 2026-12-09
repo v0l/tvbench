@@ -153,6 +153,8 @@ pub struct QualityOptions {
     pub options: Vec<QualityOption>,
     pub current: StreamInfo,
     pub selected: String,
+    #[serde(default)]
+    pub can_transcode: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

@@ -5,6 +5,7 @@ use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tv_core::media::*;
+use tv_core::outlook::TranscodeTarget;
 use tv_core::playback::*;
 use tv_core::provider::*;
 
@@ -55,6 +56,7 @@ pub struct Options {
     pub audio_language: Option<String>,
     pub subtitle_language: Option<String>,
     pub direct_play: bool,
+    pub allow_transcode: bool,
 }
 
 impl Options {
@@ -68,6 +70,7 @@ impl Options {
             audio_language: get("audio_language"),
             subtitle_language: get("subtitle_language"),
             direct_play: m.get("direct_play").map(String::as_str) != Some("false"),
+            allow_transcode: m.get("allow_transcode").map(String::as_str) == Some("true"),
         }
     }
 }
@@ -715,7 +718,24 @@ const QUALITY_STEPS: [(&str, &str, u64, u32); 5] = [
     ("4", "480p 4 Mbps", 4_000_000, 480),
 ];
 
-fn device_profile(max_bitrate: u64) -> Value {
+fn device_profile(max_bitrate: u64, target: Option<&TranscodeTarget>) -> Value {
+    let mut profile = base_profile(max_bitrate);
+    if let Some(t) = target {
+        profile["TranscodingProfiles"][0]["VideoCodec"] = json!(t.codec);
+        profile["CodecProfiles"] = json!([{
+            "Type": "Video",
+            "Codec": t.codec,
+            "Conditions": [
+                { "Condition": "LessThanEqual", "Property": "Width", "Value": t.width.to_string(), "IsRequired": false },
+                { "Condition": "LessThanEqual", "Property": "Height", "Value": t.height.to_string(), "IsRequired": false },
+                { "Condition": "LessThanEqual", "Property": "VideoBitDepth", "Value": "8", "IsRequired": false }
+            ]
+        }]);
+    }
+    profile
+}
+
+fn base_profile(max_bitrate: u64) -> Value {
     json!({
         "MaxStreamingBitrate": max_bitrate,
         "MaxStaticBitrate": max_bitrate,
@@ -785,6 +805,18 @@ impl Jellyfin {
         Ok(v)
     }
 
+    fn user_may_transcode(&self, ctx: &Ctx) -> bool {
+        let Ok(s) = self.session() else {
+            return false;
+        };
+        match self.get(ctx, &format!("/Users/{}", s.user_id), &[]) {
+            Ok(u) => u["Policy"]["EnableVideoPlaybackTranscoding"]
+                .as_bool()
+                .unwrap_or(true),
+            Err(_) => true,
+        }
+    }
+
     fn chapter_image(&self, item: &str, index: usize, tag: &str) -> String {
         format!(
             "{}/Items/{}/Images/Chapter/{}?tag={}&maxWidth=480",
@@ -800,6 +832,7 @@ impl Jellyfin {
         start_secs: u32,
         audio_index: Option<u32>,
         source_id: &str,
+        target: Option<&TranscodeTarget>,
     ) -> ProviderResult<Value> {
         let s = self.session()?;
         let mut query = vec![
@@ -807,8 +840,8 @@ impl Jellyfin {
             ("MaxStreamingBitrate", max_bitrate.to_string()),
             ("StartTimeTicks", (start_secs as u64 * TICKS).to_string()),
             ("AutoOpenLiveStream", "false".into()),
-            ("EnableDirectPlay", "true".into()),
-            ("EnableDirectStream", "true".into()),
+            ("EnableDirectPlay", (!target.is_some()).to_string()),
+            ("EnableDirectStream", (!target.is_some()).to_string()),
             ("EnableTranscoding", "true".into()),
         ];
         if let Some(i) = audio_index {
@@ -819,7 +852,7 @@ impl Jellyfin {
             ctx,
             &format!("/Items/{}/PlaybackInfo", id.id),
             &query,
-            &json!({ "DeviceProfile": device_profile(max_bitrate) }),
+            &json!({ "DeviceProfile": device_profile(max_bitrate, target) }),
         )
     }
 
@@ -1061,6 +1094,7 @@ impl Quality for Jellyfin {
         Ok(QualityOptions {
             options,
             current: Jellyfin::info_from_source(&src, false, None),
+            can_transcode: self.user_may_transcode(ctx),
             selected: self
                 .options
                 .quality_cap
@@ -1077,7 +1111,13 @@ impl Quality for Jellyfin {
         option: &str,
         start_secs: u32,
     ) -> ProviderResult<(Stream, StreamInfo)> {
-        let max = if option == "direct" {
+        let target = TranscodeTarget::parse(option);
+        if target.is_some() && !self.options.allow_transcode {
+            return Err(ProviderError::Other(
+                "transcoded playback is not allowed for this source".into(),
+            ));
+        }
+        let max = if option == "direct" || target.is_some() {
             1_000_000_000
         } else {
             QUALITY_STEPS
@@ -1098,7 +1138,15 @@ impl Quality for Jellyfin {
             .and_then(|src| src["Id"].as_str())
             .unwrap_or(&id.id)
             .to_string();
-        let info = self.playback_info(ctx, id, max, start_secs, audio_index, &source_id)?;
+        let info = self.playback_info(
+            ctx,
+            id,
+            max,
+            start_secs,
+            audio_index,
+            &source_id,
+            target.as_ref(),
+        )?;
         let src = info["MediaSources"]
             .as_array()
             .and_then(|a| a.first())
@@ -1121,6 +1169,11 @@ impl Quality for Jellyfin {
             info.bitrate = Some(max);
             self.remember_method(id, PlayMethod::Transcode);
             return Ok((base, info));
+        }
+        if target.is_some() {
+            return Err(ProviderError::Other(
+                "the server did not offer a transcode".into(),
+            ));
         }
         let direct = src["SupportsDirectPlay"].as_bool().unwrap_or(false);
         let audio_param = audio_index
