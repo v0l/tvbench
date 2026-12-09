@@ -42,6 +42,7 @@ pub struct Env {
     pub display: tv_core::outlook::DisplayFacts,
     pub choices: std::collections::HashMap<MediaId, tv_core::outlook::Choice>,
     pub pointer_focus: bool,
+    pub guide_view: crate::guide_worker::GuideView,
 }
 
 enum Page {
@@ -126,6 +127,7 @@ pub struct App {
     audio_poll: f32,
     net: tv_core::network::NetworkMonitor,
     net_backoff: tv_core::retry::Backoff,
+    pub guide: crate::guide_worker::GuideWorker,
 }
 
 impl App {
@@ -281,6 +283,7 @@ impl App {
             display: tv_core::outlook::DisplayFacts::default(),
             choices: std::collections::HashMap::new(),
             pointer_focus: false,
+            guide_view: crate::guide_worker::GuideView::default(),
         };
         let net_backoff = tv_core::retry::Backoff::new(env.data.timeout);
         let book = tv_core::sources::Book::in_memory(
@@ -353,6 +356,7 @@ impl App {
             audio_poll: 0.0,
             net: tv_core::network::NetworkMonitor::always_up(),
             net_backoff,
+            guide: crate::guide_worker::GuideWorker::default(),
         }
     }
 
@@ -438,6 +442,31 @@ impl App {
 
     pub fn saver_index(&self) -> Option<usize> {
         self.saver.as_ref().map(|s| s.index())
+    }
+
+    pub fn wake_sources(&self, images_in_flight: usize, external_event: bool) -> crate::wake::Sources {
+        crate::wake::Sources {
+            recent_input: self.idle.idle_for() < crate::wake::INPUT_ACTIVE_SECS,
+            external_event,
+            pending_job: self.is_busy()
+                || self.zap_job.is_some()
+                || self.preplay_toast.is_some()
+                || self.playback.is_resolving()
+                || self.playback.is_switching()
+                || self.playback.extras_pending(),
+            image_in_flight: images_in_flight > 0,
+            player_active: self.playback.is_active(),
+            toast: self.toast.is_some(),
+            screensaver: self.saver.is_some(),
+            overlay_flow: self.setup.is_some()
+                || self.sources.is_some()
+                || self.network_view.is_some()
+                || self.panel.is_some(),
+        }
+    }
+
+    pub fn frame_interval(&self) -> std::time::Duration {
+        std::time::Duration::from_secs_f32(self.env.ladder.interval_ms().max(1.0) / 1000.0)
     }
 
     pub fn idle_secs(&self) -> f32 {
@@ -992,6 +1021,7 @@ impl App {
                 )));
             }
             Outcome::SubtitlesChanged => self.subtitles_changed(),
+            Outcome::LiveChanged => self.live_changed(),
             Outcome::DeinterlaceChanged => self.deinterlace_changed(),
             Outcome::AudioChanged => self.audio_changed(),
         }
@@ -1026,6 +1056,26 @@ impl App {
         }
     }
 
+    fn live_changed(&mut self) {
+        if let Some(dir) = &self.persist_dir {
+            self.env.settings.live.save(dir);
+        }
+    }
+
+    fn step_guide(&mut self, dt: f32) {
+        use chrono::Timelike;
+        let watching = self.playing.is_some() || self.playback.is_active();
+        let c = crate::guide_worker::Conditions {
+            watching,
+            other_tuner_use: false,
+            idle_secs: self.idle.idle_for(),
+            hour: chrono::Local::now().hour(),
+            prefs: self.env.settings.live,
+        };
+        self.guide.step(dt, &self.env.data, &c);
+        self.env.guide_view = self.guide.view.clone();
+    }
+
     fn subtitles_changed(&mut self) {
         self.controls.prefs.subtitles = self.env.settings.subtitles.clone();
         if let Some(dir) = &self.persist_dir {
@@ -1035,6 +1085,7 @@ impl App {
 
     pub fn persist_to(&mut self, dir: &std::path::Path) {
         self.persist_dir = Some(dir.to_path_buf());
+        self.env.settings.live = crate::live_prefs::LivePrefs::load(dir);
         self.env.audio.persist_to(dir);
     }
 
@@ -1091,6 +1142,7 @@ impl App {
         }
         self.saved_simple = Some((s.render_scale, s.reduced, s.high_contrast, s.key_hints, s.scroll_anchor));
         self.persist_dir = Some(crate::config::config_dir());
+        self.env.settings.live = crate::live_prefs::LivePrefs::load(&crate::config::config_dir());
     }
 
     fn reload_home(&mut self) {
@@ -1110,7 +1162,9 @@ impl App {
         }
         self.env.audio.refresh();
         self.env.audio.apply(&mut *self.playback.player);
+        self.guide.yield_tuner();
         self.playback.play(&self.env.data, &id);
+        self.guide.note_tune(&self.env.data, &id);
         self.playing = Some(id);
     }
 
@@ -1696,10 +1750,15 @@ impl App {
             Page::Library(s) => s.step(dt, &self.env),
             Page::Live(s) => {
                 s.set_watching(self.playing.is_some() || self.playback.is_active());
-                s.step(dt, &self.env)
+                s.step(dt, &self.env);
+                if let Some(list) = s.take_view_change() {
+                    self.env.settings.live.list = list;
+                    self.live_changed();
+                }
             }
         }
         self.apply_pending();
+        self.step_guide(dt);
         for d in &mut self.details {
             d.step(dt, &self.env);
         }

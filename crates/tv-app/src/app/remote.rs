@@ -15,6 +15,7 @@ pub struct RemoteLink {
 
 impl App {
     pub fn attach_remote(&mut self, link: RemoteLink) {
+        link.service.on_command(crate::wake::notify);
         self.env.remote = Some(link);
     }
 

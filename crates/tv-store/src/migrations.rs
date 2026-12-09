@@ -111,4 +111,11 @@ CREATE TABLE posters (
     touched_at INTEGER NOT NULL
 );
 ",
+    "
+CREATE TABLE guide_state (
+    provider TEXT PRIMARY KEY,
+    state TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+",
 ];

@@ -246,6 +246,8 @@ fn select_on_a_programme_tunes_and_back_returns_to_the_guide() {
     key(&mut a, KeyName::Right);
     let id = a.live_view().unwrap().model.focused_channel().unwrap().id.clone();
     key(&mut a, KeyName::Enter);
+    assert!(a.live_view().unwrap().panel.is_some(), "the fixture is in the future");
+    key(&mut a, KeyName::Enter);
     assert_eq!(a.playing.as_ref(), Some(&id));
     key(&mut a, KeyName::Escape);
     key(&mut a, KeyName::Escape);

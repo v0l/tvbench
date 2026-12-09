@@ -60,6 +60,65 @@ fn a_kill_nine_during_writes_leaves_a_consistent_book() {
     }
 }
 
+fn guide_events(transponders: usize) -> Vec<tv_store::EventRow> {
+    (0..transponders)
+        .flat_map(|t| {
+            (0..50).map(move |i| tv_store::EventRow {
+                service_id: (t * 10 + i % 5) as u16,
+                start: (t * 100_000 + i * 3600) as i64,
+                stop: (t * 100_000 + i * 3600 + 1800) as i64,
+                title: format!("t{t}"),
+                ..tv_store::EventRow::default()
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn child_guide_writer() {
+    let Ok(dir) = std::env::var("TVB_CHILD_DIR") else {
+        return;
+    };
+    let lib = LibraryStore::open(Path::new(&dir)).unwrap();
+    let mut visited: Vec<String> = Vec::new();
+    for t in 1..60 {
+        lib.save_guide("sat", t as i64, &guide_events(t)).unwrap();
+        visited.push(format!("t{}", t - 1));
+        lib.save_guide_state("sat", &visited.join(",")).unwrap();
+    }
+}
+
+#[test]
+fn a_kill_nine_during_guide_writes_keeps_every_finished_transponder() {
+    let dir = tempfile::tempdir().unwrap();
+    for round in 0..5 {
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "child_guide_writer", "--nocapture", "--test-threads=1"])
+            .env("TVB_CHILD_DIR", dir.path())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(150 + round * 90));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        let lib = LibraryStore::open(dir.path()).unwrap();
+        assert_eq!(lib.integrity().unwrap(), "ok");
+        let (_, events) = lib.guide("sat");
+        assert_eq!(events.len() % 50, 0, "round {round}: {} events is a partial transponder", events.len());
+        let transponders = events.len() / 50;
+        for t in 0..transponders {
+            let n = events.iter().filter(|e| e.title == format!("t{t}")).count();
+            assert_eq!(n, 50, "round {round}: transponder {t} is incomplete");
+        }
+        let visited = lib
+            .guide_state("sat")
+            .map(|s| s.split(',').count())
+            .unwrap_or(0);
+        assert!(visited <= transponders, "round {round}: state says {visited} done, events hold {transponders}");
+    }
+}
+
 #[test]
 fn the_app_and_a_scan_write_at_once_without_a_locked_error() {
     let dir = tempfile::tempdir().unwrap();
@@ -149,6 +208,33 @@ fn clear_cache_empties_the_library_and_never_touches_the_config() {
     assert_eq!(config.secret("jf").as_deref(), Some("u:t"));
     assert_eq!(config.favourites("sat"), vec!["k1".to_string()]);
     assert_eq!(config.override_of("tmdb", "movie:1").as_deref(), Some("603"));
+}
+
+#[test]
+fn the_guide_state_survives_reopen_and_clear_cache_empties_it_and_the_events() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = LibraryStore::open(dir.path()).unwrap();
+    assert_eq!(lib.guide_state("sat"), None);
+    lib.save_guide_state("sat", "{\"visited\":[\"a\"]}").unwrap();
+    lib.save_guide(
+        "sat",
+        5,
+        &[tv_store::EventRow {
+            service_id: 1,
+            start: 10,
+            stop: 20,
+            title: "T".into(),
+            ..Default::default()
+        }],
+    )
+    .unwrap();
+    drop(lib);
+    let lib = LibraryStore::open(dir.path()).unwrap();
+    assert_eq!(lib.guide_state("sat").as_deref(), Some("{\"visited\":[\"a\"]}"));
+    assert_eq!(lib.guide("sat").1.len(), 1);
+    lib.clear().unwrap();
+    assert_eq!(lib.guide_state("sat"), None);
+    assert!(lib.guide("sat").1.is_empty());
 }
 
 #[test]

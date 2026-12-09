@@ -193,6 +193,7 @@ impl ImagePipeline {
                     if tx_out.send(Loaded { id: req.id, result }).is_err() {
                         return;
                     }
+                    crate::wake::notify();
                 }
             });
         }
