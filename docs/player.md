@@ -57,6 +57,14 @@ The info key, the keyboard I, or the stats chip at the right end of the bar open
 
 The average bitrate over the last 10 seconds is not measured by the pipeline yet, so that row is left out.
 
+## Live channels in the panel
+
+A live channel has no provider report, so the panel fills from the stream itself: Play mode reads `Live, satellite` (from the `msys` of the url), Container comes from the stream container (`MPEG-TS`), and Codec, profile, level, size, frame rate, Scan and Bitrate come from `scan_probe` (SPS and sequence headers, bitrate counted over the first seconds of the elementary stream). Network shows the Transponder (frequency, polarisation, symbol rate) and a Signal row of the form `82 percent, quality 80, locked`.
+
+## Audio description
+
+A track is an audio description when the PMT audio type is 3, the language code is `NAR`, `AD`, `QAD` or `VIS`, or its title says so (`tv_core::audio_desc`). When the player picked such a track the session selects the first main track instead, preferring English, once per start; a later user choice is kept. The audio menu labels the track `Audio description`. The audio type itself is not exposed by the pinned GStreamer tags, so the language code and title decide for now.
+
 ## Playback outlook
 
 `tv_core::outlook::playback_outlook(stream, decoder_caps, display)` is a pure function that says before playback whether this box can play a stream smoothly: `Smooth`, `HardwareDecodeMissing { codec, profile, bit_depth, resolution }` or `TooSlowForResolution { measured_fps, needed_fps }`. It never uses a threshold of its own.

@@ -26,6 +26,7 @@ Each file answers one question and describes what is true now. History is in git
 | [perf.md](perf.md) | measure the Pi 5 frame times per quality level and read the table |
 | [playback-fixtures.md](playback-fixtures.md) | get the test films, cut them and run the playback conformance suite |
 | [decode.md](decode.md) | see the Pi decode path, the converter thread measurements and the 4K ceiling |
+| [video.md](video.md) | see how interlaced video is detected and deinterlaced on the GPU |
 | [testing.md](testing.md) | run the tests, write a layout test, make screenshots |
 | [development.md](development.md) | get started on the code |
 | [glass-bench.md](glass-bench.md) | see where the glass_bench UI crates live, how to bump them, its Theme and features |
