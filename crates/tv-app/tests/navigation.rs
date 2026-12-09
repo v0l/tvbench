@@ -222,14 +222,14 @@ fn each_screen_remembers_its_cell_across_a_tab_switch() {
     assert_eq!(cell.0, 3);
     press(&mut a, Key::Back);
     assert!(a.menu_has_focus());
-    for _ in 0..4 {
+    for _ in 0..5 {
         press(&mut a, Key::Left);
     }
     assert_eq!(a.menu_tab(), Destination::Home.index());
     press(&mut a, Key::Select);
     assert_eq!(a.destination(), Destination::Home);
     a.wait_loaded();
-    for _ in 0..4 {
+    for _ in 0..5 {
         press(&mut a, Key::Right);
     }
     press(&mut a, Key::Select);
@@ -346,7 +346,7 @@ fn the_menu_bar_is_the_same_rect_on_every_top_level_screen() {
                             && y.1 < x.1 + x.3 - 1.0
                             && x.2 < y.2 + y.4 - 1.0
                             && y.2 < x.2 + x.4 - 1.0;
-                        assert!(!hit, "shows {w}x{h}: {:?} overlaps {:?}", x.0, y.0);
+                        assert!(!hit, "shows {w}x{h}: {:?} {:?} overlaps {:?} {:?}", x.0, (x.1, x.3), y.0, (y.1, y.3));
                     }
                 }
             }

@@ -175,8 +175,8 @@ pub fn nav(
     focus_row: Option<usize>,
     selected: usize,
 ) -> Vec<Rect> {
-    glass(p, Rect::new(96.0, 44.0, 1180.0, 88.0), 44.0, 0.15);
-    tab_bar(st, p, anim, focus_row, 110.0, 48.0, selected)
+    glass(p, Rect::new(96.0, 44.0, 1214.0, 88.0), 44.0, 0.15);
+    tab_bar(st, p, anim, focus_row, 100.0, 48.0, selected)
 }
 
 pub fn drift_for(t: f32, reduced: bool) -> (f32, f32) {
@@ -258,8 +258,8 @@ pub fn clock(p: &mut Painter, text: &str, lay: &Layout) {
 pub fn clock_at(p: &mut Painter, text: &str, x_right: f32, y: f32) {
     let s = TextStyle::new(30.0, 500, crate::ui::txt(0.75))
         .align(TextAlign::Right)
-        .width(200.0);
-    p.text(x_right - 200.0, y, text, s);
+        .width(100.0);
+    p.text(x_right - 100.0, y, text, s);
 }
 
 pub fn wall_clock_text() -> String {

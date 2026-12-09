@@ -52,7 +52,7 @@ pub fn geometry(lay: &Layout, grid: bool, row_h: f32, gap: f32) -> Geo {
         let detail = Rect::new(x, lay.h - 56.0 - DETAIL_H, w, DETAIL_H);
         (header_y + 42.0, detail.y - 16.0, Some(detail))
     } else {
-        (top + CHIP_H + 20.0, lay.h - 56.0, None)
+        (header_y + 42.0, lay.h - 56.0, None)
     };
     let pitch = row_h + gap;
     let avail = (bottom - area_y).max(pitch);
@@ -351,12 +351,13 @@ pub fn paint_time_header(p: &mut Painter, m: &EpgModel, geo: &Geo) {
     }
 }
 
-pub fn paint_now_line(p: &mut Painter, m: &EpgModel, geo: &Geo) {
+pub fn paint_now_line(p: &mut Painter, m: &EpgModel, geo: &Geo, bottom: f32) {
     let Some(f) = m.now_fraction() else { return };
     let x = geo.grid_x + f * geo.grid_w;
     let c = Color::hex(NOW_COLOR);
+    let bottom = bottom.min(geo.area.bottom());
     p.fill(
-        Rect::new(x - 1.5, geo.header_y + 2.0, 3.0, geo.area.bottom() - geo.header_y - 2.0),
+        Rect::new(x - 1.5, geo.header_y + 2.0, 3.0, (bottom - geo.header_y - 2.0).max(8.0)),
         1.5,
         c.alpha(0.9),
     );

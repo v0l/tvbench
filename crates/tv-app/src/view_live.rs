@@ -652,7 +652,6 @@ impl LiveView {
         self.follow_focus(&lay);
         crate::panel::paint_backdrop(p, env);
         self.hits.begin();
-        ui::clock(p, &st.wall, &lay);
         self.paint_chips(st, p);
         self.paint_status(p);
         if self.loading {
@@ -788,7 +787,10 @@ impl LiveView {
             }
         }
         p.pop_clip();
-        lp::paint_now_line(p, &self.model, &g);
+        let rows_bottom = metrics
+            .row_rect(area, self.model.count().saturating_sub(1), off)
+            .bottom();
+        lp::paint_now_line(p, &self.model, &g, rows_bottom);
         if let Some(d) = g.detail {
             let channel = self.model.focused_channel();
             let event = self.model.focused_event();
