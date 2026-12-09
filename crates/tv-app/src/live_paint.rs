@@ -45,7 +45,7 @@ pub fn geometry(lay: &Layout, grid: bool, row_h: f32, gap: f32) -> Geo {
     let dy = lay.vshift();
     let x = lay.col_x();
     let w = lay.col_w();
-    let top = 150.0 + dy;
+    let top = 176.0 + dy;
     let chips_y = top;
     let header_y = top + CHIP_H + 12.0;
     let (area_y, bottom, detail) = if grid {
@@ -371,7 +371,7 @@ pub struct DetailLook<'a> {
     pub signal: Option<SignalReading>,
 }
 
-pub fn paint_detail(st: &mut Stage, p: &mut Painter, r: Rect, look: &DetailLook) {
+pub fn paint_detail(_st: &mut Stage, p: &mut Painter, r: Rect, look: &DetailLook) {
     ui::glass(p, r, 36.0, 0.3);
     let pad = 32.0;
     let right_w = (r.w * 0.27).clamp(260.0, 420.0);
@@ -404,25 +404,17 @@ pub fn paint_detail(st: &mut Stage, p: &mut Painter, r: Rect, look: &DetailLook)
             if let Some(f) = e.progress_at(look.now) {
                 line.push_str(&format!(", {}% through", (f * 100.0).round() as u32));
             }
-            let lw = st.r.measure_text(&line, &TextStyle::new(22.0, 500, txt(0.8)).width(left_w).lines(1)).width;
+            for extra in [e.genre.as_str(), e.rating.as_str()] {
+                if !extra.is_empty() {
+                    line.push_str(&format!(", {extra}"));
+                }
+            }
             p.text(
                 lx,
                 r.y + 66.0,
                 &line,
                 TextStyle::new(22.0, 500, txt(0.8)).width(left_w).lines(1),
             );
-            let mut cx = lx + lw + 20.0;
-            for chip in [e.genre.as_str(), e.rating.as_str()] {
-                if chip.is_empty() {
-                    continue;
-                }
-                let w = ui::pill_width(st, chip, 20.0);
-                if cx + w > lx + left_w {
-                    break;
-                }
-                ui::pill(st, p, cx, r.y + 58.0, 36.0, chip, false);
-                cx += w + 10.0;
-            }
             if let Some(f) = e.progress_at(look.now) {
                 progress_bar(
                     p,
