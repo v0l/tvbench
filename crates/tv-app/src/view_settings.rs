@@ -1216,9 +1216,10 @@ impl SettingsView {
                 cat.icon,
             );
             let text_w = width - 92.0;
+            let tight = item_h < 71.0;
             p.text(
                 rect.x + 78.0,
-                rect.y + 4.0,
+                if tight { rect.y + 1.0 } else { rect.y + 4.0 },
                 cat.title,
                 TextStyle::new(29.0, 700, ui::txt(1.0).mix(INK, f))
                     .width(text_w)
@@ -1226,7 +1227,7 @@ impl SettingsView {
             );
             p.text(
                 rect.x + 78.0,
-                rect.y + item_h - 31.0,
+                rect.y + item_h - if tight { 26.5 } else { 31.0 },
                 &self.summary_of(*id, env),
                 TextStyle::new(21.0, 500, ui::txt(0.62).mix(INK, f))
                     .width(text_w)

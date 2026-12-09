@@ -485,6 +485,38 @@ fn search_satellite() -> App {
     app
 }
 
+fn metadata_dir() -> std::path::PathBuf {
+    let d = std::env::temp_dir().join(format!("tvb-state-meta-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn metadata() -> App {
+    tv_app::config::override_config_dir_on_this_thread(Some(metadata_dir()));
+    let mut app = stress_app();
+    app.open_tab(Destination::Settings.index());
+    app.wait_loaded();
+    app.open_metadata();
+    app.settle(0.5);
+    assert!(app.panel_open());
+    app
+}
+
+fn fixmatch() -> App {
+    tv_app::config::override_config_dir_on_this_thread(Some(metadata_dir()));
+    let mut app = stress_app();
+    app.wait_loaded();
+    let item = tv_core::media::MediaItem::new(
+        tv_core::media::MediaId::new("demo", "x"),
+        tv_core::media::MediaKind::Movie,
+        "A very long film title that keeps going to test the wrapping of the heading text",
+    );
+    app.open_fix_match(item);
+    app.settle(0.5);
+    assert!(app.panel_open());
+    app
+}
+
 fn network() -> App {
     let mut app = stress_app();
     app.open_tab(Destination::Settings.index());
@@ -722,6 +754,8 @@ fn entries() -> Vec<Entry> {
         e("settings_subtitles", false, list, settings_subtitles),
         e("settings_updates", false, list, settings_updates),
         e("network", false, Scroll::Never, network),
+        e("metadata", false, Scroll::Never, metadata),
+        e("fixmatch", false, Scroll::Never, fixmatch),
         e("channels", false, list, channels),
         e("live", false, list, live),
         e("live_half_row", false, list, live_half_row_under_the_header),
@@ -785,6 +819,8 @@ fn settings_screens_keep_text_apart_in_every_state() {
         "settings_subtitles",
         "settings_updates",
         "network",
+        "metadata",
+        "fixmatch",
     ]);
 }
 

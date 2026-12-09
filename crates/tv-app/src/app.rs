@@ -2184,6 +2184,10 @@ impl App {
         self.apply(Outcome::OpenMetadata);
     }
 
+    pub fn open_fix_match(&mut self, item: MediaItem) {
+        self.apply(Outcome::OpenFixMatch(Box::new(item)));
+    }
+
     pub fn panel_submit(&mut self) {
         self.submit();
     }
