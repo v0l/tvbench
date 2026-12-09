@@ -41,10 +41,23 @@ pub type Sweeper = Arc<dyn Fn() -> Result<Sweep, String> + Send + Sync>;
 pub type Prober = Arc<dyn Fn(&str) -> Result<Sweep, String> + Send + Sync>;
 
 #[cfg(feature = "dlna")]
+static SSDP_OVERRIDE: std::sync::Mutex<Option<(String, Duration)>> = std::sync::Mutex::new(None);
+
+#[cfg(feature = "dlna")]
+pub fn set_ssdp_target(target: Option<(String, Duration)>) {
+    *SSDP_OVERRIDE.lock().unwrap() = target;
+}
+
+#[cfg(feature = "dlna")]
 pub fn sweep_dlna() -> Result<Sweep, String> {
-    let target = std::env::var("TVBENCH_SSDP_TARGET")
-        .unwrap_or_else(|_| crate::dlna::SSDP_ADDR.to_string());
-    Ok(crate::dlna_scan::survey(&target, Duration::from_secs(4)).into_sweep())
+    let (target, wait) = SSDP_OVERRIDE.lock().unwrap().clone().unwrap_or_else(|| {
+        (
+            std::env::var("TVBENCH_SSDP_TARGET")
+                .unwrap_or_else(|_| crate::dlna::SSDP_ADDR.to_string()),
+            Duration::from_secs(4),
+        )
+    });
+    Ok(crate::dlna_scan::survey(&target, wait).into_sweep())
 }
 
 #[cfg(feature = "dlna")]
@@ -314,12 +327,15 @@ impl Connector for JellyfinConnector {
             crate::jellyfin::Flavor::Emby => (crate::discovery::EMBY_DISCOVERY_MESSAGE, "emby"),
         };
         let mut sweep = Sweep::default();
-        let udp = crate::discovery::discover_with(target, message, crate::discovery::DISCOVERY_WINDOW)
-            .map_err(|e| e.to_string())?;
+        let udp =
+            crate::discovery::discover_with(target, message, crate::discovery::DISCOVERY_WINDOW)
+                .map_err(|e| e.to_string())?;
         let mut seen: Vec<String> = Vec::new();
         for s in udp {
             seen.push(s.address.trim_end_matches('/').to_string());
-            sweep.found.push(found_server(&s.name, &s.address, "UDP 7359"));
+            sweep
+                .found
+                .push(found_server(&s.name, &s.address, "UDP 7359"));
         }
         if std::env::var("TVBENCH_DISCOVERY_TARGET").is_err() {
             let ifaces = crate::lan::interfaces();

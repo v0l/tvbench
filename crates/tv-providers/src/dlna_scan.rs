@@ -78,9 +78,7 @@ pub fn parse(location: &str, xml: &str) -> ProviderResult<Description> {
         manufacturer: direct(device, "manufacturer").unwrap_or("").to_string(),
         model: direct(device, "modelName").unwrap_or("").to_string(),
         icon: largest_png(device).map(|u| join_url(&base, &u)),
-        control: own
-            .filter(|c| !c.is_empty())
-            .map(|c| join_url(&base, &c)),
+        control: own.filter(|c| !c.is_empty()).map(|c| join_url(&base, &c)),
     })
 }
 
@@ -106,7 +104,11 @@ pub struct Device {
 
 impl Device {
     pub fn detail(&self) -> String {
-        let make = if self.model.to_lowercase().contains(&self.manufacturer.to_lowercase()) {
+        let make = if self
+            .model
+            .to_lowercase()
+            .contains(&self.manufacturer.to_lowercase())
+        {
             self.model.clone()
         } else {
             format!("{} {}", self.manufacturer, self.model)
@@ -147,7 +149,7 @@ pub enum Verdict {
 pub fn judge_description(
     description: &Description,
     device: Device,
-) -> Result<Verdict, (Device, bool)> {
+) -> Result<Verdict, Box<(Device, bool)>> {
     if description.device_type.contains(SATIP) {
         return Ok(Verdict::Tuner(device));
     }
@@ -155,7 +157,7 @@ pub fn judge_description(
         return Ok(Verdict::Rejected(device, NO_LIBRARY.to_string()));
     }
     let declared = description.device_type.starts_with(MEDIA_SERVER);
-    Err((device, !declared))
+    Err(Box::new((device, !declared)))
 }
 
 pub fn vet(agent: &ureq::Agent, location: &str) -> Verdict {
@@ -173,7 +175,8 @@ fn judge(agent: &ureq::Agent, location: &str, xml: &str) -> Verdict {
     let device = device_of(location, &description);
     match judge_description(&description, device) {
         Ok(v) => v,
-        Err((device, needs_items)) => {
+        Err(boxed) => {
+            let (device, needs_items) = *boxed;
             let control = description.control.unwrap_or_default();
             match browse_probe(agent, &control, "0").map_err(plain) {
                 Ok(n) if n > 0 || !needs_items => Verdict::Library(device),
@@ -236,10 +239,10 @@ impl Survey {
 }
 
 pub fn short_reason(why: &str) -> String {
-    why.strip_prefix("This device ")
-        .or_else(|| why.strip_prefix("The device "))
-        .unwrap_or(why)
-        .to_string()
+    if why == NO_LIBRARY {
+        return "no media library".to_string();
+    }
+    why.to_string()
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -293,14 +296,10 @@ pub fn survey(target: &str, wait: Duration) -> Survey {
     let (mut found, heard) = thread::scope(|s| {
         let listener = multicast.then(|| {
             let ifaces = &ifaces;
-            s.spawn(move || {
-                lan::listen(Ipv4Addr::new(239, 255, 255, 250), 1900, ifaces, wait)
-            })
+            s.spawn(move || lan::listen(Ipv4Addr::new(239, 255, 255, 250), 1900, ifaces, wait))
         });
         let found = crate::dlna::discover_on(&routes, wait);
-        let heard = listener
-            .and_then(|h| h.join().ok())
-            .unwrap_or_default();
+        let heard = listener.and_then(|h| h.join().ok()).unwrap_or_default();
         (found, heard)
     });
     for r in heard {

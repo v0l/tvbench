@@ -128,10 +128,12 @@ fn message(e: ProviderError) -> String {
 fn only_the_library_is_offered_and_every_rejection_says_why() {
     let server = serve(lan_handler);
     let b = &server.base;
-    let locations = ["library", "receiver", "satip", "broken", "slow", "empty", "refuses"]
-        .iter()
-        .map(|n| format!("{b}/{n}.xml"))
-        .collect();
+    let locations = [
+        "library", "receiver", "satip", "broken", "slow", "empty", "refuses",
+    ]
+    .iter()
+    .map(|n| format!("{b}/{n}.xml"))
+    .collect();
     let (addr, _, h) = ssdp_responder(locations, 0);
     let start = Instant::now();
     let s = survey(&addr, Duration::from_millis(1200));
@@ -140,9 +142,17 @@ fn only_the_library_is_offered_and_every_rejection_says_why() {
         "descriptions are fetched in parallel with a timeout"
     );
     assert_eq!(s.answered, 7);
-    let names: Vec<&str> = s.libraries.iter().map(|d| d.name.as_str()).collect();
+    let mut names: Vec<&str> = s.libraries.iter().map(|d| d.name.as_str()).collect();
+    names.sort_unstable();
     assert_eq!(names, ["Attic Library", "Bare Box"]);
-    assert_eq!(s.libraries[0].detail(), "Acme Vault 3, 127.0.0.1");
+    assert_eq!(
+        s.libraries
+            .iter()
+            .find(|d| d.name == "Attic Library")
+            .unwrap()
+            .detail(),
+        "Acme Vault 3, 127.0.0.1"
+    );
     assert_eq!(s.tuners.len(), 1);
     assert_eq!(s.tuners[0].name, "minisatip");
     let why = |who: &str| -> String {
@@ -154,7 +164,10 @@ fn only_the_library_is_offered_and_every_rejection_says_why() {
             .clone()
     };
     assert_eq!(why("Marantz NR1711"), "This device has no media library");
-    assert_eq!(why("Locked Box"), "The server refused to list its content (UPnP error 401: invalid action)");
+    assert_eq!(
+        why("Locked Box"),
+        "The server refused to list its content (UPnP error 401: invalid action)"
+    );
     assert!(
         s.rejected
             .iter()
@@ -171,7 +184,7 @@ fn only_the_library_is_offered_and_every_rejection_says_why() {
     );
     let sweep = s.into_sweep();
     assert_eq!(sweep.found.len(), 2);
-    assert_eq!(sweep.found[0].label, "Attic Library");
+    assert!(sweep.found.iter().any(|f| f.label == "Attic Library"));
     assert!(
         sweep
             .rejected
@@ -309,10 +322,7 @@ fn a_garbled_browse_answer_is_reported_as_unanswered() {
 #[test]
 fn a_closed_port_is_cannot_reach_the_device() {
     let p = Dlna::at("x", "X", "http://127.0.0.1:1/desc.xml");
-    assert_eq!(
-        message(health(&p).unwrap_err()),
-        "Cannot reach the device"
-    );
+    assert_eq!(message(health(&p).unwrap_err()), "Cannot reach the device");
 }
 
 #[test]

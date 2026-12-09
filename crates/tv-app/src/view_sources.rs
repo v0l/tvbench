@@ -1,5 +1,6 @@
 use std::sync::mpsc::{Receiver, Sender, channel};
 
+use glass_bench_render::{Painter, TextAlign, TextStyle};
 use tv_core::focus::{Focus, Key, Nav};
 use tv_core::geom::{Color, Rect};
 use tv_core::motion::{Spring, Tween, curve, spring_cfg, time};
@@ -9,7 +10,6 @@ use tv_core::sources::editor::{
     Editor, Effect, Event, Mode, Outcome, Reply, Stage, TestState, run_effect,
 };
 use tv_core::sources::{Book, ConfigSpec};
-use glass_bench_render::{Painter, TextAlign, TextStyle};
 
 use crate::app::Env;
 use crate::osk;

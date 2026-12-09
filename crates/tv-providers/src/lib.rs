@@ -14,20 +14,16 @@ pub mod dlna_scan;
 mod http;
 #[cfg(feature = "iptv")]
 pub mod iptv;
-#[cfg(any(feature = "jellyfin", feature = "dlna", feature = "tuner"))]
-pub mod lan;
-#[cfg(feature = "dlna")]
-pub mod probe;
-#[cfg(feature = "jellyfin")]
-pub mod mdns;
-#[cfg(feature = "tuner")]
-pub mod tuner;
 #[cfg(feature = "jellyfin")]
 pub mod jellyfin;
 #[cfg(feature = "jellyfin")]
 pub mod jellyfin_setup;
+#[cfg(any(feature = "jellyfin", feature = "dlna", feature = "tuner"))]
+pub mod lan;
 #[cfg(feature = "local-folder")]
 pub mod local_folder;
+#[cfg(feature = "jellyfin")]
+pub mod mdns;
 #[cfg(any(
     feature = "local-folder",
     feature = "radio",
@@ -36,11 +32,15 @@ pub mod local_folder;
     feature = "tuner"
 ))]
 mod paging;
+#[cfg(feature = "dlna")]
+pub mod probe;
 #[cfg(feature = "radio")]
 pub mod radio;
 #[cfg(all(feature = "remote", unix))]
 pub mod remote;
 pub mod specs;
+#[cfg(feature = "tuner")]
+pub mod tuner;
 
 use std::sync::Arc;
 

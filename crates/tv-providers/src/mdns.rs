@@ -5,7 +5,11 @@ use crate::lan::{self, Iface};
 
 pub const GROUP: Ipv4Addr = Ipv4Addr::new(224, 0, 0, 251);
 pub const PORT: u16 = 5353;
-pub const SERVICES: [&str; 3] = ["_jellyfin._tcp.local", "_emby._tcp.local", "_http._tcp.local"];
+pub const SERVICES: [&str; 3] = [
+    "_jellyfin._tcp.local",
+    "_emby._tcp.local",
+    "_http._tcp.local",
+];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Service {
@@ -88,10 +92,12 @@ fn records(b: &[u8]) -> Option<Records> {
 
 fn kind_of(service: &str, instance: &str) -> Option<&'static str> {
     let low = instance.to_ascii_lowercase();
-    if service.starts_with("_jellyfin.") || (service.starts_with("_http.") && low.contains("jellyfin"))
+    if service.starts_with("_jellyfin.")
+        || (service.starts_with("_http.") && low.contains("jellyfin"))
     {
         Some("jellyfin")
-    } else if service.starts_with("_emby.") || (service.starts_with("_http.") && low.contains("emby"))
+    } else if service.starts_with("_emby.")
+        || (service.starts_with("_http.") && low.contains("emby"))
     {
         Some("emby")
     } else {

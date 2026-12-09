@@ -555,8 +555,8 @@ pub(crate) fn browse_probe(
             ("SortCriteria", String::new()),
         ],
     )?;
-    let doc = Document::parse(&body)
-        .map_err(|_| ProviderError::Other(BROWSE_UNANSWERED.to_string()))?;
+    let doc =
+        Document::parse(&body).map_err(|_| ProviderError::Other(BROWSE_UNANSWERED.to_string()))?;
     let answered = doc
         .descendants()
         .any(|n| n.is_element() && n.tag_name().name() == "BrowseResponse");
@@ -584,10 +584,9 @@ fn fault(body: &str) -> ProviderError {
         .and_then(|d| text_of(d.root_element(), "errorCode").map(str::to_string));
     match code.as_deref() {
         Some("701") | Some("710") | Some("720") => ProviderError::NotFound,
-        Some(c @ ("401" | "402" | "602")) => ProviderError::Other(format!(
-            "{REFUSED} (UPnP error {c}: {})",
-            upnp_meaning(c)
-        )),
+        Some(c @ ("401" | "402" | "602")) => {
+            ProviderError::Other(format!("{REFUSED} (UPnP error {c}: {})", upnp_meaning(c)))
+        }
         Some(c) => ProviderError::Other(format!("{REFUSED} (UPnP error {c})")),
         None => ProviderError::Other(BROWSE_UNANSWERED.to_string()),
     }
@@ -730,10 +729,7 @@ impl Search for Dlna {
             "Search",
             &[
                 ("ContainerID", ROOT.to_string()),
-                (
-                    "SearchCriteria",
-                    server_criteria(q),
-                ),
+                ("SearchCriteria", server_criteria(q)),
                 ("Filter", "*".into()),
                 ("StartingIndex", start.to_string()),
                 ("RequestedCount", page.limit.max(1).to_string()),

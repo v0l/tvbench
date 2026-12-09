@@ -270,7 +270,11 @@ fn a_fuzzy_query_is_sent_as_loose_server_terms_and_ranked_locally() {
         .collect()
     };
     assert_eq!(find("collection jazz")[0], "Jazz Collection");
-    assert!(find("collection jazz").iter().all(|t| t.to_lowercase().contains("jazz") || t.to_lowercase().contains("collection")));
+    assert!(
+        find("collection jazz")
+            .iter()
+            .all(|t| t.to_lowercase().contains("jazz") || t.to_lowercase().contains("collection"))
+    );
     assert_eq!(find("JAZZ")[0], "Jazz Collection");
     assert!(find("zzzzqqqq").is_empty());
 }

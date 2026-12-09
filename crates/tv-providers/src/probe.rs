@@ -86,12 +86,15 @@ fn upnp(agent: &ureq::Agent, host: &str, port: u16) -> Option<Hit> {
 
 fn plex(agent: &ureq::Agent, host: &str, port: u16) -> Option<Hit> {
     let body = get(agent, &format!("http://{host}:{port}/identity"))?;
-    body.contains("machineIdentifier").then_some(Hit::Plex { port })
+    body.contains("machineIdentifier")
+        .then_some(Hit::Plex { port })
 }
 
 fn kodi(agent: &ureq::Agent, host: &str, port: u16) -> Option<Hit> {
     let body = get(agent, &format!("http://{host}:{port}/"))?;
-    body.to_lowercase().contains("kodi").then_some(Hit::Kodi { port })
+    body.to_lowercase()
+        .contains("kodi")
+        .then_some(Hit::Kodi { port })
 }
 
 fn ssdp_unicast(host: &str) -> Vec<Hit> {
@@ -188,12 +191,12 @@ pub fn sweep_for(address: &str, kind: &str) -> Sweep {
                 .rejected
                 .push(format!("{url}: an Emby server, add it as Emby")),
             Hit::Upnp { location } => locations.push(location.clone()),
-            Hit::Plex { port } => sweep
-                .rejected
-                .push(format!("{host}:{port}: a Plex server, which tvbench does not read")),
-            Hit::Kodi { port } => sweep
-                .rejected
-                .push(format!("{host}:{port}: a Kodi web interface, not a media library")),
+            Hit::Plex { port } => sweep.rejected.push(format!(
+                "{host}:{port}: a Plex server, which tvbench does not read"
+            )),
+            Hit::Kodi { port } => sweep.rejected.push(format!(
+                "{host}:{port}: a Kodi web interface, not a media library"
+            )),
         }
     }
     sweep.answered = hits.len();
@@ -234,7 +237,8 @@ mod tests {
 
     #[test]
     fn public_info_tells_jellyfin_from_emby() {
-        let j = r#"{"ServerName":"Den","Version":"10.9.1","ProductName":"Jellyfin Server","Id":"a"}"#;
+        let j =
+            r#"{"ServerName":"Den","Version":"10.9.1","ProductName":"Jellyfin Server","Id":"a"}"#;
         let e = r#"{"ServerName":"Study","Version":"4.8.3.0","Id":"b"}"#;
         assert!(matches!(
             classify_info("http://h:8096", j),

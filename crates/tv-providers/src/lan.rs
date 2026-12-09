@@ -1,9 +1,16 @@
 use std::io::ErrorKind;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
+
+static ISOLATED: AtomicBool = AtomicBool::new(false);
+
+pub fn isolate(on: bool) {
+    ISOLATED.store(on, Ordering::SeqCst);
+}
 
 pub struct Reply {
     pub bytes: Vec<u8>,
@@ -34,7 +41,10 @@ pub fn parse_fib_trie(text: &str) -> Vec<Iface> {
     for line in text.lines() {
         let t = line.trim();
         if let Some(rest) = t.strip_prefix("+--") {
-            if let Some((net, len)) = rest.split_whitespace().next().and_then(|s| s.split_once('/'))
+            if let Some((net, len)) = rest
+                .split_whitespace()
+                .next()
+                .and_then(|s| s.split_once('/'))
                 && let (Ok(n), Ok(l)) = (net.parse::<Ipv4Addr>(), len.parse::<u32>())
                 && (1..32).contains(&l)
             {
@@ -85,6 +95,9 @@ pub fn routes_for(target: SocketAddr, ifaces: &[Iface]) -> Vec<Route> {
     }];
     if !wide || ifaces.is_empty() {
         return single;
+    }
+    if ISOLATED.load(Ordering::SeqCst) {
+        return Vec::new();
     }
     ifaces
         .iter()
@@ -195,7 +208,10 @@ pub fn listen(group: Ipv4Addr, port: u16, ifaces: &[Iface], wait: Duration) -> V
     let _ = sock.set_reuse_address(true);
     let _ = sock.set_reuse_port(true);
     if sock
-        .bind(&SockAddr::from(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, port)))
+        .bind(&SockAddr::from(SocketAddrV4::new(
+            Ipv4Addr::UNSPECIFIED,
+            port,
+        )))
         .is_err()
     {
         return Vec::new();
@@ -204,7 +220,11 @@ pub fn listen(group: Ipv4Addr, port: u16, ifaces: &[Iface], wait: Duration) -> V
     for i in ifaces {
         joined |= sock.join_multicast_v4(&group, &i.addr).is_ok();
     }
-    if !joined && sock.join_multicast_v4(&group, &Ipv4Addr::UNSPECIFIED).is_err() {
+    if !joined
+        && sock
+            .join_multicast_v4(&group, &Ipv4Addr::UNSPECIFIED)
+            .is_err()
+    {
         return Vec::new();
     }
     let socket: UdpSocket = sock.into();
