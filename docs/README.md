@@ -16,6 +16,7 @@ Each file answers one question and describes what is true now. History is in git
 | [image.md](image.md) | build, flash and check the Pi 5 image |
 | [display.md](display.md) | see how a frame reaches the TV on split render and display GPUs, and the measured cost |
 | [debian-os.md](debian-os.md) | build the Raspberry Pi OS based image, the packages and the apt repository, and read the parity list |
+| [webos.md](webos.md) | see what an LG webOS TV lets a native app do and how tvbench would be packaged for it |
 | [updates.md](updates.md) | understand A/B slots, signing and rollback, and install a bundle |
 | [boot.md](boot.md) | see what runs at boot, measure it, and read the crash evidence |
 | [remote.md](remote.md) | use or secure the phone remote |
