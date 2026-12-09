@@ -188,7 +188,8 @@ mod tests {
 
     #[test]
     fn satip_tuner_strings_map_level_lock_and_quality() {
-        let table: &[(&str, Option<(u32, u8, bool, u8)>)] = &[
+        type Want = Option<(u32, u8, bool, u8)>;
+        let table: &[(&str, Want)] = &[
             (
                 "ver=1.0;src=1;tuner=1,240,1,15,10744,h,dvbs2,8psk,on,0.35,22000,34;pids=0",
                 Some((1, 94, true, 100)),
