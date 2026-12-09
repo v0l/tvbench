@@ -27,9 +27,11 @@ fn child_writer() {
         return;
     };
     let lib = LibraryStore::open(Path::new(&dir)).unwrap();
-    for g in 0.. {
+    let mut g = 0;
+    loop {
         lib.save_book("sat", &book(g)).unwrap();
         println!("wrote {g}");
+        g += 1;
     }
 }
 

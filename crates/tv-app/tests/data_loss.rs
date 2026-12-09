@@ -117,7 +117,7 @@ fn add_detected_dlna(a: &mut App) {
 }
 
 fn provider_ids(dir: &Path) -> Vec<String> {
-    let text = tv_core::store::export_toml(&dir, false).unwrap();
+    let text = tv_core::store::export_toml(dir, false).unwrap();
     tv_core::registry::Config::parse(&text)
         .unwrap()
         .providers

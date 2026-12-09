@@ -74,6 +74,7 @@ pub enum Pref {
     OsResult,
     System,
     Benchmark,
+    ClearCache,
     CecWake,
     CecActive,
     Display,
@@ -105,6 +106,7 @@ impl Pref {
             Pref::OsResult,
             Pref::System,
             Pref::Benchmark,
+            Pref::ClearCache,
             Pref::CecWake,
             Pref::CecActive,
             Pref::Display,
@@ -714,6 +716,12 @@ impl SettingsView {
                 self.bench = crate::bench::last::LastRun::load();
                 return Outcome::Toast("Benchmark details refreshed".into());
             }
+            Pref::ClearCache => {
+                return match tv_core::store::clear_cache(&crate::config::config_dir()) {
+                    Ok(()) => Outcome::Toast("Cache cleared, settings and sources kept".into()),
+                    Err(e) => Outcome::Toast(format!("Cannot clear the cache: {e}")),
+                };
+            }
             Pref::Display => {
                 self.hdmi = crate::hdmi_link::HdmiLink::load();
                 return Outcome::Toast("Display link refreshed".into());
@@ -953,6 +961,11 @@ impl SettingsView {
                 };
                 (s("Benchmark"), v, h)
             }
+            Pref::ClearCache => (
+                s("Clear cache"),
+                s("Select to clear"),
+                s("Empties the channel books, guide and artwork index. Sources, settings and passwords are kept"),
+            ),
             Pref::System => {
                 let base = format!("{}. {}", self.system.hint(), env.ladder.diag());
                 let hint = match &self.hdmi {

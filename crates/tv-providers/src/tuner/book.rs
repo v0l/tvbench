@@ -180,13 +180,12 @@ fn adopt_old_files(dir: &Path, id: &str) {
     if let Some(book) = std::fs::read_to_string(&old)
         .ok()
         .and_then(|t| serde_json::from_str::<ChannelBook>(&t).ok())
+        && library.save_book(id, &to_rows(&book)).is_ok()
     {
-        if library.save_book(id, &to_rows(&book)).is_ok() {
-            if let Ok(cfg) = tv_core::store::config_store(dir) {
-                let _ = cfg.set_favourites(id, &book.favourites);
-            }
-            tv_core::store::mark_imported(&old);
+        if let Ok(cfg) = tv_core::store::config_store(dir) {
+            let _ = cfg.set_favourites(id, &book.favourites);
         }
+        tv_core::store::mark_imported(&old);
     }
     let old_guide = dir.join(format!("tuner-{id}-guide.json"));
     if let Some(cache) = std::fs::read_to_string(&old_guide)

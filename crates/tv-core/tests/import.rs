@@ -1,7 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use tv_core::registry::CredentialStore;
 use tv_core::store;
 
 fn fixture_dir(name: &str) -> PathBuf {

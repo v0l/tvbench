@@ -152,7 +152,7 @@ impl Db {
     }
 
     pub(crate) fn version(&self) -> Result<usize> {
-        self.read(|c| version_of(c).map_err(|e| rusqlite::Error::InvalidParameterName(e)))
+        self.read(|c| version_of(c).map_err(rusqlite::Error::InvalidParameterName))
     }
 
     pub(crate) fn latest(&self) -> usize {

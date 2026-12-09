@@ -175,11 +175,11 @@ fn lifecycle(a: &mut App, dir: &Path, id: &str, title: &str) {
     assert!(a.in_sources());
     fill(a, "name", "Renamed source");
     save(a);
-    let toml = tv_core::store::export_toml(&dir, false).unwrap();
+    let toml = tv_core::store::export_toml(dir, false).unwrap();
     assert!(toml.contains("Renamed source"), "{toml}");
 
     settings_buttons(a, id, 2);
-    let toml = tv_core::store::export_toml(&dir, false).unwrap();
+    let toml = tv_core::store::export_toml(dir, false).unwrap();
     assert!(toml.contains("enabled = false"), "{toml}");
     assert!(a.env.data.registry.get(id).is_none());
     assert!(!has_title(&home_titles(a), title), "{title} after disable");
@@ -195,7 +195,7 @@ fn lifecycle(a: &mut App, dir: &Path, id: &str, title: &str) {
     );
     press_button(a, id, 4);
     assert!(a.env.data.registry.get(id).is_none());
-    let toml = tv_core::store::export_toml(&dir, false).unwrap();
+    let toml = tv_core::store::export_toml(dir, false).unwrap();
     assert!(!toml.contains(&format!("id = \"{id}\"")), "{toml}");
     assert!(!has_title(&home_titles(a), title), "{title} after remove");
 }
