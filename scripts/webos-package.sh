@@ -28,7 +28,11 @@ trap 'rm -rf "$work"' EXIT
 app=$work/data/usr/palm/applications/$app_id
 mkdir -p "$app" "$work/control"
 install -m 0755 "$bin" "$app/tvbench"
-python3 "$repo/scripts/webos-icons.py" "$app"
+icons=${WEBOS_ICON_DIR:-$repo/target/webos/icons}
+if [ ! -s "$icons/splash.png" ] || [ ! -s "$icons/icon.png" ] || [ ! -s "$icons/largeIcon.png" ]; then
+    "$repo/scripts/webos-icons.sh" "$icons"
+fi
+cp "$icons/icon.png" "$icons/largeIcon.png" "$icons/splash.png" "$app/"
 
 jq -n --arg id "$app_id" --arg version "$version" '{
     id: $id,

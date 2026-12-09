@@ -39,7 +39,13 @@ trap cleanup EXIT
 
 if [ "$route" = telnet ]; then
     serve_host=${WEBOS_SERVE_HOST:-$(ip -4 route get "$tv" 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)}
-    [ -n "$serve_host" ] || serve_host=DESKTOP_ADDRESS
+    [ -n "$serve_host" ] || {
+        if [ "$dry_run" = 1 ]; then
+            serve_host=DESKTOP_ADDRESS
+        else
+            webos_die "no route to $tv, set WEBOS_SERVE_HOST to this desktop's address as the TV sees it"
+        fi
+    }
     port=${WEBOS_SERVE_PORT:-8765}
     serve_dir=$(mktemp -d /tmp/tvbench-serve.XXXXXX)
     [ -f "$ipk" ] && cp "$ipk" "$serve_dir/$name"

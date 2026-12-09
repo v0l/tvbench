@@ -105,5 +105,15 @@ done
 check "install dry run lists the app check" bash -c "'$repo/scripts/webos-install.sh' 192.0.2.1 --dry-run --ipk '$ipk' | grep -q 'applicationManager/listApps'"
 check "remove touches only app id and data dir" bash -c "'$repo/scripts/webos-remove.sh' 192.0.2.1 --dry-run | grep -E 'rm |remove' | grep -vE 'org.tvbench.app|/media/developer/tvbench' | grep -q . && exit 1 || exit 0"
 check "remove refuses a system data dir" bash -c "! WEBOS_DATA_DIR=/var '$repo/scripts/webos-remove.sh' 192.0.2.1 --dry-run"
+check "remove refuses the developer apps dir" bash -c "! WEBOS_DATA_DIR=/media/developer/apps '$repo/scripts/webos-remove.sh' 192.0.2.1 --dry-run"
+check "remove refuses the developer root" bash -c "! WEBOS_DATA_DIR=/media/developer '$repo/scripts/webos-remove.sh' 192.0.2.1 --dry-run"
+check "remove refuses a dotdot path" bash -c "! WEBOS_DATA_DIR=/media/developer/tvbench/../apps '$repo/scripts/webos-remove.sh' 192.0.2.1 --dry-run"
+check "remove accepts a dir holding the app id" bash -c "WEBOS_DATA_DIR=/media/developer/org.tvbench.app '$repo/scripts/webos-remove.sh' 192.0.2.1 --dry-run"
+
+mkdir -p "$work/noip"
+printf '#!/bin/bash\nexit 0\n' >"$work/noip/ip"
+chmod +x "$work/noip/ip"
+check "real install fails without a serve address" bash -c "out=\$(PATH=$work/noip:\$PATH '$repo/scripts/webos-install.sh' 192.0.2.1 --ipk '$ipk' 2>&1); [ \$? != 0 ] && grep -q WEBOS_SERVE_HOST <<<\"\$out\" && ! grep -q 'tv#' <<<\"\$out\""
+check "dry run keeps the placeholder address" bash -c "PATH=$work/noip:\$PATH '$repo/scripts/webos-install.sh' 192.0.2.1 --dry-run --ipk '$ipk' | grep -q DESKTOP_ADDRESS"
 
 exit $fail

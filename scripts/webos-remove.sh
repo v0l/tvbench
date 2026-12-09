@@ -15,8 +15,11 @@ EOF
 webos_parse_args "$@"
 
 case "$webos_data_dir" in
-    /media/developer/?*) ;;
-    *) webos_die "data dir must be under /media/developer, got $webos_data_dir" ;;
+    /media/developer/tvbench | /media/developer/*/tvbench | /media/developer/*"$webos_app_id"*) ;;
+    *) webos_die "data dir must be named tvbench or contain the app id under /media/developer, got $webos_data_dir" ;;
+esac
+case "$webos_data_dir" in
+    *..* | *[!A-Za-z0-9._/-]*) webos_die "bad data dir $webos_data_dir" ;;
 esac
 case "$webos_app_id" in
     *[!A-Za-z0-9._-]* | "") webos_die "bad app id" ;;
