@@ -685,6 +685,7 @@ impl Playable for Dlna {
                 resume_secs: 0,
                 colour: None,
                 live: false,
+                audio_only: false,
             })
             .collect();
         if streams.is_empty() {

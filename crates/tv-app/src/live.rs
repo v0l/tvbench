@@ -82,9 +82,10 @@ pub fn neighbour(list: &[LiveEntry], current: &MediaId, step: i32) -> Option<usi
         return None;
     }
     let at = list.iter().position(|e| e.item.id == *current)? as i32;
+    let radio = list[at as usize].radio;
     for k in 1..=n {
         let i = (at + step.signum() * k).rem_euclid(n) as usize;
-        if !is_encrypted(&list[i]) && i as i32 != at {
+        if !is_encrypted(&list[i]) && list[i].radio == radio && i as i32 != at {
             return Some(i);
         }
     }

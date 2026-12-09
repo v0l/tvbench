@@ -1604,6 +1604,7 @@ impl Playable for Jellyfin {
                 resume_secs: item.resume_secs.unwrap_or(0),
                 colour: Self::colour_of_source(&src),
                 live: item.is_live(),
+                audio_only: false,
             });
         }
         if out.is_empty() {

@@ -671,6 +671,7 @@ pub fn collect_with(
 #[cfg(test)]
 mod tests {
     use super::super::mpegts::build::*;
+    use super::super::mpegts::EsKind;
     use super::*;
 
     fn tp(freq: u32) -> Tune {
@@ -844,5 +845,33 @@ mod tests {
             let keys: HashSet<String> = scan.finish().iter().map(|s| s.key.clone()).collect();
             assert_eq!(keys.len(), scan.finish().len());
         }
+    }
+
+    const RTE_RADIO_1_PMT: &[u8] =
+        include_bytes!("../../tests/fixtures/satip/rte_radio_1_pmt.bin");
+
+    #[test]
+    fn an_audio_only_service_asks_for_pat_pmt_and_audio_pids_and_no_video() {
+        let pmt = parse_pmt(RTE_RADIO_1_PMT).expect("the recorded PMT parses");
+        assert!(pmt.streams.iter().all(|s| s.kind != EsKind::Video));
+        assert!(pmt.streams.iter().any(|s| s.kind == EsKind::Audio && s.pid == 2325));
+        let sid = pmt.program;
+        let pat = parse_pat(&pat(2023, 16, &[(sid, 292)])).unwrap();
+        let sdt = parse_sdt(&sdt(
+            2023,
+            2,
+            &[(sid, false, service_descriptor(0x02, "RTE", "RTE Radio 1"))],
+        ))
+        .unwrap();
+        let tune = Tune::satellite(12_148_500, Polarisation::Horizontal, 27_500, true);
+        let found = live_services(&tune, &pat, &sdt, &HashMap::from([(sid, pmt)]));
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].kind, Kind::Radio);
+        assert_eq!(
+            found[0].pids,
+            vec![0, 17, 18, 292, 2325, 3840, 3841, 3842, 3843, 3844]
+        );
+        let url = super::super::satip::query(&tune, &found[0].pids);
+        assert!(url.ends_with("pids=0,17,18,292,2325,3840,3841,3842,3843,3844"), "{url}");
     }
 }
