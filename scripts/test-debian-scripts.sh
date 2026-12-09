@@ -28,7 +28,7 @@ refuses_non_root() {
 rejects_wrong_arch_binaries() {
     local d
     d=$(mktemp -d)
-    for b in tvbench tvbench-cec tvbench-bench tvbench-apt-helper; do
+    for b in tvbench tvbench-cec tvbench-bench tvbench-net tvbench-apt-helper; do
         cp /bin/true "$d/$b"
     done
     [ "$(uname -m)" = aarch64 ] && return 0
