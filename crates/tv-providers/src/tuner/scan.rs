@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
 use super::book::{Kind, Progress, Service};
+use super::progress::FoundService;
 use super::mpegts::{
     self, Delivery, Nit, Pat, Pmt, Polarisation, Sdt, SectionReader, parse_nit, parse_pat,
     parse_pmt, parse_sdt, service_kind,
@@ -150,15 +151,17 @@ impl Scan {
         }
     }
 
-    pub fn record(&mut self, outcome: Outcome) {
+    pub fn record(&mut self, outcome: Outcome) -> usize {
         let Some(t) = self.current.take() else {
-            return;
+            return 0;
         };
+        let mut added = 0;
         let label = match outcome {
             Outcome::NoLock => "no signal".to_string(),
             Outcome::Found(f) => {
                 let reading = f.reading;
                 let n = self.absorb(&t, *f);
+                added = n;
                 match reading {
                     Some(r) => format!("{n} new services, quality {}%", r.quality),
                     None => format!("{n} new services"),
@@ -166,6 +169,7 @@ impl Scan {
             }
         };
         self.done.push((t.freq_khz, label));
+        added
     }
 
     fn absorb(&mut self, tune: &Tune, f: Found) -> usize {
@@ -466,6 +470,18 @@ impl Gathered {
     }
 }
 
+pub trait Watch {
+    fn signal(&mut self, reading: Option<super::Reading>);
+    fn services(&mut self, list: Vec<FoundService>);
+}
+
+pub struct Quiet;
+
+impl Watch for Quiet {
+    fn signal(&mut self, _: Option<super::Reading>) {}
+    fn services(&mut self, _: Vec<FoundService>) {}
+}
+
 fn feed(
     stream: &mut dyn TsStream,
     reader: &mut SectionReader,
@@ -501,12 +517,67 @@ fn pmt_pids_of(pat: &Pat) -> Vec<u16> {
     pids
 }
 
+fn is_hd(service_type: u8) -> bool {
+    matches!(
+        service_type,
+        0x11 | 0x19 | 0x1A | 0x1B | 0x1C | 0x1F | 0x20 | 0x21 | 0x22
+    )
+}
+
+fn live_services(
+    tune: &Tune,
+    pat: &Pat,
+    sdt: &Sdt,
+    pmts: &HashMap<u16, Pmt>,
+) -> Vec<FoundService> {
+    let mut out = Vec::new();
+    for svc in &sdt.services {
+        let Some(kind) = Option::<Kind>::from(service_kind(svc.service_type)) else {
+            continue;
+        };
+        let Some((_, pmt_pid)) = pat.programs.iter().find(|(p, _)| *p == svc.service_id) else {
+            continue;
+        };
+        let pmt = pmts.get(&svc.service_id);
+        let mut pids = vec![0u16, 17, 18, *pmt_pid];
+        if let Some(p) = pmt {
+            pids.push(p.pcr_pid);
+            pids.extend(p.streams.iter().map(|s| s.pid));
+        }
+        pids.sort_unstable();
+        pids.dedup();
+        out.push(FoundService {
+            key: service_key(sdt.original_network_id, sdt.ts_id, svc.service_id),
+            name: if svc.name.is_empty() {
+                format!("Service {}", svc.service_id)
+            } else {
+                svc.name.clone()
+            },
+            number: 0,
+            kind,
+            encrypted: svc.scrambled || pmt.is_some_and(|p| p.scrambled),
+            hd: is_hd(svc.service_type),
+            freq_khz: tune.freq_khz,
+            service_id: svc.service_id,
+            pids,
+        });
+    }
+    out
+}
+
 pub fn collect(
     backend: &dyn TunerBackend,
     tune: &Tune,
     timing: &Collect,
 ) -> Result<Outcome, TunerError> {
-    collect_with(backend, tune, timing, &WallClock::new(), &HashSet::new())
+    collect_with(
+        backend,
+        tune,
+        timing,
+        &WallClock::new(),
+        &HashSet::new(),
+        &mut Quiet,
+    )
 }
 
 pub fn collect_with(
@@ -515,12 +586,14 @@ pub fn collect_with(
     timing: &Collect,
     clock: &dyn Clock,
     known_nit: &HashSet<(u16, u16)>,
+    watch: &mut dyn Watch,
 ) -> Result<Outcome, TunerError> {
     let mut stream = match backend.open(tune, &[0, 16, 17]) {
         Ok(s) => s,
         Err(TunerError::NoLock) => return Ok(Outcome::NoLock),
         Err(e) => return Err(e),
     };
+    watch.signal(stream.signal());
     let started = clock.now();
     let table_deadline = started + timing.lock_wait + timing.table_wait;
     let mut reader = SectionReader::new();
@@ -530,15 +603,22 @@ pub fn collect_with(
         nit: Multi::new(),
         pmts: HashMap::new(),
     };
+    let mut listed = false;
     loop {
         let now = clock.now();
         if g.has_tables(known_nit) || now >= table_deadline {
             break;
         }
+        let reading = stream.signal();
+        watch.signal(reading);
+        if !listed && let (Some(p), Some(s)) = (g.merged_pat(), g.merged_sdt()) {
+            listed = true;
+            watch.services(live_services(tune, &p, &s, &HashMap::new()));
+        }
         if now >= started + timing.lock_wait
             && !g.pat.started()
             && !g.sdt.started()
-            && stream.signal().is_some_and(|r| !r.locked)
+            && reading.is_some_and(|r| !r.locked)
         {
             return Ok(Outcome::NoLock);
         }
@@ -566,6 +646,7 @@ pub fn collect_with(
             if now >= pmt_deadline {
                 break;
             }
+            watch.signal(stream.signal());
             let wait = POLL.min(pmt_deadline - now);
             match pmt_stream.as_mut() {
                 Some(s) => feed(s.as_mut(), &mut pmt_reader, wait, &mut g)?,
@@ -574,6 +655,10 @@ pub fn collect_with(
         }
     }
     let reading = stream.signal();
+    watch.signal(reading);
+    if let Some(s) = g.merged_sdt() {
+        watch.services(live_services(tune, &pat, &s, &g.pmts));
+    }
     Ok(Outcome::Found(Box::new(Found {
         pat,
         sdt: g.merged_sdt(),

@@ -13,6 +13,10 @@ use crate::stage::Stage;
 use crate::ui::{self, Backdrop, FocusAnim, INK, paper};
 use crate::view_home::Outcome;
 
+const RAIL_TOP: f32 = 850.0;
+const RAIL_H: f32 = 215.0;
+const RAIL_PAD: f32 = 40.0;
+
 pub const POSTER: Rect = Rect::new(120.0, 220.0, 320.0, 480.0);
 
 pub struct DetailsView {
@@ -28,6 +32,10 @@ pub struct DetailsView {
     pub t: f32,
     pub closing: bool,
     xscroll: Tween,
+    yscroll: Tween,
+    base_dy: f32,
+    view_h: f32,
+    anchor: f32,
     buttons: Vec<(String, ButtonKind)>,
     job: Option<crate::jobs::Job<Result<Details, String>>>,
     guide_job: Option<crate::jobs::Job<Vec<Programme>>>,
@@ -118,6 +126,10 @@ impl DetailsView {
             t: 0.0,
             closing: false,
             xscroll: Tween::new(0.0),
+            yscroll: Tween::new(0.0),
+            base_dy: 0.0,
+            view_h: 1080.0,
+            anchor: tv_core::scroll::ANCHOR,
             buttons: Vec::new(),
             job: None,
             guide_job: None,
@@ -260,6 +272,7 @@ impl DetailsView {
         self.anim = FocusAnim::new();
         self.anim.sync(&self.grid, snap);
         self.xscroll = Tween::new(0.0);
+        self.yscroll = Tween::new(0.0);
     }
 
     pub fn start_close(&mut self, env: &Env) {
@@ -286,7 +299,10 @@ impl DetailsView {
 
     pub fn fit(&mut self, lay: &Layout) {
         self.dx = lay.col_x() - 96.0;
-        self.dy = lay.vshift();
+        self.base_dy = lay.vshift();
+        self.view_h = lay.h;
+        self.anchor = lay.anchor;
+        self.dy = self.base_dy - self.yscroll.value();
         self.view_w = lay.w;
         self.text_w = (lay.col_right() - (520.0 + self.dx)).clamp(560.0, 1180.0);
     }
@@ -309,16 +325,28 @@ impl DetailsView {
 
     fn scroll_children_to_focus(&mut self, env: &Env) {
         let f = self.grid.focus();
+        let dur = if env.settings.reduced {
+            0.0
+        } else {
+            time::SCROLL
+        };
+        self.yscroll.retarget(self.y_target(), dur, curve::SCROLL);
         if f.row == self.kids_row() {
             let target = (f.col as f32 * 340.0 - 200.0).max(0.0);
-            let dur = if env.settings.reduced {
-                0.0
-            } else {
-                time::SCROLL
-            };
             self.xscroll
                 .retarget(target.min(self.children_max_x()), dur, curve::SCROLL);
         }
+    }
+
+    fn y_target(&self) -> f32 {
+        if self.grid.focus().row != self.kids_row() || self.children().is_empty() {
+            return 0.0;
+        }
+        let top = RAIL_TOP + self.base_dy;
+        let content = RAIL_TOP + RAIL_H + self.base_dy + RAIL_PAD;
+        let spec = tv_core::scroll::ScrollSpec::new(content, self.view_h, self.anchor)
+            .end_room(self.view_h * (1.0 - self.anchor));
+        tv_core::scroll::scroll_target(&spec, top, RAIL_H)
     }
 
     pub fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
@@ -456,6 +484,8 @@ impl DetailsView {
         self.anim.step(dt, env.settings.reduced);
         self.enter.step(dt);
         self.xscroll.step(dt);
+        self.yscroll.step(dt);
+        self.dy = self.base_dy - self.yscroll.value();
         self.backdrop.step(dt);
     }
 

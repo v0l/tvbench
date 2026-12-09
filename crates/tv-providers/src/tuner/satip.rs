@@ -692,7 +692,7 @@ impl TsStream for HttpStream {
 
 impl HttpStream {
     fn refresh(&mut self) {
-        if self.polled.elapsed() < Duration::from_millis(1000) {
+        if self.polled.elapsed() < Duration::from_millis(500) {
             return;
         }
         self.polled = Instant::now();

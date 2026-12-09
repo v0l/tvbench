@@ -9,7 +9,7 @@ use tv_providers::tuner::mpegts::{
 };
 use tv_providers::tuner::plan::transponders;
 use tv_providers::tuner::satip::SatIp;
-use tv_providers::tuner::scan::{Collect, Found, Outcome, WallClock, collect_with, service_key};
+use tv_providers::tuner::scan::{Collect, Found, Outcome, Quiet, WallClock, collect_with, service_key};
 use tv_providers::tuner::{Tune, TunerBackend};
 
 fn address() -> Option<String> {
@@ -172,7 +172,7 @@ fn real_twenty_transponders_old_and_new() {
         let outcome = if which == "old" {
             legacy(&satip, &t, timing.lock_wait, timing.table_wait)
         } else {
-            collect_with(&satip, &t, &timing, &WallClock::new(), &known)
+            collect_with(&satip, &t, &timing, &WallClock::new(), &known, &mut Quiet)
                 .unwrap_or(Outcome::NoLock)
         };
         let took = started.elapsed().as_millis() as u64;

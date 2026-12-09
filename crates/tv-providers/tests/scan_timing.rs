@@ -9,7 +9,7 @@ use tv_providers::tuner::mpegts::build::*;
 use tv_providers::tuner::mpegts::{
     PACKET, PID_NIT, PID_PAT, PID_SDT, Pmt, Polarisation, SectionReader, parse_pmt,
 };
-use tv_providers::tuner::scan::{Clock, Collect, Outcome, Scan, collect_with};
+use tv_providers::tuner::scan::{Clock, Collect, Outcome, Quiet, Scan, collect_with};
 use tv_providers::tuner::{
     FrontendCaps, Reading, System, TsStream, Tune, TunerBackend, TunerError,
 };
@@ -375,7 +375,7 @@ fn drive(w: &Arc<World>, plan: Vec<Tune>, legacy: bool) -> Run {
         let o = if legacy {
             legacy_collect(&backend, &t, &w.clock, &timing())
         } else {
-            collect_with(&backend, &t, &timing(), &w.clock, &known).unwrap()
+            collect_with(&backend, &t, &timing(), &w.clock, &known, &mut Quiet).unwrap()
         };
         if let Outcome::Found(f) = &o {
             pmts_seen += f.pmts.len();
@@ -398,7 +398,7 @@ fn total(r: &Run) -> u64 {
 fn an_empty_transponder_costs_about_the_lock_deadline_not_sixteen_seconds() {
     let w = world(&[], &[]);
     let b = Backend(w.clone());
-    let o = collect_with(&b, &tp(12_000_000), &timing(), &w.clock, &HashSet::new()).unwrap();
+    let o = collect_with(&b, &tp(12_000_000), &timing(), &w.clock, &HashSet::new(), &mut Quiet).unwrap();
     assert_eq!(o, Outcome::NoLock);
     let ms = w.clock.ms();
     let lock = timing().lock_wait.as_millis() as u64;
@@ -411,7 +411,7 @@ fn a_busy_transponder_costs_the_lock_time_plus_the_tables_it_needs() {
     let b = Backend(w.clone());
     let mut known = HashSet::new();
     known.insert((2u16, 10u16));
-    let o = collect_with(&b, &tp(11_000_000), &timing(), &w.clock, &known).unwrap();
+    let o = collect_with(&b, &tp(11_000_000), &timing(), &w.clock, &known, &mut Quiet).unwrap();
     assert!(matches!(o, Outcome::Found(_)));
     let ms = w.clock.ms();
     assert!(ms <= LOCK_MS + SDT_EVERY_MS + 1_000, "took {ms} ms");
