@@ -48,6 +48,7 @@ pub struct Inputs<'a> {
     pub subtitle: Option<SubtitleView>,
     pub hdr: HdrView,
     pub source_url: Option<&'a str>,
+    pub decoder_note: Option<String>,
 }
 
 const UNKNOWN: &str = "unknown";
@@ -224,6 +225,9 @@ fn video(i: &Inputs) -> Section {
         )
     });
     rows.push(row("Decoder", or_unknown(decoder)));
+    if let Some(note) = &i.decoder_note {
+        rows.push(row("Decoder note", note.clone()));
+    }
     if let (Some(d), Some(l)) = (i.reading.dropped_frames, i.reading.late_frames) {
         rows.push(row("Frames", format!("{d} dropped, {l} late")));
     }
@@ -596,6 +600,7 @@ mod tests {
                 link: Some("3840x2160 60 Hz 10 bit YCbCr 4:2:2".into()),
             },
             source_url: Some("https://media.example.org:8920/Videos/1/stream?api_key=SECRET123"),
+            decoder_note: None,
         }
     }
 

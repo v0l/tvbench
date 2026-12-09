@@ -1,6 +1,7 @@
 use std::sync::{Mutex, Once};
 
 use gstreamer as gst;
+use gstreamer::prelude::*;
 
 use crate::player::DecoderPick;
 
@@ -82,6 +83,53 @@ pub fn reset() {
     SEEN.lock().unwrap_or_else(|e| e.into_inner()).clear();
 }
 
+static DEMOTED: Mutex<Vec<(String, gst::Rank)>> = Mutex::new(Vec::new());
+
+pub fn hardware_decoder_names() -> Vec<String> {
+    if gst::init().is_err() {
+        return Vec::new();
+    }
+    gst::Registry::get()
+        .features(gst::ElementFactory::static_type())
+        .into_iter()
+        .filter_map(|f| {
+            let factory = f.downcast::<gst::ElementFactory>().ok()?;
+            let klass = factory.metadata("klass")?;
+            (is_video_decoder(klass) && is_hardware(klass)).then(|| factory.name().to_string())
+        })
+        .collect()
+}
+
+pub fn prefer_software(on: bool) -> bool {
+    if gst::init().is_err() {
+        return false;
+    }
+    let registry = gst::Registry::get();
+    let mut saved = DEMOTED.lock().unwrap_or_else(|e| e.into_inner());
+    if on {
+        for name in hardware_decoder_names() {
+            if saved.iter().any(|(n, _)| *n == name) {
+                continue;
+            }
+            if let Some(f) = registry.lookup_feature(&name) {
+                saved.push((name, f.rank()));
+                f.set_rank(gst::Rank::NONE);
+            }
+        }
+    } else {
+        for (name, rank) in saved.drain(..) {
+            if let Some(f) = registry.lookup_feature(&name) {
+                f.set_rank(rank);
+            }
+        }
+    }
+    true
+}
+
+pub fn software_preferred() -> bool {
+    !DEMOTED.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
+}
+
 pub fn picked() -> Option<DecoderPick> {
     let seen = SEEN.lock().unwrap_or_else(|e| e.into_inner()).clone();
     seen.iter().rev().find_map(|name| {
@@ -111,6 +159,30 @@ mod tests {
         assert!(!is_hardware("Codec/Decoder/Video"));
         assert!(is_hardware("Codec/Decoder/Video/Hardware"));
         assert!(!is_video_decoder("Codec/Decoder/Audio"));
+    }
+
+    #[test]
+    fn software_preference_ranks_every_hardware_decoder_below_none_and_restores_them() {
+        gst::init().unwrap();
+        let registry = gst::Registry::get();
+        let names = hardware_decoder_names();
+        let before: Vec<_> = names
+            .iter()
+            .map(|n| registry.lookup_feature(n).unwrap().rank())
+            .collect();
+        let software = registry.lookup_feature("avdec_h264").map(|f| f.rank());
+        assert!(prefer_software(true));
+        for n in &names {
+            assert_eq!(registry.lookup_feature(n).unwrap().rank(), gst::Rank::NONE, "{n}");
+        }
+        assert_eq!(registry.lookup_feature("avdec_h264").map(|f| f.rank()), software);
+        assert!(software_preferred() || names.is_empty());
+        assert!(prefer_software(false));
+        let after: Vec<_> = names
+            .iter()
+            .map(|n| registry.lookup_feature(n).unwrap().rank())
+            .collect();
+        assert_eq!(before, after);
     }
 
     #[test]

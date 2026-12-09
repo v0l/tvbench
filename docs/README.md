@@ -22,6 +22,7 @@ Each file answers one question and describes what is true now. History is in git
 | [network.md](network.md) | see how the network is watched, how Settings changes it, when sources retry and what the reason texts say |
 | [privacy.md](privacy.md) | see what the box sends over the network |
 | [benchmark.md](benchmark.md) | run the benchmark on the box, pull the files and read or compare them |
+| [perf.md](perf.md) | measure the Pi 5 frame times per quality level and read the table |
 | [playback-fixtures.md](playback-fixtures.md) | get the test films, cut them and run the playback conformance suite |
 | [display.md](display.md) | see the Pi decode and display path, the converter thread measurements and the 4K ceiling |
 | [testing.md](testing.md) | run the tests, write a layout test, make screenshots |
