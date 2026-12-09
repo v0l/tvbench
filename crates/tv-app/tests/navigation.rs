@@ -64,6 +64,8 @@ fn up_from_the_series_filter_reaches_the_menu_and_down_returns() {
     press(&mut a, Key::Right);
     assert_eq!(a.menu_tab(), Destination::Library.index());
     press(&mut a, Key::Left);
+    a.wait_loaded();
+    a.settle(0.5);
     press(&mut a, Key::Down);
     assert!(!a.menu_has_focus());
     assert_eq!(a.region(), Region::Content);

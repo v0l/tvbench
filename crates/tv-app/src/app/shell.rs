@@ -209,6 +209,9 @@ impl App {
     }
 
     pub(super) fn remember_screen(&mut self) {
+        if self.shell.pending.take().is_some() {
+            return;
+        }
         let d = self.destination();
         let m = self.memo_of();
         self.shell.memos.insert(d, m);
