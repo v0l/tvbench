@@ -6,6 +6,10 @@ How a decoded frame gets from the Pi 5's HEVC decoder to the app, and what the m
 
 The pinned player builds `uridecodebin3`, `queue2`, `videoconvert`, `appsink` (NV12). `vapostproc` does not exist on a Pi, so the zero copy DMABuf pipeline is refused and the CPU copy pipeline runs. The Pi's `v4l2slh265dec` outputs NV12_128C8 (8 bit) or NV12_10LE32_128C8 (10 bit), tiled formats. `videoconvert` untiles them into NV12 on the CPU, and the app uploads that to wgpu. `videoconvert` runs on one thread by default, and that thread is the limit.
 
+## Interlaced output
+
+The decoders here hand over frames, interlaced ones as woven frames (`interlace-mode=interleaved` or `mixed`). NVDEC through `nvh264dec` and the software decoders do not deinterlace. When the output caps say `progressive` for a stream flagged interlaced, a decoder (VA-API, V4L2) already did it and the GPU filter stays off. See [video.md](video.md).
+
 ## Converter threads, measured on a Pi 5 (4 cores)
 
 `gst-launch-1.0 filesrc ! matroskademux ! h265parse ! v4l2slh265dec ! videoconvert n-threads=N ! video/x-raw,format=NV12 ! fakesink sync=false`, 240 frames of the 4K cuts:

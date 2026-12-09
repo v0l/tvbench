@@ -296,7 +296,7 @@ fn the_info_panel_shows_signal_and_zap_time_for_a_live_channel() {
     a.toggle_info();
     a.step(1.0 / 60.0);
     let text = a.info_text();
-    assert!(text.contains("locked, level 80%, quality 66%"), "{text}");
+    assert!(text.contains("80 percent, quality 66, locked"), "{text}");
     assert!(text.contains("Zap time"), "{text}");
 }
 
