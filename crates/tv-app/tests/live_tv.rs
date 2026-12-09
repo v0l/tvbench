@@ -167,7 +167,9 @@ fn wait_panel_rows(a: &mut App, n: usize) {
 fn wait_live(a: &mut App, n: usize) {
     for _ in 0..400 {
         a.step(1.0 / 60.0);
-        if a.live_view().is_some_and(|v| !v.loading && v.model.count() >= n) {
+        if a.live_view().is_some_and(|v| {
+            !v.loading && v.model.count() >= n && v.model.channels().iter().all(|c| c.guide_loaded)
+        }) {
             a.settle(0.3);
             return;
         }
