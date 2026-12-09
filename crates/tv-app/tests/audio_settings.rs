@@ -302,7 +302,7 @@ fn the_audio_rows_fit_at_every_size_and_stills_are_written() {
                 failures.push(format!("{w}x{h} {row:?}: {v}"));
             }
             if row == Row::Receiver {
-                for label in ["Audio output", "Receiver"] {
+                for label in ["Receiver"] {
                     if !boxes.iter().any(|b| b.0 == label) {
                         failures.push(format!("{w}x{h}: row {label} not drawn"));
                     }

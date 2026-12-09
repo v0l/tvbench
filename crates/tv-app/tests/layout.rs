@@ -93,7 +93,7 @@ fn visible(boxes: Vec<TextBox>, w: f32, h: f32) -> Vec<TextBox> {
 fn check(what: &str, app: &mut App, st: &mut Stage, w: f32, h: f32, scale_rows: bool) {
     let boxes = settled(app, st, w, h);
     inside_window(what, &boxes, w, h);
-    chrome_inside(what, &boxes, w, h, if scale_rows { h * 0.4 } else { h });
+    chrome_inside(what, &boxes, w, h, if scale_rows { h * 0.15 } else { h });
     no_overlaps(what, &visible(boxes, w, h), w, h);
 }
 

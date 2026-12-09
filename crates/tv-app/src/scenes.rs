@@ -649,7 +649,7 @@ pub fn rows_from(scene: &Scene, boxes: &[TextBox], h: f32) -> f32 {
         return 0.0;
     }
     if scene.region_clipped {
-        return h * 0.4;
+        return h * 0.15;
     }
     boxes
         .iter()

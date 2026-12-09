@@ -37,6 +37,7 @@ pub type SourceStateResult = (SourceState, Option<ProviderError>);
 
 const SCROLL_TOP_CLEARANCE: f32 = 150.0;
 const SCROLL_BOTTOM_CLEARANCE: f32 = 110.0;
+const SECTION_HEAD: f32 = 70.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pref {
@@ -642,8 +643,8 @@ impl SettingsView {
             self.scroll_to = tv_core::scroll::scroll_target(
                 last_bottom + 24.0 - SCROLL_TOP_CLEARANCE,
                 bottom_limit - SCROLL_TOP_CLEARANCE,
-                span_top - SCROLL_TOP_CLEARANCE,
-                span_bottom - span_top,
+                span_top - SCROLL_TOP_CLEARANCE - SECTION_HEAD,
+                span_bottom - span_top + SECTION_HEAD,
                 tv_core::scroll::ANCHOR,
             );
         }
