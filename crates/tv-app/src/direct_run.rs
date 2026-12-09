@@ -233,7 +233,16 @@ mod real {
         log::info!("connector {connector_id}, primary plane {plane:?}, mode {mode:?}");
         let scanout = KmsScanout::open(fd).map_err(|e| fail("scanout", e))?;
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let gpu = Arc::new(Gpu::with_instance(instance, None).context("direct display: gpu")?);
+        let (gpu, zero_copy) = match crate::dmabuf::open_gpu(instance.clone()) {
+            Ok((gpu, _)) => (Arc::new(gpu), true),
+            Err(e) => {
+                log::warn!("dma-buf export not available, using readback: {e}");
+                (
+                    Arc::new(Gpu::with_instance(instance, None).context("direct display: gpu")?),
+                    false,
+                )
+            }
+        };
         log::info!("render adapter {}", gpu.adapter_name());
         crate::diag::install_gpu_handlers(&gpu.device, crate::diag::diag_dir());
         let mut app = App::from_config();
@@ -244,7 +253,10 @@ mod real {
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         app.use_lumina(gpu.clone(), &mut stage);
         let display = DirectDisplay::adopt(seat, hotplug, device);
-        let target = ScanoutTarget::new(gpu, scanout);
+        let mut target = ScanoutTarget::new(gpu, scanout);
+        if zero_copy {
+            target.allow_zero_copy();
+        }
         let mut lp = DirectLoop::new(app, stage, display, target, first_frame);
         lp.display_hdr = capability
             .as_ref()

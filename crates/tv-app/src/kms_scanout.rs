@@ -63,8 +63,36 @@ impl drm::Device for Card {}
 impl ControlDevice for Card {}
 
 struct Slot {
-    buffer: DumbBuffer,
+    buffer: Option<DumbBuffer>,
+    gem: Option<drm::buffer::Handle>,
     fb: framebuffer::Handle,
+}
+
+struct ImportedBuffer {
+    size: (u32, u32),
+    pitch: u32,
+    gem: drm::buffer::Handle,
+}
+
+impl drm::buffer::PlanarBuffer for ImportedBuffer {
+    fn size(&self) -> (u32, u32) {
+        self.size
+    }
+    fn format(&self) -> DrmFourcc {
+        DrmFourcc::Xrgb8888
+    }
+    fn modifier(&self) -> Option<drm::buffer::DrmModifier> {
+        None
+    }
+    fn pitches(&self) -> [u32; 4] {
+        [self.pitch, 0, 0, 0]
+    }
+    fn handles(&self) -> [Option<drm::buffer::Handle>; 4] {
+        [Some(self.gem), None, None, None]
+    }
+    fn offsets(&self) -> [u32; 4] {
+        [0; 4]
+    }
 }
 
 struct PlaneProps {
@@ -87,11 +115,17 @@ pub trait ScanoutIo {
     fn write(&mut self, slot: usize, frame: &[u8], stride: usize) -> Result<(), String>;
     fn commit(&mut self, slot: usize, modeset: bool) -> Result<(), String>;
     fn wait_flip(&mut self, timeout_ms: i32) -> Result<FlipWait, String>;
+    fn import_dmabuf(
+        &mut self,
+        fd: std::os::fd::BorrowedFd<'_>,
+        pitch: u32,
+    ) -> Result<usize, String>;
 }
 
 pub struct Scanout<I> {
     io: I,
     front: usize,
+    base: usize,
     flip_pending: bool,
     modeset_done: bool,
     last_flip: Option<Instant>,
@@ -103,6 +137,7 @@ impl<I: ScanoutIo> Scanout<I> {
         Scanout {
             io,
             front: 0,
+            base: 0,
             flip_pending: false,
             modeset_done: false,
             last_flip: None,
@@ -142,17 +177,17 @@ impl<I: ScanoutIo> Scanout<I> {
         }
     }
 
-    pub fn present(&mut self, frame: &[u8], stride: usize) -> Result<(), String> {
+    pub fn begin_frame(&mut self) -> Result<usize, String> {
         if !self.io.connected() {
             return Err("connector disconnected".into());
         }
         self.wait_for_flip()?;
-        let back = 1 - self.front;
-        let started = Instant::now();
-        self.io.write(back, frame, stride)?;
-        self.stats.copy_ms = started.elapsed().as_secs_f32() * 1000.0;
+        Ok(1 - self.front)
+    }
+
+    pub fn finish_frame(&mut self, back: usize) -> Result<(), String> {
         let modeset = !self.modeset_done;
-        self.io.commit(back, modeset)?;
+        self.io.commit(self.base + back, modeset)?;
         if modeset {
             self.modeset_done = true;
             self.front = back;
@@ -161,6 +196,26 @@ impl<I: ScanoutIo> Scanout<I> {
             self.flip_pending = true;
         }
         Ok(())
+    }
+
+    pub fn import_dmabuf(
+        &mut self,
+        fd: std::os::fd::BorrowedFd<'_>,
+        pitch: u32,
+    ) -> Result<usize, String> {
+        self.io.import_dmabuf(fd, pitch)
+    }
+
+    pub fn use_imported_buffers(&mut self, base: usize) {
+        self.base = base;
+    }
+
+    pub fn present(&mut self, frame: &[u8], stride: usize) -> Result<(), String> {
+        let back = self.begin_frame()?;
+        let started = Instant::now();
+        self.io.write(self.base + back, frame, stride)?;
+        self.stats.copy_ms = started.elapsed().as_secs_f32() * 1000.0;
+        self.finish_frame(back)
     }
 }
 
@@ -259,7 +314,11 @@ impl DrmIo {
             let fb = card
                 .add_framebuffer(&buffer, 24, 32)
                 .map_err(|e| format!("add framebuffer: {e}"))?;
-            slots.push(Slot { buffer, fb });
+            slots.push(Slot {
+                buffer: Some(buffer),
+                gem: None,
+                fb,
+            });
         }
         Ok(DrmIo {
             card,
@@ -347,10 +406,11 @@ impl ScanoutIo for DrmIo {
     fn write(&mut self, slot: usize, frame: &[u8], stride: usize) -> Result<(), String> {
         let (w, _) = self.size();
         let slot = &mut self.slots[slot];
-        let pitch = drm::buffer::Buffer::pitch(&slot.buffer) as usize;
+        let buffer = slot.buffer.as_mut().ok_or("slot is a dma-buf, not writable")?;
+        let pitch = drm::buffer::Buffer::pitch(buffer) as usize;
         let mut map = self
             .card
-            .map_dumb_buffer(&mut slot.buffer)
+            .map_dumb_buffer(buffer)
             .map_err(|e| format!("map dumb buffer: {e}"))?;
         copy_rows(frame, stride, &mut map, pitch, (w * BYTES_PER_PIXEL) as usize);
         Ok(())
@@ -390,6 +450,34 @@ impl ScanoutIo for DrmIo {
             .map_err(|e| format!("atomic commit: {e}"))
     }
 
+    fn import_dmabuf(&mut self, fd: BorrowedFd<'_>, pitch: u32) -> Result<usize, String> {
+        let gem = self
+            .card
+            .prime_fd_to_buffer(fd)
+            .map_err(|e| format!("prime import: {e}"))?;
+        let buffer = ImportedBuffer {
+            size: self.size(),
+            pitch,
+            gem,
+        };
+        let fb = match self
+            .card
+            .add_planar_framebuffer(&buffer, drm::control::FbCmd2Flags::empty())
+        {
+            Ok(fb) => fb,
+            Err(e) => {
+                self.card.close_buffer(gem).ok();
+                return Err(format!("add framebuffer from dma-buf: {e}"));
+            }
+        };
+        self.slots.push(Slot {
+            buffer: None,
+            gem: Some(gem),
+            fb,
+        });
+        Ok(self.slots.len() - 1)
+    }
+
     fn wait_flip(&mut self, timeout_ms: i32) -> Result<FlipWait, String> {
         loop {
             let mut pfd = libc::pollfd {
@@ -423,7 +511,12 @@ impl Drop for DrmIo {
         let _ = self.connector;
         for slot in self.slots.drain(..) {
             self.card.destroy_framebuffer(slot.fb).ok();
-            self.card.destroy_dumb_buffer(slot.buffer).ok();
+            if let Some(buffer) = slot.buffer {
+                self.card.destroy_dumb_buffer(buffer).ok();
+            }
+            if let Some(gem) = slot.gem {
+                self.card.close_buffer(gem).ok();
+            }
         }
     }
 }
@@ -435,6 +528,9 @@ pub struct ScanoutTarget {
     readback: Option<wgpu::Buffer>,
     frames: u64,
     failure: Option<String>,
+    images: Vec<crate::dmabuf::DmaBufImage>,
+    zero_copy_allowed: bool,
+    pub path: &'static str,
 }
 
 impl ScanoutTarget {
@@ -450,7 +546,57 @@ impl ScanoutTarget {
             readback: None,
             frames: 0,
             failure: None,
+            images: Vec::new(),
+            zero_copy_allowed: false,
+            path: "readback",
         }
+    }
+
+    pub fn allow_zero_copy(&mut self) {
+        self.zero_copy_allowed = true;
+    }
+
+    fn try_zero_copy(&mut self, size: (u32, u32)) -> Result<(), String> {
+        let mut images = Vec::new();
+        for _ in 0..2 {
+            images.push(crate::dmabuf::export_image(&self.gpu, size.0, size.1)?);
+        }
+        let mut first = None;
+        for image in &images {
+            let slot = self.scanout.import_dmabuf(
+                std::os::fd::AsFd::as_fd(&image.fd),
+                image.pitch,
+            )?;
+            first.get_or_insert(slot);
+        }
+        self.scanout.use_imported_buffers(first.unwrap_or(0));
+        self.images = images;
+        Ok(())
+    }
+
+    fn present_zero_copy(&mut self, f: &mut DrawFn) -> bool {
+        let back = match self.scanout.begin_frame() {
+            Ok(b) => b,
+            Err(e) => {
+                self.failure = Some(e);
+                return false;
+            }
+        };
+        let tex = &self.images[back].texture;
+        let view = tex.create_view(&Default::default());
+        let size = (tex.width(), tex.height());
+        if !f(&view, tex.format(), size) {
+            return false;
+        }
+        if let Err(e) = self.gpu.device.poll(wgpu::PollType::wait_indefinitely()) {
+            self.failure = Some(format!("poll: {e:?}"));
+            return false;
+        }
+        if let Err(e) = self.scanout.finish_frame(back) {
+            self.failure = Some(e);
+            return false;
+        }
+        true
     }
 
     pub fn scanout(&self) -> &KmsScanout {
@@ -551,10 +697,34 @@ impl FrameTarget for ScanoutTarget {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         }));
+        if self.zero_copy_allowed
+            && self.images.is_empty()
+            && plan.format == crate::dmabuf::FORMAT
+        {
+            match self.try_zero_copy(size) {
+                Ok(()) => {
+                    self.path = "zero copy dma-buf";
+                    log::info!("scanout path: zero copy dma-buf, linear");
+                }
+                Err(e) => log::warn!("zero copy unavailable, using readback: {e}"),
+            }
+        }
+        if self.images.is_empty() {
+            log::info!("scanout path: dumb buffer readback");
+        }
         Ok(())
     }
 
     fn draw(&mut self, f: &mut DrawFn) -> bool {
+        if !self.images.is_empty() {
+            let ok = self.present_zero_copy(f);
+            if ok {
+                self.note_frame();
+            } else if let Some(e) = &self.failure {
+                log::error!("scanout: {e}");
+            }
+            return ok;
+        }
         let Some(tex) = &self.texture else {
             return false;
         };
@@ -568,11 +738,19 @@ impl FrameTarget for ScanoutTarget {
             self.failure = Some(e);
             return false;
         }
+        self.note_frame();
+        true
+    }
+}
+
+impl ScanoutTarget {
+    fn note_frame(&mut self) {
         self.frames += 1;
         if self.frames % 300 == 0 {
             let s = self.scanout.stats;
             log::info!(
-                "scanout: {} flips, mean interval {:.1} ms, last {:.1} ms, copy {:.1} ms, flip wait {:.1} ms",
+                "scanout {}: {} flips, mean interval {:.1} ms, last {:.1} ms, copy {:.1} ms, flip wait {:.1} ms",
+                self.path,
                 s.flips,
                 s.mean_interval_ms,
                 s.last_interval_ms,
@@ -580,7 +758,6 @@ impl FrameTarget for ScanoutTarget {
                 s.wait_ms
             );
         }
-        true
     }
 }
 
@@ -648,6 +825,14 @@ mod tests {
             self.log.push(format!("commit {slot} modeset={modeset}"));
             Ok(())
         }
+        fn import_dmabuf(
+            &mut self,
+            _fd: BorrowedFd<'_>,
+            _pitch: u32,
+        ) -> Result<usize, String> {
+            self.log.push("import".into());
+            Ok(2)
+        }
         fn wait_flip(&mut self, _timeout_ms: i32) -> Result<FlipWait, String> {
             self.log.push("wait".into());
             Ok(if self.flips.is_empty() {
@@ -663,6 +848,38 @@ mod tests {
             connected: true,
             ..Default::default()
         })
+    }
+
+    #[test]
+    fn imported_buffers_are_committed_by_their_slot_and_swap_on_flip_events() {
+        let mut s = fake();
+        let first = {
+            let fd = std::fs::File::open("/dev/null").unwrap();
+            use std::os::fd::AsFd;
+            let a = s.import_dmabuf(fd.as_fd(), 16).unwrap();
+            s.import_dmabuf(fd.as_fd(), 16).unwrap();
+            a
+        };
+        s.use_imported_buffers(first);
+        for _ in 0..3 {
+            let back = s.begin_frame().unwrap();
+            s.finish_frame(back).unwrap();
+        }
+        let commits: Vec<_> = s
+            .io()
+            .log
+            .iter()
+            .filter(|l| l.starts_with("commit"))
+            .cloned()
+            .collect();
+        assert_eq!(
+            commits,
+            vec![
+                "commit 3 modeset=true",
+                "commit 2 modeset=false",
+                "commit 3 modeset=false"
+            ]
+        );
     }
 
     #[test]
