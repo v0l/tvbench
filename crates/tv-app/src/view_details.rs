@@ -1,9 +1,9 @@
+use glass_bench_render::{Painter, TextStyle};
 use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::{Color, Rect};
 use tv_core::media::{MediaId, MediaItem, MediaKind, Programme};
 use tv_core::motion::{Tween, curve, time};
 use tv_core::provider::Details;
-use glass_bench_render::{Painter, TextStyle};
 
 use crate::app::Env;
 use crate::data::first_children_playable;
@@ -32,11 +32,39 @@ pub struct DetailsView {
     job: Option<crate::jobs::Job<Result<Details, String>>>,
     guide_job: Option<crate::jobs::Job<Vec<Programme>>>,
     loading: bool,
+    preplay: Option<crate::jobs::Job<crate::data::Preplay>>,
+    warn: Option<Warn>,
     dx: f32,
     dy: f32,
     view_w: f32,
     text_w: f32,
     hits: Hits,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Warn {
+    pub sentence: String,
+    pub note: Option<String>,
+    pub outlook: tv_core::outlook::Outlook,
+    pub target: Option<tv_core::outlook::TranscodeTarget>,
+    pub play_id: MediaId,
+}
+
+impl Warn {
+    pub fn rows(&self) -> usize {
+        1 + self.target.is_some() as usize
+    }
+
+    pub fn target_label(&self) -> Option<String> {
+        self.target.as_ref().map(|t| {
+            format!(
+                "{} {}x{}",
+                tv_core::outlook::codec_label(&t.codec),
+                t.width,
+                t.height
+            )
+        })
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -65,7 +93,7 @@ impl DetailsView {
         env: &Env,
     ) -> DetailsView {
         let mut v = DetailsView::empty(item, from, env);
-        v.fill(details);
+        v.fill(details, env);
         v
     }
 
@@ -94,6 +122,8 @@ impl DetailsView {
             job: None,
             guide_job: None,
             loading: true,
+            preplay: None,
+            warn: None,
             dx: 0.0,
             dy: 0.0,
             view_w: 1920.0,
@@ -108,7 +138,27 @@ impl DetailsView {
         self.loading
     }
 
-    fn fill(&mut self, details: Result<Details, String>) {
+    fn play_target(&self) -> Option<MediaId> {
+        if self.item.kind.is_playable() {
+            Some(self.item.id.clone())
+        } else {
+            first_children_playable(self.children()).map(|c| c.id.clone())
+        }
+    }
+
+    pub fn warning(&self) -> Option<&Warn> {
+        self.warn.as_ref()
+    }
+
+    fn warn_rows(&self) -> usize {
+        self.warn.as_ref().map(Warn::rows).unwrap_or(0)
+    }
+
+    fn kids_row(&self) -> usize {
+        1 + self.warn_rows()
+    }
+
+    fn fill(&mut self, details: Result<Details, String>, env: &Env) {
         let (d, err) = match details {
             Ok(d) => (Some(d), None),
             Err(e) => (None, Some(e)),
@@ -120,6 +170,47 @@ impl DetailsView {
         self.error = err;
         self.loading = false;
         self.layout(false);
+        if let Some(id) = self.play_target() {
+            self.preplay = Some(env.data.preplay_job(id));
+        }
+    }
+
+    fn apply_preplay(&mut self, pre: crate::data::Preplay, env: &Env) {
+        use tv_core::outlook::*;
+        let Some(id) = self.play_target() else {
+            return;
+        };
+        let Some(facts) = pre.info.as_ref().and_then(StreamFacts::from_info) else {
+            return;
+        };
+        let outlook = playback_outlook(&facts, &env.caps, &env.display);
+        let server = ServerFacts {
+            can_transcode: pre.can_transcode,
+        };
+        let allowed = env.data.transcode_allowed(&id.provider);
+        let offer = transcode_offer(&outlook, &facts, &env.caps, &env.display, &server, allowed);
+        let Some(sentence) = warning_sentence(&outlook) else {
+            return;
+        };
+        let (target, note) = match &offer {
+            Offer::Available(t) => (Some(t.clone()), None),
+            other => (None, offer_sentence(other)),
+        };
+        let before = self.grid.focus();
+        self.warn = Some(Warn {
+            sentence,
+            note,
+            outlook,
+            target,
+            play_id: id,
+        });
+        self.layout(false);
+        if before.row >= 1 {
+            self.grid
+                .set_focus(before.row + self.warn_rows(), before.col);
+            self.anim.moved_to(self.grid.focus());
+            self.anim.sync(&self.grid, true);
+        }
     }
 
     fn layout(&mut self, snap: bool) {
@@ -156,6 +247,9 @@ impl DetailsView {
         ));
         let children = d.map(|d| d.children.len()).unwrap_or(0);
         let mut specs = vec![RowSpec::strip(buttons.len())];
+        for _ in 0..self.warn_rows() {
+            specs.push(RowSpec::strip(1));
+        }
         if children > 0 {
             specs.push(RowSpec::strip(children));
         }
@@ -215,7 +309,7 @@ impl DetailsView {
 
     fn scroll_children_to_focus(&mut self, env: &Env) {
         let f = self.grid.focus();
-        if f.row == 1 {
+        if f.row == self.kids_row() {
             let target = (f.col as f32 * 340.0 - 200.0).max(0.0);
             let dur = if env.settings.reduced {
                 0.0
@@ -306,6 +400,23 @@ impl DetailsView {
                 }
             };
         }
+        if f.row >= 1
+            && f.row < self.kids_row()
+            && let Some(w) = &self.warn
+        {
+            let transcode_row = f.row == 2;
+            if transcode_row && let Some(t) = &w.target {
+                return Outcome::PlayWith {
+                    id: w.play_id.clone(),
+                    option: Some(t.option_id()),
+                    choice: tv_core::outlook::Choice::Transcoded {
+                        because: w.outlook.clone(),
+                        label: w.target_label().unwrap_or_default(),
+                    },
+                };
+            }
+            return Outcome::None;
+        }
         match self.children().get(f.col) {
             Some(c) if c.kind.is_playable() => Outcome::Play(c.id.clone()),
             Some(c) => Outcome::OpenDetails {
@@ -318,13 +429,21 @@ impl DetailsView {
     }
 
     pub fn step(&mut self, dt: f32, env: &Env) {
+        if let Some(job) = &mut self.preplay {
+            if let Some(pre) = job.poll() {
+                self.preplay = None;
+                self.apply_preplay(pre, env);
+            } else if !job.is_pending() {
+                self.preplay = None;
+            }
+        }
         if let Some(job) = &mut self.job {
             if let Some(result) = job.poll() {
                 self.job = None;
-                self.fill(result);
+                self.fill(result, env);
             } else if !job.is_pending() {
                 self.job = None;
-                self.fill(Err("the source did not answer".into()));
+                self.fill(Err("the source did not answer".into()), env);
             }
         }
         if let Some(job) = &mut self.guide_job
@@ -432,11 +551,15 @@ impl DetailsView {
             self.hits.item(Rect::new(bx, by, w, 88.0), None, 0, i);
             bx += w + 20.0;
         }
+        let mut warn_h = 0.0;
+        if let Some(w) = self.warn.clone() {
+            warn_h = self.paint_warning(st, p, &w, tx, by + 108.0, tw, accent);
+        }
         if !self.item.cast.is_empty() {
             let line = format!("Cast   {}", self.item.cast.join(", "));
             p.text(
                 tx,
-                by + 118.0,
+                by + 118.0 + warn_h,
                 &line,
                 TextStyle::new(26.0, 400, crate::ui::txt(0.62))
                     .width((tw - 80.0).min(1100.0))
@@ -469,6 +592,7 @@ impl DetailsView {
         p.pop_alpha();
 
         let kids = self.children().to_vec();
+        let kr = self.kids_row();
         if !kids.is_empty() {
             let title = match self.item.kind {
                 MediaKind::Anime => "Episodes",
@@ -491,12 +615,12 @@ impl DetailsView {
                     continue;
                 }
                 let rect = Rect::new(x, 850.0 + dy, 312.0, 175.0);
-                let look = self.anim.look(1, i, reduced, drift);
+                let look = self.anim.look(kr, i, reduced, drift);
                 ui::card(st, p, c, rect, look);
                 self.hits.item(
                     Rect::new(rect.x, rect.y, rect.w, rect.h + 40.0),
                     Some(Rect::new(0.0, 820.0 + dy, lay.w, 260.0)),
-                    1,
+                    kr,
                     i,
                 );
             }
@@ -505,6 +629,73 @@ impl DetailsView {
         }
         let _ = Color::WHITE;
         let _: Option<MediaId> = None;
+    }
+}
+
+impl DetailsView {
+    #[allow(clippy::too_many_arguments)]
+    fn paint_warning(
+        &mut self,
+        st: &mut Stage,
+        p: &mut Painter,
+        w: &Warn,
+        x: f32,
+        y: f32,
+        max_w: f32,
+        accent: Color,
+    ) -> f32 {
+        let size = 26.0;
+        let pad = 22.0;
+        let icon = 34.0;
+        let text_w = max_w.min(1100.0) - icon - pad * 3.0;
+        let mut text = w.sentence.clone();
+        if let Some(n) = &w.note {
+            text.push(' ');
+            text.push_str(n);
+        }
+        let style = TextStyle::new(size, 500, crate::ui::txt(0.92)).width(text_w);
+        let lines = st.r.measure_text(&text, &style).lines.max(1) as f32;
+        let h = (lines * size * 1.3 + 28.0).max(60.0);
+        let rect = Rect::new(x, y, text_w + icon + pad * 3.0, h);
+        let f = self.anim.amt(1, 0).clamp(0.0, 1.0);
+        ui::pill_focus(p, rect, 18.0, f, 0.14, 24.0);
+        p.ring(rect, 18.0, 2.0, Color::new(1.0, 0.74, 0.38, 0.55 + 0.4 * f));
+        let ic = Rect::new(x + pad, y + (h - icon) * 0.5, icon, icon);
+        p.ring(ic, icon * 0.5, 3.0, Color::new(1.0, 0.74, 0.38, 1.0));
+        p.text(
+            ic.x,
+            ic.y + (icon - 24.0 * 1.25) * 0.5,
+            "!",
+            TextStyle::new(24.0, 800, Color::new(1.0, 0.74, 0.38, 1.0))
+                .width(icon)
+                .align(glass_bench_render::TextAlign::Center)
+                .lines(1),
+        );
+        p.text(
+            x + pad * 2.0 + icon,
+            y + (h - lines * size * 1.3) * 0.5,
+            &text,
+            style,
+        );
+        self.hits.item(rect, None, 1, 0);
+        let mut total = h + 12.0;
+        if let Some(label) = w.target_label() {
+            let by = y + total;
+            let bw = ui::button(
+                st,
+                p,
+                &format!("Play transcoded: {label}"),
+                x,
+                by,
+                self.anim.amt(2, 0),
+                self.anim.shine_at(2, 0, false),
+                false,
+                accent,
+            );
+            self.hits.item(Rect::new(x, by, bw, 88.0), None, 2, 0);
+            total += 88.0 + 12.0;
+        }
+        total
     }
 }
 
@@ -546,7 +737,7 @@ impl Pointable for DetailsView {
 
     fn scroll(&mut self, at: (f32, f32), dx: f32, dy: f32, direct: bool, env: &mut Env) -> bool {
         let d = if dx.abs() >= dy.abs() { dx } else { dy };
-        if self.hits.row_at(at.1) != Some(1) && dx.abs() <= dy.abs() {
+        if self.hits.row_at(at.1) != Some(self.kids_row()) && dx.abs() <= dy.abs() {
             return false;
         }
         let dur = if direct || env.settings.reduced {
@@ -564,7 +755,7 @@ impl Pointable for DetailsView {
 
     fn type_ahead(&mut self, c: char, env: &mut Env) -> bool {
         let f = self.grid.focus();
-        if f.row != 1 {
+        if f.row != self.kids_row() {
             return false;
         }
         let n = self.children().len();
@@ -572,7 +763,7 @@ impl Pointable for DetailsView {
             .map(|d| (f.col + d) % n)
             .find(|i| self.children()[*i].title.to_lowercase().starts_with(c));
         match hit {
-            Some(i) => self.focus_at(1, i, env),
+            Some(i) => self.focus_at(self.kids_row(), i, env),
             None => false,
         }
     }

@@ -25,6 +25,8 @@ type State = Arc<Mutex<HashMap<String, UserData>>>;
 const USER: &str = "u1";
 const TOKEN: &str = "tok";
 
+static PLAYBACK_BODIES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
 fn catalogue() -> Vec<(
     &'static str,
     &'static str,
@@ -222,6 +224,15 @@ fn fake(state: State, seen: Arc<Mutex<Vec<String>>>) -> common::FakeServer {
                     .and_then(|s| s.parse().ok())
                     .unwrap_or(u64::MAX);
                 let src = &mut v["MediaSources"][0];
+                PLAYBACK_BODIES.lock().unwrap().push(req.body.clone());
+                let forced = query(&req.path, "EnableDirectPlay").as_deref() == Some("false");
+                if forced {
+                    src["SupportsDirectPlay"] = json!(false);
+                    src["SupportsDirectStream"] = json!(false);
+                    src["TranscodingUrl"] = json!(format!(
+                        "/videos/{id}/master.m3u8?TranscodeReasons=VideoCodecNotSupported&ApiKey={TOKEN}"
+                    ));
+                }
                 if cap < 5_000_000 {
                     src["SupportsDirectPlay"] = json!(false);
                     src["SupportsDirectStream"] = json!(false);
@@ -340,4 +351,38 @@ fn wrong_token_is_unauthorised() {
         .with_token("bad", USER);
     let r = pollster::block_on(Provider::browse(&p).unwrap().sections(&Ctx::default()));
     assert_eq!(r.unwrap_err(), ProviderError::Unauthorised);
+}
+
+fn with_allow(server: &common::FakeServer, allow: bool) -> Jellyfin {
+    let mut map = std::collections::BTreeMap::new();
+    map.insert("allow_transcode".to_string(), allow.to_string());
+    signed_in(server).with_options(tv_providers::jellyfin::Options::from_map(&map))
+}
+
+#[test]
+fn a_transcode_option_asks_for_the_hardware_profile_and_needs_the_setting() {
+    use tv_core::playback::PlayMethod;
+    let server = fake(State::default(), Arc::default());
+    let id = MediaId::new("emby", "m1");
+    let ctx = Ctx::default();
+
+    let off = with_allow(&server, false);
+    let q = Provider::quality(&off).unwrap();
+    let refused = pollster::block_on(q.stream_with(&ctx, &id, "transcode:h264:1280x720", 0));
+    assert!(refused.is_err());
+    assert!(pollster::block_on(q.quality(&ctx, &id)).unwrap().can_transcode);
+
+    PLAYBACK_BODIES.lock().unwrap().clear();
+    let on = with_allow(&server, true);
+    let q = Provider::quality(&on).unwrap();
+    let (stream, info) =
+        pollster::block_on(q.stream_with(&ctx, &id, "transcode:h264:1280x720", 0)).unwrap();
+    assert_eq!(info.method, PlayMethod::Transcode);
+    assert!(stream.url.contains("master.m3u8"));
+    let body: Value = serde_json::from_str(PLAYBACK_BODIES.lock().unwrap().last().unwrap()).unwrap();
+    let profile = &body["DeviceProfile"];
+    assert_eq!(profile["TranscodingProfiles"][0]["VideoCodec"], "h264");
+    let conditions = profile["CodecProfiles"][0]["Conditions"].to_string();
+    assert!(conditions.contains("\"1280\"") && conditions.contains("\"720\""));
+    assert!(conditions.contains("VideoBitDepth"));
 }

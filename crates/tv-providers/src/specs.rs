@@ -456,6 +456,15 @@ fn media_server_fields(spec: ConfigSpec) -> ConfigSpec {
             .default("true")
             .help("Play files as they are when the box can. Off always asks the server to convert"),
     )
+    .field(
+        Field::option(
+            "allow_transcode",
+            "Allow transcoded playback",
+            FieldKind::Toggle,
+        )
+        .default("false")
+        .help("Offer to play a video the server converts when this box cannot decode it in hardware. Never starts by itself"),
+    )
     .with_libraries()
 }
 

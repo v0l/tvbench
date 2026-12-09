@@ -623,6 +623,7 @@ fn demo_stream_info(option: &str) -> crate::playback::StreamInfo {
         video_profile: Some("High".into()),
         video_level: Some(4.0),
         frame_rate: Some(24.0),
+        bit_depth: Some(8),
     }
 }
 
@@ -724,6 +725,7 @@ impl crate::playback::Quality for Demo {
             ],
             current: demo_stream_info("direct"),
             selected: "direct".into(),
+            can_transcode: true,
         })
     }
 
@@ -735,7 +737,8 @@ impl crate::playback::Quality for Demo {
         start_secs: u32,
     ) -> ProviderResult<(Stream, crate::playback::StreamInfo)> {
         ctx.cancel.check()?;
-        if !matches!(option, "direct" | "1080" | "480") {
+        let transcode = crate::outlook::TranscodeTarget::parse(option);
+        if !matches!(option, "direct" | "1080" | "480") && transcode.is_none() {
             return Err(ProviderError::Other(format!("unknown option {option}")));
         }
         let mut s = Playable::streams(self, ctx, id)
@@ -745,7 +748,14 @@ impl crate::playback::Quality for Demo {
             .ok_or(ProviderError::NotFound)?;
         s.url = format!("{}?q={option}", s.url);
         s.resume_secs = start_secs;
-        Ok((s, demo_stream_info(option)))
+        let mut info = demo_stream_info(if transcode.is_some() { "1080" } else { option });
+        if let Some(t) = transcode {
+            info.video_codec = Some(t.codec);
+            info.width = Some(t.width);
+            info.height = Some(t.height);
+            info.reason = Some("no hardware decoder for the original".into());
+        }
+        Ok((s, info))
     }
 }
 

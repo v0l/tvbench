@@ -84,7 +84,7 @@ pub struct Session {
     pub episode_title: Option<String>,
 }
 
-type StartJob = Job<Result<(MediaItem, Stream), String>>;
+type StartJob = Job<crate::data::PlayStart>;
 type SwitchJob = Job<Result<(Stream, StreamInfo), String>>;
 
 struct Switch {
@@ -275,6 +275,10 @@ impl Playback {
     }
 
     pub fn play(&mut self, data: &Data, id: &MediaId) {
+        self.play_with(data, id, None);
+    }
+
+    pub fn play_with(&mut self, data: &Data, id: &MediaId, option: Option<String>) {
         self.stop(data);
         self.failure = None;
         self.last_failure = None;
@@ -325,7 +329,7 @@ impl Playback {
             episode: None,
             episode_title: None,
         });
-        self.pending = Some(data.play_job(id.clone()));
+        self.pending = Some(data.play_job_with(id.clone(), option));
         self.extras = Some(data.extras_job(id.clone()));
     }
 
@@ -390,11 +394,14 @@ impl Playback {
         self.player.start(&url, at).is_ok()
     }
 
-    fn resolved(&mut self, data: &Data, item: MediaItem, stream: Stream) {
+    fn resolved(&mut self, data: &Data, item: MediaItem, stream: Stream, info: Option<StreamInfo>) {
         let start = stream.resume_secs;
         let Some(s) = self.session.as_mut() else {
             return;
         };
+        if info.is_some() {
+            s.stream_info = info;
+        }
         s.title = item.title.clone();
         s.synopsis = item.overview.clone();
         s.season = item.season_number;
@@ -523,7 +530,11 @@ impl Playback {
             return;
         };
         s.quality = extras.quality;
-        if let Some(q) = &s.quality {
+        if let Some(q) = &s.quality
+            && s.stream_info
+                .as_ref()
+                .is_none_or(|i| i.method != tv_core::playback::PlayMethod::Transcode)
+        {
             s.stream_info = Some(q.current.clone());
         }
         s.external_subs = external_subs(extras.tracks.as_ref());
@@ -580,9 +591,9 @@ impl Playback {
     pub fn tick_at(&mut self, data: &Data, now: Instant) -> bool {
         if let Some(job) = &mut self.pending {
             match job.poll() {
-                Some(Ok((item, stream))) => {
+                Some(Ok((item, stream, info))) => {
                     self.pending = None;
-                    self.resolved(data, item, stream);
+                    self.resolved(data, item, stream, info);
                 }
                 Some(Err(e)) => {
                     self.pending = None;

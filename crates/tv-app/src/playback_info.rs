@@ -51,6 +51,7 @@ pub struct Inputs<'a> {
     pub signal: Option<tv_core::media::SignalReading>,
     pub zap_ms: Option<u32>,
     pub live: bool,
+    pub outlook: Option<String>,
     pub decoder_note: Option<String>,
 }
 
@@ -145,6 +146,9 @@ fn play_mode(i: &Inputs) -> Section {
         None => UNKNOWN,
     };
     let mut rows = vec![row("Play mode", mode)];
+    if let Some(o) = &i.outlook {
+        rows.push(row("Outlook", o.clone()));
+    }
     if method == Some(PlayMethod::DirectStream) {
         rows.push(row("", "container remuxed, streams copied"));
     }
@@ -562,6 +566,7 @@ mod tests {
             video_profile: Some("Main 10".into()),
             video_level: Some(5.1),
             frame_rate: Some(23.976),
+                bit_depth: Some(10),
         }
     }
 
@@ -618,6 +623,7 @@ mod tests {
             signal: None,
             zap_ms: None,
             live: false,
+            outlook: None,
             decoder_note: None,
         }
     }

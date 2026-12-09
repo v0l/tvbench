@@ -38,6 +38,9 @@ pub struct Env {
     pub network: tv_core::network::NetworkStatus,
     pub network_state: tv_core::network::NetworkState,
     pub net_backend: std::sync::Arc<dyn tv_core::netstatus::NetBackend>,
+    pub caps: tv_core::outlook::DecoderCaps,
+    pub display: tv_core::outlook::DisplayFacts,
+    pub choices: std::collections::HashMap<MediaId, tv_core::outlook::Choice>,
 }
 
 enum Page {
@@ -81,6 +84,7 @@ pub struct App {
     zap_pending: Option<i32>,
     underlay_hide: Option<(usize, usize)>,
     toast: Option<Toast>,
+    preplay_toast: Option<(MediaId, crate::jobs::Job<crate::data::Preplay>)>,
     keys: KeyState,
     now: f32,
     last_dt: f32,
@@ -176,6 +180,7 @@ impl App {
         app.net =
             tv_core::network::NetworkMonitor::new(Box::new(tv_core::network::LinuxProbe::system()));
         app.env.net_backend = std::sync::Arc::new(tv_core::netsys::SystemBackend::system());
+        app.env.caps = crate::platform::probe();
         app.toast_config_problem();
         app
     }
@@ -247,6 +252,9 @@ impl App {
             network: tv_core::network::NetworkStatus::Up,
             network_state: tv_core::network::NetworkState::up(),
             net_backend: std::sync::Arc::new(tv_core::netfake::FakeBackend::pi()),
+            caps: tv_core::outlook::DecoderCaps::default(),
+            display: tv_core::outlook::DisplayFacts::default(),
+            choices: std::collections::HashMap::new(),
         };
         let net_backoff = tv_core::retry::Backoff::new(env.data.timeout);
         let book = tv_core::sources::Book::in_memory(
@@ -281,6 +289,7 @@ impl App {
             zap_pending: None,
             underlay_hide: None,
             toast: None,
+            preplay_toast: None,
             keys: KeyState::new(InputConfig::default()),
             now: 0.0,
             last_dt: 0.0,
@@ -835,7 +844,19 @@ impl App {
             Outcome::OpenApp(id) => self.open_app(&id),
             Outcome::Back => self.focus_menu(),
             Outcome::Toast(t) => self.toast = Some(Toast { text: t, age: 0.0 }),
-            Outcome::Play(id) => self.start_playback(id),
+            Outcome::Play(id) => {
+                if self.details.is_empty() {
+                    self.preplay_toast = Some((id.clone(), self.env.data.preplay_job(id.clone())));
+                }
+                self.start_playback(id)
+            }
+            Outcome::PlayWith { id, option, choice } => {
+                self.env.choices.insert(id.clone(), choice);
+                self.env.audio.refresh();
+                self.env.audio.apply(&mut *self.playback.player);
+                self.playback.play_with(&self.env.data, &id, option);
+                self.playing = Some(id);
+            }
             Outcome::ProvidersChanged => {
                 self.net_backoff.reset();
                 self.reload_home()
@@ -1219,6 +1240,7 @@ impl App {
                 video_profile: Some("Main 10 Tier High Extended Range".into()),
                 video_level: Some(5.1),
                 frame_rate: Some(23.976),
+                bit_depth: Some(10),
             });
         }
         self.playback.set_report(PlayReport {
@@ -1279,6 +1301,43 @@ impl App {
         }
     }
 
+    fn hero_warning(&self, id: &MediaId, pre: crate::data::Preplay) -> Option<String> {
+        use tv_core::outlook::*;
+        if self.playing.as_ref() != Some(id)
+            || matches!(self.env.choices.get(id), Some(Choice::Transcoded { .. }))
+        {
+            return None;
+        }
+        let facts = StreamFacts::from_info(pre.info.as_ref()?)?;
+        let outlook = playback_outlook(&facts, &self.env.caps, &self.env.display);
+        let mut text = warning_sentence(&outlook)?;
+        let allowed = self.env.data.transcode_allowed(&id.provider);
+        let server = ServerFacts {
+            can_transcode: pre.can_transcode,
+        };
+        let offer = transcode_offer(&outlook, &facts, &self.env.caps, &self.env.display, &server, allowed);
+        let extra = match offer {
+            Offer::Available(_) => Some("Open Details to play transcoded.".to_string()),
+            other => offer_sentence(&other),
+        };
+        if let Some(e) = extra {
+            text.push(' ');
+            text.push_str(&e);
+        }
+        Some(text)
+    }
+
+    pub fn outlook_reason(&self) -> Option<String> {
+        let s = self.playback.session.as_ref()?;
+        let choice = self.env.choices.get(&s.id);
+        if let Some(c @ tv_core::outlook::Choice::Transcoded { .. }) = choice {
+            return tv_core::outlook::reason_line(&tv_core::outlook::Outlook::Smooth, Some(c), "");
+        }
+        let facts = tv_core::outlook::StreamFacts::from_info(s.stream_info.as_ref()?)?;
+        let outlook = tv_core::outlook::playback_outlook(&facts, &self.env.caps, &self.env.display);
+        tv_core::outlook::reason_line(&outlook, choice, &facts.label())
+    }
+
     fn refresh_stats(&mut self) {
         let open = matches!(
             self.controls.overlay.focus,
@@ -1292,6 +1351,7 @@ impl App {
             .want_report(&self.env.data, self.last_dt as f64);
         self.controls.info_age += self.last_dt;
         if self.controls.info_age >= crate::controls::INFO_REFRESH_SECS {
+            self.controls.outlook_reason = self.outlook_reason();
             let link = self.hdr_link_text();
             self.controls
                 .refresh_info(&self.playback, self.env.settings.hdr_output, link);
@@ -1475,6 +1535,20 @@ impl App {
                 self.set_hide(None);
             }
         }
+        if let Some((id, job)) = &mut self.preplay_toast {
+            let done = match job.poll() {
+                Some(pre) => Some(Some(pre)),
+                None if !job.is_pending() => Some(None),
+                None => None,
+            };
+            if let Some(pre) = done {
+                let id = id.clone();
+                self.preplay_toast = None;
+                if let Some(text) = pre.and_then(|p| self.hero_warning(&id, p)) {
+                    self.toast = Some(Toast { text, age: 0.0 });
+                }
+            }
+        }
         if let Some(t) = &mut self.toast {
             t.age += dt;
             if t.age > 2.2 {
@@ -1621,6 +1695,9 @@ impl App {
 
     pub fn paint(&mut self, st: &mut Stage, w: f32, h: f32) -> Painter {
         self.paint_size = (w as u32, h as u32);
+        self.env.display.width = w as u32;
+        self.env.display.height = h as u32;
+        self.env.display.refresh_hz = 1000.0 / self.env.ladder.interval_ms().max(1.0);
         st.r.quality = self.quality();
         st.reduced = self.env.settings.reduced;
         ui::set_high_contrast(self.env.settings.high_contrast);
@@ -1848,6 +1925,10 @@ impl App {
 
     pub fn details_open(&self) -> usize {
         self.details.len()
+    }
+
+    pub fn details_warning(&self) -> Option<&crate::view_details::Warn> {
+        self.details.last().and_then(|d| d.warning())
     }
 
     pub fn details_have_guide(&self) -> bool {

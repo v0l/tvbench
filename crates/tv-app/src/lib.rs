@@ -49,6 +49,7 @@ pub mod overlay;
 pub mod overlay_view;
 pub mod playback;
 pub mod playback_info;
+pub mod platform;
 pub mod play_failure;
 pub mod player;
 pub mod pointer;
