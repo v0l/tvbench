@@ -418,12 +418,12 @@ mod tests {
     use super::*;
 
     fn prog(title: &str, start: i64, end: i64) -> Programme {
-        Programme {
-            channel: tv_core::media::MediaId::new("demo", "channel-1"),
-            title: title.to_string(),
-            start_secs: start,
-            end_secs: end,
-        }
+        Programme::new(
+            tv_core::media::MediaId::new("demo", "channel-1"),
+            title,
+            start,
+            end,
+        )
     }
 
     #[test]

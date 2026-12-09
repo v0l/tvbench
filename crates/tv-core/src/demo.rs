@@ -346,11 +346,13 @@ impl Demo {
         let programs: Vec<Programme> = PROGRAMS
             .iter()
             .enumerate()
-            .map(|(i, (title, _mins, _over))| Programme {
-                channel: mid(&format!("channel-{}", i % CHANNELS.len() + 1)),
-                title: title.to_string(),
-                start_secs: anchor + (i as i64) * 1800,
-                end_secs: anchor + (i as i64 + 1) * 1800,
+            .map(|(i, (title, _mins, _over))| {
+                Programme::new(
+                    mid(&format!("channel-{}", i % CHANNELS.len() + 1)),
+                    *title,
+                    anchor + (i as i64) * 1800,
+                    anchor + (i as i64 + 1) * 1800,
+                )
             })
             .collect();
 
@@ -1072,7 +1074,12 @@ impl Live for Demo {
             .map(|i| {
                 let item = self.overlay(i);
                 let number = item.subtitle.clone();
-                Channel { item, number }
+                Channel {
+                    item,
+                    number,
+                    tuned_to: None,
+                    radio: false,
+                }
             })
             .collect())
     }

@@ -52,7 +52,15 @@ impl GuideBuilder {
                         start: e.start,
                         end: e.start + e.duration,
                         title: text.name.clone(),
-                        text: text.text.clone(),
+                        text: e
+                            .extended_for(&langs)
+                            .filter(|x| !x.is_empty())
+                            .unwrap_or(&text.text)
+                            .to_string(),
+                        genre: e
+                            .content
+                            .map(|n| mpegts::genre_label(n).to_string())
+                            .unwrap_or_default(),
                     };
                     match self
                         .entries
@@ -87,10 +95,23 @@ pub fn listen(
     wait: Duration,
     builder: &mut GuideBuilder,
 ) -> Result<(), TunerError> {
+    listen_until(backend, tune, wait, builder, &|| false)
+}
+
+pub fn listen_until(
+    backend: &dyn TunerBackend,
+    tune: &Tune,
+    wait: Duration,
+    builder: &mut GuideBuilder,
+    stop: &dyn Fn() -> bool,
+) -> Result<(), TunerError> {
     let mut stream = backend.open(tune, &[mpegts::PID_EIT, mpegts::PID_TDT])?;
     let mut reader = SectionReader::new();
     let deadline = Instant::now() + wait;
     while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+        if stop() {
+            break;
+        }
         let chunk = match stream.read(left.min(Duration::from_millis(500))) {
             Ok(c) => c,
             Err(TunerError::Timeout) => continue,

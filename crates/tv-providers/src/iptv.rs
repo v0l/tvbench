@@ -407,6 +407,8 @@ impl Live for Iptv {
             .map(|c| Channel {
                 item: self.item(c),
                 number: c.number.clone(),
+                tuned_to: None,
+                    radio: false,
             })
             .collect())
     }
@@ -421,11 +423,8 @@ impl Live for Iptv {
             .get(&epg_id)
             .map(|v| {
                 v.iter()
-                    .map(|(start, stop, title)| Programme {
-                        channel: channel.clone(),
-                        title: title.clone(),
-                        start_secs: *start,
-                        end_secs: *stop,
+                    .map(|(start, stop, title)| {
+                        Programme::new(channel.clone(), title.clone(), *start, *stop)
                     })
                     .collect()
             })

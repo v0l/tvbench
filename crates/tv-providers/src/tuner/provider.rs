@@ -27,6 +27,7 @@ pub struct Tuner {
     book_path: std::path::PathBuf,
     guide_path: std::path::PathBuf,
     xmltv: Option<String>,
+    guide_wait: Duration,
     lineup: Mutex<Option<Vec<Service>>>,
 }
 
@@ -39,8 +40,14 @@ impl Tuner {
             book_path: path_for(id),
             guide_path: guide_path_for(id),
             xmltv: None,
+            guide_wait: Duration::from_secs(25),
             lineup: Mutex::new(None),
         }
+    }
+
+    pub fn with_guide_wait(mut self, wait: Duration) -> Tuner {
+        self.guide_wait = wait;
+        self
     }
 
     pub fn with_paths(mut self, book: std::path::PathBuf, guide: std::path::PathBuf) -> Tuner {
@@ -321,14 +328,141 @@ impl Playable for Tuner {
 #[async_trait]
 impl Live for Tuner {
     async fn channels(&self, ctx: &Ctx) -> ProviderResult<Vec<Channel>> {
+        let favourites = ChannelBook::load(&self.book_path).favourites;
         Ok(self
             .services(ctx)?
             .iter()
-            .map(|s| Channel {
-                item: self.item(s),
-                number: Some(s.number.to_string()),
+            .map(|s| {
+                let mut item = self.item(s);
+                item.favourite = favourites.contains(&s.key);
+                Channel {
+                    item,
+                    number: Some(s.number.to_string()),
+                    tuned_to: s.tune.as_ref().map(|t| t.describe()),
+                    radio: s.kind == Kind::Radio,
+                }
             })
             .collect())
+    }
+
+    async fn guides(
+        &self,
+        ctx: &Ctx,
+        channels: &[MediaId],
+    ) -> ProviderResult<Vec<(MediaId, Vec<Programme>)>> {
+        if self.xmltv.is_some() {
+            let mut out = Vec::new();
+            for c in channels {
+                ctx.cancel.check()?;
+                out.push((c.clone(), self.guide(ctx, c).await.unwrap_or_default()));
+            }
+            return Ok(out);
+        }
+        let services = self.services(ctx)?;
+        let cache = GuideCache::load(&self.guide_path);
+        let mut by_sid: HashMap<u16, Vec<&super::book::GuideEntry>> = HashMap::new();
+        for e in &cache.entries {
+            by_sid.entry(e.service_id).or_default().push(e);
+        }
+        Ok(channels
+            .iter()
+            .map(|id| {
+                let list = services
+                    .iter()
+                    .find(|s| s.key == id.id && id.provider == self.id)
+                    .and_then(|s| by_sid.get(&s.service_id))
+                    .map(|v| {
+                        v.iter()
+                            .map(|e| {
+                                let mut p = Programme::new(
+                                    id.clone(),
+                                    e.title.clone(),
+                                    e.start,
+                                    e.end,
+                                );
+                                p.description = e.text.clone();
+                                p.genre = e.genre.clone();
+                                p
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                (id.clone(), list)
+            })
+            .collect())
+    }
+
+    async fn refresh_guide(&self, ctx: &Ctx, first: &[MediaId]) -> ProviderResult<String> {
+        let services = self.services(ctx)?;
+        let mut wanted: Vec<super::Tune> = Vec::new();
+        for id in first {
+            let Some(t) = services
+                .iter()
+                .find(|s| s.key == id.id && id.provider == self.id)
+                .and_then(|s| s.tune.as_ref())
+            else {
+                continue;
+            };
+            if !wanted
+                .iter()
+                .any(|x| x.freq_khz == t.freq_khz && x.pol == t.pol)
+            {
+                wanted.push(t.clone());
+            }
+        }
+        if wanted.is_empty() {
+            return Ok("No channels to read the guide for".into());
+        }
+        if let Ok(rows) = self.backend.frontends()
+            && wanted
+                .iter()
+                .all(|t| super::status::no_free_frontend(&rows, t.freq_khz))
+        {
+            return Err(ProviderError::Other(super::status::NO_FREE_FRONTEND.into()));
+        }
+        let mut total = 0;
+        for t in &wanted {
+            ctx.cancel.check()?;
+            let mut builder = super::guide::GuideBuilder::new(&["eng"]);
+            let cancel = ctx.cancel.clone();
+            match super::guide::listen_until(
+                &*self.backend,
+                t,
+                self.guide_wait,
+                &mut builder,
+                &move || cancel.is_cancelled(),
+            ) {
+                Ok(()) => {}
+                Err(super::TunerError::Busy) => {
+                    return Err(ProviderError::Other(super::status::NO_FREE_FRONTEND.into()));
+                }
+                Err(_) => continue,
+            }
+            total += builder.len();
+            let now = builder.utc_now.unwrap_or(0);
+            let mut cache = GuideCache::load(&self.guide_path);
+            cache.merge(builder.finish(), now);
+            cache.save(&self.guide_path).map_err(ProviderError::Other)?;
+        }
+        Ok(format!("{total} programmes read from the air"))
+    }
+
+    async fn set_channel_favourite(
+        &self,
+        ctx: &Ctx,
+        id: &MediaId,
+        favourite: bool,
+    ) -> ProviderResult<()> {
+        let s = self.find(ctx, id)?;
+        let mut book = ChannelBook::load(&self.book_path);
+        if book.services.is_empty() {
+            return Err(ProviderError::Unsupported);
+        }
+        book.favourites.retain(|k| *k != s.key);
+        if favourite {
+            book.favourites.push(s.key);
+        }
+        book.save(&self.book_path).map_err(ProviderError::Other)
     }
 
     async fn guide(&self, ctx: &Ctx, channel: &MediaId) -> ProviderResult<Vec<Programme>> {
@@ -336,12 +470,7 @@ impl Live for Tuner {
         if let Some(x) = self.xmltv_for(&s) {
             return Ok(x
                 .into_iter()
-                .map(|(start, stop, title)| Programme {
-                    channel: channel.clone(),
-                    title,
-                    start_secs: start,
-                    end_secs: stop,
-                })
+                .map(|(start, stop, title)| Programme::new(channel.clone(), title, start, stop))
                 .collect());
         }
         let cache = GuideCache::load(&self.guide_path);
@@ -349,11 +478,11 @@ impl Live for Tuner {
             .entries
             .iter()
             .filter(|e| e.service_id == s.service_id)
-            .map(|e| Programme {
-                channel: channel.clone(),
-                title: e.title.clone(),
-                start_secs: e.start,
-                end_secs: e.end,
+            .map(|e| {
+                let mut p = Programme::new(channel.clone(), e.title.clone(), e.start, e.end);
+                p.description = e.text.clone();
+                p.genre = e.genre.clone();
+                p
             })
             .collect())
     }

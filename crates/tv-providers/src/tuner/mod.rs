@@ -105,6 +105,22 @@ pub struct Tune {
 }
 
 impl Tune {
+    pub fn describe(&self) -> String {
+        let pol = match self.pol {
+            Some(Polarisation::Horizontal) => " H",
+            Some(Polarisation::Vertical) => " V",
+            Some(Polarisation::Left) => " L",
+            Some(Polarisation::Right) => " R",
+            None => "",
+        };
+        let sr = if self.symbol_rate > 0 {
+            format!(" {}", self.symbol_rate)
+        } else {
+            String::new()
+        };
+        format!("{} MHz{pol}{sr}", self.freq_khz / 1000)
+    }
+
     pub fn satellite(freq_khz: u32, pol: Polarisation, symbol_rate: u32, dvbs2: bool) -> Tune {
         Tune {
             system: if dvbs2 { System::DvbS2 } else { System::DvbS },

@@ -77,12 +77,7 @@ mod tests {
     }
 
     fn prog(title: &str, a: i64, b: i64) -> Programme {
-        Programme {
-            channel: MediaId::new("t", "a"),
-            title: title.into(),
-            start_secs: a,
-            end_secs: b,
-        }
+        Programme::new(MediaId::new("t", "a"), title, a, b)
     }
 
     #[test]
