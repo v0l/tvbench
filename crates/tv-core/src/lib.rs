@@ -27,6 +27,7 @@ pub mod remote;
 pub mod retry;
 pub mod setup;
 pub mod sources;
+pub mod text_match;
 
 #[cfg(test)]
 mod cec_monitor_tests;
@@ -34,6 +35,8 @@ mod cec_monitor_tests;
 mod cec_tests;
 #[cfg(test)]
 mod remote_tests;
+#[cfg(test)]
+mod text_match_tests;
 
 pub const APP_NAME: &str = "tvbench";
 
