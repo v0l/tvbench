@@ -1243,6 +1243,34 @@ fn hover_and_focus_write_stills_on_search_home_and_details() {
 }
 
 #[test]
+fn hovering_a_button_after_the_season_rail_scrolled_brings_the_title_back() {
+    let mut st = stage();
+    for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
+        let mut app = details();
+        frame(&mut app, &mut st, w, h);
+        for _ in 0..3 {
+            app.press(Key::Down);
+        }
+        for _ in 0..12 {
+            app.press(Key::Right);
+        }
+        app.settle(0.6);
+        write_still(&mut st, &mut app, w, h, "details_far_down");
+        let at = app.slot_center(0, 0).unwrap();
+        app.input(Event::PointerMoved(Point {
+            x: at.x + 0.5,
+            y: at.y,
+        }));
+        app.input(Event::PointerMoved(at));
+        app.settle(0.6);
+        let boxes = frame(&mut app, &mut st, w, h);
+        let next = boxes.iter().find(|b| b.0 == "Next S30 E1").unwrap();
+        assert!(next.2 >= 0.0, "{w}x{h}: Next S30 E1 at y {}", next.2);
+        write_still(&mut st, &mut app, w, h, "details_hovered_back");
+    }
+}
+
+#[test]
 fn every_screen_in_the_registry_has_a_state_check() {
     let all = entries();
     let has = |n: &str| all.iter().any(|e| e.name == n);
