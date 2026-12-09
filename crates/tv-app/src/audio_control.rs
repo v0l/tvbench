@@ -77,11 +77,17 @@ pub struct AudioControl {
     forced: Option<(u32, Vec<Bitstream>)>,
 }
 
+#[cfg(feature = "desktop")]
 fn real_tester() -> Tester {
     Arc::new(|target, delay| {
         let choice = crate::audio_sink::choice_for(target, delay);
         crate::audio_sink::play_tone(&choice)
     })
+}
+
+#[cfg(not(feature = "desktop"))]
+fn real_tester() -> Tester {
+    Arc::new(|_, _| Err("no audio test on this build".to_string()))
 }
 
 impl AudioControl {

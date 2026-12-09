@@ -41,6 +41,14 @@ name = "playback_suite"
 required-features = ["desktop"]
 
 [[test]]
+name = "system_audio_player"
+required-features = ["desktop"]
+
+[[test]]
+name = "system_audio"
+required-features = ["desktop"]
+
+[[test]]
 name = "radio_live"
 required-features = ["desktop"]
 
