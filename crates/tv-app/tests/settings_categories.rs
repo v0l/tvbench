@@ -226,6 +226,28 @@ fn a_stale_alsa_id_in_audio_toml_plays_through_the_system_default() {
 }
 
 #[test]
+fn stills_of_the_audio_category_are_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let shots = std::path::Path::new("../../target/shots");
+    std::fs::create_dir_all(shots).unwrap();
+    for (w, h) in [(1920.0, 1080.0), (390.0, 844.0)] {
+        let mut a = app(dir.path());
+        a.go_to_settings_row(Pref::Audio(Row::Output));
+        for _ in 0..12 {
+            a.settle(0.3);
+            st.begin_frame(1.0 / 60.0);
+            let _ = a.paint(&mut st, w, h);
+        }
+        let p = a.paint(&mut st, w, h);
+        st.r.render(&p).unwrap();
+        let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+        let path = shots.join(format!("settings_audio_{}x{}.png", w as u32, h as u32));
+        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+    }
+}
+
+#[test]
 fn every_category_fits_at_every_size_with_no_cut_or_overlapping_text() {
     let dir = tempfile::tempdir().unwrap();
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
