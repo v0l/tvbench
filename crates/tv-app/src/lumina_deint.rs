@@ -27,6 +27,8 @@ pub struct DeintState {
     frames: u64,
     last_pass: Option<Pass>,
     pub tuning: Tuning,
+    fields: tv_core::deinterlace::RateMeter,
+    frame_meter: tv_core::deinterlace::RateMeter,
 }
 
 impl DeintState {
@@ -44,6 +46,8 @@ impl DeintState {
             frames: 0,
             last_pass: None,
             tuning: Tuning::Normal,
+            fields: Default::default(),
+            frame_meter: Default::default(),
         }
     }
 
@@ -54,6 +58,8 @@ impl DeintState {
     }
 
     pub fn clear(&mut self) {
+        self.fields.clear();
+        self.frame_meter.clear();
         self.window.clear();
         self.fields_shown = 0;
         self.presenting = false;
@@ -78,6 +84,14 @@ impl DeintState {
 
     pub fn supports(format: PixelFormat) -> bool {
         matches!(format, PixelFormat::Nv12 | PixelFormat::Yuv420p)
+    }
+
+    pub fn field_rate(&self) -> Option<f32> {
+        self.fields.per_second()
+    }
+
+    pub fn frame_rate(&self) -> Option<f32> {
+        self.frame_meter.per_second()
     }
 
     pub fn presenting(&self) -> bool {
@@ -123,6 +137,8 @@ impl DeintState {
         self.run_field(device, queue, false);
         self.fields_shown = 1;
         self.presenting = true;
+        self.frame_meter.record(now);
+        self.fields.record(now);
     }
 
     pub fn second_field_due(&self, now: Instant) -> bool {
@@ -132,6 +148,7 @@ impl DeintState {
     pub fn second_field(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
         self.run_field(device, queue, true);
         self.fields_shown = 2;
+        self.fields.record(Instant::now());
     }
 
     pub fn dimensions(&self) -> Option<(u32, u32)> {

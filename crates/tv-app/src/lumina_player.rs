@@ -696,7 +696,11 @@ impl Player for LuminaPlayer {
                 _ => "motion adaptive",
             },
             cost_ms: s.deint.adaptive_cost_ms(),
+            frame_fps: s.deint.frame_rate().unwrap_or(0.0),
         });
+        if let (Some(fields), true) = (s.deint.field_rate(), s.deinterlaced_now()) {
+            out.fps = Some(fields);
+        }
         out
     }
 

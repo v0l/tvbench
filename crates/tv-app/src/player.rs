@@ -42,6 +42,7 @@ pub struct PipelineReading {
 pub struct DeinterlaceReading {
     pub method: &'static str,
     pub cost_ms: Option<f32>,
+    pub frame_fps: f32,
 }
 
 pub fn atmos_core_suffix(codec: &str, title: Option<&str>) -> Option<&'static str> {

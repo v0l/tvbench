@@ -86,19 +86,48 @@ pub fn bottom_first(interlace: Interlace) -> bool {
     interlace.bottom_first()
 }
 
-pub fn playing_text(frame_fps: f32, deinterlaced: bool) -> String {
+pub fn playing_text(shown_fps: f32, source_frame_fps: Option<f32>) -> String {
     let trimmed = |f: f32| {
         let s = format!("{f:.2}");
         s.trim_end_matches('0').trim_end_matches('.').to_string()
     };
-    if deinterlaced {
-        format!(
+    match source_frame_fps {
+        Some(frames) => format!(
             "{} fps (deinterlaced from {}i)",
-            trimmed(frame_fps * 2.0),
-            frame_fps.round() as i64
-        )
-    } else {
-        format!("{} fps", trimmed(frame_fps))
+            trimmed(shown_fps),
+            frames.round() as i64
+        ),
+        None => format!("{} fps", trimmed(shown_fps)),
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct RateMeter {
+    stamps: std::collections::VecDeque<Instant>,
+}
+
+impl RateMeter {
+    const WINDOW: Duration = Duration::from_secs(2);
+
+    pub fn record(&mut self, at: Instant) {
+        self.stamps.push_back(at);
+        while self
+            .stamps
+            .front()
+            .is_some_and(|f| at.saturating_duration_since(*f) > Self::WINDOW)
+        {
+            self.stamps.pop_front();
+        }
+    }
+
+    pub fn per_second(&self) -> Option<f32> {
+        let (first, last) = (self.stamps.front()?, self.stamps.back()?);
+        let span = last.saturating_duration_since(*first).as_secs_f32();
+        (self.stamps.len() >= 4 && span > 0.2).then(|| (self.stamps.len() - 1) as f32 / span)
+    }
+
+    pub fn clear(&mut self) {
+        self.stamps.clear();
     }
 }
 
@@ -280,15 +309,27 @@ mod tests {
 
     #[test]
     fn the_panel_says_50_fps_from_25i() {
-        assert_eq!(
-            playing_text(25.0, true),
-            "50 fps (deinterlaced from 25i)"
-        );
-        assert_eq!(
-            playing_text(25.16, true),
-            "50.32 fps (deinterlaced from 25i)"
-        );
-        assert_eq!(playing_text(23.976, false), "23.98 fps");
+        assert_eq!(playing_text(50.0, Some(25.0)), "50 fps (deinterlaced from 25i)");
+        assert_eq!(playing_text(50.32, Some(25.16)), "50.32 fps (deinterlaced from 25i)");
+        assert_eq!(playing_text(23.976, None), "23.98 fps");
+    }
+
+    #[test]
+    fn the_meter_counts_two_fields_per_frame_and_one_per_progressive_frame() {
+        let t0 = Instant::now();
+        let mut fields = RateMeter::default();
+        let mut frames = RateMeter::default();
+        assert_eq!(fields.per_second(), None);
+        for k in 0..50u64 {
+            let at = t0 + Duration::from_millis(k * 40);
+            frames.record(at);
+            fields.record(at);
+            fields.record(at + Duration::from_millis(20));
+        }
+        let f = fields.per_second().unwrap();
+        let p = frames.per_second().unwrap();
+        assert!((f - 50.0).abs() < 1.5, "{f}");
+        assert!((p - 25.0).abs() < 1.0, "{p}");
     }
 
     #[test]

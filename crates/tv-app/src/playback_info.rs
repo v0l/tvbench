@@ -327,7 +327,7 @@ fn video(i: &Inputs) -> Section {
     if let Some(f) = i.reading.fps.filter(|f| *f > 0.0) {
         rows.push(row(
             "Playing at",
-            tv_core::deinterlace::playing_text(f, i.reading.deinterlaced.is_some()),
+            tv_core::deinterlace::playing_text(f, i.reading.deinterlaced.map(|d| d.frame_fps)),
         ));
     }
     Section {
@@ -1011,7 +1011,7 @@ mod tests {
     fn live_reading() -> PipelineReading {
         PipelineReading {
             decoded_size: Some((1920, 1080)),
-            fps: Some(25.16),
+            fps: Some(50.32),
             facts: Some(tv_core::scan::StreamFacts {
                 video_codec: Some("h264".into()),
                 profile: Some("High".into()),
@@ -1027,6 +1027,7 @@ mod tests {
             deinterlaced: Some(crate::player::DeinterlaceReading {
                 method: "motion adaptive",
                 cost_ms: Some(1.5),
+                frame_fps: 25.16,
             }),
             ..Default::default()
         }
@@ -1080,6 +1081,7 @@ mod tests {
     fn an_interlaced_stream_with_deinterlacing_off_says_it_is_not_deinterlaced() {
         let mut r = live_reading();
         r.deinterlaced = None;
+        r.fps = Some(25.16);
         let info = PlaybackInfo::build(&live_inputs(&r));
         assert_eq!(
             info.value_in("Video", "Scan"),
