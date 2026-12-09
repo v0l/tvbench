@@ -304,7 +304,7 @@ fn real_channel_queries_rank_the_expected_top_three() {
         ("bbc one", &["BBC One CI HD"]),
         ("bbc1", &["BBC One CI HD"]),
         ("bbcone", &["BBC One CI HD"]),
-        ("c4", &["Cúla4 HD", "Channel 4 HD"]),
+        ("c4", &["Channel 4 HD", "Cúla4 HD"]),
         ("channel 4", &["Channel 4 HD"]),
         ("chanel 4", &["Channel 4 HD"]),
         ("itv", &["ITV1 HD", "ITV2 HD"]),
@@ -353,7 +353,30 @@ fn real_names_have_no_rte_and_no_noise() {
 }
 
 #[test]
-fn search_over_twenty_thousand_candidates_fits_a_slice_of_the_frame() {
+fn rte_names_from_a_full_scan_rank_by_rule() {
+    let all: Vec<&str> = include_str!("../tests/fixtures/rte_names.txt").lines().collect();
+    let first = |q: &str| ranked(q, &all);
+    assert_eq!(first("rte")[..4], ["RTÉ2", "RTÉ One", "RTÉ Radio 1", "RTÉ News Now"]);
+    assert_eq!(first("rte")[4], "RTÉjr");
+    assert_eq!(first("rte one")[0], "RTÉ One");
+    assert_eq!(first("rte 2")[0], "RTÉ2");
+    assert_eq!(first("rtejr")[0], "RTÉjr");
+    assert_eq!(first("rte news")[0], "RTÉ News Now");
+}
+
+#[test]
+fn whole_word_initials_beat_a_digit_glued_to_a_word() {
+    assert_eq!(tier("c4", "Channel 4 HD"), Some(Tier::AllTokens));
+    assert_eq!(tier("c4", "Cúla4 HD"), Some(Tier::GluedTokens));
+    assert!(tier("c4", "Channel 4 HD") > tier("c4", "Cúla4 HD"));
+    let pool = ["E4 Extra", "E4+1", "More4"];
+    let got = ranked("e4", &pool);
+    assert_eq!(got[..2], ["E4+1", "E4 Extra"]);
+    assert_eq!(ranked("m4", &pool), vec!["More4"]);
+}
+
+#[test]
+fn search_over_twenty_thousand_candidates_p99_is_inside_the_key_repeat_interval() {
     let words = [
         "The", "Lord", "Rings", "Harry", "Potter", "Channel", "News", "Café", "Zürich", "Sky",
         "Sports", "One", "Two", "Return", "King", "Night", "Planet", "Earth", "Blue", "Doctor",
@@ -370,18 +393,30 @@ fn search_over_twenty_thousand_candidates_fits_a_slice_of_the_frame() {
         .collect();
     let queries = ["rte", "lord rings", "chanel 4", "harry poter", "sky news", "zurich", "bbc 1", "xyzzy"];
     let mut times = Vec::new();
-    for _ in 0..12 {
-        for q in queries {
-            let t = Instant::now();
-            let hits = rank(q, pool.iter(), |s| s.as_str(), |_| &[]);
-            times.push(t.elapsed().as_secs_f64() * 1000.0);
-            std::hint::black_box(hits);
+    for run in 0..5 {
+        let mut run_times = Vec::new();
+        for _ in 0..12 {
+            for q in queries {
+                let t = Instant::now();
+                let hits = rank(q, pool.iter(), |s| s.as_str(), |_| &[]);
+                run_times.push(t.elapsed().as_secs_f64() * 1000.0);
+                std::hint::black_box(hits);
+            }
         }
+        run_times.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        println!(
+            "run {run}: median {:.2} ms, p99 {:.2} ms, load {}",
+            run_times[run_times.len() / 2],
+            run_times[run_times.len() * 99 / 100],
+            std::fs::read_to_string("/proc/loadavg").unwrap_or_default().trim()
+        );
+        times.extend(run_times);
     }
     times.sort_by(|a, b| a.partial_cmp(b).unwrap());
     let p99 = times[times.len() * 99 / 100];
     let median = times[times.len() / 2];
-    println!("20000 candidates: median {median:.2} ms, p99 {p99:.2} ms, frame 16.7 ms");
-    let budget = if cfg!(debug_assertions) { 1500.0 } else { 50.0 };
+    let repeat_ms = f64::from(crate::focus::InputConfig::default().repeat_interval) * 1000.0;
+    println!("20000 candidates: median {median:.2} ms, p99 {p99:.2} ms, frame 16.7 ms, key repeat interval {repeat_ms:.0} ms");
+    let budget = if cfg!(debug_assertions) { repeat_ms * 10.0 } else { repeat_ms };
     assert!(p99 < budget, "p99 {p99:.2} ms over {budget} ms");
 }

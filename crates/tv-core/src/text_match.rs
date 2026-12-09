@@ -10,6 +10,7 @@ pub enum Tier {
     Substring,
     Initials,
     Joined,
+    GluedTokens,
     AllTokens,
     WordPrefix,
     Prefix,
@@ -47,6 +48,8 @@ struct Norm {
     from: Vec<u32>,
     to: Vec<u32>,
     toks: Vec<(u32, u32)>,
+    glued: Vec<bool>,
+    bag: u64,
 }
 
 #[derive(Default)]
@@ -55,6 +58,12 @@ struct Build {
     digit: bool,
     start: usize,
     latin: bool,
+    glue: bool,
+    cur: bool,
+}
+
+fn bag_bit(c: char) -> u64 {
+    1u64 << ((c as u32).wrapping_mul(0x9E37_79B1) >> 26)
 }
 
 fn is_mark(c: char) -> bool {
@@ -69,9 +78,12 @@ impl Norm {
         self.from.clear();
         self.to.clear();
         self.toks.clear();
+        self.glued.clear();
+        self.bag = 0;
     }
 
     fn push(&mut self, c: char, a: usize, b: usize) {
+        self.bag |= bag_bit(c);
         self.chars.push(c);
         self.from.push(a as u32);
         self.to.push(b as u32);
@@ -80,12 +92,15 @@ impl Norm {
     fn close(&mut self, st: &mut Build) {
         if st.open {
             self.toks.push((st.start as u32, self.chars.len() as u32));
+            self.glued.push(st.cur);
             st.open = false;
         }
     }
 
     fn word(&mut self, w: &str, a: usize, b: usize, st: &mut Build) {
         self.close(st);
+        st.glue = false;
+        st.cur = false;
         st.start = self.chars.len();
         st.open = true;
         st.digit = false;
@@ -100,10 +115,13 @@ impl Norm {
         let digit = c.is_ascii_digit();
         if st.open && st.digit != digit {
             self.close(st);
+            st.glue = true;
         }
         if !st.open {
             st.open = true;
             st.start = self.chars.len();
+            st.cur = st.glue;
+            st.glue = false;
         }
         st.digit = digit;
         st.latin = c.is_ascii_alphabetic();
@@ -133,7 +151,10 @@ impl Norm {
             '+' => self.word("plus", a, b, st),
             c if c.is_alphanumeric() => self.letter(c, a, b, st),
             c if is_mark(c) && st.open => self.push(c, a, b),
-            _ => self.close(st),
+            _ => {
+                self.close(st);
+                st.glue = false;
+            }
         }
     }
 
@@ -201,7 +222,9 @@ impl Norm {
                 }
             }
             out.toks.push((start, out.chars.len() as u32));
+            out.glued.push(self.glued[i]);
         }
+        out.bag = out.chars.iter().fold(0, |b, c| b | bag_bit(*c));
     }
 
     fn has_number(&self) -> bool {
@@ -311,6 +334,7 @@ fn assign(
     budget: usize,
     buf: &mut Vec<u16>,
     spans: &mut Spans,
+    used_out: &mut u128,
 ) -> Option<usize> {
     let (n, m) = (q.toks.len(), c.toks.len());
     if n > m {
@@ -341,6 +365,7 @@ fn assign(
         }
     }
     let mut cost = 0;
+    *used_out = used;
     for qi in 0..n {
         if done >> qi & 1 == 1 {
             continue;
@@ -366,6 +391,7 @@ fn assign(
         }
         let (d, ci) = best?;
         used |= 1 << ci;
+        *used_out = used;
         cost += d;
         let (a, b) = c.toks[ci];
         spans.push(c.span(a as usize, b as usize));
@@ -435,13 +461,18 @@ fn eval(
     if q.toks.is_empty() || c.toks.is_empty() {
         return None;
     }
+    if (q.bag & !c.bag).count_ones() as usize > budget {
+        return None;
+    }
     let ql = q.chars.len();
     if let Some(t) = windows(q, c, spans) {
         return (t >= floor).then_some(t);
     }
-    let ordered = assign(q, c, 0, &mut sc.buf, spans) == Some(0);
-    if floor <= Tier::AllTokens && ordered {
-        return Some(Tier::AllTokens);
+    let mut used = 0u128;
+    let ordered = assign(q, c, 0, &mut sc.buf, spans, &mut used) == Some(0);
+    if floor <= Tier::GluedTokens && ordered {
+        let glued = (0..c.toks.len().min(128)).any(|i| used >> i & 1 == 1 && c.glued[i]);
+        return Some(if glued { Tier::GluedTokens } else { Tier::AllTokens });
     }
     if floor > Tier::Initials || ql < 3 {
         return None;
@@ -475,7 +506,7 @@ fn eval(
         return Some(Tier::Substring);
     }
     if budget > 0 {
-        if assign(q, c, budget, &mut sc.buf, spans).is_some() {
+        if assign(q, c, budget, &mut sc.buf, spans, &mut used).is_some() {
             return Some(Tier::Fuzzy);
         }
         for len in [ql, ql + 1, ql.saturating_sub(1)] {
@@ -491,6 +522,17 @@ fn eval(
         }
     }
     None
+}
+
+fn ascii_bag_reject(qbag: u64, candidate: &str, budget: usize) -> bool {
+    let mut bag = 0u64;
+    for b in candidate.bytes() {
+        if b >= 0x80 || b == b'&' || b == b'+' {
+            return false;
+        }
+        bag |= bag_bit(b.to_ascii_lowercase() as char);
+    }
+    (qbag & !bag).count_ones() as usize > budget
 }
 
 pub struct Matcher {
@@ -532,7 +574,7 @@ impl Matcher {
     fn floor(&self) -> Tier {
         match self.q.chars.len() {
             0 | 1 => Tier::Prefix,
-            2 => Tier::AllTokens,
+            2 => Tier::GluedTokens,
             _ => Tier::Fuzzy,
         }
     }
@@ -541,23 +583,26 @@ impl Matcher {
         if self.q.chars.is_empty() {
             return None;
         }
+        let budget = edit_budget(self.q.chars.len());
+        if !self.use_num && ascii_bag_reject(self.q.bag, candidate, budget) {
+            return None;
+        }
         self.c.build(candidate);
         if self.c.chars.is_empty() {
             return None;
         }
-        let budget = edit_budget(self.q.chars.len());
         let floor = self.floor();
         let mut best: Option<(Tier, u8)> = None;
         let cov = |ql: usize, cl: usize| (ql * 99 / cl.max(1)).min(99) as u8;
         let tokcov = |q: &Norm, c: &Norm| (q.toks.len() * 99 / c.toks.len().max(1)).min(99) as u8;
         if let Some(t) = eval(&self.q, &self.c, budget, floor, &mut self.sc, &mut self.best) {
-            let k = if t == Tier::AllTokens { tokcov(&self.q, &self.c) } else { cov(self.q.chars.len(), self.c.chars.len()) };
+            let k = if matches!(t, Tier::AllTokens | Tier::GluedTokens) { tokcov(&self.q, &self.c) } else { cov(self.q.chars.len(), self.c.chars.len()) };
             best = Some((t, k));
         }
         if self.use_num {
             self.c.numberize(&mut self.cn);
             if let Some(t) = eval(&self.qn, &self.cn, budget, floor, &mut self.sc, &mut self.tmp) {
-                let c = if t == Tier::AllTokens { tokcov(&self.qn, &self.cn) } else { cov(self.qn.chars.len(), self.cn.chars.len()) };
+                let c = if matches!(t, Tier::AllTokens | Tier::GluedTokens) { tokcov(&self.qn, &self.cn) } else { cov(self.qn.chars.len(), self.cn.chars.len()) };
                 if best.is_none_or(|b| (t, c) > b) {
                     best = Some((t, c));
                     std::mem::swap(&mut self.best, &mut self.tmp);
