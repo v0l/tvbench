@@ -60,7 +60,7 @@ impl TunerBackend for SlowSky {
         })
     }
     fn open(&self, tune: &Tune, pids: &[u16]) -> Result<Box<dyn TsStream>, TunerError> {
-        std::thread::sleep(Duration::from_millis(120));
+        std::thread::sleep(Duration::from_millis(300));
         if pids.contains(&PID_SDT) {
             TUNED.lock().unwrap().push(tune.freq_khz);
         }

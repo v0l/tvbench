@@ -425,6 +425,12 @@ impl TsStream for SatIpStream {
     fn signal(&self) -> Option<Reading> {
         *self.signal.lock().unwrap()
     }
+
+    fn add_pids(&mut self, pids: &[u16]) -> bool {
+        let list: Vec<String> = pids.iter().map(|p| p.to_string()).collect();
+        let url = format!("{}?addpids={}", self.stream_url, list.join(","));
+        matches!(self.rtsp.call("PLAY", &url, &[]), Ok(r) if r.status == 200)
+    }
 }
 
 impl Drop for SatIpStream {
@@ -686,7 +692,7 @@ impl TsStream for HttpStream {
 
 impl HttpStream {
     fn refresh(&mut self) {
-        if self.polled.elapsed() < Duration::from_secs(2) {
+        if self.polled.elapsed() < Duration::from_millis(500) {
             return;
         }
         self.polled = Instant::now();

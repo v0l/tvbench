@@ -679,12 +679,12 @@ pub fn tuner_spec() -> ConfigSpec {
     .action(
         "scan",
         "Scan for channels",
-        "Tune through the network and build the channel list. Carries on where it stopped",
+        "Quick scan of the transponders already known to carry channels when this plan was scanned before, otherwise a full scan. Carries on where it stopped",
     )
     .action(
         "scan_fresh",
-        "Scan again from the start",
-        "Forget the stored channels and scan the whole network again",
+        "Full scan",
+        "Forget the stored channels and scan the whole network again, for a first scan or a new satellite",
     )
     .action(
         "guide",

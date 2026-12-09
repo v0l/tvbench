@@ -95,6 +95,32 @@ fn first_channel(p: &Iptv) -> MediaId {
 }
 
 #[test]
+fn search_folds_spacing_numbers_typos_and_suggests() {
+    let s = server();
+    let p = provider(&s);
+    let ctx = Ctx::default();
+    let find = |q: &str| -> Vec<String> {
+        pollster::block_on(Provider::search(&p).unwrap().search(&ctx, q, PageRequest::first(20)))
+            .unwrap()
+            .items
+            .into_iter()
+            .map(|i| i.title)
+            .collect()
+    };
+    assert_eq!(find("bbc 1"), vec!["BBC One NI HD"]);
+    assert_eq!(find("bbcone"), vec!["BBC One NI HD"]);
+    assert_eq!(find("cbbc")[0], "CBBC HD");
+    assert_eq!(find("bbcc one"), vec!["BBC One NI HD"]);
+    assert!(find("xyz").is_empty());
+    let names = pollster::block_on(Provider::search(&p).unwrap().names(&ctx));
+    assert_eq!(names.len(), 3);
+    assert_eq!(
+        tv_core::text_match::closest("bbc on", names),
+        Some("BBC One NI HD".to_string())
+    );
+}
+
+#[test]
 fn the_playlist_passes_the_conformance_suite() {
     let s = server();
     let p = provider(&s);

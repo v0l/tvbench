@@ -26,7 +26,10 @@ pub struct SearchView {
     t: f32,
     pub hide: Option<usize>,
     appear: Tween,
-    pending: Option<crate::jobs::Job<Vec<tv_core::registry::BadgedItem>>>,
+    pending: Option<crate::jobs::Job<crate::data::SearchOutcome>>,
+    pub suggestion: Option<String>,
+    pub spans: Vec<Vec<std::ops::Range<usize>>>,
+    asked: String,
     dx: f32,
     dy: f32,
     view_w: f32,
@@ -55,6 +58,9 @@ impl SearchView {
             hide: None,
             appear: Tween::new(0.0),
             pending: None,
+            suggestion: None,
+            spans: Vec::new(),
+            asked: String::new(),
             dx: 0.0,
             dy: 0.0,
             view_w: 1920.0,
@@ -74,9 +80,12 @@ impl SearchView {
     }
 
     fn refresh(&mut self, data: &Data) {
-        self.pending = Some(data.search_job(self.query.text().to_string()));
+        self.asked = self.query.text().to_string();
+        self.pending = Some(data.search_job(self.asked.clone()));
         if self.query.text().trim().is_empty() {
             self.results.clear();
+            self.spans.clear();
+            self.suggestion = None;
             self.grid.set_row_len(KEY_ROWS, 0);
         }
     }
@@ -175,7 +184,20 @@ impl SearchView {
             && let Some(found) = job.poll()
         {
             self.pending = None;
-            self.results = found.into_iter().map(|b| (b.item, b.badge)).collect();
+            self.suggestion = found.suggestion;
+            let mut m = tv_core::text_match::Matcher::new(&self.asked);
+            self.spans = found
+                .hits
+                .iter()
+                .map(|b| {
+                    if m.score(&b.item.title).is_some() {
+                        m.spans()
+                    } else {
+                        Vec::new()
+                    }
+                })
+                .collect();
+            self.results = found.hits.into_iter().map(|b| (b.item, b.badge)).collect();
             self.grid.set_row_len(KEY_ROWS, self.results.len());
         } else if self
             .pending
@@ -268,14 +290,19 @@ impl SearchView {
         } else if self.results.is_empty() && self.pending.is_some() {
             ui::skeleton_row(p, 96.0 + dx, stacked_y, 176.0, 264.0, 208.0, 6, self.t);
         } else if self.results.is_empty() {
+            let did_you_mean = self
+                .suggestion
+                .as_ref()
+                .map(|s| format!("Did you mean {s}?"))
+                .unwrap_or_else(|| "Try fewer letters or a genre.".to_string());
             ui::message_fit(
                 st,
                 p,
                 mx,
                 my,
                 lay.right() - mx,
-                &format!("Nothing matches {}.", self.query.text()),
-                "Try fewer letters or a genre.",
+                &format!("No match for {}", self.query.text()),
+                &did_you_mean,
             );
         } else {
             p.text(
@@ -299,8 +326,19 @@ impl SearchView {
             if rect.x > lay.w {
                 break;
             }
-            let look = self.anim.look(KEY_ROWS, i, reduced, drift);
+            let mut look = self.anim.look(KEY_ROWS, i, reduced, drift);
+            look.title_below = false;
             ui::card_captioned(st, p, it, rect, look, Some(badge));
+            let empty = Vec::new();
+            let spans = self.spans.get(i).unwrap_or(&empty);
+            let (cx, cy) = rect.center();
+            p.push_scale_about(
+                cx,
+                cy,
+                1.0 + ui::skin().theme.card.focus_scale_gain * look.focus.clamp(0.0, 1.25),
+            );
+            paint_title(st, p, &it.title, spans, rect, look.focus);
+            p.pop_transform();
             self.hits.item(
                 Rect::new(rect.x, rect.y, rect.w, rect.h + 40.0),
                 None,
@@ -309,6 +347,52 @@ impl SearchView {
             );
         }
         p.pop_alpha();
+    }
+}
+
+fn text_w(st: &mut Stage, s: &str, style: &TextStyle) -> f32 {
+    if s.is_empty() {
+        return 0.0;
+    }
+    if !s.ends_with(' ') {
+        return st.r.measure_text(s, style).width;
+    }
+    let guard = format!("{s}l");
+    st.r.measure_text(&guard, style).width - st.r.measure_text("l", style).width
+}
+
+fn paint_title(
+    st: &mut Stage,
+    p: &mut Painter,
+    title: &str,
+    spans: &[std::ops::Range<usize>],
+    rect: Rect,
+    focus: f32,
+) {
+    let fc = focus.clamp(0.0, 1.0);
+    let weight = if fc > 0.5 { 700 } else { 500 };
+    let dim = 0.62 + 0.38 * fc;
+    let y = rect.bottom() + 20.0 + 8.0 * fc;
+    let x = rect.x + 2.0;
+    let style = TextStyle::new(26.0, weight, crate::ui::txt(dim))
+        .width(rect.w)
+        .lines(1);
+    p.text(x, y, title, style);
+    if spans.is_empty() {
+        return;
+    }
+    let measure = TextStyle::new(26.0, weight, crate::ui::txt(1.0));
+    for r in spans {
+        let start = text_w(st, &title[..r.start], &measure);
+        let end = text_w(st, &title[..r.end], &measure).min(rect.w);
+        if start >= rect.w || end <= start {
+            continue;
+        }
+        p.fill(
+            Rect::new(x + start, y + 32.0, end - start, 3.0),
+            1.5,
+            crate::ui::txt(0.95),
+        );
     }
 }
 

@@ -269,17 +269,21 @@ impl Search for Tuner {
         query: &str,
         page: PageRequest,
     ) -> ProviderResult<Page<MediaItem>> {
-        let q = query.trim().to_lowercase();
+        let q = query.trim();
         if q.is_empty() {
             return paged(Vec::new(), &page);
         }
-        let hits = self
-            .services(ctx)?
+        let hits = tv_core::text_match::rank(q, self.services(ctx)?, |s| s.name.as_str(), |_| &[])
             .iter()
-            .filter(|s| s.name.to_lowercase().contains(&q))
             .map(|s| self.item(s))
             .collect();
         paged(hits, &page)
+    }
+
+    async fn names(&self, ctx: &Ctx) -> Vec<String> {
+        self.services(ctx)
+            .map(|v| v.into_iter().map(|s| s.name).collect())
+            .unwrap_or_default()
     }
 }
 

@@ -781,6 +781,15 @@ pub mod build {
         s
     }
 
+    pub fn numbered(section: &[u8], number: u8, last: u8) -> Vec<u8> {
+        let mut s = section[..section.len() - 4].to_vec();
+        s[6] = number;
+        s[7] = last;
+        let crc = crc32(&s);
+        s.extend_from_slice(&crc.to_be_bytes());
+        s
+    }
+
     pub fn packets(pid: u16, section: &[u8], counter: &mut u8) -> Vec<u8> {
         let mut out = Vec::new();
         let mut first = true;

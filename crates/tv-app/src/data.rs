@@ -74,6 +74,12 @@ pub enum RowState {
     Failed(ProviderError),
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct SearchOutcome {
+    pub hits: Vec<BadgedItem>,
+    pub suggestion: Option<String>,
+}
+
 #[derive(Clone, Debug)]
 pub struct HomeRow {
     pub merged: MergedRow,
@@ -347,13 +353,19 @@ impl Data {
         })
     }
 
-    pub fn search_job(&self, q: String) -> Job<Vec<BadgedItem>> {
+    pub fn search_job(&self, q: String) -> Job<SearchOutcome> {
         let d = self.clone();
         Job::spawn(self.timeout, move |ctx| {
             if q.trim().is_empty() {
-                return Vec::new();
+                return SearchOutcome::default();
             }
-            pollster::block_on(d.registry.search(&ctx, &q, 40))
+            let hits = pollster::block_on(d.registry.search(&ctx, &q, 40));
+            let suggestion = if hits.is_empty() {
+                pollster::block_on(d.registry.suggest(&ctx, &q))
+            } else {
+                None
+            };
+            SearchOutcome { hits, suggestion }
         })
     }
 
