@@ -328,23 +328,22 @@ impl SearchView {
             }
             let mut look = self.anim.look(KEY_ROWS, i, reduced, drift);
             look.title_below = false;
-            ui::card(st, p, it, rect, look);
+            ui::card_captioned(st, p, it, rect, look, Some(badge));
             let empty = Vec::new();
             let spans = self.spans.get(i).unwrap_or(&empty);
+            let (cx, cy) = rect.center();
+            p.push_scale_about(
+                cx,
+                cy,
+                1.0 + ui::skin().theme.card.focus_scale_gain * look.focus.clamp(0.0, 1.25),
+            );
             paint_title(st, p, &it.title, spans, rect, look.focus);
+            p.pop_transform();
             self.hits.item(
                 Rect::new(rect.x, rect.y, rect.w, rect.h + 40.0),
                 None,
                 KEY_ROWS,
                 i,
-            );
-            p.text(
-                rect.x + 4.0,
-                rect.bottom() + 54.0,
-                badge,
-                TextStyle::new(22.0, 500, crate::ui::txt(0.5))
-                    .width(rect.w)
-                    .lines(1),
             );
         }
         p.pop_alpha();

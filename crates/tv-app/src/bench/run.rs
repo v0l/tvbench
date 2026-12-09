@@ -19,6 +19,24 @@ pub const SETTLE_SECS: f64 = 0.5;
 pub const DEFAULT_PLAY_SECS: f32 = 20.0;
 pub const STOP_PRESSES: usize = 6;
 
+pub const KIND_NAMES: [&str; 6] = ["fill", "shadow", "ring", "image", "shine", "radial"];
+
+fn pass_entries(st: &Stage) -> Vec<(String, f32)> {
+    if !st.r.pass_profiling() {
+        return Vec::new();
+    }
+    let mut out: Vec<(String, f32)> =
+        st.r.pass_times
+            .iter()
+            .map(|p| (p.label.to_string(), p.ms))
+            .collect();
+    for (k, name) in KIND_NAMES.iter().enumerate() {
+        out.push((format!("mpx_{name}"), st.r.stats.kind_mpx[k]));
+        out.push((format!("quads_{name}"), st.r.stats.kind_count[k] as f32));
+    }
+    out
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FrameTimes {
     pub build_ms: f32,
@@ -299,6 +317,7 @@ impl Runner {
             quads: stats.quads as u32,
             texts: stats.texts as u32,
             blur_passes: stats.blur_passes as u32,
+            passes: pass_entries(st),
             player: Self::player_frame(app),
             ..FrameRec::default()
         });
@@ -340,10 +359,10 @@ pub fn headless_meta(
         software_renderer: info.device_type == wgpu::DeviceType::Cpu
             || info.name.to_lowercase().contains("llvmpipe")
             || info.name.to_lowercase().contains("lavapipe"),
-        gpu_timestamps: if timestamps {
-            "the adapter supports timestamp queries; the renderer does not use them, so GPU time is the wait for the queue to drain in headless runs and not recorded on a window".into()
-        } else {
-            "the adapter does not support timestamp queries, so GPU time is the wait for the queue to drain in headless runs and not recorded on a window".into()
+        gpu_timestamps: match (timestamps, opts.passes) {
+            (true, true) => "per pass GPU time from wgpu timestamp queries, summed per pass name and averaged over the frames frame GPU time is the wait for the queue to drain in headless runs and not recorded on a window".into(),
+            (true, false) => "the adapter supports timestamp queries; run with --bench-passes for the per pass GPU table; GPU time is the wait for the queue to drain in headless runs and not recorded on a window".into(),
+            (false, _) => "the adapter does not support timestamp queries, so GPU time is the wait for the queue to drain in headless runs and not recorded on a window".into(),
         },
         quality_pinned: opts.quality.map(|q| format!("{q:?}").to_lowercase()),
         host_cores: std::thread::available_parallelism()
@@ -405,6 +424,9 @@ pub fn run_headless(
     } else {
         "assumed, a headless run has no display"
     };
+    if opts.passes {
+        stage.r.set_pass_profiling(true);
+    }
     let meta = headless_meta(opts, &stage.r.gpu, size, hz, source);
     let unix = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -419,6 +441,7 @@ pub fn run_headless(
         app.env.settings.quality = Some(q);
     }
     app.set_refresh_hz(hz);
+    app.render_scale_override = opts.render_scale;
     let gpu = stage.r.gpu.clone();
     attach_player_for_scenario(&mut app, gpu, stage, &scenario, BenchSink::Fake);
     app.wait_loaded();

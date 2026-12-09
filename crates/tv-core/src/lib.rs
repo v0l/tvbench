@@ -25,6 +25,7 @@ pub mod redact;
 pub mod registry;
 pub mod remote;
 pub mod retry;
+pub mod scroll;
 pub mod setup;
 pub mod sources;
 pub mod text_match;

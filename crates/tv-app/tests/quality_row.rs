@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
+use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::stage::Stage;
 use tv_app::view_settings::Pref;
-use glass_bench_render::Gpu;
 
 fn texts(a: &mut App, st: &mut Stage, pref: Pref) -> Vec<String> {
     a.open_tab(5);
@@ -21,6 +21,42 @@ fn late(a: &mut App, n: u32) {
         a.step(0.03);
         a.note_frame(30.0);
     }
+}
+
+#[test]
+fn the_render_scale_row_cycles_and_auto_drops_the_scale_only_after_the_levels_are_spent() {
+    use tv_app::view_settings::{next_render_scale, render_scale_label};
+    let mut s = None;
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        seen.push(render_scale_label(s));
+        s = next_render_scale(s);
+    }
+    assert_eq!(seen, ["Auto", "100 percent", "75 percent", "50 percent"]);
+    assert_eq!(s, None);
+    let gpu = Arc::new(Gpu::headless().unwrap());
+    let mut st = Stage::with_gpu(gpu).unwrap();
+    let mut a = App::new();
+    a.wait_loaded();
+    a.settle(1.0);
+    let runs = texts(&mut a, &mut st, Pref::RenderScale);
+    assert!(runs.iter().any(|t| t == "Auto: 100 percent"), "{runs:?}");
+    assert!(
+        runs.iter()
+            .any(|t| t.starts_with("Auto lowers the scale only after every quality level")),
+        "{runs:?}"
+    );
+    late(&mut a, 40);
+    assert_eq!(a.env.ladder.render_scale, 1.0);
+    late(&mut a, 120);
+    assert!(a.env.ladder.render_scale < 1.0);
+    let runs = texts(&mut a, &mut st, Pref::RenderScale);
+    assert!(
+        runs.iter().any(|t| t.starts_with("Auto: ")
+            && t.ends_with(" percent")
+            && t != "Auto: 100 percent"),
+        "{runs:?}"
+    );
 }
 
 #[test]
