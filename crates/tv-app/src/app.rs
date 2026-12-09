@@ -58,6 +58,8 @@ type Finished = (
     Vec<(String, tv_core::provider::ProviderError)>,
 );
 
+const BANNER_SECS: f32 = 3.0;
+
 struct Toast {
     text: String,
     age: f32,
@@ -83,6 +85,7 @@ pub struct App {
     zap_list: Vec<crate::data::LiveEntry>,
     zap_job: Option<crate::jobs::Job<Vec<crate::data::LiveEntry>>>,
     zap_pending: Option<i32>,
+    banner_age: f32,
     underlay_hide: Option<(usize, usize)>,
     toast: Option<Toast>,
     preplay_toast: Option<(MediaId, crate::jobs::Job<crate::data::Preplay>)>,
@@ -289,6 +292,7 @@ impl App {
             zap_list: Vec::new(),
             zap_job: None,
             zap_pending: None,
+            banner_age: 99.0,
             underlay_hide: None,
             toast: None,
             preplay_toast: None,
@@ -1007,6 +1011,10 @@ impl App {
     }
 
     fn start_playback(&mut self, id: MediaId) {
+        self.banner_age = 0.0;
+        if self.zap_list.is_empty() && self.zap_job.is_none() {
+            self.zap_job = Some(self.env.data.channels_job());
+        }
         self.env.audio.refresh();
         self.env.audio.apply(&mut *self.playback.player);
         self.playback.play(&self.env.data, &id);
@@ -1117,6 +1125,9 @@ impl App {
     }
 
     fn playback_key(&mut self, key: Key) {
+        if matches!(key, Key::Up | Key::Down) && self.playback_is_live() {
+            self.banner_age = 0.0;
+        }
         if self.controls.key(key, &mut self.playback, &self.env.data) {
             self.playback.stop(&self.env.data);
             self.playing = None;
@@ -1575,6 +1586,7 @@ impl App {
             s.step(dt);
         }
         self.last_dt = dt;
+        self.banner_age += dt;
         self.now += dt;
         self.shell.anim.step(dt, self.env.settings.reduced);
         for ev in self.keys.tick(self.now) {
@@ -1835,6 +1847,18 @@ impl App {
             .as_ref()
             .map(|s| self.paint_player(st, &mut p, s, &lay));
         self.player_hits = hits.unwrap_or_default();
+        if self.banner_age < BANNER_SECS
+            && self.playback_is_live()
+            && let Some(id) = &self.playing
+            && let Some((i, e)) = self
+                .zap_list
+                .iter()
+                .enumerate()
+                .find(|(_, e)| e.item.id == *id)
+        {
+            let a = (1.0 - (self.banner_age - (BANNER_SECS - 0.4)).max(0.0) / 0.4).clamp(0.0, 1.0);
+            crate::live_paint::paint_banner(st, &mut p, &lay, e, i, crate::view_details::now_secs(), a);
+        }
         self.register_seek_bar();
         if let Some(t) = &self.toast {
             let a = (1.0 - (t.age - 1.8).max(0.0) / 0.4).clamp(0.0, 1.0);
