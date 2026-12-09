@@ -497,7 +497,8 @@ impl ApplicationHandler for Shell {
                 let interval_ms = self.app.env.ladder.interval_ms().max(1.0);
                 if let Some(hint) = live.busy.note(acquired_ms, interval_ms) {
                     eprintln!("{hint}");
-                    self.app.show_toast("GPU busy, the display is slow to take frames");
+                    self.app
+                        .show_toast(&tv_app::frame_pump::toast_text(live.busy.frames_needed(interval_ms)));
                 }
                 let view = frame.texture.create_view(&Default::default());
                 let build_started = Instant::now();

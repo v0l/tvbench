@@ -178,13 +178,55 @@ impl<S: FrameSurface> Drop for FramePump<S> {
 }
 
 pub struct GpuBusy {
-    waits: VecDeque<f32>,
+    healthy: VecDeque<f32>,
     over: u32,
     shown: bool,
 }
 
-const WINDOW_MS: f32 = 400.0;
 const OVER_FACTOR: f32 = 1.5;
+const HISTORY: usize = 120;
+const MIN_BASELINE: usize = 30;
+const NOTICEABLE_INTERVALS: f32 = 24.0;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WaitStats {
+    pub median_ms: f32,
+    pub p95_ms: f32,
+    pub samples: usize,
+}
+
+pub fn wait_stats(waits: &[f32]) -> WaitStats {
+    if waits.is_empty() {
+        return WaitStats {
+            median_ms: 0.0,
+            p95_ms: 0.0,
+            samples: 0,
+        };
+    }
+    let mut v = waits.to_vec();
+    v.sort_by(|a, b| a.total_cmp(b));
+    let at = |q: f32| v[(((v.len() - 1) as f32) * q).round() as usize];
+    WaitStats {
+        median_ms: at(0.5),
+        p95_ms: at(0.95),
+        samples: v.len(),
+    }
+}
+
+pub fn busy_threshold_ms(baseline: WaitStats, interval_ms: f32) -> f32 {
+    baseline.p95_ms + interval_ms
+}
+
+pub fn frames_needed(baseline: WaitStats, interval_ms: f32) -> u32 {
+    let interval = interval_ms.max(1.0);
+    let window_ms = NOTICEABLE_INTERVALS * interval;
+    let slow_frame_ms = busy_threshold_ms(baseline, interval);
+    (window_ms / slow_frame_ms.max(interval)).ceil().clamp(3.0, 60.0) as u32
+}
+
+pub fn toast_text(frames: u32) -> String {
+    format!("GPU busy: the display took more than {frames} frames in a row")
+}
 
 impl Default for GpuBusy {
     fn default() -> Self {
@@ -195,47 +237,55 @@ impl Default for GpuBusy {
 impl GpuBusy {
     pub fn new() -> Self {
         Self {
-            waits: VecDeque::new(),
+            healthy: VecDeque::new(),
             over: 0,
             shown: false,
         }
     }
 
-    pub fn frames_needed(interval_ms: f32) -> u32 {
-        ((WINDOW_MS / interval_ms.max(1.0)).ceil() as u32).clamp(3, 60)
+    pub fn baseline(&self) -> WaitStats {
+        let v: Vec<f32> = self.healthy.iter().copied().collect();
+        wait_stats(&v)
+    }
+
+    pub fn threshold_ms(&self, interval_ms: f32) -> f32 {
+        let baseline = self.baseline();
+        if baseline.samples < MIN_BASELINE {
+            return interval_ms * OVER_FACTOR;
+        }
+        busy_threshold_ms(baseline, interval_ms)
+    }
+
+    pub fn frames_needed(&self, interval_ms: f32) -> u32 {
+        let baseline = self.baseline();
+        if baseline.samples < MIN_BASELINE {
+            return frames_needed(wait_stats(&[]), interval_ms);
+        }
+        frames_needed(baseline, interval_ms)
     }
 
     pub fn note(&mut self, waited_ms: f32, interval_ms: f32) -> Option<String> {
-        self.waits.push_back(waited_ms);
-        if self.waits.len() > 120 {
-            self.waits.pop_front();
-        }
-        if waited_ms > interval_ms * OVER_FACTOR {
+        let threshold = self.threshold_ms(interval_ms);
+        let need = self.frames_needed(interval_ms);
+        if waited_ms > threshold {
             self.over += 1;
         } else {
             self.over = 0;
             self.shown = false;
+            self.healthy.push_back(waited_ms);
+            if self.healthy.len() > HISTORY {
+                self.healthy.pop_front();
+            }
         }
-        let need = Self::frames_needed(interval_ms);
         if self.over >= need && !self.shown {
             self.shown = true;
+            let b = self.baseline();
             return Some(format!(
-                "GPU busy: {} frames in a row waited over {:.0} ms for the display ({:.0} ms last)",
-                need,
-                interval_ms * OVER_FACTOR,
-                waited_ms
+                "GPU busy: {need} frames in a row waited over {threshold:.0} ms for the display ({waited_ms:.0} ms last, normal median {:.1} ms p95 {:.1} ms over {} frames)",
+                b.median_ms, b.p95_ms, b.samples
             ));
         }
         None
-    }
-
-    pub fn median_wait_ms(&self) -> f32 {
-        let mut v: Vec<f32> = self.waits.iter().copied().collect();
-        if v.is_empty() {
-            return 0.0;
-        }
-        v.sort_by(|a, b| a.total_cmp(b));
-        v[v.len() / 2]
     }
 }
 
@@ -345,24 +395,80 @@ mod tests {
     }
 
     #[test]
-    fn gpu_busy_needs_consecutive_slow_frames_derived_from_the_refresh() {
-        assert_eq!(GpuBusy::frames_needed(16.7), 24);
-        assert_eq!(GpuBusy::frames_needed(8.3), 49);
-        assert_eq!(GpuBusy::frames_needed(500.0), 3);
+    fn gpu_busy_n_comes_from_the_measured_wait_history_and_the_refresh() {
+        let calm = wait_stats(&[0.0]);
+        assert_eq!(frames_needed(calm, 16.7), 24);
+        let slow_baseline = WaitStats {
+            median_ms: 16.0,
+            p95_ms: 17.0,
+            samples: 120,
+        };
+        assert_eq!(frames_needed(slow_baseline, 16.7), 12);
+        assert_eq!(frames_needed(calm, 500.0), 24);
         let mut b = GpuBusy::new();
-        let mut hint = None;
-        for _ in 0..23 {
-            hint = hint.or(b.note(40.0, 16.7));
+        for _ in 0..40 {
+            assert!(b.note(8.0, 16.7).is_none());
         }
-        assert!(hint.is_none());
-        let h = b.note(40.0, 16.7).unwrap();
-        assert!(h.contains("24 frames"));
-        assert!(b.note(40.0, 16.7).is_none());
-        b.note(10.0, 16.7);
-        for _ in 0..23 {
-            assert!(b.note(40.0, 16.7).is_none());
+        let base = b.baseline();
+        assert_eq!(base.samples, 40);
+        let need = b.frames_needed(16.7);
+        assert!(b.threshold_ms(16.7) > 16.7 + base.p95_ms - 0.01);
+        for _ in 0..need - 1 {
+            assert!(b.note(80.0, 16.7).is_none());
         }
-        assert!(b.note(40.0, 16.7).is_some());
-        assert!(b.median_wait_ms() > 0.0);
+        let h = b.note(80.0, 16.7).unwrap();
+        assert!(h.contains(&format!("{need} frames")));
+        assert!(h.contains("p95"));
+        assert!(b.note(80.0, 16.7).is_none());
+        assert_eq!(b.baseline().samples, 40);
+        b.note(8.0, 16.7);
+        for _ in 0..need - 1 {
+            assert!(b.note(80.0, 16.7).is_none());
+        }
+        assert!(b.note(80.0, 16.7).is_some());
+    }
+
+    #[test]
+    fn the_unstalled_acquire_wait_history_on_this_machine() {
+        struct Paced;
+        impl FrameSurface for Paced {
+            type Frame = u32;
+            type Config = u32;
+            fn acquire(&mut self) -> Acquired<u32> {
+                std::thread::sleep(Duration::from_micros(16_667));
+                Acquired::Frame(1)
+            }
+            fn configure(&mut self, _: &u32) {}
+            fn present(&mut self, _: u32) {}
+        }
+        let pump = FramePump::spawn(Paced, || {});
+        let mut waits = Vec::new();
+        while waits.len() < HISTORY {
+            pump.want_frame();
+            let t = Instant::now();
+            loop {
+                if let Some(r) = pump.take() {
+                    waits.push(r.waited.as_secs_f32() * 1000.0);
+                    pump.present(r.frame);
+                    break;
+                }
+                assert!(t.elapsed() < Duration::from_secs(5));
+                std::thread::sleep(Duration::from_micros(200));
+            }
+        }
+        let s = wait_stats(&waits);
+        let need = frames_needed(s, 16.667);
+        println!(
+            "acquire wait over {} frames: median {:.2} ms p95 {:.2} ms, threshold {:.2} ms, N {}, old fixed window 400 ms = {} frames",
+            s.samples,
+            s.median_ms,
+            s.p95_ms,
+            busy_threshold_ms(s, 16.667),
+            need,
+            (400.0f32 / 16.667).ceil()
+        );
+        assert_eq!(s.samples, HISTORY);
+        assert!(s.median_ms >= 16.0);
+        assert!((3..=60).contains(&need));
     }
 }
