@@ -41,6 +41,7 @@ pub struct Env {
     pub caps: tv_core::outlook::DecoderCaps,
     pub display: tv_core::outlook::DisplayFacts,
     pub choices: std::collections::HashMap<MediaId, tv_core::outlook::Choice>,
+    pub pointer_focus: bool,
 }
 
 enum Page {
@@ -110,6 +111,7 @@ pub struct App {
     input: tv_core::input::Input,
     clipboard: Box<dyn crate::clipboard::Clipboard>,
     hint_age: f32,
+    remote_names: Option<crate::webos_input::Hints>,
     scroll_age: f32,
     rehover: f32,
     key_anchor: Option<tv_core::input::Point>,
@@ -263,6 +265,7 @@ impl App {
             caps: tv_core::outlook::DecoderCaps::default(),
             display: tv_core::outlook::DisplayFacts::default(),
             choices: std::collections::HashMap::new(),
+            pointer_focus: false,
         };
         let net_backoff = tv_core::retry::Backoff::new(env.data.timeout);
         let book = tv_core::sources::Book::in_memory(
@@ -320,6 +323,7 @@ impl App {
             input: tv_core::input::Input::new(std::env::var("TVBENCH_KIOSK").is_ok()),
             clipboard: Box::new(crate::clipboard::MemoryClipboard::default()),
             hint_age: 99.0,
+            remote_names: None,
             scroll_age: 99.0,
             rehover: 0.0,
             key_anchor: None,

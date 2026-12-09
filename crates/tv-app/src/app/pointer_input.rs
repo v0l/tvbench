@@ -630,7 +630,9 @@ impl App {
         }
         let (v, env) = self.active();
         if let Some(Target::Item(r, c)) = v.hits().at(x, y) {
+            env.pointer_focus = true;
             v.focus_at(r, c, env);
+            env.pointer_focus = false;
             if self.shell.region == Some(crate::nav::Region::Menu) {
                 self.focus_content();
             }
@@ -677,7 +679,9 @@ impl App {
                 self.focus_content();
                 {
                     let (v, env) = self.active();
+                    env.pointer_focus = true;
                     v.focus_at(r, c, env);
+                    env.pointer_focus = false;
                 }
                 self.dispatch(KeyEvent::Press(Key::Select));
             }
@@ -780,12 +784,18 @@ impl App {
 
     fn key_hints(&self) -> Vec<(&'static str, &'static str)> {
         if self.text_entry_active() {
+            if let Some(n) = self.remote_names {
+                return vec![(n.select, "done"), (n.back, "back")];
+            }
             return vec![
                 ("Enter", "done"),
                 ("Esc", "back"),
                 ("Ctrl A", "select all"),
                 ("Ctrl V", "paste"),
             ];
+        }
+        if let Some(n) = self.remote_names {
+            return vec![(n.arrows, "move"), (n.select, "select"), (n.back, "back")];
         }
         let mut v = vec![
             ("Arrows", "move"),

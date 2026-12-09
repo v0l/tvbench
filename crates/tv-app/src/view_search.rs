@@ -505,7 +505,9 @@ impl Pointable for SearchView {
         }
         self.anim.moved_to(self.grid.focus());
         self.anim.sync(&self.grid, false);
-        self.retarget(env.settings.reduced);
+        if !env.pointer_focus {
+            self.retarget(env.settings.reduced);
+        }
         true
     }
 

@@ -97,3 +97,5 @@ pub mod view_settings;
 pub mod view_setup;
 pub mod view_sources;
 pub mod view_network;
+pub mod webos_host;
+pub mod webos_input;

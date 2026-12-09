@@ -98,6 +98,25 @@ Native dependencies for the target: `drm-sys` and `wayland-sys` load their libra
 
 Player. The GStreamer path of lumina-video-core is not built for webOS, and there is no GStreamer player on the TV side to depend on. The pinned lumina-video-core revision has no FFmpeg or hwmedia path, so the webOS build has no player yet: the app runs with the fake player, and nothing plays. Playing needs the lumina FFmpeg and hwmedia series and a webOS `Player` on top of hwmedia NDL. The audio and subtitle policy modules are copied under `src/media_policy` for the build without lumina and stay the lumina ones on desktop.
 
+## Window, graphics and input backend
+
+Code: `crates/tv-app/src/webos_window.rs` (the SDL loop, only built with `webos`), `webos_host.rs` (window plan, SDL event decoding, lifecycle, all testable) and `webos_input.rs` (the key table). Window, graphics and input on the TV are UNTRIED until the first run below.
+
+- The window loads `libSDL2-2.0.so.0` with `dlopen`, opens one fullscreen window, reads `wl_display` and `wl_surface` with `SDL_GetWindowWMInfo` and makes a wgpu surface on the GL backend only. Surface formats and present modes are printed and logged, Fifo is used when offered.
+- Size: 1920x1080 when the output lists it. `TVBENCH_WEBOS_SIZE=3840x2160` asks for another listed mode, an unlisted one falls back with a note. 4K stays off until the memory experiment `ep2` is done. The layout scales from the 1080 design height, so 1080p and 4K give the same layout and overscan is 0 by default.
+- Render runs on the frame pump thread, the SDL loop only polls events and paints.
+- Lifecycle: SDL background saves state and pauses painting, foreground resumes, quit, terminating and the Exit key save state and close.
+- Keys use scancodes from SDL-webOS `SDL_scancode.h`. None is recorded from the TV yet, every row in `webos_input::TABLE` has `recorded: false`. Back and Exit are only delivered when the access policy hints are set, the window sets `SDL_WEBOS_ACCESS_POLICY_KEYS_BACK` and `_EXIT`. Home stays with the TV. Colour keys are only logged for now. Media keys drive the player, channel keys zap live TV, number keys type digits, the cursor hide key clears the pointer. Magic Remote motion, buttons and wheel become the pointer events the app already handles.
+- The hint bar shows OK and Back instead of Enter and Esc.
+
+First launch (needs the user's go, installed app started by `sam`, not from a telnet shell):
+
+```
+ares-launch org.tvbench.app
+```
+
+Read `webos.log` in the app's config directory (`TVBENCH_CONFIG_DIR`, else `$HOME/.config/tvbench`): the window size and modes, the adapter name and backend, the surface formats and present modes, `first frame presented`, and any `render:` line. Press each remote key and compare with the table.
+
 ## Package
 
 `scripts/webos-package.sh` takes `target/webos/tvbench` from the cross build and writes `target/webos/org.tvbench.app_<version>_arm.ipk`. `ares-package` is not installed on the build host, so the script builds the ipk by hand: an `ar` archive of `debian-binary` (`2.0`), `control.tar.gz` and `data.tar.gz`, with fixed owner and time so the result is repeatable. If `ares-package` is on the path the script also runs `ares-package --info` on the result.
@@ -136,7 +155,7 @@ Routes, chosen with `--route`:
 
 After the install the script reads `luna://com.webos.applicationManager/listApps` and fails unless `org.tvbench.app` is listed. It then deletes the copied ipk. The remove script calls `appInstallService/dev/remove` for the app id, deletes `/media/developer/tvbench` and any copied ipk in `/tmp`, and checks the app is gone from the list. It refuses a data dir outside `/media/developer`. The `appInstallService/dev/install` call is known to work on this TV: the hwmedia test app was installed through it on the C4. Whether this ipk installs is not known. Neither script touches a system partition or a TV setting.
 
-First run: open the launcher and pick tvbench. Until the window backend exists the app starts, runs the headless path and exits, so the first useful run is the `ep1` probe, not the home screen. If the install call reports an error, read `/media/developer/log` on the TV before trying again. The ssh route needs Developer Mode switched on and its session extended.
+First run: open the launcher and pick tvbench. Until the window backend is tried on the TV the app may exit at start, so read `webos.log` as described under Window, graphics and input backend. If the install call reports an error, read `/media/developer/log` on the TV before trying again. The ssh route needs Developer Mode switched on and its session extended.
 
 ## Checked on the TV and not
 
@@ -153,7 +172,7 @@ First run: open the launcher and pick tvbench. Until the window backend exists t
 | Install and remove scripts in dry run | done, no TV |
 | Install, appears in the launcher list, launch, remove | not tried |
 | Any tvbench or wgpu code on the TV | not tried |
-| Window, GLES context, frame times, video plane, passthrough, remote keys | not tried |
+| Window, GLES context, frame times, video plane, passthrough, remote keys | not tried (window, GLES and keys are written, see Window, graphics and input backend) |
 
 ## Follow up steps
 
