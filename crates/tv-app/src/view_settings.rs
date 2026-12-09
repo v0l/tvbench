@@ -67,6 +67,8 @@ pub enum Pref {
     CecActive,
     Display,
     HdrOutput,
+    Deinterlace,
+    DeinterlaceQuality,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -80,6 +82,7 @@ pub struct Settings {
     pub subtitles: crate::subtitle_prefs::SubtitlePrefs,
     pub key_hints: bool,
     pub hdr_output: bool,
+    pub deinterlace: tv_core::deinterlace::Settings,
     pub scroll_anchor: f32,
 }
 
@@ -95,8 +98,27 @@ impl Default for Settings {
             subtitles: crate::subtitle_prefs::SubtitlePrefs::default(),
             key_hints: true,
             hdr_output: true,
+            deinterlace: tv_core::deinterlace::Settings::default(),
             scroll_anchor: tv_core::scroll::ANCHOR,
         }
+    }
+}
+
+pub fn cycle_mode(m: tv_core::deinterlace::Mode) -> tv_core::deinterlace::Mode {
+    use tv_core::deinterlace::Mode;
+    match m {
+        Mode::Off => Mode::Auto,
+        Mode::Auto => Mode::Always,
+        Mode::Always => Mode::Off,
+    }
+}
+
+pub fn cycle_quality(q: tv_core::deinterlace::Quality) -> tv_core::deinterlace::Quality {
+    use tv_core::deinterlace::Quality;
+    match q {
+        Quality::Automatic => Quality::MotionAdaptive,
+        Quality::MotionAdaptive => Quality::Bob,
+        Quality::Bob => Quality::Automatic,
     }
 }
 
@@ -308,6 +330,8 @@ impl SettingsView {
         pref_rows.push(Pref::System);
         pref_rows.push(Pref::Benchmark);
         pref_rows.push(Pref::HdrOutput);
+        pref_rows.push(Pref::Deinterlace);
+        pref_rows.push(Pref::DeinterlaceQuality);
         if crate::hdmi_link::HdmiLink::load().is_some() {
             pref_rows.push(Pref::Display);
         }
@@ -475,6 +499,14 @@ impl SettingsView {
             }
             Pref::KeyHints => env.settings.key_hints = !env.settings.key_hints,
             Pref::HdrOutput => env.settings.hdr_output = !env.settings.hdr_output,
+            Pref::Deinterlace => {
+                env.settings.deinterlace.mode = cycle_mode(env.settings.deinterlace.mode);
+                return Outcome::DeinterlaceChanged;
+            }
+            Pref::DeinterlaceQuality => {
+                env.settings.deinterlace.quality = cycle_quality(env.settings.deinterlace.quality);
+                return Outcome::DeinterlaceChanged;
+            }
             Pref::Benchmark => {
                 self.bench = crate::bench::last::LastRun::load();
                 return Outcome::Toast("Benchmark details refreshed".into());
@@ -1006,6 +1038,16 @@ impl SettingsView {
                     "Screensaver",
                     idle_label(env.settings.screensaver),
                     "Slow backdrops after the box sits idle",
+                ),
+                Pref::Deinterlace => (
+                    "Deinterlacing",
+                    env.settings.deinterlace.mode.label().to_string(),
+                    "Auto removes combing from interlaced channels and files and plays them at the field rate",
+                ),
+                Pref::DeinterlaceQuality => (
+                    "Deinterlacing quality",
+                    env.settings.deinterlace.quality.label().to_string(),
+                    "Automatic uses the motion adaptive filter and drops to bob when the GPU is too slow",
                 ),
                 Pref::HdrOutput => (
                     "HDR output",

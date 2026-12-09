@@ -12,11 +12,14 @@ use crate::stage::Stage;
 use crate::text_widget::{self, FieldLook};
 use crate::ui::{self, FocusAnim};
 use crate::view_home::Outcome;
+use crate::view_library::{CARD, COLS, PITCH_X, poster_scroll};
 use tv_core::text_field::{Edit, TextField};
 
 const KEYS: [&str; 4] = ["abcdefg", "hijklmn", "opqrstu", "vwxyz  "];
 pub const KEY_ROWS: usize = 4;
 const KEY_COLS: usize = 7;
+const PITCH_Y: f32 = 424.0;
+const CLIP_TOP: f32 = 150.0;
 
 pub struct SearchView {
     pub query: TextField,
@@ -32,6 +35,10 @@ pub struct SearchView {
     asked: String,
     dx: f32,
     dy: f32,
+    cols: usize,
+    view_h: f32,
+    anchor: f32,
+    yscroll: Tween,
     view_w: f32,
     side_by_side: bool,
     hits: Hits,
@@ -63,6 +70,10 @@ impl SearchView {
             asked: String::new(),
             dx: 0.0,
             dy: 0.0,
+            cols: COLS,
+            view_h: 1080.0,
+            anchor: tv_core::scroll::ANCHOR,
+            yscroll: Tween::new(0.0),
             view_w: 1920.0,
             side_by_side: true,
             hits: Hits::default(),
@@ -86,7 +97,7 @@ impl SearchView {
             self.results.clear();
             self.spans.clear();
             self.suggestion = None;
-            self.grid.set_row_len(KEY_ROWS, 0);
+            self.rebuild_grid(self.cols);
         }
     }
 
@@ -118,19 +129,83 @@ impl SearchView {
         self.dx = lay.col_x() - 96.0;
         self.dy = lay.vshift() * 0.6;
         self.view_w = lay.w;
+        self.view_h = lay.h;
+        self.anchor = lay.anchor;
         self.side_by_side = lay.col_right() - (1000.0 + self.dx) >= 520.0;
+        let cols = lay.poster_cols(CARD.0, PITCH_X);
+        if cols != self.cols {
+            let old = self.cols;
+            self.cols = cols;
+            self.rebuild_grid(old);
+        }
+    }
+
+    fn rebuild_grid(&mut self, old_cols: usize) {
+        let before = self.grid.focus();
+        let cols = self.cols;
+        let n = self.results.len();
+        let mut specs = Vec::new();
+        for _ in 0..KEY_ROWS {
+            specs.push(RowSpec::strip(KEY_COLS));
+        }
+        for r in 0..n.div_ceil(cols) {
+            specs.push(RowSpec::strip((n - r * cols).min(cols)));
+        }
+        self.grid = FocusGrid::new(specs);
+        if before.row < KEY_ROWS {
+            self.grid.set_focus(before.row, before.col);
+        } else if n == 0 {
+            self.grid.set_focus(KEY_ROWS - 1, 0);
+        } else {
+            let i = ((before.row - KEY_ROWS) * old_cols + before.col).min(n - 1);
+            self.grid.set_focus(KEY_ROWS + i / cols, i % cols);
+        }
+        self.anim = FocusAnim::new();
+        self.anim.sync(&self.grid, true);
+        self.retarget(true);
+        self.yscroll.snap(self.yscroll.target());
+    }
+
+    pub fn slot_index(&self, row: usize, col: usize) -> usize {
+        row.saturating_sub(KEY_ROWS) * self.cols + col
+    }
+
+    fn content_h(&self) -> f32 {
+        let rows = self.results.len().div_ceil(self.cols);
+        720.0 + self.dy + rows as f32 * PITCH_Y + 40.0
+    }
+
+    fn retarget(&mut self, reduced: bool) {
+        let f = self.grid.focus();
+        let target = if f.row >= KEY_ROWS {
+            let top = 720.0 + self.dy + (f.row - KEY_ROWS) as f32 * PITCH_Y;
+            poster_scroll(self.view_h, self.anchor, self.content_h(), top, CARD.1 + 90.0, CLIP_TOP + 20.0)
+        } else {
+            0.0
+        };
+        let dur = if reduced { 0.0 } else { time::SCROLL };
+        self.yscroll.retarget(target, dur, curve::SCROLL);
+    }
+
+    fn max_y(&self) -> f32 {
+        let rows = self.results.len().div_ceil(self.cols);
+        if rows == 0 || self.content_h() <= self.view_h {
+            return 0.0;
+        }
+        self.content_h() - self.view_h + self.view_h * (1.0 - self.anchor)
     }
 
     fn results_y(&self) -> f32 {
         720.0 + self.dy
     }
 
-    pub fn result_rect(&self, col: usize) -> Rect {
+    pub fn result_rect(&self, index: usize) -> Rect {
+        let (r, c) = (index / self.cols, index % self.cols);
         Rect::new(
-            96.0 + self.dx + col as f32 * 208.0,
-            self.results_y(),
-            176.0,
-            264.0,
+            96.0 + self.dx + c as f32 * PITCH_X,
+            self.results_y() + r as f32 * PITCH_Y - self.yscroll.value(),
+            CARD.0,
+            CARD.1,
         )
     }
 
@@ -144,6 +219,7 @@ impl SearchView {
                     self.anim.moved_to(f);
                     self.anim.sync(&self.grid, false);
                 }
+                self.retarget(env.settings.reduced);
                 Outcome::None
             }
             Action::Back => Outcome::Back,
@@ -165,10 +241,10 @@ impl SearchView {
                         None => {}
                     }
                     Outcome::None
-                } else if let Some((it, _)) = self.results.get(f.col) {
+                } else if let Some((it, _)) = self.results.get(self.slot_index(f.row, f.col)) {
                     Outcome::OpenDetails {
                         item: Box::new(it.clone()),
-                        from: self.result_rect(f.col),
+                        from: self.result_rect(self.slot_index(f.row, f.col)),
                         slot: (f.row, f.col),
                     }
                 } else {
@@ -198,7 +274,7 @@ impl SearchView {
                 })
                 .collect();
             self.results = found.hits.into_iter().map(|b| (b.item, b.badge)).collect();
-            self.grid.set_row_len(KEY_ROWS, self.results.len());
+            self.rebuild_grid(self.cols);
         } else if self
             .pending
             .as_ref()
@@ -210,13 +286,14 @@ impl SearchView {
         self.t += dt;
         self.anim.step(dt, env.settings.reduced);
         self.appear.step(dt);
+        self.yscroll.step(dt);
     }
 
     pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
         let reduced = env.settings.reduced;
         let lay = env.layout;
         self.fit(&lay);
-        let (dx, dy) = (self.dx, self.dy);
+        let (dx, dy) = (self.dx, self.dy - self.yscroll.value());
         let e = self.appear.value();
         p.gradient(
             lay.full,
@@ -236,6 +313,8 @@ impl SearchView {
         ui::clock(p, &st.wall, &lay);
 
         p.push_alpha(e);
+        let clip = Rect::new(0.0, CLIP_TOP, lay.w, lay.h - CLIP_TOP);
+        p.push_clip(clip);
         let box_r = Rect::new(96.0 + dx, 170.0 + dy, 800.0, 96.0);
         ui::glass(p, box_r, 48.0, 0.25);
         let geom = text_widget::paint(
@@ -268,7 +347,7 @@ impl SearchView {
                 let rect = Rect::new(x, 300.0 + dy + r as f32 * 90.0, w, 76.0);
                 let f = self.anim.amt(r, c).clamp(0.0, 1.0);
                 crate::osk::paint_key(p, rect, &label, f, 34.0, false);
-                self.hits.item(rect, None, r, c);
+                self.hits.item(rect, Some(clip), r, c);
             }
         }
 
@@ -288,7 +367,7 @@ impl SearchView {
                 "Pick letters with the arrows and press select.",
             );
         } else if self.results.is_empty() && self.pending.is_some() {
-            ui::skeleton_row(p, 96.0 + dx, stacked_y, 176.0, 264.0, 208.0, 6, self.t);
+            ui::skeleton_row(p, 96.0 + dx, stacked_y, CARD.0, CARD.1, PITCH_X, self.cols, self.t);
         } else if self.results.is_empty() {
             let did_you_mean = self
                 .suggestion
@@ -318,15 +397,15 @@ impl SearchView {
         }
         let drift = (0.0, 0.0);
         for (i, (it, badge)) in self.results.iter().enumerate() {
+            let (row, col) = (KEY_ROWS + i / self.cols, i % self.cols);
             if self.hide == Some(i) {
                 continue;
             }
-            let mut rect = self.result_rect(i);
-            rect.y = stacked_y;
-            if rect.x > lay.w {
-                break;
+            let rect = self.result_rect(i);
+            if rect.bottom() + 100.0 < CLIP_TOP || rect.y > lay.h + 20.0 {
+                continue;
             }
-            let mut look = self.anim.look(KEY_ROWS, i, reduced, drift);
+            let mut look = self.anim.look(row, col, reduced, drift);
             look.title_below = false;
             ui::card_captioned(st, p, it, rect, look, Some(badge));
             let empty = Vec::new();
@@ -341,11 +420,12 @@ impl SearchView {
             p.pop_transform();
             self.hits.item(
                 Rect::new(rect.x, rect.y, rect.w, rect.h + 40.0),
-                None,
-                KEY_ROWS,
-                i,
+                Some(clip),
+                KEY_ROWS + i / self.cols,
+                i % self.cols,
             );
         }
+        p.pop_clip();
         p.pop_alpha();
     }
 }
@@ -419,16 +499,17 @@ impl Pointable for SearchView {
         &self.hits
     }
 
-    fn focus_at(&mut self, row: usize, col: usize, _env: &mut Env) -> bool {
+    fn focus_at(&mut self, row: usize, col: usize, env: &mut Env) -> bool {
         if !self.grid.focus_at(row, col) {
             return false;
         }
         self.anim.moved_to(self.grid.focus());
         self.anim.sync(&self.grid, false);
+        self.retarget(env.settings.reduced);
         true
     }
 
-    fn nav(&mut self, n: tv_core::focus::Nav, _env: &mut Env) -> bool {
+    fn nav(&mut self, n: tv_core::focus::Nav, env: &mut Env) -> bool {
         let before = self.grid.focus();
         let moved = self.grid.navigate(n);
         if moved {
@@ -437,8 +518,19 @@ impl Pointable for SearchView {
                 self.anim.moved_to(f);
                 self.anim.sync(&self.grid, false);
             }
+            self.retarget(env.settings.reduced);
         }
         moved
+    }
+
+    fn scroll(&mut self, _at: (f32, f32), _dx: f32, dy: f32, direct: bool, env: &mut Env) -> bool {
+        let dur = if direct || env.settings.reduced { 0.0 } else { 0.12 };
+        let to = (self.yscroll.target() + dy).clamp(0.0, self.max_y());
+        if to == self.yscroll.target() {
+            return false;
+        }
+        self.yscroll.retarget(to, dur, curve::SCROLL);
+        true
     }
 
     fn key(&mut self, key: Key, env: &mut Env) -> Outcome {

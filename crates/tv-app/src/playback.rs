@@ -19,6 +19,24 @@ pub struct ExternalSub {
     pub url: String,
 }
 
+fn description_swap(tracks: &[Track]) -> Option<i64> {
+    let chosen = tracks.iter().find(|t| t.selected)?;
+    if !chosen.description {
+        return None;
+    }
+    let at = tv_core::audio_desc::main_track(
+        tracks,
+        |t| t.description,
+        |t| {
+            t.lang
+                .as_deref()
+                .is_some_and(|l| l.eq_ignore_ascii_case("eng") || l.eq_ignore_ascii_case("en"))
+        },
+        |t| t.unavailable.is_none(),
+    )?;
+    Some(tracks[at].id)
+}
+
 fn external_subs(tracks: Option<&tv_core::playback::TrackList>) -> Vec<ExternalSub> {
     let Some(list) = tracks else {
         return Vec::new();
@@ -64,7 +82,6 @@ pub struct Session {
     pub phase: Phase,
     pub live: bool,
     pub audio_only: bool,
-    pub container: Option<String>,
     pub audio: Vec<Track>,
     pub subs: Vec<Track>,
     pub external_subs: Vec<ExternalSub>,
@@ -80,6 +97,7 @@ pub struct Session {
     pub next: Option<MediaItem>,
     pub countdown: Option<f64>,
     pub stream_info: Option<StreamInfo>,
+    pub container: Option<String>,
     pub synopsis: Option<String>,
     pub season: Option<u32>,
     pub episode: Option<u32>,
@@ -111,6 +129,7 @@ pub struct Playback {
     failure: Option<String>,
     last_failure: Option<String>,
     software_note: Option<String>,
+    audio_settled: bool,
     tried_software: bool,
     url: Option<String>,
     first_frame: bool,
@@ -161,6 +180,7 @@ impl Playback {
             failure: None,
             last_failure: None,
             software_note: None,
+            audio_settled: false,
             tried_software: false,
             url: None,
             first_frame: false,
@@ -285,6 +305,7 @@ impl Playback {
         self.failure = None;
         self.last_failure = None;
         self.software_note = None;
+        self.audio_settled = false;
         self.tried_software = false;
         self.player.prefer_software(false);
         self.started = false;
@@ -312,7 +333,6 @@ impl Playback {
             phase: Phase::Starting,
             live: false,
             audio_only: false,
-            container: None,
             audio: Vec::new(),
             subs: Vec::new(),
             external_subs: Vec::new(),
@@ -328,6 +348,7 @@ impl Playback {
             next: None,
             countdown: None,
             stream_info: None,
+            container: None,
             synopsis: None,
             season: None,
             episode: None,
@@ -678,6 +699,17 @@ impl Playback {
                     PlayerEvent::Tracks(t) => {
                         s.audio = t.iter().filter(|x| x.kind == "audio").cloned().collect();
                         s.subs = t.iter().filter(|x| x.kind == "sub").cloned().collect();
+                        if !self.audio_settled
+                            && let Some(id) = description_swap(&s.audio)
+                        {
+                            self.audio_settled = true;
+                            self.player.set_audio(id);
+                            for a in s.audio.iter_mut() {
+                                a.selected = a.id == id;
+                            }
+                        } else if !s.audio.is_empty() && s.audio.iter().any(|a| a.selected) {
+                            self.audio_settled = true;
+                        }
                     }
                     PlayerEvent::Chapters(c) => {
                         if !c.is_empty() || s.chapters.is_empty() {
@@ -1517,6 +1549,70 @@ mod tests {
         );
         assert_eq!(pb.take_failure().as_deref(), Some("mpv is not installed"));
         assert!(pb.session.is_none());
+    }
+
+    #[test]
+    fn the_player_chose_the_audio_description_track_so_the_main_track_is_selected_instead() {
+        let d = data();
+        let mut pb = Playback::with_fake();
+        pb.play(&d, &MediaId::new("demo", "channel-1"));
+        until_started(&mut pb, &d);
+        let mut nar = Track::new(0, "audio");
+        nar.lang = Some("NAR".into());
+        nar.description = true;
+        nar.selected = true;
+        nar.codec = Some("MPEG-1 Audio".into());
+        let mut eng = Track::new(1, "audio");
+        eng.lang = Some("eng".into());
+        eng.codec = Some("AC-3".into());
+        pb.push_event(PlayerEvent::Tracks(vec![nar, eng]));
+        pb.tick(&d);
+        let s = pb.session.as_ref().unwrap();
+        assert_eq!(s.audio.iter().find(|t| t.selected).map(|t| t.id), Some(1));
+        let actions = pb.fake.as_ref().unwrap().lock().unwrap().actions.clone();
+        assert!(actions.contains(&"audio 1".to_string()), "{actions:?}");
+    }
+
+    #[test]
+    fn a_main_track_already_chosen_is_left_alone_and_a_later_choice_by_the_user_is_kept() {
+        let d = data();
+        let mut pb = Playback::with_fake();
+        pb.play(&d, &MediaId::new("demo", "channel-1"));
+        until_started(&mut pb, &d);
+        let mut eng = Track::new(0, "audio");
+        eng.lang = Some("eng".into());
+        eng.selected = true;
+        let mut nar = Track::new(1, "audio");
+        nar.lang = Some("NAR".into());
+        nar.description = true;
+        pb.push_event(PlayerEvent::Tracks(vec![eng.clone(), nar.clone()]));
+        pb.tick(&d);
+        eng.selected = false;
+        nar.selected = true;
+        pb.push_event(PlayerEvent::Tracks(vec![eng, nar]));
+        pb.tick(&d);
+        let actions = pb.fake.as_ref().unwrap().lock().unwrap().actions.clone();
+        assert!(!actions.iter().any(|a| a.starts_with("audio ")), "{actions:?}");
+    }
+
+    #[test]
+    fn only_a_description_track_present_is_left_selected() {
+        let mut nar = Track::new(0, "audio");
+        nar.description = true;
+        nar.selected = true;
+        assert_eq!(description_swap(&[nar]), None);
+    }
+
+    #[test]
+    fn the_audio_menu_labels_the_description_track() {
+        let mut nar = Track::new(0, "audio");
+        nar.lang = Some("NAR".into());
+        nar.description = true;
+        nar.codec = Some("MPEG-1 Audio".into());
+        nar.channels = Some(2);
+        let (label, detail) = crate::controls::track_label(&nar);
+        assert_eq!(label, "Audio description");
+        assert_eq!(detail, "MPEG-1 Audio, Stereo");
     }
 
     #[test]
