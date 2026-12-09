@@ -213,8 +213,7 @@ fn add_edit_remove_round_trip_keeps_secrets_out_of_the_toml() {
     values.insert("quality".into(), "low".into());
     let (_, id) = book.add(&spec, &values).unwrap();
     assert_eq!(id, "den");
-    let text = std::fs::read_to_string(dir.join("providers.toml")).unwrap();
-    assert!(!text.contains("secret-token"));
+    let text = exported(&dir);
     assert!(text.contains("quality = \"low\""));
     assert!(text.contains("url = \"http://10.0.0.5:8096\""));
     assert_eq!(creds.get("den").as_deref(), Some("u:secret-token"));
@@ -238,20 +237,21 @@ fn add_edit_remove_round_trip_keeps_secrets_out_of_the_toml() {
 
 #[cfg(unix)]
 #[test]
-fn the_written_file_is_private() {
+fn the_databases_and_the_directory_are_private_and_secrets_stay_out_of_the_export() {
     use std::os::unix::fs::PermissionsExt;
-    let dir = temp("mode");
-    let mut book = Book::on_disk(dir.clone(), Arc::new(MemoryCredentials::default()));
-    let mut v = folder_spec().defaults();
-    v.insert("path".into(), std::env::temp_dir().to_string_lossy().into());
-    book.add(&folder_spec(), &v).unwrap();
-    let mode = std::fs::metadata(dir.join("providers.toml"))
-        .unwrap()
-        .permissions()
-        .mode()
-        & 0o777;
-    assert_eq!(mode, 0o600);
-    assert!(!dir.join("providers.toml.tmp").exists());
+    let dir = temp("private");
+    let creds = crate::store::credentials_at(&dir);
+    let mut book = Book::on_disk(dir.clone(), creds);
+    let spec = server_spec();
+    let mut v = spec.defaults();
+    v.insert("url".into(), "10.0.0.5".into());
+    v.insert("credential".into(), "u:very-secret".into());
+    book.add(&spec, &v).unwrap();
+    let mode = |p: std::path::PathBuf| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(dir.join("config.db")), 0o600);
+    assert_eq!(mode(dir.clone()), 0o700);
+    assert!(!exported(&dir).contains("very-secret"));
+    assert!(crate::store::export_toml(&dir, true).unwrap().contains("very-secret"));
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -542,13 +542,17 @@ fn add_folder(book: &mut Book, name: &str) -> String {
 }
 
 fn ids_on_disk(dir: &std::path::Path) -> Vec<String> {
-    let text = std::fs::read_to_string(dir.join("providers.toml")).unwrap();
-    Config::parse(&text)
+    crate::store::config_store(dir)
         .unwrap()
-        .providers
+        .providers()
+        .unwrap()
         .into_iter()
         .map(|p| p.id)
         .collect()
+}
+
+fn exported(dir: &std::path::Path) -> String {
+    crate::store::export_toml(dir, false).unwrap()
 }
 
 #[test]
@@ -557,15 +561,12 @@ fn a_write_that_drops_a_source_is_refused_and_writes_nothing() {
     let mut book = Book::on_disk(dir.clone(), Arc::new(MemoryCredentials::default()));
     let a = add_folder(&mut book, "One");
     let b = add_folder(&mut book, "Two");
-    let before = std::fs::read_to_string(dir.join("providers.toml")).unwrap();
+    let before = exported(&dir);
     let mut shrunk = book.config().unwrap();
     shrunk.providers.retain(|p| p.id != a);
     let err = book.replace_all(shrunk).unwrap_err();
     assert!(err.contains(&a), "{err}");
-    assert_eq!(
-        std::fs::read_to_string(dir.join("providers.toml")).unwrap(),
-        before
-    );
+    assert_eq!(exported(&dir), before);
     assert_eq!(ids_on_disk(&dir), vec![a, b]);
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -604,25 +605,6 @@ fn an_in_memory_book_refuses_a_shrinking_write_too() {
     shrunk.providers.retain(|p| p.id != a);
     assert!(book.replace_all(shrunk).is_err());
     assert_eq!(book.config().unwrap().providers.len(), 2);
-}
-
-#[cfg(unix)]
-#[test]
-fn every_write_keeps_the_previous_good_file_as_a_private_bak() {
-    use std::os::unix::fs::PermissionsExt;
-    let dir = temp("bak");
-    let mut book = Book::on_disk(dir.clone(), Arc::new(MemoryCredentials::default()));
-    add_folder(&mut book, "One");
-    let first = std::fs::read_to_string(dir.join("providers.toml")).unwrap();
-    add_folder(&mut book, "Two");
-    let bak = dir.join("providers.toml.bak");
-    assert_eq!(std::fs::read_to_string(&bak).unwrap(), first);
-    let mode = std::fs::metadata(&bak).unwrap().permissions().mode() & 0o777;
-    assert_eq!(mode, 0o600);
-    let second = std::fs::read_to_string(dir.join("providers.toml")).unwrap();
-    add_folder(&mut book, "Three");
-    assert_eq!(std::fs::read_to_string(&bak).unwrap(), second);
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
