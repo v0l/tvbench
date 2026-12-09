@@ -23,6 +23,8 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("reduced_motion", "false"),
     ("high_contrast", "false"),
     ("key_hints", "true"),
+    ("metadata_sources", "{}"),
+    ("metadata_threshold", "85"),
 ];
 
 pub fn default_json(name: &str) -> Option<&'static str> {
@@ -38,6 +40,9 @@ pub const SCROLL_ANCHOR: Key<f32> = Key::new("scroll_anchor");
 pub const REDUCED_MOTION: Key<bool> = Key::new("reduced_motion");
 pub const HIGH_CONTRAST: Key<bool> = Key::new("high_contrast");
 pub const KEY_HINTS: Key<bool> = Key::new("key_hints");
+pub const METADATA_SOURCES: Key<std::collections::BTreeMap<String, String>> =
+    Key::new("metadata_sources");
+pub const METADATA_THRESHOLD: Key<u8> = Key::new("metadata_threshold");
 
 pub const DECLARED: &[&str] = &[
     "render_scale",
@@ -45,6 +50,8 @@ pub const DECLARED: &[&str] = &[
     "reduced_motion",
     "high_contrast",
     "key_hints",
+    "metadata_sources",
+    "metadata_threshold",
 ];
 
 #[cfg(test)]
@@ -67,6 +74,8 @@ mod tests {
             REDUCED_MOTION.name,
             HIGH_CONTRAST.name,
             KEY_HINTS.name,
+            METADATA_SOURCES.name,
+            METADATA_THRESHOLD.name,
         ];
         assert_eq!(consts.as_slice(), DECLARED);
     }

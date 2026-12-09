@@ -124,6 +124,24 @@ impl LibraryStore {
         })
     }
 
+    pub fn clear_metadata(&self) -> Result<()> {
+        self.db
+            .write(|t| t.execute("DELETE FROM metadata_entries", []).map(|_| ()))
+    }
+
+    pub fn metadata_bytes(&self) -> u64 {
+        self.db
+            .read(|c| {
+                c.query_row(
+                    "SELECT COALESCE(SUM(LENGTH(body) + LENGTH(key)), 0) FROM metadata_entries",
+                    [],
+                    |r| r.get::<_, i64>(0),
+                )
+            })
+            .map(|n| n as u64)
+            .unwrap_or(0)
+    }
+
     pub fn has_book(&self, provider: &str) -> bool {
         self.db
             .read(|c| {

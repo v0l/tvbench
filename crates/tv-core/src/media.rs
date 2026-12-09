@@ -176,6 +176,8 @@ pub struct MediaItem {
     pub colour: Option<crate::colour::ColourInfo>,
     #[serde(default)]
     pub media: crate::badges::MediaInfo,
+    #[serde(default)]
+    pub metadata_from: Option<String>,
 }
 
 impl MediaItem {
@@ -207,6 +209,7 @@ impl MediaItem {
             next_up: None,
             colour: None,
             media: crate::badges::MediaInfo::default(),
+            metadata_from: None,
         }
     }
 
