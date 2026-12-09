@@ -15,6 +15,7 @@ use crate::view_home::Outcome;
 pub const COLS: usize = 7;
 const PITCH_X: f32 = 244.0;
 const PITCH_Y: f32 = 400.0;
+const HEADER_CLEARANCE: f32 = 290.0;
 const CARD: (f32, f32) = (208.0, 312.0);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -246,7 +247,8 @@ impl LibraryView {
         let f = self.grid.focus();
         let target = if f.row > 1 {
             let spec = tv_core::scroll::ScrollSpec::new(self.content_h(), self.view_h, self.anchor)
-                .end_room(self.view_h * (1.0 - self.anchor));
+                .end_room(self.view_h * (1.0 - self.anchor))
+                .clearance(HEADER_CLEARANCE);
             tv_core::scroll::scroll_target(&spec, 300.0 + (f.row - 1) as f32 * PITCH_Y, CARD.1 + 60.0)
         } else {
             0.0
