@@ -245,10 +245,12 @@ impl Default for TunerConnector {
     }
 }
 
+pub type ScanInputs = (Arc<dyn TunerBackend>, String, Vec<super::Tune>);
+
 pub fn scan_inputs(
     url: &str,
     options: &std::collections::BTreeMap<String, String>,
-) -> Result<(Arc<dyn TunerBackend>, String, Vec<super::Tune>), String> {
+) -> Result<ScanInputs, String> {
     let kind = options
         .get("backend")
         .map(String::as_str)
