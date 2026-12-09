@@ -155,8 +155,8 @@ fn scroll_for(col: &Column, focus_in_col: Option<usize>, view_h: f32) -> f32 {
         }
         y += it.height();
     }
-    let centred = focus_top + focus_h * 0.5 - view_h * 0.5;
-    centred.clamp(0.0, total - view_h)
+    let focus_h = focus_h.min(view_h);
+    tv_core::scroll::scroll_target(total, view_h, focus_top, focus_h, tv_core::scroll::ANCHOR)
 }
 
 #[allow(clippy::too_many_arguments)]

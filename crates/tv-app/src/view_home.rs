@@ -14,7 +14,8 @@ use crate::stage::Stage;
 use crate::ui::{self, Backdrop, FocusAnim, INK, paper};
 
 pub const ROW_PITCH: f32 = 470.0;
-pub const FOCUS_LIFT: f32 = 160.0;
+const ROW_LABEL: f32 = 60.0;
+const ROW_BOTTOM_PAD: f32 = 40.0;
 pub const APP_W: f32 = 320.0;
 pub const APP_H: f32 = 180.0;
 const NAV_BOTTOM: f32 = 140.0;
@@ -75,6 +76,7 @@ pub struct HomeView {
     pub loading: bool,
     pub problems: Vec<String>,
     view_w: f32,
+    view_h: f32,
     base: f32,
     hero_dy: f32,
     fit_rows: usize,
@@ -159,6 +161,7 @@ impl HomeView {
             loading,
             problems,
             view_w: 1920.0,
+            view_h: 1080.0,
             base: 700.0,
             hero_dy: 0.0,
             fit_rows: 1,
@@ -204,9 +207,11 @@ impl HomeView {
     pub fn fit(&mut self, lay: &Layout) {
         let base = lay.rows_base();
         let changed = (lay.w - self.view_w).abs() > 0.5
+            || (lay.h - self.view_h).abs() > 0.5
             || (base - self.base).abs() > 0.5
             || lay.rows_fit() != self.fit_rows;
         self.view_w = lay.w;
+        self.view_h = lay.h;
         self.base = base;
         self.fit_rows = lay.rows_fit();
         self.hero_dy = lay.hero_dy();
@@ -235,26 +240,34 @@ impl HomeView {
         (col * pitch).min((len * pitch - 24.0 - visible).max(0.0))
     }
 
-    fn lift(&self) -> f32 {
-        if self.fit_rows > 1 {
-            return 16.0;
+    fn row_box(&self, grid_row: usize) -> (f32, f32) {
+        let (_, ch, _) = self.pitch(grid_row);
+        let ri = grid_row.saturating_sub(self.first_row);
+        (self.base + ri as f32 * ROW_PITCH, ch + ROW_LABEL)
+    }
+
+    fn content_h(&self) -> f32 {
+        let total = self.total_rows();
+        if total == 0 {
+            return 0.0;
         }
-        FOCUS_LIFT.min((self.base - 180.0).max(0.0))
+        let (top, h) = self.row_box(self.first_row + total - 1);
+        top + h + ROW_BOTTOM_PAD
     }
 
     fn y_target(&self) -> f32 {
         let r = self.grid.focus().row;
-        let ri = r.saturating_sub(self.first_row);
-        if r < self.first_row {
+        if r <= self.first_row || self.total_rows() == 0 {
             return 0.0;
         }
-        if ri >= self.fit_rows {
-            (ri + 1 - self.fit_rows) as f32 * ROW_PITCH + self.lift()
-        } else if self.fit_rows > 1 && ri + 1 == self.fit_rows {
-            self.lift()
-        } else {
-            0.0
-        }
+        let (top, h) = self.row_box(r);
+        tv_core::scroll::scroll_target(
+            self.content_h(),
+            self.view_h,
+            top,
+            h,
+            tv_core::scroll::ANCHOR,
+        )
     }
 
     fn retarget(&mut self, snap: bool, reduced: bool) {
@@ -321,14 +334,7 @@ impl HomeView {
     }
 
     fn max_y(&self) -> f32 {
-        let total = self.total_rows();
-        if total > self.fit_rows {
-            (total - self.fit_rows) as f32 * ROW_PITCH + self.lift()
-        } else if self.fit_rows > 1 && total == self.fit_rows {
-            self.lift()
-        } else {
-            0.0
-        }
+        (self.content_h() - self.view_h).max(0.0)
     }
 }
 
@@ -436,10 +442,10 @@ impl Pointable for HomeView {
             return None;
         }
         let lay = env.layout;
-        let total = max + ROW_PITCH * self.fit_rows as f32;
+        let total = max + self.view_h;
         Some(Indicator {
             start: (self.yscroll.value() / total).clamp(0.0, 1.0),
-            size: (ROW_PITCH * self.fit_rows as f32 / total).clamp(0.05, 1.0),
+            size: (self.view_h / total).clamp(0.05, 1.0),
             track: Rect::new(lay.right() + 56.0, 220.0, 6.0, lay.h - 300.0),
         })
     }

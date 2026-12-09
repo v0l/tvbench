@@ -68,6 +68,73 @@ fn make(name: &str) -> App {
 }
 
 #[test]
+fn home_focused_row_stays_on_the_anchor_line_while_moving_down() {
+    for (w, h) in SIZES {
+        let mut a = make("home");
+        let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+        let walked = walk(&mut a, &mut st, w, h, 8);
+        let mut at_anchor = 0;
+        for (n, row, f) in &walked {
+            if *n >= 2 && *row <= 5 {
+                assert!(
+                    (f - tv_core::scroll::ANCHOR).abs() < 0.12,
+                    "{w}x{h} down {n} row {row}: focused row centre at {f:.2} of the screen height"
+                );
+                at_anchor += 1;
+            }
+        }
+        assert!(at_anchor >= 3, "{w}x{h}: {walked:?}");
+    }
+}
+
+#[test]
+fn every_vertical_screen_keeps_the_focused_row_inside_the_view() {
+    for (w, h) in SIZES {
+        for name in ["home", "movies", "library", "settings"] {
+            let mut a = make(name);
+            let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+            for n in 0..14 {
+                frames(&mut a, &mut st, w, h, 60);
+                let (row, col) = a.focused().unwrap();
+                let r = a.slot_rect(row, col).unwrap();
+                let lay = Layout::new(w, h, 0);
+                assert!(
+                    r.y >= -1.0 && r.bottom() <= lay.h + 1.0,
+                    "{w}x{h} {name} down {n} row {row}: {r:?} outside 0..{}",
+                    lay.h
+                );
+                a.press(Key::Down);
+            }
+        }
+    }
+}
+
+#[test]
+fn write_stills_of_the_walk() {
+    let dir = std::env::var("SCROLL_STILLS").unwrap_or_default();
+    if dir.is_empty() {
+        return;
+    }
+    for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
+        for name in ["home", "settings", "library"] {
+            let mut a = make(name);
+            let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+            for n in 0..5 {
+                frames(&mut a, &mut st, w, h, 60);
+                if n == 4 {
+                    let p = a.paint(&mut st, w, h);
+                    st.r.render(&p).unwrap();
+                    let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+                    let path = std::path::Path::new(&dir).join(format!("{name}_{w}x{h}.png"));
+                    glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+                }
+                a.press(Key::Down);
+            }
+        }
+    }
+}
+
+#[test]
 fn measure_focused_row_fraction() {
     for (w, h) in SIZES {
         for name in ["home", "movies", "library", "settings", "details"] {

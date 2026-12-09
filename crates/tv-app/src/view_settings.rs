@@ -639,11 +639,13 @@ impl SettingsView {
         self.max_scroll = (last_bottom + 24.0 - bottom_limit).max(0.0);
         if self.reveal_focus {
             self.reveal_focus = false;
-            if span_bottom - self.scroll_to > bottom_limit {
-                self.scroll_to = span_bottom - bottom_limit;
-            } else if span_top - self.scroll_to < SCROLL_TOP_CLEARANCE {
-                self.scroll_to = span_top - SCROLL_TOP_CLEARANCE;
-            }
+            self.scroll_to = tv_core::scroll::scroll_target(
+                last_bottom + 24.0 - SCROLL_TOP_CLEARANCE,
+                bottom_limit - SCROLL_TOP_CLEARANCE,
+                span_top - SCROLL_TOP_CLEARANCE,
+                span_bottom - span_top,
+                tv_core::scroll::ANCHOR,
+            );
         }
         self.scroll_to = self.scroll_to.clamp(0.0, self.max_scroll);
         self.scroll +=
