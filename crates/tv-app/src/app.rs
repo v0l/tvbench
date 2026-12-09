@@ -1742,7 +1742,8 @@ impl App {
         st.audio_output = (self.env.audio.max_channels(), self.env.audio.takes());
         st.wall = (self.wall_clock)();
         let mut p = Painter::new(w, h);
-        let lay = Layout::new(w, h, self.env.settings.overscan);
+        let mut lay = Layout::new(w, h, self.env.settings.overscan);
+        lay.anchor = self.env.settings.scroll_anchor;
         self.env.layout = lay;
         p.push_scale_about(0.0, 0.0, lay.scale);
         let m = self.env.settings.overscan as f32 * 0.01;
