@@ -5693,6 +5693,7 @@ dependencies = [
  "roxmltree",
  "serde",
  "serde_json",
+ "socket2",
  "tv-core",
  "tv-store",
  "ureq",

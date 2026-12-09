@@ -295,6 +295,7 @@ impl SourceUi {
                 let label = match *key {
                     "username" => "User name".to_string(),
                     "password" => "Password".to_string(),
+                    "address" => "Add by address".to_string(),
                     k => ed
                         .spec
                         .as_ref()
@@ -470,10 +471,16 @@ impl SourceUi {
         let row_h = CARD_H + CARD_GAP;
         let det_rows = detected.div_ceil(cols);
         let type_rows = (items.len() - detected).div_ceil(cols);
+        let summary = if ed.is_detecting() {
+            Vec::new()
+        } else {
+            ed.search_summary()
+        };
+        let sum_h = summary.len() as f32 * 34.0 + if summary.is_empty() { 0.0 } else { 12.0 };
         let det_block = if detected > 0 {
-            label_h + det_rows as f32 * row_h
-        } else if ed.is_detecting() {
-            label_h
+            label_h + sum_h + det_rows as f32 * row_h
+        } else if ed.is_detecting() || !summary.is_empty() {
+            label_h + sum_h
         } else {
             0.0
         };
@@ -481,7 +488,7 @@ impl SourceUi {
             if i < detected {
                 Rect::new(
                     x + (i % cols) as f32 * (CARD_W + CARD_GAP),
-                    top + label_h + (i / cols) as f32 * row_h,
+                    top + label_h + sum_h + (i / cols) as f32 * row_h,
                     CARD_W,
                     CARD_H,
                 )
@@ -504,21 +511,31 @@ impl SourceUi {
         };
         let view = Rect::new(0.0, top - 8.0, lay.w, bottom - top + 8.0);
         p.push_clip(view);
-        if detected > 0 || ed.is_detecting() {
+        if detected > 0 || ed.is_detecting() || !summary.is_empty() {
             let ly = top - shift;
-            let label = if detected > 0 {
-                "Found on your network"
+            let label = if ed.is_detecting() {
+                ed.search_status()
+            } else if detected > 0 {
+                "Found on your network".to_string()
             } else {
-                "Looking on your network"
+                "Nothing usable found on your network".to_string()
             };
             p.text(
                 x,
                 ly,
-                label,
+                &label,
                 TextStyle::new(30.0, 700, txt(0.8))
                     .width(w - 120.0)
                     .lines(1),
             );
+            for (i, line) in summary.iter().enumerate() {
+                p.text(
+                    x,
+                    ly + label_h - 6.0 + i as f32 * 34.0,
+                    line,
+                    TextStyle::new(24.0, 400, txt(0.62)).width(w).lines(1),
+                );
+            }
             if ed.is_detecting() {
                 let bar = Rect::new(x + w - 100.0, ly + 14.0, 100.0, 8.0);
                 p.fill(bar, 4.0, paper(0.12));
@@ -540,7 +557,7 @@ impl SourceUi {
         p.text(
             x,
             ty,
-            if detected > 0 || ed.is_detecting() {
+            if detected > 0 || ed.is_detecting() || !summary.is_empty() {
                 "Or pick a kind of source"
             } else {
                 "Pick a kind of source"

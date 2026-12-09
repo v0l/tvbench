@@ -1,0 +1,289 @@
+use std::io::ErrorKind;
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use socket2::{Domain, Protocol, SockAddr, Socket, Type};
+
+pub struct Reply {
+    pub bytes: Vec<u8>,
+    pub from: SocketAddr,
+    pub via: Ipv4Addr,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Iface {
+    pub addr: Ipv4Addr,
+    pub broadcast: Ipv4Addr,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Route {
+    pub bind: Ipv4Addr,
+    pub target: SocketAddr,
+}
+
+fn mask_of(len: u32) -> u32 {
+    if len == 0 { 0 } else { u32::MAX << (32 - len) }
+}
+
+pub fn parse_fib_trie(text: &str) -> Vec<Iface> {
+    let mut nets: Vec<(u32, u32)> = Vec::new();
+    let mut locals: Vec<Ipv4Addr> = Vec::new();
+    let mut last: Option<Ipv4Addr> = None;
+    for line in text.lines() {
+        let t = line.trim();
+        if let Some(rest) = t.strip_prefix("+--") {
+            if let Some((net, len)) = rest.split_whitespace().next().and_then(|s| s.split_once('/'))
+                && let (Ok(n), Ok(l)) = (net.parse::<Ipv4Addr>(), len.parse::<u32>())
+                && (1..32).contains(&l)
+            {
+                nets.push((u32::from(n), l));
+            }
+        } else if let Some(rest) = t.strip_prefix("|--") {
+            last = rest.trim().parse().ok();
+        } else if t.contains("/32 host LOCAL")
+            && let Some(a) = last
+            && !a.is_loopback()
+            && !a.is_link_local()
+            && !locals.contains(&a)
+        {
+            locals.push(a);
+        }
+    }
+    locals
+        .into_iter()
+        .map(|addr| {
+            let a = u32::from(addr);
+            let best = nets
+                .iter()
+                .filter(|(n, l)| a & mask_of(*l) == *n)
+                .max_by_key(|(_, l)| *l);
+            let broadcast = match best {
+                Some((n, l)) => Ipv4Addr::from(n | !mask_of(*l)),
+                None => Ipv4Addr::BROADCAST,
+            };
+            Iface { addr, broadcast }
+        })
+        .collect()
+}
+
+pub fn interfaces() -> Vec<Iface> {
+    std::fs::read_to_string("/proc/net/fib_trie")
+        .map(|t| parse_fib_trie(&t))
+        .unwrap_or_default()
+}
+
+pub fn routes_for(target: SocketAddr, ifaces: &[Iface]) -> Vec<Route> {
+    let wide = match target.ip() {
+        std::net::IpAddr::V4(a) => a.is_multicast() || a.is_broadcast(),
+        std::net::IpAddr::V6(_) => false,
+    };
+    let single = vec![Route {
+        bind: Ipv4Addr::UNSPECIFIED,
+        target,
+    }];
+    if !wide || ifaces.is_empty() {
+        return single;
+    }
+    ifaces
+        .iter()
+        .map(|i| Route {
+            bind: i.addr,
+            target: if target.ip() == std::net::IpAddr::V4(Ipv4Addr::BROADCAST) {
+                SocketAddr::new(std::net::IpAddr::V4(i.broadcast), target.port())
+            } else {
+                target
+            },
+        })
+        .collect()
+}
+
+pub fn routes(target: SocketAddr) -> Vec<Route> {
+    routes_for(target, &interfaces())
+}
+
+fn open(route: &Route) -> Option<UdpSocket> {
+    let sock = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP)).ok()?;
+    sock.bind(&SockAddr::from(SocketAddrV4::new(route.bind, 0)))
+        .ok()?;
+    if let SocketAddr::V4(t) = route.target
+        && t.ip().is_multicast()
+    {
+        if !route.bind.is_unspecified() {
+            let _ = sock.set_multicast_if_v4(&route.bind);
+        }
+        let _ = sock.set_multicast_ttl_v4(2);
+    }
+    let _ = sock.set_broadcast(true);
+    Some(sock.into())
+}
+
+pub fn exchange(
+    routes: &[Route],
+    payloads: &[Vec<u8>],
+    wait: Duration,
+    gap: Duration,
+    times: u32,
+) -> Vec<Reply> {
+    thread::scope(|s| {
+        let handles: Vec<_> = routes
+            .iter()
+            .map(|r| s.spawn(move || exchange_on(r, payloads, wait, gap, times)))
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().unwrap_or_default())
+            .collect()
+    })
+}
+
+fn exchange_on(
+    route: &Route,
+    payloads: &[Vec<u8>],
+    wait: Duration,
+    gap: Duration,
+    times: u32,
+) -> Vec<Reply> {
+    let Some(socket) = open(route) else {
+        return Vec::new();
+    };
+    let start = Instant::now();
+    let deadline = start + wait;
+    let mut sent = 0;
+    let mut next = start;
+    let mut out = Vec::new();
+    let mut buf = [0u8; 4096];
+    loop {
+        let now = Instant::now();
+        if sent < times && now >= next {
+            for p in payloads {
+                let _ = socket.send_to(p, route.target);
+            }
+            sent += 1;
+            next = now + gap;
+        }
+        if now >= deadline {
+            break;
+        }
+        let until = if sent < times {
+            next.min(deadline)
+        } else {
+            deadline
+        };
+        let slice = until
+            .saturating_duration_since(Instant::now())
+            .max(Duration::from_millis(1));
+        let _ = socket.set_read_timeout(Some(slice));
+        match socket.recv_from(&mut buf) {
+            Ok((n, from)) => out.push(Reply {
+                bytes: buf[..n].to_vec(),
+                from,
+                via: route.bind,
+            }),
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+            Err(_) => break,
+        }
+    }
+    out
+}
+
+pub fn listen(group: Ipv4Addr, port: u16, ifaces: &[Iface], wait: Duration) -> Vec<Reply> {
+    let Ok(sock) = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP)) else {
+        return Vec::new();
+    };
+    let _ = sock.set_reuse_address(true);
+    let _ = sock.set_reuse_port(true);
+    if sock
+        .bind(&SockAddr::from(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, port)))
+        .is_err()
+    {
+        return Vec::new();
+    }
+    let mut joined = false;
+    for i in ifaces {
+        joined |= sock.join_multicast_v4(&group, &i.addr).is_ok();
+    }
+    if !joined && sock.join_multicast_v4(&group, &Ipv4Addr::UNSPECIFIED).is_err() {
+        return Vec::new();
+    }
+    let socket: UdpSocket = sock.into();
+    let deadline = Instant::now() + wait;
+    let mut out = Vec::new();
+    let mut buf = [0u8; 4096];
+    while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+        let _ = socket.set_read_timeout(Some(left.max(Duration::from_millis(1))));
+        match socket.recv_from(&mut buf) {
+            Ok((n, from)) => out.push(Reply {
+                bytes: buf[..n].to_vec(),
+                from,
+                via: Ipv4Addr::UNSPECIFIED,
+            }),
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+            Err(_) => break,
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TRIE: &str = "Main:\n  +-- 0.0.0.0/0 3 0 5\n     |-- 0.0.0.0\n        /0 universe UNICAST\n     +-- 10.100.2.0/24 2 0 2\n        |-- 10.100.2.0\n           /24 link UNICAST\n        |-- 10.100.2.5\n           /32 host LOCAL\n        |-- 10.100.2.255\n           /32 link BROADCAST\n     +-- 127.0.0.0/8 2 0 2\n        |-- 127.0.0.1\n           /32 host LOCAL\n     +-- 192.168.9.0/25 2 0 2\n        |-- 192.168.9.7\n           /32 host LOCAL\nLocal:\n        |-- 10.100.2.5\n           /32 host LOCAL\n";
+
+    fn ip(s: &str) -> Ipv4Addr {
+        s.parse().unwrap()
+    }
+
+    #[test]
+    fn local_addresses_come_once_each_with_their_broadcast() {
+        assert_eq!(
+            parse_fib_trie(TRIE),
+            vec![
+                Iface {
+                    addr: ip("10.100.2.5"),
+                    broadcast: ip("10.100.2.255")
+                },
+                Iface {
+                    addr: ip("192.168.9.7"),
+                    broadcast: ip("192.168.9.127")
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_unicast_target_uses_the_wildcard_only() {
+        let t: SocketAddr = "127.0.0.1:9".parse().unwrap();
+        let ifaces = parse_fib_trie(TRIE);
+        assert_eq!(
+            routes_for(t, &ifaces),
+            vec![Route {
+                bind: Ipv4Addr::UNSPECIFIED,
+                target: t
+            }]
+        );
+    }
+
+    #[test]
+    fn multicast_is_sent_from_every_interface_and_broadcast_goes_to_each_subnet() {
+        let ifaces = parse_fib_trie(TRIE);
+        let m: SocketAddr = "239.255.255.250:1900".parse().unwrap();
+        let r = routes_for(m, &ifaces);
+        assert_eq!(r.len(), 2);
+        assert!(r.iter().all(|x| x.target == m));
+        assert_eq!(r[0].bind, ip("10.100.2.5"));
+        assert_eq!(r[1].bind, ip("192.168.9.7"));
+        let b: SocketAddr = "255.255.255.255:7359".parse().unwrap();
+        let r = routes_for(b, &ifaces);
+        assert_eq!(r[0].target, "10.100.2.255:7359".parse().unwrap());
+        assert_eq!(r[1].target, "192.168.9.127:7359".parse().unwrap());
+    }
+
+    #[test]
+    fn no_interfaces_falls_back_to_the_wildcard() {
+        let m: SocketAddr = "239.255.255.250:1900".parse().unwrap();
+        assert_eq!(routes_for(m, &[]).len(), 1);
+    }
+}

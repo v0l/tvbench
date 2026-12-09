@@ -8,6 +8,14 @@ pub struct Found {
     pub values: Values,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Sweep {
+    pub found: Vec<Found>,
+    pub answered: usize,
+    pub rejected: Vec<String>,
+    pub routes: Vec<String>,
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct Account {
     pub user_name: String,
@@ -39,6 +47,19 @@ pub struct Report {
 pub trait Connector: Send + Sync {
     fn discover(&self) -> Result<Vec<Found>, String> {
         Ok(Vec::new())
+    }
+
+    fn sweep(&self) -> Result<Sweep, String> {
+        let found = self.discover()?;
+        Ok(Sweep {
+            answered: found.len(),
+            found,
+            ..Sweep::default()
+        })
+    }
+
+    fn probe(&self, _host: &str) -> Result<Sweep, String> {
+        Ok(Sweep::default())
     }
 
     fn test(&self, values: &Values, credential: Option<&str>) -> Result<Report, String>;

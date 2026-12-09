@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root xmlns="urn:schemas-upnp-org:device-1-0"
+ xmlns:DMH="http://www.dmglobal.com"
+ xmlns:qq="http://www.tencent.com"
+ xmlns:avega_media_server="urn:schemas-avegasystems-com:media-server:metadata-1-0:DIDL-Lite"
+>
+<specVersion>
+  <major>1</major>
+  <minor>0</minor>
+</specVersion>
+<device>
+  <deviceType>urn:schemas-denon-com:device:AiosDevice:1</deviceType>
+  <friendlyName>Marantz NR1711</friendlyName>
+  <manufacturer>Marantz</manufacturer>
+  <manufacturerURL>http://www.marantz.com</manufacturerURL>
+  <modelName>Marantz NR1711</modelName>
+  <modelNumber>Aios 4.025</modelNumber>
+  <serialNumber>REDACTED</serialNumber>
+  <UDN>uuid:ab3164df-7dc6-1064-0080-000678718e06</UDN>
+  <DMH:X_Audyssey>00000002</DMH:X_Audyssey>
+  <DMH:X_AudysseyPort>1256</DMH:X_AudysseyPort>
+  <DMH:X_WebAPIPort>8080</DMH:X_WebAPIPort>
+<deviceList>
+<device>
+  <deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType>
+  <friendlyName>Marantz NR1711</friendlyName>
+  <manufacturer>Marantz</manufacturer>
+  <manufacturerURL>http://www.marantz.com</manufacturerURL>
+  <modelName>Marantz NR1711</modelName>
+  <modelNumber>Aios 4.025</modelNumber>
+  <UDN>uuid:4e377101-7ab8-186c-0080-000678718e06</UDN>
+  <qq:X_QPlay_SoftwareCapability>QPlay:1</qq:X_QPlay_SoftwareCapability>
+<serviceList>
+<service>
+   <serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>
+   <serviceId>urn:upnp-org:serviceId:AVTransport</serviceId>
+   <SCPDURL>/upnp/scpd/renderer_dvc/AVTransport.xml</SCPDURL>
+   <controlURL>/upnp/control/renderer_dvc/AVTransport</controlURL>
+   <eventSubURL>/upnp/event/renderer_dvc/AVTransport</eventSubURL>
+</service>
+<service>
+   <serviceType>urn:schemas-upnp-org:service:ConnectionManager:1</serviceType>
+   <serviceId>urn:upnp-org:serviceId:ConnectionManager</serviceId>
+   <SCPDURL>/upnp/scpd/renderer_dvc/ConnectionManager.xml</SCPDURL>
+   <controlURL>/upnp/control/renderer_dvc/ConnectionManager</controlURL>
+   <eventSubURL>/upnp/event/renderer_dvc/ConnectionManager</eventSubURL>
+</service>
+<service>
+   <serviceType>urn:schemas-upnp-org:service:RenderingControl:1</serviceType>
+   <serviceId>urn:upnp-org:serviceId:RenderingControl</serviceId>
+   <SCPDURL>/upnp/scpd/renderer_dvc/RenderingControl.xml</SCPDURL>
+   <controlURL>/upnp/control/renderer_dvc/RenderingControl</controlURL>
+   <eventSubURL>/upnp/event/renderer_dvc/RenderingControl</eventSubURL>
+</service>
+</serviceList>
+</device>
+<device>
+  <deviceType>urn:schemas-denon-com:device:AiosServices:1</deviceType>
+  <friendlyName>AiosServices</friendlyName>
+  <manufacturer>Marantz</manufacturer>
+  <manufacturerURL>http://www.marantz.com</manufacturerURL>
+  <modelName>Marantz NR1711</modelName>
+  <modelNumber>Aios 4.025</modelNumber>
+  <UDN>uuid:814af60f-93a7-102d-0080-000678718e06</UDN>
+<serviceList>
+<service>
+   <serviceType>urn:schemas-denon-com:service:ErrorHandler:1</serviceType>
+   <serviceId>urn:denon-com:serviceId:ErrorHandler</serviceId>
+   <SCPDURL>/upnp/scpd/AiosServicesDvc/ErrorHandler.xml</SCPDURL>
+   <controlURL>/upnp/control/AiosServicesDvc/ErrorHandler</controlURL>
+   <eventSubURL>/upnp/event/AiosServicesDvc/ErrorHandler</eventSubURL>
+</service>
+<service>
+   <serviceType>urn:schemas-denon-com:service:ZoneControl:2</serviceType>
+   <serviceId>urn:denon-com:serviceId:ZoneControl</serviceId>
+   <SCPDURL>/upnp/scpd/AiosServicesDvc/ZoneControl.xml</SCPDURL>
+   <controlURL>/upnp/control/AiosServicesDvc/ZoneControl</controlURL>
+   <eventSubURL>/upnp/event/AiosServicesDvc/ZoneControl</eventSubURL>
+</service>
+<service>
+   <serviceType>urn:schemas-denon-com:service:GroupControl:1</serviceType>
+   <serviceId>urn:denon-com:serviceId:GroupControl</serviceId>
+   <SCPDURL>/upnp/scpd/AiosServicesDvc/GroupControl.xml</SCPDURL>
+   <controlURL>/upnp/control/AiosServicesDvc/GroupControl</controlURL>
+   <eventSubURL>/upnp/event/AiosServicesDvc/GroupControl</eventSubURL>
+</service>
+</serviceList>
+</device>
+<device>
+  <deviceType>urn:schemas-denon-com:device:ACT-Denon:1</deviceType>
+  <friendlyName>Marantz NR1711</friendlyName>
+  <manufacturer>Marantz</manufacturer>
+  <manufacturerURL>http://www.marantz.com</manufacturerURL>
+  <modelName>Marantz NR1711</modelName>
+  <modelNumber>Aios 4.025</modelNumber>
+  <serialNumber>REDACTED</serialNumber>
+  <UDN>uuid:1e418249-4c33-630f-cf70-df744d46c26c</UDN>
+  <DeviceID>AIOS:0001</DeviceID>
+  <capability_version>2</capability_version>
+  <firmwareRevision>1732795910</firmwareRevision>
+  <firmware_date>Fri 2024-11-29 00:07:17</firmware_date>
+  <firmware_version>3.34.620</firmware_version>
+  <lanMac>REDACTED</lanMac>
+  <locale>en_EU</locale>
+  <moduleRevision>4</moduleRevision>
+  <moduleType>Aios 4.025</moduleType>
+  <productRevision>1</productRevision>
+  <releaseType>Production</releaseType>
+  <wlanMac>REDACTED</wlanMac>
+<serviceList>
+<service>
+   <serviceType>urn:schemas-denon-com:service:ACT:1</serviceType>
+   <serviceId>urn:denon-com:serviceId:ACT</serviceId>
+   <SCPDURL>/ACT/SCPD.xml</SCPDURL>
+   <controlURL>/ACT/control</controlURL>
+   <eventSubURL>/ACT/event</eventSubURL>
+</service>
+</serviceList>
+</device>
+<device>
+  <deviceType>urn:schemas-upnp-org:device:MediaServer:1</deviceType>
+  <friendlyName>Marantz NR1711</friendlyName>
+  <manufacturer>Marantz</manufacturer>
+  <manufacturerURL>http://www.marantz.com</manufacturerURL>
+  <modelDescription>Shares User defined folders and files to other Universal Plug and Play media devices.</modelDescription>
+  <modelName>Marantz NR1711</modelName>
+  <modelNumber>Aios 4.025</modelNumber>
+  <serialNumber>REDACTED</serialNumber>
+  <UDN>uuid:ead94187-d8ef-adec-7831-8e50b693ecca</UDN>
+  <avega_media_server:X_VirtualServersSupported>True</avega_media_server:X_VirtualServersSupported>
+<serviceList>
+<service>
+   <serviceType>urn:schemas-upnp-org:service:ContentDirectory:1</serviceType>
+   <serviceId>urn:upnp-org:serviceId:ContentDirectory</serviceId>
+   <SCPDURL>/upnp/scpd/ams_dvc/ContentDirectory.xml</SCPDURL>
+   <controlURL>/upnp/control/ams_dvc/ContentDirectory</controlURL>
+   <eventSubURL>/upnp/event/ams_dvc/ContentDirectory</eventSubURL>
+</service>
+<service>
+   <serviceType>urn:schemas-upnp-org:service:ConnectionManager:1</serviceType>
+   <serviceId>urn:upnp-org:serviceId:ConnectionManager</serviceId>
+   <SCPDURL>/upnp/scpd/ams_dvc/ConnectionManager.xml</SCPDURL>
+   <controlURL>/upnp/control/ams_dvc/ConnectionManager</controlURL>
+   <eventSubURL>/upnp/event/ams_dvc/ConnectionManager</eventSubURL>
+</service>
+</serviceList>
+</device>
+</deviceList>
+</device>
+</root>
