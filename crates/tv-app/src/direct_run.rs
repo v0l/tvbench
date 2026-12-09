@@ -346,6 +346,7 @@ mod real {
         let mut router = crate::device_input::InputRouter::direct(Some(Box::new(
             crate::device_input::DeviceInput::start(),
         )));
+        let trace_input = std::env::var_os("TVBENCH_TRACE").is_some();
         let started = Instant::now();
         let mut last = Instant::now();
         let mut prev_frame: Option<Instant> = None;
@@ -367,7 +368,13 @@ mod real {
                 };
             }
             for ev in router.poll(started.elapsed().as_secs_f32()) {
+                if trace_input {
+                    eprintln!("input {ev:?}");
+                }
                 lp.app.input(ev);
+                if trace_input {
+                    eprintln!("state {}", lp.app.input_state());
+                }
             }
             let frames_before = lp.frames;
             match lp.tick(dt) {

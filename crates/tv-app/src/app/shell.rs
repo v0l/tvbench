@@ -135,6 +135,21 @@ impl App {
         self.shell.anim.amt(0, tab)
     }
 
+    pub fn input_state(&self) -> String {
+        format!(
+            "region={:?} tab={} dest={:?} device={:?} anchor={} focus={:?} menu_amt={:.2} details={} saver={}",
+            self.region(),
+            self.shell.menu_tab,
+            self.destination(),
+            self.input.device(),
+            self.key_anchor.is_some(),
+            self.focused(),
+            self.menu_focus_amount(self.shell.menu_tab),
+            self.details.len(),
+            self.saver.is_some(),
+        )
+    }
+
     pub fn menu_selected(&self) -> usize {
         self.destination().index()
     }
@@ -154,12 +169,14 @@ impl App {
         let n = ui::TABS.len();
         match key {
             Key::Left => {
-                self.shell.menu_tab = (self.shell.menu_tab + n - 1) % n;
-                self.menu_sync();
+                let tab = (self.shell.menu_tab + n - 1) % n;
+                self.switch_tab(tab);
+                self.focus_menu_tab(tab);
             }
             Key::Right => {
-                self.shell.menu_tab = (self.shell.menu_tab + 1) % n;
-                self.menu_sync();
+                let tab = (self.shell.menu_tab + 1) % n;
+                self.switch_tab(tab);
+                self.focus_menu_tab(tab);
             }
             Key::Select => {
                 let tab = self.shell.menu_tab;
