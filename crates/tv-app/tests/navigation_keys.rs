@@ -465,6 +465,28 @@ fn every_destination_and_pushed_screen_has_an_up_scenario() {
 }
 
 #[test]
+fn the_focused_menu_tab_is_drawn_focused_after_up_on_every_screen() {
+    for d in Destination::ALL {
+        let mut a = app_on(d);
+        up_to_menu(&mut a);
+        a.settle(1.0);
+        assert!(
+            a.menu_focus_amount(d.index()) > 0.9,
+            "{} menu focus ring amount {}",
+            d.name(),
+            a.menu_focus_amount(d.index())
+        );
+        key(&mut a, KeyName::Down);
+        a.settle(1.0);
+        assert!(
+            a.menu_focus_amount(d.index()) < 0.1,
+            "{} after down",
+            d.name()
+        );
+    }
+}
+
+#[test]
 fn every_pushed_screen_is_listed_here() {
     for p in PUSHED {
         match p {

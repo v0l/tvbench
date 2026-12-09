@@ -1272,6 +1272,7 @@ impl App {
         }
         self.last_dt = dt;
         self.now += dt;
+        self.shell.anim.step(dt, self.env.settings.reduced);
         for ev in self.keys.tick(self.now) {
             self.dispatch(ev);
         }
