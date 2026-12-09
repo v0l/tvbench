@@ -119,6 +119,13 @@ pub trait Player {
     fn set_volume(&mut self, _percent: u32) {}
     fn set_muted(&mut self, _muted: bool) {}
     fn set_audio_output(&mut self, _device: Option<&str>, _channels: u32) {}
+    fn set_audio_target(&mut self, target: &tv_core::audio::settings::SinkTarget, channels: u32) {
+        let device = match target {
+            tv_core::audio::settings::SinkTarget::Alsa(d) => Some(d.as_str()),
+            _ => None,
+        };
+        self.set_audio_output(device, channels);
+    }
     fn set_audio_delay_ms(&mut self, _ms: i32) {}
     fn set_speed(&mut self, _speed: f32) {}
     fn set_aspect(&mut self, _aspect: Aspect) {}
@@ -192,6 +199,9 @@ impl Player for SharedFake {
     }
     fn set_audio_output(&mut self, device: Option<&str>, channels: u32) {
         self.0.lock().unwrap().set_audio_output(device, channels)
+    }
+    fn set_audio_target(&mut self, target: &tv_core::audio::settings::SinkTarget, channels: u32) {
+        self.0.lock().unwrap().set_audio_target(target, channels)
     }
     fn set_audio_delay_ms(&mut self, ms: i32) {
         self.0.lock().unwrap().set_audio_delay_ms(ms)

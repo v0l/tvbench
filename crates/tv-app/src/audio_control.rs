@@ -1,15 +1,21 @@
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
+use crate::audio_server::{PwDump, ServerState, SoundServer};
+use tv_core::audio::host::Host;
 use tv_core::audio::outputs::{AudioOutputs, Output, ProcOutputs};
 use tv_core::audio::settings::{
-    AudioSettings, ChannelChoice, DELAY_LIMIT_MS, Resolved, delay_label, resolve,
+    AudioSettings, ChannelChoice, DELAY_LIMIT_MS, Resolved, SINK_PREFIX, SinkTarget, delay_label,
+    resolve_on,
 };
 use tv_core::badges::Bitstream;
+
+type Tester = Arc<dyn Fn(&SinkTarget, i32) -> Result<(), String> + Send + Sync>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Row {
     Output,
+    TestSound,
     Channels,
     Volume,
     Mute,
@@ -18,8 +24,9 @@ pub enum Row {
     Passthrough,
 }
 
-pub const ROWS: [Row; 7] = [
+pub const ROWS: [Row; 8] = [
     Row::Output,
+    Row::TestSound,
     Row::Channels,
     Row::Volume,
     Row::Mute,
@@ -32,6 +39,7 @@ impl Row {
     pub fn label(self) -> &'static str {
         match self {
             Row::Output => "Audio output",
+            Row::TestSound => "Test sound",
             Row::Channels => "Speakers",
             Row::Volume => "Volume",
             Row::Mute => "Mute",
@@ -58,26 +66,65 @@ pub struct AudioControl {
     pub list: Vec<Output>,
     pub resolved: Resolved,
     pub notice: Option<String>,
+    pub host: Host,
+    server: Arc<dyn SoundServer>,
+    pub server_state: ServerState,
+    tester: Tester,
+    test_result: Arc<Mutex<Option<Result<(), String>>>>,
+    pub last_test: Option<Result<(), String>>,
     dir: Option<PathBuf>,
     announced: Option<String>,
     forced: Option<(u32, Vec<Bitstream>)>,
 }
 
+fn real_tester() -> Tester {
+    Arc::new(|target, delay| {
+        let choice = crate::audio_sink::choice_for(target, delay);
+        crate::audio_sink::play_tone(&choice)
+    })
+}
+
 impl AudioControl {
     pub fn new(outputs: Arc<dyn AudioOutputs>) -> AudioControl {
+        AudioControl::with_host(
+            outputs,
+            Host::kiosk(),
+            Arc::new(crate::audio_server::FakeServer::default()),
+        )
+    }
+
+    pub fn with_host(
+        outputs: Arc<dyn AudioOutputs>,
+        host: Host,
+        server: Arc<dyn SoundServer>,
+    ) -> AudioControl {
         let settings = AudioSettings::default();
         let list = outputs.list();
-        let resolved = resolve(&settings, &list);
+        let server_state = server.state();
+        let resolved = resolve_on(&host, &settings, &list);
         AudioControl {
             settings,
             outputs,
             list,
             resolved,
             notice: None,
+            host,
+            server,
+            server_state,
+            tester: real_tester(),
+            test_result: Arc::new(Mutex::new(None)),
+            last_test: None,
             dir: None,
             announced: None,
             forced: None,
         }
+    }
+
+    pub fn set_tester(
+        &mut self,
+        tester: impl Fn(&SinkTarget, i32) -> Result<(), String> + Send + Sync + 'static,
+    ) {
+        self.tester = Arc::new(tester);
     }
 
     pub fn force(&mut self, channels: u32, takes: Vec<Bitstream>) {
@@ -85,7 +132,13 @@ impl AudioControl {
     }
 
     pub fn system() -> AudioControl {
-        AudioControl::new(Arc::new(ProcOutputs::system()))
+        let host = Host::detect();
+        let server: Arc<dyn SoundServer> = if host.server.is_some() {
+            Arc::new(PwDump)
+        } else {
+            Arc::new(crate::audio_server::FakeServer::default())
+        };
+        AudioControl::with_host(Arc::new(ProcOutputs::system()), host, server)
     }
 
     pub fn empty() -> AudioControl {
@@ -97,7 +150,38 @@ impl AudioControl {
         self.settings = settings;
         self.notice = notice;
         self.dir = Some(dir.to_path_buf());
+        self.refresh_server();
         self.refresh();
+        if let Some(raw) = &self.resolved.ignored_raw {
+            let note = format!("Playing through the system default, stored output {raw} ignored");
+            self.notice = Some(self.notice.take().map_or(note.clone(), |n| format!("{n}. {note}")));
+        }
+    }
+
+    pub fn refresh_server(&mut self) {
+        self.server_state = self.server.state();
+    }
+
+    pub fn test_sound(&mut self) {
+        let tester = self.tester.clone();
+        let target = self.resolved.target.clone();
+        let delay = self.settings.delay_ms;
+        let slot = self.test_result.clone();
+        self.last_test = None;
+        std::thread::spawn(move || {
+            let r = tester(&target, delay);
+            *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
+        });
+    }
+
+    pub fn poll_test(&mut self) -> Option<Result<(), String>> {
+        let r = self
+            .test_result
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()?;
+        self.last_test = Some(r.clone());
+        Some(r)
     }
 
     pub fn persist_to(&mut self, dir: &std::path::Path) {
@@ -112,7 +196,7 @@ impl AudioControl {
 
     pub fn refresh(&mut self) -> Option<String> {
         self.list = self.outputs.list();
-        self.resolved = resolve(&self.settings, &self.list);
+        self.resolved = resolve_on(&self.host, &self.settings, &self.list);
         match &self.resolved.fallback {
             Some(f) if self.announced.as_ref() != Some(f) => {
                 self.announced = Some(f.clone());
@@ -129,6 +213,11 @@ impl AudioControl {
     pub fn value(&self, row: Row) -> String {
         match row {
             Row::Output => self.output_label(),
+            Row::TestSound => match &self.last_test {
+                None => "Play".to_string(),
+                Some(Ok(())) => "Played".to_string(),
+                Some(Err(_)) => "Failed".to_string(),
+            },
             Row::Channels => match self.settings.channels {
                 ChannelChoice::Auto => format!("Auto, {}", self.resolved.layout.label()),
                 c => c.label().to_string(),
@@ -153,6 +242,11 @@ impl AudioControl {
     pub fn hint(&self, row: Row) -> String {
         match row {
             Row::Output => self.output_hint(),
+            Row::TestSound => match &self.last_test {
+                None => "Plays a one second tone through the chosen output".to_string(),
+                Some(Ok(())) => "You should hear a tone".to_string(),
+                Some(Err(e)) => format!("The output did not open: {e}"),
+            },
             Row::Channels => "What the box mixes down to. Auto reads the receiver".to_string(),
             Row::Volume => "Left and right change it in steps of 5 percent".to_string(),
             Row::Mute => "Silences the box, the TV volume is not touched".to_string(),
@@ -182,7 +276,7 @@ impl AudioControl {
             Row::Volume => self.settings.step_volume(dir),
             Row::Mute => self.settings.mute = !self.settings.mute,
             Row::Delay => self.settings.step_delay(dir),
-            Row::Receiver | Row::Passthrough => {}
+            Row::Receiver | Row::Passthrough | Row::TestSound => {}
         }
         self.refresh();
         self.settings != before
@@ -222,6 +316,9 @@ impl AudioControl {
     }
 
     pub fn output_label(&self) -> String {
+        if self.host.uses_system_default() {
+            return self.system_label();
+        }
         if self.settings.output == tv_core::audio::settings::AUTO {
             format!("Auto, {}", self.resolved.output_name())
         } else {
@@ -229,7 +326,47 @@ impl AudioControl {
         }
     }
 
+    fn system_label(&self) -> String {
+        if self.resolved.alsa_device().is_some() {
+            return format!("{} (direct)", self.resolved.output_name());
+        }
+        match &self.resolved.target {
+            SinkTarget::Named(n) => self.server_state.description_of(n).unwrap_or_else(|| n.clone()),
+            _ => match self.server_state.default_description() {
+                Some(d) => format!("System default, {d}"),
+                None => "System default".to_string(),
+            },
+        }
+    }
+
+    pub fn warning(&self) -> Option<&'static str> {
+        (self.host.uses_system_default() && self.resolved.alsa_device().is_some())
+            .then_some("Direct ALSA, bypasses the sound server")
+    }
+
+    pub fn server_label(&self) -> String {
+        match self.host.server {
+            Some(s) => format!("{} sound server", s.name()),
+            None => "Direct ALSA".to_string(),
+        }
+    }
+
     pub fn output_hint(&self) -> String {
+        if self.host.uses_system_default() {
+            if let Some(w) = self.warning() {
+                return w.to_string();
+            }
+            return match &self.resolved.ignored_raw {
+                Some(raw) => format!(
+                    "Stored output {raw} is a direct ALSA device and is ignored. Left and right pick the output"
+                ),
+                None => format!("{}. Left and right pick the output", self.server_label()),
+            };
+        }
+        self.alsa_hint()
+    }
+
+    fn alsa_hint(&self) -> String {
         let detail = self
             .resolved
             .output
@@ -249,20 +386,41 @@ impl AudioControl {
         }
     }
 
-    pub fn step_output(&mut self, dir: i32) {
+    pub fn output_choices(&self) -> Vec<String> {
         let mut ids = vec![tv_core::audio::settings::AUTO.to_string()];
-        ids.extend(self.list.iter().map(|o| o.id.clone()));
-        let at = ids
-            .iter()
-            .position(|i| *i == self.settings.output)
-            .unwrap_or(0) as i32;
+        if self.host.uses_system_default() {
+            ids.extend(
+                self.server_state
+                    .sinks
+                    .iter()
+                    .map(|s| format!("{SINK_PREFIX}{}", s.name)),
+            );
+            if self.host.os == tv_core::audio::host::Os::Linux {
+                ids.extend(self.list.iter().map(|o| o.id.clone()));
+            }
+        } else {
+            ids.extend(self.list.iter().map(|o| o.id.clone()));
+        }
+        ids
+    }
+
+    pub fn step_output(&mut self, dir: i32) {
+        let ids = self.output_choices();
+        let current = if self.settings.output == tv_core::audio::settings::SYSTEM_DEFAULT {
+            tv_core::audio::settings::AUTO
+        } else {
+            self.settings.output.as_str()
+        };
+        let at = ids.iter().position(|i| i == current).unwrap_or(0) as i32;
         let next = (at + dir).rem_euclid(ids.len() as i32) as usize;
         self.settings.output = ids[next].clone();
+        self.host.raw_chosen = !ids[next].starts_with(SINK_PREFIX)
+            && ids[next] != tv_core::audio::settings::AUTO;
         self.refresh();
     }
 
     pub fn apply(&self, player: &mut dyn crate::player::Player) {
-        player.set_audio_output(self.resolved.alsa_device(), self.resolved.channels);
+        player.set_audio_target(&self.resolved.target, self.resolved.channels);
         player.set_volume(self.settings.volume);
         player.set_muted(self.settings.mute);
         player.set_audio_delay_ms(self.settings.delay_ms);

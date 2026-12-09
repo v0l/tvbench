@@ -4,11 +4,14 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::eld::{Eld, Format, Layout};
+use super::host::Host;
 use super::outputs::{Kind, Output};
 use crate::badges::Bitstream;
 
 pub const FILE: &str = "audio.toml";
 pub const AUTO: &str = "auto";
+pub const SYSTEM_DEFAULT: &str = "system";
+pub const SINK_PREFIX: &str = "sink:";
 pub const VOLUME_STEP: u32 = 5;
 pub const DELAY_STEP_MS: i32 = 50;
 pub const DELAY_LIMIT_MS: i32 = 500;
@@ -129,8 +132,18 @@ pub fn delay_label(ms: i32) -> String {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SinkTarget {
+    SystemDefault,
+    Named(String),
+    Alsa(String),
+    Unset,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Resolved {
+    pub target: SinkTarget,
+    pub ignored_raw: Option<String>,
     pub output: Option<Output>,
     pub fallback: Option<String>,
     pub channels: u32,
@@ -144,10 +157,16 @@ pub struct Resolved {
 
 impl Resolved {
     pub fn alsa_device(&self) -> Option<&str> {
-        self.output.as_ref().map(|o| o.alsa_device.as_str())
+        match &self.target {
+            SinkTarget::Alsa(d) => Some(d.as_str()),
+            _ => None,
+        }
     }
 
     pub fn output_name(&self) -> String {
+        if let SinkTarget::Named(n) = &self.target {
+            return n.clone();
+        }
         self.output
             .as_ref()
             .map(|o| o.name.clone())
@@ -191,8 +210,54 @@ pub fn takes_for(eld: Option<&Eld>, passthrough: bool) -> Vec<Bitstream> {
 }
 
 pub fn resolve(settings: &AudioSettings, outputs: &[Output]) -> Resolved {
+    resolve_on(&Host::kiosk(), settings, outputs)
+}
+
+fn layout_for(settings: &AudioSettings, eld: Option<&Eld>) -> Layout {
+    match settings.channels {
+        ChannelChoice::Auto => eld.map(|e| e.layout()).unwrap_or(Layout::Stereo),
+        ChannelChoice::Stereo => Layout::Stereo,
+        ChannelChoice::Surround51 => Layout::Surround51,
+        ChannelChoice::Surround71 => Layout::Surround71,
+    }
+}
+
+fn is_system_pick(output: &str) -> bool {
+    output == AUTO || output == SYSTEM_DEFAULT || output.starts_with(SINK_PREFIX)
+}
+
+fn resolve_system(settings: &AudioSettings, ignored_raw: Option<String>) -> Resolved {
+    let target = match settings.output.strip_prefix(SINK_PREFIX) {
+        Some(n) if !n.is_empty() => SinkTarget::Named(n.to_string()),
+        _ => SinkTarget::SystemDefault,
+    };
+    let layout = layout_for(settings, None);
+    Resolved {
+        target,
+        ignored_raw,
+        output: None,
+        fallback: None,
+        channels: layout.channels(),
+        layout,
+        takes: Vec::new(),
+        eld: None,
+        delay_ms: settings.delay_ms,
+        volume: settings.volume,
+        mute: settings.mute,
+    }
+}
+
+pub fn resolve_on(host: &Host, settings: &AudioSettings, outputs: &[Output]) -> Resolved {
+    if host.uses_system_default() {
+        if is_system_pick(&settings.output) {
+            return resolve_system(settings, None);
+        }
+        if !host.raw_chosen {
+            return resolve_system(settings, Some(settings.output.clone()));
+        }
+    }
     let mut fallback = None;
-    let chosen = if settings.output == AUTO {
+    let chosen = if settings.output == AUTO || settings.output == SYSTEM_DEFAULT {
         auto_output(outputs)
     } else {
         match outputs.iter().find(|o| o.id == settings.output) {
@@ -210,13 +275,13 @@ pub fn resolve(settings: &AudioSettings, outputs: &[Output]) -> Resolved {
     let eld = chosen
         .filter(|o| o.kind == Kind::Hdmi)
         .and_then(|o| o.eld.clone());
-    let layout = match settings.channels {
-        ChannelChoice::Auto => eld.as_ref().map(|e| e.layout()).unwrap_or(Layout::Stereo),
-        ChannelChoice::Stereo => Layout::Stereo,
-        ChannelChoice::Surround51 => Layout::Surround51,
-        ChannelChoice::Surround71 => Layout::Surround71,
-    };
+    let layout = layout_for(settings, eld.as_ref());
     Resolved {
+        target: match chosen {
+            Some(o) => SinkTarget::Alsa(o.alsa_device.clone()),
+            None => SinkTarget::Unset,
+        },
+        ignored_raw: None,
         output: chosen.cloned(),
         fallback,
         channels: layout.channels(),
@@ -233,6 +298,7 @@ pub fn resolve(settings: &AudioSettings, outputs: &[Output]) -> Resolved {
 mod tests {
     use super::*;
     use crate::audio::eld::Sad;
+    use crate::audio::host::{Os, Server};
 
     fn eld(speakers: u8, pcm: u8) -> Eld {
         Eld {
@@ -420,6 +486,71 @@ mod tests {
         let back = resolve(&s, &plugged);
         assert_eq!(back.output.as_ref().unwrap().id, "b");
         assert!(back.fallback.is_none());
+    }
+
+    fn desktop(raw_chosen: bool) -> Host {
+        Host {
+            os: Os::Linux,
+            server: Some(Server::PipeWire),
+            raw_chosen,
+        }
+    }
+
+    fn alsa_of(outputs: &[Output], card: &str) -> String {
+        outputs
+            .iter()
+            .find(|o| o.alsa_device.contains(&format!("CARD={card}")))
+            .unwrap()
+            .alsa_device
+            .clone()
+    }
+
+    fn pick(output: &str) -> AudioSettings {
+        AudioSettings {
+            output: output.into(),
+            ..AudioSettings::default()
+        }
+    }
+
+    #[test]
+    fn resolve_table_over_host_and_stored_output() {
+        let outputs = vec![usb(), hdmi("b", "HDMI 2", true, Some(eld(0x0f, 6)))];
+        let mac = Host {
+            os: Os::Mac,
+            server: None,
+            raw_chosen: false,
+        };
+        let windows = Host {
+            os: Os::Windows,
+            server: None,
+            raw_chosen: false,
+        };
+        let cases: Vec<(&str, Host, &str, SinkTarget, bool)> = vec![
+            ("desktop auto", desktop(false), "auto", SinkTarget::SystemDefault, false),
+            ("desktop system", desktop(false), "system", SinkTarget::SystemDefault, false),
+            ("desktop stale USB:0", desktop(false), "Device:0", SinkTarget::SystemDefault, true),
+            ("desktop named sink", desktop(false), "sink:tvb-null", SinkTarget::Named("tvb-null".into()), false),
+            ("desktop raw this session", desktop(true), "Device:0", SinkTarget::Alsa(alsa_of(&outputs, "Device")), false),
+            ("kiosk auto reads the receiver", Host::kiosk(), "auto", SinkTarget::Alsa(alsa_of(&outputs, "b")), false),
+            ("kiosk system is auto", Host::kiosk(), "system", SinkTarget::Alsa(alsa_of(&outputs, "b")), false),
+            ("kiosk stored raw", Host::kiosk(), "Device:0", SinkTarget::Alsa(alsa_of(&outputs, "Device")), false),
+            ("mac stale raw", mac, "Device:0", SinkTarget::SystemDefault, true),
+            ("windows auto", windows, "auto", SinkTarget::SystemDefault, false),
+        ];
+        for (name, host, stored, target, ignored) in cases {
+            let r = resolve_on(&host, &pick(stored), &outputs);
+            assert_eq!(r.target, target, "{name}");
+            assert_eq!(r.ignored_raw.is_some(), ignored, "{name}");
+        }
+    }
+
+    #[test]
+    fn the_system_default_does_not_read_an_alsa_receiver() {
+        let outputs = vec![hdmi("b", "HDMI 2", true, Some(eld(0x0f, 6)))];
+        let r = resolve_on(&desktop(false), &pick("auto"), &outputs);
+        assert_eq!(r.alsa_device(), None);
+        assert_eq!(r.channels, 2);
+        assert_eq!(r.output_name(), "System default");
     }
 
     #[test]

@@ -350,6 +350,12 @@ impl App {
     }
 
     fn poll_audio_outputs(&mut self, dt: f32) {
+        if let Some(r) = self.env.audio.poll_test() {
+            match r {
+                Ok(()) => self.toast("You should hear a tone"),
+                Err(e) => self.toast(&format!("The output did not open: {e}")),
+            }
+        }
         self.audio_poll += dt;
         if self.audio_poll < 2.0 {
             return;

@@ -3,6 +3,7 @@ pub mod app_tile;
 pub mod art;
 pub mod audio_control;
 #[cfg(target_os = "linux")]
+pub mod audio_server;
 pub mod audio_sink;
 pub mod bench;
 pub mod cec_link;

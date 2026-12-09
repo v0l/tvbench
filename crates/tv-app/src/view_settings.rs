@@ -432,7 +432,12 @@ impl SettingsView {
             }
             Pref::Audio(row) => {
                 return match row {
+                    crate::audio_control::Row::TestSound => {
+                        env.audio.test_sound();
+                        Outcome::Toast("Playing a tone".into())
+                    }
                     crate::audio_control::Row::Receiver => {
+                        env.audio.refresh_server();
                         env.audio.refresh();
                         Outcome::Toast("Audio outputs refreshed".into())
                     }
