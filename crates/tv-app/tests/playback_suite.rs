@@ -1,5 +1,6 @@
 #![cfg(target_os = "linux")]
 
+use gstreamer::prelude::*;
 use std::path::PathBuf;
 
 use tv_app::app::App;
@@ -24,6 +25,26 @@ fn roots(dir: &std::path::Path) -> Roots {
     }
 }
 
+fn software_decoders_only() {
+    gstreamer::init().unwrap();
+    let registry = gstreamer::Registry::get();
+    for name in [
+        "nvh264dec",
+        "nvh265dec",
+        "nvh264sldec",
+        "nvh265sldec",
+        "vah264dec",
+        "vah265dec",
+        "vah264lpdec",
+        "vah265lpdec",
+        "vapostproc",
+    ] {
+        if let Some(f) = registry.lookup_feature(name) {
+            f.set_rank(gstreamer::Rank::NONE);
+        }
+    }
+}
+
 fn play_cut(name: &str, secs: f32) {
     let Some(cuts) = fixtures() else {
         eprintln!("no fixtures, skipping {name}");
@@ -35,6 +56,7 @@ fn play_cut(name: &str, secs: f32) {
         return;
     }
     tv_app::audio_sink::use_fake();
+    software_decoders_only();
     let out = tempfile::tempdir().unwrap();
     let opts = Options {
         scenario: "conformance".into(),
@@ -59,6 +81,12 @@ fn play_cut(name: &str, secs: f32) {
     let row = conformance::judge_file(&json).unwrap();
     eprintln!("{}", conformance::table(std::slice::from_ref(&row)));
     assert!(row.passed(), "{name}: {}", row.verdict());
+    assert!(
+        row.decoder.starts_with("avdec_") && !row.hardware,
+        "{name}: expected a software decoder, got {} hardware {}",
+        row.decoder,
+        row.hardware
+    );
 }
 
 #[test]
