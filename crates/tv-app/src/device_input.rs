@@ -5,7 +5,7 @@ use std::thread;
 use std::time::Duration;
 
 use tv_core::input::Event;
-use tv_core::input::KeyName;
+use tv_core::input::{KeyName, Mods};
 use tv_core::remote::{Dedup, EvdevDecoder, InputDevice, RECORD_LEN, Source, parse_proc_devices};
 
 pub struct DeviceInput {
@@ -39,9 +39,47 @@ pub fn devices_wanted(kiosk: bool, evdev: bool) -> bool {
     kiosk || evdev
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Owner {
+    Window,
+    Device,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OwnerFacts {
+    pub has_devices: bool,
+    pub direct_display: bool,
+    pub window_focused: bool,
+    pub window_keys_seen: bool,
+}
+
+pub fn keyboard_owner(f: OwnerFacts) -> Owner {
+    if f.direct_display {
+        return Owner::Device;
+    }
+    if !f.has_devices {
+        return Owner::Window;
+    }
+    if f.window_focused || f.window_keys_seen {
+        Owner::Window
+    } else {
+        Owner::Device
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TextSource {
+    Key,
+    Commit,
+}
+
 pub struct InputRouter {
     source: Option<Box<dyn EventSource>>,
     dedup: Dedup,
+    direct_display: bool,
+    window_focused: bool,
+    window_keys_seen: bool,
+    pending_text: Option<(TextSource, String)>,
 }
 
 impl InputRouter {
@@ -49,7 +87,87 @@ impl InputRouter {
         InputRouter {
             source,
             dedup: Dedup::new(),
+            direct_display: false,
+            window_focused: false,
+            window_keys_seen: false,
+            pending_text: None,
         }
+    }
+
+    pub fn direct(source: Option<Box<dyn EventSource>>) -> InputRouter {
+        let mut r = InputRouter::new(source);
+        r.direct_display = true;
+        r
+    }
+
+    pub fn owner(&self) -> Owner {
+        keyboard_owner(OwnerFacts {
+            has_devices: self.source.is_some(),
+            direct_display: self.direct_display,
+            window_focused: self.window_focused,
+            window_keys_seen: self.window_keys_seen,
+        })
+    }
+
+    pub fn window_focus(&mut self, focused: bool) {
+        self.window_focused = focused;
+        if !focused {
+            self.window_keys_seen = false;
+        }
+    }
+
+    pub fn end_turn(&mut self) {
+        self.pending_text = None;
+    }
+
+    fn claim_text(&mut self, from: TextSource, text: &str) -> bool {
+        match self.pending_text.take() {
+            Some((s, t)) if s != from && t == text => false,
+            _ => {
+                self.pending_text = Some((from, text.to_string()));
+                true
+            }
+        }
+    }
+
+    pub fn ime_commit(&mut self, text: &str) -> bool {
+        self.claim_text(TextSource::Commit, text)
+    }
+
+    pub fn window_keyboard(
+        &mut self,
+        key: KeyName,
+        down: bool,
+        repeat: bool,
+        mods: Mods,
+        text: Option<&str>,
+        at: f32,
+    ) -> Vec<Event> {
+        self.window_keys_seen = true;
+        if !self.window_key(key, down, repeat, at) {
+            return Vec::new();
+        }
+        let mut out = vec![Event::Key {
+            key,
+            down,
+            mods,
+            repeat,
+        }];
+        let printable = !matches!(
+            key,
+            KeyName::Enter | KeyName::Escape | KeyName::Backspace | KeyName::Tab | KeyName::Delete
+        );
+        if down
+            && printable
+            && !mods.ctrl
+            && !mods.alt
+            && let Some(t) = text
+            && !t.is_empty()
+            && self.claim_text(TextSource::Key, t)
+        {
+            out.push(Event::Text(t.to_string()));
+        }
+        out
     }
 
     pub fn from_env(kiosk: bool, evdev: bool) -> InputRouter {
@@ -70,12 +188,25 @@ impl InputRouter {
         let Some(source) = &self.source else {
             return Vec::new();
         };
+        let window_owns = keyboard_owner(OwnerFacts {
+            has_devices: true,
+            direct_display: self.direct_display,
+            window_focused: self.window_focused,
+            window_keys_seen: self.window_keys_seen,
+        }) == Owner::Window;
         let mut out = Vec::new();
         for ev in source.drain() {
             let pass = match &ev {
                 Event::Key {
                     key, down, repeat, ..
-                } => self.dedup.accept(Source::Device, *key, *down, *repeat, at),
+                } => {
+                    if window_owns && *repeat {
+                        false
+                    } else {
+                        self.dedup.accept(Source::Device, *key, *down, *repeat, at)
+                    }
+                }
+                Event::Text(_) => !window_owns,
                 _ => true,
             };
             if pass {
