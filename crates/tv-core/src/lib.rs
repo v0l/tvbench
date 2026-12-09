@@ -23,6 +23,7 @@ pub mod provider;
 pub mod provider_tests;
 pub mod redact;
 pub mod registry;
+pub mod scan;
 pub mod remote;
 pub mod retry;
 pub mod setup;
