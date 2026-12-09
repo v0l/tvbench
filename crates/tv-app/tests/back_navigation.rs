@@ -166,6 +166,32 @@ fn the_settings_second_level_goes_back_by_key_and_pointer() {
 }
 
 #[test]
+fn the_back_control_writes_stills() {
+    let Ok(dir) = std::env::var("TVBENCH_SHOTS") else {
+        return;
+    };
+    let mut st = tv_app::stage::Stage::with_gpu(Arc::new(glass_bench_render::Gpu::headless().unwrap())).unwrap();
+    for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
+        let mut a = home();
+        a.env.net_backend = Arc::new(FakeBackend::pi());
+        a.input(Event::PointerMoved(tv_core::input::Point { x: 300.0, y: 300.0 }));
+        a.open_network();
+        a.settle(1.0);
+        for _ in 0..4 {
+            st.begin_frame(1.0 / 60.0);
+            let _ = a.paint(&mut st, w, h);
+            a.step(1.0 / 60.0);
+        }
+        st.begin_frame(1.0 / 60.0);
+        let p = a.paint(&mut st, w, h);
+        st.r.render(&p).unwrap();
+        let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+        let path = std::path::Path::new(&dir).join(format!("back_network_{w}x{h}.png"));
+        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+    }
+}
+
+#[test]
 fn every_pushed_view_in_the_registry_has_a_back_check() {
     let src = include_str!("back_navigation.rs");
     for p in tv_app::nav::PUSHED {
