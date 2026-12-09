@@ -13,10 +13,24 @@ use crate::ui::{self, Backdrop, FocusAnim, INK, paper};
 use crate::view_home::Outcome;
 
 pub const COLS: usize = 7;
-const PITCH_X: f32 = 244.0;
-const PITCH_Y: f32 = 400.0;
+pub const PITCH_X: f32 = 244.0;
+pub const PITCH_Y: f32 = 400.0;
 const HEADER_CLEARANCE: f32 = 290.0;
-const CARD: (f32, f32) = (208.0, 312.0);
+pub const CARD: (f32, f32) = (208.0, 312.0);
+
+pub fn poster_scroll(
+    view_h: f32,
+    anchor: f32,
+    content_h: f32,
+    top: f32,
+    height: f32,
+    clearance: f32,
+) -> f32 {
+    let spec = tv_core::scroll::ScrollSpec::new(content_h, view_h, anchor)
+        .end_room(view_h * (1.0 - anchor))
+        .clearance(clearance);
+    tv_core::scroll::scroll_target(&spec, top, height)
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Library {
@@ -144,8 +158,7 @@ impl LibraryView {
         self.view_w = lay.w;
         self.view_h = lay.h;
         self.anchor = lay.anchor;
-        let avail = lay.col_w();
-        let cols = (((avail - CARD.0) / PITCH_X).floor() as usize + 1).clamp(3, 14);
+        let cols = lay.poster_cols(CARD.0, PITCH_X);
         if cols != self.cols {
             let f = self.grid.focus();
             let flat = f.row.checked_sub(1).map(|r| r * self.cols + f.col);
@@ -246,10 +259,14 @@ impl LibraryView {
     fn retarget(&mut self, reduced: bool) {
         let f = self.grid.focus();
         let target = if f.row > 1 {
-            let spec = tv_core::scroll::ScrollSpec::new(self.content_h(), self.view_h, self.anchor)
-                .end_room(self.view_h * (1.0 - self.anchor))
-                .clearance(HEADER_CLEARANCE);
-            tv_core::scroll::scroll_target(&spec, 300.0 + (f.row - 1) as f32 * PITCH_Y, CARD.1 + 60.0)
+            poster_scroll(
+                self.view_h,
+                self.anchor,
+                self.content_h(),
+                300.0 + (f.row - 1) as f32 * PITCH_Y,
+                CARD.1 + 60.0,
+                HEADER_CLEARANCE,
+            )
         } else {
             0.0
         };

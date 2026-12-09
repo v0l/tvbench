@@ -87,6 +87,10 @@ impl Layout {
         (self.rows_base() - ROWS_TOP) * 0.5
     }
 
+    pub fn poster_cols(&self, card: f32, pitch: f32) -> usize {
+        (((self.col_w() - card) / pitch).floor() as usize + 1).clamp(3, 14)
+    }
+
     pub fn grid_cols(&self, pitch: f32, card: f32) -> usize {
         (((self.right() - self.left() - card) / pitch).floor() as usize + 1).max(1)
     }

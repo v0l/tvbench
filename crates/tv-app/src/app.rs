@@ -1460,7 +1460,10 @@ impl App {
     fn set_hide(&mut self, slot: Option<(usize, usize)>) {
         match &mut self.screen {
             Page::Home(h) => h.hide = slot,
-            Page::Search(s) => s.hide = slot.map(|s| s.1),
+            Page::Search(s) => {
+                let flat = slot.map(|(r, c)| s.slot_index(r, c));
+                s.hide = flat;
+            }
             Page::Settings(_) => {}
             Page::Live(_) => {}
             Page::Library(s) => {
