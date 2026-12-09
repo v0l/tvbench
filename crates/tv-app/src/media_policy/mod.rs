@@ -7,9 +7,11 @@ pub mod audio_policy;
 pub mod subtitles;
 
 #[cfg(all(test, feature = "desktop"))]
+#[allow(dead_code)]
 #[path = "audio_policy.rs"]
 mod audio_policy_copy;
 #[cfg(all(test, feature = "desktop"))]
+#[allow(dead_code)]
 #[path = "subtitles.rs"]
 mod subtitles_copy;
 

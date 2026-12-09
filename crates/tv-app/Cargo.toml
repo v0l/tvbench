@@ -12,6 +12,70 @@ workspace = true
 name = "tvbench"
 path = "src/main.rs"
 
+[[test]]
+name = "deinterlace_rate"
+required-features = ["desktop"]
+
+[[test]]
+name = "dovi_player"
+required-features = ["desktop"]
+
+[[test]]
+name = "hls_timeline"
+required-features = ["desktop"]
+
+[[test]]
+name = "live_panel"
+required-features = ["desktop"]
+
+[[test]]
+name = "lumina_live"
+required-features = ["desktop"]
+
+[[test]]
+name = "lumina_player"
+required-features = ["desktop"]
+
+[[test]]
+name = "playback_suite"
+required-features = ["desktop"]
+
+[[test]]
+name = "radio_live"
+required-features = ["desktop"]
+
+[[test]]
+name = "real_radio"
+required-features = ["desktop"]
+
+[[example]]
+name = "deint_proof"
+required-features = ["desktop"]
+
+[[example]]
+name = "scan_probe_cli"
+required-features = ["desktop"]
+
+[[example]]
+name = "track_ids"
+required-features = ["desktop"]
+
+[[example]]
+name = "track_proof"
+required-features = ["desktop"]
+
+[[example]]
+name = "zero_copy_probe"
+required-features = ["desktop"]
+
+[[example]]
+name = "readback_cost"
+required-features = ["desktop"]
+
+[[example]]
+name = "playbench"
+required-features = ["desktop"]
+
 [features]
 default = ["desktop"]
 desktop = ["dep:winit", "dep:arboard", "dep:gstreamer", "dep:gstreamer-app", "dep:gstreamer-video", "dep:lumina-video-core", "wgpu/vulkan"]
