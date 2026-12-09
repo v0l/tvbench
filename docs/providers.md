@@ -23,7 +23,9 @@ A missing capability returns `None` and the UI hides the matching action.
 
 Every call is async and takes a `Ctx` with a request id, a timeout and a `CancelToken`. Long lists page with an opaque cursor. Errors are typed: `Unauthorised`, `Offline`, `NotFound`, `RateLimited`, `Unsupported`, `Cancelled`, `Timeout`, `Other`, and every screen has a state for each.
 
-## Registry and providers.toml
+## Registry and the provider list
+
+The provider list lives in `config.db` ([storage.md](storage.md)). `providers.toml` is the import and export format: `tvbench config export` writes it, `tvbench config import` reads it ([cli.md](cli.md)), and a `providers.toml` found in the config directory on first start is imported once and renamed to `providers.toml.imported`. The format is:
 
 ```toml
 [[provider]]
@@ -51,7 +53,7 @@ A spec holds: `kind`, `title`, `description` (one line shown in the Add list), `
 
 A field has `key`, `label`, `kind` (`Text`, `Url`, `Path`, `Folder`, `Secret`, `Choice`, `Toggle`, `Number`), `store` (`Id`, `Name`, `Enabled`, `Url`, `Path` go to the toml entry, `Option` goes to `[provider.options]`, `Credential` goes to the credential store, `Transient` is never saved), `default`, `help`, `required`, `choices`, a number range, `must_exist`, `executable`, a default `port` and `internal` for values the UI sets itself.
 
-The Add flow is `tv_core::sources::Editor`, a state machine with no GPU: pick a source (found servers and one card per type), fill the form, test, save. `Editor::add` and `Editor::edit` drive it and `Book` (add, edit, remove, enable, move up, sign out) writes `providers.toml` atomically with mode 0600. A malformed file is copied to `providers.toml.bak` and never overwritten. The Settings Sources screen and first boot setup both host this one flow (`view_sources.rs`, `view_setup.rs`). `Editor::detect` returns one effect per listed kind that declares discovery, and each answer is added to the Pick grid without moving the focus. Emby and Jellyfin both use UDP 7359 with their own question text, DLNA uses SSDP. Kinds without discovery just show as cards.
+The Add flow is `tv_core::sources::Editor`, a state machine with no GPU: pick a source (found servers and one card per type), fill the form, test, save. `Editor::add` and `Editor::edit` drive it and `Book` (add, edit, remove, enable, move up, sign out) writes the provider list and secrets to `config.db` in transactions. A `providers.toml` that does not parse is copied to `providers.toml.bak`, left in place, and shown in a toast. The Settings Sources screen and first boot setup both host this one flow (`view_sources.rs`, `view_setup.rs`). `Editor::detect` returns one effect per listed kind that declares discovery, and each answer is added to the Pick grid without moving the focus. Emby and Jellyfin both use UDP 7359 with their own question text, DLNA uses SSDP. Kinds without discovery just show as cards.
 
 Spec fields per shipped type:
 
