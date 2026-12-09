@@ -275,7 +275,12 @@ impl ApplicationHandler for Shell {
         let Some(live) = &mut self.live else { return };
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
-            WindowEvent::Focused(true) => live.cursor_event(CursorEvent::FocusGained),
+            WindowEvent::Focused(focused) => {
+                self.router.window_focus(focused);
+                if focused {
+                    live.cursor_event(CursorEvent::FocusGained);
+                }
+            }
             WindowEvent::CursorEntered { .. } => live.cursor_event(CursorEvent::Entered),
             WindowEvent::Resized(size) => {
                 live.cursor_event(CursorEvent::Resized);
@@ -343,7 +348,7 @@ impl ApplicationHandler for Shell {
                 winit::event::Ime::Preedit(text, cursor) => {
                     self.app.input(Event::Ime(Ime::Preedit { text, cursor }));
                 }
-                winit::event::Ime::Commit(text) => {
+                winit::event::Ime::Commit(text) if self.router.ime_commit(&text) => {
                     self.app.input(Event::Ime(Ime::Commit(text)));
                 }
                 _ => {}
@@ -358,30 +363,16 @@ impl ApplicationHandler for Shell {
                 }
                 let key = key_name(&event.logical_key);
                 let at = self.started.elapsed().as_secs_f32();
-                if !self.router.window_key(key, down, event.repeat, at) {
-                    return;
-                }
-                self.app.input(Event::Key {
+                let events = self.router.window_keyboard(
                     key,
                     down,
-                    mods: mods_of(self.mods),
-                    repeat: event.repeat,
-                });
-                let ctrl_or_alt = self.mods.control_key() || self.mods.alt_key();
-                if down
-                    && !ctrl_or_alt
-                    && let Some(t) = &event.text
-                    && !t.is_empty()
-                    && !matches!(
-                        key,
-                        KeyName::Enter
-                            | KeyName::Escape
-                            | KeyName::Backspace
-                            | KeyName::Tab
-                            | KeyName::Delete
-                    )
-                {
-                    self.app.input(Event::Text(t.to_string()));
+                    event.repeat,
+                    mods_of(self.mods),
+                    event.text.as_deref(),
+                    at,
+                );
+                for ev in events {
+                    self.app.input(ev);
                 }
                 live.window.request_redraw();
             }
@@ -399,6 +390,7 @@ impl ApplicationHandler for Shell {
                 for ev in self.router.poll(at) {
                     self.app.input(ev);
                 }
+                self.router.end_turn();
                 let dt = now.duration_since(live.last).as_secs_f32().min(0.1);
                 live.last = now;
                 self.app.step(dt);

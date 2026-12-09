@@ -51,6 +51,7 @@ pub struct Inputs<'a> {
     pub signal: Option<tv_core::media::SignalReading>,
     pub zap_ms: Option<u32>,
     pub live: bool,
+    pub decoder_note: Option<String>,
 }
 
 const UNKNOWN: &str = "unknown";
@@ -227,6 +228,9 @@ fn video(i: &Inputs) -> Section {
         )
     });
     rows.push(row("Decoder", or_unknown(decoder)));
+    if let Some(note) = &i.decoder_note {
+        rows.push(row("Decoder note", note.clone()));
+    }
     if let (Some(d), Some(l)) = (i.reading.dropped_frames, i.reading.late_frames) {
         rows.push(row("Frames", format!("{d} dropped, {l} late")));
     }
@@ -614,6 +618,7 @@ mod tests {
             signal: None,
             zap_ms: None,
             live: false,
+            decoder_note: None,
         }
     }
 

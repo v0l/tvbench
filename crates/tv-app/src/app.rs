@@ -594,6 +594,10 @@ impl App {
         self.screen = Page::Settings(Box::new(s));
     }
 
+    pub fn show_toast(&mut self, text: &str) {
+        self.toast(text);
+    }
+
     fn toast(&mut self, text: &str) {
         self.toast = Some(Toast {
             text: text.to_string(),
@@ -996,7 +1000,7 @@ impl App {
         if let Some(msg) = self.playback.take_failure() {
             self.playing = None;
             self.toast = Some(Toast {
-                text: format!("Cannot play: {msg}"),
+                text: crate::play_failure::cannot_play(&msg),
                 age: 0.0,
             });
         }
@@ -1009,6 +1013,10 @@ impl App {
             self.controls.reset();
             self.refresh_home();
         }
+    }
+
+    pub fn refresh_home_for_test(&mut self) {
+        self.refresh_home();
     }
 
     fn refresh_home(&mut self) {
@@ -1410,6 +1418,7 @@ impl App {
         }
         self.last_dt = dt;
         self.now += dt;
+        self.shell.anim.step(dt, self.env.settings.reduced);
         for ev in self.keys.tick(self.now) {
             self.dispatch(ev);
         }
@@ -1640,12 +1649,15 @@ impl App {
         if let Some(t) = &self.toast {
             let a = (1.0 - (t.age - 1.8).max(0.0) / 0.4).clamp(0.0, 1.0);
             let style = TextStyle::new(30.0, 700, crate::ui::txt(a));
-            let tw = st.r.measure_text(&t.text, &style).width;
+            let room = (lay.w - 2.0 * 56.0).clamp(200.0, 1200.0);
+            let probe = style.width(room - 80.0).lines(3);
+            let m = st.r.measure_text(&t.text, &probe);
+            let tw = m.width.min(room - 80.0);
             let rect = Rect::new(
                 lay.w * 0.5 - tw * 0.5 - 40.0,
-                lay.h - 150.0,
+                lay.h - 78.0 - m.height - 40.0,
                 tw + 80.0,
-                72.0,
+                m.height + 40.0,
             );
             p.shadow(
                 rect,
@@ -1657,7 +1669,12 @@ impl App {
             );
             p.fill(rect, 36.0, INK.alpha(0.88 * a));
             p.ring(rect, 36.0, 1.5, paper(0.2 * a));
-            p.text(rect.x + 40.0, rect.y + 17.0, &t.text, style.width(tw + 4.0));
+            p.text(
+                rect.x + 40.0,
+                rect.y + 20.0,
+                &t.text,
+                style.width(tw + 4.0).lines(3),
+            );
         }
         if self.saver.is_none() {
             self.paint_input_overlays(st, &mut p, &lay);

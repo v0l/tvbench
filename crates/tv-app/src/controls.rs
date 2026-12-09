@@ -218,6 +218,7 @@ impl Controls {
             signal: pb.signal,
             zap_ms: pb.zap_ms,
             live: s.live,
+            decoder_note: pb.software_note().map(str::to_string),
         };
         self.info = Some(crate::playback_info::PlaybackInfo::build(&inputs));
         self.info_age = 0.0;

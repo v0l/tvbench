@@ -133,12 +133,12 @@ fn a_player_that_fails_ends_the_run_with_player_error_and_its_text() {
     )
     .unwrap();
     let mut t = 0.0;
-    let mut failed = false;
+    let mut failures = 0;
     while runner.before_frame(&mut app, t) {
         app.step(0.05);
         t += 0.05;
-        if !failed && t > 0.3 {
-            failed = true;
+        if failures < 2 && t > 0.3 + 0.3 * failures as f64 {
+            failures += 1;
             app.fake_event(tv_app::player::PlayerEvent::Failed(
                 "streaming stopped, reason not-negotiated (-4)".into(),
             ));
