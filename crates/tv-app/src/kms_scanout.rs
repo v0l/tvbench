@@ -442,7 +442,6 @@ impl ScanoutTarget {
         self.failure.take()
     }
 
-impl ScanoutTarget {
     pub fn new(gpu: Arc<Gpu>, scanout: KmsScanout) -> ScanoutTarget {
         ScanoutTarget {
             gpu,
