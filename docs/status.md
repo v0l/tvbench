@@ -60,7 +60,7 @@ No Raspberry Pi 5 has booted a tvbench image. Every row below that needs one is 
 | Edge anti-aliasing at every quality level | works in tests | edge error limits hold at High, Medium and Low on llvmpipe, not yet tried on a real Pi 5 |
 | Web apps in a kiosk browser | not yet tried | no browser is in the image |
 | HDR output, audio passthrough | not yet tried | not implemented, SDR and PCM only |
-| webOS native app on an LG C4 | design only, not yet tried | `docs/webos.md`: read only facts from the TV (32 bit soft float userland, Wayland with webOS shell, Mali GLES 3.2, no Vulkan). No tvbench code has run on a TV |
+| webOS native app on an LG C4 | design only, not yet tried | `docs/webos.md`: read only facts from the TV (32 bit soft float userland, Wayland with webOS shell, Mali GLES 3.2, no Vulkan). No tvbench code has run on a TV. The SDL window, GLES surface and remote key map are written and tested in process with a fake window host and synthetic SDL events; window, graphics and input on the TV are UNTRIED |
 | Dolby Vision profiles 5, 7, 8.1, 8.2, 8.4 | works in tests | plays as HDR10, HLG or mapped with the RPU in software on lavapipe, not verified on a TV, see dolby-vision.md |
 | Writing a real card with the USB maker | not yet tried | only loop files were written |
 | Sources load by themselves when the network comes up late | works in tests | `tv-app/tests/network_retry.rs` and the monitor tests in `tv-core/src/network.rs` use fake probes and fake /sys and /proc trees. NOT VERIFIED ON HARDWARE. On box check: unplug the cable, run `systemctl restart tvbench`, see "No network" and the banner, plug the cable, Home loads by itself within a few seconds with no key pressed; repeat with Wi-Fi turned off and on |
