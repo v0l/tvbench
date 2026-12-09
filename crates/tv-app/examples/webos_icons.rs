@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use glass_bench_render::image_out::write_png;
@@ -15,7 +15,7 @@ fn centred(st: &mut Stage, p: &mut Painter, w: f32, h: f32, text: &str, size: f3
     p.text((w - m.width) * 0.5, (h - m.height) * 0.5, text, style);
 }
 
-fn render(st: &mut Stage, name: &str, w: u32, h: u32, text: &str, size: f32, out: &PathBuf) -> Result<()> {
+fn render(st: &mut Stage, name: &str, w: u32, h: u32, text: &str, size: f32, out: &Path) -> Result<()> {
     let (wf, hf) = (w as f32, h as f32);
     let mut p = Painter::new(wf, hf);
     p.gradient(Rect::new(0.0, 0.0, wf, hf), 0.0, INK, Color::new(0.09, 0.14, 0.24, 1.0), 135.0);

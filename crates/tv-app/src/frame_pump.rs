@@ -66,6 +66,7 @@ impl<S: FrameSurface> Worker<S> {
                 self.surface.configure(&c);
                 self.config = Some(c);
                 self.applied = generation;
+                self.wanted.get_or_insert_with(Instant::now);
             }
             Msg::Present(frame) => {
                 self.held = false;
