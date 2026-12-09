@@ -14,6 +14,7 @@ pub struct Found {
     pub sdt: Option<Sdt>,
     pub nit: Option<Nit>,
     pub pmts: HashMap<u16, Pmt>,
+    pub reading: Option<super::Reading>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -122,8 +123,12 @@ impl Scan {
         let label = match outcome {
             Outcome::NoLock => "no signal".to_string(),
             Outcome::Found(f) => {
+                let reading = f.reading;
                 let n = self.absorb(&t, *f);
-                format!("{n} new services")
+                match reading {
+                    Some(r) => format!("{n} new services, quality {}%", r.quality),
+                    None => format!("{n} new services"),
+                }
             }
         };
         self.done.push((t.freq_khz, label));
@@ -352,6 +357,7 @@ pub fn collect(
         pat.is_some() && sdt.is_some() && nit.is_some()
     })?;
     let _ = heard;
+    let reading = first.signal();
     drop(first);
     let Some(pat) = pat else {
         return Ok(Outcome::NoLock);
@@ -376,6 +382,7 @@ pub fn collect(
         sdt,
         nit,
         pmts,
+        reading,
     })))
 }
 
@@ -406,6 +413,7 @@ mod tests {
             sdt: Some(sdt),
             nit,
             pmts: HashMap::new(),
+            reading: None,
         }))
     }
 

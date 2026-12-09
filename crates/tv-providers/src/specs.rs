@@ -643,10 +643,19 @@ pub fn tuner_spec() -> ConfigSpec {
             .help("The satellite, or the cable or terrestrial frequency plan, to scan for channels"),
     )
     .field(
-        Field::option("source", "Satellite position", FieldKind::Number)
+        Field::option("lnb", "LNB type", FieldKind::Choice)
+            .choices(&[
+                ("universal", "Universal, 9750 and 10600 MHz"),
+                ("single", "Single band, 9750 MHz"),
+            ])
+            .default("universal")
+            .help("The LNB on the dish. A single band LNB only covers the low band, so the scan skips the high band"),
+    )
+    .field(
+        Field::option("source", "DiSEqC input", FieldKind::Number)
             .range(1, 4)
             .default("1")
-            .help("Which LNB input of the SAT>IP server points at the dish, 1 to 4"),
+            .help("The satellite input of the SAT>IP server, 1 to 4, sent as src in the tuning request"),
     )
     .field(
         Field::option("adapter", "DVB adapter", FieldKind::Number)
@@ -672,11 +681,6 @@ pub fn tuner_spec() -> ConfigSpec {
         "guide",
         "Read the guide from the air",
         "Listen for programme information on each transponder",
-    )
-    .action(
-        "frontends",
-        "Show tuner status",
-        "List each frontend with its type, lock, signal level, quality and whether another client is using it",
     )
     .action(
         "device_rescan",

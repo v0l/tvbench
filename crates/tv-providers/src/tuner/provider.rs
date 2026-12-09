@@ -153,6 +153,43 @@ impl Provider for Tuner {
         Ok(Health::Ok)
     }
 
+    async fn signal(&self, ctx: &Ctx, id: &MediaId) -> ProviderResult<Option<SignalReading>> {
+        let s = self.find(ctx, id)?;
+        let Some(t) = s.tune.as_ref() else {
+            return Ok(None);
+        };
+        let rows = self.backend.frontends().map_err(ProviderError::from)?;
+        Ok(rows
+            .iter()
+            .find(|f| f.in_use && f.freq_khz / 1000 == t.freq_khz / 1000)
+            .or_else(|| rows.iter().find(|f| f.in_use))
+            .map(|f| SignalReading {
+                locked: f.reading.locked,
+                strength: f.reading.strength,
+                quality: f.reading.quality,
+            }))
+    }
+
+    async fn frontends(&self, ctx: &Ctx) -> ProviderResult<Vec<FrontendRow>> {
+        ctx.cancel.check()?;
+        let rows = self.backend.frontends().map_err(ProviderError::from)?;
+        Ok(rows
+            .into_iter()
+            .map(|f| FrontendRow {
+                index: f.index,
+                name: f.name.clone(),
+                kind: f.system.map(|s| s.label().to_string()).unwrap_or_default(),
+                in_use: f.in_use,
+                freq_mhz: f.freq_khz / 1000,
+                reading: SignalReading {
+                    locked: f.reading.locked,
+                    strength: f.reading.strength,
+                    quality: f.reading.quality,
+                },
+            })
+            .collect())
+    }
+
     fn browse(&self) -> Option<&dyn Browse> {
         Some(self)
     }

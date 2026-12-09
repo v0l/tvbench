@@ -173,6 +173,14 @@ pub fn run_guide(
     Ok(format!("{n} programmes read from the air"))
 }
 
+pub fn plan_for_lnb(plan: &str, lnb: super::Lnb) -> Vec<super::Tune> {
+    let all = transponders(plan).unwrap_or_default();
+    if family_of(plan) != Some(super::plan::Family::Satellite) {
+        return all;
+    }
+    all.into_iter().filter(|t| lnb.covers(t.freq_khz)).collect()
+}
+
 pub struct TunerConnector {
     pub timing: Collect,
     pub guide_wait: Duration,
@@ -203,7 +211,7 @@ fn backend_of(values: &Values) -> Result<Arc<dyn TunerBackend>, String> {
     let kind = values.get("backend").map(String::as_str).unwrap_or("satip");
     let url = values.get("url").map(|s| s.trim()).unwrap_or("");
     let mut options = std::collections::BTreeMap::new();
-    for k in ["source", "adapter"] {
+    for k in ["source", "adapter", "lnb", "plan"] {
         if let Some(v) = values.get(k) {
             options.insert(k.to_string(), v.clone());
         }
@@ -321,8 +329,20 @@ impl Connector for TunerConnector {
                 if family_of(plan).is_none() {
                     return Err("Pick a frequency plan first".into());
                 }
-                run_scan(&id, &*backend, plan, &self.timing, key == "scan_fresh")
-                    .map_err(|e| e.to_string())
+                let lnb = super::Lnb::from_key(values.get("lnb").map(String::as_str).unwrap_or(""));
+                let table = plan_for_lnb(plan, lnb);
+                if table.is_empty() {
+                    return Err("Pick a frequency plan first".into());
+                }
+                run_scan_with(
+                    &id,
+                    &*backend,
+                    plan,
+                    table,
+                    &self.timing,
+                    key == "scan_fresh",
+                )
+                .map_err(|e| e.to_string())
             }
             "device_rescan" => backend.rescan().map_err(|e| e.to_string()),
             "frontends" => {

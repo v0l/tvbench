@@ -14,6 +14,41 @@ use std::time::Duration;
 
 pub use mpegts::Polarisation;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Lnb {
+    #[default]
+    Universal,
+    Single,
+}
+
+impl Lnb {
+    pub fn from_key(key: &str) -> Lnb {
+        match key {
+            "single" => Lnb::Single,
+            _ => Lnb::Universal,
+        }
+    }
+
+    pub fn local_oscillator_khz(self, freq_khz: u32) -> u32 {
+        match self {
+            Lnb::Universal if freq_khz >= 11_700_000 => 10_600_000,
+            Lnb::Universal => 9_750_000,
+            Lnb::Single => 9_750_000,
+        }
+    }
+
+    pub fn covers(self, freq_khz: u32) -> bool {
+        match self {
+            Lnb::Universal => (10_700_000..=12_750_000).contains(&freq_khz),
+            Lnb::Single => (10_700_000..11_700_000).contains(&freq_khz),
+        }
+    }
+
+    pub fn tone_22khz(self, freq_khz: u32) -> bool {
+        self == Lnb::Universal && freq_khz >= 11_700_000
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum System {
     DvbS,

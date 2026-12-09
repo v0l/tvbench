@@ -69,8 +69,7 @@ pub fn properties(tune: &Tune) -> Vec<(u32, u32)> {
     let mut p = vec![(DTV_CLEAR, 0)];
     match tune.system {
         System::DvbS | System::DvbS2 => {
-            let high = tune.freq_khz >= LNB_SWITCH_KHZ;
-            let lo = if high { LNB_HIGH_KHZ } else { LNB_LOW_KHZ };
+            let lo = super::Lnb::Universal.local_oscillator_khz(tune.freq_khz);
             p.push((
                 DTV_DELIVERY_SYSTEM,
                 if tune.system == System::DvbS2 {

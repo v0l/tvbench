@@ -528,6 +528,25 @@ fn the_minisatip_http_form_streams_ts_and_reads_signal_from_the_state_page() {
 }
 
 #[test]
+fn the_lnb_type_and_diseqc_input_shape_the_scan_and_the_request() {
+    use tv_providers::tuner::Lnb;
+    use tv_providers::tuner::connector::plan_for_lnb;
+    let universal = plan_for_lnb("astra-28.2e", Lnb::Universal);
+    let single = plan_for_lnb("astra-28.2e", Lnb::Single);
+    assert!(single.len() < universal.len());
+    assert!(single.iter().all(|t| t.freq_khz < 11_700_000));
+    assert!(universal.iter().any(|t| t.freq_khz >= 11_700_000));
+    assert_eq!(Lnb::Universal.local_oscillator_khz(10_847_000), 9_750_000);
+    assert_eq!(Lnb::Universal.local_oscillator_khz(11_836_000), 10_600_000);
+    assert!(!Lnb::Single.tone_22khz(11_000_000));
+    assert_eq!(plan_for_lnb("uhf-8mhz-dvbt", Lnb::Single).len(), 49);
+    let satip = SatIp::new("127.0.0.1", 554).with_source(3);
+    assert!(satip.stream_url(&tp(11_000), &[0]).contains("?src=3&"));
+    let spec = tv_providers::specs::tuner_spec();
+    assert!(spec.get("lnb").is_some() && spec.get("source").is_some());
+}
+
+#[test]
 fn an_unreachable_tuner_is_reported_as_unreachable() {
     let _d = dir("down");
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
