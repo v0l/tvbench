@@ -505,10 +505,64 @@ fn late_pmts_give_a_service_list_from_the_pat_and_sdt_alone() {
     assert!(longest <= LOCK_MS + NIT_EVERY_MS + 5_000, "{longest}");
 }
 
+fn scan_virtual(
+    id: &str,
+    b: &Backend,
+    table: Vec<Tune>,
+    plan_total: usize,
+    fresh: bool,
+) -> Result<String, TunerError> {
+    let clock = b.0.clock.clone();
+    tv_providers::tuner::connector::run_scan_clocked(
+        id,
+        b,
+        "p",
+        table,
+        plan_total,
+        &timing(),
+        fresh,
+        &move || Box::new(clock.clone()),
+    )
+}
+
+#[test]
+fn the_second_scan_of_a_complete_plan_is_quick_and_a_fresh_one_is_full() {
+    use tv_providers::tuner::book::{self, ChannelBook};
+    let dir = std::env::temp_dir().join(format!("tvb-quick-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    book::set_dir(Some(dir));
+    let (w, plan) = fixture();
+    let b = Backend(w.clone());
+    let first = scan_virtual("q", &b, plan.clone(), plan.len(), false).unwrap();
+    assert!(first.starts_with("Full scan, "), "{first}");
+    let full_book = ChannelBook::load(&book::path_for("q"));
+    assert!(full_book.progress.complete);
+    let carrying: HashSet<u32> = full_book
+        .services
+        .iter()
+        .filter_map(|s| s.tune.as_ref().map(|t| t.freq_khz))
+        .collect();
+    w.log.lock().unwrap().clear();
+    let before = w.clock.ms();
+    let second = scan_virtual("q", &b, plan.clone(), plan.len(), false).unwrap();
+    assert!(second.starts_with("Quick scan, "), "{second}");
+    let tuned: HashSet<u32> = w.log.lock().unwrap().iter().map(|(f, _)| *f).collect();
+    assert_eq!(tuned, carrying);
+    assert!(tuned.len() < plan.len());
+    assert!(w.clock.ms() - before < 60_000);
+    let quick_book = ChannelBook::load(&book::path_for("q"));
+    assert_eq!(
+        quick_book.services.iter().map(|s| &s.key).collect::<BTreeSet<_>>(),
+        full_book.services.iter().map(|s| &s.key).collect::<BTreeSet<_>>()
+    );
+    assert!(quick_book.progress.complete);
+    let third = scan_virtual("q", &b, plan.clone(), plan.len(), true).unwrap();
+    assert!(third.starts_with("Full scan, "), "{third}");
+}
+
 #[test]
 fn a_scan_cut_short_of_its_plan_is_never_complete_and_says_how_many_were_tuned() {
     use tv_providers::tuner::book::{self, ChannelBook};
-    use tv_providers::tuner::connector::run_scan_limited;
     let dir = std::env::temp_dir().join(format!("tvb-cut-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     book::set_dir(Some(dir));
@@ -516,13 +570,13 @@ fn a_scan_cut_short_of_its_plan_is_never_complete_and_says_how_many_were_tuned()
     let cut: Vec<Tune> = plan.iter().take(10).cloned().collect();
     let all: Vec<u32> = cut.iter().map(|t| t.freq_khz).collect();
     let b = Backend(world(&all, &[]));
-    let msg = run_scan_limited("cut", &b, "p", cut, 40, &timing(), true).unwrap();
+    let msg = scan_virtual("cut", &b, cut, 40, true).unwrap();
     assert!(msg.contains("10 of 40 transponders tuned"), "{msg}");
     let saved = ChannelBook::load(&book::path_for("cut"));
     assert!(!saved.progress.complete);
     let whole: Vec<Tune> = plan.iter().take(10).cloned().collect();
     let b = Backend(world(&all, &[]));
-    let msg = run_scan_limited("whole", &b, "p", whole, 10, &timing(), true).unwrap();
+    let msg = scan_virtual("whole", &b, whole, 10, true).unwrap();
     assert!(!msg.contains("transponders tuned"), "{msg}");
     assert!(ChannelBook::load(&book::path_for("whole")).progress.complete);
 }
