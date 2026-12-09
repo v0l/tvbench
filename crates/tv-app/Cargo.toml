@@ -92,6 +92,7 @@ required-features = ["desktop"]
 default = ["desktop"]
 desktop = ["dep:winit", "dep:arboard", "dep:gstreamer", "dep:gstreamer-app", "dep:gstreamer-video", "dep:lumina-video-core", "wgpu/vulkan"]
 direct-drm = ["desktop", "wgpu/drm"]
+ios = ["dep:winit"]
 webos = ["wgpu/gles"]
 
 [dependencies]

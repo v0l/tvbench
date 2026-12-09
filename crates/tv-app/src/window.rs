@@ -10,7 +10,7 @@ use tv_app::frame_pump::{Acquired, FramePump, FrameSurface, GpuBusy};
 use tv_app::stage::Stage;
 use tv_core::input::{Button, Event, Ime, KeyName, Mods, Point, TouchPhase};
 use winit::application::ApplicationHandler;
-use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
+use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key as WKey, ModifiersState, NamedKey};
@@ -172,9 +172,11 @@ fn point(p: PhysicalPosition<f64>) -> Point {
 
 impl Shell {
     fn init(&mut self, event_loop: &ActiveEventLoop) -> Result<()> {
-        let mut attrs = Window::default_attributes()
-            .with_title("tvbench")
-            .with_inner_size(LogicalSize::new(1280.0, 720.0));
+        let mut attrs = Window::default_attributes().with_title("tvbench");
+        #[cfg(not(feature = "ios"))]
+        {
+            attrs = attrs.with_inner_size(winit::dpi::LogicalSize::new(1280.0, 720.0));
+        }
         if self.kiosk {
             attrs = attrs.with_fullscreen(Some(Fullscreen::Borderless(None)));
         }

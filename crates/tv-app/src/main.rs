@@ -1,6 +1,6 @@
-#[cfg(feature = "desktop")]
+#[cfg(any(feature = "desktop", feature = "ios"))]
 mod window;
-#[cfg(not(feature = "desktop"))]
+#[cfg(not(any(feature = "desktop", feature = "ios")))]
 #[path = "webos_window.rs"]
 mod window;
 

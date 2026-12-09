@@ -24,6 +24,7 @@ Each file answers one question and describes what is true now. History is in git
 | [webos-play.md](webos-play.md) | see how video and audio play through the TV's own decoder on webOS |
 | [webos-tuner.md](webos-tuner.md) | see whether tvbench can use an LG TV's built in tuner, and the SAT>IP plan for the TV |
 | [release.md](release.md) | see the release workflow, the webOS update path and the Homebrew Channel manifest |
+| [ios.md](ios.md) | build tvbench for the iPad simulator and device, and see what was checked |
 | [updates.md](updates.md) | understand A/B slots, signing and rollback, and install a bundle |
 | [boot.md](boot.md) | see what runs at boot, measure it, and read the crash evidence |
 | [remote.md](remote.md) | use or secure the phone remote |

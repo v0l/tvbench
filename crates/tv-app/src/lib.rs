@@ -3,7 +3,6 @@ pub mod frame_pump;
 pub mod app_tile;
 pub mod art;
 pub mod audio_control;
-#[cfg(target_os = "linux")]
 pub mod audio_server;
 pub mod settings_registry;
 #[cfg(all(target_os = "linux", feature = "desktop"))]

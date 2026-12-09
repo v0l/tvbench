@@ -39,6 +39,19 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
 
+  ios-compile:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ios-arm64
+      - name: Cross compile for iOS
+        run: scripts/ios-build.sh compile
+
   webos-cross:
     runs-on: ubuntu-latest
     steps:
