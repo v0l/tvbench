@@ -219,6 +219,30 @@ mod real {
         let mut seat = LibseatSeat::open().map_err(|e| fail("seat", e))?;
         let card = card_path()?;
         eprintln!("direct display card {card}");
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let (gpu, zero_copy) = match crate::dmabuf::open_gpu(instance.clone()) {
+            Ok((gpu, _)) => {
+                let gpu = Arc::new(gpu);
+                match crate::dmabuf::export_image(&gpu, 64, 64) {
+                    Ok(_) => {
+                        eprintln!("scanout path: zero copy dma-buf, linear");
+                        (gpu, true)
+                    }
+                    Err(e) => {
+                        eprintln!("scanout path: dumb buffer readback, export failed: {e}");
+                        (gpu, false)
+                    }
+                }
+            }
+            Err(e) => {
+                eprintln!("scanout path: dumb buffer readback, {e}");
+                (
+                    Arc::new(Gpu::with_instance(instance, None).context("direct display: gpu")?),
+                    false,
+                )
+            }
+        };
+        log::info!("render adapter {}", gpu.adapter_name());
         seat.open_device(&card).map_err(|e| fail("open card", e))?;
         let fd = seat
             .device_fd()
@@ -232,18 +256,6 @@ mod real {
         let hotplug = UdevHotplug::new(NetlinkUevents::open().map_err(|e| fail("udev", e))?);
         log::info!("connector {connector_id}, primary plane {plane:?}, mode {mode:?}");
         let scanout = KmsScanout::open(fd).map_err(|e| fail("scanout", e))?;
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let (gpu, zero_copy) = match crate::dmabuf::open_gpu(instance.clone()) {
-            Ok((gpu, _)) => (Arc::new(gpu), true),
-            Err(e) => {
-                log::warn!("dma-buf export not available, using readback: {e}");
-                (
-                    Arc::new(Gpu::with_instance(instance, None).context("direct display: gpu")?),
-                    false,
-                )
-            }
-        };
-        log::info!("render adapter {}", gpu.adapter_name());
         crate::diag::install_gpu_handlers(&gpu.device, crate::diag::diag_dir());
         let mut app = App::from_config();
         app.use_system_clipboard();
