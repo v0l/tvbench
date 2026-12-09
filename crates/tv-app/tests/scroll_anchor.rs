@@ -135,6 +135,35 @@ fn write_stills_of_the_walk() {
 }
 
 #[test]
+fn details_rail_moves_to_the_anchor_line() {
+    for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0), (3840.0, 2160.0)] {
+        let mut a = make("details");
+        let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+        let walked = walk(&mut a, &mut st, w, h, 2);
+        let (_, row, f) = walked[2];
+        assert!(row >= 1);
+        assert!(
+            (f - tv_core::scroll::ANCHOR).abs() < 0.12,
+            "{w}x{h}: details rail centre at {f:.2} of the screen height"
+        );
+    }
+}
+
+#[test]
+fn a_short_library_does_not_push_the_focus_down() {
+    for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0)] {
+        let mut a = make("movies");
+        let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+        let walked = walk(&mut a, &mut st, w, h, 3);
+        let (_, _, first) = walked[1];
+        for (n, _, f) in &walked[1..] {
+            assert!((f - first).abs() < 0.02, "{w}x{h} down {n}: {f:.2} vs {first:.2}");
+        }
+        assert!(first < 0.5, "{w}x{h}: {first:.2}");
+    }
+}
+
+#[test]
 fn measure_focused_row_fraction() {
     for (w, h) in SIZES {
         for name in ["home", "movies", "library", "settings", "details"] {

@@ -78,6 +78,7 @@ pub struct Settings {
     pub subtitles: crate::subtitle_prefs::SubtitlePrefs,
     pub key_hints: bool,
     pub hdr_output: bool,
+    pub scroll_anchor: f32,
 }
 
 impl Default for Settings {
@@ -91,6 +92,7 @@ impl Default for Settings {
             subtitles: crate::subtitle_prefs::SubtitlePrefs::default(),
             key_hints: true,
             hdr_output: true,
+            scroll_anchor: tv_core::scroll::ANCHOR,
         }
     }
 }
@@ -640,13 +642,13 @@ impl SettingsView {
         self.max_scroll = (last_bottom + 24.0 - bottom_limit).max(0.0);
         if self.reveal_focus {
             self.reveal_focus = false;
-            self.scroll_to = tv_core::scroll::scroll_target(
-                last_bottom + 24.0 - SCROLL_TOP_CLEARANCE,
-                bottom_limit - SCROLL_TOP_CLEARANCE,
-                span_top - SCROLL_TOP_CLEARANCE - SECTION_HEAD,
-                span_bottom - span_top + SECTION_HEAD,
-                tv_core::scroll::ANCHOR,
-            );
+            let spec = tv_core::scroll::ScrollSpec::new(
+                last_bottom + 24.0 + SCROLL_BOTTOM_CLEARANCE,
+                lay.h,
+                lay.anchor,
+            )
+            .clearance(SCROLL_TOP_CLEARANCE + SECTION_HEAD);
+            self.scroll_to = tv_core::scroll::scroll_target(&spec, span_top, span_bottom - span_top);
         }
         self.scroll_to = self.scroll_to.clamp(0.0, self.max_scroll);
         self.scroll +=

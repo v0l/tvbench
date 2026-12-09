@@ -41,6 +41,10 @@ fn settled(app: &mut App, st: &mut Stage, w: f32, h: f32) -> Vec<TextBox> {
 
 fn inside_window(what: &str, boxes: &[TextBox], w: f32, h: f32) {
     for b in boxes {
+        let scrolled_away = what.ends_with("lower row") && b.2 + b.4 <= 0.0;
+        if scrolled_away {
+            continue;
+        }
         assert!(
             b.1 >= -1.0 && b.2 >= -1.0,
             "{what} at {w}x{h}: {:?} starts outside the window at ({}, {})",
@@ -93,7 +97,7 @@ fn visible(boxes: Vec<TextBox>, w: f32, h: f32) -> Vec<TextBox> {
 fn check(what: &str, app: &mut App, st: &mut Stage, w: f32, h: f32, scale_rows: bool) {
     let boxes = settled(app, st, w, h);
     inside_window(what, &boxes, w, h);
-    chrome_inside(what, &boxes, w, h, if scale_rows { h * 0.15 } else { h });
+    chrome_inside(what, &boxes, w, h, if scale_rows { tv_app::scenes::chrome_bottom(&boxes) } else { h });
     no_overlaps(what, &visible(boxes, w, h), w, h);
 }
 

@@ -37,11 +37,7 @@ fn every_screen_holds_awkward_library_data_at_every_window_size() {
             for v in violations(&boxes, w, h, from) {
                 failures.push(format!("{w}x{h} {}: {v}", scene.name));
             }
-            let rect_from = if scene.region_clipped {
-                h * if scene.name == "home_apps" { 0.0 } else { 0.1 }
-            } else {
-                from
-            };
+            let rect_from = from;
             let rects: Vec<Rect> = rects.into_iter().filter(|r| r.w > 14.0).collect();
             for v in rect_violations(&boxes, &rects, w, h, rect_from) {
                 failures.push(format!("{w}x{h} {}: {v}", scene.name));
