@@ -135,14 +135,10 @@ fn settings_toggle_reduced_motion_and_quality() {
     }
     a.press(Key::Select);
     assert_eq!(a.screen_name(), "settings");
-    a.press(Key::Down);
-    for _ in 0..a.settings_provider_rows() {
-        a.press(Key::Down);
-    }
+    a.go_to_settings_row(tv_app::view_settings::Pref::Quality);
     a.press(Key::Select);
     assert_eq!(a.env.settings.quality, Some(glass_bench_render::Quality::Low));
-    a.press(Key::Down);
-    a.press(Key::Down);
+    a.go_to_settings_row(tv_app::view_settings::Pref::ReducedMotion);
     a.press(Key::Select);
     assert!(a.env.settings.reduced);
 }

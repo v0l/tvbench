@@ -135,6 +135,9 @@ impl App {
         self.set_hide(None);
         self.switch_tab(i);
         self.focus_content();
+        if let Page::Settings(s) = &mut self.screen {
+            s.enter_rows_now();
+        }
     }
 
     pub fn open_details(&mut self, id: &MediaId) {
@@ -942,6 +945,7 @@ impl App {
         if let Page::Settings(s) = &mut self.screen {
             s.goto(pref, &mut self.env);
         }
+        self.focus_content();
         self.settle(1.0);
     }
 
@@ -1952,7 +1956,7 @@ impl App {
 
     pub fn settings_rows(&self) -> usize {
         match &self.screen {
-            Page::Settings(s) => s.grid.row_count(),
+            Page::Settings(s) => s.active_grid().row_count(),
             _ => 0,
         }
     }

@@ -142,32 +142,45 @@ fn up_arrow_from_a_device_node_reaches_the_menu_on_every_screen() {
 
 #[test]
 fn every_settings_row_reaches_the_menu_with_up_and_select_then_escape_keeps_it_reachable() {
-    let rows = {
-        let a = app_on(Destination::Settings);
-        a.settings_rows()
-    };
-    assert!(rows > 10);
-    for row in 0..rows {
-        let mut a = app_on(Destination::Settings);
-        for _ in 0..row {
-            key(&mut a, KeyName::Down);
-        }
-        assert_eq!(a.focused().map(|f| f.0), Some(row), "row {row}");
-        up_to_menu(&mut a);
-        assert!(a.menu_has_focus(), "row {row}");
-        key(&mut a, KeyName::Down);
-        for _ in 0..row {
-            key(&mut a, KeyName::Down);
-        }
-        key(&mut a, KeyName::Enter);
-        for _ in 0..6 {
+    let cats = app_on(Destination::Settings)
+        .settings_view()
+        .map(|s| s.categories().len())
+        .unwrap();
+    assert!(cats >= 8);
+    for cat in 0..cats {
+        let rows = {
+            let mut a = app_on(Destination::Settings);
             key(&mut a, KeyName::Escape);
-            if a.destination() != Destination::Settings {
-                a.open_tab(Destination::Settings.index());
+            for _ in 0..cat {
+                key(&mut a, KeyName::Down);
             }
+            key(&mut a, KeyName::Right);
+            a.settings_rows()
+        };
+        for row in 0..rows {
+            let mut a = app_on(Destination::Settings);
+            key(&mut a, KeyName::Escape);
+            for _ in 0..cat {
+                key(&mut a, KeyName::Down);
+            }
+            key(&mut a, KeyName::Right);
+            for _ in 0..row {
+                key(&mut a, KeyName::Down);
+            }
+            assert_eq!(a.focused().map(|f| f.0), Some(row), "cat {cat} row {row}");
+            up_to_menu(&mut a);
+            assert!(a.menu_has_focus(), "cat {cat} row {row}");
+            key(&mut a, KeyName::Down);
+            key(&mut a, KeyName::Enter);
+            for _ in 0..6 {
+                key(&mut a, KeyName::Escape);
+                if a.destination() != Destination::Settings {
+                    a.open_tab(Destination::Settings.index());
+                }
+            }
+            up_to_menu(&mut a);
+            assert!(a.menu_has_focus(), "cat {cat} row {row} after select");
         }
-        up_to_menu(&mut a);
-        assert!(a.menu_has_focus(), "row {row} after select");
     }
 }
 

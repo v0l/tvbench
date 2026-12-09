@@ -59,6 +59,7 @@ fn the_phone_remote_row_is_on_screen_in_settings_at_every_window_size() {
         app.wait_loaded();
         let scene = scenes().into_iter().find(|s| s.name == "settings").unwrap();
         enter(&mut app, &scene).unwrap();
+        app.go_to_settings_row(tv_app::view_settings::Pref::Remote);
         let (boxes, _) = settled(&mut app, &mut st, w, h);
         let on_screen = |label: &str| {
             boxes

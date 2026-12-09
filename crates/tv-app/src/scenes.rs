@@ -541,14 +541,8 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
             );
             app.open_tab(5);
             app.settle(0.4);
-            let rows = app.settings_provider_rows()
-                + 5
-                + crate::subtitle_prefs::ROWS.len()
-                + crate::audio_control::ROWS.len();
-            for _ in 0..rows + 6 {
-                app.press(tv_core::focus::Key::Down);
-                app.settle(0.05);
-            }
+            app.go_to_settings_row(crate::view_settings::Pref::OsInstall);
+            app.go_to_settings_row(crate::view_settings::Pref::Updates);
         }
         Step::SourcesAdd => {
             app.open_tab(5);
@@ -609,11 +603,9 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
         Step::SettingsSubtitles => {
             app.open_tab(5);
             app.settle(0.4);
-            let rows = app.settings_provider_rows() + 5;
-            for _ in 0..rows + 4 {
-                app.press(tv_core::focus::Key::Down);
-                app.settle(0.05);
-            }
+            app.go_to_settings_row(crate::view_settings::Pref::Subtitle(
+                crate::subtitle_prefs::Row::Size,
+            ));
         }
     }
     app.wait_loaded();

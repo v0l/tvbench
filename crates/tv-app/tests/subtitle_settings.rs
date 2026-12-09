@@ -138,7 +138,11 @@ fn the_settings_screen_changes_the_live_player_and_is_saved() {
     app.open_tab(5);
     app.settle(0.5);
     let providers = app.settings_provider_rows();
-    let first_sub = providers + 7;
+    let _ = providers;
+    app.go_to_settings_row(tv_app::view_settings::Pref::Subtitle(
+        tv_app::subtitle_prefs::Row::Size,
+    ));
+    let first_sub = 0;
     for _ in 0..first_sub {
         app.press(Key::Down);
         app.settle(0.05);

@@ -335,10 +335,6 @@ pub struct SettingsView {
     hits: Hits,
 }
 
-fn is_adjustable(p: Pref) -> bool {
-    matches!(p, Pref::Subtitle(_) | Pref::Audio(_))
-}
-
 impl SettingsView {
     pub fn new(env: &Env) -> SettingsView {
         let provider_ids: Vec<String> = env
@@ -460,7 +456,11 @@ impl SettingsView {
     }
 
     pub fn carry_over(&mut self, old: &SettingsView) {
-        self.memo = old.memo.clone();
+        self.memo = old
+            .memo
+            .iter()
+            .map(|(k, v)| (*k, (v.0, if *k == CategoryId::Sources { 0 } else { v.1 })))
+            .collect();
         let cat = old.category();
         if let Some(i) = self.cats_list.iter().position(|c| *c == cat) {
             self.cat = i;
@@ -472,7 +472,16 @@ impl SettingsView {
         self.anim.sync(&g, true);
     }
 
-    pub fn focus_cell(&mut self, _row: usize, _col: usize) {}
+    pub fn focus_cell(&mut self, row: usize, _col: usize) {
+        if row < self.cats_list.len() {
+            self.cat = row;
+            self.cats.set_focus(row, 0);
+            self.rebuild();
+            self.level = Level::Column;
+            let g = self.cats.clone();
+            self.anim.sync(&g, true);
+        }
+    }
 
     pub fn open(&mut self, reduced: bool) {
         self.appear
@@ -531,6 +540,10 @@ impl SettingsView {
         self.anim.moved_to(self.cats.focus());
         let g = self.cats.clone();
         self.anim.sync(&g, false);
+    }
+
+    pub fn enter_rows_now(&mut self) {
+        self.enter_rows();
     }
 
     fn enter_rows(&mut self) -> Outcome {
@@ -611,14 +624,6 @@ impl SettingsView {
                 } else {
                     Outcome::None
                 }
-            }
-            Some(p) if !is_adjustable(p) && key == Key::Left => {
-                self.leave_rows();
-                Outcome::None
-            }
-            None if self.category() == CategoryId::Sources && key == Key::Left => {
-                self.leave_rows();
-                Outcome::None
             }
             _ => Outcome::None,
         }
@@ -1269,9 +1274,9 @@ impl SettingsView {
         }
     }
 
-    fn paint_rows(&mut self, p: &mut Painter, env: &Env, x: f32, w: f32, visible: Rect) {
+    fn paint_rows(&mut self, st: &mut Stage, p: &mut Painter, env: &Env, x: f32, w: f32, visible: Rect) {
         let oy = CONTENT_TOP - self.scroll;
-        let pill_w = (w * 0.42).clamp(260.0, 380.0);
+        let pill_w = (w * 0.5).clamp(260.0, 480.0);
         for (i, pref) in self.rows.clone().iter().enumerate() {
             let y = oy + i as f32 * ROW_PITCH;
             if y + ROW_H < visible.y || y > visible.bottom() {
@@ -1281,14 +1286,10 @@ impl SettingsView {
             let panel = Rect::new(x, y, w, ROW_H);
             ui::glass(p, panel, 30.0, 0.25);
             let value_x = panel.right() - 30.0 - pill_w;
-            p.text(
-                panel.x + 36.0,
-                y + 24.0,
-                &label,
-                TextStyle::new(32.0, 700, ui::txt(1.0))
-                    .width((value_x - panel.x - 60.0).max(120.0))
-                    .lines(1),
-            );
+            let label_w = (value_x - panel.x - 60.0).max(120.0);
+            let label_style = TextStyle::new(28.0, 700, ui::txt(1.0)).width(label_w).lines(2);
+            let lines = st.r.measure_text(&label, &label_style).height;
+            p.text(panel.x + 36.0, y + (ROW_H - lines) * 0.5, &label, label_style);
             let f = if self.level == Level::Rows {
                 self.anim.amt(i, 0).clamp(0.0, 1.0)
             } else {
@@ -1305,15 +1306,12 @@ impl SettingsView {
             if ring > 0.02 {
                 p.ring(rect.inflate(2.0), 42.0, 4.0, paper(0.95 * ring));
             }
-            p.text(
-                rect.x + 12.0,
-                rect.y + 18.0,
-                &value,
-                TextStyle::new(30.0, 700, ui::txt(0.92).mix(INK, f))
-                    .width(pill_w - 24.0)
-                    .align(TextAlign::Center)
-                    .lines(1),
-            );
+            let value_style = TextStyle::new(26.0, 700, ui::txt(0.92).mix(INK, f))
+                .width(pill_w - 24.0)
+                .align(TextAlign::Center)
+                .lines(2);
+            let vh = st.r.measure_text(&value, &value_style).height;
+            p.text(rect.x + 12.0, rect.y + (rect.h - vh) * 0.5, &value, value_style);
             p.pop_transform();
         }
     }
@@ -1360,7 +1358,7 @@ impl SettingsView {
         if self.category() == CategoryId::Sources {
             self.paint_sources(p, env, pane_x, pane_w, visible);
         } else {
-            self.paint_rows(p, env, pane_x, pane_w, visible);
+            self.paint_rows(st, p, env, pane_x, pane_w, visible);
         }
         p.pop_clip();
 

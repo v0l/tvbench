@@ -213,7 +213,7 @@ impl App {
             _ if self.details.last().is_some() => self.details.last()?.grid.focus(),
             Page::Home(v) => v.grid.focus(),
             Page::Search(v) => v.grid.focus(),
-            Page::Settings(v) => v.grid.focus(),
+            Page::Settings(v) => v.active_grid().focus(),
             Page::Library(v) => v.grid.focus(),
         };
         Some((f.row, f.col))
