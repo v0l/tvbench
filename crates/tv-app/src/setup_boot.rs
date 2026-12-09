@@ -65,6 +65,13 @@ fn late_wired(var: &str) -> Option<Arc<dyn Network>> {
     }))
 }
 
+fn system_network() -> Arc<dyn Network> {
+    #[cfg(feature = "ios")]
+    return Arc::new(FakeNetwork::wired());
+    #[cfg(not(feature = "ios"))]
+    Arc::new(crate::setup_net::NmcliNetwork)
+}
+
 pub fn production_parts() -> (Runner, EditorFactory) {
     let registry = crate::data::base_registry();
     let specs = specs_of(&registry);
@@ -73,9 +80,8 @@ pub fn production_parts() -> (Runner, EditorFactory) {
     let net: Arc<dyn Network> = match setup_net.as_str() {
         "fake-wifi" => Arc::new(FakeNetwork::wireless("hunter2")),
         "fake-wired" => Arc::new(FakeNetwork::wired()),
-        other => late_wired(other).unwrap_or_else(|| Arc::new(crate::setup_net::NmcliNetwork)),
-    };
-    let dir = config_dir();
+        other => late_wired(other).unwrap_or_else(system_network),
+    };    let dir = config_dir();
     (
         runner(net, connectors.clone(), dir.clone()),
         factory(specs, connectors, dir),
