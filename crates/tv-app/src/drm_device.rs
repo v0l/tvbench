@@ -331,7 +331,7 @@ pub mod real {
                 .iter()
                 .copied()
                 .find(|h| {
-                    card.get_connector(*h, false)
+                    card.get_connector(*h, true)
                         .map(|c| c.state() == connector::State::Connected)
                         .unwrap_or(false)
                 })

@@ -218,6 +218,7 @@ mod real {
         let first_frame = FirstFrame::from_env();
         let mut seat = LibseatSeat::open().map_err(|e| fail("seat", e))?;
         let card = card_path()?;
+        eprintln!("direct display card {card}");
         seat.open_device(&card).map_err(|e| fail("open card", e))?;
         let fd = seat
             .device_fd()
