@@ -758,14 +758,22 @@ impl App {
         }
     }
 
-    pub fn back_control_wanted(&self) -> bool {
-        ui::pointer_mode()
-            && !self.playback.is_active()
+    pub fn pushed_view_open(&self) -> bool {
+        !self.playback.is_active()
             && (!self.details.is_empty()
                 || self.panel.is_some()
-                || self.setup.is_some()
+                || self.setup.as_ref().is_some_and(|s| s.setup.can_go_back())
                 || self.sources.is_some()
-                || self.network_view.is_some())
+                || self.network_view.is_some()
+                || matches!(&self.screen, Page::Live(v) if v.panel.is_some()))
+    }
+
+    pub fn back_control_wanted(&self) -> bool {
+        ui::pointer_mode() && self.pushed_view_open()
+    }
+
+    pub fn back_pill_rect(lay: &Layout) -> Rect {
+        Rect::new(lay.left().min(lay.w * 0.05), 4.0, 150.0, 36.0)
     }
 
     pub fn back_control_rect(&self) -> Option<Rect> {
@@ -777,13 +785,13 @@ impl App {
             self.back_hit = None;
             return;
         }
-        let r = Rect::new(lay.left().min(lay.w * 0.05), 28.0, 172.0, 60.0);
-        ui::glass(p, r, 30.0, 0.6);
+        let r = Self::back_pill_rect(lay);
+        ui::glass(p, r, 18.0, 0.6);
         p.text(
-            r.x + 26.0,
-            r.y + 14.0,
+            r.x + 22.0,
+            r.y + 4.0,
             "< Back",
-            TextStyle::new(28.0, 700, ui::txt(0.95)).width(r.w - 40.0),
+            TextStyle::new(24.0, 700, ui::txt(0.95)).width(r.w - 32.0),
         );
         self.back_hit = Some(r);
     }
