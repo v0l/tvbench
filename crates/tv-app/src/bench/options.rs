@@ -12,6 +12,8 @@ pub struct Options {
     pub quality: Option<glass_bench_render::Quality>,
     pub size: Option<(u32, u32)>,
     pub headless: bool,
+    pub passes: bool,
+    pub render_scale: Option<f32>,
 }
 
 fn parse_size(v: &str) -> Option<(u32, u32)> {
@@ -60,6 +62,16 @@ pub fn parse_args(
                 o.scenario_dir = Some(PathBuf::from(value("--bench-scenarios")?))
             }
             "--bench-headless" => o.headless = true,
+            "--bench-passes" => o.passes = true,
+            "--bench-scale" => {
+                let v = value("--bench-scale")?;
+                o.render_scale = Some(
+                    v.parse::<f32>()
+                        .ok()
+                        .filter(|s| (0.25..=1.0).contains(s))
+                        .ok_or_else(|| format!("--bench-scale needs 0.25 to 1, got {v}"))?,
+                );
+            }
             "--bench-hz" => {
                 let v = value("--bench-hz")?;
                 o.refresh_hz = Some(

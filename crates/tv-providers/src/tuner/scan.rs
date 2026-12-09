@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
 use super::book::{Kind, Progress, Service};
+use super::progress::FoundService;
 use super::mpegts::{
     self, Delivery, Nit, Pat, Pmt, Polarisation, Sdt, SectionReader, parse_nit, parse_pat,
     parse_pmt, parse_sdt, service_kind,
@@ -116,15 +117,17 @@ impl Scan {
         }
     }
 
-    pub fn record(&mut self, outcome: Outcome) {
+    pub fn record(&mut self, outcome: Outcome) -> usize {
         let Some(t) = self.current.take() else {
-            return;
+            return 0;
         };
+        let mut added = 0;
         let label = match outcome {
             Outcome::NoLock => "no signal".to_string(),
             Outcome::Found(f) => {
                 let reading = f.reading;
                 let n = self.absorb(&t, *f);
+                added = n;
                 match reading {
                     Some(r) => format!("{n} new services, quality {}%", r.quality),
                     None => format!("{n} new services"),
@@ -132,6 +135,7 @@ impl Scan {
             }
         };
         self.done.push((t.freq_khz, label));
+        added
     }
 
     fn absorb(&mut self, tune: &Tune, f: Found) -> usize {
@@ -310,22 +314,43 @@ impl Default for Collect {
     }
 }
 
+pub trait Watch {
+    fn signal(&mut self, reading: Option<super::Reading>);
+    fn services(&mut self, list: Vec<FoundService>);
+}
+
+struct Quiet;
+
+impl Watch for Quiet {
+    fn signal(&mut self, _: Option<super::Reading>) {}
+    fn services(&mut self, _: Vec<FoundService>) {}
+}
+
+enum Event<'a> {
+    Section(&'a [u8]),
+    Tick(Option<super::Reading>),
+}
+
 fn read_until(
     stream: &mut dyn TsStream,
     wait: Duration,
-    mut on_section: impl FnMut(&[u8]) -> bool,
+    mut on_event: impl FnMut(Event) -> bool,
 ) -> Result<bool, TunerError> {
     let mut reader = SectionReader::new();
     let deadline = Instant::now() + wait;
     while let Some(left) = deadline.checked_duration_since(Instant::now()) {
-        let chunk = match stream.read(left.min(Duration::from_millis(500))) {
+        let read = stream.read(left.min(Duration::from_millis(500)));
+        if on_event(Event::Tick(stream.signal())) {
+            return Ok(true);
+        }
+        let chunk = match read {
             Ok(c) => c,
             Err(TunerError::Timeout) => continue,
             Err(e) => return Err(e),
         };
         for packet in chunk.chunks(mpegts::PACKET) {
             for (_, section) in reader.push(packet) {
-                if on_section(&section) {
+                if on_event(Event::Section(&section)) {
                     return Ok(true);
                 }
             }
@@ -334,34 +359,108 @@ fn read_until(
     Ok(false)
 }
 
+fn is_hd(service_type: u8) -> bool {
+    matches!(
+        service_type,
+        0x11 | 0x19 | 0x1A | 0x1B | 0x1C | 0x1F | 0x20 | 0x21 | 0x22
+    )
+}
+
+fn live_services(
+    tune: &Tune,
+    pat: &Pat,
+    sdt: &Sdt,
+    pmts: &HashMap<u16, Pmt>,
+) -> Vec<FoundService> {
+    let mut out = Vec::new();
+    for svc in &sdt.services {
+        let Some(kind) = Option::<Kind>::from(service_kind(svc.service_type)) else {
+            continue;
+        };
+        let Some((_, pmt_pid)) = pat.programs.iter().find(|(p, _)| *p == svc.service_id) else {
+            continue;
+        };
+        let pmt = pmts.get(&svc.service_id);
+        let mut pids = vec![0u16, 17, 18, *pmt_pid];
+        if let Some(p) = pmt {
+            pids.push(p.pcr_pid);
+            pids.extend(p.streams.iter().map(|s| s.pid));
+        }
+        pids.sort_unstable();
+        pids.dedup();
+        out.push(FoundService {
+            key: service_key(sdt.original_network_id, sdt.ts_id, svc.service_id),
+            name: if svc.name.is_empty() {
+                format!("Service {}", svc.service_id)
+            } else {
+                svc.name.clone()
+            },
+            number: 0,
+            kind,
+            encrypted: svc.scrambled || pmt.is_some_and(|p| p.scrambled),
+            hd: is_hd(svc.service_type),
+            freq_khz: tune.freq_khz,
+            service_id: svc.service_id,
+            pids,
+        });
+    }
+    out
+}
+
 pub fn collect(
     backend: &dyn TunerBackend,
     tune: &Tune,
     timing: &Collect,
+) -> Result<Outcome, TunerError> {
+    collect_watched(backend, tune, timing, &mut Quiet)
+}
+
+pub fn collect_watched(
+    backend: &dyn TunerBackend,
+    tune: &Tune,
+    timing: &Collect,
+    watch: &mut dyn Watch,
 ) -> Result<Outcome, TunerError> {
     let mut first = match backend.open(tune, &[0, 16, 17]) {
         Ok(s) => s,
         Err(TunerError::NoLock) => return Ok(Outcome::NoLock),
         Err(e) => return Err(e),
     };
+    watch.signal(first.signal());
     let mut pat: Option<Pat> = None;
     let mut sdt: Option<Sdt> = None;
     let mut nit: Option<Nit> = None;
-    let heard = read_until(first.as_mut(), timing.lock_wait + timing.table_wait, |s| {
-        match mpegts::table_id(s) {
-            Some(mpegts::TABLE_PAT) if pat.is_none() => pat = parse_pat(s),
-            Some(mpegts::TABLE_SDT_ACTUAL) if sdt.is_none() => sdt = parse_sdt(s),
-            Some(mpegts::TABLE_NIT_ACTUAL) if nit.is_none() => nit = parse_nit(s),
-            _ => {}
+    let mut listed = false;
+    read_until(first.as_mut(), timing.lock_wait + timing.table_wait, |e| {
+        match e {
+            Event::Tick(reading) => {
+                watch.signal(reading);
+                if !listed && let (Some(p), Some(s)) = (&pat, &sdt) {
+                    listed = true;
+                    watch.services(live_services(tune, p, s, &HashMap::new()));
+                }
+                false
+            }
+            Event::Section(s) => {
+                match mpegts::table_id(s) {
+                    Some(mpegts::TABLE_PAT) if pat.is_none() => pat = parse_pat(s),
+                    Some(mpegts::TABLE_SDT_ACTUAL) if sdt.is_none() => sdt = parse_sdt(s),
+                    Some(mpegts::TABLE_NIT_ACTUAL) if nit.is_none() => nit = parse_nit(s),
+                    _ => {}
+                }
+                pat.is_some() && sdt.is_some() && nit.is_some()
+            }
         }
-        pat.is_some() && sdt.is_some() && nit.is_some()
     })?;
-    let _ = heard;
     let reading = first.signal();
+    watch.signal(reading);
     drop(first);
     let Some(pat) = pat else {
         return Ok(Outcome::NoLock);
     };
+    if let Some(s) = &sdt {
+        watch.services(live_services(tune, &pat, s, &HashMap::new()));
+    }
     let mut pmts: HashMap<u16, Pmt> = HashMap::new();
     let pmt_pids: HashMap<u16, u16> = pat.programs.iter().map(|(p, pid)| (*pid, *p)).collect();
     if !pmt_pids.is_empty() {
@@ -370,12 +469,21 @@ pub fn collect(
         pids.sort_unstable();
         pids.dedup();
         let mut second = backend.open(tune, &pids)?;
-        read_until(second.as_mut(), timing.table_wait, |s| {
-            if let Some(p) = parse_pmt(s) {
-                pmts.insert(p.program, p);
+        read_until(second.as_mut(), timing.table_wait, |e| match e {
+            Event::Tick(reading) => {
+                watch.signal(reading);
+                false
             }
-            pmts.len() >= pmt_pids.len()
+            Event::Section(s) => {
+                if let Some(p) = parse_pmt(s) {
+                    pmts.insert(p.program, p);
+                }
+                pmts.len() >= pmt_pids.len()
+            }
         })?;
+        if let Some(s) = &sdt {
+            watch.services(live_services(tune, &pat, s, &pmts));
+        }
     }
     Ok(Outcome::Found(Box::new(Found {
         pat,

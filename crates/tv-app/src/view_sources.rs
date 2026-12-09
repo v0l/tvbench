@@ -251,9 +251,13 @@ impl SourceUi {
         let selected = ed.selected();
         self.sel.set_target(selected as f32);
         let visible = self.visible.max(1);
-        let max_first = selected.saturating_sub(visible - 1);
-        let first = (self.scroll.target as usize).clamp(max_first, selected);
-        self.scroll.set_target(first as f32);
+        let spec = tv_core::scroll::ScrollSpec::new(
+            self.rows(ed).len() as f32,
+            visible as f32,
+            env.layout.anchor,
+        );
+        let first = tv_core::scroll::scroll_target(&spec, selected as f32, 1.0).round();
+        self.scroll.set_target(first);
         if env.settings.reduced {
             let (s, c) = (self.sel.target, self.scroll.target);
             self.sel.snap(s);

@@ -5,6 +5,7 @@ pub mod guide;
 pub mod hdhomerun;
 pub mod mpegts;
 pub mod plan;
+pub mod progress;
 pub mod provider;
 pub mod satip;
 pub mod scan;
