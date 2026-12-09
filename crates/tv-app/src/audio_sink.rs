@@ -131,7 +131,7 @@ mod imp {
 
     fn make_inner(c: &SinkChoice) -> gst::Element {
         let mut names = vec![c.factory.as_str()];
-        if c.factory == "alsasink" {
+        if c.factory == "alsasink" && c.device.is_none() {
             names.push("autoaudiosink");
         }
         names.push("fakesink");
@@ -145,10 +145,19 @@ mod imp {
                 if el.find_property("ts-offset").is_some() {
                     el.set_property("ts-offset", offset_ns(c.delay_ms));
                 }
+                if name != "fakesink" && !opens(&el) {
+                    continue;
+                }
                 return el;
             }
         }
         gst::ElementFactory::make("fakesink").build().unwrap()
+    }
+
+    fn opens(el: &gst::Element) -> bool {
+        let ok = el.set_state(gst::State::Ready).is_ok();
+        let _ = el.set_state(gst::State::Null);
+        ok
     }
 
     impl ObjectImpl for TvSink {
@@ -220,6 +229,19 @@ mod tests {
         });
         assert_eq!(live_delay_ms(), Some(50));
         assert_eq!(live_device(), None);
+    }
+
+    #[test]
+    fn an_output_that_cannot_open_falls_back_to_a_fake_sink() {
+        assert!(install(SinkChoice {
+            factory: "alsasink".into(),
+            device: Some("hw:CARD=nosuchcard,DEV=0".into()),
+            delay_ms: 0,
+        }));
+        let el = gst::ElementFactory::make(FACTORY).build().unwrap();
+        let bin = el.downcast::<gst::Bin>().unwrap();
+        let inner = bin.iterate_elements().into_iter().flatten().next().unwrap();
+        assert_eq!(inner.factory().unwrap().name(), "fakesink");
     }
 
     #[test]

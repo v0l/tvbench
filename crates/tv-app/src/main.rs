@@ -1,6 +1,13 @@
 mod window;
 
 fn main() -> anyhow::Result<()> {
+    #[cfg(target_os = "linux")]
+    if let Ok(filter) = std::env::var("TVBENCH_TRACE") {
+        tracing_subscriber::fmt()
+            .with_env_filter(filter)
+            .with_writer(std::io::stderr)
+            .init();
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let options = tv_app::bench::options::parse_args(&args, &|k| std::env::var(k).ok())
         .map_err(anyhow::Error::msg)?;
