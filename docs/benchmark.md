@@ -32,6 +32,10 @@ The window run (the one on the box) attaches the real player and uses the audio 
 
 A play step that ends with no decoded frame stops the run with `player_stalled` in the json meta (step, seconds waited, decoder, frames decoded, decode queue depth), writes the files and exits non zero. A second timer thread covers a run that never reaches a frame boundary: when the scenario length plus 30 s has passed it writes the same marker and exits with code 2. An ssh call therefore always returns.
 
+When the player reports a failure (a pipeline error, a failed start) during a play step, the run stops at once with `player_error` in the json meta holding the player's own text, and exits non zero. `TVBENCH_TRACE=<filter>` turns on the player's log lines on stderr, for example `TVBENCH_TRACE=info`.
+
+The `conformance` scenario plays one item for `--bench-secs` and nothing else. `tvbench-bench conformance DIR...` judges the runs and prints one row per cut, see [playback-fixtures.md](playback-fixtures.md).
+
 ## Pull and read the results
 
 ```bash

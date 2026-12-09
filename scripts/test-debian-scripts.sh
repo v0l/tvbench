@@ -28,7 +28,7 @@ refuses_non_root() {
 rejects_wrong_arch_binaries() {
     local d
     d=$(mktemp -d)
-    for b in tvbench tvbench-cec tvbench-bench; do
+    for b in tvbench tvbench-cec tvbench-bench tvbench-apt-helper; do
         cp /bin/true "$d/$b"
     done
     [ "$(uname -m)" = aarch64 ] && return 0
@@ -51,6 +51,8 @@ deb_contents_and_scripts() {
     local list
     list=$(dpkg-deb --contents "$deb")
     for f in usr/bin/tvbench usr/bin/tvbench-cec usr/bin/tvbench-bench usr/libexec/tvbench-start \
+        usr/libexec/tvbench-apt-helper usr/lib/systemd/system/tvbench-apt-helper.path \
+        usr/lib/systemd/system/tvbench-apt-helper.service etc/apt/apt.conf.d/51tvbench-keep-debs \
         usr/lib/systemd/system/tvbench.service usr/lib/udev/rules.d/71-tvbench-seat.rules \
         usr/share/tvbench/bench/player.toml usr/lib/tmpfiles.d/tvbench.conf; do
         grep -q "\./$f\$" <<< "$list" || return 1
@@ -59,6 +61,12 @@ deb_contents_and_scripts() {
     if grep -rhE '(^|[^a-z])/data($|/)|/boot/[a-z]' "$d/root/usr/lib/systemd/system" "$d/root/usr/libexec" | grep -qv '/boot/firmware'; then return 1; fi
     grep -q 'EnvironmentFile=-/boot/firmware/tvbench.env' "$d/root/usr/lib/systemd/system/tvbench.service" || return 1
     grep -q 'HOME=/var/lib/tvbench' "$d/root/usr/lib/systemd/system/tvbench.service" || return 1
+    dpkg-deb --extract "$os" "$d/osroot"
+    grep -q '^Before=ssh.service' "$d/osroot/usr/lib/systemd/system/tvbench-first-boot.service" || return 1
+    grep -q 'ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key' "$d/osroot/usr/lib/systemd/system/tvbench-first-boot.service" || return 1
+    ! grep -q 'ConditionFirstBoot' "$d/osroot/usr/lib/systemd/system/tvbench-first-boot.service" || return 1
+    ! grep -E '^SupplementaryGroups=' "$d/root/usr/lib/systemd/system/tvbench.service" | grep -qw seat || return 1
+    ! grep -qw seat "$d/root/usr/lib/systemd/system/tvbench.service" || return 1
     dpkg-deb --control "$deb" "$d/ctl"
     local stubs=$d/stubs calls=$d/calls
     mkdir -p "$stubs"
@@ -108,7 +116,7 @@ if [ -n "${TVBENCH_BIN_DIR:-}" ]; then
 fi
 check "repository builder refuses a key inside the repo" repo_refuses_key_inside_repo
 
-for s in build-debian-image.sh build-deb.sh build-repo.sh check-debian-image.sh test-debian-scripts.sh; do
+for s in build-debian-image.sh build-deb.sh build-repo.sh check-debian-image.sh check-debian-boot.sh qemu-boot-debian.sh test-debian-scripts.sh; do
     check "bash -n $s" bash -n "$repo/scripts/$s"
     check "shellcheck $s" shellcheck -S warning "$repo/scripts/$s"
 done

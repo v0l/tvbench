@@ -1,11 +1,11 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use tv_app::bench::{html, model, report};
+use tv_app::bench::{conformance, html, model, report};
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: tvbench-bench report FILE [FILE2]\n       tvbench-bench html FILE [OUT.html]"
+        "usage: tvbench-bench report FILE [FILE2]\n       tvbench-bench html FILE [OUT.html]\n       tvbench-bench conformance DIR_OR_FILE..."
     );
     ExitCode::from(2)
 }
@@ -48,6 +48,27 @@ fn main() -> ExitCode {
                     eprintln!("{e}");
                     ExitCode::FAILURE
                 }
+            }
+        }
+        Some("conformance") if args.len() >= 2 => {
+            let dirs: Vec<PathBuf> = args[1..].iter().map(PathBuf::from).collect();
+            let results = conformance::run_dirs(&dirs);
+            let mut rows = Vec::new();
+            let mut broken = false;
+            for r in results {
+                match r {
+                    Ok(row) => rows.push(row),
+                    Err(e) => {
+                        eprintln!("{e}");
+                        broken = true;
+                    }
+                }
+            }
+            print!("{}", conformance::table(&rows));
+            if broken || rows.iter().any(|r| !r.passed()) {
+                ExitCode::FAILURE
+            } else {
+                ExitCode::SUCCESS
             }
         }
         _ => usage(),

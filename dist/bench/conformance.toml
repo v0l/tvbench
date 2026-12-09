@@ -1,0 +1,7 @@
+name = "conformance"
+needs_item = true
+
+[[step]]
+do = "play"
+label = "play"
+secs = 20.0

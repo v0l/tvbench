@@ -14,7 +14,7 @@ count=$(git -C "$repo" rev-list --count HEAD 2> /dev/null || echo 0)
 version=${TVBENCH_VERSION:-$base+git$count}
 maintainer=${TVBENCH_MAINTAINER:-tvbench <tvbench@example.com>}
 
-units="tvbench tvbench-cec tvbench-display-check tvbench-hdmi-link tvbench-wifi tvbench-boot-record tvbench-boot-frame tvbench-timeline tvbench-launcher-failed"
+units="tvbench tvbench-cec tvbench-net tvbench-display-check tvbench-hdmi-link tvbench-wifi tvbench-boot-record tvbench-boot-frame tvbench-timeline tvbench-launcher-failed"
 helpers="tvbench-start tvbench-core tvbench-display-check tvbench-hdmi-link tvbench-launcher-crash tvbench-wifi tvbench-boot-record tvbench-boot-diag tvbench-timeline"
 
 depends_app="libc6, libgcc-s1, libglib2.0-0t64, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, cage, seatd, libseat1, libvulkan1, mesa-vulkan-drivers, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-libav, gstreamer1.0-alsa, v4l-utils, network-manager, libdrm2, libudev1, xkb-data, adduser"
@@ -31,12 +31,13 @@ map_paths() {
         -e '/^Requires=data\.mount$/d' \
         -e 's#([= ])data\.mount( |$)#\1#g' \
         -e 's#([= ])boot\.mount( |$)#\1#g' \
+        -e 's#^(SupplementaryGroups=.*) seat( |$)#\1\2#' \
         -e 's#[ ]+$##'
 }
 
 build_binaries() {
     if [ -n "$bin_dir" ]; then
-        for b in tvbench tvbench-cec tvbench-bench; do
+        for b in tvbench tvbench-cec tvbench-bench tvbench-net tvbench-apt-helper; do
             [ -x "$bin_dir/$b" ] || die "$bin_dir/$b is missing or not executable"
         done
         return
@@ -44,7 +45,8 @@ build_binaries() {
     case "$(uname -m)" in aarch64 | arm64) ;; *) die "build on an arm64 host or set TVBENCH_BIN_DIR to a directory of arm64 binaries" ;; esac
     target=${CARGO_TARGET_DIR:-/mnt/data/cargo-target/tvbench-deb}
     (cd "$repo" && CARGO_TARGET_DIR=$target cargo build --release --locked \
-        -p tv-app --features direct-drm --bin tvbench --bin tvbench-cec --bin tvbench-bench)
+        -p tv-app --features direct-drm --bin tvbench --bin tvbench-cec --bin tvbench-bench --bin tvbench-net)
+    (cd "$repo" && CARGO_TARGET_DIR=$target cargo build --release --locked -p tvbench-apt-helper)
     bin_dir=$target/release
 }
 
@@ -55,10 +57,15 @@ stage_tvbench() {
         "$root/usr/lib/sysctl.d" "$root/usr/lib/tmpfiles.d" \
         "$root/usr/lib/systemd/journald.conf.d" "$root/usr/share/tvbench/bench" \
         "$root/usr/share/doc/tvbench" "$root/etc/NetworkManager/conf.d"
-    for b in tvbench tvbench-cec tvbench-bench; do
+    for b in tvbench tvbench-cec tvbench-bench tvbench-net tvbench-apt-helper; do
         file -L "$bin_dir/$b" | grep -q 'ARM aarch64' || die "$bin_dir/$b is not an aarch64 binary"
-        install -m 0755 -s --strip-program="${TVBENCH_STRIP:-strip}" "$bin_dir/$b" "$root/usr/bin/$b"
+        dest=usr/bin
+        [ "$b" = tvbench-apt-helper ] && dest=usr/libexec
+        install -m 0755 -s --strip-program="${TVBENCH_STRIP:-strip}" "$bin_dir/$b" "$root/$dest/$b"
     done
+    install -d -m 0755 "$root/etc/apt/apt.conf.d"
+    install -m 0644 "$repo/dist/apt/tvbench-apt-helper.service" "$repo/dist/apt/tvbench-apt-helper.path" "$root/usr/lib/systemd/system/"
+    install -m 0644 "$repo/dist/apt/51tvbench-keep-debs" "$root/etc/apt/apt.conf.d/"
     for h in $helpers; do
         map_paths < "$overlay/usr/libexec/$h" > "$root/usr/libexec/$h"
         chmod 0755 "$root/usr/libexec/$h"
@@ -85,6 +92,8 @@ d /var/lib/tvbench/config 0700 tvbench tvbench -
 d /var/lib/tvbench/cache 0755 tvbench tvbench -
 d /var/lib/tvbench/diag 0755 tvbench tvbench -
 d /var/lib/tvbench/diag/cores 0755 tvbench tvbench -
+d /var/lib/tvbench/apt-request 0750 tvbench tvbench -
+d /var/lib/tvbench-updates 0755 root root -
 EOF
     chmod 0644 "$root/usr/lib/tmpfiles.d/tvbench.conf"
 
@@ -109,7 +118,7 @@ if [ "$1" = configure ]; then
         adduser --system --group --home /var/lib/tvbench --no-create-home \
             --shell /usr/sbin/nologin --gecos "tvbench launcher" tvbench
     fi
-    for g in video audio render input seat; do
+    for g in video audio render input; do
         if getent group "$g" > /dev/null; then
             adduser --quiet tvbench "$g" || true
         fi
@@ -117,6 +126,8 @@ if [ "$1" = configure ]; then
     install -d -m 0755 -o tvbench -g tvbench /var/lib/tvbench
     install -d -m 0700 -o tvbench -g tvbench /var/lib/tvbench/config
     install -d -m 0755 -o tvbench -g tvbench /var/lib/tvbench/cache /var/lib/tvbench/diag /var/lib/tvbench/diag/cores
+    install -d -m 0750 -o tvbench -g tvbench /var/lib/tvbench/apt-request
+    install -d -m 0755 -o root -g root /var/lib/tvbench-updates
     if [ -d /run/systemd/system ]; then
         systemctl daemon-reload || true
         udevadm control --reload || true
@@ -129,6 +140,7 @@ EOF
 set -e
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
     systemctl stop tvbench.service || true
+    systemctl stop tvbench-apt-helper.path || true
 fi
 exit 0
 EOF
@@ -136,7 +148,7 @@ EOF
 #!/bin/sh
 set -e
 if [ "$1" = purge ]; then
-    rm -rf /var/lib/tvbench
+    rm -rf /var/lib/tvbench /var/lib/tvbench-updates
     if getent passwd tvbench > /dev/null; then
         deluser --quiet --system tvbench || true
     fi
@@ -160,6 +172,8 @@ tvbench ($version) stable; urgency=low
  -- tvbench <tvbench@example.com>  $(date -R)
 EOF
     install -m 0644 "$repo/LICENSE" "$root/usr/share/doc/tvbench-os/copyright"
+    install -d -m 0755 "$root/usr/lib/systemd/system"
+    install -m 0644 "$repo/scripts/units/tvbench-first-boot.service" "$root/usr/lib/systemd/system/tvbench-first-boot.service"
     cat > "$root/DEBIAN/control" <<EOF
 Package: tvbench-os
 Version: $version
@@ -175,9 +189,10 @@ EOF
 #!/bin/sh
 set -e
 if [ "$1" = configure ]; then
-    for u in tvbench tvbench-cec tvbench-hdmi-link tvbench-wifi tvbench-boot-record tvbench-boot-frame tvbench-timeline tvbench-display-check; do
+    for u in tvbench-first-boot tvbench tvbench-cec tvbench-net tvbench-hdmi-link tvbench-wifi tvbench-boot-record tvbench-boot-frame tvbench-timeline tvbench-display-check; do
         deb-systemd-helper enable "$u.service" > /dev/null || true
     done
+    deb-systemd-helper enable tvbench-apt-helper.path > /dev/null || true
     if [ -d /run/systemd/system ]; then
         systemctl daemon-reload || true
     fi

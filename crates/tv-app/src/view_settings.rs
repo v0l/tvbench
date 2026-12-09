@@ -50,6 +50,12 @@ pub enum Pref {
     KeyHints,
     Remote,
     Updates,
+    Network,
+    OsCheck,
+    OsInstall,
+    OsRestart,
+    OsSecurity,
+    OsResult,
     System,
     Benchmark,
     CecWake,
@@ -256,6 +262,16 @@ impl SettingsView {
         pref_rows.push(Pref::CecWake);
         pref_rows.push(Pref::CecActive);
         pref_rows.push(Pref::Updates);
+        pref_rows.push(Pref::Network);
+        if env.os_updates.available() {
+            pref_rows.push(Pref::OsCheck);
+            pref_rows.push(Pref::OsInstall);
+            if env.os_updates.reboot_required() {
+                pref_rows.push(Pref::OsRestart);
+            }
+            pref_rows.push(Pref::OsSecurity);
+            pref_rows.push(Pref::OsResult);
+        }
         pref_rows.push(Pref::System);
         pref_rows.push(Pref::Benchmark);
         pref_rows.push(Pref::HdrOutput);
@@ -294,6 +310,10 @@ impl SettingsView {
             t: 0.0,
             hits: Hits::default(),
         }
+    }
+
+    pub fn shows_restart(&self) -> bool {
+        self.pref_rows.contains(&Pref::OsRestart)
     }
 
     pub fn row_of(&self, pref: Pref) -> Option<usize> {
@@ -427,11 +447,50 @@ impl SettingsView {
                 self.hdmi = crate::hdmi_link::HdmiLink::load();
                 return Outcome::Toast("Display link refreshed".into());
             }
+            Pref::Network => return Outcome::OpenNetwork,
             Pref::Updates => {
                 if env.updates.start() {
                     return Outcome::Toast("Checking for updates".into());
                 }
                 return Outcome::Toast("No update address is set".into());
+            }
+            Pref::OsCheck => {
+                env.os_updates.cancel_confirm();
+                return match env.os_updates.check() {
+                    Ok(()) => Outcome::Toast("Checking for updates".into()),
+                    Err(e) => Outcome::Toast(e),
+                };
+            }
+            Pref::OsInstall => {
+                return match env.os_updates.press_install() {
+                    Ok(crate::os_updates::InstallStep::NothingToInstall) => {
+                        Outcome::Toast("Nothing to install, check for updates first".into())
+                    }
+                    Ok(crate::os_updates::InstallStep::Confirm) => {
+                        Outcome::Toast("Press OK again to install the listed updates".into())
+                    }
+                    Ok(crate::os_updates::InstallStep::Started) => {
+                        Outcome::Toast("Installing updates".into())
+                    }
+                    Err(e) => Outcome::Toast(e),
+                };
+            }
+            Pref::OsRestart => {
+                return match env.os_updates.restart() {
+                    Ok(()) => Outcome::Toast("Restarting".into()),
+                    Err(e) => Outcome::Toast(e),
+                };
+            }
+            Pref::OsSecurity => {
+                return match env.os_updates.toggle_security() {
+                    Ok(true) => Outcome::Toast("Turning on automatic security updates".into()),
+                    Ok(false) => Outcome::Toast("Turning off automatic security updates".into()),
+                    Err(e) => Outcome::Toast(e),
+                };
+            }
+            Pref::OsResult => {
+                env.os_updates.refresh();
+                return Outcome::Toast("Update result refreshed".into());
             }
             Pref::System => {
                 self.system = crate::diag::SystemInfo::load();
@@ -755,6 +814,7 @@ impl SettingsView {
             ui::glass(p, panel, 30.0, 0.25);
             let remote_hint;
             let update_hint;
+            let network_hint;
             let system_hint;
             let cec_hint;
             let display_hint;
@@ -762,6 +822,7 @@ impl SettingsView {
             let bench_value;
             let bench_hint;
             let audio_hint;
+            let os_hint;
             let (label, value, hint) = match pref {
                 Pref::Benchmark => {
                     let (v, h) = match &self.bench {
@@ -802,9 +863,53 @@ impl SettingsView {
                     display_value = link.map(|l| l.value_label()).unwrap_or_default();
                     ("Display link", display_value.clone(), display_hint.as_str())
                 }
+                Pref::Network => {
+                    network_hint = tv_core::netstatus::summary(&env.network_state, None);
+                    ("Network", "Open".to_string(), network_hint.as_str())
+                }
                 Pref::Updates => {
                     update_hint = env.updates.hint();
                     ("Updates", env.updates.value_label(), update_hint.as_str())
+                }
+                Pref::OsCheck => {
+                    os_hint = env.os_updates.check_hint();
+                    (
+                        "Check for updates",
+                        env.os_updates.check_value(),
+                        os_hint.as_str(),
+                    )
+                }
+                Pref::OsInstall => {
+                    os_hint = env.os_updates.install_hint();
+                    (
+                        "Install updates",
+                        env.os_updates.install_value(),
+                        os_hint.as_str(),
+                    )
+                }
+                Pref::OsRestart => {
+                    os_hint = env.os_updates.restart_hint();
+                    (
+                        "Restart to finish",
+                        env.os_updates.restart_value(),
+                        os_hint.as_str(),
+                    )
+                }
+                Pref::OsSecurity => {
+                    os_hint = env.os_updates.security_hint();
+                    (
+                        "Install security updates automatically",
+                        env.os_updates.security_value(),
+                        os_hint.as_str(),
+                    )
+                }
+                Pref::OsResult => {
+                    os_hint = env.os_updates.result_hint();
+                    (
+                        "Last update result",
+                        env.os_updates.result_value(),
+                        os_hint.as_str(),
+                    )
                 }
                 Pref::Quality => (
                     "Quality",

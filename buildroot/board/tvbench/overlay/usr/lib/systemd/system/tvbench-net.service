@@ -1,0 +1,21 @@
+[Unit]
+Description=Network changes asked for by the launcher
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/tvbench-net
+Environment=TVBENCH_NET_DIR=/run/tvbench
+Environment=TVBENCH_NET_STATE=/run/tvbench-net-pending
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

@@ -195,6 +195,10 @@ impl NetworkMonitor {
         NetworkMonitor::new(Box::new(SharedProbe::new(NetworkState::up())))
     }
 
+    pub fn state(&self) -> NetworkState {
+        self.state.clone().unwrap_or_else(NetworkState::up)
+    }
+
     pub fn status(&self) -> NetworkStatus {
         self.state
             .as_ref()

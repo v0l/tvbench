@@ -67,6 +67,8 @@ pub struct Meta {
     pub notes: Vec<String>,
     #[serde(default)]
     pub player_stalled: Option<PlayerStall>,
+    #[serde(default)]
+    pub player_error: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

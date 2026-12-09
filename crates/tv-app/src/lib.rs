@@ -33,6 +33,7 @@ pub mod info_panel;
 pub mod jobs;
 pub mod launch_app;
 pub mod nav;
+pub mod os_updates;
 pub mod layout;
 #[cfg(target_os = "linux")]
 pub mod libseat;
@@ -68,3 +69,4 @@ pub mod view_search;
 pub mod view_settings;
 pub mod view_setup;
 pub mod view_sources;
+pub mod view_network;
