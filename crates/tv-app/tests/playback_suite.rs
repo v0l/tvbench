@@ -1,0 +1,132 @@
+#![cfg(target_os = "linux")]
+
+use std::path::PathBuf;
+
+use tv_app::app::App;
+use tv_app::bench::conformance;
+use tv_app::bench::options::Options;
+use tv_app::bench::run::run_headless;
+use tv_app::bench::sysinfo::Roots;
+use tv_app::stage::Stage;
+
+fn fixtures() -> Option<PathBuf> {
+    let dir = std::env::var("TVBENCH_FIXTURES")
+        .unwrap_or_else(|_| "/mnt/data/tmp/tvbench-fixtures".into());
+    let cuts = PathBuf::from(dir).join("cuts");
+    cuts.is_dir().then_some(cuts)
+}
+
+fn roots(dir: &std::path::Path) -> Roots {
+    Roots {
+        proc: dir.join("proc"),
+        sys: dir.join("sys"),
+        hdmi_state: dir.join("hdmi-state"),
+    }
+}
+
+fn play_cut(name: &str, secs: f32) {
+    let Some(cuts) = fixtures() else {
+        eprintln!("no fixtures, skipping {name}");
+        return;
+    };
+    let cut = cuts.join(name);
+    if !cut.is_file() {
+        eprintln!("{name} is not in the fixtures, skipping");
+        return;
+    }
+    tv_app::audio_sink::use_fake();
+    let out = tempfile::tempdir().unwrap();
+    let opts = Options {
+        scenario: "conformance".into(),
+        item: Some(cut.display().to_string()),
+        play_secs: Some(secs),
+        refresh_hz: Some(60.0),
+        ..Options::default()
+    };
+    let mut stage = Stage::new().unwrap();
+    let mut app = App::stress();
+    app.wait_loaded();
+    let result = run_headless(
+        &opts,
+        app,
+        &mut stage,
+        (640, 360),
+        out.path(),
+        roots(out.path()),
+    );
+    let json = tv_app::bench::record::last_run(out.path())
+        .unwrap_or_else(|| panic!("{name}: no result file, run said {:?}", result.err()));
+    let row = conformance::judge_file(&json).unwrap();
+    eprintln!("{}", conformance::table(std::slice::from_ref(&row)));
+    assert!(row.passed(), "{name}: {}", row.verdict());
+}
+
+#[test]
+fn h264_1080p_aac_in_mp4_plays_at_its_source_rate() {
+    play_cut("bbb_h264_1080p_aac.mp4", 6.0);
+}
+
+#[test]
+fn h264_1080p_ac3_in_mkv_plays_at_its_source_rate() {
+    play_cut("bbb_h264_1080p_ac3.mkv", 6.0);
+}
+
+#[test]
+fn hevc_8bit_1080p_aac_in_mp4_plays_at_its_source_rate() {
+    play_cut("bbb_hevc8_1080p_aac.mp4", 6.0);
+}
+
+#[test]
+fn h264_4k_aac_in_mp4_plays() {
+    play_cut("tos_h264_4k_aac.mp4", 6.0);
+}
+
+#[test]
+fn hevc_8bit_4k_ac3_in_mkv_plays() {
+    play_cut("tos_hevc8_4k_ac3.mkv", 6.0);
+}
+
+#[test]
+fn hevc_10bit_4k_aac_in_mkv_plays() {
+    play_cut("tos_hevc10_4k_aac.mkv", 6.0);
+}
+
+#[test]
+fn an_hls_rendition_plays() {
+    let Some(cuts) = fixtures() else {
+        eprintln!("no fixtures, skipping hls");
+        return;
+    };
+    let playlist = cuts.join("bbb_hls").join("index.m3u8");
+    if !playlist.is_file() {
+        eprintln!("no hls cut, skipping");
+        return;
+    }
+    tv_app::audio_sink::use_fake();
+    let gpu = {
+        let stage = Stage::new().unwrap();
+        stage.r.gpu.clone()
+    };
+    let mut p = tv_app::lumina_player::LuminaPlayer::new(gpu, glass_bench_render::SCENE_FORMAT);
+    use tv_app::player::{Player, PlayerEvent};
+    p.start(&format!("file://{}", playlist.display()), 0)
+        .unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(40);
+    let mut position = 0.0f64;
+    let mut failed = None;
+    while std::time::Instant::now() < deadline && position < 2.0 && failed.is_none() {
+        for e in p.poll() {
+            match e {
+                PlayerEvent::Position(t) => position = position.max(t),
+                PlayerEvent::Failed(m) => failed = Some(m),
+                _ => {}
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+    assert!(failed.is_none(), "{failed:?}");
+    assert!(position >= 2.0, "position stayed at {position}");
+    assert!(p.has_frame());
+    assert!(p.counters().frames_decoded > 0);
+    p.stop();
+}
