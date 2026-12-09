@@ -49,6 +49,7 @@ pub struct Scan {
     listed: HashSet<(u16, u16)>,
     tried: HashSet<(u32, Option<Polarisation>)>,
     resumed: HashSet<u32>,
+    cut: usize,
 }
 
 impl Scan {
@@ -67,6 +68,7 @@ impl Scan {
             listed: HashSet::new(),
             tried: HashSet::new(),
             resumed: HashSet::new(),
+            cut: 0,
         };
         for t in transponders {
             s.enqueue(t);
@@ -247,12 +249,29 @@ impl Scan {
         self.progress()
     }
 
+    pub fn truncated(mut self, cut: usize) -> Scan {
+        self.cut = cut;
+        self
+    }
+
+    pub fn never_tuned(&self) -> usize {
+        self.queue.len() + self.cut
+    }
+
+    pub fn tuned(&self) -> usize {
+        self.done.len()
+    }
+
+    pub fn planned(&self) -> usize {
+        self.done.len() + self.never_tuned()
+    }
+
     pub fn progress(&self) -> Progress {
         Progress {
             plan: self.plan.clone(),
             done: self.done.clone(),
             queued: self.queue.iter().cloned().collect(),
-            complete: self.phase == Phase::Done,
+            complete: self.phase == Phase::Done && self.cut == 0,
         }
     }
 

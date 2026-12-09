@@ -115,6 +115,20 @@ pub fn run_scan_with(
     timing: &Collect,
     fresh: bool,
 ) -> Result<String, TunerError> {
+    let total = table.len();
+    run_scan_limited(id, backend, plan_key, table, total, timing, fresh)
+}
+
+pub fn run_scan_limited(
+    id: &str,
+    backend: &dyn TunerBackend,
+    plan_key: &str,
+    table: Vec<super::Tune>,
+    plan_total: usize,
+    timing: &Collect,
+    fresh: bool,
+) -> Result<String, TunerError> {
+    let cut = plan_total.saturating_sub(table.len());
     let path = path_for(id);
     let mut book = ChannelBook::load(&path);
     let mut scan = if fresh {
@@ -122,7 +136,7 @@ pub fn run_scan_with(
     } else {
         Scan::resume(plan_key, &book.progress, book.services.clone())
     }
-    .unwrap_or_else(|| Scan::new(plan_key, table));
+    .unwrap_or_else(|| Scan::new(plan_key, table).truncated(cut));
     let ctl = control();
     ctl.cancel.store(false, Ordering::SeqCst);
     ctl.running.store(true, Ordering::SeqCst);
@@ -153,6 +167,12 @@ pub fn run_scan_with(
     let n = book.services.len();
     Ok(if cancelled {
         format!("Stopped with {n} channels so far. Scan again to carry on")
+    } else if scan.never_tuned() > 0 {
+        format!(
+            "{n} channels found, {playable} can be watched. {} of {} transponders tuned",
+            scan.tuned(),
+            scan.planned()
+        )
     } else {
         format!("{n} channels found, {playable} can be watched")
     })

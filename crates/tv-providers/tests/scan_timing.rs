@@ -506,6 +506,28 @@ fn late_pmts_give_a_service_list_from_the_pat_and_sdt_alone() {
 }
 
 #[test]
+fn a_scan_cut_short_of_its_plan_is_never_complete_and_says_how_many_were_tuned() {
+    use tv_providers::tuner::book::{self, ChannelBook};
+    use tv_providers::tuner::connector::run_scan_limited;
+    let dir = std::env::temp_dir().join(format!("tvb-cut-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    book::set_dir(Some(dir));
+    let (_, plan) = fixture();
+    let cut: Vec<Tune> = plan.iter().take(10).cloned().collect();
+    let all: Vec<u32> = cut.iter().map(|t| t.freq_khz).collect();
+    let b = Backend(world(&all, &[]));
+    let msg = run_scan_limited("cut", &b, "p", cut, 40, &timing(), true).unwrap();
+    assert!(msg.contains("10 of 40 transponders tuned"), "{msg}");
+    let saved = ChannelBook::load(&book::path_for("cut"));
+    assert!(!saved.progress.complete);
+    let whole: Vec<Tune> = plan.iter().take(10).cloned().collect();
+    let b = Backend(world(&all, &[]));
+    let msg = run_scan_limited("whole", &b, "p", whole, 10, &timing(), true).unwrap();
+    assert!(!msg.contains("transponders tuned"), "{msg}");
+    assert!(ChannelBook::load(&book::path_for("whole")).progress.complete);
+}
+
+#[test]
 fn an_sdt_in_several_sections_gives_every_service_not_the_first_section_heard() {
     let (fw, plan) = fixture();
     let reference = drive(&fw, plan.clone(), false);
