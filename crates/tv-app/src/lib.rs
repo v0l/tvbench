@@ -9,6 +9,7 @@ pub mod settings_registry;
 pub mod audio_sink;
 pub mod bench;
 pub mod cec_link;
+pub mod cli;
 pub mod clipboard;
 #[cfg(target_os = "linux")]
 pub mod colour_probe;

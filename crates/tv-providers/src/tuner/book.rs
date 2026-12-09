@@ -214,11 +214,20 @@ fn event_rows(cache: &GuideCache) -> Vec<tv_store::EventRow> {
         .collect()
 }
 
+fn nothing_stored(dir: &Path, id: &str) -> bool {
+    !dir.join(tv_store::library::FILE).exists()
+        && !dir.join(format!("tuner-{id}.json")).exists()
+        && !dir.join(format!("tuner-{id}-guide.json")).exists()
+}
+
 impl ChannelBook {
     pub fn load(path: &Path) -> ChannelBook {
         let Some((dir, id, false)) = split(path) else {
             return ChannelBook::default();
         };
+        if nothing_stored(&dir, &id) {
+            return ChannelBook::default();
+        }
         adopt_old_files(&dir, &id);
         let Ok(library) = tv_core::store::library_store(&dir) else {
             return ChannelBook::default();
@@ -276,6 +285,9 @@ impl GuideCache {
         let Some((dir, id, true)) = split(path) else {
             return GuideCache::default();
         };
+        if nothing_stored(&dir, &id) {
+            return GuideCache::default();
+        }
         adopt_old_files(&dir, &id);
         let Ok(library) = tv_core::store::library_store(&dir) else {
             return GuideCache::default();

@@ -9,6 +9,24 @@ fn main() -> anyhow::Result<()> {
             .init();
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if tv_app::cli::is_command(&args) {
+        let dir = tv_app::config::config_dir();
+        let mut stdin = || {
+            let mut s = String::new();
+            let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut s);
+            s
+        };
+        return match tv_app::cli::run(&args, &dir, &mut stdin) {
+            Ok(out) => {
+                print!("{out}");
+                Ok(())
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(2);
+            }
+        };
+    }
     let options = tv_app::bench::options::parse_args(&args, &|k| std::env::var(k).ok())
         .map_err(anyhow::Error::msg)?;
     if options.as_ref().is_some_and(|o| o.passes) {

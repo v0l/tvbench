@@ -34,6 +34,7 @@ fn app_with(net: Arc<dyn Network>, jelly: FakeBackend, dir: &std::path::Path) ->
     let runner = setup_boot::runner(net, conns.clone(), dir.to_path_buf());
     let factory = setup_boot::factory(fake_specs(), conns, dir.to_path_buf());
     let mut app = App::new();
+    tv_app::config::override_config_dir_on_this_thread(Some(dir.to_path_buf()));
     app.begin_setup(runner, factory);
     app
 }

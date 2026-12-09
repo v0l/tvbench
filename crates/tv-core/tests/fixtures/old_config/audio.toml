@@ -1,0 +1,6 @@
+output = "USB:0"
+channels = "auto"
+volume = 80
+mute = false
+delay_ms = 0
+passthrough = false

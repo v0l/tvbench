@@ -32,7 +32,7 @@ impl ImportReport {
 
 static CONFIGS: Mutex<Option<HashMap<PathBuf, ConfigStore>>> = Mutex::new(None);
 static LIBRARIES: Mutex<Option<HashMap<PathBuf, LibraryStore>>> = Mutex::new(None);
-static REPORTS: Mutex<Vec<ImportReport>> = Mutex::new(Vec::new());
+static REPORTS: Mutex<Vec<(PathBuf, ImportReport)>> = Mutex::new(Vec::new());
 
 pub fn config_store(dir: &Path) -> Result<ConfigStore, String> {
     let mut guard = CONFIGS.lock().unwrap_or_else(|e| e.into_inner());
@@ -45,7 +45,10 @@ pub fn config_store(dir: &Path) -> Result<ConfigStore, String> {
     let store = ConfigStore::open(dir)?;
     let report = import_old_files(dir, &store);
     if !report.is_empty() {
-        REPORTS.lock().unwrap_or_else(|e| e.into_inner()).push(report);
+        REPORTS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push((dir.to_path_buf(), report));
     }
     map.insert(dir.to_path_buf(), store.clone());
     Ok(store)
@@ -64,8 +67,20 @@ pub fn library_store(dir: &Path) -> Result<LibraryStore, String> {
     Ok(store)
 }
 
-pub fn take_import_reports() -> Vec<ImportReport> {
-    std::mem::take(&mut *REPORTS.lock().unwrap_or_else(|e| e.into_inner()))
+pub fn forget_cached(dir: &Path) {
+    if let Some(map) = CONFIGS.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        map.remove(dir);
+    }
+    if let Some(map) = LIBRARIES.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        map.remove(dir);
+    }
+}
+
+pub fn take_import_reports(dir: &Path) -> Vec<ImportReport> {
+    let mut all = REPORTS.lock().unwrap_or_else(|e| e.into_inner());
+    let (mine, rest): (Vec<_>, Vec<_>) = all.drain(..).partition(|(d, _)| d == dir);
+    *all = rest;
+    mine.into_iter().map(|(_, r)| r).collect()
 }
 
 pub fn clear_cache(dir: &Path) -> Result<(), String> {
