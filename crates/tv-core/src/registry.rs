@@ -411,6 +411,33 @@ impl Registry {
                 }));
             }
         }
-        out
+        rank_merged(q, out)
     }
+
+    pub async fn suggest(&self, ctx: &Ctx, q: &str) -> Option<String> {
+        let mut names = Vec::new();
+        for (_, p) in &self.instances {
+            if let Some(s) = p.search() {
+                names.extend(s.names(ctx).await);
+            }
+        }
+        crate::text_match::closest(q, names)
+    }
+}
+
+fn rank_merged(q: &str, hits: Vec<BadgedItem>) -> Vec<BadgedItem> {
+    let mut m = crate::text_match::Matcher::new(q);
+    let mut scored: Vec<(Option<crate::text_match::Score>, usize, BadgedItem)> = hits
+        .into_iter()
+        .map(|b| {
+            let boost = u8::from(b.item.favourite) + u8::from(b.item.resume_secs.is_some());
+            let s = m
+                .score_item(&b.item.title, &b.item.genres)
+                .map(|s| s.with_boost(boost));
+            let len = b.item.title.chars().count();
+            (s, len, b)
+        })
+        .collect();
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    scored.into_iter().map(|(_, _, b)| b).collect()
 }

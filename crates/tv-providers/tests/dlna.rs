@@ -203,10 +203,15 @@ fn handle(req: &Request, base: &str, searchable: bool) -> Response {
         }
         "Search" if searchable => {
             let q = field(&req.body, "SearchCriteria");
-            let needle = q.split('"').nth(1).unwrap_or("").to_lowercase();
+            let needles: Vec<String> = q
+                .split('"')
+                .skip(1)
+                .step_by(2)
+                .map(|s| s.to_lowercase())
+                .collect();
             let hits: Vec<&Obj> = OBJECTS
                 .iter()
-                .filter(|o| o.title.to_lowercase().contains(&needle))
+                .filter(|o| needles.iter().any(|n| o.title.to_lowercase().contains(n)))
                 .collect();
             let page: Vec<&Obj> = hits.iter().skip(start).take(count).copied().collect();
             reply("Search", &page, hits.len(), base)
@@ -246,6 +251,36 @@ fn dlna_passes_the_conformance_suite() {
     let server = media_server(true);
     let p = Dlna::at("attic", "Attic", &format!("{}/desc.xml", server.base));
     run_blocking(&p, &fixture("attic"));
+}
+
+#[test]
+fn a_fuzzy_query_is_sent_as_loose_server_terms_and_ranked_locally() {
+    let server = media_server(true);
+    let p = Dlna::at("attic", "Attic", &format!("{}/desc.xml", server.base));
+    let find = |q: &str| -> Vec<String> {
+        pollster::block_on(Provider::search(&p).unwrap().search(
+            &Ctx::default(),
+            q,
+            PageRequest::first(20),
+        ))
+        .unwrap()
+        .items
+        .into_iter()
+        .map(|i| i.title)
+        .collect()
+    };
+    assert_eq!(find("collection jazz")[0], "Jazz Collection");
+    assert!(find("collection jazz").iter().all(|t| t.to_lowercase().contains("jazz") || t.to_lowercase().contains("collection")));
+    assert_eq!(find("JAZZ")[0], "Jazz Collection");
+    assert!(find("zzzzqqqq").is_empty());
+}
+
+#[test]
+fn the_server_criteria_has_one_term_per_word() {
+    assert_eq!(
+        tv_providers::dlna::server_criteria("RÉT bbc 1"),
+        "dc:title contains \"RÉT\" or dc:title contains \"bbc\" or dc:title contains \"ret\""
+    );
 }
 
 #[test]
