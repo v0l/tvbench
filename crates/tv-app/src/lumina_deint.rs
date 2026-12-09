@@ -155,7 +155,7 @@ impl DeintState {
         let (w, h) = cur.dimensions();
         let pass = self.governor.next_pass();
         let measure = self.settings.quality == Quality::Automatic
-            && (self.governor.samples(pass) < MEASURE_FIRST || self.frames % MEASURE_EVERY == 0);
+            && (self.governor.samples(pass) < MEASURE_FIRST || self.frames.is_multiple_of(MEASURE_EVERY));
         let job = FieldJob {
             cur: cur.planes(),
             prev: prev.map(|t| t.planes()),

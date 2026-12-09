@@ -77,13 +77,6 @@ impl Shared {
     fn deinterlaced_now(&self) -> bool {
         self.tone.is_none() && self.deint.presenting()
     }
-
-    fn picture_size(&self) -> Option<(u32, u32)> {
-        if self.deinterlaced_now() {
-            return self.deint.dimensions();
-        }
-        self.texture.as_ref().map(|t| t.dimensions())
-    }
 }
 
 impl Shared {
@@ -483,6 +476,18 @@ impl LuminaPlayer {
         {
             let shared = self.shared.clone();
             let url = url.to_string();
+            let scan_shared = self.shared.clone();
+            let scan_url = url.clone();
+            std::thread::spawn(move || {
+                let scanned = crate::scan_probe::probe(&scan_url, Duration::from_secs(8));
+                let mut s = scan_shared.lock().unwrap();
+                if s.generation == generation
+                    && let Some(scanned) = scanned
+                {
+                    s.deint.stream = scanned.facts.interlace;
+                    s.facts = Some(scanned.facts);
+                }
+            });
             std::thread::spawn(move || {
                 let declared = shared.lock().unwrap().colour;
                 if declared.is_some_and(|c| c.maps_with_rpu()) {
@@ -508,14 +513,6 @@ impl LuminaPlayer {
                         s.tone = tone_params(&colour);
                         s.colour = Some(colour);
                     }
-                }
-                let scanned = crate::scan_probe::probe(&url, Duration::from_secs(8));
-                let mut s = shared.lock().unwrap();
-                if s.generation == generation
-                    && let Some(scanned) = scanned
-                {
-                    s.deint.stream = scanned.facts.interlace;
-                    s.facts = Some(scanned.facts);
                 }
             });
         }

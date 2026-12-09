@@ -18,7 +18,6 @@ fn elementary_caps() -> gst::Caps {
         .structure(
             gst::Structure::builder("video/x-h264")
                 .field("stream-format", "byte-stream")
-                .field("alignment", "au")
                 .build(),
         )
         .structure(
