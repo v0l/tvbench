@@ -630,7 +630,9 @@ impl App {
         }
         let (v, env) = self.active();
         if let Some(Target::Item(r, c)) = v.hits().at(x, y) {
+            env.pointer_focus = true;
             v.focus_at(r, c, env);
+            env.pointer_focus = false;
             if self.shell.region == Some(crate::nav::Region::Menu) {
                 self.focus_content();
             }
@@ -677,7 +679,9 @@ impl App {
                 self.focus_content();
                 {
                     let (v, env) = self.active();
+                    env.pointer_focus = true;
                     v.focus_at(r, c, env);
+                    env.pointer_focus = false;
                 }
                 self.dispatch(KeyEvent::Press(Key::Select));
             }

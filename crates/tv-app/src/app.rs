@@ -41,6 +41,7 @@ pub struct Env {
     pub caps: tv_core::outlook::DecoderCaps,
     pub display: tv_core::outlook::DisplayFacts,
     pub choices: std::collections::HashMap<MediaId, tv_core::outlook::Choice>,
+    pub pointer_focus: bool,
 }
 
 enum Page {
@@ -263,6 +264,7 @@ impl App {
             caps: tv_core::outlook::DecoderCaps::default(),
             display: tv_core::outlook::DisplayFacts::default(),
             choices: std::collections::HashMap::new(),
+            pointer_focus: false,
         };
         let net_backoff = tv_core::retry::Backoff::new(env.data.timeout);
         let book = tv_core::sources::Book::in_memory(

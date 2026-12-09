@@ -48,6 +48,8 @@ Focus lives in exactly one region: Menu, Content, or Overlay (a pushed screen is
 
 Pointer and touch: tapping a tab moves region focus to the Menu, tapping a card moves it to the Content.
 
+Scrolling comes only from the mouse wheel, touch drag, page keys and keyboard focus moves. Moving the pointer over a row focuses it but never scrolls the list: `Env::pointer_focus` is set while the pointer moves focus, and every view skips its scroll to focus step then. A click focuses and activates without recentring. The next key press scrolls from the focused row as before.
+
 ## Remote
 
 The phone remote sends the same keys, so Up from a filter reaches the Menu the same way.

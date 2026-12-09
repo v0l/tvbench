@@ -899,32 +899,7 @@ impl LiveView {
         self.hits.rect_of(r, c)
     }
 
-    pub fn grid_cell(&self) -> (usize, usize) {
-        let f = self.grid.focus();
-        (f.row, f.col)
-    }
-}
-
-impl crate::nav::Screen for LiveView {
-    fn grid(&self) -> &FocusGrid {
-        &self.grid
-    }
-
-    fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
-        LiveView::press(self, key, env)
-    }
-
-    fn show_focus(&mut self, on: bool) {
-        self.focus_visible = on;
-    }
-}
-
-impl Pointable for LiveView {
-    fn hits(&self) -> &Hits {
-        &self.hits
-    }
-
-    fn focus_at(&mut self, row: usize, col: usize, _env: &mut Env) -> bool {
+    fn focus_cell(&mut self, row: usize, col: usize) -> bool {
         if row == 0 {
             if col >= self.chip_count() {
                 return false;
@@ -953,6 +928,40 @@ impl Pointable for LiveView {
         }
         self.sync_grid();
         true
+    }
+
+    pub fn grid_cell(&self) -> (usize, usize) {
+        let f = self.grid.focus();
+        (f.row, f.col)
+    }
+}
+
+impl crate::nav::Screen for LiveView {
+    fn grid(&self) -> &FocusGrid {
+        &self.grid
+    }
+
+    fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
+        LiveView::press(self, key, env)
+    }
+
+    fn show_focus(&mut self, on: bool) {
+        self.focus_visible = on;
+    }
+}
+
+impl Pointable for LiveView {
+    fn hits(&self) -> &Hits {
+        &self.hits
+    }
+
+    fn focus_at(&mut self, row: usize, col: usize, env: &mut Env) -> bool {
+        let moved = self.focus_cell(row, col);
+        if moved && env.pointer_focus {
+            self.last_focus_row = self.focus_index();
+            self.follow = false;
+        }
+        moved
     }
 
     fn nav(&mut self, n: Nav, _env: &mut Env) -> bool {
