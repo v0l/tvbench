@@ -44,6 +44,7 @@ pub enum Outcome {
     ProvidersChanged,
     Sources(SourceCmd),
     SubtitlesChanged,
+    DeinterlaceChanged,
     AudioChanged,
     OpenNetwork,
     OpenChannels,
