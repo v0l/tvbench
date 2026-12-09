@@ -22,6 +22,7 @@ use tv_providers::tuner::{
 };
 
 static TUNED: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
+static SIGNAL_CALLS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 struct SlowSky;
 
@@ -40,9 +41,10 @@ impl TsStream for Feed {
         Ok(self.data.clone())
     }
     fn signal(&self) -> Option<Reading> {
+        let n = SIGNAL_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Some(Reading {
             locked: true,
-            strength: 80,
+            strength: 60 + (n % 30) as u8,
             quality: 73,
         })
     }
@@ -184,7 +186,7 @@ fn job(backend: Arc<dyn TunerBackend>) -> ScanJob {
     }
 }
 
-fn wait_until(a: &mut App, what: &str, f: impl Fn() -> bool) {
+fn wait_until(a: &mut App, what: &str, mut f: impl FnMut() -> bool) {
     for _ in 0..600 {
         a.step(1.0 / 60.0);
         if f() {
@@ -208,6 +210,8 @@ fn journey_start_a_scan_see_progress_cancel_and_resume() {
     assert!(rows.len() >= 2, "{rows:?}");
     assert!(rows[0].detail.contains("new services"), "{rows:?}");
     assert!(rows[0].detail.contains("quality 73%"), "{rows:?}");
+    assert!(rows[0].title.contains("H") && rows[0].title.contains("22000"), "{rows:?}");
+    assert!(rows[0].detail.starts_with("locked"), "{rows:?}");
     assert_eq!(rows[0].meter, Some(73));
     let v = scan_view();
     assert!(v.running && v.total == 6 && v.found >= 2, "{v:?}");
@@ -376,12 +380,74 @@ fn the_busy_channel_error_reaches_the_player_as_a_clear_message() {
 }
 
 #[test]
+fn the_current_block_shows_the_live_signal_and_services_appear_while_scanning() {
+    let mut a = app_with("live", Arc::new(SlowSky));
+    a.open_scan_with(job(Arc::new(SlowSky)));
+    a.press(Key::Select);
+    let mut saw_reading = false;
+    let mut grew_while_running = false;
+    wait_until(&mut a, "a live reading and a service", || {
+        let v = scan_view();
+        if let Some(c) = &v.board.current
+            && c.reading.is_some_and(|r| r.locked && r.strength >= 60)
+        {
+            saw_reading = true;
+        }
+        if v.running && !v.board.found.is_empty() && v.board.current.is_some() {
+            grew_while_running = true;
+        }
+        saw_reading && grew_while_running
+    });
+    let v = scan_view();
+    let cur = v.board.rows.last().or(None);
+    assert!(cur.is_none_or(|r| r.took_ms > 0), "{cur:?}");
+    cancel_scan();
+    wait_until(&mut a, "stop", || !scan_view().running);
+}
+
+#[test]
+fn journey_move_to_the_services_select_one_and_back_keeps_them() {
+    let mut a = app_with("services", Arc::new(SlowSky));
+    a.open_scan_with(job(Arc::new(SlowSky)));
+    a.press(Key::Select);
+    wait_until(&mut a, "services", || scan_view().board.found.len() >= 3);
+    a.press(Key::Right);
+    a.press(Key::Down);
+    a.press(Key::Select);
+    let gpu = Arc::new(Gpu::headless().unwrap());
+    let mut st = Stage::with_gpu(gpu).unwrap();
+    for _ in 0..3 {
+        a.step(1.0 / 60.0);
+        st.begin_frame(1.0 / 60.0);
+        let _ = a.paint(&mut st, 1280.0, 720.0);
+    }
+    let p = a.paint(&mut st, 1280.0, 720.0);
+    let boxes = st.r.measured_text_boxes(&p);
+    assert!(
+        boxes.iter().any(|b| b.0.contains("service id") && b.0.contains("pids")),
+        "no detail line: {:?}",
+        boxes.iter().map(|b| b.0.clone()).collect::<Vec<_>>()
+    );
+    a.press(Key::Back);
+    assert!(a.panel_open());
+    wait_until(&mut a, "the scan to stop", || !scan_view().running);
+    let stored = ChannelBook::load(&book::path_for("sat"));
+    assert!(stored.services.len() >= 3, "{}", stored.services.len());
+    assert!(scan_view().board.found.len() >= 3);
+}
+
+#[test]
 fn scan_screens_fit_and_write_stills() {
     let gpu = Arc::new(Gpu::headless().unwrap());
     let mut st = Stage::with_gpu(gpu).unwrap();
     let shots = std::env::var("TVBENCH_SHOTS").ok();
     let mut failures = Vec::new();
-    for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
+    for (w, h) in [
+        (1280.0, 720.0),
+        (1920.0, 1080.0),
+        (3840.0, 2160.0),
+        (390.0, 844.0),
+    ] {
         let mut a = app_with(&format!("still{w}"), Arc::new(SlowSky));
         a.open_scan_with(job(Arc::new(SlowSky)));
         a.press(Key::Select);
@@ -398,6 +464,12 @@ fn scan_screens_fit_and_write_stills() {
         }
         if !boxes.iter().any(|b| b.0.starts_with("Transponder ")) {
             failures.push(format!("scan {w}x{h}: no progress line drawn"));
+        }
+        if scan_view().running && !boxes.iter().any(|b| b.0.starts_with("Tuning ")) {
+            failures.push(format!("scan {w}x{h}: no current block drawn"));
+        }
+        if !boxes.iter().any(|b| b.0.contains(" elapsed ")) {
+            failures.push(format!("scan {w}x{h}: no footer drawn"));
         }
         if let Some(dir) = &shots {
             st.r.render(&p).unwrap();

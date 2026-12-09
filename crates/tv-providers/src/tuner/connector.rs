@@ -75,7 +75,7 @@ pub fn cancel_scan() {
     control().cancel.store(true, Ordering::SeqCst);
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ScanView {
     pub running: bool,
     pub done: u32,
