@@ -253,12 +253,14 @@ impl ScanScreen {
                 "Transponder {} of {}, {} services found. Back stops the scan",
                 (self.view.done + 1).min(self.view.total.max(1)),
                 self.view.total.max(1),
-                self.view.found
+                self.view.found.max(self.view.board.found.len() as u32)
             )
         } else {
             format!(
                 "Scan stopped or finished: {} of {} transponders, {} services",
-                self.view.done, self.view.total, self.view.found
+                self.view.done,
+                self.view.total,
+                self.view.found.max(self.view.board.found.len() as u32)
             )
         }
     }

@@ -482,3 +482,63 @@ fn scan_screens_fit_and_write_stills() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+#[ignore]
+fn real_minisatip_scan_stills_every_two_seconds() {
+    let Ok(address) = std::env::var("TVBENCH_REAL_SATIP") else {
+        return;
+    };
+    let dir = std::env::var("TVBENCH_SHOTS").unwrap_or_else(|_| "/tmp".into());
+    let satip = tv_providers::tuner::satip::SatIp::from_address(&address).unwrap();
+    let table: Vec<Tune> = tv_providers::tuner::plan::transponders("astra-28.2e")
+        .unwrap()
+        .into_iter()
+        .skip(
+            std::env::var("TVBENCH_SCAN_SKIP")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0),
+        )
+        .take(6)
+        .collect();
+    let backend: Arc<dyn TunerBackend> = Arc::new(satip);
+    let mut a = app_with("real", backend.clone());
+    a.open_scan_with(ScanJob {
+        id: "sat".into(),
+        plan: "astra-28.2e".into(),
+        backend,
+        table,
+        timing: Collect {
+            lock_wait: Duration::from_secs(4),
+            table_wait: Duration::from_secs(10),
+        },
+    });
+    let gpu = Arc::new(Gpu::headless().unwrap());
+    let mut st = Stage::with_gpu(gpu).unwrap();
+    a.press(Key::Select);
+    let mut n = 0;
+    let mut last = std::time::Instant::now() - Duration::from_secs(2);
+    loop {
+        a.step(1.0 / 60.0);
+        if last.elapsed() >= Duration::from_secs(2) {
+            last = std::time::Instant::now();
+            st.begin_frame(1.0 / 60.0);
+            let p = a.paint(&mut st, 1280.0, 720.0);
+            st.r.render(&p).unwrap();
+            let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+            let path = std::path::Path::new(&dir).join(format!("real_{n:03}.png"));
+            glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+            n += 1;
+        }
+        let v = scan_view();
+        if v.running && v.done >= 6 {
+            cancel_scan();
+        }
+        if !v.running && v.done >= 6 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    println!("{n} stills, {:?}", scan_view().board.rows);
+}
