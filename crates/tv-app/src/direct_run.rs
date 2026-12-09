@@ -273,6 +273,9 @@ mod real {
                 Ok(_) => {}
                 Err(e) => return Err(fail("present", e)),
             }
+            if let Some(e) = lp.target.take_failure() {
+                return Err(fail("scanout", e));
+            }
             if lp.app.quit {
                 return Ok(());
             }

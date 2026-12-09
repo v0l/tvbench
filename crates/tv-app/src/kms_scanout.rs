@@ -74,22 +74,115 @@ struct PlaneProps {
     dst: [property::Handle; 4],
 }
 
-pub struct KmsScanout {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FlipWait {
+    Flipped,
+    TimedOut,
+}
+
+pub trait ScanoutIo {
+    fn size(&self) -> (u32, u32);
+    fn refresh_mhz(&self) -> u32;
+    fn connected(&mut self) -> bool;
+    fn write(&mut self, slot: usize, frame: &[u8], stride: usize) -> Result<(), String>;
+    fn commit(&mut self, slot: usize, modeset: bool) -> Result<(), String>;
+    fn wait_flip(&mut self, timeout_ms: i32) -> Result<FlipWait, String>;
+}
+
+pub struct Scanout<I> {
+    io: I,
+    front: usize,
+    flip_pending: bool,
+    modeset_done: bool,
+    last_flip: Option<Instant>,
+    pub stats: FlipStats,
+}
+
+impl<I: ScanoutIo> Scanout<I> {
+    pub fn new(io: I) -> Scanout<I> {
+        Scanout {
+            io,
+            front: 0,
+            flip_pending: false,
+            modeset_done: false,
+            last_flip: None,
+            stats: FlipStats::default(),
+        }
+    }
+
+    pub fn io(&self) -> &I {
+        &self.io
+    }
+
+    pub fn size(&self) -> (u32, u32) {
+        self.io.size()
+    }
+
+    pub fn refresh_mhz(&self) -> u32 {
+        self.io.refresh_mhz()
+    }
+
+    fn wait_for_flip(&mut self) -> Result<(), String> {
+        if !self.flip_pending {
+            return Ok(());
+        }
+        let started = Instant::now();
+        match self.io.wait_flip(FLIP_TIMEOUT_MS)? {
+            FlipWait::TimedOut => Err(format!("no flip event within {FLIP_TIMEOUT_MS} ms")),
+            FlipWait::Flipped => {
+                let now = Instant::now();
+                if let Some(prev) = self.last_flip.replace(now) {
+                    self.stats.note_flip(now.duration_since(prev));
+                }
+                self.flip_pending = false;
+                self.front = 1 - self.front;
+                self.stats.wait_ms = started.elapsed().as_secs_f32() * 1000.0;
+                Ok(())
+            }
+        }
+    }
+
+    pub fn present(&mut self, frame: &[u8], stride: usize) -> Result<(), String> {
+        if !self.io.connected() {
+            return Err("connector disconnected".into());
+        }
+        self.wait_for_flip()?;
+        let back = 1 - self.front;
+        let started = Instant::now();
+        self.io.write(back, frame, stride)?;
+        self.stats.copy_ms = started.elapsed().as_secs_f32() * 1000.0;
+        let modeset = !self.modeset_done;
+        self.io.commit(back, modeset)?;
+        if modeset {
+            self.modeset_done = true;
+            self.front = back;
+            self.last_flip = Some(Instant::now());
+        } else {
+            self.flip_pending = true;
+        }
+        Ok(())
+    }
+}
+
+pub type KmsScanout = Scanout<DrmIo>;
+
+impl KmsScanout {
+    pub fn open(seat_fd: i32) -> Result<KmsScanout, String> {
+        Ok(Scanout::new(DrmIo::open(seat_fd)?))
+    }
+}
+
+pub struct DrmIo {
     card: Card,
     connector: connector::Handle,
     crtc: crtc::Handle,
     plane: plane::Handle,
     mode: Mode,
     slots: Vec<Slot>,
-    front: usize,
-    flip_pending: bool,
-    modeset_done: bool,
     props: PlaneProps,
     connector_crtc_id: property::Handle,
     crtc_active: property::Handle,
     crtc_mode_id: property::Handle,
-    last_flip: Option<Instant>,
-    pub stats: FlipStats,
 }
 
 fn prop_named<T: drm::control::ResourceHandle>(
@@ -107,8 +200,8 @@ fn prop_named<T: drm::control::ResourceHandle>(
     Err(format!("no property {name}"))
 }
 
-impl KmsScanout {
-    pub fn open(seat_fd: i32) -> Result<KmsScanout, String> {
+impl DrmIo {
+    pub fn open(seat_fd: i32) -> Result<DrmIo, String> {
         let dup = unsafe { libc::fcntl(seat_fd, libc::F_DUPFD_CLOEXEC, 3) };
         if dup < 0 {
             return Err(format!("dup drm fd: {}", std::io::Error::last_os_error()));
@@ -168,22 +261,17 @@ impl KmsScanout {
                 .map_err(|e| format!("add framebuffer: {e}"))?;
             slots.push(Slot { buffer, fb });
         }
-        Ok(KmsScanout {
+        Ok(DrmIo {
             card,
             connector,
             crtc,
             plane,
             mode,
             slots,
-            front: 0,
-            flip_pending: false,
-            modeset_done: false,
             props,
             connector_crtc_id,
             crtc_active,
             crtc_mode_id,
-            last_flip: None,
-            stats: FlipStats::default(),
         })
     }
 
@@ -237,83 +325,54 @@ impl KmsScanout {
         Err("no primary plane for the crtc".into())
     }
 
-    pub fn size(&self) -> (u32, u32) {
+}
+
+impl ScanoutIo for DrmIo {
+    fn size(&self) -> (u32, u32) {
         let (w, h) = self.mode.size();
         (w as u32, h as u32)
     }
 
-    pub fn refresh_mhz(&self) -> u32 {
+    fn refresh_mhz(&self) -> u32 {
         self.mode.vrefresh() * 1000
     }
 
-    fn wait_for_flip(&mut self) -> Result<(), String> {
-        if !self.flip_pending {
-            return Ok(());
-        }
-        let started = Instant::now();
-        loop {
-            let mut pfd = libc::pollfd {
-                fd: self.card.0.as_raw_fd(),
-                events: libc::POLLIN,
-                revents: 0,
-            };
-            let r = unsafe { libc::poll(&mut pfd, 1, FLIP_TIMEOUT_MS) };
-            if r < 0 {
-                let e = std::io::Error::last_os_error();
-                if e.kind() == std::io::ErrorKind::Interrupted {
-                    continue;
-                }
-                return Err(format!("poll drm fd: {e}"));
-            }
-            if r == 0 {
-                return Err("no flip event within 200 ms".into());
-            }
-            let events = self.card.receive_events().map_err(|e| e.to_string())?;
-            for ev in events {
-                if let drm::control::Event::PageFlip(_) = ev {
-                    let now = Instant::now();
-                    if let Some(prev) = self.last_flip.replace(now) {
-                        self.stats.note_flip(now.duration_since(prev));
-                    }
-                    self.flip_pending = false;
-                    self.front = 1 - self.front;
-                    self.stats.wait_ms = started.elapsed().as_secs_f32() * 1000.0;
-                    return Ok(());
-                }
-            }
-        }
+    fn connected(&mut self) -> bool {
+        self.card
+            .get_connector(self.connector, true)
+            .map(|c| c.state() == connector::State::Connected)
+            .unwrap_or(false)
     }
 
-    pub fn present(&mut self, frame: &[u8], stride: usize) -> Result<(), String> {
-        self.wait_for_flip()?;
+    fn write(&mut self, slot: usize, frame: &[u8], stride: usize) -> Result<(), String> {
         let (w, _) = self.size();
-        let back = 1 - self.front;
-        let started = Instant::now();
-        let slot = &mut self.slots[back];
+        let slot = &mut self.slots[slot];
         let pitch = drm::buffer::Buffer::pitch(&slot.buffer) as usize;
         let mut map = self
             .card
             .map_dumb_buffer(&mut slot.buffer)
             .map_err(|e| format!("map dumb buffer: {e}"))?;
         copy_rows(frame, stride, &mut map, pitch, (w * BYTES_PER_PIXEL) as usize);
-        drop(map);
-        self.stats.copy_ms = started.elapsed().as_secs_f32() * 1000.0;
-        self.commit(back)
+        Ok(())
     }
 
-    fn commit(&mut self, slot: usize) -> Result<(), String> {
+    fn commit(&mut self, slot: usize, modeset: bool) -> Result<(), String> {
         let fb = self.slots[slot].fb;
         let (w, h) = self.size();
         let mut req = AtomicModeReq::new();
         let plane: drm::control::RawResourceHandle = self.plane.into();
-        let flags = if self.modeset_done {
+        let flags = if !modeset {
             AtomicCommitFlags::NONBLOCK | AtomicCommitFlags::PAGE_FLIP_EVENT
         } else {
             let blob = self
                 .card
                 .create_property_blob(&self.mode)
                 .map_err(|e| format!("mode blob: {e}"))?;
-            req.add_raw_property(self.connector.into(), self.connector_crtc_id, u32::from(self.crtc) as u64);
+            req.add_raw_property(
+                self.connector.into(),
+                self.connector_crtc_id,
+                u32::from(self.crtc) as u64,
+            );
             req.add_raw_property(self.crtc.into(), self.crtc_active, 1);
             req.add_property(self.crtc, self.crtc_mode_id, blob);
             req.add_raw_property(plane, self.props.crtc_id, u32::from(self.crtc) as u64);
@@ -328,19 +387,38 @@ impl KmsScanout {
         req.add_raw_property(plane, self.props.fb_id, u32::from(fb) as u64);
         self.card
             .atomic_commit(flags, req)
-            .map_err(|e| format!("atomic commit: {e}"))?;
-        if self.modeset_done {
-            self.flip_pending = true;
-        } else {
-            self.modeset_done = true;
-            self.front = slot;
-            self.last_flip = Some(Instant::now());
+            .map_err(|e| format!("atomic commit: {e}"))
+    }
+
+    fn wait_flip(&mut self, timeout_ms: i32) -> Result<FlipWait, String> {
+        loop {
+            let mut pfd = libc::pollfd {
+                fd: self.card.0.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            let r = unsafe { libc::poll(&mut pfd, 1, timeout_ms) };
+            if r < 0 {
+                let e = std::io::Error::last_os_error();
+                if e.kind() == std::io::ErrorKind::Interrupted {
+                    continue;
+                }
+                return Err(format!("poll drm fd: {e}"));
+            }
+            if r == 0 {
+                return Ok(FlipWait::TimedOut);
+            }
+            let events = self.card.receive_events().map_err(|e| e.to_string())?;
+            for ev in events {
+                if let drm::control::Event::PageFlip(_) = ev {
+                    return Ok(FlipWait::Flipped);
+                }
+            }
         }
-        Ok(())
     }
 }
 
-impl Drop for KmsScanout {
+impl Drop for DrmIo {
     fn drop(&mut self) {
         let _ = self.connector;
         for slot in self.slots.drain(..) {
@@ -356,7 +434,13 @@ pub struct ScanoutTarget {
     texture: Option<wgpu::Texture>,
     readback: Option<wgpu::Buffer>,
     frames: u64,
+    failure: Option<String>,
 }
+
+impl ScanoutTarget {
+    pub fn take_failure(&mut self) -> Option<String> {
+        self.failure.take()
+    }
 
 impl ScanoutTarget {
     pub fn new(gpu: Arc<Gpu>, scanout: KmsScanout) -> ScanoutTarget {
@@ -366,6 +450,7 @@ impl ScanoutTarget {
             texture: None,
             readback: None,
             frames: 0,
+            failure: None,
         }
     }
 
@@ -481,6 +566,7 @@ impl FrameTarget for ScanoutTarget {
         }
         if let Err(e) = self.read_back() {
             log::error!("scanout: {e}");
+            self.failure = Some(e);
             return false;
         }
         self.frames += 1;
@@ -532,6 +618,137 @@ mod tests {
         let mut dst = vec![0u8; 400 * 2];
         copy_rows(&src, 512, &mut dst, 400, 400);
         assert!(dst.iter().all(|b| *b == 9));
+    }
+
+    #[derive(Default)]
+    struct FakeIo {
+        log: Vec<String>,
+        connected: bool,
+        flips: Vec<FlipWait>,
+        fail_commit: bool,
+    }
+
+    impl ScanoutIo for FakeIo {
+        fn size(&self) -> (u32, u32) {
+            (4, 2)
+        }
+        fn refresh_mhz(&self) -> u32 {
+            60000
+        }
+        fn connected(&mut self) -> bool {
+            self.connected
+        }
+        fn write(&mut self, slot: usize, frame: &[u8], _stride: usize) -> Result<(), String> {
+            self.log.push(format!("write {slot} {}", frame[0]));
+            Ok(())
+        }
+        fn commit(&mut self, slot: usize, modeset: bool) -> Result<(), String> {
+            if self.fail_commit {
+                return Err("refused".into());
+            }
+            self.log.push(format!("commit {slot} modeset={modeset}"));
+            Ok(())
+        }
+        fn wait_flip(&mut self, _timeout_ms: i32) -> Result<FlipWait, String> {
+            self.log.push("wait".into());
+            Ok(if self.flips.is_empty() {
+                FlipWait::Flipped
+            } else {
+                self.flips.remove(0)
+            })
+        }
+    }
+
+    fn fake() -> Scanout<FakeIo> {
+        Scanout::new(FakeIo {
+            connected: true,
+            ..Default::default()
+        })
+    }
+
+    #[test]
+    fn first_frame_is_a_modeset_commit_without_waiting() {
+        let mut s = fake();
+        s.present(&[1], 1).unwrap();
+        assert_eq!(s.io().log, vec!["write 1 1", "commit 1 modeset=true"]);
+    }
+
+    #[test]
+    fn each_flip_event_swaps_the_double_buffer() {
+        let mut s = fake();
+        for n in 1..=4u8 {
+            s.present(&[n], 1).unwrap();
+        }
+        let writes: Vec<_> = s.io().log.iter().filter(|l| l.starts_with("write")).cloned().collect();
+        assert_eq!(writes, vec!["write 1 1", "write 0 2", "write 1 3", "write 0 4"]);
+        let commits: Vec<_> = s
+            .io()
+            .log
+            .iter()
+            .filter(|l| l.starts_with("commit"))
+            .cloned()
+            .collect();
+        assert_eq!(
+            commits,
+            vec![
+                "commit 1 modeset=true",
+                "commit 0 modeset=false",
+                "commit 1 modeset=false",
+                "commit 0 modeset=false"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_frame_waits_for_the_pending_flip_before_writing() {
+        let mut s = fake();
+        s.present(&[1], 1).unwrap();
+        s.present(&[2], 1).unwrap();
+        s.present(&[3], 1).unwrap();
+        let log = &s.io().log;
+        let wait = log.iter().position(|l| l == "wait").unwrap();
+        let third = log.iter().position(|l| l == "write 1 3").unwrap();
+        assert!(wait < third);
+        assert_eq!(log.iter().filter(|l| *l == "wait").count(), 1);
+    }
+
+    #[test]
+    fn flip_events_drive_the_pacing_stats() {
+        let mut s = fake();
+        for n in 0..4u8 {
+            s.present(&[n], 1).unwrap();
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(s.stats.flips, 2);
+        assert!(s.stats.mean_interval_ms > 0.0);
+    }
+
+    #[test]
+    fn a_lost_flip_event_is_an_honest_error_not_a_hang() {
+        let mut s = fake();
+        s.io.flips = vec![FlipWait::TimedOut];
+        s.present(&[1], 1).unwrap();
+        s.present(&[2], 1).unwrap();
+        let err = s.present(&[3], 1).unwrap_err();
+        assert!(err.contains("no flip event"), "{err}");
+    }
+
+    #[test]
+    fn a_connector_that_disappears_mid_run_stops_presenting() {
+        let mut s = fake();
+        s.present(&[1], 1).unwrap();
+        s.io.connected = false;
+        let before = s.io().log.len();
+        let err = s.present(&[2], 1).unwrap_err();
+        assert!(err.contains("disconnected"), "{err}");
+        assert_eq!(s.io().log.len(), before);
+    }
+
+    #[test]
+    fn a_refused_commit_is_reported() {
+        let mut s = fake();
+        s.io.fail_commit = true;
+        assert!(s.present(&[1], 1).unwrap_err().contains("refused"));
     }
 
     #[test]
