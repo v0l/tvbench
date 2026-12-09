@@ -129,7 +129,42 @@ mod imp {
         type ParentType = gst::Bin;
     }
 
-    fn make_inner(c: &SinkChoice) -> gst::Element {
+    pub fn playable_device(device: &str) -> String {
+        match device.strip_prefix("hw:") {
+            Some(rest) => format!("plughw:{rest}"),
+            None => device.to_string(),
+        }
+    }
+
+    pub fn convert_chain(
+        sink: &gst::Element,
+        device_caps: Option<&gst::Caps>,
+    ) -> Result<gst::Bin, glib::BoolError> {
+        let bin = gst::Bin::new();
+        let convert = gst::ElementFactory::make("audioconvert").build()?;
+        let resample = gst::ElementFactory::make("audioresample").build()?;
+        let mut chain = vec![convert.clone(), resample];
+        if let Some(caps) = device_caps {
+            chain.push(
+                gst::ElementFactory::make("capsfilter")
+                    .property("caps", caps)
+                    .build()?,
+            );
+        }
+        chain.push(sink.clone());
+        bin.add_many(&chain)?;
+        gst::Element::link_many(&chain)?;
+        let pad = convert
+            .static_pad("sink")
+            .ok_or_else(|| glib::bool_error!("audioconvert has no sink pad"))?;
+        let ghost = gst::GhostPad::builder_with_target(&pad)?
+            .name("sink")
+            .build();
+        bin.add_pad(&ghost)?;
+        Ok(bin)
+    }
+
+    fn make_inner(c: &SinkChoice) -> (gst::Element, gst::Element) {
         let mut names = vec![c.factory.as_str()];
         if c.factory == "alsasink" && c.device.is_none() {
             names.push("autoaudiosink");
@@ -140,6 +175,11 @@ mod imp {
                 if let Some(dev) = &c.device
                     && el.find_property("device").is_some()
                 {
+                    let dev = if name == "alsasink" {
+                        playable_device(dev)
+                    } else {
+                        dev.clone()
+                    };
                     el.set_property("device", dev);
                 }
                 if el.find_property("ts-offset").is_some() {
@@ -148,10 +188,17 @@ mod imp {
                 if name != "fakesink" && !opens(&el) {
                     continue;
                 }
-                return el;
+                if name == "fakesink" {
+                    return (el.clone(), el);
+                }
+                if let Ok(bin) = convert_chain(&el, None) {
+                    return (bin.upcast(), el);
+                }
+                return (el.clone(), el);
             }
         }
-        gst::ElementFactory::make("fakesink").build().unwrap()
+        let el = gst::ElementFactory::make("fakesink").build().unwrap();
+        (el.clone(), el)
     }
 
     fn opens(el: &gst::Element) -> bool {
@@ -164,7 +211,7 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
             let obj = self.obj();
-            let inner = make_inner(&choice());
+            let (inner, live) = make_inner(&choice());
             obj.add(&inner).unwrap();
             if let Some(pad) = inner.static_pad("sink")
                 && let Ok(builder) = gst::GhostPad::builder_with_target(&pad)
@@ -172,7 +219,7 @@ mod imp {
                 let ghost = builder.name("sink").build();
                 obj.add_pad(&ghost).unwrap();
             }
-            *LIVE.lock().unwrap_or_else(|e| e.into_inner()) = Some(inner.downgrade());
+            *LIVE.lock().unwrap_or_else(|e| e.into_inner()) = Some(live.downgrade());
         }
     }
 
@@ -207,7 +254,70 @@ pub mod imp_type {
 
 #[cfg(test)]
 mod tests {
+    use super::imp::{convert_chain, playable_device};
     use super::*;
+
+    fn plays_through_a_device_that_takes(caps: &str, source: &str) -> bool {
+        gst::init().unwrap();
+        let device_caps: gst::Caps = caps.parse().unwrap();
+        let sink = gst::ElementFactory::make("fakesink")
+            .property("sync", false)
+            .build()
+            .unwrap();
+        let chain = convert_chain(&sink, Some(&device_caps)).unwrap();
+        let pipeline = gst::Pipeline::new();
+        let src = gst::ElementFactory::make("audiotestsrc")
+            .property("num-buffers", 20i32)
+            .build()
+            .unwrap();
+        let filter = gst::ElementFactory::make("capsfilter")
+            .property("caps", source.parse::<gst::Caps>().unwrap())
+            .build()
+            .unwrap();
+        pipeline
+            .add_many([&src, &filter, chain.upcast_ref()])
+            .unwrap();
+        gst::Element::link_many([&src, &filter, chain.upcast_ref()]).unwrap();
+        pipeline.set_state(gst::State::Playing).unwrap();
+        let bus = pipeline.bus().unwrap();
+        let msg = bus.timed_pop_filtered(
+            gst::ClockTime::from_seconds(10),
+            &[gst::MessageType::Eos, gst::MessageType::Error],
+        );
+        let _ = pipeline.set_state(gst::State::Null);
+        matches!(msg.map(|m| m.type_()), Some(gst::MessageType::Eos))
+    }
+
+    const ONLY: &str = "audio/x-raw,format=S16LE,rate=48000,channels=2,layout=interleaved";
+
+    #[test]
+    fn a_device_taking_only_s16_48k_stereo_plays_f32_44100() {
+        assert!(plays_through_a_device_that_takes(
+            ONLY,
+            "audio/x-raw,format=F32LE,rate=44100,channels=2"
+        ));
+    }
+
+    #[test]
+    fn a_device_taking_only_s16_48k_stereo_plays_decoded_5_1() {
+        assert!(plays_through_a_device_that_takes(
+            ONLY,
+            "audio/x-raw,format=F32LE,rate=48000,channels=6"
+        ));
+    }
+
+    #[test]
+    fn a_raw_hw_device_is_opened_through_plughw_so_the_stream_is_converted() {
+        assert_eq!(
+            playable_device("hw:CARD=vc4hdmi0,DEV=0"),
+            "plughw:CARD=vc4hdmi0,DEV=0"
+        );
+        assert_eq!(
+            playable_device("plughw:CARD=x,DEV=0"),
+            "plughw:CARD=x,DEV=0"
+        );
+        assert_eq!(playable_device("default"), "default");
+    }
 
     #[test]
     fn the_sink_uses_the_chosen_factory_device_and_live_delay() {
