@@ -198,6 +198,7 @@ pub static REGISTRY: [Category; 10] = [
         rows: &[
             row(Pref::System, Kind::Info),
             row(Pref::Benchmark, Kind::Info),
+            row(Pref::ClearCache, Kind::Action),
         ],
     },
 ];
@@ -294,7 +295,7 @@ mod tests {
             | Pref::OsResult => CategoryId::Updates,
             Pref::Network => CategoryId::Network,
             Pref::LiveTv | Pref::TunerStatus | Pref::TunerScan => CategoryId::LiveTv,
-            Pref::System | Pref::Benchmark => CategoryId::System,
+            Pref::System | Pref::Benchmark | Pref::ClearCache => CategoryId::System,
         }
     }
 

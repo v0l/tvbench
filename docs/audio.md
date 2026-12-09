@@ -1,6 +1,6 @@
 # Audio output
 
-Settings has an Audio block with seven rows. The values live in `audio.toml` in the config directory and are applied to the player when they change and at the start of every play.
+Settings has an Audio block with seven rows. The values live under the `audio` setting in `config.db` and are applied to the player when they change and at the start of every play.
 
 ## Where the list comes from
 
@@ -23,7 +23,7 @@ The ELD parser is `tv_core::audio::eld`. It reads both the `/proc` text and the 
 
 Night mode is left out: neither lumina nor the GStreamer build in the image offers dynamic range compression cheaply.
 
-A corrupt `audio.toml` resets to defaults, keeps the old file as `audio.toml.bak` and shows a notice. Out of range numbers are clamped.
+An `audio.toml` that does not parse is not imported, is copied to `audio.toml.bak`, and the defaults are used with a notice. Out of range numbers are clamped.
 
 ## Applying
 

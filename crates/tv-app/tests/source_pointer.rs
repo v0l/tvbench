@@ -71,7 +71,7 @@ fn the_account_row_and_library_toggles_can_be_clicked_with_the_pointer() {
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     let mut r = tv_app::data::base_registry();
     let cfg = tv_core::registry::Config::parse(
-        &std::fs::read_to_string(dir.join("providers.toml")).unwrap(),
+        &tv_core::store::export_toml(&dir, false).unwrap(),
     )
     .unwrap();
     assert!(r.build(&cfg, &*creds).is_empty());

@@ -81,7 +81,7 @@ The Details screen asks for this when it opens. If the outlook warns, a chip wit
 
 The Jellyfin request for a transcode turns direct play and direct stream off, sends a device profile with the target codec and a `CodecProfiles` limit on width, height and `VideoBitDepth` 8, and fails when the server offers no transcode. A transcode option is refused when `allow_transcode` is off for that source.
 
-The choice is kept per title for the session (`Env::choices`). The playback info panel shows it as an Outlook row under Play mode: the reason for the warning, or `Transcoded by your choice`. `allow_transcode` is a per source option in `providers.toml`, default off, written through `Book::set_option` so a write that drops a source is refused.
+The choice is kept per title for the session (`Env::choices`). The playback info panel shows it as an Outlook row under Play mode: the reason for the warning, or `Transcoded by your choice`. `allow_transcode` is a per source option in the provider list, default off, written through `Book::set_option` so a write that drops a source is refused.
 
 Tests: the table and property tests in `outlook.rs`, `tests/playback_outlook.rs` (key path, Back, session choice, layout at 1280x720, 1920x1080, 3840x2160 and phone widths; set `TVBENCH_STILLS_DIR` to write the stills), the provider test in `tv-providers/tests/emby.rs`.
 
@@ -95,7 +95,7 @@ On a desktop with an NVIDIA driver, GStreamer's `va` plugin rejects the NVIDIA V
 
 ## Subtitles
 
-Settings, Display has five subtitle rows: size (28 to 72 px), plate on or off, plate opacity, position above the bottom edge and delay in 0.1 s steps. Values are saved to `subtitles.json` in the config directory and copied into `Controls.prefs`, so a change shows on the next frame. External tracks the provider lists appear in the subtitle menu after the embedded ones and are fetched and parsed when picked.
+Settings, Display has five subtitle rows: size (28 to 72 px), plate on or off, plate opacity, position above the bottom edge and delay in 0.1 s steps. Values are saved under the `subtitles` setting in `config.db` and copied into `Controls.prefs`, so a change shows on the next frame. External tracks the provider lists appear in the subtitle menu after the embedded ones and are fetched and parsed when picked.
 
 ## Trickplay
 

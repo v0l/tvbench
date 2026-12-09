@@ -175,11 +175,11 @@ fn lifecycle(a: &mut App, dir: &Path, id: &str, title: &str) {
     assert!(a.in_sources());
     fill(a, "name", "Renamed source");
     save(a);
-    let toml = std::fs::read_to_string(dir.join("providers.toml")).unwrap();
+    let toml = tv_core::store::export_toml(dir, false).unwrap();
     assert!(toml.contains("Renamed source"), "{toml}");
 
     settings_buttons(a, id, 2);
-    let toml = std::fs::read_to_string(dir.join("providers.toml")).unwrap();
+    let toml = tv_core::store::export_toml(dir, false).unwrap();
     assert!(toml.contains("enabled = false"), "{toml}");
     assert!(a.env.data.registry.get(id).is_none());
     assert!(!has_title(&home_titles(a), title), "{title} after disable");
@@ -195,7 +195,7 @@ fn lifecycle(a: &mut App, dir: &Path, id: &str, title: &str) {
     );
     press_button(a, id, 4);
     assert!(a.env.data.registry.get(id).is_none());
-    let toml = std::fs::read_to_string(dir.join("providers.toml")).unwrap();
+    let toml = tv_core::store::export_toml(dir, false).unwrap();
     assert!(!toml.contains(&format!("id = \"{id}\"")), "{toml}");
     assert!(!has_title(&home_titles(a), title), "{title} after remove");
 }
@@ -246,7 +246,7 @@ fn jellyfin_password_sign_in_shows_the_account_and_library_toggles_and_hides_a_l
     );
     fill(&mut a, "name", "Den");
     save(&mut a);
-    let toml = std::fs::read_to_string(dir.join("providers.toml")).unwrap();
+    let toml = tv_core::store::export_toml(&dir, false).unwrap();
     assert!(toml.contains("hidden_libraries = \"Movies\""), "{toml}");
     assert!(toml.contains("user = \"ada\""), "{toml}");
     assert!(!toml.contains("good") && !toml.contains("tok"));
@@ -365,7 +365,7 @@ fn radio_adds_one_station_to_the_list_file_and_its_row_comes_and_goes() {
     assert_eq!(a.sources_editor().unwrap().values["station_name"], "");
     assert!(test_passes(&mut a)[0].starts_with("Reached"));
     save(&mut a);
-    let toml = std::fs::read_to_string(dir.join("providers.toml")).unwrap();
+    let toml = tv_core::store::export_toml(&dir, false).unwrap();
     assert!(!toml.contains("station_"), "{toml}");
     lifecycle(&mut a, &dir, "radio", "Radio stations");
     let _ = std::fs::remove_dir_all(dir);
@@ -443,13 +443,13 @@ fn a_remote_program_is_added_tested_restarted_and_removed() {
     let notice = a.sources_editor().unwrap().notice.clone().unwrap();
     assert!(notice.starts_with("Restarted"), "{notice}");
     save(&mut a);
-    let toml = std::fs::read_to_string(dir.join("providers.toml")).unwrap();
+    let toml = tv_core::store::export_toml(&dir, false).unwrap();
     assert!(toml.contains("type = \"remote\""), "{toml}");
     let titles = home_titles(&mut a);
     assert!(titles.len() > 3, "{titles:?}");
     settings_buttons(&mut a, "tiny", 4);
     press_button(&mut a, "tiny", 4);
     assert!(a.env.data.registry.get("tiny").is_none());
-    let _ = Config::parse(&std::fs::read_to_string(dir.join("providers.toml")).unwrap()).unwrap();
+    let _ = Config::parse(&tv_core::store::export_toml(&dir, false).unwrap()).unwrap();
     let _ = std::fs::remove_dir_all(dir);
 }

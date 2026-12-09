@@ -11,6 +11,7 @@ pub mod audio_sink;
 pub mod media_policy;
 pub mod bench;
 pub mod cec_link;
+pub mod cli;
 pub mod clipboard;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod colour_probe;

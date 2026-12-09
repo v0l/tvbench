@@ -28,7 +28,7 @@ The scenario files are in `dist/bench/`, compiled into the binary and also insta
 
 ## Audio output and the stall watchdog
 
-The window run (the one on the box) attaches the real player and uses the audio settings from the config dir (`audio.toml`, the same output, volume and delay as normal playback), so the user hears the benchmark. If the saved output is missing the normal fallback to the default output applies. The headless run (`--bench-headless`) uses a fakesink and never plays sound. Both paths attach the player through the same function, `attach_player_for_scenario`, and a source test fails if the window path stops calling it.
+The window run (the one on the box) attaches the real player and uses the audio settings from the config dir (the `audio` setting, the same output, volume and delay as normal playback), so the user hears the benchmark. If the saved output is missing the normal fallback to the default output applies. The headless run (`--bench-headless`) uses a fakesink and never plays sound. Both paths attach the player through the same function, `attach_player_for_scenario`, and a source test fails if the window path stops calling it.
 
 A play step that ends with no decoded frame stops the run with `player_stalled` in the json meta (step, seconds waited, decoder, frames decoded, decode queue depth), writes the files and exits non zero. A second timer thread covers a run that never reaches a frame boundary: when the scenario length plus 30 s has passed it writes the same marker and exits with code 2. An ssh call therefore always returns.
 
