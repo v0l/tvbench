@@ -167,6 +167,20 @@ impl App {
     }
 
     pub fn from_config() -> App {
+        let started = std::time::Instant::now();
+        let app = App::from_config_inner();
+        for report in tv_core::store::take_import_reports(&crate::config::config_dir()) {
+            log::info!("{}", report.line());
+            eprintln!("tvbench: {}", report.line());
+        }
+        log::info!("config ready in {:?}", started.elapsed());
+        if std::env::var("TVBENCH_STARTUP_TIMING").is_ok() {
+            eprintln!("tvbench: config ready in {:?}", started.elapsed());
+        }
+        app
+    }
+
+    fn from_config_inner() -> App {
         if crate::setup_boot::needed() {
             let mut app = App::new();
             app.use_config_dir_for_sources();
