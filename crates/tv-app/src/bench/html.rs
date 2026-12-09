@@ -250,8 +250,20 @@ pub fn page(run: &RunFile, frames: &[FrameRec]) -> String {
         .filter(|s| !s.overall.pass_ms.is_empty())
     {
         out.push_str("<h2>GPU time per pass</h2><table class=\"passes\"><tr><th>pass</th><th>mean ms per frame</th><th>share</th></tr>");
-        let total: f32 = s.overall.pass_ms.iter().map(|p| p.1).sum();
-        for (n, ms) in &s.overall.pass_ms {
+        let total: f32 = s
+            .overall
+            .pass_ms
+            .iter()
+            .filter(|p| !p.0.starts_with("mpx_") && !p.0.starts_with("quads_"))
+            .map(|p| p.1)
+            .sum();
+        for (n, ms) in s
+            .overall
+            .pass_ms
+            .iter()
+            .filter(|p| !p.0.starts_with("mpx_") && !p.0.starts_with("quads_"))
+            .map(|p| (&p.0, &p.1))
+        {
             out.push_str(&format!(
                 "<tr><td>{}</td><td>{ms:.3}</td><td>{:.1}%</td></tr>",
                 esc(n),

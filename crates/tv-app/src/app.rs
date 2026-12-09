@@ -93,6 +93,7 @@ pub struct App {
     pub frame_ms: f32,
     ladder_sig: (&'static str, usize, bool, bool, (u32, u32)),
     paint_size: (u32, u32),
+    pub render_scale_override: Option<f32>,
     pub quit: bool,
     input: tv_core::input::Input,
     clipboard: Box<dyn crate::clipboard::Clipboard>,
@@ -289,6 +290,7 @@ impl App {
             frame_ms: 0.0,
             ladder_sig: ("home", 0, false, false, (0, 0)),
             paint_size: (0, 0),
+            render_scale_override: None,
             quit: false,
             input: tv_core::input::Input::new(std::env::var("TVBENCH_KIOSK").is_ok()),
             clipboard: Box::new(crate::clipboard::MemoryClipboard::default()),
@@ -338,11 +340,23 @@ impl App {
             return;
         }
         self.audio_poll = 0.0;
-        let before = self.env.audio.resolved.output.as_ref().map(|o| o.id.clone());
+        let before = self
+            .env
+            .audio
+            .resolved
+            .output
+            .as_ref()
+            .map(|o| o.id.clone());
         if let Some(msg) = self.env.audio.refresh() {
             self.toast(&msg);
         }
-        let after = self.env.audio.resolved.output.as_ref().map(|o| o.id.clone());
+        let after = self
+            .env
+            .audio
+            .resolved
+            .output
+            .as_ref()
+            .map(|o| o.id.clone());
         if before != after {
             self.env.audio.apply(&mut *self.playback.player);
         }
@@ -626,7 +640,10 @@ impl App {
         matches!(self.screen, Page::Search(_))
             || self.setup.as_ref().is_some_and(|s| s.in_text_entry())
             || self.sources.as_ref().is_some_and(|s| s.in_text_entry())
-            || self.network_view.as_ref().is_some_and(|s| s.in_text_entry())
+            || self
+                .network_view
+                .as_ref()
+                .is_some_and(|s| s.in_text_entry())
     }
 
     fn dispatch(&mut self, ev: KeyEvent) {
@@ -1197,15 +1214,19 @@ impl App {
             _ => {
                 if !matches!(self.screen, Page::Home(_)) {
                     self.screen = Page::Home(Box::new(HomeView::loading()));
-                    self.saved_focus = self.shell.memos.get(&crate::nav::Destination::Home).map(|m| {
-                        (
-                            tv_core::focus::Focus {
-                                row: m.row,
-                                col: m.col,
-                            },
-                            None,
-                        )
-                    });
+                    self.saved_focus =
+                        self.shell
+                            .memos
+                            .get(&crate::nav::Destination::Home)
+                            .map(|m| {
+                                (
+                                    tv_core::focus::Focus {
+                                        row: m.row,
+                                        col: m.col,
+                                    },
+                                    None,
+                                )
+                            });
                     self.home_load = Some(HomeLoader::start(&self.env.data));
                 }
             }
@@ -1439,6 +1460,13 @@ impl App {
     pub fn paint(&mut self, st: &mut Stage, w: f32, h: f32) -> Painter {
         self.paint_size = (w as u32, h as u32);
         st.r.quality = self.quality();
+        st.r.render_scale = if let Some(s) = self.render_scale_override {
+            s
+        } else if self.env.settings.quality.is_some() {
+            1.0
+        } else {
+            self.env.ladder.render_scale
+        };
         st.reduced = self.env.settings.reduced;
         ui::set_high_contrast(self.env.settings.high_contrast);
         ui::set_pointer_mode(

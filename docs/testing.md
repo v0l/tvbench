@@ -14,7 +14,10 @@ Tests that draw use software Vulkan, so no GPU is needed:
 
 ```
 export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json
+export __EGL_VENDOR_LIBRARY_FILENAMES=/nonexistent
 ```
+
+The second variable hides the GL adapter of a desktop GPU. Without it wgpu can pick that adapter instead of lavapipe and every drawing test fails with `Parent device is lost`.
 
 ## The time limit
 

@@ -582,6 +582,7 @@ pub fn run_bench_headless(opts: tv_app::bench::options::Options) -> Result<()> {
     let mut stage = Stage::new()?;
     let mut app = App::from_config();
     app.set_refresh_hz(opts.refresh_hz.unwrap_or(60.0));
+    app.render_scale_override = opts.render_scale;
     let out = opts
         .out_dir
         .clone()

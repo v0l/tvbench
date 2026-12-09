@@ -304,16 +304,32 @@ pub fn mean_passes(frames: &[&FrameRec]) -> Vec<(String, f32)> {
 }
 
 pub fn pass_table(passes: &[(String, f32)], _name: &str) -> String {
+    let (coverage, passes): (Vec<_>, Vec<_>) = passes
+        .iter()
+        .partition(|p| p.0.starts_with("mpx_") || p.0.starts_with("quads_"));
     let total: f32 = passes.iter().map(|p| p.1).sum();
     let mut out = format!(
         "\nGPU time per pass, mean per frame\n{:<20} {:>8} {:>7}\n",
         "pass", "ms", "share"
     );
-    for (n, ms) in passes {
+    for (n, ms) in &passes {
         let share = if total > 0.0 { ms * 100.0 / total } else { 0.0 };
         out += &format!("{n:<20} {ms:>8.3} {share:>6.1}%\n");
     }
     out += &format!("{:<20} {total:>8.3}\n", "all passes");
+    if !coverage.is_empty() {
+        out += "\nPixels covered per frame by draw kind (megapixels, quad count)\n";
+        let mut all = 0.0;
+        for (n, v) in &coverage {
+            if let Some(kind) = n.strip_prefix("mpx_") {
+                let key = format!("quads_{kind}");
+                let count = coverage.iter().find(|c| c.0 == key).map_or(0.0, |c| c.1);
+                out += &format!("{kind:<20} {v:>8.2} {count:>7.0}\n");
+                all += v;
+            }
+        }
+        out += &format!("{:<20} {all:>8.2}\n", "all kinds");
+    }
     out
 }
 
