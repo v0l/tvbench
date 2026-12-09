@@ -33,7 +33,12 @@ pub mod radio;
 #[cfg(all(feature = "remote", unix))]
 pub mod remote;
 pub mod specs;
-
+#[cfg(feature = "metadata")]
+mod metadata_http;
+#[cfg(feature = "metadata")]
+pub mod tmdb;
+#[cfg(feature = "metadata")]
+pub mod tvdb;
 use std::sync::Arc;
 
 use tv_core::registry::{BuildContext, MemoryCredentials, Registry};
