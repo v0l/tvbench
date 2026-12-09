@@ -325,6 +325,7 @@ impl Enricher {
         p
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn resolve(
         &self,
         mode: Mode,
@@ -379,7 +380,7 @@ impl Enricher {
                             (c, s)
                         })
                         .collect();
-                    scored.sort_by(|a, b| b.1.cmp(&a.1));
+                    scored.sort_by_key(|a| std::cmp::Reverse(a.1));
                     if let Some((best, score)) = scored.first()
                         && *score >= threshold
                     {
@@ -408,7 +409,7 @@ impl Enricher {
         {
             return Err(e);
         }
-        all.sort_by(|a, b| b.1.cmp(&a.1));
+        all.sort_by_key(|a| std::cmp::Reverse(a.1));
         all.truncate(10);
         Ok(Resolved::Unmatched(all))
     }
@@ -531,7 +532,7 @@ impl Enricher {
         {
             return Err(e);
         }
-        out.sort_by(|a, b| b.1.cmp(&a.1));
+        out.sort_by_key(|a| std::cmp::Reverse(a.1));
         Ok(out)
     }
 
