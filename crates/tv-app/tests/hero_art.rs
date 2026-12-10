@@ -35,7 +35,7 @@ fn hero_width_follows_the_window_in_physical_pixels() {
 fn a_1920_source_in_a_1280_window_is_at_least_the_window_and_never_more_than_the_source() {
     let l = Limits::new(GPU_MAX_DIM, DESKTOP_MEM);
     let w = art_size::backdrop_width(1280, Some(1920), &l);
-    assert!(w >= 1280 && w <= 1920);
+    assert!((1280..=1920).contains(&w));
     let w = art_size::backdrop_width(3840, Some(1920), &l);
     assert_eq!(w, 1920);
     let d = decode_and_fit(&png(1920, 1080), w, 0).unwrap();

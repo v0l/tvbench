@@ -22,8 +22,9 @@ fn width_of(url: &str) -> u32 {
 
 fn fixture(w: u32, h: u32, seed: u32) -> Vec<u8> {
     let img = image::RgbaImage::from_fn(w, h, |x, y| {
-        let stripe = ((x * 64 / w + y * 36 / h + seed) % 2) * 40;
-        let edge = (x * 1920 / w % 120 == 0 || y * 1080 / h % 120 == 0) as u32 * 150;
+        let stripe = (!(x * 64 / w + y * 36 / h + seed).is_multiple_of(2)) as u32 * 40;
+        let on_line = (x * 1920 / w).is_multiple_of(120) || (y * 1080 / h).is_multiple_of(120);
+        let edge = on_line as u32 * 150;
         let r = (x * 200 / w / 2 + stripe + edge).min(255) as u8;
         let g = (y * 200 / h / 2 + stripe + edge).min(255) as u8;
         image::Rgba([r, g, (90 + seed).min(255) as u8, 255])
@@ -134,7 +135,7 @@ fn a_1920_source_in_a_1280_window_decodes_at_least_the_window_and_at_most_the_so
         std::thread::sleep(Duration::from_millis(5));
     }
     let w = got.expect("full size arrived").size.0;
-    assert!(w >= 1280 && w <= 1920);
+    assert!((1280..=1920).contains(&w));
 }
 
 #[test]
