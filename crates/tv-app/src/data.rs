@@ -426,6 +426,7 @@ impl Data {
                                     _ => None,
                                 },
                                 events_read: s.events_read + g.events_read,
+                                next_services: [s.next_services, g.next_services].concat(),
                             },
                         });
                     }

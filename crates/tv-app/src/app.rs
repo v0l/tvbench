@@ -1111,7 +1111,7 @@ impl App {
         let watching = self.playing.is_some() || self.playback.is_active();
         let c = crate::guide_worker::Conditions {
             watching,
-            other_tuner_use: false,
+            other_tuner_use: matches!(&self.screen, Page::Live(v) if v.is_refreshing()),
             idle_secs: self.idle.idle_for(),
             hour: chrono::Local::now().hour(),
             prefs: self.env.settings.live,

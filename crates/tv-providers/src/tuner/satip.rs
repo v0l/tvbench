@@ -430,6 +430,8 @@ impl Drop for SatIpStream {
     }
 }
 
+pub const DEFAULT_TIMEOUT_SECS: u64 = 5;
+
 pub struct SatIp {
     host: String,
     port: u16,
@@ -445,7 +447,7 @@ impl SatIp {
             host: host.to_string(),
             port,
             http_port: None,
-            timeout: Duration::from_secs(5),
+            timeout: Duration::from_secs(DEFAULT_TIMEOUT_SECS),
             frontends: None,
             source: 1,
         }

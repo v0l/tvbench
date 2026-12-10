@@ -102,6 +102,8 @@ pub fn listen(
     listen_until(backend, tune, wait, builder, &|| false)
 }
 
+pub const READ_SLICE_MS: u64 = 16;
+
 pub fn listen_until(
     backend: &dyn TunerBackend,
     tune: &Tune,
@@ -116,7 +118,7 @@ pub fn listen_until(
         if stop() {
             break;
         }
-        let chunk = match stream.read(left.min(Duration::from_millis(16))) {
+        let chunk = match stream.read(left.min(Duration::from_millis(READ_SLICE_MS))) {
             Ok(c) => c,
             Err(TunerError::Timeout) => continue,
             Err(e) => return Err(e),
