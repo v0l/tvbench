@@ -116,4 +116,20 @@ chmod +x "$work/noip/ip"
 check "real install fails without a serve address" bash -c "out=\$(PATH=$work/noip:\$PATH '$repo/scripts/webos-install.sh' 192.0.2.1 --ipk '$ipk' 2>&1); [ \$? != 0 ] && grep -q WEBOS_SERVE_HOST <<<\"\$out\" && ! grep -q 'tv#' <<<\"\$out\""
 check "dry run keeps the placeholder address" bash -c "PATH=$work/noip:\$PATH '$repo/scripts/webos-install.sh' 192.0.2.1 --dry-run --ipk '$ipk' | grep -q DESKTOP_ADDRESS"
 
+release_out=$work/release
+release_run() { WEBOS_PKG_OUT=$out WEBOS_RELEASE_OUT=$release_out "$repo/scripts/webos-release.sh" "$@"; }
+release_files() {
+    release_run "v$version" &&
+        [ -f "$release_out/tvbench-v$version-webos-armv7.ipk" ] &&
+        (cd "$release_out" && sha256sum -c "tvbench-v$version-webos-armv7.ipk.sha256")
+}
+manifest_fields() {
+    local m=$release_out/webosbrew.json hash
+    hash=$(sha256sum "$release_out/tvbench-v$version-webos-armv7.ipk" | cut -d' ' -f1)
+    jq -e --arg v "$version" --arg h "$hash" '.id == "org.tvbench.app" and .version == $v and .type == "native" and .rootRequired == false and .ipkHash.sha256 == $h and (.ipkUri | endswith("tvbench-v" + $v + "-webos-armv7.ipk")) and (.iconUri | length > 0) and (.manifestUri | endswith("webosbrew.json")) and (.title | length > 0)' "$m"
+}
+check "release names, hashes the ipk" release_files
+check "manifest fields and ipk hash" manifest_fields
+check "release refuses a tag that is not the workspace version" bash -c "! WEBOS_PKG_OUT=$out WEBOS_RELEASE_OUT=$work/r2 '$repo/scripts/webos-release.sh' v99.0.0"
+
 exit $fail

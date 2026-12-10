@@ -1,8 +1,10 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde::Deserialize;
 use tv_update::version::is_newer;
+use tv_update::webos::{Fetch, Installer, Offer};
 
 use crate::jobs::Job;
 
@@ -15,6 +17,8 @@ pub enum Status {
     Checking,
     UpToDate,
     Available(String),
+    Confirm(String),
+    Installing(String),
     Failed(String),
 }
 
@@ -74,7 +78,28 @@ pub struct UpdateCheck {
     url: Option<String>,
     current: String,
     pub status: Status,
-    job: Option<Job<Status>>,
+    job: Option<Job<(Status, Option<Offer>)>>,
+    webos: Option<WebosChannel>,
+}
+
+struct WebosChannel {
+    feed: String,
+    data_dir: PathBuf,
+    offer: Option<Offer>,
+    fetch: Arc<dyn Fetch + Send + Sync>,
+    installer: Arc<dyn Installer + Send + Sync>,
+}
+
+fn webos_check(fetch: &dyn Fetch, feed: &str, current: &str) -> (Status, Option<Offer>) {
+    match fetch
+        .text(feed)
+        .map_err(|e| short(&e))
+        .and_then(|body| tv_update::webos::parse_feed(current, body.as_bytes()))
+    {
+        Ok(Some(offer)) => (Status::Available(offer.version.clone()), Some(offer)),
+        Ok(None) => (Status::UpToDate, None),
+        Err(e) => (Status::Failed(short(&e)), None),
+    }
 }
 
 impl UpdateCheck {
@@ -89,7 +114,74 @@ impl UpdateCheck {
             current: CURRENT_VERSION.to_string(),
             status,
             job: None,
+            webos: None,
         }
+    }
+
+    pub fn webos(
+        feed: String,
+        data_dir: PathBuf,
+        fetch: Arc<dyn Fetch + Send + Sync>,
+        installer: Arc<dyn Installer + Send + Sync>,
+    ) -> UpdateCheck {
+        let mut check = UpdateCheck::new(Some(feed.clone()));
+        check.webos = Some(WebosChannel {
+            feed,
+            data_dir,
+            offer: None,
+            fetch,
+            installer,
+        });
+        check
+    }
+
+    pub fn is_webos(&self) -> bool {
+        self.webos.is_some()
+    }
+
+    pub fn press(&mut self) -> Result<String, String> {
+        if self.webos.is_none() {
+            return if self.start() {
+                Ok("Checking for updates".into())
+            } else {
+                Err("No update address is set".into())
+            };
+        }
+        match self.status.clone() {
+            Status::Checking | Status::Installing(_) => Err("Busy, wait a moment".into()),
+            Status::Available(v) => {
+                self.status = Status::Confirm(v);
+                Ok("Press OK again to install the update".into())
+            }
+            Status::Confirm(v) => {
+                self.start_install(v);
+                Ok("Downloading the update".into())
+            }
+            _ => {
+                self.start();
+                Ok("Checking for updates".into())
+            }
+        }
+    }
+
+    fn start_install(&mut self, version: String) {
+        let Some(w) = &self.webos else {
+            return;
+        };
+        let Some(offer) = w.offer.clone() else {
+            self.status = Status::Failed("No update to install".into());
+            return;
+        };
+        let (fetch, installer, dir) = (w.fetch.clone(), w.installer.clone(), w.data_dir.clone());
+        let current = self.current.clone();
+        self.status = Status::Installing(version);
+        self.job = Some(Job::spawn(
+            Duration::from_secs(900),
+            move |_| match tv_update::webos::apply(&*fetch, &*installer, &dir, &offer, &current) {
+                Ok(()) => (Status::Installing(offer.version.clone()), None),
+                Err(e) => (Status::Failed(short(&e.to_string())), None),
+            },
+        ));
     }
 
     pub fn from_dir(dir: &Path) -> UpdateCheck {
@@ -113,8 +205,16 @@ impl UpdateCheck {
         }
         let current = self.current.clone();
         self.status = Status::Checking;
+        if let Some(w) = &self.webos {
+            let fetch = w.fetch.clone();
+            let feed = w.feed.clone();
+            self.job = Some(Job::spawn(Duration::from_secs(25), move |_| {
+                webos_check(&*fetch, &feed, &current)
+            }));
+            return true;
+        }
         self.job = Some(Job::spawn(Duration::from_secs(25), move |_| {
-            check(&url, &current, &crate::textures::http_get)
+            (check(&url, &current, &crate::textures::http_get), None)
         }));
         true
     }
@@ -124,7 +224,18 @@ impl UpdateCheck {
             return;
         };
         match job.poll() {
-            Some(status) => {
+            Some((status, offer)) => {
+                if let Some(w) = &mut self.webos
+                    && offer.is_some()
+                {
+                    w.offer = offer;
+                }
+                if matches!(self.status, Status::Installing(_))
+                    && matches!(status, Status::Installing(_))
+                {
+                    self.job = None;
+                    return;
+                }
                 self.status = status;
                 self.job = None;
             }
@@ -142,7 +253,10 @@ impl UpdateCheck {
             Status::Idle => "Check now".into(),
             Status::Checking => "Checking".into(),
             Status::UpToDate => "Up to date".into(),
+            Status::Available(_) if self.webos.is_some() => "Update available".into(),
             Status::Available(_) => "Available".into(),
+            Status::Confirm(_) => "Press OK to install".into(),
+            Status::Installing(_) => "Installing".into(),
             Status::Failed(_) => "Failed".into(),
         }
     }
@@ -159,6 +273,8 @@ impl UpdateCheck {
             Status::Checking => "Asking the update address".into(),
             Status::UpToDate => format!("Version {} is the newest", self.current),
             Status::Available(v) => format!("Version {v} is out, installed {}", self.current),
+            Status::Confirm(v) => format!("Install {v}, the old version stays until it starts"),
+            Status::Installing(v) => format!("Installing {v}, the app restarts when done"),
             Status::Failed(e) => e.clone(),
         }
     }
