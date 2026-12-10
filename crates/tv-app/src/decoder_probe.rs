@@ -368,7 +368,7 @@ pub fn reason_text(reason: &DecodePathReason) -> String {
         DecodePathReason::HardwareFailedDuringPlayback(why) => {
             format!("hardware failed while playing: {why}")
         }
-        DecodePathReason::HardwareDisabledByHost => "hardware decode turned off after a failure".into(),
+        DecodePathReason::HardwareDisabledByHost => "hardware decode is off for this play".into(),
         DecodePathReason::Requested => "software requested".into(),
     }
 }
