@@ -517,6 +517,11 @@ pub fn skeleton_row(p: &mut Painter, x: f32, y: f32, w: f32, h: f32, pitch: f32,
     glass_bench_ui::skeleton_row(p, &skin(), x, y, w, h, pitch, n, t);
 }
 
+pub fn skeleton_column(p: &mut Painter, area: Rect, row_h: f32, gap: f32, t: f32, reduced: bool) {
+    let s = Skin::new(skin().theme.with_reduced_motion(reduced)).with_pointer(pointer_mode());
+    glass_bench_ui::skeleton_column(p, &s, area, row_h, gap, t);
+}
+
 pub fn corner_pills(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rect) {
     let badges = item.badges();
     let tile = badges.tile();

@@ -836,7 +836,7 @@ impl App {
 
     fn toast(&mut self, text: &str) {
         self.toast = toast_stack(self.env.settings.reduced);
-        self.toast.push(glass_bench_ui::ToastSpec::new(text));
+        self.toast.say(text);
         self.toast_shown = Some(text.to_string());
     }
 

@@ -382,7 +382,7 @@ impl LiveView {
     fn scroll_goal(&self, lay: &Layout) -> f32 {
         let m = self.metrics();
         let spec = ScrollSpec::new(m.content_height(), self.geo.area.h, lay.anchor);
-        scroll_target(&spec, self.focus_index() as f32 * m.pitch(), m.row_h())
+        scroll_target(&spec, m.row_top(self.focus_index()), m.row_h())
     }
 
     pub fn hold_scroll_rows(&mut self, rows: f32) {
@@ -993,6 +993,10 @@ impl LiveView {
         self.paint_status(p);
         if self.loading {
             ui::message(p, self.geo.x + 36.0, self.geo.area.y + 24.0, "Loading channels", "");
+            let a = self.geo.area;
+            let top = a.y + 24.0 + 72.0;
+            let rows = Rect::new(self.geo.x + 36.0, top, self.geo.w - 72.0, (a.bottom() - top).max(0.0));
+            ui::skeleton_column(p, rows, self.geo.row_h, self.geo.gap, st.clock, env.settings.reduced);
         } else if self.model.count() == 0 {
             let hint = if self.model.channel_count() == 0 {
                 "Scan for channels in Settings, Live TV"
