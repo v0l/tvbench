@@ -515,6 +515,14 @@ impl Live for Tuner {
         ctx.cancel.check()?;
         let book = ChannelBook::load(&self.book_path);
         let services = self.services(ctx)?;
+        let service_transponders: Vec<(String, String)> = services
+            .iter()
+            .filter_map(|s| {
+                s.tune
+                    .as_ref()
+                    .map(|t| (background::transponder_key(t), s.key.clone()))
+            })
+            .collect();
         let state_path = background::state_path_for(&self.guide_path);
         let mut state = background::GuideState::load(&state_path);
         let now = background::unix_now();
@@ -545,6 +553,17 @@ impl Live for Tuner {
                 complete,
                 last_complete: state.last_complete,
                 events_read: read,
+                next_services: order
+                    .iter()
+                    .find(|v| !state.visited.contains(&v.key))
+                    .map(|next| {
+                        service_transponders
+                            .iter()
+                            .filter(|(k, _)| *k == next.key)
+                            .map(|(_, s)| s.clone())
+                            .collect()
+                    })
+                    .unwrap_or_default(),
             }
         };
         if total == 0 {

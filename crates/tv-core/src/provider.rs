@@ -350,4 +350,6 @@ pub struct GuideProgress {
     pub last_complete: Option<i64>,
     #[serde(default)]
     pub events_read: usize,
+    #[serde(default)]
+    pub next_services: Vec<String>,
 }

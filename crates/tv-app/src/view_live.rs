@@ -380,21 +380,25 @@ impl LiveView {
         self.model.row_ids(from, from + self.geo.visible * 3)
     }
 
-    pub fn read_this_channel(&mut self, env: &Env) {
-        if self.watching || self.refresh_job.is_some() {
-            return;
+    pub fn read_this_channel(&mut self, env: &Env) -> Outcome {
+        if self.watching {
+            return Outcome::Toast("Guide reading is off while you watch".to_string());
+        }
+        if self.refresh_job.is_some() {
+            return Outcome::None;
         }
         let Some(row) = self.programmes_row else {
-            return;
+            return Outcome::None;
         };
         let ids = self.model.row_ids(row, row + 1);
         if ids.is_empty() {
-            return;
+            return Outcome::None;
         }
         self.refresh_job = Some(env.data.refresh_guide_job(ids));
         self.refreshes_started += 1;
         self.reads_scoped += 1;
         self.status = "Reading this channel from the air".to_string();
+        Outcome::None
     }
 
     fn start_refresh(&mut self, env: &Env, note: &str) {
@@ -570,8 +574,7 @@ impl LiveView {
     fn press_programmes(&mut self, key: Key, env: &Env) -> Outcome {
         let n = self.programme_events().len();
         if n == 0 && key == Key::Select {
-            self.read_this_channel(env);
-            return Outcome::None;
+            return self.read_this_channel(env);
         }
         match key {
             Key::Up => {
@@ -699,7 +702,12 @@ impl LiveView {
         let gv = &env.guide_view;
         self.guide_busy = gv.waiting() || gv.active;
         self.guide_line = gv.line(crate::live::local_hm);
-        self.empty_text = gv.empty_channel_text();
+        let key = self
+            .programmes_row
+            .and_then(|r| self.model.channel(r))
+            .map(|c| c.id.id.clone())
+            .unwrap_or_default();
+        self.empty_text = gv.empty_channel_text(&key);
         if gv.generation != self.seen_generation {
             self.seen_generation = gv.generation;
             self.reload_guides = true;

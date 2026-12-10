@@ -6,10 +6,10 @@ pub const MARGIN: f32 = 96.0;
 pub const COLUMN_MAX: f32 = 1728.0;
 pub const GRID_GUTTER: f32 = 16.0;
 pub const SMALLEST_GRID_TEXT: f32 = 19.0;
-pub const MIN_TEXT_PX: f32 = 12.0;
+pub const PHONE_REFERENCE_W: f32 = 412.0;
 pub const GRID_MIN_COL_W: f32 =
     crate::live_paint::CHANNEL_COL + GRID_GUTTER + crate::live_paint::PX_PER_HOUR;
-pub const STACK_BELOW_SCALE: f32 = MIN_TEXT_PX / SMALLEST_GRID_TEXT;
+pub const STACK_BELOW_SCALE: f32 = PHONE_REFERENCE_W / MIN_W;
 const ROWS_TOP: f32 = 700.0;
 const ROWS_BOTTOM: f32 = 380.0;
 
@@ -72,7 +72,7 @@ impl Layout {
     }
 
     pub fn stacked(&self) -> bool {
-        self.scale < STACK_BELOW_SCALE || self.col_w() < GRID_MIN_COL_W
+        self.scale <= STACK_BELOW_SCALE
     }
 
     pub fn vshift(&self) -> f32 {
@@ -158,9 +158,9 @@ mod tests {
             (360.0, 800.0, true),
             (390.0, 844.0, true),
             (412.0, 900.0, true),
-            (600.0, 960.0, true),
-            (768.0, 1024.0, true),
-            (900.0, 1200.0, true),
+            (600.0, 960.0, false),
+            (768.0, 1024.0, false),
+            (900.0, 1200.0, false),
             (1024.0, 768.0, false),
             (1278.0, 1394.0, false),
             (1280.0, 720.0, false),
@@ -183,7 +183,7 @@ mod tests {
             assert_eq!(l.stacked(), stacked, "{w}x{h}");
             if !stacked {
                 assert!(l.col_w() >= GRID_MIN_COL_W, "{w}x{h}");
-                assert!(SMALLEST_GRID_TEXT * l.scale >= MIN_TEXT_PX - 0.01, "{w}x{h}");
+                assert!(SMALLEST_GRID_TEXT * l.scale > SMALLEST_GRID_TEXT * STACK_BELOW_SCALE, "{w}x{h}");
             }
         }
     }
