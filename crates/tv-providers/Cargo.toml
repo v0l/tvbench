@@ -9,7 +9,8 @@ publish.workspace = true
 workspace = true
 
 [features]
-default = ["jellyfin", "local-folder", "remote", "radio", "dlna", "emby", "iptv", "tuner"]
+default = ["jellyfin", "local-folder", "remote", "radio", "dlna", "emby", "iptv", "tuner", "metadata"]
+metadata = ["dep:ureq"]
 jellyfin = ["dep:ureq", "dep:socket2"]
 emby = ["jellyfin"]
 radio = ["dep:ureq"]

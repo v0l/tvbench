@@ -1,0 +1,112 @@
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use sha2::{Digest, Sha256};
+use tv_app::updates::{Status, UpdateCheck};
+use tv_update::webos::{Fetch, Installer};
+
+const BASE: &str = "https://example.org/dl";
+
+struct Feed {
+    ipk: Vec<u8>,
+}
+
+fn hex(b: &[u8]) -> String {
+    Sha256::digest(b)
+        .iter()
+        .map(|x| format!("{x:02x}"))
+        .collect()
+}
+
+impl Fetch for Feed {
+    fn download(&self, url: &str, dest: &Path) -> Result<(), String> {
+        let body = if url.contains("v0.1.0") {
+            b"old".to_vec()
+        } else {
+            self.ipk.clone()
+        };
+        std::fs::write(dest, body).map_err(|e| e.to_string())
+    }
+
+    fn text(&self, url: &str) -> Result<String, String> {
+        if url.ends_with("SHA256SUMS") {
+            let (tag, body): (&str, &[u8]) = if url.contains("v0.1.0") {
+                ("v0.1.0", b"old")
+            } else {
+                ("v99.0.0", b"new")
+            };
+            return Ok(format!("{}  tvbench-{tag}-webos-armv7.ipk\n", hex(body)));
+        }
+        Ok(format!(
+            "{{\"tag_name\":\"v99.0.0\",\"assets\":[{{\"name\":\"tvbench-v99.0.0-webos-armv7.ipk\",\"browser_download_url\":\"{BASE}/download/v99.0.0/tvbench-v99.0.0-webos-armv7.ipk\"}},{{\"name\":\"SHA256SUMS\",\"browser_download_url\":\"{BASE}/download/v99.0.0/SHA256SUMS\"}}]}}"
+        ))
+    }
+}
+
+#[derive(Default)]
+struct Recorder(Mutex<Vec<Vec<u8>>>);
+
+impl Installer for Recorder {
+    fn install(&self, ipk: &Path) -> Result<(), String> {
+        self.0.lock().unwrap().push(std::fs::read(ipk).unwrap());
+        Ok(())
+    }
+}
+
+fn settle(u: &mut UpdateCheck, until: impl Fn(&Status) -> bool) {
+    let t = Instant::now();
+    while !until(&u.status) && t.elapsed() < Duration::from_secs(10) {
+        u.poll();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn settings_row_offers_confirms_and_installs() {
+    let dir = tempfile::tempdir().unwrap();
+    let installer = Arc::new(Recorder::default());
+    let mut u = UpdateCheck::webos(
+        "https://example.org/feed".into(),
+        dir.path().to_path_buf(),
+        Arc::new(Feed {
+            ipk: b"new".to_vec(),
+        }),
+        installer.clone(),
+    );
+    u.press().unwrap();
+    settle(&mut u, |s| matches!(s, Status::Available(_)));
+    assert_eq!(u.status, Status::Available("99.0.0".into()));
+    assert_eq!(u.value_label(), "Update available");
+
+    u.press().unwrap();
+    assert_eq!(u.status, Status::Confirm("99.0.0".into()));
+    assert!(installer.0.lock().unwrap().is_empty());
+
+    u.press().unwrap();
+    settle(&mut u, |s| {
+        !matches!(s, Status::Installing(_)) || installer.0.lock().unwrap().len() == 1
+    });
+    assert_eq!(installer.0.lock().unwrap().as_slice(), &[b"new".to_vec()]);
+}
+
+#[test]
+fn a_bad_download_shows_failed_and_installs_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let installer = Arc::new(Recorder::default());
+    let mut u = UpdateCheck::webos(
+        "https://example.org/feed".into(),
+        dir.path().to_path_buf(),
+        Arc::new(Feed {
+            ipk: b"tampered".to_vec(),
+        }),
+        installer.clone(),
+    );
+    u.press().unwrap();
+    settle(&mut u, |s| matches!(s, Status::Available(_)));
+    u.press().unwrap();
+    u.press().unwrap();
+    settle(&mut u, |s| matches!(s, Status::Failed(_)));
+    assert!(matches!(u.status, Status::Failed(_)));
+    assert!(installer.0.lock().unwrap().is_empty());
+}

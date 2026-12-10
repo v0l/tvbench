@@ -2,7 +2,7 @@ use glass_bench_render::{Painter, Quality, TextStyle};
 use tv_core::focus::{InputConfig, Key, KeyEvent, KeyState};
 use tv_core::geom::Rect;
 use tv_core::idle::IdleClock;
-use tv_core::media::MediaId;
+use tv_core::media::{MediaId, MediaItem};
 
 use crate::data::{Data, default_registry};
 use crate::home_load::HomeLoader;
@@ -205,7 +205,17 @@ impl App {
         app.use_system_audio();
         app.use_config_dir_for_sources();
         app.env.updates = crate::updates::UpdateCheck::from_dir(&crate::config::config_dir());
-        app.env.os_updates = crate::os_updates::OsUpdates::from_env();
+        if let (Some(dir), Some(feed)) = (
+            crate::webos_update::data_dir(),
+            crate::webos_update::default_feed(),
+        ) {
+            app.env.updates = crate::updates::UpdateCheck::webos(
+                feed,
+                dir,
+                std::sync::Arc::new(crate::webos_update::HttpFetch),
+                std::sync::Arc::new(crate::webos_update::LunaInstaller),
+            );
+        }        app.env.os_updates = crate::os_updates::OsUpdates::from_env();
         app.env.cec = crate::cec_link::CecLink::from_env();
         app.net =
             tv_core::network::NetworkMonitor::new(Box::new(tv_core::network::LinuxProbe::system()));
@@ -623,9 +633,20 @@ impl App {
 
     fn panel_key(&mut self, key: Key) {
         let Some(p) = &mut self.panel else { return };
-        match p.press(key, &self.env) {
+        let out = p.press(key, &self.env);
+        self.panel_outcome(out);
+    }
+
+    pub(crate) fn panel_outcome(&mut self, out: crate::panel::PanelOutcome) {
+        match out {
             crate::panel::PanelOutcome::None => {}
             crate::panel::PanelOutcome::Close => self.panel = None,
+            crate::panel::PanelOutcome::Reload => {
+                self.panel = None;
+                if let Some(d) = self.details.last_mut() {
+                    d.reload(&self.env);
+                }
+            }
             crate::panel::PanelOutcome::Play(id) => {
                 self.panel = None;
                 self.controls.reset();
@@ -851,6 +872,12 @@ impl App {
             }
             return;
         }
+        if let Some(p) = &mut self.panel {
+            for c in text.chars() {
+                p.type_char(c);
+            }
+            return;
+        }
         if let Page::Search(s) = &mut self.screen {
             s.type_text(text, &self.env.data);
         }
@@ -869,6 +896,10 @@ impl App {
             n.backspace();
             return;
         }
+        if let Some(p) = &mut self.panel {
+            p.backspace();
+            return;
+        }
         if let Page::Search(s) = &mut self.screen {
             s.backspace(&self.env.data);
         }
@@ -882,6 +913,7 @@ impl App {
                 .network_view
                 .as_ref()
                 .is_some_and(|s| s.in_text_entry())
+            || self.panel.as_ref().is_some_and(|p| p.keyboard().is_some())
     }
 
     fn dispatch(&mut self, ev: KeyEvent) {
@@ -1020,6 +1052,12 @@ impl App {
                 self.panel = Some(Box::new(crate::view_tuner::TunerView::new(&self.env)));
             }
             Outcome::OpenScan => self.open_scan_for_entry(),
+            Outcome::OpenFixMatch(item) => {
+                self.panel = Some(Box::new(crate::view_fixmatch::FixMatchView::new(&item)));
+            }
+            Outcome::OpenMetadata => {
+                self.panel = Some(Box::new(crate::view_metadata::MetadataView::new(&self.env)));
+            }
             Outcome::OpenNetwork => {
                 self.network_view = Some(Box::new(crate::view_network::NetworkView::new(
                     self.env.net_backend.clone(),
@@ -1177,6 +1215,9 @@ impl App {
     fn net_tick(&mut self) {
         let now = std::time::Duration::from_secs_f32(self.now);
         let change = self.net.poll(now);
+        if change.is_some() {
+            crate::wake::notify();
+        }
         self.env.network = self.net.status();
         self.env.network_state = self.net.state();
         if !self.env.network.is_up() {
@@ -2011,10 +2052,11 @@ impl App {
         ui::set_high_contrast(self.env.settings.high_contrast);
         ui::set_pointer_mode(
             self.key_anchor.is_none()
-                && matches!(
-                    self.input.device(),
-                    tv_core::input::Device::Pointer | tv_core::input::Device::Touch
-                ),
+                && match self.input.device() {
+                    tv_core::input::Device::Pointer => self.input.pointer_present(),
+                    tv_core::input::Device::Touch => true,
+                    _ => false,
+                },
         );
         st.begin_frame(self.last_dt);
         st.audio_output = (self.env.audio.max_channels(), self.env.audio.takes());
@@ -2249,6 +2291,55 @@ impl App {
 
     pub fn details_open(&self) -> usize {
         self.details.len()
+    }
+
+    pub fn details_item(&self) -> Option<&MediaItem> {
+        self.details.last().map(|d| &d.item)
+    }
+
+    pub fn details_buttons(&self) -> Vec<String> {
+        self.details.last().map(|d| d.button_labels()).unwrap_or_default()
+    }
+
+    pub fn open_metadata(&mut self) {
+        self.apply(Outcome::OpenMetadata);
+    }
+
+    pub fn open_details_item(&mut self, item: MediaItem) {
+        let from = Rect::new(self.env.layout.w * 0.5 - 100.0, 400.0, 200.0, 300.0);
+        let d = tv_core::provider::Details {
+            item: item.clone(),
+            children: Vec::new(),
+            similar: Vec::new(),
+        };
+        self.details
+            .push(DetailsView::with_result(item, Ok(d), from, &self.env));
+    }
+
+    pub fn open_fix_match(&mut self, item: MediaItem) {
+        self.apply(Outcome::OpenFixMatch(Box::new(item)));
+    }
+
+    pub fn open_fix_match_with(
+        &mut self,
+        item: MediaItem,
+        enricher: tv_core::metadata::enricher::Enricher,
+    ) {
+        self.panel = Some(Box::new(crate::view_fixmatch::FixMatchView::with_enricher(
+            &item,
+            Some(enricher),
+        )));
+    }
+    pub fn panel_submit(&mut self) {
+        self.submit();
+    }
+
+    pub fn panel_testing(&self) -> bool {
+        self.panel.as_ref().is_some_and(|p| p.busy())
+    }
+
+    pub fn panel_busy(&self) -> bool {
+        self.panel_testing()
     }
 
     pub fn details_warning(&self) -> Option<&crate::view_details::Warn> {

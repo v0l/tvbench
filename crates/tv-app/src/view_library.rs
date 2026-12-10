@@ -396,10 +396,7 @@ impl LibraryView {
                 p.glow(rect, 28.0, 30.0, paper(0.3 * fa));
             }
             let base = if on { 0.20 } else { 0.08 };
-            p.fill(rect, 28.0, paper(base + (0.96 - base) * fa));
-            if ring > 0.02 {
-                p.ring(rect.inflate(2.0), 30.0, 4.0, paper(0.95 * ring));
-            }
+            p.fill(rect, 28.0, paper(base + (0.96 - base) * fa + ui::hover_lift(base) * ring));
             let c = paper(if on { 1.0 } else { 0.75 }).mix(INK, fa);
             p.text(
                 rect.x + 28.0,

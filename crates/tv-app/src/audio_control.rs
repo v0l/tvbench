@@ -318,8 +318,8 @@ impl AudioControl {
             .map_or_else(|| self.resolved.takes.clone(), |f| f.1.clone())
     }
 
-    pub fn sink_caps(&self) -> crate::media_policy::audio_policy::SinkCaps {
-        crate::media_policy::audio_policy::SinkCaps::pcm(self.max_channels())
+    pub fn sink_caps(&self) -> tv_core::media_policy::audio_policy::SinkCaps {
+        tv_core::media_policy::audio_policy::SinkCaps::pcm(self.max_channels())
     }
 
     pub fn summary(&self) -> String {
@@ -517,7 +517,7 @@ mod tests {
 
     #[test]
     fn the_channel_choice_changes_which_track_wins() {
-        use crate::media_policy::audio_policy::{AudioCodec, TrackDesc, choose_track};
+        use tv_core::media_policy::audio_policy::{AudioCodec, TrackDesc, choose_track};
         let mut c = AudioControl::new(Arc::new(FakeOutputs::new(vec![usb()])));
         let tracks = vec![
             TrackDesc {

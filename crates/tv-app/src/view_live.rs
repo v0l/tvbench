@@ -855,12 +855,15 @@ impl LiveView {
         focused: bool,
     ) {
         if focused {
-            p.fill(r, r.h * 0.5, paper(0.96));
+            let lit = ui::keyboard_lit(true);
+            p.fill(r, r.h * 0.5, paper(ui::pill_alpha(0.10, true)));
             p.text(
                 r.x + size * 0.55,
                 r.y + (r.h - size * 1.25) * 0.5,
                 label,
-                TextStyle::new(size, 700, ui::INK).width(r.w).lines(1),
+                TextStyle::new(size, 700, if lit { ui::INK } else { txt(0.95) })
+                    .width(r.w)
+                    .lines(1),
             );
             return;
         }

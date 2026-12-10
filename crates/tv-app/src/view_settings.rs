@@ -64,6 +64,7 @@ pub enum Pref {
     Remote,
     Updates,
     Network,
+    Metadata,
     LiveTv,
     TunerStatus,
     TunerScan,
@@ -99,6 +100,7 @@ impl Pref {
             Pref::Remote,
             Pref::Updates,
             Pref::Network,
+            Pref::Metadata,
             Pref::LiveTv,
             Pref::TunerStatus,
             Pref::TunerScan,
@@ -735,6 +737,7 @@ impl SettingsView {
                 return Outcome::Toast("Display link refreshed".into());
             }
             Pref::Network => return Outcome::OpenNetwork,
+            Pref::Metadata => return Outcome::OpenMetadata,
             Pref::LiveTv => return Outcome::OpenChannels,
             Pref::TunerStatus => return Outcome::OpenTuner,
             Pref::TunerScan => return Outcome::OpenScan,
@@ -751,6 +754,11 @@ impl SettingsView {
                 return Outcome::LiveChanged;
             }
             Pref::Updates => {
+                if env.updates.is_webos() {
+                    return match env.updates.press() {
+                        Ok(m) | Err(m) => Outcome::Toast(m),
+                    };
+                }
                 if env.updates.start() {
                     return Outcome::Toast("Checking for updates".into());
                 }
@@ -959,6 +967,25 @@ impl SettingsView {
                     "No network".to_string()
                 }
             }
+            CategoryId::Metadata => {
+                match crate::data::metadata_enricher(&crate::config::config_dir()) {
+                    Some(m) => {
+                        let on = env
+                            .data
+                            .registry
+                            .entries()
+                            .iter()
+                            .filter(|e| m.mode(&e.id) != tv_core::metadata::Mode::Off)
+                            .count();
+                        if on == 0 {
+                            "Off".to_string()
+                        } else {
+                            format!("On for {on}")
+                        }
+                    }
+                    None => "Off".to_string(),
+                }
+            }
             CategoryId::Remote => match &env.remote {
                 Some(r) => format!("Phone code {}", r.service.code()),
                 None => "TV remote and key hints".to_string(),
@@ -1026,6 +1053,11 @@ impl SettingsView {
                 s("Tuner"),
                 s("Open"),
                 s("Each frontend: type, lock, level, quality and who is using it"),
+            ),
+            Pref::Metadata => (
+                s("Metadata services"),
+                s("Open"),
+                s("Posters, plots and cast for sources with none. Off until you add a key and switch a source on"),
             ),
             Pref::GuideBackground => (
                 s("Guide in the background"),
@@ -1213,10 +1245,7 @@ impl SettingsView {
                 p.glow(rect, 28.0, 30.0, paper(0.25 * f));
             }
             if f > 0.0 {
-                p.fill(rect, 28.0, paper(0.10 + 0.86 * f));
-            }
-            if ring > 0.02 {
-                p.ring(rect.inflate(2.0), 30.0, 4.0, paper(0.95 * ring));
+                p.fill(rect, 28.0, paper(0.10 + 0.86 * f + ui::hover_lift(0.10) * ring));
             }
             crate::glyphs::icon_badge(
                 p,
@@ -1224,9 +1253,10 @@ impl SettingsView {
                 cat.icon,
             );
             let text_w = width - 92.0;
+            let tight = item_h < 71.0;
             p.text(
                 rect.x + 78.0,
-                rect.y + 4.0,
+                if tight { rect.y + 1.0 } else { rect.y + 4.0 },
                 cat.title,
                 TextStyle::new(29.0, 700, ui::txt(1.0).mix(INK, f))
                     .width(text_w)
@@ -1234,7 +1264,7 @@ impl SettingsView {
             );
             p.text(
                 rect.x + 78.0,
-                rect.y + item_h - 31.0,
+                rect.y + item_h - if tight { 26.5 } else { 31.0 },
                 &self.summary_of(*id, env),
                 TextStyle::new(21.0, 500, ui::txt(0.62).mix(INK, f))
                     .width(text_w)
@@ -1328,11 +1358,8 @@ impl SettingsView {
                 if f > 0.02 {
                     p.glow(rect, 33.0, 36.0, paper(0.3 * f));
                 }
-                p.fill(rect, 33.0, paper(0.10 + 0.86 * f));
-                if ring > 0.02 {
-                    p.ring(rect.inflate(2.0), 35.0, 4.0, paper(0.95 * ring));
-                }
-                p.text(
+                p.fill(rect, 33.0, paper(0.10 + 0.86 * f + ui::hover_lift(0.10) * ring));
+                    p.text(
                     rect.x,
                     rect.y + 16.0,
                     label,
@@ -1360,10 +1387,7 @@ impl SettingsView {
             if f > 0.02 {
                 p.glow(rect, 36.0, 36.0, paper(0.3 * f));
             }
-            p.fill(rect, 36.0, paper(0.10 + 0.86 * f));
-            if ring > 0.02 {
-                p.ring(rect.inflate(2.0), 38.0, 4.0, paper(0.95 * ring));
-            }
+            p.fill(rect, 36.0, paper(0.10 + 0.86 * f + ui::hover_lift(0.10) * ring));
             p.text(
                 rect.x,
                 rect.y + 16.0,
@@ -1406,10 +1430,7 @@ impl SettingsView {
             if f > 0.02 {
                 p.glow(rect, 40.0, 40.0, paper(0.3 * f));
             }
-            p.fill(rect, 40.0, paper(0.10 + 0.86 * f));
-            if ring > 0.02 {
-                p.ring(rect.inflate(2.0), 42.0, 4.0, paper(0.95 * ring));
-            }
+            p.fill(rect, 40.0, paper(0.10 + 0.86 * f + ui::hover_lift(0.10) * ring));
             let value_style = TextStyle::new(26.0, 700, ui::txt(0.92).mix(INK, f))
                 .width(pill_w - 24.0)
                 .align(TextAlign::Center)

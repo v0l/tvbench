@@ -14,6 +14,7 @@ Each file answers one question and describes what is true now. History is in git
 | [hdr.md](hdr.md) | see how HDR10 and HLG are read and tone mapped, and what is not verified |
 | [dolby-vision.md](dolby-vision.md) | see which Dolby Vision profiles play through which path, and what real Dolby Vision output would need |
 | [providers.md](providers.md) | add a media source, in Rust or as a separate process |
+| [metadata.md](metadata.md) | see how TMDB and TheTVDB fill in sources with no metadata, what is sent, and how a match is chosen |
 | [live-tv.md](live-tv.md) | see the Live screen, its keys, the EPG model and how the guide is read without stealing the tuner |
 | [apps.md](apps.md) | add an entry to the apps row |
 | [image.md](image.md) | build, flash and check the Pi 5 image |
@@ -21,6 +22,7 @@ Each file answers one question and describes what is true now. History is in git
 | [debian-os.md](debian-os.md) | build the Raspberry Pi OS based image, the packages and the apt repository, and read the parity list |
 | [webos.md](webos.md) | see what an LG webOS TV lets a native app do and how tvbench would be packaged for it |
 | [webos-play.md](webos-play.md) | see how video and audio play through the TV's own decoder on webOS |
+| [release.md](release.md) | see the release workflow, the webOS update path and the Homebrew Channel manifest |
 | [updates.md](updates.md) | understand A/B slots, signing and rollback, and install a bundle |
 | [boot.md](boot.md) | see what runs at boot, measure it, and read the crash evidence |
 | [remote.md](remote.md) | use or secure the phone remote |

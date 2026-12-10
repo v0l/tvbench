@@ -48,6 +48,8 @@ pub enum Outcome {
     DeinterlaceChanged,
     AudioChanged,
     OpenNetwork,
+    OpenMetadata,
+    OpenFixMatch(Box<MediaItem>),
     OpenChannels,
     PlayLive(MediaId),
     OpenTuner,

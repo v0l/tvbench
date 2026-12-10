@@ -157,6 +157,15 @@ impl Demo {
         bare_show.next_up = Some("S1 E1".into());
         add(bare_show);
 
+        for n in 1..=30u32 {
+            let key = format!("s-shelf-{n}");
+            let mut shelf = MediaItem::new(mid(&key), MediaKind::Show, format!("Shelf Show {n}"));
+            shelf.year = Some(1990 + n as u16);
+            shelf.child_count = Some(1);
+            shelf.artwork = art(fnv(&key), true);
+            add(shelf);
+        }
+
         let mut show = MediaItem::new(
             mid("s-many"),
             MediaKind::Show,

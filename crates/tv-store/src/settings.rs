@@ -23,6 +23,8 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("reduced_motion", "false"),
     ("high_contrast", "false"),
     ("key_hints", "true"),
+    ("metadata_sources", "{}"),
+    ("metadata_threshold", "85"),
     ("live_list_view", "false"),
     ("guide_background", "true"),
     ("guide_quiet", "0"),
@@ -42,6 +44,9 @@ pub const SCROLL_ANCHOR: Key<f32> = Key::new("scroll_anchor");
 pub const REDUCED_MOTION: Key<bool> = Key::new("reduced_motion");
 pub const HIGH_CONTRAST: Key<bool> = Key::new("high_contrast");
 pub const KEY_HINTS: Key<bool> = Key::new("key_hints");
+pub const METADATA_SOURCES: Key<std::collections::BTreeMap<String, String>> =
+    Key::new("metadata_sources");
+pub const METADATA_THRESHOLD: Key<u8> = Key::new("metadata_threshold");
 pub const LIVE_LIST_VIEW: Key<bool> = Key::new("live_list_view");
 pub const GUIDE_BACKGROUND: Key<bool> = Key::new("guide_background");
 pub const GUIDE_QUIET: Key<usize> = Key::new("guide_quiet");
@@ -53,6 +58,8 @@ pub const DECLARED: &[&str] = &[
     "reduced_motion",
     "high_contrast",
     "key_hints",
+    "metadata_sources",
+    "metadata_threshold",
     "live_list_view",
     "guide_background",
     "guide_quiet",
@@ -79,6 +86,8 @@ mod tests {
             REDUCED_MOTION.name,
             HIGH_CONTRAST.name,
             KEY_HINTS.name,
+            METADATA_SOURCES.name,
+            METADATA_THRESHOLD.name,
             LIVE_LIST_VIEW.name,
             GUIDE_BACKGROUND.name,
             GUIDE_QUIET.name,

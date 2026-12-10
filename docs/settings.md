@@ -18,6 +18,7 @@ Tests fail when a `Pref` has no category, appears twice, or sits in a category a
 | Subtitles | size, plate, opacity, position, delay |
 | Live TV | Live TV, Tuner, Scan for channels (with a tuner source) |
 | Network | Network |
+| Metadata | Metadata services, per source mode, keys, Test, confidence, cache, attribution |
 | Remote and CEC | Phone remote, HDMI control, HDMI input, Key hints |
 | Updates | Updates, and the OS update rows when available |
 | System | System, Benchmark |

@@ -20,6 +20,28 @@ thread_local! {
     static POINTER_MODE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+pub fn hover_lift(rest: f32) -> f32 {
+    (skin().theme.focus.pointer_rest_cap - rest).max(0.0)
+}
+
+pub fn hover_fill(rest: f32) -> f32 {
+    rest + hover_lift(rest)
+}
+
+pub fn pill_alpha(rest: f32, focused: bool) -> f32 {
+    if !focused {
+        rest
+    } else if pointer_mode() {
+        hover_fill(rest)
+    } else {
+        skin().theme.focus.fill
+    }
+}
+
+pub fn keyboard_lit(focused: bool) -> bool {
+    focused && !pointer_mode()
+}
+
 pub fn set_pointer_mode(on: bool) {
     POINTER_MODE.with(|c| c.set(on));
 }
@@ -237,7 +259,7 @@ pub fn button(
     primary: bool,
     accent: Color,
 ) -> f32 {
-    glass_bench_ui::button(
+    let w = glass_bench_ui::button(
         &mut st.r,
         p,
         &skin(),
@@ -248,7 +270,17 @@ pub fn button(
         shine,
         primary,
         accent,
-    )
+    );
+    if pointer_mode() && focus > 0.02 {
+        let h = skin().theme.spacing.button_height;
+        let rest = if primary { 0.16 } else { 0.12 };
+        p.fill(
+            Rect::new(x, y, w, h),
+            h * 0.5,
+            paper(hover_lift(rest) * focus.min(1.0)),
+        );
+    }
+    w
 }
 
 pub fn clock(p: &mut Painter, text: &str, lay: &Layout) {

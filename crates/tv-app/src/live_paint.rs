@@ -190,17 +190,14 @@ fn inside_rows(area: Rect, y: f32, h: f32) -> bool {
 }
 
 pub fn paint_channel_cell(p: &mut Painter, rect: Rect, area: Rect, c: &EpgChannel, look: &RowLook) {
-    let lit = look.focused && look.focus_visible;
+    let on = look.focused && look.focus_visible;
+    let lit = ui::keyboard_lit(on);
     let (ink, sub) = if lit {
         (INK, INK.alpha(0.65))
     } else {
         (txt(0.95), txt(0.6))
     };
-    p.fill(
-        rect,
-        18.0,
-        if lit { paper(0.96) } else { paper(0.10) },
-    );
+    p.fill(rect, 18.0, paper(ui::pill_alpha(0.10, on)));
     let show = inside_rows(area, rect.y, rect.h);
     let tile = Rect::new(rect.x + 78.0, rect.y + (rect.h - 54.0) * 0.5, 54.0, 54.0);
     logo_tile(p, tile, c);
@@ -281,17 +278,12 @@ pub fn paint_block(
     look: &RowLook,
     focused: bool,
 ) {
-    let lit = focused && look.focus_visible;
+    let on = focused && look.focus_visible;
+    let lit = ui::keyboard_lit(on);
     let none = b.kind == BlockKind::NoGuide;
-    let fill = if lit {
-        paper(0.96)
-    } else if none {
-        paper(0.05)
-    } else {
-        paper(0.13)
-    };
-    p.fill(rect, 14.0, fill);
-    if !lit {
+    let rest = if none { 0.05 } else { 0.13 };
+    p.fill(rect, 14.0, paper(ui::pill_alpha(rest, on)));
+    if !on {
         p.ring(rect, 14.0, 1.0, paper(if focused { 0.55 } else { 0.1 }));
     }
     if let BlockKind::Event(i) = b.kind {
@@ -569,7 +561,8 @@ pub struct ListRowLook<'a> {
 
 pub fn paint_list_row(p: &mut Painter, rect: Rect, area: Rect, look: &ListRowLook) {
     let c = look.channel;
-    let lit = look.focused && look.focus_visible;
+    let on = look.focused && look.focus_visible;
+    let lit = ui::keyboard_lit(on);
     let (ink, sub) = if lit {
         (INK, INK.alpha(0.7))
     } else if c.encrypted {
@@ -577,8 +570,8 @@ pub fn paint_list_row(p: &mut Painter, rect: Rect, area: Rect, look: &ListRowLoo
     } else {
         (txt(0.95), txt(0.62))
     };
-    p.fill(rect, 30.0, if lit { paper(0.96) } else { paper(0.08) });
-    if look.focused && !lit {
+    p.fill(rect, 30.0, paper(ui::pill_alpha(0.08, on)));
+    if look.focused && !on {
         p.ring(rect, 30.0, 1.5, paper(0.5));
     }
     let tile = Rect::new(rect.x + 100.0, rect.y + (rect.h - 64.0) * 0.5, 64.0, 64.0);
@@ -642,14 +635,15 @@ pub fn paint_list_row(p: &mut Painter, rect: Rect, area: Rect, look: &ListRowLoo
 }
 
 pub fn paint_programme_row(p: &mut Painter, rect: Rect, area: Rect, e: &EpgEvent, now: i64, focused: bool, focus_visible: bool) {
-    let lit = focused && focus_visible;
+    let on = focused && focus_visible;
+    let lit = ui::keyboard_lit(on);
     let (ink, sub) = if lit {
         (INK, INK.alpha(0.7))
     } else {
         (txt(0.95), txt(0.62))
     };
-    p.fill(rect, 28.0, if lit { paper(0.96) } else { paper(0.08) });
-    if focused && !lit {
+    p.fill(rect, 28.0, paper(ui::pill_alpha(0.08, on)));
+    if focused && !on {
         p.ring(rect, 28.0, 1.5, paper(0.5));
     }
     if !inside_rows(area, rect.y, rect.h) {
