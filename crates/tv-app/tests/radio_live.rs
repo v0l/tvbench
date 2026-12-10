@@ -99,6 +99,10 @@ fn service(key: &str, name: &str, number: u32, sid: u16, kind: Kind, url: String
         )),
         pids: vec![0, 17, 18, 292, 2325, 3840, 3841, 3842, 3843, 3844],
         url: Some(url),
+        provider: String::new(),
+        bouquets: Vec::new(),
+        lcn: None,
+        hd: false,
     }
 }
 
@@ -133,6 +137,9 @@ fn app(name: &str, gpu: Arc<Gpu>, st: &mut Stage) -> App {
             text: String::new(),
             genre: String::new(),
             rating: String::new(),
+            crid_series: String::new(),
+            crid_episode: String::new(),
+            image_url: String::new(),
         }],
     }
     .save(&book::guide_path_for("sat"))

@@ -88,6 +88,10 @@ fn service(key: &str, name: &str, number: u32, sid: u16) -> Service {
         )),
         pids: vec![0, 17, 18],
         url: Some(format!("http://10.0.0.2:8875/?src=1&freq=10847&pids={sid}")),
+        provider: String::new(),
+        bouquets: Vec::new(),
+        lcn: None,
+        hd: false,
     }
 }
 
@@ -100,6 +104,9 @@ fn entry(sid: u16, start: i64, end: i64, title: &str, text: &str) -> GuideEntry 
         text: text.into(),
         genre: String::new(),
         rating: String::new(),
+        crid_series: String::new(),
+        crid_episode: String::new(),
+        image_url: String::new(),
     }
 }
 

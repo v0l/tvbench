@@ -4,7 +4,10 @@ pub const DESIGN_H: f32 = 1080.0;
 pub const MIN_W: f32 = 1500.0;
 pub const MARGIN: f32 = 96.0;
 pub const COLUMN_MAX: f32 = 1728.0;
-pub const STACK_BELOW: f32 = 1700.0;
+pub const GRID_GUTTER: f32 = 16.0;
+pub const SMALLEST_GRID_TEXT: f32 = 19.0;
+pub const GRID_MIN_COL_W: f32 =
+    crate::live_paint::CHANNEL_COL + GRID_GUTTER + crate::live_paint::PX_PER_HOUR;
 const ROWS_TOP: f32 = 700.0;
 const ROWS_BOTTOM: f32 = 380.0;
 
@@ -67,7 +70,7 @@ impl Layout {
     }
 
     pub fn stacked(&self) -> bool {
-        self.col_w() < STACK_BELOW
+        self.col_w() * self.scale < GRID_MIN_COL_W
     }
 
     pub fn vshift(&self) -> f32 {
@@ -143,8 +146,41 @@ mod tests {
         let l = Layout::new(1080.0, 1920.0, 0);
         assert!((l.w - MIN_W).abs() < 0.01);
         assert!(l.h > 2500.0);
-        assert!(l.stacked());
+        assert!(!l.stacked());
         assert!(l.vshift() > 300.0);
+    }
+
+    #[test]
+    fn the_stacked_layout_is_for_phones_and_the_grid_for_every_desktop_window() {
+        let table: [(f32, f32, bool); 13] = [
+            (360.0, 800.0, true),
+            (390.0, 844.0, true),
+            (412.0, 900.0, true),
+            (600.0, 960.0, true),
+            (768.0, 1024.0, true),
+            (900.0, 1200.0, true),
+            (1024.0, 768.0, false),
+            (1278.0, 1394.0, false),
+            (1280.0, 720.0, false),
+            (1920.0, 1080.0, false),
+            (3840.0, 2160.0, false),
+            (1080.0, 1920.0, false),
+            (5120.0, 1440.0, false),
+        ];
+        for (w, h, stacked) in table {
+            let l = Layout::new(w, h, 0);
+            println!(
+                "STACKED {w}x{h}: {} column {:.0} px on screen (grid needs {:.0}) smallest grid text {:.1} px",
+                l.stacked(),
+                l.col_w() * l.scale,
+                GRID_MIN_COL_W,
+                SMALLEST_GRID_TEXT * l.scale
+            );
+            assert_eq!(l.stacked(), stacked, "{w}x{h}");
+            if !stacked {
+                assert!(l.col_w() * l.scale >= GRID_MIN_COL_W, "{w}x{h}");
+            }
+        }
     }
 
     #[test]

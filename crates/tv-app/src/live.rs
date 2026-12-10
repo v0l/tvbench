@@ -14,14 +14,19 @@ pub fn number_of(e: &LiveEntry, index: usize) -> String {
 }
 
 pub fn epg_channels(entries: &[LiveEntry]) -> Vec<tv_core::epg::EpgChannel> {
-    entries
-        .iter()
-        .enumerate()
+    let mut order: Vec<usize> = (0..entries.len()).collect();
+    order.sort_by_key(|i| (entries[*i].lcn.is_none(), entries[*i].lcn.unwrap_or(0)));
+    order
+        .into_iter()
+        .map(|i| (i, &entries[i]))
         .map(|(i, e)| {
             let number = number_of(e, i).parse::<u32>().unwrap_or(i as u32 + 1);
             let mut c = tv_core::epg::EpgChannel::new(e.item.id.clone(), number, &e.item.title);
             c.encrypted = is_encrypted(e);
             c.radio = e.radio;
+            c.lcn = e.lcn;
+            c.bouquets = e.bouquets.clone();
+            c.hd = e.hd || c.hd;
             c.favourite = e.item.favourite;
             c.transponder = e.tuned_to.clone().unwrap_or_default();
             if !e.guide.is_empty() {
@@ -43,6 +48,8 @@ pub fn epg_events(guide: &[Programme]) -> Vec<tv_core::epg::EpgEvent> {
             description: p.description.clone(),
             genre: p.genre.clone(),
             rating: p.rating.clone(),
+            crid_series: p.crid_series.clone(),
+            crid_episode: p.crid_episode.clone(),
         })
         .collect()
 }
@@ -269,11 +276,31 @@ mod tests {
             tuned_to: None,
             radio: false,
             offset_minutes: None,
+            lcn: None,
+            bouquets: Vec::new(),
+            hd: false,
         }
     }
 
     fn prog(title: &str, a: i64, b: i64) -> Programme {
         Programme::new(MediaId::new("t", "a"), title, a, b)
+    }
+
+    #[test]
+    fn the_list_sorts_by_lcn_and_keeps_scan_order_for_channels_without_one() {
+        let mut a = entry("a", "1", false);
+        let mut b = entry("b", "2", false);
+        let c = entry("c", "3", false);
+        let mut d = entry("d", "4", false);
+        a.lcn = Some(102);
+        b.lcn = Some(101);
+        d.lcn = Some(105);
+        let out = epg_channels(&[a, b, c, d]);
+        let names: Vec<&str> = out.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, vec!["b", "a", "d", "c"]);
+        assert_eq!(out[0].lcn, Some(101));
+        let none = epg_channels(&[entry("x", "1", false), entry("y", "2", false)]);
+        assert_eq!(none[0].name, "x");
     }
 
     #[test]

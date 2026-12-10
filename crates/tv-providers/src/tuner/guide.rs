@@ -62,6 +62,9 @@ impl GuideBuilder {
                             .map(|n| mpegts::genre_label(n).to_string())
                             .unwrap_or_default(),
                         rating: e.min_age.map(|a| format!("{a}+")).unwrap_or_default(),
+                        crid_series: e.crid_series.clone().unwrap_or_default(),
+                        crid_episode: e.crid_episode.clone().unwrap_or_default(),
+                        image_url: String::new(),
                     };
                     match self
                         .entries
@@ -99,6 +102,8 @@ pub fn listen(
     listen_until(backend, tune, wait, builder, &|| false)
 }
 
+pub const READ_SLICE_MS: u64 = 16;
+
 pub fn listen_until(
     backend: &dyn TunerBackend,
     tune: &Tune,
@@ -113,7 +118,7 @@ pub fn listen_until(
         if stop() {
             break;
         }
-        let chunk = match stream.read(left.min(Duration::from_millis(16))) {
+        let chunk = match stream.read(left.min(Duration::from_millis(READ_SLICE_MS))) {
             Ok(c) => c,
             Err(TunerError::Timeout) => continue,
             Err(e) => return Err(e),

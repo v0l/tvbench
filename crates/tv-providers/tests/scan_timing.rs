@@ -355,6 +355,7 @@ fn legacy_collect(
         pat,
         sdt,
         nit,
+        bats: Vec::new(),
         pmts,
         reading: None,
     }))

@@ -1,5 +1,6 @@
 mod db;
 mod migrations;
+pub mod paths;
 
 pub mod config;
 pub mod library;

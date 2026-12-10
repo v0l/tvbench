@@ -73,6 +73,10 @@ fn app(name: &str, url: &str) -> App {
             )),
             pids: vec![0, 17, 18, 256],
             url: Some(url.to_string()),
+            provider: String::new(),
+            bouquets: Vec::new(),
+            lcn: None,
+            hd: false,
         }],
         ..ChannelBook::default()
     }

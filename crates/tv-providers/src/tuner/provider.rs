@@ -9,6 +9,7 @@ use tv_core::registry::{BuildContext, Registry};
 
 use super::background;
 use super::book::{ChannelBook, GuideCache, Kind, Service, guide_path_for, path_for};
+use super::claim::{Claim, claim_for};
 use super::{TunerBackend, TunerError};
 use crate::paging::paged;
 
@@ -20,6 +21,11 @@ pub fn fnv(s: &str) -> u64 {
     }
     h
 }
+
+const YIELD_WAIT: Duration = Duration::from_millis(
+    super::guide::READ_SLICE_MS + super::satip::DEFAULT_TIMEOUT_SECS * 1000,
+);
+const PAUSED_FOR_PLAY: &str = "Guide paused while a channel starts";
 
 type XmltvGuide = HashMap<String, Vec<(i64, i64, String)>>;
 
@@ -34,6 +40,7 @@ pub struct Tuner {
     background_dwell: Duration,
     now_next_dwell: Duration,
     lineup: Mutex<Option<Vec<Service>>>,
+    claim: Arc<Claim>,
 }
 
 impl Tuner {
@@ -49,6 +56,7 @@ impl Tuner {
             background_dwell: background::DWELL,
             now_next_dwell: background::NOW_NEXT_DWELL,
             lineup: Mutex::new(None),
+            claim: claim_for(id),
         }
     }
 
@@ -162,6 +170,12 @@ impl Tuner {
             std::fs::read_to_string(source).ok()?
         };
         Some(crate::iptv::parse_xmltv(&text))
+    }
+
+    fn frontends_refuse(&self, freq_khz: u32) -> bool {
+        self.backend
+            .frontends()
+            .is_ok_and(|rows| super::status::no_free_frontend(&rows, freq_khz))
     }
 
     fn without_xmltv(&self, services: Vec<Service>) -> Vec<Service> {
@@ -351,8 +365,9 @@ impl Playable for Tuner {
         if let Some(reason) = s.reason() {
             return Err(ProviderError::Other(reason.into()));
         }
-        if let (Some(t), Ok(rows)) = (s.tune.as_ref(), self.backend.frontends())
-            && super::status::no_free_frontend(&rows, t.freq_khz)
+        let _turn = self.claim.take_for_play(YIELD_WAIT);
+        if let Some(t) = s.tune.as_ref()
+            && self.frontends_refuse(t.freq_khz)
         {
             return Err(ProviderError::Other(super::status::NO_FREE_FRONTEND.into()));
         }
@@ -390,6 +405,9 @@ impl Live for Tuner {
                     number: Some(s.number.to_string()),
                     tuned_to: s.tune.as_ref().map(|t| t.describe()),
                     radio: s.kind == Kind::Radio,
+                    lcn: s.lcn,
+                    bouquets: s.bouquets.clone(),
+                    hd: s.hd,
                 }
             })
             .collect())
@@ -433,6 +451,8 @@ impl Live for Tuner {
                                 p.description = e.text.clone();
                                 p.genre = e.genre.clone();
                 p.rating = e.rating.clone();
+                p.crid_series = e.crid_series.clone();
+                p.crid_episode = e.crid_episode.clone();
                                 p
                             })
                             .collect()
@@ -464,6 +484,9 @@ impl Live for Tuner {
         if wanted.is_empty() {
             return Ok("No channels to read the guide for".into());
         }
+        let Some(_hold) = self.claim.background() else {
+            return Err(ProviderError::Other(PAUSED_FOR_PLAY.into()));
+        };
         if let Ok(rows) = self.backend.frontends()
             && wanted
                 .iter()
@@ -474,14 +497,18 @@ impl Live for Tuner {
         let mut total = 0;
         for t in &wanted {
             ctx.cancel.check()?;
+            if self.claim.yield_requested() {
+                return Err(ProviderError::Other(PAUSED_FOR_PLAY.into()));
+            }
             let mut builder = super::guide::GuideBuilder::new(&["eng"]);
             let cancel = ctx.cancel.clone();
+            let claim = self.claim.clone();
             match super::guide::listen_until(
                 &*self.backend,
                 t,
                 self.guide_wait,
                 &mut builder,
-                &move || cancel.is_cancelled(),
+                &move || cancel.is_cancelled() || claim.yield_requested(),
             ) {
                 Ok(()) => {}
                 Err(super::TunerError::Busy) => {
@@ -524,6 +551,14 @@ impl Live for Tuner {
         ctx.cancel.check()?;
         let book = ChannelBook::load(&self.book_path);
         let services = self.services(ctx)?;
+        let service_transponders: Vec<(String, String)> = services
+            .iter()
+            .filter_map(|s| {
+                s.tune
+                    .as_ref()
+                    .map(|t| (background::transponder_key(t), s.key.clone()))
+            })
+            .collect();
         let state_path = background::state_path_for(&self.guide_path);
         let mut state = background::GuideState::load(&state_path);
         let now = background::unix_now();
@@ -554,6 +589,17 @@ impl Live for Tuner {
                 complete,
                 last_complete: state.last_complete,
                 events_read: read,
+                next_services: order
+                    .iter()
+                    .find(|v| !state.visited.contains(&v.key))
+                    .map(|next| {
+                        service_transponders
+                            .iter()
+                            .filter(|(k, _)| *k == next.key)
+                            .map(|(_, s)| s.clone())
+                            .collect()
+                    })
+                    .unwrap_or_default(),
             }
         };
         if total == 0 {
@@ -568,19 +614,21 @@ impl Live for Tuner {
             state.save(&state_path).map_err(ProviderError::Other)?;
             return Ok(progress(&state, 0));
         };
-        if let Ok(rows) = self.backend.frontends()
-            && super::status::no_free_frontend(&rows, next.tune.freq_khz)
-        {
+        let Some(_hold) = self.claim.background() else {
+            return Err(ProviderError::Other(PAUSED_FOR_PLAY.into()));
+        };
+        if self.frontends_refuse(next.tune.freq_khz) {
             return Err(ProviderError::Other(super::status::NO_FREE_FRONTEND.into()));
         }
         let mut builder = super::guide::GuideBuilder::new(&["eng"]);
         let cancel = ctx.cancel.clone();
+        let claim = self.claim.clone();
         match super::guide::listen_until(
             &*self.backend,
             &next.tune,
             self.background_dwell,
             &mut builder,
-            &move || cancel.is_cancelled(),
+            &move || cancel.is_cancelled() || claim.yield_requested(),
         ) {
             Ok(()) => {}
             Err(super::TunerError::Busy) => {
@@ -594,7 +642,7 @@ impl Live for Tuner {
         let mut cache = GuideCache::load(&self.guide_path);
         cache.merge(builder.finish(), utc);
         cache.save(&self.guide_path).map_err(ProviderError::Other)?;
-        if ctx.cancel.is_cancelled() {
+        if ctx.cancel.is_cancelled() || self.claim.yield_requested() {
             return Err(ProviderError::Cancelled);
         }
         state.visited.push(next.key.clone());
@@ -619,14 +667,18 @@ impl Live for Tuner {
         let mut state = background::GuideState::load(&state_path);
         state.note_watched(&s.key);
         let _ = state.save(&state_path);
+        let Some(_hold) = self.claim.background_after_play(YIELD_WAIT) else {
+            return Ok(0);
+        };
         let mut builder = super::guide::GuideBuilder::new(&["eng"]);
         let cancel = ctx.cancel.clone();
+        let claim = self.claim.clone();
         super::guide::listen_until(
             &*self.backend,
             t,
             self.now_next_dwell,
             &mut builder,
-            &move || cancel.is_cancelled(),
+            &move || cancel.is_cancelled() || claim.yield_requested(),
         )
         .map_err(ProviderError::from)?;
         let read = builder.len();
@@ -656,6 +708,8 @@ impl Live for Tuner {
                 p.description = e.text.clone();
                 p.genre = e.genre.clone();
                 p.rating = e.rating.clone();
+                p.crid_series = e.crid_series.clone();
+                p.crid_episode = e.crid_episode.clone();
                 p
             })
             .collect())

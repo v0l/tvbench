@@ -41,6 +41,10 @@ fn clearing_the_cache_drops_the_book_but_keeps_favourites_in_config() {
         tune: None,
         pids: vec![],
         url: None,
+        provider: String::new(),
+        bouquets: Vec::new(),
+        lcn: None,
+        hd: false,
     });
     b.favourites.push("k1".into());
     b.save(&book::path_for("cc")).unwrap();
@@ -65,5 +69,48 @@ fn a_crash_between_transponders_keeps_every_finished_one() {
         let back = ChannelBook::load(&book::path_for("cr"));
         assert_eq!(back.progress.done.len() as u32, t + 1);
     }
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn lcn_bouquets_provider_hd_and_event_crids_survive_a_save_and_load() {
+    let dir = std::env::temp_dir().join(format!("tvb-book-meta-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    book::set_dir(Some(dir.clone()));
+    let mut b = ChannelBook::default();
+    b.services.push(book::Service {
+        key: "k1".into(),
+        name: "BBC One HD".into(),
+        number: 101,
+        kind: book::Kind::Tv,
+        scrambled: false,
+        service_id: 1,
+        tune: None,
+        pids: vec![],
+        url: None,
+        provider: "BSkyB".into(),
+        bouquets: vec!["Sky Bouquet 4".into(), "Freesat".into()],
+        lcn: Some(101),
+        hd: true,
+    });
+    b.save(&book::path_for("meta")).unwrap();
+    let back = ChannelBook::load(&book::path_for("meta"));
+    assert_eq!(back.services, b.services);
+    let guide = book::GuideCache {
+        fetched_at: 5,
+        entries: vec![book::GuideEntry {
+            service_id: 1,
+            start: 10,
+            end: 20,
+            title: "Show".into(),
+            crid_series: "/S".into(),
+            crid_episode: "/E".into(),
+            image_url: "http://x/i.jpg".into(),
+            ..Default::default()
+        }],
+    };
+    guide.save(&book::guide_path_for("meta")).unwrap();
+    assert_eq!(book::GuideCache::load(&book::guide_path_for("meta")), guide);
     let _ = fs::remove_dir_all(dir);
 }

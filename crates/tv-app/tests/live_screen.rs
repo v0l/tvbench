@@ -134,7 +134,7 @@ fn still(a: &mut App, st: &mut Stage, w: f32, h: f32, name: &str) {
 #[test]
 fn write_stills_of_the_grid_the_phone_programmes_a_long_description_and_no_guide() {
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
-    for (w, h) in [(1280.0, 720.0), (3840.0, 2160.0)] {
+    for (w, h) in [(1280.0, 720.0), (3840.0, 2160.0), (1278.0, 1394.0), (1920.0, 1080.0), (1024.0, 768.0)] {
         let mut a = app_with(217, 1);
         key(&mut a, KeyName::Down);
         key(&mut a, KeyName::Right);
@@ -149,6 +149,32 @@ fn write_stills_of_the_grid_the_phone_programmes_a_long_description_and_no_guide
     key(&mut a, KeyName::Down);
     assert!(a.live_view().unwrap().programmes_row.is_some());
     still(&mut a, &mut st, 390.0, 844.0, "phone_programmes");
+    let mut chans = channels(20, 1);
+    chans[0].events.clear();
+    for (w, h) in [(390.0, 844.0), (412.0, 900.0)] {
+        let mut a = App::new();
+        a.wait_loaded();
+        a.open_live_with_model(EpgModel::new(chans.clone(), T0 + 600, 3 * 3600));
+        a.settle(0.3);
+        for _ in 0..4 {
+            frame(&mut a, &mut st0, w, h);
+        }
+        still(&mut a, &mut st, w, h, "phone_list");
+        key(&mut a, KeyName::Enter);
+        still(&mut a, &mut st, w, h, "programmes_empty");
+    }
+    let mut loading = channels(20, 1);
+    for c in loading.iter_mut().take(3) {
+        c.events.clear();
+        c.guide_loaded = false;
+    }
+    for (w, h) in [(1278.0, 1394.0), (1280.0, 720.0), (1920.0, 1080.0), (3840.0, 2160.0)] {
+        let mut a = App::new();
+        a.wait_loaded();
+        a.open_live_with_model(EpgModel::new(loading.clone(), T0 + 600, 3 * 3600));
+        a.settle(0.3);
+        still(&mut a, &mut st, w, h, "grid_loading");
+    }
 
     let mut chans = channels(30, 1);
     chans[0].events[3].title = "A very long programme title that keeps going past any block width".into();
@@ -280,6 +306,82 @@ fn a_guide_refresh_is_stopped_when_a_stream_starts_and_not_started_while_watchin
         }
         assert_eq!(a.live_view().unwrap().refreshes_started, started, "no refresh while watching");
     }
+}
+
+#[test]
+fn a_1280_wide_desktop_window_shows_the_guide_grid_and_select_on_a_programme_plays() {
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    for (w, h) in [(1278.0, 1394.0), (1280.0, 720.0), (1920.0, 1080.0), (3840.0, 2160.0)] {
+        let mut a = app_with(20, 1);
+        a.use_fake_player();
+        for _ in 0..4 {
+            frame(&mut a, &mut st, w, h);
+        }
+        let lay = tv_app::layout::Layout::new(w, h, 0);
+        println!("STACKED {w}x{h} {}", lay.stacked());
+        assert!(!a.live_view().unwrap().list_mode(), "{w}x{h} must show the grid");
+        key(&mut a, KeyName::Down);
+        key(&mut a, KeyName::Right);
+        let id = a.live_view().unwrap().model.focused_channel().unwrap().id.clone();
+        key(&mut a, KeyName::Enter);
+        if a.live_view().unwrap().panel.is_some() {
+            key(&mut a, KeyName::Enter);
+        }
+        a.start_playback_for_scene_wait();
+        assert_eq!(a.playing.as_ref(), Some(&id), "{w}x{h}");
+    }
+}
+
+#[test]
+fn the_empty_programmes_page_reads_this_channel_without_the_whole_guide() {
+    let mut a = App::new();
+    a.wait_loaded();
+    let mut chans = channels(20, 1);
+    chans[0].events.clear();
+    a.open_live_with_model(EpgModel::new(chans, T0 + 600, 3 * 3600));
+    a.settle(0.3);
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    for _ in 0..4 {
+        frame(&mut a, &mut st, 390.0, 844.0);
+    }
+    key(&mut a, KeyName::Enter);
+    assert!(a.live_view().unwrap().programmes_row.is_some());
+    key(&mut a, KeyName::Enter);
+    let v = a.live_view().unwrap();
+    assert_eq!(v.reads_scoped, 1);
+    assert!(v.is_refreshing() || v.status.contains("channel"));
+}
+
+#[test]
+fn read_this_channel_does_nothing_while_the_user_watches_and_says_why() {
+    let mut a = App::new();
+    a.wait_loaded();
+    let mut chans = channels(20, 1);
+    chans[0].events.clear();
+    a.open_live_with_model(EpgModel::new(chans, T0 + 600, 3 * 3600));
+    a.settle(0.3);
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    for _ in 0..4 {
+        frame(&mut a, &mut st, 390.0, 844.0);
+    }
+    key(&mut a, KeyName::Enter);
+    assert!(a.live_view().unwrap().programmes_row.is_some());
+    a.live_view_mut().unwrap().set_watching(true);
+    a.input(Event::Key { key: KeyName::Enter, down: true, mods: Mods::default(), repeat: false });
+    a.input(Event::Key { key: KeyName::Enter, down: false, mods: Mods::default(), repeat: false });
+    let v = a.live_view().unwrap();
+    assert_eq!(v.reads_scoped, 0);
+    assert!(!v.is_refreshing());
+    assert!(a.toast_text().is_some_and(|t| t.contains("while you watch")), "{:?}", a.toast_text());
+}
+
+#[test]
+fn the_list_row_without_events_says_loading_while_the_worker_loads_and_no_data_after() {
+    let c = &channels(1, 1)[0];
+    let mut c = c.clone();
+    c.events.clear();
+    assert_eq!(tv_app::live_paint::missing_guide_text(&c, true), tv_app::view_live::NO_GUIDE_YET);
+    assert_eq!(tv_app::live_paint::missing_guide_text(&c, false), "No guide data");
 }
 
 #[test]

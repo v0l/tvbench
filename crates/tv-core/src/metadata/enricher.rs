@@ -3,6 +3,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use tv_store::{ConfigStore, LibraryStore};
 
+use super::programme::*;
 use super::release::{HintService, Parsed, parse_release_name};
 use super::service::*;
 use crate::media::{Image, ImageKind, MediaItem, MediaKind, fnv};
@@ -58,6 +59,16 @@ pub enum Outcome {
     Pending,
     Filled { service: String, id: String },
     Unmatched { candidates: Vec<(Candidate, u8)> },
+    Failed(MetadataError),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum ProgrammeOutcome {
+    Off,
+    Skipped,
+    Pending,
+    NoMatch,
+    Found(Box<ProgrammeInfo>),
     Failed(MetadataError),
 }
 
@@ -535,6 +546,62 @@ impl Enricher {
         }
         out.sort_by_key(|a| std::cmp::Reverse(a.1));
         Ok(out)
+    }
+
+    pub fn programme(&self, source: &str, q: &ProgrammeQuery, network: bool) -> ProgrammeOutcome {
+        let mode = self.mode(source);
+        if mode == Mode::Off {
+            return ProgrammeOutcome::Off;
+        }
+        let Some(kind) = kind_of(q) else {
+            return ProgrammeOutcome::Skipped;
+        };
+        let search_kind = match kind {
+            ProgrammeKind::Movie => SearchKind::Movie,
+            ProgrammeKind::Series => SearchKind::Tv,
+        };
+        let title = clean_title(&q.title);
+        let year = year_in(&q.title);
+        if title.is_empty() {
+            return ProgrammeOutcome::Skipped;
+        }
+        let key = cache_key(q);
+        let (svc, skind, id) = match self.resolve(mode, search_kind, &key, &title, year, None, network) {
+            Ok(Resolved::Match(s, k, id)) => (s, k, id),
+            Ok(Resolved::Declined) | Ok(Resolved::Unmatched(_)) => return ProgrammeOutcome::NoMatch,
+            Ok(Resolved::Pending) => return ProgrammeOutcome::Pending,
+            Err(e) => return ProgrammeOutcome::Failed(e),
+        };
+        let meta = match self.fetch_cached(&svc, skind, &id, network) {
+            Ok(Some(m)) => m,
+            Ok(None) => return ProgrammeOutcome::Pending,
+            Err(e) => return ProgrammeOutcome::Failed(e),
+        };
+        let mut info = ProgrammeInfo {
+            service: svc.name().to_string(),
+            title: meta.title.clone(),
+            overview: meta.overview.clone().filter(|s| !s.is_empty()),
+            poster_url: meta.poster_url.clone(),
+            backdrop_url: meta.backdrop_url.clone(),
+            cast: meta.cast.clone(),
+            genres: meta.genres.clone(),
+            year: meta.year,
+            ..ProgrammeInfo::default()
+        };
+        if kind == ProgrammeKind::Series
+            && let Some((s, e)) = episode_marker(&q.title).or_else(|| episode_marker(&q.description))
+        {
+            info.season = Some(s);
+            info.episode = Some(e);
+            if let Ok(Some(ep)) = self.episode_cached(&svc, &id, s, e, network) {
+                info.episode_title = ep.title;
+                info.still_url = ep.still_url;
+                if let Some(o) = ep.overview.filter(|o| !o.is_empty()) {
+                    info.overview = Some(o);
+                }
+            }
+        }
+        ProgrammeOutcome::Found(Box::new(info))
     }
 
     pub fn run_job(&self, item: &mut MediaItem, source: &str, show: Option<&ShowRef>) -> Outcome {
