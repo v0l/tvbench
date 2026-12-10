@@ -50,7 +50,7 @@ Every value a row changes is stored in `config.db` through `tv_store::settings` 
 | `reduced_motion` | Reduced motion | off |
 | `high_contrast` | High contrast | off |
 | `safe_area` | Safe area margin, percent | 0 |
-| `hdr_output` | HDR output | on |
+| `hdr_output` | HDR output | Auto |
 | `screensaver` | Screensaver, an index into never, 1, 5, 15, 30 minutes | 5 minutes |
 | `key_hints` | Key hints | on |
 | `scroll_anchor` | scroll anchor | 0.38 |
