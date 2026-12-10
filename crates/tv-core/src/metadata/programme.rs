@@ -49,13 +49,13 @@ pub fn episode_marker(text: &str) -> Option<(u32, u32)> {
         let Some((season, j)) = digits(i + 1) else {
             continue;
         };
-        if j < b.len() && matches!(b[j], 'E' | 'e') {
-            if let Some((episode, _)) = digits(j + 1)
-                && season > 0
-                && episode > 0
-            {
-                return Some((season, episode));
-            }
+        if j < b.len()
+            && matches!(b[j], 'E' | 'e')
+            && let Some((episode, _)) = digits(j + 1)
+            && season > 0
+            && episode > 0
+        {
+            return Some((season, episode));
         }
     }
     None

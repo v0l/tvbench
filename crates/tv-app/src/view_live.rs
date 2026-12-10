@@ -1055,7 +1055,6 @@ impl LiveView {
         self.hits.item(r, None, 0, 99);
         ui::glass(p, r, 36.0, 0.8);
         let pad = 32.0;
-        let tw = w - pad * 2.0;
         let info = self
             .prog_info
             .as_ref()
