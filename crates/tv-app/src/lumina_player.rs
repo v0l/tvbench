@@ -385,10 +385,10 @@ impl LuminaPlayer {
     }
 
     fn open_when_clear(&mut self) {
-        if self.deferred.is_some() && self.gate.is_clear() {
-            if let Some((url, at)) = self.deferred.take() {
-                self.open(&url, at);
-            }
+        if self.gate.is_clear()
+            && let Some((url, at)) = self.deferred.take()
+        {
+            self.open(&url, at);
         }
     }
 
