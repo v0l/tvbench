@@ -548,7 +548,7 @@ fn run_window(log: &mut Log) -> Result<()> {
         app.note_frame(now.elapsed().as_secs_f32() * 1000.0);
         frames += 1;
         render_ms_total += now.elapsed().as_secs_f32() * 1000.0;
-        if frames % 120 == 0 {
+        if frames.is_multiple_of(120) {
             log.line(&format!(
                 "webos frames {frames} window {}x{} render_ms_avg {:.2} elapsed_s {:.1}",
                 surface_config.width,
