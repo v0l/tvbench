@@ -48,7 +48,11 @@ Focus lives in exactly one region: Menu, Content, or Overlay (a pushed screen is
 
 Pointer and touch: tapping a tab moves region focus to the Menu, tapping a card moves it to the Content.
 
-Scrolling comes only from the mouse wheel, touch drag, page keys and keyboard focus moves. Moving the pointer over a row focuses it but never scrolls the list: `Env::pointer_focus` is set while the pointer moves focus, and every view skips its scroll to focus step then. A click focuses and activates without recentring. The next key press scrolls from the focused row as before.
+Scrolling comes only from the mouse wheel, touch drag, page keys and keyboard focus moves. Moving the pointer over a row focuses it but never scrolls the list: `Env::pointer_focus` is set while the pointer moves focus, and every view skips its scroll to focus step then. A click focuses and activates without recentring. The next key press scrolls from the focused row as before. Every scrolled list follows the anchor rule `tv_core::scroll::scroll_target`; Settings glides on `glass_bench_ui::ScrollState`, the other screens on a timed `Tween`, so no scroll speed depends on the frame rate.
+
+## Deep links into Settings
+
+`App::open_settings("category/row")` opens Settings from any screen with that row focused, for example `video/hdr-output`. The paths come from `settings_rows.rs` and are listed in [settings.md](settings.md).
 
 ## Remote
 

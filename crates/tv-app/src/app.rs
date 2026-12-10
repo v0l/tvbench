@@ -63,9 +63,45 @@ type Finished = (
 
 const BANNER_SECS: f32 = 3.0;
 
-struct Toast {
-    text: String,
-    age: f32,
+#[derive(Clone, Debug, PartialEq)]
+struct SimpleSettings {
+    render_scale: Option<f32>,
+    reduced: bool,
+    high_contrast: bool,
+    key_hints: bool,
+    scroll_anchor: f32,
+    quality: &'static str,
+    overscan: u32,
+    screensaver: usize,
+    hdr_output: bool,
+}
+
+impl SimpleSettings {
+    fn of(s: &crate::view_settings::Settings) -> SimpleSettings {
+        SimpleSettings {
+            render_scale: s.render_scale,
+            reduced: s.reduced,
+            high_contrast: s.high_contrast,
+            key_hints: s.key_hints,
+            scroll_anchor: s.scroll_anchor,
+            quality: crate::view_settings::quality_key(s.quality),
+            overscan: s.overscan,
+            screensaver: s.screensaver,
+            hdr_output: s.hdr_output,
+        }
+    }
+}
+const TOAST_SECS: f32 = 1.8;
+
+fn toast_stack(reduced: bool) -> glass_bench_ui::ToastStack {
+    glass_bench_ui::ToastStack::new(
+        &ui::skin().theme.with_reduced_motion(reduced),
+        glass_bench_ui::ToastConfig {
+            max_visible: 1,
+            duration: TOAST_SECS,
+            ..Default::default()
+        },
+    )
 }
 
 pub struct App {
@@ -92,7 +128,8 @@ pub struct App {
     playing_guide: crate::playing_guide::PlayingGuide,
     epoch_clock: Box<dyn Fn() -> i64 + Send>,
     underlay_hide: Option<(usize, usize)>,
-    toast: Option<Toast>,
+    toast: glass_bench_ui::ToastStack,
+    toast_shown: Option<String>,
     preplay_toast: Option<(MediaId, crate::jobs::Job<crate::data::Preplay>)>,
     keys: KeyState,
     now: f32,
@@ -108,7 +145,8 @@ pub struct App {
     presented: bool,
     hole: crate::video_hole::HoleHandle,
     persist_dir: Option<std::path::PathBuf>,
-    saved_simple: Option<(Option<f32>, bool, bool, bool, f32)>,
+    quality_pinned_for_run: bool,
+    saved_simple: Option<SimpleSettings>,
     pub stats_overlay: bool,
     pub frame_ms: f32,
     ladder_sig: (&'static str, usize, bool, bool, (u32, u32)),
@@ -368,7 +406,8 @@ impl App {
             playing_guide: Default::default(),
             epoch_clock: Box::new(crate::view_details::now_secs),
             underlay_hide: None,
-            toast: None,
+            toast: toast_stack(false),
+            toast_shown: None,
             preplay_toast: None,
             keys: KeyState::new(InputConfig::default()),
             now: 0.0,
@@ -384,6 +423,7 @@ impl App {
             presented: false,
             hole: crate::video_hole::HoleHandle::default(),
             persist_dir: None,
+            quality_pinned_for_run: false,
             saved_simple: None,
             stats_overlay: std::env::var("TVBENCH_STATS").is_ok(),
             frame_ms: 0.0,
@@ -514,7 +554,7 @@ impl App {
                 || self.playback.extras_pending(),
             image_in_flight: images_in_flight > 0,
             player_active: self.playback.is_active(),
-            toast: self.toast.is_some(),
+            toast: !self.toast.is_empty(),
             screensaver: self.saver.is_some(),
             overlay_flow: self.setup.is_some()
                 || self.sources.is_some()
@@ -590,7 +630,7 @@ impl App {
                 table,
                 timing: tv_providers::tuner::scan::Collect::default(),
             }),
-            Err(m) => self.toast = Some(Toast { text: m, age: 0.0 }),
+            Err(m) => self.toast(&m),
         }
     }
 
@@ -810,7 +850,7 @@ impl App {
     }
 
     pub fn failure_text(&self) -> String {
-        self.toast.as_ref().map(|t| t.text.clone()).unwrap_or_default()
+        self.toast_text().unwrap_or_default().to_string()
     }
 
     pub fn show_toast(&mut self, text: &str) {
@@ -818,10 +858,9 @@ impl App {
     }
 
     fn toast(&mut self, text: &str) {
-        self.toast = Some(Toast {
-            text: text.to_string(),
-            age: 0.0,
-        });
+        self.toast = toast_stack(self.env.settings.reduced);
+        self.toast.say(text);
+        self.toast_shown = Some(text.to_string());
     }
 
     fn sources_changed(&mut self, message: Option<&str>) {
@@ -1034,17 +1073,22 @@ impl App {
         let Some(dir) = self.persist_dir.clone() else {
             return;
         };
-        let s = &self.env.settings;
-        let now = (s.render_scale, s.reduced, s.high_contrast, s.key_hints, s.scroll_anchor);
-        if self.saved_simple == Some(now) {
+        let now = SimpleSettings::of(&self.env.settings);
+        if self.saved_simple.as_ref() == Some(&now) {
             return;
         }
+        let _ = tv_core::store::save_setting(&dir, "render_scale", &now.render_scale);
+        let _ = tv_core::store::save_setting(&dir, "reduced_motion", &now.reduced);
+        let _ = tv_core::store::save_setting(&dir, "high_contrast", &now.high_contrast);
+        let _ = tv_core::store::save_setting(&dir, "key_hints", &now.key_hints);
+        let _ = tv_core::store::save_setting(&dir, "scroll_anchor", &now.scroll_anchor);
+        if !self.quality_pinned_for_run {
+            let _ = tv_core::store::save_setting(&dir, "quality", &now.quality);
+        }
+        let _ = tv_core::store::save_setting(&dir, "safe_area", &now.overscan);
+        let _ = tv_core::store::save_setting(&dir, "screensaver", &now.screensaver);
+        let _ = tv_core::store::save_setting(&dir, "hdr_output", &now.hdr_output);
         self.saved_simple = Some(now);
-        let _ = tv_core::store::save_setting(&dir, "render_scale", &now.0);
-        let _ = tv_core::store::save_setting(&dir, "reduced_motion", &now.1);
-        let _ = tv_core::store::save_setting(&dir, "high_contrast", &now.2);
-        let _ = tv_core::store::save_setting(&dir, "key_hints", &now.3);
-        let _ = tv_core::store::save_setting(&dir, "scroll_anchor", &now.4);
     }
 
     fn apply_outcome(&mut self, out: Outcome) {
@@ -1072,7 +1116,7 @@ impl App {
             }
             Outcome::OpenApp(id) => self.open_app(&id),
             Outcome::Back => self.focus_menu(),
-            Outcome::Toast(t) => self.toast = Some(Toast { text: t, age: 0.0 }),
+            Outcome::Toast(t) => self.toast(&t),
             Outcome::Play(id) => {
                 if self.details.is_empty() {
                     self.preplay_toast = Some((id.clone(), self.env.data.preplay_job(id.clone())));
@@ -1149,7 +1193,7 @@ impl App {
                 Err(e) => format!("Cannot open {}: {e}", entry.name),
             },
         };
-        self.toast = Some(Toast { text, age: 0.0 });
+        self.toast(&text);
     }
 
     pub fn deinterlace_changed(&mut self) {
@@ -1280,6 +1324,20 @@ impl App {
         self.settle(1.0);
     }
 
+    pub fn open_settings(&mut self, path: &str) -> bool {
+        if !matches!(self.screen, Page::Settings(_)) {
+            self.open_tab(crate::nav::Destination::Settings.index());
+        }
+        let found = match &mut self.screen {
+            Page::Settings(s) => s.open_path(path, &mut self.env),
+            _ => false,
+        };
+        if found {
+            self.focus_content();
+        }
+        found
+    }
+
     pub fn settings_view(&self) -> Option<&SettingsView> {
         match &self.screen {
             Page::Settings(s) => Some(s),
@@ -1295,15 +1353,23 @@ impl App {
     }
 
     pub fn load_saved_settings(&mut self) {
-        let saved = crate::subtitle_prefs::SubtitlePrefs::load(&crate::config::config_dir());
+        self.load_saved_settings_from(&crate::config::config_dir());
+    }
+
+    pub fn pin_quality_for_run(&mut self, q: Quality) {
+        self.env.settings.quality = Some(q);
+        self.quality_pinned_for_run = true;
+    }
+
+    pub fn load_saved_settings_from(&mut self, dir: &std::path::Path) {
+        let saved = crate::subtitle_prefs::SubtitlePrefs::load(dir);
         self.env.settings.subtitles = saved.clone();
         self.controls.prefs.subtitles = saved;
-        let deinterlace = crate::deinterlace_prefs::load(&crate::config::config_dir());
+        let deinterlace = crate::deinterlace_prefs::load(dir);
         self.env.settings.deinterlace = deinterlace;
         self.playback.player.set_deinterlace(deinterlace);
-        let dir = crate::config::config_dir();
         let s = &mut self.env.settings;
-        let stored = |name: &str| tv_core::store::settings_json::<serde_json::Value>(&dir, name);
+        let stored = |name: &str| tv_core::store::settings_json::<serde_json::Value>(dir, name);
         if let Some(v) = stored("render_scale") {
             s.render_scale = serde_json::from_value(v).unwrap_or(None);
         }
@@ -1319,9 +1385,21 @@ impl App {
         if let Some(v) = stored("scroll_anchor").and_then(|v| v.as_f64()) {
             s.scroll_anchor = v as f32;
         }
-        self.saved_simple = Some((s.render_scale, s.reduced, s.high_contrast, s.key_hints, s.scroll_anchor));
-        self.persist_dir = Some(crate::config::config_dir());
-        self.env.settings.live = crate::live_prefs::LivePrefs::load(&crate::config::config_dir());
+        if let Some(v) = stored("quality").and_then(|v| v.as_str().map(str::to_string)) {
+            s.quality = crate::view_settings::quality_from_key(&v);
+        }
+        if let Some(v) = stored("safe_area").and_then(|v| v.as_u64()) {
+            s.overscan = (v as u32).min(5);
+        }
+        if let Some(v) = stored("screensaver").and_then(|v| v.as_u64()) {
+            s.screensaver = (v as usize).min(crate::view_settings::idle_choices().len() - 1);
+        }
+        if let Some(v) = stored("hdr_output").and_then(|v| v.as_bool()) {
+            s.hdr_output = v;
+        }
+        self.saved_simple = Some(SimpleSettings::of(s));
+        self.persist_dir = Some(dir.to_path_buf());
+        self.env.settings.live = crate::live_prefs::LivePrefs::load(dir);
     }
 
     fn reload_home(&mut self) {
@@ -1500,10 +1578,8 @@ impl App {
         if let Some(msg) = self.playback.take_failure() {
             self.playing = None;
             self.playing_guide.clear();
-            self.toast = Some(Toast {
-                text: crate::play_failure::cannot_play(&msg),
-                age: 0.0,
-            });
+            let text = crate::play_failure::cannot_play(&msg);
+            self.toast(&text);
         }
     }
 
@@ -2061,15 +2137,14 @@ impl App {
                 let id = id.clone();
                 self.preplay_toast = None;
                 if let Some(text) = pre.and_then(|p| self.hero_warning(&id, p)) {
-                    self.toast = Some(Toast { text, age: 0.0 });
+                    self.toast(&text);
                 }
             }
         }
-        if let Some(t) = &mut self.toast {
-            t.age += dt;
-            if t.age > 2.2 {
-                self.toast = None;
-            }
+        self.toast.step(dt);
+        self.toast.take_events();
+        if self.toast.is_empty() {
+            self.toast_shown = None;
         }
     }
 
@@ -2351,12 +2426,14 @@ impl App {
             crate::programme_card::paint_card(&mut p, r, info, lay.stacked(), a);
         }
         self.register_seek_bar();
-        if let Some(t) = &self.toast {
-            let a = (1.0 - (t.age - 1.8).max(0.0) / 0.4).clamp(0.0, 1.0);
+        if let Some(t) = self.toast.views().last()
+            && let Some(text) = self.toast_shown.clone()
+        {
+            let a = if t.leaving { t.alpha } else { 1.0 };
             let style = TextStyle::new(30.0, 700, crate::ui::txt(a));
             let room = (lay.w - 2.0 * 56.0).clamp(200.0, 1200.0);
             let probe = style.width(room - 80.0).lines(3);
-            let m = st.r.measure_text(&t.text, &probe);
+            let m = st.r.measure_text(&text, &probe);
             let tw = m.width.min(room - 80.0);
             let rect = Rect::new(
                 lay.w * 0.5 - tw * 0.5 - 40.0,
@@ -2377,7 +2454,7 @@ impl App {
             p.text(
                 rect.x + 40.0,
                 rect.y + 20.0,
-                &t.text,
+                &text,
                 style.width(tw + 4.0).lines(3),
             );
         }
@@ -2485,7 +2562,7 @@ impl App {
     }
 
     pub fn toast_text(&self) -> Option<&str> {
-        self.toast.as_ref().map(|t| t.text.as_str())
+        self.toast_shown.as_deref()
     }
 
     pub fn home_problems(&self) -> Vec<String> {

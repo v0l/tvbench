@@ -862,6 +862,24 @@ fn entries() -> Vec<Entry> {
 }
 
 fn run(names: &[&str]) {
+    run_on(names, &SHAPES);
+}
+
+fn layout_shapes() -> Vec<(f32, f32)> {
+    let mut seen: Vec<(i32, i32)> = Vec::new();
+    let mut out = Vec::new();
+    for (w, h) in SHAPES {
+        let l = tv_app::layout::Layout::new(w, h, 0);
+        let key = (l.w.round() as i32, (l.h / 50.0).round() as i32);
+        if !seen.contains(&key) {
+            seen.push(key);
+            out.push((w, h));
+        }
+    }
+    out
+}
+
+fn run_on(names: &[&str], shapes: &[(f32, f32)]) {
     let mut st = stage();
     let all = entries();
     let mut checked = 0;
@@ -870,7 +888,7 @@ fn run(names: &[&str]) {
         let entry = all.iter().find(|e| e.name == *name).unwrap();
         let mut screen_samples = 0;
         let mut screen_cells = 0;
-        for (w, h) in SHAPES {
+        for &(w, h) in shapes {
             if w < 600.0 && !entry.phone_ready {
                 continue;
             }
@@ -921,21 +939,53 @@ fn settings_screens_keep_text_apart_in_every_state() {
 }
 
 #[test]
-fn settings_categories_keep_text_apart_in_every_state() {
-    run(&[
-        "settings_column",
-        "settings_sources",
-        "settings_video",
-        "settings_audio",
-        "settings_subtitles_cat",
-        "settings_playback",
-        "settings_livetv",
-        "settings_network",
-        "settings_metadata",
-        "settings_remote",
-        "settings_updates_cat",
-        "settings_system",
-    ]);
+fn settings_column_and_first_categories_keep_text_apart_in_every_state() {
+    run_on(
+        &["settings_column", "settings_sources", "settings_video", "settings_audio"],
+        &layout_shapes(),
+    );
+}
+
+#[test]
+fn settings_middle_categories_keep_text_apart_in_every_state() {
+    run_on(
+        &[
+            "settings_subtitles_cat",
+            "settings_playback",
+            "settings_livetv",
+            "settings_network",
+        ],
+        &layout_shapes(),
+    );
+}
+
+#[test]
+fn settings_last_categories_keep_text_apart_in_every_state() {
+    run_on(
+        &[
+            "settings_metadata",
+            "settings_remote",
+            "settings_updates_cat",
+            "settings_system",
+        ],
+        &layout_shapes(),
+    );
+}
+
+#[test]
+fn the_layout_shapes_cover_every_distinct_settings_layout() {
+    let shapes = layout_shapes();
+    assert!(shapes.len() < SHAPES.len());
+    for (w, h) in SHAPES {
+        let l = tv_app::layout::Layout::new(w, h, 0);
+        assert!(
+            shapes.iter().any(|&(sw, sh)| {
+                let s = tv_app::layout::Layout::new(sw, sh, 0);
+                (s.w - l.w).abs() < 2.0 && (s.h - l.h).abs() < 50.0 && s.stacked() == l.stacked()
+            }),
+            "{w}x{h} has no shape with its layout"
+        );
+    }
 }
 
 #[test]

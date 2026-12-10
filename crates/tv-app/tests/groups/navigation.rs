@@ -41,5 +41,9 @@ mod search_fuzzy;
 mod search_grid;
 #[path = "../settings_categories.rs"]
 mod settings_categories;
+#[path = "../settings_search.rs"]
+mod settings_search;
+#[path = "../stored_settings.rs"]
+mod stored_settings;
 #[path = "../subtitle_settings.rs"]
 mod subtitle_settings;

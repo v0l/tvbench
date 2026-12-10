@@ -2292,7 +2292,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_core"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=c1705b16505208e1df3b21f3d0f6cae3c6015b07#c1705b16505208e1df3b21f3d0f6cae3c6015b07"
+source = "git+https://github.com/v0l/glass_bench?rev=f0228a3511028f631a3c36aa320367f2f252f4a0#f0228a3511028f631a3c36aa320367f2f252f4a0"
 dependencies = [
  "serde",
  "unicode-segmentation",
@@ -2301,12 +2301,12 @@ dependencies = [
 [[package]]
 name = "glass_bench_fonts"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=c1705b16505208e1df3b21f3d0f6cae3c6015b07#c1705b16505208e1df3b21f3d0f6cae3c6015b07"
+source = "git+https://github.com/v0l/glass_bench?rev=f0228a3511028f631a3c36aa320367f2f252f4a0#f0228a3511028f631a3c36aa320367f2f252f4a0"
 
 [[package]]
 name = "glass_bench_render"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=c1705b16505208e1df3b21f3d0f6cae3c6015b07#c1705b16505208e1df3b21f3d0f6cae3c6015b07"
+source = "git+https://github.com/v0l/glass_bench?rev=f0228a3511028f631a3c36aa320367f2f252f4a0#f0228a3511028f631a3c36aa320367f2f252f4a0"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2323,7 +2323,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_ui"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=c1705b16505208e1df3b21f3d0f6cae3c6015b07#c1705b16505208e1df3b21f3d0f6cae3c6015b07"
+source = "git+https://github.com/v0l/glass_bench?rev=f0228a3511028f631a3c36aa320367f2f252f4a0#f0228a3511028f631a3c36aa320367f2f252f4a0"
 dependencies = [
  "glass_bench_core",
  "glass_bench_render",

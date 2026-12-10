@@ -89,6 +89,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Docs check
         run: scripts/check-docs.sh
+      - name: UI rules
+        run: scripts/check-ui-rules.sh && scripts/test-ui-rules.sh
       - name: Boot unit checks
         run: scripts/test-boot-units.sh
 

@@ -72,6 +72,10 @@ Hit testing reuses the painted layout. Each view records a `pointer::Hits` list 
 
 Text goes through `tv_core::text_field::TextField`: grapheme aware caret and selection, word jumps, clipboard edits, a masked mode and IME preedit. Search and every setup field use it, and the on screen keyboard edits the same field.
 
+## Screens and shared parts
+
+Each screen is a module directory `crates/tv-app/src/view_*/` whose files each hold one job (state, painting, keys, pointer, data); no view file passes 600 lines. Screens compose shared parts and never copy them: glass_bench for focus, input, text field geometry, `ListMetrics`, `ScrollState`, `ToastStack`, cards, messages and skeletons; `ui.rs`, `panel.rs`, `text_widget.rs`, `settings_rows.rs` and `pointer.rs` in tvbench for the app look. [ui-guide.md](ui-guide.md) is the module map and the rule book, and `scripts/check-ui-rules.sh` enforces the rules in CI.
+
 Device input reads `/proc/bus/input/devices` every 3 seconds and opens keyboards, remotes, IR and CEC input devices (`tv_core::remote`, `tv_app::device_input`). A press seen from both the window and a device within 50 ms counts once.
 
 ## Setup, screensaver, contrast

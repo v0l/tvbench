@@ -30,7 +30,7 @@ fn the_placeholder_letter_is_gone_once_the_poster_has_faded_in() {
     for i in 0..240 {
         st.begin_frame(1.0 / 60.0);
         let mut p = glass_bench_render::Painter::new(960.0, 540.0);
-        tv_app::ui::card(&mut st, &mut p, &m, rect, tv_app::ui::CardLook::new(0.0));
+        tv_app::ui::card(&mut st, &mut p, &m, rect, tv_app::ui::card_look(0.0));
         let letters = count_text(&p, "Z");
         if i == 0 {
             shown_early = letters == 1;

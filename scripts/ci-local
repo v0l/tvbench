@@ -28,6 +28,10 @@ step() {
     "$@" || fail=1
 }
 
+step scripts/check-docs.sh
+step scripts/check-ui-rules.sh
+step scripts/test-ui-rules.sh
+
 if [ "$mode" = fast ]; then
     media='test(/^(audio_sink|audio_probe|decoder_probe|platform|colour_probe|scan_probe|radio_player)::/)'
     logic='package(tv-core) | package(tv-store) | package(tv-providers) | package(tv-app) & (kind(lib) | binary_id(tv-app::layout) | binary_id(tv-app::navigation))'
@@ -41,5 +45,4 @@ step cargo nextest run --workspace --profile ci
 step cargo test --workspace --doc
 step scripts/check-test-budget.sh "$junit"
 step scripts/test-boot-units.sh
-step scripts/check-docs.sh
 exit $fail
