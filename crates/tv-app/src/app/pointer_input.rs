@@ -718,6 +718,18 @@ impl App {
         }
     }
 
+    pub fn describe_touch(&self, p: Point) -> String {
+        let (x, y) = self.to_design(p);
+        let hit = if let Some(s) = &self.sources {
+            format!("sources {:?}", s.hits().at(x, y))
+        } else if let Some(s) = &self.setup {
+            format!("setup {:?}", s.hits().at(x, y))
+        } else {
+            format!("page {:?}", self.active_ref().hits().at(x, y))
+        };
+        format!("design {x:.0},{y:.0} scale {:.2} {hit}", self.env.layout.scale)
+    }
+
     fn sources_busy(&self) -> bool {
         matches!(
             self.sources_stage(),

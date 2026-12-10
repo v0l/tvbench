@@ -267,6 +267,54 @@ fn a_touch_tap_while_the_flow_is_working_goes_back_to_the_form() {
 }
 
 #[test]
+fn touch_taps_pick_a_discovered_server_and_leave_the_found_list() {
+    use tv_core::input::TouchPhase;
+    use tv_core::sources::{Found, Values};
+    let dir = std::env::temp_dir().join(format!("tvb-ptr7-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut a = App::stress();
+    a.book = Book::on_disk(dir.clone(), Arc::new(MemoryCredentials::default()));
+    a.wait_loaded();
+    a.open_tab(tv_app::nav::Destination::Settings.index());
+    a.settle(0.3);
+    a.press(Key::Down);
+    a.press(Key::Select);
+    for _ in 0..5 {
+        a.press(Key::Right);
+    }
+    a.press(Key::Select);
+    frames(&mut a, &mut st, 3);
+    let found = |label: &str| Found {
+        label: label.into(),
+        detail: "http://10.0.0.5".into(),
+        values: Values::new(),
+    };
+    let tap = |a: &mut App, row: usize| {
+        let at = a.slot_center(row, 0).expect("row on screen");
+        for phase in [TouchPhase::Started, TouchPhase::Ended] {
+            a.input(Event::Touch { id: 1, phase, at });
+        }
+    };
+    for row in [0usize, 1] {
+        a.sources_editor_mut().unwrap().stage = Flow::Found {
+            list: vec![found("SAT>IP server")],
+            selected: 0,
+        };
+        frames(&mut a, &mut st, 10);
+        tap(&mut a, row);
+        frames(&mut a, &mut st, 3);
+        assert!(
+            matches!(a.sources_stage(), Some(Flow::Form { .. })),
+            "row {row}: {:?}",
+            a.sources_stage()
+        );
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn a_touch_tap_on_cancel_leaves_the_source_form() {
     use tv_core::input::TouchPhase;
     let dir = std::env::temp_dir().join(format!("tvb-ptr5-{}", std::process::id()));

@@ -441,6 +441,15 @@ impl ApplicationHandler for Shell {
                     winit::event::TouchPhase::Cancelled => TouchPhase::Cancelled,
                 };
                 let now = self.started.elapsed().as_secs_f32();
+                if cfg!(feature = "ios") && phase != TouchPhase::Moved {
+                    eprintln!(
+                        "touch {phase:?} id {} px {:.0},{:.0} {}",
+                        t.id,
+                        t.location.x,
+                        t.location.y,
+                        self.app.describe_touch(point(t.location))
+                    );
+                }
                 if self.touch_back.touch(
                     t.id,
                     phase,
