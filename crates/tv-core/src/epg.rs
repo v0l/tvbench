@@ -270,6 +270,7 @@ pub struct EpgModel {
     focus_row: usize,
     focus_time: i64,
     now: i64,
+    following: bool,
     genres: Vec<Group>,
 }
 
@@ -284,6 +285,7 @@ impl EpgModel {
             focus_row: 0,
             focus_time: now,
             now,
+            following: true,
             genres: Vec::new(),
         };
         for i in 0..m.channels.len() {
@@ -311,6 +313,32 @@ impl EpgModel {
 
     pub fn set_now(&mut self, now: i64) {
         self.now = now;
+        if self.following {
+            self.reanchor();
+        }
+    }
+
+    pub fn following(&self) -> bool {
+        self.following
+    }
+
+    pub fn follow_now(&mut self) {
+        self.following = true;
+        self.reanchor();
+    }
+
+    fn reanchor(&mut self) {
+        if self.now < self.window_start || self.now >= self.window_end() {
+            self.window_start = self.clamp_window_start(floor_step(self.now));
+        }
+        self.focus_time = self.now;
+        self.normalise();
+    }
+
+    fn resume_following_if_on_now(&mut self) {
+        self.following = self
+            .focused_block()
+            .is_some_and(|b| b.start <= self.now && self.now < b.end);
     }
 
     pub fn group(&self) -> Group {
@@ -606,6 +634,7 @@ impl EpgModel {
         self.focus_row = row;
         self.focus_time = t;
         self.normalise();
+        self.resume_following_if_on_now();
     }
 
     fn focused_index(&self) -> Option<usize> {
@@ -616,6 +645,22 @@ impl EpgModel {
     }
 
     pub fn left(&mut self) -> bool {
+        let moved = self.step_left();
+        if moved {
+            self.following = false;
+        }
+        moved
+    }
+
+    pub fn right(&mut self) -> bool {
+        let moved = self.step_right();
+        if moved {
+            self.following = false;
+        }
+        moved
+    }
+
+    fn step_left(&mut self) -> bool {
         let blocks = self.blocks(self.focus_row);
         let Some(at) = blocks
             .iter()
@@ -647,7 +692,7 @@ impl EpgModel {
         }
     }
 
-    pub fn right(&mut self) -> bool {
+    fn step_right(&mut self) -> bool {
         let blocks = self.blocks(self.focus_row);
         let Some(at) = blocks
             .iter()
@@ -684,13 +729,13 @@ impl EpgModel {
 
     pub fn with_window_start(&mut self, start: i64) {
         self.window_start = self.clamp_window_start(floor_step(start));
+        self.following = false;
         self.normalise();
     }
 
     pub fn scroll_to_now(&mut self) {
         self.window_start = self.clamp_window_start(floor_step(self.now));
-        self.focus_time = self.now;
-        self.normalise();
+        self.follow_now();
     }
 }
 
@@ -1022,12 +1067,37 @@ mod tests {
     }
 
     #[test]
+    fn focus_follows_now_until_the_user_moves_in_time() {
+        let mut m = model();
+        m.focus_block_at(0, T0 + 600);
+        assert!(m.following());
+        m.set_now(T0 + 1300);
+        assert_eq!(m.focused_event().unwrap().title, "Long");
+        assert!(m.left());
+        assert!(!m.following());
+        m.set_now(T0 + 1400);
+        assert_eq!(m.focused_event().unwrap().title, "Early");
+        m.scroll_to_now();
+        assert!(m.following());
+        assert_eq!(m.focused_event().unwrap().title, "Long");
+    }
+
+    #[test]
+    fn a_programme_ending_exactly_at_now_is_past_and_the_next_is_on_now() {
+        let mut m = model();
+        m.set_now(T0 + 1200);
+        assert_eq!(m.focused_event().unwrap().title, "Long");
+        m.set_now(T0 + 1199);
+        assert_eq!(m.focused_event().unwrap().title, "Early");
+    }
+
+    #[test]
     fn property_blocks_never_overlap_and_focus_is_always_on_a_block() {
         let mut rng = Rng(0x9E3779B97F4A7C15);
         for round in 0..300 {
             let mut m = EpgModel::new(random_channels(&mut rng), T0 + rng.below(4000) as i64, 3 * HOUR);
             for step in 0..60 {
-                match rng.below(9) {
+                match rng.below(10) {
                     0 => {
                         m.up();
                     }
@@ -1044,6 +1114,7 @@ mod tests {
                         m.page(rng.below(2) == 0, 1 + rng.below(5) as usize);
                     }
                     7 => m.set_window_secs([HOUR, 2 * HOUR, 3 * HOUR, 5 * HOUR][rng.below(4) as usize]),
+                    8 => m.set_now(m.now() + 60 * rng.below(40) as i64),
                     _ => m.set_group(Group::ALL[rng.below(7) as usize]),
                 }
                 for row in 0..m.count() {
@@ -1061,6 +1132,7 @@ mod tests {
                     }
                 }
                 if m.count() > 0 {
+                    assert!(m.focus_time() >= m.window_start() && m.focus_time() < m.window_end());
                     assert!(
                         m.focused_block().is_some(),
                         "round {round} step {step}: focus {} row {} window {}..{}",

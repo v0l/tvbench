@@ -183,6 +183,87 @@ fn a_channel_without_events_says_no_guide_yet_loading_instead_of_a_blank_row() {
     );
 }
 
+fn skip_clock(a: &mut App, secs: i64) {
+    a.live_view_mut().unwrap().set_clock_offset(secs);
+    a.settle(1.3);
+}
+
+fn play_and_come_back(a: &mut App, past: i64) {
+    key(a, KeyName::Enter);
+    assert!(a.playing.is_some());
+    skip_clock(a, past);
+    key(a, KeyName::Escape);
+    a.settle(0.3);
+    assert!(a.playing.is_none());
+    assert_eq!(a.screen_name(), "live");
+}
+
+#[test]
+fn back_after_the_programme_ended_focuses_what_is_on_now_and_select_plays() {
+    let mut a = app_with(6);
+    a.use_fake_player();
+    key(&mut a, KeyName::Down);
+    assert_eq!(focused_title(&a), "On now 2");
+    play_and_come_back(&mut a, 2000);
+    assert_eq!(focused_title(&a), "Later 2");
+    key(&mut a, KeyName::Enter);
+    assert_eq!(a.playing.as_ref().map(|i| i.id.as_str()), Some("channel-2"));
+}
+
+#[test]
+fn idle_across_a_programme_boundary_the_focus_stays_on_the_cell_on_now() {
+    let mut a = app_with(4);
+    a.use_fake_player();
+    assert_eq!(focused_title(&a), "On now 1");
+    skip_clock(&mut a, 2000);
+    assert_eq!(focused_title(&a), "Later 1");
+    key(&mut a, KeyName::Enter);
+    assert!(a.live_view().unwrap().panel.is_none());
+    assert_eq!(a.playing.as_ref().map(|i| i.id.as_str()), Some("channel-1"));
+}
+
+#[test]
+fn a_cell_the_user_moved_to_in_time_stays_past_when_the_clock_moves() {
+    let mut a = app_with(4);
+    a.use_fake_player();
+    key(&mut a, KeyName::Left);
+    assert_eq!(focused_title(&a), "Earlier 1");
+    skip_clock(&mut a, 2000);
+    assert_eq!(focused_title(&a), "Earlier 1");
+    key(&mut a, KeyName::Enter);
+    assert!(a.playing.is_none());
+    assert_eq!(a.toast_text(), Some(PAST_REASON));
+}
+
+#[test]
+fn back_after_a_zap_in_the_player_focuses_the_channel_now_playing() {
+    let mut a = app_with(8);
+    a.use_fake_player();
+    key(&mut a, KeyName::Down);
+    key(&mut a, KeyName::Enter);
+    a.playing = Some(MediaId::new("demo", "channel-6"));
+    a.settle(0.2);
+    key(&mut a, KeyName::Escape);
+    key(&mut a, KeyName::Escape);
+    a.settle(0.3);
+    assert_eq!(a.screen_name(), "live");
+    let v = a.live_view().unwrap();
+    assert_eq!(v.model.focused_channel().unwrap().number, 6);
+    assert_eq!(focused_title(&a), "On now 6");
+}
+
+#[test]
+fn selecting_a_past_cell_of_the_playing_channel_moves_to_its_on_now_cell() {
+    let mut a = app_with(4);
+    a.use_fake_player();
+    play_and_come_back(&mut a, 0);
+    key(&mut a, KeyName::Left);
+    assert_eq!(focused_title(&a), "Earlier 1");
+    key(&mut a, KeyName::Enter);
+    assert_eq!(a.toast_text(), Some(PAST_REASON));
+    assert_eq!(focused_title(&a), "On now 1");
+}
+
 fn shot(a: &mut App, st: &mut Stage, w: f32, h: f32, name: &str) {
     for _ in 0..8 {
         st.begin_frame(1.0 / 60.0);
@@ -199,6 +280,18 @@ fn shot(a: &mut App, st: &mut Stage, w: f32, h: f32, name: &str) {
         let (fw, fh, rgba) = st.r.read_rgba().unwrap();
         let path = std::path::Path::new(&dir).join(format!("{name}_{w}x{h}.png"));
         glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+    }
+}
+
+#[test]
+fn the_grid_right_after_back_from_a_long_play_fits_at_three_sizes() {
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0), (390.0, 844.0)] {
+        let mut a = app_with(30);
+        a.use_fake_player();
+        key(&mut a, KeyName::Down);
+        play_and_come_back(&mut a, 2000);
+        shot(&mut a, &mut st, w, h, "live_after_back");
     }
 }
 

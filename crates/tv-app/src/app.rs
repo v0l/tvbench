@@ -1803,6 +1803,7 @@ impl App {
             Page::Settings(s) => s.step(dt, &self.env),
             Page::Library(s) => s.step(dt, &self.env),
             Page::Live(s) => {
+                s.set_playing(self.playing.clone());
                 s.set_watching(self.playing.is_some() || self.playback.is_active());
                 s.step(dt, &self.env);
                 if let Some(list) = s.take_view_change() {

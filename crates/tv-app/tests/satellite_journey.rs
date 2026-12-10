@@ -98,6 +98,9 @@ fn open() -> App {
     let mut a = App::new();
     a.wait_loaded();
     a.open_live_with_model(model());
+    a.live_view_mut()
+        .unwrap()
+        .set_clock_offset(T0 + 600 - tv_app::view_details::now_secs());
     a.settle(0.3);
     a
 }
