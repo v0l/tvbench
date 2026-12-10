@@ -22,8 +22,9 @@ pub fn fnv(s: &str) -> u64 {
     h
 }
 
-const YIELD_WAIT: Duration = Duration::from_secs(5);
-const SETTLE: Duration = Duration::from_millis(300);
+const YIELD_WAIT: Duration = Duration::from_millis(
+    super::guide::READ_SLICE_MS + super::satip::DEFAULT_TIMEOUT_SECS * 1000,
+);
 const PAUSED_FOR_PLAY: &str = "Guide paused while a channel starts";
 
 type XmltvGuide = HashMap<String, Vec<(i64, i64, String)>>;
@@ -359,10 +360,7 @@ impl Playable for Tuner {
         if let Some(t) = s.tune.as_ref()
             && self.frontends_refuse(t.freq_khz)
         {
-            std::thread::sleep(SETTLE);
-            if self.frontends_refuse(t.freq_khz) {
-                return Err(ProviderError::Other(super::status::NO_FREE_FRONTEND.into()));
-            }
+            return Err(ProviderError::Other(super::status::NO_FREE_FRONTEND.into()));
         }
         let url = self
             .backend
