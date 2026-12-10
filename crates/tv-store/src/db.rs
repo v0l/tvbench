@@ -100,7 +100,7 @@ impl Db {
             ));
         }
         if have >= upto {
-            return Ok(());
+            return self.add_missing_columns(conn, upto);
         }
         let _guard = WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         if have > 0 {
@@ -135,6 +135,32 @@ impl Db {
             if have > 0 { ", previous copy kept as .pre-migration" } else { "" }
         );
         Ok(())
+    }
+
+    fn add_missing_columns(&self, conn: &Connection, upto: usize) -> Result<()> {
+        let missing: Vec<String> = self
+            .migrations
+            .iter()
+            .take(upto)
+            .flat_map(|sql| added_columns(sql))
+            .filter(|(table, column, _)| !has_column(conn, table, column))
+            .map(|(_, _, statement)| statement)
+            .collect();
+        if missing.is_empty() {
+            return Ok(());
+        }
+        let _guard = WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        log::warn!(
+            "{} lacks columns its schema version promises, adding: {}",
+            file_label(&self.path),
+            missing.join(" ")
+        );
+        let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate).map_err(err)?;
+        for statement in &missing {
+            tx.execute_batch(statement)
+                .map_err(|e| format!("Cannot repair {}: {e}", self.path.display()))?;
+        }
+        tx.commit().map_err(err)
     }
 
     fn keep_pre_migration_copy(&self, conn: &Connection) -> Result<()> {
@@ -199,6 +225,32 @@ fn file_label(path: &Path) -> String {
     path.file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| path.display().to_string())
+}
+
+fn added_columns(sql: &str) -> Vec<(String, String, String)> {
+    sql.split(';')
+        .filter_map(|statement| {
+            let words: Vec<&str> = statement.split_whitespace().collect();
+            match words.as_slice() {
+                ["ALTER", "TABLE", table, "ADD", "COLUMN", column, ..] => Some((
+                    table.to_string(),
+                    column.to_string(),
+                    format!("{};", words.join(" ")),
+                )),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+fn has_column(conn: &Connection, table: &str, column: &str) -> bool {
+    let table_exists = conn
+        .prepare(&format!("SELECT 1 FROM {table} LIMIT 0"))
+        .is_ok();
+    !table_exists
+        || conn
+            .prepare(&format!("SELECT {column} FROM {table} LIMIT 0"))
+            .is_ok()
 }
 
 fn version_of(conn: &Connection) -> Result<usize> {

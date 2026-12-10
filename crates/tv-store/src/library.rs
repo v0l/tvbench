@@ -219,7 +219,10 @@ impl LibraryStore {
                     tot_offset_minutes,
                 })
             })
-            .unwrap_or_default()
+            .unwrap_or_else(|e| {
+                log::error!("cannot read the {provider} channel book: {e}");
+                BookRow::default()
+            })
     }
 
     pub fn save_book(&self, provider: &str, book: &BookRow) -> Result<()> {
