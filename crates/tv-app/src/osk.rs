@@ -3,6 +3,10 @@ use glass_bench_render::{Painter, TextAlign, TextStyle};
 
 use crate::ui::{INK, paper};
 
+pub fn system_keyboard() -> bool {
+    cfg!(feature = "ios")
+}
+
 pub fn paint_key(p: &mut Painter, rect: Rect, label: &str, focus: f32, size: f32, primary: bool) {
     let f = focus.clamp(0.0, 1.0);
     if crate::ui::pointer_mode() && f > 0.02 {

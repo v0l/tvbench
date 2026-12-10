@@ -690,7 +690,12 @@ impl SetupView {
         self.hits.set_field(geom);
 
         let cols = tv_core::setup::keyboard::COLS;
-        for r in 0..tv_core::setup::keyboard::ROWS.len() {
+        let letter_rows = if osk::system_keyboard() {
+            0
+        } else {
+            tv_core::setup::keyboard::ROWS.len()
+        };
+        for r in 0..letter_rows {
             for c in 0..cols {
                 let Some(cell) = kb.cell(r, c) else { continue };
                 let rect = Rect::new(

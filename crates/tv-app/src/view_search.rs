@@ -333,7 +333,12 @@ impl SearchView {
         );
         self.hits.set_field(geom);
 
-        for r in 0..KEY_ROWS {
+        let letter_rows = if crate::osk::system_keyboard() {
+            0
+        } else {
+            KEY_ROWS
+        };
+        for r in 0..letter_rows {
             for c in 0..KEY_COLS {
                 let label = match (r, c) {
                     (3, 5) => "Del".to_string(),
