@@ -6,7 +6,9 @@ Sources that give only a file name (a folder of films, DLNA, tuner and IPTV item
 
 Nothing, until you switch a source on and add a key. With it on the app sends only the parsed title, the year and a service id, to the service you chose. It never sends a path, a server name, a source name or an address. The User-Agent is `tvbench/<version>`. No other header is added besides `Accept` and, for a TMDB v4 token or a TheTVDB login, `Authorization`. A TMDB v3 key travels as the `api_key` query parameter, as that API requires. The request lines are asserted in `tv-providers/tests/metadata_clients.rs`.
 
-Keys live in the `secrets` table of `config.db` as `metadata.tmdb`, `metadata.tvdb` and `metadata.tvdb.pin`. They are never in an export, never logged and never in a URL the app prints.
+Keys live in the `secrets` table of `config.db` as `metadata.tmdb`, `metadata.tvdb` and `metadata.tvdb.pin`. They are never in an export, never logged and never in a URL the app prints. Errors have the key scrubbed from their text.
+
+A TMDB v3 API key is sent as the `api_key` query parameter, because that API requires it. A web address with a key in it can be logged by a proxy on the way. The TMDB v4 read access token goes in the `Authorization` header instead, so prefer it: the Metadata screen names the token field first and recommends it. A key that starts with `eyJ`, or is longer than 40 characters, is treated as a token.
 
 ## Settings
 
@@ -17,7 +19,7 @@ Keys live in the `secrets` table of `config.db` as `metadata.tmdb`, `metadata.tv
 | match choices | `config.db` overrides, scope `metadata`, key is the item id | none |
 | answers | `library.db` `metadata_entries` | empty |
 
-Settings, Metadata sets the mode per source, takes the keys through the secret field, tests a key, sets the threshold and clears the cache. Details shows `from TMDB` beside the kind when a service filled the item, and a `Fix match` button on a source that has the setting on.
+Settings, Metadata sets the mode per source, takes the TMDB read access token (or a v3 key) and the TheTVDB project key through the secret field, tests a key, sets the threshold and clears the cache. There is no Back row: the Back key, Escape and the visible Back pill in pointer mode are the one way out. Details shows `from TMDB` beside the kind when a service filled the item, and a `Fix match` button on a source that has the setting on.
 
 ## The pieces
 
