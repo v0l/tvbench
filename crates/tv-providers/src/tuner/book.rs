@@ -87,14 +87,7 @@ pub fn dir() -> PathBuf {
     if let Some(d) = DIR.lock().unwrap().clone() {
         return d;
     }
-    if let Ok(d) = std::env::var("TVBENCH_CONFIG_DIR") {
-        return PathBuf::from(d);
-    }
-    let base = std::env::var("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|_| std::env::var("HOME").map(|h| Path::new(&h).join(".config")))
-        .unwrap_or_else(|_| PathBuf::from("/etc"));
-    base.join("tvbench")
+    tv_store::paths::config_dir()
 }
 
 pub fn path_for(id: &str) -> PathBuf {

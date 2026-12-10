@@ -101,6 +101,9 @@ impl Db {
             return Ok(());
         }
         let _guard = WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        if have > 0 {
+            self.keep_pre_migration_copy(conn)?;
+        }
         let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate).map_err(err)?;
         let have = version_of(&tx)?;
         for (i, sql) in self.migrations.iter().enumerate().take(upto).skip(have) {
@@ -124,6 +127,20 @@ impl Db {
             .map_err(err)?;
         }
         tx.commit().map_err(err)
+    }
+
+    fn keep_pre_migration_copy(&self, conn: &Connection) -> Result<()> {
+        let mut target = self.path.clone().into_os_string();
+        target.push(".pre-migration");
+        let target = PathBuf::from(target);
+        let mut partial = target.clone().into_os_string();
+        partial.push(".partial");
+        let partial = PathBuf::from(partial);
+        let _ = fs::remove_file(&partial);
+        conn.execute("VACUUM INTO ?1", [partial.to_string_lossy().as_ref()])
+            .map_err(|e| format!("Cannot back up {} before migrating: {e}", self.path.display()))?;
+        fs::rename(&partial, &target)
+            .map_err(|e| format!("Cannot keep {}: {e}", target.display()))
     }
 
     pub(crate) fn read<T>(
@@ -259,6 +276,40 @@ mod tests {
         Db::open(&path, true, STEPS, 3).unwrap();
         let err = Db::open(&path, true, &STEPS[..2], 2).err().unwrap();
         assert!(err.contains("newer tvbench"), "{err}");
+    }
+
+    #[test]
+    fn migrating_keeps_one_pre_migration_copy_of_the_old_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.db");
+        let copy = dir.path().join("t.db.pre-migration");
+        let old = Db::open(&path, true, STEPS, 1).unwrap();
+        old.write(|t| t.execute("INSERT INTO a (x) VALUES (41)", []))
+            .unwrap();
+        assert!(!copy.exists());
+        Db::open(&path, true, STEPS, 2).unwrap();
+        let first = Db::open(&copy, true, STEPS, 1).unwrap();
+        assert_eq!(first.version().unwrap(), 1);
+        assert_eq!(columns(&first, "a"), vec!["x"]);
+        Db::open(&path, true, STEPS, 3).unwrap();
+        let second = Db::open(&copy, true, STEPS, 2).unwrap();
+        assert_eq!(second.version().unwrap(), 2);
+        let copies = fs::read_dir(dir.path())
+            .unwrap()
+            .filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().contains("pre-migration"))
+            .filter(|e| !e.as_ref().unwrap().file_name().to_string_lossy().contains("-wal"))
+            .filter(|e| !e.as_ref().unwrap().file_name().to_string_lossy().contains("-shm"))
+            .count();
+        assert_eq!(copies, 1);
+    }
+
+    #[test]
+    fn a_fresh_database_gets_no_copy_and_a_current_one_is_not_copied() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.db");
+        Db::open(&path, true, STEPS, 3).unwrap();
+        Db::open(&path, true, STEPS, 3).unwrap();
+        assert!(!dir.path().join("t.db.pre-migration").exists());
     }
 
     #[test]
