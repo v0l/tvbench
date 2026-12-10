@@ -98,7 +98,7 @@ required-features = ["webos"]
 
 [features]
 default = ["desktop"]
-desktop = ["dep:winit", "dep:arboard", "dep:lumina-video-core", "lumina-video-core/hwmedia", "wgpu/vulkan"]
+desktop = ["dep:winit", "dep:arboard", "dep:lumina-video-core", "lumina-video-core/hwmedia", "dep:ffmpeg-next", "dep:alsa", "wgpu/vulkan"]
 direct-drm = ["desktop", "wgpu/drm"]
 ios = ["dep:winit"]
 webos = ["wgpu/gles"]
@@ -131,6 +131,8 @@ arboard = { version = "3.7.0", default-features = false, features = ["wayland-da
 
 [target.'cfg(target_os = "linux")'.dependencies]
 tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt", "ansi"] }
+ffmpeg-next = { version = "9.1", default-features = false, features = ["codec", "format"], optional = true }
+alsa = { version = "0.9", optional = true }
 libloading = "0.8"
 drm = "0.15"
 libc = "0.2"
