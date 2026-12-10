@@ -1,12 +1,114 @@
+use std::cell::Cell;
 use std::io::ErrorKind;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
 
 static ISOLATED: AtomicBool = AtomicBool::new(false);
+static GENERATION: AtomicU64 = AtomicU64::new(1);
+static OPEN: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+static CLOSED: Condvar = Condvar::new();
+
+const READ_SLICE: Duration = Duration::from_millis(40);
+const HANDOVER: Duration = Duration::from_secs(1);
+
+thread_local! {
+    static CURRENT: Cell<Option<u64>> = const { Cell::new(None) };
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Token(Option<u64>);
+
+impl Token {
+    pub fn current() -> Token {
+        Token(CURRENT.with(Cell::get))
+    }
+
+    pub fn live(&self) -> bool {
+        self.0.is_none_or(|g| GENERATION.load(Ordering::SeqCst) == g)
+    }
+
+    pub fn enter<T>(&self, f: impl FnOnce() -> T) -> T {
+        let before = CURRENT.with(|c| c.replace(self.0));
+        let out = f();
+        CURRENT.with(|c| c.set(before));
+        out
+    }
+}
+
+pub struct Search {
+    generation: u64,
+}
+
+pub fn begin_search() -> Search {
+    Search {
+        generation: GENERATION.fetch_add(1, Ordering::SeqCst) + 1,
+    }
+}
+
+pub fn cancel_searches() {
+    GENERATION.fetch_add(1, Ordering::SeqCst);
+}
+
+impl Search {
+    pub fn token(&self) -> Token {
+        Token(Some(self.generation))
+    }
+
+    pub fn run<T>(&self, f: impl FnOnce() -> T) -> T {
+        self.token().enter(f)
+    }
+}
+
+impl Drop for Search {
+    fn drop(&mut self) {
+        let _ = GENERATION.compare_exchange(
+            self.generation,
+            self.generation + 1,
+            Ordering::SeqCst,
+            Ordering::SeqCst,
+        );
+    }
+}
+
+struct Slot(Option<u64>);
+
+impl Slot {
+    fn take(token: Token) -> Slot {
+        let Some(g) = token.0 else {
+            return Slot(None);
+        };
+        let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
+        let deadline = Instant::now() + HANDOVER;
+        while open.iter().any(|o| *o < g) {
+            let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+                break;
+            };
+            open = CLOSED
+                .wait_timeout(open, left)
+                .unwrap_or_else(|e| e.into_inner())
+                .0;
+        }
+        open.push(g);
+        Slot(Some(g))
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        if let Some(g) = self.0 {
+            let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(at) = open.iter().position(|o| *o == g) {
+                open.swap_remove(at);
+            }
+            CLOSED.notify_all();
+        }
+    }
+}
 
 pub fn isolate(on: bool) {
     ISOLATED.store(on, Ordering::SeqCst);
@@ -139,10 +241,11 @@ pub fn exchange(
     gap: Duration,
     times: u32,
 ) -> Vec<Reply> {
+    let token = Token::current();
     thread::scope(|s| {
         let handles: Vec<_> = routes
             .iter()
-            .map(|r| s.spawn(move || exchange_on(r, payloads, wait, gap, times)))
+            .map(|r| s.spawn(move || exchange_on(token, r, payloads, wait, gap, times)))
             .collect();
         handles
             .into_iter()
@@ -152,12 +255,20 @@ pub fn exchange(
 }
 
 fn exchange_on(
+    token: Token,
     route: &Route,
     payloads: &[Vec<u8>],
     wait: Duration,
     gap: Duration,
     times: u32,
 ) -> Vec<Reply> {
+    if !token.live() {
+        return Vec::new();
+    }
+    let _slot = Slot::take(token);
+    if !token.live() {
+        return Vec::new();
+    }
     let Some(socket) = open(route) else {
         return Vec::new();
     };
@@ -167,7 +278,7 @@ fn exchange_on(
     let mut next = start;
     let mut out = Vec::new();
     let mut buf = [0u8; 4096];
-    loop {
+    while token.live() {
         let now = Instant::now();
         if sent < times && now >= next {
             for p in payloads {
@@ -186,7 +297,7 @@ fn exchange_on(
         };
         let slice = until
             .saturating_duration_since(Instant::now())
-            .max(Duration::from_millis(1));
+            .clamp(Duration::from_millis(1), READ_SLICE);
         let _ = socket.set_read_timeout(Some(slice));
         match socket.recv_from(&mut buf) {
             Ok((n, from)) => out.push(Reply {
@@ -202,6 +313,14 @@ fn exchange_on(
 }
 
 pub fn listen(group: Ipv4Addr, port: u16, ifaces: &[Iface], wait: Duration) -> Vec<Reply> {
+    let token = Token::current();
+    if !token.live() {
+        return Vec::new();
+    }
+    let _slot = Slot::take(token);
+    if !token.live() {
+        return Vec::new();
+    }
     let Ok(sock) = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP)) else {
         return Vec::new();
     };
@@ -232,7 +351,10 @@ pub fn listen(group: Ipv4Addr, port: u16, ifaces: &[Iface], wait: Duration) -> V
     let mut out = Vec::new();
     let mut buf = [0u8; 4096];
     while let Some(left) = deadline.checked_duration_since(Instant::now()) {
-        let _ = socket.set_read_timeout(Some(left.max(Duration::from_millis(1))));
+        if !token.live() {
+            break;
+        }
+        let _ = socket.set_read_timeout(Some(left.clamp(Duration::from_millis(1), READ_SLICE)));
         match socket.recv_from(&mut buf) {
             Ok((n, from)) => out.push(Reply {
                 bytes: buf[..n].to_vec(),
