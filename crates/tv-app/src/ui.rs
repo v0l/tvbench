@@ -146,9 +146,39 @@ impl Backdrop {
         self.cross.step(dt);
     }
 
-    fn ready(&self, st: &mut Stage, key: u64) -> Option<crate::textures::Ready> {
-        let item = self.items.get(&key)?;
-        st.backdrop_for(item)
+    fn layers(
+        &self,
+        st: &mut Stage,
+        key: u64,
+    ) -> (Option<crate::textures::Ready>, Option<crate::textures::Ready>) {
+        let Some(item) = self.items.get(&key) else {
+            return (None, None);
+        };
+        st.backdrop_for(item);
+        st.tex.backdrop_layers(key)
+    }
+
+    fn draw(
+        &self,
+        st: &mut Stage,
+        p: &mut Painter,
+        rect: Rect,
+        key: u64,
+        alpha: f32,
+    ) -> Option<Color> {
+        let (under, over) = self.layers(st, key);
+        let full =
+            |r: &crate::textures::Ready| cover_uv(r.size, rect.w / rect.h.max(1.0), (0.5, 0.5));
+        let mut accent = None;
+        if let Some(r) = under {
+            p.image(r.tex, rect, 0.0, full(&r), Color::WHITE.alpha(alpha * r.fade));
+            accent = Some(r.accent);
+        }
+        if let Some(r) = over {
+            p.image(r.tex, rect, 0.0, full(&r), Color::WHITE.alpha(alpha * r.fade));
+            accent = Some(r.accent);
+        }
+        accent
     }
 
     pub fn paint(&self, st: &mut Stage, p: &mut Painter, rect: Rect, drift: (f32, f32)) -> Color {
@@ -158,23 +188,18 @@ impl Backdrop {
         p.push_clip(rect);
         p.push_scale_about(rect.x + rect.w * 0.5, rect.y + rect.h * 0.5, 1.07);
         p.push_translate(drift.0, drift.1);
-        let full =
-            |r: &crate::textures::Ready| cover_uv(r.size, rect.w / rect.h.max(1.0), (0.5, 0.5));
         match (self.cross.from, self.cross.to) {
             (Some(f), Some(t)) => {
-                if let Some(r) = self.ready(st, f) {
-                    p.image(r.tex, rect, 0.0, full(&r), Color::WHITE.alpha(r.fade));
-                    accent = r.accent;
+                if let Some(a) = self.draw(st, p, rect, f, 1.0) {
+                    accent = a;
                 }
-                if let Some(r) = self.ready(st, t) {
-                    p.image(r.tex, rect, 0.0, full(&r), Color::WHITE.alpha(mix * r.fade));
-                    accent = accent.mix(r.accent, mix);
+                if let Some(a) = self.draw(st, p, rect, t, mix) {
+                    accent = accent.mix(a, mix);
                 }
             }
             (_, Some(t)) => {
-                if let Some(r) = self.ready(st, t) {
-                    p.image(r.tex, rect, 0.0, full(&r), Color::WHITE.alpha(r.fade));
-                    accent = r.accent;
+                if let Some(a) = self.draw(st, p, rect, t, 1.0) {
+                    accent = a;
                 }
             }
             _ => {}
@@ -560,7 +585,7 @@ pub fn card_captioned(
     sub: Option<&str>,
 ) {
     let (pa, pb) = art::placeholder_colors(poster_seed(item));
-    let ready = st.poster_for(item, rect.w / rect.h.max(1.0));
+    let ready = st.poster_for(item, rect.w / rect.h.max(1.0), rect.w);
     let tag = tag_for(item);
     let art = glass_bench_ui::CardArt {
         title: &item.title,

@@ -7,6 +7,7 @@ use tv_core::motion::{Ease, Tween};
 use glass_bench_render::{Renderer, TextureId};
 
 use crate::art::{self, Style};
+use crate::art_size::{self, Limits, Role};
 use crate::images::{DiskCache, Fetcher, ImagePipeline, ImageSource};
 
 pub const POSTER_SIZE: (u32, u32) = (240, 360);
@@ -18,8 +19,20 @@ pub fn sized_url(url: &str, size: (u32, u32), crop: bool) -> String {
     if !url.contains("/Images/") {
         return url.to_string();
     }
-    let base = url
-        .split('&')
+    if size.1 == 0 {
+        return width_url(url, size.0);
+    }
+    let base = strip_size_params(url);
+    let sep = if base.contains('?') { '&' } else { '?' };
+    let mut out = format!("{base}{sep}maxWidth={}&maxHeight={}", size.0, size.1);
+    if crop {
+        out.push_str(&format!("&fillWidth={}&fillHeight={}", size.0, size.1));
+    }
+    out
+}
+
+fn strip_size_params(url: &str) -> String {
+    url.split('&')
         .filter(|p| {
             !(p.starts_with("maxWidth=")
                 || p.starts_with("maxHeight=")
@@ -27,21 +40,16 @@ pub fn sized_url(url: &str, size: (u32, u32), crop: bool) -> String {
                 || p.starts_with("fillHeight="))
         })
         .collect::<Vec<_>>()
-        .join("&");
-    let sep = if base.contains('?') { '&' } else { '?' };
-    let mut out = format!(
-        "{base}{sep}maxWidth={}&maxHeight={}",
-        size.0 * 2,
-        size.1 * 2
-    );
-    if crop {
-        out.push_str(&format!(
-            "&fillWidth={}&fillHeight={}",
-            size.0 * 2,
-            size.1 * 2
-        ));
+        .join("&")
+}
+
+pub fn width_url(url: &str, width: u32) -> String {
+    if !url.contains("/Images/") {
+        return url.to_string();
     }
-    out
+    let base = strip_size_params(url);
+    let sep = if base.contains('?') { '&' } else { '?' };
+    format!("{base}{sep}maxWidth={width}")
 }
 
 struct GeneratedFetcher;
@@ -169,6 +177,21 @@ pub struct Ready {
     pub size: (u32, u32),
 }
 
+type SlotKey = (ImageSource, u32, u32);
+
+struct Group {
+    id: u64,
+    placeholder: SlotKey,
+    full: SlotKey,
+    stale: Option<SlotKey>,
+}
+
+pub struct BackdropPlan {
+    pub group: u64,
+    pub placeholder: (ImageSource, (u32, u32)),
+    pub full: (ImageSource, (u32, u32)),
+}
+
 struct Slot {
     id: u64,
     tex: Option<(TextureId, Color, (u32, u32))>,
@@ -180,6 +203,11 @@ pub struct Textures {
     pipeline: ImagePipeline,
     slots: HashMap<(ImageSource, u32, u32), Slot>,
     by_request: HashMap<u64, (ImageSource, u32, u32)>,
+    groups: Vec<Group>,
+    dead: Vec<TextureId>,
+    pub limits: Limits,
+    pub view: (u32, u32),
+    pub ui_scale: f32,
     pub uploads_total: u64,
     pub max_uploads_in_a_frame: usize,
 }
@@ -214,6 +242,11 @@ impl Textures {
             pipeline: ImagePipeline::new(fetcher, cache, 3),
             slots: HashMap::new(),
             by_request: HashMap::new(),
+            groups: Vec::new(),
+            dead: Vec::new(),
+            limits: Limits::detect(8192),
+            view: (1920, 1080),
+            ui_scale: 1.0,
             uploads_total: 0,
             max_uploads_in_a_frame: 0,
         }
@@ -226,7 +259,12 @@ impl Textures {
         Textures::new(Arc::new(GeneratedFetcher), DiskCache::new(dir, 256 << 20))
     }
 
-    pub fn tile_source(item: &MediaItem, tile_aspect: f32) -> (ImageSource, (u32, u32)) {
+    pub fn tile_source(
+        item: &MediaItem,
+        tile_aspect: f32,
+        drawn_px: u32,
+        limits: &Limits,
+    ) -> (ImageSource, (u32, u32)) {
         let wide = tile_aspect > 1.0;
         let fallback = if wide {
             ImageKind::Thumb
@@ -236,7 +274,8 @@ impl Textures {
         let img = item.pick_image(tile_aspect);
         let kind = img.map(|i| i.kind).unwrap_or(fallback);
         let (src, _) = Self::source_of(item, img, kind);
-        let size = if wide { STILL_SIZE } else { POSTER_SIZE };
+        let role = if wide { Role::Still } else { Role::Poster };
+        let size = art_size::tile_size(role, drawn_px, limits);
         let src = match (src, img) {
             (ImageSource::Url(u), Some(i)) => {
                 ImageSource::Url(sized_url(&u, size, i.needs_crop(tile_aspect)))
@@ -286,6 +325,115 @@ impl Textures {
         (src, size)
     }
 
+    pub fn backdrop_plan(&self, item: &MediaItem, group: u64) -> BackdropPlan {
+        let (src, _) = Self::source_for(item, ImageKind::Backdrop);
+        let source_w = item
+            .image(ImageKind::Backdrop)
+            .and_then(|i| i.size)
+            .map(|s| s.0);
+        let ImageSource::Url(url) = src else {
+            let one = (src, (art_size::PLACEHOLDER_WIDTH, 0));
+            return BackdropPlan {
+                group,
+                placeholder: one.clone(),
+                full: one,
+            };
+        };
+        let w = art_size::backdrop_width(self.view.0, source_w, &self.limits);
+        let small = w.min(art_size::PLACEHOLDER_WIDTH);
+        let full = (ImageSource::Url(width_url(&url, w)), (w, 0));
+        let placeholder = (ImageSource::Url(width_url(&url, small)), (small, 0));
+        BackdropPlan {
+            group,
+            placeholder,
+            full,
+        }
+    }
+
+    pub fn want_backdrop(&mut self, plan: &BackdropPlan) {
+        self.want(plan.placeholder.0.clone(), plan.placeholder.1);
+        self.want(plan.full.0.clone(), plan.full.1);
+        let placeholder = (plan.placeholder.0.clone(), plan.placeholder.1.0, plan.placeholder.1.1);
+        let full = (plan.full.0.clone(), plan.full.1.0, plan.full.1.1);
+        let at = self.groups.iter().position(|g| g.id == plan.group);
+        let mut group = match at {
+            Some(i) => self.groups.remove(i),
+            None => Group {
+                id: plan.group,
+                placeholder: placeholder.clone(),
+                full: full.clone(),
+                stale: None,
+            },
+        };
+        if group.full != full {
+            if let Some(old) = group.stale.take() {
+                self.drop_slot(&old, &group);
+            }
+            if group.full != group.placeholder {
+                group.stale = Some(group.full.clone());
+            }
+            group.full = full.clone();
+        }
+        if group.placeholder != placeholder {
+            let old = std::mem::replace(&mut group.placeholder, placeholder);
+            self.drop_slot(&old, &group);
+        }
+        if group.stale.as_ref() == Some(&group.full) {
+            group.stale = None;
+        }
+        self.groups.push(group);
+        while self.groups.len() > art_size::BACKDROP_LIVE_GROUPS {
+            let g = self.groups.remove(0);
+            for k in [Some(g.placeholder.clone()), Some(g.full.clone()), g.stale.clone()]
+                .into_iter()
+                .flatten()
+            {
+                self.drop_slot(&k, &g);
+            }
+        }
+    }
+
+    fn drop_slot(&mut self, key: &SlotKey, keep_for: &Group) {
+        if *key == keep_for.full || *key == keep_for.placeholder || keep_for.stale.as_ref() == Some(key) {
+            return;
+        }
+        if let Some(slot) = self.slots.remove(key) {
+            self.by_request.remove(&slot.id);
+            if let Some((tex, _, _)) = slot.tex {
+                self.dead.push(tex);
+            }
+        }
+    }
+
+    pub fn backdrop_layers(&self, group: u64) -> (Option<Ready>, Option<Ready>) {
+        let Some(g) = self.groups.iter().find(|g| g.id == group) else {
+            return (None, None);
+        };
+        let get = |k: &SlotKey| self.get(&k.0, (k.1, k.2));
+        let over = get(&g.full);
+        if over.map(|o| o.fade >= 1.0).unwrap_or(false) {
+            return (None, over);
+        }
+        let under = g
+            .stale
+            .as_ref()
+            .and_then(get)
+            .or_else(|| (g.placeholder != g.full).then(|| get(&g.placeholder)).flatten());
+        (under, over)
+    }
+
+    pub fn live_backdrop_textures(&self) -> usize {
+        self.groups
+            .iter()
+            .flat_map(|g| {
+                [Some(&g.placeholder), Some(&g.full), g.stale.as_ref()]
+                    .into_iter()
+                    .flatten()
+            })
+            .filter(|k| self.slots.get(*k).map(|s| s.tex.is_some()).unwrap_or(false))
+            .count()
+    }
+
     pub fn want(&mut self, source: ImageSource, size: (u32, u32)) {
         let key = (source.clone(), size.0, size.1);
         if self.slots.contains_key(&key) {
@@ -323,7 +471,20 @@ impl Textures {
     }
 
     pub fn pump(&mut self, r: &mut Renderer, reduced: bool) -> usize {
-        let loaded = self.pipeline.poll(UPLOADS_PER_FRAME);
+        for tex in self.dead.drain(..) {
+            r.remove_texture(tex);
+        }
+        let mut loaded = Vec::new();
+        let mut bytes = 0usize;
+        while loaded.len() < UPLOADS_PER_FRAME && bytes < art_size::UPLOAD_BYTES_PER_FRAME {
+            let Some(l) = self.pipeline.poll(1).pop() else {
+                break;
+            };
+            if let Ok(d) = &l.result {
+                bytes += d.rgba.len();
+            }
+            loaded.push(l);
+        }
         let n = loaded.len();
         for l in loaded {
             let Some(key) = self.by_request.remove(&l.id) else {

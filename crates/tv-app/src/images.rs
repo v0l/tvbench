@@ -126,9 +126,39 @@ pub fn decode_whole(bytes: &[u8]) -> Result<Decoded, String> {
     })
 }
 
+pub const DOWNSCALE_FILTER: image::imageops::FilterType = image::imageops::FilterType::Lanczos3;
+
+fn fit(img: image::DynamicImage, w: u32, h: u32) -> image::DynamicImage {
+    let (sw, sh) = (img.width(), img.height());
+    if h == 0 {
+        let tw = w.min(sw).max(1);
+        if tw == sw {
+            return img;
+        }
+        let th = ((sh as u64 * tw as u64).div_ceil(sw as u64) as u32).max(1);
+        return img.resize_exact(tw, th, DOWNSCALE_FILTER);
+    }
+    let want = w as f64 / h as f64;
+    let (cw, ch) = if sw as f64 / sh as f64 > want {
+        (((sh as f64 * want).round() as u32).clamp(1, sw), sh)
+    } else {
+        (sw, ((sw as f64 / want).round() as u32).clamp(1, sh))
+    };
+    let cropped = if (cw, ch) == (sw, sh) {
+        img
+    } else {
+        img.crop_imm((sw - cw) / 2, (sh - ch) / 2, cw, ch)
+    };
+    if cw > w {
+        cropped.resize_exact(w, h, DOWNSCALE_FILTER)
+    } else {
+        cropped
+    }
+}
+
 pub fn decode_and_fit(bytes: &[u8], w: u32, h: u32) -> Result<Decoded, String> {
     let img = image::load_from_memory(bytes).map_err(|e| e.to_string())?;
-    let img = img.resize_to_fill(w, h, image::imageops::FilterType::Triangle);
+    let img = fit(img, w, h);
     let rgba = img.to_rgba8();
     Ok(Decoded {
         w: rgba.width(),
