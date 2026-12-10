@@ -263,9 +263,9 @@ pub fn decode_sdl(raw: &[u8; SDL_EVENT_BYTES]) -> Option<HostEvent> {
         SDL_APP_DID_ENTER_BACKGROUND => Some(HostEvent::Background),
         SDL_APP_DID_ENTER_FOREGROUND => Some(HostEvent::Foreground),
         t @ (SDL_KEY_DOWN | SDL_KEY_UP) => Some(HostEvent::Key {
-            scancode: i32_at(raw, 16),
+            scancode: i32_at(raw, 20),
             down: t == SDL_KEY_DOWN,
-            repeat: raw[13] != 0,
+            repeat: raw[17] != 0,
         }),
         SDL_MOUSE_MOTION => Some(HostEvent::PointerMoved(
             i32_at(raw, 20) as f32,
@@ -339,9 +339,9 @@ mod tests {
     fn sdl_key(down: bool, repeat: bool, scancode: i32) -> [u8; SDL_EVENT_BYTES] {
         let mut b = raw(&[
             (0, if down { SDL_KEY_DOWN } else { SDL_KEY_UP }),
-            (16, scancode as u32),
+            (20, scancode as u32),
         ]);
-        b[13] = repeat as u8;
+        b[17] = repeat as u8;
         b
     }
 
@@ -434,6 +434,28 @@ mod tests {
             assert_eq!((l.w, l.h), (1920.0, 1080.0));
             assert_eq!(l.overscan, 0.0);
             assert_eq!(l.content_scale(), 1.0);
+        }
+    }
+
+    #[test]
+    fn the_recorded_c4_key_events_decode_to_their_scancodes() {
+        let recorded: [(&str, i32, bool); 2] = [
+            ("0003000008a2000001000000020000000100fbff4f0000004f000040", 79, true),
+            ("010300006ba2000001000000020000000000fbff4f0000004f000040", 79, false),
+        ];
+        for (hex, scancode, down) in recorded {
+            let mut raw = [0u8; SDL_EVENT_BYTES];
+            for (i, pair) in hex.as_bytes().chunks(2).enumerate() {
+                raw[i] = u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap();
+            }
+            assert_eq!(
+                decode_sdl(&raw),
+                Some(HostEvent::Key {
+                    scancode,
+                    down,
+                    repeat: false
+                })
+            );
         }
     }
 
