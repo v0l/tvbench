@@ -199,6 +199,18 @@ pub fn file_name(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
+pub fn place(url: &str) -> String {
+    match url.split_once("://") {
+        Some(("file", rest)) => format!("file {}", file_name(rest)),
+        Some((scheme, rest)) => {
+            let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+            let auth = &rest[..end];
+            format!("{scheme}://{}", auth.rsplit('@').next().unwrap_or(auth))
+        }
+        None => format!("file {}", file_name(url)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -224,6 +236,14 @@ mod tests {
         for (input, want) in cases {
             assert_eq!(redact(input), want, "{input}");
         }
+    }
+
+    #[test]
+    fn a_place_is_a_host_or_a_file_name_never_a_folder() {
+        assert_eq!(place("https://u:p@jf.lan:8096/Videos/1?api_key=k"), "https://jf.lan:8096");
+        assert_eq!(place("rtsp://box:554/?freq=10847"), "rtsp://box:554");
+        assert_eq!(place("/home/a/Films/Up.mkv"), "file Up.mkv");
+        assert_eq!(place("file:///srv/media/x.ts"), "file x.ts");
     }
 
     #[test]
