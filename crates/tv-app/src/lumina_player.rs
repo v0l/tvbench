@@ -818,15 +818,36 @@ impl Player for LuminaPlayer {
         self.shared.lock().unwrap().deint.set_settings(settings);
     }
 
-    fn prefer_software(&mut self, on: bool) -> bool {
+    fn decode_options(
+        &self,
+        need: &crate::decode_attempts::StreamNeed,
+    ) -> crate::decode_attempts::DecodeOptions {
         #[cfg(target_os = "linux")]
         {
-            crate::decoder_probe::prefer_software(on)
+            crate::decoder_probe::options_for(need)
         }
         #[cfg(not(target_os = "linux"))]
         {
-            let _ = on;
-            false
+            let _ = need;
+            crate::decode_attempts::DecodeOptions::default()
+        }
+    }
+
+    fn pin_decoder(
+        &mut self,
+        candidate: Option<&crate::decode_attempts::DecodeCandidate>,
+    ) -> Result<(), String> {
+        #[cfg(target_os = "linux")]
+        {
+            crate::decoder_probe::pin(
+                candidate.map(|c| c.factory.as_str()),
+                candidate.is_some_and(|c| c.hardware),
+            )
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = candidate;
+            Ok(())
         }
     }
 

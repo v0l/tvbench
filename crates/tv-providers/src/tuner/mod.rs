@@ -172,6 +172,31 @@ pub enum TunerError {
     Timeout,
     Protocol(String),
     NoLock,
+    Store(String),
+    Rejected { reason: String, status: String },
+}
+
+impl TunerError {
+    pub fn plain(&self) -> String {
+        match self {
+            TunerError::Unreachable(_) => "Cannot reach the tuner".into(),
+            TunerError::Refused(w) => w.clone(),
+            TunerError::Protocol(_) => "The tuner answered something unexpected".into(),
+            TunerError::Store(_) => "The channel list could not be saved on this box".into(),
+            TunerError::Rejected { reason, .. } => reason.clone(),
+            TunerError::Busy | TunerError::Timeout | TunerError::NoLock => self.to_string(),
+        }
+    }
+
+    pub fn technical(&self) -> Option<String> {
+        match self {
+            TunerError::Unreachable(w) | TunerError::Protocol(w) | TunerError::Store(w) => {
+                Some(w.clone())
+            }
+            TunerError::Rejected { status, .. } => Some(status.clone()),
+            _ => None,
+        }
+    }
 }
 
 impl std::fmt::Display for TunerError {
@@ -183,6 +208,8 @@ impl std::fmt::Display for TunerError {
             TunerError::Timeout => write!(f, "The tuner did not answer in time"),
             TunerError::Protocol(w) => write!(f, "The tuner answered something unexpected: {w}"),
             TunerError::NoLock => write!(f, "The tuner found no signal on that frequency"),
+            TunerError::Store(w) => write!(f, "The channel list could not be saved: {w}"),
+            TunerError::Rejected { reason, status } => write!(f, "{reason} ({status})"),
         }
     }
 }

@@ -227,6 +227,7 @@ impl Controls {
             audio_only: s.audio_only,
             outlook: self.outlook_reason.clone(),
             decoder_note: pb.software_note().map(str::to_string),
+            attempts: pb.decoder_attempts(),
             container: s.container.clone(),
         };
         self.info = Some(crate::playback_info::PlaybackInfo::build(&inputs));

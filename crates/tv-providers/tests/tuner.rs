@@ -118,6 +118,7 @@ struct FakeSatIp {
     pub setups: Arc<Mutex<Vec<String>>>,
     pub teardowns: Arc<AtomicU32>,
     pub busy: Arc<AtomicBool>,
+    pub reject: Arc<Mutex<Option<String>>>,
 }
 
 impl Drop for FakeSatIp {
@@ -169,11 +170,13 @@ fn fake_satip() -> FakeSatIp {
     let setups = Arc::new(Mutex::new(Vec::new()));
     let teardowns = Arc::new(AtomicU32::new(0));
     let busy = Arc::new(AtomicBool::new(false));
-    let (st, se, te, bu) = (
+    let reject: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+    let (st, se, te, bu, rj) = (
         stop.clone(),
         setups.clone(),
         teardowns.clone(),
         busy.clone(),
+        reject.clone(),
     );
     std::thread::spawn(move || {
         let mut next_stream = 1;
@@ -182,7 +185,7 @@ fn fake_satip() -> FakeSatIp {
                 break;
             }
             let Ok(mut conn) = conn else { continue };
-            let (st, se, te, bu) = (st.clone(), se.clone(), te.clone(), bu.clone());
+            let (st, se, te, bu, rj) = (st.clone(), se.clone(), te.clone(), bu.clone(), rj.clone());
             let stream_id = next_stream;
             next_stream += 1;
             std::thread::spawn(move || {
@@ -194,7 +197,13 @@ fn fake_satip() -> FakeSatIp {
                     let cseq = headers.get("cseq").cloned().unwrap_or_default();
                     let reply = match method.as_str() {
                         "SETUP" => {
-                            if bu.load(Ordering::SeqCst) {
+                            if let Some(body) = rj.lock().unwrap().clone() {
+                                se.lock().unwrap().push(url.clone());
+                                format!(
+                                    "RTSP/1.0 403 Forbidden\r\nCSeq: {cseq}\r\nContent-Type: text/parameters\r\nContent-Length: {}\r\n\r\n{body}",
+                                    body.len()
+                                )
+                            } else if bu.load(Ordering::SeqCst) {
                                 format!("RTSP/1.0 503 Service Unavailable\r\nCSeq: {cseq}\r\n\r\n")
                             } else {
                                 se.lock().unwrap().push(url.clone());
@@ -283,6 +292,7 @@ fn fake_satip() -> FakeSatIp {
         setups,
         teardowns,
         busy,
+        reject,
     }
 }
 
@@ -377,6 +387,45 @@ fn a_scan_over_a_fake_satip_server_builds_the_channel_book_and_the_provider_list
         .unwrap()
         .item;
     assert!(item.subtitle.unwrap().contains("encrypted"));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_scan_the_box_keeps_rejecting_stops_and_names_the_cause() {
+    let _d = dir("reject");
+    let fake = fake_satip();
+    *fake.reject.lock().unwrap() = Some("Out-of-Range: src\r\n".into());
+    let satip = SatIp::new("127.0.0.1", fake.port)
+        .with_timeout(Duration::from_secs(2))
+        .with_source(2);
+    let table: Vec<Tune> = (0..10).map(|i| tp(11_000 + i * 10)).collect();
+    let err = run_scan_with("rej", &satip, "plan", table, &timing(), true).unwrap_err();
+    assert_eq!(err.plain(), "The box does not know satellite input 2");
+    let detail = err.technical().unwrap();
+    assert!(detail.starts_with("RTSP 403, Out-of-Range: src, ?src=2&freq="), "{detail}");
+    assert_eq!(fake.setups.lock().unwrap().len(), 3);
+    let view = tv_providers::tuner::connector::scan_view();
+    assert_eq!(view.error.as_deref(), Some("The box does not know satellite input 2"));
+    assert_eq!(view.error_detail.as_deref(), Some(detail.as_str()));
+}
+
+#[test]
+fn a_scan_whose_channel_list_cannot_be_saved_blames_the_store_not_the_tuner() {
+    let d = dir("store");
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join(tv_store::library::FILE), b"not a database").unwrap();
+    let fake = fake_satip();
+    let satip = SatIp::new("127.0.0.1", fake.port).with_timeout(Duration::from_secs(2));
+    let err = run_scan_with("broken", &satip, "plan", vec![tp(11_000)], &timing(), true)
+        .unwrap_err();
+    assert!(matches!(err, TunerError::Store(_)), "{err:?}");
+    let text = err.to_string();
+    assert!(!text.contains("refused"), "{text}");
+    assert!(text.contains("could not be saved"), "{text}");
+    assert_eq!(fake.setups.lock().unwrap().len(), 1);
+    let view = tv_providers::tuner::connector::scan_view();
+    assert_eq!(view.error.as_deref(), Some(err.plain().as_str()));
+    assert!(view.error_detail.is_some_and(|t| t.contains("not a database")));
     let _ = std::fs::remove_dir_all(d);
 }
 
