@@ -90,11 +90,7 @@ struct WebosChannel {
     installer: Arc<dyn Installer + Send + Sync>,
 }
 
-fn webos_check(
-    fetch: &dyn Fetch,
-    feed: &str,
-    current: &str,
-) -> (Status, Option<Offer>) {
+fn webos_check(fetch: &dyn Fetch, feed: &str, current: &str) -> (Status, Option<Offer>) {
     match fetch
         .text(feed)
         .map_err(|e| short(&e))
@@ -179,12 +175,13 @@ impl UpdateCheck {
         let (fetch, installer, dir) = (w.fetch.clone(), w.installer.clone(), w.data_dir.clone());
         let current = self.current.clone();
         self.status = Status::Installing(version);
-        self.job = Some(Job::spawn(Duration::from_secs(900), move |_| {
-            match tv_update::webos::apply(&*fetch, &*installer, &dir, &offer, &current) {
+        self.job = Some(Job::spawn(
+            Duration::from_secs(900),
+            move |_| match tv_update::webos::apply(&*fetch, &*installer, &dir, &offer, &current) {
                 Ok(()) => (Status::Installing(offer.version.clone()), None),
                 Err(e) => (Status::Failed(short(&e.to_string())), None),
-            }
-        }));
+            },
+        ));
     }
 
     pub fn from_dir(dir: &Path) -> UpdateCheck {
@@ -228,10 +225,10 @@ impl UpdateCheck {
         };
         match job.poll() {
             Some((status, offer)) => {
-                if let Some(w) = &mut self.webos {
-                    if offer.is_some() {
-                        w.offer = offer;
-                    }
+                if let Some(w) = &mut self.webos
+                    && offer.is_some()
+                {
+                    w.offer = offer;
                 }
                 if matches!(self.status, Status::Installing(_))
                     && matches!(status, Status::Installing(_))

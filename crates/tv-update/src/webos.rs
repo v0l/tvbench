@@ -169,7 +169,9 @@ fn download_verified(
     dest: &Path,
 ) -> Result<(), ApplyError> {
     let _ = fs::remove_file(dest);
-    fetch.download(ipk_url, dest).map_err(ApplyError::Download)?;
+    fetch
+        .download(ipk_url, dest)
+        .map_err(ApplyError::Download)?;
     let sums = fetch.text(sums_url).map_err(ApplyError::Download)?;
     let expected = parse_sums(&sums)
         .remove(name)

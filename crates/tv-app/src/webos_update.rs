@@ -41,7 +41,8 @@ impl Fetch for HttpFetch {
     }
 
     fn text(&self, url: &str) -> Result<String, String> {
-        let bytes = crate::textures::http_get_bounded(url, std::time::Duration::from_secs(30), 1 << 20)?;
+        let bytes =
+            crate::textures::http_get_bounded(url, std::time::Duration::from_secs(30), 1 << 20)?;
         String::from_utf8(bytes).map_err(|e| e.to_string())
     }
 }
@@ -72,7 +73,11 @@ impl Installer for LunaInstaller {
         if out.status.success() && !text.contains("\"returnValue\": false") {
             Ok(())
         } else {
-            Err(text.lines().next().unwrap_or("install call failed").to_string())
+            Err(text
+                .lines()
+                .next()
+                .unwrap_or("install call failed")
+                .to_string())
         }
     }
 }

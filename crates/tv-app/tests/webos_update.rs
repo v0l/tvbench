@@ -13,18 +13,29 @@ struct Feed {
 }
 
 fn hex(b: &[u8]) -> String {
-    Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
+    Sha256::digest(b)
+        .iter()
+        .map(|x| format!("{x:02x}"))
+        .collect()
 }
 
 impl Fetch for Feed {
     fn download(&self, url: &str, dest: &Path) -> Result<(), String> {
-        let body = if url.contains("v0.1.0") { b"old".to_vec() } else { self.ipk.clone() };
+        let body = if url.contains("v0.1.0") {
+            b"old".to_vec()
+        } else {
+            self.ipk.clone()
+        };
         std::fs::write(dest, body).map_err(|e| e.to_string())
     }
 
     fn text(&self, url: &str) -> Result<String, String> {
         if url.ends_with("SHA256SUMS") {
-            let (tag, body): (&str, &[u8]) = if url.contains("v0.1.0") { ("v0.1.0", b"old") } else { ("v99.0.0", b"new") };
+            let (tag, body): (&str, &[u8]) = if url.contains("v0.1.0") {
+                ("v0.1.0", b"old")
+            } else {
+                ("v99.0.0", b"new")
+            };
             return Ok(format!("{}  tvbench-{tag}-webos-armv7.ipk\n", hex(body)));
         }
         Ok(format!(
@@ -58,7 +69,9 @@ fn settings_row_offers_confirms_and_installs() {
     let mut u = UpdateCheck::webos(
         "https://example.org/feed".into(),
         dir.path().to_path_buf(),
-        Arc::new(Feed { ipk: b"new".to_vec() }),
+        Arc::new(Feed {
+            ipk: b"new".to_vec(),
+        }),
         installer.clone(),
     );
     u.press().unwrap();
@@ -71,7 +84,9 @@ fn settings_row_offers_confirms_and_installs() {
     assert!(installer.0.lock().unwrap().is_empty());
 
     u.press().unwrap();
-    settle(&mut u, |s| !matches!(s, Status::Installing(_)) || installer.0.lock().unwrap().len() == 1);
+    settle(&mut u, |s| {
+        !matches!(s, Status::Installing(_)) || installer.0.lock().unwrap().len() == 1
+    });
     assert_eq!(installer.0.lock().unwrap().as_slice(), &[b"new".to_vec()]);
 }
 
@@ -82,7 +97,9 @@ fn a_bad_download_shows_failed_and_installs_nothing() {
     let mut u = UpdateCheck::webos(
         "https://example.org/feed".into(),
         dir.path().to_path_buf(),
-        Arc::new(Feed { ipk: b"tampered".to_vec() }),
+        Arc::new(Feed {
+            ipk: b"tampered".to_vec(),
+        }),
         installer.clone(),
     );
     u.press().unwrap();

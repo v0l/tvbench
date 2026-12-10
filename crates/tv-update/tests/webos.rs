@@ -5,8 +5,8 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 use tv_update::webos::{
-    ApplyError, Boot, Fetch, Installer, Offer, Paths, apply, boot_check, ipk_name,
-    mark_started_ok, parse_feed, parse_sums,
+    ApplyError, Boot, Fetch, Installer, Offer, Paths, apply, boot_check, ipk_name, mark_started_ok,
+    parse_feed, parse_sums,
 };
 
 const BASE: &str = "https://example.org/releases/download";
@@ -175,7 +175,10 @@ fn a_new_app_that_crashes_on_start_is_rolled_back() {
     assert_eq!(installer.running().as_deref(), Some(NEW));
 
     assert_eq!(boot_check(dir.path(), "0.2.0", &installer), Boot::Trial);
-    assert_eq!(boot_check(dir.path(), "0.2.0", &installer), Boot::RolledBack);
+    assert_eq!(
+        boot_check(dir.path(), "0.2.0", &installer),
+        Boot::RolledBack
+    );
     assert_eq!(installer.running().as_deref(), Some(OLD));
     assert_eq!(boot_check(dir.path(), "0.1.0", &installer), Boot::Normal);
 }
@@ -215,7 +218,10 @@ fn the_installed_package_is_reused_as_the_next_rollback() {
         NEW
     );
     boot_check(dir.path(), "0.3.0", &installer);
-    assert_eq!(boot_check(dir.path(), "0.3.0", &installer), Boot::RolledBack);
+    assert_eq!(
+        boot_check(dir.path(), "0.3.0", &installer),
+        Boot::RolledBack
+    );
     assert_eq!(installer.running().as_deref(), Some(NEW));
 }
 
@@ -227,7 +233,10 @@ fn the_feed_offers_only_a_newer_stable_release_with_a_package() {
             .iter()
             .map(|a| format!("{{\"name\":\"{a}\",\"browser_download_url\":\"{BASE}/{tag}/{a}\"}}"))
             .collect();
-        format!("{{\"tag_name\":\"{tag}\"{extra},\"assets\":[{}]}}", list.join(","))
+        format!(
+            "{{\"tag_name\":\"{tag}\"{extra},\"assets\":[{}]}}",
+            list.join(",")
+        )
     };
     let full = body("v0.2.0", "", &[&name, "SHA256SUMS"]);
     let found = parse_feed("0.1.0", full.as_bytes()).unwrap().unwrap();
@@ -245,7 +254,11 @@ fn the_feed_offers_only_a_newer_stable_release_with_a_package() {
 
 #[test]
 fn sums_lines_parse_with_text_and_binary_markers() {
-    let sums = parse_sums(&format!("{}  a.ipk\n{} *b.ipk\njunk\n", hex(b"a"), hex(b"b")));
+    let sums = parse_sums(&format!(
+        "{}  a.ipk\n{} *b.ipk\njunk\n",
+        hex(b"a"),
+        hex(b"b")
+    ));
     assert_eq!(sums["a.ipk"], hex(b"a"));
     assert_eq!(sums["b.ipk"], hex(b"b"));
     assert_eq!(sums.len(), 2);
