@@ -56,4 +56,16 @@ So the window and the SDL load work on the C4, and the wgpu GLES path does not y
 
 The app was removed with `scripts/webos-remove.sh` and `listApps` no longer lists it. The jail directory, the app folder and the temporary files are gone. The TV settings, inputs and other apps were not touched, and no key was injected.
 
-Next step: find why `request_adapter` with the GL backend rejects the surface (the EGL display from the SDL `wl_display`, the Mali EGL config for the window surface, wgpu 30 GL surface creation), then repeat the run.
+### Second run: GL fixed
+
+The adapter was rejected because the Mali EGL has no config with `EGL_NATIVE_RENDERABLE` (36 configs, all 0), so wgpu 30 marked the window surface not presentable. `eglCreateWindowSurface` itself works on the `wl_egl_window` with the plain window config and with an ES3 RGBA8888 config, through `eglGetDisplay`, `eglGetPlatformDisplayEXT` and `eglGetPlatformDisplay` alike. `crates/tv-app/examples/webos_egl_probe.rs` prints this. The fix is a patched copy of wgpu-hal in `vendor/wgpu-hal` (workspace `[patch.crates-io]`) that accepts the window tier as presentable on 32 bit ARM Linux and asks for an 8 bit per channel config.
+
+| Check | Result |
+|---|---|
+| First frame | Mali-G52, GL, Fifo, 1920x1080, formats Rgba8UnormSrgb to Rgba16Float |
+| Frame cost | 3 to 5 ms render per frame, about 25 frames per second on the UI, 93 to 105 MB resident, MemAvailable 465 to 540 MB, stable for over 20 minutes |
+| Config directory | the app home is read only, so the config directory is now `/media/developer/tvbench/config`, where `webos.log` appears |
+| Keys | SDL key events carry the scancode at byte 20 and the repeat flag at byte 17. Arrows 82, 81, 80, 79, Enter 40, Back 482 (mapped to Escape), cursor shown 484, hidden 485, pointer and wheel all arrive and work. Play, Pause, colour keys, channel keys and digits were not pressed |
+| SAT>IP | the in app autoplay hook found the 545 service book and tuned BBC One NE HD, then failed with `cannot reach the server: timeout: connect`: the TV network has no route to the box on 8875. No stream, no decoder path, no radio service, no frame rate of video |
+
+The autoplay hook exists only in the webos build and only runs when `autoplay.txt` is in the config directory, one line per service as `seconds name`. The app was removed with `scripts/webos-remove.sh` and `listApps` no longer lists it, the jail and data directory are gone.
