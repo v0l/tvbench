@@ -599,7 +599,10 @@ pub fn export(config_dir: &Path) -> String {
 }
 
 pub fn last_lines(config_dir: &Path, n: usize) -> Vec<String> {
-    tail(&read_all(config_dir), n).lines().map(str::to_string).collect()
+    tail(&read_all(config_dir), n)
+        .lines()
+        .map(tv_core::redact::redact)
+        .collect()
 }
 
 pub fn total_bytes(config_dir: &Path) -> u64 {
