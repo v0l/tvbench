@@ -335,11 +335,43 @@ impl Rtsp {
     }
 }
 
-fn status_error(status: u16) -> TunerError {
-    match status {
-        503 | 453 | 404 => TunerError::Busy,
-        401 | 403 => TunerError::Refused("access denied".into()),
-        s => TunerError::Refused(format!("RTSP status {s}")),
+fn body_value<'a>(body: &'a str, key: &str) -> Option<&'a str> {
+    body.lines()
+        .find_map(|l| l.trim().strip_prefix(key))
+        .map(str::trim)
+}
+
+pub fn reply_error(proto: &str, status: u16, body: &str, query: &str) -> TunerError {
+    let no_more = body_value(body, "No-More:");
+    let out_of_range = body_value(body, "Out-of-Range:");
+    let mut detail = format!("{proto} {status}");
+    if let Some(b) = body.lines().map(str::trim).find(|l| !l.is_empty()) {
+        detail.push_str(&format!(", {b}"));
+    }
+    if !query.is_empty() {
+        detail.push_str(&format!(", {query}"));
+    }
+    let src = query
+        .trim_start_matches('?')
+        .split('&')
+        .find_map(|p| p.strip_prefix("src="))
+        .unwrap_or("1");
+    let reason = match (status, no_more, out_of_range) {
+        (503, Some("pids"), _) => "The box cannot filter that many streams at once".to_string(),
+        (503 | 453, _, _) | (404, _, _) => return TunerError::Busy,
+        (403, _, Some("src")) => format!("The box does not know satellite input {src}"),
+        (403, _, Some("msys")) => "The box has no tuner for this kind of signal".to_string(),
+        (403, _, Some("freq")) => "The box cannot tune that frequency".to_string(),
+        (403, _, Some(_)) => "The box refused the tune parameters".to_string(),
+        (401 | 403, _, None) => "The box denied access".to_string(),
+        (454, _, _) => "The box lost the stream session".to_string(),
+        (400, _, _) => "The box refused the tune parameters".to_string(),
+        (500, _, _) => "The box could not tune its frontend".to_string(),
+        _ => "The box refused the request".to_string(),
+    };
+    TunerError::Rejected {
+        reason,
+        status: detail,
     }
 }
 
@@ -616,7 +648,7 @@ impl TunerBackend for SatIp {
             )],
         )?;
         if setup.status != 200 {
-            return Err(status_error(setup.status));
+            return Err(reply_error("RTSP", setup.status, &setup.body, &query(&t, pids)));
         }
         let (session, timeout) = setup
             .header("Session")
@@ -630,7 +662,7 @@ impl TunerBackend for SatIp {
         let stream_url = format!("{}/stream={}", rtsp.base, stream_id);
         let play = rtsp.call("PLAY", &stream_url, &[])?;
         if play.status != 200 {
-            return Err(status_error(play.status));
+            return Err(reply_error("RTSP", play.status, &play.body, &query(&t, pids)));
         }
         let initial = play.header("RTP-Info").and_then(parse_tuner_status);
         let _ = play.body;
@@ -768,10 +800,8 @@ impl SatIp {
             .and_then(|c| c.parse::<u16>().ok())
             .ok_or_else(|| TunerError::Protocol("no status line".into()))?;
         if status != 200 {
-            return Err(match status {
-                503 | 404 | 453 => TunerError::Busy,
-                s => TunerError::Refused(format!("HTTP status {s}")),
-            });
+            let body = String::from_utf8_lossy(&head[end + 4..]).to_string();
+            return Err(reply_error("HTTP", status, &body, &query(&t, pids)));
         }
         Ok(Box::new(HttpStream {
             conn,
@@ -875,6 +905,33 @@ mod tests {
         let s = parse_tuner_status("tuner=2,0,0,0,10847").unwrap();
         assert!(!s.locked);
         assert_eq!(parse_tuner_status("nothing"), None);
+    }
+
+    #[test]
+    fn minisatip_error_replies_name_the_cause() {
+        let q = "?src=2&freq=10714&pol=h&msys=dvbs&mtype=qpsk&sr=22000&pids=0,16,17";
+        let e = reply_error("HTTP", 403, "Out-of-Range: src\r\n", q);
+        assert_eq!(e.plain(), "The box does not know satellite input 2");
+        assert_eq!(
+            e.technical().unwrap(),
+            format!("HTTP 403, Out-of-Range: src, {q}")
+        );
+        assert_eq!(
+            reply_error("RTSP", 403, "Out-of-Range: msys", q).plain(),
+            "The box has no tuner for this kind of signal"
+        );
+        assert_eq!(
+            reply_error("RTSP", 503, "No-More: pids", q).plain(),
+            "The box cannot filter that many streams at once"
+        );
+        assert_eq!(reply_error("HTTP", 503, "No-More: frontends", q), TunerError::Busy);
+        assert_eq!(reply_error("RTSP", 453, "", q), TunerError::Busy);
+        assert_eq!(reply_error("HTTP", 404, "", q), TunerError::Busy);
+        let bad = reply_error("RTSP", 400, "", q);
+        assert_eq!(bad.plain(), "The box refused the tune parameters");
+        assert!(bad.to_string().contains(q), "{bad}");
+        assert_eq!(reply_error("RTSP", 401, "", "").plain(), "The box denied access");
+        assert_eq!(reply_error("RTSP", 454, "", "").plain(), "The box lost the stream session");
     }
 
     #[test]

@@ -638,6 +638,14 @@ impl Panel for ScanScreen {
             &sub,
             TextStyle::new(28.0, 400, txt(0.7)).width(w).lines(1),
         );
+        if let (true, Some(d)) = (self.started, self.view.error_detail.as_deref()) {
+            p.text(
+                x,
+                232.0 + dy,
+                d,
+                TextStyle::new(20.0, 400, txt(0.5)).width(w).lines(1),
+            );
+        }
         let detail = self.detail_text();
         let geo = geometry(&lay, detail.is_some());
         self.paint_current(st, p, geo.current);
@@ -704,6 +712,10 @@ impl ScanScreen {
 
     pub fn detail_line(&self) -> Option<String> {
         self.detail_text()
+    }
+
+    pub fn error_detail(&self) -> Option<&str> {
+        self.view.error_detail.as_deref()
     }
 }
 
