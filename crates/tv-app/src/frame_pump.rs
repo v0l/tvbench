@@ -114,11 +114,15 @@ impl<S: FrameSurface> Worker<S> {
                     (self.notify)();
                 }
                 Acquired::Outdated => {
+                    log::info!("surface outdated, reconfiguring");
                     if let Some(c) = self.config.clone() {
                         self.surface.configure(&c);
                     }
                 }
-                Acquired::Retry => std::thread::sleep(Duration::from_millis(8)),
+                Acquired::Retry => {
+                    log::trace!("surface acquire timed out after {} ms", since.elapsed().as_millis());
+                    std::thread::sleep(Duration::from_millis(8))
+                }
             }
         }
     }

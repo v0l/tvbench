@@ -10,6 +10,7 @@ Each file answers one question and describes what is true now. History is in git
 | [audio.md](audio.md) | see the audio output list, the ELD, the audio settings and how they reach the player |
 | [storage.md](storage.md) | see the two databases, their tables, migrations, the one time import and how a crash is survived |
 | [cli.md](cli.md) | use `tvbench config` and `tvbench db` to export, import, read and check the stores |
+| [logging.md](logging.md) | find the log file, change its level, read it, ask a user for one, and see what is never written |
 | [settings.md](settings.md) | see the Settings categories, the row registry and the key rules |
 | [hdr.md](hdr.md) | see how HDR10 and HLG are read and tone mapped, and what is not verified |
 | [dolby-vision.md](dolby-vision.md) | see which Dolby Vision profiles play through which path, and what real Dolby Vision output would need |

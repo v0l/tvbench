@@ -23,6 +23,7 @@ pub struct ScanControl {
     pub label: Mutex<String>,
     pub lines: Mutex<Vec<(u32, String)>>,
     pub error: Mutex<Option<String>>,
+    pub error_detail: Mutex<Option<String>>,
     pub board: Mutex<Board>,
     pub rev: AtomicU32,
     pub clock: Mutex<Option<Instant>>,
@@ -85,6 +86,7 @@ pub struct ScanView {
     pub label: String,
     pub lines: Vec<(u32, String)>,
     pub error: Option<String>,
+    pub error_detail: Option<String>,
     pub board: Board,
     pub rev: u32,
     pub now_ms: u64,
@@ -100,6 +102,7 @@ pub fn scan_view() -> ScanView {
         label: c.label.lock().unwrap().clone(),
         lines: c.lines.lock().unwrap().clone(),
         error: c.error.lock().unwrap().clone(),
+        error_detail: c.error_detail.lock().unwrap().clone(),
         board: c.board.lock().unwrap().clone(),
         rev: c.rev.load(Ordering::SeqCst),
         now_ms: c.now_ms(),
@@ -138,6 +141,7 @@ pub fn start_scan(
     ctl.total.store(table.len() as u32, Ordering::SeqCst);
     *ctl.lines.lock().unwrap() = Vec::new();
     *ctl.error.lock().unwrap() = None;
+    *ctl.error_detail.lock().unwrap() = None;
     *ctl.label.lock().unwrap() = String::new();
     ctl.reset_board(timing.lock_wait);
     std::thread::spawn(move || {
@@ -248,6 +252,7 @@ pub fn run_scan_clocked(
     ctl.cancel.store(false, Ordering::SeqCst);
     ctl.running.store(true, Ordering::SeqCst);
     *ctl.error.lock().unwrap() = None;
+    *ctl.error_detail.lock().unwrap() = None;
     *ctl.lines.lock().unwrap() = scan.progress().done;
     ctl.found.store(scan.found() as u32, Ordering::SeqCst);
     ctl.done
@@ -258,8 +263,14 @@ pub fn run_scan_clocked(
     );
     let claim = super::claim::claim_for(id);
     let Some(_hold) = claim.background() else {
+        log::warn!("scan on {id} refused: the tuner is in use");
         return Err(TunerError::Busy);
     };
+    log::info!(
+        "scan start on {id}, plan {plan_key}, {} transponders, {}",
+        scan.remaining(),
+        if quick { "quick" } else if fresh { "fresh" } else { "resuming" }
+    );
     let outcome = scan_loop(&mut scan, backend, timing, &ctl, &mut book, &path, clock, &claim);
     let cancelled = ctl.cancel.load(Ordering::SeqCst);
     let finished = if outcome.is_ok() {
@@ -269,19 +280,31 @@ pub fn run_scan_clocked(
             book.progress = scan.progress();
         }
         book.services = scan.finish();
-        book.save(&path).map_err(TunerError::Refused)
+        book.save(&path).map_err(TunerError::Store)
     } else {
         Ok(())
     };
     ctl.running.store(false, Ordering::SeqCst);
     if let Err(e) = &outcome {
-        eprintln!("scan failed: {e}");
-        *ctl.error.lock().unwrap() = Some(e.to_string());
+        log::warn!("scan failed: {e}");
+        *ctl.error.lock().unwrap() = Some(e.plain());
+        *ctl.error_detail.lock().unwrap() = e.technical();
     }
     outcome?;
+    if let Err(e) = &finished {
+        log::warn!("scan failed: {e}");
+        *ctl.error.lock().unwrap() = Some(e.plain());
+        *ctl.error_detail.lock().unwrap() = e.technical();
+    }
     finished?;
     let playable = book.playable().count();
     let n = book.services.len();
+    log::info!(
+        "scan finished on {id}: {n} channels, {playable} playable, {} tuned, {} never tuned{}",
+        scan.tuned(),
+        scan.never_tuned(),
+        if cancelled { ", stopped by the user" } else { "" }
+    );
     let kind = if quick { "Quick scan" } else { "Full scan" };
     Ok(if cancelled {
         format!("Stopped with {n} channels so far. Scan again to carry on")
@@ -311,6 +334,7 @@ fn scan_loop(
     claim: &super::claim::Claim,
 ) -> Result<(), TunerError> {
     let mut known_nit: HashSet<(u16, u16)> = HashSet::new();
+    let mut rejected: Vec<TunerError> = Vec::new();
     while !ctl.cancel.load(Ordering::SeqCst) {
         if claim.yield_requested() {
             ctl.cancel.store(true, Ordering::SeqCst);
@@ -332,17 +356,37 @@ fn scan_loop(
             Ok(o) => o,
             Err(TunerError::Busy) => return Err(TunerError::Busy),
             Err(TunerError::Unreachable(e)) => return Err(TunerError::Unreachable(e)),
+            Err(e @ TunerError::Rejected { .. }) => {
+                if rejected.last().is_some_and(|r| r.plain() != e.plain()) {
+                    rejected.clear();
+                }
+                rejected.push(e.clone());
+                if rejected.len() >= 3 {
+                    return Err(e);
+                }
+                super::scan::Outcome::NoLock
+            }
             Err(_) => super::scan::Outcome::NoLock,
         };
+        if !matches!(outcome, super::scan::Outcome::NoLock) {
+            rejected.clear();
+        }
         let no_lock = matches!(outcome, super::scan::Outcome::NoLock);
         let reading = match &outcome {
             super::scan::Outcome::Found(f) => f.reading,
             super::scan::Outcome::NoLock => None,
         };
         let added = scan.record(outcome);
+        log::info!(
+            "scan transponder {} MHz: {}, {added} new services, {} of {} done",
+            t.freq_khz / 1000,
+            if no_lock { "no lock" } else { "locked" },
+            scan.progress().done.len(),
+            scan.progress().done.len() + scan.remaining()
+        );
         book.services = scan.finish();
         book.progress = scan.progress();
-        book.save(path).map_err(TunerError::Refused)?;
+        book.save(path).map_err(TunerError::Store)?;
         ctl.board
             .lock()
             .unwrap()
@@ -389,7 +433,7 @@ pub fn run_guide(
     cache.merge(builder.finish(), now);
     cache
         .save(&guide_path_for(id))
-        .map_err(TunerError::Refused)?;
+        .map_err(TunerError::Store)?;
     Ok(format!("{n} programmes read from the air"))
 }
 

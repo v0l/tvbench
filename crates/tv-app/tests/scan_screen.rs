@@ -497,6 +497,62 @@ fn scan_screens_fit_and_write_stills() {
 }
 
 #[test]
+fn a_scan_that_cannot_save_shows_the_store_cause_on_two_lines_and_fits() {
+    let gpu = Arc::new(Gpu::headless().unwrap());
+    let mut st = Stage::with_gpu(gpu).unwrap();
+    let shots = std::env::var("TVBENCH_SHOTS").ok();
+    let mut failures = Vec::new();
+    for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
+        let mut a = app_with(&format!("store{w}"), Arc::new(SlowSky));
+        let dir = book::dir();
+        std::fs::write(dir.join(tv_store::library::FILE), b"not a database").unwrap();
+        tv_core::store::forget_cached(&dir);
+        a.open_scan_with(job(Arc::new(SlowSky)));
+        a.press(Key::Select);
+        wait_until(&mut a, "the scan to fail", || {
+            let v = scan_view();
+            !v.running && v.error.is_some()
+        });
+        let v = scan_view();
+        assert_eq!(
+            v.error.as_deref(),
+            Some("The channel list could not be saved on this box")
+        );
+        let detail = v.error_detail.clone().unwrap();
+        assert!(detail.contains("not a database"), "{detail}");
+        for _ in 0..3 {
+            a.settle(0.1);
+            st.begin_frame(1.0 / 60.0);
+            let _ = a.paint(&mut st, w, h);
+        }
+        let p = a.paint(&mut st, w, h);
+        let boxes = st.r.measured_text_boxes(&p);
+        let texts: Vec<String> = boxes.iter().map(|b| b.0.clone()).collect();
+        if !texts.iter().any(|t| t == "The channel list could not be saved on this box") {
+            failures.push(format!("{w}x{h}: no plain reason in {texts:?}"));
+        }
+        if !texts.iter().any(|t| t == &detail) {
+            failures.push(format!("{w}x{h}: no technical line in {texts:?}"));
+        }
+        if texts.iter().any(|t| t.contains("refused")) {
+            failures.push(format!("{w}x{h}: still blames the tuner: {texts:?}"));
+        }
+        for v in violations(&boxes, w, h, 0.0) {
+            failures.push(format!("store {w}x{h}: {v}"));
+        }
+        if let Some(dir) = &shots {
+            st.r.render(&p).unwrap();
+            let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+            let path = std::path::Path::new(dir).join(format!("scan_store_{w}x{h}.png"));
+            glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        }
+        let _ = std::fs::remove_file(dir.join(tv_store::library::FILE));
+        tv_core::store::forget_cached(&dir);
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 #[ignore]
 fn real_minisatip_scan_stills_every_two_seconds() {
     let Ok(address) = std::env::var("TVBENCH_REAL_SATIP") else {

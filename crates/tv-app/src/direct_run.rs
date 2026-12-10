@@ -263,7 +263,7 @@ mod real {
         let first_frame = FirstFrame::from_env();
         let mut seat = LibseatSeat::open().map_err(|e| fail("seat", e))?;
         let card = card_path()?;
-        eprintln!("direct display card {card}");
+        log::info!("direct display card {card}");
         seat.open_device(&card).map_err(|e| fail("open card", e))?;
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let (gpu, zero_copy) = match crate::dmabuf::open_gpu(instance.clone()) {
@@ -271,17 +271,17 @@ mod real {
                 let gpu = Arc::new(gpu);
                 match crate::dmabuf::export_image(&gpu, 64, 64) {
                     Ok(_) => {
-                        eprintln!("scanout path: zero copy dma-buf, linear");
+                        log::info!("scanout path: zero copy dma-buf, linear");
                         (gpu, true)
                     }
                     Err(e) => {
-                        eprintln!("scanout path: dumb buffer readback, export failed: {e}");
+                        log::warn!("scanout path: dumb buffer readback, export failed: {e}");
                         (gpu, false)
                     }
                 }
             }
             Err(e) => {
-                eprintln!("scanout path: dumb buffer readback, {e}");
+                log::warn!("scanout path: dumb buffer readback, {e}");
                 (
                     Arc::new(Gpu::with_instance(instance, None).context("direct display: gpu")?),
                     false,
@@ -369,11 +369,13 @@ mod real {
             }
             for ev in router.poll(started.elapsed().as_secs_f32()) {
                 if trace_input {
-                    eprintln!("input {ev:?}");
+                    log::info!("input {ev:?}");
+                } else {
+                    log::trace!("input {ev:?}");
                 }
                 lp.app.input(ev);
                 if trace_input {
-                    eprintln!("state {}", lp.app.input_state());
+                    log::info!("state {}", lp.app.input_state());
                 }
             }
             let frames_before = lp.frames;
@@ -419,7 +421,6 @@ mod real {
     fn fail(stage: &str, reason: String) -> anyhow::Error {
         let line = format!("direct display failed at {stage}: {reason}");
         log::error!("{line}");
-        eprintln!("{line}");
         anyhow!(line)
     }
 }
@@ -427,7 +428,7 @@ mod real {
 #[cfg(not(all(feature = "direct-drm", target_os = "linux")))]
 pub fn run() -> anyhow::Result<()> {
     let line = "direct display requested but this build has no direct-drm support";
-    eprintln!("{line}");
+    log::error!("{line}");
     Err(anyhow::anyhow!(line))
 }
 

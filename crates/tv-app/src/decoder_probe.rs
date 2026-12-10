@@ -319,22 +319,135 @@ pub fn software_forced() -> bool {
         || std::env::var("TVBENCH_DECODE").is_ok_and(|v| v.eq_ignore_ascii_case("software"))
 }
 
+pub const SOFTWARE: &str = "ffmpeg software";
+
+fn device_key(d: &Device) -> String {
+    match d.backend {
+        "nvidia" => format!("cuda:{}", d.index),
+        _ => format!("drm:{}", d.node),
+    }
+}
+
+fn candidate_of(d: &Device) -> crate::decode_attempts::DecodeCandidate {
+    use crate::decode_attempts::{DecodeCandidate, DecodeDevice};
+    DecodeCandidate::hardware(
+        &format!("hwmedia {}", d.backend),
+        Some(DecodeDevice {
+            key: device_key(d),
+            label: d.label(),
+        }),
+        if d.backend == "nvidia" { 2 } else { 1 },
+    )
+    .with_factory(&format!("hwmedia:{}:{}", d.backend, d.node))
+}
+
+pub fn candidates_of(devices: &[Device]) -> Vec<crate::decode_attempts::DecodeCandidate> {
+    let mut out: Vec<_> = devices.iter().map(candidate_of).collect();
+    out.push(crate::decode_attempts::DecodeCandidate::software(SOFTWARE, 0));
+    out
+}
+
+pub fn physical_reports(
+    reports: Vec<crate::decode_attempts::DeviceReport>,
+    visible: Option<Vec<u32>>,
+) -> Vec<crate::decode_attempts::DeviceReport> {
+    reports
+        .into_iter()
+        .filter_map(|mut r| {
+            let ordinal: usize = r.key.strip_prefix("cuda:")?.parse().ok()?;
+            let physical = match &visible {
+                Some(list) => *list.get(ordinal)?,
+                None => ordinal as u32,
+            };
+            r.key = format!("cuda:{physical}");
+            Some(r)
+        })
+        .collect()
+}
+
+pub fn options_for(
+    need: &crate::decode_attempts::StreamNeed,
+) -> crate::decode_attempts::DecodeOptions {
+    let _ = need;
+    crate::decode_attempts::DecodeOptions {
+        candidates: candidates_of(&devices()),
+        devices: physical_reports(
+            crate::gpu_memory::cuda_devices(),
+            crate::gpu_memory::visible_indices(std::env::var("CUDA_VISIBLE_DEVICES").ok().as_deref()),
+        ),
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Pin {
+    #[default]
+    Any,
+    Software,
+    Device(String),
+}
+
+pub fn pin_of(candidate: Option<&crate::decode_attempts::DecodeCandidate>) -> Result<Pin, String> {
+    let Some(c) = candidate else {
+        return Ok(Pin::Any);
+    };
+    if !c.hardware {
+        return Ok(Pin::Software);
+    }
+    let key = c
+        .device
+        .as_ref()
+        .map(|d| d.key.clone())
+        .ok_or_else(|| format!("{} names no device", c.backend))?;
+    if !devices().iter().any(|d| device_key(d) == key) {
+        return Err(format!("{} is not on this machine", c.name()));
+    }
+    Ok(Pin::Device(key))
+}
+
+pub fn open_pinned(
+    url: &str,
+    pin: &Pin,
+    cancel: Arc<std::sync::atomic::AtomicBool>,
+) -> Result<Opened, String> {
+    match pin {
+        Pin::Any => open_video(url, false, cancel),
+        Pin::Software => open_video(url, true, cancel),
+        Pin::Device(key) => {
+            let chosen: Vec<Candidate> = hardware_candidates()
+                .into_iter()
+                .filter(|c| device_key(&c.device) == *key)
+                .collect();
+            open_with(url, chosen, false, false, cancel)
+        }
+    }
+}
+
 pub fn open_video(
     url: &str,
     hardware_disabled: bool,
     cancel: Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<Opened, String> {
     let hardware_disabled = hardware_disabled || software_forced();
-    let attempts = Arc::new(Attempts::default());
     let candidates = if hardware_disabled {
         Vec::new()
     } else {
         hardware_candidates()
     };
+    open_with(url, candidates, hardware_disabled, true, cancel)
+}
+
+fn open_with(
+    url: &str,
+    candidates: Vec<Candidate>,
+    hardware_disabled: bool,
+    software_fallback: bool,
+    cancel: Arc<std::sync::atomic::AtomicBool>,
+) -> Result<Opened, String> {
+    let attempts = Arc::new(Attempts::default());
     let providers = Arc::new(
         providers(candidates, attempts.clone()).ok_or("this build has no media backend")?,
     );
-    let decoder = lumina_video_core::media_decoder::MediaVideoDecoder::open_with_cancel(
+    let mut decoder = lumina_video_core::media_decoder::MediaVideoDecoder::open_with_cancel(
         url,
         providers.clone(),
         hardware_disabled,
@@ -343,6 +456,17 @@ pub fn open_video(
     .map_err(|e| e.to_string())?
     .paced();
     let info = lumina_video_core::video::VideoDecoderBackend::decode_path(&decoder);
+    if !software_fallback {
+        if info.is_software() {
+            let why = attempts
+                .list()
+                .last()
+                .map(|a| a.result.clone())
+                .unwrap_or_else(|| reason_text(&info.reason));
+            return Err(format!("Decoder initialization failed: {why}"));
+        }
+        decoder = decoder.without_software_fallback();
+    }
     log::info!(
         "decode path {:?} ({}), attempts: {}",
         info.path,

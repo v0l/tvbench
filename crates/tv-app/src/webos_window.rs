@@ -1,7 +1,6 @@
 #![allow(unsafe_code)]
 
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
-use std::io::Write;
 use std::ptr::NonNull;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -186,28 +185,15 @@ impl FrameSurface for WindowSurface {
     }
 }
 
-struct Log {
-    file: Option<std::fs::File>,
-}
+struct Log;
 
 impl Log {
     fn open() -> Log {
-        let dir = tv_app::config::config_dir();
-        let _ = std::fs::create_dir_all(&dir);
-        Log {
-            file: std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(dir.join("webos.log"))
-                .ok(),
-        }
+        Log
     }
 
     fn line(&mut self, text: &str) {
-        eprintln!("{text}");
-        if let Some(f) = &mut self.file {
-            let _ = writeln!(f, "{text}");
-        }
+        log::info!(target: "tv_app::webos", "{text}");
     }
 }
 

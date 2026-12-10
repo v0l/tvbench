@@ -185,8 +185,17 @@ pub trait Player {
     fn reading(&self) -> PipelineReading {
         PipelineReading::default()
     }
-    fn prefer_software(&mut self, _on: bool) -> bool {
-        false
+    fn decode_options(
+        &self,
+        _need: &crate::decode_attempts::StreamNeed,
+    ) -> crate::decode_attempts::DecodeOptions {
+        crate::decode_attempts::DecodeOptions::default()
+    }
+    fn pin_decoder(
+        &mut self,
+        _candidate: Option<&crate::decode_attempts::DecodeCandidate>,
+    ) -> Result<(), String> {
+        Ok(())
     }
     fn set_deinterlace(&mut self, _settings: tv_core::deinterlace::Settings) {}
     fn counters(&self) -> PlayerCounters {
@@ -211,8 +220,19 @@ pub struct FakePlayer {
     pub subtitle_cues: Vec<(f64, f64, String)>,
     pub colour: Option<tv_core::colour::ColourInfo>,
     pub reading: PipelineReading,
-    pub hardware_fails: bool,
-    pub software: bool,
+    pub options: crate::decode_attempts::DecodeOptions,
+    pub behaviours: Vec<(String, Option<String>, FakeBehaviour)>,
+    pub pinned: Option<crate::decode_attempts::DecodeCandidate>,
+    pub pins: Vec<Option<String>>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum FakeBehaviour {
+    #[default]
+    Succeed,
+    FailInit(String),
+    FailNegotiation,
+    Stall,
 }
 
 pub struct SharedFake(pub std::sync::Arc<std::sync::Mutex<FakePlayer>>);
@@ -284,8 +304,17 @@ impl Player for SharedFake {
     fn reading(&self) -> PipelineReading {
         self.0.lock().unwrap().reading()
     }
-    fn prefer_software(&mut self, on: bool) -> bool {
-        self.0.lock().unwrap().prefer_software(on)
+    fn decode_options(
+        &self,
+        need: &crate::decode_attempts::StreamNeed,
+    ) -> crate::decode_attempts::DecodeOptions {
+        self.0.lock().unwrap().decode_options(need)
+    }
+    fn pin_decoder(
+        &mut self,
+        candidate: Option<&crate::decode_attempts::DecodeCandidate>,
+    ) -> Result<(), String> {
+        self.0.lock().unwrap().pin_decoder(candidate)
     }
     fn set_deinterlace(&mut self, settings: tv_core::deinterlace::Settings) {
         self.0.lock().unwrap().set_deinterlace(settings)
@@ -303,10 +332,20 @@ impl Player for FakePlayer {
     fn start(&mut self, url: &str, start_secs: u32) -> Result<(), String> {
         self.started.push((url.to_string(), start_secs));
         self.running = true;
-        if self.hardware_fails && !self.software {
-            self.queue.push(PlayerEvent::Failed(
-                "Decoder initialization failed: not-negotiated".into(),
-            ));
+        if let Some(c) = self.pinned.as_ref().filter(|c| c.hardware) {
+            let behaviour = self
+                .behaviours
+                .iter()
+                .find(|(f, d, _)| *f == c.factory && *d == c.device.as_ref().map(|x| x.key.clone()))
+                .map(|(_, _, b)| b.clone())
+                .unwrap_or_default();
+            match behaviour {
+                FakeBehaviour::Succeed | FakeBehaviour::Stall => {}
+                FakeBehaviour::FailInit(text) => self.queue.push(PlayerEvent::Failed(text)),
+                FakeBehaviour::FailNegotiation => self.queue.push(PlayerEvent::Failed(
+                    "Decoder initialization failed: not-negotiated".into(),
+                )),
+            }
         }
         Ok(())
     }
@@ -375,12 +414,19 @@ impl Player for FakePlayer {
     fn reading(&self) -> PipelineReading {
         self.reading.clone()
     }
-    fn prefer_software(&mut self, on: bool) -> bool {
-        self.software = on;
-        if on {
-            self.actions.push("prefer_software true".into());
-        }
-        true
+    fn decode_options(
+        &self,
+        _need: &crate::decode_attempts::StreamNeed,
+    ) -> crate::decode_attempts::DecodeOptions {
+        self.options.clone()
+    }
+    fn pin_decoder(
+        &mut self,
+        candidate: Option<&crate::decode_attempts::DecodeCandidate>,
+    ) -> Result<(), String> {
+        self.pins.push(candidate.map(|c| c.name()));
+        self.pinned = candidate.cloned();
+        Ok(())
     }
     fn set_deinterlace(&mut self, settings: tv_core::deinterlace::Settings) {
         self.actions.push(format!("deinterlace {settings:?}"));

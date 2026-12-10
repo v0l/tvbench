@@ -1,5 +1,5 @@
 pub mod app;
-pub mod frame_pump;
+pub mod app_log;pub mod frame_pump;
 pub mod frame_log;
 pub mod app_tile;
 pub mod art;
@@ -26,6 +26,9 @@ pub mod cli;
 pub mod clipboard;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod colour_probe;
+pub mod decode_attempts;
+#[cfg(all(target_os = "linux", feature = "desktop"))]
+pub mod gpu_memory;
 pub mod deinterlace;
 pub mod deinterlace_prefs;
 pub mod config;
@@ -66,6 +69,7 @@ pub mod panel;
 pub mod view_scan;
 pub mod view_tuner;
 pub mod view_metadata;
+pub mod view_logs;
 pub mod metadata_runner;
 pub mod power_gate;
 pub mod view_fixmatch;

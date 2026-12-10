@@ -248,7 +248,7 @@ pub struct LuminaPlayer {
     pending: Option<Pending>,
     audio: Option<crate::audio_pipe::AudioPipe>,
     attempts: Option<Arc<crate::decoder_probe::Attempts>>,
-    software_only: bool,
+    pin: crate::decoder_probe::Pin,
     url: Option<String>,
 }
 
@@ -370,7 +370,7 @@ impl LuminaPlayer {
             pending: None,
             audio: None,
             attempts: None,
-            software_only: false,
+            pin: crate::decoder_probe::Pin::Any,
             url: None,
         }
     }
@@ -388,12 +388,11 @@ impl LuminaPlayer {
         self.probe_colour(&url);
         let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let (tx, rx) = std::sync::mpsc::channel();
-        let (thread_url, thread_cancel, software) = (url.clone(), cancel.clone(), self.software_only);
+        let (thread_url, thread_cancel, pin) = (url.clone(), cancel.clone(), self.pin.clone());
         std::thread::Builder::new()
             .name("tvbench-open".into())
             .spawn(move || {
-                let opened =
-                    crate::decoder_probe::open_video(&thread_url, software, thread_cancel);
+                let opened = crate::decoder_probe::open_pinned(&thread_url, &pin, thread_cancel);
                 let _ = tx.send(opened);
                 crate::wake::notify();
             })
@@ -899,9 +898,27 @@ impl Player for LuminaPlayer {
         self.shared.lock().unwrap().deint.set_settings(settings);
     }
 
-    fn prefer_software(&mut self, on: bool) -> bool {
-        self.software_only = on;
-        true
+    fn decode_options(
+        &self,
+        need: &crate::decode_attempts::StreamNeed,
+    ) -> crate::decode_attempts::DecodeOptions {
+        #[cfg(target_os = "linux")]
+        {
+            crate::decoder_probe::options_for(need)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = need;
+            crate::decode_attempts::DecodeOptions::default()
+        }
+    }
+
+    fn pin_decoder(
+        &mut self,
+        candidate: Option<&crate::decode_attempts::DecodeCandidate>,
+    ) -> Result<(), String> {
+        self.pin = crate::decoder_probe::pin_of(candidate)?;
+        Ok(())
     }
 
     fn set_variant(&mut self, index: Option<u32>) {

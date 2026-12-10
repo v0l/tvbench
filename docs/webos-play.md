@@ -47,6 +47,6 @@ Video and audio on the TV stay UNTRIED until this has been done.
 The webos build has an autoplay hook for this run: a file `autoplay.txt` in the config directory (`/media/developer/tvbench/config`) with lines `seconds service name` tunes each service in turn and logs `autoplay` lines every 5 seconds with the phase, decoder and frame rate. It is compiled only into the webos binary and does nothing without the file.
 
 1. Run the hwmedia conformance on the TV first: hwmedia `tv_check` as in its `docs/webos.md`, steps `window`, `video`, `audio`, `both`, and `conformance::run_presented` with the NDL backend.
-2. Install the ipk with `scripts/webos-install.sh`, start it with `ares-launch org.tvbench.app`, then read `webos.log` in the config directory: the `presented:` lines (opened, started, first presented, ended, set_target) and any `failed:` line.
+2. Install the ipk with `scripts/webos-install.sh`, start it with `ares-launch org.tvbench.app`, then read `logs/tvbench.log` in the config directory: the `presented:` lines (opened, started, first presented, ended, set_target) and any `failed:` line.
 3. Look and listen: a picture inside the hole, the UI and info panel on top of it, sound, seek, and a resize by switching the aspect.
 4. Remove with `scripts/webos-remove.sh`.

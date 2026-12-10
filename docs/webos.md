@@ -115,7 +115,7 @@ First launch (needs the user's go, installed app started by `sam`, not from a te
 ares-launch org.tvbench.app
 ```
 
-Read `webos.log` in the app's config directory (`TVBENCH_CONFIG_DIR`, else `$HOME/.config/tvbench`): the window size and modes, the adapter name and backend, the surface formats and present modes, `first frame presented`, and any `render:` line. Press each remote key and compare with the table.
+Read `logs/tvbench.log` in the app's config directory (`TVBENCH_CONFIG_DIR`, else `$HOME/.config/tvbench`, see [logging.md](logging.md)): the window size and modes, the adapter name and backend, the surface formats and present modes, `first frame presented`, and any `render:` line. Press each remote key and compare with the table.
 
 ## Package
 
@@ -155,7 +155,7 @@ Routes, chosen with `--route`:
 
 After the install the script reads `luna://com.webos.applicationManager/listApps` and fails unless `org.tvbench.app` is listed. It then deletes the copied ipk. The remove script calls `appInstallService/dev/remove` for the app id, deletes `/media/developer/tvbench` and any copied ipk in `/tmp`, and checks the app is gone from the list. It refuses a data dir outside `/media/developer`. The `appInstallService/dev/install` call is known to work on this TV: the hwmedia test app was installed through it on the C4. Whether this ipk installs is not known. Neither script touches a system partition or a TV setting.
 
-First run: open the launcher and pick tvbench. Until the window backend is tried on the TV the app may exit at start, so read `webos.log` as described under Window, graphics and input backend. If the install call reports an error, read `/media/developer/log` on the TV before trying again. The ssh route needs Developer Mode switched on and its session extended.
+First run: open the launcher and pick tvbench. Until the window backend is tried on the TV the app may exit at start, so read `logs/tvbench.log` as described under Window, graphics and input backend. If the install call reports an error, read `/media/developer/log` on the TV before trying again. The ssh route needs Developer Mode switched on and its session extended.
 
 The play path (presented NDL video first, V4L2 frames as the fallback) is in [webos-play.md](webos-play.md).
 
