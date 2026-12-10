@@ -38,6 +38,7 @@ libc = { version = "0.2", optional = true }
 socket2 = { version = "0.6", features = ["all"], optional = true }
 
 pollster = "0.4"
+log = "0.4"
 
 [dev-dependencies]
 tempfile = "3"

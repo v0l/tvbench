@@ -56,10 +56,12 @@ pub fn evaluate(current: &str, body: &[u8]) -> Status {
 }
 
 pub fn check(url: &str, current: &str, fetch: &dyn Fn(&str) -> Result<Vec<u8>, String>) -> Status {
-    match fetch(url) {
+    let status = match fetch(url) {
         Ok(body) => evaluate(current, &body),
         Err(e) => Status::Failed(short(&e)),
-    }
+    };
+    log::info!("update check at {}: {status:?}", tv_core::redact::host_only(url));
+    status
 }
 
 fn short(error: &str) -> String {
@@ -91,7 +93,7 @@ struct WebosChannel {
 }
 
 fn webos_check(fetch: &dyn Fetch, feed: &str, current: &str) -> (Status, Option<Offer>) {
-    match fetch
+    let out = match fetch
         .text(feed)
         .map_err(|e| short(&e))
         .and_then(|body| tv_update::webos::parse_feed(current, body.as_bytes()))
@@ -99,7 +101,9 @@ fn webos_check(fetch: &dyn Fetch, feed: &str, current: &str) -> (Status, Option<
         Ok(Some(offer)) => (Status::Available(offer.version.clone()), Some(offer)),
         Ok(None) => (Status::UpToDate, None),
         Err(e) => (Status::Failed(short(&e)), None),
-    }
+    };
+    log::info!("webOS update check at {}: {:?}", tv_core::redact::host_only(feed), out.0);
+    out
 }
 
 impl UpdateCheck {

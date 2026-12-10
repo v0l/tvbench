@@ -198,6 +198,9 @@ impl Shell {
         let surface = instance.create_surface(window.clone())?;
         let gpu = Arc::new(Gpu::with_instance(instance, Some(&surface))?);
         tv_app::diag::install_gpu_handlers(&gpu.device, tv_app::diag::diag_dir());
+        let adapter = gpu.adapter.get_info();
+        log::info!("gpu adapter {:?} backend {:?} driver {:?}", adapter.name, adapter.backend, adapter.driver);
+        log::info!("display {}x{} scale {:.2} kiosk {}", window.inner_size().width, window.inner_size().height, window.scale_factor(), self.kiosk);
         let size = window.inner_size();
         let mode = window.current_monitor().map(|m| {
             let s = m.size();
@@ -216,7 +219,6 @@ impl Shell {
             } else {
                 log::info!("{line}");
             }
-            eprintln!("{line}");
         }
         let mut config = surface
             .get_default_config(&gpu.adapter, plan.size.0, plan.size.1)
@@ -352,7 +354,7 @@ impl ApplicationHandler for Shell {
             .wake_sources(live.stage.tex.in_flight(), now < self.external_until);
         if self.trace_loop {
             self.trace_awake = sources.any();
-            eprintln!(
+            log::info!(
                 "loop {:.4} since_redraw_ms={:.1} {:?}",
                 self.started.elapsed().as_secs_f64(),
                 now.duration_since(live.last).as_secs_f64() * 1000.0,
@@ -399,15 +401,11 @@ impl ApplicationHandler for Shell {
             }
             WindowEvent::CursorLeft { .. } => {
                 live.cursor_event(CursorEvent::Left);
-                if std::env::var("TVBENCH_TRACE").is_ok() {
-                    eprintln!("cursor left");
-                }
+                log::trace!("cursor left");
                 self.app.input(Event::PointerLeft)
             }
             WindowEvent::MouseInput { state, button, .. } => {
-                if std::env::var("TVBENCH_TRACE").is_ok() {
-                    eprintln!("mouse {button:?} {state:?}");
-                }
+                log::trace!("mouse {button:?} {state:?}");
                 let b = match button {
                     MouseButton::Left => Button::Left,
                     MouseButton::Right => Button::Right,
@@ -442,7 +440,7 @@ impl ApplicationHandler for Shell {
                 };
                 let now = self.started.elapsed().as_secs_f32();
                 if cfg!(feature = "ios") && phase != TouchPhase::Moved {
-                    eprintln!(
+                    log::debug!(
                         "touch {phase:?} id {} px {:.0},{:.0} {}",
                         t.id,
                         t.location.x,
@@ -487,12 +485,10 @@ impl ApplicationHandler for Shell {
             },
             WindowEvent::KeyboardInput { event, .. } => {
                 let down = event.state == ElementState::Pressed;
-                if std::env::var("TVBENCH_TRACE").is_ok() {
-                    eprintln!(
-                        "key {:?} down={} repeat={} text={:?}",
-                        event.logical_key, down, event.repeat, event.text
-                    );
-                }
+                log::trace!(
+                    "key {:?} down={} repeat={} text={:?}",
+                    event.logical_key, down, event.repeat, event.text
+                );
                 let key = key_name(&event.logical_key);
                 let at = self.started.elapsed().as_secs_f32();
                 let events = self.router.window_keyboard(
@@ -515,7 +511,7 @@ impl ApplicationHandler for Shell {
                 if let (Some(start), Some(end)) = (&frame_mark, &self.trace_last_end) {
                     let gap = tv_app::thread_clock::Span::between(end, start);
                     if gap.wall_ms >= SLOW_FRAME_MS as f64 && self.trace_awake {
-                        eprintln!(
+                        log::info!(
                             "slow_gap {:.4} {}",
                             self.started.elapsed().as_secs_f64(),
                             gap.describe()
@@ -590,7 +586,7 @@ impl ApplicationHandler for Shell {
                 let acquired_ms = ready.waited.as_secs_f32() * 1000.0;
                 let interval_ms = self.app.env.ladder.interval_ms().max(1.0);
                 if let Some(hint) = live.busy.note(acquired_ms, interval_ms) {
-                    eprintln!("{hint}");
+                    log::warn!("{hint}");
                     self.app
                         .show_toast(&tv_app::frame_pump::toast_text(live.busy.frames_needed(interval_ms)));
                 }
@@ -599,7 +595,7 @@ impl ApplicationHandler for Shell {
                     acquired_ms,
                     now.duration_since(live.last_paint).as_secs_f32() * 1000.0,
                 ) {
-                    eprintln!("{line}");
+                    log::debug!("{line}");
                 }
                 live.last_paint = now;
                 let build_started = Instant::now();
@@ -627,7 +623,7 @@ impl ApplicationHandler for Shell {
                     let end = tv_app::thread_clock::mark();
                     let span = tv_app::thread_clock::Span::between(start, &end);
                     if span.wall_ms >= SLOW_FRAME_MS as f64 {
-                        eprintln!(
+                        log::info!(
                             "slow_frame {:.4} {} step={step_ms:.1} acquire={acquired_ms:.1} paint={build_ms:.1} render={render_ms:.1}",
                             self.started.elapsed().as_secs_f64(),
                             span.describe()

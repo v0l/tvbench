@@ -19,6 +19,7 @@ libc = "0.2"
 unicode-normalization = "0.1"
 tv-store = { path = "../tv-store" }
 serde_json = "1"
+log = "0.4"
 
 [dev-dependencies]
 tempfile = "3"

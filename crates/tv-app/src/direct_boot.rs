@@ -5,7 +5,6 @@ pub const DEFAULT_DIAG_DIR: &str = "/data/tvbench/diag";
 
 pub fn record_failure(error: &anyhow::Error, diag_dir: Option<&Path>) {
     let line = format!("{error}, falling back to the window path");
-    eprintln!("tvbench: {line}");
     log::error!("{line}");
     let dir = diag_dir.unwrap_or(Path::new(DEFAULT_DIAG_DIR));
     if std::fs::create_dir_all(dir).is_ok() {

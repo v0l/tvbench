@@ -52,12 +52,21 @@ pub fn discover_with(
         3,
     );
     let mut found: Vec<Server> = Vec::new();
+    let reply_count = replies.len();
     for r in replies {
         if let Some(server) = parse_reply(&r.bytes)
             && !found.iter().any(|s| s.id == server.id)
         {
             found.push(server);
         }
+    }
+    log::info!(
+        "discovery to {target} over {} routes: {reply_count} replies, {} servers",
+        socket_routes.len(),
+        found.len()
+    );
+    for s in &found {
+        log::debug!("discovered {} at {}", s.name, tv_core::redact::host_only(&s.address));
     }
     Ok(found)
 }

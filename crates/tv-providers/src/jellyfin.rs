@@ -176,7 +176,8 @@ impl Jellyfin {
             .post(&format!("{}/Users/AuthenticateByName", self.base))
             .header(self.auth_name(), &self.auth_header(None))
             .send_json(&body)
-            .map_err(map_err)?;
+            .map_err(map_err)
+            .inspect_err(|e| log::warn!("sign in to {} failed: {e}", tv_core::redact::host_only(&self.base)))?;
         let r: AuthResult = resp
             .body_mut()
             .read_json()
@@ -186,6 +187,7 @@ impl Jellyfin {
             user_id: r.user.id,
         };
         *self.session.lock().unwrap() = Some(s.clone());
+        log::info!("signed in to {}", tv_core::redact::host_only(&self.base));
         Ok(s)
     }
 
@@ -207,7 +209,9 @@ impl Jellyfin {
         for (k, v) in query {
             req = req.query(k, v);
         }
-        let mut resp = req.call().map_err(map_err)?;
+        let mut resp = req.call().map_err(map_err).inspect_err(|e| {
+            log::warn!("GET {}{path} failed: {e}", tv_core::redact::host_only(&self.base))
+        })?;
         ctx.cancel.check()?;
         resp.body_mut()
             .read_json()

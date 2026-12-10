@@ -155,10 +155,10 @@ impl<N: Nmcli> Helper<N> {
             let _ = std::fs::remove_file(&self.state);
             match reply {
                 Some(r) => {
-                    eprintln!("tvbench-net: restored previous address settings after a restart");
+                    log::warn!("restored previous address settings after a restart");
                     self.write_reply(&r);
                 }
-                None => eprintln!("tvbench-net: ignored an unreadable pending state file"),
+                None => log::warn!("ignored an unreadable pending state file"),
             }
         }
         self.write_saved();
@@ -177,7 +177,7 @@ impl<N: Nmcli> Helper<N> {
         match self.take(&self.dir.join(REQUEST_FILE), MAX_REQUEST_BYTES) {
             Taken::Nothing => {}
             Taken::Refused(why, bytes) => {
-                eprintln!("tvbench-net: refused a request: {why}");
+                log::warn!("refused a request: {why}");
                 let _ = std::fs::remove_file(&secret_path);
                 if let Some(id) = leading_id(&bytes) {
                     self.write_reply(&Reply::new(id, Event::Failed, "The request was refused"));
@@ -192,7 +192,7 @@ impl<N: Nmcli> Helper<N> {
         let (id, req) = match crate::netctl::parse_request(bytes) {
             Ok(x) => x,
             Err(why) => {
-                eprintln!("tvbench-net: refused a request: {why}");
+                log::warn!("refused a request: {why}");
                 let _ = std::fs::remove_file(&secret_path);
                 if let Some(id) = leading_id(bytes) {
                     self.write_reply(&Reply::new(id, Event::Failed, "The request was refused"));
@@ -203,7 +203,7 @@ impl<N: Nmcli> Helper<N> {
         let secret = self.read_secret(&secret_path, &req);
         let reply = match (&req, &secret) {
             (Request::WifiConnect { .. }, Err(why)) => {
-                eprintln!("tvbench-net: refused the password: {why}");
+                log::warn!("refused the password: {why}");
                 Reply::new(id, Event::Failed, "The password was refused")
             }
             _ => self.engine.handle(
@@ -301,7 +301,7 @@ impl<N: Nmcli> Helper<N> {
             .mode(0o600)
             .open(&tmp);
         let Ok(mut f) = made else {
-            eprintln!("tvbench-net: could not write {name}");
+            log::warn!("could not write {name}");
             return;
         };
         if f.write_all(text.as_bytes()).is_err() {

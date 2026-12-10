@@ -363,6 +363,8 @@ impl Playback {
         });
         self.pending = Some(data.play_job_with(id.clone(), option));
         self.extras = Some(data.extras_job(id.clone()));
+        log::info!("playback open {}", id.provider);
+        log::debug!("playback open {id:?}");
     }
 
     pub fn take_failure(&mut self) -> Option<String> {
@@ -385,6 +387,7 @@ impl Playback {
     fn fail(&mut self, e: String) {
         crate::wake::notify();
         let e = tv_core::redact::hide_urls(&e);
+        log::error!("playback failed: {e}");
         if let Some(s) = self.session.as_mut() {
             s.phase = Phase::Failed(e.clone());
         }
@@ -565,6 +568,13 @@ impl Playback {
         self.need_hint = crate::decode_attempts::StreamNeed::from_item(&item, stream.colour.as_ref());
         match self.begin_planned(&stream.url, start) {
             Ok(()) => {
+                log::info!(
+                    "playback started: {}{}{}, resume at {start} s",
+                    if stream.live { "live" } else { "on demand" },
+                    if stream.audio_only { ", audio only" } else { "" },
+                    stream.container.as_deref().map(|c| format!(", {c}")).unwrap_or_default()
+                );
+                log::debug!("playback title {:?}", item.title);
                 self.started = true;
                 if !stream.live {
                     data.session_event(&id, SessionPhase::Started, start as f64, false);
@@ -801,6 +811,10 @@ impl Playback {
                         }
                         if !self.first_frame {
                             crate::wake::notify();
+                            log::info!(
+                                "first frame after {} ms",
+                                self.zap_started.map(|t0| now.saturating_duration_since(t0).as_millis()).unwrap_or(0)
+                            );
                         }
                         self.first_frame = true;
                         if let Some(t0) = self.zap_started.take() {
@@ -819,6 +833,7 @@ impl Playback {
                         s.phase = if p { Phase::Paused } else { Phase::Playing }
                     }
                     PlayerEvent::Tracks(t) => {
+                        log::debug!("tracks: {} audio, {} subtitles", t.iter().filter(|x| x.kind == "audio").count(), t.iter().filter(|x| x.kind == "sub").count());
                         s.audio = t.iter().filter(|x| x.kind == "audio").cloned().collect();
                         s.subs = t.iter().filter(|x| x.kind == "sub").cloned().collect();
                         if !self.audio_settled
@@ -870,6 +885,7 @@ impl Playback {
             if let (Some(since), Flow::Buffering(_)) = (self.buffering_since, s.flow)
                 && now.saturating_duration_since(since).as_secs_f64() >= self.stall_after_secs
             {
+                log::warn!("playback stalled: buffering for {:.1} s at {:.0} s", self.stall_after_secs, s.position);
                 s.flow = Flow::Stalled;
             }
             if ended.is_none()
@@ -956,6 +972,7 @@ impl Playback {
         self.switch = None;
         let started = std::mem::replace(&mut self.started, false);
         if let Some(s) = self.session.take() {
+            log::info!("playback stop at {:.0} s{}", s.position, if s.live { ", live" } else { "" });
             self.player.stop();
             if started && !s.live {
                 data.session_event(&s.id, SessionPhase::Stopped, s.position, false);

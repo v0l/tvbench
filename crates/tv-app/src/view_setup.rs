@@ -325,7 +325,8 @@ impl SetupView {
                 self.setup.editor().map(|e| &e.stage)
             && self.traced_code.as_deref() != Some(c.as_str())
         {
-            eprintln!("quick connect code {c}");
+            log::info!("quick connect code shown");
+            log::debug!("quick connect code {c}");
             self.traced_code = Some(c.clone());
         }
         self.appear.step(dt);

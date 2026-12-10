@@ -32,6 +32,7 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("guide_background", "true"),
     ("guide_quiet", "0"),
     ("guide_only_idle", "true"),
+    ("log_level", "\"info\""),
 ];
 
 pub fn default_json(name: &str) -> Option<&'static str> {
@@ -58,6 +59,7 @@ pub const LIVE_LIST_VIEW: Key<bool> = Key::new("live_list_view");
 pub const GUIDE_BACKGROUND: Key<bool> = Key::new("guide_background");
 pub const GUIDE_QUIET: Key<usize> = Key::new("guide_quiet");
 pub const GUIDE_ONLY_IDLE: Key<bool> = Key::new("guide_only_idle");
+pub const LOG_LEVEL: Key<String> = Key::new("log_level");
 
 pub const DECLARED: &[&str] = &[
     "render_scale",
@@ -74,6 +76,7 @@ pub const DECLARED: &[&str] = &[
     "guide_background",
     "guide_quiet",
     "guide_only_idle",
+    "log_level",
 ];
 
 #[cfg(test)]
@@ -105,6 +108,7 @@ mod tests {
             GUIDE_BACKGROUND.name,
             GUIDE_QUIET.name,
             GUIDE_ONLY_IDLE.name,
+            LOG_LEVEL.name,
         ];
         assert_eq!(consts.as_slice(), DECLARED);
     }

@@ -229,13 +229,13 @@ fn journal_and_dmesg() -> String {
 fn write_boot_diag(text: &str) {
     let staged = Path::new(RUN_DIR).join("cec.txt");
     if let Err(e) = fs::write(&staged, text) {
-        eprintln!("tvbench-cec: cannot stage {}: {e}", staged.display());
+        log::warn!("cannot stage {}: {e}", staged.display());
         return;
     }
     match Command::new(BOOT_DIAG).arg(&staged).arg("cec.txt").status() {
         Ok(s) if s.success() => {}
-        Ok(s) => eprintln!("tvbench-cec: {BOOT_DIAG} failed with {s}"),
-        Err(e) => eprintln!("tvbench-cec: cannot run {BOOT_DIAG}: {e}"),
+        Ok(s) => log::warn!("{BOOT_DIAG} failed with {s}"),
+        Err(e) => log::warn!("cannot run {BOOT_DIAG}: {e}"),
     }
 }
 
@@ -254,6 +254,7 @@ fn publish(shared: &Shared, with_boot: bool) {
 }
 
 fn main() {
+    tv_app::app_log::init_console();
     let _ = fs::create_dir_all(Path::new(RUN_DIR).join("cmd"));
     let _ = Command::new("chmod")
         .args(["-R", "a+rwX", RUN_DIR])
