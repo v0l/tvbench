@@ -60,6 +60,14 @@ fn first_pref(cat: CategoryId) -> Option<Pref> {
     registry::category(cat).rows.first().map(|r| r.id)
 }
 
+fn settle_until(a: &mut App, done: impl Fn(&App) -> bool) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !done(a) {
+        assert!(std::time::Instant::now() < deadline, "the test sound never finished");
+        a.settle(0.1);
+    }
+}
+
 #[test]
 fn escape_walks_up_the_tree_and_up_reaches_the_menu() {
     let dir = tempfile::tempdir().unwrap();
@@ -136,12 +144,7 @@ fn journey_settings_audio_test_sound_pick_another_sink_and_restart_keeps_it() {
     });
     a.go_to_settings_row(Pref::Audio(Row::TestSound));
     a.press(Key::Select);
-    for _ in 0..40 {
-        a.settle(0.1);
-        if a.env.audio.last_test.is_some() {
-            break;
-        }
-    }
+    settle_until(&mut a, |a| a.env.audio.last_test.is_some());
     assert_eq!(a.env.audio.last_test, Some(Ok(())));
     assert_eq!(played.lock().unwrap().as_slice(), [SinkTarget::SystemDefault]);
     assert_eq!(a.env.audio.value(Row::TestSound), "Played");
@@ -170,12 +173,7 @@ fn journey_settings_audio_test_sound_pick_another_sink_and_restart_keeps_it() {
     );
     a.go_to_settings_row(Pref::Audio(Row::TestSound));
     a.press(Key::Select);
-    for _ in 0..40 {
-        a.settle(0.1);
-        if played.lock().unwrap().len() == 2 {
-            break;
-        }
-    }
+    settle_until(&mut a, |_| played.lock().unwrap().len() == 2);
     assert_eq!(
         played.lock().unwrap()[1],
         SinkTarget::Named("alsa_output.hdmi".into())
@@ -195,12 +193,7 @@ fn a_failed_test_sound_shows_the_sink_error_text() {
         .set_tester(|_, _| Err("pipewiresink: no connection".to_string()));
     a.go_to_settings_row(Pref::Audio(Row::TestSound));
     a.press(Key::Select);
-    for _ in 0..40 {
-        a.settle(0.1);
-        if a.env.audio.last_test.is_some() {
-            break;
-        }
-    }
+    settle_until(&mut a, |a| a.env.audio.last_test.is_some());
     assert_eq!(a.env.audio.value(Row::TestSound), "Failed");
     assert!(
         a.env

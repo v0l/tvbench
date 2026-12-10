@@ -1,0 +1,45 @@
+#!/bin/bash
+set -uo pipefail
+repo=$(cd "$(dirname "$0")/.." && pwd)
+cd "$repo"
+
+mode=full
+case "${1:-}" in
+    --fast) mode=fast ;;
+    "" | --full) ;;
+    *) echo "usage: scripts/ci-local [--fast|--full]" >&2; exit 2 ;;
+esac
+
+if ! cargo nextest --version >/dev/null 2>&1; then
+    echo "cargo-nextest is missing: cargo install --locked cargo-nextest" >&2
+    exit 1
+fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export TVBENCH_CONFIG_DIR="$tmp/config"
+mkdir -p "$TVBENCH_CONFIG_DIR"
+
+target=${CARGO_TARGET_DIR:-$repo/target}
+junit="$target/nextest/ci/junit.xml"
+fail=0
+step() {
+    echo "== $*"
+    "$@" || fail=1
+}
+
+if [ "$mode" = fast ]; then
+    media='test(/^(audio_sink|audio_probe|decoder_probe|platform|colour_probe|scan_probe|radio_player)::/)'
+    logic='package(tv-core) | package(tv-store) | package(tv-providers) | package(tv-app) & (kind(lib) | binary_id(tv-app::layout) | binary_id(tv-app::navigation))'
+    step cargo nextest run --workspace --profile ci -E "($logic) & not $media"
+    exit $fail
+fi
+
+step cargo fmt --all --check
+step cargo clippy --workspace --all-targets -- -D warnings
+step cargo nextest run --workspace --profile ci
+step cargo test --workspace --doc
+step scripts/check-test-budget.sh "$junit"
+step scripts/test-boot-units.sh
+step scripts/check-docs.sh
+exit $fail

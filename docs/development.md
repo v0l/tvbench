@@ -19,16 +19,10 @@ A Linux kiosk image: Buildroot, the Raspberry Pi kernel, the cage Wayland kiosk 
 ```
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+scripts/ci-local --fast
 ```
 
-Tests that draw use software Vulkan (lavapipe), so no GPU is needed:
-
-```
-export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json
-```
-
-The whole suite takes about a minute on a desktop. How the tests are written is in [testing.md](testing.md).
+The tests run with cargo-nextest. The whole suite stays under 10 minutes. How the tests are run and written is in [testing.md](testing.md).
 
 ## Run the demo
 

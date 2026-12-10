@@ -2,15 +2,52 @@
 
 ## Run
 
+The runner is [cargo-nextest](https://nexte.st) (`cargo install --locked cargo-nextest`). Each test runs in its own process, so process wide state (a global, a registry, an env var) never leaks between tests and no test needs `--test-threads=1`.
+
 ```
-cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-scripts/test-boot-units.sh
-scripts/check-docs.sh
+scripts/ci-local --fast   # logic crates, the tv-app lib and the layout and navigation tests
+scripts/ci-local          # fmt, clippy, every test, doc tests, the time budget, docs and boot unit checks
+cargo nextest run -p tv-app
+cargo nextest run -p tv-app --test player bench_run::
 ```
 
-Tests that draw use software Vulkan, so no GPU is needed:
+Do not run `cargo test -- --test-threads=1`. Plain `cargo test` still works after `source scripts/test-env.sh`, but it runs all the tests of a binary in one process.
+
+`.config/nextest.toml` holds the setup:
+
+- A setup script, `scripts/test-env.sh`, scans the GStreamer plugins once per run into `gst-registry-<arch>.bin` in the target directory and gives every test `GST_REGISTRY` with updates off. Without it every test process (each has its own temporary HOME) scanned the plugins again, which cost 6 s alone and over a minute per test when many started together. The same script sets the lavapipe variables below when they are unset.
+- `slow-timeout` marks a test slow after 30 s and kills it after 60 s, so the one minute rule fails the run instead of being a guideline.
+- The `media` test group holds the GStreamer and player tests (the `desktop` and `radio_live` binaries and the probe modules of the tv-app lib). It runs at most 6 at once. The heaviest of them peaks at about 2.2 GB, and 6 of them stay inside a 12 GB cap with room for the light tests, which use every core.
+- Retries are off in every profile. A test that fails sometimes is fixed, not retried.
+- The `ci` profile is what CI and `scripts/ci-local` run.
+- The `slow` profile runs the ignored tests that need real hardware or an idle machine: `cargo nextest run -P slow --run-ignored only`. The real GPU decoder test runs through `scripts/test-gpu1.sh`, which takes GPU 1 through `gpu-run` when it exists, so a test never decodes on the display GPU.
+
+A new test file needs one `#[path = "../name.rs"] mod name;` line in a group file under `crates/<crate>/tests/groups/`. The guard test `files::every_test_file_is_in_one_group_or_its_own_target` names a file that is in no group.
+
+## The time limit
+
+The whole workspace run must stay under 10 minutes and every single test under 1 minute. That is a ceiling, not a target: a change makes the suite faster or no slower, and a new test that costs seconds needs a reason. `scripts/check-test-budget.sh` reads the nextest JUnit file and fails when the run wall time passes 10 minutes, when one test passes 1 minute, or when an area passes its budget below (the sum of its test times). CI runs it after the tests.
+
+| Area | Filter | Budget |
+|---|---|---|
+| GStreamer and players | `^tv-app(::desktop \|::radio_live \| (audio_sink\|audio_probe\|decoder_probe\|platform\|colour_probe\|scan_probe\|radio_player)::)` | 300s |
+| Layout | `tv-app::layout ` | 150s |
+| Navigation | `tv-app::navigation ` | 60s |
+| Player UI | `tv-app::player ` | 90s |
+| Live TV | `tv-app::live ` | 40s |
+| Library | `tv-app::library ` | 40s |
+| System | `tv-app::system ` | 30s |
+| tv-app lib | `^tv-app (?!(audio_sink\|audio_probe\|decoder_probe\|platform\|colour_probe\|scan_probe\|radio_player)::)` | 60s |
+| Providers | `^tv-providers` | 40s |
+| Store | `^tv-store` | 40s |
+| Core | `^tv-core` | 40s |
+| Update | `^tv-update` | 20s |
+
+Tests drive `App` in process with synthetic events (`App::input`, `App::press`), a fake player, a fake provider (the Demo and stress libraries) and explicit instants (`Playback::tick_at`), and assert on app state and layout boxes (`player_hits`, `measured_text_boxes`, `panel_rects`), not on screenshots, sleeps or a real sway or server. Nothing may depend on driving the real binary. A test that plays real media waits on player events (a position, a decoded frame) with a deadline, never on a fixed sleep, and never judges a rate against wall time: those checks live in the `slow` profile.
+
+## Software Vulkan
+
+Tests that draw use software Vulkan, so no GPU is needed. `scripts/test-env.sh` sets both variables when they are unset:
 
 ```
 export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json
@@ -18,10 +55,6 @@ export __EGL_VENDOR_LIBRARY_FILENAMES=/nonexistent
 ```
 
 The second variable hides the GL adapter of a desktop GPU. Without it wgpu can pick that adapter instead of lavapipe and every drawing test fails with `Parent device is lost`.
-
-## The time limit
-
-No test, script or check may take more than 10 minutes in total, and each single test must finish in under 1 minute. The whole workspace run takes about a minute on a desktop. Tests drive `App` in process with synthetic events (`App::input`, `App::press`), a fake player, a fake provider (the Demo and stress libraries) and explicit instants (`Playback::tick_at`), and assert on app state and layout boxes (`player_hits`, `measured_text_boxes`, `panel_rects`), not on screenshots, sleeps or a real sway or server. Nothing may depend on driving the real binary.
 
 The scripts in `tools/` (`walk.sh`, `inputwalk.sh`, `setupwalk.sh`, `clipwalk.sh`, `playerwalk.sh`) drive the real binary in a private sway. They poll and retry, take far longer than the limit, and are manual tools for looking at the app. No test or report depends on them.
 

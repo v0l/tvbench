@@ -16,6 +16,7 @@ slow-timeout = { period = "30s", terminate-after = 2 }
 
 [[profile.default.scripts]]
 filter = "all()"
+platform = { host = "cfg(unix)" }
 setup = "test-env"
 
 [[profile.default.overrides]]
