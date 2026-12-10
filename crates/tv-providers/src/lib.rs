@@ -44,6 +44,8 @@ mod metadata_http;
 #[cfg(feature = "metadata")]
 pub mod metadata_glue;
 #[cfg(feature = "metadata")]
+pub mod logos;
+#[cfg(feature = "metadata")]
 pub mod tmdb;
 #[cfg(feature = "metadata")]
 pub mod tvdb;

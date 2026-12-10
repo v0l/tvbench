@@ -40,3 +40,4 @@ socket2 = { version = "0.6", features = ["all"], optional = true }
 pollster = "0.4"
 
 [dev-dependencies]
+tempfile = "3"
