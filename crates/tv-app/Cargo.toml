@@ -93,6 +93,10 @@ name = "playbench"
 required-features = ["desktop"]
 
 [[example]]
+name = "playcheck"
+required-features = ["desktop"]
+
+[[example]]
 name = "webos_egl_probe"
 required-features = ["webos"]
 

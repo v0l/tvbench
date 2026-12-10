@@ -439,7 +439,9 @@ impl LuminaPlayer {
                 Err("the decoder thread stopped".to_string())
             }
         };
-        self.pending = None;
+        if let Some(mut p) = self.pending.take() {
+            p.cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        }
         let opened = match opened {
             Ok(o) => o,
             Err(e) => return Some(e),
