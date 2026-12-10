@@ -16,23 +16,23 @@ Counts are of `crates/tv-app/src` on the current main. A "copy" is a separate im
 | Pointer and touch | 1 classifier, 6 routing ladders | `glass_bench_core::input::Input` (tap, drag, wheel, fling, long press) | glass_bench | partly: classifier yes; hit registry and edge swipe Back no |
 | Lists, rows, cards | 7 row painters, 1 card | `glass_bench_ui::card`, `panel::paint_list` | glass_bench (components), tvbench (media card art) | partly: `card`, `list_view`, `ListMetrics`, `segmented`, `slider` |
 | Panels and dialogs | 3 kinds (`Panel` trait, network view, setup and sources flows) | `panel::Panel` | glass_bench (frame), tvbench (content) | partly: `glass`, no dialog or panel frame |
-| Toasts | 2 (app toast, glass_bench `ToastStack` unused) | `glass_bench_ui::toast::ToastStack` | glass_bench | yes, not adopted |
+| Toasts | 1 (`ToastStack` in `App`, tvbench wrapping painter) | `glass_bench_ui::toast::ToastStack` | glass_bench | adopted; waiting on glass_bench gap for multi line wrap |
 | Empty and loading states | 8 call sites, 3 wordings | `ui::message`, `ui::skeleton_row` | glass_bench (painters), tvbench (copy) | yes: `message`, `message_fit`, `skeleton_row` |
-| Settings rows | 4 row sets | `settings_registry` with `view_settings::paint_rows` | glass_bench (row kinds and painter), tvbench (rows, keys, categories) | no |
+| Settings rows | 4 row sets | `settings_registry` with `settings_rows::paint_row`, paths and search on `glass_bench_core::settings::SettingsModel` | glass_bench (row kinds and model), tvbench (row painter, keys, categories) | partly: `SettingsModel` adopted; `ui::SettingsView` does not fit the live values and Sources cards |
 
 ## Scroll
 
 | File and function | State | Focus follow | Wheel and drag | Differs |
 |---|---|---|---|---|
-| `view_home.rs` `y_target`, `retarget`, `Pointable::scroll` | `Tween` y plus one `Tween` per shelf x | `scroll_target` | own clamp, 0.12 s tween | horizontal per row, row chosen by `hits.row_at` |
+| `view_home/` `y_target`, `retarget`, `Pointable::scroll` | `Tween` y plus one `Tween` per shelf x | `scroll_target` | own clamp, 0.12 s tween | horizontal per row, row chosen by `hits.row_at` |
 | `view_library.rs` `poster_scroll`, `retarget`, `scroll` | `Tween` | `scroll_target` with `end_room` and `clearance` | own clamp | indicator track at fixed 260 |
 | `view_search.rs` `retarget`, `scroll` | `Tween` | `poster_scroll` from Library | own clamp | no indicator |
-| `view_details.rs` `y_target`, `scroll` | `Tween` x and y | `scroll_target` for the season rail only | horizontal only, vertical ignored | no indicator |
-| `view_live.rs` `scroll`, step at line 970 | `Tween` | `scroll_target` | own clamp, remembers `last_focus_row` | uses `glass_bench_ui::ListMetrics` |
-| `view_settings.rs` `scroll`, `paint` | three `f32` (`scroll`, `scroll_to`, `max_scroll`) and a 0.25 lerp in paint | `scroll_target` behind a `reveal_focus` flag | own clamp | frame rate dependent lerp, scroll computed inside `paint` |
-| `view_setup.rs`, `view_sources.rs` `step` | `Spring` in rows | `scroll_target` in row units, rounded | through `App::scroll_flow_list` | integer rows, copied code |
-| `view_network.rs` `paint` | `first: usize` window | own rule: keep inside a window | through `scroll_flow_list` | no anchor rule |
-| `view_scan.rs` `keep_in_view` | `top: usize` per column | own rule, has tests | none | no anchor rule |
+| `view_details/` `y_target`, `scroll` | `Tween` x and y | `scroll_target` for the season rail only | horizontal only, vertical ignored | no indicator |
+| `view_live/` `scroll`, step at line 970 | `Tween` | `scroll_target` | own clamp, remembers `last_focus_row` | uses `glass_bench_ui::ListMetrics` |
+| `view_settings/` `scroll`, `glide_to` | `glass_bench_ui::ScrollState` | `scroll_target` passed to `ScrollState::scroll_to` | `ScrollState` wheel and clamp | glide speed is the same at any frame rate |
+| `view_setup/`, `view_sources/` `step` | `Spring` in rows | `scroll_target` in row units, rounded | through `App::scroll_flow_list` | integer rows, copied code |
+| `view_network/` `paint` | `first: usize` window | own rule: keep inside a window | through `scroll_flow_list` | no anchor rule |
+| `view_scan/` `keep_in_view` | `top: usize` per column | own rule, has tests | none | no anchor rule |
 | `panel.rs` `paint_list` | none, recomputed per frame | `scroll_target` in row units | through `scroll_flow_list` | stateless |
 | `info_panel.rs` `focus_scroll`, `paint_column` | `offset` argument | `scroll_target` | none | stateless |
 | `app/pointer_input.rs` `scroll_flow_list` | `list_drag` accumulator | turns drag into Up and Down keys | | a second wheel path for flows |
@@ -72,10 +72,10 @@ Routes into Back: Escape and Backspace (outside a field) in `glass_bench_core::i
 | Field | Painter | Keyboard |
 |---|---|---|
 | Search | `text_widget::paint` | own 4 row letter grid `KEYS` in `view_search.rs` |
-| Setup | `text_widget::paint` | `Keyboard` painted with `osk::paint_key` in `view_setup.rs` |
-| Sources editor | `text_widget::paint` | the same keyboard painter copied in `view_sources.rs` `paint_keyboard` |
+| Setup | `text_widget::paint` | `Keyboard` painted with `osk::paint_key` in `view_setup/` |
+| Sources editor | `text_widget::paint` | the same keyboard painter copied in `view_sources/` `paint_keyboard` |
 | Network, metadata, fixmatch | `osk::paint_entry` | `osk::paint_entry` |
-| Live channel number | `view_live.rs` `paint_entry`, own text box | digits only |
+| Live channel number | `view_live/` `paint_entry`, own text box | digits only |
 
 Text reaches the field through 5 ladders in `app.rs` (`type_text`, `backspace`) and `pointer_input.rs` (`apply_edit`, `submit`, `text_entry_active`), each an `if let` chain over setup, sources, network, panel, search. Keyboard ownership (window or device) has one owner, `device_input.rs` `keyboard_owner`. Caret placement by pointer has one owner, `pointer_input.rs` `pointer_press` with `FieldGeom`. `osk::system_keyboard` decides whether the on screen letters show, read in 3 views. glass_bench has `TextField`, `ui::input::text_input` (layout, caret, index at x) and `winit_ime`; tvbench uses only `TextField`.
 
@@ -94,13 +94,13 @@ Text reaches the field through 5 ladders in `app.rs` (`type_text`, `backspace`) 
 | Painter | Row height | Used by |
 |---|---|---|
 | `panel::paint_list` | `ROW_H` 92 | channels, tuner, metadata, fixmatch |
-| `view_settings.rs` `paint_rows` | own | settings rows |
-| `view_settings.rs` `paint_sources` | own | settings Sources |
-| `view_network.rs` `paint_list` | `ROW_PITCH`, glass per row | network |
-| `view_setup.rs` `paint_menu` | own | setup |
-| `view_sources.rs` `paint_list`, `paint_card` | own | sources editor |
-| `view_live.rs` `paint_list`, `paint_grid` | `ListMetrics` | live |
-| `view_scan.rs` `paint_transponders`, `paint_services` | own | scan |
+| `view_settings/paint.rs` `paint_rows` | `settings_rows::paint_row` | settings rows |
+| `view_settings/sources.rs` `paint_sources` | own | settings Sources |
+| `view_network/` `paint_list` | `ROW_PITCH`, glass per row | network |
+| `view_setup/` `paint_menu` | own | setup |
+| `view_sources/` `paint_list`, `paint_card` | own | sources editor |
+| `view_live/` `paint_list`, `paint_grid` | `ListMetrics` | live |
+| `view_scan/` `paint_transponders`, `paint_services` | own | scan |
 | `ui::card` and `card_captioned` (glass_bench card) | theme | home, library, search, details |
 
 Literal sizes (a number of two or more digits with `.0`) per view file: sources 109, scan 90, setup 85, settings 78, home 67, details 60, info panel 46, library 40, network 38, live 37, panel 36, search 33.
@@ -119,14 +119,14 @@ Literal sizes (a number of two or more digits with `.0`) per view file: sources 
 
 | Row set | File | Storage |
 |---|---|---|
-| Registry rows | `settings_registry.rs`, painted by `view_settings.rs` | `save_setting` and `ConfigStore::set_setting` into `config.db` |
-| Metadata | `view_metadata.rs` own rows on `panel::paint_list` | `tv_store::settings::METADATA_*` |
-| Network | `view_network.rs` own rows | the network helper, not config.db |
-| Sources | `view_settings.rs` `paint_sources` and `view_sources.rs` | the sources store |
+| Registry rows | `settings_registry.rs`, painted by `settings_rows::paint_row` from `view_settings/paint.rs`; paths and search in `settings_rows.rs` on `glass_bench_core::settings::SettingsModel` | `tv_store::settings` keys in `config.db` |
+| Metadata | `view_metadata/` own rows on `panel::paint_list` | `tv_store::settings::METADATA_*` |
+| Network | `view_network/` own rows | the network helper, not config.db |
+| Sources | `view_settings/sources.rs` and `view_sources/` | the sources store |
 
-Stored keys today (`tv_store::settings::DEFAULTS`): `audio`, `subtitles`, `deinterlace`, `render_scale`, `scroll_anchor`, `reduced_motion`, `high_contrast`, `key_hints`, `metadata_sources`, `metadata_threshold`, `metadata_paused`, `metadata_while_playing`, `metadata_budget`, `live_list_view`, `guide_background`, `guide_quiet`, `guide_only_idle`. The phone remote keeps its pairing in `remote.json` beside config.db.
+Stored keys (`tv_store::settings::DEFAULTS`): `audio`, `subtitles`, `deinterlace`, `render_scale`, `scroll_anchor`, `reduced_motion`, `high_contrast`, `key_hints`, `metadata_sources`, `metadata_threshold`, `metadata_paused`, `metadata_while_playing`, `metadata_budget`, `live_list_view`, `guide_background`, `guide_quiet`, `guide_only_idle`, `quality`, `safe_area`, `screensaver`, `hdr_output`, `log_level`. The phone remote keeps its pairing in `remote.json` beside config.db. Every row that changes a value stores it; `stored_settings.rs` restarts the app and checks.
 
-Bug found: Quality, Safe area margin, Screensaver and HDR output are rows that change `Settings` in memory but have no stored key, so they reset on restart.
+The Metadata and Network panels keep their own row painters on `panel::paint_list`: their rows are actions with live status lines, not `Pref` values, so they stay off `settings_rows::paint_row` until the glass_bench row kinds cover status rows.
 
 ## Gaps found while adopting
 
@@ -139,10 +139,10 @@ What tvbench now takes from the pinned glass_bench, and where the shared part co
 | `ToastStack` | `app.rs` | `ToastView` gives no way to read the text of the toast on screen by id without cloning every view, so `App` keeps the shown text beside the stack | `App::toast_text` |
 | `text_input_layout`, `TextInputState`, `text_input_geometry` | `text_widget.rs` (caret, scroll, selection and preedit geometry) | the theme tokens are per theme, not per field: tvbench sets `text_size` and `pad` on a copy of the theme for each field | `text_widget::paint` |
 | `text_input` painter | not adopted | it draws the whole string shifted left under a clip, so the layout check reads text starting outside the window; it also paints the `pill_focus` fill where tvbench fields sit on glass | `scenes.rs` `search_long_query`, `hints_search_cjk` |
-| `ScrollState` | `view_settings.rs` (offset, wheel, glide) | none for Settings | `settings_categories.rs` `settings_scroll_moves_at_the_same_speed_at_any_frame_rate` |
-| `ScrollState` | not adopted in `view_live.rs`, `view_home.rs`, `view_library.rs`, `view_search.rs`, `view_details.rs` | the glide is a spring; these screens use a timed curve (`curve::SCROLL`, 0.12 to 0.14 s) and keep their feel only with a timed glide option | `view_live.rs` `follow_focus`, `Pointable::scroll` |
-| `ScrollState::follow_focus` | not used | it keeps the row inside a margin; tvbench uses the anchor rule `scroll_target`, so the anchor has to be computed outside and passed to `scroll_to` | `view_settings.rs` `paint` |
-| `segmented_control` | not adopted for the Live group chips | it always paints a track behind the segments; the Live chips are free pills with a focus fill and scroll the focused chip into view | `view_live.rs` `paint_chips` |
+| `ScrollState` | `view_settings/` (offset, wheel, glide) | none for Settings | `settings_categories.rs` `settings_scroll_moves_at_the_same_speed_at_any_frame_rate` |
+| `ScrollState` | not adopted in `view_live/`, `view_home/`, `view_library.rs`, `view_search.rs`, `view_details/` | the glide is a spring; these screens use a timed curve (`curve::SCROLL`, 0.12 to 0.14 s) and keep their feel only with a timed glide option | `view_live/` `follow_focus`, `Pointable::scroll` |
+| `ScrollState::follow_focus` | not used | it keeps the row inside a margin; tvbench uses the anchor rule `scroll_target`, so the anchor has to be computed outside and passed to `scroll_to` | `view_settings/` `paint` |
+| `segmented_control` | not adopted for the Live group chips | it always paints a track behind the segments; the Live chips are free pills with a focus fill and scroll the focused chip into view | `view_live/` `paint_chips` |
 | `slider`, `stepper` | nothing to replace | tvbench has no slider; volume, delay and sizes are choice rows | |
 | `message`, `message_fit`, `skeleton_row`, `card` | already used through `ui.rs` | none | |
 
@@ -150,7 +150,6 @@ What tvbench now takes from the pinned glass_bench, and where the shared part co
 
 | Screen | Rule | What happens |
 |---|---|---|
-| Settings | scroll only from wheel, drag, keys and focus moves, at a fixed rate | scroll eases with a per frame lerp inside `paint`, so its speed follows the frame rate |
 | Network, scan, setup, sources, panels | the shared anchor rule for long lists | network and scan keep their own window rules |
 | Search, details | every scrolled screen shows a scroll indicator to the pointer | no indicator |
 | Panels, network, setup, sources | a finger drag scrolls the list | a drag is turned into Up and Down presses, one per row pitch |
