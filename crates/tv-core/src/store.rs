@@ -146,7 +146,10 @@ pub fn settings_raw_unreadable(dir: &Path, name: &str) -> bool {
 
 pub fn save_setting<T: serde::Serialize>(dir: &Path, name: &str, value: &T) -> Result<(), String> {
     let json = serde_json::to_string(value).map_err(|e| e.to_string())?;
-    config_store(dir)?.set_setting_raw(name, &json)
+    config_store(dir)?
+        .set_setting_raw(name, &json)
+        .inspect(|_| log::debug!("setting {name} saved"))
+        .inspect_err(|e| log::warn!("setting {name} not saved: {e}"))
 }
 
 pub struct DbCredentials {
@@ -171,14 +174,19 @@ impl CredentialStore for DbCredentials {
     }
 
     fn remove(&self, reference: &str) {
-        let _ = self.store.remove_secret(reference);
+        if let Err(e) = self.store.remove_secret(reference) {
+            log::warn!("secret {reference} not removed: {e}");
+        }
     }
 }
 
 pub fn credentials_at(dir: &Path) -> Arc<dyn CredentialStore> {
     match DbCredentials::open(dir) {
         Ok(c) => Arc::new(c),
-        Err(_) => Arc::new(crate::registry::MemoryCredentials::default()),
+        Err(e) => {
+            log::error!("credentials store not opened, using memory only: {e}");
+            Arc::new(crate::registry::MemoryCredentials::default())
+        }
     }
 }
 

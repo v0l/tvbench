@@ -242,18 +242,28 @@ impl Registry {
         let mut failures = Vec::new();
         for entry in cfg.providers.iter().filter(|e| e.enabled) {
             let Some(f) = self.factories.get(&entry.kind) else {
+                log::warn!("provider {} ({}) not created: this build has no such type", entry.id, entry.kind);
                 failures.push((entry.id.clone(), ProviderError::Unsupported));
                 continue;
             };
             match f(&BuildContext { entry, credentials }) {
                 Ok(p) => {
+                    log::info!(
+                        "provider {} ({}) created{}",
+                        entry.id,
+                        entry.kind,
+                        entry.url.as_deref().map(|u| format!(" for {}", crate::redact::host_only(u))).unwrap_or_default()
+                    );
                     let p = match &self.wrapper {
                         Some(w) => w(p),
                         None => p,
                     };
                     self.instances.push((entry.clone(), p))
                 }
-                Err(e) => failures.push((entry.id.clone(), e)),
+                Err(e) => {
+                    log::warn!("provider {} ({}) not created: {e}", entry.id, entry.kind);
+                    failures.push((entry.id.clone(), e))
+                }
             }
         }
         failures
@@ -328,11 +338,15 @@ impl Registry {
         let mut out = Vec::new();
         for (entry, p) in &self.instances {
             if let Err(e) = p.health(ctx).await {
+                log::warn!("provider {} health check failed: {e}", entry.id);
                 out.push((self.badge(&entry.id), e));
             } else if let Some(b) = p.browse()
                 && let Err(e) = b.home_rows(ctx).await
             {
+                log::warn!("provider {} home rows failed: {e}", entry.id);
                 out.push((self.badge(&entry.id), e));
+            } else {
+                log::debug!("provider {} healthy", entry.id);
             }
         }
         out
@@ -342,9 +356,14 @@ impl Registry {
         let mut out: Vec<MergedRow> = Vec::new();
         for (entry, p) in &self.instances {
             let Some(b) = p.browse() else { continue };
-            let Ok(rows) = b.home_rows(ctx).await else {
-                continue;
+            let rows = match b.home_rows(ctx).await {
+                Ok(rows) => rows,
+                Err(e) => {
+                    log::warn!("provider {} home rows failed: {e}", entry.id);
+                    continue;
+                }
             };
+            log::debug!("provider {} gave {} home rows", entry.id, rows.len());
             for r in rows {
                 let shared = matches!(r.role, RowRole::ContinueWatching | RowRole::NextUp);
                 let key = if shared {
@@ -400,7 +419,10 @@ impl Registry {
                         badge: badge.clone(),
                     }));
                 }
-                Err(e) => last_err = Some(e),
+                Err(e) => {
+                    log::warn!("provider {pid} row {rid} failed: {e}");
+                    last_err = Some(e)
+                }
             }
         }
         if out.is_empty()

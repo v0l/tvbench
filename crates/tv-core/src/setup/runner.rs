@@ -65,7 +65,7 @@ impl Runner {
 
     fn log_link_up(&self, link: &WiredLink) {
         if !self.link_logged.swap(true, Ordering::SeqCst) {
-            eprintln!(
+            log::info!(
                 "setup: wired link up {:.1} s after launcher start, source {}, interface {}",
                 self.started.elapsed().as_secs_f32(),
                 link.source,
