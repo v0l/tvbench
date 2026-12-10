@@ -381,6 +381,9 @@ impl Live for Tuner {
                     number: Some(s.number.to_string()),
                     tuned_to: s.tune.as_ref().map(|t| t.describe()),
                     radio: s.kind == Kind::Radio,
+                    lcn: s.lcn,
+                    bouquets: s.bouquets.clone(),
+                    hd: s.hd,
                 }
             })
             .collect())

@@ -343,6 +343,12 @@ pub struct Channel {
     pub tuned_to: Option<String>,
     #[serde(default)]
     pub radio: bool,
+    #[serde(default)]
+    pub lcn: Option<u32>,
+    #[serde(default)]
+    pub bouquets: Vec<String>,
+    #[serde(default)]
+    pub hd: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

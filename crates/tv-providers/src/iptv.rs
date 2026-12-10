@@ -414,6 +414,9 @@ impl Live for Iptv {
                 number: c.number.clone(),
                 tuned_to: None,
                     radio: false,
+                    lcn: None,
+                    bouquets: Vec::new(),
+                    hd: false,
             })
             .collect())
     }

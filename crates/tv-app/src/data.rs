@@ -151,6 +151,9 @@ pub struct LiveEntry {
     pub guide: Vec<tv_core::media::Programme>,
     pub tuned_to: Option<String>,
     pub radio: bool,
+    pub lcn: Option<u32>,
+    pub bouquets: Vec<String>,
+    pub hd: bool,
 }
 
 #[derive(Clone)]
@@ -288,6 +291,9 @@ impl Data {
                     guide,
                     tuned_to: c.tuned_to,
                     radio: c.radio,
+                    lcn: c.lcn,
+                    bouquets: c.bouquets,
+                    hd: c.hd,
                 });
             }
         }

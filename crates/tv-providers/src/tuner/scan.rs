@@ -346,7 +346,7 @@ impl Scan {
             s.number = next;
             taken.insert(next);
         }
-        out.sort_by_key(|s| (s.number, s.name.clone()));
+        out.sort_by_key(|s| (s.lcn.is_none(), s.number, s.name.clone()));
         out
     }
 }
@@ -821,7 +821,8 @@ mod tests {
             )
         });
         let out = scan.finish();
-        assert_eq!(out[0].number, 1);
+        assert_eq!(out[0].name, "Seven");
+        assert_eq!(out[1].number, 1);
         assert_eq!(out.iter().find(|s| s.name == "Seven").unwrap().number, 7);
     }
 

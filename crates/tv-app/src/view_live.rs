@@ -19,8 +19,6 @@ use crate::ui::{self, paper, txt};
 use crate::view_home::Outcome;
 
 pub const GROUP_CHIPS: usize = 7;
-pub const REFRESH_CHIP: usize = 7;
-pub const VIEW_CHIP: usize = 8;
 const BATCH: usize = 48;
 const AUTO_IDLE_SECS: f32 = 20.0;
 const AUTO_EVERY_SECS: f32 = 1800.0;
@@ -156,27 +154,30 @@ impl LiveView {
         self.stacked || self.force_list
     }
 
+    pub fn group_chips(&self) -> usize {
+        self.model.groups_present().len()
+    }
+
     pub fn chip_count(&self) -> usize {
-        if self.stacked { VIEW_CHIP } else { VIEW_CHIP + 1 }
+        let n = self.group_chips() + 1;
+        if self.stacked { n } else { n + 1 }
     }
 
     pub fn chip_label(&self, i: usize) -> String {
-        match i {
-            0..=6 => Group::ALL[i].label().to_string(),
-            REFRESH_CHIP => {
-                if self.refresh_job.is_some() {
-                    "Reading guide".to_string()
-                } else {
-                    "Refresh guide".to_string()
-                }
+        let groups = self.model.groups_present();
+        if let Some(g) = groups.get(i) {
+            return g.label().to_string();
+        }
+        if i == groups.len() {
+            if self.refresh_job.is_some() {
+                "Reading guide".to_string()
+            } else {
+                "Refresh guide".to_string()
             }
-            _ => {
-                if self.force_list {
-                    "Guide grid".to_string()
-                } else {
-                    "Channel list".to_string()
-                }
-            }
+        } else if self.force_list {
+            "Guide grid".to_string()
+        } else {
+            "Channel list".to_string()
         }
     }
 
@@ -352,23 +353,20 @@ impl LiveView {
     }
 
     pub fn activate_chip(&mut self, i: usize, env: &Env) -> Outcome {
-        match i {
-            0..=6 => {
-                self.model.set_group(Group::ALL[i]);
-                self.rebuild_grid();
-                self.scroll.snap(0.0);
-                self.follow = true;
-                Outcome::None
-            }
-            REFRESH_CHIP => {
-                self.start_refresh(env, "Reading the guide from the air");
-                Outcome::None
-            }
-            _ => {
-                self.toggle_view();
-                Outcome::None
-            }
+        let groups = self.model.groups_present();
+        if let Some(g) = groups.get(i) {
+            self.model.set_group(*g);
+            self.rebuild_grid();
+            self.scroll.snap(0.0);
+            self.follow = true;
+            return Outcome::None;
         }
+        if i == groups.len() {
+            self.start_refresh(env, "Reading the guide from the air");
+        } else {
+            self.toggle_view();
+        }
+        Outcome::None
     }
 
     fn refresh_ids(&self) -> Vec<MediaId> {
@@ -835,8 +833,7 @@ impl LiveView {
         for (i, r) in rects.iter().enumerate() {
             let r = r.translate(-shift, 0.0);
             self.hits.item(r, Some(band), 0, i);
-            let on = self.model.group() == Group::ALL.get(i).copied().unwrap_or(Group::Tv)
-                && i < GROUP_CHIPS;
+            let on = self.model.groups_present().get(i) == Some(&self.model.group());
             let focused = show_focus && self.chip == i;
             self.paint_chip(st, p, r, &self.chip_label(i), size, on, focused);
         }

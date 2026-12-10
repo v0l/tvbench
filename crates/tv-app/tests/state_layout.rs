@@ -662,6 +662,9 @@ fn channels() -> App {
             guide: Vec::new(),
             tuned_to: Some("10847 MHz H 23000".into()),
             radio: false,
+            lcn: None,
+            bouquets: Vec::new(),
+            hd: false,
         })
         .collect();
     let mut app = App::new();
@@ -713,6 +716,9 @@ fn live() -> App {
                 guide,
                 tuned_to: Some("10847 MHz H 23000".into()),
                 radio: i % 11 == 10,
+                lcn: None,
+                bouquets: Vec::new(),
+                hd: false,
             }
         })
         .collect();
