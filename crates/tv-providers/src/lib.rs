@@ -1,5 +1,6 @@
 #[cfg(feature = "jellyfin")]
 pub mod discovery;
+pub mod lan_sweep;
 #[cfg(feature = "dlna")]
 pub mod dlna;
 #[cfg(feature = "dlna")]
