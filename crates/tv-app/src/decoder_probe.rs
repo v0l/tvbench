@@ -90,7 +90,23 @@ pub fn devices() -> Vec<Device> {
     out
 }
 
+fn known_backends() -> &'static Mutex<Vec<(String, Arc<dyn hwmedia::Backend>)>> {
+    static B: OnceLock<Mutex<Vec<(String, Arc<dyn hwmedia::Backend>)>>> = OnceLock::new();
+    B.get_or_init(Default::default)
+}
+
 fn backend_for(device: &Device) -> Arc<dyn hwmedia::Backend> {
+    let key = format!("{}:{}:{}", device.backend, device.ordinal, device.node);
+    let mut known = known_backends().lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, b)) = known.iter().find(|(k, _)| *k == key) {
+        return b.clone();
+    }
+    let b = probe_backend(device);
+    known.push((key, b.clone()));
+    b
+}
+
+fn probe_backend(device: &Device) -> Arc<dyn hwmedia::Backend> {
     let parts: Vec<Arc<dyn hwmedia::Backend>> = match device.backend {
         "nvidia" => match hwmedia::NvidiaBackend::probe_ordinal(device.ordinal) {
             Ok(b) => vec![Arc::new(b)],
@@ -115,7 +131,21 @@ impl hwmedia::Backend for Unavailable {
 
 pub struct Candidate {
     pub device: Device,
-    inner: Box<dyn VideoDecoderProvider>,
+    inner: OnceLock<Box<dyn VideoDecoderProvider>>,
+    make: Option<Box<dyn Fn() -> Box<dyn VideoDecoderProvider> + Send + Sync>>,
+}
+
+impl Candidate {
+    fn provider(&self) -> &dyn VideoDecoderProvider {
+        self.inner
+            .get_or_init(|| match &self.make {
+                Some(make) => make(),
+                None => Box::new(lumina_video_core::hwmedia_video::HwmediaVideoProvider::with_backend(
+                    Arc::new(Unavailable("no provider".into())),
+                )),
+            })
+            .as_ref()
+    }
 }
 
 #[derive(Default)]
@@ -151,12 +181,12 @@ fn attempt_key(device: &Device, stream: &StreamInfo) -> String {
 
 impl VideoDecoderProvider for Recording {
     fn name(&self) -> &str {
-        self.candidate.inner.name()
+        self.candidate.provider().name()
     }
 
     fn hardware_label(&self, stream: &StreamInfo) -> Option<String> {
         self.candidate
-            .inner
+            .provider()
             .hardware_label(stream)
             .map(|l| format!("{l} on {}", self.candidate.device.label()))
     }
@@ -171,7 +201,7 @@ impl VideoDecoderProvider for Recording {
         {
             Err("failed earlier this session, skipped".to_string())
         } else {
-            self.candidate.inner.supports(stream)
+            self.candidate.provider().supports(stream)
         };
         if let Err(why) = &result {
             self.attempts.record(DecoderAttempt {
@@ -185,11 +215,11 @@ impl VideoDecoderProvider for Recording {
     }
 
     fn supports_raw(&self, codec: RawCodec) -> Result<(), String> {
-        self.candidate.inner.supports_raw(codec)
+        self.candidate.provider().supports_raw(codec)
     }
 
     fn open_raw(&self, spec: &RawVideoSpec) -> Result<RawVideoDecoder, MediaError> {
-        self.candidate.inner.open_raw(spec)
+        self.candidate.provider().open_raw(spec)
     }
 
     fn open(
@@ -197,7 +227,7 @@ impl VideoDecoderProvider for Recording {
         stream: &StreamInfo,
         options: DecoderOptions,
     ) -> Result<Box<dyn VideoDecode>, MediaError> {
-        let result = self.candidate.inner.open(stream, options);
+        let result = self.candidate.provider().open(stream, options);
         let (text, ok) = match &result {
             Ok(_) => ("playing".to_string(), true),
             Err(e) => {
@@ -231,19 +261,30 @@ pub fn hardware_candidates() -> Vec<Candidate> {
     devices()
         .into_iter()
         .map(|device| {
-            let backend = backend_for(&device);
+            let d = device.clone();
             Candidate {
                 device,
-                inner: Box::new(lumina_video_core::hwmedia_video::HwmediaVideoProvider::with_backend(
-                    backend,
-                )),
+                inner: OnceLock::new(),
+                make: Some(Box::new(move || {
+                    Box::new(
+                        lumina_video_core::hwmedia_video::HwmediaVideoProvider::with_backend(
+                            backend_for(&d),
+                        ),
+                    ) as Box<dyn VideoDecoderProvider>
+                })),
             }
         })
         .collect()
 }
 
 pub fn candidate_with(device: Device, inner: Box<dyn VideoDecoderProvider>) -> Candidate {
-    Candidate { device, inner }
+    let cell = OnceLock::new();
+    let _ = cell.set(inner);
+    Candidate {
+        device,
+        inner: cell,
+        make: None,
+    }
 }
 
 pub fn providers(candidates: Vec<Candidate>, attempts: Arc<Attempts>) -> Option<MediaProviders> {
@@ -260,6 +301,53 @@ pub fn providers(candidates: Vec<Candidate>, attempts: Arc<Attempts>) -> Option<
         })
         .collect();
     Some(p)
+}
+
+pub struct Opened {
+    pub decoder: lumina_video_core::media_decoder::MediaVideoDecoder,
+    pub providers: Arc<MediaProviders>,
+    pub attempts: Arc<Attempts>,
+}
+
+pub fn open_video(
+    url: &str,
+    hardware_disabled: bool,
+    cancel: Arc<std::sync::atomic::AtomicBool>,
+) -> Result<Opened, String> {
+    let attempts = Arc::new(Attempts::default());
+    let candidates = if hardware_disabled {
+        Vec::new()
+    } else {
+        hardware_candidates()
+    };
+    let providers = Arc::new(
+        providers(candidates, attempts.clone()).ok_or("this build has no media backend")?,
+    );
+    let decoder = lumina_video_core::media_decoder::MediaVideoDecoder::open_with_cancel(
+        url,
+        providers.clone(),
+        hardware_disabled,
+        cancel,
+    )
+    .map_err(|e| e.to_string())?
+    .paced();
+    let info = lumina_video_core::video::VideoDecoderBackend::decode_path(&decoder);
+    log::info!(
+        "decode path {:?} ({}), attempts: {}",
+        info.path,
+        reason_text(&info.reason),
+        attempts
+            .list()
+            .iter()
+            .map(|a| format!("{} {}: {}", a.decoder, a.device, a.result))
+            .collect::<Vec<_>>()
+            .join("; ")
+    );
+    Ok(Opened {
+        decoder,
+        providers,
+        attempts,
+    })
 }
 
 pub fn reason_text(reason: &DecodePathReason) -> String {
