@@ -293,7 +293,7 @@ fn the_info_panel_shows_signal_and_zap_time_for_a_live_channel() {
         std::thread::sleep(Duration::from_millis(5));
     }
     assert!(a.signal_seen(), "no signal reading reached the player");
-    a.toggle_info();
+    a.toggle_stats();
     a.step(1.0 / 60.0);
     let text = a.info_text();
     assert!(text.contains("80 percent, quality 66, locked"), "{text}");

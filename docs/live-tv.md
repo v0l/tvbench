@@ -33,7 +33,9 @@ The focused channel sits on the shared scroll anchor line (`tv_core::scroll`).
 
 The list is virtualised with `glass_bench_ui::ListMetrics`: only visible rows plus one are built and painted. Opening the screen reads the channel list and then the guide of the visible batch from the on disk EIT cache (`Live::guides`, one request per batch), so it opens at once and fills in. `Refresh guide` and an automatic refresh when the screen has been idle for 20 seconds (at most every 30 minutes) call `Live::refresh_guide` for the channels around the focus: one tune per transponder, one at a time, so a one frontend box is never asked for two. The refresh is cancelled the moment a stream starts, never started while one runs, and refused when every frontend is in use.
 
-A channel banner (number, logo, name, now and next with progress) shows for three seconds when a live stream starts and on Up or Down in the player.
+A programme card (logo, number and name, the current programme with a progress bar, start and end times and the time left, then the next programme) is drawn above the player controls whenever the controls are visible, and alone for three seconds when a live stream starts and on Up or Down. Both come from one function, `live::programme_info`, fed by `PlayingGuide`: the cached guide for the playing channel, reloaded when the guide worker or the now and next read from the playing stream adds events. The card says Reading the guide... while that is running and No guide data for this channel only when it has finished with nothing. Times use the TOT offset stored in the tuner book. The programme rolls over at its end time without a key press. An end time that is missing shows only the start and no bar. Radio channels show the same lines, always, on the radio screen.
+
+The Info key, the Info chip, Select on the zap card and a tap on the card open the programme panel: the description of the current programme, the next one and the one after. Back, Escape, the Back button in the panel and a tap outside close it, and the Info key again closes it.
 
 ## Playing from the grid
 

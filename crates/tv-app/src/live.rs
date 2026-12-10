@@ -76,6 +76,147 @@ pub fn now_next(guide: &[Programme], now: i64) -> (Option<&Programme>, Option<&P
     (current, next)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GuideStatus {
+    Ready,
+    Reading,
+    Missing,
+}
+
+#[derive(Clone, Debug)]
+pub struct ProgrammeInfo {
+    pub id: MediaId,
+    pub number: String,
+    pub name: String,
+    pub now: Option<Programme>,
+    pub next: Option<Programme>,
+    pub after: Option<Programme>,
+    pub fraction: Option<f32>,
+    pub elapsed: i64,
+    pub remaining: i64,
+    pub status: GuideStatus,
+    pub offset_minutes: Option<i32>,
+}
+
+pub fn programme_info(
+    id: &MediaId,
+    number: String,
+    name: &str,
+    guide: &[Programme],
+    now: i64,
+    offset_minutes: Option<i32>,
+    loading: bool,
+) -> ProgrammeInfo {
+    let (current, next) = now_next(guide, now);
+    let open_ended = if current.is_none() {
+        guide
+            .iter()
+            .filter(|p| p.end_secs <= p.start_secs && p.start_secs <= now)
+            .max_by_key(|p| p.start_secs)
+    } else {
+        None
+    };
+    let current = current.or(open_ended);
+    let after = next.and_then(|n| {
+        guide
+            .iter()
+            .filter(|p| p.start_secs > n.start_secs && p.start_secs >= n.end_secs)
+            .min_by_key(|p| p.start_secs)
+    });
+    let (fraction, elapsed, remaining) = match current {
+        Some(c) if c.end_secs > c.start_secs => (
+            Some(((now - c.start_secs) as f32 / (c.end_secs - c.start_secs) as f32).clamp(0.0, 1.0)),
+            (now - c.start_secs).max(0),
+            (c.end_secs - now).max(0),
+        ),
+        Some(c) => (None, (now - c.start_secs).max(0), 0),
+        None => (None, 0, 0),
+    };
+    let status = if current.is_some() || next.is_some() {
+        GuideStatus::Ready
+    } else if loading {
+        GuideStatus::Reading
+    } else {
+        GuideStatus::Missing
+    };
+    ProgrammeInfo {
+        id: id.clone(),
+        number,
+        name: name.to_string(),
+        now: current.cloned(),
+        next: next.cloned(),
+        after: after.cloned(),
+        fraction,
+        elapsed,
+        remaining,
+        status,
+        offset_minutes,
+    }
+}
+
+impl ProgrammeInfo {
+    pub fn hm(&self, secs: i64) -> String {
+        match self.offset_minutes {
+            Some(m) => crate::ui::clock_hm(secs + m as i64 * 60),
+            None => local_hm(secs),
+        }
+    }
+
+    pub fn channel_line(&self) -> String {
+        if self.number.is_empty() {
+            return self.name.clone();
+        }
+        format!("{}  {}", self.number, self.name)
+    }
+
+    pub fn status_text(&self) -> Option<&'static str> {
+        match self.status {
+            GuideStatus::Ready => None,
+            GuideStatus::Reading => Some("Reading the guide..."),
+            GuideStatus::Missing => Some("No guide data for this channel"),
+        }
+    }
+
+    pub fn now_text(&self) -> String {
+        match (&self.now, self.status_text()) {
+            (Some(n), _) => format!("Now  {}", n.title),
+            (None, Some(s)) => s.to_string(),
+            (None, None) => "Nothing listed for now".to_string(),
+        }
+    }
+
+    pub fn times_text(&self) -> Option<String> {
+        let n = self.now.as_ref()?;
+        if n.end_secs <= n.start_secs {
+            return Some(format!("from {}", self.hm(n.start_secs)));
+        }
+        Some(format!(
+            "{} to {}, {}",
+            self.hm(n.start_secs),
+            self.hm(n.end_secs),
+            left_text(self.remaining)
+        ))
+    }
+
+    pub fn next_text(&self) -> Option<String> {
+        let n = self.next.as_ref()?;
+        Some(format!("Next {}  {}", self.hm(n.start_secs), n.title))
+    }
+
+    pub fn after_text(&self) -> Option<String> {
+        let n = self.after.as_ref()?;
+        Some(format!("Then {}  {}", self.hm(n.start_secs), n.title))
+    }
+}
+
+pub fn left_text(remaining: i64) -> String {
+    if remaining < 60 {
+        "under 1 min left".to_string()
+    } else {
+        format!("{} left", duration_text(remaining))
+    }
+}
+
 pub fn neighbour(list: &[LiveEntry], current: &MediaId, step: i32) -> Option<usize> {
     let n = list.len() as i32;
     if n == 0 {
@@ -127,6 +268,7 @@ mod tests {
             guide: Vec::new(),
             tuned_to: None,
             radio: false,
+            offset_minutes: None,
         }
     }
 
@@ -144,6 +286,94 @@ mod tests {
         assert!(n.is_none());
         assert_eq!(x.unwrap().title, "Now");
         assert!(now_next(&g, 999).0.is_none());
+    }
+
+    fn info_at(guide: &[Programme], now: i64, offset: Option<i32>, loading: bool) -> ProgrammeInfo {
+        programme_info(&MediaId::new("t", "a"), "1".into(), "One", guide, now, offset, loading)
+    }
+
+    #[test]
+    fn progress_follows_the_clock_through_a_programme() {
+        let g = vec![prog("A", 1000, 2000), prog("B", 2000, 3000)];
+        let at = |now: i64| info_at(&g, now, None, false);
+        let i = at(1000);
+        assert_eq!(i.fraction, Some(0.0));
+        assert_eq!((i.elapsed, i.remaining), (0, 1000));
+        let i = at(1500);
+        assert_eq!(i.fraction, Some(0.5));
+        assert_eq!((i.elapsed, i.remaining), (500, 500));
+        assert_eq!(i.next.as_ref().unwrap().title, "B");
+        let i = at(1999);
+        assert!(i.fraction.unwrap() > 0.99);
+        assert_eq!(i.remaining, 1);
+        let i = at(2000);
+        assert_eq!(i.now.as_ref().unwrap().title, "B");
+        assert_eq!(i.fraction, Some(0.0));
+    }
+
+    #[test]
+    fn before_the_first_and_after_the_last_programme_there_is_no_progress() {
+        let g = vec![prog("A", 1000, 2000)];
+        let before = info_at(&g, 500, None, false);
+        assert!(before.now.is_none());
+        assert_eq!(before.next.as_ref().unwrap().title, "A");
+        assert_eq!(before.fraction, None);
+        assert_eq!(before.status, GuideStatus::Ready);
+        let after = info_at(&g, 5000, None, false);
+        assert!(after.now.is_none() && after.next.is_none());
+        assert_eq!(after.fraction, None);
+        assert_eq!(after.status, GuideStatus::Missing);
+    }
+
+    #[test]
+    fn a_missing_end_shows_only_the_start_and_no_bar() {
+        let g = vec![prog("A", 1000, 1000), prog("B", 3000, 4000)];
+        let i = info_at(&g, 1500, Some(0), false);
+        assert_eq!(i.now.as_ref().unwrap().title, "A");
+        assert_eq!(i.fraction, None);
+        assert_eq!(i.times_text().unwrap(), "from 00:16");
+        assert_eq!(i.next.as_ref().unwrap().title, "B");
+    }
+
+    #[test]
+    fn a_programme_across_midnight_keeps_one_fraction() {
+        let day = 86_400;
+        let g = vec![prog("Late", day - 1800, day + 1800), prog("Early", day + 1800, day + 5400)];
+        let i = info_at(&g, day + 900, Some(0), false);
+        assert_eq!(i.fraction, Some(0.75));
+        assert_eq!(i.times_text().unwrap(), "23:30 to 00:30, 15 min left");
+        assert_eq!(i.next_text().unwrap(), "Next 00:30  Early");
+    }
+
+    #[test]
+    fn the_tot_offset_moves_the_shown_times_across_a_dst_change() {
+        let g = vec![prog("A", 82_800, 86_400 + 3600)];
+        let winter = info_at(&g, 83_000, Some(0), false);
+        let summer = info_at(&g, 83_000, Some(60), false);
+        assert_eq!(winter.times_text().unwrap(), "23:00 to 01:00, 1 h 57 min left");
+        assert_eq!(summer.times_text().unwrap(), "00:00 to 02:00, 1 h 57 min left");
+        assert_eq!(winter.fraction, summer.fraction);
+        assert_eq!(info_at(&g, 83_000, Some(-90), false).hm(82_800), "21:30");
+    }
+
+    #[test]
+    fn an_empty_guide_reads_until_it_is_known_to_be_empty() {
+        let reading = info_at(&[], 100, None, true);
+        assert_eq!(reading.now_text(), "Reading the guide...");
+        let missing = info_at(&[], 100, None, false);
+        assert_eq!(missing.now_text(), "No guide data for this channel");
+        let loaded = info_at(&[prog("A", 0, 1000)], 100, None, true);
+        assert_eq!(loaded.status, GuideStatus::Ready);
+    }
+
+    #[test]
+    fn the_programme_after_next_is_found() {
+        let g = vec![prog("A", 0, 100), prog("B", 100, 200), prog("C", 200, 300)];
+        let i = info_at(&g, 50, Some(0), false);
+        assert_eq!(i.after.as_ref().unwrap().title, "C");
+        assert!(i.after_text().unwrap().starts_with("Then 00:03"));
+        assert_eq!(left_text(30), "under 1 min left");
+        assert_eq!(left_text(23 * 60), "23 min left");
     }
 
     #[test]

@@ -176,7 +176,7 @@ fn no_row_of_a_live_channel_panel_is_ellipsised_at_720p_and_phone_width() {
         a.fake_event(PlayerEvent::Position(2.0));
         a.playback.fake.as_ref().unwrap().lock().unwrap().reading = live_reading();
         a.controls.info_age = f32::MAX;
-        a.toggle_info();
+        a.toggle_stats();
         frames(&mut a, &mut st, w, h, 4);
         a.controls.info_age = f32::MAX;
         frames(&mut a, &mut st, w, h, 4);
@@ -240,7 +240,7 @@ fn real_capture_panel_stills() {
             let _ = a.paint(&mut st, w, h);
             std::thread::sleep(Duration::from_millis(30));
         }
-        a.toggle_info();
+        a.toggle_stats();
         for _ in 0..20 {
             a.controls.info_age = f32::MAX;
             a.step(1.0 / 30.0);

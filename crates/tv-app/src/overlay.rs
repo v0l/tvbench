@@ -104,6 +104,7 @@ pub enum Menu {
     Chapters,
     Info,
     Stats,
+    Programme,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -328,6 +329,11 @@ impl Overlay {
                         Action::ChapterJump(dir)
                     }
                     Key::Left | Key::Right => Action::None,
+                    Key::Select if m == Menu::Programme => {
+                        let back = self.chip_for(m, cx);
+                        self.focus = Focus::Bar(back);
+                        Action::None
+                    }
                     Key::Select => Action::Pick(m, i),
                     Key::Back => {
                         let back = self.chip_for(m, cx);
@@ -357,7 +363,7 @@ impl Overlay {
             Menu::Quality => Chip::Quality,
             Menu::Speed => Chip::Speed,
             Menu::Aspect => Chip::Aspect,
-            Menu::Chapters | Menu::Info => Chip::Info,
+            Menu::Chapters | Menu::Info | Menu::Programme => Chip::Info,
             Menu::Stats => Chip::Stats,
         };
         cx.chips

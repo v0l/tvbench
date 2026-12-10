@@ -376,7 +376,7 @@ impl Controls {
                     disabled: None,
                 })
                 .collect(),
-            Menu::Info | Menu::Stats => Vec::new(),
+            Menu::Info | Menu::Stats | Menu::Programme => Vec::new(),
         }
     }
 
@@ -408,7 +408,9 @@ impl Controls {
                 pb.player.set_muted(self.muted);
             }
             Action::OpenMenu(Menu::Info) => {
-                if chapter_starts.is_empty() {
+                if pb.session.as_ref().is_some_and(|s| s.live) {
+                    self.overlay.focus = Focus::Menu(Menu::Programme, 0);
+                } else if chapter_starts.is_empty() {
                     self.overlay.focus = Focus::Menu(Menu::Stats, 0);
                     self.info_age = f32::MAX;
                 } else {
@@ -523,7 +525,34 @@ impl Controls {
                     pb.player.seek_to(t);
                 }
             }
-            Menu::Info | Menu::Stats => {}
+            Menu::Info | Menu::Stats | Menu::Programme => {}
+        }
+    }
+
+    pub fn toggle_programme(&mut self, pb: &Playback) {
+        if pb.session.is_none() {
+            return;
+        }
+        self.overlay.idle = 0.0;
+        let chip_of = |c: Chip| {
+            pb.session
+                .as_ref()
+                .map(chips_for)
+                .and_then(|l| l.iter().position(|x| *x == c))
+                .unwrap_or(0)
+        };
+        self.overlay.focus = match self.overlay.focus {
+            Focus::Menu(Menu::Programme, _) => Focus::Bar(chip_of(Chip::Info)),
+            Focus::Menu(Menu::Stats, _) => Focus::Bar(chip_of(Chip::Stats)),
+            _ => Focus::Menu(Menu::Programme, 0),
+        };
+    }
+
+    pub fn open_stats(&mut self, pb: &Playback) {
+        if pb.session.is_some() {
+            self.overlay.idle = 0.0;
+            self.overlay.focus = Focus::Menu(Menu::Stats, 0);
+            self.info_age = f32::MAX;
         }
     }
 

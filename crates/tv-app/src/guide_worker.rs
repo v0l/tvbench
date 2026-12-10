@@ -202,4 +202,8 @@ impl GuideWorker {
     pub fn running(&self) -> bool {
         self.job.is_some()
     }
+
+    pub fn reading_now_next(&self) -> bool {
+        self.now_next.is_some()
+    }
 }

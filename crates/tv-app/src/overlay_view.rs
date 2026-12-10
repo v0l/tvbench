@@ -32,6 +32,8 @@ pub struct PlayerHits {
     pub skip: Option<Rect>,
     pub card: Option<Rect>,
     pub bar: Option<Rect>,
+    pub programme: Option<Rect>,
+    pub panel_back: Option<Rect>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -67,6 +69,7 @@ pub struct View<'a> {
     pub thumb: Option<&'a tv_core::playback::Trickplay>,
     pub stats: Option<&'a PlaybackInfo>,
     pub synopsis: Option<&'a str>,
+    pub programme: Option<&'a crate::live::ProgrammeInfo>,
     pub reduced: bool,
 }
 
@@ -250,8 +253,11 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
 
     let placed = place(st, v, lay);
     let rest = lay.h - 48.0;
-    let ceiling = rest - fade * (rest - placed.bar.y) - 24.0;
     let menu_open = v.menu.is_some();
+    let card_h = crate::programme_card::card_height(lay.stacked());
+    let card_open = v.programme.is_some() && !menu_open && !s.audio_only;
+    let card_lift = if card_open { card_h + 16.0 } else { 0.0 };
+    let ceiling = rest - fade * (rest - placed.bar.y + card_lift) - 24.0;
     if let Some(sub) = v.subtitle {
         paint_subtitle(st, p, sub, lay, placed.bar.h + 96.0, fade > 0.5);
     }
@@ -346,13 +352,34 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
             p.fill(Rect::new(track.x, track.y, track.w * level, 4.0), 2.0, INK);
         }
     }
+    if card_open
+        && let Some(info) = v.programme
+    {
+        let rect = Rect::new(placed.bar.x, placed.bar.y - 16.0 - card_h, placed.bar.w, card_h);
+        crate::programme_card::paint_card(p, rect, info, lay.stacked(), 1.0);
+        hits.programme = Some(rect);
+    }
     p.pop_alpha();
 
     hits.bar = Some(placed.bar);
     hits.seek = Some(placed.seek);
     hits.chips = placed.chips.clone();
     if let Some((menu, items)) = &v.menu {
-        let (rect, rows) = if *menu == Menu::Stats {
+        let (rect, rows) = if *menu == Menu::Programme {
+            match v.programme {
+                Some(info) => {
+                    let top = lay.full.y.max(0.0) + 48.0;
+                    let rect = crate::programme_card::panel_rect(st, info, placed.bar, top, 1100.0);
+                    let panel = crate::programme_card::paint_panel(p, rect, info, accent);
+                    hits.panel_back = Some(panel.back);
+                    (panel.rect, Vec::new())
+                }
+                None => (
+                    Rect::new(placed.bar.x, placed.bar.y - 24.0, placed.bar.w, 0.0),
+                    Vec::new(),
+                ),
+            }
+        } else if *menu == Menu::Stats {
             match v.stats {
                 Some(info) => paint_stats_menu(st, p, info, v, &placed, lay, accent),
                 None => (
@@ -721,6 +748,7 @@ pub fn menu_title(m: Menu) -> &'static str {
         Menu::Chapters => "Chapters",
         Menu::Info => "Stream info",
         Menu::Stats => "Playback info",
+        Menu::Programme => "Programme",
     }
 }
 
@@ -731,7 +759,7 @@ fn menu_chip(m: Menu) -> Option<Chip> {
         Menu::Quality => Some(Chip::Quality),
         Menu::Speed => Some(Chip::Speed),
         Menu::Aspect => Some(Chip::Aspect),
-        Menu::Chapters | Menu::Info => Some(Chip::Info),
+        Menu::Chapters | Menu::Info | Menu::Programme => Some(Chip::Info),
         Menu::Stats => Some(Chip::Stats),
     }
 }

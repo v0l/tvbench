@@ -93,6 +93,15 @@ impl Tuner {
         }
     }
 
+    fn remember_offset(&self, offset: Option<i32>) {
+        let Some(m) = offset else { return };
+        let mut book = ChannelBook::load(&self.book_path);
+        if book.tot_offset_minutes != Some(m) {
+            book.tot_offset_minutes = Some(m);
+            let _ = book.save(&self.book_path);
+        }
+    }
+
     fn item(&self, s: &Service) -> MediaItem {
         let mut m = MediaItem::new(MediaId::new(&self.id, &s.key), MediaKind::Channel, &s.name);
         m.subtitle = Some(match s.reason() {
@@ -581,6 +590,7 @@ impl Live for Tuner {
         }
         let read = builder.len();
         let utc = builder.utc_now.unwrap_or(now);
+        self.remember_offset(builder.offset_minutes);
         let mut cache = GuideCache::load(&self.guide_path);
         cache.merge(builder.finish(), utc);
         cache.save(&self.guide_path).map_err(ProviderError::Other)?;
@@ -594,6 +604,10 @@ impl Live for Tuner {
         }
         state.save(&state_path).map_err(ProviderError::Other)?;
         Ok(progress(&state, read))
+    }
+
+    fn clock_offset_minutes(&self) -> Option<i32> {
+        ChannelBook::load(&self.book_path).tot_offset_minutes
     }
 
     async fn now_next_here(&self, ctx: &Ctx, id: &MediaId) -> ProviderResult<usize> {
@@ -617,6 +631,7 @@ impl Live for Tuner {
         .map_err(ProviderError::from)?;
         let read = builder.len();
         let utc = builder.utc_now.unwrap_or_else(background::unix_now);
+        self.remember_offset(builder.offset_minutes);
         let mut cache = GuideCache::load(&self.guide_path);
         cache.merge(builder.finish(), utc);
         cache.save(&self.guide_path).map_err(ProviderError::Other)?;

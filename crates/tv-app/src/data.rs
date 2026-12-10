@@ -151,6 +151,7 @@ pub struct LiveEntry {
     pub guide: Vec<tv_core::media::Programme>,
     pub tuned_to: Option<String>,
     pub radio: bool,
+    pub offset_minutes: Option<i32>,
 }
 
 #[derive(Clone)]
@@ -253,6 +254,20 @@ impl Data {
         })
     }
 
+    pub fn playing_guide_job(&self, id: MediaId) -> Job<(Vec<tv_core::media::Programme>, Option<i32>)> {
+        let d = self.clone();
+        Job::spawn(self.timeout, move |ctx| {
+            let Some(p) = d.registry.get(&id.provider) else {
+                return (Vec::new(), None);
+            };
+            let Some(l) = p.live() else {
+                return (Vec::new(), None);
+            };
+            let guide = pollster::block_on(l.guide(&ctx, &id)).unwrap_or_default();
+            (guide, l.clock_offset_minutes())
+        })
+    }
+
     pub fn channels_job(&self) -> Job<Vec<LiveEntry>> {
         let d = self.clone();
         Job::spawn(self.timeout, move |ctx| d.lineup_blocking(&ctx, true))
@@ -270,6 +285,7 @@ impl Data {
             let Ok(chs) = pollster::block_on(l.channels(ctx)) else {
                 continue;
             };
+            let offset_minutes = l.clock_offset_minutes();
             let ids: Vec<MediaId> = chs.iter().map(|c| c.item.id.clone()).collect();
             let mut guides: std::collections::HashMap<MediaId, Vec<tv_core::media::Programme>> =
                 if with_guide {
@@ -288,6 +304,7 @@ impl Data {
                     guide,
                     tuned_to: c.tuned_to,
                     radio: c.radio,
+                    offset_minutes,
                 });
             }
         }

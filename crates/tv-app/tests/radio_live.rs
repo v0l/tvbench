@@ -254,14 +254,14 @@ fn radio_services_play_with_a_radio_screen_zap_between_radio_only_and_go_back() 
             .is_some_and(|s| s.audio.iter().any(|t| t.codec.as_deref() == Some("mp2")))
     });
 
-    a.toggle_info();
+    a.toggle_stats();
     a.step(1.0 / 60.0);
     let text = a.info_text();
     assert!(text.contains("MPEG-TS"), "{text}");
     assert!(text.contains("none, audio only"), "{text}");
     assert!(text.contains("MP2"), "{text}");
     assert!(!text.contains("Decoded"), "{text}");
-    a.toggle_info();
+    a.toggle_stats();
 
     let wide = paint_still(&mut a, &mut st, 1280.0, 720.0, "radio_screen");
     assert!(distinct_colours(&wide) > 8, "the radio screen is blank");

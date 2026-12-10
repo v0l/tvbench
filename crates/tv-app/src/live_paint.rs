@@ -489,68 +489,6 @@ pub fn paint_detail(_st: &mut Stage, p: &mut Painter, r: Rect, look: &DetailLook
     }
 }
 
-pub fn paint_banner(
-    st: &mut Stage,
-    p: &mut Painter,
-    lay: &Layout,
-    e: &crate::data::LiveEntry,
-    index: usize,
-    now: i64,
-    alpha: f32,
-) {
-    let (cur, next) = crate::live::now_next(&e.guide, now);
-    let w = (lay.w - 192.0).clamp(300.0, 1400.0);
-    let r = Rect::new(lay.w * 0.5 - w * 0.5, lay.h - 56.0 - 168.0, w, 168.0);
-    p.push_alpha(alpha);
-    ui::glass(p, r, 36.0, 0.45);
-    let c = EpgChannel::new(
-        e.item.id.clone(),
-        crate::live::number_of(e, index).parse().unwrap_or(index as u32 + 1),
-        &e.item.title,
-    );
-    logo_tile(p, Rect::new(r.x + 28.0, r.y + 28.0, 84.0, 84.0), &c);
-    let tx = r.x + 136.0;
-    let tw = r.w - 136.0 - 28.0;
-    p.text(
-        tx,
-        r.y + 20.0,
-        &format!("{}  {}", c.number, e.item.title),
-        TextStyle::new(32.0, 700, txt(1.0)).width(tw).lines(1),
-    );
-    let now_line = match cur {
-        Some(p) => format!("Now {}  {} to {}", p.title, local_hm(p.start_secs), local_hm(p.end_secs)),
-        None => "No guide data".to_string(),
-    };
-    p.text(
-        tx,
-        r.y + 66.0,
-        &now_line,
-        TextStyle::new(24.0, 500, txt(0.85)).width(tw).lines(1),
-    );
-    if let Some(n) = next {
-        p.text(
-            tx,
-            r.y + 100.0,
-            &format!("Next {}  {}", local_hm(n.start_secs), n.title),
-            TextStyle::new(22.0, 400, txt(0.65)).width(tw).lines(1),
-        );
-    }
-    if let Some(c) = cur
-        && c.end_secs > c.start_secs
-    {
-        let f = (now - c.start_secs) as f32 / (c.end_secs - c.start_secs) as f32;
-        progress_bar(
-            p,
-            Rect::new(tx, r.bottom() - 28.0, tw, 8.0),
-            f,
-            paper(0.85),
-            paper(0.2),
-        );
-    }
-    let _ = st;
-    p.pop_alpha();
-}
-
 pub struct ListRowLook<'a> {
     pub channel: &'a EpgChannel,
     pub now: i64,
