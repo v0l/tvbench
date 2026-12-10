@@ -16,3 +16,11 @@ Key down and up events from both sources still pass through `Dedup`, so a button
 An input method commit and key text for the same string in one turn insert once.
 
 Tests: `crates/tv-app/tests/single_text_owner.rs` drives the real search field with both sources reporting the same press.
+
+## Text fields
+
+Every painted text field goes through `crates/tv-app/src/text_widget.rs`. It takes the caret, the scroll inside the field, the selection and the input method underline from glass_bench (`text_input_layout`, `TextInputState`, `text_input_geometry`) and draws the text from the first visible character, so no glyph starts outside the field. The field geometry it returns is what pointer caret placement reads. `scripts/check-ui-rules.sh` fails when another file measures or paints a caret.
+
+## Typing outside a field
+
+A letter or digit typed while no field has focus is type ahead: Home, Library and Details jump to the next title starting with it, Live jumps to a channel number, Settings searches its rows and focuses the first match.

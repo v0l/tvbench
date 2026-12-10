@@ -2,11 +2,26 @@
 
 Settings is a two pane screen. The left column lists the categories, each with an icon, a title and a one line summary of its current state (for example `System default, stereo` under Audio). The rows of the selected category sit on the right, and a help strip at the bottom shows the text of the focused row. At phone width the same layout scales down with the window, the column stays on the left.
 
+## Code
+
+| Part | File |
+|---|---|
+| Categories and rows as data | `crates/tv-app/src/settings_registry.rs` |
+| Row painter, deep link paths, search | `crates/tv-app/src/settings_rows.rs` |
+| The screen | `crates/tv-app/src/view_settings/`: `mod.rs` (state, focus), `prefs.rs` (`Pref`, `Settings`, labels), `values.rs` (label, value and help per row, category summaries), `actions.rs` (Select, Left and Right), `sources.rs` (the Sources card rows), `paint.rs`, `input.rs` (pointer, wheel, type to search) |
+| Stored values | `tv_store::settings` keys in `config.db` |
+
 ## Registry
 
 Rows are data in `settings_registry.rs`: a `Category { id, title, icon, help, rows }` holds `Row { id, kind, visible_if }`. `visible_if` reads a `Context` (a phone remote exists, a tuner source exists, OS updates are available, a restart is pending, the display link is readable) and replaces scattered conditions. A category with no visible row is not listed, except Sources.
 
 Tests fail when a `Pref` has no category, appears twice, or sits in a category a person would not look in.
+
+## Rows, paths and search
+
+Every row is painted by `settings_rows::paint_row`: a glass panel, the label on the left and the value in a pill on the right. Only Sources keeps its own card rows (five buttons per source).
+
+`settings_rows` builds a `glass_bench_core::settings::SettingsModel` from the registry. Every row has a path `category/row` in lower case with hyphens, for example `video/hdr-output` or `audio/audio-output`, and every category a path such as `subtitles`. `App::open_settings(path)` opens Settings on that row (or selects that category) from any screen; an unknown path changes nothing. Typing letters while Settings has focus searches labels, help and category names and moves focus to the first match; letters typed within 1.2 seconds add to the query. glass_bench's `ui::SettingsView` is not used because the rows carry live values, a summary per category, icons, the help strip and the Sources cards.
 
 ## Categories
 
@@ -16,16 +31,38 @@ Tests fail when a `Pref` has no category, appears twice, or sits in a category a
 | Video and display | Quality, Render scale, Reduced motion, High contrast, Safe area margin, HDR output, Display link, Screensaver |
 | Audio | Audio output, Test sound, Speakers, Volume, Mute, Audio delay, Receiver, Passthrough |
 | Subtitles | size, plate, opacity, position, delay |
-| Live TV | Live TV, Tuner, Scan for channels (with a tuner source) |
+| Playback | Deinterlacing, Deinterlacing quality |
+| Live TV | Live TV, Tuner, Scan for channels, guide in the background, quiet hours, only when idle (with a tuner source) |
 | Network | Network |
 | Metadata | Metadata services, per source mode, keys, Test, confidence, cache, attribution |
 | Remote and CEC | Phone remote, HDMI control, HDMI input, Key hints |
 | Updates | Updates, and the OS update rows when available |
-| System | System, Benchmark |
+| System | System, Benchmark, Clear cache |
+
+## Stored values
+
+Every value a row changes is stored in `config.db` through `tv_store::settings` and read back at start by `App::load_saved_settings`.
+
+| Key | Row | Default |
+|---|---|---|
+| `quality` | Quality (`auto`, `low`, `medium`, `high`) | `auto` |
+| `render_scale` | Render scale | automatic |
+| `reduced_motion` | Reduced motion | off |
+| `high_contrast` | High contrast | off |
+| `safe_area` | Safe area margin, percent | 0 |
+| `hdr_output` | HDR output | on |
+| `screensaver` | Screensaver, an index into never, 1, 5, 15, 30 minutes | 5 minutes |
+| `key_hints` | Key hints | on |
+| `scroll_anchor` | scroll anchor | 0.38 |
+| `audio`, `subtitles`, `deinterlace` | the Audio, Subtitles and Playback rows | |
+| `live_list_view`, `guide_background`, `guide_quiet`, `guide_only_idle` | Live TV rows | |
+| `metadata_*` | Metadata screen | |
+
+A quality pinned for one run with `--bench-quality` is not stored. `crates/tv-app/tests/stored_settings.rs` changes each value, restarts and checks it, and checks that every older key is still read and written the same way.
 
 ## Keys
 
-Up from the category column or from a row reaches the menu. Right or Select on a category moves into its rows, Escape from a row returns to the category column, Escape from the column goes back to the menu. Left and Right on the menu switch pages. Each category remembers its focused row. A long category scrolls with the shared scroll rule.
+Up from the category column or from a row reaches the menu. Right or Select on a category moves into its rows, Escape from a row returns to the category column, Escape from the column goes back to the menu. Left and Right on the menu switch pages. Each category remembers its focused row. A long category scrolls with the shared anchor rule and glides on `ScrollState`, at the same speed at any frame rate.
 
 ## Audio output
 
