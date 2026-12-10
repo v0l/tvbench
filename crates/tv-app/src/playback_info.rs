@@ -308,6 +308,17 @@ fn video(i: &Inputs) -> Section {
         "Bitrate",
         rate.map(mbps).unwrap_or_else(|| UNKNOWN.into()),
     ));
+    if let Some(p) = &i.reading.presented {
+        rows.push(row("Decoder", p.decoder_text()));
+        rows.push(row(
+            "Picture",
+            "Deinterlacing and scaling are left to the TV, app subtitles are off",
+        ));
+        return Section {
+            title: "Video",
+            rows,
+        };
+    }
     let decoder = i.reading.decoder.as_ref().map(|d| {
         format!(
             "{}, {}",
