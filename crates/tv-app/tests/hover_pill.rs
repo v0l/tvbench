@@ -105,6 +105,16 @@ fn tab(d: Destination, stress: bool) -> App {
     a
 }
 
+fn settings_rows_app() -> App {
+    let mut a = tab(Destination::Settings, false);
+    a.press(tv_core::focus::Key::Back);
+    a.press(tv_core::focus::Key::Down);
+    a.press(tv_core::focus::Key::Down);
+    a.press(tv_core::focus::Key::Select);
+    a.settle(0.5);
+    a
+}
+
 fn home_app() -> App {
     let mut a = App::stress();
     a.wait_loaded();
@@ -148,7 +158,7 @@ fn key(a: &mut App, k: KeyName) {
 }
 
 fn hover(a: &mut App, st: &mut Stage, w: f32, h: f32, cell: (usize, usize)) {
-    let at = a.slot_center(cell.0, cell.1).expect("cell drawn");
+    let at = a.slot_center(cell.0, cell.1).unwrap_or_else(|| panic!("cell {cell:?} not drawn, cells {:?}", a.focus_cells()));
     a.input(Event::PointerMoved(Point { x: at.x + 0.5, y: at.y }));
     a.input(Event::PointerMoved(at));
     frames(a, st, w, h, 40);
@@ -164,8 +174,8 @@ fn mean_luma(st: &mut Stage, a: &mut App, w: f32, h: f32, cell: (usize, usize)) 
     let r = a.slot_rect(cell.0, cell.1).expect("cell drawn");
     let (x0, x1) = ((r.x * s).max(0.0) as usize, ((r.right() * s) as usize).min(fw as usize));
     let (y0, y1) = ((r.y * s).max(0.0) as usize, ((r.bottom() * s) as usize).min(fh as usize));
-    let mut sum = 0.0;
-    let mut n = 0.0;
+    let mut sum = 0.0_f32;
+    let mut n = 0.0_f32;
     for y in y0..y1 {
         for x in x0..x1 {
             let i = (y * fw as usize + x) * 4;
@@ -226,7 +236,7 @@ fn cases() -> Vec<Case> {
         },
         Case {
             name: "settings row",
-            build: || tab(Destination::Settings, false),
+            build: settings_rows_app,
             size: (1280.0, 720.0),
             cell: (1, 0),
             other: (3, 0),
@@ -334,9 +344,9 @@ fn a_tap_leaves_no_hover_pill_behind_after_the_finger_lifts() {
     let (w, h) = (390.0, 844.0);
     let mut a = tab(Destination::Library, true);
     frames(&mut a, &mut st, w, h, 20);
-    let cell = (0, 1);
+    let cell = (0, 0);
     let rest = mean_luma(&mut st, &mut a, w, h, cell);
-    let at = a.slot_center(cell.0, cell.1).unwrap();
+    let at = a.slot_center(0, 0).unwrap();
     for phase in [TouchPhase::Started, TouchPhase::Ended] {
         a.input(Event::Touch { id: 1, phase, at });
     }

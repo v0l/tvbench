@@ -1028,6 +1028,54 @@ fn hover_and_focus_write_stills_on_live_library_and_settings() {
 }
 
 #[test]
+fn hover_and_focus_write_stills_on_search_home_and_details() {
+    let mut st = stage();
+    for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
+        for name in ["search", "home", "details"] {
+            let mut app = match name {
+                "search" => search_satellite(),
+                "home" => home(),
+                _ => {
+                    let mut a = home();
+                    a.open_details(&tv_core::media::MediaId::new("demo", "show-1"));
+                    a.settle(1.5);
+                    a
+                }
+            };
+            for _ in 0..3 {
+                frame(&mut app, &mut st, w, h);
+            }
+            let cells = app.focus_cells();
+            let (r, c) = match name {
+                "search" => (4, 1),
+                "home" => (2, 1),
+                _ => (0, 0),
+            };
+            assert!(cells.contains(&(r, c)), "{name}: {cells:?}");
+            let Some(at) = app.slot_center(r, c) else {
+                continue;
+            };
+            app.input(Event::PointerMoved(Point { x: at.x + 0.5, y: at.y }));
+            app.input(Event::PointerMoved(at));
+            app.settle(0.6);
+            write_still(&mut st, &mut app, w, h, &format!("{name}_hover"));
+            for k in [tv_core::input::KeyName::Right, tv_core::input::KeyName::Left] {
+                for down in [true, false] {
+                    app.input(Event::Key {
+                        key: k,
+                        down,
+                        mods: tv_core::input::Mods::default(),
+                        repeat: false,
+                    });
+                }
+            }
+            app.settle(0.6);
+            write_still(&mut st, &mut app, w, h, &format!("{name}_keyboard"));
+        }
+    }
+}
+
+#[test]
 fn every_screen_in_the_registry_has_a_state_check() {
     let all = entries();
     let has = |n: &str| all.iter().any(|e| e.name == n);

@@ -603,13 +603,6 @@ pub fn card_captioned(
             glass_bench_ui::corner_pills(r, p, &skin(), rect, &items, item.progress().is_some());
         },
     );
-    if pointer_mode() && look.focus > 0.02 {
-        let (cx, cy) = rect.center();
-        let f = look.focus.clamp(0.0, 1.25);
-        p.push_scale_about(cx, cy, 1.0 + skin().theme.card.focus_scale_gain * f);
-        p.fill(rect, look.radius, paper(hover_lift(0.10) * f.min(1.0)));
-        p.pop_transform();
-    }
     if let Some(sub) = sub {
         let (cx, cy) = rect.center();
         let f = look.focus.clamp(0.0, 1.25);
