@@ -754,6 +754,14 @@ impl Player for LuminaPlayer {
             out.late_frames = Some(metrics.steady_out_of_sync_count);
             out.dropped_frames = Some(self.dropped_frames);
             out.buffer_percent = Some(core.buffering_percent());
+            #[cfg(target_os = "linux")]
+            {
+                out.audio_health = Some(crate::audio_probe::health(
+                    Some(metrics.current_drift_us),
+                    out.fps,
+                    core.frame_rate(),
+                ));
+            }
         }
         #[cfg(target_os = "linux")]
         {

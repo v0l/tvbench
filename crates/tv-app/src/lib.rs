@@ -4,8 +4,11 @@ pub mod frame_log;
 pub mod app_tile;
 pub mod art;
 pub mod audio_control;
+pub mod audio_health;
 pub mod audio_server;
 pub mod settings_registry;
+#[cfg(all(target_os = "linux", feature = "desktop"))]
+pub mod audio_probe;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod audio_sink;
 pub mod bench;

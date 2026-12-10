@@ -109,6 +109,10 @@ The output, channel count, volume, mute and delay come from the settings in [aud
 
 `audio_policy::choose_track` ranks tracks: language first, then a track that fits the sink channels without downmix, bitstream formats (TrueHD, DTS-HD) last, then the default flag. Tracks with no decoder and no passthrough are marked unavailable in the menu with the reason and are never picked. TrueHD with Atmos gives the 7.1 or 5.1 core, shown as `TrueHD (Atmos core)`. For Jellyfin direct play, when the default audio is TrueHD or DTS-HD the stream request carries the `AudioStreamIndex` of a playable track.
 
+## Audio health
+
+The Audio section of the playback info panel ends with health rows: audio buffer, A/V drift (audio position against video PTS), late and discontinuous buffers seen at the sink pad, CPU wait of the audio thread per second (`thread_clock`), and for live streams continuity counter errors per minute, the longest gap between audio PES packets, and the source peak against mean rate. `audio_health::AudioHealth::verdict` names the likely cause: starved of CPU, bursty source, stream errors, sink underrun, A/V drift, or video slower than the source rate. With `TVBENCH_TRACE_LOOP` set the same numbers print every 5 seconds as `audio-health` lines. The thresholds are constants in `audio_health.rs`. The probe counts at the sink pad, so a PipeWire side xrun is not yet read; the cause of the reported stutter is not yet established from real captures.
+
 ## Media badges
 
 Details shows up to four pills under the meta line, Home and Search cards show a corner pill for resolution and HDR only. They come from `MediaItem::badges()` in `tv-core/src/badges.rs`, built from the source's own stream info (`MediaItem::media`) and its `ColourInfo`. A provider that does not know a field leaves it empty and the badge does not show. Nothing is rounded up to an invented "HD".

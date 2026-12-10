@@ -37,6 +37,7 @@ pub struct PipelineReading {
     pub scan: Option<tv_core::scan::Interlace>,
     pub deinterlaced: Option<DeinterlaceReading>,
     pub presented: Option<crate::presented_player::PresentedReading>,
+    pub audio_health: Option<crate::audio_health::AudioHealth>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
