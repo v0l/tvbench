@@ -21,7 +21,7 @@ fn main() {
         "software renderer only"
     );
     let mut player = LuminaPlayer::new(std::sync::Arc::new(gpu), SCENE_FORMAT);
-    player.prefer_software(true);
+    player.pin_decoder(Some(&tv_app::decode_attempts::DecodeCandidate::software("software", 0))).ok();
     match sink {
         Some(name) => player.set_audio_target(&tv_core::audio::settings::SinkTarget::Named(name), 2),
         None => tv_app::audio_sink::use_fake(),
