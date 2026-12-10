@@ -1067,6 +1067,27 @@ fn write_still(st: &mut Stage, app: &mut App, w: f32, h: f32, name: &str) {
 }
 
 #[test]
+fn the_metadata_and_fix_match_panels_are_checked_with_the_back_pill() {
+    for build in [metadata as fn() -> App, fixmatch] {
+        let app = build();
+        assert!(app.pushed_view_open());
+        assert!(app.panel_open());
+    }
+    let entries = entries();
+    for name in ["metadata", "fixmatch"] {
+        assert!(entries.iter().any(|e| e.name == name), "{name}");
+    }
+    let mut st = stage();
+    for (w, h) in SHAPES {
+        for build in [metadata as fn() -> App, fixmatch] {
+            let mut app = build();
+            let boxes = frame(&mut app, &mut st, w, h);
+            assert!(boxes.iter().any(|b| b.0 == "< Back"), "no pill box at {w}x{h}");
+        }
+    }
+}
+
+#[test]
 fn metadata_screens_write_stills() {
     let mut st = stage();
     for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0), (3840.0, 2160.0), (390.0, 844.0)] {
