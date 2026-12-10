@@ -27,7 +27,6 @@ enum Act {
     Test(&'static str),
     Threshold,
     ClearCache,
-    Done,
 }
 
 struct Row {
@@ -175,19 +174,38 @@ impl MetadataView {
                 act: Some(Act::Source(id.clone())),
             });
         }
-        for (svc, label, notice) in [
-            (TMDB, "TMDB key", TMDB_NOTICE),
-            (TVDB, "TheTVDB key", TVDB_NOTICE),
+        for (svc, label, hint, notice) in [
+            (
+                TMDB,
+                "TMDB read access token",
+                "Recommended. The v4 token is sent in a header. A v3 key also works but goes in the web address",
+                TMDB_NOTICE,
+            ),
+            (
+                TVDB,
+                "TheTVDB project key",
+                "Your own key. It stays on this box and is never exported",
+                TVDB_NOTICE,
+            ),
         ] {
             let key = self.secret(svc);
             out.push(Row {
                 row: PanelRow {
                     title: label.into(),
-                    detail: notice.into(),
+                    detail: hint.into(),
                     value: key.as_deref().map(mask).unwrap_or_else(|| "Not set".into()),
                     ..PanelRow::default()
                 },
                 act: Some(Act::Key(svc)),
+            });
+            out.push(Row {
+                row: PanelRow {
+                    title: service_name(svc).into(),
+                    detail: notice.into(),
+                    dim: true,
+                    ..PanelRow::default()
+                },
+                act: None,
             });
         }
         out.push(Row {
@@ -248,13 +266,6 @@ impl MetadataView {
                 ..PanelRow::default()
             },
             act: Some(Act::ClearCache),
-        });
-        out.push(Row {
-            row: PanelRow {
-                title: "Back".into(),
-                ..PanelRow::default()
-            },
-            act: Some(Act::Done),
         });
         out
     }
@@ -365,7 +376,6 @@ impl MetadataView {
                     });
                 }
             }
-            Act::Done => return PanelOutcome::Close,
         }
         PanelOutcome::None
     }

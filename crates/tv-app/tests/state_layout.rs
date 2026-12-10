@@ -515,17 +515,93 @@ fn metadata() -> App {
 }
 
 fn fixmatch() -> App {
-    tv_app::config::override_config_dir_on_this_thread(Some(metadata_dir()));
+    struct Three;
+    impl tv_core::metadata::MetadataService for Three {
+        fn id(&self) -> &'static str {
+            tv_core::metadata::TMDB
+        }
+        fn name(&self) -> &'static str {
+            "TMDB"
+        }
+        fn attribution(&self) -> &'static str {
+            tv_core::metadata::TMDB_NOTICE
+        }
+        fn search(
+            &self,
+            k: tv_core::metadata::SearchKind,
+            _: &str,
+            _: Option<u16>,
+        ) -> tv_core::metadata::MetadataResult<Vec<tv_core::metadata::Candidate>> {
+            let row = |id: &str, t: &str, y: u16, o: &str| tv_core::metadata::Candidate {
+                service: tv_core::metadata::TMDB.into(),
+                id: id.into(),
+                kind: k,
+                title: t.into(),
+                year: Some(y),
+                overview: Some(o.into()),
+                poster_url: None,
+            };
+            Ok(vec![
+                row("1", "Evening Orchestra", 2023, "A conductor returns home."),
+                row("2", "Evening Orchestra Live", 2023, "The concert film."),
+                row("3", "The Evening Orchestra", 1961, "An older drama about a village band."),
+            ])
+        }
+        fn fetch(
+            &self,
+            _: tv_core::metadata::SearchKind,
+            _: &str,
+        ) -> tv_core::metadata::MetadataResult<tv_core::metadata::Metadata> {
+            Err(tv_core::metadata::MetadataError::NotFound)
+        }
+        fn episode(
+            &self,
+            _: &str,
+            _: u32,
+            _: u32,
+        ) -> tv_core::metadata::MetadataResult<tv_core::metadata::EpisodeMeta> {
+            Err(tv_core::metadata::MetadataError::NotFound)
+        }
+        fn image(
+            &self,
+            _: &str,
+            _: tv_core::media::ImageKind,
+        ) -> tv_core::metadata::MetadataResult<Vec<u8>> {
+            Ok(Vec::new())
+        }
+        fn test(&self) -> tv_core::metadata::MetadataResult<String> {
+            Ok(String::new())
+        }
+    }
+    let dir = std::env::temp_dir().join(format!("tvb-state-fix-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let config = tv_store::ConfigStore::open(&dir).unwrap();
+    let library = tv_store::LibraryStore::open(&dir).unwrap();
+    tv_core::metadata::enricher::set_mode(&config, "demo", tv_core::metadata::Mode::Tmdb).unwrap();
+    let enricher = tv_core::metadata::enricher::Enricher::new(
+        config,
+        library,
+        Arc::new(|_| Some(Arc::new(Three) as Arc<dyn tv_core::metadata::MetadataService>)),
+        tv_core::metadata::enricher::system_clock(),
+    );
     let mut app = stress_app();
     app.wait_loaded();
     let item = tv_core::media::MediaItem::new(
         tv_core::media::MediaId::new("demo", "x"),
         tv_core::media::MediaKind::Movie,
-        "A very long film title that keeps going to test the wrapping of the heading text",
+        "Evening Orchestra (2023)",
     );
-    app.open_fix_match(item);
+    app.open_fix_match_with(item, enricher);
+    for _ in 0..200 {
+        app.step(1.0 / 60.0);
+        if !app.panel_busy() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
     app.settle(0.5);
     assert!(app.panel_open());
+    assert!(app.panel_rows().len() >= 5, "{:?}", app.panel_rows());
     app
 }
 

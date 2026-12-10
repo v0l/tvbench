@@ -22,7 +22,6 @@ enum Act {
     EnterId(&'static str),
     NoMatch,
     Reset,
-    Back,
 }
 
 pub struct FixMatchView {
@@ -151,13 +150,6 @@ impl FixMatchView {
             },
             Act::Reset,
         ));
-        out.push((
-            PanelRow {
-                title: "Back".into(),
-                ..PanelRow::default()
-            },
-            Act::Back,
-        ));
         out
     }
 
@@ -192,7 +184,6 @@ impl FixMatchView {
                 let _ = e.forget_choice(&self.key);
                 return PanelOutcome::Reload;
             }
-            Act::Back => return PanelOutcome::Close,
         }
         PanelOutcome::None
     }

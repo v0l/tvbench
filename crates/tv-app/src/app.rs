@@ -2306,12 +2306,26 @@ impl App {
         self.apply(Outcome::OpenFixMatch(Box::new(item)));
     }
 
+    pub fn open_fix_match_with(
+        &mut self,
+        item: MediaItem,
+        enricher: tv_core::metadata::enricher::Enricher,
+    ) {
+        self.panel = Some(Box::new(crate::view_fixmatch::FixMatchView::with_enricher(
+            &item,
+            Some(enricher),
+        )));
+    }
     pub fn panel_submit(&mut self) {
         self.submit();
     }
 
     pub fn panel_testing(&self) -> bool {
         self.panel.as_ref().is_some_and(|p| p.busy())
+    }
+
+    pub fn panel_busy(&self) -> bool {
+        self.panel_testing()
     }
 
     pub fn details_warning(&self) -> Option<&crate::view_details::Warn> {

@@ -277,6 +277,28 @@ fn a_setting_that_is_not_declared_is_refused_and_defaults_come_back() {
 }
 
 #[test]
+fn the_metadata_cache_survives_an_upgrade_from_every_older_schema_that_has_it() {
+    for schema in 0..=tv_store::LIBRARY_SCHEMA {
+        let dir = tempfile::tempdir().unwrap();
+        let old = LibraryStore::open_at(dir.path(), schema).unwrap();
+        let has_table = old.counts().unwrap().contains_key("metadata_entries");
+        if has_table {
+            old.put_entry("tmdb", "meta", "movie:1", "{}", 3600, 1000).unwrap();
+        }
+        drop(old);
+        let now = LibraryStore::open(dir.path()).unwrap();
+        assert_eq!(now.schema().unwrap(), tv_store::LIBRARY_SCHEMA);
+        if has_table {
+            assert!(now.get_entry("tmdb", "meta", "movie:1").is_some(), "schema {schema}");
+            assert!(now.metadata_bytes() > 0, "schema {schema}");
+        }
+        now.clear_metadata().unwrap();
+        assert_eq!(now.metadata_bytes(), 0);
+        assert!(now.get_entry("tmdb", "meta", "movie:1").is_none());
+    }
+}
+
+#[test]
 fn old_schema_files_upgrade_in_place_and_keep_their_rows() {
     for schema in 0..=tv_store::LIBRARY_SCHEMA {
         let dir = tempfile::tempdir().unwrap();

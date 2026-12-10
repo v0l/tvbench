@@ -202,16 +202,16 @@ fn the_key_to_poster_journey_survives_a_restart() {
     pump(&mut app);
     assert_eq!(value(&app, "Test TMDB"), "Failed");
 
-    to_row(&mut app, "TMDB key");
+    to_row(&mut app, "TMDB read access token");
     app.press(Key::Select);
     app.type_text("testkey1234");
     app.press(Key::Back);
     assert!(app.panel_open());
-    to_row(&mut app, "TMDB key");
+    to_row(&mut app, "TMDB read access token");
     app.press(Key::Select);
     app.type_text("testkey1234");
     app.panel_submit();
-    assert_eq!(value(&app, "TMDB key"), "Saved, ends 1234");
+    assert_eq!(value(&app, "TMDB read access token"), "Saved, ends 1234");
 
     to_row(&mut app, "Test TMDB");
     app.press(Key::Select);
