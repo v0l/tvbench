@@ -13,5 +13,9 @@
 | `tvbench config keys` | lists the setting keys |
 | `tvbench db check` | integrity check, schema versions, file sizes and row counts of both databases |
 | `tvbench db clear-cache` | empties `library.db`, leaves `config.db` alone |
+| `tvbench log path` | prints the log file path |
+| `tvbench log tail [-n N]` | prints the last N lines (50 by default) across the current and rotated files, secrets hidden |
+| `tvbench log export` | prints every log file, oldest first, each under a `==> name <==` header, secrets hidden |
+| `tvbench log level [LEVEL]` | prints or saves the file and console level: `info`, `debug`, `trace` or a full `RUST_LOG` style filter |
 
-`config get` and `config set` read secrets only for a key named `secret.NAME`. Unknown keys are refused. See [storage.md](storage.md) for the files.
+`config get` and `config set` read secrets only for a key named `secret.NAME`. Unknown keys are refused. See [storage.md](storage.md) for the files and [logging.md](logging.md) for the log.

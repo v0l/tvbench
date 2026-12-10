@@ -8,3 +8,4 @@
 - Each screen is a module directory `crates/tv-app/src/view_*/`; keep every view file under 600 lines. Settings rows come from `settings_registry.rs` and are painted by `settings_rows::paint_row`; every stored setting is a `tv_store::settings` key with a restart test in `crates/tv-app/tests/stored_settings.rs`.
 - Run `scripts/ci-local` before you commit: it runs the docs check and `scripts/check-ui-rules.sh`.
 - Opening `library.db` or `config.db` before a migration keeps one `<name>.pre-migration` copy, replaced on the next migration.
+- New code logs through the `log` crate macros (`log::info!` and friends), never `println!` or `eprintln!`; only CLI command output prints. Levels and redaction rules are in `docs/logging.md`.

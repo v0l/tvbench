@@ -21,6 +21,12 @@ pub const DEFAULT_BUDGET_TVDB: u32 = 5_000;
 pub const IN_FLIGHT: usize = 1;
 pub const LOW_CONFIDENCE: &str = "low confidence";
 
+fn warn_store(r: Result<(), String>) {
+    if let Err(e) = r {
+        log::warn!("image not stored: {e}");
+    }
+}
+
 pub fn default_budget(service: &str) -> u32 {
     match service {
         TMDB => DEFAULT_BUDGET_TMDB,
@@ -372,12 +378,21 @@ impl Worker {
             _ => self.run_item(row),
         };
         let done = self.now();
+        match &result {
+            Ok(Finished::Done(_)) => log::debug!("metadata {} {} done", row.kind, row.source),
+            Ok(Finished::Skipped(reason, _)) => log::debug!("metadata {} {} skipped: {reason}", row.kind, row.source),
+            Err(e) => log::warn!("metadata {} {} attempt {} failed: {e}", row.kind, row.source, row.attempts),
+        }
         match result {
             Ok(Finished::Done(detail)) => {
-                let _ = self.library.work_done(row.id, &detail, done);
+                if let Err(e) = self.library.work_done(row.id, &detail, done) {
+                    log::warn!("metadata work row not marked done: {e}");
+                }
             }
             Ok(Finished::Skipped(reason, detail)) => {
-                let _ = self.library.work_skip(row.id, &reason, &detail, done);
+                if let Err(e) = self.library.work_skip(row.id, &reason, &detail, done) {
+                    log::warn!("metadata work row not marked skipped: {e}");
+                }
             }
             Err(e) => self.handle_error(row, e, now),
         }
@@ -388,11 +403,13 @@ impl Worker {
         let text = e.to_string();
         match e {
             MetadataError::Offline | MetadataError::Timeout => {
+                log::info!("metadata offline, retry in {NETWORK_RETRY_SECS} s");
                 self.network_until = now + NETWORK_RETRY_SECS;
                 let _ = self.library.work_park(row.id, now + NETWORK_RETRY_SECS, now);
             }
             MetadataError::BudgetSpent => {
                 let tomorrow = (now / DAY_SECS + 1) * DAY_SECS;
+                log::info!("metadata daily budget spent, parked until tomorrow");
                 self.budget_until = tomorrow;
                 let _ = self.library.work_park(row.id, tomorrow, now);
             }
@@ -400,6 +417,7 @@ impl Worker {
                 let wait = retry_after_secs
                     .map(i64::from)
                     .unwrap_or_else(|| backoff_secs(&row.key, row.attempts));
+                log::warn!("metadata rate limited (429), holding {} for {wait} s", mode.services().join(", "));
                 for s in mode.services() {
                     self.hold.insert((*s).to_string(), now + wait);
                 }
@@ -455,7 +473,7 @@ impl Worker {
             }
             match svc.image(url, img.kind) {
                 Ok(bytes) => {
-                    let _ = self.images.store(url, img.kind, &bytes);
+                    warn_store(self.images.store(url, img.kind, &bytes));
                 }
                 Err(
                     e @ (MetadataError::Offline
@@ -483,7 +501,7 @@ impl Worker {
             return Ok(Finished::Done(url));
         }
         let bytes = self.logo_bytes(&url)?;
-        let _ = self.images.store(&url, ImageKind::Logo, &bytes);
+        warn_store(self.images.store(&url, ImageKind::Logo, &bytes));
         Ok(Finished::Done(url))
     }
 
@@ -518,7 +536,7 @@ impl Worker {
                     }) {
                         match svc.image(url, kind) {
                             Ok(b) => {
-                                let _ = self.images.store(url, kind, &b);
+                                warn_store(self.images.store(url, kind, &b));
                             }
                             Err(e @ (MetadataError::Offline | MetadataError::Timeout)) => {
                                 return Err(e);

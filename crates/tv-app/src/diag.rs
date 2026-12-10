@@ -65,14 +65,14 @@ pub fn install_gpu_handlers(device: &wgpu::Device, dir: Option<PathBuf>) {
     let on_error = dir.clone();
     device.on_uncaptured_error(std::sync::Arc::new(move |e: wgpu::Error| {
         let text = e.to_string();
-        eprintln!("tvbench: gpu error: {text}");
+        log::error!("gpu error: {text}");
         if let Some(d) = &on_error {
             write_gpu_event(d, "uncaptured gpu error", &text);
         }
     }));
     device.set_device_lost_callback(move |reason, message| {
         let text = format!("{reason:?}: {message}");
-        eprintln!("tvbench: gpu device lost: {text}");
+        log::error!("gpu device lost: {text}");
         if let Some(d) = &dir {
             write_gpu_event(d, "gpu device lost", &text);
         }
@@ -80,14 +80,27 @@ pub fn install_gpu_handlers(device: &wgpu::Device, dir: Option<PathBuf>) {
 }
 
 pub fn install_panic_hook(dir: Option<PathBuf>) {
+    thread_local! {
+        static REPORTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let report = panic_report(info, uptime());
-        eprintln!("tvbench: {report}");
+        let outer = !REPORTED.with(|r| r.replace(true));
+        if outer {
+            log::error!("{}", report.trim_end());
+            crate::app_log::flush();
+            if crate::app_log::global().is_none() {
+                eprintln!("tvbench: {report}");
+            }
+        }
         if let Some(dir) = &dir {
             write_panic(dir, &report);
         }
         previous(info);
+        if outer {
+            REPORTED.with(|r| r.set(false));
+        }
     }));
 }
 

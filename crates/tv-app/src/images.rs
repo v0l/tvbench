@@ -206,19 +206,31 @@ impl ImagePipeline {
                     };
                     let key = req.source.cache_key(req.w, req.h);
                     let result = if let Some(d) = cache.get(&key) {
+                        log::trace!("image cache hit {}x{}", req.w, req.h);
                         Ok(d)
                     } else {
                         let sheet = matches!(req.source, ImageSource::Sheet(_));
+                        let started = std::time::Instant::now();
                         fetcher
                             .fetch(&req.source)
                             .and_then(|b| {
-                                if sheet {
+                                let fetched_ms = started.elapsed().as_millis();
+                                let decoded = if sheet {
                                     decode_whole(&b)
                                 } else {
                                     decode_and_fit(&b, req.w, req.h)
-                                }
+                                };
+                                log::debug!(
+                                    "image miss: {} bytes fetched in {fetched_ms} ms, decoded to {}x{} in {} ms",
+                                    b.len(),
+                                    req.w,
+                                    req.h,
+                                    started.elapsed().as_millis() - fetched_ms
+                                );
+                                decoded
                             })
                             .inspect(|d| cache.put(&key, d))
+                            .inspect_err(|e| log::debug!("image load failed: {}", tv_core::redact::redact(e)))
                     };
                     if tx_out.send(Loaded { id: req.id, result }).is_err() {
                         return;

@@ -96,6 +96,7 @@ impl SettingsView {
             }
             Pref::Network => return Outcome::OpenNetwork,
             Pref::Metadata => return Outcome::OpenMetadata,
+            Pref::Logs => return Outcome::OpenLogs,
             Pref::LiveTv => return Outcome::OpenChannels,
             Pref::TunerStatus => return Outcome::OpenTuner,
             Pref::TunerScan => return Outcome::OpenScan,

@@ -3,7 +3,7 @@ use std::path::Path;
 use tv_core::store;
 
 pub fn is_command(args: &[String]) -> bool {
-    matches!(args.first().map(String::as_str), Some("config") | Some("db"))
+    matches!(args.first().map(String::as_str), Some("config") | Some("db") | Some("log"))
 }
 
 pub fn run(args: &[String], dir: &Path, stdin: &mut dyn FnMut() -> String) -> Result<String, String> {
@@ -21,11 +21,33 @@ pub fn run(args: &[String], dir: &Path, stdin: &mut dyn FnMut() -> String) -> Re
             store::clear_cache(dir)?;
             Ok("library.db cleared, config.db untouched\n".into())
         }
+        ["log", "path"] => Ok(format!("{}\n", crate::app_log::log_path(dir).display())),
+        ["log", "tail"] => Ok(log_tail(dir, 50)),
+        ["log", "tail", "-n", n] => Ok(log_tail(dir, n.parse().map_err(|_| USAGE.to_string())?)),
+        ["log", "export"] => Ok(crate::app_log::export(dir)),
+        ["log", "level"] => Ok(format!("{}\n", store::config_store(dir)?.setting(&tv_store::settings::LOG_LEVEL))),
+        ["log", "level", filter] => log_level(dir, filter),
         _ => Err(USAGE.to_string()),
     }
 }
 
-pub const USAGE: &str = "usage: tvbench config path | export [--with-secrets] | import FILE | get KEY | set KEY VALUE | keys\n       tvbench db check | clear-cache";
+pub const USAGE: &str = "usage: tvbench config path | export [--with-secrets] | import FILE | get KEY | set KEY VALUE | keys\n       tvbench db check | clear-cache\n       tvbench log path | tail [-n N] | export | level [info|debug|trace|FILTER]";
+
+fn log_tail(dir: &Path, n: usize) -> String {
+    tv_core::redact::redact(&crate::app_log::tail(&crate::app_log::read_all(dir), n))
+}
+
+fn log_level(dir: &Path, filter: &str) -> Result<String, String> {
+    let filter = filter.trim();
+    if filter.is_empty() || filter.contains(char::is_whitespace) {
+        return Err(USAGE.to_string());
+    }
+    store::config_store(dir)?.set_setting(&tv_store::settings::LOG_LEVEL, &filter.to_string())?;
+    Ok(format!(
+        "log level {filter} saved, the app uses {} from its next start\n",
+        crate::app_log::saved_spec(filter)
+    ))
+}
 
 fn import(dir: &Path, file: &str, stdin: &mut dyn FnMut() -> String) -> Result<String, String> {
     let text = if file == "-" {
@@ -141,5 +163,63 @@ mod tests {
         assert!(go(&["config", "path"], &d).unwrap().contains("tvb-cli-rt"));
         let _ = std::fs::remove_dir_all(d);
         let _ = std::fs::remove_file(f);
+    }
+
+    fn log_fixture(d: &Path) {
+        let logs = crate::app_log::log_dir(d);
+        std::fs::create_dir_all(&logs).unwrap();
+        std::fs::write(
+            crate::app_log::rotated_path(&crate::app_log::log_path(d), 2),
+            "2026-12-12T10:00:00.000Z INFO tv_app [main] oldest\n",
+        )
+        .unwrap();
+        std::fs::write(
+            crate::app_log::rotated_path(&crate::app_log::log_path(d), 1),
+            "2026-12-12T11:00:00.000Z INFO tv_app [main] middle\n2026-12-12T11:00:01.000Z WARN tv_providers::iptv [w] GET http://h/get.php?username=bob&password=CANARY9 refused\n",
+        )
+        .unwrap();
+        let current: String = (0..30)
+            .map(|i| format!("2026-12-12T12:00:{i:02}.000Z INFO tv_app [main] now {i}\n"))
+            .collect();
+        std::fs::write(crate::app_log::log_path(d), current).unwrap();
+    }
+
+    #[test]
+    fn log_tail_gives_the_last_lines_across_rotated_files() {
+        let d = dir("logtail");
+        log_fixture(&d);
+        let out = go(&["log", "tail", "-n", "3"], &d).unwrap();
+        assert_eq!(out.lines().collect::<Vec<_>>().len(), 3);
+        assert!(out.ends_with("now 29\n"), "{out}");
+        let all = go(&["log", "tail", "-n", "100"], &d).unwrap();
+        assert!(all.starts_with("2026-12-12T10:00:00.000Z INFO tv_app [main] oldest"));
+        assert!(!all.contains("CANARY9"));
+        assert!(go(&["log", "tail", "-n", "x"], &d).is_err());
+        assert!(go(&["log", "path"], &d).unwrap().trim_end().ends_with("logs/tvbench.log"));
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn log_export_lists_files_oldest_first_with_secrets_hidden() {
+        let d = dir("logexport");
+        log_fixture(&d);
+        let out = go(&["log", "export"], &d).unwrap();
+        let heads: Vec<&str> = out.lines().filter(|l| l.starts_with("==> ")).collect();
+        assert_eq!(heads, ["==> tvbench.log.2 <==", "==> tvbench.log.1 <==", "==> tvbench.log <=="]);
+        assert!(!out.contains("CANARY9"), "{out}");
+        assert!(out.contains("password=*"));
+        assert!(out.trim_end().ends_with("now 29"));
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn log_level_is_saved_in_config_db() {
+        let d = dir("loglevel");
+        assert_eq!(go(&["log", "level"], &d).unwrap(), "info\n");
+        let said = go(&["log", "level", "debug"], &d).unwrap();
+        assert!(said.contains("tv_app=debug"), "{said}");
+        assert_eq!(go(&["log", "level"], &d).unwrap(), "debug\n");
+        assert_eq!(crate::app_log::saved_level(&d).as_deref(), Some("debug"));
+        let _ = std::fs::remove_dir_all(d);
     }
 }

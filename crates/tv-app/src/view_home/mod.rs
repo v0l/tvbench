@@ -51,6 +51,7 @@ pub enum Outcome {
     AudioChanged,
     OpenNetwork,
     OpenMetadata,
+    OpenLogs,
     OpenFixMatch(Box<MediaItem>),
     OpenChannels,
     PlayLive(MediaId),

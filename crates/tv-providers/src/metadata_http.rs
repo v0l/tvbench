@@ -126,8 +126,13 @@ impl Http {
             req = req.header("Authorization", &format!("Bearer {t}"));
         }
         req = req.header("Accept", "application/json");
-        let resp = req.call().map_err(|e| map_transport(e, &self.secret()))?;
+        let sent = Instant::now();
+        let resp = req
+            .call()
+            .inspect_err(|e| log::warn!("metadata GET {} failed: {}", tv_core::redact::host_only(url), scrub(&tv_core::redact::redact(&e.to_string()), &self.secret())))
+            .map_err(|e| map_transport(e, &self.secret()))?;
         let status = resp.status().as_u16();
+        log::debug!("metadata GET {} {status} in {} ms", tv_core::redact::host_only(url), sent.elapsed().as_millis());
         let retry = resp
             .headers()
             .get("retry-after")
@@ -142,8 +147,10 @@ impl Http {
 
     pub fn get_bytes(&self, url: &str) -> MetadataResult<Vec<u8>> {
         self.pace()?;
+        let sent = Instant::now();
         let resp = self.agent.get(url).call().map_err(|e| map_transport(e, &self.secret()))?;
         let status = resp.status().as_u16();
+        log::debug!("image GET {} {status} in {} ms", tv_core::redact::host_only(url), sent.elapsed().as_millis());
         let retry = resp
             .headers()
             .get("retry-after")

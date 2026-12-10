@@ -11,7 +11,7 @@ GPUENV="VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json __EGL_VENDOR_LIBRA
 $E WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 sway -c $rt/config >$rt/sway.log 2>&1 &
 sp=$!; sleep 2
 mkdir -p $rt/cfg
-$E WAYLAND_DISPLAY=wayland-1 $GPUENV TVBENCH_CONFIG_DIR=$rt/cfg TVBENCH_CACHE=$rt/cache TVBENCH_QUALITY=${Q:-high} TVBENCH_SETUP_NETWORK=fake-wifi TVBENCH_DISCOVERY_TARGET=$TVBENCH_DISCOVERY_TARGET TVBENCH_TRACE=1 "$app" >$rt/app.log 2>&1 &
+$E WAYLAND_DISPLAY=wayland-1 $GPUENV TVBENCH_CONFIG_DIR=$rt/cfg TVBENCH_CACHE=$rt/cache TVBENCH_QUALITY=${Q:-high} TVBENCH_SETUP_NETWORK=fake-wifi TVBENCH_DISCOVERY_TARGET=$TVBENCH_DISCOVERY_TARGET TVBENCH_TRACE=debug "$app" >$rt/app.log 2>&1 &
 ap=$!; sleep 8
 n=0
 shot() { n=$((n+1)); $E WAYLAND_DISPLAY=wayland-1 grim "$out/$(printf %02d $n)_$1.png"; }

@@ -196,8 +196,10 @@ impl AudioControl {
     }
 
     pub fn save(&self) {
-        if let Some(dir) = &self.dir {
-            let _ = self.settings.save(dir);
+        if let Some(dir) = &self.dir
+            && let Err(e) = self.settings.save(dir)
+        {
+            log::warn!("audio settings not saved: {e}");
         }
     }
 

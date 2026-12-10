@@ -36,6 +36,7 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("safe_area", "0"),
     ("screensaver", "2"),
     ("hdr_output", "true"),
+    ("log_level", "\"info\""),
 ];
 
 pub fn default_json(name: &str) -> Option<&'static str> {
@@ -66,6 +67,7 @@ pub const QUALITY: Key<String> = Key::new("quality");
 pub const SAFE_AREA: Key<u32> = Key::new("safe_area");
 pub const SCREENSAVER: Key<usize> = Key::new("screensaver");
 pub const HDR_OUTPUT: Key<bool> = Key::new("hdr_output");
+pub const LOG_LEVEL: Key<String> = Key::new("log_level");
 
 pub const DECLARED: &[&str] = &[
     "render_scale",
@@ -86,6 +88,7 @@ pub const DECLARED: &[&str] = &[
     "safe_area",
     "screensaver",
     "hdr_output",
+    "log_level",
 ];
 
 #[cfg(test)]
@@ -121,6 +124,7 @@ mod tests {
             SAFE_AREA.name,
             SCREENSAVER.name,
             HDR_OUTPUT.name,
+            LOG_LEVEL.name,
         ];
         assert_eq!(consts.as_slice(), DECLARED);
     }

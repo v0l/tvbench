@@ -75,6 +75,11 @@ impl SettingsView {
                 };
                 (s("Benchmark"), v, h)
             }
+            Pref::Logs => (
+                s("Logs"),
+                s("Open"),
+                s("Where the log file is, how much it records, and its last lines"),
+            ),
             Pref::ClearCache => (
                 s("Clear cache"),
                 s("Select to clear"),

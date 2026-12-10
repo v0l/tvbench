@@ -215,7 +215,15 @@ impl NetworkMonitor {
         self.last_read = Some(now);
         let read = self.probe.read();
         match self.state.replace(read.clone()) {
-            Some(was) if was != read => Some(Change { was, now: read }),
+            Some(was) if was != read => {
+                log::info!("network {:?} became {:?}", was.status(), read.status());
+                log::debug!("network detail {read:?}");
+                Some(Change { was, now: read })
+            }
+            None => {
+                log::info!("network {:?}", read.status());
+                None
+            }
             _ => None,
         }
     }
