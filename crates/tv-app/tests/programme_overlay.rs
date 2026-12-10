@@ -288,6 +288,13 @@ fn look(r: &mut Rig, w: f32, h: f32, name: &str) -> Vec<String> {
     for v in tv_app::scenes::violations(&boxes, w, h, 0.0) {
         failures.push(format!("{name} {w}x{h}: {v}"));
     }
+    let panel_state = name.contains("panel");
+    if panel_state && !boxes.iter().any(|b| b.0 == "Back") {
+        failures.push(format!("{name} {w}x{h}: the panel has no Back button"));
+    }
+    if !panel_state && boxes.iter().any(|b| b.0 == "Back") {
+        failures.push(format!("{name} {w}x{h}: Back drawn without the panel"));
+    }
     if let Ok(dir) = std::env::var("TVBENCH_SHOTS") {
         r.st.r.render(&p).unwrap();
         let (fw, fh, rgba) = r.st.r.read_rgba().unwrap();
@@ -295,6 +302,39 @@ fn look(r: &mut Rig, w: f32, h: f32, name: &str) -> Vec<String> {
         glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
     }
     failures
+}
+
+#[test]
+fn the_radio_screen_shows_the_programme_lines_without_any_key_at_every_shape() {
+    let mut failures = Vec::new();
+    for (w, h) in SHAPES {
+        let mut r = rig(&format!("radio{w}"), true, false);
+        r.tune(0);
+        r.until("the guide", ready);
+        r.app.playback.session.as_mut().unwrap().audio_only = true;
+        r.app.step(1.0 / 60.0);
+        assert!(!r.app.controls.overlay.visible());
+        let t = r.texts(w, h);
+        assert!(has(&t, "Now  Evening News"), "{w}x{h}: {t:?}");
+        assert!(has(&t, "08:00 to 09:00, 45 min left"), "{w}x{h}: {t:?}");
+        assert!(has(&t, "Next 09:00  Weather"), "{w}x{h}: {t:?}");
+        failures.extend(look(&mut r, w, h, "radio"));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn the_overlap_check_catches_a_card_line_over_the_back_button() {
+    let boxes = vec![
+        ("Next 09:00  Weather".to_string(), 100.0, 500.0, 300.0, 30.0),
+        ("Back".to_string(), 200.0, 510.0, 100.0, 30.0),
+    ];
+    assert!(!tv_app::scenes::violations(&boxes, 1920.0, 1080.0, 0.0).is_empty());
+    let apart = vec![
+        ("Next 09:00  Weather".to_string(), 100.0, 500.0, 300.0, 30.0),
+        ("Back".to_string(), 900.0, 510.0, 100.0, 30.0),
+    ];
+    assert!(tv_app::scenes::violations(&apart, 1920.0, 1080.0, 0.0).is_empty());
 }
 
 #[test]
@@ -483,4 +523,59 @@ fn a_live_channel_keeps_the_loop_awake_and_the_overlay_adds_no_wake_source() {
         (hidden.pending_job, hidden.toast, hidden.screensaver, hidden.overlay_flow),
         (shown.pending_job, shown.toast, shown.screensaver, shown.overlay_flow)
     );
+}
+
+fn wakes_in(r: &mut Rig, secs: u64) -> usize {
+    use std::time::Instant;
+    use tv_app::wake::{Wake, next_wake};
+    let frame = Duration::from_micros(16_667);
+    let t0 = Instant::now();
+    let (mut now, mut last, mut wakes) = (t0, t0, 0);
+    while now < t0 + Duration::from_secs(secs) {
+        let sources = r.app.wake_sources(0, false);
+        match next_wake(&sources, last, now, frame) {
+            Wake::Sleep(until) => now = until,
+            Wake::Redraw => {
+                last = now;
+                wakes += 1;
+                r.app.step(1.0 / 60.0);
+                now += Duration::from_micros(1);
+            }
+        }
+    }
+    wakes
+}
+
+#[test]
+fn the_programme_card_adds_no_wakes_and_the_progress_still_moves_each_second() {
+    let mut r = rig("wakes", true, false);
+    r.tune(0);
+    r.until("the guide for the playing channel", ready);
+    r.app.settle(6.0);
+    assert!(!r.app.controls.overlay.visible());
+    let hidden = wakes_in(&mut r, 4);
+    r.show_controls();
+    let shown = wakes_in(&mut r, 4);
+    assert!(r.app.controls.overlay.visible());
+    assert_eq!(hidden, shown, "the card must not add a wake source");
+    assert!(shown <= 4 * 61, "{shown}");
+    let before = r.app.programme_info().unwrap().elapsed;
+    r.clock.fetch_add(1, Ordering::SeqCst);
+    r.app.step(1.0 / 60.0);
+    let after = r.app.programme_info().unwrap().elapsed;
+    assert_eq!(after, before + 1, "the progress follows the clock each second");
+}
+
+#[test]
+fn the_programme_end_is_known_so_a_wake_can_land_on_it() {
+    let mut r = rig("endwake", true, false);
+    r.tune(0);
+    r.until("the guide for the playing channel", ready);
+    let i = r.app.programme_info().unwrap();
+    assert_eq!(i.remaining, 2700);
+    assert_eq!(i.now.as_ref().unwrap().end_secs, T0 + 3600);
+    r.at(3599);
+    assert_eq!(r.app.programme_info().unwrap().remaining, 1);
+    r.at(3600);
+    assert_eq!(r.app.programme_info().unwrap().now.as_ref().unwrap().title, "Weather");
 }
