@@ -330,6 +330,32 @@ fn real_minisatip_scan_cancel_and_resume() {
 
 #[test]
 #[ignore]
+fn real_minisatip_scan_into_a_copied_library() {
+    let Some(address) = address() else { return };
+    let dir = std::path::PathBuf::from(env_or("TVBENCH_SCAN_DIR", "/tmp/tvbench-copied-library"));
+    book::set_dir(Some(dir));
+    let satip = SatIp::from_address(&address).unwrap();
+    let limit: usize = env_or("TVBENCH_SCAN_LIMIT", "1").parse().unwrap();
+    let from: u32 = env_or("TVBENCH_FROM_MHZ", "0").parse().unwrap();
+    let table: Vec<Tune> = transponders("astra-28.2e")
+        .unwrap()
+        .into_iter()
+        .filter(|t| t.freq_khz >= from * 1000)
+        .take(limit)
+        .collect();
+    for t in &table {
+        println!("request {}", satip.stream_url(t, &[0, 16, 17]));
+    }
+    let r = run_scan_with("sat", &satip, "astra-28.2e", table, &Collect::default(), true);
+    println!("result {r:?}");
+    if let Err(e) = &r {
+        println!("shown {}", e.plain());
+        println!("detail {:?}", e.technical());
+    }
+}
+
+#[test]
+#[ignore]
 fn real_minisatip_signal_frontends_and_guide() {
     let Some(address) = address() else { return };
     let satip = SatIp::from_address(&address).unwrap();
