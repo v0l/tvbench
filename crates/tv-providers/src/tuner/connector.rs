@@ -275,6 +275,7 @@ pub fn run_scan_clocked(
     };
     ctl.running.store(false, Ordering::SeqCst);
     if let Err(e) = &outcome {
+        eprintln!("scan failed: {e}");
         *ctl.error.lock().unwrap() = Some(e.to_string());
     }
     outcome?;
