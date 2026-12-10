@@ -1,0 +1,14 @@
+experimental = ["setup-scripts"]
+
+[scripts.setup.test-env]
+command = { command-line = "scripts/test-env.sh", relative-to = "workspace-root" }
+
+[[profile.default.scripts]]
+filter = "all()"
+setup = "test-env"
+
+[profile.default]
+fail-fast = false
+
+[profile.default.junit]
+path = "junit.xml"
