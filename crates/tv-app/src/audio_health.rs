@@ -7,6 +7,7 @@ pub struct AudioHealth {
     pub drift_ms: Option<i32>,
     pub stream_errors_per_min: Option<u32>,
     pub max_audio_gap_ms: Option<u32>,
+    pub source_silence_ms: Option<u32>,
     pub source_burst_kb_s: Option<u32>,
     pub source_mean_kb_s: Option<u32>,
     pub runq_ms_per_s: Option<u32>,
@@ -14,12 +15,8 @@ pub struct AudioHealth {
     pub source_fps: Option<f32>,
 }
 
-pub const DRIFT_LIMIT_MS: i32 = 80;
-pub const STARVED_RUNQ_MS_PER_S: u32 = 100;
-pub const GAP_LIMIT_MS: u32 = 200;
-pub const BURST_FACTOR: u32 = 3;
-pub const PACED_SHORT: f32 = 0.9;
-pub const LOW_BUFFER_MS: u32 = 40;
+pub const AUDIO_LEADS_MAX_MS: i32 = 45;
+pub const AUDIO_LAGS_MAX_MS: i32 = 125;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verdict {
@@ -48,20 +45,21 @@ impl Verdict {
 
 impl AudioHealth {
     pub fn verdict(&self) -> Verdict {
+        let buffer = self.buffer_ms;
+        let beyond_buffer = |ms: Option<u32>| match (ms, buffer) {
+            (Some(ms), Some(b)) => ms > b,
+            _ => false,
+        };
         if self.stream_errors_per_min.is_some_and(|n| n > 0)
-            || self.max_audio_gap_ms.is_some_and(|g| g > GAP_LIMIT_MS)
+            || beyond_buffer(self.max_audio_gap_ms)
         {
             return Verdict::StreamErrors;
         }
-        if let (Some(burst), Some(mean)) = (self.source_burst_kb_s, self.source_mean_kb_s)
-            && mean > 0
-            && burst > mean.saturating_mul(BURST_FACTOR)
-            && self.buffer_ms.is_some_and(|b| b < LOW_BUFFER_MS)
-        {
+        if beyond_buffer(self.source_silence_ms) {
             return Verdict::BurstySource;
         }
         let underran = self.underruns.is_some_and(|n| n > 0) || self.late_buffers > 0;
-        if underran && self.runq_ms_per_s.is_some_and(|r| r >= STARVED_RUNQ_MS_PER_S) {
+        if underran && beyond_buffer(self.runq_ms_per_s) {
             return Verdict::Starved;
         }
         if underran {
@@ -70,7 +68,10 @@ impl AudioHealth {
             }
             return Verdict::SinkUnderrun;
         }
-        if self.drift_ms.is_some_and(|d| d.abs() > DRIFT_LIMIT_MS) {
+        if self
+            .drift_ms
+            .is_some_and(|d| !(-AUDIO_LEADS_MAX_MS..=AUDIO_LAGS_MAX_MS).contains(&d))
+        {
             return Verdict::Drift;
         }
         if self.paced_slow() {
@@ -81,7 +82,7 @@ impl AudioHealth {
 
     pub fn paced_slow(&self) -> bool {
         match (self.video_fps, self.source_fps) {
-            (Some(v), Some(s)) => s > 1.0 && v > 1.0 && v < s * PACED_SHORT,
+            (Some(v), Some(s)) => s > 1.0 && v > 1.0 && v < s - 1.0,
             _ => false,
         }
     }
@@ -146,13 +147,13 @@ pub struct TsScan {
     last_cc: std::collections::HashMap<u16, u8>,
     errors: Vec<f64>,
     last_audio_at: Option<f64>,
-    max_gap_ms: f64,
+    gaps: Vec<(f64, f64)>,
     pub audio_pid: Option<u16>,
 }
 
 impl TsScan {
     pub fn feed(&mut self, now_s: f64, data: &[u8]) {
-        for pkt in data.chunks_exact(188) {
+        for pkt in data.as_chunks::<188>().0 {
             if pkt[0] != 0x47 {
                 continue;
             }
@@ -176,7 +177,7 @@ impl TsScan {
             }
             if Some(pid) == self.audio_pid && pkt[1] & 0x40 != 0 {
                 if let Some(last) = self.last_audio_at {
-                    self.max_gap_ms = self.max_gap_ms.max((now_s - last) * 1000.0);
+                    self.gaps.push((now_s, (now_s - last) * 1000.0));
                 }
                 self.last_audio_at = Some(now_s);
             }
@@ -188,10 +189,9 @@ impl TsScan {
         self.errors.len() as u32
     }
 
-    pub fn take_max_gap_ms(&mut self) -> u32 {
-        let g = self.max_gap_ms.round() as u32;
-        self.max_gap_ms = 0.0;
-        g
+    pub fn max_gap_ms(&mut self, now_s: f64, window_s: f64) -> u32 {
+        self.gaps.retain(|(t, _)| now_s - t <= window_s);
+        self.gaps.iter().map(|(_, g)| *g).fold(0.0, f64::max).round() as u32
     }
 }
 
@@ -267,8 +267,8 @@ mod tests {
         s.feed(0.00, &ts_packet(0x101, 0, true));
         s.feed(0.03, &ts_packet(0x101, 1, true));
         s.feed(0.40, &ts_packet(0x101, 2, true));
-        assert_eq!(s.take_max_gap_ms(), 370);
-        assert_eq!(s.take_max_gap_ms(), 0);
+        assert_eq!(s.max_gap_ms(0.5, 10.0), 370);
+        assert_eq!(s.max_gap_ms(20.0, 10.0), 0);
     }
 
     #[test]
@@ -349,11 +349,16 @@ mod tests {
     #[test]
     fn bursts_with_a_thin_buffer_blame_the_source() {
         let h = AudioHealth {
-            source_burst_kb_s: Some(9000),
-            buffer_ms: Some(10),
+            source_silence_ms: Some(400),
+            buffer_ms: Some(180),
             ..healthy()
         };
         assert_eq!(h.verdict(), Verdict::BurstySource);
+        let covered = AudioHealth {
+            source_silence_ms: Some(120),
+            ..healthy()
+        };
+        assert_eq!(covered.verdict(), Verdict::Healthy);
     }
 
     #[test]

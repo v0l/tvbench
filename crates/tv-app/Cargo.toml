@@ -65,6 +65,10 @@ name = "deint_proof"
 required-features = ["desktop"]
 
 [[example]]
+name = "audio_health_run"
+required-features = ["desktop"]
+
+[[example]]
 name = "scan_probe_cli"
 required-features = ["desktop"]
 

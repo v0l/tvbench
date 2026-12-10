@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use gstreamer as gst;
 use gstreamer::prelude::*;
@@ -106,10 +106,18 @@ pub fn counts() -> Counts {
     }
 }
 
-pub fn health(drift_us: Option<i64>, video_fps: Option<f32>, source_fps: Option<f32>) -> AudioHealth {
+pub fn health(
+    drift_us: Option<i64>,
+    video_fps: Option<f32>,
+    source_fps: Option<f32>,
+    tap: Option<&crate::stream_tap::TapReading>,
+) -> AudioHealth {
     let c = counts();
-    AudioHealth {
-        underruns: None,
+    let real_sink = crate::audio_sink::live_factory().is_some_and(|f| f != "fakesink");
+    let mut h = AudioHealth {
+        underruns: real_sink
+            .then(|| crate::pw_xruns::cached("tvbench", Duration::from_secs(2)))
+            .flatten(),
         late_buffers: c.late,
         discont_buffers: c.discont,
         buffer_ms: crate::audio_sink::live_buffer_ms(),
@@ -118,7 +126,25 @@ pub fn health(drift_us: Option<i64>, video_fps: Option<f32>, source_fps: Option<
         video_fps,
         source_fps,
         ..Default::default()
+    };
+    if let Some(t) = tap {
+        h.stream_errors_per_min = Some(t.errors_per_min);
+        h.max_audio_gap_ms = Some(t.audio_gap_ms);
+        h.source_silence_ms = Some(t.silence_ms);
+        h.source_burst_kb_s = t.peak_kb_s;
+        h.source_mean_kb_s = t.mean_kb_s;
     }
+    h
+}
+
+static TRACER: Mutex<Option<Tracer>> = Mutex::new(None);
+
+pub fn trace(h: &AudioHealth) {
+    TRACER
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(Tracer::new)
+        .tick(h);
 }
 
 pub struct Tracer {
@@ -180,6 +206,42 @@ mod tests {
         let c = run("", 20);
         assert_eq!(c.buffers, 20);
         assert_eq!(c.late, 0);
+    }
+
+    #[test]
+    fn a_starved_audio_thread_shows_cpu_wait_that_an_idle_one_does_not() {
+        fn wait_ms_of_a_sleeper() -> f64 {
+            let t = std::thread::spawn(|| {
+                let a = crate::thread_clock::mark();
+                let end = Instant::now() + Duration::from_millis(400);
+                while Instant::now() < end {
+                    let spin = Instant::now();
+                    while spin.elapsed() < Duration::from_millis(2) {}
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                crate::thread_clock::Span::between(&a, &crate::thread_clock::mark()).runq_ms
+            });
+            t.join().unwrap()
+        }
+        let quiet = wait_ms_of_a_sleeper();
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let n = std::thread::available_parallelism().map_or(4, |n| n.get()) * 3;
+        let hogs: Vec<_> = (0..n)
+            .map(|_| {
+                let s = stop.clone();
+                std::thread::spawn(move || {
+                    while !s.load(Ordering::Relaxed) {
+                        std::hint::spin_loop();
+                    }
+                })
+            })
+            .collect();
+        let starved = wait_ms_of_a_sleeper();
+        stop.store(true, Ordering::Relaxed);
+        for h in hogs {
+            h.join().unwrap();
+        }
+        assert!(starved > quiet + 20.0, "quiet {quiet} starved {starved}");
     }
 
     #[test]

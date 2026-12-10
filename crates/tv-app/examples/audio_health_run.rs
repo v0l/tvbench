@@ -1,0 +1,49 @@
+use std::time::{Duration, Instant};
+
+use glass_bench_render::{Gpu, SCENE_FORMAT};
+use tv_app::lumina_player::LuminaPlayer;
+use tv_app::player::{Player, PlayerEvent};
+
+fn main() {
+    let url = std::env::args().nth(1).expect("url");
+    let secs: u64 = std::env::args()
+        .nth(2)
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(300);
+    let sink = std::env::args().nth(3);
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+        backends: wgpu::Backends::VULKAN,
+        ..wgpu::InstanceDescriptor::new_without_display_handle()
+    });
+    let gpu = Gpu::with_instance(instance, None).expect("gpu");
+    assert!(
+        gpu.adapter_name().to_lowercase().contains("llvmpipe"),
+        "software renderer only"
+    );
+    let mut player = LuminaPlayer::new(std::sync::Arc::new(gpu), SCENE_FORMAT);
+    player.prefer_software(true);
+    match sink {
+        Some(name) => player.set_audio_target(&tv_core::audio::settings::SinkTarget::Named(name), 2),
+        None => tv_app::audio_sink::use_fake(),
+    }
+    player.start(&url, 0).expect("start");
+    let t = Instant::now();
+    let mut positions = 0u64;
+    while t.elapsed() < Duration::from_secs(secs) {
+        for e in player.poll() {
+            match e {
+                PlayerEvent::Failed(m) => {
+                    eprintln!("failed: {m}");
+                    player.stop();
+                    return;
+                }
+                PlayerEvent::Position(_) => positions += 1,
+                _ => {}
+            }
+        }
+        let _ = player.reading();
+        std::thread::sleep(Duration::from_millis(40));
+    }
+    player.stop();
+    eprintln!("positions {positions}");
+}
