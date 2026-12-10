@@ -199,7 +199,7 @@ fn clear_cache_empties_the_library_and_never_touches_the_config() {
     let library = LibraryStore::open(dir.path()).unwrap();
     library.save_book("sat", &book(1)).unwrap();
     library.put_entry("tmdb", "details", "603", "{}", 3600, 100).unwrap();
-    library.push_job("fetch", "603", "{}", 100).unwrap();
+    library.work_push("folder", "603", "movie", 50, "", 100).unwrap();
     library.poster_touch("p1", 10, 100).unwrap();
     library.clear().unwrap();
     assert!(library.counts().unwrap().values().all(|n| *n == 0));
@@ -247,18 +247,38 @@ fn the_metadata_store_expires_and_leases_jobs() {
     assert_eq!(lib.expire_entries(1099).unwrap(), 0);
     assert_eq!(lib.expire_entries(1100).unwrap(), 1);
     assert!(lib.get_entry("tmdb", "details", "1").is_none());
-    assert!(lib.push_job("fetch", "a", "{}", 10).unwrap());
-    assert!(!lib.push_job("fetch", "a", "{}", 10).unwrap());
-    lib.push_job("fetch", "b", "{}", 11).unwrap();
-    let first = lib.pop_job(20, 60).unwrap().unwrap();
+    assert!(lib.work_push("s", "a", "movie", 10, "", 10).unwrap());
+    assert!(!lib.work_push("s", "a", "movie", 10, "", 10).unwrap());
+    lib.work_push("s", "b", "movie", 10, "", 11).unwrap();
+    let sources = vec!["s".to_string()];
+    let first = lib.work_lease(&sources, 20, 60).unwrap().unwrap();
     assert_eq!(first.key, "a");
-    let second = lib.pop_job(21, 60).unwrap().unwrap();
+    let second = lib.work_lease(&sources, 21, 60).unwrap().unwrap();
     assert_eq!(second.key, "b");
-    assert!(lib.pop_job(22, 60).unwrap().is_none());
-    let again = lib.pop_job(81, 60).unwrap().unwrap();
-    assert_eq!((again.key.as_str(), again.attempts), ("a", 1));
-    lib.finish_job(again.id).unwrap();
+    assert!(lib.work_lease(&sources, 22, 60).unwrap().is_none());
+    let again = lib.work_lease(&sources, 81, 60).unwrap().unwrap();
+    assert_eq!((again.key.as_str(), again.attempts), ("a", 2));
+    lib.work_done(again.id, "", 82).unwrap();
     assert_eq!(lib.queue_len(), 1);
+}
+
+#[test]
+fn work_rows_survive_reopen_and_clear_cache_requeues_them_and_keeps_config() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = ConfigStore::open(dir.path()).unwrap();
+    config.set_override("metadata", "s:1", "tmdb:movie:5").unwrap();
+    let lib = LibraryStore::open(dir.path()).unwrap();
+    lib.work_push("s", "a", "movie", 50, "", 10).unwrap();
+    let row = lib.work_lease(&["s".to_string()], 20, 60).unwrap().unwrap();
+    lib.work_done(row.id, "tmdb:movie:5", 21).unwrap();
+    drop(lib);
+    let lib = LibraryStore::open(dir.path()).unwrap();
+    assert_eq!(lib.work_counts().done, 1);
+    lib.put_entry("tmdb", "meta", "movie:5", "{}", 100, 10).unwrap();
+    lib.clear_metadata().unwrap();
+    assert!(lib.get_entry("tmdb", "meta", "movie:5").is_none());
+    assert_eq!(lib.work_counts().pending, 1);
+    assert_eq!(config.override_of("metadata", "s:1").as_deref(), Some("tmdb:movie:5"));
 }
 
 #[test]

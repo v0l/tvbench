@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex};
 
 use rusqlite::{OptionalExtension, params};
 
@@ -60,18 +62,10 @@ impl Entry {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Job {
-    pub id: i64,
-    pub kind: String,
-    pub key: String,
-    pub payload: String,
-    pub attempts: i64,
-}
-
 #[derive(Clone)]
 pub struct LibraryStore {
-    db: Db,
+    pub(crate) db: Db,
+    pub(crate) listeners: Arc<Mutex<Vec<Sender<String>>>>,
 }
 
 impl LibraryStore {
@@ -83,6 +77,7 @@ impl LibraryStore {
         std::fs::create_dir_all(dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
         Ok(LibraryStore {
             db: Db::open(&dir.join(FILE), false, migrations::LIBRARY, schema)?,
+            listeners: Arc::new(Mutex::new(Vec::new())),
         })
     }
 
@@ -116,7 +111,8 @@ impl LibraryStore {
                 "events",
                 "guide_state",
                 "metadata_entries",
-                "queue",
+                "work",
+                "budget",
                 "posters",
             ] {
                 t.execute(&format!("DELETE FROM {table}"), [])?;
@@ -126,8 +122,14 @@ impl LibraryStore {
     }
 
     pub fn clear_metadata(&self) -> Result<()> {
-        self.db
-            .write(|t| t.execute("DELETE FROM metadata_entries", []).map(|_| ()))
+        self.db.write(|t| {
+            t.execute("DELETE FROM metadata_entries", [])?;
+            t.execute(
+                "UPDATE work SET state = 'pending', attempts = 0, next_try_at = 0, lease_until = 0, last_error = '', detail = '' WHERE state IN ('done', 'skipped', 'failed')",
+                [],
+            )
+            .map(|_| ())
+        })
     }
 
     pub fn metadata_bytes(&self) -> u64 {
@@ -379,56 +381,6 @@ impl LibraryStore {
         })
     }
 
-    pub fn push_job(&self, kind: &str, key: &str, payload: &str, now: i64) -> Result<bool> {
-        self.db.write(|t| {
-            t.execute(
-                "INSERT OR IGNORE INTO queue (kind, key, payload, created_at) VALUES (?1, ?2, ?3, ?4)",
-                params![kind, key, payload, now],
-            )
-            .map(|n| n > 0)
-        })
-    }
-
-    pub fn pop_job(&self, now: i64, lease_secs: i64) -> Result<Option<Job>> {
-        self.db.write(|t| {
-            let job = t
-                .query_row(
-                    "SELECT id, kind, key, payload, attempts FROM queue
-                     WHERE lease_until <= ?1 ORDER BY id LIMIT 1",
-                    [now],
-                    |r| {
-                        Ok(Job {
-                            id: r.get(0)?,
-                            kind: r.get(1)?,
-                            key: r.get(2)?,
-                            payload: r.get(3)?,
-                            attempts: r.get(4)?,
-                        })
-                    },
-                )
-                .optional()?;
-            if let Some(j) = &job {
-                t.execute(
-                    "UPDATE queue SET lease_until = ?1, attempts = attempts + 1 WHERE id = ?2",
-                    params![now + lease_secs, j.id],
-                )?;
-            }
-            Ok(job)
-        })
-    }
-
-    pub fn finish_job(&self, id: i64) -> Result<()> {
-        self.db
-            .write(|t| t.execute("DELETE FROM queue WHERE id = ?1", [id]).map(|_| ()))
-    }
-
-    pub fn queue_len(&self) -> usize {
-        self.db
-            .read(|c| c.query_row("SELECT COUNT(*) FROM queue", [], |r| r.get::<_, i64>(0)))
-            .map(|n| n as usize)
-            .unwrap_or(0)
-    }
-
     pub fn poster_touch(&self, key: &str, size: u64, now: i64) -> Result<()> {
         self.db.write(|t| {
             t.execute(
@@ -469,7 +421,8 @@ impl LibraryStore {
                 "services",
                 "events",
                 "metadata_entries",
-                "queue",
+                "work",
+                "budget",
                 "posters",
             ] {
                 let n = c.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))?;
