@@ -17,6 +17,8 @@ pub mod stream_tap;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod audio_out;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
+pub mod audio_pipe;
+#[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod audio_sink;
 pub mod bench;
 pub mod cec_link;
