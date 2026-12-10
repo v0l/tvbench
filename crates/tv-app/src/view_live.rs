@@ -53,6 +53,8 @@ pub struct LiveView {
     pub status: String,
     pub chips_focus: bool,
     pub chip: usize,
+    pub chip_draws: Vec<(usize, Rect, bool)>,
+    pub chip_band: Rect,
     pub force_list: bool,
     pub programmes_row: Option<usize>,
     pub prog_sel: usize,
@@ -130,6 +132,8 @@ impl LiveView {
             status: String::new(),
             chips_focus: false,
             chip: 0,
+            chip_draws: Vec::new(),
+            chip_band: Rect::new(0.0, 0.0, 0.0, 0.0),
             force_list: false,
             programmes_row: None,
             prog_sel: 0,
@@ -940,16 +944,20 @@ impl LiveView {
             x += w + 10.0;
         }
         let show_focus = self.chips_focus && self.focus_visible;
-        let focus_right = rects.get(self.chip).map(|r| r.right()).unwrap_or(0.0);
-        let shift = if self.chips_focus {
-            (focus_right - (g.x + g.w)).max(0.0)
-        } else {
-            0.0
-        };
         let band = Rect::new(g.x - 2.0, g.chips_y - 4.0, g.w + 4.0, h + 8.0);
+        let right_edge = g.x + g.w;
+        let focus = rects.get(self.chip).copied().unwrap_or(Rect::new(g.x, g.chips_y, 0.0, h));
+        let shift = (focus.right() - right_edge).max(0.0);
+        self.chip_draws.clear();
+        self.chip_band = band;
         p.push_clip(band);
         for (i, r) in rects.iter().enumerate() {
             let r = r.translate(-shift, 0.0);
+            let whole = r.x >= g.x - 0.5 && r.right() <= right_edge + 0.5;
+            self.chip_draws.push((i, r, whole));
+            if !whole {
+                continue;
+            }
             self.hits.item(r, Some(band), 0, i);
             let on = self.model.groups_present().get(i) == Some(&self.model.group());
             let focused = show_focus && self.chip == i;
