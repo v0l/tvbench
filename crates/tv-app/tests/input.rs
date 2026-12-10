@@ -340,6 +340,45 @@ fn clipboard_copy_cut_and_paste_work_in_the_search_box() {
 }
 
 #[test]
+fn a_touch_tap_inside_the_search_text_puts_the_caret_there() {
+    let (w, h) = (1920.0, 1080.0);
+    let mut a = app();
+    let mut st = painted(&mut a, w, h);
+    open_search(&mut a, &mut st, w, h);
+    a.input(Event::Text("matrix".into()));
+    frame(&mut a, &mut st, w, h);
+    assert_eq!(a.field_caret(), Some(6));
+    let at = a.field_char_point(2).unwrap();
+    a.input(Event::Touch {
+        id: 1,
+        phase: TouchPhase::Started,
+        at,
+    });
+    a.input(Event::Touch {
+        id: 1,
+        phase: TouchPhase::Ended,
+        at,
+    });
+    assert_eq!(a.field_caret(), Some(2));
+}
+
+#[test]
+fn a_touch_tap_inside_the_search_text_puts_the_caret_there_again_after_typing() {
+    let (w, h) = (1920.0, 1080.0);
+    let mut a = app();
+    let mut st = painted(&mut a, w, h);
+    open_search(&mut a, &mut st, w, h);
+    a.input(Event::Text("matrix".into()));
+    frame(&mut a, &mut st, w, h);
+    let at = a.field_char_point(4).unwrap();
+    for phase in [TouchPhase::Started, TouchPhase::Ended] {
+        a.input(Event::Touch { id: 1, phase, at });
+    }
+    a.input(Event::Text("X".into()));
+    assert_eq!(a.field_text().as_deref(), Some("matrXix"));
+}
+
+#[test]
 fn a_tap_selects_and_a_drag_scrolls_on_touch() {
     let (w, h) = (1366.0, 768.0);
     let mut a = app();

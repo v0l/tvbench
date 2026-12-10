@@ -252,6 +252,27 @@ impl App {
         self.field_ref().map(|f| f.text().to_string())
     }
 
+    pub fn field_caret(&self) -> Option<usize> {
+        self.field_ref().map(|f| f.caret())
+    }
+
+    pub fn field_char_point(&self, chars: usize) -> Option<Point> {
+        let g = self.field_geom()?;
+        let f = self.field_ref()?;
+        let byte = f
+            .text()
+            .char_indices()
+            .nth(chars)
+            .map(|(b, _)| b)
+            .unwrap_or(f.text().len());
+        let edge = g.edges.iter().find(|(b, _)| *b == byte).map(|(_, e)| *e)?;
+        let lay = self.env.layout;
+        Some(Point {
+            x: (g.text_x + edge) * lay.scale,
+            y: (g.rect.y + g.rect.h * 0.5) * lay.scale,
+        })
+    }
+
     fn active(&mut self) -> (&mut dyn Pointable, &mut super::Env) {
         let env = &mut self.env;
         let view: &mut dyn Pointable = if let Some(d) = self.details.last_mut() {
@@ -495,10 +516,22 @@ impl App {
             Command::Release { .. } => self.drag_field = false,
             Command::Click { at, clicks } => {
                 self.key_anchor = None;
+                if clicks == 1 {
+                    self.pointer_press(at, 1);
+                    self.drag_field = false;
+                }
                 self.click(at, clicks);
                 self.drop_pointer_focus();
             }
             Command::LongSelect { at } => {
+                if self.field_geom().is_some_and(|g| {
+                    let (x, y) = self.to_design(at);
+                    g.rect.contains(x, y)
+                }) {
+                    self.pointer_press(at, 2);
+                    self.drag_field = false;
+                    return;
+                }
                 self.hover(at);
                 self.dispatch(KeyEvent::LongSelect);
             }
