@@ -655,6 +655,67 @@ mod tests {
     }
 
     #[test]
+    fn each_device_is_a_hardware_candidate_with_software_last() {
+        let devices = vec![
+            gpu(0),
+            gpu(1),
+            Device {
+                backend: "vaapi",
+                index: 0,
+                ordinal: 0,
+                node: "/dev/dri/renderD129".into(),
+            },
+        ];
+        let c = candidates_of(&devices);
+        let names: Vec<String> = c.iter().map(|c| c.name()).collect();
+        assert_eq!(
+            names,
+            [
+                "hwmedia nvidia on GPU 0",
+                "hwmedia nvidia on GPU 1",
+                "hwmedia vaapi on /dev/dri/renderD129",
+                "ffmpeg software"
+            ]
+        );
+        assert_eq!(c[1].device.as_ref().unwrap().key, "cuda:1");
+        assert!(!c[3].hardware);
+    }
+
+    #[test]
+    fn memory_reports_follow_the_physical_gpu_not_the_cuda_ordinal() {
+        use crate::decode_attempts::DeviceReport;
+        let report = |k: &str| DeviceReport {
+            key: k.into(),
+            free_bytes: Some(1),
+            total_bytes: Some(2),
+        };
+        let mapped = physical_reports(vec![report("cuda:0")], Some(vec![1]));
+        assert_eq!(mapped[0].key, "cuda:1");
+        let same = physical_reports(vec![report("cuda:0"), report("cuda:1")], None);
+        assert_eq!(same[1].key, "cuda:1");
+    }
+
+    #[test]
+    fn pins_map_to_software_any_or_a_present_device() {
+        use crate::decode_attempts::{DecodeCandidate, DecodeDevice};
+        assert_eq!(pin_of(None), Ok(Pin::Any));
+        assert_eq!(
+            pin_of(Some(&DecodeCandidate::software(SOFTWARE, 0))),
+            Ok(Pin::Software)
+        );
+        let missing = DecodeCandidate::hardware(
+            "hwmedia nvidia",
+            Some(DecodeDevice {
+                key: "cuda:7".into(),
+                label: "GPU 7".into(),
+            }),
+            2,
+        );
+        let err = pin_of(Some(&missing)).unwrap_err();
+        assert!(err.contains("GPU 7") && err.contains("not on this machine"), "{err}");
+    }
+
+    #[test]
     fn devices_come_from_the_driver_listing_in_bus_order() {
         let dir = tempfile::tempdir().unwrap();
         for bus in ["0000:21:00.0", "0000:01:00.0"] {
