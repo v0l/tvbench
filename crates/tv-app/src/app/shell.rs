@@ -272,6 +272,19 @@ impl App {
         let rects = ui::nav(st, p, &self.shell.anim, Some(0), self.destination().index());
         self.shell.hits.tabs(&rects);
         self.paint_network_banner(st, p);
+        self.paint_activity_chip(st, p);
+    }
+
+    fn paint_activity_chip(&mut self, st: &mut Stage, p: &mut glass_bench_render::Painter) {
+        let Some(text) = self.env.metadata_view.chip() else {
+            return;
+        };
+        let lay = self.env.layout;
+        let style = glass_bench_render::TextStyle::new(18.0, 600, ui::txt(0.8));
+        let w = st.r.measure_text(text, &style).width + 32.0;
+        let rect = tv_core::geom::Rect::new(lay.right() - w - 140.0, 40.0, w, 26.0);
+        ui::glass(p, rect, 13.0, 0.3);
+        p.text(rect.x + 16.0, rect.y + 1.0, text, style.width(w - 20.0).lines(1));
     }
 
     fn paint_network_banner(&mut self, st: &mut Stage, p: &mut glass_bench_render::Painter) {

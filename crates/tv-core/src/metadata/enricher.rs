@@ -6,7 +6,7 @@ use tv_store::{ConfigStore, LibraryStore};
 use super::programme::*;
 use super::release::{HintService, Parsed, parse_release_name};
 use super::service::*;
-use crate::media::{Image, ImageKind, MediaItem, MediaKind, fnv};
+use crate::media::{Image, ImageKind, MediaId, MediaItem, MediaKind, fnv};
 use crate::text_match;
 
 pub const OVERRIDE_SCOPE: &str = "metadata";
@@ -139,6 +139,68 @@ pub fn threshold_of(config: &ConfigStore) -> u8 {
         .clamp(1, 100)
 }
 
+pub fn queue_priority() -> i64 {
+    tv_store::work::PRIORITY_BROWSED
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ShowSubject {
+    pub key: String,
+    pub title: String,
+    pub year: Option<u16>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Subject {
+    pub kind: MediaKind,
+    pub title: String,
+    pub year: Option<u16>,
+    pub season: Option<u32>,
+    pub episode: Option<u32>,
+    pub show: Option<ShowSubject>,
+}
+
+impl Subject {
+    pub fn of(item: &MediaItem, show: Option<&ShowRef>) -> Subject {
+        Subject {
+            kind: item.kind.clone(),
+            title: item.title.clone(),
+            year: item.year,
+            season: item.season_number,
+            episode: item.episode_number,
+            show: show.map(|s| ShowSubject {
+                key: s.key.clone(),
+                title: s.title.clone(),
+                year: s.year,
+            }),
+        }
+    }
+
+    pub fn programme(title: &str, year: Option<u16>, tv: bool) -> Subject {
+        Subject {
+            kind: if tv { MediaKind::Show } else { MediaKind::Movie },
+            title: title.to_string(),
+            year,
+            season: None,
+            episode: None,
+            show: None,
+        }
+    }
+
+    pub fn item(&self, id: MediaId) -> (MediaItem, Option<ShowRef>) {
+        let mut item = MediaItem::new(id, self.kind.clone(), self.title.clone());
+        item.year = self.year;
+        item.season_number = self.season;
+        item.episode_number = self.episode;
+        let show = self.show.as_ref().map(|s| ShowRef {
+            key: s.key.clone(),
+            title: s.title.clone(),
+            year: s.year,
+        });
+        (item, show)
+    }
+}
+
 fn needs(item: &MediaItem) -> bool {
     item.overview.is_none()
         || item
@@ -188,6 +250,90 @@ impl Enricher {
 
     fn now(&self) -> i64 {
         (self.clock)()
+    }
+
+    pub fn metered(&self, wrap: impl Fn(Arc<dyn MetadataService>) -> Arc<dyn MetadataService> + Send + Sync + 'static) -> Enricher {
+        let inner = self.services.clone();
+        Enricher {
+            config: self.config.clone(),
+            library: self.library.clone(),
+            services: Arc::new(move |id| inner(id).map(&wrap)),
+            clock: self.clock.clone(),
+        }
+    }
+
+    pub fn queue_items(&self, source: &str, items: &[MediaItem], priority: i64) -> usize {
+        let rows: Vec<(String, String)> = items
+            .iter()
+            .filter(|i| {
+                search_kind(&i.kind).is_some()
+                    && i.kind != MediaKind::Episode
+                    && needs(i)
+                    && i.metadata_from.is_none()
+            })
+            .filter_map(|i| {
+                serde_json::to_string(&Subject::of(i, None))
+                    .ok()
+                    .map(|p| (i.id.to_string(), p))
+            })
+            .collect();
+        if self.mode(source) == Mode::Off || rows.is_empty() {
+            return 0;
+        }
+        let _ = self.library.work_boost(
+            source,
+            &rows.iter().map(|r| r.0.clone()).collect::<Vec<_>>(),
+            priority,
+        );
+        self.library
+            .work_push_many(source, &rows, "item", priority, self.now())
+            .unwrap_or(0)
+    }
+
+    pub fn queue_item(&self, source: &str, item: &MediaItem, priority: i64) -> bool {
+        if self.mode(source) == Mode::Off
+            || search_kind(&item.kind).is_none()
+            || item.kind == MediaKind::Episode
+            || !needs(item)
+            || item.metadata_from.is_some()
+        {
+            return false;
+        }
+        let Ok(payload) = serde_json::to_string(&Subject::of(item, None)) else {
+            return false;
+        };
+        self.library
+            .work_push(source, &item.id.to_string(), "item", priority, &payload, self.now())
+            .unwrap_or(false)
+    }
+
+    pub fn fill_from_cache(&self, item: &mut MediaItem) -> bool {
+        let source = item.id.provider.clone();
+        item.kind != MediaKind::Episode
+            && matches!(self.enrich(&source, item, None, false), Outcome::Filled { .. })
+    }
+
+    pub fn service(&self, id: &str) -> Option<Arc<dyn MetadataService>> {
+        (self.services)(id)
+    }
+
+    pub fn clock(&self) -> Clock {
+        self.clock.clone()
+    }
+
+    fn queue(&self, source: &str, item: &MediaItem, show: Option<&ShowRef>) {
+        let subject = Subject::of(item, show);
+        let Ok(payload) = serde_json::to_string(&subject) else {
+            return;
+        };
+        let _ = self.library.work_push(
+            source,
+            &item.id.to_string(),
+            "item",
+            queue_priority(),
+            &payload,
+            self.now(),
+        );
     }
 
     pub fn choice(&self, key: &str) -> Option<Option<Choice>> {
@@ -466,7 +612,7 @@ impl Enricher {
             Ok(Resolved::Match(s, k, id)) => (s, k, id),
             Ok(Resolved::Declined) => return Outcome::Skipped,
             Ok(Resolved::Pending) => {
-                let _ = self.library.push_job(JOB_KIND, &item.id.to_string(), source, self.now());
+                self.queue(source, item, show);
                 return Outcome::Pending;
             }
             Ok(Resolved::Unmatched(c)) => return Outcome::Unmatched { candidates: c },
@@ -487,7 +633,7 @@ impl Enricher {
                     }
                 }
                 Ok(None) => {
-                    let _ = self.library.push_job(JOB_KIND, &item.id.to_string(), source, self.now());
+                    self.queue(source, item, show);
                     Outcome::Pending
                 }
                 Err(e) => Outcome::Failed(e),
@@ -502,7 +648,7 @@ impl Enricher {
                 }
             }
             Ok(None) => {
-                let _ = self.library.push_job(JOB_KIND, &item.id.to_string(), source, self.now());
+                self.queue(source, item, show);
                 Outcome::Pending
             }
             Err(e) => Outcome::Failed(e),

@@ -127,4 +127,34 @@ ALTER TABLE events ADD COLUMN crid_series TEXT NOT NULL DEFAULT '';
 ALTER TABLE events ADD COLUMN crid_episode TEXT NOT NULL DEFAULT '';
 ALTER TABLE events ADD COLUMN image_url TEXT NOT NULL DEFAULT '';
 ",
+    "
+CREATE TABLE work (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source TEXT NOT NULL,
+    key TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'pending',
+    priority INTEGER NOT NULL DEFAULT 0,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    next_try_at INTEGER NOT NULL DEFAULT 0,
+    lease_until INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT NOT NULL DEFAULT '',
+    detail TEXT NOT NULL DEFAULT '',
+    payload TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE (source, key)
+);
+CREATE INDEX work_order ON work (state, priority DESC, id);
+CREATE TABLE budget (
+    service TEXT NOT NULL,
+    day INTEGER NOT NULL,
+    used INTEGER NOT NULL,
+    PRIMARY KEY (service, day)
+);
+INSERT OR IGNORE INTO work (source, key, kind, state, priority, attempts, lease_until, payload, created_at, updated_at)
+    SELECT payload, key, 'item', 'pending', 50, 0, 0, '', created_at, created_at
+    FROM queue;
+DROP TABLE queue;
+",
 ];

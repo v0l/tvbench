@@ -111,6 +111,7 @@ impl Http {
                     retry_after_secs: retry_after,
                 })
             }
+            500..=599 => Err(MetadataError::ServerError(status)),
             c => Err(MetadataError::Other(scrub(
                 &format!("service answered {c}"),
                 &self.secret(),

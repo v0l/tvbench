@@ -43,6 +43,7 @@ pub struct Env {
     pub choices: std::collections::HashMap<MediaId, tv_core::outlook::Choice>,
     pub pointer_focus: bool,
     pub guide_view: crate::guide_worker::GuideView,
+    pub metadata_view: crate::metadata_runner::WorkerView,
 }
 
 enum Page {
@@ -133,6 +134,10 @@ pub struct App {
     net: tv_core::network::NetworkMonitor,
     net_backoff: tv_core::retry::Backoff,
     pub guide: crate::guide_worker::GuideWorker,
+    pub metadata: Option<crate::metadata_runner::MetadataRunner>,
+    metadata_offer_in: f32,
+    metadata_offered: usize,
+    metadata_details_offered: Option<MediaId>,
 }
 
 impl App {
@@ -206,6 +211,12 @@ impl App {
         app.load_saved_settings();
         app.use_system_audio();
         app.use_config_dir_for_sources();
+        if let Some(e) = crate::data::metadata_enricher(&crate::config::config_dir()) {
+            let images = std::sync::Arc::new(crate::metadata_runner::DiskImages::new(
+                crate::images::default_cache_dir(),
+            ));
+            app.start_metadata(e, images);
+        }
         app.env.updates = crate::updates::UpdateCheck::from_dir(&crate::config::config_dir());
         if let (Some(dir), Some(feed)) = (
             crate::webos_update::data_dir(),
@@ -299,6 +310,7 @@ impl App {
             choices: std::collections::HashMap::new(),
             pointer_focus: false,
             guide_view: crate::guide_worker::GuideView::default(),
+            metadata_view: crate::metadata_runner::WorkerView::default(),
         };
         let net_backoff = tv_core::retry::Backoff::new(env.data.timeout);
         let book = tv_core::sources::Book::in_memory(
@@ -377,6 +389,10 @@ impl App {
             net: tv_core::network::NetworkMonitor::always_up(),
             net_backoff,
             guide: crate::guide_worker::GuideWorker::default(),
+            metadata: None,
+            metadata_offer_in: 0.0,
+            metadata_offered: 0,
+            metadata_details_offered: None,
         }
     }
 
@@ -1107,6 +1123,81 @@ impl App {
     fn live_changed(&mut self) {
         if let Some(dir) = &self.persist_dir {
             self.env.settings.live.save(dir);
+        }
+    }
+
+    pub fn start_metadata(
+        &mut self,
+        enricher: tv_core::metadata::enricher::Enricher,
+        images: std::sync::Arc<dyn tv_core::metadata::worker::ImageSink>,
+    ) {
+        self.metadata = Some(crate::metadata_runner::MetadataRunner::start(enricher, images));
+    }
+
+    pub fn start_metadata_with(
+        &mut self,
+        enricher: tv_core::metadata::enricher::Enricher,
+        images: std::sync::Arc<dyn tv_core::metadata::worker::ImageSink>,
+        options: crate::metadata_runner::Options,
+    ) {
+        self.metadata = Some(crate::metadata_runner::MetadataRunner::start_with(
+            enricher, images, options,
+        ));
+    }
+
+    fn step_metadata(&mut self, dt: f32) {
+        let Some(run) = &self.metadata else { return };
+        run.set_playing(self.playing.is_some() || self.playback.is_active());
+        run.set_online(self.env.network.is_up());
+        self.env.metadata_view = run.view();
+        let keys = run.drain_changes(256);
+        if !keys.is_empty() {
+            let enricher = run.enricher().clone();
+            let fill = move |it: &mut MediaItem| enricher.fill_from_cache(it);
+            match &mut self.screen {
+                Page::Home(h) => {
+                    h.refresh_items(&keys, &fill);
+                }
+                Page::Library(l) => {
+                    l.refresh_items(&keys, &fill);
+                }
+                _ => {}
+            }
+        }
+        self.metadata_offer_in -= dt;
+        if self.metadata_offer_in > 0.0 {
+            return;
+        }
+        self.metadata_offer_in = 2.0;
+        if let Some(d) = self.details.last() {
+            let it = d.item.clone();
+            if self.metadata_details_offered.as_ref() != Some(&it.id) {
+                self.metadata_details_offered = Some(it.id.clone());
+                run.offer_details(it);
+            }
+        } else {
+            self.metadata_details_offered = None;
+        }
+        if let Page::Live(l) = &self.screen {
+            let (logos, programmes) = l.metadata_wants();
+            for (source, names) in logos {
+                run.offer_logos(&source, names);
+            }
+            for (source, queries) in programmes {
+                run.offer_programmes(&source, queries, tv_store::work::PRIORITY_VISIBLE);
+            }
+        }
+        match &self.screen {
+            Page::Home(h) => run.offer_visible(h.visible_items()),
+            Page::Library(l) => {
+                run.offer_visible(l.visible_items());
+                let all = l.all_items();
+                if all.len() != self.metadata_offered {
+                    self.metadata_offered = all.len();
+                    run.offer_browsed(all);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -1893,6 +1984,7 @@ impl App {
         }
         self.apply_pending();
         self.step_guide(dt);
+        self.step_metadata(dt);
         self.playing_guide
             .step(&self.env.data, self.guide.view.generation);
         self.refresh_programme();
@@ -2346,6 +2438,31 @@ impl App {
             Page::Home(h) => h.problems.clone(),
             _ => Vec::new(),
         }
+    }
+
+    pub fn library_overviews(&self) -> Vec<Option<String>> {
+        match &self.screen {
+            Page::Library(v) => v
+                .all_items()
+                .into_iter()
+                .map(|i| i.overview)
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    pub fn library_focus(&self) -> Option<(usize, usize)> {
+        match &self.screen {
+            Page::Library(v) => {
+                let f = v.grid.focus();
+                Some((f.row, f.col))
+            }
+            _ => None,
+        }
+    }
+
+    pub fn metadata_worker(&self) -> Option<&crate::metadata_runner::MetadataRunner> {
+        self.metadata.as_ref()
     }
 
     pub fn library_titles(&self) -> Vec<String> {

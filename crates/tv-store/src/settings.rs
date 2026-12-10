@@ -25,6 +25,9 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("key_hints", "true"),
     ("metadata_sources", "{}"),
     ("metadata_threshold", "85"),
+    ("metadata_paused", "false"),
+    ("metadata_while_playing", "false"),
+    ("metadata_budget", "{}"),
     ("live_list_view", "false"),
     ("guide_background", "true"),
     ("guide_quiet", "0"),
@@ -47,6 +50,10 @@ pub const KEY_HINTS: Key<bool> = Key::new("key_hints");
 pub const METADATA_SOURCES: Key<std::collections::BTreeMap<String, String>> =
     Key::new("metadata_sources");
 pub const METADATA_THRESHOLD: Key<u8> = Key::new("metadata_threshold");
+pub const METADATA_PAUSED: Key<bool> = Key::new("metadata_paused");
+pub const METADATA_WHILE_PLAYING: Key<bool> = Key::new("metadata_while_playing");
+pub const METADATA_BUDGET: Key<std::collections::BTreeMap<String, u32>> =
+    Key::new("metadata_budget");
 pub const LIVE_LIST_VIEW: Key<bool> = Key::new("live_list_view");
 pub const GUIDE_BACKGROUND: Key<bool> = Key::new("guide_background");
 pub const GUIDE_QUIET: Key<usize> = Key::new("guide_quiet");
@@ -60,6 +67,9 @@ pub const DECLARED: &[&str] = &[
     "key_hints",
     "metadata_sources",
     "metadata_threshold",
+    "metadata_paused",
+    "metadata_while_playing",
+    "metadata_budget",
     "live_list_view",
     "guide_background",
     "guide_quiet",
@@ -88,6 +98,9 @@ mod tests {
             KEY_HINTS.name,
             METADATA_SOURCES.name,
             METADATA_THRESHOLD.name,
+            METADATA_PAUSED.name,
+            METADATA_WHILE_PLAYING.name,
+            METADATA_BUDGET.name,
             LIVE_LIST_VIEW.name,
             GUIDE_BACKGROUND.name,
             GUIDE_QUIET.name,

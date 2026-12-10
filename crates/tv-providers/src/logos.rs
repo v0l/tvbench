@@ -80,6 +80,19 @@ pub fn fetch_text(url: &str) -> Result<String, String> {
         .map_err(|e| e.to_string())
 }
 
+pub fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
+    let mut resp = crate::http::agent()
+        .get(url)
+        .header("User-Agent", concat!("tvbench/", env!("CARGO_PKG_VERSION")))
+        .call()
+        .map_err(|e| tv_core::redact::hide_urls(&e.to_string()))?;
+    resp.body_mut()
+        .with_config()
+        .limit(4 << 20)
+        .read_to_vec()
+        .map_err(|e| e.to_string())
+}
+
 pub fn logo_urls(
     config: &ConfigStore,
     library: &LibraryStore,

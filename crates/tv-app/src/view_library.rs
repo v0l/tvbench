@@ -234,6 +234,34 @@ impl LibraryView {
         self.all.get(index).map(|(it, _)| it.title.clone())
     }
 
+    pub fn refresh_items(&mut self, keys: &[String], fill: &dyn Fn(&mut MediaItem) -> bool) -> usize {
+        let mut n = 0;
+        for (item, _) in &mut self.all {
+            if keys.iter().any(|k| *k == item.id.to_string()) && fill(item) {
+                n += 1;
+            }
+        }
+        n
+    }
+
+    pub fn visible_items(&self) -> Vec<MediaItem> {
+        let f = self.grid.focus();
+        let first = f.row.saturating_sub(3).max(1);
+        let mut out = Vec::new();
+        for row in first..first + 7 {
+            for col in 0..self.cols {
+                if let Some(it) = self.item_at(row, col) {
+                    out.push(it.clone());
+                }
+            }
+        }
+        out
+    }
+
+    pub fn all_items(&self) -> Vec<MediaItem> {
+        self.all.iter().map(|(i, _)| i.clone()).collect()
+    }
+
     pub fn item_at(&self, row: usize, col: usize) -> Option<&MediaItem> {
         let r = row.checked_sub(1)?;
         let i = *self.shown.get(r * self.cols + col)?;

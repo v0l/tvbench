@@ -37,6 +37,11 @@ pub struct Panel {
     pub event: usize,
 }
 
+pub type MetadataWants = (
+    Vec<(String, Vec<String>)>,
+    Vec<(String, Vec<tv_core::metadata::programme::ProgrammeQuery>)>,
+);
+
 pub struct LiveView {
     pub model: EpgModel,
     pub loading: bool,
@@ -803,6 +808,36 @@ impl LiveView {
             None if !job.is_pending() => self.prog_job = None,
             None => {}
         }
+    }
+
+    pub fn metadata_wants(&self) -> MetadataWants {
+        let mut logos: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+        for c in self.model.channels().iter().filter(|c| !c.radio) {
+            logos
+                .entry(c.id.provider.clone())
+                .or_default()
+                .push(c.name.clone());
+        }
+        let mut programmes: std::collections::BTreeMap<
+            String,
+            Vec<tv_core::metadata::programme::ProgrammeQuery>,
+        > = Default::default();
+        let now = self.model.now();
+        for c in self.model.channels().iter().filter(|c| !c.radio) {
+            for e in c.events.iter().filter(|e| e.end > now).take(2) {
+                programmes
+                    .entry(c.id.provider.clone())
+                    .or_default()
+                    .push(tv_core::metadata::programme::ProgrammeQuery {
+                        title: e.title.clone(),
+                        description: e.description.clone(),
+                        genre: e.genre.clone(),
+                        crid_series: e.crid_series.clone(),
+                        crid_episode: e.crid_episode.clone(),
+                    });
+            }
+        }
+        (logos.into_iter().collect(), programmes.into_iter().collect())
     }
 
     pub fn set_programme_info_for_test(&mut self, info: tv_core::metadata::programme::ProgrammeInfo) {

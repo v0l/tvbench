@@ -1,6 +1,6 @@
 use crate::text_match;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ProgrammeQuery {
     pub title: String,
     pub description: String,

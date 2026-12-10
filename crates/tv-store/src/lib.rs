@@ -5,10 +5,12 @@ pub mod paths;
 pub mod config;
 pub mod library;
 pub mod settings;
+pub mod work;
 
 pub use config::{Check, ConfigStore, Imported, ProviderRecord};
 pub use db::{BUSY_TIMEOUT, Result, WriteStats, write_stats};
-pub use library::{BookRow, Entry, EventRow, Job, LibraryStore, ProgressRow, ServiceRow};
+pub use library::{BookRow, Entry, EventRow, LibraryStore, ProgressRow, ServiceRow};
+pub use work::{WorkCounts, WorkRow, WorkState};
 pub use settings::Key;
 
 pub const CONFIG_SCHEMA: usize = migrations::CONFIG.len();

@@ -13,7 +13,9 @@ Settings has a `Clear cache` action and the CLI has `tvbench db clear-cache`. Bo
 
 `config.db`: `meta` (schema version, import hashes, `imported_at`), `providers`, `provider_options`, `settings` (key, value as JSON, updated_at), `secrets`, `favourites`, `overrides`, `setup`.
 
-`library.db`: `books`, `services`, `scan_progress`, `events`, `metadata_entries` (service, kind, key, body, fetched_at, ttl_secs), `queue` (kind, key, payload, lease_until, attempts), `posters`.
+`library.db`: `books`, `services`, `scan_progress`, `events`, `metadata_entries` (service, kind, key, body, fetched_at, ttl_secs), `work` (source, key, kind, state, priority, attempts, next_try_at, lease_until, last_error, detail, payload), `budget` (service, day, used), `posters`.
+
+`LibraryStore::subscribe_changes` gives a channel of item keys whose work row finished, so a view refreshes only the changed items. `Clear metadata cache` empties `metadata_entries` and puts finished work rows back to pending. It never opens `config.db`.
 
 Secrets live in their own table and are never part of an export unless asked for. They are never logged.
 

@@ -65,6 +65,32 @@ pub enum SourceCmd {
     Remove(String),
 }
 
+impl HomeView {
+    pub fn refresh_items(&mut self, keys: &[String], fill: &dyn Fn(&mut MediaItem) -> bool) -> usize {
+        let mut n = 0;
+        for row in &mut self.rows {
+            if let crate::data::RowState::Ready(items) = &mut row.state {
+                for b in items {
+                    if keys.iter().any(|k| *k == b.item.id.to_string()) && fill(&mut b.item) {
+                        n += 1;
+                    }
+                }
+            }
+        }
+        n
+    }
+
+    pub fn visible_items(&self) -> Vec<MediaItem> {
+        let mut out = Vec::new();
+        for row in &self.rows {
+            if let crate::data::RowState::Ready(items) = &row.state {
+                out.extend(items.iter().take(8).map(|b| b.item.clone()));
+            }
+        }
+        out
+    }
+}
+
 pub struct HomeView {
     pub rows: Vec<HomeRow>,
     pub apps: Vec<AppEntry>,
