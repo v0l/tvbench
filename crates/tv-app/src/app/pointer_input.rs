@@ -828,12 +828,28 @@ impl App {
             .unwrap_or(0)
     }
 
+    fn scroll_flow_list(&mut self, dy: f32) {
+        const ROW: f32 = 104.0;
+        if self.playback.is_active() || self.text_entry_active() {
+            return;
+        }
+        self.list_drag += self.design_delta(dy);
+        while self.list_drag >= ROW {
+            self.list_drag -= ROW;
+            self.press(Key::Down);
+        }
+        while self.list_drag <= -ROW {
+            self.list_drag += ROW;
+            self.press(Key::Up);
+        }
+    }
+
     fn scroll(&mut self, p: Point, dx: f32, dy: f32, touch: bool) {
-        if self.playback.is_active()
-            || self.setup.is_some()
-            || self.sources.is_some()
-            || self.network_view.is_some()
-        {
+        if self.setup.is_some() || self.sources.is_some() || self.network_view.is_some() {
+            self.scroll_flow_list(dy);
+            return;
+        }
+        if self.playback.is_active() {
             return;
         }
         let at = self.to_design(p);

@@ -142,6 +142,52 @@ fn the_remote_restart_row_can_be_clicked_with_the_pointer() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+#[test]
+fn a_finger_drag_scrolls_a_source_flow_list() {
+    let dir = std::env::temp_dir().join(format!("tvb-ptr4-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut a = App::stress();
+    a.book = Book::on_disk(dir.clone(), Arc::new(MemoryCredentials::default()));
+    a.wait_loaded();
+    a.open_tab(tv_app::nav::Destination::Settings.index());
+    a.settle(0.3);
+    a.press(Key::Down);
+    a.press(Key::Select);
+    for _ in 0..5 {
+        a.press(Key::Right);
+    }
+    a.press(Key::Select);
+    frames(&mut a, &mut st, 3);
+    let before = a.sources_editor().unwrap().selected();
+    use tv_core::input::TouchPhase;
+    let id = 1;
+    a.input(Event::Touch {
+        id,
+        phase: TouchPhase::Started,
+        at: Point { x: 900.0, y: 800.0 },
+    });
+    for step in 1..=10 {
+        a.input(Event::Touch {
+            id,
+            phase: TouchPhase::Moved,
+            at: Point {
+                x: 900.0,
+                y: 800.0 - 40.0 * step as f32,
+            },
+        });
+    }
+    a.input(Event::Touch {
+        id,
+        phase: TouchPhase::Ended,
+        at: Point { x: 900.0, y: 400.0 },
+    });
+    let after = a.sources_editor().unwrap().selected();
+    assert!(after > before, "selection stayed at {before}");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[cfg(unix)]
 #[test]
 fn the_radio_and_remote_action_rows_can_be_clicked_with_the_pointer() {
