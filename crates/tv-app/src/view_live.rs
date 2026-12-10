@@ -80,6 +80,8 @@ pub struct LiveView {
     pub reads_scoped: usize,
     reload_guides: bool,
     name_focus: bool,
+    last_played: Option<MediaId>,
+    clock_offset: i64,
 }
 
 impl LiveView {
@@ -153,7 +155,43 @@ impl LiveView {
             reads_scoped: 0,
             reload_guides: false,
             name_focus: false,
+            last_played: None,
+            clock_offset: 0,
         }
+    }
+
+    fn clock_now(&self) -> i64 {
+        crate::view_details::now_secs() + self.clock_offset
+    }
+
+    pub fn set_clock_offset(&mut self, secs: i64) {
+        self.clock_offset = secs;
+    }
+
+    pub fn set_playing(&mut self, id: Option<MediaId>) {
+        if id.is_some() {
+            self.last_played = id;
+        }
+    }
+
+    fn return_from_playback(&mut self) {
+        let was_following = self.model.following();
+        self.panel = None;
+        self.now = self.clock_now();
+        self.model.set_now(self.now);
+        let row = self
+            .last_played
+            .as_ref()
+            .and_then(|id| self.model.row_of(id));
+        if let Some(row) = row {
+            self.model.jump_to_row(row);
+            self.chips_focus = false;
+        }
+        self.name_focus = false;
+        if was_following {
+            self.model.follow_now();
+        }
+        self.sync_grid();
     }
 
     pub fn list_mode(&self) -> bool {
@@ -221,7 +259,11 @@ impl LiveView {
     }
 
     pub fn set_watching(&mut self, on: bool) {
+        let was = self.watching;
         self.watching = on;
+        if was && !on {
+            self.return_from_playback();
+        }
         if on {
             self.stop_refresh();
         }
@@ -510,6 +552,10 @@ impl LiveView {
             return self.tune();
         };
         if e.end <= self.now {
+            let id = self.model.focused_channel().map(|c| c.id.clone());
+            if id.is_some() && id == self.last_played {
+                self.model.follow_now();
+            }
             return Outcome::Toast(PAST_REASON.to_string());
         }
         if e.start > self.now {
@@ -642,7 +688,7 @@ impl LiveView {
         self.clock += dt;
         if self.clock >= 1.0 {
             self.clock = 0.0;
-            self.now = crate::view_details::now_secs();
+            self.now = self.clock_now();
             self.model.set_now(self.now);
         }
         self.scroll.step(dt);
