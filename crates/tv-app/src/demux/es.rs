@@ -31,7 +31,7 @@ impl<'a> BitReader<'a> {
         Some(())
     }
 
-    pub fn ue(&mut self) -> Option<u32> {
+    pub fn ue(&mut self) -> Option<u64> {
         let mut zeros = 0;
         while self.bit()? == 0 {
             zeros += 1;
@@ -42,12 +42,12 @@ impl<'a> BitReader<'a> {
         if zeros == 0 {
             return Some(0);
         }
-        Some((1u32 << zeros) - 1 + self.bits(zeros)?)
+        Some((1u64 << zeros) - 1 + self.bits(zeros)? as u64)
     }
 
-    pub fn se(&mut self) -> Option<i32> {
+    pub fn se(&mut self) -> Option<i64> {
         let v = self.ue()?;
-        Some(if v & 1 == 1 { v.div_ceil(2) as i32 } else { -((v / 2) as i32) })
+        Some(if v & 1 == 1 { v.div_ceil(2) as i64 } else { -((v / 2) as i64) })
     }
 }
 
@@ -114,9 +114,23 @@ pub struct SpsInfo {
     pub bit_depth: u8,
 }
 
+const MAX_PICTURE_SIDE: u64 = 16384;
+const MAX_REF_FRAMES_IN_CYCLE: u64 = 255;
+
+fn picture_info(width: u64, height: u64, depth: u64) -> Option<SpsInfo> {
+    let sane = (1..=MAX_PICTURE_SIDE).contains(&width)
+        && (1..=MAX_PICTURE_SIDE).contains(&height)
+        && (8..=16).contains(&depth);
+    sane.then_some(SpsInfo {
+        width: width as u32,
+        height: height as u32,
+        bit_depth: depth as u8,
+    })
+}
+
 fn skip_h264_scaling_list(r: &mut BitReader, size: usize) -> Option<()> {
-    let mut last = 8i32;
-    let mut next = 8i32;
+    let mut last = 8i64;
+    let mut next = 8i64;
     for _ in 0..size {
         if next != 0 {
             let delta = r.se()?;
@@ -135,8 +149,8 @@ pub fn h264_sps(nal: &[u8]) -> Option<SpsInfo> {
     let profile = r.bits(8)?;
     r.skip(16)?;
     r.ue()?;
-    let mut chroma = 1;
-    let mut depth = 8;
+    let mut chroma = 1u64;
+    let mut depth = 8u64;
     if matches!(profile, 100 | 110 | 122 | 244 | 44 | 83 | 86 | 118 | 128 | 138 | 139 | 134 | 135) {
         chroma = r.ue()?;
         if chroma == 3 {
@@ -163,7 +177,11 @@ pub fn h264_sps(nal: &[u8]) -> Option<SpsInfo> {
             r.skip(1)?;
             r.se()?;
             r.se()?;
-            for _ in 0..r.ue()? {
+            let cycle = r.ue()?;
+            if cycle > MAX_REF_FRAMES_IN_CYCLE {
+                return None;
+            }
+            for _ in 0..cycle {
                 r.se()?;
             }
         }
@@ -173,12 +191,12 @@ pub fn h264_sps(nal: &[u8]) -> Option<SpsInfo> {
     r.skip(1)?;
     let width_mbs = r.ue()? + 1;
     let height_units = r.ue()? + 1;
-    let frame_mbs_only = r.bit()?;
+    let frame_mbs_only = r.bit()? as u64;
     if frame_mbs_only == 0 {
         r.skip(1)?;
     }
     r.skip(1)?;
-    let (mut cl, mut cr, mut ct, mut cb) = (0, 0, 0, 0);
+    let (mut cl, mut cr, mut ct, mut cb) = (0u64, 0u64, 0u64, 0u64);
     if r.bit()? == 1 {
         cl = r.ue()?;
         cr = r.ue()?;
@@ -193,11 +211,7 @@ pub fn h264_sps(nal: &[u8]) -> Option<SpsInfo> {
     };
     let width = (width_mbs * 16).checked_sub(unit_x * (cl + cr))?;
     let height = (height_units * 16 * (2 - frame_mbs_only)).checked_sub(unit_y * (ct + cb))?;
-    Some(SpsInfo {
-        width,
-        height,
-        bit_depth: depth as u8,
-    })
+    picture_info(width, height, depth)
 }
 
 pub fn hevc_sps(nal: &[u8]) -> Option<SpsInfo> {
@@ -233,7 +247,7 @@ pub fn hevc_sps(nal: &[u8]) -> Option<SpsInfo> {
     }
     let width = r.ue()?;
     let height = r.ue()?;
-    let (mut cl, mut cr, mut ct, mut cb) = (0, 0, 0, 0);
+    let (mut cl, mut cr, mut ct, mut cb) = (0u64, 0u64, 0u64, 0u64);
     if r.bit()? == 1 {
         cl = r.ue()?;
         cr = r.ue()?;
@@ -243,11 +257,11 @@ pub fn hevc_sps(nal: &[u8]) -> Option<SpsInfo> {
     let depth = r.ue()? + 8;
     let sub_w = if chroma == 1 || chroma == 2 { 2 } else { 1 };
     let sub_h = if chroma == 1 { 2 } else { 1 };
-    Some(SpsInfo {
-        width: width.checked_sub(sub_w * (cl + cr))?,
-        height: height.checked_sub(sub_h * (ct + cb))?,
-        bit_depth: depth as u8,
-    })
+    picture_info(
+        width.checked_sub(sub_w * (cl + cr))?,
+        height.checked_sub(sub_h * (ct + cb))?,
+        depth,
+    )
 }
 
 pub fn parse_avcc(data: &[u8]) -> Option<(usize, Vec<Vec<u8>>)> {
@@ -308,14 +322,15 @@ pub fn length_prefixed_to_annexb(
         let head = sample
             .get(at..at + len_size)
             .ok_or("a video sample ends inside a length field")?;
-        let n = head.iter().fold(0usize, |a, b| (a << 8) | *b as usize);
+        let n = head.iter().fold(0u64, |a, b| (a << 8) | *b as u64);
         at += len_size;
-        let nal = sample
-            .get(at..at + n)
+        let end = (at as u64)
+            .checked_add(n)
+            .filter(|e| *e <= sample.len() as u64)
             .ok_or("a video sample has a NAL unit longer than the sample")?;
         out.extend_from_slice(&[0, 0, 0, 1]);
-        out.extend_from_slice(nal);
-        at += n;
+        out.extend_from_slice(&sample[at..end as usize]);
+        at = end as usize;
     }
     Ok(out)
 }
@@ -439,6 +454,42 @@ pub fn mpeg_audio_format(h: &[u8]) -> Option<AudioFormat> {
 }
 
 const AC3_CHANNELS: [u16; 8] = [2, 1, 2, 3, 3, 4, 4, 5];
+const AC3_KBPS: [u32; 19] = [
+    32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 448, 512, 576, 640,
+];
+
+pub fn ac3_frame_len(h: &[u8]) -> Option<usize> {
+    if h.len() < 6 || h[0] != 0x0B || h[1] != 0x77 {
+        return None;
+    }
+    if h[5] >> 3 > 10 {
+        let words = (((h[2] & 7) as usize) << 8 | h[3] as usize) + 1;
+        return Some(words * 2);
+    }
+    let fscod = h[4] >> 6;
+    let code = (h[4] & 0x3F) as usize;
+    let kbps = *AC3_KBPS.get(code / 2)?;
+    let bytes = match fscod {
+        0 => kbps * 4,
+        1 => ((kbps * 1536 * 125 / 44100) / 2 + (code as u32 & 1)) * 2,
+        2 => kbps * 6,
+        _ => return None,
+    };
+    Some(bytes as usize)
+}
+
+pub fn split_ac3(data: &[u8]) -> Vec<&[u8]> {
+    let mut frames = Vec::new();
+    let mut at = 0;
+    while let Some(rest) = data.get(at..) {
+        let Some(len) = ac3_frame_len(rest).filter(|l| *l >= 8 && *l <= rest.len()) else {
+            break;
+        };
+        frames.push(&rest[..len]);
+        at += len;
+    }
+    frames
+}
 
 pub fn ac3_format(h: &[u8]) -> Option<AudioFormat> {
     if h.len() < 8 || h[0] != 0x0B || h[1] != 0x77 {

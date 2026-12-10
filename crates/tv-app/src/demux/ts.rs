@@ -9,7 +9,12 @@ use super::{AudioInfo, Demuxer, MediaInfo, Packet, PacketKind, VideoInfo};
 const TS: usize = 188;
 const READ_PACKETS: usize = 128;
 const PROBE_LIMIT: u64 = 3 << 20;
-const PES_LIMIT: usize = 8 << 20;
+const PES_LIMIT: usize = 4 << 20;
+const QUEUE_BYTES: usize = 16 << 20;
+const MAX_STREAMS: usize = 16;
+pub const MEMORY_BUDGET: usize =
+    MAX_STREAMS * PES_LIMIT + QUEUE_BYTES + 3 * TAIL as usize;
+const SCAN_LIMIT: u64 = 48 << 20;
 const TAIL: u64 = 1 << 20;
 const WRAP: i64 = 1 << 33;
 
@@ -58,7 +63,7 @@ fn pes_payload(buf: &[u8]) -> Option<(Option<i64>, &[u8])> {
     if buf.len() < 9 || buf[0] != 0 || buf[1] != 0 || buf[2] != 1 {
         return None;
     }
-    let head = 9 + buf[8] as usize;
+    let head = 9usize.checked_add(buf[8] as usize)?;
     let pts = (buf[7] & 0x80 != 0 && buf.len() >= 14).then(|| pts_of(&buf[9..14]));
     Some((pts, buf.get(head..)?))
 }
@@ -67,11 +72,16 @@ fn ticks_to_us(ticks: i64) -> i64 {
     ticks * 100 / 9
 }
 
+fn section_len(section: &[u8]) -> Option<usize> {
+    let (a, b) = (*section.get(1)?, *section.get(2)?);
+    Some((((a & 0xF) as usize) << 8) | b as usize)
+}
+
 fn parse_pat(section: &[u8]) -> Option<u16> {
     if *section.first()? != 0 {
         return None;
     }
-    let len = (((section[1] & 0xF) as usize) << 8) | section[2] as usize;
+    let len = section_len(section)?;
     let body = section.get(8..(3 + len).saturating_sub(4))?;
     body.as_chunks::<4>().0.iter().find_map(|e| {
         let program = u16::from_be_bytes([e[0], e[1]]);
@@ -83,12 +93,12 @@ fn parse_pmt(section: &[u8]) -> Option<Vec<EsEntry>> {
     if *section.first()? != 2 {
         return None;
     }
-    let len = (((section[1] & 0xF) as usize) << 8) | section[2] as usize;
+    let len = section_len(section)?;
     let end = (3 + len).saturating_sub(4).min(section.len());
     let info_len = (((section.get(10)? & 0xF) as usize) << 8) | *section.get(11)? as usize;
     let mut at = 12 + info_len;
     let mut out = Vec::new();
-    while at + 5 <= end {
+    while at + 5 <= end && out.len() < MAX_STREAMS {
         let stream_type = section[at];
         let pid = u16::from_be_bytes([section[at + 1] & 0x1F, section[at + 2]]);
         let desc_len = (((section[at + 3] & 0xF) as usize) << 8) | section[at + 4] as usize;
@@ -134,6 +144,7 @@ pub struct TsDemuxer {
     streams: Vec<EsEntry>,
     pes: HashMap<u16, Pes>,
     queue: VecDeque<Packet>,
+    queue_bytes: usize,
     info: MediaInfo,
     video_pid: Option<u16>,
     video_kind: Option<StreamKind>,
@@ -155,6 +166,7 @@ impl TsDemuxer {
             streams: Vec::new(),
             pes: HashMap::new(),
             queue: VecDeque::new(),
+            queue_bytes: 0,
             info: MediaInfo::default(),
             video_pid: None,
             video_kind: None,
@@ -243,7 +255,7 @@ impl TsDemuxer {
         if afc & 1 == 0 {
             return;
         }
-        let mut start = 4;
+        let mut start = 4usize;
         if afc & 2 != 0 {
             start += 1 + p[4] as usize;
         }
@@ -281,8 +293,9 @@ impl TsDemuxer {
                 },
             );
         } else if let Some(pes) = self.pes.get_mut(&pid) {
-            if pes.buf.len() + payload.len() > PES_LIMIT {
+            if pes.overflow || pes.buf.len() + payload.len() > PES_LIMIT {
                 pes.overflow = true;
+                pes.buf = Vec::new();
             } else {
                 pes.buf.extend_from_slice(payload);
             }
@@ -369,10 +382,7 @@ impl TsDemuxer {
             }
             self.waiting_key = false;
         }
-        if self.queue.len() > 4096 {
-            return;
-        }
-        self.queue.push_back(Packet {
+        self.push(Packet {
             kind: PacketKind::Video,
             chunk: Chunk::new(payload.to_vec(), us, key),
         });
@@ -407,24 +417,45 @@ impl TsDemuxer {
             return;
         };
         let us = self.rebased(t);
-        if self.queue.len() > 4096 {
-            return;
-        }
         if kind == StreamKind::Aac {
             let rate = self.audio_formats.get(&pid).map(|f| f.sample_rate).unwrap_or(48000) as i64;
             for (i, frame) in es::split_adts(payload).into_iter().enumerate() {
                 let at = us + i as i64 * 1024 * 1_000_000 / rate;
-                self.queue.push_back(Packet {
+                self.push(Packet {
+                    kind: PacketKind::Audio,
+                    chunk: Chunk::new(frame.to_vec(), at, true),
+                });
+            }
+        } else if matches!(kind, StreamKind::Ac3 | StreamKind::Eac3) {
+            let frames = es::split_ac3(payload);
+            let rate = self.audio_formats.get(&pid).map(|f| f.sample_rate).unwrap_or(48000) as i64;
+            for (i, frame) in frames.into_iter().enumerate() {
+                let at = us + i as i64 * 1536 * 1_000_000 / rate;
+                self.push(Packet {
                     kind: PacketKind::Audio,
                     chunk: Chunk::new(frame.to_vec(), at, true),
                 });
             }
         } else {
-            self.queue.push_back(Packet {
+            self.push(Packet {
                 kind: PacketKind::Audio,
                 chunk: Chunk::new(payload.to_vec(), us, true),
             });
         }
+    }
+
+    fn push(&mut self, p: Packet) {
+        if self.queue_bytes + p.chunk.data.len() > QUEUE_BYTES {
+            return;
+        }
+        self.queue_bytes += p.chunk.data.len();
+        self.queue.push_back(p);
+    }
+
+    fn pop(&mut self) -> Option<Packet> {
+        let p = self.queue.pop_front()?;
+        self.queue_bytes -= p.chunk.data.len();
+        Some(p)
     }
 
     fn measure_duration(&mut self) {
@@ -451,7 +482,7 @@ impl TsDemuxer {
             if Some(pid) != watch || (p[3] >> 4) & 1 == 0 {
                 continue;
             }
-            let mut start = 4;
+            let mut start = 4usize;
             if (p[3] >> 4) & 2 != 0 {
                 start += 1 + p[4] as usize;
             }
@@ -477,6 +508,7 @@ impl TsDemuxer {
     fn reset_reading(&mut self) {
         self.pes.clear();
         self.queue.clear();
+        self.queue_bytes = 0;
         self.eof = false;
         self.waiting_key = true;
     }
@@ -488,15 +520,16 @@ impl Demuxer for TsDemuxer {
     }
 
     fn next(&mut self) -> Result<Option<Packet>, String> {
+        let started = self.pos;
         loop {
-            if let Some(p) = self.queue.pop_front() {
+            if let Some(p) = self.pop() {
                 return Ok(Some(p));
             }
+            if self.pos.saturating_sub(started) > SCAN_LIMIT {
+                return Err("This stream has no playable pictures or sound".into());
+            }
             if !self.fill()? {
-                if let Some(p) = self.queue.pop_front() {
-                    return Ok(Some(p));
-                }
-                return Ok(None);
+                return Ok(self.pop());
             }
         }
     }
@@ -521,6 +554,7 @@ impl Demuxer for TsDemuxer {
         self.selected = Some(pid);
         self.info.selected_audio = Some(id);
         self.queue.retain(|p| p.kind != PacketKind::Audio);
+        self.queue_bytes = self.queue.iter().map(|p| p.chunk.data.len()).sum();
         Ok(())
     }
 }

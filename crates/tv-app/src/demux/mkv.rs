@@ -42,6 +42,12 @@ const ID_CUE_POSITIONS: u32 = 0xB7;
 const ID_CUE_CLUSTER: u32 = 0xF1;
 const BLOCK_LIMIT: u64 = 16 << 20;
 const MASTER_LIMIT: u64 = 8 << 20;
+const MAX_HEADER_ELEMENTS: usize = 4096;
+const MAX_TRACKS: usize = 64;
+const MAX_CUES: usize = 200_000;
+pub const MEMORY_BUDGET: usize =
+    2 * MASTER_LIMIT as usize + 3 * BLOCK_LIMIT as usize + MAX_CUES * 16;
+const SCAN_LIMIT: u64 = 48 << 20;
 
 pub fn looks_like_matroska(head: &[u8]) -> bool {
     head.starts_with(&[0x1A, 0x45, 0xDF, 0xA3])
@@ -79,30 +85,39 @@ fn read_head(data: &[u8]) -> Option<Head> {
     })
 }
 
-fn children(data: &[u8]) -> Vec<(u32, &[u8])> {
-    let mut out = Vec::new();
-    let mut at = 0;
-    while at < data.len() {
-        let Some(h) = read_head(&data[at..]) else { break };
-        let start = at + h.header as usize;
+struct Children<'a> {
+    data: &'a [u8],
+    at: usize,
+}
+
+fn children(data: &[u8]) -> Children<'_> {
+    Children { data, at: 0 }
+}
+
+impl<'a> Iterator for Children<'a> {
+    type Item = (u32, &'a [u8]);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let rest = self.data.get(self.at..)?;
+        let h = read_head(rest)?;
+        let start = (h.header as usize).min(rest.len());
         let end = match h.size {
-            Some(s) => (start + s as usize).min(data.len()),
-            None => data.len(),
+            Some(s) => start.saturating_add(s.min((rest.len() - start) as u64) as usize),
+            None => rest.len(),
         };
-        out.push((h.id, &data[start.min(end)..end]));
-        at = end;
+        self.at += end.max(1);
+        Some((h.id, &rest[start..end]))
     }
-    out
 }
 
 fn uint(b: &[u8]) -> u64 {
-    b.iter().fold(0u64, |a, x| (a << 8) | *x as u64)
+    b.iter().take(8).fold(0u64, |a, x| (a << 8) | *x as u64)
 }
 
 fn float(b: &[u8]) -> f64 {
-    match b.len() {
-        4 => f32::from_be_bytes(b.try_into().unwrap()) as f64,
-        8 => f64::from_be_bytes(b.try_into().unwrap()),
+    match *b {
+        [a, b, c, d] => f32::from_be_bytes([a, b, c, d]) as f64,
+        [a, b, c, d, e, f, g, h] => f64::from_be_bytes([a, b, c, d, e, f, g, h]),
         _ => 0.0,
     }
 }
@@ -208,7 +223,12 @@ impl MkvDemuxer {
         let mut cues_at = None;
         let mut seek_cues = None;
         let first_cluster;
+        let mut elements = 0;
         loop {
+            elements += 1;
+            if elements > MAX_HEADER_ELEMENTS {
+                return Err("This file has too many header elements".into());
+            }
             let raw = source.read_at(pos, 16)?;
             let Some(h) = read_head(&raw) else {
                 return Err("This file has no video clusters".into());
@@ -218,7 +238,7 @@ impl MkvDemuxer {
                 break;
             }
             let size = h.size.ok_or("unsized header element")?;
-            let body_at = pos + h.header;
+            let body_at = pos.saturating_add(h.header);
             if matches!(h.id, ID_SEEKHEAD | ID_INFO | ID_TRACKS) {
                 if size > MASTER_LIMIT {
                     return Err("a header section is too large for this TV".into());
@@ -239,14 +259,14 @@ impl MkvDemuxer {
                                 }
                             }
                             if sid == ID_CUES {
-                                seek_cues = Some(segment_start + spos);
+                                seek_cues = Some(segment_start.saturating_add(spos));
                             }
                         }
                     }
                     ID_INFO => {
                         for (id, v) in children(&body) {
                             match id {
-                                ID_SCALE => scale_ns = uint(v).max(1),
+                                ID_SCALE => scale_ns = uint(v).clamp(1, 1_000_000_000),
                                 ID_DURATION => duration = float(v),
                                 _ => {}
                             }
@@ -255,6 +275,9 @@ impl MkvDemuxer {
                     _ => {
                         for (id, b) in children(&body) {
                             if id == ID_ENTRY {
+                                if tracks.len() >= MAX_TRACKS {
+                                    return Err("This file has more tracks than this TV can index".into());
+                                }
                                 tracks.push(parse_track(b));
                             }
                         }
@@ -263,7 +286,7 @@ impl MkvDemuxer {
             } else if h.id == ID_CUES {
                 cues_at = Some(pos);
             }
-            pos = body_at + size;
+            pos = body_at.saturating_add(size);
         }
         let cues_at = cues_at.or(seek_cues);
         let vt = tracks
@@ -291,7 +314,9 @@ impl MkvDemuxer {
             .map(|s| (s.width, s.height, s.bit_depth))
             .unwrap_or((vt.width, vt.height, 8));
         let mut info = MediaInfo {
-            duration_secs: duration * scale_ns as f64 / 1e9,
+            duration_secs: Some(duration * scale_ns as f64 / 1e9)
+                .filter(|d| d.is_finite() && *d >= 0.0)
+                .unwrap_or(0.0),
             ..MediaInfo::default()
         };
         info.video = Some(VideoInfo {
@@ -372,12 +397,15 @@ impl MkvDemuxer {
         if h.id != ID_CUES || size > MASTER_LIMIT {
             return;
         }
-        let Ok(body) = self.source.read_at(at + h.header, size as usize) else {
+        let Ok(body) = self.source.read_at(at.saturating_add(h.header), size as usize) else {
             return;
         };
         for (id, point) in children(&body) {
             if id != ID_CUE_POINT {
                 continue;
+            }
+            if self.cues.len() >= MAX_CUES {
+                break;
             }
             let (mut time, mut cluster) = (0u64, None);
             for (id, b) in children(point) {
@@ -394,13 +422,14 @@ impl MkvDemuxer {
                 }
             }
             if let Some(c) = cluster {
-                self.cues.push((self.ticks_us(time as i64), self.segment_start + c));
+                let at = self.segment_start.saturating_add(c);
+                self.cues.push((self.ticks_us(time as i64), at));
             }
         }
     }
 
     fn ticks_us(&self, ticks: i64) -> i64 {
-        ticks * self.scale_ns as i64 / 1000
+        ticks.saturating_mul(self.scale_ns as i64) / 1000
     }
 
     fn step(&mut self) -> Result<bool, String> {
@@ -415,20 +444,20 @@ impl MkvDemuxer {
             self.eof = true;
             return Ok(false);
         };
-        let body = self.pos + h.header;
+        let body = self.pos.saturating_add(h.header);
         if h.id == ID_CLUSTER {
             self.in_cluster = true;
-            self.cluster_end = h.size.map(|s| body + s);
+            self.cluster_end = h.size.map(|s| body.saturating_add(s));
             self.pos = body;
             return Ok(true);
         }
         if !self.in_cluster {
-            self.pos = body + h.size.ok_or("unsized element outside a cluster")?;
+            self.pos = body.saturating_add(h.size.ok_or("unsized element outside a cluster")?);
             return Ok(true);
         }
         let size = h.size.ok_or("unsized element in a cluster")?;
         match h.id {
-            ID_TIMECODE => {
+            ID_TIMECODE if size <= 8 => {
                 let b = self.source.read_at(body, size as usize)?;
                 self.cluster_tc = uint(&b) as i64;
             }
@@ -460,7 +489,7 @@ impl MkvDemuxer {
             }
             _ => {}
         }
-        self.pos = body + size;
+        self.pos = body.saturating_add(size);
         Ok(true)
     }
 
@@ -480,7 +509,7 @@ impl MkvDemuxer {
             return;
         }
         let data = &b[n + 3..];
-        let us = self.ticks_us(self.cluster_tc + rel);
+        let us = self.ticks_us(self.cluster_tc.saturating_add(rel));
         if self.skip_until_us.is_some_and(|t| us < t) && track != self.video_track {
             return;
         }
@@ -515,9 +544,13 @@ impl Demuxer for MkvDemuxer {
     }
 
     fn next(&mut self) -> Result<Option<Packet>, String> {
+        let started = self.pos;
         loop {
             if let Some(p) = self.queue.pop_front() {
                 return Ok(Some(p));
+            }
+            if self.pos.saturating_sub(started) > SCAN_LIMIT {
+                return Err("This file has no playable pictures or sound".into());
             }
             if !self.step()? {
                 return Ok(self.queue.pop_front());

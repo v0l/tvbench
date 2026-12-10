@@ -81,7 +81,7 @@ impl Source for StreamSource {
         if offset < self.window_start {
             return Err("this stream cannot be read backwards, it is live".into());
         }
-        let want_end = offset + len as u64;
+        let want_end = offset.saturating_add(len as u64);
         let mut chunk = [0u8; 16 * 1024];
         while !self.eof && self.window_start + (self.window.len() as u64) < want_end {
             let n = self.reader.read(&mut chunk).map_err(|e| e.to_string())?;
@@ -89,6 +89,10 @@ impl Source for StreamSource {
                 self.eof = true;
             } else {
                 self.window.extend_from_slice(&chunk[..n]);
+                if self.window_start + (self.window.len() as u64) <= offset {
+                    self.window_start += self.window.len() as u64;
+                    self.window.clear();
+                }
             }
         }
         let from = ((offset - self.window_start) as usize).min(self.window.len());
