@@ -96,7 +96,7 @@ Size budget. The TV has 3.9 GB free on `/media`, where installed apps live, and 
 
 Native dependencies for the target: `drm-sys` and `wayland-sys` load their libraries at run time or are unused, `alsa`, `opus` and `cpal` are not in the graph, and there is no sqlite in the workspace. Nothing needs a system library at build time.
 
-Player. The GStreamer path of lumina-video-core is not built for webOS, and there is no GStreamer player on the TV side to depend on. The pinned lumina-video-core revision has no FFmpeg or hwmedia path, so the webOS build has no player yet: the app runs with the fake player, and nothing plays. Playing needs the lumina FFmpeg and hwmedia series and a webOS `Player` on top of hwmedia NDL. The audio and subtitle policy modules are copied under `src/media_policy` for the build without lumina and stay the lumina ones on desktop.
+Player. The GStreamer path of lumina-video-core is not built for webOS. The webOS build plays through `PresentedPlayer` (see webos-play.md), which needs a demuxer: until the FFmpeg demuxer lands the build refuses to start playback with a plain message. The audio and subtitle policy modules are copied under `src/media_policy` for the build without lumina and stay the lumina ones on desktop.
 
 ## Window, graphics and input backend
 
@@ -157,6 +157,8 @@ After the install the script reads `luna://com.webos.applicationManager/listApps
 
 First run: open the launcher and pick tvbench. Until the window backend is tried on the TV the app may exit at start, so read `webos.log` as described under Window, graphics and input backend. If the install call reports an error, read `/media/developer/log` on the TV before trying again. The ssh route needs Developer Mode switched on and its session extended.
 
+The play path (presented NDL video first, V4L2 frames as the fallback) is in [webos-play.md](webos-play.md).
+
 ## Checked on the TV and not
 
 | Item | State |
@@ -173,13 +175,14 @@ First run: open the launcher and pick tvbench. Until the window backend is tried
 | Install, appears in the launcher list, launch, remove | not tried |
 | Any tvbench or wgpu code on the TV | not tried |
 | Window, GLES context, frame times, video plane, passthrough, remote keys | not tried (window, GLES and keys are written, see Window, graphics and input backend) |
+| Presented video and audio through the TV decoder | written and tested with the fake backend only, not tried (see webos-play.md) |
 
 ## Follow up steps
 
 1. Cross build: done, see Cross build. Check `webosbrew-toolbox-ipk-verify` against firmware 11 with the ipk step.
 2. Packager and appinfo: done, see Package. The bundled FFmpeg built for armel is added when the player exists.
 3. Window and input backend: `tv-app` `webos` module on the TV's SDL, one fullscreen window sized from the output (1920x1080 first, 3840x2160 after `ep2`), key map (arrows, Enter, Back with the access policy hint, colour keys), pointer events for the Magic Remote, all three seats. Layout tests stay in process with synthetic events.
-4. Video: the hwmedia NDL presented layer with the SDL exported window; V4L2 NM12 path as the fallback; the transparent hole in the renderer; no picture claim until a person sees it.
+4. Video: the presented layer player is written, see webos-play.md. Still to do: the FFmpeg demuxer, wiring it in `webos_window.rs` with the exported window id and a surface alpha mode that shows the plane, and the V4L2 NM12 fallback.
 5. Audio: PulseAudio first (one sink at 48 kHz stereo), then the NDL path and AC3 and EAC3 passthrough checks per [audio.md](audio.md). Atmos stays not claimed until heard through eARC.
 6. Install and update: `ares-install` for development, the Homebrew Channel repository manifest (a JSON package file next to the release ipk) for users. An update is a new ipk with a higher `version`. There is no rollback on the TV, the TV firmware is untouched, and removing the app is the way back.
 7. CI: a job that installs the webosbrew SDK archive, builds the ipk and runs `ipk-verify`, uploading the ipk as an artifact. No TV in CI.
