@@ -5307,6 +5307,7 @@ dependencies = [
 name = "tv-app"
 version = "0.1.0"
 dependencies = [
+ "alsa",
  "anyhow",
  "arboard",
  "ash",
@@ -5314,6 +5315,7 @@ dependencies = [
  "chrono",
  "dolby_vision",
  "drm",
+ "ffmpeg-next",
  "glass_bench_core",
  "glass_bench_render",
  "glass_bench_ui",
