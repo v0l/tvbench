@@ -61,6 +61,7 @@ No Raspberry Pi 5 has booted a tvbench image. Every row below that needs one is 
 | Edge anti-aliasing at every quality level | works in tests | edge error limits hold at High, Medium and Low on llvmpipe, not yet tried on a real Pi 5 |
 | Web apps in a kiosk browser | not yet tried | no browser is in the image |
 | HDR output, audio passthrough | not yet tried | not implemented, SDR and PCM only |
+| webOS release row, in app update with hash check and rollback, Homebrew Channel manifest | works in tests | `crates/tv-update/tests/webos.rs` with a fake feed and fake installer (corrupt, hash mismatch, install failure, crash on start, success); workflow and `scripts/webos-release.sh` run in dry form without a TV. First real install and update on a TV: UNTRIED |
 | webOS native app on an LG C4 | design only, not yet tried | `docs/webos.md`: read only facts from the TV (32 bit soft float userland, Wayland with webOS shell, Mali GLES 3.2, no Vulkan). No tvbench code has run on a TV. The SDL window, GLES surface and remote key map are written and tested in process with a fake window host and synthetic SDL events; window, graphics and input on the TV are UNTRIED |
 | Dolby Vision profiles 5, 7, 8.1, 8.2, 8.4 | works in tests | plays as HDR10, HLG or mapped with the RPU in software on lavapipe, not verified on a TV, see dolby-vision.md |
 | Writing a real card with the USB maker | not yet tried | only loop files were written |

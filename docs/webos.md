@@ -159,6 +159,10 @@ First run: open the launcher and pick tvbench. Until the window backend is tried
 
 The play path (presented NDL video first, V4L2 frames as the fallback) is in [webos-play.md](webos-play.md).
 
+## Release and update
+
+Install from a release: download `tvbench-<tag>-webos-armv7.ipk`, check it against `SHA256SUMS`, then `scripts/webos-install.sh <tv-address> --ipk <file>`. Updates, the Homebrew Channel manifest `webosbrew.json` and how to submit it are in [release.md](release.md). None of it has run on a TV.
+
 ## Checked on the TV and not
 
 | Item | State |
@@ -184,6 +188,6 @@ The play path (presented NDL video first, V4L2 frames as the fallback) is in [we
 3. Window and input backend: `tv-app` `webos` module on the TV's SDL, one fullscreen window sized from the output (1920x1080 first, 3840x2160 after `ep2`), key map (arrows, Enter, Back with the access policy hint, colour keys), pointer events for the Magic Remote, all three seats. Layout tests stay in process with synthetic events.
 4. Video: the presented layer player is written, see webos-play.md. Still to do: the FFmpeg demuxer, wiring it in `webos_window.rs` with the exported window id and a surface alpha mode that shows the plane, and the V4L2 NM12 fallback.
 5. Audio: PulseAudio first (one sink at 48 kHz stereo), then the NDL path and AC3 and EAC3 passthrough checks per [audio.md](audio.md). Atmos stays not claimed until heard through eARC.
-6. Install and update: `ares-install` for development, the Homebrew Channel repository manifest (a JSON package file next to the release ipk) for users. An update is a new ipk with a higher `version`. There is no rollback on the TV, the TV firmware is untouched, and removing the app is the way back.
+6. Install and update: done, see Release and update.
 7. CI: a job that installs the webosbrew SDK archive, builds the ipk and runs `ipk-verify`, uploading the ipk as an artifact. No TV in CI.
-8. Release workflow: a webOS row that attaches `org.tvbench.app_<version>_arm.ipk` and its sha256 to a release. The status row stays not tried until a person ran it on a TV.
+8. Release workflow: done, see Release and update.

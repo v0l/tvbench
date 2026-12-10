@@ -297,6 +297,7 @@ impl Shell {
             let window = window.clone();
             tv_app::wake::install(move || window.request_redraw());
         }
+        tv_app::wake::spawn_clock_ticker();
         pump.configure(config.clone());
         self.live = Some(Live {
             pump,

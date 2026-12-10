@@ -754,6 +754,11 @@ impl SettingsView {
                 return Outcome::LiveChanged;
             }
             Pref::Updates => {
+                if env.updates.is_webos() {
+                    return match env.updates.press() {
+                        Ok(m) | Err(m) => Outcome::Toast(m),
+                    };
+                }
                 if env.updates.start() {
                     return Outcome::Toast("Checking for updates".into());
                 }

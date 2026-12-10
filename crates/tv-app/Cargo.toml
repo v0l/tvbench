@@ -37,6 +37,10 @@ name = "lumina_player"
 required-features = ["desktop"]
 
 [[test]]
+name = "policy_drift"
+required-features = ["desktop"]
+
+[[test]]
 name = "playback_suite"
 required-features = ["desktop"]
 
@@ -127,6 +131,7 @@ libc = "0.2"
 ash = "0.38"
 
 [dev-dependencies]
+sha2 = "0.10"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tempfile = "3"
 dolby_vision = { version = "3.4.0", default-features = false }

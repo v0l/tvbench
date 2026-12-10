@@ -52,7 +52,7 @@ pub const INFO_REFRESH_SECS: f32 = 1.0;
 pub fn fetch_cues(url: &str) -> Option<tv_core_subtitles::Cues> {
     let mut res = ureq::get(url).call().ok()?;
     let text = res.body_mut().read_to_string().ok()?;
-    let track = crate::media_policy::subtitles::SubtitleTrack::from_srt(&text).ok()?;
+    let track = tv_core::media_policy::subtitles::SubtitleTrack::from_srt(&text).ok()?;
     Some(tv_core_subtitles::Cues(
         track
             .cues
@@ -846,7 +846,7 @@ mod tests {
         std::fs::write(&file, "1\n00:00:01,000 --> 00:00:03,000\nBonjour\n").unwrap();
         let cues = fetch_cues(&format!("file://{}", file.display()));
         assert!(cues.is_none());
-        let parsed = crate::media_policy::subtitles::SubtitleTrack::from_srt(
+        let parsed = tv_core::media_policy::subtitles::SubtitleTrack::from_srt(
             "1\n00:00:01,000 --> 00:00:03,000\nBonjour\n",
         )
         .unwrap();

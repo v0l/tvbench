@@ -8,7 +8,6 @@ pub mod audio_server;
 pub mod settings_registry;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod audio_sink;
-pub mod media_policy;
 pub mod bench;
 pub mod cec_link;
 pub mod cli;
@@ -105,6 +104,7 @@ pub mod view_sources;
 pub mod view_network;
 pub mod webos_host;
 pub mod webos_input;
+pub mod webos_update;
 pub mod demux;
 pub mod presented_player;
 pub mod video_hole;
