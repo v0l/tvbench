@@ -20,8 +20,7 @@ trap 'rm -rf "$tmp"' EXIT
 export TVBENCH_CONFIG_DIR="$tmp/config"
 mkdir -p "$TVBENCH_CONFIG_DIR"
 
-target=${CARGO_TARGET_DIR:-$repo/target}
-junit="$target/nextest/ci/junit.xml"
+junit="$repo/target/nextest/ci/junit.xml"
 fail=0
 step() {
     echo "== $*"

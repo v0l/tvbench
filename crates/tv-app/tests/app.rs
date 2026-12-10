@@ -153,7 +153,7 @@ fn frames(a: &mut App, n: u32, ms: f32) {
 #[test]
 fn quality_ladder_steps_down_when_frames_are_late_and_stays_when_pinned() {
     let mut a = app();
-    frames(&mut a, 30, 40.0);
+    frames(&mut a, 200, 8.0);
     assert_eq!(a.quality(), glass_bench_render::Quality::High);
     frames(&mut a, 30, 25.0);
     assert_eq!(a.quality(), glass_bench_render::Quality::Medium);
