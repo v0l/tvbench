@@ -1103,6 +1103,7 @@ impl App {
                 self.start_playback(id);
             }
             Outcome::OpenTuner => {
+                log::info!("panel tuner opened");
                 self.panel = Some(Box::new(crate::view_tuner::TunerView::new(&self.env)));
             }
             Outcome::OpenScan => self.open_scan_for_entry(),
@@ -1110,9 +1111,11 @@ impl App {
                 self.panel = Some(Box::new(crate::view_fixmatch::FixMatchView::new(&item)));
             }
             Outcome::OpenMetadata => {
+                log::info!("panel metadata opened");
                 self.panel = Some(Box::new(crate::view_metadata::MetadataView::new(&self.env)));
             }
             Outcome::OpenLogs => {
+                log::info!("panel logs opened");
                 self.panel = Some(Box::new(crate::view_logs::LogsView::new()));
             }
             Outcome::OpenNetwork => {
