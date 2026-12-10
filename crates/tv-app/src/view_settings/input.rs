@@ -7,6 +7,42 @@ use crate::view_home::Outcome;
 
 use super::{COLUMN_BASE, CONTENT_TOP, HELP_GAP, HELP_H, Level, SettingsView};
 
+const TYPE_AHEAD_SECS: f32 = 1.2;
+
+impl SettingsView {
+    pub fn find(&mut self, query: &str, env: &mut Env) -> bool {
+        let hits = {
+            let label = |p| {
+                let (l, _, h) = self.data(p, env);
+                (l, h)
+            };
+            crate::settings_rows::search(&self.ctx, &label, query)
+        };
+        match hits.first() {
+            Some((pref, _)) => self.goto(*pref, env),
+            None => false,
+        }
+    }
+
+    pub fn open_path(&mut self, path: &str, env: &mut Env) -> bool {
+        if let Some(pref) = crate::settings_rows::pref_at(path, &self.ctx) {
+            return self.goto(pref, env);
+        }
+        let Some(cat) = crate::settings_rows::category_at(path, &self.ctx) else {
+            return false;
+        };
+        let Some(i) = self.cats_list.iter().position(|c| *c == cat) else {
+            return false;
+        };
+        self.select_category(i, env);
+        self.cats.set_focus(i, 0);
+        self.level = Level::Column;
+        let g = self.cats.clone();
+        self.anim.sync(&g, true);
+        true
+    }
+}
+
 impl crate::nav::Screen for SettingsView {
     fn grid(&self) -> &FocusGrid {
         self.active_grid()
@@ -84,6 +120,15 @@ impl Pointable for SettingsView {
 
     fn key(&mut self, key: Key, env: &mut Env) -> Outcome {
         self.press(key, env)
+    }
+
+    fn type_ahead(&mut self, c: char, env: &mut Env) -> bool {
+        if self.t - self.typed_at > TYPE_AHEAD_SECS {
+            self.query.clear();
+        }
+        self.typed_at = self.t;
+        self.query.push(c);
+        self.find(&self.query.clone(), env)
     }
 
     fn scroll(&mut self, _at: (f32, f32), _dx: f32, dy: f32, direct: bool, env: &mut Env) -> bool {

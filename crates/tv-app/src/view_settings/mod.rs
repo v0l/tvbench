@@ -54,8 +54,7 @@ const CAT_PITCH: f32 = 84.0;
 const CAT_H: f32 = 76.0;
 const SOURCE_PITCH: f32 = 210.0;
 const SOURCE_H: f32 = 190.0;
-const ROW_PITCH: f32 = 98.0;
-const ROW_H: f32 = 86.0;
+use crate::settings_rows::ROW_H;
 
 pub struct SettingsView {
     pub grid: FocusGrid,
@@ -79,6 +78,8 @@ pub struct SettingsView {
     pub hdmi: Option<crate::hdmi_link::HdmiLink>,
     pub bench: Option<crate::bench::last::LastRun>,
     t: f32,
+    query: String,
+    typed_at: f32,
     hits: Hits,
 }
 
@@ -135,6 +136,8 @@ impl SettingsView {
             hdmi,
             bench: crate::bench::last::LastRun::load(),
             t: 0.0,
+            query: String::new(),
+            typed_at: f32::NEG_INFINITY,
             hits: Hits::default(),
         };
         v.rebuild();
@@ -186,8 +189,7 @@ impl SettingsView {
             .position(|p| *p == pref)
     }
 
-    pub fn goto(&mut self, pref: Pref, env: &mut Env) -> bool {
-        let Some(cat) = registry::category_of(pref) else {
+    pub fn goto(&mut self, pref: Pref, env: &mut Env) -> bool {        let Some(cat) = registry::category_of(pref) else {
             return false;
         };
         let Some(i) = self.cats_list.iter().position(|c| *c == cat) else {
@@ -372,7 +374,7 @@ impl SettingsView {
                 (n as f32 * SOURCE_PITCH, ROW_H)
             }
         } else {
-            (row as f32 * ROW_PITCH, ROW_H)
+            (crate::settings_rows::row_top(row), ROW_H)
         }
     }
 

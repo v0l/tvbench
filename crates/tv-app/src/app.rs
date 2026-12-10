@@ -1290,6 +1290,20 @@ impl App {
         self.settle(1.0);
     }
 
+    pub fn open_settings(&mut self, path: &str) -> bool {
+        if !matches!(self.screen, Page::Settings(_)) {
+            self.open_tab(crate::nav::Destination::Settings.index());
+        }
+        let found = match &mut self.screen {
+            Page::Settings(s) => s.open_path(path, &mut self.env),
+            _ => false,
+        };
+        if found {
+            self.focus_content();
+        }
+        found
+    }
+
     pub fn settings_view(&self) -> Option<&SettingsView> {
         match &self.screen {
             Page::Settings(s) => Some(s),

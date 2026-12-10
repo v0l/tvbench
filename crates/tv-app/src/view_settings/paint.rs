@@ -1,14 +1,14 @@
-use glass_bench_render::{Painter, TextAlign, TextStyle};
+use glass_bench_render::{Painter, TextStyle};
 use tv_core::geom::{Color, Rect};
 
 use crate::app::Env;
 use crate::settings_registry::{self as registry, CategoryId};
+use crate::settings_rows::{self, ROW_H};
 use crate::stage::Stage;
 use crate::ui::{self, INK, paper};
 
 use super::{
-    CAT_H, CAT_PITCH, CAT_TOP, COLUMN_BASE, CONTENT_TOP, HELP_GAP, HELP_H, Level, ROW_H,
-    ROW_PITCH, SettingsView,
+    CAT_H, CAT_PITCH, CAT_TOP, COLUMN_BASE, CONTENT_TOP, HELP_GAP, HELP_H, Level, SettingsView,
 };
 
 impl SettingsView {
@@ -82,45 +82,25 @@ impl SettingsView {
 
     fn paint_rows(&mut self, st: &mut Stage, p: &mut Painter, env: &Env, x: f32, w: f32, visible: Rect) {
         let oy = CONTENT_TOP - self.scroll.offset();
-        let pill_w = (w * 0.5).clamp(260.0, 480.0);
         for (i, pref) in self.rows.clone().iter().enumerate() {
-            let y = oy + i as f32 * ROW_PITCH;
+            let y = oy + settings_rows::row_top(i);
             if y + ROW_H < visible.y || y > visible.bottom() {
                 continue;
             }
             let (label, value, _hint) = self.data(*pref, env);
             let panel = Rect::new(x, y, w, ROW_H);
-            ui::glass(p, panel, 30.0, 0.25);
-            let value_x = panel.right() - 30.0 - pill_w;
-            let label_w = (value_x - panel.x - 60.0).max(120.0);
-            let label_style = TextStyle::new(28.0, 700, ui::txt(1.0)).width(label_w).lines(2);
-            let lines = st.r.measure_text(&label, &label_style).height;
-            let text_top = y + (ROW_H - lines) * 0.5;
-            if text_top + lines > visible.y {
-                p.text(panel.x + 36.0, text_top, &label, label_style);
-            }
-            let f = if self.level == Level::Rows {
+            let focus = if self.level == Level::Rows {
                 self.anim.amt(i, 0).clamp(0.0, 1.0)
             } else {
                 0.0
             };
-            let (f, ring) = ui::hover_split(f);
-            let rect = Rect::new(value_x, y + 7.0, pill_w, 72.0);
             self.hits.item(panel, Some(visible), i, 0);
-            p.push_scale_about(rect.x + pill_w * 0.5, rect.y + 36.0, 1.0 + 0.06 * f);
-            if f > 0.02 {
-                p.glow(rect, 40.0, 40.0, paper(0.3 * f));
-            }
-            p.fill(rect, 40.0, paper(0.10 + 0.86 * f + ui::hover_lift(0.10) * ring));
-            let value_style = TextStyle::new(26.0, 700, ui::txt(0.92).mix(INK, f))
-                .width(pill_w - 24.0)
-                .align(TextAlign::Center)
-                .lines(2);
-            let vh = st.r.measure_text(&value, &value_style).height;
-            if rect.y + (rect.h + vh) * 0.5 > visible.y {
-                p.text(rect.x + 12.0, rect.y + (rect.h - vh) * 0.5, &value, value_style);
-            }
-            p.pop_transform();
+            let look = settings_rows::RowLook {
+                label: &label,
+                value: &value,
+                focus,
+            };
+            settings_rows::paint_row(st, p, panel, visible, &look);
         }
     }
 
