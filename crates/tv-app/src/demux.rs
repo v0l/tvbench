@@ -1,5 +1,11 @@
 use hwmedia::{Chunk, Codec, SideData};
 
+pub mod es;
+pub mod mkv;
+pub mod mp4;
+pub mod source;
+pub mod ts;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PacketKind {
     Video,
@@ -64,6 +70,31 @@ pub struct NoDemuxer;
 impl DemuxOpener for NoDemuxer {
     fn open(&self, _url: &str, _start_secs: f64) -> Result<Box<dyn Demuxer>, String> {
         Err("This build has no demuxer for the TV decoder yet, so nothing can be played".into())
+    }
+}
+
+pub struct ContainerOpener;
+
+pub fn open_container(
+    mut src: Box<dyn source::Source>,
+    start_secs: f64,
+) -> Result<Box<dyn Demuxer>, String> {
+    let head = src.read_at(0, 1024)?;
+    if ts::looks_like_ts(&head) {
+        return Ok(Box::new(ts::TsDemuxer::open(src, start_secs)?));
+    }
+    if mkv::looks_like_matroska(&head) {
+        return Ok(Box::new(mkv::MkvDemuxer::open(src, start_secs)?));
+    }
+    if mp4::looks_like_mp4(&head) {
+        return Ok(Box::new(mp4::Mp4Demuxer::open(src, start_secs)?));
+    }
+    Err("This file is not an MPEG-TS, MP4 or Matroska stream the TV player understands".into())
+}
+
+impl DemuxOpener for ContainerOpener {
+    fn open(&self, url: &str, start_secs: f64) -> Result<Box<dyn Demuxer>, String> {
+        open_container(source::open_source(url)?, start_secs)
     }
 }
 
