@@ -92,6 +92,10 @@ required-features = ["desktop"]
 name = "playbench"
 required-features = ["desktop"]
 
+[[example]]
+name = "webos_egl_probe"
+required-features = ["webos"]
+
 [features]
 default = ["desktop"]
 desktop = ["dep:winit", "dep:arboard", "dep:lumina-video-core", "lumina-video-core/hwmedia", "wgpu/vulkan"]

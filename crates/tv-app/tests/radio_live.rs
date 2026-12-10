@@ -326,3 +326,22 @@ fn the_video_path_never_starts_an_audio_only_service() {
     assert_eq!(positions, 0, "the video path played an audio only stream");
     println!("RED video path on audio only TS: positions {positions}, failed {failed:?}");
 }
+
+#[test]
+fn probe_threads_never_own_the_player_state() {
+    let Ok(gpu) = Gpu::headless().map(Arc::new) else {
+        eprintln!("skipped: no gpu");
+        return;
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/stall", listener.local_addr().unwrap());
+    let mut player = LuminaPlayer::new(gpu, glass_bench_render::SCENE_FORMAT);
+    player.start(&url, 0).unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(
+        player.shared_handles(),
+        1,
+        "a probe thread keeps the renderer alive past the player"
+    );
+    drop(player);
+}
