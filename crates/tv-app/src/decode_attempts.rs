@@ -548,7 +548,12 @@ impl Attempts {
     }
 
     pub fn software_won_after_hardware(&self) -> bool {
-        self.winner.as_ref().is_some_and(|w| !w.hardware) && self.tried_hardware()
+        let software_now = match (&self.winner, &self.current) {
+            (Some(w), _) => !w.hardware,
+            (None, Some(c)) => !c.hardware,
+            (None, None) => false,
+        };
+        software_now && self.tried_hardware()
     }
 
     pub fn summary(&self) -> String {
