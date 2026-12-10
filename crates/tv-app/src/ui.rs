@@ -62,6 +62,12 @@ pub fn skin() -> Skin {
     Skin::new(Theme::cinema().with_high_contrast(high_contrast())).with_pointer(pointer_mode())
 }
 
+pub use glass_bench_ui::CardLook;
+
+pub fn card_look(focus: f32) -> CardLook {
+    CardLook::new(&skin(), focus)
+}
+
 pub fn hover_split(f: f32) -> (f32, f32) {
     skin().hover_split(f)
 }
@@ -539,12 +545,6 @@ pub fn tag_for(item: &MediaItem) -> Option<String> {
             .map(|r| format!("{} min", r / 60)),
         _ => None,
     }
-}
-
-pub use glass_bench_ui::CardLook;
-
-pub fn card_look(focus: f32) -> CardLook {
-    CardLook::new(&skin(), focus)
 }
 
 pub fn card(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rect, look: CardLook) {

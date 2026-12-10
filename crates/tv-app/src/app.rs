@@ -62,6 +62,35 @@ type Finished = (
 );
 
 const BANNER_SECS: f32 = 3.0;
+
+#[derive(Clone, Debug, PartialEq)]
+struct SimpleSettings {
+    render_scale: Option<f32>,
+    reduced: bool,
+    high_contrast: bool,
+    key_hints: bool,
+    scroll_anchor: f32,
+    quality: &'static str,
+    overscan: u32,
+    screensaver: usize,
+    hdr_output: bool,
+}
+
+impl SimpleSettings {
+    fn of(s: &crate::view_settings::Settings) -> SimpleSettings {
+        SimpleSettings {
+            render_scale: s.render_scale,
+            reduced: s.reduced,
+            high_contrast: s.high_contrast,
+            key_hints: s.key_hints,
+            scroll_anchor: s.scroll_anchor,
+            quality: crate::view_settings::quality_key(s.quality),
+            overscan: s.overscan,
+            screensaver: s.screensaver,
+            hdr_output: s.hdr_output,
+        }
+    }
+}
 const TOAST_SECS: f32 = 1.8;
 
 fn toast_stack(reduced: bool) -> glass_bench_ui::ToastStack {
@@ -116,7 +145,8 @@ pub struct App {
     presented: bool,
     hole: crate::video_hole::HoleHandle,
     persist_dir: Option<std::path::PathBuf>,
-    saved_simple: Option<(Option<f32>, bool, bool, bool, f32)>,
+    quality_pinned_for_run: bool,
+    saved_simple: Option<SimpleSettings>,
     pub stats_overlay: bool,
     pub frame_ms: f32,
     ladder_sig: (&'static str, usize, bool, bool, (u32, u32)),
@@ -377,6 +407,7 @@ impl App {
             presented: false,
             hole: crate::video_hole::HoleHandle::default(),
             persist_dir: None,
+            quality_pinned_for_run: false,
             saved_simple: None,
             stats_overlay: std::env::var("TVBENCH_STATS").is_ok(),
             frame_ms: 0.0,
@@ -1015,17 +1046,22 @@ impl App {
         let Some(dir) = self.persist_dir.clone() else {
             return;
         };
-        let s = &self.env.settings;
-        let now = (s.render_scale, s.reduced, s.high_contrast, s.key_hints, s.scroll_anchor);
-        if self.saved_simple == Some(now) {
+        let now = SimpleSettings::of(&self.env.settings);
+        if self.saved_simple.as_ref() == Some(&now) {
             return;
         }
+        let _ = tv_core::store::save_setting(&dir, "render_scale", &now.render_scale);
+        let _ = tv_core::store::save_setting(&dir, "reduced_motion", &now.reduced);
+        let _ = tv_core::store::save_setting(&dir, "high_contrast", &now.high_contrast);
+        let _ = tv_core::store::save_setting(&dir, "key_hints", &now.key_hints);
+        let _ = tv_core::store::save_setting(&dir, "scroll_anchor", &now.scroll_anchor);
+        if !self.quality_pinned_for_run {
+            let _ = tv_core::store::save_setting(&dir, "quality", &now.quality);
+        }
+        let _ = tv_core::store::save_setting(&dir, "safe_area", &now.overscan);
+        let _ = tv_core::store::save_setting(&dir, "screensaver", &now.screensaver);
+        let _ = tv_core::store::save_setting(&dir, "hdr_output", &now.hdr_output);
         self.saved_simple = Some(now);
-        let _ = tv_core::store::save_setting(&dir, "render_scale", &now.0);
-        let _ = tv_core::store::save_setting(&dir, "reduced_motion", &now.1);
-        let _ = tv_core::store::save_setting(&dir, "high_contrast", &now.2);
-        let _ = tv_core::store::save_setting(&dir, "key_hints", &now.3);
-        let _ = tv_core::store::save_setting(&dir, "scroll_anchor", &now.4);
     }
 
     fn apply_outcome(&mut self, out: Outcome) {
@@ -1269,15 +1305,23 @@ impl App {
     }
 
     pub fn load_saved_settings(&mut self) {
-        let saved = crate::subtitle_prefs::SubtitlePrefs::load(&crate::config::config_dir());
+        self.load_saved_settings_from(&crate::config::config_dir());
+    }
+
+    pub fn pin_quality_for_run(&mut self, q: Quality) {
+        self.env.settings.quality = Some(q);
+        self.quality_pinned_for_run = true;
+    }
+
+    pub fn load_saved_settings_from(&mut self, dir: &std::path::Path) {
+        let saved = crate::subtitle_prefs::SubtitlePrefs::load(dir);
         self.env.settings.subtitles = saved.clone();
         self.controls.prefs.subtitles = saved;
-        let deinterlace = crate::deinterlace_prefs::load(&crate::config::config_dir());
+        let deinterlace = crate::deinterlace_prefs::load(dir);
         self.env.settings.deinterlace = deinterlace;
         self.playback.player.set_deinterlace(deinterlace);
-        let dir = crate::config::config_dir();
         let s = &mut self.env.settings;
-        let stored = |name: &str| tv_core::store::settings_json::<serde_json::Value>(&dir, name);
+        let stored = |name: &str| tv_core::store::settings_json::<serde_json::Value>(dir, name);
         if let Some(v) = stored("render_scale") {
             s.render_scale = serde_json::from_value(v).unwrap_or(None);
         }
@@ -1293,9 +1337,21 @@ impl App {
         if let Some(v) = stored("scroll_anchor").and_then(|v| v.as_f64()) {
             s.scroll_anchor = v as f32;
         }
-        self.saved_simple = Some((s.render_scale, s.reduced, s.high_contrast, s.key_hints, s.scroll_anchor));
-        self.persist_dir = Some(crate::config::config_dir());
-        self.env.settings.live = crate::live_prefs::LivePrefs::load(&crate::config::config_dir());
+        if let Some(v) = stored("quality").and_then(|v| v.as_str().map(str::to_string)) {
+            s.quality = crate::view_settings::quality_from_key(&v);
+        }
+        if let Some(v) = stored("safe_area").and_then(|v| v.as_u64()) {
+            s.overscan = (v as u32).min(5);
+        }
+        if let Some(v) = stored("screensaver").and_then(|v| v.as_u64()) {
+            s.screensaver = (v as usize).min(crate::view_settings::idle_choices().len() - 1);
+        }
+        if let Some(v) = stored("hdr_output").and_then(|v| v.as_bool()) {
+            s.hdr_output = v;
+        }
+        self.saved_simple = Some(SimpleSettings::of(s));
+        self.persist_dir = Some(dir.to_path_buf());
+        self.env.settings.live = crate::live_prefs::LivePrefs::load(dir);
     }
 
     fn reload_home(&mut self) {

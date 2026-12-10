@@ -213,6 +213,24 @@ pub fn quality_label(q: Option<Quality>) -> &'static str {
     }
 }
 
+pub fn quality_key(q: Option<Quality>) -> &'static str {
+    match q {
+        None => "auto",
+        Some(Quality::Low) => "low",
+        Some(Quality::Medium) => "medium",
+        Some(Quality::High) => "high",
+    }
+}
+
+pub fn quality_from_key(key: &str) -> Option<Quality> {
+    match key {
+        "low" => Some(Quality::Low),
+        "medium" => Some(Quality::Medium),
+        "high" => Some(Quality::High),
+        _ => None,
+    }
+}
+
 pub fn render_scale_label(s: Option<f32>) -> &'static str {
     match s {
         None => "Auto",
