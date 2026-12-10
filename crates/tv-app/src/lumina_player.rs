@@ -808,8 +808,6 @@ impl Player for LuminaPlayer {
                 candidate.map(|c| c.factory.as_str()),
                 candidate.is_some_and(|c| c.hardware),
             )
-            .then_some(())
-            .ok_or_else(|| "the decoder registry is not available".to_string())
         }
         #[cfg(not(target_os = "linux"))]
         {

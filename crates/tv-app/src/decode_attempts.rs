@@ -431,7 +431,7 @@ impl Attempts {
         }
     }
 
-    pub fn next(&mut self) -> Option<DecodeCandidate> {
+    pub fn advance(&mut self) -> Option<DecodeCandidate> {
         let c = self.pending.pop()?;
         self.current = Some(c.clone());
         Some(c)
@@ -764,11 +764,11 @@ mod tests {
     fn each_failure_kind_moves_on_to_the_next_candidate_and_keeps_its_reason() {
         let mut m = FailureMemory::new();
         let mut a = plan_with(vec![report(0, 1.8), report(1, 90.0)], &mut m);
-        assert_eq!(a.next().unwrap(), nv(1));
+        assert_eq!(a.advance().unwrap(), nv(1));
         a.fail(FailureKind::NotNegotiated, "not-negotiated", &mut m);
-        assert_eq!(a.next().unwrap(), nv(0));
+        assert_eq!(a.advance().unwrap(), nv(0));
         a.fail(classify("CUDA_ERROR_OUT_OF_MEMORY"), "x", &mut m);
-        assert_eq!(a.next().unwrap(), sw());
+        assert_eq!(a.advance().unwrap(), sw());
         a.playing();
         let rows = a.rows();
         assert_eq!(rows.len(), 3);
@@ -787,9 +787,9 @@ mod tests {
     fn init_failure_and_a_stall_are_both_recorded() {
         let mut m = FailureMemory::new();
         let mut a = plan_with(vec![report(0, 90.0), report(1, 90.0)], &mut m);
-        a.next();
+        a.advance();
         a.fail(classify("decoder blew up"), "Decoder initialization failed: decoder blew up", &mut m);
-        a.next();
+        a.advance();
         a.stalled(Duration::from_secs(8), &mut m);
         let rows = a.rows();
         assert!(rows[0].value.contains("could not start: decoder blew up"), "{}", rows[0].value);
@@ -801,10 +801,10 @@ mod tests {
     fn a_known_bad_candidate_is_skipped_on_the_next_plan_and_shown() {
         let mut m = FailureMemory::new();
         let mut a = plan_with(vec![report(0, 90.0), report(1, 90.0)], &mut m);
-        let first = a.next().unwrap();
+        let first = a.advance().unwrap();
         a.fail(FailureKind::InitFailed, "boom", &mut m);
         let mut b = plan_with(vec![report(0, 90.0), report(1, 90.0)], &mut m);
-        let started: Vec<_> = std::iter::from_fn(|| b.next()).collect();
+        let started: Vec<_> = std::iter::from_fn(|| b.advance()).collect();
         assert!(!started.contains(&first));
         assert!(matches!(b.log[0].result, AttemptResult::Skipped { .. }));
         assert_eq!(b.log[0].candidate, first);
@@ -814,7 +814,7 @@ mod tests {
     fn a_memory_failure_is_forgotten_once_the_device_reports_the_room() {
         let mut m = FailureMemory::new();
         let mut a = plan_with(vec![report(0, 0.1), report(1, 0.1)], &mut m);
-        a.next();
+        a.advance();
         a.fail(FailureKind::OutOfMemory, "oom", &mut m);
         let b = plan_with(vec![report(0, 0.1), report(1, 0.1)], &mut m);
         assert_eq!(b.log.len(), 1);
@@ -834,7 +834,7 @@ mod tests {
             },
             &mut m,
         );
-        a.next();
+        a.advance();
         a.fail(FailureKind::InitFailed, "nope", &mut m);
         assert!(m.is_empty());
     }
@@ -843,11 +843,11 @@ mod tests {
     fn the_summary_names_every_attempt() {
         let mut m = FailureMemory::new();
         let mut a = plan_with(vec![report(0, 1.8), report(1, 90.0)], &mut m);
-        a.next();
+        a.advance();
         a.fail(FailureKind::InitFailed, "x", &mut m);
-        a.next();
+        a.advance();
         a.fail(FailureKind::InitFailed, "y", &mut m);
-        a.next();
+        a.advance();
         a.playing();
         let s = a.summary();
         assert!(s.contains("GPU 1") && s.contains("GPU 0") && s.contains("no hardware decoder could start"), "{s}");

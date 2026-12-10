@@ -442,7 +442,7 @@ impl Playback {
             let Some(attempts) = self.attempts.as_mut() else {
                 return false;
             };
-            let Some(candidate) = attempts.next() else {
+            let Some(candidate) = attempts.advance() else {
                 return false;
             };
             self.attempt_started = None;

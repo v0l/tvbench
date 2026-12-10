@@ -182,10 +182,8 @@ pub fn candidates_for(
     out
 }
 
-pub fn pin(factory: Option<&str>, hardware: bool) -> bool {
-    if gst::init().is_err() {
-        return false;
-    }
+pub fn pin(factory: Option<&str>, hardware: bool) -> Result<(), String> {
+    gst::init().map_err(|e| format!("the decoder registry is not available: {e}"))?;
     let registry = gst::Registry::get();
     let mut saved = PINNED.lock().unwrap_or_else(|e| e.into_inner());
     for (name, rank) in saved.drain(..) {
@@ -194,8 +192,11 @@ pub fn pin(factory: Option<&str>, hardware: bool) -> bool {
         }
     }
     let Some(chosen) = factory else {
-        return true;
+        return Ok(());
     };
+    if hardware && registry.lookup_feature(chosen).is_none() {
+        return Err(format!("{chosen} is not installed on this machine"));
+    }
     for name in hardware_decoder_names() {
         if name == chosen {
             continue;
@@ -209,7 +210,7 @@ pub fn pin(factory: Option<&str>, hardware: bool) -> bool {
         saved.push((chosen.to_string(), f.rank()));
         f.set_rank(gst::Rank::PRIMARY + 1000);
     }
-    true
+    Ok(())
 }
 
 pub fn options_for(
@@ -266,18 +267,25 @@ mod tests {
             .map(|n| registry.lookup_feature(n).unwrap().rank())
             .collect();
         let keep = names.first().cloned();
-        assert!(pin(keep.as_deref(), true));
+        assert!(pin(keep.as_deref(), true).is_ok());
         for n in names.iter().filter(|n| Some(*n) != keep.as_ref()) {
             assert_eq!(registry.lookup_feature(n).unwrap().rank(), gst::Rank::NONE, "{n}");
         }
         assert!(software_preferred() || names.is_empty());
-        assert!(pin(None, false));
+        assert!(pin(None, false).is_ok());
         let after: Vec<_> = names
             .iter()
             .map(|n| registry.lookup_feature(n).unwrap().rank())
             .collect();
         assert_eq!(before, after);
         assert!(!software_preferred());
+    }
+
+    #[test]
+    fn pinning_a_decoder_that_is_not_installed_fails_with_a_reason() {
+        let err = pin(Some("nvh265device7dec"), true).unwrap_err();
+        assert!(err.contains("not installed"), "{err}");
+        assert!(pin(None, false).is_ok());
     }
 
     #[test]

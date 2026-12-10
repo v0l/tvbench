@@ -56,6 +56,7 @@ fn nvml() -> Option<&'static Nvml> {
 }
 
 pub fn cuda_devices() -> Vec<DeviceReport> {
+    let visible = visible_indices(std::env::var("CUDA_VISIBLE_DEVICES").ok().as_deref());
     let Some(n) = nvml() else {
         return Vec::new();
     };
@@ -63,8 +64,14 @@ pub fn cuda_devices() -> Vec<DeviceReport> {
     if unsafe { (n.count)(&mut count) } != 0 {
         return Vec::new();
     }
-    (0..count)
-        .filter_map(|i| {
+    let physical: Vec<u32> = match visible {
+        Some(list) => list.into_iter().filter(|i| *i < count).collect(),
+        None => (0..count).collect(),
+    };
+    physical
+        .into_iter()
+        .enumerate()
+        .filter_map(|(ordinal, i)| {
             let mut handle: *mut c_void = std::ptr::null_mut();
             let mut info = MemoryInfo::default();
             unsafe {
@@ -73,7 +80,7 @@ pub fn cuda_devices() -> Vec<DeviceReport> {
                 }
             }
             Some(DeviceReport {
-                key: format!("cuda:{i}"),
+                key: format!("cuda:{ordinal}"),
                 free_bytes: Some(info.free),
                 total_bytes: Some(info.total),
             })
@@ -81,9 +88,29 @@ pub fn cuda_devices() -> Vec<DeviceReport> {
         .collect()
 }
 
+pub fn visible_indices(value: Option<&str>) -> Option<Vec<u32>> {
+    let value = value?.trim();
+    if value.is_empty() {
+        return Some(Vec::new());
+    }
+    value
+        .split(',')
+        .map(|p| p.trim().parse::<u32>().ok())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_visible_device_list_maps_cuda_ordinals_to_physical_indices() {
+        assert_eq!(visible_indices(None), None);
+        assert_eq!(visible_indices(Some("1")), Some(vec![1]));
+        assert_eq!(visible_indices(Some("1, 0")), Some(vec![1, 0]));
+        assert_eq!(visible_indices(Some("GPU-abc")), None);
+        assert_eq!(visible_indices(Some("")), Some(vec![]));
+    }
 
     #[test]
     fn every_report_has_free_below_total() {
