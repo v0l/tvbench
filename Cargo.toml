@@ -7,6 +7,9 @@ glass_bench_core = { git = "https://github.com/v0l/glass_bench", rev = "c1705b16
 glass_bench_render = { git = "https://github.com/v0l/glass_bench", rev = "c1705b16505208e1df3b21f3d0f6cae3c6015b07" }
 glass_bench_ui = { git = "https://github.com/v0l/glass_bench", rev = "c1705b16505208e1df3b21f3d0f6cae3c6015b07" }
 
+[patch."https://github.com/v0l/hwmedia"]
+hwmedia = { git = "https://github.com/v0l/hwmedia//", rev = "5e041025359fb5887d9e631486e33d118bbc378d" }
+
 [workspace.package]
 edition = "2024"
 version = "0.1.0"
