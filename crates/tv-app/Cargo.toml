@@ -97,6 +97,10 @@ name = "playcheck"
 required-features = ["desktop"]
 
 [[example]]
+name = "radiocheck"
+required-features = ["desktop"]
+
+[[example]]
 name = "webos_egl_probe"
 required-features = ["webos"]
 
