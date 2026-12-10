@@ -1,0 +1,91 @@
+# Logging
+
+Every crate logs through the `log` crate. One logger, `tv_app::app_log`, is installed at the start of `main` on every platform. It writes each line to the console (stderr) and to a log file. Library code never calls `println!` or `eprintln!`; command output from `tvbench config`, `tvbench db` and `tvbench log` is the only thing printed.
+
+## Where the file is
+
+`<config dir>/logs/tvbench.log`, next to `config.db`. The config dir comes from `tv_store::paths::config_dir`, so tests that set `TVBENCH_CONFIG_DIR` (or run under cargo) never touch a real log.
+
+| Platform | File |
+|---|---|
+| Linux desktop | `~/.config/tvbench/logs/tvbench.log` |
+| Pi image | `/data/tvbench/config/logs/tvbench.log` (Buildroot) or `/var/lib/tvbench/config/logs/tvbench.log` (Debian) |
+| webOS | `logs/tvbench.log` in the app's config directory, the same file the window lines go to; there is no separate `webos.log` any more |
+| iOS | `logs/tvbench.log` under the app's config directory in its sandbox; the console copy goes to stderr, which Xcode and `log stream` show for the app process |
+
+`tvbench log path` prints it. Settings, System, Logs shows it with its size and has a Copy path button.
+
+## Line format
+
+```
+2026-12-12T18:03:11.123Z INFO tv_app::playback [main] first frame after 412 ms
+```
+
+UTC time to the millisecond, level, the module the line came from, the thread name, the message. The console uses the same format. There is no colour in either.
+
+## Levels
+
+| Level | Used for |
+|---|---|
+| error | something the user can see is broken: playback failed, a database would not open, a panic |
+| warn | recovered or degraded: a source failed and was skipped, software decode fallback, a stall, a 429, a rejected request, a write that did not happen |
+| info | lifecycle and decisions: start and stop, the startup block, databases opened and migrated, providers created, screens, playback open, start, first frame and stop, scan start, each transponder and finish, guide steps, update checks, network changes |
+| debug | detail: home rows per provider, metadata requests (host, status, ms), image fetch and decode times, tracks, Back, setting saves, programme titles |
+| trace | per frame and per key: key events, pointer, surface acquire timeouts, image cache hits; off by default |
+
+## Choosing the level
+
+The default is `warn` for dependencies and `info` for the tvbench crates (`tvbench`, `tv_app`, `tv_core`, `tv_providers`, `tv_store`, `tv_update`). The filter is picked in this order, the first one set wins:
+
+1. `RUST_LOG`, the standard env_logger filter, for example `RUST_LOG=tv_app=debug` or `RUST_LOG=info,wgpu_core=warn`.
+2. `TVBENCH_TRACE`, the older variable, read the same way when `RUST_LOG` is unset.
+3. The saved setting `log_level` in `config.db`: `info`, `debug` or `trace` (each applies to the tvbench crates and keeps dependencies at `warn`), or a whole filter string. `tvbench log level debug` and Settings, System, Logs, Level change it. Settings applies it at once; the CLI applies from the next start.
+
+Dependencies log through the same logger, so `RUST_LOG=hwmedia=debug` or `RUST_LOG=lumina_video_core=debug` shows what those crates say, in the same file. The pinned lumina and hwmedia crates are not edited here.
+
+`TVBENCH_TRACE_LOOP` still turns on the per frame `loop`, `slow_frame`, `slow_gap` and `audio-health` lines; they are written at info so they show at the default level while it is set.
+
+## What a log starts with
+
+Every start writes this block at info before anything else:
+
+- `tvbench <version> (<git sha>) starting`
+- the platform: OS, CPU architecture, the OS release and kernel, the CPU count
+- the config dir and the data (image cache) dir
+- the log filter in force
+- the GPU adapter name, backend and driver, and the display size, scale and kiosk flag (window path), or the DRM card and scanout path (direct path), or the webOS window, modes and adapter
+- `opened config.db at schema N`, `opened library.db at schema N` and any migration
+- one line per provider created or not created
+- the decoder candidates and the screen the app boots to
+
+## Rotation
+
+The file is cut when it would pass 4 MiB (`ROTATE_BYTES`): `tvbench.log` becomes `tvbench.log.1`, `.1` becomes `.2`, and so on; 5 files are kept (`KEEP_FILES`), so the log never takes more than 20 MiB.
+
+How those numbers were chosen. MEASURED_RATES. Storage on the boxes: the Pi keeps state on its data partition on the SD card and the TV has 3.9 GB free on `/media` with a 966 MB `/var` overlay and a 986 MB `/tmp` tmpfs ([webos.md](webos.md)). The log is never put in tmpfs, so it survives the restart that follows a crash. 20 MiB is about 0.5 percent of the TV's free space. ROTATION_DERIVATION
+
+## Writing without stalling the UI
+
+A disabled line (for example trace at the default level) costs one atomic load: a test runs 100000 trace calls through the disabled path and compares the total with one 60 Hz frame. Enabled lines are formatted on the calling thread and handed over a bounded queue (4096 lines) to one `log-writer` thread that owns a 64 KiB buffered writer, so a slow disk never blocks the render thread. When the queue is three quarters full, debug and trace lines are dropped first; when it is full, any line is dropped. The writer then writes `dropped N lines` at warn. The buffer is flushed at least once a second, at once after any warn or error line, and on exit. The panic hook writes the panic message, place and backtrace at error and waits for the flush before the process goes on to abort, so a crash keeps its last lines. On webOS and iOS the existing panic behaviour (the diag `panic.txt` when `TVBENCH_DIAG_DIR` is set, then the default hook) still runs after that.
+
+## What is never written
+
+`tv_core::redact::redact` runs over every message before it reaches the console, the file, the CLI or the Logs panel:
+
+- URLs keep their scheme, host, port and path; user and password before the `@` become `*`; query values whose key is a secret (`token`, `api_key`, `password`, `username`, anything ending in `token` or `password`, and the rest of the list in `redact.rs`) become `*`; Xtream style `/live/USER/PASS/` path parts become `*`.
+- `Bearer`, `Basic` and `MediaBrowser` header values, and `key=value` or `key: value` pairs with a secret key, become `*`.
+
+On top of that the code does not log: provider passwords, tokens or API keys (only the host of a provider), the full path of a media file (`tv_core::redact::place` gives the host or the file name), and programme or item titles at info (titles are at debug).
+
+A test runs a fake journey (Home, Library, Live, Settings, a live channel and the Logs panel) with a config holding canary values for an Xtream user and password, a Jellyfin token, a TMDB key and a playlist name, at trace, and fails when any canary is in the file or in the panel.
+
+## Asking a user for a log
+
+1. Settings, System, Logs, Level: Debug. Or on a box with ssh: `tvbench log level debug`, then restart the app.
+2. Make the problem happen again.
+3. `tvbench log export > tvbench-log.txt`, or Settings, System, Logs, Show the last 200 lines, or copy the files in `logs/`.
+4. Set the level back to Info.
+
+## Reading a log
+
+Start at the last `tvbench ... starting` block. A start with no `tvbench stopped` line before the next start means the app died: look for an `ERROR tv_app::diag` panic line, a `gpu device lost` line, or a `dropped N lines` warning. Errors and warnings are easy to find with `grep -E ' (ERROR|WARN) '`.
