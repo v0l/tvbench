@@ -78,6 +78,7 @@ pub enum Pref {
     OsResult,
     System,
     Benchmark,
+    Logs,
     ClearCache,
     CecWake,
     CecActive,
@@ -114,6 +115,7 @@ impl Pref {
             Pref::OsResult,
             Pref::System,
             Pref::Benchmark,
+            Pref::Logs,
             Pref::ClearCache,
             Pref::CecWake,
             Pref::CecActive,
@@ -738,6 +740,7 @@ impl SettingsView {
             }
             Pref::Network => return Outcome::OpenNetwork,
             Pref::Metadata => return Outcome::OpenMetadata,
+            Pref::Logs => return Outcome::OpenLogs,
             Pref::LiveTv => return Outcome::OpenChannels,
             Pref::TunerStatus => return Outcome::OpenTuner,
             Pref::TunerScan => return Outcome::OpenScan,
@@ -1008,6 +1011,11 @@ impl SettingsView {
                 };
                 (s("Benchmark"), v, h)
             }
+            Pref::Logs => (
+                s("Logs"),
+                s("Open"),
+                s("Where the log file is, how much it records, and its last lines"),
+            ),
             Pref::ClearCache => (
                 s("Clear cache"),
                 s("Select to clear"),

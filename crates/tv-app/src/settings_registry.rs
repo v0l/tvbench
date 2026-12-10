@@ -205,10 +205,11 @@ pub static REGISTRY: [Category; 11] = [
         id: CategoryId::System,
         title: "System",
         icon: "system",
-        help: "Version, uptime, diagnostics and the benchmark",
+        help: "Version, uptime, diagnostics, logs and the benchmark",
         rows: &[
             row(Pref::System, Kind::Info),
             row(Pref::Benchmark, Kind::Info),
+            row(Pref::Logs, Kind::Action),
             row(Pref::ClearCache, Kind::Action),
         ],
     },
@@ -312,7 +313,7 @@ mod tests {
             | Pref::GuideBackground
             | Pref::GuideQuiet
             | Pref::GuideIdle => CategoryId::LiveTv,
-            Pref::System | Pref::Benchmark | Pref::ClearCache => CategoryId::System,
+            Pref::System | Pref::Benchmark | Pref::Logs | Pref::ClearCache => CategoryId::System,
         }
     }
 
