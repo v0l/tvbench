@@ -237,6 +237,13 @@ struct Rtsp {
     session: Option<String>,
 }
 
+fn io_at(e: std::io::Error, line: u32) -> TunerError {
+    match io_err(e) {
+        TunerError::Unreachable(m) => TunerError::Unreachable(format!("{m} (satip line {line})")),
+        other => other,
+    }
+}
+
 fn io_err(e: std::io::Error) -> TunerError {
     match e.kind() {
         std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock => TunerError::Timeout,
@@ -246,9 +253,9 @@ fn io_err(e: std::io::Error) -> TunerError {
 
 impl Rtsp {
     fn connect(addr: SocketAddr, base: String, timeout: Duration) -> Result<Rtsp, TunerError> {
-        let stream = TcpStream::connect_timeout(&addr, timeout).map_err(io_err)?;
-        stream.set_read_timeout(Some(timeout)).map_err(io_err)?;
-        stream.set_write_timeout(Some(timeout)).map_err(io_err)?;
+        let stream = TcpStream::connect_timeout(&addr, timeout).map_err(|e| io_at(e, line!()))?;
+        stream.set_read_timeout(Some(timeout)).map_err(|e| io_at(e, line!()))?;
+        stream.set_write_timeout(Some(timeout)).map_err(|e| io_at(e, line!()))?;
         Ok(Rtsp {
             stream,
             base,
@@ -275,7 +282,7 @@ impl Rtsp {
             req.push_str(&format!("{k}: {v}\r\n"));
         }
         req.push_str("\r\n");
-        self.stream.write_all(req.as_bytes()).map_err(io_err)?;
+        self.stream.write_all(req.as_bytes()).map_err(|e| io_at(e, line!()))?;
         self.read_reply()
     }
 
@@ -289,7 +296,7 @@ impl Rtsp {
             if buf.len() > 16 * 1024 {
                 return Err(TunerError::Protocol("reply head too long".into()));
             }
-            let n = self.stream.read(&mut chunk).map_err(io_err)?;
+            let n = self.stream.read(&mut chunk).map_err(|e| io_at(e, line!()))?;
             if n == 0 {
                 return Err(TunerError::Unreachable("connection closed".into()));
             }
@@ -314,7 +321,7 @@ impl Rtsp {
             .min(64 * 1024);
         let mut body = buf[head_end + 4..].to_vec();
         while body.len() < len {
-            let n = self.stream.read(&mut chunk).map_err(io_err)?;
+            let n = self.stream.read(&mut chunk).map_err(|e| io_at(e, line!()))?;
             if n == 0 {
                 break;
             }
@@ -388,7 +395,7 @@ impl TsStream for SatIpStream {
         self.keep_alive();
         self.rtp
             .set_read_timeout(Some(wait.max(Duration::from_millis(1))))
-            .map_err(io_err)?;
+            .map_err(|e| io_at(e, line!()))?;
         let mut buf = [0u8; 2048];
         let deadline = Instant::now() + wait;
         loop {
@@ -545,13 +552,13 @@ impl SatIp {
 
 fn client_ports() -> Result<(UdpSocket, UdpSocket), TunerError> {
     for _ in 0..50 {
-        let rtp = UdpSocket::bind("0.0.0.0:0").map_err(io_err)?;
-        let port = rtp.local_addr().map_err(io_err)?.port();
+        let rtp = UdpSocket::bind("0.0.0.0:0").map_err(|e| io_at(e, line!()))?;
+        let port = rtp.local_addr().map_err(|e| io_at(e, line!()))?.port();
         if port % 2 != 0 || port == u16::MAX {
             continue;
         }
         if let Ok(rtcp) = UdpSocket::bind(("0.0.0.0", port + 1)) {
-            rtcp.set_nonblocking(true).map_err(io_err)?;
+            rtcp.set_nonblocking(true).map_err(|e| io_at(e, line!()))?;
             return Ok((rtp, rtcp));
         }
     }
@@ -595,7 +602,7 @@ impl TunerBackend for SatIp {
             return self.open_http(port, tune, pids);
         }
         let (rtp, rtcp) = client_ports()?;
-        let port = rtp.local_addr().map_err(io_err)?.port();
+        let port = rtp.local_addr().map_err(|e| io_at(e, line!()))?.port();
         let mut rtsp = Rtsp::connect(self.addr()?, self.base(), self.timeout)?;
         let mut t = tune.clone();
         t.source = self.source;
@@ -661,10 +668,10 @@ impl TsStream for HttpStream {
     fn read(&mut self, wait: Duration) -> Result<Vec<u8>, TunerError> {
         self.conn
             .set_read_timeout(Some(wait.max(Duration::from_millis(1))))
-            .map_err(io_err)?;
+            .map_err(|e| io_at(e, line!()))?;
         let mut buf = [0u8; 188 * 56];
         self.refresh();
-        let n = self.conn.read(&mut buf).map_err(io_err)?;
+        let n = self.conn.read(&mut buf).map_err(|e| io_at(e, line!()))?;
         if n == 0 {
             return Err(TunerError::Unreachable("stream closed".into()));
         }
@@ -727,8 +734,8 @@ impl SatIp {
             .map_err(|e| TunerError::Unreachable(e.to_string()))?
             .next()
             .ok_or_else(|| TunerError::Unreachable("name not found".into()))?;
-        let mut conn = TcpStream::connect_timeout(&addr, self.timeout).map_err(io_err)?;
-        conn.set_read_timeout(Some(self.timeout)).map_err(io_err)?;
+        let mut conn = TcpStream::connect_timeout(&addr, self.timeout).map_err(|e| io_at(e, line!()))?;
+        conn.set_read_timeout(Some(self.timeout)).map_err(|e| io_at(e, line!()))?;
         let mut t = tune.clone();
         t.source = self.source;
         let req = format!(
@@ -737,7 +744,7 @@ impl SatIp {
             self.host,
             port
         );
-        conn.write_all(req.as_bytes()).map_err(io_err)?;
+        conn.write_all(req.as_bytes()).map_err(|e| io_at(e, line!()))?;
         let mut head = Vec::new();
         let mut chunk = [0u8; 1024];
         let end = loop {
@@ -747,7 +754,7 @@ impl SatIp {
             if head.len() > 16 * 1024 {
                 return Err(TunerError::Protocol("reply head too long".into()));
             }
-            let n = conn.read(&mut chunk).map_err(io_err)?;
+            let n = conn.read(&mut chunk).map_err(|e| io_at(e, line!()))?;
             if n == 0 {
                 return Err(TunerError::Unreachable("connection closed".into()));
             }

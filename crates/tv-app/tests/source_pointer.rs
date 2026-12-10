@@ -229,3 +229,77 @@ fn the_radio_and_remote_action_rows_can_be_clicked_with_the_pointer() {
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_touch_tap_while_the_flow_is_working_goes_back_to_the_form() {
+    use tv_core::input::TouchPhase;
+    let dir = std::env::temp_dir().join(format!("tvb-ptr6-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut a = App::stress();
+    a.book = Book::on_disk(dir.clone(), Arc::new(MemoryCredentials::default()));
+    a.wait_loaded();
+    a.open_tab(tv_app::nav::Destination::Settings.index());
+    a.settle(0.3);
+    a.press(Key::Down);
+    a.press(Key::Select);
+    for _ in 0..5 {
+        a.press(Key::Right);
+    }
+    a.press(Key::Select);
+    frames(&mut a, &mut st, 3);
+    a.sources_editor_mut().unwrap().stage = Flow::Working {
+        what: "Looking on your network".into(),
+    };
+    frames(&mut a, &mut st, 3);
+    let at = Point { x: 960.0, y: 540.0 };
+    for phase in [TouchPhase::Started, TouchPhase::Ended] {
+        a.input(Event::Touch { id: 1, phase, at });
+    }
+    frames(&mut a, &mut st, 3);
+    assert!(
+        matches!(a.sources_stage(), Some(Flow::Form { .. })),
+        "{:?}",
+        a.sources_stage()
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_touch_tap_on_cancel_leaves_the_source_form() {
+    use tv_core::input::TouchPhase;
+    let dir = std::env::temp_dir().join(format!("tvb-ptr5-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut a = App::stress();
+    a.book = Book::on_disk(dir.clone(), Arc::new(MemoryCredentials::default()));
+    a.wait_loaded();
+    a.open_tab(tv_app::nav::Destination::Settings.index());
+    a.settle(0.3);
+    a.press(Key::Down);
+    a.press(Key::Select);
+    for _ in 0..5 {
+        a.press(Key::Right);
+    }
+    a.press(Key::Select);
+    frames(&mut a, &mut st, 3);
+    let rows = a.sources_editor().unwrap().rows();
+    let cancel = rows.iter().position(|r| r.row == Row::Cancel).unwrap();
+    let mut guard = 0;
+    while a.slot_center(cancel, 0).is_none() && guard < 40 {
+        a.press(Key::Down);
+        frames(&mut a, &mut st, 2);
+        guard += 1;
+    }
+    frames(&mut a, &mut st, 10);
+    let at = a.slot_center(cancel, 0).expect("cancel on screen");
+    for phase in [TouchPhase::Started, TouchPhase::Ended] {
+        a.input(Event::Touch { id: 1, phase, at });
+    }
+    a.wait_sources_idle();
+    frames(&mut a, &mut st, 3);
+    assert!(!a.in_sources(), "still in the form");
+    let _ = std::fs::remove_dir_all(dir);
+}

@@ -718,6 +718,16 @@ impl App {
         }
     }
 
+    fn sources_busy(&self) -> bool {
+        matches!(
+            self.sources_stage(),
+            Some(
+                tv_core::sources::editor::Stage::Working { .. }
+                    | tv_core::sources::editor::Stage::QuickConnect { .. }
+            )
+        )
+    }
+
     fn click(&mut self, p: Point, clicks: u8) {
         if clicks > 1 {
             return;
@@ -740,6 +750,10 @@ impl App {
             return;
         }
         if self.sources.is_some() {
+            if self.sources_busy() {
+                self.press(Key::Back);
+                return;
+            }
             self.hover(p);
             let hit = self.sources.as_ref().and_then(|s| s.hits().at(x, y));
             if matches!(hit, Some(Target::Item(..))) {
