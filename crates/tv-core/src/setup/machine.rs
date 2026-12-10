@@ -204,6 +204,8 @@ impl Setup {
                     self.editor = None;
                     self.generation += 1;
                     self.wifi_list_or_scan();
+                } else {
+                    return self.enter_sources();
                 }
                 Vec::new()
             }

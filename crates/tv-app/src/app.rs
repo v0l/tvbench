@@ -272,6 +272,10 @@ impl App {
         self.setup.as_ref().and_then(|s| s.setup.editor())
     }
 
+    pub fn setup_editor_mut(&mut self) -> Option<&mut tv_core::sources::Editor> {
+        self.setup.as_mut().and_then(|s| s.setup.editor_mut())
+    }
+
     pub fn setup_submit(&mut self) {
         if let Some(s) = &mut self.setup {
             s.handle(tv_core::setup::Event::Submit);

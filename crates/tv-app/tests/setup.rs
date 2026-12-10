@@ -182,6 +182,65 @@ fn the_server_address_is_typed_by_arrow_keys_on_the_first_boot_keyboard() {
 }
 
 #[test]
+fn touch_taps_cancel_and_leave_the_busy_screen_in_the_onboarding_flow() {
+    use glass_bench_render::Gpu;
+    use tv_app::stage::Stage as PaintStage;
+    use tv_core::input::{Event, Point, TouchPhase};
+    use tv_core::sources::editor::{Row, Stage as Flow};
+    let dir = temp("touch-cancel");
+    let mut st = PaintStage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut app = app_with(Arc::new(FakeNetwork::wired()), FakeBackend::new(), &dir);
+    wait(&mut app, "grid", on_grid);
+    let frames = |a: &mut App, st: &mut PaintStage, n: usize| {
+        for _ in 0..n {
+            a.settle(0.1);
+            st.begin_frame(1.0 / 60.0);
+            let _ = a.paint(st, 1920.0, 1080.0);
+            a.step(1.0 / 60.0);
+        }
+    };
+    let tap = |a: &mut App, at: Point| {
+        for phase in [TouchPhase::Started, TouchPhase::Ended] {
+            a.input(Event::Touch { id: 1, phase, at });
+        }
+    };
+    app.press(Key::Right);
+    app.press(Key::Select);
+    frames(&mut app, &mut st, 5);
+    app.setup_editor_mut().unwrap().stage = Flow::Working {
+        what: "Looking on your network".into(),
+    };
+    frames(&mut app, &mut st, 5);
+    tap(&mut app, Point { x: 960.0, y: 540.0 });
+    frames(&mut app, &mut st, 3);
+    assert!(
+        matches!(app.setup_editor().unwrap().stage, Flow::Form { .. }),
+        "{:?}",
+        app.setup_editor().unwrap().stage
+    );
+    let cancel = app
+        .setup_editor()
+        .unwrap()
+        .rows()
+        .iter()
+        .position(|r| r.row == Row::Cancel)
+        .unwrap();
+    for _ in 0..cancel {
+        app.press(Key::Down);
+    }
+    frames(&mut app, &mut st, 10);
+    let at = app.slot_center(cancel, 0).expect("cancel on screen");
+    tap(&mut app, at);
+    frames(&mut app, &mut st, 3);
+    assert!(
+        matches!(app.setup_editor().unwrap().stage, Flow::Pick { .. }),
+        "{:?}",
+        app.setup_editor().unwrap().stage
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn remote_keys_alone_drive_the_user_and_password_path() {
     let dir = temp("keys");
     let jelly = FakeBackend {

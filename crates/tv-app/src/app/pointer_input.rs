@@ -730,6 +730,16 @@ impl App {
         format!("design {x:.0},{y:.0} scale {:.2} {hit}", self.env.layout.scale)
     }
 
+    fn setup_busy(&self) -> bool {
+        matches!(
+            self.setup_editor().map(|e| &e.stage),
+            Some(
+                tv_core::sources::editor::Stage::Working { .. }
+                    | tv_core::sources::editor::Stage::QuickConnect { .. }
+            )
+        )
+    }
+
     fn sources_busy(&self) -> bool {
         matches!(
             self.sources_stage(),
@@ -754,6 +764,10 @@ impl App {
             return;
         }
         if self.setup.is_some() {
+            if self.setup_busy() {
+                self.press(Key::Back);
+                return;
+            }
             self.hover(p);
             let hit = self.setup.as_ref().and_then(|s| s.hits().at(x, y));
             if matches!(hit, Some(Target::Item(..))) {
