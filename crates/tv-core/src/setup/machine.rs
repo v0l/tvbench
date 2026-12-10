@@ -119,6 +119,24 @@ impl Setup {
         self.editor.as_ref()
     }
 
+    pub fn can_go_back(&self) -> bool {
+        match &self.screen {
+            Screen::WifiPassword { .. } | Screen::WifiFailed { .. } => true,
+            Screen::Sources => match self.editor.as_ref().map(|e| &e.stage) {
+                Some(
+                    editor::Stage::Form { .. }
+                    | editor::Stage::Keyboard { .. }
+                    | editor::Stage::Folder { .. }
+                    | editor::Stage::Found { .. }
+                    | editor::Stage::QuickConnect { .. },
+                ) => true,
+                Some(editor::Stage::Pick { .. }) => self.added > 0 || !self.has_ethernet,
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
     pub fn editor_mut(&mut self) -> Option<&mut Editor> {
         self.editor.as_mut()
     }

@@ -43,6 +43,7 @@ fn a_live_list_row_partly_above_or_below_the_clip_keeps_all_its_text() {
                 now: 100,
                 focused: false,
                 focus_visible: false,
+                pending: false,
             },
         );
         p.pop_clip();
@@ -85,6 +86,7 @@ fn a_channel_cell_partly_clipped_keeps_its_text() {
                 focused: false,
                 focus_visible: false,
                 now: 100,
+                pending: false,
             },
         );
         p.pop_clip();
@@ -120,6 +122,7 @@ fn a_partly_clipped_row_never_paints_outside_the_list_area() {
                 now: 100,
                 focused: true,
                 focus_visible: true,
+                pending: false,
             },
         );
         p.pop_clip();

@@ -1,0 +1,205 @@
+use tv_core::media::MediaId;
+use tv_core::provider::GuideProgress;
+
+use crate::data::Data;
+use crate::jobs::Job;
+use crate::live_prefs::LivePrefs;
+
+pub const ONLY_IDLE_SECS: f32 = 10.0;
+pub const AFTER_COMPLETE_SECS: f32 = 600.0;
+pub const AFTER_REFUSED_SECS: f32 = 60.0;
+pub const NEVER_SECS: f32 = 3600.0;
+
+type StepResult = Result<Option<GuideProgress>, String>;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GuideView {
+    pub enabled: bool,
+    pub supported: bool,
+    pub active: bool,
+    pub done: usize,
+    pub total: usize,
+    pub last_complete: Option<i64>,
+    pub generation: u64,
+    pub note: String,
+}
+
+impl GuideView {
+    pub fn waiting(&self) -> bool {
+        self.enabled && self.supported && self.last_complete.is_none()
+    }
+
+    pub fn line(&self, hm: impl Fn(i64) -> String) -> String {
+        if !self.enabled || !self.supported {
+            return String::new();
+        }
+        if self.active && self.total > 0 {
+            let mut line = format!(
+                "Guide updating, {} of {} transponders",
+                (self.done + 1).min(self.total),
+                self.total
+            );
+            if let Some(t) = self.last_complete {
+                line.push_str(&format!(", last complete {}", hm(t)));
+            }
+            return line;
+        }
+        if !self.note.is_empty() {
+            return self.note.clone();
+        }
+        match self.last_complete {
+            Some(t) => format!("Guide complete {}", hm(t)),
+            None if self.total > 0 => {
+                format!("Guide paused, {} of {} transponders", self.done, self.total)
+            }
+            None => String::new(),
+        }
+    }
+}
+
+pub struct Conditions {
+    pub watching: bool,
+    pub other_tuner_use: bool,
+    pub idle_secs: f32,
+    pub hour: u32,
+    pub prefs: LivePrefs,
+}
+
+impl Conditions {
+    fn allows(&self) -> bool {
+        self.prefs.guide_background
+            && !self.watching
+            && !self.other_tuner_use
+            && !self.prefs.in_quiet_hours(self.hour)
+            && (!self.prefs.only_idle || self.idle_secs >= ONLY_IDLE_SECS)
+    }
+}
+
+pub struct GuideWorker {
+    job: Option<Job<StepResult>>,
+    now_next: Option<Job<Result<usize, String>>>,
+    next_in: f32,
+    pub view: GuideView,
+    pub steps_started: usize,
+}
+
+impl Default for GuideWorker {
+    fn default() -> Self {
+        GuideWorker {
+            job: None,
+            now_next: None,
+            next_in: 0.0,
+            view: GuideView {
+                supported: true,
+                ..GuideView::default()
+            },
+            steps_started: 0,
+        }
+    }
+}
+
+impl GuideWorker {
+    pub fn step(&mut self, dt: f32, data: &Data, c: &Conditions) {
+        self.view.enabled = c.prefs.guide_background;
+        self.poll_now_next();
+        if !c.allows() {
+            if self.job.take().is_some() {
+                self.view.active = false;
+                self.view.note = if c.watching {
+                    "Guide paused while you watch".to_string()
+                } else {
+                    String::new()
+                };
+            }
+            return;
+        }
+        self.poll_step();
+        if self.job.is_some() || !self.view.supported {
+            return;
+        }
+        self.next_in -= dt;
+        if self.next_in > 0.0 {
+            return;
+        }
+        self.view.note.clear();
+        self.view.active = true;
+        self.steps_started += 1;
+        self.job = Some(data.guide_step_job(Vec::new()));
+    }
+
+    pub fn note_tune(&mut self, data: &Data, id: &MediaId) {
+        if self.now_next.is_none() {
+            self.now_next = Some(data.now_next_job(id.clone()));
+        }
+    }
+
+    fn poll_now_next(&mut self) {
+        let Some(job) = &mut self.now_next else {
+            return;
+        };
+        match job.poll() {
+            Some(Ok(n)) => {
+                self.now_next = None;
+                if n > 0 {
+                    self.view.generation += 1;
+                }
+            }
+            Some(Err(_)) => self.now_next = None,
+            None if !job.is_pending() => self.now_next = None,
+            None => {}
+        }
+    }
+
+    fn poll_step(&mut self) {
+        let Some(job) = &mut self.job else {
+            return;
+        };
+        match job.poll() {
+            Some(Ok(Some(p))) => {
+                self.job = None;
+                self.view.active = false;
+                self.view.done = p.done;
+                self.view.total = p.total;
+                if p.events_read > 0 {
+                    self.view.generation += 1;
+                }
+                if p.complete {
+                    self.view.last_complete = p.last_complete;
+                    self.view.done = p.total;
+                    self.next_in = AFTER_COMPLETE_SECS;
+                } else {
+                    self.view.last_complete = p.last_complete;
+                    self.next_in = 0.0;
+                }
+            }
+            Some(Ok(None)) => {
+                self.job = None;
+                self.view.active = false;
+                self.view.supported = false;
+                self.next_in = NEVER_SECS;
+            }
+            Some(Err(e)) => {
+                self.job = None;
+                self.view.active = false;
+                self.view.note = e;
+                self.next_in = AFTER_REFUSED_SECS;
+            }
+            None if !job.is_pending() => {
+                self.job = None;
+                self.view.active = false;
+            }
+            None => {}
+        }
+    }
+
+    pub fn yield_tuner(&mut self) {
+        if self.job.take().is_some() {
+            self.view.active = false;
+            self.view.note = "Guide paused while you watch".to_string();
+        }
+    }
+
+    pub fn running(&self) -> bool {
+        self.job.is_some()
+    }
+}

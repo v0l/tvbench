@@ -2,6 +2,8 @@
 pub mod discovery;
 #[cfg(feature = "dlna")]
 pub mod dlna;
+#[cfg(feature = "dlna")]
+pub mod dlna_scan;
 #[cfg(any(
     feature = "jellyfin",
     feature = "radio",
@@ -12,14 +14,16 @@ pub mod dlna;
 mod http;
 #[cfg(feature = "iptv")]
 pub mod iptv;
-#[cfg(feature = "tuner")]
-pub mod tuner;
 #[cfg(feature = "jellyfin")]
 pub mod jellyfin;
 #[cfg(feature = "jellyfin")]
 pub mod jellyfin_setup;
+#[cfg(any(feature = "jellyfin", feature = "dlna", feature = "tuner"))]
+pub mod lan;
 #[cfg(feature = "local-folder")]
 pub mod local_folder;
+#[cfg(feature = "jellyfin")]
+pub mod mdns;
 #[cfg(any(
     feature = "local-folder",
     feature = "radio",
@@ -28,6 +32,8 @@ pub mod local_folder;
     feature = "tuner"
 ))]
 mod paging;
+#[cfg(feature = "dlna")]
+pub mod probe;
 #[cfg(feature = "radio")]
 pub mod radio;
 #[cfg(all(feature = "remote", unix))]
@@ -41,6 +47,8 @@ pub mod metadata_glue;
 pub mod tmdb;
 #[cfg(feature = "metadata")]
 pub mod tvdb;
+#[cfg(feature = "tuner")]
+pub mod tuner;
 use std::sync::Arc;
 
 use tv_core::registry::{BuildContext, MemoryCredentials, Registry};
@@ -64,6 +72,17 @@ fn generic(
     scan_label: &'static str,
     finder: Option<specs::Finder>,
 ) {
+    generic_with(r, spec, scan_label, finder, None, None);
+}
+
+fn generic_with(
+    r: &mut Registry,
+    spec: ConfigSpec,
+    scan_label: &'static str,
+    finder: Option<specs::Finder>,
+    sweeper: Option<specs::Sweeper>,
+    prober: Option<specs::Prober>,
+) {
     let kind = spec.kind;
     let factory = r.factory_of(kind);
     let Some(factory) = factory else { return };
@@ -81,6 +100,8 @@ fn generic(
             build,
             scan_label,
             finder,
+            sweeper,
+            prober,
         }) as Arc<dyn Connector>,
     );
 }
@@ -101,11 +122,13 @@ pub fn register_all(r: &mut Registry) {
     #[cfg(feature = "dlna")]
     {
         dlna::register(r);
-        generic(
+        generic_with(
             r,
             specs::dlna_spec(),
             "containers",
             Some(Arc::new(specs::find_dlna)),
+            Some(Arc::new(specs::sweep_dlna)),
+            Some(Arc::new(specs::probe_dlna)),
         );
     }
     #[cfg(feature = "iptv")]

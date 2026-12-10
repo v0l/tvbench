@@ -25,6 +25,10 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("key_hints", "true"),
     ("metadata_sources", "{}"),
     ("metadata_threshold", "85"),
+    ("live_list_view", "false"),
+    ("guide_background", "true"),
+    ("guide_quiet", "0"),
+    ("guide_only_idle", "true"),
 ];
 
 pub fn default_json(name: &str) -> Option<&'static str> {
@@ -43,6 +47,10 @@ pub const KEY_HINTS: Key<bool> = Key::new("key_hints");
 pub const METADATA_SOURCES: Key<std::collections::BTreeMap<String, String>> =
     Key::new("metadata_sources");
 pub const METADATA_THRESHOLD: Key<u8> = Key::new("metadata_threshold");
+pub const LIVE_LIST_VIEW: Key<bool> = Key::new("live_list_view");
+pub const GUIDE_BACKGROUND: Key<bool> = Key::new("guide_background");
+pub const GUIDE_QUIET: Key<usize> = Key::new("guide_quiet");
+pub const GUIDE_ONLY_IDLE: Key<bool> = Key::new("guide_only_idle");
 
 pub const DECLARED: &[&str] = &[
     "render_scale",
@@ -52,6 +60,10 @@ pub const DECLARED: &[&str] = &[
     "key_hints",
     "metadata_sources",
     "metadata_threshold",
+    "live_list_view",
+    "guide_background",
+    "guide_quiet",
+    "guide_only_idle",
 ];
 
 #[cfg(test)]
@@ -76,6 +88,10 @@ mod tests {
             KEY_HINTS.name,
             METADATA_SOURCES.name,
             METADATA_THRESHOLD.name,
+            LIVE_LIST_VIEW.name,
+            GUIDE_BACKGROUND.name,
+            GUIDE_QUIET.name,
+            GUIDE_ONLY_IDLE.name,
         ];
         assert_eq!(consts.as_slice(), DECLARED);
     }

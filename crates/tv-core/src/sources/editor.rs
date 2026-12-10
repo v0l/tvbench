@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use super::connect::{Account, Connector, Found, Library, Report, list_folders};
+use super::connect::{Account, Connector, Found, Library, Report, Sweep, list_folders};
 use super::manage::{Book, credential_of, values_of};
 use super::spec::{ConfigSpec, Field, FieldKind, SignIn, Store, Values, auto_id};
 use crate::focus::{Jump, Key, Nav};
@@ -11,6 +11,7 @@ use crate::text_field::Edit;
 
 pub const POLL_SECS: f32 = 2.0;
 pub const POLL_FAILURES_ALLOWED: u32 = 3;
+pub const SUMMARY_LINES: usize = 12;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TypeChoice {
@@ -26,6 +27,36 @@ pub struct Detected {
     pub kind_title: &'static str,
     pub icon: &'static str,
     pub found: Found,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Search {
+    pub kind: &'static str,
+    pub title: &'static str,
+    pub answered: usize,
+    pub offered: usize,
+    pub rejected: Vec<String>,
+    pub routes: Vec<String>,
+    pub listed: Vec<String>,
+    pub error: Option<String>,
+}
+
+impl Search {
+    pub fn lines(&self) -> Vec<String> {
+        if let Some(e) = &self.error {
+            return vec![format!("{}: {e}", self.title)];
+        }
+        let mut out = vec![format!(
+            "{}: {} answered, {} offered, {} rejected",
+            self.title,
+            self.answered,
+            self.offered,
+            self.rejected.len()
+        )];
+        out.extend(self.listed.iter().map(|r| format!("  {r}")));
+        out.extend(self.rejected.iter().map(|r| format!("  {r}")));
+        out
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,6 +125,7 @@ pub enum Row {
     Library(usize),
     Account,
     Action(&'static str),
+    Address,
     Reset,
     Save,
     Cancel,
@@ -113,6 +145,7 @@ pub enum Task {
     Test,
     Discover,
     Detect,
+    Probe { host: String },
     SignIn { user: String, password: String },
     QuickConnectStart,
     QuickConnectPoll { secret: String },
@@ -135,6 +168,8 @@ pub enum Reply {
     Tested(Result<Report, String>),
     Discovered(Result<Vec<Found>, String>),
     Detected(Result<Vec<Found>, String>),
+    Swept(Result<Sweep, String>),
+    Probed(Result<Sweep, String>),
     SignedIn(Result<Account, ApiError>),
     QuickConnectStarted(Result<Ticket, ApiError>),
     QuickConnectPolled(Result<QuickConnectState, ApiError>),
@@ -192,6 +227,7 @@ pub struct Editor {
     skip_card: bool,
     guided: bool,
     detected: Vec<Detected>,
+    searches: Vec<Search>,
     detecting: Vec<(u64, &'static str)>,
     pick_columns: usize,
 }
@@ -245,6 +281,7 @@ impl Editor {
             skip_card: false,
             guided: false,
             detected: Vec::new(),
+            searches: Vec::new(),
             detecting: Vec::new(),
             pick_columns: 4,
         }
@@ -269,6 +306,39 @@ impl Editor {
 
     pub fn is_detecting(&self) -> bool {
         !self.detecting.is_empty()
+    }
+
+    pub fn searches(&self) -> &[Search] {
+        &self.searches
+    }
+
+    pub fn searching_for(&self) -> Vec<&'static str> {
+        let mut kinds: Vec<&'static str> = self.detecting.iter().map(|(_, k)| *k).collect();
+        kinds.extend(self.searches.iter().map(|s| s.kind));
+        kinds.sort_unstable();
+        kinds
+    }
+
+    pub fn search_status(&self) -> String {
+        format!(
+            "Searching... found {} of {}",
+            self.detected.len(),
+            self.search_titles().join(", ")
+        )
+    }
+
+    pub fn search_summary(&self) -> Vec<String> {
+        let mut out: Vec<String> = self.searches.iter().flat_map(Search::lines).collect();
+        out.truncate(SUMMARY_LINES);
+        out
+    }
+
+    pub fn search_titles(&self) -> Vec<&'static str> {
+        self.specs
+            .iter()
+            .filter(|s| s.listed && s.discovery.is_some())
+            .map(|s| s.title)
+            .collect()
     }
 
     pub fn pick_items(&self) -> Vec<PickItem> {
@@ -305,6 +375,47 @@ impl Editor {
 
     pub fn offer_detected(&mut self, kind: &'static str, found: Vec<Found>) {
         self.take_detected(kind, found);
+    }
+
+    fn take_sweep(&mut self, kind: &'static str, result: Result<Sweep, String>) {
+        let title = self
+            .specs
+            .iter()
+            .find(|s| s.kind == kind)
+            .map(|s| s.title)
+            .unwrap_or(kind);
+        match result {
+            Ok(sweep) => {
+                let listed = sweep
+                    .found
+                    .iter()
+                    .zip(sweep.found_by.iter().chain(std::iter::repeat(&String::new())))
+                    .filter(|(_, by)| !by.is_empty())
+                    .map(|(f, by)| format!("{}: {title}, found by {by}", f.label))
+                    .collect();
+                self.take_detected(kind, sweep.found);
+                self.searches.push(Search {
+                    kind,
+                    title,
+                    answered: sweep.answered,
+                    offered: self.detected.iter().filter(|d| d.kind == kind).count(),
+                    rejected: sweep.rejected,
+                    routes: sweep.routes,
+                    listed,
+                    error: None,
+                });
+            }
+            Err(e) => self.searches.push(Search {
+                kind,
+                title,
+                answered: 0,
+                offered: 0,
+                rejected: Vec::new(),
+                routes: Vec::new(),
+                listed: Vec::new(),
+                error: Some(e),
+            }),
+        }
     }
 
     fn take_detected(&mut self, kind: &'static str, found: Vec<Found>) {
@@ -528,6 +639,16 @@ impl Editor {
                     value: String::new(),
                     ..plain(d.label, "Look for servers on your network and pick one")
                 });
+                if spec.kind != "tuner" {
+                    out.push(RowView {
+                        row: Row::Address,
+                        value: String::new(),
+                        ..plain(
+                            "Add by address",
+                            "Type the host and the app tries the usual ports and says what it found",
+                        )
+                    });
+                }
             }
         }
         if spec.sign_in.iter().any(|s| *s != SignIn::None) {
@@ -780,8 +901,11 @@ impl Editor {
             Event::Reply { id, reply } => {
                 if let Some(at) = self.detecting.iter().position(|(d, _)| *d == id) {
                     let (_, kind) = self.detecting.remove(at);
-                    if let Reply::Detected(Ok(found)) = reply {
-                        self.take_detected(kind, found);
+                    match reply {
+                        Reply::Detected(Ok(found)) => self.take_detected(kind, found),
+                        Reply::Swept(r) => self.take_sweep(kind, r),
+                        Reply::Detected(Err(e)) => self.take_sweep(kind, Err(e)),
+                        _ => {}
                     }
                     return Vec::new();
                 }
@@ -1072,6 +1196,14 @@ impl Editor {
                 };
                 vec![self.issue(Task::Discover)]
             }
+            Row::Address => {
+                self.stage = Stage::Keyboard {
+                    key: "address",
+                    keyboard: Box::new(Keyboard::new(false, "Look")),
+                    notice: None,
+                };
+                Vec::new()
+            }
             Row::SignIn => {
                 if let Err(e) = self.require_server() {
                     self.notice = Some(e);
@@ -1227,6 +1359,20 @@ impl Editor {
             return Vec::new();
         };
         let text = keyboard.text().to_string();
+        if key == "address" {
+            let host = text.trim().to_string();
+            if host.is_empty() {
+                if let Stage::Keyboard { notice, .. } = &mut self.stage {
+                    *notice = Some("Enter the address of the server".into());
+                }
+                return Vec::new();
+            }
+            self.guided = false;
+            self.stage = Stage::Working {
+                what: "Trying the usual ports".into(),
+            };
+            return vec![self.issue(Task::Probe { host })];
+        }
         if key == "username" {
             self.values.insert("username".into(), text);
             self.stage = Stage::Keyboard {
@@ -1346,7 +1492,22 @@ impl Editor {
                     Err(e) => self.fail_to_form(e),
                 }
             }
-            Reply::Detected(_) => {}
+            Reply::Detected(_) | Reply::Swept(_) => {}
+            Reply::Probed(r) => match r {
+                Ok(sweep) if !sweep.found.is_empty() => {
+                    self.stage = Stage::Found {
+                        list: sweep.found,
+                        selected: 0,
+                    };
+                    self.notice = (!sweep.rejected.is_empty()).then(|| sweep.rejected.join(". "));
+                }
+                Ok(sweep) => self.fail_to_form(if sweep.rejected.is_empty() {
+                    "Nothing answered at that address".into()
+                } else {
+                    sweep.rejected.join(". ")
+                }),
+                Err(e) => self.fail_to_form(e),
+            },
             Reply::SignedIn(r) => match r {
                 Ok(account) => {
                     self.signed(account);
@@ -1501,7 +1662,8 @@ pub fn run_effect(connectors: &[(&'static str, Arc<dyn Connector>)], effect: &Ef
             match effect.task {
                 Task::Test => Reply::Tested(Err(no)),
                 Task::Discover => Reply::Discovered(Err(no)),
-                Task::Detect => Reply::Detected(Err(no)),
+                Task::Detect => Reply::Swept(Err(no)),
+                Task::Probe { .. } => Reply::Probed(Err(no)),
                 Task::SignIn { .. } | Task::QuickConnectFinish { .. } => {
                     Reply::SignedIn(Err(ApiError::Rejected(no)))
                 }
@@ -1519,7 +1681,8 @@ pub fn run_effect(connectors: &[(&'static str, Arc<dyn Connector>)], effect: &Ef
 pub fn run_task(connector: &dyn Connector, effect: &Effect) -> Reply {
     let cred = effect.credential.as_deref();
     match &effect.task {
-        Task::Detect => Reply::Detected(connector.discover()),
+        Task::Detect => Reply::Swept(connector.sweep()),
+        Task::Probe { host } => Reply::Probed(connector.probe(host)),
         Task::Test => Reply::Tested(connector.test(&effect.values, cred)),
         Task::Discover => Reply::Discovered(connector.discover()),
         Task::SignIn { user, password } => {
