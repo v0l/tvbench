@@ -20,6 +20,8 @@ pub struct EpgEvent {
     pub description: String,
     pub genre: String,
     pub rating: String,
+    pub crid_series: String,
+    pub crid_episode: String,
 }
 
 impl EpgEvent {
@@ -31,6 +33,8 @@ impl EpgEvent {
             description: String::new(),
             genre: String::new(),
             rating: String::new(),
+            crid_series: String::new(),
+            crid_episode: String::new(),
         }
     }
 

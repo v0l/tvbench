@@ -1,6 +1,7 @@
 use glass_bench_render::{Painter, TextStyle};
 use glass_bench_ui::ListMetrics;
 use tv_core::epg::{BlockKind, EpgEvent, EpgModel};
+use tv_core::metadata::enricher::ProgrammeOutcome;
 use tv_core::focus::{FocusGrid, Jump, Key, Nav, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::{MediaId, SignalReading};
@@ -42,6 +43,9 @@ pub struct LiveView {
     lineup_job: Option<Job<Vec<LiveEntry>>>,
     guide_job: Option<GuideJob>,
     logo_job: Option<Job<Vec<(MediaId, String)>>>,
+    prog_job: Option<((usize, usize), Job<ProgrammeOutcome>)>,
+    prog_info: Option<((usize, usize), tv_core::metadata::programme::ProgrammeInfo)>,
+    prog_asked: Option<(usize, usize)>,
     refresh_job: Option<Job<Result<String, String>>>,
     signal_job: Option<Job<Option<SignalReading>>>,
     pub signal: Option<SignalReading>,
@@ -114,6 +118,9 @@ impl LiveView {
             lineup_job: None,
             guide_job: None,
             logo_job: None,
+            prog_job: None,
+            prog_info: None,
+            prog_asked: None,
             refresh_job: None,
             signal_job: None,
             signal: None,
@@ -625,6 +632,7 @@ impl LiveView {
         self.poll_lineup(env);
         self.sync_guide_status(env);
         self.poll_guides();
+        self.poll_programme(env);
         self.poll_logos();
         self.poll_refresh();
         self.start_guide_batch(env);
@@ -673,6 +681,57 @@ impl LiveView {
             }
             None if !job.is_pending() => self.logo_job = None,
             None => {}
+        }
+    }
+
+    fn poll_programme(&mut self, env: &Env) {
+        let Some(panel) = self.panel.clone() else {
+            self.prog_asked = None;
+            self.prog_job = None;
+            return;
+        };
+        let key = (panel.row, panel.event);
+        if self.prog_asked != Some(key) {
+            self.prog_asked = Some(key);
+            self.prog_job = None;
+            self.prog_info = None;
+            let Some(c) = self.model.channel(panel.row) else {
+                return;
+            };
+            let Some(e) = c.events.get(panel.event) else {
+                return;
+            };
+            let q = tv_core::metadata::programme::ProgrammeQuery {
+                title: e.title.clone(),
+                description: e.description.clone(),
+                genre: e.genre.clone(),
+                crid_series: e.crid_series.clone(),
+                crid_episode: e.crid_episode.clone(),
+            };
+            let source = c.id.provider.clone();
+            self.prog_job = Some((key, env.data.programme_job(source, q)));
+            return;
+        }
+        let Some((k, job)) = &mut self.prog_job else {
+            return;
+        };
+        let k = *k;
+        match job.poll() {
+            Some(ProgrammeOutcome::Found(info)) => {
+                self.prog_job = None;
+                self.prog_info = Some((k, *info));
+            }
+            Some(_) => self.prog_job = None,
+            None if !job.is_pending() => self.prog_job = None,
+            None => {}
+        }
+    }
+
+    pub fn set_programme_info_for_test(&mut self, info: tv_core::metadata::programme::ProgrammeInfo) {
+        if let Some(p) = &self.panel {
+            let key = (p.row, p.event);
+            self.prog_asked = Some(key);
+            self.prog_info = Some((key, info));
         }
     }
 
@@ -997,6 +1056,25 @@ impl LiveView {
         ui::glass(p, r, 36.0, 0.8);
         let pad = 32.0;
         let tw = w - pad * 2.0;
+        let info = self
+            .prog_info
+            .as_ref()
+            .filter(|(k, _)| *k == (panel.row, panel.event))
+            .map(|(_, i)| i.clone());
+        let poster_w = 96.0;
+        let has_poster = info.as_ref().is_some_and(|i| i.poster_url.is_some());
+        let tw_full = w - pad * 2.0;
+        let tw = if has_poster { tw_full - poster_w - 20.0 } else { tw_full };
+        if let Some(url) = info.as_ref().and_then(|i| i.poster_url.clone()) {
+            let pr = Rect::new(r.right() - pad - poster_w, r.y + 22.0, poster_w, poster_w * 1.5);
+            let src = crate::images::ImageSource::Url(url);
+            st.tex.want(src.clone(), crate::textures::POSTER_SIZE);
+            p.fill(pr, 10.0, txt(0.08));
+            if let Some(ready) = st.tex.get(&src, crate::textures::POSTER_SIZE) {
+                let uv = crate::ui::cover_uv(ready.size, pr.w / pr.h, (0.5, 0.5));
+                p.image(ready.tex, pr, 10.0, uv, tv_core::geom::Color::WHITE.alpha(ready.fade));
+            }
+        }
         p.text(
             r.x + pad,
             r.y + 22.0,
@@ -1041,6 +1119,17 @@ impl LiveView {
             desc,
             TextStyle::new(21.0, 400, txt(0.75)).width(tw).lines(3).leading(1.2),
         );
+        if let Some(i) = &info
+            && !i.cast.is_empty()
+        {
+            let names: Vec<&str> = i.cast.iter().take(4).map(String::as_str).collect();
+            p.text(
+                r.x + pad,
+                y + 82.0,
+                &format!("With {}", names.join(", ")),
+                TextStyle::new(20.0, 500, txt(0.7)).width(tw_full).lines(1),
+            );
+        }
         let label = "Play channel now";
         let size = 24.0;
         let bw = ui::pill_width(st, label, size);

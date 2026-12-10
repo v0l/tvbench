@@ -67,6 +67,8 @@ fn lineup() -> Vec<EpgChannel> {
                     description: "The live programme with a long description from the broadcast.".into(),
                     genre: "Entertainment".into(),
                     rating: "12+".into(),
+                    crid_series: String::new(),
+                    crid_episode: String::new(),
                 },
                 EpgEvent {
                     start: T0 + 1800,
@@ -75,6 +77,8 @@ fn lineup() -> Vec<EpgChannel> {
                     description: "A later programme. ".repeat(12),
                     genre: "Movie".into(),
                     rating: "16+".into(),
+                    crid_series: String::new(),
+                    crid_episode: String::new(),
                 },
             ];
             c.guide_loaded = true;
@@ -88,6 +92,9 @@ fn model() -> EpgModel {
 }
 
 fn open() -> App {
+    let dir = std::env::temp_dir().join(format!("tvb-sat-cfg-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    tv_app::config::override_config_dir_on_this_thread(Some(dir));
     let mut a = App::new();
     a.wait_loaded();
     a.open_live_with_model(model());
@@ -220,6 +227,26 @@ fn logos_arrive_without_moving_any_row_and_a_channel_without_one_keeps_its_tile(
 }
 
 #[test]
+fn the_panel_shows_artwork_and_cast_only_when_the_metadata_layer_found_them() {
+    use tv_core::metadata::programme::ProgrammeInfo;
+    let mut st = stage();
+    let mut a = open();
+    key(&mut a, KeyName::Right);
+    key(&mut a, KeyName::Enter);
+    assert!(a.live_view().unwrap().panel.is_some());
+    frames(&mut a, &mut st, 1280.0, 720.0, 5);
+    a.live_view_mut().unwrap().set_programme_info_for_test(ProgrammeInfo {
+        service: "TMDB".into(),
+        title: "Later film".into(),
+        poster_url: Some("https://img.example/p.jpg".into()),
+        cast: vec!["First Actor".into(), "Second Actor".into()],
+        ..ProgrammeInfo::default()
+    });
+    frames(&mut a, &mut st, 1280.0, 720.0, 30);
+    assert!(a.live_view().unwrap().panel.is_some());
+}
+
+#[test]
 fn stills_of_the_chips_logos_and_the_programme_panel_at_every_size() {
     let mut st = stage();
     for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0), (3840.0, 2160.0), (390.0, 844.0)] {
@@ -234,6 +261,12 @@ fn stills_of_the_chips_logos_and_the_programme_panel_at_every_size() {
         key(&mut a, KeyName::Down);
         key(&mut a, KeyName::Right);
         key(&mut a, KeyName::Enter);
+        a.live_view_mut().unwrap().set_programme_info_for_test(tv_core::metadata::programme::ProgrammeInfo {
+            service: "TMDB".into(),
+            poster_url: Some("https://img.example/p.jpg".into()),
+            cast: vec!["First Actor".into(), "Second Actor".into(), "Third Actor".into()],
+            ..Default::default()
+        });
         still(&mut a, &mut st, w, h, "sat_panel");
     }
 }

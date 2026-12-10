@@ -427,6 +427,8 @@ impl Live for Tuner {
                                 p.description = e.text.clone();
                                 p.genre = e.genre.clone();
                 p.rating = e.rating.clone();
+                p.crid_series = e.crid_series.clone();
+                p.crid_episode = e.crid_episode.clone();
                                 p
                             })
                             .collect()
@@ -644,6 +646,8 @@ impl Live for Tuner {
                 p.description = e.text.clone();
                 p.genre = e.genre.clone();
                 p.rating = e.rating.clone();
+                p.crid_series = e.crid_series.clone();
+                p.crid_episode = e.crid_episode.clone();
                 p
             })
             .collect())

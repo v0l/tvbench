@@ -48,6 +48,8 @@ pub fn epg_events(guide: &[Programme]) -> Vec<tv_core::epg::EpgEvent> {
             description: p.description.clone(),
             genre: p.genre.clone(),
             rating: p.rating.clone(),
+            crid_series: p.crid_series.clone(),
+            crid_episode: p.crid_episode.clone(),
         })
         .collect()
 }

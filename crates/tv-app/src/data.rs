@@ -256,9 +256,23 @@ impl Data {
         })
     }
 
+    pub fn programme_job(
+        &self,
+        source: String,
+        query: tv_core::metadata::programme::ProgrammeQuery,
+    ) -> Job<tv_core::metadata::enricher::ProgrammeOutcome> {
+        let dir = crate::config::config_dir();
+        Job::spawn(Duration::from_secs(30), move |_ctx| {
+            match metadata_enricher(&dir) {
+                Some(e) => e.programme(&source, &query, true),
+                None => tv_core::metadata::enricher::ProgrammeOutcome::Off,
+            }
+        })
+    }
+
     pub fn logos_job(&self, wanted: Vec<(MediaId, String)>) -> Job<Vec<(MediaId, String)>> {
+        let dir = crate::config::config_dir();
         Job::spawn(Duration::from_secs(60), move |_ctx| {
-            let dir = crate::config::config_dir();
             let (Ok(config), Ok(library)) = (
                 tv_core::store::config_store(&dir),
                 tv_core::store::library_store(&dir),

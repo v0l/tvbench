@@ -149,6 +149,60 @@ fn the_real_present_following_capture_has_titles_but_no_extended_text_genre_or_c
 }
 
 #[test]
+fn the_trimmed_sky_capture_gives_provider_bouquets_numbers_and_hd_flags() {
+    use tv_providers::tuner::mpegts::{is_hd, parse_bat};
+    let data = include_bytes!("fixtures/satip/sky_28e_sdt_bat.ts");
+    let mut reader = SectionReader::new();
+    let (mut bats, mut sdts) = (0, 0);
+    let mut provider = String::new();
+    let mut hd = 0;
+    let mut numbered = std::collections::BTreeSet::new();
+    for p in data.chunks(PACKET) {
+        for (_, sec) in reader.push(p) {
+            if let Some(b) = parse_bat(&sec) {
+                bats += 1;
+                assert!(b.name.starts_with("BSkyB Bouquet"), "{}", b.name);
+                for t in &b.transports {
+                    numbered.extend(t.numbers.iter().map(|(_, _, n)| *n));
+                }
+            }
+            if let Some(s) = parse_sdt(&sec) {
+                sdts += 1;
+                for svc in s.services {
+                    provider = svc.provider.clone();
+                    hd += is_hd(svc.service_type) as usize;
+                }
+            }
+        }
+    }
+    assert!(bats >= 10, "{bats}");
+    assert!(sdts >= 1);
+    assert_eq!(provider, "BSkyB");
+    assert!(hd >= 3, "{hd}");
+    assert!(numbered.iter().any(|n| (100..200).contains(n)), "{numbered:?}");
+}
+
+#[test]
+fn the_trimmed_present_following_capture_parses_with_invented_text_and_no_genre() {
+    use tv_providers::tuner::mpegts::parse_eit;
+    let data = include_bytes!("fixtures/satip/sky_28e_eit_pf_invented_text.ts");
+    let mut reader = SectionReader::new();
+    let mut events = 0;
+    for p in data.chunks(PACKET) {
+        for (_, sec) in reader.push(p) {
+            let Some(eit) = parse_eit(&sec) else { continue };
+            assert!(eit.present_following());
+            for e in eit.events {
+                events += 1;
+                assert!(e.texts.iter().any(|t| t.text.starts_with("Invented summary")), "{:?}", e.texts);
+                assert_eq!(e.content, None);
+            }
+        }
+    }
+    assert!(events >= 4, "{events}");
+}
+
+#[test]
 #[ignore]
 fn print_the_first_channels_of_a_live_capture() {
     use tv_providers::tuner::mpegts::parse_bat;

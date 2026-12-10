@@ -380,6 +380,10 @@ pub struct Programme {
     pub genre: String,
     #[serde(default)]
     pub rating: String,
+    #[serde(default)]
+    pub crid_series: String,
+    #[serde(default)]
+    pub crid_episode: String,
 }
 
 impl Programme {
@@ -392,6 +396,8 @@ impl Programme {
             description: String::new(),
             genre: String::new(),
             rating: String::new(),
+            crid_series: String::new(),
+            crid_episode: String::new(),
         }
     }
 }
