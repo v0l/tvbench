@@ -30,6 +30,8 @@ Each file answers one question and describes what is true now. History is in git
 | [boot.md](boot.md) | see what runs at boot, measure it, and read the crash evidence |
 | [remote.md](remote.md) | use or secure the phone remote |
 | [input.md](input.md) | see which source owns keyboard input and text |
+| [ui-guide.md](ui-guide.md) | change or add a screen: the rules, the checklist and where each shared part lives |
+| [ui-audit.md](ui-audit.md) | see where scroll, focus, Back, text input, pointer and the components are implemented and how the copies differ |
 | [navigation.md](navigation.md) | see the screen tree, the menu region and the key rules |
 | [network.md](network.md) | see how the network is watched, how Settings changes it, when sources retry and what the reason texts say |
 | [privacy.md](privacy.md) | see what the box sends over the network |
