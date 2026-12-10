@@ -731,7 +731,10 @@ impl App {
     }
 
     fn in_flow(&self) -> bool {
-        self.setup.is_some() || self.sources.is_some() || self.network_view.is_some()
+        self.setup.is_some()
+            || self.sources.is_some()
+            || self.network_view.is_some()
+            || self.panel.is_some()
     }
 
     fn flow_hit(&self, x: f32, y: f32) -> Option<Target> {
@@ -739,8 +742,22 @@ impl App {
             s.hits().at(x, y)
         } else if let Some(s) = &self.sources {
             s.hits().at(x, y)
+        } else if let Some(v) = &self.network_view {
+            v.hits().at(x, y)
         } else {
-            self.network_view.as_ref().and_then(|v| v.hits().at(x, y))
+            self.panel.as_ref().and_then(|p| p.hits().at(x, y))
+        }
+    }
+
+    fn flow_row_pitch(&self) -> f32 {
+        if self.setup.is_none()
+            && self.sources.is_none()
+            && self.network_view.is_none()
+            && self.panel.is_some()
+        {
+            crate::panel::ROW_PITCH
+        } else {
+            104.0
         }
     }
 
@@ -861,23 +878,23 @@ impl App {
     }
 
     fn scroll_flow_list(&mut self, dy: f32) {
-        const ROW: f32 = 104.0;
+        let row = self.flow_row_pitch();
         if self.playback.is_active() || self.text_entry_active() {
             return;
         }
         self.list_drag += self.design_delta(dy);
-        while self.list_drag >= ROW {
-            self.list_drag -= ROW;
+        while self.list_drag >= row {
+            self.list_drag -= row;
             self.press(Key::Down);
         }
-        while self.list_drag <= -ROW {
-            self.list_drag += ROW;
+        while self.list_drag <= -row {
+            self.list_drag += row;
             self.press(Key::Up);
         }
     }
 
     fn scroll(&mut self, p: Point, dx: f32, dy: f32, touch: bool) {
-        if self.setup.is_some() || self.sources.is_some() || self.network_view.is_some() {
+        if self.in_flow() {
             self.scroll_flow_list(dy);
             return;
         }
