@@ -35,6 +35,7 @@ pub struct SourceFlow {
     tx: Sender<(u64, Reply)>,
     rx: Receiver<(u64, Reply)>,
     ui: SourceUi,
+    search: Option<tv_providers::lan::Search>,
 }
 
 pub struct SourceUi {
@@ -106,6 +107,7 @@ impl SourceFlow {
             tx,
             rx,
             ui: SourceUi::new(),
+            search: None,
         }
     }
 
@@ -179,12 +181,25 @@ impl SourceFlow {
         true
     }
 
-    fn run(&self, effects: Vec<Effect>) {
+    fn run(&mut self, effects: Vec<Effect>) {
+        if effects
+            .iter()
+            .any(|e| matches!(e.task, tv_core::sources::editor::Task::Detect))
+        {
+            self.search = Some(tv_providers::lan::begin_search());
+        }
         for e in effects {
             let tx = self.tx.clone();
             let connectors = self.editor.connectors();
+            let token = match e.task {
+                tv_core::sources::editor::Task::Detect => self.search.as_ref().map(|s| s.token()),
+                _ => None,
+            };
             std::thread::spawn(move || {
-                let reply = run_effect(&connectors, &e);
+                let reply = match token {
+                    Some(t) => t.enter(|| run_effect(&connectors, &e)),
+                    None => run_effect(&connectors, &e),
+                };
                 let _ = tx.send((e.id, reply));
                 crate::wake::notify();
             });

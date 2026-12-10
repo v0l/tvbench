@@ -295,10 +295,15 @@ pub fn survey(target: &str, wait: Duration) -> Survey {
     let ifaces = lan::interfaces();
     let routes = lan::routes_for(addr, &ifaces);
     let multicast = matches!(addr.ip(), std::net::IpAddr::V4(a) if a.is_multicast());
+    let token = lan::Token::current();
     let (mut found, heard) = thread::scope(|s| {
         let listener = multicast.then(|| {
             let ifaces = &ifaces;
-            s.spawn(move || lan::listen(Ipv4Addr::new(239, 255, 255, 250), 1900, ifaces, wait))
+            s.spawn(move || {
+                token.enter(|| {
+                    lan::listen(Ipv4Addr::new(239, 255, 255, 250), 1900, ifaces, wait)
+                })
+            })
         });
         let found = crate::dlna::discover_on(&routes, wait);
         let heard = listener.and_then(|h| h.join().ok()).unwrap_or_default();
