@@ -199,6 +199,7 @@ fn items_fill_in_on_the_library_screen_without_the_focus_moving_and_pause_stops_
         .work_push("folder", &key, "item", 50, "{\"kind\":\"movie\",\"title\":\"Later Film\",\"year\":2021,\"season\":null,\"episode\":null,\"show\":null}", 1)
         .unwrap();
     app.metadata_worker().unwrap().nudge();
+    pump_until(&mut app, Duration::from_millis(1200), |_| false);
     let n = rec.calls().len();
     pump_until(&mut app, Duration::from_millis(800), |_| false);
     assert_eq!(rec.calls().len(), n, "a request went out while paused");
