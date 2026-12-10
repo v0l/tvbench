@@ -20,7 +20,7 @@ The `sat` tuner provider is compiled into every build and talks plain HTTP to th
 
 What the research found: no public document describes a way for a third party or native dev mode app to receive the TV's tuner as a stream, a file descriptor or a channel list. No community project was found that does it. The tuner output goes from the demodulator to the system decoder inside the TV, so a native app would at best be able to ask the system Live TV app to tune and show a channel on the TV's own plane, not to hand tvbench the transport stream. Whether the broadcast stream is DRM or kernel locked was not found in any source: not tried.
 
-Verdict for now: the built-in tuner is not usable by tvbench as a source on any evidence found. It stays unverified until the read only probes below are run.
+Verdict for now: the built-in tuner is not usable by tvbench as a source on any evidence found. It stays open until the read only probes below are run.
 
 ## Probes not yet run
 
