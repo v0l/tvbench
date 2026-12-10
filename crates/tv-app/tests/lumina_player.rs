@@ -159,6 +159,33 @@ fn lumina_player_plays_a_real_file_and_reports_tracks_and_chapters() {
 }
 
 #[test]
+fn a_restart_right_after_a_stop_still_plays_and_the_main_thread_never_waits_for_the_close() {
+    let Some(gpu) = lavapipe_gpu() else {
+        return;
+    };
+    let Some((dir, video)) = rich_video() else {
+        return;
+    };
+    tv_app::audio_sink::use_fake();
+    let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
+    let url = format!("file://{}", video.display());
+    p.start(&url, 0).unwrap();
+    pump(&mut p, 30, |ev, _| ev.iter().any(|e| matches!(e, PlayerEvent::Position(_))));
+    let mut worst = Duration::ZERO;
+    for _ in 0..5 {
+        let t = Instant::now();
+        p.start(&url, 0).unwrap();
+        worst = worst.max(t.elapsed());
+        assert!(p.is_running());
+    }
+    println!("worst start call {worst:?}");
+    assert!(worst < Duration::from_millis(40), "{worst:?}");
+    pump(&mut p, 30, |ev, _| ev.iter().any(|e| matches!(e, PlayerEvent::Position(_))));
+    p.stop();
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
 fn lumina_player_resumes_from_a_start_offset() {
     let Some(gpu) = lavapipe_gpu() else {
         return;

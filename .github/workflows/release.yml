@@ -1,0 +1,90 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build as a dry run, for example v0.1.0. Nothing is published"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - name: Tag equals workspace version
+        run: |
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' Cargo.toml | head -1)
+          if [ "${TAG#v}" != "$version" ]; then
+            echo "tag $TAG does not match workspace version $version" >&2
+            exit 1
+          fi
+
+  webos:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: armv7-unknown-linux-gnueabi
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: webos-armv7
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-linux-gnueabi binutils-arm-linux-gnueabi jq mesa-vulkan-drivers libvulkan1
+          echo "VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json" >> "$GITHUB_ENV"
+      - name: Cross build
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target/webos-build
+          WEBOS_FRESH: "0"
+        run: scripts/webos-build.sh
+      - name: Package
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target/webos-icons
+        run: scripts/webos-package.sh
+      - name: Name, hash and manifest
+        run: scripts/webos-release.sh "$TAG"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: webos
+          path: |
+            dist/webos/tvbench-*-webos-armv7.ipk
+            dist/webos/tvbench-*-webos-armv7.ipk.sha256
+            dist/webos/webosbrew.json
+            dist/webos/tvbench-*-webos-icon.png
+
+  release:
+    needs: [check, webos]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: SHA256SUMS
+        working-directory: dist
+        run: |
+          ls -l
+          sha256sum tvbench-* webosbrew.json > SHA256SUMS
+          cat SHA256SUMS
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -57,6 +57,7 @@ pub fn install(hook: impl Fn() + Send + Sync + 'static) {
 }
 
 pub fn notify() {
+    NOTIFIES.fetch_add(1, Ordering::SeqCst);
     FLAG.store(true, Ordering::SeqCst);
     let hook = HOOK.lock().unwrap().clone();
     if let Some(hook) = hook {
@@ -66,6 +67,30 @@ pub fn notify() {
 
 pub fn take() -> bool {
     FLAG.swap(false, Ordering::SeqCst)
+}
+
+static NOTIFIES: AtomicU64 = AtomicU64::new(0);
+
+pub fn notify_count() -> u64 {
+    NOTIFIES.load(Ordering::SeqCst)
+}
+
+pub fn until_next_minute(secs_since_epoch: f64) -> Duration {
+    let into = secs_since_epoch.rem_euclid(60.0);
+    Duration::from_secs_f64((60.0 - into).max(0.001))
+}
+
+pub fn spawn_clock_ticker() {
+    std::thread::spawn(|| {
+        loop {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs_f64())
+                .unwrap_or(0.0);
+            std::thread::sleep(until_next_minute(now) + Duration::from_millis(20));
+            notify();
+        }
+    });
 }
 
 #[cfg(test)]
@@ -85,6 +110,23 @@ mod tests {
             ("screensaver", Sources { screensaver: true, ..Default::default() }),
             ("setup or source flow", Sources { overlay_flow: true, ..Default::default() }),
         ]
+    }
+
+    #[test]
+    fn the_clock_ticker_fires_at_the_minute_boundary() {
+        assert_eq!(until_next_minute(120.0), Duration::from_secs(60));
+        assert_eq!(until_next_minute(119.5), Duration::from_millis(500));
+        assert!(until_next_minute(59.9999) <= Duration::from_millis(1));
+    }
+
+    #[test]
+    fn an_idle_loop_woken_by_notify_redraws_within_one_frame_of_it() {
+        let t0 = Instant::now();
+        let idle = Sources::default();
+        let late = t0 + Duration::from_millis(100);
+        let external = Sources { external_event: true, ..Default::default() };
+        assert_eq!(next_wake(&idle, t0, late, FRAME), Wake::Sleep(t0 + IDLE_WAKE));
+        assert_eq!(next_wake(&external, t0, late, FRAME), Wake::Redraw);
     }
 
     #[test]

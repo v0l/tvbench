@@ -102,6 +102,7 @@ pub mod view_sources;
 pub mod view_network;
 pub mod webos_host;
 pub mod webos_input;
+pub mod webos_update;
 pub mod demux;
 pub mod presented_player;
 pub mod video_hole;
