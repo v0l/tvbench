@@ -170,8 +170,10 @@ pub fn probe_rpu(url: &str, timeout: Duration) -> Option<glass_bench_render::dov
         return None;
     }
     let index = stream.index();
-    let length_size = crate::demux::es::parse_hvcc(&stream_extradata(&stream))
-        .map(|(n, _)| n);
+    let extradata = stream_extradata(&stream);
+    let length_size = (!is_annexb(&extradata))
+        .then(|| crate::demux::es::parse_hvcc(&extradata).map(|(n, _)| n))
+        .flatten();
     for (s, packet) in input.packets() {
         if Instant::now() >= deadline {
             return None;
@@ -182,8 +184,11 @@ pub fn probe_rpu(url: &str, timeout: Duration) -> Option<glass_bench_render::dov
         let Some(data) = packet.data() else {
             continue;
         };
-        let annexb = match length_size {
-            Some(n) => crate::demux::es::length_prefixed_to_annexb(data, n, &[]).ok()?,
+        let annexb = match length_size.filter(|_| !is_annexb(data)) {
+            Some(n) => match crate::demux::es::length_prefixed_to_annexb(data, n, &[]) {
+                Ok(b) => b,
+                Err(_) => continue,
+            },
             None => data.to_vec(),
         };
         if let Some(p) = glass_bench_render::dovi::find_rpu_nals(&annexb)
@@ -194,6 +199,10 @@ pub fn probe_rpu(url: &str, timeout: Duration) -> Option<glass_bench_render::dov
         }
     }
     None
+}
+
+pub fn is_annexb(data: &[u8]) -> bool {
+    data.starts_with(&[0, 0, 1]) || data.starts_with(&[0, 0, 0, 1])
 }
 
 fn stream_extradata(stream: &ffmpeg::format::stream::Stream) -> Vec<u8> {
@@ -216,6 +225,14 @@ mod tests {
         assert_eq!(range_of(TransferCharacteristic::ARIB_STD_B67), Some(VideoRange::Hlg));
         assert_eq!(range_of(TransferCharacteristic::BT709), Some(VideoRange::Sdr));
         assert_eq!(range_of(TransferCharacteristic::Unspecified), None);
+    }
+
+    #[test]
+    fn start_codes_mark_annex_b_and_hvcc_does_not() {
+        assert!(is_annexb(&[0, 0, 0, 1, 0x40]));
+        assert!(is_annexb(&[0, 0, 1, 0x40]));
+        assert!(!is_annexb(&[1, 0x01, 0x60, 0, 0]));
+        assert!(!is_annexb(&[]));
     }
 
     #[test]

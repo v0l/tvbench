@@ -288,6 +288,9 @@ pub fn candidate_with(device: Device, inner: Box<dyn VideoDecoderProvider>) -> C
 
 pub fn providers(candidates: Vec<Candidate>, attempts: Arc<Attempts>) -> Option<MediaProviders> {
     let mut p = lumina_video_core::media_backend::default_providers()?;
+    if std::env::var_os("TVBENCH_LUMINA_SOFTWARE").is_none() {
+        p.software_video = Arc::new(crate::soft_nv12::Nv12Software::wrapping(p.software_video.clone()));
+    }
     let bad = known_bad();
     p.hardware_video = candidates
         .into_iter()

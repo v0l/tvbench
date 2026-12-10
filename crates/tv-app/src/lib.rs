@@ -37,6 +37,8 @@ pub mod cursor_policy;
 pub mod data;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod decoder_probe;
+#[cfg(all(target_os = "linux", feature = "desktop"))]
+pub mod soft_nv12;
 pub mod device_input;
 pub mod diag;
 pub mod direct_boot;

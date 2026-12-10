@@ -753,6 +753,20 @@ impl Player for LuminaPlayer {
     fn set_subtitle(&mut self, id: Option<i64>) {
         if let Some(core) = self.core.as_mut() {
             core.select_subtitle_track(id.map(|i| i as u32));
+            if id.is_some()
+                && core
+                    .decode_path()
+                    .is_some_and(|p| p.is_software())
+            {
+                let at = self
+                    .last_frame_pts
+                    .map(Duration::from_secs_f64)
+                    .unwrap_or_else(|| core.position());
+                core.seek(at);
+                if let Some(a) = self.audio.as_ref() {
+                    a.seek(at);
+                }
+            }
         }
     }
 

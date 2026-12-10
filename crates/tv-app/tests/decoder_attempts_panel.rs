@@ -1,8 +1,10 @@
+#![cfg(all(target_os = "linux", feature = "desktop"))]
+
 use std::sync::Arc;
 
 use glass_bench_render::Gpu;
 use tv_app::app::App;
-use tv_app::decode_attempts::{DecodeCandidate, DecodeDevice, DecodeOptions, DeviceReport};
+use tv_app::decode_attempts::{DecodeOptions, DeviceReport};
 use tv_app::player::{FakeBehaviour, PlayerEvent};
 use tv_app::scenes::{rect_violations, violations};
 use tv_app::stage::Stage;
@@ -13,13 +15,6 @@ use tv_core::media::MediaId;
 const SIZES: [(f32, f32); 3] = [(1280.0, 720.0), (390.0, 844.0), (412.0, 900.0)];
 const GB: f64 = 1024.0 * 1024.0 * 1024.0;
 
-fn gpu(n: u32) -> DecodeDevice {
-    DecodeDevice {
-        key: format!("cuda:{n}"),
-        label: format!("GPU {n}"),
-    }
-}
-
 fn report(n: u32, free_gb: f64) -> DeviceReport {
     DeviceReport {
         key: format!("cuda:{n}"),
@@ -28,14 +23,25 @@ fn report(n: u32, free_gb: f64) -> DeviceReport {
     }
 }
 
+const GPU0: &str = "hwmedia:nvidia:0000:01:00.0";
+const GPU1: &str = "hwmedia:nvidia:0000:21:00.0";
+
 fn options() -> DecodeOptions {
+    let devices: Vec<tv_app::decoder_probe::Device> = ["0000:01:00.0", "0000:21:00.0"]
+        .iter()
+        .enumerate()
+        .map(|(index, node)| tv_app::decoder_probe::Device {
+            backend: "nvidia",
+            index,
+            ordinal: index,
+            node: node.to_string(),
+        })
+        .collect();
+    let candidates = tv_app::decoder_probe::candidates_of(&devices);
+    assert_eq!(candidates[0].factory, GPU0);
+    assert_eq!(candidates[1].factory, GPU1);
     DecodeOptions {
-        candidates: vec![
-            DecodeCandidate::hardware("nvh265dec", Some(gpu(0)), 257),
-            DecodeCandidate::hardware("nvh265dec", Some(gpu(1)), 257)
-                .with_factory("nvh265device1dec"),
-            DecodeCandidate::software("avdec_h265", 256),
-        ],
+        candidates,
         devices: vec![report(0, 1.8), report(1, 94.4)],
     }
 }
@@ -123,11 +129,11 @@ fn the_attempts_block_explains_a_software_fallback_before_the_first_frame() {
         let (mut app, mut st) = open(
             &[
                 (
-                    "nvh265dec",
+                    GPU0,
                     "cuda:0",
                     FakeBehaviour::FailInit("CUDA_ERROR_OUT_OF_MEMORY".into()),
                 ),
-                ("nvh265device1dec", "cuda:1", FakeBehaviour::FailNegotiation),
+                (GPU1, "cuda:1", FakeBehaviour::FailNegotiation),
             ],
             w,
             h,
@@ -139,11 +145,11 @@ fn the_attempts_block_explains_a_software_fallback_before_the_first_frame() {
         assert!(tried[2].1.ends_with("playing"), "{tried:?}");
         assert_eq!(
             rows.iter().find(|r| r.0 == "Decoder").unwrap().1,
-            "avdec_h265, software"
+            "ffmpeg software, software"
         );
-        assert!(tried[0].1.contains("nvh265dec"), "{tried:?}");
+        assert!(tried[0].1.contains("hwmedia nvidia"), "{tried:?}");
         assert!(tried[0].1.contains("could not accept"), "{tried:?}");
-        assert!(tried[2].1.starts_with("avdec_h265"), "{tried:?}");
+        assert!(tried[2].1.starts_with("ffmpeg software"), "{tried:?}");
         assert!(
             tried[1].1.contains("out of memory, 1.8 GB free, needs about"),
             "{tried:?}"
@@ -161,7 +167,7 @@ fn the_attempts_block_explains_a_software_fallback_before_the_first_frame() {
 #[test]
 fn the_attempts_show_before_any_frame_has_played() {
     let (app, _st) = open(
-        &[("nvh265device1dec", "cuda:1", FakeBehaviour::FailNegotiation)],
+        &[(GPU1, "cuda:1", FakeBehaviour::FailNegotiation)],
         1280.0,
         720.0,
         false,
@@ -174,14 +180,14 @@ fn the_attempts_show_before_any_frame_has_played() {
 fn the_winner_gpu_shows_in_the_decoder_row_and_every_attempt_is_listed() {
     for (w, h) in SIZES {
         let (mut app, mut st) = open(
-            &[("nvh265device1dec", "cuda:1", FakeBehaviour::FailNegotiation)],
+            &[(GPU1, "cuda:1", FakeBehaviour::FailNegotiation)],
             w,
             h,
             true,
         );
         let rows = rows_of(&app);
         let decoder = rows.iter().find(|r| r.0 == "Decoder").unwrap();
-        assert_eq!(decoder.1, "nvh265dec on GPU 0", "{rows:?}");
+        assert_eq!(decoder.1, "hwmedia nvidia on GPU 0", "{rows:?}");
         let tried: Vec<_> = rows.iter().filter(|r| r.0.starts_with("Tried")).collect();
         assert_eq!(tried.len(), 2, "{rows:?}");
         assert!(tried[1].1.ends_with("playing"), "{tried:?}");

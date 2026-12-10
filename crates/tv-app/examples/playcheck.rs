@@ -34,7 +34,9 @@ fn main() {
                     return;
                 }
                 PlayerEvent::Ended { .. } => println!("ended at {last_pos:.2}"),
-                PlayerEvent::Tracks(t) => println!("tracks {}", t.len()),
+                PlayerEvent::Tracks(t) => println!("tracks {}: {:?}", t.len(), t.iter().map(|t| (&t.kind, t.id)).collect::<Vec<_>>()),
+                PlayerEvent::Chapters(c) => println!("chapters {}", c.len()),
+                PlayerEvent::Duration(d) => println!("duration {d:.2}"),
                 _ => {}
             }
         }
