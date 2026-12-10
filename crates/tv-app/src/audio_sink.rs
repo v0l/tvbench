@@ -181,6 +181,16 @@ pub fn live_delay_ms() -> Option<i32> {
     Some((ns / 1_000_000) as i32)
 }
 
+pub fn live_buffer_ms() -> Option<u32> {
+    let live = LIVE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .and_then(|w| w.upgrade())?;
+    let pos = live.query_position::<gst::ClockTime>()?;
+    crate::audio_probe::queued_ms(pos.nseconds())
+}
+
 pub fn live_device() -> Option<String> {
     let live = LIVE
         .lock()
@@ -332,6 +342,9 @@ mod imp {
                 obj.add_pad(&ghost).unwrap();
             }
             *LIVE.lock().unwrap_or_else(|e| e.into_inner()) = Some(live.downgrade());
+            if let Some(ghost) = obj.static_pad("sink") {
+                crate::audio_probe::attach(&ghost);
+            }
         }
     }
 

@@ -243,6 +243,8 @@ pub struct LuminaPlayer {
     #[cfg(target_os = "linux")]
     radio: Option<crate::radio_player::RadioCore>,
     last_arrival: Option<Instant>,
+    #[cfg(target_os = "linux")]
+    tap: Option<crate::stream_tap::StreamTap>,
 }
 
 fn to_tracks(info: &MediaInfo, kinds: &[PmtAudio]) -> Vec<Track> {
@@ -345,6 +347,8 @@ impl LuminaPlayer {
             #[cfg(target_os = "linux")]
             radio: None,
             last_arrival: None,
+            #[cfg(target_os = "linux")]
+            tap: None,
         }
     }
 
@@ -369,6 +373,13 @@ impl LuminaPlayer {
         core.set_volume(self.volume);
         core.set_muted(self.muted);
         self.core = Some(core);
+        #[cfg(target_os = "linux")]
+        {
+            crate::audio_probe::reset();
+            self.tap = crate::stream_tap::is_live_satip(&url)
+                .then(|| crate::stream_tap::StreamTap::start(&url))
+                .flatten();
+        }
         self.shared.lock().unwrap().texture = None;
         self.last_info = None;
         self.last_kinds.clear();
@@ -754,6 +765,18 @@ impl Player for LuminaPlayer {
             out.late_frames = Some(metrics.steady_out_of_sync_count);
             out.dropped_frames = Some(self.dropped_frames);
             out.buffer_percent = Some(core.buffering_percent());
+            #[cfg(target_os = "linux")]
+            {
+                let tap = self.tap.as_ref().map(|t| t.reading());
+                let health = crate::audio_probe::health(
+                    Some(metrics.current_drift_us),
+                    out.fps,
+                    core.frame_rate(),
+                    tap.as_ref(),
+                );
+                crate::audio_probe::trace(&health);
+                out.audio_health = Some(health);
+            }
         }
         #[cfg(target_os = "linux")]
         {
@@ -815,6 +838,10 @@ impl Player for LuminaPlayer {
         }
         if let Some(core) = self.core.take() {
             self.gate.close(core);
+        }
+        #[cfg(target_os = "linux")]
+        {
+            self.tap = None;
         }
         self.shared.lock().unwrap().texture = None;
     }
