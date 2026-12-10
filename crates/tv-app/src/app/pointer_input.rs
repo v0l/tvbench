@@ -730,9 +730,27 @@ impl App {
         format!("design {x:.0},{y:.0} scale {:.2} {hit}", self.env.layout.scale)
     }
 
-    fn setup_busy(&self) -> bool {
+    fn in_flow(&self) -> bool {
+        self.setup.is_some() || self.sources.is_some() || self.network_view.is_some()
+    }
+
+    fn flow_hit(&self, x: f32, y: f32) -> Option<Target> {
+        if let Some(s) = &self.setup {
+            s.hits().at(x, y)
+        } else if let Some(s) = &self.sources {
+            s.hits().at(x, y)
+        } else {
+            self.network_view.as_ref().and_then(|v| v.hits().at(x, y))
+        }
+    }
+
+    fn flow_busy(&self) -> bool {
+        let stage = self
+            .setup_editor()
+            .or_else(|| self.sources_editor())
+            .map(|e| &e.stage);
         matches!(
-            self.setup_editor().map(|e| &e.stage),
+            stage,
             Some(
                 tv_core::sources::editor::Stage::Working { .. }
                     | tv_core::sources::editor::Stage::QuickConnect { .. }
@@ -740,14 +758,16 @@ impl App {
         )
     }
 
-    fn sources_busy(&self) -> bool {
-        matches!(
-            self.sources_stage(),
-            Some(
-                tv_core::sources::editor::Stage::Working { .. }
-                    | tv_core::sources::editor::Stage::QuickConnect { .. }
-            )
-        )
+    fn flow_click(&mut self, p: Point) {
+        if self.flow_busy() {
+            self.press(Key::Back);
+            return;
+        }
+        let (x, y) = self.to_design(p);
+        self.hover(p);
+        if matches!(self.flow_hit(x, y), Some(Target::Item(..))) {
+            self.press(Key::Select);
+        }
     }
 
     fn click(&mut self, p: Point, clicks: u8) {
@@ -763,36 +783,8 @@ impl App {
             self.press(Key::Back);
             return;
         }
-        if self.setup.is_some() {
-            if self.setup_busy() {
-                self.press(Key::Back);
-                return;
-            }
-            self.hover(p);
-            let hit = self.setup.as_ref().and_then(|s| s.hits().at(x, y));
-            if matches!(hit, Some(Target::Item(..))) {
-                self.press(Key::Select);
-            }
-            return;
-        }
-        if self.sources.is_some() {
-            if self.sources_busy() {
-                self.press(Key::Back);
-                return;
-            }
-            self.hover(p);
-            let hit = self.sources.as_ref().and_then(|s| s.hits().at(x, y));
-            if matches!(hit, Some(Target::Item(..))) {
-                self.press(Key::Select);
-            }
-            return;
-        }
-        if self.network_view.is_some() {
-            self.hover(p);
-            let hit = self.network_view.as_ref().and_then(|s| s.hits().at(x, y));
-            if matches!(hit, Some(Target::Item(..))) {
-                self.press(Key::Select);
-            }
+        if self.in_flow() {
+            self.flow_click(p);
             return;
         }
         if self.panel.is_some() {
