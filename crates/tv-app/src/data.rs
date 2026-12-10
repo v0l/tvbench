@@ -256,6 +256,43 @@ impl Data {
         })
     }
 
+    pub fn logos_job(&self, wanted: Vec<(MediaId, String)>) -> Job<Vec<(MediaId, String)>> {
+        Job::spawn(Duration::from_secs(60), move |_ctx| {
+            let dir = crate::config::config_dir();
+            let (Ok(config), Ok(library)) = (
+                tv_core::store::config_store(&dir),
+                tv_core::store::library_store(&dir),
+            ) else {
+                return Vec::new();
+            };
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            let mut providers: Vec<String> = wanted.iter().map(|(i, _)| i.provider.clone()).collect();
+            providers.sort();
+            providers.dedup();
+            let mut out = Vec::new();
+            for provider in providers {
+                let (ids, names): (Vec<MediaId>, Vec<String>) = wanted
+                    .iter()
+                    .filter(|(i, _)| i.provider == provider)
+                    .cloned()
+                    .unzip();
+                let urls = tv_providers::logos::logo_urls(
+                    &config,
+                    &library,
+                    &provider,
+                    &names,
+                    now,
+                    &tv_providers::logos::fetch_text,
+                );
+                out.extend(ids.into_iter().zip(urls).filter_map(|(i, u)| u.map(|u| (i, u))));
+            }
+            out
+        })
+    }
+
     pub fn channels_job(&self) -> Job<Vec<LiveEntry>> {
         let d = self.clone();
         Job::spawn(self.timeout, move |ctx| d.lineup_blocking(&ctx, true))

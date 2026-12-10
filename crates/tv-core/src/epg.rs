@@ -54,6 +54,7 @@ pub struct EpgChannel {
     pub guide_loaded: bool,
     pub lcn: Option<u32>,
     pub bouquets: Vec<String>,
+    pub logo: Option<String>,
 }
 
 impl EpgChannel {
@@ -71,6 +72,7 @@ impl EpgChannel {
             guide_loaded: false,
             lcn: None,
             bouquets: Vec::new(),
+            logo: None,
         }
     }
 
@@ -398,6 +400,14 @@ impl EpgModel {
         self.rebuild_visible();
         self.focus_row = keep.and_then(|id| self.row_of(&id)).unwrap_or(0);
         self.normalise();
+    }
+
+    pub fn set_logos(&mut self, logos: &[(MediaId, String)]) {
+        for (id, url) in logos {
+            if let Some(c) = self.channels.iter_mut().find(|c| c.id == *id) {
+                c.logo = Some(url.clone());
+            }
+        }
     }
 
     pub fn set_events(&mut self, id: &MediaId, events: Vec<EpgEvent>) {

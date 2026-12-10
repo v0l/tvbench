@@ -1,6 +1,6 @@
 use glass_bench_render::{Painter, TextStyle};
 use glass_bench_ui::ListMetrics;
-use tv_core::epg::{BlockKind, EpgEvent, EpgModel, Group};
+use tv_core::epg::{BlockKind, EpgEvent, EpgModel};
 use tv_core::focus::{FocusGrid, Jump, Key, Nav, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::{MediaId, SignalReading};
@@ -41,6 +41,7 @@ pub struct LiveView {
     pub loading: bool,
     lineup_job: Option<Job<Vec<LiveEntry>>>,
     guide_job: Option<GuideJob>,
+    logo_job: Option<Job<Vec<(MediaId, String)>>>,
     refresh_job: Option<Job<Result<String, String>>>,
     signal_job: Option<Job<Option<SignalReading>>>,
     pub signal: Option<SignalReading>,
@@ -112,6 +113,7 @@ impl LiveView {
             loading: false,
             lineup_job: None,
             guide_job: None,
+            logo_job: None,
             refresh_job: None,
             signal_job: None,
             signal: None,
@@ -623,6 +625,7 @@ impl LiveView {
         self.poll_lineup(env);
         self.sync_guide_status(env);
         self.poll_guides();
+        self.poll_logos();
         self.poll_refresh();
         self.start_guide_batch(env);
         self.poll_signal(dt, env);
@@ -639,6 +642,14 @@ impl LiveView {
                 self.lineup_job = None;
                 self.loading = false;
                 self.model = EpgModel::new(epg_channels(&list), self.now, 3 * 3600);
+                let wanted: Vec<(MediaId, String)> = self
+                    .model
+                    .channels()
+                    .iter()
+                    .filter(|c| !c.radio)
+                    .map(|c| (c.id.clone(), c.name.clone()))
+                    .collect();
+                self.logo_job = Some(env.data.logos_job(wanted));
                 self.fit(&env.layout);
                 self.rebuild_grid();
                 self.auto_in = 0.0;
@@ -647,6 +658,20 @@ impl LiveView {
                 self.lineup_job = None;
                 self.loading = false;
             }
+            None => {}
+        }
+    }
+
+    fn poll_logos(&mut self) {
+        let Some(job) = &mut self.logo_job else {
+            return;
+        };
+        match job.poll() {
+            Some(list) => {
+                self.logo_job = None;
+                self.model.set_logos(&list);
+            }
+            None if !job.is_pending() => self.logo_job = None,
             None => {}
         }
     }
@@ -802,7 +827,7 @@ impl LiveView {
         } else if self.programmes_row.is_some() {
             self.paint_programmes(p);
         } else if self.list_mode() {
-            self.paint_list(p);
+            self.paint_list(st, p);
         } else {
             self.paint_grid(st, p);
         }
@@ -919,6 +944,7 @@ impl LiveView {
             };
             let chan_rect = Rect::new(g.x, rect.y, g.ch_w, g.row_h);
             lp::paint_channel_cell(p, chan_rect, area, c, &look);
+            lp::paint_logo(st, p, lp::logo_rect_grid(chan_rect), c);
             self.hits.item(chan_rect, Some(area), idx + 1, 0);
             for (bi, b) in self.model.blocks(idx).iter().enumerate() {
                 let br = lp::block_rect(&self.model, &g, rect.y, b);
@@ -995,9 +1021,23 @@ impl LiveView {
         } else {
             e.description.as_str()
         };
+        let tags: Vec<&str> = [e.genre.as_str(), e.rating.as_str()]
+            .into_iter()
+            .filter(|t| !t.is_empty())
+            .collect();
+        let mut y = r.y + 140.0;
+        if !tags.is_empty() {
+            p.text(
+                r.x + pad,
+                y,
+                &tags.join("   "),
+                TextStyle::new(20.0, 700, txt(0.9)).width(tw).lines(1),
+            );
+            y += 34.0;
+        }
         p.text(
             r.x + pad,
-            r.y + 140.0,
+            y,
             desc,
             TextStyle::new(21.0, 400, txt(0.75)).width(tw).lines(3).leading(1.2),
         );
@@ -1010,7 +1050,7 @@ impl LiveView {
         self.paint_chip(st, p, b, label, size, false, self.focus_visible);
     }
 
-    fn paint_list(&mut self, p: &mut Painter) {
+    fn paint_list(&mut self, st: &mut Stage, p: &mut Painter) {
         let g = self.geo;
         let range = self.visible_range();
         self.frame_rows = range.len();
@@ -1038,6 +1078,9 @@ impl LiveView {
                 },
             );
             self.hits.item(rect, Some(area), idx + 1, 0);
+            if let Some(c) = self.model.channel(idx) {
+                lp::paint_logo(st, p, lp::logo_rect_list(rect), c);
+            }
         }
         p.pop_clip();
     }
