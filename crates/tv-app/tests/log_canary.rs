@@ -16,7 +16,8 @@ fn config_dir() -> std::path::PathBuf {
             "#EXTINF:-1 tvg-id=\"c{i}\" tvg-chno=\"{i}\",Canary channel {i}\nhttp://127.0.0.1:9/live/CANARYXUSER/CANARYXPASS/{i}.ts\n"
         ));
     }
-    let playlist = d.join("CANARYPLAYLIST.m3u");
+    let playlist = d.join("CANARYPLAYLIST").join("channels.m3u");
+    std::fs::create_dir_all(playlist.parent().unwrap()).unwrap();
     std::fs::write(&playlist, list).unwrap();
     let toml = format!(
         "[[provider]]\nid = \"tv\"\ntype = \"iptv\"\nname = \"Canary TV\"\nurl = \"{}\"\n\n[[provider]]\nid = \"jf\"\ntype = \"jellyfin\"\nname = \"Canary JF\"\nurl = \"http://127.0.0.1:9\"\ncredentials = \"jf.login\"\n\n[secrets]\n\"jf.login\" = \"user1:CANARYJFTOKEN\"\n\"metadata.tmdb\" = \"CANARYTMDBKEY\"\n",
@@ -74,7 +75,7 @@ fn a_full_journey_never_writes_a_secret_to_the_log() {
         println!("{l}");
     }
     assert!(lines > 20, "the journey logged too little: {text}");
-    assert!(text.contains("provider tv (iptv) created"));
+    assert!(text.contains("provider tv (iptv) created for file channels.m3u"));
     assert!(text.contains("screen live"));
     assert!(text.contains("probe https://h/x?api_key=* and Bearer *"));
     for c in CANARIES {

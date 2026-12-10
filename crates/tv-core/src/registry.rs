@@ -252,7 +252,7 @@ impl Registry {
                         "provider {} ({}) created{}",
                         entry.id,
                         entry.kind,
-                        entry.url.as_deref().map(|u| format!(" for {}", crate::redact::host_only(u))).unwrap_or_default()
+                        entry.url.as_deref().map(|u| format!(" for {}", crate::redact::place(u))).unwrap_or_default()
                     );
                     let p = match &self.wrapper {
                         Some(w) => w(p),

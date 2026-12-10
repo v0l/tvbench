@@ -194,7 +194,10 @@ impl App {
             if caps.hardware.is_empty() {
                 "software only".to_string()
             } else {
-                caps.hardware.iter().map(|c| c.codec.as_str()).collect::<Vec<_>>().join(", ")
+                let mut codecs: Vec<&str> = caps.hardware.iter().map(|c| c.codec.as_str()).collect();
+                codecs.sort_unstable();
+                codecs.dedup();
+                codecs.join(", ")
             },
             caps.known,
             caps.measured.len()
