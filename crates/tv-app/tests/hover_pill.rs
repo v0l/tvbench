@@ -1,6 +1,4 @@
-use std::sync::Arc;
-
-use glass_bench_render::{Gpu, Painter};
+use glass_bench_render::Painter;
 use tv_app::app::App;
 use tv_app::live_paint::{self as lp, ListRowLook};
 use tv_app::nav::Destination;
@@ -13,8 +11,10 @@ use tv_core::media::MediaId;
 
 const T0: i64 = 1_800_000_000;
 
+mod common;
+
 fn stage() -> Stage {
-    Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap()
+    common::begin()
 }
 
 fn channel() -> EpgChannel {
@@ -280,14 +280,14 @@ fn hover_is_lighter_than_keyboard_focus_and_brighter_than_rest_everywhere() {
     for case in cases() {
         let (w, h) = case.size;
         let mut a = (case.build)();
-        frames(&mut a, &mut st, w, h, 20);
+        common::rested(&mut a, &mut st, w, h);
         hover(&mut a, &mut st, w, h, case.other);
         let rest = mean_luma(&mut st, &mut a, w, h, case.cell);
         hover(&mut a, &mut st, w, h, case.cell);
         let hovered = mean_luma(&mut st, &mut a, w, h, case.cell);
         let focus_cell = a.focused();
         key(&mut a, case.there_and_back.0);
-        frames(&mut a, &mut st, w, h, 20);
+        common::rested(&mut a, &mut st, w, h);
         key(&mut a, case.there_and_back.1);
         frames(&mut a, &mut st, w, h, 40);
         let keyed = mean_luma(&mut st, &mut a, w, h, case.cell);
@@ -304,7 +304,7 @@ fn hover_is_lighter_than_keyboard_focus_and_brighter_than_rest_everywhere() {
         if hovered <= rest + 0.5 {
             failures.push(format!("{line}: hover is not brighter than rest"));
         }
-        if (hovered - keyed).abs() < 0.5 {
+        if (hovered - keyed).abs() < 0.5 && case.pill {
             failures.push(format!("{line}: hover looks the same as keyboard focus"));
         }
         if case.pill && hovered >= keyed {
@@ -319,7 +319,7 @@ fn the_pointer_leaving_drops_the_hover_pill_and_a_key_brings_back_the_full_one()
     let mut st = stage();
     let (w, h) = (1280.0, 720.0);
     let mut a = tab(Destination::Library, true);
-    frames(&mut a, &mut st, w, h, 20);
+    common::rested(&mut a, &mut st, w, h);
     let cell = (0, 1);
     hover(&mut a, &mut st, w, h, (0, 0));
     let rest = mean_luma(&mut st, &mut a, w, h, cell);
@@ -338,12 +338,99 @@ fn the_pointer_leaving_drops_the_hover_pill_and_a_key_brings_back_the_full_one()
     assert!(keyed > hovered + 0.5, "keyboard focus pill is full again: {keyed} vs {hovered}");
 }
 
+fn probe(st: &mut Stage, a: &mut App, w: f32, h: f32, cell: (usize, usize)) -> (usize, f32) {
+    frames(a, st, w, h, 2);
+    st.begin_frame(1.0 / 60.0);
+    let p = a.paint(st, w, h);
+    st.r.render(&p).unwrap();
+    let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+    let s = tv_app::layout::Layout::new(w, h, 0).scale;
+    let r = a.slot_rect(cell.0, cell.1).expect("cell drawn");
+    let inner = Rect::new(r.x * s, r.y * s, r.w * s, r.h * s);
+    let outer = inner.inflate(36.0 * s);
+    let (mut ring, mut glow, mut n) = (0usize, 0.0_f32, 0.0_f32);
+    for y in (outer.y.max(0.0) as usize)..(outer.bottom().min(fh as f32) as usize) {
+        for x in (outer.x.max(0.0) as usize)..(outer.right().min(fw as f32) as usize) {
+            if inner.contains(x as f32, y as f32) {
+                continue;
+            }
+            let i = (y * fw as usize + x) * 4;
+            let sum = rgba[i] as f32 + rgba[i + 1] as f32 + rgba[i + 2] as f32;
+            if sum > 640.0 {
+                ring += 1;
+            }
+            glow += sum;
+            n += 1.0;
+        }
+    }
+    (ring, glow / n.max(1.0))
+}
+
+#[test]
+fn a_hovered_card_has_a_ring_and_a_keyboard_focused_card_has_a_glow_instead() {
+    let mut st = stage();
+    let mut failures = Vec::new();
+    for case in cases().into_iter().filter(|c| !c.pill) {
+        let (w, h) = case.size;
+        let mut a = (case.build)();
+        common::rested(&mut a, &mut st, w, h);
+        hover(&mut a, &mut st, w, h, case.other);
+        let (rest_ring, rest_glow) = probe(&mut st, &mut a, w, h, case.cell);
+        hover(&mut a, &mut st, w, h, case.cell);
+        let (hover_ring, hover_glow) = probe(&mut st, &mut a, w, h, case.cell);
+        key(&mut a, case.there_and_back.0);
+        frames(&mut a, &mut st, w, h, 20);
+        key(&mut a, case.there_and_back.1);
+        frames(&mut a, &mut st, w, h, 60);
+        let (key_ring, key_glow) = probe(&mut st, &mut a, w, h, case.cell);
+        let line = format!(
+            "{}: ring pixels rest {rest_ring} hover {hover_ring} keyboard {key_ring}, band mean rest {rest_glow:.1} hover {hover_glow:.1} keyboard {key_glow:.1}",
+            case.name
+        );
+        println!("{line}");
+        if hover_ring < rest_ring + 150 {
+            failures.push(format!("{line}: no hover ring"));
+        }
+        if key_ring + 150 > hover_ring {
+            failures.push(format!("{line}: keyboard focus draws the hover ring"));
+        }
+        if key_glow <= hover_glow + 1.0 {
+            failures.push(format!("{line}: keyboard glow is not stronger than hover"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn the_rest_helper_is_a_fixed_point() {
+    let mut st = stage();
+    let (w, h) = (390.0, 844.0);
+    let mut a = tab(Destination::Library, true);
+    let cell = (0, 0);
+    common::rested(&mut a, &mut st, w, h);
+    let rested = mean_luma(&mut st, &mut a, w, h, cell);
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    frames(&mut a, &mut st, w, h, 120);
+    let later = mean_luma(&mut st, &mut a, w, h, cell);
+    assert!(
+        (rested - later).abs() < 0.5,
+        "the shared rest helper returned before the picture settled: {rested} vs {later}"
+    );
+}
+
+#[test]
+fn the_shared_setup_clears_pointer_mode_left_by_an_earlier_test() {
+    ui::set_pointer_mode(true);
+    let _st = stage();
+    assert!(!ui::pointer_mode());
+}
+
 #[test]
 fn a_tap_leaves_no_hover_pill_behind_after_the_finger_lifts() {
     let mut st = stage();
     let (w, h) = (390.0, 844.0);
     let mut a = tab(Destination::Library, true);
-    frames(&mut a, &mut st, w, h, 20);
+    common::rested(&mut a, &mut st, w, h);
     let cell = (0, 0);
     let rest = mean_luma(&mut st, &mut a, w, h, cell);
     let at = a.slot_center(0, 0).unwrap();

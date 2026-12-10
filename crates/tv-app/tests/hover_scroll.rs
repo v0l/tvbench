@@ -1,6 +1,3 @@
-use std::sync::Arc;
-
-use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::nav::Destination;
 use tv_app::stage::Stage;
@@ -14,8 +11,10 @@ const T0: i64 = 1_800_000_000;
 const W: f32 = 1280.0;
 const H: f32 = 720.0;
 
+mod common;
+
 fn stage() -> Stage {
-    Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap()
+    common::begin()
 }
 
 fn frames(a: &mut App, st: &mut Stage, w: f32, h: f32, n: usize) {
@@ -162,7 +161,7 @@ fn moving_the_pointer_over_the_rows_never_scrolls_any_screen() {
     let mut st = stage();
     for name in ["live", "library", "movies", "shows", "settings", "search"] {
         let mut a = app_for(name);
-        frames(&mut a, &mut st, W, H, 20);
+        common::rested(&mut a, &mut st, W, H);
         let before = snapshot(&a);
         assert!(!before.is_empty(), "{name}: nothing drawn");
         let cells = lower_cells(&a, H);
@@ -186,7 +185,7 @@ fn moving_the_pointer_over_the_rows_never_scrolls_any_screen() {
 fn a_still_pointer_over_a_long_live_list_holds_the_offset() {
     let mut st = stage();
     let mut a = live();
-    frames(&mut a, &mut st, W, H, 20);
+    common::rested(&mut a, &mut st, W, H);
     let cells = lower_cells(&a, H);
     let (r, c) = cells[cells.len() / 2];
     let p = a.slot_center(r, c).unwrap();
@@ -203,7 +202,7 @@ fn a_still_pointer_over_a_long_live_list_holds_the_offset() {
 fn wheel_then_pointer_then_click_then_keys_on_the_live_list() {
     let mut st = stage();
     let mut a = live();
-    frames(&mut a, &mut st, W, H, 20);
+    common::rested(&mut a, &mut st, W, H);
     let start = a.live_view().unwrap().scroll_offset();
     assert_eq!(start, 0.0);
 
@@ -276,7 +275,7 @@ fn journey(name: &str) {
 fn journey_at(name: &str, w: f32, h: f32) {
     let mut st = stage();
     let mut a = app_for(name);
-    frames(&mut a, &mut st, w, h, 20);
+    common::rested(&mut a, &mut st, w, h);
     let start = snapshot(&a);
     assert!(!start.is_empty(), "{name}: nothing drawn");
 
