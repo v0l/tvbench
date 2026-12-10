@@ -1,0 +1,209 @@
+use glass_bench_render::Quality;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pref {
+    Quality,
+    RenderScale,
+    ReducedMotion,
+    HighContrast,
+    Screensaver,
+    Overscan,
+    Subtitle(crate::subtitle_prefs::Row),
+    Audio(crate::audio_control::Row),
+    KeyHints,
+    Remote,
+    Updates,
+    Network,
+    Metadata,
+    LiveTv,
+    TunerStatus,
+    TunerScan,
+    GuideBackground,
+    GuideQuiet,
+    GuideIdle,
+    OsCheck,
+    OsInstall,
+    OsRestart,
+    OsSecurity,
+    OsResult,
+    System,
+    Benchmark,
+    ClearCache,
+    CecWake,
+    CecActive,
+    Display,
+    HdrOutput,
+    Deinterlace,
+    DeinterlaceQuality,
+}
+
+impl Pref {
+    pub fn all() -> Vec<Pref> {
+        let mut v = vec![
+            Pref::Quality,
+            Pref::RenderScale,
+            Pref::ReducedMotion,
+            Pref::HighContrast,
+            Pref::Screensaver,
+            Pref::Overscan,
+            Pref::KeyHints,
+            Pref::Remote,
+            Pref::Updates,
+            Pref::Network,
+            Pref::Metadata,
+            Pref::LiveTv,
+            Pref::TunerStatus,
+            Pref::TunerScan,
+            Pref::GuideBackground,
+            Pref::GuideQuiet,
+            Pref::GuideIdle,
+            Pref::OsCheck,
+            Pref::OsInstall,
+            Pref::OsRestart,
+            Pref::OsSecurity,
+            Pref::OsResult,
+            Pref::System,
+            Pref::Benchmark,
+            Pref::ClearCache,
+            Pref::CecWake,
+            Pref::CecActive,
+            Pref::Display,
+            Pref::HdrOutput,
+            Pref::Deinterlace,
+            Pref::DeinterlaceQuality,
+        ];
+        v.extend(crate::subtitle_prefs::ROWS.iter().map(|r| Pref::Subtitle(*r)));
+        v.extend(crate::audio_control::ROWS.iter().map(|r| Pref::Audio(*r)));
+        v
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Level {
+    Column,
+    Rows,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Settings {
+    pub reduced: bool,
+    pub high_contrast: bool,
+    pub quality: Option<Quality>,
+    pub render_scale: Option<f32>,
+    pub overscan: u32,
+    pub screensaver: usize,
+    pub subtitles: crate::subtitle_prefs::SubtitlePrefs,
+    pub key_hints: bool,
+    pub hdr_output: bool,
+    pub deinterlace: tv_core::deinterlace::Settings,
+    pub scroll_anchor: f32,
+    pub live: crate::live_prefs::LivePrefs,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            reduced: false,
+            high_contrast: false,
+            quality: None,
+            render_scale: None,
+            overscan: 0,
+            screensaver: 0,
+            subtitles: crate::subtitle_prefs::SubtitlePrefs::default(),
+            key_hints: true,
+            hdr_output: true,
+            deinterlace: tv_core::deinterlace::Settings::default(),
+            scroll_anchor: tv_core::scroll::ANCHOR,
+            live: crate::live_prefs::LivePrefs::default(),
+        }
+    }
+}
+
+pub fn cycle_mode(m: tv_core::deinterlace::Mode) -> tv_core::deinterlace::Mode {
+    use tv_core::deinterlace::Mode;
+    match m {
+        Mode::Off => Mode::Auto,
+        Mode::Auto => Mode::Always,
+        Mode::Always => Mode::Off,
+    }
+}
+
+pub fn cycle_quality(q: tv_core::deinterlace::Quality) -> tv_core::deinterlace::Quality {
+    use tv_core::deinterlace::Quality;
+    match q {
+        Quality::Automatic => Quality::MotionAdaptive,
+        Quality::MotionAdaptive => Quality::Bob,
+        Quality::Bob => Quality::Automatic,
+    }
+}
+
+pub fn idle_choices() -> [u32; 5] {
+    [0, 60, 300, 900, 1800]
+}
+
+pub fn idle_seconds(choice: usize) -> f32 {
+    idle_choices()[choice.min(4)] as f32
+}
+
+pub fn idle_label(choice: usize) -> String {
+    match idle_choices()[choice.min(4)] {
+        0 => "Never".to_string(),
+        s if s < 3600 => format!("After {} min", s / 60),
+        s => format!("After {} h", s / 3600),
+    }
+}
+
+pub fn quality_label(q: Option<Quality>) -> &'static str {
+    match q {
+        None => "Auto",
+        Some(Quality::Low) => "Low",
+        Some(Quality::Medium) => "Medium",
+        Some(Quality::High) => "High",
+    }
+}
+
+pub fn quality_key(q: Option<Quality>) -> &'static str {
+    match q {
+        None => "auto",
+        Some(Quality::Low) => "low",
+        Some(Quality::Medium) => "medium",
+        Some(Quality::High) => "high",
+    }
+}
+
+pub fn quality_from_key(key: &str) -> Option<Quality> {
+    match key {
+        "low" => Some(Quality::Low),
+        "medium" => Some(Quality::Medium),
+        "high" => Some(Quality::High),
+        _ => None,
+    }
+}
+
+pub fn render_scale_label(s: Option<f32>) -> &'static str {
+    match s {
+        None => "Auto",
+        Some(v) if v >= 1.0 => "100 percent",
+        Some(v) if v >= 0.75 => "75 percent",
+        Some(_) => "50 percent",
+    }
+}
+
+pub fn next_render_scale(s: Option<f32>) -> Option<f32> {
+    match s {
+        None => Some(1.0),
+        Some(v) if v >= 1.0 => Some(0.75),
+        Some(v) if v >= 0.75 => Some(0.5),
+        Some(_) => None,
+    }
+}
+
+pub fn next_quality(q: Option<Quality>) -> Option<Quality> {
+    match q {
+        None => Some(Quality::Low),
+        Some(Quality::Low) => Some(Quality::Medium),
+        Some(Quality::Medium) => Some(Quality::High),
+        Some(Quality::High) => None,
+    }
+}
+

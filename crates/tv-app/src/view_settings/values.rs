@@ -1,0 +1,274 @@
+use crate::app::Env;
+use crate::settings_registry::{self as registry, CategoryId};
+
+use super::{Level, Pref, SettingsView, idle_label, quality_label, render_scale_label};
+
+impl SettingsView {
+    pub fn summary_of(&self, id: CategoryId, env: &Env) -> String {
+        match id {
+            CategoryId::Sources => match self.provider_ids.len() {
+                0 => "None added yet".to_string(),
+                1 => "1 source".to_string(),
+                n => format!("{n} sources"),
+            },
+            CategoryId::Video => format!(
+                "Quality {}, HDR {}",
+                quality_label(env.settings.quality).to_lowercase(),
+                if env.settings.hdr_output { "auto" } else { "off" }
+            ),
+            CategoryId::Audio => env.audio.summary(),
+            CategoryId::Subtitles => format!(
+                "{} px, plate {}",
+                env.settings.subtitles.size() as u32,
+                if env.settings.subtitles.plate { "on" } else { "off" }
+            ),
+            CategoryId::Playback => format!(
+                "Deinterlacing {}",
+                env.settings.deinterlace.mode.label().to_lowercase()
+            ),
+            CategoryId::LiveTv => "Tuners and channels".to_string(),
+            CategoryId::Network => {
+                if env.network.is_up() {
+                    "Connected".to_string()
+                } else {
+                    "No network".to_string()
+                }
+            }
+            CategoryId::Metadata => {
+                match crate::data::metadata_enricher(&crate::config::config_dir()) {
+                    Some(m) => {
+                        let on = env
+                            .data
+                            .registry
+                            .entries()
+                            .iter()
+                            .filter(|e| m.mode(&e.id) != tv_core::metadata::Mode::Off)
+                            .count();
+                        if on == 0 {
+                            "Off".to_string()
+                        } else {
+                            format!("On for {on}")
+                        }
+                    }
+                    None => "Off".to_string(),
+                }
+            }
+            CategoryId::Remote => match &env.remote {
+                Some(r) => format!("Phone code {}", r.service.code()),
+                None => "TV remote and key hints".to_string(),
+            },
+            CategoryId::Updates => env.updates.value_label(),
+            CategoryId::System => format!("Up {}", self.system.uptime_label()),
+        }
+    }
+
+    pub(super) fn data(&self, pref: Pref, env: &Env) -> (String, String, String) {
+        let s = String::from;
+        match pref {
+            Pref::Benchmark => {
+                let (v, h) = match &self.bench {
+                    Some(b) => (b.headline.clone(), b.path.clone()),
+                    None => (
+                        "No run yet".to_string(),
+                        "Run tvbench --bench over ssh, see docs/benchmark.md".to_string(),
+                    ),
+                };
+                (s("Benchmark"), v, h)
+            }
+            Pref::ClearCache => (
+                s("Clear cache"),
+                s("Select to clear"),
+                s("Empties the channel books, guide and artwork index. Sources, settings and passwords are kept"),
+            ),
+            Pref::System => {
+                let base = format!("{}. {}", self.system.hint(), env.ladder.diag());
+                let hint = match &self.hdmi {
+                    Some(l) => format!("{base}. link {}", l.summary()),
+                    None => base,
+                };
+                (s("System"), self.system.uptime_label(), hint)
+            }
+            Pref::CecWake => (
+                s("HDMI control (CEC)"),
+                s("Send wake now"),
+                env.cec.summary(),
+            ),
+            Pref::CecActive => (
+                s("HDMI input"),
+                s("Make active source"),
+                s("Tell the TV to switch to this box"),
+            ),
+            Pref::Display => {
+                let link = self.hdmi.as_ref();
+                (
+                    s("Display link"),
+                    link.map(|l| l.value_label()).unwrap_or_default(),
+                    link.map(|l| l.hint()).unwrap_or_default(),
+                )
+            }
+            Pref::LiveTv => (
+                s("Live TV"),
+                s("Open"),
+                s("Channels with now and next, signal while you pick"),
+            ),
+            Pref::TunerScan => (
+                s("Scan for channels"),
+                s("Open"),
+                s("Tune through the chosen network, see progress, stop and carry on later"),
+            ),
+            Pref::TunerStatus => (
+                s("Tuner"),
+                s("Open"),
+                s("Each frontend: type, lock, level, quality and who is using it"),
+            ),
+            Pref::Metadata => (
+                s("Metadata services"),
+                s("Open"),
+                s("Posters, plots and cast for sources with none. Off until you add a key and switch a source on"),
+            ),
+            Pref::GuideBackground => (
+                s("Guide in the background"),
+                if env.settings.live.guide_background { s("On") } else { s("Off") },
+                s("Read the programme guide from the air while nobody is watching"),
+            ),
+            Pref::GuideQuiet => (
+                s("Guide quiet hours"),
+                env.settings.live.quiet_label(),
+                s("No background tuning during these hours"),
+            ),
+            Pref::GuideIdle => (
+                s("Guide only when idle"),
+                if env.settings.live.only_idle { s("On") } else { s("Off") },
+                s("Wait until nobody has pressed a key for a while"),
+            ),
+            Pref::Network => (
+                s("Network"),
+                s("Open"),
+                tv_core::netstatus::summary(&env.network_state, None),
+            ),
+            Pref::Updates => (s("Updates"), env.updates.value_label(), env.updates.hint()),
+            Pref::OsCheck => (
+                s("Check for updates"),
+                env.os_updates.check_value(),
+                env.os_updates.check_hint(),
+            ),
+            Pref::OsInstall => (
+                s("Install updates"),
+                env.os_updates.install_value(),
+                env.os_updates.install_hint(),
+            ),
+            Pref::OsRestart => (
+                s("Restart to finish"),
+                env.os_updates.restart_value(),
+                env.os_updates.restart_hint(),
+            ),
+            Pref::OsSecurity => (
+                s("Install security updates automatically"),
+                env.os_updates.security_value(),
+                env.os_updates.security_hint(),
+            ),
+            Pref::OsResult => (
+                s("Last update result"),
+                env.os_updates.result_value(),
+                env.os_updates.result_hint(),
+            ),
+            Pref::Quality => (
+                s("Quality"),
+                match env.settings.quality {
+                    Some(_) => quality_label(env.settings.quality).to_string(),
+                    None => env.ladder.row_value(),
+                },
+                s("Auto steps down when frames are late. Edges stay smooth at every level"),
+            ),
+            Pref::RenderScale => (
+                s("Render scale"),
+                match env.settings.render_scale {
+                    Some(_) => render_scale_label(env.settings.render_scale).to_string(),
+                    None if env.ladder.render_scale < 1.0 => format!(
+                        "Auto: {} percent",
+                        (env.ladder.render_scale * 100.0).round() as u32
+                    ),
+                    None => s("Auto: 100 percent"),
+                },
+                s("Auto lowers the scale only after every quality level is spent. A lower scale is softer"),
+            ),
+            Pref::ReducedMotion => (
+                s("Reduced motion"),
+                if env.settings.reduced { s("On") } else { s("Off") },
+                s("Fades only, no scale or drift"),
+            ),
+            Pref::HighContrast => (
+                s("High contrast"),
+                if env.settings.high_contrast { s("On") } else { s("Off") },
+                s("Stronger text, solid panels and a bold focus ring"),
+            ),
+            Pref::Screensaver => (
+                s("Screensaver"),
+                idle_label(env.settings.screensaver),
+                s("Slow backdrops after the box sits idle"),
+            ),
+            Pref::Deinterlace => (
+                s("Deinterlacing"),
+                env.settings.deinterlace.mode.label().to_string(),
+                s("Auto removes combing from interlaced channels and files and plays them at the field rate"),
+            ),
+            Pref::DeinterlaceQuality => (
+                s("Deinterlacing quality"),
+                env.settings.deinterlace.quality.label().to_string(),
+                s("Automatic uses the motion adaptive filter and drops to bob when the GPU is too slow"),
+            ),
+            Pref::HdrOutput => (
+                s("HDR output"),
+                if env.settings.hdr_output { s("Auto") } else { s("Off") },
+                if crate::edid::display_supports_pq(std::path::Path::new("/sys/class/drm")) {
+                    s("The TV reports HDR10 support. Auto sends HDR when the video is HDR")
+                } else {
+                    s("The TV did not report HDR10 support, HDR video is tone mapped to SDR")
+                },
+            ),
+            Pref::KeyHints => (
+                s("Key hints"),
+                if env.settings.key_hints { s("On") } else { s("Off") },
+                s("Show the keys you can press at the bottom of the screen"),
+            ),
+            Pref::Overscan => (
+                s("Safe area margin"),
+                format!("{} percent", env.settings.overscan),
+                s("Pulls content in from the screen edge"),
+            ),
+            Pref::Remote => {
+                let (code, url, n) = match &env.remote {
+                    Some(r) => (r.service.code(), r.url.clone(), r.service.paired_count()),
+                    None => (String::new(), String::new(), 0),
+                };
+                (
+                    s("Phone remote"),
+                    format!("Code {code}"),
+                    format!("Open {url} on your phone ({n} paired, press OK to forget them)"),
+                )
+            }
+            Pref::Audio(row) => (s(row.label()), env.audio.value(row), env.audio.hint(row)),
+            Pref::Subtitle(row) => (
+                s(row.label()),
+                env.settings.subtitles.value(row),
+                s(row.hint()),
+            ),
+        }
+    }
+
+    pub(super) fn help_text(&self, env: &Env) -> String {
+        match self.level {
+            Level::Column => registry::category(self.category()).help.to_string(),
+            Level::Rows => match self.current_pref() {
+                Some(p) => self.data(p, env).2,
+                None => {
+                    if self.grid.focus().row == self.provider_ids.len() {
+                        "Add a server, a folder or a tuner".to_string()
+                    } else {
+                        "Edit, test, turn off, move up or remove this source".to_string()
+                    }
+                }
+            },
+        }
+    }
+}
