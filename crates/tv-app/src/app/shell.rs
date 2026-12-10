@@ -108,6 +108,17 @@ impl App {
         }
     }
 
+    pub(super) fn drop_pointer_focus(&mut self) {
+        let gone = match self.input.device() {
+            tv_core::input::Device::Touch => true,
+            tv_core::input::Device::Pointer => !self.input.pointer_present(),
+            _ => false,
+        };
+        if gone && self.shell.region == Some(Region::Content) {
+            self.view_mut().show_focus(false);
+        }
+    }
+
     pub fn focus_menu(&mut self) {
         self.shell.region = Some(Region::Menu);
         self.shell.menu_tab = self.destination().index();

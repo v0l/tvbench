@@ -1,12 +1,21 @@
 use std::sync::Arc;
 
 use glass_bench_render::{Gpu, Painter};
+use tv_app::app::App;
 use tv_app::live_paint::{self as lp, ListRowLook};
+use tv_app::nav::Destination;
 use tv_app::stage::Stage;
 use tv_app::ui;
-use tv_core::epg::{EpgChannel, EpgEvent};
+use tv_core::epg::{EpgChannel, EpgEvent, EpgModel};
 use tv_core::geom::Rect;
+use tv_core::input::{Event, KeyName, Mods, Point, TouchPhase};
 use tv_core::media::MediaId;
+
+const T0: i64 = 1_800_000_000;
+
+fn stage() -> Stage {
+    Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap()
+}
 
 fn channel() -> EpgChannel {
     let mut c = EpgChannel::new(MediaId::new("tuner", "7"), 7, "Zebra One");
@@ -46,7 +55,7 @@ fn corner_luma(st: &mut Stage, pointer: bool, focused: bool) -> f32 {
 
 #[test]
 fn a_hovered_row_draws_lighter_than_the_keyboard_focus_pill_and_brighter_than_rest() {
-    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut st = stage();
     let rest = corner_luma(&mut st, true, false);
     let hover = corner_luma(&mut st, true, true);
     let keyed = corner_luma(&mut st, false, true);
@@ -61,4 +70,280 @@ fn the_hover_fill_is_derived_from_the_rest_value() {
     assert!(hover > rest);
     assert!(hover < ui::skin().theme.focus.fill);
     assert_eq!(ui::pill_alpha(rest, false), rest);
+}
+
+fn live_app() -> App {
+    let chans: Vec<EpgChannel> = (1..=40)
+        .map(|i| {
+            let mut c = EpgChannel::new(
+                MediaId::new("demo", format!("channel-{i}")),
+                i as u32,
+                &format!("Channel {i}"),
+            );
+            let mut t = T0 - 3600;
+            while t < T0 + 86400 {
+                c.events.push(EpgEvent::new(t, t + 1800, &format!("Programme {i} {t}")));
+                t += 1800;
+            }
+            c.guide_loaded = true;
+            c
+        })
+        .collect();
+    let mut a = App::new();
+    a.wait_loaded();
+    a.open_live_with_model(EpgModel::new(chans, T0 + 600, 3 * 3600));
+    a.settle(0.3);
+    a
+}
+
+fn tab(d: Destination, stress: bool) -> App {
+    let mut a = if stress { App::stress() } else { App::new() };
+    a.wait_loaded();
+    a.open_tab(d.index());
+    a.wait_loaded();
+    a.settle(0.5);
+    a
+}
+
+fn home_app() -> App {
+    let mut a = App::stress();
+    a.wait_loaded();
+    a.settle(0.5);
+    a
+}
+
+fn search_app() -> App {
+    let mut a = App::stress();
+    a.wait_loaded();
+    a.search_for("the");
+    a.wait_loaded();
+    a.settle(1.0);
+    a
+}
+
+fn details_app() -> App {
+    let mut a = home_app();
+    a.open_details(&MediaId::new("demo", "show-1"));
+    a.settle(1.5);
+    a
+}
+
+fn frames(a: &mut App, st: &mut Stage, w: f32, h: f32, n: usize) {
+    for _ in 0..n {
+        st.begin_frame(1.0 / 60.0);
+        let _ = a.paint(st, w, h);
+        a.step(1.0 / 60.0);
+    }
+}
+
+fn key(a: &mut App, k: KeyName) {
+    for down in [true, false] {
+        a.input(Event::Key {
+            key: k,
+            down,
+            mods: Mods::default(),
+            repeat: false,
+        });
+    }
+}
+
+fn hover(a: &mut App, st: &mut Stage, w: f32, h: f32, cell: (usize, usize)) {
+    let at = a.slot_center(cell.0, cell.1).expect("cell drawn");
+    a.input(Event::PointerMoved(Point { x: at.x + 0.5, y: at.y }));
+    a.input(Event::PointerMoved(at));
+    frames(a, st, w, h, 40);
+}
+
+fn mean_luma(st: &mut Stage, a: &mut App, w: f32, h: f32, cell: (usize, usize)) -> f32 {
+    frames(a, st, w, h, 2);
+    st.begin_frame(1.0 / 60.0);
+    let p = a.paint(st, w, h);
+    st.r.render(&p).unwrap();
+    let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+    let s = tv_app::layout::Layout::new(w, h, 0).scale;
+    let r = a.slot_rect(cell.0, cell.1).expect("cell drawn");
+    let (x0, x1) = ((r.x * s).max(0.0) as usize, ((r.right() * s) as usize).min(fw as usize));
+    let (y0, y1) = ((r.y * s).max(0.0) as usize, ((r.bottom() * s) as usize).min(fh as usize));
+    let mut sum = 0.0;
+    let mut n = 0.0;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let i = (y * fw as usize + x) * 4;
+            sum += rgba[i] as f32 + rgba[i + 1] as f32 + rgba[i + 2] as f32;
+            n += 1.0;
+        }
+    }
+    sum / n.max(1.0)
+}
+
+struct Case {
+    name: &'static str,
+    build: fn() -> App,
+    size: (f32, f32),
+    cell: (usize, usize),
+    other: (usize, usize),
+    there_and_back: (KeyName, KeyName),
+    pill: bool,
+}
+
+fn cases() -> Vec<Case> {
+    vec![
+        Case {
+            name: "live grid block",
+            build: live_app,
+            size: (1280.0, 720.0),
+            cell: (2, 2),
+            other: (4, 2),
+            there_and_back: (KeyName::Down, KeyName::Up),
+            pill: true,
+        },
+        Case {
+            name: "live list row",
+            build: live_app,
+            size: (390.0, 844.0),
+            cell: (2, 0),
+            other: (4, 0),
+            there_and_back: (KeyName::Down, KeyName::Up),
+            pill: true,
+        },
+        Case {
+            name: "library chip",
+            build: || tab(Destination::Library, true),
+            size: (1280.0, 720.0),
+            cell: (0, 1),
+            other: (0, 0),
+            there_and_back: (KeyName::Left, KeyName::Right),
+            pill: true,
+        },
+        Case {
+            name: "library card",
+            build: || tab(Destination::Library, true),
+            size: (1280.0, 720.0),
+            cell: (1, 2),
+            other: (1, 4),
+            there_and_back: (KeyName::Right, KeyName::Left),
+            pill: false,
+        },
+        Case {
+            name: "settings row",
+            build: || tab(Destination::Settings, false),
+            size: (1280.0, 720.0),
+            cell: (1, 0),
+            other: (3, 0),
+            there_and_back: (KeyName::Down, KeyName::Up),
+            pill: true,
+        },
+        Case {
+            name: "search card",
+            build: search_app,
+            size: (1280.0, 720.0),
+            cell: (4, 1),
+            other: (4, 3),
+            there_and_back: (KeyName::Right, KeyName::Left),
+            pill: false,
+        },
+        Case {
+            name: "home rail card",
+            build: home_app,
+            size: (1280.0, 720.0),
+            cell: (2, 1),
+            other: (2, 3),
+            there_and_back: (KeyName::Right, KeyName::Left),
+            pill: false,
+        },
+        Case {
+            name: "details button",
+            build: details_app,
+            size: (1280.0, 720.0),
+            cell: (0, 0),
+            other: (0, 1),
+            there_and_back: (KeyName::Right, KeyName::Left),
+            pill: true,
+        },
+    ]
+}
+
+#[test]
+fn hover_is_lighter_than_keyboard_focus_and_brighter_than_rest_everywhere() {
+    let mut st = stage();
+    let mut failures = Vec::new();
+    for case in cases() {
+        let (w, h) = case.size;
+        let mut a = (case.build)();
+        frames(&mut a, &mut st, w, h, 20);
+        hover(&mut a, &mut st, w, h, case.other);
+        let rest = mean_luma(&mut st, &mut a, w, h, case.cell);
+        hover(&mut a, &mut st, w, h, case.cell);
+        let hovered = mean_luma(&mut st, &mut a, w, h, case.cell);
+        let focus_cell = a.focused();
+        key(&mut a, case.there_and_back.0);
+        frames(&mut a, &mut st, w, h, 20);
+        key(&mut a, case.there_and_back.1);
+        frames(&mut a, &mut st, w, h, 40);
+        let keyed = mean_luma(&mut st, &mut a, w, h, case.cell);
+        let line = format!(
+            "{}: rest {rest:.1} hover {hovered:.1} keyboard {keyed:.1} focus {:?} then {:?}",
+            case.name,
+            focus_cell,
+            a.focused()
+        );
+        println!("{line}");
+        if focus_cell != a.focused() {
+            failures.push(format!("{line}: keys did not return to the hovered cell"));
+        }
+        if hovered <= rest + 0.5 {
+            failures.push(format!("{line}: hover is not brighter than rest"));
+        }
+        if (hovered - keyed).abs() < 0.5 {
+            failures.push(format!("{line}: hover looks the same as keyboard focus"));
+        }
+        if case.pill && hovered >= keyed {
+            failures.push(format!("{line}: hover is not lighter than the keyboard pill"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn the_pointer_leaving_drops_the_hover_pill_and_a_key_brings_back_the_full_one() {
+    let mut st = stage();
+    let (w, h) = (1280.0, 720.0);
+    let mut a = tab(Destination::Library, true);
+    frames(&mut a, &mut st, w, h, 20);
+    let cell = (0, 1);
+    hover(&mut a, &mut st, w, h, (0, 0));
+    let rest = mean_luma(&mut st, &mut a, w, h, cell);
+    hover(&mut a, &mut st, w, h, cell);
+    let hovered = mean_luma(&mut st, &mut a, w, h, cell);
+    assert!(hovered > rest + 0.5);
+    a.input(Event::PointerLeft);
+    frames(&mut a, &mut st, w, h, 40);
+    let gone = mean_luma(&mut st, &mut a, w, h, cell);
+    assert!(gone < hovered - 0.5, "hover pill stays after the pointer leaves: {gone} vs {hovered}");
+    assert_eq!(a.focused(), Some(cell), "the focus cell is kept");
+    key(&mut a, KeyName::Left);
+    key(&mut a, KeyName::Right);
+    frames(&mut a, &mut st, w, h, 40);
+    let keyed = mean_luma(&mut st, &mut a, w, h, cell);
+    assert!(keyed > hovered + 0.5, "keyboard focus pill is full again: {keyed} vs {hovered}");
+}
+
+#[test]
+fn a_tap_leaves_no_hover_pill_behind_after_the_finger_lifts() {
+    let mut st = stage();
+    let (w, h) = (390.0, 844.0);
+    let mut a = tab(Destination::Library, true);
+    frames(&mut a, &mut st, w, h, 20);
+    let cell = (0, 1);
+    let rest = mean_luma(&mut st, &mut a, w, h, cell);
+    let at = a.slot_center(cell.0, cell.1).unwrap();
+    for phase in [TouchPhase::Started, TouchPhase::Ended] {
+        a.input(Event::Touch { id: 1, phase, at });
+    }
+    frames(&mut a, &mut st, w, h, 60);
+    let after = mean_luma(&mut st, &mut a, w, h, cell);
+    assert!(
+        (after - rest).abs() < 1.0,
+        "a hover pill is stuck after a tap: rest {rest} after {after}"
+    );
 }

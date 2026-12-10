@@ -19,13 +19,21 @@ const MOTION_BURST_SECS: f32 = REHOVER_SECS;
 
 impl App {
     pub fn input(&mut self, event: Event) {
+        let left = matches!(event, Event::PointerLeft);
         let ctx = Context {
             text_field: self.text_entry_active(),
         };
         let commands = self.input.handle(event, ctx);
         self.run_commands(commands);
+        self.drop_pointer_focus_if_left(left);
         if self.input.device() == Device::Keyboard {
             self.hint_age = 0.0;
+        }
+    }
+
+    fn drop_pointer_focus_if_left(&mut self, left: bool) {
+        if left && !self.playback.is_active() {
+            self.drop_pointer_focus();
         }
     }
 
@@ -469,7 +477,8 @@ impl App {
             Command::Release { .. } => self.drag_field = false,
             Command::Click { at, clicks } => {
                 self.key_anchor = None;
-                self.click(at, clicks)
+                self.click(at, clicks);
+                self.drop_pointer_focus();
             }
             Command::LongSelect { at } => {
                 self.hover(at);

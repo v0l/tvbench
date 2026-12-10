@@ -6,7 +6,8 @@ use crate::ui::{INK, paper};
 pub fn paint_key(p: &mut Painter, rect: Rect, label: &str, focus: f32, size: f32, primary: bool) {
     let f = focus.clamp(0.0, 1.0);
     if crate::ui::pointer_mode() && f > 0.02 {
-        p.fill(rect, 24.0, paper(0.10));
+        let rest = if primary { 0.2 } else { 0.10 };
+        p.fill(rect, 24.0, paper(crate::ui::hover_fill(rest) * f));
         p.ring(rect.inflate(2.0), 26.0, 4.0, paper(0.95 * f));
         p.text(
             rect.x,

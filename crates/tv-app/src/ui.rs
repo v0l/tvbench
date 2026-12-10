@@ -259,7 +259,7 @@ pub fn button(
     primary: bool,
     accent: Color,
 ) -> f32 {
-    glass_bench_ui::button(
+    let w = glass_bench_ui::button(
         &mut st.r,
         p,
         &skin(),
@@ -270,7 +270,17 @@ pub fn button(
         shine,
         primary,
         accent,
-    )
+    );
+    if pointer_mode() && focus > 0.02 {
+        let h = skin().theme.spacing.button_height;
+        let rest = if primary { 0.16 } else { 0.12 };
+        p.fill(
+            Rect::new(x, y, w, h),
+            h * 0.5,
+            paper(hover_lift(rest) * focus.min(1.0)),
+        );
+    }
+    w
 }
 
 pub fn clock(p: &mut Painter, text: &str, lay: &Layout) {
@@ -593,6 +603,13 @@ pub fn card_captioned(
             glass_bench_ui::corner_pills(r, p, &skin(), rect, &items, item.progress().is_some());
         },
     );
+    if pointer_mode() && look.focus > 0.02 {
+        let (cx, cy) = rect.center();
+        let f = look.focus.clamp(0.0, 1.25);
+        p.push_scale_about(cx, cy, 1.0 + skin().theme.card.focus_scale_gain * f);
+        p.fill(rect, look.radius, paper(hover_lift(0.10) * f.min(1.0)));
+        p.pop_transform();
+    }
     if let Some(sub) = sub {
         let (cx, cy) = rect.center();
         let f = look.focus.clamp(0.0, 1.25);
