@@ -761,7 +761,7 @@ impl Pointable for DetailsView {
         }
         self.anim.moved_to(self.grid.focus());
         self.anim.sync(&self.grid, false);
-        if !env.pointer_focus {
+        if !env.pointer_focus || self.grid.focus().row != self.kids_row() {
             self.scroll_children_to_focus(env);
         }
         true
