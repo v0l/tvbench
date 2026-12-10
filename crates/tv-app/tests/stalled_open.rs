@@ -151,7 +151,8 @@ fn select_play(a: &mut App) {
 
 #[test]
 fn the_loop_keeps_frame_pace_and_keys_answer_while_an_open_stalls_for_three_seconds() {
-    let _g = ONE_AT_A_TIME.lock().unwrap();
+    let _g = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    OPEN_MS_NOW.store(3000, Ordering::SeqCst);
     let (mut a, _) = slow_app();
     let frame = a.frame_interval();
     let mut lp = Loop::new();
@@ -180,7 +181,8 @@ fn the_loop_keeps_frame_pace_and_keys_answer_while_an_open_stalls_for_three_seco
 
 #[test]
 fn back_cancels_a_stalled_open() {
-    let _g = ONE_AT_A_TIME.lock().unwrap();
+    let _g = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    OPEN_MS_NOW.store(3000, Ordering::SeqCst);
     let (mut a, finished_at) = slow_app();
     let mut lp = Loop::new();
     select_play(&mut a);
@@ -197,7 +199,7 @@ fn back_cancels_a_stalled_open() {
 
 #[test]
 fn the_loading_state_animates_at_the_refresh_rate_with_no_key_pressed() {
-    let _g = ONE_AT_A_TIME.lock().unwrap();
+    let _g = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     OPEN_MS_NOW.store(3000, Ordering::SeqCst);
     let (mut a, _) = slow_app();
     let frame = a.frame_interval();
@@ -217,7 +219,7 @@ fn the_loading_state_animates_at_the_refresh_rate_with_no_key_pressed() {
 
 #[test]
 fn the_player_appears_within_a_frame_of_the_open_completing_whenever_it_finishes() {
-    let _g = ONE_AT_A_TIME.lock().unwrap();
+    let _g = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let mut worst = Duration::ZERO;
     let mut frame = Duration::ZERO;
     for open_ms in [2300u64, 2470, 2640, 2810] {
@@ -249,10 +251,8 @@ fn the_player_appears_within_a_frame_of_the_open_completing_whenever_it_finishes
 }
 
 fn plain_app() -> App {
-    let mut a = App::with_data(Data::new(base_registry()));
-    a.wait_loaded();
-    a.use_fake_player();
-    a
+    OPEN_MS_NOW.store(0, Ordering::SeqCst);
+    slow_app().0
 }
 
 fn notifies_after(a: &mut App, what: impl FnOnce(&mut App)) -> u64 {
@@ -265,9 +265,9 @@ fn notifies_after(a: &mut App, what: impl FnOnce(&mut App)) -> u64 {
 #[test]
 fn player_state_changes_wake_the_loop_outside_player_active() {
     use tv_app::player::PlayerEvent;
-    let _g = ONE_AT_A_TIME.lock().unwrap();
+    let _g = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let mut a = plain_app();
-    a.start_playback_for_scene(MediaId::new("demo", "movie-1"));
+    a.start_playback_for_scene(MediaId::new("slow", "movie-1"));
     let table: Vec<(&str, PlayerEvent)> = vec![
         ("first frame", PlayerEvent::Position(1.0)),
         ("buffering", PlayerEvent::Buffering(40)),
@@ -281,7 +281,7 @@ fn player_state_changes_wake_the_loop_outside_player_active() {
         assert!(n >= 1, "{name} did not wake the loop");
     }
     let mut a = plain_app();
-    a.start_playback_for_scene(MediaId::new("demo", "movie-1"));
+    a.start_playback_for_scene(MediaId::new("slow", "movie-1"));
     let n = notifies_after(&mut a, |a| a.fake_event(PlayerEvent::Ended { finished: true }));
     println!("ended: {n} notifies");
     assert!(n >= 1, "ended did not wake the loop");
@@ -290,7 +290,7 @@ fn player_state_changes_wake_the_loop_outside_player_active() {
 #[test]
 fn a_network_status_change_wakes_the_loop() {
     use tv_core::network::{NetworkState, SharedProbe};
-    let _g = ONE_AT_A_TIME.lock().unwrap();
+    let _g = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let mut a = plain_app();
     let probe = SharedProbe::new(NetworkState::up());
     a.set_network_probe(Box::new(probe.clone()));
@@ -308,7 +308,7 @@ fn a_network_status_change_wakes_the_loop() {
 
 #[test]
 fn select_to_playback_and_back_keeps_frame_pace_and_wakes_on_each_change() {
-    let _g = ONE_AT_A_TIME.lock().unwrap();
+    let _g = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     OPEN_MS_NOW.store(600, Ordering::SeqCst);
     let (mut a, _) = slow_app();
     let frame = a.frame_interval();

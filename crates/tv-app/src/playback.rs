@@ -685,10 +685,10 @@ impl Playback {
                         ) {
                             s.flow = Flow::Smooth;
                         }
-                        self.first_frame = true;
-                        if self.zap_started.is_some() {
+                        if !self.first_frame {
                             crate::wake::notify();
                         }
+                        self.first_frame = true;
                         if let Some(t0) = self.zap_started.take() {
                             self.zap_ms =
                                 Some(now.saturating_duration_since(t0).as_millis().min(60_000) as u32);
