@@ -18,7 +18,7 @@ Frame pacing depends on the decoder feeding its position to the audio clock (`cu
 | Play, pause, seek, volume, mute, speed | `CorePlayer`, speed is a flush seek with a rate |
 | Audio tracks | GStreamer stream collection and `select-streams` |
 | Embedded text subtitles | text pad into an appsink, cues kept per stream |
-| External SRT and VTT | `lumina_video_core::subtitles` |
+| External SRT and VTT | `tv_core::media_policy::subtitles` |
 | Image subtitles (PGS, VOBSUB) | listed, not selectable, the provider should burn them in |
 | Chapters | GStreamer TOC |
 | HLS and DASH variants | master playlist parsed, selection pins min and max bitrate |
