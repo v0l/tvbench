@@ -22,6 +22,10 @@ A device build needs an Apple Development identity and a development provisionin
 - `NSLocalNetworkUsageDescription` and `NSBonjourServices`: on first launch iPadOS asks whether tvbench may find devices on the local network, with the usage text from the plist
 - `UIBackgroundModes` audio, for playback once a player exists
 
+## Touch
+
+The setup flow skips the Wifi step because the device owns its network. A swipe in from the left edge and a two finger tap both send Escape, which is back everywhere a remote or keyboard has it (`touch_back.rs`, covered by unit tests).
+
 ## Verified
 
 - built for aarch64-apple-ios-sim and aarch64-apple-ios on the Mac (about 26 MB release binary, 100 s clean)
@@ -30,5 +34,5 @@ A device build needs an Apple Development identity and a development provisionin
 
 ## Not verified
 
-- touch, hardware keyboard, rotation and safe areas are not checked on the iPad
+- touch back gestures, hardware keyboard, rotation and safe areas are not checked on the iPad
 - no video: the player is a stub until FFmpeg and hardware decode exist for iOS
