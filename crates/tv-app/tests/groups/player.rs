@@ -3,6 +3,8 @@
 mod bench_run;
 #[path = "../bench_window_player.rs"]
 mod bench_window_player;
+#[path = "../decoder_attempts_panel.rs"]
+mod decoder_attempts_panel;
 #[path = "../deinterlace_gpu.rs"]
 mod deinterlace_gpu;
 #[path = "../demux_codecs.rs"]

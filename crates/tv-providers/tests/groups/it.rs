@@ -1,3 +1,4 @@
+#![allow(clippy::duplicate_mod)]
 #[path = "../background_guide.rs"]
 mod background_guide;
 #[path = "../book_import.rs"]

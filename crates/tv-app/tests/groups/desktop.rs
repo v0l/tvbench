@@ -15,6 +15,10 @@ mod lumina_player;
 mod playback_suite;
 #[path = "../policy_drift.rs"]
 mod policy_drift;
+#[path = "../real_decode_attempts.rs"]
+mod real_decode_attempts;
+#[path = "../real_library_attempts.rs"]
+mod real_library_attempts;
 #[path = "../real_radio.rs"]
 mod real_radio;
 #[path = "../system_audio.rs"]
