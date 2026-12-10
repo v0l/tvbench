@@ -128,6 +128,24 @@ Stored keys today (`tv_store::settings::DEFAULTS`): `audio`, `subtitles`, `deint
 
 Bug found: Quality, Safe area margin, Screensaver and HDR output are rows that change `Settings` in memory but have no stored key, so they reset on restart.
 
+## Gaps found while adopting
+
+What tvbench now takes from the pinned glass_bench, and where the shared part could not replace the tvbench code yet. Each gap is an API change for glass_bench; tvbench adopts it once the pin moves.
+
+| Part | Adopted in | Gap | Where it shows |
+|---|---|---|---|
+| `CardLook` | `ui.rs` `card_look`, the tvbench copy deleted | none | |
+| `ToastStack` | `app.rs` keeps toast state and timing on the stack | `toast_stack` paints one line only, so a long play failure is cut; tvbench keeps its own wrapping painter in `App::paint` | `toast_layout.rs` `a_long_toast_takes_more_than_one_line` |
+| `ToastStack` | `app.rs` | `ToastView` gives no way to read the text of the toast on screen by id without cloning every view, so `App` keeps the shown text beside the stack | `App::toast_text` |
+| `text_input_layout`, `TextInputState`, `text_input_geometry` | `text_widget.rs` (caret, scroll, selection and preedit geometry) | the theme tokens are per theme, not per field: tvbench sets `text_size` and `pad` on a copy of the theme for each field | `text_widget::paint` |
+| `text_input` painter | not adopted | it draws the whole string shifted left under a clip, so the layout check reads text starting outside the window; it also paints the `pill_focus` fill where tvbench fields sit on glass | `scenes.rs` `search_long_query`, `hints_search_cjk` |
+| `ScrollState` | `view_settings.rs` (offset, wheel, glide) | none for Settings | `settings_categories.rs` `settings_scroll_moves_at_the_same_speed_at_any_frame_rate` |
+| `ScrollState` | not adopted in `view_live.rs`, `view_home.rs`, `view_library.rs`, `view_search.rs`, `view_details.rs` | the glide is a spring; these screens use a timed curve (`curve::SCROLL`, 0.12 to 0.14 s) and keep their feel only with a timed glide option | `view_live.rs` `follow_focus`, `Pointable::scroll` |
+| `ScrollState::follow_focus` | not used | it keeps the row inside a margin; tvbench uses the anchor rule `scroll_target`, so the anchor has to be computed outside and passed to `scroll_to` | `view_settings.rs` `paint` |
+| `segmented_control` | not adopted for the Live group chips | it always paints a track behind the segments; the Live chips are free pills with a focus fill and scroll the focused chip into view | `view_live.rs` `paint_chips` |
+| `slider`, `stepper` | nothing to replace | tvbench has no slider; volume, delay and sizes are choice rows | |
+| `message`, `message_fit`, `skeleton_row`, `card` | already used through `ui.rs` | none | |
+
 ## Screens that break the written rules
 
 | Screen | Rule | What happens |
