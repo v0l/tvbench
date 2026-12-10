@@ -211,11 +211,140 @@ impl Log {
     }
 }
 
+struct Autoplay {
+    plan: std::collections::VecDeque<(String, f32)>,
+    lineup: Option<tv_app::jobs::Job<Vec<tv_app::data::LiveEntry>>>,
+    entries: Vec<tv_app::data::LiveEntry>,
+    current: Option<(String, Instant, f32)>,
+    last_report: Instant,
+}
+
+impl Autoplay {
+    fn from_file(app: &App) -> Option<Autoplay> {
+        let text = std::fs::read_to_string(tv_app::config::config_dir().join("autoplay.txt")).ok()?;
+        let plan: std::collections::VecDeque<(String, f32)> = text
+            .lines()
+            .filter_map(|l| {
+                let (secs, name) = l.trim().split_once(' ')?;
+                Some((name.trim().to_string(), secs.parse().ok()?))
+            })
+            .collect();
+        if plan.is_empty() {
+            return None;
+        }
+        Some(Autoplay {
+            plan,
+            lineup: Some(app.env.data.channels_job()),
+            entries: Vec::new(),
+            current: None,
+            last_report: Instant::now(),
+        })
+    }
+
+    fn tick(&mut self, app: &mut App, log: &mut Log) {
+        if let Some(job) = &mut self.lineup {
+            if let Some(list) = job.poll() {
+                log.line(&format!("autoplay lineup {} services", list.len()));
+                self.entries = list;
+                self.lineup = None;
+            } else if !job.is_pending() {
+                log.line("autoplay lineup failed");
+                self.lineup = None;
+                self.plan.clear();
+            }
+            return;
+        }
+        if let Some((name, since, secs)) = self.current.clone() {
+            if self.last_report.elapsed().as_secs_f32() >= 5.0 {
+                self.last_report = Instant::now();
+                let reading = app.playback.player.reading();
+                log.line(&format!(
+                    "autoplay {name} t={:.0}s phase {:?} fps {:?} decoder {:?} size {:?} presented {:?} position {:?}",
+                    since.elapsed().as_secs_f32(),
+                    app.playback_phase(),
+                    reading.fps,
+                    reading.decoder,
+                    reading.decoded_size,
+                    reading.presented,
+                    app.playback_position()
+                ));
+            }
+            if since.elapsed().as_secs_f32() >= secs {
+                app.stop_channel();
+                log.line(&format!("autoplay {name} stopped after {secs:.0}s"));
+                self.current = None;
+                self.last_report = Instant::now() + Duration::from_secs(40);
+            }
+            return;
+        }
+        if self.last_report > Instant::now() {
+            return;
+        }
+        let Some((name, secs)) = self.plan.pop_front() else { return };
+        match self
+            .entries
+            .iter()
+            .find(|e| e.item.title.eq_ignore_ascii_case(&name))
+        {
+            Some(e) => {
+                log.line(&format!("autoplay tune {name} for {secs:.0}s"));
+                app.play_channel(e.item.id.clone());
+                self.current = Some((name, Instant::now(), secs));
+                self.last_report = Instant::now();
+            }
+            None => log.line(&format!("autoplay {name} not in the lineup")),
+        }
+    }
+}
+
+const RAW_LOG_LIMIT: u64 = 600;
+
+fn memory_line() -> String {
+    let rss = std::fs::read_to_string("/proc/self/statm")
+        .ok()
+        .and_then(|t| t.split_whitespace().nth(1).and_then(|v| v.parse::<u64>().ok()))
+        .map(|pages| pages * 4)
+        .unwrap_or(0);
+    let available = std::fs::read_to_string("/proc/meminfo")
+        .ok()
+        .and_then(|t| {
+            t.lines()
+                .find(|l| l.starts_with("MemAvailable:"))
+                .and_then(|l| l.split_whitespace().nth(1).map(String::from))
+        })
+        .unwrap_or_default();
+    format!("rss_kb {rss} mem_available_kb {available}")
+}
+
+fn log_raw_event(log: &mut Log, raw: &[u8; SDL_EVENT_BYTES], logged: &mut u64, motion: &mut u64) {
+    let kind = u32::from_ne_bytes([raw[0], raw[1], raw[2], raw[3]]);
+    if kind == 0x400 {
+        *motion += 1;
+        if *motion % 200 != 1 {
+            return;
+        }
+    }
+    if *logged >= RAW_LOG_LIMIT {
+        return;
+    }
+    *logged += 1;
+    let hex: String = raw.iter().map(|b| format!("{b:02x}")).collect();
+    log.line(&format!("sdl event type {kind:#x} raw {hex}"));
+}
+
 pub fn run() -> Result<()> {
     if std::env::var_os(tv_store::paths::CONFIG_DIR_VAR).is_none()
         && let Some(dir) = tv_app::webos_update::data_dir()
     {
         unsafe { std::env::set_var(tv_store::paths::CONFIG_DIR_VAR, dir.join("config")) };
+    }
+    if std::env::var_os("TVBENCH_DIAG_DIR").is_none() {
+        let diag = tv_app::config::config_dir().join("diag");
+        let _ = std::fs::create_dir_all(&diag);
+        unsafe { std::env::set_var("TVBENCH_DIAG_DIR", diag) };
+    }
+    if std::env::var_os("RUST_BACKTRACE").is_none() {
+        unsafe { std::env::set_var("RUST_BACKTRACE", "1") };
     }
     let mut log = Log::open();
     if let Some(boot) = tv_app::webos_update::boot_check_at_start(tv_app::updates::CURRENT_VERSION) {
@@ -328,16 +457,21 @@ fn run_window(log: &mut Log) -> Result<()> {
     );
     pump.configure(surface_config.clone());
 
+    let mut autoplay = Autoplay::from_file(&app);
     let poll = sdl.sym::<unsafe extern "C" fn(*mut u8) -> c_int>("SDL_PollEvent")?;
     let mut raw = [0u8; SDL_EVENT_BYTES];
     let mut suspended = false;
     let mut last = Instant::now();
     let mut frames = 0u64;
+    let mut motion_events = 0u64;
+    let mut raw_logged = 0u64;
+    let mut last_rss = Instant::now();
     let mut render_ms_total = 0.0f32;
     let started = Instant::now();
     let mut closing = false;
     while !closing && !app.quit {
         while unsafe { poll(raw.as_mut_ptr()) } != 0 {
+            log_raw_event(log, &raw, &mut raw_logged, &mut motion_events);
             let Some(event) = decode_sdl(&raw) else { continue };
             for out in translate(event) {
                 match out {
@@ -377,7 +511,18 @@ fn run_window(log: &mut Log) -> Result<()> {
             std::thread::sleep(Duration::from_millis(50));
             continue;
         }
+        if last_rss.elapsed() >= Duration::from_secs(5) {
+            last_rss = Instant::now();
+            log.line(&format!(
+                "webos alive frames {frames} {} loop_s {:.1}",
+                memory_line(),
+                started.elapsed().as_secs_f32()
+            ));
+        }
         pump.want_frame();
+        if let Some(a) = &mut autoplay {
+            a.tick(&mut app, log);
+        }
         let Some(ready) = pump.take() else {
             std::thread::sleep(Duration::from_millis(2));
             continue;
