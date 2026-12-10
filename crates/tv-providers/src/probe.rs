@@ -127,6 +127,7 @@ pub fn identify(address: &str) -> (Vec<Hit>, Vec<u16>) {
         None => PORTS.to_vec(),
     };
     let agent = crate::http::agent_with_deadline(WAIT);
+    let token = lan::Token::current();
     let mut hits: Vec<Hit> = thread::scope(|s| {
         let mut handles = Vec::new();
         for port in ports.iter().copied().filter(|p| *p != 1900) {
@@ -147,7 +148,7 @@ pub fn identify(address: &str) -> (Vec<Hit>, Vec<u16>) {
         }
         if ports.contains(&1900) {
             let host = host.as_str();
-            handles.push(s.spawn(move || ssdp_unicast(host)));
+            handles.push(s.spawn(move || token.enter(|| ssdp_unicast(host))));
         }
         handles
             .into_iter()

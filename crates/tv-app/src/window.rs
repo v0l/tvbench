@@ -119,6 +119,8 @@ struct Shell {
     first_frame: tv_app::updates::FirstFrame,
     external_until: Instant,
     trace_loop: bool,
+    trace_last_end: Option<tv_app::thread_clock::Mark>,
+    trace_awake: bool,
 }
 
 fn key_name(k: &WKey) -> KeyName {
@@ -320,6 +322,8 @@ impl Shell {
     }
 }
 
+const SLOW_FRAME_MS: f32 = 30.0;
+
 impl ApplicationHandler for Shell {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.live.is_none()
@@ -340,6 +344,7 @@ impl ApplicationHandler for Shell {
             .app
             .wake_sources(live.stage.tex.in_flight(), now < self.external_until);
         if self.trace_loop {
+            self.trace_awake = sources.any();
             eprintln!(
                 "loop {:.4} since_redraw_ms={:.1} {:?}",
                 self.started.elapsed().as_secs_f64(),
@@ -469,6 +474,17 @@ impl ApplicationHandler for Shell {
             WindowEvent::RedrawRequested => {
                 live.pump.want_frame();
                 let now = Instant::now();
+                let frame_mark = self.trace_loop.then(tv_app::thread_clock::mark);
+                if let (Some(start), Some(end)) = (&frame_mark, &self.trace_last_end) {
+                    let gap = tv_app::thread_clock::Span::between(end, start);
+                    if gap.wall_ms >= SLOW_FRAME_MS as f64 && self.trace_awake {
+                        eprintln!(
+                            "slow_gap {:.4} {}",
+                            self.started.elapsed().as_secs_f64(),
+                            gap.describe()
+                        );
+                    }
+                }
                 if let Some(b) = &mut self.bench {
                     let t = b.started.elapsed().as_secs_f64();
                     if !b.runner.before_frame(&mut self.app, t) {
@@ -484,7 +500,9 @@ impl ApplicationHandler for Shell {
                 self.router.end_turn();
                 let dt = now.duration_since(live.last).as_secs_f32().min(0.1);
                 live.last = now;
+                let step_started = Instant::now();
                 self.app.step(dt);
+                let step_ms = step_started.elapsed().as_secs_f32() * 1000.0;
                 let want_cursor = self.app.cursor_visible();
                 live.cursor_update(want_cursor);
                 let want_ime = self.app.ime_wanted();
@@ -547,6 +565,7 @@ impl ApplicationHandler for Shell {
                     live.config.height as f32,
                 );
                 let build_ms = build_started.elapsed().as_secs_f32() * 1000.0;
+                let render_started = Instant::now();
                 let rendered = match live
                     .stage
                     .r
@@ -558,7 +577,20 @@ impl ApplicationHandler for Shell {
                         false
                     }
                 };
+                let render_ms = render_started.elapsed().as_secs_f32() * 1000.0;
                 live.pump.present(frame);
+                if let Some(start) = &frame_mark {
+                    let end = tv_app::thread_clock::mark();
+                    let span = tv_app::thread_clock::Span::between(start, &end);
+                    if span.wall_ms >= SLOW_FRAME_MS as f64 {
+                        eprintln!(
+                            "slow_frame {:.4} {} step={step_ms:.1} acquire={acquired_ms:.1} paint={build_ms:.1} render={render_ms:.1}",
+                            self.started.elapsed().as_secs_f64(),
+                            span.describe()
+                        );
+                    }
+                    self.trace_last_end = Some(end);
+                }
                 let sources = self
                     .app
                     .wake_sources(live.stage.tex.in_flight(), now < self.external_until);
@@ -708,6 +740,8 @@ fn run_inner(bench_options: Option<tv_app::bench::options::Options>) -> Result<(
         first_frame: tv_app::updates::FirstFrame::from_env(),
         external_until: Instant::now(),
         trace_loop: std::env::var("TVBENCH_TRACE_LOOP").is_ok(),
+        trace_last_end: None,
+        trace_awake: false,
     };
     event_loop.run_app(&mut shell)?;
     if let Some(b) = shell.bench.take() {
