@@ -88,6 +88,29 @@ fn child_guide_writer() {
     }
 }
 
+fn drop_service_columns_added_by_a_later_migration(dir: &Path) {
+    let conn = rusqlite::Connection::open(dir.join(tv_store::library::FILE)).unwrap();
+    for column in ["provider_name", "bouquets", "lcn", "hd"] {
+        conn.execute_batch(&format!("ALTER TABLE services DROP COLUMN {column}"))
+            .unwrap();
+    }
+}
+
+#[test]
+fn a_library_that_skipped_a_column_migration_still_reads_its_services() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = LibraryStore::open(dir.path()).unwrap();
+    lib.save_book("sat", &book(0)).unwrap();
+    let latest = lib.latest();
+    drop(lib);
+    drop_service_columns_added_by_a_later_migration(dir.path());
+    let lib = LibraryStore::open(dir.path()).unwrap();
+    assert_eq!(lib.schema().unwrap(), latest);
+    assert_eq!(lib.book("sat").services.len(), 200);
+    lib.save_book("sat", &book(1)).unwrap();
+    assert_eq!(lib.book("sat").services.len(), 200);
+}
+
 #[test]
 fn a_kill_nine_during_guide_writes_keeps_every_finished_transponder() {
     let dir = tempfile::tempdir().unwrap();

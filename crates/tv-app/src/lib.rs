@@ -22,6 +22,9 @@ pub mod cli;
 pub mod clipboard;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod colour_probe;
+pub mod decode_attempts;
+#[cfg(all(target_os = "linux", feature = "desktop"))]
+pub mod gpu_memory;
 pub mod deinterlace;
 pub mod deinterlace_prefs;
 pub mod config;
