@@ -106,7 +106,9 @@ impl Tuner {
         let mut book = ChannelBook::load(&self.book_path);
         if book.tot_offset_minutes != Some(m) {
             book.tot_offset_minutes = Some(m);
-            let _ = book.save(&self.book_path);
+            if let Err(e) = book.save(&self.book_path) {
+                log::warn!("channel book offset not saved: {e}");
+            }
         }
     }
 
@@ -666,7 +668,9 @@ impl Live for Tuner {
         let state_path = background::state_path_for(&self.guide_path);
         let mut state = background::GuideState::load(&state_path);
         state.note_watched(&s.key);
-        let _ = state.save(&state_path);
+        if let Err(e) = state.save(&state_path) {
+            log::warn!("guide state not saved: {e}");
+        }
         let Some(_hold) = self.claim.background_after_play(YIELD_WAIT) else {
             return Ok(0);
         };

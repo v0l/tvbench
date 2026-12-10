@@ -381,7 +381,9 @@ impl LocalFolder {
     fn save(&self) {
         let st = self.state.lock().unwrap().clone();
         if let Ok(t) = serde_json::to_string(&st) {
-            let _ = std::fs::write(&self.state_path, t);
+            if let Err(e) = std::fs::write(&self.state_path, t) {
+                log::warn!("local folder watch state not saved: {e}");
+            }
         }
     }
 

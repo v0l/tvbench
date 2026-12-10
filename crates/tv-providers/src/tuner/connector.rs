@@ -258,8 +258,14 @@ pub fn run_scan_clocked(
     );
     let claim = super::claim::claim_for(id);
     let Some(_hold) = claim.background() else {
+        log::warn!("scan on {id} refused: the tuner is in use");
         return Err(TunerError::Busy);
     };
+    log::info!(
+        "scan start on {id}, plan {plan_key}, {} transponders, {}",
+        scan.remaining(),
+        if quick { "quick" } else if fresh { "fresh" } else { "resuming" }
+    );
     let outcome = scan_loop(&mut scan, backend, timing, &ctl, &mut book, &path, clock, &claim);
     let cancelled = ctl.cancel.load(Ordering::SeqCst);
     let finished = if outcome.is_ok() {
@@ -275,13 +281,19 @@ pub fn run_scan_clocked(
     };
     ctl.running.store(false, Ordering::SeqCst);
     if let Err(e) = &outcome {
-        eprintln!("scan failed: {e}");
+        log::warn!("scan failed: {e}");
         *ctl.error.lock().unwrap() = Some(e.to_string());
     }
     outcome?;
     finished?;
     let playable = book.playable().count();
     let n = book.services.len();
+    log::info!(
+        "scan finished on {id}: {n} channels, {playable} playable, {} tuned, {} never tuned{}",
+        scan.tuned(),
+        scan.never_tuned(),
+        if cancelled { ", stopped by the user" } else { "" }
+    );
     let kind = if quick { "Quick scan" } else { "Full scan" };
     Ok(if cancelled {
         format!("Stopped with {n} channels so far. Scan again to carry on")
@@ -340,6 +352,13 @@ fn scan_loop(
             super::scan::Outcome::NoLock => None,
         };
         let added = scan.record(outcome);
+        log::info!(
+            "scan transponder {} MHz: {}, {added} new services, {} of {} done",
+            t.freq_khz / 1000,
+            if no_lock { "no lock" } else { "locked" },
+            scan.progress().done.len(),
+            scan.progress().done.len() + scan.remaining()
+        );
         book.services = scan.finish();
         book.progress = scan.progress();
         book.save(path).map_err(TunerError::Refused)?;
