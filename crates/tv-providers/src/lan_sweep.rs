@@ -78,7 +78,11 @@ mod tests {
 
     #[test]
     fn a_unicast_target_is_left_alone() {
-        let t = expand(addr("10.0.0.5:1900"), Some(Ipv4Addr::new(10, 0, 0, 9)), true);
+        let t = expand(
+            addr("10.0.0.5:1900"),
+            Some(Ipv4Addr::new(10, 0, 0, 9)),
+            true,
+        );
         assert_eq!(t, vec![addr("10.0.0.5:1900")]);
     }
 

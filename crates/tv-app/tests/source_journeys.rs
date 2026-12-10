@@ -94,6 +94,28 @@ fn fill(a: &mut App, field: &'static str, text: &str) {
     );
 }
 
+#[test]
+fn a_touch_tap_on_add_source_opens_the_type_picker() {
+    use tv_core::input::{Event, TouchPhase};
+    let dir = temp("touch-add");
+    let (mut a, _creds) = app_in(&dir);
+    let mut st = tv_app::stage::Stage::with_gpu(Arc::new(glass_bench_render::Gpu::headless().unwrap())).unwrap();
+    a.press(Key::Down);
+    for _ in 0..30 {
+        a.settle(0.1);
+        st.begin_frame(1.0 / 60.0);
+        let _ = a.paint(&mut st, 1920.0, 1080.0);
+        a.step(1.0 / 60.0);
+    }
+    let add_row = a.settings_provider_rows() - 1;
+    let at = a.slot_center(add_row, 0).expect("add source on screen");
+    for phase in [TouchPhase::Started, TouchPhase::Ended] {
+        a.input(Event::Touch { id: 1, phase, at });
+    }
+    assert!(a.in_sources());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 fn start_add(a: &mut App, kind: &str) {
     let add_row = a.settings_provider_rows() - 1;
     focus_row(a, add_row);

@@ -117,6 +117,7 @@ struct Shell {
     mods: ModifiersState,
     router: InputRouter,
     touch_back: tv_app::touch_back::TouchBack,
+    touch_slop: tv_app::touch_slop::TouchSlop,
     frame_log: tv_app::frame_log::FrameLog,
     started: Instant,
     first_frame: tv_app::updates::FirstFrame,
@@ -458,11 +459,13 @@ impl ApplicationHandler for Shell {
                     live.window.request_redraw();
                     return;
                 }
-                self.app.input(Event::Touch {
-                    id: t.id,
-                    phase,
-                    at: point(t.location),
-                });
+                self.touch_slop
+                    .set_radius(10.0 * live.window.scale_factor() as f32);
+                let Some((phase, at)) = self.touch_slop.filter(t.id, phase, point(t.location))
+                else {
+                    return;
+                };
+                self.app.input(Event::Touch { id: t.id, phase, at });
             }
             WindowEvent::Ime(ime) => match ime {
                 winit::event::Ime::Preedit(text, cursor) => {
@@ -770,6 +773,7 @@ fn run_inner(bench_options: Option<tv_app::bench::options::Options>) -> Result<(
         ),
         started: Instant::now(),
         touch_back: Default::default(),
+        touch_slop: tv_app::touch_slop::TouchSlop::new(12.0),
         frame_log: Default::default(),
         first_frame: tv_app::updates::FirstFrame::from_env(),
         external_until: Instant::now(),
