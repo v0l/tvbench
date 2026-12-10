@@ -147,3 +147,49 @@ fn the_real_present_following_capture_has_titles_but_no_extended_text_genre_or_c
     assert!(titled > 100, "{titled}");
     assert_eq!((long, genre, crid), (0, 0, 0));
 }
+
+#[test]
+#[ignore]
+fn print_the_first_channels_of_a_live_capture() {
+    use tv_providers::tuner::mpegts::parse_bat;
+    let Ok(path) = std::env::var("TVBENCH_CAPTURE") else {
+        return;
+    };
+    let data = std::fs::read(path).unwrap();
+    let mut reader = SectionReader::new();
+    let mut names = std::collections::BTreeMap::new();
+    let mut numbers: Vec<(u16, u16)> = Vec::new();
+    let mut bouquets: std::collections::BTreeMap<u16, Vec<String>> = Default::default();
+    let mut ts = 0;
+    for p in data.chunks(PACKET) {
+        for (_, sec) in reader.push(p) {
+            if let Some(sdt) = parse_sdt(&sec) {
+                ts = sdt.ts_id;
+                for s in sdt.services {
+                    names.insert(s.service_id, (s.name, s.provider));
+                }
+            }
+            if let Some(b) = parse_bat(&sec) {
+                for t in b.transports.iter().filter(|t| t.ts_id == ts) {
+                    for (sid, _, n) in &t.numbers {
+                        if !numbers.iter().any(|(s, _)| s == sid) {
+                            numbers.push((*sid, *n));
+                        }
+                    }
+                    for (sid, _) in &t.services {
+                        let v = bouquets.entry(*sid).or_default();
+                        if !v.contains(&b.name) {
+                            v.push(b.name.clone());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    numbers.sort_by_key(|(_, n)| *n);
+    for (sid, n) in numbers {
+        if let Some((name, prov)) = names.get(&sid) {
+            println!("LCN {n} {name} [{prov}] {:?}", bouquets.get(&sid));
+        }
+    }
+}

@@ -63,6 +63,18 @@ TMDB: the free API is for non commercial use and needs the notice `This product 
 
 TheTVDB: the API page says it is available to commercial projects and to individual developers and offers discounts to free and open source software. Attribution with a direct link to TheTVDB.com must be shown where its metadata is shown. The sample text is in Settings, Metadata. The key rules and any caching limits are not on that page and need reading from the agreement you accept when you create a project key.
 
+## Channel logos
+
+A tuner channel gets a logo from the community set tv-logo/tv-logos on GitHub, matched by name. `tv_core::channel_logo::channel_key` drops quality words (HD, UHD, SD), timeshift suffixes (+1), accents, case and punctuation, and reduces the regional BBC One, BBC Two and ITV1 variants (BBC One Yks HD, ITV1 Meridian) to one key. The set's file names are reduced the same way, so `bbc-one-uk.png` and `BBC One Yks HD` meet. A table test covers real names from the 217 channel scan and the whole list is checked for a key.
+
+The terms were read from the repository README: the list is free for personal use, re-distribution must reference the project, selling the logos is forbidden, and linking to the raw URL of a logo is allowed. For use inside a service or app the author asks to be contacted first. The logos are marks of their owners. Because of those terms no logo is bundled. They are fetched at runtime by raw URL into the image cache (the existing disk cache with its size cap) and only for a source whose Online metadata mode is not Off, the same switch as the TMDB and TheTVDB lookups, so by default no request leaves the box. The folder listings for the United Kingdom and Ireland are kept in `library.db` for 7 days. The iptv-org logos set was not read: its pages could not be fetched, so it is not used.
+
+A channel with no matching logo, or while the logo loads, shows a generated tile with its initials. The tile colour is the genre colour when the bouquet or the guide gives a genre, else a colour from the name. The tile and the logo have the same box, so nothing moves when a logo arrives.
+
+## Programme text
+
+The description, genre, rating, series and episode CRIDs and an image URL come from the stream's own EIT and are stored with the guide in `library.db`. The Details panel of a programme shows title, time, duration, genre, rating and the extended text. Matching a film or series to TMDB or TheTVDB for artwork and cast from the CRID or title is not built.
+
 ## Season orders
 
 TheTVDB episodes are fetched through a season type: `default`, `dvd` or `absolute`. The default is `default`. Anime absolute numbering uses `absolute`, which looks an episode up by its number alone.

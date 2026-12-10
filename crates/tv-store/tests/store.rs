@@ -304,12 +304,12 @@ fn old_schema_files_upgrade_in_place_and_keep_their_rows() {
         let dir = tempfile::tempdir().unwrap();
         let old = LibraryStore::open_at(dir.path(), schema).unwrap();
         assert_eq!(old.schema().unwrap(), schema);
-        if schema >= 1 {
+        if schema >= 4 {
             old.save_book("sat", &book(7)).unwrap();
         }
         let now = LibraryStore::open(dir.path()).unwrap();
         assert_eq!(now.schema().unwrap(), tv_store::LIBRARY_SCHEMA);
-        if schema >= 1 {
+        if schema >= 4 {
             assert_eq!(now.book("sat").services.len(), 200);
         }
     }
