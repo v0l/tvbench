@@ -45,14 +45,16 @@ fn quality_safe_area_screensaver_and_hdr_output_survive_a_restart() {
 
 #[test]
 fn every_quality_choice_round_trips() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut a = app(dir.path());
+    let mut b = App::stress();
+    b.wait_loaded();
     for q in [None, Some(Quality::Low), Some(Quality::Medium), Some(Quality::High)] {
-        let dir = tempfile::tempdir().unwrap();
-        let mut a = app(dir.path());
         while a.env.settings.quality != q {
             select(&mut a, Pref::Quality, 1);
         }
-        drop(a);
-        assert_eq!(app(dir.path()).env.settings.quality, q);
+        b.load_saved_settings_from(dir.path());
+        assert_eq!(b.env.settings.quality, q);
     }
 }
 
