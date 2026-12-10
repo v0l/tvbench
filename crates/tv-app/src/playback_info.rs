@@ -54,6 +54,7 @@ pub struct Inputs<'a> {
     pub audio_only: bool,
     pub outlook: Option<String>,
     pub decoder_note: Option<String>,
+    pub attempts: Option<crate::decode_attempts::AttemptsView>,
     pub container: Option<String>,
 }
 
@@ -326,7 +327,18 @@ fn video(i: &Inputs) -> Section {
             if d.hardware { "hardware" } else { "software" }
         )
     });
+    let decoder = i
+        .attempts
+        .as_ref()
+        .and_then(|a| a.winner.clone())
+        .or(decoder);
     rows.push(row("Decoder", or_unknown(decoder)));
+    if let Some(a) = &i.attempts {
+        rows.extend(a.rows.iter().map(|r| row(&r.label, r.value.clone())));
+        if let Some(v) = &a.verdict {
+            rows.push(row("Decoder result", v.clone()));
+        }
+    }
     if let Some(note) = &i.decoder_note {
         rows.push(row("Decoder note", note.clone()));
     }
@@ -737,6 +749,7 @@ mod tests {
             audio_only: false,
             outlook: None,
             decoder_note: None,
+            attempts: None,
             container: None,
         }
     }

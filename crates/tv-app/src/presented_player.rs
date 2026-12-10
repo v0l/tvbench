@@ -592,7 +592,4 @@ impl Player for PresentedPlayer {
         None
     }
 
-    fn prefer_software(&mut self, _on: bool) -> bool {
-        false
-    }
 }

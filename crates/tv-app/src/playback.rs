@@ -130,7 +130,9 @@ pub struct Playback {
     last_failure: Option<String>,
     software_note: Option<String>,
     audio_settled: bool,
-    tried_software: bool,
+    attempts: Option<crate::decode_attempts::Attempts>,
+    attempt_started: Option<Instant>,
+    decode_memory: crate::decode_attempts::FailureMemory,
     url: Option<String>,
     first_frame: bool,
     has_played: bool,
@@ -181,7 +183,9 @@ impl Playback {
             last_failure: None,
             software_note: None,
             audio_settled: false,
-            tried_software: false,
+            attempts: None,
+            attempt_started: None,
+            decode_memory: crate::decode_attempts::FailureMemory::new(),
             url: None,
             first_frame: false,
             has_played: false,
@@ -306,8 +310,9 @@ impl Playback {
         self.last_failure = None;
         self.software_note = None;
         self.audio_settled = false;
-        self.tried_software = false;
-        self.player.prefer_software(false);
+        self.attempts = None;
+        self.attempt_started = None;
+        let _ = self.player.pin_decoder(None);
         self.started = false;
         self.url = None;
         self.first_frame = false;
@@ -393,31 +398,130 @@ impl Playback {
         self.software_note.as_deref().filter(|_| self.has_played)
     }
 
-    fn hardware_may_have_failed(&self, raw: &str) -> bool {
-        let reading = self.player.reading();
-        let decoder_text = raw.contains("Decoder initialization")
-            || raw.contains("negotiat")
-            || raw.contains("decoder");
-        !self.tried_software
-            && !self.has_played
-            && (decoder_text || reading.decoder.is_some_and(|d| d.hardware))
+    pub fn decoder_attempts(&self) -> Option<crate::decode_attempts::AttemptsView> {
+        self.attempts.as_ref().map(|a| a.view())
     }
 
-    fn restart_in_software(&mut self, raw: &str) -> bool {
+    fn trace_attempts(&self) {
+        if let Some(a) = &self.attempts {
+            let line = a.summary();
+            log::info!("decoder attempts: {line}");
+            if std::env::var_os("TVBENCH_TRACE_LOOP").is_some() {
+                eprintln!("decoder attempts: {line}");
+            }
+        }
+    }
+
+    fn plan_attempts(&mut self) {
+        self.attempts = None;
+        self.attempt_started = None;
+        let need = self
+            .session
+            .as_ref()
+            .and_then(|s| s.stream_info.as_ref())
+            .and_then(crate::decode_attempts::StreamNeed::from_stream);
+        let Some(need) = need else {
+            return;
+        };
+        let options = self.player.decode_options(&need);
+        if options.candidates.is_empty() {
+            return;
+        }
+        self.attempts = Some(crate::decode_attempts::Attempts::plan(
+            need,
+            options,
+            &mut self.decode_memory,
+        ));
+    }
+
+    fn start_next_candidate(&mut self, url: &str, at: u32) -> bool {
+        loop {
+            let Some(attempts) = self.attempts.as_mut() else {
+                return false;
+            };
+            let Some(candidate) = attempts.next() else {
+                return false;
+            };
+            self.attempt_started = None;
+            if let Err(e) = self.player.pin_decoder(Some(&candidate)) {
+                attempts.fail(
+                    crate::decode_attempts::FailureKind::InitFailed,
+                    &e,
+                    &mut self.decode_memory,
+                );
+                continue;
+            }
+            let started = if self.session.as_ref().is_some_and(|s| s.audio_only) {
+                self.player.start_audio_only(url, at)
+            } else {
+                self.player.start(url, at)
+            };
+            match started {
+                Ok(()) => return true,
+                Err(e) => {
+                    let kind = crate::decode_attempts::classify(&e);
+                    attempts.fail(kind, &e, &mut self.decode_memory);
+                }
+            }
+        }
+    }
+
+    fn next_decoder(&mut self, raw: &str, stalled_for: Option<Duration>) -> bool {
         let (Some(url), Some(s)) = (self.url.clone(), self.session.as_ref()) else {
             return false;
         };
-        let at = s.position as u32;
-        if !self.player.prefer_software(true) {
+        if self.has_played {
             return false;
         }
-        self.tried_software = true;
-        self.software_note = Some(format!(
-            "Hardware decoding failed, so this video plays in software and may stutter. {}",
-            crate::play_failure::plain(raw)
-        ));
+        let at = s.position as u32;
+        let Some(attempts) = self.attempts.as_mut() else {
+            return false;
+        };
+        match stalled_for {
+            Some(waited) => attempts.stalled(waited, &mut self.decode_memory),
+            None => attempts.fail(
+                crate::decode_attempts::classify(raw),
+                raw,
+                &mut self.decode_memory,
+            ),
+        }
         self.buffering_since = None;
-        self.player.start(&url, at).is_ok()
+        let moved = self.start_next_candidate(&url, at);
+        self.trace_attempts();
+        moved
+    }
+
+    fn begin_planned(&mut self, url: &str, at: u32) -> Result<(), String> {
+        self.plan_attempts();
+        if self.attempts.is_none() || self.session.as_ref().is_some_and(|s| s.audio_only) {
+            self.attempts = None;
+            return self.begin(url, at);
+        }
+        if self.start_next_candidate(url, at) {
+            Ok(())
+        } else {
+            self.attempts = None;
+            let _ = self.player.pin_decoder(None);
+            self.begin(url, at)
+        }
+    }
+
+    fn note_playing(&mut self) {
+        let Some(attempts) = self.attempts.as_mut() else {
+            return;
+        };
+        let first = attempts.winner().is_none();
+        attempts.playing();
+        if !first {
+            return;
+        }
+        if attempts.software_won_after_hardware() {
+            self.software_note = Some(format!(
+                "Hardware decoding failed, so this video plays in software and may stutter. {}",
+                attempts.hardware_reasons().join("; ")
+            ));
+        }
+        self.trace_attempts();
     }
 
     fn begin(&mut self, url: &str, at: u32) -> Result<(), String> {
@@ -455,7 +559,7 @@ impl Playback {
         let id = s.id.clone();
         self.url = Some(stream.url.clone());
         self.player.set_colour(stream.colour);
-        match self.begin(&stream.url, start) {
+        match self.begin_planned(&stream.url, start) {
             Ok(()) => {
                 self.started = true;
                 if !stream.live {
@@ -597,17 +701,22 @@ impl Playback {
             Some(Ok((stream, info))) => {
                 let (option, resume_at) = (sw.option.clone(), sw.resume_at);
                 self.switch = None;
+                if let Some(s) = self.session.as_mut() {
+                    s.stream_info = Some(info.clone());
+                } else {
+                    return;
+                }
+                self.url = Some(stream.url.clone());
+                self.player.set_colour(info.colour);
+                let started = self.begin_planned(&stream.url, resume_at);
                 let Some(s) = self.session.as_mut() else {
                     return;
                 };
-                self.url = Some(stream.url.clone());
-                self.player.set_colour(info.colour);
-                match self.player.start(&stream.url, resume_at) {
+                match started {
                     Ok(()) => {
                         self.first_frame = false;
                         s.position = resume_at as f64;
                         s.flow = Flow::Switching;
-                        s.stream_info = Some(info.clone());
                         if let Some(q) = s.quality.as_mut() {
                             q.selected = option;
                             q.current = info;
@@ -665,6 +774,7 @@ impl Playback {
         let events = self.player.poll();
         let mut ended = None;
         let mut failed = None;
+        let mut played = false;
         {
             let Some(s) = self.session.as_mut() else {
                 return false;
@@ -697,6 +807,7 @@ impl Playback {
                         if s.flow == Flow::Smooth {
                             self.retries = 0;
                         }
+                        played = true;
                     }
                     PlayerEvent::Duration(d) if !s.live => s.duration = d,
                     PlayerEvent::Duration(_) => {}
@@ -786,8 +897,28 @@ impl Playback {
                 }
             }
         }
+        if played {
+            self.note_playing();
+        }
+        if self.attempts.is_some() && !self.has_played && failed.is_none() {
+            let started = *self.attempt_started.get_or_insert(now);
+            let waited = now.saturating_duration_since(started);
+            let hardware_now = self
+                .attempts
+                .as_ref()
+                .and_then(|a| a.current())
+                .is_some_and(|c| c.hardware);
+            let more = self.attempts.as_ref().is_some_and(|a| a.has_more());
+            if hardware_now
+                && more
+                && waited.as_secs_f64() >= self.stall_after_secs
+                && self.next_decoder("", Some(waited))
+            {
+                return false;
+            }
+        }
         if let Some(e) = failed {
-            if self.hardware_may_have_failed(&e) && self.restart_in_software(&e) {
+            if self.next_decoder(&e, None) {
                 return false;
             }
             let retryable =
@@ -1019,53 +1150,177 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_hardware_decoder_that_fails_to_start_falls_back_to_software_with_a_note() {
-        let (mut pb, d) = playing_with(|f| f.hardware_fails = true);
-        pb.tick(&d);
-        assert!(pb.take_failure().is_none());
-        let starts = started(&pb);
-        assert_eq!(starts.len(), 2);
-        assert_eq!(starts[0].0, starts[1].0);
-        let actions = pb.fake.as_ref().unwrap().lock().unwrap().actions.clone();
-        assert!(actions.iter().any(|a| a == "prefer_software true"));
-        pb.push_event(PlayerEvent::Position(1.0));
-        pb.tick(&d);
-        let note = pb.software_note().expect("the note is shown once it plays");
-        assert!(note.contains("software"), "{note}");
-        assert!(!note.contains("not-negotiated"), "{note}");
+    fn fake_options(gpu0_free_gb: f64, gpu1_free_gb: f64) -> crate::decode_attempts::DecodeOptions {
+        use crate::decode_attempts::*;
+        let gpu = |n: u32| DecodeDevice {
+            key: format!("cuda:{n}"),
+            label: format!("GPU {n}"),
+        };
+        let report = |n: u32, gb: f64| DeviceReport {
+            key: format!("cuda:{n}"),
+            free_bytes: Some((gb * 1024.0 * 1024.0 * 1024.0) as u64),
+            total_bytes: None,
+        };
+        DecodeOptions {
+            candidates: vec![
+                DecodeCandidate::hardware("nvh264dec", Some(gpu(0)), 257),
+                DecodeCandidate::hardware("nvh264dec", Some(gpu(1)), 257)
+                    .with_factory("nvh264device1dec"),
+                DecodeCandidate::software("avdec_h264", 256),
+            ],
+            devices: vec![report(0, gpu0_free_gb), report(1, gpu1_free_gb)],
+        }
+    }
+
+    fn behave(f: &mut crate::player::FakePlayer, factory: &str, gpu: &str, b: crate::player::FakeBehaviour) {
+        f.behaviours.push((factory.into(), Some(gpu.into()), b));
+    }
+
+    fn attempt_lines(pb: &Playback) -> Vec<String> {
+        pb.decoder_attempts()
+            .unwrap()
+            .rows
+            .iter()
+            .map(|r| r.value.clone())
+            .collect()
     }
 
     #[test]
-    fn a_software_failure_after_the_fallback_still_fails_visibly() {
-        let (mut pb, d) = playing_with(|f| f.hardware_fails = true);
+    fn a_failed_first_gpu_falls_through_to_the_next_gpu_then_plays_in_hardware() {
+        use crate::player::FakeBehaviour::*;
+        let (mut pb, d) = playing_with(|f| {
+            f.options = fake_options(1.8, 90.0);
+            behave(f, "nvh264device1dec", "cuda:1", FailNegotiation);
+        });
+        pb.tick(&d);
+        assert!(pb.take_failure().is_none());
+        assert_eq!(started(&pb).len(), 2);
+        let pins = pb.fake.as_ref().unwrap().lock().unwrap().pins.clone();
+        assert_eq!(
+            &pins[pins.len() - 2..],
+            [
+                Some("nvh264dec on GPU 1".to_string()),
+                Some("nvh264dec on GPU 0".to_string())
+            ]
+        );
+        pb.push_event(PlayerEvent::Position(1.0));
+        pb.tick(&d);
+        let lines = attempt_lines(&pb);
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(lines[0].contains("could not accept this stream"), "{lines:?}");
+        assert_eq!(lines[1], "nvh264dec: playing");
+        assert!(pb.software_note().is_none());
+        assert_eq!(pb.decoder_attempts().unwrap().winner.as_deref(), Some("nvh264dec on GPU 0"));
+    }
+
+    #[test]
+    fn every_failure_kind_moves_on_and_all_failing_ends_in_software_with_every_reason() {
+        use crate::player::FakeBehaviour::*;
+        let (mut pb, d) = playing_with(|f| {
+            f.options = fake_options(1.8, 90.0);
+            behave(f, "nvh264device1dec", "cuda:1", FailNegotiation);
+            behave(f, "nvh264dec", "cuda:0", FailInit("CUDA_ERROR_OUT_OF_MEMORY".into()));
+        });
+        pb.tick(&d);
+        pb.tick(&d);
+        assert!(pb.take_failure().is_none());
+        assert_eq!(started(&pb).len(), 3);
+        pb.push_event(PlayerEvent::Position(1.0));
+        pb.tick(&d);
+        let view = pb.decoder_attempts().unwrap();
+        assert_eq!(view.winner.as_deref(), Some("avdec_h264, software"));
+        let verdict = view.verdict.expect("software after hardware says why");
+        assert!(verdict.starts_with("no hardware decoder could start: "), "{verdict}");
+        assert!(verdict.contains("GPU 0: out of memory, 1.8 GB free, needs about"), "{verdict}");
+        assert!(verdict.contains("GPU 1: could not accept this stream"), "{verdict}");
+        let note = pb.software_note().expect("the note shows once it plays");
+        assert!(note.contains("software") && note.contains("GPU 0"), "{note}");
+    }
+
+    #[test]
+    fn a_decoder_that_gives_no_first_frame_in_the_stall_time_is_replaced() {
+        use crate::player::FakeBehaviour::*;
+        let (mut pb, d) = playing_with(|f| {
+            f.options = fake_options(90.0, 1.0);
+            behave(f, "nvh264dec", "cuda:0", Stall);
+        });
+        let t0 = Instant::now();
+        pb.tick_at(&d, t0);
+        assert_eq!(started(&pb).len(), 1);
+        pb.tick_at(&d, t0 + Duration::from_secs_f64(pb.stall_after_secs + 1.0));
+        assert_eq!(started(&pb).len(), 2);
+        let lines = attempt_lines(&pb);
+        assert!(lines[0].contains("no picture after"), "{lines:?}");
+        let pins = pb.fake.as_ref().unwrap().lock().unwrap().pins.clone();
+        assert_eq!(pins.last().unwrap().as_deref(), Some("nvh264dec on GPU 1"));
+    }
+
+    #[test]
+    fn a_known_bad_candidate_is_skipped_on_the_next_play() {
+        use crate::player::FakeBehaviour::*;
+        let (mut pb, d) = playing_with(|f| {
+            f.options = fake_options(90.0, 90.0);
+            behave(f, "nvh264dec", "cuda:0", FailInit("boom".into()));
+        });
+        pb.tick(&d);
+        pb.play(&d, &MediaId::new("demo", "movie-1"));
+        until_started(&mut pb, &d);
+        let lines = attempt_lines(&pb);
+        assert!(lines[0].contains("skipped, failed earlier"), "{lines:?}");
+        let fake = pb.fake.as_ref().unwrap().lock().unwrap();
+        assert_eq!(fake.pinned.as_ref().unwrap().device.as_ref().unwrap().key, "cuda:1");
+    }
+
+    #[test]
+    fn a_new_play_puts_every_decoder_rank_back() {
+        use crate::player::FakeBehaviour::*;
+        let (mut pb, d) = playing_with(|f| {
+            f.options = fake_options(90.0, 90.0);
+            behave(f, "nvh264dec", "cuda:0", FailNegotiation);
+        });
+        pb.tick(&d);
+        pb.play(&d, &MediaId::new("demo", "movie-2"));
+        let fake = pb.fake.as_ref().unwrap().lock().unwrap();
+        assert_eq!(fake.pinned, None);
+        drop(fake);
+        assert!(pb.software_note().is_none());
+        assert!(pb.decoder_attempts().is_none());
+    }
+
+    #[test]
+    fn a_software_failure_after_every_candidate_still_fails_visibly() {
+        use crate::player::FakeBehaviour::*;
+        let (mut pb, d) = playing_with(|f| {
+            f.options = fake_options(90.0, 90.0);
+            behave(f, "nvh264dec", "cuda:0", FailNegotiation);
+            behave(f, "nvh264device1dec", "cuda:1", FailNegotiation);
+        });
+        pb.tick(&d);
         pb.tick(&d);
         pb.push_event(PlayerEvent::Failed("no such file".into()));
         pb.tick(&d);
         assert_eq!(pb.take_failure().as_deref(), Some("no such file"));
-        assert_eq!(started(&pb).len(), 2);
+        assert_eq!(started(&pb).len(), 3);
     }
 
     #[test]
-    fn a_new_play_goes_back_to_hardware_first() {
-        let (mut pb, d) = playing_with(|f| f.hardware_fails = true);
+    fn a_failure_after_playing_does_not_touch_the_decoder_choice() {
+        let (mut pb, d) = playing_with(|f| f.options = fake_options(90.0, 90.0));
+        pb.push_event(PlayerEvent::Position(5.0));
         pb.tick(&d);
-        pb.play(&d, &MediaId::new("demo", "movie-2"));
-        let f = pb.fake.as_ref().unwrap().lock().unwrap();
-        assert!(!f.software);
-        drop(f);
+        let pins_before = pb.fake.as_ref().unwrap().lock().unwrap().pins.len();
+        pb.push_event(PlayerEvent::Failed("network error".into()));
+        pb.tick(&d);
+        let pins_after = pb.fake.as_ref().unwrap().lock().unwrap().pins.len();
+        assert_eq!(pins_before, pins_after);
         assert!(pb.software_note().is_none());
     }
 
     #[test]
-    fn a_failure_after_playing_is_not_blamed_on_the_hardware_decoder() {
-        let (mut pb, d) = playing("movie-1");
-        pb.push_event(PlayerEvent::Position(5.0));
-        pb.tick(&d);
-        pb.push_event(PlayerEvent::Failed("network error".into()));
-        pb.tick(&d);
-        let actions = pb.fake.as_ref().unwrap().lock().unwrap().actions.clone();
-        assert!(!actions.iter().any(|a| a == "prefer_software true"));
+    fn a_stream_with_no_candidates_plays_as_before_with_no_attempts_block() {
+        let (pb, _d) = playing("movie-1");
+        assert!(pb.decoder_attempts().is_none());
+        assert_eq!(started(&pb).len(), 1);
     }
 
     #[test]
