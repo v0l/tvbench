@@ -163,7 +163,7 @@ impl Tracer {
     pub fn tick(&mut self, h: &AudioHealth) {
         if self.enabled && self.last.elapsed().as_secs() >= 5 {
             self.last = Instant::now();
-            eprintln!("{}", h.trace_line());
+            log::info!("{}", h.trace_line());
         }
     }
 }

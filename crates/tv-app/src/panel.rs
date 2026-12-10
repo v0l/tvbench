@@ -27,6 +27,7 @@ pub enum PanelOutcome {
     Close,
     Reload,
     Play(MediaId),
+    Copy(String),
 }
 
 pub trait Panel {

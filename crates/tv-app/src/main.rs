@@ -5,15 +5,9 @@ mod window;
 mod window;
 
 fn main() -> anyhow::Result<()> {
-    #[cfg(target_os = "linux")]
-    if let Ok(filter) = std::env::var("TVBENCH_TRACE") {
-        tracing_subscriber::fmt()
-            .with_env_filter(filter)
-            .with_writer(std::io::stderr)
-            .init();
-    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     if tv_app::cli::is_command(&args) {
+        tv_app::app_log::init_console();
         let dir = tv_app::config::config_dir();
         let mut stdin = || {
             let mut s = String::new();
@@ -31,12 +25,16 @@ fn main() -> anyhow::Result<()> {
             }
         };
     }
+    let config_dir = tv_app::config::config_dir();
+    tv_app::app_log::init(&config_dir);
+    tv_app::diag::install_panic_hook(tv_app::diag::diag_dir());
+    tv_app::app_log::log_startup(&config_dir, &tv_app::images::default_cache_dir());
     let options = tv_app::bench::options::parse_args(&args, &|k| std::env::var(k).ok())
         .map_err(anyhow::Error::msg)?;
     if options.as_ref().is_some_and(|o| o.passes) {
         glass_bench_render::request_gpu_timestamps(true);
     }
-    match options {
+    let result = match options {
         Some(o) if o.headless => window::run_bench_headless(o),
         Some(o) if tv_app::direct_run::direct_requested() => tv_app::direct_run::run_bench(o),
         Some(o) => window::run_bench(o),
@@ -46,5 +44,11 @@ fn main() -> anyhow::Result<()> {
             window::run,
             tv_app::diag::diag_dir().as_deref(),
         ),
+    };
+    match &result {
+        Ok(()) => log::info!("tvbench stopped"),
+        Err(e) => log::error!("tvbench stopped: {e:#}"),
     }
+    tv_app::app_log::flush();
+    result
 }

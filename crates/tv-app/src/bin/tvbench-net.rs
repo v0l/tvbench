@@ -14,6 +14,7 @@ fn boot_time() -> SystemTime {
 }
 
 fn main() {
+    tv_app::app_log::init_console();
     let dir = PathBuf::from(
         std::env::var("TVBENCH_NET_DIR").unwrap_or_else(|_| "/run/tvbench".to_string()),
     );

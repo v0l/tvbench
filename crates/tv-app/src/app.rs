@@ -186,12 +186,28 @@ impl App {
         let app = App::from_config_inner();
         for report in tv_core::store::take_import_reports(&crate::config::config_dir()) {
             log::info!("{}", report.line());
-            eprintln!("tvbench: {}", report.line());
         }
         log::info!("config ready in {:?}", started.elapsed());
-        if std::env::var("TVBENCH_STARTUP_TIMING").is_ok() {
-            eprintln!("tvbench: config ready in {:?}", started.elapsed());
-        }
+        let caps = &app.env.caps;
+        log::info!(
+            "decoder candidates: {} (probe known {}, {} measured)",
+            if caps.hardware.is_empty() {
+                "software only".to_string()
+            } else {
+                let mut codecs: Vec<&str> = caps.hardware.iter().map(|c| c.codec.as_str()).collect();
+                codecs.sort_unstable();
+                codecs.dedup();
+                codecs.join(", ")
+            },
+            caps.known,
+            caps.measured.len()
+        );
+        log::info!(
+            "boots to {} ({} sources, {} failed)",
+            if app.in_setup() { "setup" } else { app.screen_name() },
+            app.env.data.registry.providers().len(),
+            app.env.data.failures.len()
+        );
         app
     }
 
@@ -666,7 +682,10 @@ impl App {
     pub(crate) fn panel_outcome(&mut self, out: crate::panel::PanelOutcome) {
         match out {
             crate::panel::PanelOutcome::None => {}
-            crate::panel::PanelOutcome::Close => self.panel = None,
+            crate::panel::PanelOutcome::Close => {
+                log::info!("panel closed");
+                self.panel = None
+            }
             crate::panel::PanelOutcome::Reload => {
                 self.panel = None;
                 if let Some(d) = self.details.last_mut() {
@@ -677,6 +696,10 @@ impl App {
                 self.panel = None;
                 self.controls.reset();
                 self.start_playback(id);
+            }
+            crate::panel::PanelOutcome::Copy(text) => {
+                self.clipboard.set(&text);
+                self.toast("Path copied");
             }
         }
     }
@@ -874,6 +897,10 @@ impl App {
     }
 
     pub fn press(&mut self, key: Key) {
+        log::trace!("key {key:?}");
+        if key == Key::Back {
+            log::debug!("back on {}", self.screen_name());
+        }
         self.key_down(key);
         self.key_up(key);
     }
@@ -1036,6 +1063,7 @@ impl App {
                     self.set_hide(Some(slot));
                 }
                 self.details.push(view);
+                log::info!("details pushed, depth {}", self.details.len());
             }
             Outcome::FocusMenu => {
                 if self.details.is_empty() {
@@ -1075,6 +1103,7 @@ impl App {
                 self.start_playback(id);
             }
             Outcome::OpenTuner => {
+                log::info!("panel tuner opened");
                 self.panel = Some(Box::new(crate::view_tuner::TunerView::new(&self.env)));
             }
             Outcome::OpenScan => self.open_scan_for_entry(),
@@ -1082,7 +1111,12 @@ impl App {
                 self.panel = Some(Box::new(crate::view_fixmatch::FixMatchView::new(&item)));
             }
             Outcome::OpenMetadata => {
+                log::info!("panel metadata opened");
                 self.panel = Some(Box::new(crate::view_metadata::MetadataView::new(&self.env)));
+            }
+            Outcome::OpenLogs => {
+                log::info!("panel logs opened");
+                self.panel = Some(Box::new(crate::view_logs::LogsView::new()));
             }
             Outcome::OpenNetwork => {
                 self.network_view = Some(Box::new(crate::view_network::NetworkView::new(
@@ -1348,6 +1382,7 @@ impl App {
     }
 
     fn start_playback(&mut self, id: MediaId) {
+        log::info!("play requested from {}", self.screen_name());
         self.playback
             .player
             .set_deinterlace(self.env.settings.deinterlace);
@@ -1610,7 +1645,7 @@ impl App {
 
     fn trace_player(&self) {
         static LAST: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
-        if std::env::var("TVBENCH_TRACE").is_err() {
+        if !log::log_enabled!(log::Level::Debug) {
             return;
         }
         let Some(s) = self.playback.session.as_ref() else {
@@ -1634,7 +1669,7 @@ impl App {
         );
         let mut last = LAST.lock().unwrap();
         if *last != line {
-            eprintln!("{line}");
+            log::debug!("{line}");
             *last = line;
         }
     }
@@ -1860,6 +1895,7 @@ impl App {
         self.shell.menu_tab = i;
         self.switch_screen(i);
         self.restore_screen();
+        log::info!("screen {}", self.screen_name());
     }
 
     fn switch_screen(&mut self, i: usize) {
@@ -2009,6 +2045,7 @@ impl App {
         }
         if self.details.last().map(|d| d.is_closed()).unwrap_or(false) {
             self.details.pop();
+            log::info!("details popped, depth {}", self.details.len());
             if self.details.is_empty() {
                 self.underlay_hide = None;
                 self.set_hide(None);
@@ -2518,6 +2555,10 @@ impl App {
 
     pub fn open_metadata(&mut self) {
         self.apply(Outcome::OpenMetadata);
+    }
+
+    pub fn clipboard_text(&mut self) -> Option<String> {
+        self.clipboard.get()
     }
 
     pub fn open_details_item(&mut self, item: MediaItem) {

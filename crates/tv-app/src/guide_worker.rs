@@ -125,6 +125,7 @@ impl GuideWorker {
         self.poll_now_next();
         if !c.allows() {
             if self.job.take().is_some() {
+                log::info!("guide worker paused, watching {}", c.watching);
                 self.view.active = false;
                 self.view.note = if c.watching {
                     "Guide paused while you watch".to_string()
@@ -145,6 +146,7 @@ impl GuideWorker {
         self.view.note.clear();
         self.view.active = true;
         self.steps_started += 1;
+        log::debug!("guide worker step {} starts", self.steps_started);
         self.job = Some(data.guide_step_job(Vec::new()));
     }
 
@@ -165,7 +167,10 @@ impl GuideWorker {
                     self.view.generation += 1;
                 }
             }
-            Some(Err(_)) => self.now_next = None,
+            Some(Err(e)) => {
+                log::debug!("now and next read failed: {e}");
+                self.now_next = None
+            }
             None if !job.is_pending() => self.now_next = None,
             None => {}
         }
@@ -177,6 +182,13 @@ impl GuideWorker {
         };
         match job.poll() {
             Some(Ok(Some(p))) => {
+                log::info!(
+                    "guide step: {} of {} transponders, {} events read{}",
+                    p.done,
+                    p.total,
+                    p.events_read,
+                    if p.complete { ", cycle complete" } else { "" }
+                );
                 self.job = None;
                 self.view.active = false;
                 self.view.done = p.done;
@@ -195,12 +207,14 @@ impl GuideWorker {
                 }
             }
             Some(Ok(None)) => {
+                log::info!("guide worker: no tuner source supports a background guide");
                 self.job = None;
                 self.view.active = false;
                 self.view.supported = false;
                 self.next_in = NEVER_SECS;
             }
             Some(Err(e)) => {
+                log::warn!("guide step refused: {e}");
                 self.job = None;
                 self.view.active = false;
                 self.view.note = e;
@@ -216,6 +230,7 @@ impl GuideWorker {
 
     pub fn yield_tuner(&mut self) {
         if self.job.take().is_some() {
+            log::info!("guide worker yields the tuner to playback");
             self.view.active = false;
             self.view.note = "Guide paused while you watch".to_string();
         }

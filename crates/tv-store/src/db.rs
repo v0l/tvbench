@@ -58,7 +58,9 @@ impl Db {
             migrations,
         };
         let conn = db.raw()?;
-        db.migrate(&conn, upto.min(migrations.len()))?;
+        db.migrate(&conn, upto.min(migrations.len()))
+            .inspect_err(|e| log::error!("{}: {e}", file_label(path)))?;
+        log::info!("opened {} at schema {}", file_label(path), version_of(&conn).unwrap_or(0));
         Ok(db)
     }
 
@@ -126,7 +128,13 @@ impl Db {
             )
             .map_err(err)?;
         }
-        tx.commit().map_err(err)
+        tx.commit().map_err(err)?;
+        log::info!(
+            "migrated {} from schema {have} to {upto}{}",
+            file_label(&self.path),
+            if have > 0 { ", previous copy kept as .pre-migration" } else { "" }
+        );
+        Ok(())
     }
 
     fn keep_pre_migration_copy(&self, conn: &Connection) -> Result<()> {
@@ -185,6 +193,12 @@ impl Db {
         }
         total
     }
+}
+
+fn file_label(path: &Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| path.display().to_string())
 }
 
 fn version_of(conn: &Connection) -> Result<usize> {

@@ -465,7 +465,10 @@ impl TsStream for SatIpStream {
 impl Drop for SatIpStream {
     fn drop(&mut self) {
         let url = self.stream_url.clone();
-        let _ = self.rtsp.call("TEARDOWN", &url, &[]);
+        match self.rtsp.call("TEARDOWN", &url, &[]) {
+            Ok(_) => log::info!("sat>ip session released"),
+            Err(e) => log::warn!("sat>ip release failed: {e}"),
+        }
     }
 }
 
@@ -630,6 +633,34 @@ impl TunerBackend for SatIp {
     }
 
     fn open(&self, tune: &Tune, pids: &[u16]) -> Result<Box<dyn TsStream>, TunerError> {
+        let started = Instant::now();
+        let opened = self.open_session(tune, pids);
+        match &opened {
+            Ok(s) => log::info!(
+                "sat>ip {} tuned {} MHz in {} ms, signal {:?}",
+                self.host,
+                tune.freq_khz / 1000,
+                started.elapsed().as_millis(),
+                s.signal()
+            ),
+            Err(e) => log::warn!("sat>ip {} tune {} MHz failed: {e}", self.host, tune.freq_khz / 1000),
+        }
+        log::debug!("sat>ip tune {:?} pids {pids:?}", tune);
+        opened
+    }
+
+    fn stream_url(&self, tune: &Tune, pids: &[u16]) -> String {
+        let mut t = tune.clone();
+        t.source = self.source;
+        match self.http_port {
+            Some(p) => format!("http://{}:{}/{}", self.host, p, query(&t, pids)),
+            None => format!("{}/{}", self.base(), query(&t, pids)),
+        }
+    }
+}
+
+impl SatIp {
+    fn open_session(&self, tune: &Tune, pids: &[u16]) -> Result<Box<dyn TsStream>, TunerError> {
         if let Some(port) = self.http_port {
             return self.open_http(port, tune, pids);
         }
@@ -675,15 +706,6 @@ impl TunerBackend for SatIp {
             last_keepalive: Instant::now(),
             keepalive: (timeout / 2).max(Duration::from_secs(1)),
         }))
-    }
-
-    fn stream_url(&self, tune: &Tune, pids: &[u16]) -> String {
-        let mut t = tune.clone();
-        t.source = self.source;
-        match self.http_port {
-            Some(p) => format!("http://{}:{}/{}", self.host, p, query(&t, pids)),
-            None => format!("{}/{}", self.base(), query(&t, pids)),
-        }
     }
 }
 

@@ -186,10 +186,7 @@ fn run(gpu: &Arc<Gpu>, clip: &Clip, measure_secs: f64) -> String {
 
 pub fn main() {
     if let Ok(filter) = std::env::var("PLAYBENCH_LOG") {
-        tracing_subscriber::fmt()
-            .with_env_filter(filter)
-            .with_writer(std::io::stderr)
-            .init();
+        env_logger::Builder::new().parse_filters(&filter).init();
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let secs: f64 = std::env::var("PLAYBENCH_SECS")

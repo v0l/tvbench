@@ -814,7 +814,7 @@ impl FrameTarget for ScanoutTarget {
 impl ScanoutTarget {
     fn dump_committed(&self, path: &std::path::Path) {
         let Some(image) = self.images.get(self.last_back) else {
-            eprintln!("frame dump: only the zero copy path can dump a frame");
+            log::warn!("frame dump: only the zero copy path can dump a frame");
             return;
         };
         let result = crate::dmabuf::read_dmabuf(image).and_then(|bytes| {
@@ -824,12 +824,12 @@ impl ScanoutTarget {
             Ok(share)
         });
         match result {
-            Ok(share) => eprintln!(
+            Ok(share) => log::info!(
                 "frame dump: {} written, {:.1} percent of pixels are not black",
                 path.display(),
                 share * 100.0
             ),
-            Err(e) => eprintln!("frame dump failed: {e}"),
+            Err(e) => log::warn!("frame dump failed: {e}"),
         }
     }
 }

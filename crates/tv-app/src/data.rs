@@ -722,7 +722,13 @@ impl Data {
             }
             let stream = d
                 .first_stream_blocking(&ctx, &id)
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| e.to_string())
+                .inspect_err(|e| log::warn!("resolve on {} failed: {e}", id.provider))?;
+            log::info!(
+                "resolved a stream on {} at {}",
+                id.provider,
+                tv_core::redact::place(&stream.url)
+            );
             Ok((item, stream, None))
         })
     }
