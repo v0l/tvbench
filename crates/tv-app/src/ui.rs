@@ -117,7 +117,7 @@ impl FocusAnim {
     }
 
     pub fn look(&self, r: usize, c: usize, reduced: bool, drift: (f32, f32)) -> CardLook {
-        let mut l = CardLook::new(self.amt(r, c));
+        let mut l = card_look(self.amt(r, c));
         l.shine = self.shine_at(r, c, reduced);
         l.drift = drift;
         l
@@ -541,29 +541,10 @@ pub fn tag_for(item: &MediaItem) -> Option<String> {
     }
 }
 
-#[derive(Clone, Copy)]
-pub struct CardLook {
-    pub focus: f32,
-    pub shine: Option<f32>,
-    pub dim: f32,
-    pub drift: (f32, f32),
-    pub title_below: bool,
-    pub radius: f32,
-    pub badges: bool,
-}
+pub use glass_bench_ui::CardLook;
 
-impl CardLook {
-    pub fn new(focus: f32) -> Self {
-        Self {
-            focus,
-            shine: None,
-            dim: 0.3,
-            drift: (0.0, 0.0),
-            title_below: true,
-            radius: 20.0,
-            badges: true,
-        }
-    }
+pub fn card_look(focus: f32) -> CardLook {
+    CardLook::new(&skin(), focus)
 }
 
 pub fn card(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rect, look: CardLook) {
@@ -600,15 +581,6 @@ pub fn card_captioned(
         progress: item.progress(),
         tag: tag.as_deref(),
     };
-    let glass_look = glass_bench_ui::CardLook {
-        focus: look.focus,
-        shine: look.shine,
-        dim: look.dim,
-        drift: look.drift,
-        title_below: look.title_below,
-        radius: look.radius,
-        badges: look.badges,
-    };
     let clock = st.clock;
     glass_bench_ui::card(
         &mut st.r,
@@ -616,7 +588,7 @@ pub fn card_captioned(
         &skin(),
         rect,
         &art,
-        &glass_look,
+        &look,
         clock,
         &mut |r, p| {
             let badges = item.badges();

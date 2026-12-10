@@ -274,6 +274,73 @@ fn stills_of_other_categories_are_written() {
 }
 
 #[test]
+fn stills_of_every_category_at_every_size_when_asked() {
+    let Some(out) = std::env::var_os("TVBENCH_STILLS_DIR") else {
+        return;
+    };
+    let out = std::path::PathBuf::from(out);
+    std::fs::create_dir_all(&out).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let ctx = registry::everything_on();
+    for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0), (390.0, 844.0), (412.0, 900.0)] {
+        for cat in registry::visible_categories(&ctx) {
+            let mut a = app(dir.path());
+            if let Some(p) = first_pref(cat)
+                && a.settings_row_of(p).is_some()
+            {
+                a.go_to_settings_row(p);
+            }
+            for _ in 0..12 {
+                a.settle(0.3);
+                st.begin_frame(1.0 / 60.0);
+                let _ = a.paint(&mut st, w, h);
+            }
+            let p = a.paint(&mut st, w, h);
+            st.r.render(&p).unwrap();
+            let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+            let path = out.join(format!("{cat:?}_{}x{}.png", w as u32, h as u32));
+            glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        }
+    }
+}
+
+fn scroll_after(fps: f32, secs: f32) -> (f32, f32) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut a = app(dir.path());
+    let last = registry::category(CategoryId::Audio).rows.last().unwrap().id;
+    a.go_to_settings_row(first_pref(CategoryId::Audio).unwrap());
+    for _ in 0..30 {
+        a.step(1.0 / 30.0);
+        let _ = a.paint(&mut st, 1280.0, 720.0);
+    }
+    a.go_to_settings_row(last);
+    let mut mid = 0.0;
+    let frames = (fps * secs) as usize;
+    for i in 0..frames {
+        a.step(1.0 / fps);
+        let _ = a.paint(&mut st, 1280.0, 720.0);
+        if i == frames / 8 {
+            mid = a.settings_view().unwrap().scroll_offset();
+        }
+    }
+    (mid, a.settings_view().unwrap().scroll_offset())
+}
+
+#[test]
+fn settings_scroll_moves_at_the_same_speed_at_any_frame_rate() {
+    let (slow_mid, slow_end) = scroll_after(30.0, 1.6);
+    let (fast_mid, fast_end) = scroll_after(120.0, 1.6);
+    assert!(slow_end > 0.0, "the Audio category scrolls at 1280x720");
+    assert!((slow_end - fast_end).abs() < 1.0, "{slow_end} {fast_end}");
+    assert!(
+        (slow_mid - fast_mid).abs() < slow_end * 0.1,
+        "part way: {slow_mid} at 30 fps, {fast_mid} at 120 fps"
+    );
+}
+
+#[test]
 fn every_category_fits_at_every_size_with_no_cut_or_overlapping_text() {
     let dir = tempfile::tempdir().unwrap();
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();

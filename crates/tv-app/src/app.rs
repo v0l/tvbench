@@ -62,10 +62,17 @@ type Finished = (
 );
 
 const BANNER_SECS: f32 = 3.0;
+const TOAST_SECS: f32 = 1.8;
 
-struct Toast {
-    text: String,
-    age: f32,
+fn toast_stack(reduced: bool) -> glass_bench_ui::ToastStack {
+    glass_bench_ui::ToastStack::new(
+        &ui::skin().theme.with_reduced_motion(reduced),
+        glass_bench_ui::ToastConfig {
+            max_visible: 1,
+            duration: TOAST_SECS,
+            ..Default::default()
+        },
+    )
 }
 
 pub struct App {
@@ -92,7 +99,8 @@ pub struct App {
     playing_guide: crate::playing_guide::PlayingGuide,
     epoch_clock: Box<dyn Fn() -> i64 + Send>,
     underlay_hide: Option<(usize, usize)>,
-    toast: Option<Toast>,
+    toast: glass_bench_ui::ToastStack,
+    toast_shown: Option<String>,
     preplay_toast: Option<(MediaId, crate::jobs::Job<crate::data::Preplay>)>,
     keys: KeyState,
     now: f32,
@@ -352,7 +360,8 @@ impl App {
             playing_guide: Default::default(),
             epoch_clock: Box::new(crate::view_details::now_secs),
             underlay_hide: None,
-            toast: None,
+            toast: toast_stack(false),
+            toast_shown: None,
             preplay_toast: None,
             keys: KeyState::new(InputConfig::default()),
             now: 0.0,
@@ -498,7 +507,7 @@ impl App {
                 || self.playback.extras_pending(),
             image_in_flight: images_in_flight > 0,
             player_active: self.playback.is_active(),
-            toast: self.toast.is_some(),
+            toast: !self.toast.is_empty(),
             screensaver: self.saver.is_some(),
             overlay_flow: self.setup.is_some()
                 || self.sources.is_some()
@@ -574,7 +583,7 @@ impl App {
                 table,
                 timing: tv_providers::tuner::scan::Collect::default(),
             }),
-            Err(m) => self.toast = Some(Toast { text: m, age: 0.0 }),
+            Err(m) => self.toast(&m),
         }
     }
 
@@ -787,7 +796,7 @@ impl App {
     }
 
     pub fn failure_text(&self) -> String {
-        self.toast.as_ref().map(|t| t.text.clone()).unwrap_or_default()
+        self.toast_text().unwrap_or_default().to_string()
     }
 
     pub fn show_toast(&mut self, text: &str) {
@@ -795,10 +804,9 @@ impl App {
     }
 
     fn toast(&mut self, text: &str) {
-        self.toast = Some(Toast {
-            text: text.to_string(),
-            age: 0.0,
-        });
+        self.toast = toast_stack(self.env.settings.reduced);
+        self.toast.push(glass_bench_ui::ToastSpec::new(text));
+        self.toast_shown = Some(text.to_string());
     }
 
     fn sources_changed(&mut self, message: Option<&str>) {
@@ -1044,7 +1052,7 @@ impl App {
             }
             Outcome::OpenApp(id) => self.open_app(&id),
             Outcome::Back => self.focus_menu(),
-            Outcome::Toast(t) => self.toast = Some(Toast { text: t, age: 0.0 }),
+            Outcome::Toast(t) => self.toast(&t),
             Outcome::Play(id) => {
                 if self.details.is_empty() {
                     self.preplay_toast = Some((id.clone(), self.env.data.preplay_job(id.clone())));
@@ -1115,7 +1123,7 @@ impl App {
                 Err(e) => format!("Cannot open {}: {e}", entry.name),
             },
         };
-        self.toast = Some(Toast { text, age: 0.0 });
+        self.toast(&text);
     }
 
     pub fn deinterlace_changed(&mut self) {
@@ -1465,10 +1473,8 @@ impl App {
         if let Some(msg) = self.playback.take_failure() {
             self.playing = None;
             self.playing_guide.clear();
-            self.toast = Some(Toast {
-                text: crate::play_failure::cannot_play(&msg),
-                age: 0.0,
-            });
+            let text = crate::play_failure::cannot_play(&msg);
+            self.toast(&text);
         }
     }
 
@@ -2014,15 +2020,14 @@ impl App {
                 let id = id.clone();
                 self.preplay_toast = None;
                 if let Some(text) = pre.and_then(|p| self.hero_warning(&id, p)) {
-                    self.toast = Some(Toast { text, age: 0.0 });
+                    self.toast(&text);
                 }
             }
         }
-        if let Some(t) = &mut self.toast {
-            t.age += dt;
-            if t.age > 2.2 {
-                self.toast = None;
-            }
+        self.toast.step(dt);
+        self.toast.take_events();
+        if self.toast.is_empty() {
+            self.toast_shown = None;
         }
     }
 
@@ -2304,12 +2309,14 @@ impl App {
             crate::programme_card::paint_card(&mut p, r, info, lay.stacked(), a);
         }
         self.register_seek_bar();
-        if let Some(t) = &self.toast {
-            let a = (1.0 - (t.age - 1.8).max(0.0) / 0.4).clamp(0.0, 1.0);
+        if let Some(t) = self.toast.views().last()
+            && let Some(text) = self.toast_shown.clone()
+        {
+            let a = if t.leaving { t.alpha } else { 1.0 };
             let style = TextStyle::new(30.0, 700, crate::ui::txt(a));
             let room = (lay.w - 2.0 * 56.0).clamp(200.0, 1200.0);
             let probe = style.width(room - 80.0).lines(3);
-            let m = st.r.measure_text(&t.text, &probe);
+            let m = st.r.measure_text(&text, &probe);
             let tw = m.width.min(room - 80.0);
             let rect = Rect::new(
                 lay.w * 0.5 - tw * 0.5 - 40.0,
@@ -2330,7 +2337,7 @@ impl App {
             p.text(
                 rect.x + 40.0,
                 rect.y + 20.0,
-                &t.text,
+                &text,
                 style.width(tw + 4.0).lines(3),
             );
         }
@@ -2438,7 +2445,7 @@ impl App {
     }
 
     pub fn toast_text(&self) -> Option<&str> {
-        self.toast.as_ref().map(|t| t.text.as_str())
+        self.toast_shown.as_deref()
     }
 
     pub fn home_problems(&self) -> Vec<String> {

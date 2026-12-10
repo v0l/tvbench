@@ -538,7 +538,7 @@ impl DetailsView {
         p.pop_alpha();
 
         let pr = self.poster_rect();
-        let mut look = ui::CardLook::new(0.0);
+        let mut look = ui::card_look(0.0);
         look.title_below = false;
         look.dim = 0.0;
         look.badges = false;

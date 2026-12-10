@@ -10,6 +10,7 @@ use crate::pointer::{Hits, Pointable};
 use crate::settings_registry::{self as registry, CategoryId, Context};
 use crate::stage::Stage;
 use crate::ui::{self, FocusAnim, INK, paper};
+use glass_bench_ui::ScrollState;
 use crate::view_home::{Outcome, SourceCmd};
 use tv_core::provider::ProviderError;
 
@@ -319,25 +320,23 @@ impl Pointable for SettingsView {
     }
 
     fn scroll(&mut self, _at: (f32, f32), _dx: f32, dy: f32, direct: bool, env: &mut Env) -> bool {
-        let to = (self.scroll_to + dy).clamp(0.0, self.max_scroll);
-        if to == self.scroll_to {
+        let before = self.scroll.target();
+        let to = (before + dy).clamp(0.0, self.scroll.max_offset());
+        if to == before {
             return false;
         }
-        self.scroll_to = to;
-        if direct || env.settings.reduced {
-            self.scroll = to;
-        }
+        self.glide_to(to, direct || env.settings.reduced);
         true
     }
 
     fn indicator(&self, env: &Env) -> Option<crate::pointer::Indicator> {
-        if self.max_scroll <= 0.0 {
+        if self.scroll.max_offset() <= 0.0 {
             return None;
         }
         let view = env.layout.h - CONTENT_TOP - HELP_H - HELP_GAP;
-        let total = self.max_scroll + view;
+        let total = self.scroll.max_offset() + view;
         Some(crate::pointer::Indicator {
-            start: (self.scroll / total).clamp(0.0, 1.0),
+            start: (self.scroll.offset() / total).clamp(0.0, 1.0),
             size: (view / total).clamp(0.05, 1.0),
             track: Rect::new(env.layout.right() + 56.0, CONTENT_TOP, 6.0, view - 40.0),
         })
@@ -349,9 +348,7 @@ pub struct SettingsView {
     cats: FocusGrid,
     pub anim: FocusAnim,
     appear: Tween,
-    scroll: f32,
-    scroll_to: f32,
-    max_scroll: f32,
+    scroll: ScrollState,
     reveal_focus: bool,
     ctx: Context,
     cats_list: Vec<CategoryId>,
@@ -407,9 +404,7 @@ impl SettingsView {
             cats,
             anim,
             appear: Tween::new(0.0),
-            scroll: 0.0,
-            scroll_to: 0.0,
-            max_scroll: 0.0,
+            scroll: ScrollState::new(&ui::skin().theme),
             reveal_focus: false,
             ctx,
             cats_list,
@@ -445,6 +440,10 @@ impl SettingsView {
 
     pub fn level(&self) -> Level {
         self.level
+    }
+
+    pub fn scroll_offset(&self) -> f32 {
+        self.scroll.offset()
     }
 
     pub fn category(&self) -> CategoryId {
@@ -551,8 +550,7 @@ impl SettingsView {
         self.grid = FocusGrid::new(specs);
         let (r, c) = self.memo.get(&id).copied().unwrap_or((0, 0));
         self.grid.set_focus(r, c);
-        self.scroll = 0.0;
-        self.scroll_to = 0.0;
+        self.scroll = ScrollState::new(&ui::skin().theme);
         self.reveal_focus = true;
     }
 
@@ -935,6 +933,15 @@ impl SettingsView {
         self.t += dt;
         self.anim.step(dt, env.settings.reduced);
         self.appear.step(dt);
+        self.scroll.step(dt);
+    }
+
+    fn glide_to(&mut self, to: f32, at_once: bool) {
+        if at_once {
+            self.scroll.scroll_by(to - self.scroll.offset());
+        } else {
+            self.scroll.scroll_to(to);
+        }
     }
 
     pub fn summary_of(&self, id: CategoryId, env: &Env) -> String {
@@ -1274,7 +1281,7 @@ impl SettingsView {
     }
 
     fn paint_sources(&mut self, p: &mut Painter, env: &Env, x: f32, w: f32, visible: Rect) {
-        let oy = CONTENT_TOP - self.scroll;
+        let oy = CONTENT_TOP - self.scroll.offset();
         let n = self.provider_ids.len();
         for (i, id) in self.provider_ids.clone().iter().enumerate() {
             let y = oy + i as f32 * SOURCE_PITCH;
@@ -1400,7 +1407,7 @@ impl SettingsView {
     }
 
     fn paint_rows(&mut self, st: &mut Stage, p: &mut Painter, env: &Env, x: f32, w: f32, visible: Rect) {
-        let oy = CONTENT_TOP - self.scroll;
+        let oy = CONTENT_TOP - self.scroll.offset();
         let pill_w = (w * 0.5).clamp(260.0, 480.0);
         for (i, pref) in self.rows.clone().iter().enumerate() {
             let y = oy + i as f32 * ROW_PITCH;
@@ -1471,15 +1478,14 @@ impl SettingsView {
         let bottom = lay.h - HELP_H - HELP_GAP;
         let view_h = (bottom - CONTENT_TOP).max(100.0);
         let total = self.content_height();
-        self.max_scroll = (total - view_h).max(0.0);
+        self.scroll.set_extent(total, view_h);
         if self.reveal_focus {
             self.reveal_focus = false;
             let (top, h) = self.span(self.grid.focus().row);
             let spec = tv_core::scroll::ScrollSpec::new(total, view_h, lay.anchor);
-            self.scroll_to = tv_core::scroll::scroll_target(&spec, top, h);
+            let to = tv_core::scroll::scroll_target(&spec, top, h);
+            self.glide_to(to, env.settings.reduced);
         }
-        self.scroll_to = self.scroll_to.clamp(0.0, self.max_scroll);
-        self.scroll += (self.scroll_to - self.scroll) * if env.settings.reduced { 1.0 } else { 0.25 };
         let visible = Rect::new(pane_x - 12.0, CONTENT_TOP - 8.0, pane_w + 24.0, view_h + 8.0);
         p.push_clip(visible);
         if self.category() == CategoryId::Sources {
