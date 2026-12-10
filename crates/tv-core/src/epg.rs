@@ -20,6 +20,8 @@ pub struct EpgEvent {
     pub description: String,
     pub genre: String,
     pub rating: String,
+    pub crid_series: String,
+    pub crid_episode: String,
 }
 
 impl EpgEvent {
@@ -31,6 +33,8 @@ impl EpgEvent {
             description: String::new(),
             genre: String::new(),
             rating: String::new(),
+            crid_series: String::new(),
+            crid_episode: String::new(),
         }
     }
 
@@ -52,6 +56,9 @@ pub struct EpgChannel {
     pub transponder: String,
     pub events: Vec<EpgEvent>,
     pub guide_loaded: bool,
+    pub lcn: Option<u32>,
+    pub bouquets: Vec<String>,
+    pub logo: Option<String>,
 }
 
 impl EpgChannel {
@@ -67,7 +74,39 @@ impl EpgChannel {
             transponder: String::new(),
             events: Vec::new(),
             guide_loaded: false,
+            lcn: None,
+            bouquets: Vec::new(),
+            logo: None,
         }
+    }
+
+    pub fn genre_group(&self) -> Option<Group> {
+        let text = self.bouquets.join(" ").to_lowercase();
+        for (key, g) in [
+            ("entertainment", Group::Entertainment),
+            ("movie", Group::Movies),
+            ("film", Group::Movies),
+            ("sport", Group::Sport),
+            ("news", Group::News),
+            ("kid", Group::Kids),
+            ("child", Group::Kids),
+            ("music", Group::Music),
+        ] {
+            if text.contains(key) {
+                return Some(g);
+            }
+        }
+        let mut counts: Vec<(Group, usize)> = Vec::new();
+        for e in &self.events {
+            let Some(g) = Group::from_genre(&e.genre) else {
+                continue;
+            };
+            match counts.iter_mut().find(|(x, _)| *x == g) {
+                Some((_, n)) => *n += 1,
+                None => counts.push((g, 1)),
+            }
+        }
+        counts.into_iter().max_by_key(|(_, n)| *n).map(|(g, _)| g)
     }
 
     pub fn initials(&self) -> String {
@@ -134,6 +173,12 @@ pub enum Group {
     Hd,
     FreeToAir,
     Encrypted,
+    Entertainment,
+    Movies,
+    Sport,
+    News,
+    Kids,
+    Music,
 }
 
 impl Group {
@@ -147,6 +192,27 @@ impl Group {
         Group::Encrypted,
     ];
 
+    pub const GENRES: [Group; 6] = [
+        Group::Entertainment,
+        Group::Movies,
+        Group::Sport,
+        Group::News,
+        Group::Kids,
+        Group::Music,
+    ];
+
+    pub fn from_genre(label: &str) -> Option<Group> {
+        match label {
+            "Entertainment" => Some(Group::Entertainment),
+            "Movie" => Some(Group::Movies),
+            "Sport" => Some(Group::Sport),
+            "News" => Some(Group::News),
+            "Children" => Some(Group::Kids),
+            "Music" => Some(Group::Music),
+            _ => None,
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Group::All => "All",
@@ -156,6 +222,12 @@ impl Group {
             Group::Hd => "HD",
             Group::FreeToAir => "Free to air",
             Group::Encrypted => "Encrypted",
+            Group::Entertainment => "Entertainment",
+            Group::Movies => "Movies",
+            Group::Sport => "Sport",
+            Group::News => "News",
+            Group::Kids => "Kids",
+            Group::Music => "Music",
         }
     }
 
@@ -168,6 +240,7 @@ impl Group {
             Group::Hd => c.hd,
             Group::FreeToAir => !c.encrypted,
             Group::Encrypted => c.encrypted,
+            g => c.genre_group() == Some(g),
         }
     }
 }
@@ -198,6 +271,7 @@ pub struct EpgModel {
     focus_time: i64,
     now: i64,
     following: bool,
+    genres: Vec<Group>,
 }
 
 impl EpgModel {
@@ -212,7 +286,11 @@ impl EpgModel {
             focus_time: now,
             now,
             following: true,
+            genres: Vec::new(),
         };
+        for i in 0..m.channels.len() {
+            m.note_genre(i);
+        }
         m.rebuild_visible();
         m.normalise();
         m
@@ -265,6 +343,20 @@ impl EpgModel {
 
     pub fn group(&self) -> Group {
         self.group
+    }
+
+    pub fn groups_present(&self) -> Vec<Group> {
+        let mut out = Group::ALL.to_vec();
+        out.extend(Group::GENRES.iter().filter(|g| self.genres.contains(g)));
+        out
+    }
+
+    fn note_genre(&mut self, idx: usize) {
+        if let Some(g) = self.channels[idx].genre_group()
+            && !self.genres.contains(&g)
+        {
+            self.genres.push(g);
+        }
     }
 
     pub fn window_start(&self) -> i64 {
@@ -342,11 +434,20 @@ impl EpgModel {
         self.normalise();
     }
 
+    pub fn set_logos(&mut self, logos: &[(MediaId, String)]) {
+        for (id, url) in logos {
+            if let Some(c) = self.channels.iter_mut().find(|c| c.id == *id) {
+                c.logo = Some(url.clone());
+            }
+        }
+    }
+
     pub fn set_events(&mut self, id: &MediaId, events: Vec<EpgEvent>) {
         let keep = self.focused_channel().map(|c| c.id.clone());
-        if let Some(c) = self.channels.iter_mut().find(|c| c.id == *id) {
-            c.events = sanitise(events);
-            c.guide_loaded = true;
+        if let Some(i) = self.channels.iter().position(|c| c.id == *id) {
+            self.channels[i].events = sanitise(events);
+            self.channels[i].guide_loaded = true;
+            self.note_genre(i);
         }
         if let Some(id) = keep {
             self.focus_row = self.row_of(&id).unwrap_or(self.focus_row);
@@ -814,6 +915,32 @@ mod tests {
         assert!(m.focused_block().is_none());
         m.set_group(Group::All);
         assert_eq!(m.count(), 3);
+    }
+
+    #[test]
+    fn genre_groups_come_from_bouquets_first_then_from_the_guide_and_only_show_when_present() {
+        let mut m = model();
+        assert_eq!(m.groups_present(), Group::ALL.to_vec());
+        m.channels[0].bouquets = vec!["Freesat Sports".into()];
+        m.channels[1].events[0].genre = "Movie".into();
+        m.channels[1].events[1].genre = "Movie".into();
+        m.channels[1].events[0].genre = "Movie".into();
+        let id = m.channels[1].id.clone();
+        let evs = m.channels[1].events.clone();
+        m.set_events(&id, evs);
+        let id = m.channels[0].id.clone();
+        let evs = m.channels[0].events.clone();
+        m.set_events(&id, evs);
+        assert_eq!(m.channels[0].genre_group(), Some(Group::Sport));
+        assert_eq!(m.channels[1].genre_group(), Some(Group::Movies));
+        assert_eq!(m.channels[2].genre_group(), None);
+        let present = m.groups_present();
+        assert_eq!(&present[7..], &[Group::Movies, Group::Sport]);
+        m.set_group(Group::Sport);
+        assert_eq!(m.count(), 1);
+        assert_eq!(m.focused_channel().unwrap().number, 1);
+        m.set_group(Group::Movies);
+        assert_eq!(m.focused_channel().unwrap().number, 2);
     }
 
     #[test]

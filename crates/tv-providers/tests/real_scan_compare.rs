@@ -88,6 +88,7 @@ fn legacy(satip: &SatIp, t: &Tune, lock: Duration, table: Duration) -> Outcome {
         pat,
         sdt,
         nit,
+        bats: Vec::new(),
         pmts,
         reading,
     }))

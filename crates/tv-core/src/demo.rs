@@ -1089,6 +1089,9 @@ impl Live for Demo {
                     number,
                     tuned_to: None,
                     radio: false,
+                    lcn: None,
+                    bouquets: Vec::new(),
+                    hd: false,
                 }
             })
             .collect())

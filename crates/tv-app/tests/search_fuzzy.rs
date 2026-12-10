@@ -51,6 +51,10 @@ fn service(key: &str, name: &str, number: u32) -> Service {
         )),
         pids: vec![0, 17, 18],
         url: Some(format!("http://10.0.0.2:8875/?freq=10847&pids={number}")),
+        provider: String::new(),
+        bouquets: Vec::new(),
+        lcn: None,
+        hd: false,
     }
 }
 

@@ -5,6 +5,7 @@ pub mod audio;
 pub mod audio_desc;
 pub mod badges;
 pub mod cec;
+pub mod channel_logo;
 pub mod cec_monitor;
 pub mod colour;
 pub mod deinterlace;

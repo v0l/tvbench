@@ -343,6 +343,12 @@ pub struct Channel {
     pub tuned_to: Option<String>,
     #[serde(default)]
     pub radio: bool,
+    #[serde(default)]
+    pub lcn: Option<u32>,
+    #[serde(default)]
+    pub bouquets: Vec<String>,
+    #[serde(default)]
+    pub hd: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -374,6 +380,10 @@ pub struct Programme {
     pub genre: String,
     #[serde(default)]
     pub rating: String,
+    #[serde(default)]
+    pub crid_series: String,
+    #[serde(default)]
+    pub crid_episode: String,
 }
 
 impl Programme {
@@ -386,6 +396,8 @@ impl Programme {
             description: String::new(),
             genre: String::new(),
             rating: String::new(),
+            crid_series: String::new(),
+            crid_episode: String::new(),
         }
     }
 }
