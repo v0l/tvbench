@@ -61,13 +61,32 @@ fn main() {
     }
     let r = p.reading();
     let c = p.counters();
+    let cpu = std::fs::read_to_string("/proc/self/stat")
+        .ok()
+        .and_then(|s| {
+            let f: Vec<u64> = s
+                .rsplit(')')
+                .next()?
+                .split_whitespace()
+                .skip(11)
+                .take(2)
+                .filter_map(|v| v.parse().ok())
+                .collect();
+            Some((f.first()? + f.get(1)?) as f64 / 100.0)
+        })
+        .unwrap_or(0.0);
+    let load = std::fs::read_to_string("/proc/loadavg")
+        .ok()
+        .and_then(|s| s.split_whitespace().next().map(str::to_string))
+        .unwrap_or_default();
     println!(
-        "RESULT first_frame_ms={:?} frames={} pos={last_pos:.2} fps={:?} dropped={:?} decoder={:?}",
+        "RESULT first_frame_ms={:?} frames={} pos={last_pos:.2} fps={:?} dropped={:?} decoder={:?} cpu_pct={:.0} load={load}",
         first_frame.map(|d| d.as_millis()),
         c.frames_decoded,
         r.fps,
         r.dropped_frames,
         r.decoder.as_ref().map(|d| d.element.clone()),
+        cpu / started.elapsed().as_secs_f64() * 100.0,
     );
     if let Some(d) = r.decoder {
         if let Some(why) = d.reason {
