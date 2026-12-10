@@ -68,6 +68,19 @@ impl PresentedReading {
     }
 }
 
+pub fn webos_player(
+    backend: Arc<dyn Backend>,
+    window: Option<String>,
+    screen: (u32, u32),
+) -> PresentedPlayer {
+    PresentedPlayer::new(
+        backend,
+        Box::new(crate::demux::ContainerOpener),
+        window,
+        screen,
+    )
+}
+
 fn layer(window: &Option<String>, r: VideoRect) -> PresentTarget {
     PresentTarget::Layer {
         window: window.clone(),
