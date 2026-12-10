@@ -105,6 +105,10 @@ fn live_screen_with_the_guide_worker_keeps_memory_flat_and_idles_quietly() {
             )),
             pids: vec![],
             url: None,
+            provider: String::new(),
+            bouquets: Vec::new(),
+            lcn: None,
+            hd: false,
         });
     }
     ChannelBook { services, ..ChannelBook::default() }.save(&book::path_for("bg")).unwrap();

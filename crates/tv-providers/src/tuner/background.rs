@@ -130,6 +130,10 @@ mod tests {
             tune: Some(Tune::satellite(freq, Polarisation::Horizontal, 22_000, false)),
             pids: Vec::new(),
             url: None,
+            provider: String::new(),
+            bouquets: Vec::new(),
+            lcn: None,
+            hd: false,
         }
     }
 

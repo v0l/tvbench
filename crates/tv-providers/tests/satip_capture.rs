@@ -90,3 +90,60 @@ fn a_corrupted_capture_loses_the_table_it_damaged() {
     }
     assert_eq!(sections, 0);
 }
+
+#[test]
+fn the_real_capture_gives_bouquets_numbers_providers_and_hd_flags() {
+    use tv_providers::tuner::mpegts::{is_hd, parse_bat};
+    let mut reader = SectionReader::new();
+    let mut bouquets = std::collections::BTreeSet::new();
+    let mut numbered = 0;
+    let mut listed = 0;
+    let mut providers = std::collections::BTreeSet::new();
+    let mut hd = Vec::new();
+    for p in CAPTURE.chunks(PACKET) {
+        for (_, sec) in reader.push(p) {
+            if let Some(b) = parse_bat(&sec) {
+                bouquets.insert(b.name.clone());
+                for t in &b.transports {
+                    numbered += t.numbers.len() + t.lcn.len();
+                    listed += t.services.len();
+                }
+            }
+            if let Some(sdt) = parse_sdt(&sec) {
+                for s in sdt.services {
+                    providers.insert(s.provider.clone());
+                    if is_hd(s.service_type) {
+                        hd.push(s.name);
+                    }
+                }
+            }
+        }
+    }
+    assert!(bouquets.iter().any(|n| n.starts_with("BSkyB Bouquet")), "{bouquets:?}");
+    assert!(numbered > 50, "{numbered}");
+    assert!(listed > 50, "{listed}");
+    assert!(providers.iter().any(|p| !p.is_empty()), "{providers:?}");
+    assert!(hd.iter().any(|n| n == "BBC Two HD"), "{hd:?}");
+}
+
+#[test]
+fn the_real_present_following_capture_has_titles_but_no_extended_text_genre_or_crid() {
+    use tv_providers::tuner::mpegts::parse_eit;
+    let mut reader = SectionReader::new();
+    let (mut long, mut genre, mut crid, mut titled) = (0, 0, 0, 0);
+    for p in CAPTURE.chunks(PACKET) {
+        for (_, sec) in reader.push(p) {
+            if let Some(eit) = parse_eit(&sec) {
+                for e in eit.events {
+                    titled += !e.texts.is_empty() as usize;
+                    long += e.extended.iter().filter(|(_, t)| t.len() > 40).count();
+                    genre += e.content.is_some() as usize;
+                    crid += (e.crid_episode.is_some() || e.crid_series.is_some()) as usize;
+                }
+            }
+        }
+    }
+    println!("events {titled} long {long} genre {genre} crid {crid}");
+    assert!(titled > 100, "{titled}");
+    assert_eq!((long, genre, crid), (0, 0, 0));
+}

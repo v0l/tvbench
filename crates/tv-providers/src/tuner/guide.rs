@@ -62,6 +62,9 @@ impl GuideBuilder {
                             .map(|n| mpegts::genre_label(n).to_string())
                             .unwrap_or_default(),
                         rating: e.min_age.map(|a| format!("{a}+")).unwrap_or_default(),
+                        crid_series: e.crid_series.clone().unwrap_or_default(),
+                        crid_episode: e.crid_episode.clone().unwrap_or_default(),
+                        image_url: String::new(),
                     };
                     match self
                         .entries

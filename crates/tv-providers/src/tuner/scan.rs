@@ -5,7 +5,7 @@ use super::book::{Kind, Progress, Service};
 use super::progress::FoundService;
 use super::mpegts::{
     self, Delivery, Nit, Pat, Pmt, Polarisation, Sdt, SectionReader, parse_nit, parse_pat,
-    parse_pmt, parse_sdt, service_kind,
+    parse_bat, parse_pmt, parse_sdt, service_kind, Bat,
 };
 use super::{System, TsStream, Tune, TunerBackend, TunerError};
 
@@ -14,6 +14,7 @@ pub struct Found {
     pub pat: Pat,
     pub sdt: Option<Sdt>,
     pub nit: Option<Nit>,
+    pub bats: Vec<Bat>,
     pub pmts: HashMap<u16, Pmt>,
     pub reading: Option<super::Reading>,
 }
@@ -44,6 +45,7 @@ pub struct Scan {
     services: Vec<Service>,
     seen: HashSet<String>,
     lcn: HashMap<String, u16>,
+    bouquets: HashMap<String, Vec<String>>,
     done: Vec<(u32, String)>,
     total: usize,
     phase: Phase,
@@ -63,6 +65,7 @@ impl Scan {
             services: Vec::new(),
             seen: HashSet::new(),
             lcn: HashMap::new(),
+            bouquets: HashMap::new(),
             done: Vec::new(),
             total: 0,
             phase: Phase::Idle,
@@ -174,6 +177,25 @@ impl Scan {
 
     fn absorb(&mut self, tune: &Tune, f: Found) -> usize {
         let mut added = 0;
+        for bat in &f.bats {
+            for tr in &bat.transports {
+                let key_of = |sid: u16| service_key(tr.original_network_id, tr.ts_id, sid);
+                if !bat.name.is_empty() {
+                    for (sid, _) in &tr.services {
+                        let names = self.bouquets.entry(key_of(*sid)).or_default();
+                        if !names.contains(&bat.name) {
+                            names.push(bat.name.clone());
+                        }
+                    }
+                }
+                for (sid, n) in &tr.lcn {
+                    self.lcn.entry(key_of(*sid)).or_insert(*n);
+                }
+                for (sid, _, n) in &tr.numbers {
+                    self.lcn.entry(key_of(*sid)).or_insert(*n);
+                }
+            }
+        }
         if let Some(nit) = &f.nit {
             let mut announced: Vec<Tune> = Vec::new();
             for tr in &nit.transports {
@@ -239,6 +261,10 @@ impl Scan {
                 tune: Some(tune.clone()),
                 pids,
                 url: None,
+                provider: svc.provider.clone(),
+                bouquets: Vec::new(),
+                lcn: None,
+                hd: mpegts::is_hd(svc.service_type),
             });
             added += 1;
         }
@@ -296,6 +322,14 @@ impl Scan {
 
     pub fn finish(&self) -> Vec<Service> {
         let mut out = self.services.clone();
+        for s in out.iter_mut() {
+            if let Some(n) = self.lcn.get(&s.key) {
+                s.lcn = Some(*n as u32);
+            }
+            if let Some(b) = self.bouquets.get(&s.key) {
+                s.bouquets = b.clone();
+            }
+        }
         let mut taken: HashSet<u32> = HashSet::new();
         for s in out.iter_mut() {
             if let Some(n) = self.lcn.get(&s.key)
@@ -429,6 +463,7 @@ struct Gathered {
     pat: Multi<Pat>,
     sdt: Multi<Sdt>,
     nit: Multi<Nit>,
+    bats: Vec<Bat>,
     pmts: HashMap<u16, Pmt>,
 }
 
@@ -499,6 +534,11 @@ fn feed(
                 Some(mpegts::TABLE_PAT) => g.pat.add(&s, parse_pat(&s)),
                 Some(mpegts::TABLE_SDT_ACTUAL) => g.sdt.add(&s, parse_sdt(&s)),
                 Some(mpegts::TABLE_NIT_ACTUAL) => g.nit.add(&s, parse_nit(&s)),
+                Some(mpegts::TABLE_BAT) => {
+                    if let Some(b) = parse_bat(&s) {
+                        g.bats.push(b);
+                    }
+                }
                 _ => {
                     if let Some(p) = parse_pmt(&s) {
                         g.pmts.insert(p.program, p);
@@ -518,10 +558,7 @@ fn pmt_pids_of(pat: &Pat) -> Vec<u16> {
 }
 
 fn is_hd(service_type: u8) -> bool {
-    matches!(
-        service_type,
-        0x11 | 0x19 | 0x1A | 0x1B | 0x1C | 0x1F | 0x20 | 0x21 | 0x22
-    )
+    mpegts::is_hd(service_type)
 }
 
 fn live_services(
@@ -601,6 +638,7 @@ pub fn collect_with(
         pat: Multi::new(),
         sdt: Multi::new(),
         nit: Multi::new(),
+        bats: Vec::new(),
         pmts: HashMap::new(),
     };
     let mut listed = false;
@@ -663,6 +701,7 @@ pub fn collect_with(
         pat,
         sdt: g.merged_sdt(),
         nit: g.merged_nit(),
+        bats: g.bats,
         pmts: g.pmts,
         reading,
     })))
@@ -695,6 +734,7 @@ mod tests {
             pat,
             sdt: Some(sdt),
             nit,
+            bats: Vec::new(),
             pmts: HashMap::new(),
             reading: None,
         }))
@@ -783,6 +823,34 @@ mod tests {
         let out = scan.finish();
         assert_eq!(out[0].number, 1);
         assert_eq!(out.iter().find(|s| s.name == "Seven").unwrap().number, 7);
+    }
+
+    #[test]
+    fn bouquets_lcn_provider_and_hd_reach_the_stored_services() {
+        let mut scan = Scan::new("plan", vec![tp(11_000_000)]);
+        run(&mut scan, &mut |_| {
+            let Outcome::Found(mut f) = found(
+                10,
+                &[(100, false, "BBC One HD", 0x19), (101, false, "ITV", 0x01)],
+                false,
+            ) else {
+                unreachable!()
+            };
+            let mut d = service_list_descriptor(&[(100, 0x19)]);
+            d.extend(sky_numbers_descriptor(1, &[(100, 0x19, 101)]));
+            f.bats = vec![parse_bat(&bat(0x1004, "Sky Bouquet 4", &[(10, 2, d)])).unwrap()];
+            Outcome::Found(f)
+        });
+        let out = scan.finish();
+        let one = out.iter().find(|s| s.name == "BBC One HD").unwrap();
+        assert_eq!(one.number, 101);
+        assert_eq!(one.lcn, Some(101));
+        assert_eq!(one.bouquets, vec!["Sky Bouquet 4".to_string()]);
+        assert_eq!(one.provider, "P");
+        assert!(one.hd);
+        let itv = out.iter().find(|s| s.name == "ITV").unwrap();
+        assert_eq!(itv.lcn, None);
+        assert!(!itv.hd);
     }
 
     #[test]
