@@ -1,0 +1,140 @@
+# UI audit
+
+Where each shared UI concern is implemented today, how the copies differ, which copy is the base, and where the shared owner lives. The `home` column says which crate owns the concern: `glass_bench` (the public UI crates, generic, no tvbench types) or `tvbench` (content, copy and layout specific to this app). A concern whose home is glass_bench and that glass_bench does not have yet is built there, never as a second private copy in tvbench. [ui-guide.md](ui-guide.md) is the rule book that follows from this table.
+
+Counts are of `crates/tv-app/src` on the current main. A "copy" is a separate implementation of the same rule, not a call site.
+
+## Summary
+
+| Concern | Copies | Best base | Home | glass_bench has it |
+|---|---|---|---|---|
+| Vertical and horizontal scroll | 11 | `tv_core::scroll::scroll_target` plus `glass_bench_ui::list::ScrollState` | glass_bench | partly: `ScrollState` (wheel, fling, glide), `ListMetrics`, `scroll_thumb`; lacks the anchor rule and the hover rule |
+| Focus and navigation | 2 models (FocusGrid, private `sel` index in 9 files) | `glass_bench_core::focus::FocusGrid` | glass_bench | yes: `FocusGrid`, `KeyState`, `Nav`, `Jump`; lacks a nav stack |
+| Back handling | 15 handlers | `App::press(Key::Back)` with the shell's back pill | glass_bench (stack and rule), tvbench (screens) | no: no nav stack, no Back rule, no back pill |
+| Key maps | 14 hand written `press` functions, 1 to 8 `match key` each | `FocusGrid::press` returning `Action` | glass_bench | no |
+| Text input and on screen keyboard | 5 painted fields, 4 keyboards | `text_widget::paint` plus `tv_core::setup::Keyboard` | glass_bench (field, caret, IME), tvbench (key layout copy) | partly: `TextField`, `ui::input::text_input`, `winit_ime`; lacks the on screen keyboard |
+| Pointer and touch | 1 classifier, 6 routing ladders | `glass_bench_core::input::Input` (tap, drag, wheel, fling, long press) | glass_bench | partly: classifier yes; hit registry and edge swipe Back no |
+| Lists, rows, cards | 7 row painters, 1 card | `glass_bench_ui::card`, `panel::paint_list` | glass_bench (components), tvbench (media card art) | partly: `card`, `list_view`, `ListMetrics`, `segmented`, `slider` |
+| Panels and dialogs | 3 kinds (`Panel` trait, network view, setup and sources flows) | `panel::Panel` | glass_bench (frame), tvbench (content) | partly: `glass`, no dialog or panel frame |
+| Toasts | 2 (app toast, glass_bench `ToastStack` unused) | `glass_bench_ui::toast::ToastStack` | glass_bench | yes, not adopted |
+| Empty and loading states | 8 call sites, 3 wordings | `ui::message`, `ui::skeleton_row` | glass_bench (painters), tvbench (copy) | yes: `message`, `message_fit`, `skeleton_row` |
+| Settings rows | 4 row sets | `settings_registry` with `view_settings::paint_rows` | glass_bench (row kinds and painter), tvbench (rows, keys, categories) | no |
+
+## Scroll
+
+| File and function | State | Focus follow | Wheel and drag | Differs |
+|---|---|---|---|---|
+| `view_home.rs` `y_target`, `retarget`, `Pointable::scroll` | `Tween` y plus one `Tween` per shelf x | `scroll_target` | own clamp, 0.12 s tween | horizontal per row, row chosen by `hits.row_at` |
+| `view_library.rs` `poster_scroll`, `retarget`, `scroll` | `Tween` | `scroll_target` with `end_room` and `clearance` | own clamp | indicator track at fixed 260 |
+| `view_search.rs` `retarget`, `scroll` | `Tween` | `poster_scroll` from Library | own clamp | no indicator |
+| `view_details.rs` `y_target`, `scroll` | `Tween` x and y | `scroll_target` for the season rail only | horizontal only, vertical ignored | no indicator |
+| `view_live.rs` `scroll`, step at line 970 | `Tween` | `scroll_target` | own clamp, remembers `last_focus_row` | uses `glass_bench_ui::ListMetrics` |
+| `view_settings.rs` `scroll`, `paint` | three `f32` (`scroll`, `scroll_to`, `max_scroll`) and a 0.25 lerp in paint | `scroll_target` behind a `reveal_focus` flag | own clamp | frame rate dependent lerp, scroll computed inside `paint` |
+| `view_setup.rs`, `view_sources.rs` `step` | `Spring` in rows | `scroll_target` in row units, rounded | through `App::scroll_flow_list` | integer rows, copied code |
+| `view_network.rs` `paint` | `first: usize` window | own rule: keep inside a window | through `scroll_flow_list` | no anchor rule |
+| `view_scan.rs` `keep_in_view` | `top: usize` per column | own rule, has tests | none | no anchor rule |
+| `panel.rs` `paint_list` | none, recomputed per frame | `scroll_target` in row units | through `scroll_flow_list` | stateless |
+| `info_panel.rs` `focus_scroll`, `paint_column` | `offset` argument | `scroll_target` | none | stateless |
+| `app/pointer_input.rs` `scroll_flow_list` | `list_drag` accumulator | turns drag into Up and Down keys | | a second wheel path for flows |
+
+Duplicates: 11 scroll owners, 9 private wheel clamps, 4 different indicator tracks. The hover rule (`Env::pointer_focus`) is honoured by setting a flag around `focus_at` in `pointer_input.rs` and reading it in 3 views; the others rely on `focus_at` never calling `retarget`. Best base: `scroll_target` (table and property tests in `tv-core/src/scroll.rs`) for the anchor, `glass_bench_ui::list::ScrollState` for wheel, fling and glide. Tests: `scroll_anchor.rs`, `hover_scroll.rs`, `panel_touch.rs`.
+
+## Focus and navigation
+
+| Model | Files | Differs |
+|---|---|---|
+| `FocusGrid` with `FocusAnim` | home, library, search, details, settings, live | the shared model |
+| private `sel: usize` with hand rolled Up and Down | channels, fixmatch, metadata, network, scan, setup, sources, tuner, `panel.rs` | no column memory, no `Align`, each clamps differently |
+| `tv_core::setup::Keyboard` (a `FocusGrid` inside) | setup, sources, network, metadata, fixmatch | the keyboard's own grid |
+
+Region focus (Menu, Content, Overlay) is owned once by `app/shell.rs`. Pointer focus enters through `Pointable::focus_at` on top level screens, `Panel::focus_cell` on panels and `focus_at` methods with other signatures on network, sources and setup.
+
+## Back handling
+
+| Where | How Back is handled |
+|---|---|
+| home, library, search, settings | `FocusGrid::press` returns `Action::Back`, view returns `Outcome::Back` |
+| settings rows | `Action::Back` leaves the rows for the category column |
+| details | `Action::Back` starts the close animation |
+| live | 6 `Key::Back` arms over grid, list, chips and the programme panel |
+| channels, tuner | `Key::Back` returns `PanelOutcome::Close` |
+| metadata, fixmatch | keyboard first (`KeyOutcome::Back` closes it), then `PanelOutcome::Close` |
+| network | `back()` steps pages, keyboard first |
+| scan | Back stops a running scan, a second Back closes |
+| setup, sources | the `tv_core` state machines step back |
+| player | `overlay.rs`: menus, then the bar, then stop |
+| shell | Back in the Menu goes Home |
+
+Routes into Back: Escape and Backspace (outside a field) in `glass_bench_core::input`, the mouse Back and right buttons, the remote Back key (`app/remote.rs`), the edge swipe (`touch_back.rs`, desktop window only), the back pill (`pointer_input.rs` `paint_back_control`, pointer mode only). The back pill is drawn by the shell for every pushed view; that part is already one owner. The order "close the keyboard first" is written 4 times.
+
+## Text input and the on screen keyboard
+
+| Field | Painter | Keyboard |
+|---|---|---|
+| Search | `text_widget::paint` | own 4 row letter grid `KEYS` in `view_search.rs` |
+| Setup | `text_widget::paint` | `Keyboard` painted with `osk::paint_key` in `view_setup.rs` |
+| Sources editor | `text_widget::paint` | the same keyboard painter copied in `view_sources.rs` `paint_keyboard` |
+| Network, metadata, fixmatch | `osk::paint_entry` | `osk::paint_entry` |
+| Live channel number | `view_live.rs` `paint_entry`, own text box | digits only |
+
+Text reaches the field through 5 ladders in `app.rs` (`type_text`, `backspace`) and `pointer_input.rs` (`apply_edit`, `submit`, `text_entry_active`), each an `if let` chain over setup, sources, network, panel, search. Keyboard ownership (window or device) has one owner, `device_input.rs` `keyboard_owner`. Caret placement by pointer has one owner, `pointer_input.rs` `pointer_press` with `FieldGeom`. `osk::system_keyboard` decides whether the on screen letters show, read in 3 views. glass_bench has `TextField`, `ui::input::text_input` (layout, caret, index at x) and `winit_ime`; tvbench uses only `TextField`.
+
+## Pointer and touch
+
+| Part | Owner | Copies |
+|---|---|---|
+| Tap, drag, wheel, fling, long press classification | `glass_bench_core::input::Input` | 1 |
+| Touch slop before a drag | `touch_slop.rs` on top of `Input`'s own `TOUCH_SLOP` | 2 radii (12 in `Input`, 10 times scale in `window.rs`) |
+| Edge swipe Back | `touch_back.rs` | 1, desktop window only |
+| Hit registry | `pointer::Hits` | 1, filled by each painter |
+| Routing a command to the view | `pointer_input.rs` `hover`, `click`, `scroll`, `navigate`, `apply_edit`, `submit` | 6 ladders over setup, sources, network, panel, page |
+
+## Lists, rows and cards
+
+| Painter | Row height | Used by |
+|---|---|---|
+| `panel::paint_list` | `ROW_H` 92 | channels, tuner, metadata, fixmatch |
+| `view_settings.rs` `paint_rows` | own | settings rows |
+| `view_settings.rs` `paint_sources` | own | settings Sources |
+| `view_network.rs` `paint_list` | `ROW_PITCH`, glass per row | network |
+| `view_setup.rs` `paint_menu` | own | setup |
+| `view_sources.rs` `paint_list`, `paint_card` | own | sources editor |
+| `view_live.rs` `paint_list`, `paint_grid` | `ListMetrics` | live |
+| `view_scan.rs` `paint_transponders`, `paint_services` | own | scan |
+| `ui::card` and `card_captioned` (glass_bench card) | theme | home, library, search, details |
+
+Literal sizes (a number of two or more digits with `.0`) per view file: sources 109, scan 90, setup 85, settings 78, home 67, details 60, info panel 46, library 40, network 38, live 37, panel 36, search 33.
+
+## Panels, dialogs, toasts, empty and loading states
+
+| Concern | Copies | Note |
+|---|---|---|
+| Panel frame | `panel::paint_backdrop` (5 users), network and setup paint their own | |
+| Confirm dialog | settings (OS install), network (keep or revert) | two wordings, two layouts |
+| Toast | `App::toast` painted in `app.rs` paint, one at a time; `glass_bench_ui::toast::ToastStack` is not used | |
+| Empty state | `ui::message` at 8 sites; "Nothing here yet." twice, other copy elsewhere | |
+| Loading | `ui::skeleton_row` in home, library, search; "Loading channels" text in live and channels | |
+
+## Settings rows
+
+| Row set | File | Storage |
+|---|---|---|
+| Registry rows | `settings_registry.rs`, painted by `view_settings.rs` | `save_setting` and `ConfigStore::set_setting` into `config.db` |
+| Metadata | `view_metadata.rs` own rows on `panel::paint_list` | `tv_store::settings::METADATA_*` |
+| Network | `view_network.rs` own rows | the network helper, not config.db |
+| Sources | `view_settings.rs` `paint_sources` and `view_sources.rs` | the sources store |
+
+Stored keys today (`tv_store::settings::DEFAULTS`): `audio`, `subtitles`, `deinterlace`, `render_scale`, `scroll_anchor`, `reduced_motion`, `high_contrast`, `key_hints`, `metadata_sources`, `metadata_threshold`, `metadata_paused`, `metadata_while_playing`, `metadata_budget`, `live_list_view`, `guide_background`, `guide_quiet`, `guide_only_idle`. The phone remote keeps its pairing in `remote.json` beside config.db.
+
+Bug found: Quality, Safe area margin, Screensaver and HDR output are rows that change `Settings` in memory but have no stored key, so they reset on restart.
+
+## Screens that break the written rules
+
+| Screen | Rule | What happens |
+|---|---|---|
+| Settings | scroll only from wheel, drag, keys and focus moves, at a fixed rate | scroll eases with a per frame lerp inside `paint`, so its speed follows the frame rate |
+| Network, scan, setup, sources, panels | the shared anchor rule for long lists | network and scan keep their own window rules |
+| Search, details | every scrolled screen shows a scroll indicator to the pointer | no indicator |
+| Panels, network, setup, sources | a finger drag scrolls the list | a drag is turned into Up and Down presses, one per row pitch |
+| Edge swipe Back | the same on every platform | only the desktop window path reads it; the direct display and webOS do not |
+| Text entry | Back from a text field first closes the keyboard | true for network, metadata, fixmatch; search leaves for the Menu with the query kept |
