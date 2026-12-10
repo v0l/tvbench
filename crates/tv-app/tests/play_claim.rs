@@ -99,6 +99,10 @@ fn service(number: u32, freq: u32) -> Service {
         tune: Some(Tune::satellite(freq, Polarisation::Vertical, 23_000, true)),
         pids: vec![],
         url: None,
+        provider: String::new(),
+        bouquets: Vec::new(),
+        lcn: None,
+        hd: false,
     }
 }
 
