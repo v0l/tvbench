@@ -34,14 +34,17 @@ impl Stage {
     }
 
     pub fn with_gpu(gpu: Arc<Gpu>) -> Result<Stage> {
-        Ok(Stage {
+        let max_dim = gpu.device.limits().max_texture_dimension_2d;
+        let mut st = Stage {
             r: renderer(gpu)?,
             tex: Textures::for_demo(),
             reduced: false,
             clock: 0.0,
             wall: String::new(),
             audio_output: (2, Vec::new()),
-        })
+        };
+        st.tex.limits = crate::art_size::Limits::detect(max_dim);
+        Ok(st)
     }
 
     pub fn with_fetcher(
@@ -49,14 +52,17 @@ impl Stage {
         fetcher: Arc<dyn Fetcher>,
         cache: DiskCache,
     ) -> Result<Stage> {
-        Ok(Stage {
+        let max_dim = gpu.device.limits().max_texture_dimension_2d;
+        let mut st = Stage {
             r: renderer(gpu)?,
             tex: Textures::new(fetcher, cache),
             reduced: false,
             clock: 0.0,
             wall: String::new(),
             audio_output: (2, Vec::new()),
-        })
+        };
+        st.tex.limits = crate::art_size::Limits::detect(max_dim);
+        Ok(st)
     }
 
     pub fn begin_frame(&mut self, dt: f32) {
@@ -65,8 +71,9 @@ impl Stage {
         self.tex.pump(&mut self.r, self.reduced);
     }
 
-    pub fn poster_for(&mut self, item: &MediaItem, tile_aspect: f32) -> Option<Ready> {
-        let (src, size) = Textures::tile_source(item, tile_aspect);
+    pub fn poster_for(&mut self, item: &MediaItem, tile_aspect: f32, drawn_px: f32) -> Option<Ready> {
+        let drawn = (drawn_px * self.tex.ui_scale).ceil().max(1.0) as u32;
+        let (src, size) = Textures::tile_source(item, tile_aspect, drawn, &self.tex.limits);
         self.tex.want(src.clone(), size);
         self.tex.get(&src, size)
     }
@@ -89,9 +96,11 @@ impl Stage {
     }
 
     pub fn backdrop_for(&mut self, item: &MediaItem) -> Option<Ready> {
-        let (src, size) = Textures::source_for(item, ImageKind::Backdrop);
-        self.tex.want(src.clone(), size);
-        self.tex.get(&src, size)
+        let group = Stage::backdrop_key(item);
+        let plan = self.tex.backdrop_plan(item, group);
+        self.tex.want_backdrop(&plan);
+        let (under, over) = self.tex.backdrop_layers(group);
+        over.or(under)
     }
 
     pub fn backdrop_key(item: &MediaItem) -> u64 {
@@ -105,8 +114,8 @@ impl Stage {
     }
 
     pub fn backdrop_by_key(&self, item: &MediaItem) -> Option<Ready> {
-        let (src, size) = Textures::source_for(item, ImageKind::Backdrop);
-        self.tex.get(&src, size)
+        let (under, over) = self.tex.backdrop_layers(Stage::backdrop_key(item));
+        over.or(under)
     }
 }
 

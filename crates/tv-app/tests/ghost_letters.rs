@@ -37,7 +37,7 @@ fn the_placeholder_letter_is_gone_once_the_poster_has_faded_in() {
         }
         if letters == 0
             && st
-                .poster_for(&m, 2.0 / 3.0)
+                .poster_for(&m, 2.0 / 3.0, 240.0)
                 .map(|r| r.fade >= 0.999)
                 .unwrap_or(false)
         {

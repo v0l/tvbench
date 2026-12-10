@@ -2246,6 +2246,8 @@ impl App {
         st.wall = (self.wall_clock)();
         let mut p = Painter::new(w, h);
         let mut lay = Layout::new(w, h, self.env.settings.overscan);
+        st.tex.view = (w as u32, h as u32);
+        st.tex.ui_scale = lay.scale;
         lay.anchor = self.env.settings.scroll_anchor;
         self.env.layout = lay;
         p.push_scale_about(0.0, 0.0, lay.scale);

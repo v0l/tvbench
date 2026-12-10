@@ -18,6 +18,7 @@ Each file answers one question and describes what is true now. History is in git
 | [live-tv.md](live-tv.md) | see the Live screen, its keys, the EPG model and how the guide is read without stealing the tuner |
 | [apps.md](apps.md) | add an entry to the apps row |
 | [image.md](image.md) | build, flash and check the Pi 5 image |
+| [art-size.md](art-size.md) | how big each picture is decoded, and where the limits come from |
 | [display.md](display.md) | see how a frame reaches the TV on split render and display GPUs, and the measured cost |
 | [debian-os.md](debian-os.md) | build the Raspberry Pi OS based image, the packages and the apt repository, and read the parity list |
 | [webos.md](webos.md) | see what an LG webOS TV lets a native app do and how tvbench would be packaged for it |
