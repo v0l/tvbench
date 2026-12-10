@@ -699,10 +699,7 @@ mod tests {
 
     fn reading() -> PipelineReading {
         PipelineReading {
-            decoder: Some(DecoderPick {
-                element: "v4l2slh265dec".into(),
-                hardware: true,
-            }),
+            decoder: Some(DecoderPick::named("hwmedia:v4l2", true)),
             decoded_size: Some((3840, 2160)),
             fps: Some(23.97),
             dropped_frames: Some(2),

@@ -1646,10 +1646,10 @@ impl App {
             return;
         };
         fake.lock().unwrap().reading = crate::player::PipelineReading {
-            decoder: Some(crate::player::DecoderPick {
-                element: "v4l2slh265dec-with-a-very-long-element-name".into(),
-                hardware: true,
-            }),
+            decoder: Some(crate::player::DecoderPick::named(
+                "hwmedia:v4l2 with-a-very-long-backend-name on /dev/video19",
+                true,
+            )),
             decoded_size: Some((1920, 1080)),
             fps: Some(23.97),
             dropped_frames: Some(12),
