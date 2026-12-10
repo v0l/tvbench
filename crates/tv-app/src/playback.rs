@@ -132,6 +132,7 @@ pub struct Playback {
     audio_settled: bool,
     attempts: Option<crate::decode_attempts::Attempts>,
     attempt_started: Option<Instant>,
+    need_hint: Option<crate::decode_attempts::StreamNeed>,
     decode_memory: crate::decode_attempts::FailureMemory,
     url: Option<String>,
     first_frame: bool,
@@ -185,6 +186,7 @@ impl Playback {
             audio_settled: false,
             attempts: None,
             attempt_started: None,
+            need_hint: None,
             decode_memory: crate::decode_attempts::FailureMemory::new(),
             url: None,
             first_frame: false,
@@ -419,7 +421,8 @@ impl Playback {
             .session
             .as_ref()
             .and_then(|s| s.stream_info.as_ref())
-            .and_then(crate::decode_attempts::StreamNeed::from_stream);
+            .and_then(crate::decode_attempts::StreamNeed::from_stream)
+            .or_else(|| self.need_hint.clone());
         let Some(need) = need else {
             return;
         };
@@ -559,6 +562,7 @@ impl Playback {
         let id = s.id.clone();
         self.url = Some(stream.url.clone());
         self.player.set_colour(stream.colour);
+        self.need_hint = crate::decode_attempts::StreamNeed::from_item(&item, stream.colour.as_ref());
         match self.begin_planned(&stream.url, start) {
             Ok(()) => {
                 self.started = true;

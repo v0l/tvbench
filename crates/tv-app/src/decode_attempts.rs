@@ -100,6 +100,22 @@ impl StreamNeed {
         })
     }
 
+    pub fn from_item(
+        item: &tv_core::media::MediaItem,
+        colour: Option<&tv_core::colour::ColourInfo>,
+    ) -> Option<StreamNeed> {
+        let video = item.media.video.as_ref()?;
+        let hdr = colour.or(item.colour.as_ref()).is_some_and(|c| c.range.is_hdr());
+        Some(StreamNeed {
+            codec: normal_codec(video.codec.as_deref()?),
+            profile: None,
+            bit_depth: if hdr { 10 } else { 8 },
+            width: video.width.filter(|w| *w > 0)?,
+            height: video.height.filter(|h| *h > 0)?,
+            level: None,
+        })
+    }
+
     pub fn size_class(&self) -> u64 {
         (self.width as u64 * self.height as u64).next_power_of_two()
     }

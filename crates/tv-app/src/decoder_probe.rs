@@ -147,7 +147,7 @@ pub fn candidates_for(
         if !is_video_decoder(klass) || !handles(&factory, &need.codec, need.width, need.height) {
             continue;
         }
-        let rank = u32::from(factory.rank()) as i32;
+        let rank = i32::from(factory.rank());
         let name = factory.name().to_string();
         if !is_hardware(klass) {
             if software.as_ref().is_none_or(|(_, r)| rank > *r) {
