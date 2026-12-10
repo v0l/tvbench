@@ -320,6 +320,8 @@ impl Shell {
     }
 }
 
+const SLOW_FRAME_MS: f32 = 30.0;
+
 impl ApplicationHandler for Shell {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.live.is_none()
@@ -484,7 +486,9 @@ impl ApplicationHandler for Shell {
                 self.router.end_turn();
                 let dt = now.duration_since(live.last).as_secs_f32().min(0.1);
                 live.last = now;
+                let step_started = Instant::now();
                 self.app.step(dt);
+                let step_ms = step_started.elapsed().as_secs_f32() * 1000.0;
                 let want_cursor = self.app.cursor_visible();
                 live.cursor_update(want_cursor);
                 let want_ime = self.app.ime_wanted();
@@ -547,6 +551,7 @@ impl ApplicationHandler for Shell {
                     live.config.height as f32,
                 );
                 let build_ms = build_started.elapsed().as_secs_f32() * 1000.0;
+                let render_started = Instant::now();
                 let rendered = match live
                     .stage
                     .r
@@ -558,7 +563,17 @@ impl ApplicationHandler for Shell {
                         false
                     }
                 };
+                let render_ms = render_started.elapsed().as_secs_f32() * 1000.0;
                 live.pump.present(frame);
+                if self.trace_loop {
+                    let total_ms = now.elapsed().as_secs_f32() * 1000.0;
+                    if total_ms >= SLOW_FRAME_MS {
+                        eprintln!(
+                            "slow_frame {:.4} total={total_ms:.1} step={step_ms:.1} acquire={acquired_ms:.1} paint={build_ms:.1} render={render_ms:.1}",
+                            self.started.elapsed().as_secs_f64()
+                        );
+                    }
+                }
                 let sources = self
                     .app
                     .wake_sources(live.stage.tex.in_flight(), now < self.external_until);
