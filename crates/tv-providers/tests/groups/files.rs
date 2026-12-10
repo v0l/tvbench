@@ -20,7 +20,10 @@ fn listed(manifest: &str) -> BTreeSet<String> {
         if let Some(rest) = line.trim().strip_prefix("path = \"tests/") {
             let name = rest.trim_end_matches('"').to_string();
             if !name.starts_with("groups/") {
-                assert!(seen.insert(name.clone()), "{name} is in a group and is its own target");
+                assert!(
+                    seen.insert(name.clone()),
+                    "{name} is in a group and is its own target"
+                );
             }
         }
     }
@@ -42,5 +45,8 @@ fn every_test_file_is_in_one_group_or_its_own_target() {
     let missing: Vec<_> = files.difference(&seen).collect();
     assert!(missing.is_empty(), "test files in no group: {missing:?}");
     let stale: Vec<_> = seen.difference(&files).collect();
-    assert!(stale.is_empty(), "listed test files that do not exist: {stale:?}");
+    assert!(
+        stale.is_empty(),
+        "listed test files that do not exist: {stale:?}"
+    );
 }

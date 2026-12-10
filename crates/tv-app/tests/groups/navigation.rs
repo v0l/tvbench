@@ -1,0 +1,45 @@
+#![allow(clippy::duplicate_mod)]
+#[path = "../app.rs"]
+mod app;
+#[path = "../apps_row.rs"]
+mod apps_row;
+#[path = "../audio_settings.rs"]
+mod audio_settings;
+#[path = "../back_navigation.rs"]
+mod back_navigation;
+#[path = "../cec_settings.rs"]
+mod cec_settings;
+#[path = "../error_states.rs"]
+mod error_states;
+#[path = "../hover_pill.rs"]
+mod hover_pill;
+#[path = "../hover_scroll.rs"]
+mod hover_scroll;
+#[path = "../input.rs"]
+mod input;
+#[path = "../late_input.rs"]
+mod late_input;
+#[path = "../media_badges_ui.rs"]
+mod media_badges_ui;
+#[path = "../navigation.rs"]
+mod navigation;
+#[path = "../navigation_banner.rs"]
+mod navigation_banner;
+#[path = "../navigation_keys.rs"]
+mod navigation_keys;
+#[path = "../navigation_pointer.rs"]
+mod navigation_pointer;
+#[path = "../panel_touch.rs"]
+mod panel_touch;
+#[path = "../screensaver.rs"]
+mod screensaver;
+#[path = "../scroll_anchor.rs"]
+mod scroll_anchor;
+#[path = "../search_fuzzy.rs"]
+mod search_fuzzy;
+#[path = "../search_grid.rs"]
+mod search_grid;
+#[path = "../settings_categories.rs"]
+mod settings_categories;
+#[path = "../subtitle_settings.rs"]
+mod subtitle_settings;

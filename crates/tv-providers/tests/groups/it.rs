@@ -1,4 +1,3 @@
-mod files;
 #[path = "../background_guide.rs"]
 mod background_guide;
 #[path = "../book_import.rs"]
@@ -11,6 +10,7 @@ mod dlna;
 mod dlna_discovery;
 #[path = "../emby.rs"]
 mod emby;
+mod files;
 #[path = "../hdhomerun.rs"]
 mod hdhomerun;
 #[path = "../iptv.rs"]

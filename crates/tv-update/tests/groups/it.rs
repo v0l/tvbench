@@ -1,8 +1,8 @@
-mod files;
 #[path = "../backend.rs"]
 mod backend;
 #[path = "../bundle.rs"]
 mod bundle;
+mod files;
 #[path = "../machine.rs"]
 mod machine;
 #[path = "../markgood.rs"]

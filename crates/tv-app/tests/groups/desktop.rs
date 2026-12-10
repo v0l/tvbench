@@ -1,0 +1,23 @@
+#![allow(clippy::duplicate_mod)]
+#[path = "../deinterlace_rate.rs"]
+mod deinterlace_rate;
+#[path = "../dovi_player.rs"]
+mod dovi_player;
+#[path = "../hls_timeline.rs"]
+mod hls_timeline;
+#[path = "../live_panel.rs"]
+mod live_panel;
+#[path = "../lumina_live.rs"]
+mod lumina_live;
+#[path = "../lumina_player.rs"]
+mod lumina_player;
+#[path = "../playback_suite.rs"]
+mod playback_suite;
+#[path = "../policy_drift.rs"]
+mod policy_drift;
+#[path = "../real_radio.rs"]
+mod real_radio;
+#[path = "../system_audio.rs"]
+mod system_audio;
+#[path = "../system_audio_player.rs"]
+mod system_audio_player;
