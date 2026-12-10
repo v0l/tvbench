@@ -333,6 +333,7 @@ impl Worker {
             }
             self.handle.add_samples_played(out.take_played_samples());
             crate::audio_sink::publish(&out);
+            crate::audio_probe::sample_runq();
         }
     }
 }
