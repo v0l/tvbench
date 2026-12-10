@@ -186,12 +186,25 @@ impl App {
         let app = App::from_config_inner();
         for report in tv_core::store::take_import_reports(&crate::config::config_dir()) {
             log::info!("{}", report.line());
-            eprintln!("tvbench: {}", report.line());
         }
         log::info!("config ready in {:?}", started.elapsed());
-        if std::env::var("TVBENCH_STARTUP_TIMING").is_ok() {
-            eprintln!("tvbench: config ready in {:?}", started.elapsed());
-        }
+        let caps = &app.env.caps;
+        log::info!(
+            "decoder candidates: {} (probe known {}, {} measured)",
+            if caps.hardware.is_empty() {
+                "software only".to_string()
+            } else {
+                caps.hardware.iter().map(|c| c.codec.as_str()).collect::<Vec<_>>().join(", ")
+            },
+            caps.known,
+            caps.measured.len()
+        );
+        log::info!(
+            "boots to {} ({} sources, {} failed)",
+            if app.in_setup() { "setup" } else { app.screen_name() },
+            app.env.data.registry.providers().len(),
+            app.env.data.failures.len()
+        );
         app
     }
 

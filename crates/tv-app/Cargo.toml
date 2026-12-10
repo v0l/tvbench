@@ -119,6 +119,7 @@ winit = { version = "0.30", optional = true }
 hwmedia = { git = "https://github.com/v0l/hwmedia", rev = "5e041025359fb5887d9e631486e33d118bbc378d", default-features = false, features = ["webos"] }
 anyhow = "1"
 log = "0.4"
+env_logger = { version = "0.11", default-features = false }
 pollster = "0.4"
 async-trait = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
@@ -126,7 +127,6 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 arboard = { version = "3.7.0", default-features = false, features = ["wayland-data-control"], optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt", "ansi"] }
 gstreamer = { version = "0.24", optional = true }
 gstreamer-app = { version = "0.24", optional = true }
 gstreamer-video = { version = "0.24", optional = true }
@@ -137,6 +137,5 @@ ash = "0.38"
 
 [dev-dependencies]
 sha2 = "0.10"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tempfile = "3"
 dolby_vision = { version = "3.4.0", default-features = false }
