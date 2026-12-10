@@ -209,7 +209,7 @@ struct Entry {
 #[derive(Default)]
 struct Queue {
     lines: VecDeque<Entry>,
-    dropped: u64,
+    unreported: u64,
     dropped_total: u64,
     flush_asked: u64,
     flushed: u64,
@@ -252,7 +252,7 @@ impl FileSink {
         let len = q.lines.len();
         let shed_details = len >= self.cap * 3 / 4 && level >= Level::Debug;
         if len >= self.cap || shed_details {
-            q.dropped += 1;
+            q.unreported += 1;
             q.dropped_total += 1;
             return;
         }
@@ -309,7 +309,7 @@ fn write_loop(shared: &Shared, mut out: Box<dyn LineWriter>) {
     loop {
         let (batch, dropped, asked, closed) = {
             let mut q = shared.queue.lock().unwrap_or_else(|e| e.into_inner());
-            if q.lines.is_empty() && !q.closed && q.flush_asked == q.flushed && q.dropped == 0 {
+            if q.lines.is_empty() && !q.closed && q.flush_asked == q.flushed && q.unreported == 0 {
                 let wait = if dirty { FLUSH_EVERY.saturating_sub(last_flush.elapsed()) } else { FLUSH_EVERY };
                 q = shared
                     .wake
@@ -318,7 +318,7 @@ fn write_loop(shared: &Shared, mut out: Box<dyn LineWriter>) {
                     .0;
             }
             let batch: Vec<Entry> = q.lines.drain(..).collect();
-            let dropped = std::mem::take(&mut q.dropped);
+            let dropped = std::mem::take(&mut q.unreported);
             (batch, dropped, q.flush_asked, q.closed)
         };
         let mut urgent = false;

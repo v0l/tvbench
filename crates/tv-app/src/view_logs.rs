@@ -216,6 +216,7 @@ impl Panel for LogsView {
     fn paint(&mut self, _st: &mut Stage, p: &mut Painter, env: &Env) {
         paint_backdrop(p, env);
         let rows = self.rows();
+        let selected = self.selected();
         let sub = match (&self.lines, &self.message) {
             (Some(l), _) if l.is_empty() => "The log is empty".to_string(),
             (Some(l), _) => format!("{} lines, secrets hidden", l.len()),
@@ -231,7 +232,7 @@ impl Panel for LogsView {
                 sub: &sub,
                 header_meter: None,
                 rows: &rows,
-                selected: self.selected(),
+                selected,
             },
         );
     }

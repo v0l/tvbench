@@ -133,9 +133,9 @@ pub fn redact_url(url: &str) -> String {
 
 fn mask_words(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    let mut words = text.split_inclusive(char::is_whitespace).peekable();
+    let words = text.split_inclusive(char::is_whitespace);
     let mut hide_next = false;
-    while let Some(w) = words.next() {
+    for w in words {
         let trimmed = w.trim_end();
         let space = &w[trimmed.len()..];
         if hide_next && !trimmed.is_empty() {
