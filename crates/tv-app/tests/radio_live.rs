@@ -99,6 +99,10 @@ fn service(key: &str, name: &str, number: u32, sid: u16, kind: Kind, url: String
         )),
         pids: vec![0, 17, 18, 292, 2325, 3840, 3841, 3842, 3843, 3844],
         url: Some(url),
+        provider: String::new(),
+        bouquets: Vec::new(),
+        lcn: None,
+        hd: false,
     }
 }
 
@@ -133,6 +137,9 @@ fn app(name: &str, gpu: Arc<Gpu>, st: &mut Stage) -> App {
             text: String::new(),
             genre: String::new(),
             rating: String::new(),
+            crid_series: String::new(),
+            crid_episode: String::new(),
+            image_url: String::new(),
         }],
     }
     .save(&book::guide_path_for("sat"))
@@ -254,14 +261,14 @@ fn radio_services_play_with_a_radio_screen_zap_between_radio_only_and_go_back() 
             .is_some_and(|s| s.audio.iter().any(|t| t.codec.as_deref() == Some("mp2")))
     });
 
-    a.toggle_info();
+    a.toggle_stats();
     a.step(1.0 / 60.0);
     let text = a.info_text();
     assert!(text.contains("MPEG-TS"), "{text}");
     assert!(text.contains("none, audio only"), "{text}");
     assert!(text.contains("MP2"), "{text}");
     assert!(!text.contains("Decoded"), "{text}");
-    a.toggle_info();
+    a.toggle_stats();
 
     let wide = paint_still(&mut a, &mut st, 1280.0, 720.0, "radio_screen");
     assert!(distinct_colours(&wide) > 8, "the radio screen is blank");

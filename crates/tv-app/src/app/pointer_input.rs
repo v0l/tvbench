@@ -382,9 +382,17 @@ impl App {
             if let Some((i, _)) = hits.menu.iter().find(|(_, r)| r.contains(x, y)) {
                 self.controls.overlay.focus = crate::overlay::Focus::Menu(m, *i);
                 self.press(Key::Select);
-            } else if !hits.menu_rect.is_some_and(|r| r.contains(x, y)) {
+            } else if !hits.menu_rect.is_some_and(|r| r.contains(x, y))
+                || hits.panel_back.is_some_and(|r| r.contains(x, y))
+            {
                 self.press(Key::Back);
             }
+            return;
+        }
+        if hits.programme.is_some_and(|r| r.contains(x, y)) {
+            self.controls.overlay.idle = 0.0;
+            self.controls.overlay.focus =
+                crate::overlay::Focus::Menu(crate::overlay::Menu::Programme, 0);
             return;
         }
         if hits.skip.is_some_and(|r| r.contains(x, y)) {

@@ -88,6 +88,50 @@ pub fn tile_color(name: &str) -> Color {
     hsv(hue, 0.45, 0.62)
 }
 
+pub fn genre_hue(g: tv_core::epg::Group) -> f32 {
+    use tv_core::epg::Group;
+    match g {
+        Group::Entertainment => 285.0,
+        Group::Movies => 8.0,
+        Group::Sport => 140.0,
+        Group::News => 210.0,
+        Group::Kids => 45.0,
+        Group::Music => 325.0,
+        _ => 0.0,
+    }
+}
+
+pub fn channel_tile_color(c: &EpgChannel) -> Color {
+    match c.genre_group() {
+        Some(g) => hsv(genre_hue(g), 0.5, 0.6),
+        None => tile_color(&c.name),
+    }
+}
+
+pub fn logo_rect_grid(rect: Rect) -> Rect {
+    Rect::new(rect.x + 78.0, rect.y + (rect.h - 54.0) * 0.5, 54.0, 54.0)
+}
+
+pub fn logo_rect_list(rect: Rect) -> Rect {
+    Rect::new(rect.x + 100.0, rect.y + (rect.h - 64.0) * 0.5, 64.0, 64.0)
+}
+
+pub fn paint_logo(st: &mut Stage, p: &mut Painter, r: Rect, c: &EpgChannel) {
+    let Some(url) = &c.logo else {
+        return;
+    };
+    let src = crate::images::ImageSource::Url(url.clone());
+    st.tex.want(src.clone(), LOGO_SIZE);
+    if let Some(ready) = st.tex.get(&src, LOGO_SIZE) {
+        p.fill(r, 14.0, Color::new(0.96, 0.96, 0.97, 1.0).alpha(ready.fade));
+        let inner = Rect::new(r.x + 4.0, r.y + 4.0, r.w - 8.0, r.h - 8.0);
+        let uv = crate::ui::cover_uv(ready.size, 1.0, (0.5, 0.5));
+        p.image(ready.tex, inner, 8.0, uv, Color::WHITE.alpha(ready.fade));
+    }
+}
+
+pub const LOGO_SIZE: (u32, u32) = (96, 96);
+
 fn tv_providers_fnv(s: &str) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
     for b in s.bytes() {
@@ -113,7 +157,7 @@ fn hsv(h: f32, s: f32, v: f32) -> Color {
 }
 
 pub fn logo_tile(p: &mut Painter, r: Rect, c: &EpgChannel) {
-    p.fill(r, 14.0, tile_color(&c.name));
+    p.fill(r, 14.0, channel_tile_color(c));
     p.text(
         r.x,
         r.y + (r.h - 22.0 * 1.25) * 0.5,
@@ -199,7 +243,7 @@ pub fn paint_channel_cell(p: &mut Painter, rect: Rect, area: Rect, c: &EpgChanne
     };
     p.fill(rect, 18.0, paper(ui::pill_alpha(0.10, on)));
     let show = inside_rows(area, rect.y, rect.h);
-    let tile = Rect::new(rect.x + 78.0, rect.y + (rect.h - 54.0) * 0.5, 54.0, 54.0);
+    let tile = logo_rect_grid(rect);
     logo_tile(p, tile, c);
     if !show {
         return;
@@ -489,68 +533,6 @@ pub fn paint_detail(_st: &mut Stage, p: &mut Painter, r: Rect, look: &DetailLook
     }
 }
 
-pub fn paint_banner(
-    st: &mut Stage,
-    p: &mut Painter,
-    lay: &Layout,
-    e: &crate::data::LiveEntry,
-    index: usize,
-    now: i64,
-    alpha: f32,
-) {
-    let (cur, next) = crate::live::now_next(&e.guide, now);
-    let w = (lay.w - 192.0).clamp(300.0, 1400.0);
-    let r = Rect::new(lay.w * 0.5 - w * 0.5, lay.h - 56.0 - 168.0, w, 168.0);
-    p.push_alpha(alpha);
-    ui::glass(p, r, 36.0, 0.45);
-    let c = EpgChannel::new(
-        e.item.id.clone(),
-        crate::live::number_of(e, index).parse().unwrap_or(index as u32 + 1),
-        &e.item.title,
-    );
-    logo_tile(p, Rect::new(r.x + 28.0, r.y + 28.0, 84.0, 84.0), &c);
-    let tx = r.x + 136.0;
-    let tw = r.w - 136.0 - 28.0;
-    p.text(
-        tx,
-        r.y + 20.0,
-        &format!("{}  {}", c.number, e.item.title),
-        TextStyle::new(32.0, 700, txt(1.0)).width(tw).lines(1),
-    );
-    let now_line = match cur {
-        Some(p) => format!("Now {}  {} to {}", p.title, local_hm(p.start_secs), local_hm(p.end_secs)),
-        None => "No guide data".to_string(),
-    };
-    p.text(
-        tx,
-        r.y + 66.0,
-        &now_line,
-        TextStyle::new(24.0, 500, txt(0.85)).width(tw).lines(1),
-    );
-    if let Some(n) = next {
-        p.text(
-            tx,
-            r.y + 100.0,
-            &format!("Next {}  {}", local_hm(n.start_secs), n.title),
-            TextStyle::new(22.0, 400, txt(0.65)).width(tw).lines(1),
-        );
-    }
-    if let Some(c) = cur
-        && c.end_secs > c.start_secs
-    {
-        let f = (now - c.start_secs) as f32 / (c.end_secs - c.start_secs) as f32;
-        progress_bar(
-            p,
-            Rect::new(tx, r.bottom() - 28.0, tw, 8.0),
-            f,
-            paper(0.85),
-            paper(0.2),
-        );
-    }
-    let _ = st;
-    p.pop_alpha();
-}
-
 pub struct ListRowLook<'a> {
     pub channel: &'a EpgChannel,
     pub now: i64,
@@ -574,7 +556,7 @@ pub fn paint_list_row(p: &mut Painter, rect: Rect, area: Rect, look: &ListRowLoo
     if look.focused && !on {
         p.ring(rect, 30.0, 1.5, paper(0.5));
     }
-    let tile = Rect::new(rect.x + 100.0, rect.y + (rect.h - 64.0) * 0.5, 64.0, 64.0);
+    let tile = logo_rect_list(rect);
     logo_tile(p, tile, c);
     if !inside_rows(area, rect.y, rect.h) {
         return;

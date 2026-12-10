@@ -119,7 +119,15 @@ CREATE TABLE guide_state (
 );
 ",
     "
-DROP TABLE queue;
+ALTER TABLE services ADD COLUMN provider_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE services ADD COLUMN bouquets TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE services ADD COLUMN lcn INTEGER;
+ALTER TABLE services ADD COLUMN hd INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE events ADD COLUMN crid_series TEXT NOT NULL DEFAULT '';
+ALTER TABLE events ADD COLUMN crid_episode TEXT NOT NULL DEFAULT '';
+ALTER TABLE events ADD COLUMN image_url TEXT NOT NULL DEFAULT '';
+",
+    "
 CREATE TABLE work (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     source TEXT NOT NULL,
@@ -144,5 +152,9 @@ CREATE TABLE budget (
     used INTEGER NOT NULL,
     PRIMARY KEY (service, day)
 );
+INSERT OR IGNORE INTO work (source, key, kind, state, priority, attempts, lease_until, payload, created_at, updated_at)
+    SELECT payload, key, 'item', 'pending', 50, 0, 0, '', created_at, created_at
+    FROM queue;
+DROP TABLE queue;
 ",
 ];

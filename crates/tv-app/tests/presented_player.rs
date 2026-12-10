@@ -383,3 +383,84 @@ fn the_hole_is_gone_when_nothing_plays() {
     app.use_presented(player, &gpu, &mut st);
     assert_eq!(app.video_hole(), None);
 }
+
+fn clip_path() -> String {
+    format!("{}/tests/data/bench_clip.mp4", env!("CARGO_MANIFEST_DIR"))
+}
+
+fn real_player(screen: (u32, u32)) -> PresentedPlayer {
+    let mut caps = tv_caps(false);
+    for e in caps.entries.iter_mut() {
+        if e.media == Media::Audio {
+            e.sample_rates = vec![44_100, 48_000];
+        }
+    }
+    tv_app::presented_player::webos_player(
+        FakeBackend::shared(Script::new(caps)),
+        Some("window-1".into()),
+        screen,
+    )
+}
+
+#[test]
+fn a_real_mp4_opens_shows_a_first_frame_and_plays_to_the_end() {
+    let mut p = real_player((1920, 1080));
+    p.start(&clip_path(), 0).unwrap();
+    let events = run_until(&mut p, |e| matches!(e, PlayerEvent::Ended { .. }));
+    assert!(events.iter().any(|e| matches!(e, PlayerEvent::Duration(d) if *d > 5.0)));
+    assert!(events.iter().any(|e| matches!(e, PlayerEvent::Position(_))));
+    assert!(matches!(events.last(), Some(PlayerEvent::Ended { finished: true })));
+    let log = p.log().join("\n");
+    assert!(log.contains("video first presented"), "{log}");
+    assert!(log.contains("audio first presented"), "{log}");
+}
+
+#[test]
+fn a_real_mp4_seeks_and_switches_to_the_same_track_and_stops() {
+    let mut p = real_player((1920, 1080));
+    p.start(&clip_path(), 0).unwrap();
+    let _ = p.poll();
+    p.seek_to(3.0);
+    let events = run_until(&mut p, |e| matches!(e, PlayerEvent::Position(s) if *s >= 2.0));
+    assert!(events.iter().any(|e| matches!(e, PlayerEvent::Position(s) if *s >= 2.0)), "{events:?}");
+    let id = events
+        .iter()
+        .find_map(|e| match e {
+            PlayerEvent::Tracks(t) => t.first().map(|t| t.id),
+            _ => None,
+        })
+        .unwrap_or(1);
+    p.set_audio(id);
+    assert!(p.is_running());
+    p.stop();
+    assert!(!p.is_running());
+    assert_eq!(p.video_target(), None);
+}
+
+#[test]
+fn zapping_twenty_times_never_holds_two_streams_open() {
+    let mut p = real_player((1920, 1080));
+    for n in 0..20 {
+        p.start(&clip_path(), 0).unwrap_or_else(|e| panic!("zap {n}: {e}"));
+        let _ = p.poll();
+        assert!(p.is_running());
+    }
+    p.stop();
+    assert!(!p.is_running());
+}
+
+#[test]
+fn a_real_file_the_demuxer_cannot_read_is_refused_with_a_plain_message() {
+    let mut p = real_player((1920, 1080));
+    let err = p.start("/nonexistent/clip.mp4", 0).unwrap_err();
+    assert!(err.contains("cannot open"), "{err}");
+    assert!(!p.is_running());
+}
+
+#[test]
+fn a_real_hevc_mp4_is_refused_when_the_tv_table_lacks_hevc() {
+    let mut p = real_player((3840, 2160));
+    let path = format!("{}/tests/data/hdr10.mp4", env!("CARGO_MANIFEST_DIR"));
+    let err = p.start(&path, 0).unwrap_err();
+    assert!(err.contains("HEVC") && err.contains("cannot decode"), "{err}");
+}

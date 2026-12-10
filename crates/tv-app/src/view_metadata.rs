@@ -316,7 +316,7 @@ impl MetadataView {
                 row: PanelRow {
                     title: format!("{} requests per day", service_name(svc)),
                     detail: format!(
-                        "Used today: {}. The default is the most the service's published limits allow a small app",
+                        "Used today: {}. This number is a guess to be tuned, not the service's limit",
                         e.library().budget_used(svc, day)
                     ),
                     value: tv_core::metadata::worker::budget_of(e.config(), svc).to_string(),

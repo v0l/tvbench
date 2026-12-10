@@ -36,6 +36,14 @@ pub struct Service {
     pub pids: Vec<u16>,
     #[serde(default)]
     pub url: Option<String>,
+    #[serde(default)]
+    pub provider: String,
+    #[serde(default)]
+    pub bouquets: Vec<String>,
+    #[serde(default)]
+    pub lcn: Option<u32>,
+    #[serde(default)]
+    pub hd: bool,
 }
 
 impl Service {
@@ -79,14 +87,7 @@ pub fn dir() -> PathBuf {
     if let Some(d) = DIR.lock().unwrap().clone() {
         return d;
     }
-    if let Ok(d) = std::env::var("TVBENCH_CONFIG_DIR") {
-        return PathBuf::from(d);
-    }
-    let base = std::env::var("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|_| std::env::var("HOME").map(|h| Path::new(&h).join(".config")))
-        .unwrap_or_else(|_| PathBuf::from("/etc"));
-    base.join("tvbench")
+    tv_store::paths::config_dir()
 }
 
 pub fn path_for(id: &str) -> PathBuf {
@@ -141,6 +142,10 @@ fn to_rows(book: &ChannelBook) -> tv_store::BookRow {
                 tune: s.tune.as_ref().and_then(|t| serde_json::to_string(t).ok()),
                 pids: serde_json::to_string(&s.pids).unwrap_or_else(|_| "[]".into()),
                 url: s.url.clone(),
+                provider_name: s.provider.clone(),
+                bouquets: serde_json::to_string(&s.bouquets).unwrap_or_else(|_| "[]".into()),
+                lcn: s.lcn,
+                hd: s.hd,
             })
             .collect(),
         progress: tv_store::ProgressRow {
@@ -168,6 +173,10 @@ fn from_rows(rows: tv_store::BookRow) -> ChannelBook {
                 tune: s.tune.and_then(|t| serde_json::from_str(&t).ok()),
                 pids: serde_json::from_str(&s.pids).unwrap_or_default(),
                 url: s.url,
+                provider: s.provider_name,
+                bouquets: serde_json::from_str(&s.bouquets).unwrap_or_default(),
+                lcn: s.lcn,
+                hd: s.hd,
             })
             .collect(),
         progress: Progress {
@@ -222,6 +231,9 @@ fn event_rows(cache: &GuideCache) -> Vec<tv_store::EventRow> {
             text: e.text.clone(),
             genre: e.genre.clone(),
             rating: e.rating.clone(),
+            crid_series: e.crid_series.clone(),
+            crid_episode: e.crid_episode.clone(),
+            image_url: e.image_url.clone(),
         })
         .collect()
 }
@@ -280,6 +292,12 @@ pub struct GuideEntry {
     pub genre: String,
     #[serde(default)]
     pub rating: String,
+    #[serde(default)]
+    pub crid_series: String,
+    #[serde(default)]
+    pub crid_episode: String,
+    #[serde(default)]
+    pub image_url: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -317,6 +335,9 @@ impl GuideCache {
                     text: e.text,
                     genre: e.genre,
                     rating: e.rating,
+                    crid_series: e.crid_series,
+                    crid_episode: e.crid_episode,
+                    image_url: e.image_url,
                 })
                 .collect(),
         }

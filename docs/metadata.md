@@ -63,6 +63,18 @@ TMDB: the free API is for non commercial use and needs the notice `This product 
 
 TheTVDB: the API page says it is available to commercial projects and to individual developers and offers discounts to free and open source software. Attribution with a direct link to TheTVDB.com must be shown where its metadata is shown. The sample text is in Settings, Metadata. The key rules and any caching limits are not on that page and need reading from the agreement you accept when you create a project key.
 
+## Channel logos
+
+A tuner channel gets a logo from the community set tv-logo/tv-logos on GitHub, matched by name. `tv_core::channel_logo::channel_key` drops quality words (HD, UHD, SD), timeshift suffixes (+1), accents, case and punctuation, and reduces the regional BBC One, BBC Two and ITV1 variants (BBC One Yks HD, ITV1 Meridian) to one key. The set's file names are reduced the same way, so `bbc-one-uk.png` and `BBC One Yks HD` meet. A table test covers real names from the 217 channel scan and the whole list is checked for a key.
+
+The terms were read from the repository README: the list is free for personal use, re-distribution must reference the project, selling the logos is forbidden, and linking to the raw URL of a logo is allowed. For use inside a service or app the author asks to be contacted first. The logos are marks of their owners. Because of those terms no logo is bundled. They are fetched at runtime by raw URL into the image cache (the existing disk cache with its size cap) and only for a source whose Online metadata mode is not Off, the same switch as the TMDB and TheTVDB lookups, so by default no request leaves the box. The folder listings for the United Kingdom and Ireland are kept in `library.db` for 7 days. The iptv-org logos set is not evaluated: its repository pages could not be fetched, so its terms are unknown and it is not used.
+
+A channel with no matching logo, or while the logo loads, shows a generated tile with its initials. The tile colour is the genre colour when the bouquet or the guide gives a genre, else a colour from the name. The tile and the logo have the same box, so nothing moves when a logo arrives.
+
+## Programme text
+
+The description, genre, rating, series and episode CRIDs and an image URL come from the stream's own EIT and are stored with the guide in `library.db`. The Details panel of a programme shows title, time, duration, genre, rating and the extended text. Matching a film or series to TMDB or TheTVDB for artwork and cast is built on the same enricher (`Enricher::programme`, `tv_core::metadata::programme`). It runs only for a source whose Online metadata mode is not Off, only for a programme that is a film (genre Movie) or a series (a series CRID, or an SxxExx marker in the title or text), and only when the Details panel of a programme opens. The search and the details are cached in `library.db` by cleaned title and year, so every episode of one series shares a single show lookup and a repeat zap makes no request. A choice made with Fix match is keyed by the series CRID when there is one. The answer fills the panel with the poster, the cast and, for an episode, its title and still. A non match is remembered for 7 days (1 day when the service found nothing at all) and the programme keeps the genre tile. Tests use fakes only, no key exists. The guide itself is refreshed by the background guide worker (a pass about every 10 minutes after a complete cycle, only while idle, repeating every 3 hours); the 7 day horizon of the stored events is `EVENTS_PER_SERVICE` and the 7 day non match memory above, and no separate overnight job was added.
+
 ## Season orders
 
 TheTVDB episodes are fetched through a season type: `default`, `dvd` or `absolute`. The default is `default`. Anime absolute numbering uses `absolute`, which looks an episode up by its number alone.
@@ -83,18 +95,20 @@ A stored choice (`config.db` overrides) wins and is never written by the worker.
 
 | Rule | Value | Source |
 |---|---|---|
-| TMDB pace | 20 requests per second burst and sustained in the client bucket | TMDB removed its old 40 per 10 s limit in December 2019 and now says only that an upper limit around 40 requests per second exists and may change, and to respect a 429 |
-| TMDB concurrency | 1 in flight | the developer docs state no concurrency limit, so the worker takes the cautious value |
-| TheTVDB concurrency | 1 in flight | the v4 API page gives no limit, one until the terms say otherwise |
-| TheTVDB token | login again on a 401 | the token expires, the client logs in once more |
+| TMDB pace | 20 requests per second burst and sustained in the client bucket | TMDB removed its old 40 per 10 s limit in December 2019 and says only that an upper limit near 40 requests per second exists, may change, and that a 429 must be respected. The rate limiting, FAQ pages name no concurrency limit, no daily cap and no Retry-After. 20 per second is half the quoted ceiling, a chosen margin |
+| TMDB concurrency | 1 in flight | no published value, so the worker takes the cautious one |
+| TheTVDB pace and concurrency | 1 in flight, 10 requests per second in the client bucket | TheTVDB publishes no numeric request limit: the v4 swagger notes and the API information page name none, only that an exhausted limit answers 429. Both numbers are guesses |
+| TheTVDB token | login again on a 401 | the v4 swagger says the bearer token is valid for one month, so a 401 means log in again |
 | 429 | wait `Retry-After` when sent, else the backoff below, and hold that service | HTTP semantics, RFC 9110 section 10.2.3 |
-| 5xx and 429 without a header | 30 s doubled each attempt, capped at 1 hour, spread 75 to 125 percent by a hash of the key, 6 attempts then failed | no service documents a base, so 30 s is a chosen floor, not a published figure |
+| 5xx and 429 without a header | 30 s doubled each attempt, capped at 1 hour, spread 75 to 125 percent by a hash of the key, 6 attempts then failed | no service documents a base: 30 s is a guess, not a published figure |
 | Network down | rows are parked 30 s without counting an attempt, nothing is sent while the system says the network is down | |
-| Daily budget | TMDB 20000, TheTVDB 5000 requests a day, counted per day in `budget`, changed in Settings, Metadata | chosen from the pace above, neither service publishes a daily cap |
+| Daily budget | TMDB 20000, TheTVDB 5000 requests a day, counted per day in `budget` and changed in Settings, Metadata | neither service publishes a daily cap. These are guesses to be tuned, and the Settings screen says so: they are never shown as the service's limit |
 | Playing video | the worker waits unless `Fetch while playing` is on | |
 | Pause | `Pause` and `Resume` in Settings, Metadata, stored in `metadata_paused` | |
+| Battery | the worker waits when a battery in `/sys/class/power_supply` reports Discharging and no mains supply is online | Linux only. Without a battery (a TV box) it never closes |
+| Metered | the worker waits when `nmcli device show` reports `GENERAL.METERED` as yes or guess yes | needs NetworkManager. Without `nmcli`, and on any other platform, the gate is a no-op. The answer is cached for 30 s |
 
-Battery and metered gates exist in the worker through `Conditions`, but the app wires no OS source for them yet, so they never close.
+The battery and metered gates are read by `tv-app/src/power_gate.rs` and tested with a fake sysfs tree and a fake `nmcli`.
 
 ### Images
 
@@ -102,7 +116,7 @@ A poster, backdrop and still found by a match are fetched through the service cl
 
 ### Satellite channels
 
-`Enricher::queue_logo` and `queue_programme` put channel logos and live programmes in the same queue. A programme is keyed by normalised title and year, so a zap to a title already looked up sends nothing. Both do nothing while the source is off.
+Channel logos and live programmes are queued from the Live screen. Every non radio channel gets a logo job keyed by its normalised channel key, and the programmes now and next on each channel get a lookup keyed by the series CRID, or by the cleaned title when there is none. A title shared by two channels, or seen again after a zap, is one row, so the service is asked once. Only programmes that look like a series (a CRID or an episode marker) or a film (genre Movie) are queued. All of it does nothing while the source's metadata setting is off. Opening a Details page queues that item at the top priority (200, above visible items at 100).
 
 ### Settings screen
 

@@ -5,9 +5,10 @@ use tv_store::work::{PRIORITY_BROWSED, WorkRow};
 use tv_store::{LibraryStore, WorkCounts};
 
 use super::enricher::{Enricher, Outcome, Subject, modes_of};
+use super::programme::{ProgrammeQuery, cache_key, kind_of};
+use super::enricher::ProgrammeOutcome;
 use super::service::*;
 use crate::media::{ImageKind, MediaId};
-use crate::text_match;
 
 pub const LEASE_SECS: i64 = 120;
 pub const MAX_ATTEMPTS: i64 = 6;
@@ -201,15 +202,12 @@ pub struct Worker {
     conditions: Arc<dyn Conditions>,
     images: Arc<dyn ImageSink>,
     logos: Option<Arc<dyn LogoSet>>,
+    fetcher: Option<Arc<dyn Fn(&str) -> MetadataResult<Vec<u8>> + Send + Sync>>,
     hold: HashMap<String, i64>,
     network_until: i64,
     budget_until: i64,
     status: Arc<Mutex<Option<String>>>,
     last_gate: Gate,
-}
-
-pub fn programme_key(title: &str, year: Option<u16>) -> String {
-    format!("prog:{}:{}", text_match::normalize(title), year.unwrap_or(0))
 }
 
 pub fn logo_key(channel_key: &str) -> String {
@@ -231,12 +229,21 @@ impl Worker {
             conditions,
             images,
             logos: None,
+            fetcher: None,
             hold: HashMap::new(),
             network_until: 0,
             budget_until: 0,
             status: Arc::new(Mutex::new(None)),
             last_gate: Gate::Idle,
         }
+    }
+
+    pub fn with_fetcher(
+        mut self,
+        f: Arc<dyn Fn(&str) -> MetadataResult<Vec<u8>> + Send + Sync>,
+    ) -> Worker {
+        self.fetcher = Some(f);
+        self
     }
 
     pub fn with_logos(mut self, logos: Arc<dyn LogoSet>) -> Worker {
@@ -362,6 +369,7 @@ impl Worker {
     fn run(&mut self, row: &WorkRow, now: i64) {
         let result = match row.kind.as_str() {
             "logo" => self.run_logo(row),
+            "programme" => self.run_programme(row),
             _ => self.run_item(row),
         };
         let done = self.now();
@@ -464,20 +472,70 @@ impl Worker {
     }
 
     fn run_logo(&self, row: &WorkRow) -> Result<Finished, MetadataError> {
-        let channel = row.key.strip_prefix("logo:").unwrap_or(&row.key);
+        let channel = if row.payload.is_empty() {
+            row.key.strip_prefix("logo:").unwrap_or(&row.key)
+        } else {
+            row.payload.as_str()
+        };
         let Some(url) = self.logos.as_ref().and_then(|l| l.url(channel)) else {
             return Ok(Finished::Skipped("no logo".into(), String::new()));
         };
         if self.images.has(&url, ImageKind::Logo) {
             return Ok(Finished::Done(url));
         }
-        let svc = [TMDB, TVDB]
-            .iter()
-            .find_map(|s| self.enricher.service(s))
-            .ok_or(MetadataError::NoKey)?;
-        let bytes = svc.image(&url, ImageKind::Logo)?;
+        let bytes = self.logo_bytes(&url)?;
         let _ = self.images.store(&url, ImageKind::Logo, &bytes);
         Ok(Finished::Done(url))
+    }
+
+    fn logo_bytes(&self, url: &str) -> MetadataResult<Vec<u8>> {
+        match &self.fetcher {
+            Some(f) => f(url),
+            None => [TMDB, TVDB]
+                .iter()
+                .find_map(|s| self.enricher.service(s))
+                .ok_or(MetadataError::NoKey)?
+                .image(url, ImageKind::Logo),
+        }
+    }
+
+    fn run_programme(&self, row: &WorkRow) -> Result<Finished, MetadataError> {
+        let q: ProgrammeQuery =
+            serde_json::from_str(&row.payload).map_err(|_| MetadataError::Malformed)?;
+        match self.enricher.programme(&row.source, &q, true) {
+            ProgrammeOutcome::Found(info) => {
+                for (url, kind) in [
+                    (&info.poster_url, ImageKind::Poster),
+                    (&info.backdrop_url, ImageKind::Backdrop),
+                    (&info.still_url, ImageKind::Thumb),
+                ] {
+                    let Some(url) = url else { continue };
+                    if self.images.has(url, kind) {
+                        continue;
+                    }
+                    if let Some(svc) = self.enricher.service(match info.service.as_str() {
+                        "TheTVDB" => TVDB,
+                        _ => TMDB,
+                    }) {
+                        match svc.image(url, kind) {
+                            Ok(b) => {
+                                let _ = self.images.store(url, kind, &b);
+                            }
+                            Err(e @ (MetadataError::Offline | MetadataError::Timeout)) => {
+                                return Err(e);
+                            }
+                            Err(_) => {}
+                        }
+                    }
+                }
+                Ok(Finished::Done(info.title.clone()))
+            }
+            ProgrammeOutcome::NoMatch => Ok(Finished::Skipped(LOW_CONFIDENCE.into(), String::new())),
+            ProgrammeOutcome::Skipped => Ok(Finished::Skipped("nothing to look up".into(), String::new())),
+            ProgrammeOutcome::Off => Ok(Finished::Skipped("off".into(), String::new())),
+            ProgrammeOutcome::Pending => Err(MetadataError::Other("still pending".into())),
+            ProgrammeOutcome::Failed(e) => Err(e),
+        }
     }
 }
 
@@ -487,38 +545,39 @@ enum Finished {
 }
 
 impl Enricher {
-    pub fn queue_programme(&self, source: &str, title: &str, year: Option<u16>, tv: bool) -> bool {
-        if self.mode(source) == Mode::Off {
+    pub fn queue_programme(&self, source: &str, q: &ProgrammeQuery, priority: i64) -> bool {
+        if self.mode(source) == Mode::Off || kind_of(q).is_none() {
             return false;
         }
-        let Ok(payload) = serde_json::to_string(&Subject::programme(title, year, tv)) else {
+        let Ok(payload) = serde_json::to_string(q) else {
             return false;
         };
         self.library()
             .work_push(
                 source,
-                &programme_key(title, year),
+                &cache_key(q),
                 "programme",
-                PRIORITY_BROWSED,
+                priority,
                 &payload,
                 (self.clock())(),
             )
             .unwrap_or(false)
     }
 
-    pub fn queue_logo(&self, source: &str, channel_key: &str) -> bool {
+    pub fn queue_logos(&self, source: &str, names: &[String]) -> usize {
         if self.mode(source) == Mode::Off {
-            return false;
+            return 0;
         }
+        let rows: Vec<(String, String)> = names
+            .iter()
+            .map(|n| (logo_key(&crate::channel_logo::channel_key(n)), n.clone()))
+            .collect();
         self.library()
-            .work_push(
-                source,
-                &logo_key(channel_key),
-                "logo",
-                PRIORITY_BROWSED,
-                "",
-                (self.clock())(),
-            )
-            .unwrap_or(false)
+            .work_push_many(source, &rows, "logo", PRIORITY_BROWSED, (self.clock())())
+            .unwrap_or(0)
+    }
+
+    pub fn queue_logo(&self, source: &str, channel_key: &str) -> bool {
+        self.queue_logos(source, &[channel_key.to_string()]) > 0
     }
 }

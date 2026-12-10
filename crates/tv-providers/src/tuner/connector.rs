@@ -256,7 +256,11 @@ pub fn run_scan_clocked(
         (scan.remaining() + scan.progress().done.len()) as u32,
         Ordering::SeqCst,
     );
-    let outcome = scan_loop(&mut scan, backend, timing, &ctl, &mut book, &path, clock);
+    let claim = super::claim::claim_for(id);
+    let Some(_hold) = claim.background() else {
+        return Err(TunerError::Busy);
+    };
+    let outcome = scan_loop(&mut scan, backend, timing, &ctl, &mut book, &path, clock, &claim);
     let cancelled = ctl.cancel.load(Ordering::SeqCst);
     let finished = if outcome.is_ok() {
         if cancelled {
@@ -294,6 +298,7 @@ pub fn run_scan_clocked(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn scan_loop(
     scan: &mut Scan,
     backend: &dyn TunerBackend,
@@ -302,9 +307,14 @@ fn scan_loop(
     book: &mut ChannelBook,
     path: &std::path::Path,
     clock: &dyn Fn() -> Box<dyn Clock>,
+    claim: &super::claim::Claim,
 ) -> Result<(), TunerError> {
     let mut known_nit: HashSet<(u16, u16)> = HashSet::new();
     while !ctl.cancel.load(Ordering::SeqCst) {
+        if claim.yield_requested() {
+            ctl.cancel.store(true, Ordering::SeqCst);
+            break;
+        }
         let Some(t) = scan.next_tune() else { break };
         *ctl.label.lock().unwrap() = format!("{} MHz", t.freq_khz / 1000);
         known_nit.extend(scan.listed().iter().copied());

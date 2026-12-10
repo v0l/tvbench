@@ -5,8 +5,7 @@ use tv_core::media::SignalReading;
 
 use crate::data::LiveEntry;
 use crate::layout::Layout;
-use crate::live::{local_hm, now_next};
-use crate::live_paint::{logo_tile, progress_bar};
+use crate::live_paint::logo_tile;
 use crate::player::AudioReading;
 use crate::ui::{INK, paper, txt};
 
@@ -17,6 +16,7 @@ pub struct RadioLook<'a> {
     pub entry: Option<&'a LiveEntry>,
     pub index: usize,
     pub now: i64,
+    pub info: Option<&'a crate::live::ProgrammeInfo>,
     pub status: &'a str,
     pub reading: Option<AudioReading>,
     pub signal: Option<SignalReading>,
@@ -74,45 +74,8 @@ pub fn paint(p: &mut Painter, lay: &Layout, look: &RadioLook) {
             .leading(1.05),
     );
     let mut y = ty + if wide { 150.0 } else { 100.0 };
-    if let Some(e) = look.entry {
-        let (cur, next) = now_next(&e.guide, look.now);
-        let now_line = match cur {
-            Some(c) => format!(
-                "Now {}  {} to {}",
-                c.title,
-                local_hm(c.start_secs),
-                local_hm(c.end_secs)
-            ),
-            None => "No guide data".to_string(),
-        };
-        p.text(
-            tx,
-            y,
-            &now_line,
-            TextStyle::new(30.0, 500, txt(0.9)).width(tw).lines(2),
-        );
-        y += 44.0;
-        if let Some(n) = next {
-            p.text(
-                tx,
-                y,
-                &format!("Next {}  {}", local_hm(n.start_secs), n.title),
-                TextStyle::new(26.0, 400, txt(0.65)).width(tw).lines(1),
-            );
-            y += 40.0;
-        }
-        if let Some(c) = cur
-            && c.end_secs > c.start_secs
-        {
-            let f = (look.now - c.start_secs) as f32 / (c.end_secs - c.start_secs) as f32;
-            progress_bar(
-                p,
-                Rect::new(tx, y + 6.0, tw.min(700.0), 8.0),
-                f,
-                paper(0.85),
-                paper(0.2),
-            );
-        }
+    if let Some(info) = look.info {
+        y = crate::programme_card::paint_lines(p, tx, y, tw, info, wide);
     }
     let meter_y = (top + tile_size + 70.0).max(y + 40.0);
     let meter_h = if wide { 120.0 } else { 80.0 };

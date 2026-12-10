@@ -92,6 +92,9 @@ fn live_app() -> App {
     let mut a = App::new();
     a.wait_loaded();
     a.open_live_with_model(EpgModel::new(chans, T0 + 600, 3 * 3600));
+    a.live_view_mut()
+        .unwrap()
+        .set_clock_offset(T0 + 600 - tv_app::view_details::now_secs());
     a.settle(0.3);
     a
 }

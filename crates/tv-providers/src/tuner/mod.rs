@@ -1,5 +1,6 @@
 pub mod background;
 pub mod book;
+pub mod claim;
 pub mod connector;
 pub mod dvb;
 pub mod guide;
@@ -176,7 +177,7 @@ pub enum TunerError {
 impl std::fmt::Display for TunerError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            TunerError::Busy => write!(f, "No free tuner. Every frontend is in use"),
+            TunerError::Busy => write!(f, "No free tuner. Every frontend is in use by another client. Stop the other stream or wait for it to end, then try again"),
             TunerError::Unreachable(w) => write!(f, "Cannot reach the tuner: {w}"),
             TunerError::Refused(w) => write!(f, "The tuner refused the request: {w}"),
             TunerError::Timeout => write!(f, "The tuner did not answer in time"),

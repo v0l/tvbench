@@ -8,6 +8,7 @@ use crate::library::LibraryStore;
 pub const PRIORITY_SWEEP: i64 = 10;
 pub const PRIORITY_BROWSED: i64 = 50;
 pub const PRIORITY_VISIBLE: i64 = 100;
+pub const PRIORITY_DETAILS: i64 = 200;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WorkState {
@@ -131,6 +132,10 @@ impl LibraryStore {
             )?;
             if added == 0 {
                 t.execute(
+                    "UPDATE work SET payload = ?3 WHERE source = ?1 AND key = ?2 AND payload = '' AND ?3 != ''",
+                    params![source, key, payload],
+                )?;
+                t.execute(
                     "UPDATE work SET priority = MAX(priority, ?3) WHERE source = ?1 AND key = ?2 AND state = 'pending'",
                     params![source, key, priority],
                 )?;
@@ -187,6 +192,7 @@ impl LibraryStore {
             let sql = format!(
                 "SELECT {COLUMNS} FROM work
                  WHERE source IN ({marks})
+                   AND (payload != '' OR kind = 'logo')
                    AND ((state = 'pending' AND next_try_at <= ?) OR (state = 'leased' AND lease_until <= ?))
                  ORDER BY priority DESC, id LIMIT 1"
             );

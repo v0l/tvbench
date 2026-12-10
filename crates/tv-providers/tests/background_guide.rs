@@ -117,6 +117,10 @@ fn service(key: &str, sid: u16, freq: u32, pol: Polarisation) -> Service {
         tune: Some(Tune::satellite(freq, pol, 23_000, true)),
         pids: vec![],
         url: None,
+        provider: String::new(),
+        bouquets: Vec::new(),
+        lcn: None,
+        hd: false,
     }
 }
 

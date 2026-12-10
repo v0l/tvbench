@@ -1,6 +1,7 @@
 use glass_bench_render::{Painter, TextStyle};
 use glass_bench_ui::ListMetrics;
-use tv_core::epg::{BlockKind, EpgEvent, EpgModel, Group};
+use tv_core::epg::{BlockKind, EpgEvent, EpgModel};
+use tv_core::metadata::enricher::ProgrammeOutcome;
 use tv_core::focus::{FocusGrid, Jump, Key, Nav, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::{MediaId, SignalReading};
@@ -19,8 +20,6 @@ use crate::ui::{self, paper, txt};
 use crate::view_home::Outcome;
 
 pub const GROUP_CHIPS: usize = 7;
-pub const REFRESH_CHIP: usize = 7;
-pub const VIEW_CHIP: usize = 8;
 const BATCH: usize = 48;
 const AUTO_IDLE_SECS: f32 = 20.0;
 const AUTO_EVERY_SECS: f32 = 1800.0;
@@ -43,6 +42,10 @@ pub struct LiveView {
     pub loading: bool,
     lineup_job: Option<Job<Vec<LiveEntry>>>,
     guide_job: Option<GuideJob>,
+    logo_job: Option<Job<Vec<(MediaId, String)>>>,
+    prog_job: Option<((usize, usize), Job<ProgrammeOutcome>)>,
+    prog_info: Option<((usize, usize), tv_core::metadata::programme::ProgrammeInfo)>,
+    prog_asked: Option<(usize, usize)>,
     refresh_job: Option<Job<Result<String, String>>>,
     signal_job: Option<Job<Option<SignalReading>>>,
     pub signal: Option<SignalReading>,
@@ -50,6 +53,8 @@ pub struct LiveView {
     pub status: String,
     pub chips_focus: bool,
     pub chip: usize,
+    pub chip_draws: Vec<(usize, Rect, bool)>,
+    pub chip_band: Rect,
     pub force_list: bool,
     pub programmes_row: Option<usize>,
     pub prog_sel: usize,
@@ -76,8 +81,12 @@ pub struct LiveView {
     seen_generation: u64,
     guide_line: String,
     guide_busy: bool,
+    empty_text: (String, String),
+    pub reads_scoped: usize,
     reload_guides: bool,
     name_focus: bool,
+    last_played: Option<MediaId>,
+    clock_offset: i64,
 }
 
 impl LiveView {
@@ -114,6 +123,10 @@ impl LiveView {
             loading: false,
             lineup_job: None,
             guide_job: None,
+            logo_job: None,
+            prog_job: None,
+            prog_info: None,
+            prog_asked: None,
             refresh_job: None,
             signal_job: None,
             signal: None,
@@ -121,6 +134,8 @@ impl LiveView {
             status: String::new(),
             chips_focus: false,
             chip: 0,
+            chip_draws: Vec::new(),
+            chip_band: Rect::new(0.0, 0.0, 0.0, 0.0),
             force_list: false,
             programmes_row: None,
             prog_sel: 0,
@@ -147,36 +162,77 @@ impl LiveView {
             seen_generation: 0,
             guide_line: String::new(),
             guide_busy: false,
+            empty_text: (String::new(), String::new()),
+            reads_scoped: 0,
             reload_guides: false,
             name_focus: false,
+            last_played: None,
+            clock_offset: 0,
         }
+    }
+
+    fn clock_now(&self) -> i64 {
+        crate::view_details::now_secs() + self.clock_offset
+    }
+
+    pub fn set_clock_offset(&mut self, secs: i64) {
+        self.clock_offset = secs;
+    }
+
+    pub fn set_playing(&mut self, id: Option<MediaId>) {
+        if id.is_some() {
+            self.last_played = id;
+        }
+    }
+
+    fn return_from_playback(&mut self) {
+        let was_following = self.model.following();
+        self.panel = None;
+        self.now = self.clock_now();
+        self.model.set_now(self.now);
+        let row = self
+            .last_played
+            .as_ref()
+            .and_then(|id| self.model.row_of(id));
+        if let Some(row) = row {
+            self.model.jump_to_row(row);
+            self.chips_focus = false;
+        }
+        self.name_focus = false;
+        if was_following {
+            self.model.follow_now();
+        }
+        self.sync_grid();
     }
 
     pub fn list_mode(&self) -> bool {
         self.stacked || self.force_list
     }
 
+    pub fn group_chips(&self) -> usize {
+        self.model.groups_present().len()
+    }
+
     pub fn chip_count(&self) -> usize {
-        if self.stacked { VIEW_CHIP } else { VIEW_CHIP + 1 }
+        let n = self.group_chips() + 1;
+        if self.stacked { n } else { n + 1 }
     }
 
     pub fn chip_label(&self, i: usize) -> String {
-        match i {
-            0..=6 => Group::ALL[i].label().to_string(),
-            REFRESH_CHIP => {
-                if self.refresh_job.is_some() {
-                    "Reading guide".to_string()
-                } else {
-                    "Refresh guide".to_string()
-                }
+        let groups = self.model.groups_present();
+        if let Some(g) = groups.get(i) {
+            return g.label().to_string();
+        }
+        if i == groups.len() {
+            if self.refresh_job.is_some() {
+                "Reading guide".to_string()
+            } else {
+                "Refresh guide".to_string()
             }
-            _ => {
-                if self.force_list {
-                    "Guide grid".to_string()
-                } else {
-                    "Channel list".to_string()
-                }
-            }
+        } else if self.force_list {
+            "Guide grid".to_string()
+        } else {
+            "Channel list".to_string()
         }
     }
 
@@ -217,7 +273,11 @@ impl LiveView {
     }
 
     pub fn set_watching(&mut self, on: bool) {
+        let was = self.watching;
         self.watching = on;
+        if was && !on {
+            self.return_from_playback();
+        }
         if on {
             self.stop_refresh();
         }
@@ -352,28 +412,46 @@ impl LiveView {
     }
 
     pub fn activate_chip(&mut self, i: usize, env: &Env) -> Outcome {
-        match i {
-            0..=6 => {
-                self.model.set_group(Group::ALL[i]);
-                self.rebuild_grid();
-                self.scroll.snap(0.0);
-                self.follow = true;
-                Outcome::None
-            }
-            REFRESH_CHIP => {
-                self.start_refresh(env, "Reading the guide from the air");
-                Outcome::None
-            }
-            _ => {
-                self.toggle_view();
-                Outcome::None
-            }
+        let groups = self.model.groups_present();
+        if let Some(g) = groups.get(i) {
+            self.model.set_group(*g);
+            self.rebuild_grid();
+            self.scroll.snap(0.0);
+            self.follow = true;
+            return Outcome::None;
         }
+        if i == groups.len() {
+            self.start_refresh(env, "Reading the guide from the air");
+        } else {
+            self.toggle_view();
+        }
+        Outcome::None
     }
 
     fn refresh_ids(&self) -> Vec<MediaId> {
         let from = self.model.focus_row().saturating_sub(self.geo.visible);
         self.model.row_ids(from, from + self.geo.visible * 3)
+    }
+
+    pub fn read_this_channel(&mut self, env: &Env) -> Outcome {
+        if self.watching {
+            return Outcome::Toast("Guide reading is off while you watch".to_string());
+        }
+        if self.refresh_job.is_some() {
+            return Outcome::None;
+        }
+        let Some(row) = self.programmes_row else {
+            return Outcome::None;
+        };
+        let ids = self.model.row_ids(row, row + 1);
+        if ids.is_empty() {
+            return Outcome::None;
+        }
+        self.refresh_job = Some(env.data.refresh_guide_job(ids));
+        self.refreshes_started += 1;
+        self.reads_scoped += 1;
+        self.status = "Reading this channel from the air".to_string();
+        Outcome::None
     }
 
     fn start_refresh(&mut self, env: &Env, note: &str) {
@@ -402,7 +480,7 @@ impl LiveView {
         } else if self.panel.is_some() {
             self.press_panel(key)
         } else if self.programmes_row.is_some() {
-            self.press_programmes(key)
+            self.press_programmes(key, env)
         } else if self.chips_focus {
             self.press_chips(key, env)
         } else if self.list_mode() {
@@ -485,6 +563,10 @@ impl LiveView {
             return self.tune();
         };
         if e.end <= self.now {
+            let id = self.model.focused_channel().map(|c| c.id.clone());
+            if id.is_some() && id == self.last_played {
+                self.model.follow_now();
+            }
             return Outcome::Toast(PAST_REASON.to_string());
         }
         if e.start > self.now {
@@ -546,8 +628,11 @@ impl LiveView {
         self.scroll.snap(0.0);
     }
 
-    fn press_programmes(&mut self, key: Key) -> Outcome {
+    fn press_programmes(&mut self, key: Key, env: &Env) -> Outcome {
         let n = self.programme_events().len();
+        if n == 0 && key == Key::Select {
+            return self.read_this_channel(env);
+        }
         match key {
             Key::Up => {
                 if self.prog_sel == 0 {
@@ -614,7 +699,7 @@ impl LiveView {
         self.clock += dt;
         if self.clock >= 1.0 {
             self.clock = 0.0;
-            self.now = crate::view_details::now_secs();
+            self.now = self.clock_now();
             self.model.set_now(self.now);
         }
         self.scroll.step(dt);
@@ -625,6 +710,8 @@ impl LiveView {
         self.poll_lineup(env);
         self.sync_guide_status(env);
         self.poll_guides();
+        self.poll_programme(env);
+        self.poll_logos();
         self.poll_refresh();
         self.start_guide_batch(env);
         self.poll_signal(dt, env);
@@ -641,6 +728,14 @@ impl LiveView {
                 self.lineup_job = None;
                 self.loading = false;
                 self.model = EpgModel::new(epg_channels(&list), self.now, 3 * 3600);
+                let wanted: Vec<(MediaId, String)> = self
+                    .model
+                    .channels()
+                    .iter()
+                    .filter(|c| !c.radio)
+                    .map(|c| (c.id.clone(), c.name.clone()))
+                    .collect();
+                self.logo_job = Some(env.data.logos_job(wanted));
                 self.fit(&env.layout);
                 self.rebuild_grid();
                 self.auto_in = 0.0;
@@ -650,6 +745,106 @@ impl LiveView {
                 self.loading = false;
             }
             None => {}
+        }
+    }
+
+    fn poll_logos(&mut self) {
+        let Some(job) = &mut self.logo_job else {
+            return;
+        };
+        match job.poll() {
+            Some(list) => {
+                self.logo_job = None;
+                self.model.set_logos(&list);
+            }
+            None if !job.is_pending() => self.logo_job = None,
+            None => {}
+        }
+    }
+
+    fn poll_programme(&mut self, env: &Env) {
+        let Some(panel) = self.panel.clone() else {
+            self.prog_asked = None;
+            self.prog_job = None;
+            return;
+        };
+        let key = (panel.row, panel.event);
+        if self.prog_asked != Some(key) {
+            self.prog_asked = Some(key);
+            self.prog_job = None;
+            self.prog_info = None;
+            let Some(c) = self.model.channel(panel.row) else {
+                return;
+            };
+            let Some(e) = c.events.get(panel.event) else {
+                return;
+            };
+            let q = tv_core::metadata::programme::ProgrammeQuery {
+                title: e.title.clone(),
+                description: e.description.clone(),
+                genre: e.genre.clone(),
+                crid_series: e.crid_series.clone(),
+                crid_episode: e.crid_episode.clone(),
+            };
+            let source = c.id.provider.clone();
+            self.prog_job = Some((key, env.data.programme_job(source, q)));
+            return;
+        }
+        let Some((k, job)) = &mut self.prog_job else {
+            return;
+        };
+        let k = *k;
+        match job.poll() {
+            Some(ProgrammeOutcome::Found(info)) => {
+                self.prog_job = None;
+                self.prog_info = Some((k, *info));
+            }
+            Some(_) => self.prog_job = None,
+            None if !job.is_pending() => self.prog_job = None,
+            None => {}
+        }
+    }
+
+    pub fn metadata_wants(
+        &self,
+    ) -> (
+        Vec<(String, Vec<String>)>,
+        Vec<(String, Vec<tv_core::metadata::programme::ProgrammeQuery>)>,
+    ) {
+        let mut logos: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+        for c in self.model.channels().iter().filter(|c| !c.radio) {
+            logos
+                .entry(c.id.provider.clone())
+                .or_default()
+                .push(c.name.clone());
+        }
+        let mut programmes: std::collections::BTreeMap<
+            String,
+            Vec<tv_core::metadata::programme::ProgrammeQuery>,
+        > = Default::default();
+        let now = self.model.now();
+        for c in self.model.channels().iter().filter(|c| !c.radio) {
+            for e in c.events.iter().filter(|e| e.end > now).take(2) {
+                programmes
+                    .entry(c.id.provider.clone())
+                    .or_default()
+                    .push(tv_core::metadata::programme::ProgrammeQuery {
+                        title: e.title.clone(),
+                        description: e.description.clone(),
+                        genre: e.genre.clone(),
+                        crid_series: e.crid_series.clone(),
+                        crid_episode: e.crid_episode.clone(),
+                    });
+            }
+        }
+        (logos.into_iter().collect(), programmes.into_iter().collect())
+    }
+
+    pub fn set_programme_info_for_test(&mut self, info: tv_core::metadata::programme::ProgrammeInfo) {
+        if let Some(p) = &self.panel {
+            let key = (p.row, p.event);
+            self.prog_asked = Some(key);
+            self.prog_info = Some((key, info));
         }
     }
 
@@ -674,6 +869,12 @@ impl LiveView {
         let gv = &env.guide_view;
         self.guide_busy = gv.waiting() || gv.active;
         self.guide_line = gv.line(crate::live::local_hm);
+        let key = self
+            .programmes_row
+            .and_then(|r| self.model.channel(r))
+            .map(|c| c.id.id.clone())
+            .unwrap_or_default();
+        self.empty_text = gv.empty_channel_text(&key);
         if gv.generation != self.seen_generation {
             self.seen_generation = gv.generation;
             self.reload_guides = true;
@@ -802,9 +1003,9 @@ impl LiveView {
         } else if self.panel.is_some() {
             self.paint_panel(st, p);
         } else if self.programmes_row.is_some() {
-            self.paint_programmes(p);
+            self.paint_programmes(st, p);
         } else if self.list_mode() {
-            self.paint_list(p);
+            self.paint_list(st, p);
         } else {
             self.paint_grid(st, p);
         }
@@ -824,19 +1025,22 @@ impl LiveView {
             x += w + 10.0;
         }
         let show_focus = self.chips_focus && self.focus_visible;
-        let focus_right = rects.get(self.chip).map(|r| r.right()).unwrap_or(0.0);
-        let shift = if self.chips_focus {
-            (focus_right - (g.x + g.w)).max(0.0)
-        } else {
-            0.0
-        };
         let band = Rect::new(g.x - 2.0, g.chips_y - 4.0, g.w + 4.0, h + 8.0);
+        let right_edge = g.x + g.w;
+        let focus = rects.get(self.chip).copied().unwrap_or(Rect::new(g.x, g.chips_y, 0.0, h));
+        let shift = (focus.right() - right_edge).max(0.0);
+        self.chip_draws.clear();
+        self.chip_band = band;
         p.push_clip(band);
         for (i, r) in rects.iter().enumerate() {
             let r = r.translate(-shift, 0.0);
+            let whole = r.x >= g.x - 0.5 && r.right() <= right_edge + 0.5;
+            self.chip_draws.push((i, r, whole));
+            if !whole {
+                continue;
+            }
             self.hits.item(r, Some(band), 0, i);
-            let on = self.model.group() == Group::ALL.get(i).copied().unwrap_or(Group::Tv)
-                && i < GROUP_CHIPS;
+            let on = self.model.groups_present().get(i) == Some(&self.model.group());
             let focused = show_focus && self.chip == i;
             self.paint_chip(st, p, r, &self.chip_label(i), size, on, focused);
         }
@@ -922,6 +1126,7 @@ impl LiveView {
             };
             let chan_rect = Rect::new(g.x, rect.y, g.ch_w, g.row_h);
             lp::paint_channel_cell(p, chan_rect, area, c, &look);
+            lp::paint_logo(st, p, lp::logo_rect_grid(chan_rect), c);
             self.hits.item(chan_rect, Some(area), idx + 1, 0);
             for (bi, b) in self.model.blocks(idx).iter().enumerate() {
                 let br = lp::block_rect(&self.model, &g, rect.y, b);
@@ -973,7 +1178,25 @@ impl LiveView {
         self.hits.item(r, None, 0, 99);
         ui::glass(p, r, 36.0, 0.8);
         let pad = 32.0;
-        let tw = w - pad * 2.0;
+        let info = self
+            .prog_info
+            .as_ref()
+            .filter(|(k, _)| *k == (panel.row, panel.event))
+            .map(|(_, i)| i.clone());
+        let poster_w = 96.0;
+        let has_poster = info.as_ref().is_some_and(|i| i.poster_url.is_some());
+        let tw_full = w - pad * 2.0;
+        let tw = if has_poster { tw_full - poster_w - 20.0 } else { tw_full };
+        if let Some(url) = info.as_ref().and_then(|i| i.poster_url.clone()) {
+            let pr = Rect::new(r.right() - pad - poster_w, r.y + 22.0, poster_w, poster_w * 1.5);
+            let src = crate::images::ImageSource::Url(url);
+            st.tex.want(src.clone(), crate::textures::POSTER_SIZE);
+            p.fill(pr, 10.0, txt(0.08));
+            if let Some(ready) = st.tex.get(&src, crate::textures::POSTER_SIZE) {
+                let uv = crate::ui::cover_uv(ready.size, pr.w / pr.h, (0.5, 0.5));
+                p.image(ready.tex, pr, 10.0, uv, tv_core::geom::Color::WHITE.alpha(ready.fade));
+            }
+        }
         p.text(
             r.x + pad,
             r.y + 22.0,
@@ -998,12 +1221,37 @@ impl LiveView {
         } else {
             e.description.as_str()
         };
+        let tags: Vec<&str> = [e.genre.as_str(), e.rating.as_str()]
+            .into_iter()
+            .filter(|t| !t.is_empty())
+            .collect();
+        let mut y = r.y + 140.0;
+        if !tags.is_empty() {
+            p.text(
+                r.x + pad,
+                y,
+                &tags.join("   "),
+                TextStyle::new(20.0, 700, txt(0.9)).width(tw).lines(1),
+            );
+            y += 34.0;
+        }
         p.text(
             r.x + pad,
-            r.y + 140.0,
+            y,
             desc,
             TextStyle::new(21.0, 400, txt(0.75)).width(tw).lines(3).leading(1.2),
         );
+        if let Some(i) = &info
+            && !i.cast.is_empty()
+        {
+            let names: Vec<&str> = i.cast.iter().take(4).map(String::as_str).collect();
+            p.text(
+                r.x + pad,
+                y + 82.0,
+                &format!("With {}", names.join(", ")),
+                TextStyle::new(20.0, 500, txt(0.7)).width(tw_full).lines(1),
+            );
+        }
         let label = "Play channel now";
         let size = 24.0;
         let bw = ui::pill_width(st, label, size);
@@ -1013,7 +1261,7 @@ impl LiveView {
         self.paint_chip(st, p, b, label, size, false, self.focus_visible);
     }
 
-    fn paint_list(&mut self, p: &mut Painter) {
+    fn paint_list(&mut self, st: &mut Stage, p: &mut Painter) {
         let g = self.geo;
         let range = self.visible_range();
         self.frame_rows = range.len();
@@ -1041,11 +1289,14 @@ impl LiveView {
                 },
             );
             self.hits.item(rect, Some(area), idx + 1, 0);
+            if let Some(c) = self.model.channel(idx) {
+                lp::paint_logo(st, p, lp::logo_rect_list(rect), c);
+            }
         }
         p.pop_clip();
     }
 
-    fn paint_programmes(&mut self, p: &mut Painter) {
+    fn paint_programmes(&mut self, st: &mut Stage, p: &mut Painter) {
         let g = self.geo;
         let events = self.programme_events();
         let range = self.visible_range();
@@ -1070,7 +1321,20 @@ impl LiveView {
         }
         p.pop_clip();
         if events.is_empty() {
-            ui::message(p, g.x + 36.0, area.y + 24.0, "No guide data", "Refresh the guide to read it from the air");
+            let (title, hint) = self.empty_text.clone();
+            let (title, hint) = if title.is_empty() {
+                ("No guide data for this channel".to_string(), "Refresh the guide to read it from the air".to_string())
+            } else {
+                (title, hint)
+            };
+            ui::message(p, g.x + 36.0, area.y + 24.0, &title, &hint);
+            let label = if self.refresh_job.is_some() {
+                "Reading this channel"
+            } else {
+                "Read this channel now"
+            };
+            let lit = self.focus_visible && !self.chips_focus;
+            ui::pill(st, p, g.x + 36.0, area.y + 180.0, 52.0, label, lit);
         }
     }
 

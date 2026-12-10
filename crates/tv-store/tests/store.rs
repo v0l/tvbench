@@ -247,9 +247,9 @@ fn the_metadata_store_expires_and_leases_jobs() {
     assert_eq!(lib.expire_entries(1099).unwrap(), 0);
     assert_eq!(lib.expire_entries(1100).unwrap(), 1);
     assert!(lib.get_entry("tmdb", "details", "1").is_none());
-    assert!(lib.work_push("s", "a", "movie", 10, "", 10).unwrap());
-    assert!(!lib.work_push("s", "a", "movie", 10, "", 10).unwrap());
-    lib.work_push("s", "b", "movie", 10, "", 11).unwrap();
+    assert!(lib.work_push("s", "a", "movie", 10, "{}", 10).unwrap());
+    assert!(!lib.work_push("s", "a", "movie", 10, "{}", 10).unwrap());
+    lib.work_push("s", "b", "movie", 10, "{}", 11).unwrap();
     let sources = vec!["s".to_string()];
     let first = lib.work_lease(&sources, 20, 60).unwrap().unwrap();
     assert_eq!(first.key, "a");
@@ -268,7 +268,7 @@ fn work_rows_survive_reopen_and_clear_cache_requeues_them_and_keeps_config() {
     let config = ConfigStore::open(dir.path()).unwrap();
     config.set_override("metadata", "s:1", "tmdb:movie:5").unwrap();
     let lib = LibraryStore::open(dir.path()).unwrap();
-    lib.work_push("s", "a", "movie", 50, "", 10).unwrap();
+    lib.work_push("s", "a", "movie", 50, "{}", 10).unwrap();
     let row = lib.work_lease(&["s".to_string()], 20, 60).unwrap().unwrap();
     lib.work_done(row.id, "tmdb:movie:5", 21).unwrap();
     drop(lib);
@@ -318,18 +318,84 @@ fn the_metadata_cache_survives_an_upgrade_from_every_older_schema_that_has_it() 
     }
 }
 
+fn satellite_rows() -> (BookRow, Vec<tv_store::EventRow>) {
+    let mut b = book(3);
+    for (i, s) in b.services.iter_mut().enumerate() {
+        s.lcn = Some(100 + i as u32);
+        s.bouquets = "[\"Entertainment\"]".into();
+        s.provider_name = "Sky".into();
+    }
+    let events = (0..5)
+        .map(|i| tv_store::EventRow {
+            service_id: 1,
+            start: 1000 + i * 100,
+            stop: 1100 + i * 100,
+            title: format!("Show {i}"),
+            crid_series: format!("crid://x/{i}"),
+            crid_episode: "crid://x/e".into(),
+            ..tv_store::EventRow::default()
+        })
+        .collect();
+    (b, events)
+}
+
+#[test]
+fn a_database_at_the_satellite_schema_upgrades_keeping_every_row_and_moves_old_queue_rows() {
+    let before = tv_store::LIBRARY_SCHEMA - 1;
+    let dir = tempfile::tempdir().unwrap();
+    let old = LibraryStore::open_at(dir.path(), before).unwrap();
+    assert_eq!(old.schema().unwrap(), before);
+    let (b, events) = satellite_rows();
+    old.save_book("sat", &b).unwrap();
+    old.save_guide("sat", 500, &events).unwrap();
+    old.put_entry("tmdb", "meta", "movie:1", "{}", 100, 10).unwrap();
+    drop(old);
+    let conn = rusqlite::Connection::open(dir.path().join("library.db")).unwrap();
+    conn.execute(
+        "INSERT INTO queue (kind, key, payload, created_at) VALUES ('enrich', 'folder:a', 'folder', 5)",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+    let now = LibraryStore::open(dir.path()).unwrap();
+    assert_eq!(now.schema().unwrap(), tv_store::LIBRARY_SCHEMA);
+    let got = now.book("sat");
+    assert_eq!(got.services.len(), 200);
+    assert_eq!(got.services[7].lcn, Some(107));
+    assert_eq!(got.services[7].bouquets, "[\"Entertainment\"]");
+    let (fetched, got_events) = now.guide("sat");
+    assert_eq!(fetched, 500);
+    assert_eq!(got_events.len(), 5);
+    assert_eq!(got_events[2].crid_series, "crid://x/2");
+    assert!(now.get_entry("tmdb", "meta", "movie:1").is_some());
+    let row = now.work_get("folder", "folder:a").unwrap();
+    assert_eq!(row.state, tv_store::WorkState::Pending);
+    let conn = rusqlite::Connection::open(dir.path().join("library.db")).unwrap();
+    let gone = conn.query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'queue'", [], |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(gone, 0);
+}
+
+#[test]
+fn a_fresh_library_reaches_the_latest_schema_with_the_work_tables() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = LibraryStore::open(dir.path()).unwrap();
+    assert_eq!(lib.schema().unwrap(), tv_store::LIBRARY_SCHEMA);
+    assert_eq!(lib.work_counts().total(), 0);
+    assert_eq!(lib.budget_used("tmdb", 1), 0);
+}
+
 #[test]
 fn old_schema_files_upgrade_in_place_and_keep_their_rows() {
     for schema in 0..=tv_store::LIBRARY_SCHEMA {
         let dir = tempfile::tempdir().unwrap();
         let old = LibraryStore::open_at(dir.path(), schema).unwrap();
         assert_eq!(old.schema().unwrap(), schema);
-        if schema >= 1 {
+        if schema >= 4 {
             old.save_book("sat", &book(7)).unwrap();
         }
         let now = LibraryStore::open(dir.path()).unwrap();
         assert_eq!(now.schema().unwrap(), tv_store::LIBRARY_SCHEMA);
-        if schema >= 1 {
+        if schema >= 4 {
             assert_eq!(now.book("sat").services.len(), 200);
         }
     }

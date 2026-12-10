@@ -336,6 +336,10 @@ pub trait Live: Send + Sync {
     async fn now_next_here(&self, _ctx: &Ctx, _id: &MediaId) -> ProviderResult<usize> {
         Err(ProviderError::Unsupported)
     }
+
+    fn clock_offset_minutes(&self) -> Option<i32> {
+        None
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -350,4 +354,6 @@ pub struct GuideProgress {
     pub last_complete: Option<i64>,
     #[serde(default)]
     pub events_read: usize,
+    #[serde(default)]
+    pub next_services: Vec<String>,
 }

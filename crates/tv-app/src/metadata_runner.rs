@@ -3,16 +3,21 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
+use tv_core::channel_logo::LogoIndex;
 use tv_core::media::{ImageKind, MediaItem};
 use tv_core::metadata::enricher::Enricher;
-use tv_core::metadata::worker::{Conditions, Gate, ImageSink, Status, Tick, Worker};
-use tv_store::work::{PRIORITY_BROWSED, PRIORITY_SWEEP, PRIORITY_VISIBLE};
+use tv_core::metadata::programme::ProgrammeQuery;
+use tv_core::metadata::worker::{Conditions, Gate, ImageSink, LogoSet, Status, Tick, Worker};
+use tv_core::metadata::{MetadataError, MetadataResult};
+use tv_store::work::{PRIORITY_BROWSED, PRIORITY_DETAILS, PRIORITY_SWEEP, PRIORITY_VISIBLE};
 
 use crate::images::{DiskCache, ImageSource};
+use crate::power_gate::{Cached, NoPowerInfo, PowerSource};
 use crate::textures::{BACKDROP_SIZE, POSTER_SIZE, STILL_SIZE};
 
 pub const CACHE_CAP: u64 = 256 << 20;
 pub const IDLE_WAIT: Duration = Duration::from_secs(2);
+pub const LOGO_SIZE: (u32, u32) = (96, 96);
 
 #[derive(Clone, Debug, Default)]
 pub struct WorkerView {
@@ -33,9 +38,17 @@ pub struct DiskImages {
 
 impl DiskImages {
     pub fn new(dir: std::path::PathBuf) -> DiskImages {
+        DiskImages::with_cap(dir, CACHE_CAP)
+    }
+
+    pub fn with_cap(dir: std::path::PathBuf, cap: u64) -> DiskImages {
         DiskImages {
-            cache: DiskCache::new(dir, CACHE_CAP),
+            cache: DiskCache::new(dir, cap),
         }
+    }
+
+    pub fn cache(&self) -> &DiskCache {
+        &self.cache
     }
 
     fn sizes(kind: ImageKind) -> &'static [(u32, u32)] {
@@ -43,7 +56,7 @@ impl DiskImages {
             ImageKind::Poster => &[POSTER_SIZE],
             ImageKind::Backdrop => &[BACKDROP_SIZE, STILL_SIZE],
             ImageKind::Thumb => &[STILL_SIZE],
-            ImageKind::Logo => &[(256, 128)],
+            ImageKind::Logo => &[LOGO_SIZE],
         }
     }
 }
@@ -66,10 +79,20 @@ impl ImageSink for DiskImages {
     }
 }
 
-#[derive(Default)]
 pub struct Flags {
     playing: AtomicBool,
     offline: AtomicBool,
+    power: Arc<dyn PowerSource>,
+}
+
+impl Flags {
+    pub fn new(power: Arc<dyn PowerSource>) -> Flags {
+        Flags {
+            playing: AtomicBool::new(false),
+            offline: AtomicBool::new(false),
+            power,
+        }
+    }
 }
 
 impl Conditions for Flags {
@@ -79,6 +102,69 @@ impl Conditions for Flags {
     fn network_up(&self) -> bool {
         !self.offline.load(Ordering::SeqCst)
     }
+    fn metered(&self) -> bool {
+        self.power.metered()
+    }
+    fn on_battery(&self) -> bool {
+        self.power.on_battery()
+    }
+}
+
+pub struct IndexedLogos {
+    index: Mutex<LogoIndex>,
+}
+
+impl IndexedLogos {
+    pub fn new(index: LogoIndex) -> IndexedLogos {
+        IndexedLogos {
+            index: Mutex::new(index),
+        }
+    }
+}
+
+impl LogoSet for IndexedLogos {
+    fn url(&self, channel_key: &str) -> Option<String> {
+        let idx = self.index.lock().unwrap_or_else(|e| e.into_inner());
+        idx.find(channel_key).map(tv_providers::logos::logo_url)
+    }
+}
+
+pub struct LazyLogos {
+    library: tv_store::LibraryStore,
+    clock: tv_core::metadata::enricher::Clock,
+    index: Mutex<Option<LogoIndex>>,
+}
+
+impl LazyLogos {
+    pub fn new(library: tv_store::LibraryStore, clock: tv_core::metadata::enricher::Clock) -> LazyLogos {
+        LazyLogos {
+            library,
+            clock,
+            index: Mutex::new(None),
+        }
+    }
+}
+
+impl LogoSet for LazyLogos {
+    fn url(&self, channel_key: &str) -> Option<String> {
+        let mut g = self.index.lock().unwrap_or_else(|e| e.into_inner());
+        let idx = g.get_or_insert_with(|| {
+            tv_providers::logos::load_index(
+                &self.library,
+                (self.clock)(),
+                &tv_providers::logos::fetch_text,
+            )
+        });
+        idx.find(channel_key).map(tv_providers::logos::logo_url)
+    }
+}
+
+pub type Fetcher = Arc<dyn Fn(&str) -> MetadataResult<Vec<u8>> + Send + Sync>;
+
+pub fn http_fetcher() -> Fetcher {
+    Arc::new(|url: &str| {
+        tv_providers::logos::fetch_bytes(url).map_err(|_| MetadataError::Offline)
+    })
 }
 
 struct Shared {
@@ -87,9 +173,46 @@ struct Shared {
     wake: (Mutex<bool>, Condvar),
 }
 
-pub struct Offer {
-    pub items: Vec<MediaItem>,
-    pub priority: i64,
+pub enum Offer {
+    Items {
+        items: Vec<MediaItem>,
+        priority: i64,
+    },
+    Programmes {
+        source: String,
+        queries: Vec<ProgrammeQuery>,
+        priority: i64,
+    },
+    Logos {
+        source: String,
+        names: Vec<String>,
+    },
+}
+
+pub struct Options {
+    pub power: Arc<dyn PowerSource>,
+    pub logos: Option<Arc<dyn LogoSet>>,
+    pub fetcher: Option<Fetcher>,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options {
+            power: Arc::new(NoPowerInfo),
+            logos: None,
+            fetcher: None,
+        }
+    }
+}
+
+impl Options {
+    pub fn system() -> Options {
+        Options {
+            power: Arc::new(Cached::new(crate::power_gate::SystemPower::new())),
+            logos: None,
+            fetcher: Some(http_fetcher()),
+        }
+    }
 }
 
 pub struct MetadataRunner {
@@ -103,7 +226,20 @@ pub struct MetadataRunner {
 
 impl MetadataRunner {
     pub fn start(enricher: Enricher, images: Arc<dyn ImageSink>) -> MetadataRunner {
-        let flags = Arc::new(Flags::default());
+        let mut options = Options::system();
+        options.logos = Some(Arc::new(LazyLogos::new(
+            enricher.library().clone(),
+            enricher.clock(),
+        )));
+        MetadataRunner::start_with(enricher, images, options)
+    }
+
+    pub fn start_with(
+        enricher: Enricher,
+        images: Arc<dyn ImageSink>,
+        options: Options,
+    ) -> MetadataRunner {
+        let flags = Arc::new(Flags::new(options.power));
         let shared = Arc::new(Shared {
             status: Mutex::new(WorkerView::default()),
             stop: AtomicBool::new(false),
@@ -112,6 +248,12 @@ impl MetadataRunner {
         let (offers, rx) = channel::<Offer>();
         let changes = enricher.library().subscribe_changes();
         let mut worker = Worker::new(&enricher, flags.clone(), images);
+        if let Some(l) = options.logos {
+            worker = worker.with_logos(l);
+        }
+        if let Some(f) = options.fetcher {
+            worker = worker.with_fetcher(f);
+        }
         let _ = enricher.library().work_release_leases(0);
         let t_shared = shared.clone();
         let t_enricher = enricher.clone();
@@ -124,21 +266,15 @@ impl MetadataRunner {
                         return;
                     }
                     while let Ok(o) = rx.try_recv() {
-                        let mut by_source: std::collections::BTreeMap<String, Vec<MediaItem>> =
-                            std::collections::BTreeMap::new();
-                        for item in o.items {
-                            by_source.entry(item.id.provider.clone()).or_default().push(item);
-                        }
-                        for (source, items) in by_source {
-                            t_enricher.queue_items(&source, &items, o.priority);
-                        }
+                        apply_offer(&t_enricher, o);
                     }
                     let tick = worker.tick();
                     if tick == Tick::Worked {
                         last_worked = std::time::Instant::now();
                     }
                     let mut view = WorkerView {
-                        active: tick == Tick::Worked || last_worked.elapsed() < Duration::from_millis(600),
+                        active: tick == Tick::Worked
+                            || last_worked.elapsed() < Duration::from_millis(600),
                         gate: Some(worker.gate()),
                         status: Some(worker.status()),
                     };
@@ -201,6 +337,10 @@ impl MetadataRunner {
         }
     }
 
+    pub fn offer_details(&self, item: MediaItem) {
+        self.offer(vec![item], PRIORITY_DETAILS);
+    }
+
     pub fn offer_visible(&self, items: Vec<MediaItem>) {
         self.offer(items, PRIORITY_VISIBLE);
     }
@@ -213,11 +353,34 @@ impl MetadataRunner {
         self.offer(items, PRIORITY_SWEEP);
     }
 
+    pub fn offer_programmes(&self, source: &str, queries: Vec<ProgrammeQuery>, priority: i64) {
+        if queries.is_empty() {
+            return;
+        }
+        let _ = self.offers.send(Offer::Programmes {
+            source: source.to_string(),
+            queries,
+            priority,
+        });
+        self.nudge();
+    }
+
+    pub fn offer_logos(&self, source: &str, names: Vec<String>) {
+        if names.is_empty() {
+            return;
+        }
+        let _ = self.offers.send(Offer::Logos {
+            source: source.to_string(),
+            names,
+        });
+        self.nudge();
+    }
+
     fn offer(&self, items: Vec<MediaItem>, priority: i64) {
         if items.is_empty() {
             return;
         }
-        let _ = self.offers.send(Offer { items, priority });
+        let _ = self.offers.send(Offer::Items { items, priority });
         self.nudge();
     }
 
@@ -230,6 +393,36 @@ impl MetadataRunner {
             }
         }
         out
+    }
+}
+
+fn apply_offer(e: &Enricher, o: Offer) {
+    match o {
+        Offer::Items { items, priority } => {
+            let mut by_source: std::collections::BTreeMap<String, Vec<MediaItem>> =
+                std::collections::BTreeMap::new();
+            for item in items {
+                by_source
+                    .entry(item.id.provider.clone())
+                    .or_default()
+                    .push(item);
+            }
+            for (source, items) in by_source {
+                e.queue_items(&source, &items, priority);
+            }
+        }
+        Offer::Programmes {
+            source,
+            queries,
+            priority,
+        } => {
+            for q in &queries {
+                e.queue_programme(&source, q, priority);
+            }
+        }
+        Offer::Logos { source, names } => {
+            e.queue_logos(&source, &names);
+        }
     }
 }
 

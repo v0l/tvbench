@@ -184,6 +184,10 @@ pub fn parse_lineup(text: &str, device: &str) -> Vec<Service> {
             tune: None,
             pids: Vec::new(),
             url: Some(url.to_string()),
+            provider: String::new(),
+            bouquets: Vec::new(),
+            lcn: None,
+            hd: false,
         });
     }
     out

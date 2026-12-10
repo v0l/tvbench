@@ -271,6 +271,10 @@ fn the_resume_hint_names_how_far_the_last_scan_got() {
             tune: None,
             pids: vec![],
             url: None,
+            provider: String::new(),
+            bouquets: Vec::new(),
+            lcn: None,
+            hd: false,
         }],
         progress: book::Progress {
             plan: "plan".into(),
@@ -319,6 +323,10 @@ fn a_channel_with_every_frontend_busy_says_what_to_do() {
             )),
             pids: vec![0],
             url: Some("http://10.0.0.2:8875/?src=1".into()),
+            provider: String::new(),
+            bouquets: Vec::new(),
+            lcn: None,
+            hd: false,
         }],
         ..ChannelBook::default()
     }
@@ -357,6 +365,10 @@ fn the_busy_channel_error_reaches_the_player_as_a_clear_message() {
             )),
             pids: vec![0],
             url: Some("http://10.0.0.2:8875/?src=1".into()),
+            provider: String::new(),
+            bouquets: Vec::new(),
+            lcn: None,
+            hd: false,
         }],
         ..ChannelBook::default()
     }

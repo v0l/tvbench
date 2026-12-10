@@ -90,6 +90,10 @@ fn service(key: &str, number: u32, sid: u16, freq: u32, pol: Polarisation) -> Se
         tune: Some(Tune::satellite(freq, pol, 23_000, true)),
         pids: vec![],
         url: Some("http://127.0.0.1:1/x".into()),
+        provider: String::new(),
+        bouquets: Vec::new(),
+        lcn: None,
+        hd: false,
     }
 }
 

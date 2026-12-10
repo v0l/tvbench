@@ -22,11 +22,32 @@ pub struct GuideView {
     pub last_complete: Option<i64>,
     pub generation: u64,
     pub note: String,
+    pub next_services: Vec<String>,
 }
 
 impl GuideView {
     pub fn waiting(&self) -> bool {
         self.enabled && self.supported && self.last_complete.is_none()
+    }
+
+    pub fn empty_channel_text(&self, channel_key: &str) -> (String, String) {
+        if self.waiting() {
+            let total = self.total.max(1);
+            let at = if self.total == 0 { 0 } else { (self.done + 1).min(total) };
+            let progress = if self.total == 0 {
+                "Loading the guide from the air".to_string()
+            } else if self.next_services.iter().any(|s| s == channel_key) {
+                format!("Reading this channel's transponder next, {at} of {total}")
+            } else {
+                format!("Loading: {at} of {total} transponders")
+            };
+            ("No guide yet".to_string(), progress)
+        } else {
+            (
+                "No guide data for this channel".to_string(),
+                "Refresh the guide to read it from the air".to_string(),
+            )
+        }
     }
 
     pub fn line(&self, hm: impl Fn(i64) -> String) -> String {
@@ -160,6 +181,7 @@ impl GuideWorker {
                 self.view.active = false;
                 self.view.done = p.done;
                 self.view.total = p.total;
+                self.view.next_services = p.next_services.clone();
                 if p.events_read > 0 {
                     self.view.generation += 1;
                 }
@@ -201,5 +223,30 @@ impl GuideWorker {
 
     pub fn running(&self) -> bool {
         self.job.is_some()
+    }
+
+    pub fn reading_now_next(&self) -> bool {
+        self.now_next.is_some()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_empty_text_says_when_this_channels_transponder_is_next() {
+        let v = GuideView {
+            enabled: true,
+            supported: true,
+            done: 3,
+            total: 210,
+            next_services: vec!["a".into()],
+            ..GuideView::default()
+        };
+        assert_eq!(v.empty_channel_text("b").1, "Loading: 4 of 210 transponders");
+        assert!(v.empty_channel_text("a").1.starts_with("Reading this channel's transponder next"));
+        let off = GuideView { enabled: false, ..v };
+        assert_eq!(off.empty_channel_text("a").0, "No guide data for this channel");
     }
 }

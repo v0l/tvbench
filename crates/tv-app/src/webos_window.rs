@@ -304,6 +304,12 @@ fn run_window(log: &mut Log) -> Result<()> {
     let mut stage = Stage::with_gpu(gpu.clone())?;
     let mut app = App::from_config();
     app.use_remote_key_names(tv_app::webos_input::hint_names());
+    let player = tv_app::presented_player::webos_player(
+        hwmedia::webos::backend(),
+        None,
+        config.size,
+    );
+    app.use_presented(player, &gpu, &mut stage);
     app.set_refresh_hz(60.0);
     tv_app::remote_boot::attach_from_env(&mut app);
 

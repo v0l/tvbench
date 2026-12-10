@@ -256,6 +256,13 @@ pub struct Sdt {
     pub services: Vec<SdtService>,
 }
 
+pub fn is_hd(service_type: u8) -> bool {
+    matches!(
+        service_type,
+        0x11 | 0x19 | 0x1A | 0x1B | 0x1C | 0x1F | 0x20 | 0x21 | 0x22
+    )
+}
+
 pub fn parse_sdt(section: &[u8]) -> Option<Sdt> {
     let s = checked(section)?;
     let actual = match s[0] {
@@ -461,6 +468,93 @@ pub fn parse_nit(section: &[u8]) -> Option<Nit> {
     })
 }
 
+pub const TABLE_BAT: u8 = 0x4A;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BatTransport {
+    pub ts_id: u16,
+    pub original_network_id: u16,
+    pub services: Vec<(u16, u8)>,
+    pub lcn: Vec<(u16, u16)>,
+    pub numbers: Vec<(u16, u16, u16)>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Bat {
+    pub bouquet_id: u16,
+    pub name: String,
+    pub transports: Vec<BatTransport>,
+}
+
+pub fn parse_bat(section: &[u8]) -> Option<Bat> {
+    let s = checked(section)?;
+    if s[0] != TABLE_BAT {
+        return None;
+    }
+    let end = s.len() - 4;
+    let top_len = (u16_at(s, 8)? & 0x0FFF) as usize;
+    let top = s.get(10..10 + top_len)?;
+    let mut name = String::new();
+    for (tag, body) in descriptors(top) {
+        if tag == 0x47 {
+            name = decode_text(body);
+        }
+    }
+    let mut i = 10 + top_len;
+    let loop_len = (u16_at(s, i)? & 0x0FFF) as usize;
+    i += 2;
+    let stop = (i + loop_len).min(end);
+    let mut transports = Vec::new();
+    while i + 6 <= stop {
+        let len = (u16_at(s, i + 4)? & 0x0FFF) as usize;
+        let d = s.get(i + 6..(i + 6 + len).min(stop))?;
+        let mut t = BatTransport {
+            ts_id: u16_at(s, i)?,
+            original_network_id: u16_at(s, i + 2)?,
+            ..BatTransport::default()
+        };
+        for (tag, body) in descriptors(d) {
+            match tag {
+                0x41 => {
+                    for e in body.as_chunks::<3>().0 {
+                        t.services.push((u16::from_be_bytes([e[0], e[1]]), e[2]));
+                    }
+                }
+                0x83 => {
+                    for e in body.as_chunks::<4>().0 {
+                        if e[2] & 0x80 != 0 {
+                            let n = u16::from_be_bytes([e[2], e[3]]) & 0x03FF;
+                            t.lcn.push((u16::from_be_bytes([e[0], e[1]]), n));
+                        }
+                    }
+                }
+                0xB1 if body.len() >= 2 => {
+                    let region = u16::from_be_bytes([body[0], body[1]]);
+                    for e in body[2..].as_chunks::<9>().0 {
+                        let sid = u16::from_be_bytes([e[0], e[1]]);
+                        if !t.services.iter().any(|(s, _)| *s == sid) {
+                            t.services.push((sid, e[2]));
+                        }
+                        let number = u16::from_be_bytes([e[5], e[6]]);
+                        if number != 0 && number != 0xFFFF {
+                            t.numbers
+                                .push((u16::from_be_bytes([e[0], e[1]]), region, number));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        transports.push(t);
+        i += 6 + len;
+    }
+    Some(Bat {
+        bouquet_id: u16_at(s, 3)?,
+        name,
+        transports,
+    })
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShortEvent {
     pub language: String,
@@ -478,6 +572,8 @@ pub struct EitEvent {
     pub extended: Vec<(String, String)>,
     pub content: Option<u8>,
     pub min_age: Option<u8>,
+    pub crid_series: Option<String>,
+    pub crid_episode: Option<String>,
 }
 
 impl EitEvent {
@@ -583,6 +679,39 @@ fn min_age(d: &[u8]) -> Option<u8> {
         .map(|r| r + 3)
 }
 
+fn crids(d: &[u8]) -> (Option<String>, Option<String>) {
+    let (mut series, mut episode) = (None, None);
+    for (tag, body) in descriptors(d) {
+        if tag != 0x76 {
+            continue;
+        }
+        let mut b = body;
+        while let Some(&head) = b.first() {
+            let (kind, location) = (head >> 2, head & 3);
+            let (value, used) = match location {
+                0 => {
+                    let Some(&n) = b.get(1) else { break };
+                    let Some(raw) = b.get(2..2 + n as usize) else {
+                        break;
+                    };
+                    (Some(decode_text(raw)), 2 + n as usize)
+                }
+                1 => (None, 3),
+                _ => (None, 1),
+            };
+            if let Some(v) = value.filter(|v| !v.is_empty()) {
+                match kind {
+                    0x01 | 0x31 => episode = episode.or(Some(v)),
+                    0x02 | 0x32 => series = series.or(Some(v)),
+                    _ => {}
+                }
+            }
+            b = b.get(used..).unwrap_or(&[]);
+        }
+    }
+    (series, episode)
+}
+
 pub fn genre_label(nibble: u8) -> &'static str {
     match nibble {
         1 => "Movie",
@@ -624,6 +753,7 @@ pub fn parse_eit(section: &[u8]) -> Option<Eit> {
             .filter(|(tag, _)| *tag == 0x4D)
             .filter_map(|(_, body)| short_event(body))
             .collect();
+        let (crid_series, crid_episode) = crids(d);
         events.push(EitEvent {
             event_id,
             start,
@@ -633,6 +763,8 @@ pub fn parse_eit(section: &[u8]) -> Option<Eit> {
             extended: extended_events(d),
             content: content_nibble(d),
             min_age: min_age(d),
+            crid_series,
+            crid_episode,
         });
     }
     Some(Eit {
@@ -967,6 +1099,67 @@ pub mod build {
         vec![0x54, 2, nibble << 4, 0]
     }
 
+    pub fn crid_descriptor(entries: &[(u8, &str)]) -> Vec<u8> {
+        let mut body = Vec::new();
+        for (kind, crid) in entries {
+            body.push(kind << 2);
+            body.push(crid.len() as u8);
+            body.extend_from_slice(crid.as_bytes());
+        }
+        let mut d = vec![0x76, body.len() as u8];
+        d.extend(body);
+        d
+    }
+
+    pub fn rating_descriptor(country: &str, rating: u8) -> Vec<u8> {
+        let mut d = vec![0x55, 4];
+        d.extend_from_slice(country.as_bytes());
+        d.push(rating);
+        d
+    }
+
+    pub fn bat(
+        bouquet_id: u16,
+        name: &str,
+        transports: &[(u16, u16, Vec<u8>)],
+    ) -> Vec<u8> {
+        let mut nd = vec![0x47, name.len() as u8];
+        nd.extend_from_slice(name.as_bytes());
+        let mut body = vec![0xF0 | (nd.len() >> 8) as u8, nd.len() as u8];
+        body.extend_from_slice(&nd);
+        let mut ts = Vec::new();
+        for (tsid, onid, d) in transports {
+            ts.extend_from_slice(&[
+                (tsid >> 8) as u8,
+                *tsid as u8,
+                (onid >> 8) as u8,
+                *onid as u8,
+            ]);
+            ts.extend_from_slice(&[0xF0 | (d.len() >> 8) as u8, d.len() as u8]);
+            ts.extend_from_slice(d);
+        }
+        body.extend_from_slice(&[0xF0 | (ts.len() >> 8) as u8, ts.len() as u8]);
+        body.extend_from_slice(&ts);
+        section(TABLE_BAT, bouquet_id, &body)
+    }
+
+    pub fn service_list_descriptor(services: &[(u16, u8)]) -> Vec<u8> {
+        let mut d = vec![0x41, (services.len() * 3) as u8];
+        for (sid, t) in services {
+            d.extend_from_slice(&[(sid >> 8) as u8, *sid as u8, *t]);
+        }
+        d
+    }
+
+    pub fn sky_numbers_descriptor(region: u16, entries: &[(u16, u8, u16)]) -> Vec<u8> {
+        let mut d = vec![0xB1, (2 + entries.len() * 9) as u8, (region >> 8) as u8, region as u8];
+        for (sid, t, number) in entries {
+            d.extend_from_slice(&[(sid >> 8) as u8, *sid as u8, *t, 0x0B, 0xBC]);
+            d.extend_from_slice(&[(number >> 8) as u8, *number as u8, 0x3B, 0xBF]);
+        }
+        d
+    }
+
     pub fn event(event_id: u16, start: i64, duration: i64, descriptors: &[u8]) -> Vec<u8> {
         let mut e = vec![(event_id >> 8) as u8, event_id as u8];
         e.extend_from_slice(&unix_to_mjd_bcd(start));
@@ -1132,6 +1325,60 @@ mod tests {
     }
 
     #[test]
+    fn bat_carries_the_bouquet_name_service_lists_and_numbers() {
+        let mut d = service_list_descriptor(&[(100, 0x19), (101, 0x02)]);
+        d.extend(lcn_descriptor(&[(100, 101)]));
+        d.extend(sky_numbers_descriptor(1, &[(101, 2, 951)]));
+        let s = bat(0x1004, "Sky Bouquet 4", &[(7, 2, d)]);
+        let got = parse_bat(&s).unwrap();
+        assert_eq!(got.bouquet_id, 0x1004);
+        assert_eq!(got.name, "Sky Bouquet 4");
+        let t = &got.transports[0];
+        assert_eq!((t.ts_id, t.original_network_id), (7, 2));
+        assert_eq!(t.services, vec![(100, 0x19), (101, 0x02)]);
+        assert_eq!(t.lcn, vec![(100, 101)]);
+        assert_eq!(t.numbers, vec![(101, 1, 951)]);
+        assert_eq!(parse_nit(&s), None);
+        assert_eq!(parse_bat(&nit(1, "x", &[])), None);
+    }
+
+    #[test]
+    fn sdt_names_the_provider_and_flags_hd_by_service_type() {
+        let s = sdt(
+            7,
+            2,
+            &[
+                (100, false, service_descriptor(0x19, "BSkyB", "BBC One HD")),
+                (101, false, service_descriptor(0x01, "BSkyB", "ITV")),
+            ],
+        );
+        let got = parse_sdt(&s).unwrap();
+        assert_eq!(got.services[0].provider, "BSkyB");
+        assert!(is_hd(got.services[0].service_type));
+        assert!(!is_hd(got.services[1].service_type));
+    }
+
+    #[test]
+    fn eit_carries_series_and_episode_crids_and_the_rating() {
+        let mut d = short_event_descriptor("eng", b"Show", b"Short");
+        d.extend(crid_descriptor(&[
+            (1, "/EP123"),
+            (2, "/SERIES9"),
+        ]));
+        d.extend(rating_descriptor("GBR", 0x0A));
+        d.extend(content_descriptor(1));
+        let s = eit(0x50, 100, 7, 2, &[event(1, T0, 1800, &d)]);
+        let e = &parse_eit(&s).unwrap().events[0];
+        assert_eq!(e.crid_episode.as_deref(), Some("/EP123"));
+        assert_eq!(e.crid_series.as_deref(), Some("/SERIES9"));
+        assert_eq!(e.min_age, Some(13));
+        assert_eq!(e.content, Some(1));
+        let plain = eit(0x50, 100, 7, 2, &[event(1, T0, 1800, &short_event_descriptor("eng", b"A", b""))]);
+        let e = &parse_eit(&plain).unwrap().events[0];
+        assert_eq!((e.crid_series.clone(), e.crid_episode.clone()), (None, None));
+    }
+
+    #[test]
     fn nit_carries_terrestrial_delivery() {
         let s = nit(1, "Saorview", &[(7, 2, terrestrial_descriptor(562_000))]);
         let got = parse_nit(&s).unwrap();
@@ -1273,6 +1520,32 @@ mod tests {
             ),
             tdt(T0),
             tot(T0, 60),
+            bat(
+                0x1004,
+                "Sky Bouquet 4",
+                &[(7, 2, {
+                    let mut d = service_list_descriptor(&[(100, 0x19)]);
+                    d.extend(sky_numbers_descriptor(1, &[(100, 0x19, 101)]));
+                    d
+                })],
+            ),
+            eit(
+                0x50,
+                100,
+                7,
+                2,
+                &[event(
+                    2,
+                    T0,
+                    600,
+                    &{
+                        let mut d = short_event_descriptor("eng", b"Show", b"x");
+                        d.extend(crid_descriptor(&[(1, "/E"), (2, "/S")]));
+                        d.extend(rating_descriptor("GBR", 5));
+                        d
+                    },
+                )],
+            ),
         ]
     }
 
@@ -1281,6 +1554,7 @@ mod tests {
         let _ = parse_pmt(s);
         let _ = parse_sdt(s);
         let _ = parse_nit(s);
+        let _ = parse_bat(s);
         let _ = parse_eit(s);
         let _ = parse_tdt(s);
         let _ = parse_tot(s);

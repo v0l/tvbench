@@ -89,6 +89,8 @@ pub struct App {
     zap_job: Option<crate::jobs::Job<Vec<crate::data::LiveEntry>>>,
     zap_pending: Option<i32>,
     banner_age: f32,
+    playing_guide: crate::playing_guide::PlayingGuide,
+    epoch_clock: Box<dyn Fn() -> i64 + Send>,
     underlay_hide: Option<(usize, usize)>,
     toast: Option<Toast>,
     preplay_toast: Option<(MediaId, crate::jobs::Job<crate::data::Preplay>)>,
@@ -135,6 +137,7 @@ pub struct App {
     pub metadata: Option<crate::metadata_runner::MetadataRunner>,
     metadata_offer_in: f32,
     metadata_offered: usize,
+    metadata_details_offered: Option<MediaId>,
 }
 
 impl App {
@@ -341,6 +344,8 @@ impl App {
             zap_job: None,
             zap_pending: None,
             banner_age: 99.0,
+            playing_guide: Default::default(),
+            epoch_clock: Box::new(crate::view_details::now_secs),
             underlay_hide: None,
             toast: None,
             preplay_toast: None,
@@ -387,6 +392,7 @@ impl App {
             metadata: None,
             metadata_offer_in: 0.0,
             metadata_offered: 0,
+            metadata_details_offered: None,
         }
     }
 
@@ -1128,6 +1134,17 @@ impl App {
         self.metadata = Some(crate::metadata_runner::MetadataRunner::start(enricher, images));
     }
 
+    pub fn start_metadata_with(
+        &mut self,
+        enricher: tv_core::metadata::enricher::Enricher,
+        images: std::sync::Arc<dyn tv_core::metadata::worker::ImageSink>,
+        options: crate::metadata_runner::Options,
+    ) {
+        self.metadata = Some(crate::metadata_runner::MetadataRunner::start_with(
+            enricher, images, options,
+        ));
+    }
+
     fn step_metadata(&mut self, dt: f32) {
         let Some(run) = &self.metadata else { return };
         run.set_playing(self.playing.is_some() || self.playback.is_active());
@@ -1152,6 +1169,24 @@ impl App {
             return;
         }
         self.metadata_offer_in = 2.0;
+        if let Some(d) = self.details.last() {
+            let it = d.item.clone();
+            if self.metadata_details_offered.as_ref() != Some(&it.id) {
+                self.metadata_details_offered = Some(it.id.clone());
+                run.offer_details(it);
+            }
+        } else {
+            self.metadata_details_offered = None;
+        }
+        if let Page::Live(l) = &self.screen {
+            let (logos, programmes) = l.metadata_wants();
+            for (source, names) in logos {
+                run.offer_logos(&source, names);
+            }
+            for (source, queries) in programmes {
+                run.offer_programmes(&source, queries, tv_store::work::PRIORITY_VISIBLE);
+            }
+        }
         match &self.screen {
             Page::Home(h) => run.offer_visible(h.visible_items()),
             Page::Library(l) => {
@@ -1171,7 +1206,7 @@ impl App {
         let watching = self.playing.is_some() || self.playback.is_active();
         let c = crate::guide_worker::Conditions {
             watching,
-            other_tuner_use: false,
+            other_tuner_use: matches!(&self.screen, Page::Live(v) if v.is_refreshing()),
             idle_secs: self.idle.idle_for(),
             hour: chrono::Local::now().hour(),
             prefs: self.env.settings.live,
@@ -1256,6 +1291,56 @@ impl App {
         self.home_load = Some(HomeLoader::start(&self.env.data));
     }
 
+    fn banner_visible(&self) -> bool {
+        self.banner_age < BANNER_SECS
+            && self.playback_is_live()
+            && !self.controls.overlay.visible()
+            && !self.playback.session.as_ref().is_some_and(|s| s.audio_only)
+    }
+
+    pub fn programme_now(&self) -> i64 {
+        (self.epoch_clock)()
+    }
+
+    pub fn set_epoch_clock(&mut self, clock: Box<dyn Fn() -> i64 + Send>) {
+        self.epoch_clock = clock;
+        self.playing_guide.invalidate();
+    }
+
+    pub fn programme_info(&self) -> Option<&crate::live::ProgrammeInfo> {
+        self.playing_guide.current().filter(|_| self.playback_is_live())
+    }
+
+    fn refresh_programme(&mut self) {
+        if !self.playback_is_live() {
+            return;
+        }
+        let now = self.programme_now();
+        let reading = self.guide.reading_now_next();
+        let len = self.zap_list.len();
+        if !self.playing_guide.stale(now, len, reading) {
+            return;
+        }
+        let Some(s) = self.playback.session.as_ref() else {
+            return;
+        };
+        let entry = self
+            .zap_list
+            .iter()
+            .enumerate()
+            .find(|(_, e)| e.item.id == s.id);
+        let number = entry
+            .map(|(i, e)| crate::live::number_of(e, i))
+            .unwrap_or_default();
+        let line = crate::playing_guide::Lineup {
+            number,
+            name: entry.map(|(_, e)| e.item.title.as_str()).unwrap_or(&s.title),
+            guide: entry.map(|(_, e)| e.guide.as_slice()).unwrap_or(&[]),
+            offset: entry.and_then(|(_, e)| e.offset_minutes),
+        };
+        self.playing_guide.refresh(now, len, reading, line);
+    }
+
     fn start_playback(&mut self, id: MediaId) {
         self.playback
             .player
@@ -1269,6 +1354,8 @@ impl App {
         self.guide.yield_tuner();
         self.playback.play(&self.env.data, &id);
         self.guide.note_tune(&self.env.data, &id);
+        self.playing_guide
+            .tune(&self.env.data, &id, self.guide.view.generation);
         self.playing = Some(id);
     }
 
@@ -1371,6 +1458,7 @@ impl App {
         }
         if let Some(msg) = self.playback.take_failure() {
             self.playing = None;
+            self.playing_guide.clear();
             self.toast = Some(Toast {
                 text: crate::play_failure::cannot_play(&msg),
                 age: 0.0,
@@ -1382,9 +1470,20 @@ impl App {
         if matches!(key, Key::Up | Key::Down) && self.playback_is_live() {
             self.banner_age = 0.0;
         }
+        if key == Key::Select
+            && self.banner_visible()
+            && self.controls.overlay.focus == crate::overlay::Focus::Hidden
+            && self.programme_info().is_some()
+        {
+            self.controls.overlay.idle = 0.0;
+            self.controls.overlay.focus =
+                crate::overlay::Focus::Menu(crate::overlay::Menu::Programme, 0);
+            return;
+        }
         if self.controls.key(key, &mut self.playback, &self.env.data) {
             self.playback.stop(&self.env.data);
             self.playing = None;
+            self.playing_guide.clear();
             self.controls.reset();
             self.refresh_home();
         }
@@ -1616,6 +1715,16 @@ impl App {
 
     pub fn toggle_info(&mut self) {
         if self.playback.is_active() {
+            if self.playback_is_live() {
+                self.controls.toggle_programme(&self.playback);
+            } else {
+                self.controls.toggle_info(&self.playback);
+            }
+        }
+    }
+
+    pub fn toggle_stats(&mut self) {
+        if self.playback.is_active() {
             self.controls.toggle_info(&self.playback);
         }
     }
@@ -1703,6 +1812,7 @@ impl App {
         self.refresh_stats();
         if self.playback.tick(&self.env.data) {
             self.playing = None;
+            self.playing_guide.clear();
             self.controls.reset();
             self.refresh_home();
         }
@@ -1863,6 +1973,7 @@ impl App {
             Page::Settings(s) => s.step(dt, &self.env),
             Page::Library(s) => s.step(dt, &self.env),
             Page::Live(s) => {
+                s.set_playing(self.playing.clone());
                 s.set_watching(self.playing.is_some() || self.playback.is_active());
                 s.step(dt, &self.env);
                 if let Some(list) = s.take_view_change() {
@@ -1874,6 +1985,9 @@ impl App {
         self.apply_pending();
         self.step_guide(dt);
         self.step_metadata(dt);
+        self.playing_guide
+            .step(&self.env.data, self.guide.view.generation);
+        self.refresh_programme();
         for d in &mut self.details {
             d.step(dt, &self.env);
         }
@@ -1986,7 +2100,8 @@ impl App {
                     title: &s.title,
                     entry: index.map(|i| &self.zap_list[i]),
                     index: index.unwrap_or(0),
-                    now: crate::view_details::now_secs(),
+                    now: self.programme_now(),
+                    info: self.playing_guide.current(),
                     status,
                     reading: self.playback.player.audio_reading(),
                     signal: self.playback.signal,
@@ -2009,6 +2124,7 @@ impl App {
         let aspect = crate::controls::aspect_name(c.aspect);
         let synopsis = s.synopsis.clone();
         let view = crate::overlay_view::View {
+            programme: self.playing_guide.current().filter(|_| s.live),
             session: s,
             overlay: &c.overlay,
             chips: &chips,
@@ -2171,18 +2287,13 @@ impl App {
             .as_ref()
             .map(|s| self.paint_player(st, &mut p, s, &lay));
         self.player_hits = hits.unwrap_or_default();
-        if self.banner_age < BANNER_SECS
-            && self.playback_is_live()
-            && !self.playback.session.as_ref().is_some_and(|s| s.audio_only)
-            && let Some(id) = &self.playing
-            && let Some((i, e)) = self
-                .zap_list
-                .iter()
-                .enumerate()
-                .find(|(_, e)| e.item.id == *id)
+        if self.banner_visible()
+            && let Some(info) = self.playing_guide.current()
         {
             let a = (1.0 - (self.banner_age - (BANNER_SECS - 0.4)).max(0.0) / 0.4).clamp(0.0, 1.0);
-            crate::live_paint::paint_banner(st, &mut p, &lay, e, i, crate::view_details::now_secs(), a);
+            let h = crate::programme_card::card_height(lay.stacked());
+            let r = Rect::new(lay.col_x(), lay.h - 56.0 - h, lay.col_w(), h);
+            crate::programme_card::paint_card(&mut p, r, info, lay.stacked(), a);
         }
         self.register_seek_bar();
         if let Some(t) = &self.toast {

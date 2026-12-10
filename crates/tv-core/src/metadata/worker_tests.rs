@@ -8,6 +8,7 @@ use tv_store::{ConfigStore, LibraryStore};
 use super::enricher::*;
 use super::service::*;
 use super::worker::*;
+use super::programme::ProgrammeQuery;
 use crate::media::{ImageKind, MediaId, MediaItem, MediaKind};
 
 struct Fake {
@@ -96,6 +97,8 @@ impl MetadataService for Fake {
 struct Switches {
     playing: AtomicBool,
     network: AtomicBool,
+    metered: AtomicBool,
+    battery: AtomicBool,
 }
 
 impl Conditions for Switches {
@@ -104,6 +107,12 @@ impl Conditions for Switches {
     }
     fn network_up(&self) -> bool {
         self.network.load(Ordering::SeqCst)
+    }
+    fn metered(&self) -> bool {
+        self.metered.load(Ordering::SeqCst)
+    }
+    fn on_battery(&self) -> bool {
+        self.battery.load(Ordering::SeqCst)
     }
 }
 
@@ -149,6 +158,8 @@ fn build(dir: tempfile::TempDir, rows: &[(&str, &str, Option<u16>)]) -> Rig {
     let switches = Arc::new(Switches {
         playing: AtomicBool::new(false),
         network: AtomicBool::new(true),
+        metered: AtomicBool::new(false),
+        battery: AtomicBool::new(false),
     });
     let images = Arc::new(Images::default());
     let worker = Worker::new(&enricher, switches.clone(), images.clone());
@@ -334,6 +345,20 @@ fn playing_video_holds_the_worker_unless_the_setting_allows_it() {
 }
 
 #[test]
+fn the_worker_waits_on_a_metered_connection_or_on_battery_and_resumes_after() {
+    let mut r = rig(&[("1", "Evening Orchestra", Some(2023))]);
+    queue(&r, "Evening Orchestra (2023)");
+    r.switches.metered.store(true, Ordering::SeqCst);
+    assert_eq!(r.worker.tick(), Tick::Gated(Gate::Metered));
+    r.switches.metered.store(false, Ordering::SeqCst);
+    r.switches.battery.store(true, Ordering::SeqCst);
+    assert_eq!(r.worker.tick(), Tick::Gated(Gate::Battery));
+    assert!(r.fake.calls().is_empty());
+    r.switches.battery.store(false, Ordering::SeqCst);
+    assert_eq!(r.worker.tick(), Tick::Worked);
+}
+
+#[test]
 fn pause_stops_requests_and_resume_continues() {
     let mut r = rig(&[("1", "Evening Orchestra", Some(2023))]);
     queue(&r, "Evening Orchestra (2023)");
@@ -348,10 +373,10 @@ fn pause_stops_requests_and_resume_continues() {
 fn rows_come_out_visible_first_then_browsed_then_sweep_then_oldest() {
     let r = rig(&[]);
     let lib = r.enricher.library();
-    lib.work_push("folder", "folder:s1", "item", PRIORITY_SWEEP, "", 1).unwrap();
-    lib.work_push("folder", "folder:b1", "item", tv_store::work::PRIORITY_BROWSED, "", 2).unwrap();
-    lib.work_push("folder", "folder:s2", "item", PRIORITY_SWEEP, "", 3).unwrap();
-    lib.work_push("folder", "folder:v1", "item", PRIORITY_VISIBLE, "", 4).unwrap();
+    lib.work_push("folder", "folder:s1", "item", PRIORITY_SWEEP, "{}", 1).unwrap();
+    lib.work_push("folder", "folder:b1", "item", tv_store::work::PRIORITY_BROWSED, "{}", 2).unwrap();
+    lib.work_push("folder", "folder:s2", "item", PRIORITY_SWEEP, "{}", 3).unwrap();
+    lib.work_push("folder", "folder:v1", "item", PRIORITY_VISIBLE, "{}", 4).unwrap();
     lib.work_boost("folder", &["folder:s2".to_string()], PRIORITY_VISIBLE).unwrap();
     let src = vec!["folder".to_string()];
     let order: Vec<String> = (0..4)
@@ -367,7 +392,7 @@ fn queue_state_machine_every_transition() {
     let src = vec!["folder".to_string()];
     let step = |key: &str| lib.work_get("folder", key).unwrap();
 
-    lib.work_push("folder", "k", "item", 50, "", 100).unwrap();
+    lib.work_push("folder", "k", "item", 50, "{}", 100).unwrap();
     assert_eq!(step("k").state, WorkState::Pending);
 
     let row = lib.work_lease(&src, 100, 60).unwrap().unwrap();
@@ -393,12 +418,12 @@ fn queue_state_machine_every_transition() {
     lib.work_skip(row.id, LOW_CONFIDENCE, "[]", 701).unwrap();
     assert_eq!(step("k").state, WorkState::Skipped);
 
-    lib.work_push("folder", "d", "item", 50, "", 800).unwrap();
+    lib.work_push("folder", "d", "item", 50, "{}", 800).unwrap();
     let row = lib.work_lease(&src, 800, 60).unwrap().unwrap();
     assert_eq!(row.key, "d");
     lib.work_done(row.id, "tmdb:1", 801).unwrap();
     assert_eq!(step("d").state, WorkState::Done);
-    assert!(!lib.work_push("folder", "d", "item", 50, "", 900).unwrap());
+    assert!(!lib.work_push("folder", "d", "item", 50, "{}", 900).unwrap());
     assert_eq!(step("d").state, WorkState::Done);
 }
 
@@ -407,7 +432,7 @@ fn a_lease_expires_so_a_crashed_row_is_picked_up_again() {
     let r = rig(&[]);
     let lib = r.enricher.library();
     let src = vec!["folder".to_string()];
-    lib.work_push("folder", "k", "item", 50, "", 100).unwrap();
+    lib.work_push("folder", "k", "item", 50, "{}", 100).unwrap();
     lib.work_lease(&src, 100, LEASE_SECS).unwrap().unwrap();
     assert!(lib.work_lease(&src, 100 + LEASE_SECS - 1, LEASE_SECS).unwrap().is_none());
     let again = lib.work_lease(&src, 100 + LEASE_SECS, LEASE_SECS).unwrap().unwrap();
@@ -450,13 +475,26 @@ fn a_restart_resumes_pending_rows() {
 #[test]
 fn a_programme_is_matched_once_per_title_so_a_zap_does_not_call_again() {
     let mut r = rig(&[("1", "Evening Orchestra", Some(2023))]);
-    assert!(r.enricher.queue_programme("folder", "Evening Orchestra", Some(2023), false));
-    assert!(!r.enricher.queue_programme("folder", "Evening Orchestra", Some(2023), false));
+    let q = ProgrammeQuery {
+        title: "Evening Orchestra (2023)".into(),
+        genre: "Movie".into(),
+        ..ProgrammeQuery::default()
+    };
+    assert!(r.enricher.queue_programme("folder", &q, 50));
+    assert!(!r.enricher.queue_programme("folder", &q, 50));
     r.worker.tick();
     let sent = r.fake.calls().len();
-    assert!(!r.enricher.queue_programme("folder", "Evening Orchestra", Some(2023), false));
+    assert!(sent >= 2);
+    assert!(!r.enricher.queue_programme("folder", &q, 50));
     assert!(matches!(r.worker.tick(), Tick::Idle { .. }));
     assert_eq!(r.fake.calls().len(), sent);
+}
+
+#[test]
+fn a_programme_with_no_series_or_movie_hint_is_not_queued() {
+    let r = rig(&[]);
+    let q = ProgrammeQuery { title: "Evening News".into(), ..ProgrammeQuery::default() };
+    assert!(!r.enricher.queue_programme("folder", &q, 50));
 }
 
 #[test]

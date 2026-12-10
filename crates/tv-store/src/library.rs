@@ -21,6 +21,10 @@ pub struct ServiceRow {
     pub tune: Option<String>,
     pub pids: String,
     pub url: Option<String>,
+    pub provider_name: String,
+    pub bouquets: String,
+    pub lcn: Option<u32>,
+    pub hd: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -47,6 +51,9 @@ pub struct EventRow {
     pub text: String,
     pub genre: String,
     pub rating: String,
+    pub crid_series: String,
+    pub crid_episode: String,
+    pub image_url: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -160,7 +167,8 @@ impl LibraryStore {
         self.db
             .read(|c| {
                 let mut s = c.prepare(
-                    "SELECT key, name, number, kind, scrambled, service_id, tune, pids, url
+                    "SELECT key, name, number, kind, scrambled, service_id, tune, pids, url,
+                     provider_name, bouquets, lcn, hd
                      FROM services WHERE provider = ?1 ORDER BY position",
                 )?;
                 let services = s
@@ -175,6 +183,10 @@ impl LibraryStore {
                             tune: r.get(6)?,
                             pids: r.get(7)?,
                             url: r.get(8)?,
+                            provider_name: r.get(9)?,
+                            bouquets: r.get(10)?,
+                            lcn: r.get(11)?,
+                            hd: r.get::<_, i64>(12)? != 0,
                         })
                     })?
                     .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -216,8 +228,9 @@ impl LibraryStore {
             for (i, s) in book.services.iter().enumerate() {
                 t.execute(
                     "INSERT OR REPLACE INTO services
-                     (provider, key, position, name, number, kind, scrambled, service_id, tune, pids, url)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                     (provider, key, position, name, number, kind, scrambled, service_id, tune, pids, url,
+                      provider_name, bouquets, lcn, hd)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
                     params![
                         provider,
                         s.key,
@@ -229,7 +242,11 @@ impl LibraryStore {
                         s.service_id,
                         s.tune,
                         s.pids,
-                        s.url
+                        s.url,
+                        s.provider_name,
+                        s.bouquets,
+                        s.lcn,
+                        s.hd as i64
                     ],
                 )?;
             }
@@ -266,7 +283,8 @@ impl LibraryStore {
                     .optional()?
                     .unwrap_or(0);
                 let mut s = c.prepare(
-                    "SELECT service_id, start, stop, title, text, genre, rating FROM events
+                    "SELECT service_id, start, stop, title, text, genre, rating,
+                     crid_series, crid_episode, image_url FROM events
                      WHERE provider = ?1 ORDER BY service_id, start",
                 )?;
                 let rows = s
@@ -279,6 +297,9 @@ impl LibraryStore {
                             text: r.get(4)?,
                             genre: r.get(5)?,
                             rating: r.get(6)?,
+                            crid_series: r.get(7)?,
+                            crid_episode: r.get(8)?,
+                            image_url: r.get(9)?,
                         })
                     })?
                     .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -293,9 +314,22 @@ impl LibraryStore {
             for e in events {
                 t.execute(
                     "INSERT OR REPLACE INTO events
-                     (provider, service_id, start, stop, title, text, genre, rating)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                    params![provider, e.service_id, e.start, e.stop, e.title, e.text, e.genre, e.rating],
+                     (provider, service_id, start, stop, title, text, genre, rating,
+                      crid_series, crid_episode, image_url)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                    params![
+                        provider,
+                        e.service_id,
+                        e.start,
+                        e.stop,
+                        e.title,
+                        e.text,
+                        e.genre,
+                        e.rating,
+                        e.crid_series,
+                        e.crid_episode,
+                        e.image_url
+                    ],
                 )?;
             }
             t.execute(
