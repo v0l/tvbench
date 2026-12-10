@@ -20,6 +20,28 @@ thread_local! {
     static POINTER_MODE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+pub fn hover_lift(rest: f32) -> f32 {
+    (skin().theme.focus.pointer_rest_cap - rest).max(0.0)
+}
+
+pub fn hover_fill(rest: f32) -> f32 {
+    rest + hover_lift(rest)
+}
+
+pub fn pill_alpha(rest: f32, focused: bool) -> f32 {
+    if !focused {
+        rest
+    } else if pointer_mode() {
+        hover_fill(rest)
+    } else {
+        skin().theme.focus.fill
+    }
+}
+
+pub fn keyboard_lit(focused: bool) -> bool {
+    focused && !pointer_mode()
+}
+
 pub fn set_pointer_mode(on: bool) {
     POINTER_MODE.with(|c| c.set(on));
 }

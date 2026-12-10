@@ -1213,10 +1213,7 @@ impl SettingsView {
                 p.glow(rect, 28.0, 30.0, paper(0.25 * f));
             }
             if f > 0.0 {
-                p.fill(rect, 28.0, paper(0.10 + 0.86 * f));
-            }
-            if ring > 0.02 {
-                p.ring(rect.inflate(2.0), 30.0, 4.0, paper(0.95 * ring));
+                p.fill(rect, 28.0, paper(0.10 + 0.86 * f + ui::hover_lift(0.10) * ring));
             }
             crate::glyphs::icon_badge(
                 p,
@@ -1328,11 +1325,8 @@ impl SettingsView {
                 if f > 0.02 {
                     p.glow(rect, 33.0, 36.0, paper(0.3 * f));
                 }
-                p.fill(rect, 33.0, paper(0.10 + 0.86 * f));
-                if ring > 0.02 {
-                    p.ring(rect.inflate(2.0), 35.0, 4.0, paper(0.95 * ring));
-                }
-                p.text(
+                p.fill(rect, 33.0, paper(0.10 + 0.86 * f + ui::hover_lift(0.10) * ring));
+                    p.text(
                     rect.x,
                     rect.y + 16.0,
                     label,
@@ -1360,10 +1354,7 @@ impl SettingsView {
             if f > 0.02 {
                 p.glow(rect, 36.0, 36.0, paper(0.3 * f));
             }
-            p.fill(rect, 36.0, paper(0.10 + 0.86 * f));
-            if ring > 0.02 {
-                p.ring(rect.inflate(2.0), 38.0, 4.0, paper(0.95 * ring));
-            }
+            p.fill(rect, 36.0, paper(0.10 + 0.86 * f + ui::hover_lift(0.10) * ring));
             p.text(
                 rect.x,
                 rect.y + 16.0,
@@ -1406,10 +1397,7 @@ impl SettingsView {
             if f > 0.02 {
                 p.glow(rect, 40.0, 40.0, paper(0.3 * f));
             }
-            p.fill(rect, 40.0, paper(0.10 + 0.86 * f));
-            if ring > 0.02 {
-                p.ring(rect.inflate(2.0), 42.0, 4.0, paper(0.95 * ring));
-            }
+            p.fill(rect, 40.0, paper(0.10 + 0.86 * f + ui::hover_lift(0.10) * ring));
             let value_style = TextStyle::new(26.0, 700, ui::txt(0.92).mix(INK, f))
                 .width(pill_w - 24.0)
                 .align(TextAlign::Center)

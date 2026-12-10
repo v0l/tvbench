@@ -1963,10 +1963,11 @@ impl App {
         ui::set_high_contrast(self.env.settings.high_contrast);
         ui::set_pointer_mode(
             self.key_anchor.is_none()
-                && matches!(
-                    self.input.device(),
-                    tv_core::input::Device::Pointer | tv_core::input::Device::Touch
-                ),
+                && match self.input.device() {
+                    tv_core::input::Device::Pointer => self.input.pointer_present(),
+                    tv_core::input::Device::Touch => true,
+                    _ => false,
+                },
         );
         st.begin_frame(self.last_dt);
         st.audio_output = (self.env.audio.max_channels(), self.env.audio.takes());
