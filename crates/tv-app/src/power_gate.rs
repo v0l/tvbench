@@ -60,16 +60,13 @@ impl PowerSource for SystemPower {
         for e in rd.flatten() {
             let p = e.path();
             match Self::read(&p.join("type")).as_deref() {
-                Some("Battery") => {
+                Some("Battery") if Self::read(&p.join("status")).as_deref() == Some("Discharging") => {
                     has_battery = true;
-                    if Self::read(&p.join("status")).as_deref() == Some("Discharging") {
-                        discharging = true;
-                    }
+                    discharging = true;
                 }
-                Some("Mains") | Some("USB") => {
-                    if Self::read(&p.join("online")).as_deref() == Some("1") {
-                        mains_online = true;
-                    }
+                Some("Battery") => has_battery = true,
+                Some("Mains") | Some("USB") if Self::read(&p.join("online")).as_deref() == Some("1") => {
+                    mains_online = true;
                 }
                 _ => {}
             }

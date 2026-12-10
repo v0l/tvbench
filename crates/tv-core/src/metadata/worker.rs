@@ -196,13 +196,15 @@ impl MetadataService for Metered {
     }
 }
 
+pub type ByteFetch = Arc<dyn Fn(&str) -> MetadataResult<Vec<u8>> + Send + Sync>;
+
 pub struct Worker {
     enricher: Enricher,
     library: LibraryStore,
     conditions: Arc<dyn Conditions>,
     images: Arc<dyn ImageSink>,
     logos: Option<Arc<dyn LogoSet>>,
-    fetcher: Option<Arc<dyn Fn(&str) -> MetadataResult<Vec<u8>> + Send + Sync>>,
+    fetcher: Option<ByteFetch>,
     hold: HashMap<String, i64>,
     network_until: i64,
     budget_until: i64,
@@ -238,10 +240,7 @@ impl Worker {
         }
     }
 
-    pub fn with_fetcher(
-        mut self,
-        f: Arc<dyn Fn(&str) -> MetadataResult<Vec<u8>> + Send + Sync>,
-    ) -> Worker {
+    pub fn with_fetcher(mut self, f: ByteFetch) -> Worker {
         self.fetcher = Some(f);
         self
     }

@@ -37,6 +37,11 @@ pub struct Panel {
     pub event: usize,
 }
 
+pub type MetadataWants = (
+    Vec<(String, Vec<String>)>,
+    Vec<(String, Vec<tv_core::metadata::programme::ProgrammeQuery>)>,
+);
+
 pub struct LiveView {
     pub model: EpgModel,
     pub loading: bool,
@@ -805,12 +810,7 @@ impl LiveView {
         }
     }
 
-    pub fn metadata_wants(
-        &self,
-    ) -> (
-        Vec<(String, Vec<String>)>,
-        Vec<(String, Vec<tv_core::metadata::programme::ProgrammeQuery>)>,
-    ) {
+    pub fn metadata_wants(&self) -> MetadataWants {
         let mut logos: std::collections::BTreeMap<String, Vec<String>> = Default::default();
         for c in self.model.channels().iter().filter(|c| !c.radio) {
             logos
