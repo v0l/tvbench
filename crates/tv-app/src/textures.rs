@@ -388,7 +388,16 @@ impl Textures {
                 .into_iter()
                 .flatten()
             {
-                self.drop_slot(&k, &g);
+                self.remove_slot(&k);
+            }
+        }
+    }
+
+    fn remove_slot(&mut self, key: &SlotKey) {
+        if let Some(slot) = self.slots.remove(key) {
+            self.by_request.remove(&slot.id);
+            if let Some((tex, _, _)) = slot.tex {
+                self.dead.push(tex);
             }
         }
     }
@@ -397,12 +406,7 @@ impl Textures {
         if *key == keep_for.full || *key == keep_for.placeholder || keep_for.stale.as_ref() == Some(key) {
             return;
         }
-        if let Some(slot) = self.slots.remove(key) {
-            self.by_request.remove(&slot.id);
-            if let Some((tex, _, _)) = slot.tex {
-                self.dead.push(tex);
-            }
-        }
+        self.remove_slot(key);
     }
 
     pub fn backdrop_layers(&self, group: u64) -> (Option<Ready>, Option<Ready>) {
