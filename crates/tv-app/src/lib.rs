@@ -51,6 +51,8 @@ pub mod view_live;
 pub mod panel;
 pub mod view_scan;
 pub mod view_tuner;
+pub mod view_metadata;
+pub mod view_fixmatch;
 pub mod launch_app;
 pub mod nav;
 pub mod os_updates;

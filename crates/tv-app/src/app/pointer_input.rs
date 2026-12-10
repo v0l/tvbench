@@ -112,6 +112,9 @@ impl App {
         if let Some(n) = &self.network_view {
             return n.in_text_entry();
         }
+        if let Some(p) = &self.panel {
+            return p.keyboard().is_some();
+        }
         self.details.is_empty()
             && !self.playback.is_active()
             && matches!(self.screen, Page::Search(_))
@@ -126,6 +129,9 @@ impl App {
         }
         if let Some(n) = &self.network_view {
             return n.field();
+        }
+        if let Some(p) = &self.panel {
+            return p.field();
         }
         match &self.screen {
             Page::Search(s) if self.details.is_empty() => Some(&s.query),
@@ -142,6 +148,9 @@ impl App {
         }
         if let Some(n) = &self.network_view {
             return n.hits().field.clone();
+        }
+        if let Some(p) = &self.panel {
+            return p.hits().field.clone();
         }
         match &self.screen {
             Page::Search(s) if self.details.is_empty() => s.hits().field.clone(),
@@ -187,6 +196,7 @@ impl App {
                 .as_ref()
                 .and_then(|s| s.editor.keyboard())
                 .or_else(|| self.network_view.as_ref().and_then(|n| n.keyboard()))
+                .or_else(|| self.panel.as_ref().and_then(|p| p.keyboard()))
         }?;
         Some(kb.focus())
     }
@@ -551,6 +561,10 @@ impl App {
             n.edit(e);
             return;
         }
+        if let Some(p) = &mut self.panel {
+            p.edit(e);
+            return;
+        }
         if self.details.is_empty()
             && let Page::Search(s) = &mut self.screen
         {
@@ -558,7 +572,7 @@ impl App {
         }
     }
 
-    fn submit(&mut self) {
+    pub(super) fn submit(&mut self) {
         if let Some(s) = &mut self.setup {
             s.handle(SetupEvent::Submit);
             return;
@@ -569,6 +583,11 @@ impl App {
         }
         if let Some(n) = &mut self.network_view {
             n.submit();
+            return;
+        }
+        if let Some(p) = &mut self.panel {
+            let out = p.submit();
+            self.panel_outcome(out);
             return;
         }
         if let Page::Search(s) = &mut self.screen
@@ -598,6 +617,10 @@ impl App {
         }
         if let Some(v) = &mut self.network_view {
             v.nav(n);
+            return;
+        }
+        if let Some(p) = &mut self.panel {
+            p.nav(n);
             return;
         }
         let (v, env) = self.active();
@@ -630,6 +653,12 @@ impl App {
         if let Some(v) = &mut self.network_view {
             if let Some(Target::Item(r, c)) = v.hits().at(x, y) {
                 v.focus_at(r, c);
+            }
+            return;
+        }
+        if let Some(p) = &mut self.panel {
+            if let Some(Target::Item(r, c)) = p.hits().at(x, y) {
+                p.focus_cell(r, c);
             }
             return;
         }
@@ -680,6 +709,14 @@ impl App {
         if self.network_view.is_some() {
             self.hover(p);
             let hit = self.network_view.as_ref().and_then(|s| s.hits().at(x, y));
+            if matches!(hit, Some(Target::Item(..))) {
+                self.press(Key::Select);
+            }
+            return;
+        }
+        if self.panel.is_some() {
+            self.hover(p);
+            let hit = self.panel.as_ref().and_then(|s| s.hits().at(x, y));
             if matches!(hit, Some(Target::Item(..))) {
                 self.press(Key::Select);
             }

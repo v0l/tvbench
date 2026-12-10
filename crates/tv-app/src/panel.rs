@@ -25,6 +25,7 @@ pub struct PanelRow {
 pub enum PanelOutcome {
     None,
     Close,
+    Reload,
     Play(MediaId),
 }
 
@@ -36,6 +37,25 @@ pub trait Panel {
     fn focus_at(&mut self, row: usize);
     fn rows(&self) -> Vec<PanelRow>;
     fn selected(&self) -> usize;
+    fn keyboard(&self) -> Option<&tv_core::setup::Keyboard> {
+        None
+    }
+    fn type_char(&mut self, _c: char) {}
+    fn backspace(&mut self) {}
+    fn edit(&mut self, _e: tv_core::text_field::Edit) {}
+    fn submit(&mut self) -> PanelOutcome {
+        PanelOutcome::None
+    }
+    fn nav(&mut self, _n: tv_core::focus::Nav) {}
+    fn focus_cell(&mut self, row: usize, _col: usize) {
+        self.focus_at(row);
+    }
+    fn field(&self) -> Option<&tv_core::text_field::TextField> {
+        self.keyboard().map(|k| &k.field)
+    }
+    fn busy(&self) -> bool {
+        false
+    }
 }
 
 pub struct ListLook<'a> {

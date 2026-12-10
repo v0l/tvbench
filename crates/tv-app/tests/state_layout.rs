@@ -441,6 +441,7 @@ category_scene!(settings_subs, Subtitles, false);
 category_scene!(settings_playback, Playback, false);
 category_scene!(settings_livetv, LiveTv, true);
 category_scene!(settings_network, Network, false);
+category_scene!(settings_metadata, Metadata, false);
 category_scene!(settings_remote, Remote, false);
 category_scene!(settings_updates_cat, Updates, false);
 category_scene!(settings_system, System, false);
@@ -493,6 +494,114 @@ fn search_satellite() -> App {
     app.type_text("bbc");
     app.wait_loaded();
     assert_eq!(app.search_results().len(), 40);
+    app
+}
+
+fn metadata_dir() -> std::path::PathBuf {
+    let d = std::env::temp_dir().join(format!("tvb-state-meta-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn metadata() -> App {
+    tv_app::config::override_config_dir_on_this_thread(Some(metadata_dir()));
+    let mut app = stress_app();
+    app.open_tab(Destination::Settings.index());
+    app.wait_loaded();
+    app.open_metadata();
+    app.settle(0.5);
+    assert!(app.panel_open());
+    app
+}
+
+fn fixmatch() -> App {
+    struct Three;
+    impl tv_core::metadata::MetadataService for Three {
+        fn id(&self) -> &'static str {
+            tv_core::metadata::TMDB
+        }
+        fn name(&self) -> &'static str {
+            "TMDB"
+        }
+        fn attribution(&self) -> &'static str {
+            tv_core::metadata::TMDB_NOTICE
+        }
+        fn search(
+            &self,
+            k: tv_core::metadata::SearchKind,
+            _: &str,
+            _: Option<u16>,
+        ) -> tv_core::metadata::MetadataResult<Vec<tv_core::metadata::Candidate>> {
+            let row = |id: &str, t: &str, y: u16, o: &str| tv_core::metadata::Candidate {
+                service: tv_core::metadata::TMDB.into(),
+                id: id.into(),
+                kind: k,
+                title: t.into(),
+                year: Some(y),
+                overview: Some(o.into()),
+                poster_url: None,
+            };
+            Ok(vec![
+                row("1", "Evening Orchestra", 2023, "A conductor returns home."),
+                row("2", "Evening Orchestra Live", 2023, "The concert film."),
+                row("3", "The Evening Orchestra", 1961, "An older drama about a village band."),
+            ])
+        }
+        fn fetch(
+            &self,
+            _: tv_core::metadata::SearchKind,
+            _: &str,
+        ) -> tv_core::metadata::MetadataResult<tv_core::metadata::Metadata> {
+            Err(tv_core::metadata::MetadataError::NotFound)
+        }
+        fn episode(
+            &self,
+            _: &str,
+            _: u32,
+            _: u32,
+        ) -> tv_core::metadata::MetadataResult<tv_core::metadata::EpisodeMeta> {
+            Err(tv_core::metadata::MetadataError::NotFound)
+        }
+        fn image(
+            &self,
+            _: &str,
+            _: tv_core::media::ImageKind,
+        ) -> tv_core::metadata::MetadataResult<Vec<u8>> {
+            Ok(Vec::new())
+        }
+        fn test(&self) -> tv_core::metadata::MetadataResult<String> {
+            Ok(String::new())
+        }
+    }
+    let dir = std::env::temp_dir().join(format!("tvb-state-fix-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let config = tv_store::ConfigStore::open(&dir).unwrap();
+    let library = tv_store::LibraryStore::open(&dir).unwrap();
+    tv_core::metadata::enricher::set_mode(&config, "demo", tv_core::metadata::Mode::Tmdb).unwrap();
+    let enricher = tv_core::metadata::enricher::Enricher::new(
+        config,
+        library,
+        Arc::new(|_| Some(Arc::new(Three) as Arc<dyn tv_core::metadata::MetadataService>)),
+        tv_core::metadata::enricher::system_clock(),
+    );
+    let mut app = stress_app();
+    app.wait_loaded();
+    let item = tv_core::media::MediaItem::new(
+        tv_core::media::MediaId::new("demo", "x"),
+        tv_core::media::MediaKind::Movie,
+        "Evening Orchestra (2023)",
+    );
+    app.open_fix_match_with(item, enricher);
+    for _ in 0..200 {
+        app.step(1.0 / 60.0);
+        if !app.panel_busy() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    app.settle(0.5);
+    assert!(app.panel_open());
+    assert!(app.panel_rows().len() >= 5, "{:?}", app.panel_rows());
     app
 }
 
@@ -722,6 +831,7 @@ fn entries() -> Vec<Entry> {
         e("settings_playback", false, category, settings_playback),
         e("settings_livetv", false, category, settings_livetv),
         e("settings_network", false, category, settings_network),
+        e("settings_metadata", false, category, settings_metadata),
         e("settings_remote", false, category, settings_remote),
         e("settings_updates_cat", false, category, settings_updates_cat),
         e("settings_system", false, category, settings_system),
@@ -732,6 +842,8 @@ fn entries() -> Vec<Entry> {
         e("settings_subtitles", false, list, settings_subtitles),
         e("settings_updates", false, list, settings_updates),
         e("network", false, Scroll::Never, network),
+        e("metadata", false, Scroll::Never, metadata),
+        e("fixmatch", false, Scroll::Never, fixmatch),
         e("channels", false, list, channels),
         e("live", false, list, live),
         e("live_half_row", false, list, live_half_row_under_the_header),
@@ -795,6 +907,8 @@ fn settings_screens_keep_text_apart_in_every_state() {
         "settings_subtitles",
         "settings_updates",
         "network",
+        "metadata",
+        "fixmatch",
     ]);
 }
 
@@ -809,6 +923,7 @@ fn settings_categories_keep_text_apart_in_every_state() {
         "settings_playback",
         "settings_livetv",
         "settings_network",
+        "settings_metadata",
         "settings_remote",
         "settings_updates_cat",
         "settings_system",
@@ -827,6 +942,7 @@ fn every_settings_category_has_a_state_check() {
         (CategoryId::Playback, "settings_playback"),
         (CategoryId::LiveTv, "settings_livetv"),
         (CategoryId::Network, "settings_network"),
+        (CategoryId::Metadata, "settings_metadata"),
         (CategoryId::Remote, "settings_remote"),
         (CategoryId::Updates, "settings_updates_cat"),
         (CategoryId::System, "settings_system"),
@@ -948,6 +1064,51 @@ fn write_still(st: &mut Stage, app: &mut App, w: f32, h: f32, name: &str) {
     let (fw, fh, rgba) = st.r.read_rgba().unwrap();
     let path = std::path::Path::new(&dir).join(format!("{name}_{w}x{h}.png"));
     glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+}
+
+#[test]
+fn the_metadata_and_fix_match_panels_are_checked_with_the_back_pill() {
+    for build in [metadata as fn() -> App, fixmatch] {
+        let app = build();
+        assert!(app.pushed_view_open());
+        assert!(app.panel_open());
+    }
+    let entries = entries();
+    for name in ["metadata", "fixmatch"] {
+        assert!(entries.iter().any(|e| e.name == name), "{name}");
+    }
+    let mut st = stage();
+    for (w, h) in SHAPES {
+        for build in [metadata as fn() -> App, fixmatch] {
+            let mut app = build();
+            let boxes = frame(&mut app, &mut st, w, h);
+            assert!(boxes.iter().any(|b| b.0 == "< Back"), "no pill box at {w}x{h}");
+        }
+    }
+}
+
+#[test]
+fn metadata_screens_write_stills() {
+    let mut st = stage();
+    for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0), (3840.0, 2160.0), (390.0, 844.0)] {
+        let mut app = metadata();
+        app.press(Key::Down);
+        write_still(&mut st, &mut app, w, h, "metadata");
+        let mut app = fixmatch();
+        write_still(&mut st, &mut app, w, h, "fixmatch");
+        let mut app = stress_app();
+        app.wait_loaded();
+        let mut item = tv_core::media::MediaItem::new(
+            tv_core::media::MediaId::new("demo", "x"),
+            tv_core::media::MediaKind::Movie,
+            "Evening Orchestra",
+        );
+        item.overview = Some("A conductor returns home.".into());
+        item.metadata_from = Some("TMDB".into());
+        app.open_details_item(item);
+        app.settle(0.6);
+        write_still(&mut st, &mut app, w, h, "details_from");
+    }
 }
 
 #[test]
