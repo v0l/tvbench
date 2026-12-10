@@ -983,7 +983,8 @@ fn focused_and_hovered_cards_write_stills() {
 #[test]
 fn hover_and_focus_write_stills_on_live_library_and_settings() {
     let mut st = stage();
-    let builds: [(&str, fn() -> App); 3] =
+    type Build = fn() -> App;
+    let builds: [(&str, Build); 3] =
         [("live", live), ("library", library), ("settings", settings)];
     for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
         for (name, build) in builds {
