@@ -455,7 +455,7 @@ impl MkvDemuxer {
                     }
                 }
             }
-            id if matches!(id, ID_SEEKHEAD | ID_INFO | ID_TRACKS | ID_CUES) => {
+            ID_SEEKHEAD | ID_INFO | ID_TRACKS | ID_CUES => {
                 self.in_cluster = false;
             }
             _ => {}

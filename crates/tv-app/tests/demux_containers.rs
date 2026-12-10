@@ -150,7 +150,6 @@ pub fn make_mkv(info: &tv_app::demux::MediaInfo, packets: &[Packet]) -> Vec<u8> 
         }
     }
     flush(cluster_start_ms, &mut body, &mut clusters);
-    let cluster_bytes: usize = clusters.iter().map(|c| c.1.len()).sum();
     let seek_len = el(&[0x11, 0x4D, 0x9B, 0x74], &el(&[0x4D, 0xBB], &[el(&[0x53, 0xAB], &[0x1C, 0x53, 0xBB, 0x6B]), uint_el(&[0x53, 0xAC], 0)].concat())).len();
     let mut at = seg_len + seek_len;
     for (start, c) in &clusters {
@@ -162,7 +161,6 @@ pub fn make_mkv(info: &tv_app::demux::MediaInfo, packets: &[Packet]) -> Vec<u8> 
         cues.extend(el(&[0xBB], &point));
         at += c.len();
     }
-    let _ = cluster_bytes;
     let cues_el = el(&[0x1C, 0x53, 0xBB, 0x6B], &cues);
     let mut tail = Vec::new();
     for (_, c) in &clusters {
@@ -201,7 +199,7 @@ pub fn make_ts(info: &tv_app::demux::MediaInfo, packets: &[Packet]) -> Vec<u8> {
                 p.push((pad - 1) as u8);
                 if pad > 1 {
                     p.push(0);
-                    p.extend(std::iter::repeat(0xFF).take(pad - 2));
+                    p.extend(std::iter::repeat_n(0xFF, pad - 2));
                 }
             } else {
                 p.push(0x10 | (*c & 0xF));

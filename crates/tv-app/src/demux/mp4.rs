@@ -4,7 +4,6 @@ use super::es;
 use super::source::Source;
 use super::{AudioInfo, Demuxer, MediaInfo, Packet, PacketKind, VideoInfo};
 
-const HEAD_READ: usize = 64 * 1024;
 const MOOV_LIMIT: u64 = 24 << 20;
 const MAX_SAMPLES: usize = 3_000_000;
 const READ_AHEAD: usize = 512 * 1024;
@@ -15,7 +14,6 @@ pub fn looks_like_mp4(head: &[u8]) -> bool {
 
 struct BoxHead {
     kind: [u8; 4],
-    start: u64,
     body: u64,
     end: u64,
 }
@@ -48,7 +46,6 @@ fn boxes(data: &[u8], base: u64) -> Vec<BoxHead> {
         let end = (at as u64 + total).min(data.len() as u64);
         out.push(BoxHead {
             kind,
-            start: base + at as u64,
             body: base + at as u64 + header,
             end: base + end,
         });
@@ -93,7 +90,7 @@ struct Track {
     id: u32,
     edit_shift: i64,
 }
-
+#[derive(Clone, Copy)]
 struct Sample {
     offset: u64,
     size: u32,
@@ -343,7 +340,6 @@ pub struct Mp4Demuxer {
     selected: usize,
     prefix: Vec<Vec<u8>>,
     len_size: usize,
-    hevc: bool,
     cache: Vec<u8>,
     cache_start: u64,
 }
@@ -365,11 +361,10 @@ impl Mp4Demuxer {
         let mut info = MediaInfo::default();
         let mut prefix = Vec::new();
         let mut len_size = 4;
-        let mut hevc = false;
         let mut video = None;
         if let Some(i) = video_track {
             let t = &tracks[i];
-            hevc = matches!(t.codec.as_str(), "hvc1" | "hev1");
+            let hevc = matches!(t.codec.as_str(), "hvc1" | "hev1");
             let h264 = matches!(t.codec.as_str(), "avc1" | "avc3");
             if !hevc && !h264 {
                 return Err(format!("This file has {} video, which is not supported here", t.codec));
@@ -444,7 +439,6 @@ impl Mp4Demuxer {
             selected: 0,
             prefix,
             len_size,
-            hevc,
             cache: Vec::new(),
             cache_start: 0,
         };
@@ -473,7 +467,6 @@ impl Mp4Demuxer {
         let raw = self.read(s.offset, s.size)?;
         let sets: &[Vec<u8>] = if s.key || first { &self.prefix } else { &[] };
         let data = es::length_prefixed_to_annexb(&raw, self.len_size, sets)?;
-        let _ = self.hevc;
         Ok(Packet {
             kind: PacketKind::Video,
             chunk: Chunk::new(data, s.pts_us, s.key),
@@ -520,7 +513,6 @@ fn locate_moov(source: &mut dyn Source) -> Result<Vec<u8>, String> {
         }
         at += len;
     }
-    let _ = HEAD_READ;
     Err("This file has no movie index".into())
 }
 
@@ -549,15 +541,13 @@ impl Demuxer for Mp4Demuxer {
         if take_video {
             let lane = self.video.as_mut().unwrap();
             let first = lane.next == 0;
-            let s = Sample { ..*&lane.samples[lane.next] };
+            let s = lane.samples[lane.next];
             lane.next += 1;
             return self.video_packet(&s, first).map(Some);
         }
-        let (lane, asc, _) = &mut self.audios[self.selected];
-        let s = Sample { ..*&lane.samples[lane.next] };
+        let (lane, _, _) = &mut self.audios[self.selected];
+        let s = lane.samples[lane.next];
         lane.next += 1;
-        let asc_ref = asc.as_ref().map(|a| (a.object_type, a.sample_rate));
-        let _ = asc_ref;
         let raw = self.read(s.offset, s.size)?;
         Ok(Some(Packet {
             kind: PacketKind::Audio,

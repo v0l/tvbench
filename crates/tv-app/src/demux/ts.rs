@@ -1,6 +1,6 @@
 use std::collections::{HashMap, VecDeque};
 
-use hwmedia::{Chunk, SideData};
+use hwmedia::Chunk;
 
 use super::es;
 use super::source::Source;
@@ -73,7 +73,7 @@ fn parse_pat(section: &[u8]) -> Option<u16> {
     }
     let len = (((section[1] & 0xF) as usize) << 8) | section[2] as usize;
     let body = section.get(8..(3 + len).saturating_sub(4))?;
-    body.chunks_exact(4).find_map(|e| {
+    body.as_chunks::<4>().0.iter().find_map(|e| {
         let program = u16::from_be_bytes([e[0], e[1]]);
         (program != 0).then(|| u16::from_be_bytes([e[2] & 0x1F, e[3]]))
     })
@@ -139,7 +139,6 @@ pub struct TsDemuxer {
     video_kind: Option<StreamKind>,
     audio_formats: HashMap<u16, es::AudioFormat>,
     selected: Option<u16>,
-    base_us: Option<i64>,
     waiting_key: bool,
     last_video_us: i64,
     first_ticks: Option<i64>,
@@ -161,7 +160,6 @@ impl TsDemuxer {
             video_kind: None,
             audio_formats: HashMap::new(),
             selected: None,
-            base_us: None,
             waiting_key: true,
             last_video_us: 0,
             first_ticks: None,
@@ -433,10 +431,8 @@ impl TsDemuxer {
         let Some(size) = self.source.size() else {
             return;
         };
-        if size < TAIL * 2 {
-            if size == 0 {
-                return;
-            }
+        if size == 0 {
+            return;
         }
         let from = size.saturating_sub(TAIL) / TS as u64 * TS as u64;
         let Ok(data) = self.source.read_at(from, TAIL as usize) else {
@@ -527,8 +523,4 @@ impl Demuxer for TsDemuxer {
         self.queue.retain(|p| p.kind != PacketKind::Audio);
         Ok(())
     }
-}
-
-pub fn side_data_for(_info: &MediaInfo) -> Vec<SideData> {
-    Vec::new()
 }
