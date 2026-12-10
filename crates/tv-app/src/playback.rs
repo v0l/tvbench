@@ -409,10 +409,11 @@ impl Playback {
 
     fn trace_attempts(&self) {
         if let Some(a) = &self.attempts {
-            let line = a.summary();
-            log::info!("decoder attempts: {line}");
-            if std::env::var_os("TVBENCH_TRACE_LOOP").is_some() {
-                eprintln!("decoder attempts: {line}");
+            for row in a.rows() {
+                log::info!("decoder attempt: {}", row.value_line());
+            }
+            if let Some(verdict) = a.verdict() {
+                log::info!("decoder result: {verdict}");
             }
         }
     }
