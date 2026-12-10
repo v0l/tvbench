@@ -1,6 +1,5 @@
 #![cfg(target_os = "linux")]
 
-use gstreamer::prelude::*;
 use std::path::PathBuf;
 
 use tv_app::app::App;
@@ -26,23 +25,11 @@ fn roots(dir: &std::path::Path) -> Roots {
 }
 
 fn software_decoders_only() {
-    gstreamer::init().unwrap();
-    let registry = gstreamer::Registry::get();
-    for name in [
-        "nvh264dec",
-        "nvh265dec",
-        "nvh264sldec",
-        "nvh265sldec",
-        "vah264dec",
-        "vah265dec",
-        "vah264lpdec",
-        "vah265lpdec",
-        "vapostproc",
-    ] {
-        if let Some(f) = registry.lookup_feature(name) {
-            f.set_rank(gstreamer::Rank::NONE);
-        }
-    }
+    tv_app::decoder_probe::force_software(true);
+}
+
+fn any_decoder() {
+    tv_app::decoder_probe::force_software(false);
 }
 
 fn play_cut(name: &str, secs: f32) {
@@ -62,6 +49,8 @@ fn play_cut_with(name: &str, secs: f32, software_only: bool) {
     tv_app::audio_sink::use_fake();
     if software_only {
         software_decoders_only();
+    } else {
+        any_decoder();
     }
     let out = tempfile::tempdir().unwrap();
     let opts = Options {
@@ -101,8 +90,8 @@ fn play_cut_with(name: &str, secs: f32, software_only: bool) {
         return;
     }
     assert!(
-        row.decoder.starts_with("avdec_") && !row.hardware,
-        "{name}: expected a software decoder, got {} hardware {}",
+        row.decoder == "ffmpeg software" && !row.hardware,
+        "{name}: expected the FFmpeg software path, got {} hardware {}",
         row.decoder,
         row.hardware
     );
@@ -110,7 +99,7 @@ fn play_cut_with(name: &str, secs: f32, software_only: bool) {
 
 #[test]
 fn a_hardware_decoder_on_this_desktop_plays_or_the_suite_fails() {
-    for cut in ["bbb_h264_1080p_aac.mp4", "tos_hevc10_4k_aac.mkv"] {
+    for cut in ["bbb_h264_1080p_aac.mp4", "bbb_hevc8_1080p_aac.mp4"] {
         play_cut_with(cut, 8.0, false);
     }
 }

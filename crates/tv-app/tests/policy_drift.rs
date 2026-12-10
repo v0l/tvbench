@@ -175,7 +175,7 @@ fn tv_core_ranks_and_chooses_tracks_like_lumina() {
             }
             for lang in [None, Some("eng"), Some("fr"), Some("de")] {
                 for decodes in [true, false] {
-                    let hu = move |_: up::AudioCodec| decodes;
+                    let hu = move |_: &up::TrackDesc| decodes;
                     let hc = move |_: cp::AudioCodec| decodes;
                     assert_eq!(
                         format!("{:?}", up::rank_tracks(&up_tracks, &us_sink, lang, &hu)),
@@ -189,7 +189,7 @@ fn tv_core_ranks_and_chooses_tracks_like_lumina() {
                 }
             }
             for t in 0..up_tracks.len() {
-                let hu = |_: up::AudioCodec| false;
+                let hu = |_: &up::TrackDesc| false;
                 let hc = |_: cp::AudioCodec| false;
                 assert_eq!(
                     format!("{:?}", up::playability(&up_tracks[t], &us_sink, &hu)),

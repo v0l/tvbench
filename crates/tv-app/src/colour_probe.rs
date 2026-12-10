@@ -38,7 +38,7 @@ pub fn range_of(transfer: TransferCharacteristic) -> Option<VideoRange> {
     }
 }
 
-fn q(r: ffmpeg::ffi::AVRational) -> f32 {
+fn q(r: Rational) -> f32 {
     if r.den == 0 {
         0.0
     } else {
@@ -46,18 +46,42 @@ fn q(r: ffmpeg::ffi::AVRational) -> f32 {
     }
 }
 
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Rational {
+    num: i32,
+    den: i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct MasteringDisplayMetadata {
+    display_primaries: [[Rational; 2]; 3],
+    white_point: [Rational; 2],
+    min_luminance: Rational,
+    max_luminance: Rational,
+    has_primaries: i32,
+    has_luminance: i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct ContentLightMetadata {
+    max_cll: u32,
+    max_fall: u32,
+}
+
 fn mastering_of(frame: &ffmpeg::frame::Video) -> Option<MasteringDisplay> {
     let side = frame.side_data(FrameSide::MasteringDisplayMetadata)?;
     let bytes = side.data();
-    if bytes.len() < std::mem::size_of::<ffmpeg::ffi::AVMasteringDisplayMetadata>() {
+    if bytes.len() < std::mem::size_of::<MasteringDisplayMetadata>() {
         return None;
     }
-    let m = unsafe {
-        std::ptr::read_unaligned(bytes.as_ptr() as *const ffmpeg::ffi::AVMasteringDisplayMetadata)
-    };
+    let m = unsafe { std::ptr::read_unaligned(bytes.as_ptr() as *const MasteringDisplayMetadata) };
     if m.has_luminance == 0 {
         return None;
     }
+    let _ = m.has_primaries;
     let p = m.display_primaries;
     let md = MasteringDisplay {
         red: (q(p[0][0]), q(p[0][1])),
@@ -73,15 +97,13 @@ fn mastering_of(frame: &ffmpeg::frame::Video) -> Option<MasteringDisplay> {
 fn light_of(frame: &ffmpeg::frame::Video) -> Option<ContentLight> {
     let side = frame.side_data(FrameSide::ContentLightLevel)?;
     let bytes = side.data();
-    if bytes.len() < std::mem::size_of::<ffmpeg::ffi::AVContentLightMetadata>() {
+    if bytes.len() < std::mem::size_of::<ContentLightMetadata>() {
         return None;
     }
-    let l = unsafe {
-        std::ptr::read_unaligned(bytes.as_ptr() as *const ffmpeg::ffi::AVContentLightMetadata)
-    };
-    (l.MaxCLL > 0).then_some(ContentLight {
-        max_content_nits: l.MaxCLL as f32,
-        max_frame_average_nits: l.MaxFALL as f32,
+    let l = unsafe { std::ptr::read_unaligned(bytes.as_ptr() as *const ContentLightMetadata) };
+    (l.max_cll > 0).then_some(ContentLight {
+        max_content_nits: l.max_cll as f32,
+        max_frame_average_nits: l.max_fall as f32,
     })
 }
 

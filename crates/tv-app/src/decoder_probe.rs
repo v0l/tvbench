@@ -90,8 +90,10 @@ pub fn devices() -> Vec<Device> {
     out
 }
 
-fn known_backends() -> &'static Mutex<Vec<(String, Arc<dyn hwmedia::Backend>)>> {
-    static B: OnceLock<Mutex<Vec<(String, Arc<dyn hwmedia::Backend>)>>> = OnceLock::new();
+type BackendCache = Mutex<Vec<(String, Arc<dyn hwmedia::Backend>)>>;
+
+fn known_backends() -> &'static BackendCache {
+    static B: OnceLock<BackendCache> = OnceLock::new();
     B.get_or_init(Default::default)
 }
 
@@ -309,11 +311,23 @@ pub struct Opened {
     pub attempts: Arc<Attempts>,
 }
 
+static FORCE_SOFTWARE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn force_software(on: bool) {
+    FORCE_SOFTWARE.store(on, std::sync::atomic::Ordering::SeqCst);
+}
+
+pub fn software_forced() -> bool {
+    FORCE_SOFTWARE.load(std::sync::atomic::Ordering::SeqCst)
+        || std::env::var("TVBENCH_DECODE").is_ok_and(|v| v.eq_ignore_ascii_case("software"))
+}
+
 pub fn open_video(
     url: &str,
     hardware_disabled: bool,
     cancel: Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<Opened, String> {
+    let hardware_disabled = hardware_disabled || software_forced();
     let attempts = Arc::new(Attempts::default());
     let candidates = if hardware_disabled {
         Vec::new()

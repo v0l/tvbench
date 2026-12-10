@@ -327,6 +327,17 @@ fn video(i: &Inputs) -> Section {
         )
     });
     rows.push(row("Decoder", or_unknown(decoder)));
+    if let Some(d) = &i.reading.decoder {
+        if let Some(why) = &d.reason {
+            rows.push(row("Why software", why.clone()));
+        }
+        for (n, a) in d.attempts.iter().enumerate() {
+            rows.push(Row {
+                label: format!("Attempt {}", n + 1),
+                value: format!("{} {}: {}", a.decoder, a.device, a.result),
+            });
+        }
+    }
     if let Some(note) = &i.decoder_note {
         rows.push(row("Decoder note", note.clone()));
     }
@@ -744,6 +755,45 @@ mod tests {
     }
 
     #[test]
+    fn a_software_fallback_shows_why_and_every_attempt_in_order() {
+        let s = hevc_hdr10();
+        let mut r = reading();
+        r.decoder = Some(DecoderPick {
+            element: "ffmpeg software".into(),
+            hardware: false,
+            reason: Some("hardware failed to open: out of memory".into()),
+            attempts: vec![
+                crate::player::DecoderAttempt {
+                    decoder: "hwmedia nvidia".into(),
+                    device: "GPU 0".into(),
+                    result: "out of memory".into(),
+                    ok: false,
+                },
+                crate::player::DecoderAttempt {
+                    decoder: "hwmedia nvidia".into(),
+                    device: "GPU 1".into(),
+                    result: "hwmedia route plays 8 bit video, this stream is 10 bit".into(),
+                    ok: false,
+                },
+            ],
+        });
+        let info = PlaybackInfo::build(&base(Some(&s), &r, None));
+        assert_eq!(info.value_in("Video", "Decoder"), Some("ffmpeg software, software"));
+        assert_eq!(
+            info.value_in("Video", "Why software"),
+            Some("hardware failed to open: out of memory")
+        );
+        assert_eq!(
+            info.value_in("Video", "Attempt 1"),
+            Some("hwmedia nvidia GPU 0: out of memory")
+        );
+        assert_eq!(
+            info.value_in("Video", "Attempt 2"),
+            Some("hwmedia nvidia GPU 1: hwmedia route plays 8 bit video, this stream is 10 bit")
+        );
+    }
+
+    #[test]
     fn direct_play_hevc_hdr10_with_eac3_reads_every_row() {
         let s = hevc_hdr10();
         let r = reading();
@@ -762,7 +812,7 @@ mod tests {
         assert_eq!(info.value_in("Video", "Bitrate"), Some("42.3 Mbps"));
         assert_eq!(
             info.value_in("Video", "Decoder"),
-            Some("v4l2slh265dec, hardware")
+            Some("hwmedia:v4l2, hardware")
         );
         assert_eq!(info.value_in("Video", "Frames"), Some("2 dropped, 5 late"));
         assert_eq!(info.value_in("HDR", "Range"), Some("HDR10"));

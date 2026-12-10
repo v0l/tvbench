@@ -86,12 +86,12 @@ impl RadioCore {
     pub fn poll(&mut self) -> Vec<PlayerEvent> {
         let mut out = Vec::new();
         let status = self.pipe.status();
-        if let Some(e) = status.error.clone().filter(|_| !self.failed) {
-            if self.pipe.meter().frames == 0 {
-                self.failed = true;
-                out.push(PlayerEvent::Failed(format!("Audio error: {e}")));
-                return out;
-            }
+        if let Some(e) = status.error.clone().filter(|_| !self.failed)
+            && self.pipe.meter().frames == 0
+        {
+            self.failed = true;
+            out.push(PlayerEvent::Failed(format!("Audio error: {e}")));
+            return out;
         }
         if status.ended && !self.ended {
             self.ended = true;

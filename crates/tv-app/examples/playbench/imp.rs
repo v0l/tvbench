@@ -109,14 +109,15 @@ fn percentile(v: &mut [f64], p: f64) -> f64 {
 }
 
 fn run(gpu: &Arc<Gpu>, clip: &Clip, measure_secs: f64) -> String {
-    lumina_video_core::linux_video::set_audio_sink_channel_limit(
-        std::env::var("PLAYBENCH_SINK_CHANNELS")
-            .ok()
-            .and_then(|v| v.parse().ok()),
-    );
-    lumina_video_core::linux_video::set_audio_sink(Some(
-        &std::env::var("PLAYBENCH_SINK").unwrap_or_else(|_| "fakesink".into()),
-    ));
+    match std::env::var("PLAYBENCH_SINK").ok() {
+        Some(device) => {
+            tv_app::audio_sink::install(tv_app::audio_sink::SinkChoice {
+                device: Some(device),
+                delay_ms: 0,
+            });
+        }
+        None => tv_app::audio_sink::use_fake(),
+    }
     let mut p = LuminaPlayer::new(gpu.clone(), SCENE_FORMAT);
     p.start(&format!("file://{}", clip.path.display()), 0)
         .unwrap();
@@ -163,11 +164,11 @@ fn run(gpu: &Arc<Gpu>, clip: &Clip, measure_secs: f64) -> String {
     let max = pulls.iter().cloned().fold(0.0, f64::max);
     let dropped = (media_secs * 24.0 - delivered as f64).max(0.0);
     let rate = media_secs / wall;
-    let sink = lumina_video_core::audio_policy::last_sink_caps();
-    let negotiated = lumina_video_core::audio_policy::negotiated_sink_caps().unwrap_or_default();
+    let sink = tv_app::audio_sink::live();
+    let decoder = p.reading().decoder.map(|d| d.element).unwrap_or_default();
     println!(
-        "   sink max channels {} negotiated {}",
-        sink.max_channels, negotiated
+        "   decoder {decoder} audio output {}",
+        sink.map(|s| s.device).unwrap_or_else(|| "none".into())
     );
     let verdict =
         if rate < 0.97 || dropped > media_secs * 24.0 * 0.2 || (clip.width <= 1920 && p95 > 8.0) {
