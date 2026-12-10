@@ -1,6 +1,5 @@
-use std::io::ErrorKind;
-use std::net::{SocketAddr, UdpSocket};
-use std::time::{Duration, Instant};
+use std::net::SocketAddr;
+use std::time::Duration;
 
 use serde::Deserialize;
 use tv_core::setup::Server;
@@ -44,28 +43,20 @@ pub fn discover_with(
     message: &[u8],
     window: Duration,
 ) -> std::io::Result<Vec<Server>> {
-    let socket = UdpSocket::bind(("0.0.0.0", 0))?;
-    socket.set_broadcast(true)?;
-    socket.send_to(message, target)?;
-    let deadline = Instant::now() + window;
+    let socket_routes = crate::lan::routes(target);
+    let replies = crate::lan::exchange(
+        &socket_routes,
+        &[message.to_vec()],
+        window,
+        Duration::from_millis(300),
+        3,
+    );
     let mut found: Vec<Server> = Vec::new();
-    let mut buf = [0u8; 4096];
-    loop {
-        let left = deadline.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            break;
-        }
-        socket.set_read_timeout(Some(left))?;
-        match socket.recv_from(&mut buf) {
-            Ok((n, _)) => {
-                if let Some(server) = parse_reply(&buf[..n])
-                    && !found.iter().any(|s| s.id == server.id)
-                {
-                    found.push(server);
-                }
-            }
-            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => break,
-            Err(e) => return Err(e),
+    for r in replies {
+        if let Some(server) = parse_reply(&r.bytes)
+            && !found.iter().any(|s| s.id == server.id)
+        {
+            found.push(server);
         }
     }
     Ok(found)
@@ -73,6 +64,9 @@ pub fn discover_with(
 
 #[cfg(test)]
 mod tests {
+    use std::net::UdpSocket;
+    use std::time::Instant;
+
     use super::*;
 
     fn responder(replies: Vec<String>) -> (SocketAddr, std::thread::JoinHandle<Vec<u8>>) {

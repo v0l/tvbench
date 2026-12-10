@@ -1,5 +1,5 @@
-use std::net::{ToSocketAddrs, UdpSocket};
-use std::time::{Duration, Instant};
+use std::net::ToSocketAddrs;
+use std::time::Duration;
 
 use serde_json::Value;
 
@@ -117,34 +117,23 @@ pub fn parse_reply(packet: &[u8]) -> Option<Beacon> {
 }
 
 pub fn discover(target: &str, wait: Duration) -> Vec<Beacon> {
-    let Ok(socket) = UdpSocket::bind("0.0.0.0:0") else {
-        return Vec::new();
-    };
-    let _ = socket.set_broadcast(true);
     let Some(addr) = target.to_socket_addrs().ok().and_then(|mut a| a.next()) else {
         return Vec::new();
     };
-    if socket.send_to(&discover_request(), addr).is_err() {
-        return Vec::new();
-    }
-    let deadline = Instant::now() + wait;
+    let replies = crate::lan::exchange(
+        &crate::lan::routes(addr),
+        &[discover_request()],
+        wait,
+        Duration::from_millis(300),
+        3,
+    );
     let mut found: Vec<Beacon> = Vec::new();
-    let mut buf = [0u8; 2048];
-    while let Some(left) = deadline.checked_duration_since(Instant::now()) {
-        if socket
-            .set_read_timeout(Some(left.max(Duration::from_millis(1))))
-            .is_err()
-        {
-            break;
-        }
-        let Ok((n, from)) = socket.recv_from(&mut buf) else {
-            break;
-        };
-        if let Some(mut b) = parse_reply(&buf[..n]) {
+    for reply in replies {
+        if let Some(mut b) = parse_reply(&reply.bytes) {
             if b.base_url.is_none() {
-                b.base_url = Some(format!("http://{}", from.ip()));
+                b.base_url = Some(format!("http://{}", reply.from.ip()));
             }
-            b.address = Some(from.ip().to_string());
+            b.address = Some(reply.from.ip().to_string());
             if !found.iter().any(|f| f.device_id == b.device_id) {
                 found.push(b);
             }

@@ -10,12 +10,12 @@ workspace = true
 
 [features]
 default = ["jellyfin", "local-folder", "remote", "radio", "dlna", "emby", "iptv", "tuner"]
-jellyfin = ["dep:ureq"]
+jellyfin = ["dep:ureq", "dep:socket2"]
 emby = ["jellyfin"]
 radio = ["dep:ureq"]
 iptv = ["dep:ureq", "dep:roxmltree"]
-tuner = ["dep:ureq", "dep:roxmltree", "iptv", "dep:libc"]
-dlna = ["dep:ureq", "dep:roxmltree"]
+tuner = ["dep:ureq", "dep:roxmltree", "iptv", "dep:libc", "dep:socket2"]
+dlna = ["dep:ureq", "dep:roxmltree", "dep:socket2"]
 local-folder = []
 remote = []
 
@@ -34,6 +34,7 @@ async-trait = "0.1"
 ureq = { version = "3", features = ["json"], optional = true }
 roxmltree = { version = "0.20", optional = true }
 libc = { version = "0.2", optional = true }
+socket2 = { version = "0.6", features = ["all"], optional = true }
 
 pollster = "0.4"
 

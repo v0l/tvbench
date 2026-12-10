@@ -59,9 +59,33 @@ impl Fetcher for GeneratedFetcher {
                 Ok(out)
             }
             ImageSource::Sheet(u) if u.starts_with("demo://") => demo_sheet(u),
+            ImageSource::Url(u) if u.starts_with(ICON_PREFIX) => {
+                http_get_bounded(&u[ICON_PREFIX.len()..], ICON_TIMEOUT, ICON_MAX_BYTES)
+            }
             ImageSource::Url(u) | ImageSource::Sheet(u) => http_get(u),
         }
     }
+}
+
+pub const ICON_PREFIX: &str = "icon+";
+const ICON_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+const ICON_MAX_BYTES: u64 = 1 << 20;
+
+pub fn http_get_bounded(
+    url: &str,
+    timeout: std::time::Duration,
+    limit: u64,
+) -> Result<Vec<u8>, String> {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(timeout))
+        .build()
+        .into();
+    let mut resp = agent.get(url).call().map_err(|e| e.to_string())?;
+    resp.body_mut()
+        .with_config()
+        .limit(limit)
+        .read_to_vec()
+        .map_err(|e| e.to_string())
 }
 
 pub const DEMO_SHEET_CELLS: (u32, u32, u32, u32) = (10, 10, 32, 18);

@@ -42,6 +42,7 @@ pub struct Env {
     pub display: tv_core::outlook::DisplayFacts,
     pub choices: std::collections::HashMap<MediaId, tv_core::outlook::Choice>,
     pub pointer_focus: bool,
+    pub guide_view: crate::guide_worker::GuideView,
 }
 
 enum Page {
@@ -101,6 +102,8 @@ pub struct App {
     video_live: bool,
     pub video_backdrop: Option<(glass_bench_render::TextureId, (u32, u32))>,
     lumina: bool,
+    presented: bool,
+    hole: crate::video_hole::HoleHandle,
     persist_dir: Option<std::path::PathBuf>,
     saved_simple: Option<(Option<f32>, bool, bool, bool, f32)>,
     pub stats_overlay: bool,
@@ -118,6 +121,7 @@ pub struct App {
     key_anchor: Option<tv_core::input::Point>,
     last_motion: Option<f32>,
     drag_field: bool,
+    back_hit: Option<Rect>,
     fullscreen_toggle: bool,
     hold_overlays: bool,
     pub catalogue: tv_core::apps::Catalogue,
@@ -126,6 +130,7 @@ pub struct App {
     audio_poll: f32,
     net: tv_core::network::NetworkMonitor,
     net_backoff: tv_core::retry::Backoff,
+    pub guide: crate::guide_worker::GuideWorker,
 }
 
 impl App {
@@ -281,6 +286,7 @@ impl App {
             display: tv_core::outlook::DisplayFacts::default(),
             choices: std::collections::HashMap::new(),
             pointer_focus: false,
+            guide_view: crate::guide_worker::GuideView::default(),
         };
         let net_backoff = tv_core::retry::Backoff::new(env.data.timeout);
         let book = tv_core::sources::Book::in_memory(
@@ -328,6 +334,8 @@ impl App {
             video_live: false,
             video_backdrop: None,
             lumina: false,
+            presented: false,
+            hole: crate::video_hole::HoleHandle::default(),
             persist_dir: None,
             saved_simple: None,
             stats_overlay: std::env::var("TVBENCH_STATS").is_ok(),
@@ -345,6 +353,7 @@ impl App {
             key_anchor: None,
             last_motion: None,
             drag_field: false,
+            back_hit: None,
             fullscreen_toggle: false,
             hold_overlays: false,
             catalogue: tv_core::apps::Catalogue::builtin(),
@@ -353,6 +362,7 @@ impl App {
             audio_poll: 0.0,
             net: tv_core::network::NetworkMonitor::always_up(),
             net_backoff,
+            guide: crate::guide_worker::GuideWorker::default(),
         }
     }
 
@@ -1017,6 +1027,7 @@ impl App {
                 )));
             }
             Outcome::SubtitlesChanged => self.subtitles_changed(),
+            Outcome::LiveChanged => self.live_changed(),
             Outcome::DeinterlaceChanged => self.deinterlace_changed(),
             Outcome::AudioChanged => self.audio_changed(),
         }
@@ -1051,6 +1062,26 @@ impl App {
         }
     }
 
+    fn live_changed(&mut self) {
+        if let Some(dir) = &self.persist_dir {
+            self.env.settings.live.save(dir);
+        }
+    }
+
+    fn step_guide(&mut self, dt: f32) {
+        use chrono::Timelike;
+        let watching = self.playing.is_some() || self.playback.is_active();
+        let c = crate::guide_worker::Conditions {
+            watching,
+            other_tuner_use: false,
+            idle_secs: self.idle.idle_for(),
+            hour: chrono::Local::now().hour(),
+            prefs: self.env.settings.live,
+        };
+        self.guide.step(dt, &self.env.data, &c);
+        self.env.guide_view = self.guide.view.clone();
+    }
+
     fn subtitles_changed(&mut self) {
         self.controls.prefs.subtitles = self.env.settings.subtitles.clone();
         if let Some(dir) = &self.persist_dir {
@@ -1060,6 +1091,7 @@ impl App {
 
     pub fn persist_to(&mut self, dir: &std::path::Path) {
         self.persist_dir = Some(dir.to_path_buf());
+        self.env.settings.live = crate::live_prefs::LivePrefs::load(dir);
         self.env.audio.persist_to(dir);
     }
 
@@ -1116,6 +1148,7 @@ impl App {
         }
         self.saved_simple = Some((s.render_scale, s.reduced, s.high_contrast, s.key_hints, s.scroll_anchor));
         self.persist_dir = Some(crate::config::config_dir());
+        self.env.settings.live = crate::live_prefs::LivePrefs::load(&crate::config::config_dir());
     }
 
     fn reload_home(&mut self) {
@@ -1135,7 +1168,9 @@ impl App {
         }
         self.env.audio.refresh();
         self.env.audio.apply(&mut *self.playback.player);
+        self.guide.yield_tuner();
         self.playback.play(&self.env.data, &id);
+        self.guide.note_tune(&self.env.data, &id);
         self.playing = Some(id);
     }
 
@@ -1545,7 +1580,14 @@ impl App {
     }
 
     pub fn tick_playback(&mut self) {
-        if self.lumina {
+        if self.presented {
+            let (w, h) = self.paint_size;
+            let video = self.playback.player.video_size();
+            let rect = crate::presented_player::video_rect(video, (w, h), self.controls.aspect);
+            self.playback.player.set_video_rect(rect);
+            self.hole.set(self.video_hole());
+        }
+        if self.lumina || self.presented {
             self.video_live =
                 self.playback.session.as_ref().is_some_and(|s| {
                     s.position > 0.0 || s.phase != crate::playback::Phase::Starting
@@ -1724,10 +1766,15 @@ impl App {
             Page::Library(s) => s.step(dt, &self.env),
             Page::Live(s) => {
                 s.set_watching(self.playing.is_some() || self.playback.is_active());
-                s.step(dt, &self.env)
+                s.step(dt, &self.env);
+                if let Some(list) = s.take_view_change() {
+                    self.env.settings.live.list = list;
+                    self.live_changed();
+                }
             }
         }
         self.apply_pending();
+        self.step_guide(dt);
         for d in &mut self.details {
             d.step(dt, &self.env);
         }
@@ -1776,6 +1823,41 @@ impl App {
         st.r.set_video(Some(std::sync::Arc::new(player.layer())));
         self.playback = Playback::new(Box::new(player));
         self.lumina = true;
+    }
+
+    pub fn use_presented(
+        &mut self,
+        player: crate::presented_player::PresentedPlayer,
+        gpu: &glass_bench_render::Gpu,
+        st: &mut Stage,
+    ) {
+        let layer = crate::video_hole::HoleLayer::new(
+            &gpu.device,
+            glass_bench_render::SCENE_FORMAT,
+            self.hole.clone(),
+        );
+        st.r.set_video(Some(std::sync::Arc::new(layer)));
+        self.playback = Playback::new(Box::new(player));
+        self.presented = true;
+    }
+
+    pub fn presented_mode(&self) -> bool {
+        self.presented
+    }
+
+    pub fn video_hole(&self) -> Option<tv_core::geom::Rect> {
+        if !self.presented || !self.video_on_screen() {
+            return None;
+        }
+        let (w, h) = self.paint_size;
+        let video = self.playback.player.video_size();
+        let r = crate::presented_player::video_rect(video, (w, h), self.controls.aspect);
+        Some(tv_core::geom::Rect::new(
+            r.x as f32,
+            r.y as f32,
+            r.width as f32,
+            r.height as f32,
+        ))
     }
 
     pub fn video_is_live(&self) -> bool {

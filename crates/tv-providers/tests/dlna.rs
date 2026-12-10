@@ -270,7 +270,11 @@ fn a_fuzzy_query_is_sent_as_loose_server_terms_and_ranked_locally() {
         .collect()
     };
     assert_eq!(find("collection jazz")[0], "Jazz Collection");
-    assert!(find("collection jazz").iter().all(|t| t.to_lowercase().contains("jazz") || t.to_lowercase().contains("collection")));
+    assert!(
+        find("collection jazz")
+            .iter()
+            .all(|t| t.to_lowercase().contains("jazz") || t.to_lowercase().contains("collection"))
+    );
     assert_eq!(find("JAZZ")[0], "Jazz Collection");
     assert!(find("zzzzqqqq").is_empty());
 }
@@ -332,12 +336,12 @@ fn unreachable_device_reports_offline() {
     let p = Dlna::at("x", "X", "http://127.0.0.1:1/desc.xml");
     assert_eq!(
         pollster::block_on(Provider::health(&p, &Ctx::default())),
-        Err(ProviderError::Refused)
+        Err(ProviderError::Other("Cannot reach the device".into()))
     );
 }
 
 #[test]
-fn a_device_without_content_directory_is_unsupported() {
+fn a_device_without_content_directory_has_no_media_library() {
     let server = serve(|_| {
         Response::xml(
             "<root xmlns=\"urn:schemas-upnp-org:device-1-0\"><device><serviceList></serviceList></device></root>",
@@ -346,7 +350,9 @@ fn a_device_without_content_directory_is_unsupported() {
     let p = Dlna::at("x", "X", &format!("{}/desc.xml", server.base));
     assert_eq!(
         pollster::block_on(Provider::health(&p, &Ctx::default())),
-        Err(ProviderError::Unsupported)
+        Err(ProviderError::Other(
+            "This device has no media library".into()
+        ))
     );
 }
 
@@ -398,7 +404,7 @@ fn discovery_with_no_answer_is_offline() {
     let p = Dlna::discovering("x", "X", &addr, Duration::from_millis(200));
     assert_eq!(
         pollster::block_on(Provider::health(&p, &Ctx::default())),
-        Err(ProviderError::Offline)
+        Err(ProviderError::Other("Cannot reach the device".into()))
     );
 }
 

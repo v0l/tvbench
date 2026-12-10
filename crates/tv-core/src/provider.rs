@@ -324,4 +324,30 @@ pub trait Live: Send + Sync {
     ) -> ProviderResult<()> {
         Err(ProviderError::Unsupported)
     }
+
+    async fn background_guide_step(
+        &self,
+        _ctx: &Ctx,
+        _first: &[MediaId],
+    ) -> ProviderResult<GuideProgress> {
+        Err(ProviderError::Unsupported)
+    }
+
+    async fn now_next_here(&self, _ctx: &Ctx, _id: &MediaId) -> ProviderResult<usize> {
+        Err(ProviderError::Unsupported)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GuideProgress {
+    #[serde(default)]
+    pub done: usize,
+    #[serde(default)]
+    pub total: usize,
+    #[serde(default)]
+    pub complete: bool,
+    #[serde(default)]
+    pub last_complete: Option<i64>,
+    #[serde(default)]
+    pub events_read: usize,
 }

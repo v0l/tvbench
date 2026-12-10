@@ -182,6 +182,7 @@ pub struct RowLook {
     pub focused: bool,
     pub focus_visible: bool,
     pub now: i64,
+    pub pending: bool,
 }
 
 fn inside_rows(area: Rect, y: f32, h: f32) -> bool {
@@ -243,7 +244,15 @@ pub fn paint_channel_cell(p: &mut Painter, rect: Rect, area: Rect, c: &EpgChanne
     }
 }
 
-pub fn block_text(c: &EpgChannel, b: &Block) -> (String, String) {
+pub fn missing_guide_text(c: &EpgChannel, pending: bool) -> &'static str {
+    if pending || !c.guide_loaded {
+        crate::view_live::NO_GUIDE_YET
+    } else {
+        "No guide data"
+    }
+}
+
+pub fn block_text(c: &EpgChannel, b: &Block, pending: bool) -> (String, String) {
     match b.kind {
         BlockKind::Event(i) => {
             let e = &c.events[i];
@@ -252,14 +261,7 @@ pub fn block_text(c: &EpgChannel, b: &Block) -> (String, String) {
                 format!("{} to {}", local_hm(e.start), local_hm(e.end)),
             )
         }
-        BlockKind::NoGuide => (
-            if c.guide_loaded {
-                "No guide data".to_string()
-            } else {
-                "Loading guide".to_string()
-            },
-            String::new(),
-        ),
+        BlockKind::NoGuide => (missing_guide_text(c, pending).to_string(), String::new()),
     }
 }
 
@@ -304,7 +306,7 @@ pub fn paint_block(
     if rect.w < 70.0 || !inside_rows(area, rect.y, rect.h) {
         return;
     }
-    let (title, time) = block_text(c, b);
+    let (title, time) = block_text(c, b, look.pending);
     let (ink, sub) = if lit {
         (INK, INK.alpha(0.65))
     } else if none {
@@ -369,6 +371,7 @@ pub struct DetailLook<'a> {
     pub event: Option<&'a EpgEvent>,
     pub now: i64,
     pub signal: Option<SignalReading>,
+    pub pending: bool,
 }
 
 pub fn paint_detail(_st: &mut Stage, p: &mut Painter, r: Rect, look: &DetailLook) {
@@ -437,18 +440,18 @@ pub fn paint_detail(_st: &mut Stage, p: &mut Painter, r: Rect, look: &DetailLook
             );
         }
         None => {
-            let loaded = c.guide_loaded;
+            let loaded = c.guide_loaded && !look.pending;
             p.text(
                 lx,
                 r.y + 20.0,
-                if loaded { "No guide data" } else { "Loading guide" },
+                missing_guide_text(c, look.pending),
                 TextStyle::new(34.0, 700, txt(0.7)).width(left_w).lines(1),
             );
             if loaded {
                 p.text(
                     lx,
                     r.y + 66.0,
-                    "Press the Refresh guide chip to read it from the air",
+                    "Nothing in the guide for this channel yet",
                     TextStyle::new(22.0, 400, txt(0.55)).width(left_w).lines(1),
                 );
             }
@@ -561,6 +564,7 @@ pub struct ListRowLook<'a> {
     pub now: i64,
     pub focused: bool,
     pub focus_visible: bool,
+    pub pending: bool,
 }
 
 pub fn paint_list_row(p: &mut Painter, rect: Rect, area: Rect, look: &ListRowLook) {
@@ -601,8 +605,7 @@ pub fn paint_list_row(p: &mut Painter, rect: Rect, area: Rect, look: &ListRowLoo
     let now_line = match now {
         Some(e) => format!("Now {}", e.title),
         None if c.encrypted => "Encrypted, needs a card or subscription".to_string(),
-        None if !c.guide_loaded => "Loading guide".to_string(),
-        None => "No guide data".to_string(),
+        None => missing_guide_text(c, look.pending).to_string(),
     };
     p.text(
         tx,

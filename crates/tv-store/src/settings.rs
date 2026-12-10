@@ -23,6 +23,10 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("reduced_motion", "false"),
     ("high_contrast", "false"),
     ("key_hints", "true"),
+    ("live_list_view", "false"),
+    ("guide_background", "true"),
+    ("guide_quiet", "0"),
+    ("guide_only_idle", "true"),
 ];
 
 pub fn default_json(name: &str) -> Option<&'static str> {
@@ -38,6 +42,10 @@ pub const SCROLL_ANCHOR: Key<f32> = Key::new("scroll_anchor");
 pub const REDUCED_MOTION: Key<bool> = Key::new("reduced_motion");
 pub const HIGH_CONTRAST: Key<bool> = Key::new("high_contrast");
 pub const KEY_HINTS: Key<bool> = Key::new("key_hints");
+pub const LIVE_LIST_VIEW: Key<bool> = Key::new("live_list_view");
+pub const GUIDE_BACKGROUND: Key<bool> = Key::new("guide_background");
+pub const GUIDE_QUIET: Key<usize> = Key::new("guide_quiet");
+pub const GUIDE_ONLY_IDLE: Key<bool> = Key::new("guide_only_idle");
 
 pub const DECLARED: &[&str] = &[
     "render_scale",
@@ -45,6 +53,10 @@ pub const DECLARED: &[&str] = &[
     "reduced_motion",
     "high_contrast",
     "key_hints",
+    "live_list_view",
+    "guide_background",
+    "guide_quiet",
+    "guide_only_idle",
 ];
 
 #[cfg(test)]
@@ -67,6 +79,10 @@ mod tests {
             REDUCED_MOTION.name,
             HIGH_CONTRAST.name,
             KEY_HINTS.name,
+            LIVE_LIST_VIEW.name,
+            GUIDE_BACKGROUND.name,
+            GUIDE_QUIET.name,
+            GUIDE_ONLY_IDLE.name,
         ];
         assert_eq!(consts.as_slice(), DECLARED);
     }

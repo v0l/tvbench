@@ -169,6 +169,26 @@ fn the_guide_is_matched_by_tvg_id_and_sorted() {
 }
 
 #[test]
+fn the_background_guide_worker_leaves_an_xmltv_guide_alone() {
+    let s = server();
+    let p = provider(&s);
+    let one = first_channel(&p);
+    let live = Provider::live(&p).unwrap();
+    let ctx = Ctx::default();
+    let before = pollster::block_on(live.guide(&ctx, &one)).unwrap();
+    assert!(!before.is_empty());
+    assert_eq!(
+        pollster::block_on(live.background_guide_step(&ctx, &[])),
+        Err(ProviderError::Unsupported)
+    );
+    assert_eq!(
+        pollster::block_on(live.now_next_here(&ctx, &one)),
+        Err(ProviderError::Unsupported)
+    );
+    assert_eq!(pollster::block_on(live.guide(&ctx, &one)).unwrap(), before);
+}
+
+#[test]
 fn a_channel_without_guide_data_has_an_empty_guide() {
     let s = server();
     let p = provider(&s);

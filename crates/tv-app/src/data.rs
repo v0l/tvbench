@@ -316,6 +316,55 @@ impl Data {
         })
     }
 
+    pub fn guide_step_job(
+        &self,
+        first: Vec<MediaId>,
+    ) -> Job<Result<Option<tv_core::provider::GuideProgress>, String>> {
+        let d = self.clone();
+        Job::spawn(Duration::from_secs(120), move |ctx| {
+            let mut sum: Option<tv_core::provider::GuideProgress> = None;
+            for p in d.registry.providers() {
+                let Some(l) = p.live() else { continue };
+                match pollster::block_on(l.background_guide_step(&ctx, &first)) {
+                    Ok(g) => {
+                        sum = Some(match sum {
+                            None => g,
+                            Some(s) => tv_core::provider::GuideProgress {
+                                done: s.done + g.done,
+                                total: s.total + g.total,
+                                complete: s.complete && g.complete,
+                                last_complete: match (s.last_complete, g.last_complete) {
+                                    (Some(a), Some(b)) => Some(a.min(b)),
+                                    _ => None,
+                                },
+                                events_read: s.events_read + g.events_read,
+                            },
+                        });
+                    }
+                    Err(ProviderError::Unsupported) => {}
+                    Err(ProviderError::Cancelled) => return Ok(sum),
+                    Err(e) => return Err(e.to_string()),
+                }
+            }
+            Ok(sum)
+        })
+    }
+
+    pub fn now_next_job(&self, id: MediaId) -> Job<Result<usize, String>> {
+        let d = self.clone();
+        Job::spawn(Duration::from_secs(30), move |ctx| {
+            let Some(p) = d.registry.get(&id.provider) else {
+                return Ok(0);
+            };
+            let Some(l) = p.live() else { return Ok(0) };
+            match pollster::block_on(l.now_next_here(&ctx, &id)) {
+                Ok(n) => Ok(n),
+                Err(ProviderError::Unsupported) => Ok(0),
+                Err(e) => Err(e.to_string()),
+            }
+        })
+    }
+
     pub fn set_channel_favourite(&self, id: &MediaId, favourite: bool) {
         let d = self.clone();
         let id = id.clone();

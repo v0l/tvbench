@@ -102,6 +102,19 @@ fn split(path: &Path) -> Option<(PathBuf, String, bool)> {
     })
 }
 
+pub fn load_guide_state(guide_path: &Path) -> Option<String> {
+    let (dir, id, _) = split(guide_path)?;
+    tv_core::store::library_store(&dir).ok()?.guide_state(&id)
+}
+
+pub fn save_guide_state(guide_path: &Path, state: &str) -> Result<(), String> {
+    let (dir, id, _) =
+        split(guide_path).ok_or_else(|| format!("{} is not a guide path", guide_path.display()))?;
+    tv_core::store::library_store(&dir)?.save_guide_state(&id, state)
+}
+
+pub const EVENTS_PER_SERVICE: usize = 600;
+
 fn kind_text(k: Kind) -> &'static str {
     match k {
         Kind::Tv => "Tv",
@@ -330,6 +343,12 @@ impl GuideCache {
         }
         self.entries.retain(|e| e.end > now - 3600);
         self.entries.sort_by_key(|e| (e.service_id, e.start));
+        let mut seen: std::collections::HashMap<u16, usize> = std::collections::HashMap::new();
+        self.entries.retain(|e| {
+            let n = seen.entry(e.service_id).or_insert(0);
+            *n += 1;
+            *n <= EVENTS_PER_SERVICE
+        });
         self.fetched_at = now;
     }
 }
