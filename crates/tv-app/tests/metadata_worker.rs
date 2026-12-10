@@ -196,7 +196,7 @@ fn items_fill_in_on_the_library_screen_without_the_focus_moving_and_pause_stops_
     let key = tv_core::media::MediaId::new("folder", "x").to_string();
     enricher
         .library()
-        .work_push("folder", &key, "item", 50, "{\"kind\":\"movie\",\"title\":\"Later Film\",\"year\":2021,\"season\":null,\"episode\":null,\"show\":null}", 1)
+        .work_push("folder", &key, "item", 50, "{\"kind\":\"movie\",\"title\":\"Later Film Unseen Cut\",\"year\":2021,\"season\":null,\"episode\":null,\"show\":null}", 1)
         .unwrap();
     app.metadata_worker().unwrap().nudge();
     pump_until(&mut app, Duration::from_millis(1200), |_| false);
