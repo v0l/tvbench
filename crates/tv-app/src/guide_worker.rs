@@ -29,6 +29,24 @@ impl GuideView {
         self.enabled && self.supported && self.last_complete.is_none()
     }
 
+    pub fn empty_channel_text(&self) -> (String, String) {
+        if self.waiting() {
+            let total = self.total.max(1);
+            let at = if self.total == 0 { 0 } else { (self.done + 1).min(total) };
+            let progress = if self.total == 0 {
+                "Loading the guide from the air".to_string()
+            } else {
+                format!("Loading: {at} of {total} transponders")
+            };
+            ("No guide yet".to_string(), progress)
+        } else {
+            (
+                "No guide data for this channel".to_string(),
+                "Refresh the guide to read it from the air".to_string(),
+            )
+        }
+    }
+
     pub fn line(&self, hm: impl Fn(i64) -> String) -> String {
         if !self.enabled || !self.supported {
             return String::new();

@@ -76,6 +76,8 @@ pub struct LiveView {
     seen_generation: u64,
     guide_line: String,
     guide_busy: bool,
+    empty_text: (String, String),
+    pub reads_scoped: usize,
     reload_guides: bool,
     name_focus: bool,
 }
@@ -147,6 +149,8 @@ impl LiveView {
             seen_generation: 0,
             guide_line: String::new(),
             guide_busy: false,
+            empty_text: (String::new(), String::new()),
+            reads_scoped: 0,
             reload_guides: false,
             name_focus: false,
         }
@@ -376,6 +380,23 @@ impl LiveView {
         self.model.row_ids(from, from + self.geo.visible * 3)
     }
 
+    pub fn read_this_channel(&mut self, env: &Env) {
+        if self.watching || self.refresh_job.is_some() {
+            return;
+        }
+        let Some(row) = self.programmes_row else {
+            return;
+        };
+        let ids = self.model.row_ids(row, row + 1);
+        if ids.is_empty() {
+            return;
+        }
+        self.refresh_job = Some(env.data.refresh_guide_job(ids));
+        self.refreshes_started += 1;
+        self.reads_scoped += 1;
+        self.status = "Reading this channel from the air".to_string();
+    }
+
     fn start_refresh(&mut self, env: &Env, note: &str) {
         if self.watching || self.refresh_job.is_some() {
             return;
@@ -402,7 +423,7 @@ impl LiveView {
         } else if self.panel.is_some() {
             self.press_panel(key)
         } else if self.programmes_row.is_some() {
-            self.press_programmes(key)
+            self.press_programmes(key, env)
         } else if self.chips_focus {
             self.press_chips(key, env)
         } else if self.list_mode() {
@@ -546,8 +567,12 @@ impl LiveView {
         self.scroll.snap(0.0);
     }
 
-    fn press_programmes(&mut self, key: Key) -> Outcome {
+    fn press_programmes(&mut self, key: Key, env: &Env) -> Outcome {
         let n = self.programme_events().len();
+        if n == 0 && key == Key::Select {
+            self.read_this_channel(env);
+            return Outcome::None;
+        }
         match key {
             Key::Up => {
                 if self.prog_sel == 0 {
@@ -674,6 +699,7 @@ impl LiveView {
         let gv = &env.guide_view;
         self.guide_busy = gv.waiting() || gv.active;
         self.guide_line = gv.line(crate::live::local_hm);
+        self.empty_text = gv.empty_channel_text();
         if gv.generation != self.seen_generation {
             self.seen_generation = gv.generation;
             self.reload_guides = true;
@@ -802,7 +828,7 @@ impl LiveView {
         } else if self.panel.is_some() {
             self.paint_panel(st, p);
         } else if self.programmes_row.is_some() {
-            self.paint_programmes(p);
+            self.paint_programmes(st, p);
         } else if self.list_mode() {
             self.paint_list(p);
         } else {
@@ -1045,7 +1071,7 @@ impl LiveView {
         p.pop_clip();
     }
 
-    fn paint_programmes(&mut self, p: &mut Painter) {
+    fn paint_programmes(&mut self, st: &mut Stage, p: &mut Painter) {
         let g = self.geo;
         let events = self.programme_events();
         let range = self.visible_range();
@@ -1070,7 +1096,20 @@ impl LiveView {
         }
         p.pop_clip();
         if events.is_empty() {
-            ui::message(p, g.x + 36.0, area.y + 24.0, "No guide data", "Refresh the guide to read it from the air");
+            let (title, hint) = self.empty_text.clone();
+            let (title, hint) = if title.is_empty() {
+                ("No guide data for this channel".to_string(), "Refresh the guide to read it from the air".to_string())
+            } else {
+                (title, hint)
+            };
+            ui::message(p, g.x + 36.0, area.y + 24.0, &title, &hint);
+            let label = if self.refresh_job.is_some() {
+                "Reading this channel"
+            } else {
+                "Read this channel now"
+            };
+            let lit = self.focus_visible && !self.chips_focus;
+            ui::pill(st, p, g.x + 36.0, area.y + 180.0, 52.0, label, lit);
         }
     }
 
