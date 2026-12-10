@@ -84,6 +84,25 @@ impl<T: Send + 'static> Job<T> {
     }
 }
 
+#[derive(Clone, Default)]
+pub struct Gate(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+impl Gate {
+    pub fn close<T: Send + 'static>(&self, value: T) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        let pending = self.0.clone();
+        std::thread::spawn(move || {
+            drop(value);
+            pending.fetch_sub(1, Ordering::SeqCst);
+            crate::wake::notify();
+        });
+    }
+
+    pub fn is_clear(&self) -> bool {
+        self.0.load(Ordering::SeqCst) == 0
+    }
+}
+
 impl<T> Drop for Job<T> {
     fn drop(&mut self) {
         self.cancel.cancel();
@@ -138,6 +157,114 @@ impl Default for Reporter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct SlowDrop(std::sync::mpsc::Sender<()>);
+
+    impl Drop for SlowDrop {
+        fn drop(&mut self) {
+            std::thread::sleep(Duration::from_millis(110));
+            let _ = self.0.send(());
+        }
+    }
+
+    #[test]
+    fn discarding_a_slow_value_returns_at_once_and_drops_it_on_a_worker() {
+        let (tx, rx) = channel();
+        let t = Instant::now();
+        Gate::default().close(SlowDrop(tx));
+        let took = t.elapsed();
+        println!("close returned in {took:?}");
+        assert!(took < Duration::from_millis(16), "{took:?}");
+        rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    }
+
+    struct Frontend {
+        open: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+        most: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+        log: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    }
+
+    struct Session {
+        name: String,
+        fe: std::sync::Arc<Frontend>,
+    }
+
+    impl Frontend {
+        fn tune(fe: &std::sync::Arc<Frontend>, name: &str) -> Session {
+            let now = fe.open.fetch_add(1, Ordering::SeqCst) + 1;
+            fe.most.fetch_max(now, Ordering::SeqCst);
+            fe.log.lock().unwrap().push(format!("tune {name}"));
+            Session { name: name.into(), fe: fe.clone() }
+        }
+    }
+
+    impl Drop for Session {
+        fn drop(&mut self) {
+            std::thread::sleep(Duration::from_millis(30));
+            self.fe.log.lock().unwrap().push(format!("closed {}", self.name));
+            self.fe.open.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+
+    fn frontend() -> std::sync::Arc<Frontend> {
+        std::sync::Arc::new(Frontend {
+            open: Default::default(),
+            most: Default::default(),
+            log: Default::default(),
+        })
+    }
+
+    fn zap(gate: &Gate, fe: &std::sync::Arc<Frontend>, live: &mut Option<Session>, to: &str) -> Duration {
+        let t = Instant::now();
+        if let Some(old) = live.take() {
+            gate.close(old);
+        }
+        let called = t.elapsed();
+        while !gate.is_clear() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        *live = Some(Frontend::tune(fe, to));
+        called
+    }
+
+    #[test]
+    fn the_next_tune_waits_for_the_previous_session_to_close() {
+        let fe = frontend();
+        let gate = Gate::default();
+        let mut live = Some(Frontend::tune(&fe, "A"));
+        let called = zap(&gate, &fe, &mut live, "B");
+        println!("close call took {called:?}, log {:?}", fe.log.lock().unwrap());
+        assert!(called < Duration::from_millis(10));
+        assert_eq!(*fe.log.lock().unwrap(), vec!["tune A", "closed A", "tune B"]);
+        assert_eq!(fe.most.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_finished_close_wakes_the_loop() {
+        let (tx, rx) = channel();
+        let gate = Gate::default();
+        let before = crate::wake::notify_count();
+        gate.close(SlowDrop(tx));
+        rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        let t = Instant::now();
+        while !gate.is_clear() && t.elapsed() < Duration::from_secs(2) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        std::thread::sleep(Duration::from_millis(20));
+        assert!(crate::wake::notify_count() > before);
+    }
+
+    #[test]
+    fn twenty_quick_zaps_never_hold_two_sessions_open() {
+        let fe = frontend();
+        let gate = Gate::default();
+        let mut live = None;
+        for i in 0..20 {
+            zap(&gate, &fe, &mut live, &format!("ch{i}"));
+        }
+        println!("most open at once: {}", fe.most.load(Ordering::SeqCst));
+        assert_eq!(fe.most.load(Ordering::SeqCst), 1);
+    }
 
     #[test]
     fn a_slow_job_does_not_block_the_caller_and_arrives_later() {

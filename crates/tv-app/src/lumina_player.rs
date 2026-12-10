@@ -227,6 +227,8 @@ pub struct LuminaPlayer {
     ended: bool,
     announced_ready: bool,
     pending_start: u32,
+    gate: crate::jobs::Gate,
+    deferred: Option<(String, u32)>,
     colour_declared: bool,
     last_frame_pts: Option<f64>,
     frame_interval: Option<f64>,
@@ -327,6 +329,8 @@ impl LuminaPlayer {
             ended: false,
             announced_ready: false,
             pending_start: 0,
+            gate: crate::jobs::Gate::default(),
+            deferred: None,
             colour_declared: false,
             last_frame_pts: None,
             frame_interval: None,
@@ -346,6 +350,46 @@ impl LuminaPlayer {
 
     pub fn stats(&self) -> PullStats {
         self.stats
+    }
+
+    fn open(&mut self, url: &str, start_secs: u32) {
+        #[cfg(target_os = "linux")]
+        {
+            crate::decoder_probe::install();
+            crate::decoder_probe::reset();
+        }
+        let url = if url.contains("://") {
+            url.to_string()
+        } else {
+            format!("file://{url}")
+        };
+        let mut core = CorePlayer::new(url.clone());
+        self.probe_colour(&url);
+        core.init_decoder();
+        core.set_volume(self.volume);
+        core.set_muted(self.muted);
+        self.core = Some(core);
+        self.shared.lock().unwrap().texture = None;
+        self.last_info = None;
+        self.last_kinds.clear();
+        self.last_position_ms = -1;
+        self.last_frame_pts = None;
+        self.frame_interval = None;
+        self.dropped_frames = 0;
+        self.last_duration_ms = -1;
+        self.last_paused = None;
+        self.last_buffering = -1;
+        self.ended = false;
+        self.announced_ready = false;
+        self.pending_start = start_secs;
+    }
+
+    fn open_when_clear(&mut self) {
+        if self.gate.is_clear()
+            && let Some((url, at)) = self.deferred.take()
+        {
+            self.open(&url, at);
+        }
     }
 
     pub fn layer(&self) -> LuminaLayer {
@@ -550,35 +594,11 @@ impl Player for LuminaPlayer {
 
     fn start(&mut self, url: &str, start_secs: u32) -> Result<(), String> {
         self.stop();
-        #[cfg(target_os = "linux")]
-        {
-            crate::decoder_probe::install();
-            crate::decoder_probe::reset();
-        }
-        let url = if url.contains("://") {
-            url.to_string()
+        if self.gate.is_clear() {
+            self.open(url, start_secs);
         } else {
-            format!("file://{url}")
-        };
-        let mut core = CorePlayer::new(url.clone());
-        self.probe_colour(&url);
-        core.init_decoder();
-        core.set_volume(self.volume);
-        core.set_muted(self.muted);
-        self.core = Some(core);
-        self.shared.lock().unwrap().texture = None;
-        self.last_info = None;
-        self.last_kinds.clear();
-        self.last_position_ms = -1;
-        self.last_frame_pts = None;
-        self.frame_interval = None;
-        self.dropped_frames = 0;
-        self.last_duration_ms = -1;
-        self.last_paused = None;
-        self.last_buffering = -1;
-        self.ended = false;
-        self.announced_ready = false;
-        self.pending_start = start_secs;
+            self.deferred = Some((url.to_string(), start_secs));
+        }
         Ok(())
     }
 
@@ -786,15 +806,21 @@ impl Player for LuminaPlayer {
     }
 
     fn stop(&mut self) {
+        self.deferred = None;
         #[cfg(target_os = "linux")]
         {
-            self.radio = None;
+            if let Some(r) = self.radio.take() {
+                self.gate.close(r);
+            }
         }
-        self.core = None;
+        if let Some(core) = self.core.take() {
+            self.gate.close(core);
+        }
         self.shared.lock().unwrap().texture = None;
     }
 
     fn poll(&mut self) -> Vec<PlayerEvent> {
+        self.open_when_clear();
         #[cfg(target_os = "linux")]
         if let Some(r) = self.radio.as_mut() {
             return r.poll();
@@ -811,7 +837,9 @@ impl Player for LuminaPlayer {
         }
         if let VideoState::Error(e) = core.state() {
             let msg = e.to_string();
-            self.core = None;
+            if let Some(core) = self.core.take() {
+                self.gate.close(core);
+            }
             out.push(PlayerEvent::Failed(msg));
             return out;
         }
@@ -901,7 +929,9 @@ impl Player for LuminaPlayer {
         {
             self.ended = true;
             out.push(PlayerEvent::Ended { finished: true });
-            self.core = None;
+            if let Some(core) = self.core.take() {
+                self.gate.close(core);
+            }
             self.shared.lock().unwrap().texture = None;
         }
         out
@@ -912,6 +942,6 @@ impl Player for LuminaPlayer {
         if self.radio.is_some() {
             return true;
         }
-        self.core.is_some()
+        self.core.is_some() || self.deferred.is_some()
     }
 }
