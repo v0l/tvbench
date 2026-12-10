@@ -240,6 +240,21 @@ mod tests {
     }
 
     #[test]
+    fn a_finished_close_wakes_the_loop() {
+        let (tx, rx) = channel();
+        let gate = Gate::default();
+        let before = crate::wake::notify_count();
+        gate.close(SlowDrop(tx));
+        rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        let t = Instant::now();
+        while !gate.is_clear() && t.elapsed() < Duration::from_secs(2) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        std::thread::sleep(Duration::from_millis(20));
+        assert!(crate::wake::notify_count() > before);
+    }
+
+    #[test]
     fn twenty_quick_zaps_never_hold_two_sessions_open() {
         let fe = frontend();
         let gate = Gate::default();
