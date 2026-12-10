@@ -205,7 +205,17 @@ impl App {
         app.use_system_audio();
         app.use_config_dir_for_sources();
         app.env.updates = crate::updates::UpdateCheck::from_dir(&crate::config::config_dir());
-        app.env.os_updates = crate::os_updates::OsUpdates::from_env();
+        if let (Some(dir), Some(feed)) = (
+            crate::webos_update::data_dir(),
+            crate::webos_update::default_feed(),
+        ) {
+            app.env.updates = crate::updates::UpdateCheck::webos(
+                feed,
+                dir,
+                std::sync::Arc::new(crate::webos_update::HttpFetch),
+                std::sync::Arc::new(crate::webos_update::LunaInstaller),
+            );
+        }        app.env.os_updates = crate::os_updates::OsUpdates::from_env();
         app.env.cec = crate::cec_link::CecLink::from_env();
         app.net =
             tv_core::network::NetworkMonitor::new(Box::new(tv_core::network::LinuxProbe::system()));

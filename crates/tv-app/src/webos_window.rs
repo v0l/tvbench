@@ -213,6 +213,9 @@ impl Log {
 
 pub fn run() -> Result<()> {
     let mut log = Log::open();
+    if let Some(boot) = tv_app::webos_update::boot_check_at_start(tv_app::updates::CURRENT_VERSION) {
+        log.line(&format!("update boot check {boot:?}"));
+    }
     let result = run_window(&mut log);
     if let Err(e) = &result {
         log.line(&format!("webos window failed: {e}"));
@@ -382,6 +385,9 @@ fn run_window(log: &mut Log) -> Result<()> {
         frames += 1;
         if frames == 1 {
             log.line("webos first frame presented");
+            if let Some(dir) = tv_app::webos_update::data_dir() {
+                tv_update::webos::mark_started_ok(&dir);
+            }
         }
     }
     drop(pump);
