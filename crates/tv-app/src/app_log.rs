@@ -477,7 +477,8 @@ pub fn saved_level(config_dir: &Path) -> Option<String> {
 }
 
 pub fn init_console() -> Option<&'static TeeLogger> {
-    install(TeeLogger::new(&from_env_and(None), None, None))
+    let spec = if env_overrides() { from_env_and(None) } else { "warn".to_string() };
+    install(TeeLogger::new(&spec, None, None))
 }
 
 pub fn init(config_dir: &Path) -> Option<&'static TeeLogger> {

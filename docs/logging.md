@@ -35,6 +35,8 @@ UTC time to the millisecond, level, the module the line came from, the thread na
 
 ## Choosing the level
 
+The `tvbench config`, `db` and `log` commands write no file and show only warnings and errors on stderr, so their output stays clean; `RUST_LOG` still applies to them.
+
 The default is `warn` for dependencies and `info` for the tvbench crates (`tvbench`, `tv_app`, `tv_core`, `tv_providers`, `tv_store`, `tv_update`). The filter is picked in this order, the first one set wins:
 
 1. `RUST_LOG`, the standard env_logger filter, for example `RUST_LOG=tv_app=debug` or `RUST_LOG=info,wgpu_core=warn`.
