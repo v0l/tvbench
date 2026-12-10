@@ -420,12 +420,7 @@ impl Playback {
     fn plan_attempts(&mut self) {
         self.attempts = None;
         self.attempt_started = None;
-        let need = self
-            .session
-            .as_ref()
-            .and_then(|s| s.stream_info.as_ref())
-            .and_then(crate::decode_attempts::StreamNeed::from_stream)
-            .or_else(|| self.need_hint.clone());
+        let need = self.need_hint.clone();
         let Some(need) = need else {
             return;
         };
@@ -543,6 +538,9 @@ impl Playback {
         let Some(s) = self.session.as_mut() else {
             return;
         };
+        let from_info = info
+            .as_ref()
+            .and_then(crate::decode_attempts::StreamNeed::from_stream);
         if info.is_some() {
             s.stream_info = info;
         }
@@ -565,7 +563,9 @@ impl Playback {
         let id = s.id.clone();
         self.url = Some(stream.url.clone());
         self.player.set_colour(stream.colour);
-        self.need_hint = crate::decode_attempts::StreamNeed::from_item(&item, stream.colour.as_ref());
+        self.need_hint = from_info.or_else(|| {
+            crate::decode_attempts::StreamNeed::from_item(&item, stream.colour.as_ref())
+        });
         match self.begin_planned(&stream.url, start) {
             Ok(()) => {
                 log::info!(
@@ -721,6 +721,7 @@ impl Playback {
                     return;
                 }
                 self.url = Some(stream.url.clone());
+                self.need_hint = crate::decode_attempts::StreamNeed::from_stream(&info);
                 self.player.set_colour(info.colour);
                 let started = self.begin_planned(&stream.url, resume_at);
                 let Some(s) = self.session.as_mut() else {
@@ -1284,6 +1285,11 @@ mod tests {
             behave(f, "nvh264dec", "cuda:0", FailInit("boom".into()));
         });
         pb.tick(&d);
+        let first_failed = Instant::now();
+        while attempt_lines(&pb).len() < 2 && first_failed.elapsed() < Duration::from_secs(2) {
+            pb.tick(&d);
+            std::thread::sleep(Duration::from_millis(2));
+        }
         pb.play(&d, &MediaId::new("demo", "movie-1"));
         until_started(&mut pb, &d);
         let lines = attempt_lines(&pb);
