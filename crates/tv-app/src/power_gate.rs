@@ -59,6 +59,9 @@ impl PowerSource for SystemPower {
         let mut mains_online = false;
         for e in rd.flatten() {
             let p = e.path();
+            if Self::read(&p.join("scope")).as_deref() == Some("Device") {
+                continue;
+            }
             match Self::read(&p.join("type")).as_deref() {
                 Some("Battery") if Self::read(&p.join("status")).as_deref() == Some("Discharging") => {
                     has_battery = true;
@@ -153,6 +156,14 @@ mod tests {
         assert!(!SystemPower::at(t.path(), "/nonexistent").on_battery());
         let none = tempfile::tempdir().unwrap();
         assert!(!SystemPower::at(none.path(), "/nonexistent").on_battery());
+    }
+
+    #[test]
+    fn a_discharging_peripheral_battery_is_not_on_battery() {
+        let t = tempfile::tempdir().unwrap();
+        supply(t.path(), "hidpp_battery_0", "Battery\n", "status", "Discharging\n");
+        std::fs::write(t.path().join("class/power_supply/hidpp_battery_0/scope"), "Device\n").unwrap();
+        assert!(!SystemPower::at(t.path(), "/nonexistent").on_battery());
     }
 
     #[test]

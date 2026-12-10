@@ -127,7 +127,11 @@ fn build_app(dir: &Path, media: &Path, enricher: &Enricher) -> App {
         tv_core::metadata::wrapper::Enriched::wrap(Arc::new(lf), enricher.clone()),
     );
     let mut app = App::with_data(Data::new(r));
-    app.start_metadata(enricher.clone(), Arc::new(NoImages));
+    app.start_metadata_with(
+        enricher.clone(),
+        Arc::new(NoImages),
+        tv_app::metadata_runner::Options::default(),
+    );
     app.wait_loaded();
     app
 }
