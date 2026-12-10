@@ -987,6 +987,18 @@ fn metadata_screens_write_stills() {
         write_still(&mut st, &mut app, w, h, "metadata");
         let mut app = fixmatch();
         write_still(&mut st, &mut app, w, h, "fixmatch");
+        let mut app = stress_app();
+        app.wait_loaded();
+        let mut item = tv_core::media::MediaItem::new(
+            tv_core::media::MediaId::new("demo", "x"),
+            tv_core::media::MediaKind::Movie,
+            "Evening Orchestra",
+        );
+        item.overview = Some("A conductor returns home.".into());
+        item.metadata_from = Some("TMDB".into());
+        app.open_details_item(item);
+        app.settle(0.6);
+        write_still(&mut st, &mut app, w, h, "details_from");
     }
 }
 

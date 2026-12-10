@@ -2209,6 +2209,17 @@ impl App {
         self.apply(Outcome::OpenMetadata);
     }
 
+    pub fn open_details_item(&mut self, item: MediaItem) {
+        let from = Rect::new(self.env.layout.w * 0.5 - 100.0, 400.0, 200.0, 300.0);
+        let d = tv_core::provider::Details {
+            item: item.clone(),
+            children: Vec::new(),
+            similar: Vec::new(),
+        };
+        self.details
+            .push(DetailsView::with_result(item, Ok(d), from, &self.env));
+    }
+
     pub fn open_fix_match(&mut self, item: MediaItem) {
         self.apply(Outcome::OpenFixMatch(Box::new(item)));
     }

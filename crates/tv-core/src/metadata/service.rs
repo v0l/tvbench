@@ -163,7 +163,7 @@ impl Mode {
 
 pub const TMDB_NOTICE: &str =
     "This product uses the TMDB API but is not endorsed or certified by TMDB.";
-pub const TVDB_NOTICE: &str = "Metadata provided by TheTVDB. Please consider adding missing information or subscribing at thetvdb.com/subscribe";
+pub const TVDB_NOTICE: &str = "Metadata provided by TheTVDB, thetvdb.com. Consider subscribing.";
 
 pub fn notice_of(id: &str) -> &'static str {
     match id {
