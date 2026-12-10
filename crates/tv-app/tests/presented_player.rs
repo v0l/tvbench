@@ -1,0 +1,385 @@
+use std::sync::Arc;
+
+use glass_bench_render::Gpu;
+use hwmedia::fake::{FakeBackend, Script};
+use hwmedia::{
+    Capabilities, Chunk, ClockOwner, Codec, CodecCaps, Direction, Implementation, Media,
+    OutputModes, PresentCaps, PresentTarget, PresentTargetKind,
+};
+use tv_app::app::App;
+use tv_app::demux::{
+    AudioInfo, DemuxOpener, Demuxer, MediaInfo, NoDemuxer, Packet, PacketKind, VideoInfo,
+};
+use tv_app::player::{Aspect, Player, PlayerEvent};
+use tv_app::presented_player::{PresentedPlayer, VideoRect, video_rect};
+use tv_app::stage::Stage;
+use tv_core::media::MediaId;
+
+fn tv_caps(hevc: bool) -> Capabilities {
+    let mut caps = Capabilities::empty("fake tv");
+    let layer = PresentCaps {
+        targets: vec![PresentTargetKind::Layer],
+        clocks: vec![ClockOwner::Platform],
+    };
+    let mut codecs = vec![Codec::H264];
+    if hevc {
+        codecs.push(Codec::Hevc);
+    }
+    for codec in codecs {
+        let mut v = CodecCaps::new(Media::Video, Direction::Decode, codec, Implementation::Hardware);
+        v.max_width = 3840;
+        v.max_height = 2160;
+        v.max_instances = 2;
+        v.output = OutputModes::present_only(layer.clone());
+        caps.entries.push(v);
+    }
+    let mut a = CodecCaps::new(
+        Media::Audio,
+        Direction::Decode,
+        Codec::Aac,
+        Implementation::Hardware,
+    );
+    a.sample_rates = vec![48_000];
+    a.max_channels = 6;
+    a.max_instances = 2;
+    a.output = OutputModes::present_only(PresentCaps {
+        targets: vec![PresentTargetKind::Default],
+        clocks: vec![ClockOwner::Platform],
+    });
+    caps.entries.push(a);
+    caps
+}
+
+fn media(codec: &str, audio_codec: &str, size: (u32, u32)) -> MediaInfo {
+    MediaInfo {
+        duration_secs: 600.0,
+        video: Some(VideoInfo {
+            codec: codec.into(),
+            width: size.0,
+            height: size.1,
+            frame_rate: Some(24.0),
+            bit_depth: 8,
+            side_data: Vec::new(),
+        }),
+        audio: vec![AudioInfo {
+            id: 1,
+            codec: audio_codec.into(),
+            channels: 2,
+            sample_rate: 48_000,
+            lang: Some("eng".into()),
+            title: None,
+            side_data: Vec::new(),
+        }],
+        selected_audio: Some(1),
+    }
+}
+
+struct FakeDemux {
+    info: MediaInfo,
+    packets: Vec<Packet>,
+    at: usize,
+    seeks: Arc<std::sync::Mutex<Vec<f64>>>,
+}
+
+fn packets_from(start_secs: f64, count: usize) -> Vec<Packet> {
+    let mut out = Vec::new();
+    for i in 0..count {
+        let pts = (start_secs * 1e6) as i64 + i as i64 * 40_000;
+        out.push(Packet {
+            kind: PacketKind::Video,
+            chunk: Chunk::new(vec![0; 8], pts, i == 0),
+        });
+        out.push(Packet {
+            kind: PacketKind::Audio,
+            chunk: Chunk::new(vec![0; 4], pts, true),
+        });
+    }
+    out
+}
+
+impl Demuxer for FakeDemux {
+    fn info(&self) -> &MediaInfo {
+        &self.info
+    }
+    fn next(&mut self) -> Result<Option<Packet>, String> {
+        let p = self.packets.get(self.at).cloned();
+        self.at += 1;
+        Ok(p)
+    }
+    fn seek(&mut self, secs: f64) -> Result<(), String> {
+        self.seeks.lock().unwrap().push(secs);
+        self.packets = packets_from(secs, 10);
+        self.at = 0;
+        Ok(())
+    }
+    fn select_audio(&mut self, id: i64) -> Result<(), String> {
+        self.info.selected_audio = Some(id);
+        Ok(())
+    }
+}
+
+struct FakeOpener {
+    info: MediaInfo,
+    seeks: Arc<std::sync::Mutex<Vec<f64>>>,
+    count: usize,
+}
+
+impl DemuxOpener for FakeOpener {
+    fn open(&self, _url: &str, start_secs: f64) -> Result<Box<dyn Demuxer>, String> {
+        Ok(Box::new(FakeDemux {
+            info: self.info.clone(),
+            packets: packets_from(start_secs, self.count),
+            at: 0,
+            seeks: self.seeks.clone(),
+        }))
+    }
+}
+
+fn player_for(
+    info: MediaInfo,
+    hevc: bool,
+    screen: (u32, u32),
+) -> (PresentedPlayer, Arc<std::sync::Mutex<Vec<f64>>>) {
+    let seeks = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let backend = FakeBackend::shared(Script::new(tv_caps(hevc)));
+    let p = PresentedPlayer::new(
+        backend,
+        Box::new(FakeOpener {
+            info,
+            seeks: seeks.clone(),
+            count: 10,
+        }),
+        Some("window-1".into()),
+        screen,
+    );
+    (p, seeks)
+}
+
+fn run_until(p: &mut PresentedPlayer, mut done: impl FnMut(&PlayerEvent) -> bool) -> Vec<PlayerEvent> {
+    let mut all = Vec::new();
+    for _ in 0..200 {
+        for e in p.poll() {
+            let stop = done(&e);
+            all.push(e);
+            if stop {
+                return all;
+            }
+        }
+    }
+    all
+}
+
+#[test]
+fn plays_to_the_end_with_position_and_an_ended_event() {
+    let (mut p, _) = player_for(media("h264", "aac", (1920, 1080)), false, (1920, 1080));
+    p.start("fake://movie", 0).unwrap();
+    let events = run_until(&mut p, |e| matches!(e, PlayerEvent::Ended { .. }));
+    assert!(matches!(events[0], PlayerEvent::Duration(d) if d == 600.0));
+    assert!(events.iter().any(|e| matches!(e, PlayerEvent::Tracks(t) if t.len() == 1)));
+    assert!(events.iter().any(|e| matches!(e, PlayerEvent::Position(_))));
+    assert!(matches!(
+        events.last(),
+        Some(PlayerEvent::Ended { finished: true })
+    ));
+    assert!(!p.is_running());
+    let log = p.log().join("\n");
+    for line in ["video started", "video first presented", "audio first presented", "video ended"] {
+        assert!(log.contains(line), "{line} missing in {log}");
+    }
+}
+
+#[test]
+fn seek_resets_both_decoders_and_starts_the_picture_again() {
+    let (mut p, seeks) = player_for(media("h264", "aac", (1920, 1080)), false, (1920, 1080));
+    p.start("fake://movie", 0).unwrap();
+    let _ = p.poll();
+    p.seek_to(120.0);
+    assert_eq!(seeks.lock().unwrap().as_slice(), &[120.0]);
+    let events = run_until(&mut p, |e| matches!(e, PlayerEvent::Ended { .. }));
+    assert!(events.iter().any(|e| matches!(e, PlayerEvent::Position(s) if *s >= 120.0)));
+    let log = p.log().join("\n");
+    assert!(log.contains("seek to 120.0 s, decoders reset"));
+    assert_eq!(log.matches("video first presented").count(), 2);
+}
+
+#[test]
+fn the_layer_follows_set_video_rect_on_resize() {
+    let (mut p, _) = player_for(media("h264", "aac", (1920, 1080)), false, (1920, 1080));
+    p.start("fake://movie", 0).unwrap();
+    for screen in [(3840u32, 2160u32), (1920, 1080), (390, 844)] {
+        let rect = video_rect(Some((1920, 1080)), screen, Aspect::Fit);
+        p.set_video_rect(rect);
+        assert_eq!(
+            p.video_target(),
+            Some(PresentTarget::Layer {
+                window: Some("window-1".into()),
+                x: rect.x,
+                y: rect.y,
+                width: rect.width,
+                height: rect.height,
+            }),
+            "{screen:?}"
+        );
+    }
+}
+
+#[test]
+fn a_codec_the_tv_table_lacks_is_refused_with_a_plain_message() {
+    let (mut p, _) = player_for(media("hevc", "aac", (3840, 2160)), false, (1920, 1080));
+    let err = p.start("fake://movie", 0).unwrap_err();
+    assert!(err.contains("HEVC"), "{err}");
+    assert!(err.contains("cannot decode"), "{err}");
+    assert!(!p.is_running());
+    let (mut p, _) = player_for(media("hevc", "aac", (3840, 2160)), true, (1920, 1080));
+    p.start("fake://movie", 0).unwrap();
+    let (mut p, _) = player_for(media("h264", "eac3", (1920, 1080)), false, (1920, 1080));
+    let err = p.start("fake://movie", 0).unwrap_err();
+    assert!(err.contains("EAC3"), "{err}");
+}
+
+#[test]
+fn a_build_without_a_demuxer_says_so() {
+    let backend = FakeBackend::shared(Script::new(tv_caps(false)));
+    let mut p = PresentedPlayer::new(backend, Box::new(NoDemuxer), None, (1920, 1080));
+    let err = p.start("fake://movie", 0).unwrap_err();
+    assert!(err.contains("no demuxer"), "{err}");
+}
+
+#[test]
+fn the_fit_rectangle_keeps_the_aspect_and_centres() {
+    let r = video_rect(Some((1920, 1080)), (390, 844), Aspect::Fit);
+    assert_eq!((r.x, r.width), (0, 390));
+    assert!(r.height == 219 || r.height == 220, "{r:?}");
+    assert_eq!(r.y, ((844 - r.height) / 2) as i32);
+    assert_eq!(
+        video_rect(Some((1920, 1080)), (3840, 2160), Aspect::Fit),
+        VideoRect { x: 0, y: 0, width: 3840, height: 2160 }
+    );
+    assert_eq!(
+        video_rect(Some((1920, 1080)), (1920, 1080), Aspect::Fill),
+        VideoRect::full((1920, 1080))
+    );
+}
+
+fn live_app(st: &mut Stage, gpu: &Gpu, size: (u32, u32)) -> App {
+    live_app_watched(st, gpu, size, &mut None)
+}
+
+fn live_app_watched(
+    st: &mut Stage,
+    gpu: &Gpu,
+    size: (u32, u32),
+    watch: &mut Option<Arc<std::sync::Mutex<VideoRect>>>,
+) -> App {
+    let mut app = App::stress();
+    app.wait_loaded();
+    let seeks = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let backend = FakeBackend::shared(Script::new(tv_caps(false)));
+    let player = PresentedPlayer::new(
+        backend,
+        Box::new(FakeOpener {
+            info: media("h264", "aac", (1920, 1080)),
+            seeks,
+            count: 100_000,
+        }),
+        Some("window-1".into()),
+        size,
+    );
+    *watch = Some(player.rect_watch());
+    app.use_presented(player, gpu, st);
+    app.start_playback_for_scene(MediaId::new("demo", "movie-1"));
+    app.wait_loaded();
+    for _ in 0..30 {
+        app.settle(0.1);
+        let _ = app.paint(st, size.0 as f32, size.1 as f32);
+    }
+    app
+}
+
+fn alpha_at(rgba: &[u8], w: u32, x: u32, y: u32) -> u8 {
+    rgba[((y * w + x) * 4 + 3) as usize]
+}
+
+#[test]
+fn the_hole_is_transparent_and_matches_the_video_rect_at_every_size() {
+    let gpu = Arc::new(Gpu::headless().unwrap());
+    for size in [(3840u32, 2160u32), (1920, 1080), (390, 844)] {
+        let mut st = Stage::with_gpu(gpu.clone()).unwrap();
+        let mut app = live_app(&mut st, &gpu, size);
+        let hole = app.video_hole().expect("a hole while the picture plays");
+        let want = video_rect(Some((1920, 1080)), size, Aspect::Fit);
+        assert_eq!(
+            (hole.x, hole.y, hole.w, hole.h),
+            (want.x as f32, want.y as f32, want.width as f32, want.height as f32),
+            "{size:?}"
+        );
+        app.controls.overlay.focus = tv_app::overlay::Focus::Bar(0);
+        let p = app.paint(&mut st, size.0 as f32, size.1 as f32);
+        st.r.render(&p).unwrap();
+        let (w, _h, rgba) = st.r.read_rgba().unwrap();
+        let cx = (want.x as u32 + want.width / 2).min(w - 1);
+        let cy = want.y as u32 + want.height / 2;
+        assert_eq!(alpha_at(&rgba, w, cx, cy), 0, "{size:?} centre of the video is not a hole");
+        if want.y > 4 {
+            assert_eq!(alpha_at(&rgba, w, cx, 1), 255, "{size:?} bars are opaque");
+        }
+    }
+}
+
+#[test]
+fn the_info_panel_says_presented_by_the_tv_and_the_hole_stays_under_it() {
+    let gpu = Arc::new(Gpu::headless().unwrap());
+    let size = (1920u32, 1080u32);
+    let mut st = Stage::with_gpu(gpu.clone()).unwrap();
+    let mut app = live_app(&mut st, &gpu, size);
+    app.controls.overlay.focus = tv_app::overlay::Focus::Menu(tv_app::overlay::Menu::Stats, 0);
+    app.controls.info_age = f32::MAX;
+    for _ in 0..6 {
+        app.settle(0.1);
+        let _ = app.paint(&mut st, size.0 as f32, size.1 as f32);
+    }
+    let info = app.controls.info.as_ref().expect("panel rows");
+    let decoder = info.value_in("Video", "Decoder").unwrap();
+    assert_eq!(decoder, "Presented by the TV, H.264 1920x1080");
+    let picture = info.value_in("Video", "Picture").unwrap();
+    assert!(picture.contains("deinterlacing") || picture.contains("Deinterlacing"));
+    assert_eq!(info.value_in("Video", "Playing at"), None);
+    assert_eq!(info.value_in("Video", "Deinterlacer"), None);
+    let hole = app.video_hole().expect("the hole stays while the panel is open");
+    assert_eq!((hole.w, hole.h), (1920.0, 1080.0));
+    let p = app.paint(&mut st, size.0 as f32, size.1 as f32);
+    st.r.render(&p).unwrap();
+    let (w, _h, rgba) = st.r.read_rgba().unwrap();
+    let panel = app.player_hits.menu_rect.expect("panel painted");
+    let (px, py) = ((panel.x + 6.0) as u32, (panel.y + panel.h * 0.5) as u32);
+    assert!(alpha_at(&rgba, w, px, py) > 0, "the panel is drawn over the hole");
+    assert_eq!(alpha_at(&rgba, w, 4, 4), 0, "outside the panel the hole stays clear");
+}
+
+#[test]
+fn the_app_moves_the_layer_when_the_window_is_resized() {
+    let gpu = Arc::new(Gpu::headless().unwrap());
+    let mut st = Stage::with_gpu(gpu.clone()).unwrap();
+    let mut watch = None;
+    let mut app = live_app_watched(&mut st, &gpu, (1920, 1080), &mut watch);
+    let watch = watch.unwrap();
+    for size in [(3840u32, 2160u32), (390, 844)] {
+        for _ in 0..3 {
+            app.settle(0.1);
+            let _ = app.paint(&mut st, size.0 as f32, size.1 as f32);
+        }
+        let want = video_rect(Some((1920, 1080)), size, Aspect::Fit);
+        assert_eq!(*watch.lock().unwrap(), want, "{size:?}");
+    }
+}
+
+#[test]
+fn the_hole_is_gone_when_nothing_plays() {
+    let gpu = Arc::new(Gpu::headless().unwrap());
+    let mut st = Stage::with_gpu(gpu.clone()).unwrap();
+    let mut app = App::stress();
+    app.wait_loaded();
+    let (player, _) = player_for(media("h264", "aac", (1920, 1080)), false, (1920, 1080));
+    app.use_presented(player, &gpu, &mut st);
+    assert_eq!(app.video_hole(), None);
+}

@@ -88,7 +88,7 @@ required-features = ["desktop"]
 default = ["desktop"]
 desktop = ["dep:winit", "dep:arboard", "dep:gstreamer", "dep:gstreamer-app", "dep:gstreamer-video", "dep:lumina-video-core", "wgpu/vulkan"]
 direct-drm = ["desktop", "wgpu/drm"]
-webos = ["wgpu/gles", "dep:hwmedia"]
+webos = ["wgpu/gles"]
 
 [dependencies]
 tv-core = { path = "../tv-core" }
@@ -107,7 +107,7 @@ glass_bench_render = { workspace = true, features = ["bundled-fonts", "dolby_vis
 lumina-video-core = { optional = true, git = "https://github.com/lumina-video/lumina-video.git", rev = "2ed36449db4dd2ffb5fb593932d3e05194623aaa" }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "metal", "dx12"] }
 winit = { version = "0.30", optional = true }
-hwmedia = { git = "https://github.com/v0l/hwmedia", rev = "5e041025359fb5887d9e631486e33d118bbc378d", default-features = false, features = ["webos"], optional = true }
+hwmedia = { git = "https://github.com/v0l/hwmedia", rev = "5e041025359fb5887d9e631486e33d118bbc378d", default-features = false, features = ["webos"] }
 anyhow = "1"
 log = "0.4"
 pollster = "0.4"

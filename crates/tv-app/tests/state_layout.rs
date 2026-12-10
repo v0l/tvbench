@@ -63,12 +63,24 @@ fn overlaps(a: &TextBox, b: &TextBox) -> bool {
     x && y
 }
 
+fn with_back_pill(app: &App, mut boxes: Vec<TextBox>, w: f32, h: f32, s: f32) -> Vec<TextBox> {
+    if !app.pushed_view_open() {
+        return boxes;
+    }
+    boxes.retain(|b| b.0 != "< Back");
+    let lay = tv_app::layout::Layout::new(w, h, 0);
+    let r = App::back_pill_rect(&lay);
+    boxes.push(("< Back".into(), r.x * s, r.y * s, r.w * s, r.h * s));
+    boxes
+}
+
 fn frame(app: &mut App, st: &mut Stage, w: f32, h: f32) -> Vec<TextBox> {
     st.begin_frame(1.0 / 60.0);
     let p = app.paint(st, w, h);
     app.step(1.0 / 60.0);
     let boxes = p.text_boxes();
     let s = tv_app::layout::Layout::new(w, h, 0).scale;
+    let boxes = with_back_pill(app, boxes, w, h, s);
     let area = match (app.live_view(), app.settings_view()) {
         (Some(v), _) => Some(v.geo.area),
         (None, Some(_)) => Some(tv_core::geom::Rect::new(0.0, 242.0, w / s, h / s)),

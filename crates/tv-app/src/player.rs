@@ -36,6 +36,7 @@ pub struct PipelineReading {
     pub facts: Option<tv_core::scan::StreamFacts>,
     pub scan: Option<tv_core::scan::Interlace>,
     pub deinterlaced: Option<DeinterlaceReading>,
+    pub presented: Option<crate::presented_player::PresentedReading>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -168,6 +169,10 @@ pub trait Player {
     fn set_deinterlace(&mut self, _settings: tv_core::deinterlace::Settings) {}
     fn counters(&self) -> PlayerCounters {
         PlayerCounters::default()
+    }
+    fn set_video_rect(&mut self, _rect: crate::presented_player::VideoRect) {}
+    fn video_size(&self) -> Option<(u32, u32)> {
+        None
     }
     fn embedded_subtitle(&self, _position_secs: f64) -> Option<String> {
         None
