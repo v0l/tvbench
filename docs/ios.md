@@ -11,7 +11,7 @@ scripts/ios-build.sh device    # aarch64-apple-ios, signed with IOS_SIGN_IDENTIT
 scripts/ios-install.sh         # on the Mac: unlock the keychain, build, install and launch on the iPad
 ```
 
-The `ios` cargo feature is `--no-default-features --features ios`. It pulls in winit and wgpu on Metal, and leaves out GStreamer, lumina, arboard and direct DRM. The player is the fake player, so no video plays. Audio output control, the decoder probe and the clipboard are the stubs used for the webOS build.
+The `ios` cargo feature is `--no-default-features --features ios`. It pulls in winit and wgpu on Metal, and leaves out lumina, FFmpeg, ALSA, arboard and direct DRM. The player is the fake player, so no video plays. Audio output control, the decoder probe and the clipboard are the stubs used for the webOS build.
 
 A device build needs an Apple Development identity and a development provisioning profile that lists the iPad UDID. The Xcode team wildcard profile qualifies. Signing from a non interactive ssh session fails with `errSecInternalComponent`, so `ios-install.sh` asks for the Mac login password once and unlocks the keychain first.
 

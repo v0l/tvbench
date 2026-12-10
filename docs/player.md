@@ -4,29 +4,29 @@ tvbench plays video through `lumina-video-core`, the egui free half of the lumin
 
 ## How a frame reaches the screen
 
-1. GStreamer decodes (`uridecodebin3`, a stateless V4L2 decoder on the Pi, VA-API where present) and hands frames to an appsink.
-2. `lumina_video_core::gpu_video::VideoRenderer` is created on glass_bench_render's own `wgpu::Device`. `import_frame` turns a frame into plane textures: a DMABuf import into Vulkan when the decoder gives one, otherwise an upload of the CPU frame.
+1. FFmpeg demuxes and a decoder picked per stream decodes: hwmedia on a GPU or render node when it accepts the stream, else FFmpeg software. tvbench opens the decoder itself on a `tvbench-open` thread (`decoder_probe::open_pinned`) and hands it to `CorePlayer::with_decoder`, see [decode.md](decode.md).
+2. `lumina_video_core::gpu_video::VideoRenderer` is created on glass_bench_render's own `wgpu::Device`. `import_frame` turns a frame into plane textures by uploading the CPU frame.
 3. `draw_placed` draws the frame as a textured quad with the YUV to RGB conversion in WGSL, honouring fit, fill and stretch.
 4. `tv-app/src/lumina_player.rs` (`LuminaPlayer`) wraps this behind the `Player` trait. The scene pass draws the video first and the UI over it.
 
-Frame pacing depends on the decoder feeding its position to the audio clock (`current_time`, `DecodeThread::with_audio_handle`), covered by `lumina-video-core/tests/frame_pacing.rs`. `get_next_frame` shares an `Arc` and hands each frame out once, so a poll never deep copies the planes.
+Frame pacing follows the audio clock: tvbench's audio thread (`audio_pipe.rs`) decodes the audio with lumina's `MediaAudioDecoder`, writes it to the ALSA output and feeds lumina's `AudioHandle`, which the scheduler uses as its master clock. `get_next_frame` shares an `Arc` and hands each frame out once, so a poll never deep copies the planes. Probe threads hold only a `Weak` to the player state, so the renderer and every wgpu object are dropped by the player (`tests/radio_live.rs`, `probe_threads_never_own_the_player_state`).
 
 ## What the backend gives
 
 | Feature | Route |
 |---|---|
-| Play, pause, seek, volume, mute, speed | `CorePlayer`, speed is a flush seek with a rate |
-| Audio tracks | GStreamer stream collection and `select-streams` |
-| Embedded text subtitles | text pad into an appsink, cues kept per stream |
+| Play, pause, seek, volume, mute, speed | `CorePlayer` for video, the audio pipe for sound; speed resamples the audio and scales the clock |
+| Audio tracks | FFmpeg streams, `MediaInfo::audio_tracks`; a switch reopens the audio decoder at the current position |
+| Embedded text subtitles | FFmpeg subtitle decoders, cues kept per stream |
 | External SRT and VTT | `tv_core::media_policy::subtitles` |
-| Image subtitles (PGS, VOBSUB) | listed, not selectable, the provider should burn them in |
-| Chapters | GStreamer TOC |
-| HLS and DASH variants | master playlist parsed, selection pins min and max bitrate |
+| Image subtitles (PGS, VOBSUB, DVB) | listed, not selectable, the provider should burn them in |
+| Chapters | FFmpeg chapters |
+| HLS and DASH variants | FFmpeg programs, lumina's adaptive controller, a pin selects one |
 | Aspect | `place_video` |
-| Audio sink | `linux_video::set_audio_sink`, the `tvbenchaudiosink` bin: system default through `pipewiresink`, `pulsesink` or `autoaudiosink` when a sound server runs, `alsasink` direct on the kiosk image, see [audio.md](audio.md) |
+| Audio output | ALSA through `audio_out.rs`: `default` (the sound server on a desktop), a PipeWire node, or `plughw` on the kiosk image, see [audio.md](audio.md) |
 | Jellyfin quality | provider side, through transcode profiles |
 
-Track, subtitle, variant and speed methods default to an error on backends that do not implement them, so other platforms still compile and play. The Linux GStreamer path is the one tvbench ships. macOS (VideoToolbox), Windows (Media Foundation) and Android (ExoPlayer) backends exist in lumina and are not exercised here.
+macOS (VideoToolbox), Windows (Media Foundation) and Android (ExoPlayer) backends exist in lumina and are not exercised here.
 
 The renderer converts BT.601 and BT.709 YUV, video and full range, to an 8 bit SDR target. HDR10 and HLG are tone mapped to SDR, see [hdr.md](hdr.md). There is no HDR output (not verified on hardware) and no audio passthrough.
 
@@ -51,11 +51,11 @@ The info key, the keyboard I, or the stats chip at the right end of the bar open
 | Section | Row | Where it comes from |
 |---|---|---|
 | Playback | Play mode, Video, Audio copied or re-encoded, Why, Container | `Provider::play_report` (Jellyfin and Emby read `/Sessions`: `PlayState.PlayMethod`, `TranscodingInfo`), else the stream info. Local folders report direct play, other providers report unknown. Reason codes such as `AudioCodecNotSupported` are shown as plain words. |
-| Video | Codec with profile and level, Source, Decoded, Bitrate, Decoder, Frames, Playing at | Jellyfin media source for the source. The decoded size, current fps and late frames come from the lumina sync metrics. Dropped frames are counted from gaps in frame timestamps. The decoder is the last decoder element GStreamer created, hardware or software from its klass. |
+| Video | Codec with profile and level, Source, Decoded, Bitrate, Decoder, Tried, Decoder result or Why software, Frames, Playing at | Jellyfin media source for the source. The decoded size, current fps and late frames come from the lumina sync metrics. Dropped frames are counted from gaps in frame timestamps. The decoder is lumina's `decode_path()`: `hwmedia:nvidia on GPU 1` or `ffmpeg software`, with the `DecodePathReason` as Why software when no attempt list was planned. |
 | HDR | Range, Handled as, Output, Why SDR, HDMI link, Verified | `ColourInfo`, `decide_hdr_output` and the `hdmi-state` file. HDR output is marked not verified on hardware, see [hdr.md](hdr.md). |
-| Audio | Track, Language, Sample rate, Bitrate, Output, Passthrough, Downmix, Picked | The selected track and the negotiated sink caps. Everything is decoded to PCM, so Passthrough always says not supported yet. Picked says why a different track than the default was chosen. |
+| Audio | Track, Language, Sample rate, Bitrate, Output, Passthrough, Downmix, Picked | The selected track and the ALSA device the audio thread opened. Everything is decoded to stereo PCM, so Passthrough always says not supported yet. Picked says why a different track than the default was chosen. |
 | Subtitles | Track, Format, Drawn | Burned in by the server only when the server report lists the subtitle codec as a transcode reason. |
-| Network | Source, Buffer, Last 10 s | The host only, never a path or token. Buffer is the pipeline buffering percent. |
+| Network | Source, Buffer, Last 10 s | The host only, never a path or token. Buffer is lumina's buffering percent. |
 
 The average bitrate over the last 10 seconds is not measured by the pipeline yet, so that row is left out.
 
@@ -74,7 +74,7 @@ A track is an audio description when the PMT says so: the ISO 639 language descr
 | Input | Where it comes from |
 |---|---|
 | Codec, profile, bit depth, size, frame rate | The provider's `StreamInfo` from `Quality::quality` (Jellyfin `MediaStreams`: `Codec`, `Profile`, `BitDepth`, `Width`, `Height`, `RealFrameRate`) |
-| Hardware decoders | `platform::hardware_decoders`: the sink pad caps (codec, profiles, maximum width and height) of every GStreamer video decoder whose klass says Hardware. Unknown until probed, and an unknown list never warns |
+| Hardware decoders | `platform::hardware_decoders`: the hardware video decode entries of hwmedia's capability table (codec, profiles, maximum width and height). Unknown until probed, and an unknown list never warns |
 | Measured rates | `platform::measurements_in`: finished benchmark runs on this box (decoder, hardware flag, source size, decoded fps). A run has no bit depth, so a measurement can raise TooSlow but cannot clear a missing decoder |
 | Needed rate | The stream's own frame rate, capped by the display refresh rate. TooSlow needs a measured rate below 90 percent of it (the same ratio as the conformance suite) |
 | Server | `QualityOptions::can_transcode` (Jellyfin and Emby: the user policy allows video transcoding) and the per source `allow_transcode` option |
@@ -89,13 +89,13 @@ Tests: the table and property tests in `outlook.rs`, `tests/playback_outlook.rs`
 
 ## Decoder fallback and failure wording
 
-A decoder that fails before the first frame (start, caps negotiation, allocation) does not leave a dead player, and one failure does not give up hardware. `Playback` plans an ordered list of candidates when the stream starts (`decode_attempts::Attempts`, see [decode.md](decode.md)), pins the first one for this pipeline (`Player::pin_decoder`) and starts the url. On an error before the first frame, or no first frame within `stall_after_secs`, it records the reason, pins the next candidate and starts again at the same position, until every candidate is spent and software plays. A failed hardware candidate is remembered for the session per decoder, device, codec, profile and size class, so a zap or a seek does not retry it. Each new `play` clears the pin, which puts every rank back.
+A decoder that fails before the first frame (start, a capability refusal, allocation) does not leave a dead player, and one failure does not give up hardware. `Playback` plans an ordered list of candidates when the stream starts (`decode_attempts::Attempts`, see [decode.md](decode.md)), pins the first one for this play (`Player::pin_decoder`, which opens only that device's hwmedia backend) and starts the url. On an error before the first frame, or no first frame within `stall_after_secs`, it records the reason, pins the next candidate and starts again at the same position, until every candidate is spent and software plays. A failed hardware candidate is remembered for the session per decoder, device, codec, profile and size class, so a zap or a seek does not retry it. Each new `play` clears the pin.
 
-The playback info panel shows the winner in the Decoder row (`nvh265dec on GPU 1`), then one `Tried ...` row per attempt with its plain reason, and a `Decoder result` row when software won after hardware was tried (`no hardware decoder could start: ...`). These rows show before the first frame. When software won after a hardware attempt, the `Decoder note` row keeps the older warning wording. The attempts go to the log at info level, one line per attempt (`decoder attempt: Tried GPU 0 nvh265dec: playing`) and one `decoder result` line when software won after hardware was tried. The benchmark run keeps the note in the json notes. A failure after the first frame is reported as before and a benchmark run still records `player_error`.
+The playback info panel shows the winner in the Decoder row (`hwmedia nvidia on GPU 1`), then one `Tried ...` row per attempt with its plain reason (`Tried GPU 7 hwmedia nvidia: could not start: hwmedia nvidia on GPU 7 is not on this machine`), and a `Decoder result` row when software won after hardware was tried (`no hardware decoder could start: ...`). These rows show before the first frame. When software won after a hardware attempt, the `Decoder note` row keeps the older warning wording. The attempts go to the log at info level, one line per attempt and one `decoder result` line when software won after hardware was tried, and the decode path with lumina's reason is logged when the decoder opens. The benchmark run keeps the note in the json notes. A failure after the first frame is reported as before and a benchmark run still records `player_error`. lumina can still hand a hardware decoder over to software during playback (no frame for 48 packets); the Decoder row then reads `ffmpeg software` with that reason.
 
-Failure text shown to a person goes through `play_failure::plain`: element names and the raw GStreamer chain are replaced by one sentence. The toast wraps to three lines inside the safe area, and `tests/toast_layout.rs` checks the longest known failure string at phone, 720p, 1080p and 4K widths.
+Failure text shown to a person goes through `play_failure::plain`: decoder names and the raw error chain are replaced by one sentence. The toast wraps to three lines inside the safe area, and `tests/toast_layout.rs` checks the longest known failure string at phone, 720p, 1080p and 4K widths.
 
-On a desktop with an NVIDIA driver, GStreamer's `va` plugin rejects the NVIDIA VA driver, so `vapostproc` does not exist and lumina uses NVDEC with a CPU copy. That path plays the fixture cuts, see `tests/playback_suite.rs`, which also plays a cut with the hardware decoders left on.
+`tests/playback_suite.rs` plays the fixture cuts with FFmpeg software forced, and a cut with hardware left on. `tests/real_decode_attempts.rs` (set `TVBENCH_REAL_DECODE=1`, and use `gpu-run` with one GPU) shows the fall through from a missing GPU to the visible one.
 
 ## Subtitles
 
@@ -107,13 +107,13 @@ When the provider has a trickplay sheet for the item (Jellyfin `/Videos/{id}/Tri
 
 ## Audio output
 
-The output, channel count, volume, mute and delay come from the settings in [audio.md](audio.md). The sink is probed once (`audio_policy::SinkCaps`, channels from the real sink pad caps) and a capsfilter limits the sink to those channels, with audioconvert and audioresample in front. A 7.1 source plays as stereo on a stereo sink and the sink opens as PCM, never as the source format.
+The output, volume, mute and delay come from the settings in [audio.md](audio.md). Audio is decoded to 48 kHz stereo and written to ALSA. A 5.1 or 7.1 source plays downmixed to stereo, whatever the Speakers setting says, because lumina's FFmpeg audio decoder outputs at most two channels.
 
 `audio_policy::choose_track` ranks tracks: language first, then a track that fits the sink channels without downmix, bitstream formats (TrueHD, DTS-HD) last, then the default flag. Tracks with no decoder and no passthrough are marked unavailable in the menu with the reason and are never picked. TrueHD with Atmos gives the 7.1 or 5.1 core, shown as `TrueHD (Atmos core)`. For Jellyfin direct play, when the default audio is TrueHD or DTS-HD the stream request carries the `AudioStreamIndex` of a playable track.
 
 ## Audio health
 
-The Audio section of the playback info panel ends with health rows: audio buffer, A/V drift (audio position against video PTS), late and discontinuous buffers seen at the sink pad, CPU wait of the audio thread per second (`thread_clock`), and for live streams continuity counter errors per minute, the longest gap between audio PES packets, and the source peak against mean rate. `audio_health::AudioHealth::verdict` names the likely cause: starved of CPU, bursty source, stream errors, sink underrun, A/V drift, or video slower than the source rate. With `TVBENCH_TRACE_LOOP` set the same numbers print every 5 seconds as `audio-health` lines. The thresholds come from the stream itself: a gap in the source or a CPU wait counts only when it is longer than the audio buffer queued at the sink, and A/V drift is judged against the usual lip sync tolerance (audio at most 45 ms early or 125 ms late), the only fixed numbers. PipeWire xruns of our stream come from `pw-top` (read only, cached). The live source is tapped by `stream_tap` over its own HTTP connection for continuity errors, audio gaps and silence between reads. `cargo run --example audio_health_run -- <url> <seconds> [sink]` plays a URL headless on the software renderer and prints the trace lines. The cause of the reported stutter is not yet established from a real capture.
+The Audio section of the playback info panel ends with health rows: audio buffer (what the ALSA device still has queued), underruns (ALSA reported an underrun on our PCM, counted when the device is real, not the null output), A/V drift (audio position against video PTS), CPU wait of the audio thread per second (`thread_clock`), and for live streams continuity counter errors per minute, the longest gap between audio PES packets, and the source peak against mean rate. `audio_health::AudioHealth::verdict` names the likely cause: starved of CPU, bursty source, stream errors, sink underrun, A/V drift, or video slower than the source rate. With `TVBENCH_TRACE_LOOP` set the same numbers go to the log every 5 seconds as `audio-health` lines. The thresholds come from the stream itself: a gap in the source or a CPU wait counts only when it is longer than the audio queued at the device, and A/V drift is judged against the usual lip sync tolerance (audio at most 45 ms early or 125 ms late), the only fixed numbers. The late and discontinuous buffer counts of the GStreamer sink pad no longer exist and read 0. The live source is tapped by `stream_tap` over its own HTTP connection for continuity errors, audio gaps and silence between reads. `cargo run --example audio_health_run -- <url> <seconds> [device]` plays a URL headless on the software renderer and prints the trace lines.
 
 ## Media badges
 
@@ -133,39 +133,48 @@ Badges drop in the order resolution, HDR, audio, video codec, subtitles, and nev
 
 ## Depending on lumina-video-core
 
-`crates/tv-app/Cargo.toml` pins lumina-video-core by git and commit, so a fresh clone builds with no override. To build against a local checkout, copy the example override (`/.cargo/config.toml` is ignored by git):
+`crates/tv-app/Cargo.toml` pins lumina-video-core by git and commit, so a fresh clone builds with no override. lumina's own hwmedia pin is moved to the workspace hwmedia rev by a `[patch]` in the root `Cargo.toml`, so one hwmedia is built (`cargo tree -i hwmedia` lists one). To build against a local checkout, copy the example override (`/.cargo/config.toml` is ignored by git):
 
 ```sh
 cp .cargo/config.toml.example .cargo/config.toml
 ```
 
-All new crates are MIT, Apache-2.0 or similar. Symphonia is MPL-2.0, which is file level copyleft and fine for linking. No crate in the tree is GPL. The GStreamer libraries and plugins are system packages, all LGPL in the image. A GPL plugin such as the `x264` encoder must stay out of the image.
+All new crates are MIT, Apache-2.0 or similar. Symphonia is MPL-2.0, which is file level copyleft and fine for linking. No crate in the tree is GPL. FFmpeg is linked dynamically through `ffmpeg-next` (never its static `build` feature), so a user can swap the libraries. tvbench ships no FFmpeg of its own: the desktop build and the deb use the system FFmpeg. Debian's FFmpeg is built with `--enable-gpl` (`libavcodec license: GPL version 2 or later`), so the deb's codec coverage and licence come from Debian. An LGPL FFmpeg is lumina's `scripts/build-ffmpeg.sh` (FFmpeg 7.1, `--disable-gpl --disable-nonfree --disable-version3`). `scripts/check-no-gpl-ffmpeg.sh` fails CI when a GPL or nonfree FFmpeg option, a static FFmpeg build or a GPL codec package appears in the repo, and given a library directory it reads the licence string of `libavcodec` and `libavformat` there.
+
+## Building
+
+The desktop and direct-drm builds need the FFmpeg development libraries and ALSA:
+
+```sh
+sudo apt install libavformat-dev libavcodec-dev libswresample-dev libswscale-dev libavutil-dev libasound2-dev pkg-config clang
+```
+
+FFmpeg 7.1 (Debian 13) is what this was built and run against. The webOS and iOS builds have no lumina, FFmpeg or ALSA in their dependency graph: lumina, `ffmpeg-next` and `alsa` are optional dependencies enabled only by the `desktop` feature.
 
 ## Measuring playback
 
-`cargo run --release --example playbench -p tv-app [filter]` generates 10 s clips with ffmpeg (HEVC and H.264 at 1920x1080, 3072x1632 and 3840x2160, plus a 7.1 clip), plays them through `LuminaPlayer` with a 60 Hz poll loop and prints delivered fps, dropped frames, `pull_frame`, `get_next_frame` and `import_frame` time per frame, and CPU use. It exits non zero when playback runs slower than real time or `pull_frame` has a p95 over 8 ms at 1080p.
+`cargo run --release --example playbench -p tv-app [filter]` generates 10 s clips with ffmpeg (HEVC and H.264 at 1920x1080, 3072x1632 and 3840x2160, plus a 7.1 clip), plays them through `LuminaPlayer` with a 60 Hz poll loop and prints delivered fps, dropped frames, `pull_frame`, `get_next_frame` and `import_frame` time per frame, the decoder and CPU use. It exits non zero when playback runs slower than real time or `pull_frame` has a p95 over 8 ms at 1080p.
 
-Settings: `PLAYBENCH_ADAPTER` picks the wgpu adapter (default llvmpipe, or a PCI bus id), `PLAYBENCH_SECS` the seconds per clip, `PLAYBENCH_SINK`, `PLAYBENCH_SINK_CHANNELS`, `PLAYBENCH_GOP` and `PLAYBENCH_LOG=lumina_video_core=debug`.
+Settings: `PLAYBENCH_ADAPTER` picks the wgpu adapter (default llvmpipe, or a PCI bus id), `PLAYBENCH_SECS` the seconds per clip, `PLAYBENCH_SINK` an ALSA device for real audio (default the null output), `PLAYBENCH_GOP` and `PLAYBENCH_LOG=lumina_video_core=debug`.
 
-Zero copy needs a decoder that gives DMABuf frames. A stateless V4L2 decoder does on the Pi, and V3DV has no Vulkan video decode, so the decode itself is the V4L2 block.
+`cargo run --example playcheck -- <url> [seconds]` plays one url and prints, every second, the position, frames, fps, dropped frames, the decoder with its reason and the audio output, then the attempts. `radiocheck` does the same for an audio only url. `TVBENCH_DECODE=software` forces the software path for either.
 
 ## Checks on a Pi
 
 ```sh
-gst-inspect-1.0 | grep -i "v4l2slh265dec\|v4l2slh264dec"
-gst-launch-1.0 filesrc location=movie.mkv ! matroskademux ! h265parse ! v4l2slh265dec ! fakesink -v
+ls /dev/video* /dev/dri
 vulkaninfo | grep -i "VK_EXT_external_memory_dma_buf\|VK_EXT_image_drm_format_modifier"
-GST_DEBUG=gstvideodecoder:4 tvbench 2>&1 | grep -i dmabuf
+RUST_LOG=tv_app=info,lumina_video_core=info tvbench 2>&1 | grep -i "decode path\|decoder attempt"
 ```
 
-The last line shows whether frames arrive as DMABuf. Record the outcome in [status.md](status.md).
+The last line shows which decoder played and why. Record the outcome in [status.md](status.md).
 
 ## Live tuner streams
 
 A `tuner` channel gives the player one URL and `container = mpegts`: `rtsp://host:554/?src=1&freq=...&pids=...` for SAT>IP, the device's `/auto/v<channel>` HTTP address for an HDHomeRun, and a loopback `http://127.0.0.1:port/live.ts` that the app serves from `/dev/dvb` for a local card. The scan and guide code in `tv-providers::tuner` reads transport stream sections itself and never goes through the player.
 
-Gaps against what the player can be shown to do, none checked with a real stream: `uridecodebin3` should play MPEG-TS with several audio PIDs and list them as tracks, DVB subtitles (PES private data with a subtitling descriptor) are image subtitles and so listed but not selectable, teletext is not decoded, and an `rtsp://` SAT>IP URL needs the GStreamer `rtspsrc` plugin in the image. A minisatip channel uses the HTTP form `http://host:8875/?src=1&freq=...&pids=...` as its stream URL, so the player needs no `rtspsrc` plugin for it. The info panel shows Signal (lock, level, quality, polled from the provider every 2 seconds) and Zap time for a live channel, and Page Up and Page Down change channel.
+FFmpeg demuxes MPEG-TS with several audio PIDs and lists them as tracks. DVB subtitles are image subtitles and so listed but not selectable, and teletext is not decoded. An `rtsp://` SAT>IP URL needs FFmpeg built with the RTSP demuxer (Debian's is). A minisatip channel uses the HTTP form `http://host:8875/?src=1&freq=...&pids=...`. A live BBC One NI HD stream from a minisatip box played at 45 fps with three audio PIDs; see [decode.md](decode.md) for the hardware to software hand over on a live join. The info panel shows Signal (lock, level, quality, polled from the provider every 2 seconds) and Zap time for a live channel, and Page Up and Page Down change channel.
 
 ## Audio only streams
 
-`Player::start_audio_only` plays a stream with no video track (a satellite radio service). The lumina video path needs a first video sample, so it never starts one; the audio only path does not create a video sink. See [live-tv.md](live-tv.md).
+`Player::start_audio_only` plays a stream with no video track (a satellite radio service). `CorePlayer` needs a video stream, so radio runs only the audio pipe (`radio_player.rs`) with its own clock: the position is the played audio, and the meter feeds the radio screen. See [live-tv.md](live-tv.md).
