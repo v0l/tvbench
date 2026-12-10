@@ -14,6 +14,7 @@ pub mod epg;
 pub mod hdr;
 pub mod media_policy;
 pub mod media;
+pub mod metadata;
 pub mod netctl;
 pub mod netengine;
 pub mod netfake;

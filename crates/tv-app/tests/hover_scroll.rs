@@ -1,6 +1,3 @@
-use std::sync::Arc;
-
-use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::nav::Destination;
 use tv_app::stage::Stage;
@@ -14,8 +11,10 @@ const T0: i64 = 1_800_000_000;
 const W: f32 = 1280.0;
 const H: f32 = 720.0;
 
+mod common;
+
 fn stage() -> Stage {
-    Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap()
+    common::begin()
 }
 
 fn frames(a: &mut App, st: &mut Stage, w: f32, h: f32, n: usize) {
@@ -67,11 +66,25 @@ fn app_for(name: &str) -> App {
         "live" => live(),
         "library" => stress_on(Destination::Library),
         "movies" => stress_on(Destination::Movies),
+        "shows" => stress_on(Destination::Shows),
         "settings" => {
             let mut a = App::new();
             a.wait_loaded();
             a.open_tab(Destination::Settings.index());
             a.wait_loaded();
+            a.settle(0.5);
+            a
+        }
+        "settings_long" => {
+            let mut a = App::new();
+            a.wait_loaded();
+            a.open_tab(Destination::Settings.index());
+            a.wait_loaded();
+            a.settle(0.5);
+            a.press(Key::Back);
+            a.press(Key::Down);
+            a.press(Key::Down);
+            a.press(Key::Select);
             a.settle(0.5);
             a
         }
@@ -146,9 +159,9 @@ fn unmoved(before: &[((usize, usize), Rect)], a: &App) -> Result<(), String> {
 #[test]
 fn moving_the_pointer_over_the_rows_never_scrolls_any_screen() {
     let mut st = stage();
-    for name in ["live", "library", "movies", "settings", "search"] {
+    for name in ["live", "library", "movies", "shows", "settings", "search"] {
         let mut a = app_for(name);
-        frames(&mut a, &mut st, W, H, 20);
+        common::rested(&mut a, &mut st, W, H);
         let before = snapshot(&a);
         assert!(!before.is_empty(), "{name}: nothing drawn");
         let cells = lower_cells(&a, H);
@@ -172,7 +185,7 @@ fn moving_the_pointer_over_the_rows_never_scrolls_any_screen() {
 fn a_still_pointer_over_a_long_live_list_holds_the_offset() {
     let mut st = stage();
     let mut a = live();
-    frames(&mut a, &mut st, W, H, 20);
+    common::rested(&mut a, &mut st, W, H);
     let cells = lower_cells(&a, H);
     let (r, c) = cells[cells.len() / 2];
     let p = a.slot_center(r, c).unwrap();
@@ -189,7 +202,7 @@ fn a_still_pointer_over_a_long_live_list_holds_the_offset() {
 fn wheel_then_pointer_then_click_then_keys_on_the_live_list() {
     let mut st = stage();
     let mut a = live();
-    frames(&mut a, &mut st, W, H, 20);
+    common::rested(&mut a, &mut st, W, H);
     let start = a.live_view().unwrap().scroll_offset();
     assert_eq!(start, 0.0);
 
@@ -233,4 +246,113 @@ fn wheel_then_pointer_then_click_then_keys_on_the_live_list() {
     frames(&mut a, &mut st, W, H, 60);
     assert_eq!(a.live_view().unwrap().model.focus_row(), clicked - 1);
     let _ = Key::Down;
+}
+
+fn click(a: &mut App) {
+    for down in [true, false] {
+        a.input(Event::PointerButton {
+            button: tv_core::input::Button::Left,
+            down,
+        });
+    }
+}
+
+fn shift_between(before: &[((usize, usize), Rect)], a: &App, name: &str) -> f32 {
+    let mut shifts = Vec::new();
+    for ((r, c), rect) in before {
+        if let Some(now) = a.slot_rect(*r, *c) {
+            shifts.push(rect.y - now.y);
+        }
+    }
+    assert!(!shifts.is_empty(), "{name}: no cell stayed drawn");
+    shifts.iter().cloned().fold(0.0, f32::max)
+}
+
+fn journey(name: &str) {
+    journey_at(name, W, H);
+}
+
+fn journey_at(name: &str, w: f32, h: f32) {
+    let mut st = stage();
+    let mut a = app_for(name);
+    common::rested(&mut a, &mut st, w, h);
+    let start = snapshot(&a);
+    assert!(!start.is_empty(), "{name}: nothing drawn");
+
+    wheel(&mut a, -3.0);
+    frames(&mut a, &mut st, w, h, 60);
+    let wheeled = snapshot(&a);
+    let moved = shift_between(&start, &a, name);
+    assert!(moved > 1.0, "{name}: wheel down scrolls by {moved}");
+    frames(&mut a, &mut st, w, h, 60);
+    assert!(unmoved(&wheeled, &a).is_ok(), "{name}: the wheel offset keeps drifting");
+
+    let cells = lower_cells(&a, h);
+    assert!(cells.len() > 1, "{name}: no rows under the pointer after the wheel");
+    for (r, c) in cells.iter().take(6) {
+        let p = a.slot_center(*r, *c).unwrap();
+        move_to(&mut a, p);
+        frames(&mut a, &mut st, w, h, 6);
+        if let Err(e) = unmoved(&wheeled, &a) {
+            panic!("{name}: pointer move scrolled: {e}");
+        }
+    }
+
+    let (r, c) = *cells
+        .iter()
+        .find(|(r, _)| name != "search" || *r >= tv_app::view_search::KEY_ROWS)
+        .expect("a result cell under the pointer");
+    let at = a.slot_rect(r, c).unwrap();
+    let p = a.slot_center(r, c).unwrap();
+    move_to(&mut a, p);
+    click(&mut a);
+    frames(&mut a, &mut st, w, h, 60);
+    while a.details_open() > 0 {
+        a.press(Key::Back);
+        frames(&mut a, &mut st, w, h, 60);
+    }
+    let now = a.slot_rect(r, c).unwrap_or(at);
+    assert!(
+        (now.y - at.y).abs() < 0.5,
+        "{name}: a click recentred the list, {at:?} became {now:?}"
+    );
+    assert_eq!(a.focused(), Some((r, c)), "{name}: click focuses the clicked cell");
+
+    let (forward, back) = if name == "search" {
+        (Key::Right, Key::Left)
+    } else {
+        (Key::Down, Key::Up)
+    };
+    a.press(forward);
+    frames(&mut a, &mut st, w, h, 30);
+    let below = a.focused().unwrap();
+    assert_ne!(below, (r, c), "{name}: a key moves from the clicked cell");
+    a.press(back);
+    frames(&mut a, &mut st, w, h, 30);
+    assert_eq!(a.focused(), Some((r, c)), "{name}: Up returns to the clicked cell");
+}
+
+#[test]
+fn library_wheel_pointer_click_keys_journey() {
+    journey("library");
+}
+
+#[test]
+fn movies_wheel_pointer_click_keys_journey() {
+    journey("movies");
+}
+
+#[test]
+fn shows_wheel_pointer_click_keys_journey() {
+    journey("shows");
+}
+
+#[test]
+fn settings_wheel_pointer_click_keys_journey() {
+    journey_at("settings_long", 1280.0, 300.0);
+}
+
+#[test]
+fn search_wheel_pointer_click_keys_journey() {
+    journey_at("search", 1280.0, 720.0);
 }

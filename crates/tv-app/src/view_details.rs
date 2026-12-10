@@ -47,6 +47,7 @@ pub struct DetailsView {
     view_w: f32,
     text_w: f32,
     hits: Hits,
+    fixable: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -81,6 +82,7 @@ pub enum ButtonKind {
     Resume,
     Watched,
     Favourite,
+    FixMatch,
 }
 
 impl DetailsView {
@@ -106,6 +108,7 @@ impl DetailsView {
     }
 
     fn empty(item: MediaItem, from: Rect, env: &Env) -> DetailsView {
+        let item_provider = item.id.provider.clone();
         let mut enter = Tween::new(0.0);
         let dur = if env.settings.reduced {
             0.0
@@ -141,9 +144,20 @@ impl DetailsView {
             view_w: 1920.0,
             text_w: 1180.0,
             hits: Hits::default(),
+            fixable: crate::data::metadata_enricher(&crate::config::config_dir())
+                .is_some_and(|m| m.mode(&item_provider) != tv_core::metadata::Mode::Off),
         };
         v.layout(true);
         v
+    }
+
+    pub fn button_labels(&self) -> Vec<String> {
+        self.buttons.iter().map(|(l, _)| l.clone()).collect()
+    }
+
+    pub fn reload(&mut self, env: &Env) {
+        self.job = Some(env.data.details_job(self.item.id.clone()));
+        self.loading = true;
     }
 
     pub fn is_loading(&self) -> bool {
@@ -258,6 +272,9 @@ impl DetailsView {
             ButtonKind::Favourite,
         ));
         let children = d.map(|d| d.children.len()).unwrap_or(0);
+        if crate::view_fixmatch::offered(&shown) && self.fixable {
+            buttons.push(("Fix match".to_string(), ButtonKind::FixMatch));
+        }
         let mut specs = vec![RowSpec::strip(buttons.len())];
         for _ in 0..self.warn_rows() {
             specs.push(RowSpec::strip(1));
@@ -408,6 +425,7 @@ impl DetailsView {
                         .into(),
                     )
                 }
+                ButtonKind::FixMatch => Outcome::OpenFixMatch(Box::new(self.item.clone())),
                 ButtonKind::Favourite => {
                     self.item.favourite = !self.item.favourite;
                     env.data.set_favourite(&self.item.id, self.item.favourite);
@@ -533,7 +551,10 @@ impl DetailsView {
         let text_a = ((e - 0.35) / 0.65).clamp(0.0, 1.0);
         p.push_alpha(text_a);
         p.push_translate(slide, 0.0);
-        let kind = self.item.kind.label().to_string();
+        let kind = match &self.item.metadata_from {
+            Some(s) => format!("{}   from {}", self.item.kind.label(), s),
+            None => self.item.kind.label().to_string(),
+        };
         p.text(
             tx,
             220.0 + dy,

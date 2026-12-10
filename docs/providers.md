@@ -66,6 +66,8 @@ Spec fields per shipped type:
 | `dlna` | id, name, enabled, device description address, start container, find devices with SSDP |
 | `remote` | id, name, enabled, program path, arguments |
 
+A source with no metadata of its own can be filled in from TMDB or TheTVDB, per source and off by default. See [metadata.md](metadata.md).
+
 ### Adding a provider
 
 1. Write the module and its factory as before.

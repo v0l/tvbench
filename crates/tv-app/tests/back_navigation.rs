@@ -298,6 +298,80 @@ fn the_player_goes_back_by_key_and_pointer() {
 }
 
 #[test]
+fn the_metadata_screen_goes_back_by_key_and_pointer() {
+    for way in WAYS {
+        let dir = std::env::temp_dir().join(format!("tvb-back-meta-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        tv_app::config::override_config_dir_on_this_thread(Some(dir));
+        let mut a = home();
+        a.open_metadata();
+        assert!(a.panel_open(), "{way:?}");
+        assert!(back_until(&mut a, way, 3, |a| !a.panel_open()), "{way:?}");
+    }
+    tv_app::config::override_config_dir_on_this_thread(None);
+}
+
+#[test]
+fn the_fix_match_view_goes_back_by_key_and_pointer() {
+    for way in WAYS {
+        let dir = std::env::temp_dir().join(format!("tvb-back-fix-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        tv_app::config::override_config_dir_on_this_thread(Some(dir));
+        let mut a = home();
+        let item = tv_core::media::MediaItem::new(
+            tv_core::media::MediaId::new("demo", "x"),
+            tv_core::media::MediaKind::Movie,
+            "Evening Orchestra",
+        );
+        a.open_fix_match(item);
+        assert!(a.panel_open(), "{way:?}");
+        assert!(back_until(&mut a, way, 3, |a| !a.panel_open()), "{way:?}");
+    }
+    tv_app::config::override_config_dir_on_this_thread(None);
+}
+
+#[test]
+fn the_metadata_and_fix_match_views_show_one_back_pill_and_no_second_back_row() {
+    let dir = std::env::temp_dir().join(format!("tvb-back-pill-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    tv_app::config::override_config_dir_on_this_thread(Some(dir));
+    for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
+        let mut a = home();
+        a.input(Event::PointerMoved(tv_core::input::Point { x: 300.0, y: 300.0 }));
+        a.open_metadata();
+        a.settle(0.5);
+        paint_at(&mut a, w, h);
+        assert!(a.back_control_rect().is_some(), "metadata {w}x{h}");
+        assert!(a.panel_rows().iter().all(|r| r.title != "Back"), "metadata {w}x{h}");
+        a.press(Key::Back);
+        a.settle(0.3);
+        let item = tv_core::media::MediaItem::new(
+            tv_core::media::MediaId::new("demo", "x"),
+            tv_core::media::MediaKind::Movie,
+            "Evening Orchestra",
+        );
+        a.open_fix_match(item);
+        a.settle(0.5);
+        paint_at(&mut a, w, h);
+        assert!(a.back_control_rect().is_some(), "fixmatch {w}x{h}");
+        assert!(a.panel_rows().iter().all(|r| r.title != "Back"), "fixmatch {w}x{h}");
+    }
+    tv_app::config::override_config_dir_on_this_thread(None);
+}
+
+#[test]
+fn every_panel_the_app_opens_has_a_back_check() {
+    let src = include_str!("back_navigation.rs");
+    for covered in [
+        "the_tuner_panel_goes_back_by_key_and_pointer",
+        "the_metadata_screen_goes_back_by_key_and_pointer",
+        "the_fix_match_view_goes_back_by_key_and_pointer",
+    ] {
+        assert!(src.contains(&format!("fn {covered}")), "{covered}");
+    }
+}
+
+#[test]
 fn the_tuner_panel_goes_back_by_key_and_pointer() {
     for way in WAYS {
         let mut a = home();

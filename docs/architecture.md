@@ -66,7 +66,7 @@ Posters and backdrops load on three worker threads: fetch, decode, resize to the
 
 Everything goes through one winit free layer. `window.rs` converts winit events into `tv_core::input::Event` and hands them to `App::input`. `Input` translates them into `Command` values: remote keys, hover, click with a count, drag, long select, scroll, tab, jumps, type ahead, text edits, clipboard, fullscreen, quit, search.
 
-The latest device wins, so pointer hover and keyboard focus never fight. The pointer hides after 3 seconds, never in kiosk mode and never over playback. Pointer and touch focus is a bright ring, remote and keyboard focus keeps the lifted glow.
+The latest device wins, so pointer hover and keyboard focus never fight. The pointer hides after 3 seconds, never in kiosk mode and never over playback. Pointer and touch focus is a lighter pill (the rest fill lifted to `pointer_rest_cap` in the glass_bench_ui theme) with a ring on cards and buttons, remote and keyboard focus keeps the full pill and the lifted glow. A key press, a wheel or the pointer leaving the window drops the hover look at once.
 
 Hit testing reuses the painted layout. Each view records a `pointer::Hits` list while it paints. `Pointable` is the small trait every view implements: focus at a slot, navigate, scroll, type ahead and an optional text field. `Nav` in `tv_core::focus` holds Tab, Home, End and pages.
 
