@@ -70,6 +70,7 @@ struct Live {
     stage: Stage,
     window: Arc<Window>,
     last: Instant,
+    last_paint: Instant,
     cursor: CursorDriver,
     transparent_cursor: Option<CustomCursor>,
     ime_on: bool,
@@ -116,6 +117,7 @@ struct Shell {
     mods: ModifiersState,
     router: InputRouter,
     touch_back: tv_app::touch_back::TouchBack,
+    frame_log: tv_app::frame_log::FrameLog,
     started: Instant,
     first_frame: tv_app::updates::FirstFrame,
     external_until: Instant,
@@ -221,7 +223,7 @@ impl Shell {
         config.present_mode = wgpu::PresentMode::Fifo;
         config.format = config.format.remove_srgb_suffix();
         config.view_formats = vec![];
-        config.desired_maximum_frame_latency = 1;
+        config.desired_maximum_frame_latency = if cfg!(feature = "ios") { 2 } else { 1 };
         surface.configure(&gpu.device, &config);
         #[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(unused_mut))]
         let mut stage = Stage::with_gpu(gpu.clone())?;
@@ -311,6 +313,7 @@ impl Shell {
             stage,
             window,
             last: Instant::now(),
+            last_paint: Instant::now(),
             cursor,
             transparent_cursor,
             ime_on: false,
@@ -580,6 +583,13 @@ impl ApplicationHandler for Shell {
                         .show_toast(&tv_app::frame_pump::toast_text(live.busy.frames_needed(interval_ms)));
                 }
                 let view = frame.texture.create_view(&Default::default());
+                if let Some(line) = self.frame_log.note(
+                    acquired_ms,
+                    now.duration_since(live.last_paint).as_secs_f32() * 1000.0,
+                ) {
+                    eprintln!("{line}");
+                }
+                live.last_paint = now;
                 let build_started = Instant::now();
                 let p = self.app.paint(
                     &mut live.stage,
@@ -760,6 +770,7 @@ fn run_inner(bench_options: Option<tv_app::bench::options::Options>) -> Result<(
         ),
         started: Instant::now(),
         touch_back: Default::default(),
+        frame_log: Default::default(),
         first_frame: tv_app::updates::FirstFrame::from_env(),
         external_until: Instant::now(),
         trace_loop: std::env::var("TVBENCH_TRACE_LOOP").is_ok(),

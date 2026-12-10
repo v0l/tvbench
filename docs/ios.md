@@ -30,7 +30,7 @@ The setup flow skips the Wifi step because the device owns its network. A swipe 
 
 - built for aarch64-apple-ios-sim and aarch64-apple-ios on the Mac (about 26 MB release binary, 100 s clean)
 - ran in the iPad Air 11-inch (M2) simulator: first frame renders through Metal at 1640x2310, the first run setup screen draws and fits portrait
-- ran on the iPad Air 5th generation (iPadOS 27.2.1): installed signed with the Apple Development identity, launched, first frame drew through Metal at 2360x1590 pixels; the first frames waited over 25 ms for the display, steady state not measured
+- ran on the iPad Air 5th generation (iPadOS 27.2.1): installed signed with the Apple Development identity, launched, first frame drew through Metal at 2360x1590 pixels; the idle home screen holds 60 fps (16.7 ms median, 16.8 ms p95, no GPU busy alert) with two frames in flight; with one frame in flight it ran at 30 fps and raised the alert
 
 ## Not verified
 

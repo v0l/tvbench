@@ -1,5 +1,6 @@
 pub mod app;
 pub mod frame_pump;
+pub mod frame_log;
 pub mod app_tile;
 pub mod art;
 pub mod audio_control;
