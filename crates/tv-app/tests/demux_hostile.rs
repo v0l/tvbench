@@ -190,10 +190,6 @@ fn find(hay: &[u8], needle: &[u8]) -> usize {
         .unwrap_or_else(|| panic!("{needle:?} not in the fixture"))
 }
 
-fn find_from(hay: &[u8], needle: &[u8], from: usize) -> usize {
-    from + find(&hay[from..], needle)
-}
-
 fn clip() -> Vec<u8> {
     data("bench_clip.mp4")
 }
@@ -506,7 +502,7 @@ fn endless_pes_without_a_next_start(packets: usize) -> Vec<u8> {
 fn hostile_transport_streams_are_refused_or_bounded() {
     let past_the_packet: Vec<u8> = {
         let mut b = ts_clip();
-        for p in b.chunks_exact_mut(188).skip(2) {
+        for p in b.as_chunks_mut::<188>().0.iter_mut().skip(2) {
             p[3] = 0x30 | (p[3] & 0xF);
             p[4] = 0xFF;
         }
@@ -514,7 +510,7 @@ fn hostile_transport_streams_are_refused_or_bounded() {
     };
     let every_adaptation_field_long: Vec<u8> = {
         let mut b = ts_clip();
-        for p in b.chunks_exact_mut(188) {
+        for p in b.as_chunks_mut::<188>().0.iter_mut() {
             p[3] = 0x30 | (p[3] & 0xF);
             p[4] = 0xFF;
         }
@@ -608,7 +604,7 @@ fn an_endless_live_stream_of_null_packets_is_refused_without_growing() {
     });
     assert!(m.took < Duration::from_secs(15), "{:?}", m.took);
     assert!(m.peak <= ts_budget(), "peak {}", m.peak);
-    let err = m.result.err().expect("an endless stream with no tables is refused");
+    let err = m.result.expect_err("an endless stream with no tables is refused");
     assert!(err.contains("program table"), "{err}");
 }
 
