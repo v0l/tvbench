@@ -212,6 +212,11 @@ impl Log {
 }
 
 pub fn run() -> Result<()> {
+    if std::env::var_os(tv_store::paths::CONFIG_DIR_VAR).is_none()
+        && let Some(dir) = tv_app::webos_update::data_dir()
+    {
+        unsafe { std::env::set_var(tv_store::paths::CONFIG_DIR_VAR, dir.join("config")) };
+    }
     let mut log = Log::open();
     if let Some(boot) = tv_app::webos_update::boot_check_at_start(tv_app::updates::CURRENT_VERSION) {
         log.line(&format!("update boot check {boot:?}"));
@@ -328,14 +333,22 @@ fn run_window(log: &mut Log) -> Result<()> {
     let mut suspended = false;
     let mut last = Instant::now();
     let mut frames = 0u64;
+    let mut render_ms_total = 0.0f32;
+    let started = Instant::now();
     let mut closing = false;
     while !closing && !app.quit {
         while unsafe { poll(raw.as_mut_ptr()) } != 0 {
             let Some(event) = decode_sdl(&raw) else { continue };
             for out in translate(event) {
                 match out {
-                    Out::Input(ev) => app.input(ev),
-                    Out::Media(k) => app.media_key(k),
+                    Out::Input(ev) => {
+                        log.line(&format!("key event {ev:?}"));
+                        app.input(ev)
+                    }
+                    Out::Media(k) => {
+                        log.line(&format!("media key {k:?}"));
+                        app.media_key(k)
+                    }
                     Out::Colour(c) => log.line(&format!("colour key {c:?}")),
                     Out::Focus(_) => {}
                     Out::Resize(w, h) => {
@@ -389,6 +402,17 @@ fn run_window(log: &mut Log) -> Result<()> {
         pump.present(frame);
         app.note_frame(now.elapsed().as_secs_f32() * 1000.0);
         frames += 1;
+        render_ms_total += now.elapsed().as_secs_f32() * 1000.0;
+        if frames % 120 == 0 {
+            log.line(&format!(
+                "webos frames {frames} window {}x{} render_ms_avg {:.2} elapsed_s {:.1}",
+                surface_config.width,
+                surface_config.height,
+                render_ms_total / 120.0,
+                started.elapsed().as_secs_f32()
+            ));
+            render_ms_total = 0.0;
+        }
         if frames == 1 {
             log.line("webos first frame presented");
             if let Some(dir) = tv_app::webos_update::data_dir() {
