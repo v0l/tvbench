@@ -243,6 +243,8 @@ pub struct LuminaPlayer {
     #[cfg(target_os = "linux")]
     radio: Option<crate::radio_player::RadioCore>,
     last_arrival: Option<Instant>,
+    #[cfg(target_os = "linux")]
+    tap: Option<crate::stream_tap::StreamTap>,
 }
 
 fn to_tracks(info: &MediaInfo, kinds: &[PmtAudio]) -> Vec<Track> {
@@ -345,6 +347,8 @@ impl LuminaPlayer {
             #[cfg(target_os = "linux")]
             radio: None,
             last_arrival: None,
+            #[cfg(target_os = "linux")]
+            tap: None,
         }
     }
 
@@ -369,6 +373,13 @@ impl LuminaPlayer {
         core.set_volume(self.volume);
         core.set_muted(self.muted);
         self.core = Some(core);
+        #[cfg(target_os = "linux")]
+        {
+            crate::audio_probe::reset();
+            self.tap = crate::stream_tap::is_live_satip(&url)
+                .then(|| crate::stream_tap::StreamTap::start(&url))
+                .flatten();
+        }
         self.shared.lock().unwrap().texture = None;
         self.last_info = None;
         self.last_kinds.clear();
@@ -515,8 +526,12 @@ impl LuminaPlayer {
 }
 
 impl LuminaPlayer {
+    pub fn shared_handles(&self) -> usize {
+        Arc::strong_count(&self.shared)
+    }
+
     fn probe_colour(&mut self, url: &str) {
-        let generation = {
+        let (generation, declared) = {
             let mut s = self.shared.lock().unwrap();
             s.generation += 1;
             if !self.colour_declared {
@@ -527,16 +542,19 @@ impl LuminaPlayer {
             s.deint.reset_stream();
             s.facts = None;
             s.pmt_audio.clear();
-            s.generation
+            (s.generation, s.colour)
         };
         #[cfg(target_os = "linux")]
         {
-            let shared = self.shared.clone();
+            let shared = Arc::downgrade(&self.shared);
             let url = url.to_string();
-            let scan_shared = self.shared.clone();
+            let scan_shared = Arc::downgrade(&self.shared);
             let scan_url = url.clone();
             std::thread::spawn(move || {
                 let scanned = crate::scan_probe::probe(&scan_url, Duration::from_secs(8));
+                let Some(scan_shared) = scan_shared.upgrade() else {
+                    return;
+                };
                 let mut s = scan_shared.lock().unwrap();
                 if s.generation == generation
                     && let Some(scanned) = scanned
@@ -547,9 +565,11 @@ impl LuminaPlayer {
                 }
             });
             std::thread::spawn(move || {
-                let declared = shared.lock().unwrap().colour;
                 if declared.is_some_and(|c| c.maps_with_rpu()) {
                     let rpu = crate::colour_probe::probe_rpu(&url, Duration::from_secs(10));
+                    let Some(shared) = shared.upgrade() else {
+                        return;
+                    };
                     let mut s = shared.lock().unwrap();
                     if s.generation == generation {
                         if let Some(rpu) = &rpu {
@@ -561,6 +581,9 @@ impl LuminaPlayer {
                 }
                 let (colour, decoded) =
                     crate::colour_probe::probe_with_caps(&url, Duration::from_secs(10));
+                let Some(shared) = shared.upgrade() else {
+                    return;
+                };
                 {
                     let mut s = shared.lock().unwrap();
                     if s.generation != generation {
@@ -575,7 +598,7 @@ impl LuminaPlayer {
             });
         }
         #[cfg(not(target_os = "linux"))]
-        let _ = (url, generation);
+        let _ = (url, generation, declared);
     }
 }
 
@@ -754,6 +777,18 @@ impl Player for LuminaPlayer {
             out.late_frames = Some(metrics.steady_out_of_sync_count);
             out.dropped_frames = Some(self.dropped_frames);
             out.buffer_percent = Some(core.buffering_percent());
+            #[cfg(target_os = "linux")]
+            {
+                let tap = self.tap.as_ref().map(|t| t.reading());
+                let health = crate::audio_probe::health(
+                    Some(metrics.current_drift_us),
+                    out.fps,
+                    core.frame_rate(),
+                    tap.as_ref(),
+                );
+                crate::audio_probe::trace(&health);
+                out.audio_health = Some(health);
+            }
         }
         #[cfg(target_os = "linux")]
         {
@@ -836,6 +871,10 @@ impl Player for LuminaPlayer {
         }
         if let Some(core) = self.core.take() {
             self.gate.close(core);
+        }
+        #[cfg(target_os = "linux")]
+        {
+            self.tap = None;
         }
         self.shared.lock().unwrap().texture = None;
     }

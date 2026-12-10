@@ -517,6 +517,11 @@ fn audio(i: &Inputs) -> Section {
     if let Some(p) = &i.audio_pick {
         rows.push(row("Picked", p.clone()));
     }
+    if let Some(h) = &i.reading.audio_health {
+        for (label, value) in h.rows() {
+            rows.push(row(label, value));
+        }
+    }
     Section {
         title: "Audio",
         rows,

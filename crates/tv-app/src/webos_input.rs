@@ -49,15 +49,24 @@ const fn e(scancode: i32, name: &'static str, key: LgKey) -> Entry {
     }
 }
 
+const fn r(scancode: i32, name: &'static str, key: LgKey) -> Entry {
+    Entry {
+        scancode,
+        name,
+        key,
+        recorded: true,
+    }
+}
+
 pub const TABLE: &[Entry] = &[
-    e(82, "Up", LgKey::Nav(KeyName::Up)),
-    e(81, "Down", LgKey::Nav(KeyName::Down)),
-    e(80, "Left", LgKey::Nav(KeyName::Left)),
-    e(79, "Right", LgKey::Nav(KeyName::Right)),
-    e(40, "OK", LgKey::Nav(KeyName::Enter)),
+    r(82, "Up", LgKey::Nav(KeyName::Up)),
+    r(81, "Down", LgKey::Nav(KeyName::Down)),
+    r(80, "Left", LgKey::Nav(KeyName::Left)),
+    r(79, "Right", LgKey::Nav(KeyName::Right)),
+    r(40, "OK", LgKey::Nav(KeyName::Enter)),
     e(88, "OK (keypad)", LgKey::Nav(KeyName::Enter)),
     e(158, "OK (return2)", LgKey::Nav(KeyName::Enter)),
-    e(482, "Back", LgKey::Nav(KeyName::Escape)),
+    r(482, "Back", LgKey::Nav(KeyName::Escape)),
     e(270, "Back (ac back)", LgKey::Nav(KeyName::Escape)),
     e(41, "Back (escape)", LgKey::Nav(KeyName::Escape)),
     e(505, "Exit", LgKey::Exit),
@@ -73,8 +82,8 @@ pub const TABLE: &[Entry] = &[
     e(286, "Fast forward", LgKey::Media(MediaKey::FastForward)),
     e(480, "Channel up", LgKey::Media(MediaKey::ChannelUp)),
     e(481, "Channel down", LgKey::Media(MediaKey::ChannelDown)),
-    e(484, "Cursor shown", LgKey::CursorShown),
-    e(485, "Cursor hidden", LgKey::CursorHidden),
+    r(484, "Cursor shown", LgKey::CursorShown),
+    r(485, "Cursor hidden", LgKey::CursorHidden),
     e(30, "1", LgKey::Digit('1')),
     e(31, "2", LgKey::Digit('2')),
     e(32, "3", LgKey::Digit('3')),
@@ -224,8 +233,13 @@ mod tests {
     }
 
     #[test]
-    fn no_key_is_recorded_from_a_tv_yet() {
-        assert_eq!(unrecorded().len(), TABLE.len());
+    fn only_the_keys_seen_on_the_c4_are_recorded() {
+        let recorded: Vec<&str> = TABLE.iter().filter(|e| e.recorded).map(|e| e.name).collect();
+        assert_eq!(
+            recorded,
+            ["Up", "Down", "Left", "Right", "OK", "Back", "Cursor shown", "Cursor hidden"]
+        );
+        assert_eq!(unrecorded().len(), TABLE.len() - 8);
     }
 
     #[test]
