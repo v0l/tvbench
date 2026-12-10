@@ -46,12 +46,13 @@ pub fn nvidia_devices(proc_dir: &std::path::Path) -> Vec<Device> {
         .collect()
 }
 
-pub fn render_nodes(dri: &std::path::Path) -> Vec<Device> {
+pub fn render_nodes(dri: &std::path::Path, sys_drm: &std::path::Path) -> Vec<Device> {
     let mut nodes: Vec<String> = std::fs::read_dir(dri)
         .map(|d| {
             d.filter_map(|e| e.ok())
                 .filter_map(|e| e.file_name().into_string().ok())
                 .filter(|n| n.starts_with("renderD"))
+                .filter(|n| !driven_by_nvidia(sys_drm, n))
                 .collect()
         })
         .unwrap_or_default();
@@ -68,25 +69,19 @@ pub fn render_nodes(dri: &std::path::Path) -> Vec<Device> {
         .collect()
 }
 
-pub fn visible_cuda_order(devices: Vec<Device>, visible: Option<&str>) -> Vec<Device> {
-    let Some(visible) = visible else {
-        return devices;
-    };
-    visible
-        .split(',')
-        .filter_map(|s| s.trim().parse::<usize>().ok())
-        .filter_map(|i| devices.iter().find(|d| d.index == i).cloned())
-        .enumerate()
-        .map(|(ordinal, d)| Device { ordinal, ..d })
-        .collect()
+fn driven_by_nvidia(sys_drm: &std::path::Path, node: &str) -> bool {
+    std::fs::read_link(sys_drm.join(node).join("device").join("driver"))
+        .ok()
+        .and_then(|p| p.file_name().map(|n| n == "nvidia"))
+        .unwrap_or(false)
 }
 
 pub fn devices() -> Vec<Device> {
-    let mut out = visible_cuda_order(
-        nvidia_devices(std::path::Path::new("/proc/driver/nvidia/gpus")),
-        std::env::var("CUDA_VISIBLE_DEVICES").ok().as_deref(),
-    );
-    out.extend(render_nodes(std::path::Path::new("/dev/dri")));
+    let mut out = nvidia_devices(std::path::Path::new("/proc/driver/nvidia/gpus"));
+    out.extend(render_nodes(
+        std::path::Path::new("/dev/dri"),
+        std::path::Path::new("/sys/class/drm"),
+    ));
     out
 }
 
@@ -110,7 +105,9 @@ fn backend_for(device: &Device) -> Arc<dyn hwmedia::Backend> {
 
 fn probe_backend(device: &Device) -> Arc<dyn hwmedia::Backend> {
     let parts: Vec<Arc<dyn hwmedia::Backend>> = match device.backend {
-        "nvidia" => match hwmedia::NvidiaBackend::probe_ordinal(device.ordinal) {
+        "nvidia" => match hwmedia::NvidiaBackend::probe_device(
+            &hwmedia::DeviceTarget::from_pci_bus_id(&device.node),
+        ) {
             Ok(b) => vec![Arc::new(b)],
             Err(e) => return Arc::new(Unavailable(e.to_string())),
         },
@@ -543,16 +540,21 @@ mod tests {
         assert_eq!(d.iter().map(|d| d.label()).collect::<Vec<_>>(), ["GPU 0", "GPU 1"]);
         assert_eq!(d[1].node, "0000:21:00.0");
         let dri = tempfile::tempdir().unwrap();
-        for n in ["renderD129", "card0", "renderD128"] {
+        let sys = tempfile::tempdir().unwrap();
+        for n in ["renderD129", "card0", "renderD128", "renderD130"] {
             std::fs::write(dri.path().join(n), b"").unwrap();
         }
-        let nodes = render_nodes(dri.path());
-        assert_eq!(nodes.len(), 2);
-        assert!(nodes[0].node.ends_with("renderD128"));
-        let only_second = visible_cuda_order(d, Some("1"));
-        assert_eq!(only_second.len(), 1);
-        assert_eq!((only_second[0].index, only_second[0].ordinal), (1, 0));
-        assert_eq!(only_second[0].label(), "GPU 1");
+        for (node, driver) in [("renderD128", "nvidia"), ("renderD129", "i915")] {
+            let dev = sys.path().join(format!("dev-{node}"));
+            std::fs::create_dir_all(sys.path().join(node)).unwrap();
+            std::fs::create_dir_all(&dev).unwrap();
+            std::os::unix::fs::symlink(&dev, sys.path().join(node).join("device")).unwrap();
+            std::os::unix::fs::symlink(format!("/drivers/{driver}"), dev.join("driver")).unwrap();
+        }
+        let nodes = render_nodes(dri.path(), sys.path());
+        assert_eq!(nodes.len(), 2, "{nodes:?}");
+        assert!(nodes[0].node.ends_with("renderD129"));
+        assert!(nodes[1].node.ends_with("renderD130"));
     }
 
     #[test]
