@@ -176,9 +176,10 @@ Install from a release: download `tvbench-<tag>-webos-armv7.ipk`, check it again
 | hwmedia V4L2 decode and NDL probe | from the hwmedia run log, not rerun here |
 | ipk built from the real cross build (13 MB), members, appinfo, icons, ELF arch, size and version checked by `scripts/test-webos-package.sh` | done, no TV |
 | Install and remove scripts in dry run | done, no TV |
-| Install, appears in the launcher list, launch, remove | not tried |
-| Any tvbench or wgpu code on the TV | not tried |
-| Window, GLES context, frame times, video plane, passthrough, remote keys | not tried (window, GLES and keys are written, see Window, graphics and input backend) |
+| Install, appears in the launcher list, launch, remove | done on the C4, the process stays up under sam |
+| Window, GLES context, frame times | done on the C4: Mali-G52, GL, Fifo, 1920x1080, about 25 fps, 3 to 5 ms render |
+| Remote keys | Up, Down, Left, Right, Enter, Back (as Escape), cursor shown and hidden, pointer and wheel recorded and working. Play, Pause, colour keys, channel keys and digits not recorded |
+| Video plane, passthrough | not tried |
 | Presented video and audio through the TV decoder | written and tested with the fake backend only, not tried (see webos-play.md) |
 
 ## Follow up steps

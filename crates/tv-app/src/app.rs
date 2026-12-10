@@ -1535,6 +1535,16 @@ impl App {
         }
     }
 
+    pub fn play_channel(&mut self, id: MediaId) {
+        self.controls.reset();
+        self.start_playback(id);
+    }
+
+    pub fn stop_channel(&mut self) {
+        self.playback.stop(&self.env.data);
+        self.playing = None;
+    }
+
     pub fn playback_phase(&self) -> Option<crate::playback::Phase> {
         self.playback.session.as_ref().map(|s| s.phase.clone())
     }
