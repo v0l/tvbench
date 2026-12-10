@@ -1,8 +1,11 @@
 pub mod enricher;
 pub mod release;
 pub mod service;
+pub mod worker;
 pub mod wrapper;
 
+#[cfg(test)]
+mod worker_tests;
 #[cfg(test)]
 mod enricher_tests;
 #[cfg(test)]

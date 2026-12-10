@@ -139,6 +139,27 @@ impl LibraryStore {
         })
     }
 
+    pub fn work_push_many(
+        &self,
+        source: &str,
+        rows: &[(String, String)],
+        kind: &str,
+        priority: i64,
+        now: i64,
+    ) -> Result<usize> {
+        self.db.write(|t| {
+            let mut n = 0;
+            let mut s = t.prepare(
+                "INSERT OR IGNORE INTO work (source, key, kind, priority, payload, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
+            )?;
+            for (key, payload) in rows {
+                n += s.execute(params![source, key, kind, priority, payload, now])?;
+            }
+            Ok(n)
+        })
+    }
+
     pub fn work_boost(&self, source: &str, keys: &[String], priority: i64) -> Result<usize> {
         self.db.write(|t| {
             let mut n = 0;
@@ -185,6 +206,27 @@ impl LibraryStore {
             row.lease_until = now + lease_secs;
             row.attempts += 1;
             Ok(Some(row))
+        })
+    }
+
+    pub fn work_sources(&self) -> Vec<String> {
+        self.db
+            .read(|c| {
+                let mut s = c.prepare(
+                    "SELECT DISTINCT source FROM work WHERE state IN ('pending', 'leased') ORDER BY source",
+                )?;
+                let rows = s.query_map([], |r| r.get(0))?;
+                rows.collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn work_release_leases(&self, now: i64) -> Result<usize> {
+        self.db.write(|t| {
+            t.execute(
+                "UPDATE work SET state = 'pending', lease_until = 0, updated_at = ?1 WHERE state = 'leased'",
+                [now],
+            )
         })
     }
 

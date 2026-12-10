@@ -27,6 +27,10 @@ enum Act {
     Test(&'static str),
     Threshold,
     ClearCache,
+    Pause,
+    RetryFailed,
+    WhilePlaying,
+    Budget(&'static str),
 }
 
 struct Row {
@@ -50,6 +54,8 @@ pub struct MetadataView {
     message: Option<String>,
     keys: ui::FocusAnim,
     last_key_focus: Option<(usize, usize)>,
+    gate: Option<tv_core::metadata::worker::Gate>,
+    current: Option<String>,
     t: f32,
     hits: Hits,
 }
@@ -92,6 +98,8 @@ impl MetadataView {
             message: None,
             keys: ui::FocusAnim::new(),
             last_key_focus: None,
+            gate: None,
+            current: None,
             t: 0.0,
             hits: Hits::default(),
         }
@@ -260,6 +268,65 @@ impl MetadataView {
         });
         out.push(Row {
             row: PanelRow {
+                title: "Background worker".into(),
+                detail: self.worker_detail(e),
+                value: self
+                    .gate
+                    .map(|g| g.label().to_string())
+                    .unwrap_or_else(|| "Idle".into()),
+                ..PanelRow::default()
+            },
+            act: None,
+        });
+        let paused = e.config().setting(&tv_store::settings::METADATA_PAUSED);
+        out.push(Row {
+            row: PanelRow {
+                title: if paused { "Resume" } else { "Pause" }.into(),
+                detail: "Stops or continues filling in details in the background".into(),
+                ..PanelRow::default()
+            },
+            act: Some(Act::Pause),
+        });
+        out.push(Row {
+            row: PanelRow {
+                title: "Retry failed".into(),
+                detail: "Puts every failed item back in the queue".into(),
+                value: e.library().work_counts().failed.to_string(),
+                ..PanelRow::default()
+            },
+            act: Some(Act::RetryFailed),
+        });
+        out.push(Row {
+            row: PanelRow {
+                title: "Fetch while playing".into(),
+                detail: "Off keeps the box free for video".into(),
+                value: if e.config().setting(&tv_store::settings::METADATA_WHILE_PLAYING) {
+                    "On"
+                } else {
+                    "Off"
+                }
+                .into(),
+                ..PanelRow::default()
+            },
+            act: Some(Act::WhilePlaying),
+        });
+        for svc in [TMDB, TVDB] {
+            let day = (e.clock())() / tv_core::metadata::worker::DAY_SECS;
+            out.push(Row {
+                row: PanelRow {
+                    title: format!("{} requests per day", service_name(svc)),
+                    detail: format!(
+                        "Used today: {}. The default is the most the service's published limits allow a small app",
+                        e.library().budget_used(svc, day)
+                    ),
+                    value: tv_core::metadata::worker::budget_of(e.config(), svc).to_string(),
+                    ..PanelRow::default()
+                },
+                act: Some(Act::Budget(svc)),
+            });
+        }
+        out.push(Row {
+            row: PanelRow {
                 title: "Clear metadata cache".into(),
                 detail: "Saved answers are used when the box is offline".into(),
                 value: size_label(e.cache_bytes()),
@@ -268,6 +335,21 @@ impl MetadataView {
             act: Some(Act::ClearCache),
         });
         out
+    }
+
+    fn worker_detail(&self, e: &Enricher) -> String {
+        let c = e.library().work_counts();
+        let mut s = format!(
+            "{} waiting, {} done, {} failed, {} skipped",
+            c.open(),
+            c.done,
+            c.failed,
+            c.skipped
+        );
+        if let Some(cur) = &self.current {
+            s.push_str(&format!(". Now: {cur}"));
+        }
+        s
     }
 
     fn move_sel(&mut self, down: bool) {
@@ -368,6 +450,41 @@ impl MetadataView {
                         .set_setting(&tv_store::settings::METADATA_THRESHOLD, &next);
                 }
             }
+            Act::Pause => {
+                if let Some(e) = &self.enricher {
+                    let now = e.config().setting(&tv_store::settings::METADATA_PAUSED);
+                    let _ = e
+                        .config()
+                        .set_setting(&tv_store::settings::METADATA_PAUSED, &!now);
+                }
+            }
+            Act::RetryFailed => {
+                if let Some(e) = &self.enricher {
+                    let n = e.library().work_retry_failed((e.clock())()).unwrap_or(0);
+                    self.message = Some(format!("{n} items queued again"));
+                }
+            }
+            Act::WhilePlaying => {
+                if let Some(e) = &self.enricher {
+                    let now = e
+                        .config()
+                        .setting(&tv_store::settings::METADATA_WHILE_PLAYING);
+                    let _ = e
+                        .config()
+                        .set_setting(&tv_store::settings::METADATA_WHILE_PLAYING, &!now);
+                }
+            }
+            Act::Budget(svc) => {
+                if let Some(e) = &self.enricher {
+                    let cur = tv_core::metadata::worker::budget_of(e.config(), svc);
+                    let base = tv_core::metadata::worker::default_budget(svc);
+                    let steps = [base / 4, base / 2, base, base * 2];
+                    let i = steps.iter().position(|s| *s == cur).unwrap_or(2);
+                    let mut map = e.config().setting(&tv_store::settings::METADATA_BUDGET);
+                    map.insert(svc.to_string(), steps[(i + 1) % steps.len()]);
+                    let _ = e.config().set_setting(&tv_store::settings::METADATA_BUDGET, &map);
+                }
+            }
             Act::ClearCache => {
                 if let Some(e) = &self.enricher {
                     self.message = Some(match e.clear_cache() {
@@ -403,6 +520,8 @@ impl Panel for MetadataView {
 
     fn step(&mut self, dt: f32, env: &Env) {
         self.t += dt;
+        self.gate = env.metadata_view.gate;
+        self.current = env.metadata_view.status.as_ref().and_then(|s| s.current.clone());
         if let Some((svc, job)) = &mut self.testing
             && let Some(r) = job.poll()
         {

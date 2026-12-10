@@ -67,6 +67,47 @@ TheTVDB: the API page says it is available to commercial projects and to individ
 
 TheTVDB episodes are fetched through a season type: `default`, `dvd` or `absolute`. The default is `default`. Anime absolute numbering uses `absolute`, which looks an episode up by its number alone.
 
+## The background worker
+
+A thread named `metadata-worker` (never the render thread) walks the `work` table of `library.db` and fills what is missing. It starts with the app and does nothing while every source is off: no request is made, proven by a recording fake in `worker_tests.rs`.
+
+### Queue
+
+A row is (source, key, kind, state, priority, attempts, next_try_at, lease_until, last_error, detail). States: pending, leased, done, failed, skipped. Priority: 100 for items on screen (Home rails, the open Library page), 50 for the rest of what the user browses, 10 for the slow sweep. Rows are taken by priority, then oldest first. A lease lasts 120 s, so a row left leased by a crash is taken again after it expires and a start releases leases at once. The queue survives restarts and a key is unique per source, so a row is never duplicated. A low confidence match ends as `skipped` with the reason `low confidence` and the scored candidates in `detail`, which Fix match can read. `Clear metadata cache` puts finished rows back to pending.
+
+### Order of fill rules
+
+A stored choice (`config.db` overrides) wins and is never written by the worker. An id hint in the name comes next, then a search. Fields the source already has are never replaced.
+
+### Limits
+
+| Rule | Value | Source |
+|---|---|---|
+| TMDB pace | 20 requests per second burst and sustained in the client bucket | TMDB removed its old 40 per 10 s limit in December 2019 and now says only that an upper limit around 40 requests per second exists and may change, and to respect a 429 |
+| TMDB concurrency | 1 in flight | the developer docs state no concurrency limit, so the worker takes the cautious value |
+| TheTVDB concurrency | 1 in flight | the v4 API page gives no limit, one until the terms say otherwise |
+| TheTVDB token | login again on a 401 | the token expires, the client logs in once more |
+| 429 | wait `Retry-After` when sent, else the backoff below, and hold that service | HTTP semantics, RFC 9110 section 10.2.3 |
+| 5xx and 429 without a header | 30 s doubled each attempt, capped at 1 hour, spread 75 to 125 percent by a hash of the key, 6 attempts then failed | no service documents a base, so 30 s is a chosen floor, not a published figure |
+| Network down | rows are parked 30 s without counting an attempt, nothing is sent while the system says the network is down | |
+| Daily budget | TMDB 20000, TheTVDB 5000 requests a day, counted per day in `budget`, changed in Settings, Metadata | chosen from the pace above, neither service publishes a daily cap |
+| Playing video | the worker waits unless `Fetch while playing` is on | |
+| Pause | `Pause` and `Resume` in Settings, Metadata, stored in `metadata_paused` | |
+
+Battery and metered gates exist in the worker through `Conditions`, but the app wires no OS source for them yet, so they never close.
+
+### Images
+
+A poster, backdrop and still found by a match are fetched through the service client and resized once to the sizes the UI draws (poster 240 by 360, backdrop 512 by 288, still 384 by 216) into the existing poster cache, which keeps its 256 MB cap and drops the least recently used file first. Nothing is fetched when the source setting is off.
+
+### Satellite channels
+
+`Enricher::queue_logo` and `queue_programme` put channel logos and live programmes in the same queue. A programme is keyed by normalised title and year, so a zap to a title already looked up sends nothing. Both do nothing while the source is off.
+
+### Settings screen
+
+Settings, Metadata shows the worker state, the counts of waiting, done, failed and skipped, the current item, Pause or Resume, Retry failed, Fetch while playing, requests used today beside the budget, and Clear metadata cache. A small chip in the menu bar reads `Fetching details` while a row is being worked. A finished row sends a change notice and the open Home or Library view refreshes only that item from the cache, so focus and scroll do not move.
+
 ## Not covered
 
 Real calls to TMDB and TheTVDB have never been made. The clients follow the documented shapes and are tested against local fakes only.

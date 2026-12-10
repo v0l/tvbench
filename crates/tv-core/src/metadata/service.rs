@@ -67,6 +67,10 @@ pub enum MetadataError {
     Offline,
     #[error("timed out")]
     Timeout,
+    #[error("service error {0}")]
+    ServerError(u16),
+    #[error("daily request budget used")]
+    BudgetSpent,
     #[error("the reply could not be read")]
     Malformed,
     #[error("no key set")]
