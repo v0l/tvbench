@@ -44,4 +44,16 @@ Verdict: tvbench cannot use the TV's built-in tuner as a source. No `webos-tuner
 
 ## Install and playback on the TV
 
-Not yet recorded here.
+The first real run of tvbench on the C4. The ipk built with `scripts/webos-build.sh` (release, armv7, 52 s, 25 MB binary, newest glibc symbol 2.39, check ok) and packed with `scripts/webos-package.sh` (15 MB ipk) installed with `scripts/webos-install.sh 10.100.6.13` and showed in `listApps`. The user was watching `org.jellyfin.webos`, MemAvailable 436404 kB.
+
+| Step | Result |
+|---|---|
+| Launch with `luna://com.webos.applicationManager/launch` | `sam` logged `NL_APP_LAUNCH_BEGIN` and made the jail, but no tvbench process stayed up and the foreground app stayed Jellyfin. No `webos.log` appeared in the app config directory |
+| Run the binary by hand from the root shell with `XDG_RUNTIME_DIR=/tmp/xdg WAYLAND_DISPLAY=wayland-0` and a private `TVBENCH_CONFIG_DIR` | The dynamic loader resolved every library. The log says `webos window 1920x1080 modes [(1920, 1080)]`, so SDL opened a window and the mode list came back. Then `webos window failed: no adapter`, exit code 1: `No suitable graphics adapter found ... gl not compatible with provided surface` |
+| Second message | `Invalid appId specified OR Unsupported Application Type: (null)` from the SDL luna bridge, expected for a process not started by `sam` |
+
+So the window and the SDL load work on the C4, and the wgpu GLES path does not yet find an adapter that fits the surface made from the SDL window. Nothing after that point ran: no first frame, no key was received, no SAT>IP source was added, no channel or radio service was played and the minisatip box was never tuned (it was idle, one ssh client, no stream). Decoder path, frame rate, render time per frame and the memory with the app running were not measured. Every key row stays unrecorded.
+
+The app was removed with `scripts/webos-remove.sh` and `listApps` no longer lists it. The jail directory, the app folder and the temporary files are gone. The TV settings, inputs and other apps were not touched, and no key was injected.
+
+Next step: find why `request_adapter` with the GL backend rejects the surface (the EGL display from the SDL `wl_display`, the Mali EGL config for the window surface, wgpu 30 GL surface creation), then repeat the run.
