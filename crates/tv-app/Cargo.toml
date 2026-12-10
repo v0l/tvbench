@@ -4,6 +4,7 @@ edition.workspace = true
 version.workspace = true
 license.workspace = true
 publish.workspace = true
+autotests = false
 
 [lints]
 workspace = true
@@ -13,52 +14,50 @@ name = "tvbench"
 path = "src/main.rs"
 
 [[test]]
-name = "deinterlace_rate"
+name = "desktop"
+path = "tests/groups/desktop.rs"
 required-features = ["desktop"]
 
 [[test]]
-name = "dovi_player"
-required-features = ["desktop"]
+name = "layout"
+path = "tests/groups/layout.rs"
 
 [[test]]
-name = "hls_timeline"
-required-features = ["desktop"]
+name = "navigation"
+path = "tests/groups/navigation.rs"
 
 [[test]]
-name = "live_panel"
-required-features = ["desktop"]
+name = "player"
+path = "tests/groups/player.rs"
 
 [[test]]
-name = "lumina_live"
-required-features = ["desktop"]
+name = "live"
+path = "tests/groups/live.rs"
 
 [[test]]
-name = "lumina_player"
-required-features = ["desktop"]
+name = "library"
+path = "tests/groups/library.rs"
 
 [[test]]
-name = "policy_drift"
-required-features = ["desktop"]
-
-[[test]]
-name = "playback_suite"
-required-features = ["desktop"]
-
-[[test]]
-name = "system_audio_player"
-required-features = ["desktop"]
-
-[[test]]
-name = "system_audio"
-required-features = ["desktop"]
+name = "system"
+path = "tests/groups/system.rs"
 
 [[test]]
 name = "radio_live"
+path = "tests/radio_live.rs"
 required-features = ["desktop"]
 
 [[test]]
-name = "real_radio"
-required-features = ["desktop"]
+name = "demux_hostile"
+path = "tests/demux_hostile.rs"
+
+[[test]]
+name = "app_log"
+path = "tests/app_log.rs"
+
+[[test]]
+name = "log_canary"
+path = "tests/log_canary.rs"
 
 [[example]]
 name = "deint_proof"
