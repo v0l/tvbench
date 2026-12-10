@@ -478,36 +478,6 @@ pub fn now_line(guide: &[Programme], now: i64) -> Option<(String, Option<String>
     ))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn prog(title: &str, start: i64, end: i64) -> Programme {
-        Programme::new(
-            tv_core::media::MediaId::new("demo", "channel-1"),
-            title,
-            start,
-            end,
-        )
-    }
-
-    #[test]
-    fn the_now_line_names_the_current_and_next_programme() {
-        let guide = vec![
-            prog("Harbour Forecast", 36_000, 37_800),
-            prog("Tide Tables", 37_800, 39_600),
-            prog("Gannet Cam Live", 39_600, 41_400),
-        ];
-        let (now, next) = now_line(&guide, 37_000).unwrap();
-        assert!(now.starts_with("Now   Harbour Forecast"));
-        assert_eq!(next.unwrap(), "Next   Tide Tables   10:30");
-        let (now, next) = now_line(&guide, 39_700).unwrap();
-        assert!(now.starts_with("Now   Gannet Cam Live"));
-        assert_eq!(next, None);
-        assert!(now_line(&guide, 35_000).is_none());
-    }
-}
-
 pub fn message(p: &mut Painter, x: f32, y: f32, title: &str, hint: &str) {
     glass_bench_ui::message(p, &skin(), x, y, title, hint);
 }
@@ -618,5 +588,35 @@ pub fn card_captioned(
                 .lines(1),
         );
         p.pop_transform();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn prog(title: &str, start: i64, end: i64) -> Programme {
+        Programme::new(
+            tv_core::media::MediaId::new("demo", "channel-1"),
+            title,
+            start,
+            end,
+        )
+    }
+
+    #[test]
+    fn the_now_line_names_the_current_and_next_programme() {
+        let guide = vec![
+            prog("Harbour Forecast", 36_000, 37_800),
+            prog("Tide Tables", 37_800, 39_600),
+            prog("Gannet Cam Live", 39_600, 41_400),
+        ];
+        let (now, next) = now_line(&guide, 37_000).unwrap();
+        assert!(now.starts_with("Now   Harbour Forecast"));
+        assert_eq!(next.unwrap(), "Next   Tide Tables   10:30");
+        let (now, next) = now_line(&guide, 39_700).unwrap();
+        assert!(now.starts_with("Now   Gannet Cam Live"));
+        assert_eq!(next, None);
+        assert!(now_line(&guide, 35_000).is_none());
     }
 }
