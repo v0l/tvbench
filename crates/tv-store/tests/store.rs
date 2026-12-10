@@ -281,7 +281,7 @@ fn the_metadata_cache_survives_an_upgrade_from_every_older_schema_that_has_it() 
     for schema in 0..=tv_store::LIBRARY_SCHEMA {
         let dir = tempfile::tempdir().unwrap();
         let old = LibraryStore::open_at(dir.path(), schema).unwrap();
-        let has_table = old.counts().unwrap().contains_key("metadata_entries");
+        let has_table = schema >= 2;
         if has_table {
             old.put_entry("tmdb", "meta", "movie:1", "{}", 3600, 1000).unwrap();
         }
