@@ -50,6 +50,8 @@ Pointer and touch: tapping a tab moves region focus to the Menu, tapping a card 
 
 Scrolling comes only from the mouse wheel, touch drag, page keys and keyboard focus moves. Moving the pointer over a row focuses it but never scrolls the list: `Env::pointer_focus` is set while the pointer moves focus, and every view skips its scroll to focus step then. A click focuses and activates without recentring. The next key press scrolls from the focused row as before. Every scrolled list follows the anchor rule `tv_core::scroll::scroll_target`; Settings glides on `glass_bench_ui::ScrollState`, the other screens on a timed `Tween`, so no scroll speed depends on the frame rate.
 
+The anchor rule at both ends: the first rows sit where the page lays them out until their centre passes the anchor line (0.38 of the list height by default), so the top of the page is never pushed down. From then on the focused row centre stays on the line, down to the last row: `ScrollSpec::screen` gives every full screen list `view * (1 - anchor)` of end room past its content. A list that fits its view does not scroll at all, except Home, which also scrolls a short page so the last shelf still reaches the line. Framed panels (setup, Add source, `panel.rs` lists) scroll whole rows inside a fixed window and stop at the last row.
+
 ## Deep links into Settings
 
 `App::open_settings("category/row")` opens Settings from any screen with that row focused, for example `video/hdr-output`. The paths come from `settings_rows.rs` and are listed in [settings.md](settings.md).

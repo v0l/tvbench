@@ -340,14 +340,8 @@ impl DetailsView {
     }
 
     fn sync_extent(&mut self, reduced: bool) {
-        let content = RAIL_TOP + RAIL_H + self.base_dy + RAIL_PAD;
-        let y_content = if content <= self.view_h {
-            self.view_h
-        } else {
-            content + self.view_h * (1.0 - self.anchor)
-        };
         self.yscroll.set_reduced(reduced);
-        self.yscroll.set_extent(y_content, self.view_h);
+        self.yscroll.set_extent(self.y_spec().extent(), self.view_h);
         let x_view = self.view_w - 144.0 - self.dx;
         self.xscroll.set_reduced(reduced);
         self.xscroll
@@ -369,10 +363,12 @@ impl DetailsView {
             return 0.0;
         }
         let top = RAIL_TOP + self.base_dy;
+        tv_core::scroll::scroll_target(&self.y_spec(), top, RAIL_H)
+    }
+
+    fn y_spec(&self) -> tv_core::scroll::ScrollSpec {
         let content = RAIL_TOP + RAIL_H + self.base_dy + RAIL_PAD;
-        let spec = tv_core::scroll::ScrollSpec::new(content, self.view_h, self.anchor)
-            .end_room(self.view_h * (1.0 - self.anchor));
-        tv_core::scroll::scroll_target(&spec, top, RAIL_H)
+        tv_core::scroll::ScrollSpec::screen(content, self.view_h, self.anchor)
     }
 
     pub fn press(&mut self, key: Key, env: &mut Env) -> Outcome {

@@ -4,7 +4,7 @@ impl LiveView {
     pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
         let lay = env.layout;
         self.fit(&lay);
-        self.follow_focus(&lay);
+        self.follow_focus();
         crate::panel::paint_backdrop(p, env);
         self.hits.begin();
         self.paint_chips(st, p);

@@ -27,9 +27,7 @@ pub fn poster_scroll(
     height: f32,
     clearance: f32,
 ) -> f32 {
-    let spec = tv_core::scroll::ScrollSpec::new(content_h, view_h, anchor)
-        .end_room(view_h * (1.0 - anchor))
-        .clearance(clearance);
+    let spec = tv_core::scroll::ScrollSpec::screen(content_h, view_h, anchor).clearance(clearance);
     tv_core::scroll::scroll_target(&spec, top, height)
 }
 
@@ -305,8 +303,8 @@ impl LibraryView {
 
     fn sync_extent(&mut self, reduced: bool) {
         self.yscroll.set_reduced(reduced);
-        self.yscroll
-            .set_extent(self.content_h() + self.view_h * (1.0 - self.anchor), self.view_h);
+        let spec = tv_core::scroll::ScrollSpec::screen(self.content_h(), self.view_h, self.anchor);
+        self.yscroll.set_extent(spec.extent(), self.view_h);
     }
 
     fn max_y(&self) -> f32 {

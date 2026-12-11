@@ -189,14 +189,10 @@ impl SearchView {
     }
 
     fn sync_extent(&mut self, reduced: bool) {
-        let rows = self.results.len().div_ceil(self.cols);
-        let content = if rows == 0 || self.content_h() <= self.view_h {
-            self.view_h
-        } else {
-            self.content_h() + self.view_h * (1.0 - self.anchor)
-        };
+        let content = if self.results.is_empty() { 0.0 } else { self.content_h() };
+        let spec = tv_core::scroll::ScrollSpec::screen(content, self.view_h, self.anchor);
         self.yscroll.set_reduced(reduced);
-        self.yscroll.set_extent(content, self.view_h);
+        self.yscroll.set_extent(spec.extent(), self.view_h);
     }
 
     fn results_y(&self) -> f32 {
