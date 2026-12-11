@@ -4,7 +4,7 @@ Interlaced video (1080i and 576i satellite and terrestrial channels, DVD rips, T
 
 ## Detection
 
-`tv_core::scan` reads the first part of the video elementary stream (`tv-app/src/scan_probe.rs` pulls about 2.5 s of it from the url with a second GStreamer pipeline) and gives `Interlace { None, TopFirst, BottomFirst, Mixed }`.
+`tv_core::scan` reads the first part of the video elementary stream (`tv-app/src/scan_probe.rs` pulls about 2.5 s of it from the url through a second FFmpeg demuxer) and gives `Interlace { None, TopFirst, BottomFirst, Mixed }`.
 
 | Codec | What is read |
 |---|---|

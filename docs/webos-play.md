@@ -14,7 +14,7 @@ Two ways to show video on the TV were weighed.
 | Cost | no copies | NM12 upload per frame, unmeasured at 1080p and 4K |
 | State | `NDL_DirectMediaLoad` still crashes inside a registered app, so UNPROVEN | decode is bit exact with the two plane NM12 format (hwmedia 2274, merged), no window involved |
 
-Chosen: presented NDL video first, because it keeps the TV's picture engine and passthrough and costs no copies. The V4L2 frames path stays the fallback and is not built yet. The pinned lumina player is GStreamer and has no FFmpeg or hwmedia path (its FFmpeg series is an open pull request), so tvbench has its own `PresentedPlayer` and does not wait for it.
+Chosen: presented NDL video first, because it keeps the TV's picture engine and passthrough and costs no copies. The V4L2 frames path stays the fallback and is not built yet. The pinned lumina player is FFmpeg and hwmedia on desktop Linux; it is not built for webOS, which keeps FFmpeg out of the TV binary (its FFmpeg series is an open pull request), so tvbench has its own `PresentedPlayer` and does not wait for it.
 
 ## Code
 

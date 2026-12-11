@@ -245,6 +245,24 @@ pub struct LuminaPlayer {
     last_arrival: Option<Instant>,
     #[cfg(target_os = "linux")]
     tap: Option<crate::stream_tap::StreamTap>,
+    pending: Option<Pending>,
+    audio: Option<crate::audio_pipe::AudioPipe>,
+    attempts: Option<Arc<crate::decoder_probe::Attempts>>,
+    pin: crate::decoder_probe::Pin,
+    url: Option<String>,
+}
+
+type Opening = Result<crate::decoder_probe::Opened, String>;
+
+struct Pending {
+    cancel: Arc<std::sync::atomic::AtomicBool>,
+    rx: std::sync::mpsc::Receiver<Opening>,
+}
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        self.cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 fn to_tracks(info: &MediaInfo, kinds: &[PmtAudio]) -> Vec<Track> {
@@ -349,6 +367,11 @@ impl LuminaPlayer {
             last_arrival: None,
             #[cfg(target_os = "linux")]
             tap: None,
+            pending: None,
+            audio: None,
+            attempts: None,
+            pin: crate::decoder_probe::Pin::Any,
+            url: None,
         }
     }
 
@@ -357,22 +380,26 @@ impl LuminaPlayer {
     }
 
     fn open(&mut self, url: &str, start_secs: u32) {
-        #[cfg(target_os = "linux")]
-        {
-            crate::decoder_probe::install();
-            crate::decoder_probe::reset();
-        }
         let url = if url.contains("://") {
             url.to_string()
         } else {
             format!("file://{url}")
         };
-        let mut core = CorePlayer::new(url.clone());
         self.probe_colour(&url);
-        core.init_decoder();
-        core.set_volume(self.volume);
-        core.set_muted(self.muted);
-        self.core = Some(core);
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (thread_url, thread_cancel, pin) = (url.clone(), cancel.clone(), self.pin.clone());
+        std::thread::Builder::new()
+            .name("tvbench-open".into())
+            .spawn(move || {
+                let opened = crate::decoder_probe::open_pinned(&thread_url, &pin, thread_cancel);
+                let _ = tx.send(opened);
+                crate::wake::notify();
+            })
+            .ok();
+        self.pending = Some(Pending { cancel, rx });
+        self.url = Some(url.clone());
+        self.attempts = None;
         #[cfg(target_os = "linux")]
         {
             crate::audio_probe::reset();
@@ -401,6 +428,55 @@ impl LuminaPlayer {
         {
             self.open(&url, at);
         }
+    }
+
+    fn finish_open(&mut self) -> Option<String> {
+        let opened = match self.pending.as_ref()?.rx.try_recv() {
+            Ok(o) => o,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return None,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                Err("the decoder thread stopped".to_string())
+            }
+        };
+        if let Some(mut p) = self.pending.take() {
+            p.cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        }
+        let opened = match opened {
+            Ok(o) => o,
+            Err(e) => return Some(e),
+        };
+        let crate::decoder_probe::Opened {
+            decoder,
+            providers,
+            attempts,
+        } = opened;
+        self.attempts = Some(attempts);
+        let url = self.url.clone().unwrap_or_default();
+        let media = lumina_video_core::video::VideoDecoderBackend::media_info(&decoder);
+        let mut core = CorePlayer::with_decoder(url.clone(), Box::new(decoder));
+        let handle = lumina_video_core::audio::AudioHandle::new();
+        handle.set_volume(self.volume);
+        handle.set_muted(self.muted);
+        core.set_audio_handle(handle.clone());
+        core.scheduler_mut().set_audio_handle(handle.clone());
+        #[cfg(target_os = "linux")]
+        {
+            crate::audio_probe::reset();
+            self.audio = Some(crate::audio_pipe::AudioPipe::start(
+                &url,
+                providers,
+                handle,
+                media,
+                crate::audio_pipe::Settings {
+                    follow_video_clock: true,
+                    relative: true,
+                },
+            ));
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = (providers, handle, media);
+        self.core = Some(core);
+        None
     }
 
     pub fn layer(&self) -> LuminaLayer {
@@ -634,8 +710,14 @@ impl Player for LuminaPlayer {
         if let Some(core) = self.core.as_mut() {
             if core.is_playback_requested() {
                 core.pause();
+                if let Some(a) = self.audio.as_ref() {
+                    a.pause();
+                }
             } else {
                 core.play();
+                if let Some(a) = self.audio.as_ref() {
+                    a.play();
+                }
             }
         }
     }
@@ -655,19 +737,36 @@ impl Player for LuminaPlayer {
                 target = target.min((d.as_secs_f64() - 0.5).max(0.0));
             }
             core.seek(Duration::from_secs_f64(target));
+            if let Some(a) = self.audio.as_ref() {
+                a.seek(Duration::from_secs_f64(target));
+            }
             self.last_frame_pts = None;
         }
     }
 
     fn set_audio(&mut self, id: i64) {
-        if let Some(core) = self.core.as_mut() {
-            core.select_audio_track(id as u32);
+        if let Some(a) = self.audio.as_ref() {
+            a.select(id as u32);
         }
     }
 
     fn set_subtitle(&mut self, id: Option<i64>) {
         if let Some(core) = self.core.as_mut() {
             core.select_subtitle_track(id.map(|i| i as u32));
+            if id.is_some()
+                && core
+                    .decode_path()
+                    .is_some_and(|p| p.is_software())
+            {
+                let at = self
+                    .last_frame_pts
+                    .map(Duration::from_secs_f64)
+                    .unwrap_or_else(|| core.position());
+                core.seek(at);
+                if let Some(a) = self.audio.as_ref() {
+                    a.seek(at);
+                }
+            }
         }
     }
 
@@ -695,36 +794,21 @@ impl Player for LuminaPlayer {
 
     fn set_audio_target(&mut self, target: &tv_core::audio::settings::SinkTarget, channels: u32) {
         #[cfg(target_os = "linux")]
-        {
-            let mut choice = crate::audio_sink::choice_for(target, self.audio_delay_ms);
-            if std::env::var("TVBENCH_FAKE_AUDIO").is_ok() {
-                choice.factory = "fakesink".to_string();
-                choice.device = None;
-            }
-            crate::audio_sink::install(choice);
-            lumina_video_core::linux_video::set_audio_sink_channel_limit(Some(channels));
-        }
+        crate::audio_sink::install(crate::audio_sink::choice_for(target, self.audio_delay_ms));
+        let _ = channels;
         #[cfg(not(target_os = "linux"))]
-        let _ = (target, channels);
+        let _ = target;
     }
 
     fn set_audio_output(&mut self, device: Option<&str>, channels: u32) {
         #[cfg(target_os = "linux")]
-        {
-            let inner = if std::env::var("TVBENCH_FAKE_AUDIO").is_ok() {
-                "fakesink"
-            } else {
-                "alsasink"
-            };
-            crate::audio_sink::install(crate::audio_sink::SinkChoice {
-                factory: inner.to_string(),
-                device: device.map(str::to_string),
-                delay_ms: self.audio_delay_ms,
-            });
-            lumina_video_core::linux_video::set_audio_sink_channel_limit(Some(channels));
-        }
+        crate::audio_sink::install(crate::audio_sink::SinkChoice {
+            device: device.map(crate::audio_out::playable_device),
+            delay_ms: self.audio_delay_ms,
+        });
+        let _ = channels;
         #[cfg(not(target_os = "linux"))]
-        let _ = (device, channels);
+        let _ = device;
     }
 
     fn set_audio_delay_ms(&mut self, ms: i32) {
@@ -736,6 +820,11 @@ impl Player for LuminaPlayer {
     fn set_speed(&mut self, speed: f32) {
         if let Some(core) = self.core.as_mut() {
             core.set_speed(speed);
+        }
+        if let Some(a) = self.audio.as_ref()
+            && (0.25..=4.0).contains(&speed)
+        {
+            a.set_speed(speed);
         }
     }
 
@@ -792,11 +881,16 @@ impl Player for LuminaPlayer {
         }
         #[cfg(target_os = "linux")]
         {
-            out.decoder = crate::decoder_probe::picked();
+            out.decoder = self.core.as_ref().and_then(|c| c.decode_path()).map(|info| {
+                crate::decoder_probe::pick_of(
+                    &info,
+                    self.attempts.as_ref().map(|a| a.list()).unwrap_or_default(),
+                )
+            });
+            out.sink_caps = crate::audio_sink::live()
+                .map(|l| format!("audio/x-raw, channels=(int)2, device={}", l.device));
         }
-        out.sink_caps = lumina_video_core::audio_policy::negotiated_sink_caps();
-        out.sink_max_channels =
-            Some(lumina_video_core::audio_policy::last_sink_caps().max_channels);
+        out.sink_max_channels = Some(2);
         let s = self.shared.lock().unwrap();
         out.facts = s.facts.clone();
         out.scan = (s.facts.is_some() || s.deint.decoded.is_some()).then(|| s.deint.interlace());
@@ -837,18 +931,8 @@ impl Player for LuminaPlayer {
         &mut self,
         candidate: Option<&crate::decode_attempts::DecodeCandidate>,
     ) -> Result<(), String> {
-        #[cfg(target_os = "linux")]
-        {
-            crate::decoder_probe::pin(
-                candidate.map(|c| c.factory.as_str()),
-                candidate.is_some_and(|c| c.hardware),
-            )
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = candidate;
-            Ok(())
-        }
+        self.pin = crate::decoder_probe::pin_of(candidate)?;
+        Ok(())
     }
 
     fn set_variant(&mut self, index: Option<u32>) {
@@ -863,11 +947,15 @@ impl Player for LuminaPlayer {
 
     fn stop(&mut self) {
         self.deferred = None;
+        self.pending = None;
         #[cfg(target_os = "linux")]
         {
             if let Some(r) = self.radio.take() {
                 self.gate.close(r);
             }
+        }
+        if let Some(a) = self.audio.take() {
+            self.gate.close(a);
         }
         if let Some(core) = self.core.take() {
             self.gate.close(core);
@@ -886,17 +974,18 @@ impl Player for LuminaPlayer {
             return r.poll();
         }
         let mut out = Vec::new();
+        if let Some(e) = self.finish_open() {
+            out.push(PlayerEvent::Failed(e));
+            return out;
+        }
         let Some(core) = self.core.as_mut() else {
             return out;
         };
-        if !core.is_initialized() {
-            core.check_init_complete();
-            if !core.is_initialized() {
-                return out;
-            }
-        }
         if let VideoState::Error(e) = core.state() {
             let msg = e.to_string();
+            if let Some(a) = self.audio.take() {
+                self.gate.close(a);
+            }
             if let Some(core) = self.core.take() {
                 self.gate.close(core);
             }
@@ -908,8 +997,14 @@ impl Player for LuminaPlayer {
             let start = self.pending_start;
             if start > 0 {
                 core.seek(Duration::from_secs(start as u64));
+                if let Some(a) = self.audio.as_ref() {
+                    a.seek(Duration::from_secs(start as u64));
+                }
             }
             core.play();
+            if let Some(a) = self.audio.as_ref() {
+                a.play();
+            }
         }
         self.pull_frame();
         let Some(core) = self.core.as_mut() else {
@@ -989,6 +1084,9 @@ impl Player for LuminaPlayer {
         {
             self.ended = true;
             out.push(PlayerEvent::Ended { finished: true });
+            if let Some(a) = self.audio.take() {
+                self.gate.close(a);
+            }
             if let Some(core) = self.core.take() {
                 self.gate.close(core);
             }
@@ -1002,6 +1100,6 @@ impl Player for LuminaPlayer {
         if self.radio.is_some() {
             return true;
         }
-        self.core.is_some() || self.deferred.is_some()
+        self.core.is_some() || self.deferred.is_some() || self.pending.is_some()
     }
 }

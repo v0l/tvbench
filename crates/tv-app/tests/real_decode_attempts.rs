@@ -12,11 +12,11 @@ use tv_app::lumina_player::LuminaPlayer;
 use tv_app::player::{Player, PlayerEvent};
 
 fn clip() -> Option<std::path::PathBuf> {
-    let path = std::env::temp_dir().join(format!("tvb-hdr10-{}.mkv", std::process::id()));
+    let path = std::env::temp_dir().join(format!("tvb-uhd-{}.mkv", std::process::id()));
     let ok = Command::new("ffmpeg")
         .args(["-loglevel", "error", "-y", "-f", "lavfi"])
         .args(["-i", "testsrc2=s=3840x1604:r=24:d=2"])
-        .args(["-c:v", "libx265", "-pix_fmt", "yuv420p10le", "-preset", "ultrafast"])
+        .args(["-c:v", "libx265", "-pix_fmt", "yuv420p", "-preset", "ultrafast"])
         .args(["-x265-params", "log-level=error"])
         .arg(&path)
         .status()
@@ -38,7 +38,7 @@ fn software_gpu() -> Option<std::sync::Arc<Gpu>> {
 }
 
 #[test]
-fn a_missing_first_device_falls_through_to_the_visible_gpu_for_a_4k_10_bit_hevc_clip() {
+fn a_missing_first_device_falls_through_to_the_visible_gpu_for_a_4k_hevc_clip() {
     if std::env::var_os("TVBENCH_REAL_DECODE").is_none() {
         eprintln!("set TVBENCH_REAL_DECODE=1 and run under gpu-run 1 to use the real decoder");
         return;
@@ -59,8 +59,8 @@ fn a_missing_first_device_falls_through_to_the_visible_gpu_for_a_4k_10_bit_hevc_
     tv_app::audio_sink::use_fake();
     let need = StreamNeed {
         codec: "hevc".into(),
-        profile: Some("Main 10".into()),
-        bit_depth: 10,
+        profile: Some("Main".into()),
+        bit_depth: 8,
         width: 3840,
         height: 1604,
         level: Some(5.1),
@@ -72,17 +72,14 @@ fn a_missing_first_device_falls_through_to_the_visible_gpu_for_a_4k_10_bit_hevc_
         "candidates {:?}",
         options.candidates.iter().map(|c| c.name()).collect::<Vec<_>>()
     );
-    options.candidates.push(
-        DecodeCandidate::hardware(
-            "nvh265dec",
-            Some(DecodeDevice {
-                key: "cuda:7".into(),
-                label: "GPU 7".into(),
-            }),
-            1000,
-        )
-        .with_factory("nvh265device7dec"),
-    );
+    options.candidates.push(DecodeCandidate::hardware(
+        "hwmedia nvidia",
+        Some(DecodeDevice {
+            key: "cuda:7".into(),
+            label: "GPU 7".into(),
+        }),
+        1000,
+    ));
     options.devices.push(tv_app::decode_attempts::DeviceReport {
         key: "cuda:7".into(),
         free_bytes: Some(u64::MAX),

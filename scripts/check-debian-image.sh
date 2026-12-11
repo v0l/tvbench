@@ -81,7 +81,7 @@ echo "--- boot partition"
 ls "$mnt/boot/firmware" | tr '\n' ' '
 echo
 echo "--- packages"
-chroot "$mnt" dpkg-query -W -f='${Package} ${Version}\n' | grep -E '^(tvbench|tvbench-os|cage|seatd|libseat1|mesa-vulkan-drivers|libvulkan1|gstreamer1.0-(plugins-base|plugins-good|plugins-bad|libav)|v4l-utils|network-manager|openssh-server|unattended-upgrades|linux-image-rpi-2712|raspi-firmware|libavcodec61) '
+chroot "$mnt" dpkg-query -W -f='${Package} ${Version}\n' | grep -E '^(tvbench|tvbench-os|cage|seatd|libseat1|mesa-vulkan-drivers|libvulkan1|libasound2t64|v4l-utils|network-manager|openssh-server|unattended-upgrades|linux-image-rpi-2712|raspi-firmware|libavcodec61|libavformat61) '
 echo "total packages: $(chroot "$mnt" dpkg-query -W | wc -l)"
 
 exit "$fail"

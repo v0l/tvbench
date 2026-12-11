@@ -1,173 +1,140 @@
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use gstreamer as gst;
-use gstreamer::prelude::*;
-use gstreamer_app as gst_app;
+use ffmpeg_next as ffmpeg;
 use tv_core::audio_desc::{PmtAudio, PmtFinder};
-use tv_core::scan::{Interlace, ScanCodec, StreamFacts, scan_h264, scan_mpeg2};
+use tv_core::scan::{ScanCodec, StreamFacts, scan_h264, scan_mpeg2};
 
 const KEEP_BYTES: usize = 700_000;
 const WANT_SPAN: Duration = Duration::from_millis(2500);
 const MAX_BYTES: usize = 6_000_000;
+const PMT_BYTES: usize = 188 * 4096;
 
 pub struct ProbeResult {
     pub facts: StreamFacts,
     pub audio: Vec<PmtAudio>,
 }
 
-fn elementary_caps() -> gst::Caps {
-    gst::Caps::builder_full()
-        .structure(
-            gst::Structure::builder("video/x-h264")
-                .field("stream-format", "byte-stream")
-                .build(),
-        )
-        .structure(
-            gst::Structure::builder("video/mpeg")
-                .field("mpegversion", 2i32)
-                .field("systemstream", false)
-                .build(),
-        )
+pub fn scan_codec(id: ffmpeg::codec::Id) -> Option<ScanCodec> {
+    match id {
+        ffmpeg::codec::Id::H264 => Some(ScanCodec::H264),
+        ffmpeg::codec::Id::MPEG2VIDEO => Some(ScanCodec::Mpeg2),
+        _ => None,
+    }
+}
+
+pub fn pmt_audio_in(ts: &[u8]) -> Vec<PmtAudio> {
+    let mut finder = PmtFinder::default();
+    let start = ts.iter().position(|b| *b == 0x47).unwrap_or(0);
+    let mut found = Vec::new();
+    for packet in ts[start..].as_chunks::<188>().0 {
+        if let Some(audio) = finder.push(packet) {
+            found = audio;
+            break;
+        }
+    }
+    found
+}
+
+fn head_bytes(url: &str, timeout: Duration) -> Vec<u8> {
+    use std::io::Read;
+    let path = crate::colour_probe::path_of(url);
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        let mut buf = Vec::new();
+        if let Ok(f) = std::fs::File::open(path) {
+            let _ = f.take(PMT_BYTES as u64).read_to_end(&mut buf);
+        }
+        return buf;
+    }
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(timeout))
         .build()
+        .into();
+    let Ok(resp) = agent.get(url).call() else {
+        return Vec::new();
+    };
+    let mut buf = Vec::new();
+    let _ = resp
+        .into_body()
+        .into_reader()
+        .take(PMT_BYTES as u64)
+        .read_to_end(&mut buf);
+    buf
 }
 
 pub fn probe(url: &str, timeout: Duration) -> Option<ProbeResult> {
-    gst::init().ok()?;
-    let pipeline = gst::Pipeline::new();
-    let source = gst::ElementFactory::make("uridecodebin")
-        .property("uri", url)
-        .property("caps", elementary_caps())
-        .build()
-        .ok()?;
-    let sink = gst_app::AppSink::builder()
-        .caps(&elementary_caps())
-        .max_buffers(64)
-        .drop(false)
-        .sync(false)
-        .build();
-    pipeline.add_many([&source, sink.upcast_ref()]).ok()?;
-    let audio_found: Arc<Mutex<Option<Vec<PmtAudio>>>> = Arc::new(Mutex::new(None));
-    if let Some(bin) = source.dynamic_cast_ref::<gst::Bin>() {
-        let found = audio_found.clone();
-        bin.connect_deep_element_added(move |_, _, element| {
-            let is_demux = element
-                .factory()
-                .is_some_and(|f| f.name() == "tsdemux");
-            let Some(pad) = element.static_pad("sink").filter(|_| is_demux) else {
-                return;
-            };
-            let found = found.clone();
-            let finder = Mutex::new(PmtFinder::default());
-            let _ = pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
-                if let Some(gst::PadProbeData::Buffer(b)) = &info.data
-                    && let Ok(map) = b.map_readable()
-                {
-                    let mut finder = finder.lock().unwrap();
-                    for packet in map.as_slice().as_chunks::<188>().0 {
-                        if let Some(audio) = finder.push(packet) {
-                            *found.lock().unwrap() = Some(audio);
-                        }
-                    }
-                }
-                gst::PadProbeReturn::Ok
-            });
-        });
-    }
-    let sink_weak = sink.downgrade();
-    let pipeline_weak = pipeline.downgrade();
-    source.connect_pad_added(move |_, pad| {
-        let is_video = pad
-            .current_caps()
-            .unwrap_or_else(|| pad.query_caps(None))
-            .structure(0)
-            .is_some_and(|s| s.name().starts_with("video/"));
-        let (Some(sink), Some(pipeline)) = (sink_weak.upgrade(), pipeline_weak.upgrade()) else {
-            return;
-        };
-        if is_video
-            && let Some(sink_pad) = sink.static_pad("sink")
-            && !sink_pad.is_linked()
-        {
-            let _ = pad.link(&sink_pad);
-            return;
-        }
-        if let Ok(fake) = gst::ElementFactory::make("fakesink")
-            .property("sync", false)
-            .property("async", false)
-            .build()
-            && pipeline.add(&fake).is_ok()
-        {
-            let _ = fake.sync_state_with_parent();
-            if let Some(p) = fake.static_pad("sink") {
-                let _ = pad.link(&p);
-            }
-        }
-    });
-    pipeline.set_state(gst::State::Playing).ok()?;
     let deadline = Instant::now() + timeout;
+    let mut input = crate::colour_probe::open_input(url, timeout)?;
+    let stream = input.streams().best(ffmpeg::media::Type::Video)?;
+    let codec = scan_codec(stream.parameters().id())?;
+    let index = stream.index();
+    let tb = stream.time_base();
+    let is_ts = input.format().name().contains("mpegts");
     let mut kept: Vec<u8> = Vec::new();
     let mut total = 0usize;
-    let mut first_ts: Option<gst::ClockTime> = None;
-    let mut last_ts: Option<gst::ClockTime> = None;
-    let mut codec: Option<ScanCodec> = None;
-    while Instant::now() < deadline && total < MAX_BYTES {
-        let Some(sample) = sink.try_pull_sample(gst::ClockTime::from_mseconds(300)) else {
-            if sink.is_eos() {
-                break;
-            }
+    let mut first_ts: Option<i64> = None;
+    let mut last_ts: Option<i64> = None;
+    let secs = |t: i64| t as f64 * tb.numerator() as f64 / tb.denominator().max(1) as f64;
+    for (s, packet) in input.packets() {
+        if Instant::now() >= deadline || total >= MAX_BYTES {
+            break;
+        }
+        if s.index() != index {
+            continue;
+        }
+        let Some(data) = packet.data() else {
             continue;
         };
-        if codec.is_none() {
-            codec = sample
-                .caps()
-                .and_then(|c| c.structure(0))
-                .map(|s| match s.name().as_str() {
-                    "video/x-h264" => ScanCodec::H264,
-                    _ => ScanCodec::Mpeg2,
-                });
+        if let Some(t) = packet.dts().or(packet.pts()) {
+            first_ts.get_or_insert(t);
+            last_ts = Some(t);
         }
-        let Some(buffer) = sample.buffer() else {
-            continue;
-        };
-        if let Some(ts) = buffer.dts_or_pts() {
-            first_ts.get_or_insert(ts);
-            last_ts = Some(ts);
-        }
-        if let Ok(map) = buffer.map_readable() {
-            total += map.len();
-            if kept.len() < KEEP_BYTES {
-                kept.extend_from_slice(map.as_slice());
-            }
+        total += data.len();
+        if kept.len() < KEEP_BYTES {
+            kept.extend_from_slice(data);
         }
         if let (Some(a), Some(b)) = (first_ts, last_ts)
-            && b.saturating_sub(a).nseconds() >= WANT_SPAN.as_nanos() as u64
+            && secs(b - a) >= WANT_SPAN.as_secs_f64()
             && kept.len() >= KEEP_BYTES / 4
         {
             break;
         }
     }
-    let _ = pipeline.set_state(gst::State::Null);
-    let scan = match codec? {
+    drop(input);
+    let scan = match codec {
         ScanCodec::H264 => scan_h264(&kept)?,
         ScanCodec::Mpeg2 => scan_mpeg2(&kept)?,
     };
     let mut facts = StreamFacts::from_scan(&scan);
     facts.bitrate = match (first_ts, last_ts) {
         (Some(a), Some(b)) if b > a => {
-            let secs = b.saturating_sub(a).nseconds() as f64 / 1e9;
-            (secs >= 0.5).then(|| (total as f64 * 8.0 / secs) as u64)
+            let span = secs(b - a);
+            (span >= 0.5).then(|| (total as f64 * 8.0 / span) as u64)
         }
         _ => None,
     };
-    Some(ProbeResult {
-        facts,
-        audio: audio_found.lock().unwrap().take().unwrap_or_default(),
-    })
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    let audio = if is_ts && !remaining.is_zero() {
+        pmt_audio_in(&head_bytes(url, remaining))
+    } else {
+        Vec::new()
+    };
+    Some(ProbeResult { facts, audio })
 }
 
-pub fn decoded_interlace(structure: &gst::StructureRef) -> Option<Interlace> {
-    let mode = structure.get::<String>("interlace-mode").ok();
-    let order = structure.get::<String>("field-order").ok();
-    Interlace::from_caps(mode.as_deref(), order.as_deref())
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_codecs_the_scanner_reads_are_scanned() {
+        assert_eq!(scan_codec(ffmpeg::codec::Id::H264), Some(ScanCodec::H264));
+        assert_eq!(scan_codec(ffmpeg::codec::Id::MPEG2VIDEO), Some(ScanCodec::Mpeg2));
+        assert_eq!(scan_codec(ffmpeg::codec::Id::HEVC), None);
+    }
+
+    #[test]
+    fn bytes_without_a_pmt_give_no_audio_kinds() {
+        assert!(pmt_audio_in(&[0u8; 188 * 4]).is_empty());
+        assert!(pmt_audio_in(&[]).is_empty());
+    }
 }

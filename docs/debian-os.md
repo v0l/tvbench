@@ -104,7 +104,7 @@ Updates are apt. `unattended-upgrades` is installed for security updates and not
 
 ## Licence of the image
 
-The launcher is MIT. It links GStreamer, GLib and libc dynamically and plays through GStreamer plugins from Debian. Debian's `libavcodec61` (pulled in by `gstreamer1.0-libav`) is a GPL build, so the combined image is not LGPL only. The Buildroot image stayed LGPL by keeping FFmpeg GPL options off. The tvbench FFmpeg plan stays as it is, this image uses Debian's FFmpeg through GStreamer until that switch lands, and the licence for redistribution of the whole image is GPL for that part.
+The launcher is MIT. It links FFmpeg, ALSA, GLib and libc dynamically. Debian's `libavcodec61` is a GPL build, so the combined image is not LGPL only. The Buildroot image stayed LGPL by keeping FFmpeg GPL options off. An LGPL FFmpeg is lumina's `scripts/build-ffmpeg.sh`; this image uses Debian's FFmpeg until that is packaged, and the licence for redistribution of the whole image is GPL for that part.
 
 ## Boot test
 

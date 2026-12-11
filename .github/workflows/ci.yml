@@ -26,8 +26,11 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev libglib2.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libasound2-dev
+          sudo apt-get install -y mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev libglib2.0-dev libavformat-dev libavcodec-dev libswresample-dev libswscale-dev libavutil-dev pkg-config clang libasound2-dev
           echo "VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json" >> "$GITHUB_ENV"
+      - name: No GPL FFmpeg
+        if: runner.os == 'Linux'
+        run: scripts/check-no-gpl-ffmpeg.sh
       - name: Software Vulkan (Windows)
         if: runner.os == 'Windows'
         shell: bash

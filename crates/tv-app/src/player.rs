@@ -20,6 +20,27 @@ pub struct Track {
 pub struct DecoderPick {
     pub element: String,
     pub hardware: bool,
+    pub reason: Option<String>,
+    pub attempts: Vec<DecoderAttempt>,
+}
+
+impl DecoderPick {
+    pub fn named(element: &str, hardware: bool) -> DecoderPick {
+        DecoderPick {
+            element: element.to_string(),
+            hardware,
+            reason: None,
+            attempts: Vec::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct DecoderAttempt {
+    pub decoder: String,
+    pub device: String,
+    pub result: String,
+    pub ok: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

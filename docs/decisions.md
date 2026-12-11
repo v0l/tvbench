@@ -6,7 +6,7 @@ Each entry says what was chosen, why, and what was rejected.
 
 Chosen: a Buildroot Linux image running the cage kiosk compositor and a Rust launcher.
 
-Why: the home screen is ours and the whole stack is open. The Pi 5 decodes HEVC in hardware through the stateless V4L2 driver, and Linux gives the full path (GStreamer, DMABuf, Mesa v3d). Boot time and image size are ours to control. A/B updates with automatic fallback are possible with the Pi firmware.
+Why: the home screen is ours and the whole stack is open. The Pi 5 decodes HEVC in hardware through the stateless V4L2 driver, and Linux gives the full path (V4L2, DMABuf, Mesa v3d). Boot time and image size are ours to control. A/B updates with automatic fallback are possible with the Pi firmware.
 
 Rejected: Android TV builds for the Pi (the Pi specific parts are non commercial licensed, we depend on one maintainer, there is no automatic rollback, and Android has no codec advantage on this chip). LibreELEC or Kodi, because the UI is the thing being replaced.
 
@@ -44,9 +44,9 @@ Rejected: updating in place or by recovery zip, which have no automatic way back
 
 ## lumina-video for playback
 
-Chosen: `lumina-video-core` on GStreamer, drawing decoded frames straight into the renderer's own wgpu device.
+Chosen: `lumina-video-core` with FFmpeg as the demuxer, the audio decoder and the software video fallback, hwmedia for hardware decode, drawing decoded frames into the renderer's own wgpu device. tvbench owns the decoder choice per device and the audio output.
 
-Why: no second window and no CPU copy when the decoder gives DMABuf frames, and tracks, chapters, subtitles and HLS variants come from one crate. The overlay is drawn in the launcher's own look over the video. See [player.md](player.md).
+Why: no second window, tracks, chapters, subtitles and HLS variants come from one crate, and the hardware decoder and device are picked by tvbench, so a failure on one GPU moves to the next. GStreamer was dropped by lumina itself. See [player.md](player.md) and [decode.md](decode.md).
 
 Rejected: a separate mpv process controlled over its IPC socket, which cannot share a texture with the launcher and handed the window back and forth.
 

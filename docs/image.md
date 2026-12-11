@@ -37,19 +37,16 @@ The image is 360 MiB against a budget of 400 MB (419430400 bytes). The squashfs 
 
 ## Player stack
 
-The launcher plays video with `lumina-video-core` ([player.md](player.md)) on GStreamer 1.24. There is no mpv in the image. What lumina asks for at run time: `uridecodebin3` and `playbin3`, `queue2`, `videoconvert` to an `appsink` with NV12 caps (DMABuf memory when the decoder offers it), `audioconvert`, `audioresample`, `volume` and `alsasink`.
+The launcher plays video with `lumina-video-core` ([player.md](player.md)), which uses FFmpeg for demux, audio decode and software video decode, and hwmedia for hardware decode. There is no mpv and no GStreamer in the image. The launcher writes audio to ALSA itself.
 
-| Package | Plugins | Why |
+| Package | Options | Why |
 |---|---|---|
-| gstreamer1 | core, coreelements, typefind | pipeline and base classes |
-| gst1-plugins-base | app, playback, typefind, audioconvert, audioresample, volume, videoconvertscale, alsa, opus, ogg, vorbis | the elements above and ALSA output |
-| gst1-plugins-good | isomp4, matroska, audioparsers, autodetect, id3demux, souphttpsrc, avi, wavparse | mp4 and mkv demuxers, parsers, http streams from Jellyfin |
-| gst1-plugins-bad | v4l2codecs, videoparsersbad, mpegtsdemux, hls, waylandsink | `v4l2slh265dec` for the Pi 5 HEVC block, parsers, mpeg ts, HLS |
-| gst1-libav and ffmpeg | h264, hevc, mpeg2video, mpeg4, vp9, vc1, aac, ac3, eac3, mp3, mp2, flac, dca, truehd, pcm decoders only | software decode for what has no V4L2 decoder |
-| glib-networking, libsoup3 | gio TLS, http client | https streams |
-| libgudev, opus, xkeyboard-config | | v4l2codecs, the opus plugin, and cage keymaps (without them no key reaches the launcher) |
+| ffmpeg | libavformat, libavcodec, libswresample, libswscale; demuxers mov, matroska, mpegts, hls, dash, ogg, flv, mp3, aac, wav, flac, ac3, eac3, mpegps, rtsp; protocols file, http, https, tcp, tls, hls, crypto, rtp, udp; decoders h264, hevc, mpeg2video, mpeg4, vp9, vc1, aac, aac_latm, ac3, eac3, mp3, mp2, flac, dca, truehd, opus, vorbis, pcm, and the subtitle decoders | every container and stream the providers hand over, https from Jellyfin, software decode for what has no hardware decoder |
+| openssl | | TLS for the https protocol |
+| alsa-lib | | the audio output |
+| xkeyboard-config | | cage keymaps (without them no key reaches the launcher) |
 
-No GPL plugin is installed. The image stays LGPL as long as `BR2_PACKAGE_FFMPEG_GPL` and `BR2_PACKAGE_FFMPEG_NONFREE` stay off. The qemu kernel also gets virtio sound so the audio sink has a device.
+No GPL option is set. The image stays LGPL as long as `BR2_PACKAGE_FFMPEG_GPL` and `BR2_PACKAGE_FFMPEG_NONFREE` stay off, which `scripts/check-no-gpl-ffmpeg.sh` checks. The qemu kernel also gets virtio sound so the audio output has a device. The Buildroot image with this package list has not been built yet.
 
 ## Kernel modules
 

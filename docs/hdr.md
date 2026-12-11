@@ -4,7 +4,7 @@ Status: HDR output to a real TV is not verified on hardware. Everything that tou
 
 ## Reading the stream colour
 
-`tv_core::colour::ColourInfo` carries the range (SDR, HDR10, HDR10+, HLG, Dolby Vision variants), the mastering display and the content light level. Providers fill `Stream.colour`, `StreamInfo.colour` and `MediaItem.colour`. Jellyfin reads `VideoRangeType` per video stream, and a transcode does not claim the source range. When a provider gives nothing, `colour_probe` reads the GStreamer caps (`colorimetry`, `mastering-display-info`, `content-light-level`). The Details meta line shows a badge only when the source is HDR, named by what it is.
+`tv_core::colour::ColourInfo` carries the range (SDR, HDR10, HDR10+, HLG, Dolby Vision variants), the mastering display and the content light level. Providers fill `Stream.colour`, `StreamInfo.colour` and `MediaItem.colour`. Jellyfin reads `VideoRangeType` per video stream, and a transcode does not claim the source range. When a provider gives nothing, `colour_probe` reads the first decoded frame through FFmpeg (transfer characteristic, mastering display and content light level side data). The Details meta line shows a badge only when the source is HDR, named by what it is.
 
 ## Two paths
 
