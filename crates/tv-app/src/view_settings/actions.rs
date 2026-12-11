@@ -1,7 +1,6 @@
 use tv_core::focus::Key;
 
 use crate::app::Env;
-use crate::settings_registry::CategoryId;
 use crate::view_home::Outcome;
 
 use super::{
@@ -29,10 +28,10 @@ impl SettingsView {
 
     pub(super) fn select(&mut self, env: &mut Env) -> Outcome {
         let f = self.grid.focus();
-        if self.category() == CategoryId::Sources {
+        if f.row < self.lead_rows() {
             return self.select_source(f);
         }
-        let Some(pref) = self.rows.get(f.row).copied() else {
+        let Some(pref) = self.current_pref() else {
             return Outcome::None;
         };
         match pref {

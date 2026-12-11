@@ -288,9 +288,9 @@ fn the_updates_row_fits_at_every_window_size_in_every_state() {
             let (boxes, rects) = settled(&mut app, &mut st, w, h);
             let on_screen = boxes
                 .iter()
-                .any(|b| b.0.starts_with("Updates") && b.2 >= 0.0 && b.2 + b.4 <= h);
+                .any(|b| b.0.starts_with("App update") && b.2 >= 0.0 && b.2 + b.4 <= h);
             if !on_screen {
-                failures.push(format!("{w}x{h} {status:?}: Updates row not on screen"));
+                failures.push(format!("{w}x{h} {status:?}: App update row not on screen"));
             }
             let from = rows_from(&scene, &boxes, h);
             for v in violations(&boxes, w, h, from) {

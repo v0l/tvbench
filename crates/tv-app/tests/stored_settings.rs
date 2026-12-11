@@ -115,3 +115,85 @@ fn every_key_stored_before_is_still_read_and_written_the_same_way() {
         );
     }
 }
+
+const OLD_BUILD_BLOB: [(&str, &str); 18] = [
+    ("quality", "\"medium\""),
+    ("render_scale", "0.5"),
+    ("reduced_motion", "true"),
+    ("high_contrast", "true"),
+    ("key_hints", "false"),
+    ("scroll_anchor", "0.38"),
+    ("safe_area", "3"),
+    ("screensaver", "4"),
+    ("hdr_output", "false"),
+    ("live_list_view", "true"),
+    ("guide_background", "false"),
+    ("guide_quiet", "1"),
+    ("guide_only_idle", "false"),
+    ("deinterlace", "{\"mode\":\"Always\",\"quality\":\"Bob\"}"),
+    (
+        "subtitles",
+        "{\"size_index\":4,\"plate\":false,\"opacity_index\":1,\"position_index\":2,\"delay_tenths\":-7}",
+    ),
+    (
+        "audio",
+        "{\"output\":\"auto\",\"channels\":\"5.1\",\"volume\":40,\"mute\":true,\"delay_ms\":-150,\"passthrough\":false}",
+    ),
+    ("log_level", "\"info\""),
+    ("metadata_paused", "false"),
+];
+
+#[test]
+fn a_settings_store_saved_by_the_build_before_the_regrouping_loads_into_every_new_row() {
+    use tv_app::audio_control::Row as A;
+    use tv_app::subtitle_prefs::Row as S;
+    let dir = tempfile::tempdir().unwrap();
+    let store = tv_core::store::config_store(dir.path()).unwrap();
+    for (name, json) in OLD_BUILD_BLOB {
+        store.set_setting_raw(name, json).unwrap();
+    }
+    drop(store);
+    let mut a = app(dir.path());
+    a.env.audio.load_from(dir.path());
+    a.controls.volume = a.env.audio.settings.volume;
+    a.controls.muted = a.env.audio.settings.mute;
+    assert_eq!(a.env.audio.settings.volume, 40, "{:?}", a.env.audio.notice);
+    let s = a.env.settings.clone();
+    assert_eq!(s.quality, Some(Quality::Medium));
+    assert_eq!(s.render_scale, Some(0.5));
+    assert!(s.reduced && s.high_contrast && !s.key_hints);
+    assert_eq!((s.overscan, s.screensaver, s.hdr_output), (3, 4, false));
+    assert!(s.live.list && !s.live.guide_background && !s.live.only_idle);
+    assert_eq!(s.live.quiet, 1);
+    assert_eq!(s.deinterlace.mode, tv_core::deinterlace::Mode::Always);
+    assert_eq!(s.deinterlace.quality, tv_core::deinterlace::Quality::Bob);
+    assert_eq!(s.subtitles.size_index, 4);
+    assert_eq!(s.subtitles.delay_tenths, -7);
+    let shown = |a: &mut App, p: Pref| {
+        a.go_to_settings_row(p);
+        let v = a.settings_view().unwrap();
+        assert_eq!(v.focused_pref(), Some(p), "{p:?} is not reachable");
+        v.value_of(p, &a.env)
+    };
+    assert_eq!(shown(&mut a, Pref::Quality), "Medium");
+    assert_eq!(shown(&mut a, Pref::RenderScale), "50 percent");
+    assert_eq!(shown(&mut a, Pref::Deinterlace), "Always");
+    assert_eq!(shown(&mut a, Pref::Overscan), "3 percent");
+    assert_eq!(shown(&mut a, Pref::Screensaver), "After 30 min");
+    assert_eq!(shown(&mut a, Pref::KeyHints), "Off");
+    assert_eq!(shown(&mut a, Pref::Subtitle(S::Size)), "62 px");
+    assert_eq!(shown(&mut a, Pref::Audio(A::Volume)), "40 percent, muted");
+    assert_eq!(shown(&mut a, Pref::Audio(A::Channels)), "5.1");
+    drop(a);
+    let raw = |n: &str| {
+        tv_core::store::config_store(dir.path())
+            .unwrap()
+            .setting_raw(n)
+            .unwrap()
+    };
+    for (name, json) in OLD_BUILD_BLOB {
+        let now: serde_json::Value = serde_json::from_str(&raw(name).unwrap()).unwrap();
+        let then: serde_json::Value = serde_json::from_str(json).unwrap();
+        assert_eq!(now, then, "{name} was rewritten");
+    }
+}

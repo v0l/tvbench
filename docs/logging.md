@@ -13,7 +13,7 @@ Every crate logs through the `log` crate. One logger, `tv_app::app_log`, is inst
 | webOS | `logs/tvbench.log` in the app's config directory, the same file the window lines go to; there is no separate `webos.log` any more |
 | iOS | `logs/tvbench.log` under the app's config directory in its sandbox; the console copy goes to stderr, which Xcode and `log stream` show for the app process |
 
-`tvbench log path` prints it. Settings, System, Logs shows it with its size and has a Copy path button.
+`tvbench log path` prints it. Settings, System and updates, Logs shows it with its size and has a Copy path button.
 
 ## Line format
 
@@ -41,7 +41,7 @@ The default is `warn` for dependencies and `info` for the tvbench crates (`tvben
 
 1. `RUST_LOG`, the standard env_logger filter, for example `RUST_LOG=tv_app=debug` or `RUST_LOG=info,wgpu_core=warn`.
 2. `TVBENCH_TRACE`, the older variable, read the same way when `RUST_LOG` is unset.
-3. The saved setting `log_level` in `config.db`: `info`, `debug` or `trace` (each applies to the tvbench crates and keeps dependencies at `warn`), or a whole filter string. `tvbench log level debug` and Settings, System, Logs, Level change it. Settings applies it at once; the CLI applies from the next start.
+3. The saved setting `log_level` in `config.db`: `info`, `debug` or `trace` (each applies to the tvbench crates and keeps dependencies at `warn`), or a whole filter string. `tvbench log level debug` and Settings, System and updates, Logs, Level change it. Settings applies it at once; the CLI applies from the next start.
 
 Dependencies log through the same logger, so `RUST_LOG=hwmedia=debug` or `RUST_LOG=lumina_video_core=debug` shows what those crates say, in the same file (lumina logs with `tracing`, whose `log` feature is on in this tree). The pinned lumina and hwmedia crates are not edited here.
 
@@ -83,9 +83,9 @@ A test runs a fake journey (Home, Library, Live, Settings, a live channel and th
 
 ## Asking a user for a log
 
-1. Settings, System, Logs, Level: Debug. Or on a box with ssh: `tvbench log level debug`, then restart the app.
+1. Settings, System and updates, Logs, Level: Debug. Or on a box with ssh: `tvbench log level debug`, then restart the app.
 2. Make the problem happen again.
-3. `tvbench log export > tvbench-log.txt`, or Settings, System, Logs, Show the last 200 lines, or copy the files in `logs/`.
+3. `tvbench log export > tvbench-log.txt`, or Settings, System and updates, Logs, Show the last 200 lines, or copy the files in `logs/`.
 4. Set the level back to Info.
 
 ## Reading a log
