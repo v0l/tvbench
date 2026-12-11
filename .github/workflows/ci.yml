@@ -98,7 +98,7 @@ jobs:
       - uses: ./.github/actions/webos-package
       - name: ipk size and hash
         run: |
-          ipk=$(ls target/webos/org.tvbench.app_*_arm.ipk)
+          ipk=$(ls dist/webos/org.tvbench.app_*_arm.ipk)
           size=$(stat -c %s "$ipk")
           hash=$(sha256sum "$ipk" | cut -d' ' -f1)
           {
@@ -109,13 +109,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: tvbench-webos-armv7
-          path: target/webos/tvbench
-          retention-days: 14
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tvbench-webos-ipk
-          path: target/webos/org.tvbench.app_*_arm.ipk
+          name: tvbench-webos
+          path: dist/webos/*
           retention-days: 14
 
   image-checks:

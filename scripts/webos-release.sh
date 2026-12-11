@@ -10,7 +10,7 @@ out=${WEBOS_RELEASE_OUT:-$repo/dist/webos}
 app_id=${WEBOS_APP_ID:-org.tvbench.app}
 arch=${WEBOS_RELEASE_ARCH:-armv7}
 slug=${GITHUB_REPOSITORY:-v0l/tvbench}
-pkg_dir=${WEBOS_PKG_OUT:-$repo/target/webos}
+pkg_dir=${WEBOS_PKG_OUT:-$repo/dist/webos}
 
 workspace_version=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' Cargo.toml | head -1)
 version=${tag#v}

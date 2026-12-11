@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+root=${TVBENCH_TARGET_ROOT:-/mnt/data/cargo-target}
+[ -d "$root" ] || root=$HOME/.cache/tvbench
+export TVBENCH_REPO=$repo
+export TVBENCH_TARGET_ROOT=$root
+
+xtask_dir=$root/tvbench-xtask
+CARGO_TARGET_DIR=$xtask_dir cargo build --quiet --release -p xtask --manifest-path "$repo/Cargo.toml"
+xtask=$xtask_dir/release/xtask
+
+cd "$repo"
+if [ -z "${TVBENCH_NO_SCOPE:-}" ] && command -v systemd-run > /dev/null && systemd-run --user --scope --quiet true 2> /dev/null; then
+    exec nice -n 19 systemd-run --user --scope --quiet -p MemoryMax="${TVBENCH_MEMORY_MAX:-12G}" "$xtask" build "$@"
+fi
+exec "$xtask" build "$@"

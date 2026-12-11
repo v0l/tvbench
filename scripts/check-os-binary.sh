@@ -12,8 +12,9 @@ for m in nmcli tvbench-cec tvbench-apt-helper; do
         found=no
     fi
     echo "check-os-binary: $bin contains $m: $found (want $want)"
-    case "$want:$found" in
-        os:no | plain:yes) fail=1 ;;
+    case "$want:$found:$m" in
+        plain:yes:*) fail=1 ;;
+        os:no:nmcli | os:no:tvbench-cec) fail=1 ;;
     esac
 done
 exit "$fail"

@@ -9,6 +9,9 @@ bin_dir=${TVBENCH_BIN_DIR:-}
 os_bin_dir=${TVBENCH_OS_BIN_DIR:-$bin_dir}
 
 arch=${TVBENCH_DEB_ARCH:-arm64}
+elf_machine=${TVBENCH_ELF_MACHINE:-AArch64}
+source_date=${SOURCE_DATE_EPOCH:-$(date +%s)}
+export SOURCE_DATE_EPOCH=$source_date
 
 base=$(sed -n 's/^version = "\(.*\)"/\1/p' "$repo/Cargo.toml" | head -1)
 count=$(git -C "$repo" rev-list --count HEAD 2> /dev/null || echo 0)
@@ -61,7 +64,7 @@ stage_plain() {
     local root=$work/tvbench
     install -d -m 0755 "$root/DEBIAN" "$root/usr/bin" "$root/usr/share/tvbench/bench" "$root/usr/share/doc/tvbench"
     for b in tvbench tvbench-bench; do
-        file -L "$bin_dir/$b" | grep -q 'ARM aarch64' || die "$bin_dir/$b is not an aarch64 binary"
+        readelf -h "$bin_dir/$b" 2> /dev/null | grep -q "Machine:.*$elf_machine" || die "$bin_dir/$b is not an $elf_machine binary"
         install -m 0755 -s --strip-program="${TVBENCH_STRIP:-strip}" "$bin_dir/$b" "$root/usr/bin/$b"
     done
     install -m 0644 "$repo"/dist/bench/*.toml "$root/usr/share/tvbench/bench/"
@@ -70,7 +73,7 @@ tvbench ($version) stable; urgency=low
 
   * Package build.
 
- -- tvbench <tvbench@example.com>  $(date -R)
+ -- tvbench <tvbench@example.com>  $(date -R -u -d "@$source_date")
 EOF
     install -m 0644 "$repo/LICENSE" "$root/usr/share/doc/tvbench/copyright"
     cat > "$root/DEBIAN/control" <<EOF
@@ -97,7 +100,7 @@ stage_os() {
         "$root/usr/lib/systemd/journald.conf.d" "$root/usr/share/tvbench/bench" \
         "$root/usr/share/doc/tvbench-os" "$root/etc/NetworkManager/conf.d"
     for b in tvbench tvbench-cec tvbench-bench tvbench-net tvbench-apt-helper; do
-        file -L "$bin_dir/$b" | grep -q 'ARM aarch64' || die "$bin_dir/$b is not an aarch64 binary"
+        readelf -h "$bin_dir/$b" 2> /dev/null | grep -q "Machine:.*$elf_machine" || die "$bin_dir/$b is not an $elf_machine binary"
         dest=usr/bin
         [ "$b" = tvbench-apt-helper ] && dest=usr/libexec
         install -m 0755 -s --strip-program="${TVBENCH_STRIP:-strip}" "$bin_dir/$b" "$root/$dest/$b"
@@ -122,7 +125,7 @@ tvbench ($version) stable; urgency=low
 
   * Package build.
 
- -- tvbench <tvbench@example.com>  $(date -R)
+ -- tvbench <tvbench@example.com>  $(date -R -u -d "@$source_date")
 EOF
     install -m 0644 "$repo/LICENSE" "$root/usr/share/doc/tvbench-os/copyright"
     install -m 0644 "$repo/scripts/units/tvbench-first-boot.service" "$root/usr/lib/systemd/system/tvbench-first-boot.service"

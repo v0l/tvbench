@@ -25,7 +25,7 @@ trap 'rm -rf "$work"' EXIT
 dpkg-deb --extract "$plain" "$work/plain"
 dpkg-deb --extract "$os" "$work/os"
 
-markers="nmcli tvbench-cec tvbench-apt-helper"
+markers="nmcli tvbench-cec"
 for m in $markers; do
     if [ "$(strings -a "$work/plain/usr/bin/tvbench" | grep -c -- "$m")" -gt 0 ]; then
         bad "the plain tvbench binary contains the string $m"
@@ -39,7 +39,9 @@ for m in $markers; do
     fi
 done
 
-dpkg-deb --info "$plain" | grep -q 'Conflicts: tvbench-os' || bad "the plain deb does not conflict with tvbench-os"
-dpkg-deb --info "$os" | grep -q 'Conflicts: tvbench$' || bad "the OS deb does not conflict with tvbench"
+plain_info=$(dpkg-deb --info "$plain")
+os_info=$(dpkg-deb --info "$os")
+grep -q 'Conflicts: tvbench-os' <<< "$plain_info" || bad "the plain deb does not conflict with tvbench-os"
+grep -q 'Conflicts: tvbench$' <<< "$os_info" || bad "the OS deb does not conflict with tvbench"
 
 exit "$fail"

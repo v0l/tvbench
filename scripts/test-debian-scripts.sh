@@ -33,7 +33,7 @@ rejects_wrong_arch_binaries() {
     done
     [ "$(uname -m)" = aarch64 ] && return 0
     ! out=$(TVBENCH_BIN_DIR=$d TVBENCH_DEB_OUT=$d/out TVBENCH_DEB_WORK=$d/work "$repo/scripts/build-deb.sh" 2>&1) \
-        && grep -q "not an aarch64 binary" <<< "$out"
+        && grep -q "not an AArch64 binary" <<< "$out"
     local rc=$?
     rm -rf "$d"
     return $rc

@@ -1,0 +1,60 @@
+[linux-x86_64]
+triple = "x86_64-unknown-linux-gnu"
+host = "linux"
+packagers = ["deb", "tar"]
+deb_arch = "amd64"
+elf_machine = "Advanced Micro Devices X86-64"
+strip = "strip"
+max_mb = 120
+max_glibc = "2.41"
+checks = ["elf", "no-gpl", "os-binary", "smoke", "deb-contents"]
+
+[[linux-x86_64.build]]
+name = "plain"
+args = ["-p", "tv-app", "--bin", "tvbench", "--bin", "tvbench-bench"]
+bins = ["tvbench", "tvbench-bench"]
+
+[[linux-x86_64.build]]
+name = "os"
+args = ["-p", "tv-app", "-p", "tvbench-apt-helper", "--features", "tv-app/direct-drm", "--bin", "tvbench", "--bin", "tvbench-cec", "--bin", "tvbench-bench", "--bin", "tvbench-net", "--bin", "tvbench-apt-helper"]
+bins = ["tvbench", "tvbench-cec", "tvbench-bench", "tvbench-net", "tvbench-apt-helper"]
+
+[linux-aarch64]
+triple = "aarch64-unknown-linux-gnu"
+host = "linux"
+packagers = ["deb"]
+deb_arch = "arm64"
+elf_machine = "AArch64"
+linker = "aarch64-linux-gnu-gcc"
+strip = "aarch64-linux-gnu-strip"
+sysroot = "arm64"
+max_mb = 120
+max_glibc = "2.41"
+checks = ["elf", "no-gpl", "os-binary", "deb-contents"]
+
+[[linux-aarch64.build]]
+name = "plain"
+args = ["-p", "tv-app", "--bin", "tvbench", "--bin", "tvbench-bench"]
+bins = ["tvbench", "tvbench-bench"]
+
+[[linux-aarch64.build]]
+name = "os"
+args = ["-p", "tv-app", "-p", "tvbench-apt-helper", "--features", "tv-app/direct-drm", "--bin", "tvbench", "--bin", "tvbench-cec", "--bin", "tvbench-bench", "--bin", "tvbench-net", "--bin", "tvbench-apt-helper"]
+bins = ["tvbench", "tvbench-cec", "tvbench-bench", "tvbench-net", "tvbench-apt-helper"]
+
+[webos]
+triple = "armv7-unknown-linux-gnueabi"
+host = "linux"
+packagers = ["ipk"]
+elf_machine = "ARM"
+linker = "arm-linux-gnueabi-gcc"
+strip = "arm-linux-gnueabi-strip"
+max_mb = 40
+max_glibc = "2.39"
+libs_file = "scripts/webos-tv-libs.txt"
+checks = ["elf", "no-gpl"]
+
+[[webos.build]]
+name = "plain"
+args = ["-p", "tv-app", "--no-default-features", "--features", "webos", "--bin", "tvbench"]
+bins = ["tvbench"]

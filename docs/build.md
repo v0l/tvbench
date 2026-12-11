@@ -1,76 +1,105 @@
 # Build
 
-One entry point builds every target: `scripts/build <target> [--release]`. This page is the design and the target matrix. The sections marked "design" are not implemented yet; the table of today's scripts is what exists now.
+One entry point builds every target: `scripts/build <target> [--release]`. `scripts/build list` prints the targets, `scripts/build all` builds the ones this host can. A target that needs another host prints one line and exits 3.
 
-## What exists today
+```
+scripts/build webos
+scripts/build linux-aarch64 --release
+scripts/build linux-x86_64
+```
 
-| Target | Script | Needs on the host | Output |
-|---|---|---|---|
-| linux deb (arm64) | `scripts/build-deb.sh` | an arm64 host, or prebuilt arm64 binaries in `TVBENCH_BIN_DIR`; `dpkg-deb` | `out/deb/tvbench_*.deb`, `tvbench-os_*.deb` |
-| Pi 5 image (Debian) | `scripts/build-debian-image.sh` | arm64 machine, root, `systemd-nspawn`, `losetup`, `parted`, `resize2fs` | `out/tvbench-rpios-pi5.img` |
-| Pi 5 image (Buildroot) | `scripts/build-image.sh` | any Linux host, builds a toolchain and a kernel | `out/tvbench-pi5.img`, RAUC bundle through `build-bundle.sh` |
-| webOS | `scripts/webos-build.sh`, `webos-package.sh`, `webos-release.sh` | `arm-linux-gnueabi-gcc`, `readelf`, `ar`, `jq` | `target/webos/tvbench`, `.ipk`, `webosbrew.json` |
-| iOS | `scripts/ios-build.sh sim\|device\|compile` | macOS with Xcode | `target/ios/*.app` |
-| macOS, Windows | none | none | none |
-| CI | `.github/workflows/ci.yml`, `release.yml` | per job | per job upload, webOS only in `release.yml` |
+## How it works
 
-Problems: every script has its own env names, output directory and checks, the Debian image cannot be made on an x86 desktop, and only webOS has a glibc and size check.
+`scripts/build` is bash glue: it builds the `tools/xtask` binary once and runs it inside `systemd-run --user --scope` with a memory cap and `nice 19`. The xtask is a Rust crate rather than bash because it parses `targets.toml`, writes `build.json` and checksums, and has to run unchanged on macOS and Windows. It stays small on purpose: it resolves a target, sets the environment, calls cargo and the existing packagers, and runs the checks.
 
-## Host facts checked on the x86 desktop
+`targets.toml` has one table per target: `triple`, `host` (the OS that builds it), `packagers`, `elf_machine`, `linker`, `strip`, an optional `sysroot`, `max_mb`, `max_glibc`, `checks`, and one or more `[[target.build]]` entries (cargo arguments and the binaries to take).
 
-Present: `aarch64-linux-gnu-gcc`, `arm-linux-gnueabi-gcc`, `clang`, `sccache`, `dpkg-deb`, `fakeroot`, `mcopy` (mtools), `sfdisk`, `mkfs.vfat`, `mke2fs` (in `/usr/sbin`, supports `-d`), `qemu-system-aarch64`, and rust std for aarch64, armv7, x86_64 windows msvc, apple darwin and ios targets.
+Per target the build uses:
 
-Missing: `mmdebstrap`, `debootstrap`, `zig`. A host that has to run these needs them installed by the user.
+| Piece | Choice |
+|---|---|
+| Target dir | `/mnt/data/cargo-target/tvbench-<triple>` (or `~/.cache/tvbench`), one per triple, shared by every build entry of that triple. `TVBENCH_TARGET_ROOT` overrides the root |
+| Compiler cache | `sccache` when installed |
+| Jobs | `CARGO_BUILD_JOBS`, else one per 3 GB of available memory, at most 3 |
+| Linker | the Debian gcc cross packages (`aarch64-linux-gnu-gcc`, `arm-linux-gnueabi-gcc`); no emulation, no containers |
+| C libraries for arm64 | a sysroot unpacked from the Debian arm64 `-dev` packages by `scripts/make-sysroot.sh` (no root, `dpkg-deb -x`), found through `PKG_CONFIG_SYSROOT_DIR`; made once on the first arm64 build |
+| Reproducible | `SOURCE_DATE_EPOCH` is the commit time, paths are remapped, archives are sorted with fixed owner and time |
 
-## Decisions (design)
+## Output
 
-**Entry point.** `scripts/build` is bash glue that runs `cargo run -p xtask --release -- build <target>`. The logic lives in a Rust `xtask` crate, not in bash, because it parses `targets.toml`, writes `build.json`, writes reproducible `ar` and `tar` archives (webOS ipk, deb) without GNU tool flags, and has to run unchanged on macOS and Windows, where bash is not guaranteed. Bash stays for the git, ssh and systemd-run glue only.
+`dist/<target>/` holds the artifacts, `SHA256SUMS` and `build.json` (target, triple, version, commit with `-dirty` when the tree is, cargo arguments, rust, cargo and linker versions, sccache, source date epoch, artifacts with size and sha256, total size, build seconds, host) and nothing else. `dist/apt` and `dist/bench` are source files that the packagers read, not outputs.
 
-**Targets table.** `targets.toml` has one entry per target: `triple`, `features`, `profile`, `linker`, `packager`, `host` (the OS that can build it), `checks` (a list of check names) and a size budget. A new target is a new entry, not a new script.
+## Checks
 
-**Cross compilation.** Per family, the gcc cross packages when the distro ships them (`aarch64-linux-gnu-gcc`, `arm-linux-gnueabi-gcc`, already working for the Pis and webOS), clang with the Apple SDK on the Mac for apple targets, the MSVC toolchain on the Windows box for windows. No zig unless a measurement shows a win, because it is not installed. No emulation anywhere.
+Listed per target in `targets.toml`:
 
-**Cache.** One `CARGO_TARGET_DIR` per triple under `/mnt/data/cargo-target/tvbench-<triple>`, shared by every feature set of that triple. `RUSTC_WRAPPER=sccache` when installed. `scripts/build all` runs one cargo at a time and sets `CARGO_BUILD_JOBS` from available memory (one job per 3 GB, at most 3); it never waits on load.
+| Check | What fails it |
+|---|---|
+| `elf` | wrong machine, binary over `max_mb`, a needed library not in `libs_file`, a glibc symbol newer than `max_glibc` |
+| `no-gpl` | `scripts/check-no-gpl-ffmpeg.sh` |
+| `os-binary` | `scripts/check-os-binary.sh`: the plain binary has os strings, or the os binary lacks them |
+| `smoke` | `tvbench --version` does not print the workspace version (only where the host can run the binary) |
+| `deb-contents` | `scripts/check-deb.sh` on the two debs |
 
-**Output layout.** `dist/<target>/` holds the artifact, `SHA256SUMS` and `build.json` (target, commit, features, rust version, tool versions, size, build seconds, host) and nothing else. The release workflow uploads `dist/<target>/*`; the webOS manifest, the apt repository and the RAUC bundle read from `dist/`.
+## Measured
 
-**Checks.** Every target runs its list from: `size` (budget per target), `no-gpl-ffmpeg` (`check-no-gpl-ffmpeg.sh`), `no-os-code` (`check-os-binary.sh`, non os builds only), `glibc` or deployment target limit, `smoke` (`--version`, only where the host can run the binary), `deb-scripts` (control scripts are trivial).
+Host: the x86_64 desktop, 48 threads, under a constant 50+ load from other work, `CARGO_BUILD_JOBS=3`, `nice 19`, a 12 GB cap, sccache present. Times are wall seconds and CPU seconds (user plus sys), one run each, so no A/A spread is known for the cold numbers. CPU time is the number that does not move with load; wall time here includes the load, so treat wall differences under about 10 percent as noise.
 
-**Reproducible.** `SOURCE_DATE_EPOCH` is the commit time. Archives are written sorted with fixed owner and mtime. Two builds of one commit must give the same sha256; the test builds the deb and ipk twice and diffs.
+Before, with the scripts that existed:
 
-**Host that cannot build a target.** Prints one line and exits 3.
+| Step | Wall | CPU |
+|---|---|---|
+| `webos-build.sh`, cold target dir | 56 | 173 |
+| `webos-build.sh`, one line change | 16 | 161 |
+| `build-deb.sh` with prebuilt arm64 binaries | not measured | not measured |
+| aarch64 cross build of `tv-app` | not possible: pkg-config and the arm64 FFmpeg headers were missing, `build-deb.sh` refuses to build off an arm64 host | none |
+
+After, with `scripts/build`:
+
+| Target | Cold wall | Cold CPU | One line change wall | One line change CPU | No change wall | Size (artifacts) |
+|---|---|---|---|---|---|---|
+| webos | 91 (includes building the icon example) | 276 | 16 | 160 | 2.5 | 15 MB ipk |
+| linux-aarch64 (two flavours, two debs) | 181 (includes making the sysroot, 16 s) | 587 | 67 | 485 | 25 | 11.2 MB and 11.7 MB debs |
+| linux-x86_64 (two flavours, two debs, tarball) | 145 | 550 | 58 | 452 | 29 | 40.8 MB all |
+
+The webOS one line rebuild equals the old script (15.7 against 15.8 s, same CPU). Linux builds two flavours (plain and os) because the os feature changes the binary; they share the triple's target dir, so dependencies compile once per feature set where cargo can share them.
+
+Reproducibility: two builds of the same commit give identical `SHA256SUMS` for webos (ipk), linux-aarch64 (both debs) and linux-x86_64 (both debs and the tarball). What made them differ before: the deb changelog used the current time (now `SOURCE_DATE_EPOCH`), and embedded build paths (now remapped).
+
+## Host facts
+
+x86 desktop: gcc cross compilers for aarch64 and armv7, `clang`, `sccache`, `dpkg-deb`, `fakeroot`, `mcopy`, `sfdisk`, `mkfs.vfat`, `mke2fs -d`, `qemu-system-aarch64`, rust std for aarch64, armv7, x86_64 windows msvc, apple darwin and ios. Missing: `mmdebstrap`, `debootstrap`, `zig`.
+
+Mac (`ssh mac`): macOS 26 on an M1 Pro, Xcode 26.6, rust 1.99, targets aarch64 and x86_64 darwin, aarch64 ios and ios-sim installed, 42 GB free of 926 GB.
+
+Windows box (`ssh win`): Windows 11, rust 1.100, Visual Studio 18 Build Tools with MSVC 14.44 and Windows SDK 10.0.26100, 146 GB free on C.
+
+## Not done yet
+
+These are listed so the matrix does not claim them.
+
+| Target | State |
+|---|---|
+| rpi4, rpi5 images | design below, not built |
+| macos, ios, windows | entries not added; hosts probed above |
+| Buildroot (`build-image.sh`, `build-bundle.sh`) | kept for the read only A/B and RAUC design until the Debian image passes the parity list in [debian-os.md](debian-os.md); no longer the default |
 
 ## Images without compiling or emulating (design)
 
 Pi images are assembled from signed packages, with no root, no loop device, no mount and no arm64 code run:
 
-1. Root file system: download the official Raspberry Pi OS Lite image once, cached by sha256, and read its partitions with `mcopy` and `debugfs -R "rdump"` (no mount). The alternative, `mmdebstrap --variant=extract` for arm64 from the Debian and Raspberry Pi repositories, avoids the download but needs mmdebstrap, which is not installed here.
-2. Our files go in by `dpkg-deb -x` of the tvbench and tvbench-os packages. These ship every unit, enable symlink, `sysusers.d`, `tmpfiles.d`, udev rule and config as a static file, and have no maintainer script that does work. The `deb-scripts` check fails on one. This makes `dpkg-deb -x` equal to `apt install`, so the same package updates a running Pi.
-3. Image: `truncate`, `sfdisk` for the partition table, `mke2fs -d <dir>` for the ext4 root (owners through `fakeroot`), `mkfs.vfat` and `mcopy` for the boot partition, `cmdline.txt` PARTUUID set from the sfdisk label id.
-4. One recipe with a per board table: rpi4 uses `linux-image-rpi-v8`, rpi5 uses `linux-image-rpi-2712`; firmware, dtb and `config.txt` lines differ and nothing else.
-5. `scripts/check-debian-image.sh` becomes a check on files (the extracted root directory), and `scripts/qemu-boot-debian.sh` proves the root boots to the launcher.
-
-The Buildroot path stays for the read only A/B and RAUC design until the Debian image passes the parity list in [debian-os.md](debian-os.md). It is no longer the default.
+1. Root file system: the official Raspberry Pi OS Lite image, downloaded once and cached by sha256, read with `debugfs` (no mount). `mmdebstrap` is not installed here and is not planned.
+2. Our files go in by `dpkg-deb -x` of the tvbench-os package, which ships units, enable symlinks, `sysusers.d`, `tmpfiles.d`, udev rules and config as static files and has no maintainer script that does work. A check fails on one.
+3. Image: `truncate`, `sfdisk`, `mke2fs -d <dir>` under `fakeroot` for the ext4 root, `mkfs.vfat` and `mcopy` for the boot partition, `cmdline.txt` PARTUUID from the sfdisk label id.
+4. One recipe with a per board table: rpi4 uses `linux-image-rpi-v8`, rpi5 uses `linux-image-rpi-2712`; firmware, dtb and `config.txt` differ and nothing else.
+5. `scripts/check-debian-image.sh` checks the extracted root, and `scripts/qemu-boot-debian.sh` proves it boots to the launcher.
 
 ## Adding a target
 
-1. Add an entry to `targets.toml`.
-2. Add a packager in `xtask` if the artifact type is new.
+1. Add a table to `targets.toml`.
+2. Add a packager in `tools/xtask/src/main.rs` if the artifact type is new.
 3. List its checks.
-4. Add one line to the CI matrix in `.github/workflows/release.yml`.
-5. Add a row to the matrix below.
+4. Add one line to the matrix in `.github/workflows/release.yml`.
+5. Add a row to the table above.
 
-## Matrix
-
-| Target | Triple | Builds on | Packager | Artifact | Cold s | Warm s | Size |
-|---|---|---|---|---|---|---|---|
-| linux-x86_64 | x86_64-unknown-linux-gnu | linux | deb, tar | deb, tarball | not measured | not measured | not measured |
-| linux-aarch64 | aarch64-unknown-linux-gnu | linux | deb | deb | not measured | not measured | not measured |
-| rpi4 | aarch64-unknown-linux-gnu | linux | image | img | not measured | not measured | not measured |
-| rpi5 | aarch64-unknown-linux-gnu | linux | image | img | not measured | not measured | not measured |
-| webos | armv7-unknown-linux-gnueabi | linux | ipk | ipk | not measured | not measured | not measured |
-| macos | aarch64-apple-darwin | macos | app, dmg | dmg | not measured | not measured | not measured |
-| ios | aarch64-apple-ios | macos | app | app, ipa | not measured | not measured | not measured |
-| windows | x86_64-pc-windows-msvc | windows | exe | exe, installer | not measured | not measured | not measured |
-
-The timings are filled in when the entry point exists and the builds have been run on an idle machine. Hardware results go in [status.md](status.md).
+Hardware results go in [status.md](status.md).

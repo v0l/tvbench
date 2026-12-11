@@ -18,7 +18,7 @@ EOF
 webos_parse_args "$@"
 
 if [ -z "$ipk" ]; then
-    ipk=$(ls -1 "$repo"/target/webos/"$webos_app_id"_*_arm.ipk 2>/dev/null | tail -1 || true)
+    ipk=$(ls -1 "$repo"/dist/webos/"$webos_app_id"_*_arm.ipk 2>/dev/null | tail -1 || true)
 fi
 [ -n "$ipk" ] || webos_die "no ipk found, run scripts/webos-package.sh or pass --ipk"
 [ -f "$ipk" ] || [ "$dry_run" = 1 ] || webos_die "$ipk does not exist"

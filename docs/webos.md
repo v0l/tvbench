@@ -80,13 +80,13 @@ Each needs the TV's Developer Mode or a root `ares-install`, which the TV owner 
 
 ## Cross build
 
-`scripts/webos-build.sh` builds `tv-app` for `armv7-unknown-linux-gnueabi` with `--no-default-features --features webos`, strips it into `target/webos/tvbench`, prints the size, the ELF flags, the `readelf -d` needed libraries and the newest glibc symbol version, and fails when:
+`scripts/build webos` builds `tv-app` for `armv7-unknown-linux-gnueabi` with `--no-default-features --features webos`, strips it, and fails when:
 
 - a needed library is not in `scripts/webos-tv-libs.txt` (the libraries read from the TV),
-- a glibc symbol is newer than 2.39 (`WEBOS_MAX_GLIBC`),
-- the binary is over 40 MB (`WEBOS_MAX_BINARY_MB`).
+- a glibc symbol is newer than 2.39 (`max_glibc` in `targets.toml`),
+- the binary is over 40 MB (`max_mb`).
 
-The linker is the Debian `arm-linux-gnueabi-gcc`. It links against the build host's glibc, but a Rust binary with no C code only references symbols up to 2.39, and the script checks that on every build, so no container or zig is needed. If the check ever fails, set `WEBOS_LINKER` to the webosbrew `arm-webos-linux-gnueabi` gcc. CI runs the same script on every push in the `webos-cross` job and keeps the binary as an artifact.
+The linker is the Debian `arm-linux-gnueabi-gcc`. It links against the build host's glibc, but a Rust binary with no C code only references symbols up to 2.39, and the script checks that on every build, so no container or zig is needed. If the check ever fails, set `linker` in the `webos` entry of `targets.toml` to the webosbrew `arm-webos-linux-gnueabi` gcc. CI runs the same entry point on every push in the `webos-cross` job and keeps `dist/webos` as an artifact.
 
 The `webos` feature leaves out `winit`, `arboard`, `lumina-video-core`, FFmpeg and ALSA, and turns on `wgpu/gles` and the hwmedia `webos` backend only. The glass_bench_render crate still enables the Vulkan backend of wgpu, which loads `libvulkan` at run time and finds none on the TV, so wgpu falls to GLES; dropping it needs a feature on glass_bench_render. The CUDA, NVDEC, VA-API and Vulkan Video backends of hwmedia are not compiled. The default `desktop` feature keeps today's build.
 
@@ -119,7 +119,7 @@ Read `logs/tvbench.log` in the app's config directory (`TVBENCH_CONFIG_DIR`, els
 
 ## Package
 
-`scripts/webos-package.sh` takes `target/webos/tvbench` from the cross build and writes `target/webos/org.tvbench.app_<version>_arm.ipk`. `ares-package` is not installed on the build host, so the script builds the ipk by hand: an `ar` archive of `debian-binary` (`2.0`), `control.tar.gz` and `data.tar.gz`, with fixed owner and time so the result is repeatable. If `ares-package` is on the path the script also runs `ares-package --info` on the result.
+`scripts/webos-package.sh` (run by `scripts/build webos`) takes the stripped binary and writes `dist/webos/org.tvbench.app_<version>_arm.ipk`. `ares-package` is not installed on the build host, so the script builds the ipk by hand: an `ar` archive of `debian-binary` (`2.0`), `control.tar.gz` and `data.tar.gz`, with fixed owner and time so the result is repeatable. If `ares-package` is on the path the script also runs `ares-package --info` on the result.
 
 Layout of `data.tar.gz`, all under `usr/palm/applications/org.tvbench.app/`:
 
@@ -133,15 +133,14 @@ No `requiredPermissions` are set: the spike found none needed for a window. Font
 
 `scripts/test-webos-package.sh` unpacks the ipk and checks the members, the appinfo fields, id and type, that the version equals the workspace version, that every file the manifest names exists, that the main file is an executable ELF32 ARM, the icon sizes, the file size limit, that no secret patterns appear, and that only the app dir is written. It also runs both scripts in dry run. It needs no TV and builds a tiny ARM stub when `WEBOS_BIN` is not set.
 
-On every push and pull request the `webos-cross` job in the CI workflow runs the same steps as the release workflow through the shared action `.github/actions/webos-package`: cross build, package, and `scripts/test-webos-package.sh`. Each run uploads the bare binary as the `tvbench-webos-armv7` artifact and the ipk as `tvbench-webos-ipk`, kept for 14 days, and writes the ipk size and sha256 into the job summary. Download the `tvbench-webos-ipk` artifact from a run and install it with `scripts/webos-install.sh <tv-address> --ipk <file>`.
+On every push and pull request the `webos-cross` job in the CI workflow runs the same steps as the release workflow through the shared action `.github/actions/webos-package`: `scripts/build webos` (cross build, package, checks), and `scripts/test-webos-package.sh`. Each run uploads `dist/webos/*` as the `tvbench-webos` artifact, kept for 14 days, and writes the ipk size and sha256 into the job summary. Download the `tvbench-webos` artifact from a run and install the ipk in it with `scripts/webos-install.sh <tv-address> --ipk <file>`.
 
 ## Install and remove
 
 Both scripts need the TV address as an argument and never assume one. Each prints every command before it runs, and `--dry-run` prints the plan and touches nothing.
 
 ```
-scripts/webos-build.sh
-scripts/webos-package.sh
+scripts/build webos
 scripts/webos-install.sh <tv-address> --dry-run
 scripts/webos-install.sh <tv-address>
 scripts/webos-remove.sh <tv-address> --dry-run

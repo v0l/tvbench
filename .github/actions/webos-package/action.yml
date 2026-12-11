@@ -1,5 +1,5 @@
 name: webos package
-description: Cross build tvbench for webOS, package the ipk and run the package checks
+description: Cross build tvbench for webOS through the one build entry point and run the package checks
 
 runs:
   using: composite
@@ -16,17 +16,12 @@ runs:
         sudo apt-get update
         sudo apt-get install -y gcc-arm-linux-gnueabi binutils-arm-linux-gnueabi jq mesa-vulkan-drivers libvulkan1
         echo "VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json" >> "$GITHUB_ENV"
-    - name: Cross build
+    - name: Build, package and check
       shell: bash
       env:
-        CARGO_TARGET_DIR: ${{ github.workspace }}/target/webos-build
-        WEBOS_FRESH: "0"
-      run: scripts/webos-build.sh
-    - name: Package
-      shell: bash
-      env:
-        CARGO_TARGET_DIR: ${{ github.workspace }}/target/webos-icons
-      run: scripts/webos-package.sh
+        TVBENCH_TARGET_ROOT: ${{ github.workspace }}/target
+        TVBENCH_NO_SCOPE: "1"
+      run: scripts/build webos
     - name: Package checks
       shell: bash
       env:

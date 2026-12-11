@@ -7,14 +7,14 @@ A release is a pushed `v*` tag. `.github/workflows/release.yml` builds the webOS
 | Job | What it does |
 |---|---|
 | `check` | fails unless the tag without its `v` equals the workspace version |
-| `webos` | cross builds (`scripts/webos-build.sh`), packages (`scripts/webos-package.sh`), then `scripts/webos-release.sh <tag>` |
+| `webos` | `scripts/build webos --release` (cross build, package, checks), then `scripts/webos-release.sh <tag>` |
 | `release` | only on a tag push: merges the artifacts, writes `SHA256SUMS` for every file, publishes with generated notes |
 
 `scripts/webos-release.sh` refuses a tag that differs from the workspace version, or an ipk whose `control` or `appinfo.json` version differs from it. It writes to `dist/webos`:
 
 | File | Content |
 |---|---|
-| `tvbench-<tag>-webos-armv7.ipk` | the package of `scripts/webos-package.sh` |
+| `tvbench-<tag>-webos-armv7.ipk` | the package from `dist/webos` |
 | `tvbench-<tag>-webos-armv7.ipk.sha256` | its sha256 |
 | `tvbench-<tag>-webos-icon.png` | the 130x130 icon the manifest points at |
 | `webosbrew.json` | the Homebrew Channel manifest |

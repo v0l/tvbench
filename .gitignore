@@ -3,4 +3,10 @@ target/
 /out/
 /docs/screens/
 /.cargo/config.toml
+/dist/linux-*/
+/dist/webos/
+/dist/rpi*/
+/dist/macos*/
+/dist/ios*/
+/dist/windows*/
 __pycache__/
