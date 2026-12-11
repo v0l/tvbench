@@ -88,6 +88,6 @@ fn erase_button_stays_dead_until_the_name_matches() {
     m.borrow_mut().confirm_text = "/dev/sdf".to_string();
     h.run();
     h.get_by_label("erase and write").click();
-    h.run();
+    h.run_steps(4);
     assert!(!m.borrow().confirming);
 }

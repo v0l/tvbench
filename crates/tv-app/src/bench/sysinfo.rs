@@ -47,9 +47,19 @@ impl Roots {
             sys: "/sys".into(),
             hdmi_state: std::env::var_os("TVBENCH_HDMI_STATE")
                 .map(PathBuf::from)
-                .unwrap_or_else(|| crate::hdmi_link::DEFAULT_STATE_FILE.into()),
+                .unwrap_or_else(default_hdmi_state),
         }
     }
+}
+
+#[cfg(feature = "os")]
+fn default_hdmi_state() -> PathBuf {
+    crate::hdmi_link::DEFAULT_STATE_FILE.into()
+}
+
+#[cfg(not(feature = "os"))]
+fn default_hdmi_state() -> PathBuf {
+    PathBuf::from("/nonexistent/hdmi-state")
 }
 
 type TicksByPid = HashMap<(u32, u32), (String, u64)>;
@@ -385,7 +395,10 @@ impl SysReader {
         s.undervoltage = under;
         s.gpu_hz = self.gpu_clock();
         s.drm_mode = self.drm_mode();
-        s.link = crate::hdmi_link::HdmiLink::load_from(&self.roots.hdmi_state).map(|l| l.summary());
+        #[cfg(feature = "os")]
+        {
+            s.link = crate::hdmi_link::HdmiLink::load_from(&self.roots.hdmi_state).map(|l| l.summary());
+        }
         let gpu_ns = self.gpu_engine_ns();
         if let (Some(now), Some(prev)) = (gpu_ns, self.prev.as_ref().and_then(|p| p.gpu_ns))
             && dt > 0.0
@@ -573,7 +586,10 @@ mod tests {
         assert_eq!(s.gpu_hz, Some(960_000_000));
         assert!((s.gpu_busy_pct.unwrap() - 50.0).abs() < 0.5);
         assert!(s.drm_mode.unwrap().contains("3840x1080"));
+        #[cfg(feature = "os")]
         assert!(s.link.unwrap().contains("3840x1080@120"));
+        #[cfg(not(feature = "os"))]
+        assert!(s.link.is_none());
         assert_eq!(s.top_processes[0].0, "tvbench");
         assert!((s.top_processes[0].1 - 100.0).abs() < 0.5);
         assert_eq!(s.top_processes.len(), TOP_PROCESSES);

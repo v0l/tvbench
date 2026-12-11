@@ -234,9 +234,12 @@ impl Shell {
             .current_monitor()
             .and_then(|m| m.refresh_rate_millihertz())
             .map(|mhz| mhz as f32 / 1000.0);
+        #[cfg(feature = "os")]
         let link_hz = tv_app::hdmi_link::HdmiLink::load()
             .and_then(|l| l.mode)
             .map(|(_, _, hz)| hz as f32);
+        #[cfg(not(feature = "os"))]
+        let link_hz: Option<f32> = None;
         if let Some(hz) = link_hz.or(monitor_hz) {
             self.app.set_refresh_hz(hz);
         }
@@ -275,12 +278,15 @@ impl Shell {
         let display_peak_nits = capability
             .and_then(|c| c.max_nits)
             .unwrap_or(glass_bench_render::tonemap::DEFAULT_DISPLAY_PEAK_NITS as f32);
+        #[cfg(feature = "os")]
         let hdr_link = tv_app::hdmi_link::HdmiLink::load()
             .and_then(|l| {
                 let c = tv_app::edid::display_capability(std::path::Path::new("/sys/class/drm"))?;
                 l.hdr_link(c.ycbcr422, c.ycbcr420)
             })
             .unwrap_or(tv_core::hdr::HdrLink::Rgb10);
+        #[cfg(not(feature = "os"))]
+        let hdr_link = tv_core::hdr::HdrLink::Rgb10;
         let sdr_format = config.format;
         self.app.set_hdr_env(tv_app::controls::HdrEnv {
             display: display_hdr,

@@ -72,5 +72,11 @@ for f in "${everything[@]}"; do
     esac
 done
 
+for lib in crates/tv-app/src/lib.rs crates/tv-core/src/lib.rs; do
+    while IFS= read -r mod; do
+        grep -qF "\`$mod\`" docs/os-feature.md || bad "docs/os-feature.md does not list the gated module $mod"
+    done < <(grep -A1 '^#\[cfg(.*feature = "os"' "$lib" | sed -n 's/^pub mod \([a-z_0-9]*\);.*/\1/p' | sort -u)
+done
+
 [ "$fail" = 0 ] && echo "check-docs: ok"
 exit "$fail"

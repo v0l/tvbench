@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use glass_bench_render::{Gpu, SCENE_FORMAT};
 use tv_app::lumina_player::LuminaPlayer;
-use tv_app::player::Player;
+use tv_app::player::{Player, PlayerEvent};
 use tv_core::audio::settings::SinkTarget;
 
 const SINK: &str = "tvb-proof-player";
@@ -25,12 +25,25 @@ impl NullSink {
             "create-node adapter {{ factory.name=support.null-audio-sink node.name={SINK} media.class=Audio/Sink object.linger=false audio.position=[FL FR] }}\n"
         );
         cli.stdin.as_mut()?.write_all(line.as_bytes()).ok()?;
-        std::thread::sleep(Duration::from_millis(1500));
-        let dump = Command::new("pw-dump").output().ok()?;
-        String::from_utf8_lossy(&dump.stdout)
-            .contains(SINK)
-            .then_some(NullSink(cli))
+        let sink = NullSink(cli);
+        wait_for(Duration::from_secs(20), || {
+            Command::new("pw-dump")
+                .output()
+                .is_ok_and(|d| String::from_utf8_lossy(&d.stdout).contains(SINK))
+        })
+        .then_some(sink)
     }
+}
+
+fn wait_for(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + limit;
+    while Instant::now() < deadline {
+        if done() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    false
 }
 
 impl Drop for NullSink {
@@ -40,17 +53,39 @@ impl Drop for NullSink {
     }
 }
 
-fn record(path: &std::path::Path, secs: u64) -> Child {
-    let child = Command::new("timeout")
-        .arg(secs.to_string())
-        .args(["pw-record", "--target", SINK, "-P", "stream.capture.sink=true"])
+struct Recording(Child);
+
+const WAV_HEADER: u64 = 44;
+const CAPTURE_BYTES_PER_SEC: u64 = 48_000 * 2 * 2;
+
+fn record(path: &std::path::Path) -> Recording {
+    let child = Command::new("pw-record")
+        .args(["--target", SINK, "-P", "stream.capture.sink=true"])
         .args(["--rate", "48000", "--channels", "2", "--format", "s16"])
         .arg(path)
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
-    std::thread::sleep(Duration::from_millis(800));
-    child
+    let flowing = wait_for(Duration::from_secs(20), || {
+        std::fs::metadata(path).is_ok_and(|m| m.len() > WAV_HEADER)
+    });
+    assert!(flowing, "pw-record never wrote a sample");
+    Recording(child)
+}
+
+impl Recording {
+    fn until_bytes(mut self, path: &std::path::Path, bytes: u64) {
+        let start = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        wait_for(Duration::from_secs(30), || {
+            std::fs::metadata(path).is_ok_and(|m| m.len() >= start + bytes)
+        });
+        self.stop();
+    }
+
+    fn stop(&mut self) {
+        let _ = Command::new("kill").args(["-INT", &self.0.id().to_string()]).status();
+        let _ = self.0.wait();
+    }
 }
 
 fn rms(path: &std::path::Path) -> f64 {
@@ -112,21 +147,26 @@ fn the_player_puts_the_clip_sound_on_the_null_sink_monitor_through_the_sound_ser
         return;
     };
     let silent = dir.path().join("silent.wav");
-    record(&silent, 3).wait().unwrap();
+    record(&silent).until_bytes(&silent, CAPTURE_BYTES_PER_SEC);
     let floor = rms(&silent);
 
     let played = dir.path().join("played.wav");
-    let mut rec = record(&played, 9);
+    let mut rec = record(&played);
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     p.set_audio_target(&SinkTarget::Named(SINK.to_string()), 2);
     p.start(&format!("file://{}", video.display()), 0).unwrap();
-    let until = Instant::now() + Duration::from_secs(7);
-    while Instant::now() < until {
-        let _ = p.poll();
-        std::thread::sleep(Duration::from_millis(15));
-    }
+    let mut position = 0.0f64;
+    let played_enough = wait_for(Duration::from_secs(40), || {
+        for e in p.poll() {
+            if let PlayerEvent::Position(t) = e {
+                position = position.max(t);
+            }
+        }
+        position >= 3.0
+    });
     p.stop();
-    rec.wait().unwrap();
+    rec.stop();
+    assert!(played_enough, "the player only reached {position} s");
     let level = rms(&played);
     eprintln!("baseline rms {floor}, player rms {level}");
     assert!(

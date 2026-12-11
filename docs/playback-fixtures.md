@@ -50,10 +50,11 @@ On the build host, headless on software Vulkan, every codec and container:
 
 ```bash
 scripts/make-playback-fixtures.sh
-cargo test -p tv-app --test playback_suite -- --test-threads=1
+cargo nextest run -p tv-app --test desktop playback_suite::
+cargo nextest run -P slow --run-ignored only -p tv-app --test desktop playback_suite::
 ```
 
-The tests skip when the cuts are missing. On the Pi, from the build host:
+The first line checks that every cut plays on a software decoder. The second runs the source rate check (which needs an idle machine) and the real GPU decoder check on GPU 1. The tests skip when the cuts are missing. On the Pi, from the build host:
 
 ```bash
 scripts/pi-playback-suite.sh <pi>

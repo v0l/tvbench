@@ -113,6 +113,7 @@ fn the_grid_is_usable_while_detection_is_still_running() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+#[cfg(feature = "os")]
 #[test]
 fn a_cable_that_arrives_late_still_reaches_the_grid() {
     struct DirNet(std::path::PathBuf, FakeNetwork);
@@ -237,6 +238,57 @@ fn touch_taps_cancel_and_leave_the_busy_screen_in_the_onboarding_flow() {
         "{:?}",
         app.setup_editor().unwrap().stage
     );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[cfg(not(feature = "os"))]
+fn no_link_net() -> Arc<dyn Network> {
+    let mut net = FakeNetwork::wired();
+    net.ethernet = false;
+    Arc::new(net)
+}
+
+#[cfg(not(feature = "os"))]
+#[test]
+fn the_no_network_message_shows_and_add_a_source_anyway_reaches_the_grid() {
+    let dir = temp("nolink");
+    let mut app = app_with(no_link_net(), found_jelly(), &dir);
+    assert!(matches!(app.setup_screen(), Some(Screen::NoNetwork { .. })));
+    for _ in 0..300 {
+        app.step(1.0 / 60.0);
+    }
+    assert!(matches!(app.setup_screen(), Some(Screen::NoNetwork { .. })));
+    assert!(app.setup_editor().is_none());
+    app.press(Key::Down);
+    app.press(Key::Select);
+    wait(&mut app, "grid", on_grid);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[cfg(not(feature = "os"))]
+#[test]
+fn the_no_network_screen_writes_stills() {
+    let Ok(shots) = std::env::var("TVBENCH_SHOTS") else {
+        return;
+    };
+    let mut st =
+        tv_app::stage::Stage::with_gpu(Arc::new(glass_bench_render::Gpu::headless().unwrap()))
+            .unwrap();
+    let dir = temp("nolink-still");
+    let mut app = app_with(no_link_net(), found_jelly(), &dir);
+    for (w, h) in [(1920.0, 1080.0), (390.0, 844.0)] {
+        for _ in 0..30 {
+            st.begin_frame(1.0 / 60.0);
+            let _ = app.paint(&mut st, w, h);
+            app.step(1.0 / 60.0);
+        }
+        st.begin_frame(1.0 / 60.0);
+        let p = app.paint(&mut st, w, h);
+        st.r.render(&p).unwrap();
+        let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+        let path = std::path::Path::new(&shots).join(format!("setup_no_network_{w}x{h}.png"));
+        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+    }
     let _ = std::fs::remove_dir_all(dir);
 }
 

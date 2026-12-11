@@ -9,7 +9,8 @@ All of it runs inside an arm64 Linux machine as root. The scripts refuse to run 
 | Step | Command | Output |
 |---|---|---|
 | launcher binaries | cross build `tv-app` with `--features direct-drm` for `aarch64-unknown-linux-gnu` against an arm64 sysroot, or build natively in the arm64 machine | `tvbench`, `tvbench-cec`, `tvbench-bench` |
-| packages | `TVBENCH_BIN_DIR=... scripts/build-deb.sh` | `out/deb/tvbench_*_arm64.deb`, `out/deb/tvbench-os_*_all.deb` |
+| packages | `TVBENCH_BIN_DIR=... TVBENCH_OS_BIN_DIR=... scripts/build-deb.sh` | `out/deb/tvbench_*_arm64.deb` (plain, no `os` feature), `out/deb/tvbench-os_*_arm64.deb` (the OS) |
+| package check | `scripts/check-deb.sh plain.deb os.deb` | fails if the plain package holds OS code or the OS package lacks it |
 | image | `TVBENCH_SSH_KEYS=key.pub scripts/build-debian-image.sh` | `out/tvbench-rpios-pi5.img` |
 | image check | `scripts/check-debian-image.sh out/tvbench-rpios-pi5.img` | mounts the image read only and checks it |
 | boot test | `scripts/check-debian-image.sh --boot out/tvbench-rpios-pi5.img` | boots the image in qemu and checks ssh, first boot, failed units and the launcher |
@@ -64,7 +65,7 @@ sudo dd if=out/tvbench-rpios-pi5.img of=/dev/sdX bs=4M conv=fsync status=progres
 
 ## Packages
 
-`tvbench` holds the three binaries, the units (`tvbench`, `tvbench-cec`, `tvbench-display-check`, `tvbench-hdmi-link`, `tvbench-wifi`, `tvbench-boot-record`, `tvbench-boot-frame`, `tvbench-timeline`, `tvbench-launcher-failed`), the helpers in `/usr/libexec`, the seat udev rule, the crash sysctl, the journald drop in, the tmpfiles rule and the benchmark scenarios. Its maintainer scripts create the `tvbench` system user, add it to `video`, `audio`, `render`, `input` and `seat` when they exist, and create the directories under `/var/lib/tvbench`. Purge removes the user and the data. `tvbench-os` is the metapackage: it depends on `tvbench` at the same version and adds ssh, unattended upgrades, fonts, htop and nano, and enables the units.
+`tvbench-os` holds the three binaries (built with `--features direct-drm`, which implies the `os` feature, see [os-feature.md](os-feature.md)), the units (`tvbench`, `tvbench-cec`, `tvbench-display-check`, `tvbench-hdmi-link`, `tvbench-wifi`, `tvbench-boot-record`, `tvbench-boot-frame`, `tvbench-timeline`, `tvbench-launcher-failed`), the helpers in `/usr/libexec`, the seat udev rule, the crash sysctl, the journald drop in, the tmpfiles rule and the benchmark scenarios. Its maintainer scripts create the `tvbench` system user, add it to `video`, `audio`, `render`, `input` and `seat` when they exist, create the directories under `/var/lib/tvbench`, and enable the units. Purge removes the user and the data. It depends on ssh, unattended upgrades, fonts, htop and nano as well as the runtime libraries. The plain `tvbench` package for another distribution is built without the `os` feature, holds only the window binaries and the benchmark scenarios, and conflicts with `tvbench-os`. The image installs `tvbench-os` only.
 
 I chose `dpkg-deb` over `cargo-deb` because the package takes three binaries, nine units and rewritten helper scripts from outside the crate, and `cargo-deb` handles one crate with static asset lists.
 

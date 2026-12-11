@@ -22,6 +22,9 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
       - name: Software Vulkan (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -40,7 +43,40 @@ jobs:
           echo "VK_ICD_FILENAMES=$PWD/mesa/x64/lvp_icd.x86_64.json" >> "$GITHUB_ENV"
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      - run: cargo nextest run --workspace --profile ci
+      - run: cargo test --workspace --doc
+      - name: Time budget
+        if: runner.os == 'Linux'
+        run: scripts/check-test-budget.sh target/nextest/ci/junit.xml
+
+  os-feature:
+    runs-on: ubuntu-latest
+    env:
+      CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: os-feature
+      - name: Software Vulkan
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev libglib2.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libasound2-dev libdrm-dev
+          echo "VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json" >> "$GITHUB_ENV"
+      - run: cargo clippy -p tv-core -p tv-app --all-targets --features tv-app/os -- -D warnings
+      - run: cargo clippy -p tv-app --all-targets --features direct-drm -- -D warnings
+      - run: cargo test -p tv-core -p tv-app --features tv-app/os -- --test-threads=1
+      - name: Default build has no OS strings
+        run: |
+          cargo build -p tv-app --bin tvbench
+          scripts/check-os-binary.sh target/debug/tvbench plain
+      - name: The os build has them
+        run: |
+          cargo build -p tv-app --features os --bin tvbench
+          scripts/check-os-binary.sh target/debug/tvbench os
 
   ios-compile:
     runs-on: macos-15
@@ -85,6 +121,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Docs check
         run: scripts/check-docs.sh
+      - name: Debian scripts
+        run: scripts/test-debian-scripts.sh
       - name: UI rules
         run: scripts/check-ui-rules.sh && scripts/test-ui-rules.sh
       - name: Boot unit checks
@@ -95,6 +133,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
       - name: Build rauc
         run: |
           sudo apt-get update
@@ -106,4 +147,4 @@ jobs:
           ninja -C rauc-build
           echo "RAUC=$PWD/rauc-build/rauc" >> "$GITHUB_ENV"
       - name: Bundle build and signature tests
-        run: cargo test -p tv-update -- --test-threads=1
+        run: cargo nextest run -p tv-update --profile ci

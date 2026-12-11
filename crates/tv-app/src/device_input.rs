@@ -1,17 +1,26 @@
+#[cfg(feature = "os")]
 use std::fs::File;
+#[cfg(feature = "os")]
 use std::io::Read;
+#[cfg(feature = "os")]
 use std::sync::mpsc::{Receiver, Sender, channel};
+#[cfg(feature = "os")]
 use std::thread;
+#[cfg(feature = "os")]
 use std::time::Duration;
 
 use tv_core::input::Event;
 use tv_core::input::{KeyName, Mods};
-use tv_core::remote::{Dedup, EvdevDecoder, InputDevice, RECORD_LEN, Source, parse_proc_devices};
+#[cfg(feature = "os")]
+use tv_core::remote::{EvdevDecoder, InputDevice, RECORD_LEN, parse_proc_devices};
+use tv_core::remote::{Dedup, Source};
 
+#[cfg(feature = "os")]
 pub struct DeviceInput {
     rx: Receiver<Event>,
 }
 
+#[cfg(feature = "os")]
 impl DeviceInput {
     pub fn start() -> DeviceInput {
         let (tx, rx) = channel();
@@ -29,6 +38,7 @@ pub trait EventSource {
     fn drain(&self) -> Vec<Event>;
 }
 
+#[cfg(feature = "os")]
 impl EventSource for DeviceInput {
     fn drain(&self) -> Vec<Event> {
         DeviceInput::drain(self)
@@ -170,10 +180,16 @@ impl InputRouter {
         out
     }
 
+    #[cfg(feature = "os")]
     pub fn from_env(kiosk: bool, evdev: bool) -> InputRouter {
         let source = devices_wanted(kiosk, evdev)
             .then(|| Box::new(DeviceInput::start()) as Box<dyn EventSource>);
         InputRouter::new(source)
+    }
+
+    #[cfg(not(feature = "os"))]
+    pub fn from_env(_kiosk: bool, _evdev: bool) -> InputRouter {
+        InputRouter::new(None)
     }
 
     pub fn reads_devices(&self) -> bool {
@@ -217,6 +233,7 @@ impl InputRouter {
     }
 }
 
+#[cfg(feature = "os")]
 fn watch(tx: Sender<Event>) {
     watch_paths(
         "/proc/bus/input/devices".into(),
@@ -226,6 +243,7 @@ fn watch(tx: Sender<Event>) {
     );
 }
 
+#[cfg(feature = "os")]
 pub fn watch_paths(proc_devices: String, dev_dir: String, every: Duration, tx: Sender<Event>) {
     let mut open: Vec<String> = Vec::new();
     loop {
@@ -248,6 +266,7 @@ pub fn watch_paths(proc_devices: String, dev_dir: String, every: Duration, tx: S
     }
 }
 
+#[cfg(feature = "os")]
 fn read_device(dev: InputDevice, path: String, mut f: File, tx: Sender<Event>) {
     log::info!("reading input device {path} ({})", dev.name);
     let mut decoder = EvdevDecoder::new();

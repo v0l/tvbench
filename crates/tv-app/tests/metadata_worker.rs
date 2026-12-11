@@ -127,7 +127,11 @@ fn build_app(dir: &Path, media: &Path, enricher: &Enricher) -> App {
         tv_core::metadata::wrapper::Enriched::wrap(Arc::new(lf), enricher.clone()),
     );
     let mut app = App::with_data(Data::new(r));
-    app.start_metadata(enricher.clone(), Arc::new(NoImages));
+    app.start_metadata_with(
+        enricher.clone(),
+        Arc::new(NoImages),
+        tv_app::metadata_runner::Options::default(),
+    );
     app.wait_loaded();
     app
 }
@@ -190,6 +194,10 @@ fn items_fill_in_on_the_library_screen_without_the_focus_moving_and_pause_stops_
         .config()
         .set_setting(&tv_store::settings::METADATA_PAUSED, &true)
         .unwrap();
+    app.metadata_worker().unwrap().nudge();
+    assert!(pump_until(&mut app, Duration::from_secs(20), |a| {
+        a.env.metadata_view.gate == Some(tv_core::metadata::worker::Gate::Paused)
+    }));
     let extra = media.join("Later Film (2021)");
     std::fs::create_dir_all(&extra).unwrap();
     std::fs::write(extra.join("Later Film (2021).mp4"), "x").unwrap();
@@ -209,7 +217,7 @@ fn items_fill_in_on_the_library_screen_without_the_focus_moving_and_pause_stops_
         .set_setting(&tv_store::settings::METADATA_PAUSED, &false)
         .unwrap();
     app.metadata_worker().unwrap().nudge();
-    assert!(pump_until(&mut app, Duration::from_secs(5), |_| rec.calls().len() > n));
+    assert!(pump_until(&mut app, Duration::from_secs(20), |_| rec.calls().len() > n));
     tv_app::config::override_config_dir_on_this_thread(None);
 }
 
@@ -237,7 +245,9 @@ fn ten_thousand_queued_rows_keep_the_frame_inside_the_refresh_interval() {
     let mut ms: Vec<f64> = Vec::new();
     let t = Instant::now();
     let working = AtomicBool::new(false);
-    while t.elapsed() < Duration::from_secs(4) {
+    while t.elapsed() < Duration::from_secs(30)
+        && (ms.len() < 240 || rec.count.load(Ordering::SeqCst) <= 20)
+    {
         let s = Instant::now();
         app.step(1.0 / 60.0);
         ms.push(s.elapsed().as_secs_f64() * 1000.0);

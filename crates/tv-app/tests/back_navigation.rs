@@ -4,6 +4,7 @@ use tv_app::app::App;
 use tv_app::nav::{Destination, Pushed};
 use tv_core::focus::Key;
 use tv_core::input::{Button, Event};
+#[cfg(feature = "os")]
 use tv_core::netfake::FakeBackend;
 use tv_core::sources::Book;
 use tv_core::registry::MemoryCredentials;
@@ -97,22 +98,26 @@ fn centre_of(a: &App) -> tv_core::input::Point {
 fn the_pushed_views_show_a_back_control_to_the_pointer_and_clicking_it_leaves() {
     for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
         let mut a = home();
-        a.env.net_backend = Arc::new(FakeBackend::pi());
-        a.input(Event::PointerMoved(tv_core::input::Point { x: 300.0, y: 300.0 }));
-        a.open_network();
-        a.settle(1.0);
-        paint_at(&mut a, w, h);
-        assert!(a.back_control_rect().is_some(), "network {w}x{h}");
-        for _ in 0..6 {
-            if a.network().is_none() {
-                break;
-            }
+        #[cfg(feature = "os")]
+        {
+            a.env.net_backend = Arc::new(FakeBackend::pi());
+            a.input(Event::PointerMoved(tv_core::input::Point { x: 300.0, y: 300.0 }));
+            a.open_network();
+            a.settle(1.0);
             paint_at(&mut a, w, h);
-            let p = centre_of(&a);
-            click(&mut a, p);
+            assert!(a.back_control_rect().is_some(), "network {w}x{h}");
+            for _ in 0..6 {
+                if a.network().is_none() {
+                    break;
+                }
+                paint_at(&mut a, w, h);
+                let p = centre_of(&a);
+                click(&mut a, p);
+            }
+            assert!(a.network().is_none(), "network {w}x{h}");
         }
-        assert!(a.network().is_none(), "network {w}x{h}");
 
+        a.input(Event::PointerMoved(tv_core::input::Point { x: 300.0, y: 300.0 }));
         a.open_tuner_with(Vec::new());
         paint_at(&mut a, w, h);
         for _ in 0..3 {
@@ -143,6 +148,7 @@ fn the_pushed_views_show_a_back_control_to_the_pointer_and_clicking_it_leaves() 
     }
 }
 
+#[cfg(feature = "os")]
 #[test]
 fn a_text_field_that_owns_back_still_lets_back_leave() {
     for way in WAYS {
@@ -201,12 +207,15 @@ fn the_back_control_writes_stills() {
     };
     let mut st = tv_app::stage::Stage::with_gpu(Arc::new(glass_bench_render::Gpu::headless().unwrap())).unwrap();
     for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
-        let mut a = home();
-        a.env.net_backend = Arc::new(FakeBackend::pi());
-        pointer_on(&mut a);
-        a.open_network();
-        a.settle(1.0);
-        write_png_still(&mut st, &mut a, w, h, &dir, "network");
+        #[cfg(feature = "os")]
+        {
+            let mut a = home();
+            a.env.net_backend = Arc::new(FakeBackend::pi());
+            pointer_on(&mut a);
+            a.open_network();
+            a.settle(1.0);
+            write_png_still(&mut st, &mut a, w, h, &dir, "network");
+        }
 
         for tab in [Destination::Movies, Destination::Library, Destination::Search] {
             let mut a = App::stress();
@@ -225,12 +234,15 @@ fn the_back_control_writes_stills() {
         pointer_on(&mut a);
         write_png_still(&mut st, &mut a, w, h, &dir, "tuner");
 
-        let mut a = setup_app(tv_core::setup::fakes::FakeNetwork::wireless("pw"));
-        wait_for(&mut a, "wifi list", |a| screen_is(a, "WifiList"));
-        a.press(Key::Select);
-        wait_for(&mut a, "wifi password", |a| screen_is(a, "WifiPassword"));
-        pointer_on(&mut a);
-        write_png_still(&mut st, &mut a, w, h, &dir, "setup_password");
+        #[cfg(feature = "os")]
+        {
+            let mut a = setup_app(tv_core::setup::fakes::FakeNetwork::wireless("pw"));
+            wait_for(&mut a, "wifi list", |a| screen_is(a, "WifiList"));
+            a.press(Key::Select);
+            wait_for(&mut a, "wifi password", |a| screen_is(a, "WifiPassword"));
+            pointer_on(&mut a);
+            write_png_still(&mut st, &mut a, w, h, &dir, "setup_password");
+        }
 
         let mut a = setup_app(tv_core::setup::fakes::FakeNetwork::wired());
         wait_for(&mut a, "sources", |a| a.setup_editor().is_some_and(|e| e.detected().len() >= 2));
@@ -257,7 +269,13 @@ fn every_pushed_view_in_the_registry_has_a_back_check() {
         let covered = match p {
             Pushed::Details => "the_details_view_goes_back_by_key_and_pointer",
             Pushed::Player => "the_player_goes_back_by_key_and_pointer",
-            Pushed::Setup => "the_network_view_goes_back_by_key_and_pointer",
+            Pushed::Setup => {
+                if cfg!(feature = "os") {
+                    "the_network_view_goes_back_by_key_and_pointer"
+                } else {
+                    "first_run_setup_goes_back_at_every_step_by_every_route"
+                }
+            }
             Pushed::Sources => "the_source_editor_goes_back_by_key_and_pointer",
         };
         assert!(src.contains(&format!("fn {covered}")), "{p:?}");
@@ -381,6 +399,7 @@ fn the_tuner_panel_goes_back_by_key_and_pointer() {
     }
 }
 
+#[cfg(feature = "os")]
 #[test]
 fn the_network_view_goes_back_by_key_and_pointer() {
     for way in WAYS {
@@ -448,6 +467,7 @@ fn wait_for(a: &mut App, what: &str, ready: impl Fn(&App) -> bool) {
     assert!(ready(a), "{what}");
 }
 
+#[cfg(feature = "os")]
 fn screen_is(a: &App, name: &str) -> bool {
     a.setup_screen()
         .is_some_and(|s| format!("{s:?}").starts_with(name))
@@ -456,13 +476,16 @@ fn screen_is(a: &App, name: &str) -> bool {
 #[test]
 fn first_run_setup_goes_back_at_every_step_by_every_route() {
     for way in WAYS {
-        let mut a = setup_app(tv_core::setup::fakes::FakeNetwork::wireless("pw"));
-        wait_for(&mut a, "wifi list", |a| screen_is(a, "WifiList"));
-        a.press(Key::Select);
-        wait_for(&mut a, "wifi password", |a| screen_is(a, "WifiPassword"));
-        back(&mut a, way);
-        wait_for(&mut a, "back to the list", |a| screen_is(a, "WifiList"));
-        assert!(a.in_setup(), "{way:?}");
+        #[cfg(feature = "os")]
+        {
+            let mut a = setup_app(tv_core::setup::fakes::FakeNetwork::wireless("pw"));
+            wait_for(&mut a, "wifi list", |a| screen_is(a, "WifiList"));
+            a.press(Key::Select);
+            wait_for(&mut a, "wifi password", |a| screen_is(a, "WifiPassword"));
+            back(&mut a, way);
+            wait_for(&mut a, "back to the list", |a| screen_is(a, "WifiList"));
+            assert!(a.in_setup(), "{way:?}");
+        }
 
         let mut a = setup_app(tv_core::setup::fakes::FakeNetwork::wired());
         wait_for(&mut a, "sources", |a| {

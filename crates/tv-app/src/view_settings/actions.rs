@@ -90,10 +90,12 @@ impl SettingsView {
                     Err(e) => Outcome::Toast(format!("Cannot clear the cache: {e}")),
                 };
             }
+            #[cfg(feature = "os")]
             Pref::Display => {
                 self.hdmi = crate::hdmi_link::HdmiLink::load();
                 return Outcome::Toast("Display link refreshed".into());
             }
+            #[cfg(feature = "os")]
             Pref::Network => return Outcome::OpenNetwork,
             Pref::Metadata => return Outcome::OpenMetadata,
             Pref::Logs => return Outcome::OpenLogs,
@@ -123,6 +125,7 @@ impl SettingsView {
                 }
                 return Outcome::Toast("No update address is set".into());
             }
+            #[cfg(feature = "os")]
             Pref::OsCheck => {
                 env.os_updates.cancel_confirm();
                 return match env.os_updates.check() {
@@ -130,6 +133,7 @@ impl SettingsView {
                     Err(e) => Outcome::Toast(e),
                 };
             }
+            #[cfg(feature = "os")]
             Pref::OsInstall => {
                 return match env.os_updates.press_install() {
                     Ok(crate::os_updates::InstallStep::NothingToInstall) => {
@@ -144,12 +148,14 @@ impl SettingsView {
                     Err(e) => Outcome::Toast(e),
                 };
             }
+            #[cfg(feature = "os")]
             Pref::OsRestart => {
                 return match env.os_updates.restart() {
                     Ok(()) => Outcome::Toast("Restarting".into()),
                     Err(e) => Outcome::Toast(e),
                 };
             }
+            #[cfg(feature = "os")]
             Pref::OsSecurity => {
                 return match env.os_updates.toggle_security() {
                     Ok(true) => Outcome::Toast("Turning on automatic security updates".into()),
@@ -157,6 +163,7 @@ impl SettingsView {
                     Err(e) => Outcome::Toast(e),
                 };
             }
+            #[cfg(feature = "os")]
             Pref::OsResult => {
                 env.os_updates.refresh();
                 return Outcome::Toast("Update result refreshed".into());
@@ -165,6 +172,7 @@ impl SettingsView {
                 self.system = crate::diag::SystemInfo::load();
                 return Outcome::Toast("System details refreshed".into());
             }
+            #[cfg(feature = "os")]
             Pref::CecWake => {
                 return if env.cec.wake() {
                     Outcome::Toast("Wake sent to the TV".into())
@@ -172,6 +180,7 @@ impl SettingsView {
                     Outcome::Toast("CEC service not running".into())
                 };
             }
+            #[cfg(feature = "os")]
             Pref::CecActive => {
                 return if env.cec.make_active() {
                     env.cec.dump();

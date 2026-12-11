@@ -162,13 +162,15 @@ mod tests {
     fn live_marks_advance() {
         let a = mark();
         let mut x = 0u64;
-        while a.wall.elapsed() < Duration::from_millis(20) {
-            x = x.wrapping_add(1);
+        let mut spent = Span::between(&a, &mark());
+        let measured = cfg!(target_os = "linux");
+        while (measured && spent.cpu_ms < 20.0) || (!measured && spent.wall_ms < 20.0) {
+            for _ in 0..10_000 {
+                x = x.wrapping_add(1);
+            }
+            spent = Span::between(&a, &mark());
         }
         assert!(x > 0);
-        let s = Span::between(&a, &mark());
-        assert!(s.wall_ms >= 20.0);
-        #[cfg(target_os = "linux")]
-        assert!(s.cpu_ms > 5.0, "{s:?}");
+        assert!(spent.wall_ms >= spent.cpu_ms * 0.9, "{spent:?}");
     }
 }

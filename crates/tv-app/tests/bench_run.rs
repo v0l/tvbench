@@ -86,13 +86,14 @@ fn a_player_that_never_yields_a_frame_ends_the_run_with_player_stalled() {
         SysReader::new(roots(out.path())),
     )
     .unwrap();
+    let stall_after = app.playback.stall_after_secs;
     let mut t = 0.0;
     while runner.before_frame(&mut app, t) {
         app.step(0.05);
         t += 0.05;
-        assert!(t < 10.0, "the run did not end");
+        assert!(t < stall_after + 10.0, "the run did not end");
     }
-    assert!((2.0..3.0).contains(&t), "{t}");
+    assert!((stall_after..stall_after + 1.0).contains(&t), "{t}");
     let error = runner.error.clone().unwrap();
     assert!(error.contains("player_stalled"), "{error}");
     let run = runner.finish(&mut app).unwrap();

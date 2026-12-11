@@ -38,11 +38,13 @@ pub fn factory(specs: Vec<ConfigSpec>, connectors: Connectors, dir: PathBuf) -> 
     Arc::new(move || Editor::add(specs.clone(), connectors.clone(), book_at(dir.clone())))
 }
 
+#[cfg(feature = "os")]
 struct LateWired {
     up_at: std::time::Instant,
     wifi: FakeNetwork,
 }
 
+#[cfg(feature = "os")]
 impl Network for LateWired {
     fn has_ethernet(&self) -> bool {
         std::time::Instant::now() >= self.up_at
@@ -57,6 +59,7 @@ impl Network for LateWired {
     }
 }
 
+#[cfg(feature = "os")]
 fn late_wired(var: &str) -> Option<Arc<dyn Network>> {
     let secs: u64 = var.strip_prefix("fake-late-wired:")?.parse().ok()?;
     Some(Arc::new(LateWired {
@@ -66,10 +69,12 @@ fn late_wired(var: &str) -> Option<Arc<dyn Network>> {
 }
 
 fn system_network() -> Arc<dyn Network> {
-    #[cfg(feature = "ios")]
+    #[cfg(feature = "os")]
+    return Arc::new(crate::setup_net::NmcliNetwork);
+    #[cfg(all(not(feature = "os"), feature = "ios"))]
     return Arc::new(FakeNetwork::wired());
-    #[cfg(not(feature = "ios"))]
-    Arc::new(crate::setup_net::NmcliNetwork)
+    #[cfg(all(not(feature = "os"), not(feature = "ios")))]
+    Arc::new(crate::sys_link::SysLinkNetwork::new())
 }
 
 pub fn production_parts() -> (Runner, EditorFactory) {
@@ -78,9 +83,13 @@ pub fn production_parts() -> (Runner, EditorFactory) {
     let connectors = connectors_of(&registry);
     let setup_net = std::env::var("TVBENCH_SETUP_NETWORK").unwrap_or_default();
     let net: Arc<dyn Network> = match setup_net.as_str() {
+        #[cfg(feature = "os")]
         "fake-wifi" => Arc::new(FakeNetwork::wireless("hunter2")),
         "fake-wired" => Arc::new(FakeNetwork::wired()),
+        #[cfg(feature = "os")]
         other => late_wired(other).unwrap_or_else(system_network),
+        #[cfg(not(feature = "os"))]
+        _ => system_network(),
     };    let dir = config_dir();
     (
         runner(net, connectors.clone(), dir.clone()),

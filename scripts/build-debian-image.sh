@@ -33,7 +33,7 @@ preflight() {
     [ -s "$TVBENCH_SSH_KEYS" ] || die "TVBENCH_SSH_KEYS $TVBENCH_SSH_KEYS is missing or empty"
     ssh-keygen -lf "$TVBENCH_SSH_KEYS" > /dev/null 2>&1 || die "TVBENCH_SSH_KEYS $TVBENCH_SSH_KEYS is not a public key file"
     ! ssh-keygen -lf "$TVBENCH_SSH_KEYS" | grep -qE ' test \(' || die "TVBENCH_SSH_KEYS $TVBENCH_SSH_KEYS has the comment test, use the real public key"
-        ls "$debs"/tvbench_*.deb "$debs"/tvbench-os_*.deb > /dev/null 2>&1 || die "no tvbench debs in $debs: run scripts/build-deb.sh first"
+        ls "$debs"/tvbench-os_*.deb > /dev/null 2>&1 || die "no tvbench debs in $debs: run scripts/build-deb.sh first"
 }
 
 fetch_base() {
@@ -74,12 +74,12 @@ in_root() {
 
 customise() {
     install -d "$mnt/root/debs"
-    cp "$debs"/tvbench_*.deb "$debs"/tvbench-os_*.deb "$mnt/root/debs/"
+    cp "$debs"/tvbench-os_*.deb "$mnt/root/debs/"
 
     in_root /bin/bash -euo pipefail -c '
         export DEBIAN_FRONTEND=noninteractive
         apt-get update
-        apt-get install -y /root/debs/tvbench_*.deb /root/debs/tvbench-os_*.deb
+        apt-get install -y /root/debs/tvbench-os_*.deb
         apt-get clean
     '
 

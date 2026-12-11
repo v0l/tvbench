@@ -25,6 +25,8 @@ Every row is painted by `settings_rows::paint_row`: a glass panel, the label on 
 
 ## Categories
 
+The rows for Network, the OS updates, HDMI control (CEC), HDMI input and Display link exist only in a build with the `os` feature, see [os-feature.md](os-feature.md). Without it those rows are not in the registry, and Network is not listed because it would be empty.
+
 | Category | Rows |
 |---|---|
 | Sources | each source with Edit, Test, Disable, Move up, Remove, and Add source |

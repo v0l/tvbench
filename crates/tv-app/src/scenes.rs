@@ -542,6 +542,7 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
             );
             app.open_tab(crate::nav::Destination::Settings.index());
             app.settle(0.4);
+            #[cfg(feature = "os")]
             app.go_to_settings_row(crate::view_settings::Pref::OsInstall);
             app.go_to_settings_row(crate::view_settings::Pref::Updates);
         }

@@ -31,12 +31,15 @@ pub struct Env {
     pub settings: Settings,
     pub layout: Layout,
     pub updates: crate::updates::UpdateCheck,
+    #[cfg(feature = "os")]
     pub os_updates: crate::os_updates::OsUpdates,
+    #[cfg(feature = "os")]
     pub cec: crate::cec_link::CecLink,
     pub ladder: crate::quality_ladder::Ladder,
     pub audio: crate::audio_control::AudioControl,
     pub network: tv_core::network::NetworkStatus,
     pub network_state: tv_core::network::NetworkState,
+    #[cfg(feature = "os")]
     pub net_backend: std::sync::Arc<dyn tv_core::netstatus::NetBackend>,
     pub caps: tv_core::outlook::DecoderCaps,
     pub display: tv_core::outlook::DisplayFacts,
@@ -283,11 +286,15 @@ impl App {
                 std::sync::Arc::new(crate::webos_update::HttpFetch),
                 std::sync::Arc::new(crate::webos_update::LunaInstaller),
             );
-        }        app.env.os_updates = crate::os_updates::OsUpdates::from_env();
-        app.env.cec = crate::cec_link::CecLink::from_env();
+        }
+        #[cfg(feature = "os")]
+        {
+            app.env.os_updates = crate::os_updates::OsUpdates::from_env();
+            app.env.cec = crate::cec_link::CecLink::from_env();
+            app.env.net_backend = std::sync::Arc::new(tv_core::netsys::SystemBackend::system());
+        }
         app.net =
             tv_core::network::NetworkMonitor::new(Box::new(tv_core::network::LinuxProbe::system()));
-        app.env.net_backend = std::sync::Arc::new(tv_core::netsys::SystemBackend::system());
         app.env.caps = crate::platform::probe();
         app.toast_config_problem();
         app
@@ -355,7 +362,9 @@ impl App {
             settings: Settings::default(),
             layout: Layout::design(),
             updates: crate::updates::UpdateCheck::new(None),
+            #[cfg(feature = "os")]
             os_updates: crate::os_updates::OsUpdates::absent(),
+            #[cfg(feature = "os")]
             cec: crate::cec_link::CecLink::new(None),
             ladder: crate::quality_ladder::Ladder::new(
                 Quality::from_env_var("TVBENCH_QUALITY").unwrap_or(Quality::High),
@@ -363,6 +372,7 @@ impl App {
             audio: crate::audio_control::AudioControl::empty(),
             network: tv_core::network::NetworkStatus::Up,
             network_state: tv_core::network::NetworkState::up(),
+            #[cfg(feature = "os")]
             net_backend: std::sync::Arc::new(tv_core::netfake::FakeBackend::pi()),
             caps: tv_core::outlook::DecoderCaps::default(),
             display: tv_core::outlook::DisplayFacts::default(),
@@ -558,7 +568,7 @@ impl App {
             screensaver: self.saver.is_some(),
             overlay_flow: self.setup.is_some()
                 || self.sources.is_some()
-                || self.network_view.is_some()
+                || self.network_open()
                 || self.panel.is_some(),
         }
     }
@@ -580,11 +590,25 @@ impl App {
         self.wake();
     }
 
+    fn paint_network(&mut self, st: &mut Stage, p: &mut glass_bench_render::Painter) -> bool {
+        match &mut self.network_view {
+            Some(v) => {
+                v.paint(st, p, &self.env);
+                true
+            }
+            None => false,
+        }
+    }
+
     fn setup_active(&self) -> bool {
         self.setup.is_some()
             || self.sources.is_some()
-            || self.network_view.is_some()
+            || self.network_open()
             || self.panel.is_some()
+    }
+
+    fn network_open(&self) -> bool {
+        self.network_view.is_some()
     }
 
     pub fn panel_open(&self) -> bool {
@@ -758,6 +782,7 @@ impl App {
         self.network_view.as_deref_mut()
     }
 
+    #[cfg(feature = "os")]
     pub fn open_network(&mut self) {
         self.apply(Outcome::OpenNetwork);
     }
@@ -836,6 +861,7 @@ impl App {
         }
     }
 
+    #[cfg(feature = "os")]
     fn sync_restart_row(&mut self) {
         let Page::Settings(old) = &self.screen else {
             return;
@@ -997,14 +1023,15 @@ impl App {
         }
     }
 
+    fn network_in_text_entry(&self) -> bool {
+        self.network_view.as_ref().is_some_and(|s| s.in_text_entry())
+    }
+
     pub fn in_search(&self) -> bool {
         matches!(self.screen, Page::Search(_))
             || self.setup.as_ref().is_some_and(|s| s.in_text_entry())
             || self.sources.as_ref().is_some_and(|s| s.in_text_entry())
-            || self
-                .network_view
-                .as_ref()
-                .is_some_and(|s| s.in_text_entry())
+            || self.network_in_text_entry()
             || self.panel.as_ref().is_some_and(|p| p.keyboard().is_some())
     }
 
@@ -1017,7 +1044,7 @@ impl App {
                     && self.panel.is_none()
                     && self.setup.is_none()
                     && self.sources.is_none()
-                    && self.network_view.is_none()
+                    && self.network_open()
                     && self.shell.region != Some(crate::nav::Region::Menu)
                     && let Page::Live(v) = &mut self.screen
                 {
@@ -1162,6 +1189,7 @@ impl App {
                 log::info!("panel logs opened");
                 self.panel = Some(Box::new(crate::view_logs::LogsView::new()));
             }
+            #[cfg(feature = "os")]
             Outcome::OpenNetwork => {
                 self.network_view = Some(Box::new(crate::view_network::NetworkView::new(
                     self.env.net_backend.clone(),
@@ -1821,7 +1849,10 @@ impl App {
     }
 
     pub fn hdr_link_text(&self) -> Option<String> {
-        crate::hdmi_link::HdmiLink::load().map(|l| l.value_label())
+        #[cfg(feature = "os")]
+        return crate::hdmi_link::HdmiLink::load().map(|l| l.value_label());
+        #[cfg(not(feature = "os"))]
+        None
     }
 
     pub fn signal_seen(&self) -> bool {
@@ -1839,7 +1870,7 @@ impl App {
     pub fn start_playback_for_scene_wait(&mut self) {
         let t = std::time::Instant::now();
         while self.playback.is_resolving() && t.elapsed() < std::time::Duration::from_secs(10) {
-            self.step(1.0 / 60.0);
+            self.step(0.0);
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
         self.step(1.0 / 60.0);
@@ -2050,6 +2081,7 @@ impl App {
             }
         }
         self.finish_sources();
+        #[cfg(feature = "os")]
         if matches!(self.screen, Page::Settings(_)) {
             self.env.cec.refresh();
         }
@@ -2070,8 +2102,11 @@ impl App {
         self.net_tick();
         self.poll_loaders();
         self.env.updates.poll();
-        self.env.os_updates.poll();
-        self.sync_restart_row();
+        #[cfg(feature = "os")]
+        {
+            self.env.os_updates.poll();
+            self.sync_restart_row();
+        }
         self.tick_playback();
         self.idle.set_timeout(
             self.idle_override.unwrap_or_else(|| {
@@ -2386,8 +2421,7 @@ impl App {
             v.paint(st, &mut p, &self.env);
         } else if let Some(v) = &mut self.sources {
             v.paint(st, &mut p, &self.env);
-        } else if let Some(v) = &mut self.network_view {
-            v.paint(st, &mut p, &self.env);
+        } else if self.paint_network(st, &mut p) {
         } else if let Some(v) = &mut self.panel {
             v.paint(st, &mut p, &self.env);
         } else if self.saver.is_none() && !self.video_on_screen() {
@@ -2548,6 +2582,7 @@ impl App {
                 Page::Library(v) => v.loading,
                 Page::Live(v) => v.loading,
                 Page::Search(s) => s.is_searching(),
+                Page::Settings(s) => s.is_checking_sources(),
                 _ => false,
             }
     }

@@ -6,23 +6,29 @@ mod device_wiring;
 #[path = "../diag.rs"]
 mod diag;
 #[path = "../direct_display.rs"]
+#[cfg(feature = "os")]
 mod direct_display;
 #[path = "../direct_run.rs"]
+#[cfg(feature = "os")]
 mod direct_run;
 #[path = "../direct_select.rs"]
+#[cfg(feature = "os")]
 mod direct_select;
 mod files;
 #[path = "../hdmi_unit.rs"]
+#[cfg(feature = "os")]
 mod hdmi_unit;
 #[path = "../logs_panel.rs"]
 mod logs_panel;
 #[path = "../network_retry.rs"]
 mod network_retry;
 #[path = "../network_settings.rs"]
+#[cfg(feature = "os")]
 mod network_settings;
 #[path = "../no_glass_copy.rs"]
 mod no_glass_copy;
 #[path = "../os_updates.rs"]
+#[cfg(feature = "os")]
 mod os_updates;
 #[path = "../remote.rs"]
 mod remote;

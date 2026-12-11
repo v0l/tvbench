@@ -22,6 +22,7 @@ pub mod audio_pipe;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod audio_sink;
 pub mod bench;
+#[cfg(feature = "os")]
 pub mod cec_link;
 pub mod cli;
 pub mod clipboard;
@@ -42,19 +43,26 @@ pub mod decoder_probe;
 pub mod soft_nv12;
 pub mod device_input;
 pub mod diag;
+#[cfg(feature = "os")]
 pub mod direct_boot;
 pub mod display_card;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod dmabuf;
-#[cfg(all(target_os = "linux", feature = "desktop"))]
+#[cfg(all(target_os = "linux", feature = "desktop", feature = "os"))]
 pub mod kms_scanout;
+#[cfg(feature = "os")]
 pub mod direct_display;
+#[cfg(feature = "os")]
 pub mod direct_run;
+#[cfg(feature = "os")]
 pub mod display_backend;
+#[cfg(feature = "os")]
 pub mod drm_device;
+#[cfg(feature = "os")]
 pub mod drm_hdr;
 pub mod edid;
 pub mod glyphs;
+#[cfg(feature = "os")]
 pub mod hdmi_link;
 pub mod home_load;
 pub mod icons;
@@ -78,9 +86,10 @@ pub mod power_gate;
 pub mod view_fixmatch;
 pub mod launch_app;
 pub mod nav;
+#[cfg(feature = "os")]
 pub mod os_updates;
 pub mod layout;
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "os"))]
 pub mod libseat;
 #[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]
 pub mod lumina_deint;
@@ -98,6 +107,7 @@ pub mod pointer;
 pub mod radio_screen;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod radio_player;
+#[cfg(feature = "os")]
 pub mod present;
 pub use glass_bench_render::governor as quality_ladder;
 pub mod remote_boot;
@@ -106,6 +116,8 @@ pub mod scenes;
 pub mod scan_probe;
 pub mod screensaver;
 pub mod setup_boot;
+pub mod sys_link;
+#[cfg(feature = "os")]
 pub mod setup_net;
 pub mod stage;
 pub mod stills;
@@ -116,6 +128,7 @@ pub mod touch_back;
 pub mod touch_slop;
 pub mod textures;
 pub mod ui;
+#[cfg(feature = "os")]
 pub mod uevent;
 pub mod updates;
 pub mod thread_clock;
@@ -127,6 +140,10 @@ pub mod view_search;
 pub mod view_settings;
 pub mod view_setup;
 pub mod view_sources;
+#[cfg(feature = "os")]
+pub mod view_network;
+#[cfg(not(feature = "os"))]
+#[path = "network_off.rs"]
 pub mod view_network;
 pub mod webos_host;
 pub mod webos_input;

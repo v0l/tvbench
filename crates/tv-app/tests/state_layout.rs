@@ -605,6 +605,7 @@ fn fixmatch() -> App {
     app
 }
 
+#[cfg(feature = "os")]
 fn network() -> App {
     let mut app = stress_app();
     app.open_tab(Destination::Settings.index());
@@ -861,6 +862,15 @@ fn entries() -> Vec<Entry> {
     ]
 }
 
+#[cfg(not(feature = "os"))]
+fn network() -> App {
+    unreachable!("the network screen is compiled out without the os feature")
+}
+
+fn os_only(name: &str) -> bool {
+    matches!(name, "network" | "settings_network")
+}
+
 fn run(names: &[&str]) {
     run_on(names, &SHAPES);
 }
@@ -885,6 +895,9 @@ fn run_on(names: &[&str], shapes: &[(f32, f32)]) {
     let mut checked = 0;
     let mut failures: Vec<String> = Vec::new();
     for name in names {
+        if os_only(name) && cfg!(not(feature = "os")) {
+            continue;
+        }
         let entry = all.iter().find(|e| e.name == *name).unwrap();
         let mut screen_samples = 0;
         let mut screen_cells = 0;
@@ -906,7 +919,13 @@ fn run_on(names: &[&str], shapes: &[(f32, f32)]) {
         assert!(screen_samples > 0, "{name} sampled nothing");
         checked += 1;
     }
-    assert_eq!(checked, names.len());
+    assert_eq!(
+        checked,
+        names
+            .iter()
+            .filter(|n| !(os_only(n) && cfg!(not(feature = "os"))))
+            .count()
+    );
     failures.dedup();
     assert!(
         failures.is_empty(),
@@ -1006,6 +1025,9 @@ fn every_settings_category_has_a_state_check() {
         (CategoryId::System, "settings_system"),
     ];
     for c in &REGISTRY {
+        if c.id == CategoryId::Network && cfg!(not(feature = "os")) {
+            continue;
+        }
         let (_, name) = names
             .iter()
             .find(|(id, _)| *id == c.id)
@@ -1339,6 +1361,9 @@ fn every_screen_in_the_registry_has_a_state_check() {
         assert!(has(name), "no state check for the {name} screen");
     }
     for name in ["channels", "tuner", "scan", "network"] {
+        if os_only(name) && cfg!(not(feature = "os")) {
+            continue;
+        }
         assert!(has(name), "no state check for the {name} screen");
     }
 }

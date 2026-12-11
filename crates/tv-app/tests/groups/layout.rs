@@ -4,6 +4,7 @@ mod focus_clearance;
 #[path = "../ghost_letters.rs"]
 mod ghost_letters;
 #[path = "../hdmi_row_layout.rs"]
+#[cfg(feature = "os")]
 mod hdmi_row_layout;
 #[path = "../hdr_badge.rs"]
 mod hdr_badge;

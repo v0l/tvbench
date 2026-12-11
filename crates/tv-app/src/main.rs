@@ -4,6 +4,21 @@ mod window;
 #[path = "webos_window.rs"]
 mod window;
 
+#[cfg(feature = "os")]
+fn run_interactive() -> anyhow::Result<()> {
+    tv_app::direct_boot::run_with_fallback(
+        tv_app::direct_run::direct_requested(),
+        tv_app::direct_run::run,
+        window::run,
+        tv_app::diag::diag_dir().as_deref(),
+    )
+}
+
+#[cfg(not(feature = "os"))]
+fn run_interactive() -> anyhow::Result<()> {
+    window::run()
+}
+
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if tv_app::cli::is_command(&args) {
@@ -36,14 +51,10 @@ fn main() -> anyhow::Result<()> {
     }
     let result = match options {
         Some(o) if o.headless => window::run_bench_headless(o),
+        #[cfg(feature = "os")]
         Some(o) if tv_app::direct_run::direct_requested() => tv_app::direct_run::run_bench(o),
         Some(o) => window::run_bench(o),
-        None => tv_app::direct_boot::run_with_fallback(
-            tv_app::direct_run::direct_requested(),
-            tv_app::direct_run::run,
-            window::run,
-            tv_app::diag::diag_dir().as_deref(),
-        ),
+        None => run_interactive(),
     };
     match &result {
         Ok(()) => log::info!("tvbench stopped"),

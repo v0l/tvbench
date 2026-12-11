@@ -105,12 +105,14 @@ pub struct SetupView {
 
 fn step_of(screen: &Screen) -> usize {
     match screen {
-        Screen::Starting
-        | Screen::WifiScanning
+        Screen::Starting => 0,
+        #[cfg(feature = "os")]
+        Screen::WifiScanning
         | Screen::WifiList { .. }
         | Screen::WifiPassword { .. }
         | Screen::WifiConnecting { .. }
         | Screen::WifiFailed { .. } => 0,
+        Screen::NoNetwork { .. } => 0,
         Screen::Sources | Screen::AddAnother { .. } => 1,
         Screen::Done { .. } => 2,
     }
@@ -128,6 +130,7 @@ fn describe(setup: &Setup) -> Copy {
                     .to_string(),
             )
         }
+        #[cfg(feature = "os")]
         Screen::WifiScanning => {
             waiting = true;
             (
@@ -135,6 +138,7 @@ fn describe(setup: &Setup) -> Copy {
                 "No network cable found, so the box is scanning for wifi networks. Or plug in a network cable.".to_string(),
             )
         }
+        #[cfg(feature = "os")]
         Screen::WifiList { networks, .. } => {
             for n in networks {
                 rows.push(Row {
@@ -161,10 +165,12 @@ fn describe(setup: &Setup) -> Copy {
                 },
             )
         }
+        #[cfg(feature = "os")]
         Screen::WifiPassword { network, .. } => (
             format!("Password for {}", network.ssid),
             "Type the wifi password. It stays on this box.".to_string(),
         ),
+        #[cfg(feature = "os")]
         Screen::WifiConnecting { ssid } => {
             waiting = true;
             (
@@ -172,10 +178,20 @@ fn describe(setup: &Setup) -> Copy {
                 "This takes a few seconds.".to_string(),
             )
         }
+        #[cfg(feature = "os")]
         Screen::WifiFailed { ssid, reason, .. } => {
             rows.push(Row::plain("Try again"));
             rows.push(Row::plain("Choose another network"));
             (format!("Could not join {ssid}"), reason.clone())
+        }
+        Screen::NoNetwork { .. } => {
+            rows.push(Row::plain("Retry"));
+            rows.push(Row::plain("Add a source anyway"));
+            (
+                "No network".to_string(),
+                "Connect the TV to your network in the TV's own settings, then press Retry."
+                    .to_string(),
+            )
         }
         Screen::Sources => (String::new(), String::new()),
         Screen::AddAnother { .. } => {
@@ -216,6 +232,7 @@ impl SetupView {
             has_ethernet: runner.has_ethernet(),
         });
         runner.run(effects);
+        log::info!("setup: started at step {:?}", setup.screen);
         let mut appear = Tween::new(0.0);
         appear.retarget(1.0, time::SCREEN, curve::SCREEN);
         SetupView {
@@ -303,6 +320,15 @@ impl SetupView {
         self.feed(Event::Backspace);
     }
 
+    fn waits_for_link(&self) -> bool {
+        match self.setup.screen {
+            Screen::NoNetwork { .. } => true,
+            #[cfg(feature = "os")]
+            Screen::Starting | Screen::WifiScanning | Screen::WifiList { .. } => true,
+            _ => false,
+        }
+    }
+
     pub fn step(&mut self, dt: f32, env: &Env) {
         let wall = self.last_step.elapsed().as_secs_f32();
         self.last_step = std::time::Instant::now();
@@ -310,10 +336,7 @@ impl SetupView {
         self.link_clock += dt_clock;
         if self.link_clock >= LINK_POLL_SECS {
             self.link_clock = 0.0;
-            if matches!(
-                self.setup.screen,
-                Screen::Starting | Screen::WifiScanning | Screen::WifiList { .. }
-            ) {
+            if self.waits_for_link() {
                 self.runner.check_link();
             }
         }

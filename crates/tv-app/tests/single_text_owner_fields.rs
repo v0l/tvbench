@@ -9,6 +9,7 @@ use tv_app::device_input::{EventSource, InputRouter};
 use tv_app::setup_boot;
 use tv_core::focus::Key;
 use tv_core::input::{Event, KeyName, Mods};
+#[cfg(feature = "os")]
 use tv_core::netfake::FakeBackend;
 use tv_core::registry::MemoryCredentials;
 use tv_core::remote::{EV_KEY, EvdevDecoder};
@@ -230,6 +231,7 @@ fn the_sources_editor_fields_get_one_character_per_press() {
     }
 }
 
+#[cfg(feature = "os")]
 fn pump(a: &mut App) {
     for _ in 0..400 {
         a.step(1.0 / 60.0);
@@ -242,6 +244,7 @@ fn pump(a: &mut App) {
     a.step(1.0 / 60.0);
 }
 
+#[cfg(feature = "os")]
 fn network_entry(backend: FakeBackend, row: &str) -> App {
     let mut a = App::new();
     a.env.net_backend = Arc::new(backend);
@@ -255,6 +258,7 @@ fn network_entry(backend: FakeBackend, row: &str) -> App {
     a
 }
 
+#[cfg(feature = "os")]
 #[test]
 fn the_hostname_and_wifi_password_get_one_character_per_press() {
     let table = [
@@ -272,6 +276,7 @@ fn the_hostname_and_wifi_password_get_one_character_per_press() {
     }
 }
 
+#[cfg(feature = "os")]
 #[test]
 fn a_wifi_password_gets_one_character_per_press() {
     let mut a = App::new();

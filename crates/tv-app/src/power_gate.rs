@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+#[cfg(feature = "os")]
 use std::process::Command;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -23,17 +24,24 @@ impl PowerSource for NoPowerInfo {
 
 pub struct SystemPower {
     sys: PathBuf,
+    #[cfg(feature = "os")]
     nmcli: PathBuf,
 }
 
 impl SystemPower {
     pub fn new() -> SystemPower {
-        SystemPower::at("/sys", "nmcli")
+        #[cfg(feature = "os")]
+        return SystemPower::at("/sys", "nmcli");
+        #[cfg(not(feature = "os"))]
+        SystemPower::at("/sys", "")
     }
 
     pub fn at(sys: impl Into<PathBuf>, nmcli: impl Into<PathBuf>) -> SystemPower {
+        #[cfg(not(feature = "os"))]
+        drop(nmcli.into());
         SystemPower {
             sys: sys.into(),
+            #[cfg(feature = "os")]
             nmcli: nmcli.into(),
         }
     }
@@ -59,6 +67,9 @@ impl PowerSource for SystemPower {
         let mut mains_online = false;
         for e in rd.flatten() {
             let p = e.path();
+            if Self::read(&p.join("scope")).as_deref() == Some("Device") {
+                continue;
+            }
             match Self::read(&p.join("type")).as_deref() {
                 Some("Battery") if Self::read(&p.join("status")).as_deref() == Some("Discharging") => {
                     has_battery = true;
@@ -74,6 +85,12 @@ impl PowerSource for SystemPower {
         has_battery && discharging && !mains_online
     }
 
+    #[cfg(not(feature = "os"))]
+    fn metered(&self) -> bool {
+        false
+    }
+
+    #[cfg(feature = "os")]
     fn metered(&self) -> bool {
         let Ok(out) = Command::new(&self.nmcli)
             .args(["-t", "-f", "GENERAL.METERED", "device", "show"])
@@ -155,11 +172,21 @@ mod tests {
         assert!(!SystemPower::at(none.path(), "/nonexistent").on_battery());
     }
 
+    #[cfg(feature = "os")]
+    #[test]
+    fn a_discharging_peripheral_battery_is_not_on_battery() {
+        let t = tempfile::tempdir().unwrap();
+        supply(t.path(), "hidpp_battery_0", "Battery\n", "status", "Discharging\n");
+        std::fs::write(t.path().join("class/power_supply/hidpp_battery_0/scope"), "Device\n").unwrap();
+        assert!(!SystemPower::at(t.path(), "/nonexistent").on_battery());
+    }
+
     #[test]
     fn a_missing_nmcli_is_never_metered() {
         assert!(!SystemPower::at("/nonexistent", "/nonexistent/nmcli").metered());
     }
 
+    #[cfg(feature = "os")]
     #[test]
     fn nmcli_saying_yes_or_guess_yes_is_metered() {
         let t = tempfile::tempdir().unwrap();

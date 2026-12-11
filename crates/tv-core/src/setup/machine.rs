@@ -1,11 +1,15 @@
 use std::sync::Arc;
 
+#[cfg(feature = "os")]
 use super::WifiNetwork;
-use super::keyboard::{Keyboard, Outcome};
+use super::keyboard::Keyboard;
+#[cfg(feature = "os")]
+use super::keyboard::Outcome;
 use crate::focus::Key;
 use crate::sources::editor::{self, Editor, Outcome as EditorOutcome};
 use crate::text_field::Edit;
 
+#[cfg(feature = "os")]
 pub const LINK_GRACE_SECS: f32 = 3.4;
 
 pub type EditorFactory = Arc<dyn Fn() -> Editor + Send + Sync>;
@@ -13,21 +17,29 @@ pub type EditorFactory = Arc<dyn Fn() -> Editor + Send + Sync>;
 #[derive(Clone, Debug)]
 pub enum Screen {
     Starting,
+    #[cfg(feature = "os")]
     WifiScanning,
+    #[cfg(feature = "os")]
     WifiList {
         networks: Vec<WifiNetwork>,
         selected: usize,
     },
+    #[cfg(feature = "os")]
     WifiPassword {
         network: WifiNetwork,
         keyboard: Keyboard,
     },
+    #[cfg(feature = "os")]
     WifiConnecting {
         ssid: String,
     },
+    #[cfg(feature = "os")]
     WifiFailed {
         ssid: String,
         reason: String,
+        selected: usize,
+    },
+    NoNetwork {
         selected: usize,
     },
     Sources,
@@ -41,7 +53,10 @@ pub enum Screen {
 
 #[derive(Clone, Debug)]
 pub enum Reply {
+    Linked(bool),
+    #[cfg(feature = "os")]
     Scanned(Result<Vec<WifiNetwork>, String>),
+    #[cfg(feature = "os")]
     WifiConnected(Result<(), String>),
     Source(u64, editor::Reply),
     Marked,
@@ -65,11 +80,14 @@ pub enum Event {
 
 #[derive(Clone, Debug)]
 pub enum Action {
+    #[cfg(feature = "os")]
     ScanWifi,
+    #[cfg(feature = "os")]
     ConnectWifi {
         ssid: String,
         password: Option<String>,
     },
+    CheckLink,
     Source(u64, editor::Effect),
     MarkDone,
 }
@@ -88,6 +106,7 @@ pub struct Setup {
     generation: u64,
     next_id: u64,
     pending: Option<u64>,
+    #[cfg(feature = "os")]
     networks: Vec<WifiNetwork>,
     poll_clock: f32,
     added: usize,
@@ -104,6 +123,7 @@ impl Setup {
             generation: 0,
             next_id: 1,
             pending: None,
+            #[cfg(feature = "os")]
             networks: Vec::new(),
             poll_clock: 0.0,
             added: 0,
@@ -121,6 +141,7 @@ impl Setup {
 
     pub fn can_go_back(&self) -> bool {
         match &self.screen {
+            #[cfg(feature = "os")]
             Screen::WifiPassword { .. } | Screen::WifiFailed { .. } => true,
             Screen::Sources => match self.editor.as_ref().map(|e| &e.stage) {
                 Some(
@@ -130,7 +151,7 @@ impl Setup {
                     | editor::Stage::Found { .. }
                     | editor::Stage::QuickConnect { .. },
                 ) => true,
-                Some(editor::Stage::Pick { .. }) => self.added > 0 || !self.has_ethernet,
+                Some(editor::Stage::Pick { .. }) => self.added > 0 || self.needs_wifi(),
                 _ => false,
             },
             _ => false,
@@ -200,7 +221,7 @@ impl Setup {
                     self.editor = None;
                     self.generation += 1;
                     self.screen = Screen::AddAnother { selected: 0 };
-                } else if !self.has_ethernet {
+                } else if self.needs_wifi() {
                     self.editor = None;
                     self.generation += 1;
                     self.wifi_list_or_scan();
@@ -212,6 +233,22 @@ impl Setup {
         }
     }
 
+    #[cfg(feature = "os")]
+    fn needs_wifi(&self) -> bool {
+        !self.has_ethernet
+    }
+
+    #[cfg(not(feature = "os"))]
+    fn needs_wifi(&self) -> bool {
+        false
+    }
+
+    #[cfg(not(feature = "os"))]
+    fn wifi_list_or_scan(&mut self) -> Vec<Effect> {
+        Vec::new()
+    }
+
+    #[cfg(feature = "os")]
     fn wifi_list_or_scan(&mut self) -> Vec<Effect> {
         if self.networks.is_empty() {
             self.start_scan()
@@ -261,11 +298,11 @@ impl Setup {
                 }
             }
             Event::Submit => {
+                #[cfg(feature = "os")]
                 if self.wifi_keyboard_mut().is_some() {
-                    self.wifi_keyboard_done()
-                } else {
-                    self.feed(editor::Event::Submit)
+                    return self.wifi_keyboard_done();
                 }
+                self.feed(editor::Event::Submit)
             }
             Event::Highlight(i) => {
                 if matches!(self.screen, Screen::Sources) {
@@ -293,12 +330,14 @@ impl Setup {
                     }
                     self.feed(editor::Event::Reply { id, reply: r })
                 }
+                Reply::Linked(up) => self.link_changed(up),
                 Reply::Marked => {
                     if self.pending == Some(id) {
                         self.pending = None;
                     }
                     Vec::new()
                 }
+                #[cfg(feature = "os")]
                 other => {
                     if self.pending != Some(id) {
                         return Vec::new();
@@ -343,12 +382,19 @@ impl Setup {
 
     pub fn keyboard(&self) -> Option<&Keyboard> {
         match &self.screen {
+            #[cfg(feature = "os")]
             Screen::WifiPassword { keyboard, .. } => Some(keyboard),
             Screen::Sources => self.editor.as_ref().and_then(|e| e.keyboard()),
             _ => None,
         }
     }
 
+    #[cfg(not(feature = "os"))]
+    fn wifi_keyboard_mut(&mut self) -> Option<&mut Keyboard> {
+        None
+    }
+
+    #[cfg(feature = "os")]
     fn wifi_keyboard_mut(&mut self) -> Option<&mut Keyboard> {
         match &mut self.screen {
             Screen::WifiPassword { keyboard, .. } => Some(keyboard),
@@ -363,12 +409,25 @@ impl Setup {
         self.has_ethernet = has_ethernet;
         if has_ethernet {
             self.enter_sources()
+        } else if cfg!(not(feature = "os")) {
+            self.screen = Screen::NoNetwork { selected: 0 };
+            Vec::new()
         } else {
             self.poll_clock = 0.0;
             Vec::new()
         }
     }
 
+    #[cfg(not(feature = "os"))]
+    fn link_changed(&mut self, has_ethernet: bool) -> Vec<Effect> {
+        if has_ethernet && matches!(self.screen, Screen::NoNetwork { .. }) {
+            self.has_ethernet = true;
+            return self.enter_sources();
+        }
+        Vec::new()
+    }
+
+    #[cfg(feature = "os")]
     fn link_changed(&mut self, has_ethernet: bool) -> Vec<Effect> {
         let waiting_for_wifi = matches!(
             self.screen,
@@ -381,6 +440,7 @@ impl Setup {
         Vec::new()
     }
 
+    #[cfg(feature = "os")]
     fn start_scan(&mut self) -> Vec<Effect> {
         self.cancel();
         self.screen = Screen::WifiScanning;
@@ -400,12 +460,14 @@ impl Setup {
         self.wrap(fx)
     }
 
+    #[cfg(feature = "os")]
     fn connect_wifi(&mut self, ssid: String, password: Option<String>) -> Vec<Effect> {
         self.cancel();
         self.screen = Screen::WifiConnecting { ssid: ssid.clone() };
         vec![self.issue(Action::ConnectWifi { ssid, password })]
     }
 
+    #[cfg(feature = "os")]
     fn wifi_list(&mut self) {
         self.cancel();
         self.screen = Screen::WifiList {
@@ -418,6 +480,7 @@ impl Setup {
         match self.screen {
             Screen::Starting => {
                 self.poll_clock += dt;
+                #[cfg(feature = "os")]
                 if self.poll_clock >= LINK_GRACE_SECS {
                     return self.start_scan();
                 }
@@ -428,6 +491,7 @@ impl Setup {
         }
     }
 
+    #[cfg(feature = "os")]
     fn reply(&mut self, reply: Reply) -> Vec<Effect> {
         match (reply, self.screen.clone()) {
             (Reply::Scanned(r), Screen::WifiScanning) => {
@@ -454,6 +518,7 @@ impl Setup {
     }
 
     fn key(&mut self, key: Key) -> Vec<Effect> {
+        #[cfg(feature = "os")]
         if let Screen::WifiPassword { keyboard, .. } = &mut self.screen {
             return match keyboard.press(key) {
                 Outcome::None => Vec::new(),
@@ -492,27 +557,29 @@ impl Setup {
 
     fn menu_rows(&self) -> usize {
         match &self.screen {
+            #[cfg(feature = "os")]
             Screen::WifiList { networks, .. } => networks.len() + 1,
+            #[cfg(feature = "os")]
             Screen::WifiFailed { .. } => 2,
-            Screen::AddAnother { .. } => 2,
+            Screen::AddAnother { .. } | Screen::NoNetwork { .. } => 2,
             _ => 0,
         }
     }
 
     fn selected_mut(&mut self) -> Option<&mut usize> {
         match &mut self.screen {
-            Screen::WifiList { selected, .. }
-            | Screen::WifiFailed { selected, .. }
-            | Screen::AddAnother { selected } => Some(selected),
+            #[cfg(feature = "os")]
+            Screen::WifiList { selected, .. } | Screen::WifiFailed { selected, .. } => Some(selected),
+            Screen::AddAnother { selected } | Screen::NoNetwork { selected } => Some(selected),
             _ => None,
         }
     }
 
     pub fn selected(&self) -> usize {
         match &self.screen {
-            Screen::WifiList { selected, .. }
-            | Screen::WifiFailed { selected, .. }
-            | Screen::AddAnother { selected } => *selected,
+            #[cfg(feature = "os")]
+            Screen::WifiList { selected, .. } | Screen::WifiFailed { selected, .. } => *selected,
+            Screen::AddAnother { selected } | Screen::NoNetwork { selected } => *selected,
             Screen::Sources => self.editor.as_ref().map(|e| e.selected()).unwrap_or(0),
             _ => 0,
         }
@@ -526,6 +593,7 @@ impl Setup {
     }
 
     fn back_from_waiting(&mut self) -> Vec<Effect> {
+        #[cfg(feature = "os")]
         if matches!(self.screen, Screen::WifiConnecting { .. }) {
             self.wifi_list();
         }
@@ -533,12 +601,17 @@ impl Setup {
     }
 
     fn menu_back(&mut self) -> Vec<Effect> {
+        if matches!(self.screen, Screen::NoNetwork { .. }) {
+            return self.enter_sources();
+        }
+        #[cfg(feature = "os")]
         if matches!(self.screen, Screen::WifiFailed { .. }) {
             self.wifi_list();
         }
         Vec::new()
     }
 
+    #[cfg(feature = "os")]
     fn wifi_keyboard_done(&mut self) -> Vec<Effect> {
         let Screen::WifiPassword { network, keyboard } = self.screen.clone() else {
             return Vec::new();
@@ -552,6 +625,7 @@ impl Setup {
     fn select(&mut self) -> Vec<Effect> {
         let selected = self.selected();
         match self.screen.clone() {
+            #[cfg(feature = "os")]
             Screen::WifiList { networks, .. } => match networks.get(selected) {
                 Some(n) if n.secured => {
                     self.screen = Screen::WifiPassword {
@@ -563,6 +637,7 @@ impl Setup {
                 Some(n) => self.connect_wifi(n.ssid.clone(), None),
                 None => self.start_scan(),
             },
+            #[cfg(feature = "os")]
             Screen::WifiFailed { ssid, .. } => {
                 if selected == 0 {
                     match self.networks.iter().find(|n| n.ssid == ssid).cloned() {
@@ -578,6 +653,13 @@ impl Setup {
                 } else {
                     self.wifi_list();
                     Vec::new()
+                }
+            }
+            Screen::NoNetwork { .. } => {
+                if selected == 0 {
+                    vec![self.issue(Action::CheckLink)]
+                } else {
+                    self.enter_sources()
                 }
             }
             Screen::AddAnother { .. } => {

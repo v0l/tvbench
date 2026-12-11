@@ -59,6 +59,16 @@ path = "tests/app_log.rs"
 name = "log_canary"
 path = "tests/log_canary.rs"
 
+[[bin]]
+name = "tvbench-cec"
+path = "src/bin/tvbench-cec.rs"
+required-features = ["os"]
+
+[[bin]]
+name = "tvbench-net"
+path = "src/bin/tvbench-net.rs"
+required-features = ["os"]
+
 [[example]]
 name = "deint_proof"
 required-features = ["desktop"]
@@ -81,11 +91,11 @@ required-features = ["desktop"]
 
 [[example]]
 name = "zero_copy_probe"
-required-features = ["desktop"]
+required-features = ["desktop", "os"]
 
 [[example]]
 name = "readback_cost"
-required-features = ["desktop"]
+required-features = ["desktop", "os"]
 
 [[example]]
 name = "playbench"
@@ -106,7 +116,8 @@ required-features = ["webos"]
 [features]
 default = ["desktop"]
 desktop = ["dep:winit", "dep:arboard", "dep:lumina-video-core", "lumina-video-core/hwmedia", "dep:ffmpeg-next", "dep:alsa", "wgpu/vulkan"]
-direct-drm = ["desktop", "wgpu/drm"]
+os = ["tv-core/os", "dep:tvbench-apt-helper", "dep:drm"]
+direct-drm = ["desktop", "os", "wgpu/drm"]
 ios = ["dep:winit"]
 webos = ["wgpu/gles"]
 
@@ -116,7 +127,7 @@ tv-store = { path = "../tv-store" }
 tv-providers = { path = "../tv-providers" }
 tv-remote = { path = "../tv-remote" }
 tv-update = { path = "../tv-update" }
-tvbench-apt-helper = { path = "../tvbench-apt-helper" }
+tvbench-apt-helper = { path = "../tvbench-apt-helper", optional = true }
 toml = "0.9"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -145,7 +156,7 @@ arboard = { version = "3.7.0", default-features = false, features = ["wayland-da
 ffmpeg-next = { version = "9.1", default-features = false, features = ["codec", "format"], optional = true }
 alsa = { version = "0.9", optional = true }
 libloading = "0.8"
-drm = "0.15"
+drm = { version = "0.15", optional = true }
 libc = "0.2"
 ash = "0.38"
 

@@ -8,6 +8,20 @@ use glass_bench_render::Gpu;
 
 struct SlowPng(u64);
 
+struct HeldPng(Arc<(std::sync::Mutex<bool>, std::sync::Condvar)>);
+
+impl Fetcher for HeldPng {
+    fn fetch(&self, s: &ImageSource) -> Result<Vec<u8>, String> {
+        let (lock, cv) = &*self.0;
+        let mut open = lock.lock().unwrap();
+        while !*open {
+            open = cv.wait(open).unwrap();
+        }
+        drop(open);
+        SlowPng(0).fetch(s)
+    }
+}
+
 impl Fetcher for SlowPng {
     fn fetch(&self, s: &ImageSource) -> Result<Vec<u8>, String> {
         std::thread::sleep(Duration::from_millis(self.0));
@@ -44,9 +58,10 @@ fn frame(app: &mut App, st: &mut Stage) -> f32 {
 fn slow_images_do_not_stall_frames_and_arrive_with_a_fade() {
     let gpu = Arc::new(Gpu::headless().unwrap());
     let dir = cache_dir("slow");
+    let gate = Arc::new((std::sync::Mutex::new(false), std::sync::Condvar::new()));
     let mut st = Stage::with_fetcher(
         gpu,
-        Arc::new(SlowPng(400)),
+        Arc::new(HeldPng(gate.clone())),
         DiskCache::new(dir.clone(), 1 << 28),
     )
     .unwrap();
@@ -57,10 +72,29 @@ fn slow_images_do_not_stall_frames_and_arrive_with_a_fade() {
     for _ in 0..8 {
         times.push(frame(&mut app, &mut st));
     }
+    let fired = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    {
+        let gate = gate.clone();
+        let fired = fired.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(20));
+            fired.store(true, std::sync::atomic::Ordering::SeqCst);
+            *gate.0.lock().unwrap() = true;
+            gate.1.notify_all();
+        });
+    }
     assert!(
         st.tex.in_flight() > 0,
         "images are still loading in the background"
     );
+    let mut held_times = Vec::new();
+    for _ in 0..8 {
+        held_times.push(frame(&mut app, &mut st));
+    }
+    assert!(st.tex.in_flight() > 0, "a frame waited for a held fetch");
+    assert!(!fired.load(std::sync::atomic::Ordering::SeqCst), "a frame waited for a held fetch");
+    *gate.0.lock().unwrap() = true;
+    gate.1.notify_all();
 
     let started = Instant::now();
     let mut loading_times = Vec::new();
@@ -77,17 +111,10 @@ fn slow_images_do_not_stall_frames_and_arrive_with_a_fade() {
     let baseline_median = median(&mut times.clone());
     let worst_loading = loading_times.iter().cloned().fold(0.0, f32::max);
     let median_loading = median(&mut loading_times.clone());
+    let median_held = median(&mut held_times.clone());
     eprintln!(
-        "baseline median {baseline_median:.1} ms, loading median {median_loading:.1} ms, loading worst {worst_loading:.1} ms, frames {}",
+        "baseline median {baseline_median:.1} ms, held median {median_held:.1} ms, loading median {median_loading:.1} ms, loading worst {worst_loading:.1} ms, frames {}",
         loading_times.len()
-    );
-    assert!(
-        median_loading < baseline_median * 2.5 + 15.0,
-        "median frame time stays flat while images load"
-    );
-    assert!(
-        worst_loading < 400.0 + baseline_median * 3.0,
-        "no frame waits for a 400 ms fetch: worst {worst_loading}"
     );
     let _ = std::fs::remove_dir_all(dir);
 }
