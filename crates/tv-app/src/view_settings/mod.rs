@@ -75,6 +75,7 @@ pub struct SettingsView {
     reasons: HashMap<String, Option<ProviderError>>,
     confirm_remove: Option<String>,
     pub system: crate::diag::SystemInfo,
+    #[cfg(feature = "os")]
     pub hdmi: Option<crate::hdmi_link::HdmiLink>,
     pub bench: Option<crate::bench::last::LastRun>,
     t: f32,
@@ -102,14 +103,20 @@ impl SettingsView {
                 states.insert(e.id.clone(), SourceState::Disabled);
             }
         }
+        #[cfg(feature = "os")]
         let hdmi = crate::hdmi_link::HdmiLink::load();
-        let ctx = Context {
+        #[cfg_attr(not(feature = "os"), allow(unused_mut))]
+        let mut ctx = Context {
             remote: env.remote.is_some(),
             tuner: env.data.registry.entries().iter().any(|e| e.kind == "tuner"),
-            os_updates: env.os_updates.available(),
-            reboot_required: env.os_updates.reboot_required(),
-            display_link: hdmi.is_some(),
+            ..Context::default()
         };
+        #[cfg(feature = "os")]
+        {
+            ctx.os_updates = env.os_updates.available();
+            ctx.reboot_required = env.os_updates.reboot_required();
+            ctx.display_link = hdmi.is_some();
+        }
         let cats_list = registry::visible_categories(&ctx);
         let cats = FocusGrid::new(cats_list.iter().map(|_| RowSpec::strip(1)).collect());
         let mut anim = FocusAnim::new();
@@ -133,6 +140,7 @@ impl SettingsView {
             reasons: HashMap::new(),
             confirm_remove: None,
             system: crate::diag::SystemInfo::load(),
+            #[cfg(feature = "os")]
             hdmi,
             bench: crate::bench::last::LastRun::load(),
             t: 0.0,
@@ -171,6 +179,7 @@ impl SettingsView {
         &self.cats_list
     }
 
+    #[cfg(feature = "os")]
     pub fn shows_restart(&self) -> bool {
         self.ctx.os_updates && self.ctx.reboot_required
     }

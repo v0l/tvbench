@@ -49,6 +49,7 @@ pub enum Outcome {
     LiveChanged,
     DeinterlaceChanged,
     AudioChanged,
+    #[cfg(feature = "os")]
     OpenNetwork,
     OpenMetadata,
     OpenLogs,

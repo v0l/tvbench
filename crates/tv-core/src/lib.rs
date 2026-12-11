@@ -4,8 +4,10 @@ pub mod apps;
 pub mod audio;
 pub mod audio_desc;
 pub mod badges;
+#[cfg(feature = "os")]
 pub mod cec;
 pub mod channel_logo;
+#[cfg(feature = "os")]
 pub mod cec_monitor;
 pub mod colour;
 pub mod deinterlace;
@@ -16,12 +18,18 @@ pub mod hdr;
 pub mod media_policy;
 pub mod media;
 pub mod metadata;
+#[cfg(feature = "os")]
 pub mod netctl;
+#[cfg(feature = "os")]
 pub mod netengine;
+#[cfg(feature = "os")]
 pub mod netfake;
+#[cfg(feature = "os")]
 pub mod nethelper;
+#[cfg(feature = "os")]
 pub mod netsys;
 pub mod outlook;
+#[cfg(feature = "os")]
 pub mod netstatus;
 pub mod network;
 pub mod playback;
@@ -39,8 +47,10 @@ pub mod store;
 pub mod text_match;
 
 #[cfg(test)]
+#[cfg(feature = "os")]
 mod cec_monitor_tests;
 #[cfg(test)]
+#[cfg(feature = "os")]
 mod cec_tests;
 #[cfg(test)]
 mod remote_tests;

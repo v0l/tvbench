@@ -105,8 +105,9 @@ pub struct SetupView {
 
 fn step_of(screen: &Screen) -> usize {
     match screen {
-        Screen::Starting
-        | Screen::WifiScanning
+        Screen::Starting => 0,
+        #[cfg(feature = "os")]
+        Screen::WifiScanning
         | Screen::WifiList { .. }
         | Screen::WifiPassword { .. }
         | Screen::WifiConnecting { .. }
@@ -128,6 +129,7 @@ fn describe(setup: &Setup) -> Copy {
                     .to_string(),
             )
         }
+        #[cfg(feature = "os")]
         Screen::WifiScanning => {
             waiting = true;
             (
@@ -135,6 +137,7 @@ fn describe(setup: &Setup) -> Copy {
                 "No network cable found, so the box is scanning for wifi networks. Or plug in a network cable.".to_string(),
             )
         }
+        #[cfg(feature = "os")]
         Screen::WifiList { networks, .. } => {
             for n in networks {
                 rows.push(Row {
@@ -161,10 +164,12 @@ fn describe(setup: &Setup) -> Copy {
                 },
             )
         }
+        #[cfg(feature = "os")]
         Screen::WifiPassword { network, .. } => (
             format!("Password for {}", network.ssid),
             "Type the wifi password. It stays on this box.".to_string(),
         ),
+        #[cfg(feature = "os")]
         Screen::WifiConnecting { ssid } => {
             waiting = true;
             (
@@ -172,6 +177,7 @@ fn describe(setup: &Setup) -> Copy {
                 "This takes a few seconds.".to_string(),
             )
         }
+        #[cfg(feature = "os")]
         Screen::WifiFailed { ssid, reason, .. } => {
             rows.push(Row::plain("Try again"));
             rows.push(Row::plain("Choose another network"));
@@ -310,6 +316,7 @@ impl SetupView {
         self.link_clock += dt_clock;
         if self.link_clock >= LINK_POLL_SECS {
             self.link_clock = 0.0;
+            #[cfg(feature = "os")]
             if matches!(
                 self.setup.screen,
                 Screen::Starting | Screen::WifiScanning | Screen::WifiList { .. }

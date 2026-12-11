@@ -106,9 +106,12 @@ impl Runner {
     }
 }
 
-fn execute(net: &dyn Network, connectors: &Connectors, mark: &MarkFn, action: Action) -> Reply {
+fn execute(
+    #[cfg_attr(not(feature = "os"), allow(unused_variables))] net: &dyn Network, connectors: &Connectors, mark: &MarkFn, action: Action) -> Reply {
     match action {
+        #[cfg(feature = "os")]
         Action::ScanWifi => Reply::Scanned(net.scan()),
+        #[cfg(feature = "os")]
         Action::ConnectWifi { ssid, password } => {
             Reply::WifiConnected(net.connect(&ssid, password.as_deref()))
         }

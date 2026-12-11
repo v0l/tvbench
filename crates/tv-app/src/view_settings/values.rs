@@ -87,22 +87,28 @@ impl SettingsView {
             ),
             Pref::System => {
                 let base = format!("{}. {}", self.system.hint(), env.ladder.diag());
+                #[cfg(feature = "os")]
                 let hint = match &self.hdmi {
                     Some(l) => format!("{base}. link {}", l.summary()),
                     None => base,
                 };
+                #[cfg(not(feature = "os"))]
+                let hint = base;
                 (s("System"), self.system.uptime_label(), hint)
             }
+            #[cfg(feature = "os")]
             Pref::CecWake => (
                 s("HDMI control (CEC)"),
                 s("Send wake now"),
                 env.cec.summary(),
             ),
+            #[cfg(feature = "os")]
             Pref::CecActive => (
                 s("HDMI input"),
                 s("Make active source"),
                 s("Tell the TV to switch to this box"),
             ),
+            #[cfg(feature = "os")]
             Pref::Display => {
                 let link = self.hdmi.as_ref();
                 (
@@ -146,32 +152,38 @@ impl SettingsView {
                 if env.settings.live.only_idle { s("On") } else { s("Off") },
                 s("Wait until nobody has pressed a key for a while"),
             ),
+            #[cfg(feature = "os")]
             Pref::Network => (
                 s("Network"),
                 s("Open"),
                 tv_core::netstatus::summary(&env.network_state, None),
             ),
             Pref::Updates => (s("Updates"), env.updates.value_label(), env.updates.hint()),
+            #[cfg(feature = "os")]
             Pref::OsCheck => (
                 s("Check for updates"),
                 env.os_updates.check_value(),
                 env.os_updates.check_hint(),
             ),
+            #[cfg(feature = "os")]
             Pref::OsInstall => (
                 s("Install updates"),
                 env.os_updates.install_value(),
                 env.os_updates.install_hint(),
             ),
+            #[cfg(feature = "os")]
             Pref::OsRestart => (
                 s("Restart to finish"),
                 env.os_updates.restart_value(),
                 env.os_updates.restart_hint(),
             ),
+            #[cfg(feature = "os")]
             Pref::OsSecurity => (
                 s("Install security updates automatically"),
                 env.os_updates.security_value(),
                 env.os_updates.security_hint(),
             ),
+            #[cfg(feature = "os")]
             Pref::OsResult => (
                 s("Last update result"),
                 env.os_updates.result_value(),

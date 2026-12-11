@@ -58,12 +58,15 @@ fn remote(c: &Context) -> bool {
 fn tuner(c: &Context) -> bool {
     c.tuner
 }
+#[cfg(feature = "os")]
 fn os_updates(c: &Context) -> bool {
     c.os_updates
 }
+#[cfg(feature = "os")]
 fn reboot(c: &Context) -> bool {
     c.os_updates && c.reboot_required
 }
+#[cfg(feature = "os")]
 fn display_link(c: &Context) -> bool {
     c.display_link
 }
@@ -104,6 +107,7 @@ pub static REGISTRY: [Category; 11] = [
             row(Pref::HighContrast, Kind::Toggle),
             row(Pref::Overscan, Kind::Choice),
             row(Pref::HdrOutput, Kind::Toggle),
+            #[cfg(feature = "os")]
             row_if(Pref::Display, Kind::Info, display_link),
             row(Pref::Screensaver, Kind::Choice),
         ],
@@ -166,7 +170,10 @@ pub static REGISTRY: [Category; 11] = [
         title: "Network",
         icon: "network",
         help: "Connection status, Wi-Fi and address",
-        rows: &[row(Pref::Network, Kind::Open)],
+        rows: &[
+            #[cfg(feature = "os")]
+            row(Pref::Network, Kind::Open),
+        ],
     },
     Category {
         id: CategoryId::Metadata,
@@ -182,7 +189,9 @@ pub static REGISTRY: [Category; 11] = [
         help: "Phone remote, TV remote control and on screen key hints",
         rows: &[
             row_if(Pref::Remote, Kind::Action, remote),
+            #[cfg(feature = "os")]
             row(Pref::CecWake, Kind::Action),
+            #[cfg(feature = "os")]
             row(Pref::CecActive, Kind::Action),
             row(Pref::KeyHints, Kind::Toggle),
         ],
@@ -194,10 +203,15 @@ pub static REGISTRY: [Category; 11] = [
         help: "Check for and install app and system updates",
         rows: &[
             row(Pref::Updates, Kind::Action),
+            #[cfg(feature = "os")]
             row_if(Pref::OsCheck, Kind::Action, os_updates),
+            #[cfg(feature = "os")]
             row_if(Pref::OsInstall, Kind::Action, os_updates),
+            #[cfg(feature = "os")]
             row_if(Pref::OsRestart, Kind::Action, reboot),
+            #[cfg(feature = "os")]
             row_if(Pref::OsSecurity, Kind::Toggle, os_updates),
+            #[cfg(feature = "os")]
             row_if(Pref::OsResult, Kind::Info, os_updates),
         ],
     },
@@ -293,18 +307,23 @@ mod tests {
             | Pref::HighContrast
             | Pref::Screensaver
             | Pref::Overscan
-            | Pref::HdrOutput
-            | Pref::Display => CategoryId::Video,
+            | Pref::HdrOutput => CategoryId::Video,
+            #[cfg(feature = "os")]
+            Pref::Display => CategoryId::Video,
             Pref::Subtitle(_) => CategoryId::Subtitles,
             Pref::Deinterlace | Pref::DeinterlaceQuality => CategoryId::Playback,
             Pref::Audio(_) => CategoryId::Audio,
-            Pref::KeyHints | Pref::Remote | Pref::CecWake | Pref::CecActive => CategoryId::Remote,
-            Pref::Updates
-            | Pref::OsCheck
+            Pref::KeyHints | Pref::Remote => CategoryId::Remote,
+            #[cfg(feature = "os")]
+            Pref::CecWake | Pref::CecActive => CategoryId::Remote,
+            Pref::Updates => CategoryId::Updates,
+            #[cfg(feature = "os")]
+            Pref::OsCheck
             | Pref::OsInstall
             | Pref::OsRestart
             | Pref::OsSecurity
             | Pref::OsResult => CategoryId::Updates,
+            #[cfg(feature = "os")]
             Pref::Network => CategoryId::Network,
             Pref::Metadata => CategoryId::Metadata,
             Pref::LiveTv
@@ -329,18 +348,44 @@ mod tests {
         let none = Context::default();
         assert!(visible_rows(CategoryId::LiveTv, &none).is_empty());
         assert!(!visible_categories(&none).contains(&CategoryId::LiveTv));
-        assert!(!visible_rows(CategoryId::Updates, &none).contains(&Pref::OsCheck));
-        assert!(!visible_rows(CategoryId::Video, &none).contains(&Pref::Display));
         assert!(!visible_rows(CategoryId::Remote, &none).contains(&Pref::Remote));
         let all = everything_on();
         assert_eq!(visible_rows(CategoryId::LiveTv, &all).len(), 6);
+        assert_eq!(
+            visible_categories(&all).len(),
+            REGISTRY.len() - usize::from(cfg!(not(feature = "os")))
+        );
+    }
+
+    #[cfg(feature = "os")]
+    #[test]
+    fn os_rows_follow_the_update_state() {
+        let none = Context::default();
+        assert!(!visible_rows(CategoryId::Updates, &none).contains(&Pref::OsCheck));
+        assert!(!visible_rows(CategoryId::Video, &none).contains(&Pref::Display));
+        let all = everything_on();
         assert!(visible_rows(CategoryId::Updates, &all).contains(&Pref::OsRestart));
         let no_reboot = Context {
             reboot_required: false,
             ..all
         };
         assert!(!visible_rows(CategoryId::Updates, &no_reboot).contains(&Pref::OsRestart));
-        assert_eq!(visible_categories(&all).len(), REGISTRY.len());
+    }
+
+    #[cfg(not(feature = "os"))]
+    #[test]
+    fn without_the_os_feature_no_os_row_or_empty_category_is_listed() {
+        let all = everything_on();
+        let cats = visible_categories(&all);
+        assert!(!cats.contains(&CategoryId::Network));
+        assert_eq!(visible_rows(CategoryId::Updates, &all), vec![Pref::Updates]);
+        assert_eq!(
+            visible_rows(CategoryId::Remote, &all),
+            vec![Pref::Remote, Pref::KeyHints]
+        );
+        for c in cats {
+            assert!(c == CategoryId::Sources || !visible_rows(c, &all).is_empty());
+        }
     }
 
     #[test]

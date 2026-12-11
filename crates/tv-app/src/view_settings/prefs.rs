@@ -13,6 +13,7 @@ pub enum Pref {
     KeyHints,
     Remote,
     Updates,
+    #[cfg(feature = "os")]
     Network,
     Metadata,
     LiveTv,
@@ -21,17 +22,25 @@ pub enum Pref {
     GuideBackground,
     GuideQuiet,
     GuideIdle,
+    #[cfg(feature = "os")]
     OsCheck,
+    #[cfg(feature = "os")]
     OsInstall,
+    #[cfg(feature = "os")]
     OsRestart,
+    #[cfg(feature = "os")]
     OsSecurity,
+    #[cfg(feature = "os")]
     OsResult,
     System,
     Benchmark,
     Logs,
     ClearCache,
+    #[cfg(feature = "os")]
     CecWake,
+    #[cfg(feature = "os")]
     CecActive,
+    #[cfg(feature = "os")]
     Display,
     HdrOutput,
     Deinterlace,
@@ -50,7 +59,6 @@ impl Pref {
             Pref::KeyHints,
             Pref::Remote,
             Pref::Updates,
-            Pref::Network,
             Pref::Metadata,
             Pref::LiveTv,
             Pref::TunerStatus,
@@ -58,22 +66,26 @@ impl Pref {
             Pref::GuideBackground,
             Pref::GuideQuiet,
             Pref::GuideIdle,
+            Pref::System,
+            Pref::Benchmark,
+            Pref::Logs,
+            Pref::ClearCache,
+            Pref::HdrOutput,
+            Pref::Deinterlace,
+            Pref::DeinterlaceQuality,
+        ];
+        #[cfg(feature = "os")]
+        v.extend([
+            Pref::Network,
             Pref::OsCheck,
             Pref::OsInstall,
             Pref::OsRestart,
             Pref::OsSecurity,
             Pref::OsResult,
-            Pref::System,
-            Pref::Benchmark,
-            Pref::Logs,
-            Pref::ClearCache,
             Pref::CecWake,
             Pref::CecActive,
             Pref::Display,
-            Pref::HdrOutput,
-            Pref::Deinterlace,
-            Pref::DeinterlaceQuality,
-        ];
+        ]);
         v.extend(crate::subtitle_prefs::ROWS.iter().map(|r| Pref::Subtitle(*r)));
         v.extend(crate::audio_control::ROWS.iter().map(|r| Pref::Audio(*r)));
         v
