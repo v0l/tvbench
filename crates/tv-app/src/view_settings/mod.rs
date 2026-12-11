@@ -126,7 +126,7 @@ impl SettingsView {
             cats,
             anim,
             appear: Tween::new(0.0),
-            scroll: ScrollState::new(&ui::skin().theme),
+            scroll: ScrollState::new(&ui::skin().theme).with_timed_glide(ui::wheel_glide()),
             reveal_focus: false,
             ctx,
             cats_list,
@@ -275,7 +275,7 @@ impl SettingsView {
         self.grid = FocusGrid::new(specs);
         let (r, c) = self.memo.get(&id).copied().unwrap_or((0, 0));
         self.grid.set_focus(r, c);
-        self.scroll = ScrollState::new(&ui::skin().theme);
+        self.scroll = ScrollState::new(&ui::skin().theme).with_timed_glide(ui::wheel_glide());
         self.reveal_focus = true;
     }
 
