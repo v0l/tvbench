@@ -26,21 +26,21 @@ A new test file needs one `#[path = "../name.rs"] mod name;` line in a group fil
 
 ## The time limit
 
-The whole workspace run must stay under 10 minutes and every single test under 1 minute. That is a ceiling, not a target: a change makes the suite faster or no slower, and a new test that costs seconds needs a reason. `scripts/check-test-budget.sh` reads the nextest JUnit file and fails when the run wall time passes 10 minutes, when one test passes 1 minute, or when an area passes its budget below (the sum of its test times). CI runs it after the tests.
+The whole workspace run must stay under 10 minutes and every single test under 1 minute. That is a ceiling, not a target: a change makes the suite faster or no slower, and a new test that costs seconds needs a reason. `scripts/check-test-budget.sh` reads the nextest JUnit file and fails when the run wall time passes 10 minutes, when one test passes 1 minute, or when an area passes its budget below (the sum of its test times). CI runs it after the tests. Each budget is the summed test time of its area, one and a half times the worst of three full runs on a loaded 48 core desktop (the summed time swings with the load, the wall time much less).
 
 | Area | Filter | Budget |
 |---|---|---|
-| GStreamer and players | `^tv-app(::desktop \|::radio_live \| (audio_sink\|audio_probe\|decoder_probe\|platform\|colour_probe\|scan_probe\|radio_player)::)` | 300s |
-| Layout | `tv-app::layout ` | 150s |
-| Navigation | `tv-app::navigation ` | 60s |
-| Player UI | `tv-app::player ` | 90s |
-| Live TV | `tv-app::live ` | 40s |
-| Library | `tv-app::library ` | 40s |
-| System | `tv-app::system ` | 30s |
-| tv-app lib | `^tv-app (?!(audio_sink\|audio_probe\|decoder_probe\|platform\|colour_probe\|scan_probe\|radio_player)::)` | 60s |
-| Providers | `^tv-providers` | 40s |
-| Store | `^tv-store` | 40s |
-| Core | `^tv-core` | 40s |
+| GStreamer and players | `^tv-app(::desktop \|::radio_live \| (audio_sink\|audio_probe\|decoder_probe\|platform\|colour_probe\|scan_probe\|radio_player)::)` | 230s |
+| Layout | `tv-app::layout ` | 400s |
+| Navigation | `tv-app::navigation ` | 390s |
+| Player UI | `tv-app::player ` | 210s |
+| Live TV | `tv-app::live ` | 120s |
+| Library | `tv-app::library ` | 200s |
+| System | `tv-app::system ` | 90s |
+| tv-app lib | `^tv-app (?!(audio_sink\|audio_probe\|decoder_probe\|platform\|colour_probe\|scan_probe\|radio_player)::)` | 40s |
+| Providers | `^tv-providers` | 130s |
+| Store | `^tv-store` | 80s |
+| Core | `^tv-core` | 100s |
 | Update | `^tv-update` | 20s |
 
 Tests drive `App` in process with synthetic events (`App::input`, `App::press`), a fake player, a fake provider (the Demo and stress libraries) and explicit instants (`Playback::tick_at`), and assert on app state and layout boxes (`player_hits`, `measured_text_boxes`, `panel_rects`), not on screenshots, sleeps or a real sway or server. Nothing may depend on driving the real binary. A test that plays real media waits on player events (a position, a decoded frame) with a deadline, never on a fixed sleep, and never judges a rate against wall time: those checks live in the `slow` profile.
