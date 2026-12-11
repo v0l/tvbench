@@ -32,6 +32,10 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("guide_background", "true"),
     ("guide_quiet", "0"),
     ("guide_only_idle", "true"),
+    ("quality", "\"auto\""),
+    ("safe_area", "0"),
+    ("screensaver", "2"),
+    ("hdr_output", "true"),
     ("log_level", "\"info\""),
 ];
 
@@ -59,6 +63,10 @@ pub const LIVE_LIST_VIEW: Key<bool> = Key::new("live_list_view");
 pub const GUIDE_BACKGROUND: Key<bool> = Key::new("guide_background");
 pub const GUIDE_QUIET: Key<usize> = Key::new("guide_quiet");
 pub const GUIDE_ONLY_IDLE: Key<bool> = Key::new("guide_only_idle");
+pub const QUALITY: Key<String> = Key::new("quality");
+pub const SAFE_AREA: Key<u32> = Key::new("safe_area");
+pub const SCREENSAVER: Key<usize> = Key::new("screensaver");
+pub const HDR_OUTPUT: Key<bool> = Key::new("hdr_output");
 pub const LOG_LEVEL: Key<String> = Key::new("log_level");
 
 pub const DECLARED: &[&str] = &[
@@ -76,6 +84,10 @@ pub const DECLARED: &[&str] = &[
     "guide_background",
     "guide_quiet",
     "guide_only_idle",
+    "quality",
+    "safe_area",
+    "screensaver",
+    "hdr_output",
     "log_level",
 ];
 
@@ -108,6 +120,10 @@ mod tests {
             GUIDE_BACKGROUND.name,
             GUIDE_QUIET.name,
             GUIDE_ONLY_IDLE.name,
+            QUALITY.name,
+            SAFE_AREA.name,
+            SCREENSAVER.name,
+            HDR_OUTPUT.name,
             LOG_LEVEL.name,
         ];
         assert_eq!(consts.as_slice(), DECLARED);

@@ -438,7 +438,7 @@ pub fn run_headless(
         None => None,
     };
     if let Some(q) = opts.quality {
-        app.env.settings.quality = Some(q);
+        app.pin_quality_for_run(q);
     }
     app.set_refresh_hz(hz);
     app.render_scale_override = opts.render_scale;

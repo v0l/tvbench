@@ -24,7 +24,7 @@ impl Rec {
         let mut app = App::new();
         tv_app::stills::freeze(&mut app);
         app.wait_loaded();
-        app.env.settings.quality = Some(q);
+        app.pin_quality_for_run(q);
         Ok(Rec {
             st,
             app,

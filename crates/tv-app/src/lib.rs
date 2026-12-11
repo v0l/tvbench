@@ -8,6 +8,7 @@ pub mod audio_control;
 pub mod audio_health;
 pub mod audio_server;
 pub mod settings_registry;
+pub mod settings_rows;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod audio_probe;
 #[cfg(all(target_os = "linux", feature = "desktop"))]

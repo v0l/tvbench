@@ -62,6 +62,12 @@ pub fn skin() -> Skin {
     Skin::new(Theme::cinema().with_high_contrast(high_contrast())).with_pointer(pointer_mode())
 }
 
+pub use glass_bench_ui::CardLook;
+
+pub fn card_look(focus: f32) -> CardLook {
+    CardLook::new(&skin(), focus)
+}
+
 pub fn hover_split(f: f32) -> (f32, f32) {
     skin().hover_split(f)
 }
@@ -117,7 +123,7 @@ impl FocusAnim {
     }
 
     pub fn look(&self, r: usize, c: usize, reduced: bool, drift: (f32, f32)) -> CardLook {
-        let mut l = CardLook::new(self.amt(r, c));
+        let mut l = card_look(self.amt(r, c));
         l.shine = self.shine_at(r, c, reduced);
         l.drift = drift;
         l
@@ -472,36 +478,6 @@ pub fn now_line(guide: &[Programme], now: i64) -> Option<(String, Option<String>
     ))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn prog(title: &str, start: i64, end: i64) -> Programme {
-        Programme::new(
-            tv_core::media::MediaId::new("demo", "channel-1"),
-            title,
-            start,
-            end,
-        )
-    }
-
-    #[test]
-    fn the_now_line_names_the_current_and_next_programme() {
-        let guide = vec![
-            prog("Harbour Forecast", 36_000, 37_800),
-            prog("Tide Tables", 37_800, 39_600),
-            prog("Gannet Cam Live", 39_600, 41_400),
-        ];
-        let (now, next) = now_line(&guide, 37_000).unwrap();
-        assert!(now.starts_with("Now   Harbour Forecast"));
-        assert_eq!(next.unwrap(), "Next   Tide Tables   10:30");
-        let (now, next) = now_line(&guide, 39_700).unwrap();
-        assert!(now.starts_with("Now   Gannet Cam Live"));
-        assert_eq!(next, None);
-        assert!(now_line(&guide, 35_000).is_none());
-    }
-}
-
 pub fn message(p: &mut Painter, x: f32, y: f32, title: &str, hint: &str) {
     glass_bench_ui::message(p, &skin(), x, y, title, hint);
 }
@@ -509,6 +485,11 @@ pub fn message(p: &mut Painter, x: f32, y: f32, title: &str, hint: &str) {
 #[allow(clippy::too_many_arguments)]
 pub fn skeleton_row(p: &mut Painter, x: f32, y: f32, w: f32, h: f32, pitch: f32, n: usize, t: f32) {
     glass_bench_ui::skeleton_row(p, &skin(), x, y, w, h, pitch, n, t);
+}
+
+pub fn skeleton_column(p: &mut Painter, area: Rect, row_h: f32, gap: f32, t: f32, reduced: bool) {
+    let s = Skin::new(skin().theme.with_reduced_motion(reduced)).with_pointer(pointer_mode());
+    glass_bench_ui::skeleton_column(p, &s, area, row_h, gap, t);
 }
 
 pub fn corner_pills(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rect) {
@@ -538,31 +519,6 @@ pub fn tag_for(item: &MediaItem) -> Option<String> {
             .filter(|r| *r >= 60)
             .map(|r| format!("{} min", r / 60)),
         _ => None,
-    }
-}
-
-#[derive(Clone, Copy)]
-pub struct CardLook {
-    pub focus: f32,
-    pub shine: Option<f32>,
-    pub dim: f32,
-    pub drift: (f32, f32),
-    pub title_below: bool,
-    pub radius: f32,
-    pub badges: bool,
-}
-
-impl CardLook {
-    pub fn new(focus: f32) -> Self {
-        Self {
-            focus,
-            shine: None,
-            dim: 0.3,
-            drift: (0.0, 0.0),
-            title_below: true,
-            radius: 20.0,
-            badges: true,
-        }
     }
 }
 
@@ -600,15 +556,6 @@ pub fn card_captioned(
         progress: item.progress(),
         tag: tag.as_deref(),
     };
-    let glass_look = glass_bench_ui::CardLook {
-        focus: look.focus,
-        shine: look.shine,
-        dim: look.dim,
-        drift: look.drift,
-        title_below: look.title_below,
-        radius: look.radius,
-        badges: look.badges,
-    };
     let clock = st.clock;
     glass_bench_ui::card(
         &mut st.r,
@@ -616,7 +563,7 @@ pub fn card_captioned(
         &skin(),
         rect,
         &art,
-        &glass_look,
+        &look,
         clock,
         &mut |r, p| {
             let badges = item.badges();
@@ -641,5 +588,35 @@ pub fn card_captioned(
                 .lines(1),
         );
         p.pop_transform();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn prog(title: &str, start: i64, end: i64) -> Programme {
+        Programme::new(
+            tv_core::media::MediaId::new("demo", "channel-1"),
+            title,
+            start,
+            end,
+        )
+    }
+
+    #[test]
+    fn the_now_line_names_the_current_and_next_programme() {
+        let guide = vec![
+            prog("Harbour Forecast", 36_000, 37_800),
+            prog("Tide Tables", 37_800, 39_600),
+            prog("Gannet Cam Live", 39_600, 41_400),
+        ];
+        let (now, next) = now_line(&guide, 37_000).unwrap();
+        assert!(now.starts_with("Now   Harbour Forecast"));
+        assert_eq!(next.unwrap(), "Next   Tide Tables   10:30");
+        let (now, next) = now_line(&guide, 39_700).unwrap();
+        assert!(now.starts_with("Now   Gannet Cam Live"));
+        assert_eq!(next, None);
+        assert!(now_line(&guide, 35_000).is_none());
     }
 }

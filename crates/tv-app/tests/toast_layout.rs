@@ -48,6 +48,19 @@ fn the_toast_still_renders_at_each_size_when_asked() {
 }
 
 #[test]
+fn a_toast_stays_up_then_goes_on_the_shared_stack() {
+    let mut a = App::stress();
+    a.wait_loaded();
+    a.show_toast("Saved");
+    a.settle(1.0);
+    assert_eq!(a.toast_text(), Some("Saved"));
+    a.show_toast("Second");
+    assert_eq!(a.toast_text(), Some("Second"));
+    a.settle(3.0);
+    assert_eq!(a.toast_text(), None);
+}
+
+#[test]
 fn a_long_toast_wraps_inside_the_safe_area() {
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     for (w, h) in SIZES {

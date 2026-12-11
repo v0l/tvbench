@@ -705,7 +705,7 @@ fn start_bench(
         None => None,
     };
     if let Some(q) = opts.quality {
-        app.env.settings.quality = Some(q);
+        app.pin_quality_for_run(q);
     }
     tv_app::bench::run::attach_player_for_scenario(
         app,

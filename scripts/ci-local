@@ -1,0 +1,7 @@
+#!/bin/bash
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/.." && pwd)
+cd "$repo"
+scripts/check-docs.sh
+scripts/check-ui-rules.sh
+scripts/test-ui-rules.sh
