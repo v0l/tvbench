@@ -367,6 +367,27 @@ impl Playback {
         log::debug!("playback open {id:?}");
     }
 
+    pub fn play_url(&mut self, data: &Data, url: &str, title: &str) {
+        let id = MediaId::new("url", url);
+        self.play_with(data, &id, None);
+        self.pending = None;
+        self.extras = None;
+        let item = MediaItem::new(id, tv_core::media::MediaKind::Movie, title);
+        let stream = Stream {
+            url: url.to_string(),
+            headers: Vec::new(),
+            container: None,
+            audio: Vec::new(),
+            subtitles: Vec::new(),
+            chapters: Vec::new(),
+            resume_secs: 0,
+            colour: None,
+            live: false,
+            audio_only: false,
+        };
+        self.resolved(data, item, stream, None);
+    }
+
     pub fn take_failure(&mut self) -> Option<String> {
         let f = self.failure.take();
         if f.is_some() {

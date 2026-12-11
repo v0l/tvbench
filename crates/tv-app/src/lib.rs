@@ -116,6 +116,7 @@ pub mod scenes;
 pub mod scan_probe;
 pub mod screensaver;
 pub mod setup_boot;
+pub mod sys_link;
 #[cfg(feature = "os")]
 pub mod setup_net;
 pub mod stage;
@@ -149,4 +150,9 @@ pub mod webos_input;
 pub mod webos_update;
 pub mod demux;
 pub mod presented_player;
+pub mod audio_route;
+pub mod app_audio;
+pub mod soft_audio;
+#[cfg(target_os = "linux")]
+pub mod pcm_sink;
 pub mod video_hole;
