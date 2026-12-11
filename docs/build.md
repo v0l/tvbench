@@ -114,7 +114,9 @@ Windows box (`ssh win`): Windows 11, rust 1.100, Visual Studio 18 Build Tools wi
 
 | Target | State |
 |---|---|
-| macos, ios, windows | not in `targets.toml`; hosts probed above |
+| ios | built on the Mac through `scripts/build ios` from a scratch copy (134 s cold, 30 MB binary, `build.json` and `SHA256SUMS` written, scratch deleted). Not signed, no `.app` yet: `scripts/ios-build.sh` still makes the app bundle |
+| macos | `scripts/build macos` reaches cargo on the Mac and stops at FFmpeg: `ffmpeg-sys-next` finds no `pkg-config` or FFmpeg there (Homebrew has `ffmpeg` installed). Needs `PKG_CONFIG_PATH` or `FFMPEG_DIR` set for the Mac; no app bundle or dmg packager yet |
+| windows | entry present, not run: `scripts/build` needs bash on the Windows box and an FFmpeg for `ffmpeg-sys-next`; no installer packager yet |
 | Buildroot (`build-image.sh`, `build-bundle.sh`) | kept for the read only A/B and RAUC design until the Debian image passes the parity list in [debian-os.md](debian-os.md); no longer the default |
 | `build-debian-image.sh` (root, nspawn) | superseded by `scripts/build rpi5`; kept until the new path is flashed once |
 
