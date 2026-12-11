@@ -1,7 +1,7 @@
 use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::MediaItem;
-use glass_bench_core::scroll::{ScrollConfig, ScrollSource, Scroller};
+use glass_bench_core::scroll::{ScrollSource, Scroller};
 use tv_core::motion::{Tween, curve, time};
 use glass_bench_render::{Painter, TextStyle};
 
@@ -74,7 +74,7 @@ impl SearchView {
             cols: COLS,
             view_h: 1080.0,
             anchor: tv_core::scroll::ANCHOR,
-            yscroll: Scroller::new(ScrollConfig::default()),
+            yscroll: crate::ui::scroller(),
             view_w: 1920.0,
             side_by_side: true,
             hits: Hits::default(),
@@ -540,7 +540,7 @@ impl Pointable for SearchView {
             return self.yscroll.scroll_by(ScrollSource::TouchDrag, dy);
         }
         let before = self.yscroll.target();
-        self.yscroll.scroll_to(before + dy);
+        self.yscroll.scroll_to_with(before + dy, crate::ui::wheel_glide());
         self.yscroll.target() != before
     }
 

@@ -2,7 +2,7 @@ use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::{MediaItem, MediaKind};
 use tv_core::motion::spring_cfg;
-use glass_bench_core::scroll::{ScrollConfig, ScrollSnapshot, ScrollSource, Scroller};
+use glass_bench_core::scroll::{ScrollSnapshot, ScrollSource, Scroller};
 use glass_bench_render::{Painter, TextStyle};
 
 use crate::app::Env;
@@ -135,7 +135,7 @@ impl LibraryView {
             grid: FocusGrid::new(vec![RowSpec::strip(1)]),
             anim: FocusAnim::new(),
             backdrop: Backdrop::default(),
-            yscroll: Scroller::new(ScrollConfig::default()),
+            yscroll: crate::ui::scroller(),
             appear: 0.0,
             t: 0.0,
             hide: None,
@@ -551,7 +551,7 @@ impl Pointable for LibraryView {
             return self.yscroll.scroll_by(ScrollSource::TouchDrag, dy);
         }
         let before = self.yscroll.target();
-        self.yscroll.scroll_to(before + dy);
+        self.yscroll.scroll_to_with(before + dy, crate::ui::wheel_glide());
         self.yscroll.target() != before
     }
 

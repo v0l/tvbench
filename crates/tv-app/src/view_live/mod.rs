@@ -10,7 +10,7 @@ use tv_core::metadata::enricher::ProgrammeOutcome;
 use tv_core::focus::{FocusGrid, Jump, Key, Nav, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::{MediaId, SignalReading};
-use glass_bench_core::scroll::{ScrollConfig, ScrollSnapshot, ScrollSource, Scroller};
+use glass_bench_core::scroll::{ScrollSnapshot, ScrollSource, Scroller};
 use tv_core::scroll::{ScrollSpec, scroll_target};
 
 use crate::app::Env;
@@ -154,7 +154,7 @@ impl LiveView {
             hits: Hits::default(),
             geo: lp::geometry(&lay, true, lp::GRID_ROW_H, lp::GRID_GAP),
             stacked: false,
-            scroll: Scroller::new(ScrollConfig::default()),
+            scroll: crate::ui::scroller(),
             follow: true,
             held_px: None,
             last_focus_row: usize::MAX,

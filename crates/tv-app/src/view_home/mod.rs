@@ -5,7 +5,7 @@ use tv_core::apps::AppEntry;
 use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::{MediaId, MediaItem};
-use glass_bench_core::scroll::{ScrollConfig, ScrollSnapshot, ScrollSource, Scroller};
+use glass_bench_core::scroll::{ScrollSnapshot, ScrollSource, Scroller};
 
 use tv_core::provider::RowRole;
 
@@ -187,8 +187,8 @@ impl HomeView {
             apps,
             grid,
             anim: FocusAnim::new(),
-            xscroll: (0..n).map(|_| Scroller::new(ScrollConfig::default())).collect(),
-            yscroll: Scroller::new(ScrollConfig::default()),
+            xscroll: (0..n).map(|_| crate::ui::scroller()).collect(),
+            yscroll: crate::ui::scroller(),
             backdrop: Backdrop::default(),
             hero,
             t: 0.0,
@@ -442,14 +442,14 @@ impl Pointable for HomeView {
                 return self.xscroll[row].scroll_by(ScrollSource::TouchDrag, dx);
             }
             let before = self.xscroll[row].target();
-            self.xscroll[row].scroll_to(before + dx);
+            self.xscroll[row].scroll_to_with(before + dx, crate::ui::wheel_glide());
             return self.xscroll[row].target() != before;
         }
         if direct {
             return self.yscroll.scroll_by(ScrollSource::TouchDrag, dy);
         }
         let before = self.yscroll.target();
-        self.yscroll.scroll_to(before + dy);
+        self.yscroll.scroll_to_with(before + dy, crate::ui::wheel_glide());
         self.yscroll.target() != before
     }
 

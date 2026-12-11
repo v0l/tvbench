@@ -74,7 +74,7 @@ impl Pointable for LiveView {
             return moved;
         }
         let before = self.scroll.target();
-        self.scroll.scroll_to(before + dy);
+        self.scroll.scroll_to_with(before + dy, crate::ui::wheel_glide());
         if (self.scroll.target() - before).abs() < 0.01 {
             return false;
         }

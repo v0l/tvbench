@@ -1,6 +1,7 @@
 use glass_bench_core::focus::{Focus, FocusGrid, RowSpec};
 use glass_bench_core::geom::{Color, Rect};
 use glass_bench_core::motion::{self, Crossfade};
+use glass_bench_core::scroll::TimedGlide;
 use glass_bench_render::{Painter, Renderer, TextAlign, TextStyle};
 use glass_bench_ui::{Skin, Theme};
 use tv_core::media::{MediaItem, MediaKind, Programme};
@@ -18,6 +19,19 @@ pub const TABS: [&str; 7] = [
 thread_local! {
     static HIGH_CONTRAST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static POINTER_MODE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub const WHEEL_GLIDE_SECS: f32 = 0.12;
+
+pub fn wheel_glide() -> Option<TimedGlide> {
+    Some(TimedGlide::new(WHEEL_GLIDE_SECS, motion::curve::SCROLL))
+}
+
+pub fn scroller() -> glass_bench_core::scroll::Scroller {
+    glass_bench_core::scroll::Scroller::new(glass_bench_core::scroll::ScrollConfig {
+        timed: Some(TimedGlide::new(motion::time::SCROLL, motion::curve::SCROLL)),
+        ..Default::default()
+    })
 }
 
 pub fn hover_lift(rest: f32) -> f32 {

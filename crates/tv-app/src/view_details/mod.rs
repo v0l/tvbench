@@ -4,7 +4,7 @@ use glass_bench_render::{Painter, TextStyle};
 use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::{Color, Rect};
 use tv_core::media::{MediaId, MediaItem, MediaKind, Programme};
-use glass_bench_core::scroll::{ScrollConfig, ScrollSnapshot, ScrollSource, Scroller};
+use glass_bench_core::scroll::{ScrollSnapshot, ScrollSource, Scroller};
 use tv_core::motion::{Tween, curve, time};
 use tv_core::provider::Details;
 
@@ -131,8 +131,8 @@ impl DetailsView {
             from,
             t: 0.0,
             closing: false,
-            xscroll: Scroller::new(ScrollConfig::default()),
-            yscroll: Scroller::new(ScrollConfig::default()),
+            xscroll: crate::ui::scroller(),
+            yscroll: crate::ui::scroller(),
             base_dy: 0.0,
             view_h: 1080.0,
             anchor: tv_core::scroll::ANCHOR,
@@ -565,7 +565,7 @@ impl Pointable for DetailsView {
             return self.xscroll.scroll_by(ScrollSource::TouchDrag, d);
         }
         let before = self.xscroll.target();
-        self.xscroll.scroll_to(before + d);
+        self.xscroll.scroll_to_with(before + d, crate::ui::wheel_glide());
         self.xscroll.target() != before
     }
 
