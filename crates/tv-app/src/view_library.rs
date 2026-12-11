@@ -581,16 +581,12 @@ impl Pointable for LibraryView {
     }
 
     fn indicator(&self, env: &Env) -> Option<Indicator> {
-        let max = self.max_y();
-        if max <= 0.0 {
-            return None;
-        }
-        let total = max + self.view_h - 300.0;
-        Some(Indicator {
-            start: (self.yscroll.offset() / total).clamp(0.0, 1.0),
-            size: ((self.view_h - 300.0) / total).clamp(0.05, 1.0),
-            track: Rect::new(env.layout.right() + 56.0, 260.0, 6.0, self.view_h - 340.0),
-        })
+        Indicator::of(
+            self.yscroll.offset(),
+            self.max_y(),
+            self.view_h - 300.0,
+            Rect::new(env.layout.right() + 56.0, 260.0, 6.0, self.view_h - 340.0),
+        )
     }
 }
 

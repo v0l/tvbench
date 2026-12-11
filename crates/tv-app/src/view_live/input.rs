@@ -90,20 +90,12 @@ impl Pointable for LiveView {
     }
 
     fn indicator(&self, env: &Env) -> Option<Indicator> {
-        let max = (self.metrics().content_height() - self.geo.area.h).max(0.0);
-        if max <= 0.0 {
-            return None;
-        }
-        let total = max + self.geo.area.h;
-        Some(Indicator {
-            start: (self.scroll.offset() / total).clamp(0.0, 1.0),
-            size: (self.geo.area.h / total).clamp(0.05, 1.0),
-            track: Rect::new(
-                env.layout.right() + 20.0,
-                self.geo.area.y,
-                6.0,
-                self.geo.area.h,
-            ),
-        })
+        let area = self.geo.area;
+        Indicator::of(
+            self.scroll.offset(),
+            (self.metrics().content_height() - area.h).max(0.0),
+            area.h,
+            Rect::new(env.layout.right() + 20.0, area.y, 6.0, area.h),
+        )
     }
 }

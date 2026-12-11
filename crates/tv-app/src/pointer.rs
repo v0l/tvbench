@@ -133,6 +133,20 @@ pub struct Indicator {
     pub track: Rect,
 }
 
+impl Indicator {
+    pub fn of(offset: f32, max: f32, view: f32, track: Rect) -> Option<Indicator> {
+        if max <= 0.0 {
+            return None;
+        }
+        let total = max + view;
+        Some(Indicator {
+            start: (offset / total).clamp(0.0, 1.0),
+            size: (view / total).clamp(0.05, 1.0),
+            track,
+        })
+    }
+}
+
 pub trait Pointable {
     fn hits(&self) -> &Hits;
     fn focus_at(&mut self, row: usize, col: usize, env: &mut Env) -> bool;

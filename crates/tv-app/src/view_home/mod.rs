@@ -475,17 +475,12 @@ impl Pointable for HomeView {
     }
 
     fn indicator(&self, env: &Env) -> Option<Indicator> {
-        let max = self.max_y();
-        if max <= 0.0 {
-            return None;
-        }
-        let lay = env.layout;
-        let total = max + self.view_h;
-        Some(Indicator {
-            start: (self.yscroll.offset() / total).clamp(0.0, 1.0),
-            size: (self.view_h / total).clamp(0.05, 1.0),
-            track: Rect::new(lay.right() + 56.0, 220.0, 6.0, lay.h - 300.0),
-        })
+        Indicator::of(
+            self.yscroll.offset(),
+            self.max_y(),
+            self.view_h,
+            Rect::new(env.layout.right() + 56.0, 220.0, 6.0, env.layout.h - 300.0),
+        )
     }
 }
 
