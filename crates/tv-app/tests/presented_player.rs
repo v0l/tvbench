@@ -464,3 +464,109 @@ fn a_real_hevc_mp4_is_refused_when_the_tv_table_lacks_hevc() {
     let err = p.start(&path, 0).unwrap_err();
     assert!(err.contains("HEVC") && err.contains("cannot decode"), "{err}");
 }
+
+struct InstantSink {
+    written: std::sync::Arc<std::sync::atomic::AtomicU64>,
+}
+
+impl tv_app::app_audio::PcmSink for InstantSink {
+    fn name(&self) -> String {
+        "fake sink".into()
+    }
+    fn space_frames(&self) -> usize {
+        1_000_000
+    }
+    fn write(&mut self, interleaved: &[f32]) {
+        self.written
+            .fetch_add((interleaved.len() / 2) as u64, std::sync::atomic::Ordering::Relaxed);
+    }
+    fn delay_frames(&self) -> u64 {
+        0
+    }
+    fn flush(&mut self) {}
+}
+
+fn soft_player(
+    screen: (u32, u32),
+) -> (PresentedPlayer, std::sync::Arc<std::sync::atomic::AtomicU64>) {
+    let mut caps = tv_caps(false);
+    caps.entries.retain(|e| e.media != Media::Audio);
+    let written = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let w = written.clone();
+    let p = tv_app::presented_player::webos_player(
+        FakeBackend::shared(Script::new(caps)),
+        Some("window-1".into()),
+        screen,
+    )
+    .with_audio_sink(Box::new(move || {
+        Ok(Box::new(InstantSink { written: w.clone() }) as Box<dyn tv_app::app_audio::PcmSink>)
+    }));
+    (p, written)
+}
+
+#[test]
+fn without_an_audio_output_an_aac_file_is_refused_naming_the_codec() {
+    let mut caps = tv_caps(false);
+    caps.entries.retain(|e| e.media != Media::Audio);
+    let mut p = tv_app::presented_player::webos_player(
+        FakeBackend::shared(Script::new(caps)),
+        None,
+        (1920, 1080),
+    );
+    let err = p.start(&clip_path(), 0).unwrap_err();
+    assert!(err.contains("AAC"), "{err}");
+}
+
+#[test]
+fn an_aac_mp4_the_tv_cannot_present_is_decoded_by_the_app_and_plays_to_the_end() {
+    let (mut p, written) = soft_player((1920, 1080));
+    p.start(&clip_path(), 0).unwrap();
+    let events = run_until(&mut p, |e| matches!(e, PlayerEvent::Ended { .. }));
+    assert!(matches!(events.last(), Some(PlayerEvent::Ended { finished: true })), "{events:?}");
+    let log = p.log().join("\n");
+    assert!(log.contains("audio: decoded by the app (AAC), output fake sink 48000 Hz stereo"), "{log}");
+    assert!(log.contains("video first presented"), "{log}");
+    assert!(written.load(std::sync::atomic::Ordering::Relaxed) > 48_000);
+}
+
+#[test]
+fn a_dts_track_is_refused_naming_the_codec_even_with_an_audio_output() {
+    let mut info = media("h264", "dts", (1920, 1080));
+    info.audio[0].codec = "dts".into();
+    let seeks = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mut caps = tv_caps(false);
+    caps.entries.retain(|e| e.media != Media::Audio);
+    let mut p = PresentedPlayer::new(
+        FakeBackend::shared(Script::new(caps)),
+        Box::new(FakeOpener { info, seeks, count: 10 }),
+        None,
+        (1920, 1080),
+    )
+    .with_audio_sink(Box::new(|| Err("unused".into())));
+    let err = p.start("fake://x", 0).unwrap_err();
+    assert!(err.contains("DTS") && err.contains("No decoder"), "{err}");
+}
+
+#[test]
+fn a_radio_stream_with_no_video_plays_from_the_recorded_capture() {
+    let (mut p, written) = soft_player((1920, 1080));
+    let path = format!("{}/tests/data/synth_radio_mp2.ts", env!("CARGO_MANIFEST_DIR"));
+    p.start(&path, 0).unwrap();
+    let events = run_until(&mut p, |e| matches!(e, PlayerEvent::Ended { .. }));
+    assert!(matches!(events.last(), Some(PlayerEvent::Ended { finished: true })), "{events:?}");
+    assert!(events.iter().any(|e| matches!(e, PlayerEvent::Position(s) if *s > 1.0)));
+    assert_eq!(p.video_target(), None);
+    let frames = written.load(std::sync::atomic::Ordering::Relaxed);
+    assert!((frames as f64 / 48_000.0 - 5.8).abs() < 0.3, "{frames}");
+}
+
+#[test]
+fn the_app_decoded_audio_drives_the_position_and_seeks_reset_it() {
+    let (mut p, _) = soft_player((1920, 1080));
+    p.start(&clip_path(), 0).unwrap();
+    let _ = run_until(&mut p, |e| matches!(e, PlayerEvent::Position(s) if *s > 0.5));
+    p.seek_to(2.0);
+    let events = run_until(&mut p, |e| matches!(e, PlayerEvent::Position(s) if *s >= 2.0));
+    assert!(events.iter().any(|e| matches!(e, PlayerEvent::Position(s) if *s >= 2.0)), "{events:?}");
+    p.stop();
+}

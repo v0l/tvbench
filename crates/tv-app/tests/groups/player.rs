@@ -31,5 +31,7 @@ mod presented_player;
 mod quality_parity;
 #[path = "../real_probe.rs"]
 mod real_probe;
+#[path = "../soft_audio.rs"]
+mod soft_audio;
 #[path = "../stalled_open.rs"]
 mod stalled_open;
