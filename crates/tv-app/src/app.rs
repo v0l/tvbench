@@ -1834,7 +1834,7 @@ impl App {
     pub fn start_playback_for_scene_wait(&mut self) {
         let t = std::time::Instant::now();
         while self.playback.is_resolving() && t.elapsed() < std::time::Duration::from_secs(10) {
-            self.step(1.0 / 60.0);
+            self.step(0.0);
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
         self.step(1.0 / 60.0);

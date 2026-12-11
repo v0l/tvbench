@@ -524,13 +524,17 @@ fn a_scan_that_cannot_save_shows_the_store_cause_on_two_lines_and_fits() {
         );
         let detail = v.error_detail.clone().unwrap();
         assert!(detail.contains("not a database"), "{detail}");
-        for _ in 0..3 {
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        let (p, boxes) = loop {
             a.settle(0.1);
             st.begin_frame(1.0 / 60.0);
-            let _ = a.paint(&mut st, w, h);
-        }
-        let p = a.paint(&mut st, w, h);
-        let boxes = st.r.measured_text_boxes(&p);
+            let p = a.paint(&mut st, w, h);
+            let boxes = st.r.measured_text_boxes(&p);
+            let shown = boxes.iter().any(|b| b.0 == "The channel list could not be saved on this box");
+            if shown || std::time::Instant::now() > deadline {
+                break (p, boxes);
+            }
+        };
         let texts: Vec<String> = boxes.iter().map(|b| b.0.clone()).collect();
         if !texts.iter().any(|t| t == "The channel list could not be saved on this box") {
             failures.push(format!("{w}x{h}: no plain reason in {texts:?}"));
