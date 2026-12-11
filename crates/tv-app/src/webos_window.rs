@@ -205,6 +205,11 @@ struct Autoplay {
     last_report: Instant,
 }
 
+fn autoplay_url(name: &str) -> Option<&str> {
+    let url = name.strip_prefix("url ")?.trim();
+    url.contains("://").then_some(url)
+}
+
 impl Autoplay {
     fn from_file(app: &App) -> Option<Autoplay> {
         let text = std::fs::read_to_string(tv_app::config::config_dir().join("autoplay.txt")).ok()?;
@@ -218,9 +223,10 @@ impl Autoplay {
         if plan.is_empty() {
             return None;
         }
+        let only_urls = plan.iter().all(|(n, _)| autoplay_url(n).is_some());
         Some(Autoplay {
             plan,
-            lineup: Some(app.env.data.channels_job()),
+            lineup: (!only_urls).then(|| app.env.data.channels_job()),
             entries: Vec::new(),
             current: None,
             last_report: Instant::now(),
@@ -244,15 +250,17 @@ impl Autoplay {
             if self.last_report.elapsed().as_secs_f32() >= 5.0 {
                 self.last_report = Instant::now();
                 let reading = app.playback.player.reading();
+                let audio = app.playback.player.audio_reading();
                 log.line(&format!(
-                    "autoplay {name} t={:.0}s phase {:?} fps {:?} decoder {:?} size {:?} presented {:?} position {:?}",
+                    "autoplay {name} t={:.0}s phase {:?} fps {:?} decoder {:?} size {:?} presented {:?} position {:?} audio {:?}",
                     since.elapsed().as_secs_f32(),
                     app.playback_phase(),
                     reading.fps,
                     reading.decoder,
                     reading.decoded_size,
                     reading.presented,
-                    app.playback_position()
+                    app.playback_position(),
+                    audio
                 ));
             }
             if since.elapsed().as_secs_f32() >= secs {
@@ -267,6 +275,13 @@ impl Autoplay {
             return;
         }
         let Some((name, secs)) = self.plan.pop_front() else { return };
+        if let Some(url) = autoplay_url(&name) {
+            log.line(&format!("autoplay url {url} for {secs:.0}s"));
+            app.play_url(url, "autoplay");
+            self.current = Some((name, Instant::now(), secs));
+            self.last_report = Instant::now();
+            return;
+        }
         match self
             .entries
             .iter()
@@ -428,7 +443,8 @@ fn run_window(log: &mut Log) -> Result<()> {
         hwmedia::webos::backend(),
         None,
         config.size,
-    );
+    )
+    .with_audio_sink(Box::new(tv_app::pcm_sink::open_tv_sink));
     app.use_presented(player, &gpu, &mut stage);
     app.set_refresh_hz(60.0);
     tv_app::remote_boot::attach_from_env(&mut app);

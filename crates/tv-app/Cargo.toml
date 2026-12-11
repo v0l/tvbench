@@ -139,6 +139,10 @@ lumina-video-core = { optional = true, git = "https://github.com/lumina-video/lu
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "metal", "dx12"] }
 winit = { version = "0.30", optional = true }
 hwmedia = { git = "https://github.com/v0l/hwmedia", rev = "5e041025359fb5887d9e631486e33d118bbc378d", default-features = false, features = ["webos"] }
+rusty_aac = { version = "2.3.0", default-features = false }
+filmcraft-ac3 = "0.9.0"
+symphonia-core = "0.5.5"
+symphonia-bundle-mp3 = { version = "0.5.5", default-features = false, features = ["mp1", "mp2", "mp3"] }
 anyhow = "1"
 log = "0.4"
 env_logger = { version = "0.11", default-features = false }

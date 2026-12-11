@@ -1650,6 +1650,11 @@ impl App {
         self.start_playback(id);
     }
 
+    pub fn play_url(&mut self, url: &str, title: &str) {
+        self.controls.reset();
+        self.playback.play_url(&self.env.data, url, title);
+    }
+
     pub fn stop_channel(&mut self) {
         self.playback.stop(&self.env.data);
         self.playing = None;

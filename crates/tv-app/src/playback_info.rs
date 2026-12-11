@@ -506,6 +506,9 @@ fn audio(i: &Inputs) -> Section {
         None => rows.push(row("Track", UNKNOWN)),
     }
     rows.push(row("Output", sink_text(i.reading)));
+    if let Some(note) = i.reading.presented.as_ref().and_then(|p| p.audio_note.clone()) {
+        rows.push(row("Audio", note));
+    }
     rows.push(row("Passthrough", "not supported yet"));
     if let (Some(t), Some(max)) = (i.audio, i.reading.sink_max_channels)
         && let Some(ch) = t.channels

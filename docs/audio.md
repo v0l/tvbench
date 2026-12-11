@@ -47,6 +47,10 @@ The channel count and bitstream list for the badge note under the audio badge ar
 
 The phone remote volume and mute commands go through the same settings, so they change the saved `volume` and `mute` and show in the Settings rows on the next frame.
 
+## webOS
+
+On the LG C4 the TV presents only Opus. The app decodes AAC, AC3, EAC3, MP2 and MP3 itself and plays 48 kHz stereo PCM to the TV's PulseAudio, with ALSA as the fallback. This path ignores the Speakers and output device settings, and 5.1 is folded down to stereo. DTS, TrueHD and Atmos are refused by name. Details and the clock rules are in [webos-play.md](webos-play.md). Sound on the TV is not confirmed until the user hears it.
+
 ## Not tested on the Pi 5
 
 The `/proc/asound` layouts are modelled on the vc4 HDMI cards but no Pi 5 has been read. The ALSA device names, the live delay, HDMI output through `plughw` and unplug handling are untested on hardware. See `status.md` for the on box steps.
