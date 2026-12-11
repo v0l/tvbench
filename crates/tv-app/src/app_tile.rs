@@ -110,7 +110,7 @@ pub fn paint(st: &mut Stage, p: &mut Painter, app: &AppEntry, rect: Rect, look: 
     if let Some(s) = look.shine {
         p.shine(rect, radius, s, paper(0.34));
     }
-    if fc > 0.05 {
+    if fc > 0.6 {
         p.text(
             rect.x + 2.0,
             rect.bottom() + 20.0 + 8.0 * fc,

@@ -10,7 +10,7 @@ use tv_core::metadata::enricher::ProgrammeOutcome;
 use tv_core::focus::{FocusGrid, Jump, Key, Nav, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::{MediaId, SignalReading};
-use tv_core::motion::{Tween, curve};
+use glass_bench_core::scroll::{ScrollConfig, ScrollSnapshot, ScrollSource, Scroller};
 use tv_core::scroll::{ScrollSpec, scroll_target};
 
 use crate::app::Env;
@@ -73,7 +73,7 @@ pub struct LiveView {
     hits: Hits,
     pub geo: Geo,
     stacked: bool,
-    scroll: Tween,
+    scroll: Scroller,
     follow: bool,
     held_px: Option<f32>,
     last_focus_row: usize,
@@ -154,7 +154,7 @@ impl LiveView {
             hits: Hits::default(),
             geo: lp::geometry(&lay, true, lp::GRID_ROW_H, lp::GRID_GAP),
             stacked: false,
-            scroll: Tween::new(0.0),
+            scroll: Scroller::new(ScrollConfig::default()),
             follow: true,
             held_px: None,
             last_focus_row: usize::MAX,
@@ -394,12 +394,17 @@ impl LiveView {
         self.held_px = Some(rows);
     }
 
+    pub(super) fn sync_extent(&mut self) {
+        let content = self.metrics().content_height();
+        self.scroll.set_extent(content, self.geo.area.h);
+    }
+
     pub fn scroll_offset(&self) -> f32 {
-        self.scroll.value()
+        self.scroll.offset()
     }
 
     pub fn visible_range(&self) -> std::ops::Range<usize> {
-        self.metrics().visible(self.scroll.value(), self.geo.area.h)
+        self.metrics().visible(self.scroll.offset(), self.geo.area.h)
     }
 
     fn tune(&self) -> Outcome {
@@ -426,7 +431,7 @@ impl LiveView {
         if let Some(g) = groups.get(i) {
             self.model.set_group(*g);
             self.rebuild_grid();
-            self.scroll.snap(0.0);
+            self.scroll.restore(ScrollSnapshot { offset: 0.0 });
             self.follow = true;
             return Outcome::None;
         }

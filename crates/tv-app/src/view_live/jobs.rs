@@ -9,6 +9,8 @@ impl LiveView {
             self.now = self.clock_now();
             self.model.set_now(self.now);
         }
+        self.sync_extent();
+        self.scroll.set_reduced(env.settings.reduced);
         self.scroll.step(dt);
         self.entry_age += dt;
         if self.entry_age >= ENTRY_SECS {
@@ -268,8 +270,11 @@ impl LiveView {
     }
 
     pub(super) fn follow_focus(&mut self, lay: &Layout) {
+        self.sync_extent();
         if let Some(rows) = self.held_px.take() {
-            self.scroll.snap(rows * self.metrics().pitch());
+            self.scroll.restore(ScrollSnapshot {
+                offset: rows * self.metrics().pitch(),
+            });
             self.follow = false;
             self.last_focus_row = self.focus_index();
             return;
@@ -280,7 +285,7 @@ impl LiveView {
             self.follow = false;
             let goal = self.scroll_goal(lay);
             if (goal - self.scroll.target()).abs() > 0.5 {
-                self.scroll.retarget(goal, 0.14, curve::SCROLL);
+                self.scroll.scroll_to(goal);
             }
         }
     }

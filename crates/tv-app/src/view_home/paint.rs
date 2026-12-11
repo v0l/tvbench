@@ -28,7 +28,7 @@ impl HomeView {
                 .lines(1),
         );
         let (cw, ch, pitch) = self.pitch(grid_row);
-        let sx = self.xscroll[grid_row].value();
+        let sx = self.xscroll[grid_row].offset();
         for ci in 0..self.apps.len() {
             let x = 96.0 + ci as f32 * pitch - sx;
             if x > lay.w + 40.0 || x + cw < -40.0 {
@@ -97,7 +97,7 @@ impl HomeView {
         let drift = ui::drift_for(self.t, reduced);
         let accent = self.backdrop.paint(st, p, full, drift);
         p.snapshot_backdrop();
-        let y = self.yscroll.value();
+        let y = self.yscroll.offset();
         let hero_a = (1.0 - y / ROW_PITCH).clamp(0.0, 1.0);
         ui::blur_ramp(p, Rect::new(full.x, base - 230.0, full.w, 300.0), 40);
         p.blurred_backdrop(
@@ -247,7 +247,7 @@ impl HomeView {
                     .lines(1),
             );
             let (cw, ch, pitch) = self.pitch(grid_row);
-            let sx = self.xscroll[grid_row].value();
+            let sx = self.xscroll[grid_row].offset();
             match &self.rows[ri].state {
                 RowState::Ready(items) => {
                     for (ci, b) in items.iter().enumerate() {

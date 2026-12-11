@@ -4,6 +4,7 @@ use glass_bench_render::{Painter, TextStyle};
 use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::{Color, Rect};
 use tv_core::media::{MediaId, MediaItem, MediaKind, Programme};
+use glass_bench_core::scroll::{ScrollConfig, ScrollSnapshot, ScrollSource, Scroller};
 use tv_core::motion::{Tween, curve, time};
 use tv_core::provider::Details;
 
@@ -33,8 +34,8 @@ pub struct DetailsView {
     pub from: Rect,
     pub t: f32,
     pub closing: bool,
-    xscroll: Tween,
-    yscroll: Tween,
+    xscroll: Scroller,
+    yscroll: Scroller,
     base_dy: f32,
     view_h: f32,
     anchor: f32,
@@ -130,8 +131,8 @@ impl DetailsView {
             from,
             t: 0.0,
             closing: false,
-            xscroll: Tween::new(0.0),
-            yscroll: Tween::new(0.0),
+            xscroll: Scroller::new(ScrollConfig::default()),
+            yscroll: Scroller::new(ScrollConfig::default()),
             base_dy: 0.0,
             view_h: 1080.0,
             anchor: tv_core::scroll::ANCHOR,
@@ -290,8 +291,8 @@ impl DetailsView {
         self.grid = grid;
         self.anim = FocusAnim::new();
         self.anim.sync(&self.grid, snap);
-        self.xscroll = Tween::new(0.0);
-        self.yscroll = Tween::new(0.0);
+        self.xscroll.restore(ScrollSnapshot { offset: 0.0 });
+        self.yscroll.restore(ScrollSnapshot { offset: 0.0 });
     }
 
     pub fn start_close(&mut self, env: &Env) {
@@ -321,7 +322,7 @@ impl DetailsView {
         self.base_dy = lay.vshift();
         self.view_h = lay.h;
         self.anchor = lay.anchor;
-        self.dy = self.base_dy - self.yscroll.value();
+        self.dy = self.base_dy - self.yscroll.offset();
         self.view_w = lay.w;
         self.text_w = (lay.col_right() - (520.0 + self.dx)).clamp(560.0, 1180.0);
     }
@@ -338,22 +339,28 @@ impl DetailsView {
             .unwrap_or(&[])
     }
 
-    fn children_max_x(&self) -> f32 {
-        (self.children().len() as f32 * 340.0 - (self.view_w - 144.0 - self.dx)).max(0.0)
+    fn sync_extent(&mut self, reduced: bool) {
+        let content = RAIL_TOP + RAIL_H + self.base_dy + RAIL_PAD;
+        let y_content = if content <= self.view_h {
+            self.view_h
+        } else {
+            content + self.view_h * (1.0 - self.anchor)
+        };
+        self.yscroll.set_reduced(reduced);
+        self.yscroll.set_extent(y_content, self.view_h);
+        let x_view = self.view_w - 144.0 - self.dx;
+        self.xscroll.set_reduced(reduced);
+        self.xscroll
+            .set_extent(self.children().len() as f32 * 340.0, x_view);
     }
 
     fn scroll_children_to_focus(&mut self, env: &Env) {
         let f = self.grid.focus();
-        let dur = if env.settings.reduced {
-            0.0
-        } else {
-            time::SCROLL
-        };
-        self.yscroll.retarget(self.y_target(), dur, curve::SCROLL);
+        self.sync_extent(env.settings.reduced);
+        self.yscroll.scroll_to(self.y_target());
         if f.row == self.kids_row() {
             let target = (f.col as f32 * 340.0 - 200.0).max(0.0);
-            self.xscroll
-                .retarget(target.min(self.children_max_x()), dur, curve::SCROLL);
+            self.xscroll.scroll_to(target);
         }
     }
 
@@ -505,7 +512,7 @@ impl DetailsView {
         self.enter.step(dt);
         self.xscroll.step(dt);
         self.yscroll.step(dt);
-        self.dy = self.base_dy - self.yscroll.value();
+        self.dy = self.base_dy - self.yscroll.offset();
         self.backdrop.step(dt);
     }
 }
@@ -553,17 +560,13 @@ impl Pointable for DetailsView {
         if self.hits.row_at(at.1) != Some(self.kids_row()) && dx.abs() <= dy.abs() {
             return false;
         }
-        let dur = if direct || env.settings.reduced {
-            0.0
-        } else {
-            0.12
-        };
-        let to = (self.xscroll.target() + d).clamp(0.0, self.children_max_x());
-        if to == self.xscroll.target() {
-            return false;
+        self.sync_extent(env.settings.reduced);
+        if direct {
+            return self.xscroll.scroll_by(ScrollSource::TouchDrag, d);
         }
-        self.xscroll.retarget(to, dur, curve::SCROLL);
-        true
+        let before = self.xscroll.target();
+        self.xscroll.scroll_to(before + d);
+        self.xscroll.target() != before
     }
 
     fn type_ahead(&mut self, c: char, env: &mut Env) -> bool {
