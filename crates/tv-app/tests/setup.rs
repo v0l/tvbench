@@ -113,6 +113,7 @@ fn the_grid_is_usable_while_detection_is_still_running() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+#[cfg(feature = "os")]
 #[test]
 fn a_cable_that_arrives_late_still_reaches_the_grid() {
     struct DirNet(std::path::PathBuf, FakeNetwork);

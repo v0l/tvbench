@@ -84,10 +84,13 @@ fn up_reaches_the_menu_after_leaving_each_overlay_with_escape() {
                     open_sources(&mut a);
                     assert!(a.in_sources());
                 }
+                #[cfg(feature = "os")]
                 _ => {
                     a.open_network();
                     assert!(a.network().is_some());
                 }
+                #[cfg(not(feature = "os"))]
+                _ => continue,
             }
             for _ in 0..8 {
                 key(&mut a, KeyName::Escape);

@@ -8,6 +8,7 @@ mod audio_settings;
 #[path = "../back_navigation.rs"]
 mod back_navigation;
 #[path = "../cec_settings.rs"]
+#[cfg(feature = "os")]
 mod cec_settings;
 #[path = "../error_states.rs"]
 mod error_states;
@@ -18,6 +19,7 @@ mod hover_scroll;
 #[path = "../input.rs"]
 mod input;
 #[path = "../late_input.rs"]
+#[cfg(feature = "os")]
 mod late_input;
 #[path = "../media_badges_ui.rs"]
 mod media_badges_ui;

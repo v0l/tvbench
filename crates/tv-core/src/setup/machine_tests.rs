@@ -1,5 +1,7 @@
 use super::fakes::{FAKE_TOKEN, FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs};
-use super::machine::{Action, Effect, Event, LINK_GRACE_SECS, Reply, Screen, Setup};
+use super::machine::{Action, Effect, Event, Reply, Screen, Setup};
+#[cfg(feature = "os")]
+use super::machine::LINK_GRACE_SECS;
 use super::runner::Connectors;
 use super::{QuickConnectState, Runner};
 use crate::focus::Key;
@@ -133,6 +135,7 @@ fn reply_detect(rig: &mut Rig, fx: &Effect, found: Vec<Found>) {
     assert!(more.is_empty());
 }
 
+#[cfg(feature = "os")]
 fn boot_without_cable(s: &mut Setup) -> Effect {
     assert!(
         s.handle(Event::Boot {
@@ -177,6 +180,28 @@ fn done_key(s: &mut Setup) -> Vec<Effect> {
     }
     out.extend(press(s, &[Key::Select]));
     out
+}
+
+#[cfg(not(feature = "os"))]
+#[test]
+fn without_the_os_feature_no_path_ever_enters_a_wifi_step() {
+    let mut rig = Rig::new(found());
+    let fx = rig.setup.handle(Event::Boot {
+        has_ethernet: false,
+    });
+    assert!(fx.iter().any(is_detect));
+    assert!(matches!(rig.setup.screen, Screen::Sources));
+    for has_ethernet in [false, true, false] {
+        rig.setup.handle(Event::LinkChanged { has_ethernet });
+        assert!(matches!(rig.setup.screen, Screen::Sources));
+    }
+    for _ in 0..20 {
+        rig.setup.handle(Event::Tick(1.0));
+        assert!(matches!(rig.setup.screen, Screen::Sources));
+    }
+    rig.key(Key::Back);
+    assert!(matches!(rig.setup.screen, Screen::Sources));
+    assert!(!rig.setup.can_go_back());
 }
 
 #[test]
@@ -298,6 +323,7 @@ fn walk_keys(s: &mut Setup) {
     press(s, &KEY_PATH);
 }
 
+#[cfg(feature = "os")]
 #[test]
 fn the_wifi_password_is_typed_by_moving_down_right_and_up_on_the_keys() {
     let net = FakeNetwork::wireless("hunter2");
@@ -489,6 +515,7 @@ fn the_same_server_answering_twice_is_listed_once() {
     assert_eq!(rig.ed().detected().len(), 1);
 }
 
+#[cfg(feature = "os")]
 #[test]
 fn back_from_the_grid_with_no_cable_returns_to_the_wifi_list() {
     let net = FakeNetwork::wireless("pw");
@@ -507,6 +534,7 @@ fn back_from_the_grid_with_no_cable_returns_to_the_wifi_list() {
     assert!(matches!(rig.setup.screen, Screen::WifiList { .. }));
 }
 
+#[cfg(feature = "os")]
 #[test]
 fn a_cable_that_comes_up_during_the_grace_goes_to_the_grid_without_a_key() {
     let mut rig = wifi_rig();
@@ -526,6 +554,7 @@ fn a_cable_that_comes_up_during_the_grace_goes_to_the_grid_without_a_key() {
     assert!(rig.setup.has_ethernet);
 }
 
+#[cfg(feature = "os")]
 #[test]
 fn the_screen_stays_on_starting_until_the_grace_has_passed() {
     let mut rig = wifi_rig();
@@ -542,6 +571,7 @@ fn the_screen_stays_on_starting_until_the_grace_has_passed() {
     assert!(matches!(fx.action, Action::ScanWifi));
 }
 
+#[cfg(feature = "os")]
 #[test]
 fn a_cable_that_comes_up_while_wifi_is_showing_goes_to_the_grid() {
     let net = FakeNetwork::wireless("pw");
@@ -594,6 +624,7 @@ fn link_flapping_on_the_grid_does_not_restart_detection() {
     assert!(matches!(rig.setup.screen, Screen::Sources));
 }
 
+#[cfg(feature = "os")]
 #[test]
 fn a_late_cable_does_not_interrupt_a_wifi_attempt() {
     let net = FakeNetwork::wireless("pw");
@@ -611,6 +642,7 @@ fn a_late_cable_does_not_interrupt_a_wifi_attempt() {
     assert!(is_detect(&fx));
 }
 
+#[cfg(feature = "os")]
 #[test]
 fn a_box_with_no_cable_ever_still_gets_the_wifi_list() {
     let net = FakeNetwork::wireless("pw");
@@ -635,6 +667,7 @@ fn a_box_with_no_cable_ever_still_gets_the_wifi_list() {
     );
 }
 
+#[cfg(feature = "os")]
 #[test]
 fn a_secured_network_asks_for_a_password_and_a_wrong_one_can_be_retried() {
     let net = FakeNetwork::wireless("hunter2");
@@ -667,6 +700,7 @@ fn a_secured_network_asks_for_a_password_and_a_wrong_one_can_be_retried() {
     assert!(is_detect(&fx));
 }
 
+#[cfg(feature = "os")]
 #[test]
 fn an_open_network_connects_without_a_password() {
     let net = FakeNetwork::wireless("x");
@@ -684,6 +718,7 @@ fn an_open_network_connects_without_a_password() {
     ));
 }
 
+#[cfg(feature = "os")]
 #[test]
 fn an_empty_wifi_password_is_not_submitted() {
     let net = FakeNetwork::wireless("x");
