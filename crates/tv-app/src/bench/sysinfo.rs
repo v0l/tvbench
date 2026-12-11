@@ -586,7 +586,10 @@ mod tests {
         assert_eq!(s.gpu_hz, Some(960_000_000));
         assert!((s.gpu_busy_pct.unwrap() - 50.0).abs() < 0.5);
         assert!(s.drm_mode.unwrap().contains("3840x1080"));
+        #[cfg(feature = "os")]
         assert!(s.link.unwrap().contains("3840x1080@120"));
+        #[cfg(not(feature = "os"))]
+        assert!(s.link.is_none());
         assert_eq!(s.top_processes[0].0, "tvbench");
         assert!((s.top_processes[0].1 - 100.0).abs() < 0.5);
         assert_eq!(s.top_processes.len(), TOP_PROCESSES);

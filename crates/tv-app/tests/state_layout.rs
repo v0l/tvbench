@@ -919,7 +919,13 @@ fn run_on(names: &[&str], shapes: &[(f32, f32)]) {
         assert!(screen_samples > 0, "{name} sampled nothing");
         checked += 1;
     }
-    assert_eq!(checked, names.len());
+    assert_eq!(
+        checked,
+        names
+            .iter()
+            .filter(|n| !(os_only(n) && cfg!(not(feature = "os"))))
+            .count()
+    );
     failures.dedup();
     assert!(
         failures.is_empty(),

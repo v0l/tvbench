@@ -91,11 +91,11 @@ required-features = ["desktop"]
 
 [[example]]
 name = "zero_copy_probe"
-required-features = ["desktop"]
+required-features = ["desktop", "os"]
 
 [[example]]
 name = "readback_cost"
-required-features = ["desktop"]
+required-features = ["desktop", "os"]
 
 [[example]]
 name = "playbench"
