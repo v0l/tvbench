@@ -6,15 +6,14 @@ One entry point builds every target: `scripts/build <target> [--release]`. `scri
 scripts/build webos
 scripts/build linux-aarch64 --release
 scripts/build linux-x86_64
+TVBENCH_SSH_KEYS=~/.ssh/key.pub scripts/build rpi5
 ```
 
 ## How it works
 
 `scripts/build` is bash glue: it builds the `tools/xtask` binary once and runs it inside `systemd-run --user --scope` with a memory cap and `nice 19`. The xtask is a Rust crate rather than bash because it parses `targets.toml`, writes `build.json` and checksums, and has to run unchanged on macOS and Windows. It stays small on purpose: it resolves a target, sets the environment, calls cargo and the existing packagers, and runs the checks.
 
-`targets.toml` has one table per target: `triple`, `host` (the OS that builds it), `packagers`, `elf_machine`, `linker`, `strip`, an optional `sysroot`, `max_mb`, `max_glibc`, `checks`, and one or more `[[target.build]]` entries (cargo arguments and the binaries to take).
-
-Per target the build uses:
+`targets.toml` has one table per target: `triple`, `host` (the OS that builds it), `packagers`, `elf_machine`, `linker`, `strip`, an optional `sysroot`, `max_mb`, `max_glibc`, `checks`, and one or more `[[target.build]]` entries (cargo arguments and the binaries to take). An image target has `board`, `needs` (the target whose debs it uses) and no build entries.
 
 | Piece | Choice |
 |---|---|
@@ -31,19 +30,55 @@ Per target the build uses:
 
 ## Checks
 
-Listed per target in `targets.toml`:
-
 | Check | What fails it |
 |---|---|
 | `elf` | wrong machine, binary over `max_mb`, a needed library not in `libs_file`, a glibc symbol newer than `max_glibc` |
 | `no-gpl` | `scripts/check-no-gpl-ffmpeg.sh` |
 | `os-binary` | `scripts/check-os-binary.sh`: the plain binary has os strings, or the os binary lacks them |
 | `smoke` | `tvbench --version` does not print the workspace version (only where the host can run the binary) |
-| `deb-contents` | `scripts/check-deb.sh` on the two debs |
+| `deb-contents` | `scripts/check-deb.sh`: file lists, conflicts, and no maintainer script beyond the two line sysusers and tmpfiles `postinst` |
+| `rpi-image` | `scripts/check-rpi-image.sh` on the finished image file, no mount |
+
+## Packages are static
+
+`tvbench` and `tvbench-os` ship everything as files so that `dpkg-deb -x` into a root gives what `apt install` gives: the units, their `multi-user.target.wants` symlinks in `/etc/systemd/system`, `sysusers.d`, `tmpfiles.d`, the udev rule, sysctl and journald drop ins, the apt config. The only maintainer script is a `postinst` that runs `systemd-sysusers tvbench.conf` and `systemd-tmpfiles --create tvbench.conf`; `check-deb.sh` fails on a `preinst`, `prerm`, `postrm`, `triggers` or any other line. The image builder runs the same two commands with `--root`, so no arm64 code runs.
+
+What the old packages did and where it lives now:
+
+| Old maintainer script work | Now |
+|---|---|
+| `adduser --system tvbench`, home `/var/lib/tvbench` | `sysusers.d/tvbench.conf` line `u` |
+| `adduser tvbench video audio render input` | `sysusers.d` `m` lines |
+| `install -d` of the state directories with owner and mode | `tmpfiles.d/tvbench.conf` |
+| `deb-systemd-helper enable` of ten units and the apt helper path | symlinks in `/etc/systemd/system/multi-user.target.wants` inside the package |
+| `systemctl daemon-reload`, `udevadm control --reload` | dpkg triggers of systemd and udev do this on a running box |
+| stop on `prerm`, `deluser` on purge | dropped: removing the package leaves the user and the data, as a media centre should |
+
+Not in the packages and set by the image builder: hostname, root `authorized_keys`, `sshd_config.d` (key only login), disabling `userconfig`, `sshswitch` and `avahi`, masking `getty@tty1`, `cloud-init.disabled`, the empty `/etc/machine-id` that makes `tvbench-first-boot` generate host keys, the empty apt source, `20auto-upgrades`, the boot partition files, `config.txt` lines per board and the `cmdline.txt` PARTUUID. The root resize on first boot is the stock `resize` word in `cmdline.txt` and the initramfs of the Raspberry Pi kernel.
+
+## Images without compiling or emulating
+
+`scripts/build rpi5` and `scripts/build rpi4` assemble an image from the Raspberry Pi OS Lite image (downloaded once, cached by sha256) and the apt repositories, with no root, loop device, mount, nspawn or arm64 code:
+
+1. Read the two partitions of the Lite image with `dd`, the root with `debugfs rdump` inside one `fakeroot` session, the boot partition with `mcopy`.
+2. `apt-get install -d` against a private apt state, with the Lite image's own dpkg status as the installed set, downloads only what tvbench-os needs that Lite lacks (about 100 packages, 107 MB), signed by the Debian and Raspberry Pi keyrings.
+3. `dpkg --unpack --force-script-chrootless` unpacks them into the root, then the status file is marked installed. No maintainer script runs. The packages that have one (`seatd`, `unattended-upgrades`, `fontconfig`, `fonts-dejavu-core`) do nothing that a fresh image needs: the unit link for seatd is made by the builder, the others only migrate old configuration.
+4. The builder applies the setup in the table above, removes the other board's boot files, and writes the board's `config.txt` lines from the table in `scripts/rpi-boards.sh`. rpi4 uses `kernel8.img` (package `linux-image-rpi-v8`), rpi5 uses `kernel_2712.img` (`linux-image-rpi-2712`).
+5. `truncate`, `mke2fs -d` for the ext4 root, `mkfs.vfat` and `mcopy` for the boot partition, `sfdisk` for the table, with the disk id of the Lite image so the PARTUUID in `cmdline.txt` stays valid.
+
+### What `debugfs rdump` loses
+
+Measured on the Lite image, 74 120 entries. Run as a normal user it keeps modes, symlinks and times but fails to set the owner. Inside `fakeroot` the owner and group are kept, but the setuid and setgid bits are not (`sudo` came out as 0755), and device nodes are not created (`/dev` has 11 entries). The image has no file capabilities or other extended attributes (checked across 62 082 files). The builder therefore records the source table with `scripts/image-table.sh` (path, mode, owner, group for every entry, 2 seconds) and replays the 240 entries that need it with `chown` and `chmod` inside the same fakeroot session, and makes the device nodes with `mknod`. `scripts/check-rpi-image.sh` compares the finished image against that table.
+
+The old builder could not be run here (arm64 root machine only), so no file by file comparison with its image exists. By construction both unpack the same debs on the same Lite root; the assembled image differs by the explicit set above (the old one ran `adduser`, `deb-systemd-helper` and `apt-get clean`), has no apt cache, and still carries the module trees of both Pi kernels in the root.
+
+### Boot proof
+
+`scripts/check-debian-image.sh --boot dist/rpi5/tvbench-rpi5.img` boots the assembled root under `qemu-system-aarch64 -M virt` with the Debian generic arm64 kernel (`TVBENCH_QEMU_KERNEL`, `TVBENCH_QEMU_INITRD`, `TVBENCH_QEMU_MODULES`). It reached ssh in 50 seconds and passed: ssh accepts the key, the key fingerprint equals the one given, kernel modules mounted, a DRM card, host keys generated by `tvbench-first-boot`, `ssh.service` active, `systemctl --failed` lists only the Pi EEPROM unit, `tvbench.service` active as user tvbench, the first frame marker, a persistent journal. Not proven in qemu and not run: V3D, vc4, HDR, hardware decode, CEC, the Pi kernel and firmware boot, the root resize on a real card. The image has not been flashed.
 
 ## Measured
 
-Host: the x86_64 desktop, 48 threads, under a constant 50+ load from other work, `CARGO_BUILD_JOBS=3`, `nice 19`, a 12 GB cap, sccache present. Times are wall seconds and CPU seconds (user plus sys), one run each, so no A/A spread is known for the cold numbers. CPU time is the number that does not move with load; wall time here includes the load, so treat wall differences under about 10 percent as noise.
+Host: the x86_64 desktop, 48 threads, under a constant 50+ load from other work, `CARGO_BUILD_JOBS=3`, `nice 19`, a 12 GB cap, sccache present. Wall seconds and CPU seconds (user plus sys), one run each, so no A/A spread is known for the cold numbers. CPU time does not move with load; wall time here includes the load, so treat wall differences under about 10 percent as noise.
 
 Before, with the scripts that existed:
 
@@ -51,24 +86,25 @@ Before, with the scripts that existed:
 |---|---|---|
 | `webos-build.sh`, cold target dir | 56 | 173 |
 | `webos-build.sh`, one line change | 16 | 161 |
-| `build-deb.sh` with prebuilt arm64 binaries | not measured | not measured |
-| aarch64 cross build of `tv-app` | not possible: pkg-config and the arm64 FFmpeg headers were missing, `build-deb.sh` refuses to build off an arm64 host | none |
+| aarch64 cross build of `tv-app` | not possible: pkg-config and the arm64 FFmpeg headers were missing, `build-deb.sh` refuses to build off an arm64 host, `build-debian-image.sh` needs an arm64 machine with root | none |
 
 After, with `scripts/build`:
 
-| Target | Cold wall | Cold CPU | One line change wall | One line change CPU | No change wall | Size (artifacts) |
+| Target | Cold wall | Cold CPU | One line change wall | One line change CPU | No change wall | Output |
 |---|---|---|---|---|---|---|
-| webos | 91 (includes building the icon example) | 276 | 16 | 160 | 2.5 | 15 MB ipk |
-| linux-aarch64 (two flavours, two debs) | 181 (includes making the sysroot, 16 s) | 587 | 67 | 485 | 25 | 11.2 MB and 11.7 MB debs |
+| webos | 91 (includes the icon example) | 276 | 16 | 160 | 2.5 | 15 MB ipk |
+| linux-aarch64 (two flavours, two debs) | 181 (includes the 16 s sysroot) | 587 | 67 | 485 | 25 | 11.2 MB and 11.7 MB debs |
 | linux-x86_64 (two flavours, two debs, tarball) | 145 | 550 | 58 | 452 | 29 | 40.8 MB all |
+| rpi5 image from the debs | 87 | 56 | not applicable | | | 3.8 GB sparse, 3.7 GB on disk |
+| rpi4 image from the debs | 120 | 71 | not applicable | | | same |
 
-The webOS one line rebuild equals the old script (15.7 against 15.8 s, same CPU). Linux builds two flavours (plain and os) because the os feature changes the binary; they share the triple's target dir, so dependencies compile once per feature set where cargo can share them.
+The webOS one line rebuild equals the old script (15.7 against 15.8 s, same CPU). The old Debian image path needed an arm64 root machine and was never run on this desktop; the new image takes 1.5 to 2 minutes here, of which most is the 107 MB download and fakeroot file copying.
 
-Reproducibility: two builds of the same commit give identical `SHA256SUMS` for webos (ipk), linux-aarch64 (both debs) and linux-x86_64 (both debs and the tarball). What made them differ before: the deb changelog used the current time (now `SOURCE_DATE_EPOCH`), and embedded build paths (now remapped).
+Reproducibility: two builds of the same commit give identical `SHA256SUMS` for webos (ipk), linux-aarch64 (both debs) and linux-x86_64 (both debs and the tarball). Before, the deb changelog used the current time (now `SOURCE_DATE_EPOCH`), and embedded build paths (now remapped). The images are not byte reproducible (ext4 and FAT timestamps and the dpkg status order are not fixed).
 
 ## Host facts
 
-x86 desktop: gcc cross compilers for aarch64 and armv7, `clang`, `sccache`, `dpkg-deb`, `fakeroot`, `mcopy`, `sfdisk`, `mkfs.vfat`, `mke2fs -d`, `qemu-system-aarch64`, rust std for aarch64, armv7, x86_64 windows msvc, apple darwin and ios. Missing: `mmdebstrap`, `debootstrap`, `zig`.
+x86 desktop: gcc cross compilers for aarch64 and armv7, `clang`, `sccache`, `dpkg-deb`, `fakeroot`, `mcopy`, `sfdisk`, `mkfs.vfat`, `mke2fs -d`, `debugfs`, `qemu-system-aarch64`, rust std for aarch64, armv7, x86_64 windows msvc, apple darwin and ios. Missing and not needed: `mmdebstrap`, `debootstrap`, `zig`.
 
 Mac (`ssh mac`): macOS 26 on an M1 Pro, Xcode 26.6, rust 1.99, targets aarch64 and x86_64 darwin, aarch64 ios and ios-sim installed, 42 GB free of 926 GB.
 
@@ -76,23 +112,11 @@ Windows box (`ssh win`): Windows 11, rust 1.100, Visual Studio 18 Build Tools wi
 
 ## Not done yet
 
-These are listed so the matrix does not claim them.
-
 | Target | State |
 |---|---|
-| rpi4, rpi5 images | design below, not built |
-| macos, ios, windows | entries not added; hosts probed above |
+| macos, ios, windows | not in `targets.toml`; hosts probed above |
 | Buildroot (`build-image.sh`, `build-bundle.sh`) | kept for the read only A/B and RAUC design until the Debian image passes the parity list in [debian-os.md](debian-os.md); no longer the default |
-
-## Images without compiling or emulating (design)
-
-Pi images are assembled from signed packages, with no root, no loop device, no mount and no arm64 code run:
-
-1. Root file system: the official Raspberry Pi OS Lite image, downloaded once and cached by sha256, read with `debugfs` (no mount). `mmdebstrap` is not installed here and is not planned.
-2. Our files go in by `dpkg-deb -x` of the tvbench-os package, which ships units, enable symlinks, `sysusers.d`, `tmpfiles.d`, udev rules and config as static files and has no maintainer script that does work. A check fails on one.
-3. Image: `truncate`, `sfdisk`, `mke2fs -d <dir>` under `fakeroot` for the ext4 root, `mkfs.vfat` and `mcopy` for the boot partition, `cmdline.txt` PARTUUID from the sfdisk label id.
-4. One recipe with a per board table: rpi4 uses `linux-image-rpi-v8`, rpi5 uses `linux-image-rpi-2712`; firmware, dtb and `config.txt` differ and nothing else.
-5. `scripts/check-debian-image.sh` checks the extracted root, and `scripts/qemu-boot-debian.sh` proves it boots to the launcher.
+| `build-debian-image.sh` (root, nspawn) | superseded by `scripts/build rpi5`; kept until the new path is flashed once |
 
 ## Adding a target
 

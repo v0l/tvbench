@@ -157,59 +157,29 @@ Description: tvbench media centre system for a TV box
  feature: network setup, updates, CEC and display control. Includes ssh and unattended upgrades.
 EOF
 
+    install -d -m 0755 "$root/usr/lib/sysusers.d" "$root/etc/systemd/system/multi-user.target.wants"
+    cat > "$root/usr/lib/sysusers.d/tvbench.conf" <<'EOF'
+u tvbench - "tvbench launcher" /var/lib/tvbench /usr/sbin/nologin
+m tvbench video
+m tvbench audio
+m tvbench render
+m tvbench input
+EOF
+    chmod 0644 "$root/usr/lib/sysusers.d/tvbench.conf"
+    for u in tvbench-first-boot.service tvbench.service tvbench-cec.service tvbench-net.service tvbench-hdmi-link.service tvbench-wifi.service tvbench-boot-record.service tvbench-boot-frame.service tvbench-timeline.service tvbench-display-check.service tvbench-apt-helper.path; do
+        ln -s "/usr/lib/systemd/system/$u" "$root/etc/systemd/system/multi-user.target.wants/$u"
+    done
+
     cat > "$root/DEBIAN/postinst" <<'EOF'
 #!/bin/sh
 set -e
 if [ "$1" = configure ]; then
-    if ! getent passwd tvbench > /dev/null; then
-        adduser --system --group --home /var/lib/tvbench --no-create-home \
-            --shell /usr/sbin/nologin --gecos "tvbench launcher" tvbench
-    fi
-    for g in video audio render input; do
-        if getent group "$g" > /dev/null; then
-            adduser --quiet tvbench "$g" || true
-        fi
-    done
-    install -d -m 0755 -o tvbench -g tvbench /var/lib/tvbench
-    install -d -m 0700 -o tvbench -g tvbench /var/lib/tvbench/config
-    install -d -m 0755 -o tvbench -g tvbench /var/lib/tvbench/cache /var/lib/tvbench/diag /var/lib/tvbench/diag/cores
-    install -d -m 0750 -o tvbench -g tvbench /var/lib/tvbench/apt-request
-    install -d -m 0755 -o root -g root /var/lib/tvbench-updates
-    for u in tvbench-first-boot tvbench tvbench-cec tvbench-net tvbench-hdmi-link tvbench-wifi tvbench-boot-record tvbench-boot-frame tvbench-timeline tvbench-display-check; do
-        deb-systemd-helper enable "$u.service" > /dev/null || true
-    done
-    deb-systemd-helper enable tvbench-apt-helper.path > /dev/null || true
-    if [ -d /run/systemd/system ]; then
-        systemctl daemon-reload || true
-        udevadm control --reload || true
-    fi
+    systemd-sysusers tvbench.conf
+    systemd-tmpfiles --create tvbench.conf
 fi
 exit 0
 EOF
-    cat > "$root/DEBIAN/prerm" <<'EOF'
-#!/bin/sh
-set -e
-if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
-    systemctl stop tvbench.service || true
-    systemctl stop tvbench-apt-helper.path || true
-fi
-exit 0
-EOF
-    cat > "$root/DEBIAN/postrm" <<'EOF'
-#!/bin/sh
-set -e
-if [ "$1" = purge ]; then
-    rm -rf /var/lib/tvbench /var/lib/tvbench-updates
-    if getent passwd tvbench > /dev/null; then
-        deluser --quiet --system tvbench || true
-    fi
-fi
-if [ -d /run/systemd/system ]; then
-    systemctl daemon-reload || true
-fi
-exit 0
-EOF
-    chmod 0755 "$root/DEBIAN/postinst" "$root/DEBIAN/prerm" "$root/DEBIAN/postrm"
+    chmod 0755 "$root/DEBIAN/postinst"
 }
 
 build_one() {

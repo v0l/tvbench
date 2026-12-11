@@ -58,3 +58,19 @@ checks = ["elf", "no-gpl"]
 name = "plain"
 args = ["-p", "tv-app", "--no-default-features", "--features", "webos", "--bin", "tvbench"]
 bins = ["tvbench"]
+
+[rpi5]
+triple = "aarch64-unknown-linux-gnu"
+host = "linux"
+packagers = ["image"]
+needs = "linux-aarch64"
+board = "rpi5"
+checks = ["rpi-image"]
+
+[rpi4]
+triple = "aarch64-unknown-linux-gnu"
+host = "linux"
+packagers = ["image"]
+needs = "linux-aarch64"
+board = "rpi4"
+checks = ["rpi-image"]

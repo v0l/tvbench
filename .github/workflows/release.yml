@@ -31,6 +31,42 @@ jobs:
             exit 1
           fi
 
+  build:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            runner: ubuntu-latest
+          - target: linux-aarch64
+            runner: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu mesa-vulkan-drivers libvulkan1 libasound2-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavdevice-dev libavfilter-dev libudev-dev libdrm-dev pkg-config clang
+          echo "VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json" >> "$GITHUB_ENV"
+      - name: Build
+        env:
+          TVBENCH_TARGET_ROOT: ${{ github.workspace }}/target
+          TVBENCH_NO_SCOPE: "1"
+        run: scripts/build ${{ matrix.target }} --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: dist/${{ matrix.target }}/*
+
   webos:
     needs: check
     runs-on: ubuntu-latest
@@ -51,7 +87,7 @@ jobs:
             dist/webos/tvbench-*-webos-icon.png
 
   release:
-    needs: [check, webos]
+    needs: [check, build, webos]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
@@ -62,8 +98,9 @@ jobs:
       - name: SHA256SUMS
         working-directory: dist
         run: |
+          rm -f SHA256SUMS build.json
           ls -l
-          sha256sum tvbench-* webosbrew.json > SHA256SUMS
+          sha256sum tvbench* webosbrew.json > SHA256SUMS
           cat SHA256SUMS
       - uses: softprops/action-gh-release@v2
         with:

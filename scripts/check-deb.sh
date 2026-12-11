@@ -44,4 +44,16 @@ os_info=$(dpkg-deb --info "$os")
 grep -q 'Conflicts: tvbench-os' <<< "$plain_info" || bad "the plain deb does not conflict with tvbench-os"
 grep -q 'Conflicts: tvbench$' <<< "$os_info" || bad "the OS deb does not conflict with tvbench"
 
+for deb in "$plain" "$os"; do
+    ctl=$work/ctl-$(basename "$deb")
+    dpkg-deb --control "$deb" "$ctl"
+    for s in preinst prerm postrm triggers; do
+        [ ! -e "$ctl/$s" ] || bad "$(basename "$deb") has a $s script, packages ship static files only"
+    done
+    if [ -e "$ctl/postinst" ]; then
+        extra=$(grep -vE '^(#!/bin/sh|set -e|if \[ "\$1" = configure \]; then|    systemd-sysusers tvbench\.conf|    systemd-tmpfiles --create tvbench\.conf|fi|exit 0|)$' "$ctl/postinst" || true)
+        [ -z "$extra" ] || bad "$(basename "$deb") postinst does more than sysusers and tmpfiles: $extra"
+    fi
+done
+
 exit "$fail"

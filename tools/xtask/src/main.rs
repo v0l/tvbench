@@ -21,15 +21,22 @@ struct Target {
     host: String,
     packagers: Vec<String>,
     deb_arch: Option<String>,
+    #[serde(default)]
     elf_machine: String,
     linker: Option<String>,
+    #[serde(default)]
     strip: String,
     sysroot: Option<String>,
+    #[serde(default)]
     max_mb: u64,
+    #[serde(default)]
     max_glibc: String,
     libs_file: Option<String>,
     checks: Vec<String>,
+    #[serde(default)]
     build: Vec<Build>,
+    needs: Option<String>,
+    board: Option<String>,
 }
 
 struct Ctx {
@@ -46,7 +53,9 @@ struct Ctx {
 }
 
 fn sh(cmd: &mut Command) -> Res<String> {
-    let out = cmd.output().map_err(|e| format!("{:?}: {e}", cmd.get_program()))?;
+    let out = cmd
+        .output()
+        .map_err(|e| format!("{:?}: {e}", cmd.get_program()))?;
     if !out.status.success() {
         return Err(format!(
             "{:?} failed: {}",
@@ -58,7 +67,9 @@ fn sh(cmd: &mut Command) -> Res<String> {
 }
 
 fn run(cmd: &mut Command) -> Res<()> {
-    let status = cmd.status().map_err(|e| format!("{:?}: {e}", cmd.get_program()))?;
+    let status = cmd
+        .status()
+        .map_err(|e| format!("{:?}: {e}", cmd.get_program()))?;
     if status.success() {
         Ok(())
     } else {
@@ -73,7 +84,10 @@ fn which(name: &str) -> bool {
 }
 
 fn first_line(cmd: &mut Command) -> String {
-    sh(cmd).ok().and_then(|s| s.lines().next().map(str::to_string)).unwrap_or_default()
+    sh(cmd)
+        .ok()
+        .and_then(|s| s.lines().next().map(str::to_string))
+        .unwrap_or_default()
 }
 
 fn host_os() -> &'static str {
@@ -97,7 +111,11 @@ fn jobs() -> String {
         .and_then(|s| {
             s.lines()
                 .find(|l| l.starts_with("MemAvailable:"))
-                .and_then(|l| l.split_whitespace().nth(1).and_then(|v| v.parse::<u64>().ok()))
+                .and_then(|l| {
+                    l.split_whitespace()
+                        .nth(1)
+                        .and_then(|v| v.parse::<u64>().ok())
+                })
         })
         .unwrap_or(9 * 1024 * 1024);
     (kb / (3 * 1024 * 1024)).clamp(1, 3).to_string()
@@ -118,12 +136,17 @@ fn sha256_file(p: &Path) -> Res<String> {
 }
 
 fn load_targets(repo: &Path) -> Res<BTreeMap<String, Target>> {
-    let text = fs::read_to_string(repo.join("targets.toml")).map_err(|e| format!("targets.toml: {e}"))?;
+    let text =
+        fs::read_to_string(repo.join("targets.toml")).map_err(|e| format!("targets.toml: {e}"))?;
     toml::from_str(&text).map_err(|e| format!("targets.toml: {e}"))
 }
 
 fn version_cmp(a: &str, b: &str) -> std::cmp::Ordering {
-    let p = |s: &str| s.split('.').filter_map(|n| n.parse::<u64>().ok()).collect::<Vec<_>>();
+    let p = |s: &str| {
+        s.split('.')
+            .filter_map(|n| n.parse::<u64>().ok())
+            .collect::<Vec<_>>()
+    };
     p(a).cmp(&p(b))
 }
 
@@ -133,7 +156,13 @@ impl Ctx {
         let low = self.t.triple.replace('-', "_");
         let mut flags = vec![
             format!("--remap-path-prefix={}=/src", self.repo.display()),
-            format!("--remap-path-prefix={}=/cargo", env_or("CARGO_HOME", format!("{}/.cargo", env_or("HOME", String::new())))),
+            format!(
+                "--remap-path-prefix={}=/cargo",
+                env_or(
+                    "CARGO_HOME",
+                    format!("{}/.cargo", env_or("HOME", String::new()))
+                )
+            ),
         ];
         if let Some(l) = &self.t.linker {
             cmd.env(format!("CARGO_TARGET_{up}_LINKER"), l);
@@ -142,17 +171,26 @@ impl Ctx {
         if let Some(arch) = &self.t.sysroot {
             let root = sysroot_dir(&self.repo, arch)?;
             let multi = self.t.triple.replace("unknown-", "");
-            let pc = format!("{r}/usr/lib/{multi}/pkgconfig:{r}/usr/share/pkgconfig", r = root.display());
+            let pc = format!(
+                "{r}/usr/lib/{multi}/pkgconfig:{r}/usr/share/pkgconfig",
+                r = root.display()
+            );
             cmd.env("PKG_CONFIG_ALLOW_CROSS", "1");
             cmd.env("PKG_CONFIG_SYSROOT_DIR", &root);
             cmd.env("PKG_CONFIG_PATH", &pc);
             cmd.env("PKG_CONFIG_LIBDIR", &pc);
             cmd.env(
                 "BINDGEN_EXTRA_CLANG_ARGS",
-                format!("--sysroot={r} --target={multi} -I{r}/usr/include/{multi}", r = root.display()),
+                format!(
+                    "--sysroot={r} --target={multi} -I{r}/usr/include/{multi}",
+                    r = root.display()
+                ),
             );
             flags.push(format!("-Clink-arg=--sysroot={}", root.display()));
-            flags.push(format!("-Clink-arg=-Wl,-rpath-link,{}/usr/lib/{multi}", root.display()));
+            flags.push(format!(
+                "-Clink-arg=-Wl,-rpath-link,{}/usr/lib/{multi}",
+                root.display()
+            ));
         }
         cmd.env(format!("CARGO_TARGET_{up}_RUSTFLAGS"), flags.join(" "));
         Ok(())
@@ -168,7 +206,8 @@ impl Ctx {
         if self.profile == "release" {
             cmd.arg("--release");
         }
-        cmd.env("CARGO_TARGET_DIR", &self.target_dir).env("CARGO_BUILD_JOBS", jobs());
+        cmd.env("CARGO_TARGET_DIR", &self.target_dir)
+            .env("CARGO_BUILD_JOBS", jobs());
         if std::env::var_os("RUSTC_WRAPPER").is_none() && which("sccache") {
             cmd.env("RUSTC_WRAPPER", "sccache");
         }
@@ -184,10 +223,17 @@ impl Ctx {
         let dir = self.bins_dir(&b.name);
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         for bin in &b.bins {
-            let from = self.target_dir.join(&self.t.triple).join(self.profile).join(bin);
+            let from = self
+                .target_dir
+                .join(&self.t.triple)
+                .join(self.profile)
+                .join(bin);
             let to = dir.join(bin);
             fs::copy(&from, &to).map_err(|e| format!("{}: {e}", from.display()))?;
-            let _ = Command::new(&self.t.strip).arg("--strip-all").arg(&to).status();
+            let _ = Command::new(&self.t.strip)
+                .arg("--strip-all")
+                .arg(&to)
+                .status();
         }
         Ok(())
     }
@@ -196,8 +242,10 @@ impl Ctx {
         if self.release {
             return self.version.clone();
         }
-        let count = sh(Command::new("git").current_dir(&self.repo).args(["rev-list", "--count", "HEAD"]))
-            .unwrap_or_else(|_| "0".into());
+        let count = sh(Command::new("git")
+            .current_dir(&self.repo)
+            .args(["rev-list", "--count", "HEAD"]))
+        .unwrap_or_else(|_| "0".into());
         format!("{}+git{count}", self.version)
     }
 
@@ -209,7 +257,10 @@ impl Ctx {
                 .env("TVBENCH_OS_BIN_DIR", self.bins_dir("os"))
                 .env("TVBENCH_DEB_OUT", &self.dist)
                 .env("TVBENCH_DEB_WORK", work.join("deb"))
-                .env("TVBENCH_DEB_ARCH", self.t.deb_arch.clone().unwrap_or_default())
+                .env(
+                    "TVBENCH_DEB_ARCH",
+                    self.t.deb_arch.clone().unwrap_or_default(),
+                )
                 .env("TVBENCH_ELF_MACHINE", &self.t.elf_machine)
                 .env("TVBENCH_STRIP", &self.t.strip)
                 .env("TVBENCH_VERSION", self.deb_version())
@@ -219,22 +270,46 @@ impl Ctx {
                 .env("WEBOS_PKG_OUT", &self.dist)
                 .env("SOURCE_DATE_EPOCH", &self.epoch)),
             "tar" => self.tarball(),
+            "image" => self.image(),
             other => Err(format!("unknown packager {other}")),
         }
     }
 
+    fn image(&self) -> Res<()> {
+        let board = self.t.board.clone().unwrap_or_default();
+        let needs = self.t.needs.clone().unwrap_or_default();
+        let debs = self.dist.parent().unwrap().join(&needs);
+        run(Command::new(self.repo.join("scripts/build-rpi-image.sh"))
+            .arg(&board)
+            .env("TVBENCH_DEB_DIR", &debs)
+            .env(
+                "TVBENCH_IMAGE_OUT",
+                self.dist.join(format!("tvbench-{board}.img")),
+            )
+            .env("TVBENCH_SOURCE_TABLE", self.dist.join(".work/source.table"))
+            .env("SOURCE_DATE_EPOCH", &self.epoch))
+    }
+
     fn tarball(&self) -> Res<()> {
-        let stage = self.dist.join(".work").join("tar").join(format!("tvbench-{}", self.version));
+        let stage = self
+            .dist
+            .join(".work")
+            .join("tar")
+            .join(format!("tvbench-{}", self.version));
         fs::create_dir_all(stage.join("bench")).map_err(|e| e.to_string())?;
         for bin in ["tvbench", "tvbench-bench"] {
-            fs::copy(self.bins_dir("plain").join(bin), stage.join(bin)).map_err(|e| e.to_string())?;
+            fs::copy(self.bins_dir("plain").join(bin), stage.join(bin))
+                .map_err(|e| e.to_string())?;
         }
         for e in fs::read_dir(self.repo.join("dist/bench")).map_err(|e| e.to_string())? {
             let p = e.map_err(|e| e.to_string())?.path();
-            fs::copy(&p, stage.join("bench").join(p.file_name().unwrap())).map_err(|e| e.to_string())?;
+            fs::copy(&p, stage.join("bench").join(p.file_name().unwrap()))
+                .map_err(|e| e.to_string())?;
         }
         fs::copy(self.repo.join("LICENSE"), stage.join("LICENSE")).map_err(|e| e.to_string())?;
-        let out = self.dist.join(format!("tvbench-{}-{}.tar.gz", self.version, self.name));
+        let out = self
+            .dist
+            .join(format!("tvbench-{}-{}.tar.gz", self.version, self.name));
         let script = format!(
             "tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@{} -C '{}' -cf - tvbench-{} | gzip -9n > '{}'",
             self.epoch,
@@ -247,19 +322,35 @@ impl Ctx {
 
     fn elf_checks(&self, bin: &Path) -> Res<()> {
         let h = sh(Command::new("readelf").arg("-h").arg(bin))?;
-        let machine = h.lines().find_map(|l| l.trim().strip_prefix("Machine:")).unwrap_or("").trim();
+        let machine = h
+            .lines()
+            .find_map(|l| l.trim().strip_prefix("Machine:"))
+            .unwrap_or("")
+            .trim();
         if machine != self.t.elf_machine {
-            return Err(format!("{} is {machine}, want {}", bin.display(), self.t.elf_machine));
+            return Err(format!(
+                "{} is {machine}, want {}",
+                bin.display(),
+                self.t.elf_machine
+            ));
         }
         let size = fs::metadata(bin).map_err(|e| e.to_string())?.len();
         if size > self.t.max_mb * 1024 * 1024 {
-            return Err(format!("{} is {size} bytes, over the {} MB budget", bin.display(), self.t.max_mb));
+            return Err(format!(
+                "{} is {size} bytes, over the {} MB budget",
+                bin.display(),
+                self.t.max_mb
+            ));
         }
         let dynamic = sh(Command::new("readelf").arg("-d").arg(bin))?;
         if let Some(file) = &self.t.libs_file {
             let allowed = fs::read_to_string(self.repo.join(file)).map_err(|e| e.to_string())?;
             for l in dynamic.lines().filter(|l| l.contains("(NEEDED)")) {
-                let lib = l.split('[').nth(1).and_then(|s| s.split(']').next()).unwrap_or("");
+                let lib = l
+                    .split('[')
+                    .nth(1)
+                    .and_then(|s| s.split(']').next())
+                    .unwrap_or("");
                 if !allowed.lines().any(|a| a == lib) {
                     return Err(format!("{} needs {lib}, not in {file}", bin.display()));
                 }
@@ -271,10 +362,14 @@ impl Ctx {
             .filter_map(|w| w.strip_prefix("GLIBC_"))
             .filter(|v| v.chars().next().is_some_and(|c| c.is_ascii_digit()))
             .max_by(|a, b| version_cmp(a, b));
-        if let Some(n) = newest {
-            if version_cmp(n, &self.t.max_glibc) == std::cmp::Ordering::Greater {
-                return Err(format!("{} needs glibc {n}, the limit is {}", bin.display(), self.t.max_glibc));
-            }
+        if let Some(n) = newest
+            && version_cmp(n, &self.t.max_glibc) == std::cmp::Ordering::Greater
+        {
+            return Err(format!(
+                "{} needs glibc {n}, the limit is {}",
+                bin.display(),
+                self.t.max_glibc
+            ));
         }
         Ok(())
     }
@@ -289,7 +384,9 @@ impl Ctx {
                         }
                     }
                 }
-                "no-gpl" => run(&mut Command::new(self.repo.join("scripts/check-no-gpl-ffmpeg.sh")))?,
+                "no-gpl" => run(&mut Command::new(
+                    self.repo.join("scripts/check-no-gpl-ffmpeg.sh"),
+                ))?,
                 "os-binary" => {
                     for b in &self.t.build {
                         let want = if b.name == "os" { "os" } else { "plain" };
@@ -311,6 +408,13 @@ impl Ctx {
                     run(Command::new(self.repo.join("scripts/check-deb.sh"))
                         .arg(self.dist.join(format!("tvbench_{v}_{arch}.deb")))
                         .arg(self.dist.join(format!("tvbench-os_{v}_{arch}.deb"))))?;
+                }
+                "rpi-image" => {
+                    let board = self.t.board.clone().unwrap_or_default();
+                    run(Command::new(self.repo.join("scripts/check-rpi-image.sh"))
+                        .arg(self.dist.join(format!("tvbench-{board}.img")))
+                        .arg(self.dist.join(".work/source.table"))
+                        .arg(&board))?;
                 }
                 other => return Err(format!("unknown check {other}")),
             }
@@ -359,8 +463,11 @@ impl Ctx {
             "build_seconds": seconds,
             "host": format!("{} {} {}", host_os(), std::env::consts::ARCH, first_line(Command::new("uname").arg("-sr"))),
         });
-        fs::write(self.dist.join("build.json"), serde_json::to_string_pretty(&info).unwrap() + "\n")
-            .map_err(|e| e.to_string())
+        fs::write(
+            self.dist.join("build.json"),
+            serde_json::to_string_pretty(&info).unwrap() + "\n",
+        )
+        .map_err(|e| e.to_string())
     }
 
     fn run(&self) -> Res<()> {
@@ -378,7 +485,12 @@ impl Ctx {
         self.checks()?;
         let _ = fs::remove_dir_all(self.dist.join(".work"));
         self.finish(start.elapsed().as_secs())?;
-        eprintln!("built {} in {} s: {}", self.name, start.elapsed().as_secs(), self.dist.display());
+        eprintln!(
+            "built {} in {} s: {}",
+            self.name,
+            start.elapsed().as_secs(),
+            self.dist.display()
+        );
         Ok(())
     }
 
@@ -393,10 +505,15 @@ impl Ctx {
 }
 
 fn sysroot_dir(repo: &Path, arch: &str) -> Res<PathBuf> {
-    let root = PathBuf::from(env_or("TVBENCH_SYSROOT_ROOT", format!("{}/sysroots", cache_root())));
+    let root = PathBuf::from(env_or(
+        "TVBENCH_SYSROOT_ROOT",
+        format!("{}/sysroots", cache_root()),
+    ));
     let dir = root.join(arch);
     if !dir.join("usr/lib").exists() {
-        run(Command::new(repo.join("scripts/make-sysroot.sh")).arg(arch).arg(&dir))?;
+        run(Command::new(repo.join("scripts/make-sysroot.sh"))
+            .arg(arch)
+            .arg(&dir))?;
     }
     Ok(dir)
 }
@@ -410,9 +527,19 @@ fn cache_root() -> String {
 }
 
 fn build_one(repo: &Path, name: &str, t: &Target, release: bool, debug: bool) -> Res<()> {
-    let epoch = sh(Command::new("git").current_dir(repo).args(["log", "-1", "--format=%ct"]))?;
-    let mut commit = sh(Command::new("git").current_dir(repo).args(["rev-parse", "HEAD"]))?;
-    if !sh(Command::new("git").current_dir(repo).args(["status", "--porcelain", "--untracked-files=no"]))?.is_empty() {
+    let epoch = sh(Command::new("git")
+        .current_dir(repo)
+        .args(["log", "-1", "--format=%ct"]))?;
+    let mut commit = sh(Command::new("git")
+        .current_dir(repo)
+        .args(["rev-parse", "HEAD"]))?;
+    if !sh(Command::new("git").current_dir(repo).args([
+        "status",
+        "--porcelain",
+        "--untracked-files=no",
+    ]))?
+    .is_empty()
+    {
         commit.push_str("-dirty");
     }
     let ctx = Ctx {
@@ -424,12 +551,13 @@ fn build_one(repo: &Path, name: &str, t: &Target, release: bool, debug: bool) ->
         epoch,
         commit,
         version: workspace_version(repo)?,
-        target_dir: PathBuf::from(env_or(
-            "TVBENCH_TARGET_ROOT",
-            cache_root(),
+        target_dir: PathBuf::from(env_or("TVBENCH_TARGET_ROOT", cache_root()))
+            .join(format!("tvbench-{}", t.triple)),
+        dist: PathBuf::from(env_or(
+            "TVBENCH_DIST",
+            repo.join("dist").display().to_string(),
         ))
-        .join(format!("tvbench-{}", t.triple)),
-        dist: PathBuf::from(env_or("TVBENCH_DIST", repo.join("dist").display().to_string())).join(name),
+        .join(name),
     };
     ctx.run()
 }
@@ -454,7 +582,9 @@ fn main() {
             }
             return;
         }
-        [cmd, name] if cmd.as_str() == "build" && name.as_str() == "all" => targets.keys().cloned().collect(),
+        [cmd, name] if cmd.as_str() == "build" && name.as_str() == "all" => {
+            targets.keys().cloned().collect()
+        }
         [cmd, name] if cmd.as_str() == "build" => vec![name.to_string()],
         _ => {
             eprintln!("usage: scripts/build <target|all|list> [--release] [--debug]");
@@ -470,7 +600,11 @@ fn main() {
             std::process::exit(2);
         };
         if t.host != host_os() {
-            eprintln!("build: {n} builds on {}, this host is {}", t.host, host_os());
+            eprintln!(
+                "build: {n} builds on {}, this host is {}",
+                t.host,
+                host_os()
+            );
             skipped = true;
             continue;
         }

@@ -45,13 +45,16 @@ deb_contents_and_scripts() {
     TVBENCH_BIN_DIR=$TVBENCH_BIN_DIR TVBENCH_DEB_OUT=$d/out TVBENCH_DEB_WORK=$d/work TVBENCH_VERSION=0.0.0+test \
         "$repo/scripts/build-deb.sh" > /dev/null || return 1
     local deb=$d/out/tvbench-os_0.0.0+test_arm64.deb plain=$d/out/tvbench_0.0.0+test_arm64.deb
-    dpkg-deb --info "$deb" | grep -q 'Depends: .*seatd' || return 1
-    dpkg-deb --info "$deb" | grep -qE 'Depends: .*\bcage\b' && return 1
-    dpkg-deb --info "$deb" | grep -q 'Architecture: arm64' || return 1
-    dpkg-deb --info "$deb" | grep -q 'Depends: .*openssh-server' || return 1
-    dpkg-deb --info "$plain" | grep -qE 'Depends: .*(seatd|network-manager|openssh-server)' && return 1
-    dpkg-deb --info "$plain" | grep -q 'Conflicts: tvbench-os' || return 1
-    dpkg-deb --info "$deb" | grep -q 'Replaces: tvbench' || return 1
+    local os_info plain_info
+    os_info=$(dpkg-deb --info "$deb")
+    plain_info=$(dpkg-deb --info "$plain")
+    grep -q 'Depends: .*seatd' <<< "$os_info" || return 1
+    grep -qE 'Depends: .*\bcage\b' <<< "$os_info" && return 1
+    grep -q 'Architecture: arm64' <<< "$os_info" || return 1
+    grep -q 'Depends: .*openssh-server' <<< "$os_info" || return 1
+    grep -qE 'Depends: .*(seatd|network-manager|openssh-server)' <<< "$plain_info" && return 1
+    grep -q 'Conflicts: tvbench-os' <<< "$plain_info" || return 1
+    grep -q 'Replaces: tvbench' <<< "$os_info" || return 1
     local list plain_list
     list=$(dpkg-deb --contents "$deb")
     plain_list=$(dpkg-deb --contents "$plain")
@@ -81,15 +84,19 @@ deb_contents_and_scripts() {
     dpkg-deb --control "$deb" "$d/ctl"
     local stubs=$d/stubs calls=$d/calls
     mkdir -p "$stubs"
-    for c in getent adduser deluser install systemctl udevadm deb-systemd-helper; do
-        printf '#!/bin/sh\necho "%s $*" >> "%s"\n[ "%s" = getent ] && exit 1\nexit 0\n' "$c" "$calls" "$c" > "$stubs/$c"
+    for c in systemd-sysusers systemd-tmpfiles; do
+        printf '#!/bin/sh\necho "%s $*" >> "%s"\nexit 0\n' "$c" "$calls" > "$stubs/$c"
         chmod +x "$stubs/$c"
     done
     PATH=$stubs:$PATH sh "$d/ctl/postinst" configure || return 1
-    grep -q 'adduser --system --group --home /var/lib/tvbench' "$calls" || return 1
-    grep -q 'install -d -m 0700 -o tvbench -g tvbench /var/lib/tvbench/config' "$calls" || return 1
-    PATH=$stubs:$PATH sh "$d/ctl/prerm" remove || return 1
-    PATH=$stubs:$PATH sh "$d/ctl/postrm" remove || return 1
+    grep -q 'systemd-sysusers tvbench.conf' "$calls" || return 1
+    grep -q 'systemd-tmpfiles --create tvbench.conf' "$calls" || return 1
+    [ ! -e "$d/ctl/prerm" ] && [ ! -e "$d/ctl/postrm" ] || return 1
+    dpkg-deb --extract "$deb" "$d/root"
+    grep -q '^u tvbench' "$d/root/usr/lib/sysusers.d/tvbench.conf" || return 1
+    for u in tvbench tvbench-cec tvbench-first-boot; do
+        [ -L "$d/root/etc/systemd/system/multi-user.target.wants/$u.service" ] || return 1
+    done
     rm -rf "$d"
 }
 

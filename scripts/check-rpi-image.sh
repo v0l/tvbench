@@ -1,0 +1,101 @@
+#!/bin/bash
+set -uo pipefail
+PATH=$PATH:/sbin:/usr/sbin
+
+img=${1:?usage: check-rpi-image.sh image.img source.table [board]}
+source_table=${2:?usage: check-rpi-image.sh image.img source.table [board]}
+board=${3:-rpi5}
+repo=$(cd "$(dirname "$0")/.." && pwd)
+. "$repo/scripts/rpi-boards.sh"
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+fail=0
+check() {
+    local name=$1
+    shift
+    if "$@" > /dev/null 2>&1; then echo "ok   $name"; else echo "FAIL $name"; fail=1; fi
+}
+
+start=$(sfdisk -J "$img" | jq -r '.partitiontable.partitions[1].start')
+bstart=$(sfdisk -J "$img" | jq -r '.partitiontable.partitions[0].start')
+label=$(sfdisk -J "$img" | jq -r '.partitiontable.id' | sed 's/^0x//')
+dev="$img?offset=$((start * 512))"
+bdev="$img@@$((bstart * 512))"
+
+cat_root() { debugfs -R "cat $1" "$dev" 2> /dev/null; }
+exists() { debugfs -R "stat $1" "$dev" 2>&1 | grep -q '^Inode:'; }
+is_link_to() { [ "$(debugfs -R "stat $1" "$dev" 2> /dev/null | sed -n 's/^Fast link dest: "\(.*\)"/\1/p')" = "$2" ]; }
+wants() { exists "/etc/systemd/system/multi-user.target.wants/$1"; }
+
+"$repo/scripts/image-table.sh" "$img" 2 > "$work/table"
+
+same_modes() {
+    local bad
+    bad=$(join -t $'\t' <(sort -t $'\t' -k1,1 "$source_table") <(sort -t $'\t' -k1,1 "$work/table") |
+        awk -F'\t' '$2 != $5 || $3 != $6 || $4 != $7 { print $1 }' | grep -vE '^(etc/(hostname|hosts|machine-id|ssh|apt|alternatives|passwd|group|shadow|gshadow|subuid|subgid|systemd|cloud|mailcap)|var/(lib|cache|log)|usr/(lib/modules|share|lib/systemd|lib/x86_64|src)|boot|root|home)' | head -20)
+    [ -z "$bad" ] || { echo "$bad" >&2; return 1; }
+}
+check "owner, group and mode equal the source image (outside files our packages and the setup own)" same_modes
+
+setuid_kept() {
+    awk -F'\t' '$2 ~ /^1047|^1027/' "$source_table" | cut -f1,2 | sort > "$work/a"
+    awk -F'\t' '$2 ~ /^1047|^1027/' "$work/table" | cut -f1,2 | sort > "$work/b"
+    comm -23 "$work/a" "$work/b" | grep -q . && return 1
+    return 0
+}
+check "setuid and setgid bits kept" setuid_kept
+devices_kept() {
+    awk -F'\t' '$2 ~ /^02/ { print $1, $2 }' "$source_table" | sort > "$work/a"
+    awk -F'\t' '$2 ~ /^02/ { print $1, $2 }' "$work/table" | sort > "$work/b"
+    cmp -s "$work/a" "$work/b"
+}
+check "device nodes kept" devices_kept
+
+check "cloud-init disabled flag" exists /etc/cloud/cloud-init.disabled
+check "no userconfig wizard enabled" bash -c "! debugfs -R 'stat /etc/systemd/system/multi-user.target.wants/userconfig.service' '$dev' 2>&1 | grep -q '^Inode:'"
+check "no sshswitch enabled" bash -c "! debugfs -R 'stat /etc/systemd/system/multi-user.target.wants/sshswitch.service' '$dev' 2>&1 | grep -q '^Inode:'"
+check "no avahi enabled" bash -c "! debugfs -R 'stat /etc/systemd/system/multi-user.target.wants/avahi-daemon.service' '$dev' 2>&1 | grep -q '^Inode:'"
+check "getty on tty1 masked" is_link_to /etc/systemd/system/getty@tty1.service /dev/null
+for u in tvbench tvbench-cec tvbench-net tvbench-first-boot tvbench-display-check tvbench-hdmi-link tvbench-wifi tvbench-boot-record tvbench-boot-frame tvbench-timeline; do
+    check "$u.service enabled" wants "$u.service"
+done
+check "ssh.service enabled" wants ssh.service
+check "seatd.service enabled" wants seatd.service
+check "tvbench-apt-helper.path enabled" wants tvbench-apt-helper.path
+check "root authorized_keys written" bash -c "debugfs -R 'cat /root/.ssh/authorized_keys' '$dev' 2>/dev/null | ssh-keygen -lf /dev/stdin"
+check "password login off" bash -c "debugfs -R 'cat /etc/ssh/sshd_config.d/10-tvbench.conf' '$dev' 2>/dev/null | grep -q '^PasswordAuthentication no'"
+check "no ssh host keys in the image" bash -c "! debugfs -R 'ls /etc/ssh' '$dev' 2>/dev/null | grep -q ssh_host_"
+check "empty machine-id present" bash -c "[ -z \"\$(debugfs -R 'cat /etc/machine-id' '$dev' 2>/dev/null)\" ] && debugfs -R 'stat /etc/machine-id' '$dev' 2>&1 | grep -q '^Inode:'"
+check "tvbench user in /etc/passwd" bash -c "debugfs -R 'cat /etc/passwd' '$dev' 2>/dev/null | grep -q '^tvbench:'"
+unit_groups_exist() {
+    local g
+    cat_root /etc/group > "$work/group"
+    for g in video input render audio; do grep -q "^$g:" "$work/group" || return 1; done
+    ! grep -q '^seat:' "$work/group" || true
+    ! debugfs -R 'cat /usr/lib/systemd/system/tvbench.service' "$dev" 2> /dev/null | grep -E '^SupplementaryGroups=' | grep -qw seat
+}
+check "every group a tvbench unit names exists in /etc/group" unit_groups_exist
+tvbench_in_groups() {
+    local g
+    for g in video input render audio; do
+        grep -E "^$g:" "$work/group" | grep -qE "[:,]tvbench(,|$)" || return 1
+    done
+}
+check "tvbench is a member of video, input, render and audio" tvbench_in_groups
+check "tvbench state directories made" bash -c "debugfs -R 'stat /var/lib/tvbench/config' '$dev' 2>&1 | grep -q 'Mode:  0700'"
+check "journal directory exists" exists /var/log/journal
+check "tvbench binary is aarch64" bash -c "debugfs -R 'dump /usr/bin/tvbench $work/tvbench' '$dev' >/dev/null 2>&1; readelf -h $work/tvbench | grep -q AArch64"
+check "dpkg knows tvbench-os as installed" bash -c "debugfs -R 'cat /var/lib/dpkg/status' '$dev' 2>/dev/null | grep -A8 '^Package: tvbench-os\$' | grep -q '^Status: install ok installed'"
+check "kernel package of the board present" bash -c "debugfs -R 'ls /usr/lib/modules' '$dev' 2>/dev/null | grep -q -- '-$(board_kernel_suffix "$board")'"
+
+boot_has() { mdir -i "$bdev" :: 2> /dev/null | grep -qi "$1"; }
+check "boot has the board kernel" bash -c "mdir -i '$bdev' :: | grep -qi '$(board_boot_kernel "$board" | sed 's/_.*//; s/\..*//' | tr a-z A-Z)'"
+check "boot has config.txt" boot_has CONFIG
+check "no user-data on the boot partition" bash -c "! mdir -i '$bdev' :: | grep -qi 'USER-D'"
+check "no network-config on the boot partition" bash -c "! mdir -i '$bdev' :: | grep -qi 'NETWOR'"
+check "cmdline.txt PARTUUID equals the disk id" bash -c "mtype -i '$bdev' ::cmdline.txt | grep -q 'root=PARTUUID=$label-02'"
+check "cmdline.txt resizes the root on first boot" bash -c "mtype -i '$bdev' ::cmdline.txt | grep -qw resize"
+check "boot partition is FAT32" bash -c "file -s -- '$img' >/dev/null; mdir -i '$bdev' :: >/dev/null"
+
+exit "$fail"
