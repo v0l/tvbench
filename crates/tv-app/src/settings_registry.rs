@@ -5,25 +5,41 @@ use crate::view_settings::Pref;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CategoryId {
     Sources,
-    Video,
-    Audio,
+    Picture,
+    Sound,
     Subtitles,
-    Playback,
-    LiveTv,
-    Network,
-    Metadata,
-    Remote,
-    Updates,
-    System,
+    Accessibility,
+    RemoteNetwork,
+    SystemUpdates,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Toggle,
     Choice,
-    Action,
+    Picker,
+    Number,
     Open,
+    Action,
     Info,
+}
+
+impl Kind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Toggle => "Toggle",
+            Kind::Choice => "Choice",
+            Kind::Picker => "Picker",
+            Kind::Number => "Number",
+            Kind::Open => "Open",
+            Kind::Action => "Action",
+            Kind::Info => "Info",
+        }
+    }
+
+    pub fn focusable(self) -> bool {
+        self != Kind::Info
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -41,12 +57,26 @@ pub struct Row {
     pub visible_if: fn(&Context) -> bool,
 }
 
+pub struct Section {
+    pub title: &'static str,
+    pub rows: &'static [Row],
+}
+
 pub struct Category {
     pub id: CategoryId,
+    pub slug: &'static str,
     pub title: &'static str,
     pub icon: &'static str,
     pub help: &'static str,
-    pub rows: &'static [Row],
+    pub hub: bool,
+    pub sections: &'static [Section],
+}
+
+impl Category {
+    pub fn rows(&self) -> impl Iterator<Item = &'static Row> + use<> {
+        let sections: &'static [Section] = self.sections;
+        sections.iter().flat_map(|s| s.rows.iter())
+    }
 }
 
 fn always(_: &Context) -> bool {
@@ -87,146 +117,225 @@ const fn row_if(id: Pref, kind: Kind, visible_if: fn(&Context) -> bool) -> Row {
     }
 }
 
-pub static REGISTRY: [Category; 11] = [
+const fn section(title: &'static str, rows: &'static [Row]) -> Section {
+    Section { title, rows }
+}
+
+pub static REGISTRY: [Category; 7] = [
     Category {
         id: CategoryId::Sources,
+        slug: "sources",
         title: "Sources",
         icon: "folder",
-        help: "Servers, folders and tuners this box plays from",
-        rows: &[],
-    },
-    Category {
-        id: CategoryId::Video,
-        title: "Video and display",
-        icon: "video",
-        help: "Picture quality, motion, contrast, safe area and HDR",
-        rows: &[
-            row(Pref::Quality, Kind::Choice),
-            row(Pref::RenderScale, Kind::Choice),
-            row(Pref::ReducedMotion, Kind::Toggle),
-            row(Pref::HighContrast, Kind::Toggle),
-            row(Pref::Overscan, Kind::Choice),
-            row(Pref::HdrOutput, Kind::Toggle),
-            #[cfg(feature = "os")]
-            row_if(Pref::Display, Kind::Info, display_link),
-            row(Pref::Screensaver, Kind::Choice),
+        help: "Servers, folders and tuners, live TV, the programme guide and posters",
+        hub: true,
+        sections: &[
+            section(
+                "Live TV",
+                &[
+                    row_if(Pref::LiveTv, Kind::Open, tuner),
+                    row_if(Pref::TunerStatus, Kind::Open, tuner),
+                    row_if(Pref::TunerScan, Kind::Open, tuner),
+                ],
+            ),
+            section(
+                "Programme guide",
+                &[
+                    row_if(Pref::GuideBackground, Kind::Toggle, tuner),
+                    row_if(Pref::GuideQuiet, Kind::Choice, tuner),
+                    row_if(Pref::GuideIdle, Kind::Toggle, tuner),
+                ],
+            ),
+            section("Posters and details", &[row(Pref::Metadata, Kind::Open)]),
         ],
     },
     Category {
-        id: CategoryId::Audio,
-        title: "Audio",
+        id: CategoryId::Picture,
+        slug: "picture",
+        title: "Picture",
+        icon: "video",
+        help: "Rendering quality, how video is prepared, HDR and how the picture fits the TV",
+        hub: false,
+        sections: &[
+            section(
+                "Rendering",
+                &[
+                    row(Pref::Quality, Kind::Choice),
+                    row(Pref::RenderScale, Kind::Choice),
+                ],
+            ),
+            section(
+                "Video",
+                &[
+                    row(Pref::Deinterlace, Kind::Choice),
+                    row(Pref::DeinterlaceQuality, Kind::Choice),
+                    row(Pref::HdrOutput, Kind::Choice),
+                    #[cfg(feature = "os")]
+                    row_if(Pref::Display, Kind::Info, display_link),
+                ],
+            ),
+            section(
+                "Screen",
+                &[
+                    row(Pref::Overscan, Kind::Number),
+                    row(Pref::Screensaver, Kind::Choice),
+                ],
+            ),
+        ],
+    },
+    Category {
+        id: CategoryId::Sound,
+        slug: "sound",
+        title: "Sound",
         icon: "audio",
         help: "Where the sound goes, speakers, volume and delay",
-        rows: &[
-            row(Pref::Audio(AudioRow::Output), Kind::Choice),
-            row(Pref::Audio(AudioRow::TestSound), Kind::Action),
-            row(Pref::Audio(AudioRow::Channels), Kind::Choice),
-            row(Pref::Audio(AudioRow::Volume), Kind::Choice),
-            row(Pref::Audio(AudioRow::Mute), Kind::Toggle),
-            row(Pref::Audio(AudioRow::Delay), Kind::Choice),
-            row(Pref::Audio(AudioRow::Receiver), Kind::Info),
-            row(Pref::Audio(AudioRow::Passthrough), Kind::Info),
+        hub: false,
+        sections: &[
+            section(
+                "Output",
+                &[
+                    row(Pref::Audio(AudioRow::Output), Kind::Picker),
+                    row(Pref::Audio(AudioRow::Channels), Kind::Choice),
+                    row(Pref::Audio(AudioRow::TestSound), Kind::Action),
+                ],
+            ),
+            section(
+                "Level",
+                &[
+                    row(Pref::Audio(AudioRow::Volume), Kind::Number),
+                    row(Pref::Audio(AudioRow::Mute), Kind::Toggle),
+                    row(Pref::Audio(AudioRow::Delay), Kind::Number),
+                ],
+            ),
+            section(
+                "Receiver",
+                &[
+                    row(Pref::Audio(AudioRow::Receiver), Kind::Info),
+                    row(Pref::Audio(AudioRow::Passthrough), Kind::Info),
+                ],
+            ),
         ],
     },
     Category {
         id: CategoryId::Subtitles,
+        slug: "subtitles",
         title: "Subtitles",
         icon: "subtitles",
         help: "How subtitles look and when they show",
-        rows: &[
-            row(Pref::Subtitle(SubtitleRow::Size), Kind::Choice),
-            row(Pref::Subtitle(SubtitleRow::Plate), Kind::Choice),
-            row(Pref::Subtitle(SubtitleRow::Opacity), Kind::Choice),
-            row(Pref::Subtitle(SubtitleRow::Position), Kind::Choice),
-            row(Pref::Subtitle(SubtitleRow::Delay), Kind::Choice),
+        hub: false,
+        sections: &[
+            section(
+                "Text",
+                &[
+                    row(Pref::Subtitle(SubtitleRow::Size), Kind::Choice),
+                    row(Pref::Subtitle(SubtitleRow::Plate), Kind::Toggle),
+                    row(Pref::Subtitle(SubtitleRow::Opacity), Kind::Choice),
+                ],
+            ),
+            section(
+                "Placement and timing",
+                &[
+                    row(Pref::Subtitle(SubtitleRow::Position), Kind::Choice),
+                    row(Pref::Subtitle(SubtitleRow::Delay), Kind::Number),
+                ],
+            ),
         ],
     },
     Category {
-        id: CategoryId::Playback,
-        title: "Playback",
-        icon: "video",
-        help: "How video is prepared before it is shown",
-        rows: &[
-            row(Pref::Deinterlace, Kind::Choice),
-            row(Pref::DeinterlaceQuality, Kind::Choice),
-        ],
+        id: CategoryId::Accessibility,
+        slug: "accessibility",
+        title: "Accessibility",
+        icon: "accessibility",
+        help: "Motion, contrast and the key hints at the bottom of the screen",
+        hub: false,
+        sections: &[section(
+            "",
+            &[
+                row(Pref::ReducedMotion, Kind::Toggle),
+                row(Pref::HighContrast, Kind::Toggle),
+                row(Pref::KeyHints, Kind::Toggle),
+            ],
+        )],
     },
     Category {
-        id: CategoryId::LiveTv,
-        title: "Live TV",
-        icon: "live",
-        help: "Channels, tuner status and scanning for channels",
-        rows: &[
-            row_if(Pref::LiveTv, Kind::Open, tuner),
-            row_if(Pref::TunerStatus, Kind::Open, tuner),
-            row_if(Pref::TunerScan, Kind::Open, tuner),
-            row_if(Pref::GuideBackground, Kind::Toggle, tuner),
-            row_if(Pref::GuideQuiet, Kind::Choice, tuner),
-            row_if(Pref::GuideIdle, Kind::Toggle, tuner),
-        ],
-    },
-    Category {
-        id: CategoryId::Network,
-        title: "Network",
-        icon: "network",
-        help: "Connection status, Wi-Fi and address",
-        rows: &[
-            #[cfg(feature = "os")]
-            row(Pref::Network, Kind::Open),
-        ],
-    },
-    Category {
-        id: CategoryId::Metadata,
-        title: "Metadata",
-        icon: "folder",
-        help: "Posters, plots and cast from TMDB or TheTVDB for sources that have none",
-        rows: &[row(Pref::Metadata, Kind::Open)],
-    },
-    Category {
-        id: CategoryId::Remote,
-        title: "Remote and CEC",
+        id: CategoryId::RemoteNetwork,
+        slug: "remote-and-network",
+        title: "Remote and network",
         icon: "remote",
-        help: "Phone remote, TV remote control and on screen key hints",
-        rows: &[
-            row_if(Pref::Remote, Kind::Action, remote),
-            #[cfg(feature = "os")]
-            row(Pref::CecWake, Kind::Action),
-            #[cfg(feature = "os")]
-            row(Pref::CecActive, Kind::Action),
-            row(Pref::KeyHints, Kind::Toggle),
+        help: "Phone remote, TV control over HDMI, Wi-Fi and address",
+        hub: false,
+        sections: &[
+            section("Remote", &[row_if(Pref::Remote, Kind::Action, remote)]),
+            section(
+                "TV control",
+                &[
+                    #[cfg(feature = "os")]
+                    row(Pref::CecWake, Kind::Action),
+                    #[cfg(feature = "os")]
+                    row(Pref::CecActive, Kind::Action),
+                ],
+            ),
+            section(
+                "Network",
+                &[
+                    #[cfg(feature = "os")]
+                    row(Pref::Network, Kind::Open),
+                ],
+            ),
         ],
     },
     Category {
-        id: CategoryId::Updates,
-        title: "Updates",
-        icon: "updates",
-        help: "Check for and install app and system updates",
-        rows: &[
-            row(Pref::Updates, Kind::Action),
-            #[cfg(feature = "os")]
-            row_if(Pref::OsCheck, Kind::Action, os_updates),
-            #[cfg(feature = "os")]
-            row_if(Pref::OsInstall, Kind::Action, os_updates),
-            #[cfg(feature = "os")]
-            row_if(Pref::OsRestart, Kind::Action, reboot),
-            #[cfg(feature = "os")]
-            row_if(Pref::OsSecurity, Kind::Toggle, os_updates),
-            #[cfg(feature = "os")]
-            row_if(Pref::OsResult, Kind::Info, os_updates),
-        ],
-    },
-    Category {
-        id: CategoryId::System,
-        title: "System",
+        id: CategoryId::SystemUpdates,
+        slug: "system-and-updates",
+        title: "System and updates",
         icon: "system",
-        help: "Version, uptime, diagnostics, logs and the benchmark",
-        rows: &[
-            row(Pref::System, Kind::Info),
-            row(Pref::Benchmark, Kind::Info),
-            row(Pref::Logs, Kind::Action),
-            row(Pref::ClearCache, Kind::Action),
+        help: "App and system updates, version, benchmark, logs and the cache",
+        hub: false,
+        sections: &[
+            section(
+                "Updates",
+                &[
+                    row(Pref::Updates, Kind::Action),
+                    #[cfg(feature = "os")]
+                    row_if(Pref::OsCheck, Kind::Action, os_updates),
+                    #[cfg(feature = "os")]
+                    row_if(Pref::OsInstall, Kind::Action, os_updates),
+                    #[cfg(feature = "os")]
+                    row_if(Pref::OsRestart, Kind::Action, reboot),
+                    #[cfg(feature = "os")]
+                    row_if(Pref::OsSecurity, Kind::Toggle, os_updates),
+                    #[cfg(feature = "os")]
+                    row_if(Pref::OsResult, Kind::Info, os_updates),
+                ],
+            ),
+            section(
+                "About",
+                &[
+                    row(Pref::System, Kind::Info),
+                    row(Pref::Benchmark, Kind::Info),
+                ],
+            ),
+            section(
+                "Diagnostics",
+                &[
+                    row(Pref::Logs, Kind::Open),
+                    row(Pref::ClearCache, Kind::Action),
+                ],
+            ),
         ],
     },
+];
+
+pub const LEGACY_SLUGS: [(&str, CategoryId); 9] = [
+    ("video", CategoryId::Picture),
+    ("playback", CategoryId::Picture),
+    ("audio", CategoryId::Sound),
+    ("live-tv", CategoryId::Sources),
+    ("metadata", CategoryId::Sources),
+    ("network", CategoryId::RemoteNetwork),
+    ("remote", CategoryId::RemoteNetwork),
+    ("updates", CategoryId::SystemUpdates),
+    ("system", CategoryId::SystemUpdates),
 ];
 
 pub fn category(id: CategoryId) -> &'static Category {
@@ -236,26 +345,71 @@ pub fn category(id: CategoryId) -> &'static Category {
         .expect("every id is in the registry")
 }
 
-pub fn category_of(pref: Pref) -> Option<CategoryId> {
+pub fn by_slug(slug: &str) -> Option<CategoryId> {
     REGISTRY
         .iter()
-        .find(|c| c.rows.iter().any(|r| r.id == pref))
+        .find(|c| c.slug == slug)
         .map(|c| c.id)
+        .or_else(|| {
+            LEGACY_SLUGS
+                .iter()
+                .find(|(s, _)| *s == slug)
+                .map(|(_, id)| *id)
+        })
+}
+
+fn row_of(pref: Pref) -> Option<(&'static Category, &'static Section, &'static Row)> {
+    REGISTRY.iter().find_map(|c| {
+        c.sections.iter().find_map(|s| {
+            s.rows
+                .iter()
+                .find(|r| r.id == pref)
+                .map(|r| (c, s, r))
+        })
+    })
+}
+
+pub fn category_of(pref: Pref) -> Option<CategoryId> {
+    row_of(pref).map(|(c, _, _)| c.id)
+}
+
+pub fn section_of(pref: Pref) -> Option<&'static str> {
+    row_of(pref).map(|(_, s, _)| s.title)
+}
+
+pub fn kind_of(pref: Pref) -> Option<Kind> {
+    row_of(pref).map(|(_, _, r)| r.kind)
 }
 
 pub fn visible_rows(id: CategoryId, ctx: &Context) -> Vec<Pref> {
     category(id)
-        .rows
-        .iter()
+        .rows()
         .filter(|r| (r.visible_if)(ctx))
         .map(|r| r.id)
+        .collect()
+}
+
+pub fn visible_sections(id: CategoryId, ctx: &Context) -> Vec<(&'static str, Vec<Pref>)> {
+    category(id)
+        .sections
+        .iter()
+        .map(|s| {
+            let rows = s
+                .rows
+                .iter()
+                .filter(|r| (r.visible_if)(ctx))
+                .map(|r| r.id)
+                .collect::<Vec<_>>();
+            (s.title, rows)
+        })
+        .filter(|(_, rows)| !rows.is_empty())
         .collect()
 }
 
 pub fn visible_categories(ctx: &Context) -> Vec<CategoryId> {
     REGISTRY
         .iter()
-        .filter(|c| c.id == CategoryId::Sources || !visible_rows(c.id, ctx).is_empty())
+        .filter(|c| c.hub || !visible_rows(c.id, ctx).is_empty())
         .map(|c| c.id)
         .collect()
 }
@@ -271,127 +425,5 @@ pub fn everything_on() -> Context {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_pref_is_in_exactly_one_category() {
-        for p in Pref::all() {
-            let homes: Vec<_> = REGISTRY
-                .iter()
-                .filter(|c| c.rows.iter().any(|r| r.id == p))
-                .collect();
-            assert_eq!(homes.len(), 1, "{p:?} is in {} categories", homes.len());
-        }
-    }
-
-    #[test]
-    fn every_registry_row_is_a_known_pref_and_none_repeats() {
-        let all = Pref::all();
-        let mut seen = Vec::new();
-        for c in &REGISTRY {
-            for r in c.rows {
-                assert!(all.contains(&r.id), "{:?} is not in Pref::all", r.id);
-                assert!(!seen.contains(&r.id), "{:?} repeats", r.id);
-                seen.push(r.id);
-            }
-        }
-        assert_eq!(seen.len(), all.len());
-    }
-
-    fn expected(p: Pref) -> CategoryId {
-        match p {
-            Pref::Quality
-            | Pref::RenderScale
-            | Pref::ReducedMotion
-            | Pref::HighContrast
-            | Pref::Screensaver
-            | Pref::Overscan
-            | Pref::HdrOutput => CategoryId::Video,
-            #[cfg(feature = "os")]
-            Pref::Display => CategoryId::Video,
-            Pref::Subtitle(_) => CategoryId::Subtitles,
-            Pref::Deinterlace | Pref::DeinterlaceQuality => CategoryId::Playback,
-            Pref::Audio(_) => CategoryId::Audio,
-            Pref::KeyHints | Pref::Remote => CategoryId::Remote,
-            #[cfg(feature = "os")]
-            Pref::CecWake | Pref::CecActive => CategoryId::Remote,
-            Pref::Updates => CategoryId::Updates,
-            #[cfg(feature = "os")]
-            Pref::OsCheck
-            | Pref::OsInstall
-            | Pref::OsRestart
-            | Pref::OsSecurity
-            | Pref::OsResult => CategoryId::Updates,
-            #[cfg(feature = "os")]
-            Pref::Network => CategoryId::Network,
-            Pref::Metadata => CategoryId::Metadata,
-            Pref::LiveTv
-            | Pref::TunerStatus
-            | Pref::TunerScan
-            | Pref::GuideBackground
-            | Pref::GuideQuiet
-            | Pref::GuideIdle => CategoryId::LiveTv,
-            Pref::System | Pref::Benchmark | Pref::Logs | Pref::ClearCache => CategoryId::System,
-        }
-    }
-
-    #[test]
-    fn every_pref_sits_in_the_category_a_person_would_look_in() {
-        for p in Pref::all() {
-            assert_eq!(category_of(p), Some(expected(p)), "{p:?}");
-        }
-    }
-
-    #[test]
-    fn rows_appear_only_when_their_condition_holds() {
-        let none = Context::default();
-        assert!(visible_rows(CategoryId::LiveTv, &none).is_empty());
-        assert!(!visible_categories(&none).contains(&CategoryId::LiveTv));
-        assert!(!visible_rows(CategoryId::Remote, &none).contains(&Pref::Remote));
-        let all = everything_on();
-        assert_eq!(visible_rows(CategoryId::LiveTv, &all).len(), 6);
-        assert_eq!(
-            visible_categories(&all).len(),
-            REGISTRY.len() - usize::from(cfg!(not(feature = "os")))
-        );
-    }
-
-    #[cfg(feature = "os")]
-    #[test]
-    fn os_rows_follow_the_update_state() {
-        let none = Context::default();
-        assert!(!visible_rows(CategoryId::Updates, &none).contains(&Pref::OsCheck));
-        assert!(!visible_rows(CategoryId::Video, &none).contains(&Pref::Display));
-        let all = everything_on();
-        assert!(visible_rows(CategoryId::Updates, &all).contains(&Pref::OsRestart));
-        let no_reboot = Context {
-            reboot_required: false,
-            ..all
-        };
-        assert!(!visible_rows(CategoryId::Updates, &no_reboot).contains(&Pref::OsRestart));
-    }
-
-    #[cfg(not(feature = "os"))]
-    #[test]
-    fn without_the_os_feature_no_os_row_or_empty_category_is_listed() {
-        let all = everything_on();
-        let cats = visible_categories(&all);
-        assert!(!cats.contains(&CategoryId::Network));
-        assert_eq!(visible_rows(CategoryId::Updates, &all), vec![Pref::Updates]);
-        assert_eq!(
-            visible_rows(CategoryId::Remote, &all),
-            vec![Pref::Remote, Pref::KeyHints]
-        );
-        for c in cats {
-            assert!(c == CategoryId::Sources || !visible_rows(c, &all).is_empty());
-        }
-    }
-
-    #[test]
-    fn every_category_has_a_title_icon_and_help() {
-        for c in &REGISTRY {
-            assert!(!c.title.is_empty() && !c.icon.is_empty() && !c.help.is_empty());
-        }
-    }
-}
+#[path = "settings_registry_tests.rs"]
+mod tests;

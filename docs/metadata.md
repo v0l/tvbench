@@ -59,9 +59,9 @@ Answers are stored in `library.db` with a time to live: searches 7 days, empty s
 
 Both services need your own key. The project has none, so a real call has not been made by anyone yet.
 
-TMDB: the free API is for non commercial use and needs the notice `This product uses the TMDB API but is not endorsed or certified by TMDB.` and the TMDB logo. The notice is in Settings, Metadata, beside the key row. The logo is not yet drawn on the screen, it is tracked in the issue tracker as "Show the approved TMDB logo in Settings, Metadata". The API FAQ says attribution belongs in an About or Credits type section, only an approved unmodified logo may be used, and it must be less prominent than the app's own mark. The logos page refused an automated read, so the artwork licence is not read yet and no artwork is in the repo. The terms page refused an automated read, so the terms above are from secondary summaries and must be re read at themoviedb.org/api-terms-of-use before a release. tvbench is free and open source with no income, which is the non commercial case.
+TMDB: the free API is for non commercial use and needs the notice `This product uses the TMDB API but is not endorsed or certified by TMDB.` and the TMDB logo. The notice is in Settings, Sources, Metadata services, beside the key row. The logo is not yet drawn on the screen, it is tracked in the issue tracker as "Show the approved TMDB logo in Settings, Sources, Metadata services". The API FAQ says attribution belongs in an About or Credits type section, only an approved unmodified logo may be used, and it must be less prominent than the app's own mark. The logos page refused an automated read, so the artwork licence is not read yet and no artwork is in the repo. The terms page refused an automated read, so the terms above are from secondary summaries and must be re read at themoviedb.org/api-terms-of-use before a release. tvbench is free and open source with no income, which is the non commercial case.
 
-TheTVDB: the API page says it is available to commercial projects and to individual developers and offers discounts to free and open source software. Attribution with a direct link to TheTVDB.com must be shown where its metadata is shown. The sample text is in Settings, Metadata. The key rules and any caching limits are not on that page and need reading from the agreement you accept when you create a project key.
+TheTVDB: the API page says it is available to commercial projects and to individual developers and offers discounts to free and open source software. Attribution with a direct link to TheTVDB.com must be shown where its metadata is shown. The sample text is in Settings, Sources, Metadata services. The key rules and any caching limits are not on that page and need reading from the agreement you accept when you create a project key.
 
 ## Channel logos
 
@@ -102,9 +102,9 @@ A stored choice (`config.db` overrides) wins and is never written by the worker.
 | 429 | wait `Retry-After` when sent, else the backoff below, and hold that service | HTTP semantics, RFC 9110 section 10.2.3 |
 | 5xx and 429 without a header | 30 s doubled each attempt, capped at 1 hour, spread 75 to 125 percent by a hash of the key, 6 attempts then failed | no service documents a base: 30 s is a guess, not a published figure |
 | Network down | rows are parked 30 s without counting an attempt, nothing is sent while the system says the network is down | |
-| Daily budget | TMDB 20000, TheTVDB 5000 requests a day, counted per day in `budget` and changed in Settings, Metadata | neither service publishes a daily cap. These are guesses to be tuned, and the Settings screen says so: they are never shown as the service's limit |
+| Daily budget | TMDB 20000, TheTVDB 5000 requests a day, counted per day in `budget` and changed in Settings, Sources, Metadata services | neither service publishes a daily cap. These are guesses to be tuned, and the Settings screen says so: they are never shown as the service's limit |
 | Playing video | the worker waits unless `Fetch while playing` is on | |
-| Pause | `Pause` and `Resume` in Settings, Metadata, stored in `metadata_paused` | |
+| Pause | `Pause` and `Resume` in Settings, Sources, Metadata services, stored in `metadata_paused` | |
 | Battery | the worker waits when a battery in `/sys/class/power_supply` reports Discharging and no mains supply is online | Linux only. Without a battery (a TV box) it never closes |
 | Metered | the worker waits when `nmcli device show` reports `GENERAL.METERED` as yes or guess yes | needs NetworkManager. Without `nmcli`, and on any other platform, the gate is a no-op. The answer is cached for 30 s |
 

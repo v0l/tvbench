@@ -17,6 +17,7 @@ pub fn icon_color(key: &str) -> Color {
         "remote" => Color::hex(0xc4603f),
         "updates" => Color::hex(0x4f9a4f),
         "system" => Color::hex(0x6f7a8a),
+        "accessibility" => Color::hex(0x3f7fb0),
         _ => Color::hex(0x4f6f8f),
     }
 }
@@ -227,6 +228,20 @@ pub fn draw_glyph(p: &mut Painter, rect: Rect, key: &str, color: Color) {
             );
         }
         "plugin" => bars(p, r, color, &[0.5, 1.0, 0.5]),
+        "accessibility" => {
+            let d = r.w * 0.26;
+            p.fill(Rect::new(r.x + (r.w - d) * 0.5, r.y, d, d), d * 0.5, color);
+            p.fill(
+                Rect::new(r.x + r.w * 0.1, r.y + r.h * 0.32, r.w * 0.8, r.h * 0.12),
+                r.h * 0.06,
+                color,
+            );
+            p.fill(
+                Rect::new(r.x + r.w * 0.42, r.y + r.h * 0.32, r.w * 0.16, r.h * 0.68),
+                r.w * 0.08,
+                color,
+            );
+        }
         _ => bars(p, r, color, &[1.0, 1.0, 0.6]),
     }
 }

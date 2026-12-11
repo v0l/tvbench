@@ -13,15 +13,7 @@ fn app() -> App {
 }
 
 fn focused_pref(a: &App) -> Option<Pref> {
-    let s = a.settings_view()?;
-    if s.level() != Level::Rows {
-        return None;
-    }
-    let row = a.focused()?.0;
-    s.visible_prefs()
-        .into_iter()
-        .filter(|p| tv_app::settings_registry::category_of(*p) == Some(s.category()))
-        .nth(row)
+    a.settings_view()?.focused_pref()
 }
 
 #[test]
@@ -30,10 +22,21 @@ fn a_deep_link_opens_the_row_from_any_screen() {
     a.wait_loaded();
     a.settle(0.4);
     assert_eq!(a.screen_name(), "home");
-    assert!(a.open_settings("video/hdr-output"));
+    assert!(a.open_settings("picture/hdr-output"));
     assert_eq!(a.screen_name(), "settings");
-    assert_eq!(a.settings_view().unwrap().category(), CategoryId::Video);
+    assert_eq!(a.settings_view().unwrap().category(), CategoryId::Picture);
     assert_eq!(focused_pref(&a), Some(Pref::HdrOutput));
+}
+
+#[test]
+fn a_deep_link_written_for_the_old_categories_still_opens_its_row() {
+    let mut a = app();
+    assert!(a.open_settings("video/hdr-output"));
+    assert_eq!(a.settings_view().unwrap().category(), CategoryId::Picture);
+    assert_eq!(focused_pref(&a), Some(Pref::HdrOutput));
+    assert!(a.open_settings("remote/key-hints"));
+    assert_eq!(a.settings_view().unwrap().category(), CategoryId::Accessibility);
+    assert_eq!(focused_pref(&a), Some(Pref::KeyHints));
 }
 
 #[test]
@@ -49,7 +52,7 @@ fn a_deep_link_to_a_category_selects_it_in_the_column() {
 fn an_unknown_deep_link_changes_nothing() {
     let mut a = app();
     let before = a.settings_view().unwrap().category();
-    assert!(!a.open_settings("video/warp-drive"));
+    assert!(!a.open_settings("picture/warp-drive"));
     assert!(!a.open_settings("nowhere"));
     assert_eq!(a.settings_view().unwrap().category(), before);
 }

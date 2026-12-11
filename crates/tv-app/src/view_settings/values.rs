@@ -11,58 +11,78 @@ impl SettingsView {
                 1 => "1 source".to_string(),
                 n => format!("{n} sources"),
             },
-            CategoryId::Video => format!(
+            CategoryId::Picture => format!(
                 "Quality {}, HDR {}",
                 quality_label(env.settings.quality).to_lowercase(),
                 if env.settings.hdr_output { "auto" } else { "off" }
             ),
-            CategoryId::Audio => env.audio.summary(),
+            CategoryId::Sound => env.audio.summary(),
             CategoryId::Subtitles => format!(
                 "{} px, plate {}",
                 env.settings.subtitles.size() as u32,
                 if env.settings.subtitles.plate { "on" } else { "off" }
             ),
-            CategoryId::Playback => format!(
-                "Deinterlacing {}",
-                env.settings.deinterlace.mode.label().to_lowercase()
+            CategoryId::Accessibility => {
+                let on: Vec<&str> = [
+                    (env.settings.reduced, "reduced motion"),
+                    (env.settings.high_contrast, "high contrast"),
+                    (env.settings.key_hints, "key hints"),
+                ]
+                .iter()
+                .filter(|(v, _)| *v)
+                .map(|(_, n)| *n)
+                .collect();
+                match on.as_slice() {
+                    [] => "All off".to_string(),
+                    [one] => format!("{}{} on", one[..1].to_uppercase(), &one[1..]),
+                    _ => format!("{} on", on.len()),
+                }
+            }
+            CategoryId::RemoteNetwork => {
+                let net = if env.network.is_up() { "Connected" } else { "No network" };
+                match &env.remote {
+                    Some(r) => format!("{net}, phone code {}", r.service.code()),
+                    None => net.to_string(),
+                }
+            }
+            CategoryId::SystemUpdates => format!(
+                "{}, up {}",
+                env.updates.value_label(),
+                self.system.uptime_label()
             ),
-            CategoryId::LiveTv => "Tuners and channels".to_string(),
-            CategoryId::Network => {
-                if env.network.is_up() {
-                    "Connected".to_string()
-                } else {
-                    "No network".to_string()
-                }
-            }
-            CategoryId::Metadata => {
-                match crate::data::metadata_enricher(&crate::config::config_dir()) {
-                    Some(m) => {
-                        let on = env
-                            .data
-                            .registry
-                            .entries()
-                            .iter()
-                            .filter(|e| m.mode(&e.id) != tv_core::metadata::Mode::Off)
-                            .count();
-                        if on == 0 {
-                            "Off".to_string()
-                        } else {
-                            format!("On for {on}")
-                        }
-                    }
-                    None => "Off".to_string(),
-                }
-            }
-            CategoryId::Remote => match &env.remote {
-                Some(r) => format!("Phone code {}", r.service.code()),
-                None => "TV remote and key hints".to_string(),
-            },
-            CategoryId::Updates => env.updates.value_label(),
-            CategoryId::System => format!("Up {}", self.system.uptime_label()),
         }
     }
 
+    pub(super) fn metadata_summary(env: &Env) -> String {
+        match crate::data::metadata_enricher(&crate::config::config_dir()) {
+            Some(m) => {
+                let on = env
+                    .data
+                    .registry
+                    .entries()
+                    .iter()
+                    .filter(|e| m.mode(&e.id) != tv_core::metadata::Mode::Off)
+                    .count();
+                if on == 0 {
+                    "Off".to_string()
+                } else {
+                    format!("On for {on}")
+                }
+            }
+            None => "Off".to_string(),
+        }
+    }
+
+    pub fn value_of(&self, pref: Pref, env: &Env) -> String {
+        self.data_of(pref, env).1
+    }
+
     pub(super) fn data(&self, pref: Pref, env: &Env) -> (String, String, String) {
+        let (_, value, hint) = self.data_of(pref, env);
+        (pref.label().to_string(), value, hint)
+    }
+
+    fn data_of(&self, pref: Pref, env: &Env) -> (String, String, String) {
         let s = String::from;
         match pref {
             Pref::Benchmark => {
@@ -134,7 +154,7 @@ impl SettingsView {
             ),
             Pref::Metadata => (
                 s("Metadata services"),
-                s("Open"),
+                Self::metadata_summary(env),
                 s("Posters, plots and cast for sources with none. Off until you add a key and switch a source on"),
             ),
             Pref::GuideBackground => (

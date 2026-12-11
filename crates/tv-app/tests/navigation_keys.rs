@@ -149,7 +149,9 @@ fn every_settings_row_reaches_the_menu_with_up_and_select_then_escape_keeps_it_r
         .settings_view()
         .map(|s| s.categories().len())
         .unwrap();
-    assert!(cats >= 8);
+    let shown = tv_app::settings_registry::visible_categories(&Default::default()).len();
+    assert_eq!(cats, shown);
+    assert!(cats >= 6);
     for cat in 0..cats {
         let rows = {
             let mut a = app_on(Destination::Settings);

@@ -370,7 +370,7 @@ fn settings_category(cat: tv_app::settings_registry::CategoryId, tuner: bool) ->
     let mut app = if tuner { with_tuner() } else { stress_app() };
     app.open_tab(Destination::Settings.index());
     app.settle(0.4);
-    if let Some(first) = reg::category(cat).rows.first() {
+    if let Some(first) = reg::category(cat).rows().next() {
         app.go_to_settings_row(first.id);
     }
     app
@@ -434,17 +434,13 @@ macro_rules! category_scene {
     };
 }
 
-category_scene!(settings_sources, Sources, false);
-category_scene!(settings_video, Video, false);
-category_scene!(settings_audio, Audio, false);
+category_scene!(settings_sources, Sources, true);
+category_scene!(settings_picture, Picture, false);
+category_scene!(settings_sound, Sound, false);
 category_scene!(settings_subs, Subtitles, false);
-category_scene!(settings_playback, Playback, false);
-category_scene!(settings_livetv, LiveTv, true);
-category_scene!(settings_network, Network, false);
-category_scene!(settings_metadata, Metadata, false);
-category_scene!(settings_remote, Remote, false);
-category_scene!(settings_updates_cat, Updates, false);
-category_scene!(settings_system, System, false);
+category_scene!(settings_access, Accessibility, false);
+category_scene!(settings_remote_net, RemoteNetwork, true);
+category_scene!(settings_system, SystemUpdates, false);
 
 fn settings_column() -> App {
     let mut app = stress_app();
@@ -834,15 +830,11 @@ fn entries() -> Vec<Entry> {
         e("settings", false, list, settings),
         e("settings_column", false, vertical_column, settings_column),
         e("settings_sources", false, category, settings_sources),
-        e("settings_video", false, category, settings_video),
-        e("settings_audio", false, category, settings_audio),
+        e("settings_picture", false, category, settings_picture),
+        e("settings_sound", false, category, settings_sound),
         e("settings_subtitles_cat", false, category, settings_subs),
-        e("settings_playback", false, category, settings_playback),
-        e("settings_livetv", false, category, settings_livetv),
-        e("settings_network", false, category, settings_network),
-        e("settings_metadata", false, category, settings_metadata),
-        e("settings_remote", false, category, settings_remote),
-        e("settings_updates_cat", false, category, settings_updates_cat),
+        e("settings_accessibility", false, category, settings_access),
+        e("settings_remote_network", false, category, settings_remote_net),
         e("settings_system", false, category, settings_system),
         e("details", true, rows, details),
         e("sources", false, Scroll::Never, sources),
@@ -868,7 +860,7 @@ fn network() -> App {
 }
 
 fn os_only(name: &str) -> bool {
-    matches!(name, "network" | "settings_network")
+    matches!(name, "network")
 }
 
 fn run(names: &[&str]) {
@@ -960,7 +952,7 @@ fn settings_screens_keep_text_apart_in_every_state() {
 #[test]
 fn settings_column_and_first_categories_keep_text_apart_in_every_state() {
     run_on(
-        &["settings_column", "settings_sources", "settings_video", "settings_audio"],
+        &["settings_column", "settings_sources", "settings_picture"],
         &layout_shapes(),
     );
 }
@@ -968,12 +960,7 @@ fn settings_column_and_first_categories_keep_text_apart_in_every_state() {
 #[test]
 fn settings_middle_categories_keep_text_apart_in_every_state() {
     run_on(
-        &[
-            "settings_subtitles_cat",
-            "settings_playback",
-            "settings_livetv",
-            "settings_network",
-        ],
+        &["settings_sound", "settings_subtitles_cat"],
         &layout_shapes(),
     );
 }
@@ -982,9 +969,8 @@ fn settings_middle_categories_keep_text_apart_in_every_state() {
 fn settings_last_categories_keep_text_apart_in_every_state() {
     run_on(
         &[
-            "settings_metadata",
-            "settings_remote",
-            "settings_updates_cat",
+            "settings_accessibility",
+            "settings_remote_network",
             "settings_system",
         ],
         &layout_shapes(),
@@ -1013,21 +999,14 @@ fn every_settings_category_has_a_state_check() {
     let all = entries();
     let names = [
         (CategoryId::Sources, "settings_sources"),
-        (CategoryId::Video, "settings_video"),
-        (CategoryId::Audio, "settings_audio"),
+        (CategoryId::Picture, "settings_picture"),
+        (CategoryId::Sound, "settings_sound"),
         (CategoryId::Subtitles, "settings_subtitles_cat"),
-        (CategoryId::Playback, "settings_playback"),
-        (CategoryId::LiveTv, "settings_livetv"),
-        (CategoryId::Network, "settings_network"),
-        (CategoryId::Metadata, "settings_metadata"),
-        (CategoryId::Remote, "settings_remote"),
-        (CategoryId::Updates, "settings_updates_cat"),
-        (CategoryId::System, "settings_system"),
+        (CategoryId::Accessibility, "settings_accessibility"),
+        (CategoryId::RemoteNetwork, "settings_remote_network"),
+        (CategoryId::SystemUpdates, "settings_system"),
     ];
     for c in &REGISTRY {
-        if c.id == CategoryId::Network && cfg!(not(feature = "os")) {
-            continue;
-        }
         let (_, name) = names
             .iter()
             .find(|(id, _)| *id == c.id)

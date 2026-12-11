@@ -24,7 +24,7 @@ pub fn paint_row(st: &mut Stage, p: &mut Painter, panel: Rect, visible: Rect, lo
     let label_style = TextStyle::new(28.0, 700, ui::txt(1.0)).width(label_w).lines(2);
     let lines = st.r.measure_text(look.label, &label_style).height;
     let text_top = panel.y + (ROW_H - lines) * 0.5;
-    if text_top + lines > visible.y {
+    if text_top + lines > visible.y && text_top + lines <= visible.bottom() {
         p.text(panel.x + 36.0, text_top, look.label, label_style);
     }
     let (f, ring) = ui::hover_split(look.focus);
@@ -39,7 +39,7 @@ pub fn paint_row(st: &mut Stage, p: &mut Painter, panel: Rect, visible: Rect, lo
         .align(TextAlign::Center)
         .lines(2);
     let vh = st.r.measure_text(look.value, &value_style).height;
-    if rect.y + (rect.h + vh) * 0.5 > visible.y {
+    if rect.y + (rect.h + vh) * 0.5 > visible.y && rect.y + (rect.h + vh) * 0.5 <= visible.bottom() {
         p.text(rect.x + 12.0, rect.y + (rect.h - vh) * 0.5, look.value, value_style);
     }
     p.pop_transform();
@@ -51,7 +51,7 @@ pub fn row_top(row: usize) -> f32 {
 }
 
 pub fn category_slug(id: CategoryId) -> String {
-    slug(&format!("{id:?}"))
+    registry::category(id).slug.to_string()
 }
 
 pub fn pref_slug(pref: Pref) -> String {
@@ -80,9 +80,9 @@ pub fn path_of(pref: Pref) -> Option<String> {
 
 pub fn pref_at(path: &str, ctx: &Context) -> Option<Pref> {
     let (cat, row) = path.split_once('/')?;
+    registry::by_slug(cat)?;
     registry::visible_categories(ctx)
         .into_iter()
-        .filter(|c| category_slug(*c) == cat)
         .flat_map(|c| registry::visible_rows(c, ctx))
         .find(|p| pref_slug(*p) == row)
 }
@@ -91,9 +91,7 @@ pub fn category_at(path: &str, ctx: &Context) -> Option<CategoryId> {
     if path.contains('/') {
         return None;
     }
-    registry::visible_categories(ctx)
-        .into_iter()
-        .find(|c| category_slug(*c) == path)
+    registry::by_slug(path).filter(|c| registry::visible_categories(ctx).contains(c))
 }
 
 pub fn model(ctx: &Context, label: &dyn Fn(Pref) -> (String, String)) -> SettingsModel {
@@ -105,11 +103,7 @@ pub fn model(ctx: &Context, label: &dyn Fn(Pref) -> (String, String)) -> Setting
                 .into_iter()
                 .map(|pref| {
                     let (text, hint) = label(pref);
-                    let kind = registry::category(id)
-                        .rows
-                        .iter()
-                        .find(|r| r.id == pref)
-                        .map(|r| r.kind);
+                    let kind = registry::kind_of(pref);
                     let slug = pref_slug(pref);
                     let row = match kind {
                         Some(Kind::Toggle) => Row::toggle(&slug, &text, false),
@@ -163,8 +157,30 @@ mod tests {
     #[test]
     fn a_hidden_row_has_no_target() {
         let ctx = Context::default();
-        assert_eq!(pref_at("live-tv/tuner-scan", &ctx), None);
-        assert_eq!(pref_at("video/quality", &ctx), Some(Pref::Quality));
+        assert_eq!(pref_at("sources/tuner-scan", &ctx), None);
+        assert_eq!(pref_at("picture/quality", &ctx), Some(Pref::Quality));
+    }
+
+    #[test]
+    fn a_path_written_for_the_old_categories_still_lands_on_its_row() {
+        let ctx = registry::everything_on();
+        for (old, pref) in [
+            ("video/hdr-output", Pref::HdrOutput),
+            ("video/reduced-motion", Pref::ReducedMotion),
+            ("playback/deinterlace", Pref::Deinterlace),
+            ("audio/audio-output", Pref::Audio(crate::audio_control::Row::Output)),
+            ("live-tv/tuner-scan", Pref::TunerScan),
+            ("metadata/metadata", Pref::Metadata),
+            ("remote/key-hints", Pref::KeyHints),
+            ("remote/remote", Pref::Remote),
+            ("updates/updates", Pref::Updates),
+            ("system/logs", Pref::Logs),
+        ] {
+            assert_eq!(pref_at(old, &ctx), Some(pref), "{old}");
+        }
+        assert_eq!(category_at("video", &ctx), Some(CategoryId::Picture));
+        assert_eq!(category_at("system", &ctx), Some(CategoryId::SystemUpdates));
+        assert_eq!(pref_at("nowhere/quality", &ctx), None);
     }
 
     #[test]
@@ -176,8 +192,8 @@ mod tests {
         };
         let hits = search(&ctx, &label, "hdr");
         assert!(hits.iter().any(|(p, _)| *p == Pref::HdrOutput));
-        let video = search(&ctx, &label, "video and display hdr");
-        assert_eq!(video.len(), 1);
+        let picture = search(&ctx, &label, "picture hdr");
+        assert_eq!(picture.len(), 1);
         assert!(search(&ctx, &label, "zzzz").is_empty());
     }
 }
