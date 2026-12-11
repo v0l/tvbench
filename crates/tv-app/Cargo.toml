@@ -138,7 +138,7 @@ glass_bench_render = { workspace = true, features = ["bundled-fonts", "dolby_vis
 lumina-video-core = { optional = true, git = "https://github.com/lumina-video/lumina-video.git", rev = "45ca5fb228ee6512f2f889b0eb08aea6e75c65c6" }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "metal", "dx12"] }
 winit = { version = "0.30", optional = true }
-hwmedia = { git = "https://github.com/v0l/hwmedia", rev = "5e041025359fb5887d9e631486e33d118bbc378d", default-features = false, features = ["webos"] }
+hwmedia = { git = "https://github.com/v0l/hwmedia", rev = "2c832828e10b9157d9d2082d34dd8cfab6e42414", default-features = false, features = ["webos"] }
 rusty_aac = { version = "2.3.0", default-features = false }
 filmcraft-ac3 = "0.9.0"
 symphonia-core = "0.5.5"
