@@ -38,7 +38,7 @@ Providers, library, metadata, playback, Live TV, logging, the app preference scr
 | desktop, webOS, iOS | default, `--no-default-features --features webos`, `--features ios` | no OS code |
 | tvbench OS | `cargo build -p tv-app --features direct-drm` or `--features os` | OS code present |
 
-`scripts/build-deb.sh` builds two packages. `tvbench` is built without `os` and holds the window binaries only. `tvbench-os` is built with `direct-drm`, holds the launcher, the helpers, the units and the apt helper, and conflicts with and replaces `tvbench`. The image installs only `tvbench-os`. `scripts/check-deb.sh` fails if the plain package holds any OS file or any of the strings `nmcli`, `cec-ctl` or `tvbench-apt-helper` in its binary, or if the OS package lacks them. `scripts/check-os-binary.sh` prints the same string check for any single binary.
+`scripts/build-deb.sh` builds two packages. `tvbench` is built without `os` and holds the window binaries only. `tvbench-os` is built with `direct-drm`, holds the launcher, the helpers, the units and the apt helper, and conflicts with and replaces `tvbench`. The image installs only `tvbench-os`. `scripts/check-deb.sh` fails if the plain package holds any OS file or any of the strings `nmcli`, `tvbench-cec` or `tvbench-apt-helper` in its binary (`cec-ctl` lives only in the `tvbench-cec` binary, which the plain package does not ship), or if the OS package lacks them. `scripts/check-os-binary.sh` prints the same string check for any single binary.
 
 ## Tests
 

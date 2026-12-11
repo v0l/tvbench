@@ -110,6 +110,7 @@ fn one(fx: Vec<Effect>) -> Effect {
     fx.into_iter().next().unwrap()
 }
 
+#[cfg(feature = "os")]
 fn reply(s: &mut Setup, fx: &Effect, r: Reply) -> Vec<Effect> {
     s.handle(Event::Reply {
         id: fx.id,
@@ -151,6 +152,7 @@ fn link(s: &mut Setup, has_ethernet: bool) -> Vec<Effect> {
     s.handle(Event::LinkChanged { has_ethernet })
 }
 
+#[cfg(feature = "os")]
 fn wifi_rig() -> Rig {
     Rig::new(found())
 }
@@ -163,12 +165,14 @@ fn press(s: &mut Setup, keys: &[Key]) -> Vec<Effect> {
     out
 }
 
+#[cfg(feature = "os")]
 fn type_text(s: &mut Setup, text: &str) {
     for c in text.chars() {
         s.handle(Event::Text(c));
     }
 }
 
+#[cfg(feature = "os")]
 fn done_key(s: &mut Setup) -> Vec<Effect> {
     let mut out = Vec::new();
     out.extend(press(

@@ -25,14 +25,14 @@ trap 'rm -rf "$work"' EXIT
 dpkg-deb --extract "$plain" "$work/plain"
 dpkg-deb --extract "$os" "$work/os"
 
-markers="nmcli cec-ctl tvbench-apt-helper"
+markers="nmcli tvbench-cec tvbench-apt-helper"
 for m in $markers; do
-    if strings -a "$work/plain/usr/bin/tvbench" | grep -q -- "$m"; then
+    if [ "$(strings -a "$work/plain/usr/bin/tvbench" | grep -c -- "$m")" -gt 0 ]; then
         bad "the plain tvbench binary contains the string $m"
     else
         echo "plain tvbench binary: no $m"
     fi
-    if strings -a "$work/os/usr/bin/tvbench" | grep -q -- "$m"; then
+    if [ "$(strings -a "$work/os/usr/bin/tvbench" | grep -c -- "$m")" -gt 0 ]; then
         echo "os tvbench binary: has $m"
     else
         bad "the OS tvbench binary lacks the string $m"

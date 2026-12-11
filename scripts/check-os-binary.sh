@@ -5,8 +5,8 @@ bin=${1:?usage: check-os-binary.sh BINARY os|plain}
 want=${2:?usage: check-os-binary.sh BINARY os|plain}
 
 fail=0
-for m in nmcli cec-ctl tvbench-apt-helper; do
-    if strings -a "$bin" | grep -q -- "$m"; then
+for m in nmcli tvbench-cec tvbench-apt-helper; do
+    if [ "$(strings -a "$bin" | grep -c -- "$m")" -gt 0 ]; then
         found=yes
     else
         found=no
