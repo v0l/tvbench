@@ -250,6 +250,8 @@ pub struct LuminaPlayer {
     attempts: Option<Arc<crate::decoder_probe::Attempts>>,
     pin: crate::decoder_probe::Pin,
     url: Option<String>,
+    clock: Option<lumina_video_core::audio::AudioHandle>,
+    offset_trace: Option<crate::av_offset::AvOffsetTrace>,
 }
 
 type Opening = Result<crate::decoder_probe::Opened, String>;
@@ -372,6 +374,8 @@ impl LuminaPlayer {
             attempts: None,
             pin: crate::decoder_probe::Pin::Any,
             url: None,
+            clock: None,
+            offset_trace: None,
         }
     }
 
@@ -399,6 +403,10 @@ impl LuminaPlayer {
             .ok();
         self.pending = Some(Pending { cancel, rx });
         self.url = Some(url.clone());
+        self.clock = None;
+        self.offset_trace = std::env::var_os("TVBENCH_TRACE_LOOP")
+            .is_some()
+            .then(crate::av_offset::AvOffsetTrace::default);
         self.attempts = None;
         #[cfg(target_os = "linux")]
         {
@@ -458,6 +466,7 @@ impl LuminaPlayer {
         handle.set_volume(self.volume);
         handle.set_muted(self.muted);
         core.set_audio_handle(handle.clone());
+        self.clock = Some(handle.clone());
         core.scheduler_mut().set_audio_handle(handle.clone());
         #[cfg(target_os = "linux")]
         {
@@ -540,6 +549,15 @@ impl LuminaPlayer {
             }
             self.count_dropped(pts);
             self.last_frame_pts = Some(pts);
+            if let (Some(trace), Some(clock)) = (self.offset_trace.as_mut(), self.clock.as_ref()) {
+                let audio = clock.position_for_sync();
+                if !audio.is_zero()
+                    && let Some(line) =
+                        trace.note(crate::av_offset::offset_ms(frame.pts, audio), Instant::now())
+                {
+                    log::info!("{line}");
+                }
+            }
             let imported = std::time::Instant::now();
             let mut s = self.shared.lock().unwrap();
             let wants_deint = s.tone.is_none() && s.deint.candidate();
