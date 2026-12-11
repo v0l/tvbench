@@ -15,12 +15,12 @@ Do not run `cargo test -- --test-threads=1`. Plain `cargo test` still works afte
 
 `.config/nextest.toml` holds the setup:
 
-- A setup script, `scripts/test-env.sh`, scans the GStreamer plugins once per run into `gst-registry-<arch>.bin` in the target directory and gives every test `GST_REGISTRY` with updates off. Without it every test process (each has its own temporary HOME) scanned the plugins again, which cost 6 s alone and over a minute per test when many started together. The same script sets the lavapipe variables below when they are unset.
+- A setup script, `scripts/test-env.sh`, gives every test `TVBENCH_DECODE=software`, so no test decodes on a desktop GPU (which may be the display GPU or busy with other work, and whose decoder can crash at process exit), and sets the lavapipe variables below when they are unset.
 - `slow-timeout` marks a test slow after 30 s and kills it after 60 s, so the one minute rule fails the run instead of being a guideline.
-- The `media` test group holds the GStreamer and player tests (the `desktop` and `radio_live` binaries and the probe modules of the tv-app lib). It runs at most 5 at once: the heaviest of them (a 4K HEVC cut) peaks at 2.3 GB, so 5 fit a 12 GB cap. The median test process peaks at 4 MB and the 90th percentile at 130 MB, so the light tests use every core.
+- The `media` test group holds the decoder and player tests (the `desktop` and `radio_live` binaries and the probe modules of the tv-app lib). It runs at most 20 at once: the heaviest of them (a 4K HEVC cut) peaks at 0.6 GB, so 20 fit a 12 GB cap. The median test process peaks at 5 MB and the 90th percentile at 130 MB, so the light tests use every core.
 - Retries are off in every profile. A test that fails sometimes is fixed, not retried.
 - The `ci` profile is what CI and `scripts/ci-local` run.
-- The `slow` profile runs the ignored tests that need real hardware or an idle machine: `cargo nextest run -P slow --run-ignored only`. The real GPU decoder test runs through `scripts/test-gpu1.sh`, which takes GPU 1 through `gpu-run` when it exists, so a test never decodes on the display GPU.
+- The `slow` profile runs the ignored tests that need real hardware or an idle machine: `cargo nextest run -P slow --run-ignored only`. The real GPU decoder tests run through `scripts/test-gpu1.sh`, which takes GPU 1 through `gpu-run` when it exists, clears `TVBENCH_DECODE` and sets `TVBENCH_REAL_DECODE=1`, so a test never decodes on the display GPU. `real_decode_attempts` skips unless `TVBENCH_REAL_DECODE` is set: run it with `cargo nextest run -P slow -p tv-app --test desktop real_decode_attempts::`.
 
 A new test file needs one `#[path = "../name.rs"] mod name;` line in a group file under `crates/<crate>/tests/groups/`. The guard test `files::every_test_file_is_in_one_group_or_its_own_target` names a file that is in no group.
 
@@ -30,7 +30,7 @@ The whole workspace run must stay under 10 minutes and every single test under 1
 
 | Area | Filter | Budget |
 |---|---|---|
-| GStreamer and players | `^tv-app(::desktop \|::radio_live \| (audio_sink\|audio_probe\|decoder_probe\|platform\|colour_probe\|scan_probe\|radio_player)::)` | 230s |
+| Decoders and players | `^tv-app(::desktop \|::radio_live \| (audio_sink\|audio_probe\|decoder_probe\|platform\|colour_probe\|scan_probe\|radio_player)::)` | 230s |
 | Layout | `tv-app::layout ` | 400s |
 | Navigation | `tv-app::navigation ` | 390s |
 | Player UI | `tv-app::player ` | 210s |

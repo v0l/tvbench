@@ -7,7 +7,7 @@ command = { command-line = "scripts/test-env.sh", relative-to = "workspace-root"
 command = { command-line = "scripts/test-gpu1.sh", relative-to = "workspace-root" }
 
 [test-groups]
-media = { max-threads = 5 }
+media = { max-threads = 20 }
 
 [profile.default]
 fail-fast = false
@@ -32,6 +32,6 @@ path = "junit.xml"
 slow-timeout = { period = "60s", terminate-after = 5 }
 
 [[profile.slow.scripts]]
-filter = "test(/hardware_decoder/)"
+filter = "test(/hardware_decoder|real_decode|falls_through_to_the_visible_gpu/)"
 platform = "cfg(target_os = \"linux\")"
 run-wrapper = "gpu1"
