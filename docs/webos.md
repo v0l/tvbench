@@ -52,7 +52,7 @@ The ipk has `appinfo.json` (`id`, `version`, `vendor`, `type`, `main`, `title`, 
 2. Window and input: a `webos` backend of `tv-app` that does not use winit. It loads the TV's `libSDL2-2.0.so.0` with `dlopen` (as hwmedia does), creates one fullscreen window, and turns SDL events into the events the app already takes (`tv-core` input). Reasons: no `xdg_shell` on the TV, the webOS shell calls are in the TV's SDL, and the opcode of `wl_webos_shell` requests changes between releases ([Wayland notes](https://www.webosbrew.org/develop/guides/wayland)), which SDL-webOS handles.
 3. Rendering: `wgpu` with only the `gles` feature on this target (no `vulkan`), a surface from the SDL window's `wl_display` and `wl_surface`, the GLES 3.2 context from the Mali EGL.
 4. Video: first the hwmedia NDL backend with `PresentTarget::Layer` on the exported window of the SDL window (the TV scales and shows the picture under the UI, and the UI keeps a transparent hole). Fallback, needing no app id: the V4L2 stateful decoder into NV12 frames uploaded as textures.
-5. Audio: PCM to PulseAudio or ALSA first. Passthrough comes from the NDL audio path (hwmedia D21, audio presented), not from PCM.
+5. Audio: the app decodes AAC, AC3, EAC3, MP2 and MP3 and writes 48 kHz stereo PCM to PulseAudio (`libpulse-simple` loaded at run time), with ALSA as the fallback, see [webos-play.md](webos-play.md). Not yet confirmed audible on the C4. Passthrough comes from the NDL audio path (hwmedia D21, audio presented), not from PCM.
 6. Data: state in `/media/developer/tvbench` (dev apps) or the jail's own data directory, config in a writable folder chosen at start, never a system partition.
 
 ## Hard questions
