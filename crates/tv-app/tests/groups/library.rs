@@ -31,5 +31,7 @@ mod setup;
 mod source_journeys;
 #[path = "../source_pointer.rs"]
 mod source_pointer;
+#[path = "../source_scan.rs"]
+mod source_scan;
 #[path = "../sources.rs"]
 mod sources;

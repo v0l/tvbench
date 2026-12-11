@@ -96,6 +96,14 @@ impl SimpleSettings {
 }
 const TOAST_SECS: f32 = 1.8;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScanOpened {
+    pub id: String,
+    pub plan: String,
+    pub backend: &'static str,
+    pub transponders: usize,
+}
+
 pub fn scan_job_for(
     entry: &tv_core::registry::ProviderEntry,
 ) -> Result<crate::view_scan::ScanJob, String> {
@@ -139,6 +147,7 @@ pub struct App {
     shell: shell::Shell,
     setup: Option<Box<SetupView>>,
     sources: Option<Box<SourceFlow>>,
+    scan_opened: Option<ScanOpened>,
     network_view: Option<Box<crate::view_network::NetworkView>>,
     pub book: tv_core::sources::Book,
     home_load: Option<HomeLoader>,
@@ -428,6 +437,7 @@ impl App {
             shell: shell::Shell::new(),
             setup: None,
             sources: None,
+            scan_opened: None,
             network_view: None,
             book,
             home_load: Some(loader),
@@ -654,7 +664,17 @@ impl App {
     }
 
     pub fn open_scan_with(&mut self, job: crate::view_scan::ScanJob) {
+        self.scan_opened = Some(ScanOpened {
+            id: job.id.clone(),
+            plan: job.plan.clone(),
+            backend: job.backend.kind(),
+            transponders: job.table.len(),
+        });
         self.panel = Some(Box::new(crate::view_scan::ScanScreen::new(job)));
+    }
+
+    pub fn scan_opened(&self) -> Option<&ScanOpened> {
+        self.scan_opened.as_ref()
     }
 
     pub fn open_scan_for_entry(&mut self, id: Option<&str>) {
