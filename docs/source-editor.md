@@ -58,4 +58,4 @@ Two layouts were drawn with `layoutshots` at 1280x720 and 390x844:
 - A: the Pick screen keeps the card grid, found devices first, and Add by address is the first card of the kinds. The form is one list with the actions after the fields.
 - B: Add by address is a wide bar across the top of the Pick screen above the found devices, and the form keeps Test connection and Add source in a footer that does not scroll.
 
-A is built. Add by address is a way to add one source, so it sits with the other ways and is reached with the same moves; a bar above the search pushes the found devices, the cards most people want, down and off a phone screen. B's fixed footer took a third of the height at 390x844 and left two rows of fields visible.
+A is built. Add by address is a way to add one source, so it sits with the other ways and is reached with the same moves. B's bar pushed the kinds a full row down at 1280x720 and the layout check found text crossing the bar there; B's fixed footer took 190 px at 1280x720 and left four of fifteen form rows visible, where A shows six.
