@@ -192,6 +192,54 @@ fn the_file_level_follows_the_saved_setting() {
 }
 
 #[test]
+fn a_message_repeated_with_new_numbers_is_held_to_the_rate_and_counted() {
+    let n = app_log::REPEATS_PER_SECOND;
+    let mut limit = app_log::RepeatLimiter::default();
+    let t0 = Instant::now();
+    let mut passed = 0;
+    for i in 0..1000u32 {
+        let at = t0 + Duration::from_micros(i as u64 * 900);
+        let msg = format!("Buffer underrun #{i} at t={}ms", 1_797_024_628_055u64 + i as u64);
+        if let app_log::Admit::Pass(None) = limit.admit("lumina_video_core::sync_metrics", &msg, at) {
+            passed += 1;
+        }
+    }
+    assert_eq!(passed, n);
+    assert!(matches!(limit.admit("tv_app::playback", "first frame after 5394 ms", t0), app_log::Admit::Pass(None)));
+    let next = t0 + Duration::from_millis(1000);
+    match limit.admit("lumina_video_core::sync_metrics", "Buffer underrun #1000 at t=1ms", next) {
+        app_log::Admit::Pass(Some(note)) => {
+            assert!(note.contains(&format!("{} more", 1000 - n)), "{note}");
+            assert!(note.contains("Buffer underrun"), "{note}");
+        }
+        _ => panic!("the first line of the next second passes with the count"),
+    }
+}
+
+#[test]
+fn the_repeat_rate_keeps_thirty_minutes_in_the_file_budget() {
+    let budget = app_log::ROTATE_BYTES * (app_log::KEEP_FILES as u64 - 1);
+    let flood = app_log::REPEATS_PER_SECOND as u64
+        * app_log::FLOOD_KEYS as u64
+        * app_log::LINE_BYTES as u64
+        * app_log::COVER_SECS;
+    assert!(flood <= budget, "{flood} > {budget}");
+    assert!(app_log::REPEATS_PER_SECOND >= 1);
+}
+
+#[test]
+fn the_logger_writes_a_flood_as_a_few_lines_and_a_count() {
+    let rec = Recorder::default();
+    let logger = TeeLogger::file_only(&app_log::saved_spec("info"), FileSink::spawn(Box::new(rec.clone()), 4096));
+    for i in 0..2000 {
+        logger.log(&record(Level::Warn, "lumina_video_core::sync_metrics", format_args!("Decode stall #{i} (total stalls: {i})")));
+    }
+    assert!(logger.flush_wait(Duration::from_secs(2)));
+    let lines = rec.lines.lock().unwrap().len();
+    assert!(lines <= app_log::REPEATS_PER_SECOND * 2 + 2, "{lines} lines");
+}
+
+#[test]
 fn rust_log_wins_then_tvbench_trace_then_the_setting() {
     assert_eq!(app_log::filter_spec(Some("tv_app=debug"), Some("trace"), Some("info")), "tv_app=debug");
     assert_eq!(app_log::filter_spec(None, Some("trace"), Some("info")), "trace");
