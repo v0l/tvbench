@@ -1,0 +1,49 @@
+#!/bin/sh
+set -eu
+PATH=$PATH:/sbin:/usr/sbin
+
+log() { echo "tvbench-grow-root: $*"; }
+
+if [ "$#" -eq 2 ]; then
+    disk=$1
+    num=$2
+else
+    source=$(findmnt -n -o SOURCE /)
+    name=${source#/dev/}
+    num=$(cat "/sys/class/block/$name/partition")
+    disk=/dev/$(lsblk -no pkname "$source")
+fi
+
+if [ -f "$disk" ]; then
+    sectors=$(($(stat -c %s "$disk") / 512))
+    line=$(sfdisk -d "$disk" | grep -E "^[^ ]*$num : " | head -1)
+    part_start=$(echo "$line" | sed -n 's/.*start= *\([0-9]*\),.*/\1/p')
+    part_size=$(echo "$line" | sed -n 's/.*size= *\([0-9]*\),.*/\1/p')
+else
+    sectors=$(cat "/sys/class/block/${disk#/dev/}/size")
+    part=${disk#/dev/}
+    case $part in *[0-9]) part=${part}p$num ;; *) part=$part$num ;; esac
+    part_start=$(cat "/sys/class/block/$part/start")
+    part_size=$(cat "/sys/class/block/$part/size")
+fi
+
+free=$((sectors - part_start - part_size))
+if [ "$free" -lt 4096 ]; then
+    log "partition $num of $disk already fills the disk"
+    exit 0
+fi
+
+before=$(dd if="$disk" bs=1 skip=440 count=4 status=none | od -An -tx1 | tr -d ' \n')
+log "growing partition $num of $disk by $free sectors"
+echo ", +" | sfdisk --no-reread --no-tell-kernel -q -N "$num" "$disk"
+after=$(dd if="$disk" bs=1 skip=440 count=4 status=none | od -An -tx1 | tr -d ' \n')
+[ "$before" = "$after" ] || { log "disk id changed from $before to $after"; exit 1; }
+
+if [ -f "$disk" ]; then
+    log "partition table grown on a file, filesystem left alone"
+    exit 0
+fi
+
+partx --update --nr "$num" "$disk"
+resize2fs "/dev/$part"
+log "partition $num and its filesystem now fill $disk, disk id $after unchanged"

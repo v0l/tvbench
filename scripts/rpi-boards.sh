@@ -21,6 +21,10 @@ board_boot_kernel() {
     case "$1" in rpi4) echo kernel8.img ;; rpi5) echo kernel_2712.img ;; esac
 }
 
+board_initramfs() {
+    case "$1" in rpi4) echo initramfs8 ;; rpi5) echo initramfs_2712 ;; esac
+}
+
 board_boot_other_files() {
     case "$1" in
         rpi4) echo "kernel_2712.img initramfs_2712 bcm2712-d-rpi-5-b.dtb bcm2712-rpi-5-b.dtb bcm2712-rpi-500.dtb bcm2712-rpi-cm5-cm4io.dtb bcm2712-rpi-cm5-cm5io.dtb bcm2712-rpi-cm5l-cm4io.dtb bcm2712-rpi-cm5l-cm5io.dtb bcm2712d0-rpi-5-b.dtb" ;;
@@ -45,5 +49,5 @@ board_apply() {
         board_config_lines "$board"
     } > "$boot/config.new"
     mv "$boot/config.new" "$boot/config.txt"
-    sed -i "s#root=PARTUUID=[^ ]*#root=PARTUUID=$TVBENCH_LABEL_ID-02#" "$boot/cmdline.txt"
+    sed -i "s#root=PARTUUID=[^ ]*#root=PARTUUID=$TVBENCH_LABEL_ID-02#; s# resize\(\$\| \)#\1#g" "$boot/cmdline.txt"
 }

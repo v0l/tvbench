@@ -1,5 +1,6 @@
 #!/bin/bash
 set -uo pipefail
+PATH=$PATH:/sbin:/usr/sbin
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
 fail=0
@@ -134,7 +135,39 @@ if [ -n "${TVBENCH_BIN_DIR:-}" ]; then
 fi
 check "repository builder refuses a key inside the repo" repo_refuses_key_inside_repo
 
-for s in build-debian-image.sh build-deb.sh check-deb.sh build-repo.sh check-debian-image.sh check-debian-boot.sh qemu-boot-debian.sh test-debian-scripts.sh; do
+grow_root_keeps_disk_id() {
+    local d before after
+    d=$(mktemp -d)
+    truncate -s 64M "$d/disk.img"
+    printf 'label: dos\nlabel-id: 0xb14ff1ba\nunit: sectors\n\nstart=2048, size=8192, type=c\nstart=10240, size=20000, type=83\n' | sfdisk -q "$d/disk.img" || return 1
+    before=$(od -An -tx1 -j440 -N4 "$d/disk.img")
+    "$repo/scripts/units/tvbench-grow-root" "$d/disk.img" 2 || return 1
+    after=$(od -An -tx1 -j440 -N4 "$d/disk.img")
+    [ "$before" = "$after" ] || return 1
+    sfdisk -d "$d/disk.img" | grep -q 'size= *120832,' || return 1
+    "$repo/scripts/units/tvbench-grow-root" "$d/disk.img" 2 | grep -q 'already fills' || return 1
+    rm -rf "$d"
+}
+check "grow helper fills the disk and keeps the disk id" grow_root_keeps_disk_id
+
+board_apply_drops_resize() {
+    local d
+    d=$(mktemp -d)
+    mkdir -p "$d/boot"
+    printf 'console=serial0,115200 root=PARTUUID=aaaaaaaa-02 rootwait resize\n' > "$d/boot/cmdline.txt"
+    printf '[all]\n' > "$d/boot/config.txt"
+    (
+        . "$repo/scripts/rpi-boards.sh"
+        export board=rpi5
+        export TVBENCH_LABEL_ID=b14ff1ba
+        board_apply "$d/root" "$d/boot"
+    ) || return 1
+    grep -q 'root=PARTUUID=b14ff1ba-02 rootwait$' "$d/boot/cmdline.txt" || return 1
+    rm -rf "$d"
+}
+check "board setup sets the PARTUUID and drops the resize word" board_apply_drops_resize
+
+for s in build-debian-image.sh build-deb.sh check-deb.sh build-repo.sh check-debian-image.sh check-debian-boot.sh qemu-boot-debian.sh test-debian-scripts.sh verify-card.sh check-rpi-image.sh build-rpi-image.sh units/tvbench-grow-root; do
     check "bash -n $s" bash -n "$repo/scripts/$s"
     check "shellcheck $s" shellcheck -S warning "$repo/scripts/$s"
 done

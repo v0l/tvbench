@@ -23,7 +23,7 @@ helpers="tvbench-start tvbench-core tvbench-display-check tvbench-hdmi-link tvbe
 
 depends_plain="libc6, libgcc-s1, libglib2.0-0t64, libavformat61, libavcodec61, libswresample5, libswscale8, libavutil59, libasound2t64, libvulkan1, mesa-vulkan-drivers, libudev1, xkb-data"
 depends_app="libc6, libgcc-s1, libglib2.0-0t64, libavformat61, libavcodec61, libswresample5, libswscale8, libavutil59, libasound2t64, seatd, libseat1, libvulkan1, mesa-vulkan-drivers, v4l-utils, network-manager, libdrm2, libudev1, xkb-data, adduser"
-depends_os="$depends_app, openssh-server, unattended-upgrades, fonts-dejavu-core, htop, nano"
+depends_os="$depends_app, openssh-server, unattended-upgrades, fdisk, e2fsprogs, util-linux, fonts-dejavu-core, htop, nano"
 die() { echo "build-deb: $*" >&2; exit 1; }
 
 map_paths() {
@@ -129,6 +129,8 @@ tvbench ($version) stable; urgency=low
 EOF
     install -m 0644 "$repo/LICENSE" "$root/usr/share/doc/tvbench-os/copyright"
     install -m 0644 "$repo/scripts/units/tvbench-first-boot.service" "$root/usr/lib/systemd/system/tvbench-first-boot.service"
+    install -m 0644 "$repo/scripts/units/tvbench-grow-root.service" "$root/usr/lib/systemd/system/tvbench-grow-root.service"
+    install -m 0755 "$repo/scripts/units/tvbench-grow-root" "$root/usr/libexec/tvbench-grow-root"
     cat > "$root/usr/lib/tmpfiles.d/tvbench.conf" <<'EOF'
 d /var/lib/tvbench 0755 tvbench tvbench -
 d /var/lib/tvbench/config 0700 tvbench tvbench -
@@ -166,7 +168,7 @@ m tvbench render
 m tvbench input
 EOF
     chmod 0644 "$root/usr/lib/sysusers.d/tvbench.conf"
-    for u in tvbench-first-boot.service tvbench.service tvbench-cec.service tvbench-net.service tvbench-hdmi-link.service tvbench-wifi.service tvbench-boot-record.service tvbench-boot-frame.service tvbench-timeline.service tvbench-display-check.service tvbench-apt-helper.path; do
+    for u in tvbench-first-boot.service tvbench-grow-root.service tvbench.service tvbench-cec.service tvbench-net.service tvbench-hdmi-link.service tvbench-wifi.service tvbench-boot-record.service tvbench-boot-frame.service tvbench-timeline.service tvbench-display-check.service tvbench-apt-helper.path; do
         ln -s "/usr/lib/systemd/system/$u" "$root/etc/systemd/system/multi-user.target.wants/$u"
     done
 

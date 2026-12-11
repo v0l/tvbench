@@ -39,11 +39,11 @@ The Buildroot layout (read only root, a `/data` partition, `/boot` as the FAT pa
 | `/boot/tvbench.env`, `/boot/tvbench-wifi.conf` | `/boot/firmware/tvbench.env`, `/boot/firmware/tvbench-wifi.conf` |
 | `data.mount`, `boot.mount` units | dropped from the unit dependencies |
 
-`build-deb.sh` rewrites the paths in the units and helpers while staging, so the Buildroot overlay stays the single source. The root partition is grown to fill the card by the image's own first boot resize, there is no data partition and no `tvbench-growdata.service`.
+`build-deb.sh` rewrites the paths in the units and helpers while staging, so the Buildroot overlay stays the single source. The root partition is grown to fill the card by `tvbench-grow-root.service`, which keeps the disk id fixed (see [build.md](build.md)); the stock `resize` word is not used because its initramfs script rewrites the disk id at random. There is no data partition and no `tvbench-growdata.service`.
 
 ## Flashing
 
-The image is 4,185,915,392 bytes, so the card must be 8 GB or larger. The image has its own partition table (FAT boot partition and an ext4 root) and the root grows to the card on first boot. The Pi 5 in use has a Buildroot card already in it, so flash a second card and keep that one as the way back. `TVBENCH_SSH_KEYS` must be the real public key, and `scripts/check-debian-image.sh` compares its fingerprint with the one in the image.
+The image is 4,185,915,392 bytes, so the card must be 8 GB or larger. The image has its own partition table (FAT boot partition and an ext4 root) and the root grows to the card on first boot (check the card with `scripts/verify-card.sh` before ejecting). The Pi 5 in use has a Buildroot card already in it, so flash a second card and keep that one as the way back. `TVBENCH_SSH_KEYS` must be the real public key, and `scripts/check-debian-image.sh` compares its fingerprint with the one in the image.
 
 Read the key in the image without mounting it (the root partition starts at sector 1064960, byte 545259520):
 

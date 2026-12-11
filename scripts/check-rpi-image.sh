@@ -19,7 +19,9 @@ check() {
 
 start=$(sfdisk -J "$img" | jq -r '.partitiontable.partitions[1].start')
 bstart=$(sfdisk -J "$img" | jq -r '.partitiontable.partitions[0].start')
-label=$(sfdisk -J "$img" | jq -r '.partitiontable.id' | sed 's/^0x//')
+mbr_id() { dd if="$1" bs=1 skip=440 count=4 status=none | od -An -tx1 | tr -d ' \n' | sed 's/\(..\)\(..\)\(..\)\(..\)/\4\3\2\1/'; }
+label=$(mbr_id "$img")
+sfdisk_label=$(sfdisk -J "$img" | jq -r '.partitiontable.id' | sed 's/^0x//')
 dev="$img?offset=$((start * 512))"
 bdev="$img@@$((bstart * 512))"
 
@@ -89,13 +91,38 @@ check "tvbench binary is aarch64" bash -c "debugfs -R 'dump /usr/bin/tvbench $wo
 check "dpkg knows tvbench-os as installed" bash -c "debugfs -R 'cat /var/lib/dpkg/status' '$dev' 2>/dev/null | grep -A8 '^Package: tvbench-os\$' | grep -q '^Status: install ok installed'"
 check "kernel package of the board present" bash -c "debugfs -R 'ls /usr/lib/modules' '$dev' 2>/dev/null | grep -q -- '-$(board_kernel_suffix "$board")'"
 
+no_foreign_partuuid() {
+    local found
+    found=$( { mtype -i "$bdev" ::cmdline.txt; cat_root /etc/fstab; } | grep -o 'PARTUUID=[0-9a-f]*' | sort -u | grep -v "^PARTUUID=$label\$")
+    [ -z "$found" ]
+}
+initramfs_gated_on_resize() {
+    command -v unmkinitramfs > /dev/null || return 0
+    local f ird=$work/ird
+    mcopy -n -i "$bdev" "::$(board_initramfs "$board")" "$work/initramfs" || return 1
+    unmkinitramfs "$work/initramfs" "$ird" || return 1
+    for f in local-bottom/set_partuuid local-premount/resize_early; do
+        grep -q "grep -q ' resize' /proc/cmdline" "$ird/scripts/$f" || return 1
+    done
+}
 boot_has() { mdir -i "$bdev" :: 2> /dev/null | grep -qi "$1"; }
 check "boot has the board kernel" bash -c "mdir -i '$bdev' :: | grep -qi '$(board_boot_kernel "$board" | sed 's/_.*//; s/\..*//' | tr a-z A-Z)'"
 check "boot has config.txt" boot_has CONFIG
 check "no user-data on the boot partition" bash -c "! mdir -i '$bdev' :: | grep -qi 'USER-D'"
 check "no network-config on the boot partition" bash -c "! mdir -i '$bdev' :: | grep -qi 'NETWOR'"
-check "cmdline.txt PARTUUID equals the disk id" bash -c "mtype -i '$bdev' ::cmdline.txt | grep -q 'root=PARTUUID=$label-02'"
-check "cmdline.txt resizes the root on first boot" bash -c "mtype -i '$bdev' ::cmdline.txt | grep -qw resize"
+check "cmdline.txt PARTUUID equals the disk id read from the MBR bytes" bash -c "mtype -i '$bdev' ::cmdline.txt | grep -q 'root=PARTUUID=$label-02'"
+check "sfdisk reports the same disk id as the MBR bytes" test "$sfdisk_label" = "$label"
+check "fstab / uses PARTUUID $label-02" bash -c "debugfs -R 'cat /etc/fstab' '$dev' 2>/dev/null | grep -Eq '^PARTUUID=$label-02[[:space:]]+/[[:space:]]'"
+check "fstab /boot/firmware uses PARTUUID $label-01" bash -c "debugfs -R 'cat /etc/fstab' '$dev' 2>/dev/null | grep -Eq '^PARTUUID=$label-01[[:space:]]+/boot/firmware[[:space:]]'"
+check "no PARTUUID in fstab or cmdline other than the MBR disk id" no_foreign_partuuid
+check "blkid (what udev uses for PARTUUID) reads the disk id $label" bash -c "[ \"\$(blkid -p -o value -s PTUUID '$img')\" = '$label' ]"
+check "initramfs only rewrites the disk id when cmdline has resize" initramfs_gated_on_resize
+check "FAT volume serial is 8 hex digits" bash -c "mdir -i '$bdev' :: | grep -Eq 'Volume Serial Number is [0-9A-F]{4}-[0-9A-F]{4}'"
+check "cmdline.txt has no resize word, so the initramfs never rewrites the disk id" bash -c "! mtype -i '$bdev' ::cmdline.txt | grep -qw resize"
+check "cmdline.txt is one line with a serial console and rootwait" bash -c "[ \$(mtype -i '$bdev' ::cmdline.txt | wc -l) -le 1 ] && mtype -i '$bdev' ::cmdline.txt | grep -q 'console=serial0,115200' && mtype -i '$bdev' ::cmdline.txt | grep -qw rootwait"
+check "tvbench-grow-root.service enabled" wants tvbench-grow-root.service
+check "tvbench-grow-root helper is executable" bash -c "debugfs -R 'stat /usr/libexec/tvbench-grow-root' '$dev' 2>&1 | grep -q 'Mode:  0755'"
+check "the grow tools exist in the image" bash -c "for t in /usr/sbin/sfdisk /usr/sbin/resize2fs /usr/bin/partx /usr/bin/lsblk /usr/bin/findmnt; do debugfs -R \"stat \$t\" '$dev' 2>&1 | grep -q '^Inode:' || exit 1; done"
 check "boot partition is FAT32" bash -c "file -s -- '$img' >/dev/null; mdir -i '$bdev' :: >/dev/null"
 
 exit "$fail"
