@@ -51,6 +51,24 @@ pub struct Field {
     pub executable: bool,
     pub port: Option<u16>,
     pub internal: bool,
+    pub when: Vec<When>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct When {
+    pub key: &'static str,
+    pub any_of: &'static [&'static str],
+}
+
+impl When {
+    pub fn holds(&self, values: &Values) -> bool {
+        let v = values.get(self.key).map(String::as_str).unwrap_or("");
+        self.any_of.contains(&v)
+    }
+}
+
+pub fn all_hold(when: &[When], values: &Values) -> bool {
+    when.iter().all(|w| w.holds(values))
 }
 
 impl Field {
@@ -70,7 +88,17 @@ impl Field {
             executable: false,
             port: None,
             internal: false,
+            when: Vec::new(),
         }
+    }
+
+    pub fn when(mut self, key: &'static str, any_of: &'static [&'static str]) -> Field {
+        self.when.push(When { key, any_of });
+        self
+    }
+
+    pub fn applies(&self, values: &Values) -> bool {
+        all_hold(&self.when, values)
     }
 
     pub fn option(key: &'static str, label: &'static str, kind: FieldKind) -> Field {
@@ -266,6 +294,49 @@ pub struct Action {
     pub key: &'static str,
     pub label: &'static str,
     pub help: &'static str,
+    pub when: Vec<When>,
+    pub opens_scan: bool,
+    pub needs: &'static [&'static str],
+}
+
+impl Action {
+    pub fn new(key: &'static str, label: &'static str, help: &'static str) -> Action {
+        Action {
+            key,
+            label,
+            help,
+            when: Vec::new(),
+            opens_scan: false,
+            needs: &[],
+        }
+    }
+
+    pub fn when(mut self, key: &'static str, any_of: &'static [&'static str]) -> Action {
+        self.when.push(When { key, any_of });
+        self
+    }
+
+    pub fn needs(mut self, keys: &'static [&'static str]) -> Action {
+        self.needs = keys;
+        self
+    }
+
+    pub fn missing(&self, spec: &ConfigSpec, values: &Values) -> Option<String> {
+        self.needs.iter().find_map(|k| {
+            let f = spec.get(k)?;
+            let empty = values.get(*k).is_none_or(|v| v.trim().is_empty());
+            (f.applies(values) && empty).then(|| format!("{} is needed first", f.label))
+        })
+    }
+
+    pub fn opens_scan(mut self) -> Action {
+        self.opens_scan = true;
+        self
+    }
+
+    pub fn applies(&self, values: &Values) -> bool {
+        all_hold(&self.when, values)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -368,8 +439,17 @@ impl ConfigSpec {
         label: &'static str,
         help: &'static str,
     ) -> ConfigSpec {
-        self.actions.push(Action { key, label, help });
+        self.actions.push(Action::new(key, label, help));
         self
+    }
+
+    pub fn with_action(mut self, action: Action) -> ConfigSpec {
+        self.actions.push(action);
+        self
+    }
+
+    pub fn has_scan(&self) -> bool {
+        self.actions.iter().any(|a| a.opens_scan)
     }
 
     pub fn get(&self, key: &str) -> Option<&Field> {
@@ -405,6 +485,9 @@ impl ConfigSpec {
     ) -> Vec<(String, String)> {
         let mut errors = Vec::new();
         for f in &self.fields {
+            if !f.applies(values) {
+                continue;
+            }
             let raw = values.get(f.key).map(String::as_str).unwrap_or("");
             match f.store {
                 Store::Transient | Store::Credential => continue,

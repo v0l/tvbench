@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
 use super::connect::{Account, Connector, Report};
-use super::editor::{Editor, Effect, Event, Mode, Outcome, Reply, Row, Stage, TestState, run_task};
+use super::editor::{
+    Editor, Effect, Event, Mode, Outcome, PickItem, Reply, Row, Stage, TestState, run_task,
+};
 use super::manage::Book;
 use super::spec::*;
 use crate::focus::Key;
@@ -251,7 +253,11 @@ fn the_databases_and_the_directory_are_private_and_secrets_stay_out_of_the_expor
     assert_eq!(mode(dir.join("config.db")), 0o600);
     assert_eq!(mode(dir.clone()), 0o700);
     assert!(!exported(&dir).contains("very-secret"));
-    assert!(crate::store::export_toml(&dir, true).unwrap().contains("very-secret"));
+    assert!(
+        crate::store::export_toml(&dir, true)
+            .unwrap()
+            .contains("very-secret")
+    );
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -463,6 +469,8 @@ fn the_picker_lists_the_types_and_leads_to_their_form() {
     assert!(ed.is_picking());
     assert_eq!(ed.types().len(), 2);
     assert_eq!(ed.types()[1].icon, "folder");
+    assert_eq!(ed.pick_items()[0], PickItem::Address);
+    press(&mut ed, Key::Right);
     press(&mut ed, Key::Right);
     press(&mut ed, Key::Select);
     assert_eq!(ed.spec.as_ref().unwrap().kind, "folder");
@@ -624,4 +632,94 @@ fn remove_edit_and_move_still_write() {
     book.remove(&a).unwrap();
     assert_eq!(ids_on_disk(&dir), vec![c, b]);
     let _ = std::fs::remove_dir_all(dir);
+}
+
+struct Prober;
+
+impl Connector for Prober {
+    fn test(&self, _v: &Values, _c: Option<&str>) -> Result<Report, String> {
+        Ok(Report::default())
+    }
+
+    fn probe(&self, host: &str) -> Result<super::connect::Sweep, String> {
+        let mut values = Values::new();
+        values.insert("url".into(), format!("http://{host}:8096"));
+        let found = if host == "nas" {
+            vec![super::connect::Found {
+                label: "Nas server".into(),
+                detail: format!("http://{host}:8096"),
+                values,
+            }]
+        } else {
+            Vec::new()
+        };
+        Ok(super::connect::Sweep {
+            found,
+            rejected: vec!["port 8096 closed".into()],
+            ..Default::default()
+        })
+    }
+}
+
+fn run_probe(ed: &mut Editor, fx: Vec<Effect>) {
+    for e in fx {
+        let reply = run_task(&Prober, &e);
+        ed.handle(Event::Reply { id: e.id, reply });
+    }
+}
+
+fn address(ed: &mut Editor, host: &str) {
+    let at = ed
+        .pick_items()
+        .iter()
+        .position(|i| *i == PickItem::Address)
+        .unwrap();
+    ed.handle(Event::Highlight(at));
+    ed.handle(Event::Key(Key::Select));
+    assert!(matches!(ed.stage, Stage::Keyboard { key: "address", .. }));
+    for c in host.chars() {
+        ed.handle(Event::Text(c));
+    }
+    let fx = ed.handle(Event::Submit);
+    assert_eq!(fx.len(), 1, "one probe per kind that can be found");
+    assert!(ed.is_waiting());
+    run_probe(ed, fx);
+}
+
+#[test]
+fn the_address_card_probes_and_puts_what_answered_first_on_the_pick_screen() {
+    let book = Book::in_memory(Config::default(), Arc::new(MemoryCredentials::default()));
+    let mut ed = Editor::add(vec![server_spec(), folder_spec()], connectors(), book);
+    address(&mut ed, "nas");
+    assert!(ed.is_picking());
+    assert!(!ed.is_waiting());
+    assert_eq!(ed.detected().len(), 1);
+    assert_eq!(ed.pick_items()[ed.selected()], PickItem::Detected(0));
+    assert!(ed.rows().is_empty(), "no form yet, so no address rows");
+}
+
+#[test]
+fn an_address_where_nothing_answers_stays_on_the_pick_screen_with_the_reason() {
+    let book = Book::in_memory(Config::default(), Arc::new(MemoryCredentials::default()));
+    let mut ed = Editor::add(vec![server_spec(), folder_spec()], connectors(), book);
+    address(&mut ed, "printer");
+    assert!(ed.is_picking());
+    assert!(ed.detected().is_empty());
+    assert_eq!(ed.pick_items()[ed.selected()], PickItem::Address);
+    let notice = ed.notice.clone().unwrap();
+    assert!(
+        notice.contains("printer") && notice.contains("port 8096 closed"),
+        "{notice}"
+    );
+    press(&mut ed, Key::Select);
+    let Stage::Keyboard { keyboard, .. } = &ed.stage else {
+        panic!("{:?}", ed.stage)
+    };
+    assert_eq!(
+        keyboard.text(),
+        "printer",
+        "the typed host is kept to correct it"
+    );
+    press(&mut ed, Key::Back);
+    assert!(ed.is_picking());
 }

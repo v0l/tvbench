@@ -59,7 +59,9 @@ impl SourceUi {
         match &ed.stage {
             Stage::Pick { .. } => (
                 "Add a source".into(),
-                "Pick the kind of source to add".into(),
+                ed.notice.clone().unwrap_or_else(|| {
+                    "Pick a device found on your network, or a kind of source".into()
+                }),
             ),
             Stage::Form { .. } => {
                 let name = ed.values.get("name").cloned().unwrap_or_default();
@@ -80,7 +82,7 @@ impl SourceUi {
                 let label = match *key {
                     "username" => "User name".to_string(),
                     "password" => "Password".to_string(),
-                    "address" => "Add by address".to_string(),
+                    "address" => ADDRESS_TITLE.to_string(),
                     k => ed
                         .spec
                         .as_ref()
@@ -88,23 +90,21 @@ impl SourceUi {
                         .map(|f| f.label.to_string())
                         .unwrap_or_default(),
                 };
-                let help = ed
-                    .spec
-                    .as_ref()
-                    .and_then(|s| s.get(key))
-                    .map(|f| f.help.to_string())
-                    .unwrap_or_default();
+                let help = match *key {
+                    "address" => {
+                        "A host name or IP address. The usual ports of every server kind are tried"
+                            .to_string()
+                    }
+                    _ => ed
+                        .spec
+                        .as_ref()
+                        .and_then(|s| s.get(key))
+                        .map(|f| f.help.to_string())
+                        .unwrap_or_default(),
+                };
                 (label, help)
             }
             Stage::Folder { path, .. } => ("Choose a folder".into(), path.clone()),
-            Stage::Found { .. } => (
-                ed.spec
-                    .as_ref()
-                    .and_then(|s| s.discovery.as_ref())
-                    .map(|d| d.label.to_string())
-                    .unwrap_or_else(|| "Found".into()),
-                "Pick one to fill in the address".into(),
-            ),
             Stage::Working { what } => (what.clone(), "This can take a few seconds".into()),
             Stage::QuickConnect { .. } => (
                 "Quick Connect".into(),
@@ -139,20 +139,6 @@ impl SourceUi {
                     icon: None,
                 })
                 .collect(),
-            Stage::Found { list, .. } => {
-                let mut v: Vec<ListRow> = list
-                    .iter()
-                    .map(|f| ListRow {
-                        title: f.label.clone(),
-                        value: String::new(),
-                        detail: f.detail.clone(),
-                        error: false,
-                        icon: ed.spec.as_ref().map(|s| s.icon),
-                    })
-                    .collect();
-                v.push(plain("Back to the form"));
-                v
-            }
             Stage::Folder {
                 path,
                 entries,
@@ -239,5 +225,4 @@ impl SourceUi {
         p.pop_transform();
         p.pop_alpha();
     }
-
 }

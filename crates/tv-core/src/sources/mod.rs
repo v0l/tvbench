@@ -9,7 +9,7 @@ mod tests;
 pub use connect::{Account, Connector, Found, Library, Report, Sweep};
 pub use editor::Editor;
 pub use manage::Book;
-pub use spec::{ConfigSpec, Field, FieldKind, SignIn, Store, Values};
+pub use spec::{Action, ConfigSpec, Field, FieldKind, SignIn, Store, Values, When};
 
 pub fn built_in_spec(kind: &'static str, title: &'static str) -> ConfigSpec {
     ConfigSpec::new(kind, title, "A built in test library", "source").unlisted()

@@ -2,6 +2,7 @@ mod fake;
 
 use std::sync::Arc;
 
+use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::stage::Stage;
 use tv_core::focus::Key;
@@ -9,7 +10,6 @@ use tv_core::input::{Button, Event, Point};
 use tv_core::registry::{CredentialStore, MemoryCredentials};
 use tv_core::sources::Book;
 use tv_core::sources::editor::{Row, Stage as Flow};
-use glass_bench_render::Gpu;
 
 fn click(a: &mut App, p: Point) {
     a.input(Event::PointerMoved(p));
@@ -70,10 +70,8 @@ fn the_account_row_and_library_toggles_can_be_clicked_with_the_pointer() {
     .unwrap();
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     let mut r = tv_app::data::base_registry();
-    let cfg = tv_core::registry::Config::parse(
-        &tv_core::store::export_toml(&dir, false).unwrap(),
-    )
-    .unwrap();
+    let cfg = tv_core::registry::Config::parse(&tv_core::store::export_toml(&dir, false).unwrap())
+        .unwrap();
     assert!(r.build(&cfg, &*creds).is_empty());
     let mut a = App::with_data(tv_app::data::Data::new(r));
     a.book = Book::on_disk(dir.clone(), creds);
@@ -267,7 +265,7 @@ fn a_touch_tap_while_the_flow_is_working_goes_back_to_the_form() {
 }
 
 #[test]
-fn touch_taps_pick_a_discovered_server_and_leave_the_found_list() {
+fn touch_taps_pick_a_found_tuner_card_and_the_address_card() {
     use tv_core::input::TouchPhase;
     use tv_core::sources::{Found, Values};
     let dir = std::env::temp_dir().join(format!("tvb-ptr7-{}", std::process::id()));
@@ -281,36 +279,55 @@ fn touch_taps_pick_a_discovered_server_and_leave_the_found_list() {
     a.settle(0.3);
     a.press(Key::Down);
     a.press(Key::Select);
-    for _ in 0..5 {
-        a.press(Key::Right);
-    }
-    a.press(Key::Select);
-    frames(&mut a, &mut st, 3);
-    let found = |label: &str| Found {
-        label: label.into(),
-        detail: "http://10.0.0.5".into(),
-        values: Values::new(),
-    };
     let tap = |a: &mut App, row: usize| {
-        let at = a.slot_center(row, 0).expect("row on screen");
+        let at = a.slot_center(row, 0).expect("card on screen");
         for phase in [TouchPhase::Started, TouchPhase::Ended] {
             a.input(Event::Touch { id: 1, phase, at });
         }
     };
-    for row in [0usize, 1] {
-        a.sources_editor_mut().unwrap().stage = Flow::Found {
-            list: vec![found("SAT>IP server")],
-            selected: 0,
-        };
-        frames(&mut a, &mut st, 10);
-        tap(&mut a, row);
-        frames(&mut a, &mut st, 3);
-        assert!(
-            matches!(a.sources_stage(), Some(Flow::Form { .. })),
-            "row {row}: {:?}",
-            a.sources_stage()
-        );
-    }
+    let mut values = Values::new();
+    values.insert("url".into(), "http://127.0.0.1:1".into());
+    values.insert("backend".into(), "satip".into());
+    a.sources_editor_mut().unwrap().offer_detected(
+        "tuner",
+        vec![Found {
+            label: "SAT>IP server".into(),
+            detail: "http://127.0.0.1:1".into(),
+            values,
+        }],
+    );
+    frames(&mut a, &mut st, 10);
+    let items = a.sources_editor().unwrap().pick_items();
+    let address = items
+        .iter()
+        .position(|i| *i == tv_core::sources::editor::PickItem::Address)
+        .expect("the Pick screen has the address card");
+    assert_eq!(address, 1, "the address card follows the found devices");
+    tap(&mut a, address);
+    frames(&mut a, &mut st, 3);
+    assert!(
+        matches!(
+            a.sources_stage(),
+            Some(Flow::Keyboard { key: "address", .. })
+        ),
+        "{:?}",
+        a.sources_stage()
+    );
+    a.press(Key::Back);
+    frames(&mut a, &mut st, 10);
+    assert!(a.sources_editor().unwrap().is_picking());
+    tap(&mut a, 0);
+    a.wait_sources_idle();
+    frames(&mut a, &mut st, 3);
+    assert!(
+        matches!(a.sources_stage(), Some(Flow::Form { .. })),
+        "a found tuner lands on its form to pick the network: {:?}",
+        a.sources_stage()
+    );
+    assert_eq!(
+        a.sources_editor().unwrap().values["url"],
+        "http://127.0.0.1:1"
+    );
     let _ = std::fs::remove_dir_all(dir);
 }
 

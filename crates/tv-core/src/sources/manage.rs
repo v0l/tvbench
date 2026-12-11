@@ -49,6 +49,9 @@ pub fn entry_of(
         options: Default::default(),
     };
     for f in &spec.fields {
+        if !f.applies(values) {
+            continue;
+        }
         let raw = values.get(f.key).map(String::as_str).unwrap_or("");
         let norm = match f.store {
             Store::Id | Store::Credential | Store::Transient => continue,

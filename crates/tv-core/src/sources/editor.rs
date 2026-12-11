@@ -62,6 +62,7 @@ impl Search {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PickItem {
     Detected(usize),
+    Address,
     Type(usize),
     Skip,
 }
@@ -92,10 +93,6 @@ pub enum Stage {
         selected: usize,
         notice: Option<String>,
     },
-    Found {
-        list: Vec<Found>,
-        selected: usize,
-    },
     Working {
         what: String,
     },
@@ -117,7 +114,6 @@ pub enum TestState {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Row {
     Field(&'static str),
-    Discover,
     SignIn,
     QuickConnect,
     SignOut,
@@ -125,7 +121,6 @@ pub enum Row {
     Library(usize),
     Account,
     Action(&'static str),
-    Address,
     Reset,
     Save,
     Cancel,
@@ -143,7 +138,6 @@ pub struct RowView {
 #[derive(Clone, Debug)]
 pub enum Task {
     Test,
-    Discover,
     Detect,
     Probe { host: String },
     SignIn { user: String, password: String },
@@ -166,7 +160,6 @@ pub struct Effect {
 #[derive(Clone, Debug)]
 pub enum Reply {
     Tested(Result<Report, String>),
-    Discovered(Result<Vec<Found>, String>),
     Detected(Result<Vec<Found>, String>),
     Swept(Result<Sweep, String>),
     Probed(Result<Sweep, String>),
@@ -194,6 +187,7 @@ pub enum Event {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Saved { id: String },
+    Scan { id: String },
     Skipped,
     Cancelled,
 }
@@ -223,7 +217,10 @@ pub struct Editor {
     poll_clock: f32,
     poll_failures: u32,
     existing_ids: Vec<String>,
-    after_discover: bool,
+    probing: Vec<(u64, &'static str)>,
+    probe_host: String,
+    probe_before: usize,
+    probe_notes: Vec<String>,
     skip_card: bool,
     guided: bool,
     detected: Vec<Detected>,
@@ -277,7 +274,10 @@ impl Editor {
             poll_clock: 0.0,
             poll_failures: 0,
             existing_ids,
-            after_discover: false,
+            probing: Vec::new(),
+            probe_host: String::new(),
+            probe_before: 0,
+            probe_notes: Vec::new(),
             skip_card: false,
             guided: false,
             detected: Vec::new(),
@@ -341,8 +341,23 @@ impl Editor {
             .collect()
     }
 
+    pub fn can_probe(&self) -> bool {
+        !self.probe_kinds().is_empty()
+    }
+
+    fn probe_kinds(&self) -> Vec<&'static str> {
+        self.specs
+            .iter()
+            .filter(|s| s.listed && s.discovery.is_some())
+            .map(|s| s.kind)
+            .collect()
+    }
+
     pub fn pick_items(&self) -> Vec<PickItem> {
         let mut v: Vec<PickItem> = (0..self.detected.len()).map(PickItem::Detected).collect();
+        if self.can_probe() {
+            v.push(PickItem::Address);
+        }
         v.extend((0..self.choices.len()).map(PickItem::Type));
         if self.skip_card {
             v.push(PickItem::Skip);
@@ -470,6 +485,12 @@ impl Editor {
             return Vec::new();
         }
         if spec.sign_in.iter().all(|s| *s == SignIn::None) {
+            if spec.has_scan() {
+                self.guided = false;
+                self.stage = Stage::Form { selected: 0 };
+                self.test = TestState::Running;
+                return vec![self.issue(Task::Test)];
+            }
             return self.finish_guided();
         }
         self.guided = false;
@@ -521,7 +542,7 @@ impl Editor {
     }
 
     pub fn is_waiting(&self) -> bool {
-        self.pending.is_some()
+        self.pending.is_some() || !self.probing.is_empty()
     }
 
     pub fn is_finished(&self) -> bool {
@@ -546,7 +567,6 @@ impl Editor {
         match &self.stage {
             Stage::Pick { selected }
             | Stage::Form { selected }
-            | Stage::Found { selected, .. }
             | Stage::Folder { selected, .. }
             | Stage::QuickConnect { selected, .. } => *selected,
             _ => 0,
@@ -557,7 +577,6 @@ impl Editor {
         match &mut self.stage {
             Stage::Pick { selected }
             | Stage::Form { selected }
-            | Stage::Found { selected, .. }
             | Stage::Folder { selected, .. }
             | Stage::QuickConnect { selected, .. } => *selected = i,
             _ => {}
@@ -568,7 +587,6 @@ impl Editor {
         match &self.stage {
             Stage::Pick { .. } => self.pick_items().len(),
             Stage::Form { .. } => self.rows().len(),
-            Stage::Found { list, .. } => list.len() + 1,
             Stage::Folder { entries, .. } => entries.len() + 3,
             Stage::QuickConnect { .. } => 1 + self.has_password() as usize,
             _ => 0,
@@ -582,6 +600,7 @@ impl Editor {
         self.values = spec.defaults();
         self.spec = Some(spec);
         self.errors.clear();
+        self.notice = None;
         self.test = TestState::Idle;
         self.stage = Stage::Form { selected: 0 };
     }
@@ -592,8 +611,8 @@ impl Editor {
             .is_some_and(|s| s.has_style(SignIn::UserPassword))
     }
 
-    pub fn can_find(&self) -> bool {
-        self.spec.as_ref().is_some_and(|s| s.discovery.is_some())
+    pub fn signed_in_now(&self) -> bool {
+        self.signed_in.is_some() || self.saved_credential || self.credential_now().is_some()
     }
 
     pub fn rows(&self) -> Vec<RowView> {
@@ -624,6 +643,9 @@ impl Editor {
             if f.store == Store::Transient && f.kind == FieldKind::Secret {
                 continue;
             }
+            if !f.applies(&self.values) {
+                continue;
+            }
             out.push(RowView {
                 row: Row::Field(f.key),
                 label: f.label.into(),
@@ -631,48 +653,10 @@ impl Editor {
                 help: f.help.into(),
                 error: err(f.key),
             });
-            if f.store == Store::Url
-                && let Some(d) = spec.discovery.as_ref()
-            {
-                out.push(RowView {
-                    row: Row::Discover,
-                    value: String::new(),
-                    ..plain(d.label, "Look for servers on your network and pick one")
-                });
-                if spec.kind != "tuner" {
-                    out.push(RowView {
-                        row: Row::Address,
-                        value: String::new(),
-                        ..plain(
-                            "Add by address",
-                            "Type the host and the app tries the usual ports and says what it found",
-                        )
-                    });
-                }
-            }
         }
         if spec.sign_in.iter().any(|s| *s != SignIn::None) {
-            let who = self
-                .signed_in
-                .clone()
-                .or_else(|| self.saved_credential.then(|| "Signed in".to_string()));
-            let state = match &who {
-                Some(w) => format!("Signed in as {w}"),
-                None if self.credential_now().is_some() => "Signed in".into(),
-                None => "Signed out".into(),
-            };
-            if spec.has_style(SignIn::UserPassword) {
-                out.push(RowView {
-                    value: state.clone(),
-                    ..plain(
-                        "Sign in with a password",
-                        "Enter the user name and password of your account",
-                    )
-                });
-                let last = out.len() - 1;
-                out[last].row = Row::SignIn;
-            }
-            if spec.has_style(SignIn::QuickConnect) {
+            let signed = self.signed_in_now();
+            if !signed && spec.has_style(SignIn::QuickConnect) {
                 out.push(RowView {
                     row: Row::QuickConnect,
                     value: String::new(),
@@ -682,15 +666,22 @@ impl Editor {
                     )
                 });
             }
-            if self.signed_in.is_some() || self.saved_credential || self.credential_now().is_some()
-            {
-                if let Some(who) = &self.signed_in {
-                    out.push(RowView {
-                        row: Row::Account,
-                        value: who.clone(),
-                        ..plain("Account", "The user this source is signed in as")
-                    });
-                }
+            if !signed && spec.has_style(SignIn::UserPassword) {
+                out.push(RowView {
+                    row: Row::SignIn,
+                    value: String::new(),
+                    ..plain(
+                        "Sign in with a password",
+                        "Enter the user name and password of your account",
+                    )
+                });
+            }
+            if signed {
+                out.push(RowView {
+                    row: Row::Account,
+                    value: self.signed_in.clone().unwrap_or_else(|| "Signed in".into()),
+                    ..plain("Account", "The user this source is signed in as")
+                });
                 out.push(RowView {
                     row: Row::SignOut,
                     value: String::new(),
@@ -713,13 +704,18 @@ impl Editor {
                 });
             }
         }
-        for a in &spec.actions {
+        for a in spec.actions.iter().filter(|a| a.applies(&self.values)) {
             out.push(RowView {
                 row: Row::Action(a.key),
                 value: String::new(),
                 ..plain(a.label, a.help)
             });
         }
+        out.push(RowView {
+            row: Row::Reset,
+            value: String::new(),
+            ..plain("Reset to defaults", "Put every setting back to its default")
+        });
         out.push(RowView {
             row: Row::Test,
             value: match &self.test {
@@ -732,11 +728,6 @@ impl Editor {
                 "Test connection",
                 "Reach the source and show what was found",
             )
-        });
-        out.push(RowView {
-            row: Row::Reset,
-            value: String::new(),
-            ..plain("Reset to defaults", "Put every setting back to its default")
         });
         out.push(RowView {
             row: Row::Save,
@@ -909,6 +900,10 @@ impl Editor {
                     }
                     return Vec::new();
                 }
+                if let Some(at) = self.probing.iter().position(|(d, _)| *d == id) {
+                    let (_, kind) = self.probing.remove(at);
+                    return self.take_probe(kind, reply);
+                }
                 if self.pending != Some(id) {
                     return Vec::new();
                 }
@@ -922,10 +917,7 @@ impl Editor {
         if let Some(kb) = self.keyboard_mut() {
             return match kb.press(key) {
                 KeyOutcome::Done => self.keyboard_done(),
-                KeyOutcome::Back => {
-                    self.back_to_form();
-                    Vec::new()
-                }
+                KeyOutcome::Back => self.back(),
                 KeyOutcome::None => Vec::new(),
             };
         }
@@ -1046,8 +1038,11 @@ impl Editor {
                     self.outcome = Some(Outcome::Cancelled);
                 }
             }
-            Stage::Keyboard { .. } | Stage::Folder { .. } | Stage::Found { .. } => {
-                self.back_to_form()
+            Stage::Keyboard { key: "address", .. } => self.back_to_pick(),
+            Stage::Keyboard { .. } | Stage::Folder { .. } => self.back_to_form(),
+            Stage::Working { .. } if self.spec.is_none() => {
+                self.probing.clear();
+                self.back_to_pick();
             }
             Stage::Working { .. } | Stage::QuickConnect { .. } => {
                 self.cancel_pending();
@@ -1055,6 +1050,45 @@ impl Editor {
             }
         }
         Vec::new()
+    }
+
+    fn take_probe(&mut self, kind: &'static str, reply: Reply) -> Vec<Effect> {
+        match reply {
+            Reply::Probed(Ok(sweep)) => {
+                self.probe_notes.extend(sweep.rejected);
+                self.take_detected(kind, sweep.found);
+            }
+            Reply::Probed(Err(e)) => self.probe_notes.push(e),
+            _ => {}
+        }
+        if !self.probing.is_empty() || !matches!(self.stage, Stage::Working { .. }) {
+            return Vec::new();
+        }
+        if self.detected.len() > self.probe_before {
+            self.stage = Stage::Pick {
+                selected: self.probe_before,
+            };
+            return Vec::new();
+        }
+        let mut notice = format!(
+            "Nothing that this box can play answered at {}",
+            self.probe_host
+        );
+        if let Some(first) = self.probe_notes.first() {
+            notice = format!("{notice}. {first}");
+        }
+        self.notice = Some(notice);
+        self.back_to_pick();
+        Vec::new()
+    }
+
+    fn back_to_pick(&mut self) {
+        let at = self
+            .pick_items()
+            .iter()
+            .position(|i| *i == PickItem::Address)
+            .unwrap_or(0);
+        self.stage = Stage::Pick { selected: at };
     }
 
     fn back_to_form(&mut self) {
@@ -1097,6 +1131,16 @@ impl Editor {
                     }
                     self.begin_guided()
                 }
+                Some(PickItem::Address) => {
+                    self.stage = Stage::Keyboard {
+                        key: "address",
+                        keyboard: Box::new(
+                            Keyboard::new(false, "Look").with_text(&self.probe_host),
+                        ),
+                        notice: None,
+                    };
+                    Vec::new()
+                }
                 Some(PickItem::Skip) => {
                     self.outcome = Some(Outcome::Skipped);
                     Vec::new()
@@ -1109,16 +1153,6 @@ impl Editor {
                     return Vec::new();
                 };
                 self.activate(row.row.clone())
-            }
-            Stage::Found { list, selected } => {
-                if let Some(f) = list.get(selected) {
-                    for (k, v) in &f.values {
-                        self.values.insert(k.clone(), v.clone());
-                    }
-                    self.errors.clear();
-                }
-                self.back_to_form();
-                Vec::new()
             }
             Stage::Folder {
                 key,
@@ -1188,22 +1222,6 @@ impl Editor {
                 self.activate_field(key);
                 Vec::new()
             }
-            Row::Discover => {
-                self.after_discover = true;
-                self.guided = false;
-                self.stage = Stage::Working {
-                    what: "Looking on your network".into(),
-                };
-                vec![self.issue(Task::Discover)]
-            }
-            Row::Address => {
-                self.stage = Stage::Keyboard {
-                    key: "address",
-                    keyboard: Box::new(Keyboard::new(false, "Look")),
-                    notice: None,
-                };
-                Vec::new()
-            }
             Row::SignIn => {
                 if let Err(e) = self.require_server() {
                     self.notice = Some(e);
@@ -1268,6 +1286,26 @@ impl Editor {
             }
             Row::Action(key) => {
                 self.notice = None;
+                let Some(action) = self
+                    .spec
+                    .as_ref()
+                    .and_then(|s| s.actions.iter().find(|a| a.key == key))
+                    .cloned()
+                else {
+                    return Vec::new();
+                };
+                if let Some(m) = self
+                    .spec
+                    .as_ref()
+                    .and_then(|s| action.missing(s, &self.values))
+                {
+                    self.notice = Some(m);
+                    return Vec::new();
+                }
+                if action.opens_scan {
+                    self.save_then(|id| Outcome::Scan { id });
+                    return Vec::new();
+                }
                 if key == "restart" {
                     self.restart_pending = true;
                 }
@@ -1368,10 +1406,27 @@ impl Editor {
                 return Vec::new();
             }
             self.guided = false;
+            self.probe_host = host.clone();
+            self.probe_before = self.detected.len();
+            self.probe_notes.clear();
+            self.notice = None;
             self.stage = Stage::Working {
-                what: "Trying the usual ports".into(),
+                what: format!("Trying the usual ports on {host}"),
             };
-            return vec![self.issue(Task::Probe { host })];
+            let mut out = Vec::new();
+            for kind in self.probe_kinds() {
+                let id = self.next_id;
+                self.next_id += 1;
+                self.probing.push((id, kind));
+                out.push(Effect {
+                    id,
+                    kind,
+                    values: Values::new(),
+                    credential: None,
+                    task: Task::Probe { host: host.clone() },
+                });
+            }
+            return out;
         }
         if key == "username" {
             self.values.insert("username".into(), text);
@@ -1482,32 +1537,7 @@ impl Editor {
                     self.libraries = l;
                 }
             }
-            Reply::Discovered(r) => {
-                self.after_discover = false;
-                match r {
-                    Ok(list) if !list.is_empty() => {
-                        self.stage = Stage::Found { list, selected: 0 };
-                    }
-                    Ok(_) => self.fail_to_form("Nothing found on your network".into()),
-                    Err(e) => self.fail_to_form(e),
-                }
-            }
-            Reply::Detected(_) | Reply::Swept(_) => {}
-            Reply::Probed(r) => match r {
-                Ok(sweep) if !sweep.found.is_empty() => {
-                    self.stage = Stage::Found {
-                        list: sweep.found,
-                        selected: 0,
-                    };
-                    self.notice = (!sweep.rejected.is_empty()).then(|| sweep.rejected.join(". "));
-                }
-                Ok(sweep) => self.fail_to_form(if sweep.rejected.is_empty() {
-                    "Nothing answered at that address".into()
-                } else {
-                    sweep.rejected.join(". ")
-                }),
-                Err(e) => self.fail_to_form(e),
-            },
+            Reply::Detected(_) | Reply::Swept(_) | Reply::Probed(_) => {}
             Reply::SignedIn(r) => match r {
                 Ok(account) => {
                     self.signed(account);
@@ -1588,6 +1618,10 @@ impl Editor {
     }
 
     fn save(&mut self) {
+        self.save_then(|id| Outcome::Saved { id });
+    }
+
+    fn save_then(&mut self, then: impl FnOnce(String) -> Outcome) {
         let Some(spec) = self.spec.clone() else {
             return;
         };
@@ -1599,7 +1633,7 @@ impl Editor {
         match result {
             Ok(id) => {
                 self.stage = Stage::Done;
-                self.outcome = Some(Outcome::Saved { id });
+                self.outcome = Some(then(id));
             }
             Err(e) => {
                 self.errors =
@@ -1661,7 +1695,6 @@ pub fn run_effect(connectors: &[(&'static str, Arc<dyn Connector>)], effect: &Ef
             let no = "This kind of source has nothing to run here".to_string();
             match effect.task {
                 Task::Test => Reply::Tested(Err(no)),
-                Task::Discover => Reply::Discovered(Err(no)),
                 Task::Detect => Reply::Swept(Err(no)),
                 Task::Probe { .. } => Reply::Probed(Err(no)),
                 Task::SignIn { .. } | Task::QuickConnectFinish { .. } => {
@@ -1684,7 +1717,6 @@ pub fn run_task(connector: &dyn Connector, effect: &Effect) -> Reply {
         Task::Detect => Reply::Swept(connector.sweep()),
         Task::Probe { host } => Reply::Probed(connector.probe(host)),
         Task::Test => Reply::Tested(connector.test(&effect.values, cred)),
-        Task::Discover => Reply::Discovered(connector.discover()),
         Task::SignIn { user, password } => {
             Reply::SignedIn(connector.sign_in(&effect.values, user, password))
         }

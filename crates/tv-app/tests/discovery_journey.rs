@@ -82,36 +82,31 @@ fn add_by_address_finds_a_library_without_multicast() {
     a.settle(0.3);
     open_add(&mut a);
     wait_search_done(&mut a);
-    let at = a
-        .sources_editor()
-        .unwrap()
-        .types()
+    let items = a.sources_editor().unwrap().pick_items();
+    let at = items
         .iter()
-        .position(|t| t.kind == "dlna")
-        .unwrap();
-    for _ in 0..(a.sources_editor().unwrap().detected().len() + at) {
+        .position(|i| *i == tv_core::sources::editor::PickItem::Address)
+        .expect("the Pick screen has an Add by address card");
+    for _ in 0..at {
         a.press(Key::Right);
-    }
-    a.press(Key::Select);
-    let rows = a.sources_editor().unwrap().rows();
-    let row = rows
-        .iter()
-        .position(|r| r.row == tv_core::sources::editor::Row::Address)
-        .expect("the form has an Add by address row");
-    for _ in 0..row {
-        a.press(Key::Down);
     }
     a.press(Key::Select);
     a.type_text(library.base.trim_start_matches("http://"));
     a.sources_submit();
     a.wait_sources_idle();
-    match a.sources_stage() {
-        Some(tv_core::sources::editor::Stage::Found { list, .. }) => {
-            assert_eq!(list.len(), 1);
-            assert!(list[0].values["url"].ends_with("/desc.xml"));
+    for _ in 0..600 {
+        a.step(1.0 / 60.0);
+        if a.sources_editor().unwrap().is_picking() {
+            break;
         }
-        other => panic!("{other:?}"),
+        thread::sleep(Duration::from_millis(5));
     }
+    let ed = a.sources_editor().unwrap();
+    assert!(ed.is_picking(), "{:?}", ed.stage);
+    let found: Vec<_> = ed.detected().iter().filter(|d| d.kind == "dlna").collect();
+    assert_eq!(found.len(), 1, "{:?}", ed.notice);
+    assert!(found[0].found.values["url"].ends_with("/desc.xml"));
+    assert_eq!(ed.selected(), 0, "focus lands on what the address found");
     let _ = std::fs::remove_dir_all(dir);
     tv_providers::specs::set_ssdp_target(None);
     tv_providers::lan::isolate(false);

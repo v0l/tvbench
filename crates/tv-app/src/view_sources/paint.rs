@@ -154,6 +154,12 @@ impl SourceUi {
                     t.description.to_string(),
                 )
             }
+            PickItem::Address => (
+                Some("network"),
+                ADDRESS_TITLE.to_string(),
+                String::new(),
+                "Type the host of a server the search did not find".to_string(),
+            ),
             PickItem::Skip => (
                 None,
                 "Skip for now".to_string(),
@@ -423,7 +429,13 @@ impl SourceUi {
         }
     }
 
-    pub(super) fn paint_keyboard(&mut self, ed: &Editor, st: &mut Canvas, p: &mut Painter, env: &Env) {
+    pub(super) fn paint_keyboard(
+        &mut self,
+        ed: &Editor,
+        st: &mut Canvas,
+        p: &mut Painter,
+        env: &Env,
+    ) {
         let Some(kb) = ed.keyboard() else {
             return;
         };

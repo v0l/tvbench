@@ -110,6 +110,7 @@ pub struct Setup {
     networks: Vec<WifiNetwork>,
     poll_clock: f32,
     added: usize,
+    pub scan_after: Option<String>,
     pub finished: bool,
 }
 
@@ -127,6 +128,7 @@ impl Setup {
             networks: Vec::new(),
             poll_clock: 0.0,
             added: 0,
+            scan_after: None,
             finished: false,
         }
     }
@@ -148,7 +150,6 @@ impl Setup {
                     editor::Stage::Form { .. }
                     | editor::Stage::Keyboard { .. }
                     | editor::Stage::Folder { .. }
-                    | editor::Stage::Found { .. }
                     | editor::Stage::QuickConnect { .. },
                 ) => true,
                 Some(editor::Stage::Pick { .. }) => self.added > 0 || self.needs_wifi(),
@@ -204,7 +205,10 @@ impl Setup {
             return Vec::new();
         };
         match outcome {
-            EditorOutcome::Saved { .. } => {
+            EditorOutcome::Saved { .. } | EditorOutcome::Scan { .. } => {
+                if let EditorOutcome::Scan { id } = outcome {
+                    self.scan_after = Some(id);
+                }
                 self.added += 1;
                 self.editor = None;
                 self.generation += 1;
@@ -569,7 +573,9 @@ impl Setup {
     fn selected_mut(&mut self) -> Option<&mut usize> {
         match &mut self.screen {
             #[cfg(feature = "os")]
-            Screen::WifiList { selected, .. } | Screen::WifiFailed { selected, .. } => Some(selected),
+            Screen::WifiList { selected, .. } | Screen::WifiFailed { selected, .. } => {
+                Some(selected)
+            }
             Screen::AddAnother { selected } | Screen::NoNetwork { selected } => Some(selected),
             _ => None,
         }

@@ -5,6 +5,8 @@ use serde_json::{Value, json};
 use tv_core::provider::{Ctx, Provider, ProviderError};
 use tv_core::registry::ProviderEntry;
 use tv_core::setup::{ApiError, QuickConnectState, ServerApi, Ticket};
+#[cfg(feature = "tuner")]
+use tv_core::sources::Action;
 use tv_core::sources::manage::entry_of;
 use tv_core::sources::{
     Account, ConfigSpec, Connector, Field, FieldKind, Found, Library, Report, SignIn, Store, Sweep,
@@ -723,6 +725,9 @@ pub const TUNER_PLANS: &[(&str, &str)] = &[
 ];
 
 #[cfg(feature = "tuner")]
+const SATELLITE_PLANS: &[&str] = &["astra-19.2e", "astra-28.2e", "hotbird-13e"];
+
+#[cfg(feature = "tuner")]
 pub fn tuner_spec() -> ConfigSpec {
     ConfigSpec::new(
         "tuner",
@@ -743,11 +748,13 @@ pub fn tuner_spec() -> ConfigSpec {
     )
     .field(
         Field::new("url", "Tuner address", FieldKind::Text, Store::Url)
-            .help("The address of the SAT>IP server or HDHomeRun. Empty for a DVB card"),
+            .when("backend", &["satip", "hdhomerun"])
+            .help("The address of the SAT>IP server or HDHomeRun"),
     )
     .field(
         Field::option("plan", "Network to scan", FieldKind::Choice)
             .choices(TUNER_PLANS)
+            .when("backend", &["satip", "dvb"])
             .help("The satellite, or the cable or terrestrial frequency plan, to scan for channels"),
     )
     .field(
@@ -757,43 +764,47 @@ pub fn tuner_spec() -> ConfigSpec {
                 ("single", "Single band, 9750 MHz"),
             ])
             .default("universal")
+            .when("backend", &["satip", "dvb"])
+            .when("plan", SATELLITE_PLANS)
             .help("The LNB on the dish. A single band LNB only covers the low band, so the scan skips the high band"),
     )
     .field(
         Field::option("source", "DiSEqC input", FieldKind::Number)
             .range(1, 4)
             .default("1")
+            .when("backend", &["satip"])
+            .when("plan", SATELLITE_PLANS)
             .help("The satellite input of the SAT>IP server, 1 to 4, sent as src in the tuning request"),
     )
     .field(
         Field::option("adapter", "DVB adapter", FieldKind::Number)
             .range(0, 15)
             .default("0")
-            .help("The number of the DVB adapter in this box, used for a DVB card"),
+            .when("backend", &["dvb"])
+            .help("The number of the DVB adapter in this box"),
     )
     .field(
         Field::new("path", "Guide override", FieldKind::Path, Store::Path)
             .help("An XMLTV guide address or file that replaces the guide from the air. Leave empty to use the air"),
     )
-    .action(
-        "scan",
-        "Scan for channels",
-        "Quick scan of the transponders already known to carry channels when this plan was scanned before, otherwise a full scan. Carries on where it stopped",
+    .with_action(
+        Action::new(
+            "scan",
+            "Scan for channels",
+            "Save the tuner and open the scan, with progress, stop and carry on later",
+        )
+        .when("backend", &["satip", "dvb"])
+        .needs(&["url", "plan"])
+        .opens_scan(),
     )
-    .action(
-        "scan_fresh",
-        "Full scan",
-        "Forget the stored channels and scan the whole network again, for a first scan or a new satellite",
-    )
-    .action(
-        "guide",
-        "Read the guide from the air",
-        "Listen for programme information on each transponder",
-    )
-    .action(
-        "device_rescan",
-        "Rescan on the device",
-        "Ask an HDHomeRun to scan its own channels",
+    .with_action(
+        Action::new(
+            "device_rescan",
+            "Rescan on the device",
+            "Ask the HDHomeRun to scan its own channels",
+        )
+        .when("backend", &["hdhomerun"])
+        .needs(&["url"]),
     )
 }
 

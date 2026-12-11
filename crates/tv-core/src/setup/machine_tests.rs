@@ -1,7 +1,7 @@
 use super::fakes::{FAKE_TOKEN, FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs};
-use super::machine::{Action, Effect, Event, Reply, Screen, Setup};
 #[cfg(feature = "os")]
 use super::machine::LINK_GRACE_SECS;
+use super::machine::{Action, Effect, Event, Reply, Screen, Setup};
 use super::runner::Connectors;
 use super::{QuickConnectState, Runner};
 use crate::focus::Key;
@@ -284,6 +284,7 @@ fn the_grid_lists_detected_servers_first_then_a_card_per_backend_then_skip() {
         rig.items(),
         [
             PickItem::Detected(0),
+            PickItem::Address,
             PickItem::Type(0),
             PickItem::Type(1),
             PickItem::Type(2),
@@ -364,7 +365,7 @@ fn a_card_without_detection_opens_its_form() {
     let mut rig = Rig::new(vec![]);
     let fx = rig.boot();
     reply_detect(&mut rig, &fx[0], vec![]);
-    rig.keys(&[Key::Right, Key::Select]);
+    rig.keys(&[Key::Right, Key::Right, Key::Select]);
     assert!(matches!(rig.ed().stage, Stage::Form { .. }));
     assert_eq!(rig.ed().spec.as_ref().unwrap().kind, "faketoken");
 }
@@ -406,7 +407,7 @@ fn a_source_field_is_typed_by_moving_down_right_and_up_on_the_keys() {
     let mut rig = Rig::new(vec![]);
     let fx = rig.boot();
     reply_detect(&mut rig, &fx[0], vec![]);
-    rig.keys(&[Key::Right, Key::Right, Key::Select]);
+    rig.keys(&[Key::Right, Key::Right, Key::Right, Key::Select]);
     rig.go_to_row(Row::Field("path"));
     rig.key(Key::Select);
     walk_keys(&mut rig.setup);
@@ -418,7 +419,7 @@ fn a_card_with_no_sign_in_saves_from_its_form_and_loops_to_add_another() {
     let mut rig = Rig::new(vec![]);
     let fx = rig.boot();
     reply_detect(&mut rig, &fx[0], vec![]);
-    rig.keys(&[Key::Right, Key::Right, Key::Select]);
+    rig.keys(&[Key::Right, Key::Right, Key::Right, Key::Select]);
     assert_eq!(rig.ed().spec.as_ref().unwrap().kind, "fakeplain");
     rig.type_into("path", "/media");
     rig.go_to_row(Row::Save);
@@ -432,7 +433,7 @@ fn a_failed_test_returns_to_the_form_with_the_reason_and_the_typed_fields_kept()
     let mut rig = Rig::new(vec![]);
     let fx = rig.boot();
     reply_detect(&mut rig, &fx[0], vec![]);
-    rig.keys(&[Key::Right, Key::Select]);
+    rig.keys(&[Key::Right, Key::Right, Key::Select]);
     rig.type_into("url", "nas.local");
     rig.type_into("credential", "wrong-key");
     rig.go_to_row(Row::Test);
@@ -469,7 +470,7 @@ fn add_another_source_starts_a_fresh_grid_without_the_skip_card() {
     let fx = rig.boot();
     reply_detect(&mut rig, &fx[0], vec![]);
     assert!(rig.items().contains(&PickItem::Skip));
-    rig.keys(&[Key::Right, Key::Right, Key::Select]);
+    rig.keys(&[Key::Right, Key::Right, Key::Right, Key::Select]);
     rig.type_into("path", "/a");
     rig.go_to_row(Row::Save);
     rig.key(Key::Select);
@@ -481,7 +482,7 @@ fn add_another_source_starts_a_fresh_grid_without_the_skip_card() {
     assert!(matches!(rig.setup.screen, Screen::Sources));
     assert!(rig.ed().is_picking());
     assert!(!rig.items().contains(&PickItem::Skip));
-    rig.keys(&[Key::Right, Key::Right, Key::Select]);
+    rig.keys(&[Key::Right, Key::Right, Key::Right, Key::Select]);
     rig.type_into("path", "/b");
     rig.go_to_row(Row::Save);
     rig.key(Key::Select);
@@ -493,7 +494,7 @@ fn finishing_after_a_source_was_added_ends_setup_without_the_skip_marker() {
     let mut rig = Rig::new(vec![]);
     let fx = rig.boot();
     reply_detect(&mut rig, &fx[0], vec![]);
-    rig.keys(&[Key::Right, Key::Right, Key::Select]);
+    rig.keys(&[Key::Right, Key::Right, Key::Right, Key::Select]);
     rig.type_into("path", "/a");
     rig.go_to_row(Row::Save);
     rig.key(Key::Select);
@@ -533,10 +534,10 @@ fn a_late_discovery_result_joins_the_row_and_the_focus_stays_on_the_same_card() 
     let mut rig = Rig::new(found());
     let fx = rig.boot();
     rig.keys(&[Key::Right]);
-    assert_eq!(rig.items()[rig.setup.selected()], PickItem::Type(1));
+    assert_eq!(rig.items()[rig.setup.selected()], PickItem::Type(0));
     reply_detect(&mut rig, &fx[0], found());
-    assert_eq!(rig.items().len(), 5);
-    assert_eq!(rig.items()[rig.setup.selected()], PickItem::Type(1));
+    assert_eq!(rig.items().len(), 6);
+    assert_eq!(rig.items()[rig.setup.selected()], PickItem::Type(0));
     assert!(!rig.ed().is_detecting());
 }
 
@@ -546,7 +547,7 @@ fn a_late_discovery_result_does_not_move_the_focus_off_the_card_it_was_on() {
     let fx = rig.boot();
     reply_detect(&mut rig, &fx[0], found());
     assert_eq!(rig.setup.selected(), 1);
-    assert_eq!(rig.items()[1], PickItem::Type(0));
+    assert_eq!(rig.items()[1], PickItem::Address);
 }
 
 #[test]

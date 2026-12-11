@@ -60,6 +60,8 @@ mod satip_capture;
 mod satip_discovery;
 #[path = "../scan_timing.rs"]
 mod scan_timing;
+#[path = "../source_rows.rs"]
+mod source_rows;
 #[path = "../sources_jellyfin.rs"]
 mod sources_jellyfin;
 #[path = "../tuner.rs"]

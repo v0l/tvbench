@@ -225,6 +225,7 @@ impl SourceFlow {
 }
 
 pub const CARD_W: f32 = 400.0;
+pub const ADDRESS_TITLE: &str = "Add by address";
 pub const CARD_H: f32 = 176.0;
 pub const CARD_GAP: f32 = 24.0;
 
