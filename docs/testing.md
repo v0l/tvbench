@@ -17,7 +17,7 @@ Do not run `cargo test -- --test-threads=1`. Plain `cargo test` still works afte
 
 - A setup script, `scripts/test-env.sh`, scans the GStreamer plugins once per run into `gst-registry-<arch>.bin` in the target directory and gives every test `GST_REGISTRY` with updates off. Without it every test process (each has its own temporary HOME) scanned the plugins again, which cost 6 s alone and over a minute per test when many started together. The same script sets the lavapipe variables below when they are unset.
 - `slow-timeout` marks a test slow after 30 s and kills it after 60 s, so the one minute rule fails the run instead of being a guideline.
-- The `media` test group holds the GStreamer and player tests (the `desktop` and `radio_live` binaries and the probe modules of the tv-app lib). It runs at most 6 at once. The heaviest of them peaks at about 2.2 GB, and 6 of them stay inside a 12 GB cap with room for the light tests, which use every core.
+- The `media` test group holds the GStreamer and player tests (the `desktop` and `radio_live` binaries and the probe modules of the tv-app lib). It runs at most 5 at once: the heaviest of them (a 4K HEVC cut) peaks at 2.3 GB, so 5 fit a 12 GB cap. The median test process peaks at 4 MB and the 90th percentile at 130 MB, so the light tests use every core.
 - Retries are off in every profile. A test that fails sometimes is fixed, not retried.
 - The `ci` profile is what CI and `scripts/ci-local` run.
 - The `slow` profile runs the ignored tests that need real hardware or an idle machine: `cargo nextest run -P slow --run-ignored only`. The real GPU decoder test runs through `scripts/test-gpu1.sh`, which takes GPU 1 through `gpu-run` when it exists, so a test never decodes on the display GPU.

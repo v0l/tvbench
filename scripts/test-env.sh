@@ -13,6 +13,14 @@ tvbench_test_env() {
         if [ -s "$reg" ]; then
             vars+=("GST_REGISTRY=$reg" "GST_REGISTRY_UPDATE=no")
         fi
+        local plugin ranks=""
+        for plugin in nvcodec va vaapi v4l2codecs v4l2 qsv msdk; do
+            ranks+=$(GST_REGISTRY="$reg" GST_REGISTRY_UPDATE=no gst-inspect-1.0 "$plugin" 2>/dev/null |
+                awk '/^  [a-z0-9]+: / { name = $1; sub(":", "", name); if (name ~ /dec$|postproc$/) printf "%s:NONE,", name }')
+        done
+        if [ -n "$ranks" ]; then
+            vars+=("GST_PLUGIN_FEATURE_RANK=${ranks%,}")
+        fi
     fi
     if [ -f /usr/share/vulkan/icd.d/lvp_icd.json ] && [ -z "${VK_ICD_FILENAMES:-}" ]; then
         vars+=("VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json" "__EGL_VENDOR_LIBRARY_FILENAMES=/nonexistent")

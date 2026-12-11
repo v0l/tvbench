@@ -7,7 +7,7 @@ command = { command-line = "scripts/test-env.sh", relative-to = "workspace-root"
 command = { command-line = "scripts/test-gpu1.sh", relative-to = "workspace-root" }
 
 [test-groups]
-media = { max-threads = 6 }
+media = { max-threads = 5 }
 
 [profile.default]
 fail-fast = false

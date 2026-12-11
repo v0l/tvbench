@@ -465,13 +465,17 @@ fn scan_screens_fit_and_write_stills() {
         a.open_scan_with(job(Arc::new(SlowSky)));
         a.press(Key::Select);
         wait_until(&mut a, "progress", || scan_view().done >= 3);
-        for _ in 0..4 {
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        let (p, boxes) = loop {
             a.settle(0.1);
             st.begin_frame(1.0 / 60.0);
-            let _ = a.paint(&mut st, w, h);
-        }
-        let p = a.paint(&mut st, w, h);
-        let boxes = st.r.measured_text_boxes(&p);
+            let p = a.paint(&mut st, w, h);
+            let boxes = st.r.measured_text_boxes(&p);
+            let tuning = boxes.iter().any(|b| b.0.starts_with("Tuning "));
+            if tuning || !scan_view().running || std::time::Instant::now() > deadline {
+                break (p, boxes);
+            }
+        };
         for v in violations(&boxes, w, h, 0.0) {
             failures.push(format!("scan {w}x{h}: {v}"));
         }
