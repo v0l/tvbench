@@ -142,16 +142,13 @@ impl Pointable for SettingsView {
     }
 
     fn indicator(&self, env: &Env) -> Option<crate::pointer::Indicator> {
-        if self.scroll.max_offset() <= 0.0 {
-            return None;
-        }
         let view = env.layout.h - CONTENT_TOP - HELP_H - HELP_GAP;
-        let total = self.scroll.max_offset() + view;
-        Some(crate::pointer::Indicator {
-            start: (self.scroll.offset() / total).clamp(0.0, 1.0),
-            size: (view / total).clamp(0.05, 1.0),
-            track: Rect::new(env.layout.right() + 56.0, CONTENT_TOP, 6.0, view - 40.0),
-        })
+        crate::pointer::Indicator::of(
+            self.scroll.offset(),
+            self.scroll.max_offset(),
+            view,
+            Rect::new(env.layout.right() + 56.0, CONTENT_TOP, 6.0, view - 40.0),
+        )
     }
 }
 

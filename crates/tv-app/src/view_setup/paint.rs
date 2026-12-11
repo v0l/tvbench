@@ -182,7 +182,7 @@ impl SetupView {
         );
         ui::glass(p, panel, 40.0, 0.25);
         p.push_clip(panel);
-        let scroll = self.scroll.value;
+        let scroll = self.scroll.offset();
         let sel = self.sel.value;
         let row_y = |i: f32| panel.y + 12.0 + (i - scroll) * ROW_PITCH;
         let pill = Rect::new(panel.x + 12.0, row_y(sel), panel.w - 24.0, ROW_H);

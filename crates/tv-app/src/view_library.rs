@@ -1,7 +1,8 @@
 use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::{MediaItem, MediaKind};
-use tv_core::motion::{Tween, curve, spring_cfg, time};
+use tv_core::motion::spring_cfg;
+use glass_bench_core::scroll::{ScrollSnapshot, ScrollSource, Scroller};
 use glass_bench_render::{Painter, TextStyle};
 
 use crate::app::Env;
@@ -108,7 +109,7 @@ pub struct LibraryView {
     pub grid: FocusGrid,
     pub anim: FocusAnim,
     pub backdrop: Backdrop,
-    yscroll: Tween,
+    yscroll: Scroller,
     appear: f32,
     t: f32,
     pub hide: Option<usize>,
@@ -134,7 +135,7 @@ impl LibraryView {
             grid: FocusGrid::new(vec![RowSpec::strip(1)]),
             anim: FocusAnim::new(),
             backdrop: Backdrop::default(),
-            yscroll: Tween::new(0.0),
+            yscroll: crate::ui::scroller(),
             appear: 0.0,
             t: 0.0,
             hide: None,
@@ -172,7 +173,7 @@ impl LibraryView {
                 }
             }
             self.retarget(true);
-            self.yscroll.snap(self.yscroll.target());
+            self.yscroll.restore(self.yscroll.snapshot());
         }
     }
 
@@ -219,7 +220,7 @@ impl LibraryView {
         }
         self.anim = FocusAnim::new();
         self.anim.sync(&self.grid, true);
-        self.yscroll.snap(0.0);
+        self.yscroll.restore(ScrollSnapshot { offset: 0.0 });
     }
 
     fn filter_index(&self) -> usize {
@@ -272,7 +273,7 @@ impl LibraryView {
         let r = (row - 1) as f32;
         let rect = Rect::new(
             self.x0 + col as f32 * PITCH_X,
-            300.0 + r * PITCH_Y - self.yscroll.value(),
+            300.0 + r * PITCH_Y - self.yscroll.offset(),
             CARD.0,
             CARD.1,
         );
@@ -298,12 +299,18 @@ impl LibraryView {
         } else {
             0.0
         };
-        let dur = if reduced { 0.0 } else { time::SCROLL };
-        self.yscroll.retarget(target, dur, curve::SCROLL);
+        self.sync_extent(reduced);
+        self.yscroll.scroll_to(target);
+    }
+
+    fn sync_extent(&mut self, reduced: bool) {
+        self.yscroll.set_reduced(reduced);
+        self.yscroll
+            .set_extent(self.content_h() + self.view_h * (1.0 - self.anchor), self.view_h);
     }
 
     fn max_y(&self) -> f32 {
-        (self.content_h() - self.view_h + self.view_h * (1.0 - self.anchor)).max(0.0)
+        self.yscroll.max()
     }
 
     fn after_move(&mut self, before: tv_core::focus::Focus, env: &Env) {
@@ -466,7 +473,7 @@ impl LibraryView {
             let row = r + 1;
             let rect = Rect::new(
                 x0 + c as f32 * PITCH_X,
-                300.0 + r as f32 * PITCH_Y - self.yscroll.value(),
+                300.0 + r as f32 * PITCH_Y - self.yscroll.offset(),
                 CARD.0,
                 CARD.1,
             );
@@ -539,17 +546,13 @@ impl Pointable for LibraryView {
     }
 
     fn scroll(&mut self, _at: (f32, f32), _dx: f32, dy: f32, direct: bool, env: &mut Env) -> bool {
-        let dur = if direct || env.settings.reduced {
-            0.0
-        } else {
-            0.12
-        };
-        let to = (self.yscroll.target() + dy).clamp(0.0, self.max_y());
-        if to == self.yscroll.target() {
-            return false;
+        self.sync_extent(env.settings.reduced);
+        if direct {
+            return self.yscroll.scroll_by(ScrollSource::TouchDrag, dy);
         }
-        self.yscroll.retarget(to, dur, curve::SCROLL);
-        true
+        let before = self.yscroll.target();
+        self.yscroll.scroll_to_with(before + dy, crate::ui::wheel_glide());
+        self.yscroll.target() != before
     }
 
     fn type_ahead(&mut self, c: char, env: &mut Env) -> bool {
@@ -578,16 +581,12 @@ impl Pointable for LibraryView {
     }
 
     fn indicator(&self, env: &Env) -> Option<Indicator> {
-        let max = self.max_y();
-        if max <= 0.0 {
-            return None;
-        }
-        let total = max + self.view_h - 300.0;
-        Some(Indicator {
-            start: (self.yscroll.value() / total).clamp(0.0, 1.0),
-            size: ((self.view_h - 300.0) / total).clamp(0.05, 1.0),
-            track: Rect::new(env.layout.right() + 56.0, 260.0, 6.0, self.view_h - 340.0),
-        })
+        Indicator::of(
+            self.yscroll.offset(),
+            self.max_y(),
+            self.view_h - 300.0,
+            Rect::new(env.layout.right() + 56.0, 260.0, 6.0, self.view_h - 340.0),
+        )
     }
 }
 

@@ -153,7 +153,7 @@ impl DetailsView {
                 TextStyle::new(34.0, 700, crate::ui::txt(0.9)),
             );
             p.push_clip(Rect::new(0.0, 820.0 + dy, lay.w, 260.0));
-            let sx = self.xscroll.value();
+            let sx = self.xscroll.offset();
             for (i, c) in kids.iter().enumerate() {
                 let x = 96.0 + dx + i as f32 * 340.0 - sx;
                 if x > lay.w || x < -340.0 {

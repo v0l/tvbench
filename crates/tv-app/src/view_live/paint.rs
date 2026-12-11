@@ -127,7 +127,7 @@ impl LiveView {
         lp::paint_time_header(p, &self.model, &g);
         let range = self.visible_range();
         self.frame_rows = range.len();
-        let off = self.scroll.value();
+        let off = self.scroll.offset();
         let metrics = self.metrics();
         let area = g.area;
         p.push_clip(area);
@@ -287,7 +287,7 @@ impl LiveView {
         let g = self.geo;
         let range = self.visible_range();
         self.frame_rows = range.len();
-        let off = self.scroll.value();
+        let off = self.scroll.offset();
         let metrics = self.metrics();
         let area = g.area;
         let focus_row = self.model.focus_row();
@@ -323,7 +323,7 @@ impl LiveView {
         let events = self.programme_events();
         let range = self.visible_range();
         self.frame_rows = range.len();
-        let off = self.scroll.value();
+        let off = self.scroll.offset();
         let metrics = self.metrics();
         let area = g.area;
         p.push_clip(area);

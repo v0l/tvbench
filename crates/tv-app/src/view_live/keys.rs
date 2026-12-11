@@ -159,7 +159,7 @@ impl LiveView {
         self.programmes_row = Some(self.model.focus_row());
         self.prog_sel = 0;
         self.follow = true;
-        self.scroll.snap(0.0);
+        self.scroll.restore(ScrollSnapshot { offset: 0.0 });
     }
 
     pub(super) fn press_programmes(&mut self, key: Key, env: &Env) -> Outcome {
@@ -185,7 +185,7 @@ impl LiveView {
             Key::Back => {
                 self.programmes_row = None;
                 self.follow = true;
-                self.scroll.snap(0.0);
+                self.scroll.restore(ScrollSnapshot { offset: 0.0 });
                 Outcome::None
             }
             _ => Outcome::None,

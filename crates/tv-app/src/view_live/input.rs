@@ -66,13 +66,18 @@ impl Pointable for LiveView {
     }
 
     fn scroll(&mut self, _at: (f32, f32), _dx: f32, dy: f32, direct: bool, env: &mut Env) -> bool {
-        let max = (self.metrics().content_height() - self.geo.area.h).max(0.0);
-        let to = (self.scroll.target() + dy).clamp(0.0, max);
-        if (to - self.scroll.target()).abs() < 0.01 {
+        self.sync_extent();
+        self.scroll.set_reduced(env.settings.reduced);
+        if direct {
+            let moved = self.scroll.scroll_by(ScrollSource::TouchDrag, dy);
+            self.last_focus_row = self.focus_index();
+            return moved;
+        }
+        let before = self.scroll.target();
+        self.scroll.scroll_to_with(before + dy, crate::ui::wheel_glide());
+        if (self.scroll.target() - before).abs() < 0.01 {
             return false;
         }
-        let dur = if direct || env.settings.reduced { 0.0 } else { 0.12 };
-        self.scroll.retarget(to, dur, curve::SCROLL);
         self.last_focus_row = self.focus_index();
         true
     }
@@ -85,20 +90,12 @@ impl Pointable for LiveView {
     }
 
     fn indicator(&self, env: &Env) -> Option<Indicator> {
-        let max = (self.metrics().content_height() - self.geo.area.h).max(0.0);
-        if max <= 0.0 {
-            return None;
-        }
-        let total = max + self.geo.area.h;
-        Some(Indicator {
-            start: (self.scroll.value() / total).clamp(0.0, 1.0),
-            size: (self.geo.area.h / total).clamp(0.05, 1.0),
-            track: Rect::new(
-                env.layout.right() + 20.0,
-                self.geo.area.y,
-                6.0,
-                self.geo.area.h,
-            ),
-        })
+        let area = self.geo.area;
+        Indicator::of(
+            self.scroll.offset(),
+            (self.metrics().content_height() - area.h).max(0.0),
+            area.h,
+            Rect::new(env.layout.right() + 20.0, area.y, 6.0, area.h),
+        )
     }
 }

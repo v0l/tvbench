@@ -1,6 +1,7 @@
 use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::MediaItem;
+use glass_bench_core::scroll::{ScrollSource, Scroller};
 use tv_core::motion::{Tween, curve, time};
 use glass_bench_render::{Painter, TextStyle};
 
@@ -38,7 +39,7 @@ pub struct SearchView {
     cols: usize,
     view_h: f32,
     anchor: f32,
-    yscroll: Tween,
+    yscroll: Scroller,
     view_w: f32,
     side_by_side: bool,
     hits: Hits,
@@ -73,7 +74,7 @@ impl SearchView {
             cols: COLS,
             view_h: 1080.0,
             anchor: tv_core::scroll::ANCHOR,
-            yscroll: Tween::new(0.0),
+            yscroll: crate::ui::scroller(),
             view_w: 1920.0,
             side_by_side: true,
             hits: Hits::default(),
@@ -163,7 +164,7 @@ impl SearchView {
         self.anim = FocusAnim::new();
         self.anim.sync(&self.grid, true);
         self.retarget(true);
-        self.yscroll.snap(self.yscroll.target());
+        self.yscroll.restore(self.yscroll.snapshot());
     }
 
     pub fn slot_index(&self, row: usize, col: usize) -> usize {
@@ -183,16 +184,19 @@ impl SearchView {
         } else {
             0.0
         };
-        let dur = if reduced { 0.0 } else { time::SCROLL };
-        self.yscroll.retarget(target, dur, curve::SCROLL);
+        self.sync_extent(reduced);
+        self.yscroll.scroll_to(target);
     }
 
-    fn max_y(&self) -> f32 {
+    fn sync_extent(&mut self, reduced: bool) {
         let rows = self.results.len().div_ceil(self.cols);
-        if rows == 0 || self.content_h() <= self.view_h {
-            return 0.0;
-        }
-        self.content_h() - self.view_h + self.view_h * (1.0 - self.anchor)
+        let content = if rows == 0 || self.content_h() <= self.view_h {
+            self.view_h
+        } else {
+            self.content_h() + self.view_h * (1.0 - self.anchor)
+        };
+        self.yscroll.set_reduced(reduced);
+        self.yscroll.set_extent(content, self.view_h);
     }
 
     fn results_y(&self) -> f32 {
@@ -203,7 +207,7 @@ impl SearchView {
         let (r, c) = (index / self.cols, index % self.cols);
         Rect::new(
             96.0 + self.dx + c as f32 * PITCH_X,
-            self.results_y() + r as f32 * PITCH_Y - self.yscroll.value(),
+            self.results_y() + r as f32 * PITCH_Y - self.yscroll.offset(),
             CARD.0,
             CARD.1,
         )
@@ -293,7 +297,7 @@ impl SearchView {
         let reduced = env.settings.reduced;
         let lay = env.layout;
         self.fit(&lay);
-        let (dx, dy) = (self.dx, self.dy - self.yscroll.value());
+        let (dx, dy) = (self.dx, self.dy - self.yscroll.offset());
         let e = self.appear.value();
         p.gradient(
             lay.full,
@@ -531,13 +535,13 @@ impl Pointable for SearchView {
     }
 
     fn scroll(&mut self, _at: (f32, f32), _dx: f32, dy: f32, direct: bool, env: &mut Env) -> bool {
-        let dur = if direct || env.settings.reduced { 0.0 } else { 0.12 };
-        let to = (self.yscroll.target() + dy).clamp(0.0, self.max_y());
-        if to == self.yscroll.target() {
-            return false;
+        self.sync_extent(env.settings.reduced);
+        if direct {
+            return self.yscroll.scroll_by(ScrollSource::TouchDrag, dy);
         }
-        self.yscroll.retarget(to, dur, curve::SCROLL);
-        true
+        let before = self.yscroll.target();
+        self.yscroll.scroll_to_with(before + dy, crate::ui::wheel_glide());
+        self.yscroll.target() != before
     }
 
     fn key(&mut self, key: Key, env: &mut Env) -> Outcome {

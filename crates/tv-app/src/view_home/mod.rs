@@ -5,7 +5,8 @@ use tv_core::apps::AppEntry;
 use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::{MediaId, MediaItem};
-use tv_core::motion::{Tween, curve, time};
+use glass_bench_core::scroll::{ScrollSnapshot, ScrollSource, Scroller};
+
 use tv_core::provider::RowRole;
 
 use crate::app::Env;
@@ -100,8 +101,8 @@ pub struct HomeView {
     pub apps: Vec<AppEntry>,
     pub grid: FocusGrid,
     pub anim: FocusAnim,
-    xscroll: Vec<Tween>,
-    yscroll: Tween,
+    xscroll: Vec<Scroller>,
+    yscroll: Scroller,
     pub backdrop: Backdrop,
     pub hero: MediaItem,
     pub t: f32,
@@ -186,8 +187,8 @@ impl HomeView {
             apps,
             grid,
             anim: FocusAnim::new(),
-            xscroll: (0..n).map(|_| Tween::new(0.0)).collect(),
-            yscroll: Tween::new(0.0),
+            xscroll: (0..n).map(|_| crate::ui::scroller()).collect(),
+            yscroll: crate::ui::scroller(),
             backdrop: Backdrop::default(),
             hero,
             t: 0.0,
@@ -254,17 +255,27 @@ impl HomeView {
         self.fit_rows = lay.rows_fit();
         self.hero_dy = lay.hero_dy();
         if changed {
+            self.sync_extents(false);
             let targets: Vec<f32> = (0..self.grid.row_count())
                 .map(|r| self.x_target(r))
                 .collect();
             for (t, v) in self.xscroll.iter_mut().zip(targets) {
-                t.retarget(v, 0.0, curve::SCROLL);
-                t.snap(v);
+                t.restore(ScrollSnapshot { offset: v });
             }
             let yt = self.y_target();
-            self.yscroll.retarget(yt, 0.0, curve::SCROLL);
-            self.yscroll.snap(yt);
+            self.yscroll.restore(ScrollSnapshot { offset: yt });
         }
+    }
+
+    fn sync_extents(&mut self, reduced: bool) {
+        let view_w = self.view_w - 192.0;
+        for r in self.first_row..self.xscroll.len().min(self.grid.row_count()) {
+            let max = self.row_max_x(r);
+            self.xscroll[r].set_reduced(reduced);
+            self.xscroll[r].set_extent(max + view_w, view_w);
+        }
+        self.yscroll.set_reduced(reduced);
+        self.yscroll.set_extent(self.content_h(), self.view_h);
     }
 
     fn x_target(&self, row: usize) -> f32 {
@@ -304,30 +315,28 @@ impl HomeView {
     }
 
     fn retarget(&mut self, snap: bool, reduced: bool) {
-        let dur = if reduced { 0.0 } else { time::SCROLL };
+        self.sync_extents(reduced);
         for r in 0..self.grid.row_count() {
             let target = self.x_target(r);
-            if self.xscroll[r].target() != target {
-                self.xscroll[r].retarget(target, dur, curve::SCROLL);
-                if snap {
-                    self.xscroll[r].snap(target);
-                }
+            if snap {
+                self.xscroll[r].restore(ScrollSnapshot { offset: target });
+            } else {
+                self.xscroll[r].scroll_to(target);
             }
         }
         let yt = self.y_target();
-        if self.yscroll.target() != yt {
-            self.yscroll.retarget(yt, dur, curve::SCROLL);
-            if snap {
-                self.yscroll.snap(yt);
-            }
+        if snap {
+            self.yscroll.restore(ScrollSnapshot { offset: yt });
+        } else {
+            self.yscroll.scroll_to(yt);
         }
     }
 
     pub fn card_rect(&self, row: usize, col: usize) -> Rect {
         let (cw, ch, pitch) = self.pitch(row);
         let ri = (row - self.first_row) as f32;
-        let ry = self.base - self.yscroll.value() + ri * ROW_PITCH;
-        let x = 96.0 + col as f32 * pitch - self.xscroll[row].value();
+        let ry = self.base - self.yscroll.offset() + ri * ROW_PITCH;
+        let x = 96.0 + col as f32 * pitch - self.xscroll[row].offset();
         let r = Rect::new(x, ry, cw, ch);
         r.scale_about_center(1.0 + 0.11 * self.anim.amt(row, col).clamp(0.0, 1.25))
     }
@@ -367,7 +376,7 @@ impl HomeView {
     }
 
     fn max_y(&self) -> f32 {
-        (self.content_h() - self.view_h).max(0.0)
+        self.yscroll.max()
     }
 }
 
@@ -424,28 +433,24 @@ impl Pointable for HomeView {
     }
 
     fn scroll(&mut self, at: (f32, f32), dx: f32, dy: f32, direct: bool, env: &mut Env) -> bool {
-        let dur = if direct || env.settings.reduced {
-            0.0
-        } else {
-            0.12
-        };
+        self.sync_extents(env.settings.reduced);
         if dx.abs() > dy.abs() {
             let Some(row) = self.hits.row_at(at.1).filter(|r| *r >= self.first_row) else {
                 return false;
             };
-            let to = (self.xscroll[row].target() + dx).clamp(0.0, self.row_max_x(row));
-            if to == self.xscroll[row].target() {
-                return false;
+            if direct {
+                return self.xscroll[row].scroll_by(ScrollSource::TouchDrag, dx);
             }
-            self.xscroll[row].retarget(to, dur, curve::SCROLL);
-            return true;
+            let before = self.xscroll[row].target();
+            self.xscroll[row].scroll_to_with(before + dx, crate::ui::wheel_glide());
+            return self.xscroll[row].target() != before;
         }
-        let to = (self.yscroll.target() + dy).clamp(0.0, self.max_y());
-        if to == self.yscroll.target() {
-            return false;
+        if direct {
+            return self.yscroll.scroll_by(ScrollSource::TouchDrag, dy);
         }
-        self.yscroll.retarget(to, dur, curve::SCROLL);
-        true
+        let before = self.yscroll.target();
+        self.yscroll.scroll_to_with(before + dy, crate::ui::wheel_glide());
+        self.yscroll.target() != before
     }
 
     fn type_ahead(&mut self, c: char, env: &mut Env) -> bool {
@@ -470,17 +475,12 @@ impl Pointable for HomeView {
     }
 
     fn indicator(&self, env: &Env) -> Option<Indicator> {
-        let max = self.max_y();
-        if max <= 0.0 {
-            return None;
-        }
-        let lay = env.layout;
-        let total = max + self.view_h;
-        Some(Indicator {
-            start: (self.yscroll.value() / total).clamp(0.0, 1.0),
-            size: (self.view_h / total).clamp(0.05, 1.0),
-            track: Rect::new(lay.right() + 56.0, 220.0, 6.0, lay.h - 300.0),
-        })
+        Indicator::of(
+            self.yscroll.offset(),
+            self.max_y(),
+            self.view_h,
+            Rect::new(env.layout.right() + 56.0, 220.0, 6.0, env.layout.h - 300.0),
+        )
     }
 }
 
