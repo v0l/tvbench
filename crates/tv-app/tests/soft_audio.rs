@@ -25,11 +25,11 @@ fn info(codec: &str, channels: u16, rate: u32) -> AudioInfo {
 fn tone_strength(pcm: &[f32], rate: u32, hz: f64) -> (f64, f64) {
     let skip = pcm.len() / 2 / 10;
     let (mut re, mut im, mut energy, mut n) = (0.0, 0.0, 0.0, 0.0);
-    for (i, f) in pcm.chunks_exact(2).enumerate().skip(skip) {
+    for (i, left) in pcm.iter().step_by(2).enumerate().skip(skip) {
         let a = 2.0 * std::f64::consts::PI * hz * i as f64 / rate as f64;
-        re += f[0] as f64 * a.cos();
-        im += f[0] as f64 * a.sin();
-        energy += (f[0] as f64).powi(2);
+        re += *left as f64 * a.cos();
+        im += *left as f64 * a.sin();
+        energy += (*left as f64).powi(2);
         n += 1.0;
     }
     let tone = 2.0 * (re * re + im * im).sqrt() / n;

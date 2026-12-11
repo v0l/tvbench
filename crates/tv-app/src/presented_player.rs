@@ -449,10 +449,10 @@ impl PresentedPlayer {
                     Some(p) => p,
                     None => {
                         o.demux_done = true;
-                        if let Some(v) = o.video.as_mut() {
-                            if o.soft.is_none() || o.waiting_video.is_empty() {
-                                o.video_flush = Some(v.flush().map_err(|e| e.to_string())?);
-                            }
+                        if let Some(v) = o.video.as_mut()
+                            && (o.soft.is_none() || o.waiting_video.is_empty())
+                        {
+                            o.video_flush = Some(v.flush().map_err(|e| e.to_string())?);
                         }
                         if let Some(a) = o.audio.as_mut() {
                             o.audio_flush = Some(a.flush().map_err(|e| e.to_string())?);
@@ -555,10 +555,12 @@ impl PresentedPlayer {
                     .push_back(PlayerEvent::Position(pts_secs(o.position_us)));
             }
         }
-        if o.demux_done && o.video_flush.is_none() && o.waiting_video.is_empty() {
-            if let Some(v) = o.video.as_mut() {
-                o.video_flush = Some(v.flush().map_err(|e| e.to_string())?);
-            }
+        if o.demux_done
+            && o.video_flush.is_none()
+            && o.waiting_video.is_empty()
+            && let Some(v) = o.video.as_mut()
+        {
+            o.video_flush = Some(v.flush().map_err(|e| e.to_string())?);
         }
         if o.demux_done && !o.audio_ended && o.soft.as_ref().is_some_and(|s| s.is_drained()) {
             o.audio_ended = true;

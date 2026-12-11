@@ -349,11 +349,8 @@ fn decode_mpa(
     carry.extend_from_slice(data);
     let mut out = Vec::new();
     let mut at = 0;
-    loop {
-        let Some(rest) = carry.get(at..) else { break };
-        if rest.len() < 4 {
-            break;
-        }
+    while at + 4 <= carry.len() {
+        let rest = &carry[at..];
         let Some(len) = mpeg_frame_len(rest) else {
             at += 1;
             continue;
@@ -444,12 +441,12 @@ mod tests {
 
     fn rms_of_tone(samples: &[f32], rate: u32, hz: f32) -> (f32, f32) {
         let (mut re, mut im, mut energy) = (0.0f64, 0.0f64, 0.0f64);
-        for (i, f) in samples.chunks_exact(2).enumerate() {
+        for (i, left) in samples.iter().step_by(2).enumerate() {
             let t = i as f64 / rate as f64;
             let a = 2.0 * std::f64::consts::PI * hz as f64 * t;
-            re += f[0] as f64 * a.cos();
-            im += f[0] as f64 * a.sin();
-            energy += (f[0] as f64).powi(2);
+            re += *left as f64 * a.cos();
+            im += *left as f64 * a.sin();
+            energy += (*left as f64).powi(2);
         }
         let n = (samples.len() / 2) as f64;
         let tone = (2.0 * (re * re + im * im).sqrt() / n) as f32;
