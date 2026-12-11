@@ -461,6 +461,7 @@ impl LuminaPlayer {
         self.attempts = Some(attempts);
         let url = self.url.clone().unwrap_or_default();
         let media = lumina_video_core::video::VideoDecoderBackend::media_info(&decoder);
+        let video_origin = decoder.container().origin();
         let mut core = CorePlayer::with_decoder(url.clone(), Box::new(decoder));
         let handle = lumina_video_core::audio::AudioHandle::new();
         handle.set_volume(self.volume);
@@ -479,6 +480,7 @@ impl LuminaPlayer {
                 crate::audio_pipe::Settings {
                     follow_video_clock: true,
                     relative: true,
+                    origin: Some(video_origin),
                 },
             ));
         }
