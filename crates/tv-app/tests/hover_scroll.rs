@@ -199,6 +199,37 @@ fn a_still_pointer_over_a_long_live_list_holds_the_offset() {
 }
 
 #[test]
+fn the_wheel_never_scrolls_past_either_end_on_any_list() {
+    let mut st = stage();
+    for name in ["live", "library", "movies", "settings_long", "search"] {
+        let mut a = app_for(name);
+        common::rested(&mut a, &mut st, W, H);
+        let top = snapshot(&a);
+        for _ in 0..40 {
+            wheel(&mut a, 5.0);
+            frames(&mut a, &mut st, W, H, 2);
+        }
+        frames(&mut a, &mut st, W, H, 60);
+        if let Err(e) = unmoved(&top, &a) {
+            panic!("{name}: wheel up at the top moved the list: {e}");
+        }
+        for _ in 0..200 {
+            wheel(&mut a, -5.0);
+            frames(&mut a, &mut st, W, H, 1);
+        }
+        frames(&mut a, &mut st, W, H, 90);
+        let end = snapshot(&a);
+        for _ in 0..40 {
+            wheel(&mut a, -5.0);
+        }
+        frames(&mut a, &mut st, W, H, 90);
+        if let Err(e) = unmoved(&end, &a) {
+            panic!("{name}: wheel past the end moved the list: {e}");
+        }
+    }
+}
+
+#[test]
 fn wheel_then_pointer_then_click_then_keys_on_the_live_list() {
     let mut st = stage();
     let mut a = live();
