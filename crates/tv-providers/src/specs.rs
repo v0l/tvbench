@@ -578,7 +578,7 @@ pub fn jellyfin_spec() -> ConfigSpec {
             "jellyfin",
         )
         .sign_in(&[SignIn::QuickConnect, SignIn::UserPassword])
-        .discovery("Find on the network", "Jellyfin server"),
+        .discoverable(),
     )
 }
 
@@ -591,7 +591,7 @@ pub fn emby_spec() -> ConfigSpec {
             "emby",
         )
         .sign_in(&[SignIn::UserPassword])
-        .discovery("Find on the network", "Emby server"),
+        .discoverable(),
     )
 }
 
@@ -677,7 +677,7 @@ pub fn dlna_spec() -> ConfigSpec {
         "Media from a DLNA or UPnP server such as a NAS or a router",
         "dlna",
     )
-    .discovery("Find devices", "DLNA media server")
+    .discoverable()
     .field(
         Field::new(
             "url",
@@ -735,7 +735,7 @@ pub fn tuner_spec() -> ConfigSpec {
         "Watch live TV from a SAT>IP server, an HDHomeRun or a DVB card, with a channel scan and the guide from the air",
         "live",
     )
-    .discovery("Find tuners", "Tuner")
+    .discoverable()
     .field(
         Field::option("backend", "Tuner type", FieldKind::Choice)
             .choices(&[

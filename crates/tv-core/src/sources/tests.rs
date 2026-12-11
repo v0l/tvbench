@@ -13,7 +13,7 @@ use crate::setup::{ApiError, QuickConnectState, Ticket};
 fn server_spec() -> ConfigSpec {
     ConfigSpec::new("fake", "Fake server", "A test server", "server")
         .sign_in(&[SignIn::UserPassword, SignIn::QuickConnect])
-        .discovery("Find on the network", "Fake")
+        .discoverable()
         .with_libraries()
         .field(
             Field::new("url", "Server address", FieldKind::Url, Store::Url)

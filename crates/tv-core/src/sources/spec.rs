@@ -340,19 +340,13 @@ impl Action {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Discovery {
-    pub label: &'static str,
-    pub kind_label: &'static str,
-}
-
-#[derive(Clone, Debug, PartialEq)]
 pub struct ConfigSpec {
     pub kind: &'static str,
     pub title: &'static str,
     pub description: &'static str,
     pub icon: &'static str,
     pub sign_in: Vec<SignIn>,
-    pub discovery: Option<Discovery>,
+    pub discovery: bool,
     pub listed: bool,
     pub libraries: bool,
     pub fields: Vec<Field>,
@@ -374,7 +368,7 @@ impl ConfigSpec {
             description,
             icon,
             sign_in: vec![SignIn::None],
-            discovery: None,
+            discovery: false,
             listed: true,
             libraries: false,
             fields: vec![
@@ -413,8 +407,8 @@ impl ConfigSpec {
         self
     }
 
-    pub fn discovery(mut self, label: &'static str, kind_label: &'static str) -> ConfigSpec {
-        self.discovery = Some(Discovery { label, kind_label });
+    pub fn discoverable(mut self) -> ConfigSpec {
+        self.discovery = true;
         self
     }
 

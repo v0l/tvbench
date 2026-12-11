@@ -336,7 +336,7 @@ impl Editor {
     pub fn search_titles(&self) -> Vec<&'static str> {
         self.specs
             .iter()
-            .filter(|s| s.listed && s.discovery.is_some())
+            .filter(|s| s.listed && s.discovery)
             .map(|s| s.title)
             .collect()
     }
@@ -348,7 +348,7 @@ impl Editor {
     fn probe_kinds(&self) -> Vec<&'static str> {
         self.specs
             .iter()
-            .filter(|s| s.listed && s.discovery.is_some())
+            .filter(|s| s.listed && s.discovery)
             .map(|s| s.kind)
             .collect()
     }
@@ -369,7 +369,7 @@ impl Editor {
         let kinds: Vec<&'static str> = self
             .specs
             .iter()
-            .filter(|s| s.listed && s.discovery.is_some())
+            .filter(|s| s.listed && s.discovery)
             .map(|s| s.kind)
             .collect();
         let mut out = Vec::new();

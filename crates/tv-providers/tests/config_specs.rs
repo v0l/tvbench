@@ -64,12 +64,12 @@ fn media_servers_declare_sign_in_styles_discovery_and_icons() {
     let jf = r.config_spec("jellyfin").unwrap();
     assert!(jf.has_style(tv_core::sources::SignIn::QuickConnect));
     assert!(jf.has_style(tv_core::sources::SignIn::UserPassword));
-    assert!(jf.discovery.is_some());
+    assert!(jf.discovery);
     assert_eq!(jf.icon, "jellyfin");
     let emby = r.config_spec("emby").unwrap();
     assert!(!emby.has_style(tv_core::sources::SignIn::QuickConnect));
-    assert!(r.config_spec("dlna").unwrap().discovery.is_some());
-    assert!(r.config_spec("local_folder").unwrap().discovery.is_none());
+    assert!(r.config_spec("dlna").unwrap().discovery);
+    assert!(!r.config_spec("local_folder").unwrap().discovery);
     for s in r.listed_types() {
         assert!(!s.icon.is_empty() && !s.description.is_empty());
     }

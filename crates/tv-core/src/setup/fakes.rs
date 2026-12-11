@@ -105,7 +105,7 @@ pub fn jelly_spec() -> ConfigSpec {
         "jellyfin",
     )
     .sign_in(&[SignIn::QuickConnect, SignIn::UserPassword])
-    .discovery("Find on the network", "Fake Jellyfin server")
+    .discoverable()
     .field(
         Field::new("url", "Server address", FieldKind::Url, Store::Url)
             .required()
