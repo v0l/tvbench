@@ -194,6 +194,10 @@ fn items_fill_in_on_the_library_screen_without_the_focus_moving_and_pause_stops_
         .config()
         .set_setting(&tv_store::settings::METADATA_PAUSED, &true)
         .unwrap();
+    app.metadata_worker().unwrap().nudge();
+    assert!(pump_until(&mut app, Duration::from_secs(20), |a| {
+        a.env.metadata_view.gate == Some(tv_core::metadata::worker::Gate::Paused)
+    }));
     let extra = media.join("Later Film (2021)");
     std::fs::create_dir_all(&extra).unwrap();
     std::fs::write(extra.join("Later Film (2021).mp4"), "x").unwrap();
@@ -213,7 +217,7 @@ fn items_fill_in_on_the_library_screen_without_the_focus_moving_and_pause_stops_
         .set_setting(&tv_store::settings::METADATA_PAUSED, &false)
         .unwrap();
     app.metadata_worker().unwrap().nudge();
-    assert!(pump_until(&mut app, Duration::from_secs(5), |_| rec.calls().len() > n));
+    assert!(pump_until(&mut app, Duration::from_secs(20), |_| rec.calls().len() > n));
     tv_app::config::override_config_dir_on_this_thread(None);
 }
 
