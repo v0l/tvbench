@@ -35,6 +35,13 @@ if [ "$mode" = fast ]; then
     media='test(/^(audio_sink|audio_probe|decoder_probe|platform|colour_probe|scan_probe|radio_player)::/)'
     logic='package(tv-core) | package(tv-store) | package(tv-providers) | package(tv-app) & (kind(lib) | binary_id(tv-app::layout) | binary_id(tv-app::navigation))'
     step cargo nextest run --workspace --profile ci -E "($logic) & not $media"
+    if command -v arm-linux-gnueabi-gcc >/dev/null 2>&1; then
+        step scripts/webos-build.sh
+        step scripts/webos-package.sh
+        step scripts/test-webos-package.sh
+    else
+        echo "== webos package: skipped, arm-linux-gnueabi-gcc is not installed"
+    fi
     exit $fail
 fi
 
@@ -44,4 +51,11 @@ step cargo nextest run --workspace --profile ci
 step cargo test --workspace --doc
 step scripts/check-test-budget.sh "$junit"
 step scripts/test-boot-units.sh
+if command -v arm-linux-gnueabi-gcc >/dev/null 2>&1; then
+    step scripts/webos-build.sh
+    step scripts/webos-package.sh
+    step scripts/test-webos-package.sh
+else
+    echo "== webos package: skipped, arm-linux-gnueabi-gcc is not installed"
+fi
 exit $fail

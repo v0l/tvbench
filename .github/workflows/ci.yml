@@ -94,26 +94,28 @@ jobs:
   webos-cross:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: armv7-unknown-linux-gnueabi
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: webos-armv7
-      - name: Cross linker
+      - uses: ./.github/actions/webos-package
+      - name: ipk size and hash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc-arm-linux-gnueabi binutils-arm-linux-gnueabi
-      - name: Cross build for webOS
-        env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/target/webos-build
-          WEBOS_FRESH: "0"
-        run: scripts/webos-build.sh
+          ipk=$(ls target/webos/org.tvbench.app_*_arm.ipk)
+          size=$(stat -c %s "$ipk")
+          hash=$(sha256sum "$ipk" | cut -d' ' -f1)
+          {
+            echo "### webOS ipk"
+            echo "- file: $ipk"
+            echo "- size: $size bytes"
+            echo "- sha256: $hash"
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: tvbench-webos-armv7
           path: target/webos/tvbench
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tvbench-webos-ipk
+          path: target/webos/org.tvbench.app_*_arm.ipk
+          retention-days: 14
 
   image-checks:
     runs-on: ubuntu-latest

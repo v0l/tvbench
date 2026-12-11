@@ -35,29 +35,9 @@ jobs:
     needs: check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: ./.github/actions/webos-package
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: armv7-unknown-linux-gnueabi
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: webos-armv7
-      - name: Tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc-arm-linux-gnueabi binutils-arm-linux-gnueabi jq mesa-vulkan-drivers libvulkan1
-          echo "VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json" >> "$GITHUB_ENV"
-      - name: Cross build
-        env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/target/webos-build
-          WEBOS_FRESH: "0"
-        run: scripts/webos-build.sh
-      - name: Package
-        env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/target/webos-icons
-        run: scripts/webos-package.sh
       - name: Name, hash and manifest
         run: scripts/webos-release.sh "$TAG"
       - uses: actions/upload-artifact@v4

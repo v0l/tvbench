@@ -1,0 +1,46 @@
+name: webos package
+description: Cross build tvbench for webOS, package the ipk and run the package checks
+
+inputs:
+  ref:
+    description: "Git ref to check out, empty means the current one"
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v4
+      if: ${{ inputs.ref != '' }}
+      with:
+        ref: ${{ inputs.ref }}
+    - uses: actions/checkout@v4
+      if: ${{ inputs.ref == '' }}
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: armv7-unknown-linux-gnueabi
+    - uses: Swatinem/rust-cache@v2
+      with:
+        key: webos-armv7
+    - name: Tools
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y gcc-arm-linux-gnueabi binutils-arm-linux-gnueabi jq mesa-vulkan-drivers libvulkan1
+        echo "VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json" >> "$GITHUB_ENV"
+    - name: Cross build
+      shell: bash
+      env:
+        CARGO_TARGET_DIR: ${{ github.workspace }}/target/webos-build
+        WEBOS_FRESH: "0"
+      run: scripts/webos-build.sh
+    - name: Package
+      shell: bash
+      env:
+        CARGO_TARGET_DIR: ${{ github.workspace }}/target/webos-icons
+      run: scripts/webos-package.sh
+    - name: Package checks
+      shell: bash
+      env:
+        CARGO_TARGET_DIR: ${{ github.workspace }}/target/webos-icons
+      run: scripts/test-webos-package.sh

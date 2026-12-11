@@ -133,6 +133,8 @@ No `requiredPermissions` are set: the spike found none needed for a window. Font
 
 `scripts/test-webos-package.sh` unpacks the ipk and checks the members, the appinfo fields, id and type, that the version equals the workspace version, that every file the manifest names exists, that the main file is an executable ELF32 ARM, the icon sizes, the file size limit, that no secret patterns appear, and that only the app dir is written. It also runs both scripts in dry run. It needs no TV and builds a tiny ARM stub when `WEBOS_BIN` is not set.
 
+On every push and pull request the `webos-cross` job in the CI workflow runs the same steps as the release workflow through the shared action `.github/actions/webos-package`: cross build, package, and `scripts/test-webos-package.sh`. Each run uploads the bare binary as the `tvbench-webos-armv7` artifact and the ipk as `tvbench-webos-ipk`, kept for 14 days, and writes the ipk size and sha256 into the job summary. Download the `tvbench-webos-ipk` artifact from a run and install it with `scripts/webos-install.sh <tv-address> --ipk <file>`.
+
 ## Install and remove
 
 Both scripts need the TV address as an argument and never assume one. Each prints every command before it runs, and `--dry-run` prints the plan and touches nothing.
