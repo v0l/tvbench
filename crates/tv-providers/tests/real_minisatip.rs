@@ -256,14 +256,14 @@ fn real_minisatip_scan_cancel_and_resume() {
     };
     let started = Instant::now();
     let watcher = std::thread::spawn(move || {
-        let ctl = control();
         loop {
             std::thread::sleep(Duration::from_millis(200));
+            let ctl = control();
             if ctl.done.load(Ordering::SeqCst) >= cancel_after {
-                ctl.cancel.store(true, Ordering::SeqCst);
+                ctl.stop();
                 return;
             }
-            if !ctl.running.load(Ordering::SeqCst) && ctl.done.load(Ordering::SeqCst) > 0 {
+            if !ctl.running() && ctl.done.load(Ordering::SeqCst) > 0 {
                 return;
             }
         }

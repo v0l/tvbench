@@ -11,6 +11,7 @@ pub mod progress;
 pub mod provider;
 pub mod satip;
 pub mod scan;
+pub mod scan_state;
 pub mod status;
 
 use std::time::Duration;

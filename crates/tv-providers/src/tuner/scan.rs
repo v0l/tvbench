@@ -135,6 +135,13 @@ impl Scan {
         &self.phase
     }
 
+    pub fn peek_next(&self) -> Option<&Tune> {
+        if self.phase == Phase::Cancelled {
+            return None;
+        }
+        self.queue.front()
+    }
+
     pub fn next_tune(&mut self) -> Option<Tune> {
         if self.phase == Phase::Cancelled {
             return None;
