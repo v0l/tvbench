@@ -37,12 +37,16 @@ mod panel_touch;
 mod screensaver;
 #[path = "../scroll_anchor.rs"]
 mod scroll_anchor;
+#[path = "../scroll_walk.rs"]
+mod scroll_walk;
 #[path = "../search_fuzzy.rs"]
 mod search_fuzzy;
 #[path = "../search_grid.rs"]
 mod search_grid;
 #[path = "../settings_categories.rs"]
 mod settings_categories;
+#[path = "../settings_frame_cost.rs"]
+mod settings_frame_cost;
 #[path = "../settings_search.rs"]
 mod settings_search;
 #[path = "../stored_settings.rs"]

@@ -57,7 +57,7 @@ fn app(dir: &std::path::Path) -> App {
 }
 
 fn first_pref(cat: CategoryId) -> Option<Pref> {
-    registry::category(cat).rows.first().map(|r| r.id)
+    registry::category(cat).rows().next().map(|r| r.id)
 }
 
 fn settle_until(a: &mut App, done: impl Fn(&App) -> bool) {
@@ -112,7 +112,7 @@ fn each_category_remembers_its_row() {
     a.press(Key::Back);
     a.press(Key::Down);
     a.press(Key::Right);
-    assert_eq!(a.settings_view().unwrap().category(), CategoryId::Audio);
+    assert_eq!(a.settings_view().unwrap().category(), CategoryId::Sound);
     assert_eq!(a.focused().unwrap().0, row);
 }
 
@@ -302,8 +302,8 @@ fn scroll_after(fps: f32, secs: f32) -> (f32, f32) {
     let dir = tempfile::tempdir().unwrap();
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     let mut a = app(dir.path());
-    let last = registry::category(CategoryId::Audio).rows.last().unwrap().id;
-    a.go_to_settings_row(first_pref(CategoryId::Audio).unwrap());
+    let last = registry::category(CategoryId::Sound).rows().last().unwrap().id;
+    a.go_to_settings_row(first_pref(CategoryId::Sound).unwrap());
     for _ in 0..30 {
         a.step(1.0 / 30.0);
         let _ = a.paint(&mut st, 1280.0, 720.0);

@@ -48,6 +48,54 @@ pub enum Pref {
 }
 
 impl Pref {
+    pub fn label(self) -> &'static str {
+        match self {
+            Pref::Quality => "Quality",
+            Pref::RenderScale => "Render scale",
+            Pref::ReducedMotion => "Reduced motion",
+            Pref::HighContrast => "High contrast",
+            Pref::Screensaver => "Screensaver",
+            Pref::Overscan => "Safe area margin",
+            Pref::Subtitle(r) => r.label(),
+            Pref::Audio(r) => r.label(),
+            Pref::KeyHints => "Key hints",
+            Pref::Remote => "Phone remote",
+            Pref::Updates => "App update",
+            #[cfg(feature = "os")]
+            Pref::Network => "Wi-Fi and address",
+            Pref::Metadata => "Metadata services",
+            Pref::LiveTv => "Channels",
+            Pref::TunerStatus => "Tuner status",
+            Pref::TunerScan => "Scan for channels",
+            Pref::GuideBackground => "Guide in the background",
+            Pref::GuideQuiet => "Guide quiet hours",
+            Pref::GuideIdle => "Guide only when idle",
+            #[cfg(feature = "os")]
+            Pref::OsCheck => "Check for updates",
+            #[cfg(feature = "os")]
+            Pref::OsInstall => "Install updates",
+            #[cfg(feature = "os")]
+            Pref::OsRestart => "Restart to finish",
+            #[cfg(feature = "os")]
+            Pref::OsSecurity => "Install security updates automatically",
+            #[cfg(feature = "os")]
+            Pref::OsResult => "Last update result",
+            Pref::System => "About this box",
+            Pref::Benchmark => "Benchmark",
+            Pref::Logs => "Logs",
+            Pref::ClearCache => "Clear cache",
+            #[cfg(feature = "os")]
+            Pref::CecWake => "HDMI control (CEC)",
+            #[cfg(feature = "os")]
+            Pref::CecActive => "HDMI input",
+            #[cfg(feature = "os")]
+            Pref::Display => "Display link",
+            Pref::HdrOutput => "HDR output",
+            Pref::Deinterlace => "Deinterlacing",
+            Pref::DeinterlaceQuality => "Deinterlacing quality",
+        }
+    }
+
     pub fn all() -> Vec<Pref> {
         let mut v = vec![
             Pref::Quality,

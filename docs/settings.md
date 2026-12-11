@@ -13,33 +13,29 @@ Settings is a two pane screen. The left column lists the categories, each with a
 
 ## Registry
 
-Rows are data in `settings_registry.rs`: a `Category { id, title, icon, help, rows }` holds `Row { id, kind, visible_if }`. `visible_if` reads a `Context` (a phone remote exists, a tuner source exists, OS updates are available, a restart is pending, the display link is readable) and replaces scattered conditions. A category with no visible row is not listed, except Sources.
+Rows are data in `settings_registry.rs`: a `Category { id, slug, title, icon, help, hub, sections }` holds `Section { title, rows }`, and each `Row { id, kind, visible_if }`. `visible_if` reads a `Context` (a phone remote exists, a tuner source exists, OS updates are available, a restart is pending, the display link is readable) and replaces scattered conditions. A category with no visible row is not listed, except the Sources hub.
 
-Tests fail when a `Pref` has no category, appears twice, or sits in a category a person would not look in.
+Tests fail when a `Pref` has no category or section, appears twice, sits somewhere other than the structure page says, shares a label with another row, or when a category other than a hub falls below three rows on the full build.
 
 ## Rows, paths and search
 
 Every row is painted by `settings_rows::paint_row`: a glass panel, the label on the left and the value in a pill on the right. Only Sources keeps its own card rows (five buttons per source).
 
-`settings_rows` builds a `glass_bench_core::settings::SettingsModel` from the registry. Every row has a path `category/row` in lower case with hyphens, for example `video/hdr-output` or `audio/audio-output`, and every category a path such as `subtitles`. `App::open_settings(path)` opens Settings on that row (or selects that category) from any screen; an unknown path changes nothing. Typing letters while Settings has focus searches labels, help and category names and moves focus to the first match; letters typed within 1.2 seconds add to the query. glass_bench's `ui::SettingsView` is not used because the rows carry live values, a summary per category, icons, the help strip and the Sources cards.
+`settings_rows` builds a `glass_bench_core::settings::SettingsModel` from the registry. Every row has a path `category/row` in lower case with hyphens, for example `picture/hdr-output` or `sound/audio-output`, and every category a path such as `subtitles`. A path written for the old categories (`video/hdr-output`, `system/logs`) still opens its row. `App::open_settings(path)` opens Settings on that row (or selects that category) from any screen; an unknown path changes nothing. Typing letters while Settings has focus searches labels, help and category names and moves focus to the first match; letters typed within 1.2 seconds add to the query. glass_bench's `ui::SettingsView` is not used because the rows carry live values, a summary per category, icons, the help strip and the Sources cards.
 
 ## Categories
 
-The rows for Network, the OS updates, HDMI control (CEC), HDMI input and Display link exist only in a build with the `os` feature, see [os-feature.md](os-feature.md). Without it those rows are not in the registry, and Network is not listed because it would be empty.
+The grouping, the sections and the reason for each row's home are in [settings-structure.md](settings-structure.md). The rows for Network, the OS updates, HDMI control (CEC), HDMI input and Display link exist only in a build with the `os` feature, see [os-feature.md](os-feature.md). Without it Remote and network holds only Phone remote and is listed while the phone remote runs.
 
 | Category | Rows |
 |---|---|
-| Sources | each source with Edit, Test, Disable, Move up, Remove, and Add source |
-| Video and display | Quality, Render scale, Reduced motion, High contrast, Safe area margin, HDR output, Display link, Screensaver |
-| Audio | Audio output, Test sound, Speakers, Volume, Mute, Audio delay, Receiver, Passthrough |
+| Sources | each source with Edit, Test, Disable, Move up, Remove, and Add source; Channels, Tuner status, Scan for channels and the three guide rows with a tuner source; Metadata services |
+| Picture | Quality, Render scale, Deinterlacing, Deinterlacing quality, HDR output, Display link, Safe area margin, Screensaver |
+| Sound | Audio output, Speakers, Test sound, Volume, Mute, Audio delay, Receiver, Passthrough |
 | Subtitles | size, plate, opacity, position, delay |
-| Playback | Deinterlacing, Deinterlacing quality |
-| Live TV | Live TV, Tuner, Scan for channels, guide in the background, quiet hours, only when idle (with a tuner source) |
-| Network | Network |
-| Metadata | Metadata services, per source mode, keys, Test, confidence, cache, attribution |
-| Remote and CEC | Phone remote, HDMI control, HDMI input, Key hints |
-| Updates | Updates, and the OS update rows when available |
-| System | System, Benchmark, Clear cache |
+| Accessibility | Reduced motion, High contrast, Key hints |
+| Remote and network | Phone remote, HDMI control, HDMI input, Wi-Fi and address |
+| System and updates | App update and the OS update rows when available, About this box, Benchmark, Logs, Clear cache |
 
 ## Stored values
 

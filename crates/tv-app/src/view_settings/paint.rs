@@ -82,19 +82,20 @@ impl SettingsView {
 
     fn paint_rows(&mut self, st: &mut Stage, p: &mut Painter, env: &Env, x: f32, w: f32, visible: Rect) {
         let oy = CONTENT_TOP - self.scroll.offset();
+        let lead = self.lead_rows();
         for (i, pref) in self.rows.clone().iter().enumerate() {
-            let y = oy + settings_rows::row_top(i);
+            let y = oy + self.span(lead + i).0;
             if y + ROW_H < visible.y || y > visible.bottom() {
                 continue;
             }
             let (label, value, _hint) = self.data(*pref, env);
             let panel = Rect::new(x, y, w, ROW_H);
             let focus = if self.level == Level::Rows {
-                self.anim.amt(i, 0).clamp(0.0, 1.0)
+                self.anim.amt(lead + i, 0).clamp(0.0, 1.0)
             } else {
                 0.0
             };
-            self.hits.item(panel, Some(visible), i, 0);
+            self.hits.item(panel, Some(visible), lead + i, 0);
             let look = settings_rows::RowLook {
                 label: &label,
                 value: &value,
@@ -131,12 +132,13 @@ impl SettingsView {
 
         let bottom = lay.h - HELP_H - HELP_GAP;
         let view_h = (bottom - CONTENT_TOP).max(100.0);
-        let total = self.content_height();
-        self.scroll.set_extent(total, view_h);
+        let (last_top, last_h) = self.span(self.grid.row_count().saturating_sub(1));
+        let spec = tv_core::scroll::ScrollSpec::screen(self.content_height(), view_h, lay.anchor)
+            .last_row(last_top, last_h);
+        self.scroll.set_extent(spec.extent(), view_h);
         if self.reveal_focus {
             self.reveal_focus = false;
             let (top, h) = self.span(self.grid.focus().row);
-            let spec = tv_core::scroll::ScrollSpec::new(total, view_h, lay.anchor);
             let to = tv_core::scroll::scroll_target(&spec, top, h);
             self.glide_to(to, env.settings.reduced);
         }
@@ -144,9 +146,8 @@ impl SettingsView {
         p.push_clip(visible);
         if self.category() == CategoryId::Sources {
             self.paint_sources(p, env, pane_x, pane_w, visible);
-        } else {
-            self.paint_rows(st, p, env, pane_x, pane_w, visible);
         }
+        self.paint_rows(st, p, env, pane_x, pane_w, visible);
         p.pop_clip();
 
         let strip = Rect::new(px, lay.h - HELP_H - 24.0, pw, HELP_H);

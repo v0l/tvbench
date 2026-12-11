@@ -370,7 +370,7 @@ fn settings_category(cat: tv_app::settings_registry::CategoryId, tuner: bool) ->
     let mut app = if tuner { with_tuner() } else { stress_app() };
     app.open_tab(Destination::Settings.index());
     app.settle(0.4);
-    if let Some(first) = reg::category(cat).rows.first() {
+    if let Some(first) = reg::category(cat).rows().next() {
         app.go_to_settings_row(first.id);
     }
     app
@@ -434,17 +434,13 @@ macro_rules! category_scene {
     };
 }
 
-category_scene!(settings_sources, Sources, false);
-category_scene!(settings_video, Video, false);
-category_scene!(settings_audio, Audio, false);
+category_scene!(settings_sources, Sources, true);
+category_scene!(settings_picture, Picture, false);
+category_scene!(settings_sound, Sound, false);
 category_scene!(settings_subs, Subtitles, false);
-category_scene!(settings_playback, Playback, false);
-category_scene!(settings_livetv, LiveTv, true);
-category_scene!(settings_network, Network, false);
-category_scene!(settings_metadata, Metadata, false);
-category_scene!(settings_remote, Remote, false);
-category_scene!(settings_updates_cat, Updates, false);
-category_scene!(settings_system, System, false);
+category_scene!(settings_access, Accessibility, false);
+category_scene!(settings_remote_net, RemoteNetwork, true);
+category_scene!(settings_system, SystemUpdates, false);
 
 fn settings_column() -> App {
     let mut app = stress_app();
@@ -852,15 +848,11 @@ fn entries() -> Vec<Entry> {
         e("settings", false, list, settings),
         e("settings_column", false, vertical_column, settings_column),
         e("settings_sources", false, category, settings_sources),
-        e("settings_video", false, category, settings_video),
-        e("settings_audio", false, category, settings_audio),
+        e("settings_picture", false, category, settings_picture),
+        e("settings_sound", false, category, settings_sound),
         e("settings_subtitles_cat", false, category, settings_subs),
-        e("settings_playback", false, category, settings_playback),
-        e("settings_livetv", false, category, settings_livetv),
-        e("settings_network", false, category, settings_network),
-        e("settings_metadata", false, category, settings_metadata),
-        e("settings_remote", false, category, settings_remote),
-        e("settings_updates_cat", false, category, settings_updates_cat),
+        e("settings_accessibility", false, category, settings_access),
+        e("settings_remote_network", false, category, settings_remote_net),
         e("settings_system", false, category, settings_system),
         e("details", true, rows, details),
         e("sources", false, Scroll::Never, sources),
@@ -890,7 +882,7 @@ fn network() -> App {
 }
 
 fn os_only(name: &str) -> bool {
-    matches!(name, "network" | "settings_network")
+    matches!(name, "network")
 }
 
 fn run(names: &[&str]) {
@@ -982,7 +974,7 @@ fn settings_screens_keep_text_apart_in_every_state() {
 #[test]
 fn settings_column_and_first_categories_keep_text_apart_in_every_state() {
     run_on(
-        &["settings_column", "settings_sources", "settings_video", "settings_audio"],
+        &["settings_column", "settings_sources", "settings_picture"],
         &layout_shapes(),
     );
 }
@@ -990,12 +982,7 @@ fn settings_column_and_first_categories_keep_text_apart_in_every_state() {
 #[test]
 fn settings_middle_categories_keep_text_apart_in_every_state() {
     run_on(
-        &[
-            "settings_subtitles_cat",
-            "settings_playback",
-            "settings_livetv",
-            "settings_network",
-        ],
+        &["settings_sound", "settings_subtitles_cat"],
         &layout_shapes(),
     );
 }
@@ -1004,9 +991,8 @@ fn settings_middle_categories_keep_text_apart_in_every_state() {
 fn settings_last_categories_keep_text_apart_in_every_state() {
     run_on(
         &[
-            "settings_metadata",
-            "settings_remote",
-            "settings_updates_cat",
+            "settings_accessibility",
+            "settings_remote_network",
             "settings_system",
         ],
         &layout_shapes(),
@@ -1035,21 +1021,14 @@ fn every_settings_category_has_a_state_check() {
     let all = entries();
     let names = [
         (CategoryId::Sources, "settings_sources"),
-        (CategoryId::Video, "settings_video"),
-        (CategoryId::Audio, "settings_audio"),
+        (CategoryId::Picture, "settings_picture"),
+        (CategoryId::Sound, "settings_sound"),
         (CategoryId::Subtitles, "settings_subtitles_cat"),
-        (CategoryId::Playback, "settings_playback"),
-        (CategoryId::LiveTv, "settings_livetv"),
-        (CategoryId::Network, "settings_network"),
-        (CategoryId::Metadata, "settings_metadata"),
-        (CategoryId::Remote, "settings_remote"),
-        (CategoryId::Updates, "settings_updates_cat"),
-        (CategoryId::System, "settings_system"),
+        (CategoryId::Accessibility, "settings_accessibility"),
+        (CategoryId::RemoteNetwork, "settings_remote_network"),
+        (CategoryId::SystemUpdates, "settings_system"),
     ];
     for c in &REGISTRY {
-        if c.id == CategoryId::Network && cfg!(not(feature = "os")) {
-            continue;
-        }
         let (_, name) = names
             .iter()
             .find(|(id, _)| *id == c.id)
@@ -1156,6 +1135,141 @@ fn a_live_list_scrolled_half_a_row_still_shows_the_name_and_number_of_the_top_ro
 #[test]
 fn live_and_tuner_screens_keep_text_apart_in_every_state() {
     run(&["channels", "live", "live_half_row", "live_scrolled", "tuner", "scan"]);
+}
+
+fn scan_phase_view(
+    phase: tv_providers::tuner::progress::Phase,
+) -> tv_providers::tuner::connector::ScanView {
+    use tv_providers::tuner::book::Kind;
+    use tv_providers::tuner::mpegts::Polarisation;
+    use tv_providers::tuner::progress::{Board, FoundService, Phase};
+    use tv_providers::tuner::{Reading, Tune};
+    let tune = |mhz: u32| Tune::satellite(mhz * 1000, Polarisation::Vertical, 23_000, true);
+    let mut b = Board::new(0, 2500);
+    let mut lines = Vec::new();
+    let rows = if matches!(phase, Phase::Starting | Phase::Waiting) {
+        0
+    } else {
+        3
+    };
+    for i in 0..rows {
+        let mhz = 10_773 + i * 37;
+        b.begin(&tune(mhz), i as u64 * 4000);
+        b.signal(
+            Some(Reading {
+                locked: true,
+                strength: 71,
+                quality: 64,
+            }),
+            i as u64 * 4000 + 200,
+        );
+        b.services(
+            (0..4)
+                .map(|k| FoundService {
+                    key: format!("{mhz}:{k}"),
+                    name: format!("Channel {mhz} {k} HD"),
+                    number: 0,
+                    kind: if k == 3 { Kind::Radio } else { Kind::Tv },
+                    encrypted: k == 1,
+                    hd: k == 0,
+                    freq_khz: mhz * 1000,
+                    service_id: 100 + k,
+                    pids: vec![0, 256, 257],
+                })
+                .collect(),
+        );
+        b.finish(false, 4, None, i as u64 * 4000 + 3500);
+        lines.push((mhz * 1000, "4 new services, quality 64%".to_string()));
+    }
+    match phase {
+        Phase::Tuning | Phase::Stopping => {
+            b.begin(&tune(10_847), 12_000);
+            b.signal(
+                Some(Reading {
+                    locked: false,
+                    strength: 42,
+                    quality: 18,
+                }),
+                12_400,
+            );
+        }
+        Phase::Between => b.next = Some((10_862_000, Some(Polarisation::Vertical))),
+        _ => {}
+    }
+    b.phase = phase;
+    let done = lines.len() as u32;
+    tv_providers::tuner::connector::ScanView {
+        generation: 1,
+        running: phase.live(),
+        phase,
+        done,
+        total: if phase == Phase::Finished { done } else { 12 },
+        found: b.found.len() as u32,
+        label: String::new(),
+        lines: Arc::new(lines),
+        error: (phase == Phase::Failed).then(|| "Cannot reach the tuner".to_string()),
+        error_detail: (phase == Phase::Failed)
+            .then(|| "connect to 10.0.0.2:554: connection refused".to_string()),
+        board: b,
+        rev: 1,
+        now_ms: 14_000,
+    }
+}
+
+#[test]
+fn the_scan_screen_fits_and_names_every_phase_at_five_sizes() {
+    use tv_providers::tuner::progress::Phase;
+    let phases = [
+        (Phase::Idle, "Ready to tune"),
+        (Phase::Starting, "Starting"),
+        (Phase::Waiting, "Waiting for the tuner"),
+        (Phase::Tuning, "Tuning 10847 MHz V"),
+        (Phase::Between, "Finished 10847 MHz V"),
+        (Phase::Stopping, "Stopping"),
+        (Phase::Finished, "Finished"),
+        (Phase::Stopped, "Stopped"),
+        (Phase::Failed, "Scan failed"),
+    ];
+    let mut st = stage();
+    let mut failures = Vec::new();
+    for (w, h) in [
+        (1280.0, 720.0),
+        (1920.0, 1080.0),
+        (3840.0, 2160.0),
+        (390.0, 844.0),
+        (412.0, 900.0),
+    ] {
+        for (phase, word) in phases {
+            let mut app = App::new();
+            app.open_scan_showing(scan_phase_view(phase));
+            let boxes = frame(&mut app, &mut st, w, h);
+            if !boxes.iter().any(|b| b.0.starts_with(word)) {
+                failures.push(format!(
+                    "{phase:?} {w}x{h}: no {word:?} in {:?}",
+                    boxes.iter().map(|b| &b.0).collect::<Vec<_>>()
+                ));
+            }
+            if boxes.iter().any(|b| b.0 == "Not tuning") {
+                failures.push(format!("{phase:?} {w}x{h}: says Not tuning"));
+            }
+            if phase == Phase::Between && !boxes.iter().any(|b| b.0 == "Next 10862 MHz V") {
+                failures.push(format!("Between {w}x{h}: no next transponder"));
+            }
+            for v in tv_app::scenes::violations(&boxes, w, h, 0.0) {
+                failures.push(format!("{phase:?} {w}x{h}: {v}"));
+            }
+            if (w, h) == (1280.0, 720.0) || (w, h) == (390.0, 844.0) {
+                write_still(
+                    &mut st,
+                    &mut app,
+                    w,
+                    h,
+                    &format!("scan_{phase:?}").to_lowercase(),
+                );
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 fn write_still(st: &mut Stage, app: &mut App, w: f32, h: f32, name: &str) {

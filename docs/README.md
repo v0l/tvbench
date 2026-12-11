@@ -12,6 +12,7 @@ Each file answers one question and describes what is true now. History is in git
 | [cli.md](cli.md) | use `tvbench config` and `tvbench db` to export, import, read and check the stores |
 | [logging.md](logging.md) | find the log file, change its level, read it, ask a user for one, and see what is never written |
 | [settings.md](settings.md) | see the Settings categories, the row registry and the key rules |
+| [settings-structure.md](settings-structure.md) | see why each Settings row sits in its category and section, and how each row kind looks |
 | [hdr.md](hdr.md) | see how HDR10 and HLG are read and tone mapped, and what is not verified |
 | [dolby-vision.md](dolby-vision.md) | see which Dolby Vision profiles play through which path, and what real Dolby Vision output would need |
 | [providers.md](providers.md) | add a media source, in Rust or as a separate process |

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use super::book::Kind;
 use super::{Polarisation, Reading, System, Tune};
 
@@ -61,11 +63,36 @@ pub struct Totals {
     pub encrypted: usize,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Phase {
+    #[default]
+    Idle,
+    Starting,
+    Waiting,
+    Tuning,
+    Between,
+    Stopping,
+    Finished,
+    Stopped,
+    Failed,
+}
+
+impl Phase {
+    pub fn live(self) -> bool {
+        matches!(
+            self,
+            Phase::Starting | Phase::Waiting | Phase::Tuning | Phase::Between | Phase::Stopping
+        )
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Board {
+    pub phase: Phase,
     pub current: Option<Current>,
-    pub found: Vec<FoundService>,
-    pub rows: Vec<Row>,
+    pub next: Option<(u32, Option<Polarisation>)>,
+    pub found: Arc<Vec<FoundService>>,
+    pub rows: Arc<Vec<Row>>,
     pub started_ms: u64,
     pub lock_wait_ms: u64,
 }
@@ -106,7 +133,17 @@ impl Board {
         }
     }
 
+    pub fn found_mut(&mut self) -> &mut Vec<FoundService> {
+        Arc::make_mut(&mut self.found)
+    }
+
+    pub fn rows_mut(&mut self) -> &mut Vec<Row> {
+        Arc::make_mut(&mut self.rows)
+    }
+
     pub fn begin(&mut self, tune: &Tune, now_ms: u64) {
+        self.phase = Phase::Tuning;
+        self.next = None;
         self.current = Some(Current {
             freq_khz: tune.freq_khz,
             pol: tune.pol,
@@ -138,9 +175,12 @@ impl Board {
     pub fn services(&mut self, list: Vec<FoundService>) -> bool {
         let mut changed = false;
         for s in list {
-            match self.found.iter_mut().find(|f| f.key == s.key) {
-                Some(old) => {
+            let known = self.found.iter().position(|f| f.key == s.key);
+            match known {
+                Some(i) => {
+                    let old = &self.found[i];
                     if old.encrypted != s.encrypted || old.pids != s.pids || old.hd != s.hd {
+                        let old = &mut Arc::make_mut(&mut self.found)[i];
                         old.encrypted = s.encrypted;
                         old.pids = s.pids;
                         old.hd = s.hd;
@@ -150,7 +190,7 @@ impl Board {
                 None => {
                     let mut s = s;
                     s.number = self.found.len() as u32 + 1;
-                    self.found.push(s);
+                    Arc::make_mut(&mut self.found).push(s);
                     changed = true;
                 }
             }
@@ -159,23 +199,25 @@ impl Board {
     }
 
     pub fn finish(&mut self, no_lock: bool, services_new: usize, reading: Option<Reading>, now_ms: u64) {
-        let Some(cur) = self.current.take() else {
+        let Some(cur) = self.current.as_ref() else {
             return;
         };
         let r = reading.or(cur.reading).unwrap_or_default();
-        self.rows.push(Row {
+        let row = Row {
             freq_khz: cur.freq_khz,
             pol: cur.pol,
             symbol_rate: cur.symbol_rate,
             system: cur.system,
-            modulation: cur.modulation,
+            modulation: cur.modulation.clone(),
             locked: r.locked && !no_lock,
             no_signal: no_lock,
             strength: r.strength,
             quality: r.quality,
             services_new,
             took_ms: now_ms.saturating_sub(cur.started_ms),
-        });
+        };
+        Arc::make_mut(&mut self.rows).push(row);
+        self.phase = Phase::Between;
     }
 
     pub fn lock(&self, now_ms: u64) -> Lock {
@@ -311,7 +353,15 @@ mod tests {
         let r = &b.rows[0];
         assert!(r.no_signal && !r.locked);
         assert_eq!(r.strength, 9);
-        assert!(b.current.is_none());
+        assert_eq!(b.phase, Phase::Between);
+        assert_eq!(
+            b.current.as_ref().unwrap().freq_khz,
+            10_847_000,
+            "kept until the next begin"
+        );
+        b.begin(&tune(10_862_000), 4100);
+        assert_eq!(b.phase, Phase::Tuning);
+        assert_eq!(b.current.as_ref().unwrap().freq_khz, 10_862_000);
     }
 
     #[test]

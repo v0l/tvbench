@@ -275,7 +275,7 @@ impl HomeView {
             self.xscroll[r].set_extent(max + view_w, view_w);
         }
         self.yscroll.set_reduced(reduced);
-        self.yscroll.set_extent(self.content_h(), self.view_h);
+        self.yscroll.set_extent(self.y_spec().extent(), self.view_h);
     }
 
     fn x_target(&self, row: usize) -> f32 {
@@ -310,8 +310,14 @@ impl HomeView {
             return 0.0;
         }
         let (top, h) = self.row_box(r);
-        let spec = tv_core::scroll::ScrollSpec::new(self.content_h(), self.view_h, self.anchor);
-        tv_core::scroll::scroll_target(&spec, top, h)
+        tv_core::scroll::scroll_target(&self.y_spec(), top, h)
+    }
+
+    fn y_spec(&self) -> tv_core::scroll::ScrollSpec {
+        let (top, h) = self.row_box(self.first_row + self.total_rows().max(1) - 1);
+        tv_core::scroll::ScrollSpec::screen(self.content_h(), self.view_h, self.anchor)
+            .last_row(top, h)
+            .scroll_when_short()
     }
 
     fn retarget(&mut self, snap: bool, reduced: bool) {

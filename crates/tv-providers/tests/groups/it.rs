@@ -58,6 +58,10 @@ mod restart_action;
 mod satip_capture;
 #[path = "../satip_discovery.rs"]
 mod satip_discovery;
+#[path = "../scan_phases.rs"]
+mod scan_phases;
+#[path = "../scan_refresh_cost.rs"]
+mod scan_refresh_cost;
 #[path = "../scan_timing.rs"]
 mod scan_timing;
 #[path = "../source_rows.rs"]

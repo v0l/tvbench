@@ -438,11 +438,14 @@ fn a_cancelled_scan_resumes_and_visits_each_transponder_once() {
     let c = tv_providers::tuner::connector::control();
     let t2 = table.clone();
     let stopper = std::thread::spawn(move || {
-        let c = tv_providers::tuner::connector::control();
-        while c.done.load(Ordering::SeqCst) < 1 {
+        loop {
+            let c = tv_providers::tuner::connector::control();
+            if c.running() && c.done.load(Ordering::SeqCst) >= 1 {
+                c.stop();
+                return;
+            }
             std::thread::sleep(Duration::from_millis(5));
         }
-        tv_providers::tuner::connector::cancel_scan();
     });
     let msg = run_scan_with("res", &satip, "plan", t2, &timing(), true).unwrap();
     stopper.join().unwrap();

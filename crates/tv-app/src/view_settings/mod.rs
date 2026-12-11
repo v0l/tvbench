@@ -193,9 +193,27 @@ impl SettingsView {
 
     pub fn row_of(&self, pref: Pref) -> Option<usize> {
         let cat = registry::category_of(pref)?;
+        let lead = self.lead_rows_of(cat);
         registry::visible_rows(cat, &self.ctx)
             .iter()
             .position(|p| *p == pref)
+            .map(|i| i + lead)
+    }
+
+    fn lead_rows_of(&self, cat: CategoryId) -> usize {
+        if cat == CategoryId::Sources {
+            self.provider_ids.len() + 1
+        } else {
+            0
+        }
+    }
+
+    fn lead_rows(&self) -> usize {
+        self.lead_rows_of(self.category())
+    }
+
+    pub fn focused_pref(&self) -> Option<Pref> {
+        self.current_pref()
     }
 
     pub fn goto(&mut self, pref: Pref, env: &mut Env) -> bool {        let Some(cat) = registry::category_of(pref) else {
@@ -261,16 +279,14 @@ impl SettingsView {
         let id = self.category();
         let mut specs = Vec::new();
         if id == CategoryId::Sources {
-            self.rows.clear();
             for _ in &self.provider_ids {
                 specs.push(RowSpec::strip(SOURCE_BUTTONS));
             }
             specs.push(RowSpec::strip(1));
-        } else {
-            self.rows = registry::visible_rows(id, &self.ctx);
-            for _ in &self.rows {
-                specs.push(RowSpec::strip(1));
-            }
+        }
+        self.rows = registry::visible_rows(id, &self.ctx);
+        for _ in &self.rows {
+            specs.push(RowSpec::strip(1));
         }
         self.grid = FocusGrid::new(specs);
         let (r, c) = self.memo.get(&id).copied().unwrap_or((0, 0));
@@ -285,7 +301,7 @@ impl SettingsView {
         }
         self.cat = i;
         self.rebuild();
-        if self.category() == CategoryId::Audio {
+        if self.category() == CategoryId::Sound {
             env.audio.refresh_server();
         }
     }
@@ -294,7 +310,11 @@ impl SettingsView {
         if self.level != Level::Rows {
             return None;
         }
-        self.rows.get(self.grid.focus().row).copied()
+        self.grid
+            .focus()
+            .row
+            .checked_sub(self.lead_rows())
+            .and_then(|i| self.rows.get(i).copied())
     }
 
     fn leave_rows(&mut self) {
@@ -375,7 +395,13 @@ impl SettingsView {
     }
 
     fn span(&self, row: usize) -> (f32, f32) {
-        if self.category() == CategoryId::Sources {
+        let lead = self.lead_rows();
+        let cards = if lead > 0 {
+            self.provider_ids.len() as f32 * SOURCE_PITCH + crate::settings_rows::ROW_PITCH
+        } else {
+            0.0
+        };
+        if row < lead {
             let n = self.provider_ids.len();
             if row < n {
                 (row as f32 * SOURCE_PITCH, SOURCE_H)
@@ -383,7 +409,7 @@ impl SettingsView {
                 (n as f32 * SOURCE_PITCH, ROW_H)
             }
         } else {
-            (crate::settings_rows::row_top(row), ROW_H)
+            (cards + crate::settings_rows::row_top(row - lead), ROW_H)
         }
     }
 
