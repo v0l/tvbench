@@ -8,7 +8,7 @@ How the launcher is put together. Playback is in [player.md](player.md), provide
 |---|---|
 | `tv-core` | media model, provider traits, registry, focus engine, input translation, setup state machine. No GPU code, so it is unit tested anywhere |
 | `glass_bench_render` | the wgpu 2D renderer. One path draws to a scene texture, the window blits it and the offscreen path reads it back to a PNG |
-| `tv-app` | winit event loop, screens, overlay, the `tvbench` binary, `tvbench-cec` and the screenshot tools |
+| `tv-app` | winit event loop, screens, overlay, the `tvbench` binary and the screenshot tools. With the off by default `os` feature it also holds `tvbench-cec`, `tvbench-net`, the DRM launcher and the other OS management code, see [os-feature.md](os-feature.md) |
 | `tv-providers` | Jellyfin, Emby, local folder, radio, DLNA and the out of process adapter |
 | `tv-remote` | the phone remote service and its web page |
 | `tv-update` | the A/B slot state machine and its tests |

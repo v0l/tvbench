@@ -145,7 +145,7 @@ url = "https://example.org/tvbench/latest.json"
 
 ## Updates from Settings on the Debian image
 
-The Debian image updates with apt, not slots. Settings has these rows after Updates, shown only when `/var/lib/tvbench/apt-request` exists:
+The Debian image updates with apt, not slots, and everything on this page is OS management that compiles only with the `os` feature ([os-feature.md](os-feature.md)). A build without it shows the single Updates row for the app itself. The webOS app self update stays behind the `webos` feature. Settings has these rows after Updates, shown only when `/var/lib/tvbench/apt-request` exists:
 
 | Row | What it does |
 |---|---|

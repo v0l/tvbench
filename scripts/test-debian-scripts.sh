@@ -44,28 +44,38 @@ deb_contents_and_scripts() {
     d=$(mktemp -d)
     TVBENCH_BIN_DIR=$TVBENCH_BIN_DIR TVBENCH_DEB_OUT=$d/out TVBENCH_DEB_WORK=$d/work TVBENCH_VERSION=0.0.0+test \
         "$repo/scripts/build-deb.sh" > /dev/null || return 1
-    local deb=$d/out/tvbench_0.0.0+test_arm64.deb os=$d/out/tvbench-os_0.0.0+test_all.deb
+    local deb=$d/out/tvbench-os_0.0.0+test_arm64.deb plain=$d/out/tvbench_0.0.0+test_arm64.deb
     dpkg-deb --info "$deb" | grep -q 'Depends: .*seatd' || return 1
     dpkg-deb --info "$deb" | grep -qE 'Depends: .*\bcage\b' && return 1
     dpkg-deb --info "$deb" | grep -q 'Architecture: arm64' || return 1
-    dpkg-deb --info "$os" | grep -q 'Depends: tvbench (= 0.0.0+test), openssh-server' || return 1
-    local list
+    dpkg-deb --info "$deb" | grep -q 'Depends: .*openssh-server' || return 1
+    dpkg-deb --info "$plain" | grep -qE 'Depends: .*(seatd|network-manager|openssh-server)' && return 1
+    dpkg-deb --info "$plain" | grep -q 'Conflicts: tvbench-os' || return 1
+    dpkg-deb --info "$deb" | grep -q 'Replaces: tvbench' || return 1
+    local list plain_list
     list=$(dpkg-deb --contents "$deb")
+    plain_list=$(dpkg-deb --contents "$plain")
     for f in usr/bin/tvbench usr/bin/tvbench-cec usr/bin/tvbench-bench usr/libexec/tvbench-start \
         usr/libexec/tvbench-apt-helper usr/lib/systemd/system/tvbench-apt-helper.path \
         usr/lib/systemd/system/tvbench-apt-helper.service etc/apt/apt.conf.d/51tvbench-keep-debs \
         usr/lib/systemd/system/tvbench.service usr/lib/udev/rules.d/71-tvbench-seat.rules \
-        usr/share/tvbench/bench/player.toml usr/lib/tmpfiles.d/tvbench.conf; do
+        usr/share/tvbench/bench/player.toml usr/lib/tmpfiles.d/tvbench.conf \
+        usr/lib/systemd/system/tvbench-first-boot.service; do
         grep -q "\./$f\$" <<< "$list" || return 1
+    done
+    for f in usr/bin/tvbench usr/bin/tvbench-bench usr/share/tvbench/bench/player.toml; do
+        grep -q "\./$f\$" <<< "$plain_list" || return 1
+    done
+    for f in usr/bin/tvbench-cec usr/libexec/tvbench-start usr/libexec/tvbench-apt-helper usr/lib/systemd/system/tvbench.service; do
+        grep -q "\./$f\$" <<< "$plain_list" && return 1
     done
     dpkg-deb --extract "$deb" "$d/root"
     if grep -rhE '(^|[^a-z])/data($|/)|/boot/[a-z]' "$d/root/usr/lib/systemd/system" "$d/root/usr/libexec" | grep -qv '/boot/firmware'; then return 1; fi
     grep -q 'EnvironmentFile=-/boot/firmware/tvbench.env' "$d/root/usr/lib/systemd/system/tvbench.service" || return 1
     grep -q 'HOME=/var/lib/tvbench' "$d/root/usr/lib/systemd/system/tvbench.service" || return 1
-    dpkg-deb --extract "$os" "$d/osroot"
-    grep -q '^Before=ssh.service' "$d/osroot/usr/lib/systemd/system/tvbench-first-boot.service" || return 1
-    grep -q 'ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key' "$d/osroot/usr/lib/systemd/system/tvbench-first-boot.service" || return 1
-    ! grep -q 'ConditionFirstBoot' "$d/osroot/usr/lib/systemd/system/tvbench-first-boot.service" || return 1
+    grep -q '^Before=ssh.service' "$d/root/usr/lib/systemd/system/tvbench-first-boot.service" || return 1
+    grep -q 'ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key' "$d/root/usr/lib/systemd/system/tvbench-first-boot.service" || return 1
+    ! grep -q 'ConditionFirstBoot' "$d/root/usr/lib/systemd/system/tvbench-first-boot.service" || return 1
     ! grep -E '^SupplementaryGroups=' "$d/root/usr/lib/systemd/system/tvbench.service" | grep -qw seat || return 1
     ! grep -qw seat "$d/root/usr/lib/systemd/system/tvbench.service" || return 1
     dpkg-deb --control "$deb" "$d/ctl"
@@ -117,7 +127,7 @@ if [ -n "${TVBENCH_BIN_DIR:-}" ]; then
 fi
 check "repository builder refuses a key inside the repo" repo_refuses_key_inside_repo
 
-for s in build-debian-image.sh build-deb.sh build-repo.sh check-debian-image.sh check-debian-boot.sh qemu-boot-debian.sh test-debian-scripts.sh; do
+for s in build-debian-image.sh build-deb.sh check-deb.sh build-repo.sh check-debian-image.sh check-debian-boot.sh qemu-boot-debian.sh test-debian-scripts.sh; do
     check "bash -n $s" bash -n "$repo/scripts/$s"
     check "shellcheck $s" shellcheck -S warning "$repo/scripts/$s"
 done

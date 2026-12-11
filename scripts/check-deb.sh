@@ -1,0 +1,45 @@
+#!/bin/bash
+set -uo pipefail
+
+plain=${1:?usage: check-deb.sh plain.deb os.deb}
+os=${2:?usage: check-deb.sh plain.deb os.deb}
+
+fail=0
+bad() { echo "check-deb: $*" >&2; fail=1; }
+
+plain_list=$(dpkg-deb --contents "$plain") || exit 2
+os_list=$(dpkg-deb --contents "$os") || exit 2
+
+os_only_files="usr/bin/tvbench-cec usr/bin/tvbench-net usr/libexec/tvbench-apt-helper usr/libexec/tvbench-start usr/lib/systemd/system/tvbench-cec.service usr/lib/systemd/system/tvbench-net.service usr/lib/systemd/system/tvbench-apt-helper.path usr/lib/systemd/system/tvbench-first-boot.service"
+
+for f in $os_only_files; do
+    grep -q "\./$f\$" <<< "$plain_list" && bad "the plain deb contains $f"
+    grep -q "\./$f\$" <<< "$os_list" || bad "the OS deb lacks $f"
+done
+
+grep -q "\./usr/bin/tvbench\$" <<< "$plain_list" || bad "the plain deb lacks usr/bin/tvbench"
+grep -q "\./usr/bin/tvbench\$" <<< "$os_list" || bad "the OS deb lacks usr/bin/tvbench"
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+dpkg-deb --extract "$plain" "$work/plain"
+dpkg-deb --extract "$os" "$work/os"
+
+markers="nmcli cec-ctl tvbench-apt-helper"
+for m in $markers; do
+    if strings -a "$work/plain/usr/bin/tvbench" | grep -q -- "$m"; then
+        bad "the plain tvbench binary contains the string $m"
+    else
+        echo "plain tvbench binary: no $m"
+    fi
+    if strings -a "$work/os/usr/bin/tvbench" | grep -q -- "$m"; then
+        echo "os tvbench binary: has $m"
+    else
+        bad "the OS tvbench binary lacks the string $m"
+    fi
+done
+
+dpkg-deb --info "$plain" | grep -q 'Conflicts: tvbench-os' || bad "the plain deb does not conflict with tvbench-os"
+dpkg-deb --info "$os" | grep -q 'Conflicts: tvbench$' || bad "the OS deb does not conflict with tvbench"
+
+exit "$fail"

@@ -22,6 +22,7 @@ Each file answers one question and describes what is true now. History is in git
 | [art-size.md](art-size.md) | how big each picture is decoded, and where the limits come from |
 | [display.md](display.md) | see how a frame reaches the TV on split render and display GPUs, and the measured cost |
 | [debian-os.md](debian-os.md) | build the Raspberry Pi OS based image, the packages and the apt repository, and read the parity list |
+| [os-feature.md](os-feature.md) | see what the off by default `os` feature gates, and how the packages and the image use it |
 | [webos.md](webos.md) | see what an LG webOS TV lets a native app do and how tvbench would be packaged for it |
 | [webos-play.md](webos-play.md) | see how video and audio play through the TV's own decoder on webOS |
 | [webos-tuner.md](webos-tuner.md) | see whether tvbench can use an LG TV's built in tuner, and the SAT>IP plan for the TV |
