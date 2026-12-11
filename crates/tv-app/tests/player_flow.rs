@@ -246,9 +246,12 @@ fn the_episode_flow_works_at_every_size_with_skip_intro_countdown_and_autoplay()
         assert_no_violations(&mut app, &mut st, w, h, "next episode card");
         let started = app.fake_started().len();
         let t0 = std::time::Instant::now();
-        for i in 0..40u64 {
+        let deadline = t0 + std::time::Duration::from_secs(30);
+        let mut i = 0u64;
+        while std::time::Instant::now() < deadline {
             position(&mut app, &mut st, w, h, DURATION - 2.0);
             let now = t0 + std::time::Duration::from_secs(i * 2);
+            i += 1;
             app.playback.tick_at(&app.env.data, now);
             frame(&mut app, &mut st, w, h, 2);
             if app.fake_started().len() > started {

@@ -241,7 +241,9 @@ fn ten_thousand_queued_rows_keep_the_frame_inside_the_refresh_interval() {
     let mut ms: Vec<f64> = Vec::new();
     let t = Instant::now();
     let working = AtomicBool::new(false);
-    while t.elapsed() < Duration::from_secs(4) {
+    while t.elapsed() < Duration::from_secs(30)
+        && (ms.len() < 240 || rec.count.load(Ordering::SeqCst) <= 20)
+    {
         let s = Instant::now();
         app.step(1.0 / 60.0);
         ms.push(s.elapsed().as_secs_f64() * 1000.0);

@@ -2543,6 +2543,7 @@ impl App {
                 Page::Library(v) => v.loading,
                 Page::Live(v) => v.loading,
                 Page::Search(s) => s.is_searching(),
+                Page::Settings(s) => s.is_checking_sources(),
                 _ => false,
             }
     }

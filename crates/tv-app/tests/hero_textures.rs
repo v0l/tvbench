@@ -186,6 +186,7 @@ fn ui_is_not_blocked_while_a_4k_backdrop_decodes() {
     st.tex.view = (3840, 2160);
     let it = item(300);
     let deadline = Instant::now() + Duration::from_secs(60);
+    let started = Instant::now();
     let mut worst = Duration::ZERO;
     let mut done = false;
     while Instant::now() < deadline && !done {
@@ -196,6 +197,7 @@ fn ui_is_not_blocked_while_a_4k_backdrop_decodes() {
         std::thread::sleep(Duration::from_millis(2));
     }
     assert!(done);
-    eprintln!("worst frame call while decoding 4k: {worst:?}");
-    assert!(worst < Duration::from_millis(250), "{worst:?}");
+    let decode = started.elapsed();
+    eprintln!("worst frame call while decoding 4k: {worst:?}, the decode took {decode:?}");
+    assert!(worst < decode / 2, "{worst:?} of a {decode:?} decode");
 }

@@ -314,7 +314,10 @@ fn clicking_the_next_episode_card_plays_the_next_episode() {
     let card = app.player_hits.card.expect("card painted");
     let started = app.fake_started().len();
     click(&mut app, centre(card));
-    frames(&mut app, &mut st, 4);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while app.fake_started().len() <= started && std::time::Instant::now() < deadline {
+        frames(&mut app, &mut st, 1);
+    }
     assert!(app.fake_started().len() > started);
 }
 

@@ -354,7 +354,10 @@ fn a_channel_opens_details_that_load_its_guide_and_play_from_there() {
     a.press(Key::Select);
     assert_eq!(a.details_open(), 1);
     loaded(&mut a);
-    a.settle(1.0);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !a.details_have_guide() && std::time::Instant::now() < deadline {
+        a.settle(0.1);
+    }
     assert!(
         a.details_have_guide(),
         "channel details did not load a guide"

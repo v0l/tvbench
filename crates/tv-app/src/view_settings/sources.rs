@@ -56,6 +56,10 @@ impl SettingsView {
         }
     }
 
+    pub fn is_checking_sources(&self) -> bool {
+        !self.state_jobs.is_empty()
+    }
+
     pub fn recheck_failed(&mut self, env: &Env) {
         for id in self.provider_ids.clone() {
             let failed = self.states.get(&id) == Some(&SourceState::Unreachable);
