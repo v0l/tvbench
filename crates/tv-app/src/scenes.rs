@@ -49,6 +49,7 @@ pub enum Step {
     SourcesKeyboard(&'static str, &'static str),
     SourcesFolder,
     SourcesTested(&'static str),
+    SourcesScan,
     KeyHintsHome,
     KeyHintsSearch(&'static str),
     HoverCard {
@@ -132,6 +133,7 @@ pub fn scenes() -> Vec<Scene> {
             Step::SourcesForm("tuner_hdhomerun"),
             false,
         ),
+        s("sources_scan", Step::SourcesScan, false),
         s(
             "sources_keyboard",
             Step::SourcesKeyboard("jellyfin", "url"),
@@ -561,6 +563,31 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
             app.settle(0.4);
         }
         Step::SourcesForm(kind) => open_source_form(app, kind),
+        Step::SourcesScan => {
+            let dir = std::env::temp_dir()
+                .join(format!("tvb-scene-addscan-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            let _ = std::fs::create_dir_all(&dir);
+            tv_providers::tuner::book::set_dir(Some(dir.join("books")));
+            app.book = tv_core::sources::Book::on_disk(
+                dir,
+                std::sync::Arc::new(tv_core::registry::MemoryCredentials::default()),
+            );
+            open_source_form(app, "tuner_satellite");
+            if let Some(ed) = app.sources_editor_mut() {
+                let at = ed
+                    .rows()
+                    .iter()
+                    .position(|r| r.row == tv_core::sources::editor::Row::Action("scan"))
+                    .unwrap_or(0);
+                ed.handle(tv_core::sources::editor::Event::Highlight(at));
+            }
+            app.press(tv_core::focus::Key::Select);
+            app.settle(0.4);
+            if !app.panel_open() {
+                return Err("the scan screen did not open from the Add form".into());
+            }
+        }
         Step::SourcesKeyboard(kind, field) => {
             open_source_form(app, kind);
             if let Some(ed) = app.sources_editor_mut() {

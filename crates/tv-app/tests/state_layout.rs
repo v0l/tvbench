@@ -475,28 +475,7 @@ fn sources_hdhomerun() -> App {
 }
 
 fn scan_from_add() -> App {
-    let dir = std::env::temp_dir().join(format!("tvb-state-addscan-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    tv_providers::tuner::book::set_dir(Some(dir.join("books")));
-    let mut app = stress_app();
-    app.book = tv_core::sources::Book::on_disk(
-        dir,
-        Arc::new(tv_core::registry::MemoryCredentials::default()),
-    );
-    enter(&mut app, &scene("sources_form_tuner")).unwrap();
-    let at = app
-        .sources_editor()
-        .unwrap()
-        .rows()
-        .iter()
-        .position(|r| r.row == tv_core::sources::editor::Row::Action("scan"))
-        .unwrap();
-    app.sources_editor_mut()
-        .unwrap()
-        .handle(tv_core::sources::editor::Event::Highlight(at));
-    app.press(Key::Select);
-    app.settle(0.3);
+    let app = on_scene("sources_scan");
     assert!(app.panel_open(), "the Add form scan opens the scan screen");
     app
 }
