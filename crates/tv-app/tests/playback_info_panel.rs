@@ -106,10 +106,10 @@ fn press_info_key(app: &mut App, key: KeyName) {
 fn fill_awkward(app: &mut App) {
     let fake = app.playback.fake.as_ref().unwrap().clone();
     fake.lock().unwrap().reading = PipelineReading {
-        decoder: Some(DecoderPick {
-            element: "v4l2slh265dec-with-a-very-long-element-name".into(),
-            hardware: true,
-        }),
+        decoder: Some(DecoderPick::named(
+            "hwmedia:v4l2 with-a-very-long-backend-name on /dev/video19",
+            true,
+        )),
         decoded_size: Some((1920, 1080)),
         fps: Some(23.97),
         dropped_frames: Some(12),

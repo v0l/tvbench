@@ -17,7 +17,7 @@ maintainer=${TVBENCH_MAINTAINER:-tvbench <tvbench@example.com>}
 units="tvbench tvbench-cec tvbench-net tvbench-display-check tvbench-hdmi-link tvbench-wifi tvbench-boot-record tvbench-boot-frame tvbench-timeline tvbench-launcher-failed"
 helpers="tvbench-start tvbench-core tvbench-display-check tvbench-hdmi-link tvbench-launcher-crash tvbench-wifi tvbench-boot-record tvbench-boot-diag tvbench-timeline"
 
-depends_app="libc6, libgcc-s1, libglib2.0-0t64, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, seatd, libseat1, libvulkan1, mesa-vulkan-drivers, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-libav, gstreamer1.0-alsa, v4l-utils, network-manager, libdrm2, libudev1, xkb-data, adduser"
+depends_app="libc6, libgcc-s1, libglib2.0-0t64, libavformat61, libavcodec61, libswresample5, libswscale8, libavutil59, libasound2t64, seatd, libseat1, libvulkan1, mesa-vulkan-drivers, v4l-utils, network-manager, libdrm2, libudev1, xkb-data, adduser"
 depends_os="tvbench (= $version), openssh-server, unattended-upgrades, fonts-dejavu-core, htop, nano"
 
 die() { echo "build-deb: $*" >&2; exit 1; }

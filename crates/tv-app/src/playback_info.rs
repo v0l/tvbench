@@ -338,6 +338,8 @@ fn video(i: &Inputs) -> Section {
         if let Some(v) = &a.verdict {
             rows.push(row("Decoder result", v.clone()));
         }
+    } else if let Some(why) = i.reading.decoder.as_ref().and_then(|d| d.reason.as_ref()) {
+        rows.push(row("Why software", why.clone()));
     }
     if let Some(note) = &i.decoder_note {
         rows.push(row("Decoder note", note.clone()));
@@ -711,10 +713,7 @@ mod tests {
 
     fn reading() -> PipelineReading {
         PipelineReading {
-            decoder: Some(DecoderPick {
-                element: "v4l2slh265dec".into(),
-                hardware: true,
-            }),
+            decoder: Some(DecoderPick::named("hwmedia:v4l2", true)),
             decoded_size: Some((3840, 2160)),
             fps: Some(23.97),
             dropped_frames: Some(2),
@@ -760,6 +759,24 @@ mod tests {
     }
 
     #[test]
+    fn a_software_pick_without_planned_attempts_still_shows_why() {
+        let s = hevc_hdr10();
+        let mut r = reading();
+        r.decoder = Some(DecoderPick {
+            element: "ffmpeg software".into(),
+            hardware: false,
+            reason: Some("hwmedia route plays 8 bit video, this stream is 10 bit".into()),
+            attempts: Vec::new(),
+        });
+        let info = PlaybackInfo::build(&base(Some(&s), &r, None));
+        assert_eq!(info.value_in("Video", "Decoder"), Some("ffmpeg software, software"));
+        assert_eq!(
+            info.value_in("Video", "Why software"),
+            Some("hwmedia route plays 8 bit video, this stream is 10 bit")
+        );
+    }
+
+    #[test]
     fn direct_play_hevc_hdr10_with_eac3_reads_every_row() {
         let s = hevc_hdr10();
         let r = reading();
@@ -778,7 +795,7 @@ mod tests {
         assert_eq!(info.value_in("Video", "Bitrate"), Some("42.3 Mbps"));
         assert_eq!(
             info.value_in("Video", "Decoder"),
-            Some("v4l2slh265dec, hardware")
+            Some("hwmedia:v4l2, hardware")
         );
         assert_eq!(info.value_in("Video", "Frames"), Some("2 dropped, 5 late"));
         assert_eq!(info.value_in("HDR", "Range"), Some("HDR10"));

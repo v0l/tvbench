@@ -2,7 +2,7 @@
 
 ## Platform
 
-A Linux kiosk image: Buildroot, the Raspberry Pi kernel, the cage Wayland kiosk compositor, a Rust launcher, and lumina-video with GStreamer for playback. Updates use RAUC with two root slots and the Pi firmware tryboot flag. The reasons are in [decisions.md](decisions.md), the code layout in [architecture.md](architecture.md).
+A Linux kiosk image: Buildroot, the Raspberry Pi kernel, the cage Wayland kiosk compositor, a Rust launcher, and lumina-video with FFmpeg and hwmedia for playback. Updates use RAUC with two root slots and the Pi firmware tryboot flag. The reasons are in [decisions.md](decisions.md), the code layout in [architecture.md](architecture.md).
 
 ## Crates
 

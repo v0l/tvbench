@@ -88,7 +88,7 @@ Each needs the TV's Developer Mode or a root `ares-install`, which the TV owner 
 
 The linker is the Debian `arm-linux-gnueabi-gcc`. It links against the build host's glibc, but a Rust binary with no C code only references symbols up to 2.39, and the script checks that on every build, so no container or zig is needed. If the check ever fails, set `WEBOS_LINKER` to the webosbrew `arm-webos-linux-gnueabi` gcc. CI runs the same script on every push in the `webos-cross` job and keeps the binary as an artifact.
 
-The `webos` feature leaves out `winit`, `arboard`, GStreamer and `lumina-video-core`, and turns on `wgpu/gles` and the hwmedia `webos` backend only. The glass_bench_render crate still enables the Vulkan backend of wgpu, which loads `libvulkan` at run time and finds none on the TV, so wgpu falls to GLES; dropping it needs a feature on glass_bench_render. The CUDA, NVDEC, VA-API and Vulkan Video backends of hwmedia are not compiled. The default `desktop` feature keeps today's build.
+The `webos` feature leaves out `winit`, `arboard`, `lumina-video-core`, FFmpeg and ALSA, and turns on `wgpu/gles` and the hwmedia `webos` backend only. The glass_bench_render crate still enables the Vulkan backend of wgpu, which loads `libvulkan` at run time and finds none on the TV, so wgpu falls to GLES; dropping it needs a feature on glass_bench_render. The CUDA, NVDEC, VA-API and Vulkan Video backends of hwmedia are not compiled. The default `desktop` feature keeps today's build.
 
 Built result on the Debian host: 22 MB stripped, a clean build in about 45 s for the dependencies plus 10 s for the app, needing only `libc.so.6`, `libm.so.6`, `libgcc_s.so.1` and the loader `ld-linux.so.3`. The window backend is a stub, so the binary starts, runs the headless benchmark path and exits with an error on a window run. The TV libraries (SDL, EGL, GLES, Wayland, NDL) are not linked yet: they will be loaded with `dlopen`, so they never appear in the needed list.
 
@@ -96,7 +96,7 @@ Size budget. The TV has 3.9 GB free on `/media`, where installed apps live, and 
 
 Native dependencies for the target: `drm-sys` and `wayland-sys` load their libraries at run time or are unused, `alsa`, `opus` and `cpal` are not in the graph, and there is no sqlite in the workspace. Nothing needs a system library at build time.
 
-Player. The GStreamer path of lumina-video-core is not built for webOS. The webOS build plays through `PresentedPlayer` (see webos-play.md), which needs a demuxer: until the FFmpeg demuxer lands the build refuses to start playback with a plain message. The audio and subtitle policy modules are copied under `src/media_policy` for the build without lumina and stay the lumina ones on desktop.
+Player. lumina-video-core (FFmpeg) is not built for webOS. The webOS build plays through `PresentedPlayer` (see webos-play.md), which needs a demuxer: until the FFmpeg demuxer lands the build refuses to start playback with a plain message. The audio and subtitle policy modules are copied under `src/media_policy` for the build without lumina and stay the lumina ones on desktop.
 
 ## Window, graphics and input backend
 

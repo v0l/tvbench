@@ -93,7 +93,7 @@ Nothing is a fixed threshold. The budget is the display refresh interval, read f
 - Present bound: frames went over budget and the wait for present is larger than build plus encode.
 - Dropped percent is dropped over decoded plus dropped, from the frame scheduler.
 
-Hardware or software comes from the GStreamer klass of the last decoder element created, the same reading as the playback info panel. The Pi 5 has no hardware H.264 decoder, only HEVC, so an H.264 source shows a software decoder.
+Hardware or software comes from lumina's decode path, the same reading as the playback info panel (`hwmedia:nvidia on GPU 1` or `ffmpeg software`). Runs recorded before the move to FFmpeg name GStreamer elements such as `avdec_h264`, and the summary still reads them.
 
 ## Reference numbers from a desktop
 
