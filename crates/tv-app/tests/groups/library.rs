@@ -25,6 +25,8 @@ mod metadata_worker;
 mod metadata_zap;
 #[path = "../real_copy_proof.rs"]
 mod real_copy_proof;
+#[path = "../real_source_scan.rs"]
+mod real_source_scan;
 #[path = "../setup.rs"]
 mod setup;
 #[path = "../source_journeys.rs"]
