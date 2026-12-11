@@ -39,6 +39,9 @@ pub enum Screen {
         reason: String,
         selected: usize,
     },
+    NoNetwork {
+        selected: usize,
+    },
     Sources,
     AddAnother {
         selected: usize,
@@ -50,6 +53,7 @@ pub enum Screen {
 
 #[derive(Clone, Debug)]
 pub enum Reply {
+    Linked(bool),
     #[cfg(feature = "os")]
     Scanned(Result<Vec<WifiNetwork>, String>),
     #[cfg(feature = "os")]
@@ -83,6 +87,7 @@ pub enum Action {
         ssid: String,
         password: Option<String>,
     },
+    CheckLink,
     Source(u64, editor::Effect),
     MarkDone,
 }
@@ -325,6 +330,7 @@ impl Setup {
                     }
                     self.feed(editor::Event::Reply { id, reply: r })
                 }
+                Reply::Linked(up) => self.link_changed(up),
                 Reply::Marked => {
                     if self.pending == Some(id) {
                         self.pending = None;
@@ -401,8 +407,11 @@ impl Setup {
             return Vec::new();
         }
         self.has_ethernet = has_ethernet;
-        if has_ethernet || cfg!(not(feature = "os")) {
+        if has_ethernet {
             self.enter_sources()
+        } else if cfg!(not(feature = "os")) {
+            self.screen = Screen::NoNetwork { selected: 0 };
+            Vec::new()
         } else {
             self.poll_clock = 0.0;
             Vec::new()
@@ -410,7 +419,11 @@ impl Setup {
     }
 
     #[cfg(not(feature = "os"))]
-    fn link_changed(&mut self, _has_ethernet: bool) -> Vec<Effect> {
+    fn link_changed(&mut self, has_ethernet: bool) -> Vec<Effect> {
+        if has_ethernet && matches!(self.screen, Screen::NoNetwork { .. }) {
+            self.has_ethernet = true;
+            return self.enter_sources();
+        }
         Vec::new()
     }
 
@@ -548,7 +561,7 @@ impl Setup {
             Screen::WifiList { networks, .. } => networks.len() + 1,
             #[cfg(feature = "os")]
             Screen::WifiFailed { .. } => 2,
-            Screen::AddAnother { .. } => 2,
+            Screen::AddAnother { .. } | Screen::NoNetwork { .. } => 2,
             _ => 0,
         }
     }
@@ -557,7 +570,7 @@ impl Setup {
         match &mut self.screen {
             #[cfg(feature = "os")]
             Screen::WifiList { selected, .. } | Screen::WifiFailed { selected, .. } => Some(selected),
-            Screen::AddAnother { selected } => Some(selected),
+            Screen::AddAnother { selected } | Screen::NoNetwork { selected } => Some(selected),
             _ => None,
         }
     }
@@ -566,7 +579,7 @@ impl Setup {
         match &self.screen {
             #[cfg(feature = "os")]
             Screen::WifiList { selected, .. } | Screen::WifiFailed { selected, .. } => *selected,
-            Screen::AddAnother { selected } => *selected,
+            Screen::AddAnother { selected } | Screen::NoNetwork { selected } => *selected,
             Screen::Sources => self.editor.as_ref().map(|e| e.selected()).unwrap_or(0),
             _ => 0,
         }
@@ -588,6 +601,9 @@ impl Setup {
     }
 
     fn menu_back(&mut self) -> Vec<Effect> {
+        if matches!(self.screen, Screen::NoNetwork { .. }) {
+            return self.enter_sources();
+        }
         #[cfg(feature = "os")]
         if matches!(self.screen, Screen::WifiFailed { .. }) {
             self.wifi_list();
@@ -637,6 +653,13 @@ impl Setup {
                 } else {
                     self.wifi_list();
                     Vec::new()
+                }
+            }
+            Screen::NoNetwork { .. } => {
+                if selected == 0 {
+                    vec![self.issue(Action::CheckLink)]
+                } else {
+                    self.enter_sources()
                 }
             }
             Screen::AddAnother { .. } => {

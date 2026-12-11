@@ -193,19 +193,76 @@ fn without_the_os_feature_no_path_ever_enters_a_wifi_step() {
     let fx = rig.setup.handle(Event::Boot {
         has_ethernet: false,
     });
-    assert!(fx.iter().any(is_detect));
-    assert!(matches!(rig.setup.screen, Screen::Sources));
-    for has_ethernet in [false, true, false] {
+    assert!(fx.is_empty());
+    assert!(matches!(rig.setup.screen, Screen::NoNetwork { .. }));
+    for has_ethernet in [false, false] {
         rig.setup.handle(Event::LinkChanged { has_ethernet });
-        assert!(matches!(rig.setup.screen, Screen::Sources));
+        assert!(matches!(rig.setup.screen, Screen::NoNetwork { .. }));
     }
     for _ in 0..20 {
         rig.setup.handle(Event::Tick(1.0));
+        assert!(matches!(rig.setup.screen, Screen::NoNetwork { .. }));
+    }
+    assert!(rig.setup.keyboard().is_none());
+}
+
+#[cfg(not(feature = "os"))]
+mod without_os {
+    use super::*;
+
+    fn no_link(rig: &mut Rig) {
+        let fx = rig.setup.handle(Event::Boot {
+            has_ethernet: false,
+        });
+        assert!(fx.is_empty());
+    }
+
+    #[test]
+    fn no_link_shows_the_message_screen_and_never_a_wifi_step() {
+        let mut rig = Rig::new(Vec::new());
+        no_link(&mut rig);
+        assert!(matches!(rig.setup.screen, Screen::NoNetwork { .. }));
+        for _ in 0..20 {
+            assert!(rig.setup.handle(Event::Tick(1.0)).is_empty());
+        }
+        assert!(matches!(rig.setup.screen, Screen::NoNetwork { .. }));
+        assert!(rig.setup.keyboard().is_none());
+    }
+
+    #[test]
+    fn an_online_network_goes_straight_to_sources() {
+        let mut rig = Rig::new(Vec::new());
+        rig.boot();
         assert!(matches!(rig.setup.screen, Screen::Sources));
     }
-    rig.key(Key::Back);
-    assert!(matches!(rig.setup.screen, Screen::Sources));
-    assert!(!rig.setup.can_go_back());
+
+    #[test]
+    fn retry_checks_the_link_and_continues_when_it_is_up() {
+        let mut rig = Rig::new(Vec::new());
+        no_link(&mut rig);
+        let fx = one(rig.setup.handle(Event::Key(Key::Select)));
+        assert!(matches!(fx.action, Action::CheckLink));
+        let still_down = rig.setup.handle(Event::Reply {
+            id: fx.id,
+            reply: Reply::Linked(false),
+        });
+        assert!(still_down.is_empty());
+        assert!(matches!(rig.setup.screen, Screen::NoNetwork { .. }));
+        let fx = one(rig.setup.handle(Event::Key(Key::Select)));
+        rig.setup.handle(Event::Reply {
+            id: fx.id,
+            reply: Reply::Linked(true),
+        });
+        assert!(matches!(rig.setup.screen, Screen::Sources));
+    }
+
+    #[test]
+    fn back_leaves_the_message_for_sources() {
+        let mut rig = Rig::new(Vec::new());
+        no_link(&mut rig);
+        rig.setup.handle(Event::Key(Key::Back));
+        assert!(matches!(rig.setup.screen, Screen::Sources));
+    }
 }
 
 #[test]

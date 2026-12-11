@@ -116,6 +116,7 @@ pub mod scenes;
 pub mod scan_probe;
 pub mod screensaver;
 pub mod setup_boot;
+pub mod sys_link;
 #[cfg(feature = "os")]
 pub mod setup_net;
 pub mod stage;
