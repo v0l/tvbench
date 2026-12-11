@@ -74,3 +74,36 @@ packagers = ["image"]
 needs = "linux-aarch64"
 board = "rpi4"
 checks = ["rpi-image"]
+
+[macos]
+triple = "aarch64-apple-darwin"
+host = "macos"
+packagers = ["bin"]
+checks = ["smoke"]
+
+[[macos.build]]
+name = "plain"
+args = ["-p", "tv-app", "--bin", "tvbench"]
+bins = ["tvbench"]
+
+[ios]
+triple = "aarch64-apple-ios"
+host = "macos"
+packagers = ["bin"]
+checks = []
+
+[[ios.build]]
+name = "plain"
+args = ["-p", "tv-app", "--no-default-features", "--features", "ios", "--bin", "tvbench"]
+bins = ["tvbench"]
+
+[windows]
+triple = "x86_64-pc-windows-msvc"
+host = "windows"
+packagers = ["bin"]
+checks = ["smoke"]
+
+[[windows.build]]
+name = "plain"
+args = ["-p", "tv-app", "--bin", "tvbench"]
+bins = ["tvbench"]

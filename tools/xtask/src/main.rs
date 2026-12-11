@@ -223,19 +223,30 @@ impl Ctx {
         let dir = self.bins_dir(&b.name);
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         for bin in &b.bins {
+            let name = format!("{bin}{}", self.exe());
             let from = self
                 .target_dir
                 .join(&self.t.triple)
                 .join(self.profile)
-                .join(bin);
-            let to = dir.join(bin);
+                .join(&name);
+            let to = dir.join(&name);
             fs::copy(&from, &to).map_err(|e| format!("{}: {e}", from.display()))?;
-            let _ = Command::new(&self.t.strip)
-                .arg("--strip-all")
-                .arg(&to)
-                .status();
+            if !self.t.strip.is_empty() {
+                let _ = Command::new(&self.t.strip)
+                    .arg("--strip-all")
+                    .arg(&to)
+                    .status();
+            }
         }
         Ok(())
+    }
+
+    fn exe(&self) -> &'static str {
+        if self.t.triple.contains("windows") {
+            ".exe"
+        } else {
+            ""
+        }
     }
 
     fn deb_version(&self) -> String {
@@ -269,10 +280,29 @@ impl Ctx {
                 .env("WEBOS_BIN", self.bins_dir("plain").join("tvbench"))
                 .env("WEBOS_PKG_OUT", &self.dist)
                 .env("SOURCE_DATE_EPOCH", &self.epoch)),
+            "bin" => self.bin(),
             "tar" => self.tarball(),
             "image" => self.image(),
             other => Err(format!("unknown packager {other}")),
         }
+    }
+
+    fn bin(&self) -> Res<()> {
+        let ext = if self.t.triple.contains("windows") {
+            ".exe"
+        } else {
+            ""
+        };
+        for b in &self.t.build {
+            for bin in &b.bins {
+                let from = self.bins_dir(&b.name).join(format!("{bin}{ext}"));
+                let to = self
+                    .dist
+                    .join(format!("{bin}-{}-{}{ext}", self.version, self.name));
+                fs::copy(&from, &to).map_err(|e| format!("{}: {e}", from.display()))?;
+            }
+        }
+        Ok(())
     }
 
     fn image(&self) -> Res<()> {
@@ -396,7 +426,9 @@ impl Ctx {
                     }
                 }
                 "smoke" => {
-                    let bin = self.bins_dir("plain").join("tvbench");
+                    let bin = self
+                        .bins_dir("plain")
+                        .join(format!("tvbench{}", self.exe()));
                     let out = sh(Command::new(&bin).arg("--version"))?;
                     if !out.contains(&self.version) {
                         return Err(format!("--version printed '{out}'"));
@@ -495,6 +527,9 @@ impl Ctx {
     }
 
     fn checks_before_package(&self) -> Res<()> {
+        if !self.t.checks.iter().any(|c| c == "elf") {
+            return Ok(());
+        }
         for b in &self.t.build {
             for bin in &b.bins {
                 self.elf_checks(&self.bins_dir(&b.name).join(bin))?;
@@ -522,7 +557,10 @@ fn cache_root() -> String {
     if Path::new("/mnt/data/cargo-target").is_dir() {
         "/mnt/data/cargo-target".to_string()
     } else {
-        format!("{}/.cache/tvbench", env_or("HOME", ".".into()))
+        format!(
+            "{}/.cache/tvbench",
+            env_or("HOME", env_or("USERPROFILE", ".".into()))
+        )
     }
 }
 
