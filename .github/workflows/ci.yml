@@ -94,6 +94,7 @@ jobs:
   webos-cross:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: ./.github/actions/webos-package
       - name: ipk size and hash
         run: |

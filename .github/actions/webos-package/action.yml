@@ -1,21 +1,9 @@
 name: webos package
 description: Cross build tvbench for webOS, package the ipk and run the package checks
 
-inputs:
-  ref:
-    description: "Git ref to check out, empty means the current one"
-    required: false
-    default: ""
-
 runs:
   using: composite
   steps:
-    - uses: actions/checkout@v4
-      if: ${{ inputs.ref != '' }}
-      with:
-        ref: ${{ inputs.ref }}
-    - uses: actions/checkout@v4
-      if: ${{ inputs.ref == '' }}
     - uses: dtolnay/rust-toolchain@stable
       with:
         targets: armv7-unknown-linux-gnueabi

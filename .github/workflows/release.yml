@@ -35,9 +35,10 @@ jobs:
     needs: check
     runs-on: ubuntu-latest
     steps:
-      - uses: ./.github/actions/webos-package
+      - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
+      - uses: ./.github/actions/webos-package
       - name: Name, hash and manifest
         run: scripts/webos-release.sh "$TAG"
       - uses: actions/upload-artifact@v4
