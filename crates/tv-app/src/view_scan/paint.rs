@@ -1,5 +1,52 @@
 use super::*;
 
+fn phase_head(v: &ScanView, started: bool) -> (String, String) {
+    let tune = |c: &progress::Current| progress::tune_label(c.freq_khz, c.pol);
+    let next = || {
+        v.board
+            .next
+            .map(|(f, p)| format!("Next {}", progress::tune_label(f, p)))
+    };
+    match v.phase {
+        Phase::Idle if started => ("Not tuning".into(), String::new()),
+        Phase::Idle => ("Ready to tune".into(), String::new()),
+        Phase::Starting => (
+            "Starting".into(),
+            "Getting the tuner and the transponder list ready".into(),
+        ),
+        Phase::Waiting => (
+            "Waiting for the tuner".into(),
+            "A channel is starting on this tuner, the scan carries on after it".into(),
+        ),
+        Phase::Tuning => (String::new(), String::new()),
+        Phase::Between => (
+            v.board
+                .current
+                .as_ref()
+                .map(|c| format!("Finished {}", tune(c)))
+                .unwrap_or_else(|| "Saving the channel list".into()),
+            next().unwrap_or_else(|| "Saving the channel list".into()),
+        ),
+        Phase::Stopping => (
+            "Stopping".into(),
+            v.board
+                .current
+                .as_ref()
+                .map(|c| format!("Saving what {} found so far", tune(c)))
+                .unwrap_or_else(|| "Saving what was found so far".into()),
+        ),
+        Phase::Finished => (
+            "Finished".into(),
+            format!("All {} transponders tuned", v.done),
+        ),
+        Phase::Stopped => (
+            "Stopped".into(),
+            "Select or Back closes, scan again to carry on".into(),
+        ),
+        Phase::Failed => ("Scan failed".into(), v.error.clone().unwrap_or_default()),
+    }
+}
+
 impl ScanScreen {
     pub(super) fn paint_current(&self, st: &mut Stage, p: &mut Painter, rect: Rect) {
         let _ = st;
@@ -7,17 +54,31 @@ impl ScanScreen {
         let v = &self.view;
         let chip_w = 210.0;
         let line_w = rect.w - 36.0 - chip_w - 48.0;
-        let Some(cur) = v.board.current.as_ref().filter(|_| v.running) else {
+        let cur = v
+            .board
+            .current
+            .as_ref()
+            .filter(|_| v.phase == Phase::Tuning);
+        let Some(cur) = cur else {
+            let (head, sub) = phase_head(v, self.started);
             p.text(
                 rect.x + 36.0,
                 rect.y + 18.0,
-                if self.started {
-                    "Not tuning"
-                } else {
-                    "Ready to tune"
-                },
-                TextStyle::new(34.0, 700, txt(0.8)).width(line_w).lines(1),
+                &head,
+                TextStyle::new(34.0, 700, txt(0.85))
+                    .width(rect.w - 72.0)
+                    .lines(1),
             );
+            if !sub.is_empty() {
+                p.text(
+                    rect.x + 36.0,
+                    rect.y + 88.0,
+                    &sub,
+                    TextStyle::new(26.0, 500, txt(0.65))
+                        .width(rect.w - 72.0)
+                        .lines(1),
+                );
+            }
             return;
         };
         let mut head = format!(
@@ -76,12 +137,18 @@ impl ScanScreen {
             TextStyle::new(28.0, 500, txt(0.85)).width(260.0).lines(1),
         );
         let on = v.now_ms.saturating_sub(cur.started_ms) / 1000;
+        let narrow = rect.w < 820.0;
+        let (on_x, on_y) = if narrow {
+            (rect.x + 36.0, rect.y + 116.0)
+        } else {
+            (rect.x + 630.0, y2)
+        };
         p.text(
-            rect.x + 630.0,
-            y2,
+            on_x,
+            on_y,
             &format!("On this transponder {on} s"),
             TextStyle::new(24.0, 400, txt(0.6))
-                .width((rect.w - 630.0 - 36.0).max(100.0))
+                .width((rect.right() - on_x - 36.0).max(100.0))
                 .lines(1),
         );
     }

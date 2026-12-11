@@ -1131,6 +1131,141 @@ fn live_and_tuner_screens_keep_text_apart_in_every_state() {
     run(&["channels", "live", "live_half_row", "live_scrolled", "tuner", "scan"]);
 }
 
+fn scan_phase_view(
+    phase: tv_providers::tuner::progress::Phase,
+) -> tv_providers::tuner::connector::ScanView {
+    use tv_providers::tuner::book::Kind;
+    use tv_providers::tuner::mpegts::Polarisation;
+    use tv_providers::tuner::progress::{Board, FoundService, Phase};
+    use tv_providers::tuner::{Reading, Tune};
+    let tune = |mhz: u32| Tune::satellite(mhz * 1000, Polarisation::Vertical, 23_000, true);
+    let mut b = Board::new(0, 2500);
+    let mut lines = Vec::new();
+    let rows = if matches!(phase, Phase::Starting | Phase::Waiting) {
+        0
+    } else {
+        3
+    };
+    for i in 0..rows {
+        let mhz = 10_773 + i * 37;
+        b.begin(&tune(mhz), i as u64 * 4000);
+        b.signal(
+            Some(Reading {
+                locked: true,
+                strength: 71,
+                quality: 64,
+            }),
+            i as u64 * 4000 + 200,
+        );
+        b.services(
+            (0..4)
+                .map(|k| FoundService {
+                    key: format!("{mhz}:{k}"),
+                    name: format!("Channel {mhz} {k} HD"),
+                    number: 0,
+                    kind: if k == 3 { Kind::Radio } else { Kind::Tv },
+                    encrypted: k == 1,
+                    hd: k == 0,
+                    freq_khz: mhz * 1000,
+                    service_id: 100 + k,
+                    pids: vec![0, 256, 257],
+                })
+                .collect(),
+        );
+        b.finish(false, 4, None, i as u64 * 4000 + 3500);
+        lines.push((mhz * 1000, "4 new services, quality 64%".to_string()));
+    }
+    match phase {
+        Phase::Tuning | Phase::Stopping => {
+            b.begin(&tune(10_847), 12_000);
+            b.signal(
+                Some(Reading {
+                    locked: false,
+                    strength: 42,
+                    quality: 18,
+                }),
+                12_400,
+            );
+        }
+        Phase::Between => b.next = Some((10_862_000, Some(Polarisation::Vertical))),
+        _ => {}
+    }
+    b.phase = phase;
+    let done = lines.len() as u32;
+    tv_providers::tuner::connector::ScanView {
+        generation: 1,
+        running: phase.live(),
+        phase,
+        done,
+        total: if phase == Phase::Finished { done } else { 12 },
+        found: b.found.len() as u32,
+        label: String::new(),
+        lines: Arc::new(lines),
+        error: (phase == Phase::Failed).then(|| "Cannot reach the tuner".to_string()),
+        error_detail: (phase == Phase::Failed)
+            .then(|| "connect to 10.0.0.2:554: connection refused".to_string()),
+        board: b,
+        rev: 1,
+        now_ms: 14_000,
+    }
+}
+
+#[test]
+fn the_scan_screen_fits_and_names_every_phase_at_five_sizes() {
+    use tv_providers::tuner::progress::Phase;
+    let phases = [
+        (Phase::Idle, "Ready to tune"),
+        (Phase::Starting, "Starting"),
+        (Phase::Waiting, "Waiting for the tuner"),
+        (Phase::Tuning, "Tuning 10847 MHz V"),
+        (Phase::Between, "Finished 10847 MHz V"),
+        (Phase::Stopping, "Stopping"),
+        (Phase::Finished, "Finished"),
+        (Phase::Stopped, "Stopped"),
+        (Phase::Failed, "Scan failed"),
+    ];
+    let mut st = stage();
+    let mut failures = Vec::new();
+    for (w, h) in [
+        (1280.0, 720.0),
+        (1920.0, 1080.0),
+        (3840.0, 2160.0),
+        (390.0, 844.0),
+        (412.0, 900.0),
+    ] {
+        for (phase, word) in phases {
+            let mut app = App::new();
+            app.open_scan_showing(scan_phase_view(phase));
+            let boxes = frame(&mut app, &mut st, w, h);
+            if !boxes.iter().any(|b| b.0.starts_with(word)) {
+                failures.push(format!(
+                    "{phase:?} {w}x{h}: no {word:?} in {:?}",
+                    boxes.iter().map(|b| &b.0).collect::<Vec<_>>()
+                ));
+            }
+            if boxes.iter().any(|b| b.0 == "Not tuning") {
+                failures.push(format!("{phase:?} {w}x{h}: says Not tuning"));
+            }
+            if phase == Phase::Between && !boxes.iter().any(|b| b.0 == "Next 10862 MHz V") {
+                failures.push(format!("Between {w}x{h}: no next transponder"));
+            }
+            for v in tv_app::scenes::violations(&boxes, w, h, 0.0) {
+                failures.push(format!("{phase:?} {w}x{h}: {v}"));
+            }
+            if (w, h) == (1280.0, 720.0) || (w, h) == (390.0, 844.0) {
+                write_still(
+                    &mut st,
+                    &mut app,
+                    w,
+                    h,
+                    &format!("scan_{phase:?}").to_lowercase(),
+                );
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 fn write_still(st: &mut Stage, app: &mut App, w: f32, h: f32, name: &str) {
     let Ok(dir) = std::env::var("TVBENCH_SHOTS") else {
         return;

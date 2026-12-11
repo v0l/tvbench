@@ -560,6 +560,85 @@ fn a_scan_that_cannot_save_shows_the_store_cause_on_two_lines_and_fits() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+fn shot(st: &mut Stage, a: &mut App, w: f32, h: f32, name: &str) -> Vec<String> {
+    st.begin_frame(1.0 / 60.0);
+    let p = a.paint(st, w, h);
+    let texts =
+        st.r.measured_text_boxes(&p)
+            .into_iter()
+            .map(|b| b.0)
+            .collect::<Vec<String>>();
+    if let (Ok(dir), false) = (std::env::var("TVBENCH_SHOTS"), name == "frame") {
+        st.r.render(&p).unwrap();
+        let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+        let path = std::path::Path::new(&dir).join(format!("scan_phase_{name}_{w}x{h}.png"));
+        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+    }
+    texts
+}
+
+#[test]
+fn the_scan_screen_names_the_phase_and_never_says_not_tuning_once_started() {
+    let gpu = Arc::new(Gpu::headless().unwrap());
+    let mut st = Stage::with_gpu(gpu).unwrap();
+    let mut a = app_with("phase", Arc::new(SlowSky));
+    a.open_scan_with(job(Arc::new(SlowSky)));
+    let sizes = [(1280.0, 720.0), (390.0, 844.0)];
+    let mut said = Vec::new();
+    let mut moment = |st: &mut Stage, a: &mut App, name: &str| {
+        let mut all = Vec::new();
+        for (w, h) in sizes {
+            all.extend(shot(st, a, w, h, name));
+        }
+        if all.iter().any(|t| t == "Not tuning") {
+            said.push(format!(
+                "{name}: running {}, done {}",
+                scan_view().running,
+                scan_view().done
+            ));
+        }
+        all
+    };
+    assert!(
+        moment(&mut st, &mut a, "ready")
+            .iter()
+            .any(|t| t == "Ready to tune")
+    );
+    a.press(Key::Select);
+    a.step(1.0 / 60.0);
+    moment(&mut st, &mut a, "starting");
+    let mut tuned = false;
+    let mut between = false;
+    loop {
+        let before = scan_view().done;
+        a.step(1.0 / 60.0);
+        let v = scan_view();
+        if !tuned && v.board.current.is_some() {
+            tuned = true;
+            moment(&mut st, &mut a, "tuning");
+        } else if !between && v.done >= 1 && before == 0 {
+            between = true;
+            moment(&mut st, &mut a, "between");
+        } else {
+            moment(&mut st, &mut a, "frame");
+        }
+        if !v.running {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    a.step(1.0 / 60.0);
+    let end = moment(&mut st, &mut a, "finished");
+    assert!(
+        said.is_empty(),
+        "Not tuning was painted after Select: {said:?}"
+    );
+    assert!(
+        end.iter().any(|t| t.starts_with("Finished")),
+        "a finished scan should say so: {end:?}"
+    );
+}
+
 #[test]
 #[ignore]
 fn real_minisatip_scan_stills_every_two_seconds() {

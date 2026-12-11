@@ -7,8 +7,8 @@ use tv_core::focus::Key;
 use tv_core::geom::{Color, Rect};
 use tv_providers::tuner::TunerBackend;
 use tv_providers::tuner::book::Kind;
-use tv_providers::tuner::connector::{self, ScanView};
-use tv_providers::tuner::progress::{self, FoundService, Lock};
+use tv_providers::tuner::connector::{self, ScanControl, ScanView};
+use tv_providers::tuner::progress::{self, FoundService, Lock, Phase};
 use tv_providers::tuner::scan::Collect;
 
 use crate::app::Env;
@@ -80,6 +80,7 @@ enum Side {
 
 pub struct ScanScreen {
     job: Option<ScanJob>,
+    ctl: Option<Arc<ScanControl>>,
     view: ScanView,
     hint: Option<String>,
     id: String,
@@ -215,10 +216,20 @@ fn tag(p: &mut Painter, rect: Rect, text: &str, color: Color) {
 impl ScanScreen {
     pub fn new(job: ScanJob) -> ScanScreen {
         let hint = connector::resume_hint(&job.id, &job.plan);
-        ScanScreen {
-            id: job.id.clone(),
-            plan: job.plan.clone(),
-            job: Some(job),
+        let running = connector::control();
+        let id = job.id.clone();
+        let plan = job.plan.clone();
+        let (ctl, job) = if running.running() {
+            (Some(running), None)
+        } else {
+            (None, Some(job))
+        };
+        let mut s = ScanScreen {
+            id,
+            plan,
+            started: ctl.is_some(),
+            job,
+            ctl,
             view: ScanView::default(),
             hint,
             tr: ListState::default(),
@@ -226,21 +237,52 @@ impl ScanScreen {
             side: Side::Transponders,
             detail: None,
             since_refresh: 0.0,
-            started: false,
             hits: Hits::default(),
+        };
+        s.refresh();
+        s
+    }
+
+    pub fn showing(view: ScanView, id: &str, plan: &str) -> ScanScreen {
+        ScanScreen {
+            id: id.to_string(),
+            plan: plan.to_string(),
+            started: view.phase != Phase::Idle,
+            job: None,
+            ctl: None,
+            view,
+            hint: None,
+            tr: ListState::default(),
+            sv: ListState::default(),
+            side: Side::Transponders,
+            detail: None,
+            since_refresh: 0.0,
+            hits: Hits::default(),
+        }
+    }
+
+    fn refresh(&mut self) {
+        if let Some(c) = &self.ctl {
+            self.view = c.view();
         }
     }
 
     fn start(&mut self, fresh: bool) {
         if let Some(j) = self.job.take() {
-            connector::start_scan(j.id, j.backend, j.plan, j.table, j.timing, fresh);
+            let ctl = connector::start_scan(j.id, j.backend, j.plan, j.table, j.timing, fresh)
+                .unwrap_or_else(|running| running);
+            self.ctl = Some(ctl);
             self.started = true;
-            self.view = connector::scan_view();
+            self.refresh();
         }
     }
 
     pub fn running(&self) -> bool {
         self.view.running
+    }
+
+    pub fn phase(&self) -> Phase {
+        self.view.phase
     }
 
     pub fn headline(&self) -> String {
@@ -250,20 +292,26 @@ impl ScanScreen {
         if !self.started {
             return "Press Select to scan for channels".into();
         }
-        if self.view.running {
-            format!(
-                "Transponder {} of {}, {} services found. Back stops the scan",
-                (self.view.done + 1).min(self.view.total.max(1)),
-                self.view.total.max(1),
-                self.view.found.max(self.view.board.found.len() as u32)
-            )
-        } else {
-            format!(
-                "Scan stopped or finished: {} of {} transponders, {} services",
-                self.view.done,
-                self.view.total,
-                self.view.found.max(self.view.board.found.len() as u32)
-            )
+        let found = self.view.found.max(self.view.board.found.len() as u32);
+        let total = self.view.total.max(1);
+        match self.view.phase {
+            Phase::Idle | Phase::Starting => {
+                "Getting the tuner and the transponder list ready. Back stops the scan".into()
+            }
+            Phase::Waiting => "Waiting for the tuner to be free. Back stops the scan".into(),
+            Phase::Stopping => format!("Stopping after this transponder, {found} services so far"),
+            Phase::Tuning | Phase::Between => format!(
+                "Transponder {} of {total}, {found} services found. Back stops the scan",
+                (self.view.done + 1).min(total),
+            ),
+            Phase::Finished => format!(
+                "Scan finished: {} of {} transponders, {found} services",
+                self.view.done, self.view.total
+            ),
+            Phase::Stopped | Phase::Failed => format!(
+                "Scan stopped: {} of {} transponders, {found} services",
+                self.view.done, self.view.total
+            ),
         }
     }
 
@@ -312,11 +360,12 @@ impl Panel for ScanScreen {
     fn press(&mut self, key: Key, _env: &Env) -> PanelOutcome {
         match key {
             Key::Back => {
-                if self.started {
-                    self.view = connector::scan_view();
-                }
+                self.refresh();
                 if self.view.running {
-                    connector::cancel_scan();
+                    if let Some(c) = &self.ctl {
+                        c.stop();
+                    }
+                    self.refresh();
                     PanelOutcome::None
                 } else {
                     PanelOutcome::Close
@@ -356,12 +405,14 @@ impl Panel for ScanScreen {
     }
 
     fn step(&mut self, dt: f32, _env: &Env) {
-        if !self.started {
+        let Some(c) = &self.ctl else {
             return;
-        }
+        };
         self.since_refresh += dt;
-        if connector::scan_rev() != self.view.rev || self.since_refresh >= 1.0 {
-            self.view = connector::scan_view();
+        if c.rev.load(std::sync::atomic::Ordering::SeqCst) != self.view.rev
+            || self.since_refresh >= 1.0
+        {
+            self.refresh();
             self.since_refresh = 0.0;
         }
     }

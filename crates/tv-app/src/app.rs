@@ -631,6 +631,12 @@ impl App {
         self.panel = Some(Box::new(crate::view_scan::ScanScreen::new(job)));
     }
 
+    pub fn open_scan_showing(&mut self, view: tv_providers::tuner::connector::ScanView) {
+        self.panel = Some(Box::new(crate::view_scan::ScanScreen::showing(
+            view, "sat", "plan",
+        )));
+    }
+
     fn open_scan_for_entry(&mut self) {
         let Some(e) = self
             .env
