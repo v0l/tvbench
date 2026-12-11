@@ -18,6 +18,7 @@ Each file answers one question and describes what is true now. History is in git
 | [metadata.md](metadata.md) | see how TMDB and TheTVDB fill in sources with no metadata, what is sent, and how a match is chosen |
 | [live-tv.md](live-tv.md) | see the Live screen, its keys, the EPG model and how the guide is read without stealing the tuner |
 | [apps.md](apps.md) | add an entry to the apps row |
+| [build.md](build.md) | see the one build entry point, the target matrix and the image assembly design |
 | [image.md](image.md) | build, flash and check the Pi 5 image |
 | [art-size.md](art-size.md) | how big each picture is decoded, and where the limits come from |
 | [display.md](display.md) | see how a frame reaches the TV on split render and display GPUs, and the measured cost |
