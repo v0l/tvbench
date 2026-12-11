@@ -125,7 +125,7 @@ fn the_remote_restart_row_can_be_clicked_with_the_pointer() {
     a.settle(0.3);
     a.press(Key::Down);
     a.press(Key::Select);
-    for _ in 0..5 {
+    for _ in 0..6 {
         a.press(Key::Right);
     }
     a.press(Key::Select);
@@ -153,7 +153,7 @@ fn a_finger_drag_scrolls_a_source_flow_list() {
     a.settle(0.3);
     a.press(Key::Down);
     a.press(Key::Select);
-    for _ in 0..5 {
+    for _ in 0..6 {
         a.press(Key::Right);
     }
     a.press(Key::Select);
@@ -202,7 +202,7 @@ fn the_radio_and_remote_action_rows_can_be_clicked_with_the_pointer() {
     a.settle(0.3);
     a.press(Key::Down);
     a.press(Key::Select);
-    for _ in 0..3 {
+    for _ in 0..4 {
         a.press(Key::Right);
     }
     a.press(Key::Select);
@@ -242,7 +242,7 @@ fn a_touch_tap_while_the_flow_is_working_goes_back_to_the_form() {
     a.settle(0.3);
     a.press(Key::Down);
     a.press(Key::Select);
-    for _ in 0..5 {
+    for _ in 0..6 {
         a.press(Key::Right);
     }
     a.press(Key::Select);
@@ -345,7 +345,7 @@ fn a_touch_tap_on_cancel_leaves_the_source_form() {
     a.settle(0.3);
     a.press(Key::Down);
     a.press(Key::Select);
-    for _ in 0..5 {
+    for _ in 0..6 {
         a.press(Key::Right);
     }
     a.press(Key::Select);

@@ -121,12 +121,12 @@ fn start_add(a: &mut App, kind: &str) {
     focus_row(a, add_row);
     a.press(Key::Select);
     assert!(a.in_sources());
-    let at = a
-        .sources_editor()
-        .unwrap()
-        .types()
+    let ed = a.sources_editor().unwrap();
+    let t = ed.types().iter().position(|t| t.kind == kind).unwrap();
+    let at = ed
+        .pick_items()
         .iter()
-        .position(|t| t.kind == kind)
+        .position(|i| *i == tv_core::sources::editor::PickItem::Type(t))
         .unwrap();
     for _ in 0..at {
         a.press(Key::Right);

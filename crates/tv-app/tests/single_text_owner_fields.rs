@@ -184,7 +184,7 @@ fn sources_app(dir: &Path) -> App {
         .iter()
         .position(|t| t.kind == "jellyfin")
         .unwrap();
-    for _ in 0..at {
+    for _ in 0..at + 1 {
         a.press(Key::Right);
     }
     a.press(Key::Select);

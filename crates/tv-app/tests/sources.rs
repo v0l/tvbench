@@ -57,7 +57,7 @@ fn add_folder_source(a: &mut App, name: &str, path: &std::path::Path) {
     focus_row(a, add_row);
     a.press(Key::Select);
     assert!(a.in_sources());
-    for _ in 0..2 {
+    for _ in 0..3 {
         a.press(Key::Right);
     }
     a.press(Key::Select);

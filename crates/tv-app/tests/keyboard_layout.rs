@@ -172,7 +172,7 @@ fn the_sources_form_keyboard_focus_follows_the_keys_it_draws_at_every_size() {
             .iter()
             .position(|t| t.kind == "jellyfin")
             .unwrap();
-        for _ in 0..at {
+        for _ in 0..at + 1 {
             a.press(Key::Right);
         }
         a.press(Key::Select);

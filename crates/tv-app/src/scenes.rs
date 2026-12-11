@@ -125,6 +125,13 @@ pub fn scenes() -> Vec<Scene> {
         s("sources_form_radio", Step::SourcesForm("radio"), false),
         s("sources_form_dlna", Step::SourcesForm("dlna"), false),
         s("sources_form_remote", Step::SourcesForm("remote"), false),
+        s("sources_form_iptv", Step::SourcesForm("iptv"), false),
+        s("sources_form_tuner", Step::SourcesForm("tuner_satellite"), false),
+        s(
+            "sources_form_hdhomerun",
+            Step::SourcesForm("tuner_hdhomerun"),
+            false,
+        ),
         s(
             "sources_keyboard",
             Step::SourcesKeyboard("jellyfin", "url"),
@@ -617,18 +624,31 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
 pub type TextBox = (String, f32, f32, f32, f32);
 
 fn open_source_form(app: &mut App, kind: &str) {
+    let (kind, preset): (&str, &[(&str, &str)]) = match kind {
+        "tuner_satellite" => ("tuner", &[("url", "http://127.0.0.1:1"), ("plan", "astra-28.2e")]),
+        "tuner_hdhomerun" => ("tuner", &[("backend", "hdhomerun"), ("url", "http://127.0.0.1:1")]),
+        k => (k, &[]),
+    };
     app.open_tab(crate::nav::Destination::Settings.index());
     app.settle(0.3);
     app.press(tv_core::focus::Key::Down);
     app.press(tv_core::focus::Key::Select);
     app.settle(0.2);
-    if let Some(ed) = app.sources_editor() {
-        let at = ed.types().iter().position(|t| t.kind == kind).unwrap_or(0);
-        for _ in 0..at {
-            app.press(tv_core::focus::Key::Down);
-        }
+    if let Some(ed) = app.sources_editor_mut() {
+        let t = ed.types().iter().position(|t| t.kind == kind).unwrap_or(0);
+        let at = ed
+            .pick_items()
+            .iter()
+            .position(|i| *i == tv_core::sources::editor::PickItem::Type(t))
+            .unwrap_or(0);
+        ed.handle(tv_core::sources::editor::Event::Highlight(at));
     }
     app.press(tv_core::focus::Key::Select);
+    if let Some(ed) = app.sources_editor_mut() {
+        for (k, v) in preset {
+            ed.values.insert((*k).into(), (*v).into());
+        }
+    }
     app.settle(0.4);
 }
 

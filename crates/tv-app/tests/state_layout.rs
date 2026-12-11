@@ -462,6 +462,45 @@ fn sources() -> App {
     on_scene("sources_form_jellyfin")
 }
 
+fn sources_pick() -> App {
+    on_scene("sources_add")
+}
+
+fn sources_tuner() -> App {
+    on_scene("sources_form_tuner")
+}
+
+fn sources_hdhomerun() -> App {
+    on_scene("sources_form_hdhomerun")
+}
+
+fn scan_from_add() -> App {
+    let dir = std::env::temp_dir().join(format!("tvb-state-addscan-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    tv_providers::tuner::book::set_dir(Some(dir.join("books")));
+    let mut app = stress_app();
+    app.book = tv_core::sources::Book::on_disk(
+        dir,
+        Arc::new(tv_core::registry::MemoryCredentials::default()),
+    );
+    enter(&mut app, &scene("sources_form_tuner")).unwrap();
+    let at = app
+        .sources_editor()
+        .unwrap()
+        .rows()
+        .iter()
+        .position(|r| r.row == tv_core::sources::editor::Row::Action("scan"))
+        .unwrap();
+    app.sources_editor_mut()
+        .unwrap()
+        .handle(tv_core::sources::editor::Event::Highlight(at));
+    app.press(Key::Select);
+    app.settle(0.3);
+    assert!(app.panel_open(), "the Add form scan opens the scan screen");
+    app
+}
+
 fn search_satellite() -> App {
     use tv_core::registry::{ProviderEntry, Registry};
     use tv_providers::iptv::Iptv;
@@ -815,7 +854,7 @@ fn entries() -> Vec<Entry> {
         name,
         clipped,
         scroll,
-        focusable: name != "scan",
+        focusable: name != "scan" && name != "scan_from_add",
         phone_ready: name != "home",
         build,
     };
@@ -846,6 +885,10 @@ fn entries() -> Vec<Entry> {
         e("settings_system", false, category, settings_system),
         e("details", true, rows, details),
         e("sources", false, Scroll::Never, sources),
+        e("sources_pick", false, Scroll::Never, sources_pick),
+        e("sources_tuner", false, Scroll::Never, sources_tuner),
+        e("sources_hdhomerun", false, Scroll::Never, sources_hdhomerun),
+        e("scan_from_add", false, Scroll::Never, scan_from_add),
         e("setup", false, Scroll::Never, setup),
         e("search_satellite", true, grid, search_satellite),
         e("settings_subtitles", false, list, settings_subtitles),
@@ -1039,6 +1082,11 @@ fn every_settings_category_has_a_state_check() {
 #[test]
 fn pushed_screens_keep_text_apart_in_every_state() {
     run(&["details", "sources", "setup"]);
+}
+
+#[test]
+fn the_add_source_screens_keep_text_apart_in_every_state() {
+    run(&["sources_pick", "sources_tuner", "sources_hdhomerun", "scan_from_add"]);
 }
 
 #[test]
