@@ -74,6 +74,7 @@ fn peak(path: &std::path::Path) -> f64 {
 
 #[test]
 fn a_named_sink_target_puts_a_tone_on_the_null_sink_monitor() {
+    tv_app::audio_sink::use_real();
     let Some(_sink) = NullSink::create() else {
         eprintln!("no PipeWire here, skipping");
         return;
@@ -106,6 +107,7 @@ fn a_named_sink_target_puts_a_tone_on_the_null_sink_monitor() {
 
 #[test]
 fn a_sink_that_does_not_exist_reports_the_error_text() {
+    tv_app::audio_sink::use_real();
     let choice = choice_for(&SinkTarget::Alsa("hw:CARD=nosuchcard,DEV=0".into()), 0);
     let result = play_tone(&choice);
     assert!(result.is_err(), "{result:?}");

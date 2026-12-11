@@ -36,6 +36,10 @@ pub fn use_fake() {
     FAKE.store(true, Ordering::SeqCst);
 }
 
+pub fn use_real() {
+    FAKE.store(false, Ordering::SeqCst);
+}
+
 pub fn is_fake() -> bool {
     FAKE.load(Ordering::SeqCst) || std::env::var_os("TVBENCH_FAKE_AUDIO").is_some()
 }
