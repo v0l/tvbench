@@ -19,7 +19,7 @@ The rules for any change to a tvbench screen. [ui-audit.md](ui-audit.md) lists w
 | Text field painting, caret, scroll inside the field | `crates/tv-app/src/text_widget.rs` over `glass_bench_ui` `text_input_layout`, `TextInputState`, `text_input_geometry` |
 | List geometry | `glass_bench_ui::ListMetrics` (`row_top`, `visible`, `row_rect`) |
 | Scroll offset, wheel, glide | `glass_bench_ui::ScrollState` (Settings); the timed `Tween` screens move when glass_bench has a timed glide |
-| Anchor scroll rule | `tv_core::scroll::scroll_target` |
+| Anchor scroll rule | `tv_core::scroll::scroll_target` with `ScrollSpec::screen` (end room so the last row reaches the line; `extent()` goes to the `Scroller`) |
 | Toasts | `glass_bench_ui::ToastStack` in `App` (`App::show_toast`), painted by `App::paint` |
 | Cards | `glass_bench_ui::card` with `ui::card_look` |
 | Buttons, pills, messages, skeletons | `crates/tv-app/src/ui.rs` over `glass_bench_ui` (`message`, `skeleton_row`, `skeleton_column`) |

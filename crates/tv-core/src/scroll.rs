@@ -7,6 +7,7 @@ pub struct ScrollSpec {
     pub anchor: f32,
     pub top_clearance: f32,
     pub end_room: f32,
+    pub scroll_when_short: bool,
 }
 
 impl ScrollSpec {
@@ -17,7 +18,17 @@ impl ScrollSpec {
             anchor,
             top_clearance: 0.0,
             end_room: 0.0,
+            scroll_when_short: false,
         }
+    }
+
+    pub fn screen(content_height: f32, view_height: f32, anchor: f32) -> ScrollSpec {
+        let anchor = anchor.clamp(0.0, 1.0);
+        ScrollSpec::new(content_height, view_height, anchor).end_room(view_height * (1.0 - anchor))
+    }
+
+    pub fn extent(&self) -> f32 {
+        self.view_height + self.max_offset()
     }
 
     pub fn clearance(mut self, top_clearance: f32) -> ScrollSpec {
@@ -30,11 +41,24 @@ impl ScrollSpec {
         self
     }
 
+    pub fn last_row(mut self, top: f32, height: f32) -> ScrollSpec {
+        let centre = top + height.max(0.0) * 0.5;
+        let needed =
+            centre - self.anchor * self.view_height - (self.content_height - self.view_height);
+        self.end_room = needed.max(0.0);
+        self
+    }
+
+    pub fn scroll_when_short(mut self) -> ScrollSpec {
+        self.scroll_when_short = true;
+        self
+    }
+
     pub fn max_offset(&self) -> f32 {
-        if self.content_height <= self.view_height {
+        if self.content_height <= self.view_height && !self.scroll_when_short {
             return 0.0;
         }
-        self.content_height - self.view_height + self.end_room
+        (self.content_height - self.view_height + self.end_room).max(0.0)
     }
 }
 
@@ -133,6 +157,57 @@ mod tests {
         assert!(((1700.0 + 150.0 - reach) / 1000.0 - A).abs() < 0.001);
     }
 
+    #[test]
+    fn a_screen_list_puts_every_row_on_the_anchor_line_and_never_scrolls_when_it_fits() {
+        for view in [720.0, 1080.0, 1856.0] {
+            for rows in [2usize, 3, 5, 12, 40] {
+                let pitch = 470.0;
+                let h = 380.0;
+                let content = 700.0 + rows as f32 * pitch + 40.0;
+                let spec = ScrollSpec::screen(content, view, A);
+                assert!((spec.extent() - spec.max_offset() - view).abs() < 0.01);
+                for r in 0..rows {
+                    let top = 700.0 + r as f32 * pitch;
+                    let off = scroll_target(&spec, top, h);
+                    let centre = (top + h * 0.5 - off) / view;
+                    if content <= view {
+                        assert_eq!(off, 0.0);
+                    } else if top + h * 0.5 >= A * view {
+                        assert!(
+                            (centre - A).abs() < 0.001,
+                            "view {view} rows {rows} row {r}: {centre}"
+                        );
+                    } else {
+                        assert_eq!(off, 0.0);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_list_that_fits_has_no_end_room() {
+        let spec = ScrollSpec::screen(900.0, 1000.0, A);
+        assert_eq!(spec.max_offset(), 0.0);
+        assert_eq!(spec.extent(), 1000.0);
+    }
+
+    #[test]
+    fn a_short_list_that_scrolls_when_short_still_reaches_the_line() {
+        let spec = ScrollSpec::screen(900.0, 1000.0, A).scroll_when_short();
+        let off = scroll_target(&spec, 700.0, 160.0);
+        assert!(((780.0 - off) / 1000.0 - A).abs() < 0.001);
+        assert_eq!(scroll_target(&spec, 100.0, 160.0), 0.0);
+    }
+
+    #[test]
+    fn the_last_row_stops_on_the_line_and_no_further() {
+        let spec = ScrollSpec::screen(5040.0, 1000.0, A).last_row(4800.0, 200.0);
+        let off = scroll_target(&spec, 4800.0, 200.0);
+        assert!(((4900.0 - off) / 1000.0 - A).abs() < 0.001);
+        assert!((spec.max_offset() - off).abs() < 0.001);
+    }
+
     struct Rng(u64);
     impl Rng {
         fn next(&mut self) -> f32 {
@@ -150,7 +225,11 @@ mod tests {
         for _ in 0..600 {
             let view = 100.0 + rng.next() * 2000.0;
             let anchor = rng.next();
-            let clearance = if rng.next() < 0.5 { 0.0 } else { rng.next() * view * 0.2 };
+            let clearance = if rng.next() < 0.5 {
+                0.0
+            } else {
+                rng.next() * view * 0.2
+            };
             let n = 1 + (rng.next() * 40.0) as usize;
             let heights: Vec<f32> = (0..n).map(|_| 20.0 + rng.next() * view * 0.6).collect();
             let gap = rng.next() * 40.0;

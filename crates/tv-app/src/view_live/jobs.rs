@@ -269,7 +269,7 @@ impl LiveView {
         self.start_refresh(env, "Updating the guide in the background");
     }
 
-    pub(super) fn follow_focus(&mut self, lay: &Layout) {
+    pub(super) fn follow_focus(&mut self) {
         self.sync_extent();
         if let Some(rows) = self.held_px.take() {
             self.scroll.restore(ScrollSnapshot {
@@ -283,7 +283,7 @@ impl LiveView {
         if self.follow || idx != self.last_focus_row {
             self.last_focus_row = idx;
             self.follow = false;
-            let goal = self.scroll_goal(lay);
+            let goal = self.scroll_goal();
             if (goal - self.scroll.target()).abs() > 0.5 {
                 self.scroll.scroll_to(goal);
             }

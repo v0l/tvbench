@@ -140,7 +140,7 @@ fn lower_cells(a: &App, h: f32) -> Vec<(usize, usize)> {
         .filter(|(r, c)| {
             *r < tv_app::view_settings::COLUMN_BASE
                 && a.slot_center(*r, *c)
-                .is_some_and(|p| p.y > h * 0.45 && p.y < h * 0.95 && p.x > 0.0)
+                .is_some_and(|p| p.y > h * 0.3 && p.y < h * 0.95 && p.x > 0.0)
         })
         .collect()
 }
@@ -319,7 +319,7 @@ fn journey_at(name: &str, w: f32, h: f32) {
     assert!(unmoved(&wheeled, &a).is_ok(), "{name}: the wheel offset keeps drifting");
 
     let cells = lower_cells(&a, h);
-    assert!(cells.len() > 1, "{name}: no rows under the pointer after the wheel");
+    assert!(cells.len() > 1, "{name}: no rows under the pointer after the wheel: {:?}", snapshot(&a));
     for (r, c) in cells.iter().take(6) {
         let p = a.slot_center(*r, *c).unwrap();
         move_to(&mut a, p);

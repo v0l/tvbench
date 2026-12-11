@@ -131,12 +131,13 @@ impl SettingsView {
 
         let bottom = lay.h - HELP_H - HELP_GAP;
         let view_h = (bottom - CONTENT_TOP).max(100.0);
-        let total = self.content_height();
-        self.scroll.set_extent(total, view_h);
+        let (last_top, last_h) = self.span(self.grid.row_count().saturating_sub(1));
+        let spec = tv_core::scroll::ScrollSpec::screen(self.content_height(), view_h, lay.anchor)
+            .last_row(last_top, last_h);
+        self.scroll.set_extent(spec.extent(), view_h);
         if self.reveal_focus {
             self.reveal_focus = false;
             let (top, h) = self.span(self.grid.focus().row);
-            let spec = tv_core::scroll::ScrollSpec::new(total, view_h, lay.anchor);
             let to = tv_core::scroll::scroll_target(&spec, top, h);
             self.glide_to(to, env.settings.reduced);
         }

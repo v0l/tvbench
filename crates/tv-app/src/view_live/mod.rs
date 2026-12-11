@@ -74,6 +74,7 @@ pub struct LiveView {
     pub geo: Geo,
     stacked: bool,
     scroll: Scroller,
+    anchor: f32,
     follow: bool,
     held_px: Option<f32>,
     last_focus_row: usize,
@@ -155,6 +156,7 @@ impl LiveView {
             geo: lp::geometry(&lay, true, lp::GRID_ROW_H, lp::GRID_GAP),
             stacked: false,
             scroll: crate::ui::scroller(),
+            anchor: tv_core::scroll::ANCHOR,
             follow: true,
             held_px: None,
             last_focus_row: usize::MAX,
@@ -330,6 +332,7 @@ impl LiveView {
     }
 
     fn fit(&mut self, lay: &Layout) {
+        self.anchor = lay.anchor;
         self.stacked = lay.stacked();
         let list = self.list_mode();
         self.geo = if list {
@@ -384,10 +387,15 @@ impl LiveView {
         ListMetrics::new(self.row_count(), self.geo.row_h, self.geo.gap, 1)
     }
 
-    fn scroll_goal(&self, lay: &Layout) -> f32 {
+    fn scroll_goal(&self) -> f32 {
         let m = self.metrics();
-        let spec = ScrollSpec::new(m.content_height(), self.geo.area.h, lay.anchor);
-        scroll_target(&spec, m.row_top(self.focus_index()), m.row_h())
+        scroll_target(&self.scroll_spec(), m.row_top(self.focus_index()), m.row_h())
+    }
+
+    fn scroll_spec(&self) -> ScrollSpec {
+        let m = self.metrics();
+        let last = m.row_top(m.count().saturating_sub(1));
+        ScrollSpec::screen(m.content_height(), self.geo.area.h, self.anchor).last_row(last, m.row_h())
     }
 
     pub fn hold_scroll_rows(&mut self, rows: f32) {
@@ -395,8 +403,8 @@ impl LiveView {
     }
 
     pub(super) fn sync_extent(&mut self) {
-        let content = self.metrics().content_height();
-        self.scroll.set_extent(content, self.geo.area.h);
+        let extent = self.scroll_spec().extent();
+        self.scroll.set_extent(extent, self.geo.area.h);
     }
 
     pub fn scroll_offset(&self) -> f32 {
