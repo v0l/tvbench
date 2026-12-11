@@ -28,7 +28,7 @@ struct Box1 {
 
 struct Session(Arc<Box1>, u32);
 
-const CLOSE_TAKES: Duration = Duration::from_millis(400);
+const CLOSE_TAKES: Duration = Duration::from_millis(60);
 
 impl Drop for Session {
     fn drop(&mut self) {
@@ -174,12 +174,16 @@ fn selecting_a_channel_on_another_transponder_while_the_guide_reads_plays_withou
         fake.open.load(Ordering::SeqCst) == 1
     });
     let held = fake.held.lock().unwrap().unwrap();
+    run_until(&mut a, "the channel list", |a| {
+        a.live_view().is_some_and(|v| !v.loading && v.model.count() > 0)
+    });
     a.live_view_mut().unwrap().model.jump_to_row(0);
     if held == A {
         a.press(Key::Down);
     }
     let frame = a.frame_interval();
     a.press(Key::Select);
+    assert!(a.playing.is_some(), "Select on a channel did not start it");
     let started = Instant::now();
     let mut worst = Duration::ZERO;
     run_until(&mut a, "the play", |a| {

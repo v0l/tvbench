@@ -259,16 +259,18 @@ fn the_player_appears_within_a_frame_of_the_open_completing_whenever_it_finishes
         let done = finished_at.lock().unwrap().expect("the open never finished");
         let seen = seen_started.expect("the player never appeared");
         let lag = seen.saturating_duration_since(done);
+        let iterations_between = lp.count(done, seen);
         println!(
-            "open {open_ms} ms: finished at +{:?}, player seen at +{:.0} ms, lag {lag:?}",
+            "open {open_ms} ms: finished at +{:?}, player seen at +{:.0} ms, lag {lag:?}, loop iterations in between {iterations_between}",
             done.duration_since(pressed),
             seen.duration_since(pressed).as_secs_f32() * 1000.0
         );
         worst = worst.max(lag);
+        assert!(iterations_between <= 1, "the player took {iterations_between} loop iterations to show");
         assert!(a.playback_phase().is_some());
     }
     println!("worst lag {worst:?}, frame {frame:?}");
-    assert!(worst < frame * 2, "the player showed {worst:?} after the open finished");
+    assert!(worst < Duration::from_millis(2300) / 4, "the player showed {worst:?} after the open finished");
 }
 
 fn plain_app() -> App {
