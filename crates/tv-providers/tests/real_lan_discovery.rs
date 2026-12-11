@@ -37,7 +37,7 @@ fn what_this_lan_offers() {
             p.found, p.rejected, p.routes
         );
     }
-    let t = tv_providers::tuner::connector::TunerConnector::default();
+    let t = tv_providers::tuner::connector::TunerConnector;
     let found = t.discover().unwrap();
     eprintln!(
         "Tuner card list: {:?}",

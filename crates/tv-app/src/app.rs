@@ -96,6 +96,28 @@ impl SimpleSettings {
 }
 const TOAST_SECS: f32 = 1.8;
 
+pub fn scan_job_for(
+    entry: &tv_core::registry::ProviderEntry,
+) -> Result<crate::view_scan::ScanJob, String> {
+    if entry.options.get("backend").map(String::as_str) == Some("hdhomerun") {
+        return Err(
+            "An HDHomeRun keeps its own channels. Use Rescan on the device in its source settings"
+                .into(),
+        );
+    }
+    let (backend, plan, table) = tv_providers::tuner::connector::scan_inputs(
+        entry.url.as_deref().unwrap_or(""),
+        &entry.options,
+    )?;
+    Ok(crate::view_scan::ScanJob {
+        id: entry.id.clone(),
+        plan,
+        backend,
+        table,
+        timing: tv_providers::tuner::scan::Collect::default(),
+    })
+}
+
 fn toast_stack(reduced: bool) -> glass_bench_ui::ToastStack {
     glass_bench_ui::ToastStack::new(
         &ui::skin().theme.with_reduced_motion(reduced),
@@ -344,6 +366,7 @@ impl App {
     }
 
     fn finish_setup(&mut self) {
+        let scan = self.setup.as_mut().and_then(|s| s.setup.scan_after.take());
         self.setup = None;
         let (registry, failures) = crate::data::registry_from_config_dir();
         let mut data = Data::new(registry);
@@ -353,6 +376,9 @@ impl App {
         self.load_saved_settings();
         self.screen = Page::Home(Box::new(HomeView::loading()));
         self.home_load = Some(HomeLoader::start(&self.env.data));
+        if let Some(id) = scan {
+            self.open_scan_for_entry(Some(&id));
+        }
     }
 
     pub fn with_data(data: Data) -> App {
@@ -631,29 +657,21 @@ impl App {
         self.panel = Some(Box::new(crate::view_scan::ScanScreen::new(job)));
     }
 
-    fn open_scan_for_entry(&mut self) {
+    pub fn open_scan_for_entry(&mut self, id: Option<&str>) {
         let Some(e) = self
             .env
             .data
             .registry
-            .entries()
-            .into_iter()
-            .find(|e| e.kind == "tuner")
+            .configured()
+            .iter()
+            .find(|e| e.kind == "tuner" && id.is_none_or(|id| e.id == id))
             .cloned()
         else {
+            self.toast("Add a tuner first");
             return;
         };
-        match tv_providers::tuner::connector::scan_inputs(
-            e.url.as_deref().unwrap_or(""),
-            &e.options,
-        ) {
-            Ok((backend, plan, table)) => self.open_scan_with(crate::view_scan::ScanJob {
-                id: e.id.clone(),
-                plan,
-                backend,
-                table,
-                timing: tv_providers::tuner::scan::Collect::default(),
-            }),
+        match scan_job_for(&e) {
+            Ok(job) => self.open_scan_with(job),
             Err(m) => self.toast(&m),
         }
     }
@@ -919,8 +937,15 @@ impl App {
             return;
         };
         self.sources = None;
-        if let tv_core::sources::editor::Outcome::Saved { id } = outcome {
-            self.sources_changed(Some(&format!("Saved {id}")));
+        match outcome {
+            tv_core::sources::editor::Outcome::Saved { id } => {
+                self.sources_changed(Some(&format!("Saved {id}")))
+            }
+            tv_core::sources::editor::Outcome::Scan { id } => {
+                self.sources_changed(None);
+                self.open_scan_for_entry(Some(&id));
+            }
+            _ => {}
         }
     }
 
@@ -1177,7 +1202,7 @@ impl App {
                 log::info!("panel tuner opened");
                 self.panel = Some(Box::new(crate::view_tuner::TunerView::new(&self.env)));
             }
-            Outcome::OpenScan => self.open_scan_for_entry(),
+            Outcome::OpenScan => self.open_scan_for_entry(None),
             Outcome::OpenFixMatch(item) => {
                 self.panel = Some(Box::new(crate::view_fixmatch::FixMatchView::new(&item)));
             }

@@ -230,7 +230,11 @@ pub fn run_scan_clocked(
     };
     let mut quick = false;
     let mut scan = resumed.unwrap_or_else(|| {
-        let quick_table = if fresh { None } else { quick_table(&book, plan_key) };
+        let quick_table = if fresh {
+            None
+        } else {
+            quick_table(&book, plan_key)
+        };
         if let Some(known) = quick_table {
             quick = true;
             cut = 0;
@@ -269,9 +273,17 @@ pub fn run_scan_clocked(
     log::info!(
         "scan start on {id}, plan {plan_key}, {} transponders, {}",
         scan.remaining(),
-        if quick { "quick" } else if fresh { "fresh" } else { "resuming" }
+        if quick {
+            "quick"
+        } else if fresh {
+            "fresh"
+        } else {
+            "resuming"
+        }
     );
-    let outcome = scan_loop(&mut scan, backend, timing, &ctl, &mut book, &path, clock, &claim);
+    let outcome = scan_loop(
+        &mut scan, backend, timing, &ctl, &mut book, &path, clock, &claim,
+    );
     let cancelled = ctl.cancel.load(Ordering::SeqCst);
     let finished = if outcome.is_ok() {
         if cancelled {
@@ -303,7 +315,11 @@ pub fn run_scan_clocked(
         "scan finished on {id}: {n} channels, {playable} playable, {} tuned, {} never tuned{}",
         scan.tuned(),
         scan.never_tuned(),
-        if cancelled { ", stopped by the user" } else { "" }
+        if cancelled {
+            ", stopped by the user"
+        } else {
+            ""
+        }
     );
     let kind = if quick { "Quick scan" } else { "Full scan" };
     Ok(if cancelled {
@@ -431,9 +447,7 @@ pub fn run_guide(
     let now = builder.utc_now.unwrap_or(0);
     let mut cache = GuideCache::load(&guide_path_for(id));
     cache.merge(builder.finish(), now);
-    cache
-        .save(&guide_path_for(id))
-        .map_err(TunerError::Store)?;
+    cache.save(&guide_path_for(id)).map_err(TunerError::Store)?;
     Ok(format!("{n} programmes read from the air"))
 }
 
@@ -445,19 +459,8 @@ pub fn plan_for_lnb(plan: &str, lnb: super::Lnb) -> Vec<super::Tune> {
     all.into_iter().filter(|t| lnb.covers(t.freq_khz)).collect()
 }
 
-pub struct TunerConnector {
-    pub timing: Collect,
-    pub guide_wait: Duration,
-}
-
-impl Default for TunerConnector {
-    fn default() -> TunerConnector {
-        TunerConnector {
-            timing: Collect::default(),
-            guide_wait: Duration::from_secs(60),
-        }
-    }
-}
+#[derive(Default)]
+pub struct TunerConnector;
 
 pub type ScanInputs = (Arc<dyn TunerBackend>, String, Vec<super::Tune>);
 
@@ -594,39 +597,8 @@ impl Connector for TunerConnector {
         _credential: Option<&str>,
         _input: &Values,
     ) -> Result<String, String> {
-        let id = id_of(values);
         let backend = backend_of(values)?;
         match key {
-            "scan" | "scan_fresh" => {
-                if let Some(lineup) = backend.lineup().map_err(|e| e.to_string())? {
-                    let mut book = ChannelBook::load(&path_for(&id));
-                    book.services = lineup;
-                    book.progress.complete = true;
-                    book.save(&path_for(&id))?;
-                    return Ok(format!(
-                        "{} channels from the device lineup",
-                        book.services.len()
-                    ));
-                }
-                let plan = values.get("plan").map(String::as_str).unwrap_or("");
-                if family_of(plan).is_none() {
-                    return Err("Pick a frequency plan first".into());
-                }
-                let lnb = super::Lnb::from_key(values.get("lnb").map(String::as_str).unwrap_or(""));
-                let table = plan_for_lnb(plan, lnb);
-                if table.is_empty() {
-                    return Err("Pick a frequency plan first".into());
-                }
-                run_scan_with(
-                    &id,
-                    &*backend,
-                    plan,
-                    table,
-                    &self.timing,
-                    key == "scan_fresh",
-                )
-                .map_err(|e| e.to_string())
-            }
             "device_rescan" => backend.rescan().map_err(|e| e.to_string()),
             "frontends" => {
                 let fe = backend.frontends().map_err(|e| e.to_string())?;
@@ -635,7 +607,6 @@ impl Connector for TunerConnector {
                 }
                 Ok(fe.iter().map(|f| f.line()).collect::<Vec<_>>().join("\n"))
             }
-            "guide" => run_guide(&id, &*backend, self.guide_wait).map_err(|e| e.to_string()),
             other => Err(format!("Unknown action {other}")),
         }
     }

@@ -145,7 +145,7 @@ pub fn register_all(r: &mut Registry) {
         let spec = specs::tuner_spec();
         r.set_connector(
             spec.kind,
-            Arc::new(tuner::connector::TunerConnector::default()) as Arc<dyn Connector>,
+            Arc::new(tuner::connector::TunerConnector) as Arc<dyn Connector>,
         );
     }
     #[cfg(all(feature = "remote", unix))]
