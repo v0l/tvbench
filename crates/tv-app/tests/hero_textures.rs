@@ -182,20 +182,26 @@ fn a_4k_backdrop_texture_fits_the_budget_with_its_mips() {
 
 #[test]
 fn ui_is_not_blocked_while_a_4k_backdrop_decodes() {
-    let mut st = stage(0, "gap");
+    let fetch = Duration::from_millis(1500);
+    let mut st = stage(fetch.as_millis() as u64, "gap");
     st.tex.view = (3840, 2160);
     let it = item(300);
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let started = Instant::now();
     let mut worst = Duration::ZERO;
-    let mut done = false;
-    while Instant::now() < deadline && !done {
+    while started.elapsed() < fetch {
         let t = Instant::now();
         let r = frame(&mut st, &it);
         worst = worst.max(t.elapsed());
-        done = r.map(|r| r.size.0 == 3840).unwrap_or(false);
+        assert!(r.is_none_or(|r| r.size.0 < 3840), "the full size arrived before its fetch finished");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let mut done = false;
+    while Instant::now() < deadline && !done {
+        done = frame(&mut st, &it).is_some_and(|r| r.size.0 == 3840);
         std::thread::sleep(Duration::from_millis(2));
     }
     assert!(done);
-    eprintln!("worst frame call while decoding 4k: {worst:?}");
-    assert!(worst < Duration::from_millis(250), "{worst:?}");
+    eprintln!("worst frame call while the 4k fetch was held: {worst:?}");
+    assert!(worst < fetch / 2, "a frame waited for the fetch: {worst:?}");
 }

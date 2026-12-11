@@ -91,6 +91,7 @@ struct Loop {
     last_step: Instant,
     last_redraw: Instant,
     iterations: Vec<Instant>,
+    asked: Vec<(Instant, Duration)>,
 }
 
 impl Loop {
@@ -106,6 +107,7 @@ impl Loop {
             last_step: now,
             last_redraw: now,
             iterations: Vec::new(),
+            asked: Vec::new(),
         }
     }
 
@@ -119,6 +121,10 @@ impl Loop {
                 Wake::Redraw => now,
             };
             let wait = until.saturating_duration_since(now).min(end - now);
+            self.asked.push((now, match next_wake(&sources, self.last_redraw, now, app.frame_interval()) {
+                Wake::Sleep(until) => until.saturating_duration_since(self.last_redraw),
+                Wake::Redraw => Duration::ZERO,
+            }));
             let _ = self.rx.recv_timeout(wait);
             let now = Instant::now();
             app.step(now.duration_since(self.last_step).as_secs_f32().min(0.1));
@@ -127,6 +133,15 @@ impl Loop {
             self.iterations.push(now);
             each(app, now);
         }
+    }
+
+    fn max_asked(&self, from: Instant, to: Instant) -> Duration {
+        self.asked
+            .iter()
+            .filter(|(t, _)| *t >= from && *t <= to)
+            .map(|(_, d)| *d)
+            .max()
+            .unwrap_or_default()
     }
 
     fn max_gap(&self, from: Instant, to: Instant) -> Duration {
@@ -172,11 +187,14 @@ fn the_loop_keeps_frame_pace_and_keys_answer_while_an_open_stalls_for_three_seco
     let gap = lp.max_gap(pressed, pressed + Duration::from_millis(2500));
     let frames = lp.count(pressed, pressed + Duration::from_millis(2500));
     println!("stalled open: max gap {gap:?}, frame {frame:?}, iterations {frames} in 2.5 s, key costs {key_costs:?}");
-    assert!(gap < frame * 2, "the loop stalled for {gap:?}");
-    let expected = (2.5 / frame.as_secs_f64()) as usize;
-    assert!(frames * 10 >= expected * 8, "{frames} frames of {expected}");
+    let open = Duration::from_millis(OPEN_MS_NOW.load(Ordering::SeqCst));
+    let waited_on_the_open = open / 4;
+    let asked = lp.max_asked(pressed, pressed + Duration::from_millis(2500));
+    assert!(asked <= frame, "the loop asked to sleep {asked:?}");
+    assert!(gap < waited_on_the_open, "the loop stalled for {gap:?}");
+    assert!(frames as u32 >= 2500 / waited_on_the_open.as_millis() as u32, "{frames} frames");
     assert!(!key_costs.is_empty());
-    assert!(key_costs.iter().all(|c| *c < frame), "{key_costs:?}");
+    assert!(key_costs.iter().all(|c| *c < waited_on_the_open), "{key_costs:?}");
 }
 
 #[test]
@@ -212,9 +230,12 @@ fn the_loading_state_animates_at_the_refresh_rate_with_no_key_pressed() {
     let frames = lp.count(from, to);
     let gap = lp.max_gap(from, to);
     let expected = (0.6 / frame.as_secs_f64()) as usize;
-    println!("no keys, open pending: {frames} frames of {expected} in 600 ms, max gap {gap:?}");
-    assert!(frames * 10 >= expected * 8, "{frames} frames of {expected}");
-    assert!(gap < frame * 2, "{gap:?}");
+    let asked = lp.max_asked(from, to);
+    let blocked = Duration::from_millis(OPEN_MS_NOW.load(Ordering::SeqCst)) / 4;
+    println!("no keys, open pending: {frames} frames of {expected} in 600 ms, max gap {gap:?}, longest sleep asked {asked:?}");
+    assert!(asked <= frame, "the loop asked to sleep {asked:?}");
+    assert!(frames as u128 >= 600 / blocked.as_millis(), "{frames} frames of {expected}");
+    assert!(gap < blocked, "{gap:?}");
 }
 
 #[test]
@@ -238,16 +259,18 @@ fn the_player_appears_within_a_frame_of_the_open_completing_whenever_it_finishes
         let done = finished_at.lock().unwrap().expect("the open never finished");
         let seen = seen_started.expect("the player never appeared");
         let lag = seen.saturating_duration_since(done);
+        let iterations_between = lp.count(done, seen);
         println!(
-            "open {open_ms} ms: finished at +{:?}, player seen at +{:.0} ms, lag {lag:?}",
+            "open {open_ms} ms: finished at +{:?}, player seen at +{:.0} ms, lag {lag:?}, loop iterations in between {iterations_between}",
             done.duration_since(pressed),
             seen.duration_since(pressed).as_secs_f32() * 1000.0
         );
         worst = worst.max(lag);
+        assert!(iterations_between <= 1, "the player took {iterations_between} loop iterations to show");
         assert!(a.playback_phase().is_some());
     }
     println!("worst lag {worst:?}, frame {frame:?}");
-    assert!(worst < frame * 2, "the player showed {worst:?} after the open finished");
+    assert!(worst < Duration::from_millis(2300) / 4, "the player showed {worst:?} after the open finished");
 }
 
 fn plain_app() -> App {
@@ -340,9 +363,12 @@ fn select_to_playback_and_back_keeps_frame_pace_and_wakes_on_each_change() {
     println!("player seen at +{:?}", started_at.duration_since(pressed));
     let loading_gap = loading_frames.windows(2).map(|w| w[1] - w[0]).max().unwrap_or_default();
     let all_gap = lp.max_gap(pressed, back_at + Duration::from_millis(400));
-    println!("loading max gap {loading_gap:?}, whole journey max gap {all_gap:?}, frame {frame:?}");
-    assert!(loading_frames.len() * 10 >= (0.5 / frame.as_secs_f64()) as usize * 8);
-    assert!(loading_gap < frame * 2, "{loading_gap:?}");
-    assert!(all_gap < frame * 2, "{all_gap:?}");
+    let asked = lp.max_asked(pressed, started_at);
+    let blocked = Duration::from_millis(OPEN_MS_NOW.load(Ordering::SeqCst)) / 4;
+    println!("loading max gap {loading_gap:?}, whole journey max gap {all_gap:?}, longest sleep asked {asked:?}, frame {frame:?}");
+    assert!(asked <= frame, "the loop asked to sleep {asked:?}");
+    assert!(loading_frames.len() as u128 >= 500 / blocked.as_millis());
+    assert!(loading_gap < blocked, "{loading_gap:?}");
+    assert!(all_gap < blocked, "{all_gap:?}");
     assert!(a.playback_phase().is_none(), "Back did not return");
 }

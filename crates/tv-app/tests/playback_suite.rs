@@ -36,7 +36,14 @@ fn play_cut(name: &str, secs: f32) {
     play_cut_with(name, secs, true);
 }
 
+const CORRECTNESS_SECS: f32 = 2.0;
+const RATE_SECS: f32 = 6.0;
+
 fn play_cut_with(name: &str, secs: f32, software_only: bool) {
+    play_cut_judged(name, secs, software_only, false);
+}
+
+fn play_cut_judged(name: &str, secs: f32, software_only: bool, judge_rate: bool) {
     let Some(cuts) = fixtures() else {
         eprintln!("no fixtures, skipping {name}");
         return;
@@ -76,7 +83,13 @@ fn play_cut_with(name: &str, secs: f32, software_only: bool) {
     let row = conformance::judge_file(&json).unwrap();
     eprintln!("{}", conformance::table(std::slice::from_ref(&row)));
     if software_only {
-        assert!(row.passed(), "{name}: {}", row.verdict());
+        let hard: Vec<_> = row
+            .problems
+            .iter()
+            .filter(|p| judge_rate || !p.starts_with("decoded "))
+            .collect();
+        assert!(hard.is_empty(), "{name}: {}", row.verdict());
+        assert!(row.decoded_fps > 0.0, "{name}: no frame decoded");
     } else {
         let hard: Vec<_> = row
             .problems
@@ -98,6 +111,7 @@ fn play_cut_with(name: &str, secs: f32, software_only: bool) {
 }
 
 #[test]
+#[ignore = "real GPU decoders, run with the slow profile"]
 fn a_hardware_decoder_on_this_desktop_plays_or_the_suite_fails() {
     for cut in ["bbb_h264_1080p_aac.mp4", "bbb_hevc8_1080p_aac.mp4"] {
         play_cut_with(cut, 8.0, false);
@@ -105,33 +119,48 @@ fn a_hardware_decoder_on_this_desktop_plays_or_the_suite_fails() {
 }
 
 #[test]
-fn h264_1080p_aac_in_mp4_plays_at_its_source_rate() {
-    play_cut("bbb_h264_1080p_aac.mp4", 6.0);
+fn h264_1080p_aac_in_mp4_plays() {
+    play_cut("bbb_h264_1080p_aac.mp4", CORRECTNESS_SECS);
 }
 
 #[test]
-fn h264_1080p_ac3_in_mkv_plays_at_its_source_rate() {
-    play_cut("bbb_h264_1080p_ac3.mkv", 6.0);
+fn h264_1080p_ac3_in_mkv_plays() {
+    play_cut("bbb_h264_1080p_ac3.mkv", CORRECTNESS_SECS);
 }
 
 #[test]
-fn hevc_8bit_1080p_aac_in_mp4_plays_at_its_source_rate() {
-    play_cut("bbb_hevc8_1080p_aac.mp4", 6.0);
+fn hevc_8bit_1080p_aac_in_mp4_plays() {
+    play_cut("bbb_hevc8_1080p_aac.mp4", CORRECTNESS_SECS);
 }
 
 #[test]
 fn h264_4k_aac_in_mp4_plays() {
-    play_cut("tos_h264_4k_aac.mp4", 6.0);
+    play_cut("tos_h264_4k_aac.mp4", CORRECTNESS_SECS);
 }
 
 #[test]
 fn hevc_8bit_4k_ac3_in_mkv_plays() {
-    play_cut("tos_hevc8_4k_ac3.mkv", 6.0);
+    play_cut("tos_hevc8_4k_ac3.mkv", CORRECTNESS_SECS);
 }
 
 #[test]
 fn hevc_10bit_4k_aac_in_mkv_plays() {
-    play_cut("tos_hevc10_4k_aac.mkv", 6.0);
+    play_cut("tos_hevc10_4k_aac.mkv", CORRECTNESS_SECS);
+}
+
+#[test]
+#[ignore = "decode rate against wall time, run with the slow profile on an idle machine"]
+fn software_decoders_keep_the_source_rate() {
+    for cut in [
+        "bbb_h264_1080p_aac.mp4",
+        "bbb_h264_1080p_ac3.mkv",
+        "bbb_hevc8_1080p_aac.mp4",
+        "tos_h264_4k_aac.mp4",
+        "tos_hevc8_4k_ac3.mkv",
+        "tos_hevc10_4k_aac.mkv",
+    ] {
+        play_cut_judged(cut, RATE_SECS, true, true);
+    }
 }
 
 #[test]

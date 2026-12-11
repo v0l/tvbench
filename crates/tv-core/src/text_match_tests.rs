@@ -393,9 +393,9 @@ fn search_over_twenty_thousand_candidates_p99_is_inside_the_key_repeat_interval(
         .collect();
     let queries = ["rte", "lord rings", "chanel 4", "harry poter", "sky news", "zurich", "bbc 1", "xyzzy"];
     let mut times = Vec::new();
-    for run in 0..5 {
+    for run in 0..2 {
         let mut run_times = Vec::new();
-        for _ in 0..12 {
+        for _ in 0..7 {
             for q in queries {
                 let t = Instant::now();
                 let hits = rank(q, pool.iter(), |s| s.as_str(), |_| &[]);

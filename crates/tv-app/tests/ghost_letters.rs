@@ -27,12 +27,15 @@ fn the_placeholder_letter_is_gone_once_the_poster_has_faded_in() {
     let rect = Rect::new(100.0, 100.0, 208.0, 312.0);
     let mut shown_early = false;
     let mut gone_late = false;
-    for i in 0..240 {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let mut i = 0;
+    while std::time::Instant::now() < deadline {
+        i += 1;
         st.begin_frame(1.0 / 60.0);
         let mut p = glass_bench_render::Painter::new(960.0, 540.0);
         tv_app::ui::card(&mut st, &mut p, &m, rect, tv_app::ui::card_look(0.0));
         let letters = count_text(&p, "Z");
-        if i == 0 {
+        if i == 1 {
             shown_early = letters == 1;
         }
         if letters == 0

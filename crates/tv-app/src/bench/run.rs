@@ -134,7 +134,7 @@ impl Runner {
             self.recorder.meta_mut().player_error = Some(text.to_string());
             return true;
         }
-        if a.step.action != Action::Play || now - a.started < a.duration {
+        if a.step.action != Action::Play || now - a.started < a.duration.max(app.playback.stall_after_secs) {
             return false;
         }
         let r = app.playback.player.reading();
@@ -258,6 +258,8 @@ impl Runner {
                     a.next_key_at = now + KEY_GAP_SECS as f64;
                 }
                 a.keys.is_empty() && now >= a.next_key_at
+            } else if a.step.action == Action::Play {
+                now - a.started >= a.duration && app.playback.player.counters().frames_decoded > 0
             } else {
                 now - a.started >= a.duration
             };

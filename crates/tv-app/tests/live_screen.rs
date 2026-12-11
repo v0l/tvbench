@@ -346,10 +346,11 @@ fn the_empty_programmes_page_reads_this_channel_without_the_whole_guide() {
     }
     key(&mut a, KeyName::Enter);
     assert!(a.live_view().unwrap().programmes_row.is_some());
+    let started = a.live_view().unwrap().refreshes_started;
     key(&mut a, KeyName::Enter);
     let v = a.live_view().unwrap();
     assert_eq!(v.reads_scoped, 1);
-    assert!(v.is_refreshing() || v.status.contains("channel"));
+    assert_eq!(v.refreshes_started, started + 1);
 }
 
 #[test]

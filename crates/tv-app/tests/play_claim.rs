@@ -28,9 +28,11 @@ struct Box1 {
 
 struct Session(Arc<Box1>, u32);
 
+const CLOSE_TAKES: Duration = Duration::from_millis(60);
+
 impl Drop for Session {
     fn drop(&mut self) {
-        std::thread::sleep(Duration::from_millis(60));
+        std::thread::sleep(CLOSE_TAKES);
         self.0.log.lock().unwrap().push(format!("closed {}", self.1));
         *self.0.held.lock().unwrap() = None;
         self.0.open.fetch_sub(1, Ordering::SeqCst);
@@ -151,7 +153,8 @@ fn app(name: &str, fake: &Arc<Box1>, rows: u32, guide_background: bool) -> (App,
 }
 
 fn run_until(a: &mut App, what: &str, mut f: impl FnMut(&mut App) -> bool) {
-    for _ in 0..1500 {
+    let deadline = Instant::now() + Duration::from_secs(40);
+    while Instant::now() < deadline {
         a.step(1.0 / 60.0);
         if f(a) {
             return;
@@ -171,12 +174,16 @@ fn selecting_a_channel_on_another_transponder_while_the_guide_reads_plays_withou
         fake.open.load(Ordering::SeqCst) == 1
     });
     let held = fake.held.lock().unwrap().unwrap();
+    run_until(&mut a, "the channel list", |a| {
+        a.live_view().is_some_and(|v| !v.loading && v.model.count() > 0)
+    });
     a.live_view_mut().unwrap().model.jump_to_row(0);
     if held == A {
         a.press(Key::Down);
     }
     let frame = a.frame_interval();
     a.press(Key::Select);
+    assert!(a.playing.is_some(), "Select on a channel did not start it");
     let started = Instant::now();
     let mut worst = Duration::ZERO;
     run_until(&mut a, "the play", |a| {
@@ -189,7 +196,7 @@ fn selecting_a_channel_on_another_transponder_while_the_guide_reads_plays_withou
         "play reached the box after {:?}, worst step {worst:?}, frame {frame:?}",
         started.elapsed()
     );
-    assert!(worst < frame * 2, "a step took {worst:?}");
+    assert!(worst < CLOSE_TAKES, "a step waited for the close: {worst:?}");
     a.settle(0.5);
     let log = fake.log.lock().unwrap().clone();
     let want = if held == A { B } else { A };

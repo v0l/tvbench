@@ -407,7 +407,12 @@ fn the_controls_show_now_next_and_progress_and_the_info_key_opens_the_panel_and_
 fn select_on_the_zap_banner_opens_the_panel() {
     let mut r = rig("banner", true, false);
     r.tune(0);
-    r.until("the guide for the playing channel", ready);
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while !ready(&r.app) && std::time::Instant::now() < deadline {
+        r.app.step(0.0);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(ready(&r.app), "never reached: the guide for the playing channel");
     assert!(!r.app.controls.overlay.visible());
     let t = r.texts(1920.0, 1080.0);
     assert!(has(&t, "Now  Evening News"), "the banner draws the same card: {t:?}");

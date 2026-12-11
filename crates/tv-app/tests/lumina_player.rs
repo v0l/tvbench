@@ -120,6 +120,7 @@ fn lumina_player_plays_a_real_file_and_reports_tracks_and_chapters() {
             && ev.iter().any(|e| matches!(e, PlayerEvent::Tracks(t) if t.iter().filter(|x| x.kind == "audio").count() == 2))
             && ev.iter().any(|e| matches!(e, PlayerEvent::Chapters(c) if c.len() == 2))
             && ev.iter().any(|e| matches!(e, PlayerEvent::Position(t) if *t > 0.4))
+            && ev.iter().any(|e| matches!(e, PlayerEvent::Duration(_)))
     });
     assert!(
         ev.iter()
