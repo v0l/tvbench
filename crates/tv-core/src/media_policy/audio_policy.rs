@@ -147,18 +147,19 @@ pub fn playability(
     sink: &SinkCaps,
     has_decoder: &dyn Fn(AudioCodec) -> bool,
 ) -> Playability {
-    if track.codec == AudioCodec::Other {
-        return Playability::Unavailable("The format is not recognised".into());
-    }
-    if !has_decoder(track.codec) && !sink.accepts_bitstream(track.codec) {
+    let downmix = track.channels > sink.max_channels.max(1);
+    let decodable = has_decoder(track.codec);
+    let as_is = !downmix && sink.accepts_bitstream(track.codec);
+    if !decodable && !as_is {
+        if track.codec == AudioCodec::Other {
+            return Playability::Unavailable("The format is not recognised".into());
+        }
         return Playability::Unavailable(format!(
             "No decoder for {} and the output does not take it as is",
             track.codec.display()
         ));
     }
-    Playability::Playable {
-        downmix: track.channels > sink.max_channels,
-    }
+    Playability::Playable { downmix }
 }
 
 fn language_matches(track: &TrackDesc, preferred: Option<&str>) -> bool {
@@ -179,9 +180,9 @@ fn score(track: &TrackDesc, sink: &SinkCaps, preferred: Option<&str>, downmix: b
     }
     if !downmix {
         s += 2_000;
-        s += i64::from(track.channels.min(sink.max_channels)) * 20;
+        s += i64::from(track.channels.min(sink.max_channels.max(1))) * 20;
     } else {
-        s -= i64::from(track.channels - sink.max_channels) * 20;
+        s -= i64::from(track.channels.saturating_sub(sink.max_channels.max(1))) * 20;
     }
     if matches!(track.codec, AudioCodec::TrueHd | AudioCodec::DtsHd)
         && !sink.accepts_bitstream(track.codec)
