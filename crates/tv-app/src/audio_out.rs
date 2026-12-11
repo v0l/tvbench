@@ -25,6 +25,7 @@ pub struct Report {
 enum Kind {
     Alsa { pcm: PCM, buffer_frames: u64 },
     Null { started: Option<Instant>, paused_at: Option<Instant>, paused_for: Duration },
+    Queued { delay_frames: u64 },
 }
 
 pub struct Output {
@@ -47,6 +48,16 @@ impl Output {
             underruns: 0,
             played_reported: 0,
             name: "null".into(),
+        }
+    }
+
+    pub fn queued(delay_frames: u64) -> Output {
+        Output {
+            kind: Kind::Queued { delay_frames },
+            written: 0,
+            underruns: 0,
+            played_reported: 0,
+            name: "queued".into(),
         }
     }
 
@@ -89,6 +100,7 @@ impl Output {
         match &self.kind {
             Kind::Alsa { buffer_frames, .. } => Some((buffer_frames * 1000 / RATE as u64) as u32),
             Kind::Null { .. } => None,
+            Kind::Queued { delay_frames } => Some((delay_frames * 1000 / RATE as u64) as u32),
         }
     }
 
@@ -96,6 +108,7 @@ impl Output {
         let frames = (interleaved.len() / CHANNELS as usize) as u64;
         match &mut self.kind {
             Kind::Alsa { pcm, .. } => write_alsa(pcm, interleaved, &mut self.underruns)?,
+            Kind::Queued { .. } => {}
             Kind::Null { started, paused_for, .. } => {
                 let start = *started.get_or_insert_with(Instant::now);
                 let due = Duration::from_secs_f64((self.written + frames) as f64 / RATE as f64);
@@ -116,6 +129,7 @@ impl Output {
                 let delay = pcm.delay().unwrap_or(0).max(0) as u64;
                 self.written.saturating_sub(delay)
             }
+            Kind::Queued { delay_frames } => self.written.saturating_sub(*delay_frames),
             Kind::Null { started, paused_at, paused_for } => {
                 let Some(start) = started else {
                     return 0;
@@ -147,6 +161,7 @@ impl Output {
                 (false, Some(at)) => *paused_for += at.elapsed(),
                 (false, None) => {}
             },
+            Kind::Queued { .. } => {}
         }
     }
 
@@ -264,6 +279,29 @@ mod tests {
         std::thread::sleep(Duration::from_millis(40));
         assert_eq!(out.played_frames(), at);
         out.pause(false);
+    }
+
+    #[test]
+    fn the_clock_counts_only_what_left_the_device_queue() {
+        let delay = 4504;
+        let mut out = Output::queued(delay);
+        let handle = lumina_video_core::audio::AudioHandle::new();
+        handle.set_audio_format(RATE, CHANNELS);
+        handle.set_audio_base_pts(Duration::from_secs(10));
+        handle.start_playback_epoch();
+        let block = 1152;
+        for _ in 0..100 {
+            out.write(&vec![0.0; block * CHANNELS as usize]).unwrap();
+            handle.add_samples_played(out.take_played_samples());
+        }
+        let written = Duration::from_secs_f64((100 * block) as f64 / RATE as f64);
+        let queued = Duration::from_secs_f64(delay as f64 / RATE as f64);
+        let audio_present = Duration::from_secs(10) + written - queued;
+        let period = Duration::from_secs_f64(256.0 / RATE as f64);
+        let video_present = audio_present;
+        let offset = handle.position().abs_diff(video_present);
+        assert!(offset <= period, "clock {:?} want {audio_present:?}", handle.position());
+        assert_eq!(out.report().queued_ms, Some((delay * 1000 / RATE as u64) as u32));
     }
 
     #[test]
