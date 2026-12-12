@@ -40,7 +40,7 @@ fn key(a: &mut App, k: KeyName) {
 }
 
 fn draw(a: &mut App, st: &mut Stage, w: f32, h: f32) {
-    for _ in 0..3 {
+    for _ in 0..120 {
         st.begin_frame(1.0 / 60.0);
         let _ = a.paint(st, w, h);
         a.step(1.0 / 60.0);

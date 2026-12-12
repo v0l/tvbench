@@ -4,7 +4,10 @@ mod keys;
 mod paint;
 
 use glass_bench_render::{Painter, TextStyle};
-use glass_bench_ui::ListMetrics;
+use glass_bench_ui::{
+    ListMetrics, Overflow, Segment, SegmentedConfig, SegmentedState, layout_segments,
+    measure_segments, segmented_control,
+};
 use tv_core::epg::{BlockKind, EpgEvent, EpgModel};
 use tv_core::metadata::enricher::ProgrammeOutcome;
 use tv_core::focus::{FocusGrid, Jump, Key, Nav, RowSpec};
@@ -65,6 +68,7 @@ pub struct LiveView {
     pub chip: usize,
     pub chip_draws: Vec<(usize, Rect, bool)>,
     pub chip_band: Rect,
+    chip_state: Option<SegmentedState>,
     pub force_list: bool,
     pub programmes_row: Option<usize>,
     pub prog_sel: usize,
@@ -147,6 +151,7 @@ impl LiveView {
             chip: 0,
             chip_draws: Vec::new(),
             chip_band: Rect::new(0.0, 0.0, 0.0, 0.0),
+            chip_state: None,
             force_list: false,
             programmes_row: None,
             prog_sel: 0,

@@ -12,6 +12,9 @@ impl LiveView {
         self.sync_extent();
         self.scroll.set_reduced(env.settings.reduced);
         self.scroll.step(dt);
+        if let Some(s) = self.chip_state.as_mut() {
+            s.step(dt);
+        }
         self.entry_age += dt;
         if self.entry_age >= ENTRY_SECS {
             self.entry.clear();

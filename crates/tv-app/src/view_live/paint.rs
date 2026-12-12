@@ -7,7 +7,7 @@ impl LiveView {
         self.follow_focus();
         crate::panel::paint_backdrop(p, env);
         self.hits.begin();
-        self.paint_chips(st, p);
+        self.paint_chips(st, p, env);
         self.paint_status(p);
         if self.loading {
             ui::message(p, self.geo.x + 36.0, self.geo.area.y + 24.0, "Loading channels", "");
@@ -34,39 +34,59 @@ impl LiveView {
         self.paint_entry(st, p);
     }
 
-    pub(super) fn paint_chips(&mut self, st: &mut Stage, p: &mut Painter) {
+    pub(super) fn paint_chips(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
         let g = self.geo;
-        let size = if self.stacked { 20.0 } else { 24.0 };
-        let h = (size / 0.55_f32).round().min(lp::CHIP_H);
+        let skin = ui::skin();
         let n = self.chip_count();
-        let mut rects = Vec::new();
-        let mut x = g.x;
-        for i in 0..n {
-            let w = ui::pill_width(st, &self.chip_label(i), size);
-            rects.push(Rect::new(x, g.chips_y, w, h));
-            x += w + 10.0;
+        let labels: Vec<String> = (0..n).map(|i| self.chip_label(i)).collect();
+        let segments: Vec<Segment> = labels.iter().map(|l| Segment::new(l)).collect();
+        let selected = self
+            .model
+            .groups_present()
+            .iter()
+            .position(|x| *x == self.model.group())
+            .unwrap_or(0);
+        let reduced = env.settings.reduced;
+        let stale = self.chip_state.as_ref().is_none_or(|s| s.len() != n);
+        if stale {
+            let theme = skin.theme.with_reduced_motion(reduced);
+            self.chip_state = Some(SegmentedState::new(&theme, n, selected));
         }
+        let cfg = SegmentedConfig {
+            overflow: Overflow::Scroll,
+            track: false,
+            ..Default::default()
+        };
+        let area = Rect::new(g.x, g.chips_y, g.w, skin.theme.segmented.height);
+        let measures = measure_segments(&mut st.r, &skin, &segments, &cfg);
+        let layout = layout_segments(&skin.theme.segmented, &measures, area, &cfg);
         let show_focus = self.chips_focus && self.focus_visible;
-        let band = Rect::new(g.x - 2.0, g.chips_y - 4.0, g.w + 4.0, h + 8.0);
-        let right_edge = g.x + g.w;
-        let focus = rects.get(self.chip).copied().unwrap_or(Rect::new(g.x, g.chips_y, 0.0, h));
-        let shift = (focus.right() - right_edge).max(0.0);
-        self.chip_draws.clear();
+        let Some(state) = self.chip_state.as_mut() else {
+            return;
+        };
+        state.set_selected(selected);
+        state.sync_focus(show_focus.then_some(self.chip));
+        state.fit(&layout);
+        let offset = state.offset();
+        let band = layout.viewport.inflate(2.0);
         self.chip_band = band;
-        p.push_clip(band);
-        for (i, r) in rects.iter().enumerate() {
-            let r = r.translate(-shift, 0.0);
-            let whole = r.x >= g.x - 0.5 && r.right() <= right_edge + 0.5;
-            self.chip_draws.push((i, r, whole));
-            if !whole {
-                continue;
+        self.chip_draws = layout
+            .rects
+            .iter()
+            .enumerate()
+            .map(|(i, r)| {
+                let r = r.translate(-offset, 0.0);
+                let whole = r.x >= layout.viewport.x - 0.5
+                    && r.right() <= layout.viewport.right() + 0.5;
+                (i, r, whole)
+            })
+            .collect();
+        for (i, r, whole) in &self.chip_draws {
+            if *whole {
+                self.hits.item(*r, Some(band), 0, *i);
             }
-            self.hits.item(r, Some(band), 0, i);
-            let on = self.model.groups_present().get(i) == Some(&self.model.group());
-            let focused = show_focus && self.chip == i;
-            self.paint_chip(st, p, r, &self.chip_label(i), size, on, focused);
         }
-        p.pop_clip();
+        segmented_control(p, &skin, &segments, &layout, state);
     }
 
     #[allow(clippy::too_many_arguments)]
