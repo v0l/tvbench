@@ -189,6 +189,41 @@ fn the_recorded_dvb_table_capture_is_refused_with_a_plain_message() {
 }
 
 #[test]
+fn a_multi_program_table_filtered_to_one_service_still_opens() {
+    let (info, packets) = mp4_packets();
+    let mut counters = std::collections::HashMap::<u16, u8>::new();
+    let mut out = Vec::new();
+    let mut put = |pid: u16, pusi: bool, payload: &[u8], out: &mut Vec<u8>| {
+        let c = counters.entry(pid).or_insert(0);
+        demux_build::ts_packets(pid, pusi, payload, c, out);
+    };
+    let pat = [0, 1, 0xE0, 0x20, 0, 2, 0xE0, 0x21, 0, 3, 0xE0, 0x22];
+    put(0, true, &demux_build::psi_section(0, 1, &pat), &mut out);
+    let pmt_body = [
+        0xE1, 0x00, 0xF0, 0x00,
+        0x1B, 0xE1, 0x00, 0xF0, 0x00,
+        0x0F, 0xE1, 0x01, 0xF0, 0x00,
+    ];
+    put(0x22, true, &demux_build::psi_section(2, 3, &pmt_body), &mut out);
+    let asc = demux_build::asc_of(&info);
+    let asc = es::parse_asc(&asc).unwrap();
+    for p in &packets {
+        let ticks = p.chunk.pts_us * 9 / 100 + 90_000;
+        let (pid, sid, payload) = match p.kind {
+            PacketKind::Video => (0x100u16, 0xE0u8, p.chunk.data.clone()),
+            PacketKind::Audio => (0x101, 0xC0, es::adts_wrap(&asc, &p.chunk.data).unwrap()),
+        };
+        let mut pes = vec![0, 0, 1, sid, 0, 0, 0x80, 0x80, 5];
+        pes.extend(demux_build::pts_bytes(2, ticks));
+        pes.extend(payload);
+        put(pid, true, &pes, &mut out);
+    }
+    let d = TsDemuxer::open(mem(out), 0.0).unwrap();
+    assert_eq!(d.info().video.as_ref().unwrap().codec, "h264");
+    assert_eq!(d.info().audio[0].codec, "aac");
+}
+
+#[test]
 fn matroska_built_from_the_clip_demuxes_and_seeks_by_cues() {
     let (info, packets) = mp4_packets();
     let mkv = make_mkv(&info, &packets);

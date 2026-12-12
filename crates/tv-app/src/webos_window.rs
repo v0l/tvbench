@@ -450,11 +450,7 @@ fn log_raw_event(log: &mut Log, raw: &[u8; SDL_EVENT_BYTES], logged: &mut u64, m
 }
 
 pub fn run() -> Result<()> {
-    if std::env::var_os(tv_store::paths::CONFIG_DIR_VAR).is_none()
-        && let Some(dir) = tv_app::webos_update::data_dir()
-    {
-        unsafe { std::env::set_var(tv_store::paths::CONFIG_DIR_VAR, dir.join("config")) };
-    }
+    tv_app::webos_update::point_config_dir_at_data_dir();
     if std::env::var_os("TVBENCH_DIAG_DIR").is_none() {
         let diag = tv_app::config::config_dir().join("diag");
         let _ = std::fs::create_dir_all(&diag);
