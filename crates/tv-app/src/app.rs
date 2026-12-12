@@ -163,6 +163,7 @@ pub struct App {
     zap_list: Vec<crate::data::LiveEntry>,
     zap_job: Option<crate::jobs::Job<Vec<crate::data::LiveEntry>>>,
     zap_pending: Option<i32>,
+    zap_calls: Vec<i32>,
     banner_age: f32,
     playing_guide: crate::playing_guide::PlayingGuide,
     epoch_clock: Box<dyn Fn() -> i64 + Send>,
@@ -453,6 +454,7 @@ impl App {
             zap_list: Vec::new(),
             zap_job: None,
             zap_pending: None,
+            zap_calls: Vec::new(),
             banner_age: 99.0,
             playing_guide: Default::default(),
             epoch_clock: Box::new(crate::view_details::now_secs),
@@ -743,10 +745,15 @@ impl App {
         self.panel = Some(Box::new(crate::view_tuner::TunerView::with_groups(groups)));
     }
 
+    pub fn zap_requested(&self) -> Option<i32> {
+        self.zap_calls.last().copied()
+    }
+
     pub fn zap(&mut self, step: i32) {
         if !self.playback_is_live() {
             return;
         }
+        self.zap_calls.push(step);
         if self.zap_list.is_empty() {
             if self.zap_job.is_none() {
                 self.zap_job = Some(self.env.data.channels_job());

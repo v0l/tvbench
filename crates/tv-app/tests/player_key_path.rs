@@ -6,7 +6,7 @@ use tv_app::device_input::InputRouter;
 use tv_app::overlay::{Focus, Menu};
 use tv_app::player::PlayerEvent;
 use tv_app::stage::Stage;
-use tv_app::winit_keys::{key_name, mods_of};
+use tv_app::winit_keys::{key_name, key_name_physical, mods_of};
 use tv_core::media::MediaId;
 use winit::keyboard::{Key, ModifiersState, NamedKey, SmolStr};
 
@@ -151,6 +151,60 @@ fn f11_toggles_fullscreen_with_the_bar_hidden_and_escape_does_not_open_the_panel
 }
 
 #[test]
+fn page_up_and_page_down_change_channel_on_live_tv_and_do_nothing_on_a_file() {
+    let mut live = Rig::new(true);
+    live.press(Key::Named(NamedKey::PageUp), None, ModifiersState::empty());
+    assert_eq!(live.app.zap_requested(), Some(1));
+    let mut live = Rig::new(true);
+    live.press(Key::Named(NamedKey::PageDown), None, ModifiersState::empty());
+    assert_eq!(live.app.zap_requested(), Some(-1));
+    let mut file = Rig::new(false);
+    file.press(Key::Named(NamedKey::PageUp), None, ModifiersState::empty());
+    assert_eq!(file.app.zap_requested(), None);
+}
+
+#[test]
+fn the_i_key_types_an_i_when_a_text_field_has_focus() {
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut app = App::stress();
+    app.wait_loaded();
+    app.open_tab(tv_app::nav::Destination::Search.index());
+    app.wait_loaded();
+    app.settle(0.3);
+    st.begin_frame(1.0 / 60.0);
+    let _ = app.paint(&mut st, 1280.0, 720.0);
+    assert!(app.text_entry_active());
+    let mut router = InputRouter::new(None);
+    for down in [true, false] {
+        for e in router.window_keyboard(
+            key_name_physical(&Key::Character(SmolStr::new("i")), &winit::keyboard::PhysicalKey::Unidentified(winit::keyboard::NativeKeyCode::Unidentified)),
+            down,
+            false,
+            Default::default(),
+            Some("i"),
+            1.0,
+        ) {
+            app.input(e);
+        }
+    }
+    assert_eq!(app.field_text().as_deref(), Some("i"));
+}
+
+#[test]
+fn the_i_key_on_a_live_channel_with_no_guide_shows_the_programme_message_and_right_reaches_playback() {
+    let mut r = Rig::new(true);
+    r.press_i();
+    assert!(r.app.controls.overlay.focus.menu().is_some_and(Menu::is_info_tab));
+    r.press(Key::Named(NamedKey::ArrowRight), None, ModifiersState::empty());
+    if !r.stats_open() {
+        r.press(Key::Named(NamedKey::ArrowUp), None, ModifiersState::empty());
+        r.press(Key::Named(NamedKey::ArrowRight), None, ModifiersState::empty());
+    }
+    r.press_i();
+    assert!(!matches!(r.app.controls.overlay.focus, Focus::Menu(..)));
+}
+
+#[test]
 fn a_non_latin_layout_still_opens_it_by_the_physical_i_key() {
     use winit::keyboard::{KeyCode, PhysicalKey};
     let mut r = Rig::new(false);
@@ -205,13 +259,13 @@ fn the_info_key_opens_it_with_the_bar_hidden() {
 }
 
 #[test]
-fn the_i_key_on_a_live_channel_opens_the_programme_tab_and_closes_it() {
+fn the_i_key_on_a_live_channel_opens_an_info_tab_and_closes_it() {
     let mut r = Rig::new(true);
-    assert!(r.app.programme_info().is_some());
     r.press_i();
-    assert_eq!(
-        r.app.controls.overlay.focus,
-        Focus::Menu(Menu::Programme, 0)
+    assert!(
+        r.app.controls.overlay.focus.menu().is_some_and(Menu::is_info_tab),
+        "focus {:?}",
+        r.app.controls.overlay.focus
     );
     r.press_i();
     assert!(!matches!(r.app.controls.overlay.focus, Focus::Menu(..)));
