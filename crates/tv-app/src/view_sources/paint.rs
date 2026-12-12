@@ -50,11 +50,17 @@ impl SourceUi {
         };
         let total_bottom = top + det_block + label_h + type_rows as f32 * row_h;
         let sel_rect = place(selected.min(items.len().saturating_sub(1)));
-        let shift = if sel_rect.bottom() > bottom {
+        let followed = if sel_rect.bottom() > bottom {
             (sel_rect.bottom() - bottom).min((total_bottom - bottom).max(0.0))
         } else {
             0.0
         };
+        let shift = if self.hits.held() {
+            self.pick_shift.min((total_bottom - bottom).max(0.0))
+        } else {
+            followed
+        };
+        self.pick_shift = shift;
         let view = Rect::new(0.0, top - 8.0, lay.w, bottom - top + 8.0);
         p.push_clip(view);
         if detected > 0 || ed.is_detecting() || !summary.is_empty() {

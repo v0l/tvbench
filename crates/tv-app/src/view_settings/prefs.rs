@@ -42,6 +42,10 @@ pub enum Pref {
     CecActive,
     #[cfg(feature = "os")]
     Display,
+    #[cfg(feature = "os")]
+    RefreshMatch,
+    #[cfg(feature = "os")]
+    Power,
     HdrOutput,
     Deinterlace,
     DeinterlaceQuality,
@@ -90,6 +94,10 @@ impl Pref {
             Pref::CecActive => "HDMI input",
             #[cfg(feature = "os")]
             Pref::Display => "Display link",
+            #[cfg(feature = "os")]
+            Pref::RefreshMatch => "Match refresh rate",
+            #[cfg(feature = "os")]
+            Pref::Power => "Power supply",
             Pref::HdrOutput => "HDR output",
             Pref::Deinterlace => "Deinterlacing",
             Pref::DeinterlaceQuality => "Deinterlacing quality",
@@ -133,6 +141,8 @@ impl Pref {
             Pref::CecWake,
             Pref::CecActive,
             Pref::Display,
+            Pref::RefreshMatch,
+            Pref::Power,
         ]);
         v.extend(crate::subtitle_prefs::ROWS.iter().map(|r| Pref::Subtitle(*r)));
         v.extend(crate::audio_control::ROWS.iter().map(|r| Pref::Audio(*r)));
@@ -157,6 +167,7 @@ pub struct Settings {
     pub subtitles: crate::subtitle_prefs::SubtitlePrefs,
     pub key_hints: bool,
     pub hdr_output: bool,
+    pub refresh_match: tv_core::refresh::Match,
     pub deinterlace: tv_core::deinterlace::Settings,
     pub scroll_anchor: f32,
     pub live: crate::live_prefs::LivePrefs,
@@ -174,6 +185,7 @@ impl Default for Settings {
             subtitles: crate::subtitle_prefs::SubtitlePrefs::default(),
             key_hints: true,
             hdr_output: true,
+            refresh_match: tv_core::refresh::Match::Auto,
             deinterlace: tv_core::deinterlace::Settings::default(),
             scroll_anchor: tv_core::scroll::ANCHOR,
             live: crate::live_prefs::LivePrefs::default(),

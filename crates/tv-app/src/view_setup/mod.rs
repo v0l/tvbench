@@ -290,6 +290,7 @@ impl SetupView {
     }
 
     pub fn press(&mut self, key: Key) {
+        self.hits().follow_focus();
         self.feed(Event::Key(key));
     }
 
