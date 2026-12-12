@@ -11,6 +11,8 @@ mod deinterlace_gpu;
 mod demux_codecs;
 #[path = "../demux_containers.rs"]
 mod demux_containers;
+#[path = "../demux_fields.rs"]
+mod demux_fields;
 #[path = "../flat_frames.rs"]
 mod flat_frames;
 #[path = "../frame_pump_journey.rs"]

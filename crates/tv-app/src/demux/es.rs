@@ -127,6 +127,49 @@ pub struct SpsInfo {
     pub profile_idc: u8,
     pub level_idc: u8,
     pub chroma_format: u8,
+    pub frame_mbs_only: bool,
+    pub frame_num_bits: u8,
+    pub separate_planes: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FieldInfo {
+    pub bottom: bool,
+    pub frame_num: u32,
+    pub idr: bool,
+}
+
+pub fn h264_field_info(annexb: &[u8], sps: &SpsInfo) -> Option<FieldInfo> {
+    if sps.frame_mbs_only {
+        return None;
+    }
+    let nals = split_annexb(annexb);
+    let nal = nals.iter().find(|n| matches!(h264_nal_type(n), 1 | 5))?;
+    let head = unescape(nal.get(1..nal.len().min(24))?);
+    let mut r = BitReader::new(&head);
+    r.ue()?;
+    r.ue()?;
+    r.ue()?;
+    if sps.separate_planes {
+        r.skip(2)?;
+    }
+    let frame_num = r.bits(sps.frame_num_bits as u32)?;
+    if r.bit()? == 0 {
+        return None;
+    }
+    let bottom = r.bit()? == 1;
+    Some(FieldInfo { bottom, frame_num, idr: h264_nal_type(nal) == 5 })
+}
+
+pub fn strip_access_unit_delimiters(annexb: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(annexb.len());
+    for nal in split_annexb(annexb) {
+        if h264_nal_type(nal) != 9 {
+            out.extend_from_slice(&[0, 0, 0, 1]);
+            out.extend_from_slice(nal);
+        }
+    }
+    out
 }
 
 const MAX_PICTURE_SIDE: u64 = 16384;
@@ -143,6 +186,9 @@ fn picture_info(width: u64, height: u64, depth: u64) -> Option<SpsInfo> {
         profile_idc: 0,
         level_idc: 0,
         chroma_format: 1,
+        frame_mbs_only: true,
+        frame_num_bits: 4,
+        separate_planes: false,
     })
 }
 
@@ -170,10 +216,11 @@ pub fn h264_sps(nal: &[u8]) -> Option<SpsInfo> {
     r.ue()?;
     let mut chroma = 1u64;
     let mut depth = 8u64;
+    let mut separate_planes = false;
     if matches!(profile, 100 | 110 | 122 | 244 | 44 | 83 | 86 | 118 | 128 | 138 | 139 | 134 | 135) {
         chroma = r.ue()?;
         if chroma == 3 {
-            r.skip(1)?;
+            separate_planes = r.bit()? == 1;
         }
         depth = r.ue()? + 8;
         r.ue()?;
@@ -187,7 +234,7 @@ pub fn h264_sps(nal: &[u8]) -> Option<SpsInfo> {
             }
         }
     }
-    r.ue()?;
+    let frame_num_bits = r.ue()? + 4;
     match r.ue()? {
         0 => {
             r.ue()?;
@@ -234,6 +281,9 @@ pub fn h264_sps(nal: &[u8]) -> Option<SpsInfo> {
         profile_idc: profile as u8,
         level_idc: level as u8,
         chroma_format: chroma as u8,
+        frame_mbs_only: frame_mbs_only == 1,
+        frame_num_bits: frame_num_bits.min(16) as u8,
+        separate_planes,
         ..s
     })
 }

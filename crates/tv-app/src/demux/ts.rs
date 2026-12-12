@@ -164,6 +164,14 @@ pub struct TsDemuxer {
     last_video_us: i64,
     first_ticks: Option<i64>,
     seekable: bool,
+    field: Option<HeldField>,
+}
+
+struct HeldField {
+    data: Vec<u8>,
+    us: i64,
+    key: bool,
+    info: es::FieldInfo,
 }
 
 impl TsDemuxer {
@@ -186,6 +194,7 @@ impl TsDemuxer {
             last_video_us: 0,
             first_ticks: None,
             seekable: false,
+            field: None,
         };
         d.probe()?;
         d.measure_duration();
@@ -388,6 +397,41 @@ impl TsDemuxer {
             None => self.last_video_us + 40_000,
         };
         self.last_video_us = us;
+        let field = match (kind, self.info.video.as_ref().and_then(|v| v.sps)) {
+            (StreamKind::H264, Some(sps)) => es::h264_field_info(payload, &sps),
+            _ => None,
+        };
+        let Some(field) = field else {
+            self.release_field();
+            self.emit_video(payload.to_vec(), us, key);
+            return;
+        };
+        match self.field.take() {
+            Some(first)
+                if first.info.bottom != field.bottom
+                    && first.info.frame_num == field.frame_num
+                    && !field.idr =>
+            {
+                let mut data = first.data;
+                data.extend(es::strip_access_unit_delimiters(payload));
+                self.emit_video(data, first.us, first.key);
+            }
+            other => {
+                if let Some(first) = other {
+                    self.emit_video(first.data, first.us, first.key);
+                }
+                self.field = Some(HeldField { data: payload.to_vec(), us, key, info: field });
+            }
+        }
+    }
+
+    fn release_field(&mut self) {
+        if let Some(first) = self.field.take() {
+            self.emit_video(first.data, first.us, first.key);
+        }
+    }
+
+    fn emit_video(&mut self, data: Vec<u8>, us: i64, key: bool) {
         if self.waiting_key {
             if !key || self.info.video.is_none() {
                 return;
@@ -396,7 +440,7 @@ impl TsDemuxer {
         }
         self.push(Packet {
             kind: PacketKind::Video,
-            chunk: Chunk::new(payload.to_vec(), us, key),
+            chunk: Chunk::new(data, us, key),
         });
     }
 
@@ -519,6 +563,7 @@ impl TsDemuxer {
 
     fn reset_reading(&mut self) {
         self.pes.clear();
+        self.field = None;
         self.queue.clear();
         self.queue_bytes = 0;
         self.eof = false;
@@ -541,6 +586,7 @@ impl Demuxer for TsDemuxer {
                 return Err("This stream has no playable pictures or sound".into());
             }
             if !self.fill()? {
+                self.release_field();
                 return Ok(self.pop());
             }
         }
