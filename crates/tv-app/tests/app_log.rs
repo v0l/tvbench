@@ -224,7 +224,7 @@ fn the_repeat_rate_keeps_thirty_minutes_in_the_file_budget() {
         * app_log::LINE_BYTES as u64
         * app_log::COVER_SECS;
     assert!(flood <= budget, "{flood} > {budget}");
-    assert!(app_log::REPEATS_PER_SECOND >= 1);
+    const { assert!(app_log::REPEATS_PER_SECOND >= 1) };
 }
 
 #[test]
