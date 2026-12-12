@@ -224,6 +224,15 @@ impl ByteRate {
         let total: u64 = self.buckets.iter().map(|(_, b)| *b).sum();
         Some((total / 125 / (last - first + 1)) as u32)
     }
+
+    pub fn last_second_kb_s(&self, now_second: u64) -> Option<u32> {
+        let want = now_second.checked_sub(1)?;
+        if self.buckets.front()?.0 > want {
+            return None;
+        }
+        let bytes = self.buckets.iter().find(|(s, _)| *s == want).map(|(_, b)| *b).unwrap_or(0);
+        Some((bytes / 125) as u32)
+    }
 }
 
 #[cfg(test)]
@@ -237,6 +246,17 @@ mod tests {
         p[2] = pid as u8;
         p[3] = 0x10 | (cc & 0x0f);
         p
+    }
+
+    #[test]
+    fn the_last_full_second_is_read_and_a_quiet_second_is_zero() {
+        let mut r = ByteRate::default();
+        assert_eq!(r.last_second_kb_s(5), None);
+        r.add(3, 250_000);
+        r.add(4, 125_000);
+        assert_eq!(r.last_second_kb_s(5), Some(1000));
+        assert_eq!(r.last_second_kb_s(6), Some(0));
+        assert_eq!(r.last_second_kb_s(3), None);
     }
 
     #[test]

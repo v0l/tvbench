@@ -467,7 +467,7 @@ fn the_debug_osd_toggles_and_draws_over_the_video_hole_with_live_numbers() {
     let mut app = live_app(&mut st, &gpu, size);
     assert!(!app.debug_osd.shown);
     let stats = app.play_stats().expect("stats while the picture plays");
-    assert!(stats.decode_path.starts_with("presented"), "{stats:?}");
+    assert!(stats.presented.is_some() && stats.feed.is_some(), "{stats:?}");
     app.toggle_debug_osd();
     for _ in 0..5 {
         app.settle(0.1);
@@ -635,18 +635,20 @@ fn a_real_hevc_mp4_is_refused_when_the_tv_table_lacks_hevc() {
 }
 
 #[test]
-fn play_stats_count_every_video_send_and_the_read_ahead() {
+fn the_reading_carries_the_feed_the_read_ahead_and_the_audio_buffer() {
     let (mut p, _) = soft_player((1920, 1080));
-    assert!(p.play_stats().is_none());
+    assert!(p.reading().feed.is_none());
     p.start(&clip_path(), 0).unwrap();
     let _ = run_until(&mut p, |e| matches!(e, PlayerEvent::Position(s) if *s > 1.0));
-    let s = p.play_stats().expect("stats while playing");
-    assert!(s.decode_path.starts_with("presented H.264"), "{s:?}");
-    assert!(s.read_ahead_bytes.is_some() && s.net_total_bytes.unwrap() > 0, "{s:?}");
-    assert!(s.audio_queue_ms.is_some() && s.sink_delay_ms.is_some(), "{s:?}");
-    assert!(s.frame_interval_ms.is_some(), "{s:?}");
+    let r = p.reading();
+    assert_eq!(r.presented.as_ref().map(|v| v.video_codec.as_str()), Some("H.264"), "{r:?}");
+    let f = r.feed.clone().expect("feed reading while playing");
+    assert!(f.read_ahead_kb.is_some() && r.buffer_percent.is_some(), "{r:?}");
+    assert!(f.sink_delay_ms.is_some(), "{r:?}");
+    assert!(r.audio_health.as_ref().is_some_and(|h| h.buffer_ms.is_some() && h.underruns.is_some()), "{r:?}");
+    assert!(f.frame_interval_ms.is_some(), "{r:?}");
     p.stop();
-    assert!(p.play_stats().is_none());
+    assert!(p.reading().feed.is_none());
 }
 
 struct RealtimeSink {
@@ -700,15 +702,16 @@ fn video_goes_out_one_frame_apart_while_the_ui_ticks_at_30_fps() {
         let _ = p.poll();
         std::thread::sleep(std::time::Duration::from_micros(33_400));
     }
-    let s = p.play_stats().expect("stats while playing");
+    let r = p.reading();
     p.stop();
-    let frame = s.frame_interval_ms.expect("frame interval");
-    let gap = s.send_gap_ms.expect("send gaps");
-    assert!(s.video_sent > 25, "{s:?}");
-    assert_eq!(s.video_dropped, 0, "{s:?}");
-    assert!(s.lead_ms.is_some(), "{s:?}");
-    assert!((gap.p50 - frame).abs() < 4.0, "send gap {gap:?} against a {frame} ms frame");
-    assert!(gap.p99 < frame * 1.25, "send gap {gap:?} against a {frame} ms frame");
+    let f = r.feed.clone().expect("feed reading");
+    let frame = f.frame_interval_ms.expect("frame interval");
+    let gap = f.send_gap_ms.expect("send gaps");
+    assert!(f.sent > 25, "{f:?}");
+    assert_eq!(r.dropped_frames, Some(0), "{r:?}");
+    assert!(f.lead_ms.is_some(), "{f:?}");
+    assert!((gap.median_ms - frame).abs() < 4.0, "send gap {gap:?} against a {frame} ms frame");
+    assert!(gap.p99_ms < frame * 1.25, "send gap {gap:?} against a {frame} ms frame");
 }
 
 struct InstantSink {

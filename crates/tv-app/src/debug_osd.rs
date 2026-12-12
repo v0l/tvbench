@@ -2,7 +2,8 @@ use glass_bench_render::{Painter, TextStyle};
 use tv_core::geom::{Color, Rect};
 
 use crate::layout::Layout;
-use crate::play_metrics::{PlayStats, UiMeter, log_line, stats_lines};
+use crate::play_metrics::{UiMeter, log_line, stats_lines};
+use crate::player::PipelineReading;
 
 pub const LOG_EVERY_SECS: f64 = 1.0;
 const MARGIN: f32 = 24.0;
@@ -27,11 +28,15 @@ pub fn panel_rect(lay: &Layout, lines: usize) -> Rect {
 }
 
 impl DebugOsd {
+    pub fn shown_from_start(shown: bool) -> DebugOsd {
+        DebugOsd { shown, ..DebugOsd::default() }
+    }
+
     pub fn frame(&mut self, _now: f64, work_ms: f32, interval_ms: f32) {
         self.ui.frame(work_ms, interval_ms);
     }
 
-    pub fn log_due(&mut self, now: f64, stats: &PlayStats) -> Option<String> {
+    pub fn log_due(&mut self, now: f64, stats: &PipelineReading) -> Option<String> {
         if self.last_log.is_some_and(|t| now - t < LOG_EVERY_SECS) {
             return None;
         }
@@ -39,13 +44,13 @@ impl DebugOsd {
         Some(log_line(&self.ui, stats))
     }
 
-    pub fn lines(&self, stats: Option<&PlayStats>, wall: &str) -> Vec<String> {
+    pub fn lines(&self, stats: Option<&PipelineReading>, wall: &str) -> Vec<String> {
         let mut lines = vec![format!("debug  {wall}")];
         lines.extend(stats_lines(&self.ui, stats));
         lines
     }
 
-    pub fn paint(&self, p: &mut Painter, lay: &Layout, stats: Option<&PlayStats>, wall: &str) {
+    pub fn paint(&self, p: &mut Painter, lay: &Layout, stats: Option<&PipelineReading>, wall: &str) {
         let lines = self.lines(stats, wall);
         let r = panel_rect(lay, lines.len());
         p.fill(r, 10.0, Color::BLACK.alpha(0.72));
@@ -81,7 +86,7 @@ mod tests {
     #[test]
     fn the_panel_fits_inside_the_screen_at_tv_4k_and_phone_sizes() {
         let osd = DebugOsd::default();
-        let n = osd.lines(Some(&PlayStats::default()), "12:00").len();
+        let n = osd.lines(Some(&PipelineReading::default()), "12:00").len();
         for (w, h) in [(1920.0, 1080.0), (3840.0, 2160.0), (390.0, 844.0)] {
             let lay = Layout::new(w, h, 0);
             let r = panel_rect(&lay, n);
@@ -94,7 +99,7 @@ mod tests {
     #[test]
     fn the_metrics_log_comes_once_a_second() {
         let mut osd = DebugOsd::default();
-        let s = PlayStats::default();
+        let s = PipelineReading::default();
         let lines: Vec<_> = (0..50).filter_map(|i| osd.log_due(i as f64 * 0.1, &s)).collect();
         assert_eq!(lines.len(), 5);
     }

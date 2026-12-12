@@ -192,9 +192,7 @@ pub struct App {
     persist_dir: Option<std::path::PathBuf>,
     quality_pinned_for_run: bool,
     saved_simple: Option<SimpleSettings>,
-    pub stats_overlay: bool,
     pub debug_osd: crate::debug_osd::DebugOsd,
-    pub frame_ms: f32,
     ladder_sig: (&'static str, usize, bool, bool, (u32, u32)),
     paint_size: (u32, u32),
     pub render_scale_override: Option<f32>,
@@ -489,9 +487,7 @@ impl App {
             persist_dir: None,
             quality_pinned_for_run: false,
             saved_simple: None,
-            stats_overlay: std::env::var("TVBENCH_STATS").is_ok(),
-            debug_osd: crate::debug_osd::DebugOsd::default(),
-            frame_ms: 0.0,
+            debug_osd: crate::debug_osd::DebugOsd::shown_from_start(std::env::var("TVBENCH_STATS").is_ok()),
             ladder_sig: ("home", 0, false, false, (0, 0)),
             paint_size: (0, 0),
             render_scale_override: None,
@@ -1992,11 +1988,11 @@ impl App {
         log::info!("debug osd {}", if self.debug_osd.shown { "shown" } else { "hidden" });
     }
 
-    pub fn play_stats(&self) -> Option<crate::play_metrics::PlayStats> {
+    pub fn play_stats(&self) -> Option<crate::player::PipelineReading> {
         if !self.playback.is_active() {
             return None;
         }
-        self.playback.player.play_stats()
+        Some(self.playback.player.reading())
     }
 
     pub fn metrics_log_line(&mut self, now_secs: f64) -> Option<String> {
@@ -2525,7 +2521,6 @@ impl App {
 
     pub fn note_frame(&mut self, ms: f32) {
         self.debug_osd.frame(self.now as f64, ms, self.last_dt * 1000.0);
-        self.frame_ms = self.frame_ms * 0.9 + ms * 0.1;
         let sig = (
             self.screen_name(),
             self.details.len(),
@@ -2650,28 +2645,15 @@ impl App {
         }
         if self.debug_osd.shown {
             let stats = self.play_stats();
-            self.debug_osd.paint(&mut p, &lay, stats.as_ref(), &st.wall);
-        }
-        if self.stats_overlay {
-            let q = format!("{:?}", self.quality());
-            let line = format!(
-                "{:.1} ms  {}  q{} d{} img{}",
-                self.frame_ms,
-                q,
+            let ui = format!(
+                "{}  {:?}  q{} d{} img{}",
+                st.wall,
+                self.quality(),
                 st.r.stats.quads,
                 st.r.stats.draws,
                 st.tex.in_flight()
             );
-            let r = Rect::new(lay.right() - 664.0, 100.0, 664.0, 44.0);
-            p.fill(r, 12.0, tv_core::geom::Color::BLACK.alpha(0.55));
-            p.text(
-                r.x + 14.0,
-                r.y + 7.0,
-                &line,
-                TextStyle::new(24.0, 500, crate::ui::txt(0.95))
-                    .width(640.0)
-                    .lines(1),
-            );
+            self.debug_osd.paint(&mut p, &lay, stats.as_ref(), &ui);
         }
         self.log_focus_move(&lay);
         p

@@ -601,7 +601,7 @@ impl PresentedPlayer {
             o.meter.queue(queue);
         }
         if let Some(f) = o.demux.fill() {
-            o.meter.net.set_total(now, f.read_bytes);
+            o.meter.read_total(now, f.read_bytes);
         }
         if let Some(soft) = o.soft.as_mut() {
             soft.pump();
@@ -920,47 +920,40 @@ impl Player for PresentedPlayer {
     }
 
     fn reading(&self) -> PipelineReading {
-        self.reading.clone()
+        let mut r = self.reading.clone();
+        let Some(o) = self.open.as_ref() else {
+            return r;
+        };
+        let now = (self.clock)();
+        o.meter.fill_sends(&mut r);
+        o.meter.fill_pump(&mut r, now);
+        if let Some(f) = o.feed.as_ref() {
+            f.fill(&mut r);
+        }
+        if let Some(soft) = o.soft.as_ref() {
+            let st = soft.stats();
+            let h = r.audio_health.get_or_insert_with(Default::default);
+            h.underruns = Some(st.underruns);
+            h.buffer_ms = Some(soft.queue_ms().round() as u32);
+            let f = r.feed.get_or_insert_with(Default::default);
+            f.sink_delay_ms = Some(soft.sink_ms());
+            f.resample_adjust = Some(st.adjust);
+        }
+        if let Some(d) = o.demux.fill() {
+            r.buffer_percent = Some(
+                (d.buffered_bytes * 100 / crate::demux::threaded::READ_AHEAD_BYTES as u64).min(100) as i32,
+            );
+            let f = r.feed.get_or_insert_with(Default::default);
+            f.read_ahead_kb = Some(d.buffered_bytes / 1024);
+            f.read_ahead_dry = d.dry;
+        }
+        r.feed.get_or_insert_with(Default::default).position_secs = pts_secs(o.position_us);
+        r
     }
 
     fn audio_reading(&self) -> Option<AudioReading> {
         let st = self.open.as_ref()?.soft.as_ref()?.stats();
         Some(AudioReading { frames: st.written_frames, rms: 0.0, peak: st.peak })
-    }
-
-    fn play_stats(&self) -> Option<crate::play_metrics::PlayStats> {
-        let o = self.open.as_ref()?;
-        let now = (self.clock)();
-        let mut s = crate::play_metrics::PlayStats {
-            decode_path: self
-                .reading
-                .presented
-                .as_ref()
-                .map(|r| format!("presented {} {}x{}", r.video_codec, r.size.0, r.size.1))
-                .unwrap_or_else(|| "audio only".into()),
-            position_secs: pts_secs(o.position_us),
-            held_video: 0,
-            ..Default::default()
-        };
-        o.meter.fill(&mut s);
-        if let Some(f) = o.feed.as_ref() {
-            f.fill(&mut s);
-        }
-        if let Some(soft) = o.soft.as_ref() {
-            let st = soft.stats();
-            s.audio_queue_ms = Some(soft.queue_ms());
-            s.sink_delay_ms = Some(soft.sink_ms());
-            s.underruns = st.underruns;
-            s.resample_adjust = Some(st.adjust);
-        }
-        if let Some(f) = o.demux.fill() {
-            s.read_ahead_bytes = Some(f.buffered_bytes);
-            s.read_ahead_dry = f.dry;
-            s.net_total_bytes = Some(f.read_bytes);
-            s.net_rate_1s = o.meter.net.per_second(now, 1.0);
-            s.net_rate_10s = o.meter.net.per_second(now, 10.0);
-        }
-        Some(s)
     }
 
 }

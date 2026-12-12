@@ -1,7 +1,9 @@
+use crate::audio_health::ByteRate;
+use crate::frame_pump::{WaitStats, wait_stats};
+use crate::player::PipelineReading;
+
 pub const SAMPLES: usize = 256;
 pub const STALL_MS: f32 = 50.0;
-const RATE_MARKS: usize = 64;
-const RATE_MARK_EVERY_SECS: f64 = 0.25;
 const LEARN_STEPS: usize = 8;
 
 #[derive(Clone)]
@@ -32,25 +34,12 @@ impl Series {
         self.len == 0
     }
 
-    pub fn clear(&mut self) {
-        self.len = 0;
-        self.at = 0;
+    pub fn stats(&self) -> Option<WaitStats> {
+        (self.len > 0).then(|| wait_stats(&self.buf[..self.len]))
     }
 
-    pub fn last(&self) -> Option<f32> {
-        (self.len > 0).then(|| self.buf[(self.at + SAMPLES - 1) % SAMPLES])
-    }
-
-    pub fn percentile(&self, p: f32) -> Option<f32> {
-        if self.len == 0 {
-            return None;
-        }
-        let mut sorted = [0.0f32; SAMPLES];
-        sorted[..self.len].copy_from_slice(&self.buf[..self.len]);
-        let s = &mut sorted[..self.len];
-        s.sort_unstable_by(|a, b| a.total_cmp(b));
-        let i = ((p.clamp(0.0, 100.0) / 100.0) * (self.len - 1) as f32).round() as usize;
-        Some(s[i])
+    pub fn min(&self) -> Option<f32> {
+        self.buf[..self.len].iter().copied().reduce(f32::min)
     }
 
     pub fn recent(&self, n: usize) -> Vec<f32> {
@@ -61,88 +50,23 @@ impl Series {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Spread {
-    pub p50: f32,
-    pub p99: f32,
-}
-
-impl Spread {
-    pub fn of(s: &Series) -> Option<Spread> {
-        Some(Spread { p50: s.percentile(50.0)?, p99: s.percentile(99.0)? })
-    }
-}
-
-#[derive(Clone)]
-pub struct RateMeter {
-    marks: [(f64, u64); RATE_MARKS],
-    len: usize,
-    at: usize,
-    total: u64,
-}
-
-impl Default for RateMeter {
-    fn default() -> Self {
-        RateMeter { marks: [(0.0, 0); RATE_MARKS], len: 0, at: 0, total: 0 }
-    }
-}
-
-impl RateMeter {
-    pub fn set_total(&mut self, now: f64, total: u64) {
-        self.total = total;
-        let last = (self.len > 0).then(|| self.marks[(self.at + RATE_MARKS - 1) % RATE_MARKS]);
-        if last.is_some_and(|(t, _)| now - t < RATE_MARK_EVERY_SECS) {
-            return;
-        }
-        self.marks[self.at] = (now, total);
-        self.at = (self.at + 1) % RATE_MARKS;
-        self.len = (self.len + 1).min(RATE_MARKS);
-    }
-
-    pub fn clear(&mut self) {
-        self.len = 0;
-        self.at = 0;
-    }
-
-    pub fn per_second(&self, now: f64, window_secs: f64) -> Option<f64> {
-        let mut from: Option<(f64, u64)> = None;
-        for k in 0..self.len {
-            let m = self.marks[(self.at + RATE_MARKS - 1 - k) % RATE_MARKS];
-            if now - m.0 > window_secs + RATE_MARK_EVERY_SECS {
-                break;
-            }
-            from = Some(m);
-        }
-        let (t, bytes) = from?;
-        let span = now - t;
-        (span >= RATE_MARK_EVERY_SECS).then(|| self.total.saturating_sub(bytes) as f64 / span)
-    }
-}
-
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct PlayStats {
-    pub decode_path: String,
-    pub frame_interval_ms: Option<f32>,
-    pub video_sent: u64,
-    pub video_dropped: u64,
-    pub late_sends: u64,
-    pub send_gap_ms: Option<Spread>,
-    pub feed_gap_ms: Option<Spread>,
-    pub lead_ms: Option<Spread>,
+pub struct FeedReading {
+    pub sent: u64,
+    pub send_gap_ms: Option<WaitStats>,
+    pub feed_gap_ms: Option<WaitStats>,
+    pub lead_ms: Option<WaitStats>,
     pub due_jumps: u64,
+    pub frame_interval_ms: Option<f32>,
     pub ndl_queue: Option<u32>,
     pub ndl_queue_min: Option<u32>,
     pub ndl_queue_empty: u64,
     pub held_video: usize,
-    pub audio_queue_ms: Option<f32>,
     pub sink_delay_ms: Option<f32>,
-    pub underruns: u64,
     pub resample_adjust: Option<f64>,
-    pub read_ahead_bytes: Option<u64>,
+    pub read_ahead_kb: Option<u64>,
     pub read_ahead_dry: u64,
-    pub net_total_bytes: Option<u64>,
-    pub net_rate_1s: Option<f64>,
-    pub net_rate_10s: Option<f64>,
+    pub net_last_second_kb_s: Option<u32>,
     pub position_secs: f64,
 }
 
@@ -164,7 +88,8 @@ pub struct FeedMeter {
     learned: bool,
     frame_us: Option<i64>,
     pub last_queue: Option<u32>,
-    pub net: RateMeter,
+    pub net: ByteRate,
+    net_total: Option<u64>,
 }
 
 impl FeedMeter {
@@ -182,6 +107,12 @@ impl FeedMeter {
             self.feed_gap.push(((now - t) * 1000.0) as f32);
         }
         self.last_feed = Some(now);
+    }
+
+    pub fn read_total(&mut self, now: f64, total: u64) {
+        let delta = self.net_total.map(|t| total.saturating_sub(t)).unwrap_or(0);
+        self.net_total = Some(total);
+        self.net.add(now.max(0.0) as u64, delta);
     }
 
     pub fn sent(&mut self, now: f64, due_us: i64, clock_us: Option<i64>) {
@@ -203,7 +134,7 @@ impl FeedMeter {
                 self.due_steps.push(step as f32);
             }
             if (self.frame_us.is_none() || self.learned) && self.due_steps.len() >= LEARN_STEPS {
-                self.frame_us = self.due_steps.percentile(50.0).map(|v| v as i64);
+                self.frame_us = self.due_steps.stats().map(|s| s.median_ms as i64);
                 self.learned = true;
             }
             if let Some(frame) = self.frame_us
@@ -233,32 +164,33 @@ impl FeedMeter {
         let frame_us = self.frame_us;
         let learned = self.learned;
         let net = self.net.clone();
+        let net_total = self.net_total;
         *self = FeedMeter::default();
         self.frame_us = frame_us;
         self.learned = learned;
         self.net = net;
+        self.net_total = net_total;
     }
 
-    pub fn fill(&self, s: &mut PlayStats) {
-        self.fill_sends(s);
-        self.fill_pump(s);
+    pub fn fill_sends(&self, r: &mut PipelineReading) {
+        r.dropped_frames = Some(r.dropped_frames.unwrap_or(0) + self.dropped);
+        r.late_frames = Some(r.late_frames.unwrap_or(0) + self.late);
+        let f = r.feed.get_or_insert_with(FeedReading::default);
+        f.sent += self.sent;
+        f.send_gap_ms = self.send_gap.stats().or(f.send_gap_ms);
+        f.lead_ms = self.lead.stats().or(f.lead_ms);
+        f.due_jumps += self.due_jumps;
+        f.frame_interval_ms = self.frame_us.map(|u| u as f32 / 1000.0).or(f.frame_interval_ms);
     }
 
-    pub fn fill_sends(&self, s: &mut PlayStats) {
-        s.frame_interval_ms = self.frame_us.map(|u| u as f32 / 1000.0);
-        s.video_sent = self.sent;
-        s.video_dropped = self.dropped;
-        s.late_sends = self.late;
-        s.send_gap_ms = Spread::of(&self.send_gap);
-        s.lead_ms = Spread::of(&self.lead);
-        s.due_jumps = self.due_jumps;
-    }
-
-    pub fn fill_pump(&self, s: &mut PlayStats) {
-        s.feed_gap_ms = Spread::of(&self.feed_gap);
-        s.ndl_queue = self.last_queue;
-        s.ndl_queue_min = self.queue.percentile(0.0).map(|v| v as u32);
-        s.ndl_queue_empty = self.queue_empty;
+    pub fn fill_pump(&self, r: &mut PipelineReading, now: f64) {
+        let f = r.feed.get_or_insert_with(FeedReading::default);
+        f.feed_gap_ms = self.feed_gap.stats();
+        f.ndl_queue = self.last_queue;
+        f.ndl_queue_min = self.queue.min().map(|v| v as u32);
+        f.ndl_queue_empty = self.queue_empty;
+        f.net_last_second_kb_s = self.net.last_second_kb_s(now.max(0.0) as u64);
+        r.average_bitrate = self.net.mean_kb_s().map(|kb| kb as u64 * 1000);
     }
 
     pub fn send_gaps(&self) -> &Series {
@@ -283,99 +215,117 @@ impl UiMeter {
     }
 
     pub fn fps(&self) -> Option<f32> {
-        self.interval_ms.percentile(50.0).filter(|v| *v > 0.0).map(|v| 1000.0 / v)
+        self.interval_ms.stats().map(|s| s.median_ms).filter(|v| *v > 0.0).map(|v| 1000.0 / v)
     }
 }
 
-fn ms(v: Option<f32>) -> String {
-    v.map(|v| format!("{v:.0}")).unwrap_or_else(|| "-".into())
+fn dash<T: std::fmt::Display>(v: Option<T>) -> String {
+    v.map(|v| v.to_string()).unwrap_or_else(|| "-".into())
 }
 
-fn spread(v: Option<Spread>) -> String {
-    v.map(|s| format!("{:.1}/{:.1}", s.p50, s.p99)).unwrap_or_else(|| "-".into())
+fn spread(v: Option<WaitStats>) -> String {
+    v.map(|s| format!("{:.1}/{:.1}", s.median_ms, s.p99_ms)).unwrap_or_else(|| "-".into())
 }
 
-fn mbit(v: Option<f64>) -> String {
-    v.map(|b| format!("{:.1}", b * 8.0 / 1e6)).unwrap_or_else(|| "-".into())
+fn mbit_kb(v: Option<u32>) -> String {
+    v.map(|kb| format!("{:.1}", kb as f64 * 8.0 / 1000.0)).unwrap_or_else(|| "-".into())
 }
 
-pub fn stats_lines(ui: &UiMeter, s: Option<&PlayStats>) -> Vec<String> {
+fn decode_path(r: &PipelineReading) -> String {
+    match (&r.presented, &r.decoder) {
+        (Some(p), _) => format!("{} {} {}x{}", p.backend, p.video_codec, p.size.0, p.size.1),
+        (None, Some(d)) => d.element.clone(),
+        _ => "-".into(),
+    }
+}
+
+pub fn stats_lines(ui: &UiMeter, r: Option<&PipelineReading>) -> Vec<String> {
     let mut out = vec![format!(
         "ui {} fps  frame {} ms  interval {} ms  stalls {}",
         ui.fps().map(|v| format!("{v:.0}")).unwrap_or_else(|| "-".into()),
-        spread(Spread::of(&ui.frame_ms)),
-        spread(Spread::of(&ui.interval_ms)),
+        spread(ui.frame_ms.stats()),
+        spread(ui.interval_ms.stats()),
         ui.stalls
     )];
-    let Some(s) = s else {
+    let Some(r) = r else {
         return out;
     };
+    let f = r.feed.clone().unwrap_or_default();
+    let health = r.audio_health.clone().unwrap_or_default();
     out.push(format!(
         "video {}  frame {} ms  pos {:.1} s",
-        s.decode_path,
-        s.frame_interval_ms.map(|v| format!("{v:.2}")).unwrap_or_else(|| "-".into()),
-        s.position_secs
+        decode_path(r),
+        f.frame_interval_ms.map(|v| format!("{v:.2}")).unwrap_or_else(|| "-".into()),
+        f.position_secs
     ));
     out.push(format!(
         "sent {}  dropped {}  late {}  jumps {}  held {}",
-        s.video_sent, s.video_dropped, s.late_sends, s.due_jumps, s.held_video
+        f.sent,
+        dash(r.dropped_frames),
+        dash(r.late_frames),
+        f.due_jumps,
+        f.held_video
     ));
     out.push(format!(
         "send gap {} ms  feed gap {} ms  lead {} ms",
-        spread(s.send_gap_ms),
-        spread(s.feed_gap_ms),
-        spread(s.lead_ms)
+        spread(f.send_gap_ms),
+        spread(f.feed_gap_ms),
+        spread(f.lead_ms)
     ));
     out.push(format!(
         "ndl queue {} min {} empty {}",
-        s.ndl_queue.map(|v| v.to_string()).unwrap_or_else(|| "-".into()),
-        s.ndl_queue_min.map(|v| v.to_string()).unwrap_or_else(|| "-".into()),
-        s.ndl_queue_empty
+        dash(f.ndl_queue),
+        dash(f.ndl_queue_min),
+        f.ndl_queue_empty
     ));
     out.push(format!(
-        "audio queue {} ms  sink {} ms  underruns {}  adjust {}",
-        ms(s.audio_queue_ms),
-        ms(s.sink_delay_ms),
-        s.underruns,
-        s.resample_adjust.map(|v| format!("{v:.4}")).unwrap_or_else(|| "-".into())
+        "audio buffer {} ms  sink {} ms  underruns {}  adjust {}",
+        dash(health.buffer_ms),
+        f.sink_delay_ms.map(|v| format!("{v:.0}")).unwrap_or_else(|| "-".into()),
+        dash(health.underruns),
+        f.resample_adjust.map(|v| format!("{v:.4}")).unwrap_or_else(|| "-".into())
     ));
     out.push(format!(
-        "read ahead {} KB  dry {}  net {} / {} Mbit/s (1 s / 10 s)",
-        s.read_ahead_bytes.map(|v| (v / 1024).to_string()).unwrap_or_else(|| "-".into()),
-        s.read_ahead_dry,
-        mbit(s.net_rate_1s),
-        mbit(s.net_rate_10s)
+        "read ahead {} KB ({} percent)  dry {}  net {} / {} Mbit/s (1 s / 10 s)",
+        dash(f.read_ahead_kb),
+        dash(r.buffer_percent),
+        f.read_ahead_dry,
+        mbit_kb(f.net_last_second_kb_s),
+        mbit_kb(r.average_bitrate.map(|b| (b / 1000) as u32))
     ));
     out
 }
 
-pub fn log_line(ui: &UiMeter, s: &PlayStats) -> String {
+pub fn log_line(ui: &UiMeter, r: &PipelineReading) -> String {
+    let f = r.feed.clone().unwrap_or_default();
+    let health = r.audio_health.clone().unwrap_or_default();
     format!(
-        "metrics pos {:.1} ui_fps {} ui_frame {} ui_int {} stalls {} sent {} dropped {} late {} jumps {} send_gap {} feed_gap {} lead {} ndl_q {} ndl_min {} ndl_empty {} held {} aq_ms {} sink_ms {} underruns {} adjust {} ra_kb {} dry {} net_1s {} net_10s {}",
-        s.position_secs,
+        "metrics pos {:.1} ui_fps {} ui_frame {} ui_int {} stalls {} sent {} dropped {} late {} jumps {} send_gap {} feed_gap {} lead {} ndl_q {} ndl_min {} ndl_empty {} held {} audio_ms {} sink_ms {} underruns {} adjust {} ra_kb {} ra_pct {} dry {} net_1s {} net_10s {}",
+        f.position_secs,
         ui.fps().map(|v| format!("{v:.0}")).unwrap_or_else(|| "-".into()),
-        spread(Spread::of(&ui.frame_ms)),
-        spread(Spread::of(&ui.interval_ms)),
+        spread(ui.frame_ms.stats()),
+        spread(ui.interval_ms.stats()),
         ui.stalls,
-        s.video_sent,
-        s.video_dropped,
-        s.late_sends,
-        s.due_jumps,
-        spread(s.send_gap_ms),
-        spread(s.feed_gap_ms),
-        spread(s.lead_ms),
-        s.ndl_queue.map(|v| v.to_string()).unwrap_or_else(|| "-".into()),
-        s.ndl_queue_min.map(|v| v.to_string()).unwrap_or_else(|| "-".into()),
-        s.ndl_queue_empty,
-        s.held_video,
-        ms(s.audio_queue_ms),
-        ms(s.sink_delay_ms),
-        s.underruns,
-        s.resample_adjust.map(|v| format!("{v:.4}")).unwrap_or_else(|| "-".into()),
-        s.read_ahead_bytes.map(|v| (v / 1024).to_string()).unwrap_or_else(|| "-".into()),
-        s.read_ahead_dry,
-        mbit(s.net_rate_1s),
-        mbit(s.net_rate_10s)
+        f.sent,
+        dash(r.dropped_frames),
+        dash(r.late_frames),
+        f.due_jumps,
+        spread(f.send_gap_ms),
+        spread(f.feed_gap_ms),
+        spread(f.lead_ms),
+        dash(f.ndl_queue),
+        dash(f.ndl_queue_min),
+        f.ndl_queue_empty,
+        f.held_video,
+        dash(health.buffer_ms),
+        f.sink_delay_ms.map(|v| format!("{v:.0}")).unwrap_or_else(|| "-".into()),
+        dash(health.underruns),
+        f.resample_adjust.map(|v| format!("{v:.4}")).unwrap_or_else(|| "-".into()),
+        dash(f.read_ahead_kb),
+        dash(r.buffer_percent),
+        f.read_ahead_dry,
+        mbit_kb(f.net_last_second_kb_s),
+        mbit_kb(r.average_bitrate.map(|b| (b / 1000) as u32))
     )
 }
 
@@ -384,33 +334,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn series_percentiles_come_from_the_last_samples_only() {
+    fn series_stats_come_from_the_last_samples_only() {
         let mut s = Series::default();
         for v in 0..1000 {
             s.push(v as f32);
         }
         assert_eq!(s.len(), SAMPLES);
-        assert_eq!(s.percentile(0.0), Some((1000 - SAMPLES) as f32));
-        assert_eq!(s.percentile(100.0), Some(999.0));
-        assert_eq!(s.last(), Some(999.0));
+        assert_eq!(s.min(), Some((1000 - SAMPLES) as f32));
+        assert_eq!(s.stats().unwrap().samples, SAMPLES);
         assert_eq!(s.recent(3), vec![997.0, 998.0, 999.0]);
     }
 
     #[test]
-    fn rate_over_one_and_ten_seconds_follows_a_fake_clock() {
-        let mut r = RateMeter::default();
+    fn the_network_rate_follows_a_fake_clock_through_the_shared_byte_rate() {
+        let mut m = FeedMeter::default();
         let mut total = 0u64;
         for tick in 0..=200 {
             let t = tick as f64 * 0.1;
             total += if t < 10.0 { 300_000 } else { 100_000 };
-            r.set_total(t, total);
+            m.read_total(t, total);
         }
-        let one = r.per_second(20.0, 1.0).unwrap();
-        let ten = r.per_second(20.0, 10.0).unwrap();
-        assert!((one - 1_000_000.0).abs() < 100_000.0, "{one}");
-        assert!((ten - 1_000_000.0).abs() < 150_000.0, "{ten}");
-        let early = r.per_second(5.0, 1.0);
-        assert!(early.is_none() || early.unwrap() > 0.0);
+        let mut r = PipelineReading::default();
+        m.fill_pump(&mut r, 20.0);
+        assert_eq!(r.feed.as_ref().unwrap().net_last_second_kb_s, Some(8000));
+        let ten = r.average_bitrate.unwrap();
+        assert!((ten as f64 - 8_000_000.0).abs() < 1_000_000.0, "{ten}");
     }
 
     #[test]
@@ -423,13 +371,14 @@ mod tests {
             m.sent(i as f64 * 0.041708, due, Some(clock));
             clock = due + if i == 4 { 60_000 } else { -50_000 };
         }
-        let mut s = PlayStats::default();
-        m.fill(&mut s);
-        assert_eq!(s.video_sent, 10);
-        assert_eq!(s.due_jumps, 1);
-        assert_eq!(s.late_sends, 1);
-        let gap = s.send_gap_ms.unwrap();
-        assert!((gap.p50 - 41.7).abs() < 0.1, "{gap:?}");
+        let mut r = PipelineReading::default();
+        m.fill_sends(&mut r);
+        let f = r.feed.unwrap();
+        assert_eq!(f.sent, 10);
+        assert_eq!(f.due_jumps, 1);
+        assert_eq!(r.late_frames, Some(1));
+        let gap = f.send_gap_ms.unwrap();
+        assert!((gap.median_ms - 41.7).abs() < 0.1, "{gap:?}");
     }
 
     #[test]
@@ -456,12 +405,11 @@ mod tests {
     fn the_lines_name_every_measure_the_issue_asks_for() {
         let mut u = UiMeter::default();
         u.frame(5.0, 33.0);
-        let s = PlayStats { decode_path: "presented hevc 3840x1604".into(), ..PlayStats::default() };
-        let text = stats_lines(&u, Some(&s)).join("\n");
-        for word in ["fps", "frame", "sent", "dropped", "late", "lead", "ndl queue", "audio queue", "underruns", "read ahead", "net", "presented hevc"] {
+        let r = PipelineReading::default();
+        let text = stats_lines(&u, Some(&r)).join("\n");
+        for word in ["fps", "frame", "sent", "dropped", "late", "lead", "ndl queue", "audio buffer", "underruns", "read ahead", "net"] {
             assert!(text.contains(word), "{word} missing from {text}");
         }
-        let line = log_line(&u, &s);
-        assert!(line.starts_with("metrics pos "), "{line}");
+        assert!(log_line(&u, &r).starts_with("metrics pos "));
     }
 }

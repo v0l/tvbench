@@ -7,7 +7,7 @@ use hwmedia::{Event, FlushId, PresentEvent, PresentedVideoDecoder, SubmitError};
 
 use crate::app_audio::{DecodePacer, Gate, MAX_ADJUST, VIDEO_LEAD_US, video_gate};
 use crate::demux::Packet;
-use crate::play_metrics::{FeedMeter, PlayStats};
+use crate::play_metrics::FeedMeter;
 
 pub type SharedClock = Arc<dyn Fn() -> f64 + Send + Sync>;
 
@@ -238,10 +238,10 @@ impl VideoFeed {
         self.state().dropped
     }
 
-    pub fn fill(&self, s: &mut PlayStats) {
+    pub fn fill(&self, r: &mut crate::player::PipelineReading) {
         let st = self.state();
-        st.meter.fill_sends(s);
-        s.held_video = st.waiting.len();
+        st.meter.fill_sends(r);
+        r.feed.get_or_insert_with(Default::default).held_video = st.waiting.len();
     }
 
     pub fn close(&mut self) {
@@ -320,13 +320,14 @@ mod tests {
             now += 0.001;
             clock_us += 1000;
         }
-        let mut s = PlayStats::default();
-        st.meter.fill_sends(&mut s);
-        let gap = s.send_gap_ms.unwrap();
-        assert_eq!(s.video_dropped, 0, "{s:?}");
-        assert!(s.video_sent >= 40, "{s:?}");
-        assert!((gap.p50 - 41.7).abs() < 1.5 && gap.p99 < 45.0, "{gap:?}");
-        assert_eq!(s.frame_interval_ms.map(|v| v.round()), Some(42.0));
+        let mut r = crate::player::PipelineReading::default();
+        st.meter.fill_sends(&mut r);
+        let f = r.feed.clone().unwrap();
+        let gap = f.send_gap_ms.unwrap();
+        assert_eq!(r.dropped_frames, Some(0), "{r:?}");
+        assert!(f.sent >= 40, "{f:?}");
+        assert!((gap.median_ms - 41.7).abs() < 1.5 && gap.p99_ms < 45.0, "{gap:?}");
+        assert_eq!(f.frame_interval_ms.map(|v| v.round()), Some(42.0));
     }
 
     #[test]

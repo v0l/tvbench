@@ -59,6 +59,7 @@ pub struct PipelineReading {
     pub deinterlaced: Option<DeinterlaceReading>,
     pub presented: Option<crate::presented_player::PresentedReading>,
     pub audio_health: Option<crate::audio_health::AudioHealth>,
+    pub feed: Option<crate::play_metrics::FeedReading>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -209,9 +210,6 @@ pub trait Player {
     fn embedded_subtitle(&self, _position_secs: f64) -> Option<String> {
         None
     }
-    fn play_stats(&self) -> Option<crate::play_metrics::PlayStats> {
-        None
-    }
 }
 
 #[derive(Default)]
@@ -332,9 +330,6 @@ impl Player for SharedFake {
     }
     fn embedded_subtitle(&self, position_secs: f64) -> Option<String> {
         self.0.lock().unwrap().embedded_subtitle(position_secs)
-    }
-    fn play_stats(&self) -> Option<crate::play_metrics::PlayStats> {
-        self.0.lock().unwrap().play_stats()
     }
 }
 
