@@ -305,6 +305,29 @@ mod tests {
     }
 
     #[test]
+    fn a_300_ms_device_queue_is_taken_off_the_clock_within_one_video_frame() {
+        let delay = 300 * RATE as u64 / 1000;
+        let mut out = Output::queued(delay);
+        let handle = lumina_video_core::audio::AudioHandle::new();
+        handle.set_audio_format(RATE, CHANNELS);
+        let trim_ms = 50;
+        handle.set_audio_base_pts(crate::audio_pipe::clock_base(Duration::from_secs(10), trim_ms));
+        handle.start_playback_epoch();
+        let block = 1152;
+        for _ in 0..200 {
+            out.write(&vec![0.0; block * CHANNELS as usize]).unwrap();
+            handle.add_samples_played(out.take_played_samples());
+        }
+        let written = Duration::from_secs_f64((200 * block) as f64 / RATE as f64);
+        let heard = Duration::from_secs(10) + written - Duration::from_millis(300);
+        let frame = Duration::from_millis(40);
+        let shown_with_trim = heard + Duration::from_millis(trim_ms as u64);
+        assert!(handle.position().abs_diff(shown_with_trim) <= frame, "{:?} want {shown_with_trim:?}", handle.position());
+        let without_compensation = Duration::from_secs(10) + written + Duration::from_millis(trim_ms as u64);
+        assert!(handle.position().abs_diff(without_compensation) >= Duration::from_millis(250));
+    }
+
+    #[test]
     fn a_device_that_does_not_exist_reports_its_name() {
         let err = Output::open("hw:CARD=nosuchcard,DEV=0").err().unwrap();
         assert!(err.contains("nosuchcard"), "{err}");

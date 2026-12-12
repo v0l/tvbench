@@ -43,6 +43,7 @@ pub struct Env {
     pub net_backend: std::sync::Arc<dyn tv_core::netstatus::NetBackend>,
     pub caps: tv_core::outlook::DecoderCaps,
     pub display: tv_core::outlook::DisplayFacts,
+    pub hdr: crate::controls::HdrEnv,
     pub choices: std::collections::HashMap<MediaId, tv_core::outlook::Choice>,
     pub pointer_focus: bool,
     pub guide_view: crate::guide_worker::GuideView,
@@ -417,6 +418,7 @@ impl App {
             net_backend: std::sync::Arc::new(tv_core::netfake::FakeBackend::pi()),
             caps: tv_core::outlook::DecoderCaps::default(),
             display: tv_core::outlook::DisplayFacts::default(),
+            hdr: crate::controls::HdrEnv::default(),
             choices: std::collections::HashMap::new(),
             pointer_focus: false,
             guide_view: crate::guide_worker::GuideView::default(),
@@ -1928,7 +1930,7 @@ impl App {
     }
 
     pub fn set_hdr_env(&mut self, env: crate::controls::HdrEnv) {
-        self.controls.hdr_env = env;
+        self.env.hdr = env;
     }
 
     pub fn hdr_link_text(&self) -> Option<String> {
@@ -2051,8 +2053,12 @@ impl App {
         if self.controls.info_age >= crate::controls::INFO_REFRESH_SECS {
             self.controls.outlook_reason = self.outlook_reason();
             let link = self.hdr_link_text();
-            self.controls
-                .refresh_info(&self.playback, self.env.settings.hdr_output, link);
+            self.controls.refresh_info(
+                &self.playback,
+                self.env.settings.hdr_output,
+                &self.env.hdr,
+                link,
+            );
         }
     }
 
@@ -2435,8 +2441,6 @@ impl App {
 
     pub fn hdr_decision(
         &self,
-        display: Option<tv_core::hdr::DisplayHdr>,
-        link: tv_core::hdr::HdrLink,
     ) -> (
         tv_core::hdr::HdrDecision,
         Option<tv_core::colour::ColourInfo>,
@@ -2445,23 +2449,18 @@ impl App {
             .playback
             .player_colour()
             .filter(|_| self.video_on_screen());
-        let decision = tv_core::hdr::decide_hdr_output(
-            self.env.settings.hdr_output,
-            display,
-            colour.as_ref(),
-            link,
-        );
+        let decision = self.env.hdr.decide(self.env.settings.hdr_output, colour.as_ref());
         (decision, colour)
     }
 
-    pub fn hdr_display_peak_nits(
-        &self,
-        display: Option<tv_core::hdr::DisplayHdr>,
-        link: tv_core::hdr::HdrLink,
-        peak_nits: f32,
-    ) -> Option<f32> {
-        let (decision, _) = self.hdr_decision(display, link);
-        decision.is_hdr().then_some(peak_nits)
+    pub fn hdr_output_peak_nits(&self) -> Option<f32> {
+        let (decision, _) = self.hdr_decision();
+        decision.is_hdr().then(|| {
+            self.env
+                .hdr
+                .peak_nits
+                .unwrap_or(glass_bench_render::tonemap::DEFAULT_DISPLAY_PEAK_NITS as f32)
+        })
     }
 
     pub fn note_frame(&mut self, ms: f32) {

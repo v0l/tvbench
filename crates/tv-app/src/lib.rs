@@ -45,6 +45,7 @@ pub mod decoder_probe;
 pub mod soft_nv12;
 pub mod device_input;
 pub mod diag;
+pub mod gpu_device;
 #[cfg(feature = "os")]
 pub mod direct_boot;
 pub mod display_card;

@@ -44,13 +44,32 @@ pub struct DisplayHdr {
     pub static_metadata_type1: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DisplayKind {
+    #[default]
+    Tv,
+    Monitor,
+}
+
+impl DisplayKind {
+    pub fn noun(self) -> &'static str {
+        match self {
+            DisplayKind::Tv => "TV",
+            DisplayKind::Monitor => "display",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SdrReason {
     SettingOff,
     ContentIsSdr,
     ContentRangeUnknown,
+    DisplayNotRead,
     DisplayHasNoPq,
+    SurfaceHasNoPq,
     LinkCannotCarryHdr,
+    DecoderDropsColour,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,12 +103,20 @@ pub fn decide_hdr_output(
     }
     match display {
         Some(d) if d.pq && d.static_metadata_type1 => {}
-        _ => return HdrDecision::Sdr(SdrReason::DisplayHasNoPq),
+        Some(_) => return HdrDecision::Sdr(SdrReason::DisplayHasNoPq),
+        None => return HdrDecision::Sdr(SdrReason::DisplayNotRead),
     }
     if link == HdrLink::Unreachable {
         return HdrDecision::Sdr(SdrReason::LinkCannotCarryHdr);
     }
     HdrDecision::Pq { link }
+}
+
+pub fn limit_to_surface(decision: HdrDecision, surface_pq: Option<bool>) -> HdrDecision {
+    match (decision, surface_pq) {
+        (HdrDecision::Pq { .. }, Some(false)) => HdrDecision::Sdr(SdrReason::SurfaceHasNoPq),
+        _ => decision,
+    }
 }
 
 #[cfg(test)]
@@ -146,10 +173,27 @@ mod tests {
 
     #[test]
     fn a_tv_without_pq_keeps_the_sdr_tone_map() {
-        for tv in [Some(SDR_TV), None] {
-            let d = decide_hdr_output(true, tv, Some(&content(VideoRange::Hdr10)), HdrLink::Rgb10);
-            assert_eq!(d, HdrDecision::Sdr(SdrReason::DisplayHasNoPq));
-        }
+        let d = decide_hdr_output(true, Some(SDR_TV), Some(&content(VideoRange::Hdr10)), HdrLink::Rgb10);
+        assert_eq!(d, HdrDecision::Sdr(SdrReason::DisplayHasNoPq));
+    }
+
+    #[test]
+    fn a_display_that_was_never_read_is_not_called_sdr_only() {
+        let d = decide_hdr_output(true, None, Some(&content(VideoRange::Hdr10)), HdrLink::Rgb10);
+        assert_eq!(d, HdrDecision::Sdr(SdrReason::DisplayNotRead));
+    }
+
+    #[test]
+    fn a_pq_display_behind_a_surface_without_pq_stays_sdr_with_that_reason() {
+        let d = decide_hdr_output(true, Some(PQ_TV), Some(&content(VideoRange::Hdr10)), HdrLink::Rgb10);
+        assert_eq!(
+            limit_to_surface(d, Some(false)),
+            HdrDecision::Sdr(SdrReason::SurfaceHasNoPq)
+        );
+        assert_eq!(limit_to_surface(d, Some(true)), d);
+        assert_eq!(limit_to_surface(d, None), d);
+        let sdr = HdrDecision::Sdr(SdrReason::ContentIsSdr);
+        assert_eq!(limit_to_surface(sdr, Some(false)), sdr);
     }
 
     #[test]

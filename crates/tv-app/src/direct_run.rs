@@ -125,7 +125,7 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
     }
 
     pub fn tick(&mut self, dt: f32) -> Result<PresentOutcome, String> {
-        let (decision, colour) = self.app.hdr_decision(self.display_hdr, self.link);
+        let (decision, colour) = self.app.hdr_decision();
         self.tick_with(decision, colour, dt)
     }
 
@@ -283,7 +283,7 @@ mod real {
             Err(e) => {
                 log::warn!("scanout path: dumb buffer readback, {e}");
                 (
-                    Arc::new(Gpu::with_instance(instance, None).context("direct display: gpu")?),
+                    Arc::new(crate::gpu_device::open(instance, None).context("direct display: gpu")?),
                     false,
                 )
             }
@@ -342,6 +342,9 @@ mod real {
         lp.app.set_hdr_env(crate::controls::HdrEnv {
             display: lp.display_hdr,
             link: Some(lp.link),
+            kind: tv_core::hdr::DisplayKind::Tv,
+            peak_nits: capability.as_ref().and_then(|c| c.max_nits),
+            surface_pq: None,
         });
         let mut router = crate::device_input::InputRouter::direct(Some(Box::new(
             crate::device_input::DeviceInput::start(),
