@@ -55,7 +55,15 @@ impl ThreadedSink {
         let worker = std::thread::Builder::new()
             .name("pcm-sink".into())
             .spawn(move || {
-                while let Ok(msg) = rx.recv() {
+                loop {
+                    let msg = match rx.recv_timeout(std::time::Duration::from_millis(10)) {
+                        Ok(m) => m,
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                            s.latency.store(backend.latency_frames(), Ordering::Relaxed);
+                            continue;
+                        }
+                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                    };
                     match msg {
                         Msg::Data(pcm) => {
                             let frames = (pcm.len() / OUT_CHANNELS) as u64;
@@ -401,6 +409,40 @@ mod tests {
         sink.write(&[1.0, -1.0, 0.0, 2.0]);
         drop(sink);
         assert_eq!(*got.lock().unwrap(), vec![32767, -32767, 0, 32767]);
+    }
+
+    #[test]
+    fn a_full_sink_reports_less_delay_as_the_device_plays_without_new_writes() {
+        struct Draining {
+            buffered: u64,
+            since: std::time::Instant,
+        }
+        impl Backend for Draining {
+            fn write(&mut self, pcm: &[i16]) -> Result<(), String> {
+                self.buffered = self.latency_frames() + (pcm.len() / OUT_CHANNELS) as u64;
+                self.since = std::time::Instant::now();
+                Ok(())
+            }
+            fn latency_frames(&mut self) -> u64 {
+                let played = self.since.elapsed().as_micros() as u64 * OUT_RATE as u64 / 1_000_000;
+                self.buffered.saturating_sub(played)
+            }
+            fn flush(&mut self) {}
+        }
+        let cap = (BUFFER_MS * OUT_RATE as u64 / 1000) as usize;
+        let mut sink = ThreadedSink::spawn(
+            "test".into(),
+            Box::new(Draining { buffered: 0, since: std::time::Instant::now() }),
+        );
+        sink.write(&vec![0.0; 2 * cap]);
+        let full = std::time::Instant::now();
+        while sink.space_frames() == cap && full.elapsed().as_millis() < 500 {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let start = sink.delay_frames();
+        std::thread::sleep(std::time::Duration::from_millis(120));
+        assert!(sink.delay_frames() + 2400 < start, "delay stuck at {} from {start}", sink.delay_frames());
+        assert!(sink.space_frames() > 2400, "space {}", sink.space_frames());
     }
 
     #[test]
