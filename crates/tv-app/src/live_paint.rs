@@ -241,7 +241,7 @@ pub fn paint_channel_cell(p: &mut Painter, rect: Rect, area: Rect, c: &EpgChanne
     } else {
         (txt(0.95), txt(0.6))
     };
-    p.fill(rect, 18.0, paper(ui::pill_alpha(0.10, on)));
+    ui::paint_row(p, rect, if on { 1.0 } else { 0.0 });
     let show = inside_rows(area, rect.y, rect.h);
     let tile = logo_rect_grid(rect);
     logo_tile(p, tile, c);
@@ -552,9 +552,9 @@ pub fn paint_list_row(p: &mut Painter, rect: Rect, area: Rect, look: &ListRowLoo
     } else {
         (txt(0.95), txt(0.62))
     };
-    p.fill(rect, 30.0, paper(ui::pill_alpha(0.08, on)));
+    ui::paint_row(p, rect, if on { 1.0 } else { 0.0 });
     if look.focused && !on {
-        p.ring(rect, 30.0, 1.5, paper(0.5));
+        p.ring(rect, ui::row_radius_for(rect), 1.5, paper(0.5));
     }
     let tile = logo_rect_list(rect);
     logo_tile(p, tile, c);
@@ -624,9 +624,9 @@ pub fn paint_programme_row(p: &mut Painter, rect: Rect, area: Rect, e: &EpgEvent
     } else {
         (txt(0.95), txt(0.62))
     };
-    p.fill(rect, 28.0, paper(ui::pill_alpha(0.08, on)));
+    ui::paint_row(p, rect, if on { 1.0 } else { 0.0 });
     if focused && !on {
-        p.ring(rect, 28.0, 1.5, paper(0.5));
+        p.ring(rect, ui::row_radius_for(rect), 1.5, paper(0.5));
     }
     if !inside_rows(area, rect.y, rect.h) {
         return;

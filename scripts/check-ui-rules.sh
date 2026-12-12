@@ -33,6 +33,9 @@ rule settings-storage '"[^"]*\.json"|std::fs::write' "${view_files[@]}" "$src/se
 rule no-frame-lerp-scroll 'scroll[a-z_]* \+= \(' "${view_files[@]}"
 
 mapfile -t settings_files < <(find "$src/view_settings" -name '*.rs' | sort)
+rule shared-look '(^|[^a-zA-Z])(SurfaceStyle::new|Stack::new)|look\.set\(|Fx::(Fill|Glow|Border)|Theme::cinema|glass_row_style' "${settings_files[@]}"
+mapfile -t row_painters < <(printf '%s\n' "$src/live_paint.rs" "$src/panel.rs")
+rule shared-row-surface 'p\.fill\(rect, (18|24|28|30|36)\.0, paper' "${row_painters[@]}"
 rule settings-rows-on-widgets 'p\.(fill|glow|text|push_clip)\(|ui::glass\(|TextStyle::new\(|paint_row\(' "${settings_files[@]}" "$src/settings_rows.rs"
 
 text_owners='text_widget.rs|osk.rs|view_search.rs|view_setup/paint.rs|view_sources/paint.rs'

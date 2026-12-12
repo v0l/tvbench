@@ -215,8 +215,12 @@ impl SettingsView {
     }
 
     pub(super) fn finish_page_change(&mut self, env: &mut Env, prev: Option<String>, had_picker: bool) {
+        let kept = self.cat;
         self.frame(env, 0.0);
         self.refresh_cells();
+        if matches!(self.screen.page, Page::Categories) {
+            self.cat = kept;
+        }
         let row = if self.screen.picker.is_some() {
             self.screen
                 .model
