@@ -15,7 +15,7 @@ const SIZES: [(f32, f32); 5] = [
 ];
 
 const BUTTONS: usize = 5;
-const DP_PER_DESIGN_PX: f32 = 1.5;
+const DP_PER_DESIGN_PX: f32 = 1.0;
 
 #[test]
 fn the_source_card_stacks_its_name_above_five_buttons_that_fit_and_are_touchable() {

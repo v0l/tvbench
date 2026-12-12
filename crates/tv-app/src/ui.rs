@@ -73,7 +73,58 @@ pub fn high_contrast() -> bool {
 }
 
 pub fn skin() -> Skin {
-    Skin::new(Theme::cinema().with_high_contrast(high_contrast())).with_pointer(pointer_mode())
+    Skin::new(cinema_theme(high_contrast())).with_pointer(pointer_mode())
+}
+
+pub const ROW_RADIUS: f32 = 24.0;
+
+pub fn cinema_theme(high_contrast: bool) -> Theme {
+    let mut theme = Theme::cinema().with_high_contrast(high_contrast);
+    theme.list.row_radius = ROW_RADIUS;
+    theme
+}
+
+pub fn cinema_look(high_contrast: bool) -> glass_bench_ui::Look {
+    glass_bench_ui::Look::from_theme(cinema_theme(high_contrast)).with_glass_rows()
+}
+
+pub fn row_style(high_contrast: bool) -> glass_bench_ui::SurfaceStyle {
+    *cinema_look(high_contrast).style(glass_bench_ui::Surface::Row)
+}
+
+pub fn row_radius() -> f32 {
+    cinema_theme(false).list.row_radius
+}
+
+pub fn row_radius_for(rect: Rect) -> f32 {
+    row_radius().min(rect.w.min(rect.h) * 0.5)
+}
+
+pub fn paint_row(p: &mut Painter, rect: Rect, focus: f32) {
+    let look = cinema_look(high_contrast());
+    let w = glass_bench_ui::Weights {
+        focus,
+        pointer: pointer_mode(),
+        ..Default::default()
+    };
+    let stack = look.style(glass_bench_ui::Surface::Row).resolve(&w);
+    let mut cmds = Vec::new();
+    glass_bench_ui::effects::expand_stack(
+        &stack,
+        rect,
+        row_radius_for(rect),
+        1.0,
+        &look.colors(),
+        look.quality,
+        &mut cmds,
+    );
+    glass_bench_ui::effects::replay(&cmds, p);
+}
+
+pub fn row_ink(focus: f32) -> Color {
+    let theme = cinema_theme(high_contrast());
+    let f = if pointer_mode() { 0.0 } else { focus };
+    theme.paper.mix(theme.ink, (f * theme.focus.text_flip).clamp(0.0, 1.0))
 }
 
 pub use glass_bench_ui::CardLook;
