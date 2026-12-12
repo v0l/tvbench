@@ -493,6 +493,21 @@ pub fn run_headless(
     }
 }
 
+pub fn headless_bench(opts: Options) -> Result<(), String> {
+    let size = opts.size.unwrap_or((1920, 1080));
+    let mut stage = Stage::new().map_err(|e| e.to_string())?;
+    let mut app = App::from_config();
+    app.set_refresh_hz(opts.refresh_hz.unwrap_or(60.0));
+    app.render_scale_override = opts.render_scale;
+    let out = opts
+        .out_dir
+        .clone()
+        .unwrap_or_else(super::record::default_dir);
+    let run = run_headless(&opts, app, &mut stage, size, &out, Roots::real())?;
+    print_summary(&run);
+    Ok(())
+}
+
 pub fn print_summary(run: &RunFile) {
     if let Some(s) = &run.summary {
         println!("{}", summary::text(s, &run.meta));

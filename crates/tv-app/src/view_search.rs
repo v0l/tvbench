@@ -208,6 +208,11 @@ impl SearchView {
         self.yscroll.scroll_to(target);
     }
 
+    fn after_move(&mut self, before: tv_core::focus::Focus, env: &Env) {
+        self.anim.follow(&self.grid, before);
+        self.retarget(env.settings.reduced);
+    }
+
     fn sync_extent(&mut self, reduced: bool) {
         let content = if self.results.is_empty() { 0.0 } else { self.content_h() };
         let spec = tv_core::scroll::ScrollSpec::screen(content, self.view_h, self.anchor);
@@ -234,12 +239,7 @@ impl SearchView {
         let before = self.grid.focus();
         match self.grid.press(key) {
             Action::Moved => {
-                let f = self.grid.focus();
-                if f != before {
-                    self.anim.moved_to(f);
-                    self.anim.sync(&self.grid, false);
-                }
-                self.retarget(env.settings.reduced);
+                self.after_move(before, env);
                 Outcome::None
             }
             Action::Back => Outcome::Back,
@@ -539,12 +539,7 @@ impl Pointable for SearchView {
         let before = self.grid.focus();
         let moved = self.grid.navigate(n);
         if moved {
-            let f = self.grid.focus();
-            if f != before {
-                self.anim.moved_to(f);
-                self.anim.sync(&self.grid, false);
-            }
-            self.retarget(env.settings.reduced);
+            self.after_move(before, env);
         }
         moved
     }

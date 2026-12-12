@@ -1,5 +1,8 @@
 use std::sync::Arc;
 
+#[allow(dead_code)]
+pub mod registry;
+
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::stage::Stage;

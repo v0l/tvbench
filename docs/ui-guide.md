@@ -4,10 +4,11 @@ The rules for any change to a tvbench screen. [ui-audit.md](ui-audit.md) lists w
 
 ## Before you start
 
-1. Load the frontend design skill (`load_skill frontend-design`) and follow its plan, build and critique passes.
-2. Read glass_bench `docs/parts.md` and `docs/app-guide.md` in the pinned rev. If a part covers the concern (scroll, Back, key maps, gestures, text focus, keyboard, settings rows, dialogs, toasts, empty states, lists), use it.
-3. Find the tvbench component you will reuse in the module map below. A new screen composes existing parts; it does not write its own scroll, key handling, text input or hit testing.
-4. If the part you need is generic and glass_bench lacks it, ask for it there and add a row to the gap table in [ui-audit.md](ui-audit.md). Do not write a private copy in tvbench.
+1. Search for it first: every component, helper, row painter, scroller, key map, dialog, keyboard, parser and constant exists once. Search this repo, glass_bench, lumina-video, hwmedia and [ui-audit.md](ui-audit.md). If it exists, use it and change it if it is not enough. A second copy is a defect. Run `scripts/check-duplicates.sh --changed` before every commit ([duplicates.md](duplicates.md)).
+2. Load the frontend design skill (`load_skill frontend-design`) and follow its plan, build and critique passes.
+3. Read glass_bench `docs/parts.md` and `docs/app-guide.md` in the pinned rev. If a part covers the concern (scroll, Back, key maps, gestures, text focus, keyboard, settings rows, dialogs, toasts, empty states, lists), use it.
+4. Find the tvbench component you will reuse in the module map below. A new screen composes existing parts; it does not write its own scroll, key handling, text input or hit testing.
+5. If the part you need is generic and glass_bench lacks it, ask for it there and add a row to the gap table in [ui-audit.md](ui-audit.md). Do not write a private copy in tvbench.
 
 ## Module map
 
@@ -27,7 +28,8 @@ The rules for any change to a tvbench screen. [ui-audit.md](ui-audit.md) lists w
 | Hit registry | `crates/tv-app/src/pointer.rs` `Hits` |
 | Settings categories and rows | `crates/tv-app/src/settings_registry.rs` (data), `settings_rows.rs` (row painter, paths, search) |
 | Settings storage | `tv_store::settings` keys in `config.db`, loaded by `App::load_saved_settings` |
-| Panels | `crates/tv-app/src/panel.rs` (`Panel`, `paint_list`, `paint_backdrop`) |
+| Panels | `crates/tv-app/src/panel.rs` (`Panel`, `paint_list`, `paint_plain_list`, `paint_backdrop`) |
+| Row lists of the setup and source flows | `crates/tv-app/src/flow_list.rs` (`paint_flow_rows`) |
 
 Each screen is a module directory under `crates/tv-app/src/view_*/`: `mod.rs` holds the state and the small methods, and child files hold painting (`paint.rs`), key handling (`keys.rs` or `actions.rs`), pointer handling (`input.rs`) and data (`rows.rs`, `values.rs`, `jobs.rs`). No view file passes 600 lines.
 

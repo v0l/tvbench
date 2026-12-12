@@ -92,6 +92,25 @@ pub fn paint_row_surface(p: &mut Painter, rect: Rect, focused: bool) {
     ui::paint_row(p, rect, if focused { 1.0 } else { 0.0 });
 }
 
+pub fn paint_plain_list(
+    p: &mut Painter,
+    hits: &mut Hits,
+    env: &Env,
+    title: &str,
+    sub: &str,
+    rows: &[PanelRow],
+    selected: usize,
+) -> usize {
+    let look = ListLook {
+        title,
+        sub,
+        header_meter: None,
+        rows,
+        selected,
+    };
+    paint_list(p, hits, env, &look)
+}
+
 pub fn paint_list(p: &mut Painter, hits: &mut Hits, env: &Env, look: &ListLook) -> usize {
     let lay = env.layout;
     let dy = lay.vshift();

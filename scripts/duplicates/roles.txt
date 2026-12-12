@@ -1,0 +1,13 @@
+# prefix, then the one file that may define functions with that prefix
+paint_row crates/tv-app/src/ui.rs
+paint_list crates/tv-app/src/panel.rs
+paint_card crates/tv-app/src/ui.rs
+paint_chip crates/tv-app/src/ui.rs
+paint_pill crates/tv-app/src/ui.rs
+paint_keyboard crates/tv-app/src/osk.rs
+draw_keyboard crates/tv-app/src/osk.rs
+paint_entry crates/tv-app/src/osk.rs
+scroll_to crates/tv-core/src/scroll.rs
+ensure_visible crates/tv-core/src/scroll.rs
+hover crates/tv-app/src/ui.rs
+handle_key crates/tv-app/src/app/shell.rs
