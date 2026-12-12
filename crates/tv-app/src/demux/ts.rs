@@ -77,16 +77,21 @@ fn section_len(section: &[u8]) -> Option<usize> {
     Some((((a & 0xF) as usize) << 8) | b as usize)
 }
 
-fn parse_pat(section: &[u8]) -> Option<u16> {
+fn parse_pat(section: &[u8]) -> Option<Vec<u16>> {
     if *section.first()? != 0 {
         return None;
     }
     let len = section_len(section)?;
     let body = section.get(8..(3 + len).saturating_sub(4))?;
-    body.as_chunks::<4>().0.iter().find_map(|e| {
-        let program = u16::from_be_bytes([e[0], e[1]]);
-        (program != 0).then(|| u16::from_be_bytes([e[2] & 0x1F, e[3]]))
-    })
+    let pids: Vec<u16> = body
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|e| u16::from_be_bytes([e[0], e[1]]) != 0)
+        .map(|e| u16::from_be_bytes([e[2] & 0x1F, e[3]]))
+        .take(MAX_STREAMS)
+        .collect();
+    (!pids.is_empty()).then_some(pids)
 }
 
 fn parse_pmt(section: &[u8]) -> Option<Vec<EsEntry>> {
@@ -140,7 +145,7 @@ pub struct TsDemuxer {
     source: Box<dyn Source>,
     pos: u64,
     eof: bool,
-    pmt_pid: Option<u16>,
+    pmt_pids: Vec<u16>,
     streams: Vec<EsEntry>,
     pes: HashMap<u16, Pes>,
     queue: VecDeque<Packet>,
@@ -162,7 +167,7 @@ impl TsDemuxer {
             source,
             pos: 0,
             eof: false,
-            pmt_pid: None,
+            pmt_pids: Vec::new(),
             streams: Vec::new(),
             pes: HashMap::new(),
             queue: VecDeque::new(),
@@ -263,15 +268,15 @@ impl TsDemuxer {
             return;
         };
         if pid == 0 {
-            if pusi && self.pmt_pid.is_none() {
+            if pusi && self.pmt_pids.is_empty() {
                 let ptr = payload[0] as usize;
                 if let Some(section) = payload.get(1 + ptr..) {
-                    self.pmt_pid = parse_pat(section);
+                    self.pmt_pids = parse_pat(section).unwrap_or_default();
                 }
             }
             return;
         }
-        if Some(pid) == self.pmt_pid {
+        if self.pmt_pids.contains(&pid) {
             if pusi && self.streams.is_empty() {
                 let ptr = payload[0] as usize;
                 if let Some(entries) = payload.get(1 + ptr..).and_then(parse_pmt) {
