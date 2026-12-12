@@ -57,6 +57,12 @@ pub trait Panel {
     fn busy(&self) -> bool {
         false
     }
+    fn close_keyboard(&mut self) -> bool {
+        false
+    }
+    fn back(&mut self) -> PanelOutcome {
+        PanelOutcome::Close
+    }
 }
 
 pub struct ListLook<'a> {

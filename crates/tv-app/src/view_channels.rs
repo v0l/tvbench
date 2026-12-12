@@ -99,7 +99,6 @@ impl ChannelsView {
 impl Panel for ChannelsView {
     fn press(&mut self, key: Key, _env: &Env) -> PanelOutcome {
         match key {
-            Key::Back => PanelOutcome::Close,
             Key::Up => {
                 self.sel = self.sel.saturating_sub(1);
                 self.signal = None;

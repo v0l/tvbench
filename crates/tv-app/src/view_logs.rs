@@ -193,6 +193,14 @@ impl Default for LogsView {
 }
 
 impl Panel for LogsView {
+    fn back(&mut self) -> PanelOutcome {
+        if self.lines.take().is_some() {
+            PanelOutcome::None
+        } else {
+            PanelOutcome::Close
+        }
+    }
+
     fn press(&mut self, key: Key, _env: &Env) -> PanelOutcome {
         let n = self.count();
         let sel = if self.lines.is_some() { &mut self.sel } else { &mut self.menu_sel };
@@ -203,8 +211,6 @@ impl Panel for LogsView {
                     *sel += 1;
                 }
             }
-            Key::Back if self.lines.is_some() => self.lines = None,
-            Key::Back => return PanelOutcome::Close,
             Key::Select if self.lines.is_none() => return self.act(),
             _ => {}
         }

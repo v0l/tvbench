@@ -6,15 +6,13 @@ impl NetworkView {
         if let Some(e) = &mut self.entry {
             match e.kb.press(key) {
                 KeyOutcome::Done => self.entry_done(),
-                KeyOutcome::Back => self.entry = None,
-                KeyOutcome::None => {}
+                KeyOutcome::None | KeyOutcome::Back => {}
             }
             return;
         }
         match key {
             Key::Up => self.move_sel(false),
             Key::Down => self.move_sel(true),
-            Key::Back => self.back(),
             Key::Select => self.select(env),
             _ => {}
         }
@@ -63,7 +61,11 @@ impl NetworkView {
         }
     }
 
-    pub(super) fn back(&mut self) {
+    pub fn close_keyboard(&mut self) -> bool {
+        self.entry.take().is_some()
+    }
+
+    pub fn back(&mut self) {
         if self.waiting.is_some() {
             return;
         }

@@ -803,7 +803,13 @@ impl App {
     fn panel_key(&mut self, key: Key) {
         let Some(p) = &mut self.panel else { return };
         p.hits().follow_focus();
-        let out = p.press(key, &self.env);
+        let out = if key != Key::Back {
+            p.press(key, &self.env)
+        } else if p.close_keyboard() {
+            crate::panel::PanelOutcome::None
+        } else {
+            p.back()
+        };
         self.panel_outcome(out);
     }
 
@@ -1156,7 +1162,13 @@ impl App {
             return;
         }
         if let Some(n) = &mut self.network_view {
-            n.press(key, &self.env);
+            if key == Key::Back {
+                if !n.close_keyboard() {
+                    n.back();
+                }
+            } else {
+                n.press(key, &self.env);
+            }
             return;
         }
         if self.panel.is_some() {

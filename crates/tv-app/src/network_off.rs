@@ -38,6 +38,14 @@ impl NetworkView {
         match *self {}
     }
 
+    pub fn close_keyboard(&mut self) -> bool {
+        match *self {}
+    }
+
+    pub fn back(&mut self) {
+        match *self {}
+    }
+
     pub fn nav(&mut self, _n: Nav) {
         match *self {}
     }

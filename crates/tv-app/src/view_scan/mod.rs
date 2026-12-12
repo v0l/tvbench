@@ -350,20 +350,21 @@ impl ScanScreen {
 }
 
 impl Panel for ScanScreen {
+    fn back(&mut self) -> PanelOutcome {
+        self.refresh();
+        if self.view.running {
+            if let Some(c) = &self.ctl {
+                c.stop();
+            }
+            self.refresh();
+            PanelOutcome::None
+        } else {
+            PanelOutcome::Close
+        }
+    }
+
     fn press(&mut self, key: Key, _env: &Env) -> PanelOutcome {
         match key {
-            Key::Back => {
-                self.refresh();
-                if self.view.running {
-                    if let Some(c) = &self.ctl {
-                        c.stop();
-                    }
-                    self.refresh();
-                    PanelOutcome::None
-                } else {
-                    PanelOutcome::Close
-                }
-            }
             Key::Select => {
                 if !self.started {
                     self.start(false);
@@ -394,6 +395,7 @@ impl Panel for ScanScreen {
                 self.side = Side::Services;
                 PanelOutcome::None
             }
+            Key::Back => PanelOutcome::None,
         }
     }
 

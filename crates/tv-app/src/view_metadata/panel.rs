@@ -5,15 +5,13 @@ impl Panel for MetadataView {
         if let Some(e) = &mut self.entry {
             match e.kb.press(key) {
                 KeyOutcome::Done => self.save_entry(),
-                KeyOutcome::Back => self.entry = None,
-                KeyOutcome::None => {}
+                KeyOutcome::None | KeyOutcome::Back => {}
             }
             return PanelOutcome::None;
         }
         match key {
             Key::Up => self.move_sel(false),
             Key::Down => self.move_sel(true),
-            Key::Back => return PanelOutcome::Close,
             Key::Select => return self.act(),
             _ => {}
         }
@@ -105,6 +103,10 @@ impl Panel for MetadataView {
 
     fn selected(&self) -> usize {
         self.sel
+    }
+
+    fn close_keyboard(&mut self) -> bool {
+        self.entry.take().is_some()
     }
 
     fn keyboard(&self) -> Option<&Keyboard> {

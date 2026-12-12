@@ -221,8 +221,7 @@ impl Panel for FixMatchView {
         if let Some((_, kb)) = &mut self.entry {
             match kb.press(key) {
                 KeyOutcome::Done => return self.use_typed_id(),
-                KeyOutcome::Back => self.entry = None,
-                KeyOutcome::None => {}
+                KeyOutcome::None | KeyOutcome::Back => {}
             }
             return PanelOutcome::None;
         }
@@ -234,7 +233,6 @@ impl Panel for FixMatchView {
                     self.sel += 1;
                 }
             }
-            Key::Back => return PanelOutcome::Close,
             Key::Select => return self.act(),
             _ => {}
         }
@@ -319,6 +317,10 @@ impl Panel for FixMatchView {
 
     fn selected(&self) -> usize {
         self.sel
+    }
+
+    fn close_keyboard(&mut self) -> bool {
+        self.entry.take().is_some()
     }
 
     fn keyboard(&self) -> Option<&Keyboard> {
