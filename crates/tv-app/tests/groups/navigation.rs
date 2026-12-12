@@ -43,6 +43,8 @@ mod panel_touch;
 mod screensaver;
 #[path = "../scroll_anchor.rs"]
 mod scroll_anchor;
+#[path = "../scroll_stills.rs"]
+mod scroll_stills;
 #[path = "../scroll_clamp.rs"]
 mod scroll_clamp;
 #[path = "../scroll_walk.rs"]
