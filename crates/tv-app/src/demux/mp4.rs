@@ -495,6 +495,7 @@ impl Mp4Demuxer {
                 frame_rate: (secs > 0.0).then(|| (samples.len() as f64 / secs) as f32),
                 bit_depth: depth,
                 side_data: Vec::new(),
+                sps,
             });
             prefix = sets;
             video = Some(Lane { id: t.id as i64, samples, next: 0 });

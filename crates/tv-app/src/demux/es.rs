@@ -112,6 +112,9 @@ pub struct SpsInfo {
     pub width: u32,
     pub height: u32,
     pub bit_depth: u8,
+    pub profile_idc: u8,
+    pub level_idc: u8,
+    pub chroma_format: u8,
 }
 
 const MAX_PICTURE_SIDE: u64 = 16384;
@@ -125,6 +128,9 @@ fn picture_info(width: u64, height: u64, depth: u64) -> Option<SpsInfo> {
         width: width as u32,
         height: height as u32,
         bit_depth: depth as u8,
+        profile_idc: 0,
+        level_idc: 0,
+        chroma_format: 1,
     })
 }
 
@@ -147,7 +153,8 @@ pub fn h264_sps(nal: &[u8]) -> Option<SpsInfo> {
     let raw = unescape(nal.get(1..)?);
     let mut r = BitReader::new(&raw);
     let profile = r.bits(8)?;
-    r.skip(16)?;
+    r.skip(8)?;
+    let level = r.bits(8)?;
     r.ue()?;
     let mut chroma = 1u64;
     let mut depth = 8u64;
@@ -211,7 +218,12 @@ pub fn h264_sps(nal: &[u8]) -> Option<SpsInfo> {
     };
     let width = (width_mbs * 16).checked_sub(unit_x * (cl + cr))?;
     let height = (height_units * 16 * (2 - frame_mbs_only)).checked_sub(unit_y * (ct + cb))?;
-    picture_info(width, height, depth)
+    picture_info(width, height, depth).map(|s| SpsInfo {
+        profile_idc: profile as u8,
+        level_idc: level as u8,
+        chroma_format: chroma as u8,
+        ..s
+    })
 }
 
 pub fn hevc_sps(nal: &[u8]) -> Option<SpsInfo> {
@@ -220,7 +232,10 @@ pub fn hevc_sps(nal: &[u8]) -> Option<SpsInfo> {
     r.skip(4)?;
     let sub_layers = r.bits(3)?;
     r.skip(1)?;
-    r.skip(96)?;
+    r.skip(3)?;
+    let profile = r.bits(5)?;
+    r.skip(80)?;
+    let level = r.bits(8)?;
     let mut profile_present = Vec::new();
     let mut level_present = Vec::new();
     for _ in 0..sub_layers {
@@ -262,6 +277,12 @@ pub fn hevc_sps(nal: &[u8]) -> Option<SpsInfo> {
         height.checked_sub(sub_h * (ct + cb))?,
         depth,
     )
+    .map(|s| SpsInfo {
+        profile_idc: profile as u8,
+        level_idc: level as u8,
+        chroma_format: chroma as u8,
+        ..s
+    })
 }
 
 pub fn parse_avcc(data: &[u8]) -> Option<(usize, Vec<Vec<u8>>)> {

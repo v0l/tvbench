@@ -898,8 +898,15 @@ mod tests {
         let s = hevc_hdr10();
         let mut r = reading();
         r.presented = Some(crate::presented_player::PresentedReading {
+            backend: "webos".into(),
+            hardware: true,
             video_codec: "HEVC".into(),
+            profile: Some("Main 10".into()),
+            level: Some("5.1".into()),
+            bit_depth: 10,
+            chroma: Some("4:2:0"),
             size: (3840, 1604),
+            frame_rate: Some(23.976),
             audio_codec: Some("eac3".into()),
             audio_note: Some("decoded by the app (E-AC-3), output PulseAudio 48000 Hz stereo".into()),
         });
@@ -907,6 +914,10 @@ mod tests {
         let mut inputs = base(Some(&s), &r, Some(&t));
         inputs.hdr.decision = Some(HdrDecision::Sdr(SdrReason::DisplayHasNoPq));
         let info = PlaybackInfo::build(&inputs);
+        assert_eq!(
+            info.value_in("Video", "Decoder"),
+            Some("hwmedia webos hardware decoder, HEVC Main 10 level 5.1, 10 bit 4:2:0, 3840x1604, 23.976 fps")
+        );
         assert_eq!(info.value_in("HDR", "Handled as"), Some("shown by the TV as HDR10"));
         assert_eq!(info.value_in("HDR", "Output"), Some("the TV's own picture engine"));
         assert_eq!(info.value_in("HDR", "Why SDR"), None);

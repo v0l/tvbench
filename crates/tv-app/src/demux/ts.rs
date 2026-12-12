@@ -368,6 +368,7 @@ impl TsDemuxer {
                     frame_rate: None,
                     bit_depth: s.bit_depth,
                     side_data: Vec::new(),
+                    sps: Some(s),
                 });
             }
         }

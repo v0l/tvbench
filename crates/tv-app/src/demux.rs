@@ -27,6 +27,7 @@ pub struct VideoInfo {
     pub frame_rate: Option<f32>,
     pub bit_depth: u8,
     pub side_data: Vec<SideData>,
+    pub sps: Option<es::SpsInfo>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -127,5 +128,24 @@ mod tests {
         assert_eq!(hw_codec("h264"), Codec::H264);
         assert_eq!(hw_codec("HEVC"), Codec::Hevc);
         assert_eq!(hw_codec("eac3"), Codec::Other("eac3".into()));
+    }
+
+    fn decoder_line(file: &str) -> String {
+        let path = format!("{}/tests/data/{file}", env!("CARGO_MANIFEST_DIR"));
+        let d = ContainerOpener.open(&path, 0.0).unwrap();
+        let v = d.info().video.clone().unwrap();
+        crate::presented_player::PresentedReading::describe("webos", true, &v).decoder_text()
+    }
+
+    #[test]
+    fn the_presented_decoder_line_reads_profile_level_depth_and_chroma_from_each_container() {
+        let mp4 = decoder_line("bench_clip.mp4");
+        assert!(mp4.starts_with("hwmedia webos hardware decoder, H.264 High level 3.1, 8 bit 4:2:0, 1280x720"), "{mp4}");
+        let mkv = decoder_line("synth_hevc_ac3.mkv");
+        assert_eq!(mkv, "hwmedia webos hardware decoder, HEVC Main level 1.0, 8 bit 4:2:0, 128x72");
+        let hdr = decoder_line("hdr10.mp4");
+        assert!(hdr.contains("HEVC Main 10 level 2.0, 10 bit 4:2:0, 320x180"), "{hdr}");
+        let ts = decoder_line("synth_h264_eac3.ts");
+        assert!(ts.contains("H.264 Baseline level 1.0, 8 bit 4:2:0, 128x72"), "{ts}");
     }
 }
