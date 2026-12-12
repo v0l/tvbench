@@ -5,6 +5,7 @@ use tv_app::lumina_player::LuminaPlayer;
 use tv_app::player::{Player, PlayerEvent};
 
 fn main() {
+    tv_app::app_log::init_console();
     let url = std::env::args().nth(1).expect("url");
     let secs: u64 = std::env::args()
         .nth(2)
@@ -23,6 +24,9 @@ fn main() {
     let mut player = LuminaPlayer::new(std::sync::Arc::new(gpu), SCENE_FORMAT);
     player.pin_decoder(Some(&tv_app::decode_attempts::DecodeCandidate::software("software", 0))).ok();
     match sink {
+        Some(name) if name == "default" => {
+            player.set_audio_target(&tv_core::audio::settings::SinkTarget::SystemDefault, 2)
+        }
         Some(name) => player.set_audio_target(&tv_core::audio::settings::SinkTarget::Named(name), 2),
         None => tv_app::audio_sink::use_fake(),
     }
