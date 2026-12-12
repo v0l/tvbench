@@ -82,6 +82,13 @@ impl Layout {
         (room / crate::view_home::ROW_PITCH).floor().max(0.0) as usize + 1
     }
 
+    pub fn anchor_within(&self, top: f32, height: f32) -> f32 {
+        if height <= 0.0 {
+            return self.anchor;
+        }
+        ((self.anchor * self.h - top) / height).clamp(0.0, 1.0)
+    }
+
     pub fn rows_base(&self) -> f32 {
         self.h - ROWS_BOTTOM - (self.rows_fit() - 1) as f32 * crate::view_home::ROW_PITCH
     }

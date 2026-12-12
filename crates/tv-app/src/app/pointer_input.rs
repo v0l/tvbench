@@ -165,6 +165,8 @@ impl App {
             s.hits().rect_of(row, col)
         } else if let Some(n) = &self.network_view {
             n.hits().rect_of(row, col)
+        } else if let Some(p) = &self.panel {
+            p.hits().rect_of(row, col)
         } else {
             self.active_ref().hits().rect_of(row, col)
         }
@@ -289,7 +291,7 @@ impl App {
         (view, env)
     }
 
-    fn active_ref(&self) -> &dyn Pointable {
+    pub(crate) fn active_ref(&self) -> &dyn Pointable {
         if let Some(d) = self.details.last() {
             return d;
         }
@@ -372,6 +374,7 @@ impl App {
             if let Some((t, _)) = hits.tabs.iter().find(|(_, r)| r.contains(x, y)) {
                 self.controls.overlay.focus = crate::overlay::Focus::Tabs(*t);
             } else if let Some((i, _)) = hits.menu.iter().find(|(_, r)| r.contains(x, y)) {
+                self.controls.hold_scroll();
                 self.controls.overlay.focus = crate::overlay::Focus::Menu(m, *i);
             }
             return;
@@ -415,9 +418,7 @@ impl App {
             return;
         }
         if hits.programme.is_some_and(|r| r.contains(x, y)) {
-            self.controls.overlay.idle = 0.0;
-            self.controls.overlay.focus =
-                crate::overlay::Focus::Menu(crate::overlay::Menu::Programme, 0);
+            self.open_info_tab(crate::overlay::Menu::Programme);
             return;
         }
         if hits.skip.is_some_and(|r| r.contains(x, y)) {
@@ -579,7 +580,10 @@ impl App {
                 }
             }
             Command::Fullscreen => self.fullscreen_toggle = true,
-            Command::ToggleInfo => self.toggle_info(),
+            Command::ToggleInfo => {
+                log::debug!("info key reached the handler, playing {}", self.playback.is_active());
+                self.toggle_info()
+            }
             Command::Quit => self.quit = true,
             Command::OpenSearch => {
                 if self.setup.is_none()
@@ -653,7 +657,6 @@ impl App {
         }
         if let Some(s) = &mut self.setup {
             s.handle(SetupEvent::Nav(n));
-            s.sync_keys();
             return;
         }
         if let Some(s) = &mut self.sources {
@@ -680,9 +683,9 @@ impl App {
         let (x, y) = self.to_design(p);
         if let Some(s) = &mut self.setup {
             if let Some(Target::Item(r, c)) = s.hits().at(x, y) {
+                s.hits().hold_scroll();
                 if s.in_text_entry() {
                     s.handle(SetupEvent::FocusCell(r, c));
-                    s.sync_keys();
                 } else {
                     s.handle(SetupEvent::Highlight(r));
                 }
@@ -703,6 +706,7 @@ impl App {
         }
         if let Some(p) = &mut self.panel {
             if let Some(Target::Item(r, c)) = p.hits().at(x, y) {
+                p.hits().hold_scroll();
                 p.focus_cell(r, c);
             }
             return;
@@ -897,12 +901,31 @@ impl App {
         }
     }
 
+    fn player_scroll(&mut self, p: Point, _dx: f32, dy: f32) {
+        let (x, y) = self.to_design(p);
+        let dy = self.design_delta(dy);
+        let Some(menu) = self.controls.overlay.focus.menu() else {
+            return;
+        };
+        let areas = self.player_hits.list_area.clone();
+        let Some(col) = areas.iter().position(|r| r.contains(x, y)) else {
+            return;
+        };
+        self.controls.overlay.idle = 0.0;
+        if menu == crate::overlay::Menu::Stats {
+            self.controls.info_scroll[col.min(1)].wheel(dy);
+        } else {
+            self.controls.menu_scroll.wheel(dy / crate::overlay_view::MENU_ROW_H);
+        }
+    }
+
     fn scroll(&mut self, p: Point, dx: f32, dy: f32, touch: bool) {
         if self.in_flow() {
             self.scroll_flow_list(dy);
             return;
         }
         if self.playback.is_active() {
+            self.player_scroll(p, dx, dy);
             return;
         }
         let at = self.to_design(p);

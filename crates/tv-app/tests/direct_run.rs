@@ -184,6 +184,139 @@ fn a_surface_without_pq_never_asks_the_connector_for_hdr() {
 }
 
 #[test]
+fn twenty_five_fps_video_switches_the_tv_to_fifty_hz_and_stopping_restores_it() {
+    use tv_core::refresh::Mode;
+    let dir = tempfile::tempdir().unwrap();
+    let Some(mut lp) = build(&dir.path().join("f")) else {
+        return;
+    };
+    let desktop = Mode {
+        width: 2560,
+        height: 1440,
+        refresh_mhz: 59_951,
+    };
+    let fifty = Mode {
+        width: 1920,
+        height: 1080,
+        refresh_mhz: 50_000,
+    };
+    lp.target.desktop = Some(desktop);
+    lp.target.modes = vec![
+        desktop,
+        Mode {
+            width: 1920,
+            height: 1080,
+            refresh_mhz: 60_000,
+        },
+        fifty,
+    ];
+    lp.app.wait_loaded();
+    lp.app.use_fake_player();
+    lp.app
+        .playback
+        .fake
+        .as_ref()
+        .unwrap()
+        .lock()
+        .unwrap()
+        .counters
+        .src_fps = Some(25.0);
+    lp.tick_with(SDR, None, 0.016).unwrap();
+    assert_eq!(lp.target.current, None, "the menus keep the desktop mode");
+    lp.app
+        .start_playback_for_scene(tv_core::media::MediaId::new("demo", "movie-4"));
+    lp.app.wait_loaded();
+    lp.app.set_video_live(true);
+    lp.app.fake_event(tv_app::player::PlayerEvent::Duration(600.0));
+    lp.app.fake_event(tv_app::player::PlayerEvent::Position(2.0));
+    for _ in 0..4 {
+        lp.tick_with(SDR, None, 0.016).unwrap();
+    }
+    if let Some(info) = lp
+        .app
+        .playback
+        .session
+        .as_mut()
+        .and_then(|s| s.stream_info.as_mut())
+    {
+        info.frame_rate = Some(25.0);
+    }
+    lp.tick_with(SDR, None, 0.016).unwrap();
+    assert_eq!(
+        lp.app.refresh_want(),
+        tv_core::refresh::Want::Content(tv_core::refresh::Content {
+            fps: 25.0,
+            height: 1080
+        })
+    );
+    assert_eq!(lp.target.current, Some(fifty));
+    assert_eq!(lp.target.configured.last().unwrap().0, (1920, 1080));
+    assert_eq!(lp.app.env.ladder.interval_ms().round(), 20.0);
+    lp.app.playback.stop(&lp.app.env.data.clone());
+    lp.tick_with(SDR, None, 0.016).unwrap();
+    assert_eq!(lp.target.current, Some(desktop));
+    assert_eq!(lp.target.configured.last().unwrap().0, (2560, 1440));
+}
+
+#[test]
+fn match_refresh_off_never_changes_the_mode() {
+    use tv_core::refresh::Mode;
+    let dir = tempfile::tempdir().unwrap();
+    let Some(mut lp) = build(&dir.path().join("f")) else {
+        return;
+    };
+    let desktop = Mode {
+        width: 1920,
+        height: 1080,
+        refresh_mhz: 60_000,
+    };
+    lp.target.desktop = Some(desktop);
+    lp.target.modes = vec![
+        desktop,
+        Mode {
+            width: 1920,
+            height: 1080,
+            refresh_mhz: 50_000,
+        },
+    ];
+    lp.app.env.settings.refresh_match = tv_core::refresh::Match::Off;
+    lp.app.wait_loaded();
+    lp.app.use_fake_player();
+    lp.app
+        .playback
+        .fake
+        .as_ref()
+        .unwrap()
+        .lock()
+        .unwrap()
+        .counters
+        .src_fps = Some(25.0);
+    lp.app
+        .start_playback_for_scene(tv_core::media::MediaId::new("demo", "movie-4"));
+    lp.app.set_video_live(true);
+    lp.app.fake_event(tv_app::player::PlayerEvent::Duration(600.0));
+    lp.app.fake_event(tv_app::player::PlayerEvent::Position(2.0));
+    for _ in 0..4 {
+        lp.tick_with(SDR, None, 0.016).unwrap();
+    }
+    if let Some(info) = lp
+        .app
+        .playback
+        .session
+        .as_mut()
+        .and_then(|s| s.stream_info.as_mut())
+    {
+        info.frame_rate = Some(25.0);
+    }
+    lp.tick_with(SDR, None, 0.016).unwrap();
+    assert!(matches!(
+        lp.app.refresh_want(),
+        tv_core::refresh::Want::Content(_)
+    ));
+    assert_eq!(lp.target.current, None);
+}
+
+#[test]
 fn the_app_decides_the_output_when_ticked_without_a_decision() {
     let dir = tempfile::tempdir().unwrap();
     let Some(mut lp) = build(&dir.path().join("f")) else {

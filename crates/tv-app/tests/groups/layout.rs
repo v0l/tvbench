@@ -12,6 +12,8 @@ mod hdr_badge;
 mod high_contrast;
 #[path = "../keyboard_layout.rs"]
 mod keyboard_layout;
+#[path = "../keyboard_conformance.rs"]
+mod keyboard_conformance;
 #[path = "../layout.rs"]
 mod layout;
 #[path = "../live_chips_layout.rs"]

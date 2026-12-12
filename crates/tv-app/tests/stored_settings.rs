@@ -48,6 +48,20 @@ fn quality_safe_area_screensaver_and_hdr_output_survive_a_restart() {
     assert_eq!(b.env.settings.hdr_output, changed.hdr_output, "HDR output");
 }
 
+#[cfg(feature = "os")]
+#[test]
+fn match_refresh_rate_survives_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut a = app(dir.path());
+    assert_eq!(a.env.settings.refresh_match, tv_core::refresh::Match::Auto);
+    select(&mut a, Pref::RefreshMatch, 1);
+    let changed = a.env.settings.refresh_match;
+    assert_ne!(changed, tv_core::refresh::Match::Auto);
+    drop(a);
+    let b = app(dir.path());
+    assert_eq!(b.env.settings.refresh_match, changed);
+}
+
 #[test]
 fn every_quality_choice_round_trips() {
     let dir = tempfile::tempdir().unwrap();

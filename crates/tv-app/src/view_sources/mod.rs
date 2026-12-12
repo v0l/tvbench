@@ -50,6 +50,7 @@ pub struct SourceUi {
     last_key_focus: Option<(usize, usize)>,
     t: f32,
     hits: Hits,
+    pick_shift: f32,
     visible: usize,
     pub heading: &'static str,
 }
@@ -86,6 +87,7 @@ impl SourceUi {
             last_key_focus: None,
             t: 0.0,
             hits: Hits::default(),
+            pick_shift: 0.0,
             visible: 6,
             heading: "Sources",
         }
@@ -168,14 +170,17 @@ impl SourceFlow {
     }
 
     pub fn press(&mut self, key: Key) {
+        self.ui.hits.follow_focus();
         self.handle(Event::Key(key));
     }
 
     pub fn nav(&mut self, n: Nav) {
+        self.ui.hits.follow_focus();
         self.handle(Event::Nav(n));
     }
 
     pub fn focus_at(&mut self, row: usize, col: usize) -> bool {
+        self.ui.hits.hold_scroll();
         if self.editor.keyboard().is_some() {
             self.handle(Event::FocusCell(row, col));
         } else {

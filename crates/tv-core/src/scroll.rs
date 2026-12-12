@@ -55,28 +55,32 @@ impl ScrollSpec {
     }
 
     pub fn max_offset(&self) -> f32 {
-        if self.content_height <= self.view_height && !self.scroll_when_short {
-            return 0.0;
+        glass_bench_core::scroll::ScrollInsets {
+            leading: self.top_clearance,
+            trailing: self.end_room,
+            end_room_when_short: self.scroll_when_short,
         }
-        (self.content_height - self.view_height + self.end_room).max(0.0)
+        .max(self.content_height, self.view_height)
     }
 }
 
 pub fn scroll_target(spec: &ScrollSpec, focused_top: f32, focused_height: f32) -> f32 {
-    let max = spec.max_offset();
     let view = spec.view_height;
-    if max <= 0.0 || view <= 0.0 {
+    if spec.max_offset() <= 0.0 || view <= 0.0 {
         return 0.0;
     }
-    let top = focused_top.max(0.0);
-    let height = focused_height.max(0.0);
-    if height + spec.top_clearance >= view {
-        return top.min(max);
-    }
-    let anchored = top + height * 0.5 - spec.anchor.clamp(0.0, 1.0) * view;
-    let highest = top - spec.top_clearance;
-    let lowest = top + height - view;
-    anchored.min(highest).max(lowest).clamp(0.0, max)
+    let insets = glass_bench_core::scroll::ScrollInsets {
+        leading: spec.top_clearance,
+        trailing: spec.end_room,
+        end_room_when_short: spec.scroll_when_short,
+    };
+    glass_bench_core::scroll::ScrollTarget::new(spec.anchor).offset_for_insets(
+        focused_top.max(0.0),
+        focused_height.max(0.0),
+        spec.content_height,
+        view,
+        insets,
+    )
 }
 
 #[cfg(test)]

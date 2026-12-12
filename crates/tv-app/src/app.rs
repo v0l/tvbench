@@ -35,6 +35,8 @@ pub struct Env {
     pub os_updates: crate::os_updates::OsUpdates,
     #[cfg(feature = "os")]
     pub cec: crate::cec_link::CecLink,
+    #[cfg(feature = "os")]
+    pub power: Option<crate::power_health::PowerHealth>,
     pub ladder: crate::quality_ladder::Ladder,
     pub audio: crate::audio_control::AudioControl,
     pub network: tv_core::network::NetworkStatus,
@@ -78,6 +80,7 @@ struct SimpleSettings {
     overscan: u32,
     screensaver: usize,
     hdr_output: bool,
+    refresh_match: tv_core::refresh::Match,
 }
 
 impl SimpleSettings {
@@ -92,6 +95,7 @@ impl SimpleSettings {
             overscan: s.overscan,
             screensaver: s.screensaver,
             hdr_output: s.hdr_output,
+            refresh_match: s.refresh_match,
         }
     }
 }
@@ -164,6 +168,7 @@ pub struct App {
     zap_list: Vec<crate::data::LiveEntry>,
     zap_job: Option<crate::jobs::Job<Vec<crate::data::LiveEntry>>>,
     zap_pending: Option<i32>,
+    zap_calls: Vec<i32>,
     banner_age: f32,
     playing_guide: crate::playing_guide::PlayingGuide,
     epoch_clock: Box<dyn Fn() -> i64 + Send>,
@@ -196,6 +201,7 @@ pub struct App {
     input: tv_core::input::Input,
     clipboard: Box<dyn crate::clipboard::Clipboard>,
     hint_age: f32,
+    focus_logged: Option<(&'static str, usize, usize)>,
     remote_names: Option<crate::webos_input::Hints>,
     scroll_age: f32,
     list_drag: f32,
@@ -328,6 +334,7 @@ impl App {
         {
             app.env.os_updates = crate::os_updates::OsUpdates::from_env();
             app.env.cec = crate::cec_link::CecLink::from_env();
+            app.env.power = Some(crate::power_health::PowerHealth::system());
             app.env.net_backend = std::sync::Arc::new(tv_core::netsys::SystemBackend::system());
         }
         app.net =
@@ -407,6 +414,8 @@ impl App {
             os_updates: crate::os_updates::OsUpdates::absent(),
             #[cfg(feature = "os")]
             cec: crate::cec_link::CecLink::new(None),
+            #[cfg(feature = "os")]
+            power: None,
             ladder: crate::quality_ladder::Ladder::new(
                 Quality::from_env_var("TVBENCH_QUALITY").unwrap_or(Quality::High),
             ),
@@ -455,6 +464,7 @@ impl App {
             zap_list: Vec::new(),
             zap_job: None,
             zap_pending: None,
+            zap_calls: Vec::new(),
             banner_age: 99.0,
             playing_guide: Default::default(),
             epoch_clock: Box::new(crate::view_details::now_secs),
@@ -487,6 +497,7 @@ impl App {
             input: tv_core::input::Input::new(std::env::var("TVBENCH_KIOSK").is_ok()),
             clipboard: Box::new(crate::clipboard::MemoryClipboard::default()),
             hint_age: 99.0,
+            focus_logged: None,
             remote_names: None,
             scroll_age: 99.0,
             list_drag: 0.0,
@@ -745,10 +756,15 @@ impl App {
         self.panel = Some(Box::new(crate::view_tuner::TunerView::with_groups(groups)));
     }
 
+    pub fn zap_requested(&self) -> Option<i32> {
+        self.zap_calls.last().copied()
+    }
+
     pub fn zap(&mut self, step: i32) {
         if !self.playback_is_live() {
             return;
         }
+        self.zap_calls.push(step);
         if self.zap_list.is_empty() {
             if self.zap_job.is_none() {
                 self.zap_job = Some(self.env.data.channels_job());
@@ -790,6 +806,7 @@ impl App {
 
     fn panel_key(&mut self, key: Key) {
         let Some(p) = &mut self.panel else { return };
+        p.hits().follow_focus();
         let out = p.press(key, &self.env);
         self.panel_outcome(out);
     }
@@ -1192,6 +1209,7 @@ impl App {
         let _ = tv_core::store::save_setting(&dir, "safe_area", &now.overscan);
         let _ = tv_core::store::save_setting(&dir, "screensaver", &now.screensaver);
         let _ = tv_core::store::save_setting(&dir, "hdr_output", &now.hdr_output);
+        let _ = tv_core::store::save_setting(&dir, "refresh_match", &now.refresh_match);
         self.saved_simple = Some(now);
     }
 
@@ -1502,6 +1520,9 @@ impl App {
         if let Some(v) = stored("hdr_output").and_then(|v| v.as_bool()) {
             s.hdr_output = v;
         }
+        if let Some(v) = stored("refresh_match").and_then(|v| serde_json::from_value(v).ok()) {
+            s.refresh_match = v;
+        }
         self.saved_simple = Some(SimpleSettings::of(s));
         self.persist_dir = Some(dir.to_path_buf());
         self.env.settings.live = crate::live_prefs::LivePrefs::load(dir);
@@ -1697,11 +1718,10 @@ impl App {
             && self.controls.overlay.focus == crate::overlay::Focus::Hidden
             && self.programme_info().is_some()
         {
-            self.controls.overlay.idle = 0.0;
-            self.controls.overlay.focus =
-                crate::overlay::Focus::Menu(crate::overlay::Menu::Programme, 0);
+            self.open_info_tab(crate::overlay::Menu::Programme);
             return;
         }
+        self.sync_programme_ready();
         if self.controls.key(key, &mut self.playback, &self.env.data) {
             self.playback.stop(&self.env.data);
             self.playing = None;
@@ -1954,29 +1974,34 @@ impl App {
     }
 
     pub fn toggle_info(&mut self) {
+        log::debug!(
+            "toggle_info active {} live {}",
+            self.playback.is_active(),
+            self.playback_is_live()
+        );
         if self.playback.is_active() {
-            if self.playback_is_live() {
-                self.controls.toggle_programme(&self.playback);
-            } else {
-                self.controls.toggle_info(&self.playback);
-            }
+            self.sync_programme_ready();
+            self.controls.toggle_info(&self.playback);
         }
+    }
+
+    pub fn sync_programme_ready(&mut self) {
+        self.controls.programme_ready = self
+            .programme_info()
+            .is_some_and(|i| i.status == crate::live::GuideStatus::Ready && i.now.is_some());
     }
 
     pub fn open_info_tab(&mut self, tab: crate::overlay::Menu) {
         if !self.playback.is_active() {
             return;
         }
-        self.controls.overlay.idle = 0.0;
-        if tab == crate::overlay::Menu::Stats {
-            self.controls.open_stats(&self.playback);
-        } else {
-            self.controls.overlay.focus = crate::overlay::Focus::Menu(tab, 0);
-        }
+        self.sync_programme_ready();
+        self.controls.open_info_tab(&self.playback, tab);
     }
 
     pub fn toggle_stats(&mut self) {
         if self.playback.is_active() {
+            self.sync_programme_ready();
             if matches!(
                 self.controls.overlay.focus.menu(),
                 Some(crate::overlay::Menu::Stats)
@@ -2161,6 +2186,7 @@ impl App {
 
     pub fn step(&mut self, dt: f32) {
         self.tick_zap();
+        self.sync_programme_ready();
         if let Some(p) = &mut self.panel {
             p.step(dt, &self.env);
         }
@@ -2184,6 +2210,10 @@ impl App {
         #[cfg(feature = "os")]
         if matches!(self.screen, Page::Settings(_)) {
             self.env.cec.refresh();
+        }
+        #[cfg(feature = "os")]
+        if let Some(text) = self.env.power.as_mut().and_then(|p| p.step(dt)) {
+            self.show_toast(text);
         }
         self.pump_remote();
         self.input_tick(dt);
@@ -2397,7 +2427,7 @@ impl App {
             overlay: &c.overlay,
             chips: &chips,
             menu,
-            info_tabs: crate::controls::info_tabs(s),
+            info_tabs: crate::controls::info_tabs(s, c.programme_ready),
             subtitle: subtitle.as_ref(),
             episode_line: episode.as_deref(),
             volume: c.volume,
@@ -2410,6 +2440,9 @@ impl App {
             stats: c.info.as_ref(),
             synopsis: synopsis.as_deref(),
             reduced: self.env.settings.reduced,
+            key_hints: self.env.settings.key_hints,
+            info_scroll: &c.info_scroll,
+            menu_scroll: &c.menu_scroll,
         };
         let accent = tv_core::geom::Color::new(0.55, 0.78, 1.0, 1.0);
         let hits = crate::overlay_view::paint(st, p, &view, lay, accent);
@@ -2435,6 +2468,30 @@ impl App {
             .filter(|_| self.video_on_screen());
         let decision = self.env.hdr.decide(self.env.settings.hdr_output, colour.as_ref());
         (decision, colour)
+    }
+
+    pub fn refresh_want(&self) -> tv_core::refresh::Want {
+        let session = self.playback.session.as_ref();
+        let content = session.and_then(|s| {
+            let info = s.stream_info.as_ref();
+            let fps = info
+                .and_then(|i| i.frame_rate)
+                .or(self.playback.player.counters().src_fps)?;
+            let height = info
+                .and_then(|i| i.height)
+                .or_else(|| self.playback.player.video_size().map(|d| d.1))
+                .unwrap_or(0);
+            Some(tv_core::refresh::Content { fps, height })
+        });
+        tv_core::refresh::want(
+            self.playback.is_active() && !session.is_some_and(|s| s.audio_only),
+            self.video_on_screen(),
+            content,
+        )
+    }
+
+    pub fn refresh_match(&self) -> tv_core::refresh::Match {
+        self.env.settings.refresh_match
     }
 
     pub fn hdr_output_peak_nits(&self) -> Option<f32> {
@@ -2466,6 +2523,7 @@ impl App {
 
     pub fn set_refresh_hz(&mut self, hz: f32) {
         self.env.ladder.set_refresh_hz(hz);
+        self.playback.player.set_refresh_hz(hz);
     }
 
     pub fn quality(&self) -> Quality {
@@ -2591,7 +2649,40 @@ impl App {
                     .lines(1),
             );
         }
+        self.log_focus_move(&lay);
         p
+    }
+
+    fn log_focus_move(&mut self, lay: &Layout) {
+        if self.setup.is_some() || self.sources.is_some() || self.network_view.is_some() {
+            return;
+        }
+        let name = if self.details.is_empty() {
+            self.screen_name()
+        } else {
+            "details"
+        };
+        let Some((row, col)) = self.focused() else {
+            return;
+        };
+        if self.focus_logged == Some((name, row, col)) {
+            return;
+        }
+        let Some(r) = self.slot_rect(row, col) else {
+            return;
+        };
+        self.focus_logged = Some((name, row, col));
+        let content = self
+            .active_ref()
+            .indicator(&self.env)
+            .map(|i| lay.h / i.size)
+            .unwrap_or(lay.h);
+        log::info!(
+            "focus {name} row {row} col {col} centre_y {:.3} content_h {:.0} view_h {:.0}",
+            r.center().1 / lay.h,
+            content,
+            lay.h
+        );
     }
 
     pub fn reduced(&self) -> bool {

@@ -13,6 +13,9 @@ pub mod settings_rows;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod audio_probe;
 pub mod av_offset;
+pub mod cadence;
+#[cfg(feature = "os")]
+pub mod power_health;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod pw_xruns;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
@@ -44,6 +47,8 @@ pub mod decoder_probe;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod soft_nv12;
 pub mod device_input;
+#[cfg(any(feature = "desktop", feature = "ios"))]
+pub mod winit_keys;
 pub mod diag;
 pub mod gpu_device;
 #[cfg(feature = "os")]
@@ -92,6 +97,7 @@ pub mod nav;
 #[cfg(feature = "os")]
 pub mod os_updates;
 pub mod layout;
+pub mod list_scroll;
 #[cfg(all(target_os = "linux", feature = "os"))]
 pub mod libseat;
 #[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]
