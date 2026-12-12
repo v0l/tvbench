@@ -5,10 +5,11 @@ impl LiveView {
         self.fit(&env.layout);
         self.idle = 0.0;
         self.entry.clear();
-        let out = if self.loading {
+        let out = if key == Key::Back {
+            self.back()
+        } else if self.loading {
             match key {
                 Key::Up => Outcome::FocusMenu,
-                Key::Back => Outcome::Back,
                 _ => Outcome::None,
             }
         } else if self.panel.is_some() {
@@ -24,6 +25,21 @@ impl LiveView {
         };
         self.sync_grid();
         out
+    }
+
+    pub(super) fn back(&mut self) -> Outcome {
+        if self.loading {
+            return Outcome::Back;
+        }
+        if self.panel.take().is_some() {
+            return Outcome::None;
+        }
+        if self.programmes_row.take().is_some() {
+            self.follow = true;
+            self.scroll.restore(ScrollSnapshot { offset: 0.0 });
+            return Outcome::None;
+        }
+        Outcome::Back
     }
 
     pub(super) fn press_chips(&mut self, key: Key, env: &Env) -> Outcome {
@@ -45,7 +61,7 @@ impl LiveView {
             }
             Key::Up => Outcome::FocusMenu,
             Key::Select => self.activate_chip(self.chip, env),
-            Key::Back => Outcome::Back,
+            _ => Outcome::None,
         }
     }
 
@@ -79,7 +95,7 @@ impl LiveView {
                 Outcome::None
             }
             Key::Select => self.select_in_grid(),
-            Key::Back => Outcome::Back,
+            _ => Outcome::None,
         }
     }
 
@@ -119,10 +135,6 @@ impl LiveView {
                 self.panel = None;
                 self.tune()
             }
-            Key::Back => {
-                self.panel = None;
-                Outcome::None
-            }
             _ => Outcome::None,
         }
     }
@@ -148,7 +160,7 @@ impl LiveView {
                     self.tune()
                 }
             }
-            Key::Back => Outcome::Back,
+            _ => Outcome::None,
         }
     }
 
@@ -182,12 +194,6 @@ impl LiveView {
                 Outcome::None
             }
             Key::Select => self.tune(),
-            Key::Back => {
-                self.programmes_row = None;
-                self.follow = true;
-                self.scroll.restore(ScrollSnapshot { offset: 0.0 });
-                Outcome::None
-            }
             _ => Outcome::None,
         }
     }
