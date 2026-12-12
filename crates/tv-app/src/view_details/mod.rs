@@ -368,7 +368,7 @@ impl DetailsView {
 
     fn y_spec(&self) -> tv_core::scroll::ScrollSpec {
         let content = RAIL_TOP + RAIL_H + self.base_dy + RAIL_PAD;
-        tv_core::scroll::ScrollSpec::screen(content, self.view_h, self.anchor)
+        tv_core::scroll::ScrollSpec::new(content, self.view_h, self.anchor).end_at_anchor()
     }
 
     pub fn press(&mut self, key: Key, env: &mut Env) -> Outcome {

@@ -440,6 +440,7 @@ mod real {
             }
             if trace_input
                 && settle_at.is_some_and(|t| now >= t)
+                && lp.app.osk_focus().is_some()
                 && let Some(mode) = lp.display.mode()
             {
                 settle_at = None;

@@ -215,7 +215,7 @@ impl SearchView {
 
     fn sync_extent(&mut self, reduced: bool) {
         let content = if self.results.is_empty() { 0.0 } else { self.content_h() };
-        let spec = tv_core::scroll::ScrollSpec::screen(content, self.view_h, self.anchor);
+        let spec = tv_core::scroll::ScrollSpec::new(content, self.view_h, self.anchor).end_at_anchor();
         self.yscroll.set_reduced(reduced);
         self.yscroll.set_extent(spec.extent(), self.view_h);
     }
