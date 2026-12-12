@@ -24,6 +24,32 @@ fn lavapipe_gpu() -> Option<Arc<Gpu>> {
         .then(|| Arc::new(gpu))
 }
 
+fn released(addr: &str) -> bool {
+    let url = format!("{}/state.json", addr.trim_end_matches('/'));
+    let Ok(mut r) = ureq::get(&url).call() else {
+        return false;
+    };
+    let Ok(t) = r.body_mut().read_to_string() else {
+        return false;
+    };
+    let list = |key: &str| -> Vec<String> {
+        t.split(&format!("\"{key}\":["))
+            .nth(1)
+            .and_then(|s| s.split(']').next())
+            .map(|l| l.split(',').map(|v| v.trim().to_string()).collect())
+            .unwrap_or_default()
+    };
+    list("ad_stream").iter().all(|v| v == "-1") && list("ad_enabled").iter().all(|v| v != "1")
+}
+
+fn wait_released(addr: &str) -> Duration {
+    let started = Instant::now();
+    while !released(addr) && started.elapsed() < Duration::from_secs(120) {
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    started.elapsed()
+}
+
 fn zap(pb: &mut Playback, data: &Data, id: &tv_core::media::MediaId) -> Option<String> {
     pb.play(data, id);
     let deadline = Instant::now() + Duration::from_secs(40);
@@ -83,6 +109,7 @@ fn real_zaps_from_cold_and_between_channels() {
                 .clone()
         })
         .collect();
+    let addr_state = addr.clone();
     let mut r = Registry::new();
     r.add_instance(
         ProviderEntry {
@@ -104,15 +131,17 @@ fn real_zaps_from_cold_and_between_channels() {
     for (n, id) in ids.iter().enumerate() {
         for k in 0..rounds {
             pb.stop(&data);
-            std::thread::sleep(Duration::from_secs(32));
+            let waited = wait_released(&addr_state);
             let line = zap(&mut pb, &data, id);
-            println!("COLD {} #{k}: {}", names[n], line.unwrap_or_else(|| "no picture in 40 s".into()));
+            println!("COLD {} #{k} (box released after {} ms): {}", names[n], waited.as_millis(), line.unwrap_or_else(|| "no picture in 40 s".into()));
         }
     }
     for k in 0..rounds {
         for (n, id) in ids.iter().enumerate() {
+            pb.stop(&data);
+            let waited = wait_released(&addr_state);
             let line = zap(&mut pb, &data, id);
-            println!("SWITCH to {} #{k}: {}", names[n], line.unwrap_or_else(|| "no picture in 40 s".into()));
+            println!("SWITCH to {} #{k} (box released after {} ms): {}", names[n], waited.as_millis(), line.unwrap_or_else(|| "no picture in 40 s".into()));
         }
     }
     pb.stop(&data);
