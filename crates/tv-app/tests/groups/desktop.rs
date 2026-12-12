@@ -3,6 +3,8 @@
 mod deinterlace_rate;
 #[path = "../live_join.rs"]
 mod live_join;
+#[path = "../zap_stages_player.rs"]
+mod zap_stages_player;
 #[path = "../dovi_player.rs"]
 mod dovi_player;
 #[path = "../hls_timeline.rs"]

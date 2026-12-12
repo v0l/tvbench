@@ -1323,7 +1323,7 @@ mod tests {
         );
         assert_eq!(
             info.value_in("Video", "Playing at"),
-            Some("50.32 fps (deinterlaced from 25i)")
+            Some("50.32 fps shown, 25i source, deinterlaced")
         );
         assert_eq!(
             info.value_in("Network", "Transponder"),

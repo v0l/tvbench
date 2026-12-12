@@ -93,7 +93,7 @@ pub fn playing_text(shown_fps: f32, source_frame_fps: Option<f32>) -> String {
     };
     match source_frame_fps {
         Some(frames) => format!(
-            "{} fps (deinterlaced from {}i)",
+            "{} fps shown, {}i source, deinterlaced",
             trimmed(shown_fps),
             frames.round() as i64
         ),
@@ -313,8 +313,8 @@ mod tests {
 
     #[test]
     fn the_panel_says_50_fps_from_25i() {
-        assert_eq!(playing_text(50.0, Some(25.0)), "50 fps (deinterlaced from 25i)");
-        assert_eq!(playing_text(50.32, Some(25.16)), "50.32 fps (deinterlaced from 25i)");
+        assert_eq!(playing_text(50.0, Some(25.0)), "50 fps shown, 25i source, deinterlaced");
+        assert_eq!(playing_text(50.32, Some(25.16)), "50.32 fps shown, 25i source, deinterlaced");
         assert_eq!(playing_text(23.976, None), "23.98 fps");
     }
 
