@@ -310,7 +310,7 @@ fn journey_at(name: &str, w: f32, h: f32) {
     let start = snapshot(&a);
     assert!(!start.is_empty(), "{name}: nothing drawn");
 
-    wheel(&mut a, -3.0);
+    wheel(&mut a, -1.0);
     frames(&mut a, &mut st, w, h, 60);
     let wheeled = snapshot(&a);
     let moved = shift_between(&start, &a, name);

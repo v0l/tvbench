@@ -297,7 +297,7 @@ impl SettingsView {
                 &label,
                 subtitle_prefs::SIZES
                     .iter()
-                    .map(|s| format!("{} px", *s as u32))
+                    .map(|s| format!("{}", *s as u32))
                     .collect(),
                 env.settings.subtitles.size_index.min(subtitle_prefs::SIZES.len() - 1),
             ),

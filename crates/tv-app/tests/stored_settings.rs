@@ -26,13 +26,18 @@ fn quality_safe_area_screensaver_and_hdr_output_survive_a_restart() {
     let mut a = app(dir.path());
     let start = a.env.settings.clone();
     select(&mut a, Pref::Quality, 2);
-    select(&mut a, Pref::Overscan, 3);
-    select(&mut a, Pref::Screensaver, 2);
+    select(&mut a, Pref::Overscan, 0);
+    for _ in 0..3 {
+        a.press(Key::Right);
+    }
+    select(&mut a, Pref::Screensaver, 1);
+    a.press(Key::Down);
+    a.press(Key::Select);
     select(&mut a, Pref::HdrOutput, 1);
     let changed = a.env.settings.clone();
     assert_ne!(changed.quality, start.quality);
-    assert_ne!(changed.overscan, start.overscan);
-    assert_ne!(changed.screensaver, start.screensaver);
+    assert_ne!(changed.overscan, start.overscan, "{changed:?}");
+    assert_ne!(changed.screensaver, start.screensaver, "{start:?} {changed:?}");
     assert_ne!(changed.hdr_output, start.hdr_output);
     drop(a);
 

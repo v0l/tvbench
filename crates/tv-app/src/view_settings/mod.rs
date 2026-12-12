@@ -136,20 +136,31 @@ fn look_for(env: &Env) -> Look {
             })
             .with(Fx::Fill {
                 tone: Tone::Paper,
-                a: 0.3,
+                a: 0.6,
             });
         let pointer = Stack::new()
             .with(Fx::Fill {
                 tone: Tone::Paper,
-                a: 0.18,
+                a: 0.07,
             })
             .with(Fx::Border {
                 tone: Tone::Paper,
                 w: 2.0,
-                a: 0.8,
+                a: 0.45,
                 grow: 0.0,
             });
         look.set(s, SurfaceStyle::new(rest).focus(focus).pointer_focus(pointer));
+    }
+    if env.settings.high_contrast {
+        look.set(
+            Surface::Row,
+            SurfaceStyle::new(Stack::new().with(Fx::Fill {
+                tone: Tone::Ink,
+                a: 0.92,
+            }))
+            .focus(look.style(Surface::Row).focus.unwrap_or_default())
+            .pointer_focus(look.style(Surface::Row).pointer_focus.unwrap_or_default()),
+        );
     }
     look
 }

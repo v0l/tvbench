@@ -2258,7 +2258,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_core"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=e16ac07d9a9c79fe32847c9fab9c17e39217747f#e16ac07d9a9c79fe32847c9fab9c17e39217747f"
+source = "git+https://github.com/v0l/glass_bench?rev=a731e3f39374a41f9ea79c6413e3b25f690e6cd7#a731e3f39374a41f9ea79c6413e3b25f690e6cd7"
 dependencies = [
  "serde",
  "unicode-segmentation",
@@ -2267,12 +2267,12 @@ dependencies = [
 [[package]]
 name = "glass_bench_fonts"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=e16ac07d9a9c79fe32847c9fab9c17e39217747f#e16ac07d9a9c79fe32847c9fab9c17e39217747f"
+source = "git+https://github.com/v0l/glass_bench?rev=a731e3f39374a41f9ea79c6413e3b25f690e6cd7#a731e3f39374a41f9ea79c6413e3b25f690e6cd7"
 
 [[package]]
 name = "glass_bench_render"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=e16ac07d9a9c79fe32847c9fab9c17e39217747f#e16ac07d9a9c79fe32847c9fab9c17e39217747f"
+source = "git+https://github.com/v0l/glass_bench?rev=a731e3f39374a41f9ea79c6413e3b25f690e6cd7#a731e3f39374a41f9ea79c6413e3b25f690e6cd7"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2289,7 +2289,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_ui"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=e16ac07d9a9c79fe32847c9fab9c17e39217747f#e16ac07d9a9c79fe32847c9fab9c17e39217747f"
+source = "git+https://github.com/v0l/glass_bench?rev=a731e3f39374a41f9ea79c6413e3b25f690e6cd7#a731e3f39374a41f9ea79c6413e3b25f690e6cd7"
 dependencies = [
  "glass_bench_core",
  "glass_bench_render",
@@ -2298,7 +2298,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_widgets"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=e16ac07d9a9c79fe32847c9fab9c17e39217747f#e16ac07d9a9c79fe32847c9fab9c17e39217747f"
+source = "git+https://github.com/v0l/glass_bench?rev=a731e3f39374a41f9ea79c6413e3b25f690e6cd7#a731e3f39374a41f9ea79c6413e3b25f690e6cd7"
 dependencies = [
  "glass_bench_core",
  "glass_bench_render",

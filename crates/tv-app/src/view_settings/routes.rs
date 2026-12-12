@@ -66,9 +66,7 @@ impl SettingsView {
         let page = path.split('/').next().unwrap_or_default().to_string();
         self.cat = i;
         self.show_page(env, Page::Path(page));
-        let Some(row) = self.cells.iter().position(|c| c.path == path) else {
-            return false;
-        };
+        let row = self.cells.iter().position(|c| c.path == path).unwrap_or(0);
         self.focus_cell(env, row, 0);
         self.remember();
         true
@@ -148,6 +146,23 @@ impl SettingsView {
         }
         if key == Key::Up && self.grid.focus().row == 0 {
             return Outcome::FocusMenu;
+        }
+        if matches!(key, Key::Up | Key::Down) || (matches!(key, Key::Left | Key::Right) && self.focused_cell_len() > 1) {
+            let mut g = self.grid.clone();
+            let before = g.focus();
+            g.press(key);
+            let f = g.focus();
+            if f != before {
+                self.queue.push(Event::Key {
+                    key: KeyName::Other,
+                    down: true,
+                    mods: Mods::default(),
+                    repeat: false,
+                });
+                self.move_focus(env, f.row, f.col);
+                self.remember();
+            }
+            return Outcome::None;
         }
         if key == Key::Right && self.level() == Level::Column {
             return self.enter_rows(env);
@@ -272,10 +287,14 @@ impl Pointable for SettingsView {
         self.find(&self.query.clone(), env)
     }
 
-    fn scroll(&mut self, at: (f32, f32), _dx: f32, dy: f32, _direct: bool, env: &mut Env) -> bool {
+    fn scroll(&mut self, _at: (f32, f32), _dx: f32, dy: f32, _direct: bool, env: &mut Env) -> bool {
         let list = self.screen.list_id();
         let before = self.ui.offset(list);
-        let p = self.local(at);
+        let inside = self.ui.responses.get(list).rect;
+        let p = glass_bench_core::input::Point {
+            x: inside.x + inside.w * 0.5,
+            y: inside.y + inside.h * 0.5,
+        };
         self.feed(
             env,
             vec![

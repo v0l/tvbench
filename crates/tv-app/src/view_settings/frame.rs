@@ -14,7 +14,7 @@ use crate::ui::{self, INK};
 
 use super::{BOTTOM, Card, Cell, Change, SOURCE_BUTTONS, SettingsView, TOP, UNIT, look_for};
 
-const BUTTON_W: f32 = 92.0;
+const BUTTON_W: f32 = 132.0;
 const BUTTON_H: f32 = 40.0;
 const SETTLE_FRAMES: usize = 240;
 
@@ -33,7 +33,7 @@ fn paint_card(t: &mut Tree, card: &Card, id: Id) {
         "Edit",
         "Test",
         if card.enabled { "Disable" } else { "Enable" },
-        "Move up",
+        "Up",
         if card.confirming { "Confirm" } else { "Remove" },
     ];
     for (c, label) in labels.iter().enumerate() {
@@ -90,6 +90,7 @@ impl SettingsView {
         self.ui
             .frame(&mut self.nav, &events, dt, &mut SharedMeasure, &mut build);
         self.pitch = self.screen.pitch();
+        self.ui.set_end_anchor(self.screen.list_id(), true);
         let (x, y) = origin(env);
         self.list_rect = Rect::new(x, y, w, h);
         for p in opened {
@@ -195,7 +196,6 @@ impl SettingsView {
         {
             self.cat = row.min(self.cats_list.len().saturating_sub(1));
         }
-        self.publish_hits();
     }
 
     fn locate(&self, id: Id) -> Option<(usize, usize)> {
@@ -210,6 +210,10 @@ impl SettingsView {
     pub(super) fn focused_path(&self) -> Option<String> {
         let (row, _) = self.locate(self.focus_id()?)?;
         Some(self.cells[row].path.clone())
+    }
+
+    pub(super) fn focused_cell_len(&self) -> usize {
+        self.cells.get(self.grid.focus().row).map(|c| c.ids.len()).unwrap_or(0)
     }
 
     fn focus_id(&self) -> Option<Id> {
@@ -271,6 +275,15 @@ impl SettingsView {
         }
         self.blurred = false;
         self.ui.set_focus(id);
+        let rect = self.ui.responses.get(id).rect;
+        if rect.w > 0.0 {
+            let (cx, cy) = rect.center();
+            self.queue.push(Event::PointerMoved(Point {
+                x: cx * UNIT,
+                y: cy * UNIT,
+            }));
+        }
+        self.frame(env, 0.0);
         self.frame(env, 0.0);
         self.refresh_cells();
         true
@@ -370,6 +383,7 @@ impl SettingsView {
         );
         p.snapshot_backdrop();
         ui::clock(p, &st.wall, &lay);
+        self.publish_hits();
         p.push_alpha(e);
         p.push_translate(0.0, (1.0 - e) * 40.0);
         let (x, y) = origin(env);
