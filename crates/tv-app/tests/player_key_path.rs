@@ -101,8 +101,8 @@ fn space_pauses_with_the_bar_hidden_and_resumes() {
     r.hide_controls();
     let pauses = |r: &Rig| {
         let fake = r.app.playback.fake.as_ref().unwrap().clone();
-        let n = fake.lock().unwrap().actions.iter().filter(|a| a.as_str() == "pause").count();
-        n
+        let actions = fake.lock().unwrap().actions.clone();
+        actions.iter().filter(|a| a.as_str() == "pause").count()
     };
     assert_eq!(pauses(&r), 0);
     r.press(Key::Named(NamedKey::Space), Some(" "), ModifiersState::empty());

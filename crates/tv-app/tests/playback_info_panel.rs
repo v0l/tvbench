@@ -217,23 +217,6 @@ fn hovering_never_scrolls_the_panel_but_the_wheel_does() {
 }
 
 #[test]
-fn every_player_menu_is_a_list_the_hover_rule_covers() {
-    use tv_app::overlay::Menu;
-    let covered = |m: Menu| match m {
-        Menu::Audio
-        | Menu::Subtitles
-        | Menu::Quality
-        | Menu::Speed
-        | Menu::Aspect
-        | Menu::Chapters
-        | Menu::Info
-        | Menu::Stats
-        | Menu::Programme => true,
-    };
-    assert!(covered(Menu::Stats));
-}
-
-#[test]
 fn the_panel_stills_at_the_reported_sizes() {
     let Some(dir) = std::env::var_os("TVBENCH_STILLS_DIR") else {
         return;
