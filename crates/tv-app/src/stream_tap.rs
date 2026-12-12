@@ -30,6 +30,22 @@ struct State {
     finder: PmtFinder,
     silences: Vec<(f64, f64)>,
     last_read: Option<Instant>,
+    marks: crate::zap_stages::StreamMarks,
+}
+
+fn note_marks(marks: &mut crate::zap_stages::StreamMarks, now: Instant, audio_pid: Option<u16>, packet: &[u8]) {
+    if packet.len() != 188 || packet[0] != 0x47 {
+        return;
+    }
+    let pid = (((packet[1] & 0x1F) as u16) << 8) | packet[2] as u16;
+    let start = packet[1] & 0x40 != 0;
+    if pid == 0 && start {
+        marks.pat.get_or_insert(now);
+    }
+    let adaptation = (packet[3] >> 4) & 2 != 0 && packet[4] > 0;
+    if pid >= 0x20 && start && adaptation && packet[5] & 0x40 != 0 && Some(pid) != audio_pid {
+        marks.key_frame.get_or_insert(now);
+    }
 }
 
 pub struct StreamTap {
@@ -60,16 +76,17 @@ impl State {
                 .push((now.duration_since(started).as_secs_f64(), gap));
         }
         self.last_read = Some(now);
+        self.marks.first_bytes.get_or_insert(now);
         let t = now.duration_since(started).as_secs_f64();
         self.rate.add(t as u64, data.len() as u64);
-        if self.scan.audio_pid.is_none() {
-            for pkt in data.as_chunks::<188>().0 {
-                if let Some(audio) = self.finder.push(pkt)
-                    && let Some(a) = audio.first()
-                {
-                    self.scan.audio_pid = Some(a.pid);
-                    break;
-                }
+        for pkt in data.as_chunks::<188>().0 {
+            note_marks(&mut self.marks, now, self.scan.audio_pid, pkt);
+            if self.scan.audio_pid.is_none()
+                && let Some(audio) = self.finder.push(pkt)
+                && let Some(a) = audio.first()
+            {
+                self.scan.audio_pid = Some(a.pid);
+                self.marks.pmt.get_or_insert(now);
             }
         }
         self.scan.feed(t, data);
@@ -94,6 +111,10 @@ impl StreamTap {
             stop,
             started,
         })
+    }
+
+    pub fn marks(&self) -> crate::zap_stages::StreamMarks {
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).marks
     }
 
     pub fn reading(&self) -> TapReading {

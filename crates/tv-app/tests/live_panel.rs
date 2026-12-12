@@ -191,7 +191,7 @@ fn no_row_of_a_live_channel_panel_is_ellipsised_at_720p_and_phone_width() {
             "H.264 High level 4",
             "1920x1080 at 25 fps",
             "Interlaced, top field first, deinterlaced",
-            "50 fps (deinterlaced from 25i)",
+            "50 fps shown, 25i source, deinterlaced",
             "10788 MHz V, 23000 ks/s",
             "82 percent, quality 80, locked",
             "8.5 Mbps",

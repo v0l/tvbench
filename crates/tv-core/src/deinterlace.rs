@@ -93,12 +93,16 @@ pub fn playing_text(shown_fps: f32, source_frame_fps: Option<f32>) -> String {
     };
     match source_frame_fps {
         Some(frames) => format!(
-            "{} fps (deinterlaced from {}i)",
+            "{} fps shown, {}i source, deinterlaced",
             trimmed(shown_fps),
             frames.round() as i64
         ),
         None => format!("{} fps", trimmed(shown_fps)),
     }
+}
+
+pub fn presented_rate(fields: Option<f32>, frames: Option<f32>) -> Option<f32> {
+    fields.or(frames)
 }
 
 #[derive(Clone, Debug, Default)]
@@ -309,9 +313,42 @@ mod tests {
 
     #[test]
     fn the_panel_says_50_fps_from_25i() {
-        assert_eq!(playing_text(50.0, Some(25.0)), "50 fps (deinterlaced from 25i)");
-        assert_eq!(playing_text(50.32, Some(25.16)), "50.32 fps (deinterlaced from 25i)");
+        assert_eq!(playing_text(50.0, Some(25.0)), "50 fps shown, 25i source, deinterlaced");
+        assert_eq!(playing_text(50.32, Some(25.16)), "50.32 fps shown, 25i source, deinterlaced");
         assert_eq!(playing_text(23.976, None), "23.98 fps");
+    }
+
+    fn read_after(rate: f64, fields_per_frame: &[u64], secs: u64) -> Option<f32> {
+        let t0 = Instant::now();
+        let mut frames = RateMeter::default();
+        let mut fields = RateMeter::default();
+        let interval = 1.0 / rate;
+        let total = (rate * secs as f64) as u64;
+        for k in 0..total {
+            let at = t0 + Duration::from_secs_f64(k as f64 * interval);
+            frames.record(at);
+            fields.record(at);
+            if fields_per_frame[(k as usize) % fields_per_frame.len()] == 2 {
+                fields.record(at + Duration::from_secs_f64(interval / 2.0));
+            }
+        }
+        presented_rate(fields.per_second(), frames.per_second())
+    }
+
+    #[test]
+    fn the_presented_rate_follows_the_source_over_ten_seconds() {
+        for rate in [25.0, 50.0, 23.976, 59.94] {
+            let got = read_after(rate, &[1], 10).unwrap();
+            assert!((got as f64 - rate).abs() <= 1.0, "{rate}: {got}");
+        }
+    }
+
+    #[test]
+    fn a_25i_channel_reads_50_with_both_fields_and_the_real_rate_when_some_are_skipped() {
+        let both = read_after(25.0, &[2], 10).unwrap();
+        assert!((both - 50.0).abs() <= 1.0, "{both}");
+        let some = read_after(25.0, &[2, 1, 1], 10).unwrap();
+        assert!((some - 100.0 / 3.0).abs() <= 1.0, "{some}");
     }
 
     #[test]
