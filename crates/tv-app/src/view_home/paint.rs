@@ -1,6 +1,13 @@
 use super::*;
 
 const HERO_FADE: f32 = 240.0;
+const HINTS_BAND: f32 = 150.0;
+
+fn rail_clip(lay: &Layout, ry: f32, top: f32) -> Rect {
+    let limit = if lay.h > 1400.0 { lay.h } else { lay.h - HINTS_BAND };
+    let bottom = (ry - 80.0 + ROW_PITCH + 70.0).min(limit);
+    Rect::new(0.0, top, lay.w, (bottom - top).max(0.0))
+}
 
 impl HomeView {
     #[allow(clippy::too_many_arguments)]
@@ -15,12 +22,7 @@ impl HomeView {
         (drift, reduced): ((f32, f32), bool),
     ) {
         let top = (ry - 80.0).max(NAV_BOTTOM);
-        p.push_clip(Rect::new(
-            0.0,
-            top,
-            lay.w,
-            (ry - 80.0 + ROW_PITCH + 70.0 - top).max(0.0),
-        ));
+        p.push_clip(rail_clip(lay, ry, top));
         p.text(
             96.0,
             ry - 66.0,
@@ -236,12 +238,7 @@ impl HomeView {
             }
             let title = self.rows[ri].merged.title.clone();
             let top = (ry - 80.0).max(NAV_BOTTOM);
-            p.push_clip(Rect::new(
-                0.0,
-                top,
-                lay.w,
-                (ry - 80.0 + ROW_PITCH + 70.0 - top).max(0.0),
-            ));
+            p.push_clip(rail_clip(&lay, ry, top));
             p.text(
                 96.0,
                 (ry - 66.0).max(NAV_BOTTOM),
