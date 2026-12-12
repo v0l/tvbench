@@ -22,7 +22,7 @@ pub struct DebugOsd {
 }
 
 pub fn panel_rect(lay: &Layout, lines: usize) -> Rect {
-    let w = (lay.w - 2.0 * MARGIN).min(MAX_W).max(0.0);
+    let w = (lay.w - 2.0 * MARGIN).clamp(0.0, MAX_W);
     let h = 2.0 * PAD + lines as f32 * LINE_H + SPARK_H;
     Rect::new(lay.w - MARGIN - w, MARGIN, w, h.min(lay.h - 2.0 * MARGIN))
 }
