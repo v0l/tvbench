@@ -7,6 +7,8 @@ mod bench_window_player;
 mod decoder_attempts_panel;
 #[path = "../info_panel_columns.rs"]
 mod info_panel_columns;
+#[path = "../info_panel_window_edge.rs"]
+mod info_panel_window_edge;
 #[path = "../deinterlace_gpu.rs"]
 mod deinterlace_gpu;
 #[path = "../demux_codecs.rs"]
