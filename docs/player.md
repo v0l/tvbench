@@ -11,6 +11,8 @@ tvbench plays video through `lumina-video-core`, the egui free half of the lumin
 
 Frame pacing follows the audio clock: tvbench's audio thread (`audio_pipe.rs`) decodes the audio with lumina's `MediaAudioDecoder`, writes it to the ALSA output and feeds lumina's `AudioHandle`, which the scheduler uses as its master clock. `get_next_frame` shares an `Arc` and hands each frame out once, so a poll never deep copies the planes. Probe threads hold only a `Weak` to the player state, so the renderer and every wgpu object are dropped by the player (`tests/radio_live.rs`, `probe_threads_never_own_the_player_state`).
 
+The audio and the video open their own connection to the source, so on a live stream each sees a different first PTS. The audio pipe is given the video's origin (`Settings::origin`, the earliest start of the video container), so both PTS are on one timeline; with its own origin the audio of a SAT>IP join started 5 to 6 s after the picture and the scheduler then added a one shot bias of the same size. The audio clock is the samples written minus what the ALSA device still holds (`snd_pcm_delay`), so the clock is the moment a sample is heard. A frame is shown when its PTS is no more than half a frame interval ahead of that clock, which keeps the picture within one frame of the sound and holds the first frame of a live join until the sound reaches it instead of rebasing. The decoder paces itself on its own wall clock only when the stream has no audio; with audio it decodes as fast as the queue allows.
+
 ## What the backend gives
 
 | Feature | Route |
