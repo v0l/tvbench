@@ -44,6 +44,8 @@ pub mod decoder_probe;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod soft_nv12;
 pub mod device_input;
+#[cfg(any(feature = "desktop", feature = "ios"))]
+pub mod winit_keys;
 pub mod diag;
 pub mod gpu_device;
 #[cfg(feature = "os")]

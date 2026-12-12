@@ -165,6 +165,8 @@ impl App {
             s.hits().rect_of(row, col)
         } else if let Some(n) = &self.network_view {
             n.hits().rect_of(row, col)
+        } else if let Some(p) = &self.panel {
+            p.hits().rect_of(row, col)
         } else {
             self.active_ref().hits().rect_of(row, col)
         }
@@ -653,7 +655,6 @@ impl App {
         }
         if let Some(s) = &mut self.setup {
             s.handle(SetupEvent::Nav(n));
-            s.sync_keys();
             return;
         }
         if let Some(s) = &mut self.sources {
@@ -682,7 +683,6 @@ impl App {
             if let Some(Target::Item(r, c)) = s.hits().at(x, y) {
                 if s.in_text_entry() {
                     s.handle(SetupEvent::FocusCell(r, c));
-                    s.sync_keys();
                 } else {
                     s.handle(SetupEvent::Highlight(r));
                 }
