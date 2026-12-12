@@ -635,6 +635,7 @@ fn paint_stats_menu(
         placed,
         accent,
         v.info_scroll,
+        v.reduced,
         &mut measure,
     );
     (hits.rect, hits.rows, hits.cols)
@@ -667,10 +668,9 @@ fn paint_menu(
     } else {
         focus_idx.min(total).saturating_sub(rows_fit / 2).min(total - rows_fit)
     };
-    let max_first = total.saturating_sub(rows_fit);
     let first = v
         .menu_scroll
-        .resolve(follow_first as f32, max_first as f32)
+        .resolve(follow_first as f32, total as f32, rows_fit as f32, v.reduced)
         .round() as usize;
     let shown = rows_fit.min(total);
     let h = head + shown as f32 * MENU_ROW_H + 24.0;

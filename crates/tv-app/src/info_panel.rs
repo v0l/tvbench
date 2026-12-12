@@ -194,6 +194,7 @@ pub fn paint_stats(
     placed: &Placed,
     accent: Color,
     scroll: &[ListScroll; 2],
+    reduced: bool,
     measure: &mut dyn FnMut(&str, &TextStyle) -> bool,
 ) -> StatsHits {
     let narrow = is_narrow(placed.bar.w);
@@ -272,8 +273,9 @@ pub fn paint_stats(
             body.h,
         );
         let target = scroll_for(col, col_focus, body.h, crate::ui::scroll_anchor());
-        let max = (column_height(col) - body.h).max(0.0);
-        let mut offset = scroll[n].resolve(target, max);
+        let content = column_height(col);
+        let max = (content - body.h).max(0.0);
+        let mut offset = scroll[n].resolve(target, content, body.h, reduced);
         if !scroll[n].following() {
             offset = snap_to_item(col, offset);
         }

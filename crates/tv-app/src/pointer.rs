@@ -44,8 +44,7 @@ impl FieldGeom {
 pub struct Hits {
     slots: Vec<Slot>,
     pub field: Option<FieldGeom>,
-    rows: std::cell::RefCell<glass_bench_core::scroll::Scroller>,
-    hold: std::cell::Cell<bool>,
+    rows: crate::list_scroll::ListScroll,
 }
 
 impl Default for Hits {
@@ -53,63 +52,46 @@ impl Default for Hits {
         Hits {
             slots: Vec::new(),
             field: None,
-            rows: std::cell::RefCell::new(crate::ui::scroller()),
-            hold: std::cell::Cell::new(false),
+            rows: crate::list_scroll::ListScroll::default(),
         }
     }
 }
 
 impl Hits {
     pub fn row_scroller(&self) -> std::cell::RefMut<'_, glass_bench_core::scroll::Scroller> {
-        self.rows.borrow_mut()
+        self.rows.scroller()
     }
 
     pub fn row_offset(&self) -> f32 {
-        self.rows.borrow().offset()
+        self.rows.offset()
     }
 
     pub fn follow_rows(&self, target: f32, count: usize, shown: usize, reduced: bool) -> f32 {
-        let mut s = self.rows.borrow_mut();
-        s.set_reduced(reduced);
-        s.set_extent(count as f32, shown as f32);
-        if !self.hold.get() {
-            s.scroll_to(target);
-        }
-        s.offset()
+        self.rows.resolve(target, count as f32, shown as f32, reduced)
     }
 
     pub fn scroll_rows(&self, delta_rows: f32, touch: bool) -> bool {
-        let mut s = self.rows.borrow_mut();
-        self.hold.set(true);
-        if touch {
-            return s.scroll_by(glass_bench_core::scroll::ScrollSource::TouchDrag, delta_rows);
-        }
-        let before = s.target();
-        s.scroll_to_with(before + delta_rows, crate::ui::wheel_glide());
-        s.target() != before
+        self.rows.scroll(delta_rows, touch)
     }
 
     pub fn step_rows(&self, dt: f32) {
-        self.rows.borrow_mut().step(dt);
+        self.rows.step(dt);
     }
 
     pub fn reset_rows(&self) {
-        self.rows
-            .borrow_mut()
-            .restore(glass_bench_core::scroll::ScrollSnapshot { offset: 0.0 });
-        self.hold.set(false);
+        self.rows.reset();
     }
 
     pub fn hold_scroll(&self) {
-        self.hold.set(true);
+        self.rows.hold();
     }
 
     pub fn follow_focus(&self) {
-        self.hold.set(false);
+        self.rows.follow_focus();
     }
 
     pub fn held(&self) -> bool {
-        self.hold.get()
+        !self.rows.following()
     }
 
     pub fn begin(&mut self) {

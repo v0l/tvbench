@@ -698,6 +698,8 @@ impl Controls {
         self.overlay.step(dt, paused);
         self.fade.follow(self.overlay.visible(), reduced);
         self.fade.step(dt);
+        self.info_scroll.iter().for_each(|s| s.step(dt));
+        self.menu_scroll.step(dt);
     }
 
     pub fn subtitle_for(&self, pb: &Playback) -> Option<Subtitle> {

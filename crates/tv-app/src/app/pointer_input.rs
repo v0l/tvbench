@@ -907,7 +907,7 @@ impl App {
         }
     }
 
-    fn player_scroll(&mut self, p: Point, _dx: f32, dy: f32) {
+    fn player_scroll(&mut self, p: Point, _dx: f32, dy: f32, touch: bool) {
         let (x, y) = self.to_design(p);
         let dy = self.design_delta(dy);
         let Some(menu) = self.controls.overlay.focus.menu() else {
@@ -919,9 +919,11 @@ impl App {
         };
         self.controls.overlay.idle = 0.0;
         if menu == crate::overlay::Menu::Stats {
-            self.controls.info_scroll[col.min(1)].wheel(dy);
+            self.controls.info_scroll[col.min(1)].scroll(dy, touch);
         } else {
-            self.controls.menu_scroll.wheel(dy / crate::overlay_view::MENU_ROW_H);
+            self.controls
+                .menu_scroll
+                .scroll(dy / crate::overlay_view::MENU_ROW_H, touch);
         }
     }
 
@@ -931,7 +933,7 @@ impl App {
             return;
         }
         if self.playback.is_active() {
-            self.player_scroll(p, dx, dy);
+            self.player_scroll(p, dx, dy, touch);
             return;
         }
         let at = self.to_design(p);
