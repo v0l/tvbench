@@ -4,6 +4,7 @@ pub mod es;
 pub mod mkv;
 pub mod mp4;
 pub mod source;
+pub mod threaded;
 pub mod ts;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +58,9 @@ impl MediaInfo {
 pub trait Demuxer: Send {
     fn info(&self) -> &MediaInfo;
     fn next(&mut self) -> Result<Option<Packet>, String>;
+    fn ready(&mut self) -> bool {
+        true
+    }
     fn seek(&mut self, secs: f64) -> Result<(), String>;
     fn select_audio(&mut self, id: i64) -> Result<(), String>;
 }

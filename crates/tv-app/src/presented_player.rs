@@ -285,7 +285,8 @@ impl PresentedPlayer {
     }
 
     fn begin(&mut self, url: &str, start_secs: u32) -> Result<(), String> {
-        let demux = self.opener.open(url, start_secs as f64)?;
+        let demux: Box<dyn Demuxer> =
+            Box::new(crate::demux::threaded::ThreadedDemuxer::spawn(self.opener.open(url, start_secs as f64)?));
         let info = demux.info().clone();
         let (vc, route) = self.check_codecs(&info)?;
         if info.video.is_some() {
@@ -482,6 +483,9 @@ impl PresentedPlayer {
         Self::release_video(o)?;
         for _ in 0..PACKETS_PER_POLL {
             if o.demux_done || o.waiting_video.len() > MAX_WAITING_VIDEO {
+                break;
+            }
+            if o.held.is_none() && !o.demux.ready() {
                 break;
             }
             let packet = match o.held.take() {

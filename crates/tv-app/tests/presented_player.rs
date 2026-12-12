@@ -135,6 +135,61 @@ impl DemuxOpener for FakeOpener {
     }
 }
 
+struct SlowOpener;
+
+struct SlowDemux {
+    inner: FakeDemux,
+}
+
+impl Demuxer for SlowDemux {
+    fn info(&self) -> &MediaInfo {
+        self.inner.info()
+    }
+    fn next(&mut self) -> Result<Option<Packet>, String> {
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        self.inner.next()
+    }
+    fn seek(&mut self, secs: f64) -> Result<(), String> {
+        self.inner.seek(secs)
+    }
+    fn select_audio(&mut self, id: i64) -> Result<(), String> {
+        self.inner.select_audio(id)
+    }
+}
+
+impl DemuxOpener for SlowOpener {
+    fn open(&self, _url: &str, start_secs: f64) -> Result<Box<dyn Demuxer>, String> {
+        Ok(Box::new(SlowDemux {
+            inner: FakeDemux {
+                info: media("h264", "aac", (1920, 1080)),
+                packets: packets_from(start_secs, 1000),
+                at: 0,
+                seeks: Arc::new(std::sync::Mutex::new(Vec::new())),
+            },
+        }))
+    }
+}
+
+#[test]
+fn a_slow_source_never_holds_the_frame_loop() {
+    let mut p = PresentedPlayer::new(
+        FakeBackend::shared(Script::new(tv_caps(false))),
+        Box::new(SlowOpener),
+        Some("window-1".into()),
+        (1920, 1080),
+    );
+    p.start("fake://slow", 0).unwrap();
+    let mut worst = std::time::Duration::ZERO;
+    for _ in 0..10 {
+        let t = std::time::Instant::now();
+        let _ = p.poll();
+        worst = worst.max(t.elapsed());
+        std::thread::sleep(std::time::Duration::from_millis(16));
+    }
+    p.stop();
+    assert!(worst < std::time::Duration::from_millis(20), "a poll took {worst:?}");
+}
+
 fn player_for(
     info: MediaInfo,
     hevc: bool,
@@ -157,8 +212,13 @@ fn player_for(
 
 fn run_until(p: &mut PresentedPlayer, mut done: impl FnMut(&PlayerEvent) -> bool) -> Vec<PlayerEvent> {
     let mut all = Vec::new();
-    for _ in 0..200 {
-        for e in p.poll() {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::time::Instant::now() < until {
+        let got = p.poll();
+        if got.is_empty() {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        for e in got {
             let stop = done(&e);
             all.push(e);
             if stop {
@@ -194,8 +254,8 @@ fn seek_resets_both_decoders_and_starts_the_picture_again() {
     p.start("fake://movie", 0).unwrap();
     let _ = p.poll();
     p.seek_to(120.0);
-    assert_eq!(seeks.lock().unwrap().as_slice(), &[120.0]);
     let events = run_until(&mut p, |e| matches!(e, PlayerEvent::Ended { .. }));
+    assert_eq!(seeks.lock().unwrap().as_slice(), &[120.0]);
     assert!(events.iter().any(|e| matches!(e, PlayerEvent::Position(s) if *s >= 120.0)));
     let log = p.log().join("\n");
     assert!(log.contains("seek to 120.0 s, decoders reset"));
