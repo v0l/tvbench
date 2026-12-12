@@ -130,7 +130,7 @@ fn toast_config() -> glass_bench_ui::ToastConfig {
     glass_bench_ui::ToastConfig {
         max_visible: 1,
         duration: TOAST_SECS,
-        max_lines: 3,
+        max_lines: 6,
         ..Default::default()
     }
 }

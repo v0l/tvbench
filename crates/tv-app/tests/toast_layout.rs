@@ -93,5 +93,7 @@ fn a_long_toast_takes_more_than_one_line() {
     let one_line = toast_boxes(&mut st, "Cannot play: x", 390.0, 844.0);
     assert_eq!(one_line.len(), 1);
     assert!(narrow.len() >= 2, "{} lines", narrow.len());
-    assert!(narrow.len() <= 3, "{} lines", narrow.len());
+    assert!(narrow.len() <= 6, "{} lines", narrow.len());
+    let joined: Vec<&str> = narrow.iter().map(|b| b.0.as_str()).collect();
+    assert_eq!(joined.join(" "), LUMINA_NOTE, "the whole message is shown");
 }

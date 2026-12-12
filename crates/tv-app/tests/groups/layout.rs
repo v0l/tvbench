@@ -36,5 +36,9 @@ mod stress_layout;
 mod tile_images;
 #[path = "../toast_layout.rs"]
 mod toast_layout;
+#[path = "../widget_stills.rs"]
+mod widget_stills;
+#[path = "../widget_journeys.rs"]
+mod widget_journeys;
 #[path = "../trickplay_bubble.rs"]
 mod trickplay_bubble;
