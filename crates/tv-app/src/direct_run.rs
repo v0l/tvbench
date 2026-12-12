@@ -283,7 +283,7 @@ mod real {
             Err(e) => {
                 log::warn!("scanout path: dumb buffer readback, {e}");
                 (
-                    Arc::new(Gpu::with_instance(instance, None).context("direct display: gpu")?),
+                    Arc::new(crate::gpu_device::open(instance, None).context("direct display: gpu")?),
                     false,
                 )
             }

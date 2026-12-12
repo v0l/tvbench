@@ -85,6 +85,8 @@ The cage patch, for the record: about 100 lines in `cage.c` and `output.c` creat
 
 ## wgpu surface colour space
 
+The software decode path keeps 10 bit video as P010 frames and reads the stream colour (transfer, mastering display, content light) from the container, so a 10 bit HDR10 file on the software path still turns HDR output on. The device is opened by `gpu_device::open`, which asks for `TEXTURE_FORMAT_16BIT_NORM` when the adapter has it, needed for 10 bit planes. When a file is HDR but the decode path returns no colour, the info panel says `decoder path drops HDR metadata` under Why SDR.
+
 wgpu 30 can request it. `SurfaceConfiguration::color_space` takes `SurfaceColorSpace::Bt2100Pq`, which the Vulkan backend maps to `VK_COLOR_SPACE_HDR10_ST2084_EXT`, and `SurfaceCapabilities::color_spaces(format)` reports whether the surface offers it. `window.rs` owns its swapchain and reconfigures it to `Rgb10a2Unorm` with `Bt2100Pq` while `decide_hdr_output` says HDR and the surface offers the colour space, and back to the SDR format when it does not. The tone map targets the display's EDID peak.
 
 On Linux with Hyprland and NVIDIA this is the whole request: the Vulkan driver sends the compositor a BT.2020 PQ image description, and with `cm_auto_hdr` Hyprland switches the connector to `BT2020_RGB` with a PQ metadata blob built from the panel's EDID while the window is fullscreen. A tiled window stays SDR on the link and the compositor converts. Run on a real display, see [status.md](status.md):

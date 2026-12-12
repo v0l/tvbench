@@ -69,6 +69,7 @@ pub enum SdrReason {
     DisplayHasNoPq,
     SurfaceHasNoPq,
     LinkCannotCarryHdr,
+    DecoderDropsColour,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

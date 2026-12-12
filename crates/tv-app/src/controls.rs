@@ -256,10 +256,17 @@ impl Controls {
             return;
         };
         let reading = pb.player.reading();
-        let colour = pb
-            .player_colour()
-            .or(s.stream_info.as_ref().and_then(|i| i.colour));
-        let decision = hdr_env.decide(setting_auto, colour.as_ref());
+        let declared = s.stream_info.as_ref().and_then(|i| i.colour);
+        let from_player = pb.player_colour();
+        let colour = from_player.or(declared);
+        let drops_colour = from_player.is_none()
+            && reading.presented.is_none()
+            && declared.is_some_and(|c| c.range.is_hdr());
+        let decision = if drops_colour && setting_auto {
+            tv_core::hdr::HdrDecision::Sdr(tv_core::hdr::SdrReason::DecoderDropsColour)
+        } else {
+            hdr_env.decide(setting_auto, colour.as_ref())
+        };
         self.hdr_view = crate::playback_info::HdrView {
             setting_auto,
             decision: Some(decision),
@@ -287,7 +294,14 @@ impl Controls {
             live: s.live,
             audio_only: s.audio_only,
             outlook: self.outlook_reason.clone(),
-            decoder_note: pb.software_note().map(str::to_string),
+            decoder_note: pb
+                .software_note()
+                .map(str::to_string)
+                .or_else(|| {
+                    (!crate::gpu_device::ten_bit_planes()
+                        && declared.is_some_and(|c| c.range.is_hdr()))
+                    .then(|| "this GPU has no 16 bit textures, 10 bit video is shown as 8 bit".to_string())
+                }),
             attempts: pb.decoder_attempts(),
             container: s.container.clone(),
         };

@@ -192,7 +192,7 @@ impl Shell {
         window.set_ime_purpose(ImePurpose::Normal);
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let surface = instance.create_surface(window.clone())?;
-        let gpu = Arc::new(Gpu::with_instance(instance, Some(&surface))?);
+        let gpu = Arc::new(tv_app::gpu_device::open(instance, Some(&surface))?);
         tv_app::diag::install_gpu_handlers(&gpu.device, tv_app::diag::diag_dir());
         let adapter = gpu.adapter.get_info();
         log::info!("gpu adapter {:?} backend {:?} driver {:?}", adapter.name, adapter.backend, adapter.driver);
