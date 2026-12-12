@@ -420,22 +420,30 @@ fn handling(c: &ColourInfo, decision: Option<HdrDecision>) -> String {
 
 fn hdr(i: &Inputs) -> Section {
     let mut rows = Vec::new();
+    let presented = i.reading.presented.is_some();
     match &i.colour {
         Some(c) => {
             rows.push(row("Range", range_text(c)));
             if c.range.is_hdr() {
-                rows.push(row("Handled as", handling(c, i.hdr.decision)));
+                let how = if presented {
+                    format!("shown by the TV as {}", range_text(c))
+                } else {
+                    handling(c, i.hdr.decision)
+                };
+                rows.push(row("Handled as", how));
             }
         }
         None => rows.push(row("Range", UNKNOWN)),
     }
     let output = match i.hdr.decision {
+        _ if presented => "the TV's own picture engine".to_string(),
         Some(HdrDecision::Pq { .. }) => "HDR10 PQ over HDMI".to_string(),
         Some(HdrDecision::Sdr(_)) => "SDR".to_string(),
         None => UNKNOWN.to_string(),
     };
     rows.push(row("Output", output));
     if let Some(HdrDecision::Sdr(r)) = i.hdr.decision
+        && !presented
         && i.colour.is_some_and(|c| c.range.is_hdr())
         && let Some(why) = sdr_reason(r)
     {
@@ -509,7 +517,11 @@ fn audio(i: &Inputs) -> Section {
     if let Some(note) = i.reading.presented.as_ref().and_then(|p| p.audio_note.clone()) {
         rows.push(row("Audio", note));
     }
-    rows.push(row("Passthrough", "not supported yet"));
+    let passthrough = match &i.reading.presented {
+        Some(p) if p.audio_note.is_some() => "not on this TV yet, the app decodes to stereo PCM",
+        _ => "not supported yet",
+    };
+    rows.push(row("Passthrough", passthrough));
     if let (Some(t), Some(max)) = (i.audio, i.reading.sink_max_channels)
         && let Some(ch) = t.channels
         && ch > max
@@ -878,6 +890,29 @@ mod tests {
         assert_eq!(
             info.value_in("HDR", "Why SDR"),
             Some("the TV did not report HDR10 support")
+        );
+    }
+
+    #[test]
+    fn presented_hdr_is_shown_by_the_tv_and_never_called_tone_mapped() {
+        let s = hevc_hdr10();
+        let mut r = reading();
+        r.presented = Some(crate::presented_player::PresentedReading {
+            video_codec: "HEVC".into(),
+            size: (3840, 1604),
+            audio_codec: Some("eac3".into()),
+            audio_note: Some("decoded by the app (E-AC-3), output PulseAudio 48000 Hz stereo".into()),
+        });
+        let t = eac3_track();
+        let mut inputs = base(Some(&s), &r, Some(&t));
+        inputs.hdr.decision = Some(HdrDecision::Sdr(SdrReason::DisplayHasNoPq));
+        let info = PlaybackInfo::build(&inputs);
+        assert_eq!(info.value_in("HDR", "Handled as"), Some("shown by the TV as HDR10"));
+        assert_eq!(info.value_in("HDR", "Output"), Some("the TV's own picture engine"));
+        assert_eq!(info.value_in("HDR", "Why SDR"), None);
+        assert_eq!(
+            info.value_in("Audio", "Passthrough"),
+            Some("not on this TV yet, the app decodes to stereo PCM")
         );
     }
 
