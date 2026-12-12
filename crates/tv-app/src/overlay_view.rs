@@ -34,6 +34,8 @@ pub struct PlayerHits {
     pub bar: Option<Rect>,
     pub programme: Option<Rect>,
     pub panel_back: Option<Rect>,
+    pub tabs: Vec<(Menu, Rect)>,
+    pub list_area: Vec<Rect>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -58,6 +60,7 @@ pub struct View<'a> {
     pub overlay: &'a Overlay,
     pub chips: &'a [Chip],
     pub menu: Option<(Menu, Vec<MenuItem>)>,
+    pub info_tabs: Vec<Menu>,
     pub subtitle: Option<&'a Subtitle>,
     pub episode_line: Option<&'a str>,
     pub volume: u32,
@@ -71,6 +74,9 @@ pub struct View<'a> {
     pub synopsis: Option<&'a str>,
     pub programme: Option<&'a crate::live::ProgrammeInfo>,
     pub reduced: bool,
+    pub key_hints: bool,
+    pub info_scroll: &'a [crate::list_scroll::ListScroll; 2],
+    pub menu_scroll: &'a crate::list_scroll::ListScroll,
 }
 
 pub fn clock(secs: f64) -> String {
@@ -108,7 +114,6 @@ pub fn chip_short(chip: Chip, v: &View) -> String {
         Chip::Speed => speed_text(v.speed),
         Chip::Aspect => v.aspect.to_string(),
         Chip::Info => "Info".into(),
-        Chip::Stats => "Stats".into(),
     }
 }
 
@@ -140,8 +145,8 @@ pub fn chip_label(chip: Chip, v: &View) -> String {
         },
         Chip::Speed => format!("Speed {}", speed_text(v.speed)),
         Chip::Aspect => format!("Picture {}", v.aspect),
+        Chip::Info if v.key_hints => "Info (I)".into(),
         Chip::Info => "Info".into(),
-        Chip::Stats => "Playback info".into(),
     }
 }
 
@@ -365,6 +370,18 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
     hits.seek = Some(placed.seek);
     hits.chips = placed.chips.clone();
     if let Some((menu, items)) = &v.menu {
+        let tabbed = v.info_tabs.len() > 1 && v.info_tabs.contains(menu);
+        let mut above = Placed {
+            chips: placed.chips.clone(),
+            bar: placed.bar,
+            seek: placed.seek,
+        };
+        if tabbed {
+            above.bar.y -= TAB_H + TAB_GAP;
+            hits.tabs = paint_tabs(st, p, v, *menu, &placed, accent);
+        }
+        let placed = above;
+        let mut areas: Vec<Rect> = Vec::new();
         let (rect, rows) = if *menu == Menu::Programme {
             match v.programme {
                 Some(info) => {
@@ -381,17 +398,24 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
             }
         } else if *menu == Menu::Stats {
             match v.stats {
-                Some(info) => paint_stats_menu(st, p, info, v, &placed, lay, accent),
+                Some(info) => {
+                    let (rect, rows, cols) = paint_stats_menu(st, p, info, v, &placed, lay, accent);
+                    areas = cols;
+                    (rect, rows)
+                }
                 None => (
                     Rect::new(placed.bar.x, placed.bar.y - 24.0, placed.bar.w, 0.0),
                     Vec::new(),
                 ),
             }
         } else {
-            paint_menu(st, p, *menu, items, v, &placed, lay, accent)
+            let (rect, rows, area) = paint_menu(st, p, *menu, items, v, &placed, lay, accent);
+            areas = vec![area];
+            (rect, rows)
         };
         hits.menu_rect = Some(rect);
         hits.menu = rows;
+        hits.list_area = areas;
     }
     hits
 }
@@ -597,14 +621,23 @@ fn paint_stats_menu(
     placed: &Placed,
     lay: &Layout,
     accent: Color,
-) -> (Rect, Vec<(usize, Rect)>) {
+) -> (Rect, Vec<(usize, Rect)>, Vec<Rect>) {
     let focus = match v.overlay.focus {
-        Focus::Menu(_, i) => i,
-        _ => 0,
+        Focus::Menu(_, i) => Some(i),
+        _ => None,
     };
     let mut measure = |text: &str, style: &TextStyle| st.r.measure_text(text, style).truncated;
-    let hits = crate::info_panel::paint_stats(p, info, focus, lay, placed, accent, &mut measure);
-    (hits.rect, hits.rows)
+    let hits = crate::info_panel::paint_stats(
+        p,
+        info,
+        focus,
+        lay,
+        placed,
+        accent,
+        v.info_scroll,
+        &mut measure,
+    );
+    (hits.rect, hits.rows, hits.cols)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -617,11 +650,11 @@ fn paint_menu(
     placed: &Placed,
     lay: &Layout,
     accent: Color,
-) -> (Rect, Vec<(usize, Rect)>) {
+) -> (Rect, Vec<(usize, Rect)>, Rect) {
     let mut rows_out = Vec::new();
     let focus_idx = match v.overlay.focus {
         Focus::Menu(_, i) => i,
-        _ => 0,
+        _ => usize::MAX,
     };
     let title = menu_title(menu);
     let w = 760.0_f32.min(lay.col_w() - 80.0);
@@ -629,11 +662,16 @@ fn paint_menu(
     let room = (placed.bar.y - 32.0 - lay.full.y.max(0.0) - 48.0).max(MENU_ROW_H * 3.0);
     let rows_fit = (((room - head - 24.0) / MENU_ROW_H).floor() as usize).max(3);
     let total = items.len();
-    let first = if total <= rows_fit {
+    let follow_first = if total <= rows_fit {
         0
     } else {
-        focus_idx.saturating_sub(rows_fit / 2).min(total - rows_fit)
+        focus_idx.min(total).saturating_sub(rows_fit / 2).min(total - rows_fit)
     };
+    let max_first = total.saturating_sub(rows_fit);
+    let first = v
+        .menu_scroll
+        .resolve(follow_first as f32, max_first as f32)
+        .round() as usize;
     let shown = rows_fit.min(total);
     let h = head + shown as f32 * MENU_ROW_H + 24.0;
     let anchor = placed
@@ -735,7 +773,8 @@ fn paint_menu(
         );
     }
     let _ = st;
-    (rect, rows_out)
+    let area = Rect::new(rect.x, rect.y + head, rect.w, shown as f32 * MENU_ROW_H);
+    (rect, rows_out, area)
 }
 
 pub fn menu_title(m: Menu) -> &'static str {
@@ -759,9 +798,55 @@ fn menu_chip(m: Menu) -> Option<Chip> {
         Menu::Quality => Some(Chip::Quality),
         Menu::Speed => Some(Chip::Speed),
         Menu::Aspect => Some(Chip::Aspect),
-        Menu::Chapters | Menu::Info | Menu::Programme => Some(Chip::Info),
-        Menu::Stats => Some(Chip::Stats),
+        Menu::Chapters | Menu::Info | Menu::Programme | Menu::Stats => Some(Chip::Info),
     }
+}
+
+pub const TAB_H: f32 = 56.0;
+const TAB_GAP: f32 = 12.0;
+
+fn paint_tabs(
+    st: &mut Stage,
+    p: &mut Painter,
+    v: &View,
+    open: Menu,
+    placed: &Placed,
+    accent: Color,
+) -> Vec<(Menu, Rect)> {
+    let style = TextStyle::new(26.0, 700, INK).lines(1);
+    let y = placed.bar.y - 24.0 - TAB_H;
+    let mut x = placed.bar.x + BAR_PAD;
+    let focused = match v.overlay.focus {
+        Focus::Tabs(m) => Some(m),
+        _ => None,
+    };
+    let mut out = Vec::new();
+    for tab in &v.info_tabs {
+        let label = tab.tab_label();
+        let w = st.r.measure_text(label, &style).width + 56.0;
+        let r = Rect::new(x, y, w, TAB_H);
+        let (fill, ink) = if focused == Some(*tab) {
+            p.glow(r, TAB_H * 0.5, 30.0, accent.alpha(0.5));
+            (paper(0.96), INK)
+        } else if *tab == open {
+            (accent.alpha(0.9), INK)
+        } else {
+            (INK.alpha(0.72), txt(0.9))
+        };
+        p.fill(r, TAB_H * 0.5, fill);
+        if *tab != open && focused != Some(*tab) {
+            p.ring(r, TAB_H * 0.5, 1.5, paper(0.3));
+        }
+        p.text(
+            r.x,
+            r.y + (r.h - 26.0 * 1.25) * 0.5,
+            label,
+            style.color(ink).width(w).align(TextAlign::Center),
+        );
+        out.push((*tab, r));
+        x += w + 12.0;
+    }
+    out
 }
 
 pub fn plate_rect(

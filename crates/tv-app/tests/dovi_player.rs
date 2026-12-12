@@ -20,7 +20,7 @@ fn lavapipe_gpu() -> Option<std::sync::Arc<Gpu>> {
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
-    let gpu = Gpu::with_instance(instance, None).ok()?;
+    let gpu = tv_app::gpu_device::open(instance, None).ok()?;
     gpu.adapter_name()
         .to_lowercase()
         .contains("llvmpipe")

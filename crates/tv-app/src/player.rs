@@ -176,6 +176,7 @@ pub trait Player {
     }
     fn set_audio_delay_ms(&mut self, _ms: i32) {}
     fn set_speed(&mut self, _speed: f32) {}
+    fn set_refresh_hz(&mut self, _hz: f32) {}
     fn set_aspect(&mut self, _aspect: Aspect) {}
     fn set_variant(&mut self, _index: Option<u32>) {}
     fn set_colour(&mut self, _colour: Option<tv_core::colour::ColourInfo>) {}
@@ -227,6 +228,7 @@ pub struct FakePlayer {
     pub behaviours: Vec<(String, Option<String>, FakeBehaviour)>,
     pub pinned: Option<crate::decode_attempts::DecodeCandidate>,
     pub pins: Vec<Option<String>>,
+    pub counters: PlayerCounters,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -292,6 +294,9 @@ impl Player for SharedFake {
     fn set_speed(&mut self, speed: f32) {
         self.0.lock().unwrap().set_speed(speed)
     }
+    fn set_refresh_hz(&mut self, hz: f32) {
+        self.0.lock().unwrap().actions.push(format!("refresh {hz}"));
+    }
     fn set_aspect(&mut self, aspect: Aspect) {
         self.0.lock().unwrap().set_aspect(aspect)
     }
@@ -321,6 +326,9 @@ impl Player for SharedFake {
     }
     fn set_deinterlace(&mut self, settings: tv_core::deinterlace::Settings) {
         self.0.lock().unwrap().set_deinterlace(settings)
+    }
+    fn counters(&self) -> PlayerCounters {
+        self.0.lock().unwrap().counters
     }
     fn embedded_subtitle(&self, position_secs: f64) -> Option<String> {
         self.0.lock().unwrap().embedded_subtitle(position_secs)

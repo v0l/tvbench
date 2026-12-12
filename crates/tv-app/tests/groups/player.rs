@@ -5,12 +5,20 @@ mod bench_run;
 mod bench_window_player;
 #[path = "../decoder_attempts_panel.rs"]
 mod decoder_attempts_panel;
+#[path = "../info_panel_columns.rs"]
+mod info_panel_columns;
+#[path = "../info_panel_window_edge.rs"]
+mod info_panel_window_edge;
+#[path = "../info_panel_reach.rs"]
+mod info_panel_reach;
 #[path = "../deinterlace_gpu.rs"]
 mod deinterlace_gpu;
 #[path = "../demux_codecs.rs"]
 mod demux_codecs;
 #[path = "../demux_containers.rs"]
 mod demux_containers;
+#[path = "../demux_fields.rs"]
+mod demux_fields;
 #[path = "../flat_frames.rs"]
 mod flat_frames;
 #[path = "../frame_pump_journey.rs"]
@@ -19,6 +27,8 @@ mod frame_pump_journey;
 mod play_claim;
 #[path = "../playback_info_panel.rs"]
 mod playback_info_panel;
+#[path = "../desktop_hdr.rs"]
+mod desktop_hdr;
 #[path = "../playback_outlook.rs"]
 mod playback_outlook;
 #[path = "../player_flow.rs"]

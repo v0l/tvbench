@@ -57,6 +57,8 @@ Each screen is a module directory under `crates/tv-app/src/view_*/`: `mod.rs` ho
 | `no-frame-lerp-scroll` | a scroll offset eases by a fraction per frame | nowhere, use `ScrollState` or a timed `Tween` |
 | `text-field-owner` | a file measures or paints a text caret | `text_widget.rs`, `osk.rs` and the views that call `text_widget::paint` |
 | `max-view-lines` | a view file passes 600 lines | nowhere, split it into a module |
+| `shared-look` | a Settings file builds a surface style, effect stack or theme of its own | nowhere, the look comes from `ui::cinema_theme` through `view_settings::look` |
+| `shared-row-surface` | `live_paint.rs` or `panel.rs` fills a row rect with a private radius and alpha | nowhere, use `ui::paint_row` |
 
 Scroll owner, Back and key map rules join this table when the glass_bench scroller, nav stack and key maps are adopted.
 

@@ -13,7 +13,13 @@ use tv_core::media::MediaId;
 use tv_core::playback::{PlayMethod, PlayReport, StreamInfo};
 use glass_bench_render::Gpu;
 
-const SIZES: [(f32, f32); 9] = [
+const SIZES: [(f32, f32); 15] = [
+    (650.0, 300.0),
+    (660.0, 450.0),
+    (360.0, 640.0),
+    (390.0, 844.0),
+    (412.0, 900.0),
+    (640.0, 360.0),
     (1280.0, 720.0),
     (1366.0, 768.0),
     (1920.0, 1080.0),
@@ -146,6 +152,88 @@ fn open_with_i(app: &mut App, st: &mut Stage, w: f32, h: f32) {
 }
 
 #[test]
+fn the_panel_fits_every_window_from_a_phone_to_a_wide_desktop() {
+    let mut bad = Vec::new();
+    for w in [360.0, 420.0, 500.0, 560.0, 650.0, 660.0, 700.0, 800.0, 960.0] {
+        for h in [250.0, 300.0, 360.0, 450.0, 560.0, 640.0, 720.0, 900.0] {
+            let (mut app, mut st) = start(w, h);
+            open_with_i(&mut app, &mut st, w, h);
+            frame(&mut app, &mut st, w, h, 6);
+            let p = app.paint(&mut st, w, h);
+            let boxes = st.r.measured_text_boxes(&p);
+            let panel = app.player_hits.menu_rect.expect("the panel is painted");
+            let lay = tv_app::layout::Layout::new(w, h, 0);
+            let inside = |x: f32, r: f32| x >= panel.x - 1.0 && r <= panel.right() + 1.0;
+            for b in &boxes {
+                if b.2 >= panel.y
+                    && b.2 <= panel.bottom()
+                    && b.1 >= panel.x
+                    && b.1 < panel.right()
+                    && !inside(b.1, b.1 + b.3)
+                {
+                    bad.push(format!("{w}x{h}: {:?} leaves the panel", b.0));
+                }
+            }
+            if panel.x < -1.0 || panel.right() > lay.w + 1.0 || panel.bottom() > lay.h + 1.0 {
+                bad.push(format!("{w}x{h}: panel {panel:?} leaves the window"));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} problems: {:?}", bad.len(), &bad[..bad.len().min(12)]);
+}
+
+#[test]
+fn hovering_never_scrolls_the_panel_but_the_wheel_does() {
+    let (w, h) = (660.0, 450.0);
+    let (mut app, mut st) = start(w, h);
+    open_with_i(&mut app, &mut st, w, h);
+    frame(&mut app, &mut st, w, h, 4);
+    let lay = tv_app::layout::Layout::new(w, h, 0);
+    let at = |r: Rect| tv_core::input::Point {
+        x: (r.x + r.w * 0.5) * lay.scale,
+        y: (r.y + r.h * 0.5) * lay.scale,
+    };
+    let area = app.player_hits.list_area[0];
+    let wheel = |app: &mut App, dy: f32| {
+        app.input(Event::PointerMoved(at(area)));
+        app.input(Event::Wheel { dx: 0.0, dy, lines: true, mods: Mods::default() });
+    };
+    wheel(&mut app, -3.0);
+    frame(&mut app, &mut st, w, h, 3);
+    let held = app.controls.info_scroll[0].offset();
+    assert!(held > 0.0, "the wheel scrolls the panel");
+    for _ in 0..3 {
+        let rows: Vec<Rect> = app.player_hits.menu.iter().map(|(_, r)| *r).collect();
+        assert!(!rows.is_empty());
+        for r in rows {
+            app.input(Event::PointerMoved(at(r)));
+            frame(&mut app, &mut st, w, h, 3);
+            assert_eq!(app.controls.info_scroll[0].offset(), held, "hover moved the list");
+        }
+    }
+    app.press(Key::Down);
+    frame(&mut app, &mut st, w, h, 3);
+    assert!(app.controls.info_scroll[0].following(), "a key follows the focus again");
+}
+
+#[test]
+fn the_panel_stills_at_the_reported_sizes() {
+    let Some(dir) = std::env::var_os("TVBENCH_STILLS_DIR") else {
+        return;
+    };
+    for (w, h) in SIZES {
+        let (mut app, mut st) = start(w, h);
+        open_with_i(&mut app, &mut st, w, h);
+        frame(&mut app, &mut st, w, h, 6);
+        let p = app.paint(&mut st, w, h);
+        st.r.render(&p).unwrap();
+        let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+        let path = std::path::Path::new(&dir).join(format!("info_{}x{}.png", w as u32, h as u32));
+        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+    }
+}
+
+#[test]
 fn the_info_panel_has_no_overlap_or_clipping_at_every_size() {
     for (w, h) in SIZES {
         let (mut app, mut st) = start(w, h);
@@ -246,14 +334,22 @@ fn the_info_key_the_i_key_and_the_chip_open_the_panel_and_back_closes_it() {
     }
     app.press(Key::Up);
     let chips = tv_app::controls::chips_for(app.playback.session.as_ref().unwrap());
-    let at = chips.iter().position(|c| *c == Chip::Stats).unwrap();
+    let at = chips.iter().position(|c| *c == Chip::Info).unwrap();
     app.controls.overlay.focus = Focus::Bar(at);
     app.press(Key::Select);
     frame(&mut app, &mut st, w, h, 2);
+    if !matches!(app.controls.overlay.focus, Focus::Menu(Menu::Stats, _)) {
+        app.press(Key::Up);
+        app.press(Key::Right);
+        app.press(Key::Down);
+        frame(&mut app, &mut st, w, h, 2);
+    }
     assert!(matches!(
         app.controls.overlay.focus,
         Focus::Menu(Menu::Stats, _)
     ));
+    app.press(Key::Back);
+    assert_eq!(app.controls.overlay.focus, Focus::Bar(at));
 }
 
 #[test]

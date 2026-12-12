@@ -138,7 +138,7 @@ fn typing_rte_on_the_screen_keyboard_finds_the_same_channels() {
     for k in [Key::Right, Key::Right, Key::Select] {
         a.press(k);
     }
-    for k in [Key::Up, Key::Up, Key::Right, Key::Right, Key::Right, Key::Right, Key::Select] {
+    for k in [Key::Up, Key::Up, Key::Left, Key::Select] {
         a.press(k);
     }
     assert_eq!(a.search_query(), "rte");

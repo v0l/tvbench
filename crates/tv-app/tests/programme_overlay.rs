@@ -352,6 +352,16 @@ fn the_card_and_the_panel_keep_text_apart_at_every_shape_and_state() {
         failures.extend(look(&mut r, w, h, "panel"));
         r.at(3700);
         failures.extend(look(&mut r, w, h, "panel_rolled"));
+        r.app.press(Key::Up);
+        failures.extend(look(&mut r, w, h, "panel_tabs"));
+        r.app.press(Key::Right);
+        r.app.press(Key::Down);
+        if !matches!(r.app.controls.overlay.focus, Focus::Menu(Menu::Stats, _)) {
+            failures.push(format!("{w}x{h}: Right on the tabs did not reach Playback"));
+        }
+        let mut tab = look(&mut r, w, h, "playback_tab");
+        tab.retain(|f| !f.contains("Back drawn without the panel"));
+        failures.extend(tab);
         r.app.press(Key::Back);
         r.app.press(Key::Back);
 
@@ -365,7 +375,11 @@ fn the_card_and_the_panel_keep_text_apart_at_every_shape_and_state() {
         r.app.press(Key::Up);
         failures.extend(look(&mut r, w, h, "no_guide"));
         info_key(&mut r.app);
-        failures.extend(look(&mut r, w, h, "no_guide_panel"));
+        assert!(
+            matches!(r.app.controls.overlay.focus, tv_app::overlay::Focus::Menu(tv_app::overlay::Menu::Stats, _)),
+            "{w}x{h}: with no guide the Info key opens the Playback tab, got {:?}",
+            r.app.controls.overlay.focus
+        );
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

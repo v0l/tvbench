@@ -19,6 +19,13 @@ pub trait FrameTarget {
     fn pq_formats(&self) -> Vec<wgpu::TextureFormat>;
     fn configure(&mut self, size: (u32, u32), plan: SurfacePlan) -> Result<(), String>;
     fn draw(&mut self, f: &mut DrawFn) -> bool;
+    fn match_refresh(
+        &mut self,
+        _policy: tv_core::refresh::Match,
+        _want: tv_core::refresh::Want,
+    ) -> Result<Option<tv_core::refresh::Mode>, String> {
+        Ok(None)
+    }
 }
 
 pub struct OffscreenTarget {
@@ -27,6 +34,9 @@ pub struct OffscreenTarget {
     pub supports_pq: bool,
     pub presented: u32,
     pub configured: Vec<((u32, u32), SurfacePlan)>,
+    pub modes: Vec<tv_core::refresh::Mode>,
+    pub desktop: Option<tv_core::refresh::Mode>,
+    pub current: Option<tv_core::refresh::Mode>,
 }
 
 impl OffscreenTarget {
@@ -37,6 +47,9 @@ impl OffscreenTarget {
             supports_pq: true,
             presented: 0,
             configured: Vec::new(),
+            modes: Vec::new(),
+            desktop: None,
+            current: None,
         }
     }
 }
@@ -85,6 +98,24 @@ impl FrameTarget for OffscreenTarget {
         }
         ok
     }
+
+    fn match_refresh(
+        &mut self,
+        policy: tv_core::refresh::Match,
+        want: tv_core::refresh::Want,
+    ) -> Result<Option<tv_core::refresh::Mode>, String> {
+        let Some(desktop) = self.desktop else {
+            return Ok(None);
+        };
+        let current = self.current.unwrap_or(desktop);
+        match tv_core::refresh::target(policy, want, &self.modes, desktop) {
+            Some(m) if m != current => {
+                self.current = Some(m);
+                Ok(Some(m))
+            }
+            _ => Ok(None),
+        }
+    }
 }
 
 pub struct DirectLoop<S, H, D, T> {
@@ -99,6 +130,7 @@ pub struct DirectLoop<S, H, D, T> {
     pub frames: u32,
     last_mode: Option<OutputMode>,
     last_plan: Option<SurfacePlan>,
+    switched: Option<tv_core::refresh::Mode>,
 }
 
 impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
@@ -121,11 +153,12 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
             frames: 0,
             last_mode: None,
             last_plan: None,
+            switched: None,
         }
     }
 
     pub fn tick(&mut self, dt: f32) -> Result<PresentOutcome, String> {
-        let (decision, colour) = self.app.hdr_decision(self.display_hdr, self.link);
+        let (decision, colour) = self.app.hdr_decision();
         self.tick_with(decision, colour, dt)
     }
 
@@ -149,6 +182,28 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
             PresentOutcome::Paused | PresentOutcome::NoDisplay => return Ok(outcome),
         };
         let mode = self.display.mode().ok_or("no output mode")?;
+        if let Some(m) = self
+            .target
+            .match_refresh(self.app.refresh_match(), self.app.refresh_want())?
+        {
+            log::info!(
+                "output mode {}x{} at {:.3} Hz for the video",
+                m.width,
+                m.height,
+                m.refresh_mhz as f32 / 1000.0
+            );
+            self.switched = Some(m);
+            self.last_mode = None;
+        }
+        let mode = match self.switched {
+            Some(m) => OutputMode {
+                width: m.width,
+                height: m.height,
+                refresh_mhz: m.refresh_mhz,
+                ..mode
+            },
+            None => mode,
+        };
         let effective = if hdr {
             decision
         } else {
@@ -283,7 +338,7 @@ mod real {
             Err(e) => {
                 log::warn!("scanout path: dumb buffer readback, {e}");
                 (
-                    Arc::new(Gpu::with_instance(instance, None).context("direct display: gpu")?),
+                    Arc::new(crate::gpu_device::open(instance, None).context("direct display: gpu")?),
                     false,
                 )
             }
@@ -342,6 +397,9 @@ mod real {
         lp.app.set_hdr_env(crate::controls::HdrEnv {
             display: lp.display_hdr,
             link: Some(lp.link),
+            kind: tv_core::hdr::DisplayKind::Tv,
+            peak_nits: capability.as_ref().and_then(|c| c.max_nits),
+            surface_pq: None,
         });
         let mut router = crate::device_input::InputRouter::direct(Some(Box::new(
             crate::device_input::DeviceInput::start(),

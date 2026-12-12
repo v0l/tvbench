@@ -83,7 +83,7 @@ fn frame(app: &mut App, st: &mut Stage, w: f32, h: f32) -> Vec<TextBox> {
     let boxes = with_back_pill(app, boxes, w, h, s);
     let area = match (app.live_view(), app.settings_view()) {
         (Some(v), _) => Some(v.geo.area),
-        (None, Some(_)) => Some(tv_core::geom::Rect::new(0.0, 242.0, w / s, h / s)),
+        (None, Some(v)) => Some(tv_core::geom::Rect::new(0.0, v.rows_top(), w / s, h / s)),
         _ => None,
     };
     match area {

@@ -19,6 +19,7 @@ Counts are of `crates/tv-app/src` on the current main. A "copy" is a separate im
 | Toasts | 1 (`ToastStack` in `App`, tvbench wrapping painter) | `glass_bench_ui::toast::ToastStack` | glass_bench | adopted; waiting on glass_bench gap for multi line wrap |
 | Empty and loading states | 8 call sites, 3 wordings | `ui::message`, `ui::skeleton_row` | glass_bench (painters), tvbench (copy) | yes: `message`, `message_fit`, `skeleton_row` |
 | Settings rows | 1 row set | `settings_registry` into a `SettingsModel` drawn by `SettingsScreen`; paths and search on `glass_bench_core::settings::SettingsModel` | glass_bench (screen, row kinds, model), tvbench (registry, keys, categories, Sources cards) | yes |
+| Row look | 1 theme | `ui::cinema_theme` and `ui::cinema_look` (the cinema theme plus glass rows); Settings builds its `Look` from them and sets no surface style; Live rows and the panel list rows paint through `ui::paint_row` and `ui::row_ink`, so surface, radius, focus ring and ink flip are the theme tokens | glass_bench (`glass_row_style`, `text_flip`), tvbench (`ui.rs`) | yes, `shared_row_look.rs` and the `shared-look` and `shared-row-surface` lint rules |
 
 ## Scroll
 

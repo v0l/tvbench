@@ -287,7 +287,12 @@ fn the_audio_rows_fit_at_every_size_and_stills_are_written() {
             }
             let p = a.paint(&mut st, w, h);
             let boxes = st.r.measured_text_boxes(&p);
-            let boxes: Vec<_> = match boxes.iter().find(|b| b.0 == "Sound").cloned() {
+            let boxes: Vec<_> = match boxes
+                .iter()
+                .filter(|b| b.0 == "Sound")
+                .max_by(|a, b| a.1.total_cmp(&b.1))
+                .cloned()
+            {
                 Some(t) => boxes
                     .into_iter()
                     .filter(|b| b.0 == "Sound" || b.2 >= t.2 + t.4 || b.2 + b.4 <= t.2)

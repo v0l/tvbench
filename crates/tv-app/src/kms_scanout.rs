@@ -117,6 +117,21 @@ pub enum FlipWait {
 pub trait ScanoutIo {
     fn size(&self) -> (u32, u32);
     fn refresh_mhz(&self) -> u32;
+    fn modes(&self) -> Vec<tv_core::refresh::Mode> {
+        Vec::new()
+    }
+    fn desktop_mode(&self) -> tv_core::refresh::Mode {
+        let (width, height) = self.size();
+        tv_core::refresh::Mode {
+            width,
+            height,
+            refresh_mhz: self.refresh_mhz(),
+        }
+    }
+    fn select_mode(&mut self, _mode: tv_core::refresh::Mode) -> Result<(), String> {
+        Err("this output cannot change mode".into())
+    }
+    fn drop_imported(&mut self) {}
     fn connected(&mut self) -> bool;
     fn write(&mut self, slot: usize, frame: &[u8], stride: usize) -> Result<(), String>;
     fn commit(&mut self, slot: usize, modeset: bool) -> Result<(), String>;
@@ -161,6 +176,39 @@ impl<I: ScanoutIo> Scanout<I> {
 
     pub fn refresh_mhz(&self) -> u32 {
         self.io.refresh_mhz()
+    }
+
+    pub fn current_mode(&self) -> tv_core::refresh::Mode {
+        let (width, height) = self.io.size();
+        tv_core::refresh::Mode {
+            width,
+            height,
+            refresh_mhz: self.io.refresh_mhz(),
+        }
+    }
+
+    pub fn modes(&self) -> Vec<tv_core::refresh::Mode> {
+        self.io.modes()
+    }
+
+    pub fn desktop_mode(&self) -> tv_core::refresh::Mode {
+        self.io.desktop_mode()
+    }
+
+    pub fn switch_mode(&mut self, mode: tv_core::refresh::Mode) -> Result<bool, String> {
+        if mode == self.current_mode() {
+            return Ok(false);
+        }
+        if self.flip_pending {
+            self.wait_for_flip()?;
+        }
+        self.io.drop_imported();
+        self.io.select_mode(mode)?;
+        self.base = 0;
+        self.front = 0;
+        self.modeset_done = false;
+        self.last_flip = None;
+        Ok(true)
     }
 
     fn wait_for_flip(&mut self) -> Result<(), String> {
@@ -239,6 +287,8 @@ pub struct DrmIo {
     crtc: crtc::Handle,
     plane: plane::Handle,
     mode: Mode,
+    desktop: Mode,
+    all_modes: Vec<Mode>,
     slots: Vec<Slot>,
     props: PlaneProps,
     connector_crtc_id: property::Handle,
@@ -332,6 +382,8 @@ impl DrmIo {
             crtc,
             plane,
             mode,
+            desktop: mode,
+            all_modes: info.modes().to_vec(),
             slots,
             props,
             connector_crtc_id,
@@ -398,7 +450,60 @@ impl ScanoutIo for DrmIo {
     }
 
     fn refresh_mhz(&self) -> u32 {
-        self.mode.vrefresh() * 1000
+        refresh_of(&self.mode).refresh_mhz
+    }
+
+    fn modes(&self) -> Vec<tv_core::refresh::Mode> {
+        let mut out: Vec<tv_core::refresh::Mode> = Vec::new();
+        for m in self.all_modes.iter().filter(|m| progressive(m)) {
+            let r = refresh_of(m);
+            if !out.contains(&r) {
+                out.push(r);
+            }
+        }
+        out
+    }
+
+    fn desktop_mode(&self) -> tv_core::refresh::Mode {
+        refresh_of(&self.desktop)
+    }
+
+    fn select_mode(&mut self, wanted: tv_core::refresh::Mode) -> Result<(), String> {
+        let mode = *self
+            .all_modes
+            .iter()
+            .filter(|m| progressive(m))
+            .find(|m| refresh_of(m) == wanted)
+            .ok_or_else(|| format!("the TV does not offer {wanted:?}"))?;
+        let (w, h) = mode.size();
+        let mut fresh = Vec::new();
+        for _ in 0..2 {
+            let buffer = self
+                .card
+                .create_dumb_buffer((w as u32, h as u32), DrmFourcc::Xrgb8888, 32)
+                .map_err(|e| format!("create dumb buffer: {e}"))?;
+            let fb = self
+                .card
+                .add_framebuffer(&buffer, 24, 32)
+                .map_err(|e| format!("add framebuffer: {e}"))?;
+            fresh.push(Slot {
+                buffer: Some(buffer),
+                gem: None,
+                fb,
+            });
+        }
+        for slot in std::mem::replace(&mut self.slots, fresh) {
+            self.free_slot(slot);
+        }
+        self.mode = mode;
+        Ok(())
+    }
+
+    fn drop_imported(&mut self) {
+        let imported: Vec<Slot> = self.slots.drain(2.min(self.slots.len())..).collect();
+        for slot in imported {
+            self.free_slot(slot);
+        }
     }
 
     fn connected(&mut self) -> bool {
@@ -520,17 +625,43 @@ impl ScanoutIo for DrmIo {
     }
 }
 
+fn progressive(m: &Mode) -> bool {
+    !m.flags().contains(drm::control::ModeFlags::INTERLACE)
+}
+
+fn refresh_of(m: &Mode) -> tv_core::refresh::Mode {
+    let (w, h) = m.size();
+    let o = crate::drm_device::mode_from_timings(
+        w as u32,
+        h as u32,
+        m.clock(),
+        m.hsync().2 as u32,
+        m.vsync().2 as u32,
+    );
+    tv_core::refresh::Mode {
+        width: o.width,
+        height: o.height,
+        refresh_mhz: o.refresh_mhz,
+    }
+}
+
+impl DrmIo {
+    fn free_slot(&self, slot: Slot) {
+        self.card.destroy_framebuffer(slot.fb).ok();
+        if let Some(buffer) = slot.buffer {
+            self.card.destroy_dumb_buffer(buffer).ok();
+        }
+        if let Some(gem) = slot.gem {
+            self.card.close_buffer(gem).ok();
+        }
+    }
+}
+
 impl Drop for DrmIo {
     fn drop(&mut self) {
         let _ = self.connector;
-        for slot in self.slots.drain(..) {
-            self.card.destroy_framebuffer(slot.fb).ok();
-            if let Some(buffer) = slot.buffer {
-                self.card.destroy_dumb_buffer(buffer).ok();
-            }
-            if let Some(gem) = slot.gem {
-                self.card.close_buffer(gem).ok();
-            }
+        for slot in std::mem::take(&mut self.slots) {
+            self.free_slot(slot);
         }
     }
 }
@@ -546,6 +677,7 @@ pub struct ScanoutTarget {
     zero_copy_allowed: bool,
     pub path: &'static str,
     last_back: usize,
+    refused: Vec<tv_core::refresh::Mode>,
 }
 
 pub fn dump_target() -> Option<std::path::PathBuf> {
@@ -618,6 +750,7 @@ impl ScanoutTarget {
             images: Vec::new(),
             zero_copy_allowed: false,
             last_back: 0,
+            refused: Vec::new(),
             path: "readback",
         }
     }
@@ -809,6 +942,32 @@ impl FrameTarget for ScanoutTarget {
         self.note_frame();
         true
     }
+
+    fn match_refresh(
+        &mut self,
+        policy: tv_core::refresh::Match,
+        want: tv_core::refresh::Want,
+    ) -> Result<Option<tv_core::refresh::Mode>, String> {
+        let modes = self.scanout.modes();
+        let desktop = self.scanout.desktop_mode();
+        let Some(mode) = tv_core::refresh::target(policy, want, &modes, desktop) else {
+            return Ok(None);
+        };
+        if mode == self.scanout.current_mode() || self.refused.contains(&mode) {
+            return Ok(None);
+        }
+        self.images.clear();
+        self.texture = None;
+        self.readback = None;
+        match self.scanout.switch_mode(mode) {
+            Ok(_) => Ok(Some(mode)),
+            Err(e) => {
+                log::warn!("output mode change refused, keeping the current mode: {e}");
+                self.refused.push(mode);
+                Ok(Some(self.scanout.current_mode()))
+            }
+        }
+    }
 }
 
 impl ScanoutTarget {
@@ -928,6 +1087,7 @@ mod tests {
         connected: bool,
         flips: Vec<FlipWait>,
         fail_commit: bool,
+        refresh: u32,
     }
 
     impl ScanoutIo for FakeIo {
@@ -935,7 +1095,15 @@ mod tests {
             (4, 2)
         }
         fn refresh_mhz(&self) -> u32 {
-            60000
+            if self.refresh == 0 { 60000 } else { self.refresh }
+        }
+        fn select_mode(&mut self, mode: tv_core::refresh::Mode) -> Result<(), String> {
+            self.log.push(format!("select {}", mode.refresh_mhz));
+            self.refresh = mode.refresh_mhz;
+            Ok(())
+        }
+        fn drop_imported(&mut self) {
+            self.log.push("drop imported".into());
         }
         fn connected(&mut self) -> bool {
             self.connected
@@ -1057,6 +1225,26 @@ mod tests {
         let third = log.iter().position(|l| l == "write 1 3").unwrap();
         assert!(wait < third);
         assert_eq!(log.iter().filter(|l| *l == "wait").count(), 1);
+    }
+
+    #[test]
+    fn a_mode_switch_drops_the_imported_buffers_and_starts_with_a_modeset() {
+        let mut s = fake();
+        s.present(&[1], 1).unwrap();
+        s.present(&[2], 1).unwrap();
+        let fifty = tv_core::refresh::Mode {
+            width: 4,
+            height: 2,
+            refresh_mhz: 50_000,
+        };
+        assert_eq!(s.switch_mode(fifty), Ok(true));
+        s.present(&[3], 1).unwrap();
+        let log = &s.io().log;
+        let switch = log.iter().position(|l| l == "select 50000").unwrap();
+        assert_eq!(log[switch - 2], "wait");
+        assert_eq!(log[switch - 1], "drop imported");
+        assert_eq!(log.last().unwrap(), "commit 1 modeset=true");
+        assert_eq!(s.switch_mode(s.current_mode()), Ok(false));
     }
 
     #[test]

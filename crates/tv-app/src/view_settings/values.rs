@@ -77,6 +77,10 @@ impl SettingsView {
         self.data_of(pref, env).1
     }
 
+    pub fn hint_of(&self, pref: Pref, env: &Env) -> String {
+        self.data_of(pref, env).2
+    }
+
     pub(super) fn data(&self, pref: Pref, env: &Env) -> (String, String, String) {
         let (_, value, hint) = self.data_of(pref, env);
         (pref.label().to_string(), value, hint)
@@ -254,14 +258,25 @@ impl SettingsView {
                 env.settings.deinterlace.quality.label().to_string(),
                 s("Automatic uses the motion adaptive filter and drops to bob when the GPU is too slow"),
             ),
+            #[cfg(feature = "os")]
+            Pref::Power => {
+                let (value, hint) = env
+                    .power
+                    .as_ref()
+                    .map(|p| p.status())
+                    .unwrap_or_else(|| (s("Unknown"), String::new()));
+                (s("Power supply"), value, hint)
+            }
+            #[cfg(feature = "os")]
+            Pref::RefreshMatch => (
+                s("Match refresh rate"),
+                env.settings.refresh_match.label().to_string(),
+                s("Auto switches the TV to a refresh rate that fits the video, such as 50 Hz for 25 fps channels, when the TV offers one at the same size or larger"),
+            ),
             Pref::HdrOutput => (
                 s("HDR output"),
                 if env.settings.hdr_output { s("Auto") } else { s("Off") },
-                if crate::edid::display_supports_pq(std::path::Path::new("/sys/class/drm")) {
-                    s("The TV reports HDR10 support. Auto sends HDR when the video is HDR")
-                } else {
-                    s("The TV did not report HDR10 support, HDR video is tone mapped to SDR")
-                },
+                env.hdr.setting_hint(),
             ),
             Pref::KeyHints => (
                 s("Key hints"),

@@ -17,6 +17,29 @@ use crate::player::{
     Track,
 };
 
+fn colour_from_stream(c: &lumina_video_core::colour::ColourInfo) -> Option<tv_core::colour::ColourInfo> {
+    use lumina_video_core::colour::Transfer;
+    let range = match c.transfer {
+        Transfer::Pq => tv_core::colour::VideoRange::Hdr10,
+        Transfer::Hlg => tv_core::colour::VideoRange::Hlg,
+        _ => return None,
+    };
+    let mut out = tv_core::colour::ColourInfo::new(range);
+    out.mastering = c.mastering.map(|m| tv_core::colour::MasteringDisplay {
+        red: m.red,
+        green: m.green,
+        blue: m.blue,
+        white: m.white,
+        max_nits: m.max_nits,
+        min_nits: m.min_nits,
+    });
+    out.light = c.content_light.map(|l| tv_core::colour::ContentLight {
+        max_content_nits: l.max_cll as f32,
+        max_frame_average_nits: l.max_fall as f32,
+    });
+    Some(out)
+}
+
 fn tone_params(colour: &tv_core::colour::ColourInfo) -> Option<ToneParams> {
     ToneParams::from_metadata(
         colour.output_transfer()?,
@@ -109,7 +132,7 @@ impl glass_bench_render::VideoLayer for LuminaLayer {
         let (Some(texture), Some(tone)) = (&s.texture, &s.tone) else {
             return false;
         };
-        if texture.format() != PixelFormat::Nv12 {
+        if !matches!(texture.format(), PixelFormat::Nv12 | PixelFormat::P010) {
             return false;
         }
         let (w, h) = texture.dimensions();
@@ -172,7 +195,7 @@ impl glass_bench_render::VideoLayer for LuminaLayer {
             return;
         }
         if let Some(tone) = &s.tone
-            && texture.format() == PixelFormat::Nv12
+            && matches!(texture.format(), PixelFormat::Nv12 | PixelFormat::P010)
         {
             let (w, h) = texture.dimensions();
             let (rect, crop) = lumina_video_core::media_info::place_video(
@@ -252,6 +275,8 @@ pub struct LuminaPlayer {
     url: Option<String>,
     clock: Option<lumina_video_core::audio::AudioHandle>,
     offset_trace: Option<crate::av_offset::AvOffsetTrace>,
+    cadence: crate::cadence::Cadence<Arc<lumina_video_core::video::VideoFrame>>,
+    cadence_rate: Option<f32>,
 }
 
 type Opening = Result<crate::decoder_probe::Opened, String>;
@@ -376,6 +401,8 @@ impl LuminaPlayer {
             url: None,
             clock: None,
             offset_trace: None,
+            cadence: crate::cadence::Cadence::default(),
+            cadence_rate: None,
         }
     }
 
@@ -421,6 +448,9 @@ impl LuminaPlayer {
         self.last_position_ms = -1;
         self.last_frame_pts = None;
         self.frame_interval = None;
+        self.cadence.reset();
+        self.cadence_rate = None;
+        self.cadence.set_frame_rate(None);
         self.dropped_frames = 0;
         self.last_duration_ms = -1;
         self.last_paused = None;
@@ -462,6 +492,14 @@ impl LuminaPlayer {
         let url = self.url.clone().unwrap_or_default();
         let media = lumina_video_core::video::VideoDecoderBackend::media_info(&decoder);
         let video_origin = decoder.container().origin();
+        let stream_colour = decoder.colour().and_then(|c| colour_from_stream(&c));
+        if let Some(colour) = stream_colour {
+            let mut s = self.shared.lock().unwrap();
+            if s.colour.is_none() {
+                s.tone = tone_params(&colour);
+                s.colour = Some(colour);
+            }
+        }
         let mut core = CorePlayer::with_decoder(url.clone(), Box::new(decoder));
         let handle = lumina_video_core::audio::AudioHandle::new();
         handle.set_volume(self.volume);
@@ -514,6 +552,10 @@ impl LuminaPlayer {
             .or_else(|| s.deint.dimensions())
     }
 
+    pub fn frame_format(&self) -> Option<PixelFormat> {
+        self.shared.lock().unwrap().texture.as_ref().map(|t| t.format())
+    }
+
     pub fn is_zero_copy(&self) -> bool {
         self.shared
             .lock()
@@ -538,6 +580,13 @@ impl LuminaPlayer {
         let started = std::time::Instant::now();
         let depth_before = core.frame_queue().len() as u32;
         let newest = core.poll_new_frame();
+        if self.cadence_rate.is_none()
+            && let Some(fps) = core.frame_rate().filter(|f| *f > 1.0)
+        {
+            self.cadence_rate = Some(fps);
+            self.cadence.set_frame_rate(Some(fps as f64));
+        }
+        let newest = self.cadence.offer(newest, Instant::now());
         let polled = started.elapsed();
         self.stats.pulls += 1;
         self.stats.poll_frame_ns += polled.as_nanos() as u64;
@@ -699,6 +748,9 @@ impl LuminaPlayer {
 }
 
 impl Player for LuminaPlayer {
+    fn set_refresh_hz(&mut self, hz: f32) {
+        self.cadence.set_refresh_hz(hz);
+    }
     #[cfg(target_os = "linux")]
     fn start_audio_only(&mut self, url: &str, _start_secs: u32) -> Result<(), String> {
         self.stop();
@@ -761,6 +813,7 @@ impl Player for LuminaPlayer {
                 a.seek(Duration::from_secs_f64(target));
             }
             self.last_frame_pts = None;
+            self.cadence.reset();
         }
     }
 
@@ -838,6 +891,7 @@ impl Player for LuminaPlayer {
     }
 
     fn set_speed(&mut self, speed: f32) {
+        self.cadence.reset();
         if let Some(core) = self.core.as_mut() {
             core.set_speed(speed);
         }

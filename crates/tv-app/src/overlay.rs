@@ -14,11 +14,10 @@ pub enum Chip {
     Speed,
     Aspect,
     Info,
-    Stats,
 }
 
 impl Chip {
-    pub const ALL: [Chip; 13] = [
+    pub const ALL: [Chip; 12] = [
         Chip::Previous,
         Chip::Back10,
         Chip::PlayPause,
@@ -31,7 +30,6 @@ impl Chip {
         Chip::Speed,
         Chip::Aspect,
         Chip::Info,
-        Chip::Stats,
     ];
 }
 
@@ -107,12 +105,36 @@ pub enum Menu {
     Programme,
 }
 
+impl Menu {
+    pub fn is_info_tab(self) -> bool {
+        matches!(self, Menu::Programme | Menu::Chapters | Menu::Stats)
+    }
+
+    pub fn tab_label(self) -> &'static str {
+        match self {
+            Menu::Programme => "Programme",
+            Menu::Chapters => "Chapters",
+            _ => "Playback",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Focus {
     Hidden,
     Bar(usize),
     Seek,
     Menu(Menu, usize),
+    Tabs(Menu),
+}
+
+impl Focus {
+    pub fn menu(&self) -> Option<Menu> {
+        match self {
+            Focus::Menu(m, _) | Focus::Tabs(m) => Some(*m),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -155,6 +177,7 @@ pub struct Context {
     pub has_next: bool,
     pub has_prev: bool,
     pub chips: Vec<Chip>,
+    pub info_tabs: Vec<Menu>,
 }
 
 impl Overlay {
@@ -183,7 +206,7 @@ impl Overlay {
     }
 
     pub fn step(&mut self, dt: f32, paused: bool) {
-        if matches!(self.focus, Focus::Menu(..)) || paused || self.scrub.is_some() {
+        if self.focus.menu().is_some() || paused || self.scrub.is_some() {
             self.idle = 0.0;
             return;
         }
@@ -313,9 +336,30 @@ impl Overlay {
                     Key::Select => self.activate(cx.chips.get(i).copied(), cx),
                 }
             }
+            Focus::Tabs(m) => match key {
+                Key::Left | Key::Right => {
+                    self.focus = Focus::Tabs(self.next_tab(m, key, cx));
+                    Action::None
+                }
+                Key::Down | Key::Select => {
+                    self.focus = Focus::Menu(m, 0);
+                    Action::None
+                }
+                Key::Up => Action::None,
+                Key::Back => {
+                    let back = self.chip_for(m, cx);
+                    self.focus = Focus::Bar(back);
+                    Action::None
+                }
+            },
             Focus::Menu(m, i) => {
                 let n = cx.menu_len.max(1);
+                let tabbed = m.is_info_tab() && cx.info_tabs.len() > 1 && cx.info_tabs.contains(&m);
                 match key {
+                    Key::Up if tabbed && i == 0 => {
+                        self.focus = Focus::Tabs(m);
+                        Action::None
+                    }
                     Key::Up => {
                         self.focus = Focus::Menu(m, (i + n - 1) % n);
                         Action::None
@@ -327,6 +371,10 @@ impl Overlay {
                     Key::Left | Key::Right if m == Menu::Chapters => {
                         let dir = if key == Key::Left { -1 } else { 1 };
                         Action::ChapterJump(dir)
+                    }
+                    Key::Left | Key::Right if tabbed => {
+                        self.focus = Focus::Menu(self.next_tab(m, key, cx), 0);
+                        Action::None
                     }
                     Key::Left | Key::Right => Action::None,
                     Key::Select if m == Menu::Programme => {
@@ -349,6 +397,16 @@ impl Overlay {
         cx.chips.iter().position(|c| *c == chip)
     }
 
+    fn next_tab(&self, m: Menu, key: Key, cx: &Context) -> Menu {
+        let tabs = &cx.info_tabs;
+        let Some(at) = tabs.iter().position(|t| *t == m) else {
+            return m;
+        };
+        let n = tabs.len();
+        let to = if key == Key::Left { (at + n - 1) % n } else { (at + 1) % n };
+        tabs[to]
+    }
+
     fn default_chip(&self, cx: &Context) -> usize {
         cx.chips
             .iter()
@@ -363,8 +421,7 @@ impl Overlay {
             Menu::Quality => Chip::Quality,
             Menu::Speed => Chip::Speed,
             Menu::Aspect => Chip::Aspect,
-            Menu::Chapters | Menu::Info | Menu::Programme => Chip::Info,
-            Menu::Stats => Chip::Stats,
+            Menu::Chapters | Menu::Info | Menu::Programme | Menu::Stats => Chip::Info,
         };
         cx.chips
             .iter()
@@ -420,7 +477,6 @@ impl Overlay {
             Some(Chip::Speed) => open(self, Menu::Speed),
             Some(Chip::Aspect) => open(self, Menu::Aspect),
             Some(Chip::Info) => open(self, Menu::Info),
-            Some(Chip::Stats) => open(self, Menu::Stats),
         }
     }
 }
@@ -440,7 +496,43 @@ mod tests {
             has_next: true,
             has_prev: true,
             chips: Chip::ALL.to_vec(),
+            info_tabs: vec![Menu::Chapters, Menu::Stats],
         }
+    }
+
+    #[test]
+    fn the_info_tabs_switch_with_left_and_right_and_back_returns_to_the_info_chip() {
+        let mut o = Overlay::new(5.0);
+        let mut c = cx();
+        c.info_tabs = vec![Menu::Programme, Menu::Stats];
+        let info = c.chips.iter().position(|x| *x == Chip::Info).unwrap();
+        o.focus = Focus::Menu(Menu::Programme, 0);
+        o.press(Key::Right, &c);
+        assert_eq!(o.focus, Focus::Menu(Menu::Stats, 0));
+        o.press(Key::Right, &c);
+        assert_eq!(o.focus, Focus::Menu(Menu::Programme, 0));
+        o.press(Key::Up, &c);
+        assert_eq!(o.focus, Focus::Tabs(Menu::Programme));
+        o.press(Key::Left, &c);
+        assert_eq!(o.focus, Focus::Tabs(Menu::Stats));
+        o.press(Key::Down, &c);
+        assert_eq!(o.focus, Focus::Menu(Menu::Stats, 0));
+        o.press(Key::Back, &c);
+        assert_eq!(o.focus, Focus::Bar(info));
+    }
+
+    #[test]
+    fn chapters_keep_left_and_right_for_jumps_and_reach_the_tabs_with_up() {
+        let mut o = Overlay::new(5.0);
+        let c = cx();
+        o.focus = Focus::Menu(Menu::Chapters, 0);
+        assert_eq!(o.press(Key::Right, &c), Action::ChapterJump(1));
+        o.press(Key::Up, &c);
+        assert_eq!(o.focus, Focus::Tabs(Menu::Chapters));
+        o.press(Key::Right, &c);
+        assert_eq!(o.focus, Focus::Tabs(Menu::Stats));
+        o.press(Key::Select, &c);
+        assert_eq!(o.focus, Focus::Menu(Menu::Stats, 0));
     }
 
     #[test]

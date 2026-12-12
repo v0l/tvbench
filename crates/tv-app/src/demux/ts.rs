@@ -39,6 +39,7 @@ struct EsEntry {
     pid: u16,
     kind: StreamKind,
     lang: Option<String>,
+    narration: bool,
 }
 
 struct Pes {
@@ -119,6 +120,7 @@ fn parse_pmt(section: &[u8]) -> Option<Vec<EsEntry>> {
             _ => None,
         };
         let mut lang = None;
+        let mut narration = false;
         let mut d = 0;
         while d + 2 <= desc.len() {
             let tag = desc[d];
@@ -128,14 +130,17 @@ fn parse_pmt(section: &[u8]) -> Option<Vec<EsEntry>> {
                 0x6A if stream_type == 6 => kind = Some(StreamKind::Ac3),
                 0x7A if stream_type == 6 => kind = Some(StreamKind::Eac3),
                 0x0A if body.len() >= 3 => {
-                    lang = Some(String::from_utf8_lossy(&body[..3]).to_string());
+                    let code = String::from_utf8_lossy(&body[..3]).to_string();
+                    narration |= body.get(3) == Some(&3)
+                        || matches!(code.to_ascii_lowercase().as_str(), "nar" | "qad");
+                    lang = Some(code);
                 }
                 _ => {}
             }
             d += 2 + n;
         }
         if let Some(kind) = kind {
-            out.push(EsEntry { pid, kind, lang });
+            out.push(EsEntry { pid, kind, lang, narration });
         }
     }
     Some(out)
@@ -159,6 +164,14 @@ pub struct TsDemuxer {
     last_video_us: i64,
     first_ticks: Option<i64>,
     seekable: bool,
+    field: Option<HeldField>,
+}
+
+struct HeldField {
+    data: Vec<u8>,
+    us: i64,
+    key: bool,
+    info: es::FieldInfo,
 }
 
 impl TsDemuxer {
@@ -181,6 +194,7 @@ impl TsDemuxer {
             last_video_us: 0,
             first_ticks: None,
             seekable: false,
+            field: None,
         };
         d.probe()?;
         d.measure_duration();
@@ -312,7 +326,8 @@ impl TsDemuxer {
             self.video_pid = Some(v.pid);
             self.video_kind = Some(v.kind);
         }
-        self.selected = entries.iter().find(|e| !e.kind.is_video()).map(|e| e.pid);
+        let audio = || entries.iter().filter(|e| !e.kind.is_video());
+        self.selected = audio().find(|e| !e.narration).or_else(|| audio().next()).map(|e| e.pid);
         self.info.selected_audio = self.selected.map(|p| p as i64);
         self.streams = entries;
     }
@@ -368,6 +383,7 @@ impl TsDemuxer {
                     frame_rate: None,
                     bit_depth: s.bit_depth,
                     side_data: Vec::new(),
+                    sps: Some(s),
                 });
             }
         }
@@ -381,6 +397,41 @@ impl TsDemuxer {
             None => self.last_video_us + 40_000,
         };
         self.last_video_us = us;
+        let field = match (kind, self.info.video.as_ref().and_then(|v| v.sps)) {
+            (StreamKind::H264, Some(sps)) => es::h264_field_info(payload, &sps),
+            _ => None,
+        };
+        let Some(field) = field else {
+            self.release_field();
+            self.emit_video(payload.to_vec(), us, key);
+            return;
+        };
+        match self.field.take() {
+            Some(first)
+                if first.info.bottom != field.bottom
+                    && first.info.frame_num == field.frame_num
+                    && !field.idr =>
+            {
+                let mut data = first.data;
+                data.extend(es::strip_access_unit_delimiters(payload));
+                self.emit_video(data, first.us, first.key);
+            }
+            other => {
+                if let Some(first) = other {
+                    self.emit_video(first.data, first.us, first.key);
+                }
+                self.field = Some(HeldField { data: payload.to_vec(), us, key, info: field });
+            }
+        }
+    }
+
+    fn release_field(&mut self) {
+        if let Some(first) = self.field.take() {
+            self.emit_video(first.data, first.us, first.key);
+        }
+    }
+
+    fn emit_video(&mut self, data: Vec<u8>, us: i64, key: bool) {
         if self.waiting_key {
             if !key || self.info.video.is_none() {
                 return;
@@ -389,7 +440,7 @@ impl TsDemuxer {
         }
         self.push(Packet {
             kind: PacketKind::Video,
-            chunk: Chunk::new(payload.to_vec(), us, key),
+            chunk: Chunk::new(data, us, key),
         });
     }
 
@@ -512,6 +563,7 @@ impl TsDemuxer {
 
     fn reset_reading(&mut self) {
         self.pes.clear();
+        self.field = None;
         self.queue.clear();
         self.queue_bytes = 0;
         self.eof = false;
@@ -534,6 +586,7 @@ impl Demuxer for TsDemuxer {
                 return Err("This stream has no playable pictures or sound".into());
             }
             if !self.fill()? {
+                self.release_field();
                 return Ok(self.pop());
             }
         }

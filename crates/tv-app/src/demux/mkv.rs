@@ -326,6 +326,7 @@ impl MkvDemuxer {
             frame_rate: None,
             bit_depth: depth,
             side_data: Vec::new(),
+            sps,
         });
         let mut audio_codecs = Vec::new();
         for t in tracks.iter().filter(|t| t.kind == 2) {

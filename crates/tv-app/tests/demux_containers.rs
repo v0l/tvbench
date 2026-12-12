@@ -140,6 +140,51 @@ fn transport_stream_built_from_the_clip_demuxes_with_both_streams() {
     assert!(out.iter().any(|p| p.kind == PacketKind::Audio));
 }
 
+fn without_idr(packets: &[tv_app::demux::Packet]) -> Vec<tv_app::demux::Packet> {
+    packets
+        .iter()
+        .cloned()
+        .map(|mut p| {
+            if p.kind == PacketKind::Video {
+                let mut data = p.chunk.data.clone();
+                for i in 0..data.len().saturating_sub(4) {
+                    if data[i..i + 3] == [0, 0, 1] && data[i + 3] & 0x1F == 5 {
+                        data[i + 3] = (data[i + 3] & 0xE0) | 1;
+                    }
+                }
+                p.chunk.data = data;
+            }
+            p
+        })
+        .collect()
+}
+
+#[test]
+fn a_broadcast_with_intra_slices_and_no_idr_starts_at_the_first_sequence_header() {
+    let (info, packets) = mp4_packets();
+    let packets = without_idr(&packets);
+    assert!(packets.iter().all(|p| p.kind != PacketKind::Video
+        || es::split_annexb(&p.chunk.data).iter().all(|n| es::h264_nal_type(n) != 5)));
+    let mut d = TsDemuxer::open(mem(make_ts(&info, &packets)), 0.0).unwrap();
+    let out = drain(&mut d);
+    let video: Vec<_> = out.iter().filter(|p| p.kind == PacketKind::Video).collect();
+    let want = packets.iter().filter(|p| p.kind == PacketKind::Video).count();
+    assert!(!video.is_empty(), "no picture came out of {want}");
+    assert!(out[0].kind == PacketKind::Video && out[0].chunk.key);
+    assert!(video.len() + 2 >= want, "{} of {want}", video.len());
+    assert!(out.iter().any(|p| p.kind == PacketKind::Audio));
+}
+
+#[test]
+fn a_predicted_slice_after_a_sequence_header_is_not_a_key_frame() {
+    let sps_pps = [0, 0, 0, 1, 0x67, 0x42, 0, 0x1E, 0, 0, 0, 1, 0x68, 0xCE];
+    let i_slice = [0, 0, 0, 1, 0x61, 0x88];
+    let p_slice = [0, 0, 0, 1, 0x41, 0x9A];
+    assert!(es::h264_is_key(&[&sps_pps[..], &i_slice[..]].concat()));
+    assert!(!es::h264_is_key(&[&sps_pps[..], &p_slice[..]].concat()));
+    assert!(!es::h264_is_key(&i_slice));
+}
+
 #[test]
 fn transport_stream_picks_up_mid_stream_at_a_key_frame() {
     let (info, packets) = mp4_packets();
@@ -221,6 +266,41 @@ fn a_multi_program_table_filtered_to_one_service_still_opens() {
     let d = TsDemuxer::open(mem(out), 0.0).unwrap();
     assert_eq!(d.info().video.as_ref().unwrap().codec, "h264");
     assert_eq!(d.info().audio[0].codec, "aac");
+}
+
+#[test]
+fn the_main_language_track_is_chosen_over_an_audio_description_listed_first() {
+    let (info, packets) = mp4_packets();
+    let mut counters = std::collections::HashMap::<u16, u8>::new();
+    let mut out = Vec::new();
+    let mut put = |pid: u16, pusi: bool, payload: &[u8], out: &mut Vec<u8>| {
+        let c = counters.entry(pid).or_insert(0);
+        demux_build::ts_packets(pid, pusi, payload, c, out);
+    };
+    put(0, true, &demux_build::psi_section(0, 1, &[0, 1, 0xE0, 0x20]), &mut out);
+    let pmt_body = [
+        0xE1, 0x00, 0xF0, 0x00,
+        0x1B, 0xE1, 0x00, 0xF0, 0x00,
+        0x03, 0xE1, 0x02, 0xF0, 0x06, 0x0A, 0x04, b'N', b'A', b'R', 0,
+        0x0F, 0xE1, 0x01, 0xF0, 0x06, 0x0A, 0x04, b'e', b'n', b'g', 0,
+    ];
+    put(0x20, true, &demux_build::psi_section(2, 1, &pmt_body), &mut out);
+    let asc = es::parse_asc(&demux_build::asc_of(&info)).unwrap();
+    for p in &packets {
+        let ticks = p.chunk.pts_us * 9 / 100 + 90_000;
+        let (pid, sid, payload) = match p.kind {
+            PacketKind::Video => (0x100u16, 0xE0u8, p.chunk.data.clone()),
+            PacketKind::Audio => (0x101, 0xC0, es::adts_wrap(&asc, &p.chunk.data).unwrap()),
+        };
+        let mut pes = vec![0, 0, 1, sid, 0, 0, 0x80, 0x80, 5];
+        pes.extend(demux_build::pts_bytes(2, ticks));
+        pes.extend(payload);
+        put(pid, true, &pes, &mut out);
+    }
+    let mut d = TsDemuxer::open(mem(out), 0.0).unwrap();
+    assert_eq!(d.info().selected_audio, Some(0x101));
+    assert_eq!(d.info().selected().map(|a| a.codec.as_str()), Some("aac"));
+    assert!(drain(&mut d).iter().any(|p| p.kind == PacketKind::Audio));
 }
 
 #[test]

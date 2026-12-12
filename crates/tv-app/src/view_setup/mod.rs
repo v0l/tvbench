@@ -5,7 +5,7 @@ use tv_core::geom::{Color, Rect};
 use tv_core::motion::{Spring, Tween, curve, spring_cfg, time};
 use tv_core::setup::keyboard::{ACTION_W, KEY_GAP, KEY_W};
 use tv_core::setup::machine::{Event, Screen, Setup};
-use tv_core::setup::{Keyboard, Runner};
+use tv_core::setup::Runner;
 use glass_bench_render::{Painter, TextAlign, TextStyle};
 
 use crate::app::Env;
@@ -89,7 +89,9 @@ pub struct SetupView {
     runner: Runner,
     appear: Tween,
     sel: Spring,
-    scroll: glass_bench_core::scroll::Scroller,    keys: FocusAnim,
+    scroll: glass_bench_core::scroll::Scroller,
+    keys: FocusAnim,
+    last_key_focus: Option<(usize, usize)>,
     last_kind: std::mem::Discriminant<Screen>,
     last_selected: usize,
     t: f32,
@@ -242,6 +244,7 @@ impl SetupView {
             sel: Spring::new(0.0, spring_cfg::FOCUS_SCALE),
             scroll: crate::ui::scroller(),
             keys: FocusAnim::new(),
+            last_key_focus: None,
             last_selected: 0,
             t: 0.0,
             link_clock: 0.0,
@@ -278,16 +281,6 @@ impl SetupView {
         self.feed(event);
     }
 
-    pub fn sync_keys(&mut self) {
-        if let Some(kb) = self.setup.keyboard() {
-            self.keys.moved_to(tv_core::focus::Focus {
-                row: kb.focus().0,
-                col: kb.focus().1,
-            });
-            self.keys.sync(kb.grid(), false);
-        }
-    }
-
     pub fn is_complete(&self, reduced: bool) -> bool {
         self.setup.finished && self.done_age >= if reduced { 0.6 } else { DONE_HOLD }
     }
@@ -298,17 +291,8 @@ impl SetupView {
     }
 
     pub fn press(&mut self, key: Key) {
-        let before = self.setup.keyboard().map(Keyboard::focus);
+        self.hits().follow_focus();
         self.feed(Event::Key(key));
-        if let (Some(before), Some(kb)) = (before, self.setup.keyboard())
-            && before != kb.focus()
-        {
-            self.keys.moved_to(tv_core::focus::Focus {
-                row: kb.focus().0,
-                col: kb.focus().1,
-            });
-            self.keys.sync(kb.grid(), false);
-        }
     }
 
     pub fn type_char(&mut self, c: char) {
@@ -384,9 +368,17 @@ impl SetupView {
                 .restore(glass_bench_core::scroll::ScrollSnapshot { offset: 0.0 });
             self.last_selected = 0;
             self.keys = FocusAnim::new();
-            if let Some(kb) = self.setup.keyboard() {
-                self.keys.sync(kb.grid(), true);
+            self.last_key_focus = None;
+        }
+        if let Some(kb) = self.setup.keyboard() {
+            let f = kb.focus();
+            if self.last_key_focus != Some(f) {
+                self.keys.moved_to(tv_core::focus::Focus { row: f.0, col: f.1 });
+                self.keys.sync(kb.grid(), self.last_key_focus.is_none());
+                self.last_key_focus = Some(f);
             }
+        } else {
+            self.last_key_focus = None;
         }
         let selected = self.setup.selected();
         self.sel.set_target(selected as f32);

@@ -150,7 +150,12 @@ impl SettingsView {
             } else {
                 Category::sections(&cat_slug, c.title, sections)
             };
-            cat = cat.icon(c.icon).summary(&self.summary_of(id, env));
+            let [r, g, b, _] = crate::glyphs::icon_color(c.icon).to_rgba8();
+            let tint = (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b);
+            cat = cat
+                .icon(c.icon)
+                .tint(tint)
+                .summary(&self.summary_of(id, env));
             cats.push(cat);
         }
         Built {
@@ -253,6 +258,16 @@ impl SettingsView {
                     })
                     .collect(),
                 env.settings.screensaver.min(idle_choices().len() - 1),
+            ),
+            #[cfg(feature = "os")]
+            Pref::RefreshMatch => choice(
+                &slug,
+                &label,
+                tv_core::refresh::Match::ALL
+                    .iter()
+                    .map(|m| m.label().to_string())
+                    .collect(),
+                env.settings.refresh_match.index(),
             ),
             Pref::HdrOutput => choice(
                 &slug,

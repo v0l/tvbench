@@ -37,14 +37,66 @@ pub struct Controls {
     pub info: Option<crate::playback_info::PlaybackInfo>,
     pub info_age: f32,
     pub hdr_view: crate::playback_info::HdrView,
-    pub hdr_env: HdrEnv,
     pub outlook_reason: Option<String>,
+    pub info_scroll: [crate::list_scroll::ListScroll; 2],
+    pub menu_scroll: crate::list_scroll::ListScroll,
+    pub programme_ready: bool,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct HdrEnv {
     pub display: Option<tv_core::hdr::DisplayHdr>,
     pub link: Option<tv_core::hdr::HdrLink>,
+    pub kind: tv_core::hdr::DisplayKind,
+    pub peak_nits: Option<f32>,
+    pub surface_pq: Option<bool>,
+}
+
+impl HdrEnv {
+    pub fn decide(
+        &self,
+        setting_auto: bool,
+        colour: Option<&tv_core::colour::ColourInfo>,
+    ) -> tv_core::hdr::HdrDecision {
+        let d = tv_core::hdr::decide_hdr_output(
+            setting_auto,
+            self.display,
+            colour,
+            self.link.unwrap_or(tv_core::hdr::HdrLink::Rgb10),
+        );
+        tv_core::hdr::limit_to_surface(d, self.surface_pq)
+    }
+
+    pub fn noun(&self) -> &'static str {
+        self.kind.noun()
+    }
+
+    pub fn display_text(&self) -> String {
+        match self.display {
+            None => "not read on this platform".into(),
+            Some(d) if !(d.pq && d.static_metadata_type1) => "did not report HDR10".into(),
+            Some(_) => match self.peak_nits {
+                Some(n) => format!("reports HDR10, up to {n:.0} nits"),
+                None => "reports HDR10".into(),
+            },
+        }
+    }
+
+    pub fn setting_hint(&self) -> String {
+        let noun = self.noun();
+        match self.display {
+            None => format!("The {noun} was not read on this platform, HDR video is tone mapped to SDR"),
+            Some(d) if d.pq && d.static_metadata_type1 => {
+                let head = format!("The {noun} {}", self.display_text());
+                if self.surface_pq == Some(false) {
+                    format!("{head}, but this window cannot ask for HDR, so HDR video is tone mapped to SDR")
+                } else {
+                    format!("{head}. Auto sends HDR when the video is HDR")
+                }
+            }
+            Some(_) => format!("The {noun} did not report HDR10, HDR video is tone mapped to SDR"),
+        }
+    }
 }
 
 pub const INFO_REFRESH_SECS: f32 = 1.0;
@@ -109,8 +161,20 @@ pub fn chips_for(s: &Session) -> Vec<Chip> {
     }
     out.push(Chip::Aspect);
     out.push(Chip::Info);
-    out.push(Chip::Stats);
     out
+}
+
+pub fn info_tabs(s: &Session, programme_ready: bool) -> Vec<Menu> {
+    let mut tabs = Vec::new();
+    if s.live {
+        if programme_ready {
+            tabs.push(Menu::Programme);
+        }
+    } else if !s.chapters.is_empty() {
+        tabs.push(Menu::Chapters);
+    }
+    tabs.push(Menu::Stats);
+    tabs
 }
 
 pub fn track_label(t: &Track) -> (String, String) {
@@ -181,30 +245,52 @@ impl Controls {
             info: None,
             info_age: 0.0,
             hdr_view: crate::playback_info::HdrView::default(),
-            hdr_env: HdrEnv::default(),
             outlook_reason: None,
+            info_scroll: Default::default(),
+            menu_scroll: Default::default(),
+            programme_ready: false,
         }
     }
 
-    pub fn refresh_info(&mut self, pb: &Playback, setting_auto: bool, link_text: Option<String>) {
+    pub fn follow_focus(&self) {
+        self.info_scroll.iter().for_each(|s| s.follow_focus());
+        self.menu_scroll.follow_focus();
+    }
+
+    pub fn hold_scroll(&self) {
+        self.info_scroll.iter().for_each(|s| s.hold());
+        self.menu_scroll.hold();
+    }
+
+    pub fn refresh_info(
+        &mut self,
+        pb: &Playback,
+        setting_auto: bool,
+        hdr_env: &HdrEnv,
+        link_text: Option<String>,
+    ) {
         let Some(s) = pb.session.as_ref() else {
             self.info = None;
             return;
         };
         let reading = pb.player.reading();
-        let colour = pb
-            .player_colour()
-            .or(s.stream_info.as_ref().and_then(|i| i.colour));
-        let decision = tv_core::hdr::decide_hdr_output(
-            setting_auto,
-            self.hdr_env.display,
-            colour.as_ref(),
-            self.hdr_env.link.unwrap_or(tv_core::hdr::HdrLink::Rgb10),
-        );
+        let declared = s.stream_info.as_ref().and_then(|i| i.colour);
+        let from_player = pb.player_colour();
+        let colour = from_player.or(declared);
+        let drops_colour = from_player.is_none()
+            && reading.presented.is_none()
+            && declared.is_some_and(|c| c.range.is_hdr());
+        let decision = if drops_colour && setting_auto {
+            tv_core::hdr::HdrDecision::Sdr(tv_core::hdr::SdrReason::DecoderDropsColour)
+        } else {
+            hdr_env.decide(setting_auto, colour.as_ref())
+        };
         self.hdr_view = crate::playback_info::HdrView {
             setting_auto,
             decision: Some(decision),
             link: link_text,
+            kind: hdr_env.kind,
+            display: Some(hdr_env.display_text()),
         };
         let audio = s.audio.iter().find(|t| t.selected);
         let inputs = crate::playback_info::Inputs {
@@ -226,11 +312,22 @@ impl Controls {
             live: s.live,
             audio_only: s.audio_only,
             outlook: self.outlook_reason.clone(),
-            decoder_note: pb.software_note().map(str::to_string),
+            decoder_note: pb
+                .software_note()
+                .map(str::to_string)
+                .or_else(|| {
+                    (!crate::gpu_device::ten_bit_planes()
+                        && declared.is_some_and(|c| c.range.is_hdr()))
+                    .then(|| "this GPU has no 16 bit textures, 10 bit video is shown as 8 bit".to_string())
+                }),
             attempts: pb.decoder_attempts(),
             container: s.container.clone(),
         };
         self.info = Some(crate::playback_info::PlaybackInfo::build(&inputs));
+        if let Some(hdr) = self.info.as_ref().and_then(|i| i.sections().find(|s| s.title == "HDR")) {
+            let rows: Vec<String> = hdr.rows.iter().map(|r| format!("{}: {}", r.label, r.value)).collect();
+            log::debug!("info panel HDR: {}", rows.join("; "));
+        }
         self.info_age = 0.0;
     }
 
@@ -243,9 +340,7 @@ impl Controls {
 
     pub fn reset(&mut self) {
         let prefs = self.prefs.clone();
-        let env = self.hdr_env;
         *self = Controls::new(prefs);
-        self.hdr_env = env;
     }
 
     pub fn context(&self, pb: &Playback) -> Context {
@@ -264,6 +359,7 @@ impl Controls {
             paused: s.is_some_and(|s| s.phase == Phase::Paused),
             has_next: s.is_some_and(|s| s.next.is_some()),
             has_prev: false,
+            info_tabs: s.map(|s| info_tabs(s, self.programme_ready)).unwrap_or_default(),
             chips,
         }
     }
@@ -382,6 +478,7 @@ impl Controls {
     }
 
     pub fn key(&mut self, key: Key, pb: &mut Playback, data: &crate::data::Data) -> bool {
+        self.follow_focus();
         let cx = self.context(pb);
         let focus_before = self.overlay.focus.clone();
         let action = self.overlay.press(key, &cx);
@@ -409,18 +506,11 @@ impl Controls {
                 pb.player.set_muted(self.muted);
             }
             Action::OpenMenu(Menu::Info) => {
-                if pb.session.as_ref().is_some_and(|s| s.live) {
-                    self.overlay.focus = Focus::Menu(Menu::Programme, 0);
-                } else if chapter_starts.is_empty() {
-                    self.overlay.focus = Focus::Menu(Menu::Stats, 0);
+                let first = self.first_info_tab(pb);
+                self.overlay.focus = Focus::Menu(first, 0);
+                if first == Menu::Stats {
                     self.info_age = f32::MAX;
-                } else {
-                    self.overlay.focus = Focus::Menu(Menu::Chapters, 0);
                 }
-            }
-            Action::OpenMenu(Menu::Stats) => {
-                self.overlay.focus = Focus::Menu(Menu::Stats, 0);
-                self.info_age = f32::MAX;
             }
             Action::OpenMenu(m) => {
                 let start = self.selected_index(m, pb);
@@ -530,30 +620,54 @@ impl Controls {
         }
     }
 
-    pub fn toggle_programme(&mut self, pb: &Playback) {
+    fn info_chip(pb: &Playback) -> usize {
+        pb.session
+            .as_ref()
+            .map(chips_for)
+            .and_then(|l| l.iter().position(|x| *x == Chip::Info))
+            .unwrap_or(0)
+    }
+
+    fn info_open(&self) -> bool {
+        self.overlay.focus.menu().is_some_and(Menu::is_info_tab)
+    }
+
+    pub fn first_info_tab(&self, pb: &Playback) -> Menu {
+        pb.session
+            .as_ref()
+            .map(|s| info_tabs(s, self.programme_ready))
+            .and_then(|t| t.first().copied())
+            .unwrap_or(Menu::Stats)
+    }
+
+    pub fn key_info_tab(&self, pb: &Playback) -> Menu {
+        let live = pb.session.as_ref().is_some_and(|s| s.live);
+        if live && self.programme_ready {
+            Menu::Programme
+        } else {
+            Menu::Stats
+        }
+    }
+
+    pub fn open_info_tab(&mut self, pb: &Playback, tab: Menu) {
         if pb.session.is_none() {
             return;
         }
+        let tab = if pb
+            .session
+            .as_ref()
+            .is_some_and(|s| info_tabs(s, self.programme_ready).contains(&tab))
+        {
+            tab
+        } else {
+            self.first_info_tab(pb)
+        };
+        self.follow_focus();
         self.overlay.idle = 0.0;
-        let chip_of = |c: Chip| {
-            pb.session
-                .as_ref()
-                .map(chips_for)
-                .and_then(|l| l.iter().position(|x| *x == c))
-                .unwrap_or(0)
-        };
-        self.overlay.focus = match self.overlay.focus {
-            Focus::Menu(Menu::Programme, _) => Focus::Bar(chip_of(Chip::Info)),
-            Focus::Menu(Menu::Stats, _) => Focus::Bar(chip_of(Chip::Stats)),
-            _ => Focus::Menu(Menu::Programme, 0),
-        };
-    }
-
-    pub fn open_stats(&mut self, pb: &Playback) {
-        if pb.session.is_some() {
-            self.overlay.idle = 0.0;
-            self.overlay.focus = Focus::Menu(Menu::Stats, 0);
+        self.overlay.focus = Focus::Menu(tab, 0);
+        if tab == Menu::Stats {
             self.info_age = f32::MAX;
+            log::debug!("playback info panel opened");
         }
     }
 
@@ -561,19 +675,16 @@ impl Controls {
         if pb.session.is_none() {
             return;
         }
-        if matches!(self.overlay.focus, Focus::Menu(Menu::Stats, _)) {
-            let back = pb
-                .session
-                .as_ref()
-                .map(chips_for)
-                .and_then(|c| c.iter().position(|x| *x == Chip::Stats))
-                .unwrap_or(0);
-            self.overlay.focus = Focus::Bar(back);
+        if self.info_open() {
+            self.overlay.focus = Focus::Bar(Self::info_chip(pb));
             return;
         }
-        self.overlay.idle = 0.0;
-        self.overlay.focus = Focus::Menu(Menu::Stats, 0);
-        self.info_age = f32::MAX;
+        let first = self.key_info_tab(pb);
+        self.open_info_tab(pb, first);
+    }
+
+    pub fn open_stats(&mut self, pb: &Playback) {
+        self.open_info_tab(pb, Menu::Stats);
     }
 
     pub fn step(&mut self, dt: f32, paused: bool, reduced: bool) {
@@ -772,6 +883,34 @@ mod tests {
         c.key(Key::Down, &mut pb, &d);
         c.key(Key::Select, &mut pb, &d);
         assert_eq!(actions(&pb).last().unwrap(), "seek_to 100");
+    }
+
+    fn info_chips(c: &Controls, pb: &Playback) -> usize {
+        let cx = c.context(pb);
+        cx.chips
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| {
+                let mut o = Overlay::new(4.0);
+                o.focus = Focus::Bar(*i);
+                matches!(
+                    o.press(Key::Select, &cx),
+                    Action::OpenMenu(Menu::Info | Menu::Stats | Menu::Programme | Menu::Chapters)
+                )
+            })
+            .count()
+    }
+
+    #[test]
+    fn the_bar_has_exactly_one_info_chip_for_live_movie_and_radio() {
+        let (pb, _d, c) = playing("movie-1");
+        assert_eq!(info_chips(&c, &pb), 1, "movie");
+        let (pb, _d, c) = playing("channel-1");
+        assert!(pb.session.as_ref().unwrap().live);
+        assert_eq!(info_chips(&c, &pb), 1, "live");
+        let (mut pb, _d, c) = playing("channel-1");
+        pb.session.as_mut().unwrap().audio_only = true;
+        assert_eq!(info_chips(&c, &pb), 1, "radio");
     }
 
     #[test]

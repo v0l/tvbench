@@ -1,6 +1,6 @@
 # HDR
 
-Status: HDR output to a real TV is not verified on hardware. Everything that touches a display is checked in software only (lavapipe, fake DRM device, a real HDR monitor EDID).
+Status: HDR10 output from the desktop window is checked on a real HDR monitor on Linux (see below and [status.md](status.md)). HDR output to a real TV is not verified on hardware: the image path is checked in software only (lavapipe, fake DRM device, real HDR monitor EDIDs).
 
 ## Reading the stream colour
 
@@ -8,7 +8,7 @@ Status: HDR output to a real TV is not verified on hardware. Everything that tou
 
 ## Two paths
 
-`tv_core::hdr::decide_hdr_output` picks per frame. HDR output needs all of: the setting is Auto, the content is HDR10 or HLG, the TV EDID reports PQ and static metadata type 1, and `choose_hdr_link` finds a link that carries 10 bit. Anything else tone maps to SDR. Dolby Vision is covered in [dolby-vision.md](dolby-vision.md): profile 5 and 8.2 are mapped with the RPU and then follow the same decision as HDR10.
+`tv_core::hdr::decide_hdr_output` picks per frame. HDR output needs all of: the setting is Auto, the content is HDR10 or HLG, the display EDID reports PQ and static metadata type 1, and `choose_hdr_link` finds a link that carries 10 bit. In a window the surface must also offer the PQ colour space (`limit_to_surface`). Anything else tone maps to SDR. Dolby Vision is covered in [dolby-vision.md](dolby-vision.md): profile 5 and 8.2 are mapped with the RPU and then follow the same decision as HDR10.
 
 ### SDR path
 
@@ -37,9 +37,17 @@ Test clips are 1 second, 320x180, generated with ffmpeg `smptehdbars` (no third 
 
 Stills: ![SDR tone map before and after](media/hdr10-before-after.png) is the old BT.709 conversion (left) against the tone map (right). ![HDR output](media/hdr10-output-signal.png) is the SDR tone map (left) against the 10 bit PQ signal the TV would receive (right, top 8 bits per channel). The PQ signal looks bright and flat on an SDR display, as PQ does.
 
-## Does the TV support HDR
+## Does the display support HDR
 
-`crates/tv-app/src/edid.rs` parses the CTA-861 HDR static metadata block from `/sys/class/drm/*HDMI*/edid`: EOTFs (SDR, HDR gamma, PQ, HLG), static metadata type 1, desired luminance, and YCbCr 4:2:2 and 4:2:0 support. The test uses the EDID of a real HDR10 monitor (800 nit, PQ, no HLG), `tests/data/edid_hdr_monitor.hex`, from the public linuxhw EDID collection. No EDID of the user's TV was available.
+`crates/tv-app/src/edid.rs` parses the CTA-861 HDR static metadata block: EOTFs (SDR, HDR gamma, PQ, HLG), static metadata type 1, desired luminance, BT.2020 RGB colorimetry, and YCbCr 4:2:2 and 4:2:0 support. Tests use two real EDIDs: an 800 nit HDR10 monitor from the public linuxhw collection (`tests/data/edid_hdr_monitor.hex`) and a Samsung Odyssey G95SD (`tests/data/edid_odyssey_g95sd.hex`, serial string zeroed, 400 nits, PQ, no HLG). No EDID of the user's TV was available.
+
+Where the EDID comes from:
+
+- Direct display on the image: the connector the launcher drives.
+- Windowed app on Linux: `read_window_display` reads `/sys/class/drm/*/edid` of connected connectors (HDMI and DisplayPort) and picks the one named like the window's monitor (`DP-1`). With no monitor name it takes the only connected display, and with several it reads nothing.
+- macOS, Windows, Android, iOS and webOS windows: nothing is read yet, so the panel and Settings say the display was not read on this platform and HDR video is tone mapped to SDR. NSScreen EDR headroom and the DXGI output description are not wired in.
+
+The decision tells four cases apart, and the info panel and the Settings hint say which, naming the TV on the image and the display on a desktop: display not read (`DisplayNotRead`), read without HDR10 (`DisplayHasNoPq`), HDR10 display but the window surface offers no PQ colour space (`SurfaceHasNoPq`), and HDR output on. The panel also shows the stream's mastering display and content light level when the stream has them.
 
 ## The link
 
@@ -77,7 +85,18 @@ The cage patch, for the record: about 100 lines in `cage.c` and `output.c` creat
 
 ## wgpu surface colour space
 
-wgpu 30 can request it. `SurfaceConfiguration::color_space` takes `SurfaceColorSpace::Bt2100Pq`, which the Vulkan backend maps to `VK_COLOR_SPACE_HDR10_ST2084_EXT`, and `SurfaceCapabilities::color_spaces(format)` reports whether the surface offers it. `window.rs` configures `Rgb10a2Unorm` with `Bt2100Pq` only when the capability is there, the setting is Auto, and `decide_hdr_output` says HDR. Whether the Mesa v3dv driver on the Pi exposes that colour space on a Wayland surface was not checked, because it needs the image and a TV. If it does not, the surface stays SDR and the box tone maps.
+The software decode path keeps 10 bit video as P010 frames and reads the stream colour (transfer, mastering display, content light) from the container, so a 10 bit HDR10 file on the software path still turns HDR output on. The device is opened by `gpu_device::open`, which asks for `TEXTURE_FORMAT_16BIT_NORM` when the adapter has it, needed for 10 bit planes. When a file is HDR but the decode path returns no colour, the info panel says `decoder path drops HDR metadata` under Why SDR.
+
+wgpu 30 can request it. `SurfaceConfiguration::color_space` takes `SurfaceColorSpace::Bt2100Pq`, which the Vulkan backend maps to `VK_COLOR_SPACE_HDR10_ST2084_EXT`, and `SurfaceCapabilities::color_spaces(format)` reports whether the surface offers it. `window.rs` owns its swapchain and reconfigures it to `Rgb10a2Unorm` with `Bt2100Pq` while `decide_hdr_output` says HDR and the surface offers the colour space, and back to the SDR format when it does not. The tone map targets the display's EDID peak.
+
+On Linux with Hyprland and NVIDIA this is the whole request: the Vulkan driver sends the compositor a BT.2020 PQ image description, and with `cm_auto_hdr` Hyprland switches the connector to `BT2020_RGB` with a PQ metadata blob built from the panel's EDID while the window is fullscreen. A tiled window stays SDR on the link and the compositor converts. Run on a real display, see [status.md](status.md):
+
+```
+TVBENCH_SKIP_SETUP=1 TVBENCH_KIOSK=1 TVBENCH_DECODE=software \
+  tvbench --bench --bench-scenarios DIR --bench-scenario NAME --bench-item /path/clip/hdr10.mp4
+```
+
+with a scenario of a `play` step and an `info` step, and the connector read before, during and after with lumina's `scripts/drm_hdr_state.py /dev/dri/card0 DP-1`. Put the clip in a folder of its own: the benchmark source scans the clip's folder. The surface colour space on the Pi's Mesa v3dv under Wayland was not checked. If it is missing, the panel says the window cannot ask for HDR and the box tone maps.
 
 ## Not verified on hardware: on box checks
 

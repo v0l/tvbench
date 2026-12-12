@@ -25,7 +25,7 @@ pub struct Report {
 enum Kind {
     Alsa { pcm: PCM, buffer_frames: u64 },
     Null { started: Option<Instant>, paused_at: Option<Instant>, paused_for: Duration },
-    Queued { delay_frames: u64 },
+    Queued { delay_frames: u64, period_frames: Option<usize> },
 }
 
 pub struct Output {
@@ -53,11 +53,24 @@ impl Output {
 
     pub fn queued(delay_frames: u64) -> Output {
         Output {
-            kind: Kind::Queued { delay_frames },
+            kind: Kind::Queued {
+                delay_frames,
+                period_frames: None,
+            },
             written: 0,
             underruns: 0,
             played_reported: 0,
             name: "queued".into(),
+        }
+    }
+
+    pub fn queued_with_period(delay_frames: u64, period_frames: usize) -> Output {
+        Output {
+            kind: Kind::Queued {
+                delay_frames,
+                period_frames: Some(period_frames),
+            },
+            ..Output::queued(delay_frames)
         }
     }
 
@@ -100,8 +113,34 @@ impl Output {
         match &self.kind {
             Kind::Alsa { buffer_frames, .. } => Some((buffer_frames * 1000 / RATE as u64) as u32),
             Kind::Null { .. } => None,
-            Kind::Queued { delay_frames } => Some((delay_frames * 1000 / RATE as u64) as u32),
+            Kind::Queued { delay_frames, .. } => Some((delay_frames * 1000 / RATE as u64) as u32),
         }
+    }
+
+    pub fn period_frames(&self) -> Option<usize> {
+        match &self.kind {
+            Kind::Alsa { pcm, .. } => pcm
+                .hw_params_current()
+                .ok()
+                .and_then(|h| h.get_period_size().ok())
+                .filter(|p| *p > 0)
+                .map(|p| p as usize),
+            Kind::Queued { period_frames, .. } => *period_frames,
+            Kind::Null { .. } => None,
+        }
+    }
+
+    pub fn write_clocked(
+        &mut self,
+        interleaved: &[f32],
+        mut played: impl FnMut(u64),
+    ) -> Result<(), String> {
+        let step = self.period_frames().unwrap_or(usize::MAX / 4) * CHANNELS as usize;
+        for chunk in interleaved.chunks(step.max(CHANNELS as usize)) {
+            self.write(chunk)?;
+            played(self.take_played_samples());
+        }
+        Ok(())
     }
 
     pub fn write(&mut self, interleaved: &[f32]) -> Result<(), String> {
@@ -129,7 +168,7 @@ impl Output {
                 let delay = pcm.delay().unwrap_or(0).max(0) as u64;
                 self.written.saturating_sub(delay)
             }
-            Kind::Queued { delay_frames } => self.written.saturating_sub(*delay_frames),
+            Kind::Queued { delay_frames, .. } => self.written.saturating_sub(*delay_frames),
             Kind::Null { started, paused_at, paused_for } => {
                 let Some(start) = started else {
                     return 0;
@@ -302,6 +341,48 @@ mod tests {
         let offset = handle.position().abs_diff(video_present);
         assert!(offset <= period, "clock {:?} want {audio_present:?}", handle.position());
         assert_eq!(out.report().queued_ms, Some((delay * 1000 / RATE as u64) as u32));
+    }
+
+    #[test]
+    fn the_clock_moves_one_device_period_at_a_time_not_one_decoded_block() {
+        let period = 256;
+        let mut out = Output::queued_with_period(4504, period);
+        out.write(&vec![0.0; 4504 * CHANNELS as usize]).unwrap();
+        out.take_played_samples();
+        let mp2_block = 1152;
+        let mut steps = Vec::new();
+        out.write_clocked(&vec![0.0; mp2_block * CHANNELS as usize], |s| {
+            steps.push(s / CHANNELS as u64)
+        })
+        .unwrap();
+        assert_eq!(steps.iter().sum::<u64>(), mp2_block as u64);
+        assert!(
+            steps.iter().all(|s| *s <= period as u64),
+            "the clock jumped {steps:?} frames at once"
+        );
+    }
+
+    #[test]
+    fn a_300_ms_device_queue_is_taken_off_the_clock_within_one_video_frame() {
+        let delay = 300 * RATE as u64 / 1000;
+        let mut out = Output::queued(delay);
+        let handle = lumina_video_core::audio::AudioHandle::new();
+        handle.set_audio_format(RATE, CHANNELS);
+        let trim_ms = 50;
+        handle.set_audio_base_pts(crate::audio_pipe::clock_base(Duration::from_secs(10), trim_ms));
+        handle.start_playback_epoch();
+        let block = 1152;
+        for _ in 0..200 {
+            out.write(&vec![0.0; block * CHANNELS as usize]).unwrap();
+            handle.add_samples_played(out.take_played_samples());
+        }
+        let written = Duration::from_secs_f64((200 * block) as f64 / RATE as f64);
+        let heard = Duration::from_secs(10) + written - Duration::from_millis(300);
+        let frame = Duration::from_millis(40);
+        let shown_with_trim = heard + Duration::from_millis(trim_ms as u64);
+        assert!(handle.position().abs_diff(shown_with_trim) <= frame, "{:?} want {shown_with_trim:?}", handle.position());
+        let without_compensation = Duration::from_secs(10) + written + Duration::from_millis(trim_ms as u64);
+        assert!(handle.position().abs_diff(without_compensation) >= Duration::from_millis(250));
     }
 
     #[test]

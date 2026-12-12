@@ -10,7 +10,7 @@ use tv_app::view_settings::Pref;
 const AA_SMALL: f32 = 4.5;
 const AA_LARGE: f32 = 3.0;
 const LARGE_TEXT_PX: f32 = 24.0;
-const PAPER: [f32; 3] = [0.953, 0.933, 0.902];
+const PAPER: [f32; 3] = [0.043, 0.063, 0.086];
 const LABEL_ALPHA: f32 = 0.92;
 const DIM_ALPHA: f32 = 0.6;
 
@@ -74,7 +74,12 @@ fn check(high: bool) -> Vec<String> {
         let boxes = st.r.measured_text_boxes(&p);
         let inside: Vec<_> = boxes
             .iter()
-            .filter(|b| b.2 >= rect.y * s - 1.0 && b.2 + b.4 <= rect.bottom() * s + 1.0)
+            .filter(|b| {
+                b.1 >= rect.x * s - 1.0
+                    && b.1 + b.3 <= rect.right() * s + 1.0
+                    && b.2 >= rect.y * s - 1.0
+                    && b.2 + b.4 <= rect.bottom() * s + 1.0
+            })
             .collect();
         if inside.is_empty() {
             failures.push(format!("{kind} high={high}: no text inside the focused row"));

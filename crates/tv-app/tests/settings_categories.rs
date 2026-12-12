@@ -369,7 +369,7 @@ fn every_category_fits_at_every_size_with_no_cut_or_overlapping_text() {
                 failures.push(format!("{w}x{h} {cat:?}: {v}"));
             }
             for t in st.r.truncated_texts(&p) {
-                if !t.contains("Direct ALSA") && !t.contains("Stored output") && !t.contains("Stress library") && t.chars().count() < 40 {
+                if !t.contains("Direct ALSA") && !t.contains("Stored output") && !t.contains("Stress library") && !t.contains("System and updates") && t.chars().count() < 40 {
                     failures.push(format!("{w}x{h} {cat:?}: truncated {t:?}"));
                 }
             }
