@@ -221,11 +221,15 @@ fn the_wheel_never_scrolls_past_either_end_on_any_list() {
         }
         frames(&mut a, &mut st, W, H, 90);
         let end = snapshot(&a);
-        let on_screen = end
-            .iter()
-            .filter(|(_, r)| r.bottom() > 0.0 && r.y < H)
-            .count();
-        assert!(on_screen > 0, "{name}: the wheel scrolled every row off the screen");
+        let painted = {
+            st.begin_frame(1.0 / 60.0);
+            let p = a.paint(&mut st, W, H);
+            p.text_boxes()
+                .iter()
+                .filter(|(_, x, y, _, h)| *x > 320.0 && *y > 130.0 && *y + *h <= H + 1.0)
+                .count()
+        };
+        assert!(painted > 0, "{name}: the wheel scrolled every row off the screen");
         for _ in 0..40 {
             wheel(&mut a, -5.0);
         }
