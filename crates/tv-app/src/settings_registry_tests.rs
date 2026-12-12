@@ -110,6 +110,8 @@ fn expected(p: Pref) -> (CategoryId, &'static str) {
             (SystemUpdates, "Updates")
         }
         Pref::System | Pref::Benchmark => (SystemUpdates, "About"),
+        #[cfg(feature = "os")]
+        Pref::Power => (SystemUpdates, "About"),
         Pref::Logs | Pref::ClearCache => (SystemUpdates, "Diagnostics"),
     }
 }

@@ -14,6 +14,8 @@ pub mod settings_rows;
 pub mod audio_probe;
 pub mod av_offset;
 pub mod cadence;
+#[cfg(feature = "os")]
+pub mod power_health;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod pw_xruns;
 #[cfg(all(target_os = "linux", feature = "desktop"))]

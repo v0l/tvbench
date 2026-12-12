@@ -96,6 +96,7 @@ Old is the category before this change. Shown when: always, `os` (built with the
 | Install security updates automatically | `OsSecurity` | Updates | System and updates | Updates | Toggle | `os`, updates | the system's unattended upgrades setting, not in `config.db` |
 | Last update result | `OsResult` | Updates | System and updates | Updates | Info | `os`, updates | not stored |
 | About this box | `System` | System | System and updates | About | Info | always | not stored |
+| Power supply | `Power` | System | System and updates | About | Info | `os` | not stored; per boot history in `power-boots.txt` in the diag dir |
 | Benchmark | `Benchmark` | System | System and updates | About | Info | always | not stored |
 | Logs | `Logs` | System | System and updates | Diagnostics | Open | always | not stored |
 | Clear cache | `ClearCache` | System | System and updates | Diagnostics | Action: Clear | always | not stored |

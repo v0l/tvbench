@@ -35,6 +35,8 @@ pub struct Env {
     pub os_updates: crate::os_updates::OsUpdates,
     #[cfg(feature = "os")]
     pub cec: crate::cec_link::CecLink,
+    #[cfg(feature = "os")]
+    pub power: Option<crate::power_health::PowerHealth>,
     pub ladder: crate::quality_ladder::Ladder,
     pub audio: crate::audio_control::AudioControl,
     pub network: tv_core::network::NetworkStatus,
@@ -329,6 +331,7 @@ impl App {
         {
             app.env.os_updates = crate::os_updates::OsUpdates::from_env();
             app.env.cec = crate::cec_link::CecLink::from_env();
+            app.env.power = Some(crate::power_health::PowerHealth::system());
             app.env.net_backend = std::sync::Arc::new(tv_core::netsys::SystemBackend::system());
         }
         app.net =
@@ -408,6 +411,8 @@ impl App {
             os_updates: crate::os_updates::OsUpdates::absent(),
             #[cfg(feature = "os")]
             cec: crate::cec_link::CecLink::new(None),
+            #[cfg(feature = "os")]
+            power: None,
             ladder: crate::quality_ladder::Ladder::new(
                 Quality::from_env_var("TVBENCH_QUALITY").unwrap_or(Quality::High),
             ),
@@ -2184,6 +2189,10 @@ impl App {
         #[cfg(feature = "os")]
         if matches!(self.screen, Page::Settings(_)) {
             self.env.cec.refresh();
+        }
+        #[cfg(feature = "os")]
+        if let Some(text) = self.env.power.as_mut().and_then(|p| p.step(dt)) {
+            self.show_toast(text);
         }
         self.pump_remote();
         self.input_tick(dt);

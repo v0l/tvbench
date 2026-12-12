@@ -255,6 +255,15 @@ impl SettingsView {
                 s("Automatic uses the motion adaptive filter and drops to bob when the GPU is too slow"),
             ),
             #[cfg(feature = "os")]
+            Pref::Power => {
+                let (value, hint) = env
+                    .power
+                    .as_ref()
+                    .map(|p| p.status())
+                    .unwrap_or_else(|| (s("Unknown"), String::new()));
+                (s("Power supply"), value, hint)
+            }
+            #[cfg(feature = "os")]
             Pref::RefreshMatch => (
                 s("Match refresh rate"),
                 env.settings.refresh_match.label().to_string(),

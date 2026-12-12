@@ -314,6 +314,8 @@ pub static REGISTRY: [Category; 7] = [
                 "About",
                 &[
                     row(Pref::System, Kind::Info),
+                    #[cfg(feature = "os")]
+                    row(Pref::Power, Kind::Info),
                     row(Pref::Benchmark, Kind::Info),
                 ],
             ),

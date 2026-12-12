@@ -33,6 +33,7 @@ pub mod outlook;
 pub mod netstatus;
 pub mod network;
 pub mod playback;
+pub mod power;
 pub mod provider;
 pub mod provider_tests;
 pub mod redact;

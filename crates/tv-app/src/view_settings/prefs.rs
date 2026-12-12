@@ -44,6 +44,8 @@ pub enum Pref {
     Display,
     #[cfg(feature = "os")]
     RefreshMatch,
+    #[cfg(feature = "os")]
+    Power,
     HdrOutput,
     Deinterlace,
     DeinterlaceQuality,
@@ -94,6 +96,8 @@ impl Pref {
             Pref::Display => "Display link",
             #[cfg(feature = "os")]
             Pref::RefreshMatch => "Match refresh rate",
+            #[cfg(feature = "os")]
+            Pref::Power => "Power supply",
             Pref::HdrOutput => "HDR output",
             Pref::Deinterlace => "Deinterlacing",
             Pref::DeinterlaceQuality => "Deinterlacing quality",
@@ -138,6 +142,7 @@ impl Pref {
             Pref::CecActive,
             Pref::Display,
             Pref::RefreshMatch,
+            Pref::Power,
         ]);
         v.extend(crate::subtitle_prefs::ROWS.iter().map(|r| Pref::Subtitle(*r)));
         v.extend(crate::audio_control::ROWS.iter().map(|r| Pref::Audio(*r)));
