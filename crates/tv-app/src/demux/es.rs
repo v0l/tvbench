@@ -98,7 +98,19 @@ pub fn hevc_nal_type(nal: &[u8]) -> u8 {
 }
 
 pub fn h264_is_key(annexb: &[u8]) -> bool {
-    split_annexb(annexb).iter().any(|n| h264_nal_type(n) == 5)
+    let nals = split_annexb(annexb);
+    nals.iter().any(|n| h264_nal_type(n) == 5)
+        || nals.iter().any(|n| h264_nal_type(n) == 7) && nals.iter().any(|n| h264_intra_slice(n))
+}
+
+fn h264_intra_slice(nal: &[u8]) -> bool {
+    if h264_nal_type(nal) != 1 {
+        return false;
+    }
+    let head = unescape(&nal[1..nal.len().min(16)]);
+    let mut r = BitReader::new(&head);
+    r.ue().is_some_and(|first_mb| first_mb == 0)
+        && r.ue().is_some_and(|slice_type| matches!(slice_type % 5, 2 | 4))
 }
 
 pub fn hevc_is_key(annexb: &[u8]) -> bool {

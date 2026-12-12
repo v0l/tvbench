@@ -140,6 +140,51 @@ fn transport_stream_built_from_the_clip_demuxes_with_both_streams() {
     assert!(out.iter().any(|p| p.kind == PacketKind::Audio));
 }
 
+fn without_idr(packets: &[tv_app::demux::Packet]) -> Vec<tv_app::demux::Packet> {
+    packets
+        .iter()
+        .cloned()
+        .map(|mut p| {
+            if p.kind == PacketKind::Video {
+                let mut data = p.chunk.data.clone();
+                for i in 0..data.len().saturating_sub(4) {
+                    if data[i..i + 3] == [0, 0, 1] && data[i + 3] & 0x1F == 5 {
+                        data[i + 3] = (data[i + 3] & 0xE0) | 1;
+                    }
+                }
+                p.chunk.data = data;
+            }
+            p
+        })
+        .collect()
+}
+
+#[test]
+fn a_broadcast_with_intra_slices_and_no_idr_starts_at_the_first_sequence_header() {
+    let (info, packets) = mp4_packets();
+    let packets = without_idr(&packets);
+    assert!(packets.iter().all(|p| p.kind != PacketKind::Video
+        || es::split_annexb(&p.chunk.data).iter().all(|n| es::h264_nal_type(n) != 5)));
+    let mut d = TsDemuxer::open(mem(make_ts(&info, &packets)), 0.0).unwrap();
+    let out = drain(&mut d);
+    let video: Vec<_> = out.iter().filter(|p| p.kind == PacketKind::Video).collect();
+    let want = packets.iter().filter(|p| p.kind == PacketKind::Video).count();
+    assert!(!video.is_empty(), "no picture came out of {want}");
+    assert!(out[0].kind == PacketKind::Video && out[0].chunk.key);
+    assert!(video.len() + 2 >= want, "{} of {want}", video.len());
+    assert!(out.iter().any(|p| p.kind == PacketKind::Audio));
+}
+
+#[test]
+fn a_predicted_slice_after_a_sequence_header_is_not_a_key_frame() {
+    let sps_pps = [0, 0, 0, 1, 0x67, 0x42, 0, 0x1E, 0, 0, 0, 1, 0x68, 0xCE];
+    let i_slice = [0, 0, 0, 1, 0x61, 0x88];
+    let p_slice = [0, 0, 0, 1, 0x41, 0x9A];
+    assert!(es::h264_is_key(&[&sps_pps[..], &i_slice[..]].concat()));
+    assert!(!es::h264_is_key(&[&sps_pps[..], &p_slice[..]].concat()));
+    assert!(!es::h264_is_key(&i_slice));
+}
+
 #[test]
 fn transport_stream_picks_up_mid_stream_at_a_key_frame() {
     let (info, packets) = mp4_packets();
