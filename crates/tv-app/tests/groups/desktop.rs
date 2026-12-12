@@ -1,6 +1,8 @@
 #![allow(clippy::duplicate_mod)]
 #[path = "../deinterlace_rate.rs"]
 mod deinterlace_rate;
+#[path = "../live_join.rs"]
+mod live_join;
 #[path = "../dovi_player.rs"]
 mod dovi_player;
 #[path = "../hls_timeline.rs"]
