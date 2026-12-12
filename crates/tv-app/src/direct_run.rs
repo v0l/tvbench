@@ -157,6 +157,13 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
         }
     }
 
+    pub fn write_still(&mut self, path: &std::path::Path, w: f32, h: f32) -> Result<(), String> {
+        let p = self.app.paint(&mut self.stage, w, h);
+        self.stage.r.render(&p).map_err(|e| e.to_string())?;
+        let (fw, fh, rgba) = self.stage.r.read_rgba().map_err(|e| e.to_string())?;
+        glass_bench_render::image_out::write_png(path, fw, fh, &rgba).map_err(|e| e.to_string())
+    }
+
     pub fn tick(&mut self, dt: f32) -> Result<PresentOutcome, String> {
         let (decision, colour) = self.app.hdr_decision();
         self.tick_with(decision, colour, dt)
@@ -406,6 +413,7 @@ mod real {
         )));
         let trace_input = std::env::var_os("TVBENCH_TRACE").is_some();
         let mut settle_at: Option<Instant> = None;
+        let mut still_count = 0u32;
         let started = Instant::now();
         let mut last = Instant::now();
         let mut prev_frame: Option<Instant> = None;
@@ -440,7 +448,6 @@ mod real {
             }
             if trace_input
                 && settle_at.is_some_and(|t| now >= t)
-                && lp.app.osk_focus().is_some()
                 && let Some(mode) = lp.display.mode()
             {
                 settle_at = None;
@@ -448,6 +455,14 @@ mod real {
                     "{}",
                     lp.app.focus_trace(mode.width as f32, mode.height as f32)
                 );
+                if let Some(dir) = std::env::var_os("TVBENCH_STILL_DIR") {
+                    still_count += 1;
+                    let path = std::path::Path::new(&dir).join(format!("{still_count:03}.png"));
+                    match lp.write_still(&path, mode.width as f32, mode.height as f32) {
+                        Ok(()) => log::info!("still {}", path.display()),
+                        Err(e) => log::warn!("still {}: {e}", path.display()),
+                    }
+                }
             }
             let frames_before = lp.frames;
             match lp.tick(dt) {
