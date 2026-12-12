@@ -145,7 +145,9 @@ fn flat_start(info: &PlaybackInfo, column: usize) -> usize {
         .count()
 }
 
-fn item_spans(col: &Column) -> (Vec<(f32, f32)>, Vec<(f32, f32)>) {
+type Span = (f32, f32);
+
+fn item_spans(col: &Column) -> (Vec<Span>, Vec<Span>) {
     let mut y = 0.0;
     let mut all = Vec::new();
     let mut rows = Vec::new();
