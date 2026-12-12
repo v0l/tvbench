@@ -8,7 +8,7 @@ use tv_app::cursor_policy::{CursorDriver, CursorEvent, CursorSink};
 use tv_app::device_input::InputRouter;
 use tv_app::frame_pump::{Acquired, FramePump, FrameSurface, GpuBusy};
 use tv_app::stage::Stage;
-use tv_core::input::{Button, Event, Ime, KeyName, Mods, Point, TouchPhase};
+use tv_core::input::{Button, Event, Ime, Point, TouchPhase};
 use winit::application::ApplicationHandler;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
@@ -113,8 +113,6 @@ struct Shell {
     kiosk: bool,
     mods: ModifiersState,
     router: InputRouter,
-    touch_back: tv_app::touch_back::TouchBack,
-    touch_slop: tv_app::touch_slop::TouchSlop,
     frame_log: tv_app::frame_log::FrameLog,
     started: Instant,
     first_frame: tv_app::updates::FirstFrame,
@@ -407,7 +405,11 @@ impl ApplicationHandler for Shell {
                     winit::event::TouchPhase::Ended => TouchPhase::Ended,
                     winit::event::TouchPhase::Cancelled => TouchPhase::Cancelled,
                 };
-                let now = self.started.elapsed().as_secs_f32();
+                self.app.input(Event::Touch {
+                    id: t.id,
+                    phase,
+                    at: point(t.location),
+                });
                 if cfg!(feature = "ios") && phase != TouchPhase::Moved {
                     log::debug!(
                         "touch {phase:?} id {} px {:.0},{:.0} {}",
@@ -417,31 +419,6 @@ impl ApplicationHandler for Shell {
                         self.app.describe_touch(point(t.location))
                     );
                 }
-                if self.touch_back.touch(
-                    t.id,
-                    phase,
-                    point(t.location),
-                    live.config.width as f32,
-                    now,
-                ) {
-                    let key = |down| Event::Key {
-                        key: KeyName::Escape,
-                        down,
-                        mods: Mods::default(),
-                        repeat: false,
-                    };
-                    self.app.input(key(true));
-                    self.app.input(key(false));
-                    live.window.request_redraw();
-                    return;
-                }
-                self.touch_slop
-                    .set_radius(10.0 * live.window.scale_factor() as f32);
-                let Some((phase, at)) = self.touch_slop.filter(t.id, phase, point(t.location))
-                else {
-                    return;
-                };
-                self.app.input(Event::Touch { id: t.id, phase, at });
             }
             WindowEvent::Ime(ime) => match ime {
                 winit::event::Ime::Preedit(text, cursor) => {
@@ -729,8 +706,6 @@ fn run_inner(bench_options: Option<tv_app::bench::options::Options>) -> Result<(
             std::env::var("TVBENCH_EVDEV").is_ok(),
         ),
         started: Instant::now(),
-        touch_back: Default::default(),
-        touch_slop: tv_app::touch_slop::TouchSlop::new(12.0),
         frame_log: Default::default(),
         first_frame: tv_app::updates::FirstFrame::from_env(),
         external_until: Instant::now(),

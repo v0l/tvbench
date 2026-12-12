@@ -2576,6 +2576,7 @@ impl App {
         let lay = Layout::new(w, h, self.env.settings.overscan);
         st.tex.view = (w as u32, h as u32);
         st.tex.ui_scale = lay.scale;
+        self.set_input_width(w);
         self.env.layout = lay;
         p.push_scale_about(0.0, 0.0, lay.scale);
         let m = self.env.settings.overscan as f32 * 0.01;
@@ -2929,6 +2930,10 @@ impl App {
             Page::Search(s) => s.spans.clone(),
             _ => Vec::new(),
         }
+    }
+
+    pub fn set_input_width(&mut self, w: f32) {
+        self.input.set_width(w);
     }
 
     pub fn settle(&mut self, secs: f32) {

@@ -17,9 +17,46 @@ enum Way {
     Escape,
     Pointer,
     MouseBack,
+    EdgeSwipe,
+    TwoFingerTap,
 }
 
-const WAYS: [Way; 4] = [Way::Key, Way::Escape, Way::Pointer, Way::MouseBack];
+const WAYS: [Way; 6] = [
+    Way::Key,
+    Way::Escape,
+    Way::Pointer,
+    Way::MouseBack,
+    Way::EdgeSwipe,
+    Way::TwoFingerTap,
+];
+
+fn touch(a: &mut App, id: u64, phase: tv_core::input::TouchPhase, x: f32, y: f32) {
+    a.input(Event::Touch {
+        id,
+        phase,
+        at: tv_core::input::Point { x, y },
+    });
+}
+
+fn edge_swipe(a: &mut App) {
+    use tv_core::input::TouchPhase::*;
+    a.set_input_width(1280.0);
+    touch(a, 1, Started, 8.0, 300.0);
+    touch(a, 1, Moved, 60.0, 305.0);
+    touch(a, 1, Moved, 300.0, 310.0);
+    touch(a, 1, Ended, 300.0, 310.0);
+}
+
+fn two_finger_tap(a: &mut App) {
+    use tv_core::input::TouchPhase::*;
+    a.set_input_width(1280.0);
+    touch(a, 1, Started, 500.0, 300.0);
+    a.input_tick(0.05);
+    touch(a, 2, Started, 600.0, 300.0);
+    a.input_tick(0.05);
+    touch(a, 2, Ended, 600.0, 300.0);
+    touch(a, 1, Ended, 500.0, 300.0);
+}
 
 fn pointer_button(a: &mut App, button: Button) {
     a.input(Event::PointerMoved(tv_core::input::Point { x: 400.0, y: 300.0 }));
@@ -43,6 +80,8 @@ fn back(a: &mut App, way: Way) {
         }
         Way::Pointer => pointer_button(a, Button::Right),
         Way::MouseBack => pointer_button(a, Button::Back),
+        Way::EdgeSwipe => edge_swipe(a),
+        Way::TwoFingerTap => two_finger_tap(a),
     }
     a.settle(0.3);
 }

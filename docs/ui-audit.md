@@ -66,7 +66,7 @@ Region focus (Menu, Content, Overlay) is owned once by `app/shell.rs`. Pointer f
 | player | `overlay.rs`: menus, then the bar, then stop |
 | shell | Back in the Menu goes Home |
 
-Routes into Back: Escape and Backspace (outside a field) in `glass_bench_core::input`, the mouse Back and right buttons, the remote Back key (`app/remote.rs`), the edge swipe (`touch_back.rs`, desktop window only), the back pill (`pointer_input.rs` `paint_back_control`, pointer mode only). The back pill is drawn by the shell for every pushed view; that part is already one owner. The order "close the keyboard first" is written 4 times.
+Routes into Back: Escape and Backspace (outside a field) in `glass_bench_core::input`, the mouse Back and right buttons, the remote Back key (`app/remote.rs`), the edge swipe and the two finger tap (`glass_bench_core::input::Input`, every platform), the back pill (`pointer_input.rs` `paint_back_control`, pointer mode only). The back pill is drawn by the shell for every pushed view; that part is already one owner. The order "close the keyboard first" is written 4 times.
 
 ## Text input and the on screen keyboard
 
@@ -85,8 +85,8 @@ Text reaches the field through 5 ladders in `app.rs` (`type_text`, `backspace`) 
 | Part | Owner | Copies |
 |---|---|---|
 | Tap, drag, wheel, fling, long press classification | `glass_bench_core::input::Input` | 1 |
-| Touch slop before a drag | `touch_slop.rs` on top of `Input`'s own `TOUCH_SLOP` | 2 radii (12 in `Input`, 10 times scale in `window.rs`) |
-| Edge swipe Back | `touch_back.rs` | 1, desktop window only |
+| Touch slop before a drag | `Input`'s own `TOUCH_SLOP` | 1 |
+| Edge swipe Back, two finger tap Back | `Input` (`set_width` from the paint size) | 1, every platform |
 | Hit registry | `pointer::Hits` | 1, filled by each painter |
 | Routing a command to the view | `pointer_input.rs` `hover`, `click`, `scroll`, `navigate`, `apply_edit`, `submit` | 6 ladders over setup, sources, network, panel, page |
 
@@ -159,5 +159,5 @@ What tvbench now takes from the pinned glass_bench, and where the shared part co
 | Network, scan, setup, sources, panels | the shared anchor rule for long lists | network and scan keep their own window rules |
 | Search, details | every scrolled screen shows a scroll indicator to the pointer | no indicator |
 | Panels, network, setup, sources | a finger drag scrolls the list | a drag is turned into Up and Down presses, one per row pitch |
-| Edge swipe Back | the same on every platform | only the desktop window path reads it; the direct display and webOS do not |
+| Edge swipe Back | the same on every platform | the same: `Input` reads touch events on every platform |
 | Text entry | Back from a text field first closes the keyboard | true for network, metadata, fixmatch; search leaves for the Menu with the query kept |
