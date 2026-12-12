@@ -535,6 +535,7 @@ fn the_real_key_paths_walk_every_keyboard_the_same_way_and_return_to_the_column(
         let mut base = (entry.open)();
         let start = focus(&base).unwrap();
         let by_press = trail_by_press(&mut base);
+        println!("TRAIL {} start {:?} {:?}", entry.name, start, by_press);
         let mut direct = (entry.open)();
         assert_eq!(trail_by_evdev(&mut direct), by_press, "{} evdev path", entry.name);
         #[cfg(any(feature = "desktop", feature = "ios"))]
