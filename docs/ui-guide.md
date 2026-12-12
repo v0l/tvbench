@@ -69,7 +69,7 @@ Worked example: a Recordings screen listing recorded programmes.
 3. Create `crates/tv-app/src/view_recordings/mod.rs` with `RecordingsView { grid: FocusGrid, hits: Hits, scroll: ScrollState, rows: Vec<..> }`.
 4. Load data in a `crate::jobs::Job` started in `new` and polled in `step`; set `loading` until it lands.
 5. Lay rows out with `ListMetrics::new(n, row_h, gap, 1)` and follow focus with `scroll_target` passed to `ScrollState::scroll_to`.
-6. Paint in `view_recordings/paint.rs` with the shared row painter (`panel::paint_list` or `settings_rows::paint_row`), `ui::message` for empty and error, `ui::skeleton_column` for loading.
+6. Paint in `view_recordings/paint.rs` with the shared row painter (`panel::paint_list`), `ui::message` for empty and error, `ui::skeleton_column` for loading.
 7. Register every row with `self.hits.item(rect, Some(clip), row, col)` while painting; never test points yourself.
 8. Implement `nav::Screen` (grid, press, show_focus) and `Pointable` (hits, focus_at, scroll, indicator) in `view_recordings/input.rs`. Return `Outcome::Back` from `press` for Back.
 9. Add the screen to `scenes.rs` and to the state layout and Back checks; add a test for its key path, pointer path and empty state.

@@ -256,13 +256,6 @@ impl SettingsView {
         self.refresh_cells();
     }
 
-    pub(super) fn local(&self, at: (f32, f32)) -> Point {
-        Point {
-            x: at.0 - self.list_rect.x,
-            y: at.1 - self.list_rect.y,
-        }
-    }
-
     pub(super) fn focus_cell_hover(&mut self, env: &Env, row: usize, col: usize) -> bool {
         let Some(c) = self.cells.get(row) else {
             return false;

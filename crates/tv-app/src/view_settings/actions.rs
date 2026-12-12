@@ -119,10 +119,8 @@ impl SettingsView {
             Pref::Subtitle(row) => return self.set_subtitle(row, value, env),
             Pref::Audio(row) => return self.set_audio(row, value, env),
             #[cfg(feature = "os")]
-            Pref::OsSecurity => {
-                if truth(value) != Some(env.os_updates.security_auto()) {
-                    return self.activate(pref, env);
-                }
+            Pref::OsSecurity if truth(value) != Some(env.os_updates.security_auto()) => {
+                return self.activate(pref, env);
             }
             _ => {}
         }

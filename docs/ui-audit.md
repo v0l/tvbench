@@ -18,7 +18,7 @@ Counts are of `crates/tv-app/src` on the current main. A "copy" is a separate im
 | Panels and dialogs | 3 kinds (`Panel` trait, network view, setup and sources flows) | `panel::Panel` | glass_bench (frame), tvbench (content) | partly: `glass`, no dialog or panel frame |
 | Toasts | 1 (`ToastStack` in `App`, tvbench wrapping painter) | `glass_bench_ui::toast::ToastStack` | glass_bench | adopted; waiting on glass_bench gap for multi line wrap |
 | Empty and loading states | 8 call sites, 3 wordings | `ui::message`, `ui::skeleton_row` | glass_bench (painters), tvbench (copy) | yes: `message`, `message_fit`, `skeleton_row` |
-| Settings rows | 4 row sets | `settings_registry` with `settings_rows::paint_row`, paths and search on `glass_bench_core::settings::SettingsModel` | glass_bench (row kinds and model), tvbench (row painter, keys, categories) | partly: `SettingsModel` adopted; `ui::SettingsView` does not fit the live values and Sources cards |
+| Settings rows | 1 row set | `settings_registry` into a `SettingsModel` drawn by `SettingsScreen`; paths and search on `glass_bench_core::settings::SettingsModel` | glass_bench (screen, row kinds, model), tvbench (registry, keys, categories, Sources cards) | yes |
 
 ## Scroll
 
@@ -94,8 +94,7 @@ Text reaches the field through 5 ladders in `app.rs` (`type_text`, `backspace`) 
 | Painter | Row height | Used by |
 |---|---|---|
 | `panel::paint_list` | `ROW_H` 92 | channels, tuner, metadata, fixmatch |
-| `view_settings/paint.rs` `paint_rows` | `settings_rows::paint_row` | settings rows |
-| `view_settings/sources.rs` `paint_sources` | own | settings Sources |
+| `SettingsScreen` (glass_bench widgets) | widget pitch | settings rows and the Sources cards slot |
 | `view_network/` `paint_list` | `ROW_PITCH`, glass per row | network |
 | `view_setup/` `paint_menu` | own | setup |
 | `view_sources/` `paint_list`, `paint_card` | own | sources editor |
@@ -119,14 +118,14 @@ Literal sizes (a number of two or more digits with `.0`) per view file: sources 
 
 | Row set | File | Storage |
 |---|---|---|
-| Registry rows | `settings_registry.rs`, painted by `settings_rows::paint_row` from `view_settings/paint.rs`; paths and search in `settings_rows.rs` on `glass_bench_core::settings::SettingsModel` | `tv_store::settings` keys in `config.db` |
+| Registry rows | `settings_registry.rs`, drawn by `SettingsScreen` from `view_settings/model.rs`; paths and search in `settings_rows.rs` on `glass_bench_core::settings::SettingsModel` | `tv_store::settings` keys in `config.db` |
 | Metadata | `view_metadata/` own rows on `panel::paint_list` | `tv_store::settings::METADATA_*` |
 | Network | `view_network/` own rows | the network helper, not config.db |
 | Sources | `view_settings/sources.rs` and `view_sources/` | the sources store |
 
 Stored keys (`tv_store::settings::DEFAULTS`): `audio`, `subtitles`, `deinterlace`, `render_scale`, `scroll_anchor`, `reduced_motion`, `high_contrast`, `key_hints`, `metadata_sources`, `metadata_threshold`, `metadata_paused`, `metadata_while_playing`, `metadata_budget`, `live_list_view`, `guide_background`, `guide_quiet`, `guide_only_idle`, `quality`, `safe_area`, `screensaver`, `hdr_output`, `log_level`. The phone remote keeps its pairing in `remote.json` beside config.db. Every row that changes a value stores it; `stored_settings.rs` restarts the app and checks.
 
-The Metadata and Network panels keep their own row painters on `panel::paint_list`: their rows are actions with live status lines, not `Pref` values, so they stay off `settings_rows::paint_row` until the glass_bench row kinds cover status rows.
+The Metadata and Network panels keep their own row painters on `panel::paint_list`: their rows are actions with live status lines, not `Pref` values, so they stay off the Settings widget screen until the glass_bench row kinds cover status rows.
 
 ## Gaps found while adopting
 
@@ -141,7 +140,7 @@ What tvbench now takes from the pinned glass_bench, and where the shared part co
 | `text_input` painter | not adopted | it draws the whole string shifted left under a clip, so the layout check reads text starting outside the window; it also paints the `pill_focus` fill where tvbench fields sit on glass | `scenes.rs` `search_long_query`, `hints_search_cjk` |
 | `ScrollState` | `view_settings/` (offset, wheel, glide) | none for Settings | `settings_categories.rs` `settings_scroll_moves_at_the_same_speed_at_any_frame_rate` |
 | `core::scroll::Scroller` | `view_live/`, `view_home/`, `view_library.rs`, `view_search.rs`, `view_details/`, `view_setup/`, `view_sources/` (offset, wheel, drag, timed glide, reduced motion, extent clamp) through `ui::scroller()` and `ui::wheel_glide()` | `Scroller` has no end room or top clearance: `max()` is `content - viewport`, so the last row cannot reach the anchor line. tvbench wraps it with `tv_core::scroll::ScrollSpec::screen(content, view, anchor)`, which adds `view * (1 - anchor)` of end room; each full screen list (home, library, search, details, live, settings) passes `spec.extent()` to `set_extent` and `scroll_target(&spec, ..)` to `scroll_to`. Gap for glass_bench: `ScrollConfig::trailing_inset: f32` or `Scroller::set_insets(&mut self, leading: f32, trailing: f32)`, where `max()` becomes `content - viewport + trailing` when content is longer than the viewport, plus `ScrollTarget::offset_for` honouring the same inset and a top clearance | `Pointable::scroll` in each view; `scroll_walk.rs` walks every row |
-| `ScrollState` | `view_settings/` with `with_timed_glide(ui::wheel_glide())` | `ScrollState::follow_focus` keeps a margin, not the anchor, so `view_settings/paint.rs` still passes `scroll_target` to `scroll_to` | `view_settings/paint.rs` |
+| `ScrollState` | none: the Settings list scrolls in the widget `Ui` with the theme anchor and `set_end_anchor` | | |
 | scroll indicator | `Indicator::of` in `pointer.rs` builds the thumb for home, library, live and settings | glass_bench has `scroll_thumb` and `scroll_view` but no painter for an indicator outside the content, drawn beside the window edge in pointer mode | `pointer.rs` |
 | `Scroller` | not adopted in `view_network/` (`first`), `view_scan/` (`top`), `panel.rs` `paint_list`, `info_panel.rs` | row index windows that are recomputed every frame with no state; a `Scroller` over row units needs a stateless `offset_for(selected)` helper | `view_scan/mod.rs` `keep_in_view` |
 | `Gesture::Drag` | flow lists (`scroll_flow_list` in `app/pointer_input.rs`) still turn a finger drag into Up and Down presses | needs the router and a `Scroller` per flow list, part of the router slice | `app/pointer_input.rs` |

@@ -19,7 +19,7 @@ Tests fail when a `Pref` has no category or section, appears twice, sits somewhe
 
 ## Rows, paths and search
 
-Every row is painted by `settings_rows::paint_row`: a glass panel, the label on the left and the value in a pill on the right. Only Sources keeps its own card rows (five buttons per source).
+Settings is drawn by `glass_bench_widgets::settings::SettingsScreen` over a `SettingsModel` that `view_settings/model.rs` builds from the registry each frame. Sections, segmented choices, sliders, toggles, pickers, chevrons with live hints and detail lines all come from the widget. Only Sources keeps its own card rows (five buttons per source), through the widget's custom row slot.
 
 `settings_rows` builds a `glass_bench_core::settings::SettingsModel` from the registry. Every row has a path `category/row` in lower case with hyphens, for example `picture/hdr-output` or `sound/audio-output`, and every category a path such as `subtitles`. A path written for the old categories (`video/hdr-output`, `system/logs`) still opens its row. `App::open_settings(path)` opens Settings on that row (or selects that category) from any screen; an unknown path changes nothing. Typing letters while Settings has focus searches labels, help and category names and moves focus to the first match; letters typed within 1.2 seconds add to the query. glass_bench's `ui::SettingsView` is not used because the rows carry live values, a summary per category, icons, the help strip and the Sources cards.
 
