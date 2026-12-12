@@ -164,20 +164,6 @@ impl Nv12Decode {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use ffmpeg::format::Pixel;
-
-    #[test]
-    fn ten_bit_video_becomes_p010_only_when_the_gpu_has_sixteen_bit_planes() {
-        assert_eq!(target_for(Pixel::YUV420P10LE, true), (Pixel::P010LE, PixelFormat::P010));
-        assert_eq!(target_for(Pixel::YUV420P10LE, false), (Pixel::NV12, PixelFormat::Nv12));
-        assert_eq!(target_for(Pixel::P010LE, false), (Pixel::NV12, PixelFormat::Nv12));
-        assert_eq!(target_for(Pixel::YUV420P, true), (Pixel::NV12, PixelFormat::Nv12));
-    }
-}
-
 impl VideoDecode for Nv12Decode {
     fn send(&mut self, packet: &Packet) -> Result<(), MediaError> {
         let mut p = ffmpeg::Packet::copy(packet.bytes());
@@ -217,5 +203,19 @@ impl VideoDecode for Nv12Decode {
 
     fn flush(&mut self) {
         self.decoder.flush();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ffmpeg::format::Pixel;
+
+    #[test]
+    fn ten_bit_video_becomes_p010_only_when_the_gpu_has_sixteen_bit_planes() {
+        assert_eq!(target_for(Pixel::YUV420P10LE, true), (Pixel::P010LE, PixelFormat::P010));
+        assert_eq!(target_for(Pixel::YUV420P10LE, false), (Pixel::NV12, PixelFormat::Nv12));
+        assert_eq!(target_for(Pixel::P010LE, false), (Pixel::NV12, PixelFormat::Nv12));
+        assert_eq!(target_for(Pixel::YUV420P, true), (Pixel::NV12, PixelFormat::Nv12));
     }
 }
