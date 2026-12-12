@@ -1952,6 +1952,11 @@ impl App {
     }
 
     pub fn toggle_info(&mut self) {
+        log::debug!(
+            "toggle_info active {} live {}",
+            self.playback.is_active(),
+            self.playback_is_live()
+        );
         if self.playback.is_active() {
             if self.playback_is_live() && self.programme_info().is_some() {
                 self.controls.toggle_programme(&self.playback);

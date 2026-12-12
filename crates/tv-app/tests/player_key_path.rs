@@ -106,6 +106,24 @@ fn f11_toggles_fullscreen_with_the_bar_hidden_and_escape_does_not_open_the_panel
 }
 
 #[test]
+fn a_non_latin_layout_still_opens_it_by_the_physical_i_key() {
+    use winit::keyboard::{KeyCode, PhysicalKey};
+    let mut r = Rig::new(false);
+    let logical = Key::Character(SmolStr::new("ш"));
+    let physical = PhysicalKey::Code(KeyCode::KeyI);
+    for down in [true, false] {
+        r.at += 0.2;
+        let key = tv_app::winit_keys::key_name_physical(&logical, &physical);
+        assert_eq!(key, tv_core::input::KeyName::Char('i'));
+        for e in r.router.window_keyboard(key, down, false, Default::default(), None, r.at) {
+            r.app.input(e);
+        }
+    }
+    r.frames(2);
+    assert!(r.stats_open(), "focus {:?}", r.app.controls.overlay.focus);
+}
+
+#[test]
 fn the_i_key_opens_and_closes_the_playback_tab_on_a_file() {
     let mut r = Rig::new(false);
     r.press_i();

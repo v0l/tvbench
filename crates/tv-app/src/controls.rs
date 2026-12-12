@@ -585,6 +585,7 @@ impl Controls {
             self.overlay.idle = 0.0;
             self.overlay.focus = Focus::Menu(Menu::Stats, 0);
             self.info_age = f32::MAX;
+            log::debug!("playback info panel opened");
         }
     }
 

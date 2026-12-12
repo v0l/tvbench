@@ -580,7 +580,10 @@ impl App {
                 }
             }
             Command::Fullscreen => self.fullscreen_toggle = true,
-            Command::ToggleInfo => self.toggle_info(),
+            Command::ToggleInfo => {
+                log::debug!("info key reached the handler, playing {}", self.playback.is_active());
+                self.toggle_info()
+            }
             Command::Quit => self.quit = true,
             Command::OpenSearch => {
                 if self.setup.is_none()
