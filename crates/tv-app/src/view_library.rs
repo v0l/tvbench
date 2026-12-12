@@ -156,7 +156,7 @@ impl LibraryView {
         self.x0 = lay.col_x();
         self.view_w = lay.w;
         self.view_h = lay.h;
-        self.anchor = lay.anchor;
+        self.anchor = crate::ui::scroll_anchor();
         let cols = lay.poster_cols(CARD.0, PITCH_X);
         if cols != self.cols {
             let f = self.grid.focus();
@@ -312,11 +312,7 @@ impl LibraryView {
     }
 
     fn after_move(&mut self, before: tv_core::focus::Focus, env: &Env) {
-        let f = self.grid.focus();
-        if f != before {
-            self.anim.moved_to(f);
-            self.anim.sync(&self.grid, false);
-        }
+        self.anim.follow(&self.grid, before);
         self.retarget(env.settings.reduced);
     }
 
@@ -325,12 +321,7 @@ impl LibraryView {
         let before = self.grid.focus();
         match self.grid.press(key) {
             Action::Moved => {
-                let f = self.grid.focus();
-                if f != before {
-                    self.anim.moved_to(f);
-                    self.anim.sync(&self.grid, false);
-                }
-                self.retarget(env.settings.reduced);
+                self.after_move(before, env);
                 Outcome::None
             }
             Action::Back => Outcome::Back,

@@ -14,7 +14,7 @@ use tv_core::text_field::Edit;
 use crate::app::Env;
 use crate::jobs::Job;
 use crate::osk;
-use crate::panel::{ListLook, Panel, PanelOutcome, PanelRow, paint_backdrop, paint_list};
+use crate::panel::{Panel, PanelOutcome, PanelRow, paint_backdrop, paint_plain_list};
 use crate::pointer::Hits;
 use crate::stage::Stage;
 use crate::ui::{self, txt};

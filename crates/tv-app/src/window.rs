@@ -13,7 +13,7 @@ use winit::application::ApplicationHandler;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use tv_app::winit_keys::{key_name_physical, mods_of};
+use tv_app::winit_keys::{is_debug_osd_key, key_name_physical, mods_of};
 use winit::keyboard::ModifiersState;
 use winit::window::{CustomCursor, Fullscreen, ImePurpose, Window, WindowId};
 
@@ -454,6 +454,13 @@ impl ApplicationHandler for Shell {
             },
             WindowEvent::KeyboardInput { event, .. } => {
                 let down = event.state == ElementState::Pressed;
+                if is_debug_osd_key(&event.logical_key) {
+                    if down && !event.repeat {
+                        self.app.toggle_debug_osd();
+                        live.window.request_redraw();
+                    }
+                    return;
+                }
                 log::trace!(
                     "key {:?} down={} repeat={} text={:?}",
                     event.logical_key, down, event.repeat, event.text
@@ -698,29 +705,6 @@ fn start_bench(
         prev_frame: None,
         error: None,
     })
-}
-
-pub fn run_bench_headless(opts: tv_app::bench::options::Options) -> Result<()> {
-    let size = opts.size.unwrap_or((1920, 1080));
-    let mut stage = Stage::new()?;
-    let mut app = App::from_config();
-    app.set_refresh_hz(opts.refresh_hz.unwrap_or(60.0));
-    app.render_scale_override = opts.render_scale;
-    let out = opts
-        .out_dir
-        .clone()
-        .unwrap_or_else(tv_app::bench::record::default_dir);
-    let run = tv_app::bench::run::run_headless(
-        &opts,
-        app,
-        &mut stage,
-        size,
-        &out,
-        tv_app::bench::sysinfo::Roots::real(),
-    )
-    .map_err(anyhow::Error::msg)?;
-    tv_app::bench::run::print_summary(&run);
-    Ok(())
 }
 
 fn run_inner(bench_options: Option<tv_app::bench::options::Options>) -> Result<()> {

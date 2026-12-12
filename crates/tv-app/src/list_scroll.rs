@@ -1,16 +1,22 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+
+use glass_bench_core::scroll::{ScrollConfig, ScrollSource, Scroller};
 
 pub struct ListScroll {
-    offset: Cell<f32>,
-    max: Cell<f32>,
+    scroller: RefCell<Scroller>,
     follow: Cell<bool>,
+}
+
+fn instant() -> Scroller {
+    let mut s = Scroller::new(ScrollConfig::default());
+    s.set_reduced(true);
+    s
 }
 
 impl Default for ListScroll {
     fn default() -> Self {
         ListScroll {
-            offset: Cell::new(0.0),
-            max: Cell::new(0.0),
+            scroller: RefCell::new(instant()),
             follow: Cell::new(true),
         }
     }
@@ -30,31 +36,27 @@ impl ListScroll {
     }
 
     pub fn offset(&self) -> f32 {
-        self.offset.get()
+        self.scroller.borrow().offset()
     }
 
     pub fn max(&self) -> f32 {
-        self.max.get()
+        self.scroller.borrow().max()
     }
 
     pub fn resolve(&self, target: f32, max: f32) -> f32 {
-        self.max.set(max.max(0.0));
-        let wanted = if self.follow.get() {
-            target
-        } else {
-            self.offset.get()
-        };
-        let at = wanted.clamp(0.0, max.max(0.0));
-        self.offset.set(at);
-        at
+        let mut s = self.scroller.borrow_mut();
+        s.set_extent(max.max(0.0), 0.0);
+        if self.follow.get() {
+            s.scroll_to(target);
+        }
+        s.offset()
     }
 
     pub fn wheel(&self, delta: f32) -> bool {
-        let before = self.offset.get();
         self.follow.set(false);
-        let at = (before + delta).clamp(0.0, self.max.get());
-        self.offset.set(at);
-        (at - before).abs() > f32::EPSILON
+        self.scroller
+            .borrow_mut()
+            .scroll_by(ScrollSource::Wheel, delta)
     }
 }
 

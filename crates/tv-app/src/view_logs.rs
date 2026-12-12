@@ -5,7 +5,7 @@ use tv_core::focus::Key;
 
 use crate::app::Env;
 use crate::app_log;
-use crate::panel::{ListLook, Panel, PanelOutcome, PanelRow, paint_backdrop, paint_list};
+use crate::panel::{Panel, PanelOutcome, PanelRow, paint_backdrop, paint_plain_list};
 use crate::pointer::Hits;
 use crate::stage::Stage;
 
@@ -223,18 +223,7 @@ impl Panel for LogsView {
             (None, Some(m)) => m.clone(),
             (None, None) => "What the app did, for finding out what went wrong".to_string(),
         };
-        paint_list(
-            p,
-            &mut self.hits,
-            env,
-            &ListLook {
-                title: "Logs",
-                sub: &sub,
-                header_meter: None,
-                rows: &rows,
-                selected,
-            },
-        );
+        paint_plain_list(p, &mut self.hits, env, "Logs", &sub, &rows, selected);
     }
 
     fn hits(&self) -> &Hits {

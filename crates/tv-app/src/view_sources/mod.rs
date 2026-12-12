@@ -20,8 +20,7 @@ use crate::pointer::Hits;
 use crate::stage::Stage as Canvas;
 use crate::ui::{self, INK, paper, txt};
 
-const ROW_PITCH: f32 = 104.0;
-const ROW_H: f32 = 92.0;
+use crate::flow_list::{FlowRow, ROW_PITCH, paint_flow_rows};
 const KEY_H: f32 = 80.0;
 const ERROR: u32 = 0xff9a8a;
 
@@ -44,7 +43,6 @@ pub struct SourceFlow {
 pub struct SourceUi {
     appear: Tween,
     sel: Spring,
-    scroll: glass_bench_core::scroll::Scroller,
     keys: ui::FocusAnim,
     last_stage: Option<std::mem::Discriminant<Stage>>,
     last_key_focus: Option<(usize, usize)>,
@@ -81,7 +79,6 @@ impl SourceUi {
         SourceUi {
             appear,
             sel: Spring::new(0.0, spring_cfg::FOCUS_SCALE),
-            scroll: crate::ui::scroller(),
             keys: ui::FocusAnim::new(),
             last_stage: None,
             last_key_focus: None,

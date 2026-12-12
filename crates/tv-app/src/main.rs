@@ -55,7 +55,7 @@ fn main() -> anyhow::Result<()> {
         glass_bench_render::request_gpu_timestamps(true);
     }
     let result = match options {
-        Some(o) if o.headless => window::run_bench_headless(o),
+        Some(o) if o.headless => tv_app::bench::run::headless_bench(o).map_err(anyhow::Error::msg),
         #[cfg(feature = "os")]
         Some(o) if tv_app::direct_run::direct_requested() => tv_app::direct_run::run_bench(o),
         Some(o) => window::run_bench(o),

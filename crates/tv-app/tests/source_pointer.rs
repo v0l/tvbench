@@ -158,7 +158,7 @@ fn a_finger_drag_scrolls_a_source_flow_list() {
     }
     a.press(Key::Select);
     frames(&mut a, &mut st, 3);
-    let before = a.sources_editor().unwrap().selected();
+    let before = a.flow_row_offset();
     use tv_core::input::TouchPhase;
     let id = 1;
     a.input(Event::Touch {
@@ -181,8 +181,8 @@ fn a_finger_drag_scrolls_a_source_flow_list() {
         phase: TouchPhase::Ended,
         at: Point { x: 900.0, y: 400.0 },
     });
-    let after = a.sources_editor().unwrap().selected();
-    assert!(after > before, "selection stayed at {before}");
+    let after = a.flow_row_offset();
+    assert!(after > before, "list stayed at {before}");
     let _ = std::fs::remove_dir_all(dir);
 }
 

@@ -145,7 +145,7 @@ impl SearchView {
         self.dy = lay.vshift() * 0.6;
         self.view_w = lay.w;
         self.view_h = lay.h;
-        self.anchor = lay.anchor;
+        self.anchor = crate::ui::scroll_anchor();
         self.side_by_side = lay.col_right() - (1000.0 + self.dx) >= 520.0;
         let cols = lay.poster_cols(CARD.0, PITCH_X);
         if cols != self.cols {
@@ -208,6 +208,11 @@ impl SearchView {
         self.yscroll.scroll_to(target);
     }
 
+    fn after_move(&mut self, before: tv_core::focus::Focus, env: &Env) {
+        self.anim.follow(&self.grid, before);
+        self.retarget(env.settings.reduced);
+    }
+
     fn sync_extent(&mut self, reduced: bool) {
         let content = if self.results.is_empty() { 0.0 } else { self.content_h() };
         let spec = tv_core::scroll::ScrollSpec::screen(content, self.view_h, self.anchor);
@@ -234,12 +239,7 @@ impl SearchView {
         let before = self.grid.focus();
         match self.grid.press(key) {
             Action::Moved => {
-                let f = self.grid.focus();
-                if f != before {
-                    self.anim.moved_to(f);
-                    self.anim.sync(&self.grid, false);
-                }
-                self.retarget(env.settings.reduced);
+                self.after_move(before, env);
                 Outcome::None
             }
             Action::Back => Outcome::Back,
@@ -539,12 +539,7 @@ impl Pointable for SearchView {
         let before = self.grid.focus();
         let moved = self.grid.navigate(n);
         if moved {
-            let f = self.grid.focus();
-            if f != before {
-                self.anim.moved_to(f);
-                self.anim.sync(&self.grid, false);
-            }
-            self.retarget(env.settings.reduced);
+            self.after_move(before, env);
         }
         moved
     }

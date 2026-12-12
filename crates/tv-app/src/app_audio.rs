@@ -148,6 +148,14 @@ impl AudioOut {
         (self.queue.len() / OUT_CHANNELS) as u64
     }
 
+    pub fn queue_ms(&self) -> f32 {
+        frames_to_us(self.queued_frames()) as f32 / 1000.0
+    }
+
+    pub fn sink_ms(&self) -> f32 {
+        frames_to_us(self.sink_fill()) as f32 / 1000.0
+    }
+
     pub fn has_room(&self) -> bool {
         self.queued_frames() < QUEUE_CAP_MS * OUT_RATE as u64 / 1000
     }

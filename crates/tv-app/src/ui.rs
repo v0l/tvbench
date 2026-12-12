@@ -18,6 +18,7 @@ pub const TABS: [&str; 7] = [
 
 thread_local! {
     static HIGH_CONTRAST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static SCROLL_ANCHOR: std::cell::Cell<f32> = const { std::cell::Cell::new(tv_core::scroll::ANCHOR) };
     static POINTER_MODE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -68,6 +69,14 @@ pub fn set_high_contrast(on: bool) {
     HIGH_CONTRAST.with(|c| c.set(on));
 }
 
+pub fn set_scroll_anchor(anchor: f32) {
+    SCROLL_ANCHOR.with(|c| c.set(anchor));
+}
+
+pub fn scroll_anchor() -> f32 {
+    SCROLL_ANCHOR.with(|c| c.get())
+}
+
 pub fn high_contrast() -> bool {
     HIGH_CONTRAST.with(|c| c.get())
 }
@@ -81,6 +90,7 @@ pub const ROW_RADIUS: f32 = 24.0;
 pub fn cinema_theme(high_contrast: bool) -> Theme {
     let mut theme = Theme::cinema().with_high_contrast(high_contrast);
     theme.list.row_radius = ROW_RADIUS;
+    theme.spacing.scroll_anchor = scroll_anchor();
     theme
 }
 
@@ -176,6 +186,14 @@ impl FocusAnim {
 
     pub fn moved_to(&mut self, f: Focus) {
         self.0.moved_to(f);
+    }
+
+    pub fn follow(&mut self, grid: &FocusGrid, before: Focus) {
+        let now = grid.focus();
+        if now != before {
+            self.0.moved_to(now);
+            self.0.sync(grid, false);
+        }
     }
 
     pub fn blur(&mut self, grid: &FocusGrid) {

@@ -18,6 +18,7 @@ type Item = (u64, Result<Option<Packet>, String>);
 #[derive(Default)]
 struct Fill {
     bytes: usize,
+    read: u64,
     closed: bool,
 }
 
@@ -90,7 +91,11 @@ fn run(mut d: Box<dyn Demuxer>, cmds: Receiver<Cmd>, out: SyncSender<Item>, gaug
         }
         let item = d.next();
         done = !matches!(item, Ok(Some(_)));
-        gauge.0.lock().unwrap_or_else(|e| e.into_inner()).bytes += size_of(&item);
+        {
+            let mut fill = gauge.0.lock().unwrap_or_else(|e| e.into_inner());
+            fill.bytes += size_of(&item);
+            fill.read += size_of(&item) as u64;
+        }
         if out.send((epoch, item)).is_err() {
             return;
         }
@@ -211,6 +216,15 @@ impl Demuxer for ThreadedDemuxer {
             self.starved += 1;
         }
         self.peeked.is_some()
+    }
+
+    fn fill(&self) -> Option<super::DemuxFill> {
+        let fill = self.gauge.0.lock().unwrap_or_else(|e| e.into_inner());
+        Some(super::DemuxFill {
+            buffered_bytes: fill.bytes as u64,
+            dry: self.starved,
+            read_bytes: fill.read,
+        })
     }
 
     fn seek(&mut self, secs: f64) -> Result<(), String> {
