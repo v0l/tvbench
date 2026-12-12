@@ -165,6 +165,7 @@ impl VideoDecode for Nv12Decode {
                 Ok(Receive::Item(DecodedVideo {
                     pts,
                     frame: DecodedFrame::Cpu(self.convert(&frame)?),
+                    side: Default::default(),
                 }))
             }
             Err(ffmpeg::Error::Eof) => Ok(Receive::Finished),
