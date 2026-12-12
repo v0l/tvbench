@@ -94,6 +94,11 @@ impl SettingsView {
             }
             Pref::Overscan => env.settings.overscan = number(value).unwrap_or(0.0) as u32,
             Pref::HdrOutput => env.settings.hdr_output = index(value) == Some(1),
+            #[cfg(feature = "os")]
+            Pref::RefreshMatch => {
+                env.settings.refresh_match =
+                    tv_core::refresh::Match::from_index(index(value).unwrap_or(1))
+            }
             Pref::Deinterlace => {
                 env.settings.deinterlace.mode = mode_from_index(index(value).unwrap_or(1));
                 return Outcome::DeinterlaceChanged;

@@ -351,7 +351,7 @@ impl Worker {
             }
             apply_gain(&mut samples.data, self.handle.effective_volume());
             self.meter.feed(&samples.data);
-            if let Err(e) = out.write(&samples.data) {
+            if let Err(e) = out.write_clocked(&samples.data, |s| self.handle.add_samples_played(s)) {
                 log::warn!("audio output {}: {e}", out.name());
                 self.set_status(|s| s.error = Some(e.clone()));
                 out = Output::null();

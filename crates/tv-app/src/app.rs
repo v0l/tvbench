@@ -35,6 +35,8 @@ pub struct Env {
     pub os_updates: crate::os_updates::OsUpdates,
     #[cfg(feature = "os")]
     pub cec: crate::cec_link::CecLink,
+    #[cfg(feature = "os")]
+    pub power: Option<crate::power_health::PowerHealth>,
     pub ladder: crate::quality_ladder::Ladder,
     pub audio: crate::audio_control::AudioControl,
     pub network: tv_core::network::NetworkStatus,
@@ -78,6 +80,7 @@ struct SimpleSettings {
     overscan: u32,
     screensaver: usize,
     hdr_output: bool,
+    refresh_match: tv_core::refresh::Match,
 }
 
 impl SimpleSettings {
@@ -92,6 +95,7 @@ impl SimpleSettings {
             overscan: s.overscan,
             screensaver: s.screensaver,
             hdr_output: s.hdr_output,
+            refresh_match: s.refresh_match,
         }
     }
 }
@@ -329,6 +333,7 @@ impl App {
         {
             app.env.os_updates = crate::os_updates::OsUpdates::from_env();
             app.env.cec = crate::cec_link::CecLink::from_env();
+            app.env.power = Some(crate::power_health::PowerHealth::system());
             app.env.net_backend = std::sync::Arc::new(tv_core::netsys::SystemBackend::system());
         }
         app.net =
@@ -408,6 +413,8 @@ impl App {
             os_updates: crate::os_updates::OsUpdates::absent(),
             #[cfg(feature = "os")]
             cec: crate::cec_link::CecLink::new(None),
+            #[cfg(feature = "os")]
+            power: None,
             ladder: crate::quality_ladder::Ladder::new(
                 Quality::from_env_var("TVBENCH_QUALITY").unwrap_or(Quality::High),
             ),
@@ -1200,6 +1207,7 @@ impl App {
         let _ = tv_core::store::save_setting(&dir, "safe_area", &now.overscan);
         let _ = tv_core::store::save_setting(&dir, "screensaver", &now.screensaver);
         let _ = tv_core::store::save_setting(&dir, "hdr_output", &now.hdr_output);
+        let _ = tv_core::store::save_setting(&dir, "refresh_match", &now.refresh_match);
         self.saved_simple = Some(now);
     }
 
@@ -1509,6 +1517,9 @@ impl App {
         }
         if let Some(v) = stored("hdr_output").and_then(|v| v.as_bool()) {
             s.hdr_output = v;
+        }
+        if let Some(v) = stored("refresh_match").and_then(|v| serde_json::from_value(v).ok()) {
+            s.refresh_match = v;
         }
         self.saved_simple = Some(SimpleSettings::of(s));
         self.persist_dir = Some(dir.to_path_buf());
@@ -2198,6 +2209,10 @@ impl App {
         if matches!(self.screen, Page::Settings(_)) {
             self.env.cec.refresh();
         }
+        #[cfg(feature = "os")]
+        if let Some(text) = self.env.power.as_mut().and_then(|p| p.step(dt)) {
+            self.show_toast(text);
+        }
         self.pump_remote();
         self.input_tick(dt);
         if let Some(s) = &mut self.setup {
@@ -2453,6 +2468,30 @@ impl App {
         (decision, colour)
     }
 
+    pub fn refresh_want(&self) -> tv_core::refresh::Want {
+        let session = self.playback.session.as_ref();
+        let content = session.and_then(|s| {
+            let info = s.stream_info.as_ref();
+            let fps = info
+                .and_then(|i| i.frame_rate)
+                .or(self.playback.player.counters().src_fps)?;
+            let height = info
+                .and_then(|i| i.height)
+                .or_else(|| self.playback.player.video_size().map(|d| d.1))
+                .unwrap_or(0);
+            Some(tv_core::refresh::Content { fps, height })
+        });
+        tv_core::refresh::want(
+            self.playback.is_active() && !session.is_some_and(|s| s.audio_only),
+            self.video_on_screen(),
+            content,
+        )
+    }
+
+    pub fn refresh_match(&self) -> tv_core::refresh::Match {
+        self.env.settings.refresh_match
+    }
+
     pub fn hdr_output_peak_nits(&self) -> Option<f32> {
         let (decision, _) = self.hdr_decision();
         decision.is_hdr().then(|| {
@@ -2482,6 +2521,7 @@ impl App {
 
     pub fn set_refresh_hz(&mut self, hz: f32) {
         self.env.ladder.set_refresh_hz(hz);
+        self.playback.player.set_refresh_hz(hz);
     }
 
     pub fn quality(&self) -> Quality {
