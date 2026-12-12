@@ -52,7 +52,7 @@ pub struct Inputs<'a> {
     pub source_url: Option<&'a str>,
     pub signal: Option<tv_core::media::SignalReading>,
     pub zap_ms: Option<u32>,
-    pub zap_detail: Option<String>,
+    pub zap_stages: Vec<crate::zap_stages::StageRow>,
     pub live: bool,
     pub audio_only: bool,
     pub outlook: Option<String>,
@@ -639,8 +639,8 @@ fn network(i: &Inputs) -> Section {
         if let Some(ms) = i.zap_ms {
             rows.push(row("Zap time", format!("{ms} ms")));
         }
-        if let Some(detail) = &i.zap_detail {
-            rows.push(row("Zap stages", detail.clone()));
+        for stage in &i.zap_stages {
+            rows.push(row(&format!("Zap: {}", stage.name.to_lowercase()), format!("{} ms", stage.ms)));
         }
     }
     rows.push(row(
@@ -819,7 +819,7 @@ mod tests {
             source_url: Some("https://media.example.org:8920/Videos/1/stream?api_key=SECRET123"),
             signal: None,
             zap_ms: None,
-            zap_detail: None,
+            zap_stages: Vec::new(),
             live: false,
             audio_only: false,
             outlook: None,

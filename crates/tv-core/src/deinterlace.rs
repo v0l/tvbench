@@ -102,13 +102,7 @@ pub fn playing_text(shown_fps: f32, source_frame_fps: Option<f32>) -> String {
 }
 
 pub fn presented_rate(fields: Option<f32>, frames: Option<f32>) -> Option<f32> {
-    match (fields, frames) {
-        (Some(fields), Some(frames)) if (fields - 2.0 * frames).abs() <= 0.2 * frames => {
-            Some(fields)
-        }
-        (_, Some(frames)) => Some(frames),
-        (fields, None) => fields,
-    }
+    fields.or(frames)
 }
 
 #[derive(Clone, Debug, Default)]
@@ -350,11 +344,11 @@ mod tests {
     }
 
     #[test]
-    fn a_25i_channel_reads_50_with_both_fields_and_25_when_fields_are_skipped() {
+    fn a_25i_channel_reads_50_with_both_fields_and_the_real_rate_when_some_are_skipped() {
         let both = read_after(25.0, &[2], 10).unwrap();
         assert!((both - 50.0).abs() <= 1.0, "{both}");
         let some = read_after(25.0, &[2, 1, 1], 10).unwrap();
-        assert!((some - 25.0).abs() <= 1.0, "{some}");
+        assert!((some - 100.0 / 3.0).abs() <= 1.0, "{some}");
     }
 
     #[test]

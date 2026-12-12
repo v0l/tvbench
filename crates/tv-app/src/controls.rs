@@ -291,7 +291,7 @@ impl Controls {
             source_url: pb.source_url(),
             signal: pb.signal,
             zap_ms: pb.zap.total_ms(),
-            zap_detail: Some(pb.zap.summary()).filter(|s| !s.is_empty()),
+            zap_stages: pb.zap.rows(),
             live: s.live,
             audio_only: s.audio_only,
             outlook: self.outlook_reason.clone(),
