@@ -252,7 +252,7 @@ fn plays_to_the_end_with_position_and_an_ended_event() {
 fn seek_resets_both_decoders_and_starts_the_picture_again() {
     let (mut p, seeks) = player_for(media("h264", "aac", (1920, 1080)), false, (1920, 1080));
     p.start("fake://movie", 0).unwrap();
-    let _ = p.poll();
+    let _ = run_until(&mut p, |e| matches!(e, PlayerEvent::Position(_)));
     p.seek_to(120.0);
     let events = run_until(&mut p, |e| matches!(e, PlayerEvent::Ended { .. }));
     assert_eq!(seeks.lock().unwrap().as_slice(), &[120.0]);
