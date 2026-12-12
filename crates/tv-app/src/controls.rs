@@ -37,14 +37,63 @@ pub struct Controls {
     pub info: Option<crate::playback_info::PlaybackInfo>,
     pub info_age: f32,
     pub hdr_view: crate::playback_info::HdrView,
-    pub hdr_env: HdrEnv,
     pub outlook_reason: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct HdrEnv {
     pub display: Option<tv_core::hdr::DisplayHdr>,
     pub link: Option<tv_core::hdr::HdrLink>,
+    pub kind: tv_core::hdr::DisplayKind,
+    pub peak_nits: Option<f32>,
+    pub surface_pq: Option<bool>,
+}
+
+impl HdrEnv {
+    pub fn decide(
+        &self,
+        setting_auto: bool,
+        colour: Option<&tv_core::colour::ColourInfo>,
+    ) -> tv_core::hdr::HdrDecision {
+        let d = tv_core::hdr::decide_hdr_output(
+            setting_auto,
+            self.display,
+            colour,
+            self.link.unwrap_or(tv_core::hdr::HdrLink::Rgb10),
+        );
+        tv_core::hdr::limit_to_surface(d, self.surface_pq)
+    }
+
+    pub fn noun(&self) -> &'static str {
+        self.kind.noun()
+    }
+
+    pub fn display_text(&self) -> String {
+        match self.display {
+            None => "not read on this platform".into(),
+            Some(d) if !(d.pq && d.static_metadata_type1) => "did not report HDR10".into(),
+            Some(_) => match self.peak_nits {
+                Some(n) => format!("reports HDR10, up to {n:.0} nits"),
+                None => "reports HDR10".into(),
+            },
+        }
+    }
+
+    pub fn setting_hint(&self) -> String {
+        let noun = self.noun();
+        match self.display {
+            None => format!("The {noun} was not read on this platform, HDR video is tone mapped to SDR"),
+            Some(d) if d.pq && d.static_metadata_type1 => {
+                let head = format!("The {noun} {}", self.display_text());
+                if self.surface_pq == Some(false) {
+                    format!("{head}, but this window cannot ask for HDR, so HDR video is tone mapped to SDR")
+                } else {
+                    format!("{head}. Auto sends HDR when the video is HDR")
+                }
+            }
+            Some(_) => format!("The {noun} did not report HDR10, HDR video is tone mapped to SDR"),
+        }
+    }
 }
 
 pub const INFO_REFRESH_SECS: f32 = 1.0;
@@ -191,12 +240,17 @@ impl Controls {
             info: None,
             info_age: 0.0,
             hdr_view: crate::playback_info::HdrView::default(),
-            hdr_env: HdrEnv::default(),
             outlook_reason: None,
         }
     }
 
-    pub fn refresh_info(&mut self, pb: &Playback, setting_auto: bool, link_text: Option<String>) {
+    pub fn refresh_info(
+        &mut self,
+        pb: &Playback,
+        setting_auto: bool,
+        hdr_env: &HdrEnv,
+        link_text: Option<String>,
+    ) {
         let Some(s) = pb.session.as_ref() else {
             self.info = None;
             return;
@@ -205,16 +259,13 @@ impl Controls {
         let colour = pb
             .player_colour()
             .or(s.stream_info.as_ref().and_then(|i| i.colour));
-        let decision = tv_core::hdr::decide_hdr_output(
-            setting_auto,
-            self.hdr_env.display,
-            colour.as_ref(),
-            self.hdr_env.link.unwrap_or(tv_core::hdr::HdrLink::Rgb10),
-        );
+        let decision = hdr_env.decide(setting_auto, colour.as_ref());
         self.hdr_view = crate::playback_info::HdrView {
             setting_auto,
             decision: Some(decision),
             link: link_text,
+            kind: hdr_env.kind,
+            display: Some(hdr_env.display_text()),
         };
         let audio = s.audio.iter().find(|t| t.selected);
         let inputs = crate::playback_info::Inputs {
@@ -253,9 +304,7 @@ impl Controls {
 
     pub fn reset(&mut self) {
         let prefs = self.prefs.clone();
-        let env = self.hdr_env;
         *self = Controls::new(prefs);
-        self.hdr_env = env;
     }
 
     pub fn context(&self, pb: &Playback) -> Context {

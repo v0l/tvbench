@@ -74,12 +74,8 @@ struct Live {
     cursor: CursorDriver,
     transparent_cursor: Option<CustomCursor>,
     ime_on: bool,
-    hdr_capable: bool,
     hdr_active: bool,
     sdr_format: wgpu::TextureFormat,
-    display_hdr: Option<tv_core::hdr::DisplayHdr>,
-    display_peak_nits: f32,
-    hdr_link: tv_core::hdr::HdrLink,
 }
 
 impl Live {
@@ -271,17 +267,20 @@ impl Shell {
             .get_capabilities(&gpu.adapter)
             .color_spaces(glass_bench_render::tonemap::HDR_OUTPUT_FORMAT)
             .contains(wgpu::SurfaceColorSpaces::BT2100_PQ);
-        let capability = tv_app::edid::display_capability(std::path::Path::new("/sys/class/drm"));
-        let display_hdr = capability
-            .as_ref()
-            .map(tv_app::edid::display_hdr_from_capability);
-        let display_peak_nits = capability
-            .and_then(|c| c.max_nits)
-            .unwrap_or(glass_bench_render::tonemap::DEFAULT_DISPLAY_PEAK_NITS as f32);
+        let monitor_name = window.current_monitor().and_then(|m| m.name());
+        let display_read = tv_app::edid::read_window_display(
+            std::path::Path::new("/sys/class/drm"),
+            monitor_name.as_deref(),
+        );
+        log::info!(
+            "display {:?} read {:?} surface pq {hdr_capable}",
+            monitor_name,
+            display_read
+        );
         #[cfg(feature = "os")]
         let hdr_link = tv_app::hdmi_link::HdmiLink::load()
             .and_then(|l| {
-                let c = tv_app::edid::display_capability(std::path::Path::new("/sys/class/drm"))?;
+                let c = display_read.as_ref()?.capability?;
                 l.hdr_link(c.ycbcr422, c.ycbcr420)
             })
             .unwrap_or(tv_core::hdr::HdrLink::Rgb10);
@@ -289,8 +288,15 @@ impl Shell {
         let hdr_link = tv_core::hdr::HdrLink::Rgb10;
         let sdr_format = config.format;
         self.app.set_hdr_env(tv_app::controls::HdrEnv {
-            display: display_hdr,
+            display: display_read.as_ref().map(|r| r.display_hdr()),
             link: Some(hdr_link),
+            kind: if cfg!(feature = "os") {
+                tv_core::hdr::DisplayKind::Tv
+            } else {
+                tv_core::hdr::DisplayKind::Monitor
+            },
+            peak_nits: display_read.as_ref().and_then(|r| r.peak_nits()),
+            surface_pq: Some(hdr_capable),
         });
         let pump = FramePump::spawn(
             WindowSurface {
@@ -326,12 +332,8 @@ impl Shell {
             cursor,
             transparent_cursor,
             ime_on: false,
-            hdr_capable,
             hdr_active: false,
             sdr_format,
-            display_hdr,
-            display_peak_nits,
-            hdr_link,
         });
         Ok(())
     }
@@ -561,15 +563,8 @@ impl ApplicationHandler for Shell {
                         .set_fullscreen((!on).then_some(Fullscreen::Borderless(None)));
                     live.cursor_event(CursorEvent::FullscreenChanged);
                 }
-                let want_hdr = live.hdr_capable
-                    && self
-                        .app
-                        .hdr_display_peak_nits(
-                            live.display_hdr,
-                            live.hdr_link,
-                            live.display_peak_nits,
-                        )
-                        .is_some();
+                let hdr_peak = self.app.hdr_output_peak_nits();
+                let want_hdr = hdr_peak.is_some();
                 if want_hdr != live.hdr_active {
                     if want_hdr {
                         live.config.format = glass_bench_render::tonemap::HDR_OUTPUT_FORMAT;
@@ -581,9 +576,7 @@ impl ApplicationHandler for Shell {
                     live.pump.configure(live.config.clone());
                     live.hdr_active = want_hdr;
                 }
-                live.stage
-                    .r
-                    .set_hdr_output(want_hdr.then_some(live.display_peak_nits));
+                live.stage.r.set_hdr_output(hdr_peak);
                 let Some(ready) = live.pump.take() else {
                     live.pump.want_frame();
                     return;
