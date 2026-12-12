@@ -570,6 +570,25 @@ fn assert_space_moves_caret(entry: &Entry, size: (f32, f32), press: impl Fn(&mut
     let after = caret_x(&mut app, &mut st, size, &what);
     assert_eq!(app.field_text().unwrap(), format!("{text} "), "{what}: space inserted");
     assert!(after > before + 1.0, "{what}: caret {before} then {after}");
+    write_space_still(&mut app, &mut st, size, &entry.name_slug());
+}
+
+impl Entry {
+    fn name_slug(&self) -> String {
+        self.name.replace(' ', "_")
+    }
+}
+
+fn write_space_still(app: &mut App, st: &mut Stage, size: (f32, f32), name: &str) {
+    let Ok(dir) = std::env::var("TVBENCH_SHOTS") else {
+        return;
+    };
+    st.begin_frame(1.0 / 60.0);
+    let p = app.paint(st, size.0, size.1);
+    st.r.render(&p).unwrap();
+    let (w, h, rgba) = st.r.read_rgba().unwrap();
+    let path = Path::new(&dir).join(format!("space_{name}_{}x{}.png", size.0, size.1));
+    glass_bench_render::image_out::write_png(&path, w, h, &rgba).unwrap();
 }
 
 #[cfg(any(feature = "desktop", feature = "ios"))]
