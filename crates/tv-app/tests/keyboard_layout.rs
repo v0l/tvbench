@@ -201,3 +201,48 @@ fn the_sources_form_keyboard_focus_follows_the_keys_it_draws_at_every_size() {
         let _ = std::fs::remove_dir_all(dir);
     }
 }
+
+fn open_search(app: &mut App, st: &mut Stage, w: f32, h: f32) {
+    app.wait_loaded();
+    app.open_tab(tv_app::nav::Destination::Search.index());
+    paint(app, st, w, h);
+    assert_eq!(app.screen_name(), "search");
+}
+
+#[test]
+fn the_search_keyboard_keeps_its_column_between_rows_at_every_size() {
+    let mut st = stage();
+    for (w, h) in SIZES {
+        let mut app = App::new();
+        open_search(&mut app, &mut st, w, h);
+        for row in 0..3usize {
+            for col in 0..7usize {
+                for _ in 0..3 {
+                    if app.focused().is_some_and(|f| f.0 > 0) {
+                        app.press(Key::Up);
+                    }
+                }
+                for _ in 0..7 {
+                    app.press(Key::Left);
+                }
+                for _ in 0..col {
+                    app.press(Key::Right);
+                }
+                for _ in 0..row {
+                    app.press(Key::Down);
+                }
+                assert_eq!(app.focused(), Some((row, col)), "{w}x{h}");
+                let from = app.slot_rect(row, col).unwrap();
+                let x = from.x + from.w / 2.0;
+                let drawn: Vec<Rect> = (0..7).map(|c| app.slot_rect(row + 1, c).unwrap()).collect();
+                let want = (0..7)
+                    .min_by(|a, b| gap(&drawn[*a], x).partial_cmp(&gap(&drawn[*b], x)).unwrap())
+                    .unwrap();
+                app.press(Key::Down);
+                assert_eq!(app.focused(), Some((row + 1, want)), "{w}x{h} down from {row},{col}");
+                app.press(Key::Up);
+                assert_eq!(app.focused(), Some((row, col)), "{w}x{h} back up from {row},{col}");
+            }
+        }
+    }
+}

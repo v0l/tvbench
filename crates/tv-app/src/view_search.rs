@@ -1,4 +1,4 @@
-use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
+use tv_core::focus::{Action, Align, FocusGrid, Key, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::MediaItem;
 use glass_bench_core::scroll::{ScrollSource, Scroller};
@@ -20,6 +20,20 @@ const KEYS: [&str; 4] = ["abcdefg", "hijklmn", "opqrstu", "vwxyz  "];
 pub const KEY_ROWS: usize = 4;
 const KEY_COLS: usize = 7;
 const PITCH_Y: f32 = 424.0;
+
+fn key_span(r: usize, c: usize) -> (f32, f32) {
+    let w = if r == 3 && c >= 5 { 118.0 } else { 78.0 };
+    let x = c as f32 * 90.0 + if r == 3 && c == 6 { 40.0 } else { 0.0 };
+    (x, x + w)
+}
+
+fn key_row(r: usize) -> RowSpec {
+    RowSpec::strip(KEY_COLS).with_spans((0..KEY_COLS).map(|c| key_span(r, c)).collect())
+}
+
+fn key_grid(specs: Vec<RowSpec>) -> FocusGrid {
+    FocusGrid::new(specs).aligned(Align::Column)
+}
 const CLIP_TOP: f32 = 150.0;
 
 pub struct SearchView {
@@ -49,11 +63,11 @@ pub struct SearchView {
 impl SearchView {
     pub fn new() -> SearchView {
         let mut specs = Vec::new();
-        for _ in 0..KEY_ROWS {
-            specs.push(RowSpec::strip(KEY_COLS));
+        for r in 0..KEY_ROWS {
+            specs.push(key_row(r));
         }
         specs.push(RowSpec::strip(0));
-        let mut grid = FocusGrid::new(specs);
+        let mut grid = key_grid(specs);
         grid.set_focus(0, 0);
         let mut anim = FocusAnim::new();
         anim.sync(&grid, true);
@@ -146,13 +160,19 @@ impl SearchView {
         let cols = self.cols;
         let n = self.results.len();
         let mut specs = Vec::new();
-        for _ in 0..KEY_ROWS {
-            specs.push(RowSpec::strip(KEY_COLS));
+        for r in 0..KEY_ROWS {
+            specs.push(key_row(r));
         }
         for r in 0..n.div_ceil(cols) {
-            specs.push(RowSpec::strip((n - r * cols).min(cols)));
+            specs.push(
+                RowSpec::strip((n - r * cols).min(cols)).with_spans(
+                    (0..(n - r * cols).min(cols))
+                        .map(|c| (c as f32 * PITCH_X, c as f32 * PITCH_X + CARD.0))
+                        .collect(),
+                ),
+            );
         }
-        self.grid = FocusGrid::new(specs);
+        self.grid = key_grid(specs);
         if before.row < KEY_ROWS {
             self.grid.set_focus(before.row, before.col);
         } else if n == 0 {
@@ -347,9 +367,8 @@ impl SearchView {
                         .map(|c| c.to_string())
                         .unwrap_or_default(),
                 };
-                let w = if r == 3 && c >= 5 { 118.0 } else { 78.0 };
-                let x = 96.0 + dx + c as f32 * 90.0 + if r == 3 && c == 6 { 40.0 } else { 0.0 };
-                let rect = Rect::new(x, 300.0 + dy + r as f32 * 90.0, w, 76.0);
+                let (x0, x1) = key_span(r, c);
+                let rect = Rect::new(96.0 + dx + x0, 300.0 + dy + r as f32 * 90.0, x1 - x0, 76.0);
                 let f = self.anim.amt(r, c).clamp(0.0, 1.0);
                 crate::osk::paint_key(p, rect, &label, f, 34.0, false);
                 self.hits.item(rect, Some(clip), r, c);
