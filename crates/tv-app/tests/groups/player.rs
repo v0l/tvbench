@@ -21,6 +21,8 @@ mod frame_pump_journey;
 mod play_claim;
 #[path = "../playback_info_panel.rs"]
 mod playback_info_panel;
+#[path = "../desktop_hdr.rs"]
+mod desktop_hdr;
 #[path = "../playback_outlook.rs"]
 mod playback_outlook;
 #[path = "../player_flow.rs"]

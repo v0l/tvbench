@@ -29,6 +29,8 @@ pub struct HdrView {
     pub setting_auto: bool,
     pub decision: Option<HdrDecision>,
     pub link: Option<String>,
+    pub kind: tv_core::hdr::DisplayKind,
+    pub display: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -390,13 +392,18 @@ pub fn range_text(c: &ColourInfo) -> String {
     }
 }
 
-fn sdr_reason(r: SdrReason) -> Option<&'static str> {
+fn sdr_reason(r: SdrReason, kind: tv_core::hdr::DisplayKind) -> Option<String> {
+    let noun = kind.noun();
     match r {
-        SdrReason::SettingOff => Some("HDR output is off in settings"),
+        SdrReason::SettingOff => Some("HDR output is off in settings".into()),
         SdrReason::ContentIsSdr => None,
-        SdrReason::ContentRangeUnknown => Some("the video range is not known"),
-        SdrReason::DisplayHasNoPq => Some("the TV did not report HDR10 support"),
-        SdrReason::LinkCannotCarryHdr => Some("the HDMI link cannot carry 10 bit"),
+        SdrReason::ContentRangeUnknown => Some("the video range is not known".into()),
+        SdrReason::DisplayNotRead => Some(format!("the {noun} was not read on this platform")),
+        SdrReason::DisplayHasNoPq => Some(format!("the {noun} did not report HDR10 support")),
+        SdrReason::SurfaceHasNoPq => {
+            Some("the window cannot ask for HDR on this system".into())
+        }
+        SdrReason::LinkCannotCarryHdr => Some("the HDMI link cannot carry 10 bit".into()),
     }
 }
 
@@ -435,8 +442,32 @@ fn hdr(i: &Inputs) -> Section {
         }
         None => rows.push(row("Range", UNKNOWN)),
     }
+    if let Some(c) = i.colour.filter(|c| c.range.is_hdr()) {
+        if let Some(m) = c.mastering.filter(|m| m.max_nits > 0.0) {
+            rows.push(row(
+                "Mastering",
+                format!("{} to {} nits", nits_text(m.min_nits), nits_text(m.max_nits)),
+            ));
+        }
+        if let Some(l) = c.light.filter(|l| l.max_content_nits > 0.0) {
+            rows.push(row(
+                "Content light",
+                format!(
+                    "MaxCLL {:.0}, MaxFALL {:.0} nits",
+                    l.max_content_nits, l.max_frame_average_nits
+                ),
+            ));
+        }
+    }
+    let monitor = i.hdr.kind == tv_core::hdr::DisplayKind::Monitor;
+    if let Some(d) = &i.hdr.display
+        && !presented
+    {
+        rows.push(row("Display", d.clone()));
+    }
     let output = match i.hdr.decision {
         _ if presented => "the TV's own picture engine".to_string(),
+        Some(HdrDecision::Pq { .. }) if monitor => "HDR10 PQ to the display".to_string(),
         Some(HdrDecision::Pq { .. }) => "HDR10 PQ over HDMI".to_string(),
         Some(HdrDecision::Sdr(_)) => "SDR".to_string(),
         None => UNKNOWN.to_string(),
@@ -445,20 +476,35 @@ fn hdr(i: &Inputs) -> Section {
     if let Some(HdrDecision::Sdr(r)) = i.hdr.decision
         && !presented
         && i.colour.is_some_and(|c| c.range.is_hdr())
-        && let Some(why) = sdr_reason(r)
+        && let Some(why) = sdr_reason(r, i.hdr.kind)
     {
         rows.push(row("Why SDR", why));
     }
-    rows.push(row(
-        "HDMI link",
-        i.hdr.link.clone().unwrap_or_else(|| UNKNOWN.into()),
-    ));
+    if monitor {
+        if let Some(link) = i.hdr.link.clone() {
+            rows.push(row("Link", link));
+        }
+    } else {
+        rows.push(row(
+            "HDMI link",
+            i.hdr.link.clone().unwrap_or_else(|| UNKNOWN.into()),
+        ));
+    }
     let hdr_involved = i.colour.is_some_and(|c| c.range.is_hdr())
         || matches!(i.hdr.decision, Some(HdrDecision::Pq { .. }));
     if hdr_involved {
         rows.push(row("Verified", "HDR output not verified on hardware"));
     }
     Section { title: "HDR", rows }
+}
+
+fn nits_text(n: f32) -> String {
+    if n >= 10.0 {
+        format!("{n:.0}")
+    } else {
+        let s = format!("{n:.4}");
+        s.trim_end_matches('0').trim_end_matches('.').to_string()
+    }
 }
 
 fn sink_channels(caps: &str) -> Option<u32> {
@@ -760,6 +806,7 @@ mod tests {
                     link: HdrLink::Ycbcr422,
                 }),
                 link: Some("3840x2160 60 Hz 10 bit YCbCr 4:2:2".into()),
+                ..HdrView::default()
             },
             source_url: Some("https://media.example.org:8920/Videos/1/stream?api_key=SECRET123"),
             signal: None,
@@ -891,6 +938,104 @@ mod tests {
             info.value_in("HDR", "Why SDR"),
             Some("the TV did not report HDR10 support")
         );
+    }
+
+    fn desktop_hdr10(decision: HdrDecision, display: &str) -> PlaybackInfo {
+        let s = hevc_hdr10();
+        let r = reading();
+        let mut inputs = base(Some(&s), &r, None);
+        inputs.colour = Some(ColourInfo::new(VideoRange::Hdr10));
+        inputs.hdr = HdrView {
+            setting_auto: true,
+            decision: Some(decision),
+            link: None,
+            kind: tv_core::hdr::DisplayKind::Monitor,
+            display: Some(display.into()),
+        };
+        PlaybackInfo::build(&inputs)
+    }
+
+    #[test]
+    fn a_desktop_display_that_was_not_read_says_so_and_never_names_a_tv() {
+        let info = desktop_hdr10(
+            HdrDecision::Sdr(SdrReason::DisplayNotRead),
+            "not read on this platform",
+        );
+        assert_eq!(info.value_in("HDR", "Output"), Some("SDR"));
+        assert_eq!(
+            info.value_in("HDR", "Why SDR"),
+            Some("the display was not read on this platform")
+        );
+        assert_eq!(info.value_in("HDR", "Display"), Some("not read on this platform"));
+        assert_eq!(info.value_in("HDR", "HDMI link"), None);
+        assert!(!info.all_text().contains("TV"));
+    }
+
+    #[test]
+    fn a_desktop_display_read_without_hdr10_says_the_display_did_not_report_it() {
+        let info = desktop_hdr10(
+            HdrDecision::Sdr(SdrReason::DisplayHasNoPq),
+            "did not report HDR10",
+        );
+        assert_eq!(
+            info.value_in("HDR", "Why SDR"),
+            Some("the display did not report HDR10 support")
+        );
+        assert!(!info.all_text().contains("TV"));
+    }
+
+    #[test]
+    fn an_hdr_display_behind_a_window_without_pq_names_the_window() {
+        let info = desktop_hdr10(
+            HdrDecision::Sdr(SdrReason::SurfaceHasNoPq),
+            "reports HDR10, up to 400 nits",
+        );
+        assert_eq!(info.value_in("HDR", "Output"), Some("SDR"));
+        assert_eq!(
+            info.value_in("HDR", "Why SDR"),
+            Some("the window cannot ask for HDR on this system")
+        );
+        assert_eq!(
+            info.value_in("HDR", "Display"),
+            Some("reports HDR10, up to 400 nits")
+        );
+    }
+
+    #[test]
+    fn hdr_output_on_a_desktop_display_shows_pq_and_the_stream_metadata() {
+        let s = hevc_hdr10();
+        let r = reading();
+        let mut inputs = base(Some(&s), &r, None);
+        let mut colour = ColourInfo::new(VideoRange::Hdr10);
+        colour.mastering = Some(tv_core::colour::MasteringDisplay {
+            red: (0.68, 0.32),
+            green: (0.265, 0.69),
+            blue: (0.15, 0.06),
+            white: (0.3127, 0.329),
+            max_nits: 1000.0,
+            min_nits: 0.0001,
+        });
+        colour.light = Some(tv_core::colour::ContentLight {
+            max_content_nits: 1000.0,
+            max_frame_average_nits: 400.0,
+        });
+        inputs.colour = Some(colour);
+        inputs.hdr = HdrView {
+            setting_auto: true,
+            decision: Some(HdrDecision::Pq { link: HdrLink::Rgb10 }),
+            link: None,
+            kind: tv_core::hdr::DisplayKind::Monitor,
+            display: Some("reports HDR10, up to 400 nits".into()),
+        };
+        let info = PlaybackInfo::build(&inputs);
+        assert_eq!(info.value_in("HDR", "Output"), Some("HDR10 PQ to the display"));
+        assert_eq!(info.value_in("HDR", "Why SDR"), None);
+        assert_eq!(info.value_in("HDR", "Mastering"), Some("0.0001 to 1000 nits"));
+        assert_eq!(
+            info.value_in("HDR", "Content light"),
+            Some("MaxCLL 1000, MaxFALL 400 nits")
+        );
+        assert!(!info.all_text().contains("TV"));
     }
 
     #[test]

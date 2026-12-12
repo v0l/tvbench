@@ -77,6 +77,10 @@ impl SettingsView {
         self.data_of(pref, env).1
     }
 
+    pub fn hint_of(&self, pref: Pref, env: &Env) -> String {
+        self.data_of(pref, env).2
+    }
+
     pub(super) fn data(&self, pref: Pref, env: &Env) -> (String, String, String) {
         let (_, value, hint) = self.data_of(pref, env);
         (pref.label().to_string(), value, hint)
@@ -257,11 +261,7 @@ impl SettingsView {
             Pref::HdrOutput => (
                 s("HDR output"),
                 if env.settings.hdr_output { s("Auto") } else { s("Off") },
-                if crate::edid::display_supports_pq(std::path::Path::new("/sys/class/drm")) {
-                    s("The TV reports HDR10 support. Auto sends HDR when the video is HDR")
-                } else {
-                    s("The TV did not report HDR10 support, HDR video is tone mapped to SDR")
-                },
+                env.hdr.setting_hint(),
             ),
             Pref::KeyHints => (
                 s("Key hints"),
