@@ -61,16 +61,15 @@ fn a_followed_list_clamps_a_kept_offset_when_the_rows_shrink_and_grow() {
 
 #[test]
 fn the_scan_window_clamps_when_the_list_shrinks_and_grows() {
-    let mut s = tv_app::ui::scroller();
-    s.set_reduced(true);
-    let top = tv_app::view_scan::window_top(&mut s, Some(0), 5, 60);
+    let s = tv_app::list_scroll::ListScroll::default();
+    let top = tv_app::view_scan::window_top(&s, Some(0), 5, 60);
     assert!(top < 60);
-    let top = tv_app::view_scan::window_top(&mut s, Some(59), 5, 60);
+    let top = tv_app::view_scan::window_top(&s, Some(59), 5, 60);
     assert_eq!(top, 59);
-    let top = tv_app::view_scan::window_top(&mut s, Some(59), 5, 8);
+    let top = tv_app::view_scan::window_top(&s, Some(59), 5, 8);
     assert_eq!(top, 7);
     assert!(s.offset() + 5.0 <= 8.0 + 0.001);
-    let top = tv_app::view_scan::window_top(&mut s, None, 5, 200);
+    let top = tv_app::view_scan::window_top(&s, None, 5, 200);
     assert_eq!(top, 199);
 }
 

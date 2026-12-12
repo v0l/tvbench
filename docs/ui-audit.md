@@ -33,9 +33,9 @@ Counts are of `crates/tv-app/src` on the current main. A "copy" is a separate im
 | `view_settings/` `scroll`, `glide_to` | `glass_bench_ui::ScrollState` | `scroll_target` passed to `ScrollState::scroll_to` | `ScrollState` wheel and clamp | glide speed is the same at any frame rate |
 | `view_setup/`, `view_sources/` `step` | `Spring` in rows | `scroll_target` in row units, rounded | through `App::scroll_flow_list` | integer rows, copied code |
 | `view_network/` `paint` | `first: usize` window | own rule: keep inside a window | through `scroll_flow_list` | no anchor rule |
-| `view_scan/` `keep_in_view` | `top: usize` per column | own rule, has tests | none | no anchor rule |
+| `view_scan/` `window_top` | `ListScroll` per column, newest first ages | `ListScroll::reveal` | extent clamp in the shared `Scroller` | none |
 | `panel.rs` `paint_list` | none, recomputed per frame | `scroll_target` in row units | through `scroll_flow_list` | stateless |
-| `info_panel.rs` `focus_scroll`, `paint_column` | `offset` argument | `scroll_target` | none | stateless |
+| `info_panel.rs` `item_spans`, `paint_column` | `ListScroll` per column | `ListScroll::follow_span` | shared `Scroller` clamp, held lists snap to an item through `snap_down` | own indicator |
 | `app/pointer_input.rs` `scroll_flow_list` | `list_drag` accumulator | turns drag into Up and Down keys | | a second wheel path for flows |
 
 Duplicates: 11 scroll owners, 9 private wheel clamps, 4 different indicator tracks. The hover rule (`Env::pointer_focus`) is honoured by setting a flag around `focus_at` in `pointer_input.rs` and reading it in 3 views; the others rely on `focus_at` never calling `retarget`. Best base: `scroll_target` (table and property tests in `tv-core/src/scroll.rs`) for the anchor, `glass_bench_ui::list::ScrollState` for wheel, fling and glide. Tests: `scroll_anchor.rs`, `hover_scroll.rs`, `panel_touch.rs`.
@@ -143,7 +143,7 @@ What tvbench now takes from the pinned glass_bench, and where the shared part co
 | `core::scroll::Scroller` | `view_live/`, `view_home/`, `view_library.rs`, `view_search.rs`, `view_details/`, `view_setup/`, `view_sources/`, `view_network/` and `panel.rs` `paint_list` (offset, wheel, drag, timed glide, reduced motion, extent clamp) through `ui::scroller()`, `ui::wheel_glide()` and the per list scroller in `pointer::Hits` | glass_bench now has `set_insets`, `set_end_room_when_short`, `trailing_for` and the theme `scroll_anchor`. tvbench still wraps the screen lists with `tv_core::scroll::ScrollSpec::screen`; moving them to the insets is open | `Pointable::scroll` in each view; `scroll_walk.rs` walks every row |
 | `ScrollState` | none: the Settings list scrolls in the widget `Ui` with the theme anchor and `set_end_anchor` | | |
 | scroll indicator | `Indicator::of` in `pointer.rs` builds the thumb for home, library, live and settings | glass_bench has an indicator widget; tvbench adopts it when the pointer mode track is moved | `pointer.rs` |
-| `Scroller` | `info_panel.rs` and the player menus through `list_scroll::ListScroll`, which `pointer::Hits` also uses for flow lists (follow, hold, wheel glide, touch drag, extent clamp) | `view_scan/` keeps a window over a `Scroller` in `window_top` | `scroll_clamp.rs` covers every file that owns a scroller |
+| `Scroller` | `info_panel.rs`, the player menus and `view_scan/` through `list_scroll::ListScroll`, which `pointer::Hits` also uses for flow lists (follow, reveal, hold, wheel glide, touch drag, extent clamp) | none open for these | `scroll_clamp.rs` covers every file that owns a scroller |
 | `Gesture::Drag` | flow lists scroll by `Hits::scroll_rows` (wheel glide, touch drag), no longer Up and Down presses | none | `app/pointer_input.rs` |
 | `ScrollState::follow_focus` | not used | it keeps the row inside a margin; tvbench uses the anchor rule `scroll_target`, so the anchor has to be computed outside and passed to `scroll_to` | `view_settings/` `paint` |
 | `segmented_control` | `view_live/` `paint_chips` with `Overflow::Scroll` and no track | none | `live_chips_layout.rs` |

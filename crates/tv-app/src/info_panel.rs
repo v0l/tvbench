@@ -145,44 +145,19 @@ fn flat_start(info: &PlaybackInfo, column: usize) -> usize {
         .count()
 }
 
-fn scroll_for(col: &Column, focus_in_col: Option<usize>, view_h: f32, anchor: f32) -> f32 {
-    let items = col.items();
-    let total: f32 = items.iter().map(Item::height).sum();
-    if total <= view_h {
-        return 0.0;
-    }
-    let Some(target) = focus_in_col else {
-        return 0.0;
-    };
+fn item_spans(col: &Column) -> (Vec<(f32, f32)>, Vec<(f32, f32)>) {
     let mut y = 0.0;
-    let mut row = 0usize;
-    let mut focus_top = 0.0;
-    let mut focus_h = ROW_H;
-    for it in &items {
-        if let Item::Row(..) = it {
-            if row == target {
-                focus_top = y;
-                focus_h = it.height();
-                break;
-            }
-            row += 1;
-        }
-        y += it.height();
-    }
-    let spec = tv_core::scroll::ScrollSpec::new(total, view_h, anchor);
-    tv_core::scroll::scroll_target(&spec, focus_top, focus_h.min(view_h))
-}
-
-fn snap_to_item(col: &Column, offset: f32) -> f32 {
-    let mut y = 0.0;
+    let mut all = Vec::new();
+    let mut rows = Vec::new();
     for it in col.items() {
-        let next = y + it.height();
-        if next > offset + 0.5 {
-            return y;
+        let h = it.height();
+        all.push((y, h));
+        if let Item::Row(..) = it {
+            rows.push((y, h));
         }
-        y = next;
+        y += h;
     }
-    offset
+    (all, rows)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -272,13 +247,12 @@ pub fn paint_stats(
             col_w,
             body.h,
         );
-        let target = scroll_for(col, col_focus, body.h, crate::ui::scroll_anchor());
+        let (all, rows) = item_spans(col);
+        scroll[n].set_spans(all);
         let content = column_height(col);
         let max = (content - body.h).max(0.0);
-        let mut offset = scroll[n].resolve(target, content, body.h, reduced);
-        if !scroll[n].following() {
-            offset = snap_to_item(col, offset);
-        }
+        let span = col_focus.and_then(|f| rows.get(f).copied());
+        let offset = scroll[n].follow_span(span, content, body.h, reduced);
         let base = flat_start(info, n);
         paint_column(p, col, col_rect, offset, col_focus, base, accent, &mut hits);
         if offset > 0.5 {

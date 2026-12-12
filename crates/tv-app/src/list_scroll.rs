@@ -6,6 +6,16 @@ use glass_bench_core::scroll::{ScrollSnapshot, ScrollSource, Scroller};
 pub struct ListScroll {
     scroller: RefCell<Scroller>,
     follow: Cell<bool>,
+    spans: RefCell<Vec<(f32, f32)>>,
+}
+
+pub fn snap_down(offset: f32, spans: impl Iterator<Item = (f32, f32)>) -> f32 {
+    for (start, size) in spans {
+        if start + size > offset + 0.5 {
+            return start;
+        }
+    }
+    offset
 }
 
 impl Default for ListScroll {
@@ -13,6 +23,7 @@ impl Default for ListScroll {
         ListScroll {
             scroller: RefCell::new(crate::ui::scroller()),
             follow: Cell::new(true),
+            spans: RefCell::new(Vec::new()),
         }
     }
 }
@@ -50,6 +61,44 @@ impl ListScroll {
             s.scroll_to(target);
         }
         s.offset()
+    }
+
+    pub fn follow_span(
+        &self,
+        span: Option<(f32, f32)>,
+        content: f32,
+        view: f32,
+        reduced: bool,
+    ) -> f32 {
+        let target = span.map_or(0.0, |(start, size)| {
+            glass_bench_core::scroll::ScrollTarget::new(crate::ui::scroll_anchor())
+                .offset_for(start, size.min(view), content, view)
+        });
+        let offset = self.resolve(target, content, view, reduced);
+        if self.follow.get() {
+            return offset;
+        }
+        snap_down(offset, self.spans.borrow().iter().copied())
+    }
+
+    pub fn reveal(&self, span: Option<(f32, f32)>, content: f32, view: f32, reduced: bool) -> f32 {
+        let mut s = self.scroller.borrow_mut();
+        s.set_reduced(reduced);
+        s.set_extent(content, view);
+        match span {
+            Some((start, size)) => {
+                s.focus_item(start, size, glass_bench_core::scroll::FocusVia::Tap);
+            }
+            None => {
+                let end = s.max();
+                s.scroll_to(end);
+            }
+        }
+        s.offset()
+    }
+
+    pub fn set_spans(&self, spans: Vec<(f32, f32)>) {
+        *self.spans.borrow_mut() = spans;
     }
 
     pub fn scroll(&self, delta: f32, touch: bool) -> bool {
@@ -92,6 +141,20 @@ mod tests {
         assert_eq!(s.resolve(300.0, 500.0, 100.0, true), 120.0);
         s.follow_focus();
         assert_eq!(s.resolve(300.0, 500.0, 100.0, true), 300.0);
+    }
+
+    #[test]
+    fn a_held_info_column_snaps_down_to_the_item_it_sits_in() {
+        let spans = [(0.0, 40.0), (40.0, 60.0), (100.0, 60.0)];
+        assert_eq!(snap_down(0.0, spans.iter().copied()), 0.0);
+        assert_eq!(snap_down(70.0, spans.iter().copied()), 40.0);
+        assert_eq!(snap_down(100.2, spans.iter().copied()), 100.0);
+        assert_eq!(snap_down(500.0, spans.iter().copied()), 500.0);
+        let s = ListScroll::default();
+        s.set_spans(spans.to_vec());
+        s.resolve(0.0, 160.0, 100.0, true);
+        s.scroll(70.0, true);
+        assert_eq!(s.follow_span(None, 160.0, 100.0, true), 40.0);
     }
 
     #[test]

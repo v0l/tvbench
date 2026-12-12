@@ -34,35 +34,21 @@ const SV_H: f32 = 52.0;
 const LIST_HEAD: f32 = 52.0;
 const CURRENT_H: f32 = 150.0;
 
-pub fn window_top(scroller: &mut glass_bench_core::scroll::Scroller, sel: Option<usize>, visible: usize, len: usize) -> usize {
+pub fn window_top(scroll: &crate::list_scroll::ListScroll, sel: Option<usize>, visible: usize, len: usize) -> usize {
     if len == 0 {
         return 0;
     }
     let newest = len - 1;
     let visible = visible.max(1);
-    scroller.set_extent(len as f32, visible as f32);
-    match sel.map(|s| s.min(newest)) {
-        Some(s) => {
-            scroller.focus_item(s as f32, 1.0, glass_bench_core::scroll::FocusVia::Tap);
-        }
-        None => scroller.scroll_to(scroller.max()),
-    }
-    let bottom = scroller.offset().round().max(0.0) as usize;
+    let span = sel.map(|s| (s.min(newest) as f32, 1.0));
+    let bottom = scroll.reveal(span, len as f32, visible as f32, true).round().max(0.0) as usize;
     (bottom + visible - 1).min(newest)
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 struct ListState {
     sel: Option<usize>,
-    scroller: glass_bench_core::scroll::Scroller,
-}
-
-impl Default for ListState {
-    fn default() -> Self {
-        let mut scroller = glass_bench_core::scroll::Scroller::new(Default::default());
-        scroller.set_reduced(true);
-        ListState { sel: None, scroller }
-    }
+    scroller: crate::list_scroll::ListScroll,
 }
 
 impl ListState {
@@ -537,15 +523,15 @@ mod tests {
 
     #[test]
     fn the_window_keeps_the_focused_row_put_when_rows_are_appended() {
-        let mut s = ListState::default();
-        assert_eq!(window_top(&mut s.scroller, None, 5, 0), 0);
-        assert_eq!(window_top(&mut s.scroller, None, 5, 3), 2);
-        assert_eq!(window_top(&mut s.scroller, None, 5, 20), 19);
-        let top = window_top(&mut s.scroller, Some(17), 5, 20);
+        let s = ListState::default();
+        assert_eq!(window_top(&s.scroller, None, 5, 0), 0);
+        assert_eq!(window_top(&s.scroller, None, 5, 3), 2);
+        assert_eq!(window_top(&s.scroller, None, 5, 20), 19);
+        let top = window_top(&s.scroller, Some(17), 5, 20);
         assert_eq!(top, 19);
-        assert_eq!(window_top(&mut s.scroller, Some(17), 5, 25), 19, "appends leave it");
-        assert_eq!(window_top(&mut s.scroller, Some(10), 5, 25), 14);
-        assert_eq!(window_top(&mut s.scroller, Some(18), 5, 25), 18);
-        assert_eq!(window_top(&mut s.scroller, Some(0), 5, 25), 4);
+        assert_eq!(window_top(&s.scroller, Some(17), 5, 25), 19, "appends leave it");
+        assert_eq!(window_top(&s.scroller, Some(10), 5, 25), 14);
+        assert_eq!(window_top(&s.scroller, Some(18), 5, 25), 18);
+        assert_eq!(window_top(&s.scroller, Some(0), 5, 25), 4);
     }
 }
