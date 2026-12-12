@@ -46,19 +46,20 @@ Every overlay state is a scene in `scenes::PLAYER_SCENES` with a 15 track list i
 
 ## Player keys
 
-Every key goes through `winit_keys::key_name` and the shared input router, the same path as the window.
+Every key goes through `winit_keys::key_name_physical` and the shared input router, the same path as the window. A key on a non Latin layout falls back to its physical position, so I still works there. The table is checked by `tests/player_key_path.rs`.
 
 | Key | Action | Works with the bar hidden |
 |---|---|---|
 | I or the Info key | open or close the Playback tab (Programme on a live channel with a guide) | yes |
-| Arrows | move in the bar and menus, Left and Right seek when the bar is hidden | yes (they show the bar first) |
-| Enter or Space | select, pause when nothing is focused | yes |
-| Esc, Backspace or right click | back, then stop | yes |
+| Left, Right | seek (shows the bar), move in the bar and menus | yes |
+| Up, Down | show the bar, move in the bar and menus | yes |
+| Enter or Space | pause and show the bar, or select | yes |
+| Esc, Backspace or right click | close the panel, then hide the bar, then stop | yes |
 | Page Up, Page Down | next or previous channel on live TV | yes |
 | F11 or Alt+Enter | fullscreen | yes |
 | Ctrl+Q | quit | yes |
 
-The Info chip shows `Info (I)` while Accessibility key hints are on.
+Mute, volume, subtitles, audio, speed and picture are chips in the bar and remote commands only. They have no desktop keyboard keys. The Info chip shows `Info (I)` while Accessibility key hints are on.
 
 ## Playback info
 

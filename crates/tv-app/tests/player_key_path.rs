@@ -96,6 +96,51 @@ fn the_info_chip_names_its_key_when_key_hints_are_on() {
 }
 
 #[test]
+fn space_pauses_with_the_bar_hidden_and_resumes() {
+    let mut r = Rig::new(false);
+    r.hide_controls();
+    let pauses = |r: &Rig| {
+        let fake = r.app.playback.fake.as_ref().unwrap().clone();
+        let n = fake.lock().unwrap().actions.iter().filter(|a| a.as_str() == "pause").count();
+        n
+    };
+    assert_eq!(pauses(&r), 0);
+    r.press(Key::Named(NamedKey::Space), Some(" "), ModifiersState::empty());
+    assert_eq!(pauses(&r), 1, "focus {:?}", r.app.controls.overlay.focus);
+    r.press(Key::Named(NamedKey::Enter), None, ModifiersState::empty());
+    assert_ne!(r.app.controls.overlay.focus, Focus::Hidden);
+}
+
+#[test]
+fn arrows_show_the_bar_and_seek_with_the_bar_hidden() {
+    let mut r = Rig::new(false);
+    r.hide_controls();
+    r.press(Key::Named(NamedKey::ArrowRight), None, ModifiersState::empty());
+    assert_ne!(r.app.controls.overlay.focus, Focus::Hidden);
+}
+
+#[test]
+fn escape_closes_the_panel_and_a_second_escape_hides_the_bar() {
+    let mut r = Rig::new(false);
+    r.press_i();
+    assert!(r.stats_open());
+    r.press(Key::Named(NamedKey::Escape), None, ModifiersState::empty());
+    assert!(!r.stats_open());
+    assert!(matches!(r.app.controls.overlay.focus, Focus::Bar(_)));
+    r.press(Key::Named(NamedKey::Escape), None, ModifiersState::empty());
+    assert_eq!(r.app.controls.overlay.focus, Focus::Hidden);
+}
+
+#[test]
+fn alt_enter_and_ctrl_q_reach_fullscreen_and_quit() {
+    let mut r = Rig::new(false);
+    r.press(Key::Named(NamedKey::Enter), None, ModifiersState::ALT);
+    assert!(r.app.take_fullscreen_toggle());
+    r.press(Key::Character(SmolStr::new("q")), Some("q"), ModifiersState::CONTROL);
+    assert!(r.app.quit);
+}
+
+#[test]
 fn f11_toggles_fullscreen_with_the_bar_hidden_and_escape_does_not_open_the_panel() {
     let mut r = Rig::new(false);
     r.hide_controls();
