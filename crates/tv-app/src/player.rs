@@ -202,6 +202,9 @@ pub trait Player {
         PlayerCounters::default()
     }
     fn set_video_rect(&mut self, _rect: crate::presented_player::VideoRect) {}
+    fn opened_at(&self) -> Option<std::time::Instant> {
+        None
+    }
     fn video_size(&self) -> Option<(u32, u32)> {
         None
     }

@@ -243,6 +243,7 @@ pub struct LuminaPlayer {
     core: Option<CorePlayer>,
     last_info: Option<MediaInfo>,
     last_kinds: Vec<PmtAudio>,
+    opened_at: Option<Instant>,
     last_position_ms: i64,
     last_duration_ms: i64,
     last_paused: Option<bool>,
@@ -367,6 +368,7 @@ impl LuminaPlayer {
             core: None,
             last_info: None,
             last_kinds: Vec::new(),
+            opened_at: None,
             last_position_ms: -1,
             last_duration_ms: -1,
             last_paused: None,
@@ -441,6 +443,7 @@ impl LuminaPlayer {
         self.shared.lock().unwrap().texture = None;
         self.last_info = None;
         self.last_kinds.clear();
+        self.opened_at = None;
         self.last_position_ms = -1;
         self.last_frame_pts = None;
         self.frame_interval = None;
@@ -482,6 +485,7 @@ impl LuminaPlayer {
             attempts,
         } = opened;
         self.attempts = Some(attempts);
+        self.opened_at = Some(Instant::now());
         let url = self.url.clone().unwrap_or_default();
         let media = lumina_video_core::video::VideoDecoderBackend::media_info(&decoder);
         let video_origin = decoder.container().origin();
@@ -957,10 +961,15 @@ impl Player for LuminaPlayer {
             cost_ms: s.deint.adaptive_cost_ms(),
             frame_fps: s.deint.frame_rate().unwrap_or(0.0),
         });
-        if let (Some(fields), true) = (s.deint.field_rate(), s.deinterlaced_now()) {
-            out.fps = Some(fields);
+        if s.deinterlaced_now() {
+            out.fps =
+                tv_core::deinterlace::presented_rate(s.deint.field_rate(), s.deint.frame_rate());
         }
         out
+    }
+
+    fn opened_at(&self) -> Option<Instant> {
+        self.opened_at
     }
 
     fn set_deinterlace(&mut self, settings: tv_core::deinterlace::Settings) {

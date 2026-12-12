@@ -103,6 +103,7 @@ pub mod overlay;
 pub mod overlay_view;
 pub mod playback;
 pub mod playback_info;
+pub mod zap_stages;
 pub mod platform;
 pub mod play_failure;
 pub mod player;

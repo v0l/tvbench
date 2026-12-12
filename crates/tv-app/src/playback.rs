@@ -147,6 +147,7 @@ pub struct Playback {
     report_age: f64,
     zap_started: Option<Instant>,
     pub zap_ms: Option<u32>,
+    pub zap: crate::zap_stages::ZapStages,
     pub signal: Option<tv_core::media::SignalReading>,
     signal_job: Option<Job<Option<tv_core::media::SignalReading>>>,
     signal_age: f64,
@@ -201,6 +202,7 @@ impl Playback {
             report_age: f64::MAX,
             zap_started: None,
             zap_ms: None,
+            zap: Default::default(),
             signal: None,
             signal_job: None,
             signal_age: f64::MAX,
@@ -328,6 +330,7 @@ impl Playback {
         self.report_job = None;
         self.report_age = f64::MAX;
         self.zap_started = Some(Instant::now());
+        self.zap = crate::zap_stages::ZapStages::begin(Instant::now());
         self.zap_ms = None;
         self.signal = None;
         self.signal_job = None;
@@ -509,6 +512,7 @@ impl Playback {
             ),
         }
         self.buffering_since = None;
+        self.zap.note_restart();
         let moved = self.start_next_candidate(&url, at);
         self.trace_attempts();
         moved
@@ -566,6 +570,7 @@ impl Playback {
         if info.is_some() {
             s.stream_info = info;
         }
+        self.zap.note_resolved(Instant::now());
         s.title = item.title.clone();
         s.synopsis = item.overview.clone();
         s.season = item.season_number;
@@ -833,6 +838,11 @@ impl Playback {
                             s.flow = Flow::Smooth;
                         }
                         if !self.first_frame {
+                            if let Some(opened) = self.player.opened_at() {
+                                self.zap.note_opened(opened);
+                            }
+                            self.zap.note_first_frame(now);
+                            log::info!("{}", self.zap.log_line());
                             crate::wake::notify();
                             log::info!(
                                 "first frame after {} ms",

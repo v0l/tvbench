@@ -101,6 +101,16 @@ pub fn playing_text(shown_fps: f32, source_frame_fps: Option<f32>) -> String {
     }
 }
 
+pub fn presented_rate(fields: Option<f32>, frames: Option<f32>) -> Option<f32> {
+    match (fields, frames) {
+        (Some(fields), Some(frames)) if (fields - 2.0 * frames).abs() <= 0.2 * frames => {
+            Some(fields)
+        }
+        (_, Some(frames)) => Some(frames),
+        (fields, None) => fields,
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct RateMeter {
     stamps: std::collections::VecDeque<Instant>,
@@ -312,6 +322,39 @@ mod tests {
         assert_eq!(playing_text(50.0, Some(25.0)), "50 fps (deinterlaced from 25i)");
         assert_eq!(playing_text(50.32, Some(25.16)), "50.32 fps (deinterlaced from 25i)");
         assert_eq!(playing_text(23.976, None), "23.98 fps");
+    }
+
+    fn read_after(rate: f64, fields_per_frame: &[u64], secs: u64) -> Option<f32> {
+        let t0 = Instant::now();
+        let mut frames = RateMeter::default();
+        let mut fields = RateMeter::default();
+        let interval = 1.0 / rate;
+        let total = (rate * secs as f64) as u64;
+        for k in 0..total {
+            let at = t0 + Duration::from_secs_f64(k as f64 * interval);
+            frames.record(at);
+            fields.record(at);
+            if fields_per_frame[(k as usize) % fields_per_frame.len()] == 2 {
+                fields.record(at + Duration::from_secs_f64(interval / 2.0));
+            }
+        }
+        presented_rate(fields.per_second(), frames.per_second())
+    }
+
+    #[test]
+    fn the_presented_rate_follows_the_source_over_ten_seconds() {
+        for rate in [25.0, 50.0, 23.976, 59.94] {
+            let got = read_after(rate, &[1], 10).unwrap();
+            assert!((got as f64 - rate).abs() <= 1.0, "{rate}: {got}");
+        }
+    }
+
+    #[test]
+    fn a_25i_channel_reads_50_with_both_fields_and_25_when_fields_are_skipped() {
+        let both = read_after(25.0, &[2], 10).unwrap();
+        assert!((both - 50.0).abs() <= 1.0, "{both}");
+        let some = read_after(25.0, &[2, 1, 1], 10).unwrap();
+        assert!((some - 25.0).abs() <= 1.0, "{some}");
     }
 
     #[test]
