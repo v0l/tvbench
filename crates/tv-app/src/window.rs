@@ -13,7 +13,8 @@ use winit::application::ApplicationHandler;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::keyboard::{Key as WKey, ModifiersState, NamedKey};
+use tv_app::winit_keys::{key_name, mods_of};
+use winit::keyboard::ModifiersState;
 use winit::window::{CustomCursor, Fullscreen, ImePurpose, Window, WindowId};
 
 struct WindowCursor<'a> {
@@ -125,46 +126,6 @@ struct Shell {
     trace_loop: bool,
     trace_last_end: Option<tv_app::thread_clock::Mark>,
     trace_awake: bool,
-}
-
-fn key_name(k: &WKey) -> KeyName {
-    match k {
-        WKey::Named(n) => match n {
-            NamedKey::ArrowUp => KeyName::Up,
-            NamedKey::ArrowDown => KeyName::Down,
-            NamedKey::ArrowLeft => KeyName::Left,
-            NamedKey::ArrowRight => KeyName::Right,
-            NamedKey::Enter => KeyName::Enter,
-            NamedKey::Space => KeyName::Space,
-            NamedKey::Escape => KeyName::Escape,
-            NamedKey::Backspace => KeyName::Backspace,
-            NamedKey::Delete => KeyName::Delete,
-            NamedKey::Tab => KeyName::Tab,
-            NamedKey::Home => KeyName::Home,
-            NamedKey::End => KeyName::End,
-            NamedKey::PageUp => KeyName::PageUp,
-            NamedKey::PageDown => KeyName::PageDown,
-            NamedKey::F11 => KeyName::F11,
-            NamedKey::Info => KeyName::Info,
-            _ => KeyName::Other,
-        },
-        WKey::Character(s) => {
-            let mut it = s.chars();
-            match (it.next(), it.next()) {
-                (Some(c), None) => KeyName::Char(c.to_lowercase().next().unwrap_or(c)),
-                _ => KeyName::Other,
-            }
-        }
-        _ => KeyName::Other,
-    }
-}
-
-fn mods_of(m: ModifiersState) -> Mods {
-    Mods {
-        shift: m.shift_key(),
-        ctrl: m.control_key(),
-        alt: m.alt_key(),
-    }
 }
 
 fn point(p: PhysicalPosition<f64>) -> Point {

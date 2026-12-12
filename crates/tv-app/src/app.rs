@@ -1953,7 +1953,7 @@ impl App {
 
     pub fn toggle_info(&mut self) {
         if self.playback.is_active() {
-            if self.playback_is_live() {
+            if self.playback_is_live() && self.programme_info().is_some() {
                 self.controls.toggle_programme(&self.playback);
             } else {
                 self.controls.toggle_info(&self.playback);

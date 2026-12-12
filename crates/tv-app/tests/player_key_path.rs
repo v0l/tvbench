@@ -1,0 +1,128 @@
+use std::sync::Arc;
+
+use glass_bench_render::Gpu;
+use tv_app::app::App;
+use tv_app::device_input::InputRouter;
+use tv_app::overlay::{Focus, Menu};
+use tv_app::player::PlayerEvent;
+use tv_app::stage::Stage;
+use tv_app::winit_keys::{key_name, mods_of};
+use tv_core::media::MediaId;
+use winit::keyboard::{Key, ModifiersState, NamedKey, SmolStr};
+
+const SIZE: (f32, f32) = (1280.0, 720.0);
+
+struct Rig {
+    app: App,
+    st: Stage,
+    router: InputRouter,
+    at: f32,
+}
+
+impl Rig {
+    fn new(live: bool) -> Rig {
+        let st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+        let mut app = App::stress();
+        app.wait_loaded();
+        app.use_fake_player();
+        app.start_playback_for_scene(MediaId::new("demo", "movie-1"));
+        app.wait_loaded();
+        app.set_video_live(live);
+        app.fake_event(PlayerEvent::Duration(600.0));
+        app.fake_event(PlayerEvent::Position(2.0));
+        let mut r = Rig {
+            app,
+            st,
+            router: InputRouter::new(None),
+            at: 0.0,
+        };
+        r.frames(3);
+        r
+    }
+
+    fn frames(&mut self, n: usize) {
+        for _ in 0..n {
+            self.app.settle(0.1);
+            self.st.begin_frame(1.0 / 60.0);
+            let _ = self.app.paint(&mut self.st, SIZE.0, SIZE.1);
+        }
+    }
+
+    fn hide_controls(&mut self) {
+        self.app.settle(30.0);
+        self.frames(2);
+        assert_eq!(self.app.controls.overlay.focus, Focus::Hidden);
+    }
+
+    fn press(&mut self, key: Key, text: Option<&str>, mods: ModifiersState) {
+        for down in [true, false] {
+            self.at += 0.2;
+            let events = self.router.window_keyboard(
+                key_name(&key),
+                down,
+                false,
+                mods_of(mods),
+                if down { text } else { None },
+                self.at,
+            );
+            for e in events {
+                self.app.input(e);
+            }
+        }
+        self.frames(2);
+    }
+
+    fn press_i(&mut self) {
+        self.press(Key::Character(SmolStr::new("i")), Some("i"), ModifiersState::empty());
+    }
+
+    fn stats_open(&self) -> bool {
+        matches!(self.app.controls.overlay.focus, Focus::Menu(Menu::Stats, _))
+    }
+}
+
+#[test]
+fn the_i_key_opens_and_closes_the_playback_tab_on_a_file() {
+    let mut r = Rig::new(false);
+    r.press_i();
+    assert!(r.stats_open(), "focus {:?}", r.app.controls.overlay.focus);
+    r.press_i();
+    assert!(!r.stats_open(), "focus {:?}", r.app.controls.overlay.focus);
+}
+
+#[test]
+fn the_i_key_works_with_the_control_bar_hidden() {
+    let mut r = Rig::new(false);
+    r.hide_controls();
+    r.press_i();
+    assert!(r.stats_open(), "focus {:?}", r.app.controls.overlay.focus);
+}
+
+#[test]
+fn a_capital_i_with_shift_opens_it_too() {
+    let mut r = Rig::new(false);
+    r.press(
+        Key::Character(SmolStr::new("I")),
+        Some("I"),
+        ModifiersState::SHIFT,
+    );
+    assert!(r.stats_open(), "focus {:?}", r.app.controls.overlay.focus);
+}
+
+#[test]
+fn the_info_key_opens_it_with_the_bar_hidden() {
+    let mut r = Rig::new(false);
+    r.hide_controls();
+    r.press(Key::Named(NamedKey::Info), None, ModifiersState::empty());
+    assert!(r.stats_open(), "focus {:?}", r.app.controls.overlay.focus);
+}
+
+#[test]
+fn the_i_key_on_a_live_channel_without_a_guide_opens_the_playback_tab() {
+    let mut r = Rig::new(true);
+    assert!(r.app.programme_info().is_none());
+    r.press_i();
+    assert!(r.stats_open(), "focus {:?}", r.app.controls.overlay.focus);
+    r.press_i();
+    assert!(!r.stats_open());
+}

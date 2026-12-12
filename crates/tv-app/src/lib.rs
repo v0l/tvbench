@@ -133,6 +133,8 @@ pub mod ui;
 #[cfg(feature = "os")]
 pub mod uevent;
 pub mod updates;
+#[cfg(any(feature = "desktop", feature = "ios"))]
+pub mod winit_keys;
 pub mod thread_clock;
 pub mod wake;
 pub mod view_details;
