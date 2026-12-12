@@ -297,6 +297,23 @@ fn video_follows_the_audio_clock_late_dropped_early_waits() {
 }
 
 #[test]
+fn b_frames_in_decode_order_are_released_one_per_frame_interval() {
+    let decode_order = [829_078_000, 829_162_000, 829_120_000, 829_245_000, 829_203_000, 829_328_000, 829_287_000];
+    let mut pacer = tv_app::app_audio::DecodePacer::default();
+    for p in decode_order {
+        pacer.push(p);
+    }
+    let mut deadlines = Vec::new();
+    for _ in decode_order {
+        deadlines.push(pacer.deadline().unwrap());
+        pacer.release();
+    }
+    let gaps: Vec<i64> = deadlines.windows(2).map(|w| w[1] - w[0]).collect();
+    assert!(gaps.iter().all(|g| (40_000..=44_000).contains(g)), "{gaps:?}");
+    assert_eq!(pacer.deadline(), None);
+}
+
+#[test]
 fn after_a_drop_only_a_key_frame_resumes_the_picture() {
     let clock = Some(10_000_000);
     assert_eq!(video_gate(10_000_000, false, clock, true), Gate::Drop);

@@ -7,7 +7,7 @@ use hwmedia::{
     PresentedVideoDecoderConfig, SubmitError, VideoDecoderConfig,
 };
 
-use crate::app_audio::{AudioOut, Gate, SinkFactory, video_gate};
+use crate::app_audio::{AudioOut, DecodePacer, Gate, SinkFactory, video_gate};
 use crate::audio_route::{AudioRoute, audio_route};
 use crate::demux::{DemuxOpener, Demuxer, MediaInfo, Packet, PacketKind, hw_codec};
 use crate::soft_audio::SoftDecoder;
@@ -122,6 +122,7 @@ struct Open {
     announced: bool,
     skipping: bool,
     waiting_video: VecDeque<Packet>,
+    pacer: DecodePacer,
     dropped_video: u64,
 }
 
@@ -363,6 +364,7 @@ impl PresentedPlayer {
             announced: false,
             skipping: false,
             waiting_video: VecDeque::new(),
+            pacer: DecodePacer::default(),
             dropped_video: 0,
         });
         self.running = true;
@@ -416,6 +418,7 @@ impl PresentedPlayer {
         }
         if packet.kind == PacketKind::Video {
             if o.soft.is_some() {
+                o.pacer.push(packet.chunk.pts_us);
                 o.waiting_video.push_back(packet);
                 return Self::release_video(o).map(|()| None);
             }
@@ -444,22 +447,26 @@ impl PresentedPlayer {
         };
         while let Some(front) = o.waiting_video.front() {
             let clock = soft.clock_us();
-            match video_gate(front.chunk.pts_us, front.chunk.key, clock, o.skipping) {
+            let due = o.pacer.deadline().unwrap_or(front.chunk.pts_us);
+            match video_gate(due, front.chunk.key, clock, o.skipping) {
                 Gate::Wait => break,
                 Gate::Drop => {
                     o.skipping = true;
                     o.dropped_video += 1;
                     o.waiting_video.pop_front();
+                    o.pacer.release();
                 }
                 Gate::Submit => {
                     let Some(video) = o.video.as_mut() else {
                         o.waiting_video.pop_front();
+                        o.pacer.release();
                         continue;
                     };
                     match video.submit(front.chunk.clone()) {
                         Ok(()) => {
                             o.skipping = false;
                             o.waiting_video.pop_front();
+                            o.pacer.release();
                         }
                         Err(SubmitError::Full(_)) => break,
                         Err(SubmitError::Failed(e, _)) => return Err(e.to_string()),
@@ -638,6 +645,7 @@ impl PresentedPlayer {
         }
         o.skipping = false;
         o.waiting_video.clear();
+        o.pacer.clear();
         if let Err(e) = reset {
             self.fail(e.to_string());
             return;

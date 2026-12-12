@@ -41,6 +41,29 @@ pub fn video_gate(pts_us: i64, key: bool, clock_us: Option<i64>, skipping: bool)
     Gate::Submit
 }
 
+#[derive(Default)]
+pub struct DecodePacer {
+    pending: std::collections::BinaryHeap<std::cmp::Reverse<i64>>,
+}
+
+impl DecodePacer {
+    pub fn push(&mut self, pts_us: i64) {
+        self.pending.push(std::cmp::Reverse(pts_us));
+    }
+
+    pub fn deadline(&self) -> Option<i64> {
+        self.pending.peek().map(|r| r.0)
+    }
+
+    pub fn release(&mut self) {
+        self.pending.pop();
+    }
+
+    pub fn clear(&mut self) {
+        self.pending.clear();
+    }
+}
+
 pub fn drift_adjust(fill_frames: u64) -> f64 {
     let target = (TARGET_FILL_MS * OUT_RATE as u64 / 1000) as f64;
     let error = (fill_frames as f64 - target) / target;
