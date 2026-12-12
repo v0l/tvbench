@@ -37,7 +37,7 @@ Chosen: presented NDL video first, because it keeps the TV's picture engine and 
 - Clock: when the app decodes the audio, the audio position (frames written minus the sink's own delay report) is the master clock. `position()` follows it, a video packet more than 100 ms ahead of the clock waits, one more than 120 ms behind is dropped and the picture resumes at the next key frame. The resampler ratio is nudged by at most 0.5 percent from the queue fill, so a source clock that differs from the sink clock is absorbed over hours. An underrun logs once per gap. Radio (audio only) plays with no video decoder opened.
 - Autoplay hook: a line `seconds url http://host/file.mp4` in `autoplay.txt` plays that URL through the normal player path and reports the audio counters every 5 seconds. Lines for channel names are unchanged.
 - The Playback info panel adds `Audio: decoded by the app (AAC), output PulseAudio 48000 Hz stereo` when the app decodes.
-- Info panel: the Decoder row reads `Presented by the TV, <codec> <size>`, the fps rows are not shown, and a Picture row says deinterlacing and scaling are left to the TV and app subtitles are off. Subtitles and the deinterlacer are off on this path.
+- Info panel: the Decoder row names the hwmedia backend and the decoder (`hwmedia webos hardware decoder, HEVC Main 10 level 5.1, 10 bit 4:2:0, 3840x2160, 23.976 fps`): profile, level and chroma come from the SPS the demuxer read, hardware from the backend capability table. That the TV shows the picture is said in the HDR rows only, the fps rows are not shown, and a Picture row says deinterlacing and scaling are left to the TV and app subtitles are off. Subtitles and the deinterlacer are off on this path.
 
 ## Tests
 
