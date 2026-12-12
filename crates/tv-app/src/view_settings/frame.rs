@@ -3,8 +3,10 @@ use glass_bench_core::input::{Event, Point};
 use glass_bench_core::settings::RowKind;
 use glass_bench_core::{Rect, Scale};
 use glass_bench_render::Painter;
+use glass_bench_core::scale::MIN_TOUCH_DP;
+use glass_bench_ui::Surface;
 use glass_bench_widgets::settings::{Page, category_id, option_id, row_id};
-use glass_bench_widgets::{Id, Query, Responses, Role, Tree};
+use glass_bench_widgets::{Align, Id, Query, Responses, Space, Tree};
 use tv_core::geom::Color;
 
 use crate::app::Env;
@@ -14,8 +16,7 @@ use crate::ui::{self, INK};
 
 use super::{BOTTOM, Card, Cell, Change, SOURCE_BUTTONS, SettingsView, TOP, UNIT, look_for};
 
-const BUTTON_W: f32 = 132.0;
-const BUTTON_H: f32 = 40.0;
+const BUTTON_H: f32 = 48.0;
 const SETTLE_FRAMES: usize = 240;
 
 fn origin(env: &Env) -> (f32, f32) {
@@ -23,12 +24,6 @@ fn origin(env: &Env) -> (f32, f32) {
 }
 
 fn paint_card(t: &mut Tree, card: &Card, id: Id) {
-    let mark: String = card.icon.chars().take(1).collect();
-    t.tile(&mark);
-    t.col().flex(1.0);
-    t.label(&card.name);
-    t.label(&card.detail).role(Role::Hint).dim().wrap_lines(1);
-    t.end();
     let labels = [
         "Edit",
         "Test",
@@ -36,9 +31,14 @@ fn paint_card(t: &mut Tree, card: &Card, id: Id) {
         "Up",
         if card.confirming { "Confirm" } else { "Remove" },
     ];
+    t.row().flex(1.0).gap(Space::Sm).align(Align::Center).surface(Surface::Row);
     for (c, label) in labels.iter().enumerate() {
-        t.button(id.index(c as u32), label).size(BUTTON_W, BUTTON_H);
+        t.button(id.index(c as u32), label)
+            .flex(1.0)
+            .min_w(MIN_TOUCH_DP)
+            .h(BUTTON_H);
     }
+    t.end();
 }
 
 impl SettingsView {

@@ -64,8 +64,8 @@ pub(crate) struct Card {
     pub row: String,
     pub id: String,
     pub name: String,
+    pub state: String,
     pub detail: String,
-    pub icon: String,
     pub enabled: bool,
     pub confirming: bool,
 }
@@ -121,6 +121,8 @@ pub struct SettingsView {
     pitch: f32,
 }
 
+pub const FOCUS_FILL: f32 = 0.12;
+
 fn look_for(env: &Env) -> Look {
     let mut theme = Theme::cinema().with_high_contrast(env.settings.high_contrast);
     theme.spacing.scroll_anchor = env.settings.scroll_anchor;
@@ -136,7 +138,7 @@ fn look_for(env: &Env) -> Look {
             })
             .with(Fx::Fill {
                 tone: Tone::Paper,
-                a: 0.6,
+                a: FOCUS_FILL,
             });
         let pointer = Stack::new()
             .with(Fx::Fill {

@@ -49,6 +49,10 @@ mod settings_categories;
 mod settings_frame_cost;
 #[path = "../settings_search.rs"]
 mod settings_search;
+#[path = "../settings_focus_contrast.rs"]
+mod settings_focus_contrast;
+#[path = "../settings_source_card.rs"]
+mod settings_source_card;
 #[path = "../stored_settings.rs"]
 mod stored_settings;
 #[path = "../subtitle_settings.rs"]

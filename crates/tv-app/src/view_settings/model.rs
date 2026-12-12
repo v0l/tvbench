@@ -162,6 +162,7 @@ impl SettingsView {
     fn sources_section(&self, env: &Env) -> Section {
         let mut rows = Vec::new();
         for card in self.build_cards(env) {
+            rows.push(Row::info(&format!("{}-head", card.row), &card.name, &card.state).detail(&card.detail));
             rows.push(Row::custom(&card.row, &card.name));
         }
         rows.push(
@@ -206,8 +207,8 @@ impl SettingsView {
             row: source_row_id(id),
             id: id.to_string(),
             name,
+            state: state.label().to_string(),
             detail,
-            icon: spec.map(|s| s.icon).unwrap_or("source").to_string(),
             enabled: entry.as_ref().map(|e| e.enabled).unwrap_or(true),
             confirming: self.confirm_remove.as_deref() == Some(id),
         }
