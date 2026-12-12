@@ -17,6 +17,15 @@ pub fn data_dir() -> Option<PathBuf> {
     }
 }
 
+#[allow(unsafe_code)]
+pub fn point_config_dir_at_data_dir() {
+    if std::env::var_os(tv_store::paths::CONFIG_DIR_VAR).is_none()
+        && let Some(dir) = data_dir()
+    {
+        unsafe { std::env::set_var(tv_store::paths::CONFIG_DIR_VAR, dir.join("config")) };
+    }
+}
+
 pub fn default_feed() -> Option<String> {
     if cfg!(feature = "desktop") && std::env::var_os("TVBENCH_WEBOS_DATA_DIR").is_none() {
         None

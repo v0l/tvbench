@@ -110,3 +110,17 @@ fn a_bad_download_shows_failed_and_installs_nothing() {
     assert!(matches!(u.status, Status::Failed(_)));
     assert!(installer.0.lock().unwrap().is_empty());
 }
+
+#[test]
+#[allow(unsafe_code)]
+fn the_config_directory_follows_the_data_directory_before_the_log_opens() {
+    unsafe {
+        std::env::remove_var(tv_store::paths::CONFIG_DIR_VAR);
+        std::env::set_var("TVBENCH_WEBOS_DATA_DIR", "/tmp/tvbench-webos-data");
+    }
+    tv_app::webos_update::point_config_dir_at_data_dir();
+    assert_eq!(
+        std::env::var(tv_store::paths::CONFIG_DIR_VAR).unwrap(),
+        "/tmp/tvbench-webos-data/config"
+    );
+}

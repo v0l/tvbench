@@ -44,6 +44,7 @@ fn main() -> anyhow::Result<()> {
             }
         };
     }
+    tv_app::webos_update::point_config_dir_at_data_dir();
     let config_dir = tv_app::config::config_dir();
     tv_app::app_log::init(&config_dir);
     tv_app::diag::install_panic_hook(tv_app::diag::diag_dir());
