@@ -727,6 +727,9 @@ pub fn rect_violations(
             ));
         }
         for b in boxes {
+            if b.2 >= rows_from && r.bottom() > h - 80.0 {
+                continue;
+            }
             let tb = tv_core::geom::Rect::new(b.1, b.2, b.3, b.4);
             let Some(i) = tb.intersect(r) else { continue };
             let covered = i.w * i.h;
