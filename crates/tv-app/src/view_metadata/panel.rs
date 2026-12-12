@@ -78,18 +78,7 @@ impl Panel for MetadataView {
             _ => "Off by default. Only a title and year are sent, never paths or server names".to_string(),
         };
         let _ = Color::WHITE;
-        paint_list(
-            p,
-            &mut self.hits,
-            env,
-            &ListLook {
-                title: "Metadata",
-                sub: &sub,
-                header_meter: None,
-                rows: &rows,
-                selected: self.sel,
-            },
-        );
+        paint_plain_list(p, &mut self.hits, env, "Metadata", &sub, &rows, self.sel);
     }
 
     fn hits(&self) -> &Hits {

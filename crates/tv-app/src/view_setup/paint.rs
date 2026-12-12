@@ -180,80 +180,19 @@ impl SetupView {
             g.panel_w(),
             shown as f32 * ROW_PITCH + 12.0,
         );
-        ui::glass(p, panel, 40.0, 0.25);
-        p.push_clip(panel);
-        let scroll = self.hits.row_offset();
-        let sel = self.sel.value;
-        let row_y = |i: f32| panel.y + 12.0 + (i - scroll) * ROW_PITCH;
-        let pill = Rect::new(panel.x + 12.0, row_y(sel), panel.w - 24.0, ROW_H);
-        if !reduced {
-            p.glow(pill, 36.0, 40.0, paper(0.22));
-        }
-        p.fill(pill, 36.0, paper(0.96));
-        if ui::high_contrast() {
-            p.ring(pill.inflate(5.0), 40.0, 5.0, Color::WHITE);
-        }
-        for (i, row) in rows.iter().enumerate() {
-            let y = row_y(i as f32);
-            if y < panel.y - ROW_PITCH || y > panel.bottom() {
-                continue;
-            }
-            self.hits.item(
-                Rect::new(panel.x + 12.0, y, panel.w - 24.0, ROW_H),
-                Some(panel),
-                i,
-                0,
-            );
-            let f = (1.0 - (i as f32 - sel).abs()).clamp(0.0, 1.0);
-            let color = txt(0.92).mix(INK, f);
-            let sub = txt(0.6).mix(INK.alpha(0.7), f);
-            let two = row.detail.is_some();
-            let ty = if two {
-                y + 12.0
-            } else {
-                y + (ROW_H - 34.0 * 1.25) * 0.5
-            };
-            p.text(
-                panel.x + 48.0,
-                ty,
-                &row.title,
-                TextStyle::new(34.0, 700, color)
-                    .width(panel.w - 280.0)
-                    .lines(1),
-            );
-            if let Some(d) = &row.detail {
-                p.text(
-                    panel.x + 48.0,
-                    y + 54.0,
-                    d,
-                    TextStyle::new(24.0, 400, sub)
-                        .width(panel.w - 280.0)
-                        .lines(1),
-                );
-            }
-            if let Some(sig) = row.signal {
-                let lit = (sig as usize).div_ceil(25).clamp(1, 4);
-                for b in 0..4 {
-                    let h = 12.0 + b as f32 * 8.0;
-                    let bar = Rect::new(
-                        panel.right() - 48.0 - 4.0 * 12.0 + b as f32 * 12.0,
-                        y + ROW_H * 0.5 + 18.0 - h,
-                        7.0,
-                        h,
-                    );
-                    let c = if b < lit { color } else { color.alpha(0.25) };
-                    p.fill(bar, 3.0, c);
-                }
-            }
-        }
-        p.pop_clip();
-        ui::row_scroll_thumb(
-            p,
-            Rect::new(panel.x, panel.y + 12.0, panel.w, shown as f32 * ROW_PITCH),
-            rows.len(),
-            ROW_PITCH,
-            scroll,
-        );
+        let flow: Vec<FlowRow> = rows
+            .iter()
+            .map(|r| FlowRow {
+                title: &r.title,
+                detail: r.detail.as_deref().unwrap_or(""),
+                value: "",
+                error: false,
+                icon: None,
+                signal: r.signal,
+            })
+            .collect();
+        let offset = self.hits.row_offset();
+        paint_flow_rows(p, &mut self.hits, panel, &flow, offset, self.sel.value, reduced);
     }
 
     pub(super) fn paint_entry(&mut self, st: &mut Stage, p: &mut Painter, copy: &Copy, reduced: bool) {

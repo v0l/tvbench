@@ -5,6 +5,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+mod registry;
+
 use tv_app::app::App;
 use tv_app::device_input::{EventSource, InputRouter};
 use tv_app::stage::Stage;
@@ -352,19 +354,14 @@ fn keyboard_owners() -> BTreeSet<String> {
 
 #[test]
 fn every_file_that_builds_a_keyboard_is_in_the_conformance_registry() {
-    let covered: BTreeSet<String> = registry()
+    let mut all_known: Vec<String> = registry()
         .iter()
         .flat_map(|e| e.sources.iter().map(|s| s.to_string()))
         .collect();
-    let mut all_known = covered.clone();
-    all_known.insert("view_network/actions.rs".into());
-    all_known.insert("tv-core/src/setup/machine.rs".into());
-    let owners = keyboard_owners();
-    let missing: Vec<&String> = owners.iter().filter(|o| !all_known.contains(*o)).collect();
-    assert!(
-        missing.is_empty(),
-        "keyboards not in the conformance registry: {missing:?}"
-    );
+    all_known.push("view_network/actions.rs".into());
+    all_known.push("tv-core/src/setup/machine.rs".into());
+    let n = registry::assert_covered("keyboards", keyboard_owners(), all_known);
+    assert!(n >= 5, "{n}");
 }
 
 fn centre_x(r: &Rect) -> f32 {

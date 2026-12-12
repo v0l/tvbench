@@ -20,8 +20,7 @@ use crate::pointer::Hits;
 use crate::stage::Stage as Canvas;
 use crate::ui::{self, INK, paper, txt};
 
-const ROW_PITCH: f32 = 104.0;
-const ROW_H: f32 = 92.0;
+use crate::flow_list::{FlowRow, ROW_PITCH, paint_flow_rows};
 const KEY_H: f32 = 80.0;
 const ERROR: u32 = 0xff9a8a;
 

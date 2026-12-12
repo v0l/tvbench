@@ -59,6 +59,7 @@ pub struct PipelineReading {
     pub deinterlaced: Option<DeinterlaceReading>,
     pub presented: Option<crate::presented_player::PresentedReading>,
     pub audio_health: Option<crate::audio_health::AudioHealth>,
+    pub feed: Option<crate::play_metrics::FeedReading>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

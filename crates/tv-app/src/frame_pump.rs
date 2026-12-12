@@ -215,6 +215,7 @@ const NOTICEABLE_INTERVALS: f32 = 24.0;
 pub struct WaitStats {
     pub median_ms: f32,
     pub p95_ms: f32,
+    pub p99_ms: f32,
     pub samples: usize,
 }
 
@@ -223,6 +224,7 @@ pub fn wait_stats(waits: &[f32]) -> WaitStats {
         return WaitStats {
             median_ms: 0.0,
             p95_ms: 0.0,
+            p99_ms: 0.0,
             samples: 0,
         };
     }
@@ -232,6 +234,7 @@ pub fn wait_stats(waits: &[f32]) -> WaitStats {
     WaitStats {
         median_ms: at(0.5),
         p95_ms: at(0.95),
+        p99_ms: at(0.99),
         samples: v.len(),
     }
 }
@@ -435,6 +438,7 @@ mod tests {
         let slow_baseline = WaitStats {
             median_ms: 16.0,
             p95_ms: 17.0,
+            p99_ms: 17.0,
             samples: 120,
         };
         assert_eq!(frames_needed(slow_baseline, 16.7), 12);

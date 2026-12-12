@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+mod registry;
+
 use async_trait::async_trait;
 use glass_bench_render::Gpu;
 use tv_app::app::App;
@@ -515,11 +517,17 @@ fn every_registered_destination_is_walked_on_the_line() {
             Destination::Settings => &["settings", "settings_long"],
         }
     }
-    for d in Destination::ALL {
-        for name in walked(d) {
-            assert!(SCREENS.contains(name), "{name} is not in the walk");
-        }
+    let table: Vec<(String, &str)> = Destination::ALL
+        .iter()
+        .flat_map(|d| walked(*d).iter().map(move |n| (d.name().to_string(), *n)))
+        .collect();
+    for (d, name) in &table {
+        assert!(SCREENS.contains(name), "{d}: {name} is not in the walk");
     }
+    let members = Destination::ALL.iter().map(|d| d.name().to_string());
+    let covered = table.iter().map(|(d, _)| d.clone());
+    let n = registry::assert_covered("scroll walk destinations", members, covered);
+    assert_eq!(n, 7);
     assert!(SCREENS.contains(&"details"));
 }
 

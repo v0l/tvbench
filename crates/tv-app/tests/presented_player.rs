@@ -460,6 +460,38 @@ fn the_hole_is_transparent_and_matches_the_video_rect_at_every_size() {
 }
 
 #[test]
+fn the_debug_osd_toggles_and_draws_over_the_video_hole_with_live_numbers() {
+    let gpu = Arc::new(Gpu::headless().unwrap());
+    let size = (1920u32, 1080u32);
+    let mut st = Stage::with_gpu(gpu.clone()).unwrap();
+    let mut app = live_app(&mut st, &gpu, size);
+    assert!(!app.debug_osd.shown);
+    let stats = app.play_stats().expect("stats while the picture plays");
+    assert!(stats.presented.is_some() && stats.feed.is_some(), "{stats:?}");
+    app.toggle_debug_osd();
+    for _ in 0..5 {
+        app.settle(0.1);
+        app.note_frame(4.0);
+    }
+    let lines = app.debug_osd.lines(app.play_stats().as_ref(), "12:00").join("\n");
+    assert!(lines.contains("sent") && lines.contains("ui "), "{lines}");
+    let p = app.paint(&mut st, size.0 as f32, size.1 as f32);
+    st.r.render(&p).unwrap();
+    let (w, _h, rgba) = st.r.read_rgba().unwrap();
+    let n = app.debug_osd.lines(None, "").len() + 7;
+    let r = tv_app::debug_osd::panel_rect(&tv_app::layout::Layout::new(1920.0, 1080.0, 0), n);
+    let hole = app.video_hole().unwrap();
+    let x = (r.x + r.w - 40.0) as u32;
+    let y = (hole.y + 10.0).max(r.y + 30.0) as u32;
+    assert!(alpha_at(&rgba, w, x, y) > 150, "osd not drawn over the hole at {x},{y}");
+    app.toggle_debug_osd();
+    let p = app.paint(&mut st, size.0 as f32, size.1 as f32);
+    st.r.render(&p).unwrap();
+    let (w, _h, rgba) = st.r.read_rgba().unwrap();
+    assert_eq!(alpha_at(&rgba, w, x, y), 0, "osd still drawn after the second toggle");
+}
+
+#[test]
 fn the_info_panel_names_the_decoder_and_the_hole_stays_under_it() {
     let gpu = Arc::new(Gpu::headless().unwrap());
     let size = (1920u32, 1080u32);
@@ -602,7 +634,88 @@ fn a_real_hevc_mp4_is_refused_when_the_tv_table_lacks_hevc() {
     assert!(err.contains("HEVC") && err.contains("cannot decode"), "{err}");
 }
 
+#[test]
+fn the_reading_carries_the_feed_the_read_ahead_and_the_audio_buffer() {
+    let (mut p, _) = soft_player((1920, 1080));
+    assert!(p.reading().feed.is_none());
+    p.start(&clip_path(), 0).unwrap();
+    let _ = run_until(&mut p, |e| matches!(e, PlayerEvent::Position(s) if *s > 1.0));
+    let r = p.reading();
+    assert_eq!(r.presented.as_ref().map(|v| v.video_codec.as_str()), Some("H.264"), "{r:?}");
+    let f = r.feed.clone().expect("feed reading while playing");
+    assert!(f.read_ahead_kb.is_some() && r.buffer_percent.is_some(), "{r:?}");
+    assert!(f.sink_delay_ms.is_some(), "{r:?}");
+    assert!(r.audio_health.as_ref().is_some_and(|h| h.buffer_ms.is_some() && h.underruns.is_some()), "{r:?}");
+    assert!(f.frame_interval_ms.is_some(), "{r:?}");
+    p.stop();
+    assert!(p.reading().feed.is_none());
+}
+
+struct RealtimeSink {
+    written: u64,
+    started: Option<std::time::Instant>,
+}
+
+impl RealtimeSink {
+    fn played(&self) -> u64 {
+        self.started.map(|t| (t.elapsed().as_secs_f64() * 48_000.0) as u64).unwrap_or(0)
+    }
+}
+
+impl tv_app::app_audio::PcmSink for RealtimeSink {
+    fn name(&self) -> String {
+        "realtime sink".into()
+    }
+    fn space_frames(&self) -> usize {
+        12_000usize.saturating_sub(self.delay_frames() as usize)
+    }
+    fn write(&mut self, interleaved: &[f32]) {
+        if self.started.is_none() {
+            self.started = Some(std::time::Instant::now());
+        }
+        self.written = self.written.max(self.played()) + (interleaved.len() / 2) as u64;
+    }
+    fn delay_frames(&self) -> u64 {
+        self.written.saturating_sub(self.played())
+    }
+    fn flush(&mut self) {
+        self.written = 0;
+        self.started = None;
+    }
+}
+
+#[test]
+fn video_goes_out_one_frame_apart_while_the_ui_ticks_at_30_fps() {
+    let mut caps = tv_caps(false);
+    caps.entries.retain(|e| e.media != Media::Audio);
+    let mut p = tv_app::presented_player::webos_player(
+        FakeBackend::shared(Script::new(caps)),
+        Some("window-1".into()),
+        (1920, 1080),
+    )
+    .with_audio_sink(Box::new(|| {
+        Ok(Box::new(RealtimeSink { written: 0, started: None }) as Box<dyn tv_app::app_audio::PcmSink>)
+    }));
+    p.start(&clip_path(), 0).unwrap();
+    let started = std::time::Instant::now();
+    while started.elapsed() < std::time::Duration::from_millis(1800) {
+        let _ = p.poll();
+        std::thread::sleep(std::time::Duration::from_micros(33_400));
+    }
+    let r = p.reading();
+    p.stop();
+    let f = r.feed.clone().expect("feed reading");
+    let frame = f.frame_interval_ms.expect("frame interval");
+    let gap = f.send_gap_ms.expect("send gaps");
+    assert!(f.sent > 25, "{f:?}");
+    assert_eq!(r.dropped_frames, Some(0), "{r:?}");
+    assert!(f.lead_ms.is_some(), "{f:?}");
+    assert!((gap.median_ms - frame).abs() < 4.0, "send gap {gap:?} against a {frame} ms frame");
+    assert!(gap.p99_ms < frame * 1.25, "send gap {gap:?} against a {frame} ms frame");
+}
+
 struct InstantSink {
+
     written: std::sync::Arc<std::sync::atomic::AtomicU64>,
 }
 

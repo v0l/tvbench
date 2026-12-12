@@ -33,6 +33,10 @@ pub fn key_name(k: &WKey) -> KeyName {
     }
 }
 
+pub fn is_debug_osd_key(k: &WKey) -> bool {
+    *k == WKey::Named(NamedKey::F3)
+}
+
 pub fn key_name_physical(logical: &WKey, physical: &PhysicalKey) -> KeyName {
     match key_name(logical) {
         KeyName::Char(c) if c.is_ascii() => KeyName::Char(c),

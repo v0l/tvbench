@@ -192,8 +192,7 @@ pub struct App {
     persist_dir: Option<std::path::PathBuf>,
     quality_pinned_for_run: bool,
     saved_simple: Option<SimpleSettings>,
-    pub stats_overlay: bool,
-    pub frame_ms: f32,
+    pub debug_osd: crate::debug_osd::DebugOsd,
     ladder_sig: (&'static str, usize, bool, bool, (u32, u32)),
     paint_size: (u32, u32),
     pub render_scale_override: Option<f32>,
@@ -487,8 +486,7 @@ impl App {
             persist_dir: None,
             quality_pinned_for_run: false,
             saved_simple: None,
-            stats_overlay: std::env::var("TVBENCH_STATS").is_ok(),
-            frame_ms: 0.0,
+            debug_osd: crate::debug_osd::DebugOsd::shown_from_start(std::env::var("TVBENCH_STATS").is_ok()),
             ladder_sig: ("home", 0, false, false, (0, 0)),
             paint_size: (0, 0),
             render_scale_override: None,
@@ -1983,6 +1981,23 @@ impl App {
         }
     }
 
+    pub fn toggle_debug_osd(&mut self) {
+        self.debug_osd.shown = !self.debug_osd.shown;
+        log::info!("debug osd {}", if self.debug_osd.shown { "shown" } else { "hidden" });
+    }
+
+    pub fn play_stats(&self) -> Option<crate::player::PipelineReading> {
+        if !self.playback.is_active() {
+            return None;
+        }
+        Some(self.playback.player.reading())
+    }
+
+    pub fn metrics_log_line(&mut self, now_secs: f64) -> Option<String> {
+        let stats = self.play_stats()?;
+        self.debug_osd.log_due(now_secs, &stats)
+    }
+
     pub fn sync_programme_ready(&mut self) {
         self.controls.programme_ready = self
             .programme_info()
@@ -2503,7 +2518,7 @@ impl App {
     }
 
     pub fn note_frame(&mut self, ms: f32) {
-        self.frame_ms = self.frame_ms * 0.9 + ms * 0.1;
+        self.debug_osd.frame(self.now as f64, ms, self.last_dt * 1000.0);
         let sig = (
             self.screen_name(),
             self.details.len(),
@@ -2626,26 +2641,17 @@ impl App {
             let clock = st.wall.clone();
             s.paint(st, &mut p, self.env.settings.reduced, &clock, &lay);
         }
-        if self.stats_overlay {
-            let q = format!("{:?}", self.quality());
-            let line = format!(
-                "{:.1} ms  {}  q{} d{} img{}",
-                self.frame_ms,
-                q,
+        if self.debug_osd.shown {
+            let stats = self.play_stats();
+            let ui = format!(
+                "{}  {:?}  q{} d{} img{}",
+                st.wall,
+                self.quality(),
                 st.r.stats.quads,
                 st.r.stats.draws,
                 st.tex.in_flight()
             );
-            let r = Rect::new(lay.right() - 664.0, 100.0, 664.0, 44.0);
-            p.fill(r, 12.0, tv_core::geom::Color::BLACK.alpha(0.55));
-            p.text(
-                r.x + 14.0,
-                r.y + 7.0,
-                &line,
-                TextStyle::new(24.0, 500, crate::ui::txt(0.95))
-                    .width(640.0)
-                    .lines(1),
-            );
+            self.debug_osd.paint(&mut p, &lay, stats.as_ref(), &ui);
         }
         self.log_focus_move(&lay);
         p

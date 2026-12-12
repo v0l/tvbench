@@ -1,5 +1,7 @@
 # Contributor notes for agents
 
+- **Every component, helper, row painter, scroller, key map, dialog, keyboard, parser and constant exists once.** Before writing a new one, search the repo, the pinned dependencies we own (glass_bench, lumina-video, hwmedia) and [docs/ui-audit.md](docs/ui-audit.md). If it exists, use it, and change it if it is not enough. If it lives in a dependency we own, change the dependency, additively. A second copy is a defect, whatever the reason. A bug is fixed in the one definition; a bug found in a copy means the copy is deleted, not patched. Run `scripts/check-duplicates.sh --changed` before every commit: it blocks new clones and new functions in an existing role. See [docs/duplicates.md](docs/duplicates.md).
+- **Fixing a bug**: find the class, cover it through a registry, fix every member in the same change, never relax a shared check. Details and the report format in [docs/bug-fixes.md](docs/bug-fixes.md).
 - Docs describe what is true now, one topic per file. Start from `docs/README.md`.
 - Never add a diary, a run table or an issue number to docs. History lives in git and the issue tracker.
 - Record hardware results in `docs/status.md` only. Run `scripts/check-docs.sh` before you commit docs.

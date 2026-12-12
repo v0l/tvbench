@@ -103,6 +103,8 @@ fn app_for(name: &str) -> App {
     }
 }
 
+const HOVER_SCREENS: [&str; 6] = ["live", "library", "movies", "shows", "settings", "search"];
+
 fn snapshot(a: &App) -> Vec<((usize, usize), Rect)> {
     a.focus_cells()
         .into_iter()
@@ -159,7 +161,7 @@ fn unmoved(before: &[((usize, usize), Rect)], a: &App) -> Result<(), String> {
 #[test]
 fn moving_the_pointer_over_the_rows_never_scrolls_any_screen() {
     let mut st = stage();
-    for name in ["live", "library", "movies", "shows", "settings", "search"] {
+    for name in HOVER_SCREENS {
         let mut a = app_for(name);
         common::rested(&mut a, &mut st, W, H);
         let before = snapshot(&a);

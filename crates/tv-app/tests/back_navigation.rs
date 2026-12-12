@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+mod registry;
+
 use tv_app::app::App;
 use tv_app::nav::{Destination, Pushed};
 use tv_core::focus::Key;
@@ -265,21 +267,26 @@ fn the_back_control_writes_stills() {
 #[test]
 fn every_pushed_view_in_the_registry_has_a_back_check() {
     let src = include_str!("back_navigation.rs");
-    for p in tv_app::nav::PUSHED {
-        let covered = match p {
-            Pushed::Details => "the_details_view_goes_back_by_key_and_pointer",
-            Pushed::Player => "the_player_goes_back_by_key_and_pointer",
-            Pushed::Setup => {
-                if cfg!(feature = "os") {
-                    "the_network_view_goes_back_by_key_and_pointer"
-                } else {
-                    "first_run_setup_goes_back_at_every_step_by_every_route"
-                }
-            }
-            Pushed::Sources => "the_source_editor_goes_back_by_key_and_pointer",
-        };
-        assert!(src.contains(&format!("fn {covered}")), "{p:?}");
-    }
+    let setup = if cfg!(feature = "os") {
+        "the_network_view_goes_back_by_key_and_pointer"
+    } else {
+        "first_run_setup_goes_back_at_every_step_by_every_route"
+    };
+    let table: Vec<(String, &str)> = tv_app::nav::PUSHED
+        .iter()
+        .map(|p| {
+            let test = match p {
+                Pushed::Details => "the_details_view_goes_back_by_key_and_pointer",
+                Pushed::Player => "the_player_goes_back_by_key_and_pointer",
+                Pushed::Setup => setup,
+                Pushed::Sources => "the_source_editor_goes_back_by_key_and_pointer",
+            };
+            (format!("{p:?}"), test)
+        })
+        .collect();
+    let members = tv_app::nav::PUSHED.iter().map(|p| format!("{p:?}"));
+    let n = registry::assert_covered_by_tests("pushed views", members, &table, src);
+    assert_eq!(n, 4);
 }
 
 #[test]

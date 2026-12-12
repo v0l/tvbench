@@ -1,6 +1,8 @@
 use std::path::Path;
 use std::sync::Arc;
 
+mod registry;
+
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::nav::Destination;
@@ -360,15 +362,13 @@ fn move_to(a: &mut App, p: Point) {
 
 #[test]
 fn every_view_module_with_rows_is_in_the_hover_table() {
-    let listed: Vec<&str> = TABLE.iter().map(|e| e.view).collect();
-    let missing: Vec<String> = views_in_source()
-        .into_iter()
-        .filter(|v| !listed.contains(&v.as_str()) && !NO_LIST.iter().any(|(n, _)| n == v))
+    let listed: Vec<String> = TABLE
+        .iter()
+        .map(|e| e.view.to_string())
+        .chain(NO_LIST.iter().map(|(n, _)| n.to_string()))
         .collect();
-    assert!(
-        missing.is_empty(),
-        "these views have no entry in the hover walk, add one (or to NO_LIST with a reason): {missing:?}"
-    );
+    let n = registry::assert_covered("views with rows in the hover walk", views_in_source(), listed);
+    assert!(n >= 10, "{n}");
 }
 
 #[test]
