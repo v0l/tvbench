@@ -39,6 +39,9 @@ fn live() -> App {
         })
         .collect();
     a.open_live_with_model(EpgModel::new(ch, 1_800_000_600, 3 * 3600));
+    a.live_view_mut()
+        .unwrap()
+        .set_clock_offset(1_800_000_600 - tv_app::view_details::now_secs());
     a.settle(0.3);
     a
 }
