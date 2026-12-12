@@ -67,11 +67,11 @@ fn channels_app(names: &[String], tag: &str) -> App {
     app
 }
 
-fn numbered(n: usize) -> Vec<String> {
+pub(crate) fn numbered(n: usize) -> Vec<String> {
     (0..n).map(|i| format!("BBC One Wales {i} HD")).collect()
 }
 
-fn searched(n: usize, query: &str, names: &[String]) -> App {
+pub(crate) fn searched(n: usize, query: &str, names: &[String]) -> App {
     let mut app = channels_app(names, &format!("{n}"));
     app.open_tab(Destination::Search.index());
     app.type_text(query);
@@ -81,7 +81,7 @@ fn searched(n: usize, query: &str, names: &[String]) -> App {
     app
 }
 
-fn into_results(app: &mut App) {
+pub(crate) fn into_results(app: &mut App) {
     for _ in 0..4 {
         app.press(Key::Down);
         app.settle(0.2);
@@ -195,32 +195,6 @@ fn up_from_the_first_result_row_returns_to_the_keys() {
         into_results(&mut app);
         app.press(Key::Up);
         assert_eq!(app.focused().unwrap().0, 3, "{w}x{h}");
-    }
-}
-
-#[test]
-fn result_rows_settle_on_the_anchor_line_once_the_list_can_scroll() {
-    let mut st = stage();
-    for (w, h) in [(1920.0, 1080.0), (1280.0, 720.0), (2560.0, 1440.0)] {
-        let mut app = searched(40, "bbc", &numbered(40));
-        frame(&mut app, &mut st, w, h);
-        into_results(&mut app);
-        let lay = tv_app::layout::Layout::new(w, h, 0);
-        let mut line = Vec::new();
-        for _ in 0..6 {
-            let _ = settled(&mut app, &mut st, w, h);
-            let (row, col) = app.focused().unwrap();
-            let r = app.slot_rect(row, col).unwrap();
-            line.push((row, r.center().1 / lay.h));
-            app.press(Key::Down);
-        }
-        println!("RESULTS {w}x{h} {line:?}");
-        for (row, f) in line.iter().skip(2) {
-            assert!(
-                (f - tv_core::scroll::ANCHOR).abs() < 0.01,
-                "{w}x{h} results row {row}: card centre at {f:.3} of the screen"
-            );
-        }
     }
 }
 

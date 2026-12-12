@@ -166,12 +166,22 @@ fn a_short_library_does_not_push_the_focus_down() {
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
     Anchored(usize),
-    NoVerticalScroll,
+}
+
+fn registered_app(d: Destination) -> App {
+    match d {
+        Destination::Search => {
+            let mut a = crate::search_grid::searched(40, "bbc", &crate::search_grid::numbered(40));
+            crate::search_grid::into_results(&mut a);
+            a
+        }
+        _ => app_on(d),
+    }
 }
 
 fn registry_entry(d: Destination) -> Kind {
     match d {
-        Destination::Search => Kind::NoVerticalScroll,
+        Destination::Search => Kind::Anchored(6),
         Destination::Home => Kind::Anchored(3),
         Destination::Movies => Kind::Anchored(2),
         Destination::Shows => Kind::Anchored(2),
@@ -187,7 +197,7 @@ fn every_registered_destination_follows_the_anchor_with_and_without_mouse_noise(
     for noise in [false, true] {
         for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
             for d in Destination::ALL {
-                let mut a = app_on(d);
+                let mut a = registered_app(d);
                 let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
                 let mut x = 600.0;
                 let mut pending: Option<String> = None;
@@ -209,6 +219,14 @@ fn every_registered_destination_follows_the_anchor_with_and_without_mouse_noise(
                         && !a.menu_has_focus()
                     {
                         let f = r.center().1 / lay.h;
+                        let on_line = (f - tv_core::scroll::ANCHOR).abs() < 0.01;
+                        let still_rising = d != Destination::Search && f < 0.62;
+                        if !on_line && !still_rising && d == Destination::Search {
+                            pending = Some(format!(
+                                "{} {w}x{h} noise {noise} down {n} row {row}: centre at {f:.3}, not on the anchor line",
+                                d.name()
+                            ));
+                        }
                         if f >= 0.62 {
                             pending = Some(format!(
                                 "{} {w}x{h} noise {noise} down {n} row {row}: centre at {f:.2}",
