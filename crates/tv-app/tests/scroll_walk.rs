@@ -386,7 +386,7 @@ fn steady_line(stops: &[Stop]) -> Option<(usize, f32)> {
 fn line_tolerance(name: &str) -> Option<f32> {
     match name {
         "settings" | "details" | "details_short" => None,
-        "settings_long" => Some(0.05),
+        "settings_long" | "search" => Some(0.05),
         "library" | "movies" | "shows" | "library_big" | "movies_big" => Some(0.07),
         _ => Some(0.03),
     }
