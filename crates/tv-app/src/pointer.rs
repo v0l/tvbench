@@ -40,15 +40,66 @@ impl FieldGeom {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Hits {
     slots: Vec<Slot>,
     pub field: Option<FieldGeom>,
-    first: std::cell::Cell<usize>,
+    rows: std::cell::RefCell<glass_bench_core::scroll::Scroller>,
     hold: std::cell::Cell<bool>,
 }
 
+impl Default for Hits {
+    fn default() -> Self {
+        Hits {
+            slots: Vec::new(),
+            field: None,
+            rows: std::cell::RefCell::new(crate::ui::scroller()),
+            hold: std::cell::Cell::new(false),
+        }
+    }
+}
+
 impl Hits {
+    pub fn row_scroller(&self) -> std::cell::RefMut<'_, glass_bench_core::scroll::Scroller> {
+        self.rows.borrow_mut()
+    }
+
+    pub fn row_offset(&self) -> f32 {
+        self.rows.borrow().offset()
+    }
+
+    pub fn follow_rows(&self, target: f32, count: usize, shown: usize, reduced: bool) -> f32 {
+        let mut s = self.rows.borrow_mut();
+        s.set_reduced(reduced);
+        s.set_extent(count as f32, shown as f32);
+        if !self.hold.get() {
+            s.scroll_to(target);
+        }
+        s.offset()
+    }
+
+    pub fn scroll_rows(&self, delta_rows: f32, touch: bool) -> bool {
+        let mut s = self.rows.borrow_mut();
+        self.hold.set(true);
+        if touch {
+            return s.scroll_by(glass_bench_core::scroll::ScrollSource::TouchDrag, delta_rows);
+        }
+        let before = s.target();
+        s.scroll_to_with(before + delta_rows, crate::ui::wheel_glide());
+        s.target() != before
+    }
+
+    pub fn step_rows(&self, dt: f32) {
+        self.rows.borrow_mut().step(dt);
+    }
+
+    pub fn reset_rows(&self) {
+        self.rows
+            .borrow_mut()
+            .restore(glass_bench_core::scroll::ScrollSnapshot { offset: 0.0 });
+        self.hold.set(false);
+    }
+
     pub fn hold_scroll(&self) {
         self.hold.set(true);
     }
@@ -59,16 +110,6 @@ impl Hits {
 
     pub fn held(&self) -> bool {
         self.hold.get()
-    }
-
-    pub fn first_row(&self, followed: usize, last_possible: usize) -> usize {
-        let at = if self.hold.get() {
-            self.first.get().min(last_possible)
-        } else {
-            followed
-        };
-        self.first.set(at);
-        at
     }
 
     pub fn begin(&mut self) {

@@ -22,7 +22,8 @@ impl SourceUi {
             );
             let s = ed.selected() as f32;
             self.sel.snap(s);
-            self.scroll
+            self.hits
+                .row_scroller()
                 .restore(glass_bench_core::scroll::ScrollSnapshot { offset: 0.0 });
             self.keys = ui::FocusAnim::new();
             self.last_key_focus = None;
@@ -41,18 +42,15 @@ impl SourceUi {
         let rows = self.rows(ed).len() as f32;
         let spec = tv_core::scroll::ScrollSpec::new(rows, visible as f32, env.layout.anchor);
         let first = tv_core::scroll::scroll_target(&spec, selected as f32, 1.0).round();
-        self.scroll.set_reduced(env.settings.reduced);
-        self.scroll.set_extent(rows, visible as f32);
-        if !self.hits.held() {
-            self.scroll.scroll_to(first);
-        }
+        self.hits
+            .follow_rows(first, rows as usize, visible, env.settings.reduced);
         if env.settings.reduced {
             let s = self.sel.target;
             self.sel.snap(s);
         } else {
             self.sel.step(dt);
         }
-        self.scroll.step(dt);
+        self.hits.step_rows(dt);
         self.keys.step(dt, env.settings.reduced);
     }
 

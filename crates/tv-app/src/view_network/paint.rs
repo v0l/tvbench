@@ -125,18 +125,20 @@ impl NetworkView {
         let room = lay.h - top - 110.0;
         self.visible = ((room / ROW_PITCH).floor() as usize).clamp(3, 14);
         let sel = self.sel.min(rows.len().saturating_sub(1));
-        if sel < self.first {
-            self.first = sel;
-        }
-        if sel >= self.first + self.visible {
-            self.first = sel + 1 - self.visible;
-        }
+        let spec = tv_core::scroll::ScrollSpec::new(rows.len() as f32, self.visible as f32, lay.anchor);
+        let target = tv_core::scroll::scroll_target(&spec, sel as f32, 1.0).round();
+        let first = self
+            .hits
+            .follow_rows(target, rows.len(), self.visible, env.settings.reduced)
+            .round()
+            .max(0.0) as usize;
+        let first = first.min(rows.len().saturating_sub(self.visible));
         let shown = rows.len().min(self.visible);
         let panel = Rect::new(x, top, w, shown as f32 * ROW_PITCH + 12.0);
         ui::glass(p, panel, 40.0, 0.25);
         p.push_clip(panel);
-        for (n, r) in rows.iter().enumerate().skip(self.first).take(self.visible) {
-            let y = panel.y + 12.0 + (n - self.first) as f32 * ROW_PITCH;
+        for (n, r) in rows.iter().enumerate().skip(first).take(self.visible) {
+            let y = panel.y + 12.0 + (n - first) as f32 * ROW_PITCH;
             let rect = Rect::new(panel.x + 12.0, y, panel.w - 24.0, ROW_H);
             let focused = n == sel && r.act.is_some();
             if r.act.is_some() {

@@ -46,7 +46,7 @@ fn tuner_app() -> (App, Stage) {
 #[test]
 fn a_finger_drag_scrolls_a_panel_list() {
     let (mut a, _st) = tuner_app();
-    let before = a.panel_selected();
+    let before = a.flow_row_offset();
     touch(&mut a, 1, TouchPhase::Started, Point { x: 900.0, y: 900.0 });
     for step in 1..=12 {
         touch(
@@ -60,7 +60,7 @@ fn a_finger_drag_scrolls_a_panel_list() {
         );
     }
     touch(&mut a, 1, TouchPhase::Ended, Point { x: 900.0, y: 420.0 });
-    assert!(a.panel_selected() > before, "stayed at {before}");
+    assert!(a.flow_row_offset() > before, "stayed at {before}");
 }
 
 #[test]

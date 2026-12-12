@@ -310,7 +310,7 @@ impl SourceUi {
         let panel = Rect::new(x, top, w, shown as f32 * ROW_PITCH + 12.0);
         ui::glass(p, panel, 40.0, 0.25);
         p.push_clip(panel);
-        let scroll = self.scroll.offset();
+        let scroll = self.hits.row_offset();
         let sel = self.sel.value;
         let row_y = |i: f32| panel.y + 12.0 + (i - scroll) * ROW_PITCH;
         let pill = Rect::new(panel.x + 12.0, row_y(sel), panel.w - 24.0, ROW_H);
