@@ -135,10 +135,14 @@ fn the_busy_toast_box_does_not_overlap_the_menu_or_the_clock_at_each_size() {
         a.wait_loaded();
         a.settle(0.5);
         a.show_toast(&text);
+        a.settle(0.6);
         st.begin_frame(1.0 / 60.0);
         let p = a.paint(&mut st, w, h);
         let boxes = st.r.measured_text_boxes(&p);
-        let toast: Vec<_> = boxes.iter().filter(|b| b.0 == text).collect();
+        let toast: Vec<_> = boxes
+            .iter()
+            .filter(|b| b.0.len() > 8 && text.contains(b.0.as_str()))
+            .collect();
         assert!(!toast.is_empty(), "{w}x{h}: the toast was not painted");
         let menu = a.menu_rect().expect("menu");
         for t in &toast {

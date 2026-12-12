@@ -111,7 +111,7 @@ Literal sizes (a number of two or more digits with `.0`) per view file: sources 
 |---|---|---|
 | Panel frame | `panel::paint_backdrop` (5 users), network and setup paint their own | |
 | Confirm dialog | settings (OS install), network (keep or revert) | two wordings, two layouts |
-| Toast | `App::toast` painted in `app.rs` paint, one at a time; `glass_bench_ui::toast::ToastStack` is not used | |
+| Toast | `ToastStack` in `App`, painted by `glass_bench_ui::layout_toasts_broken` and `toast_stack` in `App::paint_toasts` | |
 | Empty state | `ui::message` at 8 sites; "Nothing here yet." twice, other copy elsewhere | |
 | Loading | `ui::skeleton_row` in home, library, search; "Loading channels" text in live and channels | |
 
@@ -135,7 +135,7 @@ What tvbench now takes from the pinned glass_bench, and where the shared part co
 | Part | Adopted in | Gap | Where it shows |
 |---|---|---|---|
 | `CardLook` | `ui.rs` `card_look`, the tvbench copy deleted | none | |
-| `ToastStack` | `app.rs` keeps toast state and timing on the stack | `toast_stack` paints one line only, so a long play failure is cut; tvbench keeps its own wrapping painter in `App::paint` | `toast_layout.rs` `a_long_toast_takes_more_than_one_line` |
+| `ToastStack` | `app.rs` keeps toast state, timing and painting on the stack, long text wraps to three lines with `layout_toasts_broken` | none | `toast_layout.rs` |
 | `ToastStack` | `app.rs` | `ToastView` gives no way to read the text of the toast on screen by id without cloning every view, so `App` keeps the shown text beside the stack | `App::toast_text` |
 | `text_input_layout`, `TextInputState`, `text_input_geometry` | `text_widget.rs` (caret, scroll, selection and preedit geometry) | the theme tokens are per theme, not per field: tvbench sets `text_size` and `pad` on a copy of the theme for each field | `text_widget::paint` |
 | `text_input` painter | not adopted | it draws the whole string shifted left under a clip, so the layout check reads text starting outside the window; it also paints the `pill_focus` fill where tvbench fields sit on glass | `scenes.rs` `search_long_query`, `hints_search_cjk` |
@@ -146,7 +146,9 @@ What tvbench now takes from the pinned glass_bench, and where the shared part co
 | `Scroller` | not adopted in `view_network/` (`first`), `view_scan/` (`top`), `panel.rs` `paint_list`, `info_panel.rs` | row index windows that are recomputed every frame with no state; a `Scroller` over row units needs a stateless `offset_for(selected)` helper | `view_scan/mod.rs` `keep_in_view` |
 | `Gesture::Drag` | flow lists (`scroll_flow_list` in `app/pointer_input.rs`) still turn a finger drag into Up and Down presses | needs the router and a `Scroller` per flow list, part of the router slice | `app/pointer_input.rs` |
 | `ScrollState::follow_focus` | not used | it keeps the row inside a margin; tvbench uses the anchor rule `scroll_target`, so the anchor has to be computed outside and passed to `scroll_to` | `view_settings/` `paint` |
-| `segmented_control` | not adopted for the Live group chips | it always paints a track behind the segments; the Live chips are free pills with a focus fill and scroll the focused chip into view | `view_live/` `paint_chips` |
+| `segmented_control` | `view_live/` `paint_chips` with `Overflow::Scroll` and no track | none | `live_chips_layout.rs` |
+| `scroll_thumb` | `ui::row_scroll_thumb` for the Sources editor and Setup lists, the private track and knob deleted | none | `view_sources/paint.rs`, `view_setup/paint.rs` |
+| `panel_frame`, `dialog` | not adopted | `panel_frame` centres a fixed size box; the Metadata, Network, Channels, Logs and Tuner panels are a left column list under a heading that fills the screen height, so a column frame with a title row, a sub line and a header meter is missing. The keep or revert page in Network and the install confirm in Settings are a page and a row state, not modal dialogs, so `Dialog` has nothing to replace until they become modal | `panel.rs` `paint_list`, `view_network/` `paint_list` |
 | `slider`, `stepper` | nothing to replace | tvbench has no slider; volume, delay and sizes are choice rows | |
 | `message`, `message_fit`, `skeleton_row`, `card` | already used through `ui.rs` | none | |
 
