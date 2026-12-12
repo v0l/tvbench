@@ -110,6 +110,8 @@ pub mod overlay;
 pub mod overlay_view;
 pub mod playback;
 pub mod playback_info;
+pub mod play_metrics;
+pub mod debug_osd;
 pub mod platform;
 pub mod play_failure;
 pub mod player;
@@ -166,3 +168,4 @@ pub mod soft_audio;
 #[cfg(target_os = "linux")]
 pub mod pcm_sink;
 pub mod video_hole;
+pub mod video_feed;

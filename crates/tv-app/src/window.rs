@@ -13,7 +13,7 @@ use winit::application::ApplicationHandler;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use tv_app::winit_keys::{key_name_physical, mods_of};
+use tv_app::winit_keys::{is_debug_osd_key, key_name_physical, mods_of};
 use winit::keyboard::ModifiersState;
 use winit::window::{CustomCursor, Fullscreen, ImePurpose, Window, WindowId};
 
@@ -454,6 +454,13 @@ impl ApplicationHandler for Shell {
             },
             WindowEvent::KeyboardInput { event, .. } => {
                 let down = event.state == ElementState::Pressed;
+                if is_debug_osd_key(&event.logical_key) {
+                    if down && !event.repeat {
+                        self.app.toggle_debug_osd();
+                        live.window.request_redraw();
+                    }
+                    return;
+                }
                 log::trace!(
                     "key {:?} down={} repeat={} text={:?}",
                     event.logical_key, down, event.repeat, event.text

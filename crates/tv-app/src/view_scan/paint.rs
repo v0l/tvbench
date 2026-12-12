@@ -167,10 +167,10 @@ impl ScanScreen {
         );
         let visible = visible_rows(rect, TR_PITCH);
         let len = rows.len();
-        self.tr.top = keep_in_view(self.tr.top, self.tr.sel, visible, len);
+        let top = window_top(&mut self.tr.scroller, self.tr.sel, visible, len);
         p.push_clip(rect);
         for k in 0..visible.min(len) {
-            let age = self.tr.top - k;
+            let age = top - k;
             let row = &rows[len - 1 - age];
             let y = rect.y + LIST_HEAD + k as f32 * TR_PITCH;
             let rr = Rect::new(rect.x + 12.0, y, rect.w - 24.0, TR_H);
@@ -235,8 +235,7 @@ impl ScanScreen {
                 .lines(1),
         );
         let visible = visible_rows(rect, SV_PITCH);
-        self.sv.top = keep_in_view(self.sv.top, self.sv.sel, visible, len);
-        let top = self.sv.top;
+        let top = window_top(&mut self.sv.scroller, self.sv.sel, visible, len);
         let sel = self.sv.sel;
         let shown: Vec<(usize, FoundService)> = self
             .services_newest_first()

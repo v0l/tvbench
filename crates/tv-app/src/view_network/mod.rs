@@ -128,7 +128,6 @@ pub struct NetworkView {
     page: Page,
     entry: Option<Entry>,
     sel: usize,
-    first: usize,
     snap: Option<NetSnapshot>,
     aps: Vec<WifiAp>,
     checks: Vec<Check>,
@@ -161,7 +160,6 @@ impl NetworkView {
             page: Page::Main,
             entry: None,
             sel: 0,
-            first: 0,
             snap: None,
             aps: Vec::new(),
             checks: Vec::new(),
@@ -369,6 +367,7 @@ impl NetworkView {
 
     pub fn step(&mut self, dt: f32, env: &Env, state: &NetworkState) {
         self.t += dt;
+        self.hits.step_rows(dt);
         self.appear.step(dt);
         if self.state != *state {
             self.state = state.clone();

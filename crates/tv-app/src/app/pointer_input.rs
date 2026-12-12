@@ -746,15 +746,7 @@ impl App {
     }
 
     fn flow_hit(&self, x: f32, y: f32) -> Option<Target> {
-        if let Some(s) = &self.setup {
-            s.hits().at(x, y)
-        } else if let Some(s) = &self.sources {
-            s.hits().at(x, y)
-        } else if let Some(v) = &self.network_view {
-            v.hits().at(x, y)
-        } else {
-            self.panel.as_ref().and_then(|p| p.hits().at(x, y))
-        }
+        self.flow_hits().and_then(|h| h.at(x, y))
     }
 
     fn flow_row_pitch(&self) -> f32 {
@@ -885,19 +877,29 @@ impl App {
             .unwrap_or(0)
     }
 
-    fn scroll_flow_list(&mut self, dy: f32) {
-        let row = self.flow_row_pitch();
+    fn flow_hits(&self) -> Option<&crate::pointer::Hits> {
+        if let Some(s) = &self.setup {
+            Some(s.hits())
+        } else if let Some(s) = &self.sources {
+            Some(s.hits())
+        } else if let Some(v) = &self.network_view {
+            Some(v.hits())
+        } else {
+            self.panel.as_ref().map(|p| p.hits())
+        }
+    }
+
+    pub fn flow_row_offset(&self) -> f32 {
+        self.flow_hits().map(|h| h.row_offset()).unwrap_or(0.0)
+    }
+
+    fn scroll_flow_list(&mut self, dy: f32, touch: bool) {
         if self.playback.is_active() || self.text_entry_active() {
             return;
         }
-        self.list_drag += self.design_delta(dy);
-        while self.list_drag >= row {
-            self.list_drag -= row;
-            self.press(Key::Down);
-        }
-        while self.list_drag <= -row {
-            self.list_drag += row;
-            self.press(Key::Up);
+        let rows = self.design_delta(dy) / self.flow_row_pitch();
+        if let Some(hits) = self.flow_hits() {
+            hits.scroll_rows(rows, touch);
         }
     }
 
@@ -921,7 +923,7 @@ impl App {
 
     fn scroll(&mut self, p: Point, dx: f32, dy: f32, touch: bool) {
         if self.in_flow() {
-            self.scroll_flow_list(dy);
+            self.scroll_flow_list(dy, touch);
             return;
         }
         if self.playback.is_active() {

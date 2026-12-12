@@ -250,7 +250,7 @@ impl HomeView {
             || lay.rows_fit() != self.fit_rows;
         self.view_w = lay.w;
         self.view_h = lay.h;
-        self.anchor = lay.anchor;
+        self.anchor = crate::ui::scroll_anchor();
         self.base = base;
         self.fit_rows = lay.rows_fit();
         self.hero_dy = lay.hero_dy();

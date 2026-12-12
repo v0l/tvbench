@@ -2,6 +2,7 @@ use super::*;
 
 impl NetworkView {
     pub fn press(&mut self, key: Key, env: &Env) {
+        self.hits.follow_focus();
         if let Some(e) = &mut self.entry {
             match e.kb.press(key) {
                 KeyOutcome::Done => self.entry_done(),
@@ -26,6 +27,7 @@ impl NetworkView {
     }
 
     pub fn focus_at(&mut self, row: usize, col: usize) -> bool {
+        self.hits.hold_scroll();
         if let Some(e) = &mut self.entry {
             return e.kb.focus_cell(row, col);
         }
@@ -76,7 +78,7 @@ impl NetworkView {
             _ => {
                 self.page = Page::Main;
                 self.sel = self.first_actionable();
-                self.first = 0;
+                self.hits.reset_rows();
             }
         }
     }
@@ -84,7 +86,7 @@ impl NetworkView {
     pub(super) fn go(&mut self, page: Page) {
         self.page = page;
         self.message = None;
-        self.first = 0;
+        self.hits.reset_rows();
         self.sel = self.first_actionable();
     }
 

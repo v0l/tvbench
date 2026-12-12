@@ -64,6 +64,16 @@ pub trait Demuxer: Send {
     }
     fn seek(&mut self, secs: f64) -> Result<(), String>;
     fn select_audio(&mut self, id: i64) -> Result<(), String>;
+    fn fill(&self) -> Option<DemuxFill> {
+        None
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DemuxFill {
+    pub buffered_bytes: u64,
+    pub dry: u64,
+    pub read_bytes: u64,
 }
 
 pub trait DemuxOpener: Send {

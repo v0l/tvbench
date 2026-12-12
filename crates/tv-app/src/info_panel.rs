@@ -271,7 +271,7 @@ pub fn paint_stats(
             col_w,
             body.h,
         );
-        let target = scroll_for(col, col_focus, body.h, lay.anchor);
+        let target = scroll_for(col, col_focus, body.h, crate::ui::scroll_anchor());
         let max = (column_height(col) - body.h).max(0.0);
         let mut offset = scroll[n].resolve(target, max);
         if !scroll[n].following() {

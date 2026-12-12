@@ -192,8 +192,7 @@ pub struct App {
     persist_dir: Option<std::path::PathBuf>,
     quality_pinned_for_run: bool,
     saved_simple: Option<SimpleSettings>,
-    pub stats_overlay: bool,
-    pub frame_ms: f32,
+    pub debug_osd: crate::debug_osd::DebugOsd,
     ladder_sig: (&'static str, usize, bool, bool, (u32, u32)),
     paint_size: (u32, u32),
     pub render_scale_override: Option<f32>,
@@ -204,7 +203,6 @@ pub struct App {
     focus_logged: Option<(&'static str, usize, usize)>,
     remote_names: Option<crate::webos_input::Hints>,
     scroll_age: f32,
-    list_drag: f32,
     rehover: f32,
     key_anchor: Option<tv_core::input::Point>,
     last_motion: Option<f32>,
@@ -488,8 +486,7 @@ impl App {
             persist_dir: None,
             quality_pinned_for_run: false,
             saved_simple: None,
-            stats_overlay: std::env::var("TVBENCH_STATS").is_ok(),
-            frame_ms: 0.0,
+            debug_osd: crate::debug_osd::DebugOsd::shown_from_start(std::env::var("TVBENCH_STATS").is_ok()),
             ladder_sig: ("home", 0, false, false, (0, 0)),
             paint_size: (0, 0),
             render_scale_override: None,
@@ -500,7 +497,6 @@ impl App {
             focus_logged: None,
             remote_names: None,
             scroll_age: 99.0,
-            list_drag: 0.0,
             rehover: 0.0,
             key_anchor: None,
             last_motion: None,
@@ -1985,6 +1981,23 @@ impl App {
         }
     }
 
+    pub fn toggle_debug_osd(&mut self) {
+        self.debug_osd.shown = !self.debug_osd.shown;
+        log::info!("debug osd {}", if self.debug_osd.shown { "shown" } else { "hidden" });
+    }
+
+    pub fn play_stats(&self) -> Option<crate::player::PipelineReading> {
+        if !self.playback.is_active() {
+            return None;
+        }
+        Some(self.playback.player.reading())
+    }
+
+    pub fn metrics_log_line(&mut self, now_secs: f64) -> Option<String> {
+        let stats = self.play_stats()?;
+        self.debug_osd.log_due(now_secs, &stats)
+    }
+
     pub fn sync_programme_ready(&mut self) {
         self.controls.programme_ready = self
             .programme_info()
@@ -2505,7 +2518,7 @@ impl App {
     }
 
     pub fn note_frame(&mut self, ms: f32) {
-        self.frame_ms = self.frame_ms * 0.9 + ms * 0.1;
+        self.debug_osd.frame(self.now as f64, ms, self.last_dt * 1000.0);
         let sig = (
             self.screen_name(),
             self.details.len(),
@@ -2547,6 +2560,7 @@ impl App {
         };
         st.reduced = self.env.settings.reduced;
         ui::set_high_contrast(self.env.settings.high_contrast);
+        ui::set_scroll_anchor(self.env.settings.scroll_anchor);
         ui::set_pointer_mode(
             self.key_anchor.is_none()
                 && match self.input.device() {
@@ -2559,10 +2573,9 @@ impl App {
         st.audio_output = (self.env.audio.max_channels(), self.env.audio.takes());
         st.wall = (self.wall_clock)();
         let mut p = Painter::new(w, h);
-        let mut lay = Layout::new(w, h, self.env.settings.overscan);
+        let lay = Layout::new(w, h, self.env.settings.overscan);
         st.tex.view = (w as u32, h as u32);
         st.tex.ui_scale = lay.scale;
-        lay.anchor = self.env.settings.scroll_anchor;
         self.env.layout = lay;
         p.push_scale_about(0.0, 0.0, lay.scale);
         let m = self.env.settings.overscan as f32 * 0.01;
@@ -2628,26 +2641,17 @@ impl App {
             let clock = st.wall.clone();
             s.paint(st, &mut p, self.env.settings.reduced, &clock, &lay);
         }
-        if self.stats_overlay {
-            let q = format!("{:?}", self.quality());
-            let line = format!(
-                "{:.1} ms  {}  q{} d{} img{}",
-                self.frame_ms,
-                q,
+        if self.debug_osd.shown {
+            let stats = self.play_stats();
+            let ui = format!(
+                "{}  {:?}  q{} d{} img{}",
+                st.wall,
+                self.quality(),
                 st.r.stats.quads,
                 st.r.stats.draws,
                 st.tex.in_flight()
             );
-            let r = Rect::new(lay.right() - 664.0, 100.0, 664.0, 44.0);
-            p.fill(r, 12.0, tv_core::geom::Color::BLACK.alpha(0.55));
-            p.text(
-                r.x + 14.0,
-                r.y + 7.0,
-                &line,
-                TextStyle::new(24.0, 500, crate::ui::txt(0.95))
-                    .width(640.0)
-                    .lines(1),
-            );
+            self.debug_osd.paint(&mut p, &lay, stats.as_ref(), &ui);
         }
         self.log_focus_move(&lay);
         p
