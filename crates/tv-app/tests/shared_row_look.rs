@@ -7,7 +7,11 @@ use tv_core::epg::{EpgChannel, EpgEvent};
 use tv_core::geom::Rect;
 use tv_core::media::MediaId;
 
-mod common;
+fn stage() -> Stage {
+    ui::set_pointer_mode(false);
+    ui::set_high_contrast(false);
+    Stage::with_gpu(std::sync::Arc::new(glass_bench_render::Gpu::headless().unwrap())).unwrap()
+}
 
 fn channel() -> EpgChannel {
     let mut c = EpgChannel::new(MediaId::new("tuner", "7"), 7, "Zebra One");
@@ -72,7 +76,7 @@ fn spots(st: &mut Stage, draw: &dyn Fn(&mut Painter, Rect, bool), focused: bool)
 
 #[test]
 fn a_live_row_and_the_shared_row_surface_have_the_same_rest_and_focus_pixels() {
-    let mut st = common::begin();
+    let mut st = stage();
     for focused in [false, true] {
         let live = spots(&mut st, &live_row, focused);
         let shared = spots(&mut st, &shared_row, focused);
@@ -82,7 +86,7 @@ fn a_live_row_and_the_shared_row_surface_have_the_same_rest_and_focus_pixels() {
 
 #[test]
 fn a_panel_row_uses_the_same_corner_radius_as_the_shared_row() {
-    let mut st = common::begin();
+    let mut st = stage();
     let rect = Rect::new(100.0, 250.0, 1000.0, ROW_H);
     let mut shared = backdrop();
     shared_row(&mut shared, rect, true);
