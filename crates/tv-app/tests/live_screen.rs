@@ -89,8 +89,8 @@ fn focused_number(a: &App) -> u32 {
 #[test]
 fn the_channel_list_holds_the_scroll_anchor_line() {
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
-    for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
-        let mut a = app_with(217, 1);
+    for (w, h) in [(1280.0, 720.0), (390.0, 844.0), (1920.0, 1080.0), (2560.0, 1440.0), (3840.0, 2160.0)] {
+        let mut a = app_with(545, 1);
         let lay = tv_app::layout::Layout::new(w, h, 0);
         let mut line = Vec::new();
         for n in 0..16 {

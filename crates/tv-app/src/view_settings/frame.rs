@@ -61,10 +61,13 @@ impl SettingsView {
             height_dp: h / UNIT,
         };
         self.ui.reduced = env.settings.reduced;
-        let key = (env.settings.high_contrast, super::settings_anchor(env).to_bits());
+        let key = (
+            env.settings.high_contrast,
+            super::settings_anchor(env, self.list_span).to_bits(),
+        );
         if key != self.look_key {
             self.look_key = key;
-            self.ui.look = look_for(env);
+            self.ui.look = look_for(env, self.list_span);
         }
         let wide = glass_bench_core::settings::layout_for_size(w / UNIT, h / UNIT)
             == glass_bench_core::settings::Layout::Columns;
@@ -102,6 +105,10 @@ impl SettingsView {
         self.ui.set_end_anchor(self.screen.list_id(), true);
         let (x, y) = origin(env);
         self.list_rect = Rect::new(x, y, w, h);
+        let view = self.rows_viewport();
+        if view > 0.0 {
+            self.list_span = (self.rows_top(), view);
+        }
         for p in opened {
             self.changes.push(Change::Open(p));
         }
