@@ -13,11 +13,12 @@ use tv_core::audio::outputs::FakeOutputs;
 use tv_core::audio::settings::{AudioSettings, SinkTarget};
 use tv_core::focus::Key;
 
-const SIZES: [(f32, f32); 4] = [
+const SIZES: [(f32, f32); 5] = [
     (1280.0, 720.0),
     (1920.0, 1080.0),
     (3840.0, 2160.0),
     (390.0, 844.0),
+    (412.0, 900.0),
 ];
 
 fn server() -> Arc<FakeServer> {
