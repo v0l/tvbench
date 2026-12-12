@@ -317,6 +317,122 @@ fn memory_line() -> String {
     format!("rss_kb {rss} mem_available_kb {available}")
 }
 
+#[repr(C)]
+struct SdlRect {
+    x: c_int,
+    y: c_int,
+    w: c_int,
+    h: c_int,
+}
+
+struct ExportedPlane {
+    lib: libloading::Library,
+    ndl: Option<libloading::Library>,
+    id: Option<CString>,
+}
+
+const NDL_LIBRARY: &str = "libNDL_directmedia.so.1";
+
+impl ExportedPlane {
+    fn open() -> Result<ExportedPlane> {
+        let lib = unsafe { libloading::Library::new(LIBRARY) }
+            .map_err(|e| anyhow!("cannot load {LIBRARY}: {e}"))?;
+        let ndl = unsafe { libloading::Library::new(NDL_LIBRARY) }.ok();
+        Ok(ExportedPlane { lib, ndl, id: None })
+    }
+
+    fn ndl_call(&self, name: &[u8], arg: Option<&CStr>, state: c_int) -> Option<c_int> {
+        let ndl = self.ndl.as_ref()?;
+        match arg {
+            Some(text) => {
+                let f = unsafe { ndl.get::<unsafe extern "C" fn(*const c_char) -> c_int>(name) }.ok()?;
+                Some(unsafe { f(text.as_ptr()) })
+            }
+            None => {
+                let f = unsafe { ndl.get::<unsafe extern "C" fn(c_int) -> c_int>(name) }.ok()?;
+                Some(unsafe { f(state) })
+            }
+        }
+    }
+
+    fn ndl_ready(&self) {
+        let Some(ndl) = self.ndl.as_ref() else { return };
+        let done = unsafe { ndl.get::<unsafe extern "C" fn() -> bool>(b"NDL_DirectMedia_DL_IsInitialized") }
+            .map(|f| unsafe { f() })
+            .unwrap_or(true);
+        if !done
+            && let Ok(init) = unsafe { ndl.get::<unsafe extern "C" fn() -> bool>(b"NDL_DirectMedia_DL_Initialize") }
+        {
+            let ok = unsafe { init() };
+            log::info!(target: "tv_app::webos", "webos NDL loader initialised {ok}");
+        }
+    }
+
+    fn error(&self) -> String {
+        let Ok(f) = (unsafe { self.lib.get::<unsafe extern "C" fn() -> *const c_char>(b"SDL_GetError") }) else {
+            return String::new();
+        };
+        let p = unsafe { f() };
+        if p.is_null() {
+            String::new()
+        } else {
+            unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()
+        }
+    }
+}
+
+impl tv_app::presented_player::VideoPlane for ExportedPlane {
+    fn window(&mut self) -> Result<String, String> {
+        if let Some(id) = &self.id {
+            return Ok(id.to_string_lossy().into_owned());
+        }
+        let create = unsafe {
+            self.lib
+                .get::<unsafe extern "C" fn(c_int) -> *const c_char>(b"SDL_webOSCreateExportedWindow")
+        }
+        .map_err(|e| e.to_string())?;
+        let raw = unsafe { create(0) };
+        if raw.is_null() {
+            return Err(format!("SDL_webOSCreateExportedWindow: {}", self.error()));
+        }
+        let id = unsafe { CStr::from_ptr(raw) }.to_owned();
+        let text = id.to_string_lossy().into_owned();
+        self.ndl_ready();
+        let set = self.ndl_call(b"NDL_DirectMediaSetWindowId", Some(&id), 0);
+        log::info!(target: "tv_app::webos", "webos exported video window {text}, NDL window id {set:?}");
+        self.id = Some(id);
+        Ok(text)
+    }
+
+    fn place(&mut self, video: (u32, u32), rect: tv_app::presented_player::VideoRect) {
+        let Some(id) = &self.id else { return };
+        let Ok(set) = (unsafe {
+            self.lib.get::<unsafe extern "C" fn(*const c_char, *const SdlRect, *const SdlRect)>(
+                b"SDL_webOSSetExportedWindow",
+            )
+        }) else {
+            return;
+        };
+        let source = SdlRect { x: 0, y: 0, w: video.0 as c_int, h: video.1 as c_int };
+        let dest = SdlRect { x: rect.x, y: rect.y, w: rect.width as c_int, h: rect.height as c_int };
+        unsafe { set(id.as_ptr(), &source, &dest) };
+        let state = self.ndl_call(b"NDL_DirectMediaSetAppState", None, 0);
+        log::info!(target: "tv_app::webos", "webos video plane {}x{} at {rect:?}, foreground {state:?}", video.0, video.1);
+    }
+}
+
+impl Drop for ExportedPlane {
+    fn drop(&mut self) {
+        let Some(id) = self.id.take() else { return };
+        if let Ok(destroy) = unsafe {
+            self.lib
+                .get::<unsafe extern "C" fn(*const c_char)>(b"SDL_webOSDestroyExportedWindow")
+        } {
+            unsafe { destroy(id.as_ptr()) };
+        }
+    }
+}
+
 fn log_raw_event(log: &mut Log, raw: &[u8; SDL_EVENT_BYTES], logged: &mut u64, motion: &mut u64) {
     let kind = u32::from_ne_bytes([raw[0], raw[1], raw[2], raw[3]]);
     if kind == 0x400 {
@@ -444,6 +560,7 @@ fn run_window(log: &mut Log) -> Result<()> {
         None,
         config.size,
     )
+    .with_plane(Box::new(ExportedPlane::open()?))
     .with_audio_sink(Box::new(tv_app::pcm_sink::open_tv_sink));
     app.use_presented(player, &gpu, &mut stage);
     app.set_refresh_hz(60.0);

@@ -73,6 +73,11 @@ impl PresentedReading {
     }
 }
 
+pub trait VideoPlane: Send {
+    fn window(&mut self) -> Result<String, String>;
+    fn place(&mut self, video: (u32, u32), rect: VideoRect);
+}
+
 pub fn webos_player(
     backend: Arc<dyn Backend>,
     window: Option<String>,
@@ -133,6 +138,7 @@ pub struct PresentedPlayer {
     log: Vec<String>,
     watch: Arc<std::sync::Mutex<VideoRect>>,
     sink_factory: Option<SinkFactory>,
+    plane: Option<Box<dyn VideoPlane>>,
 }
 
 impl PresentedPlayer {
@@ -155,7 +161,13 @@ impl PresentedPlayer {
             log: Vec::new(),
             watch: Arc::new(std::sync::Mutex::new(VideoRect::full(screen))),
             sink_factory: None,
+            plane: None,
         }
+    }
+
+    pub fn with_plane(mut self, plane: Box<dyn VideoPlane>) -> PresentedPlayer {
+        self.plane = Some(plane);
+        self
     }
 
     pub fn with_audio_sink(mut self, factory: SinkFactory) -> PresentedPlayer {
@@ -260,10 +272,25 @@ impl PresentedPlayer {
             .collect()
     }
 
+    fn video_window(&mut self) -> Result<String, String> {
+        match self.plane.as_mut() {
+            Some(plane) => plane
+                .window()
+                .map_err(|e| format!("This TV gave the app no video window to show the picture in ({e})")),
+            None => self
+                .window
+                .clone()
+                .ok_or_else(|| "This TV gave the app no video window to show the picture in".to_string()),
+        }
+    }
+
     fn begin(&mut self, url: &str, start_secs: u32) -> Result<(), String> {
         let demux = self.opener.open(url, start_secs as f64)?;
         let info = demux.info().clone();
         let (vc, route) = self.check_codecs(&info)?;
+        if info.video.is_some() {
+            self.window = Some(self.video_window()?);
+        }
         let video = match (&vc, &info.video) {
             (Some(vc), Some(v)) => Some(
                 self.backend
@@ -287,8 +314,11 @@ impl PresentedPlayer {
             Some(r) => self.open_route(&info, r)?,
             None => (None, None),
         };
-        let audio_note = soft.as_ref().map(|s| s.description());
         let size = info.video.as_ref().map(|v| (v.width, v.height));
+        if let (Some(plane), Some(size)) = (self.plane.as_mut(), size) {
+            plane.place(size, self.rect);
+        }
+        let audio_note = soft.as_ref().map(|s| s.description());
         self.reading = PipelineReading {
             decoded_size: size,
             fps: None,
@@ -721,6 +751,11 @@ impl Player for PresentedPlayer {
         self.rect = rect;
         *self.watch.lock().unwrap() = rect;
         let target = layer(&self.window, rect);
+        if let (Some(plane), Some(size)) = (self.plane.as_mut(), self.reading.decoded_size)
+            && self.open.is_some()
+        {
+            plane.place(size, rect);
+        }
         if let Some(o) = self.open.as_mut()
             && let Some(v) = o.video.as_mut()
             && let Err(e) = v.set_target(target)

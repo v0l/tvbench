@@ -11,7 +11,7 @@ use tv_app::demux::{
     AudioInfo, DemuxOpener, Demuxer, MediaInfo, NoDemuxer, Packet, PacketKind, VideoInfo,
 };
 use tv_app::player::{Aspect, Player, PlayerEvent};
-use tv_app::presented_player::{PresentedPlayer, VideoRect, video_rect};
+use tv_app::presented_player::{PresentedPlayer, VideoPlane, VideoRect, video_rect};
 use tv_app::stage::Stage;
 use tv_core::media::MediaId;
 
@@ -243,6 +243,78 @@ fn a_build_without_a_demuxer_says_so() {
     let mut p = PresentedPlayer::new(backend, Box::new(NoDemuxer), None, (1920, 1080));
     let err = p.start("fake://movie", 0).unwrap_err();
     assert!(err.contains("no demuxer"), "{err}");
+}
+
+#[test]
+fn without_the_app_window_a_video_is_refused_and_no_decoder_is_opened() {
+    let backend = FakeBackend::shared(Script::new(tv_caps(false)));
+    let mut p = tv_app::presented_player::webos_player(backend, None, (1920, 1080));
+    let err = p.start(&clip_path(), 0).unwrap_err();
+    assert!(err.contains("video window"), "{err}");
+    assert!(!p.is_running());
+    assert_eq!(p.video_target(), None);
+}
+
+#[derive(Default)]
+struct PlaneLog {
+    made: u32,
+    placed: Vec<((u32, u32), VideoRect)>,
+}
+
+struct FakePlane(Arc<std::sync::Mutex<PlaneLog>>, Result<String, String>);
+
+impl VideoPlane for FakePlane {
+    fn window(&mut self) -> Result<String, String> {
+        self.0.lock().unwrap().made += 1;
+        self.1.clone()
+    }
+
+    fn place(&mut self, video: (u32, u32), rect: VideoRect) {
+        self.0.lock().unwrap().placed.push((video, rect));
+    }
+}
+
+fn planed_player(window: Result<String, String>) -> (PresentedPlayer, Arc<std::sync::Mutex<PlaneLog>>) {
+    let log = Arc::new(std::sync::Mutex::new(PlaneLog::default()));
+    let mut caps = tv_caps(false);
+    for e in caps.entries.iter_mut() {
+        if e.media == Media::Audio {
+            e.sample_rates = vec![44_100, 48_000];
+        }
+    }
+    let p = tv_app::presented_player::webos_player(
+        FakeBackend::shared(Script::new(caps)),
+        None,
+        (1920, 1080),
+    )
+    .with_plane(Box::new(FakePlane(log.clone(), window)));
+    (p, log)
+}
+
+#[test]
+fn the_app_window_plane_is_handed_to_the_decoder_and_follows_the_fit_rectangle() {
+    let (mut p, log) = planed_player(Ok("_Window_Id_7".into()));
+    p.start(&clip_path(), 0).unwrap();
+    let Some(PresentTarget::Layer { window, .. }) = p.video_target() else {
+        panic!("no layer target");
+    };
+    assert_eq!(window.as_deref(), Some("_Window_Id_7"));
+    let size = p.video_size().unwrap();
+    assert_eq!(log.lock().unwrap().placed, vec![(size, VideoRect::full((1920, 1080)))]);
+    let fit = video_rect(Some(size), (390, 844), Aspect::Fit);
+    p.set_video_rect(fit);
+    assert_eq!(log.lock().unwrap().placed.last(), Some(&(size, fit)));
+    p.start(&clip_path(), 0).unwrap();
+    assert_eq!(log.lock().unwrap().made, 2);
+}
+
+#[test]
+fn a_tv_that_gives_no_video_window_is_a_plain_refusal() {
+    let (mut p, log) = planed_player(Err("SDL_webOSCreateExportedWindow failed".into()));
+    let err = p.start(&clip_path(), 0).unwrap_err();
+    assert!(err.contains("video window"), "{err}");
+    assert!(!p.is_running());
+    assert!(log.lock().unwrap().placed.is_empty());
 }
 
 #[test]
