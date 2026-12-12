@@ -12,7 +12,7 @@ Two ways to show video on the TV were weighed.
 | Picture engine, HDR, Dolby Vision | the TV's own, as for a built in app | none, the app composites and tone maps |
 | Audio | presented, the TV can pass it through | PCM only |
 | Cost | no copies | NM12 upload per frame, unmeasured at 1080p and 4K |
-| State | `NDL_DirectMediaLoad` still crashes inside a registered app, so UNPROVEN | decode is bit exact with the two plane NM12 format (hwmedia 2274, merged), no window involved |
+| State | plays a Jellyfin H.264 movie on the C4 inside the installed app | decode is bit exact with the two plane NM12 format (hwmedia 2274, merged), no window involved |
 
 Chosen: presented NDL video first, because it keeps the TV's picture engine and passthrough and costs no copies. The V4L2 frames path stays the fallback and is not built yet. The pinned lumina player is FFmpeg and hwmedia on desktop Linux; it is not built for webOS, which keeps FFmpeg out of the TV binary (its FFmpeg series is an open pull request), so tvbench has its own `PresentedPlayer` and does not wait for it.
 
@@ -28,6 +28,7 @@ Chosen: presented NDL video first, because it keeps the TV's picture engine and 
 - Video codecs other than H.264 and HEVC are refused with a message naming the codec.
 - Memory: nothing the file says sizes an allocation or a loop. The MP4 index is limited to 24 MB, a track to that many bytes divided by the size of one sample entry (about 1.1 million samples), a file to twice that, and the stts, ctts, stsz and chunk tables must all agree with the sample count or the file is refused. Matroska header sections are limited to 8 MB, blocks to 16 MB, tracks to 64 and cue points to 200000, and a file that yields nothing within 48 MB of scanning is refused. A transport stream keeps at most 16 streams, 4 MB per PES and 16 MB of queued packets. Each demuxer states its total as `MEMORY_BUDGET` and the hostile input tests hold it to that.
 - AC3 and EAC3 frames are cut by their own length field and given a timestamp each. HEVC with AC3 and H.264 with EAC3 are covered end to end in all three containers by small invented fixtures made with ffmpeg on the build machine (`synth_hevc_ac3.*`, `synth_h264_eac3.*`). DTS, TrueHD, Atmos and AV1 are not read and are refused.
+- Video window: the webOS window gives the player an `ExportedPlane` (a `VideoPlane`). On the first video open it calls `SDL_webOSCreateExportedWindow` on the app's own SDL, hands the id to `NDL_DirectMediaSetWindowId` before NDL starts, and on every open and rectangle change calls `SDL_webOSSetExportedWindow` with the video size and the fit rectangle, then `NDL_DirectMediaSetAppState` foreground. The player passes that id to hwmedia, so hwmedia never makes its own SDL window. Its own hidden window took the app's card on the TV: the load failed and the OS closed the app. Without a window the start is refused with a plain message.
 - The webOS window creates the player with `presented_player::webos_player` over the real NDL backend and hands it to `App::use_presented`, so every play goes through it. When the TV is absent or lacks the codec the start is refused with the plain message. Back stops the player through the normal playback stop, and a new start closes the old stream first.
 - `video_hole.rs`: a video layer for the renderer that clears the video rectangle to transparent black with no blending. The renderer draws it first, so the UI drawn after it keeps its own alpha over the hole, and a panel or menu over the video is drawn on top while the picture stays under. The surface needs a premultiplied or post multiplied alpha mode for the compositor to show the plane, so the window backend has to pick that mode and log the modes it was offered. UNTRIED.
 - The rectangle is the player's fit rectangle: the video aspect fitted and centred in the window (`Fill` and `Stretch` take the whole window). `App::tick_playback` calls `set_video_rect` every tick, which calls `set_target` only when the rectangle changed, so a resize or an aspect change moves the layer.
@@ -46,7 +47,7 @@ Chosen: presented NDL video first, because it keeps the TV's picture engine and 
 
 Needs the owner's go. Nothing is written outside the app's own folder.
 
-Video and audio on the TV stay UNTRIED until this has been done.
+A Jellyfin H.264 movie plays with picture on the C4 through this path. Satellite, HEVC, seek and the info panel over the picture are not yet checked on the TV.
 
 The webos build has an autoplay hook for this run: a file `autoplay.txt` in the config directory (`/media/developer/tvbench/config`) with lines `seconds service name` tunes each service in turn and logs `autoplay` lines every 5 seconds with the phase, decoder and frame rate. It is compiled only into the webos binary and does nothing without the file.
 
