@@ -291,6 +291,17 @@ impl PresentedPlayer {
         if info.video.is_some() {
             self.window = Some(self.video_window()?);
         }
+        if let Some(v) = &info.video {
+            log::info!(
+                "presented: opening {} {}x{} depth {} audio {:?} window {:?}",
+                v.codec,
+                v.width,
+                v.height,
+                v.bit_depth,
+                info.selected().map(|a| (&a.codec, a.channels, a.sample_rate)),
+                self.window
+            );
+        }
         let video = match (&vc, &info.video) {
             (Some(vc), Some(v)) => Some(
                 self.backend
