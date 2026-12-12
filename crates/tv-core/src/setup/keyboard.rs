@@ -17,7 +17,7 @@ pub const ACTION_CELLS: [Cell; 5] = [
     Cell::Delete,
     Cell::Done,
 ];
-pub const MAX_LEN: usize = 512;
+pub use glass_bench_core::keyboard::MAX_LEN;
 pub const KEY_W: f32 = 96.0;
 pub const KEY_GAP: f32 = 12.0;
 pub const ACTION_W: [f32; 5] = [170.0, 170.0, 250.0, 170.0, 260.0];
@@ -271,7 +271,8 @@ mod tests {
     }
 
     #[test]
-    fn a_path_of_200_characters_is_kept_whole() {
+    fn a_path_of_200_characters_is_kept_whole_because_the_cap_is_path_max() {
+        assert!(MAX_LEN >= 4096);
         let path = format!("/home/u/.worktrees/{}/target/debug/prog", "b".repeat(170));
         let mut k = Keyboard::new(false, "Next");
         for c in path.chars() {
