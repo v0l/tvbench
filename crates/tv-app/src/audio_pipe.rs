@@ -68,6 +68,27 @@ enum Command {
 pub struct Settings {
     pub follow_video_clock: bool,
     pub relative: bool,
+    pub origin: Option<Duration>,
+}
+
+impl Settings {
+    fn decoder_relative(&self) -> bool {
+        self.relative && self.origin.is_none()
+    }
+
+    pub fn to_timeline(&self, pts: Duration) -> Duration {
+        match self.origin {
+            Some(origin) if self.relative => pts.saturating_sub(origin),
+            _ => pts,
+        }
+    }
+
+    pub fn to_stream(&self, at: Duration) -> Duration {
+        match self.origin {
+            Some(origin) if self.relative => at.saturating_add(origin),
+            _ => at,
+        }
+    }
 }
 
 pub struct AudioPipe {
@@ -195,7 +216,7 @@ impl Worker {
             &self.url,
             self.providers.clone(),
             output,
-            self.settings.relative,
+            self.settings.decoder_relative(),
             self.stop.clone(),
         ) {
             Ok(d) => d,
@@ -247,7 +268,7 @@ impl Worker {
                     }
                     Command::Seek(to) => {
                         out.flush();
-                        if let Err(e) = decoder.seek(to) {
+                        if let Err(e) = decoder.seek(self.settings.to_stream(to)) {
                             log::warn!("audio seek: {e}");
                         }
                         drop_before = Some(to);
@@ -262,7 +283,7 @@ impl Worker {
                                     m.update(|m| m.selected_audio = Some(track));
                                 }
                                 out.flush();
-                                let _ = decoder.seek(at);
+                                let _ = decoder.seek(self.settings.to_stream(at));
                                 drop_before = Some(at);
                                 reseed = true;
                             }
@@ -285,7 +306,10 @@ impl Worker {
                 continue;
             }
             let mut samples = match decoder.decode_next() {
-                Ok(Some(s)) => s,
+                Ok(Some(mut s)) => {
+                    s.pts = self.settings.to_timeline(s.pts);
+                    s
+                }
                 Ok(None) => {
                     if decoder.is_eof() {
                         out.drain();
@@ -348,6 +372,27 @@ mod tests {
         assert_eq!(clock_base(pts, 200), Duration::from_millis(5200));
         assert_eq!(clock_base(pts, -300), Duration::from_millis(4700));
         assert_eq!(clock_base(Duration::from_millis(100), -500), Duration::ZERO);
+    }
+
+    #[test]
+    fn the_audio_shares_the_video_origin_so_both_timelines_start_together() {
+        let video_origin = Duration::from_millis(93_000);
+        let shared = Settings {
+            follow_video_clock: true,
+            relative: true,
+            origin: Some(video_origin),
+        };
+        assert!(!shared.decoder_relative());
+        let first_audio_after_late_join = Duration::from_millis(98_300);
+        assert_eq!(shared.to_timeline(first_audio_after_late_join), Duration::from_millis(5_300));
+        assert_eq!(shared.to_stream(Duration::from_millis(5_300)), first_audio_after_late_join);
+        let own = Settings {
+            follow_video_clock: false,
+            relative: true,
+            origin: None,
+        };
+        assert!(own.decoder_relative());
+        assert_eq!(own.to_timeline(Duration::from_millis(7)), Duration::from_millis(7));
     }
 
     #[test]

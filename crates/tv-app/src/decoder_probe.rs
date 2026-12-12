@@ -450,14 +450,18 @@ fn open_with(
     let providers = Arc::new(
         providers(candidates, attempts.clone()).ok_or("this build has no media backend")?,
     );
-    let mut decoder = lumina_video_core::media_decoder::MediaVideoDecoder::open_with_cancel(
+    let decoder = lumina_video_core::media_decoder::MediaVideoDecoder::open_with_cancel(
         url,
         providers.clone(),
         hardware_disabled,
         cancel,
     )
-    .map_err(|e| e.to_string())?
-    .paced();
+    .map_err(|e| e.to_string())?;
+    let mut decoder = if paced_by_its_own_clock(decoder.container()) {
+        decoder.paced()
+    } else {
+        decoder
+    };
     let info = lumina_video_core::video::VideoDecoderBackend::decode_path(&decoder);
     if !software_fallback {
         if info.is_software() {
@@ -486,6 +490,13 @@ fn open_with(
         providers,
         attempts,
     })
+}
+
+pub fn paced_by_its_own_clock(info: &lumina_video_core::media_backend::ContainerInfo) -> bool {
+    !info
+        .streams
+        .iter()
+        .any(|s| s.kind == lumina_video_core::media_backend::StreamKind::Audio)
 }
 
 pub fn reason_text(reason: &DecodePathReason) -> String {
@@ -608,6 +619,26 @@ mod tests {
             attempts: attempts.clone(),
             known_bad: bad.clone(),
         }
+    }
+
+    #[test]
+    fn a_stream_with_audio_follows_the_audio_clock_not_the_decoder_pacing() {
+        let audio = StreamInfo {
+            index: 1,
+            kind: StreamKind::Audio,
+            codec: "mp2".into(),
+            ..stream()
+        };
+        let live = lumina_video_core::media_backend::ContainerInfo {
+            streams: vec![stream(), audio],
+            ..Default::default()
+        };
+        assert!(!paced_by_its_own_clock(&live));
+        let silent = lumina_video_core::media_backend::ContainerInfo {
+            streams: vec![stream()],
+            ..Default::default()
+        };
+        assert!(paced_by_its_own_clock(&silent));
     }
 
     #[test]

@@ -14,6 +14,73 @@ pub const QUEUE_LINES: usize = 4096;
 pub const FLUSH_EVERY: Duration = Duration::from_secs(1);
 pub const OUR_CRATES: [&str; 6] = ["tvbench", "tv_app", "tv_core", "tv_providers", "tv_store", "tv_update"];
 pub const LEVELS: [&str; 3] = ["info", "debug", "trace"];
+pub const FLOOD_KEYS: usize = 4;
+pub const LINE_BYTES: usize = 160;
+pub const COVER_SECS: u64 = 30 * 60;
+pub const REPEATS_PER_SECOND: usize = (ROTATE_BYTES * (KEEP_FILES as u64 - 1)
+    / (FLOOD_KEYS as u64 * LINE_BYTES as u64 * COVER_SECS)) as usize;
+const MAX_TRACKED: usize = 256;
+
+pub enum Admit {
+    Pass(Option<String>),
+    Drop,
+}
+
+struct Window {
+    started: Instant,
+    passed: usize,
+    held: u64,
+    sample: String,
+}
+
+#[derive(Default)]
+pub struct RepeatLimiter {
+    windows: std::collections::HashMap<String, Window>,
+}
+
+fn repeat_key(target: &str, message: &str) -> String {
+    let mut key = String::with_capacity(target.len() + message.len() + 1);
+    key.push_str(target);
+    key.push(' ');
+    key.extend(message.chars().filter(|c| !c.is_ascii_digit()));
+    key
+}
+
+impl RepeatLimiter {
+    pub fn admit(&mut self, target: &str, message: &str, now: Instant) -> Admit {
+        let key = repeat_key(target, message);
+        if self.windows.len() >= MAX_TRACKED && !self.windows.contains_key(&key) {
+            self.windows
+                .retain(|_, w| now.saturating_duration_since(w.started) < Duration::from_secs(1) || w.held > 0);
+            if self.windows.len() >= MAX_TRACKED {
+                self.windows.clear();
+            }
+        }
+        let w = self.windows.entry(key).or_insert_with(|| Window {
+            started: now,
+            passed: 0,
+            held: 0,
+            sample: String::new(),
+        });
+        let mut note = None;
+        if now.saturating_duration_since(w.started) >= Duration::from_secs(1) {
+            if w.held > 0 {
+                note = Some(format!("{} more like \"{}\" in the last second", w.held, w.sample));
+            }
+            w.started = now;
+            w.passed = 0;
+            w.held = 0;
+        }
+        if w.passed < REPEATS_PER_SECOND {
+            w.passed += 1;
+            return Admit::Pass(note);
+        }
+        w.held += 1;
+        w.sample.clear();
+        w.sample.push_str(message);
+        Admit::Drop
+    }
+}
 
 pub fn log_dir(config_dir: &Path) -> PathBuf {
     config_dir.join("logs")
@@ -376,6 +443,7 @@ pub struct TeeLogger {
     file: Option<FileSink>,
     path: Option<PathBuf>,
     console_on: bool,
+    repeats: Mutex<RepeatLimiter>,
 }
 
 impl TeeLogger {
@@ -386,6 +454,7 @@ impl TeeLogger {
             file,
             path,
             console_on: true,
+            repeats: Mutex::default(),
         }
     }
 
@@ -396,6 +465,7 @@ impl TeeLogger {
             file: Some(file),
             path: None,
             console_on: false,
+            repeats: Mutex::default(),
         }
     }
 
@@ -425,6 +495,16 @@ impl TeeLogger {
     pub fn flush_wait(&self, timeout: Duration) -> bool {
         self.file.as_ref().is_none_or(|f| f.flush_wait(timeout))
     }
+
+    fn emit_note(&self, console: &env_logger::Logger, like: &Record<'_>, args: std::fmt::Arguments<'_>) {
+        let held = Record::builder().level(like.level()).target(like.target()).args(args).build();
+        if self.console_on {
+            console.log(&held);
+        }
+        if let Some(f) = &self.file {
+            f.push(like.level(), format_record(&held));
+        }
+    }
 }
 
 impl Log for TeeLogger {
@@ -436,6 +516,19 @@ impl Log for TeeLogger {
         let console = self.console.read().unwrap_or_else(|e| e.into_inner());
         if !console.matches(record) {
             return;
+        }
+        let message = record.args().to_string();
+        let admitted = self
+            .repeats
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .admit(record.target(), &message, Instant::now());
+        let note = match admitted {
+            Admit::Drop => return,
+            Admit::Pass(note) => note,
+        };
+        if let Some(note) = &note {
+            self.emit_note(&console, record, format_args!("{note}"));
         }
         if self.console_on {
             console.log(record);
