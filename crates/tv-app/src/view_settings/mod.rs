@@ -14,6 +14,7 @@ pub use prefs::*;
 
 use std::collections::HashMap;
 
+use glass_bench_core::settings::RowKind;
 use glass_bench_core::Scale;
 use glass_bench_core::focus::{FocusGrid, RowSpec};
 use glass_bench_core::motion::{Tween, curve, time};
@@ -256,6 +257,39 @@ impl SettingsView {
 
     pub fn scroll_offset(&self) -> f32 {
         self.ui.offset(self.screen.list_id()) * UNIT
+    }
+
+    pub fn scroll_max(&self) -> f32 {
+        self.ui
+            .scroller(self.screen.list_id())
+            .map(|s| s.max())
+            .unwrap_or(0.0)
+            * UNIT
+    }
+
+    pub fn scroll_viewport(&self) -> f32 {
+        self.ui
+            .scroller(self.screen.list_id())
+            .map(|s| s.viewport())
+            .unwrap_or(0.0)
+            * UNIT
+    }
+
+    pub fn shown_row_count(&self) -> usize {
+        self.screen.row_count()
+    }
+
+    pub fn shown_row_labels(&self) -> Vec<(String, bool)> {
+        let Page::Path(p) = &self.screen.page else {
+            return Vec::new();
+        };
+        let rows = self.screen.model.page(p).map(|(_, r)| r).unwrap_or(&[]);
+        rows.iter()
+            .map(|r| {
+                let actionable = !matches!(r.kind, RowKind::Heading | RowKind::Info(_));
+                (r.label.clone(), actionable)
+            })
+            .collect()
     }
 
     pub fn category(&self) -> CategoryId {
