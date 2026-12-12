@@ -258,6 +258,10 @@ impl App {
         self.field_ref().map(|f| f.caret())
     }
 
+    pub fn field_caret_x(&self) -> Option<f32> {
+        self.field_geom().map(|g| g.text_x + g.caret_x)
+    }
+
     pub fn field_char_point(&self, chars: usize) -> Option<Point> {
         let g = self.field_geom()?;
         let f = self.field_ref()?;

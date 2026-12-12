@@ -6,6 +6,7 @@ Each file answers one question and describes what is true now. History is in git
 |---|---|
 | [status.md](status.md) | know what works, and how each thing was checked |
 | [duplicates.md](duplicates.md) | see the one definition rule and the blocking duplicate check |
+| [ownership.md](ownership.md) | see which tvbench module repeats a job glass_bench, lumina or hwmedia already does, and what to delete first |
 | [bug-fixes.md](bug-fixes.md) | fix a bug by class, cover it through a registry and write the report |
 | [architecture.md](architecture.md) | understand the crates, the render path, focus and data flow |
 | [player.md](player.md) | understand playback, tracks, the overlay and audio output |
