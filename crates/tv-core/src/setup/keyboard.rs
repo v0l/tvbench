@@ -17,7 +17,7 @@ pub const ACTION_CELLS: [Cell; 5] = [
     Cell::Delete,
     Cell::Done,
 ];
-pub const MAX_LEN: usize = 128;
+pub const MAX_LEN: usize = 512;
 pub const KEY_W: f32 = 96.0;
 pub const KEY_GAP: f32 = 12.0;
 pub const ACTION_W: [f32; 5] = [170.0, 170.0, 250.0, 170.0, 260.0];
@@ -264,10 +264,20 @@ mod tests {
         k.type_char('\u{e9}');
         k.type_char(' ');
         assert_eq!(k.text(), "a\u{e9} ");
-        for _ in 0..200 {
+        for _ in 0..MAX_LEN + 200 {
             k.type_char('x');
         }
         assert_eq!(k.text().chars().count(), MAX_LEN);
+    }
+
+    #[test]
+    fn a_path_of_200_characters_is_kept_whole() {
+        let path = format!("/home/u/.worktrees/{}/target/debug/prog", "b".repeat(170));
+        let mut k = Keyboard::new(false, "Next");
+        for c in path.chars() {
+            k.type_char(c);
+        }
+        assert_eq!(k.text(), path);
     }
 
     #[test]
