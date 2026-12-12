@@ -40,6 +40,7 @@ pub struct Controls {
     pub outlook_reason: Option<String>,
     pub info_scroll: [crate::list_scroll::ListScroll; 2],
     pub menu_scroll: crate::list_scroll::ListScroll,
+    pub programme_ready: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -163,10 +164,12 @@ pub fn chips_for(s: &Session) -> Vec<Chip> {
     out
 }
 
-pub fn info_tabs(s: &Session) -> Vec<Menu> {
+pub fn info_tabs(s: &Session, programme_ready: bool) -> Vec<Menu> {
     let mut tabs = Vec::new();
     if s.live {
-        tabs.push(Menu::Programme);
+        if programme_ready {
+            tabs.push(Menu::Programme);
+        }
     } else if !s.chapters.is_empty() {
         tabs.push(Menu::Chapters);
     }
@@ -245,6 +248,7 @@ impl Controls {
             outlook_reason: None,
             info_scroll: Default::default(),
             menu_scroll: Default::default(),
+            programme_ready: false,
         }
     }
 
@@ -355,7 +359,7 @@ impl Controls {
             paused: s.is_some_and(|s| s.phase == Phase::Paused),
             has_next: s.is_some_and(|s| s.next.is_some()),
             has_prev: false,
-            info_tabs: s.map(info_tabs).unwrap_or_default(),
+            info_tabs: s.map(|s| info_tabs(s, self.programme_ready)).unwrap_or_default(),
             chips,
         }
     }
@@ -502,12 +506,7 @@ impl Controls {
                 pb.player.set_muted(self.muted);
             }
             Action::OpenMenu(Menu::Info) => {
-                let first = pb
-                    .session
-                    .as_ref()
-                    .map(info_tabs)
-                    .and_then(|t| t.first().copied())
-                    .unwrap_or(Menu::Stats);
+                let first = self.first_info_tab(pb);
                 self.overlay.focus = Focus::Menu(first, 0);
                 if first == Menu::Stats {
                     self.info_age = f32::MAX;
@@ -633,24 +632,40 @@ impl Controls {
         self.overlay.focus.menu().is_some_and(Menu::is_info_tab)
     }
 
-    pub fn toggle_programme(&mut self, pb: &Playback) {
+    pub fn first_info_tab(&self, pb: &Playback) -> Menu {
+        pb.session
+            .as_ref()
+            .map(|s| info_tabs(s, self.programme_ready))
+            .and_then(|t| t.first().copied())
+            .unwrap_or(Menu::Stats)
+    }
+
+    pub fn key_info_tab(&self, pb: &Playback) -> Menu {
+        let live = pb.session.as_ref().is_some_and(|s| s.live);
+        if live && self.programme_ready {
+            Menu::Programme
+        } else {
+            Menu::Stats
+        }
+    }
+
+    pub fn open_info_tab(&mut self, pb: &Playback, tab: Menu) {
         if pb.session.is_none() {
             return;
         }
-        self.overlay.idle = 0.0;
-        self.follow_focus();
-        self.overlay.focus = if self.info_open() {
-            Focus::Bar(Self::info_chip(pb))
+        let tab = if pb
+            .session
+            .as_ref()
+            .is_some_and(|s| info_tabs(s, self.programme_ready).contains(&tab))
+        {
+            tab
         } else {
-            Focus::Menu(Menu::Programme, 0)
+            self.first_info_tab(pb)
         };
-    }
-
-    pub fn open_stats(&mut self, pb: &Playback) {
-        if pb.session.is_some() {
-            self.follow_focus();
-            self.overlay.idle = 0.0;
-            self.overlay.focus = Focus::Menu(Menu::Stats, 0);
+        self.follow_focus();
+        self.overlay.idle = 0.0;
+        self.overlay.focus = Focus::Menu(tab, 0);
+        if tab == Menu::Stats {
             self.info_age = f32::MAX;
             log::debug!("playback info panel opened");
         }
@@ -664,7 +679,12 @@ impl Controls {
             self.overlay.focus = Focus::Bar(Self::info_chip(pb));
             return;
         }
-        self.open_stats(pb);
+        let first = self.key_info_tab(pb);
+        self.open_info_tab(pb, first);
+    }
+
+    pub fn open_stats(&mut self, pb: &Playback) {
+        self.open_info_tab(pb, Menu::Stats);
     }
 
     pub fn step(&mut self, dt: f32, paused: bool, reduced: bool) {

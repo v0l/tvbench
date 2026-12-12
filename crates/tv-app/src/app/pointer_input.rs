@@ -418,9 +418,7 @@ impl App {
             return;
         }
         if hits.programme.is_some_and(|r| r.contains(x, y)) {
-            self.controls.overlay.idle = 0.0;
-            self.controls.overlay.focus =
-                crate::overlay::Focus::Menu(crate::overlay::Menu::Programme, 0);
+            self.open_info_tab(crate::overlay::Menu::Programme);
             return;
         }
         if hits.skip.is_some_and(|r| r.contains(x, y)) {

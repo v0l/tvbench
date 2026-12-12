@@ -1705,11 +1705,10 @@ impl App {
             && self.controls.overlay.focus == crate::overlay::Focus::Hidden
             && self.programme_info().is_some()
         {
-            self.controls.overlay.idle = 0.0;
-            self.controls.overlay.focus =
-                crate::overlay::Focus::Menu(crate::overlay::Menu::Programme, 0);
+            self.open_info_tab(crate::overlay::Menu::Programme);
             return;
         }
+        self.sync_programme_ready();
         if self.controls.key(key, &mut self.playback, &self.env.data) {
             self.playback.stop(&self.env.data);
             self.playing = None;
@@ -1968,28 +1967,28 @@ impl App {
             self.playback_is_live()
         );
         if self.playback.is_active() {
-            if self.playback_is_live() && self.programme_info().is_some() {
-                self.controls.toggle_programme(&self.playback);
-            } else {
-                self.controls.toggle_info(&self.playback);
-            }
+            self.sync_programme_ready();
+            self.controls.toggle_info(&self.playback);
         }
+    }
+
+    pub fn sync_programme_ready(&mut self) {
+        self.controls.programme_ready = self
+            .programme_info()
+            .is_some_and(|i| i.status == crate::live::GuideStatus::Ready && i.now.is_some());
     }
 
     pub fn open_info_tab(&mut self, tab: crate::overlay::Menu) {
         if !self.playback.is_active() {
             return;
         }
-        self.controls.overlay.idle = 0.0;
-        if tab == crate::overlay::Menu::Stats {
-            self.controls.open_stats(&self.playback);
-        } else {
-            self.controls.overlay.focus = crate::overlay::Focus::Menu(tab, 0);
-        }
+        self.sync_programme_ready();
+        self.controls.open_info_tab(&self.playback, tab);
     }
 
     pub fn toggle_stats(&mut self) {
         if self.playback.is_active() {
+            self.sync_programme_ready();
             if matches!(
                 self.controls.overlay.focus.menu(),
                 Some(crate::overlay::Menu::Stats)
@@ -2174,6 +2173,7 @@ impl App {
 
     pub fn step(&mut self, dt: f32) {
         self.tick_zap();
+        self.sync_programme_ready();
         if let Some(p) = &mut self.panel {
             p.step(dt, &self.env);
         }
@@ -2410,7 +2410,7 @@ impl App {
             overlay: &c.overlay,
             chips: &chips,
             menu,
-            info_tabs: crate::controls::info_tabs(s),
+            info_tabs: crate::controls::info_tabs(s, c.programme_ready),
             subtitle: subtitle.as_ref(),
             episode_line: episode.as_deref(),
             volume: c.volume,

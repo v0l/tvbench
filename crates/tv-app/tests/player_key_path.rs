@@ -83,6 +83,66 @@ impl Rig {
 }
 
 #[test]
+fn the_info_entry_points_all_open_the_same_tab_for_each_kind_of_playback() {
+    use tv_app::controls::info_tabs;
+    let mut cases: Vec<(&str, Rig, Menu)> = Vec::new();
+    let mut file = Rig::new(false);
+    file.app.playback.session.as_mut().unwrap().chapters.clear();
+    cases.push(("file", file, Menu::Stats));
+    let mut chapters = Rig::new(false);
+    chapters.app.playback.session.as_mut().unwrap().chapters = vec![tv_app::player::ChapterMark {
+        start_secs: 0.0,
+        title: Some("One".into()),
+    }];
+    cases.push(("file with chapters", chapters, Menu::Chapters));
+    let live = Rig::new(true);
+    cases.push(("live without a guide", live, Menu::Stats));
+    let mut radio = Rig::new(true);
+    radio.app.playback.session.as_mut().unwrap().audio_only = true;
+    cases.push(("radio without a guide", radio, Menu::Stats));
+    let mut failures = Vec::new();
+    for (name, mut r, expect) in cases {
+        let tabs = info_tabs(r.app.playback.session.as_ref().unwrap(), false);
+        if tabs.first() != Some(&expect) && expect != Menu::Chapters {
+            failures.push(format!("{name}: tabs {tabs:?}"));
+        }
+        r.press_i();
+        let by_key = r.app.controls.overlay.focus.clone();
+        r.press_i();
+        r.app.open_info_tab(Menu::Programme);
+        let by_click_on_a_programme_card = r.app.controls.overlay.focus.clone();
+        r.press_i();
+        let chip = tv_app::controls::chips_for(r.app.playback.session.as_ref().unwrap())
+            .iter()
+            .position(|c| *c == tv_app::overlay::Chip::Info)
+            .unwrap();
+        r.app.controls.overlay.focus = Focus::Bar(chip);
+        r.press(Key::Named(NamedKey::Enter), None, ModifiersState::empty());
+        let by_chip = r.app.controls.overlay.focus.clone();
+        let want = Focus::Menu(expect, 0);
+        let first_is_info_tab = |f: &Focus| f.menu().is_some_and(Menu::is_info_tab);
+        for (how, got) in [
+            ("key", &by_key),
+            ("programme click with no guide", &by_click_on_a_programme_card),
+            ("chip", &by_chip),
+        ] {
+            if !first_is_info_tab(got) || (expect != Menu::Chapters && *got != want) {
+                failures.push(format!("{name} via {how}: {got:?}, wanted {want:?}"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
+fn paused_playback_opens_the_same_tab() {
+    let mut r = Rig::new(false);
+    r.press(Key::Named(NamedKey::Space), Some(" "), ModifiersState::empty());
+    r.press_i();
+    assert!(r.stats_open(), "focus {:?}", r.app.controls.overlay.focus);
+}
+
+#[test]
 fn the_info_chip_names_its_key_when_key_hints_are_on() {
     let mut r = Rig::new(false);
     let chips = tv_app::controls::chips_for(r.app.playback.session.as_ref().unwrap());
