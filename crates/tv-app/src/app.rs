@@ -716,6 +716,10 @@ impl App {
         }
     }
 
+    pub fn open_logs(&mut self) {
+        self.apply(Outcome::OpenLogs);
+    }
+
     pub fn open_tuner(&mut self) {
         self.apply(Outcome::OpenTuner);
     }

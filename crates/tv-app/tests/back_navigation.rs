@@ -426,12 +426,82 @@ fn the_metadata_and_fix_match_views_show_one_back_pill_and_no_second_back_row() 
 #[test]
 fn every_panel_the_app_opens_has_a_back_check() {
     let src = include_str!("back_navigation.rs");
-    for covered in [
-        "the_tuner_panel_goes_back_by_key_and_pointer",
-        "the_metadata_screen_goes_back_by_key_and_pointer",
-        "the_fix_match_view_goes_back_by_key_and_pointer",
-    ] {
-        assert!(src.contains(&format!("fn {covered}")), "{covered}");
+    let table: Vec<(String, &str)> = [
+        ("FixMatchView", "the_fix_match_view_goes_back_by_key_and_pointer"),
+        ("LogsView", "the_logs_panel_goes_back_by_every_route"),
+        ("MetadataView", "the_metadata_screen_goes_back_by_key_and_pointer"),
+        ("ScanScreen", "the_scan_panel_goes_back_by_every_route"),
+        ("TunerView", "the_tuner_panel_goes_back_by_key_and_pointer"),
+    ]
+    .iter()
+    .map(|(m, t)| (m.to_string(), *t))
+    .collect();
+    let n = registry::assert_covered_by_tests(
+        "panels",
+        panel_types_in_source(),
+        &table,
+        src,
+    );
+    assert_eq!(n, 5);
+}
+
+fn panel_types_in_source() -> Vec<String> {
+    fn walk(dir: &std::path::Path, out: &mut Vec<String>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                for l in std::fs::read_to_string(&p).unwrap().lines() {
+                    if let Some(rest) = l.strip_prefix("impl Panel for ") {
+                        out.push(rest.trim_end_matches(" {").to_string());
+                    }
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut out);
+    out
+}
+
+#[test]
+fn the_logs_panel_goes_back_by_every_route() {
+    for way in WAYS {
+        let dir = std::env::temp_dir().join(format!("tvb-back-logs-{}", std::process::id()));
+        std::fs::create_dir_all(tv_app::app_log::log_dir(&dir)).unwrap();
+        tv_app::config::override_config_dir_on_this_thread(Some(dir));
+        let mut a = home();
+        a.open_logs();
+        assert!(a.panel_open(), "{way:?}");
+        assert!(back_until(&mut a, way, 3, |a| !a.panel_open()), "{way:?}");
+    }
+    tv_app::config::override_config_dir_on_this_thread(None);
+}
+
+#[test]
+fn the_scan_panel_goes_back_by_every_route() {
+    use tv_providers::tuner::progress::{Board, Phase};
+    for way in WAYS {
+        let mut a = home();
+        let view = tv_providers::tuner::connector::ScanView {
+            generation: 1,
+            running: false,
+            phase: Phase::Finished,
+            done: 0,
+            total: 0,
+            found: 0,
+            label: String::new(),
+            lines: Arc::new(Vec::new()),
+            error: None,
+            error_detail: None,
+            board: Board::new(0, 2500),
+            rev: 1,
+            now_ms: 1000,
+        };
+        a.open_scan_showing(view);
+        assert!(a.panel_open(), "{way:?}");
+        assert!(back_until(&mut a, way, 3, |a| !a.panel_open()), "{way:?}");
     }
 }
 

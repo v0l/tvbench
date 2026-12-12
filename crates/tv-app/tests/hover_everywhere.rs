@@ -22,11 +22,7 @@ struct Entry {
     open: fn() -> App,
 }
 
-const NO_LIST: [(&str, &str); 2] = [
-    (
-        "view_channels",
-        "ChannelsView is never opened as a panel by the app: Live replaced it, only unit tests build it",
-    ),
+const NO_LIST: [(&str, &str); 1] = [
     (
         "view_fixmatch",
         "its candidate rows come from a metadata search job that the harness cannot fill without a live metadata service",
