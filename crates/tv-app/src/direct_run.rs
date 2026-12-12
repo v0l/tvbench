@@ -350,6 +350,7 @@ mod real {
             crate::device_input::DeviceInput::start(),
         )));
         let trace_input = std::env::var_os("TVBENCH_TRACE").is_some();
+        let mut settle_at: Option<Instant> = None;
         let started = Instant::now();
         let mut last = Instant::now();
         let mut prev_frame: Option<Instant> = None;
@@ -377,9 +378,20 @@ mod real {
                     log::trace!("input {ev:?}");
                 }
                 lp.app.input(ev);
+                settle_at = Some(now + Duration::from_millis(900));
                 if trace_input {
                     log::info!("state {}", lp.app.input_state());
                 }
+            }
+            if trace_input
+                && settle_at.is_some_and(|t| now >= t)
+                && let Some(mode) = lp.display.mode()
+            {
+                settle_at = None;
+                log::info!(
+                    "{}",
+                    lp.app.focus_trace(mode.width as f32, mode.height as f32)
+                );
             }
             let frames_before = lp.frames;
             match lp.tick(dt) {
