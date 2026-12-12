@@ -235,6 +235,32 @@ fn every_registered_destination_follows_the_anchor_with_and_without_mouse_noise(
 }
 
 #[test]
+fn settings_rows_column_holds_the_anchor_line_to_the_end_of_the_page() {
+    for (w, h) in [(1920.0, 1080.0), (2560.0, 1440.0), (1280.0, 720.0)] {
+        for slug in ["picture", "sound"] {
+            let mut a = make("settings");
+            assert!(a.open_settings(slug));
+            let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+            frames(&mut a, &mut st, w, h, 30);
+            a.press(Key::Right);
+            let mut line = Vec::new();
+            for n in 0..8 {
+                frames(&mut a, &mut st, w, h, 60);
+                let (row, f) = fraction(&a, w, h).unwrap();
+                line.push((n, row, f));
+                a.press(Key::Down);
+            }
+            for (n, row, f) in line.iter().filter(|(_, row, _)| *row >= 1) {
+                assert!(
+                    (f - tv_core::scroll::ANCHOR).abs() < 0.02,
+                    "{w}x{h} {slug} down {n} row {row}: {f:.3} of the screen"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn measure_focused_row_fraction() {
     for (w, h) in SIZES {
         for name in ["home", "movies", "library", "settings", "details"] {
