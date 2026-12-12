@@ -549,3 +549,92 @@ fn the_real_key_paths_walk_every_keyboard_the_same_way_and_return_to_the_column(
         assert_ne!(down_down.0, up_up.0, "{}: the walk moved rows", entry.name);
     }
 }
+
+const PHONE: (f32, f32) = (390.0, 844.0);
+const TV: (f32, f32) = (1280.0, 720.0);
+
+fn caret_x(app: &mut App, st: &mut Stage, size: (f32, f32), what: &str) -> f32 {
+    paint(app, st, size.0, size.1);
+    app.field_caret_x()
+        .unwrap_or_else(|| panic!("{what}: no field geometry"))
+}
+
+fn assert_space_moves_caret(entry: &Entry, size: (f32, f32), press: impl Fn(&mut App)) {
+    let mut st = stage();
+    let mut app = (entry.open)();
+    let what = format!("{} {}x{}", entry.name, size.0, size.1);
+    app.input(Event::Text("a".into()));
+    let before = caret_x(&mut app, &mut st, size, &what);
+    let text = app.field_text().unwrap();
+    press(&mut app);
+    let after = caret_x(&mut app, &mut st, size, &what);
+    assert_eq!(app.field_text().unwrap(), format!("{text} "), "{what}: space inserted");
+    assert!(after > before + 1.0, "{what}: caret {before} then {after}");
+    write_space_still(&mut app, &mut st, size, &entry.name_slug());
+}
+
+impl Entry {
+    fn name_slug(&self) -> String {
+        self.name.replace(' ', "_")
+    }
+}
+
+fn write_space_still(app: &mut App, st: &mut Stage, size: (f32, f32), name: &str) {
+    let Ok(dir) = std::env::var("TVBENCH_SHOTS") else {
+        return;
+    };
+    st.begin_frame(1.0 / 60.0);
+    let p = app.paint(st, size.0, size.1);
+    st.r.render(&p).unwrap();
+    let (w, h, rgba) = st.r.read_rgba().unwrap();
+    let path = Path::new(&dir).join(format!("space_{name}_{}x{}.png", size.0, size.1));
+    glass_bench_render::image_out::write_png(&path, w, h, &rgba).unwrap();
+}
+
+#[cfg(any(feature = "desktop", feature = "ios"))]
+fn window_space(app: &mut App) {
+    use winit::keyboard::{Key as WKey, NamedKey};
+    let mut router = InputRouter::new(None);
+    let name = tv_app::winit_keys::key_name(&WKey::Named(NamedKey::Space));
+    assert_eq!(name, KeyName::Space);
+    for (i, down) in [true, false].into_iter().enumerate() {
+        let events =
+            router.window_keyboard(name, down, false, Mods::default(), Some(" "), 20.0 + i as f32);
+        feed(app, events);
+    }
+}
+
+#[cfg(any(feature = "desktop", feature = "ios"))]
+#[test]
+fn a_trailing_space_from_the_window_keyboard_moves_the_caret_in_every_field() {
+    let entries = registry();
+    assert!(entries.len() >= 5, "{}", entries.len());
+    for entry in &entries {
+        for size in [TV, PHONE] {
+            assert_space_moves_caret(entry, size, window_space);
+        }
+    }
+}
+
+#[test]
+fn the_on_screen_space_key_moves_the_caret_in_every_keyboard_field() {
+    let space = ACTION_CELLS
+        .iter()
+        .position(|c| *c == tv_core::setup::keyboard::Cell::Space)
+        .unwrap();
+    for entry in registry().iter().filter(|e| (e.shape)().len() == ROWS.len() + 1) {
+        for size in [TV, PHONE] {
+            assert_space_moves_caret(entry, size, |app| {
+                reach(app, ROWS.len(), 0, COLS);
+                for _ in 0..ACTION_CELLS.len() {
+                    app.press(Key::Left);
+                }
+                for _ in 0..space {
+                    app.press(Key::Right);
+                }
+                assert_eq!(focus(app), Some((ROWS.len(), space)));
+                app.press(Key::Select);
+            });
+        }
+    }
+}
