@@ -46,9 +46,9 @@ Every overlay state is a scene in `scenes::PLAYER_SCENES` with a 15 track list i
 
 ## Playback info
 
-For a live channel the Info key and chip open the programme panel (see [live-tv.md](live-tv.md)); the stats chip opens the panel below.
+The bar has one Info chip, at its right end. It opens an info panel with tabs above the bar: Programme for a live channel (see [live-tv.md](live-tv.md)), Chapters for a file with chapters, and Playback always. The first tab opens first. Left and Right switch tabs (in Chapters they jump chapters, so Up from the first row reaches the tab strip), a click or tap on a tab opens it, and Back returns focus to the Info chip. `controls::info_tabs` lists the tabs.
 
-The info key, the keyboard I, or the stats chip at the right end of the bar opens a two column glass panel above the bar. It is at most 60 percent of the screen height, scrolls with the focused row, refreshes once a second and Back closes it. A value that does not fit ends in an ellipsis and the footer shows the full text of the focused row. Rows come from `playback_info::PlaybackInfo`, a pure model built from the provider report, the stream info, the colour info and a `PipelineReading` from the player. A row with no source says unknown, or is left out when it only makes sense with data (dropped frames, buffer, last 10 seconds).
+The Info key or the keyboard I opens the Playback tab directly (the programme panel on a live channel), and pressing it again closes it. The Playback tab is a two column glass panel above the bar. It is at most 60 percent of the screen height, scrolls with the focused row, refreshes once a second and Back closes it. A value that does not fit ends in an ellipsis and the footer shows the full text of the focused row. Rows come from `playback_info::PlaybackInfo`, a pure model built from the provider report, the stream info, the colour info and a `PipelineReading` from the player. A row with no source says unknown, or is left out when it only makes sense with data (dropped frames, buffer, last 10 seconds).
 
 | Section | Row | Where it comes from |
 |---|---|---|

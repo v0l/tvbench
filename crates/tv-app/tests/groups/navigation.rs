@@ -14,6 +14,8 @@ mod cec_settings;
 mod error_states;
 #[path = "../hover_pill.rs"]
 mod hover_pill;
+#[path = "../shared_row_look.rs"]
+mod shared_row_look;
 #[path = "../hover_scroll.rs"]
 mod hover_scroll;
 #[path = "../input.rs"]

@@ -382,11 +382,11 @@ pub fn enter_player(app: &mut App, state: PlayerState) -> Result<(), String> {
         PlayerState::PlaybackInfo => {
             app.scene_playback_info();
             go(app, &[Key::Up]);
-            let n = chips_to(app, crate::overlay::Chip::Stats);
+            let n = chips_to(app, crate::overlay::Chip::Info);
             for _ in 0..n {
                 go(app, &[Key::Right]);
             }
-            go(app, &[Key::Select]);
+            go(app, &[Key::Select, Key::Up, Key::Right, Key::Down]);
             app.scene_playback_info();
             app.settle(0.2);
         }

@@ -23,7 +23,7 @@ fn origin(env: &Env) -> (f32, f32) {
     (env.layout.col_x(), TOP)
 }
 
-fn paint_card(t: &mut Tree, card: &Card, id: Id) {
+fn paint_card(t: &mut Tree, card: &Card, id: Id, live: bool) {
     let labels = [
         "Edit",
         "Test",
@@ -33,10 +33,14 @@ fn paint_card(t: &mut Tree, card: &Card, id: Id) {
     ];
     t.row().flex(1.0).gap(Space::Sm).align(Align::Center).surface(Surface::Row);
     for (c, label) in labels.iter().enumerate() {
-        t.button(id.index(c as u32), label)
+        let b = t
+            .button(id.index(c as u32), label)
             .flex(1.0)
             .min_w(MIN_TOUCH_DP)
             .h(BUTTON_H);
+        if !live {
+            b.passive();
+        }
     }
     t.end();
 }
@@ -62,6 +66,10 @@ impl SettingsView {
             self.look_key = key;
             self.ui.look = look_for(env);
         }
+        let wide = glass_bench_core::settings::layout_for_size(w / UNIT, h / UNIT)
+            == glass_bench_core::settings::Layout::Columns;
+        self.screen.set_columns(wide);
+        self.screen.set_peek(self.cat);
         let events = std::mem::take(&mut self.queue);
         let opens: Vec<(Id, super::Pref)> = self
             .prefs
@@ -70,6 +78,7 @@ impl SettingsView {
             .map(|(path, p)| (row_id(path), *p))
             .collect();
         let mut opened = Vec::new();
+        let live = !self.previewing();
         let screen = &mut self.screen;
         let cards = &self.cards;
         let mut build = |t: &mut Tree, r: &Responses, q: &Query| {
@@ -82,7 +91,7 @@ impl SettingsView {
             let win = q.window(screen.list_id(), rows, screen.pitch());
             screen.build_with(t, win, &mut |t, row, id| {
                 if let Some(card) = cards.iter().find(|c| c.row == row.id) {
-                    paint_card(t, card, id);
+                    paint_card(t, card, id, live);
                 }
             });
         };
@@ -227,7 +236,8 @@ impl SettingsView {
     fn publish_hits(&mut self) {
         self.hits.begin();
         let (x, y) = (self.list_rect.x, self.list_rect.y);
-        let list = self.ui.responses.get(self.screen.list_id()).rect;
+        let (clip_list, _) = self.nav_list();
+        let list = self.ui.responses.get(clip_list).rect;
         let clip = Rect::new(
             x + list.x * UNIT,
             y + list.y * UNIT,
@@ -282,6 +292,20 @@ impl SettingsView {
         true
     }
 
+    fn previewing(&self) -> bool {
+        self.screen.columns
+            && self.screen.page == Page::Categories
+            && self.screen.picker.is_none()
+    }
+
+    pub(super) fn nav_list(&self) -> (Id, f32) {
+        if self.previewing() {
+            (self.screen.category_list_id(), self.screen.category_pitch())
+        } else {
+            (self.screen.list_id(), self.pitch)
+        }
+    }
+
     pub(super) fn focus_cell(&mut self, env: &Env, row: usize, col: usize) -> bool {
         let Some(c) = self.cells.get(row) else {
             return false;
@@ -289,9 +313,10 @@ impl SettingsView {
         let idx = c.page_index;
         let ids = c.ids.clone();
         let id = ids[col.min(ids.len() - 1)];
-        let list = self.screen.list_id();
+        let (list, pitch) = self.nav_list();
         self.blurred = false;
-        self.ui.scroll_to_row(list, idx, self.pitch);
+        self.ui.scroll_to_row(list, idx, pitch);
+        self.ui.set_focus(id);
         for _ in 0..SETTLE_FRAMES {
             self.frame(env, 1.0 / 60.0);
             self.refresh_cells();
@@ -299,7 +324,7 @@ impl SettingsView {
                 break;
             }
         }
-        self.ui.focus_row(list, idx, self.pitch);
+        self.ui.focus_row(list, idx, pitch);
         self.ui.set_focus(id);
         self.frame(env, 0.0);
         self.frame(env, 0.0);
@@ -316,12 +341,12 @@ impl SettingsView {
         };
         self.remembered_focus = Some(id);
         self.blurred = true;
-        let list = self.screen.list_id();
+        let (list, pitch) = self.nav_list();
         let at = self
             .locate(id)
             .map(|(r, _)| self.cells[r].page_index)
             .unwrap_or(0);
-        self.ui.focus_row(list, at, self.pitch);
+        self.ui.focus_row(list, at, pitch);
         self.ui.set_focus(Id::new("settings-blurred"));
     }
 
@@ -351,8 +376,8 @@ impl SettingsView {
         let idx = c.page_index;
         let id = c.ids[col.min(c.ids.len() - 1)];
         self.restore_focus();
-        let list = self.screen.list_id();
-        self.ui.focus_row(list, idx, self.pitch);
+        let (list, pitch) = self.nav_list();
+        self.ui.focus_row(list, idx, pitch);
         self.ui.set_focus(id);
         self.frame(env, 0.0);
         self.refresh_cells();

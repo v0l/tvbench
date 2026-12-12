@@ -8,7 +8,7 @@ fail=0
 expect() {
     local name=$1 file=$2 body=$3
     rm -rf "$tmp/src"
-    mkdir -p "$tmp/src/view_demo"
+    mkdir -p "$tmp/src/view_demo" "$tmp/src/view_settings"
     printf '%s\n' "$body" >"$tmp/src/$file"
     out=$(UI_RULES_SRC="$tmp/src" "$repo/scripts/check-ui-rules.sh" 2>&1)
     if ! grep -q "check-ui-rules: $name:" <<<"$out"; then
@@ -18,6 +18,8 @@ expect() {
 }
 
 expect no-egui view_demo/mod.rs 'use egui::Ui;'
+expect shared-look view_settings/mod.rs 'let s = SurfaceStyle::new(rest);'
+expect shared-row-surface live_paint.rs 'p.fill(rect, 30.0, paper(0.08));'
 expect no-winit-in-views view_demo/mod.rs 'fn f(e: winit::event::WindowEvent) {}'
 expect no-private-toast app.rs 'struct Toast { text: String }'
 expect no-private-cardlook ui.rs 'struct CardLook { focus: f32 }'

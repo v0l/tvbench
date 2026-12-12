@@ -18,7 +18,7 @@ use glass_bench_core::Scale;
 use glass_bench_core::focus::{FocusGrid, RowSpec};
 use glass_bench_core::motion::{Tween, curve, time};
 use glass_bench_core::nav::NavStack;
-use glass_bench_ui::{Fx, Look, Stack, Surface, SurfaceStyle, Theme, Tone};
+use glass_bench_ui::Look;
 use glass_bench_widgets::settings::{Page, SettingsChange, SettingsScreen};
 use glass_bench_widgets::{Id, Ui};
 use tv_core::provider::ProviderError;
@@ -26,6 +26,7 @@ use tv_core::provider::ProviderError;
 use crate::app::Env;
 use crate::pointer::Hits;
 use crate::settings_registry::{self as registry, CategoryId, Context};
+use crate::ui;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SourceState {
@@ -54,7 +55,7 @@ pub type SourceStateResult = (SourceState, Option<ProviderError>);
 
 pub const COLUMN_BASE: usize = 10_000;
 
-pub(crate) const UNIT: f32 = 1.5;
+pub(crate) const UNIT: f32 = 1.0;
 pub(crate) const TOP: f32 = 150.0;
 pub(crate) const BOTTOM: f32 = 48.0;
 const SYSTEM_REFRESH_SECS: f32 = 5.0;
@@ -121,50 +122,14 @@ pub struct SettingsView {
     pitch: f32,
 }
 
-pub const FOCUS_FILL: f32 = 0.12;
-
 fn look_for(env: &Env) -> Look {
-    let mut theme = Theme::cinema().with_high_contrast(env.settings.high_contrast);
-    theme.spacing.scroll_anchor = env.settings.scroll_anchor;
-    let mut look = Look::from_theme(theme);
-    for s in [Surface::Row, Surface::Pill] {
-        let rest = look.style(s).rest;
-        let focus = Stack::new()
-            .with(Fx::Glow {
-                tone: Tone::Paper,
-                a: 0.3,
-                blur: 30.0,
-                grow: 0.0,
-            })
-            .with(Fx::Fill {
-                tone: Tone::Paper,
-                a: FOCUS_FILL,
-            });
-        let pointer = Stack::new()
-            .with(Fx::Fill {
-                tone: Tone::Paper,
-                a: 0.07,
-            })
-            .with(Fx::Border {
-                tone: Tone::Paper,
-                w: 2.0,
-                a: 0.45,
-                grow: 0.0,
-            });
-        look.set(s, SurfaceStyle::new(rest).focus(focus).pointer_focus(pointer));
-    }
-    if env.settings.high_contrast {
-        look.set(
-            Surface::Row,
-            SurfaceStyle::new(Stack::new().with(Fx::Fill {
-                tone: Tone::Ink,
-                a: 0.92,
-            }))
-            .focus(look.style(Surface::Row).focus.unwrap_or_default())
-            .pointer_focus(look.style(Surface::Row).pointer_focus.unwrap_or_default()),
-        );
-    }
-    look
+    look(env.settings.high_contrast, env.settings.scroll_anchor)
+}
+
+pub fn look(high_contrast: bool, scroll_anchor: f32) -> Look {
+    let mut theme = ui::cinema_theme(high_contrast);
+    theme.spacing.scroll_anchor = scroll_anchor;
+    Look::from_theme(theme).with_glass_rows()
 }
 
 impl SettingsView {
@@ -258,6 +223,12 @@ impl SettingsView {
         self.screen.model = built.model;
         self.screen.page = page;
         self.screen.picker = picker;
+    }
+
+    pub fn rows_top(&self) -> f32 {
+        let (list, _) = self.nav_list();
+        let r = self.ui.responses.get(list).rect;
+        self.list_rect.y + r.y * UNIT
     }
 
     pub fn active_grid(&self) -> &FocusGrid {

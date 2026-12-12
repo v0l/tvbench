@@ -368,8 +368,10 @@ impl App {
         }
         self.controls.overlay.idle = 0.0;
         let hits = self.player_hits.clone();
-        if let crate::overlay::Focus::Menu(m, _) = self.controls.overlay.focus.clone() {
-            if let Some((i, _)) = hits.menu.iter().find(|(_, r)| r.contains(x, y)) {
+        if let Some(m) = self.controls.overlay.focus.menu() {
+            if let Some((t, _)) = hits.tabs.iter().find(|(_, r)| r.contains(x, y)) {
+                self.controls.overlay.focus = crate::overlay::Focus::Tabs(*t);
+            } else if let Some((i, _)) = hits.menu.iter().find(|(_, r)| r.contains(x, y)) {
                 self.controls.overlay.focus = crate::overlay::Focus::Menu(m, *i);
             }
             return;
@@ -399,8 +401,10 @@ impl App {
                 return;
             }
         }
-        if let crate::overlay::Focus::Menu(m, _) = self.controls.overlay.focus.clone() {
-            if let Some((i, _)) = hits.menu.iter().find(|(_, r)| r.contains(x, y)) {
+        if let Some(m) = self.controls.overlay.focus.menu() {
+            if let Some((t, _)) = hits.tabs.iter().find(|(_, r)| r.contains(x, y)) {
+                self.open_info_tab(*t);
+            } else if let Some((i, _)) = hits.menu.iter().find(|(_, r)| r.contains(x, y)) {
                 self.controls.overlay.focus = crate::overlay::Focus::Menu(m, *i);
                 self.press(Key::Select);
             } else if !hits.menu_rect.is_some_and(|r| r.contains(x, y))

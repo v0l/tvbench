@@ -246,14 +246,22 @@ fn the_info_key_the_i_key_and_the_chip_open_the_panel_and_back_closes_it() {
     }
     app.press(Key::Up);
     let chips = tv_app::controls::chips_for(app.playback.session.as_ref().unwrap());
-    let at = chips.iter().position(|c| *c == Chip::Stats).unwrap();
+    let at = chips.iter().position(|c| *c == Chip::Info).unwrap();
     app.controls.overlay.focus = Focus::Bar(at);
     app.press(Key::Select);
     frame(&mut app, &mut st, w, h, 2);
+    if !matches!(app.controls.overlay.focus, Focus::Menu(Menu::Stats, _)) {
+        app.press(Key::Up);
+        app.press(Key::Right);
+        app.press(Key::Down);
+        frame(&mut app, &mut st, w, h, 2);
+    }
     assert!(matches!(
         app.controls.overlay.focus,
         Focus::Menu(Menu::Stats, _)
     ));
+    app.press(Key::Back);
+    assert_eq!(app.controls.overlay.focus, Focus::Bar(at));
 }
 
 #[test]

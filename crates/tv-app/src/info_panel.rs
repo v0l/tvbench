@@ -174,7 +174,7 @@ fn scroll_for(col: &Column, focus_in_col: Option<usize>, view_h: f32, anchor: f3
 pub fn paint_stats(
     p: &mut Painter,
     info: &PlaybackInfo,
-    focus: usize,
+    focus: Option<usize>,
     lay: &Layout,
     placed: &Placed,
     accent: Color,
@@ -226,12 +226,12 @@ pub fn paint_stats(
     );
     let col_w = (body.w - COLUMN_GAP) * 0.5;
     let flat = flat_rows(info);
-    let focus = focus.min(flat.len().saturating_sub(1));
+    let focus = focus.map(|f| f.min(flat.len().saturating_sub(1)));
     let left_len = flat_start(info, 1);
-    let (focus_left, focus_right) = if focus < left_len {
-        (Some(focus), None)
-    } else {
-        (None, Some(focus - left_len))
+    let (focus_left, focus_right) = match focus {
+        Some(f) if f < left_len => (Some(f), None),
+        Some(f) => (None, Some(f - left_len)),
+        None => (None, None),
     };
     let mut hits = Vec::new();
     for (n, (col, col_focus)) in [(&left, focus_left), (&right, focus_right)]
@@ -266,7 +266,7 @@ pub fn paint_stats(
         0.0,
         paper(0.14),
     );
-    let note = match flat.get(focus) {
+    let note = match focus.and_then(|f| flat.get(f)) {
         Some(r) if !r.value.is_empty() && value_truncated(r, col_w, narrow, measure) => {
             format!("{} {}", r.label, r.value).trim().to_string()
         }

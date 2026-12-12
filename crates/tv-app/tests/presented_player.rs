@@ -60,6 +60,7 @@ fn media(codec: &str, audio_codec: &str, size: (u32, u32)) -> MediaInfo {
             frame_rate: Some(24.0),
             bit_depth: 8,
             side_data: Vec::new(),
+            sps: None,
         }),
         audio: vec![AudioInfo {
             id: 1,
@@ -459,7 +460,7 @@ fn the_hole_is_transparent_and_matches_the_video_rect_at_every_size() {
 }
 
 #[test]
-fn the_info_panel_says_presented_by_the_tv_and_the_hole_stays_under_it() {
+fn the_info_panel_names_the_decoder_and_the_hole_stays_under_it() {
     let gpu = Arc::new(Gpu::headless().unwrap());
     let size = (1920u32, 1080u32);
     let mut st = Stage::with_gpu(gpu.clone()).unwrap();
@@ -472,7 +473,11 @@ fn the_info_panel_says_presented_by_the_tv_and_the_hole_stays_under_it() {
     }
     let info = app.controls.info.as_ref().expect("panel rows");
     let decoder = info.value_in("Video", "Decoder").unwrap();
-    assert_eq!(decoder, "Presented by the TV, H.264 1920x1080");
+    assert!(!decoder.contains("Presented") && !decoder.contains("the TV"), "{decoder}");
+    assert!(decoder.contains("hwmedia fake"), "{decoder}");
+    assert!(decoder.contains("hardware"), "{decoder}");
+    assert!(decoder.contains("H.264"), "{decoder}");
+    assert!(decoder.contains("1920x1080"), "{decoder}");
     let picture = info.value_in("Video", "Picture").unwrap();
     assert!(picture.contains("deinterlacing") || picture.contains("Deinterlacing"));
     assert_eq!(info.value_in("Video", "Playing at"), None);
