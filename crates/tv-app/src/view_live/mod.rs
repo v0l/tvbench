@@ -337,7 +337,7 @@ impl LiveView {
     }
 
     fn fit(&mut self, lay: &Layout) {
-        self.anchor = lay.anchor;
+        self.anchor = crate::ui::scroll_anchor();
         self.stacked = lay.stacked();
         let list = self.list_mode();
         self.geo = if list {

@@ -40,7 +40,7 @@ impl SourceUi {
         self.sel.set_target(selected as f32);
         let visible = self.visible.max(1);
         let rows = self.rows(ed).len() as f32;
-        let spec = tv_core::scroll::ScrollSpec::new(rows, visible as f32, env.layout.anchor);
+        let spec = tv_core::scroll::ScrollSpec::new(rows, visible as f32, crate::ui::scroll_anchor());
         let first = tv_core::scroll::scroll_target(&spec, selected as f32, 1.0).round();
         self.hits
             .follow_rows(first, rows as usize, visible, env.settings.reduced);

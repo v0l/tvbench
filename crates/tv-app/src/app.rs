@@ -2545,6 +2545,7 @@ impl App {
         };
         st.reduced = self.env.settings.reduced;
         ui::set_high_contrast(self.env.settings.high_contrast);
+        ui::set_scroll_anchor(self.env.settings.scroll_anchor);
         ui::set_pointer_mode(
             self.key_anchor.is_none()
                 && match self.input.device() {
@@ -2557,10 +2558,9 @@ impl App {
         st.audio_output = (self.env.audio.max_channels(), self.env.audio.takes());
         st.wall = (self.wall_clock)();
         let mut p = Painter::new(w, h);
-        let mut lay = Layout::new(w, h, self.env.settings.overscan);
+        let lay = Layout::new(w, h, self.env.settings.overscan);
         st.tex.view = (w as u32, h as u32);
         st.tex.ui_scale = lay.scale;
-        lay.anchor = self.env.settings.scroll_anchor;
         self.env.layout = lay;
         p.push_scale_about(0.0, 0.0, lay.scale);
         let m = self.env.settings.overscan as f32 * 0.01;

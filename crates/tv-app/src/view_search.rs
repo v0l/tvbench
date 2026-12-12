@@ -145,7 +145,7 @@ impl SearchView {
         self.dy = lay.vshift() * 0.6;
         self.view_w = lay.w;
         self.view_h = lay.h;
-        self.anchor = lay.anchor;
+        self.anchor = crate::ui::scroll_anchor();
         self.side_by_side = lay.col_right() - (1000.0 + self.dx) >= 520.0;
         let cols = lay.poster_cols(CARD.0, PITCH_X);
         if cols != self.cols {

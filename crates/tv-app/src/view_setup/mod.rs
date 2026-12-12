@@ -382,7 +382,7 @@ impl SetupView {
         let selected = self.setup.selected();
         self.sel.set_target(selected as f32);
         let rows = describe(&self.setup).rows.len() as f32;
-        let spec = tv_core::scroll::ScrollSpec::new(rows, VISIBLE_ROWS as f32, env.layout.anchor);
+        let spec = tv_core::scroll::ScrollSpec::new(rows, VISIBLE_ROWS as f32, crate::ui::scroll_anchor());
         let first = tv_core::scroll::scroll_target(&spec, selected as f32, 1.0).round();
         self.hits
             .follow_rows(first, rows as usize, VISIBLE_ROWS, env.settings.reduced);

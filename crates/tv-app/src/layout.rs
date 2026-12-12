@@ -18,7 +18,6 @@ pub struct Layout {
     pub scale: f32,
     pub overscan: f32,
     pub full: Rect,
-    pub anchor: f32,
 }
 
 impl Layout {
@@ -37,7 +36,6 @@ impl Layout {
             scale,
             overscan: m,
             full,
-            anchor: tv_core::scroll::ANCHOR,
         }
     }
 
@@ -83,10 +81,11 @@ impl Layout {
     }
 
     pub fn anchor_within(&self, top: f32, height: f32) -> f32 {
+        let anchor = crate::ui::scroll_anchor();
         if height <= 0.0 {
-            return self.anchor;
+            return anchor;
         }
-        ((self.anchor * self.h - top) / height).clamp(0.0, 1.0)
+        ((anchor * self.h - top) / height).clamp(0.0, 1.0)
     }
 
     pub fn rows_base(&self) -> f32 {

@@ -156,7 +156,7 @@ impl LibraryView {
         self.x0 = lay.col_x();
         self.view_w = lay.w;
         self.view_h = lay.h;
-        self.anchor = lay.anchor;
+        self.anchor = crate::ui::scroll_anchor();
         let cols = lay.poster_cols(CARD.0, PITCH_X);
         if cols != self.cols {
             let f = self.grid.focus();
