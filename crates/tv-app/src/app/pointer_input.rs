@@ -291,7 +291,7 @@ impl App {
         (view, env)
     }
 
-    fn active_ref(&self) -> &dyn Pointable {
+    pub(crate) fn active_ref(&self) -> &dyn Pointable {
         if let Some(d) = self.details.last() {
             return d;
         }
@@ -657,7 +657,6 @@ impl App {
         }
         if let Some(s) = &mut self.setup {
             s.handle(SetupEvent::Nav(n));
-            s.sync_keys();
             return;
         }
         if let Some(s) = &mut self.sources {
@@ -687,7 +686,6 @@ impl App {
                 s.hits().hold_scroll();
                 if s.in_text_entry() {
                     s.handle(SetupEvent::FocusCell(r, c));
-                    s.sync_keys();
                 } else {
                     s.handle(SetupEvent::Highlight(r));
                 }

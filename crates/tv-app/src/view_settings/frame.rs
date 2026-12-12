@@ -61,7 +61,7 @@ impl SettingsView {
             height_dp: h / UNIT,
         };
         self.ui.reduced = env.settings.reduced;
-        let key = (env.settings.high_contrast, env.settings.scroll_anchor.to_bits());
+        let key = (env.settings.high_contrast, super::settings_anchor(env).to_bits());
         if key != self.look_key {
             self.look_key = key;
             self.ui.look = look_for(env);

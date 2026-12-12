@@ -16,15 +16,15 @@ use tv_core::provider::{
 };
 use tv_core::registry::{ProviderEntry, Registry};
 
-const SIZES: [(f32, f32); 5] = [
+const SIZES: [(f32, f32); 6] = [
     (1280.0, 720.0),
     (1920.0, 1080.0),
     (3840.0, 2160.0),
     (390.0, 844.0),
     (412.0, 900.0),
+    (2560.0, 1440.0),
 ];
 
-const LINE: f32 = 0.12;
 
 struct Shelves {
     shelves: usize,
@@ -260,6 +260,9 @@ fn screen(name: &str) -> App {
     match name {
         "home12" => on(shelves_app(12, 20), Destination::Home),
         "home25" => on(shelves_app(25, 20), Destination::Home),
+        "home100" => on(shelves_app(100, 30), Destination::Home),
+        "library_big" => on(shelves_app(100, 50), Destination::Library),
+        "movies_big" => on(shelves_app(100, 50), Destination::Movies),
         "home3" => on(shelves_app(3, 20), Destination::Home),
         "movies" => on(shelves_app(12, 20), Destination::Movies),
         "shows" => on(shelves_app(12, 20), Destination::Shows),
@@ -282,10 +285,11 @@ fn screen(name: &str) -> App {
             a.settle(0.1);
             a
         }
-        "live_list" | "live_grid" => {
+        "live_list" | "live_grid" | "live_list545" | "live_grid545" => {
             let mut a = shelves_app(3, 20);
-            a.open_live_with_model(EpgModel::new(channels(60), T0 + 600, 3 * 3600));
-            if name == "live_list" {
+            let n = if name.ends_with("545") { 545 } else { 60 };
+            a.open_live_with_model(EpgModel::new(channels(n), T0 + 600, 3 * 3600));
+            if name.starts_with("live_list") {
                 a.live_view_mut().unwrap().force_list = true;
             }
             a.settle(0.1);
@@ -334,7 +338,12 @@ fn channels(n: usize) -> Vec<EpgChannel> {
         .collect()
 }
 
-const SCREENS: [&str; 13] = [
+const SCREENS: [&str; 18] = [
+    "home100",
+    "library_big",
+    "movies_big",
+    "live_list545",
+    "live_grid545",
     "home12",
     "home25",
     "home3",
@@ -374,8 +383,13 @@ fn steady_line(stops: &[Stop]) -> Option<(usize, f32)> {
         .map(|i| (i, stops[i].centre))
 }
 
-fn whole_screen(name: &str) -> bool {
-    !name.starts_with("live") && !name.starts_with("settings")
+fn line_tolerance(name: &str) -> Option<f32> {
+    match name {
+        "settings" | "details" | "details_short" => None,
+        "settings_long" | "search" => Some(0.05),
+        "library" | "movies" | "shows" | "library_big" | "movies_big" => Some(0.07),
+        _ => Some(0.03),
+    }
 }
 
 fn check(name: &str, w: f32, h: f32, down: &[Stop], up: &[Stop]) {
@@ -414,20 +428,58 @@ fn check(name: &str, w: f32, h: f32, down: &[Stop], up: &[Stop]) {
                 at(s)
             );
         }
-        if whole_screen(name) {
-            assert!(
-                (centre - anchor).abs() < LINE,
-                "{name} {w}x{h}: line at {centre:.2}"
-            );
-        }
     }
-    if name.starts_with("home") {
+    if name.starts_with("details") && w >= 1280.0 {
         let last = down.last().unwrap();
         assert!(
-            (last.centre - anchor).abs() < LINE,
+            (last.centre - anchor).abs() <= 0.03,
+            "{} the details rail is off the line",
+            at(last)
+        );
+    }
+    if let Some(tol) = line_tolerance(name) {
+        let Some((_, centre)) = steady_line(down) else {
+            assert!(name == "settings_long", "{name} {w}x{h}: no steady line (down {})", line(down));
+            return;
+        };
+        assert!(
+            (centre - anchor).abs() <= tol,
+            "{name} {w}x{h}: line at {centre:.2}, want {anchor} within {tol}"
+        );
+    }
+    if name.starts_with("home") {
+        for s in down.iter().chain(up).filter(|s| s.row >= 2) {
+            assert!(s.centre < 0.6, "{} the focused rail sits at the bottom", at(s));
+        }
+        let last = down.last().unwrap();
+        assert!(
+            (last.centre - anchor).abs() < 0.03,
             "{} the last shelf sits low",
             at(last)
         );
+    }
+}
+
+#[test]
+fn write_stills_of_home_after_two_and_five_downs() {
+    let dir = std::env::var("SCROLL_STILLS").unwrap_or_default();
+    if dir.is_empty() {
+        return;
+    }
+    let (w, h) = (2560.0, 1440.0);
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut a = screen("home12");
+    frames(&mut a, &mut st, w, h, 30);
+    for n in 1..=5 {
+        a.press(Key::Down);
+        frames(&mut a, &mut st, w, h, 60);
+        if n == 2 || n == 5 {
+            let p = a.paint(&mut st, w, h);
+            st.r.render(&p).unwrap();
+            let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+            let path = std::path::Path::new(&dir).join(format!("home_{w}x{h}_down{n}.png"));
+            glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        }
     }
 }
 
@@ -450,6 +502,27 @@ fn write_stills_of_the_last_home_shelf() {
     }
 }
 
+#[test]
+fn every_registered_destination_is_walked_on_the_line() {
+    fn walked(d: Destination) -> &'static [&'static str] {
+        match d {
+            Destination::Search => &["search"],
+            Destination::Home => &["home12", "home100"],
+            Destination::Movies => &["movies", "movies_big"],
+            Destination::Shows => &["shows"],
+            Destination::Library => &["library", "library_big"],
+            Destination::Live => &["live_list545", "live_grid545"],
+            Destination::Settings => &["settings", "settings_long"],
+        }
+    }
+    for d in Destination::ALL {
+        for name in walked(d) {
+            assert!(SCREENS.contains(name), "{name} is not in the walk");
+        }
+    }
+    assert!(SCREENS.contains(&"details"));
+}
+
 fn conform(w: f32, h: f32) {
     let mut walked = 0;
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
@@ -462,6 +535,11 @@ fn conform(w: f32, h: f32) {
         walked += down.len() + up.len();
     }
     assert!(walked > 200, "{walked}");
+}
+
+#[test]
+fn every_row_reaches_the_anchor_line_down_to_the_last_at_2560x1440() {
+    conform(SIZES[5].0, SIZES[5].1);
 }
 
 #[test]
