@@ -70,6 +70,38 @@ fn model() -> EpgModel {
 }
 
 #[test]
+fn frame_cost_when_asked() {
+    let (Some(kind), Some(frames)) = (
+        std::env::var("TVBENCH_COST").ok(),
+        std::env::var("TVBENCH_COST_FRAMES").ok().and_then(|v| v.parse::<usize>().ok()),
+    ) else {
+        return;
+    };
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut a = if kind == "toast" {
+        let mut a = App::stress();
+        a.wait_loaded();
+        a.settle(0.5);
+        a
+    } else {
+        let mut a = App::new();
+        a.wait_loaded();
+        a.open_live_with_model(model());
+        a.settle(0.3);
+        a.press(Key::Up);
+        a
+    };
+    for i in 0..frames {
+        if kind == "toast" && i % 100 == 0 {
+            a.show_toast(LONG);
+        }
+        a.step(1.0 / 60.0);
+        st.begin_frame(1.0 / 60.0);
+        let _ = a.paint(&mut st, 1280.0, 720.0);
+    }
+}
+
+#[test]
 fn widget_stills_when_asked() {
     let Some(dir) = out() else {
         return;
@@ -83,6 +115,12 @@ fn widget_stills_when_asked() {
             a.show_toast(text);
             snap_frames(&mut st, &mut a, &dir, name, w, h, 30);
         }
+        let scene = scenes().into_iter().find(|s| s.name == "sources_form_iptv").unwrap();
+        let mut a = App::stress();
+        tv_app::stills::freeze(&mut a);
+        a.wait_loaded();
+        enter(&mut a, &scene).unwrap();
+        snap(&mut st, &mut a, &dir, "sources_form", w, h * 0.6);
         let scene = scenes().into_iter().find(|s| s.name == "sources_add").unwrap();
         let mut a = App::stress();
         tv_app::stills::freeze(&mut a);
