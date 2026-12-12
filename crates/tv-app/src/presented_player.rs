@@ -7,7 +7,7 @@ use hwmedia::{
     PresentedVideoDecoderConfig, SubmitError, VideoDecoderConfig,
 };
 
-use crate::app_audio::{AudioOut, DecodePacer, Gate, SinkFactory, video_gate};
+use crate::app_audio::{AudioOut, SinkFactory};
 use crate::audio_route::{AudioRoute, audio_route};
 use crate::demux::{DemuxOpener, Demuxer, MediaInfo, Packet, PacketKind, hw_codec};
 use crate::soft_audio::SoftDecoder;
@@ -81,11 +81,11 @@ pub trait VideoPlane: Send {
     }
 }
 
-pub type Clock = Box<dyn Fn() -> f64 + Send>;
+pub type Clock = Arc<dyn Fn() -> f64 + Send + Sync>;
 
 fn monotonic() -> Clock {
     let start = std::time::Instant::now();
-    Box::new(move || start.elapsed().as_secs_f64())
+    Arc::new(move || start.elapsed().as_secs_f64())
 }
 
 pub fn webos_player(
@@ -130,10 +130,7 @@ struct Open {
     position_us: i64,
     paused: bool,
     announced: bool,
-    skipping: bool,
-    waiting_video: VecDeque<Packet>,
-    pacer: DecodePacer,
-    dropped_video: u64,
+    feed: Option<crate::video_feed::VideoFeed>,
     meter: crate::play_metrics::FeedMeter,
     now: f64,
 }
@@ -200,7 +197,11 @@ impl PresentedPlayer {
     }
 
     pub fn video_target(&self) -> Option<PresentTarget> {
-        self.open.as_ref().and_then(|o| o.video.as_ref()).map(|v| v.target().clone())
+        self.open.as_ref().and_then(|o| match (&o.video, &o.feed) {
+            (Some(v), _) => Some(v.target().clone()),
+            (None, Some(f)) => Some(f.with_decoder(|v| v.target().clone())),
+            _ => None,
+        })
     }
 
     pub fn rect(&self) -> VideoRect {
@@ -366,9 +367,20 @@ impl PresentedPlayer {
         self.events.push_back(PlayerEvent::Duration(info.duration_secs));
         self.events.push_back(PlayerEvent::Tracks(Self::tracks(&info)));
         let no_video = video.is_none();
+        let frame_us = info
+            .video
+            .as_ref()
+            .and_then(|v| v.frame_rate)
+            .filter(|r| *r > 0.0)
+            .map(|r| (1_000_000.0 / r as f64) as i64);
+        let (video, feed) = match (video, soft.is_some()) {
+            (Some(v), true) => (None, Some(crate::video_feed::VideoFeed::spawn(v, frame_us, self.clock.clone()))),
+            (v, _) => (v, None),
+        };
         self.open = Some(Open {
             demux,
             video,
+            feed,
             audio,
             soft,
             video_flush: None,
@@ -381,19 +393,9 @@ impl PresentedPlayer {
             position_us: start_secs as i64 * 1_000_000,
             paused: false,
             announced: false,
-            skipping: false,
-            waiting_video: VecDeque::new(),
-            pacer: DecodePacer::default(),
-            dropped_video: 0,
             meter: {
                 let mut m = crate::play_metrics::FeedMeter::default();
-                m.set_frame_interval_us(
-                    info.video
-                        .as_ref()
-                        .and_then(|v| v.frame_rate)
-                        .filter(|r| *r > 0.0)
-                        .map(|r| (1_000_000.0 / r as f64) as i64),
-                );
+                m.set_frame_interval_us(frame_us);
                 m
             },
             now: (self.clock)(),
@@ -417,6 +419,10 @@ impl PresentedPlayer {
             if let Some(v) = o.video.as_mut() {
                 v.close();
             }
+            let fed_dropped = o.feed.as_ref().map(|f| f.dropped()).unwrap_or(0);
+            if let Some(f) = o.feed.as_mut() {
+                f.close();
+            }
             if let Some(a) = o.audio.as_mut() {
                 a.close();
             }
@@ -424,7 +430,7 @@ impl PresentedPlayer {
                 let st = s.stats();
                 log::info!(
                     "soft audio closed: decoded {} frames, written {}, underruns {}, decode errors {}, dropped video {}, adjust {:.5}",
-                    st.decoded_frames, st.written_frames, st.underruns, st.decode_errors, o.dropped_video, st.adjust
+                    st.decoded_frames, st.written_frames, st.underruns, st.decode_errors, fed_dropped, st.adjust
                 );
             }
         }
@@ -448,10 +454,9 @@ impl PresentedPlayer {
             return Ok(None);
         }
         if packet.kind == PacketKind::Video {
-            if o.soft.is_some() {
-                o.pacer.push(packet.chunk.pts_us);
-                o.waiting_video.push_back(packet);
-                return Self::release_video(o).map(|()| None);
+            if let Some(feed) = o.feed.as_ref() {
+                feed.push(packet);
+                return Ok(None);
             }
             let Some(video) = o.video.as_mut() else {
                 return Ok(None);
@@ -475,42 +480,18 @@ impl PresentedPlayer {
         }
     }
 
-    fn release_video(o: &mut Open) -> Result<(), String> {
-        let Some(soft) = o.soft.as_mut() else {
-            return Ok(());
-        };
-        while let Some(front) = o.waiting_video.front() {
-            let clock = soft.clock_us();
-            let due = o.pacer.deadline().unwrap_or(front.chunk.pts_us);
-            match video_gate(due, front.chunk.key, clock, o.skipping) {
-                Gate::Wait => break,
-                Gate::Drop => {
-                    o.meter.dropped();
-                    o.skipping = true;
-                    o.dropped_video += 1;
-                    o.waiting_video.pop_front();
-                    o.pacer.release();
-                }
-                Gate::Submit => {
-                    let Some(video) = o.video.as_mut() else {
-                        o.waiting_video.pop_front();
-                        o.pacer.release();
-                        continue;
-                    };
-                    match video.submit(front.chunk.clone()) {
-                        Ok(()) => {
-                            o.meter.sent(o.now, due, clock);
-                            o.skipping = false;
-                            o.waiting_video.pop_front();
-                            o.pacer.release();
-                        }
-                        Err(SubmitError::Full(_)) => break,
-                        Err(SubmitError::Failed(e, _)) => return Err(e.to_string()),
-                    }
-                }
-            }
+    fn waiting_video(o: &Open) -> usize {
+        o.feed.as_ref().map(|f| f.waiting()).unwrap_or(0)
+    }
+
+    fn has_video(o: &Open) -> bool {
+        o.video.is_some() || o.feed.is_some()
+    }
+
+    fn share_clock(o: &mut Open) {
+        if let (Some(soft), Some(feed)) = (o.soft.as_mut(), o.feed.as_ref()) {
+            feed.set_clock(soft.clock_us());
         }
-        Ok(())
     }
 
     fn pump(&mut self) -> Result<(), String> {
@@ -524,7 +505,7 @@ impl PresentedPlayer {
         }
         o.now = now;
         o.meter.feed(now);
-        if o.video.is_some() {
+        if Self::has_video(o) {
             o.meter.queue(queue);
         }
         if let Some(f) = o.demux.fill() {
@@ -533,9 +514,9 @@ impl PresentedPlayer {
         if let Some(soft) = o.soft.as_mut() {
             soft.pump();
         }
-        Self::release_video(o)?;
+        Self::share_clock(o);
         for _ in 0..PACKETS_PER_POLL {
-            if o.demux_done || o.waiting_video.len() > MAX_WAITING_VIDEO {
+            if o.demux_done || Self::waiting_video(o) > MAX_WAITING_VIDEO {
                 break;
             }
             if o.held.is_none() && !o.demux.ready() {
@@ -547,9 +528,7 @@ impl PresentedPlayer {
                     Some(p) => p,
                     None => {
                         o.demux_done = true;
-                        if let Some(v) = o.video.as_mut()
-                            && (o.soft.is_none() || o.waiting_video.is_empty())
-                        {
+                        if let Some(v) = o.video.as_mut() {
                             o.video_flush = Some(v.flush().map_err(|e| e.to_string())?);
                         }
                         if let Some(a) = o.audio.as_mut() {
@@ -564,7 +543,7 @@ impl PresentedPlayer {
                 },
             };
             let video_pts = (packet.kind == PacketKind::Video).then_some(packet.chunk.pts_us);
-            let audio_pts = (packet.kind == PacketKind::Audio && o.video.is_none())
+            let audio_pts = (packet.kind == PacketKind::Audio && !Self::has_video(o))
                 .then_some(packet.chunk.pts_us);
             match Self::submit(o, packet)? {
                 Some(back) => {
@@ -580,11 +559,10 @@ impl PresentedPlayer {
         }
         if let Some(soft) = o.soft.as_mut() {
             soft.pump();
-            Self::release_video(o)?;
-            let soft = o.soft.as_mut().unwrap();
             if let Some(c) = soft.clock_us() {
                 o.position_us = c;
             }
+            Self::share_clock(o);
         }
         Ok(())
     }
@@ -598,6 +576,9 @@ impl PresentedPlayer {
             while let Some(e) = v.poll() {
                 out.push((true, e));
             }
+        }
+        if let Some(f) = o.feed.as_ref() {
+            out.extend(f.take_events().into_iter().map(|e| (true, e)));
         }
         if let Some(a) = o.audio.as_mut() {
             while let Some(e) = a.poll() {
@@ -655,10 +636,10 @@ impl PresentedPlayer {
         }
         if o.demux_done
             && o.video_flush.is_none()
-            && o.waiting_video.is_empty()
-            && let Some(v) = o.video.as_mut()
+            && let Some(f) = o.feed.as_ref()
+            && f.waiting() == 0
         {
-            o.video_flush = Some(v.flush().map_err(|e| e.to_string())?);
+            o.video_flush = Some(f.flush()?);
         }
         if o.demux_done && !o.audio_ended && o.soft.as_ref().is_some_and(|s| s.is_drained()) {
             o.audio_ended = true;
@@ -679,31 +660,32 @@ impl PresentedPlayer {
             return;
         }
         let reset = match o.video.as_mut() {
-            Some(v) => v.reset(),
+            Some(v) => v.reset().map_err(|e| e.to_string()),
             None => Ok(()),
         }
+        .and_then(|()| match o.feed.as_ref() {
+            Some(f) => f.reset(),
+            None => Ok(()),
+        })
         .and_then(|()| match o.audio.as_mut() {
-            Some(a) => a.reset(),
+            Some(a) => a.reset().map_err(|e| e.to_string()),
             None => Ok(()),
         });
         if let Some(s) = o.soft.as_mut() {
             s.reset();
         }
-        o.skipping = false;
-        o.waiting_video.clear();
-        o.pacer.clear();
         o.meter.restart();
         if let Err(e) = reset {
-            self.fail(e.to_string());
+            self.fail(e);
             return;
         }
         o.held = None;
         o.demux_done = false;
         o.video_flush = None;
         o.audio_flush = None;
-        o.video_ended = o.video.is_none();
+        o.video_ended = !Self::has_video(o);
         o.audio_ended = o.audio.is_none() && o.soft.is_none();
-        o.first_presented = o.video.is_none();
+        o.first_presented = !Self::has_video(o);
         o.position_us = (secs.max(0.0) * 1_000_000.0) as i64;
         self.events.push_back(PlayerEvent::Position(secs.max(0.0)));
         self.note(format!("seek to {secs:.1} s, decoders reset"));
@@ -740,6 +722,9 @@ impl Player for PresentedPlayer {
         let paused = o.paused;
         if let Some(s) = o.soft.as_mut() {
             s.set_paused(paused);
+        }
+        if let Some(f) = o.feed.as_ref() {
+            f.set_paused(paused);
         }
         self.events.push_back(PlayerEvent::Paused(paused));
     }
@@ -826,11 +811,15 @@ impl Player for PresentedPlayer {
         {
             plane.place(size, rect);
         }
-        if let Some(o) = self.open.as_mut()
-            && let Some(v) = o.video.as_mut()
-            && let Err(e) = v.set_target(target)
-        {
-            self.note(format!("set_target refused: {e}"));
+        if let Some(o) = self.open.as_mut() {
+            let result = match (o.video.as_mut(), o.feed.as_ref()) {
+                (Some(v), _) => v.set_target(target),
+                (None, Some(f)) => f.with_decoder(|v| v.set_target(target)),
+                _ => Ok(()),
+            };
+            if let Err(e) = result {
+                self.note(format!("set_target refused: {e}"));
+            }
         }
     }
 
@@ -858,10 +847,13 @@ impl Player for PresentedPlayer {
                 .map(|r| format!("presented {} {}x{}", r.video_codec, r.size.0, r.size.1))
                 .unwrap_or_else(|| "audio only".into()),
             position_secs: pts_secs(o.position_us),
-            held_video: o.waiting_video.len(),
+            held_video: 0,
             ..Default::default()
         };
         o.meter.fill(&mut s);
+        if let Some(f) = o.feed.as_ref() {
+            f.fill(&mut s);
+        }
         if let Some(soft) = o.soft.as_ref() {
             let st = soft.stats();
             s.audio_queue_ms = Some(soft.queue_ms());

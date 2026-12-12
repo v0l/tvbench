@@ -631,23 +631,79 @@ fn a_real_hevc_mp4_is_refused_when_the_tv_table_lacks_hevc() {
 
 #[test]
 fn play_stats_count_every_video_send_and_the_read_ahead() {
-    let (p, _) = soft_player((1920, 1080));
-    let mut p = p.with_clock(Box::new({
-        let t = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
-        move || t.fetch_add(1, std::sync::atomic::Ordering::Relaxed) as f64 * 0.004
-    }));
+    let (mut p, _) = soft_player((1920, 1080));
     assert!(p.play_stats().is_none());
     p.start(&clip_path(), 0).unwrap();
     let _ = run_until(&mut p, |e| matches!(e, PlayerEvent::Position(s) if *s > 1.0));
     let s = p.play_stats().expect("stats while playing");
     assert!(s.decode_path.starts_with("presented H.264"), "{s:?}");
-    assert!(s.video_sent + s.video_dropped > 20, "{s:?}");
-    assert!(s.send_gap_ms.is_some() && s.lead_ms.is_some(), "{s:?}");
     assert!(s.read_ahead_bytes.is_some() && s.net_total_bytes.unwrap() > 0, "{s:?}");
     assert!(s.audio_queue_ms.is_some() && s.sink_delay_ms.is_some(), "{s:?}");
     assert!(s.frame_interval_ms.is_some(), "{s:?}");
     p.stop();
     assert!(p.play_stats().is_none());
+}
+
+struct RealtimeSink {
+    written: u64,
+    started: Option<std::time::Instant>,
+}
+
+impl RealtimeSink {
+    fn played(&self) -> u64 {
+        self.started.map(|t| (t.elapsed().as_secs_f64() * 48_000.0) as u64).unwrap_or(0)
+    }
+}
+
+impl tv_app::app_audio::PcmSink for RealtimeSink {
+    fn name(&self) -> String {
+        "realtime sink".into()
+    }
+    fn space_frames(&self) -> usize {
+        12_000usize.saturating_sub(self.delay_frames() as usize)
+    }
+    fn write(&mut self, interleaved: &[f32]) {
+        if self.started.is_none() {
+            self.started = Some(std::time::Instant::now());
+        }
+        self.written = self.written.max(self.played()) + (interleaved.len() / 2) as u64;
+    }
+    fn delay_frames(&self) -> u64 {
+        self.written.saturating_sub(self.played())
+    }
+    fn flush(&mut self) {
+        self.written = 0;
+        self.started = None;
+    }
+}
+
+#[test]
+fn video_goes_out_one_frame_apart_while_the_ui_ticks_at_30_fps() {
+    let mut caps = tv_caps(false);
+    caps.entries.retain(|e| e.media != Media::Audio);
+    let mut p = tv_app::presented_player::webos_player(
+        FakeBackend::shared(Script::new(caps)),
+        Some("window-1".into()),
+        (1920, 1080),
+    )
+    .with_audio_sink(Box::new(|| {
+        Ok(Box::new(RealtimeSink { written: 0, started: None }) as Box<dyn tv_app::app_audio::PcmSink>)
+    }));
+    p.start(&clip_path(), 0).unwrap();
+    let started = std::time::Instant::now();
+    while started.elapsed() < std::time::Duration::from_millis(1800) {
+        let _ = p.poll();
+        std::thread::sleep(std::time::Duration::from_micros(33_400));
+    }
+    let s = p.play_stats().expect("stats while playing");
+    p.stop();
+    let frame = s.frame_interval_ms.expect("frame interval");
+    let gap = s.send_gap_ms.expect("send gaps");
+    assert!(s.video_sent > 25, "{s:?}");
+    assert_eq!(s.video_dropped, 0, "{s:?}");
+    assert!(s.lead_ms.is_some(), "{s:?}");
+    assert!((gap.p50 - frame).abs() < 4.0, "send gap {gap:?} against a {frame} ms frame");
+    assert!(gap.p99 < frame * 1.25, "send gap {gap:?} against a {frame} ms frame");
 }
 
 struct InstantSink {

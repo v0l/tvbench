@@ -160,3 +160,4 @@ pub mod soft_audio;
 #[cfg(target_os = "linux")]
 pub mod pcm_sink;
 pub mod video_hole;
+pub mod video_feed;

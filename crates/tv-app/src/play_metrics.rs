@@ -223,7 +223,7 @@ impl FeedMeter {
         self.last_queue = len;
         if let Some(n) = len {
             self.queue.push(n as f32);
-            if n == 0 && self.sent > 0 {
+            if n == 0 {
                 self.queue_empty += 1;
             }
         }
@@ -240,14 +240,22 @@ impl FeedMeter {
     }
 
     pub fn fill(&self, s: &mut PlayStats) {
+        self.fill_sends(s);
+        self.fill_pump(s);
+    }
+
+    pub fn fill_sends(&self, s: &mut PlayStats) {
         s.frame_interval_ms = self.frame_us.map(|u| u as f32 / 1000.0);
         s.video_sent = self.sent;
         s.video_dropped = self.dropped;
         s.late_sends = self.late;
         s.send_gap_ms = Spread::of(&self.send_gap);
-        s.feed_gap_ms = Spread::of(&self.feed_gap);
         s.lead_ms = Spread::of(&self.lead);
         s.due_jumps = self.due_jumps;
+    }
+
+    pub fn fill_pump(&self, s: &mut PlayStats) {
+        s.feed_gap_ms = Spread::of(&self.feed_gap);
         s.ndl_queue = self.last_queue;
         s.ndl_queue_min = self.queue.percentile(0.0).map(|v| v as u32);
         s.ndl_queue_empty = self.queue_empty;
