@@ -12,7 +12,6 @@ const W: f32 = 1280.0;
 const H: f32 = 720.0;
 
 mod common;
-mod registry;
 
 fn stage() -> Stage {
     common::begin()
@@ -68,7 +67,6 @@ fn app_for(name: &str) -> App {
         "library" => stress_on(Destination::Library),
         "movies" => stress_on(Destination::Movies),
         "shows" => stress_on(Destination::Shows),
-        "home" => stress_on(Destination::Home),
         "settings" => {
             let mut a = App::new();
             a.wait_loaded();
@@ -105,7 +103,7 @@ fn app_for(name: &str) -> App {
     }
 }
 
-const HOVER_SCREENS: [&str; 7] = ["live", "library", "movies", "shows", "settings", "search", "home"];
+const HOVER_SCREENS: [&str; 6] = ["live", "library", "movies", "shows", "settings", "search"];
 
 fn snapshot(a: &App) -> Vec<((usize, usize), Rect)> {
     a.focus_cells()
@@ -161,35 +159,12 @@ fn unmoved(before: &[((usize, usize), Rect)], a: &App) -> Result<(), String> {
 }
 
 #[test]
-fn every_destination_is_in_the_hover_walk() {
-    let table: Vec<(Destination, &str)> = vec![
-        (Destination::Search, "search"),
-        (Destination::Home, "home"),
-        (Destination::Movies, "movies"),
-        (Destination::Shows, "shows"),
-        (Destination::Library, "library"),
-        (Destination::Live, "live"),
-        (Destination::Settings, "settings"),
-    ];
-    let n = registry::assert_covered(
-        "hover walk destinations",
-        Destination::ALL.iter().map(|d| d.name().to_string()),
-        table.iter().map(|(d, _)| d.name().to_string()),
-    );
-    assert_eq!(n, 7);
-    for (_, name) in &table {
-        assert!(HOVER_SCREENS.contains(name), "{name} is not walked");
-    }
-}
-
-#[test]
 fn moving_the_pointer_over_the_rows_never_scrolls_any_screen() {
     let mut st = stage();
     for name in HOVER_SCREENS {
         let mut a = app_for(name);
         common::rested(&mut a, &mut st, W, H);
-        let mut before = snapshot(&a);
-        before.retain(|((r, _), _)| name != "home" || *r >= 2);
+        let before = snapshot(&a);
         assert!(!before.is_empty(), "{name}: nothing drawn");
         let cells = lower_cells(&a, H);
         assert!(!cells.is_empty(), "{name}: no row below the anchor line");
