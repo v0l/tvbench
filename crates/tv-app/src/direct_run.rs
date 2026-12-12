@@ -118,6 +118,8 @@ impl FrameTarget for OffscreenTarget {
     }
 }
 
+const STILL_WIDTH: u32 = 1280;
+
 pub struct DirectLoop<S, H, D, T> {
     pub app: App,
     pub stage: Stage,
@@ -161,7 +163,16 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
         let p = self.app.paint(&mut self.stage, w, h);
         self.stage.r.render(&p).map_err(|e| e.to_string())?;
         let (fw, fh, rgba) = self.stage.r.read_rgba().map_err(|e| e.to_string())?;
-        glass_bench_render::image_out::write_png(path, fw, fh, &rgba).map_err(|e| e.to_string())
+        let small = glass_bench_render::frames::downscale(
+            &glass_bench_render::frames::Frame {
+                w: fw,
+                h: fh,
+                rgba,
+            },
+            STILL_WIDTH,
+        );
+        glass_bench_render::image_out::write_png(path, small.w, small.h, &small.rgba)
+            .map_err(|e| e.to_string())
     }
 
     pub fn tick(&mut self, dt: f32) -> Result<PresentOutcome, String> {
