@@ -2497,6 +2497,7 @@ impl App {
 
     pub fn set_refresh_hz(&mut self, hz: f32) {
         self.env.ladder.set_refresh_hz(hz);
+        self.playback.player.set_refresh_hz(hz);
     }
 
     pub fn quality(&self) -> Quality {

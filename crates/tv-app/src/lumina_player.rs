@@ -252,6 +252,8 @@ pub struct LuminaPlayer {
     url: Option<String>,
     clock: Option<lumina_video_core::audio::AudioHandle>,
     offset_trace: Option<crate::av_offset::AvOffsetTrace>,
+    cadence: crate::cadence::Cadence<Arc<lumina_video_core::video::VideoFrame>>,
+    cadence_rate: Option<f32>,
 }
 
 type Opening = Result<crate::decoder_probe::Opened, String>;
@@ -376,6 +378,8 @@ impl LuminaPlayer {
             url: None,
             clock: None,
             offset_trace: None,
+            cadence: crate::cadence::Cadence::default(),
+            cadence_rate: None,
         }
     }
 
@@ -421,6 +425,9 @@ impl LuminaPlayer {
         self.last_position_ms = -1;
         self.last_frame_pts = None;
         self.frame_interval = None;
+        self.cadence.reset();
+        self.cadence_rate = None;
+        self.cadence.set_frame_rate(None);
         self.dropped_frames = 0;
         self.last_duration_ms = -1;
         self.last_paused = None;
@@ -538,6 +545,13 @@ impl LuminaPlayer {
         let started = std::time::Instant::now();
         let depth_before = core.frame_queue().len() as u32;
         let newest = core.poll_new_frame();
+        if self.cadence_rate.is_none()
+            && let Some(fps) = core.frame_rate().filter(|f| *f > 1.0)
+        {
+            self.cadence_rate = Some(fps);
+            self.cadence.set_frame_rate(Some(fps as f64));
+        }
+        let newest = self.cadence.offer(newest, Instant::now());
         let polled = started.elapsed();
         self.stats.pulls += 1;
         self.stats.poll_frame_ns += polled.as_nanos() as u64;
@@ -699,6 +713,9 @@ impl LuminaPlayer {
 }
 
 impl Player for LuminaPlayer {
+    fn set_refresh_hz(&mut self, hz: f32) {
+        self.cadence.set_refresh_hz(hz);
+    }
     #[cfg(target_os = "linux")]
     fn start_audio_only(&mut self, url: &str, _start_secs: u32) -> Result<(), String> {
         self.stop();
@@ -761,6 +778,7 @@ impl Player for LuminaPlayer {
                 a.seek(Duration::from_secs_f64(target));
             }
             self.last_frame_pts = None;
+            self.cadence.reset();
         }
     }
 
@@ -838,6 +856,7 @@ impl Player for LuminaPlayer {
     }
 
     fn set_speed(&mut self, speed: f32) {
+        self.cadence.reset();
         if let Some(core) = self.core.as_mut() {
             core.set_speed(speed);
         }
