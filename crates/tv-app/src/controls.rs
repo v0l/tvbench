@@ -292,6 +292,10 @@ impl Controls {
             container: s.container.clone(),
         };
         self.info = Some(crate::playback_info::PlaybackInfo::build(&inputs));
+        if let Some(hdr) = self.info.as_ref().and_then(|i| i.sections().find(|s| s.title == "HDR")) {
+            let rows: Vec<String> = hdr.rows.iter().map(|r| format!("{}: {}", r.label, r.value)).collect();
+            log::debug!("info panel HDR: {}", rows.join("; "));
+        }
         self.info_age = 0.0;
     }
 

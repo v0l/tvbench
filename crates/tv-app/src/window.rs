@@ -566,6 +566,12 @@ impl ApplicationHandler for Shell {
                 let hdr_peak = self.app.hdr_output_peak_nits();
                 let want_hdr = hdr_peak.is_some();
                 if want_hdr != live.hdr_active {
+                    log::info!(
+                        "window hdr output {} ({:?}, peak {:?} nits)",
+                        if want_hdr { "on" } else { "off" },
+                        self.app.hdr_decision().0,
+                        hdr_peak
+                    );
                     if want_hdr {
                         live.config.format = glass_bench_render::tonemap::HDR_OUTPUT_FORMAT;
                         live.config.color_space = wgpu::SurfaceColorSpace::Bt2100Pq;
