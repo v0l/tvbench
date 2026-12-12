@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-mod common;
+mod registry;
 
 use glass_bench_render::Gpu;
 use tv_app::app::{App, RemoteLink};
@@ -1504,5 +1504,5 @@ fn every_screen_in_the_registry_has_a_state_check() {
             want.push(name.into());
         }
     }
-    common::registry::assert_present("screens", want, have);
+    registry::assert_present("screens", want, have);
 }

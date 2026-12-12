@@ -12,6 +12,7 @@ const W: f32 = 1280.0;
 const H: f32 = 720.0;
 
 mod common;
+mod registry;
 
 fn stage() -> Stage {
     common::begin()
@@ -170,7 +171,7 @@ fn every_destination_is_in_the_hover_walk() {
         (Destination::Live, "live"),
         (Destination::Settings, "settings"),
     ];
-    let n = common::registry::assert_covered(
+    let n = registry::assert_covered(
         "hover walk destinations",
         Destination::ALL.iter().map(|d| d.name().to_string()),
         table.iter().map(|(d, _)| d.name().to_string()),

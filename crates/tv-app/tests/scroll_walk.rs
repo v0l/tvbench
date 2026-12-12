@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-mod common;
+mod registry;
 
 use async_trait::async_trait;
 use glass_bench_render::Gpu;
@@ -526,7 +526,7 @@ fn every_registered_destination_is_walked_on_the_line() {
     }
     let members = Destination::ALL.iter().map(|d| d.name().to_string());
     let covered = table.iter().map(|(d, _)| d.clone());
-    let n = common::registry::assert_covered("scroll walk destinations", members, covered);
+    let n = registry::assert_covered("scroll walk destinations", members, covered);
     assert_eq!(n, 7);
     assert!(SCREENS.contains(&"details"));
 }

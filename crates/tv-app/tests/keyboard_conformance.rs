@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-mod common;
+mod registry;
 
 use tv_app::app::App;
 use tv_app::device_input::{EventSource, InputRouter};
@@ -360,7 +360,7 @@ fn every_file_that_builds_a_keyboard_is_in_the_conformance_registry() {
         .collect();
     all_known.push("view_network/actions.rs".into());
     all_known.push("tv-core/src/setup/machine.rs".into());
-    let n = common::registry::assert_covered("keyboards", keyboard_owners(), all_known);
+    let n = registry::assert_covered("keyboards", keyboard_owners(), all_known);
     assert!(n >= 5, "{n}");
 }
 

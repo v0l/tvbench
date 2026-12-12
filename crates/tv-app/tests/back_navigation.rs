@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-mod common;
+mod registry;
 
 use tv_app::app::App;
 use tv_app::nav::{Destination, Pushed};
@@ -285,7 +285,7 @@ fn every_pushed_view_in_the_registry_has_a_back_check() {
         })
         .collect();
     let members = tv_app::nav::PUSHED.iter().map(|p| format!("{p:?}"));
-    let n = common::registry::assert_covered_by_tests("pushed views", members, &table, src);
+    let n = registry::assert_covered_by_tests("pushed views", members, &table, src);
     assert_eq!(n, 4);
 }
 
