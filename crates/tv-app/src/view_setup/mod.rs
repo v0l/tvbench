@@ -298,6 +298,7 @@ impl SetupView {
     }
 
     pub fn press(&mut self, key: Key) {
+        self.hits().follow_focus();
         let before = self.setup.keyboard().map(Keyboard::focus);
         self.feed(Event::Key(key));
         if let (Some(before), Some(kb)) = (before, self.setup.keyboard())

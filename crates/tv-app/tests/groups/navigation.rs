@@ -18,6 +18,8 @@ mod hover_pill;
 mod shared_row_look;
 #[path = "../hover_scroll.rs"]
 mod hover_scroll;
+#[path = "../hover_everywhere.rs"]
+mod hover_everywhere;
 #[path = "../input.rs"]
 mod input;
 #[path = "../late_input.rs"]

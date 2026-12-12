@@ -165,6 +165,8 @@ impl App {
             s.hits().rect_of(row, col)
         } else if let Some(n) = &self.network_view {
             n.hits().rect_of(row, col)
+        } else if let Some(p) = &self.panel {
+            p.hits().rect_of(row, col)
         } else {
             self.active_ref().hits().rect_of(row, col)
         }
@@ -684,6 +686,7 @@ impl App {
         let (x, y) = self.to_design(p);
         if let Some(s) = &mut self.setup {
             if let Some(Target::Item(r, c)) = s.hits().at(x, y) {
+                s.hits().hold_scroll();
                 if s.in_text_entry() {
                     s.handle(SetupEvent::FocusCell(r, c));
                     s.sync_keys();
@@ -707,6 +710,7 @@ impl App {
         }
         if let Some(p) = &mut self.panel {
             if let Some(Target::Item(r, c)) = p.hits().at(x, y) {
+                p.hits().hold_scroll();
                 p.focus_cell(r, c);
             }
             return;

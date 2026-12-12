@@ -43,7 +43,9 @@ impl SourceUi {
         let first = tv_core::scroll::scroll_target(&spec, selected as f32, 1.0).round();
         self.scroll.set_reduced(env.settings.reduced);
         self.scroll.set_extent(rows, visible as f32);
-        self.scroll.scroll_to(first);
+        if !self.hits.held() {
+            self.scroll.scroll_to(first);
+        }
         if env.settings.reduced {
             let s = self.sel.target;
             self.sel.snap(s);

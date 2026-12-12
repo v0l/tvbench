@@ -788,6 +788,7 @@ impl App {
 
     fn panel_key(&mut self, key: Key) {
         let Some(p) = &mut self.panel else { return };
+        p.hits().follow_focus();
         let out = p.press(key, &self.env);
         self.panel_outcome(out);
     }

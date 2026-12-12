@@ -44,9 +44,33 @@ impl FieldGeom {
 pub struct Hits {
     slots: Vec<Slot>,
     pub field: Option<FieldGeom>,
+    first: std::cell::Cell<usize>,
+    hold: std::cell::Cell<bool>,
 }
 
 impl Hits {
+    pub fn hold_scroll(&self) {
+        self.hold.set(true);
+    }
+
+    pub fn follow_focus(&self) {
+        self.hold.set(false);
+    }
+
+    pub fn held(&self) -> bool {
+        self.hold.get()
+    }
+
+    pub fn first_row(&self, followed: usize, last_possible: usize) -> usize {
+        let at = if self.hold.get() {
+            self.first.get().min(last_possible)
+        } else {
+            followed
+        };
+        self.first.set(at);
+        at
+    }
+
     pub fn begin(&mut self) {
         self.slots.clear();
         self.field = None;
