@@ -165,10 +165,13 @@ fn the_panel_fits_every_window_from_a_phone_to_a_wide_desktop() {
             let lay = tv_app::layout::Layout::new(w, h, 0);
             let inside = |x: f32, r: f32| x >= panel.x - 1.0 && r <= panel.right() + 1.0;
             for b in &boxes {
-                if b.2 >= panel.y && b.2 <= panel.bottom() && b.1 >= panel.x && b.1 < panel.right() {
-                    if !inside(b.1, b.1 + b.3) {
-                        bad.push(format!("{w}x{h}: {:?} leaves the panel", b.0));
-                    }
+                if b.2 >= panel.y
+                    && b.2 <= panel.bottom()
+                    && b.1 >= panel.x
+                    && b.1 < panel.right()
+                    && !inside(b.1, b.1 + b.3)
+                {
+                    bad.push(format!("{w}x{h}: {:?} leaves the panel", b.0));
                 }
             }
             if panel.x < -1.0 || panel.right() > lay.w + 1.0 || panel.bottom() > lay.h + 1.0 {
