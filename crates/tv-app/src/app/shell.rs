@@ -246,7 +246,7 @@ impl App {
                 v.grid.set_focus(m.row, m.col);
                 v.anim.sync(&v.grid, true);
             }
-            Page::Settings(v) => v.focus_cell(m.row, m.col),
+            Page::Settings(v) => v.focus_cell_at(m.row, m.col, &mut self.env),
         }
     }
 

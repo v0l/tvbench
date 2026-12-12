@@ -142,8 +142,10 @@ fn choosing_an_output_and_channels_reaches_the_player_and_the_badge_note_in_the_
     let dir = tempfile::tempdir().unwrap();
     let mut a = app_with(dir.path(), Arc::new(FakeOutputs::new(outputs(true))));
     focus(&mut a, Row::Output);
-    a.press(Key::Right);
-    a.press(Key::Right);
+    a.press(Key::Select);
+    a.press(Key::Down);
+    a.press(Key::Down);
+    a.press(Key::Select);
     assert_eq!(a.env.audio.settings.output, "vc4hdmi0:0");
     assert_eq!(a.env.audio.max_channels(), 6);
     assert!(
@@ -259,7 +261,7 @@ fn a_phone_volume_change_shows_in_the_settings_row_on_the_next_frame() {
     }
     let p = a.paint(&mut st, 1920.0, 1080.0);
     let boxes = st.r.measured_text_boxes(&p);
-    assert!(boxes.iter().any(|b| b.0 == "55 percent"), "{boxes:?}");
+    assert!(boxes.iter().any(|b| b.0 == "55 %"), "{boxes:?}");
 }
 
 #[test]
@@ -277,7 +279,7 @@ fn the_audio_rows_fit_at_every_size_and_stills_are_written() {
         a.env.audio.settings.output = "vc4hdmi1:0".into();
         a.env.audio.refresh();
         for row in [Row::Output, Row::Receiver, Row::Passthrough] {
-            focus(&mut a, row);
+            focus(&mut a, if row == Row::Output { row } else { Row::Delay });
             for _ in 0..24 {
                 a.settle(0.3);
                 st.begin_frame(1.0 / 60.0);
@@ -285,6 +287,13 @@ fn the_audio_rows_fit_at_every_size_and_stills_are_written() {
             }
             let p = a.paint(&mut st, w, h);
             let boxes = st.r.measured_text_boxes(&p);
+            let boxes: Vec<_> = match boxes.iter().find(|b| b.0 == "Sound").cloned() {
+                Some(t) => boxes
+                    .into_iter()
+                    .filter(|b| b.0 == "Sound" || b.2 >= t.2 + t.4 || b.2 + b.4 <= t.2)
+                    .collect(),
+                None => boxes,
+            };
             let cut = st.r.truncated_texts(&p);
             let own: Vec<_> = cut
                 .iter()

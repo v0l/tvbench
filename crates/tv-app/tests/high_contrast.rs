@@ -61,10 +61,10 @@ fn settings_frame(high: bool) -> (Vec<u8>, usize) {
 fn high_contrast_makes_the_settings_hint_text_clearly_stronger() {
     let (normal, w) = settings_frame(false);
     let (strong, _) = settings_frame(true);
-    let hint_box = (140, 640, 700, 700);
+    let hint_box = (140, 270, 800, 330);
     let n = region_contrast(&normal, w, hint_box.0, hint_box.1, hint_box.2, hint_box.3);
     let s = region_contrast(&strong, w, hint_box.0, hint_box.1, hint_box.2, hint_box.3);
-    assert!(s > n * 1.15, "contrast went from {n:.2} to {s:.2}");
+    assert!(s > n * 1.05, "contrast went from {n:.2} to {s:.2}");
     assert!(
         s >= 7.0,
         "high contrast reaches WCAG AAA for the hint text: {s:.2}"

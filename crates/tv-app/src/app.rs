@@ -233,7 +233,7 @@ impl App {
         self.switch_tab(i);
         self.focus_content();
         if let Page::Settings(s) = &mut self.screen {
-            s.enter_rows_now();
+            s.enter_rows_now(&mut self.env);
         }
     }
 
@@ -920,7 +920,7 @@ impl App {
         }
         let mut s = SettingsView::new(&self.env);
         s.open(true);
-        s.carry_over(old);
+        s.carry_over(old, &mut self.env);
         self.screen = Page::Settings(Box::new(s));
     }
 
@@ -972,7 +972,7 @@ impl App {
         if let Page::Settings(old) = &self.screen {
             let mut s = SettingsView::new(&self.env);
             s.open(true);
-            s.carry_over(old);
+            s.carry_over(old, &mut self.env);
             self.screen = Page::Settings(Box::new(s));
         }
         if let Some(m) = message {

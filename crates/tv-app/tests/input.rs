@@ -172,7 +172,7 @@ fn the_wheel_scrolls_the_settings_list_and_the_last_row_becomes_clickable() {
     a.go_to_settings_row(Pref::Audio(Row::Output));
     a.settle(0.5);
     let mut st = painted(&mut a, w, h);
-    let last = a.settings_row_of(Pref::Audio(Row::Passthrough)).unwrap();
+    let last = a.settings_row_of(Pref::Audio(Row::Delay)).unwrap();
     assert!(
         a.slot_center(last, 0).is_none() || a.slot_center(last, 0).unwrap().y > h - 120.0,
         "the row should start below the window"

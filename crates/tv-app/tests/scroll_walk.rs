@@ -33,7 +33,7 @@ struct Shelves {
 
 impl Shelves {
     fn item(&self, shelf: usize, i: usize) -> MediaItem {
-        let kind = if shelf % 2 == 0 {
+        let kind = if shelf.is_multiple_of(2) {
             MediaKind::Movie
         } else {
             MediaKind::Show

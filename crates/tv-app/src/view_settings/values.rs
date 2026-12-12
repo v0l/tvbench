@@ -1,7 +1,7 @@
 use crate::app::Env;
-use crate::settings_registry::{self as registry, CategoryId};
+use crate::settings_registry::CategoryId;
 
-use super::{Level, Pref, SettingsView, idle_label, quality_label, render_scale_label};
+use super::{Pref, SettingsView, idle_label, quality_label, render_scale_label};
 
 impl SettingsView {
     pub fn summary_of(&self, id: CategoryId, env: &Env) -> String {
@@ -290,22 +290,6 @@ impl SettingsView {
                 env.settings.subtitles.value(row),
                 s(row.hint()),
             ),
-        }
-    }
-
-    pub(super) fn help_text(&self, env: &Env) -> String {
-        match self.level {
-            Level::Column => registry::category(self.category()).help.to_string(),
-            Level::Rows => match self.current_pref() {
-                Some(p) => self.data(p, env).2,
-                None => {
-                    if self.grid.focus().row == self.provider_ids.len() {
-                        "Add a server, a folder or a tuner".to_string()
-                    } else {
-                        "Edit, test, turn off, move up or remove this source".to_string()
-                    }
-                }
-            },
         }
     }
 }

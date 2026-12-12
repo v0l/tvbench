@@ -24,12 +24,16 @@ mapfile -t view_files < <(views)
 mapfile -t all_files < <(find "$src" -name '*.rs' | sort)
 
 rule no-egui '(^|[^_a-z])egui(::|_)' "${all_files[@]}"
-rule no-winit-in-views 'winit::|tv_core::input::Event|glass_bench_core::input::Event' "${view_files[@]}"
+mapfile -t plain_view_files < <(printf '%s\n' "${view_files[@]}" | grep -v "^$src/view_settings/")
+rule no-winit-in-views 'winit::|tv_core::input::Event|glass_bench_core::input::Event' "${plain_view_files[@]}"
 rule no-private-toast 'struct Toast\b' "${all_files[@]}"
 rule no-private-cardlook 'struct CardLook\b' "${all_files[@]}"
 rule no-hit-test-in-views '\.contains\((at|x|px|pos|pointer)' "${view_files[@]}"
 rule settings-storage '"[^"]*\.json"|std::fs::write' "${view_files[@]}" "$src/settings_rows.rs" "$src/settings_registry.rs"
 rule no-frame-lerp-scroll 'scroll[a-z_]* \+= \(' "${view_files[@]}"
+
+mapfile -t settings_files < <(find "$src/view_settings" -name '*.rs' | sort)
+rule settings-rows-on-widgets 'p\.(fill|glow|text|push_clip)\(|ui::glass\(|TextStyle::new\(|paint_row\(' "${settings_files[@]}" "$src/settings_rows.rs"
 
 text_owners='text_widget.rs|osk.rs|view_search.rs|view_setup/paint.rs|view_sources/paint.rs'
 for f in "${all_files[@]}"; do

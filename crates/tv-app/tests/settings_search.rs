@@ -61,6 +61,9 @@ fn an_unknown_deep_link_changes_nothing() {
 fn every_visible_row_has_a_deep_link_that_lands_on_it() {
     let mut a = app();
     for pref in a.settings_view().unwrap().visible_prefs() {
+        if !tv_app::settings_registry::kind_of(pref).is_some_and(|k| k.focusable()) {
+            continue;
+        }
         let path = settings_rows::path_of(pref).unwrap();
         assert!(a.open_settings(&path), "{path}");
         assert_eq!(focused_pref(&a), Some(pref), "{path}");
