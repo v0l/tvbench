@@ -272,7 +272,7 @@ mod tests {
 
     #[test]
     fn a_path_of_200_characters_is_kept_whole_because_the_cap_is_path_max() {
-        assert!(MAX_LEN >= 4096);
+        const { assert!(MAX_LEN >= 4096) };
         let path = format!("/home/u/.worktrees/{}/target/debug/prog", "b".repeat(170));
         let mut k = Keyboard::new(false, "Next");
         for c in path.chars() {
