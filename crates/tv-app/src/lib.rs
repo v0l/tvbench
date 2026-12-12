@@ -110,6 +110,7 @@ pub mod overlay;
 pub mod overlay_view;
 pub mod playback;
 pub mod playback_info;
+pub mod zap_stages;
 pub mod play_metrics;
 pub mod debug_osd;
 pub mod platform;
