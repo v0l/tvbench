@@ -84,7 +84,78 @@ fn simple_block(track: u8, rel_ms: i16, key: bool, payload: &[u8]) -> Vec<u8> {
     el(&[0xA3], &b)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lacing {
+    Xiph,
+    Fixed,
+    Ebml,
+}
+
+fn ebml_lace_num(v: u64) -> Vec<u8> {
+    let mut len = 1;
+    while len < 8 && v >= (1u64 << (7 * len)) - 1 {
+        len += 1;
+    }
+    let marked = v | (1u64 << (7 * len));
+    marked.to_be_bytes()[8 - len..].to_vec()
+}
+
+fn ebml_lace_signed(v: i64) -> Vec<u8> {
+    let mut len = 1;
+    while len < 8 && v.unsigned_abs() >= (1u64 << (7 * len - 1)) - 1 {
+        len += 1;
+    }
+    let bias = (1i64 << (7 * len - 1)) - 1;
+    ebml_lace_num_len((v + bias) as u64, len)
+}
+
+fn ebml_lace_num_len(v: u64, len: usize) -> Vec<u8> {
+    let marked = v | (1u64 << (7 * len));
+    marked.to_be_bytes()[8 - len..].to_vec()
+}
+
+pub fn laced_block(track: u8, rel_ms: i16, lacing: Lacing, frames: &[&[u8]]) -> Vec<u8> {
+    let mut b = vec![0x80 | track];
+    b.extend_from_slice(&rel_ms.to_be_bytes());
+    b.push(0x80 | match lacing {
+        Lacing::Xiph => 0x02,
+        Lacing::Fixed => 0x04,
+        Lacing::Ebml => 0x06,
+    });
+    b.push((frames.len() - 1) as u8);
+    let heads = &frames[..frames.len() - 1];
+    match lacing {
+        Lacing::Xiph => {
+            for f in heads {
+                let mut n = f.len();
+                while n >= 255 {
+                    b.push(255);
+                    n -= 255;
+                }
+                b.push(n as u8);
+            }
+        }
+        Lacing::Fixed => {}
+        Lacing::Ebml => {
+            if let Some(first) = heads.first() {
+                b.extend(ebml_lace_num(first.len() as u64));
+                for w in heads.windows(2) {
+                    b.extend(ebml_lace_signed(w[1].len() as i64 - w[0].len() as i64));
+                }
+            }
+        }
+    }
+    for f in frames {
+        b.extend_from_slice(f);
+    }
+    el(&[0xA3], &b)
+}
+
 pub fn make_mkv(info: &MediaInfo, packets: &[Packet]) -> Vec<u8> {
+    make_mkv_laced(info, packets, None)
+}
+
+pub fn make_mkv_laced(info: &MediaInfo, packets: &[Packet], lace: Option<(Lacing, usize)>) -> Vec<u8> {
     let video = info.video.as_ref().unwrap();
     let mut out = el(&[0x1A, 0x45, 0xDF, 0xA3], &el(&[0x42, 0x82], b"matroska"));
     let mut seg = Vec::new();
@@ -104,11 +175,17 @@ pub fn make_mkv(info: &MediaInfo, packets: &[Packet]) -> Vec<u8> {
     ]
     .concat();
     let a = &info.audio[0];
+    let codec_id: &[u8] = match a.codec.as_str() {
+        "eac3" => b"A_EAC3",
+        "ac3" => b"A_AC3",
+        _ => b"A_AAC",
+    };
+    let private = if codec_id == b"A_AAC" { el(&[0x63, 0xA2], &asc_of(info)) } else { Vec::new() };
     let a_entry = [
         uint_el(&[0xD7], 2),
         uint_el(&[0x83], 2),
-        el(&[0x86], b"A_AAC"),
-        el(&[0x63, 0xA2], &asc_of(info)),
+        el(&[0x86], codec_id),
+        private,
         el(&[0x22, 0xB5, 0x9C], b"eng"),
         el(
             &[0xE1],
@@ -132,9 +209,18 @@ pub fn make_mkv(info: &MediaInfo, packets: &[Packet]) -> Vec<u8> {
             clusters.push((start as u64, el(&[0x1F, 0x43, 0xB6, 0x75], &c)));
         }
     };
+    let mut pending: Vec<(i16, Vec<u8>)> = Vec::new();
+    let emit = |pending: &mut Vec<(i16, Vec<u8>)>, body: &mut Vec<u8>| {
+        if let (Some((lacing, _)), Some((rel, _))) = (lace, pending.first()) {
+            let frames: Vec<&[u8]> = pending.iter().map(|(_, d)| d.as_slice()).collect();
+            body.extend(laced_block(2, *rel, lacing, &frames));
+        }
+        pending.clear();
+    };
     for p in packets {
         let ms = p.chunk.pts_us / 1000;
         if p.kind == PacketKind::Video && p.chunk.key && (cluster_start_ms < 0 || ms - cluster_start_ms > 1500) {
+            emit(&mut pending, &mut body);
             flush(cluster_start_ms, &mut body, &mut clusters);
             cluster_start_ms = ms;
         }
@@ -146,9 +232,18 @@ pub fn make_mkv(info: &MediaInfo, packets: &[Packet]) -> Vec<u8> {
             PacketKind::Video => {
                 body.extend(simple_block(1, rel, p.chunk.key, &annexb_to_length_prefixed(&p.chunk.data)))
             }
-            PacketKind::Audio => body.extend(simple_block(2, rel, true, &p.chunk.data)),
+            PacketKind::Audio => match lace {
+                Some((_, per_block)) => {
+                    pending.push((rel, p.chunk.data.clone()));
+                    if pending.len() >= per_block {
+                        emit(&mut pending, &mut body);
+                    }
+                }
+                None => body.extend(simple_block(2, rel, true, &p.chunk.data)),
+            },
         }
     }
+    emit(&mut pending, &mut body);
     flush(cluster_start_ms, &mut body, &mut clusters);
     let seek_len = el(&[0x11, 0x4D, 0x9B, 0x74], &el(&[0x4D, 0xBB], &[el(&[0x53, 0xAB], &[0x1C, 0x53, 0xBB, 0x6B]), uint_el(&[0x53, 0xAC], 0)].concat())).len();
     let mut at = seg_len + seek_len;

@@ -1,7 +1,7 @@
 #[path = "common/demux_build.rs"]
 mod demux_build;
 
-use demux_build::{data, drain, mem};
+use demux_build::{Lacing, data, drain, make_mkv_laced, mem};
 use tv_app::demux::mkv::MkvDemuxer;
 use tv_app::demux::mp4::Mp4Demuxer;
 use tv_app::demux::ts::TsDemuxer;
@@ -77,6 +77,33 @@ fn h264_with_eac3_in_transport_stream_opens_and_yields_eac3_frames() {
     let mut d = TsDemuxer::open(mem(data("synth_h264_eac3.ts")), 0.0).unwrap();
     check_h264_eac3(d.info());
     check_packets(&mut d, &[0, 0, 0, 1]);
+}
+
+#[test]
+fn laced_eac3_blocks_in_matroska_yield_every_frame_in_order() {
+    let mut src = Mp4Demuxer::open(mem(data("synth_h264_eac3.mp4")), 0.0).unwrap();
+    let info = src.info().clone();
+    let packets = drain(&mut src);
+    for lacing in [Lacing::Xiph, Lacing::Fixed, Lacing::Ebml] {
+        let bytes = make_mkv_laced(&info, &packets, Some((lacing, 6)));
+        let mut d = MkvDemuxer::open(mem(bytes), 0.0).unwrap();
+        let audio: Vec<_> = drain(&mut d).into_iter().filter(|p| p.kind == PacketKind::Audio).collect();
+        let got: Vec<Vec<u8>> = audio.iter().map(|p| p.chunk.data.clone()).collect();
+        let plain = make_mkv_laced(&info, &packets, None);
+        let want: Vec<Vec<u8>> = drain(&mut MkvDemuxer::open(mem(plain), 0.0).unwrap())
+            .into_iter()
+            .filter(|p| p.kind == PacketKind::Audio)
+            .map(|p| p.chunk.data)
+            .collect();
+        assert!(want.len() >= 20);
+        assert_eq!(got.len(), want.len(), "{lacing:?}");
+        assert!(got == want, "{lacing:?}: frames differ");
+        assert!(
+            audio.windows(2).all(|w| w[1].chunk.pts_us > w[0].chunk.pts_us),
+            "{lacing:?}: {:?}",
+            audio.iter().map(|p| p.chunk.pts_us).collect::<Vec<_>>()
+        );
+    }
 }
 
 #[test]

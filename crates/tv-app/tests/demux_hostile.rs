@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-use demux_build::{data, el, make_mkv, make_ts, mem, mp4_packets, psi_section, pts_bytes, ts_packets};
+use demux_build::{data, el, make_mkv, make_ts, mem, mp4_packets, psi_section, pts_bytes, ts_packets, uint_el};
 use tv_app::demux::open_container;
 use tv_app::demux::source::StreamSource;
 
@@ -454,6 +454,37 @@ fn hostile_matroska_files_are_refused_or_bounded() {
             b.extend_from_slice(&UNKNOWN_SIZE);
             b.extend_from_slice(&[0xE7, 0x80 | 40]);
             b.extend_from_slice(&[0xFF; 40]);
+        }),
+        mkv_case("laced audio blocks with lying lace sizes", Expect::Bounded, |b| {
+            up_to_first_cluster(b);
+            b.extend_from_slice(&CLUSTER);
+            b.extend_from_slice(&UNKNOWN_SIZE);
+            b.extend(uint_el(&[0xE7], 0));
+            let bad: [&[u8]; 7] = [
+                &[0x82, 0, 0, 0x82, 0xFF],
+                &[0x82, 0, 0, 0x82, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF],
+                &[0x82, 0, 0, 0x82, 3, 200, 9, 9],
+                &[0x82, 0, 0, 0x84, 6, 1, 2, 3],
+                &[0x82, 0, 0, 0x86, 3, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 1],
+                &[0x82, 0, 0, 0x86, 3, 0x81, 0x00, 0x00, 0x00],
+                &[0x82, 0, 0, 0x86, 255, 0x81, 0xBF, 0xBF, 0x40],
+            ];
+            for _ in 0..2000 {
+                for blk in bad {
+                    b.extend(el(&[0xA3], blk));
+                }
+            }
+        }),
+        mkv_case("laced audio blocks of 255 empty frames", Expect::Bounded, |b| {
+            up_to_first_cluster(b);
+            b.extend_from_slice(&CLUSTER);
+            b.extend_from_slice(&UNKNOWN_SIZE);
+            b.extend(uint_el(&[0xE7], 0));
+            let mut blk = vec![0x82, 0, 0, 0x82, 254];
+            blk.extend(std::iter::repeat_n(0u8, 254));
+            for _ in 0..20_000 {
+                b.extend(el(&[0xA3], &blk));
+            }
         }),
     ];
     for case in cases {

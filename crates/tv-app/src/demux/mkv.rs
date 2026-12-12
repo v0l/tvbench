@@ -505,7 +505,8 @@ impl MkvDemuxer {
         }
         let rel = i16::from_be_bytes([b[n], b[n + 1]]) as i64;
         let flags = b[n + 2];
-        if flags & 0x06 != 0 {
+        let lacing = (flags >> 1) & 3;
+        if lacing != 0 && track != self.selected {
             return;
         }
         let data = &b[n + 3..];
@@ -530,12 +531,112 @@ impl MkvDemuxer {
                 chunk: Chunk::new(annexb, us, key),
             });
         } else if track == self.selected && !self.waiting_key {
-            self.queue.push_back(Packet {
-                kind: PacketKind::Audio,
-                chunk: Chunk::new(data.to_vec(), us, true),
-            });
+            if lacing == 0 {
+                self.queue.push_back(Packet {
+                    kind: PacketKind::Audio,
+                    chunk: Chunk::new(data.to_vec(), us, true),
+                });
+                return;
+            }
+            let Some(frames) = unlace(lacing, data) else { return };
+            let mut at = us;
+            for f in frames {
+                let step = self.audio_frame_us(f);
+                if !f.is_empty() {
+                    self.queue.push_back(Packet {
+                        kind: PacketKind::Audio,
+                        chunk: Chunk::new(f.to_vec(), at, true),
+                    });
+                }
+                at = at.saturating_add(step);
+            }
         }
     }
+
+    fn audio_frame_us(&self, frame: &[u8]) -> i64 {
+        let Some(a) = self.info.selected() else { return 0 };
+        let samples: i64 = match a.codec.as_str() {
+            "ac3" => 1536,
+            "eac3" => match frame.get(4) {
+                Some(h) if h >> 6 != 3 => [256, 512, 768, 1536][((h >> 4) & 3) as usize],
+                _ => 1536,
+            },
+            "aac" => 1024,
+            _ => 1152,
+        };
+        samples * 1_000_000 / a.sample_rate.max(1) as i64
+    }
+}
+
+const MAX_LACED_FRAMES: usize = 256;
+
+fn ebml_lace_vint(data: &[u8], at: &mut usize) -> Option<(u64, usize)> {
+    let first = *data.get(*at)?;
+    let len = first.leading_zeros() as usize + 1;
+    if len > 8 {
+        return None;
+    }
+    let bytes = data.get(*at..*at + len)?;
+    let mut v = (first as u64) & (0xFF >> len);
+    for x in &bytes[1..] {
+        v = (v << 8) | *x as u64;
+    }
+    *at += len;
+    Some((v, len))
+}
+
+fn unlace(lacing: u8, data: &[u8]) -> Option<Vec<&[u8]>> {
+    let count = *data.first()? as usize + 1;
+    if count > MAX_LACED_FRAMES {
+        return None;
+    }
+    let mut at = 1;
+    let mut sizes = Vec::with_capacity(count);
+    match lacing {
+        1 => {
+            for _ in 1..count {
+                let mut size = 0usize;
+                loop {
+                    let x = *data.get(at)?;
+                    at += 1;
+                    size = size.checked_add(x as usize)?;
+                    if x != 255 {
+                        break;
+                    }
+                }
+                sizes.push(size);
+            }
+        }
+        2 => {
+            let rest = data.len().checked_sub(at)?;
+            if rest % count != 0 {
+                return None;
+            }
+            sizes.resize(count - 1, rest / count);
+        }
+        _ => {
+            if count > 1 {
+                let (first, _) = ebml_lace_vint(data, &mut at)?;
+                let mut size = i64::try_from(first).ok()?;
+                sizes.push(usize::try_from(size).ok()?);
+                for _ in 2..count {
+                    let (raw, len) = ebml_lace_vint(data, &mut at)?;
+                    let bias = (1i64 << (7 * len - 1)) - 1;
+                    size = size.checked_add(raw as i64 - bias)?;
+                    sizes.push(usize::try_from(size).ok()?);
+                }
+            }
+        }
+    }
+    let used: usize = sizes.iter().try_fold(0usize, |a, s| a.checked_add(*s))?;
+    let last = data.len().checked_sub(at)?.checked_sub(used)?;
+    sizes.push(last);
+    let mut out = Vec::with_capacity(count);
+    for s in sizes {
+        out.push(data.get(at..at + s)?);
+        at += s;
+    }
+    Some(out)
 }
 
 impl Demuxer for MkvDemuxer {
