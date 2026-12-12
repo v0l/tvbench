@@ -103,22 +103,38 @@ pub fn copy_planes(frame: &ffmpeg::frame::Video, format: PixelFormat) -> CpuFram
     CpuFrame::new(format, frame.width(), frame.height(), planes)
 }
 
+pub fn target_for(
+    src: ffmpeg::format::Pixel,
+    ten_bit_planes: bool,
+) -> (ffmpeg::format::Pixel, PixelFormat) {
+    use ffmpeg::format::Pixel;
+    match src {
+        Pixel::YUV420P10LE
+        | Pixel::YUV422P10LE
+        | Pixel::YUV444P10LE
+        | Pixel::YUV420P12LE
+        | Pixel::P010LE
+            if ten_bit_planes =>
+        {
+            (Pixel::P010LE, PixelFormat::P010)
+        }
+        _ => (Pixel::NV12, PixelFormat::Nv12),
+    }
+}
+
 impl Nv12Decode {
     fn convert(&mut self, frame: &ffmpeg::frame::Video) -> Result<CpuFrame, MediaError> {
         use ffmpeg::format::Pixel;
         match frame.format() {
             Pixel::NV12 => return Ok(copy_planes(frame, PixelFormat::Nv12)),
             Pixel::YUV420P => return Ok(copy_planes(frame, PixelFormat::Yuv420p)),
-            Pixel::P010LE => return Ok(copy_planes(frame, PixelFormat::P010)),
+            Pixel::P010LE if crate::gpu_device::ten_bit_planes() => {
+                return Ok(copy_planes(frame, PixelFormat::P010));
+            }
             _ => {}
         }
         let (src, w, h) = (frame.format(), frame.width(), frame.height());
-        let (target, out_format) = match src {
-            Pixel::YUV420P10LE | Pixel::YUV422P10LE | Pixel::YUV444P10LE | Pixel::YUV420P12LE => {
-                (Pixel::P010LE, PixelFormat::P010)
-            }
-            _ => (Pixel::NV12, PixelFormat::Nv12),
-        };
+        let (target, out_format) = target_for(src, crate::gpu_device::ten_bit_planes());
         let stale = self.scaler.as_ref().is_none_or(|s| {
             let i = s.input();
             i.format != src || i.width != w || i.height != h || s.output().format != target
@@ -145,6 +161,20 @@ impl Nv12Decode {
             .run(frame, &mut out)
             .map_err(|e| MediaError::Decode(format!("scale: {e}")))?;
         Ok(copy_planes(&out, out_format))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ffmpeg::format::Pixel;
+
+    #[test]
+    fn ten_bit_video_becomes_p010_only_when_the_gpu_has_sixteen_bit_planes() {
+        assert_eq!(target_for(Pixel::YUV420P10LE, true), (Pixel::P010LE, PixelFormat::P010));
+        assert_eq!(target_for(Pixel::YUV420P10LE, false), (Pixel::NV12, PixelFormat::Nv12));
+        assert_eq!(target_for(Pixel::P010LE, false), (Pixel::NV12, PixelFormat::Nv12));
+        assert_eq!(target_for(Pixel::YUV420P, true), (Pixel::NV12, PixelFormat::Nv12));
     }
 }
 

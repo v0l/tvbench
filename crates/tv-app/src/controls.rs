@@ -294,7 +294,14 @@ impl Controls {
             live: s.live,
             audio_only: s.audio_only,
             outlook: self.outlook_reason.clone(),
-            decoder_note: pb.software_note().map(str::to_string),
+            decoder_note: pb
+                .software_note()
+                .map(str::to_string)
+                .or_else(|| {
+                    (!crate::gpu_device::ten_bit_planes()
+                        && declared.is_some_and(|c| c.range.is_hdr()))
+                    .then(|| "this GPU has no 16 bit textures, 10 bit video is shown as 8 bit".to_string())
+                }),
             attempts: pb.decoder_attempts(),
             container: s.container.clone(),
         };
