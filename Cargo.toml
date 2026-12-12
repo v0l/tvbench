@@ -4,9 +4,9 @@ resolver = "3"
 members = ["tools/xtask", "crates/tv-core", "crates/tv-app", "crates/tv-providers", "crates/tv-remote", "tools/vkbd", "crates/tvbench-flash", "crates/tvbench-usb", "crates/tv-update", "crates/tvbench-apt-helper", "crates/tv-store"]
 
 [workspace.dependencies]
-glass_bench_core = { git = "https://github.com/v0l/glass_bench", rev = "5a2a6e99f828f5232cbd816ba287aaae303893e6" }
-glass_bench_render = { git = "https://github.com/v0l/glass_bench", rev = "5a2a6e99f828f5232cbd816ba287aaae303893e6" }
-glass_bench_ui = { git = "https://github.com/v0l/glass_bench", rev = "5a2a6e99f828f5232cbd816ba287aaae303893e6" }
+glass_bench_core = { git = "https://github.com/v0l/glass_bench", rev = "e16ac07d9a9c79fe32847c9fab9c17e39217747f" }
+glass_bench_render = { git = "https://github.com/v0l/glass_bench", rev = "e16ac07d9a9c79fe32847c9fab9c17e39217747f" }
+glass_bench_ui = { git = "https://github.com/v0l/glass_bench", rev = "e16ac07d9a9c79fe32847c9fab9c17e39217747f" }
 
 [patch."https://github.com/v0l/hwmedia"]
 hwmedia = { git = "https://github.com/v0l/hwmedia//", rev = "2c832828e10b9157d9d2082d34dd8cfab6e42414" }
