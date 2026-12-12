@@ -372,6 +372,7 @@ impl App {
             if let Some((t, _)) = hits.tabs.iter().find(|(_, r)| r.contains(x, y)) {
                 self.controls.overlay.focus = crate::overlay::Focus::Tabs(*t);
             } else if let Some((i, _)) = hits.menu.iter().find(|(_, r)| r.contains(x, y)) {
+                self.controls.hold_scroll();
                 self.controls.overlay.focus = crate::overlay::Focus::Menu(m, *i);
             }
             return;
@@ -897,12 +898,31 @@ impl App {
         }
     }
 
+    fn player_scroll(&mut self, p: Point, _dx: f32, dy: f32) {
+        let (x, y) = self.to_design(p);
+        let dy = self.design_delta(dy);
+        let Some(menu) = self.controls.overlay.focus.menu() else {
+            return;
+        };
+        let areas = self.player_hits.list_area.clone();
+        let Some(col) = areas.iter().position(|r| r.contains(x, y)) else {
+            return;
+        };
+        self.controls.overlay.idle = 0.0;
+        if menu == crate::overlay::Menu::Stats {
+            self.controls.info_scroll[col.min(1)].wheel(dy);
+        } else {
+            self.controls.menu_scroll.wheel(dy / crate::overlay_view::MENU_ROW_H);
+        }
+    }
+
     fn scroll(&mut self, p: Point, dx: f32, dy: f32, touch: bool) {
         if self.in_flow() {
             self.scroll_flow_list(dy);
             return;
         }
         if self.playback.is_active() {
+            self.player_scroll(p, dx, dy);
             return;
         }
         let at = self.to_design(p);

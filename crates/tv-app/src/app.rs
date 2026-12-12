@@ -2404,6 +2404,9 @@ impl App {
             stats: c.info.as_ref(),
             synopsis: synopsis.as_deref(),
             reduced: self.env.settings.reduced,
+            key_hints: self.env.settings.key_hints,
+            info_scroll: &c.info_scroll,
+            menu_scroll: &c.menu_scroll,
         };
         let accent = tv_core::geom::Color::new(0.55, 0.78, 1.0, 1.0);
         let hits = crate::overlay_view::paint(st, p, &view, lay, accent);

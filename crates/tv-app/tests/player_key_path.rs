@@ -27,7 +27,8 @@ impl Rig {
         app.use_fake_player();
         app.start_playback_for_scene(MediaId::new("demo", "movie-1"));
         app.wait_loaded();
-        app.set_video_live(live);
+        app.set_video_live(true);
+        app.playback.session.as_mut().unwrap().live = live;
         app.fake_event(PlayerEvent::Duration(600.0));
         app.fake_event(PlayerEvent::Position(2.0));
         let mut r = Rig {
@@ -82,6 +83,29 @@ impl Rig {
 }
 
 #[test]
+fn the_info_chip_names_its_key_when_key_hints_are_on() {
+    let mut r = Rig::new(false);
+    let chips = tv_app::controls::chips_for(r.app.playback.session.as_ref().unwrap());
+    let at = chips.iter().position(|c| *c == tv_app::overlay::Chip::Info).unwrap();
+    r.app.controls.overlay.focus = Focus::Bar(at);
+    r.app.controls.overlay.idle = 0.0;
+    r.frames(12);
+    r.st.begin_frame(1.0 / 60.0);
+    let on = r.app.paint(&mut r.st, SIZE.0, SIZE.1).text_runs();
+    assert!(on.iter().any(|t| t == "Info (I)"), "{on:?}");
+}
+
+#[test]
+fn f11_toggles_fullscreen_with_the_bar_hidden_and_escape_does_not_open_the_panel() {
+    let mut r = Rig::new(false);
+    r.hide_controls();
+    r.press(Key::Named(NamedKey::F11), None, ModifiersState::empty());
+    assert!(r.app.take_fullscreen_toggle());
+    r.press(Key::Named(NamedKey::Escape), None, ModifiersState::empty());
+    assert!(!r.stats_open());
+}
+
+#[test]
 fn the_i_key_opens_and_closes_the_playback_tab_on_a_file() {
     let mut r = Rig::new(false);
     r.press_i();
@@ -118,11 +142,14 @@ fn the_info_key_opens_it_with_the_bar_hidden() {
 }
 
 #[test]
-fn the_i_key_on_a_live_channel_without_a_guide_opens_the_playback_tab() {
+fn the_i_key_on_a_live_channel_opens_the_programme_tab_and_closes_it() {
     let mut r = Rig::new(true);
-    assert!(r.app.programme_info().is_none());
+    assert!(r.app.programme_info().is_some());
     r.press_i();
-    assert!(r.stats_open(), "focus {:?}", r.app.controls.overlay.focus);
+    assert_eq!(
+        r.app.controls.overlay.focus,
+        Focus::Menu(Menu::Programme, 0)
+    );
     r.press_i();
-    assert!(!r.stats_open());
+    assert!(!matches!(r.app.controls.overlay.focus, Focus::Menu(..)));
 }

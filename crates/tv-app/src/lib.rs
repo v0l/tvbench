@@ -91,6 +91,7 @@ pub mod nav;
 #[cfg(feature = "os")]
 pub mod os_updates;
 pub mod layout;
+pub mod list_scroll;
 #[cfg(all(target_os = "linux", feature = "os"))]
 pub mod libseat;
 #[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]

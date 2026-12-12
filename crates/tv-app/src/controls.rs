@@ -39,6 +39,8 @@ pub struct Controls {
     pub hdr_view: crate::playback_info::HdrView,
     pub hdr_env: HdrEnv,
     pub outlook_reason: Option<String>,
+    pub info_scroll: [crate::list_scroll::ListScroll; 2],
+    pub menu_scroll: crate::list_scroll::ListScroll,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -193,7 +195,19 @@ impl Controls {
             hdr_view: crate::playback_info::HdrView::default(),
             hdr_env: HdrEnv::default(),
             outlook_reason: None,
+            info_scroll: Default::default(),
+            menu_scroll: Default::default(),
         }
+    }
+
+    pub fn follow_focus(&self) {
+        self.info_scroll.iter().for_each(|s| s.follow_focus());
+        self.menu_scroll.follow_focus();
+    }
+
+    pub fn hold_scroll(&self) {
+        self.info_scroll.iter().for_each(|s| s.hold());
+        self.menu_scroll.hold();
     }
 
     pub fn refresh_info(&mut self, pb: &Playback, setting_auto: bool, link_text: Option<String>) {
@@ -393,6 +407,7 @@ impl Controls {
     }
 
     pub fn key(&mut self, key: Key, pb: &mut Playback, data: &crate::data::Data) -> bool {
+        self.follow_focus();
         let cx = self.context(pb);
         let focus_before = self.overlay.focus.clone();
         let action = self.overlay.press(key, &cx);
@@ -556,6 +571,7 @@ impl Controls {
             return;
         }
         self.overlay.idle = 0.0;
+        self.follow_focus();
         self.overlay.focus = if self.info_open() {
             Focus::Bar(Self::info_chip(pb))
         } else {
@@ -565,6 +581,7 @@ impl Controls {
 
     pub fn open_stats(&mut self, pb: &Playback) {
         if pb.session.is_some() {
+            self.follow_focus();
             self.overlay.idle = 0.0;
             self.overlay.focus = Focus::Menu(Menu::Stats, 0);
             self.info_age = f32::MAX;
