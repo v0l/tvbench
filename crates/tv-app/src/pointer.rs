@@ -40,21 +40,11 @@ impl FieldGeom {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Hits {
     slots: Vec<Slot>,
     pub field: Option<FieldGeom>,
     rows: crate::list_scroll::ListScroll,
-}
-
-impl Default for Hits {
-    fn default() -> Self {
-        Hits {
-            slots: Vec::new(),
-            field: None,
-            rows: crate::list_scroll::ListScroll::default(),
-        }
-    }
 }
 
 impl Hits {
