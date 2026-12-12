@@ -13,7 +13,8 @@ use winit::application::ApplicationHandler;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::keyboard::{Key as WKey, ModifiersState, NamedKey};
+use tv_app::winit_keys::{key_name_physical, mods_of};
+use winit::keyboard::ModifiersState;
 use winit::window::{CustomCursor, Fullscreen, ImePurpose, Window, WindowId};
 
 struct WindowCursor<'a> {
@@ -74,12 +75,8 @@ struct Live {
     cursor: CursorDriver,
     transparent_cursor: Option<CustomCursor>,
     ime_on: bool,
-    hdr_capable: bool,
     hdr_active: bool,
     sdr_format: wgpu::TextureFormat,
-    display_hdr: Option<tv_core::hdr::DisplayHdr>,
-    display_peak_nits: f32,
-    hdr_link: tv_core::hdr::HdrLink,
 }
 
 impl Live {
@@ -127,46 +124,6 @@ struct Shell {
     trace_awake: bool,
 }
 
-fn key_name(k: &WKey) -> KeyName {
-    match k {
-        WKey::Named(n) => match n {
-            NamedKey::ArrowUp => KeyName::Up,
-            NamedKey::ArrowDown => KeyName::Down,
-            NamedKey::ArrowLeft => KeyName::Left,
-            NamedKey::ArrowRight => KeyName::Right,
-            NamedKey::Enter => KeyName::Enter,
-            NamedKey::Space => KeyName::Space,
-            NamedKey::Escape => KeyName::Escape,
-            NamedKey::Backspace => KeyName::Backspace,
-            NamedKey::Delete => KeyName::Delete,
-            NamedKey::Tab => KeyName::Tab,
-            NamedKey::Home => KeyName::Home,
-            NamedKey::End => KeyName::End,
-            NamedKey::PageUp => KeyName::PageUp,
-            NamedKey::PageDown => KeyName::PageDown,
-            NamedKey::F11 => KeyName::F11,
-            NamedKey::Info => KeyName::Info,
-            _ => KeyName::Other,
-        },
-        WKey::Character(s) => {
-            let mut it = s.chars();
-            match (it.next(), it.next()) {
-                (Some(c), None) => KeyName::Char(c.to_lowercase().next().unwrap_or(c)),
-                _ => KeyName::Other,
-            }
-        }
-        _ => KeyName::Other,
-    }
-}
-
-fn mods_of(m: ModifiersState) -> Mods {
-    Mods {
-        shift: m.shift_key(),
-        ctrl: m.control_key(),
-        alt: m.alt_key(),
-    }
-}
-
 fn point(p: PhysicalPosition<f64>) -> Point {
     Point {
         x: p.x as f32,
@@ -196,7 +153,7 @@ impl Shell {
         window.set_ime_purpose(ImePurpose::Normal);
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let surface = instance.create_surface(window.clone())?;
-        let gpu = Arc::new(Gpu::with_instance(instance, Some(&surface))?);
+        let gpu = Arc::new(tv_app::gpu_device::open(instance, Some(&surface))?);
         tv_app::diag::install_gpu_handlers(&gpu.device, tv_app::diag::diag_dir());
         let adapter = gpu.adapter.get_info();
         log::info!("gpu adapter {:?} backend {:?} driver {:?}", adapter.name, adapter.backend, adapter.driver);
@@ -271,17 +228,20 @@ impl Shell {
             .get_capabilities(&gpu.adapter)
             .color_spaces(glass_bench_render::tonemap::HDR_OUTPUT_FORMAT)
             .contains(wgpu::SurfaceColorSpaces::BT2100_PQ);
-        let capability = tv_app::edid::display_capability(std::path::Path::new("/sys/class/drm"));
-        let display_hdr = capability
-            .as_ref()
-            .map(tv_app::edid::display_hdr_from_capability);
-        let display_peak_nits = capability
-            .and_then(|c| c.max_nits)
-            .unwrap_or(glass_bench_render::tonemap::DEFAULT_DISPLAY_PEAK_NITS as f32);
+        let monitor_name = window.current_monitor().and_then(|m| m.name());
+        let display_read = tv_app::edid::read_window_display(
+            std::path::Path::new("/sys/class/drm"),
+            monitor_name.as_deref(),
+        );
+        log::info!(
+            "display {:?} read {:?} surface pq {hdr_capable}",
+            monitor_name,
+            display_read
+        );
         #[cfg(feature = "os")]
         let hdr_link = tv_app::hdmi_link::HdmiLink::load()
             .and_then(|l| {
-                let c = tv_app::edid::display_capability(std::path::Path::new("/sys/class/drm"))?;
+                let c = display_read.as_ref()?.capability?;
                 l.hdr_link(c.ycbcr422, c.ycbcr420)
             })
             .unwrap_or(tv_core::hdr::HdrLink::Rgb10);
@@ -289,8 +249,15 @@ impl Shell {
         let hdr_link = tv_core::hdr::HdrLink::Rgb10;
         let sdr_format = config.format;
         self.app.set_hdr_env(tv_app::controls::HdrEnv {
-            display: display_hdr,
+            display: display_read.as_ref().map(|r| r.display_hdr()),
             link: Some(hdr_link),
+            kind: if cfg!(feature = "os") {
+                tv_core::hdr::DisplayKind::Tv
+            } else {
+                tv_core::hdr::DisplayKind::Monitor
+            },
+            peak_nits: display_read.as_ref().and_then(|r| r.peak_nits()),
+            surface_pq: Some(hdr_capable),
         });
         let pump = FramePump::spawn(
             WindowSurface {
@@ -326,12 +293,8 @@ impl Shell {
             cursor,
             transparent_cursor,
             ime_on: false,
-            hdr_capable,
             hdr_active: false,
             sdr_format,
-            display_hdr,
-            display_peak_nits,
-            hdr_link,
         });
         Ok(())
     }
@@ -495,7 +458,8 @@ impl ApplicationHandler for Shell {
                     "key {:?} down={} repeat={} text={:?}",
                     event.logical_key, down, event.repeat, event.text
                 );
-                let key = key_name(&event.logical_key);
+                let key = key_name_physical(&event.logical_key, &event.physical_key);
+                log::debug!("key mapped {:?} from logical {:?} physical {:?}", key, event.logical_key, event.physical_key);
                 let at = self.started.elapsed().as_secs_f32();
                 let events = self.router.window_keyboard(
                     key,
@@ -506,6 +470,7 @@ impl ApplicationHandler for Shell {
                     at,
                 );
                 for ev in events {
+                    log::debug!("router event {:?}", ev);
                     self.app.input(ev);
                 }
                 live.window.request_redraw();
@@ -561,16 +526,15 @@ impl ApplicationHandler for Shell {
                         .set_fullscreen((!on).then_some(Fullscreen::Borderless(None)));
                     live.cursor_event(CursorEvent::FullscreenChanged);
                 }
-                let want_hdr = live.hdr_capable
-                    && self
-                        .app
-                        .hdr_display_peak_nits(
-                            live.display_hdr,
-                            live.hdr_link,
-                            live.display_peak_nits,
-                        )
-                        .is_some();
+                let hdr_peak = self.app.hdr_output_peak_nits();
+                let want_hdr = hdr_peak.is_some();
                 if want_hdr != live.hdr_active {
+                    log::info!(
+                        "window hdr output {} ({:?}, peak {:?} nits)",
+                        if want_hdr { "on" } else { "off" },
+                        self.app.hdr_decision().0,
+                        hdr_peak
+                    );
                     if want_hdr {
                         live.config.format = glass_bench_render::tonemap::HDR_OUTPUT_FORMAT;
                         live.config.color_space = wgpu::SurfaceColorSpace::Bt2100Pq;
@@ -581,9 +545,7 @@ impl ApplicationHandler for Shell {
                     live.pump.configure(live.config.clone());
                     live.hdr_active = want_hdr;
                 }
-                live.stage
-                    .r
-                    .set_hdr_output(want_hdr.then_some(live.display_peak_nits));
+                live.stage.r.set_hdr_output(hdr_peak);
                 let Some(ready) = live.pump.take() else {
                     live.pump.want_frame();
                     return;

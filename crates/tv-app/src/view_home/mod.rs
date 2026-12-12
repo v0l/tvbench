@@ -306,7 +306,7 @@ impl HomeView {
 
     fn y_target(&self) -> f32 {
         let r = self.grid.focus().row;
-        if r <= self.first_row || self.total_rows() == 0 {
+        if r < self.first_row || self.total_rows() == 0 {
             return 0.0;
         }
         let (top, h) = self.row_box(r);

@@ -106,8 +106,8 @@ fn the_channel_list_holds_the_scroll_anchor_line() {
             line.push(format!("d{n}:{in_view:.2}/{on_screen:.2}"));
             if n >= 6 {
                 assert!(
-                    (in_view - tv_core::scroll::ANCHOR).abs() < 0.12,
-                    "{w}x{h} down {n}: focused channel at {in_view:.2} of the list view"
+                    (on_screen - tv_core::scroll::ANCHOR).abs() < 0.03,
+                    "{w}x{h} down {n}: focused channel at {on_screen:.2} of the screen"
                 );
             }
             key(&mut a, KeyName::Down);

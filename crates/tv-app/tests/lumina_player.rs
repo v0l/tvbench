@@ -12,7 +12,7 @@ fn lavapipe_gpu() -> Option<std::sync::Arc<Gpu>> {
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
-    let gpu = Gpu::with_instance(instance, None).ok()?;
+    let gpu = tv_app::gpu_device::open(instance, None).ok()?;
     gpu.adapter_name()
         .to_lowercase()
         .contains("llvmpipe")
@@ -331,6 +331,31 @@ fn decoded_frames_draw_on_the_renderers_own_device_with_aspect_modes() {
     let edge = px(&stretch, w, 5, h / 2);
     assert!(edge[1] > 200, "stretch must cover the edge, got {edge:?}");
     std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn a_software_decoded_hdr10_file_keeps_ten_bit_frames_and_its_colour() {
+    let Some(gpu) = lavapipe_gpu() else {
+        return;
+    };
+    tv_app::audio_sink::use_fake();
+    tv_app::decoder_probe::force_software(true);
+    let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
+    let path = format!("{}/tests/data/hdr10.mp4", env!("CARGO_MANIFEST_DIR"));
+    p.start(&format!("file://{path}"), 0).unwrap();
+    pump(&mut p, 30, |_, p| p.has_frame() && p.colour().is_some());
+    tv_app::decoder_probe::force_software(false);
+    let colour = p.colour().unwrap();
+    assert_eq!(colour.range, tv_core::colour::VideoRange::Hdr10);
+    let format = p.frame_format().unwrap();
+    assert!(
+        matches!(
+            format,
+            lumina_video_core::video::PixelFormat::Yuv420p10
+                | lumina_video_core::video::PixelFormat::P010
+        ),
+        "{format:?}"
+    );
 }
 
 #[test]

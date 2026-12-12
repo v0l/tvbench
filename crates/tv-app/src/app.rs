@@ -45,6 +45,7 @@ pub struct Env {
     pub net_backend: std::sync::Arc<dyn tv_core::netstatus::NetBackend>,
     pub caps: tv_core::outlook::DecoderCaps,
     pub display: tv_core::outlook::DisplayFacts,
+    pub hdr: crate::controls::HdrEnv,
     pub choices: std::collections::HashMap<MediaId, tv_core::outlook::Choice>,
     pub pointer_focus: bool,
     pub guide_view: crate::guide_worker::GuideView,
@@ -167,6 +168,7 @@ pub struct App {
     zap_list: Vec<crate::data::LiveEntry>,
     zap_job: Option<crate::jobs::Job<Vec<crate::data::LiveEntry>>>,
     zap_pending: Option<i32>,
+    zap_calls: Vec<i32>,
     banner_age: f32,
     playing_guide: crate::playing_guide::PlayingGuide,
     epoch_clock: Box<dyn Fn() -> i64 + Send>,
@@ -199,6 +201,7 @@ pub struct App {
     input: tv_core::input::Input,
     clipboard: Box<dyn crate::clipboard::Clipboard>,
     hint_age: f32,
+    focus_logged: Option<(&'static str, usize, usize)>,
     remote_names: Option<crate::webos_input::Hints>,
     scroll_age: f32,
     list_drag: f32,
@@ -423,6 +426,7 @@ impl App {
             net_backend: std::sync::Arc::new(tv_core::netfake::FakeBackend::pi()),
             caps: tv_core::outlook::DecoderCaps::default(),
             display: tv_core::outlook::DisplayFacts::default(),
+            hdr: crate::controls::HdrEnv::default(),
             choices: std::collections::HashMap::new(),
             pointer_focus: false,
             guide_view: crate::guide_worker::GuideView::default(),
@@ -460,6 +464,7 @@ impl App {
             zap_list: Vec::new(),
             zap_job: None,
             zap_pending: None,
+            zap_calls: Vec::new(),
             banner_age: 99.0,
             playing_guide: Default::default(),
             epoch_clock: Box::new(crate::view_details::now_secs),
@@ -492,6 +497,7 @@ impl App {
             input: tv_core::input::Input::new(std::env::var("TVBENCH_KIOSK").is_ok()),
             clipboard: Box::new(crate::clipboard::MemoryClipboard::default()),
             hint_age: 99.0,
+            focus_logged: None,
             remote_names: None,
             scroll_age: 99.0,
             list_drag: 0.0,
@@ -750,10 +756,15 @@ impl App {
         self.panel = Some(Box::new(crate::view_tuner::TunerView::with_groups(groups)));
     }
 
+    pub fn zap_requested(&self) -> Option<i32> {
+        self.zap_calls.last().copied()
+    }
+
     pub fn zap(&mut self, step: i32) {
         if !self.playback_is_live() {
             return;
         }
+        self.zap_calls.push(step);
         if self.zap_list.is_empty() {
             if self.zap_job.is_none() {
                 self.zap_job = Some(self.env.data.channels_job());
@@ -795,6 +806,7 @@ impl App {
 
     fn panel_key(&mut self, key: Key) {
         let Some(p) = &mut self.panel else { return };
+        p.hits().follow_focus();
         let out = p.press(key, &self.env);
         self.panel_outcome(out);
     }
@@ -1706,11 +1718,10 @@ impl App {
             && self.controls.overlay.focus == crate::overlay::Focus::Hidden
             && self.programme_info().is_some()
         {
-            self.controls.overlay.idle = 0.0;
-            self.controls.overlay.focus =
-                crate::overlay::Focus::Menu(crate::overlay::Menu::Programme, 0);
+            self.open_info_tab(crate::overlay::Menu::Programme);
             return;
         }
+        self.sync_programme_ready();
         if self.controls.key(key, &mut self.playback, &self.env.data) {
             self.playback.stop(&self.env.data);
             self.playing = None;
@@ -1931,7 +1942,7 @@ impl App {
     }
 
     pub fn set_hdr_env(&mut self, env: crate::controls::HdrEnv) {
-        self.controls.hdr_env = env;
+        self.env.hdr = env;
     }
 
     pub fn hdr_link_text(&self) -> Option<String> {
@@ -1963,29 +1974,34 @@ impl App {
     }
 
     pub fn toggle_info(&mut self) {
+        log::debug!(
+            "toggle_info active {} live {}",
+            self.playback.is_active(),
+            self.playback_is_live()
+        );
         if self.playback.is_active() {
-            if self.playback_is_live() {
-                self.controls.toggle_programme(&self.playback);
-            } else {
-                self.controls.toggle_info(&self.playback);
-            }
+            self.sync_programme_ready();
+            self.controls.toggle_info(&self.playback);
         }
+    }
+
+    pub fn sync_programme_ready(&mut self) {
+        self.controls.programme_ready = self
+            .programme_info()
+            .is_some_and(|i| i.status == crate::live::GuideStatus::Ready && i.now.is_some());
     }
 
     pub fn open_info_tab(&mut self, tab: crate::overlay::Menu) {
         if !self.playback.is_active() {
             return;
         }
-        self.controls.overlay.idle = 0.0;
-        if tab == crate::overlay::Menu::Stats {
-            self.controls.open_stats(&self.playback);
-        } else {
-            self.controls.overlay.focus = crate::overlay::Focus::Menu(tab, 0);
-        }
+        self.sync_programme_ready();
+        self.controls.open_info_tab(&self.playback, tab);
     }
 
     pub fn toggle_stats(&mut self) {
         if self.playback.is_active() {
+            self.sync_programme_ready();
             if matches!(
                 self.controls.overlay.focus.menu(),
                 Some(crate::overlay::Menu::Stats)
@@ -2049,8 +2065,12 @@ impl App {
         if self.controls.info_age >= crate::controls::INFO_REFRESH_SECS {
             self.controls.outlook_reason = self.outlook_reason();
             let link = self.hdr_link_text();
-            self.controls
-                .refresh_info(&self.playback, self.env.settings.hdr_output, link);
+            self.controls.refresh_info(
+                &self.playback,
+                self.env.settings.hdr_output,
+                &self.env.hdr,
+                link,
+            );
         }
     }
 
@@ -2166,6 +2186,7 @@ impl App {
 
     pub fn step(&mut self, dt: f32) {
         self.tick_zap();
+        self.sync_programme_ready();
         if let Some(p) = &mut self.panel {
             p.step(dt, &self.env);
         }
@@ -2406,7 +2427,7 @@ impl App {
             overlay: &c.overlay,
             chips: &chips,
             menu,
-            info_tabs: crate::controls::info_tabs(s),
+            info_tabs: crate::controls::info_tabs(s, c.programme_ready),
             subtitle: subtitle.as_ref(),
             episode_line: episode.as_deref(),
             volume: c.volume,
@@ -2419,6 +2440,9 @@ impl App {
             stats: c.info.as_ref(),
             synopsis: synopsis.as_deref(),
             reduced: self.env.settings.reduced,
+            key_hints: self.env.settings.key_hints,
+            info_scroll: &c.info_scroll,
+            menu_scroll: &c.menu_scroll,
         };
         let accent = tv_core::geom::Color::new(0.55, 0.78, 1.0, 1.0);
         let hits = crate::overlay_view::paint(st, p, &view, lay, accent);
@@ -2434,8 +2458,6 @@ impl App {
 
     pub fn hdr_decision(
         &self,
-        display: Option<tv_core::hdr::DisplayHdr>,
-        link: tv_core::hdr::HdrLink,
     ) -> (
         tv_core::hdr::HdrDecision,
         Option<tv_core::colour::ColourInfo>,
@@ -2444,12 +2466,7 @@ impl App {
             .playback
             .player_colour()
             .filter(|_| self.video_on_screen());
-        let decision = tv_core::hdr::decide_hdr_output(
-            self.env.settings.hdr_output,
-            display,
-            colour.as_ref(),
-            link,
-        );
+        let decision = self.env.hdr.decide(self.env.settings.hdr_output, colour.as_ref());
         (decision, colour)
     }
 
@@ -2477,14 +2494,14 @@ impl App {
         self.env.settings.refresh_match
     }
 
-    pub fn hdr_display_peak_nits(
-        &self,
-        display: Option<tv_core::hdr::DisplayHdr>,
-        link: tv_core::hdr::HdrLink,
-        peak_nits: f32,
-    ) -> Option<f32> {
-        let (decision, _) = self.hdr_decision(display, link);
-        decision.is_hdr().then_some(peak_nits)
+    pub fn hdr_output_peak_nits(&self) -> Option<f32> {
+        let (decision, _) = self.hdr_decision();
+        decision.is_hdr().then(|| {
+            self.env
+                .hdr
+                .peak_nits
+                .unwrap_or(glass_bench_render::tonemap::DEFAULT_DISPLAY_PEAK_NITS as f32)
+        })
     }
 
     pub fn note_frame(&mut self, ms: f32) {
@@ -2632,7 +2649,40 @@ impl App {
                     .lines(1),
             );
         }
+        self.log_focus_move(&lay);
         p
+    }
+
+    fn log_focus_move(&mut self, lay: &Layout) {
+        if self.setup.is_some() || self.sources.is_some() || self.network_view.is_some() {
+            return;
+        }
+        let name = if self.details.is_empty() {
+            self.screen_name()
+        } else {
+            "details"
+        };
+        let Some((row, col)) = self.focused() else {
+            return;
+        };
+        if self.focus_logged == Some((name, row, col)) {
+            return;
+        }
+        let Some(r) = self.slot_rect(row, col) else {
+            return;
+        };
+        self.focus_logged = Some((name, row, col));
+        let content = self
+            .active_ref()
+            .indicator(&self.env)
+            .map(|i| lay.h / i.size)
+            .unwrap_or(lay.h);
+        log::info!(
+            "focus {name} row {row} col {col} centre_y {:.3} content_h {:.0} view_h {:.0}",
+            r.center().1 / lay.h,
+            content,
+            lay.h
+        );
     }
 
     pub fn reduced(&self) -> bool {

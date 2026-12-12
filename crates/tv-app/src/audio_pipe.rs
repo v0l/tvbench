@@ -247,6 +247,7 @@ impl Worker {
         let mut delay = crate::audio_sink::choice().delay_ms;
         let mut speed = 1.0f32;
         while !self.stop.load(Ordering::SeqCst) {
+            self.handle.add_samples_played(out.take_played_samples());
             let cmd = if playing {
                 self.rx.try_recv().ok()
             } else {

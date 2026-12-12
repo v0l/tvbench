@@ -1,5 +1,14 @@
 use super::*;
 
+const HERO_FADE: f32 = 240.0;
+const HINTS_BAND: f32 = 150.0;
+
+fn rail_clip(lay: &Layout, ry: f32, top: f32) -> Rect {
+    let limit = if lay.h > 1400.0 { lay.h } else { lay.h - HINTS_BAND };
+    let bottom = (ry - 80.0 + ROW_PITCH + 70.0).min(limit);
+    Rect::new(0.0, top, lay.w, (bottom - top).max(0.0))
+}
+
 impl HomeView {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn paint_apps(
@@ -13,12 +22,7 @@ impl HomeView {
         (drift, reduced): ((f32, f32), bool),
     ) {
         let top = (ry - 80.0).max(NAV_BOTTOM);
-        p.push_clip(Rect::new(
-            0.0,
-            top,
-            lay.w,
-            (ry - 80.0 + ROW_PITCH + 70.0 - top).max(0.0),
-        ));
+        p.push_clip(rail_clip(lay, ry, top));
         p.text(
             96.0,
             ry - 66.0,
@@ -98,7 +102,7 @@ impl HomeView {
         let accent = self.backdrop.paint(st, p, full, drift);
         p.snapshot_backdrop();
         let y = self.yscroll.offset();
-        let hero_a = (1.0 - y / ROW_PITCH).clamp(0.0, 1.0);
+        let hero_a = (1.0 - y / HERO_FADE).clamp(0.0, 1.0);
         ui::blur_ramp(p, Rect::new(full.x, base - 230.0, full.w, 300.0), 40);
         p.blurred_backdrop(
             Rect::new(full.x, base + 70.0, full.w, full.bottom() - base - 70.0),
@@ -174,49 +178,51 @@ impl HomeView {
         }
         let hy = self.hero_dy;
         let hero_w = 1000.0_f32.min(lay.w - 192.0);
-        let end = ui::hero_text(
-            st,
-            p,
-            &self.hero,
-            96.0,
-            230.0 + hy,
-            hero_w,
-            hero_a,
-            88.0,
-            3,
-            510.0 + hy,
-            false,
-        );
-        let by = end.max(500.0 + hy) + 26.0;
-        let by = by.min(530.0 + hy);
-        p.push_alpha(hero_a);
-        let w1 = ui::button(
-            st,
-            p,
-            "Play",
-            96.0,
-            by,
-            self.anim.amt(1, 0),
-            self.anim.shine_at(1, 0, reduced),
-            true,
-            accent,
-        );
-        let w2 = ui::button(
-            st,
-            p,
-            "More info",
-            96.0 + w1 + 20.0,
-            by,
-            self.anim.amt(1, 1),
-            self.anim.shine_at(1, 1, reduced),
-            false,
-            accent,
-        );
-        p.pop_alpha();
-        if hero_a > 0.3 {
-            self.hits.item(Rect::new(96.0, by, w1, 88.0), None, 1, 0);
-            self.hits
-                .item(Rect::new(96.0 + w1 + 20.0, by, w2, 88.0), None, 1, 1);
+        if hero_a > 0.0 {
+            let end = ui::hero_text(
+                st,
+                p,
+                &self.hero,
+                96.0,
+                230.0 + hy,
+                hero_w,
+                hero_a,
+                88.0,
+                3,
+                510.0 + hy,
+                false,
+            );
+            let by = end.max(500.0 + hy) + 26.0;
+            let by = by.min(530.0 + hy);
+            p.push_alpha(hero_a);
+            let w1 = ui::button(
+                st,
+                p,
+                "Play",
+                96.0,
+                by,
+                self.anim.amt(1, 0),
+                self.anim.shine_at(1, 0, reduced),
+                true,
+                accent,
+            );
+            let w2 = ui::button(
+                st,
+                p,
+                "More info",
+                96.0 + w1 + 20.0,
+                by,
+                self.anim.amt(1, 1),
+                self.anim.shine_at(1, 1, reduced),
+                false,
+                accent,
+            );
+            p.pop_alpha();
+            if hero_a > 0.3 {
+                self.hits.item(Rect::new(96.0, by, w1, 88.0), None, 1, 0);
+                self.hits
+                    .item(Rect::new(96.0 + w1 + 20.0, by, w2, 88.0), None, 1, 1);
+            }
         }
 
         for ri in 0..self.total_rows() {
@@ -232,12 +238,7 @@ impl HomeView {
             }
             let title = self.rows[ri].merged.title.clone();
             let top = (ry - 80.0).max(NAV_BOTTOM);
-            p.push_clip(Rect::new(
-                0.0,
-                top,
-                lay.w,
-                (ry - 80.0 + ROW_PITCH + 70.0 - top).max(0.0),
-            ));
+            p.push_clip(rail_clip(&lay, ry, top));
             p.text(
                 96.0,
                 (ry - 66.0).max(NAV_BOTTOM),

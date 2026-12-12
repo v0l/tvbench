@@ -17,6 +17,29 @@ use crate::player::{
     Track,
 };
 
+fn colour_from_stream(c: &lumina_video_core::colour::ColourInfo) -> Option<tv_core::colour::ColourInfo> {
+    use lumina_video_core::colour::Transfer;
+    let range = match c.transfer {
+        Transfer::Pq => tv_core::colour::VideoRange::Hdr10,
+        Transfer::Hlg => tv_core::colour::VideoRange::Hlg,
+        _ => return None,
+    };
+    let mut out = tv_core::colour::ColourInfo::new(range);
+    out.mastering = c.mastering.map(|m| tv_core::colour::MasteringDisplay {
+        red: m.red,
+        green: m.green,
+        blue: m.blue,
+        white: m.white,
+        max_nits: m.max_nits,
+        min_nits: m.min_nits,
+    });
+    out.light = c.content_light.map(|l| tv_core::colour::ContentLight {
+        max_content_nits: l.max_cll as f32,
+        max_frame_average_nits: l.max_fall as f32,
+    });
+    Some(out)
+}
+
 fn tone_params(colour: &tv_core::colour::ColourInfo) -> Option<ToneParams> {
     ToneParams::from_metadata(
         colour.output_transfer()?,
@@ -109,7 +132,7 @@ impl glass_bench_render::VideoLayer for LuminaLayer {
         let (Some(texture), Some(tone)) = (&s.texture, &s.tone) else {
             return false;
         };
-        if texture.format() != PixelFormat::Nv12 {
+        if !matches!(texture.format(), PixelFormat::Nv12 | PixelFormat::P010) {
             return false;
         }
         let (w, h) = texture.dimensions();
@@ -172,7 +195,7 @@ impl glass_bench_render::VideoLayer for LuminaLayer {
             return;
         }
         if let Some(tone) = &s.tone
-            && texture.format() == PixelFormat::Nv12
+            && matches!(texture.format(), PixelFormat::Nv12 | PixelFormat::P010)
         {
             let (w, h) = texture.dimensions();
             let (rect, crop) = lumina_video_core::media_info::place_video(
@@ -469,6 +492,14 @@ impl LuminaPlayer {
         let url = self.url.clone().unwrap_or_default();
         let media = lumina_video_core::video::VideoDecoderBackend::media_info(&decoder);
         let video_origin = decoder.container().origin();
+        let stream_colour = decoder.colour().and_then(|c| colour_from_stream(&c));
+        if let Some(colour) = stream_colour {
+            let mut s = self.shared.lock().unwrap();
+            if s.colour.is_none() {
+                s.tone = tone_params(&colour);
+                s.colour = Some(colour);
+            }
+        }
         let mut core = CorePlayer::with_decoder(url.clone(), Box::new(decoder));
         let handle = lumina_video_core::audio::AudioHandle::new();
         handle.set_volume(self.volume);
@@ -519,6 +550,10 @@ impl LuminaPlayer {
             .as_ref()
             .map(|t| t.dimensions())
             .or_else(|| s.deint.dimensions())
+    }
+
+    pub fn frame_format(&self) -> Option<PixelFormat> {
+        self.shared.lock().unwrap().texture.as_ref().map(|t| t.format())
     }
 
     pub fn is_zero_copy(&self) -> bool {
