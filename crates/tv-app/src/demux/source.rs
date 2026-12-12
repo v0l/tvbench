@@ -115,11 +115,28 @@ pub struct RangeSource {
     window_start: u64,
 }
 
-fn agent() -> ureq::Agent {
+#[derive(Clone, Copy, Debug)]
+pub struct HttpLimits {
+    pub connect: Duration,
+    pub response: Duration,
+    pub stall: Duration,
+}
+
+impl Default for HttpLimits {
+    fn default() -> HttpLimits {
+        HttpLimits {
+            connect: Duration::from_secs(6),
+            response: Duration::from_secs(12),
+            stall: Duration::from_secs(20),
+        }
+    }
+}
+
+fn agent(limits: HttpLimits) -> ureq::Agent {
     ureq::Agent::config_builder()
-        .timeout_connect(Some(Duration::from_secs(6)))
-        .timeout_recv_response(Some(Duration::from_secs(12)))
-        .timeout_recv_body(Some(Duration::from_secs(20)))
+        .timeout_connect(Some(limits.connect))
+        .timeout_recv_response(Some(limits.response))
+        .timeout_per_read(Some(limits.stall))
         .http_status_as_error(false)
         .build()
         .into()
@@ -130,7 +147,11 @@ fn total_from_content_range(value: &str) -> Option<u64> {
 }
 
 pub fn open_http(url: &str) -> Result<Box<dyn Source>, String> {
-    let agent = agent();
+    open_http_with(url, HttpLimits::default())
+}
+
+pub fn open_http_with(url: &str, limits: HttpLimits) -> Result<Box<dyn Source>, String> {
+    let agent = agent(limits);
     let resp = agent
         .get(url)
         .header("Range", format!("bytes=0-{}", RANGE_WINDOW - 1))
@@ -245,5 +266,62 @@ mod tests {
         let mut s = MemSource(vec![1, 2, 3]);
         assert_eq!(s.read_at(2, 10).unwrap(), vec![3]);
         assert!(s.read_at(9, 10).unwrap().is_empty());
+    }
+
+    fn trickle_server(packets: usize, gap: Duration, then_hang: bool) -> String {
+        use std::io::Write;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let (mut conn, _) = listener.accept().unwrap();
+            let mut req = [0u8; 2048];
+            let _ = conn.read(&mut req);
+            let _ = conn.write_all(b"HTTP/1.0 200 OK\r\nContent-Type: video/mp2t\r\n\r\n");
+            let mut packet = [0xFFu8; 188];
+            packet[0] = 0x47;
+            for _ in 0..packets {
+                if conn.write_all(&packet).is_err() {
+                    return;
+                }
+                std::thread::sleep(gap);
+            }
+            if then_hang {
+                std::thread::sleep(Duration::from_secs(5));
+            }
+        });
+        format!("http://{addr}/?src=1&freq=10773&pids=0")
+    }
+
+    fn limits(stall: Duration) -> HttpLimits {
+        HttpLimits {
+            connect: Duration::from_secs(2),
+            response: Duration::from_secs(2),
+            stall,
+        }
+    }
+
+    #[test]
+    fn a_slow_live_stream_keeps_playing_past_the_stall_limit() {
+        let stall = Duration::from_millis(200);
+        let url = trickle_server(40, Duration::from_millis(15), false);
+        let mut s = open_http_with(&url, limits(stall)).unwrap();
+        let start = std::time::Instant::now();
+        let mut at = 0u64;
+        while at < 40 * 188 {
+            let got = s.read_at(at, 188).unwrap_or_else(|e| panic!("failed after {:?}: {e}", start.elapsed()));
+            assert_eq!(got.len(), 188);
+            at += 188;
+        }
+        assert!(start.elapsed() > stall * 2, "{:?}", start.elapsed());
+    }
+
+    #[test]
+    fn a_live_stream_that_goes_silent_fails_after_the_stall_limit() {
+        let stall = Duration::from_millis(200);
+        let url = trickle_server(4, Duration::from_millis(10), true);
+        let mut s = open_http_with(&url, limits(stall)).unwrap();
+        let start = std::time::Instant::now();
+        assert!(s.read_at(0, 188 * 40).is_err());
+        assert!(start.elapsed() < stall * 4, "{:?}", start.elapsed());
     }
 }
