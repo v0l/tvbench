@@ -1961,9 +1961,28 @@ impl App {
         }
     }
 
+    pub fn open_info_tab(&mut self, tab: crate::overlay::Menu) {
+        if !self.playback.is_active() {
+            return;
+        }
+        self.controls.overlay.idle = 0.0;
+        if tab == crate::overlay::Menu::Stats {
+            self.controls.open_stats(&self.playback);
+        } else {
+            self.controls.overlay.focus = crate::overlay::Focus::Menu(tab, 0);
+        }
+    }
+
     pub fn toggle_stats(&mut self) {
         if self.playback.is_active() {
-            self.controls.toggle_info(&self.playback);
+            if matches!(
+                self.controls.overlay.focus.menu(),
+                Some(crate::overlay::Menu::Stats)
+            ) {
+                self.controls.toggle_info(&self.playback);
+            } else {
+                self.controls.open_stats(&self.playback);
+            }
         }
     }
 
@@ -2006,8 +2025,8 @@ impl App {
 
     fn refresh_stats(&mut self) {
         let open = matches!(
-            self.controls.overlay.focus,
-            crate::overlay::Focus::Menu(crate::overlay::Menu::Stats, _)
+            self.controls.overlay.focus.menu(),
+            Some(crate::overlay::Menu::Stats)
         );
         if !open {
             self.controls.info_age = f32::MAX;
@@ -2361,7 +2380,7 @@ impl App {
         let episode = episode_line(s);
         let end_clock = end_clock_text(s, &self.wall_clock);
         let menu = match c.overlay.focus {
-            Focus::Menu(m, _) => Some((m, c.menu_items(m, s))),
+            Focus::Menu(m, _) | Focus::Tabs(m) => Some((m, c.menu_items(m, s))),
             _ => None,
         };
         let aspect = crate::controls::aspect_name(c.aspect);
@@ -2372,6 +2391,7 @@ impl App {
             overlay: &c.overlay,
             chips: &chips,
             menu,
+            info_tabs: crate::controls::info_tabs(s),
             subtitle: subtitle.as_ref(),
             episode_line: episode.as_deref(),
             volume: c.volume,

@@ -109,8 +109,18 @@ pub fn chips_for(s: &Session) -> Vec<Chip> {
     }
     out.push(Chip::Aspect);
     out.push(Chip::Info);
-    out.push(Chip::Stats);
     out
+}
+
+pub fn info_tabs(s: &Session) -> Vec<Menu> {
+    let mut tabs = Vec::new();
+    if s.live {
+        tabs.push(Menu::Programme);
+    } else if !s.chapters.is_empty() {
+        tabs.push(Menu::Chapters);
+    }
+    tabs.push(Menu::Stats);
+    tabs
 }
 
 pub fn track_label(t: &Track) -> (String, String) {
@@ -264,6 +274,7 @@ impl Controls {
             paused: s.is_some_and(|s| s.phase == Phase::Paused),
             has_next: s.is_some_and(|s| s.next.is_some()),
             has_prev: false,
+            info_tabs: s.map(info_tabs).unwrap_or_default(),
             chips,
         }
     }
@@ -409,18 +420,16 @@ impl Controls {
                 pb.player.set_muted(self.muted);
             }
             Action::OpenMenu(Menu::Info) => {
-                if pb.session.as_ref().is_some_and(|s| s.live) {
-                    self.overlay.focus = Focus::Menu(Menu::Programme, 0);
-                } else if chapter_starts.is_empty() {
-                    self.overlay.focus = Focus::Menu(Menu::Stats, 0);
+                let first = pb
+                    .session
+                    .as_ref()
+                    .map(info_tabs)
+                    .and_then(|t| t.first().copied())
+                    .unwrap_or(Menu::Stats);
+                self.overlay.focus = Focus::Menu(first, 0);
+                if first == Menu::Stats {
                     self.info_age = f32::MAX;
-                } else {
-                    self.overlay.focus = Focus::Menu(Menu::Chapters, 0);
                 }
-            }
-            Action::OpenMenu(Menu::Stats) => {
-                self.overlay.focus = Focus::Menu(Menu::Stats, 0);
-                self.info_age = f32::MAX;
             }
             Action::OpenMenu(m) => {
                 let start = self.selected_index(m, pb);
@@ -530,22 +539,27 @@ impl Controls {
         }
     }
 
+    fn info_chip(pb: &Playback) -> usize {
+        pb.session
+            .as_ref()
+            .map(chips_for)
+            .and_then(|l| l.iter().position(|x| *x == Chip::Info))
+            .unwrap_or(0)
+    }
+
+    fn info_open(&self) -> bool {
+        self.overlay.focus.menu().is_some_and(Menu::is_info_tab)
+    }
+
     pub fn toggle_programme(&mut self, pb: &Playback) {
         if pb.session.is_none() {
             return;
         }
         self.overlay.idle = 0.0;
-        let chip_of = |c: Chip| {
-            pb.session
-                .as_ref()
-                .map(chips_for)
-                .and_then(|l| l.iter().position(|x| *x == c))
-                .unwrap_or(0)
-        };
-        self.overlay.focus = match self.overlay.focus {
-            Focus::Menu(Menu::Programme, _) => Focus::Bar(chip_of(Chip::Info)),
-            Focus::Menu(Menu::Stats, _) => Focus::Bar(chip_of(Chip::Stats)),
-            _ => Focus::Menu(Menu::Programme, 0),
+        self.overlay.focus = if self.info_open() {
+            Focus::Bar(Self::info_chip(pb))
+        } else {
+            Focus::Menu(Menu::Programme, 0)
         };
     }
 
@@ -561,19 +575,11 @@ impl Controls {
         if pb.session.is_none() {
             return;
         }
-        if matches!(self.overlay.focus, Focus::Menu(Menu::Stats, _)) {
-            let back = pb
-                .session
-                .as_ref()
-                .map(chips_for)
-                .and_then(|c| c.iter().position(|x| *x == Chip::Stats))
-                .unwrap_or(0);
-            self.overlay.focus = Focus::Bar(back);
+        if self.info_open() {
+            self.overlay.focus = Focus::Bar(Self::info_chip(pb));
             return;
         }
-        self.overlay.idle = 0.0;
-        self.overlay.focus = Focus::Menu(Menu::Stats, 0);
-        self.info_age = f32::MAX;
+        self.open_stats(pb);
     }
 
     pub fn step(&mut self, dt: f32, paused: bool, reduced: bool) {
@@ -772,6 +778,34 @@ mod tests {
         c.key(Key::Down, &mut pb, &d);
         c.key(Key::Select, &mut pb, &d);
         assert_eq!(actions(&pb).last().unwrap(), "seek_to 100");
+    }
+
+    fn info_chips(c: &Controls, pb: &Playback) -> usize {
+        let cx = c.context(pb);
+        cx.chips
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| {
+                let mut o = Overlay::new(4.0);
+                o.focus = Focus::Bar(*i);
+                matches!(
+                    o.press(Key::Select, &cx),
+                    Action::OpenMenu(Menu::Info | Menu::Stats | Menu::Programme | Menu::Chapters)
+                )
+            })
+            .count()
+    }
+
+    #[test]
+    fn the_bar_has_exactly_one_info_chip_for_live_movie_and_radio() {
+        let (pb, _d, c) = playing("movie-1");
+        assert_eq!(info_chips(&c, &pb), 1, "movie");
+        let (pb, _d, c) = playing("channel-1");
+        assert!(pb.session.as_ref().unwrap().live);
+        assert_eq!(info_chips(&c, &pb), 1, "live");
+        let (mut pb, _d, c) = playing("channel-1");
+        pb.session.as_mut().unwrap().audio_only = true;
+        assert_eq!(info_chips(&c, &pb), 1, "radio");
     }
 
     #[test]

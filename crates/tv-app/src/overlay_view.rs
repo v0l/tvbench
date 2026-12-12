@@ -34,6 +34,7 @@ pub struct PlayerHits {
     pub bar: Option<Rect>,
     pub programme: Option<Rect>,
     pub panel_back: Option<Rect>,
+    pub tabs: Vec<(Menu, Rect)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -58,6 +59,7 @@ pub struct View<'a> {
     pub overlay: &'a Overlay,
     pub chips: &'a [Chip],
     pub menu: Option<(Menu, Vec<MenuItem>)>,
+    pub info_tabs: Vec<Menu>,
     pub subtitle: Option<&'a Subtitle>,
     pub episode_line: Option<&'a str>,
     pub volume: u32,
@@ -108,7 +110,6 @@ pub fn chip_short(chip: Chip, v: &View) -> String {
         Chip::Speed => speed_text(v.speed),
         Chip::Aspect => v.aspect.to_string(),
         Chip::Info => "Info".into(),
-        Chip::Stats => "Stats".into(),
     }
 }
 
@@ -141,7 +142,6 @@ pub fn chip_label(chip: Chip, v: &View) -> String {
         Chip::Speed => format!("Speed {}", speed_text(v.speed)),
         Chip::Aspect => format!("Picture {}", v.aspect),
         Chip::Info => "Info".into(),
-        Chip::Stats => "Playback info".into(),
     }
 }
 
@@ -365,6 +365,17 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
     hits.seek = Some(placed.seek);
     hits.chips = placed.chips.clone();
     if let Some((menu, items)) = &v.menu {
+        let tabbed = v.info_tabs.len() > 1 && v.info_tabs.contains(menu);
+        let mut above = Placed {
+            chips: placed.chips.clone(),
+            bar: placed.bar,
+            seek: placed.seek,
+        };
+        if tabbed {
+            above.bar.y -= TAB_H + TAB_GAP;
+            hits.tabs = paint_tabs(st, p, v, *menu, &placed, accent);
+        }
+        let placed = above;
         let (rect, rows) = if *menu == Menu::Programme {
             match v.programme {
                 Some(info) => {
@@ -599,8 +610,8 @@ fn paint_stats_menu(
     accent: Color,
 ) -> (Rect, Vec<(usize, Rect)>) {
     let focus = match v.overlay.focus {
-        Focus::Menu(_, i) => i,
-        _ => 0,
+        Focus::Menu(_, i) => Some(i),
+        _ => None,
     };
     let mut measure = |text: &str, style: &TextStyle| st.r.measure_text(text, style).truncated;
     let hits = crate::info_panel::paint_stats(p, info, focus, lay, placed, accent, &mut measure);
@@ -621,7 +632,7 @@ fn paint_menu(
     let mut rows_out = Vec::new();
     let focus_idx = match v.overlay.focus {
         Focus::Menu(_, i) => i,
-        _ => 0,
+        _ => usize::MAX,
     };
     let title = menu_title(menu);
     let w = 760.0_f32.min(lay.col_w() - 80.0);
@@ -632,7 +643,7 @@ fn paint_menu(
     let first = if total <= rows_fit {
         0
     } else {
-        focus_idx.saturating_sub(rows_fit / 2).min(total - rows_fit)
+        focus_idx.min(total).saturating_sub(rows_fit / 2).min(total - rows_fit)
     };
     let shown = rows_fit.min(total);
     let h = head + shown as f32 * MENU_ROW_H + 24.0;
@@ -759,9 +770,55 @@ fn menu_chip(m: Menu) -> Option<Chip> {
         Menu::Quality => Some(Chip::Quality),
         Menu::Speed => Some(Chip::Speed),
         Menu::Aspect => Some(Chip::Aspect),
-        Menu::Chapters | Menu::Info | Menu::Programme => Some(Chip::Info),
-        Menu::Stats => Some(Chip::Stats),
+        Menu::Chapters | Menu::Info | Menu::Programme | Menu::Stats => Some(Chip::Info),
     }
+}
+
+pub const TAB_H: f32 = 56.0;
+const TAB_GAP: f32 = 12.0;
+
+fn paint_tabs(
+    st: &mut Stage,
+    p: &mut Painter,
+    v: &View,
+    open: Menu,
+    placed: &Placed,
+    accent: Color,
+) -> Vec<(Menu, Rect)> {
+    let style = TextStyle::new(26.0, 700, INK).lines(1);
+    let y = placed.bar.y - 24.0 - TAB_H;
+    let mut x = placed.bar.x + BAR_PAD;
+    let focused = match v.overlay.focus {
+        Focus::Tabs(m) => Some(m),
+        _ => None,
+    };
+    let mut out = Vec::new();
+    for tab in &v.info_tabs {
+        let label = tab.tab_label();
+        let w = st.r.measure_text(label, &style).width + 56.0;
+        let r = Rect::new(x, y, w, TAB_H);
+        let (fill, ink) = if focused == Some(*tab) {
+            p.glow(r, TAB_H * 0.5, 30.0, accent.alpha(0.5));
+            (paper(0.96), INK)
+        } else if *tab == open {
+            (accent.alpha(0.9), INK)
+        } else {
+            (INK.alpha(0.72), txt(0.9))
+        };
+        p.fill(r, TAB_H * 0.5, fill);
+        if *tab != open && focused != Some(*tab) {
+            p.ring(r, TAB_H * 0.5, 1.5, paper(0.3));
+        }
+        p.text(
+            r.x,
+            r.y + (r.h - 26.0 * 1.25) * 0.5,
+            label,
+            style.color(ink).width(w).align(TextAlign::Center),
+        );
+        out.push((*tab, r));
+        x += w + 12.0;
+    }
+    out
 }
 
 pub fn plate_rect(
