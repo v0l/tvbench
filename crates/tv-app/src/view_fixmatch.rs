@@ -10,7 +10,7 @@ use tv_core::text_field::Edit;
 use crate::app::Env;
 use crate::jobs::Job;
 use crate::osk;
-use crate::panel::{ListLook, Panel, PanelOutcome, PanelRow, paint_backdrop, paint_list};
+use crate::panel::{Panel, PanelOutcome, PanelRow, paint_backdrop, paint_plain_list};
 use crate::pointer::Hits;
 use crate::stage::Stage;
 use crate::ui::{self, txt};
@@ -294,18 +294,7 @@ impl Panel for FixMatchView {
         } else {
             format!("Pick the right match for {}", self.title)
         };
-        paint_list(
-            p,
-            &mut self.hits,
-            env,
-            &ListLook {
-                title: "Fix match",
-                sub: &sub,
-                header_meter: None,
-                rows: &rows,
-                selected: self.sel,
-            },
-        );
+        paint_plain_list(p, &mut self.hits, env, "Fix match", &sub, &rows, self.sel);
     }
 
     fn hits(&self) -> &Hits {

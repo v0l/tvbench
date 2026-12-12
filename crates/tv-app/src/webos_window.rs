@@ -704,26 +704,3 @@ fn run_window(log: &mut Log) -> Result<()> {
 pub fn run_bench(_opts: tv_app::bench::options::Options) -> Result<()> {
     Err(anyhow!("the benchmark window is not available on webOS yet, use the headless path"))
 }
-
-pub fn run_bench_headless(opts: tv_app::bench::options::Options) -> Result<()> {
-    let size = opts.size.unwrap_or((1920, 1080));
-    let mut stage = Stage::new()?;
-    let mut app = App::from_config();
-    app.set_refresh_hz(opts.refresh_hz.unwrap_or(60.0));
-    app.render_scale_override = opts.render_scale;
-    let out = opts
-        .out_dir
-        .clone()
-        .unwrap_or_else(tv_app::bench::record::default_dir);
-    let run = tv_app::bench::run::run_headless(
-        &opts,
-        app,
-        &mut stage,
-        size,
-        &out,
-        tv_app::bench::sysinfo::Roots::real(),
-    )
-    .map_err(anyhow::Error::msg)?;
-    tv_app::bench::run::print_summary(&run);
-    Ok(())
-}

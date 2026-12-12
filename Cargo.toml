@@ -1,7 +1,7 @@
 [workspace]
 exclude = ["vendor/wgpu-hal"]
 resolver = "3"
-members = ["tools/xtask", "crates/tv-core", "crates/tv-app", "crates/tv-providers", "crates/tv-remote", "tools/vkbd", "crates/tvbench-flash", "crates/tvbench-usb", "crates/tv-update", "crates/tvbench-apt-helper", "crates/tv-store"]
+members = ["tools/xtask", "tools/dupcheck", "crates/tv-core", "crates/tv-app", "crates/tv-providers", "crates/tv-remote", "tools/vkbd", "crates/tvbench-flash", "crates/tvbench-usb", "crates/tv-update", "crates/tvbench-apt-helper", "crates/tv-store"]
 
 [workspace.dependencies]
 glass_bench_core = { git = "https://github.com/v0l/glass_bench", rev = "e6b8573cb7e53aaac4ac77baf5847fda15969208" }

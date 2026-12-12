@@ -178,6 +178,14 @@ impl FocusAnim {
         self.0.moved_to(f);
     }
 
+    pub fn follow(&mut self, grid: &FocusGrid, before: Focus) {
+        let now = grid.focus();
+        if now != before {
+            self.0.moved_to(now);
+            self.0.sync(grid, false);
+        }
+    }
+
     pub fn blur(&mut self, grid: &FocusGrid) {
         let mut rows: Vec<RowSpec> = grid.rows().to_vec();
         let away = rows.len();

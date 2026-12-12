@@ -4,7 +4,7 @@ use tv_core::media::FrontendRow;
 
 use crate::app::Env;
 use crate::jobs::Job;
-use crate::panel::{ListLook, Panel, PanelOutcome, PanelRow, paint_backdrop, paint_list};
+use crate::panel::{Panel, PanelOutcome, PanelRow, paint_backdrop, paint_plain_list};
 use crate::pointer::Hits;
 use crate::stage::Stage;
 
@@ -136,18 +136,7 @@ impl Panel for TunerView {
             let busy = rows.iter().filter(|r| r.meter.is_some()).count();
             format!("{} frontends, {} in use", rows.len(), busy)
         };
-        paint_list(
-            p,
-            &mut self.hits,
-            env,
-            &ListLook {
-                title: "Tuner",
-                sub: &sub,
-                header_meter: None,
-                rows: &rows,
-                selected: self.sel,
-            },
-        );
+        paint_plain_list(p, &mut self.hits, env, "Tuner", &sub, &rows, self.sel);
     }
 
     fn hits(&self) -> &Hits {
