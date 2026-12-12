@@ -50,7 +50,7 @@ Every key goes through `winit_keys::key_name_physical` and the shared input rout
 
 | Key | Action | Works with the bar hidden |
 |---|---|---|
-| I or the Info key | open or close the Playback tab (Programme on a live channel with a guide) | yes |
+| I or the Info key | open or close the first info tab: Programme on a live channel with guide data, otherwise Playback | yes |
 | Left, Right | seek (shows the bar), move in the bar and menus | yes |
 | Up, Down | show the bar, move in the bar and menus | yes |
 | Enter or Space | pause and show the bar, or select | yes |
@@ -65,7 +65,7 @@ Mute, volume, subtitles, audio, speed and picture are chips in the bar and remot
 
 The bar has one Info chip, at its right end. It opens an info panel with tabs above the bar: Programme for a live channel (see [live-tv.md](live-tv.md)), Chapters for a file with chapters, and Playback always. The first tab opens first. Left and Right switch tabs (in Chapters they jump chapters, so Up from the first row reaches the tab strip), a click or tap on a tab opens it, and Back returns focus to the Info chip. `controls::info_tabs` lists the tabs.
 
-The Info key or the keyboard I opens the Playback tab directly (the programme panel on a live channel), and pressing it again closes it. The Playback tab is a two column glass panel above the bar when the window is wide enough and one column when it is not (below half the design scale, so phones and small windows). It is at most 60 percent of the screen height, never wider than the window, scrolls with the focused row, the mouse wheel and touch drag (a scroll indicator shows on the right of each column), refreshes once a second and Back closes it. Moving the pointer over the rows only highlights them and never scrolls; the next key press follows the focus again. A value that does not fit ends in an ellipsis and the footer shows the full text of the focused row. Rows come from `playback_info::PlaybackInfo`, a pure model built from the provider report, the stream info, the colour info and a `PipelineReading` from the player. A row with no source says unknown, or is left out when it only makes sense with data (dropped frames, buffer, last 10 seconds).
+The Info key or the keyboard I opens the first info tab and pressing it again closes it. On a live channel with guide data that is Programme; with no guide data (still loading, or none for the channel) the Programme tab is left out and it is Playback. `Controls::key_info_tab` is the one rule behind the key, the Info chip, a click on the programme card and the remote Info key. The Playback tab is a two column glass panel above the bar when the window is wide enough and one column when it is not (below half the design scale, so phones and small windows). It is at most 60 percent of the screen height, never wider than the window, scrolls with the focused row, the mouse wheel and touch drag (a scroll indicator shows on the right of each column), refreshes once a second and Back closes it. Moving the pointer over the rows only highlights them and never scrolls; the next key press follows the focus again. A value that does not fit ends in an ellipsis and the footer shows the full text of the focused row. Rows come from `playback_info::PlaybackInfo`, a pure model built from the provider report, the stream info, the colour info and a `PipelineReading` from the player. A row with no source says unknown, or is left out when it only makes sense with data (dropped frames, buffer, last 10 seconds).
 
 | Section | Row | Where it comes from |
 |---|---|---|
