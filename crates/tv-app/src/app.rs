@@ -196,6 +196,7 @@ pub struct App {
     input: tv_core::input::Input,
     clipboard: Box<dyn crate::clipboard::Clipboard>,
     hint_age: f32,
+    focus_logged: Option<(&'static str, usize, usize)>,
     remote_names: Option<crate::webos_input::Hints>,
     scroll_age: f32,
     list_drag: f32,
@@ -487,6 +488,7 @@ impl App {
             input: tv_core::input::Input::new(std::env::var("TVBENCH_KIOSK").is_ok()),
             clipboard: Box::new(crate::clipboard::MemoryClipboard::default()),
             hint_age: 99.0,
+            focus_logged: None,
             remote_names: None,
             scroll_age: 99.0,
             list_drag: 0.0,
@@ -2591,7 +2593,40 @@ impl App {
                     .lines(1),
             );
         }
+        self.log_focus_move(&lay);
         p
+    }
+
+    fn log_focus_move(&mut self, lay: &Layout) {
+        if self.setup.is_some() || self.sources.is_some() || self.network_view.is_some() {
+            return;
+        }
+        let name = if self.details.is_empty() {
+            self.screen_name()
+        } else {
+            "details"
+        };
+        let Some((row, col)) = self.focused() else {
+            return;
+        };
+        if self.focus_logged == Some((name, row, col)) {
+            return;
+        }
+        let Some(r) = self.slot_rect(row, col) else {
+            return;
+        };
+        self.focus_logged = Some((name, row, col));
+        let content = self
+            .active_ref()
+            .indicator(&self.env)
+            .map(|i| lay.h / i.size)
+            .unwrap_or(lay.h);
+        log::info!(
+            "focus {name} row {row} col {col} centre_y {:.3} content_h {:.0} view_h {:.0}",
+            r.center().1 / lay.h,
+            content,
+            lay.h
+        );
     }
 
     pub fn reduced(&self) -> bool {

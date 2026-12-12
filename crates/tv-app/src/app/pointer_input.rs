@@ -289,7 +289,7 @@ impl App {
         (view, env)
     }
 
-    fn active_ref(&self) -> &dyn Pointable {
+    pub(crate) fn active_ref(&self) -> &dyn Pointable {
         if let Some(d) = self.details.last() {
             return d;
         }

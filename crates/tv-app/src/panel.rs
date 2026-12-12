@@ -124,7 +124,8 @@ pub fn paint_list(p: &mut Painter, hits: &mut Hits, env: &Env, look: &ListLook) 
     let room = lay.h - top - 70.0;
     let visible = ((room / ROW_PITCH).floor() as usize).clamp(2, 14);
     let shown = look.rows.len().min(visible);
-    let spec = tv_core::scroll::ScrollSpec::new(look.rows.len() as f32, visible as f32, lay.anchor);
+    let anchor = lay.anchor_within(top + 12.0, shown.max(1) as f32 * ROW_PITCH);
+    let spec = tv_core::scroll::ScrollSpec::new(look.rows.len() as f32, visible as f32, anchor);
     let first = tv_core::scroll::scroll_target(&spec, look.selected as f32, 1.0).round() as usize;
     let first = first.min(look.rows.len().saturating_sub(shown));
     let panel = Rect::new(x, top, w, shown.max(1) as f32 * ROW_PITCH + 12.0);

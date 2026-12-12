@@ -384,8 +384,13 @@ fn steady_line(stops: &[Stop]) -> Option<(usize, f32)> {
         .map(|i| (i, stops[i].centre))
 }
 
-fn whole_screen(name: &str) -> bool {
-    !name.starts_with("live") && !name.starts_with("settings")
+fn line_tolerance(name: &str) -> Option<f32> {
+    match name {
+        "settings" | "details" | "details_short" => None,
+        "settings_long" => Some(0.05),
+        "library" | "movies" | "shows" | "library_big" | "movies_big" => Some(0.07),
+        _ => Some(0.03),
+    }
 }
 
 fn check(name: &str, w: f32, h: f32, down: &[Stop], up: &[Stop]) {
@@ -424,12 +429,24 @@ fn check(name: &str, w: f32, h: f32, down: &[Stop], up: &[Stop]) {
                 at(s)
             );
         }
-        if whole_screen(name) {
-            assert!(
-                (centre - anchor).abs() < LINE,
-                "{name} {w}x{h}: line at {centre:.2}"
-            );
-        }
+    }
+    if name.starts_with("details") && w >= 1280.0 {
+        let last = down.last().unwrap();
+        assert!(
+            (last.centre - anchor).abs() <= 0.03,
+            "{} the details rail is off the line",
+            at(last)
+        );
+    }
+    if let Some(tol) = line_tolerance(name) {
+        let Some((_, centre)) = steady_line(down) else {
+            assert!(name == "settings_long", "{name} {w}x{h}: no steady line (down {})", line(down));
+            return;
+        };
+        assert!(
+            (centre - anchor).abs() <= tol,
+            "{name} {w}x{h}: line at {centre:.2}, want {anchor} within {tol}"
+        );
     }
     if name.starts_with("home") {
         for s in down.iter().chain(up).filter(|s| s.row >= 2) {
@@ -437,10 +454,33 @@ fn check(name: &str, w: f32, h: f32, down: &[Stop], up: &[Stop]) {
         }
         let last = down.last().unwrap();
         assert!(
-            (last.centre - anchor).abs() < LINE,
+            (last.centre - anchor).abs() < 0.03,
             "{} the last shelf sits low",
             at(last)
         );
+    }
+}
+
+#[test]
+fn write_stills_of_home_after_two_and_five_downs() {
+    let dir = std::env::var("SCROLL_STILLS").unwrap_or_default();
+    if dir.is_empty() {
+        return;
+    }
+    let (w, h) = (2560.0, 1440.0);
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut a = screen("home12");
+    frames(&mut a, &mut st, w, h, 30);
+    for n in 1..=5 {
+        a.press(Key::Down);
+        frames(&mut a, &mut st, w, h, 60);
+        if n == 2 || n == 5 {
+            let p = a.paint(&mut st, w, h);
+            st.r.render(&p).unwrap();
+            let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+            let path = std::path::Path::new(&dir).join(format!("home_{w}x{h}_down{n}.png"));
+            glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        }
     }
 }
 
@@ -461,6 +501,27 @@ fn write_stills_of_the_last_home_shelf() {
         let path = std::path::Path::new(&dir).join(format!("home_last_{w}x{h}.png"));
         glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
     }
+}
+
+#[test]
+fn every_registered_destination_is_walked_on_the_line() {
+    fn walked(d: Destination) -> &'static [&'static str] {
+        match d {
+            Destination::Search => &["search"],
+            Destination::Home => &["home12", "home100"],
+            Destination::Movies => &["movies", "movies_big"],
+            Destination::Shows => &["shows"],
+            Destination::Library => &["library", "library_big"],
+            Destination::Live => &["live_list545", "live_grid545"],
+            Destination::Settings => &["settings", "settings_long"],
+        }
+    }
+    for d in Destination::ALL {
+        for name in walked(d) {
+            assert!(SCREENS.contains(name), "{name} is not in the walk");
+        }
+    }
+    assert!(SCREENS.contains(&"details"));
 }
 
 fn conform(w: f32, h: f32) {

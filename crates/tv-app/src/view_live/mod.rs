@@ -348,6 +348,7 @@ impl LiveView {
         if self.programmes_row.is_some() {
             self.geo = lp::geometry(lay, false, lp::PROG_ROW_H, lp::LIST_GAP);
         }
+        self.anchor = lay.anchor_within(self.geo.area.y, self.geo.area.h);
         if !list {
             self.model.set_window_secs(lp::window_for(self.geo.grid_w));
         }
