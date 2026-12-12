@@ -126,14 +126,19 @@ pub fn scan_job_for(
     })
 }
 
+fn toast_config() -> glass_bench_ui::ToastConfig {
+    glass_bench_ui::ToastConfig {
+        max_visible: 1,
+        duration: TOAST_SECS,
+        max_lines: 3,
+        ..Default::default()
+    }
+}
+
 fn toast_stack(reduced: bool) -> glass_bench_ui::ToastStack {
     glass_bench_ui::ToastStack::new(
         &ui::skin().theme.with_reduced_motion(reduced),
-        glass_bench_ui::ToastConfig {
-            max_visible: 1,
-            duration: TOAST_SECS,
-            ..Default::default()
-        },
+        toast_config(),
     )
 }
 
@@ -921,6 +926,25 @@ impl App {
 
     pub fn failure_text(&self) -> String {
         self.toast_text().unwrap_or_default().to_string()
+    }
+
+    fn paint_toasts(&mut self, st: &mut Stage, p: &mut Painter, lay: &Layout) {
+        let views = self.toast.views();
+        if views.is_empty() {
+            return;
+        }
+        let skin = ui::skin();
+        let measures = glass_bench_ui::measure_toasts_with(&mut st.r, &skin, &views);
+        let safe = Rect::new(56.0, 0.0, (lay.w - 112.0).max(1.0), lay.h - 22.0);
+        let layout = glass_bench_ui::layout_toasts_broken(
+            &mut st.r,
+            &skin,
+            &toast_config(),
+            &views,
+            &measures,
+            safe,
+        );
+        glass_bench_ui::toast_stack(p, &skin, &views, &layout);
     }
 
     pub fn show_toast(&mut self, text: &str) {
@@ -2516,38 +2540,7 @@ impl App {
             crate::programme_card::paint_card(&mut p, r, info, lay.stacked(), a);
         }
         self.register_seek_bar();
-        if let Some(t) = self.toast.views().last()
-            && let Some(text) = self.toast_shown.clone()
-        {
-            let a = if t.leaving { t.alpha } else { 1.0 };
-            let style = TextStyle::new(30.0, 700, crate::ui::txt(a));
-            let room = (lay.w - 2.0 * 56.0).clamp(200.0, 1200.0);
-            let probe = style.width(room - 80.0).lines(3);
-            let m = st.r.measure_text(&text, &probe);
-            let tw = m.width.min(room - 80.0);
-            let rect = Rect::new(
-                lay.w * 0.5 - tw * 0.5 - 40.0,
-                lay.h - 78.0 - m.height - 40.0,
-                tw + 80.0,
-                m.height + 40.0,
-            );
-            p.shadow(
-                rect,
-                36.0,
-                40.0,
-                tv_core::geom::Color::BLACK.alpha(0.5 * a),
-                0.0,
-                10.0,
-            );
-            p.fill(rect, 36.0, INK.alpha(0.88 * a));
-            p.ring(rect, 36.0, 1.5, paper(0.2 * a));
-            p.text(
-                rect.x + 40.0,
-                rect.y + 20.0,
-                &text,
-                style.width(tw + 4.0).lines(3),
-            );
-        }
+        self.paint_toasts(st, &mut p, &lay);
         if self.saver.is_none() {
             self.paint_input_overlays(st, &mut p, &lay);
         }

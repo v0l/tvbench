@@ -19,11 +19,12 @@ fn toast_boxes(st: &mut Stage, text: &str, w: f32, h: f32) -> Vec<(String, f32, 
     a.wait_loaded();
     a.settle(0.5);
     a.show_toast(text);
+    a.settle(0.6);
     st.begin_frame(1.0 / 60.0);
     let p = a.paint(st, w, h);
     st.r.measured_text_boxes(&p)
         .into_iter()
-        .filter(|b| b.0 == text)
+        .filter(|b| b.0.len() > 3 && text.contains(b.0.as_str()))
         .collect()
 }
 
@@ -90,10 +91,7 @@ fn a_long_toast_takes_more_than_one_line() {
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     let narrow = toast_boxes(&mut st, LUMINA_NOTE, 390.0, 844.0);
     let one_line = toast_boxes(&mut st, "Cannot play: x", 390.0, 844.0);
-    assert!(
-        narrow[0].4 > one_line[0].4 * 1.5,
-        "{} {}",
-        narrow[0].4,
-        one_line[0].4
-    );
+    assert_eq!(one_line.len(), 1);
+    assert!(narrow.len() >= 2, "{} lines", narrow.len());
+    assert!(narrow.len() <= 3, "{} lines", narrow.len());
 }
