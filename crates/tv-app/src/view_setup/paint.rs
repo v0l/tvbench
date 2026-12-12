@@ -247,23 +247,13 @@ impl SetupView {
             }
         }
         p.pop_clip();
-        if rows.len() > VISIBLE_ROWS {
-            let track = Rect::new(panel.right() - 14.0, panel.y + 24.0, 5.0, panel.h - 48.0);
-            p.fill(track, 2.5, paper(0.12));
-            let frac = VISIBLE_ROWS as f32 / rows.len() as f32;
-            let pos = scroll / (rows.len() - VISIBLE_ROWS).max(1) as f32;
-            let knob_h = track.h * frac;
-            p.fill(
-                Rect::new(
-                    track.x,
-                    track.y + (track.h - knob_h) * pos.clamp(0.0, 1.0),
-                    5.0,
-                    knob_h,
-                ),
-                2.5,
-                paper(0.6),
-            );
-        }
+        ui::row_scroll_thumb(
+            p,
+            Rect::new(panel.x, panel.y + 12.0, panel.w, shown as f32 * ROW_PITCH),
+            rows.len(),
+            ROW_PITCH,
+            scroll,
+        );
     }
 
     pub(super) fn paint_entry(&mut self, st: &mut Stage, p: &mut Painter, copy: &Copy, reduced: bool) {
