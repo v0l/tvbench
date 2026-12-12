@@ -20,7 +20,16 @@ struct Entry {
     open: fn() -> App,
 }
 
-const NO_LIST: [&str; 4] = ["view_details", "view_scan", "view_channels", "view_fixmatch"];
+const NO_LIST: [(&str, &str); 2] = [
+    (
+        "view_channels",
+        "ChannelsView is never opened as a panel by the app: Live replaced it, only unit tests build it",
+    ),
+    (
+        "view_fixmatch",
+        "its candidate rows come from a metadata search job that the harness cannot fill without a live metadata service",
+    ),
+];
 
 fn stage() -> Stage {
     Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap()
@@ -219,6 +228,77 @@ fn network() -> App {
     tuner()
 }
 
+fn scan() -> App {
+    use tv_providers::tuner::book::Kind;
+    use tv_providers::tuner::mpegts::Polarisation;
+    use tv_providers::tuner::progress::{Board, FoundService, Phase};
+    use tv_providers::tuner::{Reading, Tune};
+    let tune = |mhz: u32| Tune::satellite(mhz * 1000, Polarisation::Vertical, 23_000, true);
+    let mut b = Board::new(0, 2500);
+    let mut lines = Vec::new();
+    for i in 0..14u32 {
+        let mhz = 10_773 + i * 37;
+        b.begin(&tune(mhz), i as u64 * 4000);
+        b.signal(
+            Some(Reading {
+                locked: true,
+                strength: 71,
+                quality: 64,
+            }),
+            i as u64 * 4000 + 200,
+        );
+        b.services(
+            (0..3)
+                .map(|k| FoundService {
+                    key: format!("{mhz}:{k}"),
+                    name: format!("Channel {mhz} {k}"),
+                    number: 0,
+                    kind: Kind::Tv,
+                    encrypted: false,
+                    hd: k == 0,
+                    freq_khz: mhz * 1000,
+                    service_id: 100 + k,
+                    pids: vec![0, 256, 257],
+                })
+                .collect(),
+        );
+        b.finish(false, 3, None, i as u64 * 4000 + 3500);
+        lines.push((mhz * 1000, "3 new services".to_string()));
+    }
+    b.phase = Phase::Finished;
+    let done = lines.len() as u32;
+    let view = tv_providers::tuner::connector::ScanView {
+        generation: 1,
+        running: false,
+        phase: Phase::Finished,
+        done,
+        total: done,
+        found: b.found.len() as u32,
+        label: String::new(),
+        lines: Arc::new(lines),
+        error: None,
+        error_detail: None,
+        board: b,
+        rev: 1,
+        now_ms: 60_000,
+    };
+    let mut a = stress();
+    a.open_scan_showing(view);
+    a
+}
+
+fn details() -> App {
+    let mut a = stress();
+    let mut item = tv_core::media::MediaItem::new(
+        MediaId::new("demo", "show"),
+        tv_core::media::MediaKind::Show,
+        "A show with many seasons",
+    );
+    item.overview = Some("x".into());
+    a.open_details_item(item);
+    a
+}
+
 const TABLE: &[Entry] = &[
     Entry { view: "view_home", how: "Home tab rows", open: || tab(Destination::Home) },
     Entry { view: "view_library", how: "Movies tab, wheel and pointer over the grid rows", open: || tab(Destination::Movies) },
@@ -232,6 +312,8 @@ const TABLE: &[Entry] = &[
     Entry { view: "view_logs", how: "Settings, Logs panel with 260 lines", open: logs },
     Entry { view: "view_metadata", how: "Settings, Metadata panel", open: metadata },
     Entry { view: "view_sources", how: "Settings, Add source editor", open: sources },
+    Entry { view: "view_scan", how: "Tuner scan result lists", open: scan },
+    Entry { view: "view_details", how: "Details screen buttons", open: details },
     Entry { view: "view_setup", how: "First boot setup with 9 found servers", open: setup },
     Entry { view: "view_network", how: "Settings, Network (os feature)", open: network },
 ];
@@ -281,7 +363,7 @@ fn every_view_module_with_rows_is_in_the_hover_table() {
     let listed: Vec<&str> = TABLE.iter().map(|e| e.view).collect();
     let missing: Vec<String> = views_in_source()
         .into_iter()
-        .filter(|v| !listed.contains(&v.as_str()) && !NO_LIST.contains(&v.as_str()))
+        .filter(|v| !listed.contains(&v.as_str()) && !NO_LIST.iter().any(|(n, _)| n == v))
         .collect();
     assert!(
         missing.is_empty(),

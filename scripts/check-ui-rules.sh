@@ -32,7 +32,12 @@ rule no-hit-test-in-views '\.contains\((at|x|px|pos|pointer)' "${view_files[@]}"
 rule settings-storage '"[^"]*\.json"|std::fs::write' "${view_files[@]}" "$src/settings_rows.rs" "$src/settings_registry.rs"
 rule no-frame-lerp-scroll 'scroll[a-z_]* \+= \(' "${view_files[@]}"
 
-hover_scroll=$(awk '/^    (pub )?fn (hover|player_hover)\(/ {on=1} on && /(scroll_to|ensure_visible|set_offset|follow_focus|\.wheel\()/ {print FILENAME":"FNR": "$0} on && /^    }$/ {on=0}' "$src/app/pointer_input.rs")
+hover_scroll=$(awk '
+    FNR == 1 { on = 0 }
+    /^    (pub )?(\(crate\) )?fn (hover|player_hover|focus_at|focus_cell)\(/ { on = 1 }
+    on && /(scroll_to|ensure_visible|set_offset|follow_focus|\.wheel\(|\.restore\()/ { print FILENAME":"FNR": "$0 }
+    on && /^    }$/ { on = 0 }
+' "${all_files[@]}")
 [ -n "$hover_scroll" ] && bad no-scroll-from-hover "$hover_scroll"
 
 mapfile -t settings_files < <(find "$src/view_settings" -name '*.rs' | sort)
