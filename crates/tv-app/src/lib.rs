@@ -11,6 +11,7 @@ pub mod settings_registry;
 pub mod settings_rows;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod audio_probe;
+pub mod av_offset;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod pw_xruns;
 #[cfg(all(target_os = "linux", feature = "desktop"))]

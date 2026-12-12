@@ -45,7 +45,7 @@ The default is `warn` for dependencies and `info` for the tvbench crates (`tvben
 
 Dependencies log through the same logger, so `RUST_LOG=hwmedia=debug` or `RUST_LOG=lumina_video_core=debug` shows what those crates say, in the same file (lumina logs with `tracing`, whose `log` feature is on in this tree). The pinned lumina and hwmedia crates are not edited here.
 
-`TVBENCH_TRACE_LOOP` still turns on the per frame `loop`, `slow_frame`, `slow_gap` and `audio-health` lines; they are written at info so they show at the default level while it is set.
+`TVBENCH_TRACE_LOOP` still turns on the per frame `loop`, `slow_frame`, `slow_gap` and `audio-health` lines; they are written at info so they show at the default level while it is set. It also turns on `av-offset` lines every 5 seconds: per second, the mean of audio presentation minus video presentation for each frame shown (video PTS against the audio clock, which is samples written minus the frames still queued in the ALSA device), so a positive number means the sound comes after the picture.
 
 ## What a log starts with
 
@@ -65,6 +65,12 @@ Every start writes this block at info before anything else:
 The file is cut when it would pass 4 MiB (`ROTATE_BYTES`): `tvbench.log` becomes `tvbench.log.1`, `.1` becomes `.2`, and so on; 5 files are kept (`KEEP_FILES`), so the log never takes more than 20 MiB.
 
 How those numbers were chosen. A busy session was measured with the real binary on the software renderer: the `both` benchmark scenario (Home rows, Details, Live, Settings, Search typing, then 30 s of playback of `tests/data/bench_clip.mp4`), 84 s in all. At the default level it wrote 204 lines and 22.7 KB per minute; with the tvbench crates at debug, 245 lines and 27.9 KB per minute. Menus alone are much quieter (31 lines and 2.8 KB per minute at info, 35 lines and 3.2 KB at debug); playback is what fills the log, and 280 of the 344 debug lines were `lumina_video_core::sync_metrics` underrun and stall warnings from the software decode on that host. Storage on the boxes: the Pi keeps state on its data partition on the SD card and the TV has 3.9 GB free on `/media` with a 966 MB `/var` overlay and a 986 MB `/tmp` tmpfs ([webos.md](webos.md)). The log is never put in tmpfs, so it survives the restart that follows a crash. One 4 MiB file holds about 2.5 hours of busy playback at debug (4 MiB at 27.9 KB per minute is 150 minutes), so a whole evening's problem is in the current file and the one before it. Five files, 20 MiB, are about 12 hours of busy debug playback and 0.5 percent of the TV's free space, a quarter of the 80 MB the ipk itself is allowed. At the busiest measured rate the log writes about 40 MB a day of continuous playback, appended in 64 KiB blocks, which is small next to what the image cache and the guide write on the same card.
+
+## Repeated lines
+
+A line whose text matches an earlier one from the same module apart from its digits (`Buffer underrun #41 at t=...`, `Decode stall #41`) is written at most `REPEATS_PER_SECOND` times a second. The first such line of the next second carries a `N more like "..." in the last second` line before it, so nothing is lost but the copies.
+
+How the rate was chosen. The budget is the 4 rotated files, 16 MiB, so the current file can be cut at any moment and 30 minutes are still kept. On the Pi, a 48 minute live playback wrote 503 ordinary lines, 82.8 KB (1.7 KB a minute, 165 bytes a line), next to 118762 underrun and stall lines (112 bytes a line, 41 a second) that filled 20 MiB in under an hour. Allowing up to 4 messages flooding at once with 160 byte lines for 1800 seconds gives 16777216 / (4 x 160 x 1800) = 14 lines a second for each. That is at most 16.1 MB in 30 minutes for the flood plus 51 KB of ordinary lines, inside the 16 MiB. `the_repeat_rate_keeps_thirty_minutes_in_the_file_budget` checks the sum.
 
 ## Writing without stalling the UI
 

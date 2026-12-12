@@ -48,6 +48,7 @@ impl RadioCore {
             Settings {
                 follow_video_clock: false,
                 relative: true,
+                origin: None,
             },
         );
         Ok(RadioCore {
