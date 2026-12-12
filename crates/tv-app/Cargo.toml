@@ -52,6 +52,10 @@ name = "demux_hostile"
 path = "tests/demux_hostile.rs"
 
 [[test]]
+name = "record_old_sequence"
+path = "tests/record_old_sequence.rs"
+
+[[test]]
 name = "app_log"
 path = "tests/app_log.rs"
 
@@ -119,7 +123,7 @@ desktop = ["dep:winit", "dep:arboard", "dep:lumina-video-core", "lumina-video-co
 os = ["tv-core/os", "dep:tvbench-apt-helper", "dep:drm"]
 direct-drm = ["desktop", "os", "wgpu/drm"]
 ios = ["dep:winit"]
-webos = ["wgpu/gles"]
+webos = ["wgpu/gles", "dep:lumina-video-core"]
 
 [dependencies]
 tv-core = { path = "../tv-core" }
