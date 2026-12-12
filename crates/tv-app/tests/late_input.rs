@@ -77,3 +77,40 @@ fn a_device_node_that_cannot_be_opened_yet_is_retried() {
         }
     ));
 }
+
+#[test]
+fn a_device_that_went_away_and_came_back_on_the_same_node_is_read_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let proc_path = dir.path().join("devices");
+    let input = dir.path().join("input");
+    std::fs::create_dir(&input).unwrap();
+    std::fs::write(&proc_path, REMOTE).unwrap();
+    std::fs::write(input.join("event1"), record(103, 1)).unwrap();
+    let (tx, rx) = channel();
+    let (p, i) = (
+        proc_path.to_string_lossy().into_owned(),
+        input.to_string_lossy().into_owned(),
+    );
+    thread::spawn(move || watch_paths(p, i, Duration::from_millis(20), tx));
+    let first = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(matches!(
+        first,
+        Event::Key {
+            key: KeyName::Up,
+            ..
+        }
+    ));
+    thread::sleep(Duration::from_millis(200));
+    std::fs::write(input.join("event1"), record(108, 1)).unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let mut saw_down = false;
+    while std::time::Instant::now() < deadline && !saw_down {
+        if let Ok(Event::Key {
+            key: KeyName::Down, ..
+        }) = rx.recv_timeout(Duration::from_millis(200))
+        {
+            saw_down = true;
+        }
+    }
+    assert!(saw_down, "the node was never opened again after the device went away");
+}

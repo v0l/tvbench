@@ -246,7 +246,11 @@ fn watch(tx: Sender<Event>) {
 #[cfg(feature = "os")]
 pub fn watch_paths(proc_devices: String, dev_dir: String, every: Duration, tx: Sender<Event>) {
     let mut open: Vec<String> = Vec::new();
+    let (ended_tx, ended_rx) = std::sync::mpsc::channel::<String>();
     loop {
+        while let Ok(gone) = ended_rx.try_recv() {
+            open.retain(|e| *e != gone);
+        }
         let text = std::fs::read_to_string(&proc_devices).unwrap_or_default();
         for dev in parse_proc_devices(&text) {
             if !dev.is_remote_or_keyboard() || open.contains(&dev.event) {
@@ -257,7 +261,12 @@ pub fn watch_paths(proc_devices: String, dev_dir: String, every: Duration, tx: S
                 Ok(f) => {
                     open.push(dev.event.clone());
                     let tx = tx.clone();
-                    thread::spawn(move || read_device(dev, path, f, tx));
+                    let ended = ended_tx.clone();
+                    thread::spawn(move || {
+                        let event = dev.event.clone();
+                        read_device(dev, path, f, tx);
+                        let _ = ended.send(event);
+                    });
                 }
                 Err(e) => log::warn!("input {path}: {e}"),
             }

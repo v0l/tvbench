@@ -25,6 +25,7 @@ struct Entry {
     open: fn() -> App,
     shape: fn() -> Vec<usize>,
     sources: &'static [&'static str],
+    start: (usize, usize),
 }
 
 fn board() -> Vec<usize> {
@@ -268,30 +269,35 @@ fn registry() -> Vec<Entry> {
             open: open_search_keys,
             shape: search_shape,
             sources: &["view_search.rs"],
+            start: (0, 0),
         },
         Entry {
             name: "first boot source field",
             open: open_setup_field,
             shape: board,
             sources: &["tv-core/src/sources/editor.rs", "tv-core/src/setup/machine.rs"],
+            start: (1, 0),
         },
         Entry {
             name: "sources editor field",
             open: open_sources_field,
             shape: board,
             sources: &["tv-core/src/sources/editor.rs"],
+            start: (1, 0),
         },
         Entry {
             name: "metadata key",
             open: open_metadata_key,
             shape: board,
             sources: &["view_metadata/mod.rs"],
+            start: (1, 0),
         },
         Entry {
             name: "fix match id",
             open: open_fixmatch_id,
             shape: board,
             sources: &["view_fixmatch.rs"],
+            start: (1, 0),
         },
     ];
     #[cfg(feature = "os")]
@@ -301,18 +307,21 @@ fn registry() -> Vec<Entry> {
             open: open_setup_wifi,
             shape: board,
             sources: &["tv-core/src/setup/machine.rs"],
+            start: (1, 0),
         },
         Entry {
             name: "network wifi password",
             open: open_network_wifi_password,
             shape: board,
             sources: &["view_network/actions.rs"],
+            start: (1, 0),
         },
         Entry {
             name: "network device name",
             open: open_network_hostname,
             shape: board,
             sources: &["view_network/actions.rs"],
+            start: (1, 0),
         },
     ]);
     all
@@ -534,7 +543,9 @@ fn the_real_key_paths_walk_every_keyboard_the_same_way_and_return_to_the_column(
     for entry in registry() {
         let mut base = (entry.open)();
         let start = focus(&base).unwrap();
+        assert_eq!(start, entry.start, "{}: the keyboard opens on its own start cell", entry.name);
         let by_press = trail_by_press(&mut base);
+        println!("TRAIL {} start {:?} {:?}", entry.name, start, by_press);
         let mut direct = (entry.open)();
         assert_eq!(trail_by_evdev(&mut direct), by_press, "{} evdev path", entry.name);
         #[cfg(any(feature = "desktop", feature = "ios"))]

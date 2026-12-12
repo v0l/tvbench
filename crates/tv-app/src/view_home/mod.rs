@@ -315,7 +315,7 @@ impl HomeView {
 
     fn y_spec(&self) -> tv_core::scroll::ScrollSpec {
         let (top, h) = self.row_box(self.first_row + self.total_rows().max(1) - 1);
-        tv_core::scroll::ScrollSpec::screen(self.content_h(), self.view_h, self.anchor)
+        tv_core::scroll::ScrollSpec::new(self.content_h(), self.view_h, self.anchor).end_at_anchor()
             .last_row(top, h)
             .scroll_when_short()
     }
