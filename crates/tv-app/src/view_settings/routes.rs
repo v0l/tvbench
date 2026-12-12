@@ -65,8 +65,25 @@ impl SettingsView {
         };
         let page = path.split('/').next().unwrap_or_default().to_string();
         self.cat = i;
-        self.show_page(env, Page::Path(page));
-        let row = self.cells.iter().position(|c| c.path == path).unwrap_or(0);
+        self.show_page(env, Page::Path(page.clone()));
+        let row = match self.cells.iter().position(|c| c.path == path) {
+            Some(r) => r,
+            None => {
+                let at = self
+                    .screen
+                    .model
+                    .page(&page)
+                    .and_then(|(_, rows)| {
+                        let leaf = path.rsplit('/').next().unwrap_or_default();
+                        rows.iter().position(|r| r.id == leaf)
+                    })
+                    .unwrap_or(0);
+                self.cells
+                    .iter()
+                    .rposition(|c| c.page_index <= at)
+                    .unwrap_or(0)
+            }
+        };
         self.focus_cell(env, row, 0);
         self.remember();
         true
@@ -114,7 +131,8 @@ impl SettingsView {
         let focus = old.grid.focus();
         self.show_page(env, old.screen.page.clone());
         let row = focus.row.min(self.cells.len().saturating_sub(1));
-        self.focus_cell(env, row, focus.col);
+        let col = if cat == CategoryId::Sources { 0 } else { focus.col };
+        self.focus_cell(env, row, col);
     }
 
     pub fn focus_cell_at(&mut self, row: usize, col: usize, env: &mut Env) {
