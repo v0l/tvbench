@@ -39,6 +39,7 @@ struct EsEntry {
     pid: u16,
     kind: StreamKind,
     lang: Option<String>,
+    narration: bool,
 }
 
 struct Pes {
@@ -119,6 +120,7 @@ fn parse_pmt(section: &[u8]) -> Option<Vec<EsEntry>> {
             _ => None,
         };
         let mut lang = None;
+        let mut narration = false;
         let mut d = 0;
         while d + 2 <= desc.len() {
             let tag = desc[d];
@@ -128,14 +130,17 @@ fn parse_pmt(section: &[u8]) -> Option<Vec<EsEntry>> {
                 0x6A if stream_type == 6 => kind = Some(StreamKind::Ac3),
                 0x7A if stream_type == 6 => kind = Some(StreamKind::Eac3),
                 0x0A if body.len() >= 3 => {
-                    lang = Some(String::from_utf8_lossy(&body[..3]).to_string());
+                    let code = String::from_utf8_lossy(&body[..3]).to_string();
+                    narration |= body.get(3) == Some(&3)
+                        || matches!(code.to_ascii_lowercase().as_str(), "nar" | "qad");
+                    lang = Some(code);
                 }
                 _ => {}
             }
             d += 2 + n;
         }
         if let Some(kind) = kind {
-            out.push(EsEntry { pid, kind, lang });
+            out.push(EsEntry { pid, kind, lang, narration });
         }
     }
     Some(out)
@@ -312,7 +317,8 @@ impl TsDemuxer {
             self.video_pid = Some(v.pid);
             self.video_kind = Some(v.kind);
         }
-        self.selected = entries.iter().find(|e| !e.kind.is_video()).map(|e| e.pid);
+        let audio = || entries.iter().filter(|e| !e.kind.is_video());
+        self.selected = audio().find(|e| !e.narration).or_else(|| audio().next()).map(|e| e.pid);
         self.info.selected_audio = self.selected.map(|p| p as i64);
         self.streams = entries;
     }
