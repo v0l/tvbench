@@ -143,7 +143,7 @@ fn details_rail_moves_to_the_anchor_line() {
         let (_, row, f) = walked[2];
         assert!(row >= 1);
         assert!(
-            (f - tv_core::scroll::ANCHOR).abs() < 0.12,
+            (f - tv_core::scroll::ANCHOR).abs() < 0.01,
             "{w}x{h}: details rail centre at {f:.2} of the screen height"
         );
     }

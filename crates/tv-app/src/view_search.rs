@@ -35,6 +35,7 @@ fn key_grid(specs: Vec<RowSpec>) -> FocusGrid {
     FocusGrid::new(specs).aligned(Align::Column)
 }
 const CLIP_TOP: f32 = 150.0;
+const RESULT_CAPTION: f32 = 40.0;
 
 pub struct SearchView {
     pub query: TextField,
@@ -200,7 +201,7 @@ impl SearchView {
         let f = self.grid.focus();
         let target = if f.row >= KEY_ROWS {
             let top = 720.0 + self.dy + (f.row - KEY_ROWS) as f32 * PITCH_Y;
-            poster_scroll(self.view_h, self.anchor, self.content_h(), top, CARD.1 + 90.0, CLIP_TOP + 20.0)
+            poster_scroll(self.view_h, self.anchor, self.content_h(), top, CARD.1 + RESULT_CAPTION, CLIP_TOP + 20.0)
         } else {
             0.0
         };
@@ -443,7 +444,7 @@ impl SearchView {
             paint_title(st, p, &it.title, spans, rect, look.focus);
             p.pop_transform();
             self.hits.item(
-                Rect::new(rect.x, rect.y, rect.w, rect.h + 40.0),
+                Rect::new(rect.x, rect.y, rect.w, rect.h + RESULT_CAPTION),
                 Some(clip),
                 KEY_ROWS + i / self.cols,
                 i % self.cols,
