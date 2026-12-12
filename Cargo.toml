@@ -7,6 +7,7 @@ members = ["tools/xtask", "crates/tv-core", "crates/tv-app", "crates/tv-provider
 glass_bench_core = { git = "https://github.com/v0l/glass_bench", rev = "e16ac07d9a9c79fe32847c9fab9c17e39217747f" }
 glass_bench_render = { git = "https://github.com/v0l/glass_bench", rev = "e16ac07d9a9c79fe32847c9fab9c17e39217747f" }
 glass_bench_ui = { git = "https://github.com/v0l/glass_bench", rev = "e16ac07d9a9c79fe32847c9fab9c17e39217747f" }
+glass_bench_widgets = { git = "https://github.com/v0l/glass_bench", rev = "e16ac07d9a9c79fe32847c9fab9c17e39217747f" }
 
 [patch."https://github.com/v0l/hwmedia"]
 hwmedia = { git = "https://github.com/v0l/hwmedia//", rev = "2c832828e10b9157d9d2082d34dd8cfab6e42414" }

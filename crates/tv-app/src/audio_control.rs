@@ -427,19 +427,55 @@ impl AudioControl {
         ids
     }
 
-    pub fn step_output(&mut self, dir: i32) {
-        let ids = self.output_choices();
+    pub fn output_choice_labels(&self) -> Vec<String> {
+        self.output_choices()
+            .iter()
+            .map(|id| {
+                if id == tv_core::audio::settings::AUTO {
+                    "Auto".to_string()
+                } else if let Some(name) = id.strip_prefix(SINK_PREFIX) {
+                    self.server_state
+                        .description_of(name)
+                        .unwrap_or_else(|| name.to_string())
+                } else {
+                    self.list
+                        .iter()
+                        .find(|o| &o.id == id)
+                        .map(|o| o.name.clone())
+                        .unwrap_or_else(|| id.clone())
+                }
+            })
+            .collect()
+    }
+
+    pub fn output_choice_index(&self) -> usize {
         let current = if self.settings.output == tv_core::audio::settings::SYSTEM_DEFAULT {
             tv_core::audio::settings::AUTO
         } else {
             self.settings.output.as_str()
         };
-        let at = ids.iter().position(|i| i == current).unwrap_or(0) as i32;
-        let next = (at + dir).rem_euclid(ids.len() as i32) as usize;
-        self.settings.output = ids[next].clone();
-        self.host.raw_chosen = !ids[next].starts_with(SINK_PREFIX)
-            && ids[next] != tv_core::audio::settings::AUTO;
+        self.output_choices()
+            .iter()
+            .position(|i| i == current)
+            .unwrap_or(0)
+    }
+
+    pub fn choose_output(&mut self, index: usize) {
+        let ids = self.output_choices();
+        let Some(id) = ids.get(index) else {
+            return;
+        };
+        self.settings.output = id.clone();
+        self.host.raw_chosen =
+            !id.starts_with(SINK_PREFIX) && id != tv_core::audio::settings::AUTO;
         self.refresh();
+    }
+
+    pub fn step_output(&mut self, dir: i32) {
+        let ids = self.output_choices();
+        let at = self.output_choice_index() as i32;
+        let next = (at + dir).rem_euclid(ids.len() as i32) as usize;
+        self.choose_output(next);
     }
 
     pub fn apply(&self, player: &mut dyn crate::player::Player) {

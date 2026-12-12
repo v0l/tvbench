@@ -1,54 +1,7 @@
 use glass_bench_core::settings::{Category, Hit, Row, SettingsModel};
-use glass_bench_render::{Painter, TextAlign, TextStyle};
-use tv_core::geom::Rect;
 
 use crate::settings_registry::{self as registry, CategoryId, Context, Kind};
-use crate::stage::Stage;
-use crate::ui::{self, INK, paper};
 use crate::view_settings::Pref;
-
-pub const ROW_PITCH: f32 = 98.0;
-pub const ROW_H: f32 = 86.0;
-
-pub struct RowLook<'a> {
-    pub label: &'a str,
-    pub value: &'a str,
-    pub focus: f32,
-}
-
-pub fn paint_row(st: &mut Stage, p: &mut Painter, panel: Rect, visible: Rect, look: &RowLook) -> Rect {
-    let pill_w = (panel.w * 0.5).clamp(260.0, 480.0);
-    ui::glass(p, panel, 30.0, 0.25);
-    let value_x = panel.right() - 30.0 - pill_w;
-    let label_w = (value_x - panel.x - 60.0).max(120.0);
-    let label_style = TextStyle::new(28.0, 700, ui::txt(1.0)).width(label_w).lines(2);
-    let lines = st.r.measure_text(look.label, &label_style).height;
-    let text_top = panel.y + (ROW_H - lines) * 0.5;
-    if text_top + lines > visible.y && text_top + lines <= visible.bottom() {
-        p.text(panel.x + 36.0, text_top, look.label, label_style);
-    }
-    let (f, ring) = ui::hover_split(look.focus);
-    let rect = Rect::new(value_x, panel.y + 7.0, pill_w, 72.0);
-    p.push_scale_about(rect.x + pill_w * 0.5, rect.y + 36.0, 1.0 + 0.06 * f);
-    if f > 0.02 {
-        p.glow(rect, 40.0, 40.0, paper(0.3 * f));
-    }
-    p.fill(rect, 40.0, paper(0.10 + 0.86 * f + ui::hover_lift(0.10) * ring));
-    let value_style = TextStyle::new(26.0, 700, ui::txt(0.92).mix(INK, f))
-        .width(pill_w - 24.0)
-        .align(TextAlign::Center)
-        .lines(2);
-    let vh = st.r.measure_text(look.value, &value_style).height;
-    if rect.y + (rect.h + vh) * 0.5 > visible.y && rect.y + (rect.h + vh) * 0.5 <= visible.bottom() {
-        p.text(rect.x + 12.0, rect.y + (rect.h - vh) * 0.5, look.value, value_style);
-    }
-    p.pop_transform();
-    rect
-}
-
-pub fn row_top(row: usize) -> f32 {
-    row as f32 * ROW_PITCH
-}
 
 pub fn category_slug(id: CategoryId) -> String {
     registry::category(id).slug.to_string()

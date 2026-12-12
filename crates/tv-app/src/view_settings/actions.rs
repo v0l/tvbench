@@ -1,118 +1,214 @@
-use tv_core::focus::Key;
+use glass_bench_core::settings::Value;
+use glass_bench_widgets::settings::SettingsChange;
+use tv_core::audio::settings::CHANNEL_CHOICES;
 
 use crate::app::Env;
-use crate::view_home::Outcome;
+use crate::audio_control::Row as AudioRow;
+use crate::subtitle_prefs::Row as SubRow;
+use crate::view_home::{Outcome, SourceCmd};
 
+use super::model::ADD_SOURCE;
 use super::{
-    Pref, SettingsView, cycle_mode, cycle_quality, idle_choices, next_quality, next_render_scale,
+    Change, Pref, SettingsView, deint_quality_from_index, mode_from_index, quality_from_index,
+    scale_from_index,
 };
 
+fn truth(v: &Value) -> Option<bool> {
+    match v {
+        Value::Bool(b) => Some(*b),
+        _ => None,
+    }
+}
+
+fn index(v: &Value) -> Option<usize> {
+    match v {
+        Value::Index(i) => Some(*i),
+        _ => None,
+    }
+}
+
+fn number(v: &Value) -> Option<f32> {
+    match v {
+        Value::Number(n) => Some(*n),
+        _ => None,
+    }
+}
+
 impl SettingsView {
-    pub(super) fn nudge(&mut self, key: Key, env: &mut Env) -> Outcome {
-        let dir = if key == Key::Left { -1 } else { 1 };
-        match self.current_pref() {
-            Some(Pref::Subtitle(row)) => {
-                env.settings.subtitles.adjust(row, dir);
-                Outcome::SubtitlesChanged
-            }
-            Some(Pref::Audio(row)) => {
-                if env.audio.adjust(row, dir) {
-                    Outcome::AudioChanged
-                } else {
-                    Outcome::None
+    pub(super) fn apply_changes(&mut self, env: &mut Env) -> Outcome {
+        let mut out = Outcome::None;
+        for change in std::mem::take(&mut self.changes) {
+            let next = match change {
+                Change::Open(pref) => self.activate(pref, env),
+                Change::Card { id, col } => self.card_press(&id, col),
+                Change::Setting(SettingsChange::Changed { path, value }) => {
+                    match self.pref_for(&path) {
+                        Some(pref) => self.set_pref(pref, &value, env),
+                        None => Outcome::None,
+                    }
                 }
+                Change::Setting(SettingsChange::Run(path)) => self.run(&path, env),
+                Change::Setting(_) => Outcome::None,
+            };
+            if matches!(out, Outcome::None) {
+                out = next;
             }
-            _ => Outcome::None,
+        }
+        out
+    }
+
+    fn card_press(&mut self, id: &str, col: usize) -> Outcome {
+        let Some(row) = self.provider_ids.iter().position(|p| p == id) else {
+            return Outcome::None;
+        };
+        self.select_source(glass_bench_core::focus::Focus { row, col })
+    }
+
+    fn run(&mut self, path: &str, env: &mut Env) -> Outcome {
+        if path.ends_with(&format!("/{ADD_SOURCE}")) {
+            return Outcome::Sources(SourceCmd::Add);
+        }
+        match self.pref_for(path) {
+            Some(pref) => self.activate(pref, env),
+            None => Outcome::None,
         }
     }
 
-    pub(super) fn select(&mut self, env: &mut Env) -> Outcome {
-        let f = self.grid.focus();
-        if f.row < self.lead_rows() {
-            return self.select_source(f);
-        }
-        let Some(pref) = self.current_pref() else {
-            return Outcome::None;
-        };
+    fn set_pref(&mut self, pref: Pref, value: &Value, env: &mut Env) -> Outcome {
         match pref {
-            Pref::Quality => env.settings.quality = next_quality(env.settings.quality),
+            Pref::Quality => {
+                env.settings.quality = index(value).and_then(quality_from_index);
+                if index(value) == Some(0) {
+                    env.settings.quality = None;
+                }
+            }
             Pref::RenderScale => {
-                env.settings.render_scale = next_render_scale(env.settings.render_scale)
+                env.settings.render_scale = index(value).and_then(scale_from_index);
             }
-            Pref::ReducedMotion => env.settings.reduced = !env.settings.reduced,
-            Pref::HighContrast => env.settings.high_contrast = !env.settings.high_contrast,
+            Pref::ReducedMotion => env.settings.reduced = truth(value).unwrap_or(false),
+            Pref::HighContrast => env.settings.high_contrast = truth(value).unwrap_or(false),
+            Pref::KeyHints => env.settings.key_hints = truth(value).unwrap_or(true),
             Pref::Screensaver => {
-                env.settings.screensaver = (env.settings.screensaver + 1) % idle_choices().len()
+                let n = super::idle_choices().len();
+                env.settings.screensaver = index(value).unwrap_or(0).min(n - 1);
             }
-            Pref::Overscan => env.settings.overscan = (env.settings.overscan + 1) % 6,
-            Pref::Subtitle(row) => {
-                env.settings.subtitles.adjust(row, 1);
-                return Outcome::SubtitlesChanged;
-            }
-            Pref::Audio(row) => {
-                return match row {
-                    crate::audio_control::Row::TestSound => {
-                        env.audio.test_sound();
-                        Outcome::Toast("Playing a tone".into())
-                    }
-                    crate::audio_control::Row::Receiver => {
-                        env.audio.refresh_server();
-                        env.audio.refresh();
-                        Outcome::Toast("Audio outputs refreshed".into())
-                    }
-                    crate::audio_control::Row::Passthrough => Outcome::Toast(
-                        "Passthrough needs a later update, audio plays as PCM".into(),
-                    ),
-                    _ => {
-                        env.audio.cycle(row);
-                        Outcome::AudioChanged
-                    }
-                };
-            }
-            Pref::KeyHints => env.settings.key_hints = !env.settings.key_hints,
-            Pref::HdrOutput => env.settings.hdr_output = !env.settings.hdr_output,
+            Pref::Overscan => env.settings.overscan = number(value).unwrap_or(0.0) as u32,
+            Pref::HdrOutput => env.settings.hdr_output = index(value) == Some(1),
             Pref::Deinterlace => {
-                env.settings.deinterlace.mode = cycle_mode(env.settings.deinterlace.mode);
+                env.settings.deinterlace.mode = mode_from_index(index(value).unwrap_or(1));
                 return Outcome::DeinterlaceChanged;
             }
             Pref::DeinterlaceQuality => {
-                env.settings.deinterlace.quality = cycle_quality(env.settings.deinterlace.quality);
+                env.settings.deinterlace.quality =
+                    deint_quality_from_index(index(value).unwrap_or(0));
                 return Outcome::DeinterlaceChanged;
             }
-            Pref::Benchmark => {
-                self.bench = crate::bench::last::LastRun::load();
-                return Outcome::Toast("Benchmark details refreshed".into());
-            }
-            Pref::ClearCache => {
-                return match tv_core::store::clear_cache(&crate::config::config_dir()) {
-                    Ok(()) => Outcome::Toast("Cache cleared, settings and sources kept".into()),
-                    Err(e) => Outcome::Toast(format!("Cannot clear the cache: {e}")),
-                };
-            }
-            #[cfg(feature = "os")]
-            Pref::Display => {
-                self.hdmi = crate::hdmi_link::HdmiLink::load();
-                return Outcome::Toast("Display link refreshed".into());
-            }
-            #[cfg(feature = "os")]
-            Pref::Network => return Outcome::OpenNetwork,
-            Pref::Metadata => return Outcome::OpenMetadata,
-            Pref::Logs => return Outcome::OpenLogs,
-            Pref::LiveTv => return Outcome::OpenChannels,
-            Pref::TunerStatus => return Outcome::OpenTuner,
-            Pref::TunerScan => return Outcome::OpenScan,
             Pref::GuideBackground => {
-                env.settings.live.guide_background = !env.settings.live.guide_background;
-                return Outcome::LiveChanged;
-            }
-            Pref::GuideQuiet => {
-                env.settings.live.cycle_quiet();
+                env.settings.live.guide_background = truth(value).unwrap_or(true);
                 return Outcome::LiveChanged;
             }
             Pref::GuideIdle => {
-                env.settings.live.only_idle = !env.settings.live.only_idle;
+                env.settings.live.only_idle = truth(value).unwrap_or(true);
                 return Outcome::LiveChanged;
             }
+            Pref::GuideQuiet => {
+                let n = crate::live_prefs::QUIET_CHOICES.len();
+                env.settings.live.quiet = index(value).unwrap_or(0).min(n - 1);
+                return Outcome::LiveChanged;
+            }
+            Pref::Subtitle(row) => return self.set_subtitle(row, value, env),
+            Pref::Audio(row) => return self.set_audio(row, value, env),
+            #[cfg(feature = "os")]
+            Pref::OsSecurity => {
+                if truth(value) != Some(env.os_updates.security_auto()) {
+                    return self.activate(pref, env);
+                }
+            }
+            _ => {}
+        }
+        Outcome::None
+    }
+
+    fn set_subtitle(&mut self, row: SubRow, value: &Value, env: &mut Env) -> Outcome {
+        let s = &mut env.settings.subtitles;
+        match row {
+            SubRow::Size => s.size_index = index(value).unwrap_or(s.size_index),
+            SubRow::Plate => s.plate = truth(value).unwrap_or(s.plate),
+            SubRow::Opacity => s.opacity_index = index(value).unwrap_or(s.opacity_index),
+            SubRow::Position => s.position_index = index(value).unwrap_or(s.position_index),
+            SubRow::Delay => {
+                if let Some(v) = number(value) {
+                    s.delay_tenths = ((v * 10.0).round() as i32).clamp(-100, 100);
+                }
+            }
+        }
+        Outcome::SubtitlesChanged
+    }
+
+    fn set_audio(&mut self, row: AudioRow, value: &Value, env: &mut Env) -> Outcome {
+        match row {
+            AudioRow::Output => {
+                if let Some(i) = index(value) {
+                    env.audio.choose_output(i);
+                }
+            }
+            AudioRow::Channels => {
+                if let Some(c) = index(value).and_then(|i| CHANNEL_CHOICES.get(i)) {
+                    env.audio.settings.channels = *c;
+                    env.audio.refresh();
+                }
+            }
+            AudioRow::Volume => {
+                env.audio.settings.volume = number(value).unwrap_or(0.0).clamp(0.0, 100.0) as u32;
+            }
+            AudioRow::Mute => env.audio.settings.mute = truth(value).unwrap_or(false),
+            AudioRow::Delay => {
+                let limit = tv_core::audio::settings::DELAY_LIMIT_MS;
+                env.audio.settings.delay_ms =
+                    (number(value).unwrap_or(0.0) as i32).clamp(-limit, limit);
+            }
+            _ => return Outcome::None,
+        }
+        Outcome::AudioChanged
+    }
+
+    pub(super) fn activate(&mut self, pref: Pref, env: &mut Env) -> Outcome {
+        match pref {
+            Pref::Audio(row) => match row {
+                AudioRow::TestSound => {
+                    env.audio.test_sound();
+                    Outcome::Toast("Playing a tone".into())
+                }
+                AudioRow::Receiver => {
+                    env.audio.refresh_server();
+                    env.audio.refresh();
+                    Outcome::Toast("Audio outputs refreshed".into())
+                }
+                AudioRow::Passthrough => Outcome::Toast(
+                    "Passthrough needs a later update, audio plays as PCM".into(),
+                ),
+                _ => Outcome::None,
+            },
+            Pref::Benchmark => {
+                self.bench = crate::bench::last::LastRun::load();
+                Outcome::Toast("Benchmark details refreshed".into())
+            }
+            Pref::ClearCache => match tv_core::store::clear_cache(&crate::config::config_dir()) {
+                Ok(()) => Outcome::Toast("Cache cleared, settings and sources kept".into()),
+                Err(e) => Outcome::Toast(format!("Cannot clear the cache: {e}")),
+            },
+            #[cfg(feature = "os")]
+            Pref::Display => {
+                self.hdmi = crate::hdmi_link::HdmiLink::load();
+                Outcome::Toast("Display link refreshed".into())
+            }
+            #[cfg(feature = "os")]
+            Pref::Network => Outcome::OpenNetwork,
+            Pref::Metadata => Outcome::OpenMetadata,
+            Pref::Logs => Outcome::OpenLogs,
+            Pref::LiveTv => Outcome::OpenChannels,
+            Pref::TunerStatus => Outcome::OpenTuner,
+            Pref::TunerScan => Outcome::OpenScan,
             Pref::Updates => {
                 if env.updates.is_webos() {
                     return match env.updates.press() {
@@ -122,80 +218,74 @@ impl SettingsView {
                 if env.updates.start() {
                     return Outcome::Toast("Checking for updates".into());
                 }
-                return Outcome::Toast("No update address is set".into());
+                Outcome::Toast("No update address is set".into())
             }
             #[cfg(feature = "os")]
             Pref::OsCheck => {
                 env.os_updates.cancel_confirm();
-                return match env.os_updates.check() {
+                match env.os_updates.check() {
                     Ok(()) => Outcome::Toast("Checking for updates".into()),
                     Err(e) => Outcome::Toast(e),
-                };
+                }
             }
             #[cfg(feature = "os")]
-            Pref::OsInstall => {
-                return match env.os_updates.press_install() {
-                    Ok(crate::os_updates::InstallStep::NothingToInstall) => {
-                        Outcome::Toast("Nothing to install, check for updates first".into())
-                    }
-                    Ok(crate::os_updates::InstallStep::Confirm) => {
-                        Outcome::Toast("Press OK again to install the listed updates".into())
-                    }
-                    Ok(crate::os_updates::InstallStep::Started) => {
-                        Outcome::Toast("Installing updates".into())
-                    }
-                    Err(e) => Outcome::Toast(e),
-                };
-            }
+            Pref::OsInstall => match env.os_updates.press_install() {
+                Ok(crate::os_updates::InstallStep::NothingToInstall) => {
+                    Outcome::Toast("Nothing to install, check for updates first".into())
+                }
+                Ok(crate::os_updates::InstallStep::Confirm) => {
+                    Outcome::Toast("Press OK again to install the listed updates".into())
+                }
+                Ok(crate::os_updates::InstallStep::Started) => {
+                    Outcome::Toast("Installing updates".into())
+                }
+                Err(e) => Outcome::Toast(e),
+            },
             #[cfg(feature = "os")]
-            Pref::OsRestart => {
-                return match env.os_updates.restart() {
-                    Ok(()) => Outcome::Toast("Restarting".into()),
-                    Err(e) => Outcome::Toast(e),
-                };
-            }
+            Pref::OsRestart => match env.os_updates.restart() {
+                Ok(()) => Outcome::Toast("Restarting".into()),
+                Err(e) => Outcome::Toast(e),
+            },
             #[cfg(feature = "os")]
-            Pref::OsSecurity => {
-                return match env.os_updates.toggle_security() {
-                    Ok(true) => Outcome::Toast("Turning on automatic security updates".into()),
-                    Ok(false) => Outcome::Toast("Turning off automatic security updates".into()),
-                    Err(e) => Outcome::Toast(e),
-                };
-            }
+            Pref::OsSecurity => match env.os_updates.toggle_security() {
+                Ok(true) => Outcome::Toast("Turning on automatic security updates".into()),
+                Ok(false) => Outcome::Toast("Turning off automatic security updates".into()),
+                Err(e) => Outcome::Toast(e),
+            },
             #[cfg(feature = "os")]
             Pref::OsResult => {
                 env.os_updates.refresh();
-                return Outcome::Toast("Update result refreshed".into());
+                Outcome::Toast("Update result refreshed".into())
             }
             Pref::System => {
                 self.system = crate::diag::SystemInfo::load();
-                return Outcome::Toast("System details refreshed".into());
+                Outcome::Toast("System details refreshed".into())
             }
             #[cfg(feature = "os")]
             Pref::CecWake => {
-                return if env.cec.wake() {
+                if env.cec.wake() {
                     Outcome::Toast("Wake sent to the TV".into())
                 } else {
                     Outcome::Toast("CEC service not running".into())
-                };
+                }
             }
             #[cfg(feature = "os")]
             Pref::CecActive => {
-                return if env.cec.make_active() {
+                if env.cec.make_active() {
                     env.cec.dump();
                     Outcome::Toast("Claimed the HDMI input".into())
                 } else {
                     Outcome::Toast("CEC service not running".into())
-                };
+                }
             }
             Pref::Remote => {
                 if let Some(r) = &env.remote {
                     r.service.forget_all();
                     return Outcome::Toast("Paired phones forgotten".into());
                 }
+                Outcome::None
             }
+            _ => Outcome::None,
         }
-        Outcome::None
     }
-
 }

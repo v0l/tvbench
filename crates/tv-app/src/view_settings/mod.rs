@@ -1,24 +1,31 @@
 mod actions;
-mod input;
-mod paint;
+mod frame;
+mod model;
 mod prefs;
+mod routes;
 mod sources;
 mod values;
 
+pub use model::{
+    deint_quality_from_index, deint_quality_index, mode_from_index, mode_index, quality_from_index,
+    quality_index, scale_from_index, scale_index,
+};
 pub use prefs::*;
 
 use std::collections::HashMap;
 
-use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
-use tv_core::motion::{Tween, curve, time};
+use glass_bench_core::Scale;
+use glass_bench_core::focus::{FocusGrid, RowSpec};
+use glass_bench_core::motion::{Tween, curve, time};
+use glass_bench_core::nav::NavStack;
+use glass_bench_ui::{Fx, Look, Stack, Surface, SurfaceStyle, Theme, Tone};
+use glass_bench_widgets::settings::{Page, SettingsChange, SettingsScreen};
+use glass_bench_widgets::{Id, Ui};
+use tv_core::provider::ProviderError;
 
 use crate::app::Env;
 use crate::pointer::Hits;
 use crate::settings_registry::{self as registry, CategoryId, Context};
-use crate::ui::{self, FocusAnim};
-use glass_bench_ui::ScrollState;
-use crate::view_home::Outcome;
-use tv_core::provider::ProviderError;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SourceState {
@@ -46,29 +53,56 @@ pub const SOURCE_BUTTONS: usize = 5;
 pub type SourceStateResult = (SourceState, Option<ProviderError>);
 
 pub const COLUMN_BASE: usize = 10_000;
-const CONTENT_TOP: f32 = 250.0;
-const HELP_H: f32 = 76.0;
-const HELP_GAP: f32 = 36.0;
-const CAT_TOP: f32 = 170.0;
-const CAT_PITCH: f32 = 84.0;
-const CAT_H: f32 = 76.0;
-const SOURCE_PITCH: f32 = 210.0;
-const SOURCE_H: f32 = 190.0;
-use crate::settings_rows::ROW_H;
+
+pub(crate) const UNIT: f32 = 1.5;
+pub(crate) const TOP: f32 = 150.0;
+pub(crate) const BOTTOM: f32 = 48.0;
+const SYSTEM_REFRESH_SECS: f32 = 5.0;
+
+#[derive(Clone, Debug)]
+pub(crate) struct Card {
+    pub row: String,
+    pub id: String,
+    pub name: String,
+    pub detail: String,
+    pub icon: String,
+    pub enabled: bool,
+    pub confirming: bool,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Cell {
+    pub page_index: usize,
+    pub ids: Vec<Id>,
+    pub path: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Change {
+    Setting(SettingsChange),
+    Open(Pref),
+    Card { id: String, col: usize },
+}
 
 pub struct SettingsView {
-    pub grid: FocusGrid,
-    cats: FocusGrid,
-    pub anim: FocusAnim,
+    ui: Ui,
+    nav: NavStack<u32>,
+    screen: SettingsScreen,
+    queue: Vec<glass_bench_core::input::Event>,
+    changes: Vec<Change>,
+    look_key: (bool, u32),
+    remembered_focus: Option<Id>,
+    grid: FocusGrid,
+    cells: Vec<Cell>,
+    blurred: bool,
     appear: Tween,
-    scroll: ScrollState,
-    reveal_focus: bool,
     ctx: Context,
     cats_list: Vec<CategoryId>,
     cat: usize,
-    level: Level,
+    last_page: (Page, Option<String>),
     memo: HashMap<CategoryId, (usize, usize)>,
-    rows: Vec<Pref>,
+    prefs: Vec<(String, Pref)>,
+    cards: Vec<Card>,
     pub provider_ids: Vec<String>,
     states: HashMap<String, SourceState>,
     state_jobs: Vec<(String, crate::jobs::Job<SourceStateResult>)>,
@@ -79,9 +113,45 @@ pub struct SettingsView {
     pub hdmi: Option<crate::hdmi_link::HdmiLink>,
     pub bench: Option<crate::bench::last::LastRun>,
     t: f32,
+    system_at: f32,
     query: String,
     typed_at: f32,
     hits: Hits,
+    list_rect: glass_bench_core::Rect,
+    pitch: f32,
+}
+
+fn look_for(env: &Env) -> Look {
+    let mut theme = Theme::cinema().with_high_contrast(env.settings.high_contrast);
+    theme.spacing.scroll_anchor = env.settings.scroll_anchor;
+    let mut look = Look::from_theme(theme);
+    for s in [Surface::Row, Surface::Pill] {
+        let rest = look.style(s).rest;
+        let focus = Stack::new()
+            .with(Fx::Glow {
+                tone: Tone::Paper,
+                a: 0.3,
+                blur: 30.0,
+                grow: 0.0,
+            })
+            .with(Fx::Fill {
+                tone: Tone::Paper,
+                a: 0.3,
+            });
+        let pointer = Stack::new()
+            .with(Fx::Fill {
+                tone: Tone::Paper,
+                a: 0.18,
+            })
+            .with(Fx::Border {
+                tone: Tone::Paper,
+                w: 2.0,
+                a: 0.8,
+                grow: 0.0,
+            });
+        look.set(s, SurfaceStyle::new(rest).focus(focus).pointer_focus(pointer));
+    }
+    look
 }
 
 impl SettingsView {
@@ -118,22 +188,30 @@ impl SettingsView {
             ctx.display_link = hdmi.is_some();
         }
         let cats_list = registry::visible_categories(&ctx);
-        let cats = FocusGrid::new(cats_list.iter().map(|_| RowSpec::strip(1)).collect());
-        let mut anim = FocusAnim::new();
-        anim.sync(&cats, true);
+        let scale = Scale {
+            factor: 1.0,
+            width_dp: env.layout.col_w() / UNIT,
+            height_dp: (env.layout.h - TOP - BOTTOM) / UNIT,
+        };
         let mut v = SettingsView {
+            ui: Ui::new(look_for(env), scale),
+            nav: NavStack::new(0),
+            screen: SettingsScreen::new(glass_bench_core::settings::SettingsModel::new(Vec::new())),
+            queue: Vec::new(),
+            changes: Vec::new(),
+            look_key: (env.settings.high_contrast, env.settings.scroll_anchor.to_bits()),
+            remembered_focus: None,
             grid: FocusGrid::new(vec![RowSpec::strip(1)]),
-            cats,
-            anim,
+            cells: Vec::new(),
+            blurred: false,
             appear: Tween::new(0.0),
-            scroll: ScrollState::new(&ui::skin().theme).with_timed_glide(ui::wheel_glide()),
-            reveal_focus: false,
             ctx,
             cats_list,
             cat: 0,
-            level: Level::Column,
+            last_page: (Page::Categories, None),
             memo: HashMap::new(),
-            rows: Vec::new(),
+            prefs: Vec::new(),
+            cards: Vec::new(),
             provider_ids,
             states,
             state_jobs,
@@ -144,35 +222,55 @@ impl SettingsView {
             hdmi,
             bench: crate::bench::last::LastRun::load(),
             t: 0.0,
+            system_at: 0.0,
             query: String::new(),
             typed_at: f32::NEG_INFINITY,
             hits: Hits::default(),
+            list_rect: glass_bench_core::Rect::default(),
+            pitch: glass_bench_widgets::settings::PITCH_DP,
         };
-        v.rebuild();
+        v.ui.reduced = env.settings.reduced;
+        v.rebuild_model(env);
+        v.frame(env, 0.0);
+        v.refresh_cells();
         v
     }
 
+    fn rebuild_model(&mut self, env: &Env) {
+        let built = self.build_model(env);
+        self.cards = self.build_cards(env);
+        self.prefs = built.prefs;
+        let page = self.screen.page.clone();
+        let picker = self.screen.picker.clone();
+        self.screen.model = built.model;
+        self.screen.page = page;
+        self.screen.picker = picker;
+    }
+
     pub fn active_grid(&self) -> &FocusGrid {
-        match self.level {
-            Level::Column => &self.cats,
-            Level::Rows => &self.grid,
+        &self.grid
+    }
+
+    pub fn category_focus(&self) -> glass_bench_core::focus::Focus {
+        glass_bench_core::focus::Focus {
+            row: self.cat,
+            col: 0,
         }
     }
 
-    pub fn category_focus(&self) -> tv_core::focus::Focus {
-        self.cats.focus()
-    }
-
     pub fn level(&self) -> Level {
-        self.level
+        match self.screen.page {
+            Page::Categories => Level::Column,
+            Page::Path(_) => Level::Rows,
+        }
     }
 
     pub fn scroll_offset(&self) -> f32 {
-        self.scroll.offset()
+        self.ui.offset(self.screen.list_id()) * UNIT
     }
 
     pub fn category(&self) -> CategoryId {
-        self.cats_list[self.cat]
+        self.cats_list[self.cat.min(self.cats_list.len() - 1)]
     }
 
     pub fn categories(&self) -> &[CategoryId] {
@@ -193,76 +291,32 @@ impl SettingsView {
 
     pub fn row_of(&self, pref: Pref) -> Option<usize> {
         let cat = registry::category_of(pref)?;
-        let lead = self.lead_rows_of(cat);
-        registry::visible_rows(cat, &self.ctx)
-            .iter()
-            .position(|p| *p == pref)
-            .map(|i| i + lead)
-    }
-
-    fn lead_rows_of(&self, cat: CategoryId) -> usize {
-        if cat == CategoryId::Sources {
+        if !registry::kind_of(pref)?.focusable() {
+            return None;
+        }
+        let mut n = if cat == CategoryId::Sources {
             self.provider_ids.len() + 1
         } else {
             0
+        };
+        for p in registry::visible_rows(cat, &self.ctx) {
+            if !registry::kind_of(p).is_some_and(|k| k.focusable()) {
+                continue;
+            }
+            if p == pref {
+                return Some(n);
+            }
+            n += 1;
         }
-    }
-
-    fn lead_rows(&self) -> usize {
-        self.lead_rows_of(self.category())
+        None
     }
 
     pub fn focused_pref(&self) -> Option<Pref> {
-        self.current_pref()
-    }
-
-    pub fn goto(&mut self, pref: Pref, env: &mut Env) -> bool {        let Some(cat) = registry::category_of(pref) else {
-            return false;
-        };
-        let Some(i) = self.cats_list.iter().position(|c| *c == cat) else {
-            return false;
-        };
-        let Some(row) = self.row_of(pref) else {
-            return false;
-        };
-        self.select_category(i, env);
-        self.cats.set_focus(i, 0);
-        self.grid.set_focus(row, 0);
-        self.level = Level::Rows;
-        self.remember();
-        self.anim.moved_to(self.grid.focus());
-        let g = self.grid.clone();
-        self.anim.sync(&g, true);
-        self.reveal_focus = true;
-        true
-    }
-
-    pub fn carry_over(&mut self, old: &SettingsView) {
-        self.memo = old
-            .memo
-            .iter()
-            .map(|(k, v)| (*k, (v.0, if *k == CategoryId::Sources { 0 } else { v.1 })))
-            .collect();
-        let cat = old.category();
-        if let Some(i) = self.cats_list.iter().position(|c| *c == cat) {
-            self.cat = i;
-            self.cats.set_focus(i, 0);
-            self.rebuild();
+        if self.level() != Level::Rows || self.screen.picker.is_some() {
+            return None;
         }
-        self.level = old.level;
-        let g = self.active_grid().clone();
-        self.anim.sync(&g, true);
-    }
-
-    pub fn focus_cell(&mut self, row: usize, _col: usize) {
-        if row < self.cats_list.len() {
-            self.cat = row;
-            self.cats.set_focus(row, 0);
-            self.rebuild();
-            self.level = Level::Column;
-            let g = self.cats.clone();
-            self.anim.sync(&g, true);
-        }
+        let path = self.focused_path()?;
+        self.pref_for(&path)
     }
 
     pub fn open(&mut self, reduced: bool) {
@@ -270,168 +324,16 @@ impl SettingsView {
             .retarget(1.0, if reduced { 0.0 } else { time::SCREEN }, curve::SCREEN);
     }
 
-    fn remember(&mut self) {
-        let f = self.grid.focus();
-        self.memo.insert(self.category(), (f.row, f.col));
-    }
-
-    fn rebuild(&mut self) {
-        let id = self.category();
-        let mut specs = Vec::new();
-        if id == CategoryId::Sources {
-            for _ in &self.provider_ids {
-                specs.push(RowSpec::strip(SOURCE_BUTTONS));
-            }
-            specs.push(RowSpec::strip(1));
-        }
-        self.rows = registry::visible_rows(id, &self.ctx);
-        for _ in &self.rows {
-            specs.push(RowSpec::strip(1));
-        }
-        self.grid = FocusGrid::new(specs);
-        let (r, c) = self.memo.get(&id).copied().unwrap_or((0, 0));
-        self.grid.set_focus(r, c);
-        self.scroll = ScrollState::new(&ui::skin().theme).with_timed_glide(ui::wheel_glide());
-        self.reveal_focus = true;
-    }
-
-    fn select_category(&mut self, i: usize, env: &mut Env) {
-        if i == self.cat {
-            return;
-        }
-        self.cat = i;
-        self.rebuild();
-        if self.category() == CategoryId::Sound {
-            env.audio.refresh_server();
-        }
-    }
-
-    fn current_pref(&self) -> Option<Pref> {
-        if self.level != Level::Rows {
-            return None;
-        }
-        self.grid
-            .focus()
-            .row
-            .checked_sub(self.lead_rows())
-            .and_then(|i| self.rows.get(i).copied())
-    }
-
-    fn leave_rows(&mut self) {
-        self.level = Level::Column;
-        self.cats.set_focus(self.cat, 0);
-        self.anim.moved_to(self.cats.focus());
-        let g = self.cats.clone();
-        self.anim.sync(&g, false);
-    }
-
-    pub fn enter_rows_now(&mut self) {
-        self.enter_rows();
-    }
-
-    fn enter_rows(&mut self) -> Outcome {
-        if self.grid.row_count() == 0 {
-            return Outcome::None;
-        }
-        self.level = Level::Rows;
-        self.anim.moved_to(self.grid.focus());
-        let g = self.grid.clone();
-        self.anim.sync(&g, false);
-        self.reveal_focus = true;
-        Outcome::None
-    }
-
-    pub fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
-        match self.level {
-            Level::Column => self.press_column(key, env),
-            Level::Rows => self.press_rows(key, env),
-        }
-    }
-
-    fn press_column(&mut self, key: Key, env: &mut Env) -> Outcome {
-        let before = self.cats.focus();
-        match self.cats.press(key) {
-            Action::Moved => {
-                let f = self.cats.focus();
-                if f != before {
-                    self.select_category(f.row, env);
-                    self.anim.moved_to(f);
-                    let g = self.cats.clone();
-                    self.anim.sync(&g, false);
-                }
-                Outcome::None
-            }
-            Action::Back => Outcome::Back,
-            Action::Blocked(Key::Up) => Outcome::FocusMenu,
-            Action::Select => self.enter_rows(),
-            _ if key == Key::Right => self.enter_rows(),
-            _ => Outcome::None,
-        }
-    }
-
-    fn press_rows(&mut self, key: Key, env: &mut Env) -> Outcome {
-        let before = self.grid.focus();
-        match self.grid.press(key) {
-            Action::Moved => {
-                let f = self.grid.focus();
-                if f != before {
-                    self.remember();
-                    self.anim.moved_to(f);
-                    let g = self.grid.clone();
-                    self.anim.sync(&g, false);
-                    self.reveal_focus = true;
-                }
-                Outcome::None
-            }
-            Action::Back => {
-                self.leave_rows();
-                Outcome::None
-            }
-            Action::Blocked(Key::Up) => Outcome::FocusMenu,
-            Action::Select => self.select(env),
-            _ if matches!(key, Key::Left | Key::Right) => self.nudge(key, env),
-            _ => Outcome::None,
-        }
-    }
-
-    fn span(&self, row: usize) -> (f32, f32) {
-        let lead = self.lead_rows();
-        let cards = if lead > 0 {
-            self.provider_ids.len() as f32 * SOURCE_PITCH + crate::settings_rows::ROW_PITCH
-        } else {
-            0.0
-        };
-        if row < lead {
-            let n = self.provider_ids.len();
-            if row < n {
-                (row as f32 * SOURCE_PITCH, SOURCE_H)
-            } else {
-                (n as f32 * SOURCE_PITCH, ROW_H)
-            }
-        } else {
-            (cards + crate::settings_rows::row_top(row - lead), ROW_H)
-        }
-    }
-
-    fn content_height(&self) -> f32 {
-        let last = self.grid.row_count().saturating_sub(1);
-        let (top, h) = self.span(last);
-        top + h + 24.0
-    }
-
     pub fn step(&mut self, dt: f32, env: &Env) {
         self.poll_states();
         self.t += dt;
-        self.anim.step(dt, env.settings.reduced);
         self.appear.step(dt);
-        self.scroll.step(dt);
-    }
-
-    fn glide_to(&mut self, to: f32, at_once: bool) {
-        if at_once {
-            self.scroll.scroll_by(to - self.scroll.offset());
-        } else {
-            self.scroll.scroll_to(to);
+        if self.t - self.system_at > SYSTEM_REFRESH_SECS {
+            self.system_at = self.t;
+            self.system = crate::diag::SystemInfo::load();
         }
+        self.sync_values(env);
+        self.frame(env, dt);
+        self.refresh_cells();
     }
 }
