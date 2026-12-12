@@ -25,7 +25,6 @@ const SIZES: [(f32, f32); 6] = [
     (2560.0, 1440.0),
 ];
 
-const LINE: f32 = 0.12;
 
 struct Shelves {
     shelves: usize,
