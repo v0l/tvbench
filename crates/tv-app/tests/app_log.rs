@@ -276,7 +276,7 @@ fn the_disabled_trace_path_costs_nothing_against_the_frame_budget() {
     let disabled = at.elapsed();
     let at = Instant::now();
     for i in 0..1000 {
-        log::info!(target: "tv_app::bench", "enabled line {i}");
+        log::info!(target: "tv_app::bench", "enabled line {}", line_name(i));
     }
     let enabled = at.elapsed();
     let per_disabled_ns = disabled.as_nanos() as f64 / n as f64;
@@ -291,7 +291,11 @@ fn the_disabled_trace_path_costs_nothing_against_the_frame_budget() {
     app_log::flush();
     let text = std::fs::read_to_string(&g.path).unwrap();
     assert!(!text.contains("frame 1 pts"));
-    assert!(text.contains("enabled line 999"));
+    assert!(text.contains(&format!("enabled line {}", line_name(999))));
+}
+
+fn line_name(i: u32) -> String {
+    i.to_string().chars().map(|c| (b'a' + c.to_digit(10).unwrap() as u8) as char).collect()
 }
 
 const CHILD: &str = "TVB_APPLOG_PANIC_CHILD";
