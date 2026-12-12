@@ -41,6 +41,29 @@ pub struct Content {
     pub height: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Want {
+    Keep,
+    Desktop,
+    Content(Content),
+}
+
+pub fn want(active: bool, video_on_screen: bool, content: Option<Content>) -> Want {
+    match (active, video_on_screen, content) {
+        (false, _, _) => Want::Desktop,
+        (true, true, Some(c)) if c.fps > 0.0 => Want::Content(c),
+        _ => Want::Keep,
+    }
+}
+
+pub fn target(policy: Match, want: Want, modes: &[Mode], desktop: Mode) -> Option<Mode> {
+    match want {
+        Want::Keep => None,
+        Want::Desktop => Some(desktop),
+        Want::Content(c) => Some(choose(policy, modes, desktop, c).unwrap_or(desktop)),
+    }
+}
+
 const NTSC_RATIO: f64 = 1000.0 / 1001.0;
 
 pub fn tolerance() -> f64 {
@@ -225,6 +248,36 @@ mod tests {
         assert_eq!(
             choose(Match::Auto, &modes, modes[0], film(24.0)),
             Some(m(1920, 1080, 72_000))
+        );
+    }
+
+    #[test]
+    fn the_wish_follows_the_session() {
+        let c = film(25.0);
+        assert_eq!(want(false, false, None), Want::Desktop);
+        assert_eq!(want(false, true, Some(c)), Want::Desktop);
+        assert_eq!(want(true, false, Some(c)), Want::Keep);
+        assert_eq!(want(true, true, None), Want::Keep);
+        assert_eq!(want(true, true, Some(c)), Want::Content(c));
+        assert_eq!(want(true, true, Some(film(0.0))), Want::Keep);
+    }
+
+    #[test]
+    fn the_target_keeps_restores_or_matches() {
+        let desktop = pi_tv()[0];
+        let modes = pi_tv();
+        assert_eq!(target(Match::Auto, Want::Keep, &modes, desktop), None);
+        assert_eq!(
+            target(Match::Auto, Want::Desktop, &modes, desktop),
+            Some(desktop)
+        );
+        assert_eq!(
+            target(Match::Auto, Want::Content(film(25.0)), &modes, desktop),
+            Some(m(1920, 1080, 50_000))
+        );
+        assert_eq!(
+            target(Match::Off, Want::Content(film(25.0)), &modes, desktop),
+            Some(desktop)
         );
     }
 

@@ -171,6 +171,8 @@ pub static REGISTRY: [Category; 7] = [
                     row(Pref::DeinterlaceQuality, Kind::Choice),
                     row(Pref::HdrOutput, Kind::Choice),
                     #[cfg(feature = "os")]
+                    row(Pref::RefreshMatch, Kind::Choice),
+                    #[cfg(feature = "os")]
                     row_if(Pref::Display, Kind::Info, display_link),
                 ],
             ),

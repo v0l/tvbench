@@ -224,6 +224,7 @@ pub struct FakePlayer {
     pub behaviours: Vec<(String, Option<String>, FakeBehaviour)>,
     pub pinned: Option<crate::decode_attempts::DecodeCandidate>,
     pub pins: Vec<Option<String>>,
+    pub counters: PlayerCounters,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -318,6 +319,9 @@ impl Player for SharedFake {
     }
     fn set_deinterlace(&mut self, settings: tv_core::deinterlace::Settings) {
         self.0.lock().unwrap().set_deinterlace(settings)
+    }
+    fn counters(&self) -> PlayerCounters {
+        self.0.lock().unwrap().counters
     }
     fn embedded_subtitle(&self, position_secs: f64) -> Option<String> {
         self.0.lock().unwrap().embedded_subtitle(position_secs)

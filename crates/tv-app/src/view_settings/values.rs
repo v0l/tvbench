@@ -254,6 +254,12 @@ impl SettingsView {
                 env.settings.deinterlace.quality.label().to_string(),
                 s("Automatic uses the motion adaptive filter and drops to bob when the GPU is too slow"),
             ),
+            #[cfg(feature = "os")]
+            Pref::RefreshMatch => (
+                s("Match refresh rate"),
+                env.settings.refresh_match.label().to_string(),
+                s("Auto switches the TV to a refresh rate that fits the video, such as 50 Hz for 25 fps channels, when the TV offers one at the same size or larger"),
+            ),
             Pref::HdrOutput => (
                 s("HDR output"),
                 if env.settings.hdr_output { s("Auto") } else { s("Off") },

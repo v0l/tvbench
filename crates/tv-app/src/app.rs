@@ -77,6 +77,7 @@ struct SimpleSettings {
     overscan: u32,
     screensaver: usize,
     hdr_output: bool,
+    refresh_match: tv_core::refresh::Match,
 }
 
 impl SimpleSettings {
@@ -91,6 +92,7 @@ impl SimpleSettings {
             overscan: s.overscan,
             screensaver: s.screensaver,
             hdr_output: s.hdr_output,
+            refresh_match: s.refresh_match,
         }
     }
 }
@@ -1190,6 +1192,7 @@ impl App {
         let _ = tv_core::store::save_setting(&dir, "safe_area", &now.overscan);
         let _ = tv_core::store::save_setting(&dir, "screensaver", &now.screensaver);
         let _ = tv_core::store::save_setting(&dir, "hdr_output", &now.hdr_output);
+        let _ = tv_core::store::save_setting(&dir, "refresh_match", &now.refresh_match);
         self.saved_simple = Some(now);
     }
 
@@ -1499,6 +1502,9 @@ impl App {
         }
         if let Some(v) = stored("hdr_output").and_then(|v| v.as_bool()) {
             s.hdr_output = v;
+        }
+        if let Some(v) = stored("refresh_match").and_then(|v| serde_json::from_value(v).ok()) {
+            s.refresh_match = v;
         }
         self.saved_simple = Some(SimpleSettings::of(s));
         self.persist_dir = Some(dir.to_path_buf());
@@ -2436,6 +2442,30 @@ impl App {
             link,
         );
         (decision, colour)
+    }
+
+    pub fn refresh_want(&self) -> tv_core::refresh::Want {
+        let session = self.playback.session.as_ref();
+        let content = session.and_then(|s| {
+            let info = s.stream_info.as_ref();
+            let fps = info
+                .and_then(|i| i.frame_rate)
+                .or(self.playback.player.counters().src_fps)?;
+            let height = info
+                .and_then(|i| i.height)
+                .or_else(|| self.playback.player.video_size().map(|d| d.1))
+                .unwrap_or(0);
+            Some(tv_core::refresh::Content { fps, height })
+        });
+        tv_core::refresh::want(
+            self.playback.is_active() && !session.is_some_and(|s| s.audio_only),
+            self.video_on_screen(),
+            content,
+        )
+    }
+
+    pub fn refresh_match(&self) -> tv_core::refresh::Match {
+        self.env.settings.refresh_match
     }
 
     pub fn hdr_display_peak_nits(

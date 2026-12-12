@@ -259,6 +259,16 @@ impl SettingsView {
                     .collect(),
                 env.settings.screensaver.min(idle_choices().len() - 1),
             ),
+            #[cfg(feature = "os")]
+            Pref::RefreshMatch => choice(
+                &slug,
+                &label,
+                tv_core::refresh::Match::ALL
+                    .iter()
+                    .map(|m| m.label().to_string())
+                    .collect(),
+                env.settings.refresh_match.index(),
+            ),
             Pref::HdrOutput => choice(
                 &slug,
                 &label,
