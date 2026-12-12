@@ -13,7 +13,7 @@ use tv_core::sources::Book;
 use tv_core::sources::editor::{Row, Stage as EditorStage};
 use glass_bench_render::Gpu;
 
-const SIZES: [(f32, f32); 8] = [
+pub(crate) const SIZES: [(f32, f32); 8] = [
     (1280.0, 720.0),
     (1366.0, 768.0),
     (1920.0, 1080.0),
@@ -24,18 +24,18 @@ const SIZES: [(f32, f32); 8] = [
     (1280.0, 800.0),
 ];
 
-fn stage() -> Stage {
+pub(crate) fn stage() -> Stage {
     Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap()
 }
 
-fn temp(name: &str) -> PathBuf {
+pub(crate) fn temp(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("tvb-kbl-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d
 }
 
-fn paint(app: &mut App, st: &mut Stage, w: f32, h: f32) {
+pub(crate) fn paint(app: &mut App, st: &mut Stage, w: f32, h: f32) {
     for _ in 0..3 {
         app.settle(0.3);
         st.begin_frame(1.0 / 60.0);
@@ -51,7 +51,7 @@ fn cells_in(row: usize) -> usize {
     }
 }
 
-fn gap(r: &Rect, x: f32) -> f32 {
+pub(crate) fn gap(r: &Rect, x: f32) -> f32 {
     if x < r.x {
         r.x - x
     } else if x > r.x + r.w {
@@ -102,11 +102,17 @@ fn check_every_down_move(what: &str, app: &mut App, st: &mut Stage, w: f32, h: f
                 gap(&landed, x) <= 0.5 * (landed.w + 12.0),
                 "{what} {w}x{h}: row {row} col {col} lands away from its x"
             );
+            app.press(Key::Up);
+            assert_eq!(
+                app.osk_focus(),
+                Some((row, col)),
+                "{what} {w}x{h}: up after down from row {row} col {col}"
+            );
         }
     }
 }
 
-fn setup_app(dir: &std::path::Path) -> App {
+pub(crate) fn setup_app(dir: &std::path::Path) -> App {
     let conns = fake_connectors(
         Arc::new(FakeBackend::new()),
         Arc::new(FakeBackend::new()),
@@ -202,7 +208,7 @@ fn the_sources_form_keyboard_focus_follows_the_keys_it_draws_at_every_size() {
     }
 }
 
-fn open_search(app: &mut App, st: &mut Stage, w: f32, h: f32) {
+pub(crate) fn open_search(app: &mut App, st: &mut Stage, w: f32, h: f32) {
     app.wait_loaded();
     app.open_tab(tv_app::nav::Destination::Search.index());
     paint(app, st, w, h);
