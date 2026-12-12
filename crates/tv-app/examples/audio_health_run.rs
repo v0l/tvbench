@@ -49,7 +49,7 @@ fn main() {
             }
         }
         let _ = player.reading();
-        std::thread::sleep(Duration::from_millis(40));
+        std::thread::sleep(Duration::from_millis(8));
     }
     player.stop();
     eprintln!("positions {positions}");
