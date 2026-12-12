@@ -145,8 +145,6 @@ pub struct Playback {
     pub play_report: Option<PlayReport>,
     report_job: Option<Job<PlayReport>>,
     report_age: f64,
-    zap_started: Option<Instant>,
-    pub zap_ms: Option<u32>,
     pub zap: crate::zap_stages::ZapStages,
     pub signal: Option<tv_core::media::SignalReading>,
     signal_job: Option<Job<Option<tv_core::media::SignalReading>>>,
@@ -200,8 +198,6 @@ impl Playback {
             play_report: None,
             report_job: None,
             report_age: f64::MAX,
-            zap_started: None,
-            zap_ms: None,
             zap: Default::default(),
             signal: None,
             signal_job: None,
@@ -329,9 +325,7 @@ impl Playback {
         self.play_report = None;
         self.report_job = None;
         self.report_age = f64::MAX;
-        self.zap_started = Some(Instant::now());
         self.zap = crate::zap_stages::ZapStages::begin(Instant::now());
-        self.zap_ms = None;
         self.signal = None;
         self.signal_job = None;
         self.signal_age = f64::MAX;
@@ -841,19 +835,14 @@ impl Playback {
                             if let Some(opened) = self.player.opened_at() {
                                 self.zap.note_opened(opened);
                             }
-                            self.zap.note_first_frame(now);
+                            if let Some(marks) = self.player.stream_marks() {
+                                self.zap.note_marks(marks);
+                            }
+                            self.zap.note_first_frame(Instant::now());
                             log::info!("{}", self.zap.log_line());
                             crate::wake::notify();
-                            log::info!(
-                                "first frame after {} ms",
-                                self.zap_started.map(|t0| now.saturating_duration_since(t0).as_millis()).unwrap_or(0)
-                            );
                         }
                         self.first_frame = true;
-                        if let Some(t0) = self.zap_started.take() {
-                            self.zap_ms =
-                                Some(now.saturating_duration_since(t0).as_millis().min(60_000) as u32);
-                        }
                         self.has_played = true;
                         if s.flow == Flow::Smooth {
                             self.retries = 0;

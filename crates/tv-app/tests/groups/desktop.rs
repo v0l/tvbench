@@ -19,6 +19,8 @@ mod playback_suite;
 mod policy_drift;
 #[path = "../real_decode_attempts.rs"]
 mod real_decode_attempts;
+#[path = "../real_zap.rs"]
+mod real_zap;
 #[path = "../real_library_attempts.rs"]
 mod real_library_attempts;
 #[path = "../real_radio.rs"]

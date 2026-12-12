@@ -972,6 +972,10 @@ impl Player for LuminaPlayer {
         self.opened_at
     }
 
+    fn stream_marks(&self) -> Option<crate::zap_stages::StreamMarks> {
+        self.tap.as_ref().map(|t| t.marks())
+    }
+
     fn set_deinterlace(&mut self, settings: tv_core::deinterlace::Settings) {
         self.shared.lock().unwrap().deint.set_settings(settings);
     }

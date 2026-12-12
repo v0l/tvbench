@@ -205,6 +205,9 @@ pub trait Player {
     fn opened_at(&self) -> Option<std::time::Instant> {
         None
     }
+    fn stream_marks(&self) -> Option<crate::zap_stages::StreamMarks> {
+        None
+    }
     fn video_size(&self) -> Option<(u32, u32)> {
         None
     }
