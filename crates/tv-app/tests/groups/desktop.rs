@@ -11,6 +11,8 @@ mod live_panel;
 mod lumina_live;
 #[path = "../lumina_player.rs"]
 mod lumina_player;
+#[path = "../player_key_path.rs"]
+mod player_key_path;
 #[path = "../playback_suite.rs"]
 mod playback_suite;
 #[path = "../policy_drift.rs"]

@@ -13,6 +13,7 @@ use winit::application::ApplicationHandler;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use tv_app::winit_keys::{key_name_physical, mods_of};
 use winit::keyboard::ModifiersState;
 use winit::window::{CustomCursor, Fullscreen, ImePurpose, Window, WindowId};
 
@@ -121,16 +122,6 @@ struct Shell {
     trace_loop: bool,
     trace_last_end: Option<tv_app::thread_clock::Mark>,
     trace_awake: bool,
-}
-
-use tv_app::winit_keys::key_name;
-
-fn mods_of(m: ModifiersState) -> Mods {
-    Mods {
-        shift: m.shift_key(),
-        ctrl: m.control_key(),
-        alt: m.alt_key(),
-    }
 }
 
 fn point(p: PhysicalPosition<f64>) -> Point {
@@ -467,7 +458,8 @@ impl ApplicationHandler for Shell {
                     "key {:?} down={} repeat={} text={:?}",
                     event.logical_key, down, event.repeat, event.text
                 );
-                let key = key_name(&event.logical_key);
+                let key = key_name_physical(&event.logical_key, &event.physical_key);
+                log::debug!("key mapped {:?} from logical {:?} physical {:?}", key, event.logical_key, event.physical_key);
                 let at = self.started.elapsed().as_secs_f32();
                 let events = self.router.window_keyboard(
                     key,
@@ -478,6 +470,7 @@ impl ApplicationHandler for Shell {
                     at,
                 );
                 for ev in events {
+                    log::debug!("router event {:?}", ev);
                     self.app.input(ev);
                 }
                 live.window.request_redraw();
@@ -705,29 +698,6 @@ fn start_bench(
         prev_frame: None,
         error: None,
     })
-}
-
-pub fn run_bench_headless(opts: tv_app::bench::options::Options) -> Result<()> {
-    let size = opts.size.unwrap_or((1920, 1080));
-    let mut stage = Stage::new()?;
-    let mut app = App::from_config();
-    app.set_refresh_hz(opts.refresh_hz.unwrap_or(60.0));
-    app.render_scale_override = opts.render_scale;
-    let out = opts
-        .out_dir
-        .clone()
-        .unwrap_or_else(tv_app::bench::record::default_dir);
-    let run = tv_app::bench::run::run_headless(
-        &opts,
-        app,
-        &mut stage,
-        size,
-        &out,
-        tv_app::bench::sysinfo::Roots::real(),
-    )
-    .map_err(anyhow::Error::msg)?;
-    tv_app::bench::run::print_summary(&run);
-    Ok(())
 }
 
 fn run_inner(bench_options: Option<tv_app::bench::options::Options>) -> Result<()> {

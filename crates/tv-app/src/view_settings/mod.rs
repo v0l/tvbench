@@ -123,7 +123,12 @@ pub struct SettingsView {
 }
 
 fn look_for(env: &Env) -> Look {
-    look(env.settings.high_contrast, env.settings.scroll_anchor)
+    look(env.settings.high_contrast, settings_anchor(env))
+}
+
+pub(crate) fn settings_anchor(env: &Env) -> f32 {
+    let height = (env.layout.h - TOP - BOTTOM).max(120.0);
+    env.layout.anchor_within(TOP, height)
 }
 
 pub fn look(high_contrast: bool, scroll_anchor: f32) -> Look {
@@ -177,7 +182,7 @@ impl SettingsView {
             screen: SettingsScreen::new(glass_bench_core::settings::SettingsModel::new(Vec::new())),
             queue: Vec::new(),
             changes: Vec::new(),
-            look_key: (env.settings.high_contrast, env.settings.scroll_anchor.to_bits()),
+            look_key: (env.settings.high_contrast, settings_anchor(env).to_bits()),
             remembered_focus: None,
             grid: FocusGrid::new(vec![RowSpec::strip(1)]),
             cells: Vec::new(),

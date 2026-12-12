@@ -1,5 +1,6 @@
 pub mod app;
 pub mod app_log;pub mod frame_pump;
+pub mod flow_list;
 pub mod frame_log;
 pub mod app_tile;
 pub mod art;
@@ -13,6 +14,9 @@ pub mod settings_rows;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod audio_probe;
 pub mod av_offset;
+pub mod cadence;
+#[cfg(feature = "os")]
+pub mod power_health;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod pw_xruns;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
@@ -94,6 +98,7 @@ pub mod nav;
 #[cfg(feature = "os")]
 pub mod os_updates;
 pub mod layout;
+pub mod list_scroll;
 #[cfg(all(target_os = "linux", feature = "os"))]
 pub mod libseat;
 #[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]

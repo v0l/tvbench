@@ -20,6 +20,28 @@ fn settled(app: &mut App, st: &mut Stage, w: f32, h: f32) -> (Boxes, Vec<Rect>) 
 }
 
 #[test]
+fn hints_home_holds_at_phone_sizes() {
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut failures = Vec::new();
+    for (w, h) in [(390.0, 844.0), (412.0, 900.0)] {
+        let scene = scenes().into_iter().find(|s| s.name == "hints_home").unwrap();
+        let mut app = App::stress();
+        app.wait_loaded();
+        enter(&mut app, &scene).unwrap();
+        let (boxes, rects) = settled(&mut app, &mut st, w, h);
+        let from = rows_from(&scene, &boxes, h);
+        for v in violations(&boxes, w, h, from) {
+            failures.push(format!("{w}x{h}: {v}"));
+        }
+        let rects: Vec<Rect> = rects.into_iter().filter(|r| r.w > 14.0).collect();
+        for v in rect_violations(&boxes, &rects, w, h, from) {
+            failures.push(format!("{w}x{h}: {v}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn every_screen_holds_awkward_library_data_at_every_window_size() {
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     let mut failures = Vec::new();

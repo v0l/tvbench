@@ -2,6 +2,7 @@ use tv_core::geom::{Color, Rect};
 use glass_bench_render::{Painter, TextAlign, TextStyle};
 
 use crate::layout::Layout;
+use crate::list_scroll::ListScroll;
 use crate::overlay_view::Placed;
 use crate::playback_info::{PlaybackInfo, Row, Section};
 use crate::ui::{INK, glass, paper, txt};
@@ -72,6 +73,7 @@ fn tone_fill(t: Tone, accent: Color) -> Color {
 }
 
 const NARROW_BELOW: f32 = 1400.0;
+const SINGLE_COLUMN_BELOW_SCALE: f32 = 0.5;
 const NARROW_ROW_H: f32 = 84.0;
 const NARROW_PAD: f32 = 24.0;
 
@@ -118,6 +120,7 @@ impl Item<'_> {
 pub struct StatsHits {
     pub rect: Rect,
     pub rows: Vec<(usize, Rect)>,
+    pub cols: Vec<Rect>,
 }
 
 pub fn panel_height(lay: &Layout, placed: &Placed, content_h: f32) -> f32 {
@@ -170,6 +173,18 @@ fn scroll_for(col: &Column, focus_in_col: Option<usize>, view_h: f32, anchor: f3
     tv_core::scroll::scroll_target(&spec, focus_top, focus_h.min(view_h))
 }
 
+fn snap_to_item(col: &Column, offset: f32) -> f32 {
+    let mut y = 0.0;
+    for it in col.items() {
+        let next = y + it.height();
+        if next > offset + 0.5 {
+            return y;
+        }
+        y = next;
+    }
+    offset
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn paint_stats(
     p: &mut Painter,
@@ -178,15 +193,18 @@ pub fn paint_stats(
     lay: &Layout,
     placed: &Placed,
     accent: Color,
+    scroll: &[ListScroll; 2],
     measure: &mut dyn FnMut(&str, &TextStyle) -> bool,
 ) -> StatsHits {
     let narrow = is_narrow(placed.bar.w);
+    let single = lay.scale < SINGLE_COLUMN_BELOW_SCALE;
+    let merged: Vec<Section> = info.left.iter().chain(info.right.iter()).cloned().collect();
     let left = Column {
-        sections: &info.left,
+        sections: if single { &merged } else { &info.left },
         narrow,
     };
     let right = Column {
-        sections: &info.right,
+        sections: if single { &[] } else { &info.right },
         narrow,
     };
     let content_h = column_height(&left).max(column_height(&right));
@@ -224,27 +242,41 @@ pub fn paint_stats(
         w - pad * 2.0,
         h - HEAD_H - FOOT_H,
     );
-    let col_w = (body.w - COLUMN_GAP) * 0.5;
+    let col_w = if single {
+        body.w
+    } else {
+        (body.w - COLUMN_GAP) * 0.5
+    };
     let flat = flat_rows(info);
     let focus = focus.map(|f| f.min(flat.len().saturating_sub(1)));
-    let left_len = flat_start(info, 1);
+    let left_len = if single { flat.len() } else { flat_start(info, 1) };
     let (focus_left, focus_right) = match focus {
         Some(f) if f < left_len => (Some(f), None),
         Some(f) => (None, Some(f - left_len)),
         None => (None, None),
     };
     let mut hits = Vec::new();
+    let mut cols = Vec::new();
     for (n, (col, col_focus)) in [(&left, focus_left), (&right, focus_right)]
         .into_iter()
         .enumerate()
     {
+        if single && n == 1 {
+            cols.push(Rect::new(0.0, 0.0, 0.0, 0.0));
+            continue;
+        }
         let col_rect = Rect::new(
             body.x + n as f32 * (col_w + COLUMN_GAP),
             body.y,
             col_w,
             body.h,
         );
-        let offset = scroll_for(col, col_focus, body.h, lay.anchor);
+        let target = scroll_for(col, col_focus, body.h, lay.anchor);
+        let max = (column_height(col) - body.h).max(0.0);
+        let mut offset = scroll[n].resolve(target, max);
+        if !scroll[n].following() {
+            offset = snap_to_item(col, offset);
+        }
         let base = flat_start(info, n);
         paint_column(p, col, col_rect, offset, col_focus, base, accent, &mut hits);
         if offset > 0.5 {
@@ -253,6 +285,14 @@ pub fn paint_stats(
         if offset + body.h < column_height(col) - 0.5 {
             fade_edge(p, col_rect, false);
         }
+        if max > 0.5 {
+            let track = Rect::new(col_rect.right() - 6.0, col_rect.y, 4.0, col_rect.h);
+            p.fill(track, 2.0, paper(0.12));
+            let thumb_h = (col_rect.h * col_rect.h / (col_rect.h + max)).max(24.0);
+            let thumb_y = track.y + (track.h - thumb_h) * (offset / max).clamp(0.0, 1.0);
+            p.fill(Rect::new(track.x, thumb_y, track.w, thumb_h), 2.0, paper(0.55));
+        }
+        cols.push(col_rect);
     }
 
     let foot = Rect::new(
@@ -278,7 +318,7 @@ pub fn paint_stats(
         &note,
         TextStyle::new(24.0, 500, txt(0.8)).width(foot.w).lines(2),
     );
-    StatsHits { rect, rows: hits }
+    StatsHits { rect, rows: hits, cols }
 }
 
 fn value_style(color: Color, width: f32, narrow: bool) -> TextStyle {

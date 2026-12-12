@@ -17,8 +17,7 @@ use crate::ui::{self, FocusAnim, INK, paper, txt};
 use crate::view_sources::SourceUi;
 
 const VISIBLE_ROWS: usize = 7;
-const ROW_PITCH: f32 = 104.0;
-const ROW_H: f32 = 92.0;
+use crate::flow_list::{FlowRow, ROW_PITCH, paint_flow_rows};
 const PANEL_REL_X: f32 = 904.0;
 const PANEL_W: f32 = 824.0;
 const DONE_HOLD: f32 = 1.8;
@@ -291,6 +290,7 @@ impl SetupView {
     }
 
     pub fn press(&mut self, key: Key) {
+        self.hits().follow_focus();
         self.feed(Event::Key(key));
     }
 
