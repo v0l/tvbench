@@ -13,6 +13,8 @@ ssh root@<pi> 'tvbench --bench --bench-scenario both --bench-item <provider:id>'
 
 The service sets `TVBENCH_BENCH=1` (with `TVBENCH_BENCH_SCENARIO`, `TVBENCH_BENCH_ITEM`) for the same effect. Stop `tvbench.service` first when the launcher is running on the display, or the benchmark window and the launcher compete for the screen. Without `--bench` or `TVBENCH_BENCH` nothing is recorded and no file is written.
 
+With a fresh config dir the app boots into first run setup and the play step waits there until the stall timer ends the run. Set `TVBENCH_SKIP_SETUP=1` for a run with an empty config. A file item is played through a local folder source over the file's own folder, so put the clip in a folder of its own.
+
 | Option | Meaning |
 |---|---|
 | `--bench-scenario NAME` | `menus` (default), `player`, `both`, or a TOML file name in the scenario dir |
