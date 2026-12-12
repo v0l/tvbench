@@ -404,6 +404,7 @@ fn sdr_reason(r: SdrReason, kind: tv_core::hdr::DisplayKind) -> Option<String> {
             Some("the window cannot ask for HDR on this system".into())
         }
         SdrReason::LinkCannotCarryHdr => Some("the HDMI link cannot carry 10 bit".into()),
+        SdrReason::DecoderDropsColour => Some("decoder path drops HDR metadata".into()),
     }
 }
 
@@ -417,6 +418,9 @@ fn handling(c: &ColourInfo, decision: Option<HdrDecision>) -> String {
         };
     }
     match (c.output_transfer(), hdr_out) {
+        (Some(_), false) if decision == Some(HdrDecision::Sdr(tv_core::hdr::SdrReason::DecoderDropsColour)) => {
+            "HDR data lost before display".into()
+        }
         (Some(tv_core::colour::Transfer::Sdr), _) => "plays as SDR".into(),
         (Some(tv_core::colour::Transfer::Pq), true) => "plays as HDR10".into(),
         (Some(tv_core::colour::Transfer::Hlg), true) => "plays as HLG, sent as HDR10".into(),
@@ -982,6 +986,22 @@ mod tests {
             Some("the display did not report HDR10 support")
         );
         assert!(!info.all_text().contains("TV"));
+    }
+
+    #[test]
+    fn a_decoder_that_drops_the_colour_says_so_and_is_not_called_tone_mapped() {
+        let info = desktop_hdr10(
+            HdrDecision::Sdr(SdrReason::DecoderDropsColour),
+            "reports HDR10, up to 400 nits",
+        );
+        assert_eq!(
+            info.value_in("HDR", "Why SDR"),
+            Some("decoder path drops HDR metadata")
+        );
+        assert_eq!(
+            info.value_in("HDR", "Handled as"),
+            Some("HDR data lost before display")
+        );
     }
 
     #[test]

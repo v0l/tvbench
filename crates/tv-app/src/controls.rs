@@ -256,10 +256,17 @@ impl Controls {
             return;
         };
         let reading = pb.player.reading();
-        let colour = pb
-            .player_colour()
-            .or(s.stream_info.as_ref().and_then(|i| i.colour));
-        let decision = hdr_env.decide(setting_auto, colour.as_ref());
+        let declared = s.stream_info.as_ref().and_then(|i| i.colour);
+        let from_player = pb.player_colour();
+        let colour = from_player.or(declared);
+        let drops_colour = from_player.is_none()
+            && reading.presented.is_none()
+            && declared.is_some_and(|c| c.range.is_hdr());
+        let decision = if drops_colour && setting_auto {
+            tv_core::hdr::HdrDecision::Sdr(tv_core::hdr::SdrReason::DecoderDropsColour)
+        } else {
+            hdr_env.decide(setting_auto, colour.as_ref())
+        };
         self.hdr_view = crate::playback_info::HdrView {
             setting_auto,
             decision: Some(decision),

@@ -83,6 +83,8 @@ pub fn copy_planes(frame: &ffmpeg::frame::Video, format: PixelFormat) -> CpuFram
             let rows = frame.plane_height(i) as usize;
             let row_bytes = match format {
                 PixelFormat::Nv12 if i == 1 => frame.plane_width(i) as usize * 2,
+                PixelFormat::P010 if i == 1 => frame.plane_width(i) as usize * 4,
+                PixelFormat::P010 => frame.plane_width(i) as usize * 2,
                 _ => frame.plane_width(i) as usize,
             };
             let data = frame.data(i);
@@ -107,12 +109,19 @@ impl Nv12Decode {
         match frame.format() {
             Pixel::NV12 => return Ok(copy_planes(frame, PixelFormat::Nv12)),
             Pixel::YUV420P => return Ok(copy_planes(frame, PixelFormat::Yuv420p)),
+            Pixel::P010LE => return Ok(copy_planes(frame, PixelFormat::P010)),
             _ => {}
         }
         let (src, w, h) = (frame.format(), frame.width(), frame.height());
+        let (target, out_format) = match src {
+            Pixel::YUV420P10LE | Pixel::YUV422P10LE | Pixel::YUV444P10LE | Pixel::YUV420P12LE => {
+                (Pixel::P010LE, PixelFormat::P010)
+            }
+            _ => (Pixel::NV12, PixelFormat::Nv12),
+        };
         let stale = self.scaler.as_ref().is_none_or(|s| {
             let i = s.input();
-            i.format != src || i.width != w || i.height != h
+            i.format != src || i.width != w || i.height != h || s.output().format != target
         });
         if stale {
             self.scaler = Some(
@@ -120,7 +129,7 @@ impl Nv12Decode {
                     src,
                     w,
                     h,
-                    Pixel::NV12,
+                    target,
                     w,
                     h,
                     ffmpeg::software::scaling::Flags::BILINEAR,
@@ -135,7 +144,7 @@ impl Nv12Decode {
         scaler
             .run(frame, &mut out)
             .map_err(|e| MediaError::Decode(format!("scale: {e}")))?;
-        Ok(copy_planes(&out, PixelFormat::Nv12))
+        Ok(copy_planes(&out, out_format))
     }
 }
 
