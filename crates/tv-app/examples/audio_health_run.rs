@@ -16,13 +16,16 @@ fn main() {
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
+    let real = std::env::var_os("AUDIO_HEALTH_REAL_GPU").is_some();
     let gpu = Gpu::with_instance(instance, None).expect("gpu");
     assert!(
-        gpu.adapter_name().to_lowercase().contains("llvmpipe"),
+        real || gpu.adapter_name().to_lowercase().contains("llvmpipe"),
         "software renderer only"
     );
     let mut player = LuminaPlayer::new(std::sync::Arc::new(gpu), SCENE_FORMAT);
-    player.pin_decoder(Some(&tv_app::decode_attempts::DecodeCandidate::software("software", 0))).ok();
+    if !real {
+        player.pin_decoder(Some(&tv_app::decode_attempts::DecodeCandidate::software("software", 0))).ok();
+    }
     match sink {
         Some(name) if name == "default" => {
             player.set_audio_target(&tv_core::audio::settings::SinkTarget::SystemDefault, 2)
