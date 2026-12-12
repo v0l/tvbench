@@ -1,10 +1,13 @@
+use std::collections::VecDeque;
 use std::time::{Duration, Instant};
+
+const QUEUE: usize = 2;
 
 pub struct Cadence<F> {
     frame_interval: Option<Duration>,
     refresh_interval: Option<Duration>,
     last_shown: Option<Instant>,
-    pending: Option<F>,
+    pending: VecDeque<F>,
     pub replaced: u64,
 }
 
@@ -14,7 +17,7 @@ impl<F> Default for Cadence<F> {
             frame_interval: None,
             refresh_interval: None,
             last_shown: None,
-            pending: None,
+            pending: VecDeque::new(),
             replaced: 0,
         }
     }
@@ -32,7 +35,7 @@ impl<F> Cadence<F> {
 
     pub fn reset(&mut self) {
         self.last_shown = None;
-        self.pending = None;
+        self.pending.clear();
     }
 
     fn hold(&self) -> Option<Duration> {
@@ -42,12 +45,17 @@ impl<F> Cadence<F> {
     }
 
     pub fn offer(&mut self, frame: Option<F>, now: Instant) -> Option<F> {
-        if let Some(f) = frame
-            && self.pending.replace(f).is_some()
-        {
-            self.replaced += 1;
+        if let Some(f) = frame {
+            if self.hold().is_none() {
+                self.pending.clear();
+            }
+            self.pending.push_back(f);
+            while self.pending.len() > QUEUE {
+                self.pending.pop_front();
+                self.replaced += 1;
+            }
         }
-        self.pending.as_ref()?;
+        self.pending.front()?;
         let due = match (self.hold(), self.last_shown) {
             (Some(hold), Some(last)) => now.saturating_duration_since(last) >= hold,
             _ => true,
@@ -56,7 +64,7 @@ impl<F> Cadence<F> {
             return None;
         }
         self.last_shown = Some(now);
-        self.pending.take()
+        self.pending.pop_front()
     }
 }
 
@@ -112,7 +120,7 @@ mod tests {
     }
 
     #[test]
-    fn two_frames_inside_one_hold_show_the_newer_and_count_the_replaced_one() {
+    fn two_frames_handed_over_together_are_both_shown_one_hold_apart() {
         let mut c = Cadence::default();
         c.set_frame_rate(Some(25.0));
         c.set_refresh_hz(50.0);
@@ -120,8 +128,24 @@ mod tests {
         assert_eq!(c.offer(Some(1), t), Some(1));
         assert_eq!(c.offer(Some(2), t + ms(20.0)), None);
         assert_eq!(c.offer(Some(3), t + ms(25.0)), None);
-        assert_eq!(c.offer(None, t + ms(40.0)), Some(3));
-        assert_eq!(c.replaced, 1);
+        assert_eq!(c.offer(None, t + ms(40.0)), Some(2));
+        assert_eq!(c.offer(None, t + ms(60.0)), None);
+        assert_eq!(c.offer(None, t + ms(80.0)), Some(3));
+        assert_eq!(c.replaced, 0);
+    }
+
+    #[test]
+    fn a_burst_longer_than_the_queue_keeps_the_newest_and_counts_the_rest() {
+        let mut c = Cadence::default();
+        c.set_frame_rate(Some(25.0));
+        c.set_refresh_hz(50.0);
+        let t = Instant::now();
+        assert_eq!(c.offer(Some(1), t), Some(1));
+        for f in 2..=5 {
+            assert_eq!(c.offer(Some(f), t + ms(f as f64)), None);
+        }
+        assert_eq!(c.offer(None, t + ms(40.0)), Some(4));
+        assert_eq!(c.replaced, 2);
     }
 
     #[test]
