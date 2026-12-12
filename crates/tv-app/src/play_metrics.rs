@@ -2,6 +2,7 @@ pub const SAMPLES: usize = 256;
 pub const STALL_MS: f32 = 50.0;
 const RATE_MARKS: usize = 64;
 const RATE_MARK_EVERY_SECS: f64 = 0.25;
+const LEARN_STEPS: usize = 8;
 
 #[derive(Clone)]
 pub struct Series {
@@ -159,6 +160,8 @@ pub struct FeedMeter {
     last_send: Option<f64>,
     last_feed: Option<f64>,
     last_due: Option<i64>,
+    due_steps: Series,
+    learned: bool,
     frame_us: Option<i64>,
     pub last_queue: Option<u32>,
     pub net: RateMeter,
@@ -167,6 +170,7 @@ pub struct FeedMeter {
 impl FeedMeter {
     pub fn set_frame_interval_us(&mut self, us: Option<i64>) {
         self.frame_us = us.filter(|v| *v > 0);
+        self.learned = false;
     }
 
     pub fn frame_interval_us(&self) -> Option<i64> {
@@ -193,10 +197,20 @@ impl FeedMeter {
                 self.late += 1;
             }
         }
-        if let (Some(prev), Some(step)) = (self.last_due, self.frame_us)
-            && due_us - prev > step * 3 / 2
-        {
-            self.due_jumps += 1;
+        if let Some(prev) = self.last_due {
+            let step = due_us - prev;
+            if step > 0 {
+                self.due_steps.push(step as f32);
+            }
+            if (self.frame_us.is_none() || self.learned) && self.due_steps.len() >= LEARN_STEPS {
+                self.frame_us = self.due_steps.percentile(50.0).map(|v| v as i64);
+                self.learned = true;
+            }
+            if let Some(frame) = self.frame_us
+                && step > frame * 3 / 2
+            {
+                self.due_jumps += 1;
+            }
         }
         self.last_due = Some(due_us);
     }
@@ -217,8 +231,12 @@ impl FeedMeter {
 
     pub fn restart(&mut self) {
         let frame_us = self.frame_us;
+        let learned = self.learned;
+        let net = self.net.clone();
         *self = FeedMeter::default();
         self.frame_us = frame_us;
+        self.learned = learned;
+        self.net = net;
     }
 
     pub fn fill(&self, s: &mut PlayStats) {
@@ -404,6 +422,16 @@ mod tests {
         assert_eq!(s.late_sends, 1);
         let gap = s.send_gap_ms.unwrap();
         assert!((gap.p50 - 41.7).abs() < 0.1, "{gap:?}");
+    }
+
+    #[test]
+    fn the_frame_interval_is_learned_from_display_order_steps() {
+        let mut m = FeedMeter::default();
+        for i in 0..20 {
+            m.sent(i as f64 * 0.04, i * 41_708 + if i >= 12 { 83_416 } else { 0 }, None);
+        }
+        assert_eq!(m.frame_interval_us(), Some(41_708));
+        assert_eq!(m.due_jumps, 1);
     }
 
     #[test]

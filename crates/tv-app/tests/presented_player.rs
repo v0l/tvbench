@@ -459,6 +459,38 @@ fn the_hole_is_transparent_and_matches_the_video_rect_at_every_size() {
 }
 
 #[test]
+fn the_debug_osd_toggles_and_draws_over_the_video_hole_with_live_numbers() {
+    let gpu = Arc::new(Gpu::headless().unwrap());
+    let size = (1920u32, 1080u32);
+    let mut st = Stage::with_gpu(gpu.clone()).unwrap();
+    let mut app = live_app(&mut st, &gpu, size);
+    assert!(!app.debug_osd.shown);
+    let stats = app.play_stats().expect("stats while the picture plays");
+    assert!(stats.decode_path.starts_with("presented"), "{stats:?}");
+    app.toggle_debug_osd();
+    for _ in 0..5 {
+        app.settle(0.1);
+        app.note_frame(4.0);
+    }
+    let lines = app.debug_osd.lines(app.play_stats().as_ref(), "12:00").join("\n");
+    assert!(lines.contains("sent") && lines.contains("ui "), "{lines}");
+    let p = app.paint(&mut st, size.0 as f32, size.1 as f32);
+    st.r.render(&p).unwrap();
+    let (w, _h, rgba) = st.r.read_rgba().unwrap();
+    let n = app.debug_osd.lines(None, "").len() + 7;
+    let r = tv_app::debug_osd::panel_rect(&tv_app::layout::Layout::new(1920.0, 1080.0, 0), n);
+    let hole = app.video_hole().unwrap();
+    let x = (r.x + r.w - 40.0) as u32;
+    let y = (hole.y + 10.0).max(r.y + 30.0) as u32;
+    assert!(alpha_at(&rgba, w, x, y) > 150, "osd not drawn over the hole at {x},{y}");
+    app.toggle_debug_osd();
+    let p = app.paint(&mut st, size.0 as f32, size.1 as f32);
+    st.r.render(&p).unwrap();
+    let (w, _h, rgba) = st.r.read_rgba().unwrap();
+    assert_eq!(alpha_at(&rgba, w, x, y), 0, "osd still drawn after the second toggle");
+}
+
+#[test]
 fn the_info_panel_says_presented_by_the_tv_and_the_hole_stays_under_it() {
     let gpu = Arc::new(Gpu::headless().unwrap());
     let size = (1920u32, 1080u32);
@@ -597,7 +629,29 @@ fn a_real_hevc_mp4_is_refused_when_the_tv_table_lacks_hevc() {
     assert!(err.contains("HEVC") && err.contains("cannot decode"), "{err}");
 }
 
+#[test]
+fn play_stats_count_every_video_send_and_the_read_ahead() {
+    let (p, _) = soft_player((1920, 1080));
+    let mut p = p.with_clock(Box::new({
+        let t = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+        move || t.fetch_add(1, std::sync::atomic::Ordering::Relaxed) as f64 * 0.004
+    }));
+    assert!(p.play_stats().is_none());
+    p.start(&clip_path(), 0).unwrap();
+    let _ = run_until(&mut p, |e| matches!(e, PlayerEvent::Position(s) if *s > 1.0));
+    let s = p.play_stats().expect("stats while playing");
+    assert!(s.decode_path.starts_with("presented H.264"), "{s:?}");
+    assert!(s.video_sent + s.video_dropped > 20, "{s:?}");
+    assert!(s.send_gap_ms.is_some() && s.lead_ms.is_some(), "{s:?}");
+    assert!(s.read_ahead_bytes.is_some() && s.net_total_bytes.unwrap() > 0, "{s:?}");
+    assert!(s.audio_queue_ms.is_some() && s.sink_delay_ms.is_some(), "{s:?}");
+    assert!(s.frame_interval_ms.is_some(), "{s:?}");
+    p.stop();
+    assert!(p.play_stats().is_none());
+}
+
 struct InstantSink {
+
     written: std::sync::Arc<std::sync::atomic::AtomicU64>,
 }
 

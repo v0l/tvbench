@@ -187,6 +187,7 @@ pub struct App {
     quality_pinned_for_run: bool,
     saved_simple: Option<SimpleSettings>,
     pub stats_overlay: bool,
+    pub debug_osd: crate::debug_osd::DebugOsd,
     pub frame_ms: f32,
     ladder_sig: (&'static str, usize, bool, bool, (u32, u32)),
     paint_size: (u32, u32),
@@ -477,6 +478,7 @@ impl App {
             quality_pinned_for_run: false,
             saved_simple: None,
             stats_overlay: std::env::var("TVBENCH_STATS").is_ok(),
+            debug_osd: crate::debug_osd::DebugOsd::default(),
             frame_ms: 0.0,
             ladder_sig: ("home", 0, false, false, (0, 0)),
             paint_size: (0, 0),
@@ -1961,6 +1963,23 @@ impl App {
         }
     }
 
+    pub fn toggle_debug_osd(&mut self) {
+        self.debug_osd.shown = !self.debug_osd.shown;
+        log::info!("debug osd {}", if self.debug_osd.shown { "shown" } else { "hidden" });
+    }
+
+    pub fn play_stats(&self) -> Option<crate::play_metrics::PlayStats> {
+        if !self.playback.is_active() {
+            return None;
+        }
+        self.playback.player.play_stats()
+    }
+
+    pub fn metrics_log_line(&mut self, now_secs: f64) -> Option<String> {
+        let stats = self.play_stats()?;
+        self.debug_osd.log_due(now_secs, &stats)
+    }
+
     pub fn toggle_stats(&mut self) {
         if self.playback.is_active() {
             self.controls.toggle_info(&self.playback);
@@ -2429,6 +2448,7 @@ impl App {
     }
 
     pub fn note_frame(&mut self, ms: f32) {
+        self.debug_osd.frame(self.now as f64, ms, self.last_dt * 1000.0);
         self.frame_ms = self.frame_ms * 0.9 + ms * 0.1;
         let sig = (
             self.screen_name(),
@@ -2550,6 +2570,10 @@ impl App {
         if let Some(s) = &mut self.saver {
             let clock = st.wall.clone();
             s.paint(st, &mut p, self.env.settings.reduced, &clock, &lay);
+        }
+        if self.debug_osd.shown {
+            let stats = self.play_stats();
+            self.debug_osd.paint(&mut p, &lay, stats.as_ref(), &st.wall);
         }
         if self.stats_overlay {
             let q = format!("{:?}", self.quality());

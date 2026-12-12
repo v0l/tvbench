@@ -491,6 +491,13 @@ impl ApplicationHandler for Shell {
             },
             WindowEvent::KeyboardInput { event, .. } => {
                 let down = event.state == ElementState::Pressed;
+                if event.logical_key == WKey::Named(NamedKey::F3) {
+                    if down && !event.repeat {
+                        self.app.toggle_debug_osd();
+                        live.window.request_redraw();
+                    }
+                    return;
+                }
                 log::trace!(
                     "key {:?} down={} repeat={} text={:?}",
                     event.logical_key, down, event.repeat, event.text

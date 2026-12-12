@@ -76,6 +76,16 @@ impl PresentedReading {
 pub trait VideoPlane: Send {
     fn window(&mut self) -> Result<String, String>;
     fn place(&mut self, video: (u32, u32), rect: VideoRect);
+    fn render_queue(&mut self) -> Option<u32> {
+        None
+    }
+}
+
+pub type Clock = Box<dyn Fn() -> f64 + Send>;
+
+fn monotonic() -> Clock {
+    let start = std::time::Instant::now();
+    Box::new(move || start.elapsed().as_secs_f64())
 }
 
 pub fn webos_player(
@@ -124,6 +134,8 @@ struct Open {
     waiting_video: VecDeque<Packet>,
     pacer: DecodePacer,
     dropped_video: u64,
+    meter: crate::play_metrics::FeedMeter,
+    now: f64,
 }
 
 pub struct PresentedPlayer {
@@ -140,6 +152,7 @@ pub struct PresentedPlayer {
     watch: Arc<std::sync::Mutex<VideoRect>>,
     sink_factory: Option<SinkFactory>,
     plane: Option<Box<dyn VideoPlane>>,
+    clock: Clock,
 }
 
 impl PresentedPlayer {
@@ -163,7 +176,13 @@ impl PresentedPlayer {
             watch: Arc::new(std::sync::Mutex::new(VideoRect::full(screen))),
             sink_factory: None,
             plane: None,
+            clock: monotonic(),
         }
+    }
+
+    pub fn with_clock(mut self, clock: Clock) -> PresentedPlayer {
+        self.clock = clock;
+        self
     }
 
     pub fn with_plane(mut self, plane: Box<dyn VideoPlane>) -> PresentedPlayer {
@@ -366,6 +385,18 @@ impl PresentedPlayer {
             waiting_video: VecDeque::new(),
             pacer: DecodePacer::default(),
             dropped_video: 0,
+            meter: {
+                let mut m = crate::play_metrics::FeedMeter::default();
+                m.set_frame_interval_us(
+                    info.video
+                        .as_ref()
+                        .and_then(|v| v.frame_rate)
+                        .filter(|r| *r > 0.0)
+                        .map(|r| (1_000_000.0 / r as f64) as i64),
+                );
+                m
+            },
+            now: (self.clock)(),
         });
         self.running = true;
         if let Some(n) = &audio_note {
@@ -426,7 +457,10 @@ impl PresentedPlayer {
                 return Ok(None);
             };
             return match video.submit(packet.chunk.clone()) {
-                Ok(()) => Ok(None),
+                Ok(()) => {
+                    o.meter.sent(o.now, packet.chunk.pts_us, None);
+                    Ok(None)
+                }
                 Err(SubmitError::Full(_)) => Ok(Some(packet)),
                 Err(SubmitError::Failed(e, _)) => Err(e.to_string()),
             };
@@ -451,6 +485,7 @@ impl PresentedPlayer {
             match video_gate(due, front.chunk.key, clock, o.skipping) {
                 Gate::Wait => break,
                 Gate::Drop => {
+                    o.meter.dropped();
                     o.skipping = true;
                     o.dropped_video += 1;
                     o.waiting_video.pop_front();
@@ -464,6 +499,7 @@ impl PresentedPlayer {
                     };
                     match video.submit(front.chunk.clone()) {
                         Ok(()) => {
+                            o.meter.sent(o.now, due, clock);
                             o.skipping = false;
                             o.waiting_video.pop_front();
                             o.pacer.release();
@@ -478,11 +514,21 @@ impl PresentedPlayer {
     }
 
     fn pump(&mut self) -> Result<(), String> {
+        let now = (self.clock)();
+        let queue = self.plane.as_mut().and_then(|p| p.render_queue());
         let Some(o) = self.open.as_mut() else {
             return Ok(());
         };
         if o.paused {
             return Ok(());
+        }
+        o.now = now;
+        o.meter.feed(now);
+        if o.video.is_some() {
+            o.meter.queue(queue);
+        }
+        if let Some(f) = o.demux.fill() {
+            o.meter.net.set_total(now, f.read_bytes);
         }
         if let Some(soft) = o.soft.as_mut() {
             soft.pump();
@@ -646,6 +692,7 @@ impl PresentedPlayer {
         o.skipping = false;
         o.waiting_video.clear();
         o.pacer.clear();
+        o.meter.restart();
         if let Err(e) = reset {
             self.fail(e.to_string());
             return;
@@ -798,6 +845,38 @@ impl Player for PresentedPlayer {
     fn audio_reading(&self) -> Option<AudioReading> {
         let st = self.open.as_ref()?.soft.as_ref()?.stats();
         Some(AudioReading { frames: st.written_frames, rms: 0.0, peak: st.peak })
+    }
+
+    fn play_stats(&self) -> Option<crate::play_metrics::PlayStats> {
+        let o = self.open.as_ref()?;
+        let now = (self.clock)();
+        let mut s = crate::play_metrics::PlayStats {
+            decode_path: self
+                .reading
+                .presented
+                .as_ref()
+                .map(|r| format!("presented {} {}x{}", r.video_codec, r.size.0, r.size.1))
+                .unwrap_or_else(|| "audio only".into()),
+            position_secs: pts_secs(o.position_us),
+            held_video: o.waiting_video.len(),
+            ..Default::default()
+        };
+        o.meter.fill(&mut s);
+        if let Some(soft) = o.soft.as_ref() {
+            let st = soft.stats();
+            s.audio_queue_ms = Some(soft.queue_ms());
+            s.sink_delay_ms = Some(soft.sink_ms());
+            s.underruns = st.underruns;
+            s.resample_adjust = Some(st.adjust);
+        }
+        if let Some(f) = o.demux.fill() {
+            s.read_ahead_bytes = Some(f.buffered_bytes);
+            s.read_ahead_dry = f.dry;
+            s.net_total_bytes = Some(f.read_bytes);
+            s.net_rate_1s = o.meter.net.per_second(now, 1.0);
+            s.net_rate_10s = o.meter.net.per_second(now, 10.0);
+        }
+        Some(s)
     }
 
 }
