@@ -1767,7 +1767,7 @@ pub fn shared(j: Jellyfin) -> Arc<dyn Provider> {
     Arc::new(j)
 }
 
-fn audio_streams(media_streams: &Value) -> Vec<(u32, String, bool, u32)> {
+fn jellyfin_audio_rows(media_streams: &Value) -> Vec<(u32, String, bool, u32)> {
     media_streams
         .as_array()
         .map(|a| {
@@ -1801,7 +1801,7 @@ fn bitstream_only(codec: &str) -> bool {
 }
 
 pub fn playable_audio_index(media_streams: &Value) -> Option<u32> {
-    let tracks = audio_streams(media_streams);
+    let tracks = jellyfin_audio_rows(media_streams);
     let default = tracks.iter().find(|t| t.2).or_else(|| tracks.first())?;
     if !bitstream_only(&default.1) {
         return None;
