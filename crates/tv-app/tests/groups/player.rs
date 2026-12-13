@@ -13,12 +13,6 @@ mod info_panel_window_edge;
 mod info_panel_reach;
 #[path = "../deinterlace_gpu.rs"]
 mod deinterlace_gpu;
-#[path = "../demux_codecs.rs"]
-mod demux_codecs;
-#[path = "../demux_containers.rs"]
-mod demux_containers;
-#[path = "../demux_fields.rs"]
-mod demux_fields;
 #[path = "../flat_frames.rs"]
 mod flat_frames;
 #[path = "../frame_pump_journey.rs"]
@@ -35,13 +29,9 @@ mod playback_outlook;
 mod player_flow;
 #[path = "../player_pointer.rs"]
 mod player_pointer;
-#[path = "../presented_player.rs"]
-mod presented_player;
 #[path = "../quality_parity.rs"]
 mod quality_parity;
 #[path = "../real_probe.rs"]
 mod real_probe;
-#[path = "../soft_audio.rs"]
-mod soft_audio;
 #[path = "../stalled_open.rs"]
 mod stalled_open;

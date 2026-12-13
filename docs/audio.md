@@ -49,7 +49,7 @@ The phone remote volume and mute commands go through the same settings, so they 
 
 ## webOS
 
-On the LG C4 the TV presents only Opus. The app decodes AAC, AC3, EAC3, MP2 and MP3 itself and plays 48 kHz stereo PCM to the TV's PulseAudio, with ALSA as the fallback. This path ignores the Speakers and output device settings, and 5.1 is folded down to stereo. DTS, TrueHD and Atmos are refused by name. Details and the clock rules are in [webos-play.md](webos-play.md). Sound on the TV is not confirmed until the user hears it.
+On the LG C4 the TV presents only Opus, so the app decodes every audio track with lumina's FFmpeg decoder (AAC, AC3, EAC3, MP2, MP3, Opus and the rest of that build) and plays 48 kHz stereo PCM through lumina's audio output, cpal's PulseAudio host on the TV's system socket, with cpal's ALSA host as the fallback. This path ignores the Speakers and output device settings, and 5.1 is folded down to stereo. DTS and TrueHD have no decoder in the TV build and are refused by name. Details and the clock rules are in [webos-play.md](webos-play.md). Sound on the TV is not confirmed until the user hears it.
 
 ## Not tested on the Pi 5
 
