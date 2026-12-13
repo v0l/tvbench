@@ -457,7 +457,7 @@ fn live_app(st: &mut Stage, gpu: &Gpu, size: (u32, u32)) -> App {
 
 fn live_app_watched(
     st: &mut Stage,
-    gpu: &Gpu,
+    _gpu: &Gpu,
     size: (u32, u32),
     watch: &mut Option<Arc<Mutex<VideoRect>>>,
 ) -> App {
@@ -596,7 +596,7 @@ fn the_app_moves_the_layer_when_the_window_is_resized() {
 #[test]
 fn the_hole_is_gone_when_nothing_plays() {
     let gpu = Arc::new(Gpu::headless().unwrap());
-    let mut st = Stage::with_gpu(gpu.clone()).unwrap();
+    let _st = Stage::with_gpu(gpu.clone()).unwrap();
     let mut app = App::stress();
     app.wait_loaded();
     let (player, _) = player_for(media("h264", "aac"), false, (1920, 1080));

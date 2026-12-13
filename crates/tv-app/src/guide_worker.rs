@@ -261,9 +261,11 @@ impl GuideWorker {
 
 #[cfg(test)]
 pub(crate) fn delay_after(result: StepResult, frame: Duration) -> Duration {
-    let mut w = GuideWorker::default();
-    w.frame = frame;
-    w.job = Some(Job::ready(result));
+    let mut w = GuideWorker {
+        frame,
+        job: Some(Job::ready(result)),
+        ..GuideWorker::default()
+    };
     w.poll_step();
     w.backoff.remaining(w.clock)
 }
@@ -274,8 +276,10 @@ mod tests {
 
     fn run_minute(result: impl Fn() -> StepResult) -> usize {
         let frame = Duration::from_micros(16_667);
-        let mut w = GuideWorker::default();
-        w.frame = frame;
+        let mut w = GuideWorker {
+            frame,
+            ..GuideWorker::default()
+        };
         let mut starts = 0;
         while w.clock < Duration::from_secs(60) {
             w.clock += frame;

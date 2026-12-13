@@ -86,7 +86,7 @@ fn a_named_sink_target_puts_a_tone_on_the_null_sink_monitor() {
     let tone = dir.path().join("tone.wav");
     let mut r = record(&tone, 4);
     let id = find_output_id(SINK);
-    let played = play_test_tone(id.as_deref());
+    let played = play_test_tone(id.as_deref(), &Default::default());
     r.wait().unwrap();
     eprintln!(
         "baseline rms {} peak {} tone rms {} peak {} result {played:?}",
@@ -105,6 +105,9 @@ fn a_named_sink_target_puts_a_tone_on_the_null_sink_monitor() {
 
 #[test]
 fn a_sink_that_does_not_exist_reports_the_error_text() {
-    let result = play_test_tone(Some("alsa:plughw:CARD=nosuchcard,DEV=0"));
+    let result = play_test_tone(
+        Some("alsa:plughw:CARD=nosuchcard,DEV=0"),
+        &Default::default(),
+    );
     assert!(result.is_err(), "{result:?}");
 }

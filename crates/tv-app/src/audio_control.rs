@@ -161,7 +161,12 @@ fn real_tester() -> Tester {
             SinkTarget::Named(n) => lumina_video_core::audio_output::find_output_id(n),
             SinkTarget::Alsa(d) => Some(lumina_video_core::audio_output::alsa_output_id(d)),
         };
-        lumina_video_core::audio_output::play_test_tone(id.as_deref())
+        lumina_video_core::audio_output::play_test_tone(
+            id.as_deref(),
+            &lumina_video_core::audio_buffer::AudioBufferPolicy::from_history_file(Some(
+                &crate::config::audio_buffer_history_file(&crate::config::config_dir()),
+            )),
+        )
     })
 }
 

@@ -467,9 +467,11 @@ mod tests {
     fn a_desktop_reading_draws_no_feed_rows_and_a_feed_reading_keeps_them() {
         let mut u = UiMeter::default();
         u.frame(5.0, 8.3);
-        let mut r = PipelineReading::default();
-        r.decoder = Some(crate::player::DecoderPick::named("hwmedia:nvidia", true));
-        r.shown = Some(ShownReading { shown_fps: 25.0, shown: 9, ..Default::default() });
+        let mut r = PipelineReading {
+            decoder: Some(crate::player::DecoderPick::named("hwmedia:nvidia", true)),
+            shown: Some(ShownReading { shown_fps: 25.0, shown: 9, ..Default::default() }),
+            ..PipelineReading::default()
+        };
         let text = stats_lines(&u, Some(&r)).join("\n");
         for word in ["shown 25.0 fps", "shown interval", "unseen"] {
             assert!(text.contains(word), "{word} missing from {text}");

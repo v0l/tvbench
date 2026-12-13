@@ -36,10 +36,10 @@ fn main() {
         })
     });
     let mut p = LuminaPlayer::new(gpu.clone(), SCENE_FORMAT);
-    if let Some(hz) = hz {
-        if std::env::var_os("PLAYCHECK_NOCADENCE").is_none() {
-            p.set_refresh_hz(hz as f32);
-        }
+    if let Some(hz) = hz
+        && std::env::var_os("PLAYCHECK_NOCADENCE").is_none()
+    {
+        p.set_refresh_hz(hz as f32);
     }
     let started = Instant::now();
     let start_secs: u32 = std::env::args()
