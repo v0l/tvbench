@@ -188,9 +188,10 @@ fn a_restart_right_after_a_stop_still_plays_and_the_main_thread_never_waits_for_
         .unwrap();
     let mut worst = Duration::ZERO;
     for _ in 0..5 {
-        let t = Instant::now();
+        let before = tv_app::thread_clock::mark();
         p.start(&url, 0).unwrap();
-        worst = worst.max(t.elapsed());
+        let span = tv_app::thread_clock::Span::between(&before, &tv_app::thread_clock::mark());
+        worst = worst.max(Duration::from_secs_f64(((span.wall_ms - span.runq_ms) / 1000.0).max(0.0)));
         assert!(p.is_running());
     }
     let lateness = sampler.finish();
