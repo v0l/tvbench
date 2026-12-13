@@ -96,33 +96,6 @@ impl LiveView {
         segmented_control(p, &skin, &segments, &layout, state);
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn draw_play_button(
-        &self,
-        st: &mut Stage,
-        p: &mut Painter,
-        r: Rect,
-        label: &str,
-        size: f32,
-        on: bool,
-        focused: bool,
-    ) {
-        if focused {
-            let lit = ui::keyboard_lit(true);
-            p.fill(r, r.h * 0.5, paper(ui::pill_alpha(0.10, true)));
-            p.text(
-                r.x + size * 0.55,
-                r.y + (r.h - size * 1.25) * 0.5,
-                label,
-                TextStyle::new(size, 700, if lit { ui::INK } else { txt(0.95) })
-                    .width(r.w)
-                    .lines(1),
-            );
-            return;
-        }
-        ui::pill(st, p, r.x, r.y, r.h, label, on);
-    }
-
     pub(super) fn paint_status(&mut self, p: &mut Painter) {
         let g = self.geo;
         let text = if !self.status.is_empty() {
@@ -307,7 +280,19 @@ impl LiveView {
         let bh = (size / 0.55_f32).round();
         let b = Rect::new(r.x + pad, r.bottom() - pad - bh, bw, bh);
         self.hits.item(b, None, 0, 98);
-        self.draw_play_button(st, p, b, label, size, false, self.focus_visible);
+        if self.focus_visible {
+            let lit = glass_bench_ui::pill_focus(p, &ui::skin(), b, b.h * 0.5, 1.0, 0.10, 0.0) > 0.5;
+            p.text(
+                b.x + size * 0.55,
+                b.y + (b.h - size * 1.25) * 0.5,
+                label,
+                TextStyle::new(size, 700, if lit { ui::INK } else { txt(0.95) })
+                    .width(b.w)
+                    .lines(1),
+            );
+        } else {
+            ui::pill(st, p, b.x, b.y, b.h, label, false);
+        }
     }
 
     pub(super) fn draw_channel_list(&mut self, st: &mut Stage, p: &mut Painter) {
