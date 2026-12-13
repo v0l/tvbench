@@ -23,7 +23,7 @@ fn origin(env: &impl Ambient) -> (f32, f32) {
     (env.layout().col_x(), TOP)
 }
 
-fn paint_card(t: &mut Tree, card: &Card, id: Id, live: bool) {
+fn source_button_row(t: &mut Tree, card: &Card, id: Id, live: bool) {
     let labels = [
         "Edit",
         "Test",
@@ -94,7 +94,7 @@ impl SettingsView {
             let win = q.window(screen.list_id(), rows, screen.pitch());
             screen.build_with(t, win, &mut |t, row, id| {
                 if let Some(card) = cards.iter().find(|c| c.row == row.id) {
-                    paint_card(t, card, id, live);
+                    source_button_row(t, card, id, live);
                 }
             });
         };
