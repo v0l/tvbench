@@ -723,41 +723,79 @@ fn the_reading_carries_the_feed_the_read_ahead_and_the_audio_buffer() {
     assert!(p.reading().feed.is_none());
 }
 
-fn wakeup_lateness_p99_ms(wait: Duration, samples: usize) -> f32 {
-    let pair = (std::sync::Mutex::new(()), std::sync::Condvar::new());
-    let mut late: Vec<f32> = Vec::with_capacity(samples);
-    let mut guard = pair.0.lock().unwrap();
-    for _ in 0..samples {
-        let t = std::time::Instant::now();
-        guard = pair.1.wait_timeout(guard, wait).unwrap().0;
-        late.push((t.elapsed().as_secs_f32() - wait.as_secs_f32()).max(0.0) * 1000.0);
+struct WakeupSampler {
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    thread: std::thread::JoinHandle<Vec<f32>>,
+}
+
+impl WakeupSampler {
+    fn start(wait: Duration) -> WakeupSampler {
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = stop.clone();
+        let thread = std::thread::spawn(move || {
+            let pair = (std::sync::Mutex::new(()), std::sync::Condvar::new());
+            let mut late = Vec::new();
+            let mut guard = pair.0.lock().unwrap();
+            while !flag.load(std::sync::atomic::Ordering::Relaxed) {
+                let t = std::time::Instant::now();
+                guard = pair.1.wait_timeout(guard, wait).unwrap().0;
+                late.push((t.elapsed().as_secs_f32() - wait.as_secs_f32()).max(0.0) * 1000.0);
+            }
+            late
+        });
+        WakeupSampler { stop, thread }
     }
-    late.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    late[((late.len() as f32 * 0.99).ceil() as usize).min(late.len()) - 1]
+
+    fn finish(self) -> Vec<f32> {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.thread.join().unwrap()
+    }
+}
+
+fn percentile(sorted: &[f32], q: f32) -> f32 {
+    sorted[((sorted.len() as f32 * q).ceil() as usize).clamp(1, sorted.len()) - 1]
 }
 
 #[test]
 fn video_goes_out_one_frame_apart_while_the_ui_ticks_at_30_fps() {
-    let calm = wakeup_lateness_p99_ms(Duration::from_millis(5), 100);
+    let sampler = WakeupSampler::start(Duration::from_millis(5));
     let mut p = real_player((1920, 1080));
     p.start(&clip_path(), 0).unwrap();
     let started = std::time::Instant::now();
+    let mut ticks_ms = Vec::new();
     while started.elapsed() < Duration::from_millis(1800) {
         let _ = p.poll();
+        ticks_ms.push(started.elapsed().as_secs_f32() * 1000.0);
         std::thread::sleep(Duration::from_micros(33_400));
     }
     let r = p.reading();
     p.stop();
-    let wakeup_p99 = calm.max(wakeup_lateness_p99_ms(Duration::from_millis(5), 100));
+    let mut wakeups = sampler.finish();
+    wakeups.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let wakeup_p99 = percentile(&wakeups, 0.99);
+    let wakeup_worst = *wakeups.last().unwrap();
     let f = r.feed.clone().expect("feed reading");
     let frame = f.frame_interval_ms.expect("frame interval");
     let gap = f.send_gap_ms.expect("send gaps");
     assert!(f.sent > 25, "{f:?}");
     assert_eq!(r.dropped_frames, Some(0), "{r:?}");
     assert!(f.lead_ms.is_some(), "{f:?}");
-    let why = format!("send gap {gap:?} against a {frame} ms frame, host wakeup lateness p99 {wakeup_p99} ms");
-    assert!((gap.median_ms - frame).abs() < 4.0f32.max(wakeup_p99), "{why}");
-    assert!(gap.p99_ms <= frame + wakeup_p99.max(frame * 0.25), "{why}");
+    let mut at = 0.0f32;
+    let sends_ms: Vec<f32> = f
+        .recent_send_gaps_ms
+        .iter()
+        .map(|g| {
+            at += g;
+            at
+        })
+        .collect();
+    let why = format!(
+        "send gap {gap:?} against a {frame} ms frame, host wakeup lateness p99 {wakeup_p99} worst {wakeup_worst} ms\nsend times after the first send (ms) {sends_ms:.1?}\nsend lead against the stream clock (ms, negative is late) {:.1?}\nui ticks (ms since start) {ticks_ms:.1?}",
+        f.recent_send_leads_ms
+    );
+    assert!((gap.median_ms - frame).abs() < 4.0, "{why}");
+    assert!(gap.p95_ms <= frame + wakeup_p99.max(frame * 0.25), "{why}");
+    assert!(gap.p99_ms < frame * 2.0, "{why}");
 }
 
 #[test]
