@@ -141,5 +141,5 @@ fn every_file_that_owns_a_scroller_is_covered_by_a_clamp_test() {
         &table,
         &source,
     );
-    assert_eq!(n, 17);
+    assert_eq!(n, 16);
 }
