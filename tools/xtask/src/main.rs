@@ -27,6 +27,7 @@ struct Target {
     #[serde(default)]
     strip: String,
     sysroot: Option<String>,
+    ffmpeg: Option<String>,
     #[serde(default)]
     max_mb: u64,
     #[serde(default)]
@@ -170,7 +171,7 @@ impl Ctx {
         }
         if let Some(arch) = &self.t.sysroot {
             let root = sysroot_dir(&self.repo, arch)?;
-            let multi = self.t.triple.replace("unknown-", "");
+            let multi = multiarch(&self.t.triple);
             let pc = format!(
                 "{r}/usr/lib/{multi}/pkgconfig:{r}/usr/share/pkgconfig",
                 r = root.display()
@@ -192,8 +193,36 @@ impl Ctx {
                 root.display()
             ));
         }
+        if let Some(prefix) = self.ffmpeg_prefix()? {
+            cmd.env("FFMPEG_DIR", &prefix);
+            flags.push("-Clink-arg=-Wl,-rpath,$ORIGIN/lib".to_string());
+            flags.push(format!("-Clink-arg=-Wl,-rpath-link,{}/lib", prefix.display()));
+        }
         cmd.env(format!("CARGO_TARGET_{up}_RUSTFLAGS"), flags.join(" "));
         Ok(())
+    }
+
+    fn ffmpeg_prefix(&self) -> Res<Option<PathBuf>> {
+        let Some(os) = &self.t.ffmpeg else {
+            return Ok(None);
+        };
+        let script = lumina_source(&self.repo)?.join("scripts/build-ffmpeg.sh");
+        let hash = sha256_file(&script)?;
+        let root = PathBuf::from(env_or("TVBENCH_TARGET_ROOT", cache_root()));
+        let prefix = root.join(format!("ffmpeg-{os}-{}", &hash[..12]));
+        if prefix.join("COPYING.LGPLv2.1").exists() {
+            return Ok(Some(prefix));
+        }
+        let work = root.join(format!("ffmpeg-{os}-work"));
+        let _ = fs::remove_dir_all(&work);
+        run(Command::new("bash")
+            .arg(&script)
+            .arg(&prefix)
+            .arg(&work)
+            .env("FFMPEG_TARGET_OS", os)
+            .env("JOBS", jobs()))?;
+        let _ = fs::remove_dir_all(&work);
+        Ok(Some(prefix))
     }
 
     fn cargo(&self, b: &Build) -> Res<()> {
@@ -276,10 +305,21 @@ impl Ctx {
                 .env("TVBENCH_STRIP", &self.t.strip)
                 .env("TVBENCH_VERSION", self.deb_version())
                 .env("SOURCE_DATE_EPOCH", &self.epoch)),
-            "ipk" => run(Command::new(self.repo.join("scripts/webos-package.sh"))
-                .env("WEBOS_BIN", self.bins_dir("plain").join("tvbench"))
-                .env("WEBOS_PKG_OUT", &self.dist)
-                .env("SOURCE_DATE_EPOCH", &self.epoch)),
+            "ipk" => {
+                let mut cmd = Command::new(self.repo.join("scripts/webos-package.sh"));
+                cmd.env("WEBOS_BIN", self.bins_dir("plain").join("tvbench"))
+                    .env("WEBOS_PKG_OUT", &self.dist)
+                    .env("SOURCE_DATE_EPOCH", &self.epoch);
+                if let Some(prefix) = self.ffmpeg_prefix()? {
+                    cmd.env("WEBOS_FFMPEG", prefix)
+                        .env("WEBOS_STRIP", &self.t.strip)
+                        .env(
+                            "WEBOS_LICENCE_SCRIPT",
+                            lumina_source(&self.repo)?.join("scripts/write-third-party-licenses.sh"),
+                        );
+                }
+                run(&mut cmd)
+            }
             "bin" => self.bin(),
             "tar" => self.tarball(),
             "image" => self.image(),
@@ -374,7 +414,13 @@ impl Ctx {
         }
         let dynamic = sh(Command::new("readelf").arg("-d").arg(bin))?;
         if let Some(file) = &self.t.libs_file {
-            let allowed = fs::read_to_string(self.repo.join(file)).map_err(|e| e.to_string())?;
+            let mut allowed = fs::read_to_string(self.repo.join(file)).map_err(|e| e.to_string())?;
+            if let Some(prefix) = self.ffmpeg_prefix()? {
+                for e in fs::read_dir(prefix.join("lib")).map_err(|e| e.to_string())? {
+                    allowed.push('\n');
+                    allowed.push_str(&e.map_err(|e| e.to_string())?.file_name().to_string_lossy());
+                }
+            }
             for l in dynamic.lines().filter(|l| l.contains("(NEEDED)")) {
                 let lib = l
                     .split('[')
@@ -414,9 +460,13 @@ impl Ctx {
                         }
                     }
                 }
-                "no-gpl" => run(&mut Command::new(
-                    self.repo.join("scripts/check-no-gpl-ffmpeg.sh"),
-                ))?,
+                "no-gpl" => {
+                    let mut cmd = Command::new(self.repo.join("scripts/check-no-gpl-ffmpeg.sh"));
+                    if let Some(prefix) = self.ffmpeg_prefix()? {
+                        cmd.arg(prefix);
+                    }
+                    run(&mut cmd)?
+                }
                 "os-binary" => {
                     for b in &self.t.build {
                         let want = if b.name == "os" { "os" } else { "plain" };
@@ -553,6 +603,42 @@ fn sysroot_dir(repo: &Path, arch: &str) -> Res<PathBuf> {
     Ok(dir)
 }
 
+fn multiarch(triple: &str) -> String {
+    let multi = triple.replace("unknown-", "");
+    match multi.strip_prefix("armv7-") {
+        Some(rest) if rest.ends_with("gnueabi") => format!("arm-{rest}"),
+        _ => multi,
+    }
+}
+
+fn lumina_source(repo: &Path) -> Res<PathBuf> {
+    if let Ok(dir) = std::env::var("LUMINA_SRC") {
+        return Ok(PathBuf::from(dir));
+    }
+    let manifest = fs::read_to_string(repo.join("crates/tv-app/Cargo.toml")).map_err(|e| e.to_string())?;
+    let rev = lumina_rev(&manifest).ok_or("no lumina-video-core rev in crates/tv-app/Cargo.toml")?;
+    let home = env_or("CARGO_HOME", format!("{}/.cargo", env_or("HOME", String::new())));
+    let checkouts = PathBuf::from(home).join("git/checkouts");
+    for e in fs::read_dir(&checkouts).map_err(|e| format!("{}: {e}", checkouts.display()))? {
+        let dir = e.map_err(|e| e.to_string())?.path();
+        let name = dir.file_name().unwrap_or_default().to_string_lossy().to_string();
+        let found = dir.join(&rev[..7]);
+        if name.starts_with("lumina-video-") && found.join("scripts/build-ffmpeg.sh").exists() {
+            return Ok(found);
+        }
+    }
+    Err(format!(
+        "no checkout of lumina-video {rev} under {}: run cargo fetch, or set LUMINA_SRC",
+        checkouts.display()
+    ))
+}
+
+fn lumina_rev(manifest: &str) -> Option<String> {
+    let line = manifest.lines().find(|l| l.starts_with("lumina-video-core"))?;
+    let rev = line.split("rev = \"").nth(1)?.split('"').next()?;
+    (rev.len() >= 7).then(|| rev.to_string())
+}
+
 fn cache_root() -> String {
     if Path::new("/mnt/data/cargo-target").is_dir() {
         "/mnt/data/cargo-target".to_string()
@@ -659,5 +745,24 @@ fn main() {
     }
     if skipped && !all {
         std::process::exit(3);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_debian_multiarch_name_follows_the_rust_triple() {
+        assert_eq!(multiarch("aarch64-unknown-linux-gnu"), "aarch64-linux-gnu");
+        assert_eq!(multiarch("armv7-unknown-linux-gnueabi"), "arm-linux-gnueabi");
+        assert_eq!(multiarch("armv7-unknown-linux-gnueabihf"), "armv7-linux-gnueabihf");
+    }
+
+    #[test]
+    fn the_lumina_rev_is_read_from_the_pinned_dependency_line() {
+        let manifest = "x = 1\nlumina-video-core = { optional = true, git = \"https://g/l.git\", rev = \"0123456789abcdef\" }\n";
+        assert_eq!(lumina_rev(manifest).as_deref(), Some("0123456789abcdef"));
+        assert_eq!(lumina_rev("lumina-video-core = { path = \"../l\" }"), None);
     }
 }

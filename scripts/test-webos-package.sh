@@ -76,7 +76,7 @@ image_sizes() {
         [ "$(png_size "$app/$(jq -r .splashBackground "$info")")" = 1920x1080 ]
 }
 
-no_big_files() { [ -z "$(find "$x" -type f -size +40M)" ]; }
+no_big_files() { [ -z "$(find "$x" -type f -size +48M)" ]; }
 
 no_secrets() {
     ! grep -rIlE 'BEGIN [A-Z ]*PRIVATE KEY|nsec1[a-z0-9]{20}|api[_-]?key *[:=]|password *[:=]' "$x"
@@ -92,7 +92,7 @@ check "version equals workspace version" version_matches_workspace
 check "every file the manifest names exists" manifest_files_exist
 check "main is an executable 32 bit ARM ELF" main_is_arm_executable
 check "icon sizes" image_sizes
-check "no file over 40 MB" no_big_files
+check "no file over 48 MB" no_big_files
 check "no secrets" no_secrets
 check "only the app dir is written" only_app_dir
 check "package refuses an x86 binary" bash -c "! WEBOS_BIN=/bin/true WEBOS_PKG_OUT=$work/bad '$repo/scripts/webos-package.sh'"

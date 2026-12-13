@@ -1,13 +1,22 @@
 #!/bin/bash
 set -euo pipefail
 
-arch=${1:?usage: make-sysroot.sh arm64 DIR}
-dir=${2:?usage: make-sysroot.sh arm64 DIR}
+arch=${1:?usage: make-sysroot.sh arm64|armel DIR}
+dir=${2:?usage: make-sysroot.sh arm64|armel DIR}
 suite=${TVBENCH_SYSROOT_SUITE:-trixie}
 mirror=${TVBENCH_DEBIAN_MIRROR:-http://deb.debian.org/debian}
 
 case "$arch" in
-    arm64) multi=aarch64-linux-gnu ;;
+    arm64)
+        multi=aarch64-linux-gnu
+        packages=(libasound2-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev
+            libavdevice-dev libavfilter-dev libudev-dev libdrm-dev libvulkan-dev libglib2.0-dev libc6-dev
+            libgcc-s1 libstdc++-14-dev libseat-dev libxkbcommon-dev libwayland-dev)
+        ;;
+    armel)
+        multi=arm-linux-gnueabi
+        packages=(libasound2-dev libc6-dev libgcc-s1)
+        ;;
     *) echo "make-sysroot: unknown arch $arch" >&2; exit 2 ;;
 esac
 
@@ -21,15 +30,17 @@ apt_opts=(-o Dir::State="$work/state" -o Dir::State::status="$work/status" -o Di
     -o APT::Architecture="$arch" -o APT::Architectures="$arch" -o Debug::NoLocking=1)
 
 apt-get "${apt_opts[@]}" -qq update
-apt-get "${apt_opts[@]}" -qq install -y -d --no-install-recommends \
-    libasound2-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev \
-    libavdevice-dev libavfilter-dev libudev-dev libdrm-dev libvulkan-dev libglib2.0-dev libc6-dev \
-    libgcc-s1 libstdc++-14-dev libseat-dev libxkbcommon-dev libwayland-dev
+apt-get "${apt_opts[@]}" -qq install -y -d --no-install-recommends "${packages[@]}"
 for f in "$work"/cache/archives/*.deb; do
     dpkg-deb -x "$f" "$dir"
 done
 
 [ -e "$dir/lib" ] || ln -s usr/lib "$dir/lib"
+
+if [ "$arch" = armel ]; then
+    echo "sysroot: $dir"
+    exit 0
+fi
 
 ff=$dir/usr/include/ffmpeg-$arch
 for d in libavcodec libavformat libavutil libswscale libswresample libavdevice libavfilter; do
