@@ -186,24 +186,6 @@ What tvbench now takes from the pinned glass_bench, and where the shared part co
 | `slider`, `stepper` | nothing to replace | tvbench has no slider; volume, delay and sizes are choice rows | |
 | `message`, `message_fit`, `skeleton_row`, `card` | already used through `ui.rs` | none | |
 
-## Role members left in the duplicate baseline
-
-Each row names the glass_bench function with the nearest job and the one difference that keeps the tvbench function.
-
-| tvbench function | glass_bench function | Difference |
-|---|---|---|
-| `app/pointer_input.rs` `hover` | `router::hover` | it is the caller: it first sends player hover to the overlay and the menu hit to the shell, then calls `router::hover` |
-| `programme_card.rs` `paint_card` | `glass_bench_ui::card` | `card` is a poster tile with art and corner pills; this is a text card of channel logo, programme title and times |
-| `view_settings/frame.rs` `paint_card` | `Tree::button`, `Tree::row` in glass_bench_widgets | it builds the five button row of a source card inside the glass_bench tree; no glass_bench source card exists |
-| `view_sources/paint.rs` `paint_card` | `glass_bench_ui::card` | a pick card with a device icon fetched by URL and three text lines, no poster art |
-| `view_live/paint.rs` `paint_chips` | `segmented_control` | it is the caller: it builds the segments and state for the group chips and then calls `segmented_control` |
-| `view_live/paint.rs` `paint_chip` | `glass_bench_ui::pill` | draws the focused chip as a lit pill with the label inside the segmented row; `pill` has no focus state |
-| `view_live/paint.rs` `paint_entry` | none | the channel number typed on the remote; glass_bench has no numeric entry overlay |
-| `view_setup/paint.rs` `paint_entry` | `osk::paint_keys` (tvbench), `glass_bench_ui::keyboard` | uses `osk::paint_keys` for the keys; the side panel with the sub text is the only own part |
-| `view_live/paint.rs` `paint_list`, `live_paint.rs` `paint_list_row` | `list_view`, `ListMetrics` | a channel list row with logo, number, programme and progress; `list_view` draws columns of text cells |
-| `view_network/paint.rs` `paint_list`, `view_sources/paint.rs` `paint_list` | `list_view` | heading and status panel, then the shared `flow_list::paint_flow_rows`; only the heading and status differ per flow |
-| `tv-core/src/epg.rs` `scroll_to_now` | none | a method of the programme guide model, no glass_bench guide model exists |
-
 ## Screens that break the written rules
 
 | Screen | Rule | What happens |
