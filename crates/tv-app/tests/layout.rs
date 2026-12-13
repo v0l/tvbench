@@ -36,6 +36,10 @@ fn settled(app: &mut App, st: &mut Stage, w: f32, h: f32) -> Vec<TextBox> {
         app.settle(0.5);
         frame(app, st, w, h);
     }
+    while st.tex.in_flight() > 0 {
+        std::thread::yield_now();
+        frame(app, st, w, h);
+    }
     frame(app, st, w, h)
 }
 
