@@ -50,7 +50,7 @@ impl LiveView {
                 self.logo_job = Some(env.data.logos_job(wanted));
                 self.fit(&env.layout);
                 self.rebuild_grid();
-                self.auto_in = 0.0;
+                self.auto.cancel();
             }
             None if !job.is_pending() => {
                 self.lineup_job = None;
@@ -256,19 +256,18 @@ impl LiveView {
 
     pub(super) fn maybe_auto_refresh(&mut self, dt: f32, env: &Env) {
         self.idle += dt;
-        if self.auto_in > 0.0 {
-            self.auto_in -= dt;
-        }
+        self.auto_clock += std::time::Duration::from_secs_f32(dt.max(0.0));
         if self.watching
             || self.loading
             || self.refresh_job.is_some()
-            || self.auto_in > 0.0
+            || !self.auto.is_ready(self.auto_clock)
             || self.idle < AUTO_IDLE_SECS
             || self.model.count() == 0
         {
             return;
         }
-        self.auto_in = AUTO_EVERY_SECS;
+        let frame = std::time::Duration::from_secs_f32(env.ladder.interval_ms().max(1.0) / 1000.0);
+        self.auto.rearm(tv_core::retry::Outcome::Wait(AUTO_EVERY), self.auto_clock, frame);
         self.start_refresh(env, "Updating the guide in the background");
     }
 

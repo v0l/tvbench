@@ -1,5 +1,7 @@
 use tv_core::media::MediaId;
 use tv_core::provider::GuideProgress;
+use std::time::Duration;
+use tv_core::retry::{Backoff, Outcome};
 
 use crate::data::Data;
 use crate::jobs::Job;
@@ -84,6 +86,7 @@ pub struct Conditions {
     pub idle_secs: f32,
     pub hour: u32,
     pub prefs: LivePrefs,
+    pub frame: Duration,
 }
 
 impl Conditions {
@@ -99,7 +102,9 @@ impl Conditions {
 pub struct GuideWorker {
     job: Option<Job<StepResult>>,
     now_next: Option<Job<Result<usize, String>>>,
-    next_in: f32,
+    backoff: Backoff,
+    clock: Duration,
+    frame: Duration,
     pub view: GuideView,
     pub steps_started: usize,
 }
@@ -109,7 +114,10 @@ impl Default for GuideWorker {
         GuideWorker {
             job: None,
             now_next: None,
-            next_in: 0.0,
+            backoff: Backoff::new(Duration::from_secs_f32(AFTER_REFUSED_SECS))
+                .with_idle(Duration::from_secs_f32(AFTER_REFUSED_SECS)),
+            clock: Duration::ZERO,
+            frame: Duration::ZERO,
             view: GuideView {
                 supported: true,
                 ..GuideView::default()
@@ -135,12 +143,13 @@ impl GuideWorker {
             }
             return;
         }
+        self.clock += Duration::from_secs_f32(dt.max(0.0));
+        self.frame = c.frame;
         self.poll_step();
         if self.job.is_some() || !self.view.supported {
             return;
         }
-        self.next_in -= dt;
-        if self.next_in > 0.0 {
+        if !self.backoff.is_ready(self.clock) {
             return;
         }
         self.view.note.clear();
@@ -176,6 +185,10 @@ impl GuideWorker {
         }
     }
 
+    fn rearm(&mut self, outcome: Outcome) {
+        self.backoff.rearm(outcome, self.clock, self.frame);
+    }
+
     fn poll_step(&mut self) {
         let Some(job) = &mut self.job else {
             return;
@@ -197,13 +210,14 @@ impl GuideWorker {
                 if p.events_read > 0 {
                     self.view.generation += 1;
                 }
+                self.view.last_complete = p.last_complete;
                 if p.complete {
-                    self.view.last_complete = p.last_complete;
                     self.view.done = p.total;
-                    self.next_in = AFTER_COMPLETE_SECS;
+                    self.rearm(Outcome::Wait(Duration::from_secs_f32(AFTER_COMPLETE_SECS)));
+                } else if p.total == 0 {
+                    self.rearm(Outcome::Empty);
                 } else {
-                    self.view.last_complete = p.last_complete;
-                    self.next_in = 0.0;
+                    self.rearm(Outcome::Wait(Duration::ZERO));
                 }
             }
             Some(Ok(None)) => {
@@ -211,14 +225,14 @@ impl GuideWorker {
                 self.job = None;
                 self.view.active = false;
                 self.view.supported = false;
-                self.next_in = NEVER_SECS;
+                self.rearm(Outcome::Wait(Duration::from_secs_f32(NEVER_SECS)));
             }
             Some(Err(e)) => {
                 log::warn!("guide step refused: {e}");
                 self.job = None;
                 self.view.active = false;
                 self.view.note = e;
-                self.next_in = AFTER_REFUSED_SECS;
+                self.rearm(Outcome::Failed);
             }
             None if !job.is_pending() => {
                 self.job = None;
@@ -246,8 +260,64 @@ impl GuideWorker {
 }
 
 #[cfg(test)]
+pub(crate) fn delay_after(result: StepResult, frame: Duration) -> Duration {
+    let mut w = GuideWorker::default();
+    w.frame = frame;
+    w.job = Some(Job::ready(result));
+    w.poll_step();
+    w.backoff.remaining(w.clock)
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    fn run_minute(result: impl Fn() -> StepResult) -> usize {
+        let frame = Duration::from_micros(16_667);
+        let mut w = GuideWorker::default();
+        w.frame = frame;
+        let mut starts = 0;
+        while w.clock < Duration::from_secs(60) {
+            w.clock += frame;
+            if w.job.is_none() && w.backoff.is_ready(w.clock) {
+                starts += 1;
+                w.job = Some(Job::ready(result()));
+            }
+            w.poll_step();
+        }
+        starts
+    }
+
+    fn empty_plan() -> StepResult {
+        Ok(Some(GuideProgress::default()))
+    }
+
+    #[test]
+    fn an_empty_plan_waits_the_idle_delay_instead_of_restarting_every_frame() {
+        let starts = run_minute(empty_plan);
+        assert!(starts <= 2, "{starts} steps in a minute");
+    }
+
+    #[test]
+    fn a_refused_step_backs_off_and_no_source_waits_an_hour() {
+        let starts = run_minute(|| Err("no signal".into()));
+        assert!(starts <= 2, "{starts} steps in a minute");
+        let starts = run_minute(|| Ok(None));
+        assert_eq!(starts, 1);
+    }
+
+    #[test]
+    fn a_cycle_with_transponders_left_continues_at_frame_pace() {
+        let progress = || {
+            Ok(Some(GuideProgress {
+                done: 1,
+                total: 5,
+                ..GuideProgress::default()
+            }))
+        };
+        let starts = run_minute(progress);
+        assert!(starts > 100);
+    }
 
     #[test]
     fn the_empty_text_says_when_this_channels_transponder_is_next() {
