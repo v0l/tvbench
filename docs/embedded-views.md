@@ -32,7 +32,18 @@ No second copy of the hole may be written. The part is the existing `HoleLayer` 
 | macOS | `WKWebView` through wry | below the surface | needs eframe's wgpu renderer |
 | Linux, Windows | Chromium through CEF, off screen into an egui texture | in egui | works with every renderer, needs the `cef` feature, and `cef-download` fetches the binaries |
 
-Input and clip: for the system webview the app passes the `embedded_views` output to `place`, which moves the child and uses the input areas. For CEF the page is a texture, so egui owns the input and forwards it, and nothing needs clipping. Tab and Shift-Tab move focus between egui widgets and page elements. `window.open` is reported as an event, not opened.
+Facts read in the source (cloned 13 Dec 2026, paths under `crates/egui_webview/src`):
+
+- `wry_page.rs` line 104 to 106: the system webview is created with wry `build_as_child(parent)`. The wry dependencies in `Cargo.toml` are under `cfg(target_os = "macos")` and `cfg(target_os = "linux")` tables; the README lists macOS only for the system webview.
+- `macos.rs` 353 to 371: the child is placed by setting the frame of a `ClipView` to `output.visible` scaled by the zoom, and the `WKWebView` sits inside it.
+- `macos/clip_view.rs`: `ClipView` clips the `WKWebView` to the visible area and keeps `egui_input_areas` for hit testing. Clicks inside those areas pass through to winit, the rest go to the page. If `view_input_areas()` is empty the whole view is one input area.
+- `macos.rs` 355 to 365: when `output.view_input_areas()` is empty it uses a single full-size rect instead of the many in `egui_input_areas`.
+- `chromium/handlers/render.rs` 74 and `chromium/layer.rs` 40: CEF `on_paint` gives a pixel buffer and dirty rects, and `Layer::paint` uploads them to an egui texture.
+- `chromium/input.rs`: egui pointer, wheel and key events are replayed to CEF as `MouseEvent` and `KeyEvent` through `BrowserHost` (`replay` line 156, `pointer_moved` 222, `button_pressed` 239, `wheel` 273, `forward_keyboard_event` 336, with a click counter at 301). So CEF input is forwarded by egui and no native child exists.
+- `chromium/install/download.rs` line 14: the CEF download comes from `cef-builds.spotifycdn.com`, only when the app calls `cef_install` with the `cef-download` feature.
+- Windows has no system webview in this crate: it uses CEF. A WebView2 child is not implemented there.
+
+`window.open` is reported as an event, not opened. Tab and Shift-Tab move focus between egui widgets and page elements.
 
 ## Per platform options
 
@@ -40,7 +51,7 @@ Input and clip: for the system webview the app passes the `embedded_views` outpu
 |---|---|---|
 | Linux, X11 | wry `build_as_child` (WebKitGTK) | wry README: child webviews are supported on macOS, Windows and Linux X11 only |
 | Linux, Wayland | wry | README: `HasWindowHandle` builds cover Linux X11 only. Wayland needs `build_gtk` on a GTK container, which needs a GTK window, and tvbench uses winit and wgpu, so there is no container to give it. A child under a wgpu surface is not possible this way |
-| Linux, any | CEF off screen (texture) | Works under winit and wgpu with no window child. CEF is a C++ dependency, not our code. It is BSD licensed, Chromium inside it is a mix of permissive licences. The binary distribution is about 200 to 300 MB unpacked (libcef.so plus resources), which is far over the 40 MB image size limits in [art-size.md](art-size.md). It would have to be an optional download, never in the image |
+| Linux, any | CEF off screen (texture) | Works under winit and wgpu with no window child. CEF is a C++ dependency, not our code. It is BSD licensed, Chromium inside it is a mix of permissive licences. Measured on 13 Dec 2026 from `https://cef-builds.spotifycdn.com/index.json`, the minimal distribution of CEF 158.0.7 (the version `re_cef` 0.1.0+158.0.7 pins in egui_crates) is 339,832,832 bytes (324 MB) compressed for linux64 and 181,219,954 bytes (173 MB) for windows64, before unpacking. That is far over the 40 MB size limits in [art-size.md](art-size.md), so it could only be an optional download, never in the image |
 | Linux, any | Separate browser process in its own window or subsurface | Needs a compositor. Cog on WPE already works as a full screen handover ([apps.md](apps.md)) |
 | Windows | WebView2 child window or visual (wry) | Edge Chromium runtime, on Windows 10 and 11. Below needs wgpu on DX12 |
 | macOS | `WKWebView` subview (wry) | Below the surface, used by egui_webview |
@@ -67,6 +78,12 @@ Search results read on 13 Dec 2026, not measured by us. Nothing here was played.
 | Stock CEF, WebKitGTK, WPE on Linux | none shipped | Widevine is a closed module that Google licenses. Stock CEF builds do not include it. We ship none, so these services do not start |
 | Pi 5 | none | No hardware secure path, so at best L3 if a module could be installed, which the project does not do |
 | webOS | the TV's own app | The installed Netflix app plays with the TV's DRM, which is the only HD route |
+
+What this host can check without playing anything (13 Dec 2026):
+
+- `ls /usr/lib/libwidevinecdm.so ~/.mozilla/firefox/*/gmp-widevinecdm`: no such file. Only Google Chrome has one, `/opt/google/chrome/WidevineCdm/_platform_specific/linux_x64/libwidevinecdm.so`, which is not our stack.
+- `grep -rniE "widevine|wpe|cog" buildroot dist targets.toml scripts docs/debian-os.md`: no match, so no image config lists a Widevine module, WPE or Cog. `command -v cog WebKitWebProcess` printed nothing, so Cog is not installed here either.
+- WebKitGTK 4.1 on this host, loaded through its Python binding in a headless sway with a page that calls `navigator.requestMediaKeySystemAccess` for `com.widevine.alpha`, `org.w3.clearkey` and `com.microsoft.playready`: `hasRMKSA=undefined` and all three `TypeError`. This WebKitGTK build exposes no EME at all, not even ClearKey. wry on Linux uses the same engine.
 
 The measured result for tvbench today is: nothing DRM protected plays in an embedded or kiosk browser. This matches [apps.md](apps.md).
 
