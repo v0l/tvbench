@@ -26,7 +26,11 @@ fn main() {
     println!("adapter {}", gpu.adapter_name());
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     let started = Instant::now();
-    p.start(&url, 0).unwrap();
+    let start_secs: u32 = std::env::args()
+        .nth(3)
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    p.start(&url, start_secs).unwrap();
     let mut first_frame = None;
     let mut last_pos = 0.0;
     let mut last_print = Instant::now();
