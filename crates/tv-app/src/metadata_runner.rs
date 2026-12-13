@@ -152,7 +152,7 @@ impl LogoSet for LazyLogos {
             tv_providers::logos::load_index(
                 &self.library,
                 (self.clock)(),
-                &tv_providers::logos::fetch_text,
+                &tv_providers::logos::fetch_logo_text,
             )
         });
         idx.find(channel_key).map(tv_providers::logos::logo_url)

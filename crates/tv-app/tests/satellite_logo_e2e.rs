@@ -60,7 +60,7 @@ fn five_real_logos_are_fetched_decoded_cached_and_not_fetched_twice() {
     tv_core::metadata::enricher::set_mode(&config, "sat", Mode::Tmdb).unwrap();
 
     let names: Vec<String> = NAMES.iter().map(|s| s.to_string()).collect();
-    let urls = tv_providers::logos::logo_urls(&config, &library, "sat", &names, tv_core::metadata::enricher::system_clock()(), &tv_providers::logos::fetch_text);
+    let urls = tv_providers::logos::logo_urls(&config, &library, "sat", &names, tv_core::metadata::enricher::system_clock()(), &tv_providers::logos::fetch_logo_text);
     let resolved = urls.iter().filter(|u| u.is_some()).count();
     println!("E2E resolved {resolved} of {}", names.len());
 

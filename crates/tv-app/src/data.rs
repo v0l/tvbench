@@ -314,7 +314,7 @@ impl Data {
                     &provider,
                     &names,
                     now,
-                    &tv_providers::logos::fetch_text,
+                    &tv_providers::logos::fetch_logo_text,
                 );
                 out.extend(ids.into_iter().zip(urls).filter_map(|(i, u)| u.map(|u| (i, u))));
             }

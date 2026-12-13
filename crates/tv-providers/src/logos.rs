@@ -66,7 +66,7 @@ pub fn resolve(index: &LogoIndex, names: &[String]) -> Vec<Option<String>> {
         .collect()
 }
 
-pub fn fetch_text(url: &str) -> Result<String, String> {
+pub fn fetch_logo_text(url: &str) -> Result<String, String> {
     let mut resp = crate::http::agent()
         .get(url)
         .header("User-Agent", concat!("tvbench/", env!("CARGO_PKG_VERSION")))

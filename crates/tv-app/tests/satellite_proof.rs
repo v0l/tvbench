@@ -78,7 +78,7 @@ fn first_twenty_channels_of_a_live_capture_with_real_logos() {
         "sat",
         &wanted,
         tv_core::metadata::enricher::system_clock()(),
-        &tv_providers::logos::fetch_text,
+        &tv_providers::logos::fetch_logo_text,
     );
     let with: Vec<(MediaId, String)> = channels
         .iter()
