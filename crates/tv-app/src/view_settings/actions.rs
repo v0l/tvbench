@@ -93,7 +93,11 @@ impl SettingsView {
                 env.settings.screensaver = index(value).unwrap_or(0).min(n - 1);
             }
             Pref::Overscan => env.settings.overscan = number(value).unwrap_or(0.0) as u32,
-            Pref::HdrOutput => env.settings.hdr_output = index(value) == Some(1),
+            Pref::HdrOutput => {
+                if let Some(i) = index(value) {
+                    env.settings.hdr_output = i == 1;
+                }
+            }
             #[cfg(feature = "os")]
             Pref::RefreshMatch => {
                 env.settings.refresh_match =
@@ -209,6 +213,10 @@ impl SettingsView {
             Pref::Network => Outcome::OpenNetwork,
             Pref::Metadata => Outcome::OpenMetadata,
             Pref::Logs => Outcome::OpenLogs,
+            Pref::HdrTurnOn => {
+                env.settings.hdr_output = true;
+                Outcome::Toast("HDR output is on".into())
+            }
             Pref::LiveTv => Outcome::OpenChannels,
             Pref::TunerStatus => Outcome::OpenTuner,
             Pref::TunerScan => Outcome::OpenScan,

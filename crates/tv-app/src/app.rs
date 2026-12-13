@@ -102,6 +102,22 @@ impl SimpleSettings {
             refresh_match: s.refresh_match,
         }
     }
+
+    fn entries(&self) -> Vec<(&'static str, serde_json::Value)> {
+        use serde_json::json;
+        vec![
+            ("render_scale", json!(self.render_scale)),
+            ("reduced_motion", json!(self.reduced)),
+            ("high_contrast", json!(self.high_contrast)),
+            ("key_hints", json!(self.key_hints)),
+            ("scroll_anchor", json!(self.scroll_anchor)),
+            ("quality", json!(self.quality)),
+            ("safe_area", json!(self.overscan)),
+            ("screensaver", json!(self.screensaver)),
+            ("hdr_output", json!(self.hdr_output)),
+            ("refresh_match", json!(self.refresh_match)),
+        ]
+    }
 }
 const TOAST_SECS: f32 = 1.8;
 
@@ -1171,18 +1187,14 @@ impl App {
         if self.saved_simple.as_ref() == Some(&now) {
             return;
         }
-        let _ = tv_core::store::save_setting(&dir, "render_scale", &now.render_scale);
-        let _ = tv_core::store::save_setting(&dir, "reduced_motion", &now.reduced);
-        let _ = tv_core::store::save_setting(&dir, "high_contrast", &now.high_contrast);
-        let _ = tv_core::store::save_setting(&dir, "key_hints", &now.key_hints);
-        let _ = tv_core::store::save_setting(&dir, "scroll_anchor", &now.scroll_anchor);
-        if !self.quality_pinned_for_run {
-            let _ = tv_core::store::save_setting(&dir, "quality", &now.quality);
+        let before = self.saved_simple.as_ref().map(SimpleSettings::entries);
+        for (i, (name, value)) in now.entries().iter().enumerate() {
+            let unchanged = before.as_ref().is_some_and(|b| b[i].1 == *value);
+            if unchanged || (*name == "quality" && self.quality_pinned_for_run) {
+                continue;
+            }
+            let _ = tv_core::store::save_setting(&dir, name, value);
         }
-        let _ = tv_core::store::save_setting(&dir, "safe_area", &now.overscan);
-        let _ = tv_core::store::save_setting(&dir, "screensaver", &now.screensaver);
-        let _ = tv_core::store::save_setting(&dir, "hdr_output", &now.hdr_output);
-        let _ = tv_core::store::save_setting(&dir, "refresh_match", &now.refresh_match);
         self.saved_simple = Some(now);
     }
 
@@ -1404,6 +1416,7 @@ impl App {
 
     pub fn persist_to(&mut self, dir: &std::path::Path) {
         self.persist_dir = Some(dir.to_path_buf());
+        self.saved_simple = Some(SimpleSettings::of(&self.env.settings));
         self.env.settings.live = crate::live_prefs::LivePrefs::load(dir);
         self.env.audio.persist_to(dir);
     }
@@ -1695,9 +1708,34 @@ impl App {
             return;
         }
         self.sync_programme_ready();
+        if key == Key::Select && self.run_info_row_action() {
+            return;
+        }
         if self.controls.key(key, &mut self.playback, &self.env.data) {
             self.finish_playback_key(true);
         }
+    }
+
+    fn run_info_row_action(&mut self) -> bool {
+        let crate::overlay::Focus::Menu(crate::overlay::Menu::Stats, i) = self.controls.overlay.focus
+        else {
+            return false;
+        };
+        let Some(info) = self.controls.info.as_ref() else {
+            return false;
+        };
+        let Some(action) = crate::info_panel::flat_rows(info).get(i).and_then(|r| r.action) else {
+            return false;
+        };
+        match action {
+            crate::playback_info::RowAction::TurnOnHdr => {
+                self.env.settings.hdr_output = true;
+                self.persist_simple_settings();
+                self.toast("HDR output is on");
+            }
+        }
+        self.controls.info_age = f32::MAX;
+        true
     }
 
     fn finish_playback_key(&mut self, stop: bool) {

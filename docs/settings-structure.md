@@ -65,6 +65,7 @@ Old is the category before this change. Shown when: always, `os` (built with the
 | Deinterlacing | `Deinterlace` | Playback | Picture | Video | Choice: Off, Auto, Always | always | `deinterlace`, field `mode` |
 | Deinterlacing quality | `DeinterlaceQuality` | Playback | Picture | Video | Choice: Automatic, Motion adaptive, Bob | always | `deinterlace`, field `quality` |
 | HDR output | `HdrOutput` | Video | Picture | Video | Choice: Auto, Off | always | `hdr_output`, bool, true is Auto |
+| HDR output is off in Settings | `HdrTurnOn` | Video | Picture | Video | Action: Turn on | only while HDR output is off | not stored, sets `hdr_output` to true |
 | Match refresh rate | `RefreshMatch` | Video | Picture | Video | Choice: Off, Auto, Always | `os` | `refresh_match`, `"Off"`, `"Auto"` or `"Always"` |
 | Display link | `Display` | Video | Picture | Video | Info | `os`, link | not stored |
 | Safe area margin | `Overscan` | Video | Picture | Screen | Number: 0 to 5 percent, step 1 | always | `safe_area`, whole percent 0 to 5 |

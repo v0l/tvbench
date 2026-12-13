@@ -10,6 +10,20 @@ use crate::player::{PipelineReading, Track};
 pub struct Row {
     pub label: String,
     pub value: String,
+    pub action: Option<RowAction>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowAction {
+    TurnOnHdr,
+}
+
+impl RowAction {
+    pub fn label(self) -> &'static str {
+        match self {
+            RowAction::TurnOnHdr => "Turn on",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -67,6 +81,7 @@ fn row(label: &str, value: impl Into<String>) -> Row {
     Row {
         label: label.to_string(),
         value: value.into(),
+        action: None,
     }
 }
 
@@ -396,7 +411,7 @@ pub fn range_text(c: &ColourInfo) -> String {
 fn sdr_reason(r: SdrReason, kind: tv_core::hdr::DisplayKind) -> Option<String> {
     let noun = kind.noun();
     match r {
-        SdrReason::SettingOff => Some("HDR output is off in settings".into()),
+        SdrReason::SettingOff => Some("HDR output is off in Settings".into()),
         SdrReason::ContentIsSdr => None,
         SdrReason::ContentRangeUnknown => Some("the video range is not known".into()),
         SdrReason::DisplayNotRead => Some(format!("the {noun} was not read on this platform")),
@@ -483,7 +498,11 @@ fn hdr(i: &Inputs) -> Section {
         && i.colour.is_some_and(|c| c.range.is_hdr())
         && let Some(why) = sdr_reason(r, i.hdr.kind)
     {
-        rows.push(row("Why SDR", why));
+        let mut why_row = row("Why SDR", why);
+        if r == SdrReason::SettingOff {
+            why_row.action = Some(RowAction::TurnOnHdr);
+        }
+        rows.push(why_row);
     }
     if monitor {
         if let Some(link) = i.hdr.link.clone() {

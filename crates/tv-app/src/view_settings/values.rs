@@ -278,6 +278,11 @@ impl SettingsView {
                 if env.settings.hdr_output { s("Auto") } else { s("Off") },
                 env.hdr.setting_hint(),
             ),
+            Pref::HdrTurnOn => (
+                s("HDR output is off in Settings"),
+                s("Turn on"),
+                s("HDR video is shown as SDR while HDR output is off"),
+            ),
             Pref::KeyHints => (
                 s("Key hints"),
                 if env.settings.key_hints { s("On") } else { s("Off") },

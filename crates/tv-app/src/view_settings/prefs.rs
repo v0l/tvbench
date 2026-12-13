@@ -47,6 +47,7 @@ pub enum Pref {
     #[cfg(feature = "os")]
     Power,
     HdrOutput,
+    HdrTurnOn,
     Deinterlace,
     DeinterlaceQuality,
 }
@@ -99,6 +100,7 @@ impl Pref {
             #[cfg(feature = "os")]
             Pref::Power => "Power supply",
             Pref::HdrOutput => "HDR output",
+            Pref::HdrTurnOn => "HDR output is off in Settings",
             Pref::Deinterlace => "Deinterlacing",
             Pref::DeinterlaceQuality => "Deinterlacing quality",
         }
@@ -127,6 +129,7 @@ impl Pref {
             Pref::Logs,
             Pref::ClearCache,
             Pref::HdrOutput,
+            Pref::HdrTurnOn,
             Pref::Deinterlace,
             Pref::DeinterlaceQuality,
         ];

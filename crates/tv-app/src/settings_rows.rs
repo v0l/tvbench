@@ -146,7 +146,8 @@ mod tests {
         let hits = search(&ctx, &label, "hdr");
         assert!(hits.iter().any(|(p, _)| *p == Pref::HdrOutput));
         let picture = search(&ctx, &label, "picture hdr");
-        assert_eq!(picture.len(), 1);
+        assert!(picture.iter().any(|(p, _)| *p == Pref::HdrOutput));
+        assert!(picture.iter().all(|(p, _)| matches!(p, Pref::HdrOutput | Pref::HdrTurnOn)));
         assert!(search(&ctx, &label, "zzzz").is_empty());
     }
 }

@@ -147,8 +147,81 @@ fn the_off_setting_wins_over_an_hdr_display() {
     assert_eq!(app.hdr_output_peak_nits(), None);
     assert_eq!(
         hdr_row(&app, "Why SDR").as_deref(),
-        Some("HDR output is off in settings")
+        Some("HDR output is off in Settings")
     );
+}
+
+#[test]
+fn why_sdr_is_a_button_that_turns_hdr_output_on_and_stores_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = playing_hdr10(desktop(Some(PQ), true));
+    app.env.settings.hdr_output = false;
+    app.persist_to(dir.path());
+    app.controls.info_age = f32::MAX;
+    app.settle(0.1);
+    let rows = tv_app::info_panel::flat_rows(app.controls.info.as_ref().unwrap());
+    let at = rows.iter().position(|r| r.label == "Why SDR").unwrap();
+    assert_eq!(rows[at].action, Some(tv_app::playback_info::RowAction::TurnOnHdr));
+    app.controls.overlay.focus = Focus::Menu(Menu::Stats, at);
+    app.press(tv_core::focus::Key::Select);
+    app.settle(0.1);
+    assert!(app.env.settings.hdr_output);
+    assert_eq!(hdr_row(&app, "Why SDR"), None);
+    assert_eq!(app.hdr_output_peak_nits(), Some(400.0));
+    let raw = tv_core::store::config_store(dir.path()).unwrap().setting_raw("hdr_output").unwrap();
+    assert_eq!(raw.as_deref(), Some("true"));
+}
+
+#[test]
+fn the_video_row_in_settings_offers_turn_on_only_while_hdr_output_is_off() {
+    let mut app = App::stress();
+    app.wait_loaded();
+    app.env.settings.hdr_output = false;
+    app.open_tab(tv_app::nav::Destination::Settings.index());
+    app.settle(0.4);
+    let v = app.settings_view().unwrap();
+    assert!(v.visible_prefs().contains(&Pref::HdrTurnOn));
+    assert_eq!(v.value_of(Pref::HdrTurnOn, &app.env), "Turn on");
+    app.go_to_settings_row(Pref::HdrTurnOn);
+    app.press(tv_core::focus::Key::Select);
+    app.settle(0.4);
+    assert!(app.env.settings.hdr_output);
+    assert!(!app.settings_view().unwrap().visible_prefs().contains(&Pref::HdrTurnOn));
+}
+
+#[test]
+fn why_sdr_button_fits_and_is_painted_at_desktop_and_phone_width() {
+    use std::sync::Arc;
+    use tv_app::scenes::{rect_violations, violations};
+    let mut st = tv_app::stage::Stage::with_gpu(Arc::new(glass_bench_render::Gpu::headless().unwrap())).unwrap();
+    for (w, h) in [(1280.0_f32, 720.0_f32), (390.0, 844.0)] {
+        let mut app = playing_hdr10(desktop(Some(PQ), true));
+        app.env.settings.hdr_output = false;
+        app.controls.info_age = f32::MAX;
+        app.settle(0.1);
+        let rows = tv_app::info_panel::flat_rows(app.controls.info.as_ref().unwrap());
+        let at = rows.iter().position(|r| r.label == "Why SDR").unwrap();
+        app.controls.overlay.focus = Focus::Menu(Menu::Stats, at);
+        for _ in 0..8 {
+            app.settle(0.1);
+            st.begin_frame(1.0 / 60.0);
+            let _ = app.paint(&mut st, w, h);
+        }
+        let p = app.paint(&mut st, w, h);
+        let boxes = st.r.measured_text_boxes(&p);
+        assert!(boxes.iter().any(|b| b.0 == "Turn on"), "{w}x{h}: no button painted");
+        let rects: Vec<tv_core::geom::Rect> =
+            p.panel_rects().into_iter().filter(|r| r.w > 14.0).collect();
+        let mut found = violations(&boxes, w, h, h);
+        found.extend(rect_violations(&boxes, &rects, w, h, h));
+        assert!(found.is_empty(), "{w}x{h}: {found:?}");
+        if let Some(dir) = std::env::var_os("TVBENCH_STILLS_DIR") {
+            st.r.render(&p).unwrap();
+            let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+            let path = std::path::Path::new(&dir).join(format!("why-sdr-{}x{}.png", w as u32, h as u32));
+            glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        }
+    }
 }
 
 #[test]

@@ -85,7 +85,7 @@ fn expected(p: Pref) -> (CategoryId, &'static str) {
         Pref::GuideBackground | Pref::GuideQuiet | Pref::GuideIdle => (Sources, "Programme guide"),
         Pref::Metadata => (Sources, "Posters and details"),
         Pref::Quality | Pref::RenderScale => (Picture, "Rendering"),
-        Pref::Deinterlace | Pref::DeinterlaceQuality | Pref::HdrOutput => (Picture, "Video"),
+        Pref::Deinterlace | Pref::DeinterlaceQuality | Pref::HdrOutput | Pref::HdrTurnOn => (Picture, "Video"),
         #[cfg(feature = "os")]
         Pref::Display | Pref::RefreshMatch => (Picture, "Video"),
         Pref::Overscan | Pref::Screensaver => (Picture, "Screen"),

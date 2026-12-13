@@ -48,6 +48,92 @@ fn quality_safe_area_screensaver_and_hdr_output_survive_a_restart() {
     assert_eq!(b.env.settings.hdr_output, changed.hdr_output, "HDR output");
 }
 
+fn keys_off_their_default(dir: &std::path::Path) -> Vec<String> {
+    let store = tv_core::store::config_store(dir).unwrap();
+    let mut wrong = Vec::new();
+    for (name, default) in tv_store::settings::DEFAULTS {
+        let Some(raw) = store.setting_raw(name).unwrap() else {
+            continue;
+        };
+        let now: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        let want: serde_json::Value = serde_json::from_str(default).unwrap();
+        if now != want {
+            wrong.push(format!("{name}: stored {raw}, default {default}"));
+        }
+    }
+    wrong
+}
+
+#[test]
+fn a_first_start_that_persists_writes_every_key_at_its_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut a = app(dir.path());
+    select(&mut a, Pref::KeyHints, 1);
+    select(&mut a, Pref::KeyHints, 1);
+    drop(a);
+    let store = tv_core::store::config_store(dir.path()).unwrap();
+    assert!(store.setting_raw("key_hints").unwrap().is_some(), "nothing was persisted");
+    let wrong = keys_off_their_default(dir.path());
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+#[test]
+fn choosing_each_simple_row_default_through_the_keys_stores_the_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut a = app(dir.path());
+    for pref in [
+        Pref::HdrOutput,
+        Pref::Quality,
+        Pref::RenderScale,
+        Pref::ReducedMotion,
+        Pref::HighContrast,
+        Pref::KeyHints,
+        Pref::Screensaver,
+    ] {
+        let mut presses = 0;
+        loop {
+            select(&mut a, pref, 1);
+            presses += 1;
+            let wrong = keys_off_their_default(dir.path());
+            if !wrong.iter().any(|w| w.starts_with(pref_key(pref))) || presses > 8 {
+                break;
+            }
+        }
+        let wrong = keys_off_their_default(dir.path());
+        assert!(!wrong.iter().any(|w| w.starts_with(pref_key(pref))), "{pref:?}: {wrong:?}");
+    }
+}
+
+#[test]
+fn changing_one_row_writes_only_that_key_not_the_in_memory_value_of_the_others() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut a = App::stress();
+    a.wait_loaded();
+    a.env.settings.hdr_output = false;
+    a.persist_to(dir.path());
+    a.open_tab(tv_app::nav::Destination::Settings.index());
+    a.settle(0.4);
+    select(&mut a, Pref::KeyHints, 1);
+    drop(a);
+    let store = tv_core::store::config_store(dir.path()).unwrap();
+    assert_eq!(store.setting_raw("key_hints").unwrap().as_deref(), Some("false"));
+    assert_eq!(store.setting_raw("hdr_output").unwrap(), None);
+    assert_eq!(store.setting_raw("render_scale").unwrap(), None);
+}
+
+fn pref_key(p: Pref) -> &'static str {
+    match p {
+        Pref::HdrOutput => "hdr_output",
+        Pref::Quality => "quality",
+        Pref::RenderScale => "render_scale",
+        Pref::ReducedMotion => "reduced_motion",
+        Pref::HighContrast => "high_contrast",
+        Pref::KeyHints => "key_hints",
+        Pref::Screensaver => "screensaver",
+        _ => unreachable!(),
+    }
+}
+
 #[cfg(feature = "os")]
 #[test]
 fn match_refresh_rate_survives_a_restart() {
