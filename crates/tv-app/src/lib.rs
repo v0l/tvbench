@@ -35,9 +35,6 @@ pub mod cli;
 pub mod clipboard;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod colour_probe;
-pub mod decode_attempts;
-#[cfg(all(target_os = "linux", feature = "desktop"))]
-pub mod gpu_memory;
 pub mod deinterlace;
 pub mod deinterlace_prefs;
 pub mod config;
@@ -53,6 +50,7 @@ pub mod device_input;
 pub mod winit_keys;
 pub mod diag;
 pub mod gpu_device;
+pub mod stream_need;
 #[cfg(feature = "os")]
 pub mod direct_boot;
 pub mod display_card;
@@ -70,7 +68,6 @@ pub mod display_backend;
 pub mod drm_device;
 #[cfg(feature = "os")]
 pub mod drm_hdr;
-pub mod edid;
 pub mod glyphs;
 #[cfg(feature = "os")]
 pub mod hdmi_link;

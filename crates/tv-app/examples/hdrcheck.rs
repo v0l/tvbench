@@ -115,13 +115,13 @@ fn main() {
     let mut app = App::with_data(Data::new(registry));
     app.load_saved_settings_from(&dir);
     app.use_lumina(gpu, &mut stage);
-    let read = tv_app::edid::read_window_display(std::path::Path::new("/sys/class/drm"), Some(&monitor));
+    let read = lumina_video_core::display_probe::read_window_display(std::path::Path::new("/sys/class/drm"), Some(&monitor));
     println!("display read {read:?}");
     app.set_hdr_env(HdrEnv {
-        display: read.as_ref().map(|r| r.display_hdr()),
+        display: read.as_ref().map(|r| tv_core::hdr::DisplayHdr::from_edid(r.1.as_ref())),
         link: Some(tv_core::hdr::HdrLink::Rgb10),
         kind: tv_core::hdr::DisplayKind::Monitor,
-        peak_nits: read.as_ref().and_then(|r| r.peak_nits()),
+        peak_nits: read.as_ref().and_then(|r| r.1?.max_nits),
         surface_pq: Some(true),
     });
     app.start_playback_for_scene(id);

@@ -66,8 +66,8 @@ impl<I: KmsIo> KmsConnector<I> {
         self.io.edid()
     }
 
-    pub fn display_capability(&mut self) -> Option<crate::edid::HdrCapability> {
-        crate::edid::parse_hdr_capability(&self.io.edid()?)
+    pub fn display_capability(&mut self) -> Option<lumina_video_core::display_probe::EdidHdr> {
+        lumina_video_core::display_probe::parse_edid_hdr(&self.io.edid()?)
     }
 
     fn prop(&self, name: &str) -> Option<&PropInfo> {

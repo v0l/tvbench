@@ -227,7 +227,7 @@ impl Shell {
             .color_spaces(glass_bench_render::tonemap::HDR_OUTPUT_FORMAT)
             .contains(wgpu::SurfaceColorSpaces::BT2100_PQ);
         let monitor_name = window.current_monitor().and_then(|m| m.name());
-        let display_read = tv_app::edid::read_window_display(
+        let display_read = lumina_video_core::display_probe::read_window_display(
             std::path::Path::new("/sys/class/drm"),
             monitor_name.as_deref(),
         );
@@ -239,7 +239,7 @@ impl Shell {
         #[cfg(feature = "os")]
         let hdr_link = tv_app::hdmi_link::HdmiLink::load()
             .and_then(|l| {
-                let c = display_read.as_ref()?.capability?;
+                let c = display_read.as_ref()?.1?;
                 l.hdr_link(c.ycbcr422, c.ycbcr420)
             })
             .unwrap_or(tv_core::hdr::HdrLink::Rgb10);
@@ -247,14 +247,16 @@ impl Shell {
         let hdr_link = tv_core::hdr::HdrLink::Rgb10;
         let sdr_format = config.format;
         self.app.set_hdr_env(tv_app::controls::HdrEnv {
-            display: display_read.as_ref().map(|r| r.display_hdr()),
+            display: display_read
+                .as_ref()
+                .map(|r| tv_core::hdr::DisplayHdr::from_edid(r.1.as_ref())),
             link: Some(hdr_link),
             kind: if cfg!(feature = "os") {
                 tv_core::hdr::DisplayKind::Tv
             } else {
                 tv_core::hdr::DisplayKind::Monitor
             },
-            peak_nits: display_read.as_ref().and_then(|r| r.peak_nits()),
+            peak_nits: display_read.as_ref().and_then(|r| r.1?.max_nits),
             surface_pq: Some(hdr_capable),
         });
         let pump = FramePump::spawn(

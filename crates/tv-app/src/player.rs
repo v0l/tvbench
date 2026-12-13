@@ -190,13 +190,13 @@ pub trait Player {
     }
     fn decode_options(
         &self,
-        _need: &crate::decode_attempts::StreamNeed,
-    ) -> crate::decode_attempts::DecodeOptions {
-        crate::decode_attempts::DecodeOptions::default()
+        _need: &tv_core::media_policy::decode_attempts::StreamNeed,
+    ) -> tv_core::media_policy::decode_attempts::DecodeOptions {
+        tv_core::media_policy::decode_attempts::DecodeOptions::default()
     }
     fn pin_decoder(
         &mut self,
-        _candidate: Option<&crate::decode_attempts::DecodeCandidate>,
+        _candidate: Option<&tv_core::media_policy::decode_attempts::DecodeCandidate>,
     ) -> Result<(), String> {
         Ok(())
     }
@@ -229,9 +229,9 @@ pub struct FakePlayer {
     pub subtitle_cues: Vec<(f64, f64, String)>,
     pub colour: Option<tv_core::colour::ColourInfo>,
     pub reading: PipelineReading,
-    pub options: crate::decode_attempts::DecodeOptions,
+    pub options: tv_core::media_policy::decode_attempts::DecodeOptions,
     pub behaviours: Vec<(String, Option<String>, FakeBehaviour)>,
-    pub pinned: Option<crate::decode_attempts::DecodeCandidate>,
+    pub pinned: Option<tv_core::media_policy::decode_attempts::DecodeCandidate>,
     pub pins: Vec<Option<String>>,
     pub counters: PlayerCounters,
 }
@@ -322,13 +322,13 @@ impl Player for SharedFake {
     }
     fn decode_options(
         &self,
-        need: &crate::decode_attempts::StreamNeed,
-    ) -> crate::decode_attempts::DecodeOptions {
+        need: &tv_core::media_policy::decode_attempts::StreamNeed,
+    ) -> tv_core::media_policy::decode_attempts::DecodeOptions {
         self.0.lock().unwrap().decode_options(need)
     }
     fn pin_decoder(
         &mut self,
-        candidate: Option<&crate::decode_attempts::DecodeCandidate>,
+        candidate: Option<&tv_core::media_policy::decode_attempts::DecodeCandidate>,
     ) -> Result<(), String> {
         self.0.lock().unwrap().pin_decoder(candidate)
     }
@@ -438,13 +438,13 @@ impl Player for FakePlayer {
     }
     fn decode_options(
         &self,
-        _need: &crate::decode_attempts::StreamNeed,
-    ) -> crate::decode_attempts::DecodeOptions {
+        _need: &tv_core::media_policy::decode_attempts::StreamNeed,
+    ) -> tv_core::media_policy::decode_attempts::DecodeOptions {
         self.options.clone()
     }
     fn pin_decoder(
         &mut self,
-        candidate: Option<&crate::decode_attempts::DecodeCandidate>,
+        candidate: Option<&tv_core::media_policy::decode_attempts::DecodeCandidate>,
     ) -> Result<(), String> {
         self.pins.push(candidate.map(|c| c.name()));
         self.pinned = candidate.cloned();

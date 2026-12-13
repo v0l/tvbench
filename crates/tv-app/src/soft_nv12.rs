@@ -53,7 +53,7 @@ impl VideoDecoderProvider for Nv12Software {
             stream.width,
             stream.height,
             stream.bit_depth.unwrap_or(8),
-            if crate::gpu_device::ten_bit_planes() { "native" } else { "held as half floats" }
+            if lumina_video_core::capabilities::ten_bit_native() { "native" } else { "held as half floats" }
         );
         let mut context = ffmpeg::codec::context::Context::new_with_codec(codec);
         if !stream.extradata.is_empty() {

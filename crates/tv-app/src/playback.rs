@@ -130,10 +130,10 @@ pub struct Playback {
     last_failure: Option<String>,
     software_note: Option<String>,
     audio_settled: bool,
-    attempts: Option<crate::decode_attempts::Attempts>,
+    attempts: Option<tv_core::media_policy::decode_attempts::Attempts>,
     attempt_started: Option<Instant>,
-    need_hint: Option<crate::decode_attempts::StreamNeed>,
-    decode_memory: crate::decode_attempts::FailureMemory,
+    need_hint: Option<tv_core::media_policy::decode_attempts::StreamNeed>,
+    decode_memory: tv_core::media_policy::decode_attempts::FailureMemory,
     url: Option<String>,
     first_frame: bool,
     has_played: bool,
@@ -186,7 +186,7 @@ impl Playback {
             attempts: None,
             attempt_started: None,
             need_hint: None,
-            decode_memory: crate::decode_attempts::FailureMemory::new(),
+            decode_memory: tv_core::media_policy::decode_attempts::FailureMemory::new(),
             url: None,
             first_frame: false,
             has_played: false,
@@ -421,7 +421,7 @@ impl Playback {
         self.software_note.as_deref().filter(|_| self.has_played)
     }
 
-    pub fn decoder_attempts(&self) -> Option<crate::decode_attempts::AttemptsView> {
+    pub fn decoder_attempts(&self) -> Option<tv_core::media_policy::decode_attempts::AttemptsView> {
         self.attempts.as_ref().map(|a| a.view())
     }
 
@@ -447,7 +447,7 @@ impl Playback {
         if options.candidates.is_empty() {
             return;
         }
-        self.attempts = Some(crate::decode_attempts::Attempts::plan(
+        self.attempts = Some(tv_core::media_policy::decode_attempts::Attempts::plan(
             need,
             options,
             &mut self.decode_memory,
@@ -465,7 +465,7 @@ impl Playback {
             self.attempt_started = None;
             if let Err(e) = self.player.pin_decoder(Some(&candidate)) {
                 attempts.fail(
-                    crate::decode_attempts::FailureKind::InitFailed,
+                    tv_core::media_policy::decode_attempts::FailureKind::InitFailed,
                     &e,
                     &mut self.decode_memory,
                 );
@@ -479,7 +479,7 @@ impl Playback {
             match started {
                 Ok(()) => return true,
                 Err(e) => {
-                    let kind = crate::decode_attempts::classify(&e);
+                    let kind = tv_core::media_policy::decode_attempts::classify(&e);
                     attempts.fail(kind, &e, &mut self.decode_memory);
                 }
             }
@@ -500,7 +500,7 @@ impl Playback {
         match stalled_for {
             Some(waited) => attempts.stalled(waited, &mut self.decode_memory),
             None => attempts.fail(
-                crate::decode_attempts::classify(raw),
+                tv_core::media_policy::decode_attempts::classify(raw),
                 raw,
                 &mut self.decode_memory,
             ),
@@ -560,7 +560,7 @@ impl Playback {
         };
         let from_info = info
             .as_ref()
-            .and_then(crate::decode_attempts::StreamNeed::from_stream);
+            .and_then(crate::stream_need::from_stream);
         if info.is_some() {
             s.stream_info = info;
         }
@@ -585,7 +585,7 @@ impl Playback {
         self.url = Some(stream.url.clone());
         self.player.set_colour(stream.colour);
         self.need_hint = from_info.or_else(|| {
-            crate::decode_attempts::StreamNeed::from_item(&item, stream.colour.as_ref())
+            crate::stream_need::from_item(&item, stream.colour.as_ref())
         });
         match self.begin_planned(&stream.url, start) {
             Ok(()) => {
@@ -742,7 +742,7 @@ impl Playback {
                     return;
                 }
                 self.url = Some(stream.url.clone());
-                self.need_hint = crate::decode_attempts::StreamNeed::from_stream(&info);
+                self.need_hint = crate::stream_need::from_stream(&info);
                 self.player.set_colour(info.colour);
                 let started = self.begin_planned(&stream.url, resume_at);
                 let Some(s) = self.session.as_mut() else {
@@ -1193,8 +1193,8 @@ mod tests {
         }
     }
 
-    fn fake_options(gpu0_free_gb: f64, gpu1_free_gb: f64) -> crate::decode_attempts::DecodeOptions {
-        use crate::decode_attempts::*;
+    fn fake_options(gpu0_free_gb: f64, gpu1_free_gb: f64) -> tv_core::media_policy::decode_attempts::DecodeOptions {
+        use tv_core::media_policy::decode_attempts::*;
         let gpu = |n: u32| DecodeDevice {
             key: format!("cuda:{n}"),
             label: format!("GPU {n}"),

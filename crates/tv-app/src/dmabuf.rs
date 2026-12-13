@@ -34,7 +34,7 @@ pub fn open_gpu(instance: wgpu::Instance) -> Result<(Gpu, bool), String> {
     }))
     .map_err(|e| format!("no adapter: {e}"))?;
     let limits = wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits());
-    let required = crate::gpu_device::plan_for(&adapter, wgpu::Features::empty()).required;
+    let required = lumina_video_core::capabilities::wanted_features(&adapter);
     let hal_open = {
         let Some(hal) = (unsafe { adapter.as_hal::<Vulkan>() }) else {
             return Err("adapter is not Vulkan".into());
@@ -84,11 +84,14 @@ pub fn open_gpu(instance: wgpu::Instance) -> Result<(Gpu, bool), String> {
     }
     .map_err(|e| format!("wrap device: {e}"))?;
     Ok((
-        Gpu {
-            instance,
-            adapter,
-            device,
-            queue,
+        {
+            lumina_video_core::capabilities::note_opened(&adapter, &device);
+            Gpu {
+                instance,
+                adapter,
+                device,
+                queue,
+            }
         },
         true,
     ))

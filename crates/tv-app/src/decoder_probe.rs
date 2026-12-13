@@ -199,7 +199,7 @@ impl VideoDecoderProvider for Recording {
             .contains(&key)
         {
             Err("failed earlier this session, skipped".to_string())
-        } else if stream.bit_depth.unwrap_or(8) > 8 && !crate::gpu_device::ten_bit_planes() {
+        } else if stream.bit_depth.unwrap_or(8) > 8 && !lumina_video_core::capabilities::ten_bit_native() {
             Err("gpu has no 16 bit textures, hardware 10 bit frames cannot be sampled".to_string())
         } else {
             self.candidate.provider().supports(stream)
@@ -344,8 +344,8 @@ fn device_key(d: &Device) -> String {
     }
 }
 
-fn candidate_of(d: &Device) -> crate::decode_attempts::DecodeCandidate {
-    use crate::decode_attempts::{DecodeCandidate, DecodeDevice};
+fn candidate_of(d: &Device) -> tv_core::media_policy::decode_attempts::DecodeCandidate {
+    use tv_core::media_policy::decode_attempts::{DecodeCandidate, DecodeDevice};
     DecodeCandidate::hardware(
         &format!("hwmedia {}", d.backend),
         Some(DecodeDevice {
@@ -357,16 +357,16 @@ fn candidate_of(d: &Device) -> crate::decode_attempts::DecodeCandidate {
     .with_factory(&format!("hwmedia:{}:{}", d.backend, d.node))
 }
 
-pub fn candidates_of(devices: &[Device]) -> Vec<crate::decode_attempts::DecodeCandidate> {
+pub fn candidates_of(devices: &[Device]) -> Vec<tv_core::media_policy::decode_attempts::DecodeCandidate> {
     let mut out: Vec<_> = devices.iter().map(candidate_of).collect();
-    out.push(crate::decode_attempts::DecodeCandidate::software(SOFTWARE, 0));
+    out.push(tv_core::media_policy::decode_attempts::DecodeCandidate::software(SOFTWARE, 0));
     out
 }
 
 pub fn physical_reports(
-    reports: Vec<crate::decode_attempts::DeviceReport>,
+    reports: Vec<tv_core::media_policy::decode_attempts::DeviceReport>,
     visible: Option<Vec<u32>>,
-) -> Vec<crate::decode_attempts::DeviceReport> {
+) -> Vec<tv_core::media_policy::decode_attempts::DeviceReport> {
     reports
         .into_iter()
         .filter_map(|mut r| {
@@ -382,17 +382,17 @@ pub fn physical_reports(
 }
 
 pub fn options_for(
-    need: &crate::decode_attempts::StreamNeed,
-) -> crate::decode_attempts::DecodeOptions {
+    need: &tv_core::media_policy::decode_attempts::StreamNeed,
+) -> tv_core::media_policy::decode_attempts::DecodeOptions {
     let _ = need;
     if software_forced() {
-        return crate::decode_attempts::DecodeOptions::default();
+        return tv_core::media_policy::decode_attempts::DecodeOptions::default();
     }
-    crate::decode_attempts::DecodeOptions {
+    tv_core::media_policy::decode_attempts::DecodeOptions {
         candidates: candidates_of(&devices()),
         devices: physical_reports(
-            crate::gpu_memory::cuda_devices(),
-            crate::gpu_memory::visible_indices(std::env::var("CUDA_VISIBLE_DEVICES").ok().as_deref()),
+            lumina_video_core::gpu_memory::cuda_devices(),
+            lumina_video_core::gpu_memory::visible_indices(std::env::var("CUDA_VISIBLE_DEVICES").ok().as_deref()),
         ),
     }
 }
@@ -405,7 +405,7 @@ pub enum Pin {
     Device(String),
 }
 
-pub fn pin_of(candidate: Option<&crate::decode_attempts::DecodeCandidate>) -> Result<Pin, String> {
+pub fn pin_of(candidate: Option<&tv_core::media_policy::decode_attempts::DecodeCandidate>) -> Result<Pin, String> {
     let Some(c) = candidate else {
         return Ok(Pin::Any);
     };
@@ -733,7 +733,7 @@ mod tests {
 
     #[test]
     fn memory_reports_follow_the_physical_gpu_not_the_cuda_ordinal() {
-        use crate::decode_attempts::DeviceReport;
+        use tv_core::media_policy::decode_attempts::DeviceReport;
         let report = |k: &str| DeviceReport {
             key: k.into(),
             free_bytes: Some(1),
@@ -747,7 +747,7 @@ mod tests {
 
     #[test]
     fn pins_map_to_software_any_or_a_present_device() {
-        use crate::decode_attempts::{DecodeCandidate, DecodeDevice};
+        use tv_core::media_policy::decode_attempts::{DecodeCandidate, DecodeDevice};
         assert_eq!(pin_of(None), Ok(Pin::Any));
         assert_eq!(
             pin_of(Some(&DecodeCandidate::software(SOFTWARE, 0))),

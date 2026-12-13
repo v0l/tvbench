@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use glass_bench_render::Gpu;
 use tv_app::app::App;
-use tv_app::decode_attempts::{DecodeOptions, DeviceReport};
+use tv_core::media_policy::decode_attempts::{DecodeOptions, DeviceReport};
 use tv_app::player::{FakeBehaviour, PlayerEvent};
 use tv_app::scenes::{rect_violations, violations};
 use tv_app::stage::Stage;

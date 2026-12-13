@@ -1010,8 +1010,8 @@ impl Player for LuminaPlayer {
 
     fn decode_options(
         &self,
-        need: &crate::decode_attempts::StreamNeed,
-    ) -> crate::decode_attempts::DecodeOptions {
+        need: &tv_core::media_policy::decode_attempts::StreamNeed,
+    ) -> tv_core::media_policy::decode_attempts::DecodeOptions {
         #[cfg(target_os = "linux")]
         {
             crate::decoder_probe::options_for(need)
@@ -1019,13 +1019,13 @@ impl Player for LuminaPlayer {
         #[cfg(not(target_os = "linux"))]
         {
             let _ = need;
-            crate::decode_attempts::DecodeOptions::default()
+            tv_core::media_policy::decode_attempts::DecodeOptions::default()
         }
     }
 
     fn pin_decoder(
         &mut self,
-        candidate: Option<&crate::decode_attempts::DecodeCandidate>,
+        candidate: Option<&tv_core::media_policy::decode_attempts::DecodeCandidate>,
     ) -> Result<(), String> {
         self.pin = crate::decoder_probe::pin_of(candidate)?;
         Ok(())

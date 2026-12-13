@@ -73,7 +73,7 @@ pub struct Inputs<'a> {
     pub audio_only: bool,
     pub outlook: Option<String>,
     pub decoder_note: Option<String>,
-    pub attempts: Option<crate::decode_attempts::AttemptsView>,
+    pub attempts: Option<tv_core::media_policy::decode_attempts::AttemptsView>,
     pub container: Option<String>,
 }
 

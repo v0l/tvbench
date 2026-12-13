@@ -24,7 +24,7 @@ fn main() {
     );
     let mut player = LuminaPlayer::new(std::sync::Arc::new(gpu), SCENE_FORMAT);
     if !real {
-        player.pin_decoder(Some(&tv_app::decode_attempts::DecodeCandidate::software("software", 0))).ok();
+        player.pin_decoder(Some(&tv_core::media_policy::decode_attempts::DecodeCandidate::software("software", 0))).ok();
     }
     match sink {
         Some(name) if name == "default" => {

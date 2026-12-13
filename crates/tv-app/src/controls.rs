@@ -317,7 +317,7 @@ impl Controls {
                 .software_note()
                 .map(str::to_string)
                 .or_else(|| {
-                    (!crate::gpu_device::ten_bit_planes()
+                    (!lumina_video_core::capabilities::ten_bit_native()
                         && (declared.is_some_and(|c| c.range.is_hdr())
                             || s.stream_info
                                 .as_ref()

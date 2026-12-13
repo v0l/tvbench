@@ -4,7 +4,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use glass_bench_render::{Gpu, SCENE_FORMAT};
-use tv_app::decode_attempts::{
+use tv_core::media_policy::decode_attempts::{
     Attempts, DecodeCandidate, DecodeDevice, DecodeOptions, FailureKind, FailureMemory, StreamNeed,
     classify,
 };
@@ -80,7 +80,7 @@ fn a_missing_first_device_falls_through_to_the_visible_gpu_for_a_4k_hevc_clip() 
         }),
         1000,
     ));
-    options.devices.push(tv_app::decode_attempts::DeviceReport {
+    options.devices.push(tv_core::media_policy::decode_attempts::DeviceReport {
         key: "cuda:7".into(),
         free_bytes: Some(u64::MAX),
         total_bytes: None,

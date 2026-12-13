@@ -44,6 +44,16 @@ pub struct DisplayHdr {
     pub static_metadata_type1: bool,
 }
 
+impl DisplayHdr {
+    pub fn from_edid(edid: Option<&lumina_video_core::display_probe::EdidHdr>) -> DisplayHdr {
+        DisplayHdr {
+            pq: edid.is_some_and(|e| e.eotf_pq),
+            hlg: edid.is_some_and(|e| e.eotf_hlg),
+            static_metadata_type1: edid.is_some_and(|e| e.type1_metadata),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DisplayKind {
     #[default]

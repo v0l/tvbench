@@ -408,7 +408,7 @@ mod real {
         let mut lp = DirectLoop::new(app, stage, display, target, first_frame);
         lp.display_hdr = capability
             .as_ref()
-            .map(crate::edid::display_hdr_from_capability);
+            .map(|c| tv_core::hdr::DisplayHdr::from_edid(Some(c)));
         if let Some(p) = capability.as_ref().and_then(|c| c.max_nits) {
             lp.peak_nits = p;
         }
