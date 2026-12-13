@@ -68,7 +68,7 @@ Everything goes through one winit free layer. `window.rs` converts winit events 
 
 The latest device wins, so pointer hover and keyboard focus never fight. The pointer hides after 3 seconds, never in kiosk mode and never over playback. Pointer and touch focus is a lighter pill (the rest fill lifted to `pointer_rest_cap` in the glass_bench_ui theme) with a ring on cards and buttons, remote and keyboard focus keeps the full pill and the lifted glow. A key press, a wheel or the pointer leaving the window drops the hover look at once.
 
-Hit testing reuses the painted layout. Each view records a `pointer::Hits` list while it paints. `Pointable` is the small trait every view implements: focus at a slot, navigate, scroll, type ahead and an optional text field. `Nav` in `tv_core::focus` holds Tab, Home, End and pages.
+Hit testing reuses the painted layout. Each view records a glass_bench `router::Hits` list while it paints. `Pointable` is the small trait every page view implements, and `app/surfaces.rs` wraps every screen as a router `Surface`. `Nav` in `tv_core::focus` holds Tab, Home, End and pages.
 
 Text goes through `tv_core::text_field::TextField`: grapheme aware caret and selection, word jumps, clipboard edits, a masked mode and IME preedit. Search and every setup field use it, and the on screen keyboard edits the same field.
 
