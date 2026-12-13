@@ -91,6 +91,21 @@ Text reaches the field through 5 ladders in `app.rs` (`type_text`, `backspace`) 
 | Hit registry | `pointer::Hits` | 1, filled by each painter |
 | Routing a command to the view | `pointer_input.rs` `hover`, `click`, `scroll`, `navigate`, `apply_edit`, `submit` | 6 ladders over setup, sources, network, panel, page |
 
+Router against each ladder (`glass_bench_core::router`, read line by line against `app/pointer_input.rs` and `app.rs`):
+
+| Ladder | What it does today | What the router does | Difference |
+|---|---|---|---|
+| `hover` | top flow layer (setup, sources, network, panel) else menu tab else page; holds the row scroll, sets `pointer_focus` | `hover`: top layer that wants the pointer, `focus_at(.., FocusVia::Hover)` | hold flag and `pointer_focus` become `FocusVia::Hover`; the menu is a layer |
+| `click` | back pill first, busy flow presses Back, flow hit presses Select, page item focuses then Select, tab switches | `click`: item focuses with `Tap` then `press(Select)`, tab calls `select_tab`, field reopens the keyboard | back pill and busy flow stay a layer's `press`; the player is its own layer |
+| `navigate` | player zaps on Page keys, else top flow layer, else page | `navigate` on the top layer | the player layer maps Page keys to zap |
+| `scroll` | flow layers scroll rows by pitch, player scrolls menus, page scrolls by view | `scroll` on the top pointer layer | pitch conversion moves into each layer's `scroll` |
+| `apply_edit` | `if let` chain over setup, sources, network, panel, search | `edit`: first layer with a field, stops at a modal layer | each flow exposes `field_mut` |
+| `submit` | same chain; search moves focus to the keys | `submit`: first layer with a field | search returns `Handled` after moving focus |
+| `text_entry_active`, `field_ref`, `field_geom` | same chain | `text_entry_active`, `active_field`, `Hits::field_geom` | none now that `Hits` carries the caret edges |
+| `type_text`, `backspace` (`app.rs`) | same chain | `Edit::Insert`, `Edit::Backspace` through `edit` | none |
+
+glass_bench `Hits` gained `FieldGeom`, `set_field`, `field_geom`, `hold_scroll`, `follow_focus`, `held`, `row_at`, `first_row`, `items` and `tabs`, so the ladders can move onto the router. The edge swipe and two finger tap live in `Input`; `touch_back.rs` and `touch_slop.rs` no longer exist.
+
 ## Lists, rows and cards
 
 | Painter | Row height | Used by |
