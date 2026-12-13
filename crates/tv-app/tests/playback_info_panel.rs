@@ -217,6 +217,44 @@ fn hovering_never_scrolls_the_panel_but_the_wheel_does() {
 }
 
 #[test]
+fn the_debug_osd_stills_show_the_shown_rows_without_feed_rows() {
+    let Some(dir) = std::env::var_os("TVBENCH_STILLS_DIR") else {
+        return;
+    };
+    for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
+        let (mut app, mut st) = start(w, h);
+        let fake = app.playback.fake.as_ref().unwrap().clone();
+        fake.lock().unwrap().reading = PipelineReading {
+            decoder: Some(DecoderPick::named("hwmedia:nvidia on GPU 1", true)),
+            dropped_frames: Some(2),
+            late_frames: Some(0),
+            shown: Some(tv_app::play_metrics::ShownReading {
+                shown_fps: 24.9,
+                interval_p50_ms: 40.0,
+                interval_p95_ms: 48.7,
+                interval_max_ms: 56.6,
+                shown: 602,
+                decoded: 604,
+                unseen: 0,
+                held: 3,
+                source_fps: Some(25.0),
+                refresh_hz: Some(120.0),
+            }),
+            ..Default::default()
+        };
+        app.toggle_debug_osd();
+        frame(&mut app, &mut st, w, h, 6);
+        let text = app.debug_osd.lines(app.play_stats().as_ref(), "12:00").join("\n");
+        assert!(text.contains("shown interval") && !text.contains("send gap"), "{text}");
+        let p = app.paint(&mut st, w, h);
+        st.r.render(&p).unwrap();
+        let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+        let path = std::path::Path::new(&dir).join(format!("osd_{}x{}.png", w as u32, h as u32));
+        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+    }
+}
+
+#[test]
 fn the_panel_stills_at_the_reported_sizes() {
     let Some(dir) = std::env::var_os("TVBENCH_STILLS_DIR") else {
         return;
