@@ -33,7 +33,7 @@ impl SetupView {
         p.push_alpha(e);
         p.push_translate(0.0, (1.0 - e) * 36.0);
         if self.setup.keyboard().is_some() {
-            self.paint_entry(st, p, &copy, reduced);
+            self.draw_text_step(st, p, &copy, reduced);
         } else {
             self.paint_page(st, p, &copy, reduced);
         }
@@ -196,7 +196,7 @@ impl SetupView {
         paint_flow_rows(p, &mut self.hits, panel, &flow, offset, self.sel.value, reduced);
     }
 
-    pub(super) fn paint_entry(&mut self, st: &mut Stage, p: &mut Painter, copy: &Copy, reduced: bool) {
+    pub(super) fn draw_text_step(&mut self, st: &mut Stage, p: &mut Painter, copy: &Copy, reduced: bool) {
         let Some(kb) = self.setup.keyboard() else {
             return;
         };

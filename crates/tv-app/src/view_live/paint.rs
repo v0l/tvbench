@@ -38,7 +38,7 @@ impl LiveView {
         } else {
             self.paint_grid(st, p);
         }
-        self.paint_entry(st, p);
+        self.draw_typed_number(st, p);
     }
 
     pub(super) fn draw_group_chips(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
@@ -387,7 +387,7 @@ impl LiveView {
         }
     }
 
-    pub(super) fn paint_entry(&self, st: &mut Stage, p: &mut Painter) {
+    pub(super) fn draw_typed_number(&self, st: &mut Stage, p: &mut Painter) {
         if self.entry.is_empty() {
             return;
         }
