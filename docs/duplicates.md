@@ -25,6 +25,24 @@ Test code after `#[cfg(test)]` is not scanned.
 
 `scripts/duplicates/baseline.txt` lists the clones and role members that exist today. It may only shrink: when you delete a copy, run `--shrink` and commit the smaller file. Never add a line by hand and never raise a number. Each entry carries the tracker issue that will delete it.
 
+## Role members left in the baseline
+
+Each row names the glass_bench function with the nearest job and the one difference that keeps the tvbench function.
+
+| tvbench function | glass_bench function | Difference |
+|---|---|---|
+| `app/pointer_input.rs` `hover` | `router::hover` | the caller: sends player hover to the overlay and the menu hit to the shell, then calls `router::hover` |
+| `programme_card.rs` `paint_card` | `glass_bench_ui::card` | `card` is a poster tile with art and corner pills; this is a text card of channel logo, programme title and times |
+| `view_settings/frame.rs` `paint_card` | `Tree::button`, `Tree::row` | builds the five button row of a source card inside the glass_bench tree; no glass_bench source card exists |
+| `view_sources/paint.rs` `paint_card` | `glass_bench_ui::card` | a pick card with a device icon fetched by URL and three text lines, no poster art |
+| `view_live/paint.rs` `paint_chips` | `segmented_control` | the caller: builds the segments and state for the group chips, then calls `segmented_control` |
+| `view_live/paint.rs` `paint_chip` | `glass_bench_ui::pill` | draws the focused chip as a lit pill inside the segmented row; `pill` has no focus state |
+| `view_live/paint.rs` `paint_entry` | none | the channel number typed on the remote; glass_bench has no numeric entry overlay |
+| `view_setup/paint.rs` `paint_entry` | `osk::paint_keys` | uses `osk::paint_keys` for the keys; the side panel with the sub text is the only own part |
+| `view_live/paint.rs` `paint_list`, `live_paint.rs` `paint_list_row` | `list_view`, `ListMetrics` | a channel row with logo, number, programme and progress; `list_view` draws columns of text cells |
+| `view_network/paint.rs` `paint_list`, `view_sources/paint.rs` `paint_list` | `list_view` | heading and status panel, then the shared `flow_list::paint_flow_rows`; only heading and status differ per flow |
+| `tv-core/src/epg.rs` `scroll_to_now` | none | a method of the programme guide model, no glass_bench guide model exists |
+
 ## Fixing a failure
 
 Delete the copy and call the existing one. If the existing one does not do enough, change it where it lives, additively, with tests. If it lives in glass_bench, change glass_bench.
