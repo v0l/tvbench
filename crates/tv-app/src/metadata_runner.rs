@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
@@ -9,6 +9,7 @@ use tv_core::metadata::enricher::Enricher;
 use tv_core::metadata::programme::ProgrammeQuery;
 use tv_core::metadata::worker::{Conditions, Gate, ImageSink, LogoSet, Status, Tick, Worker};
 use tv_core::metadata::{MetadataError, MetadataResult};
+use tv_core::retry::{Backoff, Outcome};
 use tv_store::work::{PRIORITY_BROWSED, PRIORITY_DETAILS, PRIORITY_SWEEP, PRIORITY_VISIBLE};
 
 use crate::images::{DiskCache, ImageSource};
@@ -17,6 +18,13 @@ use crate::textures::{BACKDROP_SIZE, POSTER_SIZE, STILL_SIZE};
 
 pub const CACHE_CAP: u64 = 256 << 20;
 pub const IDLE_WAIT: Duration = Duration::from_secs(2);
+
+pub fn wait_after(tick: &Tick, backoff: &mut Backoff, now: Duration, frame: Duration) -> Option<Duration> {
+    match tick {
+        Tick::Worked => None,
+        Tick::Gated(_) | Tick::Idle { .. } => Some(backoff.rearm(Outcome::Empty, now, frame)),
+    }
+}
 pub const LOGO_SIZE: (u32, u32) = (96, 96);
 
 #[derive(Clone, Debug, Default)]
@@ -170,6 +178,7 @@ pub fn http_fetcher() -> Fetcher {
 struct Shared {
     status: Mutex<WorkerView>,
     stop: AtomicBool,
+    frame_us: AtomicU64,
     wake: (Mutex<bool>, Condvar),
 }
 
@@ -243,6 +252,7 @@ impl MetadataRunner {
         let shared = Arc::new(Shared {
             status: Mutex::new(WorkerView::default()),
             stop: AtomicBool::new(false),
+            frame_us: AtomicU64::new(16_667),
             wake: (Mutex::new(false), Condvar::new()),
         });
         let (offers, rx) = channel::<Offer>();
@@ -261,6 +271,8 @@ impl MetadataRunner {
             .name("metadata-worker".into())
             .spawn(move || {
                 let mut last_worked = std::time::Instant::now() - Duration::from_secs(60);
+                let mut backoff = Backoff::new(IDLE_WAIT).with_idle(IDLE_WAIT);
+                let epoch = std::time::Instant::now();
                 loop {
                     if t_shared.stop.load(Ordering::SeqCst) {
                         return;
@@ -286,11 +298,13 @@ impl MetadataRunner {
                     if tick == Tick::Worked {
                         continue;
                     }
+                    let frame = Duration::from_micros(t_shared.frame_us.load(Ordering::Relaxed));
+                    let wait = wait_after(&tick, &mut backoff, epoch.elapsed(), frame).unwrap_or_default();
                     let (lock, cv) = &t_shared.wake;
                     let mut go = lock.lock().unwrap_or_else(|e| e.into_inner());
                     if !*go {
                         go = cv
-                            .wait_timeout(go, IDLE_WAIT)
+                            .wait_timeout(go, wait)
                             .unwrap_or_else(|e| e.into_inner())
                             .0;
                     }
@@ -324,6 +338,10 @@ impl MetadataRunner {
         let (lock, cv) = &self.shared.wake;
         *lock.lock().unwrap_or_else(|e| e.into_inner()) = true;
         cv.notify_all();
+    }
+
+    pub fn set_frame(&self, frame: Duration) {
+        self.shared.frame_us.store(frame.as_micros().max(1) as u64, Ordering::Relaxed);
     }
 
     pub fn set_playing(&self, playing: bool) {

@@ -72,6 +72,7 @@ type Finished = (
 );
 
 const BANNER_SECS: f32 = 3.0;
+const METADATA_OFFER_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
 
 #[derive(Clone, Debug, PartialEq)]
 struct SimpleSettings {
@@ -232,7 +233,8 @@ pub struct App {
     net_backoff: tv_core::retry::Backoff,
     pub guide: crate::guide_worker::GuideWorker,
     pub metadata: Option<crate::metadata_runner::MetadataRunner>,
-    metadata_offer_in: f32,
+    metadata_offer: tv_core::retry::Backoff,
+    metadata_clock: std::time::Duration,
     metadata_offered: usize,
     metadata_details_offered: Option<MediaId>,
     last_hdr_logged: Option<tv_core::hdr::HdrDecision>,
@@ -523,7 +525,8 @@ impl App {
             net_backoff,
             guide: crate::guide_worker::GuideWorker::default(),
             metadata: None,
-            metadata_offer_in: 0.0,
+            metadata_offer: tv_core::retry::Backoff::new(METADATA_OFFER_EVERY),
+            metadata_clock: std::time::Duration::ZERO,
             metadata_offered: 0,
             metadata_details_offered: None,
             last_hdr_logged: None,
@@ -1332,9 +1335,25 @@ impl App {
         ));
     }
 
+    pub fn offer_due(&mut self, dt: f32) -> bool {
+        self.metadata_clock += std::time::Duration::from_secs_f32(dt.max(0.0));
+        if !self.metadata_offer.is_ready(self.metadata_clock) {
+            return false;
+        }
+        let frame = self.frame_interval();
+        self.metadata_offer.rearm(
+            tv_core::retry::Outcome::Wait(METADATA_OFFER_EVERY),
+            self.metadata_clock,
+            frame,
+        );
+        true
+    }
+
     fn step_metadata(&mut self, dt: f32) {
+        let due = self.offer_due(dt);
         let Some(run) = &self.metadata else { return };
         run.set_playing(self.playing.is_some() || self.playback.is_active());
+        run.set_frame(self.frame_interval());
         run.set_online(self.env.network.is_up());
         self.env.metadata_view = run.view();
         let keys = run.drain_changes(256);
@@ -1351,11 +1370,9 @@ impl App {
                 _ => {}
             }
         }
-        self.metadata_offer_in -= dt;
-        if self.metadata_offer_in > 0.0 {
+        if !due {
             return;
         }
-        self.metadata_offer_in = 2.0;
         if let Some(d) = self.details.last() {
             let it = d.item.clone();
             if self.metadata_details_offered.as_ref() != Some(&it.id) {
@@ -1397,6 +1414,7 @@ impl App {
             idle_secs: self.idle.idle_for(),
             hour: chrono::Local::now().hour(),
             prefs: self.env.settings.live,
+            frame: self.frame_interval(),
         };
         self.guide.step(dt, &self.env.data, &c);
         self.env.guide_view = self.guide.view.clone();
@@ -2269,7 +2287,10 @@ impl App {
         self.env.updates.poll();
         #[cfg(feature = "os")]
         {
-            self.env.os_updates.poll();
+            self.env.os_updates.poll(
+                std::time::Duration::from_secs_f32(dt.max(0.0)),
+                self.frame_interval(),
+            );
             self.sync_restart_row();
         }
         self.tick_playback();

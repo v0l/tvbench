@@ -77,6 +77,8 @@ pub mod programme_card;
 pub mod playing_guide;
 pub mod live_prefs;
 pub mod guide_worker;
+#[cfg(test)]
+mod rearm_registry;
 pub mod live_paint;
 pub mod view_live;
 pub mod panel;
