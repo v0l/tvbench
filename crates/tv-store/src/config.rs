@@ -251,6 +251,23 @@ impl ConfigStore {
         Ok(())
     }
 
+    pub fn delete_setting(&self, name: &str) -> Result<()> {
+        self.db.write(|t| {
+            t.execute("DELETE FROM settings WHERE key = ?1", params![name])
+                .map(|_| ())
+        })
+    }
+
+    pub fn forget_retired_settings(&self) -> Vec<&'static str> {
+        let mut gone = Vec::new();
+        for name in crate::settings::RETIRED {
+            if matches!(self.setting_raw(name), Ok(Some(_))) && self.delete_setting(name).is_ok() {
+                gone.push(*name);
+            }
+        }
+        gone
+    }
+
     pub fn setting<T: DeserializeOwned + Default>(&self, key: &Key<T>) -> T {
         let stored = self.setting_raw(key.name).ok().flatten();
         let from_stored = stored.and_then(|s| serde_json::from_str(&s).ok());

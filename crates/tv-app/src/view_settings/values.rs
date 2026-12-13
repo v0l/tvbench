@@ -273,16 +273,6 @@ impl SettingsView {
                 env.settings.refresh_match.label().to_string(),
                 s("Auto switches the TV to a refresh rate that fits the video, such as 50 Hz for 25 fps channels, when the TV offers one at the same size or larger"),
             ),
-            Pref::HdrOutput => (
-                s("HDR output"),
-                if env.settings.hdr_output { s("Auto") } else { s("Off") },
-                env.hdr.setting_hint(),
-            ),
-            Pref::HdrTurnOn => (
-                s("HDR output is off in Settings"),
-                s("Turn on"),
-                s("HDR video is shown as SDR while HDR output is off"),
-            ),
             Pref::KeyHints => (
                 s("Key hints"),
                 if env.settings.key_hints { s("On") } else { s("Off") },

@@ -21,7 +21,7 @@ fn select(a: &mut App, pref: Pref, times: usize) {
 }
 
 #[test]
-fn quality_safe_area_screensaver_and_hdr_output_survive_a_restart() {
+fn quality_safe_area_and_screensaver_survive_a_restart() {
     let dir = tempfile::tempdir().unwrap();
     let mut a = app(dir.path());
     let start = a.env.settings.clone();
@@ -33,19 +33,16 @@ fn quality_safe_area_screensaver_and_hdr_output_survive_a_restart() {
     select(&mut a, Pref::Screensaver, 1);
     a.press(Key::Down);
     a.press(Key::Select);
-    select(&mut a, Pref::HdrOutput, 1);
     let changed = a.env.settings.clone();
     assert_ne!(changed.quality, start.quality);
     assert_ne!(changed.overscan, start.overscan, "{changed:?}");
     assert_ne!(changed.screensaver, start.screensaver, "{start:?} {changed:?}");
-    assert_ne!(changed.hdr_output, start.hdr_output);
     drop(a);
 
     let b = app(dir.path());
     assert_eq!(b.env.settings.quality, changed.quality, "quality");
     assert_eq!(b.env.settings.overscan, changed.overscan, "safe area margin");
     assert_eq!(b.env.settings.screensaver, changed.screensaver, "screensaver");
-    assert_eq!(b.env.settings.hdr_output, changed.hdr_output, "HDR output");
 }
 
 fn keys_off_their_default(dir: &std::path::Path) -> Vec<String> {
@@ -82,7 +79,6 @@ fn choosing_each_simple_row_default_through_the_keys_stores_the_default() {
     let dir = tempfile::tempdir().unwrap();
     let mut a = app(dir.path());
     for pref in [
-        Pref::HdrOutput,
         Pref::Quality,
         Pref::RenderScale,
         Pref::ReducedMotion,
@@ -109,7 +105,7 @@ fn changing_one_row_writes_only_that_key_not_the_in_memory_value_of_the_others()
     let dir = tempfile::tempdir().unwrap();
     let mut a = App::stress();
     a.wait_loaded();
-    a.env.settings.hdr_output = false;
+    a.env.settings.reduced = true;
     a.persist_to(dir.path());
     a.open_tab(tv_app::nav::Destination::Settings.index());
     a.settle(0.4);
@@ -117,13 +113,46 @@ fn changing_one_row_writes_only_that_key_not_the_in_memory_value_of_the_others()
     drop(a);
     let store = tv_core::store::config_store(dir.path()).unwrap();
     assert_eq!(store.setting_raw("key_hints").unwrap().as_deref(), Some("false"));
-    assert_eq!(store.setting_raw("hdr_output").unwrap(), None);
+    assert_eq!(store.setting_raw("reduced_motion").unwrap(), None);
     assert_eq!(store.setting_raw("render_scale").unwrap(), None);
+}
+
+#[test]
+fn every_stored_key_names_its_input_path_or_the_reason_it_has_none() {
+    let covered: &[(&str, &str)] = &[
+        ("quality", "Pref::Quality in choosing_each_simple_row_default"),
+        ("render_scale", "Pref::RenderScale in choosing_each_simple_row_default"),
+        ("reduced_motion", "Pref::ReducedMotion in choosing_each_simple_row_default"),
+        ("high_contrast", "Pref::HighContrast in choosing_each_simple_row_default"),
+        ("key_hints", "Pref::KeyHints in choosing_each_simple_row_default"),
+        ("screensaver", "Pref::Screensaver in choosing_each_simple_row_default"),
+        ("safe_area", "Pref::Overscan, a number row, in quality_safe_area_and_screensaver_survive_a_restart"),
+        ("scroll_anchor", "no row, set by the layout, written only when it changes"),
+        ("refresh_match", "Pref::RefreshMatch with the os feature, match_refresh_rate_survives_a_restart"),
+        ("deinterlace", "stored as an object, deinterlace_prefs round trip tests"),
+        ("subtitles", "stored as an object, subtitle_settings.rs"),
+        ("audio", "stored as an object, audio_settings.rs"),
+        ("live_list_view", "LivePrefs, live_screen tests"),
+        ("guide_background", "LivePrefs, background_guide.rs"),
+        ("guide_quiet", "LivePrefs, background_guide.rs"),
+        ("guide_only_idle", "LivePrefs, background_guide.rs"),
+        ("metadata_sources", "Metadata screen, metadata_journey.rs"),
+        ("metadata_threshold", "Metadata screen, metadata_journey.rs"),
+        ("metadata_paused", "Metadata screen, metadata_journey.rs"),
+        ("metadata_while_playing", "Metadata screen, metadata_journey.rs"),
+        ("metadata_budget", "Metadata screen, metadata_journey.rs"),
+        ("log_level", "no row, tvbench log level in cli.rs"),
+    ];
+    for (name, _) in tv_store::settings::DEFAULTS {
+        assert!(covered.iter().any(|(k, _)| k == name), "{name} has no input path or reason listed");
+    }
+    for (k, _) in covered {
+        assert!(tv_store::settings::default_json(k).is_some(), "{k} is not a stored key");
+    }
 }
 
 fn pref_key(p: Pref) -> &'static str {
     match p {
-        Pref::HdrOutput => "hdr_output",
         Pref::Quality => "quality",
         Pref::RenderScale => "render_scale",
         Pref::ReducedMotion => "reduced_motion",
@@ -169,7 +198,6 @@ fn a_box_with_no_stored_value_keeps_the_old_defaults() {
     let a = app(dir.path());
     assert_eq!(a.env.settings.quality, None);
     assert_eq!(a.env.settings.overscan, 0);
-    assert!(a.env.settings.hdr_output);
 }
 
 #[test]
@@ -221,7 +249,7 @@ fn every_key_stored_before_is_still_read_and_written_the_same_way() {
     }
 }
 
-const OLD_BUILD_BLOB: [(&str, &str); 18] = [
+const OLD_BUILD_BLOB: [(&str, &str); 17] = [
     ("quality", "\"medium\""),
     ("render_scale", "0.5"),
     ("reduced_motion", "true"),
@@ -230,7 +258,6 @@ const OLD_BUILD_BLOB: [(&str, &str); 18] = [
     ("scroll_anchor", "0.38"),
     ("safe_area", "3"),
     ("screensaver", "4"),
-    ("hdr_output", "false"),
     ("live_list_view", "true"),
     ("guide_background", "false"),
     ("guide_quiet", "1"),
@@ -267,7 +294,7 @@ fn a_settings_store_saved_by_the_build_before_the_regrouping_loads_into_every_ne
     assert_eq!(s.quality, Some(Quality::Medium));
     assert_eq!(s.render_scale, Some(0.5));
     assert!(s.reduced && s.high_contrast && !s.key_hints);
-    assert_eq!((s.overscan, s.screensaver, s.hdr_output), (3, 4, false));
+    assert_eq!((s.overscan, s.screensaver), (3, 4));
     assert!(s.live.list && !s.live.guide_background && !s.live.only_idle);
     assert_eq!(s.live.quiet, 1);
     assert_eq!(s.deinterlace.mode, tv_core::deinterlace::Mode::Always);

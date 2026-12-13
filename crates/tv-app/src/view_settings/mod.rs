@@ -168,7 +168,6 @@ impl SettingsView {
         #[cfg_attr(not(feature = "os"), allow(unused_mut))]
         let mut ctx = Context {
             remote: env.remote.is_some(),
-            hdr_off: !env.settings.hdr_output,
             tuner: env.data.registry.entries().iter().any(|e| e.kind == "tuner"),
             ..Context::default()
         };
@@ -371,10 +370,6 @@ impl SettingsView {
         if self.t - self.system_at > SYSTEM_REFRESH_SECS {
             self.system_at = self.t;
             self.system = crate::diag::SystemInfo::load();
-        }
-        if self.ctx.hdr_off == env.settings.hdr_output {
-            self.ctx.hdr_off = !env.settings.hdr_output;
-            self.rebuild_model(env);
         }
         self.sync_values(env);
         self.frame(env, dt);

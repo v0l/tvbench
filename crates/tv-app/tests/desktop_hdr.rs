@@ -1,7 +1,6 @@
 use tv_app::app::App;
 use tv_app::controls::HdrEnv;
 use tv_app::overlay::{Focus, Menu};
-use tv_app::view_settings::Pref;
 use tv_core::colour::{ColourInfo, VideoRange};
 use tv_core::hdr::{DisplayHdr, DisplayKind, HdrLink};
 use tv_core::media::MediaId;
@@ -54,18 +53,6 @@ fn hdr_row(app: &App, label: &str) -> Option<String> {
         .and_then(|i| i.value_in("HDR", label).map(str::to_string))
 }
 
-fn settings_hint(env: HdrEnv) -> String {
-    let mut app = App::stress();
-    app.wait_loaded();
-    app.set_hdr_env(env);
-    app.open_tab(tv_app::nav::Destination::Settings.index());
-    app.settle(0.4);
-    app.go_to_settings_row(Pref::HdrOutput);
-    app.settings_view()
-        .unwrap()
-        .hint_of(Pref::HdrOutput, &app.env)
-}
-
 #[test]
 fn a_desktop_display_that_was_not_read_is_never_called_a_tv_without_hdr() {
     let app = playing_hdr10(desktop(None, true));
@@ -76,10 +63,6 @@ fn a_desktop_display_that_was_not_read_is_never_called_a_tv_without_hdr() {
         Some("the display was not read on this platform")
     );
     assert!(!app.controls.info.as_ref().unwrap().all_text().contains("TV"));
-    assert_eq!(
-        settings_hint(desktop(None, true)),
-        "The display was not read on this platform, HDR video is tone mapped to SDR"
-    );
 }
 
 #[test]
@@ -89,10 +72,6 @@ fn a_desktop_display_read_without_hdr10_says_so() {
     assert_eq!(
         hdr_row(&app, "Why SDR").as_deref(),
         Some("the display did not report HDR10 support")
-    );
-    assert_eq!(
-        settings_hint(desktop(Some(SDR), true)),
-        "The display did not report HDR10, HDR video is tone mapped to SDR"
     );
 }
 
@@ -108,7 +87,6 @@ fn an_hdr_display_behind_a_window_without_pq_stays_sdr_and_names_the_window() {
         hdr_row(&app, "Display").as_deref(),
         Some("reports HDR10, up to 400 nits")
     );
-    assert!(settings_hint(desktop(Some(PQ), false)).contains("this window cannot ask for HDR"));
 }
 
 #[test]
@@ -120,14 +98,10 @@ fn an_hdr_display_with_a_pq_window_sends_hdr10_at_the_display_peak() {
         Some("HDR10 PQ to the display")
     );
     assert_eq!(hdr_row(&app, "Why SDR"), None);
-    assert_eq!(
-        settings_hint(desktop(Some(PQ), true)),
-        "The display reports HDR10, up to 400 nits. Auto sends HDR when the video is HDR"
-    );
 }
 
 #[test]
-fn the_hdr_decision_is_logged_once_with_its_reason_when_the_setting_is_off() {
+fn the_hdr_decision_is_logged_once_with_its_reason_when_sdr_is_chosen() {
     let mut app = playing_hdr10(desktop(Some(PQ), true));
     app.env.settings.hdr_output = false;
     let line = app.take_hdr_decision_line().expect("a decision line for the play");
@@ -147,46 +121,85 @@ fn the_off_setting_wins_over_an_hdr_display() {
     assert_eq!(app.hdr_output_peak_nits(), None);
     assert_eq!(
         hdr_row(&app, "Why SDR").as_deref(),
-        Some("HDR output is off in Settings")
+        Some("you chose SDR for this run, or TVBENCH_HDR=off")
     );
 }
 
 #[test]
-fn why_sdr_is_a_button_that_turns_hdr_output_on_and_stores_it() {
+fn show_as_sdr_on_the_output_row_is_a_button_for_this_run_only_and_why_sdr_turns_it_back() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = playing_hdr10(desktop(Some(PQ), true));
-    app.env.settings.hdr_output = false;
     app.persist_to(dir.path());
     app.controls.info_age = f32::MAX;
     app.settle(0.1);
-    let rows = tv_app::info_panel::flat_rows(app.controls.info.as_ref().unwrap());
-    let at = rows.iter().position(|r| r.label == "Why SDR").unwrap();
-    assert_eq!(rows[at].action, Some(tv_app::playback_info::RowAction::TurnOnHdr));
+    let at = action_row(&app, "Output", tv_app::playback_info::RowAction::ShowSdr);
     app.controls.overlay.focus = Focus::Menu(Menu::Stats, at);
     app.press(tv_core::focus::Key::Select);
+    app.controls.info_age = f32::MAX;
     app.settle(0.1);
-    assert!(app.env.settings.hdr_output);
-    assert_eq!(hdr_row(&app, "Why SDR"), None);
+    assert_eq!(app.hdr_output_peak_nits(), None);
+    assert_eq!(hdr_row(&app, "Output").as_deref(), Some("SDR"));
+    let at = action_row(&app, "Why SDR", tv_app::playback_info::RowAction::ShowHdr);
+    app.controls.overlay.focus = Focus::Menu(Menu::Stats, at);
+    app.press(tv_core::focus::Key::Select);
+    app.controls.info_age = f32::MAX;
+    app.settle(0.1);
     assert_eq!(app.hdr_output_peak_nits(), Some(400.0));
-    let raw = tv_core::store::config_store(dir.path()).unwrap().setting_raw("hdr_output").unwrap();
-    assert_eq!(raw.as_deref(), Some("true"));
+    let store = tv_core::store::config_store(dir.path()).unwrap();
+    assert_eq!(store.setting_raw("hdr_output").unwrap(), None);
+}
+
+fn action_row(app: &App, label: &str, action: tv_app::playback_info::RowAction) -> usize {
+    let rows = tv_app::info_panel::flat_rows(app.controls.info.as_ref().unwrap());
+    let at = rows.iter().position(|r| r.label == label).unwrap_or_else(|| panic!("no {label} row"));
+    assert_eq!(rows[at].action, Some(action), "{label}");
+    at
 }
 
 #[test]
-fn the_video_row_in_settings_offers_turn_on_only_while_hdr_output_is_off() {
+fn clicking_or_tapping_the_show_as_sdr_row_runs_the_same_action_as_select() {
+    use tv_core::input::{Button, Event, Point, TouchPhase};
+    let mut st = tv_app::stage::Stage::with_gpu(std::sync::Arc::new(glass_bench_render::Gpu::headless().unwrap())).unwrap();
+    for how in ["pointer", "touch"] {
+        for (w, h) in [(1280.0_f32, 720.0_f32), (390.0, 844.0)] {
+            let mut app = playing_hdr10(desktop(Some(PQ), true));
+            app.controls.info_age = f32::MAX;
+            let at = action_row(&app, "Output", tv_app::playback_info::RowAction::ShowSdr);
+            app.controls.overlay.focus = Focus::Menu(Menu::Stats, at);
+            for _ in 0..8 {
+                app.settle(0.1);
+                st.begin_frame(1.0 / 60.0);
+                let _ = app.paint(&mut st, w, h);
+            }
+            let rect = app.player_hits.menu.iter().find(|(i, _)| *i == at).map(|(_, r)| *r).expect("row painted");
+            let (x, y) = rect.center();
+            let scale = app.env.layout.scale;
+            let p = Point { x: x * scale, y: y * scale };
+            if how == "pointer" {
+                app.input(Event::PointerMoved(p));
+                for down in [true, false] {
+                    app.input(Event::PointerButton { button: Button::Left, down });
+                }
+            } else {
+                for phase in [TouchPhase::Started, TouchPhase::Ended] {
+                    app.input(Event::Touch { id: 1, phase, at: p });
+                }
+            }
+            app.controls.info_age = f32::MAX;
+            app.settle(0.1);
+            assert_eq!(app.hdr_output_peak_nits(), None, "{how} {w}x{h}");
+        }
+    }
+}
+
+#[test]
+fn the_settings_picture_page_has_no_hdr_row() {
     let mut app = App::stress();
     app.wait_loaded();
-    app.env.settings.hdr_output = false;
     app.open_tab(tv_app::nav::Destination::Settings.index());
     app.settle(0.4);
-    let v = app.settings_view().unwrap();
-    assert!(v.visible_prefs().contains(&Pref::HdrTurnOn));
-    assert_eq!(v.value_of(Pref::HdrTurnOn, &app.env), "Turn on");
-    app.go_to_settings_row(Pref::HdrTurnOn);
-    app.press(tv_core::focus::Key::Select);
-    app.settle(0.4);
-    assert!(app.env.settings.hdr_output);
-    assert!(!app.settings_view().unwrap().visible_prefs().contains(&Pref::HdrTurnOn));
+    let labels: Vec<&str> = app.settings_view().unwrap().visible_prefs().iter().map(|p| p.label()).collect();
+    assert!(!labels.iter().any(|l| l.contains("HDR")), "{labels:?}");
 }
 
 #[test]
@@ -199,8 +212,7 @@ fn why_sdr_button_fits_and_is_painted_at_desktop_and_phone_width() {
         app.env.settings.hdr_output = false;
         app.controls.info_age = f32::MAX;
         app.settle(0.1);
-        let rows = tv_app::info_panel::flat_rows(app.controls.info.as_ref().unwrap());
-        let at = rows.iter().position(|r| r.label == "Why SDR").unwrap();
+        let at = action_row(&app, "Why SDR", tv_app::playback_info::RowAction::ShowHdr);
         app.controls.overlay.focus = Focus::Menu(Menu::Stats, at);
         for _ in 0..8 {
             app.settle(0.1);
@@ -209,7 +221,7 @@ fn why_sdr_button_fits_and_is_painted_at_desktop_and_phone_width() {
         }
         let p = app.paint(&mut st, w, h);
         let boxes = st.r.measured_text_boxes(&p);
-        assert!(boxes.iter().any(|b| b.0 == "Turn on"), "{w}x{h}: no button painted");
+        assert!(boxes.iter().any(|b| b.0 == "Show as HDR"), "{w}x{h}: no button painted");
         let rects: Vec<tv_core::geom::Rect> =
             p.panel_rects().into_iter().filter(|r| r.w > 14.0).collect();
         let mut found = violations(&boxes, w, h, h);
@@ -235,5 +247,4 @@ fn a_tv_keeps_naming_the_tv() {
         hdr_row(&app, "Why SDR").as_deref(),
         Some("the TV did not report HDR10 support")
     );
-    assert!(settings_hint(env).starts_with("The TV did not report HDR10"));
 }

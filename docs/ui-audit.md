@@ -158,7 +158,7 @@ Literal sizes (a number of two or more digits with `.0`) per view file: sources 
 | Network | `view_network/` own rows | the network helper, not config.db |
 | Sources | `view_settings/sources.rs` and `view_sources/` | the sources store |
 
-Stored keys (`tv_store::settings::DEFAULTS`): `audio`, `subtitles`, `deinterlace`, `render_scale`, `scroll_anchor`, `reduced_motion`, `high_contrast`, `key_hints`, `metadata_sources`, `metadata_threshold`, `metadata_paused`, `metadata_while_playing`, `metadata_budget`, `live_list_view`, `guide_background`, `guide_quiet`, `guide_only_idle`, `quality`, `safe_area`, `screensaver`, `hdr_output`, `log_level`. The phone remote keeps its pairing in `remote.json` beside config.db. Every row that changes a value stores it; `stored_settings.rs` restarts the app and checks.
+Stored keys (`tv_store::settings::DEFAULTS`): `audio`, `subtitles`, `deinterlace`, `render_scale`, `scroll_anchor`, `reduced_motion`, `high_contrast`, `key_hints`, `metadata_sources`, `metadata_threshold`, `metadata_paused`, `metadata_while_playing`, `metadata_budget`, `live_list_view`, `guide_background`, `guide_quiet`, `guide_only_idle`, `quality`, `safe_area`, `screensaver`, `log_level`. The phone remote keeps its pairing in `remote.json` beside config.db. Every row that changes a value stores it; `stored_settings.rs` restarts the app and checks.
 
 The Metadata and Network panels keep their own row painters on `panel::paint_list`: their rows are actions with live status lines, not `Pref` values, so they stay off the Settings widget screen until the glass_bench row kinds cover status rows.
 

@@ -83,7 +83,6 @@ struct SimpleSettings {
     quality: &'static str,
     overscan: u32,
     screensaver: usize,
-    hdr_output: bool,
     refresh_match: tv_core::refresh::Match,
 }
 
@@ -98,7 +97,6 @@ impl SimpleSettings {
             quality: crate::view_settings::quality_key(s.quality),
             overscan: s.overscan,
             screensaver: s.screensaver,
-            hdr_output: s.hdr_output,
             refresh_match: s.refresh_match,
         }
     }
@@ -114,7 +112,6 @@ impl SimpleSettings {
             ("quality", json!(self.quality)),
             ("safe_area", json!(self.overscan)),
             ("screensaver", json!(self.screensaver)),
-            ("hdr_output", json!(self.hdr_output)),
             ("refresh_match", json!(self.refresh_match)),
         ]
     }
@@ -1471,6 +1468,11 @@ impl App {
     }
 
     pub fn load_saved_settings_from(&mut self, dir: &std::path::Path) {
+        if let Ok(store) = tv_core::store::config_store(dir) {
+            for name in store.forget_retired_settings() {
+                log::info!("retired setting {name} deleted");
+            }
+        }
         let saved = crate::subtitle_prefs::SubtitlePrefs::load(dir);
         self.env.settings.subtitles = saved.clone();
         self.controls.prefs.subtitles = saved;
@@ -1502,9 +1504,6 @@ impl App {
         }
         if let Some(v) = stored("screensaver").and_then(|v| v.as_u64()) {
             s.screensaver = (v as usize).min(crate::view_settings::idle_choices().len() - 1);
-        }
-        if let Some(v) = stored("hdr_output").and_then(|v| v.as_bool()) {
-            s.hdr_output = v;
         }
         if let Some(v) = stored("refresh_match").and_then(|v| serde_json::from_value(v).ok()) {
             s.refresh_match = v;
@@ -1728,10 +1727,13 @@ impl App {
             return false;
         };
         match action {
-            crate::playback_info::RowAction::TurnOnHdr => {
+            crate::playback_info::RowAction::ShowSdr => {
+                self.env.settings.hdr_output = false;
+                self.toast("Showing as SDR until restart");
+            }
+            crate::playback_info::RowAction::ShowHdr => {
                 self.env.settings.hdr_output = true;
-                self.persist_simple_settings();
-                self.toast("HDR output is on");
+                self.toast("HDR output is automatic");
             }
         }
         self.controls.info_age = f32::MAX;

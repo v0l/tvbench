@@ -8,7 +8,7 @@ Status: HDR10 output from the desktop window is checked on a real HDR monitor on
 
 ## Two paths
 
-`tv_core::hdr::decide_hdr_output` picks per frame. HDR output needs all of: the setting is Auto, the content is HDR10 or HLG, the display EDID reports PQ and static metadata type 1, and `choose_hdr_link` finds a link that carries 10 bit. In a window the surface must also offer the PQ colour space (`limit_to_surface`). Anything else tone maps to SDR. Dolby Vision is covered in [dolby-vision.md](dolby-vision.md): profile 5 and 8.2 are mapped with the RPU and then follow the same decision as HDR10.
+`tv_core::hdr::decide_hdr_output` picks per frame. HDR output needs all of: the content is HDR10 or HLG, the display EDID reports PQ and static metadata type 1, and `choose_hdr_link` finds a link that carries 10 bit. There is no stored setting: `hdr_output` was retired and is deleted from `config.db` at start. For support `TVBENCH_HDR=off` forces SDR for one run, and the Output row of the playback info panel has a Show as SDR button that lasts until restart. In a window the surface must also offer the PQ colour space (`limit_to_surface`). Anything else tone maps to SDR. Dolby Vision is covered in [dolby-vision.md](dolby-vision.md): profile 5 and 8.2 are mapped with the RPU and then follow the same decision as HDR10.
 
 ### SDR path
 
@@ -47,7 +47,7 @@ Where the EDID comes from:
 - Windowed app on Linux: `read_window_display` reads `/sys/class/drm/*/edid` of connected connectors (HDMI and DisplayPort) and picks the one named like the window's monitor (`DP-1`). With no monitor name it takes the only connected display, and with several it reads nothing.
 - macOS, Windows, Android, iOS and webOS windows: nothing is read yet, so the panel and Settings say the display was not read on this platform and HDR video is tone mapped to SDR. NSScreen EDR headroom and the DXGI output description are not wired in.
 
-The decision tells four cases apart, and the info panel and the Settings hint say which, naming the TV on the image and the display on a desktop: display not read (`DisplayNotRead`), read without HDR10 (`DisplayHasNoPq`), HDR10 display but the window surface offers no PQ colour space (`SurfaceHasNoPq`), and HDR output on. The panel also shows the stream's mastering display and content light level when the stream has them.
+The decision tells four cases apart, and the info panel says which, naming the TV on the image and the display on a desktop: display not read (`DisplayNotRead`), read without HDR10 (`DisplayHasNoPq`), HDR10 display but the window surface offers no PQ colour space (`SurfaceHasNoPq`), and HDR output on. The panel also shows the stream's mastering display and content light level when the stream has them.
 
 ## The link
 

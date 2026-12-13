@@ -35,10 +35,11 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("quality", "\"auto\""),
     ("safe_area", "0"),
     ("screensaver", "2"),
-    ("hdr_output", "true"),
     ("refresh_match", "\"Auto\""),
     ("log_level", "\"info\""),
 ];
+
+pub const RETIRED: &[&str] = &["hdr_output"];
 
 pub fn default_json(name: &str) -> Option<&'static str> {
     DEFAULTS.iter().find(|(n, _)| *n == name).map(|(_, d)| *d)
@@ -67,7 +68,6 @@ pub const GUIDE_ONLY_IDLE: Key<bool> = Key::new("guide_only_idle");
 pub const QUALITY: Key<String> = Key::new("quality");
 pub const SAFE_AREA: Key<u32> = Key::new("safe_area");
 pub const SCREENSAVER: Key<usize> = Key::new("screensaver");
-pub const HDR_OUTPUT: Key<bool> = Key::new("hdr_output");
 pub const REFRESH_MATCH: Key<String> = Key::new("refresh_match");
 pub const LOG_LEVEL: Key<String> = Key::new("log_level");
 
@@ -89,7 +89,6 @@ pub const DECLARED: &[&str] = &[
     "quality",
     "safe_area",
     "screensaver",
-    "hdr_output",
     "refresh_match",
     "log_level",
 ];
@@ -103,6 +102,14 @@ mod tests {
         for name in DECLARED {
             let d = default_json(name).unwrap_or_else(|| panic!("{name} has no default"));
             serde_json::from_str::<serde_json::Value>(d).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_retired_key_is_not_a_declared_setting() {
+        for name in RETIRED {
+            assert!(default_json(name).is_none(), "{name}");
+            assert!(!DECLARED.contains(name), "{name}");
         }
     }
 
@@ -126,7 +133,6 @@ mod tests {
             QUALITY.name,
             SAFE_AREA.name,
             SCREENSAVER.name,
-            HDR_OUTPUT.name,
             REFRESH_MATCH.name,
             LOG_LEVEL.name,
         ];

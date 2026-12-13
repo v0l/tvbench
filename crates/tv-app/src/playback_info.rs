@@ -15,13 +15,15 @@ pub struct Row {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RowAction {
-    TurnOnHdr,
+    ShowSdr,
+    ShowHdr,
 }
 
 impl RowAction {
     pub fn label(self) -> &'static str {
         match self {
-            RowAction::TurnOnHdr => "Turn on",
+            RowAction::ShowSdr => "Show as SDR",
+            RowAction::ShowHdr => "Show as HDR",
         }
     }
 }
@@ -411,7 +413,7 @@ pub fn range_text(c: &ColourInfo) -> String {
 fn sdr_reason(r: SdrReason, kind: tv_core::hdr::DisplayKind) -> Option<String> {
     let noun = kind.noun();
     match r {
-        SdrReason::SettingOff => Some("HDR output is off in Settings".into()),
+        SdrReason::SettingOff => Some("you chose SDR for this run, or TVBENCH_HDR=off".into()),
         SdrReason::ContentIsSdr => None,
         SdrReason::ContentRangeUnknown => Some("the video range is not known".into()),
         SdrReason::DisplayNotRead => Some(format!("the {noun} was not read on this platform")),
@@ -492,7 +494,11 @@ fn hdr(i: &Inputs) -> Section {
         Some(HdrDecision::Sdr(_)) => "SDR".to_string(),
         None => UNKNOWN.to_string(),
     };
-    rows.push(row("Output", output));
+    let mut output_row = row("Output", output);
+    if !presented && matches!(i.hdr.decision, Some(HdrDecision::Pq { .. })) {
+        output_row.action = Some(RowAction::ShowSdr);
+    }
+    rows.push(output_row);
     if let Some(HdrDecision::Sdr(r)) = i.hdr.decision
         && !presented
         && i.colour.is_some_and(|c| c.range.is_hdr())
@@ -500,7 +506,7 @@ fn hdr(i: &Inputs) -> Section {
     {
         let mut why_row = row("Why SDR", why);
         if r == SdrReason::SettingOff {
-            why_row.action = Some(RowAction::TurnOnHdr);
+            why_row.action = Some(RowAction::ShowHdr);
         }
         rows.push(why_row);
     }

@@ -49,7 +49,6 @@ pub struct Context {
     pub os_updates: bool,
     pub reboot_required: bool,
     pub display_link: bool,
-    pub hdr_off: bool,
 }
 
 pub struct Row {
@@ -85,9 +84,6 @@ fn always(_: &Context) -> bool {
 }
 fn remote(c: &Context) -> bool {
     c.remote
-}
-fn hdr_off(c: &Context) -> bool {
-    c.hdr_off
 }
 fn tuner(c: &Context) -> bool {
     c.tuner
@@ -173,8 +169,6 @@ pub static REGISTRY: [Category; 7] = [
                 &[
                     row(Pref::Deinterlace, Kind::Choice),
                     row(Pref::DeinterlaceQuality, Kind::Choice),
-                    row(Pref::HdrOutput, Kind::Choice),
-                    row_if(Pref::HdrTurnOn, Kind::Action, hdr_off),
                     #[cfg(feature = "os")]
                     row(Pref::RefreshMatch, Kind::Choice),
                     #[cfg(feature = "os")]
@@ -430,7 +424,6 @@ pub fn everything_on() -> Context {
         os_updates: true,
         reboot_required: true,
         display_link: true,
-        hdr_off: true,
     }
 }
 
