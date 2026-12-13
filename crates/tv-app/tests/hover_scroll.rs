@@ -394,12 +394,8 @@ fn wheel_then_pointer_then_click_then_keys_on_the_live_list() {
     let (r, c) = cells[0];
     let p = a.slot_center(r, c).unwrap();
     a.input(Event::PointerMoved(p));
-    for down in [true, false] {
-        a.input(Event::PointerButton {
-            button: tv_core::input::Button::Left,
-            down,
-        });
-    }
+    click(&mut a);
+    a.wait_loaded();
     frames(&mut a, &mut st, W, H, 60);
     assert_eq!(a.live_view().unwrap().scroll_offset(), wheeled, "a click does not recentre");
     let clicked = a.live_view().unwrap().model.focus_row();
