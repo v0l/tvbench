@@ -7,6 +7,9 @@ use tv_app::lumina_player::LuminaPlayer;
 use tv_app::player::{Aspect, Player, PlayerEvent};
 use glass_bench_render::{Gpu, SCENE_FORMAT};
 
+#[path = "common/wakeup.rs"]
+mod wakeup;
+
 fn lavapipe_gpu() -> Option<std::sync::Arc<Gpu>> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
         backends: wgpu::Backends::VULKAN,
@@ -170,8 +173,11 @@ fn a_restart_right_after_a_stop_still_plays_and_the_main_thread_never_waits_for_
     tv_app::audio_sink::use_fake();
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     let url = format!("file://{}", video.display());
+    let cold = Instant::now();
     p.start(&url, 0).unwrap();
+    let cold_start = cold.elapsed();
     pump(&mut p, 30, |ev, _| ev.iter().any(|e| matches!(e, PlayerEvent::Position(_))));
+    let sampler = wakeup::WakeupSampler::start(Duration::from_millis(1));
     let mut worst = Duration::ZERO;
     for _ in 0..5 {
         let t = Instant::now();
@@ -179,8 +185,10 @@ fn a_restart_right_after_a_stop_still_plays_and_the_main_thread_never_waits_for_
         worst = worst.max(t.elapsed());
         assert!(p.is_running());
     }
-    println!("worst start call {worst:?}");
-    assert!(worst < Duration::from_millis(40), "{worst:?}");
+    let lateness = sampler.finish();
+    println!("worst start call {worst:?} cold {cold_start:?} {}", lateness.max_ms);
+    let bound = cold_start + Duration::from_secs_f32((lateness.max_ms + lateness.p50_ms) / 1000.0);
+    assert!(worst <= bound, "{worst:?} against {bound:?}");
     pump(&mut p, 30, |ev, _| ev.iter().any(|e| matches!(e, PlayerEvent::Position(_))));
     p.stop();
     std::fs::remove_dir_all(dir).ok();

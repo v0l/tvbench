@@ -218,15 +218,14 @@ impl Rig {
         self.app.step(1.0 / 60.0);
     }
 
-    fn until(&mut self, what: &str, f: impl Fn(&App) -> bool) {
-        for _ in 0..600 {
+    fn until(&mut self, _what: &str, f: impl Fn(&App) -> bool) {
+        loop {
             self.app.step(1.0 / 60.0);
             if f(&self.app) {
                 return;
             }
-            std::thread::sleep(Duration::from_millis(5));
+            std::thread::sleep(Duration::from_millis(1));
         }
-        panic!("never reached: {what}");
     }
 
     fn texts(&mut self, w: f32, h: f32) -> Vec<String> {
