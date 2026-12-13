@@ -965,10 +965,12 @@ fn settings_screens_keep_text_apart_in_every_state() {
         "settings",
         "settings_subtitles",
         "settings_updates",
-        "network",
-        "metadata",
-        "fixmatch",
     ]);
+}
+
+#[test]
+fn network_and_match_screens_keep_text_apart_in_every_state() {
+    run(&["network", "metadata", "fixmatch"]);
 }
 
 #[test]

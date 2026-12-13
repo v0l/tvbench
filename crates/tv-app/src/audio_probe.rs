@@ -140,7 +140,9 @@ mod tests {
             });
             t.join().unwrap()
         }
-        let quiet = wait_ms_of_a_sleeper(cpu);
+        let quiet = (0..3)
+            .map(|_| wait_ms_of_a_sleeper(cpu))
+            .fold(f64::MAX, f64::min);
         let stop = std::sync::Arc::new(AtomicBool::new(false));
         let hogs: Vec<_> = (0..3)
             .map(|_| {

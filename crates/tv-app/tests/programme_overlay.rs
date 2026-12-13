@@ -46,6 +46,7 @@ impl TsStream for Feed {
 
 struct Air {
     feed: bool,
+    gate: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl TunerBackend for Air {
@@ -58,6 +59,9 @@ impl TunerBackend for Air {
         })
     }
     fn open(&self, _: &Tune, _: &[u16]) -> Result<Box<dyn TsStream>, TunerError> {
+        while !self.gate.load(Ordering::SeqCst) {
+            std::thread::yield_now();
+        }
         if self.feed {
             Ok(Box::new(Feed {
                 data: CAPTURE.to_vec(),
@@ -128,6 +132,7 @@ struct Rig {
     app: App,
     clock: Arc<AtomicI64>,
     st: Stage,
+    gate: Arc<std::sync::atomic::AtomicBool>,
 }
 
 fn rig(name: &str, cached: bool, feed: bool) -> Rig {
@@ -170,6 +175,7 @@ fn rig(name: &str, cached: bool, feed: bool) -> Rig {
     .save(&book::guide_path_for("sat"))
     .unwrap();
     let mut r = Registry::new();
+    let gate = Arc::new(std::sync::atomic::AtomicBool::new(true));
     r.add_instance(
         ProviderEntry {
             id: "sat".into(),
@@ -182,7 +188,7 @@ fn rig(name: &str, cached: bool, feed: bool) -> Rig {
             options: Default::default(),
         },
         Arc::new(
-            Tuner::new("sat", "Dish", Arc::new(Air { feed }))
+            Tuner::new("sat", "Dish", Arc::new(Air { feed, gate: gate.clone() }))
                 .with_paths(book::path_for("sat"), book::guide_path_for("sat"))
                 .with_dwells(Duration::from_millis(300), Duration::from_millis(300)),
         ),
@@ -194,7 +200,7 @@ fn rig(name: &str, cached: bool, feed: bool) -> Rig {
     let c = clock.clone();
     app.set_epoch_clock(Box::new(move || c.load(Ordering::SeqCst)));
     let st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
-    Rig { app, clock, st }
+    Rig { app, clock, st, gate }
 }
 
 impl Rig {
@@ -477,6 +483,7 @@ fn the_now_and_next_roll_over_at_the_end_time_without_a_key_press() {
 #[test]
 fn a_channel_with_no_guide_reads_first_and_then_says_there_is_none() {
     let mut r = rig("none", false, false);
+    r.gate.store(false, Ordering::SeqCst);
     r.tune(1);
     r.show_controls();
     let first = r.app.programme_info().map(|i| i.status);
@@ -484,6 +491,7 @@ fn a_channel_with_no_guide_reads_first_and_then_says_there_is_none() {
     let t = r.texts(1920.0, 1080.0);
     assert!(has(&t, "Reading the guide..."), "{t:?}");
     assert!(!has(&t, "No guide data"), "{t:?}");
+    r.gate.store(true, Ordering::SeqCst);
     r.until("the guide to finish", |a| {
         a.programme_info().is_some_and(|i| i.status == GuideStatus::Missing)
     });
