@@ -74,8 +74,8 @@ fn high_contrast_makes_the_settings_hint_text_clearly_stronger() {
 #[test]
 fn panel_colors_meet_aaa_in_high_contrast_and_text_is_stronger() {
     ui::set_high_contrast(true);
-    let (panel, text) = ui::panel_colors();
-    assert!(ui::contrast_ratio(Color::new(panel.r, panel.g, panel.b, 1.0), text) >= 7.0);
+    let (panel, text) = glass_bench_ui::panel_colors(&ui::skin());
+    assert!(glass_bench_ui::contrast_ratio(Color::new(panel.r, panel.g, panel.b, 1.0), text) >= 7.0);
     let dim = ui::txt(0.4);
     let normal = {
         ui::set_high_contrast(false);

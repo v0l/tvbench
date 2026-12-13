@@ -342,14 +342,6 @@ pub fn row_scroll_thumb(p: &mut Painter, area: Rect, rows: usize, pitch: f32, of
     }
 }
 
-pub fn panel_colors() -> (Color, Color) {
-    glass_bench_ui::panel_colors(&skin())
-}
-
-pub fn contrast_ratio(a: Color, b: Color) -> f32 {
-    glass_bench_ui::contrast_ratio(a, b)
-}
-
 pub fn blur_ramp(p: &mut Painter, rect: Rect, bands: usize) {
     glass_bench_ui::blur_ramp(p, rect, bands);
 }
@@ -432,10 +424,6 @@ pub const PILL_GAP: f32 = 12.0;
 
 pub fn pill_width(st: &mut Stage, text: &str, size: f32) -> f32 {
     glass_bench_ui::pill_width(&mut st.r, &skin(), text, size)
-}
-
-pub fn pill_colors(solid: bool) -> (Color, Color, Color) {
-    glass_bench_ui::pill_colors(&skin(), solid)
 }
 
 pub fn pill(
