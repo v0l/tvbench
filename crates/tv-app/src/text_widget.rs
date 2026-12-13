@@ -36,6 +36,7 @@ pub fn paint(
     theme.text_input.radius = rect.h * 0.5;
     theme.text_input.blink_period = 1.0 / BLINK_RATE;
     theme.reduced_motion = look.reduced;
+    theme.ink = theme.paper;
     skin.theme = theme;
     let d = field.display();
     let layout = text_input_layout(&theme, rect);
