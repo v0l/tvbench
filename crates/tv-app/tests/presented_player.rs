@@ -247,9 +247,7 @@ fn run_until(p: &mut PresentedPlayer, mut done: impl FnMut(&PlayerEvent) -> bool
     let until = std::time::Instant::now() + Duration::from_secs(10);
     while std::time::Instant::now() < until {
         let got = p.poll();
-        if got.is_empty() {
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        std::thread::sleep(Duration::from_millis(2));
         for e in got {
             let stop = done(&e);
             all.push(e);
