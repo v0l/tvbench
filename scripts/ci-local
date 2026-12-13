@@ -29,6 +29,7 @@ step() {
 
 step scripts/check-docs.sh
 step scripts/check-ui-rules.sh
+step scripts/check-test-time.sh
 step scripts/check-duplicates.sh --changed
 step scripts/test-ui-rules.sh
 

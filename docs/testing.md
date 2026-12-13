@@ -26,6 +26,8 @@ A new test file needs one `#[path = "../name.rs"] mod name;` line in a group fil
 
 ## The time limit
 
+A test never passes or fails on a literal time. Wait for a state or a counter, or derive the bound from what the same run measured (the `WakeupSampler` in `tests/common/wakeup.rs` reports the host wake lateness over the test window). `scripts/check-test-time.sh` fails when a test assert compares against a literal `Duration` or a literal millisecond count and the line is not in `scripts/test-time-baseline.txt`; the baseline lists the members still to convert and only shrinks. `scripts/list-wall-clock-tests.sh` lists every test function that touches a clock, a sleep, a poll or a long frame loop.
+
 The whole workspace run must stay under 10 minutes and every single test under 1 minute. That is a ceiling, not a target: a change makes the suite faster or no slower, and a new test that costs seconds needs a reason. `scripts/check-test-budget.sh` reads the nextest JUnit file and fails when the run wall time passes 10 minutes, when one test passes 1 minute, or when an area passes its budget below (the sum of its test times). CI runs it after the tests. Each budget is the summed test time of its area, one and a half times the worst of three full runs on a loaded 48 core desktop (the summed time swings with the load, the wall time much less).
 
 | Area | Filter | Budget |
