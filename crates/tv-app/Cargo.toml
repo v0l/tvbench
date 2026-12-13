@@ -102,6 +102,10 @@ name = "playcheck"
 required-features = ["desktop"]
 
 [[example]]
+name = "hdrcheck"
+required-features = ["desktop"]
+
+[[example]]
 name = "radiocheck"
 required-features = ["desktop"]
 

@@ -385,6 +385,9 @@ pub fn options_for(
     need: &crate::decode_attempts::StreamNeed,
 ) -> crate::decode_attempts::DecodeOptions {
     let _ = need;
+    if software_forced() {
+        return crate::decode_attempts::DecodeOptions::default();
+    }
     crate::decode_attempts::DecodeOptions {
         candidates: candidates_of(&devices()),
         devices: physical_reports(

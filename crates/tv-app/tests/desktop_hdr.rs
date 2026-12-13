@@ -127,6 +127,18 @@ fn an_hdr_display_with_a_pq_window_sends_hdr10_at_the_display_peak() {
 }
 
 #[test]
+fn the_hdr_decision_is_logged_once_with_its_reason_when_the_setting_is_off() {
+    let mut app = playing_hdr10(desktop(Some(PQ), true));
+    app.env.settings.hdr_output = false;
+    let line = app.take_hdr_decision_line().expect("a decision line for the play");
+    assert!(line.contains("SettingOff") && line.contains("Hdr10") && line.contains("setting off"), "{line}");
+    assert_eq!(app.take_hdr_decision_line(), None);
+    app.env.settings.hdr_output = true;
+    let line = app.take_hdr_decision_line().expect("a line when the decision changes");
+    assert!(line.contains("Pq"), "{line}");
+}
+
+#[test]
 fn the_off_setting_wins_over_an_hdr_display() {
     let mut app = playing_hdr10(desktop(Some(PQ), true));
     app.env.settings.hdr_output = false;

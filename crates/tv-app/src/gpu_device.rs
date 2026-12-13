@@ -23,13 +23,19 @@ pub fn ten_bit_planes() -> bool {
 }
 
 pub fn open(instance: wgpu::Instance, surface: Option<&wgpu::Surface<'_>>) -> Result<Gpu> {
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::LowPower,
-        force_fallback_adapter: false,
-        compatible_surface: surface,
-        apply_limit_buckets: false,
-    }))
-    .context("no adapter")?;
+    let adapter = match std::env::var("TVBENCH_GPU_BUS").ok().filter(|b| !b.is_empty()) {
+        Some(bus) => pollster::block_on(instance.enumerate_adapters(wgpu::Backends::VULKAN))
+            .into_iter()
+            .find(|a| a.get_info().device_pci_bus_id.eq_ignore_ascii_case(&bus))
+            .with_context(|| format!("no adapter at pci {bus}"))?,
+        None => pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::LowPower,
+            force_fallback_adapter: false,
+            compatible_surface: surface,
+            apply_limit_buckets: false,
+        }))
+        .context("no adapter")?,
+    };
     let plan = plan(adapter.features());
     TEN_BIT_PLANES.store(plan.ten_bit_planes, Ordering::Relaxed);
     if !plan.ten_bit_planes {

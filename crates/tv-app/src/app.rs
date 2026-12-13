@@ -223,6 +223,7 @@ pub struct App {
     metadata_offer_in: f32,
     metadata_offered: usize,
     metadata_details_offered: Option<MediaId>,
+    last_hdr_logged: Option<tv_core::hdr::HdrDecision>,
 }
 
 impl App {
@@ -514,6 +515,7 @@ impl App {
             metadata_offer_in: 0.0,
             metadata_offered: 0,
             metadata_details_offered: None,
+            last_hdr_logged: None,
         }
     }
 
@@ -2487,6 +2489,24 @@ impl App {
 
     pub fn refresh_match(&self) -> tv_core::refresh::Match {
         self.env.settings.refresh_match
+    }
+
+    pub fn take_hdr_decision_line(&mut self) -> Option<String> {
+        let (decision, colour) = self.hdr_decision();
+        let key = colour.map(|_| decision);
+        if key == self.last_hdr_logged {
+            return None;
+        }
+        self.last_hdr_logged = key;
+        let colour = colour?;
+        Some(format!(
+            "hdr decision {decision:?} for {:?} (mastering {:?}, light {:?}), setting {}, display {}",
+            colour.range,
+            colour.mastering,
+            colour.light,
+            if self.env.settings.hdr_output { "auto" } else { "off" },
+            self.env.hdr.display_text()
+        ))
     }
 
     pub fn hdr_output_peak_nits(&self) -> Option<f32> {

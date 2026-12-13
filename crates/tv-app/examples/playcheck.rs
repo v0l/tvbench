@@ -10,7 +10,12 @@ fn main() {
         .nth(2)
         .and_then(|s| s.parse().ok())
         .unwrap_or(8.0);
-    if std::env::var_os("PLAYCHECK_REAL_AUDIO").is_none() {
+    if let Some(device) = std::env::var("PLAYCHECK_SINK").ok().filter(|d| !d.is_empty()) {
+        tv_app::audio_sink::install(tv_app::audio_sink::SinkChoice {
+            device: Some(device),
+            delay_ms: 0,
+        });
+    } else if std::env::var_os("PLAYCHECK_REAL_AUDIO").is_none() {
         tv_app::audio_sink::use_fake();
     }
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
