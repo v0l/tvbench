@@ -49,6 +49,10 @@ pub struct Stats {
     pub src_fps: Option<f32>,
     pub decoded_fps: Option<f32>,
     pub dropped_pct: Option<f32>,
+    #[serde(default)]
+    pub decoded_frames: Option<u64>,
+    #[serde(default)]
+    pub dropped_frames: Option<u64>,
     pub mean_pull_ms: Option<f32>,
     pub cpu_mean: Vec<f32>,
     pub cpu_max: Vec<f32>,
@@ -143,6 +147,8 @@ fn stats_for(name: &str, frames: &[&FrameRec], samples: &[&Sample], interval_ms:
         }
         let dropped = last.dropped.saturating_sub(first.dropped);
         let seen = decoded + dropped;
+        st.decoded_frames = Some(decoded);
+        st.dropped_frames = Some(dropped);
         if seen > 0 {
             st.dropped_pct = Some(dropped as f32 * 100.0 / seen as f32);
         }

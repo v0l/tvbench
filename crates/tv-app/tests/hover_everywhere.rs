@@ -579,6 +579,11 @@ fn hovering_over_any_list_never_moves_it() {
     for e in TABLE {
         let mut a = (e.open)();
         frames(&mut a, &mut st, 4);
+        while a.sources_editor().is_some_and(|ed| ed.is_detecting()) {
+            frames(&mut a, &mut st, 1);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        frames(&mut a, &mut st, 4);
         let mut calm = 0;
         let mut last = cells(&a);
         let patience = if matches!(e.view, "view_setup" | "view_home") { 240 } else { 4 };

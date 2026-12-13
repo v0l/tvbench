@@ -12,6 +12,8 @@ pub struct Row {
     pub src_fps: f32,
     pub decoded_fps: f32,
     pub dropped_pct: f32,
+    pub decoded_frames: u64,
+    pub dropped_frames: u64,
     pub problems: Vec<String>,
 }
 
@@ -45,6 +47,8 @@ pub fn judge(run: &RunFile) -> Row {
         src_fps: 0.0,
         decoded_fps: 0.0,
         dropped_pct: 0.0,
+        decoded_frames: 0,
+        dropped_frames: 0,
         problems: Vec::new(),
     };
     if let Some(e) = &run.meta.player_error {
@@ -61,6 +65,8 @@ pub fn judge(run: &RunFile) -> Row {
         row.src_fps = o.src_fps.unwrap_or(0.0);
         row.decoded_fps = o.decoded_fps.unwrap_or(0.0);
         row.dropped_pct = o.dropped_pct.unwrap_or(0.0);
+        row.decoded_frames = o.decoded_frames.unwrap_or(0);
+        row.dropped_frames = o.dropped_frames.unwrap_or(0);
     }
     if !run.complete && row.problems.is_empty() {
         row.problems.push("the run did not finish".into());
@@ -72,10 +78,13 @@ pub fn judge(run: &RunFile) -> Row {
         if row.decoder == "unknown" {
             row.problems.push("decoder not recorded".into());
         }
-        if row.dropped_pct > 0.0 {
+        if row.dropped_frames > 0 {
             row.problems.push(format!(
-                "dropped {:.1}% of frames, decoded {:.1} fps against a source of {:.1}",
-                row.dropped_pct, row.decoded_fps, row.src_fps
+                "dropped {} frames of {} seen, decoded {:.1} fps against a source of {:.1}",
+                row.dropped_frames,
+                row.decoded_frames + row.dropped_frames,
+                row.decoded_fps,
+                row.src_fps
             ));
         }
     }
@@ -130,7 +139,7 @@ mod tests {
     use crate::bench::model::{Meta, PlayerStall};
     use crate::bench::summary::{Stats, Summary};
 
-    fn run(decoder: &str, src: f32, dec: f32, dropped_pct: f32) -> RunFile {
+    fn run(decoder: &str, src: f32, dec: f32, dropped_frames: u64) -> RunFile {
         RunFile {
             meta: Meta {
                 item: Some("/x/clip_a.mkv".into()),
@@ -143,7 +152,8 @@ mod tests {
                     hardware: Some(false),
                     src_fps: Some(src),
                     decoded_fps: Some(dec),
-                    dropped_pct: Some(dropped_pct),
+                    dropped_frames: Some(dropped_frames),
+                    decoded_frames: Some(100),
                     ..Stats::default()
                 },
                 ..Summary::default()
@@ -154,14 +164,16 @@ mod tests {
 
     #[test]
     fn a_clip_that_dropped_no_frame_passes() {
-        let r = judge(&run("avdec_h264", 24.0, 23.8, 0.0));
+        let r = judge(&run("avdec_h264", 24.0, 23.8, 0));
         assert!(r.passed(), "{}", r.verdict());
         assert_eq!(r.cut, "clip_a.mkv");
     }
 
     #[test]
     fn a_clip_that_drops_frames_fails_with_both_rates() {
-        let r = judge(&run("v4l2slh265dec", 24.0, 7.8, 67.0));
+        let r = judge(&run("v4l2slh265dec", 24.0, 7.8, 67));
+        assert!(!r.passed());
+        assert!(r.verdict().contains("67 frames of 167"));
         assert!(!r.passed());
         assert!(r.verdict().contains("7.8"));
         assert!(r.verdict().contains("24.0"));
@@ -169,7 +181,7 @@ mod tests {
 
     #[test]
     fn a_player_error_fails_with_its_text() {
-        let mut f = run("unknown", 0.0, 0.0, 0.0);
+        let mut f = run("unknown", 0.0, 0.0, 0);
         f.meta.player_error = Some("not-negotiated".into());
         let r = judge(&f);
         assert!(r.verdict().contains("not-negotiated"));
@@ -177,19 +189,19 @@ mod tests {
 
     #[test]
     fn a_stall_and_a_missing_decoder_fail() {
-        let mut f = run("unknown", 0.0, 0.0, 0.0);
+        let mut f = run("unknown", 0.0, 0.0, 0);
         f.meta.player_stalled = Some(PlayerStall {
             waited_secs: 20.0,
             ..PlayerStall::default()
         });
         assert!(judge(&f).verdict().contains("player_stalled"));
-        let g = run("unknown", 24.0, 24.0, 0.0);
+        let g = run("unknown", 24.0, 24.0, 0);
         assert!(judge(&g).verdict().contains("decoder not recorded"));
     }
 
     #[test]
     fn the_table_has_one_line_per_cut_and_a_header() {
-        let rows = vec![judge(&run("avdec_h264", 24.0, 24.0, 0.0))];
+        let rows = vec![judge(&run("avdec_h264", 24.0, 24.0, 0))];
         let t = table(&rows);
         assert_eq!(t.lines().count(), 2);
         assert!(t.contains("pass"));
