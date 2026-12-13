@@ -1,0 +1,13 @@
+backend: linux
+media  dir     codec    implementation provider    max size  fps instances output  tunnel secure hdr
+Video  Decode  h264     Hardware      nvidia    8192x8192     0         0 frames  no     no     -
+Video  Decode  hevc     Hardware      nvidia    8192x8192     0         0 frames  no     no     -
+Video  Decode  vp8      Hardware      nvidia    4096x4096     0         0 frames  no     no     -
+Video  Decode  vp9      Hardware      nvidia    8192x8192     0         0 frames  no     no     -
+Video  Decode  av1      Hardware      nvidia    8192x8192     0         0 frames  no     no     -
+Video  Encode  h264     Hardware      nvidia    4096x4096     0         0 frames  no     no     -
+Video  Encode  hevc     Hardware      nvidia    8192x8192     0         0 frames  no     no     -
+Video  Encode  av1      Hardware      nvidia    8192x8192     0         0 frames  no     no     -
+Video  Decode  h264     Hardware      vaapi     8192x8192     0         8 frames  no     no     -
+Video  Decode  hevc     Hardware      vaapi     8192x8192     0         8 frames  no     no     -
+Video  Decode  vp9      Hardware      vaapi     8192x8192     0         8 frames  no     no     -
