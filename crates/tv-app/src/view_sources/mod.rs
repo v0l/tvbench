@@ -171,6 +171,11 @@ impl SourceFlow {
         self.handle(Event::Key(key));
     }
 
+    pub fn back(&mut self) {
+        self.ui.hits.follow_focus();
+        self.handle(Event::Back);
+    }
+
     pub fn nav(&mut self, n: Nav) {
         self.ui.hits.follow_focus();
         self.handle(Event::Nav(n));

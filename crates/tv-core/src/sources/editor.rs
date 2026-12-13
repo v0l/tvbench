@@ -173,6 +173,7 @@ pub enum Reply {
 #[derive(Clone, Debug)]
 pub enum Event {
     Key(Key),
+    Back,
     Text(char),
     Backspace,
     Edit(Edit),
@@ -830,6 +831,7 @@ impl Editor {
     pub fn handle(&mut self, event: Event) -> Vec<Effect> {
         match event {
             Event::Key(k) => self.key(k),
+            Event::Back => self.back(),
             Event::Text(c) => {
                 if let Some(kb) = self.keyboard_mut() {
                     kb.type_char(c);
@@ -926,9 +928,6 @@ impl Editor {
             if matches!(key, Key::Select) {
                 return self.select();
             }
-            if matches!(key, Key::Back) {
-                return self.back();
-            }
             return Vec::new();
         }
         match key {
@@ -944,8 +943,8 @@ impl Editor {
                 Vec::new()
             }
             Key::Left | Key::Right => self.nudge(key == Key::Right),
-            Key::Back => self.back(),
             Key::Select => self.select(),
+            _ => Vec::new(),
         }
     }
 

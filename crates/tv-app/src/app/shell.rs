@@ -215,13 +215,14 @@ impl App {
                 }
             }
             Key::Down => self.focus_content(),
-            Key::Up => {}
-            Key::Back => {
-                if self.destination() != Destination::Home {
-                    self.switch_tab(Destination::Home.index());
-                    self.focus_menu();
-                }
-            }
+            _ => {}
+        }
+    }
+
+    pub(super) fn menu_back(&mut self) {
+        if self.destination() != Destination::Home {
+            self.switch_tab(Destination::Home.index());
+            self.focus_menu();
         }
     }
 

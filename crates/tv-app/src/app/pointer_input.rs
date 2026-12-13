@@ -417,7 +417,7 @@ impl App {
             } else if !hits.menu_rect.is_some_and(|r| r.contains(x, y))
                 || hits.panel_back.is_some_and(|r| r.contains(x, y))
             {
-                self.press(Key::Back);
+                self.back_pressed();
             }
             return;
         }
@@ -499,7 +499,7 @@ impl App {
                     self.key_up(k);
                 }
             }
-            Command::Back => self.press(Key::Back),
+            Command::Back => self.back_pressed(),
             Command::Hover(p) => {
                 if let Some(a) = self.key_anchor {
                     let burst = self
@@ -781,7 +781,7 @@ impl App {
 
     fn flow_click(&mut self, p: Point) {
         if self.flow_busy() {
-            self.press(Key::Back);
+            self.back_pressed();
             return;
         }
         let (x, y) = self.to_design(p);
@@ -801,7 +801,7 @@ impl App {
         }
         let (x, y) = self.to_design(p);
         if self.back_hit.is_some_and(|r| r.contains(x, y)) && self.back_control_wanted() {
-            self.press(Key::Back);
+            self.back_pressed();
             return;
         }
         if self.in_flow() {

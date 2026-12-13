@@ -295,6 +295,13 @@ impl DetailsView {
         self.yscroll.restore(ScrollSnapshot { offset: 0.0 });
     }
 
+    pub fn back(&mut self, env: &Env) -> Outcome {
+        if !self.closing {
+            self.start_close(env);
+        }
+        Outcome::None
+    }
+
     pub fn start_close(&mut self, env: &Env) {
         self.closing = true;
         let dur = if env.settings.reduced {
@@ -382,10 +389,6 @@ impl DetailsView {
                 self.anim.moved_to(f);
                 self.anim.sync(&self.grid, false);
                 self.scroll_children_to_focus(env);
-                Outcome::None
-            }
-            Action::Back => {
-                self.start_close(env);
                 Outcome::None
             }
             Action::Select => self.select(env),

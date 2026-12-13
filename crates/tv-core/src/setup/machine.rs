@@ -67,6 +67,7 @@ pub enum Event {
     Boot { has_ethernet: bool },
     LinkChanged { has_ethernet: bool },
     Key(Key),
+    Back,
     Text(char),
     Backspace,
     Edit(Edit),
@@ -277,6 +278,7 @@ impl Setup {
             Event::Boot { has_ethernet } => self.boot(has_ethernet),
             Event::LinkChanged { has_ethernet } => self.link_changed(has_ethernet),
             Event::Key(k) => self.key(k),
+            Event::Back => self.back(),
             Event::Text(c) => {
                 if let Some(kb) = self.wifi_keyboard_mut() {
                     kb.type_char(c);
@@ -538,11 +540,7 @@ impl Setup {
         }
         let rows = self.menu_rows();
         if rows == 0 {
-            return if key == Key::Back {
-                self.back_from_waiting()
-            } else {
-                Vec::new()
-            };
+            return Vec::new();
         }
         match key {
             Key::Up => {
@@ -554,9 +552,23 @@ impl Setup {
                 Vec::new()
             }
             Key::Select => self.select(),
-            Key::Back => self.menu_back(),
             _ => Vec::new(),
         }
+    }
+
+    fn back(&mut self) -> Vec<Effect> {
+        #[cfg(feature = "os")]
+        if matches!(self.screen, Screen::WifiPassword { .. }) {
+            self.wifi_list();
+            return Vec::new();
+        }
+        if matches!(self.screen, Screen::Sources) {
+            return self.feed(editor::Event::Back);
+        }
+        if self.menu_rows() == 0 {
+            return self.back_from_waiting();
+        }
+        self.menu_back()
     }
 
     fn menu_rows(&self) -> usize {

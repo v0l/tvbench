@@ -50,7 +50,7 @@ impl App {
                 RemoteKey::Left => self.press(Key::Left),
                 RemoteKey::Right => self.press(Key::Right),
                 RemoteKey::Select => self.press(Key::Select),
-                RemoteKey::Back => self.press(Key::Back),
+                RemoteKey::Back => self.back_pressed(),
                 RemoteKey::Home => self.remote_home(),
             },
             Command::Text { text } => {
@@ -124,7 +124,7 @@ impl App {
             return;
         }
         if self.playback.is_active() {
-            self.press(Key::Back);
+            self.back_pressed();
             return;
         }
         self.open_tab(1);

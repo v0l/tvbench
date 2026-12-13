@@ -292,6 +292,11 @@ impl SetupView {
         self.feed(Event::Key(key));
     }
 
+    pub fn back(&mut self) {
+        self.hits().follow_focus();
+        self.feed(Event::Back);
+    }
+
     pub fn type_char(&mut self, c: char) {
         self.feed(Event::Text(c));
     }

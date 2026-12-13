@@ -56,6 +56,11 @@ impl Rig {
         }
     }
 
+    fn back(&mut self) {
+        let fx = self.setup.handle(Event::Back);
+        self.run(fx);
+    }
+
     fn key(&mut self, k: Key) {
         let fx = self.setup.handle(Event::Key(k));
         self.run(fx);
@@ -260,7 +265,7 @@ mod without_os {
     fn back_leaves_the_message_for_sources() {
         let mut rig = Rig::new(Vec::new());
         no_link(&mut rig);
-        rig.setup.handle(Event::Key(Key::Back));
+        rig.setup.handle(Event::Back);
         assert!(matches!(rig.setup.screen, Screen::Sources));
     }
 }
@@ -592,7 +597,7 @@ fn back_from_the_grid_with_no_cable_returns_to_the_wifi_list() {
     let fx = one(reply(&mut rig.setup, &fx, Reply::WifiConnected(Ok(()))));
     assert!(is_detect(&fx));
     assert!(matches!(rig.setup.screen, Screen::Sources));
-    rig.key(Key::Back);
+    rig.back();
     assert!(matches!(rig.setup.screen, Screen::WifiList { .. }));
 }
 
