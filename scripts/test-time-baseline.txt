@@ -7,7 +7,6 @@ crates/tv-app/tests/presented_player.rs: assert!(worst < Duration::from_millis(2
 crates/tv-app/tests/setup.rs: assert!(start.elapsed() < Duration::from_secs(20), "no grid");
 crates/tv-app/tests/stalled_open.rs: assert!(worst < Duration::from_millis(2300) / 4, "the player showed {worst:?} after the open finished");
 crates/tv-app/tests/widget_stills.rs: assert!(start.elapsed() < Duration::from_secs(20));
-crates/tv-providers/tests/background_guide.rs: assert!(at.elapsed() < Duration::from_millis(100), "{:?}", at.elapsed());
 crates/tv-providers/tests/iptv.rs: assert!(started.elapsed() < std::time::Duration::from_secs(10));
 crates/tv-providers/tests/iptv.rs: assert!(started.elapsed() < std::time::Duration::from_secs(20));
 crates/tv-providers/tests/remote.rs: assert!(started.elapsed() < Duration::from_secs(3));

@@ -453,6 +453,11 @@ fn live_app_watched(
         app.settle(0.1);
         let _ = app.paint(st, size.0 as f32, size.1 as f32);
     }
+    while app.video_hole().is_none() {
+        app.settle(0.1);
+        let _ = app.paint(st, size.0 as f32, size.1 as f32);
+        std::thread::yield_now();
+    }
     app
 }
 

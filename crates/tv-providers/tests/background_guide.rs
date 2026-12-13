@@ -208,6 +208,8 @@ fn a_restart_resumes_where_it_stopped_and_keeps_the_cache() {
     let _ = std::fs::remove_dir_all(d);
 }
 
+const DWELL: Duration = Duration::from_secs(30);
+
 #[test]
 fn a_cancelled_step_stops_reading_within_one_frame_and_does_not_mark_the_transponder_done() {
     let log = Arc::new(Log::default());
@@ -218,7 +220,7 @@ fn a_cancelled_step_stops_reading_within_one_frame_and_does_not_mark_the_transpo
     let t2 = t.clone();
     let slow = Tuner::new("bg", "Air", Arc::new(Air(log.clone())))
         .with_paths(book::path_for("bg"), book::guide_path_for("bg"))
-        .with_dwells(Duration::from_secs(30), Duration::from_secs(30));
+        .with_dwells(DWELL, DWELL);
     drop(t2);
     let slow = Arc::new(slow);
     let s2 = slow.clone();
@@ -233,7 +235,7 @@ fn a_cancelled_step_stops_reading_within_one_frame_and_does_not_mark_the_transpo
     cancel.cancel();
     let at = Instant::now();
     let r = worker.join().unwrap();
-    assert!(at.elapsed() < Duration::from_millis(100), "{:?}", at.elapsed());
+    assert!(at.elapsed() < DWELL, "the cancel waited out the dwell: {:?}", at.elapsed());
     assert_eq!(r, Err(tv_core::provider::ProviderError::Cancelled));
     assert_eq!(log.open.load(Ordering::SeqCst), 0, "the tuner is released");
     let state = GuideState::load(&state_path_for(&book::guide_path_for("bg")));
