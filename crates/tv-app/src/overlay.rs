@@ -250,9 +250,6 @@ impl Overlay {
     }
 
     pub fn press(&mut self, key: Key, cx: &Context) -> Action {
-        if key == Key::Back {
-            return self.back(cx);
-        }
         self.idle = 0.0;
         if cx.card_offered && self.card_focused {
             return match key {
@@ -514,7 +511,7 @@ mod tests {
         assert_eq!(o.focus, Focus::Tabs(Menu::Stats));
         o.press(Key::Down, &c);
         assert_eq!(o.focus, Focus::Menu(Menu::Stats, 0));
-        o.press(Key::Back, &c);
+        o.back(&c);
         assert_eq!(o.focus, Focus::Bar(info));
     }
 
@@ -577,11 +574,11 @@ mod tests {
         o.focus = Focus::Bar(audio);
         assert_eq!(o.press(Key::Select, &c), Action::OpenMenu(Menu::Audio));
         assert!(matches!(o.focus, Focus::Menu(Menu::Audio, 0)));
-        assert_eq!(o.press(Key::Back, &c), Action::None);
+        assert_eq!(o.back(&c), Action::None);
         assert_eq!(o.focus, Focus::Bar(audio));
-        assert_eq!(o.press(Key::Back, &c), Action::None);
+        assert_eq!(o.back(&c), Action::None);
         assert_eq!(o.focus, Focus::Hidden);
-        assert_eq!(o.press(Key::Back, &c), Action::Stop);
+        assert_eq!(o.back(&c), Action::Stop);
     }
 
     #[test]
@@ -738,7 +735,7 @@ mod tests {
         assert_eq!(o.press(Key::Select, &c), Action::NextEpisode);
         let mut o = Overlay::new(5.0);
         o.card_focused = true;
-        assert_eq!(o.press(Key::Back, &c), Action::CancelNext);
+        assert_eq!(o.back(&c), Action::CancelNext);
         assert!(!o.card_focused);
     }
 

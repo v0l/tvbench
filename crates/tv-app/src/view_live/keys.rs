@@ -5,9 +5,7 @@ impl LiveView {
         self.fit(&env.layout);
         self.idle = 0.0;
         self.entry.clear();
-        let out = if key == Key::Back {
-            self.back()
-        } else if self.loading {
+        let out = if self.loading {
             match key {
                 Key::Up => Outcome::FocusMenu,
                 _ => Outcome::None,
@@ -27,7 +25,16 @@ impl LiveView {
         out
     }
 
-    pub(super) fn back(&mut self) -> Outcome {
+    pub fn back(&mut self, env: &Env) -> Outcome {
+        self.fit(&env.layout);
+        self.idle = 0.0;
+        self.entry.clear();
+        let out = self.leave();
+        self.sync_grid();
+        out
+    }
+
+    fn leave(&mut self) -> Outcome {
         if self.loading {
             return Outcome::Back;
         }

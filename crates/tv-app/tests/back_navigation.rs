@@ -3,7 +3,7 @@ use std::sync::Arc;
 mod registry;
 
 use tv_app::app::App;
-use tv_app::nav::{Destination, Pushed};
+use tv_app::nav::Destination;
 use tv_core::focus::Key;
 use tv_core::input::{Button, Event};
 #[cfg(feature = "os")]
@@ -15,15 +15,19 @@ use tv_core::registry::MemoryCredentials;
 enum Way {
     Key,
     Escape,
+    Remote,
+    Pill,
     Pointer,
     MouseBack,
     EdgeSwipe,
     TwoFingerTap,
 }
 
-const WAYS: [Way; 6] = [
+const WAYS: [Way; 8] = [
     Way::Key,
     Way::Escape,
+    Way::Remote,
+    Way::Pill,
     Way::Pointer,
     Way::MouseBack,
     Way::EdgeSwipe,
@@ -68,6 +72,21 @@ fn pointer_button(a: &mut App, button: Button) {
 fn back(a: &mut App, way: Way) {
     match way {
         Way::Key => a.press(Key::Back),
+        Way::Remote => a.remote_command(tv_remote::Command::Key {
+            key: tv_remote::RemoteKey::Back,
+        }),
+        Way::Pill => {
+            if a.playing.is_none() {
+                a.input(Event::PointerMoved(tv_core::input::Point { x: 300.0, y: 300.0 }));
+                paint_at(a, 1280.0, 720.0);
+            }
+            if a.back_control_rect().is_some() && a.playing.is_none() {
+                let p = centre_of(a);
+                click(a, p);
+            } else {
+                pointer_button(a, Button::Right);
+            }
+        }
         Way::Escape => {
             for down in [true, false] {
                 a.input(Event::Key {
@@ -311,21 +330,29 @@ fn every_pushed_view_in_the_registry_has_a_back_check() {
     } else {
         "first_run_setup_goes_back_at_every_step_by_every_route"
     };
-    let table: Vec<(String, &str)> = tv_app::nav::PUSHED
-        .iter()
-        .map(|p| {
-            let test = match p {
-                Pushed::Details => "the_details_view_goes_back_by_key_and_pointer",
-                Pushed::Player => "the_player_goes_back_by_key_and_pointer",
-                Pushed::Setup => setup,
-                Pushed::Sources => "the_source_editor_goes_back_by_key_and_pointer",
-            };
-            (format!("{p:?}"), test)
-        })
-        .collect();
-    let members = tv_app::nav::PUSHED.iter().map(|p| format!("{p:?}"));
-    let n = registry::assert_covered_by_tests("pushed views", members, &table, src);
-    assert_eq!(n, 4);
+    let table: Vec<(String, &str)> = [
+        ("DetailsView", "the_details_view_goes_back_by_key_and_pointer"),
+        ("FixMatchView", "the_fix_match_view_goes_back_by_key_and_pointer"),
+        ("LiveProgrammePanel", "the_live_grid_future_programme_panel_goes_back_by_every_route"),
+        ("LogsView", "the_logs_panel_goes_back_by_every_route"),
+        ("MetadataView", "the_metadata_screen_goes_back_by_key_and_pointer"),
+        ("NetworkView", setup),
+        ("Playback", "the_player_goes_back_by_key_and_pointer"),
+        ("ScanScreen", "the_scan_panel_goes_back_by_every_route"),
+        ("SetupView", "first_run_setup_goes_back_at_every_step_by_every_route"),
+        ("SourceFlow", "the_source_editor_goes_back_by_key_and_pointer"),
+        ("TunerView", "the_tuner_panel_goes_back_by_key_and_pointer"),
+    ]
+    .iter()
+    .map(|(m, t)| (m.to_string(), *t))
+    .collect();
+    let n = registry::assert_covered_by_tests(
+        "pushed views",
+        registry::pushed_views(),
+        &table,
+        src,
+    );
+    assert_eq!(n, 11);
 }
 
 #[test]

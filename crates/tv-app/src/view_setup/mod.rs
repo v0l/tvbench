@@ -292,6 +292,11 @@ impl SetupView {
         self.feed(Event::Key(key));
     }
 
+    pub fn back(&mut self) {
+        self.hits().follow_focus();
+        self.feed(Event::Back);
+    }
+
     fn waits_for_link(&self) -> bool {
         match self.setup.screen {
             Screen::NoNetwork { .. } => true,

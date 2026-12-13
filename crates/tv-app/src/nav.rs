@@ -1,7 +1,4 @@
-use tv_core::focus::{FocusGrid, Key};
-
-use crate::app::Env;
-use crate::view_home::Outcome;
+use tv_core::focus::FocusGrid;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Destination {
@@ -51,21 +48,6 @@ impl Destination {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Pushed {
-    Details,
-    Player,
-    Setup,
-    Sources,
-}
-
-pub const PUSHED: [Pushed; 4] = [
-    Pushed::Details,
-    Pushed::Player,
-    Pushed::Setup,
-    Pushed::Sources,
-];
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Region {
     Menu,
     Content,
@@ -81,7 +63,6 @@ pub struct Memo {
 
 pub trait Screen {
     fn grid(&self) -> &FocusGrid;
-    fn press(&mut self, key: Key, env: &mut Env) -> Outcome;
     fn on_enter(&mut self) {}
     fn on_leave(&mut self) {}
     fn top_level(&self) -> bool {

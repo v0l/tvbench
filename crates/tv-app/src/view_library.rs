@@ -325,7 +325,6 @@ impl LibraryView {
                 self.after_move(before, env);
                 Outcome::None
             }
-            Action::Back => Outcome::Back,
             Action::Blocked(Key::Up) => Outcome::FocusMenu,
             Action::Select => {
                 let f = self.grid.focus();
@@ -493,10 +492,6 @@ impl LibraryView {
 impl crate::nav::Screen for LibraryView {
     fn grid(&self) -> &FocusGrid {
         &self.grid
-    }
-
-    fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
-        LibraryView::press(self, key, env)
     }
 
     fn show_focus(&mut self, on: bool) {

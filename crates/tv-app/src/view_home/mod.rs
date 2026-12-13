@@ -358,9 +358,8 @@ impl HomeView {
                 Outcome::None
             }
             Action::Select => self.select(env),
-            Action::Back => Outcome::Back,
             Action::Blocked(Key::Up) => Outcome::FocusMenu,
-            Action::LongSelect | Action::Blocked(_) => Outcome::None,
+            Action::LongSelect | Action::Blocked(_) | Action::Back => Outcome::None,
         }
     }
 
@@ -390,10 +389,6 @@ impl HomeView {
 impl crate::nav::Screen for HomeView {
     fn grid(&self) -> &FocusGrid {
         &self.grid
-    }
-
-    fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
-        HomeView::press(self, key, env)
     }
 
     fn show_focus(&mut self, on: bool) {

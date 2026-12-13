@@ -808,9 +808,14 @@ impl App {
     fn panel_key(&mut self, key: Key) {
         let Some(p) = &mut self.panel else { return };
         p.hits().follow_focus();
-        let out = if key != Key::Back {
-            p.press(key, &self.env)
-        } else if p.close_keyboard() {
+        let out = p.press(key, &self.env);
+        self.panel_outcome(out);
+    }
+
+    fn panel_back(&mut self) {
+        let Some(p) = &mut self.panel else { return };
+        p.hits().follow_focus();
+        let out = if p.close_keyboard() {
             crate::panel::PanelOutcome::None
         } else {
             p.back()
@@ -1062,11 +1067,56 @@ impl App {
         }
     }
 
+    pub fn back_pressed(&mut self) {
+        if self.wake() {
+            return;
+        }
+        self.go_back();
+    }
+
+    pub(crate) fn go_back(&mut self) {
+        log::debug!("back on {}", self.screen_name());
+        if self.playback.is_active() {
+            let stop = self.controls.back(&mut self.playback, &self.env.data);
+            self.finish_playback_key(stop);
+            return;
+        }
+        if let Some(s) = &mut self.setup {
+            s.back();
+            return;
+        }
+        if let Some(s) = &mut self.sources {
+            s.back();
+            return;
+        }
+        if let Some(n) = &mut self.network_view {
+            if !n.close_keyboard() {
+                n.back();
+            }
+            return;
+        }
+        if self.panel.is_some() {
+            self.panel_back();
+            return;
+        }
+        if self.details.is_empty() && self.shell.region == Some(crate::nav::Region::Menu) {
+            self.menu_back();
+            return;
+        }
+        let out = if let Some(d) = self.details.last_mut() {
+            d.back(&self.env)
+        } else {
+            match &mut self.screen {
+                Page::Settings(s) => s.back(&mut self.env),
+                Page::Live(s) => s.back(&self.env),
+                Page::Home(_) | Page::Search(_) | Page::Library(_) => Outcome::Back,
+            }
+        };
+        self.apply(out);
+    }
+
     pub fn press(&mut self, key: Key) {
         log::trace!("key {key:?}");
-        if key == Key::Back {
-            log::debug!("back on {}", self.screen_name());
-        }
         self.key_down(key);
         self.key_up(key);
     }
@@ -1110,6 +1160,10 @@ impl App {
                 return;
             }
         };
+        if key == Key::Back {
+            self.go_back();
+            return;
+        }
         if self.playback.is_active() {
             self.playback_key(key);
             return;
@@ -1123,13 +1177,7 @@ impl App {
             return;
         }
         if let Some(n) = &mut self.network_view {
-            if key == Key::Back {
-                if !n.close_keyboard() {
-                    n.back();
-                }
-            } else {
-                n.press(key, &self.env);
-            }
+            n.press(key, &self.env);
             return;
         }
         if self.panel.is_some() {
@@ -1692,6 +1740,12 @@ impl App {
         }
         self.sync_programme_ready();
         if self.controls.key(key, &mut self.playback, &self.env.data) {
+            self.finish_playback_key(true);
+        }
+    }
+
+    fn finish_playback_key(&mut self, stop: bool) {
+        if stop {
             self.playback.stop(&self.env.data);
             self.playing = None;
             self.playing_guide.clear();

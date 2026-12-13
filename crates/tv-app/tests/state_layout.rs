@@ -5,7 +5,7 @@ mod registry;
 
 use glass_bench_render::Gpu;
 use tv_app::app::{App, RemoteLink};
-use tv_app::nav::{Destination, PUSHED, Pushed};
+use tv_app::nav::Destination;
 use tv_app::scenes::{Scene, enter, scenes};
 use tv_app::stage::Stage;
 use tv_core::focus::Key;
@@ -1490,12 +1490,12 @@ fn hovering_a_button_after_the_season_rail_scrolled_brings_the_title_back() {
 fn every_screen_in_the_registry_has_a_state_check() {
     let have = entries().iter().map(|e| e.name.to_string()).collect::<Vec<_>>();
     let mut want: Vec<String> = Destination::ALL.iter().map(|d| d.name().to_string()).collect();
-    for p in PUSHED {
-        match p {
-            Pushed::Details => want.push("details".into()),
-            Pushed::Setup => want.push("setup".into()),
-            Pushed::Sources => want.push("sources".into()),
-            Pushed::Player => {}
+    for p in registry::pushed_views() {
+        match p.as_str() {
+            "DetailsView" => want.push("details".into()),
+            "SetupView" => want.push("setup".into()),
+            "SourceFlow" => want.push("sources".into()),
+            _ => {}
         }
     }
     for name in ["channels", "tuner", "scan", "network"] {

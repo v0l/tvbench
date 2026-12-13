@@ -395,7 +395,7 @@ impl Panel for ScanScreen {
                 self.side = Side::Services;
                 PanelOutcome::None
             }
-            Key::Back => PanelOutcome::None,
+            _ => PanelOutcome::None,
         }
     }
 

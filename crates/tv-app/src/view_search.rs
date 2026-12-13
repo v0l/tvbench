@@ -240,7 +240,6 @@ impl SearchView {
                 self.after_move(before, env);
                 Outcome::None
             }
-            Action::Back => Outcome::Back,
             Action::Blocked(Key::Up) => Outcome::FocusMenu,
             Action::Select => {
                 let f = self.grid.focus();
@@ -501,10 +500,6 @@ fn paint_title(
 impl crate::nav::Screen for SearchView {
     fn grid(&self) -> &FocusGrid {
         &self.grid
-    }
-
-    fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
-        SearchView::press(self, key, env)
     }
 
     fn show_focus(&mut self, on: bool) {

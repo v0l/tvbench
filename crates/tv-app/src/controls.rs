@@ -479,10 +479,21 @@ impl Controls {
     }
 
     pub fn key(&mut self, key: Key, pb: &mut Playback, data: &crate::data::Data) -> bool {
+        self.drive(Some(key), pb, data)
+    }
+
+    pub fn back(&mut self, pb: &mut Playback, data: &crate::data::Data) -> bool {
+        self.drive(None, pb, data)
+    }
+
+    fn drive(&mut self, key: Option<Key>, pb: &mut Playback, data: &crate::data::Data) -> bool {
         self.follow_focus();
         let cx = self.context(pb);
         let focus_before = self.overlay.focus.clone();
-        let action = self.overlay.press(key, &cx);
+        let action = match key {
+            Some(k) => self.overlay.press(k, &cx),
+            None => self.overlay.back(&cx),
+        };
         let chapter_starts: Vec<f64> = pb
             .session
             .as_ref()
@@ -536,7 +547,7 @@ impl Controls {
             .session
             .as_ref()
             .is_some_and(|s| s.flow == crate::playback::Flow::Stalled)
-            && matches!(key, Key::Select)
+            && key == Some(Key::Select)
         {
             pb.retry(data);
         }
@@ -961,10 +972,10 @@ mod tests {
     #[test]
     fn back_with_everything_closed_asks_to_stop() {
         let (mut pb, d, mut c) = playing("movie-1");
-        assert!(c.key(Key::Back, &mut pb, &d));
+        assert!(c.back(&mut pb, &d));
         c.key(Key::Up, &mut pb, &d);
-        assert!(!c.key(Key::Back, &mut pb, &d));
-        assert!(c.key(Key::Back, &mut pb, &d));
+        assert!(!c.back(&mut pb, &d));
+        assert!(c.back(&mut pb, &d));
     }
 
     #[test]

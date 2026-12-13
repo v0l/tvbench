@@ -19,7 +19,7 @@ fn key_event(key: Key) -> Option<KeyName> {
         Key::Left => Some(KeyName::Left),
         Key::Right => Some(KeyName::Right),
         Key::Select => Some(KeyName::Enter),
-        Key::Back => None,
+        _ => None,
     }
 }
 
@@ -152,17 +152,19 @@ impl SettingsView {
         self.memo.insert(self.category(), (f.row, f.col));
     }
 
+    pub fn back(&mut self, env: &mut Env) -> Outcome {
+        self.restore_focus();
+        let had_picker = self.screen.picker.is_some();
+        let prev = self.focused_path();
+        if self.screen.back() {
+            self.finish_page_change(env, prev, had_picker);
+            return Outcome::None;
+        }
+        Outcome::Back
+    }
+
     pub fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
         self.restore_focus();
-        if key == Key::Back {
-            let had_picker = self.screen.picker.is_some();
-            let prev = self.focused_path();
-            if self.screen.back() {
-                self.finish_page_change(env, prev, had_picker);
-                return Outcome::None;
-            }
-            return Outcome::Back;
-        }
         if key == Key::Up && self.grid.focus().row == 0 {
             return Outcome::FocusMenu;
         }
@@ -255,10 +257,6 @@ impl SettingsView {
 impl crate::nav::Screen for SettingsView {
     fn grid(&self) -> &FocusGrid {
         self.active_grid()
-    }
-
-    fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
-        SettingsView::press(self, key, env)
     }
 
     fn show_focus(&mut self, on: bool) {

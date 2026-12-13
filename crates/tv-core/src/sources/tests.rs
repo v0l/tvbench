@@ -135,6 +135,11 @@ fn press(ed: &mut Editor, k: Key) {
     run(ed, fx);
 }
 
+fn press_back(ed: &mut Editor) {
+    let fx = ed.handle(Event::Back);
+    run(ed, fx);
+}
+
 fn go_to(ed: &mut Editor, row: Row) {
     let at = ed.rows().iter().position(|r| r.row == row).unwrap();
     ed.handle(Event::Highlight(at));
@@ -474,9 +479,9 @@ fn the_picker_lists_the_types_and_leads_to_their_form() {
     press(&mut ed, Key::Right);
     press(&mut ed, Key::Select);
     assert_eq!(ed.spec.as_ref().unwrap().kind, "folder");
-    press(&mut ed, Key::Back);
+    press_back(&mut ed);
     assert!(ed.is_picking());
-    press(&mut ed, Key::Back);
+    press_back(&mut ed);
     assert_eq!(ed.outcome, Some(Outcome::Cancelled));
 }
 
@@ -720,6 +725,6 @@ fn an_address_where_nothing_answers_stays_on_the_pick_screen_with_the_reason() {
         "printer",
         "the typed host is kept to correct it"
     );
-    press(&mut ed, Key::Back);
+    press_back(&mut ed);
     assert!(ed.is_picking());
 }
