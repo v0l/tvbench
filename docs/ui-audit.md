@@ -57,16 +57,17 @@ Region focus (Menu, Content, Overlay) is owned once by `app/shell.rs`. Pointer f
 | home, library, search, settings | `FocusGrid::press` returns `Action::Back`, view returns `Outcome::Back` |
 | settings rows | `Action::Back` leaves the rows for the category column |
 | details | `Action::Back` starts the close animation |
-| live | 6 `Key::Back` arms over grid, list, chips and the programme panel |
-| channels, tuner | `Key::Back` returns `PanelOutcome::Close` |
-| metadata, fixmatch | keyboard first (`KeyOutcome::Back` closes it), then `PanelOutcome::Close` |
-| network | `back()` steps pages, keyboard first |
-| scan | Back stops a running scan, a second Back closes |
+| live | `LiveView::back` closes the panel, then the programme list, then leaves; `press_*` no longer match Back |
+| tuner, metadata, fixmatch, logs, scan | `Panel::close_keyboard` then `Panel::back` (default `Close`), called once from `App::panel_key` |
+| network | `NetworkView::close_keyboard` then `back()` steps pages, called once from `App::dispatch` |
+| scan | `ScanScreen::back` stops a running scan, a second Back closes |
 | setup, sources | the `tv_core` state machines step back |
-| player | `overlay.rs`: menus, then the bar, then stop |
+| player | `Overlay::back`: card, skip, menus, bar, then stop |
 | shell | Back in the Menu goes Home |
 
-Routes into Back: Escape and Backspace (outside a field) in `glass_bench_core::input`, the mouse Back and right buttons, the remote Back key (`app/remote.rs`), the edge swipe and the two finger tap (`glass_bench_core::input::Input`, every platform), the back pill (`pointer_input.rs` `paint_back_control`, pointer mode only). The back pill is drawn by the shell for every pushed view; that part is already one owner. The order "close the keyboard first" is written 4 times.
+Routes into Back: Escape and Backspace (outside a field) in `glass_bench_core::input`, the mouse Back and right buttons, the remote Back key (`app/remote.rs`), the edge swipe and the two finger tap (`glass_bench_core::input::Input`, every platform), the back pill (`glass_bench_ui::back_pill_for`, drawn by `paint_back_control`, pointer mode only). The order "close the keyboard first" is written once per layer type (`close_keyboard`), and glass_bench `Surface::close_keyboard` lets a screen declare it.
+
+Counts from `scripts/count-back.sh`: `Key::Back` in source files 47 to 31, `fn press` 27 to 26, `KeyName::Back` or `Escape` 12 unchanged. The `fn press` functions are real screen logic: each moves focus or activates inside its own view, and none repeats another. `Panel::press` and `nav::Screen::press` are the trait declarations. Still open: the remaining `Key::Back` arms in `tv_core` setup and sources state machines, `shell.rs` menu Back, and the settings and library grid Back, which return `Action::Back` from the shared `FocusGrid`.
 
 ## Text input and the on screen keyboard
 
