@@ -205,7 +205,6 @@ pub struct App {
     pub video_backdrop: Option<(glass_bench_render::TextureId, (u32, u32))>,
     lumina: bool,
     presented: bool,
-    hole: crate::video_hole::HoleHandle,
     persist_dir: Option<std::path::PathBuf>,
     quality_pinned_for_run: bool,
     saved_simple: Option<SimpleSettings>,
@@ -497,7 +496,6 @@ impl App {
             video_backdrop: None,
             lumina: false,
             presented: false,
-            hole: crate::video_hole::HoleHandle::default(),
             persist_dir: None,
             quality_pinned_for_run: false,
             saved_simple: None,
@@ -2118,7 +2116,6 @@ impl App {
             let video = self.playback.player.video_size();
             let rect = crate::presented_player::video_rect(video, (w, h), self.controls.aspect);
             self.playback.player.set_video_rect(rect);
-            self.hole.set(self.video_hole());
         }
         if self.lumina || self.presented {
             self.video_live =
@@ -2375,18 +2372,7 @@ impl App {
     }
 
     #[cfg(any(feature = "webos", feature = "desktop"))]
-    pub fn use_presented(
-        &mut self,
-        player: crate::presented_player::PresentedPlayer,
-        gpu: &glass_bench_render::Gpu,
-        st: &mut Stage,
-    ) {
-        let layer = crate::video_hole::HoleLayer::new(
-            &gpu.device,
-            glass_bench_render::SCENE_FORMAT,
-            self.hole.clone(),
-        );
-        st.r.set_video(Some(std::sync::Arc::new(layer)));
+    pub fn use_presented(&mut self, player: crate::presented_player::PresentedPlayer) {
         self.playback = Playback::new(Box::new(player));
         self.presented = true;
     }
@@ -2589,6 +2575,9 @@ impl App {
 
     pub fn paint(&mut self, st: &mut Stage, w: f32, h: f32) -> Painter {
         self.paint_size = (w as u32, h as u32);
+        let holes: Vec<(u32, tv_core::geom::Rect)> =
+            self.video_hole().map(|r| (0, r)).into_iter().collect();
+        st.r.set_holes(&holes);
         self.env.display.width = w as u32;
         self.env.display.height = h as u32;
         self.env.display.refresh_hz = 1000.0 / self.env.ladder.interval_ms().max(1.0);
@@ -2617,6 +2606,20 @@ impl App {
         st.audio_output = (self.env.audio.max_channels(), self.env.audio.takes());
         st.wall = (self.wall_clock)();
         let mut p = Painter::new(w, h);
+        if let Some(hole) = self.video_hole() {
+            let bottom = hole.y + hole.h;
+            let right = hole.x + hole.w;
+            for bar in [
+                Rect::new(0.0, 0.0, w, hole.y),
+                Rect::new(0.0, bottom, w, h - bottom),
+                Rect::new(0.0, hole.y, hole.x, hole.h),
+                Rect::new(right, hole.y, w - right, hole.h),
+            ] {
+                if bar.w > 0.0 && bar.h > 0.0 {
+                    p.fill(bar, 0.0, tv_core::geom::Color::BLACK);
+                }
+            }
+        }
         let lay = Layout::new(w, h, self.env.settings.overscan);
         st.tex.view = (w as u32, h as u32);
         st.tex.ui_scale = lay.scale;
