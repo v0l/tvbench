@@ -102,10 +102,33 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;
 
+    fn pin_this_thread_to(cpu: usize) {
+        let tid = std::fs::read_link("/proc/thread-self")
+            .ok()
+            .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .unwrap();
+        let status = std::process::Command::new("taskset")
+            .args(["-cp", &cpu.to_string(), &tid])
+            .output()
+            .unwrap();
+        assert!(status.status.success(), "{status:?}");
+    }
+
+    fn first_allowed_cpu() -> usize {
+        let status = std::fs::read_to_string("/proc/thread-self/status").unwrap();
+        let list = status
+            .lines()
+            .find_map(|l| l.strip_prefix("Cpus_allowed_list:"))
+            .unwrap();
+        list.trim().split(['-', ',']).next().unwrap().parse().unwrap()
+    }
+
     #[test]
-    fn a_starved_audio_thread_shows_cpu_wait() {
-        fn wait_ms_of_a_sleeper() -> f64 {
-            let t = std::thread::spawn(|| {
+    fn a_starved_audio_thread_shows_more_cpu_wait_than_an_unloaded_one() {
+        let cpu = first_allowed_cpu();
+        fn wait_ms_of_a_sleeper(cpu: usize) -> f64 {
+            let t = std::thread::spawn(move || {
+                pin_this_thread_to(cpu);
                 let a = crate::thread_clock::mark();
                 let end = Instant::now() + Duration::from_millis(400);
                 while Instant::now() < end {
@@ -117,24 +140,25 @@ mod tests {
             });
             t.join().unwrap()
         }
+        let quiet = wait_ms_of_a_sleeper(cpu);
         let stop = std::sync::Arc::new(AtomicBool::new(false));
-        let n = std::thread::available_parallelism().map_or(4, |n| n.get()) * 3;
-        let hogs: Vec<_> = (0..n)
+        let hogs: Vec<_> = (0..3)
             .map(|_| {
                 let s = stop.clone();
                 std::thread::spawn(move || {
+                    pin_this_thread_to(cpu);
                     while !s.load(Ordering::Relaxed) {
                         std::hint::spin_loop();
                     }
                 })
             })
             .collect();
-        let starved = wait_ms_of_a_sleeper();
+        let starved = wait_ms_of_a_sleeper(cpu);
         stop.store(true, Ordering::Relaxed);
         for h in hogs {
             h.join().unwrap();
         }
-        assert!(starved > 0.0, "starved {starved}");
+        assert!(starved > quiet, "quiet {quiet} starved {starved}");
     }
 
     #[test]
