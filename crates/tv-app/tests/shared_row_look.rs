@@ -1,6 +1,6 @@
 use glass_bench_render::Painter;
 use tv_app::live_paint::{self as lp, ListRowLook};
-use tv_app::panel::{self, ROW_H};
+use tv_app::panel::ROW_H;
 use tv_app::stage::Stage;
 use tv_app::ui;
 use tv_core::epg::{EpgChannel, EpgEvent};
