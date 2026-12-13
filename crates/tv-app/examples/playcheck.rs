@@ -5,6 +5,7 @@ use tv_app::lumina_player::LuminaPlayer;
 use tv_app::player::{Player, PlayerEvent};
 
 fn main() {
+    let _ = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).try_init();
     let url = std::env::args().nth(1).expect("url");
     let secs: f64 = std::env::args()
         .nth(2)
