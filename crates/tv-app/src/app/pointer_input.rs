@@ -8,7 +8,7 @@ use glass_bench_render::{Painter, TextStyle};
 use super::{App, Page};
 use crate::layout::Layout;
 use crate::pointer::Pointable;
-use glass_bench_core::router::{FieldGeom, Target};
+use glass_bench_core::router::{self, FieldGeom, Target};
 use crate::stage::Stage;
 use crate::ui::{self, INK, paper};
 
@@ -104,88 +104,25 @@ impl App {
     }
 
     pub fn text_entry_active(&self) -> bool {
-        if let Some(s) = &self.setup {
-            return s.in_text_entry();
-        }
-        if let Some(s) = &self.sources {
-            return s.in_text_entry();
-        }
-        if let Some(n) = &self.network_view {
-            return n.in_text_entry();
-        }
-        if let Some(p) = &self.panel {
-            return p.keyboard().is_some();
-        }
-        self.details.is_empty()
-            && !self.playback.is_active()
-            && matches!(self.screen, Page::Search(_))
+        let top = self.top();
+        top.field().is_some() && (top.is_flow() || !self.playback.is_active())
     }
 
     fn field_ref(&self) -> Option<&TextField> {
-        if let Some(s) = &self.setup {
-            return s.field();
-        }
-        if let Some(s) = &self.sources {
-            return s.field();
-        }
-        if let Some(n) = &self.network_view {
-            return n.field();
-        }
-        if let Some(p) = &self.panel {
-            return p.field();
-        }
-        match &self.screen {
-            Page::Search(s) if self.details.is_empty() => Some(&s.query),
-            _ => None,
-        }
+        self.top().field()
     }
 
     fn field_geom(&self) -> Option<FieldGeom> {
-        if let Some(s) = &self.setup {
-            return s.hits().field_geom().cloned();
-        }
-        if let Some(s) = &self.sources {
-            return s.hits().field_geom().cloned();
-        }
-        if let Some(n) = &self.network_view {
-            return n.hits().field_geom().cloned();
-        }
-        if let Some(p) = &self.panel {
-            return p.hits().field_geom().cloned();
-        }
-        match &self.screen {
-            Page::Search(s) if self.details.is_empty() => s.hits().field_geom().cloned(),
-            _ => None,
-        }
+        self.top().hits().field_geom().cloned()
     }
 
     pub fn slot_rect(&self, row: usize, col: usize) -> Option<tv_core::geom::Rect> {
-        if let Some(s) = &self.setup {
-            s.hits().rect_of(row, col)
-        } else if let Some(s) = &self.sources {
-            s.hits().rect_of(row, col)
-        } else if let Some(n) = &self.network_view {
-            n.hits().rect_of(row, col)
-        } else if let Some(p) = &self.panel {
-            p.hits().rect_of(row, col)
-        } else {
-            self.active_ref().hits().rect_of(row, col)
-        }
+        self.top().hits().rect_of(row, col)
     }
 
     pub fn focus_cells(&self) -> Vec<(usize, usize)> {
-        let hits = if let Some(s) = &self.setup {
-            s.hits()
-        } else if let Some(s) = &self.sources {
-            s.hits()
-        } else if let Some(n) = &self.network_view {
-            n.hits()
-        } else if let Some(p) = &self.panel {
-            p.hits()
-        } else {
-            self.active_ref().hits()
-        };
-        let mut cells: Vec<(usize, usize)> = hits.items().map(|(r, c, _)| (r, c)).collect();
+        let mut cells: Vec<(usize, usize)> =
+            self.top().hits().items().map(|(r, c, _)| (r, c)).collect();
         cells.sort();
         cells.dedup();
         cells
@@ -205,17 +142,7 @@ impl App {
     }
 
     pub fn slot_center(&self, row: usize, col: usize) -> Option<Point> {
-        let r = if let Some(s) = &self.setup {
-            s.hits().rect_of(row, col)
-        } else if let Some(s) = &self.sources {
-            s.hits().rect_of(row, col)
-        } else if let Some(n) = &self.network_view {
-            n.hits().rect_of(row, col)
-        } else if let Some(p) = &self.panel {
-            p.hits().rect_of(row, col)
-        } else {
-            self.active_ref().hits().rect_of(row, col)
-        }?;
+        let r = self.top().hits().rect_of(row, col)?;
         let lay = self.env.layout;
         let (mut x, mut y) = r.center();
         if lay.overscan > 0.0 {
@@ -603,52 +530,17 @@ impl App {
     }
 
     fn apply_edit(&mut self, e: Edit) {
-        if let Some(s) = &mut self.setup {
-            s.handle(SetupEvent::Edit(e));
+        if self.playback.is_active() && !self.top().is_flow() {
             return;
         }
-        if let Some(s) = &mut self.sources {
-            s.handle(tv_core::sources::editor::Event::Edit(e));
-            return;
-        }
-        if let Some(n) = &mut self.network_view {
-            n.edit(e);
-            return;
-        }
-        if let Some(p) = &mut self.panel {
-            p.edit(e);
-            return;
-        }
-        if self.details.is_empty()
-            && let Page::Search(s) = &mut self.screen
-        {
-            s.edit(e, &self.env.data);
-        }
+        let mut text = glass_bench_core::text_focus::TextFocus::new();
+        let (_, pending) = self.with_top(|l| router::edit(l, &mut text, e));
+        self.finish(pending);
     }
 
     pub(super) fn submit(&mut self) {
-        if let Some(s) = &mut self.setup {
-            s.handle(SetupEvent::Submit);
-            return;
-        }
-        if let Some(s) = &mut self.sources {
-            s.handle(tv_core::sources::editor::Event::Submit);
-            return;
-        }
-        if let Some(n) = &mut self.network_view {
-            n.submit();
-            return;
-        }
-        if let Some(p) = &mut self.panel {
-            let out = p.submit();
-            self.panel_outcome(out);
-            return;
-        }
-        if let Page::Search(s) = &mut self.screen
-            && self.details.is_empty()
-        {
-            s.focus_at(crate::view_search::KEY_ROWS, 0, &mut self.env);
-        }
+        let (_, pending) = self.with_top(|l| router::submit(l));
+        self.finish(pending);
     }
 
     fn navigate(&mut self, n: Nav) {

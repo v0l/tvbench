@@ -22,6 +22,7 @@ use crate::view_sources::SourceFlow;
 mod pointer_input;
 mod remote;
 mod shell;
+mod surfaces;
 
 pub use remote::RemoteLink;
 

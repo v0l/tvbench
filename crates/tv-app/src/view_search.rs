@@ -571,6 +571,11 @@ impl Pointable for SearchView {
     fn edit(&mut self, e: Edit, env: &mut Env) {
         SearchView::edit(self, e, &env.data);
     }
+
+    fn submit(&mut self, env: &mut Env) -> Outcome {
+        Pointable::focus_at(self, KEY_ROWS, 0, env);
+        Outcome::None
+    }
 }
 
 impl Default for SearchView {
