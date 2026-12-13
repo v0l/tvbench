@@ -321,7 +321,7 @@ impl DetailsView {
         self.dx = lay.col_x() - 96.0;
         self.base_dy = lay.vshift();
         self.view_h = lay.h;
-        self.anchor = lay.anchor;
+        self.anchor = crate::ui::scroll_anchor();
         self.dy = self.base_dy - self.yscroll.offset();
         self.view_w = lay.w;
         self.text_w = (lay.col_right() - (520.0 + self.dx)).clamp(560.0, 1180.0);
@@ -368,7 +368,7 @@ impl DetailsView {
 
     fn y_spec(&self) -> tv_core::scroll::ScrollSpec {
         let content = RAIL_TOP + RAIL_H + self.base_dy + RAIL_PAD;
-        tv_core::scroll::ScrollSpec::screen(content, self.view_h, self.anchor)
+        tv_core::scroll::ScrollSpec::new(content, self.view_h, self.anchor).end_at_anchor()
     }
 
     pub fn press(&mut self, key: Key, env: &mut Env) -> Outcome {

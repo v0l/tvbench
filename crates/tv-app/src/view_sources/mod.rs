@@ -43,7 +43,6 @@ pub struct SourceFlow {
 pub struct SourceUi {
     appear: Tween,
     sel: Spring,
-    scroll: glass_bench_core::scroll::Scroller,
     keys: ui::FocusAnim,
     last_stage: Option<std::mem::Discriminant<Stage>>,
     last_key_focus: Option<(usize, usize)>,
@@ -80,7 +79,6 @@ impl SourceUi {
         SourceUi {
             appear,
             sel: Spring::new(0.0, spring_cfg::FOCUS_SCALE),
-            scroll: crate::ui::scroller(),
             keys: ui::FocusAnim::new(),
             last_stage: None,
             last_key_focus: None,

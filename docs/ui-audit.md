@@ -33,9 +33,9 @@ Counts are of `crates/tv-app/src` on the current main. A "copy" is a separate im
 | `view_settings/` `scroll`, `glide_to` | `glass_bench_ui::ScrollState` | `scroll_target` passed to `ScrollState::scroll_to` | `ScrollState` wheel and clamp | glide speed is the same at any frame rate |
 | `view_setup/`, `view_sources/` `step` | `Spring` in rows | `scroll_target` in row units, rounded | through `App::scroll_flow_list` | integer rows, copied code |
 | `view_network/` `paint` | `first: usize` window | own rule: keep inside a window | through `scroll_flow_list` | no anchor rule |
-| `view_scan/` `keep_in_view` | `top: usize` per column | own rule, has tests | none | no anchor rule |
+| `view_scan/` `window_top` | `ListScroll` per column, newest first ages | `ListScroll::reveal` | extent clamp in the shared `Scroller` | none |
 | `panel.rs` `paint_list` | none, recomputed per frame | `scroll_target` in row units | through `scroll_flow_list` | stateless |
-| `info_panel.rs` `focus_scroll`, `paint_column` | `offset` argument | `scroll_target` | none | stateless |
+| `info_panel.rs` `item_spans`, `paint_column` | `ListScroll` per column | `ListScroll::follow_span` | shared `Scroller` clamp, held lists snap to an item through `snap_down` | own indicator |
 | `app/pointer_input.rs` `scroll_flow_list` | `list_drag` accumulator | turns drag into Up and Down keys | | a second wheel path for flows |
 
 Duplicates: 11 scroll owners, 9 private wheel clamps, 4 different indicator tracks. The hover rule (`Env::pointer_focus`) is honoured by setting a flag around `focus_at` in `pointer_input.rs` and reading it in 3 views; the others rely on `focus_at` never calling `retarget`. Best base: `scroll_target` (table and property tests in `tv-core/src/scroll.rs`) for the anchor, `glass_bench_ui::list::ScrollState` for wheel, fling and glide. Tests: `scroll_anchor.rs`, `hover_scroll.rs`, `panel_touch.rs`.
@@ -57,16 +57,17 @@ Region focus (Menu, Content, Overlay) is owned once by `app/shell.rs`. Pointer f
 | home, library, search, settings | `FocusGrid::press` returns `Action::Back`, view returns `Outcome::Back` |
 | settings rows | `Action::Back` leaves the rows for the category column |
 | details | `Action::Back` starts the close animation |
-| live | 6 `Key::Back` arms over grid, list, chips and the programme panel |
-| channels, tuner | `Key::Back` returns `PanelOutcome::Close` |
-| metadata, fixmatch | keyboard first (`KeyOutcome::Back` closes it), then `PanelOutcome::Close` |
-| network | `back()` steps pages, keyboard first |
-| scan | Back stops a running scan, a second Back closes |
+| live | `LiveView::back` closes the panel, then the programme list, then leaves; `press_*` no longer match Back |
+| tuner, metadata, fixmatch, logs, scan | `Panel::close_keyboard` then `Panel::back` (default `Close`), called once from `App::panel_key` |
+| network | `NetworkView::close_keyboard` then `back()` steps pages, called once from `App::dispatch` |
+| scan | `ScanScreen::back` stops a running scan, a second Back closes |
 | setup, sources | the `tv_core` state machines step back |
-| player | `overlay.rs`: menus, then the bar, then stop |
+| player | `Overlay::back`: card, skip, menus, bar, then stop |
 | shell | Back in the Menu goes Home |
 
-Routes into Back: Escape and Backspace (outside a field) in `glass_bench_core::input`, the mouse Back and right buttons, the remote Back key (`app/remote.rs`), the edge swipe (`touch_back.rs`, desktop window only), the back pill (`pointer_input.rs` `paint_back_control`, pointer mode only). The back pill is drawn by the shell for every pushed view; that part is already one owner. The order "close the keyboard first" is written 4 times.
+Routes into Back: Escape and Backspace (outside a field) in `glass_bench_core::input`, the mouse Back and right buttons, the remote Back key (`app/remote.rs`), the edge swipe and the two finger tap (`glass_bench_core::input::Input`, every platform), the back pill (`glass_bench_ui::back_pill_for`, drawn by `paint_back_control`, pointer mode only). The order "close the keyboard first" is written once per layer type (`close_keyboard`), and glass_bench `Surface::close_keyboard` lets a screen declare it.
+
+Counts from `scripts/count-back.sh`: `Key::Back` in source files 47 to 31, `fn press` 27 to 26, `KeyName::Back` or `Escape` 12 unchanged. The `fn press` functions are real screen logic: each moves focus or activates inside its own view, and none repeats another. `Panel::press` and `nav::Screen::press` are the trait declarations. Still open: the remaining `Key::Back` arms in `tv_core` setup and sources state machines, `shell.rs` menu Back, and the settings and library grid Back, which return `Action::Back` from the shared `FocusGrid`.
 
 ## Text input and the on screen keyboard
 
@@ -85,8 +86,8 @@ Text reaches the field through 5 ladders in `app.rs` (`type_text`, `backspace`) 
 | Part | Owner | Copies |
 |---|---|---|
 | Tap, drag, wheel, fling, long press classification | `glass_bench_core::input::Input` | 1 |
-| Touch slop before a drag | `touch_slop.rs` on top of `Input`'s own `TOUCH_SLOP` | 2 radii (12 in `Input`, 10 times scale in `window.rs`) |
-| Edge swipe Back | `touch_back.rs` | 1, desktop window only |
+| Touch slop before a drag | `Input`'s own `TOUCH_SLOP` | 1 |
+| Edge swipe Back, two finger tap Back | `Input` (`set_width` from the paint size) | 1, every platform |
 | Hit registry | `pointer::Hits` | 1, filled by each painter |
 | Routing a command to the view | `pointer_input.rs` `hover`, `click`, `scroll`, `navigate`, `apply_edit`, `submit` | 6 ladders over setup, sources, network, panel, page |
 
@@ -140,11 +141,11 @@ What tvbench now takes from the pinned glass_bench, and where the shared part co
 | `text_input_layout`, `TextInputState`, `text_input_geometry` | `text_widget.rs` (caret, scroll, selection and preedit geometry) | the theme tokens are per theme, not per field: tvbench sets `text_size` and `pad` on a copy of the theme for each field | `text_widget::paint` |
 | `text_input` painter | not adopted | it draws the whole string shifted left under a clip, so the layout check reads text starting outside the window; it also paints the `pill_focus` fill where tvbench fields sit on glass | `scenes.rs` `search_long_query`, `hints_search_cjk` |
 | `ScrollState` | `view_settings/` (offset, wheel, glide) | none for Settings | `settings_categories.rs` `settings_scroll_moves_at_the_same_speed_at_any_frame_rate` |
-| `core::scroll::Scroller` | `view_live/`, `view_home/`, `view_library.rs`, `view_search.rs`, `view_details/`, `view_setup/`, `view_sources/` (offset, wheel, drag, timed glide, reduced motion, extent clamp) through `ui::scroller()` and `ui::wheel_glide()` | `Scroller` has no end room or top clearance: `max()` is `content - viewport`, so the last row cannot reach the anchor line. tvbench wraps it with `tv_core::scroll::ScrollSpec::screen(content, view, anchor)`, which adds `view * (1 - anchor)` of end room; each full screen list (home, library, search, details, live, settings) passes `spec.extent()` to `set_extent` and `scroll_target(&spec, ..)` to `scroll_to`. Gap for glass_bench: `ScrollConfig::trailing_inset: f32` or `Scroller::set_insets(&mut self, leading: f32, trailing: f32)`, where `max()` becomes `content - viewport + trailing` when content is longer than the viewport, plus `ScrollTarget::offset_for` honouring the same inset and a top clearance | `Pointable::scroll` in each view; `scroll_walk.rs` walks every row |
+| `core::scroll::Scroller` | `view_live/`, `view_home/`, `view_library.rs`, `view_search.rs`, `view_details/`, `view_setup/`, `view_sources/`, `view_network/` and `panel.rs` `paint_list` (offset, wheel, drag, timed glide, reduced motion, extent clamp) through `ui::scroller()`, `ui::wheel_glide()` and the per list scroller in `pointer::Hits` | glass_bench now has `set_insets`, `set_end_room_when_short`, `trailing_for` and the theme `scroll_anchor`. tvbench still wraps the screen lists with `tv_core::scroll::ScrollSpec::screen`; moving them to the insets is open | `Pointable::scroll` in each view; `scroll_walk.rs` walks every row |
 | `ScrollState` | none: the Settings list scrolls in the widget `Ui` with the theme anchor and `set_end_anchor` | | |
-| scroll indicator | `Indicator::of` in `pointer.rs` builds the thumb for home, library, live and settings | glass_bench has `scroll_thumb` and `scroll_view` but no painter for an indicator outside the content, drawn beside the window edge in pointer mode | `pointer.rs` |
-| `Scroller` | not adopted in `view_network/` (`first`), `view_scan/` (`top`), `panel.rs` `paint_list`, `info_panel.rs` | row index windows that are recomputed every frame with no state; a `Scroller` over row units needs a stateless `offset_for(selected)` helper | `view_scan/mod.rs` `keep_in_view` |
-| `Gesture::Drag` | flow lists (`scroll_flow_list` in `app/pointer_input.rs`) still turn a finger drag into Up and Down presses | needs the router and a `Scroller` per flow list, part of the router slice | `app/pointer_input.rs` |
+| scroll indicator | `Indicator::of` in `pointer.rs` builds the thumb for home, library, live and settings | glass_bench has an indicator widget; tvbench adopts it when the pointer mode track is moved | `pointer.rs` |
+| `Scroller` | `info_panel.rs`, the player menus and `view_scan/` through `list_scroll::ListScroll`, which `pointer::Hits` also uses for flow lists (follow, reveal, hold, wheel glide, touch drag, extent clamp) | none open for these | `scroll_clamp.rs` covers every file that owns a scroller |
+| `Gesture::Drag` | flow lists scroll by `Hits::scroll_rows` (wheel glide, touch drag), no longer Up and Down presses | none | `app/pointer_input.rs` |
 | `ScrollState::follow_focus` | not used | it keeps the row inside a margin; tvbench uses the anchor rule `scroll_target`, so the anchor has to be computed outside and passed to `scroll_to` | `view_settings/` `paint` |
 | `segmented_control` | `view_live/` `paint_chips` with `Overflow::Scroll` and no track | none | `live_chips_layout.rs` |
 | `scroll_thumb` | `ui::row_scroll_thumb` for the Sources editor and Setup lists, the private track and knob deleted | none | `view_sources/paint.rs`, `view_setup/paint.rs` |
@@ -159,5 +160,5 @@ What tvbench now takes from the pinned glass_bench, and where the shared part co
 | Network, scan, setup, sources, panels | the shared anchor rule for long lists | network and scan keep their own window rules |
 | Search, details | every scrolled screen shows a scroll indicator to the pointer | no indicator |
 | Panels, network, setup, sources | a finger drag scrolls the list | a drag is turned into Up and Down presses, one per row pitch |
-| Edge swipe Back | the same on every platform | only the desktop window path reads it; the direct display and webOS do not |
+| Edge swipe Back | the same on every platform | the same: `Input` reads touch events on every platform |
 | Text entry | Back from a text field first closes the keyboard | true for network, metadata, fixmatch; search leaves for the Menu with the query kept |

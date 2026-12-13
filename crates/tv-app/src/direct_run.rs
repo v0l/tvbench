@@ -118,6 +118,8 @@ impl FrameTarget for OffscreenTarget {
     }
 }
 
+const STILL_WIDTH: u32 = 1280;
+
 pub struct DirectLoop<S, H, D, T> {
     pub app: App,
     pub stage: Stage,
@@ -155,6 +157,22 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
             last_plan: None,
             switched: None,
         }
+    }
+
+    pub fn write_still(&mut self, path: &std::path::Path, w: f32, h: f32) -> Result<(), String> {
+        let p = self.app.paint(&mut self.stage, w, h);
+        self.stage.r.render(&p).map_err(|e| e.to_string())?;
+        let (fw, fh, rgba) = self.stage.r.read_rgba().map_err(|e| e.to_string())?;
+        let small = glass_bench_render::frames::downscale(
+            &glass_bench_render::frames::Frame {
+                w: fw,
+                h: fh,
+                rgba,
+            },
+            STILL_WIDTH,
+        );
+        glass_bench_render::image_out::write_png(path, small.w, small.h, &small.rgba)
+            .map_err(|e| e.to_string())
     }
 
     pub fn tick(&mut self, dt: f32) -> Result<PresentOutcome, String> {
@@ -405,6 +423,8 @@ mod real {
             crate::device_input::DeviceInput::start(),
         )));
         let trace_input = std::env::var_os("TVBENCH_TRACE").is_some();
+        let mut settle_at: Option<Instant> = None;
+        let mut still_count = 0u32;
         let started = Instant::now();
         let mut last = Instant::now();
         let mut prev_frame: Option<Instant> = None;
@@ -432,8 +452,27 @@ mod real {
                     log::trace!("input {ev:?}");
                 }
                 lp.app.input(ev);
+                settle_at = Some(now + Duration::from_millis(900));
                 if trace_input {
                     log::info!("state {}", lp.app.input_state());
+                }
+            }
+            if trace_input
+                && settle_at.is_some_and(|t| now >= t)
+                && let Some(mode) = lp.display.mode()
+            {
+                settle_at = None;
+                log::info!(
+                    "{}",
+                    lp.app.focus_trace(mode.width as f32, mode.height as f32)
+                );
+                if let Some(dir) = std::env::var_os("TVBENCH_STILL_DIR") {
+                    still_count += 1;
+                    let path = std::path::Path::new(&dir).join(format!("{still_count:03}.png"));
+                    match lp.write_still(&path, mode.width as f32, mode.height as f32) {
+                        Ok(()) => log::info!("still {}", path.display()),
+                        Err(e) => log::warn!("still {}: {e}", path.display()),
+                    }
                 }
             }
             let frames_before = lp.frames;

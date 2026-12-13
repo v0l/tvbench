@@ -94,7 +94,7 @@ impl Panel for TunerView {
     fn press(&mut self, key: Key, _env: &Env) -> PanelOutcome {
         let n = rows_of(&self.groups).len();
         match key {
-            Key::Back | Key::Select => PanelOutcome::Close,
+            Key::Select => PanelOutcome::Close,
             Key::Up => {
                 self.sel = self.sel.saturating_sub(1);
                 PanelOutcome::None

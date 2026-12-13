@@ -57,6 +57,12 @@ pub trait Panel {
     fn busy(&self) -> bool {
         false
     }
+    fn close_keyboard(&mut self) -> bool {
+        false
+    }
+    fn back(&mut self) -> PanelOutcome {
+        PanelOutcome::Close
+    }
 }
 
 pub struct ListLook<'a> {
@@ -145,9 +151,9 @@ pub fn paint_list(p: &mut Painter, hits: &mut Hits, env: &Env, look: &ListLook) 
     let shown = look.rows.len().min(visible);
     let anchor = lay.anchor_within(top + 12.0, shown.max(1) as f32 * ROW_PITCH);
     let spec = tv_core::scroll::ScrollSpec::new(look.rows.len() as f32, visible as f32, anchor);
-    let first = tv_core::scroll::scroll_target(&spec, look.selected as f32, 1.0).round() as usize;
-    let first = first.min(look.rows.len().saturating_sub(shown));
-    let first = hits.first_row(first, look.rows.len().saturating_sub(shown));
+    let target = tv_core::scroll::scroll_target(&spec, look.selected as f32, 1.0).round();
+    let offset = hits.follow_rows(target, look.rows.len(), shown, env.settings.reduced);
+    let first = (offset.round().max(0.0) as usize).min(look.rows.len().saturating_sub(shown));
     let panel = Rect::new(x, top, w, shown.max(1) as f32 * ROW_PITCH + 12.0);
     ui::glass(p, panel, 40.0, 0.25);
     p.push_clip(panel);

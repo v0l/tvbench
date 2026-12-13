@@ -44,31 +44,44 @@ impl FieldGeom {
 pub struct Hits {
     slots: Vec<Slot>,
     pub field: Option<FieldGeom>,
-    first: std::cell::Cell<usize>,
-    hold: std::cell::Cell<bool>,
+    rows: crate::list_scroll::ListScroll,
 }
 
 impl Hits {
+    pub fn row_scroller(&self) -> std::cell::RefMut<'_, glass_bench_core::scroll::Scroller> {
+        self.rows.scroller()
+    }
+
+    pub fn row_offset(&self) -> f32 {
+        self.rows.offset()
+    }
+
+    pub fn follow_rows(&self, target: f32, count: usize, shown: usize, reduced: bool) -> f32 {
+        self.rows.resolve(target, count as f32, shown as f32, reduced)
+    }
+
+    pub fn scroll_rows(&self, delta_rows: f32, touch: bool) -> bool {
+        self.rows.scroll(delta_rows, touch)
+    }
+
+    pub fn step_rows(&self, dt: f32) {
+        self.rows.step(dt);
+    }
+
+    pub fn reset_rows(&self) {
+        self.rows.reset();
+    }
+
     pub fn hold_scroll(&self) {
-        self.hold.set(true);
+        self.rows.hold();
     }
 
     pub fn follow_focus(&self) {
-        self.hold.set(false);
+        self.rows.follow_focus();
     }
 
     pub fn held(&self) -> bool {
-        self.hold.get()
-    }
-
-    pub fn first_row(&self, followed: usize, last_possible: usize) -> usize {
-        let at = if self.hold.get() {
-            self.first.get().min(last_possible)
-        } else {
-            followed
-        };
-        self.first.set(at);
-        at
+        !self.rows.following()
     }
 
     pub fn begin(&mut self) {

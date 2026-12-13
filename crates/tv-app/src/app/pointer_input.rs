@@ -258,6 +258,10 @@ impl App {
         self.field_ref().map(|f| f.caret())
     }
 
+    pub fn field_caret_x(&self) -> Option<f32> {
+        self.field_geom().map(|g| g.text_x + g.caret_x)
+    }
+
     pub fn field_char_point(&self, chars: usize) -> Option<Point> {
         let g = self.field_geom()?;
         let f = self.field_ref()?;
@@ -746,15 +750,7 @@ impl App {
     }
 
     fn flow_hit(&self, x: f32, y: f32) -> Option<Target> {
-        if let Some(s) = &self.setup {
-            s.hits().at(x, y)
-        } else if let Some(s) = &self.sources {
-            s.hits().at(x, y)
-        } else if let Some(v) = &self.network_view {
-            v.hits().at(x, y)
-        } else {
-            self.panel.as_ref().and_then(|p| p.hits().at(x, y))
-        }
+        self.flow_hits().and_then(|h| h.at(x, y))
     }
 
     fn flow_row_pitch(&self) -> f32 {
@@ -885,23 +881,33 @@ impl App {
             .unwrap_or(0)
     }
 
-    fn scroll_flow_list(&mut self, dy: f32) {
-        let row = self.flow_row_pitch();
-        if self.playback.is_active() || self.text_entry_active() {
-            return;
-        }
-        self.list_drag += self.design_delta(dy);
-        while self.list_drag >= row {
-            self.list_drag -= row;
-            self.press(Key::Down);
-        }
-        while self.list_drag <= -row {
-            self.list_drag += row;
-            self.press(Key::Up);
+    fn flow_hits(&self) -> Option<&crate::pointer::Hits> {
+        if let Some(s) = &self.setup {
+            Some(s.hits())
+        } else if let Some(s) = &self.sources {
+            Some(s.hits())
+        } else if let Some(v) = &self.network_view {
+            Some(v.hits())
+        } else {
+            self.panel.as_ref().map(|p| p.hits())
         }
     }
 
-    fn player_scroll(&mut self, p: Point, _dx: f32, dy: f32) {
+    pub fn flow_row_offset(&self) -> f32 {
+        self.flow_hits().map(|h| h.row_offset()).unwrap_or(0.0)
+    }
+
+    fn scroll_flow_list(&mut self, dy: f32, touch: bool) {
+        if self.playback.is_active() || self.text_entry_active() {
+            return;
+        }
+        let rows = self.design_delta(dy) / self.flow_row_pitch();
+        if let Some(hits) = self.flow_hits() {
+            hits.scroll_rows(rows, touch);
+        }
+    }
+
+    fn player_scroll(&mut self, p: Point, _dx: f32, dy: f32, touch: bool) {
         let (x, y) = self.to_design(p);
         let dy = self.design_delta(dy);
         let Some(menu) = self.controls.overlay.focus.menu() else {
@@ -913,19 +919,21 @@ impl App {
         };
         self.controls.overlay.idle = 0.0;
         if menu == crate::overlay::Menu::Stats {
-            self.controls.info_scroll[col.min(1)].wheel(dy);
+            self.controls.info_scroll[col.min(1)].scroll(dy, touch);
         } else {
-            self.controls.menu_scroll.wheel(dy / crate::overlay_view::MENU_ROW_H);
+            self.controls
+                .menu_scroll
+                .scroll(dy / crate::overlay_view::MENU_ROW_H, touch);
         }
     }
 
     fn scroll(&mut self, p: Point, dx: f32, dy: f32, touch: bool) {
         if self.in_flow() {
-            self.scroll_flow_list(dy);
+            self.scroll_flow_list(dy, touch);
             return;
         }
         if self.playback.is_active() {
-            self.player_scroll(p, dx, dy);
+            self.player_scroll(p, dx, dy, touch);
             return;
         }
         let at = self.to_design(p);
@@ -951,32 +959,39 @@ impl App {
         ui::pointer_mode() && self.pushed_view_open()
     }
 
-    pub fn back_pill_rect(lay: &Layout) -> Rect {
-        Rect::new(lay.left().min(lay.w * 0.05), 4.0, 150.0, 36.0)
-    }
-
     pub fn back_control_rect(&self) -> Option<Rect> {
         self.back_hit
     }
 
-    fn paint_back_control(&mut self, p: &mut Painter, lay: &Layout) {
-        if !self.back_control_wanted() {
-            self.back_hit = None;
-            return;
+    fn paint_back_control(&mut self, st: &mut Stage, p: &mut Painter, lay: &Layout) {
+        let mut nav = glass_bench_core::nav::NavStack::new(());
+        if self.back_control_wanted() {
+            nav.push(());
         }
-        let r = Self::back_pill_rect(lay);
-        ui::glass(p, r, 18.0, 0.6);
-        p.text(
-            r.x + 22.0,
-            r.y + 4.0,
-            "< Back",
-            TextStyle::new(24.0, 700, ui::txt(0.95)).width(r.w - 32.0),
+        let scale = glass_bench_core::Scale {
+            factor: 1.0,
+            width_dp: lay.w,
+            height_dp: lay.h,
+        };
+        let mut skin = ui::skin();
+        skin.theme.type_scale.button = 24.0;
+        skin.theme.spacing.button_pad = 24.0;
+        let pill = glass_bench_ui::back_pill_for(
+            &nav,
+            &mut st.r,
+            &skin,
+            &scale,
+            lay.left().min(lay.w * 0.05),
+            4.0,
         );
-        self.back_hit = Some(r);
+        if let Some(l) = &pill {
+            glass_bench_ui::back_pill(p, &skin, l, 0.0);
+        }
+        self.back_hit = pill.map(|l| l.hit);
     }
 
     pub fn paint_input_overlays(&mut self, st: &mut Stage, p: &mut Painter, lay: &Layout) {
-        self.paint_back_control(p, lay);
+        self.paint_back_control(st, p, lay);
         if self.scroll_age < INDICATOR_SECS
             && self.setup.is_none()
             && self.sources.is_none()

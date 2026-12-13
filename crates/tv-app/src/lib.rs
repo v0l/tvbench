@@ -110,6 +110,7 @@ pub mod overlay;
 pub mod overlay_view;
 pub mod playback;
 pub mod playback_info;
+pub mod zap_stages;
 pub mod play_metrics;
 pub mod debug_osd;
 pub mod platform;
@@ -136,8 +137,6 @@ pub mod stills;
 pub mod subtitle_prefs;
 pub mod surface_size;
 pub mod text_widget;
-pub mod touch_back;
-pub mod touch_slop;
 pub mod textures;
 pub mod ui;
 #[cfg(feature = "os")]

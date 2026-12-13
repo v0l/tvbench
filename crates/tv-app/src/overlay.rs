@@ -227,15 +227,36 @@ impl Overlay {
         self.scrub.take()
     }
 
+    pub fn back(&mut self, cx: &Context) -> Action {
+        self.idle = 0.0;
+        if cx.card_offered && self.card_focused {
+            self.card_focused = false;
+            return Action::CancelNext;
+        }
+        if cx.skip_offered && self.skip_focused {
+            self.skip_focused = false;
+            return Action::None;
+        }
+        match self.focus.clone() {
+            Focus::Hidden => return Action::Stop,
+            Focus::Seek => {
+                self.commit_scrub();
+                self.focus = Focus::Hidden;
+            }
+            Focus::Bar(_) => self.focus = Focus::Hidden,
+            Focus::Tabs(m) | Focus::Menu(m, _) => self.focus = Focus::Bar(self.chip_for(m, cx)),
+        }
+        Action::None
+    }
+
     pub fn press(&mut self, key: Key, cx: &Context) -> Action {
+        if key == Key::Back {
+            return self.back(cx);
+        }
         self.idle = 0.0;
         if cx.card_offered && self.card_focused {
             return match key {
                 Key::Select => Action::NextEpisode,
-                Key::Back => {
-                    self.card_focused = false;
-                    Action::CancelNext
-                }
                 Key::Up | Key::Down => {
                     self.card_focused = false;
                     Action::None
@@ -249,10 +270,6 @@ impl Overlay {
                     self.skip_focused = false;
                     Action::Skip
                 }
-                Key::Back => {
-                    self.skip_focused = false;
-                    Action::None
-                }
                 _ => {
                     self.skip_focused = false;
                     Action::None
@@ -261,7 +278,6 @@ impl Overlay {
         }
         match self.focus.clone() {
             Focus::Hidden => match key {
-                Key::Back => Action::Stop,
                 Key::Select if cx.card_offered => {
                     self.card_focused = true;
                     self.focus = Focus::Bar(self.default_chip(cx));
@@ -280,7 +296,7 @@ impl Overlay {
                     self.focus = Focus::Seek;
                     self.arrow(key, cx)
                 }
-                Key::Up | Key::Down => {
+                _ => {
                     self.focus = Focus::Bar(self.default_chip(cx));
                     Action::None
                 }
@@ -298,15 +314,10 @@ impl Overlay {
                     }
                     Action::None
                 }
-                Key::Select => match self.commit_scrub() {
+                _ => match self.commit_scrub() {
                     Some(t) => Action::SeekTo(t),
                     None => Action::TogglePause,
                 },
-                Key::Back => {
-                    self.commit_scrub();
-                    self.focus = Focus::Hidden;
-                    Action::None
-                }
             },
             Focus::Bar(i) => {
                 let n = cx.chips.len().max(1);
@@ -329,11 +340,7 @@ impl Overlay {
                         }
                         Action::None
                     }
-                    Key::Back => {
-                        self.focus = Focus::Hidden;
-                        Action::None
-                    }
-                    Key::Select => self.activate(cx.chips.get(i).copied(), cx),
+                    _ => self.activate(cx.chips.get(i).copied(), cx),
                 }
             }
             Focus::Tabs(m) => match key {
@@ -345,12 +352,7 @@ impl Overlay {
                     self.focus = Focus::Menu(m, 0);
                     Action::None
                 }
-                Key::Up => Action::None,
-                Key::Back => {
-                    let back = self.chip_for(m, cx);
-                    self.focus = Focus::Bar(back);
-                    Action::None
-                }
+                _ => Action::None,
             },
             Focus::Menu(m, i) => {
                 let n = cx.menu_len.max(1);
@@ -382,12 +384,7 @@ impl Overlay {
                         self.focus = Focus::Bar(back);
                         Action::None
                     }
-                    Key::Select => Action::Pick(m, i),
-                    Key::Back => {
-                        let back = self.chip_for(m, cx);
-                        self.focus = Focus::Bar(back);
-                        Action::None
-                    }
+                    _ => Action::Pick(m, i),
                 }
             }
         }

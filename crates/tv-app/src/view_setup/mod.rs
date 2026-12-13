@@ -88,7 +88,6 @@ pub struct SetupView {
     runner: Runner,
     appear: Tween,
     sel: Spring,
-    scroll: glass_bench_core::scroll::Scroller,
     keys: FocusAnim,
     last_key_focus: Option<(usize, usize)>,
     last_kind: std::mem::Discriminant<Screen>,
@@ -241,7 +240,6 @@ impl SetupView {
             runner,
             appear,
             sel: Spring::new(0.0, spring_cfg::FOCUS_SCALE),
-            scroll: crate::ui::scroller(),
             keys: FocusAnim::new(),
             last_key_focus: None,
             last_selected: 0,
@@ -363,7 +361,8 @@ impl SetupView {
                 curve::SCREEN,
             );
             self.sel.snap(0.0);
-            self.scroll
+            self.hits
+                .row_scroller()
                 .restore(glass_bench_core::scroll::ScrollSnapshot { offset: 0.0 });
             self.last_selected = 0;
             self.keys = FocusAnim::new();
@@ -382,18 +381,17 @@ impl SetupView {
         let selected = self.setup.selected();
         self.sel.set_target(selected as f32);
         let rows = describe(&self.setup).rows.len() as f32;
-        let spec = tv_core::scroll::ScrollSpec::new(rows, VISIBLE_ROWS as f32, env.layout.anchor);
+        let spec = tv_core::scroll::ScrollSpec::new(rows, VISIBLE_ROWS as f32, crate::ui::scroll_anchor());
         let first = tv_core::scroll::scroll_target(&spec, selected as f32, 1.0).round();
-        self.scroll.set_reduced(env.settings.reduced);
-        self.scroll.set_extent(rows, VISIBLE_ROWS as f32);
-        self.scroll.scroll_to(first);
+        self.hits
+            .follow_rows(first, rows as usize, VISIBLE_ROWS, env.settings.reduced);
         if env.settings.reduced {
             let s = self.sel.target;
             self.sel.snap(s);
         } else {
             self.sel.step(dt);
         }
-        self.scroll.step(dt);
+        self.hits.step_rows(dt);
         self.keys.step(dt, env.settings.reduced);
     }
 }

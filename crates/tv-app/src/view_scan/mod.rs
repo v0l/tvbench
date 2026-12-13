@@ -34,28 +34,21 @@ const SV_H: f32 = 52.0;
 const LIST_HEAD: f32 = 52.0;
 const CURRENT_H: f32 = 150.0;
 
-pub fn keep_in_view(top: usize, sel: Option<usize>, visible: usize, len: usize) -> usize {
+pub fn window_top(scroll: &crate::list_scroll::ListScroll, sel: Option<usize>, visible: usize, len: usize) -> usize {
     if len == 0 {
         return 0;
     }
     let newest = len - 1;
     let visible = visible.max(1);
-    let Some(s) = sel.map(|s| s.min(newest)) else {
-        return newest;
-    };
-    let mut top = top.min(newest);
-    if s > top {
-        top = s;
-    } else if s + visible <= top {
-        top = s + visible - 1;
-    }
-    top.max((visible - 1).min(newest))
+    let span = sel.map(|s| (s.min(newest) as f32, 1.0));
+    let bottom = scroll.reveal(span, len as f32, visible as f32, true).round().max(0.0) as usize;
+    (bottom + visible - 1).min(newest)
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 struct ListState {
     sel: Option<usize>,
-    top: usize,
+    scroller: crate::list_scroll::ListScroll,
 }
 
 impl ListState {
@@ -357,20 +350,21 @@ impl ScanScreen {
 }
 
 impl Panel for ScanScreen {
+    fn back(&mut self) -> PanelOutcome {
+        self.refresh();
+        if self.view.running {
+            if let Some(c) = &self.ctl {
+                c.stop();
+            }
+            self.refresh();
+            PanelOutcome::None
+        } else {
+            PanelOutcome::Close
+        }
+    }
+
     fn press(&mut self, key: Key, _env: &Env) -> PanelOutcome {
         match key {
-            Key::Back => {
-                self.refresh();
-                if self.view.running {
-                    if let Some(c) = &self.ctl {
-                        c.stop();
-                    }
-                    self.refresh();
-                    PanelOutcome::None
-                } else {
-                    PanelOutcome::Close
-                }
-            }
             Key::Select => {
                 if !self.started {
                     self.start(false);
@@ -401,6 +395,7 @@ impl Panel for ScanScreen {
                 self.side = Side::Services;
                 PanelOutcome::None
             }
+            Key::Back => PanelOutcome::None,
         }
     }
 
@@ -530,14 +525,15 @@ mod tests {
 
     #[test]
     fn the_window_keeps_the_focused_row_put_when_rows_are_appended() {
-        assert_eq!(keep_in_view(0, None, 5, 0), 0);
-        assert_eq!(keep_in_view(0, None, 5, 3), 2);
-        assert_eq!(keep_in_view(0, None, 5, 20), 19);
-        let top = keep_in_view(19, Some(17), 5, 20);
+        let s = ListState::default();
+        assert_eq!(window_top(&s.scroller, None, 5, 0), 0);
+        assert_eq!(window_top(&s.scroller, None, 5, 3), 2);
+        assert_eq!(window_top(&s.scroller, None, 5, 20), 19);
+        let top = window_top(&s.scroller, Some(17), 5, 20);
         assert_eq!(top, 19);
-        assert_eq!(keep_in_view(top, Some(17), 5, 25), 19, "appends leave it");
-        assert_eq!(keep_in_view(19, Some(10), 5, 20), 14);
-        assert_eq!(keep_in_view(14, Some(18), 5, 20), 18);
-        assert_eq!(keep_in_view(19, Some(0), 5, 20), 4);
+        assert_eq!(window_top(&s.scroller, Some(17), 5, 25), 19, "appends leave it");
+        assert_eq!(window_top(&s.scroller, Some(10), 5, 25), 14);
+        assert_eq!(window_top(&s.scroller, Some(18), 5, 25), 18);
+        assert_eq!(window_top(&s.scroller, Some(0), 5, 25), 4);
     }
 }

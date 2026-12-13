@@ -14,6 +14,7 @@ pub use prefs::*;
 
 use std::collections::HashMap;
 
+use glass_bench_core::settings::RowKind;
 use glass_bench_core::Scale;
 use glass_bench_core::focus::{FocusGrid, RowSpec};
 use glass_bench_core::motion::{Tween, curve, time};
@@ -92,6 +93,7 @@ pub struct SettingsView {
     queue: Vec<glass_bench_core::input::Event>,
     changes: Vec<Change>,
     look_key: (bool, u32),
+    list_span: (f32, f32),
     remembered_focus: Option<Id>,
     grid: FocusGrid,
     cells: Vec<Cell>,
@@ -122,13 +124,16 @@ pub struct SettingsView {
     pitch: f32,
 }
 
-fn look_for(env: &Env) -> Look {
-    look(env.settings.high_contrast, settings_anchor(env))
+fn look_for(env: &Env, span: (f32, f32)) -> Look {
+    look(env.settings.high_contrast, settings_anchor(env, span))
 }
 
-pub(crate) fn settings_anchor(env: &Env) -> f32 {
-    let height = (env.layout.h - TOP - BOTTOM).max(120.0);
-    env.layout.anchor_within(TOP, height)
+pub(crate) fn settings_span(env: &Env) -> (f32, f32) {
+    (TOP, (env.layout.h - TOP - BOTTOM).max(120.0))
+}
+
+pub(crate) fn settings_anchor(env: &Env, span: (f32, f32)) -> f32 {
+    env.layout.anchor_within(span.0, span.1)
 }
 
 pub fn look(high_contrast: bool, scroll_anchor: f32) -> Look {
@@ -177,12 +182,16 @@ impl SettingsView {
             height_dp: (env.layout.h - TOP - BOTTOM) / UNIT,
         };
         let mut v = SettingsView {
-            ui: Ui::new(look_for(env), scale),
+            ui: Ui::new(look_for(env, settings_span(env)), scale),
+            list_span: settings_span(env),
             nav: NavStack::new(0),
             screen: SettingsScreen::new(glass_bench_core::settings::SettingsModel::new(Vec::new())),
             queue: Vec::new(),
             changes: Vec::new(),
-            look_key: (env.settings.high_contrast, settings_anchor(env).to_bits()),
+            look_key: (
+                env.settings.high_contrast,
+                settings_anchor(env, settings_span(env)).to_bits(),
+            ),
             remembered_focus: None,
             grid: FocusGrid::new(vec![RowSpec::strip(1)]),
             cells: Vec::new(),
@@ -236,6 +245,11 @@ impl SettingsView {
         self.list_rect.y + r.y * UNIT
     }
 
+    pub fn rows_viewport(&self) -> f32 {
+        let (list, _) = self.nav_list();
+        self.ui.scroller(list).map_or(0.0, |s| s.viewport()) * UNIT
+    }
+
     pub fn active_grid(&self) -> &FocusGrid {
         &self.grid
     }
@@ -256,6 +270,39 @@ impl SettingsView {
 
     pub fn scroll_offset(&self) -> f32 {
         self.ui.offset(self.screen.list_id()) * UNIT
+    }
+
+    pub fn scroll_max(&self) -> f32 {
+        self.ui
+            .scroller(self.screen.list_id())
+            .map(|s| s.max())
+            .unwrap_or(0.0)
+            * UNIT
+    }
+
+    pub fn scroll_viewport(&self) -> f32 {
+        self.ui
+            .scroller(self.screen.list_id())
+            .map(|s| s.viewport())
+            .unwrap_or(0.0)
+            * UNIT
+    }
+
+    pub fn shown_row_count(&self) -> usize {
+        self.screen.row_count()
+    }
+
+    pub fn shown_row_labels(&self) -> Vec<(String, bool)> {
+        let Page::Path(p) = &self.screen.page else {
+            return Vec::new();
+        };
+        let rows = self.screen.model.page(p).map(|(_, r)| r).unwrap_or(&[]);
+        rows.iter()
+            .map(|r| {
+                let actionable = !matches!(r.kind, RowKind::Heading | RowKind::Info(_));
+                (r.label.clone(), actionable)
+            })
+            .collect()
     }
 
     pub fn category(&self) -> CategoryId {

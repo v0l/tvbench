@@ -22,9 +22,10 @@ impl ScrollSpec {
         }
     }
 
-    pub fn screen(content_height: f32, view_height: f32, anchor: f32) -> ScrollSpec {
-        let anchor = anchor.clamp(0.0, 1.0);
-        ScrollSpec::new(content_height, view_height, anchor).end_room(view_height * (1.0 - anchor))
+    pub fn end_at_anchor(self) -> ScrollSpec {
+        let anchor = self.anchor.clamp(0.0, 1.0);
+        let room = self.view_height * (1.0 - anchor);
+        self.end_room(room)
     }
 
     pub fn extent(&self) -> f32 {
@@ -168,7 +169,7 @@ mod tests {
                 let pitch = 470.0;
                 let h = 380.0;
                 let content = 700.0 + rows as f32 * pitch + 40.0;
-                let spec = ScrollSpec::screen(content, view, A);
+                let spec = ScrollSpec::new(content, view, A).end_at_anchor();
                 assert!((spec.extent() - spec.max_offset() - view).abs() < 0.01);
                 for r in 0..rows {
                     let top = 700.0 + r as f32 * pitch;
@@ -191,14 +192,14 @@ mod tests {
 
     #[test]
     fn a_list_that_fits_has_no_end_room() {
-        let spec = ScrollSpec::screen(900.0, 1000.0, A);
+        let spec = ScrollSpec::new(900.0, 1000.0, A).end_at_anchor();
         assert_eq!(spec.max_offset(), 0.0);
         assert_eq!(spec.extent(), 1000.0);
     }
 
     #[test]
     fn a_short_list_that_scrolls_when_short_still_reaches_the_line() {
-        let spec = ScrollSpec::screen(900.0, 1000.0, A).scroll_when_short();
+        let spec = ScrollSpec::new(900.0, 1000.0, A).end_at_anchor().scroll_when_short();
         let off = scroll_target(&spec, 700.0, 160.0);
         assert!(((780.0 - off) / 1000.0 - A).abs() < 0.001);
         assert_eq!(scroll_target(&spec, 100.0, 160.0), 0.0);
@@ -206,7 +207,7 @@ mod tests {
 
     #[test]
     fn the_last_row_stops_on_the_line_and_no_further() {
-        let spec = ScrollSpec::screen(5040.0, 1000.0, A).last_row(4800.0, 200.0);
+        let spec = ScrollSpec::new(5040.0, 1000.0, A).end_at_anchor().last_row(4800.0, 200.0);
         let off = scroll_target(&spec, 4800.0, 200.0);
         assert!(((4900.0 - off) / 1000.0 - A).abs() < 0.001);
         assert!((spec.max_offset() - off).abs() < 0.001);

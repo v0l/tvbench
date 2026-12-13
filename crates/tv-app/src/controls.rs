@@ -308,7 +308,8 @@ impl Controls {
             hdr: self.hdr_view.clone(),
             source_url: pb.source_url(),
             signal: pb.signal,
-            zap_ms: pb.zap_ms,
+            zap_ms: pb.zap.total_ms(),
+            zap_stages: pb.zap.rows(),
             live: s.live,
             audio_only: s.audio_only,
             outlook: self.outlook_reason.clone(),
@@ -698,6 +699,8 @@ impl Controls {
         self.overlay.step(dt, paused);
         self.fade.follow(self.overlay.visible(), reduced);
         self.fade.step(dt);
+        self.info_scroll.iter().for_each(|s| s.step(dt));
+        self.menu_scroll.step(dt);
     }
 
     pub fn subtitle_for(&self, pb: &Playback) -> Option<Subtitle> {

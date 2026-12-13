@@ -2,18 +2,17 @@ use super::*;
 
 impl NetworkView {
     pub fn press(&mut self, key: Key, env: &Env) {
+        self.hits.follow_focus();
         if let Some(e) = &mut self.entry {
             match e.kb.press(key) {
                 KeyOutcome::Done => self.entry_done(),
-                KeyOutcome::Back => self.entry = None,
-                KeyOutcome::None => {}
+                KeyOutcome::None | KeyOutcome::Back => {}
             }
             return;
         }
         match key {
             Key::Up => self.move_sel(false),
             Key::Down => self.move_sel(true),
-            Key::Back => self.back(),
             Key::Select => self.select(env),
             _ => {}
         }
@@ -26,6 +25,7 @@ impl NetworkView {
     }
 
     pub fn focus_at(&mut self, row: usize, col: usize) -> bool {
+        self.hits.hold_scroll();
         if let Some(e) = &mut self.entry {
             return e.kb.focus_cell(row, col);
         }
@@ -61,7 +61,11 @@ impl NetworkView {
         }
     }
 
-    pub(super) fn back(&mut self) {
+    pub fn close_keyboard(&mut self) -> bool {
+        self.entry.take().is_some()
+    }
+
+    pub fn back(&mut self) {
         if self.waiting.is_some() {
             return;
         }
@@ -76,7 +80,7 @@ impl NetworkView {
             _ => {
                 self.page = Page::Main;
                 self.sel = self.first_actionable();
-                self.first = 0;
+                self.hits.reset_rows();
             }
         }
     }
@@ -84,7 +88,7 @@ impl NetworkView {
     pub(super) fn go(&mut self, page: Page) {
         self.page = page;
         self.message = None;
-        self.first = 0;
+        self.hits.reset_rows();
         self.sel = self.first_actionable();
     }
 

@@ -24,7 +24,7 @@ A device build needs an Apple Development identity and a development provisionin
 
 ## Touch
 
-The setup flow skips the Wifi step because the device owns its network. A swipe in from the left edge and a two finger tap both send Escape, which is back everywhere a remote or keyboard has it (`touch_back.rs`, covered by unit tests).
+The setup flow skips the Wifi step because the device owns its network. A swipe in from the left edge and a two finger tap both send Back, which is back everywhere a remote or keyboard has it (`glass_bench_core::input::Input`, covered by unit tests).
 
 ## Verified
 

@@ -48,6 +48,9 @@ fn live() -> App {
     let mut a = App::new();
     a.wait_loaded();
     a.open_live_with_model(EpgModel::new(channels(200), T0 + 600, 3 * 3600));
+    a.live_view_mut()
+        .unwrap()
+        .set_clock_offset(T0 + 600 - tv_app::view_details::now_secs());
     a.settle(0.3);
     a
 }
@@ -201,6 +204,127 @@ fn a_still_pointer_over_a_long_live_list_holds_the_offset() {
 }
 
 #[test]
+fn a_kept_offset_is_clamped_when_the_settings_page_changes_to_a_shorter_one() {
+    let mut st = stage();
+    let mut a = app_for("settings_long");
+    common::rested(&mut a, &mut st, W, H);
+    for _ in 0..40 {
+        wheel(&mut a, -5.0);
+        frames(&mut a, &mut st, W, H, 2);
+    }
+    frames(&mut a, &mut st, W, H, 60);
+    let long_end = a.settings_view().unwrap().scroll_offset();
+    assert!(long_end > 0.0, "the long page scrolled");
+    a.press(Key::Back);
+    a.settle(0.5);
+    frames(&mut a, &mut st, W, H, 30);
+    for _ in 0..4 {
+        a.press(Key::Down);
+    }
+    a.press(Key::Select);
+    a.settle(0.5);
+    frames(&mut a, &mut st, W, H, 60);
+    let v = a.settings_view().unwrap();
+    assert!(
+        v.scroll_offset() < long_end,
+        "the offset {} of the long page was kept on a different page",
+        v.scroll_offset()
+    );
+    let cells = snapshot(&a);
+    assert!(
+        cells.iter().any(|(_, r)| r.bottom() > 0.0 && r.y < H),
+        "no row on screen after switching page"
+    );
+}
+
+#[test]
+fn the_end_of_the_long_settings_page_shows_its_last_rows_and_no_actionable_cell_is_missing() {
+    let mut st = stage();
+    let mut a = app_for("settings_long");
+    common::rested(&mut a, &mut st, W, H);
+    for _ in 0..200 {
+        wheel(&mut a, -5.0);
+        frames(&mut a, &mut st, W, H, 1);
+    }
+    frames(&mut a, &mut st, W, H, 90);
+    st.begin_frame(1.0 / 60.0);
+    let p = a.paint(&mut st, W, H);
+    let boxes = st.r.measured_text_boxes(&p);
+    let v = a.settings_view().unwrap();
+    assert!((v.scroll_offset() - v.scroll_max()).abs() < 0.5, "not at the end");
+    let rows = v.shown_row_labels();
+    assert_eq!(rows.len(), v.shown_row_count());
+    let last = rows.last().unwrap();
+    let seen = |label: &str| {
+        boxes
+            .iter()
+            .any(|(t, x, y, _, h)| t == label && *x > 320.0 && *y >= 100.0 && *y + *h <= H)
+    };
+    assert!(seen(&last.0), "the last row {:?} is not painted at the end", last.0);
+    let trailing_plain = rows.iter().rev().take_while(|(_, actionable)| !actionable).count();
+    let first_plain = rows.len() - trailing_plain;
+    for (label, _) in &rows[first_plain..] {
+        assert!(seen(label), "the trailing plain row {label:?} is not painted");
+    }
+    let actionable = rows.iter().filter(|(_, a)| *a).count();
+    let built = a.focus_cells().len();
+    let on_screen = snapshot(&a).iter().filter(|(_, r)| r.bottom() > 0.0 && r.y < H).count();
+    assert!(actionable > 0 && built == 0, "{built} hit cells at the end, {actionable} actionable rows above");
+    assert_eq!(
+        on_screen, 0,
+        "every actionable row sits above the last plain rows at the end"
+    );
+    assert!(trailing_plain > 0, "the page ends on plain rows, so no hit cell is correct");
+    if let Ok(dir) = std::env::var("TVBENCH_STILLS_DIR") {
+        st.r.render(&p).unwrap();
+        let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+        let path = std::path::Path::new(&dir).join("settings_long_end_1280x720.png");
+        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+    }
+}
+
+#[test]
+fn a_short_page_changed_to_the_long_one_starts_at_the_top() {
+    let mut st = stage();
+    let mut a = app_for("settings_long");
+    common::rested(&mut a, &mut st, W, H);
+    for _ in 0..40 {
+        wheel(&mut a, -5.0);
+        frames(&mut a, &mut st, W, H, 2);
+    }
+    frames(&mut a, &mut st, W, H, 60);
+    a.press(Key::Back);
+    a.settle(0.5);
+    for _ in 0..4 {
+        a.press(Key::Down);
+    }
+    a.press(Key::Select);
+    a.settle(0.5);
+    frames(&mut a, &mut st, W, H, 60);
+    let short = a.settings_view().unwrap().scroll_max();
+    assert!(short < 1.0, "the second page is meant to be short, max {short}");
+    a.press(Key::Back);
+    a.settle(0.5);
+    for _ in 0..4 {
+        a.press(Key::Up);
+    }
+    a.press(Key::Select);
+    a.settle(0.5);
+    frames(&mut a, &mut st, W, H, 60);
+    let v = a.settings_view().unwrap();
+    assert!(v.scroll_max() > 100.0, "the third page is meant to be long");
+    assert!(
+        v.scroll_offset() <= 0.5,
+        "a stale offset {} on the long page",
+        v.scroll_offset()
+    );
+    assert!(
+        snapshot(&a).iter().any(|(_, r)| r.y >= 100.0 && r.bottom() <= H),
+        "no first row on screen"
+    );
+}
+
+#[test]
 fn the_wheel_never_scrolls_past_either_end_on_any_list() {
     let mut st = stage();
     for name in ["live", "library", "movies", "settings_long", "search"] {
@@ -221,6 +345,15 @@ fn the_wheel_never_scrolls_past_either_end_on_any_list() {
         }
         frames(&mut a, &mut st, W, H, 90);
         let end = snapshot(&a);
+        let painted = {
+            st.begin_frame(1.0 / 60.0);
+            let p = a.paint(&mut st, W, H);
+            p.text_boxes()
+                .iter()
+                .filter(|(_, x, y, _, h)| *x > 320.0 && *y > 130.0 && *y + *h <= H + 1.0)
+                .count()
+        };
+        assert!(painted > 0, "{name}: the wheel scrolled every row off the screen");
         for _ in 0..40 {
             wheel(&mut a, -5.0);
         }

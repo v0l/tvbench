@@ -419,6 +419,41 @@ fn the_current_block_shows_the_live_signal_and_services_appear_while_scanning() 
 }
 
 #[test]
+fn scan_screen_still_when_asked() {
+    let Ok(dir) = std::env::var("TVBENCH_STILLS_DIR") else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut a = app_with("still", Arc::new(SlowSky));
+    a.open_scan_with(job(Arc::new(SlowSky)));
+    a.press(Key::Select);
+    wait_until(&mut a, "services", || scan_view().board.found.len() >= 6);
+    cancel_scan();
+    wait_until(&mut a, "stop", || !scan_view().running);
+    a.press(Key::Right);
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    for (w, h) in [(1280.0_f32, 720.0_f32), (390.0, 844.0)] {
+        for _ in 0..30 {
+            a.step(1.0 / 60.0);
+            st.begin_frame(1.0 / 60.0);
+            let _ = a.paint(&mut st, w, h);
+        }
+        st.begin_frame(1.0 / 60.0);
+        let p = a.paint(&mut st, w, h);
+        st.r.render(&p).unwrap();
+        let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+        glass_bench_render::image_out::write_png(
+            &dir.join(format!("scan_{w}x{h}.png")),
+            fw,
+            fh,
+            &rgba,
+        )
+        .unwrap();
+    }
+}
+
+#[test]
 fn journey_move_to_the_services_select_one_and_back_keeps_them() {
     let mut a = app_with("services", Arc::new(SlowSky));
     a.open_scan_with(job(Arc::new(SlowSky)));

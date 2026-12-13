@@ -203,7 +203,6 @@ pub struct App {
     focus_logged: Option<(&'static str, usize, usize)>,
     remote_names: Option<crate::webos_input::Hints>,
     scroll_age: f32,
-    list_drag: f32,
     rehover: f32,
     key_anchor: Option<tv_core::input::Point>,
     last_motion: Option<f32>,
@@ -498,7 +497,6 @@ impl App {
             focus_logged: None,
             remote_names: None,
             scroll_age: 99.0,
-            list_drag: 0.0,
             rehover: 0.0,
             key_anchor: None,
             last_motion: None,
@@ -718,6 +716,10 @@ impl App {
         }
     }
 
+    pub fn open_logs(&mut self) {
+        self.apply(Outcome::OpenLogs);
+    }
+
     pub fn open_tuner(&mut self) {
         self.apply(Outcome::OpenTuner);
     }
@@ -805,7 +807,13 @@ impl App {
     fn panel_key(&mut self, key: Key) {
         let Some(p) = &mut self.panel else { return };
         p.hits().follow_focus();
-        let out = p.press(key, &self.env);
+        let out = if key != Key::Back {
+            p.press(key, &self.env)
+        } else if p.close_keyboard() {
+            crate::panel::PanelOutcome::None
+        } else {
+            p.back()
+        };
         self.panel_outcome(out);
     }
 
@@ -1158,7 +1166,13 @@ impl App {
             return;
         }
         if let Some(n) = &mut self.network_view {
-            n.press(key, &self.env);
+            if key == Key::Back {
+                if !n.close_keyboard() {
+                    n.back();
+                }
+            } else {
+                n.press(key, &self.env);
+            }
             return;
         }
         if self.panel.is_some() {
@@ -2563,6 +2577,7 @@ impl App {
         };
         st.reduced = self.env.settings.reduced;
         ui::set_high_contrast(self.env.settings.high_contrast);
+        ui::set_scroll_anchor(self.env.settings.scroll_anchor);
         ui::set_pointer_mode(
             self.key_anchor.is_none()
                 && match self.input.device() {
@@ -2575,10 +2590,10 @@ impl App {
         st.audio_output = (self.env.audio.max_channels(), self.env.audio.takes());
         st.wall = (self.wall_clock)();
         let mut p = Painter::new(w, h);
-        let mut lay = Layout::new(w, h, self.env.settings.overscan);
+        let lay = Layout::new(w, h, self.env.settings.overscan);
         st.tex.view = (w as u32, h as u32);
         st.tex.ui_scale = lay.scale;
-        lay.anchor = self.env.settings.scroll_anchor;
+        self.set_input_width(w);
         self.env.layout = lay;
         p.push_scale_about(0.0, 0.0, lay.scale);
         let m = self.env.settings.overscan as f32 * 0.01;
@@ -2932,6 +2947,10 @@ impl App {
             Page::Search(s) => s.spans.clone(),
             _ => Vec::new(),
         }
+    }
+
+    pub fn set_input_width(&mut self, w: f32) {
+        self.input.set_width(w);
     }
 
     pub fn settle(&mut self, secs: f32) {

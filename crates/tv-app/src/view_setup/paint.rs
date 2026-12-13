@@ -191,7 +191,8 @@ impl SetupView {
                 signal: r.signal,
             })
             .collect();
-        paint_flow_rows(p, &mut self.hits, panel, &flow, self.scroll.offset(), self.sel.value, reduced);
+        let offset = self.hits.row_offset();
+        paint_flow_rows(p, &mut self.hits, panel, &flow, offset, self.sel.value, reduced);
     }
 
     pub(super) fn paint_entry(&mut self, st: &mut Stage, p: &mut Painter, copy: &Copy, reduced: bool) {

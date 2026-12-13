@@ -337,7 +337,7 @@ impl LiveView {
     }
 
     fn fit(&mut self, lay: &Layout) {
-        self.anchor = lay.anchor;
+        self.anchor = crate::ui::scroll_anchor();
         self.stacked = lay.stacked();
         let list = self.list_mode();
         self.geo = if list {
@@ -401,7 +401,7 @@ impl LiveView {
     fn scroll_spec(&self) -> ScrollSpec {
         let m = self.metrics();
         let last = m.row_top(m.count().saturating_sub(1));
-        ScrollSpec::screen(m.content_height(), self.geo.area.h, self.anchor).last_row(last, m.row_h())
+        ScrollSpec::new(m.content_height(), self.geo.area.h, self.anchor).end_at_anchor().last_row(last, m.row_h())
     }
 
     pub fn hold_scroll_rows(&mut self, rows: f32) {

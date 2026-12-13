@@ -250,7 +250,7 @@ impl HomeView {
             || lay.rows_fit() != self.fit_rows;
         self.view_w = lay.w;
         self.view_h = lay.h;
-        self.anchor = lay.anchor;
+        self.anchor = crate::ui::scroll_anchor();
         self.base = base;
         self.fit_rows = lay.rows_fit();
         self.hero_dy = lay.hero_dy();
@@ -315,7 +315,7 @@ impl HomeView {
 
     fn y_spec(&self) -> tv_core::scroll::ScrollSpec {
         let (top, h) = self.row_box(self.first_row + self.total_rows().max(1) - 1);
-        tv_core::scroll::ScrollSpec::screen(self.content_h(), self.view_h, self.anchor)
+        tv_core::scroll::ScrollSpec::new(self.content_h(), self.view_h, self.anchor).end_at_anchor()
             .last_row(top, h)
             .scroll_when_short()
     }

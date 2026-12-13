@@ -163,6 +163,23 @@ impl App {
         )
     }
 
+    pub fn focus_trace(&self, width: f32, height: f32) -> String {
+        let layout = crate::layout::Layout::new(width, height, 0);
+        let keyboard = self.osk_focus();
+        let cell = keyboard.or_else(|| self.focused());
+        let fraction = cell
+            .and_then(|(row, col)| self.slot_rect(row, col))
+            .map(|r| r.center().1 / layout.h);
+        format!(
+            "focus screen={:?} details={} keyboard={} cell={:?} y_fraction={}",
+            self.destination(),
+            self.details.len(),
+            keyboard.is_some(),
+            cell,
+            fraction.map_or("none".to_string(), |f| format!("{f:.3}")),
+        )
+    }
+
     pub fn menu_selected(&self) -> usize {
         self.destination().index()
     }
