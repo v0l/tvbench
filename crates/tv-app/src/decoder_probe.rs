@@ -199,6 +199,8 @@ impl VideoDecoderProvider for Recording {
             .contains(&key)
         {
             Err("failed earlier this session, skipped".to_string())
+        } else if stream.bit_depth.unwrap_or(8) > 8 && !crate::gpu_device::ten_bit_planes() {
+            Err("gpu has no 16 bit textures, hardware 10 bit frames cannot be sampled".to_string())
         } else {
             self.candidate.provider().supports(stream)
         };
@@ -311,15 +313,26 @@ pub struct Opened {
     pub attempts: Arc<Attempts>,
 }
 
-static FORCE_SOFTWARE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static FORCE_SOFTWARE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+const FORCE_NONE: u8 = 0;
+const FORCE_SOFT: u8 = 1;
+const FORCE_HARD: u8 = 2;
 
 pub fn force_software(on: bool) {
-    FORCE_SOFTWARE.store(on, std::sync::atomic::Ordering::SeqCst);
+    FORCE_SOFTWARE.store(if on { FORCE_SOFT } else { FORCE_NONE }, std::sync::atomic::Ordering::SeqCst);
+}
+
+pub fn force_hardware() {
+    FORCE_SOFTWARE.store(FORCE_HARD, std::sync::atomic::Ordering::SeqCst);
 }
 
 pub fn software_forced() -> bool {
-    FORCE_SOFTWARE.load(std::sync::atomic::Ordering::SeqCst)
-        || std::env::var("TVBENCH_DECODE").is_ok_and(|v| v.eq_ignore_ascii_case("software"))
+    match FORCE_SOFTWARE.load(std::sync::atomic::Ordering::SeqCst) {
+        FORCE_SOFT => true,
+        FORCE_HARD => false,
+        _ => std::env::var("TVBENCH_DECODE").is_ok_and(|v| v.eq_ignore_ascii_case("software")),
+    }
 }
 
 pub const SOFTWARE: &str = "ffmpeg software";

@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use glass_bench_render::{Gpu, SCENE_FORMAT};
+use glass_bench_render::SCENE_FORMAT;
 use tv_app::lumina_player::LuminaPlayer;
 use tv_app::player::{Player, PlayerEvent};
 
@@ -17,7 +17,7 @@ fn main() {
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
-    let gpu = std::sync::Arc::new(Gpu::with_instance(instance, None).expect("gpu"));
+    let gpu = std::sync::Arc::new(tv_app::gpu_device::open(instance, None).expect("gpu"));
     println!("adapter {}", gpu.adapter_name());
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     let started = Instant::now();

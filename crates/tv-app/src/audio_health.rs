@@ -13,6 +13,7 @@ pub struct AudioHealth {
     pub runq_ms_per_s: Option<u32>,
     pub video_fps: Option<f32>,
     pub source_fps: Option<f32>,
+    pub clock_stall: Option<String>,
 }
 
 pub const AUDIO_LEADS_MAX_MS: i32 = 45;
@@ -110,6 +111,9 @@ impl AudioHealth {
         }
         if let Some(kb) = self.source_burst_kb_s {
             rows.push(("Source burst", format!("{} kb/s peak", kb)));
+        }
+        if let Some(why) = &self.clock_stall {
+            rows.push(("Audio clock", why.clone()));
         }
         if let Some(ms) = self.runq_ms_per_s {
             rows.push(("CPU wait", format!("{ms} ms per s")));

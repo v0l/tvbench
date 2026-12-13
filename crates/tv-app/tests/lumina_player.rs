@@ -378,6 +378,29 @@ fn a_software_decoded_hdr10_file_keeps_ten_bit_frames_and_its_colour() {
 }
 
 #[test]
+fn a_hardware_decoded_hdr10_file_reads_hardware_and_keeps_ten_bit_frames() {
+    let Some(gpu) = lavapipe_gpu() else {
+        return;
+    };
+    if tv_app::decoder_probe::devices().is_empty() {
+        return;
+    }
+    tv_app::audio_sink::use_fake();
+    tv_app::decoder_probe::force_hardware();
+    let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
+    let path = format!("{}/tests/data/hdr10.mp4", env!("CARGO_MANIFEST_DIR"));
+    p.start(&format!("file://{path}"), 0).unwrap();
+    pump(&mut p, 30, |_, p| p.has_frame() && p.colour().is_some());
+    tv_app::decoder_probe::force_software(false);
+    let pick = p.reading().decoder.expect("decoder row");
+    assert!(pick.hardware, "{pick:?}");
+    assert_eq!(
+        p.frame_format(),
+        Some(lumina_video_core::video::PixelFormat::P010)
+    );
+}
+
+#[test]
 fn a_missing_file_is_reported_as_a_failure() {
     let Some(gpu) = lavapipe_gpu() else {
         return;
