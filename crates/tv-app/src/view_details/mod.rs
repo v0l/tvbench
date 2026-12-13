@@ -296,13 +296,6 @@ impl DetailsView {
         self.yscroll.restore(ScrollSnapshot { offset: 0.0 });
     }
 
-    pub fn back(&mut self, env: &Env) -> Outcome {
-        if !self.closing {
-            self.start_close(env);
-        }
-        Outcome::None
-    }
-
     pub fn start_close(&mut self, env: &Env) {
         self.closing = true;
         let dur = if env.settings.reduced {
@@ -552,7 +545,10 @@ impl Pointable for DetailsView {
     }
 
     fn back(&mut self, env: &mut Env) -> Outcome {
-        DetailsView::back(self, env)
+        if !self.closing {
+            self.start_close(env);
+        }
+        Outcome::None
     }
 
     fn key(&mut self, key: Key, env: &mut Env) -> Outcome {
