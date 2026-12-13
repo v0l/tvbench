@@ -6,6 +6,15 @@ pub const DEFAULT_SIZE: (u32, u32) = (1920, 1080);
 
 pub const ACCESS_POLICY_HINTS: &[&str] = &["SDL_WEBOS_ACCESS_POLICY_KEYS_BACK"];
 
+pub const TV_PULSE_SOCKET: &str = "/var/run/pulse/native";
+
+pub fn pulse_server(current: Option<&str>, socket_exists: bool) -> Option<String> {
+    if current.is_some() || !socket_exists {
+        return None;
+    }
+    Some(format!("unix:{TV_PULSE_SOCKET}"))
+}
+
 pub trait WindowHost {
     fn output_modes(&self) -> Vec<(u32, u32)>;
     fn create_fullscreen(&mut self, size: (u32, u32)) -> Result<(u32, u32), String>;
@@ -302,6 +311,16 @@ pub fn decode_sdl(raw: &[u8; SDL_EVENT_BYTES]) -> Option<HostEvent> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tv_system_pulse_socket_is_named_for_cpal_unless_the_caller_set_one() {
+        assert_eq!(
+            pulse_server(None, true).as_deref(),
+            Some("unix:/var/run/pulse/native")
+        );
+        assert_eq!(pulse_server(Some("unix:/tmp/x"), true), None);
+        assert_eq!(pulse_server(None, false), None);
+    }
 
     struct FakeHost {
         modes: Vec<(u32, u32)>,

@@ -3,17 +3,65 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use hwmedia::{Event, FlushId, PresentEvent, PresentedVideoDecoder, SubmitError};
+use hwmedia::{Chunk, Event, FlushId, PresentEvent, PresentedVideoDecoder, SubmitError};
 
-use crate::app_audio::{DecodePacer, Gate, MAX_ADJUST, VIDEO_LEAD_US, video_gate};
-use crate::demux::Packet;
 use crate::play_metrics::FeedMeter;
+
+pub const VIDEO_LATE_US: i64 = 120_000;
+pub const VIDEO_LEAD_US: i64 = 100_000;
+pub const MAX_ADJUST: f64 = 0.005;
 
 pub type SharedClock = Arc<dyn Fn() -> f64 + Send + Sync>;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gate {
+    Submit,
+    Drop,
+    Wait,
+}
+
+pub fn video_gate(pts_us: i64, key: bool, clock_us: Option<i64>, skipping: bool) -> Gate {
+    let Some(clock) = clock_us else {
+        return Gate::Wait;
+    };
+    if pts_us > clock + VIDEO_LEAD_US {
+        return Gate::Wait;
+    }
+    if pts_us < clock - VIDEO_LATE_US {
+        return Gate::Drop;
+    }
+    if skipping && !key {
+        return Gate::Drop;
+    }
+    Gate::Submit
+}
+
+#[derive(Default)]
+pub struct DecodePacer {
+    pending: std::collections::BinaryHeap<std::cmp::Reverse<i64>>,
+}
+
+impl DecodePacer {
+    pub fn push(&mut self, pts_us: i64) {
+        self.pending.push(std::cmp::Reverse(pts_us));
+    }
+
+    pub fn deadline(&self) -> Option<i64> {
+        self.pending.peek().map(|r| r.0)
+    }
+
+    pub fn release(&mut self) {
+        self.pending.pop();
+    }
+
+    pub fn clear(&mut self) {
+        self.pending.clear();
+    }
+}
+
 pub struct FeedState {
     decoder: Box<PresentedVideoDecoder>,
-    waiting: VecDeque<Packet>,
+    waiting: VecDeque<Chunk>,
     pacer: DecodePacer,
     anchor: Option<(i64, f64)>,
     skipping: bool,
@@ -44,9 +92,9 @@ impl FeedState {
         }
     }
 
-    pub fn push(&mut self, packet: Packet) {
-        self.pacer.push(packet.chunk.pts_us);
-        self.waiting.push_back(packet);
+    pub fn push(&mut self, chunk: Chunk) {
+        self.pacer.push(chunk.pts_us);
+        self.waiting.push_back(chunk);
     }
 
     pub fn estimate(&self, now: f64) -> Option<i64> {
@@ -90,8 +138,8 @@ impl FeedState {
         loop {
             let front = self.waiting.front()?;
             let clock = self.estimate(now);
-            let due = self.pacer.deadline().unwrap_or(front.chunk.pts_us);
-            match video_gate(due, front.chunk.key, clock, self.skipping) {
+            let due = self.pacer.deadline().unwrap_or(front.pts_us);
+            match video_gate(due, front.key, clock, self.skipping) {
                 Gate::Wait => {
                     let c = clock?;
                     return Some((due - VIDEO_LEAD_US - c).max(0) as f64 / 1e6);
@@ -104,8 +152,8 @@ impl FeedState {
                     self.pacer.release();
                 }
                 Gate::Submit => {
-                    let packet = self.waiting.pop_front()?;
-                    match self.decoder.submit(packet.chunk) {
+                    let chunk = self.waiting.pop_front()?;
+                    match self.decoder.submit(chunk) {
                         Ok(()) => {
                             self.meter.sent(now, due, clock);
                             self.skipping = false;
@@ -113,7 +161,7 @@ impl FeedState {
                             self.poll_decoder();
                         }
                         Err(SubmitError::Full(chunk)) => {
-                            self.waiting.push_front(Packet { kind: packet.kind, chunk });
+                            self.waiting.push_front(chunk);
                             self.poll_decoder();
                             return None;
                         }
@@ -174,10 +222,10 @@ impl VideoFeed {
         self.shared.1.notify_all();
     }
 
-    pub fn push(&self, packet: Packet) {
+    pub fn push(&self, chunk: Chunk) {
         let now = (self.clock)();
         let mut st = self.state();
-        st.push(packet);
+        st.push(chunk);
         st.step(now);
         drop(st);
         self.wake();
@@ -266,8 +314,7 @@ impl Drop for VideoFeed {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::demux::PacketKind;
-    use hwmedia::{Chunk, Codec, PresentTarget, PresentedVideoDecoderConfig, VideoDecoderConfig};
+    use hwmedia::{Codec, PresentTarget, PresentedVideoDecoderConfig, VideoDecoderConfig};
 
     const FRAME_US: i64 = 41_708;
 
@@ -308,7 +355,7 @@ mod tests {
     fn b_frames_in_decode_order_go_out_one_frame_apart_against_a_steady_clock() {
         let mut st = FeedState::new(decoder(), None);
         for (pts, key) in b_frame_order(6) {
-            st.push(Packet { kind: PacketKind::Video, chunk: Chunk::new(vec![0; 64], pts, key) });
+            st.push(Chunk::new(vec![0; 64], pts, key));
         }
         let mut now = 0.0f64;
         let mut clock_us = 0i64;
@@ -339,5 +386,40 @@ mod tests {
         assert!((est - 33_000).abs() < 1_000, "{est}");
         st.set_clock(0.040, Some(500_000));
         assert_eq!(st.estimate(0.040), Some(500_000));
+    }
+
+    #[test]
+    fn video_follows_the_audio_clock_late_dropped_early_waits() {
+        let clock = Some(10_000_000);
+        assert_eq!(video_gate(10_000_000, false, clock, false), Gate::Submit);
+        assert_eq!(video_gate(10_050_000, false, clock, false), Gate::Submit);
+        assert_eq!(video_gate(10_400_000, false, clock, false), Gate::Wait);
+        assert_eq!(video_gate(9_800_000, false, clock, false), Gate::Drop);
+        assert_eq!(video_gate(9_950_000, false, clock, false), Gate::Submit);
+        assert_eq!(video_gate(10_000_000, false, None, false), Gate::Wait);
+    }
+
+    #[test]
+    fn b_frames_in_decode_order_are_released_one_per_frame_interval() {
+        let decode_order = [829_078_000, 829_162_000, 829_120_000, 829_245_000, 829_203_000, 829_328_000, 829_287_000];
+        let mut pacer = DecodePacer::default();
+        for p in decode_order {
+            pacer.push(p);
+        }
+        let mut deadlines = Vec::new();
+        for _ in decode_order {
+            deadlines.push(pacer.deadline().unwrap());
+            pacer.release();
+        }
+        let gaps: Vec<i64> = deadlines.windows(2).map(|w| w[1] - w[0]).collect();
+        assert!(gaps.iter().all(|g| (40_000..=44_000).contains(g)), "{gaps:?}");
+        assert_eq!(pacer.deadline(), None);
+    }
+
+    #[test]
+    fn after_a_drop_only_a_key_frame_resumes_the_picture() {
+        let clock = Some(10_000_000);
+        assert_eq!(video_gate(10_000_000, false, clock, true), Gate::Drop);
+        assert_eq!(video_gate(10_000_000, true, clock, true), Gate::Submit);
     }
 }

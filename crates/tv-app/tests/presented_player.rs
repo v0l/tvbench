@@ -1,15 +1,19 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use glass_bench_render::Gpu;
 use hwmedia::fake::{FakeBackend, Script};
 use hwmedia::{
-    Capabilities, Chunk, ClockOwner, Codec, CodecCaps, Direction, Implementation, Media,
-    OutputModes, PresentCaps, PresentTarget, PresentTargetKind,
+    Capabilities, ClockOwner, Codec, CodecCaps, Direction, Implementation, Media, OutputModes,
+    PresentCaps, PresentTarget, PresentTargetKind,
 };
+use lumina_video_core::audio::{AudioHandle, AudioSamples};
+use lumina_video_core::media_backend::{
+    AudioDecode, AudioDecoderProvider, AudioOutput, ContainerInfo, Demuxer, DemuxerProvider,
+    MediaError, NativeHandle, Packet, PacketPayload, Receive, StreamInfo, StreamKind,
+};
+use lumina_video_core::packet_audio::PacketAudio;
 use tv_app::app::App;
-use tv_app::demux::{
-    AudioInfo, DemuxOpener, Demuxer, MediaInfo, NoDemuxer, Packet, PacketKind, VideoInfo,
-};
 use tv_app::player::{Aspect, Player, PlayerEvent};
 use tv_app::presented_player::{PresentedPlayer, VideoPlane, VideoRect, video_rect};
 use tv_app::stage::Stage;
@@ -33,191 +37,218 @@ fn tv_caps(hevc: bool) -> Capabilities {
         v.output = OutputModes::present_only(layer.clone());
         caps.entries.push(v);
     }
-    let mut a = CodecCaps::new(
-        Media::Audio,
-        Direction::Decode,
-        Codec::Aac,
-        Implementation::Hardware,
-    );
-    a.sample_rates = vec![48_000];
-    a.max_channels = 6;
-    a.max_instances = 2;
-    a.output = OutputModes::present_only(PresentCaps {
-        targets: vec![PresentTargetKind::Default],
-        clocks: vec![ClockOwner::Platform],
-    });
-    caps.entries.push(a);
     caps
 }
 
-fn media(codec: &str, audio_codec: &str, size: (u32, u32)) -> MediaInfo {
-    MediaInfo {
-        duration_secs: 600.0,
-        video: Some(VideoInfo {
-            codec: codec.into(),
-            width: size.0,
-            height: size.1,
-            frame_rate: Some(24.0),
-            bit_depth: 8,
-            side_data: Vec::new(),
-            sps: None,
-        }),
-        audio: vec![AudioInfo {
-            id: 1,
-            codec: audio_codec.into(),
-            channels: 2,
-            sample_rate: 48_000,
-            lang: Some("eng".into()),
-            title: None,
-            side_data: Vec::new(),
-        }],
-        selected_audio: Some(1),
+fn stream(index: usize, kind: StreamKind, codec: &str) -> StreamInfo {
+    StreamInfo {
+        index,
+        kind,
+        codec: codec.into(),
+        extradata: Vec::new(),
+        native: NativeHandle::default(),
+        profile: None,
+        bit_depth: Some(8),
+        language: Some("eng".into()),
+        title: None,
+        default: true,
+        forced: false,
+        hearing_impaired: false,
+        bitmap_subtitle: false,
+        width: 1920,
+        height: 1080,
+        frame_rate: Some(25.0),
+        pixel_aspect_ratio: None,
+        channels: 2,
+        sample_rate: 48_000,
+        bit_rate: 0,
+        time_base: (1, 1_000_000),
+        start_time: Some(Duration::ZERO),
     }
 }
 
-struct FakeDemux {
-    info: MediaInfo,
-    packets: Vec<Packet>,
-    at: usize,
-    seeks: Arc<std::sync::Mutex<Vec<f64>>>,
+fn media(codec: &str, audio_codec: &str) -> ContainerInfo {
+    ContainerInfo {
+        duration: Some(Duration::from_secs(600)),
+        streams: vec![
+            stream(0, StreamKind::Video, codec),
+            stream(1, StreamKind::Audio, audio_codec),
+        ],
+        chapters: Vec::new(),
+        programs: Vec::new(),
+    }
 }
 
-fn packets_from(start_secs: f64, count: usize) -> Vec<Packet> {
+struct Bytes(Vec<u8>);
+
+impl PacketPayload for Bytes {
+    fn bytes(&self) -> &[u8] {
+        &self.0
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
+}
+
+fn packet(stream: usize, pts_us: i64, key: bool) -> Packet {
+    Packet {
+        stream,
+        pts: Some(pts_us),
+        dts: Some(pts_us),
+        duration: 40_000,
+        keyframe: key,
+        payload: Box::new(Bytes(vec![0, 0, 0, 1, if key { 0x65 } else { 0x41 }, 0])),
+    }
+}
+
+fn packets_from(start: Duration, count: usize) -> Vec<(usize, i64, bool)> {
+    let base = start.as_micros() as i64;
     let mut out = Vec::new();
     for i in 0..count {
-        let pts = (start_secs * 1e6) as i64 + i as i64 * 40_000;
-        out.push(Packet {
-            kind: PacketKind::Video,
-            chunk: Chunk::new(vec![0; 8], pts, i == 0),
-        });
-        out.push(Packet {
-            kind: PacketKind::Audio,
-            chunk: Chunk::new(vec![0; 4], pts, true),
-        });
+        let pts = base + i as i64 * 40_000;
+        out.push((0, pts, i == 0));
+        out.push((1, pts, true));
     }
     out
 }
 
+struct FakeDemux {
+    info: ContainerInfo,
+    packets: Vec<(usize, i64, bool)>,
+    at: usize,
+    seeks: Arc<Mutex<Vec<Duration>>>,
+    count: usize,
+    slow: Option<Duration>,
+}
+
 impl Demuxer for FakeDemux {
-    fn info(&self) -> &MediaInfo {
+    fn info(&self) -> &ContainerInfo {
         &self.info
     }
-    fn next(&mut self) -> Result<Option<Packet>, String> {
-        let p = self.packets.get(self.at).cloned();
+    fn read(&mut self) -> Result<Option<Packet>, MediaError> {
+        if let Some(d) = self.slow {
+            std::thread::sleep(d);
+        }
+        let p = self.packets.get(self.at).map(|(s, pts, key)| packet(*s, *pts, *key));
         self.at += 1;
         Ok(p)
     }
-    fn seek(&mut self, secs: f64) -> Result<(), String> {
-        self.seeks.lock().unwrap().push(secs);
-        self.packets = packets_from(secs, 10);
+    fn seek(&mut self, position: Duration) -> Result<(), MediaError> {
+        self.seeks.lock().unwrap().push(position);
+        self.packets = packets_from(position, self.count.min(10));
         self.at = 0;
         Ok(())
     }
-    fn select_audio(&mut self, id: i64) -> Result<(), String> {
-        self.info.selected_audio = Some(id);
+    fn set_active_streams(&mut self, _streams: &[usize]) -> Result<(), MediaError> {
         Ok(())
     }
 }
 
 struct FakeOpener {
-    info: MediaInfo,
-    seeks: Arc<std::sync::Mutex<Vec<f64>>>,
+    info: ContainerInfo,
+    seeks: Arc<Mutex<Vec<Duration>>>,
     count: usize,
+    slow: Option<Duration>,
 }
 
-impl DemuxOpener for FakeOpener {
-    fn open(&self, _url: &str, start_secs: f64) -> Result<Box<dyn Demuxer>, String> {
+impl DemuxerProvider for FakeOpener {
+    fn name(&self) -> &str {
+        "fake"
+    }
+    fn open(&self, _url: &str) -> Result<Box<dyn Demuxer>, MediaError> {
         Ok(Box::new(FakeDemux {
             info: self.info.clone(),
-            packets: packets_from(start_secs, self.count),
+            packets: packets_from(Duration::ZERO, self.count),
             at: 0,
             seeks: self.seeks.clone(),
+            count: self.count,
+            slow: self.slow,
         }))
     }
 }
 
-struct SlowOpener;
-
-struct SlowDemux {
-    inner: FakeDemux,
+struct ToneDecoder {
+    pending: Option<Duration>,
 }
 
-impl Demuxer for SlowDemux {
-    fn info(&self) -> &MediaInfo {
-        self.inner.info()
+impl AudioDecode for ToneDecoder {
+    fn send(&mut self, packet: &Packet) -> Result<(), MediaError> {
+        self.pending = packet.pts.map(|p| Duration::from_micros(p.max(0) as u64));
+        Ok(())
     }
-    fn next(&mut self) -> Result<Option<Packet>, String> {
-        std::thread::sleep(std::time::Duration::from_millis(30));
-        self.inner.next()
+    fn drain(&mut self) {}
+    fn receive(&mut self) -> Result<Receive<AudioSamples>, MediaError> {
+        Ok(match self.pending.take() {
+            Some(pts) => Receive::Item(AudioSamples {
+                data: vec![0.1; 1920 * 2],
+                sample_rate: 48_000,
+                channels: 2,
+                pts,
+            }),
+            None => Receive::NeedInput,
+        })
     }
-    fn seek(&mut self, secs: f64) -> Result<(), String> {
-        self.inner.seek(secs)
+    fn flush(&mut self) {
+        self.pending = None;
     }
-    fn select_audio(&mut self, id: i64) -> Result<(), String> {
-        self.inner.select_audio(id)
+    fn set_output_rate(&mut self, _sample_rate: u32) {}
+    fn set_output_channels(&mut self, _channels: u16) {}
+}
+
+struct FakeDecoders;
+
+impl AudioDecoderProvider for FakeDecoders {
+    fn name(&self) -> &str {
+        "fake"
+    }
+    fn supports(&self, stream: &StreamInfo) -> Result<(), String> {
+        match stream.codec.as_str() {
+            "dts" => Err("no dts".into()),
+            _ => Ok(()),
+        }
+    }
+    fn open(&self, _stream: &StreamInfo, _output: AudioOutput) -> Result<Box<dyn AudioDecode>, MediaError> {
+        Ok(Box::new(ToneDecoder { pending: None }))
     }
 }
 
-impl DemuxOpener for SlowOpener {
-    fn open(&self, _url: &str, start_secs: f64) -> Result<Box<dyn Demuxer>, String> {
-        Ok(Box::new(SlowDemux {
-            inner: FakeDemux {
-                info: media("h264", "aac", (1920, 1080)),
-                packets: packets_from(start_secs, 1000),
-                at: 0,
-                seeks: Arc::new(std::sync::Mutex::new(Vec::new())),
-            },
-        }))
-    }
+fn null_output() -> tv_app::presented_player::AudioOutputFactory {
+    Box::new(|decoder, handle: AudioHandle| Ok(PacketAudio::open_null(decoder, handle, 1.0)))
 }
 
-#[test]
-fn a_slow_source_never_holds_the_frame_loop() {
-    let mut p = PresentedPlayer::new(
-        FakeBackend::shared(Script::new(tv_caps(false))),
-        Box::new(SlowOpener),
-        Some("window-1".into()),
-        (1920, 1080),
-    );
-    p.start("fake://slow", 0).unwrap();
-    let mut worst = std::time::Duration::ZERO;
-    for _ in 0..10 {
-        let t = std::time::Instant::now();
-        let _ = p.poll();
-        worst = worst.max(t.elapsed());
-        std::thread::sleep(std::time::Duration::from_millis(16));
-    }
-    p.stop();
-    assert!(worst < std::time::Duration::from_millis(20), "a poll took {worst:?}");
-}
-
-fn player_for(
-    info: MediaInfo,
+fn fake_player(
+    info: ContainerInfo,
     hevc: bool,
     screen: (u32, u32),
-) -> (PresentedPlayer, Arc<std::sync::Mutex<Vec<f64>>>) {
-    let seeks = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let backend = FakeBackend::shared(Script::new(tv_caps(hevc)));
+    count: usize,
+    slow: Option<Duration>,
+) -> (PresentedPlayer, Arc<Mutex<Vec<Duration>>>) {
+    let seeks = Arc::new(Mutex::new(Vec::new()));
     let p = PresentedPlayer::new(
-        backend,
-        Box::new(FakeOpener {
-            info,
-            seeks: seeks.clone(),
-            count: 10,
-        }),
+        FakeBackend::shared(Script::new(tv_caps(hevc))),
+        Arc::new(FakeOpener { info, seeks: seeks.clone(), count, slow }),
+        Arc::new(FakeDecoders),
         Some("window-1".into()),
         screen,
-    );
+    )
+    .with_audio_output(null_output());
     (p, seeks)
+}
+
+fn player_for(info: ContainerInfo, hevc: bool, screen: (u32, u32)) -> (PresentedPlayer, Arc<Mutex<Vec<Duration>>>) {
+    fake_player(info, hevc, screen, 10, None)
 }
 
 fn run_until(p: &mut PresentedPlayer, mut done: impl FnMut(&PlayerEvent) -> bool) -> Vec<PlayerEvent> {
     let mut all = Vec::new();
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let until = std::time::Instant::now() + Duration::from_secs(10);
     while std::time::Instant::now() < until {
         let got = p.poll();
         if got.is_empty() {
-            std::thread::sleep(std::time::Duration::from_millis(1));
+            std::thread::sleep(Duration::from_millis(1));
         }
         for e in got {
             let stop = done(&e);
@@ -231,41 +262,53 @@ fn run_until(p: &mut PresentedPlayer, mut done: impl FnMut(&PlayerEvent) -> bool
 }
 
 #[test]
+fn a_slow_source_never_holds_the_frame_loop() {
+    let (mut p, _) = fake_player(media("h264", "aac"), false, (1920, 1080), 1000, Some(Duration::from_millis(30)));
+    p.start("fake://slow", 0).unwrap();
+    let mut worst = Duration::ZERO;
+    for _ in 0..10 {
+        let t = std::time::Instant::now();
+        let _ = p.poll();
+        worst = worst.max(t.elapsed());
+        std::thread::sleep(Duration::from_millis(16));
+    }
+    p.stop();
+    assert!(worst < Duration::from_millis(20), "a poll took {worst:?}");
+}
+
+#[test]
 fn plays_to_the_end_with_position_and_an_ended_event() {
-    let (mut p, _) = player_for(media("h264", "aac", (1920, 1080)), false, (1920, 1080));
+    let (mut p, _) = player_for(media("h264", "aac"), false, (1920, 1080));
     p.start("fake://movie", 0).unwrap();
     let events = run_until(&mut p, |e| matches!(e, PlayerEvent::Ended { .. }));
     assert!(matches!(events[0], PlayerEvent::Duration(d) if d == 600.0));
     assert!(events.iter().any(|e| matches!(e, PlayerEvent::Tracks(t) if t.len() == 1)));
     assert!(events.iter().any(|e| matches!(e, PlayerEvent::Position(_))));
-    assert!(matches!(
-        events.last(),
-        Some(PlayerEvent::Ended { finished: true })
-    ));
+    assert!(matches!(events.last(), Some(PlayerEvent::Ended { finished: true })), "{events:?}");
     assert!(!p.is_running());
     let log = p.log().join("\n");
-    for line in ["video started", "video first presented", "audio first presented", "video ended"] {
+    for line in ["video started", "video first presented", "video ended"] {
         assert!(log.contains(line), "{line} missing in {log}");
     }
 }
 
 #[test]
-fn seek_resets_both_decoders_and_starts_the_picture_again() {
-    let (mut p, seeks) = player_for(media("h264", "aac", (1920, 1080)), false, (1920, 1080));
+fn seek_resets_the_decoder_and_starts_the_picture_again() {
+    let (mut p, seeks) = fake_player(media("h264", "aac"), false, (1920, 1080), 100, None);
     p.start("fake://movie", 0).unwrap();
     let _ = run_until(&mut p, |e| matches!(e, PlayerEvent::Position(_)));
     p.seek_to(120.0);
     let events = run_until(&mut p, |e| matches!(e, PlayerEvent::Ended { .. }));
-    assert_eq!(seeks.lock().unwrap().as_slice(), &[120.0]);
+    assert_eq!(seeks.lock().unwrap().as_slice(), &[Duration::from_secs(120)]);
     assert!(events.iter().any(|e| matches!(e, PlayerEvent::Position(s) if *s >= 120.0)));
     let log = p.log().join("\n");
     assert!(log.contains("seek to 120.0 s, decoders reset"));
-    assert_eq!(log.matches("video first presented").count(), 2);
+    assert_eq!(log.matches("video first presented").count(), 2, "{log}");
 }
 
 #[test]
 fn the_layer_follows_set_video_rect_on_resize() {
-    let (mut p, _) = player_for(media("h264", "aac", (1920, 1080)), false, (1920, 1080));
+    let (mut p, _) = player_for(media("h264", "aac"), false, (1920, 1080));
     p.start("fake://movie", 0).unwrap();
     for screen in [(3840u32, 2160u32), (1920, 1080), (390, 844)] {
         let rect = video_rect(Some((1920, 1080)), screen, Aspect::Fit);
@@ -286,30 +329,38 @@ fn the_layer_follows_set_video_rect_on_resize() {
 
 #[test]
 fn a_codec_the_tv_table_lacks_is_refused_with_a_plain_message() {
-    let (mut p, _) = player_for(media("hevc", "aac", (3840, 2160)), false, (1920, 1080));
+    let (mut p, _) = player_for(media("hevc", "aac"), false, (1920, 1080));
     let err = p.start("fake://movie", 0).unwrap_err();
-    assert!(err.contains("HEVC"), "{err}");
-    assert!(err.contains("cannot decode"), "{err}");
+    assert!(err.contains("HEVC") && err.contains("cannot decode"), "{err}");
     assert!(!p.is_running());
-    let (mut p, _) = player_for(media("hevc", "aac", (3840, 2160)), true, (1920, 1080));
+    let (mut p, _) = player_for(media("hevc", "aac"), true, (1920, 1080));
     p.start("fake://movie", 0).unwrap();
-    let (mut p, _) = player_for(media("h264", "eac3", (1920, 1080)), false, (1920, 1080));
-    let err = p.start("fake://movie", 0).unwrap_err();
-    assert!(err.contains("EAC3"), "{err}");
 }
 
 #[test]
-fn a_build_without_a_demuxer_says_so() {
-    let backend = FakeBackend::shared(Script::new(tv_caps(false)));
-    let mut p = PresentedPlayer::new(backend, Box::new(NoDemuxer), None, (1920, 1080));
-    let err = p.start("fake://movie", 0).unwrap_err();
-    assert!(err.contains("no demuxer"), "{err}");
+fn a_dts_track_is_refused_naming_the_codec() {
+    let (mut p, _) = player_for(media("h264", "dts"), false, (1920, 1080));
+    let err = p.start("fake://x", 0).unwrap_err();
+    assert!(err.contains("DTS") && err.contains("No decoder"), "{err}");
+}
+
+#[test]
+fn without_an_audio_output_an_aac_file_is_refused_naming_the_codec() {
+    let p = PresentedPlayer::new(
+        FakeBackend::shared(Script::new(tv_caps(false))),
+        Arc::new(FakeOpener { info: media("h264", "aac"), seeks: Default::default(), count: 10, slow: None }),
+        Arc::new(FakeDecoders),
+        Some("window-1".into()),
+        (1920, 1080),
+    );
+    let mut p = p;
+    let err = p.start("fake://x", 0).unwrap_err();
+    assert!(err.contains("AAC") && err.contains("no audio output"), "{err}");
 }
 
 #[test]
 fn without_the_app_window_a_video_is_refused_and_no_decoder_is_opened() {
-    let backend = FakeBackend::shared(Script::new(tv_caps(false)));
-    let mut p = tv_app::presented_player::webos_player(backend, None, (1920, 1080));
+    let mut p = real_player_with(None, (1920, 1080), false);
     let err = p.start(&clip_path(), 0).unwrap_err();
     assert!(err.contains("video window"), "{err}");
     assert!(!p.is_running());
@@ -322,7 +373,7 @@ struct PlaneLog {
     placed: Vec<((u32, u32), VideoRect)>,
 }
 
-struct FakePlane(Arc<std::sync::Mutex<PlaneLog>>, Result<String, String>);
+struct FakePlane(Arc<Mutex<PlaneLog>>, Result<String, String>);
 
 impl VideoPlane for FakePlane {
     fn window(&mut self) -> Result<String, String> {
@@ -335,20 +386,9 @@ impl VideoPlane for FakePlane {
     }
 }
 
-fn planed_player(window: Result<String, String>) -> (PresentedPlayer, Arc<std::sync::Mutex<PlaneLog>>) {
-    let log = Arc::new(std::sync::Mutex::new(PlaneLog::default()));
-    let mut caps = tv_caps(false);
-    for e in caps.entries.iter_mut() {
-        if e.media == Media::Audio {
-            e.sample_rates = vec![44_100, 48_000];
-        }
-    }
-    let p = tv_app::presented_player::webos_player(
-        FakeBackend::shared(Script::new(caps)),
-        None,
-        (1920, 1080),
-    )
-    .with_plane(Box::new(FakePlane(log.clone(), window)));
+fn planed_player(window: Result<String, String>) -> (PresentedPlayer, Arc<Mutex<PlaneLog>>) {
+    let log = Arc::new(Mutex::new(PlaneLog::default()));
+    let p = real_player_with(None, (1920, 1080), false).with_plane(Box::new(FakePlane(log.clone(), window)));
     (p, log)
 }
 
@@ -388,10 +428,7 @@ fn the_fit_rectangle_keeps_the_aspect_and_centres() {
         video_rect(Some((1920, 1080)), (3840, 2160), Aspect::Fit),
         VideoRect { x: 0, y: 0, width: 3840, height: 2160 }
     );
-    assert_eq!(
-        video_rect(Some((1920, 1080)), (1920, 1080), Aspect::Fill),
-        VideoRect::full((1920, 1080))
-    );
+    assert_eq!(video_rect(Some((1920, 1080)), (1920, 1080), Aspect::Fill), VideoRect::full((1920, 1080)));
 }
 
 fn live_app(st: &mut Stage, gpu: &Gpu, size: (u32, u32)) -> App {
@@ -402,22 +439,11 @@ fn live_app_watched(
     st: &mut Stage,
     gpu: &Gpu,
     size: (u32, u32),
-    watch: &mut Option<Arc<std::sync::Mutex<VideoRect>>>,
+    watch: &mut Option<Arc<Mutex<VideoRect>>>,
 ) -> App {
     let mut app = App::stress();
     app.wait_loaded();
-    let seeks = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let backend = FakeBackend::shared(Script::new(tv_caps(false)));
-    let player = PresentedPlayer::new(
-        backend,
-        Box::new(FakeOpener {
-            info: media("h264", "aac", (1920, 1080)),
-            seeks,
-            count: 100_000,
-        }),
-        Some("window-1".into()),
-        size,
-    );
+    let (player, _) = fake_player(media("h264", "aac"), false, size, 100_000, None);
     *watch = Some(player.rect_watch());
     app.use_presented(player, gpu, st);
     app.start_playback_for_scene(MediaId::new("demo", "movie-1"));
@@ -548,27 +574,32 @@ fn the_hole_is_gone_when_nothing_plays() {
     let mut st = Stage::with_gpu(gpu.clone()).unwrap();
     let mut app = App::stress();
     app.wait_loaded();
-    let (player, _) = player_for(media("h264", "aac", (1920, 1080)), false, (1920, 1080));
+    let (player, _) = player_for(media("h264", "aac"), false, (1920, 1080));
     app.use_presented(player, &gpu, &mut st);
     assert_eq!(app.video_hole(), None);
 }
 
+fn data(file: &str) -> String {
+    format!("{}/tests/data/{file}", env!("CARGO_MANIFEST_DIR"))
+}
+
 fn clip_path() -> String {
-    format!("{}/tests/data/bench_clip.mp4", env!("CARGO_MANIFEST_DIR"))
+    data("bench_clip.mp4")
+}
+
+fn real_player_with(window: Option<&str>, screen: (u32, u32), hevc: bool) -> PresentedPlayer {
+    PresentedPlayer::new(
+        FakeBackend::shared(Script::new(tv_caps(hevc))),
+        Arc::new(lumina_video_core::ffmpeg_media::FfmpegDemuxerProvider),
+        Arc::new(lumina_video_core::ffmpeg_media::FfmpegAudioProvider),
+        window.map(str::to_string),
+        screen,
+    )
+    .with_audio_output(null_output())
 }
 
 fn real_player(screen: (u32, u32)) -> PresentedPlayer {
-    let mut caps = tv_caps(false);
-    for e in caps.entries.iter_mut() {
-        if e.media == Media::Audio {
-            e.sample_rates = vec![44_100, 48_000];
-        }
-    }
-    tv_app::presented_player::webos_player(
-        FakeBackend::shared(Script::new(caps)),
-        Some("window-1".into()),
-        screen,
-    )
+    real_player_with(Some("window-1"), screen, true)
 }
 
 #[test]
@@ -578,10 +609,54 @@ fn a_real_mp4_opens_shows_a_first_frame_and_plays_to_the_end() {
     let events = run_until(&mut p, |e| matches!(e, PlayerEvent::Ended { .. }));
     assert!(events.iter().any(|e| matches!(e, PlayerEvent::Duration(d) if *d > 5.0)));
     assert!(events.iter().any(|e| matches!(e, PlayerEvent::Position(_))));
-    assert!(matches!(events.last(), Some(PlayerEvent::Ended { finished: true })));
+    assert!(matches!(events.last(), Some(PlayerEvent::Ended { finished: true })), "{events:?}");
     let log = p.log().join("\n");
     assert!(log.contains("video first presented"), "{log}");
-    assert!(log.contains("audio first presented"), "{log}");
+    assert!(log.contains("audio: decoded by the app (AAC"), "{log}");
+}
+
+#[test]
+fn the_webos_journeys_open_every_container_and_codec_on_the_new_path() {
+    for file in [
+        "synth_hevc_ac3.mp4",
+        "synth_hevc_ac3.mkv",
+        "synth_hevc_ac3.ts",
+        "synth_h264_eac3.mp4",
+        "synth_h264_eac3.mkv",
+        "synth_h264_eac3.ts",
+    ] {
+        let mut p = real_player((1920, 1080));
+        p.start(&data(file), 0).unwrap_or_else(|e| panic!("{file}: {e}"));
+        let events = run_until(&mut p, |e| matches!(e, PlayerEvent::Position(s) if *s > 0.5));
+        assert!(
+            events.iter().any(|e| matches!(e, PlayerEvent::Position(s) if *s > 0.5)),
+            "{file}: {events:?}"
+        );
+        let r = p.reading();
+        let decoder = r.presented.as_ref().map(|v| v.decoder_text()).unwrap_or_default();
+        assert!(decoder.contains("4:2:0") && decoder.contains("level"), "{file}: {decoder}");
+        assert!(p.log().join("\n").contains("video first presented"), "{file}");
+        p.stop();
+    }
+}
+
+#[test]
+fn the_presented_decoder_line_reads_profile_level_depth_and_chroma_from_each_container() {
+    let line = |file: &str| {
+        let mut p = real_player((1920, 1080));
+        p.start(&data(file), 0).unwrap_or_else(|e| panic!("{file}: {e}"));
+        let text = p.reading().presented.unwrap().decoder_text();
+        p.stop();
+        text
+    };
+    let mp4 = line("bench_clip.mp4");
+    assert!(mp4.starts_with("hwmedia fake hardware decoder, H.264 High level 3.1, 8 bit 4:2:0, 1280x720"), "{mp4}");
+    let mkv = line("synth_hevc_ac3.mkv");
+    assert!(mkv.starts_with("hwmedia fake hardware decoder, HEVC Main level 1.0, 8 bit 4:2:0, 128x72"), "{mkv}");
+    let hdr = line("hdr10.mp4");
+    assert!(hdr.contains("HEVC Main 10 level 2.0, 10 bit 4:2:0, 320x180"), "{hdr}");
+    let ts = line("synth_h264_eac3.ts");
+    assert!(ts.contains("H.264 Baseline level 1.0, 8 bit 4:2:0, 128x72"), "{ts}");
 }
 
 #[test]
@@ -628,15 +703,14 @@ fn a_real_file_the_demuxer_cannot_read_is_refused_with_a_plain_message() {
 
 #[test]
 fn a_real_hevc_mp4_is_refused_when_the_tv_table_lacks_hevc() {
-    let mut p = real_player((3840, 2160));
-    let path = format!("{}/tests/data/hdr10.mp4", env!("CARGO_MANIFEST_DIR"));
-    let err = p.start(&path, 0).unwrap_err();
+    let mut p = real_player_with(Some("window-1"), (3840, 2160), false);
+    let err = p.start(&data("hdr10.mp4"), 0).unwrap_err();
     assert!(err.contains("HEVC") && err.contains("cannot decode"), "{err}");
 }
 
 #[test]
 fn the_reading_carries_the_feed_the_read_ahead_and_the_audio_buffer() {
-    let (mut p, _) = soft_player((1920, 1080));
+    let mut p = real_player((1920, 1080));
     assert!(p.reading().feed.is_none());
     p.start(&clip_path(), 0).unwrap();
     let _ = run_until(&mut p, |e| matches!(e, PlayerEvent::Position(s) if *s > 1.0));
@@ -651,56 +725,14 @@ fn the_reading_carries_the_feed_the_read_ahead_and_the_audio_buffer() {
     assert!(p.reading().feed.is_none());
 }
 
-struct RealtimeSink {
-    written: u64,
-    started: Option<std::time::Instant>,
-}
-
-impl RealtimeSink {
-    fn played(&self) -> u64 {
-        self.started.map(|t| (t.elapsed().as_secs_f64() * 48_000.0) as u64).unwrap_or(0)
-    }
-}
-
-impl tv_app::app_audio::PcmSink for RealtimeSink {
-    fn name(&self) -> String {
-        "realtime sink".into()
-    }
-    fn space_frames(&self) -> usize {
-        12_000usize.saturating_sub(self.delay_frames() as usize)
-    }
-    fn write(&mut self, interleaved: &[f32]) {
-        if self.started.is_none() {
-            self.started = Some(std::time::Instant::now());
-        }
-        self.written = self.written.max(self.played()) + (interleaved.len() / 2) as u64;
-    }
-    fn delay_frames(&self) -> u64 {
-        self.written.saturating_sub(self.played())
-    }
-    fn flush(&mut self) {
-        self.written = 0;
-        self.started = None;
-    }
-}
-
 #[test]
 fn video_goes_out_one_frame_apart_while_the_ui_ticks_at_30_fps() {
-    let mut caps = tv_caps(false);
-    caps.entries.retain(|e| e.media != Media::Audio);
-    let mut p = tv_app::presented_player::webos_player(
-        FakeBackend::shared(Script::new(caps)),
-        Some("window-1".into()),
-        (1920, 1080),
-    )
-    .with_audio_sink(Box::new(|| {
-        Ok(Box::new(RealtimeSink { written: 0, started: None }) as Box<dyn tv_app::app_audio::PcmSink>)
-    }));
+    let mut p = real_player((1920, 1080));
     p.start(&clip_path(), 0).unwrap();
     let started = std::time::Instant::now();
-    while started.elapsed() < std::time::Duration::from_millis(1800) {
+    while started.elapsed() < Duration::from_millis(1800) {
         let _ = p.poll();
-        std::thread::sleep(std::time::Duration::from_micros(33_400));
+        std::thread::sleep(Duration::from_micros(33_400));
     }
     let r = p.reading();
     p.stop();
@@ -714,105 +746,22 @@ fn video_goes_out_one_frame_apart_while_the_ui_ticks_at_30_fps() {
     assert!(gap.p99_ms < frame * 1.25, "send gap {gap:?} against a {frame} ms frame");
 }
 
-struct InstantSink {
-
-    written: std::sync::Arc<std::sync::atomic::AtomicU64>,
-}
-
-impl tv_app::app_audio::PcmSink for InstantSink {
-    fn name(&self) -> String {
-        "fake sink".into()
-    }
-    fn space_frames(&self) -> usize {
-        1_000_000
-    }
-    fn write(&mut self, interleaved: &[f32]) {
-        self.written
-            .fetch_add((interleaved.len() / 2) as u64, std::sync::atomic::Ordering::Relaxed);
-    }
-    fn delay_frames(&self) -> u64 {
-        0
-    }
-    fn flush(&mut self) {}
-}
-
-fn soft_player(
-    screen: (u32, u32),
-) -> (PresentedPlayer, std::sync::Arc<std::sync::atomic::AtomicU64>) {
-    let mut caps = tv_caps(false);
-    caps.entries.retain(|e| e.media != Media::Audio);
-    let written = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
-    let w = written.clone();
-    let p = tv_app::presented_player::webos_player(
-        FakeBackend::shared(Script::new(caps)),
-        Some("window-1".into()),
-        screen,
-    )
-    .with_audio_sink(Box::new(move || {
-        Ok(Box::new(InstantSink { written: w.clone() }) as Box<dyn tv_app::app_audio::PcmSink>)
-    }));
-    (p, written)
-}
-
-#[test]
-fn without_an_audio_output_an_aac_file_is_refused_naming_the_codec() {
-    let mut caps = tv_caps(false);
-    caps.entries.retain(|e| e.media != Media::Audio);
-    let mut p = tv_app::presented_player::webos_player(
-        FakeBackend::shared(Script::new(caps)),
-        None,
-        (1920, 1080),
-    );
-    let err = p.start(&clip_path(), 0).unwrap_err();
-    assert!(err.contains("AAC"), "{err}");
-}
-
-#[test]
-fn an_aac_mp4_the_tv_cannot_present_is_decoded_by_the_app_and_plays_to_the_end() {
-    let (mut p, written) = soft_player((1920, 1080));
-    p.start(&clip_path(), 0).unwrap();
-    let events = run_until(&mut p, |e| matches!(e, PlayerEvent::Ended { .. }));
-    assert!(matches!(events.last(), Some(PlayerEvent::Ended { finished: true })), "{events:?}");
-    let log = p.log().join("\n");
-    assert!(log.contains("audio: decoded by the app (AAC), output fake sink 48000 Hz stereo"), "{log}");
-    assert!(log.contains("video first presented"), "{log}");
-    assert!(written.load(std::sync::atomic::Ordering::Relaxed) > 48_000);
-}
-
-#[test]
-fn a_dts_track_is_refused_naming_the_codec_even_with_an_audio_output() {
-    let mut info = media("h264", "dts", (1920, 1080));
-    info.audio[0].codec = "dts".into();
-    let seeks = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let mut caps = tv_caps(false);
-    caps.entries.retain(|e| e.media != Media::Audio);
-    let mut p = PresentedPlayer::new(
-        FakeBackend::shared(Script::new(caps)),
-        Box::new(FakeOpener { info, seeks, count: 10 }),
-        None,
-        (1920, 1080),
-    )
-    .with_audio_sink(Box::new(|| Err("unused".into())));
-    let err = p.start("fake://x", 0).unwrap_err();
-    assert!(err.contains("DTS") && err.contains("No decoder"), "{err}");
-}
-
 #[test]
 fn a_radio_stream_with_no_video_plays_from_the_recorded_capture() {
-    let (mut p, written) = soft_player((1920, 1080));
-    let path = format!("{}/tests/data/synth_radio_mp2.ts", env!("CARGO_MANIFEST_DIR"));
-    p.start(&path, 0).unwrap();
-    let events = run_until(&mut p, |e| matches!(e, PlayerEvent::Ended { .. }));
-    assert!(matches!(events.last(), Some(PlayerEvent::Ended { finished: true })), "{events:?}");
-    assert!(events.iter().any(|e| matches!(e, PlayerEvent::Position(s) if *s > 1.0)));
+    let mut p = real_player((1920, 1080));
+    p.start(&data("synth_radio_mp2.ts"), 0).unwrap();
+    let started = std::time::Instant::now();
+    let events = run_until(&mut p, |e| matches!(e, PlayerEvent::Position(s) if *s > 1.0));
+    assert!(events.iter().any(|e| matches!(e, PlayerEvent::Position(s) if *s > 1.0)), "{events:?}");
+    assert!(started.elapsed() > Duration::from_millis(900), "position ran ahead of the audio clock");
     assert_eq!(p.video_target(), None);
-    let frames = written.load(std::sync::atomic::Ordering::Relaxed);
-    assert!((frames as f64 / 48_000.0 - 5.8).abs() < 0.3, "{frames}");
+    assert!(p.audio_reading().is_some_and(|a| a.frames > 0));
+    p.stop();
 }
 
 #[test]
 fn the_app_decoded_audio_drives_the_position_and_seeks_reset_it() {
-    let (mut p, _) = soft_player((1920, 1080));
+    let mut p = real_player((1920, 1080));
     p.start(&clip_path(), 0).unwrap();
     let _ = run_until(&mut p, |e| matches!(e, PlayerEvent::Position(s) if *s > 0.5));
     p.seek_to(2.0);

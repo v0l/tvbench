@@ -48,14 +48,6 @@ path = "tests/radio_live.rs"
 required-features = ["desktop"]
 
 [[test]]
-name = "demux_hostile"
-path = "tests/demux_hostile.rs"
-
-[[test]]
-name = "record_old_sequence"
-path = "tests/record_old_sequence.rs"
-
-[[test]]
 name = "app_log"
 path = "tests/app_log.rs"
 
@@ -119,11 +111,11 @@ required-features = ["webos"]
 
 [features]
 default = ["desktop"]
-desktop = ["dep:winit", "dep:arboard", "dep:lumina-video-core", "lumina-video-core/hwmedia", "dep:ffmpeg-next", "dep:alsa", "wgpu/vulkan"]
+desktop = ["dep:winit", "dep:arboard", "dep:lumina-video-core", "lumina-video-core/default", "lumina-video-core/hwmedia", "dep:ffmpeg-next", "dep:alsa", "wgpu/vulkan"]
 os = ["tv-core/os", "dep:tvbench-apt-helper", "dep:drm"]
 direct-drm = ["desktop", "os", "wgpu/drm"]
 ios = ["dep:winit"]
-webos = ["wgpu/gles", "dep:lumina-video-core"]
+webos = ["wgpu/gles", "dep:lumina-video-core", "lumina-video-core/ffmpeg", "lumina-video-core/pulse-audio"]
 
 [dependencies]
 tv-core = { path = "../tv-core" }
@@ -140,14 +132,10 @@ glass_bench_core = { workspace = true }
 glass_bench_ui = { workspace = true }
 glass_bench_widgets = { workspace = true }
 glass_bench_render = { workspace = true, features = ["bundled-fonts", "dolby_vision", "kit"] }
-lumina-video-core = { optional = true, git = "https://github.com/lumina-video/lumina-video.git", rev = "3c6e55079e58ef11a05a440cb2af259984358740" }
+lumina-video-core = { optional = true, default-features = false, git = "https://github.com/lumina-video/lumina-video.git", rev = "3c6e55079e58ef11a05a440cb2af259984358740" }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "metal", "dx12"] }
 winit = { version = "0.30", optional = true }
 hwmedia = { git = "https://github.com/v0l/hwmedia", rev = "2c832828e10b9157d9d2082d34dd8cfab6e42414", default-features = false, features = ["webos"] }
-rusty_aac = { version = "2.3.0", default-features = false }
-filmcraft-ac3 = "0.9.0"
-symphonia-core = "0.5.5"
-symphonia-bundle-mp3 = { version = "0.5.5", default-features = false, features = ["mp1", "mp2", "mp3"] }
 anyhow = "1"
 log = "0.4"
 env_logger = { version = "0.11", default-features = false }
@@ -159,7 +147,7 @@ arboard = { version = "3.7.0", default-features = false, features = ["wayland-da
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ffmpeg-next = { version = "9.1", default-features = false, features = ["codec", "format"], optional = true }
-alsa = { version = "0.9", optional = true }
+alsa = { version = "0.11", optional = true }
 libloading = "0.8"
 drm = { version = "0.15", optional = true }
 libc = "0.2"
