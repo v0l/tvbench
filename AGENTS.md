@@ -9,7 +9,7 @@
 | Widgets, layout, scroll and anchor, focus, Back, key maps, router, keyboard, text input, dialogs, toasts, settings screen, theme | glass_bench | no private copy in a tvbench view |
 | Screens, providers (Jellyfin, SAT>IP, DLNA, HDHomeRun), guide, metadata, stored settings, the OS feature, packaging | tvbench | |
 
-A gap in a crate above is fixed in that crate (a worktree of its repo, additive, red test first), then tvbench repins. Report the dependency branch and head.
+A gap in a crate above is fixed in that crate (a worktree of its repo, additive, red test first), then tvbench repins. Report the dependency branch and head. lumina-video is pinned from our fork, git = "https://github.com/v0l/lumina-video.git" with a rev from its main.
 
 ## Playback runs on real devices, so negotiate
 
