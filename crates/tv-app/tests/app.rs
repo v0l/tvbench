@@ -402,12 +402,24 @@ fn a_player_that_cannot_start_is_reported_without_a_stuck_screen() {
 
 #[test]
 fn a_slow_source_never_blocks_a_frame() {
-    use std::time::{Duration, Instant};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
     use tv_core::demo::Demo;
     use tv_core::registry::BuildContext;
-    const SOURCE_WAIT_MS: f32 = 800.0;
 
-    struct Slow(Demo);
+    #[derive(Clone, Default)]
+    struct Gates {
+        home: Arc<AtomicBool>,
+        details: Arc<AtomicBool>,
+    }
+
+    fn hold(gate: &AtomicBool) {
+        while !gate.load(SeqCst) {
+            std::thread::yield_now();
+        }
+    }
+
+    struct Slow(Demo, Gates);
     #[async_trait::async_trait]
     impl tv_core::provider::Provider for Slow {
         fn id(&self) -> &str {
@@ -459,7 +471,7 @@ fn a_slow_source_never_blocks_a_frame() {
             &self,
             ctx: &tv_core::provider::Ctx,
         ) -> tv_core::provider::ProviderResult<Vec<tv_core::provider::HomeRow>> {
-            std::thread::sleep(Duration::from_millis(600));
+            hold(&self.1.home);
             tv_core::provider::Provider::browse(&self.0)
                 .unwrap()
                 .home_rows(ctx)
@@ -472,7 +484,7 @@ fn a_slow_source_never_blocks_a_frame() {
             p: tv_core::provider::PageRequest,
         ) -> tv_core::provider::ProviderResult<tv_core::provider::Page<tv_core::media::MediaItem>>
         {
-            std::thread::sleep(Duration::from_millis(SOURCE_WAIT_MS as u64));
+            hold(&self.1.home);
             tv_core::provider::Provider::browse(&self.0)
                 .unwrap()
                 .row_items(ctx, r, p)
@@ -486,7 +498,7 @@ fn a_slow_source_never_blocks_a_frame() {
             ctx: &tv_core::provider::Ctx,
             id: &tv_core::media::MediaId,
         ) -> tv_core::provider::ProviderResult<tv_core::provider::Details> {
-            std::thread::sleep(Duration::from_millis(SOURCE_WAIT_MS as u64));
+            hold(&self.1.details);
             tv_core::provider::Provider::details(&self.0)
                 .unwrap()
                 .details(ctx, id)
@@ -495,10 +507,12 @@ fn a_slow_source_never_blocks_a_frame() {
     }
 
     let mut r = tv_app::data::base_registry();
+    let gates = Gates::default();
+    let slow_gates = gates.clone();
     r.register_type(
         tv_core::sources::built_in_spec("slow", "Slow"),
-        std::sync::Arc::new(|c: &BuildContext<'_>| {
-            Ok(std::sync::Arc::new(Slow(Demo::with_id(&c.entry.id)))
+        std::sync::Arc::new(move |c: &BuildContext<'_>| {
+            Ok(std::sync::Arc::new(Slow(Demo::with_id(&c.entry.id), slow_gates.clone()))
                 as std::sync::Arc<dyn tv_core::provider::Provider>)
         }),
     );
@@ -507,40 +521,25 @@ fn a_slow_source_never_blocks_a_frame() {
     r.build(&cfg, &tv_core::registry::MemoryCredentials::default());
     let mut a = App::with_data(tv_app::data::Data::new(r));
 
-    let mut worst = 0.0f32;
     let mut frames = 0;
-    let started = Instant::now();
-    while a.home_is_loading() && started.elapsed() < Duration::from_secs(20) {
-        let t = Instant::now();
+    while frames < 30 {
         a.step(1.0 / 60.0);
-        worst = worst.max(t.elapsed().as_secs_f32() * 1000.0);
         frames += 1;
-        std::thread::sleep(Duration::from_millis(4));
     }
+    assert!(a.home_is_loading(), "the UI kept stepping while the source was held");
+    gates.home.store(true, SeqCst);
+    a.wait_loaded();
     assert!(!a.home_is_loading(), "home finished loading");
-    assert!(
-        frames > 2,
-        "the UI kept stepping while the source was slow: {frames}"
-    );
-    assert!(worst < SOURCE_WAIT_MS / 2.0, "a step took {worst} ms while loading");
 
     a.press(Key::Down);
     a.press(Key::Down);
-    let t = Instant::now();
     a.press(Key::Select);
-    assert!(
-        t.elapsed() < Duration::from_millis(SOURCE_WAIT_MS as u64 / 2),
-        "opening details did not wait for the source"
-    );
-    assert_eq!(a.details_open(), 1);
-    let mut worst = 0.0f32;
-    let started = Instant::now();
-    while a.is_busy() && started.elapsed() < Duration::from_secs(10) {
-        let t = Instant::now();
+    assert_eq!(a.details_open(), 1, "opening details did not wait for the source");
+    for _ in 0..30 {
         a.step(1.0 / 60.0);
-        worst = worst.max(t.elapsed().as_secs_f32() * 1000.0);
-        std::thread::sleep(Duration::from_millis(4));
     }
-    assert!(worst < SOURCE_WAIT_MS / 2.0, "a step took {worst} ms while details loaded");
+    assert!(a.is_busy(), "the details stayed loading while the source was held");
+    gates.details.store(true, SeqCst);
+    a.wait_loaded();
     assert!(!a.is_busy());
 }
