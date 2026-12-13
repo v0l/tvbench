@@ -8,6 +8,7 @@ use lumina_video_core::media_backend::{
     StreamKind,
 };
 use lumina_video_core::packet_audio::{OUTPUT_CHANNELS, OUTPUT_RATE, PacketAudio};
+use tv_core::media_policy::audio_policy::{AudioCodec, SinkCaps, TrackDesc, choose_track};
 use lumina_video_core::packet_player::{PacketEvent, PacketPlayer};
 use lumina_video_core::read_ahead::READ_AHEAD_BYTES;
 
@@ -146,6 +147,32 @@ impl PresentedPlayer {
         }
     }
 
+    fn playable_audio(&self, info: &ContainerInfo) -> Option<StreamInfo> {
+        let best = info.best(StreamKind::Audio)?;
+        if self.decoders.supports(best).is_ok() {
+            return Some(best.clone());
+        }
+        let tracks: Vec<TrackDesc> = info
+            .streams_of(StreamKind::Audio)
+            .map(|s| TrackDesc {
+                index: s.index as u32,
+                codec: AudioCodec::classify(&s.codec),
+                channels: s.channels,
+                language: s.language.clone(),
+                default: s.default,
+            })
+            .collect();
+        let sink = SinkCaps::pcm(u32::from(OUTPUT_CHANNELS));
+        let has_decoder = |t: &TrackDesc| {
+            info.streams_of(StreamKind::Audio)
+                .find(|s| s.index as u32 == t.index)
+                .is_some_and(|s| self.decoders.supports(s).is_ok())
+        };
+        let language = best.language.as_deref();
+        let index = choose_track(&tracks, &sink, language, &has_decoder)?;
+        info.streams_of(StreamKind::Audio).find(|s| s.index as u32 == index).cloned()
+    }
+
     fn open_audio(&self, stream: &StreamInfo) -> Result<PacketAudio, String> {
         let name = crate::playback_info::audio_codec_name(&stream.codec);
         if self.decoders.supports(stream).is_err() {
@@ -196,7 +223,7 @@ impl PresentedPlayer {
             .map_err(|e| format!("This file cannot be played, the app cannot open it ({e})"))?;
         let info = inner.info().clone();
         let video_info = info.best(StreamKind::Video).cloned();
-        let audio_info = info.best(StreamKind::Audio).cloned();
+        let audio_info = self.playable_audio(&info).or_else(|| info.best(StreamKind::Audio).cloned());
         let vc = self.check_video(video_info.as_ref(), audio_info.is_some())?;
         let audio = audio_info.as_ref().map(|a| self.open_audio(a)).transpose()?;
         if video_info.is_some() {

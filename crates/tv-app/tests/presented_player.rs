@@ -208,7 +208,7 @@ impl AudioDecoderProvider for FakeDecoders {
     }
     fn supports(&self, stream: &StreamInfo) -> Result<(), String> {
         match stream.codec.as_str() {
-            "dts" => Err("no dts".into()),
+            "dts" | "truehd" => Err("no decoder".into()),
             _ => Ok(()),
         }
     }
@@ -334,6 +334,27 @@ fn a_codec_the_tv_table_lacks_is_refused_with_a_plain_message() {
     assert!(!p.is_running());
     let (mut p, _) = player_for(media("hevc", "aac"), true, (1920, 1080));
     p.start("fake://movie", 0).unwrap();
+}
+
+#[test]
+fn a_truehd_default_track_falls_back_to_the_playable_track_instead_of_failing_the_play() {
+    let mut info = media("h264", "truehd");
+    let mut core = stream(2, StreamKind::Audio, "eac3");
+    core.default = false;
+    core.channels = 6;
+    info.streams.push(core);
+    let (mut p, _) = player_for(info, false, (1920, 1080));
+    p.start("fake://film", 0).unwrap();
+    let events = run_until(&mut p, |e| matches!(e, PlayerEvent::Tracks(_)));
+    let selected: Vec<i64> = events
+        .iter()
+        .filter_map(|e| match e {
+            PlayerEvent::Tracks(t) => Some(t.iter().filter(|t| t.selected).map(|t| t.id).collect::<Vec<_>>()),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    assert_eq!(selected, vec![2]);
 }
 
 #[test]
