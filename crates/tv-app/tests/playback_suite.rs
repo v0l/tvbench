@@ -86,7 +86,7 @@ fn play_cut_judged(name: &str, secs: f32, software_only: bool, judge_rate: bool)
         let hard: Vec<_> = row
             .problems
             .iter()
-            .filter(|p| judge_rate || !p.starts_with("decoded "))
+            .filter(|p| judge_rate || !p.starts_with(conformance::RATE_PROBLEM_PREFIX))
             .collect();
         assert!(hard.is_empty(), "{name}: {}", row.verdict());
         assert!(row.decoded_fps > 0.0, "{name}: no frame decoded");
@@ -94,7 +94,7 @@ fn play_cut_judged(name: &str, secs: f32, software_only: bool, judge_rate: bool)
         let hard: Vec<_> = row
             .problems
             .iter()
-            .filter(|p| !p.starts_with("decoded "))
+            .filter(|p| !p.starts_with(conformance::RATE_PROBLEM_PREFIX))
             .collect();
         assert!(hard.is_empty(), "{name}: {hard:?}");
         assert!(row.decoded_fps > 0.0, "{name}: no frame decoded");
@@ -149,8 +149,8 @@ fn hevc_10bit_4k_aac_in_mkv_plays() {
 }
 
 #[test]
-#[ignore = "decode rate against wall time, run with the slow profile on an idle machine"]
-fn software_decoders_keep_the_source_rate() {
+#[ignore = "six real cuts at six seconds each, run with the slow profile"]
+fn software_decoders_drop_no_frame_of_the_source() {
     for cut in [
         "bbb_h264_1080p_aac.mp4",
         "bbb_h264_1080p_ac3.mkv",
