@@ -1,17 +1,25 @@
-clone	crates/tv-app/src/setup_net.rs	crates/tv-core/src/netengine.rs	12	2423
-clone	crates/tv-app/src/view_settings/frame.rs	crates/tv-app/src/view_setup/paint.rs	12	2423
-clone	crates/tv-app/src/view_settings/frame.rs	crates/tv-app/src/view_sources/rows.rs	12	2423
-clone	crates/tv-app/src/view_setup/paint.rs	crates/tv-app/src/view_sources/rows.rs	12	2423
-clone	crates/tv-core/src/demo.rs	crates/tv-providers/src/jellyfin.rs	12	2423
-clone	crates/tv-core/src/demo.rs	crates/tv-providers/src/local_folder.rs	15	2423
-clone	crates/tv-core/src/demo.rs	crates/tv-providers/src/paging.rs	13	2423
-clone	crates/tv-providers/src/dlna.rs	crates/tv-providers/src/iptv.rs	12	2423
-clone	crates/tv-providers/src/dlna.rs	crates/tv-providers/src/local_folder.rs	12	2423
-clone	crates/tv-providers/src/dlna.rs	crates/tv-providers/src/radio.rs	13	2423
-clone	crates/tv-providers/src/dlna.rs	crates/tv-providers/src/tuner/provider.rs	12	2423
-clone	crates/tv-providers/src/iptv.rs	crates/tv-providers/src/local_folder.rs	12	2423
-clone	crates/tv-providers/src/iptv.rs	crates/tv-providers/src/radio.rs	12	2423
-clone	crates/tv-providers/src/iptv.rs	crates/tv-providers/src/tuner/provider.rs	42	2423
-clone	crates/tv-providers/src/local_folder.rs	crates/tv-providers/src/radio.rs	12	2423
-clone	crates/tv-providers/src/local_folder.rs	crates/tv-providers/src/tuner/provider.rs	12	2423
-clone	crates/tv-providers/src/radio.rs	crates/tv-providers/src/tuner/provider.rs	12	2423
+clone	crates/tv-app/src/setup_net.rs	crates/tv-core/src/netengine.rs	12
+clone	crates/tv-app/src/view_settings/frame.rs	crates/tv-app/src/view_setup/paint.rs	12
+clone	crates/tv-app/src/view_settings/frame.rs	crates/tv-app/src/view_sources/rows.rs	12
+clone	crates/tv-app/src/view_setup/paint.rs	crates/tv-app/src/view_sources/rows.rs	12
+clone	crates/tv-core/src/demo.rs	crates/tv-providers/src/jellyfin.rs	12
+clone	crates/tv-core/src/demo.rs	crates/tv-providers/src/local_folder.rs	15
+clone	crates/tv-core/src/demo.rs	crates/tv-providers/src/paging.rs	13
+clone	crates/tv-providers/src/dlna.rs	crates/tv-providers/src/iptv.rs	12
+clone	crates/tv-providers/src/dlna.rs	crates/tv-providers/src/local_folder.rs	12
+clone	crates/tv-providers/src/dlna.rs	crates/tv-providers/src/radio.rs	13
+clone	crates/tv-providers/src/dlna.rs	crates/tv-providers/src/tuner/provider.rs	12
+clone	crates/tv-providers/src/iptv.rs	crates/tv-providers/src/local_folder.rs	12
+clone	crates/tv-providers/src/iptv.rs	crates/tv-providers/src/radio.rs	12
+clone	crates/tv-providers/src/iptv.rs	crates/tv-providers/src/tuner/provider.rs	42
+clone	crates/tv-providers/src/local_folder.rs	crates/tv-providers/src/radio.rs	12
+clone	crates/tv-providers/src/local_folder.rs	crates/tv-providers/src/tuner/provider.rs	12
+clone	crates/tv-providers/src/radio.rs	crates/tv-providers/src/tuner/provider.rs	12
+name	dependency	crates/tv-app/src/decoder_probe.rs	render_nodes
+name	dependency	crates/tv-app/src/lumina_player.rs	colour_from_stream
+name	dependency	crates/tv-core/src/media_policy/audio_policy.rs	choose_track
+name	dependency	crates/tv-core/src/media_policy/audio_policy.rs	label_suffix
+name	dependency	crates/tv-core/src/media_policy/audio_policy.rs	rank_tracks
+name	dependency	crates/tv-core/src/media_policy/audio_policy.rs	sink_channel_choices
+name	dependency	crates/tv-providers/src/jellyfin.rs	audio_streams
+name	dependency	crates/tv-providers/src/logos.rs	fetch_text

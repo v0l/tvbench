@@ -3,14 +3,37 @@ set -uo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 cd "$repo"
 
-cargo build -q -p dupcheck --release 2>&1 || { echo "check-duplicates: build failed" >&2; exit 1; }
-bin=${CARGO_TARGET_DIR:-target}/release/dupcheck
-[ -x "$bin" ] || bin=$(cargo metadata --format-version 1 --no-deps 2>/dev/null | grep -o '"target_directory":"[^"]*"' | cut -d'"' -f4)/release/dupcheck
+tool_rev=$(sed -n '/^\[workspace.metadata.dupcheck\]/,/^$/p' Cargo.toml | grep -m1 '^rev' | cut -d'"' -f2)
+[ -n "$tool_rev" ] || { echo "check-duplicates: no dupcheck rev in Cargo.toml" >&2; exit 1; }
+cargo_home=${CARGO_HOME:-$HOME/.cargo}
+tool_root=${DUPCHECK_TOOL_ROOT:-$cargo_home/dupcheck-$tool_rev}
+bin=$tool_root/bin/dupcheck
+if [ ! -x "$bin" ]; then
+    cargo install -q --locked --git https://github.com/v0l/glass_bench --rev "$tool_rev" dupcheck --root "$tool_root" 2>&1 || { echo "check-duplicates: install failed" >&2; exit 1; }
+fi
 
-rev=$(grep -m1 'glass_bench_core' Cargo.toml | grep -o 'rev = "[0-9a-f]*"' | cut -d'"' -f2)
-glass=$(ls -d "${CARGO_HOME:-$HOME/.cargo}"/git/checkouts/glass_bench-*/"${rev:0:7}" 2>/dev/null | head -1)
-[ -n "$glass" ] && export DUPCHECK_GLASS="$glass/crates"
-[ -n "${glass:-}" ] && [ ! -d "$glass/crates" ] && export DUPCHECK_GLASS="$glass"
+pinned_rev() {
+    grep -h "$1" Cargo.toml crates/*/Cargo.toml | grep -o 'rev = "[0-9a-f]*"' | head -1 | cut -d'"' -f2
+}
+
+checkout() {
+    local rev=$1 name=$2 dir
+    dir=$(ls -d "$cargo_home"/git/checkouts/"$name"-*/"${rev:0:7}" 2>/dev/null | head -1)
+    if [ -z "$dir" ]; then
+        cargo fetch -q --locked 2>/dev/null
+        dir=$(ls -d "$cargo_home"/git/checkouts/"$name"-*/"${rev:0:7}" 2>/dev/null | head -1)
+    fi
+    echo "$dir"
+}
+
+deps=""
+glass=$(checkout "$(pinned_rev 'glass_bench_core')" glass_bench)
+[ -n "$glass" ] && deps="$deps:$glass/core/src:$glass/render/src:$glass/ui/src:$glass/widgets/src"
+lumina=$(checkout "$(pinned_rev 'lumina-video-core')" lumina-video)
+[ -n "$lumina" ] && deps="$deps:$lumina/crates/lumina-video-core/src"
+hwmedia=$(checkout "$(pinned_rev 'hwmedia = ')" hwmedia)
+[ -n "$hwmedia" ] && deps="$deps:$hwmedia/crates"
+export DUPCHECK_DEPS=${deps#:}
 export DUPCHECK_ROOT="$repo"
 
 case "${1:-}" in

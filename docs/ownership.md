@@ -41,7 +41,7 @@ Sorted by the lines a switch deletes from tvbench, tests that only exist for the
 | Screens (`view_*`), shell (`app.rs`, `window.rs`, `stage.rs`, `scenes.rs`), Live, player overlay and info panel, `lumina_player.rs`, `kms_scanout.rs` and the direct display, webOS host, `app_log.rs`, settings registry | about 45000 | tv-app | glass_bench parts are already used (`SettingsScreen`, `Scroller`, `card`, `ToastStack`, `segmented_control`); the leftovers are the rows above | ours | 0 beyond the rows above |
 | `tv-core` metadata, sources, setup machine, network engine, EPG, CEC, store, provider trait | about 27000 | tv-core | none | ours | 0 |
 | `tv-providers` (Jellyfin, DLNA, IPTV, radio, local folders, tuner, TMDB, TheTVDB) | about 15000 | tv-providers | none | ours | 0 beyond the clone pairs |
-| `tv-store`, `tv-remote`, `tvbench-flash`, `tvbench-usb`, `tvbench-apt-helper`, `tools/xtask`, `tools/dupcheck`, `tools/vkbd` | about 6000 | their crates | none (`tvbench-usb` already uses egui_bench) | ours | 0 |
+| `tv-store`, `tv-remote`, `tvbench-flash`, `tvbench-usb`, `tvbench-apt-helper`, `tools/xtask`, `tools/vkbd` | about 6000 | their crates | none (`tvbench-usb` already uses egui_bench) | ours | 0 |
 
 Modules named in the request that do not exist on this main: `zap_stages.rs`.
 

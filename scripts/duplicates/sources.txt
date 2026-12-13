@@ -1,0 +1,9 @@
+crates/tv-app/src
+crates/tv-core/src
+crates/tv-providers/src
+crates/tv-remote/src
+crates/tv-store/src
+crates/tv-update/src
+crates/tvbench-apt-helper/src
+crates/tvbench-flash/src
+crates/tvbench-usb/src
