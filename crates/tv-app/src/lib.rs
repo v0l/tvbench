@@ -6,6 +6,7 @@ pub mod app_tile;
 pub mod art;
 pub mod art_size;
 pub mod audio_control;
+pub mod audio_plan;
 pub mod audio_health;
 pub mod audio_server;
 pub mod settings_registry;

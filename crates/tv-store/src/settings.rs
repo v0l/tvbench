@@ -36,6 +36,7 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("safe_area", "0"),
     ("screensaver", "2"),
     ("hdr_output", "true"),
+    ("audio_output_preference", "\"Auto\""),
     ("refresh_match", "\"Auto\""),
     ("log_level", "\"info\""),
 ];
@@ -68,6 +69,7 @@ pub const QUALITY: Key<String> = Key::new("quality");
 pub const SAFE_AREA: Key<u32> = Key::new("safe_area");
 pub const SCREENSAVER: Key<usize> = Key::new("screensaver");
 pub const HDR_OUTPUT: Key<bool> = Key::new("hdr_output");
+pub const AUDIO_OUTPUT_PREFERENCE: Key<String> = Key::new("audio_output_preference");
 pub const REFRESH_MATCH: Key<String> = Key::new("refresh_match");
 pub const LOG_LEVEL: Key<String> = Key::new("log_level");
 
@@ -90,6 +92,7 @@ pub const DECLARED: &[&str] = &[
     "safe_area",
     "screensaver",
     "hdr_output",
+    "audio_output_preference",
     "refresh_match",
     "log_level",
 ];
@@ -127,6 +130,7 @@ mod tests {
             SAFE_AREA.name,
             SCREENSAVER.name,
             HDR_OUTPUT.name,
+            AUDIO_OUTPUT_PREFERENCE.name,
             REFRESH_MATCH.name,
             LOG_LEVEL.name,
         ];

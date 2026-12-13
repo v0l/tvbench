@@ -63,6 +63,26 @@ fn match_refresh_rate_survives_a_restart() {
 }
 
 #[test]
+fn audio_output_preference_defaults_to_auto_in_a_fresh_config_and_survives_a_restart() {
+    use tv_core::media_policy::audio_policy::OutputPreference;
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(
+        tv_store::settings::default_json("audio_output_preference"),
+        Some("\"Auto\"")
+    );
+    let mut a = app(dir.path());
+    assert_eq!(a.env.audio.preference, OutputPreference::Auto);
+    select(&mut a, Pref::Audio(tv_app::audio_control::Row::Preference), 1);
+    a.press(Key::Down);
+    a.press(Key::Select);
+    let changed = a.env.audio.preference;
+    assert_ne!(changed, OutputPreference::Auto);
+    drop(a);
+    let b = app(dir.path());
+    assert_eq!(b.env.audio.preference, changed);
+}
+
+#[test]
 fn every_quality_choice_round_trips() {
     let dir = tempfile::tempdir().unwrap();
     let mut a = app(dir.path());

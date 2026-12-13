@@ -8,7 +8,8 @@ use lumina_video_core::media_backend::{
     StreamKind,
 };
 use lumina_video_core::packet_audio::{OUTPUT_CHANNELS, OUTPUT_RATE, PacketAudio};
-use tv_core::media_policy::audio_policy::{AudioCodec, SinkCaps, TrackDesc, choose_track};
+use tv_core::media_policy::audio_policy::{AudioCodec, Decoders, OutputPreference, SinkCaps, TrackDesc, plan_audio};
+use crate::audio_plan::{AudioPlanReading, failure_text, playing_text, refused_rows, try_in_order};
 use lumina_video_core::packet_player::{PacketEvent, PacketPlayer};
 use lumina_video_core::read_ahead::READ_AHEAD_BYTES;
 
@@ -52,6 +53,7 @@ pub struct PresentedPlayer {
     backend: Arc<dyn Backend>,
     demuxer: Arc<dyn DemuxerProvider>,
     decoders: Arc<dyn AudioDecoderProvider>,
+    preference: OutputPreference,
     output: Option<AudioOutputFactory>,
     window: Option<String>,
     rect: VideoRect,
@@ -78,6 +80,7 @@ impl PresentedPlayer {
             backend,
             demuxer,
             decoders,
+            preference: OutputPreference::default(),
             output: None,
             window,
             rect: VideoRect::full(screen),
@@ -147,13 +150,16 @@ impl PresentedPlayer {
         }
     }
 
-    fn playable_audio(&self, info: &ContainerInfo) -> Option<StreamInfo> {
-        let best = info.best(StreamKind::Audio)?;
-        if self.decoders.supports(best).is_ok() {
-            return Some(best.clone());
+    fn supports_track<'a>(&'a self, info: &'a ContainerInfo) -> impl Fn(&TrackDesc) -> bool + 'a {
+        move |t: &TrackDesc| {
+            info.streams_of(StreamKind::Audio)
+                .find(|s| s.index as u32 == t.index)
+                .is_some_and(|s| self.decoders.supports(s).is_ok())
         }
-        let tracks: Vec<TrackDesc> = info
-            .streams_of(StreamKind::Audio)
+    }
+
+    fn audio_tracks(info: &ContainerInfo) -> Vec<TrackDesc> {
+        info.streams_of(StreamKind::Audio)
             .map(|s| TrackDesc {
                 index: s.index as u32,
                 codec: AudioCodec::classify(&s.codec),
@@ -161,16 +167,45 @@ impl PresentedPlayer {
                 language: s.language.clone(),
                 default: s.default,
             })
-            .collect();
-        let sink = SinkCaps::pcm(u32::from(OUTPUT_CHANNELS));
-        let has_decoder = |t: &TrackDesc| {
-            info.streams_of(StreamKind::Audio)
-                .find(|s| s.index as u32 == t.index)
-                .is_some_and(|s| self.decoders.supports(s).is_ok())
+            .collect()
+    }
+
+    fn open_planned_audio(
+        &self,
+        info: &ContainerInfo,
+    ) -> Result<(Option<StreamInfo>, Option<PacketAudio>, AudioPlanReading), String> {
+        let Some(best) = info.best(StreamKind::Audio) else {
+            return Ok((None, None, AudioPlanReading::default()));
         };
-        let language = best.language.as_deref();
-        let index = choose_track(&tracks, &sink, language, &has_decoder)?;
-        info.streams_of(StreamKind::Audio).find(|s| s.index as u32 == index).cloned()
+        let tracks = Self::audio_tracks(info);
+        let sink = SinkCaps::pcm(u32::from(OUTPUT_CHANNELS));
+        let native = self.supports_track(info);
+        let none = |_: &TrackDesc| false;
+        let decoders = Decoders {
+            native: &native,
+            other: &none,
+        };
+        let plan = plan_audio(&tracks, &sink, &decoders, self.preference, best.language.as_deref());
+        let outcome = try_in_order(&plan, |c| {
+            let stream = info
+                .streams_of(StreamKind::Audio)
+                .find(|s| s.index as u32 == c.track)
+                .ok_or_else(|| "the track is gone".to_string())?;
+            self.open_audio(stream).map(|a| (stream.clone(), a))
+        });
+        let mut tried = outcome.tried;
+        tried.extend(refused_rows(&tracks, &sink, &decoders, &plan));
+        match outcome.opened {
+            Some((candidate, (stream, audio))) => Ok((
+                Some(stream),
+                Some(audio),
+                AudioPlanReading {
+                    playing: Some(playing_text(&candidate)),
+                    tried,
+                },
+            )),
+            None => Err(failure_text(&tried)),
+        }
     }
 
     fn open_audio(&self, stream: &StreamInfo) -> Result<PacketAudio, String> {
@@ -223,9 +258,9 @@ impl PresentedPlayer {
             .map_err(|e| format!("This file cannot be played, the app cannot open it ({e})"))?;
         let info = inner.info().clone();
         let video_info = info.best(StreamKind::Video).cloned();
-        let audio_info = self.playable_audio(&info).or_else(|| info.best(StreamKind::Audio).cloned());
-        let vc = self.check_video(video_info.as_ref(), audio_info.is_some())?;
-        let audio = audio_info.as_ref().map(|a| self.open_audio(a)).transpose()?;
+        let has_audio = info.best(StreamKind::Audio).is_some();
+        let vc = self.check_video(video_info.as_ref(), has_audio)?;
+        let (audio_info, audio, audio_plan) = self.open_planned_audio(&info)?;
         if video_info.is_some() {
             self.window = Some(self.video_window()?);
         }
@@ -271,6 +306,7 @@ impl PresentedPlayer {
             presented: video_info.as_ref().map(|v| PresentedReading {
                 audio_codec: audio_info.as_ref().map(|a| a.codec.clone()),
                 audio_note: audio_note.clone(),
+                audio_plan: audio_plan.clone(),
                 ..PresentedReading::describe(
                     self.backend.name(),
                     hardware,
@@ -400,6 +436,10 @@ impl Player for PresentedPlayer {
         self.begin(url, start_secs).inspect_err(|e| {
             self.log.push(format!("refused: {e}"));
         })
+    }
+
+    fn set_audio_preference(&mut self, preference: OutputPreference) {
+        self.preference = preference;
     }
 
     fn toggle_pause(&mut self) {

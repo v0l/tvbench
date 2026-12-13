@@ -1496,6 +1496,8 @@ impl App {
         }
         self.saved_simple = Some(SimpleSettings::of(s));
         self.persist_dir = Some(dir.to_path_buf());
+        self.env.audio.persist_to(dir);
+        self.env.audio.load_preference(dir);
         self.env.settings.live = crate::live_prefs::LivePrefs::load(dir);
     }
 

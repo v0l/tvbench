@@ -361,7 +361,7 @@ fn a_truehd_default_track_falls_back_to_the_playable_track_instead_of_failing_th
 fn a_dts_track_is_refused_naming_the_codec() {
     let (mut p, _) = player_for(media("h264", "dts"), false, (1920, 1080));
     let err = p.start("fake://x", 0).unwrap_err();
-    assert!(err.contains("DTS") && err.contains("No decoder"), "{err}");
+    assert!(err.contains("DTS") && err.contains("no decoder"), "{err}");
 }
 
 #[test]

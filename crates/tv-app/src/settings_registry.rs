@@ -207,6 +207,7 @@ pub static REGISTRY: [Category; 7] = [
                     row(Pref::Audio(AudioRow::Volume), Kind::Number),
                     row(Pref::Audio(AudioRow::Mute), Kind::Toggle),
                     row(Pref::Audio(AudioRow::Delay), Kind::Number),
+                    row(Pref::Audio(AudioRow::Preference), Kind::Picker),
                 ],
             ),
             section(

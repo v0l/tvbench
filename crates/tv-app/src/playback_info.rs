@@ -573,6 +573,14 @@ fn audio(i: &Inputs) -> Section {
         _ => "not supported yet",
     };
     rows.push(row("Passthrough", passthrough));
+    if let Some(p) = i.reading.presented.as_ref() {
+        if let Some(playing) = &p.audio_plan.playing {
+            rows.push(row("Playing", playing.clone()));
+        }
+        for t in &p.audio_plan.tried {
+            rows.push(row("Tried", t.clone()));
+        }
+    }
     if let (Some(t), Some(max)) = (i.audio, i.reading.sink_max_channels)
         && let Some(ch) = t.channels
         && ch > max
@@ -1079,6 +1087,7 @@ mod tests {
             frame_rate: Some(23.976),
             audio_codec: Some("eac3".into()),
             audio_note: Some("decoded by the app (E-AC-3), output PulseAudio 48000 Hz stereo".into()),
+            audio_plan: Default::default(),
         });
         let t = eac3_track();
         let mut inputs = base(Some(&s), &r, Some(&t));
