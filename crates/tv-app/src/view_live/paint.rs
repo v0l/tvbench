@@ -14,7 +14,14 @@ impl LiveView {
             let a = self.geo.area;
             let top = a.y + 24.0 + 72.0;
             let rows = Rect::new(self.geo.x + 36.0, top, self.geo.w - 72.0, (a.bottom() - top).max(0.0));
-            ui::skeleton_column(p, rows, self.geo.row_h, self.geo.gap, st.clock, env.settings.reduced);
+            glass_bench_ui::skeleton_column(
+                p,
+                &ui::skin_reduced(env.settings.reduced),
+                rows,
+                self.geo.row_h,
+                self.geo.gap,
+                st.clock,
+            );
         } else if self.model.count() == 0 {
             let hint = if self.model.channel_count() == 0 {
                 "Scan for channels in Settings, Live TV"

@@ -442,7 +442,7 @@ impl LibraryView {
         );
 
         if self.loading {
-            ui::skeleton_row(p, x0, 300.0, CARD.0, CARD.1, PITCH_X, self.cols, self.t);
+            glass_bench_ui::skeleton_row(p, &ui::skin(), x0, 300.0, CARD.0, CARD.1, PITCH_X, self.cols, self.t);
             return;
         }
         if self.shown.is_empty() {

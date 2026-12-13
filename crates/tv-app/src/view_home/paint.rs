@@ -143,8 +143,7 @@ impl HomeView {
         if self.empty && self.loading {
             p.fill(Rect::new(96.0, 250.0, 760.0, 70.0), 14.0, paper(0.10));
             p.fill(Rect::new(96.0, 350.0, 520.0, 28.0), 10.0, paper(0.07));
-            ui::skeleton_row(
-                p,
+            glass_bench_ui::skeleton_row(p, &ui::skin(),
                 96.0,
                 base,
                 368.0,
@@ -276,7 +275,7 @@ impl HomeView {
                     );
                 }
                 RowState::Loading => {
-                    ui::skeleton_row(p, 96.0, ry, cw, ch, pitch, 6, self.t);
+                    glass_bench_ui::skeleton_row(p, &ui::skin(), 96.0, ry, cw, ch, pitch, 6, self.t);
                 }
             }
             p.pop_clip();

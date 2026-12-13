@@ -388,7 +388,7 @@ impl SearchView {
                 "Pick letters with the arrows and press select.",
             );
         } else if self.results.is_empty() && self.pending.is_some() {
-            ui::skeleton_row(p, 96.0 + dx, stacked_y, CARD.0, CARD.1, PITCH_X, self.cols, self.t);
+            glass_bench_ui::skeleton_row(p, &ui::skin(), 96.0 + dx, stacked_y, CARD.0, CARD.1, PITCH_X, self.cols, self.t);
         } else if self.results.is_empty() {
             let did_you_mean = self
                 .suggestion
