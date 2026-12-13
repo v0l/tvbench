@@ -74,24 +74,25 @@ Pushed views come from the code: `tests/registry::pushed_views` reads the `App` 
 | Count | Before 2517 | After 2517 | Now |
 |---|---|---|---|
 | `Key::Back` in source files | 47 | 31 | 6 (the `App::press` route, a keyboard unit test, the bench key parser and stop loop, and two name matches `RemoteKey::Back` and `NamedKey::Backspace`) |
-| `fn press` | 27 | 26 | 26 |
+| `fn press` | 27 | 26 | 20 |
 | `KeyName::Back` or `Escape` | 12 | 12 | 12 |
 
-The 26 `fn press` functions, one line each:
+Six `fn press` functions only routed a key and are deleted: the `nav::Screen::press` declaration and its five forwarding impls on `HomeView`, `SearchView`, `LibraryView`, `LiveView` and `SettingsView`, which nothing called through the trait. The 20 that remain:
 
 | Function | What it does |
 |---|---|
-| `Panel::press`, `nav::Screen::press` | trait declarations |
+| `Panel::press` | trait declaration, called once by `App::panel_key` |
 | `App::press` | key down then up through the key repeater into `dispatch` |
 | `HomeView`, `SearchView`, `LibraryView`, `LiveView`, `SettingsView` (`press`) | move focus in the view's own grid and activate the cell |
 | `DetailsView::press` | rail and season focus with scroll to the focused child |
 | `Overlay::press` | player bar, seek, menus and card focus |
 | `NetworkView::press`, `SetupView::press`, `SourceFlow::press`, `Keyboard::press` | feed keys to a `tv_core` machine or on screen keyboard |
-| `updates::press` | the updates row buttons |
+| `updates::press` | the updates row button |
 | `TunerView`, `ScanScreen`, `LogsView`, `MetadataView`, `FixMatchView` (`Panel::press`) | list selection and activate inside one panel |
-| `view_live::input`, `view_library`, `view_search`, `view_home`, `view_settings` (second `press` in each) | `Pointable` or `Panel` adapters that move a pointer hit to the same focus move |
 
-None of them handles Back any more. Each moves focus or activates in its own state, and no two repeat each other. Converting the grid ones to a glass_bench `KeyMap` needs the activation logic to move into the grid, which is open work in glass_bench.
+None of them handles Back any more. Each moves focus or activates in its own state, and no two repeat each other. Moving the grid ones onto a glass_bench `KeyMap` needs the activation logic to move into the grid, which is a separate glass_bench change.
+
+`App::go_back` is one function over a hand written ladder of layers: player, setup, sources, network, panel, shell menu, details, then the page (settings, live, or the Menu focus for home, library and search). It becomes `router::back` on glass_bench `Surface` layers once those flows are Surfaces; `Surface::close_keyboard` already covers the network and panel keyboard step.
 
 Routes into Back: Escape and Backspace (outside a field) in `glass_bench_core::input`, the mouse Back and right buttons, the remote Back key (`app/remote.rs`), the edge swipe and the two finger tap (`glass_bench_core::input::Input`, every platform), the back pill (`glass_bench_ui::back_pill_for`, drawn by `paint_back_control`, pointer mode only). The order "close the keyboard first" is written once per layer type (`close_keyboard`), and glass_bench `Surface::close_keyboard` lets a screen declare it.
 

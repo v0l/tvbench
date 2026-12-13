@@ -258,10 +258,6 @@ impl crate::nav::Screen for SettingsView {
         self.active_grid()
     }
 
-    fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
-        SettingsView::press(self, key, env)
-    }
-
     fn show_focus(&mut self, on: bool) {
         if on {
             self.restore_focus();

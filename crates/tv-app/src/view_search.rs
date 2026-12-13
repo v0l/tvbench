@@ -505,10 +505,6 @@ impl crate::nav::Screen for SearchView {
         &self.grid
     }
 
-    fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
-        SearchView::press(self, key, env)
-    }
-
     fn show_focus(&mut self, on: bool) {
         if on {
             self.anim.sync(&self.grid, false);

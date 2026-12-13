@@ -1,7 +1,4 @@
-use tv_core::focus::{FocusGrid, Key};
-
-use crate::app::Env;
-use crate::view_home::Outcome;
+use tv_core::focus::FocusGrid;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Destination {
@@ -66,7 +63,6 @@ pub struct Memo {
 
 pub trait Screen {
     fn grid(&self) -> &FocusGrid;
-    fn press(&mut self, key: Key, env: &mut Env) -> Outcome;
     fn on_enter(&mut self) {}
     fn on_leave(&mut self) {}
     fn top_level(&self) -> bool {
