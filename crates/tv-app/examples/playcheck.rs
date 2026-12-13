@@ -35,7 +35,9 @@ fn main() {
     });
     let mut p = LuminaPlayer::new(gpu.clone(), SCENE_FORMAT);
     if let Some(hz) = hz {
-        p.set_refresh_hz(hz as f32);
+        if std::env::var_os("PLAYCHECK_NOCADENCE").is_none() {
+            p.set_refresh_hz(hz as f32);
+        }
     }
     let started = Instant::now();
     p.start(&url, 0).unwrap();
