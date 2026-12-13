@@ -54,20 +54,48 @@ Region focus (Menu, Content, Overlay) is owned once by `app/shell.rs`. Pointer f
 
 | Where | How Back is handled |
 |---|---|
-| home, library, search, settings | `FocusGrid::press` returns `Action::Back`, view returns `Outcome::Back` |
-| settings rows | `Action::Back` leaves the rows for the category column |
-| details | `Action::Back` starts the close animation |
-| live | `LiveView::back` closes the panel, then the programme list, then leaves; `press_*` no longer match Back |
-| tuner, metadata, fixmatch, logs, scan | `Panel::close_keyboard` then `Panel::back` (default `Close`), called once from `App::panel_key` |
-| network | `NetworkView::close_keyboard` then `back()` steps pages, called once from `App::dispatch` |
+| home, library, search | the shared `FocusGrid` Back is ignored by the view; `App::go_back` sends the Menu focus (`Outcome::Back`) |
+| settings | `SettingsView::back` leaves a picker or the rows for the category column |
+| details | `DetailsView::back` starts the close animation |
+| live | `LiveView::back` closes the panel, then the programme list, then leaves |
+| tuner, metadata, fixmatch, logs, scan | `Panel::close_keyboard` then `Panel::back` (default `Close`), called once from `App::panel_back` |
+| network | `NetworkView::close_keyboard` then `back()` steps pages, called from `App::go_back` |
 | scan | `ScanScreen::back` stops a running scan, a second Back closes |
-| setup, sources | the `tv_core` state machines step back |
-| player | `Overlay::back`: card, skip, menus, bar, then stop |
-| shell | Back in the Menu goes Home |
+| setup, sources | `Event::Back` on the `tv_core` state machines, sent by `SetupView::back` and `SourceFlow::back` |
+| player | `Controls::back` over `Overlay::back`: card, skip, menus, bar, then stop |
+| shell | `App::menu_back`: Back in the Menu goes Home |
+
+Every route ends in `App::go_back`, the one place that picks the topmost layer: player, setup, sources, network, panel, shell menu, details, then the page. Keys come in through `App::press(Key::Back)`, which calls it, and pointer and remote routes call `App::back_pressed`, which wakes the screensaver first.
+
+Routes into Back: Escape and Backspace (outside a field) in `glass_bench_core::input`, the mouse Back and right buttons, the remote Back key (`app/remote.rs`), the edge swipe and the two finger tap (`glass_bench_core::input::Input`, every platform), the back pill (`glass_bench_ui::back_pill_for`, drawn by `App::paint_back_control`, the one caller, pointer mode only). The order "close the keyboard first" is written once per layer type (`close_keyboard`), and glass_bench `Surface::close_keyboard` lets a screen declare it.
+
+Pushed views come from the code: `tests/registry::pushed_views` reads the `App` fields that hold a view, flow or the player, plus every `impl Panel for` and the live programme panel. `back_navigation.rs` names one test per member (11 members) and each runs Escape, Key, remote Back, pill click, mouse Back and right click, edge swipe and two finger tap (8 routes). The states keyboard open (network text entry), panel open (live programme panel, tuner, scan, logs, metadata, fix match) and playing (menus, info panel) have their own tests in the same file.
+
+| Count | Before 2517 | After 2517 | Now |
+|---|---|---|---|
+| `Key::Back` in source files | 47 | 31 | 6 (the `App::press` route, a keyboard unit test, the bench key parser and stop loop, and two name matches `RemoteKey::Back` and `NamedKey::Backspace`) |
+| `fn press` | 27 | 26 | 26 |
+| `KeyName::Back` or `Escape` | 12 | 12 | 12 |
+
+The 26 `fn press` functions, one line each:
+
+| Function | What it does |
+|---|---|
+| `Panel::press`, `nav::Screen::press` | trait declarations |
+| `App::press` | key down then up through the key repeater into `dispatch` |
+| `HomeView`, `SearchView`, `LibraryView`, `LiveView`, `SettingsView` (`press`) | move focus in the view's own grid and activate the cell |
+| `DetailsView::press` | rail and season focus with scroll to the focused child |
+| `Overlay::press` | player bar, seek, menus and card focus |
+| `NetworkView::press`, `SetupView::press`, `SourceFlow::press`, `Keyboard::press` | feed keys to a `tv_core` machine or on screen keyboard |
+| `updates::press` | the updates row buttons |
+| `TunerView`, `ScanScreen`, `LogsView`, `MetadataView`, `FixMatchView` (`Panel::press`) | list selection and activate inside one panel |
+| `view_live::input`, `view_library`, `view_search`, `view_home`, `view_settings` (second `press` in each) | `Pointable` or `Panel` adapters that move a pointer hit to the same focus move |
+
+None of them handles Back any more. Each moves focus or activates in its own state, and no two repeat each other. Converting the grid ones to a glass_bench `KeyMap` needs the activation logic to move into the grid, which is open work in glass_bench.
 
 Routes into Back: Escape and Backspace (outside a field) in `glass_bench_core::input`, the mouse Back and right buttons, the remote Back key (`app/remote.rs`), the edge swipe and the two finger tap (`glass_bench_core::input::Input`, every platform), the back pill (`glass_bench_ui::back_pill_for`, drawn by `paint_back_control`, pointer mode only). The order "close the keyboard first" is written once per layer type (`close_keyboard`), and glass_bench `Surface::close_keyboard` lets a screen declare it.
 
-Counts from `scripts/count-back.sh`: `Key::Back` in source files 47 to 31, `fn press` 27 to 26, `KeyName::Back` or `Escape` 12 unchanged. The `fn press` functions are real screen logic: each moves focus or activates inside its own view, and none repeats another. `Panel::press` and `nav::Screen::press` are the trait declarations. Still open: the remaining `Key::Back` arms in `tv_core` setup and sources state machines, `shell.rs` menu Back, and the settings and library grid Back, which return `Action::Back` from the shared `FocusGrid`.
+Counts from `scripts/count-back.sh`: `Key::Back` in source files 47 to 31 to 6, `fn press` 27 to 26, `KeyName::Back` or `Escape` 12 unchanged. The `fn press` functions are real screen logic: each moves focus or activates inside its own view, and none repeats another. `Panel::press` and `nav::Screen::press` are the trait declarations.
 
 ## Text input and the on screen keyboard
 

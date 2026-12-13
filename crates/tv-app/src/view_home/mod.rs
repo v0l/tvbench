@@ -357,9 +357,8 @@ impl HomeView {
                 Outcome::None
             }
             Action::Select => self.select(env),
-            Action::Back => Outcome::Back,
             Action::Blocked(Key::Up) => Outcome::FocusMenu,
-            Action::LongSelect | Action::Blocked(_) => Outcome::None,
+            Action::LongSelect | Action::Blocked(_) | Action::Back => Outcome::None,
         }
     }
 

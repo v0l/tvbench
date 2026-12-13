@@ -243,7 +243,6 @@ impl SearchView {
                 self.after_move(before, env);
                 Outcome::None
             }
-            Action::Back => Outcome::Back,
             Action::Blocked(Key::Up) => Outcome::FocusMenu,
             Action::Select => {
                 let f = self.grid.focus();
