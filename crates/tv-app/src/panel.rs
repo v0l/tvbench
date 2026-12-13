@@ -41,8 +41,6 @@ pub trait Panel {
     fn keyboard(&self) -> Option<&tv_core::setup::Keyboard> {
         None
     }
-    fn type_char(&mut self, _c: char) {}
-    fn backspace(&mut self) {}
     fn edit(&mut self, _e: tv_core::text_field::Edit) {}
     fn submit(&mut self) -> PanelOutcome {
         PanelOutcome::None

@@ -327,18 +327,6 @@ impl Panel for FixMatchView {
         self.entry.as_ref().map(|(_, k)| k)
     }
 
-    fn type_char(&mut self, c: char) {
-        if let Some((_, kb)) = &mut self.entry {
-            kb.type_char(c);
-        }
-    }
-
-    fn backspace(&mut self) {
-        if let Some((_, kb)) = &mut self.entry {
-            kb.backspace();
-        }
-    }
-
     fn edit(&mut self, ed: Edit) {
         if let Some((_, kb)) = &mut self.entry {
             kb.edit(ed);

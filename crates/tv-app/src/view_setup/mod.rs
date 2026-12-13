@@ -292,14 +292,6 @@ impl SetupView {
         self.feed(Event::Key(key));
     }
 
-    pub fn type_char(&mut self, c: char) {
-        self.feed(Event::Text(c));
-    }
-
-    pub fn backspace(&mut self) {
-        self.feed(Event::Backspace);
-    }
-
     fn waits_for_link(&self) -> bool {
         match self.setup.screen {
             Screen::NoNetwork { .. } => true,

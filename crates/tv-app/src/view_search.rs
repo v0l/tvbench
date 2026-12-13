@@ -134,10 +134,6 @@ impl SearchView {
         self.pending.is_some()
     }
 
-    pub fn type_text(&mut self, s: &str, data: &Data) {
-        self.edit(Edit::Insert(s.to_string()), data);
-    }
-
     pub fn backspace(&mut self, data: &Data) {
         self.edit(Edit::Backspace { word: false }, data);
     }

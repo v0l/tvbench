@@ -529,7 +529,7 @@ impl App {
         }
     }
 
-    fn apply_edit(&mut self, e: Edit) {
+    pub(super) fn apply_edit(&mut self, e: Edit) {
         if self.playback.is_active() && !self.top().is_flow() {
             return;
         }

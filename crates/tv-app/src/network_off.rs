@@ -54,14 +54,6 @@ impl NetworkView {
         match *self {}
     }
 
-    pub fn type_char(&mut self, _c: char) {
-        match *self {}
-    }
-
-    pub fn backspace(&mut self) {
-        match *self {}
-    }
-
     pub fn edit(&mut self, _ed: Edit) {
         match *self {}
     }

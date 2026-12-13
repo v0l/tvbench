@@ -1073,55 +1073,11 @@ impl App {
 
     pub fn type_text(&mut self, text: &str) {
         self.wake();
-        if let Some(s) = &mut self.setup {
-            for c in text.chars() {
-                s.type_char(c);
-            }
-            return;
-        }
-        if let Some(s) = &mut self.sources {
-            for c in text.chars() {
-                s.handle(tv_core::sources::editor::Event::Text(c));
-            }
-            return;
-        }
-        if let Some(n) = &mut self.network_view {
-            for c in text.chars() {
-                n.type_char(c);
-            }
-            return;
-        }
-        if let Some(p) = &mut self.panel {
-            for c in text.chars() {
-                p.type_char(c);
-            }
-            return;
-        }
-        if let Page::Search(s) = &mut self.screen {
-            s.type_text(text, &self.env.data);
-        }
+        self.apply_edit(tv_core::text_field::Edit::Insert(text.to_string()));
     }
 
     pub fn backspace(&mut self) {
-        if let Some(s) = &mut self.setup {
-            s.backspace();
-            return;
-        }
-        if let Some(s) = &mut self.sources {
-            s.handle(tv_core::sources::editor::Event::Backspace);
-            return;
-        }
-        if let Some(n) = &mut self.network_view {
-            n.backspace();
-            return;
-        }
-        if let Some(p) = &mut self.panel {
-            p.backspace();
-            return;
-        }
-        if let Page::Search(s) = &mut self.screen {
-            s.backspace(&self.env.data);
-        }
+        self.apply_edit(tv_core::text_field::Edit::Backspace { word: false });
     }
 
     fn network_in_text_entry(&self) -> bool {
