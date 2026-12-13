@@ -224,7 +224,7 @@ impl Rig {
             if f(&self.app) {
                 return;
             }
-            std::thread::sleep(Duration::from_millis(1));
+            std::thread::sleep(Duration::from_millis(5));
         }
     }
 

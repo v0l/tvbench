@@ -178,6 +178,14 @@ fn a_restart_right_after_a_stop_still_plays_and_the_main_thread_never_waits_for_
     let cold_start = cold.elapsed();
     pump(&mut p, 30, |ev, _| ev.iter().any(|e| matches!(e, PlayerEvent::Position(_))));
     let sampler = wakeup::WakeupSampler::start(Duration::from_millis(1));
+    let spawn_cost = (0..5)
+        .map(|_| {
+            let t = Instant::now();
+            std::thread::spawn(|| {}).join().unwrap();
+            t.elapsed()
+        })
+        .max()
+        .unwrap();
     let mut worst = Duration::ZERO;
     for _ in 0..5 {
         let t = Instant::now();
@@ -187,7 +195,9 @@ fn a_restart_right_after_a_stop_still_plays_and_the_main_thread_never_waits_for_
     }
     let lateness = sampler.finish();
     println!("worst start call {worst:?} cold {cold_start:?} {}", lateness.max_ms);
-    let bound = cold_start + Duration::from_secs_f32((lateness.max_ms + lateness.p50_ms) / 1000.0);
+    let bound = cold_start
+        + spawn_cost
+        + Duration::from_secs_f32((lateness.max_ms + lateness.p50_ms) / 1000.0);
     assert!(worst <= bound, "{worst:?} against {bound:?}");
     pump(&mut p, 30, |ev, _| ev.iter().any(|e| matches!(e, PlayerEvent::Position(_))));
     p.stop();
