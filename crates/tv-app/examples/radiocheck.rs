@@ -9,7 +9,7 @@ fn main() {
         .nth(2)
         .and_then(|s| s.parse().ok())
         .unwrap_or(8.0);
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle()

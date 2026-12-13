@@ -225,7 +225,7 @@ fn real_capture_panel_stills() {
     };
     let out = std::env::var("TVB_PANEL_OUT").unwrap_or_else(|_| "/tmp".into());
     let gpu = Arc::new(Gpu::headless().unwrap());
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     for (w, h) in [(1280.0f32, 720.0f32), (390.0, 844.0)] {
         let mut st = Stage::with_gpu(gpu.clone()).unwrap();
         let mut a = app(&format!("real{w}"), &url);

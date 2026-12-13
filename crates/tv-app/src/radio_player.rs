@@ -1,10 +1,9 @@
-use std::sync::Arc;
 use std::time::Duration;
 
 use lumina_video_core::audio::AudioHandle;
+use lumina_video_core::frame_queue::AudioThread;
 
 pub use crate::player::AudioReading;
-use crate::audio_pipe::{AudioPipe, Settings};
 use crate::player::{PlayerEvent, Track};
 
 pub fn codec_id(tag: &str) -> String {
@@ -23,7 +22,7 @@ pub fn codec_id(tag: &str) -> String {
 }
 
 pub struct RadioCore {
-    pipe: AudioPipe,
+    pipe: AudioThread,
     handle: AudioHandle,
     last_position_ms: i64,
     paused: bool,
@@ -35,22 +34,12 @@ pub struct RadioCore {
 
 impl RadioCore {
     pub fn start(url: &str, volume: u32, muted: bool) -> Result<RadioCore, String> {
-        let providers = lumina_video_core::media_backend::default_providers()
-            .ok_or("this build has no audio decoder")?;
-        let handle = AudioHandle::new();
+        let pipe = AudioThread::new(url, None, None).ok_or("this build has no audio decoder")?;
+        let handle = pipe.handle();
         handle.set_volume(volume.min(100));
         handle.set_muted(muted);
-        let pipe = AudioPipe::start(
-            url,
-            Arc::new(providers),
-            handle.clone(),
-            None,
-            Settings {
-                follow_video_clock: false,
-                relative: true,
-                origin: None,
-            },
-        );
+        handle.start_playback_epoch();
+        pipe.play();
         Ok(RadioCore {
             pipe,
             handle,
@@ -64,7 +53,12 @@ impl RadioCore {
     }
 
     pub fn reading(&self) -> AudioReading {
-        self.pipe.meter()
+        let m = self.handle.meter();
+        AudioReading {
+            frames: m.frames,
+            rms: m.rms,
+            peak: m.peak,
+        }
     }
 
     pub fn set_volume(&self, percent: u32) {
@@ -86,9 +80,9 @@ impl RadioCore {
 
     pub fn poll(&mut self) -> Vec<PlayerEvent> {
         let mut out = Vec::new();
-        let status = self.pipe.status();
+        let status = self.handle.status();
         if let Some(e) = status.error.clone().filter(|_| !self.failed)
-            && self.pipe.meter().frames == 0
+            && self.reading().frames == 0
         {
             self.failed = true;
             out.push(PlayerEvent::Failed(format!("Audio error: {e}")));
@@ -98,7 +92,7 @@ impl RadioCore {
             self.ended = true;
             out.push(PlayerEvent::Ended { finished: true });
         }
-        let reading = self.pipe.meter();
+        let reading = self.reading();
         if reading.frames == 0 {
             return out;
         }

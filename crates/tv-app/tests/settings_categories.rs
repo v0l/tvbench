@@ -2,8 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use glass_bench_render::Gpu;
 use tv_app::app::App;
-use tv_app::audio_control::{AudioControl, Row};
-use tv_app::audio_server::{FakeServer, ServerState, SinkInfo};
+use tv_app::audio_control::{AudioControl, Row, FakeServer, ServerState, SinkInfo};
 use tv_app::scenes::violations;
 use tv_app::settings_registry::{self as registry, CategoryId};
 use tv_app::stage::Stage;

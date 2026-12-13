@@ -136,7 +136,7 @@ fn the_player_puts_the_clip_sound_on_the_null_sink_monitor_through_the_sound_ser
         eprintln!("no lavapipe, skipping");
         return;
     };
-    tv_app::audio_sink::use_real();
+    lumina_video_core::audio_output::set_null_output(false);
     let Some(_sink) = NullSink::create() else {
         eprintln!("no PipeWire, skipping");
         return;

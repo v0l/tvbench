@@ -41,7 +41,7 @@ fn an_uhd_hevc_item_from_the_configured_library_plays_through_the_attempts_path(
         eprintln!("no software renderer");
         return;
     };
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     let (registry, failures) = registry_from_config_dir();
     eprintln!("provider failures: {}", failures.len());
     let data = Data::new(registry);

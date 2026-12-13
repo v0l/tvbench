@@ -44,7 +44,7 @@ fn lumina_plays_a_generated_mpeg_ts_file_without_a_vaapi_post_processor() {
         eprintln!("skipped: no ffmpeg");
         return;
     }
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     let mut player = LuminaPlayer::new(gpu, SCENE_FORMAT);
     player
         .start(

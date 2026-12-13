@@ -53,7 +53,7 @@ fn a_join_in_the_middle_of_a_gop_is_not_blamed_on_the_hardware_decoder() {
         eprintln!("skipped: no ffmpeg");
         return;
     };
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     p.start(&format!("file://{}", file.display()), 0).unwrap();
     let deadline = Instant::now() + Duration::from_secs(40);

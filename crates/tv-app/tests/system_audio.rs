@@ -2,8 +2,7 @@ use std::io::Write;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-use tv_app::audio_sink::{choice_for, play_tone};
-use tv_core::audio::settings::SinkTarget;
+use lumina_video_core::audio_output::{find_output_id, play_test_tone};
 
 const SINK: &str = "tvb-proof-null";
 
@@ -74,7 +73,6 @@ fn peak(path: &std::path::Path) -> f64 {
 
 #[test]
 fn a_named_sink_target_puts_a_tone_on_the_null_sink_monitor() {
-    tv_app::audio_sink::use_real();
     let Some(_sink) = NullSink::create() else {
         eprintln!("no PipeWire here, skipping");
         return;
@@ -87,8 +85,8 @@ fn a_named_sink_target_puts_a_tone_on_the_null_sink_monitor() {
 
     let tone = dir.path().join("tone.wav");
     let mut r = record(&tone, 4);
-    let choice = choice_for(&SinkTarget::Named(SINK.to_string()), 0);
-    let played = play_tone(&choice);
+    let id = find_output_id(SINK);
+    let played = play_test_tone(id.as_deref());
     r.wait().unwrap();
     eprintln!(
         "baseline rms {} peak {} tone rms {} peak {} result {played:?}",
@@ -107,8 +105,6 @@ fn a_named_sink_target_puts_a_tone_on_the_null_sink_monitor() {
 
 #[test]
 fn a_sink_that_does_not_exist_reports_the_error_text() {
-    tv_app::audio_sink::use_real();
-    let choice = choice_for(&SinkTarget::Alsa("hw:CARD=nosuchcard,DEV=0".into()), 0);
-    let result = play_tone(&choice);
+    let result = play_test_tone(Some("alsa:plughw:CARD=nosuchcard,DEV=0"));
     assert!(result.is_err(), "{result:?}");
 }

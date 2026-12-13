@@ -35,7 +35,7 @@ fn play_real(name: &str, gpu: Arc<Gpu>, addr: &str, dir: &std::path::Path) {
     let streams = pollster::block_on(tuner.playable().unwrap().streams(&ctx, &c.item.id)).unwrap();
     assert!(streams[0].audio_only);
     println!("REAL {name}: {}", streams[0].url);
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     let mut p = LuminaPlayer::new(gpu, glass_bench_render::SCENE_FORMAT);
     p.start_audio_only(&streams[0].url, 0).unwrap();
     let t = Instant::now();

@@ -93,7 +93,7 @@ fn every_zap_stage_follows_the_delays_of_a_live_source() {
         return;
     };
     let port = serve_joined_mid_gop(bytes, secs);
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     let started = Instant::now();
     let mut zap = tv_app::zap_stages::ZapStages::begin(started);

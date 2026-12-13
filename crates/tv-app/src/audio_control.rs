@@ -1,7 +1,6 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use crate::audio_server::{PwDump, ServerState, SoundServer};
 use tv_core::audio::host::Host;
 use tv_core::audio::outputs::{AudioOutputs, Output, ProcOutputs};
 use tv_core::audio::settings::{
@@ -12,6 +11,75 @@ use tv_core::badges::Bitstream;
 use tv_core::media_policy::audio_policy::OutputPreference;
 
 const PREFERENCE_KEY: &str = "audio_output_preference";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SinkInfo {
+    pub name: String,
+    pub description: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ServerState {
+    pub sinks: Vec<SinkInfo>,
+    pub default_sink: Option<String>,
+}
+
+impl ServerState {
+    pub fn default_description(&self) -> Option<String> {
+        let name = self.default_sink.as_ref()?;
+        self.description_of(name)
+    }
+
+    pub fn description_of(&self, name: &str) -> Option<String> {
+        self.sinks
+            .iter()
+            .find(|s| s.name == name)
+            .map(|s| s.description.clone())
+    }
+}
+
+pub trait SoundServer: Send + Sync {
+    fn state(&self) -> ServerState;
+}
+
+#[cfg(feature = "desktop")]
+pub struct CpalServer;
+
+#[cfg(feature = "desktop")]
+impl SoundServer for CpalServer {
+    fn state(&self) -> ServerState {
+        let devices = lumina_video_core::audio_output::output_devices();
+        ServerState {
+            default_sink: devices.iter().find(|d| d.is_default).map(|d| d.id.clone()),
+            sinks: devices
+                .into_iter()
+                .map(|d| SinkInfo {
+                    name: d.id,
+                    description: d.name,
+                })
+                .collect(),
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct FakeServer {
+    state: Mutex<ServerState>,
+}
+
+impl FakeServer {
+    pub fn new(state: ServerState) -> FakeServer {
+        FakeServer {
+            state: Mutex::new(state),
+        }
+    }
+}
+
+impl SoundServer for FakeServer {
+    fn state(&self) -> ServerState {
+        self.state.lock().unwrap().clone()
+    }
+}
 
 type Tester = Arc<dyn Fn(&SinkTarget, i32) -> Result<(), String> + Send + Sync>;
 
@@ -86,10 +154,25 @@ pub struct AudioControl {
 
 #[cfg(feature = "desktop")]
 fn real_tester() -> Tester {
-    Arc::new(|target, delay| {
-        let choice = crate::audio_sink::choice_for(target, delay);
-        crate::audio_sink::play_tone(&choice)
+    Arc::new(|target, _delay| {
+        use tv_core::audio::settings::SinkTarget;
+        let id = match target {
+            SinkTarget::SystemDefault | SinkTarget::Unset => None,
+            SinkTarget::Named(n) => lumina_video_core::audio_output::find_output_id(n),
+            SinkTarget::Alsa(d) => Some(lumina_video_core::audio_output::alsa_output_id(d)),
+        };
+        lumina_video_core::audio_output::play_test_tone(id.as_deref())
     })
+}
+
+#[cfg(feature = "desktop")]
+fn real_server() -> Arc<dyn SoundServer> {
+    Arc::new(CpalServer)
+}
+
+#[cfg(not(feature = "desktop"))]
+fn real_server() -> Arc<dyn SoundServer> {
+    Arc::new(FakeServer::default())
 }
 
 #[cfg(not(feature = "desktop"))]
@@ -102,7 +185,7 @@ impl AudioControl {
         AudioControl::with_host(
             outputs,
             Host::kiosk(),
-            Arc::new(crate::audio_server::FakeServer::default()),
+            Arc::new(FakeServer::default()),
         )
     }
 
@@ -148,9 +231,9 @@ impl AudioControl {
     pub fn system() -> AudioControl {
         let host = Host::detect();
         let server: Arc<dyn SoundServer> = if host.server.is_some() {
-            Arc::new(PwDump)
+            real_server()
         } else {
-            Arc::new(crate::audio_server::FakeServer::default())
+            Arc::new(FakeServer::default())
         };
         AudioControl::with_host(Arc::new(ProcOutputs::system()), host, server)
     }
