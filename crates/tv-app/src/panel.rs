@@ -92,10 +92,6 @@ pub fn meter(p: &mut Painter, x: f32, y: f32, percent: u8, color: Color) {
     }
 }
 
-pub fn paint_row_surface(p: &mut Painter, rect: Rect, focused: bool) {
-    ui::paint_row(p, rect, if focused { 1.0 } else { 0.0 });
-}
-
 pub fn paint_plain_list(
     p: &mut Painter,
     hits: &mut Hits,
@@ -160,7 +156,7 @@ pub fn paint_list(p: &mut Painter, hits: &mut Hits, env: &Env, look: &ListLook) 
         let rect = Rect::new(panel.x + 12.0, y, panel.w - 24.0, ROW_H);
         hits.item(rect, Some(panel), n, 0);
         let sel = n == look.selected;
-        paint_row_surface(p, rect, sel);
+        ui::paint_row(p, rect, if sel { 1.0 } else { 0.0 });
         let ink = ui::row_ink(if sel { 1.0 } else { 0.0 });
         let (c, sub) = if sel {
             (ink, ink.alpha(0.7))

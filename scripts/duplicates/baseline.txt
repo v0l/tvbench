@@ -28,5 +28,4 @@ name	paint_list	crates/tv-app/src/live_paint.rs	paint_list_row	2423
 name	paint_list	crates/tv-app/src/view_live/paint.rs	paint_list	2423
 name	paint_list	crates/tv-app/src/view_network/paint.rs	paint_list	2423
 name	paint_list	crates/tv-app/src/view_sources/paint.rs	paint_list	2423
-name	paint_row	crates/tv-app/src/panel.rs	paint_row_surface	2423
 name	scroll_to	crates/tv-core/src/epg.rs	scroll_to_now	2423
