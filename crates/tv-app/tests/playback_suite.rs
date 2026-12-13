@@ -16,6 +16,14 @@ fn fixtures() -> Option<PathBuf> {
     cuts.is_dir().then_some(cuts)
 }
 
+fn open_gpu() -> glass_bench_render::Gpu {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+        backends: wgpu::Backends::VULKAN,
+        ..wgpu::InstanceDescriptor::new_without_display_handle()
+    });
+    tv_app::gpu_device::open(instance, None).unwrap()
+}
+
 fn roots(dir: &std::path::Path) -> Roots {
     Roots {
         proc: dir.join("proc"),
@@ -67,7 +75,7 @@ fn play_cut_judged(name: &str, secs: f32, software_only: bool, judge_rate: bool)
         refresh_hz: Some(60.0),
         ..Options::default()
     };
-    let mut stage = Stage::new().unwrap();
+    let mut stage = Stage::with_gpu(std::sync::Arc::new(open_gpu())).unwrap();
     let mut app = App::stress();
     app.wait_loaded();
     let result = run_recorded(

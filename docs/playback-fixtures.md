@@ -36,11 +36,11 @@ The Tears of Steel master is 1920x800, so the 4K cuts are scaled up. They exerci
 
 ## What the suite asserts
 
-`tvbench-bench conformance DIR...` reads the result of each run and prints one row per cut: cut, decoder, hardware flag, source fps, decoded fps, dropped percent and a verdict. A row fails when:
+`tvbench-bench conformance DIR...` reads the result of each run and prints one row per cut: cut, decoder, hardware flag, source fps, decoded fps, dropped percent, decoded and dropped frame counts and a verdict. A row fails when:
 
 - the run recorded `player_error` or `player_stalled`
 - no frame was decoded, or the decoder name was not recorded
-- decoded fps is below 90 percent of the source fps
+- the player counted any dropped frame (the summed `PlayerFrame.dropped` counter, estimated from presentation timestamp gaps above 1.5 frames)
 
 The exit code is non zero when any row fails.
 

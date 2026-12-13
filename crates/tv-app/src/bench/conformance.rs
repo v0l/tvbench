@@ -99,18 +99,20 @@ pub fn judge_file(json: &Path) -> Result<Row, String> {
 pub fn table(rows: &[Row]) -> String {
     let mut out = String::new();
     out.push_str(&format!(
-        "{:<28} {:<16} {:<8} {:>7} {:>8} {:>8}  {}\n",
-        "cut", "decoder", "hardware", "src fps", "dec fps", "dropped", "verdict"
+        "{:<28} {:<16} {:<8} {:>7} {:>8} {:>8} {:>8} {:>8}  {}\n",
+        "cut", "decoder", "hardware", "src fps", "dec fps", "dropped", "decoded", "dropped", "verdict"
     ));
     for r in rows {
         out.push_str(&format!(
-            "{:<28} {:<16} {:<8} {:>7.1} {:>8.1} {:>7.1}%  {}\n",
+            "{:<28} {:<16} {:<8} {:>7.1} {:>8.1} {:>7.1}% {:>8} {:>8}  {}\n",
             r.cut,
             r.decoder,
             if r.hardware { "yes" } else { "no" },
             r.src_fps,
             r.decoded_fps,
             r.dropped_pct,
+            r.decoded_frames,
+            r.dropped_frames,
             r.verdict()
         ));
     }
