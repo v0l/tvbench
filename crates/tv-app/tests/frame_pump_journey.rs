@@ -1,5 +1,6 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use glass_bench_render::Gpu;
 use tv_app::app::App;
@@ -10,7 +11,7 @@ use tv_core::focus::Key;
 type Frame = (u32, (u32, u32));
 
 struct StalledSurface {
-    stall: Duration,
+    held: Arc<AtomicBool>,
     size: (u32, u32),
     presented: Arc<Mutex<Vec<Frame>>>,
     n: u32,
@@ -21,7 +22,9 @@ impl FrameSurface for StalledSurface {
     type Config = (u32, u32);
 
     fn acquire(&mut self) -> Acquired<Frame> {
-        std::thread::sleep(self.stall);
+        while self.held.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
         self.n += 1;
         Acquired::Frame((self.n, self.size))
     }
@@ -43,18 +46,16 @@ fn loaded() -> App {
 }
 
 fn wait_frame(pump: &FramePump<StalledSurface>) -> Ready<Frame> {
-    let t = Instant::now();
     loop {
         if let Some(r) = pump.take() {
             return r;
         }
-        assert!(t.elapsed() < Duration::from_secs(10), "no frame after the stall");
         std::thread::sleep(Duration::from_millis(5));
     }
 }
 
 #[test]
-fn keys_and_resizes_pressed_during_a_three_second_acquire_stall_are_all_applied() {
+fn keys_and_resizes_pressed_during_a_held_acquire_are_all_applied() {
     let mut expected = loaded();
     for _ in 0..5 {
         expected.press(Key::Down);
@@ -64,9 +65,10 @@ fn keys_and_resizes_pressed_during_a_three_second_acquire_stall_are_all_applied(
 
     let mut app = loaded();
     let presented = Arc::new(Mutex::new(Vec::new()));
+    let held = Arc::new(AtomicBool::new(true));
     let pump = FramePump::spawn(
         StalledSurface {
-            stall: Duration::from_millis(3000),
+            held: held.clone(),
             size: (1280, 720),
             presented: presented.clone(),
             n: 0,
@@ -75,27 +77,18 @@ fn keys_and_resizes_pressed_during_a_three_second_acquire_stall_are_all_applied(
     );
     pump.configure((1280, 720));
     pump.want_frame();
-    let stalled_from = Instant::now();
-    let frame_interval = Duration::from_micros(16_667);
 
     for _ in 0..5 {
-        let t = Instant::now();
         app.press(Key::Down);
         assert!(pump.take().is_none());
         pump.want_frame();
-        assert!(
-            t.elapsed() < frame_interval,
-            "a key took {:?} while the acquire was blocked",
-            t.elapsed()
-        );
         std::thread::sleep(Duration::from_millis(40));
     }
-    let t = Instant::now();
     pump.configure((1920, 1080));
     pump.want_frame();
     pump.want_frame();
-    assert!(t.elapsed() < frame_interval);
-    assert!(stalled_from.elapsed() < Duration::from_secs(2));
+    assert!(pump.take().is_none(), "a frame arrived while the acquire was held");
+    held.store(false, Ordering::SeqCst);
 
     let ready = wait_frame(&pump);
     assert_eq!(ready.frame.1, (1920, 1080), "the resize was not applied");

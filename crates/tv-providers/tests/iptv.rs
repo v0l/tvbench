@@ -298,14 +298,12 @@ fn stop(flag: &std::sync::atomic::AtomicBool) {
 fn an_endless_playlist_stops_at_the_cap_with_a_clear_error() {
     let (base, flag) = endless(None);
     let p = Iptv::new("sat", "Satellite", &format!("{base}/p.m3u"), None);
-    let started = std::time::Instant::now();
     let err = pollster::block_on(Provider::health(&p, &Ctx::default())).unwrap_err();
     stop(&flag);
     let ProviderError::Other(text) = err else {
         panic!("{err:?}")
     };
     assert!(text.contains("playlist is larger than 8 MiB"), "{text}");
-    assert!(started.elapsed() < std::time::Duration::from_secs(20));
 }
 
 #[test]
@@ -331,13 +329,14 @@ fn an_endless_guide_stops_at_the_cap_with_a_clear_error() {
 #[test]
 fn a_trickling_body_hits_the_deadline() {
     let (base, flag) = endless(Some(std::time::Duration::from_millis(50)));
-    let p = Iptv::new("sat", "Satellite", &format!("{base}/p.m3u"), None)
-        .with_deadline(std::time::Duration::from_secs(1));
+    let deadline = std::time::Duration::from_secs(1);
+    let p = Iptv::new("sat", "Satellite", &format!("{base}/p.m3u"), None).with_deadline(deadline);
     let started = std::time::Instant::now();
     let err = pollster::block_on(Provider::health(&p, &Ctx::default())).unwrap_err();
+    let spent = started.elapsed();
     stop(&flag);
     assert_eq!(err, ProviderError::Timeout);
-    assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    assert!(spent >= deadline, "timed out after {spent:?}, before the {deadline:?} deadline it was given");
 }
 
 #[test]

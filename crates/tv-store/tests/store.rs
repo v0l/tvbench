@@ -186,7 +186,8 @@ fn the_app_and_a_scan_write_at_once_without_a_locked_error() {
         started.elapsed()
     );
     assert_eq!(config.secret_references().unwrap().len(), 240);
-    assert!(stats.worst < Duration::from_secs(5));
+    assert!(stats.writes >= 4 * 60 * 2 + 4 * 30, "{stats:?}");
+    assert!(stats.worst < tv_store::BUSY_TIMEOUT, "a write waited the whole busy timeout: {stats:?}");
 }
 
 #[test]
