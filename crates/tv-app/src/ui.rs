@@ -353,6 +353,12 @@ pub fn tab_bar(
     )
 }
 
+pub fn button_width(st: &mut Stage, label: &str) -> f32 {
+    let th = &skin().theme;
+    let style = TextStyle::new(th.type_scale.button, th.type_scale.bold, th.ink);
+    st.r.measure_text(label, &style).width + th.spacing.button_pad * 2.0
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn button(
     st: &mut Stage,

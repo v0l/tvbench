@@ -1,5 +1,7 @@
 use super::*;
 
+const BUTTON_ROW_STEP: f32 = 108.0;
+
 impl DetailsView {
     pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
         let reduced = env.settings.reduced;
@@ -79,23 +81,29 @@ impl DetailsView {
             by += 100.0;
         }
         let mut bx = tx;
+        let mut row_end = by;
         self.hits.begin();
         for (i, (label, _)) in self.buttons.iter().enumerate() {
             let primary = i == 0;
+            if bx > tx && bx + ui::button_width(st, label) > lay.right() {
+                bx = tx;
+                row_end += BUTTON_ROW_STEP;
+            }
             let w = ui::button(
                 st,
                 p,
                 label,
                 bx,
-                by,
+                row_end,
                 self.anim.amt(0, i),
                 self.anim.shine_at(0, i, reduced),
                 primary,
                 accent,
             );
-            self.hits.item(Rect::new(bx, by, w, 88.0), None, 0, i);
+            self.hits.item(Rect::new(bx, row_end, w, 88.0), None, 0, i);
             bx += w + 20.0;
         }
+        let by = row_end;
         let mut warn_h = 0.0;
         if let Some(w) = self.warn.clone() {
             warn_h = self.paint_warning(st, p, &w, tx, by + 108.0, tw, accent);

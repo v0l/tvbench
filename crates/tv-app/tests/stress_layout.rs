@@ -94,6 +94,43 @@ fn the_phone_remote_row_is_on_screen_in_settings_at_every_window_size() {
 }
 
 #[test]
+fn the_fix_match_button_stays_inside_the_window_at_every_window_size() {
+    let dir = tempfile::tempdir().unwrap();
+    {
+        let config = tv_store::ConfigStore::open(dir.path()).unwrap();
+        tv_core::metadata::enricher::set_mode(&config, "demo", tv_core::metadata::Mode::Tmdb)
+            .unwrap();
+    }
+    tv_app::config::override_config_dir_on_this_thread(Some(dir.path().to_path_buf()));
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut failures = Vec::new();
+    let mut with_button = 0;
+    for (w, h) in SIZES {
+        for scene in scenes().into_iter().filter(|s| s.name.starts_with("details_")) {
+            let mut app = App::stress();
+            app.wait_loaded();
+            enter(&mut app, &scene).unwrap();
+            if !app.details_buttons().iter().any(|b| b == "Fix match") {
+                continue;
+            }
+            with_button += 1;
+            let (boxes, rects) = settled(&mut app, &mut st, w, h);
+            let from = rows_from(&scene, &boxes, h);
+            for v in violations(&boxes, w, h, from) {
+                failures.push(format!("{w}x{h} {}: {v}", scene.name));
+            }
+            let rects: Vec<Rect> = rects.into_iter().filter(|r| r.w > 14.0).collect();
+            for v in rect_violations(&boxes, &rects, w, h, from) {
+                failures.push(format!("{w}x{h} {}: {v}", scene.name));
+            }
+        }
+    }
+    tv_app::config::override_config_dir_on_this_thread(None);
+    assert!(with_button > 0, "no scene offered Fix match");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn a_button_over_text_is_reported() {
     let boxes = vec![("Play".to_string(), 100.0, 100.0, 80.0, 30.0)];
     let covering = vec![Rect::new(120.0, 95.0, 160.0, 60.0)];
