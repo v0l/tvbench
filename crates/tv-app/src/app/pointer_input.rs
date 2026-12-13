@@ -12,7 +12,6 @@ use glass_bench_core::router::{self, FieldGeom, Target};
 use crate::stage::Stage;
 use crate::ui::{self, INK, paper};
 
-const INDICATOR_SECS: f32 = 1.2;
 const HINT_SECS: f32 = 4.0;
 
 impl App {
@@ -473,23 +472,14 @@ impl App {
     }
 
     fn pointer_press(&mut self, p: Point, clicks: u8) {
-        let (x, y) = self.to_design(p);
-        let Some(geom) = self.field_geom() else {
-            return;
-        };
-        if !geom.rect.contains(x, y) {
+        if self.playback.is_active() && !self.top().is_flow() {
             return;
         }
-        self.drag_field = true;
-        let index = self.field_index(&geom, x);
-        self.apply_edit(Edit::Caret {
-            index,
-            extend: false,
-        });
-        match clicks {
-            2 => self.apply_edit(Edit::SelectWord),
-            3 => self.apply_edit(Edit::SelectAll),
-            _ => {}
+        let (x, y) = self.to_design(p);
+        let (routed, pending) = self.with_top(|l| router::field_press(l, Point { x, y }, clicks));
+        self.finish(pending);
+        if routed == router::Routed::Handled {
+            self.drag_field = true;
         }
     }
 
@@ -497,21 +487,9 @@ impl App {
         if !self.drag_field {
             return;
         }
-        let (x, _) = self.to_design(p);
-        if let Some(geom) = self.field_geom() {
-            let index = self.field_index(&geom, x);
-            self.apply_edit(Edit::Caret {
-                index,
-                extend: true,
-            });
-        }
-    }
-
-    fn field_index(&self, geom: &FieldGeom, x: f32) -> usize {
-        let shown = geom.display_index_at(x);
-        self.field_ref()
-            .map(|f| f.index_from_display(shown))
-            .unwrap_or(0)
+        let (x, y) = self.to_design(p);
+        let (_, pending) = self.with_top(|l| router::field_drag(l, Point { x, y }));
+        self.finish(pending);
     }
 
     pub fn flow_row_offset(&self) -> f32 {
@@ -585,15 +563,14 @@ impl App {
 
     pub fn paint_input_overlays(&mut self, st: &mut Stage, p: &mut Painter, lay: &Layout) {
         self.paint_back_control(st, p, lay);
-        if self.scroll_age < INDICATOR_SECS
+        if self.scroll_age < ui::skin().theme.list.bar_hold + ui::skin().theme.list.bar_fade
             && self.setup.is_none()
             && self.sources.is_none()
             && self.network_view.is_none()
-            && let Some(bar) = self.active_ref().scroll_bar(&self.env.layout)
+            && let Some((scroller, area)) = self.active_ref().scroll_bar(&self.env.layout)
         {
-            let fade =
-                (1.0 - (self.scroll_age - 0.7).max(0.0) / (INDICATOR_SECS - 0.7)).clamp(0.0, 1.0);
-            ui::scroll_bar_fill(p, bar.track, bar.thumb(), fade);
+            let fade = glass_bench_ui::bar_fade(&ui::skin().theme.list, self.scroll_age);
+            glass_bench_ui::scroll_bar(p, &ui::skin(), area, glass_bench_core::scroll::Axis::Vertical, scroller, fade);
         }
         if self.env.settings.key_hints
             && self.input.device() == Device::Keyboard

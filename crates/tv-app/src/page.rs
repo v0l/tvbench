@@ -96,29 +96,6 @@ pub fn scroll_by(scroller: &mut Scroller, delta: f32, touch: bool) -> bool {
     scroller.target() != before
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ScrollBar {
-    pub at: f32,
-    pub len: f32,
-    pub track: Rect,
-}
-
-impl ScrollBar {
-    pub fn of(scroller: &Scroller, track: Rect) -> Option<ScrollBar> {
-        let min_thumb = crate::ui::skin().theme.list.min_thumb;
-        let (at, len) = scroller.thumb(track.h, min_thumb)?;
-        Some(ScrollBar { at, len, track })
-    }
-
-    pub fn thumb(&self) -> Rect {
-        Rect::new(self.track.x, self.track.y + self.at, self.track.w, self.len)
-    }
-
-    pub fn content_per_view(&self) -> f32 {
-        self.track.h / self.len.max(1.0)
-    }
-}
-
 pub trait PageSurface: Surface {
     fn io(&mut self) -> &mut PageIo;
 
@@ -132,7 +109,7 @@ pub trait PageSurface: Surface {
 
     fn apply_type_ahead(&mut self, _c: char, _env: &mut Env) {}
 
-    fn scroll_bar(&self, _layout: &Layout) -> Option<ScrollBar> {
+    fn scroll_bar(&self, _layout: &Layout) -> Option<(&Scroller, Rect)> {
         None
     }
 

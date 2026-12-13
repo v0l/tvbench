@@ -8,7 +8,7 @@ use glass_bench_render::{Painter, TextStyle};
 use crate::app::Env;
 use crate::data::Data;
 use crate::layout::Layout;
-use crate::page::{PageIo, PageSurface, ScrollBar, scroll_by};
+use crate::page::{PageIo, PageSurface, scroll_by};
 use glass_bench_core::input::Point;
 use glass_bench_core::router::{Hits, Reaction, Surface};
 use glass_bench_core::scroll::FocusVia;
@@ -570,11 +570,8 @@ impl PageSurface for LibraryView {
         self.press_key(key, env)
     }
 
-    fn scroll_bar(&self, lay: &Layout) -> Option<ScrollBar> {
-        ScrollBar::of(
-            &self.yscroll,
-            Rect::new(lay.right() + 56.0, 260.0, 6.0, self.view_h - 340.0),
-        )
+    fn scroll_bar(&self, lay: &Layout) -> Option<(&Scroller, Rect)> {
+        Some((&self.yscroll, Rect::new(lay.right(), 260.0, 60.0, self.view_h - 340.0)))
     }
 }
 

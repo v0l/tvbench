@@ -112,11 +112,12 @@ pub fn paint_flow_rows(
         }
     }
     p.pop_clip();
-    ui::row_scroll_thumb(
+    glass_bench_ui::paint_list_scroll_bar(
         p,
+        &ui::skin(),
         Rect::new(panel.x, panel.y + 12.0, panel.w, shown as f32 * ROW_PITCH),
-        rows.len(),
-        ROW_PITCH,
-        scroll,
+        &glass_bench_ui::ListMetrics::new(rows.len(), ROW_PITCH, 0.0, 0),
+        scroll * ROW_PITCH,
+        1.0,
     );
 }

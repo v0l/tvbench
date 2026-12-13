@@ -2659,7 +2659,7 @@ impl App {
         let content = self
             .active_ref()
             .scroll_bar(lay)
-            .map(|b| lay.h * b.content_per_view())
+            .map(|(sc, _)| sc.content())
             .unwrap_or(lay.h);
         log::info!(
             "focus {name} row {row} col {col} centre_y {:.3} content_h {:.0} view_h {:.0}",

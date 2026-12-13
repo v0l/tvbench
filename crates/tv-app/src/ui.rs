@@ -327,24 +327,6 @@ pub fn glass(p: &mut Painter, rect: Rect, radius: f32, dark: f32) {
     glass_bench_ui::glass(p, &skin(), rect, radius, dark);
 }
 
-pub fn scroll_bar_fill(p: &mut Painter, track: Rect, thumb: Rect, fade: f32) {
-    let skin = skin();
-    let t = &skin.theme.list;
-    p.fill(track, t.bar_width * 0.5, skin.paper(0.10 * fade));
-    p.fill(thumb, t.bar_width * 0.5, skin.paper(t.bar_alpha * fade));
-}
-
-pub fn row_scroll_thumb(p: &mut Painter, area: Rect, rows: usize, pitch: f32, offset_rows: f32) {
-    let skin = skin();
-    let t = &skin.theme.list;
-    let metrics = glass_bench_ui::ListMetrics::new(rows, pitch, 0.0, 0);
-    if let Some(thumb) =
-        glass_bench_ui::scroll_thumb(t, area, &metrics, offset_rows * pitch)
-    {
-        p.fill(thumb, t.bar_width * 0.5, skin.paper(t.bar_alpha));
-    }
-}
-
 pub fn blur_ramp(p: &mut Painter, rect: Rect, bands: usize) {
     glass_bench_ui::blur_ramp(p, rect, bands);
 }

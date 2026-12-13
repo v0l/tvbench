@@ -12,7 +12,7 @@ use tv_core::provider::RowRole;
 use crate::app::Env;
 use crate::data::{HomeRow, RowState};
 use crate::layout::Layout;
-use crate::page::{PageIo, PageSurface, ScrollBar, scroll_by};
+use crate::page::{PageIo, PageSurface, scroll_by};
 use glass_bench_core::input::Point;
 use glass_bench_core::router::{Hits, Reaction, Surface};
 use glass_bench_core::scroll::FocusVia;
@@ -477,11 +477,8 @@ impl PageSurface for HomeView {
         self.press_key(key, env)
     }
 
-    fn scroll_bar(&self, lay: &Layout) -> Option<ScrollBar> {
-        ScrollBar::of(
-            &self.yscroll,
-            Rect::new(lay.right() + 56.0, 220.0, 6.0, lay.h - 300.0),
-        )
+    fn scroll_bar(&self, lay: &Layout) -> Option<(&Scroller, Rect)> {
+        Some((&self.yscroll, Rect::new(lay.right(), 220.0, 60.0, lay.h - 300.0)))
     }
 }
 

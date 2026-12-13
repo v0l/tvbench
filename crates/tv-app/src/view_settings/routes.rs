@@ -4,8 +4,10 @@ use glass_bench_widgets::settings::Page;
 
 use crate::app::Env;
 use crate::layout::Layout;
-use crate::page::{Deferred, PageIo, PageSurface, ScrollBar};
+use crate::page::{Deferred, PageIo, PageSurface};
 use glass_bench_core::input::Point;
+use glass_bench_core::scroll::Scroller;
+use tv_core::geom::Rect;
 use glass_bench_core::router::{Hits, Reaction, Surface};
 use glass_bench_core::scroll::FocusVia;
 use crate::settings_registry::CategoryId;
@@ -356,9 +358,9 @@ impl PageSurface for SettingsView {
         self.find(&self.query.clone(), env);
     }
 
-    fn scroll_bar(&self, lay: &Layout) -> Option<ScrollBar> {
+    fn scroll_bar(&self, lay: &Layout) -> Option<(&Scroller, Rect)> {
         let sc = self.ui.scroller(self.screen.list_id())?;
         let view = sc.viewport() * UNIT;
-        ScrollBar::of(sc, glass_bench_core::Rect::new(lay.right() + 56.0, TOP, 6.0, (view - 40.0).max(1.0)))
+        Some((sc, Rect::new(lay.right(), TOP, 60.0, (view - 40.0).max(1.0))))
     }
 }

@@ -1,5 +1,5 @@
 use super::*;
-use crate::page::{PageIo, PageSurface, ScrollBar};
+use crate::page::{PageIo, PageSurface};
 use glass_bench_core::input::Point;
 use glass_bench_core::router::{Reaction, Surface};
 use glass_bench_core::scroll::FocusVia;
@@ -108,11 +108,8 @@ impl PageSurface for LiveView {
         self.toggle_favourite(env);
     }
 
-    fn scroll_bar(&self, lay: &crate::layout::Layout) -> Option<ScrollBar> {
+    fn scroll_bar(&self, lay: &crate::layout::Layout) -> Option<(&Scroller, Rect)> {
         let area = self.geo.area;
-        ScrollBar::of(
-            &self.scroll,
-            Rect::new(lay.right() + 20.0, area.y, 6.0, area.h),
-        )
+        Some((&self.scroll, Rect::new(lay.right() - 16.0, area.y, 40.0, area.h)))
     }
 }
