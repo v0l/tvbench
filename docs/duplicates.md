@@ -45,7 +45,7 @@ The 13 role-named functions were renamed to what they draw, so the baseline has 
 | `view_sources/paint.rs` `draw_source_page` (was `paint_list`) | `list_view` | no | the same: heading and status panel, then `flow_list::paint_flow_rows` |
 | `tv-core/src/epg.rs` `window_to_now` (was `scroll_to_now`) | none | no | a method of the programme guide model; glass_bench has no guide model |
 
-The three rows marked yes or partly are the follow ups: the play button onto `pill_focus`, the setup text step onto `TextInputLayout`, and the channel row onto a `list_view` logo cell.
+The two rows marked yes (play button, setup text step) and the three marked partly (pick entry, channel list, channel row) are the follow ups: the play button onto `pill_focus`, the setup text step onto `TextInputLayout`, the pick entry focus fill onto `pill_focus`, and the channel row onto a `list_view` logo cell. This is my reading of the glass_bench sources, not a pixel comparison.
 
 ## Fixing a failure
 
