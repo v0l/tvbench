@@ -61,13 +61,42 @@ pub fn write_gpu_event(dir: &Path, kind: &str, text: &str) {
     }
 }
 
+#[derive(Default)]
+pub struct GpuErrorLog {
+    seen: std::collections::HashMap<String, u64>,
+}
+
+impl GpuErrorLog {
+    const MAX_KINDS: usize = 32;
+
+    pub fn admit(&mut self, text: &str) -> Option<String> {
+        let key: String = text.chars().filter(|c| !c.is_ascii_digit()).collect();
+        if self.seen.len() >= Self::MAX_KINDS && !self.seen.contains_key(&key) {
+            self.seen.clear();
+        }
+        let count = self.seen.entry(key).or_insert(0);
+        *count += 1;
+        match *count {
+            1 => Some(text.to_string()),
+            n if n.is_power_of_two() && n >= 1024 => {
+                Some(format!("{n} times so far: {text}"))
+            }
+            _ => None,
+        }
+    }
+}
+
 pub fn install_gpu_handlers(device: &wgpu::Device, dir: Option<PathBuf>) {
     let on_error = dir.clone();
+    let log = std::sync::Mutex::new(GpuErrorLog::default());
     device.on_uncaptured_error(std::sync::Arc::new(move |e: wgpu::Error| {
         let text = e.to_string();
-        log::error!("gpu error: {text}");
+        let Some(line) = log.lock().ok().and_then(|mut l| l.admit(&text)) else {
+            return;
+        };
+        log::error!("gpu error: {line}");
         if let Some(d) = &on_error {
-            write_gpu_event(d, "uncaptured gpu error", &text);
+            write_gpu_event(d, "uncaptured gpu error", &line);
         }
     }));
     device.set_device_lost_callback(move |reason, message| {

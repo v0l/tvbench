@@ -22,7 +22,24 @@ pub fn ten_bit_planes() -> bool {
     TEN_BIT_PLANES.load(Ordering::Relaxed)
 }
 
+pub fn plan_for(adapter: &wgpu::Adapter, masked: wgpu::Features) -> FeaturePlan {
+    let plan = plan(adapter.features() - masked);
+    TEN_BIT_PLANES.store(plan.ten_bit_planes, Ordering::Relaxed);
+    if !plan.ten_bit_planes {
+        log::info!("gpu has no 16 bit textures, 10 bit video is converted to 8 bit");
+    }
+    plan
+}
+
 pub fn open(instance: wgpu::Instance, surface: Option<&wgpu::Surface<'_>>) -> Result<Gpu> {
+    open_without(instance, surface, wgpu::Features::empty())
+}
+
+pub fn open_without(
+    instance: wgpu::Instance,
+    surface: Option<&wgpu::Surface<'_>>,
+    masked: wgpu::Features,
+) -> Result<Gpu> {
     let adapter = match std::env::var("TVBENCH_GPU_BUS").ok().filter(|b| !b.is_empty()) {
         Some(bus) => pollster::block_on(instance.enumerate_adapters(wgpu::Backends::VULKAN))
             .into_iter()
@@ -36,11 +53,7 @@ pub fn open(instance: wgpu::Instance, surface: Option<&wgpu::Surface<'_>>) -> Re
         }))
         .context("no adapter")?,
     };
-    let plan = plan(adapter.features());
-    TEN_BIT_PLANES.store(plan.ten_bit_planes, Ordering::Relaxed);
-    if !plan.ten_bit_planes {
-        log::info!("gpu has no 16 bit textures, 10 bit video is converted to 8 bit");
-    }
+    let plan = plan_for(&adapter, masked);
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("tvbench"),
         required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),

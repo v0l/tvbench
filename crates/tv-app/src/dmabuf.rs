@@ -34,6 +34,7 @@ pub fn open_gpu(instance: wgpu::Instance) -> Result<(Gpu, bool), String> {
     }))
     .map_err(|e| format!("no adapter: {e}"))?;
     let limits = wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits());
+    let required = crate::gpu_device::plan_for(&adapter, wgpu::Features::empty()).required;
     let hal_open = {
         let Some(hal) = (unsafe { adapter.as_hal::<Vulkan>() }) else {
             return Err("adapter is not Vulkan".into());
@@ -56,7 +57,7 @@ pub fn open_gpu(instance: wgpu::Instance) -> Result<(Gpu, bool), String> {
         }
         unsafe {
             hal.open_with_callback(
-                wgpu::Features::empty(),
+                required,
                 &limits,
                 &wgpu::MemoryHints::default(),
                 Some(Box::new(|args| {
@@ -76,6 +77,7 @@ pub fn open_gpu(instance: wgpu::Instance) -> Result<(Gpu, bool), String> {
             &wgpu::DeviceDescriptor {
                 label: Some("glass_bench"),
                 required_limits: limits,
+                required_features: required,
                 ..Default::default()
             },
         )
