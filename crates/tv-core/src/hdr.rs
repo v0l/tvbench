@@ -122,9 +122,29 @@ pub fn decide_hdr_output(
     HdrDecision::Pq { link }
 }
 
-pub fn limit_to_surface(decision: HdrDecision, surface_pq: Option<bool>) -> HdrDecision {
-    match (decision, surface_pq) {
-        (HdrDecision::Pq { .. }, Some(false)) => HdrDecision::Sdr(SdrReason::SurfaceHasNoPq),
+pub fn surface_block(
+    surface: Option<&lumina_video_core::playback_plan::SurfaceOffer>,
+    gpu: Option<&lumina_video_core::playback_plan::GpuCaps>,
+) -> Option<String> {
+    let (offer, gpu) = (surface?, gpu?);
+    let mut rejected = Vec::new();
+    let out = lumina_video_core::playback_plan::output_for_surface(
+        lumina_video_core::colour::DisplayCaps::hdr10(1.0),
+        offer,
+        gpu,
+        &mut rejected,
+    );
+    (out.kind == lumina_video_core::colour::DisplayKind::Sdr)
+        .then(|| rejected.first().map(|r| r.reason.clone()).unwrap_or_default())
+}
+
+pub fn limit_to_surface(
+    decision: HdrDecision,
+    surface: Option<&lumina_video_core::playback_plan::SurfaceOffer>,
+    gpu: Option<&lumina_video_core::playback_plan::GpuCaps>,
+) -> HdrDecision {
+    match (decision, surface_block(surface, gpu)) {
+        (HdrDecision::Pq { .. }, Some(_)) => HdrDecision::Sdr(SdrReason::SurfaceHasNoPq),
         _ => decision,
     }
 }
@@ -194,16 +214,40 @@ mod tests {
     }
 
     #[test]
-    fn a_pq_display_behind_a_surface_without_pq_stays_sdr_with_that_reason() {
+    fn a_pq_display_behind_a_surface_offering_only_bgra8_srgb_stays_sdr_with_the_plans_reason() {
+        use lumina_video_core::display_probe::SurfaceHdr;
+        use lumina_video_core::playback_plan::{GpuCaps, SurfaceOffer};
+        let gpu = GpuCaps {
+            name: "test gpu".into(),
+            texture_format_16bit_norm: true,
+            rgb10a2_surface: true,
+            max_texture_dimension: 8192,
+        };
+        let sdr_only = SurfaceOffer {
+            hdr: SurfaceHdr::default(),
+            formats: vec!["Bgra8Unorm SRGB".into()],
+        };
+        let hdr_ok = SurfaceOffer {
+            hdr: SurfaceHdr { pq: true, hlg: true, scrgb: false },
+            formats: vec!["Rgb10a2Unorm BT2100_PQ".into()],
+        };
         let d = decide_hdr_output(true, Some(PQ_TV), Some(&content(VideoRange::Hdr10)), HdrLink::Rgb10);
         assert_eq!(
-            limit_to_surface(d, Some(false)),
+            limit_to_surface(d, Some(&sdr_only), Some(&gpu)),
             HdrDecision::Sdr(SdrReason::SurfaceHasNoPq)
         );
-        assert_eq!(limit_to_surface(d, Some(true)), d);
-        assert_eq!(limit_to_surface(d, None), d);
+        let why = surface_block(Some(&sdr_only), Some(&gpu)).unwrap();
+        assert!(why.contains("Bgra8Unorm SRGB"), "{why}");
+        assert_eq!(limit_to_surface(d, Some(&hdr_ok), Some(&gpu)), d);
+        assert_eq!(limit_to_surface(d, None, Some(&gpu)), d);
+        assert_eq!(limit_to_surface(d, Some(&sdr_only), None), d);
+        let no_ten_bit = GpuCaps { rgb10a2_surface: false, ..gpu.clone() };
+        assert_eq!(
+            limit_to_surface(d, Some(&hdr_ok), Some(&no_ten_bit)),
+            HdrDecision::Sdr(SdrReason::SurfaceHasNoPq)
+        );
         let sdr = HdrDecision::Sdr(SdrReason::ContentIsSdr);
-        assert_eq!(limit_to_surface(sdr, Some(false)), sdr);
+        assert_eq!(limit_to_surface(sdr, Some(&sdr_only), Some(&gpu)), sdr);
     }
 
     #[test]

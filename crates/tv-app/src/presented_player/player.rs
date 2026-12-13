@@ -36,7 +36,15 @@ pub fn webos_player(backend: Arc<dyn Backend>, window: Option<String>, screen: (
         window,
         screen,
     )
-    .with_audio_output(Box::new(PacketAudio::open_device))
+    .with_audio_output(Box::new(|decoder, handle| {
+        PacketAudio::open_device(
+            decoder,
+            handle,
+            &lumina_video_core::audio_buffer::AudioBufferPolicy::from_history_file(Some(
+                &crate::config::audio_buffer_history_file(&crate::config::config_dir()),
+            )),
+        )
+    }))
 }
 
 fn layer(window: &Option<String>, r: VideoRect) -> PresentTarget {

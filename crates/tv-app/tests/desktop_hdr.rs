@@ -1,5 +1,7 @@
 use tv_app::app::App;
 use tv_app::controls::HdrEnv;
+use lumina_video_core::display_probe::SurfaceHdr;
+use lumina_video_core::playback_plan::{GpuCaps, SurfaceOffer};
 use tv_app::overlay::{Focus, Menu};
 use tv_core::colour::{ColourInfo, VideoRange};
 use tv_core::hdr::{DisplayHdr, DisplayKind, HdrLink};
@@ -17,12 +19,29 @@ const SDR: DisplayHdr = DisplayHdr {
 };
 
 fn desktop(display: Option<DisplayHdr>, surface_pq: bool) -> HdrEnv {
+    let offer = if surface_pq {
+        SurfaceOffer {
+            hdr: SurfaceHdr { pq: true, hlg: true, scrgb: false },
+            formats: vec!["Rgb10a2Unorm BT2100_PQ".into()],
+        }
+    } else {
+        SurfaceOffer {
+            hdr: SurfaceHdr::default(),
+            formats: vec!["Bgra8Unorm SRGB".into()],
+        }
+    };
     HdrEnv {
         display,
         link: Some(HdrLink::Rgb10),
         kind: DisplayKind::Monitor,
         peak_nits: display.filter(|d| d.pq).map(|_| 400.0),
-        surface_pq: Some(surface_pq),
+        surface: Some(offer),
+        gpu: Some(GpuCaps {
+            name: "test gpu".into(),
+            texture_format_16bit_norm: true,
+            rgb10a2_surface: true,
+            max_texture_dimension: 8192,
+        }),
     }
 }
 
@@ -81,7 +100,7 @@ fn an_hdr_display_behind_a_window_without_pq_stays_sdr_and_names_the_window() {
     assert_eq!(app.hdr_output_peak_nits(), None);
     assert_eq!(
         hdr_row(&app, "Why SDR").as_deref(),
-        Some("the window cannot ask for HDR on this system")
+        Some("the window cannot ask for HDR: the window surface offers no such colour space, it offers: Bgra8Unorm SRGB")
     );
     assert_eq!(
         hdr_row(&app, "Display").as_deref(),

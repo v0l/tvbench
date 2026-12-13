@@ -114,7 +114,7 @@ fn main() {
     let mut stage = Stage::with_gpu(gpu.clone()).expect("stage");
     let mut app = App::with_data(Data::new(registry));
     app.load_saved_settings_from(&dir);
-    app.use_lumina(gpu, &mut stage);
+    app.use_lumina(gpu.clone(), &mut stage);
     let read = lumina_video_core::display_probe::read_window_display(std::path::Path::new("/sys/class/drm"), Some(&monitor));
     println!("display read {read:?}");
     app.set_hdr_env(HdrEnv {
@@ -122,7 +122,11 @@ fn main() {
         link: Some(tv_core::hdr::HdrLink::Rgb10),
         kind: tv_core::hdr::DisplayKind::Monitor,
         peak_nits: read.as_ref().and_then(|r| r.1?.max_nits),
-        surface_pq: Some(true),
+        surface: Some(lumina_video_core::playback_plan::SurfaceOffer {
+            hdr: lumina_video_core::display_probe::SurfaceHdr { pq: true, hlg: true, scrgb: false },
+            formats: vec!["Rgb10a2Unorm BT2100_PQ".into()],
+        }),
+        gpu: Some(lumina_video_core::capabilities::gpu_caps(&gpu.adapter, &gpu.device)),
     });
     app.start_playback_for_scene(id);
     let started = Instant::now();

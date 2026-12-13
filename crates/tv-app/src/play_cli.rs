@@ -114,6 +114,7 @@ fn probe_options(dir: &Path, mask_16bit: bool) -> ProbeOptions {
             },
         },
         preference,
+        audio_history: Some(crate::config::audio_buffer_history_file(dir)),
         ..ProbeOptions::default()
     }
 }
@@ -123,7 +124,10 @@ pub fn run(args: &[String], dir: &Path) -> Result<String, String> {
     let probe = probe_options(dir, request.mask_16bit);
     let report: Report = match &request.action {
         Action::Caps => caps(&probe),
-        Action::MeasureAudio => measure_audio(request.seconds as u64, true)?,
+        Action::MeasureAudio => measure_audio(
+            request.seconds as u64,
+            Some(&crate::config::audio_buffer_history_file(dir)),
+        )?,
         Action::Plan(s) => plan(&resolve_source(s)?, &probe)?,
         Action::Check(s) => check(
             &resolve_source(s)?,

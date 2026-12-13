@@ -522,6 +522,9 @@ impl LuminaPlayer {
             }
         }
         let mut core = CorePlayer::with_decoder(url.clone(), Box::new(decoder));
+        core.set_audio_buffer_policy(lumina_video_core::audio_buffer::AudioBufferPolicy::from_history_file(
+            Some(&crate::config::audio_buffer_history_file(&crate::config::config_dir())),
+        ));
         let handle = lumina_video_core::audio::AudioHandle::new();
         handle.set_volume(self.volume);
         handle.set_muted(self.muted);

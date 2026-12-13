@@ -43,13 +43,14 @@ pub struct Controls {
     pub programme_ready: bool,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct HdrEnv {
     pub display: Option<tv_core::hdr::DisplayHdr>,
     pub link: Option<tv_core::hdr::HdrLink>,
     pub kind: tv_core::hdr::DisplayKind,
     pub peak_nits: Option<f32>,
-    pub surface_pq: Option<bool>,
+    pub surface: Option<lumina_video_core::playback_plan::SurfaceOffer>,
+    pub gpu: Option<lumina_video_core::playback_plan::GpuCaps>,
 }
 
 impl HdrEnv {
@@ -64,7 +65,11 @@ impl HdrEnv {
             colour,
             self.link.unwrap_or(tv_core::hdr::HdrLink::Rgb10),
         );
-        tv_core::hdr::limit_to_surface(d, self.surface_pq)
+        tv_core::hdr::limit_to_surface(d, self.surface.as_ref(), self.gpu.as_ref())
+    }
+
+    pub fn surface_reason(&self) -> Option<String> {
+        tv_core::hdr::surface_block(self.surface.as_ref(), self.gpu.as_ref())
     }
 
     pub fn noun(&self) -> &'static str {
@@ -88,7 +93,7 @@ impl HdrEnv {
             None => format!("The {noun} was not read on this platform, HDR video is tone mapped to SDR"),
             Some(d) if d.pq && d.static_metadata_type1 => {
                 let head = format!("The {noun} {}", self.display_text());
-                if self.surface_pq == Some(false) {
+                if self.surface_reason().is_some() {
                     format!("{head}, but this window cannot ask for HDR, so HDR video is tone mapped to SDR")
                 } else {
                     format!("{head}. Auto sends HDR when the video is HDR")
@@ -291,6 +296,7 @@ impl Controls {
             link: link_text,
             kind: hdr_env.kind,
             display: Some(hdr_env.display_text()),
+            surface_reason: hdr_env.surface_reason(),
         };
         let audio = s.audio.iter().find(|t| t.selected);
         let inputs = crate::playback_info::Inputs {

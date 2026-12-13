@@ -14,3 +14,7 @@ pub fn config_dir() -> PathBuf {
     }
     tv_store::paths::config_dir()
 }
+
+pub fn audio_buffer_history_file(dir: &std::path::Path) -> PathBuf {
+    dir.join("audio-buffer-history.tsv")
+}

@@ -427,7 +427,8 @@ mod real {
             link: Some(lp.link),
             kind: tv_core::hdr::DisplayKind::Tv,
             peak_nits: capability.as_ref().and_then(|c| c.max_nits),
-            surface_pq: None,
+            surface: None,
+            gpu: None,
         });
         let mut router = crate::device_input::InputRouter::direct(Some(Box::new(
             crate::device_input::DeviceInput::start(),

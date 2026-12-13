@@ -47,6 +47,7 @@ pub struct HdrView {
     pub link: Option<String>,
     pub kind: tv_core::hdr::DisplayKind,
     pub display: Option<String>,
+    pub surface_reason: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -410,7 +411,11 @@ pub fn range_text(c: &ColourInfo) -> String {
     }
 }
 
-fn sdr_reason(r: SdrReason, kind: tv_core::hdr::DisplayKind) -> Option<String> {
+fn sdr_reason(
+    r: SdrReason,
+    kind: tv_core::hdr::DisplayKind,
+    surface_reason: Option<&str>,
+) -> Option<String> {
     let noun = kind.noun();
     match r {
         SdrReason::SettingOff => Some("you chose SDR for this run, or TVBENCH_HDR=off".into()),
@@ -418,9 +423,10 @@ fn sdr_reason(r: SdrReason, kind: tv_core::hdr::DisplayKind) -> Option<String> {
         SdrReason::ContentRangeUnknown => Some("the video range is not known".into()),
         SdrReason::DisplayNotRead => Some(format!("the {noun} was not read on this platform")),
         SdrReason::DisplayHasNoPq => Some(format!("the {noun} did not report HDR10 support")),
-        SdrReason::SurfaceHasNoPq => {
-            Some("the window cannot ask for HDR on this system".into())
-        }
+        SdrReason::SurfaceHasNoPq => Some(match surface_reason {
+            Some(why) => format!("the window cannot ask for HDR: {why}"),
+            None => "the window cannot ask for HDR on this system".into(),
+        }),
         SdrReason::LinkCannotCarryHdr => Some("the HDMI link cannot carry 10 bit".into()),
         SdrReason::DecoderDropsColour => Some("decoder path drops HDR metadata".into()),
     }
@@ -502,7 +508,7 @@ fn hdr(i: &Inputs) -> Section {
     if let Some(HdrDecision::Sdr(r)) = i.hdr.decision
         && !presented
         && i.colour.is_some_and(|c| c.range.is_hdr())
-        && let Some(why) = sdr_reason(r, i.hdr.kind)
+        && let Some(why) = sdr_reason(r, i.hdr.kind, i.hdr.surface_reason.as_deref())
     {
         let mut why_row = row("Why SDR", why);
         if r == SdrReason::SettingOff {
@@ -993,6 +999,7 @@ mod tests {
             link: None,
             kind: tv_core::hdr::DisplayKind::Monitor,
             display: Some(display.into()),
+            ..HdrView::default()
         };
         PlaybackInfo::build(&inputs)
     }
@@ -1084,6 +1091,7 @@ mod tests {
             link: None,
             kind: tv_core::hdr::DisplayKind::Monitor,
             display: Some("reports HDR10, up to 400 nits".into()),
+            ..HdrView::default()
         };
         let info = PlaybackInfo::build(&inputs);
         assert_eq!(info.value_in("HDR", "Output"), Some("HDR10 PQ to the display"));

@@ -232,7 +232,7 @@ impl Shell {
             self.app.use_lumina(gpu.clone(), &mut stage);
         }
         let offer = lumina_video_core::hdr_surface::surface_offer(&surface.get_capabilities(&gpu.adapter));
-        let hdr_capable = offer.hdr.pq;
+        let gpu_caps = lumina_video_core::capabilities::gpu_caps(&gpu.adapter, &gpu.device);
         log::info!("window surface offers {}", offer.formats.join(", "));
         let monitor_name = window.current_monitor().and_then(|m| m.name());
         let display_read = lumina_video_core::display_probe::read_window_display(
@@ -240,7 +240,7 @@ impl Shell {
             monitor_name.as_deref(),
         );
         log::info!(
-            "display {:?} read {:?} surface pq {hdr_capable}",
+            "display {:?} read {:?}",
             monitor_name,
             display_read
         );
@@ -265,7 +265,8 @@ impl Shell {
                 tv_core::hdr::DisplayKind::Monitor
             },
             peak_nits: display_read.as_ref().and_then(|r| r.1?.max_nits),
-            surface_pq: Some(hdr_capable),
+            surface: Some(offer),
+            gpu: Some(gpu_caps),
         });
         let pump = FramePump::spawn(
             WindowSurface {
