@@ -56,3 +56,53 @@ pub fn assert_covered_by_tests<M: Debug + Ord + Clone>(
     }
     assert_covered(registry, members, table.iter().map(|(m, _)| m.clone()))
 }
+
+pub fn pushed_views() -> Vec<String> {
+    fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    walk(&src, &mut files);
+    let mut out = BTreeSet::new();
+    let app = std::fs::read_to_string(src.join("app.rs")).unwrap();
+    let body = app
+        .split("pub struct App {")
+        .nth(1)
+        .and_then(|r| r.split("\n}\n").next())
+        .unwrap();
+    for l in body.lines() {
+        let t = l.trim().trim_end_matches(',');
+        let ty = t.split_once(": ").map(|(_, ty)| ty).unwrap_or("");
+        let inner = ty
+            .strip_prefix("Option<Box<")
+            .and_then(|r| r.strip_suffix(">>"))
+            .or_else(|| ty.strip_prefix("Vec<").and_then(|r| r.strip_suffix('>')));
+        if let Some(name) = inner
+            && (name.ends_with("View") || name.ends_with("Flow"))
+        {
+            out.insert(name.rsplit("::").next().unwrap().to_string());
+        }
+        if ty == "Playback" {
+            out.insert("Playback".to_string());
+        }
+    }
+    for f in &files {
+        for l in std::fs::read_to_string(f).unwrap().lines() {
+            if let Some(rest) = l.strip_prefix("impl Panel for ") {
+                out.insert(rest.trim_end_matches(" {").to_string());
+            }
+            if l.trim() == "pub panel: Option<Panel>," {
+                out.insert("LiveProgrammePanel".to_string());
+            }
+        }
+    }
+    out.into_iter().collect()
+}

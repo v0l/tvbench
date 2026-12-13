@@ -1,6 +1,12 @@
 use tv_app::app::App;
-use tv_app::nav::{Destination, PUSHED, Pushed, Region};
+use tv_app::nav::{Destination, Region};
 use tv_core::input::{Device, Event, KeyName, Mods, Point};
+
+#[derive(Clone, Copy, Debug)]
+enum OpenOverlay {
+    Sources,
+    Network,
+}
 
 fn app_on(d: Destination) -> App {
     let mut a = App::new();
@@ -77,10 +83,10 @@ fn up_reaches_the_menu_after_walking_to_the_last_row() {
 #[test]
 fn up_reaches_the_menu_after_leaving_each_overlay_with_escape() {
     for d in Destination::ALL {
-        for open in [Pushed::Sources, Pushed::Setup] {
+        for open in [OpenOverlay::Sources, OpenOverlay::Network] {
             let mut a = app_on(d);
             match open {
-                Pushed::Sources => {
+                OpenOverlay::Sources => {
                     open_sources(&mut a);
                     assert!(a.in_sources());
                 }
@@ -472,15 +478,6 @@ fn every_destination_and_pushed_screen_has_an_up_scenario() {
     for d in Destination::ALL {
         assert!(!up_scenarios(d).is_empty(), "{}", d.name());
     }
-    for p in PUSHED {
-        let covered = match p {
-            Pushed::Details => "escape out then up",
-            Pushed::Player => "overlay keys in player tests",
-            Pushed::Setup => "escape out then up",
-            Pushed::Sources => "escape out then up",
-        };
-        assert!(!covered.is_empty());
-    }
 }
 
 #[test]
@@ -632,12 +629,7 @@ fn up_reaches_the_menu_after_back_from_details_of_a_continue_watching_tile() {
 }
 
 #[test]
-fn every_pushed_screen_is_listed_here() {
-    for p in PUSHED {
-        match p {
-            Pushed::Details | Pushed::Player | Pushed::Setup | Pushed::Sources => {}
-        }
-    }
+fn every_destination_is_listed_here() {
     assert_eq!(Destination::ALL.len(), tv_app::ui::TABS.len());
     let mut names: Vec<_> = Destination::ALL.iter().map(|d| d.name()).collect();
     names.sort();

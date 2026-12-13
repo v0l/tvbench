@@ -51,21 +51,6 @@ impl Destination {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Pushed {
-    Details,
-    Player,
-    Setup,
-    Sources,
-}
-
-pub const PUSHED: [Pushed; 4] = [
-    Pushed::Details,
-    Pushed::Player,
-    Pushed::Setup,
-    Pushed::Sources,
-];
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Region {
     Menu,
     Content,

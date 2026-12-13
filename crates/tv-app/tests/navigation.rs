@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use glass_bench_render::Gpu;
 use tv_app::app::App;
-use tv_app::nav::{Destination, PUSHED, Pushed, Region};
+use tv_app::nav::{Destination, Region};
 use tv_app::stage::Stage;
 use tv_core::focus::Key;
 
@@ -94,6 +94,16 @@ fn every_top_level_screen_reaches_the_menu_and_comes_back() {
         assert_eq!(a.destination(), Destination::Home, "{}", d.name());
     }
 }
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Pushed {
+    Details,
+    Player,
+    Setup,
+    Sources,
+}
+
+const PUSHED: [Pushed; 4] = [Pushed::Details, Pushed::Player, Pushed::Setup, Pushed::Sources];
 
 #[test]
 fn every_pushed_screen_keeps_focus_and_back_returns() {
