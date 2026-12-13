@@ -468,6 +468,89 @@ fn a_software_decoded_hdr10_file_keeps_ten_bit_frames_and_its_colour() {
 }
 
 #[test]
+fn a_gpu_without_sixteen_bit_textures_plays_a_ten_bit_file_without_validation_errors() {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+        backends: wgpu::Backends::VULKAN,
+        ..wgpu::InstanceDescriptor::new_without_display_handle()
+    });
+    let Ok(gpu) = tv_app::gpu_device::open_without(
+        instance,
+        None,
+        wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
+    ) else {
+        return;
+    };
+    if !gpu.adapter_name().to_lowercase().contains("llvmpipe") {
+        return;
+    }
+    assert!(!gpu.device.features().contains(wgpu::Features::TEXTURE_FORMAT_16BIT_NORM));
+    let gpu = std::sync::Arc::new(gpu);
+    tv_app::audio_sink::use_fake();
+    tv_app::decoder_probe::force_software(true);
+    let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let mut p = LuminaPlayer::new(gpu.clone(), SCENE_FORMAT);
+    let path = format!("{}/tests/data/hdr10.mp4", env!("CARGO_MANIFEST_DIR"));
+    p.start(&format!("file://{path}"), 0).unwrap();
+    pump(&mut p, 30, |_, p| p.has_frame() && p.colour().is_some());
+    tv_app::decoder_probe::force_software(false);
+    let error = pollster::block_on(scope.pop());
+    assert!(error.is_none(), "{error:?}");
+}
+
+#[test]
+fn a_gpu_validation_error_ends_the_playback_with_a_shown_failure() {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+        backends: wgpu::Backends::VULKAN,
+        ..wgpu::InstanceDescriptor::new_without_display_handle()
+    });
+    let Ok(gpu) = tv_app::gpu_device::open_without(
+        instance,
+        None,
+        wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
+    ) else {
+        return;
+    };
+    if !gpu.adapter_name().to_lowercase().contains("llvmpipe") {
+        return;
+    }
+    tv_app::diag::install_gpu_handlers(&gpu.device, None);
+    let gpu = std::sync::Arc::new(gpu);
+    tv_app::audio_sink::use_fake();
+    tv_app::decoder_probe::force_software(true);
+    let mut p = LuminaPlayer::new(gpu.clone(), SCENE_FORMAT);
+    let path = format!("{}/tests/data/hdr10.mp4", env!("CARGO_MANIFEST_DIR"));
+    p.start(&format!("file://{path}"), 0).unwrap();
+    pump(&mut p, 30, |_, p| p.has_frame());
+    tv_app::decoder_probe::force_software(false);
+    let _rejected = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("injected"),
+        size: wgpu::Extent3d {
+            width: 4,
+            height: 4,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::R16Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    let events = pump(&mut p, 10, |ev, _| {
+        ev.iter().any(|e| matches!(e, PlayerEvent::Failed(_)))
+    });
+    let failure = events
+        .iter()
+        .find_map(|e| match e {
+            PlayerEvent::Failed(m) => Some(m.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert!(failure.contains("graphics driver"), "{failure}");
+    assert!(!p.is_running());
+}
+
+#[test]
 fn a_hardware_decoded_hdr10_file_reads_hardware_and_keeps_ten_bit_frames() {
     let Some(gpu) = lavapipe_gpu() else {
         return;

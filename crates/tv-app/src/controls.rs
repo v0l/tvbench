@@ -318,8 +318,11 @@ impl Controls {
                 .map(str::to_string)
                 .or_else(|| {
                     (!crate::gpu_device::ten_bit_planes()
-                        && declared.is_some_and(|c| c.range.is_hdr()))
-                    .then(|| "this GPU has no 16 bit textures, 10 bit video is shown as 8 bit".to_string())
+                        && (declared.is_some_and(|c| c.range.is_hdr())
+                            || s.stream_info
+                                .as_ref()
+                                .is_some_and(|i| i.bit_depth.unwrap_or(8) > 8)))
+                    .then(|| "10 bit planes held as 16 bit floats: this GPU has no 16 bit textures".to_string())
                 }),
             attempts: pb.decoder_attempts(),
             container: s.container.clone(),
