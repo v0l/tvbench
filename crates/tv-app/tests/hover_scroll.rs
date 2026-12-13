@@ -283,34 +283,65 @@ fn the_end_of_the_long_settings_page_shows_its_last_rows_and_no_actionable_cell_
     }
 }
 
+fn open_category(a: &mut App, st: &mut Stage, index: usize) -> (tv_app::settings_registry::CategoryId, f32) {
+    a.press(Key::Back);
+    a.settle(0.5);
+    for _ in 0..tv_app::settings_registry::REGISTRY.len() {
+        if a.settings_view().unwrap().category_focus().row <= index {
+            break;
+        }
+        a.press(Key::Up);
+    }
+    for _ in 0..tv_app::settings_registry::REGISTRY.len() {
+        if a.settings_view().unwrap().category_focus().row >= index {
+            break;
+        }
+        a.press(Key::Down);
+    }
+    a.press(Key::Select);
+    a.settle(0.5);
+    frames(a, st, W, H, 60);
+    let v = a.settings_view().unwrap_or_else(|| panic!("no settings view after opening category {index}"));
+    (v.category(), v.scroll_max())
+}
+
+fn first_short_and_long_categories(a: &mut App, st: &mut Stage) -> (usize, usize) {
+    let mut seen = Vec::new();
+    let (mut short, mut long) = (None, None);
+    for index in 0..tv_app::settings_registry::REGISTRY.len() {
+        let (id, max) = open_category(a, st, index);
+        if seen.contains(&id) {
+            break;
+        }
+        seen.push(id);
+        if short.is_none() && max < 1.0 {
+            short = Some(index);
+        }
+        if long.is_none() && max > 100.0 {
+            long = Some(index);
+        }
+    }
+    let short = short.unwrap_or_else(|| panic!("no category page is short, pages seen {seen:?}"));
+    let long = long.unwrap_or_else(|| panic!("no category page is long, pages seen {seen:?}"));
+    (short, long)
+}
+
 #[test]
 fn a_short_page_changed_to_the_long_one_starts_at_the_top() {
     let mut st = stage();
     let mut a = app_for("settings_long");
     common::rested(&mut a, &mut st, W, H);
+    let (short_index, long_index) = first_short_and_long_categories(&mut a, &mut st);
+    let (long_id, _) = open_category(&mut a, &mut st, long_index);
     for _ in 0..40 {
         wheel(&mut a, -5.0);
         frames(&mut a, &mut st, W, H, 2);
     }
     frames(&mut a, &mut st, W, H, 60);
-    a.press(Key::Back);
-    a.settle(0.5);
-    for _ in 0..2 {
-        a.press(Key::Down);
-    }
-    a.press(Key::Select);
-    a.settle(0.5);
-    frames(&mut a, &mut st, W, H, 60);
-    let short = a.settings_view().unwrap().scroll_max();
+    let (_, short) = open_category(&mut a, &mut st, short_index);
     assert!(short < 1.0, "the second page is meant to be short, max {short}");
-    a.press(Key::Back);
-    a.settle(0.5);
-    for _ in 0..2 {
-        a.press(Key::Up);
-    }
-    a.press(Key::Select);
-    a.settle(0.5);
-    frames(&mut a, &mut st, W, H, 60);
+    let (again, _) = open_category(&mut a, &mut st, long_index);
+    assert_eq!(again, long_id);
     let v = a.settings_view().unwrap();
     assert!(v.scroll_max() > 100.0, "the third page is meant to be long");
     assert!(
