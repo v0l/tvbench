@@ -115,7 +115,7 @@ required-features = ["webos"]
 
 [features]
 default = ["desktop"]
-desktop = ["dep:winit", "dep:arboard", "dep:lumina-video-core", "lumina-video-core/default", "lumina-video-core/hwmedia", "dep:ffmpeg-next", "dep:alsa", "wgpu/vulkan"]
+desktop = ["dep:winit", "dep:arboard", "dep:lumina-video-core", "lumina-video-core/default", "lumina-video-core/hwmedia", "lumina-video-core/pulse-audio", "dep:ffmpeg-next", "dep:alsa", "wgpu/vulkan"]
 os = ["tv-core/os", "dep:tvbench-apt-helper", "dep:drm"]
 direct-drm = ["desktop", "os", "wgpu/drm"]
 ios = ["dep:winit"]

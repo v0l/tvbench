@@ -109,7 +109,7 @@ fn main() {
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
-    let gpu: Arc<Gpu> = Arc::new(tv_app::gpu_device::open(instance, None).expect("gpu"));
+    let gpu: Arc<Gpu> = Arc::new(tv_app::gpu_device::open_masked(instance, None, wgpu::Features::empty()).expect("gpu"));
     println!("adapter {}", gpu.adapter_name());
     let mut stage = Stage::with_gpu(gpu.clone()).expect("stage");
     let mut app = App::with_data(Data::new(registry));

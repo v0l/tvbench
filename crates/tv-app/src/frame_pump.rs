@@ -211,33 +211,7 @@ const HISTORY: usize = 120;
 const MIN_BASELINE: usize = 30;
 const NOTICEABLE_INTERVALS: f32 = 24.0;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct WaitStats {
-    pub median_ms: f32,
-    pub p95_ms: f32,
-    pub p99_ms: f32,
-    pub samples: usize,
-}
-
-pub fn wait_stats(waits: &[f32]) -> WaitStats {
-    if waits.is_empty() {
-        return WaitStats {
-            median_ms: 0.0,
-            p95_ms: 0.0,
-            p99_ms: 0.0,
-            samples: 0,
-        };
-    }
-    let mut v = waits.to_vec();
-    v.sort_by(|a, b| a.total_cmp(b));
-    let at = |q: f32| v[(((v.len() - 1) as f32) * q).round() as usize];
-    WaitStats {
-        median_ms: at(0.5),
-        p95_ms: at(0.95),
-        p99_ms: at(0.99),
-        samples: v.len(),
-    }
-}
+pub use lumina_video_core::present_meter::{WaitStats, wait_stats};
 
 pub fn busy_threshold_ms(baseline: WaitStats, interval_ms: f32) -> f32 {
     baseline.p95_ms + interval_ms

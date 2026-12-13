@@ -21,7 +21,7 @@ fn open_gpu() -> glass_bench_render::Gpu {
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
-    tv_app::gpu_device::open(instance, None).unwrap()
+    tv_app::gpu_device::open_masked(instance, None, wgpu::Features::empty()).unwrap()
 }
 
 fn roots(dir: &std::path::Path) -> Roots {

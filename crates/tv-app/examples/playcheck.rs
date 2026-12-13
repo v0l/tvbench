@@ -23,7 +23,7 @@ fn main() {
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
-    let gpu = std::sync::Arc::new(tv_app::gpu_device::open(instance, None).expect("gpu"));
+    let gpu = std::sync::Arc::new(tv_app::gpu_device::open_masked(instance, None, wgpu::Features::empty()).expect("gpu"));
     println!("adapter {}", gpu.adapter_name());
     let hz: Option<f64> = std::env::var("PLAYCHECK_HZ").ok().and_then(|v| v.parse().ok());
     let target = hz.map(|_| {

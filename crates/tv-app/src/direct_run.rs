@@ -356,7 +356,7 @@ mod real {
             Err(e) => {
                 log::warn!("scanout path: dumb buffer readback, {e}");
                 (
-                    Arc::new(crate::gpu_device::open(instance, None).context("direct display: gpu")?),
+                    Arc::new(crate::gpu_device::open_masked(instance, None, wgpu::Features::empty()).context("direct display: gpu")?),
                     false,
                 )
             }

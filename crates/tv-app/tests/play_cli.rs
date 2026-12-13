@@ -68,6 +68,6 @@ fn play_check_of_an_hdr10_clip_on_a_masked_device_shows_the_half_float_tone_mapp
     assert_eq!(j["plan"]["video"]["colour_path"], "TenBitInHalfFloat");
     assert_eq!(j["tone_mapped"], true);
     assert_eq!(j["gpu_validation_errors"].as_array().unwrap().len(), 0);
-    assert!(j["frames_rendered"].as_u64().unwrap() > 0);
+    assert!(j["video"]["frames_shown"].as_u64().unwrap() > 0, "{j}");
     let _ = std::fs::remove_file(clip);
 }

@@ -79,10 +79,14 @@ pub fn resolve_source(source: &str) -> Result<String, String> {
     if is_media_path(source) {
         return Ok(source.to_string());
     }
-    let id = tv_core::media::MediaId::parse(source)
-        .ok_or_else(|| format!("{source} is not a file, a URL or a provider:id item"))?;
     let mut app = crate::app::App::from_config();
     app.wait_loaded();
+    item_stream_url(&app, source)
+}
+
+pub fn item_stream_url(app: &crate::app::App, source: &str) -> Result<String, String> {
+    let id = tv_core::media::MediaId::parse(source)
+        .ok_or_else(|| format!("{source} is not a file, a URL or a provider:id item"))?;
     let ctx = tv_core::provider::Ctx::default();
     app.env
         .data
@@ -168,6 +172,19 @@ mod tests {
         ] {
             assert!(parse(&a(bad)).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn a_provider_item_resolves_to_its_first_stream_url_and_an_unknown_one_is_refused() {
+        let mut app = crate::app::App::stress();
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Clip (2020).mp4");
+        std::fs::write(&file, b"x").unwrap();
+        let id = crate::bench::source::resolve_item(&mut app, file.to_str().unwrap(), dir.path()).unwrap();
+        let url = item_stream_url(&app, &format!("{}:{}", id.provider, id.id)).unwrap();
+        assert!(url.ends_with("Clip (2020).mp4"), "{url}");
+        assert!(item_stream_url(&app, "nobody:movie-1").is_err());
+        assert!(item_stream_url(&app, "junk").is_err());
     }
 
     #[test]

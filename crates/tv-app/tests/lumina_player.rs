@@ -15,7 +15,7 @@ fn lavapipe_gpu() -> Option<std::sync::Arc<Gpu>> {
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
-    let gpu = tv_app::gpu_device::open(instance, None).ok()?;
+    let gpu = tv_app::gpu_device::open_masked(instance, None, wgpu::Features::empty()).ok()?;
     gpu.adapter_name()
         .to_lowercase()
         .contains("llvmpipe")
@@ -473,7 +473,7 @@ fn a_gpu_without_sixteen_bit_textures_plays_a_ten_bit_file_without_validation_er
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
-    let Ok(gpu) = tv_app::gpu_device::open_without(
+    let Ok(gpu) = tv_app::gpu_device::open_masked(
         instance,
         None,
         wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
@@ -503,7 +503,7 @@ fn a_gpu_validation_error_ends_the_playback_with_a_shown_failure() {
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
-    let Ok(gpu) = tv_app::gpu_device::open_without(
+    let Ok(gpu) = tv_app::gpu_device::open_masked(
         instance,
         None,
         wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
