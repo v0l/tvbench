@@ -31,7 +31,7 @@ pub fn run(args: &[String], dir: &Path, stdin: &mut dyn FnMut() -> String) -> Re
     }
 }
 
-pub const PLAY_USAGE: &str = "usage: tvbench play caps [--json]\n       tvbench play plan SOURCE [--json]\n       tvbench play check SOURCE [--seconds N] [--null-audio] [--software] [--mask-16bit] [--json]\n       SOURCE is a file, a URL or a provider:id item";
+pub const PLAY_USAGE: &str = "usage: tvbench play caps [--json]\n       tvbench play measure-audio [--seconds N] [--json]\n       tvbench play plan SOURCE [--json]\n       tvbench play check SOURCE [--seconds N] [--null-audio] [--software] [--mask-16bit] [--json]\n       SOURCE is a file, a URL or a provider:id item";
 
 pub fn is_help(args: &[String]) -> bool {
     matches!(args, [a] if a == "--help" || a == "-h")

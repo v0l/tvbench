@@ -50,7 +50,6 @@ pub mod device_input;
 #[cfg(any(feature = "desktop", feature = "ios"))]
 pub mod winit_keys;
 pub mod diag;
-pub mod gpu_device;
 pub mod stream_need;
 #[cfg(feature = "os")]
 pub mod direct_boot;

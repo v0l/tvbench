@@ -33,6 +33,7 @@ fn main() -> anyhow::Result<()> {
     if tv_app::play_cli::is_play(&args) {
         tv_app::app_log::init_console();
         let dir = tv_app::config::config_dir();
+        lumina_video_core::audio_buffer::set_history_path(Some(dir.join("audio-buffer-history.tsv")));
         return match tv_app::play_cli::run(&args, &dir) {
             Ok(out) => {
                 print!("{out}");
@@ -64,6 +65,9 @@ fn main() -> anyhow::Result<()> {
         };
     }
     tv_app::webos_update::point_config_dir_at_data_dir();
+    lumina_video_core::audio_buffer::set_history_path(Some(
+        tv_app::config::config_dir().join("audio-buffer-history.tsv"),
+    ));
     let config_dir = tv_app::config::config_dir();
     tv_app::app_log::init(&config_dir);
     tv_app::diag::install_panic_hook(tv_app::diag::diag_dir());

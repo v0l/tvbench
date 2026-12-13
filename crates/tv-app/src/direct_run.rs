@@ -356,7 +356,17 @@ mod real {
             Err(e) => {
                 log::warn!("scanout path: dumb buffer readback, {e}");
                 (
-                    Arc::new(crate::gpu_device::open_masked(instance, None, wgpu::Features::empty()).context("direct display: gpu")?),
+                    Arc::new({
+                        let selection = lumina_video_core::capabilities::GpuSelection {
+                            pci_bus: std::env::var("TVBENCH_GPU_BUS").ok(),
+                            masked: wgpu::Features::empty(),
+                        };
+                        let (adapter, device, queue) =
+                            lumina_video_core::capabilities::open_gpu(&instance, None, &selection)
+                                .map_err(anyhow::Error::msg)
+                                .context("direct display: gpu")?;
+                        Gpu { instance, adapter, device, queue }
+                    }),
                     false,
                 )
             }

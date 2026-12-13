@@ -20,7 +20,7 @@ fn lavapipe_gpu() -> Option<std::sync::Arc<Gpu>> {
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
-    let gpu = tv_app::gpu_device::open_masked(instance, None, wgpu::Features::empty()).ok()?;
+    let gpu = lumina_video_core::capabilities::open_gpu(&instance, None, &lumina_video_core::capabilities::GpuSelection { pci_bus: std::env::var("TVBENCH_GPU_BUS").ok(), masked: wgpu::Features::empty() }).map(|(adapter, device, queue)| glass_bench_render::Gpu { instance, adapter, device, queue }).ok()?;
     gpu.adapter_name()
         .to_lowercase()
         .contains("llvmpipe")

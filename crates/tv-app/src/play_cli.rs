@@ -2,7 +2,7 @@ use std::path::Path;
 
 use lumina_video_core::audio_policy::OutputPreference;
 use lumina_video_core::capabilities::GpuSelection;
-use lumina_video_core::probe::{caps, check, plan, CheckOptions, ProbeOptions, Report};
+use lumina_video_core::probe::{caps, check, measure_audio, plan, CheckOptions, ProbeOptions, Report};
 
 pub const USAGE: &str = crate::cli::PLAY_USAGE;
 
@@ -19,6 +19,7 @@ pub struct Request {
 #[derive(Debug, PartialEq)]
 pub enum Action {
     Caps,
+    MeasureAudio,
     Plan(String),
     Check(String),
 }
@@ -60,6 +61,7 @@ pub fn parse(args: &[String]) -> Result<Request, String> {
     }
     r.action = match (verb, source) {
         ("caps", None) => Action::Caps,
+        ("measure-audio", None) => Action::MeasureAudio,
         ("plan", Some(s)) => Action::Plan(s),
         ("check", Some(s)) => Action::Check(s),
         _ => return Err(USAGE.into()),
@@ -121,6 +123,7 @@ pub fn run(args: &[String], dir: &Path) -> Result<String, String> {
     let probe = probe_options(dir, request.mask_16bit);
     let report: Report = match &request.action {
         Action::Caps => caps(&probe),
+        Action::MeasureAudio => measure_audio(request.seconds as u64, true)?,
         Action::Plan(s) => plan(&resolve_source(s)?, &probe)?,
         Action::Check(s) => check(
             &resolve_source(s)?,
@@ -150,6 +153,10 @@ mod tests {
     #[test]
     fn the_three_verbs_parse_with_their_options() {
         assert_eq!(parse(&a(&["caps", "--json"])).unwrap().action, Action::Caps);
+        assert_eq!(
+            parse(&a(&["measure-audio", "--seconds", "30"])).unwrap().action,
+            Action::MeasureAudio
+        );
         assert_eq!(
             parse(&a(&["plan", "/x.mkv"])).unwrap().action,
             Action::Plan("/x.mkv".into())

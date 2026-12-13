@@ -15,7 +15,7 @@ fn lavapipe_gpu() -> Option<std::sync::Arc<Gpu>> {
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
-    let gpu = tv_app::gpu_device::open_masked(instance, None, wgpu::Features::empty()).ok()?;
+    let gpu = lumina_video_core::capabilities::open_gpu(&instance, None, &lumina_video_core::capabilities::GpuSelection { pci_bus: std::env::var("TVBENCH_GPU_BUS").ok(), masked: wgpu::Features::empty() }).map(|(adapter, device, queue)| glass_bench_render::Gpu { instance, adapter, device, queue }).ok()?;
     gpu.adapter_name()
         .to_lowercase()
         .contains("llvmpipe")
@@ -473,11 +473,15 @@ fn a_gpu_without_sixteen_bit_textures_plays_a_ten_bit_file_without_validation_er
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
-    let Ok(gpu) = tv_app::gpu_device::open_masked(
-        instance,
+    let Ok(gpu) = lumina_video_core::capabilities::open_gpu(
+        &instance,
         None,
-        wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
-    ) else {
+        &lumina_video_core::capabilities::GpuSelection {
+            pci_bus: std::env::var("TVBENCH_GPU_BUS").ok(),
+            masked: wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
+        },
+    )
+    .map(|(adapter, device, queue)| glass_bench_render::Gpu { instance, adapter, device, queue }) else {
         return;
     };
     if !gpu.adapter_name().to_lowercase().contains("llvmpipe") {
@@ -503,11 +507,15 @@ fn a_gpu_validation_error_ends_the_playback_with_a_shown_failure() {
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
-    let Ok(gpu) = tv_app::gpu_device::open_masked(
-        instance,
+    let Ok(gpu) = lumina_video_core::capabilities::open_gpu(
+        &instance,
         None,
-        wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
-    ) else {
+        &lumina_video_core::capabilities::GpuSelection {
+            pci_bus: std::env::var("TVBENCH_GPU_BUS").ok(),
+            masked: wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
+        },
+    )
+    .map(|(adapter, device, queue)| glass_bench_render::Gpu { instance, adapter, device, queue }) else {
         return;
     };
     if !gpu.adapter_name().to_lowercase().contains("llvmpipe") {

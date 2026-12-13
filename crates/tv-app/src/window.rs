@@ -151,7 +151,16 @@ impl Shell {
         window.set_ime_purpose(ImePurpose::Normal);
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let surface = instance.create_surface(window.clone())?;
-        let gpu = Arc::new(tv_app::gpu_device::open_masked(instance, Some(&surface), wgpu::Features::empty())?);
+        let gpu = {
+            let selection = lumina_video_core::capabilities::GpuSelection {
+                pci_bus: std::env::var("TVBENCH_GPU_BUS").ok(),
+                masked: wgpu::Features::empty(),
+            };
+            let (adapter, device, queue) =
+                lumina_video_core::capabilities::open_gpu(&instance, Some(&surface), &selection)
+                    .map_err(anyhow::Error::msg)?;
+            Arc::new(glass_bench_render::Gpu { instance, adapter, device, queue })
+        };
         tv_app::diag::install_gpu_handlers(&gpu.device, tv_app::diag::diag_dir());
         let adapter = gpu.adapter.get_info();
         log::info!("gpu adapter {:?} backend {:?} driver {:?}", adapter.name, adapter.backend, adapter.driver);
@@ -222,10 +231,9 @@ impl Shell {
         if self.bench.is_none() {
             self.app.use_lumina(gpu.clone(), &mut stage);
         }
-        let hdr_capable = surface
-            .get_capabilities(&gpu.adapter)
-            .color_spaces(glass_bench_render::tonemap::HDR_OUTPUT_FORMAT)
-            .contains(wgpu::SurfaceColorSpaces::BT2100_PQ);
+        let offer = lumina_video_core::hdr_surface::surface_offer(&surface.get_capabilities(&gpu.adapter));
+        let hdr_capable = offer.hdr.pq;
+        log::info!("window surface offers {}", offer.formats.join(", "));
         let monitor_name = window.current_monitor().and_then(|m| m.name());
         let display_read = lumina_video_core::display_probe::read_window_display(
             std::path::Path::new("/sys/class/drm"),

@@ -21,7 +21,7 @@ fn open_gpu() -> glass_bench_render::Gpu {
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
-    tv_app::gpu_device::open_masked(instance, None, wgpu::Features::empty()).unwrap()
+    lumina_video_core::capabilities::open_gpu(&instance, None, &lumina_video_core::capabilities::GpuSelection { pci_bus: std::env::var("TVBENCH_GPU_BUS").ok(), masked: wgpu::Features::empty() }).map(|(adapter, device, queue)| glass_bench_render::Gpu { instance, adapter, device, queue }).unwrap()
 }
 
 fn roots(dir: &std::path::Path) -> Roots {

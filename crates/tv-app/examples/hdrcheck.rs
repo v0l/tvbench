@@ -109,7 +109,7 @@ fn main() {
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
-    let gpu: Arc<Gpu> = Arc::new(tv_app::gpu_device::open_masked(instance, None, wgpu::Features::empty()).expect("gpu"));
+    let gpu: Arc<Gpu> = Arc::new(lumina_video_core::capabilities::open_gpu(&instance, None, &lumina_video_core::capabilities::GpuSelection { pci_bus: std::env::var("TVBENCH_GPU_BUS").ok(), masked: wgpu::Features::empty() }).map(|(adapter, device, queue)| glass_bench_render::Gpu { instance, adapter, device, queue }).expect("gpu"));
     println!("adapter {}", gpu.adapter_name());
     let mut stage = Stage::with_gpu(gpu.clone()).expect("stage");
     let mut app = App::with_data(Data::new(registry));
