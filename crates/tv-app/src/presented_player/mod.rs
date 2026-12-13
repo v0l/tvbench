@@ -1,8 +1,12 @@
 #[cfg(any(feature = "webos", feature = "desktop"))]
+mod ndl_sink;
+#[cfg(any(feature = "webos", feature = "desktop"))]
 mod player;
 #[cfg(any(feature = "webos", feature = "desktop"))]
 mod seam;
 
+#[cfg(any(feature = "webos", feature = "desktop"))]
+pub use ndl_sink::NdlSink;
 #[cfg(any(feature = "webos", feature = "desktop"))]
 pub use player::{AudioOutputFactory, Clock, PresentedPlayer, webos_player};
 #[cfg(any(feature = "webos", feature = "desktop"))]
