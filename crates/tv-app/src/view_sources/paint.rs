@@ -174,19 +174,19 @@ impl SourceUi {
             ),
         };
         let detected = matches!(item, PickItem::Detected(_));
-        if focused {
-            if !reduced {
-                p.glow(r, 36.0, 40.0, paper(0.22));
-            }
-            p.fill(r, 36.0, paper(0.96));
+        let lit = if focused {
+            let glow = if reduced { 0.0 } else { 40.0 };
+            let lit = glass_bench_ui::pill_focus(p, &ui::skin(), r, 36.0, 1.0, 0.25, glow) > 0.0;
             if ui::high_contrast() {
                 p.ring(r.inflate(5.0), 40.0, 5.0, Color::WHITE);
             }
+            lit
         } else {
             ui::glass(p, r, 36.0, 0.25);
-        }
-        let main = if focused { INK } else { txt(0.95) };
-        let dim = if focused { INK.alpha(0.7) } else { txt(0.62) };
+            false
+        };
+        let main = if lit { INK } else { txt(0.95) };
+        let dim = if lit { INK.alpha(0.7) } else { txt(0.62) };
         let badge = Rect::new(r.x + 24.0, r.y + 22.0, 72.0, 72.0);
         match icon {
             Some(k) => {
@@ -228,12 +228,12 @@ impl SourceUi {
                 150.0,
                 48.0,
             );
-            p.fill(pill, 24.0, if focused { INK } else { paper(0.16) });
+            p.fill(pill, 24.0, if lit { INK } else { paper(0.16) });
             p.text(
                 pill.x,
                 pill.y + (48.0 - 26.0 * 1.25) * 0.5,
                 "Connect",
-                TextStyle::new(26.0, 700, if focused { paper(0.96) } else { txt(0.95) })
+                TextStyle::new(26.0, 700, if lit { paper(0.96) } else { txt(0.95) })
                     .width(pill.w)
                     .align(TextAlign::Center)
                     .lines(1),
