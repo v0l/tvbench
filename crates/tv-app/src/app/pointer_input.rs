@@ -14,9 +14,6 @@ use crate::ui::{self, INK, paper};
 
 const INDICATOR_SECS: f32 = 1.2;
 const HINT_SECS: f32 = 4.0;
-const REHOVER_SECS: f32 = 0.7;
-const NOISE_SLOP_PX: f32 = 6.0;
-const MOTION_BURST_SECS: f32 = REHOVER_SECS;
 
 impl App {
     pub fn input(&mut self, event: Event) {
@@ -51,17 +48,14 @@ impl App {
         }
         let commands = self.input.tick(dt);
         self.run_commands(commands);
-        if self.rehover > 0.0 {
-            self.rehover -= dt;
-            if self.input.device() == Device::Pointer {
-                let at = self.input.pointer();
-                self.hover(at);
-            }
+        if self.hover_guard.tick(dt) && self.input.device() == Device::Pointer {
+            let at = self.input.pointer();
+            self.hover(at);
         }
     }
 
     pub fn device(&self) -> Device {
-        if self.key_anchor.is_some() && self.input.device() == Device::Pointer {
+        if self.hover_guard.keyboard_owns_focus() && self.input.device() == Device::Pointer {
             return Device::Keyboard;
         }
         self.input.device()
@@ -211,7 +205,7 @@ impl App {
         page_ref(&self.details, &self.screen)
     }
 
-    fn to_design(&self, p: Point) -> (f32, f32) {
+    pub(super) fn to_design(&self, p: Point) -> (f32, f32) {
         let lay = self.env.layout;
         let (mut x, mut y) = (p.x / lay.scale, p.y / lay.scale);
         if lay.overscan > 0.0 {
@@ -222,7 +216,7 @@ impl App {
         (x, y)
     }
 
-    fn design_delta(&self, d: f32) -> f32 {
+    pub(super) fn design_delta(&self, d: f32) -> f32 {
         let lay = self.env.layout;
         let k = if lay.overscan > 0.0 {
             lay.content_scale()
@@ -232,7 +226,7 @@ impl App {
         d / lay.scale / k
     }
 
-    fn window_point(&self, x: f32, y: f32) -> Point {
+    pub(super) fn window_point(&self, x: f32, y: f32) -> Point {
         let lay = self.env.layout;
         let (mut x, mut y) = (x, y);
         if lay.overscan > 0.0 {
@@ -243,139 +237,6 @@ impl App {
         Point {
             x: x * lay.scale,
             y: y * lay.scale,
-        }
-    }
-
-    pub fn register_seek_bar(&mut self) {
-        let bar = if self.playback.is_active() && self.controls.overlay.visible() {
-            self.player_hits.seek.map(|r| {
-                let a = self.window_point(r.x, r.y);
-                let b = self.window_point(r.right(), r.bottom());
-                tv_core::input::SeekBar {
-                    x: a.x,
-                    y: a.y,
-                    w: b.x - a.x,
-                    h: b.y - a.y,
-                }
-            })
-        } else {
-            None
-        };
-        self.input.set_seek_bar(bar);
-    }
-
-    fn player_context(&self) -> crate::overlay::Context {
-        self.controls.context(&self.playback)
-    }
-
-    fn player_hover(&mut self, p: Point) {
-        let (x, y) = self.to_design(p);
-        let cx = self.player_context();
-        if !self.controls.overlay.visible() {
-            self.controls.overlay.show(&cx);
-            return;
-        }
-        self.controls.overlay.idle = 0.0;
-        let hits = self.player_hits.clone();
-        if let Some(m) = self.controls.overlay.focus.menu() {
-            if let Some((t, _)) = hits.tabs.iter().find(|(_, r)| r.contains(x, y)) {
-                self.controls.overlay.focus = crate::overlay::Focus::Tabs(*t);
-            } else if let Some((i, _)) = hits.menu.iter().find(|(_, r)| r.contains(x, y)) {
-                self.controls.hold_scroll();
-                self.controls.overlay.focus = crate::overlay::Focus::Menu(m, *i);
-            }
-            return;
-        }
-        if let Some(i) = hits.chips.iter().position(|(_, r)| r.contains(x, y)) {
-            self.controls.overlay.focus = crate::overlay::Focus::Bar(i);
-            self.controls.overlay.skip_focused = false;
-            self.controls.overlay.card_focused = false;
-        } else if hits.skip.is_some_and(|r| r.contains(x, y)) {
-            self.controls.overlay.skip_focused = true;
-        } else if hits.card.is_some_and(|r| r.contains(x, y)) {
-            self.controls.overlay.card_focused = true;
-        }
-    }
-
-    fn player_click(&mut self, p: Point) {
-        let (x, y) = self.to_design(p);
-        let hits = self.player_hits.clone();
-        if !self.controls.overlay.visible() {
-            let cx = self.player_context();
-            if hits.skip.is_some_and(|r| r.contains(x, y))
-                || hits.card.is_some_and(|r| r.contains(x, y))
-            {
-                self.controls.overlay.show(&cx);
-            } else {
-                self.press(Key::Select);
-                return;
-            }
-        }
-        if let Some(m) = self.controls.overlay.focus.menu() {
-            if let Some((t, _)) = hits.tabs.iter().find(|(_, r)| r.contains(x, y)) {
-                self.open_info_tab(*t);
-            } else if let Some((i, _)) = hits.menu.iter().find(|(_, r)| r.contains(x, y)) {
-                self.controls.overlay.focus = crate::overlay::Focus::Menu(m, *i);
-                self.press(Key::Select);
-            } else if !hits.menu_rect.is_some_and(|r| r.contains(x, y))
-                || hits.panel_back.is_some_and(|r| r.contains(x, y))
-            {
-                self.back_pressed();
-            }
-            return;
-        }
-        if hits.programme.is_some_and(|r| r.contains(x, y)) {
-            self.open_info_tab(crate::overlay::Menu::Programme);
-            return;
-        }
-        if hits.skip.is_some_and(|r| r.contains(x, y)) {
-            self.controls.overlay.skip_focused = true;
-            self.press(Key::Select);
-        } else if hits.card.is_some_and(|r| r.contains(x, y)) {
-            self.controls.overlay.card_focused = true;
-            self.press(Key::Select);
-        } else if let Some(i) = hits.chips.iter().position(|(_, r)| r.contains(x, y)) {
-            self.controls.overlay.skip_focused = false;
-            self.controls.overlay.card_focused = false;
-            self.controls.overlay.focus = crate::overlay::Focus::Bar(i);
-            self.press(Key::Select);
-        } else if !hits.bar.is_some_and(|r| r.contains(x, y)) {
-            self.press(Key::Select);
-        }
-    }
-
-    fn player_seek(&mut self, fraction: f32, released: bool) {
-        let duration = self
-            .playback
-            .session
-            .as_ref()
-            .map(|s| s.duration)
-            .unwrap_or(0.0);
-        if duration <= 0.0 {
-            return;
-        }
-        let t = (fraction.clamp(0.0, 1.0) as f64) * duration;
-        let o = &mut self.controls.overlay;
-        o.idle = 0.0;
-        if !matches!(o.focus, crate::overlay::Focus::Seek) {
-            o.focus = crate::overlay::Focus::Seek;
-        }
-        o.scrub = Some(t);
-        if released {
-            if let Some(t) = o.commit_scrub() {
-                self.playback.player.seek_to(t);
-                if let Some(s) = self.playback.session.as_mut() {
-                    s.position = t;
-                }
-            }
-            o.focus = crate::overlay::Focus::Bar(0);
-            let cx = self.controls.context(&self.playback);
-            self.controls.overlay.focus = crate::overlay::Focus::Bar(
-                cx.chips
-                    .iter()
-                    .position(|c| *c == crate::overlay::Chip::PlayPause)
-                    .unwrap_or(0),
-            );
         }
     }
 
@@ -395,8 +256,7 @@ impl App {
         match cmd {
             Command::Key(k, down) => {
                 if down {
-                    self.key_anchor = Some(self.input.pointer());
-                    self.last_motion = None;
+                    self.hover_guard.key_pressed(self.input.pointer());
                     self.key_down(k);
                 } else {
                     self.key_up(k);
@@ -404,30 +264,22 @@ impl App {
             }
             Command::Back => self.back_pressed(),
             Command::Hover(p) => {
-                if let Some(a) = self.key_anchor {
-                    let burst = self
-                        .last_motion
-                        .is_some_and(|t| self.now - t < MOTION_BURST_SECS);
-                    self.last_motion = Some(self.now);
-                    if !burst && (a.x - p.x).hypot(a.y - p.y) < NOISE_SLOP_PX {
-                        self.key_anchor = Some(p);
-                        return;
-                    }
-                    self.key_anchor = None;
+                if self.hover_guard.is_noise(p, self.now) {
+                    return;
                 }
                 self.hover(p)
             }
             Command::Press { at, clicks } => {
-                self.key_anchor = None;
+                self.hover_guard.pointer_acted();
                 self.pointer_press(at, clicks)
             }
             Command::Drag(p) => {
-                self.key_anchor = None;
+                self.hover_guard.pointer_acted();
                 self.pointer_drag(p)
             }
             Command::Release { .. } => self.drag_field = false,
             Command::Click { at, clicks } => {
-                self.key_anchor = None;
+                self.hover_guard.pointer_acted();
                 if clicks == 1 {
                     self.pointer_press(at, 1);
                     self.drag_field = false;
@@ -448,7 +300,7 @@ impl App {
                 self.dispatch(KeyEvent::LongSelect);
             }
             Command::Scroll { at, dx, dy, touch } => {
-                self.key_anchor = None;
+                self.hover_guard.pointer_acted();
                 self.scroll(at, dx, dy, touch)
             }
             Command::Tab(forward) => self.navigate(Nav::Tab(forward)),
@@ -667,26 +519,6 @@ impl App {
         if top.is_flow() { top.hits().row_offset() } else { 0.0 }
     }
 
-    fn player_scroll(&mut self, p: Point, _dx: f32, dy: f32, touch: bool) {
-        let (x, y) = self.to_design(p);
-        let dy = self.design_delta(dy);
-        let Some(menu) = self.controls.overlay.focus.menu() else {
-            return;
-        };
-        let areas = self.player_hits.list_area.clone();
-        let Some(col) = areas.iter().position(|r| r.contains(x, y)) else {
-            return;
-        };
-        self.controls.overlay.idle = 0.0;
-        if menu == crate::overlay::Menu::Stats {
-            self.controls.info_scroll[col.min(1)].scroll(dy, touch);
-        } else {
-            self.controls
-                .menu_scroll
-                .scroll(dy / crate::overlay_view::MENU_ROW_H, touch);
-        }
-    }
-
     fn scroll(&mut self, p: Point, dx: f32, dy: f32, touch: bool) {
         let flow = self.top().is_flow();
         if flow && (self.playback.is_active() || self.text_entry_active()) {
@@ -702,7 +534,7 @@ impl App {
         let (routed, _) = self.with_top(|l| router::scroll(l, at, dx, dy, touch));
         if !flow && routed == router::Routed::Handled {
             self.scroll_age = 0.0;
-            self.rehover = REHOVER_SECS;
+            self.hover_guard.content_moved();
         }
     }
 

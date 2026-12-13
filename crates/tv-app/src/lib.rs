@@ -74,6 +74,7 @@ pub mod glyphs;
 #[cfg(feature = "os")]
 pub mod hdmi_link;
 pub mod home_load;
+pub mod hover_guard;
 pub mod icons;
 pub mod images;
 pub mod info_panel;

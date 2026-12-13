@@ -19,6 +19,7 @@ use crate::view_settings::{Settings, SettingsView};
 use crate::view_setup::SetupView;
 use crate::view_sources::SourceFlow;
 
+mod player_pointer;
 mod pointer_input;
 mod remote;
 mod shell;
@@ -203,9 +204,7 @@ pub struct App {
     focus_logged: Option<(&'static str, usize, usize)>,
     remote_names: Option<crate::webos_input::Hints>,
     scroll_age: f32,
-    rehover: f32,
-    key_anchor: Option<tv_core::input::Point>,
-    last_motion: Option<f32>,
+    hover_guard: crate::hover_guard::HoverGuard,
     drag_field: bool,
     back_hit: Option<Rect>,
     fullscreen_toggle: bool,
@@ -496,9 +495,7 @@ impl App {
             focus_logged: None,
             remote_names: None,
             scroll_age: 99.0,
-            rehover: 0.0,
-            key_anchor: None,
-            last_motion: None,
+            hover_guard: crate::hover_guard::HoverGuard::default(),
             drag_field: false,
             back_hit: None,
             fullscreen_toggle: false,
@@ -2544,7 +2541,7 @@ impl App {
         ui::set_high_contrast(self.env.settings.high_contrast);
         ui::set_scroll_anchor(self.env.settings.scroll_anchor);
         ui::set_pointer_mode(
-            self.key_anchor.is_none()
+            !self.hover_guard.keyboard_owns_focus()
                 && match self.input.device() {
                     tv_core::input::Device::Pointer => self.input.pointer_present(),
                     tv_core::input::Device::Touch => true,
