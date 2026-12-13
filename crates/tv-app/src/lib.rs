@@ -156,6 +156,5 @@ pub mod webos_host;
 pub mod webos_input;
 pub mod webos_update;
 pub mod presented_player;
-pub mod video_hole;
 #[cfg(any(feature = "webos", feature = "desktop"))]
 pub mod video_feed;
