@@ -1,5 +1,6 @@
 use tv_core::media::MediaId;
 use tv_core::provider::GuideProgress;
+use tv_core::rearm::{Outcome, Rearm};
 
 use crate::data::Data;
 use crate::jobs::Job;
@@ -100,6 +101,7 @@ pub struct GuideWorker {
     job: Option<Job<StepResult>>,
     now_next: Option<Job<Result<usize, String>>>,
     next_in: f32,
+    rearm: Rearm,
     pub view: GuideView,
     pub steps_started: usize,
 }
@@ -110,6 +112,7 @@ impl Default for GuideWorker {
             job: None,
             now_next: None,
             next_in: 0.0,
+            rearm: Rearm::default(),
             view: GuideView {
                 supported: true,
                 ..GuideView::default()
@@ -148,6 +151,10 @@ impl GuideWorker {
         self.steps_started += 1;
         log::debug!("guide worker step {} starts", self.steps_started);
         self.job = Some(data.guide_step_job(Vec::new()));
+    }
+
+    pub fn next_in(&self) -> f32 {
+        self.next_in
     }
 
     pub fn note_tune(&mut self, data: &Data, id: &MediaId) {
@@ -197,13 +204,14 @@ impl GuideWorker {
                 if p.events_read > 0 {
                     self.view.generation += 1;
                 }
+                self.view.last_complete = p.last_complete;
                 if p.complete {
-                    self.view.last_complete = p.last_complete;
                     self.view.done = p.total;
-                    self.next_in = AFTER_COMPLETE_SECS;
+                    self.next_in = self.rearm.delay(Outcome::Progress, AFTER_COMPLETE_SECS, NEVER_SECS);
+                } else if p.total == 0 {
+                    self.next_in = self.rearm.delay(Outcome::Empty, 0.0, NEVER_SECS);
                 } else {
-                    self.view.last_complete = p.last_complete;
-                    self.next_in = 0.0;
+                    self.next_in = self.rearm.delay(Outcome::Progress, 0.0, NEVER_SECS);
                 }
             }
             Some(Ok(None)) => {
@@ -211,14 +219,14 @@ impl GuideWorker {
                 self.job = None;
                 self.view.active = false;
                 self.view.supported = false;
-                self.next_in = NEVER_SECS;
+                self.next_in = self.rearm.delay(Outcome::Never, 0.0, NEVER_SECS);
             }
             Some(Err(e)) => {
                 log::warn!("guide step refused: {e}");
                 self.job = None;
                 self.view.active = false;
                 self.view.note = e;
-                self.next_in = AFTER_REFUSED_SECS;
+                self.next_in = self.rearm.delay(Outcome::Failed, 0.0, NEVER_SECS).max(AFTER_REFUSED_SECS);
             }
             None if !job.is_pending() => {
                 self.job = None;
@@ -248,6 +256,61 @@ impl GuideWorker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tv_core::rearm::FRAME_PERIOD_SECS;
+
+    fn run_minute(result: impl Fn() -> StepResult) -> (usize, f32) {
+        let mut w = GuideWorker::default();
+        let mut starts = 0;
+        let mut min_gap = f32::MAX;
+        let mut since = 0.0;
+        let mut t = 0.0;
+        while t < 60.0 {
+            if w.job.is_none() && w.next_in <= 0.0 {
+                starts += 1;
+                min_gap = min_gap.min(since);
+                since = 0.0;
+                w.job = Some(Job::ready(result()));
+            }
+            w.poll_step();
+            if w.job.is_none() {
+                w.next_in -= FRAME_PERIOD_SECS;
+            }
+            since += FRAME_PERIOD_SECS;
+            t += FRAME_PERIOD_SECS;
+        }
+        (starts, min_gap)
+    }
+
+    fn empty_plan() -> StepResult {
+        Ok(Some(GuideProgress::default()))
+    }
+
+    #[test]
+    fn an_empty_plan_waits_the_idle_delay_instead_of_restarting_every_frame() {
+        let (starts, _) = run_minute(empty_plan);
+        assert!(starts <= 2, "{starts} steps in a minute");
+    }
+
+    #[test]
+    fn a_refused_step_backs_off_and_no_source_waits_an_hour() {
+        let (starts, _) = run_minute(|| Err("no signal".into()));
+        assert!(starts <= 2, "{starts} steps in a minute");
+        let (starts, _) = run_minute(|| Ok(None));
+        assert_eq!(starts, 1);
+    }
+
+    #[test]
+    fn a_cycle_with_transponders_left_continues_at_frame_pace() {
+        let progress = || {
+            Ok(Some(GuideProgress {
+                done: 1,
+                total: 5,
+                ..GuideProgress::default()
+            }))
+        };
+        let (starts, _) = run_minute(progress);
+        assert!(starts > 100);
+    }
 
     #[test]
     fn the_empty_text_says_when_this_channels_transponder_is_next() {

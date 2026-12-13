@@ -41,6 +41,7 @@ pub mod refresh;
 pub mod registry;
 pub mod scan;
 pub mod remote;
+pub mod rearm;
 pub mod retry;
 pub mod scroll;
 pub mod setup;
