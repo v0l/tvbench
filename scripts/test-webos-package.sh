@@ -26,7 +26,22 @@ fi
 
 version=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' "$repo/Cargo.toml" | head -1)
 out=$work/out
-WEBOS_BIN=$bin WEBOS_PKG_OUT=$out "$repo/scripts/webos-package.sh" >"$work/package.log" 2>&1 || { cat "$work/package.log"; exit 1; }
+ff=${WEBOS_FFMPEG:-}
+licence_script=${WEBOS_LICENCE_SCRIPT:-}
+if [ -z "$ff" ]; then
+    ff=$work/ffmpeg
+    mkdir -p "$ff/lib"
+    for l in libavcodec.so.61.19.101 libavformat.so.61.7.100 libavutil.so.59.39.100 libswresample.so.5.3.100 libswscale.so.8.3.100; do
+        cp "$bin" "$ff/lib/$l"
+        ln -s "$l" "$ff/lib/${l%.*.*}"
+        ln -s "$l" "$ff/lib/${l%.so.*}.so"
+    done
+    echo 'GNU LESSER GENERAL PUBLIC LICENSE Version 2.1' >"$ff/COPYING.LGPLv2.1"
+    licence_script=$work/notice.sh
+    printf '#!/bin/bash\necho "FFmpeg notice for $1"\n' >"$licence_script"
+fi
+WEBOS_BIN=$bin WEBOS_PKG_OUT=$out WEBOS_FFMPEG=$ff WEBOS_LICENCE_SCRIPT=$licence_script \
+    "$repo/scripts/webos-package.sh" >"$work/package.log" 2>&1 || { cat "$work/package.log"; exit 1; }
 ipk=$out/org.tvbench.app_${version}_arm.ipk
 x=$work/x
 mkdir -p "$x/data" "$x/control"
@@ -84,6 +99,20 @@ no_secrets() {
 
 only_app_dir() { [ "$(cd "$x/data" && find . -type f | grep -vc '^./usr/palm/applications/org.tvbench.app/')" = 0 ]; }
 
+ffmpeg_libs_by_soname() {
+    local want
+    want=$(cd "$ff/lib" && ls lib*.so.* | grep -vE '\.so\.[0-9]+\.[0-9]+' | sort)
+    [ -n "$want" ] && [ "$(cd "$app/lib" && ls | sort)" = "$want" ] && [ -z "$(find "$app/lib" -type l)" ]
+}
+
+ffmpeg_libs_cover_main() {
+    local need
+    need=$(readelf -d "$app/tvbench" | sed -n 's/.*NEEDED.*\[\(lib\(av\|sw\)[a-z]*\.so\.[0-9]*\)\]/\1/p')
+    for l in $need; do [ -f "$app/lib/$l" ] || { echo "missing $l"; return 1; }; done
+}
+
+lgpl_text_and_notice() { grep -q 'LESSER GENERAL PUBLIC LICENSE' "$app/COPYING.LGPLv2.1" && grep -q FFmpeg "$app/THIRD_PARTY_LICENSES"; }
+
 check "ipk members" members
 check "appinfo required fields" required_fields
 check "appinfo id and type" id_and_type
@@ -95,6 +124,9 @@ check "icon sizes" image_sizes
 check "no file over 48 MB" no_big_files
 check "no secrets" no_secrets
 check "only the app dir is written" only_app_dir
+check "FFmpeg libraries ship once each under their soname" ffmpeg_libs_by_soname
+check "every FFmpeg library the main binary needs is in lib" ffmpeg_libs_cover_main
+check "LGPL text and FFmpeg notice ship" lgpl_text_and_notice
 check "package refuses an x86 binary" bash -c "! WEBOS_BIN=/bin/true WEBOS_PKG_OUT=$work/bad '$repo/scripts/webos-package.sh'"
 
 for s in install remove; do
