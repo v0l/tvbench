@@ -4,7 +4,7 @@
 
 | Job | Owner | Not here |
 |---|---|---|
-| Demux, decode (FFmpeg), A/V sync clock, frame queue and pacing, audio output (cpal), audio track and route choice, HDR plan and tone map, ELD and passthrough, display probe, and the negotiation: reading GPU, decoder, display and sink capabilities and planning the playback route | lumina-video-core | no capability reading, planner, demuxer, decoder, pacer, audio sink or track ranking in tvbench |
+| Everything about playing media: the negotiation (reading GPU, decoder, display and sink capabilities, planning the route), demux, decode (FFmpeg and hwmedia), deinterlacing, colour, HDR and tone map, the renderer and its pacing, frame queue and A/V sync, audio decode, routing, passthrough and output, subtitles, radio, zap stages, playback metrics and failure reasons, the webOS presented path | lumina-video-core | tvbench only lists media, hands lumina the item, the surface and the user's preferences, and draws lumina's output, controls and info panel |
 | Hardware decoders (NVDEC, VA-API, V4L2, webOS NDL, Android, Apple), their capabilities | hwmedia | no backend code in tvbench |
 | Widgets, layout, scroll and anchor, focus, Back, key maps, router, keyboard, text input, dialogs, toasts, settings screen, theme | glass_bench | no private copy in a tvbench view |
 | Screens, providers (Jellyfin, SAT>IP, DLNA, HDHomeRun), guide, metadata, stored settings, the OS feature, packaging | tvbench | |
