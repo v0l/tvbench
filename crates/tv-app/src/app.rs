@@ -1107,7 +1107,7 @@ impl App {
         } else {
             match &mut self.screen {
                 Page::Settings(s) => s.back(&mut self.env),
-                Page::Live(s) => s.back(&mut self.env),
+                Page::Live(s) => s.back(&self.env),
                 Page::Home(_) | Page::Search(_) | Page::Library(_) => Outcome::Back,
             }
         };

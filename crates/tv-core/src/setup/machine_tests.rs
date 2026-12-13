@@ -265,7 +265,7 @@ mod without_os {
     fn back_leaves_the_message_for_sources() {
         let mut rig = Rig::new(Vec::new());
         no_link(&mut rig);
-        rig.setup.handle(Event::Back);
+        rig.back();
         assert!(matches!(rig.setup.screen, Screen::Sources));
     }
 }
