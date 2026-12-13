@@ -959,32 +959,39 @@ impl App {
         ui::pointer_mode() && self.pushed_view_open()
     }
 
-    pub fn back_pill_rect(lay: &Layout) -> Rect {
-        Rect::new(lay.left().min(lay.w * 0.05), 4.0, 150.0, 36.0)
-    }
-
     pub fn back_control_rect(&self) -> Option<Rect> {
         self.back_hit
     }
 
-    fn paint_back_control(&mut self, p: &mut Painter, lay: &Layout) {
-        if !self.back_control_wanted() {
-            self.back_hit = None;
-            return;
+    fn paint_back_control(&mut self, st: &mut Stage, p: &mut Painter, lay: &Layout) {
+        let mut nav = glass_bench_core::nav::NavStack::new(());
+        if self.back_control_wanted() {
+            nav.push(());
         }
-        let r = Self::back_pill_rect(lay);
-        ui::glass(p, r, 18.0, 0.6);
-        p.text(
-            r.x + 22.0,
-            r.y + 4.0,
-            "< Back",
-            TextStyle::new(24.0, 700, ui::txt(0.95)).width(r.w - 32.0),
+        let scale = glass_bench_core::Scale {
+            factor: 1.0,
+            width_dp: lay.w,
+            height_dp: lay.h,
+        };
+        let mut skin = ui::skin();
+        skin.theme.type_scale.button = 24.0;
+        skin.theme.spacing.button_pad = 0.0;
+        let pill = glass_bench_ui::back_pill_for(
+            &nav,
+            &mut st.r,
+            &skin,
+            &scale,
+            lay.left().min(lay.w * 0.05),
+            4.0,
         );
-        self.back_hit = Some(r);
+        if let Some(l) = &pill {
+            glass_bench_ui::back_pill(p, &skin, l, 0.0);
+        }
+        self.back_hit = pill.map(|l| l.hit);
     }
 
     pub fn paint_input_overlays(&mut self, st: &mut Stage, p: &mut Painter, lay: &Layout) {
-        self.paint_back_control(p, lay);
+        self.paint_back_control(st, p, lay);
         if self.scroll_age < INDICATOR_SECS
             && self.setup.is_none()
             && self.sources.is_none()

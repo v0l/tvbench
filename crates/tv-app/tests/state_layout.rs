@@ -65,14 +65,12 @@ fn overlaps(a: &TextBox, b: &TextBox) -> bool {
     x && y
 }
 
-fn with_back_pill(app: &App, mut boxes: Vec<TextBox>, w: f32, h: f32, s: f32) -> Vec<TextBox> {
-    if !app.pushed_view_open() {
+fn with_back_pill(app: &App, mut boxes: Vec<TextBox>, s: f32) -> Vec<TextBox> {
+    let Some(r) = app.back_control_rect() else {
         return boxes;
-    }
-    boxes.retain(|b| b.0 != "< Back");
-    let lay = tv_app::layout::Layout::new(w, h, 0);
-    let r = App::back_pill_rect(&lay);
-    boxes.push(("< Back".into(), r.x * s, r.y * s, r.w * s, r.h * s));
+    };
+    boxes.retain(|b| b.0 != "Back");
+    boxes.push(("Back".into(), r.x * s, r.y * s, r.w * s, r.h * s));
     boxes
 }
 
@@ -82,7 +80,7 @@ fn frame(app: &mut App, st: &mut Stage, w: f32, h: f32) -> Vec<TextBox> {
     app.step(1.0 / 60.0);
     let boxes = p.text_boxes();
     let s = tv_app::layout::Layout::new(w, h, 0).scale;
-    let boxes = with_back_pill(app, boxes, w, h, s);
+    let boxes = with_back_pill(app, boxes, s);
     let area = match (app.live_view(), app.settings_view()) {
         (Some(v), _) => Some(v.geo.area),
         (None, Some(v)) => Some(tv_core::geom::Rect::new(0.0, v.rows_top(), w / s, h / s)),
@@ -1304,8 +1302,9 @@ fn the_metadata_and_fix_match_panels_are_checked_with_the_back_pill() {
     for (w, h) in SHAPES {
         for build in [metadata as fn() -> App, fixmatch] {
             let mut app = build();
+            app.input(tv_core::input::Event::PointerMoved(tv_core::input::Point { x: 300.0, y: 300.0 }));
             let boxes = frame(&mut app, &mut st, w, h);
-            assert!(boxes.iter().any(|b| b.0 == "< Back"), "no pill box at {w}x{h}");
+            assert!(boxes.iter().any(|b| b.0 == "Back"), "no pill box at {w}x{h}");
         }
     }
 }
