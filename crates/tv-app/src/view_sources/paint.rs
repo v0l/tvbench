@@ -124,13 +124,13 @@ impl SourceUi {
             }
             self.hits.item(r, Some(view), i, 0);
             let focused = i == selected;
-            self.paint_card(ed, st, p, r, *item, focused, env.settings.reduced);
+            self.draw_pick_entry(ed, st, p, r, *item, focused, env.settings.reduced);
         }
         p.pop_clip();
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn paint_card(
+    pub(super) fn draw_pick_entry(
         &self,
         ed: &Editor,
         st: &mut Canvas,
