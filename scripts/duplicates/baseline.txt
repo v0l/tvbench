@@ -15,11 +15,7 @@ clone	crates/tv-providers/src/iptv.rs	crates/tv-providers/src/tuner/provider.rs	
 clone	crates/tv-providers/src/local_folder.rs	crates/tv-providers/src/radio.rs	12
 clone	crates/tv-providers/src/local_folder.rs	crates/tv-providers/src/tuner/provider.rs	12
 clone	crates/tv-providers/src/radio.rs	crates/tv-providers/src/tuner/provider.rs	12
-name	dependency	crates/tv-app/src/decoder_probe.rs	render_nodes
-name	dependency	crates/tv-app/src/lumina_player.rs	colour_from_stream
 name	dependency	crates/tv-core/src/media_policy/audio_policy.rs	choose_track
 name	dependency	crates/tv-core/src/media_policy/audio_policy.rs	label_suffix
 name	dependency	crates/tv-core/src/media_policy/audio_policy.rs	rank_tracks
 name	dependency	crates/tv-core/src/media_policy/audio_policy.rs	sink_channel_choices
-name	dependency	crates/tv-providers/src/jellyfin.rs	audio_streams
-name	dependency	crates/tv-providers/src/logos.rs	fetch_text
