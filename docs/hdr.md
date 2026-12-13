@@ -8,7 +8,7 @@ Status: HDR10 output from the desktop window is checked on a real HDR monitor on
 
 ## Two paths
 
-`tv_core::hdr::decide_hdr_output` picks per frame. HDR output needs all of: the content is HDR10 or HLG, the display EDID reports PQ and static metadata type 1, and `choose_hdr_link` finds a link that carries 10 bit. There is no stored setting: `hdr_output` was retired and is deleted from `config.db` at start. For support `TVBENCH_HDR=off` forces SDR for one run, and the Output row of the playback info panel has a Show as SDR button that lasts until restart. In a window the surface must also offer the PQ colour space (`limit_to_surface`). Anything else tone maps to SDR. Dolby Vision is covered in [dolby-vision.md](dolby-vision.md): profile 5 and 8.2 are mapped with the RPU and then follow the same decision as HDR10.
+`tv_core::hdr::decide_hdr_output` picks per frame. HDR output needs all of: the content is HDR10 or HLG, the display EDID reports PQ and static metadata type 1, and `choose_hdr_link` finds a link that carries 10 bit. In a window the surface must also offer the PQ colour space (`limit_to_surface`). Anything else tone maps to SDR. Dolby Vision is covered in [dolby-vision.md](dolby-vision.md): profile 5 and 8.2 are mapped with the RPU and then follow the same decision as HDR10.
 
 ### SDR path
 

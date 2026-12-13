@@ -143,6 +143,23 @@ fn every_stored_key_names_its_input_path_or_the_reason_it_has_none() {
         ("metadata_budget", "Metadata screen, metadata_journey.rs"),
         ("log_level", "no row, tvbench log level in cli.rs"),
     ];
+    let capability_decisions: &[(&str, &str)] = &[
+        ("hdr_output", "removed: HDR is automatic, RETIRED deletes it at start, TVBENCH_HDR=off and Show as SDR are per run"),
+        ("refresh_match", "kept: visible row, default Auto, Off is a real choice for displays that blank on a switch"),
+        ("deinterlace", "kept: visible row, default Auto"),
+        ("audio", "kept: passthrough is shown on the Receiver row and not settable yet"),
+        ("metadata_sources", "kept: per source on the Metadata screen"),
+        ("quality", "kept: Auto default, the row shows a lower choice"),
+        ("render_scale", "kept: Auto default, the row shows a lower choice"),
+        ("guide_background", "kept: visible Live TV row, default on"),
+        ("log_level", "kept: set with tvbench log level, default info"),
+    ];
+    for (k, _) in capability_decisions {
+        assert!(
+            tv_store::settings::default_json(k).is_some() || tv_store::settings::RETIRED.contains(k),
+            "{k} is neither stored nor retired"
+        );
+    }
     for (name, _) in tv_store::settings::DEFAULTS {
         assert!(covered.iter().any(|(k, _)| k == name), "{name} has no input path or reason listed");
     }

@@ -57,20 +57,6 @@ Every value a row changes is stored in `config.db` through `tv_store::settings` 
 
 A quality pinned for one run with `--bench-quality` is not stored. `crates/tv-app/tests/stored_settings.rs` changes each value, restarts and checks it, and checks that every older key is still read and written the same way. Only a key whose value changed is written, so a value that was never touched is never stored.
 
-## Settings that must not silently disable a capability
-
-A stored value is allowed only when it is a real preference the user can see and expect. HDR is not one: it is decided from the display and the content (`tv_core::hdr::decide_hdr_output`). The `hdr_output` key and its row are gone, `tv_store::settings::RETIRED` lists it and `App::load_saved_settings_from` deletes any stored copy at start. For support, `TVBENCH_HDR=off` forces SDR for one run, and the Output row of the playback info panel has a Show as SDR button (Show as HDR on the Why SDR row undoes it), neither is stored.
-
-| Key | Can it turn a capability off | Decision |
-|---|---|---|
-| `hdr_output` | yes, all HDR video played as SDR | removed, retired key deleted at start |
-| `refresh_match` | Off stops mode switching | kept: a visible Match refresh rate row, default Auto, some displays blank during a switch |
-| `deinterlace` | Off shows interlaced video combed | kept: a visible row, default Auto, a person may prefer the raw picture |
-| `audio` (`passthrough`) | false means PCM | kept: passthrough is read only today, shown on the Receiver row |
-| `metadata_*` | a source set off hides its artwork | kept: set per source on the Metadata screen, shown there |
-| `quality`, `render_scale` | a cap on picture quality | kept: Auto is the default, the row shows a lower choice |
-| `guide_background` | no background guide refresh | kept: a visible Live TV row, default on |
-| `log_level` | less log detail | kept: set with `tvbench log level`, default info |
 
 ## Keys
 
