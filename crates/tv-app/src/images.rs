@@ -351,38 +351,49 @@ mod tests {
         let _ = fs::remove_dir_all(dir);
     }
 
-    struct Slow(u64);
+    struct Gated {
+        open: Arc<std::sync::atomic::AtomicBool>,
+        fetches: Arc<std::sync::atomic::AtomicUsize>,
+    }
 
-    impl Fetcher for Slow {
+    impl Fetcher for Gated {
         fn fetch(&self, _s: &ImageSource) -> Result<Vec<u8>, String> {
-            std::thread::sleep(std::time::Duration::from_millis(self.0));
+            use std::sync::atomic::Ordering::SeqCst;
+            self.fetches.fetch_add(1, SeqCst);
+            while !self.open.load(SeqCst) {
+                std::thread::yield_now();
+            }
             Ok(png(64, 96))
         }
     }
 
     #[test]
     fn pipeline_delivers_off_thread_and_second_load_hits_the_cache() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
         let dir = tmp("pipe");
-        let mut p = ImagePipeline::new(Arc::new(Slow(30)), DiskCache::new(dir.clone(), 1 << 24), 2);
+        let open = Arc::new(AtomicBool::new(false));
+        let fetches = Arc::new(AtomicUsize::new(0));
+        let fetcher = Gated { open: open.clone(), fetches: fetches.clone() };
+        let mut p = ImagePipeline::new(Arc::new(fetcher), DiskCache::new(dir.clone(), 1 << 24), 2);
         let src = ImageSource::Url("http://x/a.png".into());
-        let t = std::time::Instant::now();
         let id = p.request(src.clone(), 32, 48);
-        assert!(t.elapsed().as_millis() < 10, "request must not block");
+        assert!(p.poll(8).is_empty(), "request returns while the fetch is held");
+        open.store(true, SeqCst);
         let mut got = Vec::new();
         while got.is_empty() {
             got = p.poll(8);
-            std::thread::sleep(std::time::Duration::from_millis(2));
+            std::thread::yield_now();
         }
+        assert_eq!(fetches.load(SeqCst), 1);
         assert_eq!(got[0].id, id);
         assert_eq!(got[0].result.as_ref().unwrap().w, 32);
-        let t = std::time::Instant::now();
         p.request(src, 32, 48);
         let mut again = Vec::new();
         while again.is_empty() {
             again = p.poll(8);
-            std::thread::sleep(std::time::Duration::from_millis(1));
+            std::thread::yield_now();
         }
-        assert!(t.elapsed().as_millis() < 25, "cached load is fast");
+        assert_eq!(fetches.load(SeqCst), 1, "the second load is served from the cache");
         let _ = fs::remove_dir_all(dir);
     }
 
