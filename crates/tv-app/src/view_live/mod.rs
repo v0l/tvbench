@@ -30,7 +30,7 @@ use crate::view_home::Outcome;
 pub const GROUP_CHIPS: usize = 7;
 const BATCH: usize = 48;
 const AUTO_IDLE_SECS: f32 = 20.0;
-const AUTO_EVERY_SECS: f32 = 1800.0;
+const AUTO_EVERY: std::time::Duration = std::time::Duration::from_secs(1800);
 const ENTRY_SECS: f32 = 2.0;
 pub const ENCRYPTED_REASON: &str = "Encrypted, needs a card or subscription this box cannot read";
 
@@ -87,7 +87,8 @@ pub struct LiveView {
     entry_age: f32,
     watching: bool,
     idle: f32,
-    auto_in: f32,
+    auto: tv_core::retry::Backoff,
+    auto_clock: std::time::Duration,
     now: i64,
     clock: f32,
     pub refreshes_started: usize,
@@ -171,7 +172,8 @@ impl LiveView {
             entry_age: 0.0,
             watching: false,
             idle: 0.0,
-            auto_in: 0.0,
+            auto: tv_core::retry::Backoff::new(AUTO_EVERY),
+            auto_clock: std::time::Duration::ZERO,
             now,
             clock: 0.0,
             refreshes_started: 0,

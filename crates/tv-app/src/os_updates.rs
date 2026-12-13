@@ -1,12 +1,14 @@
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use tv_core::retry::{Backoff, Outcome};
 use tvbench_apt_helper::request::Request;
 use tvbench_apt_helper::status::{Package, State, Status};
 
 pub const DEFAULT_REQUEST_DIR: &str = "/var/lib/tvbench/apt-request";
 pub const DEFAULT_STATUS_DIR: &str = "/var/lib/tvbench-updates";
 const POLL_EVERY: Duration = Duration::from_millis(1000);
+const POLL_FAIL_CAP: Duration = Duration::from_secs(5);
 const STALE_AFTER: Duration = Duration::from_secs(3 * 3600);
 
 pub fn ago(now: u64, then: u64) -> String {
@@ -54,7 +56,8 @@ pub struct OsUpdates {
     pub status: Option<Status>,
     waiting_for: Option<(u64, Request)>,
     confirm: bool,
-    last_poll: Option<Instant>,
+    poll_backoff: Backoff,
+    clock: Duration,
     now: Box<dyn Fn() -> u64 + Send>,
 }
 
@@ -73,7 +76,8 @@ impl OsUpdates {
             status: None,
             waiting_for: None,
             confirm: false,
-            last_poll: None,
+            poll_backoff: Backoff::with_cap(POLL_EVERY, POLL_FAIL_CAP),
+            clock: Duration::ZERO,
             now: Box::new(wall_seconds),
         }
     }
@@ -190,20 +194,22 @@ impl OsUpdates {
         Ok(on)
     }
 
-    pub fn poll(&mut self) {
-        if self.request.is_none() {
+    pub fn poll(&mut self, dt: Duration, frame: Duration) {
+        self.clock += dt;
+        if self.request.is_none() || !self.poll_backoff.is_ready(self.clock) {
             return;
         }
-        if self.last_poll.is_some_and(|t| t.elapsed() < POLL_EVERY) {
-            return;
-        }
-        self.last_poll = Some(Instant::now());
-        self.refresh();
+        let outcome = if self.refresh() { Outcome::Wait(POLL_EVERY) } else { Outcome::Failed };
+        self.poll_backoff.rearm(outcome, self.clock, frame);
     }
 
-    pub fn refresh(&mut self) {
+    pub fn next_poll_in(&self) -> Duration {
+        self.poll_backoff.remaining(self.clock)
+    }
+
+    pub fn refresh(&mut self) -> bool {
         let Some(read) = Status::read(&self.status_dir) else {
-            return;
+            return false;
         };
         if let Some((seq, _)) = self.waiting_for
             && read.seq > seq
@@ -212,6 +218,7 @@ impl OsUpdates {
             self.waiting_for = None;
         }
         self.status = Some(read);
+        true
     }
 
     pub fn check_value(&self) -> String {

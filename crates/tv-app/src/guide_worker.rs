@@ -1,6 +1,7 @@
 use tv_core::media::MediaId;
 use tv_core::provider::GuideProgress;
-use tv_core::rearm::{Outcome, Rearm};
+use std::time::Duration;
+use tv_core::retry::{Backoff, Outcome};
 
 use crate::data::Data;
 use crate::jobs::Job;
@@ -85,6 +86,7 @@ pub struct Conditions {
     pub idle_secs: f32,
     pub hour: u32,
     pub prefs: LivePrefs,
+    pub frame: Duration,
 }
 
 impl Conditions {
@@ -100,8 +102,9 @@ impl Conditions {
 pub struct GuideWorker {
     job: Option<Job<StepResult>>,
     now_next: Option<Job<Result<usize, String>>>,
-    next_in: f32,
-    rearm: Rearm,
+    backoff: Backoff,
+    clock: Duration,
+    frame: Duration,
     pub view: GuideView,
     pub steps_started: usize,
 }
@@ -111,8 +114,10 @@ impl Default for GuideWorker {
         GuideWorker {
             job: None,
             now_next: None,
-            next_in: 0.0,
-            rearm: Rearm::default(),
+            backoff: Backoff::new(Duration::from_secs_f32(AFTER_REFUSED_SECS))
+                .with_idle(Duration::from_secs_f32(AFTER_REFUSED_SECS)),
+            clock: Duration::ZERO,
+            frame: Duration::ZERO,
             view: GuideView {
                 supported: true,
                 ..GuideView::default()
@@ -138,12 +143,13 @@ impl GuideWorker {
             }
             return;
         }
+        self.clock += Duration::from_secs_f32(dt.max(0.0));
+        self.frame = c.frame;
         self.poll_step();
         if self.job.is_some() || !self.view.supported {
             return;
         }
-        self.next_in -= dt;
-        if self.next_in > 0.0 {
+        if !self.backoff.is_ready(self.clock) {
             return;
         }
         self.view.note.clear();
@@ -151,10 +157,6 @@ impl GuideWorker {
         self.steps_started += 1;
         log::debug!("guide worker step {} starts", self.steps_started);
         self.job = Some(data.guide_step_job(Vec::new()));
-    }
-
-    pub fn next_in(&self) -> f32 {
-        self.next_in
     }
 
     pub fn note_tune(&mut self, data: &Data, id: &MediaId) {
@@ -183,6 +185,10 @@ impl GuideWorker {
         }
     }
 
+    fn rearm(&mut self, outcome: Outcome) {
+        self.backoff.rearm(outcome, self.clock, self.frame);
+    }
+
     fn poll_step(&mut self) {
         let Some(job) = &mut self.job else {
             return;
@@ -207,11 +213,11 @@ impl GuideWorker {
                 self.view.last_complete = p.last_complete;
                 if p.complete {
                     self.view.done = p.total;
-                    self.next_in = self.rearm.delay(Outcome::Progress, AFTER_COMPLETE_SECS, NEVER_SECS);
+                    self.rearm(Outcome::Wait(Duration::from_secs_f32(AFTER_COMPLETE_SECS)));
                 } else if p.total == 0 {
-                    self.next_in = self.rearm.delay(Outcome::Empty, 0.0, NEVER_SECS);
+                    self.rearm(Outcome::Empty);
                 } else {
-                    self.next_in = self.rearm.delay(Outcome::Progress, 0.0, NEVER_SECS);
+                    self.rearm(Outcome::Wait(Duration::ZERO));
                 }
             }
             Some(Ok(None)) => {
@@ -219,14 +225,14 @@ impl GuideWorker {
                 self.job = None;
                 self.view.active = false;
                 self.view.supported = false;
-                self.next_in = self.rearm.delay(Outcome::Never, 0.0, NEVER_SECS);
+                self.rearm(Outcome::Wait(Duration::from_secs_f32(NEVER_SECS)));
             }
             Some(Err(e)) => {
                 log::warn!("guide step refused: {e}");
                 self.job = None;
                 self.view.active = false;
                 self.view.note = e;
-                self.next_in = self.rearm.delay(Outcome::Failed, 0.0, NEVER_SECS).max(AFTER_REFUSED_SECS);
+                self.rearm(Outcome::Failed);
             }
             None if !job.is_pending() => {
                 self.job = None;
@@ -254,31 +260,32 @@ impl GuideWorker {
 }
 
 #[cfg(test)]
+pub(crate) fn delay_after(result: StepResult, frame: Duration) -> Duration {
+    let mut w = GuideWorker::default();
+    w.frame = frame;
+    w.job = Some(Job::ready(result));
+    w.poll_step();
+    w.backoff.remaining(w.clock)
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
-    use tv_core::rearm::FRAME_PERIOD_SECS;
 
-    fn run_minute(result: impl Fn() -> StepResult) -> (usize, f32) {
+    fn run_minute(result: impl Fn() -> StepResult) -> usize {
+        let frame = Duration::from_micros(16_667);
         let mut w = GuideWorker::default();
+        w.frame = frame;
         let mut starts = 0;
-        let mut min_gap = f32::MAX;
-        let mut since = 0.0;
-        let mut t = 0.0;
-        while t < 60.0 {
-            if w.job.is_none() && w.next_in <= 0.0 {
+        while w.clock < Duration::from_secs(60) {
+            w.clock += frame;
+            if w.job.is_none() && w.backoff.is_ready(w.clock) {
                 starts += 1;
-                min_gap = min_gap.min(since);
-                since = 0.0;
                 w.job = Some(Job::ready(result()));
             }
             w.poll_step();
-            if w.job.is_none() {
-                w.next_in -= FRAME_PERIOD_SECS;
-            }
-            since += FRAME_PERIOD_SECS;
-            t += FRAME_PERIOD_SECS;
         }
-        (starts, min_gap)
+        starts
     }
 
     fn empty_plan() -> StepResult {
@@ -287,15 +294,15 @@ mod tests {
 
     #[test]
     fn an_empty_plan_waits_the_idle_delay_instead_of_restarting_every_frame() {
-        let (starts, _) = run_minute(empty_plan);
+        let starts = run_minute(empty_plan);
         assert!(starts <= 2, "{starts} steps in a minute");
     }
 
     #[test]
     fn a_refused_step_backs_off_and_no_source_waits_an_hour() {
-        let (starts, _) = run_minute(|| Err("no signal".into()));
+        let starts = run_minute(|| Err("no signal".into()));
         assert!(starts <= 2, "{starts} steps in a minute");
-        let (starts, _) = run_minute(|| Ok(None));
+        let starts = run_minute(|| Ok(None));
         assert_eq!(starts, 1);
     }
 
@@ -308,7 +315,7 @@ mod tests {
                 ..GuideProgress::default()
             }))
         };
-        let (starts, _) = run_minute(progress);
+        let starts = run_minute(progress);
         assert!(starts > 100);
     }
 
