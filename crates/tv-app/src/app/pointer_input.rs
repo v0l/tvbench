@@ -975,7 +975,7 @@ impl App {
         };
         let mut skin = ui::skin();
         skin.theme.type_scale.button = 24.0;
-        skin.theme.spacing.button_pad = 0.0;
+        skin.theme.spacing.button_pad = 24.0;
         let pill = glass_bench_ui::back_pill_for(
             &nav,
             &mut st.r,
