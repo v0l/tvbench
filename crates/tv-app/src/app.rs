@@ -653,7 +653,7 @@ impl App {
             || self.panel.is_some()
     }
 
-    fn network_open(&self) -> bool {
+    pub fn network_open(&self) -> bool {
         self.network_view.is_some()
     }
 

@@ -424,7 +424,7 @@ fn every_view_module_takes_key_pointer_and_touch_in_every_state() {
     let mut st = stage();
     let mut failures = Vec::new();
     for state in STATES {
-        for e in TABLE.iter().filter(|e| matches!(e.view, "view_home" | "view_library" | "view_live" | "view_search" | "view_settings")) {
+        for e in TABLE.iter() {
             let mut a = (e.open)();
             frames(&mut a, &mut st, 4);
             enter_state(&mut a, &mut st, state);
@@ -485,6 +485,91 @@ fn every_screen_in_the_table_takes_key_pointer_and_touch_through_the_router() {
 
 fn is_flow_view(view: &str) -> bool {
     matches!(view, "view_setup" | "view_sources" | "view_network" | "view_tuner" | "view_logs" | "view_metadata" | "view_scan" | "view_fixmatch")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum BackResult {
+    FocusesMenu,
+    ClosesView,
+}
+
+fn back_expectation(view: &str) -> BackResult {
+    match view {
+        "view_home" | "view_library" | "view_live" | "view_search" | "view_settings" => BackResult::FocusesMenu,
+        _ => BackResult::ClosesView,
+    }
+}
+
+fn still_open(a: &App, view: &str) -> bool {
+    match view {
+        "view_details" => a.details_open() > 0,
+        "view_setup" => a.in_setup(),
+        "view_sources" => a.in_sources(),
+        "view_network" => a.network_open() || a.panel_open(),
+        _ => a.panel_open(),
+    }
+}
+
+fn selection(a: &App) -> (Option<(usize, usize)>, Option<usize>, usize) {
+    (a.focused(), a.setup_selected(), a.panel_selected())
+}
+
+fn press_key(a: &mut App, st: &mut Stage, k: KeyName) {
+    for down in [true, false] {
+        a.input(Event::Key { key: k, down, mods: Mods::default(), repeat: false });
+    }
+    frames(a, st, 2);
+}
+
+#[test]
+fn every_screen_answers_each_key_with_its_own_expectation() {
+    let mut st = stage();
+    let mut failures = Vec::new();
+    for e in TABLE {
+        let mut a = (e.open)();
+        frames(&mut a, &mut st, 6);
+        let flow = is_flow_view(e.view);
+        let start = selection(&a);
+        let mut moved = false;
+        let mut emptied = false;
+        for k in [KeyName::Down, KeyName::Down, KeyName::Right, KeyName::Down, KeyName::Up, KeyName::Left, KeyName::Down] {
+            press_key(&mut a, &mut st, k);
+            moved |= selection(&a) != start;
+            emptied |= a.focus_cells().is_empty() && a.panel_selected() == 0 && !a.panel_open();
+        }
+        if !moved && !matches!(e.view, "view_logs") {
+            failures.push(format!("{} ({}): arrow keys moved nothing from {start:?}", e.view, e.how));
+        }
+        if emptied {
+            failures.push(format!("{} ({}): arrow keys emptied the hit list", e.view, e.how));
+        }
+        for _ in 0..4 {
+            let done = match back_expectation(e.view) {
+                BackResult::FocusesMenu => a.region() == tv_app::nav::Region::Menu,
+                BackResult::ClosesView => !still_open(&a, e.view),
+            };
+            if done {
+                break;
+            }
+            press_key(&mut a, &mut st, KeyName::Escape);
+            frames(&mut a, &mut st, 40);
+        }
+        match back_expectation(e.view) {
+            BackResult::FocusesMenu => {
+                if a.region() != tv_app::nav::Region::Menu {
+                    failures.push(format!("{} ({}): Back left the region at {:?}, wanted the menu", e.view, e.how, a.region()));
+                }
+            }
+            BackResult::ClosesView => {
+                if still_open(&a, e.view) && !(flow && e.view == "view_setup") {
+                    failures.push(format!("{} ({}): Back did not close the view", e.view, e.how));
+                }
+            }
+        }
+    }
+    failures.sort();
+    failures.dedup();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]
