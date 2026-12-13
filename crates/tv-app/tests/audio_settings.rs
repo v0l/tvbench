@@ -7,19 +7,19 @@ use tv_app::audio_control::Row;
 use tv_app::scenes::{SIZES, violations};
 use tv_app::stage::Stage;
 use tv_app::view_settings::Pref;
-use tv_core::audio::eld::{Eld, Format, Sad};
+use lumina_video_core::audio_passthrough::{Eld, EldFormat as Format, EldSad as Sad};
 use tv_core::audio::outputs::{FakeOutputs, Kind, Output};
 use tv_core::audio::settings::AudioSettings;
 use tv_core::focus::Key;
 use tv_remote::service::{Request, Service, os_rng};
 
 fn eld() -> Eld {
-    Eld {
-        monitor_present: true,
-        monitor_name: "Living room receiver with a long name".into(),
-        speakers: 0x0f,
-        audio_sync_delay_ms: 0,
-        sads: vec![
+    Eld::from_descriptors(
+        "Living room receiver with a long name",
+        true,
+        0x0f,
+        0,
+        &[
             Sad {
                 format: Format::Lpcm,
                 max_channels: 6,
@@ -46,7 +46,7 @@ fn eld() -> Eld {
                 rates_hz: vec![48000],
             },
         ],
-    }
+    )
 }
 
 fn outputs(second_connected: bool) -> Vec<Output> {

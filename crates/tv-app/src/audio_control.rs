@@ -9,6 +9,9 @@ use tv_core::audio::settings::{
     resolve_on,
 };
 use tv_core::badges::Bitstream;
+use tv_core::media_policy::audio_policy::OutputPreference;
+
+const PREFERENCE_KEY: &str = "audio_output_preference";
 
 type Tester = Arc<dyn Fn(&SinkTarget, i32) -> Result<(), String> + Send + Sync>;
 
@@ -22,9 +25,10 @@ pub enum Row {
     Delay,
     Receiver,
     Passthrough,
+    Preference,
 }
 
-pub const ROWS: [Row; 8] = [
+pub const ROWS: [Row; 9] = [
     Row::Output,
     Row::TestSound,
     Row::Channels,
@@ -33,6 +37,7 @@ pub const ROWS: [Row; 8] = [
     Row::Delay,
     Row::Receiver,
     Row::Passthrough,
+    Row::Preference,
 ];
 
 impl Row {
@@ -46,6 +51,7 @@ impl Row {
             Row::Delay => "Audio delay",
             Row::Receiver => "Receiver",
             Row::Passthrough => "Passthrough",
+            Row::Preference => "Audio output preference",
         }
     }
 }
@@ -62,6 +68,7 @@ fn short_name(name: &str) -> String {
 
 pub struct AudioControl {
     pub settings: AudioSettings,
+    pub preference: OutputPreference,
     outputs: Arc<dyn AudioOutputs>,
     pub list: Vec<Output>,
     pub resolved: Resolved,
@@ -110,6 +117,7 @@ impl AudioControl {
         let resolved = resolve_on(&host, &settings, &list);
         AudioControl {
             settings,
+            preference: OutputPreference::default(),
             outputs,
             list,
             resolved,
@@ -154,6 +162,7 @@ impl AudioControl {
     pub fn load_from(&mut self, dir: &std::path::Path) {
         let (settings, notice) = AudioSettings::load(dir);
         self.settings = settings;
+        self.load_preference(dir);
         self.notice = notice;
         self.dir = Some(dir.to_path_buf());
         self.refresh_server();
@@ -162,6 +171,12 @@ impl AudioControl {
             let note = format!("Playing through the system default, stored output {raw} ignored");
             self.notice = Some(self.notice.take().map_or(note.clone(), |n| format!("{n}. {note}")));
         }
+    }
+
+    pub fn load_preference(&mut self, dir: &std::path::Path) {
+        self.preference = tv_core::store::settings_json::<String>(dir, PREFERENCE_KEY)
+            .and_then(|l| OutputPreference::from_label(&l))
+            .unwrap_or_default();
     }
 
     pub fn refresh_server(&mut self) {
@@ -200,6 +215,9 @@ impl AudioControl {
             && let Err(e) = self.settings.save(dir)
         {
             log::warn!("audio settings not saved: {e}");
+        }
+        if let Some(dir) = &self.dir {
+            let _ = tv_core::store::save_setting(dir, PREFERENCE_KEY, &self.preference.label());
         }
     }
 
@@ -245,6 +263,7 @@ impl AudioControl {
                 "Off"
             }
             .to_string(),
+            Row::Preference => self.preference.label().to_string(),
         }
     }
 
@@ -262,6 +281,7 @@ impl AudioControl {
             Row::Delay => "Left and right move the sound by 50 ms, plus is later".to_string(),
             Row::Receiver => self.resolved.receiver_line(),
             Row::Passthrough => "Not available yet, the box always decodes to PCM".to_string(),
+            Row::Preference => "Auto and Prefer passthrough send the original sound to the receiver when it takes it, Prefer decoded PCM plays the box's own decoded sound first".to_string(),
         }
     }
 
@@ -285,6 +305,12 @@ impl AudioControl {
             Row::Volume => self.settings.step_volume(dir),
             Row::Mute => self.settings.mute = !self.settings.mute,
             Row::Delay => self.settings.step_delay(dir),
+            Row::Preference => {
+                let n = OutputPreference::ALL.len() as i32;
+                let i = (self.preference.index() as i32 + dir).rem_euclid(n);
+                self.preference = OutputPreference::from_index(i as usize);
+                return true;
+            }
             Row::Receiver | Row::Passthrough | Row::TestSound => {}
         }
         self.refresh();
@@ -331,9 +357,9 @@ impl AudioControl {
             _ => self.resolved.output_name(),
         };
         let layout = match self.resolved.layout {
-            tv_core::audio::eld::Layout::Stereo => "stereo",
-            tv_core::audio::eld::Layout::Surround51 => "5.1",
-            tv_core::audio::eld::Layout::Surround71 => "7.1",
+            lumina_video_core::audio_passthrough::EldLayout::Stereo => "stereo",
+            lumina_video_core::audio_passthrough::EldLayout::Surround51 => "5.1",
+            lumina_video_core::audio_passthrough::EldLayout::Surround71 => "7.1",
         };
         format!("{}, {layout}", short_name(&output))
     }
@@ -483,6 +509,7 @@ impl AudioControl {
         player.set_volume(self.settings.volume);
         player.set_muted(self.settings.mute);
         player.set_audio_delay_ms(self.settings.delay_ms);
+        player.set_audio_preference(self.preference);
     }
 }
 
@@ -603,6 +630,7 @@ mod tests {
                 "volume 35",
                 "muted true",
                 "audio_delay -100",
+                "audio_preference Auto",
             ]
         );
     }

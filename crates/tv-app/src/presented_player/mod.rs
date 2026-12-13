@@ -66,6 +66,7 @@ pub struct PresentedReading {
     pub frame_rate: Option<f32>,
     pub audio_codec: Option<String>,
     pub audio_note: Option<String>,
+    pub audio_plan: crate::audio_plan::AudioPlanReading,
 }
 
 #[cfg(any(feature = "webos", feature = "desktop"))]
@@ -138,6 +139,7 @@ impl PresentedReading {
             frame_rate: frame_rate.filter(|f| *f > 0.0),
             audio_codec: None,
             audio_note: None,
+            audio_plan: Default::default(),
         }
     }
 

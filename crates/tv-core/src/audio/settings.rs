@@ -2,7 +2,9 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use super::eld::{Eld, Format, Layout};
+use lumina_video_core::audio_passthrough::{
+    Eld, EldFormat as Format, EldLayout as Layout,
+};
 use super::host::Host;
 use super::outputs::{Kind, Output};
 use crate::badges::Bitstream;
@@ -291,16 +293,16 @@ pub fn resolve_on(host: &Host, settings: &AudioSettings, outputs: &[Output]) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::audio::eld::Sad;
+    use lumina_video_core::audio_passthrough::EldSad as Sad;
     use crate::audio::host::{Os, Server};
 
     fn eld(speakers: u8, pcm: u8) -> Eld {
-        Eld {
-            monitor_present: true,
-            monitor_name: "TV".into(),
+        Eld::from_descriptors(
+            "TV",
+            true,
             speakers,
-            audio_sync_delay_ms: 0,
-            sads: vec![
+            0,
+            &[
                 Sad {
                     format: Format::Lpcm,
                     max_channels: pcm,
@@ -312,7 +314,7 @@ mod tests {
                     rates_hz: vec![48000],
                 },
             ],
-        }
+        )
     }
 
     fn hdmi(id: &str, name: &str, connected: bool, e: Option<Eld>) -> Output {

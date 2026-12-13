@@ -34,6 +34,7 @@ step scripts/check-duplicates.sh --changed
 step scripts/test-ui-rules.sh
 
 if [ "$mode" = fast ]; then
+    step scripts/test-avr-status.sh
     media='test(/^(audio_sink|audio_probe|decoder_probe|platform|colour_probe|scan_probe|radio_player)::/)'
     logic='package(tv-core) | package(tv-store) | package(tv-providers) | package(tv-app) & (kind(lib) | binary_id(tv-app::layout) | binary_id(tv-app::navigation))'
     step cargo nextest run --workspace --profile ci -E "($logic) & not $media"

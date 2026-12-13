@@ -177,6 +177,7 @@ pub trait Player {
         self.set_audio_output(device, channels);
     }
     fn set_audio_delay_ms(&mut self, _ms: i32) {}
+    fn set_audio_preference(&mut self, _preference: tv_core::media_policy::audio_policy::OutputPreference) {}
     fn set_speed(&mut self, _speed: f32) {}
     fn set_refresh_hz(&mut self, _hz: f32) {}
     fn set_aspect(&mut self, _aspect: Aspect) {}
@@ -296,6 +297,9 @@ impl Player for SharedFake {
     fn set_audio_delay_ms(&mut self, ms: i32) {
         self.0.lock().unwrap().set_audio_delay_ms(ms)
     }
+    fn set_audio_preference(&mut self, preference: tv_core::media_policy::audio_policy::OutputPreference) {
+        self.0.lock().unwrap().set_audio_preference(preference)
+    }
     fn set_speed(&mut self, speed: f32) {
         self.0.lock().unwrap().set_speed(speed)
     }
@@ -411,6 +415,9 @@ impl Player for FakePlayer {
     }
     fn set_audio_delay_ms(&mut self, ms: i32) {
         self.actions.push(format!("audio_delay {ms}"));
+    }
+    fn set_audio_preference(&mut self, preference: tv_core::media_policy::audio_policy::OutputPreference) {
+        self.actions.push(format!("audio_preference {}", preference.label()));
     }
     fn set_speed(&mut self, speed: f32) {
         self.actions.push(format!("speed {speed}"));

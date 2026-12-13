@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use super::eld::Eld;
+use lumina_video_core::audio_passthrough::Eld;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -195,7 +195,7 @@ fn scan(root: &Path) -> Vec<Output> {
                     .and_then(|p| fs::read_to_string(p).ok());
                 hdmi_index += 1;
                 match text {
-                    Some(t) => (super::eld::proc_monitor_present(&t), Eld::parse_proc(&t)),
+                    Some(t) => (Eld::proc_monitor_present(&t), Eld::parse_proc(&t)),
                     None => (None, None),
                 }
             } else {

@@ -13,7 +13,7 @@ How a decoded frame gets from a decoder to the app, how the decoder and device a
 
 `decode_path()` on the player says which path won and why (`DecodePathInfo`: `Hardware { backend }` or `Software` with a `DecodePathReason`). The playback info panel shows it.
 
-What the hwmedia route takes today, from lumina's `hwmedia_video.rs`: H.264 and HEVC, 8 bit only, frames copied to CPU NV12. A 10 bit stream (every HDR10 and HLG file), MPEG-2, VP9 and AV1 go to FFmpeg software with the reason `hwmedia route plays 8 bit video, this stream is 10 bit` or `hwmedia route plays H.264 and HEVC, not mpeg2video`. hwmedia itself decodes 10 bit to P010 on NVIDIA; the 8 bit limit is in lumina's route.
+What the hwmedia route takes today, from lumina's `hwmedia_video.rs`: H.264 and HEVC, 8 bit on every backend and 10 bit (HDR10, HLG) on Linux, where NVDEC returns P010 and lumina uploads it as 16 bit planes. A GPU without 16 bit textures refuses 10 bit hardware with `gpu has no 16 bit textures` and the stream plays in software. MPEG-2, VP9 and AV1 go to FFmpeg software with the reason `hwmedia route plays H.264 and HEVC, not mpeg2video`. Frames are copied to CPU.
 
 lumina hands a hardware decoder over to software during playback when it returns no frame for 48 packets (3 times the H.264 DPB). A live H.264 stream joined mid GOP can hit that before the first key frame, and the reason then reads `hardware failed while playing: no frame after 48 packets`.
 

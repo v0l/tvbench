@@ -85,13 +85,13 @@ fn expected(p: Pref) -> (CategoryId, &'static str) {
         Pref::GuideBackground | Pref::GuideQuiet | Pref::GuideIdle => (Sources, "Programme guide"),
         Pref::Metadata => (Sources, "Posters and details"),
         Pref::Quality | Pref::RenderScale => (Picture, "Rendering"),
-        Pref::Deinterlace | Pref::DeinterlaceQuality | Pref::HdrOutput => (Picture, "Video"),
+        Pref::Deinterlace | Pref::DeinterlaceQuality => (Picture, "Video"),
         #[cfg(feature = "os")]
         Pref::Display | Pref::RefreshMatch => (Picture, "Video"),
         Pref::Overscan | Pref::Screensaver => (Picture, "Screen"),
         Pref::Audio(r) => match r {
             AudioRow::Output | AudioRow::Channels | AudioRow::TestSound => (Sound, "Output"),
-            AudioRow::Volume | AudioRow::Mute | AudioRow::Delay => (Sound, "Level"),
+            AudioRow::Volume | AudioRow::Mute | AudioRow::Delay | AudioRow::Preference => (Sound, "Level"),
             AudioRow::Receiver | AudioRow::Passthrough => (Sound, "Receiver"),
         },
         Pref::Subtitle(r) => match r {

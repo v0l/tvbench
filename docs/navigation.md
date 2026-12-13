@@ -56,7 +56,7 @@ The anchor rule at both ends: the first rows sit where the page lays them out un
 
 ## Deep links into Settings
 
-`App::open_settings("category/row")` opens Settings from any screen with that row focused, for example `video/hdr-output`. The paths come from `settings_rows.rs` and are listed in [settings.md](settings.md).
+`App::open_settings("category/row")` opens Settings from any screen with that row focused, for example `picture/quality`. The paths come from `settings_rows.rs` and are listed in [settings.md](settings.md).
 
 ## Remote
 

@@ -4,6 +4,7 @@ use tv_core::audio::settings::CHANNEL_CHOICES;
 
 use crate::app::Env;
 use crate::audio_control::Row as AudioRow;
+use tv_core::media_policy::audio_policy::OutputPreference;
 use crate::subtitle_prefs::Row as SubRow;
 use crate::view_home::{Outcome, SourceCmd};
 
@@ -93,7 +94,6 @@ impl SettingsView {
                 env.settings.screensaver = index(value).unwrap_or(0).min(n - 1);
             }
             Pref::Overscan => env.settings.overscan = number(value).unwrap_or(0.0) as u32,
-            Pref::HdrOutput => env.settings.hdr_output = index(value) == Some(1),
             #[cfg(feature = "os")]
             Pref::RefreshMatch => {
                 env.settings.refresh_match =
@@ -165,6 +165,9 @@ impl SettingsView {
                 env.audio.settings.volume = number(value).unwrap_or(0.0).clamp(0.0, 100.0) as u32;
             }
             AudioRow::Mute => env.audio.settings.mute = truth(value).unwrap_or(false),
+            AudioRow::Preference => {
+                env.audio.preference = OutputPreference::from_index(index(value).unwrap_or(0));
+            }
             AudioRow::Delay => {
                 let limit = tv_core::audio::settings::DELAY_LIMIT_MS;
                 env.audio.settings.delay_ms =

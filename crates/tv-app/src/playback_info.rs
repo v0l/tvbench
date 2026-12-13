@@ -10,6 +10,22 @@ use crate::player::{PipelineReading, Track};
 pub struct Row {
     pub label: String,
     pub value: String,
+    pub action: Option<RowAction>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowAction {
+    ShowSdr,
+    ShowHdr,
+}
+
+impl RowAction {
+    pub fn label(self) -> &'static str {
+        match self {
+            RowAction::ShowSdr => "Show as SDR",
+            RowAction::ShowHdr => "Show as HDR",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -67,6 +83,7 @@ fn row(label: &str, value: impl Into<String>) -> Row {
     Row {
         label: label.to_string(),
         value: value.into(),
+        action: None,
     }
 }
 
@@ -396,7 +413,7 @@ pub fn range_text(c: &ColourInfo) -> String {
 fn sdr_reason(r: SdrReason, kind: tv_core::hdr::DisplayKind) -> Option<String> {
     let noun = kind.noun();
     match r {
-        SdrReason::SettingOff => Some("HDR output is off in settings".into()),
+        SdrReason::SettingOff => Some("you chose SDR for this run, or TVBENCH_HDR=off".into()),
         SdrReason::ContentIsSdr => None,
         SdrReason::ContentRangeUnknown => Some("the video range is not known".into()),
         SdrReason::DisplayNotRead => Some(format!("the {noun} was not read on this platform")),
@@ -477,13 +494,21 @@ fn hdr(i: &Inputs) -> Section {
         Some(HdrDecision::Sdr(_)) => "SDR".to_string(),
         None => UNKNOWN.to_string(),
     };
-    rows.push(row("Output", output));
+    let mut output_row = row("Output", output);
+    if !presented && matches!(i.hdr.decision, Some(HdrDecision::Pq { .. })) {
+        output_row.action = Some(RowAction::ShowSdr);
+    }
+    rows.push(output_row);
     if let Some(HdrDecision::Sdr(r)) = i.hdr.decision
         && !presented
         && i.colour.is_some_and(|c| c.range.is_hdr())
         && let Some(why) = sdr_reason(r, i.hdr.kind)
     {
-        rows.push(row("Why SDR", why));
+        let mut why_row = row("Why SDR", why);
+        if r == SdrReason::SettingOff {
+            why_row.action = Some(RowAction::ShowHdr);
+        }
+        rows.push(why_row);
     }
     if monitor {
         if let Some(link) = i.hdr.link.clone() {
@@ -573,6 +598,14 @@ fn audio(i: &Inputs) -> Section {
         _ => "not supported yet",
     };
     rows.push(row("Passthrough", passthrough));
+    if let Some(p) = i.reading.presented.as_ref() {
+        if let Some(playing) = &p.audio_plan.playing {
+            rows.push(row("Playing", playing.clone()));
+        }
+        for t in &p.audio_plan.tried {
+            rows.push(row("Tried", t.clone()));
+        }
+    }
     if let (Some(t), Some(max)) = (i.audio, i.reading.sink_max_channels)
         && let Some(ch) = t.channels
         && ch > max
@@ -1079,6 +1112,7 @@ mod tests {
             frame_rate: Some(23.976),
             audio_codec: Some("eac3".into()),
             audio_note: Some("decoded by the app (E-AC-3), output PulseAudio 48000 Hz stereo".into()),
+            audio_plan: Default::default(),
         });
         let t = eac3_track();
         let mut inputs = base(Some(&s), &r, Some(&t));

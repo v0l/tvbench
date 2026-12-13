@@ -118,7 +118,6 @@ mod tests {
     fn a_path_written_for_the_old_categories_still_lands_on_its_row() {
         let ctx = registry::everything_on();
         for (old, pref) in [
-            ("video/hdr-output", Pref::HdrOutput),
             ("video/reduced-motion", Pref::ReducedMotion),
             ("playback/deinterlace", Pref::Deinterlace),
             ("audio/audio-output", Pref::Audio(crate::audio_control::Row::Output)),
@@ -140,13 +139,13 @@ mod tests {
     fn search_finds_rows_by_label_and_category() {
         let ctx = registry::everything_on();
         let label = |p: Pref| match p {
-            Pref::HdrOutput => ("HDR output".to_string(), "Send HDR".to_string()),
+            Pref::Deinterlace => ("Deinterlacing".to_string(), "Smooth interlaced video".to_string()),
             p => names(p),
         };
-        let hits = search(&ctx, &label, "hdr");
-        assert!(hits.iter().any(|(p, _)| *p == Pref::HdrOutput));
-        let picture = search(&ctx, &label, "picture hdr");
-        assert_eq!(picture.len(), 1);
+        let hits = search(&ctx, &label, "smooth");
+        assert!(hits.iter().any(|(p, _)| *p == Pref::Deinterlace));
+        let picture = search(&ctx, &label, "picture smooth");
+        assert!(picture.iter().any(|(p, _)| *p == Pref::Deinterlace));
         assert!(search(&ctx, &label, "zzzz").is_empty());
     }
 }

@@ -169,7 +169,6 @@ pub static REGISTRY: [Category; 7] = [
                 &[
                     row(Pref::Deinterlace, Kind::Choice),
                     row(Pref::DeinterlaceQuality, Kind::Choice),
-                    row(Pref::HdrOutput, Kind::Choice),
                     #[cfg(feature = "os")]
                     row(Pref::RefreshMatch, Kind::Choice),
                     #[cfg(feature = "os")]
@@ -207,6 +206,7 @@ pub static REGISTRY: [Category; 7] = [
                     row(Pref::Audio(AudioRow::Volume), Kind::Number),
                     row(Pref::Audio(AudioRow::Mute), Kind::Toggle),
                     row(Pref::Audio(AudioRow::Delay), Kind::Number),
+                    row(Pref::Audio(AudioRow::Preference), Kind::Picker),
                 ],
             ),
             section(

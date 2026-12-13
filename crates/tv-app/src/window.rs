@@ -510,6 +510,9 @@ impl ApplicationHandler for Shell {
                         .set_fullscreen((!on).then_some(Fullscreen::Borderless(None)));
                     live.cursor_event(CursorEvent::FullscreenChanged);
                 }
+                if let Some(line) = self.app.take_hdr_decision_line() {
+                    log::info!("{line}");
+                }
                 let hdr_peak = self.app.hdr_output_peak_nits();
                 let want_hdr = hdr_peak.is_some();
                 if want_hdr != live.hdr_active {

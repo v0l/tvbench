@@ -64,7 +64,6 @@ Old is the category before this change. Shown when: always, `os` (built with the
 | Render scale | `RenderScale` | Video | Picture | Rendering | Choice: Auto, 100, 75, 50 percent | always | `render_scale`: null for Auto, or 1.0, 0.75, 0.5 |
 | Deinterlacing | `Deinterlace` | Playback | Picture | Video | Choice: Off, Auto, Always | always | `deinterlace`, field `mode` |
 | Deinterlacing quality | `DeinterlaceQuality` | Playback | Picture | Video | Choice: Automatic, Motion adaptive, Bob | always | `deinterlace`, field `quality` |
-| HDR output | `HdrOutput` | Video | Picture | Video | Choice: Auto, Off | always | `hdr_output`, bool, true is Auto |
 | Match refresh rate | `RefreshMatch` | Video | Picture | Video | Choice: Off, Auto, Always | `os` | `refresh_match`, `"Off"`, `"Auto"` or `"Always"` |
 | Display link | `Display` | Video | Picture | Video | Info | `os`, link | not stored |
 | Safe area margin | `Overscan` | Video | Picture | Screen | Number: 0 to 5 percent, step 1 | always | `safe_area`, whole percent 0 to 5 |
@@ -75,6 +74,7 @@ Old is the category before this change. Shown when: always, `os` (built with the
 | Volume | `Audio(Volume)` | Audio | Sound | Level | Number: 0 to 100 percent, step 5 | always | `audio`, field `volume`, percent |
 | Mute | `Audio(Mute)` | Audio | Sound | Level | Toggle | always | `audio`, field `mute`, bool |
 | Audio delay | `Audio(Delay)` | Audio | Sound | Level | Number: minus 500 to 500 ms, step 50 | always | `audio`, field `delay_ms`, ms |
+| Audio output preference | `Audio(Preference)` | Audio | Sound | Level | Picker: Auto, Prefer decoded PCM, Prefer passthrough | always | `audio_output_preference`: the label, default `Auto` |
 | Receiver | `Audio(Receiver)` | Audio | Sound | Receiver | Info | always | not stored |
 | Passthrough | `Audio(Passthrough)` | Audio | Sound | Receiver | Info | always | not stored |
 | Subtitle size | `Subtitle(Size)` | Subtitles | Subtitles | Text | Choice: 32, 38, 44, 52, 62 px, the labels the screen shows today | always | `subtitles`, field `size_index`: an index 0 to 4, not a size. The px are text heights at the 1080 design size, not dp |
@@ -105,7 +105,7 @@ Quality and Render scale stay two rows in one section. One merged control would 
 
 ## Deep links
 
-A path is `category/row` in lower case with hyphens, from the new titles: `picture/hdr-output`, `sound/audio-output`, `system-and-updates/logs`. Row slugs are unique, so a path written for the old categories (`video/hdr-output`, `playback/deinterlace`) still opens its row.
+A path is `category/row` in lower case with hyphens, from the new titles: `picture/quality`, `sound/audio-output`, `system-and-updates/logs`. Row slugs are unique, so a path written for the old categories (`video/reduced-motion`, `playback/deinterlace`) still opens its row.
 
 ## Layout
 

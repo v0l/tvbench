@@ -269,12 +269,6 @@ impl SettingsView {
                     .collect(),
                 env.settings.refresh_match.index(),
             ),
-            Pref::HdrOutput => choice(
-                &slug,
-                &label,
-                strings(&["Off", "Auto"]),
-                usize::from(env.settings.hdr_output),
-            ),
             Pref::Deinterlace => choice(
                 &slug,
                 &label,
@@ -298,6 +292,15 @@ impl SettingsView {
                 &label,
                 env.audio.output_choice_labels(),
                 env.audio.output_choice_index(),
+            ),
+            Pref::Audio(AudioRow::Preference) => choice(
+                &slug,
+                &label,
+                tv_core::media_policy::audio_policy::OutputPreference::ALL
+                    .iter()
+                    .map(|p| p.label().to_string())
+                    .collect(),
+                env.audio.preference.index(),
             ),
             Pref::Audio(AudioRow::Channels) => choice(
                 &slug,

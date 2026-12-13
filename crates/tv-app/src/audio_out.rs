@@ -5,6 +5,7 @@ use alsa::{Direction, ValueOr};
 
 pub const RATE: u32 = 48_000;
 pub const CHANNELS: u32 = 2;
+const BUFFER_US: u32 = 200_000;
 
 pub fn playable_device(device: &str) -> String {
     match device.strip_prefix("hw:") {
@@ -88,7 +89,13 @@ impl Output {
                 .map_err(|e| format!("{device}: no float or 16 bit format: {e}"))?;
             hw.set_access(Access::RWInterleaved)
                 .map_err(|e| format!("{device}: {e}"))?;
+            let _ = hw.set_buffer_time_near(BUFFER_US, ValueOr::Nearest);
             pcm.hw_params(&hw).map_err(|e| format!("{device}: {e}"))?;
+            if let Ok(sw) = pcm.sw_params_current() {
+                let period = pcm.hw_params_current().ok().and_then(|h| h.get_period_size().ok());
+                let _ = sw.set_start_threshold(period.unwrap_or(1).max(1));
+                let _ = pcm.sw_params(&sw);
+            }
             let current = pcm.hw_params_current().map_err(|e| format!("{device}: {e}"))?;
             current.get_buffer_size().unwrap_or(0).max(0) as u64
         };

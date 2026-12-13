@@ -32,11 +32,34 @@ pub fn sample_runq() {
     }
 }
 
+pub fn clock_stall(
+    samples_played: u64,
+    position: std::time::Duration,
+    device: Option<&str>,
+    sink_error: Option<&str>,
+) -> Option<String> {
+    if samples_played > 0 || position < CLOCK_GRACE {
+        return None;
+    }
+    Some(match (device, sink_error) {
+        (_, Some(e)) => format!("audio output failed to open, video on the wall clock: {e}"),
+        (None, None) => "no audio output opened, video on the wall clock".to_string(),
+        (Some("null"), None) => "audio output is the null sink, video on the wall clock".to_string(),
+        (Some(d), None) => format!(
+            "{d} accepted no samples in {} ms, video on the wall clock",
+            position.as_millis()
+        ),
+    })
+}
+
+const CLOCK_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
+
 pub fn health(
     drift_us: Option<i64>,
     video_fps: Option<f32>,
     source_fps: Option<f32>,
     tap: Option<&crate::stream_tap::TapReading>,
+    clock_stall: Option<String>,
 ) -> AudioHealth {
     let live = crate::audio_sink::live();
     let real = live.as_ref().is_some_and(|l| l.device != "null");
@@ -47,6 +70,7 @@ pub fn health(
         runq_ms_per_s: RUNQ.lock().unwrap_or_else(|e| e.into_inner()).ms_per_s,
         video_fps,
         source_fps,
+        clock_stall,
         ..Default::default()
     };
     if let Some(t) = tap {
@@ -101,6 +125,19 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;
+
+    #[test]
+    fn a_sink_that_never_starts_gives_a_reason_after_the_grace() {
+        let s = Duration::from_secs;
+        assert_eq!(clock_stall(0, s(1), Some("default"), None), None);
+        assert_eq!(clock_stall(480, s(5), Some("default"), None), None);
+        assert!(clock_stall(0, s(5), Some("default"), None).unwrap().contains("default accepted no samples"));
+        assert!(clock_stall(0, s(5), Some("null"), Some("busy")).unwrap().contains("busy"));
+        assert!(clock_stall(0, s(5), Some("null"), None).unwrap().contains("null sink"));
+        assert!(clock_stall(0, s(5), None, None).unwrap().contains("no audio output"));
+        let h = health(None, None, None, None, clock_stall(0, s(5), Some("default"), None));
+        assert!(h.rows().iter().any(|(l, _)| *l == "Audio clock"));
+    }
 
     fn pin_this_thread_to(cpu: usize) {
         let tid = std::fs::read_link("/proc/thread-self")
@@ -168,7 +205,7 @@ mod tests {
         let mut out = crate::audio_out::Output::null();
         out.write(&crate::audio_out::tone(0.05, 440.0, 0.1)).unwrap();
         crate::audio_sink::publish(&out);
-        let h = health(Some(12_000), None, None, None);
+        let h = health(Some(12_000), None, None, None, None);
         assert_eq!(h.underruns, None);
         assert!(h.buffer_ms.is_some());
         assert_eq!(h.drift_ms, Some(12));
