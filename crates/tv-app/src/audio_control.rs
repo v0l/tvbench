@@ -357,9 +357,9 @@ impl AudioControl {
             _ => self.resolved.output_name(),
         };
         let layout = match self.resolved.layout {
-            tv_core::audio::eld::Layout::Stereo => "stereo",
-            tv_core::audio::eld::Layout::Surround51 => "5.1",
-            tv_core::audio::eld::Layout::Surround71 => "7.1",
+            lumina_video_core::audio_passthrough::EldLayout::Stereo => "stereo",
+            lumina_video_core::audio_passthrough::EldLayout::Surround51 => "5.1",
+            lumina_video_core::audio_passthrough::EldLayout::Surround71 => "7.1",
         };
         format!("{}, {layout}", short_name(&output))
     }
