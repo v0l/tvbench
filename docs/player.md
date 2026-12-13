@@ -178,18 +178,6 @@ Settings: `PLAYBENCH_ADAPTER` picks the wgpu adapter (default llvmpipe, or a PCI
 
 `cargo run --example playcheck -- <url> [seconds]` plays one url and prints, every second, the position, frames, fps, dropped frames, the decoder with its reason and the audio output, then the attempts. `radiocheck` does the same for an audio only url. `TVBENCH_DECODE=software` forces the software path for either.
 
-### Time to sync after a resume
-
-`scripts/resume-sync-pair.sh` makes a 20 s 25 fps clip with `scripts/make-resume-fixture.sh`, opens a PipeWire null sink of its own, plays the clip through `playcheck` from 10 s on the ALSA `default` device and prints `synced_ms`, the time from play to a position half a second past the resume point. The same check runs as `a_resumed_mkv_on_the_real_sink_path_is_in_sync_within_two_seconds` (real sink) and `a_resumed_25_fps_mkv_shows_frames_at_the_resume_point_within_two_seconds` (fake sink).
-
-To measure it on your own file after an install, play a movie that resumes mid file and read the log:
-
-```
-grep -E "playback started|decode path|audio output|reject window start|offset rebase" ~/.config/tvbench/logs/tvbench.log
-```
-
-The time from the `playback started` line to the first `reject window start` that is not followed by more of them is the time to sync. A healthy start has no `offset rebase` line, at most one `reject window start` report per 5 s, and the `Audio clock` row in the playback info panel (`I`) shows the clock running with a device buffer of a few hundred ms. A device buffer near 11 s, or `samples_played=0` with `audio not started` lines, is the old stall.
-
 ## Checks on a Pi
 
 ```sh

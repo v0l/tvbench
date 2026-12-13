@@ -50,6 +50,7 @@ Each file answers one question and describes what is true now. History is in git
 | [decode.md](decode.md) | see the Pi decode path, the converter thread measurements and the 4K ceiling |
 | [video.md](video.md) | see how interlaced video is detected and deinterlaced on the GPU |
 | [testing.md](testing.md) | run the tests, write a layout test, make screenshots |
+| [sync-time.md](sync-time.md) | measure the time from play to synced picture after a resume |
 | [development.md](development.md) | get started on the code |
 | [glass-bench.md](glass-bench.md) | see where the glass_bench UI crates live, how to bump them, its Theme and features |
 | [decisions.md](decisions.md) | see why the platform looks the way it does |
