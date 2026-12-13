@@ -8,7 +8,8 @@ use glass_bench_render::{Painter, TextStyle};
 use crate::app::Env;
 use crate::data::Data;
 use crate::layout::Layout;
-use crate::pointer::{Hits, Indicator, Pointable};
+use crate::pointer::{Indicator, Pointable};
+use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 use crate::text_widget::{self, FieldLook};
 use crate::ui::{self, FocusAnim};
@@ -92,7 +93,7 @@ impl SearchView {
             yscroll: crate::ui::scroller(),
             view_w: 1920.0,
             side_by_side: true,
-            hits: Hits::default(),
+            hits: crate::ui::hits(),
             focus_field: false,
         }
     }
@@ -131,10 +132,6 @@ impl SearchView {
 
     pub fn is_searching(&self) -> bool {
         self.pending.is_some()
-    }
-
-    pub fn type_text(&mut self, s: &str, data: &Data) {
-        self.edit(Edit::Insert(s.to_string()), data);
     }
 
     pub fn backspace(&mut self, data: &Data) {
@@ -564,6 +561,11 @@ impl Pointable for SearchView {
 
     fn edit(&mut self, e: Edit, env: &mut Env) {
         SearchView::edit(self, e, &env.data);
+    }
+
+    fn submit(&mut self, env: &mut Env) -> Outcome {
+        Pointable::focus_at(self, KEY_ROWS, 0, env);
+        Outcome::None
     }
 }
 

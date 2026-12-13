@@ -13,7 +13,7 @@ Counts are of `crates/tv-app/src` on the current main. A "copy" is a separate im
 | Back handling | 15 handlers | `App::press(Key::Back)` with the shell's back pill | glass_bench (stack and rule), tvbench (screens) | no: no nav stack, no Back rule, no back pill |
 | Key maps | 14 hand written `press` functions, 1 to 8 `match key` each | `FocusGrid::press` returning `Action` | glass_bench | no |
 | Text input and on screen keyboard | 5 painted fields, 4 keyboards | `text_widget::paint` plus `tv_core::setup::Keyboard` | glass_bench (field, caret, IME), tvbench (key layout copy) | partly: `TextField`, `ui::input::text_input`, `winit_ime`; lacks the on screen keyboard |
-| Pointer and touch | 1 classifier, 6 routing ladders | `glass_bench_core::input::Input` (tap, drag, wheel, fling, long press) | glass_bench | partly: classifier yes; hit registry and edge swipe Back no |
+| Pointer and touch | 1 classifier, 1 router | `glass_bench_core::input::Input` (tap, drag, wheel, fling, long press) | glass_bench | partly: classifier yes; hit registry and edge swipe Back no |
 | Lists, rows, cards | 7 row painters, 1 card | `glass_bench_ui::card`, `panel::paint_list` | glass_bench (components), tvbench (media card art) | partly: `card`, `list_view`, `ListMetrics`, `segmented`, `slider` |
 | Panels and dialogs | 3 kinds (`Panel` trait, network view, setup and sources flows) | `panel::Panel` | glass_bench (frame), tvbench (content) | partly: `glass`, no dialog or panel frame |
 | Toasts | 1 (`ToastStack` in `App`, tvbench wrapping painter) | `glass_bench_ui::toast::ToastStack` | glass_bench | adopted; waiting on glass_bench gap for multi line wrap |
@@ -117,8 +117,12 @@ Text reaches the field through 5 ladders in `app.rs` (`type_text`, `backspace`) 
 | Tap, drag, wheel, fling, long press classification | `glass_bench_core::input::Input` | 1 |
 | Touch slop before a drag | `Input`'s own `TOUCH_SLOP` | 1 |
 | Edge swipe Back, two finger tap Back | `Input` (`set_width` from the paint size) | 1, every platform |
-| Hit registry | `pointer::Hits` | 1, filled by each painter |
-| Routing a command to the view | `pointer_input.rs` `hover`, `click`, `scroll`, `navigate`, `apply_edit`, `submit` | 6 ladders over setup, sources, network, panel, page |
+| Hit registry | `glass_bench_core::router::Hits` | 1, filled by each painter |
+| Routing a command to the view | `glass_bench_core::router` | 1 |
+
+Routing is `glass_bench_core::router` over `app/surfaces.rs`, which wraps setup, sources, network, panel and the page views as `Surface` layers. `hover`, `click`, `navigate`, `scroll`, `edit`, `submit`, `text_entry_active` and the caret geometry each exist once, in the router. The flows keep their own behaviour inside `Surface::focus_at`, `press`, `scroll` and `edit`: the hold flag is `Hits::hold_scroll`, `pointer_focus` follows `FocusVia`, and flow list scrolling is `Hits::scroll_rows` with the row pitch of the layer.
+
+Fields that moved into glass_bench `Hits`: `FieldGeom` (caret edges, `display_index_at`), `set_field`, `field_geom`, `hold_scroll`, `follow_focus`, `held`, `row_at`, `first_row`, `items`, `tabs`, and the row scroller (`with_scroller`, `follow_rows`, `scroll_rows`, `step_rows`, `reset_rows`, `row_offset`). `Surface::edit` lets a screen react to an edit. The edge swipe and two finger tap live in `Input`.
 
 ## Lists, rows and cards
 

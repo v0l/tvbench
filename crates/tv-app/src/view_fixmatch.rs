@@ -11,7 +11,7 @@ use crate::app::Env;
 use crate::jobs::Job;
 use crate::osk;
 use crate::panel::{Panel, PanelOutcome, PanelRow, paint_backdrop, paint_plain_list};
-use crate::pointer::Hits;
+use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 use crate::ui::{self, txt};
 
@@ -79,7 +79,7 @@ impl FixMatchView {
             keys: ui::FocusAnim::new(),
             last_key_focus: None,
             t: 0.0,
-            hits: Hits::default(),
+            hits: crate::ui::hits(),
         }
     }
 
@@ -325,18 +325,6 @@ impl Panel for FixMatchView {
 
     fn keyboard(&self) -> Option<&Keyboard> {
         self.entry.as_ref().map(|(_, k)| k)
-    }
-
-    fn type_char(&mut self, c: char) {
-        if let Some((_, kb)) = &mut self.entry {
-            kb.type_char(c);
-        }
-    }
-
-    fn backspace(&mut self) {
-        if let Some((_, kb)) = &mut self.entry {
-            kb.backspace();
-        }
     }
 
     fn edit(&mut self, ed: Edit) {

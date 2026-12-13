@@ -24,6 +24,10 @@ impl Pointable for LiveView {
         moved
     }
 
+    fn back(&mut self, env: &mut Env) -> Outcome {
+        LiveView::back(self, env)
+    }
+
     fn nav(&mut self, n: Nav, _env: &mut Env) -> bool {
         match n {
             Nav::Tab(_) if !self.stacked && !self.loading && self.model.count() > 0 => {

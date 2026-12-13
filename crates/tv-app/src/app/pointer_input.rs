@@ -1,13 +1,13 @@
 use tv_core::focus::{Key, KeyEvent, Nav};
 use tv_core::geom::Rect;
 use tv_core::input::{Command, Context, Device, Event, Point};
-use tv_core::setup::machine::Event as SetupEvent;
 use tv_core::text_field::{Edit, TextField};
 use glass_bench_render::{Painter, TextStyle};
 
 use super::{App, Page};
 use crate::layout::Layout;
-use crate::pointer::{FieldGeom, Pointable, Target};
+use crate::pointer::Pointable;
+use glass_bench_core::router::{self, FieldGeom, Target};
 use crate::stage::Stage;
 use crate::ui::{self, INK, paper};
 
@@ -103,88 +103,25 @@ impl App {
     }
 
     pub fn text_entry_active(&self) -> bool {
-        if let Some(s) = &self.setup {
-            return s.in_text_entry();
-        }
-        if let Some(s) = &self.sources {
-            return s.in_text_entry();
-        }
-        if let Some(n) = &self.network_view {
-            return n.in_text_entry();
-        }
-        if let Some(p) = &self.panel {
-            return p.keyboard().is_some();
-        }
-        self.details.is_empty()
-            && !self.playback.is_active()
-            && matches!(self.screen, Page::Search(_))
+        let top = self.top();
+        top.field().is_some() && (top.is_flow() || !self.playback.is_active())
     }
 
     fn field_ref(&self) -> Option<&TextField> {
-        if let Some(s) = &self.setup {
-            return s.field();
-        }
-        if let Some(s) = &self.sources {
-            return s.field();
-        }
-        if let Some(n) = &self.network_view {
-            return n.field();
-        }
-        if let Some(p) = &self.panel {
-            return p.field();
-        }
-        match &self.screen {
-            Page::Search(s) if self.details.is_empty() => Some(&s.query),
-            _ => None,
-        }
+        self.top().field()
     }
 
     fn field_geom(&self) -> Option<FieldGeom> {
-        if let Some(s) = &self.setup {
-            return s.hits().field.clone();
-        }
-        if let Some(s) = &self.sources {
-            return s.hits().field.clone();
-        }
-        if let Some(n) = &self.network_view {
-            return n.hits().field.clone();
-        }
-        if let Some(p) = &self.panel {
-            return p.hits().field.clone();
-        }
-        match &self.screen {
-            Page::Search(s) if self.details.is_empty() => s.hits().field.clone(),
-            _ => None,
-        }
+        self.top().hits().field_geom().cloned()
     }
 
     pub fn slot_rect(&self, row: usize, col: usize) -> Option<tv_core::geom::Rect> {
-        if let Some(s) = &self.setup {
-            s.hits().rect_of(row, col)
-        } else if let Some(s) = &self.sources {
-            s.hits().rect_of(row, col)
-        } else if let Some(n) = &self.network_view {
-            n.hits().rect_of(row, col)
-        } else if let Some(p) = &self.panel {
-            p.hits().rect_of(row, col)
-        } else {
-            self.active_ref().hits().rect_of(row, col)
-        }
+        self.top().hits().rect_of(row, col)
     }
 
     pub fn focus_cells(&self) -> Vec<(usize, usize)> {
-        let hits = if let Some(s) = &self.setup {
-            s.hits()
-        } else if let Some(s) = &self.sources {
-            s.hits()
-        } else if let Some(n) = &self.network_view {
-            n.hits()
-        } else if let Some(p) = &self.panel {
-            p.hits()
-        } else {
-            self.active_ref().hits()
-        };
-        let mut cells: Vec<(usize, usize)> = hits.items().map(|(r, c, _)| (r, c)).collect();
+        let mut cells: Vec<(usize, usize)> =
+            self.top().hits().items().map(|(r, c, _)| (r, c)).collect();
         cells.sort();
         cells.dedup();
         cells
@@ -204,17 +141,7 @@ impl App {
     }
 
     pub fn slot_center(&self, row: usize, col: usize) -> Option<Point> {
-        let r = if let Some(s) = &self.setup {
-            s.hits().rect_of(row, col)
-        } else if let Some(s) = &self.sources {
-            s.hits().rect_of(row, col)
-        } else if let Some(n) = &self.network_view {
-            n.hits().rect_of(row, col)
-        } else if let Some(p) = &self.panel {
-            p.hits().rect_of(row, col)
-        } else {
-            self.active_ref().hits().rect_of(row, col)
-        }?;
+        let r = self.top().hits().rect_of(row, col)?;
         let lay = self.env.layout;
         let (mut x, mut y) = r.center();
         if lay.overscan > 0.0 {
@@ -601,53 +528,18 @@ impl App {
         }
     }
 
-    fn apply_edit(&mut self, e: Edit) {
-        if let Some(s) = &mut self.setup {
-            s.handle(SetupEvent::Edit(e));
+    pub(super) fn apply_edit(&mut self, e: Edit) {
+        if self.playback.is_active() && !self.top().is_flow() {
             return;
         }
-        if let Some(s) = &mut self.sources {
-            s.handle(tv_core::sources::editor::Event::Edit(e));
-            return;
-        }
-        if let Some(n) = &mut self.network_view {
-            n.edit(e);
-            return;
-        }
-        if let Some(p) = &mut self.panel {
-            p.edit(e);
-            return;
-        }
-        if self.details.is_empty()
-            && let Page::Search(s) = &mut self.screen
-        {
-            s.edit(e, &self.env.data);
-        }
+        let mut text = glass_bench_core::text_focus::TextFocus::new();
+        let (_, pending) = self.with_top(|l| router::edit(l, &mut text, e));
+        self.finish(pending);
     }
 
     pub(super) fn submit(&mut self) {
-        if let Some(s) = &mut self.setup {
-            s.handle(SetupEvent::Submit);
-            return;
-        }
-        if let Some(s) = &mut self.sources {
-            s.handle(tv_core::sources::editor::Event::Submit);
-            return;
-        }
-        if let Some(n) = &mut self.network_view {
-            n.submit();
-            return;
-        }
-        if let Some(p) = &mut self.panel {
-            let out = p.submit();
-            self.panel_outcome(out);
-            return;
-        }
-        if let Page::Search(s) = &mut self.screen
-            && self.details.is_empty()
-        {
-            s.focus_at(crate::view_search::KEY_ROWS, 0, &mut self.env);
-        }
+        let (_, pending) = self.with_top(|l| router::submit(l));
+        self.finish(pending);
     }
 
     fn navigate(&mut self, n: Nav) {
@@ -659,24 +551,7 @@ impl App {
             }
             return;
         }
-        if let Some(s) = &mut self.setup {
-            s.handle(SetupEvent::Nav(n));
-            return;
-        }
-        if let Some(s) = &mut self.sources {
-            s.nav(n);
-            return;
-        }
-        if let Some(v) = &mut self.network_view {
-            v.nav(n);
-            return;
-        }
-        if let Some(p) = &mut self.panel {
-            p.nav(n);
-            return;
-        }
-        let (v, env) = self.active();
-        v.nav(n, env);
+        let _ = self.with_top(|l| router::navigate(l, n));
     }
 
     fn hover(&mut self, p: Point) {
@@ -685,84 +560,27 @@ impl App {
             return;
         }
         let (x, y) = self.to_design(p);
-        if let Some(s) = &mut self.setup {
-            if let Some(Target::Item(r, c)) = s.hits().at(x, y) {
-                s.hits().hold_scroll();
-                if s.in_text_entry() {
-                    s.handle(SetupEvent::FocusCell(r, c));
-                } else {
-                    s.handle(SetupEvent::Highlight(r));
-                }
-            }
-            return;
-        }
-        if let Some(s) = &mut self.sources {
-            if let Some(Target::Item(r, c)) = s.hits().at(x, y) {
-                s.focus_at(r, c);
-            }
-            return;
-        }
-        if let Some(v) = &mut self.network_view {
-            if let Some(Target::Item(r, c)) = v.hits().at(x, y) {
-                v.focus_at(r, c);
-            }
-            return;
-        }
-        if let Some(p) = &mut self.panel {
-            if let Some(Target::Item(r, c)) = p.hits().at(x, y) {
-                p.hits().hold_scroll();
-                p.focus_cell(r, c);
-            }
-            return;
-        }
-        if let Some(i) = self.menu_hit(x, y) {
+        if !self.top().is_flow()
+            && let Some(i) = self.menu_hit(x, y)
+        {
             self.focus_menu_tab(i);
             return;
         }
-        let (v, env) = self.active();
-        if let Some(Target::Item(r, c)) = v.hits().at(x, y) {
-            env.pointer_focus = true;
-            v.focus_at(r, c, env);
-            env.pointer_focus = false;
-            if self.shell.region == Some(crate::nav::Region::Menu) {
-                self.focus_content();
-            }
+        let on_item = matches!(self.top().hits().at(x, y), Some(Target::Item(..)));
+        let at = Point { x, y };
+        let _ = self.with_top(|l| router::hover(l, at));
+        if on_item && !self.top().is_flow() && self.shell.region == Some(crate::nav::Region::Menu) {
+            self.focus_content();
         }
     }
 
     pub fn describe_touch(&self, p: Point) -> String {
         let (x, y) = self.to_design(p);
-        let hit = if let Some(s) = &self.sources {
-            format!("sources {:?}", s.hits().at(x, y))
-        } else if let Some(s) = &self.setup {
-            format!("setup {:?}", s.hits().at(x, y))
-        } else {
-            format!("page {:?}", self.active_ref().hits().at(x, y))
-        };
-        format!("design {x:.0},{y:.0} scale {:.2} {hit}", self.env.layout.scale)
-    }
-
-    fn in_flow(&self) -> bool {
-        self.setup.is_some()
-            || self.sources.is_some()
-            || self.network_view.is_some()
-            || self.panel.is_some()
-    }
-
-    fn flow_hit(&self, x: f32, y: f32) -> Option<Target> {
-        self.flow_hits().and_then(|h| h.at(x, y))
-    }
-
-    fn flow_row_pitch(&self) -> f32 {
-        if self.setup.is_none()
-            && self.sources.is_none()
-            && self.network_view.is_none()
-            && self.panel.is_some()
-        {
-            crate::panel::ROW_PITCH
-        } else {
-            104.0
-        }
+        format!(
+            "design {x:.0},{y:.0} scale {:.2} {:?}",
+            self.env.layout.scale,
+            self.top().hits().at(x, y)
+        )
     }
 
     fn flow_busy(&self) -> bool {
@@ -785,10 +603,9 @@ impl App {
             return;
         }
         let (x, y) = self.to_design(p);
-        self.hover(p);
-        if matches!(self.flow_hit(x, y), Some(Target::Item(..))) {
-            self.press(Key::Select);
-        }
+        let mut text = glass_bench_core::text_focus::TextFocus::new();
+        let (_, pending) = self.with_top(|l| router::click(l, &mut text, Point { x, y }));
+        self.finish(pending);
     }
 
     fn click(&mut self, p: Point, clicks: u8) {
@@ -804,29 +621,17 @@ impl App {
             self.back_pressed();
             return;
         }
-        if self.in_flow() {
+        if self.top().is_flow() {
             self.flow_click(p);
             return;
         }
-        if self.panel.is_some() {
-            self.hover(p);
-            let hit = self.panel.as_ref().and_then(|s| s.hits().at(x, y));
-            if matches!(hit, Some(Target::Item(..))) {
-                self.press(Key::Select);
-            }
-            return;
-        }
-        let hit = self.active_ref().hits().at(x, y);
+        let hit = self.top().hits().at(x, y);
         let hit = self.menu_hit(x, y).map(Target::Tab).or(hit);
         match hit {
-            Some(Target::Item(r, c)) => {
+            Some(Target::Item(..)) => {
                 self.focus_content();
-                {
-                    let (v, env) = self.active();
-                    env.pointer_focus = true;
-                    v.focus_at(r, c, env);
-                    env.pointer_focus = false;
-                }
+                let at = Point { x, y };
+                let _ = self.with_top(|l| router::hover(l, at));
                 self.dispatch(KeyEvent::Press(Key::Select));
             }
             Some(Target::Tab(i)) => {
@@ -881,30 +686,9 @@ impl App {
             .unwrap_or(0)
     }
 
-    fn flow_hits(&self) -> Option<&crate::pointer::Hits> {
-        if let Some(s) = &self.setup {
-            Some(s.hits())
-        } else if let Some(s) = &self.sources {
-            Some(s.hits())
-        } else if let Some(v) = &self.network_view {
-            Some(v.hits())
-        } else {
-            self.panel.as_ref().map(|p| p.hits())
-        }
-    }
-
     pub fn flow_row_offset(&self) -> f32 {
-        self.flow_hits().map(|h| h.row_offset()).unwrap_or(0.0)
-    }
-
-    fn scroll_flow_list(&mut self, dy: f32, touch: bool) {
-        if self.playback.is_active() || self.text_entry_active() {
-            return;
-        }
-        let rows = self.design_delta(dy) / self.flow_row_pitch();
-        if let Some(hits) = self.flow_hits() {
-            hits.scroll_rows(rows, touch);
-        }
+        let top = self.top();
+        if top.is_flow() { top.hits().row_offset() } else { 0.0 }
     }
 
     fn player_scroll(&mut self, p: Point, _dx: f32, dy: f32, touch: bool) {
@@ -928,18 +712,19 @@ impl App {
     }
 
     fn scroll(&mut self, p: Point, dx: f32, dy: f32, touch: bool) {
-        if self.in_flow() {
-            self.scroll_flow_list(dy, touch);
+        let flow = self.top().is_flow();
+        if flow && (self.playback.is_active() || self.text_entry_active()) {
             return;
         }
-        if self.playback.is_active() {
+        if !flow && self.playback.is_active() {
             self.player_scroll(p, dx, dy, touch);
             return;
         }
-        let at = self.to_design(p);
+        let (x, y) = self.to_design(p);
         let (dx, dy) = (self.design_delta(dx), self.design_delta(dy));
-        let (v, env) = self.active();
-        if v.scroll(at, dx, dy, touch, env) {
+        let at = Point { x, y };
+        let (routed, _) = self.with_top(|l| router::scroll(l, at, dx, dy, touch));
+        if !flow && routed == router::Routed::Handled {
             self.scroll_age = 0.0;
             self.rehover = REHOVER_SECS;
         }

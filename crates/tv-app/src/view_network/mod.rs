@@ -22,7 +22,7 @@ use tv_core::text_field::{Edit, TextField};
 use crate::app::Env;
 use crate::jobs::Job;
 use crate::osk;
-use crate::pointer::Hits;
+use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 use crate::ui::{self, INK, paper, txt};
 use crate::view_settings::SourceState;
@@ -179,7 +179,7 @@ impl NetworkView {
             appear,
             t: 0.0,
             visible: 6,
-            hits: Hits::default(),
+            hits: crate::ui::hits(),
             closed: false,
         };
         v.reload();

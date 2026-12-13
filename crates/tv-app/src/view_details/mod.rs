@@ -11,7 +11,8 @@ use tv_core::provider::Details;
 use crate::app::Env;
 use crate::data::first_children_playable;
 use crate::layout::Layout;
-use crate::pointer::{Hits, Indicator, Pointable};
+use crate::pointer::{Indicator, Pointable};
+use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 use crate::ui::{self, Backdrop, FocusAnim, INK, paper};
 use crate::view_home::Outcome;
@@ -146,7 +147,7 @@ impl DetailsView {
             dy: 0.0,
             view_w: 1920.0,
             text_w: 1180.0,
-            hits: Hits::default(),
+            hits: crate::ui::hits(),
             fixable: crate::data::metadata_enricher(&crate::config::config_dir())
                 .is_some_and(|m| m.mode(&item_provider) != tv_core::metadata::Mode::Off),
         };
@@ -293,13 +294,6 @@ impl DetailsView {
         self.anim.sync(&self.grid, snap);
         self.xscroll.restore(ScrollSnapshot { offset: 0.0 });
         self.yscroll.restore(ScrollSnapshot { offset: 0.0 });
-    }
-
-    pub fn back(&mut self, env: &Env) -> Outcome {
-        if !self.closing {
-            self.start_close(env);
-        }
-        Outcome::None
     }
 
     pub fn start_close(&mut self, env: &Env) {
@@ -548,6 +542,13 @@ impl Pointable for DetailsView {
             self.scroll_children_to_focus(env);
         }
         moved
+    }
+
+    fn back(&mut self, env: &mut Env) -> Outcome {
+        if !self.closing {
+            self.start_close(env);
+        }
+        Outcome::None
     }
 
     fn key(&mut self, key: Key, env: &mut Env) -> Outcome {

@@ -37,18 +37,6 @@ impl NetworkView {
         false
     }
 
-    pub fn type_char(&mut self, c: char) {
-        if let Some(e) = &mut self.entry {
-            e.kb.type_char(c);
-        }
-    }
-
-    pub fn backspace(&mut self) {
-        if let Some(e) = &mut self.entry {
-            e.kb.backspace();
-        }
-    }
-
     pub fn edit(&mut self, ed: Edit) {
         if let Some(e) = &mut self.entry {
             e.kb.edit(ed);

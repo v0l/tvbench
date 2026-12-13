@@ -8,7 +8,8 @@ use glass_bench_render::{Painter, TextStyle};
 use crate::app::Env;
 use crate::data::Data;
 use crate::layout::Layout;
-use crate::pointer::{Hits, Indicator, Pointable};
+use crate::pointer::{Indicator, Pointable};
+use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 use crate::ui::{self, Backdrop, FocusAnim, INK, paper};
 use crate::view_home::Outcome;
@@ -142,7 +143,7 @@ impl LibraryView {
             view_w: 1920.0,
             view_h: 1080.0,
             anchor: tv_core::scroll::ANCHOR,
-            hits: Hits::default(),
+            hits: crate::ui::hits(),
         };
         v.rebuild();
         v

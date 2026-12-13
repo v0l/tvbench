@@ -3,7 +3,8 @@ use glass_bench_core::input::{Event, KeyName, Mods};
 use glass_bench_widgets::settings::Page;
 
 use crate::app::Env;
-use crate::pointer::{Hits, Indicator, Pointable};
+use crate::pointer::{Indicator, Pointable};
+use glass_bench_core::router::Hits;
 use crate::settings_registry::CategoryId;
 use crate::view_home::Outcome;
 
@@ -292,6 +293,10 @@ impl Pointable for SettingsView {
         self.move_focus(env, f.row, f.col);
         self.remember();
         true
+    }
+
+    fn back(&mut self, env: &mut Env) -> Outcome {
+        SettingsView::back(self, env)
     }
 
     fn key(&mut self, key: Key, env: &mut Env) -> Outcome {

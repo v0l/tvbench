@@ -5,7 +5,7 @@ use tv_core::focus::{FocusGrid, Key, RowSpec};
 use super::{App, Page};
 use crate::nav::Memo;
 use crate::nav::{Destination, Region, Screen as NavScreen};
-use crate::pointer::{Hits, Target};
+use glass_bench_core::router::{Hits, Target};
 use crate::stage::Stage;
 use crate::ui::{self, FocusAnim};
 use crate::view_library::Library;
@@ -66,7 +66,7 @@ impl App {
         let r = self
             .shell
             .hits
-            .items_tabs()
+            .tabs()
             .find(|(i, _)| *i == tab)
             .map(|(_, r)| r)?;
         let lay = self.env.layout;
@@ -87,7 +87,7 @@ impl App {
     }
 
     pub fn menu_rect(&self) -> Option<tv_core::geom::Rect> {
-        let mut it = self.shell.hits.items_tabs().map(|(_, r)| r);
+        let mut it = self.shell.hits.tabs().map(|(_, r)| r);
         let first = it.next()?;
         Some(it.fold(first, |a, r| {
             let x = a.x.min(r.x);
@@ -288,7 +288,9 @@ impl App {
         self.shell.hits.begin();
         self.shell.banner = None;
         let rects = ui::nav(st, p, &self.shell.anim, Some(0), self.destination().index());
-        self.shell.hits.tabs(&rects);
+        for (i, r) in rects.iter().enumerate() {
+            self.shell.hits.tab(*r, i);
+        }
         self.paint_network_banner(st, p);
         self.paint_activity_chip(st, p);
     }

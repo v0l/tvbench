@@ -3,7 +3,7 @@ use glass_bench_ui::{TextInputState, text_input_geometry, text_input_layout};
 use tv_core::geom::Rect;
 use tv_core::text_field::TextField;
 
-use crate::pointer::FieldGeom;
+use glass_bench_core::router::FieldGeom;
 use crate::stage::Stage;
 use crate::ui::{paper, txt};
 

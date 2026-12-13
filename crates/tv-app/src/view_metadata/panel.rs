@@ -113,18 +113,6 @@ impl Panel for MetadataView {
         self.entry.as_ref().map(|e| &e.kb)
     }
 
-    fn type_char(&mut self, c: char) {
-        if let Some(e) = &mut self.entry {
-            e.kb.type_char(c);
-        }
-    }
-
-    fn backspace(&mut self) {
-        if let Some(e) = &mut self.entry {
-            e.kb.backspace();
-        }
-    }
-
     fn edit(&mut self, ed: Edit) {
         if let Some(e) = &mut self.entry {
             e.kb.edit(ed);

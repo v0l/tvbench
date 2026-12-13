@@ -25,7 +25,7 @@ use glass_bench_widgets::{Id, Ui};
 use tv_core::provider::ProviderError;
 
 use crate::app::Env;
-use crate::pointer::Hits;
+use glass_bench_core::router::Hits;
 use crate::settings_registry::{self as registry, CategoryId, Context};
 use crate::ui;
 
@@ -217,7 +217,7 @@ impl SettingsView {
             system_at: 0.0,
             query: String::new(),
             typed_at: f32::NEG_INFINITY,
-            hits: Hits::default(),
+            hits: crate::ui::hits(),
             list_rect: glass_bench_core::Rect::default(),
             pitch: glass_bench_widgets::settings::PITCH_DP,
         };

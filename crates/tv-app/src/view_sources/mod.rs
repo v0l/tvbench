@@ -16,7 +16,7 @@ use tv_core::sources::{Book, ConfigSpec};
 
 use crate::app::Env;
 use crate::osk;
-use crate::pointer::Hits;
+use glass_bench_core::router::Hits;
 use crate::stage::Stage as Canvas;
 use crate::ui::{self, INK, paper, txt};
 
@@ -83,7 +83,7 @@ impl SourceUi {
             last_stage: None,
             last_key_focus: None,
             t: 0.0,
-            hits: Hits::default(),
+            hits: crate::ui::hits(),
             pick_shift: 0.0,
             visible: 6,
             heading: "Sources",
