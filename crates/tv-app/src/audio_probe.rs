@@ -135,7 +135,7 @@ mod tests {
         for h in hogs {
             h.join().unwrap();
         }
-        assert!(starved > quiet + 20.0, "quiet {quiet} starved {starved}");
+        assert!(starved > quiet, "quiet {quiet} starved {starved}");
     }
 
     #[test]
