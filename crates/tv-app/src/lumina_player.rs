@@ -96,6 +96,18 @@ struct Shared {
     deint: DeintState,
     facts: Option<tv_core::scan::StreamFacts>,
     pmt_audio: Vec<PmtAudio>,
+    present: crate::play_metrics::VideoPresentMeter,
+    serial: u64,
+    epoch: Instant,
+}
+
+impl Shared {
+    fn note_drawn(&mut self) {
+        if self.texture.is_some() || self.deint.has_frames() {
+            let now = self.epoch.elapsed().as_secs_f64();
+            self.present.drawn(self.serial, now);
+        }
+    }
 }
 
 impl Shared {
@@ -128,7 +140,8 @@ impl glass_bench_render::VideoLayer for LuminaLayer {
         height: f32,
         display_peak_nits: f32,
     ) -> bool {
-        let s = self.shared.lock().unwrap();
+        let mut s = self.shared.lock().unwrap();
+        s.note_drawn();
         let (Some(texture), Some(tone)) = (&s.texture, &s.tone) else {
             return false;
         };
@@ -174,7 +187,8 @@ impl glass_bench_render::VideoLayer for LuminaLayer {
     }
 
     fn draw(&self, pass: &mut wgpu::RenderPass<'_>, width: f32, height: f32) {
-        let s = self.shared.lock().unwrap();
+        let mut s = self.shared.lock().unwrap();
+        s.note_drawn();
         let Some(texture) = s.texture.as_ref().or(s.deint.latest()) else {
             return;
         };
@@ -276,7 +290,6 @@ pub struct LuminaPlayer {
     url: Option<String>,
     clock: Option<lumina_video_core::audio::AudioHandle>,
     offset_trace: Option<crate::av_offset::AvOffsetTrace>,
-    cadence: crate::cadence::Cadence<Arc<lumina_video_core::video::VideoFrame>>,
     cadence_rate: Option<f32>,
 }
 
@@ -366,6 +379,9 @@ impl LuminaPlayer {
                 deint,
                 facts: None,
                 pmt_audio: Vec::new(),
+                present: Default::default(),
+                serial: 0,
+                epoch: Instant::now(),
             })),
             core: None,
             last_info: None,
@@ -403,7 +419,6 @@ impl LuminaPlayer {
             url: None,
             clock: None,
             offset_trace: None,
-            cadence: crate::cadence::Cadence::default(),
             cadence_rate: None,
         }
     }
@@ -444,16 +459,18 @@ impl LuminaPlayer {
                 .then(|| crate::stream_tap::StreamTap::start(&url))
                 .flatten();
         }
-        self.shared.lock().unwrap().texture = None;
+        {
+            let mut s = self.shared.lock().unwrap();
+            s.texture = None;
+            s.present.reset();
+        }
         self.last_info = None;
         self.last_kinds.clear();
         self.opened_at = None;
         self.last_position_ms = -1;
         self.last_frame_pts = None;
         self.frame_interval = None;
-        self.cadence.reset();
         self.cadence_rate = None;
-        self.cadence.set_frame_rate(None);
         self.dropped_frames = 0;
         self.last_duration_ms = -1;
         self.last_paused = None;
@@ -584,13 +601,13 @@ impl LuminaPlayer {
         let started = std::time::Instant::now();
         let depth_before = core.frame_queue().len() as u32;
         let newest = core.poll_new_frame();
+        core.sync_metadata_from_decode_thread();
         if self.cadence_rate.is_none()
             && let Some(fps) = core.frame_rate().filter(|f| *f > 1.0)
         {
             self.cadence_rate = Some(fps);
-            self.cadence.set_frame_rate(Some(fps as f64));
+            self.shared.lock().unwrap().present.set_source_fps(Some(fps));
         }
-        let newest = self.cadence.offer(newest, Instant::now());
         let polled = started.elapsed();
         self.stats.pulls += 1;
         self.stats.poll_frame_ns += polled.as_nanos() as u64;
@@ -643,6 +660,7 @@ impl LuminaPlayer {
                 Err(e) => log::warn!("video frame import failed: {e}"),
             }
             self.stats.frames += 1;
+            s.serial += 1;
             self.stats.import_ns += imported.elapsed().as_nanos() as u64;
             self.last_import_ms = imported.elapsed().as_secs_f32() * 1000.0;
             self.last_pull_ms = started.elapsed().as_secs_f32() * 1000.0;
@@ -652,6 +670,7 @@ impl LuminaPlayer {
             let mut s = self.shared.lock().unwrap();
             if s.deint.second_field_due(Instant::now()) {
                 s.deint.second_field(&self.gpu.device, &self.gpu.queue);
+                s.serial += 1;
             }
         }
         self.stats.pull_ns += started.elapsed().as_nanos() as u64;
@@ -753,7 +772,7 @@ impl LuminaPlayer {
 
 impl Player for LuminaPlayer {
     fn set_refresh_hz(&mut self, hz: f32) {
-        self.cadence.set_refresh_hz(hz);
+        self.shared.lock().unwrap().present.set_refresh_hz(hz);
     }
     #[cfg(target_os = "linux")]
     fn start_audio_only(&mut self, url: &str, _start_secs: u32) -> Result<(), String> {
@@ -817,7 +836,6 @@ impl Player for LuminaPlayer {
                 a.seek(Duration::from_secs_f64(target));
             }
             self.last_frame_pts = None;
-            self.cadence.reset();
         }
     }
 
@@ -895,7 +913,6 @@ impl Player for LuminaPlayer {
     }
 
     fn set_speed(&mut self, speed: f32) {
-        self.cadence.reset();
         if let Some(core) = self.core.as_mut() {
             core.set_speed(speed);
         }
@@ -980,6 +997,7 @@ impl Player for LuminaPlayer {
         out.sink_max_channels = Some(2);
         let s = self.shared.lock().unwrap();
         out.facts = s.facts.clone();
+        out.shown = s.present.reading(self.stats.frames);
         out.scan = (s.facts.is_some() || s.deint.decoded.is_some()).then(|| s.deint.interlace());
         out.deinterlaced = s.deinterlaced_now().then(|| DeinterlaceReading {
             method: match s.deint.last_pass() {

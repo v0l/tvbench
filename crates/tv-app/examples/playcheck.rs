@@ -5,6 +5,7 @@ use tv_app::lumina_player::LuminaPlayer;
 use tv_app::player::{Player, PlayerEvent};
 
 fn main() {
+    let _ = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).try_init();
     let url = std::env::args().nth(1).expect("url");
     let secs: f64 = std::env::args()
         .nth(2)
@@ -24,7 +25,25 @@ fn main() {
     });
     let gpu = std::sync::Arc::new(tv_app::gpu_device::open(instance, None).expect("gpu"));
     println!("adapter {}", gpu.adapter_name());
-    let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
+    let hz: Option<f64> = std::env::var("PLAYCHECK_HZ").ok().and_then(|v| v.parse().ok());
+    let target = hz.map(|_| {
+        gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d { width: 320, height: 180, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: SCENE_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        })
+    });
+    let mut p = LuminaPlayer::new(gpu.clone(), SCENE_FORMAT);
+    if let Some(hz) = hz {
+        if std::env::var_os("PLAYCHECK_NOCADENCE").is_none() {
+            p.set_refresh_hz(hz as f32);
+        }
+    }
     let started = Instant::now();
     let start_secs: u32 = std::env::args()
         .nth(3)
@@ -61,7 +80,7 @@ fn main() {
             let r = p.reading();
             let c = p.counters();
             println!(
-                "t={:.1} pos={last_pos:.2} frames={} fps={:?} dropped={:?} size={:?} queue={} decoder={:?} audio={:?}",
+                "t={:.1} pos={last_pos:.2} frames={} fps={:?} dropped={:?} size={:?} queue={} decoder={:?} audio={:?} shown={:?}",
                 started.elapsed().as_secs_f64(),
                 c.frames_decoded,
                 r.fps,
@@ -70,7 +89,34 @@ fn main() {
                 c.queue_depth,
                 r.decoder.as_ref().map(|d| (&d.element, &d.reason)),
                 tv_app::audio_sink::live().map(|l| (l.device, l.underruns, l.queued_ms)),
+                r.shown,
             );
+        }
+        if let (Some(hz), Some(target)) = (hz, target.as_ref()) {
+            let view = target.create_view(&Default::default());
+            let mut enc = gpu.device.create_command_encoder(&Default::default());
+            {
+                let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: None,
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                p.draw(&mut pass, 320.0, 180.0);
+            }
+            gpu.queue.submit([enc.finish()]);
+            std::thread::sleep(Duration::from_secs_f64(1.0 / hz));
+            continue;
         }
         std::thread::sleep(Duration::from_millis(16));
     }
@@ -95,14 +141,19 @@ fn main() {
         .and_then(|s| s.split_whitespace().next().map(str::to_string))
         .unwrap_or_default();
     println!(
-        "RESULT first_frame_ms={:?} synced_ms={:?} frames={} pos={last_pos:.2} fps={:?} dropped={:?} decoder={:?} cpu_pct={:.0} load={load}",
+        "RESULT first_frame_ms={:?} synced_ms={:?} frames={} pos={last_pos:.2} fps={:?} dropped={:?} late={:?} shown={:?} decoder={:?} cpu_pct={:.0} load={load} pull_ms={:.2} upload_ms={:.2} depth={}",
         first_frame.map(|d| d.as_millis()),
         synced.map(|d| d.as_millis()),
         c.frames_decoded,
         r.fps,
         r.dropped_frames,
+        r.late_frames,
+        r.shown,
         r.decoder.as_ref().map(|d| d.element.clone()),
         cpu / started.elapsed().as_secs_f64() * 100.0,
+        c.pull_ms,
+        c.upload_ms,
+        c.queue_depth,
     );
     if let Some(d) = r.decoder {
         if let Some(why) = d.reason {
