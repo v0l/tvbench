@@ -49,7 +49,7 @@ impl App {
         self.run_commands(commands);
         if self.hover_guard.tick(dt) && self.input.device() == Device::Pointer {
             let at = self.input.pointer();
-            self.hover(at);
+            self.pointer_over(at);
         }
     }
 
@@ -266,7 +266,7 @@ impl App {
                 if self.hover_guard.is_noise(p, self.now) {
                     return;
                 }
-                self.hover(p)
+                self.pointer_over(p)
             }
             Command::Press { at, clicks } => {
                 self.hover_guard.pointer_acted();
@@ -295,7 +295,7 @@ impl App {
                     self.drag_field = false;
                     return;
                 }
-                self.hover(at);
+                self.pointer_over(at);
                 self.dispatch(KeyEvent::LongSelect);
             }
             Command::Scroll { at, dx, dy, touch } => {
@@ -381,7 +381,7 @@ impl App {
         let _ = self.with_top(|l| router::navigate(l, n));
     }
 
-    fn hover(&mut self, p: Point) {
+    fn pointer_over(&mut self, p: Point) {
         if self.playback.is_active() {
             self.player_hover(p);
             return;
