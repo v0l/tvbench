@@ -91,6 +91,15 @@ fn gpu_events_are_appended_to_gpu_errors_file() {
 }
 
 #[test]
+fn a_repeating_gpu_error_is_logged_once_and_then_only_at_powers_of_two() {
+    let mut log = tv_app::diag::GpuErrorLog::default();
+    let text = "Validation Error in create_texture label lumina_video_plane";
+    let logged = (0..5000).filter_map(|_| log.admit(text)).count();
+    assert_eq!(logged, 4);
+    assert!(log.admit("out of memory").is_some());
+}
+
+#[test]
 fn system_info_without_files_says_unknown() {
     let info = SystemInfo::read(
         Some(Path::new("/nonexistent/tvbench")),

@@ -4,7 +4,7 @@
 
 | Job | Owner | Not here |
 |---|---|---|
-| Demux, decode (FFmpeg), A/V sync clock, frame queue, audio output (cpal), audio track and route choice, HDR plan and tone map, ELD and passthrough | lumina-video-core | no demuxer, decoder, audio sink or track ranking in tvbench |
+| Everything about playing media: the negotiation (reading GPU, decoder, display and sink capabilities, planning the route), demux, decode (FFmpeg and hwmedia), deinterlacing, colour, HDR and tone map, the renderer and its pacing, frame queue and A/V sync, audio decode, routing, passthrough and output, subtitles, radio, zap stages, playback metrics and failure reasons, the webOS presented path | lumina-video-core | tvbench only lists media, hands lumina the item, the surface and the user's preferences, and draws lumina's output, controls and info panel |
 | Hardware decoders (NVDEC, VA-API, V4L2, webOS NDL, Android, Apple), their capabilities | hwmedia | no backend code in tvbench |
 | Widgets, layout, scroll and anchor, focus, Back, key maps, router, keyboard, text input, dialogs, toasts, settings screen, theme | glass_bench | no private copy in a tvbench view |
 | Screens, providers (Jellyfin, SAT>IP, DLNA, HDHomeRun), guide, metadata, stored settings, the OS feature, packaging | tvbench | |
@@ -13,10 +13,9 @@ A gap in a crate above is fixed in that crate (a worktree of its repo, additive,
 
 ## Playback runs on real devices, so negotiate
 
-- The real targets are this desktop (NVIDIA, HDR display), the Pi 5 (V3D with no 16 bit textures, an SDR BenQ display, software HEVC) and the LG C4 (Mali, GLES only, PulseAudio with a 128 to 256 frame buffer, NDL presents video). They differ in GPU features, display EDID, audio sink ranges and decoders. lavapipe and a null sink offer everything, so a test there proves nothing about a difference.
-- Every format, rate, buffer, bit depth, refresh rate and decoder is chosen from what the device and the source report, never hardcoded. A failure re-plans without that candidate.
-- Test against recorded capability fixtures of those three devices and with GPU features masked out. Reproduce a user's playback report on the device they named (the Pi and the TV are shared: take the lease with `~/.agents/bin/tv-lock`).
-- Read the file the user played (codec, bit depth, colour, HDR, audio tracks) before deciding what it is.
+- Playback must work on a device nobody has seen. lumina negotiates it: it reads the GPU features, display, audio sink and decoders at run time and chooses a route, hardware first and software as the fallback. tvbench hands lumina only what the app owns (the surface and output, the user's settings) and shows lumina's plan and its rejected alternatives. Never hardcode a format, rate, buffer, bit depth, refresh rate or decoder in either.
+- Test the plan over a generated matrix of the capability space (features present and absent, narrow and unknown ranges, SDR and HDR displays, no hardware decoder), not a few known devices. lavapipe and a null sink offer everything, so mask features to test their absence. Every cell needs a playable route or a clear refusal with the reason.
+- Reproduce a user's playback report on the device they named (the Pi and the TV are shared: take the lease with `~/.agents/bin/tv-lock`), and read the file they played (codec, bit depth, colour, HDR, audio tracks) before deciding what it is.
 
 ## Rules
 

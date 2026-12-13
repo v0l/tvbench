@@ -1077,6 +1077,17 @@ impl Player for LuminaPlayer {
         let Some(core) = self.core.as_mut() else {
             return out;
         };
+        if let Some(why) = crate::diag::take_gpu_failure() {
+            if let Some(a) = self.audio.take() {
+                self.gate.close(a);
+            }
+            if let Some(core) = self.core.take() {
+                self.gate.close(core);
+            }
+            self.shared.lock().unwrap().texture = None;
+            out.push(PlayerEvent::Failed(format!("The graphics driver rejected the picture: {why}")));
+            return out;
+        }
         if let VideoState::Error(e) = core.state() {
             let msg = e.to_string();
             if let Some(a) = self.audio.take() {
