@@ -733,7 +733,7 @@ impl EpgModel {
         self.normalise();
     }
 
-    pub fn scroll_to_now(&mut self) {
+    pub fn window_to_now(&mut self) {
         self.window_start = self.clamp_window_start(floor_step(self.now));
         self.follow_now();
     }
@@ -1077,7 +1077,7 @@ mod tests {
         assert!(!m.following());
         m.set_now(T0 + 1400);
         assert_eq!(m.focused_event().unwrap().title, "Early");
-        m.scroll_to_now();
+        m.window_to_now();
         assert!(m.following());
         assert_eq!(m.focused_event().unwrap().title, "Long");
     }

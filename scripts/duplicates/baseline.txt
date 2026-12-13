@@ -15,4 +15,3 @@ clone	crates/tv-providers/src/iptv.rs	crates/tv-providers/src/tuner/provider.rs	
 clone	crates/tv-providers/src/local_folder.rs	crates/tv-providers/src/radio.rs	12	2423
 clone	crates/tv-providers/src/local_folder.rs	crates/tv-providers/src/tuner/provider.rs	12	2423
 clone	crates/tv-providers/src/radio.rs	crates/tv-providers/src/tuner/provider.rs	12	2423
-name	scroll_to	crates/tv-core/src/epg.rs	scroll_to_now	2423
