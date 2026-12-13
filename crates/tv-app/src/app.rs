@@ -19,8 +19,11 @@ use crate::view_settings::{Settings, SettingsView};
 use crate::view_setup::SetupView;
 use crate::view_sources::SourceFlow;
 
+mod geometry;
+mod overlays;
 mod player_pointer;
 mod pointer_input;
+mod pointer_pick;
 mod remote;
 mod shell;
 mod surfaces;

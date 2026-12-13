@@ -2320,7 +2320,6 @@ dependencies = [
 [[package]]
 name = "glass_bench_core"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=90b59ad9b6bfa13e1296d5bf4260e278f330b5ef#90b59ad9b6bfa13e1296d5bf4260e278f330b5ef"
 dependencies = [
  "serde",
  "unicode-segmentation",
@@ -2329,12 +2328,10 @@ dependencies = [
 [[package]]
 name = "glass_bench_fonts"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=90b59ad9b6bfa13e1296d5bf4260e278f330b5ef#90b59ad9b6bfa13e1296d5bf4260e278f330b5ef"
 
 [[package]]
 name = "glass_bench_render"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=90b59ad9b6bfa13e1296d5bf4260e278f330b5ef#90b59ad9b6bfa13e1296d5bf4260e278f330b5ef"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2351,7 +2348,6 @@ dependencies = [
 [[package]]
 name = "glass_bench_ui"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=90b59ad9b6bfa13e1296d5bf4260e278f330b5ef#90b59ad9b6bfa13e1296d5bf4260e278f330b5ef"
 dependencies = [
  "glass_bench_core",
  "glass_bench_render",
@@ -2360,7 +2356,6 @@ dependencies = [
 [[package]]
 name = "glass_bench_widgets"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=90b59ad9b6bfa13e1296d5bf4260e278f330b5ef#90b59ad9b6bfa13e1296d5bf4260e278f330b5ef"
 dependencies = [
  "glass_bench_core",
  "glass_bench_render",
