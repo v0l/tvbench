@@ -2658,7 +2658,7 @@ impl App {
         self.focus_logged = Some((name, row, col));
         let content = self
             .active_ref()
-            .scroll_bar(&lay)
+            .scroll_bar(lay)
             .map(|b| lay.h * b.content_per_view())
             .unwrap_or(lay.h);
         log::info!(

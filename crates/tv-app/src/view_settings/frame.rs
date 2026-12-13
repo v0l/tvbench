@@ -407,7 +407,7 @@ impl SettingsView {
             Color::hex(0x2f6b7a).alpha(0.0),
         );
         p.snapshot_backdrop();
-        ui::clock(p, &st.wall, &lay);
+        ui::clock(p, &st.wall, lay);
         self.publish_hits();
         p.push_alpha(e);
         p.push_translate(0.0, (1.0 - e) * 40.0);
