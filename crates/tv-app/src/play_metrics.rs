@@ -68,6 +68,8 @@ pub struct FeedReading {
     pub read_ahead_dry: u64,
     pub net_last_second_kb_s: Option<u32>,
     pub position_secs: f64,
+    pub recent_send_gaps_ms: Vec<f32>,
+    pub recent_send_leads_ms: Vec<f32>,
 }
 
 #[derive(Clone, Default)]
@@ -179,6 +181,8 @@ impl FeedMeter {
         f.sent += self.sent;
         f.send_gap_ms = self.send_gap.stats().or(f.send_gap_ms);
         f.lead_ms = self.lead.stats().or(f.lead_ms);
+        f.recent_send_gaps_ms = self.send_gap.recent(SAMPLES);
+        f.recent_send_leads_ms = self.lead.recent(SAMPLES);
         f.due_jumps += self.due_jumps;
         f.frame_interval_ms = self.frame_us.map(|u| u as f32 / 1000.0).or(f.frame_interval_ms);
     }
