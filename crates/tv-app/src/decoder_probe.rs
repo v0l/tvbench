@@ -46,7 +46,7 @@ pub fn nvidia_devices(proc_dir: &std::path::Path) -> Vec<Device> {
         .collect()
 }
 
-pub fn render_nodes(dri: &std::path::Path, sys_drm: &std::path::Path) -> Vec<Device> {
+pub fn vaapi_devices_in(dri: &std::path::Path, sys_drm: &std::path::Path) -> Vec<Device> {
     let mut nodes: Vec<String> = std::fs::read_dir(dri)
         .map(|d| {
             d.filter_map(|e| e.ok())
@@ -78,7 +78,7 @@ fn driven_by_nvidia(sys_drm: &std::path::Path, node: &str) -> bool {
 
 pub fn devices() -> Vec<Device> {
     let mut out = nvidia_devices(std::path::Path::new("/proc/driver/nvidia/gpus"));
-    out.extend(render_nodes(
+    out.extend(vaapi_devices_in(
         std::path::Path::new("/dev/dri"),
         std::path::Path::new("/sys/class/drm"),
     ));
@@ -770,7 +770,7 @@ mod tests {
             std::os::unix::fs::symlink(&dev, sys.path().join(node).join("device")).unwrap();
             std::os::unix::fs::symlink(format!("/drivers/{driver}"), dev.join("driver")).unwrap();
         }
-        let nodes = render_nodes(dri.path(), sys.path());
+        let nodes = vaapi_devices_in(dri.path(), sys.path());
         assert_eq!(nodes.len(), 2, "{nodes:?}");
         assert!(nodes[0].node.ends_with("renderD129"));
         assert!(nodes[1].node.ends_with("renderD130"));
