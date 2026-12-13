@@ -360,7 +360,7 @@ impl SourceUi {
         }
     }
 
-    pub(super) fn keyboard_step(
+    pub(super) fn keyboard_stage(
         &mut self,
         ed: &Editor,
         st: &mut Canvas,
