@@ -8,7 +8,6 @@ pub mod art_size;
 pub mod audio_control;
 pub mod audio_plan;
 pub mod audio_health;
-pub mod audio_server;
 pub mod settings_registry;
 pub mod measure;
 pub mod settings_rows;
@@ -21,12 +20,6 @@ pub mod power_health;
 pub mod pw_xruns;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod stream_tap;
-#[cfg(all(target_os = "linux", feature = "desktop"))]
-pub mod audio_out;
-#[cfg(all(target_os = "linux", feature = "desktop"))]
-pub mod audio_pipe;
-#[cfg(all(target_os = "linux", feature = "desktop"))]
-pub mod audio_sink;
 pub mod bench;
 #[cfg(feature = "os")]
 pub mod cec_link;
@@ -82,6 +75,8 @@ pub mod programme_card;
 pub mod playing_guide;
 pub mod live_prefs;
 pub mod guide_worker;
+#[cfg(test)]
+mod rearm_registry;
 pub mod live_paint;
 pub mod view_live;
 pub mod panel;
@@ -159,6 +154,5 @@ pub mod webos_host;
 pub mod webos_input;
 pub mod webos_update;
 pub mod presented_player;
-pub mod video_hole;
 #[cfg(any(feature = "webos", feature = "desktop"))]
 pub mod video_feed;

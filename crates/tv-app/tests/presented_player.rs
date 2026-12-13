@@ -465,7 +465,7 @@ fn live_app_watched(
     app.wait_loaded();
     let (player, _) = fake_player(media("h264", "aac"), false, size, 100_000, None);
     *watch = Some(player.rect_watch());
-    app.use_presented(player, gpu, st);
+    app.use_presented(player);
     app.start_playback_for_scene(MediaId::new("demo", "movie-1"));
     app.wait_loaded();
     for _ in 0..30 {
@@ -600,7 +600,7 @@ fn the_hole_is_gone_when_nothing_plays() {
     let mut app = App::stress();
     app.wait_loaded();
     let (player, _) = player_for(media("h264", "aac"), false, (1920, 1080));
-    app.use_presented(player, &gpu, &mut st);
+    app.use_presented(player);
     assert_eq!(app.video_hole(), None);
 }
 

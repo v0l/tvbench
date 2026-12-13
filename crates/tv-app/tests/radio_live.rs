@@ -234,7 +234,7 @@ fn radio_services_play_with_a_radio_screen_zap_between_radio_only_and_go_back() 
         eprintln!("skipped: no gpu");
         return;
     };
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     let mut st = Stage::with_gpu(gpu.clone()).unwrap();
     let mut a = app("journey", gpu, &mut st);
     a.open_tab(tv_app::nav::Destination::Live.index());
@@ -305,7 +305,7 @@ fn the_video_path_never_starts_an_audio_only_service() {
         eprintln!("skipped: no gpu");
         return;
     };
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     let base = serve();
     let mut player = LuminaPlayer::new(gpu, glass_bench_render::SCENE_FORMAT);
     player.start(&format!("{base}/rte"), 0).unwrap();

@@ -75,13 +75,10 @@ fn main() {
     let secs: f64 = std::env::args().nth(2).and_then(|s| s.parse().ok()).unwrap_or(12.0);
     let monitor = std::env::var("HDRCHECK_MONITOR").unwrap_or_else(|_| "DP-1".into());
     if std::env::var_os("HDRCHECK_REAL_AUDIO").is_none() {
-        tv_app::audio_sink::use_fake();
+        lumina_video_core::audio_output::set_null_output(true);
     }
     if let Some(device) = std::env::var("HDRCHECK_SINK").ok().filter(|d| !d.is_empty()) {
-        tv_app::audio_sink::install(tv_app::audio_sink::SinkChoice {
-            device: Some(device),
-            delay_ms: 0,
-        });
+        lumina_video_core::audio_output::set_preferred_output(lumina_video_core::audio_output::find_output_id(&device));
     }
     if std::env::var_os("HDRCHECK_SOFTWARE").is_some() {
         tv_app::decoder_probe::force_software(true);

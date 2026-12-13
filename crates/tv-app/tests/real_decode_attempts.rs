@@ -56,7 +56,7 @@ fn a_missing_first_device_falls_through_to_the_visible_gpu_for_a_4k_hevc_clip() 
         eprintln!("ffmpeg with libx265 is not available");
         return;
     };
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     let need = StreamNeed {
         codec: "hevc".into(),
         profile: Some("Main".into()),

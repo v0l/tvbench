@@ -61,7 +61,7 @@ fn play_cut_judged(name: &str, secs: f32, software_only: bool, judge_rate: bool)
         eprintln!("{name} is not in the fixtures, skipping");
         return;
     }
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     if software_only {
         software_decoders_only();
     } else {
@@ -182,7 +182,7 @@ fn an_hls_rendition_plays() {
         eprintln!("no hls cut, skipping");
         return;
     }
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     let gpu = {
         let stage = Stage::new().unwrap();
         stage.r.gpu.clone()

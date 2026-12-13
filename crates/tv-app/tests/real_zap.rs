@@ -126,7 +126,7 @@ fn real_zaps_from_cold_and_between_channels() {
     );
     let data = Data::new(r);
     let gpu = lavapipe_gpu().expect("lavapipe");
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     let mut pb = Playback::new(Box::new(LuminaPlayer::new(gpu, SCENE_FORMAT)));
     for (n, id) in ids.iter().enumerate() {
         for k in 0..rounds {

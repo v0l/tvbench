@@ -113,7 +113,7 @@ fn lumina_player_plays_a_real_file_and_reports_tracks_and_chapters() {
         eprintln!("ffmpeg missing, skipping");
         return;
     };
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     p.start(&format!("file://{}", video.display()), 0).unwrap();
     assert!(p.is_running());
@@ -170,7 +170,7 @@ fn a_restart_right_after_a_stop_still_plays_and_the_main_thread_never_waits_for_
     let Some((dir, video)) = rich_video() else {
         return;
     };
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     let url = format!("file://{}", video.display());
     let cold = Instant::now();
@@ -213,7 +213,7 @@ fn lumina_player_resumes_from_a_start_offset() {
     let Some((dir, video)) = rich_video() else {
         return;
     };
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     p.start(&format!("file://{}", video.display()), 5).unwrap();
     let ev = pump(&mut p, 30, |ev, _| {
@@ -247,7 +247,7 @@ fn a_resumed_25_fps_mkv_shows_frames_at_the_resume_point_within_two_seconds() {
     if !made.map(|o| o.status.success()).unwrap_or(false) {
         return;
     }
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     let started = Instant::now();
     p.start(&format!("file://{}", video.display()), 10).unwrap();
@@ -296,11 +296,8 @@ fn a_resumed_mkv_on_the_real_sink_path_is_in_sync_within_two_seconds() {
     let ready = made.map(|o| o.status.success()).unwrap_or(false);
     let mut to_sync = None;
     if ready {
-        tv_app::audio_sink::use_real();
-        tv_app::audio_sink::install(tv_app::audio_sink::SinkChoice {
-            device: Some(format!("pipewire:NODE={node}")),
-            delay_ms: 0,
-        });
+        lumina_video_core::audio_output::set_null_output(false);
+        lumina_video_core::audio_output::set_preferred_output(lumina_video_core::audio_output::find_output_id(&node));
         let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
         let started = Instant::now();
         p.start(&format!("file://{}", video.display()), 10).unwrap();
@@ -411,7 +408,7 @@ fn decoded_frames_draw_on_the_renderers_own_device_with_aspect_modes() {
     let Some((dir, video)) = rich_video() else {
         return;
     };
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     let mut p = LuminaPlayer::new(gpu.clone(), SCENE_FORMAT);
     p.start(&format!("file://{}", video.display()), 0).unwrap();
     pump(&mut p, 30, |_, p| p.has_frame());
@@ -447,7 +444,7 @@ fn a_software_decoded_hdr10_file_keeps_ten_bit_frames_and_its_colour() {
     let Some(gpu) = lavapipe_gpu() else {
         return;
     };
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     tv_app::decoder_probe::force_software(true);
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     let path = format!("{}/tests/data/hdr10.mp4", env!("CARGO_MANIFEST_DIR"));
@@ -489,7 +486,7 @@ fn a_gpu_without_sixteen_bit_textures_plays_a_ten_bit_file_without_validation_er
     }
     assert!(!gpu.device.features().contains(wgpu::Features::TEXTURE_FORMAT_16BIT_NORM));
     let gpu = std::sync::Arc::new(gpu);
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     tv_app::decoder_probe::force_software(true);
     let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
     let mut p = LuminaPlayer::new(gpu.clone(), SCENE_FORMAT);
@@ -523,7 +520,7 @@ fn a_gpu_validation_error_ends_the_playback_with_a_shown_failure() {
     }
     tv_app::diag::install_gpu_handlers(&gpu.device, None);
     let gpu = std::sync::Arc::new(gpu);
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     tv_app::decoder_probe::force_software(true);
     let mut p = LuminaPlayer::new(gpu.clone(), SCENE_FORMAT);
     let path = format!("{}/tests/data/hdr10.mp4", env!("CARGO_MANIFEST_DIR"));
@@ -566,7 +563,7 @@ fn a_hardware_decoded_hdr10_file_reads_hardware_and_keeps_ten_bit_frames() {
     if tv_app::decoder_probe::devices().is_empty() {
         return;
     }
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     tv_app::decoder_probe::force_hardware();
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     let path = format!("{}/tests/data/hdr10.mp4", env!("CARGO_MANIFEST_DIR"));

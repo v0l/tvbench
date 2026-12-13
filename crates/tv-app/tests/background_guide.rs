@@ -259,3 +259,21 @@ fn a_restart_shows_the_cached_guide_at_once() {
     assert!(log2.tunes.lock().unwrap().is_empty(), "no tuner needed to show the cache");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_tuner_with_no_transponders_is_asked_once_a_minute_not_every_frame() {
+    let log = Arc::new(Log::default());
+    let dir = std::env::temp_dir().join(format!("tvb-bgapp-{}-empty", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (mut a, dir) = app_in(&dir, log, false);
+    a.open_tab(tv_app::nav::Destination::Live.index());
+    a.settle(10.5);
+    for _ in 0..60 {
+        a.settle(1.0);
+        std::thread::sleep(Duration::from_millis(3));
+    }
+    assert!(a.guide.steps_started >= 1, "the worker never asked");
+    assert!(a.guide.steps_started <= 3, "{} steps in a simulated minute", a.guide.steps_started);
+    let _ = std::fs::remove_dir_all(dir);
+}

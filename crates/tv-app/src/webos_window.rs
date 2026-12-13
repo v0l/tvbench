@@ -564,7 +564,7 @@ fn run_webos_window(log: &mut Log) -> Result<()> {
         config.size,
     )
     .with_plane(Box::new(ExportedPlane::open()?));
-    app.use_presented(player, &gpu, &mut stage);
+    app.use_presented(player);
     app.set_refresh_hz(60.0);
     tv_app::remote_boot::attach_from_env(&mut app);
 

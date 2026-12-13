@@ -12,12 +12,9 @@ fn main() {
         .and_then(|s| s.parse().ok())
         .unwrap_or(8.0);
     if let Some(device) = std::env::var("PLAYCHECK_SINK").ok().filter(|d| !d.is_empty()) {
-        tv_app::audio_sink::install(tv_app::audio_sink::SinkChoice {
-            device: Some(device),
-            delay_ms: 0,
-        });
+        lumina_video_core::audio_output::set_preferred_output(lumina_video_core::audio_output::find_output_id(&device));
     } else if std::env::var_os("PLAYCHECK_REAL_AUDIO").is_none() {
-        tv_app::audio_sink::use_fake();
+        lumina_video_core::audio_output::set_null_output(true);
     }
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
         backends: wgpu::Backends::VULKAN,
@@ -88,7 +85,7 @@ fn main() {
                 r.decoded_size,
                 c.queue_depth,
                 r.decoder.as_ref().map(|d| (&d.element, &d.reason)),
-                tv_app::audio_sink::live().map(|l| (l.device, l.underruns, l.queued_ms)),
+                r.sink_caps,
                 r.shown,
             );
         }

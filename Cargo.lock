@@ -2316,7 +2316,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_core"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=60ac1e093751dda23e656778f0ac8b76346b32f7#60ac1e093751dda23e656778f0ac8b76346b32f7"
+source = "git+https://github.com/v0l/glass_bench?rev=0971ba32f26a1c1217aa9fde8d44c06d470a1251#0971ba32f26a1c1217aa9fde8d44c06d470a1251"
 dependencies = [
  "serde",
  "unicode-segmentation",
@@ -2325,12 +2325,12 @@ dependencies = [
 [[package]]
 name = "glass_bench_fonts"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=60ac1e093751dda23e656778f0ac8b76346b32f7#60ac1e093751dda23e656778f0ac8b76346b32f7"
+source = "git+https://github.com/v0l/glass_bench?rev=0971ba32f26a1c1217aa9fde8d44c06d470a1251#0971ba32f26a1c1217aa9fde8d44c06d470a1251"
 
 [[package]]
 name = "glass_bench_render"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=60ac1e093751dda23e656778f0ac8b76346b32f7#60ac1e093751dda23e656778f0ac8b76346b32f7"
+source = "git+https://github.com/v0l/glass_bench?rev=0971ba32f26a1c1217aa9fde8d44c06d470a1251#0971ba32f26a1c1217aa9fde8d44c06d470a1251"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2347,7 +2347,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_ui"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=60ac1e093751dda23e656778f0ac8b76346b32f7#60ac1e093751dda23e656778f0ac8b76346b32f7"
+source = "git+https://github.com/v0l/glass_bench?rev=0971ba32f26a1c1217aa9fde8d44c06d470a1251#0971ba32f26a1c1217aa9fde8d44c06d470a1251"
 dependencies = [
  "glass_bench_core",
  "glass_bench_render",
@@ -2356,7 +2356,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_widgets"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=60ac1e093751dda23e656778f0ac8b76346b32f7#60ac1e093751dda23e656778f0ac8b76346b32f7"
+source = "git+https://github.com/v0l/glass_bench?rev=0971ba32f26a1c1217aa9fde8d44c06d470a1251#0971ba32f26a1c1217aa9fde8d44c06d470a1251"
 dependencies = [
  "glass_bench_core",
  "glass_bench_render",
@@ -3225,7 +3225,7 @@ checksum = "7f66e8d5d03f609abc3a39e6f08e4164ebf1447a732906d39eb9b99b7919ef39"
 [[package]]
 name = "lumina-video-core"
 version = "0.2.2"
-source = "git+https://github.com/v0l/lumina-video.git?rev=4e206a62808a3bcac79c368d3559325f72778f8a#4e206a62808a3bcac79c368d3559325f72778f8a"
+source = "git+https://github.com/v0l/lumina-video.git?rev=14c7d42157e8e20a07e2fef535f78732f3d7413a#14c7d42157e8e20a07e2fef535f78732f3d7413a"
 dependencies = [
  "android-activity",
  "ash",
@@ -5357,7 +5357,6 @@ dependencies = [
 name = "tv-app"
 version = "0.1.0"
 dependencies = [
- "alsa",
  "anyhow",
  "arboard",
  "ash",

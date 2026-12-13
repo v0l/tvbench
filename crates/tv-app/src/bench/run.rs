@@ -395,7 +395,7 @@ pub fn attach_player_for_scenario(
     {
         #[cfg(target_os = "linux")]
         if sink == BenchSink::Fake {
-            crate::audio_sink::use_fake();
+            lumina_video_core::audio_output::set_null_output(true);
         }
         app.use_lumina(gpu, stage);
         if sink == BenchSink::System {

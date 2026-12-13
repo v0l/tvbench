@@ -32,14 +32,14 @@ The whole workspace run must stay under 10 minutes and every single test under 1
 
 | Area | Filter | Budget |
 |---|---|---|
-| Decoders and players | `^tv-app(::desktop \|::radio_live \| (audio_sink\|audio_probe\|decoder_probe\|platform\|colour_probe\|scan_probe\|radio_player)::)` | 230s |
+| Decoders and players | `^tv-app(::desktop \|::radio_live \| (audio_probe\|decoder_probe\|platform\|colour_probe\|scan_probe\|radio_player)::)` | 230s |
 | Layout | `tv-app::layout ` | 400s |
 | Navigation | `tv-app::navigation ` | 390s |
 | Player UI | `tv-app::player ` | 210s |
 | Live TV | `tv-app::live ` | 120s |
 | Library | `tv-app::library ` | 200s |
 | System | `tv-app::system ` | 90s |
-| tv-app lib | `^tv-app (?!(audio_sink\|audio_probe\|decoder_probe\|platform\|colour_probe\|scan_probe\|radio_player)::)` | 170s |
+| tv-app lib | `^tv-app (?!(audio_probe\|decoder_probe\|platform\|colour_probe\|scan_probe\|radio_player)::)` | 170s |
 | Providers | `^tv-providers` | 130s |
 | Store | `^tv-store` | 80s |
 | Core | `^tv-core` | 100s |
