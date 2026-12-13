@@ -37,7 +37,11 @@ fn options() -> DecodeOptions {
             node: node.to_string(),
         })
         .collect();
-    let candidates = tv_app::decoder_probe::candidates_of(&devices);
+    let mut candidates: Vec<_> = devices.iter().map(tv_app::decoder_probe::candidate_of).collect();
+    candidates.push(tv_core::media_policy::decode_attempts::DecodeCandidate::software(
+        tv_app::decoder_probe::SOFTWARE,
+        0,
+    ));
     assert_eq!(candidates[0].factory, GPU0);
     assert_eq!(candidates[1].factory, GPU1);
     DecodeOptions {

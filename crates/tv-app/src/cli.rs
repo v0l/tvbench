@@ -31,6 +31,28 @@ pub fn run(args: &[String], dir: &Path, stdin: &mut dyn FnMut() -> String) -> Re
     }
 }
 
+pub const PLAY_USAGE: &str = "usage: tvbench play caps [--json]\n       tvbench play plan SOURCE [--json]\n       tvbench play check SOURCE [--seconds N] [--null-audio] [--software] [--mask-16bit] [--json]\n       SOURCE is a file, a URL or a provider:id item";
+
+pub fn is_help(args: &[String]) -> bool {
+    matches!(args, [a] if a == "--help" || a == "-h")
+}
+
+pub fn app_usage() -> String {
+    format!(
+        "usage: tvbench [--version | --help]\n       tvbench --bench [--bench-headless] [--bench-item ITEM] [--bench-secs N] [--bench-scenario NAME] [--bench-out DIR]\n       {}\n       {}\n       {}",
+        USAGE.replace("usage: ", "").replace('\n', "\n       "),
+        PLAY_USAGE.replace("usage: ", "").replace('\n', "\n       "),
+        "With no arguments tvbench starts the app."
+    )
+}
+
+pub fn unknown_arguments(args: &[String], bench_requested: bool) -> Option<String> {
+    if args.is_empty() || bench_requested {
+        return None;
+    }
+    Some(format!("unknown arguments: {}\n{}", args.join(" "), app_usage()))
+}
+
 pub const USAGE: &str = "usage: tvbench config path | export [--with-secrets] | import FILE | get KEY | set KEY VALUE | keys\n       tvbench db check | clear-cache\n       tvbench log path | tail [-n N] | export | level [info|debug|trace|FILTER]";
 
 fn log_tail(dir: &Path, n: usize) -> String {
@@ -117,6 +139,20 @@ fn check(dir: &Path) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unknown_arguments_print_usage_instead_of_starting_the_app() {
+        let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(unknown_arguments(&[], false).is_none());
+        assert!(unknown_arguments(&a(&["--bench"]), true).is_none());
+        for bad in [&["--wat"][..], &["play"], &["nonsense", "x"], &["-x"]] {
+            let message = unknown_arguments(&a(bad), false).unwrap();
+            assert!(message.contains("usage: tvbench"), "{message}");
+            assert!(message.contains("play check"));
+        }
+        assert!(is_help(&a(&["--help"])) && is_help(&a(&["-h"])));
+        assert!(!is_help(&a(&["--help", "x"])));
+    }
 
     fn dir(name: &str) -> std::path::PathBuf {
         let d = std::env::temp_dir().join(format!("tvb-cli-{name}-{}", std::process::id()));

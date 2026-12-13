@@ -344,7 +344,7 @@ fn device_key(d: &Device) -> String {
     }
 }
 
-fn candidate_of(d: &Device) -> tv_core::media_policy::decode_attempts::DecodeCandidate {
+pub fn candidate_of(d: &Device) -> tv_core::media_policy::decode_attempts::DecodeCandidate {
     use tv_core::media_policy::decode_attempts::{DecodeCandidate, DecodeDevice};
     DecodeCandidate::hardware(
         &format!("hwmedia {}", d.backend),
@@ -355,12 +355,6 @@ fn candidate_of(d: &Device) -> tv_core::media_policy::decode_attempts::DecodeCan
         if d.backend == "nvidia" { 2 } else { 1 },
     )
     .with_factory(&format!("hwmedia:{}:{}", d.backend, d.node))
-}
-
-pub fn candidates_of(devices: &[Device]) -> Vec<tv_core::media_policy::decode_attempts::DecodeCandidate> {
-    let mut out: Vec<_> = devices.iter().map(candidate_of).collect();
-    out.push(tv_core::media_policy::decode_attempts::DecodeCandidate::software(SOFTWARE, 0));
-    out
 }
 
 pub fn physical_reports(
@@ -384,16 +378,45 @@ pub fn physical_reports(
 pub fn options_for(
     need: &tv_core::media_policy::decode_attempts::StreamNeed,
 ) -> tv_core::media_policy::decode_attempts::DecodeOptions {
-    let _ = need;
     if software_forced() {
         return tv_core::media_policy::decode_attempts::DecodeOptions::default();
     }
+    let hardware = devices()
+        .into_iter()
+        .map(|d| {
+            let caps = backend_for(&d).capabilities();
+            (d, caps)
+        })
+        .collect();
+    let mut options = options_from(need, hardware, &lumina_video_core::capabilities::software_decoders());
+    options.devices = physical_reports(
+        lumina_video_core::gpu_memory::cuda_devices(),
+        lumina_video_core::gpu_memory::visible_indices(std::env::var("CUDA_VISIBLE_DEVICES").ok().as_deref()),
+    );
+    options
+}
+
+pub fn options_from(
+    need: &tv_core::media_policy::decode_attempts::StreamNeed,
+    hardware: Vec<(Device, hwmedia::Capabilities)>,
+    software: &[lumina_video_core::playback_plan::DecoderCaps],
+) -> tv_core::media_policy::decode_attempts::DecodeOptions {
+    let accepts = |d: &lumina_video_core::playback_plan::DecoderCaps| {
+        d.refusal_for(&need.codec, need.bit_depth, need.width, need.height).is_none()
+    };
+    let mut candidates: Vec<_> = hardware
+        .iter()
+        .filter(|(_, caps)| {
+            lumina_video_core::capabilities::hardware_decoders(caps).iter().any(accepts)
+        })
+        .map(|(d, _)| candidate_of(d))
+        .collect();
+    if software.iter().any(accepts) {
+        candidates.push(tv_core::media_policy::decode_attempts::DecodeCandidate::software(SOFTWARE, 0));
+    }
     tv_core::media_policy::decode_attempts::DecodeOptions {
-        candidates: candidates_of(&devices()),
-        devices: physical_reports(
-            lumina_video_core::gpu_memory::cuda_devices(),
-            lumina_video_core::gpu_memory::visible_indices(std::env::var("CUDA_VISIBLE_DEVICES").ok().as_deref()),
-        ),
+        candidates,
+        devices: Vec::new(),
     }
 }
 
@@ -705,30 +728,47 @@ mod tests {
     }
 
     #[test]
-    fn each_device_is_a_hardware_candidate_with_software_last() {
-        let devices = vec![
-            gpu(0),
-            gpu(1),
-            Device {
-                backend: "vaapi",
-                index: 0,
-                ordinal: 0,
-                node: "/dev/dri/renderD129".into(),
-            },
-        ];
-        let c = candidates_of(&devices);
-        let names: Vec<String> = c.iter().map(|c| c.name()).collect();
-        assert_eq!(
-            names,
-            [
-                "hwmedia nvidia on GPU 0",
-                "hwmedia nvidia on GPU 1",
-                "hwmedia vaapi on /dev/dri/renderD129",
-                "ffmpeg software"
-            ]
+    fn a_hardware_only_hevc_device_leaves_h264_to_the_builds_software_decoder() {
+        use lumina_video_core::playback_plan::DecoderCaps;
+        use tv_core::media_policy::decode_attempts::StreamNeed;
+        let mut caps = hwmedia::Capabilities::empty("fake");
+        let mut e = hwmedia::CodecCaps::new(
+            hwmedia::Media::Video,
+            hwmedia::Direction::Decode,
+            hwmedia::Codec::Hevc,
+            hwmedia::Implementation::Hardware,
         );
-        assert_eq!(c[1].device.as_ref().unwrap().key, "cuda:1");
-        assert!(!c[3].hardware);
+        e.bit_depths = vec![8, 10];
+        caps.entries.push(e);
+        let software: Vec<DecoderCaps> = ["h264", "hevc"]
+            .iter()
+            .map(|c| DecoderCaps {
+                name: format!("software {c}"),
+                hardware: false,
+                codec: c.to_string(),
+                max_width: u32::MAX,
+                max_height: u32::MAX,
+                bit_depths: vec![],
+            })
+            .collect();
+        let need = |codec: &str| StreamNeed {
+            codec: codec.into(),
+            profile: None,
+            bit_depth: 8,
+            width: 1920,
+            height: 1080,
+            level: None,
+        };
+        let names = |codec: &str| -> Vec<String> {
+            options_from(&need(codec), vec![(gpu(0), caps.clone())], &software)
+                .candidates
+                .iter()
+                .map(|c| c.name())
+                .collect()
+        };
+        assert_eq!(names("h264"), ["ffmpeg software"]);
+        assert_eq!(names("hevc"), ["hwmedia nvidia on GPU 0", "ffmpeg software"]);
+        assert!(options_from(&need("av1"), vec![(gpu(0), caps)], &software).candidates.is_empty());
     }
 
     #[test]

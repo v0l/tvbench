@@ -32,6 +32,8 @@ pub mod bench;
 #[cfg(feature = "os")]
 pub mod cec_link;
 pub mod cli;
+#[cfg(all(target_os = "linux", any(feature = "desktop", feature = "webos")))]
+pub mod play_cli;
 pub mod clipboard;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod colour_probe;

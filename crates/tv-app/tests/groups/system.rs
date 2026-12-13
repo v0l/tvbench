@@ -5,6 +5,8 @@ mod boot_diag;
 mod device_wiring;
 #[path = "../diag.rs"]
 mod diag;
+#[path = "../play_cli.rs"]
+mod play_cli;
 #[path = "../direct_display.rs"]
 #[cfg(feature = "os")]
 mod direct_display;

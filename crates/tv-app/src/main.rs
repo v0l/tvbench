@@ -25,6 +25,25 @@ fn main() -> anyhow::Result<()> {
         println!("tvbench {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
+    if tv_app::cli::is_help(&args) {
+        println!("{}", tv_app::cli::app_usage());
+        return Ok(());
+    }
+    #[cfg(all(target_os = "linux", any(feature = "desktop", feature = "webos")))]
+    if tv_app::play_cli::is_play(&args) {
+        tv_app::app_log::init_console();
+        let dir = tv_app::config::config_dir();
+        return match tv_app::play_cli::run(&args, &dir) {
+            Ok(out) => {
+                print!("{out}");
+                Ok(())
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(2);
+            }
+        };
+    }
     if tv_app::cli::is_command(&args) {
         tv_app::app_log::init_console();
         let dir = tv_app::config::config_dir();
@@ -51,6 +70,10 @@ fn main() -> anyhow::Result<()> {
     tv_app::app_log::log_startup(&config_dir, &tv_app::images::default_cache_dir());
     let options = tv_app::bench::options::parse_args(&args, &|k| std::env::var(k).ok())
         .map_err(anyhow::Error::msg)?;
+    if let Some(message) = tv_app::cli::unknown_arguments(&args, options.is_some()) {
+        eprintln!("{message}");
+        std::process::exit(2);
+    }
     if options.as_ref().is_some_and(|o| o.passes) {
         glass_bench_render::request_gpu_timestamps(true);
     }
