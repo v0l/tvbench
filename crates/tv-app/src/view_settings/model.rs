@@ -269,12 +269,6 @@ impl SettingsView {
                     .collect(),
                 env.settings.refresh_match.index(),
             ),
-            Pref::HdrOutput => choice(
-                &slug,
-                &label,
-                strings(&["Off", "Auto"]),
-                usize::from(env.settings.hdr_output),
-            ),
             Pref::Deinterlace => choice(
                 &slug,
                 &label,

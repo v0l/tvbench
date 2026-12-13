@@ -22,18 +22,18 @@ fn a_deep_link_opens_the_row_from_any_screen() {
     a.wait_loaded();
     a.settle(0.4);
     assert_eq!(a.screen_name(), "home");
-    assert!(a.open_settings("picture/hdr-output"));
+    assert!(a.open_settings("picture/deinterlace"));
     assert_eq!(a.screen_name(), "settings");
     assert_eq!(a.settings_view().unwrap().category(), CategoryId::Picture);
-    assert_eq!(focused_pref(&a), Some(Pref::HdrOutput));
+    assert_eq!(focused_pref(&a), Some(Pref::Deinterlace));
 }
 
 #[test]
 fn a_deep_link_written_for_the_old_categories_still_opens_its_row() {
     let mut a = app();
-    assert!(a.open_settings("video/hdr-output"));
-    assert_eq!(a.settings_view().unwrap().category(), CategoryId::Picture);
-    assert_eq!(focused_pref(&a), Some(Pref::HdrOutput));
+    assert!(a.open_settings("video/reduced-motion"));
+    assert_eq!(a.settings_view().unwrap().category(), CategoryId::Accessibility);
+    assert_eq!(focused_pref(&a), Some(Pref::ReducedMotion));
     assert!(a.open_settings("remote/key-hints"));
     assert_eq!(a.settings_view().unwrap().category(), CategoryId::Accessibility);
     assert_eq!(focused_pref(&a), Some(Pref::KeyHints));

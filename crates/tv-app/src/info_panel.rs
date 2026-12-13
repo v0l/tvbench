@@ -16,12 +16,15 @@ const COLUMN_GAP: f32 = 48.0;
 const LABEL_W: f32 = 176.0;
 const MAX_HEIGHT_FRACTION: f32 = 0.6;
 const MODE_LABEL: &str = "Play mode";
+const ACTION_W: f32 = 160.0;
+const ACTION_H: f32 = 36.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PanelRow {
     pub section: &'static str,
     pub label: String,
     pub value: String,
+    pub action: Option<crate::playback_info::RowAction>,
 }
 
 pub fn flat_rows(info: &PlaybackInfo) -> Vec<PanelRow> {
@@ -35,6 +38,7 @@ pub fn flat_rows(info: &PlaybackInfo) -> Vec<PanelRow> {
                 section: s.title,
                 label: r.label.clone(),
                 value: r.value.clone(),
+                action: r.action,
             });
         }
     }
@@ -372,6 +376,22 @@ fn paint_column(
                     }
                     let label_c = if f { INK.alpha(0.7) } else { txt(0.6) };
                     let value_c = if f { INK } else { txt(0.96) };
+                    let button_w = r.action.map_or(0.0, |_| ACTION_W + 16.0);
+                    if let Some(action) = r.action {
+                        let b = Rect::new(
+                            rr.right() - 16.0 - ACTION_W,
+                            if narrow { rr.bottom() - ACTION_H - 6.0 } else { rr.y + (rr.h - ACTION_H) * 0.5 },
+                            ACTION_W,
+                            ACTION_H,
+                        );
+                        p.fill(b, ACTION_H * 0.5, accent.alpha(if f { 1.0 } else { 0.85 }));
+                        p.text(
+                            b.x,
+                            b.y + (b.h - 22.0 * 1.25) * 0.5,
+                            action.label(),
+                            TextStyle::new(22.0, 700, INK).width(b.w).align(TextAlign::Center).lines(1),
+                        );
+                    }
                     if narrow {
                         p.text(
                             rr.x + 16.0,
@@ -379,7 +399,7 @@ fn paint_column(
                             &r.label,
                             TextStyle::new(20.0, 500, label_c).width(rr.w - 32.0).lines(1),
                         );
-                        let vw = value_width(area.w, true, true);
+                        let vw = value_width(area.w, true, true) - button_w;
                         p.text(
                             rr.x + 16.0,
                             rr.y + 40.0,
@@ -397,9 +417,9 @@ fn paint_column(
                         &r.label,
                         TextStyle::new(24.0, 500, label_c).width(LABEL_W).lines(1),
                     );
-                    let vw = value_width(area.w, !r.label.is_empty(), false);
+                    let vw = value_width(area.w, !r.label.is_empty(), false) - button_w;
                     p.text(
-                        rr.right() - 16.0 - vw,
+                        rr.right() - 16.0 - button_w - vw,
                         rr.y + (rr.h - 26.0 * 1.25) * 0.5,
                         &r.value,
                         value_style(value_c, vw, false),

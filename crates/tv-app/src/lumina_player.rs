@@ -947,11 +947,20 @@ impl Player for LuminaPlayer {
             #[cfg(target_os = "linux")]
             {
                 let tap = self.tap.as_ref().map(|t| t.reading());
+                let stall = self.clock.as_ref().and_then(|c| {
+                    crate::audio_probe::clock_stall(
+                        c.samples_played(),
+                        core.position(),
+                        crate::audio_sink::live().as_ref().map(|l| l.device.as_str()),
+                        crate::audio_sink::last_error().as_deref(),
+                    )
+                });
                 let health = crate::audio_probe::health(
                     Some(metrics.current_drift_us),
                     out.fps,
                     core.frame_rate(),
                     tap.as_ref(),
+                    stall,
                 );
                 crate::audio_probe::trace(&health);
                 out.audio_health = Some(health);

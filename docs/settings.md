@@ -21,7 +21,7 @@ Tests fail when a `Pref` has no category or section, appears twice, sits somewhe
 
 Settings is drawn by `glass_bench_widgets::settings::SettingsScreen` over a `SettingsModel` that `view_settings/model.rs` builds from the registry each frame. Sections, segmented choices, sliders, toggles, pickers, chevrons with live hints and detail lines all come from the widget. Only Sources keeps its own card rows (five buttons per source), through the widget's custom row slot.
 
-`settings_rows` builds a `glass_bench_core::settings::SettingsModel` from the registry. Every row has a path `category/row` in lower case with hyphens, for example `picture/hdr-output` or `sound/audio-output`, and every category a path such as `subtitles`. A path written for the old categories (`video/hdr-output`, `system/logs`) still opens its row. `App::open_settings(path)` opens Settings on that row (or selects that category) from any screen; an unknown path changes nothing. Typing letters while Settings has focus searches labels, help and category names and moves focus to the first match; letters typed within 1.2 seconds add to the query. glass_bench's `ui::SettingsView` is not used because the rows carry live values, a summary per category, icons, the help strip and the Sources cards.
+`settings_rows` builds a `glass_bench_core::settings::SettingsModel` from the registry. Every row has a path `category/row` in lower case with hyphens, for example `picture/quality` or `sound/audio-output`, and every category a path such as `subtitles`. A path written for the old categories (`picture/quality`, `system/logs`) still opens its row. `App::open_settings(path)` opens Settings on that row (or selects that category) from any screen; an unknown path changes nothing. Typing letters while Settings has focus searches labels, help and category names and moves focus to the first match; letters typed within 1.2 seconds add to the query. glass_bench's `ui::SettingsView` is not used because the rows carry live values, a summary per category, icons, the help strip and the Sources cards.
 
 ## Categories
 
@@ -48,7 +48,6 @@ Every value a row changes is stored in `config.db` through `tv_store::settings` 
 | `reduced_motion` | Reduced motion | off |
 | `high_contrast` | High contrast | off |
 | `safe_area` | Safe area margin, percent | 0 |
-| `hdr_output` | HDR output | Auto |
 | `screensaver` | Screensaver, an index into never, 1, 5, 15, 30 minutes | 5 minutes |
 | `key_hints` | Key hints | on |
 | `scroll_anchor` | scroll anchor | 0.38 |
@@ -56,7 +55,8 @@ Every value a row changes is stored in `config.db` through `tv_store::settings` 
 | `live_list_view`, `guide_background`, `guide_quiet`, `guide_only_idle` | Live TV rows | |
 | `metadata_*` | Metadata screen | |
 
-A quality pinned for one run with `--bench-quality` is not stored. `crates/tv-app/tests/stored_settings.rs` changes each value, restarts and checks it, and checks that every older key is still read and written the same way.
+A quality pinned for one run with `--bench-quality` is not stored. `crates/tv-app/tests/stored_settings.rs` changes each value, restarts and checks it, and checks that every older key is still read and written the same way. Only a key whose value changed is written, so a value that was never touched is never stored.
+
 
 ## Keys
 

@@ -46,7 +46,6 @@ pub enum Pref {
     RefreshMatch,
     #[cfg(feature = "os")]
     Power,
-    HdrOutput,
     Deinterlace,
     DeinterlaceQuality,
 }
@@ -98,7 +97,6 @@ impl Pref {
             Pref::RefreshMatch => "Match refresh rate",
             #[cfg(feature = "os")]
             Pref::Power => "Power supply",
-            Pref::HdrOutput => "HDR output",
             Pref::Deinterlace => "Deinterlacing",
             Pref::DeinterlaceQuality => "Deinterlacing quality",
         }
@@ -126,7 +124,6 @@ impl Pref {
             Pref::Benchmark,
             Pref::Logs,
             Pref::ClearCache,
-            Pref::HdrOutput,
             Pref::Deinterlace,
             Pref::DeinterlaceQuality,
         ];
@@ -184,7 +181,7 @@ impl Default for Settings {
             screensaver: 0,
             subtitles: crate::subtitle_prefs::SubtitlePrefs::default(),
             key_hints: true,
-            hdr_output: true,
+            hdr_output: std::env::var("TVBENCH_HDR").map_or(true, |v| v != "off"),
             refresh_match: tv_core::refresh::Match::Auto,
             deinterlace: tv_core::deinterlace::Settings::default(),
             scroll_anchor: tv_core::scroll::ANCHOR,

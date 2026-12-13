@@ -94,7 +94,6 @@ impl SettingsView {
                 env.settings.screensaver = index(value).unwrap_or(0).min(n - 1);
             }
             Pref::Overscan => env.settings.overscan = number(value).unwrap_or(0.0) as u32,
-            Pref::HdrOutput => env.settings.hdr_output = index(value) == Some(1),
             #[cfg(feature = "os")]
             Pref::RefreshMatch => {
                 env.settings.refresh_match =
