@@ -7,6 +7,7 @@ pub struct Cadence<F> {
     frame_interval: Option<Duration>,
     refresh_interval: Option<Duration>,
     last_shown: Option<Instant>,
+    next_due: Option<Instant>,
     pending: VecDeque<F>,
     pub replaced: u64,
 }
@@ -17,6 +18,7 @@ impl<F> Default for Cadence<F> {
             frame_interval: None,
             refresh_interval: None,
             last_shown: None,
+            next_due: None,
             pending: VecDeque::new(),
             replaced: 0,
         }
@@ -35,13 +37,29 @@ impl<F> Cadence<F> {
 
     pub fn reset(&mut self) {
         self.last_shown = None;
+        self.next_due = None;
         self.pending.clear();
     }
 
     fn hold(&self) -> Option<Duration> {
         let frame = self.frame_interval?;
         let refresh = self.refresh_interval?;
-        (frame > refresh).then(|| frame.saturating_sub(refresh / 2))
+        (frame > refresh).then_some(frame)
+    }
+
+    fn due(&self, now: Instant) -> bool {
+        match (self.next_due, self.refresh_interval) {
+            (Some(due), Some(refresh)) => now + refresh / 2 >= due,
+            _ => true,
+        }
+    }
+
+    fn scheduled(&mut self, frame: Duration, now: Instant) {
+        let next = self.next_due.map(|d| d + frame);
+        self.next_due = Some(match next {
+            Some(n) if n + frame > now => n,
+            _ => now + frame,
+        });
     }
 
     pub fn offer(&mut self, frame: Option<F>, now: Instant) -> Option<F> {
@@ -57,11 +75,14 @@ impl<F> Cadence<F> {
         }
         self.pending.front()?;
         let due = match (self.hold(), self.last_shown) {
-            (Some(hold), Some(last)) => now.saturating_duration_since(last) >= hold,
+            (Some(_), Some(_)) => self.due(now),
             _ => true,
         };
         if !due {
             return None;
+        }
+        if let Some(hold) = self.hold() {
+            self.scheduled(hold, now);
         }
         self.last_shown = Some(now);
         self.pending.pop_front()
@@ -163,8 +184,37 @@ mod tests {
     }
 
     #[test]
+    fn twenty_five_on_one_twenty_never_overflows_the_queue_over_a_long_run() {
+        let mut c = Cadence::default();
+        c.set_frame_rate(Some(25.0));
+        c.set_refresh_hz(120.0);
+        let start = Instant::now();
+        let refresh = 1000.0 / 120.0;
+        let mut shown = 0u32;
+        let mut next_frame = 0u32;
+        for v in 0..(120 * 60) {
+            let now = start + ms(v as f64 * refresh + 0.3);
+            let arrived = (v as f64 * refresh) >= next_frame as f64 * 40.0;
+            let frame = arrived.then(|| {
+                next_frame += 1;
+                next_frame
+            });
+            if c.offer(frame, now).is_some() {
+                shown += 1;
+            }
+        }
+        assert_eq!(c.replaced, 0);
+        assert!(shown >= next_frame - 2, "{shown} shown of {next_frame}");
+    }
+
+    #[test]
     fn twenty_five_on_sixty_keeps_the_two_three_pattern_without_one_refresh_steps() {
-        let edge: Vec<u32> = (0..20).flat_map(|i| [i * 5, i * 5 + 1]).collect();
+        let edge: Vec<u32> = (0..20)
+            .flat_map(|i| {
+                let at = (i as f64 * 4.8).round() as u32;
+                [at, at + 1]
+            })
+            .collect();
         let shown = run(25.0, 60.0, &edge);
         assert!(gaps(&shown).iter().all(|g| *g == 2 || *g == 3), "{shown:?}");
     }
