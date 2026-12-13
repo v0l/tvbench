@@ -25,7 +25,7 @@ Counts are of `crates/tv-app/src` on the current main. A "copy" is a separate im
 
 | File and function | State | Focus follow | Wheel and drag | Differs |
 |---|---|---|---|---|
-| `view_home/` `y_target`, `retarget`, `Pointable::scroll` | `Tween` y plus one `Tween` per shelf x | `scroll_target` | own clamp, 0.12 s tween | horizontal per row, row chosen by `hits.row_at` |
+| `view_home/` `y_target`, `retarget`, `Surface::scroll` | `Tween` y plus one `Tween` per shelf x | `scroll_target` | own clamp, 0.12 s tween | horizontal per row, row chosen by `hits.row_at` |
 | `view_library.rs` `poster_scroll`, `retarget`, `scroll` | `Tween` | `scroll_target` with `end_room` and `clearance` | own clamp | indicator track at fixed 260 |
 | `view_search.rs` `retarget`, `scroll` | `Tween` | `poster_scroll` from Library | own clamp | no indicator |
 | `view_details/` `y_target`, `scroll` | `Tween` x and y | `scroll_target` for the season rail only | horizontal only, vertical ignored | no indicator |
@@ -38,7 +38,7 @@ Counts are of `crates/tv-app/src` on the current main. A "copy" is a separate im
 | `info_panel.rs` `item_spans`, `paint_column` | `ListScroll` per column | `ListScroll::follow_span` | shared `Scroller` clamp, held lists snap to an item through `snap_down` | own indicator |
 | `app/pointer_input.rs` `scroll_flow_list` | `list_drag` accumulator | turns drag into Up and Down keys | | a second wheel path for flows |
 
-Duplicates: 11 scroll owners, 9 private wheel clamps, 4 different indicator tracks. The hover rule (`Env::pointer_focus`) is honoured by setting a flag around `focus_at` in `pointer_input.rs` and reading it in 3 views; the others rely on `focus_at` never calling `retarget`. Best base: `scroll_target` (table and property tests in `tv-core/src/scroll.rs`) for the anchor, `glass_bench_ui::list::ScrollState` for wheel, fling and glide. Tests: `scroll_anchor.rs`, `hover_scroll.rs`, `panel_touch.rs`.
+Duplicates: 11 scroll owners, 9 private wheel clamps, 4 different indicator tracks. The hover rule is carried by the `FocusVia` argument of `Surface::focus_at`; views that must not scroll on hover read it. Best base: `scroll_target` (table and property tests in `tv-core/src/scroll.rs`) for the anchor, `glass_bench_ui::list::ScrollState` for wheel, fling and glide. Tests: `scroll_anchor.rs`, `hover_scroll.rs`, `panel_touch.rs`.
 
 ## Focus and navigation
 
@@ -48,7 +48,7 @@ Duplicates: 11 scroll owners, 9 private wheel clamps, 4 different indicator trac
 | private `sel: usize` with hand rolled Up and Down | channels, fixmatch, metadata, network, scan, setup, sources, tuner, `panel.rs` | no column memory, no `Align`, each clamps differently |
 | `tv_core::setup::Keyboard` (a `FocusGrid` inside) | setup, sources, network, metadata, fixmatch | the keyboard's own grid |
 
-Region focus (Menu, Content, Overlay) is owned once by `app/shell.rs`. Pointer focus enters through `Pointable::focus_at` on top level screens, `Panel::focus_cell` on panels and `focus_at` methods with other signatures on network, sources and setup.
+Region focus (Menu, Content, Overlay) is owned once by `app/shell.rs`. Pointer focus enters through `Surface::focus_at` on top level screens, `Panel::focus_cell` on panels and `focus_at` methods with other signatures on network, sources and setup.
 
 ## Back handling
 
@@ -174,9 +174,9 @@ What tvbench now takes from the pinned glass_bench, and where the shared part co
 | `text_input_layout`, `TextInputState`, `text_input_geometry` | `text_widget.rs` (caret, scroll, selection and preedit geometry) | the theme tokens are per theme, not per field: tvbench sets `text_size` and `pad` on a copy of the theme for each field | `text_widget::paint` |
 | `text_input` painter | not adopted | it draws the whole string shifted left under a clip, so the layout check reads text starting outside the window; it also paints the `pill_focus` fill where tvbench fields sit on glass | `scenes.rs` `search_long_query`, `hints_search_cjk` |
 | `ScrollState` | `view_settings/` (offset, wheel, glide) | none for Settings | `settings_categories.rs` `settings_scroll_moves_at_the_same_speed_at_any_frame_rate` |
-| `core::scroll::Scroller` | `view_live/`, `view_home/`, `view_library.rs`, `view_search.rs`, `view_details/`, `view_setup/`, `view_sources/`, `view_network/` and `panel.rs` `paint_list` (offset, wheel, drag, timed glide, reduced motion, extent clamp) through `ui::scroller()`, `ui::wheel_glide()` and the per list scroller in `pointer::Hits` | glass_bench now has `set_insets`, `set_end_room_when_short`, `trailing_for` and the theme `scroll_anchor`. tvbench still wraps the screen lists with `tv_core::scroll::ScrollSpec::screen`; moving them to the insets is open | `Pointable::scroll` in each view; `scroll_walk.rs` walks every row |
+| `core::scroll::Scroller` | `view_live/`, `view_home/`, `view_library.rs`, `view_search.rs`, `view_details/`, `view_setup/`, `view_sources/`, `view_network/` and `panel.rs` `paint_list` (offset, wheel, drag, timed glide, reduced motion, extent clamp) through `ui::scroller()`, `ui::wheel_glide()` and the per list scroller in `router::Hits` | glass_bench now has `set_insets`, `set_end_room_when_short`, `trailing_for` and the theme `scroll_anchor`. tvbench still wraps the screen lists with `tv_core::scroll::ScrollSpec::screen`; moving them to the insets is open | `Surface::scroll` in each view; `scroll_walk.rs` walks every row |
 | `ScrollState` | none: the Settings list scrolls in the widget `Ui` with the theme anchor and `set_end_anchor` | | |
-| scroll indicator | `Indicator::of` in `pointer.rs` builds the thumb for home, library, live and settings | glass_bench has an indicator widget; tvbench adopts it when the pointer mode track is moved | `pointer.rs` |
+| scroll indicator | `page::ScrollBar::of` takes the thumb from the glass_bench `Scroller::thumb` for home, library, live and settings | the thumb geometry is the glass_bench scroller; the fading overlay track is painted by `ui::scroll_bar_fill` | `page.rs` |
 | `Scroller` | `info_panel.rs`, the player menus and `view_scan/` through `list_scroll::ListScroll`, which `pointer::Hits` also uses for flow lists (follow, reveal, hold, wheel glide, touch drag, extent clamp) | none open for these | `scroll_clamp.rs` covers every file that owns a scroller |
 | `Gesture::Drag` | flow lists scroll by `Hits::scroll_rows` (wheel glide, touch drag), no longer Up and Down presses | none | `app/pointer_input.rs` |
 | `ScrollState::follow_focus` | not used | it keeps the row inside a margin; tvbench uses the anchor rule `scroll_target`, so the anchor has to be computed outside and passed to `scroll_to` | `view_settings/` `paint` |
