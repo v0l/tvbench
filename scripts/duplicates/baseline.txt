@@ -15,8 +15,6 @@ clone	crates/tv-providers/src/iptv.rs	crates/tv-providers/src/tuner/provider.rs	
 clone	crates/tv-providers/src/local_folder.rs	crates/tv-providers/src/radio.rs	12	2423
 clone	crates/tv-providers/src/local_folder.rs	crates/tv-providers/src/tuner/provider.rs	12	2423
 clone	crates/tv-providers/src/radio.rs	crates/tv-providers/src/tuner/provider.rs	12	2423
-name	paint_chip	crates/tv-app/src/view_live/paint.rs	paint_chip	2423
-name	paint_chip	crates/tv-app/src/view_live/paint.rs	paint_chips	2423
 name	paint_entry	crates/tv-app/src/view_live/paint.rs	paint_entry	2423
 name	paint_entry	crates/tv-app/src/view_setup/paint.rs	paint_entry	2423
 name	paint_list	crates/tv-app/src/live_paint.rs	paint_list_row	2423

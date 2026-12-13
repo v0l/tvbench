@@ -7,7 +7,7 @@ impl LiveView {
         self.follow_focus();
         crate::panel::paint_backdrop(p, env);
         self.hits.begin();
-        self.paint_chips(st, p, env);
+        self.draw_group_chips(st, p, env);
         self.paint_status(p);
         if self.loading {
             ui::message(p, self.geo.x + 36.0, self.geo.area.y + 24.0, "Loading channels", "");
@@ -41,7 +41,7 @@ impl LiveView {
         self.paint_entry(st, p);
     }
 
-    pub(super) fn paint_chips(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
+    pub(super) fn draw_group_chips(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
         let g = self.geo;
         let skin = ui::skin();
         let n = self.chip_count();
@@ -97,7 +97,7 @@ impl LiveView {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn paint_chip(
+    fn draw_play_button(
         &self,
         st: &mut Stage,
         p: &mut Painter,
@@ -307,7 +307,7 @@ impl LiveView {
         let bh = (size / 0.55_f32).round();
         let b = Rect::new(r.x + pad, r.bottom() - pad - bh, bw, bh);
         self.hits.item(b, None, 0, 98);
-        self.paint_chip(st, p, b, label, size, false, self.focus_visible);
+        self.draw_play_button(st, p, b, label, size, false, self.focus_visible);
     }
 
     pub(super) fn paint_list(&mut self, st: &mut Stage, p: &mut Painter) {
