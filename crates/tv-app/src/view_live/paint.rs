@@ -303,7 +303,7 @@ impl LiveView {
         }
         let label = "Play channel now";
         let size = 24.0;
-        let bw = ui::pill_width(st, label, size);
+        let bw = glass_bench_ui::pill_width(&mut st.r, &ui::skin(), label, size);
         let bh = (size / 0.55_f32).round();
         let b = Rect::new(r.x + pad, r.bottom() - pad - bh, bw, bh);
         self.hits.item(b, None, 0, 98);

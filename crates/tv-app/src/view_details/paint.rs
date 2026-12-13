@@ -201,7 +201,7 @@ impl DetailsView {
         let h = (lines * size * 1.3 + 28.0).max(60.0);
         let rect = Rect::new(x, y, text_w + icon + pad * 3.0, h);
         let f = self.anim.amt(1, 0).clamp(0.0, 1.0);
-        ui::pill_focus(p, rect, 18.0, f, 0.14, 24.0);
+        glass_bench_ui::pill_focus(p, &ui::skin(), rect, 18.0, f, 0.14, 24.0);
         p.ring(rect, 18.0, 2.0, Color::new(1.0, 0.74, 0.38, 0.55 + 0.4 * f));
         let ic = Rect::new(x + pad, y + (h - icon) * 0.5, icon, icon);
         p.ring(ic, icon * 0.5, 3.0, Color::new(1.0, 0.74, 0.38, 1.0));

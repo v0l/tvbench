@@ -395,9 +395,7 @@ impl SearchView {
                 .as_ref()
                 .map(|s| format!("Did you mean {s}?"))
                 .unwrap_or_else(|| "Try fewer letters or a genre.".to_string());
-            ui::message_fit(
-                st,
-                p,
+            glass_bench_ui::message_fit(&mut st.r, p, &ui::skin(),
                 mx,
                 my,
                 lay.right() - mx,

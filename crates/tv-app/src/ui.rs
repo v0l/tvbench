@@ -151,10 +151,6 @@ pub fn hover_split(f: f32) -> (f32, f32) {
     skin().hover_split(f)
 }
 
-pub fn pill_focus(p: &mut Painter, rect: Rect, radius: f32, f: f32, rest: f32, glow: f32) -> f32 {
-    glass_bench_ui::pill_focus(p, &skin(), rect, radius, f, rest, glow)
-}
-
 pub fn txt(a: f32) -> Color {
     skin().txt(a)
 }
@@ -422,10 +418,6 @@ pub fn wall_clock_text() -> String {
 pub const PILL_H: f32 = 44.0;
 pub const PILL_GAP: f32 = 12.0;
 
-pub fn pill_width(st: &mut Stage, text: &str, size: f32) -> f32 {
-    glass_bench_ui::pill_width(&mut st.r, &skin(), text, size)
-}
-
 pub fn pill(
     st: &mut Stage,
     p: &mut Painter,
@@ -529,18 +521,6 @@ pub fn hero_text(
     glass_bench_ui::hero_text(&mut st.r, p, &sk, &args, &mut |r, p, y| {
         badge_row(&audio, r, p, item, x, y, width, details)
     })
-}
-
-pub fn message_fit(
-    st: &mut Stage,
-    p: &mut Painter,
-    x: f32,
-    y: f32,
-    max_w: f32,
-    title: &str,
-    hint: &str,
-) {
-    glass_bench_ui::message_fit(&mut st.r, p, &skin(), x, y, max_w, title, hint);
 }
 
 pub fn clock_hm(secs: i64) -> String {
