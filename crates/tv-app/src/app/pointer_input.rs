@@ -7,7 +7,8 @@ use glass_bench_render::{Painter, TextStyle};
 
 use super::{App, Page};
 use crate::layout::Layout;
-use crate::pointer::{FieldGeom, Pointable, Target};
+use crate::pointer::Pointable;
+use glass_bench_core::router::{FieldGeom, Target};
 use crate::stage::Stage;
 use crate::ui::{self, INK, paper};
 
@@ -141,19 +142,19 @@ impl App {
 
     fn field_geom(&self) -> Option<FieldGeom> {
         if let Some(s) = &self.setup {
-            return s.hits().field.clone();
+            return s.hits().field_geom().cloned();
         }
         if let Some(s) = &self.sources {
-            return s.hits().field.clone();
+            return s.hits().field_geom().cloned();
         }
         if let Some(n) = &self.network_view {
-            return n.hits().field.clone();
+            return n.hits().field_geom().cloned();
         }
         if let Some(p) = &self.panel {
-            return p.hits().field.clone();
+            return p.hits().field_geom().cloned();
         }
         match &self.screen {
-            Page::Search(s) if self.details.is_empty() => s.hits().field.clone(),
+            Page::Search(s) if self.details.is_empty() => s.hits().field_geom().cloned(),
             _ => None,
         }
     }
@@ -881,7 +882,7 @@ impl App {
             .unwrap_or(0)
     }
 
-    fn flow_hits(&self) -> Option<&crate::pointer::Hits> {
+    fn flow_hits(&self) -> Option<&glass_bench_core::router::Hits> {
         if let Some(s) = &self.setup {
             Some(s.hits())
         } else if let Some(s) = &self.sources {
@@ -903,7 +904,7 @@ impl App {
         }
         let rows = self.design_delta(dy) / self.flow_row_pitch();
         if let Some(hits) = self.flow_hits() {
-            hits.scroll_rows(rows, touch);
+            hits.scroll_rows(rows, touch, crate::ui::wheel_glide());
         }
     }
 

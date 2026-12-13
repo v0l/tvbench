@@ -5,7 +5,7 @@ use tv_core::media::FrontendRow;
 use crate::app::Env;
 use crate::jobs::Job;
 use crate::panel::{Panel, PanelOutcome, PanelRow, paint_backdrop, paint_plain_list};
-use crate::pointer::Hits;
+use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 
 type Groups = Vec<(String, Vec<FrontendRow>)>;
@@ -74,7 +74,7 @@ impl TunerView {
             loading: true,
             sel: 0,
             age: 0.0,
-            hits: Hits::default(),
+            hits: crate::ui::hits(),
         }
     }
 
@@ -85,7 +85,7 @@ impl TunerView {
             loading: false,
             sel: 0,
             age: 0.0,
-            hits: Hits::default(),
+            hits: crate::ui::hits(),
         }
     }
 }

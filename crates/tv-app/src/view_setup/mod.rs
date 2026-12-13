@@ -11,7 +11,7 @@ use glass_bench_render::{Painter, TextAlign, TextStyle};
 use crate::app::Env;
 use crate::layout::Layout;
 use crate::osk;
-use crate::pointer::Hits;
+use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 use crate::ui::{self, FocusAnim, INK, paper, txt};
 use crate::view_sources::SourceUi;
@@ -249,7 +249,7 @@ impl SetupView {
             done_age: 0.0,
             traced_code: None,
             geo: Geo::new(&Layout::design()),
-            hits: Hits::default(),
+            hits: crate::ui::hits(),
             source_ui: {
                 let mut u = SourceUi::new();
                 u.heading = "";

@@ -2,7 +2,7 @@ use glass_bench_render::{Painter, TextAlign, TextStyle};
 use tv_core::geom::{Color, Rect};
 
 use crate::glyphs::icon_badge;
-use crate::pointer::Hits;
+use glass_bench_core::router::Hits;
 use crate::ui::{self, INK, paper, txt};
 
 pub const ROW_PITCH: f32 = 104.0;

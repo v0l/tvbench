@@ -54,7 +54,7 @@ pub struct EntryPaint<'a> {
 pub fn paint_entry(
     st: &mut crate::stage::Stage,
     p: &mut Painter,
-    hits: &mut crate::pointer::Hits,
+    hits: &mut glass_bench_core::router::Hits,
     lay: &crate::layout::Layout,
     e: &EntryPaint,
 ) {

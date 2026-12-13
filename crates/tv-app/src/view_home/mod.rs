@@ -12,7 +12,8 @@ use tv_core::provider::RowRole;
 use crate::app::Env;
 use crate::data::{HomeRow, RowState};
 use crate::layout::Layout;
-use crate::pointer::{Hits, Indicator, Pointable};
+use crate::pointer::{Indicator, Pointable};
+use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 use crate::ui::{self, Backdrop, FocusAnim, INK, paper};
 
@@ -203,7 +204,7 @@ impl HomeView {
             base: 700.0,
             hero_dy: 0.0,
             fit_rows: 1,
-            hits: Hits::default(),
+            hits: crate::ui::hits(),
         };
         v.anim.sync(&v.grid, true);
         v.retarget(true, false);

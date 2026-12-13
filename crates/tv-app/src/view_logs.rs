@@ -6,7 +6,7 @@ use tv_core::focus::Key;
 use crate::app::Env;
 use crate::app_log;
 use crate::panel::{Panel, PanelOutcome, PanelRow, paint_backdrop, paint_plain_list};
-use crate::pointer::Hits;
+use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 
 pub const SHOWN_LINES: usize = 200;
@@ -97,7 +97,7 @@ impl LogsView {
             sel: 0,
             menu_sel: 0,
             message: None,
-            hits: Hits::default(),
+            hits: crate::ui::hits(),
         }
     }
 

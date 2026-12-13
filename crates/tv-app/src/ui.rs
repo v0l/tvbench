@@ -35,6 +35,10 @@ pub fn scroller() -> glass_bench_core::scroll::Scroller {
     })
 }
 
+pub fn hits() -> glass_bench_core::router::Hits {
+    glass_bench_core::router::Hits::with_scroller(scroller())
+}
+
 pub fn hover_lift(rest: f32) -> f32 {
     (skin().theme.focus.pointer_rest_cap - rest).max(0.0)
 }

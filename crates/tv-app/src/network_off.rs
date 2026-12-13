@@ -4,7 +4,7 @@ use tv_core::setup::Keyboard;
 use tv_core::text_field::{Edit, TextField};
 
 use crate::app::Env;
-use crate::pointer::Hits;
+use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 
 pub enum NetworkView {}

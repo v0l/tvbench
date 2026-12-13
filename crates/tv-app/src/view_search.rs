@@ -8,7 +8,8 @@ use glass_bench_render::{Painter, TextStyle};
 use crate::app::Env;
 use crate::data::Data;
 use crate::layout::Layout;
-use crate::pointer::{Hits, Indicator, Pointable};
+use crate::pointer::{Indicator, Pointable};
+use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 use crate::text_widget::{self, FieldLook};
 use crate::ui::{self, FocusAnim};
@@ -92,7 +93,7 @@ impl SearchView {
             yscroll: crate::ui::scroller(),
             view_w: 1920.0,
             side_by_side: true,
-            hits: Hits::default(),
+            hits: crate::ui::hits(),
             focus_field: false,
         }
     }

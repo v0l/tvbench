@@ -14,7 +14,7 @@ use tv_providers::tuner::scan::Collect;
 use crate::app::Env;
 use crate::layout::Layout;
 use crate::panel::{Panel, PanelOutcome, PanelRow, meter, paint_backdrop};
-use crate::pointer::Hits;
+use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 use crate::ui::{self, INK, paper, txt};
 
@@ -230,7 +230,7 @@ impl ScanScreen {
             side: Side::Transponders,
             detail: None,
             since_refresh: 0.0,
-            hits: Hits::default(),
+            hits: crate::ui::hits(),
         };
         s.refresh();
         s
@@ -250,7 +250,7 @@ impl ScanScreen {
             side: Side::Transponders,
             detail: None,
             since_refresh: 0.0,
-            hits: Hits::default(),
+            hits: crate::ui::hits(),
         }
     }
 

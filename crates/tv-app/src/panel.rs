@@ -4,7 +4,7 @@ use tv_core::geom::{Color, Rect};
 use tv_core::media::MediaId;
 
 use crate::app::Env;
-use crate::pointer::Hits;
+use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 use crate::ui::{self, INK, paper, txt};
 
