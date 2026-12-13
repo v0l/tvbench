@@ -410,7 +410,7 @@ pub fn attach_player_for_scenario(
     }
 }
 
-pub fn run_headless(
+pub fn run_recorded(
     opts: &Options,
     mut app: App,
     stage: &mut Stage,
@@ -503,7 +503,7 @@ pub fn headless_bench(opts: Options) -> Result<(), String> {
         .out_dir
         .clone()
         .unwrap_or_else(super::record::default_dir);
-    let run = run_headless(&opts, app, &mut stage, size, &out, Roots::real())?;
+    let run = run_recorded(&opts, app, &mut stage, size, &out, Roots::real())?;
     print_summary(&run);
     Ok(())
 }

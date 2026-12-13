@@ -38,7 +38,7 @@ fn the_window_bench_attaches_the_player_through_the_shared_function() {
 #[test]
 fn the_headless_bench_attaches_the_player_through_the_shared_function() {
     let run = source("src/bench/run.rs");
-    let body = body_of(&run, "pub fn run_headless(");
+    let body = body_of(&run, "pub fn run_recorded(");
     assert!(body.contains("attach_player_for_scenario("));
     assert!(body.contains("BenchSink::Fake"));
 }

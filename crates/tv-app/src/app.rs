@@ -141,7 +141,7 @@ fn toast_config() -> glass_bench_ui::ToastConfig {
     }
 }
 
-fn toast_stack(reduced: bool) -> glass_bench_ui::ToastStack {
+fn new_toasts(reduced: bool) -> glass_bench_ui::ToastStack {
     glass_bench_ui::ToastStack::new(
         &ui::skin().theme.with_reduced_motion(reduced),
         toast_config(),
@@ -468,7 +468,7 @@ impl App {
             playing_guide: Default::default(),
             epoch_clock: Box::new(crate::view_details::now_secs),
             underlay_hide: None,
-            toast: toast_stack(false),
+            toast: new_toasts(false),
             toast_shown: None,
             preplay_toast: None,
             keys: KeyState::new(InputConfig::default()),
@@ -972,7 +972,7 @@ impl App {
     }
 
     fn toast(&mut self, text: &str) {
-        self.toast = toast_stack(self.env.settings.reduced);
+        self.toast = new_toasts(self.env.settings.reduced);
         self.toast.say(text);
         self.toast_shown = Some(text.to_string());
     }

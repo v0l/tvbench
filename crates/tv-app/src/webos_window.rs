@@ -470,14 +470,14 @@ pub fn run() -> Result<()> {
     if let Some(boot) = tv_app::webos_update::boot_check_at_start(tv_app::updates::CURRENT_VERSION) {
         log.line(&format!("update boot check {boot:?}"));
     }
-    let result = run_window(&mut log);
+    let result = run_webos_window(&mut log);
     if let Err(e) = &result {
         log.line(&format!("webos window failed: {e}"));
     }
     result
 }
 
-fn run_window(log: &mut Log) -> Result<()> {
+fn run_webos_window(log: &mut Log) -> Result<()> {
     tv_app::diag::install_panic_hook(tv_app::diag::diag_dir());
     let sdl = Sdl::load()?;
     sdl.set_hint("SDL_WEBOS_ACCESS_POLICY_KEYS_BACK", "true");
