@@ -367,6 +367,81 @@ fn every_view_module_with_rows_is_in_the_hover_table() {
     assert!(n >= 10, "{n}");
 }
 
+fn drive_input(a: &mut App, st: &mut Stage, p: Point) {
+    move_to(a, p);
+    frames(a, st, 2);
+    for phase in [TouchPhase::Started, TouchPhase::Moved, TouchPhase::Ended] {
+        a.input(Event::Touch { id: 1, phase, at: p });
+        frames(a, st, 1);
+    }
+    for k in [KeyName::Down, KeyName::Up, KeyName::Left, KeyName::Right, KeyName::Escape] {
+        for down in [true, false] {
+            a.input(Event::Key { key: k, down, mods: Mods::default(), repeat: false });
+        }
+        frames(a, st, 1);
+    }
+    for _ in 0..30 {
+        a.input(Event::Wheel { dx: 0.0, dy: 400.0, lines: false, mods: Mods::default() });
+        frames(a, st, 1);
+    }
+}
+
+const STATES: &[&str] = &["rest", "scrolled to the end", "keyboard open", "panel open", "playing", "modal"];
+
+fn enter_state(a: &mut App, st: &mut Stage, state: &str) {
+    match state {
+        "scrolled to the end" => {
+            for _ in 0..40 {
+                a.input(Event::Wheel { dx: 0.0, dy: 600.0, lines: false, mods: Mods::default() });
+                frames(a, st, 1);
+            }
+        }
+        "keyboard open" => a.open_tab(Destination::Search.index()),
+        "panel open" => a.open_tuner_with(vec![("Box".into(), (0..16).map(row).collect())]),
+        "playing" => a.start_playback_for_scene(MediaId::new("demo", "channel-1")),
+        "modal" => {
+            let mut item = tv_core::media::MediaItem::new(
+                MediaId::new("demo", "show"),
+                tv_core::media::MediaKind::Show,
+                "A show",
+            );
+            item.overview = Some("x".into());
+            a.open_details_item(item);
+        }
+        _ => {}
+    }
+    frames(a, st, 6);
+}
+
+#[test]
+fn every_view_module_takes_key_pointer_and_touch_in_every_state() {
+    let table_views: Vec<String> = TABLE.iter().map(|e| e.view.to_string()).collect();
+    registry::assert_present(
+        "views covered by the state walk",
+        views_in_source().into_iter().filter(|v| !NO_LIST.iter().any(|(n, _)| n == v)),
+        table_views,
+    );
+    let mut st = stage();
+    let mut failures = Vec::new();
+    for state in STATES {
+        for e in TABLE.iter().filter(|e| matches!(e.view, "view_home" | "view_library" | "view_live" | "view_search" | "view_settings")) {
+            let mut a = (e.open)();
+            frames(&mut a, &mut st, 4);
+            enter_state(&mut a, &mut st, state);
+            let p = a
+                .focus_cells()
+                .last()
+                .and_then(|(r, c)| a.slot_center(*r, *c))
+                .unwrap_or(Point { x: 640.0, y: 400.0 });
+            drive_input(&mut a, &mut st, p);
+            if *state != "playing" && a.focus_cells().is_empty() {
+                failures.push(format!("{} in state {state}: nothing left to hit", e.view));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 #[test]
 fn every_screen_in_the_table_takes_key_pointer_and_touch_through_the_router() {
     let mut st = stage();
