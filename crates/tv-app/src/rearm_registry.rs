@@ -7,6 +7,7 @@ use tv_core::retry::Backoff;
 use crate::app::App;
 use crate::guide_worker::{AFTER_REFUSED_SECS, delay_after};
 use crate::metadata_runner::{IDLE_WAIT, wait_after};
+#[cfg(feature = "os")]
 use crate::os_updates::OsUpdates;
 
 const FRAME: Duration = Duration::from_micros(16_667);
@@ -44,6 +45,7 @@ fn metadata_offers_are_made_at_most_once_per_period() {
     assert!((29..=31).contains(&due), "{due} offers in a minute");
 }
 
+#[cfg(feature = "os")]
 #[test]
 fn os_update_poll_never_reads_faster_than_its_period_even_when_the_status_is_missing() {
     let dir = tempfile::tempdir().unwrap();
