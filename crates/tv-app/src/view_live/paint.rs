@@ -34,7 +34,7 @@ impl LiveView {
         } else if self.programmes_row.is_some() {
             self.paint_programmes(st, p);
         } else if self.list_mode() {
-            self.paint_list(st, p);
+            self.draw_channel_list(st, p);
         } else {
             self.paint_grid(st, p);
         }
@@ -310,7 +310,7 @@ impl LiveView {
         self.draw_play_button(st, p, b, label, size, false, self.focus_visible);
     }
 
-    pub(super) fn paint_list(&mut self, st: &mut Stage, p: &mut Painter) {
+    pub(super) fn draw_channel_list(&mut self, st: &mut Stage, p: &mut Painter) {
         let g = self.geo;
         let range = self.visible_range();
         self.frame_rows = range.len();
@@ -325,7 +325,7 @@ impl LiveView {
             let Some(c) = self.model.channel(idx) else {
                 continue;
             };
-            lp::paint_list_row(
+            lp::draw_channel_row(
                 p,
                 rect,
                 area,

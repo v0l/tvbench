@@ -37,7 +37,7 @@ fn backdrop() -> Painter {
 fn live_row(p: &mut Painter, rect: Rect, focused: bool) {
     let area = Rect::new(0.0, 0.0, 1280.0, 720.0);
     let c = channel();
-    lp::paint_list_row(
+    lp::draw_channel_row(
         p,
         rect,
         area,

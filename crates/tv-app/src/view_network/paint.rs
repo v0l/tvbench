@@ -57,7 +57,7 @@ impl NetworkView {
                 },
             );
         } else {
-            self.paint_list(p, env);
+            self.draw_network_page(p, env);
         }
         p.pop_transform();
         p.pop_alpha();
@@ -89,7 +89,7 @@ impl NetworkView {
         }
     }
 
-    pub(super) fn paint_list(&mut self, p: &mut Painter, env: &Env) {
+    pub(super) fn draw_network_page(&mut self, p: &mut Painter, env: &Env) {
         let lay = env.layout;
         let dy = lay.vshift();
         let x = lay.col_x();

@@ -272,7 +272,7 @@ impl SourceUi {
         );
     }
 
-    pub(super) fn paint_list(&mut self, ed: &Editor, _st: &mut Canvas, p: &mut Painter, env: &Env) {
+    pub(super) fn draw_source_page(&mut self, ed: &Editor, _st: &mut Canvas, p: &mut Painter, env: &Env) {
         let lay = env.layout;
         let dy = lay.vshift();
         let x = lay.col_x();
