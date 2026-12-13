@@ -295,7 +295,7 @@ fn a_short_page_changed_to_the_long_one_starts_at_the_top() {
     frames(&mut a, &mut st, W, H, 60);
     a.press(Key::Back);
     a.settle(0.5);
-    for _ in 0..4 {
+    for _ in 0..2 {
         a.press(Key::Down);
     }
     a.press(Key::Select);
@@ -305,7 +305,7 @@ fn a_short_page_changed_to_the_long_one_starts_at_the_top() {
     assert!(short < 1.0, "the second page is meant to be short, max {short}");
     a.press(Key::Back);
     a.settle(0.5);
-    for _ in 0..4 {
+    for _ in 0..2 {
         a.press(Key::Up);
     }
     a.press(Key::Select);
