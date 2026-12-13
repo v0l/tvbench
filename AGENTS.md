@@ -13,10 +13,9 @@ A gap in a crate above is fixed in that crate (a worktree of its repo, additive,
 
 ## Playback runs on real devices, so negotiate
 
-- The real targets are this desktop (NVIDIA, HDR display), the Pi 5 (V3D with no 16 bit textures, an SDR BenQ display, software HEVC) and the LG C4 (Mali, GLES only, PulseAudio with a 128 to 256 frame buffer, NDL presents video). They differ in GPU features, display EDID, audio sink ranges and decoders. lavapipe and a null sink offer everything, so a test there proves nothing about a difference.
-- Every format, rate, buffer, bit depth, refresh rate and decoder is chosen from what the device and the source report, never hardcoded. A failure re-plans without that candidate.
-- Test against recorded capability fixtures of those three devices and with GPU features masked out. Reproduce a user's playback report on the device they named (the Pi and the TV are shared: take the lease with `~/.agents/bin/tv-lock`).
-- Read the file the user played (codec, bit depth, colour, HDR, audio tracks) before deciding what it is.
+- Playback must work on a device nobody has seen: read the GPU features, display, audio sink and decoders at run time and choose a route from what they offer, hardware first and software as the fallback. Never hardcode a format, rate, buffer, bit depth, refresh rate or decoder. A failure re-plans without that candidate.
+- Test the plan over a generated matrix of the capability space (features present and absent, narrow and unknown ranges, SDR and HDR displays, no hardware decoder), not a few known devices. lavapipe and a null sink offer everything, so mask features to test their absence. Every cell needs a playable route or a clear refusal with the reason.
+- Reproduce a user's playback report on the device they named (the Pi and the TV are shared: take the lease with `~/.agents/bin/tv-lock`), and read the file they played (codec, bit depth, colour, HDR, audio tracks) before deciding what it is.
 
 ## Rules
 
