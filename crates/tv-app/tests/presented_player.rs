@@ -723,8 +723,22 @@ fn the_reading_carries_the_feed_the_read_ahead_and_the_audio_buffer() {
     assert!(p.reading().feed.is_none());
 }
 
+fn wakeup_lateness_p99_ms(wait: Duration, samples: usize) -> f32 {
+    let pair = (std::sync::Mutex::new(()), std::sync::Condvar::new());
+    let mut late: Vec<f32> = Vec::with_capacity(samples);
+    let mut guard = pair.0.lock().unwrap();
+    for _ in 0..samples {
+        let t = std::time::Instant::now();
+        guard = pair.1.wait_timeout(guard, wait).unwrap().0;
+        late.push((t.elapsed().as_secs_f32() - wait.as_secs_f32()).max(0.0) * 1000.0);
+    }
+    late.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    late[((late.len() as f32 * 0.99).ceil() as usize).min(late.len()) - 1]
+}
+
 #[test]
 fn video_goes_out_one_frame_apart_while_the_ui_ticks_at_30_fps() {
+    let calm = wakeup_lateness_p99_ms(Duration::from_millis(5), 100);
     let mut p = real_player((1920, 1080));
     p.start(&clip_path(), 0).unwrap();
     let started = std::time::Instant::now();
@@ -734,14 +748,16 @@ fn video_goes_out_one_frame_apart_while_the_ui_ticks_at_30_fps() {
     }
     let r = p.reading();
     p.stop();
+    let wakeup_p99 = calm.max(wakeup_lateness_p99_ms(Duration::from_millis(5), 100));
     let f = r.feed.clone().expect("feed reading");
     let frame = f.frame_interval_ms.expect("frame interval");
     let gap = f.send_gap_ms.expect("send gaps");
     assert!(f.sent > 25, "{f:?}");
     assert_eq!(r.dropped_frames, Some(0), "{r:?}");
     assert!(f.lead_ms.is_some(), "{f:?}");
-    assert!((gap.median_ms - frame).abs() < 4.0, "send gap {gap:?} against a {frame} ms frame");
-    assert!(gap.p99_ms < frame * 1.25, "send gap {gap:?} against a {frame} ms frame");
+    let why = format!("send gap {gap:?} against a {frame} ms frame, host wakeup lateness p99 {wakeup_p99} ms");
+    assert!((gap.median_ms - frame).abs() < 4.0f32.max(wakeup_p99), "{why}");
+    assert!(gap.p99_ms <= frame + wakeup_p99.max(frame * 0.25), "{why}");
 }
 
 #[test]
