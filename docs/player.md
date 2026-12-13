@@ -20,7 +20,7 @@ The audio and the video open their own connection to the source, so on a live st
 | Play, pause, seek, volume, mute, speed | `CorePlayer` for video, the audio pipe for sound; speed resamples the audio and scales the clock |
 | Audio tracks | FFmpeg streams, `MediaInfo::audio_tracks`; a switch reopens the audio decoder at the current position |
 | Embedded text subtitles | FFmpeg subtitle decoders, cues kept per stream |
-| External SRT and VTT | `tv_core::media_policy::subtitles` |
+| External SRT and VTT | `tv_core::media_policy::subtitles` (lumina's `subtitles`) |
 | Image subtitles (PGS, VOBSUB, DVB) | listed, not selectable, the provider should burn them in |
 | Chapters | FFmpeg chapters |
 | HLS and DASH variants | FFmpeg programs, lumina's adaptive controller, a pin selects one |

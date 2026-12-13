@@ -23,8 +23,6 @@ mod presented_player;
 mod packet_sequence;
 #[path = "../playback_suite.rs"]
 mod playback_suite;
-#[path = "../policy_drift.rs"]
-mod policy_drift;
 #[path = "../real_decode_attempts.rs"]
 mod real_decode_attempts;
 #[path = "../real_zap.rs"]

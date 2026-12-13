@@ -573,7 +573,7 @@ mod tests {
                 default: false,
             },
         ];
-        let has = |_: AudioCodec| true;
+        let has = |_: &TrackDesc| true;
         c.settings.channels = ChannelChoice::Stereo;
         assert_eq!(
             choose_track(&tracks, &c.sink_caps(), Some("eng"), &has),

@@ -1,2 +1,1 @@
-pub mod audio_policy;
-pub mod subtitles;
+pub use lumina_video_core::{audio_policy, subtitles};

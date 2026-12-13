@@ -5399,6 +5399,7 @@ dependencies = [
  "glass_bench_core",
  "libc",
  "log",
+ "lumina-video-core",
  "pollster 0.4.0",
  "serde",
  "serde_json",
