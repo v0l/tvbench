@@ -60,6 +60,7 @@ pub struct PipelineReading {
     pub presented: Option<crate::presented_player::PresentedReading>,
     pub audio_health: Option<crate::audio_health::AudioHealth>,
     pub feed: Option<crate::play_metrics::FeedReading>,
+    pub shown: Option<crate::play_metrics::ShownReading>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
