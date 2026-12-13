@@ -52,15 +52,15 @@ fn os_update_poll_never_reads_faster_than_its_period_even_when_the_status_is_mis
     let mut u = OsUpdates::at(&dir.path().join("req"), &dir.path().join("status"));
     u.poll(FRAME, FRAME);
     assert!(u.next_poll_in() >= Duration::from_secs(1), "{:?}", u.next_poll_in());
-    let mut ticks = 0;
+    let mut reads = 0;
     for _ in 0..minute_of_frames() {
         let before = u.next_poll_in();
         u.poll(FRAME, FRAME);
         if u.next_poll_in() > before {
-            ticks += 1;
+            reads += 1;
         }
     }
-    assert!(ticks <= 20, "{ticks} reads in a minute");
+    assert!((59..=61).contains(&reads), "{reads} reads in a minute");
 }
 
 #[test]

@@ -8,7 +8,6 @@ use tvbench_apt_helper::status::{Package, State, Status};
 pub const DEFAULT_REQUEST_DIR: &str = "/var/lib/tvbench/apt-request";
 pub const DEFAULT_STATUS_DIR: &str = "/var/lib/tvbench-updates";
 const POLL_EVERY: Duration = Duration::from_millis(1000);
-const POLL_FAIL_CAP: Duration = Duration::from_secs(5);
 const STALE_AFTER: Duration = Duration::from_secs(3 * 3600);
 
 pub fn ago(now: u64, then: u64) -> String {
@@ -76,7 +75,7 @@ impl OsUpdates {
             status: None,
             waiting_for: None,
             confirm: false,
-            poll_backoff: Backoff::with_cap(POLL_EVERY, POLL_FAIL_CAP),
+            poll_backoff: Backoff::new(POLL_EVERY),
             clock: Duration::ZERO,
             now: Box::new(wall_seconds),
         }
@@ -199,8 +198,8 @@ impl OsUpdates {
         if self.request.is_none() || !self.poll_backoff.is_ready(self.clock) {
             return;
         }
-        let outcome = if self.refresh() { Outcome::Wait(POLL_EVERY) } else { Outcome::Failed };
-        self.poll_backoff.rearm(outcome, self.clock, frame);
+        self.refresh();
+        self.poll_backoff.rearm(Outcome::Wait(POLL_EVERY), self.clock, frame);
     }
 
     pub fn next_poll_in(&self) -> Duration {
