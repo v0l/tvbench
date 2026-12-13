@@ -8,7 +8,6 @@ use tv_core::focus::{Focus, Key, Nav};
 use tv_core::geom::{Color, Rect};
 use tv_core::motion::{Spring, Tween, curve, spring_cfg, time};
 use tv_core::registry::Registry;
-use tv_core::setup::keyboard::{ACTION_W, KEY_GAP, KEY_W};
 use tv_core::sources::editor::{
     Editor, Effect, Event, Mode, Outcome, Reply, Stage, TestState, run_effect,
 };
@@ -21,7 +20,6 @@ use crate::stage::Stage as Canvas;
 use crate::ui::{self, INK, paper, txt};
 
 use crate::flow_list::{FlowRow, ROW_PITCH, paint_flow_rows};
-const KEY_H: f32 = 80.0;
 const ERROR: u32 = 0xff9a8a;
 
 struct ListRow {

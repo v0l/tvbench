@@ -155,7 +155,7 @@ impl App {
             self.shell.menu_tab,
             self.destination(),
             self.input.device(),
-            self.key_anchor.is_some(),
+            self.hover_guard.keyboard_owns_focus(),
             self.focused(),
             self.menu_focus_amount(self.shell.menu_tab),
             self.details.len(),

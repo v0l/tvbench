@@ -68,13 +68,13 @@ Everything goes through one winit free layer. `window.rs` converts winit events 
 
 The latest device wins, so pointer hover and keyboard focus never fight. The pointer hides after 3 seconds, never in kiosk mode and never over playback. Pointer and touch focus is a lighter pill (the rest fill lifted to `pointer_rest_cap` in the glass_bench_ui theme) with a ring on cards and buttons, remote and keyboard focus keeps the full pill and the lifted glow. A key press, a wheel or the pointer leaving the window drops the hover look at once.
 
-Hit testing reuses the painted layout. Each view records a glass_bench `router::Hits` list while it paints. `Pointable` is the small trait every page view implements, and `app/surfaces.rs` wraps every screen as a router `Surface`. `Nav` in `tv_core::focus` holds Tab, Home, End and pages.
+Hit testing reuses the painted layout. Each view records a glass_bench `router::Hits` list while it paints. Every page view implements the glass_bench `router::Surface` itself and `page::PageSurface` for the app side (outcomes, scroll bar); `app/surfaces.rs` only picks the top layer. `Nav` in `tv_core::focus` holds Tab, Home, End and pages.
 
 Text goes through `tv_core::text_field::TextField`: grapheme aware caret and selection, word jumps, clipboard edits, a masked mode and IME preedit. Search and every setup field use it, and the on screen keyboard edits the same field.
 
 ## Screens and shared parts
 
-Each screen is a module directory `crates/tv-app/src/view_*/` whose files each hold one job (state, painting, keys, pointer, data); no view file passes 600 lines. Screens compose shared parts and never copy them: glass_bench for focus, input, text field geometry, `ListMetrics`, `ScrollState`, `ToastStack`, cards, messages and skeletons; `ui.rs`, `panel.rs`, `text_widget.rs`, `settings_rows.rs` and `pointer.rs` in tvbench for the app look. [ui-guide.md](ui-guide.md) is the module map and the rule book, and `scripts/check-ui-rules.sh` enforces the rules in CI.
+Each screen is a module directory `crates/tv-app/src/view_*/` whose files each hold one job (state, painting, keys, pointer, data); no view file passes 600 lines. Screens compose shared parts and never copy them: glass_bench for focus, input, text field geometry, `ListMetrics`, `ScrollState`, `ToastStack`, cards, messages and skeletons; `ui.rs`, `panel.rs`, `text_widget.rs`, `settings_rows.rs` and `page.rs` in tvbench for the app look. [ui-guide.md](ui-guide.md) is the module map and the rule book, and `scripts/check-ui-rules.sh` enforces the rules in CI.
 
 Device input reads `/proc/bus/input/devices` every 3 seconds and opens keyboards, remotes, IR and CEC input devices (`tv_core::remote`, `tv_app::device_input`). A press seen from both the window and a device within 50 ms counts once.
 

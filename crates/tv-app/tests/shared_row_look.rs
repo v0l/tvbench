@@ -1,6 +1,6 @@
 use glass_bench_render::Painter;
 use tv_app::live_paint::{self as lp, ListRowLook};
-use tv_app::panel::{self, ROW_H};
+use tv_app::panel::ROW_H;
 use tv_app::stage::Stage;
 use tv_app::ui;
 use tv_core::epg::{EpgChannel, EpgEvent};
@@ -37,7 +37,7 @@ fn backdrop() -> Painter {
 fn live_row(p: &mut Painter, rect: Rect, focused: bool) {
     let area = Rect::new(0.0, 0.0, 1280.0, 720.0);
     let c = channel();
-    lp::paint_list_row(
+    lp::draw_channel_row(
         p,
         rect,
         area,
@@ -91,7 +91,7 @@ fn a_panel_row_uses_the_same_corner_radius_as_the_shared_row() {
     let mut shared = backdrop();
     shared_row(&mut shared, rect, true);
     let mut panelled = backdrop();
-    panel::paint_row_surface(&mut panelled, rect, true);
+    ui::paint_row(&mut panelled, rect, 1.0);
     let corner = |st: &mut Stage, p: &Painter| pixel(st, p, rect.x as usize + 1, rect.y as usize + 1);
     assert_eq!(corner(&mut st, &shared), corner(&mut st, &panelled));
     let r = ui::row_radius_for(rect);

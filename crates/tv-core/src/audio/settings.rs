@@ -207,7 +207,7 @@ pub fn resolve(settings: &AudioSettings, outputs: &[Output]) -> Resolved {
     resolve_on(&Host::kiosk(), settings, outputs)
 }
 
-fn layout_for(settings: &AudioSettings, eld: Option<&Eld>) -> Layout {
+fn speaker_layout(settings: &AudioSettings, eld: Option<&Eld>) -> Layout {
     match settings.channels {
         ChannelChoice::Auto => eld.map(|e| e.layout()).unwrap_or(Layout::Stereo),
         ChannelChoice::Stereo => Layout::Stereo,
@@ -225,7 +225,7 @@ fn resolve_system(settings: &AudioSettings, ignored_raw: Option<String>) -> Reso
         Some(n) if !n.is_empty() => SinkTarget::Named(n.to_string()),
         _ => SinkTarget::SystemDefault,
     };
-    let layout = layout_for(settings, None);
+    let layout = speaker_layout(settings, None);
     Resolved {
         target,
         ignored_raw,
@@ -269,7 +269,7 @@ pub fn resolve_on(host: &Host, settings: &AudioSettings, outputs: &[Output]) -> 
     let eld = chosen
         .filter(|o| o.kind == Kind::Hdmi)
         .and_then(|o| o.eld.clone());
-    let layout = layout_for(settings, eld.as_ref());
+    let layout = speaker_layout(settings, eld.as_ref());
     Resolved {
         target: match chosen {
             Some(o) => SinkTarget::Alsa(o.alsa_device.clone()),

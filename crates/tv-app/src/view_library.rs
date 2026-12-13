@@ -2,14 +2,16 @@ use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::{MediaItem, MediaKind};
 use tv_core::motion::spring_cfg;
-use glass_bench_core::scroll::{ScrollSnapshot, ScrollSource, Scroller};
+use glass_bench_core::scroll::{ScrollSnapshot, Scroller};
 use glass_bench_render::{Painter, TextStyle};
 
 use crate::app::Env;
 use crate::data::Data;
 use crate::layout::Layout;
-use crate::pointer::{Indicator, Pointable};
-use glass_bench_core::router::Hits;
+use crate::page::{PageIo, PageSurface, scroll_by};
+use glass_bench_core::input::Point;
+use glass_bench_core::router::{Hits, Reaction, Surface};
+use glass_bench_core::scroll::FocusVia;
 use crate::stage::Stage;
 use crate::ui::{self, Backdrop, FocusAnim, INK, paper};
 use crate::view_home::Outcome;
@@ -120,6 +122,7 @@ pub struct LibraryView {
     view_h: f32,
     anchor: f32,
     hits: Hits,
+    io: PageIo,
 }
 
 impl LibraryView {
@@ -144,6 +147,7 @@ impl LibraryView {
             view_h: 1080.0,
             anchor: tv_core::scroll::ANCHOR,
             hits: crate::ui::hits(),
+            io: PageIo::default(),
         };
         v.rebuild();
         v
@@ -308,21 +312,17 @@ impl LibraryView {
         self.yscroll.set_extent(spec.extent(), self.view_h);
     }
 
-    fn max_y(&self) -> f32 {
-        self.yscroll.max()
-    }
-
-    fn after_move(&mut self, before: tv_core::focus::Focus, env: &Env) {
+    fn after_move(&mut self, before: tv_core::focus::Focus, reduced: bool) {
         self.anim.follow(&self.grid, before);
-        self.retarget(env.settings.reduced);
+        self.retarget(reduced);
     }
 
-    pub fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
+    pub fn press_key(&mut self, key: Key, env: &mut Env) -> Outcome {
         self.fit(&env.layout);
         let before = self.grid.focus();
         match self.grid.press(key) {
             Action::Moved => {
-                self.after_move(before, env);
+                self.after_move(before, env.settings.reduced);
                 Outcome::None
             }
             Action::Blocked(Key::Up) => Outcome::FocusMenu,
@@ -442,7 +442,7 @@ impl LibraryView {
         );
 
         if self.loading {
-            ui::skeleton_row(p, x0, 300.0, CARD.0, CARD.1, PITCH_X, self.cols, self.t);
+            glass_bench_ui::skeleton_row(p, &ui::skin(), x0, 300.0, CARD.0, CARD.1, PITCH_X, self.cols, self.t);
             return;
         }
         if self.shown.is_empty() {
@@ -503,12 +503,12 @@ impl crate::nav::Screen for LibraryView {
     }
 }
 
-impl Pointable for LibraryView {
+impl Surface for LibraryView {
     fn hits(&self) -> &Hits {
         &self.hits
     }
 
-    fn focus_at(&mut self, row: usize, col: usize, _env: &mut Env) -> bool {
+    fn focus_at(&mut self, row: usize, col: usize, _via: FocusVia) -> bool {
         if !self.grid.focus_at(row, col) {
             return false;
         }
@@ -517,30 +517,25 @@ impl Pointable for LibraryView {
         true
     }
 
-    fn nav(&mut self, n: tv_core::focus::Nav, env: &mut Env) -> bool {
+    fn navigate(&mut self, n: tv_core::focus::Nav) -> bool {
         let before = self.grid.focus();
         let moved = self.grid.navigate(n);
         if moved {
-            self.after_move(before, env);
+            self.after_move(before, self.io.env.reduced);
         }
         moved
     }
 
-    fn key(&mut self, key: Key, env: &mut Env) -> Outcome {
-        self.press(key, env)
+    fn press(&mut self, key: Key) -> Reaction {
+        self.io.press(key)
     }
 
-    fn scroll(&mut self, _at: (f32, f32), _dx: f32, dy: f32, direct: bool, env: &mut Env) -> bool {
-        self.sync_extent(env.settings.reduced);
-        if direct {
-            return self.yscroll.scroll_by(ScrollSource::TouchDrag, dy);
-        }
-        let before = self.yscroll.target();
-        self.yscroll.scroll_to_with(before + dy, crate::ui::wheel_glide());
-        self.yscroll.target() != before
+    fn scroll(&mut self, _at: Point, _dx: f32, dy: f32, touch: bool) -> bool {
+        self.sync_extent(self.io.env.reduced);
+        scroll_by(&mut self.yscroll, dy, touch)
     }
 
-    fn type_ahead(&mut self, c: char, env: &mut Env) -> bool {
+    fn type_ahead(&mut self, c: char) -> bool {
         let n = self.shown.len();
         if n == 0 {
             return false;
@@ -561,17 +556,22 @@ impl Pointable for LibraryView {
         };
         let before = f;
         self.grid.set_focus(i / self.cols + 1, i % self.cols);
-        self.after_move(before, env);
+        self.after_move(before, self.io.env.reduced);
         true
     }
+}
 
-    fn indicator(&self, env: &Env) -> Option<Indicator> {
-        Indicator::of(
-            self.yscroll.offset(),
-            self.max_y(),
-            self.view_h - 300.0,
-            Rect::new(env.layout.right() + 56.0, 260.0, 6.0, self.view_h - 340.0),
-        )
+impl PageSurface for LibraryView {
+    fn io(&mut self) -> &mut PageIo {
+        &mut self.io
+    }
+
+    fn apply_key(&mut self, key: Key, env: &mut Env) -> Outcome {
+        self.press_key(key, env)
+    }
+
+    fn scroll_bar(&self, lay: &Layout) -> Option<(&Scroller, Rect)> {
+        Some((&self.yscroll, Rect::new(lay.right(), 260.0, 60.0, self.view_h - 340.0)))
     }
 }
 

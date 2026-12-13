@@ -57,7 +57,7 @@ impl NetworkView {
                 },
             );
         } else {
-            self.paint_list(p, env);
+            self.draw_network_page(p, env);
         }
         p.pop_transform();
         p.pop_alpha();
@@ -89,7 +89,7 @@ impl NetworkView {
         }
     }
 
-    pub(super) fn paint_list(&mut self, p: &mut Painter, env: &Env) {
+    pub(super) fn draw_network_page(&mut self, p: &mut Painter, env: &Env) {
         let lay = env.layout;
         let dy = lay.vshift();
         let x = lay.col_x();
@@ -135,77 +135,27 @@ impl NetworkView {
         let first = first.min(rows.len().saturating_sub(self.visible));
         let shown = rows.len().min(self.visible);
         let panel = Rect::new(x, top, w, shown as f32 * ROW_PITCH + 12.0);
-        ui::glass(p, panel, 40.0, 0.25);
-        p.push_clip(panel);
-        for (n, r) in rows.iter().enumerate().skip(first).take(self.visible) {
-            let y = panel.y + 12.0 + (n - first) as f32 * ROW_PITCH;
-            let rect = Rect::new(panel.x + 12.0, y, panel.w - 24.0, ROW_H);
-            let focused = n == sel && r.act.is_some();
-            if r.act.is_some() {
-                self.hits.item(rect, Some(panel), n, 0);
-            }
-            if focused {
-                if !env.settings.reduced {
-                    p.glow(rect, 36.0, 40.0, paper(0.22));
-                }
-                p.fill(rect, 36.0, paper(0.96));
-                if ui::high_contrast() {
-                    p.ring(rect.inflate(5.0), 40.0, 5.0, Color::WHITE);
-                }
-            }
-            let main = if focused { INK } else { txt(0.92) };
-            let dim = if r.error {
-                if focused {
-                    Color::hex(0xb02a1a)
-                } else {
-                    Color::hex(ERROR)
-                }
-            } else if focused {
-                INK.alpha(0.7)
-            } else {
-                txt(0.6)
-            };
-            let tx = rect.x + 36.0;
-            let value_w = if r.value.is_empty() { 0.0 } else { 360.0 };
-            let text_w = (rect.right() - tx - 36.0 - value_w - 24.0).max(160.0);
-            let two = !r.detail.is_empty();
-            let ty = if two {
-                y + 10.0
-            } else {
-                y + (ROW_H - 34.0 * 1.25) * 0.5
-            };
-            p.text(
-                tx,
-                ty,
-                &r.title,
-                TextStyle::new(34.0, 700, main).width(text_w).lines(1),
-            );
-            if two {
-                p.text(
-                    tx,
-                    y + 54.0,
-                    &r.detail,
-                    TextStyle::new(24.0, 400, dim).width(text_w).lines(1),
-                );
-            }
-            if !r.value.is_empty() {
-                let vc = if r.error && r.act.is_none() {
-                    Color::hex(ERROR)
-                } else {
-                    main
-                };
-                p.text(
-                    rect.right() - 36.0 - value_w,
-                    y + (ROW_H - 30.0 * 1.25) * 0.5,
-                    &r.value,
-                    TextStyle::new(30.0, 700, vc)
-                        .width(value_w)
-                        .align(TextAlign::Right)
-                        .lines(1),
-                );
-            }
-        }
-        p.pop_clip();
+        let flow: Vec<crate::flow_list::FlowRow> = rows
+            .iter()
+            .map(|r| crate::flow_list::FlowRow {
+                title: &r.title,
+                detail: &r.detail,
+                value: &r.value,
+                error: r.error,
+                icon: None,
+                signal: None,
+                selectable: r.act.is_some(),
+            })
+            .collect();
+        crate::flow_list::paint_flow_rows(
+            p,
+            &mut self.hits,
+            panel,
+            &flow,
+            first as f32,
+            sel as f32,
+            env.settings.reduced,
+        );
     }
 
     pub(super) fn status_line(&self) -> Option<(String, bool)> {

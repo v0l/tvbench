@@ -1,15 +1,17 @@
 use tv_core::focus::{Action, Align, FocusGrid, Key, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::MediaItem;
-use glass_bench_core::scroll::{ScrollSource, Scroller};
+use glass_bench_core::scroll::Scroller;
 use tv_core::motion::{Tween, curve, time};
 use glass_bench_render::{Painter, TextStyle};
 
 use crate::app::Env;
 use crate::data::Data;
 use crate::layout::Layout;
-use crate::pointer::{Indicator, Pointable};
-use glass_bench_core::router::Hits;
+use crate::page::{Deferred, PageIo, PageSurface, scroll_by};
+use glass_bench_core::input::Point;
+use glass_bench_core::router::{Hits, Reaction, Surface};
+use glass_bench_core::scroll::FocusVia;
 use crate::stage::Stage;
 use crate::text_widget::{self, FieldLook};
 use crate::ui::{self, FocusAnim};
@@ -60,6 +62,7 @@ pub struct SearchView {
     side_by_side: bool,
     hits: Hits,
     pub focus_field: bool,
+    io: PageIo,
 }
 
 impl SearchView {
@@ -95,6 +98,7 @@ impl SearchView {
             side_by_side: true,
             hits: crate::ui::hits(),
             focus_field: false,
+            io: PageIo::default(),
         }
     }
 
@@ -206,9 +210,9 @@ impl SearchView {
         self.yscroll.scroll_to(target);
     }
 
-    fn after_move(&mut self, before: tv_core::focus::Focus, env: &Env) {
+    fn after_move(&mut self, before: tv_core::focus::Focus, reduced: bool) {
         self.anim.follow(&self.grid, before);
-        self.retarget(env.settings.reduced);
+        self.retarget(reduced);
     }
 
     fn sync_extent(&mut self, reduced: bool) {
@@ -232,12 +236,12 @@ impl SearchView {
         )
     }
 
-    pub fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
+    pub fn press_key(&mut self, key: Key, env: &mut Env) -> Outcome {
         self.fit(&env.layout);
         let before = self.grid.focus();
         match self.grid.press(key) {
             Action::Moved => {
-                self.after_move(before, env);
+                self.after_move(before, env.settings.reduced);
                 Outcome::None
             }
             Action::Blocked(Key::Up) => Outcome::FocusMenu,
@@ -388,16 +392,14 @@ impl SearchView {
                 "Pick letters with the arrows and press select.",
             );
         } else if self.results.is_empty() && self.pending.is_some() {
-            ui::skeleton_row(p, 96.0 + dx, stacked_y, CARD.0, CARD.1, PITCH_X, self.cols, self.t);
+            glass_bench_ui::skeleton_row(p, &ui::skin(), 96.0 + dx, stacked_y, CARD.0, CARD.1, PITCH_X, self.cols, self.t);
         } else if self.results.is_empty() {
             let did_you_mean = self
                 .suggestion
                 .as_ref()
                 .map(|s| format!("Did you mean {s}?"))
                 .unwrap_or_else(|| "Try fewer letters or a genre.".to_string());
-            ui::message_fit(
-                st,
-                p,
+            glass_bench_ui::message_fit(&mut st.r, p, &ui::skin(),
                 mx,
                 my,
                 lay.right() - mx,
@@ -511,61 +513,67 @@ impl crate::nav::Screen for SearchView {
     }
 }
 
-impl Pointable for SearchView {
+impl Surface for SearchView {
     fn hits(&self) -> &Hits {
         &self.hits
     }
 
-    fn focus_at(&mut self, row: usize, col: usize, env: &mut Env) -> bool {
+    fn focus_at(&mut self, row: usize, col: usize, via: FocusVia) -> bool {
         if !self.grid.focus_at(row, col) {
             return false;
         }
         self.anim.moved_to(self.grid.focus());
         self.anim.sync(&self.grid, false);
-        if !env.pointer_focus {
-            self.retarget(env.settings.reduced);
+        if via == FocusVia::Key {
+            self.retarget(self.io.env.reduced);
         }
         true
     }
 
-    fn nav(&mut self, n: tv_core::focus::Nav, env: &mut Env) -> bool {
+    fn navigate(&mut self, n: tv_core::focus::Nav) -> bool {
         let before = self.grid.focus();
         let moved = self.grid.navigate(n);
         if moved {
-            self.after_move(before, env);
+            self.after_move(before, self.io.env.reduced);
         }
         moved
     }
 
-    fn scroll(&mut self, _at: (f32, f32), _dx: f32, dy: f32, direct: bool, env: &mut Env) -> bool {
-        self.sync_extent(env.settings.reduced);
-        if direct {
-            return self.yscroll.scroll_by(ScrollSource::TouchDrag, dy);
-        }
-        let before = self.yscroll.target();
-        self.yscroll.scroll_to_with(before + dy, crate::ui::wheel_glide());
-        self.yscroll.target() != before
+    fn scroll(&mut self, _at: Point, _dx: f32, dy: f32, touch: bool) -> bool {
+        self.sync_extent(self.io.env.reduced);
+        scroll_by(&mut self.yscroll, dy, touch)
     }
 
-    fn key(&mut self, key: Key, env: &mut Env) -> Outcome {
-        self.press(key, env)
-    }
-
-    fn indicator(&self, _env: &Env) -> Option<Indicator> {
-        None
+    fn press(&mut self, key: Key) -> Reaction {
+        self.io.press(key)
     }
 
     fn field(&self) -> Option<&TextField> {
         Some(&self.query)
     }
 
-    fn edit(&mut self, e: Edit, env: &mut Env) {
-        SearchView::edit(self, e, &env.data);
+    fn edit(&mut self, e: Edit) -> bool {
+        self.io.defer(Deferred::Edit(e));
+        true
     }
 
-    fn submit(&mut self, env: &mut Env) -> Outcome {
-        Pointable::focus_at(self, KEY_ROWS, 0, env);
-        Outcome::None
+    fn submit(&mut self) -> Reaction {
+        self.focus_at(KEY_ROWS, 0, FocusVia::Key);
+        Reaction::Submitted
+    }
+}
+
+impl PageSurface for SearchView {
+    fn io(&mut self) -> &mut PageIo {
+        &mut self.io
+    }
+
+    fn apply_key(&mut self, key: Key, env: &mut Env) -> Outcome {
+        self.press_key(key, env)
+    }
+
+    fn apply_edit(&mut self, e: Edit, env: &mut Env) {
+        self.edit(e, &env.data);
     }
 }
 

@@ -25,7 +25,7 @@ The rules for any change to a tvbench screen. [ui-audit.md](ui-audit.md) lists w
 | Cards | `glass_bench_ui::card` with `ui::card_look` |
 | Buttons, pills, messages, skeletons | `crates/tv-app/src/ui.rs` over `glass_bench_ui` (`message`, `skeleton_row`, `skeleton_column`) |
 | Region focus, the menu, the back pill | `crates/tv-app/src/app/shell.rs`, `app/pointer_input.rs` |
-| Hit registry | `crates/tv-app/src/pointer.rs` `Hits` |
+| Hit registry | glass_bench `router::Hits` |
 | Settings categories and rows | `crates/tv-app/src/settings_registry.rs` (data), `settings_rows.rs` (row painter, paths, search) |
 | Settings storage | `tv_store::settings` keys in `config.db`, loaded by `App::load_saved_settings` |
 | Panels | `crates/tv-app/src/panel.rs` (`Panel`, `paint_list`, `paint_plain_list`, `paint_backdrop`) |
@@ -54,7 +54,7 @@ Each screen is a module directory under `crates/tv-app/src/view_*/`: `mod.rs` ho
 | `no-winit-in-views` | a view reads raw window or input events | the shell and `app/` |
 | `no-private-toast` | a file defines its own `Toast` type | nowhere, use `ToastStack` |
 | `no-private-cardlook` | a file defines its own `CardLook` | nowhere, use `ui::card_look` |
-| `no-hit-test-in-views` | a view tests a pointer point against a rect | `pointer.rs` and `app/pointer_input.rs` |
+| `no-hit-test-in-views` | a view tests a pointer point against a rect | `app/pointer_input.rs` |
 | `settings-storage` | a view or the settings modules write a JSON file | nowhere, store through `tv_store::settings` |
 | `no-frame-lerp-scroll` | a scroll offset eases by a fraction per frame | nowhere, use `ScrollState` or a timed `Tween` |
 | `text-field-owner` | a file measures or paints a text caret | `text_widget.rs`, `osk.rs` and the views that call `text_widget::paint` |
@@ -75,7 +75,7 @@ Worked example: a Recordings screen listing recorded programmes.
 5. Lay rows out with `ListMetrics::new(n, row_h, gap, 1)` and follow focus with `scroll_target` passed to `ScrollState::scroll_to`.
 6. Paint in `view_recordings/paint.rs` with the shared row painter (`panel::paint_list`), `ui::message` for empty and error, `ui::skeleton_column` for loading.
 7. Register every row with `self.hits.item(rect, Some(clip), row, col)` while painting; never test points yourself.
-8. Implement `nav::Screen` (grid, press, show_focus) and `Pointable` (hits, focus_at, scroll, indicator) in `view_recordings/input.rs`. Return `Outcome::Back` from `press` for Back.
+8. Implement `nav::Screen` (grid, press, show_focus) and the glass_bench `router::Surface` plus `page::PageSurface` (hits, focus_at, navigate, press, scroll, scroll_bar) in `view_recordings/input.rs`. Return `Outcome::Back` from `press` for Back.
 9. Add the screen to `scenes.rs` and to the state layout and Back checks; add a test for its key path, pointer path and empty state.
 10. Render stills at the five sizes with the software renderer, read them, and run `scripts/ci-local`.
 

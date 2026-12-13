@@ -1,7 +1,7 @@
 use super::*;
 
 impl LiveView {
-    pub fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
+    pub fn press_key(&mut self, key: Key, env: &mut Env) -> Outcome {
         self.fit(&env.layout);
         self.idle = 0.0;
         self.entry.clear();

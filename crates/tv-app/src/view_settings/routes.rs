@@ -3,8 +3,13 @@ use glass_bench_core::input::{Event, KeyName, Mods};
 use glass_bench_widgets::settings::Page;
 
 use crate::app::Env;
-use crate::pointer::{Indicator, Pointable};
-use glass_bench_core::router::Hits;
+use crate::layout::Layout;
+use crate::page::{Deferred, PageIo, PageSurface};
+use glass_bench_core::input::Point;
+use glass_bench_core::scroll::Scroller;
+use tv_core::geom::Rect;
+use glass_bench_core::router::{Hits, Reaction, Surface};
+use glass_bench_core::scroll::FocusVia;
 use crate::settings_registry::CategoryId;
 use crate::view_home::Outcome;
 
@@ -163,7 +168,7 @@ impl SettingsView {
         Outcome::Back
     }
 
-    pub fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
+    pub fn press_key(&mut self, key: Key, env: &mut Env) -> Outcome {
         self.restore_focus();
         if key == Key::Up && self.grid.focus().row == 0 {
             return Outcome::FocusMenu;
@@ -268,14 +273,15 @@ impl crate::nav::Screen for SettingsView {
     }
 }
 
-impl Pointable for SettingsView {
+impl Surface for SettingsView {
     fn hits(&self) -> &Hits {
         &self.hits
     }
 
-    fn focus_at(&mut self, row: usize, col: usize, env: &mut Env) -> bool {
+    fn focus_at(&mut self, row: usize, col: usize, _via: FocusVia) -> bool {
+        let env = self.io.env;
         let before = (self.grid.focus(), self.blurred);
-        self.focus_cell_hover(env, row, col);
+        self.focus_cell_hover(&env, row, col);
         self.remember();
         if self.level() == Level::Column {
             self.cat = self.grid.focus().row.min(self.cats_list.len() - 1);
@@ -283,45 +289,39 @@ impl Pointable for SettingsView {
         before != (self.grid.focus(), self.blurred)
     }
 
-    fn nav(&mut self, n: Nav, env: &mut Env) -> bool {
+    fn navigate(&mut self, n: Nav) -> bool {
+        let env = self.io.env;
         let mut g = self.grid.clone();
         let before = g.focus();
         if !g.navigate(n) || g.focus() == before {
             return false;
         }
         let f = g.focus();
-        self.move_focus(env, f.row, f.col);
+        self.move_focus(&env, f.row, f.col);
         self.remember();
         true
     }
 
-    fn back(&mut self, env: &mut Env) -> Outcome {
-        SettingsView::back(self, env)
+    fn press(&mut self, key: Key) -> Reaction {
+        self.io.press(key)
     }
 
-    fn key(&mut self, key: Key, env: &mut Env) -> Outcome {
-        self.press(key, env)
+    fn type_ahead(&mut self, c: char) -> bool {
+        self.io.defer(Deferred::TypeAhead(c));
+        true
     }
 
-    fn type_ahead(&mut self, c: char, env: &mut Env) -> bool {
-        if self.t - self.typed_at > TYPE_AHEAD_SECS {
-            self.query.clear();
-        }
-        self.typed_at = self.t;
-        self.query.push(c);
-        self.find(&self.query.clone(), env)
-    }
-
-    fn scroll(&mut self, _at: (f32, f32), _dx: f32, dy: f32, _direct: bool, env: &mut Env) -> bool {
+    fn scroll(&mut self, _at: Point, _dx: f32, dy: f32, _touch: bool) -> bool {
+        let env = self.io.env;
         let list = self.screen.list_id();
         let before = self.ui.offset(list);
         let inside = self.ui.responses.get(list).rect;
-        let p = glass_bench_core::input::Point {
+        let p = Point {
             x: inside.x + inside.w * 0.5,
             y: inside.y + inside.h * 0.5,
         };
         self.feed(
-            env,
+            &env,
             vec![
                 Event::PointerMoved(p),
                 Event::Wheel {
@@ -334,15 +334,33 @@ impl Pointable for SettingsView {
         );
         self.ui.offset(list) != before
     }
+}
 
-    fn indicator(&self, env: &Env) -> Option<Indicator> {
+impl PageSurface for SettingsView {
+    fn io(&mut self) -> &mut PageIo {
+        &mut self.io
+    }
+
+    fn apply_key(&mut self, key: Key, env: &mut Env) -> Outcome {
+        self.press_key(key, env)
+    }
+
+    fn apply_back(&mut self, env: &mut Env) -> Outcome {
+        self.back(env)
+    }
+
+    fn apply_type_ahead(&mut self, c: char, env: &mut Env) {
+        if self.t - self.typed_at > TYPE_AHEAD_SECS {
+            self.query.clear();
+        }
+        self.typed_at = self.t;
+        self.query.push(c);
+        self.find(&self.query.clone(), env);
+    }
+
+    fn scroll_bar(&self, lay: &Layout) -> Option<(&Scroller, Rect)> {
         let sc = self.ui.scroller(self.screen.list_id())?;
         let view = sc.viewport() * UNIT;
-        Indicator::of(
-            sc.offset() * UNIT,
-            sc.max() * UNIT,
-            view,
-            glass_bench_core::Rect::new(env.layout.right() + 56.0, TOP, 6.0, (view - 40.0).max(1.0)),
-        )
+        Some((sc, Rect::new(lay.right(), TOP, 60.0, (view - 40.0).max(1.0))))
     }
 }

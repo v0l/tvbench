@@ -32,7 +32,7 @@ fn corner_luma(st: &mut Stage, pointer: bool, focused: bool) -> f32 {
     let mut p = Painter::new(1280.0, 720.0);
     p.fill(Rect::new(0.0, 0.0, 1280.0, 720.0), 0.0, ui::INK);
     p.push_clip(area);
-    lp::paint_list_row(
+    lp::draw_channel_row(
         &mut p,
         rect,
         area,

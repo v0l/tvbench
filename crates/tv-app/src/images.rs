@@ -351,49 +351,44 @@ mod tests {
         let _ = fs::remove_dir_all(dir);
     }
 
-    struct Gated {
-        open: Arc<std::sync::atomic::AtomicBool>,
-        fetches: Arc<std::sync::atomic::AtomicUsize>,
-    }
+    struct Slow(u64, std::sync::atomic::AtomicUsize);
 
-    impl Fetcher for Gated {
+    impl Fetcher for Slow {
         fn fetch(&self, _s: &ImageSource) -> Result<Vec<u8>, String> {
-            use std::sync::atomic::Ordering::SeqCst;
-            self.fetches.fetch_add(1, SeqCst);
-            while !self.open.load(SeqCst) {
-                std::thread::yield_now();
-            }
+            self.1.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            std::thread::sleep(std::time::Duration::from_millis(self.0));
             Ok(png(64, 96))
         }
     }
 
     #[test]
     fn pipeline_delivers_off_thread_and_second_load_hits_the_cache() {
-        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
         let dir = tmp("pipe");
-        let open = Arc::new(AtomicBool::new(false));
-        let fetches = Arc::new(AtomicUsize::new(0));
-        let fetcher = Gated { open: open.clone(), fetches: fetches.clone() };
-        let mut p = ImagePipeline::new(Arc::new(fetcher), DiskCache::new(dir.clone(), 1 << 24), 2);
+        let fetcher = Arc::new(Slow(30, std::sync::atomic::AtomicUsize::new(0)));
+        let mut p = ImagePipeline::new(fetcher.clone(), DiskCache::new(dir.clone(), 1 << 24), 2);
         let src = ImageSource::Url("http://x/a.png".into());
+        let t = std::time::Instant::now();
         let id = p.request(src.clone(), 32, 48);
-        assert!(p.poll(8).is_empty(), "request returns while the fetch is held");
-        open.store(true, SeqCst);
+        assert!(t.elapsed().as_millis() < 10, "request must not block");
         let mut got = Vec::new();
         while got.is_empty() {
             got = p.poll(8);
-            std::thread::yield_now();
+            std::thread::sleep(std::time::Duration::from_millis(2));
         }
-        assert_eq!(fetches.load(SeqCst), 1);
         assert_eq!(got[0].id, id);
         assert_eq!(got[0].result.as_ref().unwrap().w, 32);
+        assert_eq!(fetcher.1.load(std::sync::atomic::Ordering::SeqCst), 1);
         p.request(src, 32, 48);
         let mut again = Vec::new();
         while again.is_empty() {
             again = p.poll(8);
-            std::thread::yield_now();
+            std::thread::sleep(std::time::Duration::from_millis(1));
         }
-        assert_eq!(fetches.load(SeqCst), 1, "the second load is served from the cache");
+        assert_eq!(
+            fetcher.1.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "cached load must not fetch again"
+        );
         let _ = fs::remove_dir_all(dir);
     }
 

@@ -151,10 +151,6 @@ pub fn hover_split(f: f32) -> (f32, f32) {
     skin().hover_split(f)
 }
 
-pub fn pill_focus(p: &mut Painter, rect: Rect, radius: f32, f: f32, rest: f32, glow: f32) -> f32 {
-    glass_bench_ui::pill_focus(p, &skin(), rect, radius, f, rest, glow)
-}
-
 pub fn txt(a: f32) -> Color {
     skin().txt(a)
 }
@@ -331,25 +327,6 @@ pub fn glass(p: &mut Painter, rect: Rect, radius: f32, dark: f32) {
     glass_bench_ui::glass(p, &skin(), rect, radius, dark);
 }
 
-pub fn row_scroll_thumb(p: &mut Painter, area: Rect, rows: usize, pitch: f32, offset_rows: f32) {
-    let skin = skin();
-    let t = &skin.theme.list;
-    let metrics = glass_bench_ui::ListMetrics::new(rows, pitch, 0.0, 0);
-    if let Some(thumb) =
-        glass_bench_ui::scroll_thumb(t, area, &metrics, offset_rows * pitch)
-    {
-        p.fill(thumb, t.bar_width * 0.5, skin.paper(t.bar_alpha));
-    }
-}
-
-pub fn panel_colors() -> (Color, Color) {
-    glass_bench_ui::panel_colors(&skin())
-}
-
-pub fn contrast_ratio(a: Color, b: Color) -> f32 {
-    glass_bench_ui::contrast_ratio(a, b)
-}
-
 pub fn blur_ramp(p: &mut Painter, rect: Rect, bands: usize) {
     glass_bench_ui::blur_ramp(p, rect, bands);
 }
@@ -429,14 +406,6 @@ pub fn wall_clock_text() -> String {
 
 pub const PILL_H: f32 = 44.0;
 pub const PILL_GAP: f32 = 12.0;
-
-pub fn pill_width(st: &mut Stage, text: &str, size: f32) -> f32 {
-    glass_bench_ui::pill_width(&mut st.r, &skin(), text, size)
-}
-
-pub fn pill_colors(solid: bool) -> (Color, Color, Color) {
-    glass_bench_ui::pill_colors(&skin(), solid)
-}
 
 pub fn pill(
     st: &mut Stage,
@@ -543,18 +512,6 @@ pub fn hero_text(
     })
 }
 
-pub fn message_fit(
-    st: &mut Stage,
-    p: &mut Painter,
-    x: f32,
-    y: f32,
-    max_w: f32,
-    title: &str,
-    hint: &str,
-) {
-    glass_bench_ui::message_fit(&mut st.r, p, &skin(), x, y, max_w, title, hint);
-}
-
 pub fn clock_hm(secs: i64) -> String {
     let s = secs.max(0) % 86_400;
     format!("{:02}:{:02}", s / 3600, (s % 3600) / 60)
@@ -581,30 +538,8 @@ pub fn message(p: &mut Painter, x: f32, y: f32, title: &str, hint: &str) {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn skeleton_row(p: &mut Painter, x: f32, y: f32, w: f32, h: f32, pitch: f32, n: usize, t: f32) {
-    glass_bench_ui::skeleton_row(p, &skin(), x, y, w, h, pitch, n, t);
-}
-
-pub fn skeleton_column(p: &mut Painter, area: Rect, row_h: f32, gap: f32, t: f32, reduced: bool) {
-    let s = Skin::new(skin().theme.with_reduced_motion(reduced)).with_pointer(pointer_mode());
-    glass_bench_ui::skeleton_column(p, &s, area, row_h, gap, t);
-}
-
-pub fn corner_pills(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rect) {
-    let badges = item.badges();
-    let tile = badges.tile();
-    let items: Vec<(&str, bool)> = tile
-        .iter()
-        .map(|b| (b.short(), b.kind == tv_core::badges::BadgeKind::Resolution))
-        .collect();
-    glass_bench_ui::corner_pills(
-        &mut st.r,
-        p,
-        &skin(),
-        rect,
-        &items,
-        item.progress().is_some(),
-    );
+pub fn skin_reduced(reduced: bool) -> Skin {
+    Skin::new(skin().theme.with_reduced_motion(reduced)).with_pointer(pointer_mode())
 }
 
 pub fn tag_for(item: &MediaItem) -> Option<String> {

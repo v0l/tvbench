@@ -9,7 +9,7 @@ use glass_bench_widgets::settings::{Page, category_id, option_id, row_id};
 use glass_bench_widgets::{Align, Id, Query, Responses, Space, Tree};
 use tv_core::geom::Color;
 
-use crate::app::Env;
+use crate::page::Ambient;
 use crate::measure::SharedMeasure;
 use crate::stage::Stage;
 use crate::ui::{self, INK};
@@ -19,11 +19,11 @@ use super::{BOTTOM, Card, Cell, Change, SOURCE_BUTTONS, SettingsView, TOP, UNIT,
 const BUTTON_H: f32 = 48.0;
 const SETTLE_FRAMES: usize = 240;
 
-fn origin(env: &Env) -> (f32, f32) {
-    (env.layout.col_x(), TOP)
+fn origin(env: &impl Ambient) -> (f32, f32) {
+    (env.layout().col_x(), TOP)
 }
 
-fn paint_card(t: &mut Tree, card: &Card, id: Id, live: bool) {
+fn source_button_row(t: &mut Tree, card: &Card, id: Id, live: bool) {
     let labels = [
         "Edit",
         "Test",
@@ -46,23 +46,23 @@ fn paint_card(t: &mut Tree, card: &Card, id: Id, live: bool) {
 }
 
 impl SettingsView {
-    fn area(&self, env: &Env) -> (f32, f32) {
+    fn area(&self, env: &impl Ambient) -> (f32, f32) {
         (
-            env.layout.col_w(),
-            (env.layout.h - TOP - BOTTOM).max(120.0),
+            env.layout().col_w(),
+            (env.layout().h - TOP - BOTTOM).max(120.0),
         )
     }
 
-    pub(super) fn frame(&mut self, env: &Env, dt: f32) {
+    pub(super) fn frame(&mut self, env: &impl Ambient, dt: f32) {
         let (w, h) = self.area(env);
         self.ui.scale = Scale {
             factor: UNIT,
             width_dp: w / UNIT,
             height_dp: h / UNIT,
         };
-        self.ui.reduced = env.settings.reduced;
+        self.ui.reduced = env.reduced();
         let key = (
-            env.settings.high_contrast,
+            env.high_contrast(),
             super::settings_anchor(env, self.list_span).to_bits(),
         );
         if key != self.look_key {
@@ -94,7 +94,7 @@ impl SettingsView {
             let win = q.window(screen.list_id(), rows, screen.pitch());
             screen.build_with(t, win, &mut |t, row, id| {
                 if let Some(card) = cards.iter().find(|c| c.row == row.id) {
-                    paint_card(t, card, id, live);
+                    source_button_row(t, card, id, live);
                 }
             });
         };
@@ -267,13 +267,13 @@ impl SettingsView {
         }
     }
 
-    pub(super) fn feed(&mut self, env: &Env, events: Vec<Event>) {
+    pub(super) fn feed(&mut self, env: &impl Ambient, events: Vec<Event>) {
         self.queue.extend(events);
         self.frame(env, 0.0);
         self.refresh_cells();
     }
 
-    pub(super) fn focus_cell_hover(&mut self, env: &Env, row: usize, col: usize) -> bool {
+    pub(super) fn focus_cell_hover(&mut self, env: &impl Ambient, row: usize, col: usize) -> bool {
         let Some(c) = self.cells.get(row) else {
             return false;
         };
@@ -313,7 +313,7 @@ impl SettingsView {
         }
     }
 
-    pub(super) fn focus_cell(&mut self, env: &Env, row: usize, col: usize) -> bool {
+    pub(super) fn focus_cell(&mut self, env: &impl Ambient, row: usize, col: usize) -> bool {
         let Some(c) = self.cells.get(row) else {
             return false;
         };
@@ -357,7 +357,7 @@ impl SettingsView {
         self.ui.set_focus(Id::new("settings-blurred"));
     }
 
-    pub(super) fn unblur(&mut self, env: &Env) {
+    pub(super) fn unblur(&mut self, env: &impl Ambient) {
         if !self.blurred {
             return;
         }
@@ -376,7 +376,7 @@ impl SettingsView {
         }
     }
 
-    pub(super) fn move_focus(&mut self, env: &Env, row: usize, col: usize) {
+    pub(super) fn move_focus(&mut self, env: &impl Ambient, row: usize, col: usize) {
         let Some(c) = self.cells.get(row) else {
             return;
         };
@@ -390,8 +390,8 @@ impl SettingsView {
         self.refresh_cells();
     }
 
-    pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
-        let lay = env.layout;
+    pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &impl Ambient) {
+        let lay = env.layout();
         let e = self.appear.value();
         p.gradient(lay.full, 0.0, INK, Color::hex(0x15202f), 160.0);
         p.radial(
@@ -407,7 +407,7 @@ impl SettingsView {
             Color::hex(0x2f6b7a).alpha(0.0),
         );
         p.snapshot_backdrop();
-        ui::clock(p, &st.wall, &lay);
+        ui::clock(p, &st.wall, lay);
         self.publish_hits();
         p.push_alpha(e);
         p.push_translate(0.0, (1.0 - e) * 40.0);

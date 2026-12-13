@@ -25,7 +25,7 @@ fn channel_of(info: &ProgrammeInfo) -> EpgChannel {
     )
 }
 
-pub fn paint_card(p: &mut Painter, r: Rect, info: &ProgrammeInfo, stacked: bool, alpha: f32) {
+pub fn draw_programme_summary(p: &mut Painter, r: Rect, info: &ProgrammeInfo, stacked: bool, alpha: f32) {
     if alpha <= 0.01 {
         return;
     }

@@ -34,7 +34,7 @@ fn a_live_list_row_partly_above_or_below_the_clip_keeps_all_its_text() {
         let rect = Rect::new(a.x, a.y + dy, a.w, 110.0);
         let mut p = Painter::new(1280.0, 720.0);
         p.push_clip(a);
-        lp::paint_list_row(
+        lp::draw_channel_row(
             &mut p,
             rect,
             a,
@@ -113,7 +113,7 @@ fn a_partly_clipped_row_never_paints_outside_the_list_area() {
         let rect = Rect::new(a.x, a.y + dy, a.w, 110.0);
         let mut p = Painter::new(1280.0, 720.0);
         p.push_clip(a);
-        lp::paint_list_row(
+        lp::draw_channel_row(
             &mut p,
             rect,
             a,

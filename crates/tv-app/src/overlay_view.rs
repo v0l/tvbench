@@ -361,7 +361,7 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
         && let Some(info) = v.programme
     {
         let rect = Rect::new(placed.bar.x, placed.bar.y - 16.0 - card_h, placed.bar.w, card_h);
-        crate::programme_card::paint_card(p, rect, info, lay.stacked(), 1.0);
+        crate::programme_card::draw_programme_summary(p, rect, info, lay.stacked(), 1.0);
         hits.programme = Some(rect);
     }
     p.pop_alpha();

@@ -74,6 +74,7 @@ pub mod glyphs;
 #[cfg(feature = "os")]
 pub mod hdmi_link;
 pub mod home_load;
+pub mod hover_guard;
 pub mod icons;
 pub mod images;
 pub mod info_panel;
@@ -116,7 +117,7 @@ pub mod debug_osd;
 pub mod platform;
 pub mod play_failure;
 pub mod player;
-pub mod pointer;
+pub mod page;
 pub mod radio_screen;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod radio_player;

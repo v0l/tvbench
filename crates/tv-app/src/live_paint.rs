@@ -541,7 +541,7 @@ pub struct ListRowLook<'a> {
     pub pending: bool,
 }
 
-pub fn paint_list_row(p: &mut Painter, rect: Rect, area: Rect, look: &ListRowLook) {
+pub fn draw_channel_row(p: &mut Painter, rect: Rect, area: Rect, look: &ListRowLook) {
     let c = look.channel;
     let on = look.focused && look.focus_visible;
     let lit = ui::keyboard_lit(on);

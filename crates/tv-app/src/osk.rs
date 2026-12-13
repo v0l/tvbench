@@ -59,8 +59,6 @@ pub fn paint_entry(
     e: &EntryPaint,
 ) {
     use crate::ui::{glass, txt};
-    use tv_core::setup::keyboard::{ACTION_ROW, ACTION_W, COLS, KEY_GAP, KEY_W, ROWS};
-    const KEY_H: f32 = 80.0;
     let dy = lay.vshift();
     let x = lay.col_x();
     p.text(
@@ -96,10 +94,23 @@ pub fn paint_entry(
         },
     );
     hits.set_field(geom);
-    let keys_y = 372.0 + dy;
-    for r in 0..ROWS.len() {
+    paint_keys(p, hits, e.kb, e.keys, x, 372.0 + dy);
+}
+
+pub fn paint_keys(
+    p: &mut Painter,
+    hits: &mut glass_bench_core::router::Hits,
+    kb: &tv_core::setup::Keyboard,
+    keys: &crate::ui::FocusAnim,
+    x: f32,
+    keys_y: f32,
+) {
+    use tv_core::setup::keyboard::{ACTION_ROW, ACTION_W, COLS, KEY_GAP, KEY_W, ROWS};
+    const KEY_H: f32 = 80.0;
+    let letter_rows = if system_keyboard() { 0 } else { ROWS.len() };
+    for r in 0..letter_rows {
         for c in 0..COLS {
-            let Some(cell) = e.kb.cell(r, c) else {
+            let Some(cell) = kb.cell(r, c) else {
                 continue;
             };
             let rect = Rect::new(
@@ -109,27 +120,28 @@ pub fn paint_entry(
                 KEY_H,
             );
             hits.item(rect, None, r, c);
-            paint_key(p, rect, &e.kb.label(cell), e.keys.amt(r, c), 36.0, false);
+            paint_key(p, rect, &kb.label(cell), keys.amt(r, c), 36.0, false);
         }
     }
     let mut kx = x;
     let y = keys_y + ACTION_ROW as f32 * (KEY_H + KEY_GAP) + 8.0;
     for (c, w) in ACTION_W.iter().enumerate() {
-        let Some(cell) = e.kb.cell(ACTION_ROW, c) else {
+        let Some(cell) = kb.cell(ACTION_ROW, c) else {
             continue;
         };
         let rect = Rect::new(kx, y, *w, KEY_H);
         hits.item(rect, None, ACTION_ROW, c);
         let primary = matches!(cell, tv_core::setup::Cell::Done);
-        let lit = matches!(cell, tv_core::setup::Cell::Shift) && e.kb.shift;
+        let lit = matches!(cell, tv_core::setup::Cell::Shift) && kb.shift;
         paint_key(
             p,
             rect,
-            &e.kb.label(cell),
-            e.keys.amt(ACTION_ROW, c).max(if lit { 0.5 } else { 0.0 }),
+            &kb.label(cell),
+            keys.amt(ACTION_ROW, c).max(if lit { 0.5 } else { 0.0 }),
             30.0,
             primary,
         );
         kx += w + KEY_GAP;
     }
 }
+

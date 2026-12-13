@@ -7,14 +7,21 @@ impl LiveView {
         self.follow_focus();
         crate::panel::paint_backdrop(p, env);
         self.hits.begin();
-        self.paint_chips(st, p, env);
+        self.draw_group_chips(st, p, env);
         self.paint_status(p);
         if self.loading {
             ui::message(p, self.geo.x + 36.0, self.geo.area.y + 24.0, "Loading channels", "");
             let a = self.geo.area;
             let top = a.y + 24.0 + 72.0;
             let rows = Rect::new(self.geo.x + 36.0, top, self.geo.w - 72.0, (a.bottom() - top).max(0.0));
-            ui::skeleton_column(p, rows, self.geo.row_h, self.geo.gap, st.clock, env.settings.reduced);
+            glass_bench_ui::skeleton_column(
+                p,
+                &ui::skin_reduced(env.settings.reduced),
+                rows,
+                self.geo.row_h,
+                self.geo.gap,
+                st.clock,
+            );
         } else if self.model.count() == 0 {
             let hint = if self.model.channel_count() == 0 {
                 "Scan for channels in Settings, Live TV"
@@ -27,14 +34,14 @@ impl LiveView {
         } else if self.programmes_row.is_some() {
             self.paint_programmes(st, p);
         } else if self.list_mode() {
-            self.paint_list(st, p);
+            self.draw_channel_list(st, p);
         } else {
             self.paint_grid(st, p);
         }
-        self.paint_entry(st, p);
+        self.draw_typed_number(st, p);
     }
 
-    pub(super) fn paint_chips(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
+    pub(super) fn draw_group_chips(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
         let g = self.geo;
         let skin = ui::skin();
         let n = self.chip_count();
@@ -90,7 +97,7 @@ impl LiveView {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn paint_chip(
+    fn draw_play_button(
         &self,
         st: &mut Stage,
         p: &mut Painter,
@@ -296,14 +303,14 @@ impl LiveView {
         }
         let label = "Play channel now";
         let size = 24.0;
-        let bw = ui::pill_width(st, label, size);
+        let bw = glass_bench_ui::pill_width(&mut st.r, &ui::skin(), label, size);
         let bh = (size / 0.55_f32).round();
         let b = Rect::new(r.x + pad, r.bottom() - pad - bh, bw, bh);
         self.hits.item(b, None, 0, 98);
-        self.paint_chip(st, p, b, label, size, false, self.focus_visible);
+        self.draw_play_button(st, p, b, label, size, false, self.focus_visible);
     }
 
-    pub(super) fn paint_list(&mut self, st: &mut Stage, p: &mut Painter) {
+    pub(super) fn draw_channel_list(&mut self, st: &mut Stage, p: &mut Painter) {
         let g = self.geo;
         let range = self.visible_range();
         self.frame_rows = range.len();
@@ -318,7 +325,7 @@ impl LiveView {
             let Some(c) = self.model.channel(idx) else {
                 continue;
             };
-            lp::paint_list_row(
+            lp::draw_channel_row(
                 p,
                 rect,
                 area,
@@ -380,7 +387,7 @@ impl LiveView {
         }
     }
 
-    pub(super) fn paint_entry(&self, st: &mut Stage, p: &mut Painter) {
+    pub(super) fn draw_typed_number(&self, st: &mut Stage, p: &mut Painter) {
         if self.entry.is_empty() {
             return;
         }

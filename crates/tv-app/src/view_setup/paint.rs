@@ -33,7 +33,7 @@ impl SetupView {
         p.push_alpha(e);
         p.push_translate(0.0, (1.0 - e) * 36.0);
         if self.setup.keyboard().is_some() {
-            self.paint_entry(st, p, &copy, reduced);
+            self.draw_text_step(st, p, &copy, reduced);
         } else {
             self.paint_page(st, p, &copy, reduced);
         }
@@ -189,13 +189,14 @@ impl SetupView {
                 error: false,
                 icon: None,
                 signal: r.signal,
+                selectable: true,
             })
             .collect();
         let offset = self.hits.row_offset();
         paint_flow_rows(p, &mut self.hits, panel, &flow, offset, self.sel.value, reduced);
     }
 
-    pub(super) fn paint_entry(&mut self, st: &mut Stage, p: &mut Painter, copy: &Copy, reduced: bool) {
+    pub(super) fn draw_text_step(&mut self, st: &mut Stage, p: &mut Painter, copy: &Copy, reduced: bool) {
         let Some(kb) = self.setup.keyboard() else {
             return;
         };
@@ -237,46 +238,7 @@ impl SetupView {
         self.hits.begin();
         self.hits.set_field(geom);
 
-        let cols = tv_core::setup::keyboard::COLS;
-        let letter_rows = if osk::system_keyboard() {
-            0
-        } else {
-            tv_core::setup::keyboard::ROWS.len()
-        };
-        for r in 0..letter_rows {
-            for c in 0..cols {
-                let Some(cell) = kb.cell(r, c) else { continue };
-                let rect = Rect::new(
-                    keys_x + c as f32 * (KEY_W + KEY_GAP),
-                    keys_y + r as f32 * (KEY_H + KEY_GAP),
-                    KEY_W,
-                    KEY_H,
-                );
-                let f = self.keys.amt(r, c);
-                self.hits.item(rect, None, r, c);
-                osk::paint_key(p, rect, &kb.label(cell), f, 36.0, false);
-            }
-        }
-        let ar = tv_core::setup::keyboard::ACTION_ROW;
-        let mut x = keys_x;
-        let y = keys_y + ar as f32 * (KEY_H + KEY_GAP) + 8.0;
-        for (c, w) in ACTION_W.iter().enumerate() {
-            let Some(cell) = kb.cell(ar, c) else { continue };
-            let rect = Rect::new(x, y, *w, KEY_H);
-            let f = self.keys.amt(ar, c);
-            self.hits.item(rect, None, ar, c);
-            let primary = matches!(cell, tv_core::setup::Cell::Done);
-            let lit = matches!(cell, tv_core::setup::Cell::Shift) && kb.shift;
-            osk::paint_key(
-                p,
-                rect,
-                &kb.label(cell),
-                f.max(if lit { 0.5 } else { 0.0 }),
-                30.0,
-                primary,
-            );
-            x += w + KEY_GAP;
-        }
+        osk::paint_keys(p, &mut self.hits, kb, &self.keys, keys_x, keys_y);
 
         if g.stacked {
             return;

@@ -50,7 +50,7 @@ text_owners='text_widget.rs|osk.rs|view_search.rs|view_setup/paint.rs|view_sourc
 for f in "${all_files[@]}"; do
     rel=${f#"$src"/}
     if [[ ! $rel =~ ^($text_owners)$ ]] && grep -qE 'caret_x|fn paint_caret|display\(\)\.caret' "$f"; then
-        if [[ $rel != app/pointer_input.rs && $rel != pointer.rs ]]; then
+        if [[ $rel != app/pointer_input.rs ]]; then
             bad text-field-owner "$rel paints or measures a text caret; use text_widget::paint"
         fi
     fi

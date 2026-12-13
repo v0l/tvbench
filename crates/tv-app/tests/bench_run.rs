@@ -1,7 +1,7 @@
 use tv_app::app::App;
 use tv_app::bench::model;
 use tv_app::bench::options::Options;
-use tv_app::bench::run::run_headless;
+use tv_app::bench::run::run_recorded;
 use tv_app::bench::sysinfo::Roots;
 use tv_app::stage::Stage;
 
@@ -35,7 +35,7 @@ fn a_fake_run_on_lavapipe_writes_the_json_and_the_csv() {
     let mut stage = Stage::new().unwrap();
     let mut app = App::stress();
     app.wait_loaded();
-    let run = run_headless(
+    let run = run_recorded(
         &opts,
         app,
         &mut stage,
@@ -172,7 +172,7 @@ fn a_player_scenario_without_an_item_is_refused_before_any_frame() {
     };
     let mut stage = Stage::new().unwrap();
     let app = App::stress();
-    let err = run_headless(
+    let err = run_recorded(
         &opts,
         app,
         &mut stage,
@@ -229,7 +229,7 @@ fn the_player_scenario_records_decoder_and_frame_counters_for_a_real_file() {
     let mut stage = Stage::new().unwrap();
     let mut app = App::stress();
     app.wait_loaded();
-    let run = run_headless(
+    let run = run_recorded(
         &opts,
         app,
         &mut stage,

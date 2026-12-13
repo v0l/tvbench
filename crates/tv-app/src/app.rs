@@ -19,7 +19,11 @@ use crate::view_settings::{Settings, SettingsView};
 use crate::view_setup::SetupView;
 use crate::view_sources::SourceFlow;
 
+mod geometry;
+mod overlays;
+mod player_pointer;
 mod pointer_input;
+mod pointer_pick;
 mod remote;
 mod shell;
 mod surfaces;
@@ -48,7 +52,6 @@ pub struct Env {
     pub display: tv_core::outlook::DisplayFacts,
     pub hdr: crate::controls::HdrEnv,
     pub choices: std::collections::HashMap<MediaId, tv_core::outlook::Choice>,
-    pub pointer_focus: bool,
     pub guide_view: crate::guide_worker::GuideView,
     pub metadata_view: crate::metadata_runner::WorkerView,
 }
@@ -141,7 +144,7 @@ fn toast_config() -> glass_bench_ui::ToastConfig {
     }
 }
 
-fn toast_stack(reduced: bool) -> glass_bench_ui::ToastStack {
+fn new_toasts(reduced: bool) -> glass_bench_ui::ToastStack {
     glass_bench_ui::ToastStack::new(
         &ui::skin().theme.with_reduced_motion(reduced),
         toast_config(),
@@ -204,9 +207,7 @@ pub struct App {
     focus_logged: Option<(&'static str, usize, usize)>,
     remote_names: Option<crate::webos_input::Hints>,
     scroll_age: f32,
-    rehover: f32,
-    key_anchor: Option<tv_core::input::Point>,
-    last_motion: Option<f32>,
+    hover_guard: crate::hover_guard::HoverGuard,
     drag_field: bool,
     back_hit: Option<Rect>,
     fullscreen_toggle: bool,
@@ -427,7 +428,6 @@ impl App {
             display: tv_core::outlook::DisplayFacts::default(),
             hdr: crate::controls::HdrEnv::default(),
             choices: std::collections::HashMap::new(),
-            pointer_focus: false,
             guide_view: crate::guide_worker::GuideView::default(),
             metadata_view: crate::metadata_runner::WorkerView::default(),
         };
@@ -468,7 +468,7 @@ impl App {
             playing_guide: Default::default(),
             epoch_clock: Box::new(crate::view_details::now_secs),
             underlay_hide: None,
-            toast: toast_stack(false),
+            toast: new_toasts(false),
             toast_shown: None,
             preplay_toast: None,
             keys: KeyState::new(InputConfig::default()),
@@ -498,9 +498,7 @@ impl App {
             focus_logged: None,
             remote_names: None,
             scroll_age: 99.0,
-            rehover: 0.0,
-            key_anchor: None,
-            last_motion: None,
+            hover_guard: crate::hover_guard::HoverGuard::default(),
             drag_field: false,
             back_hit: None,
             fullscreen_toggle: false,
@@ -658,7 +656,7 @@ impl App {
             || self.panel.is_some()
     }
 
-    fn network_open(&self) -> bool {
+    pub fn network_open(&self) -> bool {
         self.network_view.is_some()
     }
 
@@ -972,7 +970,7 @@ impl App {
     }
 
     fn toast(&mut self, text: &str) {
-        self.toast = toast_stack(self.env.settings.reduced);
+        self.toast = new_toasts(self.env.settings.reduced);
         self.toast.say(text);
         self.toast_shown = Some(text.to_string());
     }
@@ -1145,14 +1143,14 @@ impl App {
             return;
         }
         let out = if let Some(d) = self.details.last_mut() {
-            d.press(key, &mut self.env)
+            d.press_key(key, &mut self.env)
         } else {
             match &mut self.screen {
-                Page::Home(h) => h.press(key, &mut self.env),
-                Page::Search(s) => s.press(key, &mut self.env),
-                Page::Settings(s) => s.press(key, &mut self.env),
-                Page::Library(s) => s.press(key, &mut self.env),
-                Page::Live(s) => s.press(key, &mut self.env),
+                Page::Home(h) => h.press_key(key, &mut self.env),
+                Page::Search(s) => s.press_key(key, &mut self.env),
+                Page::Settings(s) => s.press_key(key, &mut self.env),
+                Page::Library(s) => s.press_key(key, &mut self.env),
+                Page::Live(s) => s.press_key(key, &mut self.env),
             }
         };
         self.apply(out);
@@ -2546,7 +2544,7 @@ impl App {
         ui::set_high_contrast(self.env.settings.high_contrast);
         ui::set_scroll_anchor(self.env.settings.scroll_anchor);
         ui::set_pointer_mode(
-            self.key_anchor.is_none()
+            !self.hover_guard.keyboard_owns_focus()
                 && match self.input.device() {
                     tv_core::input::Device::Pointer => self.input.pointer_present(),
                     tv_core::input::Device::Touch => true,
@@ -2612,7 +2610,7 @@ impl App {
             let a = (1.0 - (self.banner_age - (BANNER_SECS - 0.4)).max(0.0) / 0.4).clamp(0.0, 1.0);
             let h = crate::programme_card::card_height(lay.stacked());
             let r = Rect::new(lay.col_x(), lay.h - 56.0 - h, lay.col_w(), h);
-            crate::programme_card::paint_card(&mut p, r, info, lay.stacked(), a);
+            crate::programme_card::draw_programme_summary(&mut p, r, info, lay.stacked(), a);
         }
         self.register_seek_bar();
         self.paint_toasts(st, &mut p, &lay);
@@ -2663,8 +2661,8 @@ impl App {
         self.focus_logged = Some((name, row, col));
         let content = self
             .active_ref()
-            .indicator(&self.env)
-            .map(|i| lay.h / i.size)
+            .scroll_bar(lay)
+            .map(|(sc, _)| sc.content())
             .unwrap_or(lay.h);
         log::info!(
             "focus {name} row {row} col {col} centre_y {:.3} content_h {:.0} view_h {:.0}",
