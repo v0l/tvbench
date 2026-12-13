@@ -234,6 +234,96 @@ fn lumina_player_resumes_from_a_start_offset() {
     std::fs::remove_dir_all(dir).ok();
 }
 
+#[test]
+fn a_resumed_25_fps_mkv_shows_frames_at_the_resume_point_within_two_seconds() {
+    let Some(gpu) = lavapipe_gpu() else {
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("tvb-resume-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let video = dir.join("resume.mkv");
+    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/make-resume-fixture.sh");
+    let made = Command::new(script).arg(&video).output();
+    if !made.map(|o| o.status.success()).unwrap_or(false) {
+        return;
+    }
+    tv_app::audio_sink::use_fake();
+    let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
+    let started = Instant::now();
+    p.start(&format!("file://{}", video.display()), 10).unwrap();
+    pump(&mut p, 30, |ev, p| {
+        p.has_frame()
+            && ev
+                .iter()
+                .any(|e| matches!(e, PlayerEvent::Position(t) if *t >= 10.5))
+    });
+    let to_sync = started.elapsed();
+    let frame_time = Duration::from_millis(40);
+    let bound = Duration::from_millis(500) + frame_time * 25 + Duration::from_millis(500);
+    assert!(
+        to_sync <= bound,
+        "first synced frame after {to_sync:?}, bound {bound:?}"
+    );
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn a_resumed_mkv_on_the_real_sink_path_is_in_sync_within_two_seconds() {
+    let Some(gpu) = lavapipe_gpu() else {
+        return;
+    };
+    let node = format!("tvb-resume-{}", std::process::id());
+    let Ok(mut sink) = Command::new("pw-loopback")
+        .args(["-n", &node])
+        .arg(format!(
+            "--capture-props=media.class=Audio/Sink node.name={node} audio.position=[FL FR]"
+        ))
+        .arg(format!(
+            "--playback-props=node.name={node}-out node.passive=true target.object=Dummy-Driver"
+        ))
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+    else {
+        return;
+    };
+    std::thread::sleep(Duration::from_millis(1500));
+    let dir = std::env::temp_dir().join(format!("tvb-resume-real-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let video = dir.join("resume.mkv");
+    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/make-resume-fixture.sh");
+    let made = Command::new(script).arg(&video).output();
+    let ready = made.map(|o| o.status.success()).unwrap_or(false);
+    let mut to_sync = None;
+    if ready {
+        tv_app::audio_sink::use_real();
+        tv_app::audio_sink::install(tv_app::audio_sink::SinkChoice {
+            device: Some(format!("pipewire:NODE={node}")),
+            delay_ms: 0,
+        });
+        let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
+        let started = Instant::now();
+        p.start(&format!("file://{}", video.display()), 10).unwrap();
+        pump(&mut p, 30, |ev, p| {
+            p.has_frame()
+                && ev
+                    .iter()
+                    .any(|e| matches!(e, PlayerEvent::Position(t) if *t >= 10.5))
+        });
+        to_sync = Some(started.elapsed());
+        p.stop();
+    }
+    sink.kill().ok();
+    sink.wait().ok();
+    std::fs::remove_dir_all(dir).ok();
+    if let Some(to_sync) = to_sync {
+        assert!(
+            to_sync <= Duration::from_secs(2),
+            "synced after {to_sync:?} on the real sink path"
+        );
+    }
+}
+
 fn draw_to_pixels(gpu: &Gpu, p: &LuminaPlayer, w: u32, h: u32) -> Vec<u8> {
     let target = gpu.device.create_texture(&wgpu::TextureDescriptor {
         label: None,

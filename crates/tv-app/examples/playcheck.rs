@@ -26,8 +26,13 @@ fn main() {
     println!("adapter {}", gpu.adapter_name());
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     let started = Instant::now();
-    p.start(&url, 0).unwrap();
+    let start_secs: u32 = std::env::args()
+        .nth(3)
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    p.start(&url, start_secs).unwrap();
     let mut first_frame = None;
+    let mut synced = None;
     let mut last_pos = 0.0;
     let mut last_print = Instant::now();
     while started.elapsed().as_secs_f64() < secs {
@@ -47,6 +52,9 @@ fn main() {
         }
         if first_frame.is_none() && p.has_frame() {
             first_frame = Some(started.elapsed());
+        }
+        if synced.is_none() && last_pos >= start_secs as f64 + 0.5 {
+            synced = Some(started.elapsed());
         }
         if last_print.elapsed() > Duration::from_secs(1) {
             last_print = Instant::now();
@@ -87,8 +95,9 @@ fn main() {
         .and_then(|s| s.split_whitespace().next().map(str::to_string))
         .unwrap_or_default();
     println!(
-        "RESULT first_frame_ms={:?} frames={} pos={last_pos:.2} fps={:?} dropped={:?} decoder={:?} cpu_pct={:.0} load={load}",
+        "RESULT first_frame_ms={:?} synced_ms={:?} frames={} pos={last_pos:.2} fps={:?} dropped={:?} decoder={:?} cpu_pct={:.0} load={load}",
         first_frame.map(|d| d.as_millis()),
+        synced.map(|d| d.as_millis()),
         c.frames_decoded,
         r.fps,
         r.dropped_frames,
