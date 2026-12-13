@@ -17,7 +17,7 @@ use crate::player::{
     Track,
 };
 
-fn colour_from_stream(c: &lumina_video_core::colour::ColourInfo) -> Option<tv_core::colour::ColourInfo> {
+fn tv_colour_from_decoder(c: &lumina_video_core::colour::ColourInfo) -> Option<tv_core::colour::ColourInfo> {
     use lumina_video_core::colour::Transfer;
     let range = match c.transfer {
         Transfer::Pq => tv_core::colour::VideoRange::Hdr10,
@@ -496,7 +496,7 @@ impl LuminaPlayer {
         let url = self.url.clone().unwrap_or_default();
         let media = lumina_video_core::video::VideoDecoderBackend::media_info(&decoder);
         let video_origin = decoder.container().origin();
-        let stream_colour = decoder.colour().and_then(|c| colour_from_stream(&c));
+        let stream_colour = decoder.colour().and_then(|c| tv_colour_from_decoder(&c));
         if let Some(colour) = stream_colour {
             let mut s = self.shared.lock().unwrap();
             if s.colour.is_none() {
