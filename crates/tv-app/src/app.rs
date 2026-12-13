@@ -812,17 +812,6 @@ impl App {
         self.panel_outcome(out);
     }
 
-    fn panel_back(&mut self) {
-        let Some(p) = &mut self.panel else { return };
-        p.hits().follow_focus();
-        let out = if p.close_keyboard() {
-            crate::panel::PanelOutcome::None
-        } else {
-            p.back()
-        };
-        self.panel_outcome(out);
-    }
-
     pub(crate) fn panel_outcome(&mut self, out: crate::panel::PanelOutcome) {
         match out {
             crate::panel::PanelOutcome::None => {}
@@ -1076,43 +1065,10 @@ impl App {
 
     pub(crate) fn go_back(&mut self) {
         log::debug!("back on {}", self.screen_name());
-        if self.playback.is_active() {
-            let stop = self.controls.back(&mut self.playback, &self.env.data);
-            self.finish_playback_key(stop);
-            return;
-        }
-        if let Some(s) = &mut self.setup {
-            s.back();
-            return;
-        }
-        if let Some(s) = &mut self.sources {
-            s.back();
-            return;
-        }
-        if let Some(n) = &mut self.network_view {
-            if !n.close_keyboard() {
-                n.back();
-            }
-            return;
-        }
-        if self.panel.is_some() {
-            self.panel_back();
-            return;
-        }
-        if self.details.is_empty() && self.shell.region == Some(crate::nav::Region::Menu) {
-            self.menu_back();
-            return;
-        }
-        let out = if let Some(d) = self.details.last_mut() {
-            d.back(&self.env)
-        } else {
-            match &mut self.screen {
-                Page::Settings(s) => s.back(&mut self.env),
-                Page::Live(s) => s.back(&self.env),
-                Page::Home(_) | Page::Search(_) | Page::Library(_) => Outcome::Back,
-            }
-        };
-        self.apply(out);
+        let mut nav = glass_bench_core::nav::NavStack::new(());
+        let mut text = glass_bench_core::text_focus::TextFocus::new();
+        let (_, pending) = self.with_back_top(|l| glass_bench_core::router::back(l, &mut nav, &mut text));
+        self.finish(pending);
     }
 
     pub fn press(&mut self, key: Key) {

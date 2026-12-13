@@ -58,4 +58,7 @@ pub trait Pointable {
     fn submit(&mut self, _env: &mut Env) -> Outcome {
         Outcome::None
     }
+    fn back(&mut self, _env: &mut Env) -> Outcome {
+        Outcome::Back
+    }
 }

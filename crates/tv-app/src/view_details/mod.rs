@@ -551,6 +551,10 @@ impl Pointable for DetailsView {
         moved
     }
 
+    fn back(&mut self, env: &mut Env) -> Outcome {
+        DetailsView::back(self, env)
+    }
+
     fn key(&mut self, key: Key, env: &mut Env) -> Outcome {
         self.press(key, env)
     }

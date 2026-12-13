@@ -295,6 +295,10 @@ impl Pointable for SettingsView {
         true
     }
 
+    fn back(&mut self, env: &mut Env) -> Outcome {
+        SettingsView::back(self, env)
+    }
+
     fn key(&mut self, key: Key, env: &mut Env) -> Outcome {
         self.press(key, env)
     }

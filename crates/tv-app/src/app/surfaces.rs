@@ -7,6 +7,9 @@ use tv_core::sources::editor::Event as EditorEvent;
 use tv_core::text_field::{Edit, TextField};
 
 use super::{App, Env, Page};
+use crate::controls::Controls;
+use crate::data::Data;
+use crate::playback::Playback;
 use crate::panel::{Panel, PanelOutcome};
 use crate::pointer::Pointable;
 use crate::view_home::Outcome;
@@ -20,6 +23,8 @@ const FLOW_ROW_PITCH: f32 = 104.0;
 pub(super) struct Pending {
     pub outcome: Option<Outcome>,
     pub panel: Option<PanelOutcome>,
+    pub stop: Option<bool>,
+    pub menu_back: bool,
 }
 
 pub(super) enum Top<'a> {
@@ -61,7 +66,46 @@ struct SourcesLayer<'a>(&'a mut SourceFlow);
 struct NetworkLayer<'a>(&'a mut NetworkView, &'a Env);
 struct PanelLayer<'a>(&'a mut dyn Panel, &'a Env, &'a mut Pending);
 struct PageLayer<'a>(&'a mut dyn Pointable, &'a mut Env, &'a mut Pending);
+struct PlayerLayer<'a>(&'a mut Controls, &'a mut Playback, &'a Data, &'a mut Pending, Hits);
+struct MenuLayer<'a>(&'a mut Pending, Hits);
 
+impl Surface for PlayerLayer<'_> {
+    fn hits(&self) -> &Hits {
+        &self.4
+    }
+    fn focus_at(&mut self, _row: usize, _col: usize, _via: FocusVia) -> bool {
+        false
+    }
+    fn navigate(&mut self, _n: Nav) -> bool {
+        false
+    }
+    fn press(&mut self, key: Key) -> Reaction {
+        if key == Key::Back {
+            self.3.stop = Some(self.0.back(self.1, self.2));
+            return Reaction::Handled;
+        }
+        Reaction::Ignored
+    }
+}
+
+impl Surface for MenuLayer<'_> {
+    fn hits(&self) -> &Hits {
+        &self.1
+    }
+    fn focus_at(&mut self, _row: usize, _col: usize, _via: FocusVia) -> bool {
+        false
+    }
+    fn navigate(&mut self, _n: Nav) -> bool {
+        false
+    }
+    fn press(&mut self, key: Key) -> Reaction {
+        if key == Key::Back {
+            self.0.menu_back = true;
+            return Reaction::Handled;
+        }
+        Reaction::Ignored
+    }
+}
 fn scroll_flow(hits: &Hits, dy: f32, pitch: f32, touch: bool) -> bool {
     hits.scroll_rows(dy / pitch, touch, crate::ui::wheel_glide());
     true
@@ -85,6 +129,10 @@ impl Surface for SetupLayer<'_> {
         true
     }
     fn press(&mut self, key: Key) -> Reaction {
+        if key == Key::Back {
+            self.0.back();
+            return Reaction::Handled;
+        }
         self.0.press(key);
         Reaction::Handled
     }
@@ -116,6 +164,10 @@ impl Surface for SourcesLayer<'_> {
         true
     }
     fn press(&mut self, key: Key) -> Reaction {
+        if key == Key::Back {
+            self.0.back();
+            return Reaction::Handled;
+        }
         self.0.press(key);
         Reaction::Handled
     }
@@ -147,8 +199,15 @@ impl Surface for NetworkLayer<'_> {
         true
     }
     fn press(&mut self, key: Key) -> Reaction {
+        if key == Key::Back {
+            self.0.back();
+            return Reaction::Handled;
+        }
         self.0.press(key, self.1);
         Reaction::Handled
+    }
+    fn close_keyboard(&mut self) -> bool {
+        self.0.close_keyboard()
     }
     fn scroll(&mut self, _at: Point, _dx: f32, dy: f32, touch: bool) -> bool {
         scroll_flow(self.0.hits(), dy, FLOW_ROW_PITCH, touch)
@@ -181,8 +240,16 @@ impl Surface for PanelLayer<'_> {
     }
     fn press(&mut self, key: Key) -> Reaction {
         self.0.hits().follow_focus();
-        self.2.panel = Some(self.0.press(key, self.1));
+        self.2.panel = Some(if key == Key::Back {
+            self.0.back()
+        } else {
+            self.0.press(key, self.1)
+        });
         Reaction::Handled
+    }
+    fn close_keyboard(&mut self) -> bool {
+        self.0.hits().follow_focus();
+        self.0.close_keyboard()
     }
     fn scroll(&mut self, _at: Point, _dx: f32, dy: f32, touch: bool) -> bool {
         scroll_flow(self.0.hits(), dy, crate::panel::ROW_PITCH, touch)
@@ -214,7 +281,11 @@ impl Surface for PageLayer<'_> {
         self.0.nav(n, self.1)
     }
     fn press(&mut self, key: Key) -> Reaction {
-        self.2.outcome = Some(self.0.key(key, self.1));
+        self.2.outcome = Some(if key == Key::Back {
+            self.0.back(self.1)
+        } else {
+            self.0.key(key, self.1)
+        });
         Reaction::Handled
     }
     fn scroll(&mut self, at: Point, dx: f32, dy: f32, touch: bool) -> bool {
@@ -257,7 +328,45 @@ impl App {
         &mut self,
         f: impl FnOnce(&mut glass_bench_core::router::Layers) -> R,
     ) -> (R, Pending) {
+        self.with_layers(false, f)
+    }
+
+    pub(super) fn with_back_top<R>(
+        &mut self,
+        f: impl FnOnce(&mut glass_bench_core::router::Layers) -> R,
+    ) -> (R, Pending) {
+        self.with_layers(true, f)
+    }
+
+    fn with_layers<R>(
+        &mut self,
+        back: bool,
+        f: impl FnOnce(&mut glass_bench_core::router::Layers) -> R,
+    ) -> (R, Pending) {
         let mut pending = Pending::default();
+        let flow = self.setup.is_some()
+            || self.sources.is_some()
+            || self.network_view.is_some()
+            || self.panel.is_some();
+        if back && self.playback.is_active() {
+            let layer = &mut PlayerLayer(
+                &mut self.controls,
+                &mut self.playback,
+                &self.env.data,
+                &mut pending,
+                Hits::default(),
+            );
+            let result = f(&mut [layer]);
+            return (result, pending);
+        }
+        if back
+            && !flow
+            && self.details.is_empty()
+            && self.shell.region == Some(crate::nav::Region::Menu)
+        {
+            let result = f(&mut [&mut MenuLayer(&mut pending, Hits::default())]);
+            return (result, pending);
+        }
         let env = &mut self.env;
         let result = if let Some(s) = self.setup.as_deref_mut() {
             f(&mut [&mut SetupLayer(s)])
@@ -285,6 +394,12 @@ impl App {
     }
 
     pub(super) fn finish(&mut self, pending: Pending) {
+        if let Some(stop) = pending.stop {
+            self.finish_playback_key(stop);
+        }
+        if pending.menu_back {
+            self.menu_back();
+        }
         if let Some(out) = pending.panel {
             self.panel_outcome(out);
         }
