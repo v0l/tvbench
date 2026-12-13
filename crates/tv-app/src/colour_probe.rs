@@ -172,7 +172,10 @@ pub fn probe_rpu(url: &str, timeout: Duration) -> Option<glass_bench_render::dov
     let index = stream.index();
     let extradata = stream_extradata(&stream);
     let length_size = (!is_annexb(&extradata))
-        .then(|| crate::demux::es::parse_hvcc(&extradata).map(|(n, _)| n))
+        .then(|| {
+            lumina_video_core::annexb::headers_of(lumina_video_core::annexb::NalCodec::Hevc, &extradata)
+                .map(|h| h.nal_length)
+        })
         .flatten();
     for (s, packet) in input.packets() {
         if Instant::now() >= deadline {
@@ -185,9 +188,13 @@ pub fn probe_rpu(url: &str, timeout: Duration) -> Option<glass_bench_render::dov
             continue;
         };
         let annexb = match length_size.filter(|_| !is_annexb(data)) {
-            Some(n) => match crate::demux::es::length_prefixed_to_annexb(data, n, &[]) {
-                Ok(b) => b,
-                Err(_) => continue,
+            Some(n) => match lumina_video_core::annexb::to_annex_b(
+                data,
+                n,
+                lumina_video_core::annexb::NalCodec::Hevc,
+            ) {
+                Some((b, _)) => b,
+                None => continue,
             },
             None => data.to_vec(),
         };

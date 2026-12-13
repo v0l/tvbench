@@ -1,0 +1,493 @@
+use std::collections::VecDeque;
+use std::sync::Arc;
+
+use hwmedia::{Backend, ClockOwner, Codec, Media, PresentTarget, PresentedVideoDecoderConfig};
+use lumina_video_core::audio::AudioHandle;
+use lumina_video_core::media_backend::{
+    AudioDecode, AudioDecoderProvider, AudioOutput, ContainerInfo, DemuxerProvider, StreamInfo,
+    StreamKind,
+};
+use lumina_video_core::packet_audio::{OUTPUT_CHANNELS, OUTPUT_RATE, PacketAudio};
+use lumina_video_core::packet_player::{PacketEvent, PacketPlayer};
+use lumina_video_core::read_ahead::READ_AHEAD_BYTES;
+
+use super::ndl_sink::NdlSink;
+use super::seam::{VideoSeam, hw_codec};
+use super::{PresentedReading, VideoPlane, VideoRect};
+use crate::player::{Aspect, AudioReading, PipelineReading, Player, PlayerEvent, Track};
+
+pub use super::ndl_sink::Clock;
+
+pub type AudioOutputFactory =
+    Box<dyn Fn(Box<dyn AudioDecode>, AudioHandle) -> Result<PacketAudio, String> + Send>;
+
+fn monotonic() -> Clock {
+    let start = std::time::Instant::now();
+    Arc::new(move || start.elapsed().as_secs_f64())
+}
+
+pub fn webos_player(backend: Arc<dyn Backend>, window: Option<String>, screen: (u32, u32)) -> PresentedPlayer {
+    PresentedPlayer::new(
+        backend,
+        Arc::new(lumina_video_core::ffmpeg_media::FfmpegDemuxerProvider),
+        Arc::new(lumina_video_core::ffmpeg_media::FfmpegAudioProvider),
+        window,
+        screen,
+    )
+    .with_audio_output(Box::new(PacketAudio::open_device))
+}
+
+fn layer(window: &Option<String>, r: VideoRect) -> PresentTarget {
+    PresentTarget::Layer {
+        window: window.clone(),
+        x: r.x,
+        y: r.y,
+        width: r.width,
+        height: r.height,
+    }
+}
+
+pub struct PresentedPlayer {
+    backend: Arc<dyn Backend>,
+    demuxer: Arc<dyn DemuxerProvider>,
+    decoders: Arc<dyn AudioDecoderProvider>,
+    output: Option<AudioOutputFactory>,
+    window: Option<String>,
+    rect: VideoRect,
+    aspect: Aspect,
+    open: Option<PacketPlayer<NdlSink>>,
+    events: VecDeque<PlayerEvent>,
+    reading: PipelineReading,
+    running: bool,
+    log: Vec<String>,
+    watch: Arc<std::sync::Mutex<VideoRect>>,
+    plane: Option<Box<dyn VideoPlane>>,
+    clock: Clock,
+}
+
+impl PresentedPlayer {
+    pub fn new(
+        backend: Arc<dyn Backend>,
+        demuxer: Arc<dyn DemuxerProvider>,
+        decoders: Arc<dyn AudioDecoderProvider>,
+        window: Option<String>,
+        screen: (u32, u32),
+    ) -> PresentedPlayer {
+        PresentedPlayer {
+            backend,
+            demuxer,
+            decoders,
+            output: None,
+            window,
+            rect: VideoRect::full(screen),
+            aspect: Aspect::Fit,
+            open: None,
+            events: VecDeque::new(),
+            reading: PipelineReading::default(),
+            running: false,
+            log: Vec::new(),
+            watch: Arc::new(std::sync::Mutex::new(VideoRect::full(screen))),
+            plane: None,
+            clock: monotonic(),
+        }
+    }
+
+    pub fn with_clock(mut self, clock: Clock) -> PresentedPlayer {
+        self.clock = clock;
+        self
+    }
+
+    pub fn with_plane(mut self, plane: Box<dyn VideoPlane>) -> PresentedPlayer {
+        self.plane = Some(plane);
+        self
+    }
+
+    pub fn with_audio_output(mut self, factory: AudioOutputFactory) -> PresentedPlayer {
+        self.output = Some(factory);
+        self
+    }
+
+    pub fn rect_watch(&self) -> Arc<std::sync::Mutex<VideoRect>> {
+        self.watch.clone()
+    }
+
+    pub fn video_target(&self) -> Option<PresentTarget> {
+        self.open.as_ref()?.sink().map(|s| s.target())
+    }
+
+    pub fn rect(&self) -> VideoRect {
+        self.rect
+    }
+
+    pub fn log(&self) -> &[String] {
+        &self.log
+    }
+
+    fn note(&mut self, line: impl Into<String>) {
+        let line = line.into();
+        log::info!("presented: {line}");
+        self.log.push(line);
+    }
+
+    fn check_video(&self, video: Option<&StreamInfo>, has_audio: bool) -> Result<Option<Codec>, String> {
+        match video {
+            Some(v) => {
+                let codec = hw_codec(&v.codec);
+                if !self.backend.capabilities().can_present(Media::Video, &codec) {
+                    return Err(format!(
+                        "This TV cannot decode {} video itself, and the app does not decode video on this TV",
+                        crate::playback_info::video_codec_name(&v.codec)
+                    ));
+                }
+                Ok(Some(codec))
+            }
+            None if has_audio => Ok(None),
+            None => Err("This file has no video or audio the app can play".into()),
+        }
+    }
+
+    fn open_audio(&self, stream: &StreamInfo) -> Result<PacketAudio, String> {
+        let name = crate::playback_info::audio_codec_name(&stream.codec);
+        if self.decoders.supports(stream).is_err() {
+            return Err(format!("No decoder for {name} audio on this TV, pick another audio track"));
+        }
+        let output = self
+            .output
+            .as_ref()
+            .ok_or_else(|| format!("This TV cannot play {name} audio itself and the app has no audio output here"))?;
+        let decoder = self
+            .decoders
+            .open(stream, AudioOutput { sample_rate: OUTPUT_RATE, channels: OUTPUT_CHANNELS })
+            .map_err(|e| format!("No decoder for {name} audio on this TV ({e})"))?;
+        output(decoder, AudioHandle::new())
+    }
+
+    fn tracks(info: &ContainerInfo, selected: Option<usize>) -> Vec<Track> {
+        info.streams_of(StreamKind::Audio)
+            .map(|a| {
+                let mut t = Track::new(a.index as i64, "audio");
+                t.lang = a.language.clone();
+                t.title = a.title.clone();
+                t.codec = Some(a.codec.clone());
+                t.channels = Some(a.channels);
+                t.sample_rate = Some(a.sample_rate);
+                t.selected = selected == Some(a.index);
+                t
+            })
+            .collect()
+    }
+
+    fn video_window(&mut self) -> Result<String, String> {
+        match self.plane.as_mut() {
+            Some(plane) => plane
+                .window()
+                .map_err(|e| format!("This TV gave the app no video window to show the picture in ({e})")),
+            None => self
+                .window
+                .clone()
+                .ok_or_else(|| "This TV gave the app no video window to show the picture in".to_string()),
+        }
+    }
+
+    fn begin(&mut self, url: &str, start_secs: u32) -> Result<(), String> {
+        let inner = self
+            .demuxer
+            .open(url)
+            .map_err(|e| format!("This file cannot be played, the app cannot open it ({e})"))?;
+        let info = inner.info().clone();
+        let video_info = info.best(StreamKind::Video).cloned();
+        let audio_info = info.best(StreamKind::Audio).cloned();
+        let vc = self.check_video(video_info.as_ref(), audio_info.is_some())?;
+        let audio = audio_info.as_ref().map(|a| self.open_audio(a)).transpose()?;
+        if video_info.is_some() {
+            self.window = Some(self.video_window()?);
+        }
+        let frame_us = video_info
+            .as_ref()
+            .and_then(|v| v.frame_rate)
+            .filter(|r| *r > 0.0)
+            .map(|r| (1_000_000.0 / r as f64) as i64);
+        let sink = match (&vc, &video_info) {
+            (Some(_), Some(v)) => {
+                let seam = VideoSeam::new(v, info.origin());
+                let decoder = self
+                    .backend
+                    .open_presented_video_decoder(PresentedVideoDecoderConfig {
+                        decoder: seam.config().clone(),
+                        target: layer(&self.window, self.rect),
+                        clock: ClockOwner::Platform,
+                    })
+                    .map_err(|e| e.to_string())?;
+                Some(NdlSink::new(seam, decoder, audio.is_some(), frame_us, self.clock.clone()))
+            }
+            _ => None,
+        };
+        let size = video_info.as_ref().map(|v| (v.width, v.height));
+        if let (Some(plane), Some(size)) = (self.plane.as_mut(), size) {
+            plane.place(size, self.rect);
+        }
+        let audio_note = audio_info.as_ref().map(|a| {
+            format!(
+                "decoded by the app ({}), output {OUTPUT_RATE} Hz stereo",
+                crate::playback_info::audio_codec_name(&a.codec)
+            )
+        });
+        let hardware = vc.as_ref().is_some_and(|c| {
+            self.backend
+                .capabilities()
+                .find(Media::Video, hwmedia::Direction::Decode, c)
+                .iter()
+                .any(|e| e.implementation == hwmedia::Implementation::Hardware)
+        });
+        self.reading = PipelineReading {
+            decoded_size: size,
+            presented: video_info.as_ref().map(|v| PresentedReading {
+                audio_codec: audio_info.as_ref().map(|a| a.codec.clone()),
+                audio_note: audio_note.clone(),
+                ..PresentedReading::describe(
+                    self.backend.name(),
+                    hardware,
+                    &v.codec,
+                    (v.width, v.height),
+                    v.frame_rate,
+                    lumina_video_core::ffmpeg_media::video_format(v).unwrap_or_default(),
+                )
+            }),
+            ..PipelineReading::default()
+        };
+        self.events.clear();
+        self.events
+            .push_back(PlayerEvent::Duration(info.duration.map(|d| d.as_secs_f64()).unwrap_or(0.0)));
+        self.events
+            .push_back(PlayerEvent::Tracks(Self::tracks(&info, audio_info.as_ref().map(|a| a.index))));
+        let audio_index = audio_info.as_ref().map(|a| a.index);
+        self.open = Some(PacketPlayer::new(
+            inner,
+            start_secs,
+            sink,
+            audio_index.zip(audio),
+        ));
+        self.running = true;
+        if let Some(n) = &audio_note {
+            self.note(format!("audio: {n}"));
+        }
+        match &video_info {
+            Some(v) => self.note(format!("opened {} {}x{} on layer {:?}", v.codec, v.width, v.height, self.rect)),
+            None => self.note("opened audio only"),
+        }
+        Ok(())
+    }
+
+    fn close(&mut self) {
+        if let Some(mut p) = self.open.take() {
+            p.close();
+            if let Some(a) = p.audio() {
+                let m = a.metrics();
+                log::info!(
+                    "audio closed: read {} samples, underruns {}, dropped video {}",
+                    m.total_read,
+                    m.stall_count,
+                    p.sink().map(|s| s.dropped()).unwrap_or(0)
+                );
+            }
+        }
+        self.running = false;
+    }
+
+    fn fail(&mut self, message: String) {
+        self.note(format!("failed: {message}"));
+        self.events.push_back(PlayerEvent::Failed(message));
+        self.close();
+    }
+
+    fn step(&mut self) -> Result<(), String> {
+        let now = (self.clock)();
+        let queue = self.plane.as_mut().and_then(|p| p.render_queue());
+        let Some(p) = self.open.as_mut() else {
+            return Ok(());
+        };
+        let read_bytes = p.fill().read_bytes;
+        if !p.is_paused()
+            && let Some(s) = p.sink_mut()
+        {
+            let m = s.meter_mut();
+            m.feed(now);
+            m.queue(queue);
+            m.read_total(now, read_bytes);
+        }
+        let out = p.poll()?;
+        let finished = p.is_finished();
+        for e in out {
+            match e {
+                PacketEvent::Position(s) => self.events.push_back(PlayerEvent::Position(s)),
+                PacketEvent::Note(n) => {
+                    if n.starts_with("audio ended") {
+                        log::info!("presented: {n}");
+                    } else {
+                        self.note(n);
+                    }
+                }
+                PacketEvent::Ended => self.events.push_back(PlayerEvent::Ended { finished: true }),
+            }
+        }
+        if finished {
+            self.close();
+        }
+        Ok(())
+    }
+
+    fn position_secs(&self) -> f64 {
+        self.open.as_ref().map(|p| p.position_secs()).unwrap_or(0.0)
+    }
+
+    fn duration_secs(&self) -> f64 {
+        self.open.as_ref().map(|p| p.duration_secs()).unwrap_or(0.0)
+    }
+
+    fn restart(&mut self, secs: f64) {
+        let Some(p) = self.open.as_mut() else {
+            return;
+        };
+        if let Err(e) = p.seek(secs) {
+            self.fail(e);
+        }
+    }
+
+    fn audio_reading_of(p: &PacketPlayer<NdlSink>, r: &mut PipelineReading) {
+        let Some(a) = p.audio() else {
+            return;
+        };
+        let m = a.metrics();
+        let per_ms = (OUTPUT_RATE as usize * OUTPUT_CHANNELS as usize) / 1000;
+        let h = r.audio_health.get_or_insert_with(Default::default);
+        h.underruns = Some(m.stall_count);
+        h.buffer_ms = Some((m.fill_samples / per_ms.max(1)) as u32);
+        let f = r.feed.get_or_insert_with(Default::default);
+        f.sink_delay_ms = Some(a.handle().output_delay().as_secs_f32() * 1000.0);
+    }
+}
+
+impl Player for PresentedPlayer {
+    fn start(&mut self, url: &str, start_secs: u32) -> Result<(), String> {
+        self.close();
+        self.begin(url, start_secs).inspect_err(|e| {
+            self.log.push(format!("refused: {e}"));
+        })
+    }
+
+    fn toggle_pause(&mut self) {
+        let Some(p) = self.open.as_mut() else {
+            return;
+        };
+        let paused = !p.is_paused();
+        p.set_paused(paused);
+        self.events.push_back(PlayerEvent::Paused(paused));
+    }
+
+    fn seek(&mut self, delta_secs: f64) {
+        let to = (self.position_secs() + delta_secs).clamp(0.0, self.duration_secs().max(0.0));
+        self.restart(to);
+    }
+
+    fn seek_to(&mut self, secs: f64) {
+        self.restart(secs);
+    }
+
+    fn set_audio(&mut self, id: i64) {
+        let Some(p) = self.open.as_ref() else {
+            return;
+        };
+        let Some(stream) = p.info().streams_of(StreamKind::Audio).find(|s| s.index as i64 == id).cloned() else {
+            return;
+        };
+        let audio = match self.open_audio(&stream) {
+            Ok(a) => a,
+            Err(e) => {
+                self.events.push_back(PlayerEvent::Failed(e));
+                return;
+            }
+        };
+        let Some(p) = self.open.as_mut() else {
+            return;
+        };
+        let tracks = Self::tracks(p.info(), Some(stream.index));
+        match p.switch_audio(stream.index, audio) {
+            Ok(()) => self.events.push_back(PlayerEvent::Tracks(tracks)),
+            Err(e) => self.fail(e),
+        }
+    }
+
+    fn set_subtitle(&mut self, _id: Option<i64>) {}
+
+    fn stop(&mut self) {
+        self.close();
+    }
+
+    fn poll(&mut self) -> Vec<PlayerEvent> {
+        if self.open.is_some()
+            && let Err(e) = self.step()
+        {
+            self.fail(e);
+        }
+        self.events.drain(..).collect()
+    }
+
+    fn is_running(&self) -> bool {
+        self.running
+    }
+
+    fn set_aspect(&mut self, aspect: Aspect) {
+        self.aspect = aspect;
+    }
+
+    fn set_video_rect(&mut self, rect: VideoRect) {
+        if rect == self.rect {
+            return;
+        }
+        self.rect = rect;
+        *self.watch.lock().unwrap_or_else(|e| e.into_inner()) = rect;
+        let target = layer(&self.window, rect);
+        if let (Some(plane), Some(size)) = (self.plane.as_mut(), self.reading.decoded_size)
+            && self.open.is_some()
+        {
+            plane.place(size, rect);
+        }
+        if let Some(Err(e)) = self
+            .open
+            .as_mut()
+            .and_then(|p| p.sink_mut())
+            .map(|s| s.set_target(target))
+        {
+            self.note(format!("set_target refused: {e}"));
+        }
+    }
+
+    fn video_size(&self) -> Option<(u32, u32)> {
+        self.reading.decoded_size
+    }
+
+    fn reading(&self) -> PipelineReading {
+        let mut r = self.reading.clone();
+        let Some(p) = self.open.as_ref() else {
+            return r;
+        };
+        let now = (self.clock)();
+        if let Some(s) = p.sink() {
+            s.fill(&mut r);
+            s.pump_reading(&mut r, now);
+        }
+        Self::audio_reading_of(p, &mut r);
+        let d = p.fill();
+        r.buffer_percent = Some((d.buffered_bytes * 100 / READ_AHEAD_BYTES as u64).min(100) as i32);
+        let f = r.feed.get_or_insert_with(Default::default);
+        f.read_ahead_kb = Some(d.buffered_bytes / 1024);
+        f.read_ahead_dry = d.dry;
+        f.position_secs = p.position_secs();
+        r
+    }
+
+    fn audio_reading(&self) -> Option<AudioReading> {
+        let m = self.open.as_ref()?.audio()?.metrics();
+        Some(AudioReading { frames: m.total_read / OUTPUT_CHANNELS as u64, rms: 0.0, peak: 0.0 })
+    }
+}

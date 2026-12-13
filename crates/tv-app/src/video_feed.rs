@@ -3,17 +3,16 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use hwmedia::{Event, FlushId, PresentEvent, PresentedVideoDecoder, SubmitError};
+use hwmedia::{Chunk, Event, FlushId, PresentEvent, PresentedVideoDecoder, SubmitError};
+use lumina_video_core::presented_pacing::{DecodePacer, Gate, MAX_ADJUST, VIDEO_LEAD_US, video_gate};
 
-use crate::app_audio::{DecodePacer, Gate, MAX_ADJUST, VIDEO_LEAD_US, video_gate};
-use crate::demux::Packet;
 use crate::play_metrics::FeedMeter;
 
 pub type SharedClock = Arc<dyn Fn() -> f64 + Send + Sync>;
 
 pub struct FeedState {
     decoder: Box<PresentedVideoDecoder>,
-    waiting: VecDeque<Packet>,
+    waiting: VecDeque<Chunk>,
     pacer: DecodePacer,
     anchor: Option<(i64, f64)>,
     skipping: bool,
@@ -44,9 +43,9 @@ impl FeedState {
         }
     }
 
-    pub fn push(&mut self, packet: Packet) {
-        self.pacer.push(packet.chunk.pts_us);
-        self.waiting.push_back(packet);
+    pub fn push(&mut self, chunk: Chunk) {
+        self.pacer.push(chunk.pts_us);
+        self.waiting.push_back(chunk);
     }
 
     pub fn estimate(&self, now: f64) -> Option<i64> {
@@ -90,8 +89,8 @@ impl FeedState {
         loop {
             let front = self.waiting.front()?;
             let clock = self.estimate(now);
-            let due = self.pacer.deadline().unwrap_or(front.chunk.pts_us);
-            match video_gate(due, front.chunk.key, clock, self.skipping) {
+            let due = self.pacer.deadline().unwrap_or(front.pts_us);
+            match video_gate(due, front.key, clock, self.skipping) {
                 Gate::Wait => {
                     let c = clock?;
                     return Some((due - VIDEO_LEAD_US - c).max(0) as f64 / 1e6);
@@ -104,8 +103,8 @@ impl FeedState {
                     self.pacer.release();
                 }
                 Gate::Submit => {
-                    let packet = self.waiting.pop_front()?;
-                    match self.decoder.submit(packet.chunk) {
+                    let chunk = self.waiting.pop_front()?;
+                    match self.decoder.submit(chunk) {
                         Ok(()) => {
                             self.meter.sent(now, due, clock);
                             self.skipping = false;
@@ -113,7 +112,7 @@ impl FeedState {
                             self.poll_decoder();
                         }
                         Err(SubmitError::Full(chunk)) => {
-                            self.waiting.push_front(Packet { kind: packet.kind, chunk });
+                            self.waiting.push_front(chunk);
                             self.poll_decoder();
                             return None;
                         }
@@ -174,10 +173,10 @@ impl VideoFeed {
         self.shared.1.notify_all();
     }
 
-    pub fn push(&self, packet: Packet) {
+    pub fn push(&self, chunk: Chunk) {
         let now = (self.clock)();
         let mut st = self.state();
-        st.push(packet);
+        st.push(chunk);
         st.step(now);
         drop(st);
         self.wake();
@@ -266,8 +265,7 @@ impl Drop for VideoFeed {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::demux::PacketKind;
-    use hwmedia::{Chunk, Codec, PresentTarget, PresentedVideoDecoderConfig, VideoDecoderConfig};
+    use hwmedia::{Codec, PresentTarget, PresentedVideoDecoderConfig, VideoDecoderConfig};
 
     const FRAME_US: i64 = 41_708;
 
@@ -308,7 +306,7 @@ mod tests {
     fn b_frames_in_decode_order_go_out_one_frame_apart_against_a_steady_clock() {
         let mut st = FeedState::new(decoder(), None);
         for (pts, key) in b_frame_order(6) {
-            st.push(Packet { kind: PacketKind::Video, chunk: Chunk::new(vec![0; 64], pts, key) });
+            st.push(Chunk::new(vec![0; 64], pts, key));
         }
         let mut now = 0.0f64;
         let mut clock_us = 0i64;

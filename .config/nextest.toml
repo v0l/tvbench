@@ -23,6 +23,10 @@ setup = "test-env"
 filter = "binary_id(tv-app::desktop) or binary_id(tv-app::radio_live) or (package(tv-app) and kind(lib) and test(/^(audio_sink|audio_probe|decoder_probe|platform|colour_probe|scan_probe|radio_player)::/))"
 test-group = "media"
 
+[[profile.default.overrides]]
+filter = "test(/video_goes_out_one_frame_apart/)"
+threads-required = "num-cpus"
+
 [profile.default.junit]
 path = "junit.xml"
 

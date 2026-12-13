@@ -159,12 +159,7 @@ pub mod view_network;
 pub mod webos_host;
 pub mod webos_input;
 pub mod webos_update;
-pub mod demux;
 pub mod presented_player;
-pub mod audio_route;
-pub mod app_audio;
-pub mod soft_audio;
-#[cfg(target_os = "linux")]
-pub mod pcm_sink;
 pub mod video_hole;
+#[cfg(any(feature = "webos", feature = "desktop"))]
 pub mod video_feed;

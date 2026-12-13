@@ -2332,6 +2332,7 @@ impl App {
         self.lumina = true;
     }
 
+    #[cfg(any(feature = "webos", feature = "desktop"))]
     pub fn use_presented(
         &mut self,
         player: crate::presented_player::PresentedPlayer,

@@ -7,8 +7,8 @@ cd "$repo"
 app_id=${WEBOS_APP_ID:-org.tvbench.app}
 bin=${WEBOS_BIN:-$repo/target/webos/tvbench}
 out=${WEBOS_PKG_OUT:-$repo/target/webos}
-max_file_mb=${WEBOS_MAX_FILE_MB:-40}
-max_ipk_mb=${WEBOS_MAX_IPK_MB:-80}
+max_file_mb=${WEBOS_MAX_FILE_MB:-48}
+max_ipk_mb=${WEBOS_MAX_IPK_MB:-30}
 
 version=${WEBOS_VERSION:-$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' Cargo.toml | head -1)}
 [ -n "$version" ] || { echo "webos-package: no workspace version" >&2; exit 1; }
@@ -33,6 +33,21 @@ if [ ! -s "$icons/splash.png" ] || [ ! -s "$icons/icon.png" ] || [ ! -s "$icons/
     "$repo/scripts/webos-icons.sh" "$icons"
 fi
 cp "$icons/icon.png" "$icons/largeIcon.png" "$icons/splash.png" "$app/"
+
+if [ -n "${WEBOS_FFMPEG:-}" ]; then
+    mkdir -p "$app/lib"
+    for lib in "$WEBOS_FFMPEG"/lib/lib*.so.*; do
+        name=$(basename "$lib")
+        case "$name" in
+            *.so.[0-9]*.[0-9]*) continue ;;
+        esac
+        install -m 0644 "$(readlink -f "$lib")" "$app/lib/$name"
+        [ -n "${WEBOS_STRIP:-}" ] && "$WEBOS_STRIP" --strip-unneeded "$app/lib/$name"
+    done
+    install -m 0644 "$WEBOS_FFMPEG/COPYING.LGPLv2.1" "$app/COPYING.LGPLv2.1"
+    bash "${WEBOS_LICENCE_SCRIPT:?WEBOS_LICENCE_SCRIPT must name the lumina write-third-party-licenses.sh}" \
+        "$WEBOS_FFMPEG" >"$app/THIRD_PARTY_LICENSES"
+fi
 
 jq -n --arg id "$app_id" --arg version "$version" '{
     id: $id,

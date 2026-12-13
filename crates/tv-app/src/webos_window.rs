@@ -563,8 +563,7 @@ fn run_window(log: &mut Log) -> Result<()> {
         None,
         config.size,
     )
-    .with_plane(Box::new(ExportedPlane::open()?))
-    .with_audio_sink(Box::new(tv_app::pcm_sink::open_tv_sink));
+    .with_plane(Box::new(ExportedPlane::open()?));
     app.use_presented(player, &gpu, &mut stage);
     app.set_refresh_hz(60.0);
     tv_app::remote_boot::attach_from_env(&mut app);

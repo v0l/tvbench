@@ -49,8 +49,10 @@ packagers = ["ipk"]
 elf_machine = "ARM"
 linker = "arm-linux-gnueabi-gcc"
 strip = "arm-linux-gnueabi-strip"
-max_mb = 40
+max_mb = 48
 max_glibc = "2.39"
+sysroot = "armel"
+ffmpeg = "webos"
 libs_file = "scripts/webos-tv-libs.txt"
 checks = ["elf", "no-gpl"]
 

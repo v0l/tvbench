@@ -24,6 +24,12 @@ pub fn point_config_dir_at_data_dir() {
     {
         unsafe { std::env::set_var(tv_store::paths::CONFIG_DIR_VAR, dir.join("config")) };
     }
+    if let Some(server) = crate::webos_host::pulse_server(
+        std::env::var("PULSE_SERVER").ok().as_deref(),
+        data_dir().is_some() && std::path::Path::new(crate::webos_host::TV_PULSE_SOCKET).exists(),
+    ) {
+        unsafe { std::env::set_var("PULSE_SERVER", server) };
+    }
 }
 
 pub fn default_feed() -> Option<String> {
