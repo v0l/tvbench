@@ -1,36 +1,9 @@
 use std::sync::Mutex;
 use std::time::Instant;
 
+use lumina_video_core::audio::AudioOutputReport;
+
 use crate::audio_health::AudioHealth;
-
-#[derive(Default)]
-struct RunQ {
-    last: Option<crate::thread_clock::Mark>,
-    ms_per_s: Option<u32>,
-}
-
-static RUNQ: Mutex<RunQ> = Mutex::new(RunQ {
-    last: None,
-    ms_per_s: None,
-});
-
-pub fn reset() {
-    *RUNQ.lock().unwrap_or_else(|e| e.into_inner()) = RunQ::default();
-}
-
-pub fn sample_runq() {
-    let mut r = RUNQ.lock().unwrap_or_else(|e| e.into_inner());
-    let now = crate::thread_clock::mark();
-    match r.last {
-        Some(prev) if now.wall.duration_since(prev.wall).as_millis() >= 1000 => {
-            let span = crate::thread_clock::Span::between(&prev, &now);
-            r.ms_per_s = Some((span.runq_ms * 1000.0 / span.wall_ms) as u32);
-            r.last = Some(now);
-        }
-        None => r.last = Some(now),
-        _ => {}
-    }
-}
 
 pub fn clock_stall(
     samples_played: u64,
@@ -60,14 +33,13 @@ pub fn health(
     source_fps: Option<f32>,
     tap: Option<&crate::stream_tap::TapReading>,
     clock_stall: Option<String>,
+    output: Option<&AudioOutputReport>,
 ) -> AudioHealth {
-    let live = crate::audio_sink::live();
-    let real = live.as_ref().is_some_and(|l| l.device != "null");
+    let real = output.is_some_and(|l| l.device != "null");
     let mut h = AudioHealth {
-        underruns: live.as_ref().filter(|_| real).map(|l| l.underruns),
-        buffer_ms: live.as_ref().and_then(|l| l.queued_ms),
+        underruns: output.filter(|_| real).map(|l| l.underruns),
+        buffer_ms: output.map(|l| l.queued_ms),
         drift_ms: drift_us.map(|d| (d / 1000) as i32),
-        runq_ms_per_s: RUNQ.lock().unwrap_or_else(|e| e.into_inner()).ms_per_s,
         video_fps,
         source_fps,
         clock_stall,
@@ -123,7 +95,6 @@ impl Default for Tracer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;
 
     #[test]
@@ -135,80 +106,31 @@ mod tests {
         assert!(clock_stall(0, s(5), Some("null"), Some("busy")).unwrap().contains("busy"));
         assert!(clock_stall(0, s(5), Some("null"), None).unwrap().contains("null sink"));
         assert!(clock_stall(0, s(5), None, None).unwrap().contains("no audio output"));
-        let h = health(None, None, None, None, clock_stall(0, s(5), Some("default"), None));
+        let h = health(None, None, None, None, clock_stall(0, s(5), Some("default"), None), None);
         assert!(h.rows().iter().any(|(l, _)| *l == "Audio clock"));
-    }
-
-    fn pin_this_thread_to(cpu: usize) {
-        let tid = std::fs::read_link("/proc/thread-self")
-            .ok()
-            .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
-            .unwrap();
-        let status = std::process::Command::new("taskset")
-            .args(["-cp", &cpu.to_string(), &tid])
-            .output()
-            .unwrap();
-        assert!(status.status.success(), "{status:?}");
-    }
-
-    fn first_allowed_cpu() -> usize {
-        let status = std::fs::read_to_string("/proc/thread-self/status").unwrap();
-        let list = status
-            .lines()
-            .find_map(|l| l.strip_prefix("Cpus_allowed_list:"))
-            .unwrap();
-        list.trim().split(['-', ',']).next().unwrap().parse().unwrap()
-    }
-
-    #[test]
-    fn a_starved_audio_thread_shows_more_cpu_wait_than_an_unloaded_one() {
-        let cpu = first_allowed_cpu();
-        fn wait_ms_of_a_sleeper(cpu: usize) -> f64 {
-            let t = std::thread::spawn(move || {
-                pin_this_thread_to(cpu);
-                let a = crate::thread_clock::mark();
-                let end = Instant::now() + Duration::from_millis(400);
-                while Instant::now() < end {
-                    let spin = Instant::now();
-                    while spin.elapsed() < Duration::from_millis(2) {}
-                    std::thread::sleep(Duration::from_millis(1));
-                }
-                crate::thread_clock::Span::between(&a, &crate::thread_clock::mark()).runq_ms
-            });
-            t.join().unwrap()
-        }
-        let quiet = (0..3)
-            .map(|_| wait_ms_of_a_sleeper(cpu))
-            .fold(f64::MAX, f64::min);
-        let stop = std::sync::Arc::new(AtomicBool::new(false));
-        let hogs: Vec<_> = (0..3)
-            .map(|_| {
-                let s = stop.clone();
-                std::thread::spawn(move || {
-                    pin_this_thread_to(cpu);
-                    while !s.load(Ordering::Relaxed) {
-                        std::hint::spin_loop();
-                    }
-                })
-            })
-            .collect();
-        let starved = wait_ms_of_a_sleeper(cpu);
-        stop.store(true, Ordering::Relaxed);
-        for h in hogs {
-            h.join().unwrap();
-        }
-        assert!(starved > quiet, "quiet {quiet} starved {starved}");
     }
 
     #[test]
     fn the_null_output_reports_no_underruns_but_a_real_buffer_level() {
-        let mut out = crate::audio_out::Output::null();
-        out.write(&crate::audio_out::tone(0.05, 440.0, 0.1)).unwrap();
-        crate::audio_sink::publish(&out);
-        let h = health(Some(12_000), None, None, None, None);
+        let report = AudioOutputReport {
+            device: "null".into(),
+            underruns: 4,
+            queued_ms: 50,
+        };
+        let h = health(Some(12_000), None, None, None, None, Some(&report));
         assert_eq!(h.underruns, None);
-        assert!(h.buffer_ms.is_some());
+        assert_eq!(h.buffer_ms, Some(50));
         assert_eq!(h.drift_ms, Some(12));
-        crate::audio_sink::clear_live();
+    }
+
+    #[test]
+    fn a_real_output_reports_its_underruns() {
+        let report = AudioOutputReport {
+            device: "HDMI".into(),
+            underruns: 4,
+            queued_ms: 50,
+        };
+        let h = health(None, None, None, None, None, Some(&report));
+        assert_eq!(h.underruns, Some(4));
     }
 }

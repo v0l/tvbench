@@ -39,7 +39,7 @@ fn make(name: &str, interlaced: bool) -> Option<std::path::PathBuf> {
 }
 
 fn play(gpu: &std::sync::Arc<Gpu>, file: &std::path::Path, mode: Mode) -> PipelineReading {
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     let mut p = LuminaPlayer::new(gpu.clone(), SCENE_FORMAT);
     p.set_deinterlace(Settings {
         mode,

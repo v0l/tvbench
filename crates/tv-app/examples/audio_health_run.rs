@@ -31,7 +31,7 @@ fn main() {
             player.set_audio_target(&tv_core::audio::settings::SinkTarget::SystemDefault, 2)
         }
         Some(name) => player.set_audio_target(&tv_core::audio::settings::SinkTarget::Named(name), 2),
-        None => tv_app::audio_sink::use_fake(),
+        None => lumina_video_core::audio_output::set_null_output(true),
     }
     player.start(&url, 0).expect("start");
     let t = Instant::now();

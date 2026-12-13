@@ -27,15 +27,15 @@ An `audio.toml` that does not parse is not imported, is copied to `audio.toml.ba
 
 ## Applying
 
-Audio is decoded by lumina's FFmpeg audio decoder (`MediaAudioDecoder`, resampled to 48 kHz stereo float) on the `tvbench-audio` thread (`audio_pipe.rs`) and written to an ALSA PCM (`audio_out.rs`), float or 16 bit, opened as stereo. The choice of device is `audio_sink::choice_for`:
+Audio is played by lumina through cpal on every platform (`lumina_video_core::audio_output` and `audio::AudioPlayer`). cpal's default output device is the system default (PipeWire or Pulse when they run, ALSA otherwise). The Settings choice is handed to lumina as a preferred output id:
 
-| Settings target | ALSA device opened |
+| Settings target | cpal device |
 |---|---|
-| System default (a sound server runs, or `auto` on a desktop) | `default`, which on a PipeWire or PulseAudio desktop is the server's ALSA plugin, so the server routes, mixes and follows the user's default device and volume |
-| A named server sink | `pipewire:NODE=<name>` through the PipeWire ALSA plugin |
-| An output id on the kiosk image | `plughw:CARD=<id>,DEV=<n>`; a stored `hw:` id is opened through `plughw` so ALSA converts rate and format |
+| System default | cpal's default output device |
+| A named output | the listed cpal device whose id matches the name |
+| An output id on the kiosk image | `alsa:plughw:CARD=<id>,DEV=<n>`; a stored `hw:` id goes through `plughw` so ALSA converts rate and format |
 
-A device that will not open is tried once more as `default`, and when that fails too the audio plays to a null output at real time so the video keeps its clock; the open error is kept and Test sound shows it. `TVBENCH_FAKE_AUDIO` (or `audio_sink::use_fake` in tests) uses the null output. Test sound plays one second of a 440 Hz tone through the same choice.
+A preferred device that is not listed falls back to the default. `LUMINA_NULL_AUDIO` (or `audio_output::set_null_output` in tests) plays to a null output at real time so the video keeps its clock. Test sound is `audio_output::play_test_tone`, one second of 440 Hz through the same choice. The delay is `AudioHandle::set_user_delay_ms`, applied live to the clock position; underruns and the device delay are on the handle.
 
 The audio thread drives lumina's `AudioHandle`: the base PTS of the first sample after a start, seek or track change, plus the frames the device has played (`snd_pcm_delay` subtracted). The video scheduler follows that clock. Volume and mute scale the samples, the delay shifts the clock base live, and a track change reopens the decoder at the current position. Output changes take effect on the next play.
 

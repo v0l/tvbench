@@ -8,7 +8,6 @@ pub mod art_size;
 pub mod audio_control;
 pub mod audio_plan;
 pub mod audio_health;
-pub mod audio_server;
 pub mod settings_registry;
 pub mod measure;
 pub mod settings_rows;
@@ -21,12 +20,6 @@ pub mod power_health;
 pub mod pw_xruns;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod stream_tap;
-#[cfg(all(target_os = "linux", feature = "desktop"))]
-pub mod audio_out;
-#[cfg(all(target_os = "linux", feature = "desktop"))]
-pub mod audio_pipe;
-#[cfg(all(target_os = "linux", feature = "desktop"))]
-pub mod audio_sink;
 pub mod bench;
 #[cfg(feature = "os")]
 pub mod cec_link;

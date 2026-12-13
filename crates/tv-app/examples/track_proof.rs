@@ -11,7 +11,7 @@ fn main() {
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
     let gpu = std::sync::Arc::new(Gpu::with_instance(instance, None).unwrap());
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     p.start(&url, 0).unwrap();
     let t = Instant::now();

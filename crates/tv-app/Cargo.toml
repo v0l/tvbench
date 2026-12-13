@@ -115,7 +115,7 @@ required-features = ["webos"]
 
 [features]
 default = ["desktop"]
-desktop = ["dep:winit", "dep:arboard", "dep:lumina-video-core", "lumina-video-core/default", "lumina-video-core/hwmedia", "dep:ffmpeg-next", "dep:alsa", "wgpu/vulkan"]
+desktop = ["dep:winit", "dep:arboard", "dep:lumina-video-core", "lumina-video-core/default", "lumina-video-core/hwmedia", "lumina-video-core/pulse-audio", "dep:ffmpeg-next", "wgpu/vulkan"]
 os = ["tv-core/os", "dep:tvbench-apt-helper", "dep:drm"]
 direct-drm = ["desktop", "os", "wgpu/drm"]
 ios = ["dep:winit"]
@@ -136,7 +136,7 @@ glass_bench_core = { workspace = true }
 glass_bench_ui = { workspace = true }
 glass_bench_widgets = { workspace = true }
 glass_bench_render = { workspace = true, features = ["bundled-fonts", "dolby_vision", "kit"] }
-lumina-video-core = { optional = true, default-features = false, git = "https://github.com/lumina-video/lumina-video.git", rev = "9d06606159997ea9a4e04779b5711d92dfd10da1" }
+lumina-video-core = { optional = true, default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "81e24daa76a1ccebb4599102d67d155fd6840800" }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "metal", "dx12"] }
 winit = { version = "0.30", optional = true }
 hwmedia = { git = "https://github.com/v0l/hwmedia", rev = "2c832828e10b9157d9d2082d34dd8cfab6e42414", default-features = false, features = ["webos"] }
@@ -151,7 +151,6 @@ arboard = { version = "3.7.0", default-features = false, features = ["wayland-da
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ffmpeg-next = { version = "9.1", default-features = false, features = ["codec", "format"], optional = true }
-alsa = { version = "0.11", optional = true }
 libloading = "0.8"
 drm = { version = "0.15", optional = true }
 libc = "0.2"

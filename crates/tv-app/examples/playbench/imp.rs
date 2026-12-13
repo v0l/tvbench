@@ -111,12 +111,9 @@ fn percentile(v: &mut [f64], p: f64) -> f64 {
 fn run(gpu: &Arc<Gpu>, clip: &Clip, measure_secs: f64) -> String {
     match std::env::var("PLAYBENCH_SINK").ok() {
         Some(device) => {
-            tv_app::audio_sink::install(tv_app::audio_sink::SinkChoice {
-                device: Some(device),
-                delay_ms: 0,
-            });
+            lumina_video_core::audio_output::set_preferred_output(lumina_video_core::audio_output::find_output_id(&device));
         }
-        None => tv_app::audio_sink::use_fake(),
+        None => lumina_video_core::audio_output::set_null_output(true),
     }
     let mut p = LuminaPlayer::new(gpu.clone(), SCENE_FORMAT);
     p.start(&format!("file://{}", clip.path.display()), 0)
@@ -164,11 +161,11 @@ fn run(gpu: &Arc<Gpu>, clip: &Clip, measure_secs: f64) -> String {
     let max = pulls.iter().cloned().fold(0.0, f64::max);
     let dropped = (media_secs * 24.0 - delivered as f64).max(0.0);
     let rate = media_secs / wall;
-    let sink = tv_app::audio_sink::live();
+    let sink = p.reading().sink_caps;
     let decoder = p.reading().decoder.map(|d| d.element).unwrap_or_default();
     println!(
         "   decoder {decoder} audio output {}",
-        sink.map(|s| s.device).unwrap_or_else(|| "none".into())
+        sink.unwrap_or_else(|| "none".into())
     );
     let verdict =
         if rate < 0.97 || dropped > media_secs * 24.0 * 0.2 || (clip.width <= 1920 && p95 > 8.0) {

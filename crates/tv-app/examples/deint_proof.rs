@@ -167,7 +167,7 @@ fn main() {
     };
     let secs: u64 = args.get(6).and_then(|s| s.parse().ok()).unwrap_or(14);
     std::fs::create_dir_all(&out_dir).unwrap();
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     let gpu = gpu();
     let mut p = LuminaPlayer::new(gpu.clone(), SCENE_FORMAT);
     p.set_deinterlace(Settings { mode, quality });

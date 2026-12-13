@@ -4,7 +4,7 @@ use lumina_video_core::player::CorePlayer;
 
 fn main() {
     let url = std::env::args().nth(1).unwrap();
-    tv_app::audio_sink::use_fake();
+    lumina_video_core::audio_output::set_null_output(true);
     let mut core = CorePlayer::new(url);
     core.init_decoder();
     let t = Instant::now();

@@ -9,7 +9,7 @@ How a decoded frame gets from a decoder to the app, how the decoder and device a
 1. FFmpeg libavformat as the demuxer for every container (MKV, MP4, MPEG-TS, HLS and the rest), opened by `MediaVideoDecoder` on a `tvbench-open` thread.
 2. A video decoder picked per stream: a hardware provider when it accepts the stream, else FFmpeg libavcodec in software. tvbench builds the providers itself (`decoder_probe::providers`), one hwmedia backend per device, so the choice of device is ours.
 3. The decoded frame as CPU NV12 (hwmedia) or planar YUV (FFmpeg), uploaded by `gpu_video::VideoRenderer::import_frame` into the renderer's own wgpu device.
-4. Audio decoded by FFmpeg (`MediaAudioDecoder`) on the `tvbench-audio` thread into tvbench's own ALSA output, see [player.md](player.md).
+4. Audio decoded by FFmpeg (`MediaAudioDecoder`) on lumina's audio thread and played through cpal, see [player.md](player.md).
 
 `decode_path()` on the player says which path won and why (`DecodePathInfo`: `Hardware { backend }` or `Software` with a `DecodePathReason`). The playback info panel shows it.
 
