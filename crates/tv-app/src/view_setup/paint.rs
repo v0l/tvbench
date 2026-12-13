@@ -189,6 +189,7 @@ impl SetupView {
                 error: false,
                 icon: None,
                 signal: r.signal,
+                selectable: true,
             })
             .collect();
         let offset = self.hits.row_offset();

@@ -16,6 +16,7 @@ pub struct FlowRow<'a> {
     pub error: bool,
     pub icon: Option<&'static str>,
     pub signal: Option<u8>,
+    pub selectable: bool,
 }
 
 pub fn paint_flow_rows(
@@ -32,11 +33,15 @@ pub fn paint_flow_rows(
     p.push_clip(panel);
     let row_y = |i: f32| panel.y + 12.0 + (i - scroll) * ROW_PITCH;
     let pill = Rect::new(panel.x + 12.0, row_y(sel), panel.w - 24.0, ROW_H);
-    if !reduced {
+    let sel_row = sel.round().max(0.0) as usize;
+    let pill_on = rows.get(sel_row).is_none_or(|r| r.selectable);
+    if pill_on && !reduced {
         p.glow(pill, 36.0, 40.0, paper(0.22));
     }
-    p.fill(pill, 36.0, paper(0.96));
-    if ui::high_contrast() {
+    if pill_on {
+        p.fill(pill, 36.0, paper(0.96));
+    }
+    if pill_on && ui::high_contrast() {
         p.ring(pill.inflate(5.0), 40.0, 5.0, Color::WHITE);
     }
     for (i, row) in rows.iter().enumerate() {
@@ -44,13 +49,19 @@ pub fn paint_flow_rows(
         if y < panel.y - ROW_PITCH || y > panel.bottom() {
             continue;
         }
-        hits.item(
-            Rect::new(panel.x + 12.0, y, panel.w - 24.0, ROW_H),
-            Some(panel),
-            i,
-            0,
-        );
-        let f = (1.0 - (i as f32 - sel).abs()).clamp(0.0, 1.0);
+        if row.selectable {
+            hits.item(
+                Rect::new(panel.x + 12.0, y, panel.w - 24.0, ROW_H),
+                Some(panel),
+                i,
+                0,
+            );
+        }
+        let f = if row.selectable {
+            (1.0 - (i as f32 - sel).abs()).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let color = txt(0.92).mix(INK, f);
         let sub = if row.error {
             Color::hex(ERROR).mix(Color::hex(0xb02a1a), f)
@@ -86,11 +97,16 @@ pub fn paint_flow_rows(
             );
         }
         if !row.value.is_empty() {
+            let value_color = if row.error && !row.selectable {
+                Color::hex(ERROR)
+            } else {
+                color
+            };
             p.text(
                 panel.right() - 48.0 - value_w,
                 y + (ROW_H - 30.0 * 1.25) * 0.5,
                 row.value,
-                TextStyle::new(30.0, 700, color)
+                TextStyle::new(30.0, 700, value_color)
                     .width(value_w)
                     .align(TextAlign::Right)
                     .lines(1),

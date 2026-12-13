@@ -317,6 +317,7 @@ impl SourceUi {
                 error: r.error,
                 icon: r.icon,
                 signal: None,
+                selectable: true,
             })
             .collect();
         let offset = self.hits.row_offset();
