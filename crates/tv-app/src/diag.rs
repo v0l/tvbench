@@ -61,6 +61,21 @@ pub fn write_gpu_event(dir: &Path, kind: &str, text: &str) {
     }
 }
 
+static GPU_FAILURE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+fn record_gpu_failure(text: &str) {
+    let first = text.lines().find(|l| !l.trim().is_empty()).unwrap_or(text);
+    if let Ok(mut slot) = GPU_FAILURE.lock()
+        && slot.is_none()
+    {
+        *slot = Some(first.trim().to_string());
+    }
+}
+
+pub fn take_gpu_failure() -> Option<String> {
+    GPU_FAILURE.lock().ok().and_then(|mut slot| slot.take())
+}
+
 #[derive(Default)]
 pub struct GpuErrorLog {
     seen: std::collections::HashMap<String, u64>,
@@ -91,6 +106,7 @@ pub fn install_gpu_handlers(device: &wgpu::Device, dir: Option<PathBuf>) {
     let log = std::sync::Mutex::new(GpuErrorLog::default());
     device.on_uncaptured_error(std::sync::Arc::new(move |e: wgpu::Error| {
         let text = e.to_string();
+        record_gpu_failure(&text);
         let Some(line) = log.lock().ok().and_then(|mut l| l.admit(&text)) else {
             return;
         };

@@ -322,7 +322,7 @@ impl Controls {
                             || s.stream_info
                                 .as_ref()
                                 .is_some_and(|i| i.bit_depth.unwrap_or(8) > 8)))
-                    .then(|| "10 bit shown as 8 bit: this GPU has no 16 bit textures".to_string())
+                    .then(|| "10 bit planes held as 16 bit floats: this GPU has no 16 bit textures".to_string())
                 }),
             attempts: pb.decoder_attempts(),
             container: s.container.clone(),

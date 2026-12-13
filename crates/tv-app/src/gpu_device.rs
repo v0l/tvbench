@@ -26,7 +26,7 @@ pub fn plan_for(adapter: &wgpu::Adapter, masked: wgpu::Features) -> FeaturePlan 
     let plan = plan(adapter.features() - masked);
     TEN_BIT_PLANES.store(plan.ten_bit_planes, Ordering::Relaxed);
     if !plan.ten_bit_planes {
-        log::info!("gpu has no 16 bit textures, 10 bit video is converted to 8 bit");
+        log::info!("gpu has no 16 bit textures, 10 bit planes are held as 16 bit floats");
     }
     plan
 }
