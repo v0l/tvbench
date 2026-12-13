@@ -578,23 +578,6 @@ pub fn skeleton_column(p: &mut Painter, area: Rect, row_h: f32, gap: f32, t: f32
     glass_bench_ui::skeleton_column(p, &s, area, row_h, gap, t);
 }
 
-pub fn corner_pills(st: &mut Stage, p: &mut Painter, item: &MediaItem, rect: Rect) {
-    let badges = item.badges();
-    let tile = badges.tile();
-    let items: Vec<(&str, bool)> = tile
-        .iter()
-        .map(|b| (b.short(), b.kind == tv_core::badges::BadgeKind::Resolution))
-        .collect();
-    glass_bench_ui::corner_pills(
-        &mut st.r,
-        p,
-        &skin(),
-        rect,
-        &items,
-        item.progress().is_some(),
-    );
-}
-
 pub fn tag_for(item: &MediaItem) -> Option<String> {
     match item.kind {
         MediaKind::Anime => Some(format!("{} episodes", item.child_count.unwrap_or(0))),
