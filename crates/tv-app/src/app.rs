@@ -48,7 +48,6 @@ pub struct Env {
     pub display: tv_core::outlook::DisplayFacts,
     pub hdr: crate::controls::HdrEnv,
     pub choices: std::collections::HashMap<MediaId, tv_core::outlook::Choice>,
-    pub pointer_focus: bool,
     pub guide_view: crate::guide_worker::GuideView,
     pub metadata_view: crate::metadata_runner::WorkerView,
 }
@@ -427,7 +426,6 @@ impl App {
             display: tv_core::outlook::DisplayFacts::default(),
             hdr: crate::controls::HdrEnv::default(),
             choices: std::collections::HashMap::new(),
-            pointer_focus: false,
             guide_view: crate::guide_worker::GuideView::default(),
             metadata_view: crate::metadata_runner::WorkerView::default(),
         };
@@ -1145,14 +1143,14 @@ impl App {
             return;
         }
         let out = if let Some(d) = self.details.last_mut() {
-            d.press(key, &mut self.env)
+            d.press_key(key, &mut self.env)
         } else {
             match &mut self.screen {
-                Page::Home(h) => h.press(key, &mut self.env),
-                Page::Search(s) => s.press(key, &mut self.env),
-                Page::Settings(s) => s.press(key, &mut self.env),
-                Page::Library(s) => s.press(key, &mut self.env),
-                Page::Live(s) => s.press(key, &mut self.env),
+                Page::Home(h) => h.press_key(key, &mut self.env),
+                Page::Search(s) => s.press_key(key, &mut self.env),
+                Page::Settings(s) => s.press_key(key, &mut self.env),
+                Page::Library(s) => s.press_key(key, &mut self.env),
+                Page::Live(s) => s.press_key(key, &mut self.env),
             }
         };
         self.apply(out);
@@ -2663,8 +2661,8 @@ impl App {
         self.focus_logged = Some((name, row, col));
         let content = self
             .active_ref()
-            .indicator(&self.env)
-            .map(|i| lay.h / i.size)
+            .scroll_bar(&lay)
+            .map(|b| lay.h * b.content_per_view())
             .unwrap_or(lay.h);
         log::info!(
             "focus {name} row {row} col {col} centre_y {:.3} content_h {:.0} view_h {:.0}",

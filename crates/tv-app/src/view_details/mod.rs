@@ -4,15 +4,17 @@ use glass_bench_render::{Painter, TextStyle};
 use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::{Color, Rect};
 use tv_core::media::{MediaId, MediaItem, MediaKind, Programme};
-use glass_bench_core::scroll::{ScrollSnapshot, ScrollSource, Scroller};
+use glass_bench_core::scroll::{ScrollSnapshot, Scroller};
 use tv_core::motion::{Tween, curve, time};
 use tv_core::provider::Details;
 
 use crate::app::Env;
 use crate::data::first_children_playable;
 use crate::layout::Layout;
-use crate::pointer::{Indicator, Pointable};
-use glass_bench_core::router::Hits;
+use crate::page::{PageIo, PageSurface, scroll_by};
+use glass_bench_core::input::Point;
+use glass_bench_core::router::{Hits, Reaction, Surface};
+use glass_bench_core::scroll::FocusVia;
 use crate::stage::Stage;
 use crate::ui::{self, Backdrop, FocusAnim, INK, paper};
 use crate::view_home::Outcome;
@@ -52,6 +54,7 @@ pub struct DetailsView {
     text_w: f32,
     hits: Hits,
     fixable: bool,
+    io: PageIo,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -148,6 +151,7 @@ impl DetailsView {
             view_w: 1920.0,
             text_w: 1180.0,
             hits: crate::ui::hits(),
+            io: PageIo::default(),
             fixable: crate::data::metadata_enricher(&crate::config::config_dir())
                 .is_some_and(|m| m.mode(&item_provider) != tv_core::metadata::Mode::Off),
         };
@@ -349,9 +353,9 @@ impl DetailsView {
             .set_extent(self.children().len() as f32 * 340.0, x_view);
     }
 
-    fn scroll_children_to_focus(&mut self, env: &Env) {
+    fn scroll_children_to_focus(&mut self, reduced: bool) {
         let f = self.grid.focus();
-        self.sync_extent(env.settings.reduced);
+        self.sync_extent(reduced);
         self.yscroll.scroll_to(self.y_target());
         if f.row == self.kids_row() {
             let target = (f.col as f32 * 340.0 - 200.0).max(0.0);
@@ -372,7 +376,7 @@ impl DetailsView {
         tv_core::scroll::ScrollSpec::new(content, self.view_h, self.anchor).end_at_anchor()
     }
 
-    pub fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
+    pub fn press_key(&mut self, key: Key, env: &mut Env) -> Outcome {
         self.fit(&env.layout);
         if self.closing {
             return Outcome::None;
@@ -382,7 +386,7 @@ impl DetailsView {
                 let f = self.grid.focus();
                 self.anim.moved_to(f);
                 self.anim.sync(&self.grid, false);
-                self.scroll_children_to_focus(env);
+                self.scroll_children_to_focus(env.settings.reduced);
                 Outcome::None
             }
             Action::Select => self.select(env),
@@ -510,24 +514,24 @@ impl DetailsView {
     }
 }
 
-impl Pointable for DetailsView {
+impl Surface for DetailsView {
     fn hits(&self) -> &Hits {
         &self.hits
     }
 
-    fn focus_at(&mut self, row: usize, col: usize, env: &mut Env) -> bool {
+    fn focus_at(&mut self, row: usize, col: usize, via: FocusVia) -> bool {
         if self.closing || !self.grid.focus_at(row, col) {
             return false;
         }
         self.anim.moved_to(self.grid.focus());
         self.anim.sync(&self.grid, false);
-        if !env.pointer_focus || self.grid.focus().row != self.kids_row() {
-            self.scroll_children_to_focus(env);
+        if via == FocusVia::Key || self.grid.focus().row != self.kids_row() {
+            self.scroll_children_to_focus(self.io.env.reduced);
         }
         true
     }
 
-    fn nav(&mut self, n: tv_core::focus::Nav, env: &mut Env) -> bool {
+    fn navigate(&mut self, n: tv_core::focus::Nav) -> bool {
         if self.closing {
             return false;
         }
@@ -539,37 +543,25 @@ impl Pointable for DetailsView {
                 self.anim.moved_to(f);
                 self.anim.sync(&self.grid, false);
             }
-            self.scroll_children_to_focus(env);
+            self.scroll_children_to_focus(self.io.env.reduced);
         }
         moved
     }
 
-    fn back(&mut self, env: &mut Env) -> Outcome {
-        if !self.closing {
-            self.start_close(env);
-        }
-        Outcome::None
+    fn press(&mut self, key: Key) -> Reaction {
+        self.io.press(key)
     }
 
-    fn key(&mut self, key: Key, env: &mut Env) -> Outcome {
-        self.press(key, env)
-    }
-
-    fn scroll(&mut self, at: (f32, f32), dx: f32, dy: f32, direct: bool, env: &mut Env) -> bool {
+    fn scroll(&mut self, at: Point, dx: f32, dy: f32, touch: bool) -> bool {
         let d = if dx.abs() >= dy.abs() { dx } else { dy };
-        if self.hits.row_at(at.1) != Some(self.kids_row()) && dx.abs() <= dy.abs() {
+        if self.hits.row_at(at.y) != Some(self.kids_row()) && dx.abs() <= dy.abs() {
             return false;
         }
-        self.sync_extent(env.settings.reduced);
-        if direct {
-            return self.xscroll.scroll_by(ScrollSource::TouchDrag, d);
-        }
-        let before = self.xscroll.target();
-        self.xscroll.scroll_to_with(before + d, crate::ui::wheel_glide());
-        self.xscroll.target() != before
+        self.sync_extent(self.io.env.reduced);
+        scroll_by(&mut self.xscroll, d, touch)
     }
 
-    fn type_ahead(&mut self, c: char, env: &mut Env) -> bool {
+    fn type_ahead(&mut self, c: char) -> bool {
         let f = self.grid.focus();
         if f.row != self.kids_row() {
             return false;
@@ -579,13 +571,26 @@ impl Pointable for DetailsView {
             .map(|d| (f.col + d) % n)
             .find(|i| self.children()[*i].title.to_lowercase().starts_with(c));
         match hit {
-            Some(i) => self.focus_at(self.kids_row(), i, env),
+            Some(i) => self.focus_at(self.kids_row(), i, FocusVia::Key),
             None => false,
         }
     }
+}
 
-    fn indicator(&self, _env: &Env) -> Option<Indicator> {
-        None
+impl PageSurface for DetailsView {
+    fn io(&mut self) -> &mut PageIo {
+        &mut self.io
+    }
+
+    fn apply_key(&mut self, key: Key, env: &mut Env) -> Outcome {
+        self.press_key(key, env)
+    }
+
+    fn apply_back(&mut self, env: &mut Env) -> Outcome {
+        if !self.closing {
+            self.start_close(env);
+        }
+        Outcome::None
     }
 }
 

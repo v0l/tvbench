@@ -22,7 +22,6 @@ use crate::jobs::Job;
 use crate::layout::Layout;
 use crate::live::{epg_channels, epg_events};
 use crate::live_paint::{self as lp, DetailLook, Geo, ListRowLook, RowLook};
-use crate::pointer::{Indicator, Pointable};
 use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 use crate::ui::{self, paper, txt};
@@ -76,6 +75,7 @@ pub struct LiveView {
     pub focus_visible: bool,
     pub grid: FocusGrid,
     hits: Hits,
+    io: crate::page::PageIo,
     pub geo: Geo,
     stacked: bool,
     scroll: Scroller,
@@ -159,6 +159,7 @@ impl LiveView {
             focus_visible: true,
             grid: FocusGrid::new(vec![RowSpec::strip(GROUP_CHIPS + 2)]),
             hits: crate::ui::hits(),
+            io: crate::page::PageIo::default(),
             geo: lp::geometry(&lay, true, lp::GRID_ROW_H, lp::GRID_GAP),
             stacked: false,
             scroll: crate::ui::scroller(),

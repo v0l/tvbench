@@ -116,7 +116,7 @@ pub mod debug_osd;
 pub mod platform;
 pub mod play_failure;
 pub mod player;
-pub mod pointer;
+pub mod page;
 pub mod radio_screen;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod radio_player;

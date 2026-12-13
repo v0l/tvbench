@@ -1,4 +1,8 @@
 use super::*;
+use crate::page::{PageIo, PageSurface, ScrollBar};
+use glass_bench_core::input::Point;
+use glass_bench_core::router::{Reaction, Surface};
+use glass_bench_core::scroll::FocusVia;
 
 impl crate::nav::Screen for LiveView {
     fn grid(&self) -> &FocusGrid {
@@ -10,25 +14,21 @@ impl crate::nav::Screen for LiveView {
     }
 }
 
-impl Pointable for LiveView {
+impl Surface for LiveView {
     fn hits(&self) -> &Hits {
         &self.hits
     }
 
-    fn focus_at(&mut self, row: usize, col: usize, env: &mut Env) -> bool {
+    fn focus_at(&mut self, row: usize, col: usize, via: FocusVia) -> bool {
         let moved = self.focus_cell(row, col);
-        if moved && env.pointer_focus {
+        if moved && via != FocusVia::Key {
             self.last_focus_row = self.focus_index();
             self.follow = false;
         }
         moved
     }
 
-    fn back(&mut self, env: &mut Env) -> Outcome {
-        LiveView::back(self, env)
-    }
-
-    fn nav(&mut self, n: Nav, _env: &mut Env) -> bool {
+    fn navigate(&mut self, n: Nav) -> bool {
         match n {
             Nav::Tab(_) if !self.stacked && !self.loading && self.model.count() > 0 => {
                 self.toggle_view();
@@ -61,14 +61,14 @@ impl Pointable for LiveView {
         }
     }
 
-    fn key(&mut self, key: Key, env: &mut Env) -> Outcome {
-        self.press(key, env)
+    fn press(&mut self, key: Key) -> Reaction {
+        self.io.press(key)
     }
 
-    fn scroll(&mut self, _at: (f32, f32), _dx: f32, dy: f32, direct: bool, env: &mut Env) -> bool {
+    fn scroll(&mut self, _at: Point, _dx: f32, dy: f32, touch: bool) -> bool {
         self.sync_extent();
-        self.scroll.set_reduced(env.settings.reduced);
-        if direct {
+        self.scroll.set_reduced(self.io.env.reduced);
+        if touch {
             let moved = self.scroll.scroll_by(ScrollSource::TouchDrag, dy);
             self.last_focus_row = self.focus_index();
             return moved;
@@ -82,20 +82,37 @@ impl Pointable for LiveView {
         true
     }
 
-    fn type_ahead(&mut self, c: char, env: &mut Env) -> bool {
+    fn type_ahead(&mut self, c: char) -> bool {
         if c == 'f' && !self.loading {
-            return self.toggle_favourite(env);
+            self.io.defer(crate::page::Deferred::TypeAhead(c));
+            return true;
         }
         self.type_digit(c)
     }
+}
 
-    fn indicator(&self, env: &Env) -> Option<Indicator> {
+impl PageSurface for LiveView {
+    fn io(&mut self) -> &mut PageIo {
+        &mut self.io
+    }
+
+    fn apply_key(&mut self, key: Key, env: &mut Env) -> Outcome {
+        self.press_key(key, env)
+    }
+
+    fn apply_back(&mut self, env: &mut Env) -> Outcome {
+        LiveView::back(self, env)
+    }
+
+    fn apply_type_ahead(&mut self, _c: char, env: &mut Env) {
+        self.toggle_favourite(env);
+    }
+
+    fn scroll_bar(&self, lay: &crate::layout::Layout) -> Option<ScrollBar> {
         let area = self.geo.area;
-        Indicator::of(
-            self.scroll.offset(),
-            (self.metrics().content_height() - area.h).max(0.0),
-            area.h,
-            Rect::new(env.layout.right() + 20.0, area.y, 6.0, area.h),
+        ScrollBar::of(
+            &self.scroll,
+            Rect::new(lay.right() + 20.0, area.y, 6.0, area.h),
         )
     }
 }

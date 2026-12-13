@@ -5,15 +5,17 @@ use tv_core::apps::AppEntry;
 use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::{MediaId, MediaItem};
-use glass_bench_core::scroll::{ScrollSnapshot, ScrollSource, Scroller};
+use glass_bench_core::scroll::{ScrollSnapshot, Scroller};
 
 use tv_core::provider::RowRole;
 
 use crate::app::Env;
 use crate::data::{HomeRow, RowState};
 use crate::layout::Layout;
-use crate::pointer::{Indicator, Pointable};
-use glass_bench_core::router::Hits;
+use crate::page::{PageIo, PageSurface, ScrollBar, scroll_by};
+use glass_bench_core::input::Point;
+use glass_bench_core::router::{Hits, Reaction, Surface};
+use glass_bench_core::scroll::FocusVia;
 use crate::stage::Stage;
 use crate::ui::{self, Backdrop, FocusAnim, INK, paper};
 
@@ -119,6 +121,7 @@ pub struct HomeView {
     hero_dy: f32,
     fit_rows: usize,
     hits: Hits,
+    io: PageIo,
 }
 
 fn wide_row(r: &HomeRow) -> bool {
@@ -205,6 +208,7 @@ impl HomeView {
             hero_dy: 0.0,
             fit_rows: 1,
             hits: crate::ui::hits(),
+            io: PageIo::default(),
         };
         v.anim.sync(&v.grid, true);
         v.retarget(true, false);
@@ -348,13 +352,13 @@ impl HomeView {
         r.scale_about_center(1.0 + 0.11 * self.anim.amt(row, col).clamp(0.0, 1.25))
     }
 
-    pub fn press(&mut self, key: Key, env: &mut Env) -> Outcome {
+    pub fn press_key(&mut self, key: Key, env: &mut Env) -> Outcome {
         self.fit(&env.layout);
         let before = self.grid.focus();
         let a = self.grid.press(key);
         match a {
             Action::Moved => {
-                self.after_move(before, env);
+                self.after_move(before, env.settings.reduced);
                 Outcome::None
             }
             Action::Select => self.select(env),
@@ -363,7 +367,7 @@ impl HomeView {
         }
     }
 
-    fn after_move(&mut self, before: tv_core::focus::Focus, env: &Env) {
+    fn after_move(&mut self, before: tv_core::focus::Focus, reduced: bool) {
         let f = self.grid.focus();
         if f != before {
             self.anim.moved_to(f);
@@ -372,7 +376,7 @@ impl HomeView {
         if let Some(it) = self.item_at(f.row, f.col) {
             self.hero = it.clone();
         }
-        self.retarget(false, env.settings.reduced);
+        self.retarget(false, reduced);
     }
 
     fn row_max_x(&self, row: usize) -> f32 {
@@ -381,9 +385,6 @@ impl HomeView {
         (len * pitch - 24.0 - (self.view_w - 192.0)).max(0.0)
     }
 
-    fn max_y(&self) -> f32 {
-        self.yscroll.max()
-    }
 }
 
 impl crate::nav::Screen for HomeView {
@@ -400,12 +401,12 @@ impl crate::nav::Screen for HomeView {
     }
 }
 
-impl Pointable for HomeView {
+impl Surface for HomeView {
     fn hits(&self) -> &Hits {
         &self.hits
     }
 
-    fn focus_at(&mut self, row: usize, col: usize, _env: &mut Env) -> bool {
+    fn focus_at(&mut self, row: usize, col: usize, _via: FocusVia) -> bool {
         let before = self.grid.focus();
         if !self.grid.focus_at(row, col) {
             return false;
@@ -421,41 +422,31 @@ impl Pointable for HomeView {
         true
     }
 
-    fn nav(&mut self, n: tv_core::focus::Nav, env: &mut Env) -> bool {
+    fn navigate(&mut self, n: tv_core::focus::Nav) -> bool {
         let before = self.grid.focus();
         let moved = self.grid.navigate(n);
         if moved {
-            self.after_move(before, env);
+            self.after_move(before, self.io.env.reduced);
         }
         moved
     }
 
-    fn key(&mut self, key: Key, env: &mut Env) -> Outcome {
-        self.press(key, env)
+    fn press(&mut self, key: Key) -> Reaction {
+        self.io.press(key)
     }
 
-    fn scroll(&mut self, at: (f32, f32), dx: f32, dy: f32, direct: bool, env: &mut Env) -> bool {
-        self.sync_extents(env.settings.reduced);
+    fn scroll(&mut self, at: Point, dx: f32, dy: f32, touch: bool) -> bool {
+        self.sync_extents(self.io.env.reduced);
         if dx.abs() > dy.abs() {
-            let Some(row) = self.hits.row_at(at.1).filter(|r| *r >= self.first_row) else {
+            let Some(row) = self.hits.row_at(at.y).filter(|r| *r >= self.first_row) else {
                 return false;
             };
-            if direct {
-                return self.xscroll[row].scroll_by(ScrollSource::TouchDrag, dx);
-            }
-            let before = self.xscroll[row].target();
-            self.xscroll[row].scroll_to_with(before + dx, crate::ui::wheel_glide());
-            return self.xscroll[row].target() != before;
+            return scroll_by(&mut self.xscroll[row], dx, touch);
         }
-        if direct {
-            return self.yscroll.scroll_by(ScrollSource::TouchDrag, dy);
-        }
-        let before = self.yscroll.target();
-        self.yscroll.scroll_to_with(before + dy, crate::ui::wheel_glide());
-        self.yscroll.target() != before
+        scroll_by(&mut self.yscroll, dy, touch)
     }
 
-    fn type_ahead(&mut self, c: char, env: &mut Env) -> bool {
+    fn type_ahead(&mut self, c: char) -> bool {
         let f = self.grid.focus();
         if f.row < self.first_row {
             return false;
@@ -469,19 +460,27 @@ impl Pointable for HomeView {
             Some(col) => {
                 let before = f;
                 self.grid.set_focus(f.row, col);
-                self.after_move(before, env);
+                self.after_move(before, self.io.env.reduced);
                 true
             }
             None => false,
         }
     }
+}
 
-    fn indicator(&self, env: &Env) -> Option<Indicator> {
-        Indicator::of(
-            self.yscroll.offset(),
-            self.max_y(),
-            self.view_h,
-            Rect::new(env.layout.right() + 56.0, 220.0, 6.0, env.layout.h - 300.0),
+impl PageSurface for HomeView {
+    fn io(&mut self) -> &mut PageIo {
+        &mut self.io
+    }
+
+    fn apply_key(&mut self, key: Key, env: &mut Env) -> Outcome {
+        self.press_key(key, env)
+    }
+
+    fn scroll_bar(&self, lay: &Layout) -> Option<ScrollBar> {
+        ScrollBar::of(
+            &self.yscroll,
+            Rect::new(lay.right() + 56.0, 220.0, 6.0, lay.h - 300.0),
         )
     }
 }

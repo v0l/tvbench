@@ -4,9 +4,10 @@ use tv_core::input::{Command, Context, Device, Event, Point};
 use tv_core::text_field::{Edit, TextField};
 use glass_bench_render::{Painter, TextStyle};
 
+use super::surfaces::page_ref;
 use super::{App, Page};
+use crate::page::PageSurface;
 use crate::layout::Layout;
-use crate::pointer::Pointable;
 use glass_bench_core::router::{self, FieldGeom, Target};
 use crate::stage::Stage;
 use crate::ui::{self, INK, paper};
@@ -206,33 +207,8 @@ impl App {
         })
     }
 
-    fn active(&mut self) -> (&mut dyn Pointable, &mut super::Env) {
-        let env = &mut self.env;
-        let view: &mut dyn Pointable = if let Some(d) = self.details.last_mut() {
-            d
-        } else {
-            match &mut self.screen {
-                Page::Home(v) => v.as_mut(),
-                Page::Search(v) => v.as_mut(),
-                Page::Settings(v) => v.as_mut(),
-                Page::Library(v) => v.as_mut(),
-                Page::Live(v) => v.as_mut(),
-            }
-        };
-        (view, env)
-    }
-
-    pub(crate) fn active_ref(&self) -> &dyn Pointable {
-        if let Some(d) = self.details.last() {
-            return d;
-        }
-        match &self.screen {
-            Page::Home(v) => v.as_ref(),
-            Page::Search(v) => v.as_ref(),
-            Page::Settings(v) => v.as_ref(),
-            Page::Library(v) => v.as_ref(),
-            Page::Live(v) => v.as_ref(),
-        }
+    pub(crate) fn active_ref(&self) -> &dyn PageSurface {
+        page_ref(&self.details, &self.screen)
     }
 
     fn to_design(&self, p: Point) -> (f32, f32) {
@@ -483,8 +459,8 @@ impl App {
                     && self.network_view.is_none()
                     && !self.playback.is_active()
                 {
-                    let (v, env) = self.active();
-                    v.type_ahead(c, env);
+                    let (_, pending) = self.with_top(|l| router::type_ahead(l, c));
+                    self.finish(pending);
                 }
             }
             Command::Edit(e) => self.apply_edit(e),
@@ -781,17 +757,11 @@ impl App {
             && self.setup.is_none()
             && self.sources.is_none()
             && self.network_view.is_none()
-            && let Some(ind) = self.active_ref().indicator(&self.env)
+            && let Some(bar) = self.active_ref().scroll_bar(&self.env.layout)
         {
             let fade =
                 (1.0 - (self.scroll_age - 0.7).max(0.0) / (INDICATOR_SECS - 0.7)).clamp(0.0, 1.0);
-            let t = ind.track;
-            p.fill(t, 3.0, paper(0.10 * fade));
-            let h = t.h * ind.size;
-            let y = t.y
-                + (t.h - h) * ind.start.clamp(0.0, 1.0).min(1.0 - ind.size).max(0.0)
-                    / (1.0 - ind.size).max(0.001);
-            p.fill(Rect::new(t.x, y, t.w, h), 3.0, paper(0.55 * fade));
+            ui::scroll_bar_fill(p, bar.track, bar.thumb(), fade);
         }
         if self.env.settings.key_hints
             && self.input.device() == Device::Keyboard

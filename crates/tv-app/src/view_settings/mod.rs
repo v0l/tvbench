@@ -26,6 +26,7 @@ use tv_core::provider::ProviderError;
 
 use crate::app::Env;
 use glass_bench_core::router::Hits;
+use crate::page::{Ambient, PageIo};
 use crate::settings_registry::{self as registry, CategoryId, Context};
 use crate::ui;
 
@@ -122,18 +123,19 @@ pub struct SettingsView {
     hits: Hits,
     list_rect: glass_bench_core::Rect,
     pitch: f32,
+    io: PageIo,
 }
 
-fn look_for(env: &Env, span: (f32, f32)) -> Look {
-    look(env.settings.high_contrast, settings_anchor(env, span))
+fn look_for(env: &impl Ambient, span: (f32, f32)) -> Look {
+    look(env.high_contrast(), settings_anchor(env, span))
 }
 
-pub(crate) fn settings_span(env: &Env) -> (f32, f32) {
-    (TOP, (env.layout.h - TOP - BOTTOM).max(120.0))
+pub(crate) fn settings_span(env: &impl Ambient) -> (f32, f32) {
+    (TOP, (env.layout().h - TOP - BOTTOM).max(120.0))
 }
 
-pub(crate) fn settings_anchor(env: &Env, span: (f32, f32)) -> f32 {
-    env.layout.anchor_within(span.0, span.1)
+pub(crate) fn settings_anchor(env: &impl Ambient, span: (f32, f32)) -> f32 {
+    env.layout().anchor_within(span.0, span.1)
 }
 
 pub fn look(high_contrast: bool, scroll_anchor: f32) -> Look {
@@ -220,6 +222,7 @@ impl SettingsView {
             hits: crate::ui::hits(),
             list_rect: glass_bench_core::Rect::default(),
             pitch: glass_bench_widgets::settings::PITCH_DP,
+            io: PageIo::default(),
         };
         v.ui.reduced = env.settings.reduced;
         v.rebuild_model(env);

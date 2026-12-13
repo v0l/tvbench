@@ -327,6 +327,13 @@ pub fn glass(p: &mut Painter, rect: Rect, radius: f32, dark: f32) {
     glass_bench_ui::glass(p, &skin(), rect, radius, dark);
 }
 
+pub fn scroll_bar_fill(p: &mut Painter, track: Rect, thumb: Rect, fade: f32) {
+    let skin = skin();
+    let t = &skin.theme.list;
+    p.fill(track, t.bar_width * 0.5, skin.paper(0.10 * fade));
+    p.fill(thumb, t.bar_width * 0.5, skin.paper(t.bar_alpha * fade));
+}
+
 pub fn row_scroll_thumb(p: &mut Painter, area: Rect, rows: usize, pitch: f32, offset_rows: f32) {
     let skin = skin();
     let t = &skin.theme.list;

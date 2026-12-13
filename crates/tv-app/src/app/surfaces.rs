@@ -11,7 +11,7 @@ use crate::controls::Controls;
 use crate::data::Data;
 use crate::playback::Playback;
 use crate::panel::{Panel, PanelOutcome};
-use crate::pointer::Pointable;
+use crate::page::PageSurface;
 use crate::view_home::Outcome;
 use crate::view_network::NetworkView;
 use crate::view_setup::SetupView;
@@ -32,7 +32,7 @@ pub(super) enum Top<'a> {
     Sources(&'a SourceFlow),
     Network(&'a NetworkView),
     Panel(&'a dyn Panel),
-    Page(&'a dyn Pointable),
+    Page(&'a dyn Surface),
 }
 
 impl<'a> Top<'a> {
@@ -65,7 +65,6 @@ struct SetupLayer<'a>(&'a mut SetupView);
 struct SourcesLayer<'a>(&'a mut SourceFlow);
 struct NetworkLayer<'a>(&'a mut NetworkView, &'a Env);
 struct PanelLayer<'a>(&'a mut dyn Panel, &'a Env, &'a mut Pending);
-struct PageLayer<'a>(&'a mut dyn Pointable, &'a mut Env, &'a mut Pending);
 struct PlayerLayer<'a>(&'a mut Controls, &'a mut Playback, &'a Data, &'a mut Pending, Hits);
 struct MenuLayer<'a>(&'a mut Pending, Hits);
 
@@ -267,43 +266,35 @@ impl Surface for PanelLayer<'_> {
     }
 }
 
-impl Surface for PageLayer<'_> {
-    fn hits(&self) -> &Hits {
-        self.0.hits()
+pub(super) fn page_view<'a>(
+    details: &'a mut [crate::view_details::DetailsView],
+    screen: &'a mut Page,
+) -> &'a mut dyn PageSurface {
+    if let Some(d) = details.last_mut() {
+        return d;
     }
-    fn focus_at(&mut self, row: usize, col: usize, via: FocusVia) -> bool {
-        self.1.pointer_focus = via != FocusVia::Key;
-        let moved = self.0.focus_at(row, col, self.1);
-        self.1.pointer_focus = false;
-        moved
+    match screen {
+        Page::Home(v) => v.as_mut(),
+        Page::Search(v) => v.as_mut(),
+        Page::Settings(v) => v.as_mut(),
+        Page::Library(v) => v.as_mut(),
+        Page::Live(v) => v.as_mut(),
     }
-    fn navigate(&mut self, n: Nav) -> bool {
-        self.0.nav(n, self.1)
+}
+
+pub(super) fn page_ref<'a>(
+    details: &'a [crate::view_details::DetailsView],
+    screen: &'a Page,
+) -> &'a dyn PageSurface {
+    if let Some(d) = details.last() {
+        return d;
     }
-    fn press(&mut self, key: Key) -> Reaction {
-        self.2.outcome = Some(if key == Key::Back {
-            self.0.back(self.1)
-        } else {
-            self.0.key(key, self.1)
-        });
-        Reaction::Handled
-    }
-    fn scroll(&mut self, at: Point, dx: f32, dy: f32, touch: bool) -> bool {
-        self.0.scroll((at.x, at.y), dx, dy, touch, self.1)
-    }
-    fn type_ahead(&mut self, c: char) -> bool {
-        self.0.type_ahead(c, self.1)
-    }
-    fn field(&self) -> Option<&TextField> {
-        self.0.field()
-    }
-    fn edit(&mut self, e: Edit) -> bool {
-        self.0.edit(e, self.1);
-        true
-    }
-    fn submit(&mut self) -> Reaction {
-        self.2.outcome = Some(self.0.submit(self.1));
-        Reaction::Submitted
+    match screen {
+        Page::Home(v) => v.as_ref(),
+        Page::Search(v) => v.as_ref(),
+        Page::Settings(v) => v.as_ref(),
+        Page::Library(v) => v.as_ref(),
+        Page::Live(v) => v.as_ref(),
     }
 }
 
@@ -321,7 +312,7 @@ impl App {
         if let Some(p) = &self.panel {
             return Top::Panel(p.as_ref());
         }
-        Top::Page(self.active_ref())
+        Top::Page(page_ref(&self.details, &self.screen))
     }
 
     pub(super) fn with_top<R>(
@@ -377,18 +368,12 @@ impl App {
         } else if let Some(p) = self.panel.as_deref_mut() {
             f(&mut [&mut PanelLayer(p, env, &mut pending)])
         } else {
-            let view: &mut dyn Pointable = if let Some(d) = self.details.last_mut() {
-                d
-            } else {
-                match &mut self.screen {
-                    Page::Home(v) => v.as_mut(),
-                    Page::Search(v) => v.as_mut(),
-                    Page::Settings(v) => v.as_mut(),
-                    Page::Library(v) => v.as_mut(),
-                    Page::Live(v) => v.as_mut(),
-                }
-            };
-            f(&mut [&mut PageLayer(view, env, &mut pending)])
+            let view = page_view(&mut self.details, &mut self.screen);
+            view.bind(env);
+            let surface: &mut dyn Surface = &mut *view;
+            let result = f(&mut [surface]);
+            pending.outcome = view.settle(env);
+            result
         };
         (result, pending)
     }
