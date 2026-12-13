@@ -1,4 +1,5 @@
 use glass_bench_render::Painter;
+use glass_bench_ui::ListMetrics;
 use tv_app::live_paint::{self as lp, ListRowLook, RowLook};
 use tv_core::epg::{EpgChannel, EpgEvent};
 use tv_core::geom::Rect;
@@ -31,21 +32,22 @@ fn a_live_list_row_partly_above_or_below_the_clip_keeps_all_its_text() {
     let c = channel();
     for dy in offsets() {
         let a = area();
-        let rect = Rect::new(a.x, a.y + dy, a.w, 110.0);
         let mut p = Painter::new(1280.0, 720.0);
         p.push_clip(a);
-        lp::draw_channel_row(
-            &mut p,
-            rect,
-            a,
-            &ListRowLook {
-                channel: &c,
-                now: 100,
-                focused: false,
-                focus_visible: false,
-                pending: false,
-            },
-        );
+        lp::channel_list(&mut p, a, ListMetrics::new(1, 110.0, 0.0, 0), -dy, |p, row| {
+            lp::paint_channel_row(
+                p,
+                row,
+                a,
+                &ListRowLook {
+                    channel: &c,
+                    now: 100,
+                    focused: false,
+                    focus_visible: false,
+                    pending: false,
+                },
+            )
+        });
         p.pop_clip();
         for want in ["7", "Zebra One", "Now Morning Show", "Next"] {
             assert!(has(&p, want), "offset {dy}: missing text {want:?}");
@@ -110,21 +112,22 @@ fn a_partly_clipped_row_never_paints_outside_the_list_area() {
     let a = area();
     let blank = render(&mut st, &Painter::new(1280.0, 720.0));
     for dy in [-60.0, -30.0, -1.0, 330.0, 380.0] {
-        let rect = Rect::new(a.x, a.y + dy, a.w, 110.0);
         let mut p = Painter::new(1280.0, 720.0);
         p.push_clip(a);
-        lp::draw_channel_row(
-            &mut p,
-            rect,
-            a,
-            &ListRowLook {
-                channel: &c,
-                now: 100,
-                focused: true,
-                focus_visible: true,
-                pending: false,
-            },
-        );
+        lp::channel_list(&mut p, a, ListMetrics::new(1, 110.0, 0.0, 0), -dy, |p, row| {
+            lp::paint_channel_row(
+                p,
+                row,
+                a,
+                &ListRowLook {
+                    channel: &c,
+                    now: 100,
+                    focused: true,
+                    focus_visible: true,
+                    pending: false,
+                },
+            )
+        });
         p.pop_clip();
         let img = render(&mut st, &p);
         let mut inside = 0;

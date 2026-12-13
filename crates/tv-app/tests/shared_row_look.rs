@@ -1,4 +1,5 @@
 use glass_bench_render::Painter;
+use glass_bench_ui::ListMetrics;
 use tv_app::live_paint::{self as lp, ListRowLook};
 use tv_app::panel::ROW_H;
 use tv_app::stage::Stage;
@@ -35,20 +36,22 @@ fn backdrop() -> Painter {
 }
 
 fn live_row(p: &mut Painter, rect: Rect, focused: bool) {
-    let area = Rect::new(0.0, 0.0, 1280.0, 720.0);
+    let area = Rect::new(rect.x, 0.0, rect.w, 720.0);
     let c = channel();
-    lp::draw_channel_row(
-        p,
-        rect,
-        area,
-        &ListRowLook {
-            channel: &c,
-            now: 100,
-            focused,
-            focus_visible: true,
-            pending: false,
-        },
-    );
+    lp::channel_list(p, area, ListMetrics::new(1, rect.h, 0.0, 0), -rect.y, |p, row| {
+        lp::paint_channel_row(
+            p,
+            row,
+            area,
+            &ListRowLook {
+                channel: &c,
+                now: 100,
+                focused,
+                focus_visible: true,
+                pending: false,
+            },
+        )
+    });
 }
 
 fn shared_row(p: &mut Painter, rect: Rect, focused: bool) {

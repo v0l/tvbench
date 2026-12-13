@@ -1,4 +1,7 @@
 use glass_bench_render::{Painter, TextAlign, TextStyle};
+use glass_bench_ui::{
+    ColumnWidth, ListMetrics, ListView, ListViewOptions, RowCtx, list_view_with,
+};
 use tv_core::epg::{Block, BlockKind, EpgChannel, EpgEvent, EpgModel};
 use tv_core::geom::{Color, Rect};
 use tv_core::media::SignalReading;
@@ -157,16 +160,7 @@ fn hsv(h: f32, s: f32, v: f32) -> Color {
 }
 
 pub fn logo_tile(p: &mut Painter, r: Rect, c: &EpgChannel) {
-    p.fill(r, 14.0, channel_tile_color(c));
-    p.text(
-        r.x,
-        r.y + (r.h - 22.0 * 1.25) * 0.5,
-        &c.initials(),
-        TextStyle::new(22.0, 800, Color::WHITE)
-            .width(r.w)
-            .align(TextAlign::Center)
-            .lines(1),
-    );
+    glass_bench_ui::tile_cell(p, &ui::skin(), r, channel_tile_color(c), &c.initials());
 }
 
 pub fn lock_icon(p: &mut Painter, x: f32, y: f32, color: Color) {
@@ -541,7 +535,40 @@ pub struct ListRowLook<'a> {
     pub pending: bool,
 }
 
-pub fn draw_channel_row(p: &mut Painter, rect: Rect, area: Rect, look: &ListRowLook) {
+const CHANNEL_COLUMNS: [ColumnWidth; 4] = [
+    ColumnWidth::Fixed(100.0),
+    ColumnWidth::Fixed(64.0),
+    ColumnWidth::Fixed(20.0),
+    ColumnWidth::Flex(1.0),
+];
+
+pub fn channel_list(
+    p: &mut Painter,
+    area: Rect,
+    metrics: ListMetrics,
+    offset: f32,
+    paint_row: impl FnMut(&mut Painter, &RowCtx),
+) -> std::ops::Range<usize> {
+    let mut skin = ui::skin();
+    skin.theme.list.cell_pad = 0.0;
+    skin.theme.list.cell_gap = 0.0;
+    let view = ListView {
+        area,
+        metrics,
+        columns: &CHANNEL_COLUMNS,
+        focus: None,
+        selected: None,
+        loading: None,
+    };
+    let options = ListViewOptions {
+        row_fill: false,
+        scroll_bar: false,
+    };
+    list_view_with(p, &skin, &view, &offset, options, paint_row)
+}
+
+pub fn paint_channel_row(p: &mut Painter, row: &RowCtx, area: Rect, look: &ListRowLook) {
+    let rect = row.rect;
     let c = look.channel;
     let on = look.focused && look.focus_visible;
     let lit = ui::keyboard_lit(on);
@@ -556,18 +583,18 @@ pub fn draw_channel_row(p: &mut Painter, rect: Rect, area: Rect, look: &ListRowL
     if look.focused && !on {
         p.ring(rect, ui::row_radius_for(rect), 1.5, paper(0.5));
     }
-    let tile = logo_rect_list(rect);
-    logo_tile(p, tile, c);
+    let tile = row.cells[1];
+    glass_bench_ui::tile_cell(p, &ui::skin(), tile, channel_tile_color(c), &c.initials());
     if !inside_rows(area, rect.y, rect.h) {
         return;
     }
     p.text(
-        rect.x + 20.0,
+        row.cells[0].x + 20.0,
         rect.y + (rect.h - 30.0 * 1.25) * 0.5,
         &c.number.to_string(),
         TextStyle::new(30.0, 700, sub).width(72.0).lines(1),
     );
-    let tx = rect.x + 184.0;
+    let tx = row.cells[3].x;
     let badge_w = 64.0;
     let tw = (rect.right() - 20.0 - badge_w - tx).max(40.0);
     p.text(

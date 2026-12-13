@@ -1,4 +1,5 @@
 use glass_bench_render::Painter;
+use glass_bench_ui::ListMetrics;
 use tv_app::app::App;
 use tv_app::live_paint::{self as lp, ListRowLook};
 use tv_app::nav::Destination;
@@ -32,18 +33,20 @@ fn corner_luma(st: &mut Stage, pointer: bool, focused: bool) -> f32 {
     let mut p = Painter::new(1280.0, 720.0);
     p.fill(Rect::new(0.0, 0.0, 1280.0, 720.0), 0.0, ui::INK);
     p.push_clip(area);
-    lp::draw_channel_row(
-        &mut p,
-        rect,
-        area,
-        &ListRowLook {
-            channel: &c,
-            now: 100,
-            focused,
-            focus_visible: true,
-            pending: false,
-        },
-    );
+    lp::channel_list(&mut p, area, ListMetrics::new(1, 110.0, 0.0, 0), area.y - rect.y, |p, row| {
+        lp::paint_channel_row(
+            p,
+            row,
+            area,
+            &ListRowLook {
+                channel: &c,
+                now: 100,
+                focused,
+                focus_visible: true,
+                pending: false,
+            },
+        )
+    });
     p.pop_clip();
     st.begin_frame(1.0 / 60.0);
     st.r.render(&p).unwrap();

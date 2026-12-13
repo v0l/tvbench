@@ -297,37 +297,34 @@ impl LiveView {
 
     pub(super) fn draw_channel_list(&mut self, st: &mut Stage, p: &mut Painter) {
         let g = self.geo;
-        let range = self.visible_range();
-        self.frame_rows = range.len();
-        let off = self.scroll.offset();
-        let metrics = self.metrics();
         let area = g.area;
+        let metrics = self.metrics();
+        let offset = self.scroll.offset();
         let focus_row = self.model.focus_row();
         let focus_on = !self.chips_focus && self.focus_visible;
-        p.push_clip(area);
-        for idx in range {
-            let rect = metrics.row_rect(area, idx, off);
-            let Some(c) = self.model.channel(idx) else {
-                continue;
+        let (now, pending) = (self.now, self.guide_busy);
+        let model = &self.model;
+        let hits = &mut self.hits;
+        let range = lp::channel_list(p, area, metrics, offset, |p, row| {
+            let Some(c) = model.channel(row.index) else {
+                return;
             };
-            lp::draw_channel_row(
+            lp::paint_channel_row(
                 p,
-                rect,
+                row,
                 area,
                 &ListRowLook {
                     channel: c,
-                    now: self.now,
-                    focused: idx == focus_row,
+                    now,
+                    focused: row.index == focus_row,
                     focus_visible: focus_on,
-                    pending: self.guide_busy,
+                    pending,
                 },
             );
-            self.hits.item(rect, Some(area), idx + 1, 0);
-            if let Some(c) = self.model.channel(idx) {
-                lp::paint_logo(st, p, lp::logo_rect_list(rect), c);
-            }
-        }
-        p.pop_clip();
+            hits.item(row.rect, Some(area), row.index + 1, 0);
+            lp::paint_logo(st, p, row.cells[1], c);
+        });
+        self.frame_rows = range.len();
     }
 
     pub(super) fn paint_programmes(&mut self, st: &mut Stage, p: &mut Painter) {
