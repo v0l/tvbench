@@ -360,7 +360,7 @@ impl SourceUi {
         }
     }
 
-    pub(super) fn paint_keyboard(
+    pub(super) fn keyboard_step(
         &mut self,
         ed: &Editor,
         st: &mut Canvas,
@@ -371,86 +371,29 @@ impl SourceUi {
             return;
         };
         let lay = env.layout;
-        let dy = lay.vshift();
-        let x = lay.col_x();
         let notice = match &ed.stage {
             Stage::Keyboard { notice, .. } => notice.clone(),
             _ => None,
         };
         let (title, sub) = self.title(ed);
-        p.text(
-            x,
-            110.0 + dy,
-            &title,
-            TextStyle::new(52.0, 700, txt(1.0))
-                .width(lay.col_w().min(1080.0))
-                .lines(1),
-        );
-        let (line, color) = match &notice {
+        let (line, line_color) = match &notice {
             Some(n) => (n.clone(), Color::hex(ERROR)),
             None => (sub, txt(0.7)),
         };
-        p.text(
-            x,
-            178.0 + dy,
-            &line,
-            TextStyle::new(26.0, 400, color).width(lay.col_w()).lines(1),
-        );
-        let field = Rect::new(x, 232.0 + dy, 1068.0f32.min(lay.col_w()), 104.0);
-        ui::glass(p, field, 52.0, 0.28);
-        let geom = crate::text_widget::paint(
+        osk::paint_entry(
             st,
             p,
-            field,
-            &kb.field,
-            &crate::text_widget::FieldLook {
-                size: 44.0,
-                pad: 44.0,
-                focused: true,
+            &mut self.hits,
+            &lay,
+            &osk::EntryPaint {
+                kb,
+                keys: &self.keys,
                 time: self.t,
                 reduced: env.settings.reduced,
-                placeholder: "Start typing",
+                title: &title,
+                line: &line,
+                line_color,
             },
         );
-        self.hits.set_field(geom);
-        let keys_y = 372.0 + dy;
-        let cols = tv_core::setup::keyboard::COLS;
-        let letter_rows = if osk::system_keyboard() {
-            0
-        } else {
-            tv_core::setup::keyboard::ROWS.len()
-        };
-        for r in 0..letter_rows {
-            for c in 0..cols {
-                let Some(cell) = kb.cell(r, c) else { continue };
-                let rect = Rect::new(
-                    x + c as f32 * (KEY_W + KEY_GAP),
-                    keys_y + r as f32 * (KEY_H + KEY_GAP),
-                    KEY_W,
-                    KEY_H,
-                );
-                self.hits.item(rect, None, r, c);
-                osk::paint_key(p, rect, &kb.label(cell), self.keys.amt(r, c), 36.0, false);
-            }
-        }
-        let ar = tv_core::setup::keyboard::ACTION_ROW;
-        let mut kx = x;
-        let y = keys_y + ar as f32 * (KEY_H + KEY_GAP) + 8.0;
-        for (c, w) in ACTION_W.iter().enumerate() {
-            let Some(cell) = kb.cell(ar, c) else { continue };
-            let rect = Rect::new(kx, y, *w, KEY_H);
-            self.hits.item(rect, None, ar, c);
-            let primary = matches!(cell, tv_core::setup::Cell::Done);
-            let lit = matches!(cell, tv_core::setup::Cell::Shift) && kb.shift;
-            osk::paint_key(
-                p,
-                rect,
-                &kb.label(cell),
-                self.keys.amt(ar, c).max(if lit { 0.5 } else { 0.0 }),
-                30.0,
-                primary,
-            );
-            kx += w + KEY_GAP;
-        }
     }
 }

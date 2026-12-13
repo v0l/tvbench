@@ -216,7 +216,7 @@ impl SourceUi {
             ui::clock(p, &st.wall, &lay);
         }
         if ed.keyboard().is_some() {
-            self.paint_keyboard(ed, st, p, env);
+            self.keyboard_step(ed, st, p, env);
         } else if ed.is_picking() {
             self.paint_pick(ed, st, p, env);
         } else {

@@ -3,7 +3,6 @@ mod paint;
 use tv_core::focus::Key;
 use tv_core::geom::{Color, Rect};
 use tv_core::motion::{Spring, Tween, curve, spring_cfg, time};
-use tv_core::setup::keyboard::{ACTION_W, KEY_GAP, KEY_W};
 use tv_core::setup::machine::{Event, Screen, Setup};
 use tv_core::setup::Runner;
 use glass_bench_render::{Painter, TextAlign, TextStyle};
@@ -22,7 +21,6 @@ const PANEL_REL_X: f32 = 904.0;
 const PANEL_W: f32 = 824.0;
 const DONE_HOLD: f32 = 1.8;
 const LINK_POLL_SECS: f32 = 1.0;
-const KEY_H: f32 = 80.0;
 const KEYS_REL_Y: f32 = 410.0;
 
 #[derive(Clone, Copy)]
