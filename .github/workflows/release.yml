@@ -106,3 +106,10 @@ jobs:
         with:
           files: dist/*
           generate_release_notes: true
+
+      - uses: v0l/apt-publish@v1
+        with:
+          project: tvbench
+          debs: dist/*.deb
+          user: ${{ secrets.APT_API_USER }}
+          password: ${{ secrets.APT_API_PASSWORD }}
