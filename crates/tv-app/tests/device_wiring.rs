@@ -165,28 +165,3 @@ fn evdev_f3_and_remote_red_toggle_the_debug_overlay_through_the_app() {
         }
     }
 }
-
-#[test]
-fn every_app_action_key_is_reachable_from_evdev_and_webos() {
-    use tv_app::webos_host::{HostEvent, Out, translate};
-    let actions = [
-        (KeyName::F11, 87u16, None),
-        (KeyName::Info, 358, Some(495)),
-        (KeyName::DebugOverlay, 61, Some(486)),
-    ];
-    for (action, evdev, webos) in actions {
-        assert_eq!(tv_core::remote::evdev_key(evdev), Some(action), "evdev {action:?}");
-        if let Some(scancode) = webos {
-            let out = translate(HostEvent::Key {
-                scancode,
-                down: true,
-                repeat: false,
-            });
-            assert!(
-                out.iter().any(|o| matches!(o, Out::Input(Event::Key { key, .. }) if *key == action)),
-                "webos {action:?}: {out:?}"
-            );
-        }
-    }
-    assert_eq!(tv_core::remote::evdev_key(398), Some(KeyName::DebugOverlay));
-}

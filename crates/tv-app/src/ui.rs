@@ -588,6 +588,8 @@ pub fn card_captioned(
         }),
         progress: item.progress(),
         tag: tag.as_deref(),
+        tag_fill: None,
+        note: None,
     };
     let clock = st.clock;
     glass_bench_ui::card(
