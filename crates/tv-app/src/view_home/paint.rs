@@ -4,45 +4,63 @@ const HERO_FADE: f32 = 240.0;
 const HINTS_BAND: f32 = 150.0;
 
 fn rail_clip(lay: &Layout, ry: f32, top: f32) -> Rect {
-    let limit = if lay.h > 1400.0 { lay.h } else { lay.h - HINTS_BAND };
+    let limit = if lay.h > 1400.0 {
+        lay.h
+    } else {
+        lay.h - HINTS_BAND
+    };
     let bottom = (ry - 80.0 + ROW_PITCH + 70.0).min(limit);
     Rect::new(0.0, top, lay.w, (bottom - top).max(0.0))
 }
 
+struct Rail<'a> {
+    title: &'a str,
+    ry: f32,
+    grid_row: usize,
+    focused: bool,
+    count: usize,
+}
+
 impl HomeView {
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn paint_apps(
+    fn rail(
         &mut self,
-        st: &mut Stage,
         p: &mut Painter,
         lay: &Layout,
-        ry: f32,
-        grid_row: usize,
-        focused: bool,
-        (drift, reduced): ((f32, f32), bool),
+        r: &Rail,
+        card: &mut dyn FnMut(&mut Painter, usize, Rect, &Self),
     ) {
-        let top = (ry - 80.0).max(NAV_BOTTOM);
-        p.push_clip(rail_clip(lay, ry, top));
+        let top = (r.ry - 80.0).max(NAV_BOTTOM);
+        p.push_clip(rail_clip(lay, r.ry, top));
         p.text(
             96.0,
-            ry - 66.0,
-            "Apps",
-            TextStyle::new(34.0, 700, crate::ui::txt(if focused { 1.0 } else { 0.72 }))
-                .width(1200.0)
-                .lines(1),
+            (r.ry - 66.0).max(NAV_BOTTOM),
+            r.title,
+            TextStyle::new(
+                34.0,
+                700,
+                crate::ui::txt(if r.focused { 1.0 } else { 0.72 }),
+            )
+            .width(1200.0)
+            .lines(1),
         );
-        let (cw, ch, pitch) = self.pitch(grid_row);
-        let sx = self.xscroll[grid_row].offset();
-        for ci in 0..self.apps.len() {
+        let (cw, ch, pitch) = self.pitch(r.grid_row);
+        let sx = self.xscroll[r.grid_row].offset();
+        for ci in 0..r.count {
+            if self.hide == Some((r.grid_row, ci)) {
+                continue;
+            }
             let x = 96.0 + ci as f32 * pitch - sx;
             if x > lay.w + 40.0 || x + cw < -40.0 {
                 continue;
             }
-            let look = self.anim.look(grid_row, ci, reduced, drift);
-            crate::app_tile::paint(st, p, &self.apps[ci], Rect::new(x, ry, cw, ch), look);
+            card(p, ci, Rect::new(x, r.ry, cw, ch), self);
             let clip = Rect::new(0.0, top, lay.w, ROW_PITCH);
-            self.hits
-                .item(Rect::new(x, ry, cw, ch + 40.0), Some(clip), grid_row, ci);
+            self.hits.item(
+                Rect::new(x, r.ry, cw, ch + 40.0),
+                Some(clip),
+                r.grid_row,
+                ci,
+            );
         }
         p.pop_clip();
     }
@@ -143,7 +161,9 @@ impl HomeView {
         if self.empty && self.loading {
             p.fill(Rect::new(96.0, 250.0, 760.0, 70.0), 14.0, paper(0.10));
             p.fill(Rect::new(96.0, 350.0, 520.0, 28.0), 10.0, paper(0.07));
-            glass_bench_ui::skeleton_row(p, &ui::skin(),
+            glass_bench_ui::skeleton_row(
+                p,
+                &ui::skin(),
                 96.0,
                 base,
                 368.0,
@@ -232,53 +252,76 @@ impl HomeView {
                 continue;
             }
             if ri >= self.rows.len() {
-                self.paint_apps(st, p, &lay, ry, grid_row, focused, (drift, reduced));
+                let rail = Rail {
+                    title: "Apps",
+                    ry,
+                    grid_row,
+                    focused,
+                    count: self.apps.len(),
+                };
+                self.rail(p, &lay, &rail, &mut |p, ci, rect, v| {
+                    let look = v.anim.look(grid_row, ci, reduced, drift);
+                    crate::app_tile::paint(st, p, &v.apps[ci], rect, look);
+                });
                 continue;
             }
             let title = self.rows[ri].merged.title.clone();
-            let top = (ry - 80.0).max(NAV_BOTTOM);
-            p.push_clip(rail_clip(&lay, ry, top));
-            p.text(
-                96.0,
-                (ry - 66.0).max(NAV_BOTTOM),
-                &title,
-                TextStyle::new(34.0, 700, crate::ui::txt(if focused { 1.0 } else { 0.72 }))
-                    .width(1200.0)
-                    .lines(1),
-            );
             let (cw, ch, pitch) = self.pitch(grid_row);
-            let sx = self.xscroll[grid_row].offset();
             match &self.rows[ri].state {
                 RowState::Ready(items) => {
-                    for (ci, b) in items.iter().enumerate() {
-                        if self.hide == Some((grid_row, ci)) {
-                            continue;
-                        }
-                        let x = 96.0 + ci as f32 * pitch - sx;
-                        if x > lay.w + 40.0 || x + cw < -40.0 {
-                            continue;
-                        }
-                        let look = self.anim.look(grid_row, ci, reduced, drift);
-                        ui::card(st, p, &b.item, Rect::new(x, ry, cw, ch), look);
-                        let clip = Rect::new(0.0, top, lay.w, ROW_PITCH);
-                        self.hits
-                            .item(Rect::new(x, ry, cw, ch + 40.0), Some(clip), grid_row, ci);
-                    }
+                    let items = items.clone();
+                    let rail = Rail {
+                        title: &title,
+                        ry,
+                        grid_row,
+                        focused,
+                        count: items.len(),
+                    };
+                    self.rail(p, &lay, &rail, &mut |p, ci, rect, v| {
+                        let look = v.anim.look(grid_row, ci, reduced, drift);
+                        ui::card(st, p, &items[ci].item, rect, look);
+                    });
                 }
                 RowState::Failed(e) => {
-                    ui::message(
-                        p,
-                        96.0,
-                        ry + 10.0,
-                        &format!("This row could not load: {e}."),
-                        "Check the source in Settings.",
-                    );
+                    let msg = format!("This row could not load: {e}.");
+                    let rail = Rail {
+                        title: &title,
+                        ry,
+                        grid_row,
+                        focused,
+                        count: 0,
+                    };
+                    self.rail(p, &lay, &rail, &mut |_, _, _, _| {});
+                    let top = (ry - 80.0).max(NAV_BOTTOM);
+                    p.push_clip(rail_clip(&lay, ry, top));
+                    ui::message(p, 96.0, ry + 10.0, &msg, "Check the source in Settings.");
+                    p.pop_clip();
                 }
                 RowState::Loading => {
-                    glass_bench_ui::skeleton_row(p, &ui::skin(), 96.0, ry, cw, ch, pitch, 6, self.t);
+                    let rail = Rail {
+                        title: &title,
+                        ry,
+                        grid_row,
+                        focused,
+                        count: 0,
+                    };
+                    self.rail(p, &lay, &rail, &mut |_, _, _, _| {});
+                    let top = (ry - 80.0).max(NAV_BOTTOM);
+                    p.push_clip(rail_clip(&lay, ry, top));
+                    glass_bench_ui::skeleton_row(
+                        p,
+                        &ui::skin(),
+                        96.0,
+                        ry,
+                        cw,
+                        ch,
+                        pitch,
+                        6,
+                        self.t,
+                    );
+                    p.pop_clip();
                 }
             }
-            p.pop_clip();
         }
         let _ = TextAlign::Left;
     }
