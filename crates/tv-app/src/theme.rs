@@ -158,7 +158,11 @@ pub const ICON_KEYS: [&str; 15] = [
 ];
 
 pub fn icon_color(key: &str) -> Color {
-    let name = if ICON_KEYS.contains(&key) { key } else { "default" };
+    let name = if ICON_KEYS.contains(&key) {
+        key
+    } else {
+        "default"
+    };
     palette_color(&format!("icon_{name}")).unwrap_or_default()
 }
 
@@ -176,7 +180,11 @@ struct Installed {
 static INSTALLED: RwLock<Option<Installed>> = RwLock::new(None);
 
 pub fn style_or_default(style: &str) -> &str {
-    if STYLES.contains(&style) { style } else { STYLES[0] }
+    if STYLES.contains(&style) {
+        style
+    } else {
+        STYLES[0]
+    }
 }
 
 pub fn install(style: &str) {
@@ -236,10 +244,17 @@ mod tests {
         for style in STYLES {
             let look = load(style, false).unwrap();
             for h in Hue::ALL {
-                assert!(look.theme.color(h.name()).is_some(), "{style}: {}", h.name());
+                assert!(
+                    look.theme.color(h.name()).is_some(),
+                    "{style}: {}",
+                    h.name()
+                );
             }
             for k in ICON_KEYS.iter().chain(["default"].iter()) {
-                assert!(look.theme.color(&format!("icon_{k}")).is_some(), "{style}: icon_{k}");
+                assert!(
+                    look.theme.color(&format!("icon_{k}")).is_some(),
+                    "{style}: icon_{k}"
+                );
             }
         }
     }
@@ -266,7 +281,9 @@ mod tests {
         assert_eq!(look.theme.ink, want.ink);
         assert_eq!(
             look.style(glass_bench_ui::Surface::Row),
-            Look::cinema().with_glass_rows().style(glass_bench_ui::Surface::Row)
+            Look::cinema()
+                .with_glass_rows()
+                .style(glass_bench_ui::Surface::Row)
         );
     }
 
@@ -276,9 +293,15 @@ mod tests {
         let flat = load("flat", false).unwrap();
         assert_ne!(flat.theme.paper, cinema.theme.paper);
         assert_ne!(flat.theme.list.row_radius, cinema.theme.list.row_radius);
-        assert_ne!(flat.theme.color("wash_blue"), cinema.theme.color("wash_blue"));
+        assert_ne!(
+            flat.theme.color("wash_blue"),
+            cinema.theme.color("wash_blue")
+        );
         for s in glass_bench_ui::SURFACES {
-            if matches!(s, glass_bench_ui::Surface::Track | glass_bench_ui::Surface::Thumb) {
+            if matches!(
+                s,
+                glass_bench_ui::Surface::Track | glass_bench_ui::Surface::Thumb
+            ) {
                 continue;
             }
             assert_ne!(flat.style(s), cinema.style(s), "{s:?}");

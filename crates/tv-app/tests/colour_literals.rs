@@ -36,8 +36,13 @@ fn code_before_tests(text: &str) -> &str {
 }
 
 fn hex_colour_const(line: &str) -> bool {
-    let Some(at) = line.find(": u32 = 0x") else { return false };
-    let digits: String = line[at + 10..].chars().take_while(|c| c.is_ascii_hexdigit()).collect();
+    let Some(at) = line.find(": u32 = 0x") else {
+        return false;
+    };
+    let digits: String = line[at + 10..]
+        .chars()
+        .take_while(|c| c.is_ascii_hexdigit())
+        .collect();
     digits.len() == 6
 }
 
@@ -46,7 +51,11 @@ pub fn colour_literals(src: &Path) -> Vec<String> {
     rust_files(src, &mut files);
     let mut found = Vec::new();
     for f in files {
-        let rel = f.strip_prefix(src).unwrap().to_string_lossy().replace('\\', "/");
+        let rel = f
+            .strip_prefix(src)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/");
         let text = std::fs::read_to_string(&f).unwrap();
         for (n, line) in code_before_tests(&text).lines().enumerate() {
             let line = line.trim();
@@ -54,7 +63,9 @@ pub fn colour_literals(src: &Path) -> Vec<String> {
                 continue;
             }
             let literal = LITERALS.iter().any(|l| line.contains(l));
-            let computed = COMPUTED.iter().any(|(file, code)| *file == rel && line.contains(code));
+            let computed = COMPUTED
+                .iter()
+                .any(|(file, code)| *file == rel && line.contains(code));
             if (literal && !computed) || hex_colour_const(line) {
                 found.push(format!("{rel}:{}: {line}", n + 1));
             }
