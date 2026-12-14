@@ -330,7 +330,7 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
                 p,
                 rect,
                 &[
-                    CardLine::new(&head, Role::Hint, 1),
+                    CardLine::new(&head, Role::Body, 1),
                     CardLine::new(&n.title, Role::Title, 2),
                     CardLine::new("Select plays now. Back stays here.", Role::Hint, 1),
                 ],

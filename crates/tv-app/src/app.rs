@@ -2575,7 +2575,7 @@ impl App {
             if let Some(line) = episode.as_deref() {
                 lines.push(crate::overlay_cards::CardLine::new(
                     line,
-                    glass_bench_widgets::Role::Hint,
+                    glass_bench_widgets::Role::Body,
                     1,
                 ));
             }
