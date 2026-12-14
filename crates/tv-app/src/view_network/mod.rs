@@ -147,6 +147,7 @@ pub struct NetworkView {
     t: f32,
     visible: usize,
     hits: Hits,
+    flow: crate::flow_list::FlowList,
     closed: bool,
 }
 
@@ -179,6 +180,7 @@ impl NetworkView {
             t: 0.0,
             visible: 6,
             hits: crate::ui::hits(),
+            flow: crate::flow_list::FlowList::new(),
             closed: false,
         };
         v.reload();
@@ -367,6 +369,7 @@ impl NetworkView {
     pub fn step(&mut self, dt: f32, env: &Env, state: &NetworkState) {
         self.t += dt;
         self.hits.step_rows(dt);
+        self.flow.step(dt);
         self.appear.step(dt);
         if self.state != *state {
             self.state = state.clone();

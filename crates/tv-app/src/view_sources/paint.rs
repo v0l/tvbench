@@ -321,7 +321,9 @@ impl SourceUi {
             })
             .collect();
         let offset = self.hits.row_offset();
-        paint_flow_rows(p, &mut self.hits, panel, &flow, offset, self.sel.value, env.settings.reduced);
+        let sel = self.sel.target.round().max(0.0) as usize;
+        self.flow
+            .paint(p, &mut self.hits, panel, &flow, offset, sel, env.settings.reduced);
     }
 
     pub(super) fn paint_code(&self, p: &mut Painter, x: f32, top: f32, w: f32, code: Option<&str>) {

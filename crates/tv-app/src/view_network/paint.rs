@@ -145,13 +145,13 @@ impl NetworkView {
                 selectable: r.act.is_some(),
             })
             .collect();
-        crate::flow_list::paint_flow_rows(
+        self.flow.paint(
             p,
             &mut self.hits,
             panel,
             &flow,
             first as f32,
-            sel as f32,
+            sel,
             env.settings.reduced,
         );
     }

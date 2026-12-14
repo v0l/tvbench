@@ -19,7 +19,7 @@ use glass_bench_core::router::Hits;
 use crate::stage::Stage as Canvas;
 use crate::ui::{self, ink, paper, txt};
 
-use crate::flow_list::{FlowRow, ROW_PITCH, paint_flow_rows};
+use crate::flow_list::{FlowRow, ROW_PITCH};
 use crate::theme::Hue;
 
 struct ListRow {
@@ -46,6 +46,7 @@ pub struct SourceUi {
     last_key_focus: Option<(usize, usize)>,
     t: f32,
     hits: Hits,
+    flow: crate::flow_list::FlowList,
     pick_shift: f32,
     visible: usize,
     pub heading: &'static str,
@@ -82,6 +83,7 @@ impl SourceUi {
             last_key_focus: None,
             t: 0.0,
             hits: crate::ui::hits(),
+            flow: crate::flow_list::FlowList::new(),
             pick_shift: 0.0,
             visible: 6,
             heading: "Sources",

@@ -9,7 +9,6 @@ app.rs paint_toasts
 app/shell.rs paint_activity_chip
 app/shell.rs paint_menu
 app/shell.rs paint_network_banner
-flow_list.rs paint_flow_rows
 icons.rs paint_icon
 info_panel.rs paint_column
 info_panel.rs paint_stats

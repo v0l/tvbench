@@ -16,7 +16,7 @@ use crate::ui::{self, FocusAnim, ink, paper, txt};
 use crate::view_sources::SourceUi;
 
 const VISIBLE_ROWS: usize = 7;
-use crate::flow_list::{FlowRow, ROW_PITCH, paint_flow_rows};
+use crate::flow_list::{FlowRow, ROW_PITCH};
 const PANEL_REL_X: f32 = 904.0;
 const PANEL_W: f32 = 824.0;
 const DONE_HOLD: f32 = 1.8;
@@ -97,6 +97,7 @@ pub struct SetupView {
     traced_code: Option<String>,
     geo: Geo,
     hits: Hits,
+    flow: crate::flow_list::FlowList,
     source_ui: SourceUi,
 }
 
@@ -248,6 +249,7 @@ impl SetupView {
             traced_code: None,
             geo: Geo::new(&Layout::design()),
             hits: crate::ui::hits(),
+            flow: crate::flow_list::FlowList::new(),
             source_ui: {
                 let mut u = SourceUi::new();
                 u.heading = "";
@@ -387,6 +389,7 @@ impl SetupView {
             self.sel.step(dt);
         }
         self.hits.step_rows(dt);
+        self.flow.step(dt);
         self.keys.step(dt, env.settings.reduced);
     }
 }

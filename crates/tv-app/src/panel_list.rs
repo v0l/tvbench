@@ -53,14 +53,14 @@ fn build_row(t: &mut Tree, n: usize, row: &PanelRow, sel: bool) {
         .pad_xy(Space::Lg, Space::None);
     t.col().flex(1.0).align(Align::Stretch);
     let faded = row.dim && !sel;
-    let title = t.label(&row.title).role(Role::Title);
+    let title = t.label(&row.title).role(Role::Title).wrap_lines(1);
     if row.bad && !sel {
         title.tint(rgb(Hue::Error.color()));
     } else if faded {
         title.alpha(0.5);
     }
     if !row.detail.is_empty() {
-        let d = t.label(&row.detail).role(Role::Hint).dim();
+        let d = t.label(&row.detail).role(Role::Hint).dim().wrap_lines(1);
         if row.bad && !sel {
             d.tint(rgb(Hue::Error.color()));
         } else if faded {
@@ -69,7 +69,11 @@ fn build_row(t: &mut Tree, n: usize, row: &PanelRow, sel: bool) {
     }
     t.end();
     if !row.value.is_empty() {
-        let v = t.label(&row.value).role(Role::Title).max_w(300.0);
+        let v = t
+            .label(&row.value)
+            .role(Role::Title)
+            .max_w(300.0)
+            .wrap_lines(1);
         if faded {
             v.alpha(0.5);
         }

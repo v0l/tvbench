@@ -189,7 +189,9 @@ impl SetupView {
             })
             .collect();
         let offset = self.hits.row_offset();
-        paint_flow_rows(p, &mut self.hits, panel, &flow, offset, self.sel.value, reduced);
+        let sel = self.sel.target.round().max(0.0) as usize;
+        self.flow
+            .paint(p, &mut self.hits, panel, &flow, offset, sel, reduced);
     }
 
     pub(super) fn draw_text_step(&mut self, st: &mut Stage, p: &mut Painter, copy: &Copy, reduced: bool) {
