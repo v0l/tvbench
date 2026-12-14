@@ -8,7 +8,7 @@ use crate::measure::SharedMeasure;
 use crate::ui;
 
 pub struct Pane {
-    pub ui: Ui,
+    pub ui: Box<Ui>,
     nav: NavStack<u32>,
     dt: f32,
 }
@@ -22,14 +22,14 @@ impl Default for Pane {
 impl Pane {
     pub fn new() -> Pane {
         Pane {
-            ui: Ui::new(
+            ui: Box::new(Ui::new(
                 ui::look(),
                 Scale {
                     factor: 1.0,
                     width_dp: 1.0,
                     height_dp: 1.0,
                 },
-            ),
+            )),
             nav: NavStack::new(0),
             dt: 0.0,
         }
