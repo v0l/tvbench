@@ -93,6 +93,14 @@ impl<S: Seat, H: Hotplug, D: DrmDevice> DirectDisplay<S, H, D> {
         &mut self.hotplug
     }
 
+    pub fn replace_device(&mut self, dev: D) {
+        self.hotplug.poll();
+        self.mode = dev.connected_mode();
+        self.dev = dev;
+        self.applied = None;
+        self.fell_back = None;
+    }
+
     fn drain_events(&mut self) {
         for e in self.seat.poll() {
             match e {

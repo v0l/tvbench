@@ -60,6 +60,8 @@ pub mod jobs;
 pub mod kms_scanout;
 pub mod launch_app;
 pub mod layout;
+#[cfg(feature = "os")]
+pub mod link_watch;
 #[cfg(all(target_os = "linux", feature = "os"))]
 pub mod libseat;
 pub mod list_scroll;

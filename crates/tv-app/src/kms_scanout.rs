@@ -132,6 +132,9 @@ pub trait ScanoutIo {
         Err("this output cannot change mode".into())
     }
     fn drop_imported(&mut self) {}
+    fn reprobe(&mut self, _wanted: (u32, u32)) -> Result<(), String> {
+        Err("this output cannot read its connector again".into())
+    }
     fn connected(&mut self) -> bool;
     fn write(&mut self, slot: usize, frame: &[u8], stride: usize) -> Result<(), String>;
     fn commit(&mut self, slot: usize, modeset: bool) -> Result<(), String>;
@@ -209,6 +212,28 @@ impl<I: ScanoutIo> Scanout<I> {
         self.modeset_done = false;
         self.last_flip = None;
         Ok(true)
+    }
+
+    pub fn follow(&mut self, wanted: (u32, u32)) -> Result<bool, String> {
+        if wanted == self.size() {
+            return Ok(false);
+        }
+        self.relink(wanted)?;
+        Ok(true)
+    }
+
+    pub fn relink(&mut self, wanted: (u32, u32)) -> Result<(), String> {
+        self.io.drop_imported();
+        self.base = 0;
+        self.front = 0;
+        self.flip_pending = false;
+        self.modeset_done = false;
+        self.last_flip = None;
+        self.io.reprobe(wanted)
+    }
+
+    pub fn io_mut(&mut self) -> &mut I {
+        &mut self.io
     }
 
     fn wait_for_flip(&mut self) -> Result<(), String> {
@@ -313,6 +338,10 @@ fn prop_named<T: drm::control::ResourceHandle>(
 
 impl DrmIo {
     pub fn open(seat_fd: i32) -> Result<DrmIo, String> {
+        Self::open_wanting(seat_fd, None)
+    }
+
+    fn open_wanting(seat_fd: i32, wanted: Option<(u32, u32)>) -> Result<DrmIo, String> {
         let dup = unsafe { libc::fcntl(seat_fd, libc::F_DUPFD_CLOEXEC, 3) };
         if dup < 0 {
             return Err(format!("dup drm fd: {}", std::io::Error::last_os_error()));
@@ -329,12 +358,7 @@ impl DrmIo {
             .filter_map(|h| card.get_connector(*h, true).ok().map(|i| (*h, i)))
             .find(|(_, i)| i.state() == connector::State::Connected)
             .ok_or("no connected connector")?;
-        let mode = *info
-            .modes()
-            .iter()
-            .find(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED))
-            .or_else(|| info.modes().first())
-            .ok_or("connector has no mode")?;
+        let mode = choose_mode(info.modes(), wanted).ok_or("connector has no mode")?;
         let crtc = Self::pick_crtc(&card, &res, &info)?;
         let crtc_index = res
             .crtcs()
@@ -506,6 +530,12 @@ impl ScanoutIo for DrmIo {
         }
     }
 
+    fn reprobe(&mut self, wanted: (u32, u32)) -> Result<(), String> {
+        let fresh = DrmIo::open_wanting(self.card.0.as_raw_fd(), Some(wanted))?;
+        *self = fresh;
+        Ok(())
+    }
+
     fn connected(&mut self) -> bool {
         self.card
             .get_connector(self.connector, false)
@@ -625,6 +655,25 @@ impl ScanoutIo for DrmIo {
     }
 }
 
+fn choose_mode(modes: &[Mode], wanted: Option<(u32, u32)>) -> Option<Mode> {
+    let preferred = |m: &&Mode| m.mode_type().contains(ModeTypeFlags::PREFERRED);
+    let sized: Vec<&Mode> = match wanted {
+        Some((w, h)) => modes
+            .iter()
+            .filter(|m| progressive(m) && m.size() == (w as u16, h as u16))
+            .collect(),
+        None => Vec::new(),
+    };
+    sized
+        .iter()
+        .copied()
+        .find(preferred)
+        .or_else(|| sized.first().copied())
+        .or_else(|| modes.iter().find(preferred))
+        .or_else(|| modes.first())
+        .copied()
+}
+
 fn progressive(m: &Mode) -> bool {
     !m.flags().contains(drm::control::ModeFlags::INTERLACE)
 }
@@ -666,15 +715,16 @@ impl Drop for DrmIo {
     }
 }
 
-pub struct ScanoutTarget {
+pub struct ScanoutTarget<I = DrmIo> {
     gpu: Arc<Gpu>,
-    scanout: KmsScanout,
+    scanout: Scanout<I>,
     texture: Option<wgpu::Texture>,
     readback: Option<wgpu::Buffer>,
     frames: u64,
     failure: Option<String>,
     images: Vec<crate::dmabuf::DmaBufImage>,
     zero_copy_allowed: bool,
+    zero_copy_refused: Option<String>,
     pub path: &'static str,
     last_back: usize,
     refused: Vec<tv_core::refresh::Mode>,
@@ -734,12 +784,12 @@ fn write_png(
         .map_err(|e| e.to_string())
 }
 
-impl ScanoutTarget {
+impl<I: ScanoutIo> ScanoutTarget<I> {
     pub fn take_failure(&mut self) -> Option<String> {
         self.failure.take()
     }
 
-    pub fn new(gpu: Arc<Gpu>, scanout: KmsScanout) -> ScanoutTarget {
+    pub fn new(gpu: Arc<Gpu>, scanout: Scanout<I>) -> ScanoutTarget<I> {
         ScanoutTarget {
             gpu,
             scanout,
@@ -749,6 +799,7 @@ impl ScanoutTarget {
             failure: None,
             images: Vec::new(),
             zero_copy_allowed: false,
+            zero_copy_refused: None,
             last_back: 0,
             refused: Vec::new(),
             path: "readback",
@@ -757,6 +808,10 @@ impl ScanoutTarget {
 
     pub fn allow_zero_copy(&mut self) {
         self.zero_copy_allowed = true;
+    }
+
+    pub fn zero_copy_refused(&self) -> Option<&str> {
+        self.zero_copy_refused.as_deref()
     }
 
     fn try_zero_copy(&mut self, size: (u32, u32)) -> Result<(), String> {
@@ -802,8 +857,17 @@ impl ScanoutTarget {
         true
     }
 
-    pub fn scanout(&self) -> &KmsScanout {
+    pub fn scanout(&self) -> &Scanout<I> {
         &self.scanout
+    }
+
+    pub fn replace_scanout(&mut self, scanout: Scanout<I>) {
+        self.images.clear();
+        self.texture = None;
+        self.readback = None;
+        self.refused.clear();
+        self.failure = None;
+        self.scanout = scanout;
     }
 
     fn read_back(&mut self) -> Result<(), String> {
@@ -861,7 +925,7 @@ impl ScanoutTarget {
     }
 }
 
-impl FrameTarget for ScanoutTarget {
+impl<I: ScanoutIo> FrameTarget for ScanoutTarget<I> {
     fn formats(&self) -> Vec<wgpu::TextureFormat> {
         vec![wgpu::TextureFormat::Bgra8Unorm]
     }
@@ -870,16 +934,28 @@ impl FrameTarget for ScanoutTarget {
         Vec::new()
     }
 
-    fn configure(&mut self, size: (u32, u32), plan: SurfacePlan) -> Result<(), String> {
-        if size != self.scanout.size() {
-            return Err(format!(
-                "target {}x{} does not match the display mode {}x{}",
-                size.0,
-                size.1,
-                self.scanout.size().0,
-                self.scanout.size().1
-            ));
+    fn configure(&mut self, wanted: (u32, u32), plan: SurfacePlan) -> Result<(), String> {
+        let before = self.scanout.size();
+        if wanted != before {
+            self.images.clear();
+            match self.scanout.follow(wanted) {
+                Ok(_) => log::info!(
+                    "display mode now {}x{} (was {}x{}), the target follows it",
+                    self.scanout.size().0,
+                    self.scanout.size().1,
+                    before.0,
+                    before.1
+                ),
+                Err(e) => log::warn!(
+                    "display mode {}x{} not taken ({e}), the target follows the committed {}x{}",
+                    wanted.0,
+                    wanted.1,
+                    before.0,
+                    before.1
+                ),
+            }
         }
+        let size = self.scanout.size();
         self.texture = Some(self.gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("scanout target"),
             size: wgpu::Extent3d {
@@ -900,18 +976,27 @@ impl FrameTarget for ScanoutTarget {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         }));
-        if self.zero_copy_allowed && self.images.is_empty() && plan.format == crate::dmabuf::FORMAT
+        if self.zero_copy_allowed
+            && self.zero_copy_refused.is_none()
+            && self.images.is_empty()
+            && plan.format == crate::dmabuf::FORMAT
         {
             match self.try_zero_copy(size) {
                 Ok(()) => {
                     self.path = "zero copy dma-buf";
                     log::info!("scanout path: zero copy dma-buf, linear");
                 }
-                Err(e) => log::warn!("zero copy unavailable, using readback: {e}"),
+                Err(e) => {
+                    log::warn!(
+                        "scanout path: readback is the planned route for this GPU and display controller, zero copy refused: {e}"
+                    );
+                    self.scanout.io_mut().drop_imported();
+                    self.zero_copy_refused = Some(e);
+                }
             }
         }
         if self.images.is_empty() {
-            log::info!("scanout path: dumb buffer readback");
+            log::info!("scanout path: dumb buffer readback {}x{}", size.0, size.1);
         }
         Ok(())
     }
@@ -970,7 +1055,7 @@ impl FrameTarget for ScanoutTarget {
     }
 }
 
-impl ScanoutTarget {
+impl<I: ScanoutIo> ScanoutTarget<I> {
     fn dump_committed(&self, path: &std::path::Path) {
         let Some(image) = self.images.get(self.last_back) else {
             log::warn!("frame dump: only the zero copy path can dump a frame");
@@ -993,7 +1078,7 @@ impl ScanoutTarget {
     }
 }
 
-impl ScanoutTarget {
+impl<I: ScanoutIo> ScanoutTarget<I> {
     fn note_frame(&mut self) {
         self.frames += 1;
         if let Some(path) = dump_target()
@@ -1088,14 +1173,32 @@ mod tests {
         flips: Vec<FlipWait>,
         fail_commit: bool,
         refresh: u32,
+        size: Option<(u32, u32)>,
+        offered: Vec<(u32, u32)>,
+        fail_import: bool,
     }
 
     impl ScanoutIo for FakeIo {
         fn size(&self) -> (u32, u32) {
-            (4, 2)
+            self.size.unwrap_or((4, 2))
+        }
+        fn reprobe(&mut self, wanted: (u32, u32)) -> Result<(), String> {
+            if !self.connected {
+                return Err("no connected connector".into());
+            }
+            self.log.push(format!("reprobe {}x{}", wanted.0, wanted.1));
+            match self.offered.iter().find(|m| **m == wanted) {
+                Some(m) => self.size = Some(*m),
+                None => self.size = self.offered.first().copied().or(self.size),
+            }
+            Ok(())
         }
         fn refresh_mhz(&self) -> u32 {
-            if self.refresh == 0 { 60000 } else { self.refresh }
+            if self.refresh == 0 {
+                60000
+            } else {
+                self.refresh
+            }
         }
         fn select_mode(&mut self, mode: tv_core::refresh::Mode) -> Result<(), String> {
             self.log.push(format!("select {}", mode.refresh_mhz));
@@ -1121,6 +1224,9 @@ mod tests {
         }
         fn import_dmabuf(&mut self, _fd: BorrowedFd<'_>, _pitch: u32) -> Result<usize, String> {
             self.log.push("import".into());
+            if self.fail_import {
+                return Err("prime import: Input/output error (os error 5)".into());
+            }
             Ok(2)
         }
         fn wait_flip(&mut self, _timeout_ms: i32) -> Result<FlipWait, String> {
@@ -1277,6 +1383,132 @@ mod tests {
         let err = s.present(&[2], 1).unwrap_err();
         assert!(err.contains("disconnected"), "{err}");
         assert_eq!(s.io().log.len(), before);
+    }
+
+    fn pi4_flap() -> Scanout<FakeIo> {
+        Scanout::new(FakeIo {
+            connected: true,
+            size: Some((1600, 720)),
+            offered: vec![(1024, 768), (1600, 720)],
+            ..Default::default()
+        })
+    }
+
+    #[test]
+    fn a_mode_from_another_read_of_the_connector_relinks_instead_of_failing() {
+        let mut s = pi4_flap();
+        s.present(&[1], 1).unwrap();
+        assert_eq!(s.follow((1024, 768)), Ok(true));
+        assert_eq!(s.size(), (1024, 768));
+        s.present(&[2], 1).unwrap();
+        assert_eq!(s.io().log.last().unwrap(), "commit 1 modeset=true");
+        assert_eq!(s.follow((1024, 768)), Ok(false));
+    }
+
+    #[test]
+    fn a_relink_while_unplugged_is_an_error_and_keeps_the_committed_size() {
+        let mut s = pi4_flap();
+        s.io.connected = false;
+        assert!(s.follow((1024, 768)).unwrap_err().contains("no connected"));
+        assert_eq!(s.size(), (1600, 720));
+    }
+
+    fn lavapipe() -> Option<Arc<Gpu>> {
+        let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
+        desc.backends = wgpu::Backends::VULKAN;
+        Gpu::with_instance(wgpu::Instance::new(desc), None)
+            .ok()
+            .map(Arc::new)
+    }
+
+    fn sdr() -> SurfacePlan {
+        SurfacePlan {
+            format: wgpu::TextureFormat::Bgra8Unorm,
+            color_space: wgpu::SurfaceColorSpace::Srgb,
+        }
+    }
+
+    #[test]
+    fn the_render_target_is_sized_from_the_committed_mode_not_the_caller() {
+        let Some(gpu) = lavapipe() else { return };
+        let mut t = ScanoutTarget::new(gpu, pi4_flap());
+        t.configure((1024, 768), sdr()).unwrap();
+        let mut drawn = None;
+        assert!(t.draw(&mut |_, _, size| {
+            drawn = Some(size);
+            true
+        }));
+        assert_eq!(drawn, Some((1024, 768)));
+        assert_eq!(t.scanout().size(), (1024, 768));
+        t.scanout.io.offered = vec![(1600, 720)];
+        t.configure((800, 600), sdr()).unwrap();
+        let mut drawn = None;
+        t.draw(&mut |_, _, size| {
+            drawn = Some(size);
+            true
+        });
+        assert_eq!(drawn, Some((1600, 720)));
+    }
+
+    #[test]
+    fn a_mode_change_while_unplugged_keeps_a_target_of_the_committed_size() {
+        let Some(gpu) = lavapipe() else { return };
+        let mut s = pi4_flap();
+        s.io.connected = false;
+        let mut t = ScanoutTarget::new(gpu, s);
+        t.configure((1024, 768), sdr()).unwrap();
+        assert_eq!(
+            t.texture.as_ref().map(|x| (x.width(), x.height())),
+            Some((1600, 720))
+        );
+    }
+
+    #[test]
+    fn a_refused_zero_copy_import_plans_readback_once_and_is_not_retried_on_relink() {
+        let instance = wgpu::Instance::new({
+            let mut d = wgpu::InstanceDescriptor::new_without_display_handle();
+            d.backends = wgpu::Backends::VULKAN;
+            d
+        });
+        let Ok((gpu, _)) = crate::dmabuf::open_gpu(instance) else {
+            return;
+        };
+        let gpu = Arc::new(gpu);
+        let mut s = pi4_flap();
+        s.io.fail_import = true;
+        let mut t = ScanoutTarget::new(gpu, s);
+        t.allow_zero_copy();
+        t.configure((1600, 720), sdr()).unwrap();
+        let reason = t.zero_copy_refused().map(str::to_string);
+        assert!(
+            reason
+                .as_deref()
+                .is_some_and(|r| r.contains("prime import")),
+            "{reason:?}"
+        );
+        assert_eq!(t.path, "readback");
+        let tries = t
+            .scanout()
+            .io()
+            .log
+            .iter()
+            .filter(|l| *l == "import")
+            .count();
+        assert_eq!(tries, 1);
+        t.configure((1024, 768), sdr()).unwrap();
+        t.configure((1600, 720), sdr()).unwrap();
+        let after = t
+            .scanout()
+            .io()
+            .log
+            .iter()
+            .filter(|l| *l == "import")
+            .count();
+        assert_eq!(
+            after, tries,
+            "zero copy was tried again after it was refused"
+        );
+        assert!(t.draw(&mut |_, _, _| true));
     }
 
     #[test]

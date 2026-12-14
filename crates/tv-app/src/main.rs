@@ -8,6 +8,7 @@ mod window;
 fn run_interactive() -> anyhow::Result<()> {
     tv_app::direct_boot::run_with_fallback(
         tv_app::direct_run::direct_requested(),
+        tv_app::direct_boot::window_system_from_env(),
         tv_app::direct_run::run,
         window::run,
         tv_app::diag::diag_dir().as_deref(),

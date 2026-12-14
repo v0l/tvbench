@@ -118,6 +118,9 @@ impl FrameTarget for OffscreenTarget {
     }
 }
 
+pub const NO_EDID_NOTICE: &str =
+    "The display did not identify itself. Check the HDMI cable if the picture looks wrong";
+
 const STILL_WIDTH: u32 = 1280;
 
 pub struct DirectLoop<S, H, D, T> {
@@ -168,15 +171,19 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
         self.stage.r.render(&p).map_err(|e| e.to_string())?;
         let (fw, fh, rgba) = self.stage.r.read_rgba().map_err(|e| e.to_string())?;
         let small = glass_bench_render::frames::downscale(
-            &glass_bench_render::frames::Frame {
-                w: fw,
-                h: fh,
-                rgba,
-            },
+            &glass_bench_render::frames::Frame { w: fw, h: fh, rgba },
             STILL_WIDTH,
         );
         glass_bench_render::image_out::write_png(path, small.w, small.h, &small.rgba)
             .map_err(|e| e.to_string())
+    }
+
+    pub fn relinked(&mut self, device: D) {
+        self.display.replace_device(device);
+        self.last_mode = None;
+        self.last_plan = None;
+        self.switched = None;
+        self.drawn_key = None;
     }
 
     pub fn tick(&mut self, dt: f32) -> Result<PresentOutcome, String> {
@@ -380,7 +387,12 @@ mod real {
                             lumina_video_core::capabilities::open_gpu(&instance, None, &selection)
                                 .map_err(anyhow::Error::msg)
                                 .context("direct display: gpu")?;
-                        Gpu { instance, adapter, device, queue }
+                        Gpu {
+                            instance,
+                            adapter,
+                            device,
+                            queue,
+                        }
                     }),
                     false,
                 )
@@ -390,15 +402,11 @@ mod real {
         let fd = seat
             .device_fd()
             .ok_or_else(|| anyhow!("direct display: the seat gave no DRM fd"))?;
-        let kms = DrmKms::from_seat_fd(fd).map_err(|e| fail("connector", e))?;
-        let connector_id = kms.connector_id();
-        let plane = kms.primary_plane();
-        let mut device = KmsDevice::new(kms).map_err(|e| fail("kms", e))?;
+        let mut watch = crate::link_watch::LinkWatch::default();
+        let (device, scanout, capability) = wait_open(&mut watch, &card, fd);
         let mode = device.connected_mode();
-        let capability = device.kms().display_capability();
         let hotplug = UdevHotplug::new(NetlinkUevents::open().map_err(|e| fail("udev", e))?);
-        log::info!("connector {connector_id}, primary plane {plane:?}, mode {mode:?}");
-        let scanout = KmsScanout::open(fd).map_err(|e| fail("scanout", e))?;
+        log::info!("direct display mode {mode:?}");
         crate::diag::install_gpu_handlers(&gpu.device, crate::diag::diag_dir());
         let mut app = App::from_config();
         app.use_system_clipboard();
@@ -439,20 +447,7 @@ mod real {
         crate::wake::spawn_clock_ticker();
         let mut external_until = Instant::now();
         let mut last_redraw = Instant::now();
-        lp.display_hdr = capability
-            .as_ref()
-            .map(|c| tv_core::hdr::DisplayHdr::from_edid(Some(c)));
-        if let Some(p) = capability.as_ref().and_then(|c| c.max_nits) {
-            lp.peak_nits = p;
-        }
-        lp.app.set_hdr_env(crate::controls::HdrEnv {
-            display: lp.display_hdr,
-            link: Some(lp.link),
-            kind: tv_core::hdr::DisplayKind::Tv,
-            peak_nits: capability.as_ref().and_then(|c| c.max_nits),
-            surface: None,
-            gpu: None,
-        });
+        apply_capability(&mut lp, capability.as_ref());
         let mut router = crate::device_input::InputRouter::direct(Some(Box::new(
             crate::device_input::DeviceInput::start(),
         )));
@@ -526,15 +521,28 @@ mod real {
                 }
             }
             let frames_before = lp.frames;
-            match lp.tick(dt) {
+            let mut lost = match lp.tick(dt) {
                 Ok(PresentOutcome::Paused) | Ok(PresentOutcome::NoDisplay) => {
                     std::thread::sleep(Duration::from_millis(20));
+                    None
                 }
-                Ok(_) => {}
-                Err(e) => return Err(fail("present", e)),
-            }
+                Ok(_) => None,
+                Err(e) => Some(e),
+            };
             if let Some(e) = lp.target.take_failure() {
-                return Err(fail("scanout", e));
+                lost.get_or_insert(e);
+            }
+            if let Some(reason) = lost {
+                log::warn!("display lost: {reason}");
+                if let Some(line) = watch.lost(Instant::now()) {
+                    log::info!("{line}");
+                }
+                let (device, scanout, capability) = wait_open(&mut watch, &card, fd);
+                lp.relinked(device);
+                lp.target.replace_scanout(scanout);
+                apply_capability(&mut lp, capability.as_ref());
+                last = Instant::now();
+                continue;
             }
             if let Some(r) = runner.as_mut()
                 && lp.frames > frames_before
@@ -558,6 +566,57 @@ mod real {
             if lp.app.quit {
                 return Ok(());
             }
+        }
+    }
+
+    type Link = (
+        KmsDevice<DrmKms>,
+        KmsScanout,
+        Option<lumina_video_core::display_probe::EdidHdr>,
+    );
+
+    fn open_link(fd: i32) -> Result<Link, String> {
+        let kms = DrmKms::from_seat_fd(fd)?;
+        let mut device = KmsDevice::new(kms)?;
+        let capability = device.kms().display_capability();
+        let scanout = KmsScanout::open(fd)?;
+        Ok((device, scanout, capability))
+    }
+
+    fn wait_open(watch: &mut crate::link_watch::LinkWatch, card: &str, fd: i32) -> Link {
+        let sysfs = std::path::PathBuf::from(crate::display_card::SYSFS_DRM);
+        watch.reopen(
+            &mut Instant::now,
+            &mut std::thread::sleep,
+            &mut || crate::link_watch::card_connected(&sysfs, card),
+            &mut || open_link(fd),
+        )
+    }
+
+    fn apply_capability<
+        S: Seat,
+        H: crate::direct_display::Hotplug,
+        D: crate::direct_display::DrmDevice,
+        T: FrameTarget,
+    >(
+        lp: &mut DirectLoop<S, H, D, T>,
+        capability: Option<&lumina_video_core::display_probe::EdidHdr>,
+    ) {
+        lp.display_hdr = capability.map(|c| tv_core::hdr::DisplayHdr::from_edid(Some(c)));
+        lp.peak_nits = capability
+            .and_then(|c| c.max_nits)
+            .unwrap_or(glass_bench_render::tonemap::DEFAULT_DISPLAY_PEAK_NITS as f32);
+        lp.app.set_hdr_env(crate::controls::HdrEnv {
+            display: lp.display_hdr,
+            link: Some(lp.link),
+            kind: tv_core::hdr::DisplayKind::Tv,
+            peak_nits: capability.and_then(|c| c.max_nits),
+            surface: None,
+            gpu: None,
+        });
+        if capability.is_none() {
+            log::warn!("display gave no EDID, using the connector's own mode list and SDR");
+            lp.app.show_toast(NO_EDID_NOTICE);
         }
     }
 
