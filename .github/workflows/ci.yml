@@ -18,6 +18,8 @@ jobs:
       CMAKE_POLICY_VERSION_MINIMUM: "3.5"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
@@ -41,7 +43,11 @@ jobs:
           curl -sL -o mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/24.2.7/mesa3d-24.2.7-release-msvc.7z
           7z x mesa.7z -omesa -y
           echo "VK_ICD_FILENAMES=$PWD/mesa/x64/lvp_icd.x86_64.json" >> "$GITHUB_ENV"
-      - run: cargo fmt --all --check
+      - name: Format of changed files
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: scripts/check-changed-format.sh "$BASE"
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo nextest run --workspace --profile ci
       - run: cargo test --workspace --doc

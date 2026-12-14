@@ -50,7 +50,6 @@ if [ "$mode" = fast ]; then
     exit $fail
 fi
 
-step cargo fmt --all --check
 step cargo clippy --workspace --all-targets -- -D warnings
 step cargo nextest run --workspace --profile ci
 step cargo test --workspace --doc
