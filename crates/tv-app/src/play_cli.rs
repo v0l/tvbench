@@ -2,7 +2,10 @@ use std::path::Path;
 
 use lumina_video_core::audio_policy::OutputPreference;
 use lumina_video_core::capabilities::GpuSelection;
-use lumina_video_core::probe::{caps, check, measure_audio, plan, CheckOptions, ProbeOptions, Report};
+use lumina_video_core::probe::{caps, check, measure_audio, plan, CheckOptions, ProbeOptions, RefreshPolicy, Report};
+use tv_core::audio::outputs::{AudioOutputs, ProcOutputs};
+
+use crate::audio_control::AudioControl;
 
 pub const USAGE: &str = crate::cli::PLAY_USAGE;
 
@@ -77,24 +80,102 @@ fn is_media_path(source: &str) -> bool {
     source.contains("://") || source.starts_with('/') || source.starts_with("./")
 }
 
-pub fn resolve_source(source: &str) -> Result<String, String> {
+pub fn resolve_source(source: &str) -> Result<(String, u32), String> {
     if is_media_path(source) {
-        return Ok(source.to_string());
+        return Ok((source.to_string(), 0));
     }
     let mut app = crate::app::App::from_config();
     app.wait_loaded();
-    item_stream_url(&app, source)
+    let stream = item_stream(&app, source)?;
+    Ok((stream.url, stream.resume_secs))
 }
 
-pub fn item_stream_url(app: &crate::app::App, source: &str) -> Result<String, String> {
+pub fn item_stream(app: &crate::app::App, source: &str) -> Result<tv_core::media::Stream, String> {
     let id = tv_core::media::MediaId::parse(source)
         .ok_or_else(|| format!("{source} is not a file, a URL or a provider:id item"))?;
     let ctx = tv_core::provider::Ctx::default();
     app.env
         .data
         .first_stream_blocking(&ctx, &id)
-        .map(|s| s.url)
         .map_err(|e| format!("{source}: no stream: {e:?}"))
+}
+
+pub fn refresh_policy(
+    policy: tv_core::refresh::Match,
+    modes: Vec<tv_core::refresh::Mode>,
+    desktop: tv_core::refresh::Mode,
+) -> RefreshPolicy {
+    RefreshPolicy(std::sync::Arc::new(move |fps, height| {
+        let want = tv_core::refresh::Want::Content(tv_core::refresh::Content { fps, height });
+        let mode = tv_core::refresh::target(policy, want, &modes, desktop).unwrap_or(desktop);
+        vec![mode.refresh_mhz]
+    }))
+}
+
+pub fn audio_route(
+    dir: &Path,
+    outputs: std::sync::Arc<dyn AudioOutputs>,
+    host: tv_core::audio::host::Host,
+) -> AudioControl {
+    let server: std::sync::Arc<dyn crate::audio_control::SoundServer> =
+        std::sync::Arc::new(crate::audio_control::FakeServer::default());
+    let mut audio = AudioControl::with_host(outputs, host, server);
+    audio.load_from(dir);
+    audio
+}
+
+pub fn use_app_sink(audio: &AudioControl) {
+    use tv_core::audio::settings::SinkTarget;
+    let id = match &audio.resolved.target {
+        SinkTarget::SystemDefault | SinkTarget::Unset => None,
+        SinkTarget::Named(n) => lumina_video_core::audio_output::find_output_id(n),
+        SinkTarget::Alsa(d) => Some(lumina_video_core::audio_output::alsa_output_id(d)),
+    };
+    lumina_video_core::audio_output::set_preferred_output(id);
+}
+
+#[cfg(all(feature = "os", target_os = "linux"))]
+fn connector_refresh(dir: &Path) -> Option<RefreshPolicy> {
+    let policy = tv_core::store::config_store(dir)
+        .ok()
+        .and_then(|s| {
+            serde_json::from_value(serde_json::Value::String(
+                s.setting(&tv_store::settings::REFRESH_MATCH),
+            ))
+            .ok()
+        })
+        .unwrap_or_default();
+    let mut cards: Vec<_> = std::fs::read_dir("/dev/dri")
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("card")))
+        .collect();
+    cards.sort();
+    cards.iter().find_map(|card| {
+        let read = crate::kms_scanout::read_connector_modes(card).ok()?;
+        Some(refresh_policy(policy, read.modes, read.desktop))
+    })
+}
+
+#[cfg(not(all(feature = "os", target_os = "linux")))]
+fn connector_refresh(_dir: &Path) -> Option<RefreshPolicy> {
+    None
+}
+
+pub fn app_probe_options(
+    dir: &Path,
+    mask_16bit: bool,
+    audio: &AudioControl,
+    refresh_for: Option<RefreshPolicy>,
+    start_secs: u32,
+) -> ProbeOptions {
+    ProbeOptions {
+        sink_max_channels: Some(audio.max_channels()),
+        refresh_for,
+        start_secs: f64::from(start_secs),
+        ..probe_options(dir, mask_16bit)
+    }
 }
 
 fn probe_options(dir: &Path, mask_16bit: bool) -> ProbeOptions {
@@ -121,6 +202,17 @@ fn probe_options(dir: &Path, mask_16bit: bool) -> ProbeOptions {
 
 pub fn run(args: &[String], dir: &Path) -> Result<String, String> {
     let request = parse(&args[1..])?;
+    let report_for = |source: &str| -> Result<(String, ProbeOptions), String> {
+        let (url, start) = resolve_source(source)?;
+        let audio = audio_route(
+            dir,
+            std::sync::Arc::new(ProcOutputs::system()),
+            tv_core::audio::host::Host::detect(),
+        );
+        use_app_sink(&audio);
+        let probe = app_probe_options(dir, request.mask_16bit, &audio, connector_refresh(dir), start);
+        Ok((url, probe))
+    };
     let probe = probe_options(dir, request.mask_16bit);
     let report: Report = match &request.action {
         Action::Caps => caps(&probe),
@@ -128,16 +220,22 @@ pub fn run(args: &[String], dir: &Path) -> Result<String, String> {
             request.seconds as u64,
             Some(&crate::config::audio_buffer_history_file(dir)),
         )?,
-        Action::Plan(s) => plan(&resolve_source(s)?, &probe)?,
-        Action::Check(s) => check(
-            &resolve_source(s)?,
-            &CheckOptions {
-                probe,
-                seconds: request.seconds,
-                null_audio: request.null_audio,
-                software: request.software,
-            },
-        )?,
+        Action::Plan(s) => {
+            let (url, probe) = report_for(s)?;
+            plan(&url, &probe)?
+        }
+        Action::Check(s) => {
+            let (url, probe) = report_for(s)?;
+            check(
+                &url,
+                &CheckOptions {
+                    probe,
+                    seconds: request.seconds,
+                    null_audio: request.null_audio,
+                    software: request.software,
+                },
+            )?
+        }
     };
     Ok(if request.json {
         serde_json::to_string_pretty(&report.json).map_err(|e| e.to_string())? + "\n"
@@ -192,16 +290,64 @@ mod tests {
         let file = dir.path().join("Clip (2020).mp4");
         std::fs::write(&file, b"x").unwrap();
         let id = crate::bench::source::resolve_item(&mut app, file.to_str().unwrap(), dir.path()).unwrap();
-        let url = item_stream_url(&app, &format!("{}:{}", id.provider, id.id)).unwrap();
-        assert!(url.ends_with("Clip (2020).mp4"), "{url}");
-        assert!(item_stream_url(&app, "nobody:movie-1").is_err());
-        assert!(item_stream_url(&app, "junk").is_err());
+        let stream = item_stream(&app, &format!("{}:{}", id.provider, id.id)).unwrap();
+        assert!(stream.url.ends_with("Clip (2020).mp4"), "{}", stream.url);
+        assert!(item_stream(&app, "nobody:movie-1").is_err());
+        assert!(item_stream(&app, "junk").is_err());
     }
 
     #[test]
     fn paths_and_urls_pass_through_and_junk_is_refused() {
-        assert_eq!(resolve_source("/a/b.mkv").unwrap(), "/a/b.mkv");
-        assert_eq!(resolve_source("http://h/x").unwrap(), "http://h/x");
+        assert_eq!(resolve_source("/a/b.mkv").unwrap(), ("/a/b.mkv".to_string(), 0));
+        assert_eq!(resolve_source("http://h/x").unwrap(), ("http://h/x".to_string(), 0));
         assert!(resolve_source("nothing").is_err());
+    }
+
+    fn mode(width: u32, height: u32, refresh_mhz: u32) -> tv_core::refresh::Mode {
+        tv_core::refresh::Mode { width, height, refresh_mhz }
+    }
+
+    #[test]
+    fn a_25_fps_film_plans_1080p50_from_a_connector_that_offers_it_in_another_mode() {
+        let desktop = mode(2560, 1440, 59_950);
+        let modes = vec![desktop, mode(1920, 1080, 60_000), mode(1920, 1080, 50_000), mode(1280, 720, 50_000)];
+        let policy = refresh_policy(tv_core::refresh::Match::Auto, modes.clone(), desktop);
+        assert_eq!((policy.0)(25.0, 1080), vec![50_000]);
+        let off = refresh_policy(tv_core::refresh::Match::Off, modes, desktop);
+        assert_eq!((off.0)(25.0, 1080), vec![59_950]);
+    }
+
+    fn stereo_only_hdmi(root: &Path) {
+        let write = |rel: &str, text: &str| {
+            let p = root.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        };
+        write("cards", " 0 [vc4hdmi0       ]: vc4-hdmi - vc4-hdmi-0\n                      vc4-hdmi-0\n");
+        write("card0/pcm0p/info", "card: 0\ndevice: 0\nsubdevice: 0\nid: MAI PCM i2s-hifi-0\nname: MAI PCM i2s-hifi-0\nsubname: subdevice #0\n");
+        write(
+            "card0/eld#0.0",
+            "monitor_present\t\t1\neld_valid\t\t1\nmonitor_name\t\tBenQ LCD\nspeakers\t\t[0x1] FL/FR\nsad_count\t\t1\nsad0_coding_type\t[0x1] LPCM\nsad0_channels\t\t2\nsad0_rates\t\t[0x07] 32000 44100 48000\n",
+        );
+    }
+
+    #[test]
+    fn a_stereo_only_receiver_limits_the_probe_to_two_channels_on_the_apps_own_sink() {
+        let dir = tempfile::tempdir().unwrap();
+        let asound = tempfile::tempdir().unwrap();
+        stereo_only_hdmi(asound.path());
+        let audio = audio_route(
+            dir.path(),
+            std::sync::Arc::new(ProcOutputs::new(asound.path())),
+            tv_core::audio::host::Host::kiosk(),
+        );
+        assert_eq!(audio.max_channels(), 2);
+        assert_eq!(
+            audio.resolved.target,
+            tv_core::audio::settings::SinkTarget::Alsa("hw:CARD=vc4hdmi0,DEV=0".into())
+        );
+        let options = app_probe_options(dir.path(), false, &audio, None, 3395);
+        assert_eq!(options.sink_max_channels, Some(2));
+        assert_eq!(options.start_secs, 3395.0);
     }
 }

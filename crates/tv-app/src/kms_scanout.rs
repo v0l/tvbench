@@ -713,6 +713,47 @@ fn choose_mode(modes: &[Mode], wanted: Option<(u32, u32)>) -> Option<Mode> {
         .copied()
 }
 
+pub struct ConnectorModes {
+    pub modes: Vec<tv_core::refresh::Mode>,
+    pub desktop: tv_core::refresh::Mode,
+}
+
+pub fn read_connector_modes(card_path: &std::path::Path) -> Result<ConnectorModes, String> {
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(card_path)
+        .map_err(|e| format!("{}: {e}", card_path.display()))?;
+    let card = Card(OwnedFd::from(file));
+    let res = card.resource_handles().map_err(|e| e.to_string())?;
+    let info = res
+        .connectors()
+        .iter()
+        .filter_map(|h| card.get_connector(*h, false).ok())
+        .find(|i| i.state() == connector::State::Connected)
+        .ok_or("no connected connector")?;
+    let current = info
+        .current_encoder()
+        .and_then(|e| card.get_encoder(e).ok())
+        .and_then(|e| e.crtc())
+        .and_then(|c| card.get_crtc(c).ok())
+        .and_then(|c| c.mode());
+    let desktop = current
+        .or_else(|| choose_mode(info.modes(), None))
+        .ok_or("connector has no mode")?;
+    let mut modes: Vec<tv_core::refresh::Mode> = Vec::new();
+    for m in info.modes().iter().filter(|m| progressive(m)) {
+        let r = refresh_of(m);
+        if !modes.contains(&r) {
+            modes.push(r);
+        }
+    }
+    Ok(ConnectorModes {
+        modes,
+        desktop: refresh_of(&desktop),
+    })
+}
+
 fn progressive(m: &Mode) -> bool {
     !m.flags().contains(drm::control::ModeFlags::INTERLACE)
 }
