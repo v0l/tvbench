@@ -459,9 +459,7 @@ impl LuminaPlayer {
         self.pending = Some(Pending { cancel, rx });
         self.url = Some(url.clone());
         self.clock = None;
-        self.offset_trace = std::env::var_os("TVBENCH_TRACE_LOOP")
-            .is_some()
-            .then(crate::av_offset::AvOffsetTrace::default);
+        self.offset_trace = Some(crate::av_offset::AvOffsetTrace::default());
         self.attempts = None;
         #[cfg(target_os = "linux")]
         {
@@ -627,7 +625,17 @@ impl LuminaPlayer {
                     && let Some(line) =
                         trace.note(crate::av_offset::offset_ms(frame.pts, audio), Instant::now())
                 {
-                    log::info!("{line}");
+                    let core = self.core.as_ref();
+                    let context = crate::av_offset::PlaybackContext {
+                        shown_fps: core.map_or(0.0, |c| c.sync_metrics_snapshot().current_fps),
+                        source_fps: core.and_then(|c| c.frame_rate()),
+                        underruns: clock.underruns(),
+                        sink: clock.output_report().map(|o| o.device),
+                        sink_latency_ms: clock.output_delay().as_secs_f64() * 1000.0,
+                        user_delay_ms: clock.user_delay_ms(),
+                        decoder: core.and_then(|c| c.decode_path()).map(|p| format!("{:?}", p.path)),
+                    };
+                    log::info!("{line}, {}", context.text());
                 }
             }
             let imported = std::time::Instant::now();

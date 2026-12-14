@@ -15,6 +15,31 @@ pub fn offset_ms(video_pts: Duration, audio_position: Duration) -> f64 {
     (video_pts.as_secs_f64() - audio_position.as_secs_f64()) * 1000.0
 }
 
+pub struct PlaybackContext {
+    pub shown_fps: f32,
+    pub source_fps: Option<f32>,
+    pub underruns: u64,
+    pub sink: Option<String>,
+    pub sink_latency_ms: f64,
+    pub user_delay_ms: i32,
+    pub decoder: Option<String>,
+}
+
+impl PlaybackContext {
+    pub fn text(&self) -> String {
+        format!(
+            "shown {:.1} fps of {} fps, underruns {}, sink {} (latency {:.0} ms, user delay {} ms), decoder {}",
+            self.shown_fps,
+            self.source_fps.map_or("-".into(), |f| format!("{f:.1}")),
+            self.underruns,
+            self.sink.as_deref().unwrap_or("none"),
+            self.sink_latency_ms,
+            self.user_delay_ms,
+            self.decoder.as_deref().unwrap_or("-"),
+        )
+    }
+}
+
 pub struct AvOffsetTrace {
     started: Option<Instant>,
     frames: u32,
@@ -87,6 +112,23 @@ mod tests {
     fn a_frame_shown_before_its_sound_is_a_positive_offset() {
         assert!((offset_ms(Duration::from_millis(5_100), Duration::from_millis(5_000)) - 100.0).abs() < 1e-6);
         assert!((offset_ms(Duration::from_millis(4_000), Duration::from_millis(5_000)) + 1000.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_context_names_fps_underruns_sink_latency_and_decoder() {
+        let text = PlaybackContext {
+            shown_fps: 24.96,
+            source_fps: Some(25.0),
+            underruns: 2,
+            sink: Some("Scarlett".into()),
+            sink_latency_ms: 13.0,
+            user_delay_ms: 0,
+            decoder: Some("Software".into()),
+        }
+        .text();
+        for part in ["shown 25.0 fps of 25.0 fps", "underruns 2", "sink Scarlett (latency 13 ms", "decoder Software"] {
+            assert!(text.contains(part), "{text}");
+        }
     }
 
     #[test]
