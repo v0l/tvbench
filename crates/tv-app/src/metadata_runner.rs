@@ -27,7 +27,7 @@ pub fn wait_after(tick: &Tick, backoff: &mut Backoff, now: Duration, frame: Dura
 }
 pub const LOGO_SIZE: (u32, u32) = (96, 96);
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct WorkerView {
     pub active: bool,
     pub gate: Option<Gate>,
@@ -293,8 +293,15 @@ impl MetadataRunner {
                     if let Some(s) = &mut view.status {
                         s.current = worker.current();
                     }
-                    *t_shared.status.lock().unwrap_or_else(|e| e.into_inner()) = view;
-                    crate::wake::notify();
+                    let changed = {
+                        let mut shown = t_shared.status.lock().unwrap_or_else(|e| e.into_inner());
+                        let changed = *shown != view;
+                        *shown = view;
+                        changed
+                    };
+                    if changed {
+                        crate::wake::notify();
+                    }
                     if tick == Tick::Worked {
                         continue;
                     }

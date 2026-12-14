@@ -390,7 +390,7 @@ impl LibraryView {
         if let Some(it) = &focus_item {
             self.backdrop.show(st, it, reduced);
         }
-        let drift = ui::drift_for(self.t, reduced);
+        let drift = ui::ambient_drift(st, self.t, reduced);
         self.backdrop.paint(st, p, full, drift);
         p.snapshot_backdrop();
         p.blurred_backdrop(full, 0.0, 0.9);

@@ -218,6 +218,7 @@ fn translate_key(scancode: i32, down: bool, repeat: bool) -> Vec<Out> {
                 Vec::new()
             }
         }
+        LgKey::Colour(Colour::Red) => vec![key(KeyName::DebugOverlay, down, repeat)],
         LgKey::Colour(c) => {
             if down && !repeat {
                 vec![Out::Colour(c)]
@@ -526,8 +527,10 @@ mod tests {
     #[test]
     fn a_colour_key_is_reported_once() {
         let out = translate(decode_sdl(&sdl_key(true, false, 486)).unwrap());
-        assert_eq!(out, vec![Out::Colour(Colour::Red)]);
-        assert!(translate(decode_sdl(&sdl_key(true, true, 486)).unwrap()).is_empty());
+        assert_eq!(out, vec![key(KeyName::DebugOverlay, true, false)]);
+        let out = translate(decode_sdl(&sdl_key(true, false, 487)).unwrap());
+        assert_eq!(out, vec![Out::Colour(Colour::Green)]);
+        assert!(translate(decode_sdl(&sdl_key(true, true, 487)).unwrap()).is_empty());
     }
 
     #[test]

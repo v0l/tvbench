@@ -116,7 +116,7 @@ impl HomeView {
         let full = lay.full;
         let base = self.base;
         self.backdrop.show(st, &self.hero, reduced);
-        let drift = ui::drift_for(self.t, reduced);
+        let drift = ui::ambient_drift(st, self.t, reduced);
         let accent = self.backdrop.paint(st, p, full, drift);
         p.snapshot_backdrop();
         let y = self.yscroll.offset();

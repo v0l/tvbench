@@ -20,6 +20,7 @@ pub fn key_name(k: &WKey) -> KeyName {
             NamedKey::PageDown => KeyName::PageDown,
             NamedKey::F11 => KeyName::F11,
             NamedKey::Info => KeyName::Info,
+            NamedKey::F3 => KeyName::DebugOverlay,
             _ => KeyName::Other,
         },
         WKey::Character(s) => {
@@ -31,10 +32,6 @@ pub fn key_name(k: &WKey) -> KeyName {
         }
         _ => KeyName::Other,
     }
-}
-
-pub fn is_debug_osd_key(k: &WKey) -> bool {
-    *k == WKey::Named(NamedKey::F3)
 }
 
 pub fn key_name_physical(logical: &WKey, physical: &PhysicalKey) -> KeyName {
