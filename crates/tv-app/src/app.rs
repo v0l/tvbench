@@ -216,6 +216,7 @@ pub struct App {
     pub quit: bool,
     input: tv_core::input::Input,
     clipboard: Box<dyn crate::clipboard::Clipboard>,
+    opener: crate::open_url::Opener,
     hint_age: f32,
     focus_logged: Option<(&'static str, usize, usize)>,
     remote_names: Option<crate::webos_input::Hints>,
@@ -293,7 +294,8 @@ impl App {
             if caps.hardware.is_empty() {
                 "software only".to_string()
             } else {
-                let mut codecs: Vec<&str> = caps.hardware.iter().map(|c| c.codec.as_str()).collect();
+                let mut codecs: Vec<&str> =
+                    caps.hardware.iter().map(|c| c.codec.as_str()).collect();
                 codecs.sort_unstable();
                 codecs.dedup();
                 codecs.join(", ")
@@ -303,7 +305,11 @@ impl App {
         );
         log::info!(
             "boots to {} ({} sources, {} failed)",
-            if app.in_setup() { "setup" } else { app.screen_name() },
+            if app.in_setup() {
+                "setup"
+            } else {
+                app.screen_name()
+            },
             app.env.data.registry.providers().len(),
             app.env.data.failures.len()
         );
@@ -501,13 +507,16 @@ impl App {
             persist_dir: None,
             quality_pinned_for_run: false,
             saved_simple: None,
-            debug_osd: crate::debug_osd::DebugOsd::shown_from_start(std::env::var("TVBENCH_STATS").is_ok()),
+            debug_osd: crate::debug_osd::DebugOsd::shown_from_start(
+                std::env::var("TVBENCH_STATS").is_ok(),
+            ),
             ladder_sig: ("home", 0, false, false, (0, 0)),
             paint_size: (0, 0),
             render_scale_override: None,
             quit: false,
             input: tv_core::input::Input::new(std::env::var("TVBENCH_KIOSK").is_ok()),
             clipboard: Box::new(crate::clipboard::MemoryClipboard::default()),
+            opener: crate::open_url::none,
             hint_age: 99.0,
             focus_logged: None,
             remote_names: None,
@@ -604,6 +613,7 @@ impl App {
     #[cfg(feature = "desktop")]
     pub fn use_system_clipboard(&mut self) {
         self.clipboard = Box::new(crate::clipboard::SystemClipboard::default());
+        self.opener = crate::open_url::system;
     }
 
     #[cfg(not(feature = "desktop"))]
@@ -617,7 +627,11 @@ impl App {
         self.saver.as_ref().map(|s| s.index())
     }
 
-    pub fn wake_sources(&self, images_in_flight: usize, external_event: bool) -> crate::wake::Sources {
+    pub fn wake_sources(
+        &self,
+        images_in_flight: usize,
+        external_event: bool,
+    ) -> crate::wake::Sources {
         crate::wake::Sources {
             recent_input: self.idle.idle_for() < crate::wake::INPUT_ACTIVE_SECS,
             external_event,
@@ -735,12 +749,18 @@ impl App {
         self.apply(Outcome::OpenLogs);
     }
 
+    pub fn open_about(&mut self, page: crate::view_about::Page) {
+        self.apply(Outcome::OpenAbout(page));
+    }
+
     pub fn open_tuner(&mut self) {
         self.apply(Outcome::OpenTuner);
     }
 
     pub fn open_channels_with(&mut self, entries: Vec<crate::data::LiveEntry>, now: i64) {
-        self.screen = Page::Live(Box::new(crate::view_live::LiveView::with_entries(entries, now)));
+        self.screen = Page::Live(Box::new(crate::view_live::LiveView::with_entries(
+            entries, now,
+        )));
         self.shell.menu_tab = crate::nav::Destination::Live.index();
     }
 
@@ -764,10 +784,7 @@ impl App {
         }
     }
 
-    pub fn open_tuner_with(
-        &mut self,
-        groups: Vec<(String, Vec<tv_core::media::FrontendRow>)>,
-    ) {
+    pub fn open_tuner_with(&mut self, groups: Vec<(String, Vec<tv_core::media::FrontendRow>)>) {
         self.panel = Some(Box::new(crate::view_tuner::TunerView::with_groups(groups)));
     }
 
@@ -846,7 +863,17 @@ impl App {
             }
             crate::panel::PanelOutcome::Copy(text) => {
                 self.clipboard.set(&text);
-                self.toast("Path copied");
+                self.toast(if text == tv_core::about::DONATE_ADDRESS {
+                    "Address copied"
+                } else {
+                    "Path copied"
+                });
+            }
+            crate::panel::PanelOutcome::OpenUrl(url) => {
+                if !(self.opener)(&url) {
+                    self.clipboard.set(&url);
+                    self.toast("Link copied, there is no browser here");
+                }
             }
         }
     }
@@ -1081,7 +1108,8 @@ impl App {
         log::debug!("back on {}", self.screen_name());
         let mut nav = glass_bench_core::nav::NavStack::new(());
         let mut text = glass_bench_core::text_focus::TextFocus::new();
-        let (_, pending) = self.with_back_top(|l| glass_bench_core::router::back(l, &mut nav, &mut text));
+        let (_, pending) =
+            self.with_back_top(|l| glass_bench_core::router::back(l, &mut nav, &mut text));
         self.finish(pending);
     }
 
@@ -1101,7 +1129,9 @@ impl App {
     }
 
     fn network_in_text_entry(&self) -> bool {
-        self.network_view.as_ref().is_some_and(|s| s.in_text_entry())
+        self.network_view
+            .as_ref()
+            .is_some_and(|s| s.in_text_entry())
     }
 
     pub fn in_search(&self) -> bool {
@@ -1267,6 +1297,10 @@ impl App {
                 log::info!("panel logs opened");
                 self.panel = Some(Box::new(crate::view_logs::LogsView::new()));
             }
+            Outcome::OpenAbout(page) => {
+                log::info!("panel about {page:?} opened");
+                self.panel = Some(Box::new(crate::view_about::AboutView::new(page)));
+            }
             #[cfg(feature = "os")]
             Outcome::OpenNetwork => {
                 self.network_view = Some(Box::new(crate::view_network::NetworkView::new(
@@ -1321,7 +1355,9 @@ impl App {
         enricher: tv_core::metadata::enricher::Enricher,
         images: std::sync::Arc<dyn tv_core::metadata::worker::ImageSink>,
     ) {
-        self.metadata = Some(crate::metadata_runner::MetadataRunner::start(enricher, images));
+        self.metadata = Some(crate::metadata_runner::MetadataRunner::start(
+            enricher, images,
+        ));
     }
 
     pub fn start_metadata_with(
@@ -1555,7 +1591,9 @@ impl App {
     }
 
     pub fn programme_info(&self) -> Option<&crate::live::ProgrammeInfo> {
-        self.playing_guide.current().filter(|_| self.playback_is_live())
+        self.playing_guide
+            .current()
+            .filter(|_| self.playback_is_live())
     }
 
     fn refresh_programme(&mut self) {
@@ -1581,7 +1619,9 @@ impl App {
             .unwrap_or_default();
         let line = crate::playing_guide::Lineup {
             number,
-            name: entry.map(|(_, e)| e.item.title.as_str()).unwrap_or(&s.title),
+            name: entry
+                .map(|(_, e)| e.item.title.as_str())
+                .unwrap_or(&s.title),
             guide: entry.map(|(_, e)| e.guide.as_slice()).unwrap_or(&[]),
             offset: entry.and_then(|(_, e)| e.offset_minutes),
         };
@@ -1734,14 +1774,18 @@ impl App {
     }
 
     fn run_info_row_action(&mut self) -> bool {
-        let crate::overlay::Focus::Menu(crate::overlay::Menu::Stats, i) = self.controls.overlay.focus
+        let crate::overlay::Focus::Menu(crate::overlay::Menu::Stats, i) =
+            self.controls.overlay.focus
         else {
             return false;
         };
         let Some(info) = self.controls.info.as_ref() else {
             return false;
         };
-        let Some(action) = crate::info_panel::flat_rows(info).get(i).and_then(|r| r.action) else {
+        let Some(action) = crate::info_panel::flat_rows(info)
+            .get(i)
+            .and_then(|r| r.action)
+        else {
             return false;
         };
         match action {
@@ -2024,7 +2068,14 @@ impl App {
 
     pub fn toggle_debug_osd(&mut self) {
         self.debug_osd.shown = !self.debug_osd.shown;
-        log::info!("debug osd {}", if self.debug_osd.shown { "shown" } else { "hidden" });
+        log::info!(
+            "debug osd {}",
+            if self.debug_osd.shown {
+                "shown"
+            } else {
+                "hidden"
+            }
+        );
     }
 
     pub fn play_stats(&self) -> Option<crate::player::PipelineReading> {
@@ -2081,7 +2132,14 @@ impl App {
         let server = ServerFacts {
             can_transcode: pre.can_transcode,
         };
-        let offer = transcode_offer(&outlook, &facts, &self.env.caps, &self.env.display, &server, allowed);
+        let offer = transcode_offer(
+            &outlook,
+            &facts,
+            &self.env.caps,
+            &self.env.display,
+            &server,
+            allowed,
+        );
         let extra = match offer {
             Offer::Available(_) => Some("Open Details to play transcoded.".to_string()),
             other => offer_sentence(&other),
@@ -2436,7 +2494,11 @@ impl App {
         use crate::playback::Phase;
         if s.audio_only && !matches!(s.phase, Phase::Starting | Phase::Failed(_)) {
             let index = self.zap_list.iter().position(|e| e.item.id == s.id);
-            let status = if s.phase == Phase::Paused { "Paused" } else { "Radio" };
+            let status = if s.phase == Phase::Paused {
+                "Paused"
+            } else {
+                "Radio"
+            };
             crate::radio_screen::paint(
                 p,
                 lay,
@@ -2512,7 +2574,10 @@ impl App {
             .playback
             .player_colour()
             .filter(|_| self.video_on_screen());
-        let decision = self.env.hdr.decide(self.env.settings.hdr_output, colour.as_ref());
+        let decision = self
+            .env
+            .hdr
+            .decide(self.env.settings.hdr_output, colour.as_ref());
         (decision, colour)
     }
 
@@ -2520,9 +2585,9 @@ impl App {
         let session = self.playback.session.as_ref();
         let content = session.and_then(|s| {
             let info = s.stream_info.as_ref();
-            let fps = info
-                .and_then(|i| i.frame_rate)
-                .or(self.playback.player.counters().src_fps)?;
+            let fps =
+                info.and_then(|i| i.frame_rate)
+                    .or(self.playback.player.counters().src_fps)?;
             let height = info
                 .and_then(|i| i.height)
                 .or_else(|| self.playback.player.video_size().map(|d| d.1))
@@ -2553,7 +2618,11 @@ impl App {
             colour.range,
             colour.mastering,
             colour.light,
-            if self.env.settings.hdr_output { "auto" } else { "off" },
+            if self.env.settings.hdr_output {
+                "auto"
+            } else {
+                "off"
+            },
             self.env.hdr.display_text()
         ))
     }
@@ -2569,7 +2638,8 @@ impl App {
     }
 
     pub fn note_frame(&mut self, ms: f32) {
-        self.debug_osd.frame(self.now as f64, ms, self.last_dt * 1000.0);
+        self.debug_osd
+            .frame(self.now as f64, ms, self.last_dt * 1000.0);
         let sig = (
             self.screen_name(),
             self.details.len(),
@@ -2841,11 +2911,7 @@ impl App {
 
     pub fn library_overviews(&self) -> Vec<Option<String>> {
         match &self.screen {
-            Page::Library(v) => v
-                .all_items()
-                .into_iter()
-                .map(|i| i.overview)
-                .collect(),
+            Page::Library(v) => v.all_items().into_iter().map(|i| i.overview).collect(),
             _ => Vec::new(),
         }
     }
@@ -2894,7 +2960,10 @@ impl App {
     }
 
     pub fn details_buttons(&self) -> Vec<String> {
-        self.details.last().map(|d| d.button_labels()).unwrap_or_default()
+        self.details
+            .last()
+            .map(|d| d.button_labels())
+            .unwrap_or_default()
     }
 
     pub fn open_metadata(&mut self) {

@@ -313,6 +313,10 @@ pub static REGISTRY: [Category; 7] = [
             section(
                 "About",
                 &[
+                    row(Pref::Version, Kind::Info),
+                    row(Pref::Donate, Kind::Open),
+                    row(Pref::SourceCode, Kind::Open),
+                    row(Pref::Licences, Kind::Open),
                     row(Pref::System, Kind::Info),
                     #[cfg(feature = "os")]
                     row(Pref::Power, Kind::Info),
@@ -364,12 +368,9 @@ pub fn by_slug(slug: &str) -> Option<CategoryId> {
 
 fn row_of(pref: Pref) -> Option<(&'static Category, &'static Section, &'static Row)> {
     REGISTRY.iter().find_map(|c| {
-        c.sections.iter().find_map(|s| {
-            s.rows
-                .iter()
-                .find(|r| r.id == pref)
-                .map(|r| (c, s, r))
-        })
+        c.sections
+            .iter()
+            .find_map(|s| s.rows.iter().find(|r| r.id == pref).map(|r| (c, s, r)))
     })
 }
 

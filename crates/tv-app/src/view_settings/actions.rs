@@ -4,9 +4,9 @@ use tv_core::audio::settings::CHANNEL_CHOICES;
 
 use crate::app::Env;
 use crate::audio_control::Row as AudioRow;
-use tv_core::media_policy::audio_policy::OutputPreference;
 use crate::subtitle_prefs::Row as SubRow;
 use crate::view_home::{Outcome, SourceCmd};
+use tv_core::media_policy::audio_policy::OutputPreference;
 
 use super::model::ADD_SOURCE;
 use super::{
@@ -190,9 +190,9 @@ impl SettingsView {
                     env.audio.refresh();
                     Outcome::Toast("Audio outputs refreshed".into())
                 }
-                AudioRow::Passthrough => Outcome::Toast(
-                    "Passthrough needs a later update, audio plays as PCM".into(),
-                ),
+                AudioRow::Passthrough => {
+                    Outcome::Toast("Passthrough needs a later update, audio plays as PCM".into())
+                }
                 _ => Outcome::None,
             },
             Pref::Benchmark => {
@@ -212,6 +212,9 @@ impl SettingsView {
             Pref::Network => Outcome::OpenNetwork,
             Pref::Metadata => Outcome::OpenMetadata,
             Pref::Logs => Outcome::OpenLogs,
+            Pref::Donate => Outcome::OpenAbout(crate::view_about::Page::Donate),
+            Pref::SourceCode => Outcome::OpenAbout(crate::view_about::Page::Source),
+            Pref::Licences => Outcome::OpenAbout(crate::view_about::Page::Licences),
             Pref::LiveTv => Outcome::OpenChannels,
             Pref::TunerStatus => Outcome::OpenTuner,
             Pref::TunerScan => Outcome::OpenScan,

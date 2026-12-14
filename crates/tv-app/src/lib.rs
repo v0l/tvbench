@@ -1,67 +1,53 @@
+pub mod about;
 pub mod app;
-pub mod app_log;pub mod frame_pump;
-pub mod flow_list;
-pub mod frame_log;
+pub mod app_log;
 pub mod app_tile;
 pub mod art;
 pub mod art_size;
 pub mod audio_control;
-pub mod audio_plan;
 pub mod audio_health;
-pub mod settings_registry;
-pub mod measure;
-pub mod settings_rows;
+pub mod audio_plan;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod audio_probe;
 pub mod av_offset;
-#[cfg(feature = "os")]
-pub mod power_health;
-#[cfg(all(target_os = "linux", feature = "desktop"))]
-pub mod pw_xruns;
-#[cfg(all(target_os = "linux", feature = "desktop"))]
-pub mod stream_tap;
 pub mod bench;
 #[cfg(feature = "os")]
 pub mod cec_link;
 pub mod cli;
-#[cfg(all(target_os = "linux", any(feature = "desktop", feature = "webos")))]
-pub mod play_cli;
 pub mod clipboard;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod colour_probe;
-pub mod deinterlace;
-pub mod deinterlace_prefs;
 pub mod config;
 pub mod controls;
 pub mod cursor_policy;
 pub mod data;
+pub mod debug_osd;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod decoder_probe;
-#[cfg(all(target_os = "linux", feature = "desktop"))]
-pub mod soft_nv12;
+pub mod deinterlace;
+pub mod deinterlace_prefs;
 pub mod device_input;
-#[cfg(any(feature = "desktop", feature = "ios"))]
-pub mod winit_keys;
 pub mod diag;
-pub mod stream_need;
 #[cfg(feature = "os")]
 pub mod direct_boot;
-pub mod display_card;
-#[cfg(all(target_os = "linux", feature = "desktop"))]
-pub mod dmabuf;
-#[cfg(all(target_os = "linux", feature = "desktop", feature = "os"))]
-pub mod kms_scanout;
 #[cfg(feature = "os")]
 pub mod direct_display;
 #[cfg(feature = "os")]
 pub mod direct_run;
 #[cfg(feature = "os")]
 pub mod display_backend;
+pub mod display_card;
+#[cfg(all(target_os = "linux", feature = "desktop"))]
+pub mod dmabuf;
 #[cfg(feature = "os")]
 pub mod drm_device;
 #[cfg(feature = "os")]
 pub mod drm_hdr;
+pub mod flow_list;
+pub mod frame_log;
+pub mod frame_pump;
 pub mod glyphs;
+pub mod guide_worker;
 #[cfg(feature = "os")]
 pub mod hdmi_link;
 pub mod home_load;
@@ -70,89 +56,107 @@ pub mod icons;
 pub mod images;
 pub mod info_panel;
 pub mod jobs;
-pub mod live;
-pub mod programme_card;
-pub mod playing_guide;
-pub mod live_prefs;
-pub mod guide_worker;
-#[cfg(test)]
-mod rearm_registry;
-pub mod live_paint;
-pub mod view_live;
-pub mod panel;
-pub mod view_scan;
-pub mod view_tuner;
-pub mod view_metadata;
-pub mod view_logs;
-pub mod metadata_runner;
-pub mod power_gate;
-pub mod view_fixmatch;
+#[cfg(all(target_os = "linux", feature = "desktop", feature = "os"))]
+pub mod kms_scanout;
 pub mod launch_app;
-pub mod nav;
-#[cfg(feature = "os")]
-pub mod os_updates;
 pub mod layout;
-pub mod list_scroll;
 #[cfg(all(target_os = "linux", feature = "os"))]
 pub mod libseat;
+pub mod list_scroll;
+pub mod live;
+pub mod live_paint;
+pub mod live_prefs;
 #[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]
 pub mod lumina_deint;
 #[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]
 pub mod lumina_player;
+pub mod measure;
+pub mod metadata_runner;
+pub mod nav;
+pub mod open_url;
+#[cfg(feature = "os")]
+pub mod os_updates;
 pub mod osk;
 pub mod overlay;
 pub mod overlay_view;
+pub mod page;
+pub mod panel;
+pub mod platform;
+#[cfg(all(target_os = "linux", any(feature = "desktop", feature = "webos")))]
+pub mod play_cli;
+pub mod play_failure;
+pub mod play_metrics;
 pub mod playback;
 pub mod playback_info;
-pub mod zap_stages;
-pub mod play_metrics;
-pub mod debug_osd;
-pub mod platform;
-pub mod play_failure;
 pub mod player;
-pub mod page;
-pub mod radio_screen;
-#[cfg(all(target_os = "linux", feature = "desktop"))]
-pub mod radio_player;
+pub mod playing_guide;
+pub mod power_gate;
+#[cfg(feature = "os")]
+pub mod power_health;
 #[cfg(feature = "os")]
 pub mod present;
+pub mod programme_card;
+#[cfg(all(target_os = "linux", feature = "desktop"))]
+pub mod pw_xruns;
+#[cfg(all(target_os = "linux", feature = "desktop"))]
+pub mod radio_player;
+pub mod radio_screen;
+#[cfg(test)]
+mod rearm_registry;
+pub mod settings_registry;
+pub mod settings_rows;
+#[cfg(all(target_os = "linux", feature = "desktop"))]
+pub mod soft_nv12;
+pub mod stream_need;
+#[cfg(all(target_os = "linux", feature = "desktop"))]
+pub mod stream_tap;
+pub mod view_about;
+pub mod view_fixmatch;
+pub mod view_live;
+pub mod view_logs;
+pub mod view_metadata;
+pub mod view_scan;
+pub mod view_tuner;
+#[cfg(any(feature = "desktop", feature = "ios"))]
+pub mod winit_keys;
+pub mod zap_stages;
 pub use glass_bench_render::governor as quality_ladder;
+pub mod presented_player;
 pub mod remote_boot;
-pub mod scenes;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod scan_probe;
+pub mod scenes;
 pub mod screensaver;
 pub mod setup_boot;
-pub mod sys_link;
 #[cfg(feature = "os")]
 pub mod setup_net;
 pub mod stage;
 pub mod stills;
 pub mod subtitle_prefs;
 pub mod surface_size;
+pub mod sys_link;
 pub mod text_widget;
 pub mod textures;
-pub mod ui;
+pub mod thread_clock;
 #[cfg(feature = "os")]
 pub mod uevent;
+pub mod ui;
 pub mod updates;
-pub mod thread_clock;
-pub mod wake;
+#[cfg(any(feature = "webos", feature = "desktop"))]
+pub mod video_feed;
 pub mod view_details;
 pub mod view_home;
 pub mod view_library;
-pub mod view_search;
-pub mod view_settings;
-pub mod view_setup;
-pub mod view_sources;
 #[cfg(feature = "os")]
 pub mod view_network;
 #[cfg(not(feature = "os"))]
 #[path = "network_off.rs"]
 pub mod view_network;
+pub mod view_search;
+pub mod view_settings;
+pub mod view_setup;
+pub mod view_sources;
+pub mod wake;
 pub mod webos_host;
 pub mod webos_input;
 pub mod webos_update;
-pub mod presented_player;
-#[cfg(any(feature = "webos", feature = "desktop"))]
-pub mod video_feed;

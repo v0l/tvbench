@@ -95,6 +95,10 @@ Old is the category before this change. Shown when: always, `os` (built with the
 | Restart to finish | `OsRestart` | Updates | System and updates | Updates | Action | `os`, updates, reboot | not stored |
 | Install security updates automatically | `OsSecurity` | Updates | System and updates | Updates | Toggle | `os`, updates | the system's unattended upgrades setting, not in `config.db` |
 | Last update result | `OsResult` | Updates | System and updates | Updates | Info | `os`, updates | not stored |
+| Version | `Version` | none | System and updates | About | Info | always | not stored |
+| Donate with Bitcoin | `Donate` | none | System and updates | About | Open | always | not stored |
+| Source code | `SourceCode` | none | System and updates | About | Open | always | not stored |
+| Licences | `Licences` | none | System and updates | About | Open | always | not stored |
 | About this box | `System` | System | System and updates | About | Info | always | not stored |
 | Power supply | `Power` | System | System and updates | About | Info | `os` | not stored; per boot history in `power-boots.txt` in the diag dir |
 | Benchmark | `Benchmark` | System | System and updates | About | Info | always | not stored |

@@ -4,9 +4,9 @@ use tv_core::geom::{Color, Rect};
 use tv_core::media::MediaId;
 
 use crate::app::Env;
-use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 use crate::ui::{self, INK, paper, txt};
+use glass_bench_core::router::Hits;
 
 pub const ROW_H: f32 = 76.0;
 pub const ROW_PITCH: f32 = 88.0;
@@ -28,6 +28,7 @@ pub enum PanelOutcome {
     Reload,
     Play(MediaId),
     Copy(String),
+    OpenUrl(String),
 }
 
 pub trait Panel {
@@ -111,27 +112,26 @@ pub fn paint_plain_list(
     paint_list(p, hits, env, &look)
 }
 
-pub fn paint_list(p: &mut Painter, hits: &mut Hits, env: &Env, look: &ListLook) -> usize {
+pub fn paint_header(p: &mut Painter, env: &Env, title: &str, sub: &str, meter: Option<(u8, &str)>) {
     let lay = env.layout;
     let dy = lay.vshift();
     let x = lay.col_x();
     let w = lay.col_w().min(1500.0);
-    hits.begin();
     p.text(
         x,
         130.0 + dy,
-        look.title,
+        title,
         TextStyle::new(52.0, 700, txt(1.0)).width(w).lines(1),
     );
     p.text(
         x,
         198.0 + dy,
-        look.sub,
+        sub,
         TextStyle::new(28.0, 400, txt(0.7)).width(w).lines(1),
     );
-    if let Some((percent, text)) = look.header_meter {
+    if let Some((percent, text)) = meter {
         let tw = 460.0_f32.min(w * 0.55);
-        meter(p, x + w - tw - 70.0, 150.0 + dy, percent, paper(0.9));
+        self::meter(p, x + w - tw - 70.0, 150.0 + dy, percent, paper(0.9));
         p.text(
             x + w - tw,
             150.0 + dy,
@@ -139,6 +139,15 @@ pub fn paint_list(p: &mut Painter, hits: &mut Hits, env: &Env, look: &ListLook) 
             TextStyle::new(24.0, 500, txt(0.8)).width(tw).lines(1),
         );
     }
+}
+
+pub fn paint_list(p: &mut Painter, hits: &mut Hits, env: &Env, look: &ListLook) -> usize {
+    let lay = env.layout;
+    let dy = lay.vshift();
+    let x = lay.col_x();
+    let w = lay.col_w().min(1500.0);
+    hits.begin();
+    paint_header(p, env, look.title, look.sub, look.header_meter);
     let top = 262.0 + dy;
     let room = lay.h - top - 70.0;
     let visible = ((room / ROW_PITCH).floor() as usize).clamp(2, 14);

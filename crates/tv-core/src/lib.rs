@@ -1,22 +1,23 @@
 pub use glass_bench_core::{focus, geom, idle, input, motion, text_field};
 
+pub mod about;
 pub mod apps;
 pub mod audio;
 pub mod audio_desc;
 pub mod badges;
 #[cfg(feature = "os")]
 pub mod cec;
-pub mod channel_logo;
 #[cfg(feature = "os")]
 pub mod cec_monitor;
+pub mod channel_logo;
 pub mod colour;
 pub mod deinterlace;
 pub mod demo;
 pub mod dovi;
 pub mod epg;
 pub mod hdr;
-pub mod media_policy;
 pub mod media;
+pub mod media_policy;
 pub mod metadata;
 #[cfg(feature = "os")]
 pub mod netctl;
@@ -27,11 +28,11 @@ pub mod netfake;
 #[cfg(feature = "os")]
 pub mod nethelper;
 #[cfg(feature = "os")]
-pub mod netsys;
-pub mod outlook;
-#[cfg(feature = "os")]
 pub mod netstatus;
+#[cfg(feature = "os")]
+pub mod netsys;
 pub mod network;
+pub mod outlook;
 pub mod playback;
 pub mod power;
 pub mod provider;
@@ -39,9 +40,9 @@ pub mod provider_tests;
 pub mod redact;
 pub mod refresh;
 pub mod registry;
-pub mod scan;
 pub mod remote;
 pub mod retry;
+pub mod scan;
 pub mod scroll;
 pub mod setup;
 pub mod sources;

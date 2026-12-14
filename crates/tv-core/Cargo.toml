@@ -26,4 +26,5 @@ log = "0.4"
 lumina-video-core = { default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "df284ac539e9faa44d542a8cd6ecbdc414e27f10" }
 
 [dev-dependencies]
+bech32 = "0.11"
 tempfile = "3"

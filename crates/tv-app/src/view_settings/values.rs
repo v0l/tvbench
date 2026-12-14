@@ -14,13 +14,21 @@ impl SettingsView {
             CategoryId::Picture => format!(
                 "Quality {}, HDR {}",
                 quality_label(env.settings.quality).to_lowercase(),
-                if env.settings.hdr_output { "auto" } else { "off" }
+                if env.settings.hdr_output {
+                    "auto"
+                } else {
+                    "off"
+                }
             ),
             CategoryId::Sound => env.audio.summary(),
             CategoryId::Subtitles => format!(
                 "{} px, plate {}",
                 env.settings.subtitles.size() as u32,
-                if env.settings.subtitles.plate { "on" } else { "off" }
+                if env.settings.subtitles.plate {
+                    "on"
+                } else {
+                    "off"
+                }
             ),
             CategoryId::Accessibility => {
                 let on: Vec<&str> = [
@@ -39,7 +47,11 @@ impl SettingsView {
                 }
             }
             CategoryId::RemoteNetwork => {
-                let net = if env.network.is_up() { "Connected" } else { "No network" };
+                let net = if env.network.is_up() {
+                    "Connected"
+                } else {
+                    "No network"
+                };
                 match &env.remote {
                     Some(r) => format!("{net}, phone code {}", r.service.code()),
                     None => net.to_string(),
@@ -89,6 +101,26 @@ impl SettingsView {
     fn data_of(&self, pref: Pref, env: &Env) -> (String, String, String) {
         let s = String::from;
         match pref {
+            Pref::Version => (
+                s("Version"),
+                s(env!("CARGO_PKG_VERSION")),
+                format!("Build {}", crate::app_log::git_sha()),
+            ),
+            Pref::Donate => (
+                s("Donate with Bitcoin"),
+                s("Open"),
+                tv_core::about::DONATE_ADDRESS.to_string(),
+            ),
+            Pref::SourceCode => (
+                s("Source code"),
+                s("Open"),
+                tv_core::about::REPO_URL.to_string(),
+            ),
+            Pref::Licences => (
+                s("Licences"),
+                s("Open"),
+                format!("{} and the parts tvbench uses", tv_core::about::LICENCE_ID),
+            ),
             Pref::Benchmark => {
                 let (v, h) = match &self.bench {
                     Some(b) => (b.headline.clone(), b.path.clone()),
@@ -107,7 +139,9 @@ impl SettingsView {
             Pref::ClearCache => (
                 s("Clear cache"),
                 s("Select to clear"),
-                s("Empties the channel books, guide and artwork index. Sources, settings and passwords are kept"),
+                s(
+                    "Empties the channel books, guide and artwork index. Sources, settings and passwords are kept",
+                ),
             ),
             Pref::System => {
                 let base = format!("{}. {}", self.system.hint(), env.ladder.diag());
@@ -159,11 +193,17 @@ impl SettingsView {
             Pref::Metadata => (
                 s("Metadata services"),
                 Self::metadata_summary(env),
-                s("Posters, plots and cast for sources with none. Off until you add a key and switch a source on"),
+                s(
+                    "Posters, plots and cast for sources with none. Off until you add a key and switch a source on",
+                ),
             ),
             Pref::GuideBackground => (
                 s("Guide in the background"),
-                if env.settings.live.guide_background { s("On") } else { s("Off") },
+                if env.settings.live.guide_background {
+                    s("On")
+                } else {
+                    s("Off")
+                },
                 s("Read the programme guide from the air while nobody is watching"),
             ),
             Pref::GuideQuiet => (
@@ -173,7 +213,11 @@ impl SettingsView {
             ),
             Pref::GuideIdle => (
                 s("Guide only when idle"),
-                if env.settings.live.only_idle { s("On") } else { s("Off") },
+                if env.settings.live.only_idle {
+                    s("On")
+                } else {
+                    s("Off")
+                },
                 s("Wait until nobody has pressed a key for a while"),
             ),
             #[cfg(feature = "os")]
@@ -231,16 +275,26 @@ impl SettingsView {
                     ),
                     None => s("Auto: 100 percent"),
                 },
-                s("Auto lowers the scale only after every quality level is spent. A lower scale is softer"),
+                s(
+                    "Auto lowers the scale only after every quality level is spent. A lower scale is softer",
+                ),
             ),
             Pref::ReducedMotion => (
                 s("Reduced motion"),
-                if env.settings.reduced { s("On") } else { s("Off") },
+                if env.settings.reduced {
+                    s("On")
+                } else {
+                    s("Off")
+                },
                 s("Fades only, no scale or drift"),
             ),
             Pref::HighContrast => (
                 s("High contrast"),
-                if env.settings.high_contrast { s("On") } else { s("Off") },
+                if env.settings.high_contrast {
+                    s("On")
+                } else {
+                    s("Off")
+                },
                 s("Stronger text, solid panels and a bold focus ring"),
             ),
             Pref::Screensaver => (
@@ -251,12 +305,16 @@ impl SettingsView {
             Pref::Deinterlace => (
                 s("Deinterlacing"),
                 env.settings.deinterlace.mode.label().to_string(),
-                s("Auto removes combing from interlaced channels and files and plays them at the field rate"),
+                s(
+                    "Auto removes combing from interlaced channels and files and plays them at the field rate",
+                ),
             ),
             Pref::DeinterlaceQuality => (
                 s("Deinterlacing quality"),
                 env.settings.deinterlace.quality.label().to_string(),
-                s("Automatic uses the motion adaptive filter and drops to bob when the GPU is too slow"),
+                s(
+                    "Automatic uses the motion adaptive filter and drops to bob when the GPU is too slow",
+                ),
             ),
             #[cfg(feature = "os")]
             Pref::Power => {
@@ -271,11 +329,17 @@ impl SettingsView {
             Pref::RefreshMatch => (
                 s("Match refresh rate"),
                 env.settings.refresh_match.label().to_string(),
-                s("Auto switches the TV to a refresh rate that fits the video, such as 50 Hz for 25 fps channels, when the TV offers one at the same size or larger"),
+                s(
+                    "Auto switches the TV to a refresh rate that fits the video, such as 50 Hz for 25 fps channels, when the TV offers one at the same size or larger",
+                ),
             ),
             Pref::KeyHints => (
                 s("Key hints"),
-                if env.settings.key_hints { s("On") } else { s("Off") },
+                if env.settings.key_hints {
+                    s("On")
+                } else {
+                    s("Off")
+                },
                 s("Show the keys you can press at the bottom of the screen"),
             ),
             Pref::Overscan => (
