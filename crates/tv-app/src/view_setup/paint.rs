@@ -19,10 +19,10 @@ impl SetupView {
             && let Some(ed) = self.setup.editor()
         {
             self.source_ui.paint(ed, st, p, env);
-            self.paint_header(st, p, &lay);
+            self.header(p, &lay);
             return;
         }
-        self.paint_header(st, p, &lay);
+        self.header(p, &lay);
         let copy = describe(&self.setup);
         self.hits.begin();
         let e = self.appear.value();
@@ -37,60 +37,22 @@ impl SetupView {
         p.pop_alpha();
     }
 
-    pub(super) fn paint_header(&self, st: &mut Stage, p: &mut Painter, lay: &Layout) {
-        p.text(96.0, 58.0, "tvbench", TextStyle::new(38.0, 700, txt(1.0)));
-        let labels = ["Network", "Sources", "Done"];
+    pub(super) fn header(&mut self, p: &mut Painter, lay: &Layout) {
         let current = step_of(&self.setup.screen);
-        let style = |c: Color, w: u16| TextStyle::new(28.0, w, c);
-        let mut widths = Vec::new();
-        for l in labels {
-            widths.push(
-                st.r.measure_text(&format!("{l} done"), &style(ink(), 700))
-                    .width
-                    + 56.0,
-            );
-        }
-        let total: f32 = widths.iter().sum::<f32>() + 12.0 * 2.0;
-        let bar = Rect::new(lay.right() - total - 16.0, 44.0, total + 16.0, 88.0);
-        ui::glass(p, bar, 44.0, 0.15);
-        let mut x = bar.x + 8.0;
-        for (i, l) in labels.iter().enumerate() {
-            let pill = Rect::new(x, bar.y + 8.0, widths[i], 72.0);
-            let active = i == current;
-            let done = i < current || self.setup.finished;
-            if active && !self.setup.finished {
-                p.fill(pill, 36.0, paper(0.96));
-            }
-            let color = if active && !self.setup.finished {
-                ink()
-            } else if done {
-                paper(0.9)
-            } else {
-                txt(0.5)
-            };
-            let label = if done && !(active && !self.setup.finished) {
-                format!("{l} done")
-            } else {
-                l.to_string()
-            };
-            let lw = st.r.measure_text(&label, &style(color, 700)).width;
-            let scale = if lw + 40.0 > widths[i] {
-                widths[i] / (lw + 40.0)
-            } else {
-                1.0
-            };
-            p.push_scale_about(pill.x + pill.w * 0.5, pill.y + 36.0, scale);
-            p.text(
-                pill.x,
-                pill.y + (72.0 - 28.0 * 1.25) * 0.5,
-                &label,
-                style(color, if active { 700 } else { 500 })
-                    .width(pill.w)
-                    .align(TextAlign::Center),
-            );
-            p.pop_transform();
-            x += widths[i] + 12.0;
-        }
+        let finished = self.setup.finished;
+        let (done, now) = if finished {
+            (3, None)
+        } else {
+            (current, Some(current))
+        };
+        self.head.steps(
+            p,
+            Rect::new(96.0, 44.0, lay.right() - 96.0, 88.0),
+            "tvbench",
+            "Network\nSources\nDone",
+            done,
+            now,
+        );
     }
 
     pub(super) fn title_block(&self, st: &mut Stage, p: &mut Painter, copy: &Copy, y: f32, width: f32) -> f32 {
@@ -126,7 +88,30 @@ impl SetupView {
             self.paint_done(p, top);
         }
         if !copy.rows.is_empty() {
-            self.paint_menu(p, &copy.rows, menu_top, reduced);
+            let rows = &copy.rows;
+            let shown = rows.len().min(VISIBLE_ROWS);
+            let panel = Rect::new(
+                g.panel_x(g.x),
+                menu_top,
+                g.panel_w(),
+                shown as f32 * ROW_PITCH + 12.0,
+            );
+            let flow: Vec<FlowRow> = rows
+                .iter()
+                .map(|r| FlowRow {
+                    title: &r.title,
+                    detail: r.detail.as_deref().unwrap_or(""),
+                    value: "",
+                    error: false,
+                    icon: None,
+                    signal: r.signal,
+                    selectable: true,
+                })
+                .collect();
+            let offset = self.hits.row_offset();
+            let sel = self.sel.target.round().max(0.0) as usize;
+            self.flow
+                .paint(p, &mut self.hits, panel, &flow, offset, sel, reduced);
         }
     }
 
@@ -147,33 +132,6 @@ impl SetupView {
         };
         dots(p, (ring.x + 58.0, ring.y + 112.0), corner, 8);
         dots(p, corner, (ring.x + 166.0, ring.y + 70.0), 14);
-    }
-
-    pub(super) fn paint_menu(&mut self, p: &mut Painter, rows: &[Row], top: f32, reduced: bool) {
-        let shown = rows.len().min(VISIBLE_ROWS);
-        let g = self.geo;
-        let panel = Rect::new(
-            g.panel_x(g.x),
-            top,
-            g.panel_w(),
-            shown as f32 * ROW_PITCH + 12.0,
-        );
-        let flow: Vec<FlowRow> = rows
-            .iter()
-            .map(|r| FlowRow {
-                title: &r.title,
-                detail: r.detail.as_deref().unwrap_or(""),
-                value: "",
-                error: false,
-                icon: None,
-                signal: r.signal,
-                selectable: true,
-            })
-            .collect();
-        let offset = self.hits.row_offset();
-        let sel = self.sel.target.round().max(0.0) as usize;
-        self.flow
-            .paint(p, &mut self.hits, panel, &flow, offset, sel, reduced);
     }
 
     pub(super) fn draw_text_step(&mut self, st: &mut Stage, p: &mut Painter, copy: &Copy, reduced: bool) {

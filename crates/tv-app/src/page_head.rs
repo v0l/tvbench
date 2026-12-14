@@ -1,7 +1,7 @@
 use glass_bench_core::Scale;
 use glass_bench_core::nav::NavStack;
 use glass_bench_render::Painter;
-use glass_bench_widgets::{Align, Query, Responses, Role, Space, Tree, Ui};
+use glass_bench_widgets::{Align, Id, Query, Responses, Role, Space, Tree, Ui};
 use tv_core::geom::Rect;
 
 use crate::measure::SharedMeasure;
@@ -75,6 +75,34 @@ impl Default for PageHead {
 }
 
 impl PageHead {
+    pub fn steps(
+        &mut self,
+        p: &mut Painter,
+        area: Rect,
+        brand: &str,
+        labels: &str,
+        done: usize,
+        current: Option<usize>,
+    ) {
+        self.ui.look = ui::look();
+        self.ui.scale = Scale {
+            factor: 1.0,
+            width_dp: area.w,
+            height_dp: area.h,
+        };
+        let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
+            t.row().align(Align::Center).h(area.h);
+            t.label(brand).role(Role::Title).flex(1.0);
+            t.stepper(Id::new("setup-steps"), labels, done, current);
+            t.end();
+        };
+        SharedMeasure::begin_frame();
+        self.ui
+            .frame(&mut self.nav, &[], 0.0, &mut SharedMeasure, &mut build);
+        p.push_translate(area.x, area.y);
+        self.ui.paint(p);
+        p.pop_transform();
+    }
     pub fn new() -> PageHead {
         PageHead {
             ui: Ui::new(

@@ -1,18 +1,18 @@
 mod paint;
 
 use tv_core::focus::Key;
-use tv_core::geom::{Color, Rect};
+use tv_core::geom::Rect;
 use tv_core::motion::{Spring, Tween, curve, spring_cfg, time};
 use tv_core::setup::machine::{Event, Screen, Setup};
 use tv_core::setup::Runner;
-use glass_bench_render::{Painter, TextAlign, TextStyle};
+use glass_bench_render::{Painter, TextStyle};
 
 use crate::app::Env;
 use crate::layout::Layout;
 use crate::osk;
 use glass_bench_core::router::Hits;
 use crate::stage::Stage;
-use crate::ui::{self, FocusAnim, ink, paper, txt};
+use crate::ui::{self, FocusAnim, ink, txt};
 use crate::view_sources::SourceUi;
 
 const VISIBLE_ROWS: usize = 7;
@@ -99,6 +99,7 @@ pub struct SetupView {
     hits: Hits,
     flow: crate::flow_list::FlowList,
     busy: crate::busy::Busy,
+    head: crate::page_head::PageHead,
     source_ui: SourceUi,
 }
 
@@ -252,6 +253,7 @@ impl SetupView {
             hits: crate::ui::hits(),
             flow: crate::flow_list::FlowList::new(),
             busy: crate::busy::Busy::new(),
+            head: crate::page_head::PageHead::new(),
             source_ui: {
                 let mut u = SourceUi::new();
                 u.heading = "";
