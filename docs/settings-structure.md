@@ -68,6 +68,7 @@ Old is the category before this change. Shown when: always, `os` (built with the
 | Display link | `Display` | Video | Picture | Video | Info | `os`, link | not stored |
 | Safe area margin | `Overscan` | Video | Picture | Screen | Number: 0 to 5 percent, step 1 | always | `safe_area`, whole percent 0 to 5 |
 | Screensaver | `Screensaver` | Video | Picture | Screen | Choice: Never, 1, 5, 15, 30 min | always | `screensaver`, index 0 to 4 into those minutes |
+| Style | `Style` | none | Picture | Screen | Choice: Cinema, Flat, Neon | always | `style`, the glass_bench look preset applied to `crates/tv-app/theme/tvbench.toml` |
 | Audio output | `Audio(Output)` | Audio | Sound | Output | Picker | always | `audio`, field `output`: a sink name or `auto` |
 | Speakers | `Audio(Channels)` | Audio | Sound | Output | Choice: Auto, 2.0, 5.1, 7.1 | always | `audio`, field `channels`: `auto`, `2.0`, `5.1`, `7.1` |
 | Test sound | `Audio(TestSound)` | Audio | Sound | Output | Action: Play | always | not stored |

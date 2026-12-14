@@ -24,11 +24,11 @@ use crate::jobs::Job;
 use crate::osk;
 use glass_bench_core::router::Hits;
 use crate::stage::Stage;
-use crate::ui::{self, INK, txt};
+use crate::ui::{self, ink, txt};
 use crate::view_settings::SourceState;
 
 const ROW_PITCH: f32 = 104.0;
-const ERROR: u32 = 0xff9a8a;
+use crate::theme::Hue;
 const WAIT_LIMIT: f32 = 45.0;
 const LOAD_LIMIT: f32 = 25.0;
 const RESCAN_DELAY: f32 = 3.0;

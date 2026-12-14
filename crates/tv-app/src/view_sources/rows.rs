@@ -188,20 +188,15 @@ impl SourceUi {
 
     pub fn paint(&mut self, ed: &Editor, st: &mut Canvas, p: &mut Painter, env: &Env) {
         let lay = env.layout;
-        p.gradient(lay.full, 0.0, INK, Color::hex(0x161f33), 160.0);
-        p.radial(
-            Rect::new(-200.0, 200.0, 1500.0, 1100.0),
-            0.0,
-            Color::hex(0x3b4f8a).alpha(0.26),
-            Color::hex(0x3b4f8a).alpha(0.0),
+        ui::backdrop(
+            p,
+            lay.full,
+            Hue::WashBlue,
+            &[
+                ui::Glow { rect: Rect::new(-200.0, 200.0, 1500.0, 1100.0), hue: Hue::GlowBlue },
+                ui::Glow { rect: Rect::new(lay.w - 820.0, -300.0, 1200.0, 900.0), hue: Hue::GlowGreenSoft },
+            ],
         );
-        p.radial(
-            Rect::new(lay.w - 820.0, -300.0, 1200.0, 900.0),
-            0.0,
-            Color::hex(0x2f7a5f).alpha(0.18),
-            Color::hex(0x2f7a5f).alpha(0.0),
-        );
-        p.snapshot_backdrop();
         self.hits.begin();
         let e = self.appear.value();
         p.push_alpha(e);

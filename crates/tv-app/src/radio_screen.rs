@@ -7,7 +7,7 @@ use crate::data::LiveEntry;
 use crate::layout::Layout;
 use crate::live_paint::logo_tile;
 use crate::player::AudioReading;
-use crate::ui::{INK, paper, txt};
+use crate::ui::{ink, paper, txt};
 
 pub const METER_BARS: usize = 24;
 
@@ -34,7 +34,7 @@ pub fn bar_heights(reading: Option<AudioReading>, phase_secs: f32) -> [f32; METE
 }
 
 pub fn paint(p: &mut Painter, lay: &Layout, look: &RadioLook) {
-    p.fill(lay.full, 0.0, INK.alpha(0.97));
+    p.fill(lay.full, 0.0, ink().alpha(0.97));
     let wide = lay.w >= 900.0;
     let x = lay.col_x() + if wide { 64.0 } else { 24.0 };
     let w = lay.col_w() - if wide { 128.0 } else { 48.0 };

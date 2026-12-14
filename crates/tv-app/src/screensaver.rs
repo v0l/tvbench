@@ -5,7 +5,7 @@ use glass_bench_render::{Painter, TextAlign, TextStyle};
 
 use crate::layout::Layout;
 use crate::stage::Stage;
-use crate::ui::{self, Backdrop, INK};
+use crate::ui::{self, Backdrop, ink};
 
 pub const SLIDE_SECS: f32 = 12.0;
 
@@ -65,7 +65,7 @@ impl Screensaver {
     ) {
         let full = Rect::new(0.0, 0.0, lay.w, lay.h);
         let Some(item) = self.items.get(self.index).cloned() else {
-            p.fill(full, 0.0, INK);
+            p.fill(full, 0.0, ink());
             return;
         };
         self.backdrop.show(st, &item, reduced);
@@ -73,12 +73,12 @@ impl Screensaver {
         self.backdrop.paint(st, p, full, drift);
         p.snapshot_backdrop();
         p.blurred_backdrop(full, 0.0, 0.55);
-        p.fill(full, 0.0, INK.alpha(0.42));
+        p.fill(full, 0.0, ink().alpha(0.42));
         p.gradient(
             Rect::new(0.0, lay.h - 440.0, lay.w, 440.0),
             0.0,
-            INK.alpha(0.0),
-            INK.alpha(0.85),
+            ink().alpha(0.0),
+            ink().alpha(0.85),
             180.0,
         );
         let a = self.fade_in.value();

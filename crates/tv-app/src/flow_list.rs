@@ -1,13 +1,13 @@
 use glass_bench_render::{Painter, TextAlign, TextStyle};
-use tv_core::geom::{Color, Rect};
+use tv_core::geom::Rect;
 
 use crate::glyphs::icon_badge;
 use glass_bench_core::router::Hits;
-use crate::ui::{self, INK, paper, txt};
+use crate::ui::{self, ink, paper, txt};
 
 pub const ROW_PITCH: f32 = 104.0;
 pub const ROW_H: f32 = 92.0;
-const ERROR: u32 = 0xff9a8a;
+use crate::theme::Hue;
 
 pub struct FlowRow<'a> {
     pub title: &'a str,
@@ -42,7 +42,7 @@ pub fn paint_flow_rows(
         p.fill(pill, 36.0, paper(0.96));
     }
     if pill_on && ui::high_contrast() {
-        p.ring(pill.inflate(5.0), 40.0, 5.0, Color::WHITE);
+        p.ring(pill.inflate(5.0), 40.0, 5.0, Hue::FocusRing.color());
     }
     for (i, row) in rows.iter().enumerate() {
         let y = row_y(i as f32);
@@ -62,11 +62,11 @@ pub fn paint_flow_rows(
         } else {
             0.0
         };
-        let color = txt(0.92).mix(INK, f);
+        let color = txt(0.92).mix(ink(), f);
         let sub = if row.error {
-            Color::hex(ERROR).mix(Color::hex(0xb02a1a), f)
+            Hue::Error.color().mix(Hue::ErrorOnFocus.color(), f)
         } else {
-            txt(0.6).mix(INK.alpha(0.7), f)
+            txt(0.6).mix(ink().alpha(0.7), f)
         };
         let mut tx = panel.x + 48.0;
         if let Some(icon) = row.icon {
@@ -98,7 +98,7 @@ pub fn paint_flow_rows(
         }
         if !row.value.is_empty() {
             let value_color = if row.error && !row.selectable {
-                Color::hex(ERROR)
+                Hue::Error.color()
             } else {
                 color
             };

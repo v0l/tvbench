@@ -1,7 +1,7 @@
 use tv_core::geom::Rect;
 use glass_bench_render::{Painter, TextAlign, TextStyle};
 
-use crate::ui::{INK, paper};
+use crate::ui::{ink, paper};
 
 pub fn system_keyboard() -> bool {
     cfg!(feature = "ios")
@@ -29,7 +29,7 @@ pub fn paint_key(p: &mut Painter, rect: Rect, label: &str, focus: f32, size: f32
     }
     let rest = if primary { 0.2 } else { 0.10 };
     p.fill(rect, 24.0, paper(rest + (0.96 - rest) * f));
-    let col = paper(0.9).mix(INK, f);
+    let col = paper(0.9).mix(ink(), f);
     p.text(
         rect.x,
         rect.y + (rect.h - size * 1.25) * 0.5,

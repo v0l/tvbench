@@ -180,6 +180,7 @@ pub static REGISTRY: [Category; 7] = [
                 &[
                     row(Pref::Overscan, Kind::Number),
                     row(Pref::Screensaver, Kind::Choice),
+                    row(Pref::Style, Kind::Choice),
                 ],
             ),
         ],

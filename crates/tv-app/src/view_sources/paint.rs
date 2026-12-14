@@ -178,15 +178,15 @@ impl SourceUi {
             let glow = if reduced { 0.0 } else { 40.0 };
             let lit = glass_bench_ui::pill_focus(p, &ui::skin(), r, 36.0, 1.0, 0.25, glow) > 0.0;
             if ui::high_contrast() {
-                p.ring(r.inflate(5.0), 40.0, 5.0, Color::WHITE);
+                p.ring(r.inflate(5.0), 40.0, 5.0, Hue::FocusRing.color());
             }
             lit
         } else {
             ui::glass(p, r, 36.0, 0.25);
             false
         };
-        let main = if lit { INK } else { txt(0.95) };
-        let dim = if lit { INK.alpha(0.7) } else { txt(0.62) };
+        let main = if lit { ink() } else { txt(0.95) };
+        let dim = if lit { ink().alpha(0.7) } else { txt(0.62) };
         let badge = Rect::new(r.x + 24.0, r.y + 22.0, 72.0, 72.0);
         match icon {
             Some(k) => {
@@ -198,7 +198,7 @@ impl SourceUi {
                 match ready {
                     Some(r) => {
                         let uv = crate::ui::cover_uv(r.size, 1.0, (0.5, 0.5));
-                        p.image(r.tex, badge, badge.h * 0.28, uv, Color::WHITE.alpha(r.fade));
+                        p.image(r.tex, badge, badge.h * 0.28, uv, Hue::Image.color().alpha(r.fade));
                     }
                     None => crate::glyphs::icon_badge(p, badge, k),
                 }
@@ -228,7 +228,7 @@ impl SourceUi {
                 150.0,
                 48.0,
             );
-            p.fill(pill, 24.0, if lit { INK } else { paper(0.16) });
+            p.fill(pill, 24.0, if lit { ink() } else { paper(0.16) });
             p.text(
                 pill.x,
                 pill.y + (48.0 - 26.0 * 1.25) * 0.5,
@@ -285,7 +285,7 @@ impl SourceUi {
             let panel = Rect::new(x, top, w, h);
             ui::glass(p, panel, 32.0, 0.3);
             for (i, (line, bad)) in status.iter().enumerate() {
-                let c = if *bad { Color::hex(ERROR) } else { txt(0.9) };
+                let c = if *bad { Hue::Error.color() } else { txt(0.9) };
                 p.text(
                     x + 40.0,
                     top + 16.0 + i as f32 * 40.0,
@@ -378,7 +378,7 @@ impl SourceUi {
         };
         let (title, sub) = self.title(ed);
         let (line, line_color) = match &notice {
-            Some(n) => (n.clone(), Color::hex(ERROR)),
+            Some(n) => (n.clone(), Hue::Error.color()),
             None => (sub, txt(0.7)),
         };
         osk::paint_entry(

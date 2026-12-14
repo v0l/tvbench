@@ -35,6 +35,7 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("quality", "\"auto\""),
     ("safe_area", "0"),
     ("screensaver", "2"),
+    ("style", "\"cinema\""),
     ("audio_output_preference", "\"Auto\""),
     ("refresh_match", "\"Auto\""),
     ("log_level", "\"info\""),
@@ -69,6 +70,7 @@ pub const GUIDE_ONLY_IDLE: Key<bool> = Key::new("guide_only_idle");
 pub const QUALITY: Key<String> = Key::new("quality");
 pub const SAFE_AREA: Key<u32> = Key::new("safe_area");
 pub const SCREENSAVER: Key<usize> = Key::new("screensaver");
+pub const STYLE: Key<String> = Key::new("style");
 pub const AUDIO_OUTPUT_PREFERENCE: Key<String> = Key::new("audio_output_preference");
 pub const REFRESH_MATCH: Key<String> = Key::new("refresh_match");
 pub const LOG_LEVEL: Key<String> = Key::new("log_level");
@@ -91,6 +93,7 @@ pub const DECLARED: &[&str] = &[
     "quality",
     "safe_area",
     "screensaver",
+    "style",
     "audio_output_preference",
     "refresh_match",
     "log_level",

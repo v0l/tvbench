@@ -45,6 +45,24 @@ fn quality_safe_area_and_screensaver_survive_a_restart() {
     assert_eq!(b.env.settings.screensaver, changed.screensaver, "screensaver");
 }
 
+#[test]
+fn the_theme_style_survives_a_restart_and_drives_the_global_look() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut a = app(dir.path());
+    assert_eq!(a.env.settings.style, "cinema");
+    let cinema_paper = tv_app::ui::paper(1.0);
+    select(&mut a, Pref::Style, 1);
+    let changed = a.env.settings.style.clone();
+    assert_eq!(changed, "flat");
+    a.settle(0.1);
+    assert_eq!(tv_app::theme::installed_style(), "flat");
+    assert_ne!(tv_app::ui::paper(1.0), cinema_paper);
+    drop(a);
+    let b = app(dir.path());
+    assert_eq!(b.env.settings.style, changed);
+    tv_app::theme::install("cinema");
+}
+
 fn keys_off_their_default(dir: &std::path::Path) -> Vec<String> {
     let store = tv_core::store::config_store(dir).unwrap();
     let mut wrong = Vec::new();
@@ -85,6 +103,7 @@ fn choosing_each_simple_row_default_through_the_keys_stores_the_default() {
         Pref::HighContrast,
         Pref::KeyHints,
         Pref::Screensaver,
+        Pref::Style,
     ] {
         let mut presses = 0;
         loop {
@@ -126,6 +145,7 @@ fn every_stored_key_names_its_input_path_or_the_reason_it_has_none() {
         ("high_contrast", "Pref::HighContrast in choosing_each_simple_row_default"),
         ("key_hints", "Pref::KeyHints in choosing_each_simple_row_default"),
         ("screensaver", "Pref::Screensaver in choosing_each_simple_row_default"),
+        ("style", "Pref::Style in the_theme_style_survives_a_restart_and_drives_the_global_look"),
         ("safe_area", "Pref::Overscan, a number row, in quality_safe_area_and_screensaver_survive_a_restart"),
         ("scroll_anchor", "no row, set by the layout, written only when it changes"),
         ("refresh_match", "Pref::RefreshMatch with the os feature, match_refresh_rate_survives_a_restart"),
@@ -178,6 +198,7 @@ fn pref_key(p: Pref) -> &'static str {
         Pref::HighContrast => "high_contrast",
         Pref::KeyHints => "key_hints",
         Pref::Screensaver => "screensaver",
+        Pref::Style => "style",
         _ => unreachable!(),
     }
 }

@@ -6,11 +6,11 @@ use tv_core::media::MediaId;
 use crate::app::Env;
 use glass_bench_core::router::Hits;
 use crate::stage::Stage;
-use crate::ui::{self, INK, paper, txt};
+use crate::ui::{self, paper, txt};
 
 pub const ROW_H: f32 = 76.0;
 pub const ROW_PITCH: f32 = 88.0;
-const ERROR: u32 = 0xe0705a;
+use crate::theme::Hue;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PanelRow {
@@ -72,15 +72,12 @@ pub struct ListLook<'a> {
 }
 
 pub fn paint_backdrop(p: &mut Painter, env: &Env) {
-    let lay = env.layout;
-    p.gradient(lay.full, 0.0, INK, Color::hex(0x161f33), 160.0);
-    p.radial(
-        Rect::new(-200.0, 200.0, 1500.0, 1100.0),
-        0.0,
-        Color::hex(0x3b4f8a).alpha(0.26),
-        Color::hex(0x3b4f8a).alpha(0.0),
+    ui::backdrop(
+        p,
+        env.layout.full,
+        Hue::WashBlue,
+        &[ui::Glow { rect: Rect::new(-200.0, 200.0, 1500.0, 1100.0), hue: Hue::GlowBlue }],
     );
-    p.snapshot_backdrop();
 }
 
 pub fn meter(p: &mut Painter, x: f32, y: f32, percent: u8, color: Color) {
@@ -163,7 +160,7 @@ pub fn paint_list(p: &mut Painter, hits: &mut Hits, env: &Env, look: &ListLook) 
         } else if row.dim {
             (txt(0.45), txt(0.35))
         } else if row.bad {
-            (Color::hex(ERROR), Color::hex(ERROR))
+            (Hue::Error.color(), Hue::Error.color())
         } else {
             (txt(0.92), txt(0.6))
         };

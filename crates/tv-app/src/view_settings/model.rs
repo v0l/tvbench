@@ -9,7 +9,7 @@ use crate::subtitle_prefs::{self, Row as SubRow};
 use tv_core::audio::settings::CHANNEL_CHOICES;
 use tv_core::deinterlace::{Mode, Quality as DeintQuality};
 
-use super::{Card, Pref, SettingsView, SourceState, idle_label, idle_choices};
+use super::{Card, Pref, SettingsView, SourceState, idle_label, idle_choices, style_index, style_label};
 
 pub const OPEN_WORD: &str = "Open";
 pub const ADD_SOURCE: &str = "add-source";
@@ -247,6 +247,12 @@ impl SettingsView {
                 &label,
                 strings(&["Auto", "100%", "75%", "50%"]),
                 scale_index(env.settings.render_scale),
+            ),
+            Pref::Style => choice(
+                &slug,
+                &label,
+                crate::theme::STYLES.iter().map(|s| style_label(s)).collect(),
+                style_index(&env.settings.style),
             ),
             Pref::Screensaver => choice(
                 &slug,

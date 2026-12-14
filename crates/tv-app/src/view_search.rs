@@ -316,20 +316,15 @@ impl SearchView {
         self.fit(&lay);
         let (dx, dy) = (self.dx, self.dy - self.yscroll.offset());
         let e = self.appear.value();
-        p.gradient(
+        ui::backdrop(
+            p,
             lay.full,
-            0.0,
-            crate::ui::INK,
-            tv_core::geom::Color::hex(0x1b1530),
-            160.0,
+            crate::theme::Hue::WashViolet,
+            &[ui::Glow {
+                rect: Rect::new(lay.w * 0.5 - 300.0, -200.0, 1400.0, 1000.0),
+                hue: crate::theme::Hue::GlowViolet,
+            }],
         );
-        p.radial(
-            Rect::new(lay.w * 0.5 - 300.0, -200.0, 1400.0, 1000.0),
-            0.0,
-            tv_core::geom::Color::hex(0x5a3a8a).alpha(0.28),
-            tv_core::geom::Color::hex(0x5a3a8a).alpha(0.0),
-        );
-        p.snapshot_backdrop();
         self.hits.begin();
         ui::clock(p, &st.wall, &lay);
 

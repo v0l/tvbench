@@ -5,7 +5,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use glass_bench_render::{Painter, TextAlign, TextStyle};
 use tv_core::focus::{Focus, Key, Nav};
-use tv_core::geom::{Color, Rect};
+use tv_core::geom::Rect;
 use tv_core::motion::{Spring, Tween, curve, spring_cfg, time};
 use tv_core::registry::Registry;
 use tv_core::sources::editor::{
@@ -17,10 +17,10 @@ use crate::app::Env;
 use crate::osk;
 use glass_bench_core::router::Hits;
 use crate::stage::Stage as Canvas;
-use crate::ui::{self, INK, paper, txt};
+use crate::ui::{self, ink, paper, txt};
 
 use crate::flow_list::{FlowRow, ROW_PITCH, paint_flow_rows};
-const ERROR: u32 = 0xff9a8a;
+use crate::theme::Hue;
 
 struct ListRow {
     title: String,

@@ -13,7 +13,7 @@ use glass_bench_core::input::Point;
 use glass_bench_core::router::{Hits, Reaction, Surface};
 use glass_bench_core::scroll::FocusVia;
 use crate::stage::Stage;
-use crate::ui::{self, Backdrop, FocusAnim, INK, paper};
+use crate::ui::{self, Backdrop, FocusAnim, ink, paper};
 use crate::view_home::Outcome;
 
 pub const COLS: usize = 7;
@@ -394,7 +394,7 @@ impl LibraryView {
         self.backdrop.paint(st, p, full, drift);
         p.snapshot_backdrop();
         p.blurred_backdrop(full, 0.0, 0.9);
-        p.fill(full, 0.0, INK.alpha(0.62));
+        p.fill(full, 0.0, ink().alpha(0.62));
 
         self.hits.begin();
         ui::clock(p, &st.wall, &lay);
@@ -408,7 +408,7 @@ impl LibraryView {
         );
         let mut x = x0 + 324.0;
         for (i, (_, label)) in self.lib.filters().iter().enumerate() {
-            let style = TextStyle::new(28.0, 700, INK);
+            let style = TextStyle::new(28.0, 700, ink());
             let tw = st.r.measure_text(label, &style).width;
             let rect = Rect::new(x, 168.0, tw + 56.0, 56.0);
             self.hits.item(rect, None, 0, i);
@@ -421,7 +421,7 @@ impl LibraryView {
             }
             let base = if on { 0.20 } else { 0.08 };
             p.fill(rect, 28.0, paper(base + (0.96 - base) * fa + ui::hover_lift(base) * ring));
-            let c = paper(if on { 1.0 } else { 0.75 }).mix(INK, fa);
+            let c = paper(if on { 1.0 } else { 0.75 }).mix(ink(), fa);
             p.text(
                 rect.x + 28.0,
                 rect.y + 12.0,

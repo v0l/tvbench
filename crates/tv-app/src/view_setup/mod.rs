@@ -12,7 +12,7 @@ use crate::layout::Layout;
 use crate::osk;
 use glass_bench_core::router::Hits;
 use crate::stage::Stage;
-use crate::ui::{self, FocusAnim, INK, paper, txt};
+use crate::ui::{self, FocusAnim, ink, paper, txt};
 use crate::view_sources::SourceUi;
 
 const VISIBLE_ROWS: usize = 7;

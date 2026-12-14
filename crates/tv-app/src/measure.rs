@@ -24,7 +24,7 @@ impl Measurer for SharedMeasure {
         }
         let mut guard = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
         let engine = guard.get_or_insert_with(|| TextEngine::with_fonts(false, &FontSet::bundled()));
-        let mut style = TextStyle::new(size, weight, Color::WHITE);
+        let mut style = TextStyle::new(size, weight, Color::default());
         style = if max_w.is_finite() {
             style.width(max_w)
         } else {

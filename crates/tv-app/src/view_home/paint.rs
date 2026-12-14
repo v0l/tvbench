@@ -118,22 +118,22 @@ impl HomeView {
                 full.h,
             ),
             0.0,
-            INK.alpha(0.88),
-            INK.alpha(0.0),
+            ink().alpha(0.88),
+            ink().alpha(0.0),
             90.0,
         );
         p.gradient(
             Rect::new(full.x, base - 280.0, full.w, full.bottom() - base + 280.0),
             0.0,
-            INK.alpha(0.0),
-            INK.alpha(0.55 + dim * 0.4),
+            ink().alpha(0.0),
+            ink().alpha(0.55 + dim * 0.4),
             180.0,
         );
         p.gradient(
             Rect::new(full.x, full.y, full.w, 220.0),
             0.0,
-            INK.alpha(0.55),
-            INK.alpha(0.0),
+            ink().alpha(0.55),
+            ink().alpha(0.0),
             180.0,
         );
 

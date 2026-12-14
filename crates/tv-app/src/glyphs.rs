@@ -1,26 +1,7 @@
 use tv_core::geom::{Color, Rect};
 use glass_bench_render::Painter;
 
-pub fn icon_color(key: &str) -> Color {
-    match key {
-        "jellyfin" => Color::hex(0x6b5bd6),
-        "emby" => Color::hex(0x3f9b5a),
-        "folder" => Color::hex(0xc98a2b),
-        "radio" => Color::hex(0xc4503f),
-        "dlna" => Color::hex(0x2f8aa0),
-        "live" => Color::hex(0xb5469a),
-        "plugin" => Color::hex(0x6f7a8a),
-        "video" => Color::hex(0x3d7bb5),
-        "audio" => Color::hex(0x8a5bd0),
-        "subtitles" => Color::hex(0xb58a2f),
-        "network" => Color::hex(0x2f9a8a),
-        "remote" => Color::hex(0xc4603f),
-        "updates" => Color::hex(0x4f9a4f),
-        "system" => Color::hex(0x6f7a8a),
-        "accessibility" => Color::hex(0x3f7fb0),
-        _ => Color::hex(0x4f6f8f),
-    }
-}
+pub use crate::theme::icon_color;
 
 fn triangle(p: &mut Painter, r: Rect, color: Color) {
     let n = 14;
@@ -248,7 +229,7 @@ pub fn draw_glyph(p: &mut Painter, rect: Rect, key: &str, color: Color) {
 
 pub fn icon_badge(p: &mut Painter, rect: Rect, key: &str) {
     p.fill(rect, rect.h * 0.28, icon_color(key));
-    draw_glyph(p, rect, key, Color::WHITE);
+    draw_glyph(p, rect, key, crate::theme::Hue::OnBadge.color());
 }
 
 pub fn skip_glyph(p: &mut Painter, rect: Rect, color: Color) {

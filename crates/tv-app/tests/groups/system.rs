@@ -1,6 +1,8 @@
 #![allow(clippy::duplicate_mod)]
 #[path = "../boot_diag.rs"]
 mod boot_diag;
+#[path = "../colour_literals.rs"]
+mod colour_literals;
 #[path = "../device_wiring.rs"]
 mod device_wiring;
 #[path = "../diag.rs"]

@@ -56,6 +56,9 @@ fn main() -> Result<()> {
                 continue;
             }
             let mut app = jellyfin_app().unwrap_or_else(App::stress);
+            if let Some(style) = env("TVBENCH_STYLE") {
+                app.env.settings.style = tv_app::theme::style_or_default(&style).to_string();
+            }
             tv_app::stills::freeze(&mut app);
             app.wait_loaded();
             if let Err(e) = enter(&mut app, &scene) {

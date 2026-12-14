@@ -1,4 +1,5 @@
 use super::*;
+use crate::theme::Hue;
 
 impl DetailsView {
     pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
@@ -14,19 +15,19 @@ impl DetailsView {
         p.snapshot_backdrop();
         p.push_alpha(e);
         p.blurred_backdrop(full, 0.0, 0.85);
-        p.fill(full, 0.0, INK.alpha(0.5));
+        p.fill(full, 0.0, ink().alpha(0.5));
         p.gradient(
             Rect::new(full.x, full.y, full.w, 300.0),
             0.0,
-            INK.alpha(0.6),
-            INK.alpha(0.0),
+            ink().alpha(0.6),
+            ink().alpha(0.0),
             180.0,
         );
         p.gradient(
             Rect::new(full.x, full.bottom() - 480.0, full.w, 480.0),
             0.0,
-            INK.alpha(0.0),
-            INK.alpha(0.85),
+            ink().alpha(0.0),
+            ink().alpha(0.85),
             180.0,
         );
         p.pop_alpha();
@@ -180,7 +181,6 @@ impl DetailsView {
             p.pop_clip();
             p.pop_alpha();
         }
-        let _ = Color::WHITE;
         let _: Option<MediaId> = None;
     }
 
@@ -210,14 +210,14 @@ impl DetailsView {
         let rect = Rect::new(x, y, text_w + icon + pad * 3.0, h);
         let f = self.anim.amt(1, 0).clamp(0.0, 1.0);
         glass_bench_ui::pill_focus(p, &ui::skin(), rect, 18.0, f, 0.14, 24.0);
-        p.ring(rect, 18.0, 2.0, Color::new(1.0, 0.74, 0.38, 0.55 + 0.4 * f));
+        p.ring(rect, 18.0, 2.0, Hue::Notice.color().alpha(0.55 + 0.4 * f));
         let ic = Rect::new(x + pad, y + (h - icon) * 0.5, icon, icon);
-        p.ring(ic, icon * 0.5, 3.0, Color::new(1.0, 0.74, 0.38, 1.0));
+        p.ring(ic, icon * 0.5, 3.0, Hue::Notice.color());
         p.text(
             ic.x,
             ic.y + (icon - 24.0 * 1.25) * 0.5,
             "!",
-            TextStyle::new(24.0, 800, Color::new(1.0, 0.74, 0.38, 1.0))
+            TextStyle::new(24.0, 800, Hue::Notice.color())
                 .width(icon)
                 .align(glass_bench_render::TextAlign::Center)
                 .lines(1),

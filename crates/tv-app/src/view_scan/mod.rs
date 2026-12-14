@@ -2,6 +2,8 @@ mod paint;
 
 use std::sync::Arc;
 
+use crate::theme::Hue;
+
 use glass_bench_render::{Painter, TextAlign, TextStyle};
 use tv_core::focus::Key;
 use tv_core::geom::{Color, Rect};
@@ -16,7 +18,7 @@ use crate::layout::Layout;
 use crate::panel::{Panel, PanelOutcome, PanelRow, meter, paint_backdrop};
 use glass_bench_core::router::Hits;
 use crate::stage::Stage;
-use crate::ui::{self, INK, paper, txt};
+use crate::ui::{self, ink, paper, txt};
 
 pub struct ScanJob {
     pub id: String,
@@ -178,11 +180,11 @@ fn visible_rows(rect: Rect, pitch: f32) -> usize {
     (((rect.h - LIST_HEAD - 12.0) / pitch).floor() as usize).max(1)
 }
 
-fn lock_chip(lock: Lock) -> (&'static str, u32) {
+fn lock_chip(lock: Lock) -> (&'static str, Hue) {
     match lock {
-        Lock::Locked => ("locked", 0x3fae6a),
-        Lock::Searching => ("searching", 0xd9a441),
-        Lock::NoSignal => ("no signal", 0xd0584a),
+        Lock::Locked => ("locked", Hue::Locked),
+        Lock::Searching => ("searching", Hue::Warning),
+        Lock::NoSignal => ("no signal", Hue::NoSignal),
     }
 }
 

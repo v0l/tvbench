@@ -2,7 +2,6 @@ mod panel;
 
 use glass_bench_render::Painter;
 use tv_core::focus::{Focus, Key, Nav};
-use tv_core::geom::Color;
 use tv_core::metadata::enricher::{self, Enricher};
 use tv_core::metadata::{
     Mode, TMDB, TMDB_NOTICE, TVDB, TVDB_NOTICE, secret_ref, service_name,

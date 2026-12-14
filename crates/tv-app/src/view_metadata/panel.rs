@@ -75,7 +75,6 @@ impl Panel for MetadataView {
             (Some(m), _) => m.clone(),
             _ => "Off by default. Only a title and year are sent, never paths or server names".to_string(),
         };
-        let _ = Color::WHITE;
         paint_plain_list(p, &mut self.hits, env, "Metadata", &sub, &rows, self.sel);
     }
 

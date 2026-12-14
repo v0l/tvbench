@@ -17,7 +17,7 @@ use glass_bench_core::input::Point;
 use glass_bench_core::router::{Hits, Reaction, Surface};
 use glass_bench_core::scroll::FocusVia;
 use crate::stage::Stage;
-use crate::ui::{self, Backdrop, FocusAnim, INK, paper};
+use crate::ui::{self, Backdrop, FocusAnim, ink, paper};
 
 pub const ROW_PITCH: f32 = 470.0;
 const ROW_LABEL: f32 = 60.0;

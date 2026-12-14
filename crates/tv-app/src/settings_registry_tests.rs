@@ -88,7 +88,7 @@ fn expected(p: Pref) -> (CategoryId, &'static str) {
         Pref::Deinterlace | Pref::DeinterlaceQuality => (Picture, "Video"),
         #[cfg(feature = "os")]
         Pref::Display | Pref::RefreshMatch => (Picture, "Video"),
-        Pref::Overscan | Pref::Screensaver => (Picture, "Screen"),
+        Pref::Overscan | Pref::Screensaver | Pref::Style => (Picture, "Screen"),
         Pref::Audio(r) => match r {
             AudioRow::Output | AudioRow::Channels | AudioRow::TestSound => (Sound, "Output"),
             AudioRow::Volume | AudioRow::Mute | AudioRow::Delay | AudioRow::Preference => (Sound, "Level"),

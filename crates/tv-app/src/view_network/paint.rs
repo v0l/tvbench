@@ -26,14 +26,12 @@ impl NetworkView {
 
     pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
         let lay = env.layout;
-        p.gradient(lay.full, 0.0, INK, Color::hex(0x161f33), 160.0);
-        p.radial(
-            Rect::new(-200.0, 200.0, 1500.0, 1100.0),
-            0.0,
-            Color::hex(0x2f6b7a).alpha(0.26),
-            Color::hex(0x2f6b7a).alpha(0.0),
+        ui::backdrop(
+            p,
+            lay.full,
+            Hue::WashBlue,
+            &[ui::Glow { rect: Rect::new(-200.0, 200.0, 1500.0, 1100.0), hue: Hue::GlowTeal }],
         );
-        p.snapshot_backdrop();
         self.hits.begin();
         let e = self.appear.value();
         p.push_alpha(e);
@@ -84,7 +82,7 @@ impl NetworkView {
             ),
         };
         match &e.notice {
-            Some(n) => (title, n.clone(), Color::hex(ERROR)),
+            Some(n) => (title, n.clone(), Hue::Error.color()),
             None => (title, line, txt(0.7)),
         }
     }
@@ -112,7 +110,7 @@ impl NetworkView {
         if let Some((text, bad)) = status {
             let panel = Rect::new(x, top, w, 68.0);
             ui::glass(p, panel, 30.0, 0.3);
-            let c = if bad { Color::hex(ERROR) } else { txt(0.9) };
+            let c = if bad { Hue::Error.color() } else { txt(0.9) };
             p.text(
                 x + 40.0,
                 top + 16.0,

@@ -132,6 +132,7 @@ pub mod subtitle_prefs;
 pub mod surface_size;
 pub mod text_widget;
 pub mod textures;
+pub mod theme;
 pub mod ui;
 #[cfg(feature = "os")]
 pub mod uevent;

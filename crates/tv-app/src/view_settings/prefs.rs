@@ -6,6 +6,7 @@ pub enum Pref {
     RenderScale,
     ReducedMotion,
     HighContrast,
+    Style,
     Screensaver,
     Overscan,
     Subtitle(crate::subtitle_prefs::Row),
@@ -57,6 +58,7 @@ impl Pref {
             Pref::RenderScale => "Render scale",
             Pref::ReducedMotion => "Reduced motion",
             Pref::HighContrast => "High contrast",
+            Pref::Style => "Style",
             Pref::Screensaver => "Screensaver",
             Pref::Overscan => "Safe area margin",
             Pref::Subtitle(r) => r.label(),
@@ -108,6 +110,7 @@ impl Pref {
             Pref::RenderScale,
             Pref::ReducedMotion,
             Pref::HighContrast,
+            Pref::Style,
             Pref::Screensaver,
             Pref::Overscan,
             Pref::KeyHints,
@@ -161,6 +164,7 @@ pub struct Settings {
     pub render_scale: Option<f32>,
     pub overscan: u32,
     pub screensaver: usize,
+    pub style: String,
     pub subtitles: crate::subtitle_prefs::SubtitlePrefs,
     pub key_hints: bool,
     pub hdr_output: bool,
@@ -179,6 +183,7 @@ impl Default for Settings {
             render_scale: None,
             overscan: 0,
             screensaver: 0,
+            style: crate::theme::STYLES[0].to_string(),
             subtitles: crate::subtitle_prefs::SubtitlePrefs::default(),
             key_hints: true,
             hdr_output: std::env::var("TVBENCH_HDR").map_or(true, |v| v != "off"),
@@ -222,6 +227,20 @@ pub fn idle_label(choice: usize) -> String {
         s if s < 3600 => format!("After {} min", s / 60),
         s => format!("After {} h", s / 3600),
     }
+}
+
+pub fn style_label(style: &str) -> String {
+    let mut c = style.chars();
+    c.next()
+        .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+        .unwrap_or_default()
+}
+
+pub fn style_index(style: &str) -> usize {
+    crate::theme::STYLES
+        .iter()
+        .position(|s| *s == style)
+        .unwrap_or(0)
 }
 
 pub fn quality_label(q: Option<Quality>) -> &'static str {
