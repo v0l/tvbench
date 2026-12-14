@@ -47,10 +47,19 @@ pub fn app_usage() -> String {
 }
 
 pub fn unknown_arguments(args: &[String], bench_requested: bool) -> Option<String> {
-    if args.is_empty() || bench_requested {
+    let unknown: Vec<&str> = args
+        .iter()
+        .map(String::as_str)
+        .filter(|a| !is_launch_parameters(a))
+        .collect();
+    if unknown.is_empty() || bench_requested {
         return None;
     }
-    Some(format!("unknown arguments: {}\n{}", args.join(" "), app_usage()))
+    Some(format!("unknown arguments: {}\n{}", unknown.join(" "), app_usage()))
+}
+
+fn is_launch_parameters(arg: &str) -> bool {
+    arg.starts_with('{') && serde_json::from_str::<serde_json::Value>(arg).is_ok_and(|v| v.is_object())
 }
 
 pub const USAGE: &str = "usage: tvbench config path | export [--with-secrets] | import FILE | get KEY | set KEY VALUE | keys\n       tvbench db check | clear-cache\n       tvbench log path | tail [-n N] | export | level [info|debug|trace|FILTER]";
@@ -145,6 +154,8 @@ mod tests {
         let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert!(unknown_arguments(&[], false).is_none());
         assert!(unknown_arguments(&a(&["--bench"]), true).is_none());
+        assert!(unknown_arguments(&a(&[r#"{"@system_native_app":true,"nid":"org.tvbench.app"}"#]), false).is_none());
+        assert!(unknown_arguments(&a(&["{not json"]), false).is_some());
         for bad in [&["--wat"][..], &["play"], &["nonsense", "x"], &["-x"]] {
             let message = unknown_arguments(&a(bad), false).unwrap();
             assert!(message.contains("usage: tvbench"), "{message}");

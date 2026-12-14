@@ -73,6 +73,8 @@ fn main() -> anyhow::Result<()> {
         .map_err(anyhow::Error::msg)?;
     if let Some(message) = tv_app::cli::unknown_arguments(&args, options.is_some()) {
         eprintln!("{message}");
+        log::error!("tvbench refused to start: {message}");
+        tv_app::app_log::flush();
         std::process::exit(2);
     }
     if options.as_ref().is_some_and(|o| o.passes) {
