@@ -129,23 +129,9 @@ impl SetupView {
         }
     }
 
-    pub(super) fn paint_waiting(&self, p: &mut Painter, y: f32, reduced: bool) {
+    pub(super) fn paint_waiting(&mut self, p: &mut Painter, y: f32, reduced: bool) {
         let track = Rect::new(self.geo.x, y, 560.0, 10.0);
-        p.fill(track, 5.0, paper(0.12));
-        p.push_clip(track);
-        if reduced {
-            p.fill(
-                Rect::new(track.x, track.y, track.w * 0.4, track.h),
-                5.0,
-                paper(0.8),
-            );
-        } else {
-            let sweep = (self.t * 0.7).rem_euclid(1.6) / 1.6;
-            let w = 180.0;
-            let x = track.x - w + (track.w + w) * sweep;
-            p.fill(Rect::new(x, track.y, w, track.h), 5.0, paper(0.85));
-        }
-        p.pop_clip();
+        self.busy.bar(p, track, reduced);
     }
 
     pub(super) fn paint_done(&self, p: &mut Painter, top: f32) {

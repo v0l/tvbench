@@ -52,6 +52,7 @@ impl SourceUi {
         }
         self.hits.step_rows(dt);
         self.flow.step(dt);
+        self.busy.step(dt);
         self.keys.step(dt, env.settings.reduced);
     }
 

@@ -318,27 +318,9 @@ impl SourceUi {
         );
     }
 
-    pub(super) fn paint_working(&self, p: &mut Painter, x: f32, top: f32, w: f32, reduced: bool) {
-        let panel = Rect::new(x, top, w, 160.0);
-        ui::glass(p, panel, 40.0, 0.25);
-        let n = 3;
-        for i in 0..n {
-            let phase = if reduced {
-                0.6
-            } else {
-                0.5 + 0.5 * (self.t * 4.0 - i as f32 * 0.9).sin()
-            };
-            p.fill(
-                Rect::new(
-                    panel.x + panel.w * 0.5 - 60.0 + i as f32 * 50.0,
-                    panel.y + 64.0,
-                    28.0,
-                    28.0,
-                ),
-                14.0,
-                paper(0.25 + 0.7 * phase),
-            );
-        }
+    pub(super) fn paint_working(&mut self, p: &mut Painter, x: f32, top: f32, w: f32, reduced: bool) {
+        self.busy
+            .panel(p, Rect::new(x, top, w, 160.0), reduced);
     }
 
     pub(super) fn keyboard_stage(

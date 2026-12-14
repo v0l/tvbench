@@ -98,6 +98,7 @@ pub struct SetupView {
     geo: Geo,
     hits: Hits,
     flow: crate::flow_list::FlowList,
+    busy: crate::busy::Busy,
     source_ui: SourceUi,
 }
 
@@ -250,6 +251,7 @@ impl SetupView {
             geo: Geo::new(&Layout::design()),
             hits: crate::ui::hits(),
             flow: crate::flow_list::FlowList::new(),
+            busy: crate::busy::Busy::new(),
             source_ui: {
                 let mut u = SourceUi::new();
                 u.heading = "";
@@ -390,6 +392,7 @@ impl SetupView {
         }
         self.hits.step_rows(dt);
         self.flow.step(dt);
+        self.busy.step(dt);
         self.keys.step(dt, env.settings.reduced);
     }
 }

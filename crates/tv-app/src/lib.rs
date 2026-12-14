@@ -20,6 +20,7 @@ pub mod power_health;
 pub mod pw_xruns;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod stream_tap;
+pub mod busy;
 pub mod bench;
 #[cfg(feature = "os")]
 pub mod cec_link;
