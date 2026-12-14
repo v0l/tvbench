@@ -233,7 +233,12 @@ impl Panel for LogsView {
             (None, Some(m)) => m.clone(),
             (None, None) => "What the app did, for finding out what went wrong".to_string(),
         };
-        self.list.plain(p, &mut self.hits, env, "Logs", &sub, &rows, selected);
+        self.list.paint(
+            p,
+            &mut self.hits,
+            env,
+            &crate::panel_list::ListLook::of("Logs", &sub, &rows, selected),
+        );
     }
 
     fn hits(&self) -> &Hits {

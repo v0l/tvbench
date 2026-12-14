@@ -2567,12 +2567,23 @@ impl App {
             && let Some(text) = synopsis.as_deref()
         {
             let w = (lay.col_w() * 0.55).clamp(640.0, 1000.0);
-            let mut lines: Vec<(&str, glass_bench_widgets::Role, usize)> =
-                vec![(&s.title, glass_bench_widgets::Role::Title, 2)];
+            let mut lines = vec![crate::overlay_cards::CardLine::new(
+                &s.title,
+                glass_bench_widgets::Role::Title,
+                2,
+            )];
             if let Some(line) = episode.as_deref() {
-                lines.push((line, glass_bench_widgets::Role::Hint, 1));
+                lines.push(crate::overlay_cards::CardLine::new(
+                    line,
+                    glass_bench_widgets::Role::Hint,
+                    1,
+                ));
             }
-            lines.push((text, glass_bench_widgets::Role::Body, 6));
+            lines.push(crate::overlay_cards::CardLine::new(
+                text,
+                glass_bench_widgets::Role::Body,
+                6,
+            ));
             st.cards.fitted_card(p, (lay.col_x(), 96.0), w, &lines);
         }
         hits

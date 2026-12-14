@@ -76,7 +76,12 @@ impl Panel for MetadataView {
             (Some(m), _) => m.clone(),
             _ => "Off by default. Only a title and year are sent, never paths or server names".to_string(),
         };
-        self.list.plain(p, &mut self.hits, env, "Metadata", &sub, &rows, self.sel);
+        self.list.paint(
+            p,
+            &mut self.hits,
+            env,
+            &crate::panel_list::ListLook::of("Metadata", &sub, &rows, self.sel),
+        );
     }
 
     fn hits(&self) -> &Hits {

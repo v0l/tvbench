@@ -1,12 +1,9 @@
-use glass_bench_core::Scale;
-use glass_bench_core::nav::NavStack;
 use glass_bench_render::Painter;
-use glass_bench_widgets::{Align, Id, Query, Responses, Role, Space, Tree, Ui};
+use glass_bench_widgets::{Align, Id, Query, Responses, Role, Space, Tree};
 use tv_core::geom::Rect;
 
-use crate::measure::SharedMeasure;
+use crate::pane::Pane;
 use crate::theme::Hue;
-use crate::ui;
 
 pub const HEAD_H: f32 = 132.0;
 pub const NOTE_H: f32 = 34.0;
@@ -63,18 +60,16 @@ pub fn status(t: &mut Tree, s: &Status) {
     t.end();
 }
 
+#[derive(Default)]
 pub struct PageHead {
-    ui: Ui,
-    nav: NavStack<u32>,
-}
-
-impl Default for PageHead {
-    fn default() -> Self {
-        PageHead::new()
-    }
+    pane: Pane,
 }
 
 impl PageHead {
+    pub fn new() -> PageHead {
+        PageHead::default()
+    }
+
     pub fn steps(
         &mut self,
         p: &mut Painter,
@@ -84,61 +79,27 @@ impl PageHead {
         done: usize,
         current: Option<usize>,
     ) {
-        self.ui.look = ui::look();
-        self.ui.scale = Scale {
-            factor: 1.0,
-            width_dp: area.w,
-            height_dp: area.h,
-        };
         let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
             t.row().align(Align::Center).h(area.h);
             t.label(brand).role(Role::Title).flex(1.0);
             t.stepper(Id::new("setup-steps"), labels, done, current);
             t.end();
         };
-        SharedMeasure::begin_frame();
-        self.ui
-            .frame(&mut self.nav, &[], 0.0, &mut SharedMeasure, &mut build);
-        p.push_translate(area.x, area.y);
-        self.ui.paint(p);
-        p.pop_transform();
-    }
-    pub fn new() -> PageHead {
-        PageHead {
-            ui: Ui::new(
-                ui::look(),
-                Scale {
-                    factor: 1.0,
-                    width_dp: 1.0,
-                    height_dp: 1.0,
-                },
-            ),
-            nav: NavStack::new(0),
-        }
+        self.pane.run(p, area, false, &mut build);
     }
 
     pub fn paint(&mut self, p: &mut Painter, at: Rect, title: &str, sub: &str, s: &Status) -> f32 {
         let gap = if s.lines.is_empty() { 0.0 } else { 16.0 };
         let note_h = if s.note.is_some() { NOTE_H } else { 0.0 };
         let h = HEAD_H + note_h + status_h(s.lines.len()) + gap;
-        self.ui.look = ui::look();
-        self.ui.scale = Scale {
-            factor: 1.0,
-            width_dp: at.w,
-            height_dp: h,
-        };
         let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
             t.col().align(Align::Stretch);
             head_with(t, title, sub, s.note);
             status(t, s);
             t.end();
         };
-        SharedMeasure::begin_frame();
-        self.ui
-            .frame(&mut self.nav, &[], 0.0, &mut SharedMeasure, &mut build);
-        p.push_translate(at.x, at.y);
-        self.ui.paint(p);
-        p.pop_transform();
+        self.pane
+            .run(p, Rect::new(at.x, at.y, at.w, h), false, &mut build);
         at.y + h
     }
 }

@@ -84,6 +84,7 @@ pub mod os_updates;
 pub mod osk;
 pub mod overlay;
 pub mod overlay_cards;
+pub mod pane;
 pub mod overlay_view;
 pub mod page;
 pub mod page_head;

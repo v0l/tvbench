@@ -1,16 +1,13 @@
-use glass_bench_core::Scale;
-use glass_bench_core::nav::NavStack;
 use glass_bench_core::router::Hits;
 use glass_bench_render::Painter;
-use glass_bench_widgets::{Align, Id, Query, Responses, Role, Space, Tree, Ui};
+use glass_bench_widgets::{Align, Id, Query, Responses, Role, Space, Tree};
 use tv_core::geom::Rect;
 
 use crate::app::Env;
-use crate::measure::SharedMeasure;
 use crate::page_head::{HEAD_H, rgb};
+use crate::pane::Pane;
 use crate::panel::{PanelRow, ROW_H, ROW_PITCH};
 use crate::theme::Hue;
-use crate::ui;
 
 const LIST: Id = Id::new("panel-list");
 const PAD: f32 = 12.0;
@@ -24,17 +21,21 @@ pub struct ListLook<'a> {
     pub selected: usize,
 }
 
-pub struct PanelList {
-    ui: Ui,
-    nav: NavStack<u32>,
-    origin: (f32, f32),
-    dt: f32,
+impl<'a> ListLook<'a> {
+    pub fn of(title: &'a str, sub: &'a str, rows: &'a [PanelRow], selected: usize) -> ListLook<'a> {
+        ListLook {
+            title,
+            sub,
+            header_meter: None,
+            rows,
+            selected,
+        }
+    }
 }
 
-impl Default for PanelList {
-    fn default() -> Self {
-        PanelList::new()
-    }
+#[derive(Default)]
+pub struct PanelList {
+    pane: Pane,
 }
 
 fn row_id(n: usize) -> Id {
@@ -84,43 +85,11 @@ fn build_row(t: &mut Tree, n: usize, row: &PanelRow, sel: bool) {
 
 impl PanelList {
     pub fn new() -> PanelList {
-        PanelList {
-            ui: Ui::new(
-                ui::look(),
-                Scale {
-                    factor: 1.0,
-                    width_dp: 1.0,
-                    height_dp: 1.0,
-                },
-            ),
-            nav: NavStack::new(0),
-            origin: (0.0, 0.0),
-            dt: 0.0,
-        }
+        PanelList::default()
     }
 
     pub fn step(&mut self, dt: f32) {
-        self.dt += dt;
-    }
-
-    pub fn plain(
-        &mut self,
-        p: &mut Painter,
-        hits: &mut Hits,
-        env: &Env,
-        title: &str,
-        sub: &str,
-        rows: &[PanelRow],
-        selected: usize,
-    ) -> usize {
-        let look = ListLook {
-            title,
-            sub,
-            header_meter: None,
-            rows,
-            selected,
-        };
-        self.paint(p, hits, env, &look)
+        self.pane.step(dt);
     }
 
     pub fn paint(&mut self, p: &mut Painter, hits: &mut Hits, env: &Env, look: &ListLook) -> usize {
@@ -132,15 +101,7 @@ impl PanelList {
         let visible = ((room / ROW_PITCH).floor() as usize).clamp(2, 14);
         let shown = look.rows.len().min(visible);
         let list_h = shown.max(1) as f32 * ROW_PITCH + PAD;
-        let h = HEAD_H + list_h;
-        self.origin = (x, top);
-        self.ui.look = ui::look();
-        self.ui.reduced = env.settings.reduced;
-        self.ui.scale = Scale {
-            factor: 1.0,
-            width_dp: w,
-            height_dp: h,
-        };
+        let area = Rect::new(x, top, w, HEAD_H + list_h);
         let anchor = lay.anchor_within(top + HEAD_H + PAD, shown.max(1) as f32 * ROW_PITCH);
         let spec = tv_core::scroll::ScrollSpec::new(look.rows.len() as f32, visible as f32, anchor);
         let target = tv_core::scroll::scroll_target(&spec, look.selected as f32, 1.0).round();
@@ -176,23 +137,18 @@ impl PanelList {
             t.end();
             t.end();
         };
-        SharedMeasure::begin_frame();
         if !look.rows.is_empty() {
-            self.ui.set_focus(row_id(look.selected));
+            self.pane.ui.set_focus(row_id(look.selected));
         }
-        let dt = std::mem::take(&mut self.dt);
-        self.ui
-            .frame(&mut self.nav, &[], dt, &mut SharedMeasure, &mut build);
+        self.pane.layout(area, env.settings.reduced, &mut build);
         let panel = Rect::new(x, top + HEAD_H, w, list_h);
         for n in first..(first + shown).min(look.rows.len()) {
-            let r = self.ui.responses.get(row_id(n)).rect;
+            let r = self.pane.ui.responses.get(row_id(n)).rect;
             if r.w > 0.0 {
                 hits.item(Rect::new(x + r.x, top + r.y, r.w, r.h), Some(panel), n, 0);
             }
         }
-        p.push_translate(x, top);
-        self.ui.paint(p);
-        p.pop_transform();
+        self.pane.draw(p, area);
         shown
     }
 }

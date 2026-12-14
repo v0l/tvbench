@@ -299,10 +299,14 @@ impl SourceUi {
                 selectable: true,
             })
             .collect();
-        let offset = self.hits.row_offset();
-        let sel = self.sel.target.round().max(0.0) as usize;
-        self.flow
-            .paint(p, &mut self.hits, panel, &flow, offset, sel, env.settings.reduced);
+        self.flow.show_following(
+            p,
+            &mut self.hits,
+            panel,
+            &flow,
+            self.sel.target,
+            env.settings.reduced,
+        );
     }
 
     pub(super) fn paint_code(&self, p: &mut Painter, x: f32, top: f32, w: f32, code: Option<&str>) {

@@ -108,10 +108,14 @@ impl SetupView {
                     selectable: true,
                 })
                 .collect();
-            let offset = self.hits.row_offset();
-            let sel = self.sel.target.round().max(0.0) as usize;
-            self.flow
-                .paint(p, &mut self.hits, panel, &flow, offset, sel, reduced);
+            self.flow.show_following(
+                p,
+                &mut self.hits,
+                panel,
+                &flow,
+                self.sel.target,
+                reduced,
+            );
         }
     }
 

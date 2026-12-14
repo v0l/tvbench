@@ -295,7 +295,12 @@ impl Panel for FixMatchView {
         } else {
             format!("Pick the right match for {}", self.title)
         };
-        self.list.plain(p, &mut self.hits, env, "Fix match", &sub, &rows, self.sel);
+        self.list.paint(
+            p,
+            &mut self.hits,
+            env,
+            &crate::panel_list::ListLook::of("Fix match", &sub, &rows, self.sel),
+        );
     }
 
     fn hits(&self) -> &Hits {

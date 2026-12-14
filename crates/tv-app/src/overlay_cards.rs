@@ -1,90 +1,53 @@
-use glass_bench_core::Scale;
-use glass_bench_core::nav::NavStack;
 use glass_bench_render::Painter;
 use glass_bench_widgets::look::glass_stack;
-use glass_bench_widgets::{
-    Align, Id, Query, Responses, Role, Space, Surface, SurfaceStyle, Tree, Ui,
-};
-use tv_core::geom::Rect;
+use glass_bench_widgets::{Align, Id, Query, Responses, Role, Space, Surface, SurfaceStyle, Tree};
+use tv_core::geom::{Color, Rect};
 
-use crate::measure::SharedMeasure;
+use crate::pane::Pane;
+use crate::theme::Hue;
 use crate::ui;
 
 const PILL: Id = Id::new("busy-pill");
 const SKIP: Id = Id::new("skip-button");
 const FIT: Id = Id::new("fitted-card");
 
+#[derive(Default)]
 pub struct OverlayCards {
-    ui: Ui,
-    nav: NavStack<u32>,
-    dt: f32,
+    pane: Pane,
 }
 
-impl Default for OverlayCards {
-    fn default() -> Self {
-        OverlayCards::new()
+pub struct CardLine<'a> {
+    pub text: &'a str,
+    pub role: Role,
+    pub lines: usize,
+}
+
+impl<'a> CardLine<'a> {
+    pub fn new(text: &'a str, role: Role, lines: usize) -> CardLine<'a> {
+        CardLine { text, role, lines }
+    }
+}
+
+fn glass_style(dark: f32) -> SurfaceStyle {
+    SurfaceStyle::new(glass_stack(&ui::theme(), dark))
+}
+
+fn card_lines(t: &mut Tree, lines: &[CardLine]) {
+    for l in lines {
+        let label = t.label(l.text).role(l.role).wrap_lines(l.lines);
+        if l.role != Role::Title {
+            label.dim();
+        }
     }
 }
 
 impl OverlayCards {
     pub fn new() -> OverlayCards {
-        OverlayCards {
-            ui: Ui::new(
-                ui::look(),
-                Scale {
-                    factor: 1.0,
-                    width_dp: 1.0,
-                    height_dp: 1.0,
-                },
-            ),
-            nav: NavStack::new(0),
-            dt: 0.0,
-        }
+        OverlayCards::default()
     }
 
     pub fn step(&mut self, dt: f32) {
-        self.dt += dt;
-    }
-
-    fn measure(
-        &mut self,
-        at: Rect,
-        reduced: bool,
-        build: &mut dyn FnMut(&mut Tree, &Responses, &Query),
-    ) {
-        self.ui.look = ui::look();
-        self.ui.reduced = reduced;
-        self.ui.scale = Scale {
-            factor: 1.0,
-            width_dp: at.w,
-            height_dp: at.h,
-        };
-        SharedMeasure::begin_frame();
-        self.ui
-            .frame(&mut self.nav, &[], 0.0, &mut SharedMeasure, build);
-    }
-
-    fn run(
-        &mut self,
-        p: &mut Painter,
-        at: Rect,
-        reduced: bool,
-        build: &mut dyn FnMut(&mut Tree, &Responses, &Query),
-    ) {
-        self.ui.look = ui::look();
-        self.ui.reduced = reduced;
-        self.ui.scale = Scale {
-            factor: 1.0,
-            width_dp: at.w,
-            height_dp: at.h,
-        };
-        SharedMeasure::begin_frame();
-        let dt = std::mem::take(&mut self.dt);
-        self.ui
-            .frame(&mut self.nav, &[], dt, &mut SharedMeasure, build);
-        p.push_translate(at.x, at.y);
-        self.ui.paint(p);
-        p.pop_transform();
+        self.pane.step(dt);
     }
 
     pub fn busy_pill(
@@ -112,15 +75,15 @@ impl OverlayCards {
             t.end();
         };
         let at = Rect::new(0.0, 0.0, max_w, 200.0);
-        self.measure(at, reduced, &mut build);
-        let r = self.ui.responses.get(PILL).rect;
+        self.pane.layout(at, reduced, &mut build);
+        let r = self.pane.ui.responses.get(PILL).rect;
         let origin = Rect::new(
             centre.0 - r.w * 0.5 - r.x,
             centre.1 - r.h * 0.5 - r.y,
             max_w,
             200.0,
         );
-        self.run(p, origin, reduced, &mut build);
+        self.pane.run(p, origin, reduced, &mut build);
     }
 
     pub fn skip_button(
@@ -130,7 +93,7 @@ impl OverlayCards {
         max_w: f32,
         label: &str,
         focused: bool,
-        accent: tv_core::geom::Color,
+        accent: Color,
     ) -> Rect {
         let glass = glass_style(0.7);
         let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
@@ -146,17 +109,17 @@ impl OverlayCards {
             t.end();
         };
         if focused {
-            self.ui.set_focus(SKIP);
+            self.pane.ui.set_focus(SKIP);
         }
         let at = Rect::new(0.0, 0.0, max_w, 140.0);
-        self.measure(at, false, &mut build);
-        let r = self.ui.responses.get(SKIP).rect;
+        self.pane.layout(at, false, &mut build);
+        let r = self.pane.ui.responses.get(SKIP).rect;
         let origin = Rect::new(right_top.0 - r.w - r.x, right_top.1 - r.y, max_w, 140.0);
         let rect = Rect::new(right_top.0 - r.w, right_top.1, r.w, r.h);
         if focused {
             p.glow(rect, 44.0, 50.0, accent.alpha(0.55));
         }
-        self.run(p, origin, false, &mut build);
+        self.pane.run(p, origin, false, &mut build);
         rect
     }
 
@@ -165,7 +128,7 @@ impl OverlayCards {
         p: &mut Painter,
         origin: (f32, f32),
         w: f32,
-        lines: &[(&str, Role, usize)],
+        lines: &[CardLine],
     ) -> Rect {
         let glass = glass_style(0.72);
         let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
@@ -177,28 +140,16 @@ impl OverlayCards {
                 .pad(Space::Lg)
                 .w(w)
                 .align(Align::Stretch);
-            for (text, role, n) in lines {
-                let l = t.label(text).role(*role).wrap_lines(*n);
-                if *role != Role::Title {
-                    l.dim();
-                }
-            }
+            card_lines(t, lines);
             t.end();
             t.end();
         };
         let at = Rect::new(origin.0, origin.1, w, 900.0);
-        self.measure(at, false, &mut build);
-        let r = self.ui.responses.get(FIT).rect;
+        self.pane.layout(at, false, &mut build);
+        let r = self.pane.ui.responses.get(FIT).rect;
         let rect = Rect::new(origin.0 + r.x, origin.1 + r.y, r.w, r.h);
-        p.shadow(
-            rect,
-            36.0,
-            60.0,
-            crate::theme::Hue::Shadow.color().alpha(0.5),
-            0.0,
-            14.0,
-        );
-        self.run(p, at, false, &mut build);
+        p.shadow(rect, 36.0, 60.0, Hue::Shadow.color().alpha(0.5), 0.0, 14.0);
+        self.pane.run(p, at, false, &mut build);
         rect
     }
 
@@ -206,9 +157,9 @@ impl OverlayCards {
         &mut self,
         p: &mut Painter,
         at: Rect,
-        lines: &[(&str, Role, usize)],
+        lines: &[CardLine],
         shadow: bool,
-        ring: Option<tv_core::geom::Color>,
+        ring: Option<Color>,
     ) -> Rect {
         let glass = glass_style(0.8);
         let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
@@ -217,42 +168,16 @@ impl OverlayCards {
                 .gap(Space::Sm)
                 .pad(Space::Lg)
                 .align(Align::Stretch);
-            for (text, role, n) in lines {
-                let l = t.label(text).role(*role).wrap_lines(*n);
-                if *role != Role::Title {
-                    l.dim();
-                }
-            }
+            card_lines(t, lines);
             t.end();
         };
         if shadow {
-            p.shadow(
-                at,
-                32.0,
-                50.0,
-                crate::theme::Hue::Shadow.color().alpha(0.5),
-                0.0,
-                12.0,
-            );
+            p.shadow(at, 32.0, 50.0, Hue::Shadow.color().alpha(0.5), 0.0, 12.0);
         }
         if let Some(c) = ring {
             p.ring(at.inflate(4.0), 36.0, 4.0, c);
         }
-        self.run(p, at, false, &mut build);
+        self.pane.run(p, at, false, &mut build);
         at
     }
-
-    pub fn notice(&mut self, p: &mut Painter, at: Rect, title: &str, body: &str) {
-        self.text_card(
-            p,
-            at,
-            &[(title, Role::Title, 1), (body, Role::Body, 2)],
-            false,
-            None,
-        );
-    }
-}
-
-fn glass_style(dark: f32) -> SurfaceStyle {
-    SurfaceStyle::new(glass_stack(&ui::theme(), dark))
 }

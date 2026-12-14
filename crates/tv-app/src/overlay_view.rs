@@ -2,6 +2,7 @@ use tv_core::geom::{Color, Rect};
 use tv_core::motion::{Tween, curve, time};
 use glass_bench_render::{Painter, TextAlign, TextStyle};
 use glass_bench_widgets::Role;
+use crate::overlay_cards::CardLine;
 
 use crate::layout::Layout;
 use crate::overlay::{self, Chip, Focus, Menu, Overlay};
@@ -292,11 +293,19 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
                 w,
                 230.0,
             );
-            st.cards.notice(
+            st.cards.text_card(
                 p,
                 rect,
-                "The stream has stalled",
-                "Select tries again from the same place. Back stops playback.",
+                &[
+                    CardLine::new("The stream has stalled", Role::Title, 1),
+                    CardLine::new(
+                        "Select tries again from the same place. Back stops playback.",
+                        Role::Body,
+                        2,
+                    ),
+                ],
+                false,
+                None,
             );
         }
         if let Some(sk) = skip_label(s) {
@@ -321,9 +330,9 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
                 p,
                 rect,
                 &[
-                    (&head, Role::Hint, 1),
-                    (&n.title, Role::Title, 2),
-                    ("Select plays now. Back stays here.", Role::Hint, 1),
+                    CardLine::new(&head, Role::Hint, 1),
+                    CardLine::new(&n.title, Role::Title, 2),
+                    CardLine::new("Select plays now. Back stays here.", Role::Hint, 1),
                 ],
                 true,
                 ring,

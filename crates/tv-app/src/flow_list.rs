@@ -1,13 +1,11 @@
-use glass_bench_core::Scale;
-use glass_bench_core::nav::NavStack;
 use glass_bench_core::router::Hits;
 use glass_bench_render::Painter;
-use glass_bench_widgets::{Align, Id, Query, Responses, Role, Space, Tree, Ui};
+use glass_bench_widgets::{Align, Id, Query, Responses, Role, Space, Tree};
 use tv_core::geom::Rect;
 
 use crate::glyphs::icon_badge;
-use crate::measure::SharedMeasure;
 use crate::page_head::rgb;
+use crate::pane::Pane;
 use crate::theme::Hue;
 use crate::ui;
 
@@ -27,16 +25,16 @@ pub struct FlowRow<'a> {
     pub selectable: bool,
 }
 
+#[derive(Default)]
 pub struct FlowList {
-    ui: Ui,
-    nav: NavStack<u32>,
-    dt: f32,
+    pane: Pane,
 }
 
-impl Default for FlowList {
-    fn default() -> Self {
-        FlowList::new()
-    }
+#[derive(Clone, Copy)]
+pub struct FlowState {
+    pub scroll: f32,
+    pub sel: usize,
+    pub reduced: bool,
 }
 
 fn row_id(n: usize) -> Id {
@@ -86,22 +84,30 @@ fn build_row(t: &mut Tree, n: usize, row: &FlowRow) {
 
 impl FlowList {
     pub fn new() -> FlowList {
-        FlowList {
-            ui: Ui::new(
-                ui::look(),
-                Scale {
-                    factor: 1.0,
-                    width_dp: 1.0,
-                    height_dp: 1.0,
-                },
-            ),
-            nav: NavStack::new(0),
-            dt: 0.0,
-        }
+        FlowList::default()
+    }
+
+    pub fn show_following(
+        &mut self,
+        p: &mut Painter,
+        hits: &mut Hits,
+        panel: Rect,
+        rows: &[FlowRow],
+        selected: f32,
+        reduced: bool,
+    ) {
+        let scroll = hits.row_offset();
+        let sel = selected.round().max(0.0) as usize;
+        let state = FlowState {
+            scroll,
+            sel,
+            reduced,
+        };
+        self.paint(p, hits, panel, rows, state);
     }
 
     pub fn step(&mut self, dt: f32) {
-        self.dt += dt;
+        self.pane.step(dt);
     }
 
     pub fn paint(
@@ -110,19 +116,16 @@ impl FlowList {
         hits: &mut Hits,
         panel: Rect,
         rows: &[FlowRow],
-        scroll: f32,
-        sel: usize,
-        reduced: bool,
+        state: FlowState,
     ) {
+        let FlowState {
+            scroll,
+            sel,
+            reduced,
+        } = state;
         let shown = ((panel.h - PAD) / ROW_PITCH).round() as usize;
         let first = (scroll.round().max(0.0) as usize).min(rows.len().saturating_sub(shown));
-        self.ui.look = ui::look();
-        self.ui.reduced = reduced;
-        self.ui.scale = Scale {
-            factor: 1.0,
-            width_dp: panel.w,
-            height_dp: panel.h,
-        };
+        let last = (first + shown).min(rows.len());
         let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
             t.panel()
                 .pad_xy(Space::Sm, Space::Sm)
@@ -135,28 +138,23 @@ impl FlowList {
             t.end();
         };
         if rows.get(sel).is_some_and(|r| r.selectable) {
-            self.ui.set_focus(row_id(sel));
+            self.pane.ui.set_focus(row_id(sel));
         }
-        SharedMeasure::begin_frame();
-        let dt = std::mem::take(&mut self.dt);
-        self.ui
-            .frame(&mut self.nav, &[], dt, &mut SharedMeasure, &mut build);
+        self.pane.layout(panel, reduced, &mut build);
         let at = |r: glass_bench_core::Rect| Rect::new(panel.x + r.x, panel.y + r.y, r.w, r.h);
-        for n in first..(first + shown).min(rows.len()) {
-            if !rows[n].selectable {
+        for (n, row) in rows.iter().enumerate().take(last).skip(first) {
+            if !row.selectable {
                 continue;
             }
-            let r = self.ui.responses.get(row_id(n)).rect;
+            let r = self.pane.ui.responses.get(row_id(n)).rect;
             if r.w > 0.0 {
                 hits.item(at(r), Some(panel), n, 0);
             }
         }
-        p.push_translate(panel.x, panel.y);
-        self.ui.paint(p);
-        p.pop_transform();
-        for n in first..(first + shown).min(rows.len()) {
-            if let Some(icon) = rows[n].icon {
-                let r = self.ui.responses.get(badge_id(n)).rect;
+        self.pane.draw(p, panel);
+        for (n, row) in rows.iter().enumerate().take(last).skip(first) {
+            if let Some(icon) = row.icon {
+                let r = self.pane.ui.responses.get(badge_id(n)).rect;
                 if r.w > 0.0 {
                     icon_badge(p, at(r), icon);
                 }

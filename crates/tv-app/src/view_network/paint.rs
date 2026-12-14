@@ -132,9 +132,11 @@ impl NetworkView {
             &mut self.hits,
             panel,
             &flow,
-            first as f32,
-            sel,
-            env.settings.reduced,
+            crate::flow_list::FlowState {
+                scroll: first as f32,
+                sel,
+                reduced: env.settings.reduced,
+            },
         );
     }
 

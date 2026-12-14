@@ -140,7 +140,12 @@ impl Panel for TunerView {
             let busy = rows.iter().filter(|r| r.meter.is_some()).count();
             format!("{} frontends, {} in use", rows.len(), busy)
         };
-        self.list.plain(p, &mut self.hits, env, "Tuner", &sub, &rows, self.sel);
+        self.list.paint(
+            p,
+            &mut self.hits,
+            env,
+            &crate::panel_list::ListLook::of("Tuner", &sub, &rows, self.sel),
+        );
     }
 
     fn hits(&self) -> &Hits {
