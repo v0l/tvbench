@@ -392,7 +392,7 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
         && let Some(info) = v.programme
     {
         let rect = Rect::new(placed.bar.x, placed.bar.y - 16.0 - card_h, placed.bar.w, card_h);
-        crate::programme_card::draw_programme_summary(p, rect, info, lay.stacked(), 1.0);
+        st.programme_card.summary(p, rect, info, lay.stacked(), 1.0);
         hits.programme = Some(rect);
     }
     p.pop_alpha();
@@ -418,7 +418,7 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
                 Some(info) => {
                     let top = lay.full.y.max(0.0) + 48.0;
                     let rect = crate::programme_card::panel_rect(st, info, placed.bar, top, 1100.0);
-                    let panel = crate::programme_card::paint_panel(p, rect, info, accent);
+                    let panel = st.programme_card.panel(p, rect, info);
                     hits.panel_back = Some(panel.back);
                     (panel.rect, Vec::new())
                 }

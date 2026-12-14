@@ -2506,7 +2506,9 @@ impl App {
             } else {
                 "Radio"
             };
-            crate::radio_screen::paint(
+            let screen = &mut st.radio;
+            screen.show(
+                &mut st.programme_card,
                 p,
                 lay,
                 &crate::radio_screen::RadioLook {
@@ -2793,7 +2795,7 @@ impl App {
             let a = (1.0 - (self.banner_age - (BANNER_SECS - 0.4)).max(0.0) / 0.4).clamp(0.0, 1.0);
             let h = crate::programme_card::card_height(lay.stacked());
             let r = Rect::new(lay.col_x(), lay.h - 56.0 - h, lay.col_w(), h);
-            crate::programme_card::draw_programme_summary(&mut p, r, info, lay.stacked(), a);
+            st.programme_card.summary(&mut p, r, info, lay.stacked(), a);
         }
         self.register_seek_bar();
         self.paint_toasts(st, &mut p, &lay);
