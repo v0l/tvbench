@@ -1,6 +1,7 @@
 use tv_core::geom::{Color, Rect};
 use tv_core::motion::{Tween, curve, time};
 use glass_bench_render::{Painter, TextAlign, TextStyle};
+use glass_bench_widgets::Role;
 
 use crate::layout::Layout;
 use crate::overlay::{self, Chip, Focus, Menu, Overlay};
@@ -299,28 +300,33 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
             );
         }
         if let Some(sk) = skip_label(s) {
-            hits.skip = Some(paint_skip(
-                st,
+            let right_top = (lay.col_right(), ceiling - 88.0);
+            hits.skip = Some(st.cards.skip_button(
                 p,
+                right_top,
+                lay.col_w() - 100.0,
                 &sk,
                 v.overlay.skip_focused,
-                lay,
                 accent,
-                ceiling,
             ));
         }
         if let Some(left) = s.countdown
             && let Some(n) = &s.next
         {
-            hits.card = Some(paint_next_card(
-                st,
+            let w = 640.0_f32.min(lay.col_w() - 80.0);
+            let rect = Rect::new(lay.col_right() - w, ceiling - 220.0, w, 220.0);
+            let head = format!("Next episode in {}", left.ceil() as u32);
+            let ring = v.overlay.card_focused.then(|| accent.alpha(0.9));
+            hits.card = Some(st.cards.text_card(
                 p,
-                n,
-                left,
-                v.overlay.card_focused,
-                lay,
-                accent,
-                ceiling,
+                rect,
+                &[
+                    (&head, Role::Hint, 1),
+                    (&n.title, Role::Title, 2),
+                    ("Select plays now. Back stays here.", Role::Hint, 1),
+                ],
+                true,
+                ring,
             ));
         }
     }
@@ -932,126 +938,4 @@ pub fn skip_label(s: &Session) -> Option<String> {
     } else {
         None
     }
-}
-
-fn paint_skip(
-    st: &mut Stage,
-    p: &mut Painter,
-    label: &str,
-    focused: bool,
-    lay: &Layout,
-    accent: Color,
-    ceiling: f32,
-) -> Rect {
-    let style = TextStyle::new(32.0, 700, ink());
-    let tw =
-        st.r.measure_text(label, &style)
-            .width
-            .min(lay.col_w() - 200.0);
-    let w = tw + 96.0;
-    let y = ceiling - 88.0;
-    let rect = Rect::new(lay.col_right() - w, y, w, 88.0);
-    if focused {
-        p.glow(rect, 44.0, 50.0, accent.alpha(0.55));
-        p.fill(rect, 44.0, paper(0.96));
-    } else {
-        glass(p, rect, 44.0, 0.7);
-    }
-    let c = if focused { ink() } else { paper(0.95) };
-    p.text(
-        rect.x + 48.0,
-        rect.y + (rect.h - 32.0 * 1.25) * 0.5,
-        label,
-        style.color_with(c).width(tw + 4.0).lines(1),
-    );
-    rect
-}
-
-#[allow(clippy::too_many_arguments)]
-fn paint_next_card(
-    st: &mut Stage,
-    p: &mut Painter,
-    next: &tv_core::media::MediaItem,
-    left: f64,
-    focused: bool,
-    lay: &Layout,
-    accent: Color,
-    ceiling: f32,
-) -> Rect {
-    let w = 640.0_f32.min(lay.col_w() - 80.0);
-    let rect = Rect::new(lay.col_right() - w, ceiling - 220.0, w, 220.0);
-    p.shadow(rect, 32.0, 50.0, Hue::Shadow.color().alpha(0.5), 0.0, 12.0);
-    glass(p, rect, 32.0, 0.8);
-    if focused {
-        p.ring(rect.inflate(4.0), 36.0, 4.0, accent.alpha(0.9));
-    }
-    p.text(
-        rect.x + 36.0,
-        rect.y + 28.0,
-        &format!("Next episode in {}", left.ceil() as u32),
-        TextStyle::new(28.0, 500, txt(0.7)).width(w - 72.0).lines(1),
-    );
-    p.text(
-        rect.x + 36.0,
-        rect.y + 70.0,
-        &next.title,
-        TextStyle::new(36.0, 700, txt(1.0)).width(w - 72.0).lines(2),
-    );
-    p.text(
-        rect.x + 36.0,
-        rect.bottom() - 52.0,
-        "Select plays now. Back stays here.",
-        TextStyle::new(24.0, 400, txt(0.55))
-            .width(w - 72.0)
-            .lines(1),
-    );
-    let _ = st;
-    rect
-}
-
-pub fn paint_pause_card(
-    st: &mut Stage,
-    p: &mut Painter,
-    s: &Session,
-    synopsis: &str,
-    episode_line: Option<&str>,
-    lay: &Layout,
-) {
-    let w = (lay.col_w() * 0.55).clamp(640.0, 1000.0);
-    let x = lay.col_x();
-    let y = 96.0;
-    let body = TextStyle::new(30.0, 400, txt(0.82))
-        .width(w - 80.0)
-        .lines(6);
-    let m = st.r.measure_text(synopsis, &body);
-    let head = if episode_line.is_some() { 150.0 } else { 100.0 };
-    let rect = Rect::new(x, y, w, head + m.height + 48.0);
-    p.shadow(rect, 36.0, 60.0, Hue::Shadow.color().alpha(0.5), 0.0, 14.0);
-    glass(p, rect, 36.0, 0.72);
-    p.text(
-        rect.x + 40.0,
-        rect.y + 36.0,
-        &s.title,
-        TextStyle::new(46.0, 700, txt(1.0)).width(w - 80.0).lines(2),
-    );
-    let mut ty = rect.y + 36.0;
-    let title_h =
-        st.r.measure_text(
-            &s.title,
-            &TextStyle::new(46.0, 700, txt(1.0)).width(w - 80.0).lines(2),
-        )
-        .height;
-    ty += title_h + 10.0;
-    if let Some(line) = episode_line {
-        p.text(
-            rect.x + 40.0,
-            ty,
-            line,
-            TextStyle::new(28.0, 500, txt(0.65))
-                .width(w - 80.0)
-                .lines(1),
-        );
-        ty += 46.0;
-    }
-    p.text(rect.x + 40.0, ty + 14.0, synopsis, body);
 }

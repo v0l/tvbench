@@ -11,6 +11,8 @@ use crate::measure::SharedMeasure;
 use crate::ui;
 
 const PILL: Id = Id::new("busy-pill");
+const SKIP: Id = Id::new("skip-button");
+const FIT: Id = Id::new("fitted-card");
 
 pub struct OverlayCards {
     ui: Ui,
@@ -121,7 +123,93 @@ impl OverlayCards {
         self.run(p, origin, reduced, &mut build);
     }
 
-    pub fn notice(&mut self, p: &mut Painter, at: Rect, title: &str, body: &str) {
+    pub fn skip_button(
+        &mut self,
+        p: &mut Painter,
+        right_top: (f32, f32),
+        max_w: f32,
+        label: &str,
+        focused: bool,
+        accent: tv_core::geom::Color,
+    ) -> Rect {
+        let glass = glass_style(0.7);
+        let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
+            t.col().align(Align::Start);
+            let b = t
+                .button(SKIP, label)
+                .h(88.0)
+                .effects(glass)
+                .align_self(Align::Start, Align::Start);
+            if !focused {
+                b.passive();
+            }
+            t.end();
+        };
+        if focused {
+            self.ui.set_focus(SKIP);
+        }
+        let at = Rect::new(0.0, 0.0, max_w, 140.0);
+        self.measure(at, false, &mut build);
+        let r = self.ui.responses.get(SKIP).rect;
+        let origin = Rect::new(right_top.0 - r.w - r.x, right_top.1 - r.y, max_w, 140.0);
+        let rect = Rect::new(right_top.0 - r.w, right_top.1, r.w, r.h);
+        if focused {
+            p.glow(rect, 44.0, 50.0, accent.alpha(0.55));
+        }
+        self.run(p, origin, false, &mut build);
+        rect
+    }
+
+    pub fn fitted_card(
+        &mut self,
+        p: &mut Painter,
+        origin: (f32, f32),
+        w: f32,
+        lines: &[(&str, Role, usize)],
+    ) -> Rect {
+        let glass = glass_style(0.72);
+        let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
+            t.col().align(Align::Start);
+            t.panel()
+                .id(FIT)
+                .effects(glass)
+                .gap(Space::Sm)
+                .pad(Space::Lg)
+                .w(w)
+                .align(Align::Stretch);
+            for (text, role, n) in lines {
+                let l = t.label(text).role(*role).wrap_lines(*n);
+                if *role != Role::Title {
+                    l.dim();
+                }
+            }
+            t.end();
+            t.end();
+        };
+        let at = Rect::new(origin.0, origin.1, w, 900.0);
+        self.measure(at, false, &mut build);
+        let r = self.ui.responses.get(FIT).rect;
+        let rect = Rect::new(origin.0 + r.x, origin.1 + r.y, r.w, r.h);
+        p.shadow(
+            rect,
+            36.0,
+            60.0,
+            crate::theme::Hue::Shadow.color().alpha(0.5),
+            0.0,
+            14.0,
+        );
+        self.run(p, at, false, &mut build);
+        rect
+    }
+
+    pub fn text_card(
+        &mut self,
+        p: &mut Painter,
+        at: Rect,
+        lines: &[(&str, Role, usize)],
+        shadow: bool,
+        ring: Option<tv_core::geom::Color>,
+    ) -> Rect {
         let glass = glass_style(0.8);
         let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
             t.panel()
@@ -129,11 +217,39 @@ impl OverlayCards {
                 .gap(Space::Sm)
                 .pad(Space::Lg)
                 .align(Align::Stretch);
-            t.label(title).role(Role::Title).wrap_lines(1);
-            t.label(body).role(Role::Body).dim().wrap_lines(2);
+            for (text, role, n) in lines {
+                let l = t.label(text).role(*role).wrap_lines(*n);
+                if *role != Role::Title {
+                    l.dim();
+                }
+            }
             t.end();
         };
+        if shadow {
+            p.shadow(
+                at,
+                32.0,
+                50.0,
+                crate::theme::Hue::Shadow.color().alpha(0.5),
+                0.0,
+                12.0,
+            );
+        }
+        if let Some(c) = ring {
+            p.ring(at.inflate(4.0), 36.0, 4.0, c);
+        }
         self.run(p, at, false, &mut build);
+        at
+    }
+
+    pub fn notice(&mut self, p: &mut Painter, at: Rect, title: &str, body: &str) {
+        self.text_card(
+            p,
+            at,
+            &[(title, Role::Title, 1), (body, Role::Body, 2)],
+            false,
+            None,
+        );
     }
 }
 
