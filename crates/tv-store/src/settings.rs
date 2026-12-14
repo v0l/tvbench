@@ -139,6 +139,7 @@ mod tests {
             QUALITY.name,
             SAFE_AREA.name,
             SCREENSAVER.name,
+            STYLE.name,
             AUDIO_OUTPUT_PREFERENCE.name,
             REFRESH_MATCH.name,
             LOG_LEVEL.name,
