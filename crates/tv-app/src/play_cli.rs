@@ -202,7 +202,7 @@ fn probe_options(dir: &Path, mask_16bit: bool) -> ProbeOptions {
 
 pub fn run(args: &[String], dir: &Path) -> Result<String, String> {
     let request = parse(&args[1..])?;
-    let mut report_for = |source: &str| -> Result<(String, ProbeOptions), String> {
+    let report_for = |source: &str| -> Result<(String, ProbeOptions), String> {
         let (url, start) = resolve_source(source)?;
         let audio = audio_route(
             dir,
