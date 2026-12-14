@@ -148,7 +148,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot 0.12.5",
  "percent-encoding",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
  "wl-clipboard-rs",
  "x11rb",
 ]
@@ -1238,7 +1238,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2316,7 +2316,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_core"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=58b0f082d6749c81767af6a213e0f0a88b1d7cf3#58b0f082d6749c81767af6a213e0f0a88b1d7cf3"
+source = "git+https://github.com/v0l/glass_bench?rev=a8f95aa957735eef8de6b396039c62b4e18bf1ca#a8f95aa957735eef8de6b396039c62b4e18bf1ca"
 dependencies = [
  "serde",
  "unicode-segmentation",
@@ -2325,12 +2325,12 @@ dependencies = [
 [[package]]
 name = "glass_bench_fonts"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=58b0f082d6749c81767af6a213e0f0a88b1d7cf3#58b0f082d6749c81767af6a213e0f0a88b1d7cf3"
+source = "git+https://github.com/v0l/glass_bench?rev=a8f95aa957735eef8de6b396039c62b4e18bf1ca#a8f95aa957735eef8de6b396039c62b4e18bf1ca"
 
 [[package]]
 name = "glass_bench_render"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=58b0f082d6749c81767af6a213e0f0a88b1d7cf3#58b0f082d6749c81767af6a213e0f0a88b1d7cf3"
+source = "git+https://github.com/v0l/glass_bench?rev=a8f95aa957735eef8de6b396039c62b4e18bf1ca#a8f95aa957735eef8de6b396039c62b4e18bf1ca"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2347,16 +2347,18 @@ dependencies = [
 [[package]]
 name = "glass_bench_ui"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=58b0f082d6749c81767af6a213e0f0a88b1d7cf3#58b0f082d6749c81767af6a213e0f0a88b1d7cf3"
+source = "git+https://github.com/v0l/glass_bench?rev=a8f95aa957735eef8de6b396039c62b4e18bf1ca#a8f95aa957735eef8de6b396039c62b4e18bf1ca"
 dependencies = [
  "glass_bench_core",
  "glass_bench_render",
+ "qrcode",
+ "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]
 name = "glass_bench_widgets"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=58b0f082d6749c81767af6a213e0f0a88b1d7cf3#58b0f082d6749c81767af6a213e0f0a88b1d7cf3"
+source = "git+https://github.com/v0l/glass_bench?rev=a8f95aa957735eef8de6b396039c62b4e18bf1ca#a8f95aa957735eef8de6b396039c62b4e18bf1ca"
 dependencies = [
  "glass_bench_core",
  "glass_bench_render",
@@ -4342,6 +4344,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d55d956fa96f5ec02be2e13af0e20391a5aa83d6a074e3ad368959d0fab299ea"
 
 [[package]]
+name = "qrcode"
+version = "0.14.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d68782463e408eb1e668cf6152704bd856c78c5b6417adaee3203d8f4c1fc9ec"
+
+[[package]]
 name = "quick-error"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4589,7 +4597,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5043,7 +5051,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6119,7 +6127,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
