@@ -294,8 +294,7 @@ impl MetadataRunner {
                         s.current = worker.current();
                     }
                     let changed = {
-                        let mut shown =
-                            t_shared.status.lock().unwrap_or_else(|e| e.into_inner());
+                        let mut shown = t_shared.status.lock().unwrap_or_else(|e| e.into_inner());
                         let changed = *shown != view;
                         *shown = view;
                         changed
