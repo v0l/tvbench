@@ -272,10 +272,31 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
             s.flow,
             Flow::Buffering(_) | Flow::Switching | Flow::Recovering(_)
         ) {
-            paint_spinner(st, p, s, lay, ceiling);
+            let label = match s.flow {
+                Flow::Buffering(pc) => format!("Buffering {pc}%"),
+                Flow::Switching => "Changing quality".to_string(),
+                Flow::Recovering(n) => format!("Reconnecting, attempt {n}"),
+                _ => String::new(),
+            };
+            let reduced = st.reduced;
+            let centre = (lay.w * 0.5, (lay.h * 0.42).min(ceiling - 84.0) + 42.0);
+            st.cards
+                .busy_pill(p, centre, lay.w - 240.0, &label, reduced);
         }
         if s.flow == Flow::Stalled {
-            paint_stalled(st, p, lay, ceiling);
+            let w = (lay.col_w() * 0.5).clamp(560.0, 900.0);
+            let rect = Rect::new(
+                (lay.w - w) * 0.5,
+                (lay.h * 0.34).min(ceiling - 230.0),
+                w,
+                230.0,
+            );
+            st.cards.notice(
+                p,
+                rect,
+                "The stream has stalled",
+                "Select tries again from the same place. Back stops playback.",
+            );
         }
         if let Some(sk) = skip_label(s) {
             hits.skip = Some(paint_skip(
@@ -896,69 +917,6 @@ fn paint_subtitle(
         p.fill(plate, 16.0, ink().alpha(sub.opacity));
     }
     p.text(x, y, &sub.text, style);
-}
-
-fn paint_spinner(st: &mut Stage, p: &mut Painter, s: &Session, lay: &Layout, ceiling: f32) {
-    let label = match s.flow {
-        Flow::Buffering(pc) => format!("Buffering {pc}%"),
-        Flow::Switching => "Changing quality".to_string(),
-        Flow::Recovering(n) => format!("Reconnecting, attempt {n}"),
-        _ => return,
-    };
-    let style = TextStyle::new(30.0, 600, txt(0.95));
-    let tw = st.r.measure_text(&label, &style).width.min(lay.w - 240.0);
-    let rect = Rect::new(
-        (lay.w - tw - 96.0) * 0.5,
-        (lay.h * 0.42).min(ceiling - 84.0),
-        tw + 96.0,
-        84.0,
-    );
-    glass(p, rect, 42.0, 0.7);
-    let t = st.clock;
-    for i in 0..3 {
-        let phase = ((t * 1.6 + i as f32 * 0.18) % 1.0 - 0.5).abs() * 2.0;
-        let r = 7.0 + (1.0 - phase) * 4.0;
-        p.fill(
-            Rect::new(
-                rect.x + 28.0 + i as f32 * 20.0 - r,
-                rect.y + 42.0 - r,
-                r * 2.0,
-                r * 2.0,
-            ),
-            r,
-            paper(0.5 + 0.5 * (1.0 - phase)),
-        );
-    }
-    p.text(
-        rect.x + 96.0,
-        rect.y + (rect.h - 30.0 * 1.25) * 0.5,
-        &label,
-        style.width(tw + 4.0).lines(1),
-    );
-}
-
-fn paint_stalled(st: &mut Stage, p: &mut Painter, lay: &Layout, ceiling: f32) {
-    let w = (lay.col_w() * 0.5).clamp(560.0, 900.0);
-    let rect = Rect::new(
-        (lay.w - w) * 0.5,
-        (lay.h * 0.34).min(ceiling - 230.0),
-        w,
-        230.0,
-    );
-    glass(p, rect, 36.0, 0.8);
-    p.text(
-        rect.x + 40.0,
-        rect.y + 36.0,
-        "The stream has stalled",
-        TextStyle::new(38.0, 700, txt(1.0)).width(w - 80.0).lines(1),
-    );
-    p.text(
-        rect.x + 40.0,
-        rect.y + 98.0,
-        "Select tries again from the same place. Back stops playback.",
-        TextStyle::new(28.0, 400, txt(0.7)).width(w - 80.0).lines(2),
-    );
-    let _ = st;
 }
 
 pub fn skip_label(s: &Session) -> Option<String> {

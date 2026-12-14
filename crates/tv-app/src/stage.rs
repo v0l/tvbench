@@ -25,6 +25,7 @@ pub struct Stage {
     pub clock: f32,
     pub wall: String,
     pub audio_output: crate::ui::AudioOut,
+    pub cards: crate::overlay_cards::OverlayCards,
 }
 
 impl Stage {
@@ -42,6 +43,7 @@ impl Stage {
             clock: 0.0,
             wall: String::new(),
             audio_output: (2, Vec::new()),
+            cards: crate::overlay_cards::OverlayCards::new(),
         };
         st.tex.limits = crate::art_size::Limits::detect(max_dim);
         Ok(st)
@@ -60,6 +62,7 @@ impl Stage {
             clock: 0.0,
             wall: String::new(),
             audio_output: (2, Vec::new()),
+            cards: crate::overlay_cards::OverlayCards::new(),
         };
         st.tex.limits = crate::art_size::Limits::detect(max_dim);
         Ok(st)
@@ -67,6 +70,7 @@ impl Stage {
 
     pub fn begin_frame(&mut self, dt: f32) {
         self.clock += dt;
+        self.cards.step(dt);
         self.tex.step(dt);
         self.tex.pump(&mut self.r, self.reduced);
     }

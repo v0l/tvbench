@@ -29,8 +29,6 @@ overlay_view.rs paint_next_card
 overlay_view.rs paint_pause_card
 overlay_view.rs paint_seek
 overlay_view.rs paint_skip
-overlay_view.rs paint_spinner
-overlay_view.rs paint_stalled
 overlay_view.rs paint_stats_menu
 overlay_view.rs paint_subtitle
 overlay_view.rs paint_tabs
