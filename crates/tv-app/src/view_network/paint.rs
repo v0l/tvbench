@@ -39,7 +39,7 @@ impl NetworkView {
         ui::clock(p, &st.wall, &lay);
         if let Some(entry) = &self.entry {
             let (title, line, color) = self.entry_text(entry);
-            osk::paint_entry(
+            osk::show_entry(
                 st,
                 p,
                 &mut self.hits,

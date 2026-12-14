@@ -16,7 +16,7 @@ use tv_core::input::Event;
 #[cfg(any(feature = "desktop", feature = "ios"))]
 use tv_core::input::{KeyName, Mods};
 use tv_core::remote::{EV_KEY, EvdevDecoder};
-use tv_core::setup::keyboard::{ACTION_CELLS, COLS, ROWS};
+use tv_core::setup::keyboard::{action_cells, cols, letter_rows};
 
 use crate::keyboard_layout::{SIZES, gap, open_search, paint, setup_app, stage, temp};
 
@@ -29,8 +29,8 @@ struct Entry {
 }
 
 fn board() -> Vec<usize> {
-    let mut rows = vec![COLS; ROWS.len()];
-    rows.push(ACTION_CELLS.len());
+    let mut rows = vec![cols(); letter_rows()];
+    rows.push(action_cells().len());
     rows
 }
 
@@ -350,7 +350,7 @@ fn keyboard_owners() -> BTreeSet<String> {
             continue;
         }
         let text = std::fs::read_to_string(&f).unwrap();
-        let builds_keyboard = text.contains("Keyboard::new(");
+        let builds_keyboard = text.contains("Keyboard::qwerty(");
         let builds_key_grid = text.contains("fn key_row(");
         if builds_keyboard || builds_key_grid {
             let short = name.rsplit_once("/src/").map(|x| x.1).unwrap_or(&name);
@@ -629,21 +629,21 @@ fn a_trailing_space_from_the_window_keyboard_moves_the_caret_in_every_field() {
 
 #[test]
 fn the_on_screen_space_key_moves_the_caret_in_every_keyboard_field() {
-    let space = ACTION_CELLS
+    let space = action_cells()
         .iter()
         .position(|c| *c == tv_core::setup::keyboard::Cell::Space)
         .unwrap();
-    for entry in registry().iter().filter(|e| (e.shape)().len() == ROWS.len() + 1) {
+    for entry in registry().iter().filter(|e| (e.shape)().len() == letter_rows() + 1) {
         for size in [TV, PHONE] {
             assert_space_moves_caret(entry, size, |app| {
-                reach(app, ROWS.len(), 0, COLS);
-                for _ in 0..ACTION_CELLS.len() {
+                reach(app, letter_rows(), 0, cols());
+                for _ in 0..action_cells().len() {
                     app.press(Key::Left);
                 }
                 for _ in 0..space {
                     app.press(Key::Right);
                 }
-                assert_eq!(focus(app), Some((ROWS.len(), space)));
+                assert_eq!(focus(app), Some((letter_rows(), space)));
                 app.press(Key::Select);
             });
         }

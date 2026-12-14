@@ -177,7 +177,7 @@ impl FixMatchView {
                     return PanelOutcome::Reload;
                 }
             }
-            Act::EnterId(svc) => self.entry = Some((svc, Keyboard::new(false, "Use"))),
+            Act::EnterId(svc) => self.entry = Some((svc, Keyboard::qwerty(false, "Use"))),
             Act::NoMatch => {
                 let _ = e.choose_none(&self.key);
                 return PanelOutcome::Reload;
@@ -270,7 +270,7 @@ impl Panel for FixMatchView {
         paint_backdrop(p, env);
         if let Some((svc, kb)) = &self.entry {
             self.hits.begin();
-            osk::paint_entry(
+            osk::show_entry(
                 st,
                 p,
                 &mut self.hits,

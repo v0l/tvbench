@@ -343,7 +343,7 @@ impl SourceUi {
             Some(n) => (n.clone(), Hue::Error.color()),
             None => (sub, txt(0.7)),
         };
-        osk::paint_entry(
+        osk::show_entry(
             st,
             p,
             &mut self.hits,

@@ -53,7 +53,7 @@ impl Panel for MetadataView {
             } else {
                 format!("{} key", service_name(e.service))
             };
-            osk::paint_entry(
+            osk::show_entry(
                 st,
                 p,
                 &mut self.hits,

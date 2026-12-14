@@ -410,7 +410,7 @@ fn the_password_keyboard_fits_inside_a_phone_width_window() {
     let (w, h) = (390.0, 844.0);
     let _ = frames(&mut a, &mut st, w, h);
     let kb = a.network().unwrap().keyboard().unwrap();
-    let last = tv_core::setup::keyboard::ACTION_ROW;
+    let last = tv_core::setup::keyboard::action_row();
     for c in 0..kb.grid().rows()[last].len {
         let r = a.slot_rect(last, c).expect("action key drawn");
         assert!(

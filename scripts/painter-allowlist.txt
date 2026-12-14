@@ -20,9 +20,6 @@ live_paint.rs paint_logo
 live_paint.rs paint_now_line
 live_paint.rs paint_programme_row
 live_paint.rs paint_time_header
-osk.rs paint_entry
-osk.rs paint_key
-osk.rs paint_keys
 overlay_view.rs paint_bubble
 overlay_view.rs paint_menu
 overlay_view.rs paint_seek

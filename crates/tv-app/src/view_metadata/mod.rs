@@ -375,7 +375,7 @@ impl MetadataView {
         self.entry = Some(Entry {
             service,
             pin,
-            kb: Keyboard::new(true, label),
+            kb: Keyboard::qwerty(true, label),
         });
     }
 
