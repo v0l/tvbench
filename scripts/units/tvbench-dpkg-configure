@@ -1,0 +1,12 @@
+#!/bin/bash
+set -u
+
+marker=${TVBENCH_DPKG_MARKER:-/var/lib/tvbench/dpkg-configure-pending}
+
+if dpkg --configure -a; then
+    rm -f "$marker"
+    echo "tvbench-dpkg-configure: triggers and configuration done"
+else
+    echo "tvbench-dpkg-configure: dpkg --configure -a failed, will retry on the next boot"
+fi
+exit 0
