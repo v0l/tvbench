@@ -569,7 +569,7 @@ impl ScanoutIo for DrmIo {
                 size.0, size.1, full.0, full.1
             ));
         }
-        let old: Vec<Slot> = self.slots.drain(..).collect();
+        let old = std::mem::take(&mut self.slots);
         self.retired.extend(old);
         self.slots = fresh;
         self.source = wanted;
@@ -1711,7 +1711,10 @@ mod tests {
             },
             &mut || Ok(pi4_flap()),
         );
-        assert!(clock.get() >= reconnect_at, "retried before the cable was back");
+        assert!(
+            clock.get() >= reconnect_at,
+            "retried before the cable was back"
+        );
         assert!(polls.get() > 1);
         t.replace_scanout(scanout);
         t.configure((1600, 720), sdr()).unwrap();

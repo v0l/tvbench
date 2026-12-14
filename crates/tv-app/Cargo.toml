@@ -118,7 +118,7 @@ default = ["desktop"]
 desktop = ["dep:winit", "dep:arboard", "dep:lumina-video-core", "lumina-video-core/default", "lumina-video-core/hwmedia", "lumina-video-core/pulse-audio", "dep:ffmpeg-next", "wgpu/vulkan"]
 os = ["tv-core/os", "dep:tvbench-apt-helper", "dep:drm"]
 direct-drm = ["desktop", "os", "wgpu/drm"]
-ios = ["dep:winit"]
+ios = ["dep:winit", "dep:lumina-video-core"]
 webos = ["wgpu/gles", "dep:lumina-video-core", "lumina-video-core/ffmpeg", "lumina-video-core/pulse-audio"]
 
 [dependencies]

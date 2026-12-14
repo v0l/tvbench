@@ -246,5 +246,4 @@ impl NetworkView {
             );
         }
     }
-
 }

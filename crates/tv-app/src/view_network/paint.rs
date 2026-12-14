@@ -30,7 +30,10 @@ impl NetworkView {
             p,
             lay.full,
             Hue::WashBlue,
-            &[ui::Glow { rect: Rect::new(-200.0, 200.0, 1500.0, 1100.0), hue: Hue::GlowTeal }],
+            &[ui::Glow {
+                rect: Rect::new(-200.0, 200.0, 1500.0, 1100.0),
+                hue: Hue::GlowTeal,
+            }],
         );
         self.hits.begin();
         let e = self.appear.value();
@@ -99,13 +102,20 @@ impl NetworkView {
             Rect::new(x, 130.0 + dy, w, 0.0),
             &title,
             &sub,
-            &crate::page_head::Status { lines: &status, note: None },
+            &crate::page_head::Status {
+                lines: &status,
+                note: None,
+            },
         );
         let rows = self.rows();
         let room = lay.h - top - 110.0;
         self.visible = ((room / ROW_PITCH).floor() as usize).clamp(3, 14);
         let sel = self.sel.min(rows.len().saturating_sub(1));
-        let spec = tv_core::scroll::ScrollSpec::new(rows.len() as f32, self.visible as f32, crate::ui::scroll_anchor());
+        let spec = tv_core::scroll::ScrollSpec::new(
+            rows.len() as f32,
+            self.visible as f32,
+            crate::ui::scroll_anchor(),
+        );
         let target = tv_core::scroll::scroll_target(&spec, sel as f32, 1.0).round();
         let first = self
             .hits

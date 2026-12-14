@@ -180,14 +180,12 @@ fn arrows_show_the_bar_and_seek_with_the_bar_hidden() {
 }
 
 #[test]
-fn escape_closes_the_panel_and_a_second_escape_hides_the_bar() {
+fn escape_closes_the_panel_and_the_bar_together() {
     let mut r = Rig::new(false);
     r.press_i();
     assert!(r.stats_open());
     r.press(Key::Named(NamedKey::Escape), None, ModifiersState::empty());
     assert!(!r.stats_open());
-    assert!(matches!(r.app.controls.overlay.focus, Focus::Bar(_)));
-    r.press(Key::Named(NamedKey::Escape), None, ModifiersState::empty());
     assert_eq!(r.app.controls.overlay.focus, Focus::Hidden);
 }
 

@@ -18,6 +18,8 @@ jobs:
       CMAKE_POLICY_VERSION_MINIMUM: "3.5"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
@@ -25,12 +27,9 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
-      - name: Software Vulkan (Linux)
+      - name: Linux packages
         if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev libglib2.0-dev libavformat-dev libavcodec-dev libswresample-dev libswscale-dev libavutil-dev pkg-config clang libasound2-dev
-          echo "VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json" >> "$GITHUB_ENV"
+        uses: ./.github/actions/linux-deps
       - name: No GPL FFmpeg
         if: runner.os == 'Linux'
         run: scripts/check-no-gpl-ffmpeg.sh
@@ -44,7 +43,11 @@ jobs:
           curl -sL -o mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/24.2.7/mesa3d-24.2.7-release-msvc.7z
           7z x mesa.7z -omesa -y
           echo "VK_ICD_FILENAMES=$PWD/mesa/x64/lvp_icd.x86_64.json" >> "$GITHUB_ENV"
-      - run: cargo fmt --all --check
+      - name: Format of changed files
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: scripts/check-changed-format.sh "$BASE"
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo nextest run --workspace --profile ci
       - run: cargo test --workspace --doc
@@ -64,11 +67,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: os-feature
-      - name: Software Vulkan
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev libglib2.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libasound2-dev libdrm-dev
-          echo "VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json" >> "$GITHUB_ENV"
+      - name: Linux packages
+        uses: ./.github/actions/linux-deps
       - run: cargo clippy -p tv-core -p tv-app --all-targets --features tv-app/os -- -D warnings
       - run: cargo clippy -p tv-app --all-targets --features direct-drm -- -D warnings
       - run: cargo test -p tv-core -p tv-app --features tv-app/os -- --test-threads=1
