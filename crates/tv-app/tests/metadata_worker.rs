@@ -163,6 +163,13 @@ fn nothing_is_requested_while_every_source_is_off() {
     pump_until(&mut app, Duration::from_millis(600), |_| false);
     assert!(rec.calls().is_empty(), "{:?}", rec.calls());
     assert_eq!(enricher.library().work_counts().total(), 0);
+    let woke = tv_app::wake::notify_count();
+    pump_until(&mut app, Duration::from_millis(1500), |_| false);
+    assert_eq!(
+        tv_app::wake::notify_count(),
+        woke,
+        "an idle metadata worker woke the UI"
+    );
     tv_app::config::override_config_dir_on_this_thread(None);
 }
 
