@@ -317,6 +317,47 @@ fn match_refresh_off_never_changes_the_mode() {
 }
 
 #[test]
+fn an_idle_direct_loop_renders_no_frames() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(mut lp) = build(&dir.path().join("f")) else {
+        return;
+    };
+    lp.app.wait_loaded();
+    lp.app.env.settings.reduced = true;
+    lp.display.device_mut().mode = Some(hd());
+    lp.display
+        .hotplug_mut()
+        .queued
+        .push(HotplugEvent::ConnectorChanged);
+    for _ in 0..60 {
+        lp.tick_with(SDR, None, 1.0 / 60.0).unwrap();
+    }
+    let settled = lp.frames;
+    for _ in 0..30 {
+        lp.tick_with(SDR, None, 1.0 / 60.0).unwrap();
+    }
+    assert_eq!(lp.frames, settled);
+    assert_eq!(lp.target.presented, settled);
+    lp.redraw_unchanged = true;
+    lp.tick_with(SDR, None, 1.0 / 60.0).unwrap();
+    assert_eq!(lp.frames, settled + 1);
+    lp.redraw_unchanged = false;
+    let settled = lp.frames;
+    for down in [true, false] {
+        lp.app.input(tv_core::input::Event::Key {
+            key: tv_core::input::KeyName::Right,
+            down,
+            mods: tv_core::input::Mods::default(),
+            repeat: false,
+        });
+    }
+    for _ in 0..30 {
+        lp.tick_with(SDR, None, 1.0 / 60.0).unwrap();
+    }
+    assert!(lp.frames > settled);
+}
+
+#[test]
 fn the_app_decides_the_output_when_ticked_without_a_decision() {
     let dir = tempfile::tempdir().unwrap();
     let Some(mut lp) = build(&dir.path().join("f")) else {
