@@ -91,6 +91,7 @@ pub mod power_gate;
 pub mod view_fixmatch;
 pub mod launch_app;
 pub mod nav;
+pub mod notice_card;
 #[cfg(feature = "os")]
 pub mod os_updates;
 pub mod layout;

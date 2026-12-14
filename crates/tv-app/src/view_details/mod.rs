@@ -54,6 +54,7 @@ pub struct DetailsView {
     view_w: f32,
     text_w: f32,
     hits: Hits,
+    notice: crate::notice_card::NoticeCard,
     fixable: bool,
     io: PageIo,
 }
@@ -152,6 +153,7 @@ impl DetailsView {
             view_w: 1920.0,
             text_w: 1180.0,
             hits: crate::ui::hits(),
+            notice: crate::notice_card::NoticeCard::new(),
             io: PageIo::default(),
             fixable: crate::data::metadata_enricher(&crate::config::config_dir())
                 .is_some_and(|m| m.mode(&item_provider) != tv_core::metadata::Mode::Off),
@@ -482,6 +484,7 @@ impl DetailsView {
     }
 
     pub fn step(&mut self, dt: f32, env: &Env) {
+        self.notice.step(dt);
         if let Some(job) = &mut self.preplay {
             if let Some(pre) = job.poll() {
                 self.preplay = None;

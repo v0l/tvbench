@@ -39,7 +39,6 @@ panel.rs paint_backdrop
 programme_card.rs paint_lines
 programme_card.rs paint_panel
 ui.rs paint_row
-view_details/paint.rs paint_warning
 view_live/paint.rs paint_grid
 view_live/paint.rs paint_panel
 view_live/paint.rs paint_programmes
