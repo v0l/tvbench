@@ -451,6 +451,7 @@ mod real {
         crate::wake::spawn_clock_ticker();
         let mut external_until = Instant::now();
         let mut last_redraw = Instant::now();
+        let mut last_sources = None;
         apply_capability(&mut lp, capability.as_ref());
         let mut router = crate::device_input::InputRouter::direct(Some(Box::new(
             crate::device_input::DeviceInput::start(),
@@ -470,6 +471,10 @@ mod real {
                 let sources = lp
                     .app
                     .wake_sources(lp.stage.tex.in_flight(), now < external_until);
+                if last_sources != Some(sources) {
+                    log::debug!("wake sources {sources:?}");
+                    last_sources = Some(sources);
+                }
                 if let crate::wake::Wake::Sleep(until) =
                     crate::wake::next_wake(&sources, last_redraw, now, lp.app.frame_interval())
                 {
