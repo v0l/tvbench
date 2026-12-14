@@ -69,12 +69,15 @@ fn main() -> anyhow::Result<()> {
     tv_app::app_log::init(&config_dir);
     tv_app::diag::install_panic_hook(tv_app::diag::diag_dir());
     tv_app::app_log::log_startup(&config_dir, &tv_app::images::default_cache_dir());
-    let options = tv_app::bench::options::parse_args(&args, &|k| std::env::var(k).ok())
-        .map_err(anyhow::Error::msg)?;
-    if let Some(message) = tv_app::cli::unknown_arguments(&args, options.is_some()) {
-        eprintln!("{message}");
-        std::process::exit(2);
-    }
+    let options = match tv_app::cli::check_launch(&args, &|k| std::env::var(k).ok()) {
+        Ok(launch) => launch.options,
+        Err(message) => {
+            eprintln!("{message}");
+            log::error!("tvbench refused to start: {message}");
+            tv_app::app_log::flush();
+            std::process::exit(2);
+        }
+    };
     if options.as_ref().is_some_and(|o| o.passes) {
         glass_bench_render::request_gpu_timestamps(true);
     }
