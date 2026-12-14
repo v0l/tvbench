@@ -494,11 +494,10 @@ mod tests {
     }
 
     #[test]
-    fn the_info_tabs_switch_with_left_and_right_and_back_returns_to_the_info_chip() {
+    fn the_info_tabs_switch_with_left_and_right_and_back_hides_the_controls() {
         let mut o = Overlay::new(5.0);
         let mut c = cx();
         c.info_tabs = vec![Menu::Programme, Menu::Stats];
-        let info = c.chips.iter().position(|x| *x == Chip::Info).unwrap();
         o.focus = Focus::Menu(Menu::Programme, 0);
         o.press(Key::Right, &c);
         assert_eq!(o.focus, Focus::Menu(Menu::Stats, 0));
@@ -512,7 +511,6 @@ mod tests {
         assert_eq!(o.focus, Focus::Menu(Menu::Stats, 0));
         o.back(&c);
         assert_eq!(o.focus, Focus::Hidden);
-        let _ = info;
     }
 
     #[test]

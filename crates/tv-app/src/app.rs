@@ -1279,7 +1279,7 @@ impl App {
             Outcome::Sources(cmd) => self.source_command(cmd),
             Outcome::OpenChannels => {
                 self.switch_tab(crate::nav::Destination::Live.index());
-                self.shell.jump_from = Some(crate::view_settings::Pref::LiveTv);
+                self.shell.jump_from = Some(shell::JumpOrigin::SettingsRow(crate::view_settings::Pref::LiveTv));
                 self.focus_content();
             }
             Outcome::PlayLive(id) => {
@@ -1334,6 +1334,7 @@ impl App {
             crate::launch_app::Launch::Settings => {
                 self.opened_settings_for = Some(entry.id.clone());
                 self.switch_tab(crate::nav::Destination::Settings.index());
+                self.shell.jump_from = Some(shell::JumpOrigin::Home);
                 return;
             }
             crate::launch_app::Launch::Browser(plan) => match self.launcher.spawn(&plan) {

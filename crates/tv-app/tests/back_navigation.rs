@@ -954,3 +954,27 @@ fn the_player_stops_within_two_backs_from_every_overlay_state() {
         }
     }
 }
+
+#[test]
+fn back_from_a_built_in_source_app_opened_from_home_returns_to_home_by_every_route() {
+    for way in WAYS {
+        let mut a = home();
+        let col = a.catalogue.entries().iter().position(|e| e.id == "jellyfin").unwrap();
+        for _ in 0..30 {
+            a.press(Key::Down);
+            a.settle(0.1);
+        }
+        for _ in 0..col {
+            a.press(Key::Right);
+            a.settle(0.1);
+        }
+        a.press(Key::Select);
+        a.settle(0.5);
+        assert_eq!(a.screen_name(), "settings", "{way:?} jumped");
+        back(&mut a, way);
+        a.wait_loaded();
+        a.settle(1.0);
+        assert_eq!(a.screen_name(), "home", "{way:?} lands on {}", a.input_state());
+        assert!(!a.menu_has_focus(), "{way:?}");
+    }
+}
