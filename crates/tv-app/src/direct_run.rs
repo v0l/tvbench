@@ -19,6 +19,7 @@ pub trait FrameTarget {
     fn pq_formats(&self) -> Vec<wgpu::TextureFormat>;
     fn configure(&mut self, size: (u32, u32), plan: SurfacePlan) -> Result<(), String>;
     fn draw(&mut self, f: &mut DrawFn) -> bool;
+    fn set_source(&mut self, _size: (u32, u32)) {}
     fn match_refresh(
         &mut self,
         _policy: tv_core::refresh::Match,
@@ -253,8 +254,11 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
         let stage = &mut self.stage;
         let redraw_unchanged = self.redraw_unchanged;
         let drawn_key = &mut self.drawn_key;
-        let rendered = self.target.draw(&mut |view, format, size| {
-            let p = app.paint(stage, size.0 as f32, size.1 as f32);
+        let (pw, ph) = self.last_mode.map_or((0, 0), |m| (m.width, m.height));
+        self.target
+            .set_source(stage.r.target_size(pw as f32, ph as f32));
+        let rendered = self.target.draw(&mut |view, format, _| {
+            let p = app.paint(stage, pw as f32, ph as f32);
             let key = stage.r.frame_key(&p);
             if !redraw_unchanged && key.is_some() && key == *drawn_key {
                 return false;
