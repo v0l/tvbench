@@ -57,6 +57,8 @@ check "root authorized_keys fingerprints equal TVBENCH_SSH_KEYS" keys_match
 check "root authorized_keys has no key commented test" no_test_key
 check "password login off" grep -q '^PasswordAuthentication no' "$mnt/etc/ssh/sshd_config.d/10-tvbench.conf"
 check "hostname set" test "$(cat "$mnt/etc/hostname")" = "${TVBENCH_HOSTNAME:-tvbench}"
+no_triggers() { ! grep -qE '^Triggers-(Awaited|Pending):|^Status: .* triggers-(awaited|pending)' "$mnt/var/lib/dpkg/status"; }
+check "dpkg status has no awaited or pending triggers" no_triggers
 check "empty tvbench apt source present" present "$mnt/etc/apt/sources.list.d/tvbench.sources"
 check "raspberry pi apt source kept" present "$mnt/etc/apt/sources.list.d/raspi.sources"
 check "kernel has v3d" test -n "$(find "$mnt/lib/modules" -name 'v3d.ko*' | head -1)"

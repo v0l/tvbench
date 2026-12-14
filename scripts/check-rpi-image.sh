@@ -89,6 +89,7 @@ check "tvbench state directories made" bash -c "debugfs -R 'stat /var/lib/tvbenc
 check "journal directory exists" exists /var/log/journal
 check "tvbench binary is aarch64" bash -c "debugfs -R 'dump /usr/bin/tvbench $work/tvbench' '$dev' >/dev/null 2>&1; readelf -h $work/tvbench | grep -q AArch64"
 check "dpkg knows tvbench-os as installed" bash -c "debugfs -R 'cat /var/lib/dpkg/status' '$dev' 2>/dev/null | grep -A8 '^Package: tvbench-os\$' | grep -q '^Status: install ok installed'"
+check "dpkg status has no awaited or pending triggers" bash -c "! debugfs -R 'cat /var/lib/dpkg/status' '$dev' 2>/dev/null | grep -qE '^Triggers-(Awaited|Pending):|^Status: .* triggers-(awaited|pending)'"
 check "kernel package of the board present" bash -c "debugfs -R 'ls /usr/lib/modules' '$dev' 2>/dev/null | grep -q -- '-$(board_kernel_suffix "$board")'"
 
 no_foreign_partuuid() {
