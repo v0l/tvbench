@@ -28,6 +28,7 @@ pub struct Stage {
     pub cards: crate::overlay_cards::OverlayCards,
     pub menu_panel: crate::menu_panel::MenuPanel,
     pub bar_text: crate::bar_text::BarText,
+    pub info_panel: crate::info_panel::InfoPanel,
 }
 
 impl Stage {
@@ -48,6 +49,7 @@ impl Stage {
             cards: crate::overlay_cards::OverlayCards::new(),
             menu_panel: crate::menu_panel::MenuPanel::default(),
             bar_text: crate::bar_text::BarText::default(),
+            info_panel: crate::info_panel::InfoPanel::default(),
         };
         st.tex.limits = crate::art_size::Limits::detect(max_dim);
         Ok(st)
@@ -69,6 +71,7 @@ impl Stage {
             cards: crate::overlay_cards::OverlayCards::new(),
             menu_panel: crate::menu_panel::MenuPanel::default(),
             bar_text: crate::bar_text::BarText::default(),
+            info_panel: crate::info_panel::InfoPanel::default(),
         };
         st.tex.limits = crate::art_size::Limits::detect(max_dim);
         Ok(st)
@@ -79,6 +82,7 @@ impl Stage {
         self.cards.step(dt);
         self.menu_panel.step(dt);
         self.bar_text.step(dt);
+        self.info_panel.step(dt);
         self.tex.step(dt);
         self.tex.pump(&mut self.r, self.reduced);
     }

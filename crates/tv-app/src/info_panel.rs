@@ -1,12 +1,17 @@
+use glass_bench_core::scroll::Axis;
+use glass_bench_render::{Painter, TextStyle};
+use glass_bench_widgets::look::glass_stack;
+use glass_bench_widgets::{Align, Id, Query, Responses, Role, Space, SurfaceStyle, Tree};
 use tv_core::geom::{Color, Rect};
-use glass_bench_render::{Painter, TextAlign, TextStyle};
 
 use crate::layout::Layout;
 use crate::list_scroll::ListScroll;
 use crate::overlay_view::Placed;
+use crate::page_head::rgb;
+use crate::pane::Pane;
 use crate::playback_info::{PlaybackInfo, Row, Section};
 use crate::theme::Hue;
-use crate::ui::{ink, glass, paper, txt};
+use crate::ui;
 
 pub const ROW_H: f32 = 44.0;
 pub const TITLE_ROW_H: f32 = 56.0;
@@ -19,6 +24,10 @@ const MAX_HEIGHT_FRACTION: f32 = 0.6;
 const MODE_LABEL: &str = "Play mode";
 const ACTION_W: f32 = 160.0;
 const ACTION_H: f32 = 36.0;
+const FADE: f32 = 28.0;
+const PANEL: Id = Id::new("stats-panel");
+const ROW: Id = Id::new("stats-row");
+const COLUMN: Id = Id::new("stats-column");
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PanelRow {
@@ -73,7 +82,7 @@ fn tone_fill(t: Tone, accent: Color) -> Color {
         Tone::Direct => accent,
         Tone::Remux => Hue::Remux.color(),
         Tone::Transcode => Hue::Notice.color(),
-        Tone::Unknown => paper(0.8),
+        Tone::Unknown => ui::paper(0.8),
     }
 }
 
@@ -167,18 +176,167 @@ fn item_spans(col: &Column) -> (Vec<Span>, Vec<Span>) {
     (all, rows)
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn paint_stats(
-    p: &mut Painter,
-    info: &PlaybackInfo,
-    focus: Option<usize>,
-    lay: &Layout,
-    placed: &Placed,
-    accent: Color,
-    scroll: &[ListScroll; 2],
-    reduced: bool,
+fn value_width(col_w: f32, labelled: bool, narrow: bool) -> f32 {
+    if narrow {
+        return col_w - 32.0;
+    }
+    if labelled {
+        col_w - 32.0 - LABEL_W - 16.0
+    } else {
+        col_w - 32.0
+    }
+}
+
+fn value_style(width: f32) -> TextStyle {
+    let scale = ui::theme().type_scale;
+    TextStyle::new(scale.hint, scale.regular, ui::paper(1.0))
+        .width(width)
+        .lines(1)
+}
+
+fn value_truncated(
+    r: &PanelRow,
+    col_w: f32,
+    narrow: bool,
     measure: &mut dyn FnMut(&str, &TextStyle) -> bool,
-) -> StatsHits {
+) -> bool {
+    measure(
+        &r.value,
+        &value_style(value_width(col_w, !r.label.is_empty(), narrow)),
+    )
+}
+
+pub struct StatsSpec<'a> {
+    pub info: &'a PlaybackInfo,
+    pub focus: Option<usize>,
+    pub rect: Rect,
+    pub accent: Color,
+    pub scroll: &'a [ListScroll; 2],
+    pub reduced: bool,
+    pub single: bool,
+    pub narrow: bool,
+}
+
+struct Frame<'a> {
+    cols: [Column<'a>; 2],
+    offsets: [f32; 2],
+    focus_in: [Option<usize>; 2],
+    base: [usize; 2],
+    col_w: f32,
+    pad: f32,
+    body_h: f32,
+    note: String,
+    mode: &'a str,
+    accent: Color,
+}
+
+fn build_row(t: &mut Tree, n: usize, r: &Row, narrow: bool, col_w: f32, focused: bool) {
+    let button_w = r.action.map_or(0.0, |_| ACTION_W + 16.0);
+    let ih = if narrow { NARROW_ROW_H } else { ROW_H };
+    t.list_row(ROW.index(n as u32))
+        .w(col_w)
+        .h(ih - 4.0)
+        .gap(Space::Sm)
+        .pad_xy(Space::Sm, Space::None);
+    if narrow {
+        t.col()
+            .flex(1.0)
+            .align(Align::Start)
+            .gap(Space::None)
+            .max_w(col_w - 32.0 - button_w);
+        t.label(&r.label).role(Role::Hint).dim().wrap_lines(1);
+        t.label(&r.value).role(Role::Body).wrap_lines(1);
+        t.end();
+    } else {
+        if !r.label.is_empty() {
+            t.label(&r.label)
+                .role(Role::Hint)
+                .dim()
+                .w(LABEL_W)
+                .wrap_lines(1);
+        }
+        t.spacer().flex(1.0);
+        let vw = value_width(col_w, !r.label.is_empty(), false) - button_w;
+        t.label(&r.value)
+            .role(Role::Body)
+            .max_w(vw)
+            .wrap_lines(1);
+    }
+    if let Some(action) = r.action {
+        let b = t
+            .badge(action.label())
+            .role(Role::Hint)
+            .w(ACTION_W)
+            .h(ACTION_H);
+        if !focused {
+            b.alpha(0.85);
+        }
+    }
+    t.end();
+    t.spacer().flex(0.0).h(4.0);
+}
+
+fn build_column(t: &mut Tree, idx: usize, f: &Frame) {
+    let col = &f.cols[idx];
+    t.scroll(COLUMN.index(idx as u32))
+        .w(f.col_w)
+        .h(f.body_h)
+        .scroll_offset(f.offsets[idx]);
+    t.col().gap(Space::None).align(Align::Stretch);
+    let mut row_no = 0usize;
+    let mut y = 0.0f32;
+    let (top, bottom) = (f.offsets[idx] - 0.5, f.offsets[idx] + f.body_h + 0.5);
+    for it in col.items() {
+        let ih = it.height();
+        let inside = y >= top && y + ih <= bottom;
+        y += ih;
+        match it {
+            Item::Title(_) if !inside => {
+                t.spacer().flex(0.0).h(ih);
+            }
+            Item::Title(title) => {
+                t.row().h(TITLE_ROW_H).w(f.col_w).align(Align::Center);
+                t.spacer().flex(0.0).w(16.0);
+                t.label(title)
+                    .role(Role::Body)
+                    .tint(f.accent_rgb())
+                    .w(f.col_w - 32.0)
+                    .wrap_lines(1);
+                t.end();
+            }
+            Item::Row(..) if !inside => {
+                t.spacer().flex(0.0).h(ih);
+                row_no += 1;
+            }
+            Item::Row(r, narrow) => {
+                let focused = f.focus_in[idx] == Some(row_no);
+                build_row(t, f.base[idx] + row_no, r, narrow, f.col_w, focused);
+                row_no += 1;
+            }
+        }
+    }
+    t.end();
+    t.end();
+}
+
+impl Frame<'_> {
+    fn accent_rgb(&self) -> u32 {
+        rgb(self.accent)
+    }
+}
+
+#[derive(Default)]
+pub struct InfoPanel {
+    pane: Pane,
+}
+
+pub struct Shape {
+    pub rect: Rect,
+    pub single: bool,
+    pub narrow: bool,
+}
+
+pub fn shape(info: &PlaybackInfo, lay: &Layout, placed: &Placed) -> Shape {
     let narrow = is_narrow(placed.bar.w);
     let single = lay.scale < SINGLE_COLUMN_BELOW_SCALE;
     let merged: Vec<Section> = info.left.iter().chain(info.right.iter()).cloned().collect();
@@ -192,260 +350,186 @@ pub fn paint_stats(
     };
     let content_h = column_height(&left).max(column_height(&right));
     let h = panel_height(lay, placed, content_h);
-    let w = placed.bar.w;
-    let rect = Rect::new(placed.bar.x, placed.bar.y - 24.0 - h, w, h);
-    p.shadow(rect, 32.0, 50.0, Hue::Shadow.color().alpha(0.5), 0.0, 12.0);
-    glass(p, rect, 32.0, 0.8);
+    Shape {
+        rect: Rect::new(placed.bar.x, placed.bar.y - 24.0 - h, placed.bar.w, h),
+        single,
+        narrow,
+    }
+}
 
-    let mode = mode_text(info);
-    let t = tone(mode);
-    let mode_style = TextStyle::new(28.0, 700, ink()).lines(1);
-    let pill_w = (mode.chars().count() as f32 * 15.5 + 56.0).min(w * 0.5);
-    let pill = Rect::new(rect.right() - PAD - pill_w, rect.y + 24.0, pill_w, 52.0);
-    p.fill(pill, 26.0, tone_fill(t, accent));
-    p.text(
-        pill.x,
-        pill.y + (pill.h - 28.0 * 1.25) * 0.5,
-        mode,
-        mode_style.width(pill_w).align(TextAlign::Center),
-    );
-    p.text(
-        rect.x + PAD,
-        rect.y + 28.0,
-        "Playback info",
-        TextStyle::new(34.0, 700, txt(1.0))
-            .width(w - PAD * 2.0 - pill_w - 24.0)
-            .lines(1),
-    );
+impl InfoPanel {
+    pub fn step(&mut self, dt: f32) {
+        self.pane.step(dt);
+    }
 
-    let pad = if narrow { NARROW_PAD } else { PAD };
-    let body = Rect::new(
-        rect.x + pad,
-        rect.y + HEAD_H,
-        w - pad * 2.0,
-        h - HEAD_H - FOOT_H,
-    );
-    let col_w = if single {
-        body.w
-    } else {
-        (body.w - COLUMN_GAP) * 0.5
-    };
-    let flat = flat_rows(info);
-    let focus = focus.map(|f| f.min(flat.len().saturating_sub(1)));
-    let left_len = if single { flat.len() } else { flat_start(info, 1) };
-    let (focus_left, focus_right) = match focus {
-        Some(f) if f < left_len => (Some(f), None),
-        Some(f) => (None, Some(f - left_len)),
-        None => (None, None),
-    };
-    let mut hits = Vec::new();
-    let mut cols = Vec::new();
-    for (n, (col, col_focus)) in [(&left, focus_left), (&right, focus_right)]
-        .into_iter()
-        .enumerate()
-    {
-        if single && n == 1 {
-            cols.push(Rect::new(0.0, 0.0, 0.0, 0.0));
-            continue;
+    pub fn show(
+        &mut self,
+        p: &mut Painter,
+        s: &StatsSpec,
+        measure: &mut dyn FnMut(&str, &TextStyle) -> bool,
+    ) -> StatsHits {
+        let info = s.info;
+        let rect = s.rect;
+        let merged: Vec<Section> = info.left.iter().chain(info.right.iter()).cloned().collect();
+        let left = Column {
+            sections: if s.single { &merged } else { &info.left },
+            narrow: s.narrow,
+        };
+        let right = Column {
+            sections: if s.single { &[] } else { &info.right },
+            narrow: s.narrow,
+        };
+        let pad = if s.narrow { NARROW_PAD } else { PAD };
+        let body_h = rect.h - HEAD_H - FOOT_H;
+        let body_w = rect.w - pad * 2.0;
+        let col_w = if s.single {
+            body_w
+        } else {
+            (body_w - COLUMN_GAP) * 0.5
+        };
+        let flat = flat_rows(info);
+        let focus = s.focus.map(|f| f.min(flat.len().saturating_sub(1)));
+        let left_len = if s.single {
+            flat.len()
+        } else {
+            flat_start(info, 1)
+        };
+        let focus_in = match focus {
+            Some(f) if f < left_len => [Some(f), None],
+            Some(f) => [None, Some(f - left_len)],
+            None => [None, None],
+        };
+        let mut offsets = [0.0f32; 2];
+        let mut contents = [0.0f32; 2];
+        for (n, col) in [&left, &right].into_iter().enumerate() {
+            if s.single && n == 1 {
+                continue;
+            }
+            let (all, rows) = item_spans(col);
+            s.scroll[n].set_spans(all);
+            contents[n] = column_height(col);
+            let span = focus_in[n].and_then(|f| rows.get(f).copied());
+            offsets[n] = s.scroll[n].follow_span(span, contents[n], body_h, s.reduced);
         }
-        let col_rect = Rect::new(
-            body.x + n as f32 * (col_w + COLUMN_GAP),
-            body.y,
+        let note = match focus.and_then(|f| flat.get(f)) {
+            Some(r) if !r.value.is_empty() && value_truncated(r, col_w, s.narrow, measure) => {
+                format!("{} {}", r.label, r.value).trim().to_string()
+            }
+            _ => "Up and down move through the rows. Back closes.".to_string(),
+        };
+        let mode = mode_text(info);
+        let frame = Frame {
+            cols: [left, right],
+            offsets,
+            focus_in,
+            base: [0, flat_start(info, 1)],
             col_w,
-            body.h,
-        );
-        let (all, rows) = item_spans(col);
-        scroll[n].set_spans(all);
-        let content = column_height(col);
-        let max = (content - body.h).max(0.0);
-        let span = col_focus.and_then(|f| rows.get(f).copied());
-        let offset = scroll[n].follow_span(span, content, body.h, reduced);
-        let base = flat_start(info, n);
-        paint_column(p, col, col_rect, offset, col_focus, base, accent, &mut hits);
-        if offset > 0.5 {
-            fade_edge(p, col_rect, true);
-        }
-        if offset + body.h < column_height(col) - 0.5 {
-            fade_edge(p, col_rect, false);
-        }
-        if max > 0.5 {
-            let track = Rect::new(col_rect.right() - 6.0, col_rect.y, 4.0, col_rect.h);
-            p.fill(track, 2.0, paper(0.12));
-            let thumb_h = (col_rect.h * col_rect.h / (col_rect.h + max)).max(24.0);
-            let thumb_y = track.y + (track.h - thumb_h) * (offset / max).clamp(0.0, 1.0);
-            p.fill(Rect::new(track.x, thumb_y, track.w, thumb_h), 2.0, paper(0.55));
-        }
-        cols.push(col_rect);
+            pad,
+            body_h,
+            note,
+            mode,
+            accent: s.accent,
+        };
+        self.layout_and_draw(p, s, &frame, &contents, flat.len())
     }
 
-    let foot = Rect::new(
-        rect.x + PAD,
-        rect.bottom() - FOOT_H,
-        w - PAD * 2.0,
-        FOOT_H - 16.0,
-    );
-    p.fill(
-        Rect::new(foot.x, foot.y - 6.0, foot.w, 1.5),
-        0.0,
-        paper(0.14),
-    );
-    let note = match focus.and_then(|f| flat.get(f)) {
-        Some(r) if !r.value.is_empty() && value_truncated(r, col_w, narrow, measure) => {
-            format!("{} {}", r.label, r.value).trim().to_string()
+    fn layout_and_draw(
+        &mut self,
+        p: &mut Painter,
+        s: &StatsSpec,
+        f: &Frame,
+        contents: &[f32; 2],
+        total: usize,
+    ) -> StatsHits {
+        let rect = s.rect;
+        let glass = SurfaceStyle::new(glass_stack(&ui::theme(), 0.8));
+        let mode_fill = rgb(tone_fill(tone(f.mode), s.accent));
+        let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
+            t.panel()
+                .id(PANEL)
+                .effects(glass)
+                .w(rect.w)
+                .h(rect.h)
+                .pad_xy(Space::None, Space::None)
+                .gap(Space::None)
+                .align(Align::Start);
+            t.row().w(rect.w).h(HEAD_H).align(Align::Center);
+            t.spacer().flex(0.0).w(PAD);
+            t.label("Playback info")
+                .role(Role::Title)
+                .w((rect.w - PAD * 2.0 - 260.0).max(120.0))
+                .wrap_lines(1);
+            t.spacer().flex(1.0);
+            t.badge(f.mode).tint(mode_fill).max_w(rect.w * 0.5);
+            t.spacer().flex(0.0).w(PAD);
+            t.end();
+            t.row().w(rect.w).h(f.body_h).align(Align::Start);
+            t.spacer().flex(0.0).w(f.pad);
+            build_column(t, 0, f);
+            if !s.single {
+                t.spacer().flex(0.0).w(COLUMN_GAP);
+                build_column(t, 1, f);
+            }
+            t.end();
+            t.row().w(rect.w).h(FOOT_H).align(Align::Start);
+            t.spacer().flex(0.0).w(PAD);
+            t.label(&f.note)
+                .role(Role::Hint)
+                .dim()
+                .w(rect.w - PAD * 2.0)
+                .wrap_lines(2);
+            t.end();
+            t.end();
+        };
+        if let Some(i) = s.focus {
+            let flat = i.min(total.saturating_sub(1));
+            self.pane.ui.set_focus(ROW.index(flat as u32));
         }
-        _ => "Up and down move through the rows. Back closes.".to_string(),
-    };
-    p.text(
-        foot.x,
-        foot.y + 8.0,
-        &note,
-        TextStyle::new(24.0, 500, txt(0.8)).width(foot.w).lines(2),
-    );
-    StatsHits { rect, rows: hits, cols }
-}
-
-fn value_style(color: Color, width: f32, narrow: bool) -> TextStyle {
-    if narrow {
-        return TextStyle::new(22.0, 600, color).width(width).lines(1);
-    }
-    TextStyle::new(26.0, 600, color)
-        .width(width)
-        .align(TextAlign::Right)
-        .lines(1)
-}
-
-fn value_width(col_w: f32, labelled: bool, narrow: bool) -> f32 {
-    if narrow {
-        return col_w - 32.0;
-    }
-    if labelled {
-        col_w - 32.0 - LABEL_W - 16.0
-    } else {
-        col_w - 32.0
-    }
-}
-
-fn value_truncated(
-    r: &PanelRow,
-    col_w: f32,
-    narrow: bool,
-    measure: &mut dyn FnMut(&str, &TextStyle) -> bool,
-) -> bool {
-    measure(
-        &r.value,
-        &value_style(Hue::OsdText.color(), value_width(col_w, !r.label.is_empty(), narrow), narrow),
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-fn paint_column(
-    p: &mut Painter,
-    col: &Column,
-    area: Rect,
-    offset: f32,
-    focus: Option<usize>,
-    base: usize,
-    accent: Color,
-    hits: &mut Vec<(usize, Rect)>,
-) {
-    p.push_clip(area);
-    let mut y = area.y - offset;
-    let mut row_no = 0usize;
-    for it in col.items() {
-        let ih = it.height();
-        match it {
-            Item::Title(t) => {
-                if y >= area.y - 0.5 && y + ih <= area.bottom() + 0.5 {
-                    p.text(
-                        area.x + 16.0,
-                        y + 14.0,
-                        t,
-                        TextStyle::new(26.0, 700, accent.alpha(0.95))
-                            .width(area.w - 32.0)
-                            .lines(1),
-                    );
+        self.pane.run(p, rect, s.reduced, &mut build);
+        let skin = ui::skin();
+        let mut rows = Vec::new();
+        let mut cols = Vec::new();
+        for n in 0..2 {
+            if s.single && n == 1 {
+                cols.push(Rect::new(0.0, 0.0, 0.0, 0.0));
+                continue;
+            }
+            let at = self.pane.ui.responses.get(COLUMN.index(n as u32)).rect;
+            let area = Rect::new(rect.x + at.x, rect.y + at.y, at.w, at.h);
+            let sc = s.scroll[n].scroller();
+            if f.offsets[n] > 0.5 {
+                glass_bench_ui::edge_fades(
+                    p,
+                    &skin,
+                    area,
+                    Axis::Vertical,
+                    f.offsets[n],
+                    (contents[n] - f.body_h).max(0.0),
+                    FADE,
+                );
+            }
+            if contents[n] - f.body_h > 0.5 {
+                glass_bench_ui::scroll_bar(p, &skin, area, Axis::Vertical, &sc, 1.0);
+            }
+            drop(sc);
+            let count = f.cols[n]
+                .items()
+                .iter()
+                .filter(|it| matches!(it, Item::Row(..)))
+                .count();
+            for k in 0..count {
+                let idx = f.base[n] + k;
+                let r = self.pane.ui.responses.get(ROW.index(idx as u32)).rect;
+                if r.w <= 0.0 {
+                    continue;
+                }
+                let abs = Rect::new(rect.x + r.x, rect.y + r.y, r.w, r.h);
+                if abs.y >= area.y - 0.5 && abs.bottom() <= area.bottom() + 0.5 {
+                    rows.push((idx, abs));
                 }
             }
-            Item::Row(r, narrow) => {
-                let rr = Rect::new(area.x, y, area.w, ih - 4.0);
-                let visible = rr.y >= area.y - 0.5 && rr.bottom() <= area.bottom() + 0.5;
-                if visible {
-                    let f = focus == Some(row_no);
-                    if f {
-                        p.glow(rr, 14.0, 24.0, accent.alpha(0.35));
-                        p.fill(rr, 14.0, paper(0.96));
-                    }
-                    let label_c = if f { ink().alpha(0.7) } else { txt(0.6) };
-                    let value_c = if f { ink() } else { txt(0.96) };
-                    let button_w = r.action.map_or(0.0, |_| ACTION_W + 16.0);
-                    if let Some(action) = r.action {
-                        let b = Rect::new(
-                            rr.right() - 16.0 - ACTION_W,
-                            if narrow { rr.bottom() - ACTION_H - 6.0 } else { rr.y + (rr.h - ACTION_H) * 0.5 },
-                            ACTION_W,
-                            ACTION_H,
-                        );
-                        p.fill(b, ACTION_H * 0.5, accent.alpha(if f { 1.0 } else { 0.85 }));
-                        p.text(
-                            b.x,
-                            b.y + (b.h - 22.0 * 1.25) * 0.5,
-                            action.label(),
-                            TextStyle::new(22.0, 700, ink()).width(b.w).align(TextAlign::Center).lines(1),
-                        );
-                    }
-                    if narrow {
-                        p.text(
-                            rr.x + 16.0,
-                            rr.y + 6.0,
-                            &r.label,
-                            TextStyle::new(20.0, 500, label_c).width(rr.w - 32.0).lines(1),
-                        );
-                        let vw = value_width(area.w, true, true) - button_w;
-                        p.text(
-                            rr.x + 16.0,
-                            rr.y + 40.0,
-                            &r.value,
-                            value_style(value_c, vw, true),
-                        );
-                        hits.push((base + row_no, rr));
-                        row_no += 1;
-                        y += ih;
-                        continue;
-                    }
-                    p.text(
-                        rr.x + 16.0,
-                        rr.y + (rr.h - 24.0 * 1.25) * 0.5,
-                        &r.label,
-                        TextStyle::new(24.0, 500, label_c).width(LABEL_W).lines(1),
-                    );
-                    let vw = value_width(area.w, !r.label.is_empty(), false) - button_w;
-                    p.text(
-                        rr.right() - 16.0 - button_w - vw,
-                        rr.y + (rr.h - 26.0 * 1.25) * 0.5,
-                        &r.value,
-                        value_style(value_c, vw, false),
-                    );
-                    hits.push((base + row_no, rr));
-                }
-                row_no += 1;
-            }
+            cols.push(area);
         }
-        y += ih;
+        StatsHits { rect, rows, cols }
     }
-    p.pop_clip();
-}
-
-fn fade_edge(p: &mut Painter, area: Rect, top: bool) {
-    let h = 28.0;
-    let r = if top {
-        Rect::new(area.x, area.y, area.w, h)
-    } else {
-        Rect::new(area.x, area.bottom() - h, area.w, h)
-    };
-    let (from, to) = if top {
-        (ink().alpha(0.7), ink().alpha(0.0))
-    } else {
-        (ink().alpha(0.0), ink().alpha(0.7))
-    };
-    p.gradient(r, 0.0, from, to, 180.0);
 }

@@ -10,8 +10,6 @@ app/shell.rs paint_activity_chip
 app/shell.rs paint_menu
 app/shell.rs paint_network_banner
 icons.rs paint_icon
-info_panel.rs paint_column
-info_panel.rs paint_stats
 live_paint.rs paint_block
 live_paint.rs paint_channel_cell
 live_paint.rs paint_channel_row

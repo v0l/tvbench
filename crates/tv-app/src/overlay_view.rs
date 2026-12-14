@@ -430,7 +430,7 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
         } else if *menu == Menu::Stats {
             match v.stats {
                 Some(info) => {
-                    let (rect, rows, cols) = paint_stats_menu(st, p, info, v, &placed, lay, accent);
+                    let (rect, rows, cols) = show_stats_menu(st, p, info, v, &placed, lay, accent);
                     areas = cols;
                     (rect, rows)
                 }
@@ -501,7 +501,7 @@ pub fn bubble_crop(st: &mut Stage, tp: &tv_core::playback::Trickplay, t: f64) ->
     })
 }
 
-fn paint_stats_menu(
+fn show_stats_menu(
     st: &mut Stage,
     p: &mut Painter,
     info: &PlaybackInfo,
@@ -515,15 +515,19 @@ fn paint_stats_menu(
         _ => None,
     };
     let mut measure = |text: &str, style: &TextStyle| st.r.measure_text(text, style).truncated;
-    let hits = crate::info_panel::paint_stats(
+    let shape = crate::info_panel::shape(info, lay, placed);
+    let hits = st.info_panel.show(
         p,
-        info,
-        focus,
-        lay,
-        placed,
-        accent,
-        v.info_scroll,
-        v.reduced,
+        &crate::info_panel::StatsSpec {
+            info,
+            focus,
+            rect: shape.rect,
+            accent,
+            scroll: v.info_scroll,
+            reduced: v.reduced,
+            single: shape.single,
+            narrow: shape.narrow,
+        },
         &mut measure,
     );
     (hits.rect, hits.rows, hits.cols)
