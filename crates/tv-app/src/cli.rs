@@ -46,6 +46,21 @@ pub fn app_usage() -> String {
     )
 }
 
+pub struct Launch {
+    pub options: Option<crate::bench::options::Options>,
+}
+
+pub fn check_launch(
+    args: &[String],
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Result<Launch, String> {
+    let options = crate::bench::options::parse_args(args, env)?;
+    match unknown_arguments(args, options.is_some()) {
+        Some(message) => Err(message),
+        None => Ok(Launch { options }),
+    }
+}
+
 pub fn unknown_arguments(args: &[String], bench_requested: bool) -> Option<String> {
     let unknown: Vec<&str> = args
         .iter()
@@ -162,7 +177,51 @@ mod tests {
             assert!(message.contains("play check"));
         }
         assert!(is_help(&a(&["--help"])) && is_help(&a(&["-h"])));
+        assert!(check_launch(&a(&["--bench-scale", "9"]), &|_| None).is_err());
+        assert!(check_launch(&a(&["--bench-scale"]), &|_| None).is_err());
         assert!(!is_help(&a(&["--help", "x"])));
+    }
+
+    const LAUNCH_SHAPES: &[(&str, &[&str])] = &[
+        ("desktop binary", &[]),
+        ("pi systemd unit through cage", &[]),
+        ("sway kiosk exec", &[]),
+        ("direct boot (tvbench-start)", &[]),
+        ("ios app", &[]),
+        (
+            "webos sam",
+            &[r#"{"@system_native_app":true,"nid":"org.tvbench.app"}"#],
+        ),
+        (
+            "webos sam with launch params",
+            &[r#"{"@system_native_app":true,"nid":"org.tvbench.app","params":{"a":1}}"#],
+        ),
+        ("bench", &["--bench", "--bench-headless", "--bench-secs", "5"]),
+        ("bench with item", &["--bench", "--bench-item", "x", "--bench-scale", "0.5"]),
+    ];
+
+    #[test]
+    fn no_launch_shape_is_refused() {
+        for (shape, args) in LAUNCH_SHAPES {
+            let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+            if let Err(e) = check_launch(&args, &|_| None) {
+                panic!("{shape} would exit before the app starts: {e}");
+            }
+        }
+    }
+
+    #[test]
+    fn cli_and_play_shapes_never_reach_the_launch_check() {
+        for args in [
+            &["config", "path"][..],
+            &["db", "check"],
+            &["log", "tail"],
+            &["--version"],
+            &["--help"],
+        ] {
+            let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+            assert!(is_command(&args) || is_help(&args) || args == ["--version"]);
+        }
     }
 
     fn dir(name: &str) -> std::path::PathBuf {
