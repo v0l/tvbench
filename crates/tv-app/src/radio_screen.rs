@@ -99,7 +99,11 @@ impl RadioScreen {
                 .dim()
                 .w(tw)
                 .wrap_lines(1);
-            t.label(look.title).role(Role::Display).w(tw).wrap_lines(2);
+            t.label(look.title)
+                .role(Role::Display)
+                .text_size(if wide { 76.0 } else { 44.0 })
+                .w(tw)
+                .wrap_lines(2);
             if wide {
                 t.end();
                 t.end();

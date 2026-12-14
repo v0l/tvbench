@@ -20,6 +20,8 @@ const PAD: f32 = 28.0;
 const PROGRESS_H: f32 = 8.0;
 const BACK: Id = Id::new("programme-back");
 const LINE_H: f32 = 35.0;
+const SMALL_PX: f32 = 24.0;
+const PANEL_LINE_PX: f32 = 26.0;
 
 pub fn card_height(stacked: bool) -> f32 {
     if stacked { CARD_H_STACKED } else { CARD_H }
@@ -175,6 +177,7 @@ impl ProgrammeCard {
                 t.spacer().flex(0.0).w(PAD);
                 t.label(&times)
                     .role(Role::Hint)
+                    .text_size(SMALL_PX)
                     .dim()
                     .w(inner)
                     .wrap_lines(1);
@@ -188,6 +191,7 @@ impl ProgrammeCard {
                 t.spacer().flex(0.0).w(PAD);
                 t.label(&n.description)
                     .role(Role::Body)
+                    .text_size(PANEL_LINE_PX)
                     .w(inner)
                     .wrap_lines(lines);
                 t.end();
@@ -197,6 +201,7 @@ impl ProgrammeCard {
                 t.spacer().flex(0.0).w(PAD);
                 t.label(&line)
                     .role(Role::Hint)
+                    .text_size(PANEL_LINE_PX)
                     .dim()
                     .w(inner - PANEL_BACK_W - 24.0)
                     .wrap_lines(1);
@@ -241,19 +246,33 @@ impl ProgrammeCard {
         let area = Rect::new(at.0, at.1, w, total);
         let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
             t.col().w(w).align(Align::Start).gap(Space::None);
-            let role = if big { Role::Title } else { Role::Body };
+            let (now_px, small_px) = if big { (30.0, 26.0) } else { (26.0, 22.0) };
             row_h(t, now_h, w);
-            t.label(&info.now_text()).role(role).w(w).wrap_lines(1);
+            t.label(&info.now_text())
+                .role(Role::Title)
+                .text_size(now_px)
+                .w(w)
+                .wrap_lines(1);
             t.end();
             progress(t, info.fraction, w.min(760.0));
             if let Some(times) = info.times_text() {
                 row_h(t, 36.0, w);
-                t.label(&times).role(Role::Hint).dim().w(w).wrap_lines(1);
+                t.label(&times)
+                    .role(Role::Hint)
+                    .text_size(small_px)
+                    .dim()
+                    .w(w)
+                    .wrap_lines(1);
                 t.end();
             }
             if let Some(n) = info.next_text() {
                 row_h(t, 36.0, w);
-                t.label(&n).role(Role::Hint).dim().w(w).wrap_lines(1);
+                t.label(&n)
+                    .role(Role::Hint)
+                    .text_size(small_px)
+                    .dim()
+                    .w(w)
+                    .wrap_lines(1);
                 t.end();
             }
             t.end();
@@ -279,12 +298,22 @@ fn body(t: &mut Tree, info: &ProgrammeInfo, tw: f32, indent: f32) {
     progress_row(t, info.fraction, tw, indent);
     if let Some(times) = info.times_text() {
         row(t, 34.0);
-        t.label(&times).role(Role::Hint).dim().w(tw).wrap_lines(1);
+        t.label(&times)
+            .role(Role::Hint)
+            .text_size(SMALL_PX)
+            .dim()
+            .w(tw)
+            .wrap_lines(1);
         t.end();
     }
     if let Some(n) = info.next_text() {
         row(t, 34.0);
-        t.label(&n).role(Role::Hint).dim().w(tw).wrap_lines(1);
+        t.label(&n)
+            .role(Role::Hint)
+            .text_size(SMALL_PX)
+            .dim()
+            .w(tw)
+            .wrap_lines(1);
         t.end();
     }
 }
@@ -309,7 +338,7 @@ pub fn panel_rect(st: &mut Stage, info: &ProgrammeInfo, bar: Rect, top: f32, w_m
     if let Some(n) = &info.now
         && !n.description.is_empty()
     {
-        let style = TextStyle::new(scale.hint, scale.regular, ui::paper(1.0))
+        let style = TextStyle::new(PANEL_LINE_PX, scale.regular, ui::paper(1.0))
             .width(inner)
             .lines(6);
         h += st.r.measure_text(&n.description, &style).height + 16.0;
