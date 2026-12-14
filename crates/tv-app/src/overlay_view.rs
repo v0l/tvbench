@@ -121,7 +121,7 @@ pub fn chip_short(chip: Chip, v: &View) -> String {
     }
 }
 
-pub fn chip_label(chip: Chip, v: &View) -> String {
+pub fn chip_caption(chip: Chip, v: &View) -> String {
     match chip {
         Chip::PlayPause => {
             if v.session.phase == Phase::Paused {
@@ -351,7 +351,7 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
     let inner = placed.bar.w - BAR_PAD * 2.0;
     let caption = match v.overlay.focus {
         Focus::Bar(i) if !v.overlay.skip_focused && !v.overlay.card_focused => {
-            placed.chips.get(i).map(|(c, _)| chip_label(*c, v))
+            placed.chips.get(i).map(|(c, _)| chip_caption(*c, v))
         }
         _ => None,
     };
