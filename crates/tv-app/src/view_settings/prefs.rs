@@ -34,6 +34,10 @@ pub enum Pref {
     #[cfg(feature = "os")]
     OsResult,
     System,
+    Version,
+    Donate,
+    SourceCode,
+    Licences,
     Benchmark,
     Logs,
     ClearCache,
@@ -86,6 +90,10 @@ impl Pref {
             #[cfg(feature = "os")]
             Pref::OsResult => "Last update result",
             Pref::System => "About this box",
+            Pref::Version => "Version",
+            Pref::Donate => "Donate with Bitcoin",
+            Pref::SourceCode => "Source code",
+            Pref::Licences => "Licences",
             Pref::Benchmark => "Benchmark",
             Pref::Logs => "Logs",
             Pref::ClearCache => "Clear cache",
@@ -124,6 +132,10 @@ impl Pref {
             Pref::GuideQuiet,
             Pref::GuideIdle,
             Pref::System,
+            Pref::Version,
+            Pref::Donate,
+            Pref::SourceCode,
+            Pref::Licences,
             Pref::Benchmark,
             Pref::Logs,
             Pref::ClearCache,
@@ -144,7 +156,11 @@ impl Pref {
             Pref::RefreshMatch,
             Pref::Power,
         ]);
-        v.extend(crate::subtitle_prefs::ROWS.iter().map(|r| Pref::Subtitle(*r)));
+        v.extend(
+            crate::subtitle_prefs::ROWS
+                .iter()
+                .map(|r| Pref::Subtitle(*r)),
+        );
         v.extend(crate::audio_control::ROWS.iter().map(|r| Pref::Audio(*r)));
         v
     }
@@ -296,4 +312,3 @@ pub fn next_quality(q: Option<Quality>) -> Option<Quality> {
         Some(Quality::High) => None,
     }
 }
-

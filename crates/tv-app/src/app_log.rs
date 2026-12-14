@@ -12,13 +12,21 @@ pub const ROTATE_BYTES: u64 = 4 * 1024 * 1024;
 pub const KEEP_FILES: usize = 5;
 pub const QUEUE_LINES: usize = 4096;
 pub const FLUSH_EVERY: Duration = Duration::from_secs(1);
-pub const OUR_CRATES: [&str; 6] = ["tvbench", "tv_app", "tv_core", "tv_providers", "tv_store", "tv_update"];
+pub const OUR_CRATES: [&str; 6] = [
+    "tvbench",
+    "tv_app",
+    "tv_core",
+    "tv_providers",
+    "tv_store",
+    "tv_update",
+];
 pub const LEVELS: [&str; 3] = ["info", "debug", "trace"];
 pub const FLOOD_KEYS: usize = 4;
 pub const LINE_BYTES: usize = 160;
 pub const COVER_SECS: u64 = 30 * 60;
 pub const REPEATS_PER_SECOND: usize = (ROTATE_BYTES * (KEEP_FILES as u64 - 1)
-    / (FLOOD_KEYS as u64 * LINE_BYTES as u64 * COVER_SECS)) as usize;
+    / (FLOOD_KEYS as u64 * LINE_BYTES as u64 * COVER_SECS))
+    as usize;
 const MAX_TRACKED: usize = 256;
 
 pub enum Admit {
@@ -50,8 +58,9 @@ impl RepeatLimiter {
     pub fn admit(&mut self, target: &str, message: &str, now: Instant) -> Admit {
         let key = repeat_key(target, message);
         if self.windows.len() >= MAX_TRACKED && !self.windows.contains_key(&key) {
-            self.windows
-                .retain(|_, w| now.saturating_duration_since(w.started) < Duration::from_secs(1) || w.held > 0);
+            self.windows.retain(|_, w| {
+                now.saturating_duration_since(w.started) < Duration::from_secs(1) || w.held > 0
+            });
             if self.windows.len() >= MAX_TRACKED {
                 self.windows.clear();
             }
@@ -65,7 +74,10 @@ impl RepeatLimiter {
         let mut note = None;
         if now.saturating_duration_since(w.started) >= Duration::from_secs(1) {
             if w.held > 0 {
-                note = Some(format!("{} more like \"{}\" in the last second", w.held, w.sample));
+                note = Some(format!(
+                    "{} more like \"{}\" in the last second",
+                    w.held, w.sample
+                ));
             }
             w.started = now;
             w.passed = 0;
@@ -159,7 +171,13 @@ pub fn timestamp(at: SystemTime) -> String {
     t.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()
 }
 
-pub fn format_line(at: SystemTime, level: Level, target: &str, thread: &str, message: &str) -> String {
+pub fn format_line(
+    at: SystemTime,
+    level: Level,
+    target: &str,
+    thread: &str,
+    message: &str,
+) -> String {
     format!(
         "{} {level} {target} [{thread}] {}\n",
         timestamp(at),
@@ -215,7 +233,11 @@ impl RollingFile {
     }
 
     fn reopen(&mut self) {
-        let file = OpenOptions::new().create(true).append(true).open(&self.path).ok();
+        let file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.path)
+            .ok();
         self.size = file
             .as_ref()
             .and_then(|f| f.metadata().ok())
@@ -233,7 +255,8 @@ impl RollingFile {
         } else {
             let _ = std::fs::remove_file(rotated_path(&self.path, self.keep - 1));
             for n in (1..self.keep - 1).rev() {
-                let _ = std::fs::rename(rotated_path(&self.path, n), rotated_path(&self.path, n + 1));
+                let _ =
+                    std::fs::rename(rotated_path(&self.path, n), rotated_path(&self.path, n + 1));
             }
             let _ = std::fs::rename(&self.path, rotated_path(&self.path, 1));
         }
@@ -331,7 +354,11 @@ impl FileSink {
     }
 
     pub fn dropped(&self) -> u64 {
-        self.shared.queue.lock().unwrap_or_else(|e| e.into_inner()).dropped_total
+        self.shared
+            .queue
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .dropped_total
     }
 
     pub fn flush_wait(&self, timeout: Duration) -> bool {
@@ -356,7 +383,11 @@ impl FileSink {
     }
 
     pub fn close(&self) {
-        self.shared.queue.lock().unwrap_or_else(|e| e.into_inner()).closed = true;
+        self.shared
+            .queue
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .closed = true;
         self.shared.wake.notify_one();
         if let Some(h) = self.writer.lock().unwrap_or_else(|e| e.into_inner()).take() {
             let _ = h.join();
@@ -377,7 +408,11 @@ fn write_loop(shared: &Shared, mut out: Box<dyn LineWriter>) {
         let (batch, dropped, asked, closed) = {
             let mut q = shared.queue.lock().unwrap_or_else(|e| e.into_inner());
             if q.lines.is_empty() && !q.closed && q.flush_asked == q.flushed && q.unreported == 0 {
-                let wait = if dirty { FLUSH_EVERY.saturating_sub(last_flush.elapsed()) } else { FLUSH_EVERY };
+                let wait = if dirty {
+                    FLUSH_EVERY.saturating_sub(last_flush.elapsed())
+                } else {
+                    FLUSH_EVERY
+                };
                 q = shared
                     .wake
                     .wait_timeout(q, wait.max(Duration::from_millis(1)))
@@ -470,7 +505,10 @@ impl TeeLogger {
     }
 
     pub fn max_level(&self) -> LevelFilter {
-        self.console.read().unwrap_or_else(|e| e.into_inner()).filter()
+        self.console
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .filter()
     }
 
     pub fn spec(&self) -> String {
@@ -478,8 +516,11 @@ impl TeeLogger {
     }
 
     pub fn set_spec(&self, spec: &str) {
-        let target: Option<Box<dyn Write + Send>> =
-            if self.console_on { None } else { Some(Box::new(std::io::sink())) };
+        let target: Option<Box<dyn Write + Send>> = if self.console_on {
+            None
+        } else {
+            Some(Box::new(std::io::sink()))
+        };
         *self.console.write().unwrap_or_else(|e| e.into_inner()) = console_logger(spec, target);
         *self.spec.write().unwrap_or_else(|e| e.into_inner()) = spec.to_string();
     }
@@ -496,8 +537,17 @@ impl TeeLogger {
         self.file.as_ref().is_none_or(|f| f.flush_wait(timeout))
     }
 
-    fn emit_note(&self, console: &env_logger::Logger, like: &Record<'_>, args: std::fmt::Arguments<'_>) {
-        let held = Record::builder().level(like.level()).target(like.target()).args(args).build();
+    fn emit_note(
+        &self,
+        console: &env_logger::Logger,
+        like: &Record<'_>,
+        args: std::fmt::Arguments<'_>,
+    ) {
+        let held = Record::builder()
+            .level(like.level())
+            .target(like.target())
+            .args(args)
+            .build();
         if self.console_on {
             console.log(&held);
         }
@@ -509,7 +559,10 @@ impl TeeLogger {
 
 impl Log for TeeLogger {
     fn enabled(&self, metadata: &Metadata<'_>) -> bool {
-        self.console.read().unwrap_or_else(|e| e.into_inner()).enabled(metadata)
+        self.console
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .enabled(metadata)
     }
 
     fn log(&self, record: &Record<'_>) {
@@ -540,7 +593,10 @@ impl Log for TeeLogger {
     }
 
     fn flush(&self) {
-        self.console.read().unwrap_or_else(|e| e.into_inner()).flush();
+        self.console
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .flush();
         self.flush_wait(Duration::from_secs(2));
     }
 }
@@ -570,13 +626,20 @@ pub fn saved_level(config_dir: &Path) -> Option<String> {
 }
 
 pub fn init_console() -> Option<&'static TeeLogger> {
-    let spec = if env_overrides() { from_env_and(None) } else { "warn".to_string() };
+    let spec = if env_overrides() {
+        from_env_and(None)
+    } else {
+        "warn".to_string()
+    };
     install(TeeLogger::new(&spec, None, None))
 }
 
 pub fn init(config_dir: &Path) -> Option<&'static TeeLogger> {
     let path = log_path(config_dir);
-    let sink = FileSink::spawn(Box::new(RollingFile::open(&path, ROTATE_BYTES, KEEP_FILES)), QUEUE_LINES);
+    let sink = FileSink::spawn(
+        Box::new(RollingFile::open(&path, ROTATE_BYTES, KEEP_FILES)),
+        QUEUE_LINES,
+    );
     let logger = install(TeeLogger::new(&from_env_and(None), Some(sink), Some(path)))?;
     if !env_overrides()
         && let Some(saved) = saved_level(config_dir)
@@ -612,11 +675,13 @@ pub fn git_sha() -> &'static str {
 }
 
 pub fn os_release() -> String {
-    let pretty = std::fs::read_to_string("/etc/os-release").ok().and_then(|t| {
-        t.lines()
-            .find_map(|l| l.strip_prefix("PRETTY_NAME="))
-            .map(|v| v.trim_matches('"').to_string())
-    });
+    let pretty = std::fs::read_to_string("/etc/os-release")
+        .ok()
+        .and_then(|t| {
+            t.lines()
+                .find_map(|l| l.strip_prefix("PRETTY_NAME="))
+                .map(|v| v.trim_matches('"').to_string())
+        });
     let kernel = std::fs::read_to_string("/proc/sys/kernel/osrelease")
         .ok()
         .map(|k| k.trim().to_string());
@@ -630,23 +695,23 @@ pub fn os_release() -> String {
 
 pub fn startup_lines(config_dir: &Path, data_dir: &Path) -> Vec<String> {
     vec![
-        format!(
-            "tvbench {} ({}) starting",
-            crate::updates::CURRENT_VERSION,
-            git_sha()
-        ),
+        format!("{} starting", crate::about::banner()),
         format!(
             "platform {} {}, {}, {} cpus",
             std::env::consts::OS,
             std::env::consts::ARCH,
             os_release(),
-            std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)
+            std::thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(1)
         ),
         format!("config dir {}", config_dir.display()),
         format!("data dir {}", data_dir.display()),
         format!(
             "log filter {}",
-            global().map(TeeLogger::spec).unwrap_or_else(|| "none".into())
+            global()
+                .map(TeeLogger::spec)
+                .unwrap_or_else(|| "none".into())
         ),
     ]
 }
@@ -681,7 +746,10 @@ pub fn export(config_dir: &Path) -> String {
     let mut out = String::new();
     for p in files_oldest_first(config_dir) {
         if let Ok(bytes) = std::fs::read(&p) {
-            let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default();
             out.push_str(&format!("==> {name} <==\n"));
             for line in String::from_utf8_lossy(&bytes).lines() {
                 out.push_str(&tv_core::redact::redact(line));

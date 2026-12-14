@@ -331,6 +331,7 @@ fn every_pushed_view_in_the_registry_has_a_back_check() {
         "first_run_setup_goes_back_at_every_step_by_every_route"
     };
     let table: Vec<(String, &str)> = [
+        ("AboutView", "the_about_panel_goes_back_by_every_route"),
         ("DetailsView", "the_details_view_goes_back_by_key_and_pointer"),
         ("FixMatchView", "the_fix_match_view_goes_back_by_key_and_pointer"),
         ("LiveProgrammePanel", "the_live_grid_future_programme_panel_goes_back_by_every_route"),
@@ -352,7 +353,7 @@ fn every_pushed_view_in_the_registry_has_a_back_check() {
         &table,
         src,
     );
-    assert_eq!(n, 11);
+    assert_eq!(n, 12);
 }
 
 #[test]
@@ -454,6 +455,7 @@ fn the_metadata_and_fix_match_views_show_one_back_pill_and_no_second_back_row() 
 fn every_panel_the_app_opens_has_a_back_check() {
     let src = include_str!("back_navigation.rs");
     let table: Vec<(String, &str)> = [
+        ("AboutView", "the_about_panel_goes_back_by_every_route"),
         ("FixMatchView", "the_fix_match_view_goes_back_by_key_and_pointer"),
         ("LogsView", "the_logs_panel_goes_back_by_every_route"),
         ("MetadataView", "the_metadata_screen_goes_back_by_key_and_pointer"),
@@ -469,7 +471,7 @@ fn every_panel_the_app_opens_has_a_back_check() {
         &table,
         src,
     );
-    assert_eq!(n, 5);
+    assert_eq!(n, 6);
 }
 
 fn panel_types_in_source() -> Vec<String> {
@@ -504,6 +506,22 @@ fn the_logs_panel_goes_back_by_every_route() {
         assert!(back_until(&mut a, way, 3, |a| !a.panel_open()), "{way:?}");
     }
     tv_app::config::override_config_dir_on_this_thread(None);
+}
+
+#[test]
+fn the_about_panel_goes_back_by_every_route() {
+    for page in [
+        tv_app::view_about::Page::Donate,
+        tv_app::view_about::Page::Source,
+        tv_app::view_about::Page::Licences,
+    ] {
+        for way in WAYS {
+            let mut a = home();
+            a.open_about(page);
+            assert!(a.panel_open(), "{way:?}");
+            assert!(back_until(&mut a, way, 3, |a| !a.panel_open()), "{page:?} {way:?}");
+        }
+    }
 }
 
 #[test]

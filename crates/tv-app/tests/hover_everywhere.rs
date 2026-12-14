@@ -151,6 +151,12 @@ fn logs() -> App {
     a
 }
 
+fn about() -> App {
+    let mut a = stress();
+    a.open_about(tv_app::view_about::Page::Licences);
+    a
+}
+
 fn metadata() -> App {
     let mut a = stress();
     a.open_metadata();
@@ -308,6 +314,7 @@ const TABLE: &[Entry] = &[
     Entry { view: "view_settings", how: "Settings tab, a long category page", open: settings_long },
     Entry { view: "view_tuner", how: "Settings, Tuner status panel with 16 rows", open: tuner },
     Entry { view: "view_logs", how: "Settings, Logs panel with 260 lines", open: logs },
+    Entry { view: "view_about", how: "Settings, About licences panel", open: about },
     Entry { view: "view_metadata", how: "Settings, Metadata panel", open: metadata },
     Entry { view: "view_sources", how: "Settings, Add source editor", open: sources },
     Entry { view: "view_scan", how: "Tuner scan result lists", open: scan },
@@ -484,7 +491,7 @@ fn every_screen_in_the_table_takes_key_pointer_and_touch_through_the_router() {
 }
 
 fn is_flow_view(view: &str) -> bool {
-    matches!(view, "view_setup" | "view_sources" | "view_network" | "view_tuner" | "view_logs" | "view_metadata" | "view_scan" | "view_fixmatch")
+    matches!(view, "view_setup" | "view_sources" | "view_network" | "view_tuner" | "view_logs" | "view_about" | "view_metadata" | "view_scan" | "view_fixmatch")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -537,7 +544,7 @@ fn every_screen_answers_each_key_with_its_own_expectation() {
             moved |= selection(&a) != start;
             emptied |= a.focus_cells().is_empty() && a.panel_selected() == 0 && !a.panel_open();
         }
-        if !moved && !matches!(e.view, "view_logs") {
+        if !moved && !matches!(e.view, "view_logs" | "view_about") {
             failures.push(format!("{} ({}): arrow keys moved nothing from {start:?}", e.view, e.how));
         }
         if emptied {

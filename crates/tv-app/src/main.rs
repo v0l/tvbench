@@ -8,6 +8,7 @@ mod window;
 fn run_interactive() -> anyhow::Result<()> {
     tv_app::direct_boot::run_with_fallback(
         tv_app::direct_run::direct_requested(),
+        tv_app::direct_boot::window_system_from_env(),
         tv_app::direct_run::run,
         window::run,
         tv_app::diag::diag_dir().as_deref(),
@@ -22,7 +23,7 @@ fn run_interactive() -> anyhow::Result<()> {
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.len() == 1 && args[0] == "--version" {
-        println!("tvbench {}", env!("CARGO_PKG_VERSION"));
+        println!("{}", tv_app::about::banner());
         return Ok(());
     }
     if tv_app::cli::is_help(&args) {

@@ -1,4 +1,6 @@
 #![allow(clippy::duplicate_mod)]
+#[path = "../about_screen.rs"]
+mod about_screen;
 #[path = "../boot_diag.rs"]
 mod boot_diag;
 #[path = "../colour_literals.rs"]
@@ -7,8 +9,6 @@ mod colour_literals;
 mod device_wiring;
 #[path = "../diag.rs"]
 mod diag;
-#[path = "../play_cli.rs"]
-mod play_cli;
 #[path = "../direct_display.rs"]
 #[cfg(feature = "os")]
 mod direct_display;
@@ -34,6 +34,8 @@ mod no_glass_copy;
 #[path = "../os_updates.rs"]
 #[cfg(feature = "os")]
 mod os_updates;
+#[path = "../play_cli.rs"]
+mod play_cli;
 #[path = "../remote.rs"]
 mod remote;
 #[path = "../updates.rs"]

@@ -148,7 +148,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot 0.12.5",
  "percent-encoding",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
  "wl-clipboard-rs",
  "x11rb",
 ]
@@ -228,6 +228,12 @@ name = "base64"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
+
+[[package]]
+name = "bech32"
+version = "0.11.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32637268377fc7b10a8c6d51de3e7fba1ce5dd371a96e342b34e6078db558e7f"
 
 [[package]]
 name = "bindgen"
@@ -1238,7 +1244,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1566,6 +1572,34 @@ dependencies = [
  "pin-project-lite",
  "slab",
 ]
+
+[[package]]
+name = "g2gen"
+version = "1.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c5a7e0eb46f83a20260b850117d204366674e85d3a908d90865c78df9a6b1dfc"
+dependencies = [
+ "g2poly",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "g2p"
+version = "1.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "539e2644c030d3bf4cd208cb842d2ce2f80e82e6e8472390bcef83ceba0d80ad"
+dependencies = [
+ "g2gen",
+ "g2poly",
+]
+
+[[package]]
+name = "g2poly"
+version = "1.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "312d2295c7302019c395cfb90dacd00a82a2eabd700429bba9c7a3f38dbbe11b"
 
 [[package]]
 name = "generic-array"
@@ -2316,7 +2350,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_core"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=a8f95aa957735eef8de6b396039c62b4e18bf1ca#a8f95aa957735eef8de6b396039c62b4e18bf1ca"
+source = "git+https://github.com/v0l/glass_bench?rev=a2fe362c0eb450e040b60ac83ad54fbb0d57ed64#a2fe362c0eb450e040b60ac83ad54fbb0d57ed64"
 dependencies = [
  "serde",
  "unicode-segmentation",
@@ -2325,12 +2359,12 @@ dependencies = [
 [[package]]
 name = "glass_bench_fonts"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=a8f95aa957735eef8de6b396039c62b4e18bf1ca#a8f95aa957735eef8de6b396039c62b4e18bf1ca"
+source = "git+https://github.com/v0l/glass_bench?rev=a2fe362c0eb450e040b60ac83ad54fbb0d57ed64#a2fe362c0eb450e040b60ac83ad54fbb0d57ed64"
 
 [[package]]
 name = "glass_bench_render"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=a8f95aa957735eef8de6b396039c62b4e18bf1ca#a8f95aa957735eef8de6b396039c62b4e18bf1ca"
+source = "git+https://github.com/v0l/glass_bench?rev=a2fe362c0eb450e040b60ac83ad54fbb0d57ed64#a2fe362c0eb450e040b60ac83ad54fbb0d57ed64"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2347,7 +2381,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_ui"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=a8f95aa957735eef8de6b396039c62b4e18bf1ca#a8f95aa957735eef8de6b396039c62b4e18bf1ca"
+source = "git+https://github.com/v0l/glass_bench?rev=a2fe362c0eb450e040b60ac83ad54fbb0d57ed64#a2fe362c0eb450e040b60ac83ad54fbb0d57ed64"
 dependencies = [
  "glass_bench_core",
  "glass_bench_render",
@@ -2358,7 +2392,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_widgets"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=a8f95aa957735eef8de6b396039c62b4e18bf1ca#a8f95aa957735eef8de6b396039c62b4e18bf1ca"
+source = "git+https://github.com/v0l/glass_bench?rev=a2fe362c0eb450e040b60ac83ad54fbb0d57ed64#a2fe362c0eb450e040b60ac83ad54fbb0d57ed64"
 dependencies = [
  "glass_bench_core",
  "glass_bench_render",
@@ -2416,7 +2450,7 @@ checksum = "faea0bba2b305a172098adfc17f1a34a30282361903957da8c7a51049b4fae7b"
 dependencies = [
  "cosmic-text",
  "etagere",
- "lru",
+ "lru 0.16.4",
  "rustc-hash 2.1.4",
  "wgpu",
 ]
@@ -3225,9 +3259,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f66e8d5d03f609abc3a39e6f08e4164ebf1447a732906d39eb9b99b7919ef39"
 
 [[package]]
+name = "lru"
+version = "0.18.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ef9ac18847474e638e3702b76c65d4eb93428471a74778ef0f1be711717f89b5"
+dependencies = [
+ "hashbrown 0.17.2",
+]
+
+[[package]]
 name = "lumina-video-core"
 version = "0.2.2"
-source = "git+https://github.com/v0l/lumina-video.git?rev=df284ac539e9faa44d542a8cd6ecbdc414e27f10#df284ac539e9faa44d542a8cd6ecbdc414e27f10"
+source = "git+https://github.com/v0l/lumina-video.git?rev=ec519c2c6509679fd1f1d75a4645d2ddef81adf6#ec519c2c6509679fd1f1d75a4645d2ddef81adf6"
 dependencies = [
  "android-activity",
  "ash",
@@ -4540,6 +4583,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c20b6793b5c2fa6553b250154b78d6d0db37e72700ae35fad9387a46f487c97"
 
 [[package]]
+name = "rqrr"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8d084c50c5cfa397a081850da329566c8667b0b6c4e81da16abff1fef27de93b"
+dependencies = [
+ "g2p",
+ "image",
+ "lru 0.18.5",
+]
+
+[[package]]
 name = "rusqlite"
 version = "0.32.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4597,7 +4651,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5051,7 +5105,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5385,6 +5439,7 @@ dependencies = [
  "log",
  "lumina-video-core",
  "pollster 0.4.0",
+ "rqrr",
  "serde",
  "serde_json",
  "sha2",
@@ -5406,6 +5461,7 @@ name = "tv-core"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "bech32",
  "glass_bench_core",
  "libc",
  "log",
@@ -6127,7 +6183,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]

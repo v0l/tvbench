@@ -1,11 +1,11 @@
 mod paint;
 
+use glass_bench_core::scroll::{ScrollSnapshot, Scroller};
 use glass_bench_render::{Painter, TextAlign, TextStyle};
 use tv_core::apps::AppEntry;
 use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::{MediaId, MediaItem};
-use glass_bench_core::scroll::{ScrollSnapshot, Scroller};
 
 use tv_core::provider::RowRole;
 
@@ -13,11 +13,11 @@ use crate::app::Env;
 use crate::data::{HomeRow, RowState};
 use crate::layout::Layout;
 use crate::page::{PageIo, PageSurface, scroll_by};
+use crate::stage::Stage;
+use crate::ui::{self, Backdrop, FocusAnim, ink, paper};
 use glass_bench_core::input::Point;
 use glass_bench_core::router::{Hits, Reaction, Surface};
 use glass_bench_core::scroll::FocusVia;
-use crate::stage::Stage;
-use crate::ui::{self, Backdrop, FocusAnim, ink, paper};
 
 pub const ROW_PITCH: f32 = 470.0;
 const ROW_LABEL: f32 = 60.0;
@@ -57,6 +57,7 @@ pub enum Outcome {
     OpenNetwork,
     OpenMetadata,
     OpenLogs,
+    OpenAbout(crate::view_about::Page),
     OpenFixMatch(Box<MediaItem>),
     OpenChannels,
     PlayLive(MediaId),
@@ -74,7 +75,11 @@ pub enum SourceCmd {
 }
 
 impl HomeView {
-    pub fn refresh_items(&mut self, keys: &[String], fill: &dyn Fn(&mut MediaItem) -> bool) -> usize {
+    pub fn refresh_items(
+        &mut self,
+        keys: &[String],
+        fill: &dyn Fn(&mut MediaItem) -> bool,
+    ) -> usize {
         let mut n = 0;
         for row in &mut self.rows {
             if let crate::data::RowState::Ready(items) = &mut row.state {
@@ -320,7 +325,8 @@ impl HomeView {
 
     fn y_spec(&self) -> tv_core::scroll::ScrollSpec {
         let (top, h) = self.row_box(self.first_row + self.total_rows().max(1) - 1);
-        tv_core::scroll::ScrollSpec::new(self.content_h(), self.view_h, self.anchor).end_at_anchor()
+        tv_core::scroll::ScrollSpec::new(self.content_h(), self.view_h, self.anchor)
+            .end_at_anchor()
             .last_row(top, h)
             .scroll_when_short()
     }
@@ -384,7 +390,6 @@ impl HomeView {
         let len = self.grid.rows()[row].len as f32;
         (len * pitch - 24.0 - (self.view_w - 192.0)).max(0.0)
     }
-
 }
 
 impl crate::nav::Screen for HomeView {
@@ -478,7 +483,9 @@ impl PageSurface for HomeView {
     }
 
     fn scroll_bar(&self, lay: &Layout) -> Option<(&Scroller, Rect)> {
-        Some((&self.yscroll, Rect::new(lay.right(), 220.0, 60.0, lay.h - 300.0)))
+        Some((
+            &self.yscroll,
+            Rect::new(lay.right(), 220.0, 60.0, lay.h - 300.0),
+        ))
     }
 }
-

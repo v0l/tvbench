@@ -91,7 +91,9 @@ fn expected(p: Pref) -> (CategoryId, &'static str) {
         Pref::Overscan | Pref::Screensaver | Pref::Style => (Picture, "Screen"),
         Pref::Audio(r) => match r {
             AudioRow::Output | AudioRow::Channels | AudioRow::TestSound => (Sound, "Output"),
-            AudioRow::Volume | AudioRow::Mute | AudioRow::Delay | AudioRow::Preference => (Sound, "Level"),
+            AudioRow::Volume | AudioRow::Mute | AudioRow::Delay | AudioRow::Preference => {
+                (Sound, "Level")
+            }
             AudioRow::Receiver | AudioRow::Passthrough => (Sound, "Receiver"),
         },
         Pref::Subtitle(r) => match r {
@@ -109,7 +111,12 @@ fn expected(p: Pref) -> (CategoryId, &'static str) {
         Pref::OsCheck | Pref::OsInstall | Pref::OsRestart | Pref::OsSecurity | Pref::OsResult => {
             (SystemUpdates, "Updates")
         }
-        Pref::System | Pref::Benchmark => (SystemUpdates, "About"),
+        Pref::System
+        | Pref::Benchmark
+        | Pref::Version
+        | Pref::Donate
+        | Pref::SourceCode
+        | Pref::Licences => (SystemUpdates, "About"),
         #[cfg(feature = "os")]
         Pref::Power => (SystemUpdates, "About"),
         Pref::Logs | Pref::ClearCache => (SystemUpdates, "Diagnostics"),
@@ -172,7 +179,10 @@ fn os_rows_follow_the_update_state() {
 #[test]
 fn without_the_os_feature_remote_and_network_holds_only_the_phone_remote() {
     let all = everything_on();
-    assert_eq!(visible_rows(CategoryId::RemoteNetwork, &all), vec![Pref::Remote]);
+    assert_eq!(
+        visible_rows(CategoryId::RemoteNetwork, &all),
+        vec![Pref::Remote]
+    );
     assert_eq!(
         visible_sections(CategoryId::RemoteNetwork, &all),
         vec![("Remote", vec![Pref::Remote])]
@@ -223,12 +233,21 @@ fn the_structure_doc_lists_the_same_categories_and_sections_as_the_registry() {
     let want: Vec<&str> = REGISTRY.iter().map(|c| c.title).collect();
     assert_eq!(titles, want);
     for (row, c) in cats.iter().zip(&REGISTRY) {
-        let named: Vec<&str> = c.sections.iter().map(|s| s.title).filter(|t| !t.is_empty()).collect();
+        let named: Vec<&str> = c
+            .sections
+            .iter()
+            .map(|s| s.title)
+            .filter(|t| !t.is_empty())
+            .collect();
         if named.is_empty() {
             continue;
         }
         let listed: Vec<&str> = row[1].split(", ").collect();
-        let from_registry: Vec<&str> = listed.iter().copied().filter(|t| named.contains(t)).collect();
+        let from_registry: Vec<&str> = listed
+            .iter()
+            .copied()
+            .filter(|t| named.contains(t))
+            .collect();
         assert_eq!(from_registry, named, "{}", c.title);
     }
 }
@@ -247,7 +266,12 @@ fn the_structure_doc_places_every_row_where_the_registry_does() {
                 assert_eq!(line[3], c.title, "{}", r.id.label());
                 let sec = if s.title.is_empty() { "none" } else { s.title };
                 assert_eq!(line[4], sec, "{}", r.id.label());
-                assert!(line[5].starts_with(r.kind.name()), "{}: {}", r.id.label(), line[5]);
+                assert!(
+                    line[5].starts_with(r.kind.name()),
+                    "{}: {}",
+                    r.id.label(),
+                    line[5]
+                );
             }
         }
     }

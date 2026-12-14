@@ -72,6 +72,39 @@ fn the_scan_window_clamps_when_the_list_shrinks_and_grows() {
     assert_eq!(top, 199);
 }
 
+#[test]
+fn the_licence_panel_clamps_a_kept_offset_when_the_lines_shrink_and_grow() {
+    let mut st = tv_app::stage::Stage::with_gpu(std::sync::Arc::new(
+        glass_bench_render::Gpu::headless().unwrap(),
+    ))
+    .unwrap();
+    let mut a = tv_app::app::App::stress();
+    a.wait_loaded();
+    a.open_about(tv_app::view_about::Page::Licences);
+    let mut paint = |a: &mut tv_app::app::App, w: f32, h: f32| {
+        let mut boxes = Vec::new();
+        for _ in 0..240 {
+            st.begin_frame(1.0 / 60.0);
+            boxes = a.paint(&mut st, w, h).text_boxes();
+            a.step(1.0 / 60.0);
+        }
+        boxes
+    };
+    paint(&mut a, 390.0, 844.0);
+    for _ in 0..4000 {
+        a.press(tv_core::focus::Key::Down);
+    }
+    for (w, h) in [(390.0, 844.0), (3840.0, 2160.0), (1280.0, 720.0)] {
+        paint(&mut a, w, h);
+        for _ in 0..4000 {
+            a.press(tv_core::focus::Key::Down);
+        }
+        let boxes = paint(&mut a, w, h);
+        let last = a.panel_rows().into_iter().rev().find(|r| !r.title.is_empty()).unwrap().title;
+        assert!(boxes.iter().any(|b| b.0 == last), "{w}x{h}: the last line {last:?} is not on screen: {:?}", boxes.iter().map(|b| (&b.0[..b.0.len().min(20)], b.2)).collect::<Vec<_>>());
+    }
+}
+
 fn owners_in_source() -> Vec<String> {
     fn walk(dir: &Path, root: &Path, out: &mut Vec<String>) {
         for e in std::fs::read_dir(dir).unwrap().flatten() {
@@ -125,6 +158,7 @@ fn every_file_that_owns_a_scroller_is_covered_by_a_clamp_test() {
         ("view_search.rs", shared),
         ("view_settings/frame.rs", settings),
         ("view_setup/mod.rs", flow),
+        ("view_about.rs", "the_licence_panel_clamps_a_kept_offset_when_the_lines_shrink_and_grow"),
         ("view_sources/rows.rs", flow),
     ]
     .iter()
@@ -141,5 +175,5 @@ fn every_file_that_owns_a_scroller_is_covered_by_a_clamp_test() {
         &table,
         &source,
     );
-    assert_eq!(n, 16);
+    assert_eq!(n, 17);
 }

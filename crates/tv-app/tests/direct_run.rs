@@ -106,6 +106,21 @@ fn hotplug_renegotiates_the_mode_and_resizes_the_surface() {
 }
 
 #[test]
+fn a_relinked_device_with_another_mode_resizes_the_surface_and_keeps_presenting() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(mut lp) = build(&dir.path().join("f")) else {
+        return;
+    };
+    lp.tick_with(SDR, None, 0.016).unwrap();
+    let mut fresh = FakeDevice::vc4_hdmi_4k30();
+    fresh.mode = Some(hd());
+    lp.relinked(fresh);
+    lp.tick_with(SDR, None, 0.016).unwrap();
+    assert_eq!(lp.target.configured.last().unwrap().0, (1920, 1080));
+    assert_eq!(lp.frames, 2);
+}
+
+#[test]
 fn unplugging_the_display_stops_presenting() {
     let dir = tempfile::tempdir().unwrap();
     let Some(mut lp) = build(&dir.path().join("f")) else {
