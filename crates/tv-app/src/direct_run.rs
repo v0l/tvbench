@@ -560,9 +560,9 @@ mod real {
                     &lp.stage,
                     crate::bench::run::FrameTimes {
                         build_ms: now.elapsed().as_secs_f32() * 1000.0,
-                        present_ms: lp.target.scanout().stats.wait_ms,
+                        present_ms: lp.target.scanout().stats.copy_ms,
                         total_ms: interval_ms,
-                        gpu_ms: None,
+                        gpu_ms: Some(lp.target.scanout().stats.gpu_ms),
                     },
                     started.elapsed().as_secs_f64(),
                 );

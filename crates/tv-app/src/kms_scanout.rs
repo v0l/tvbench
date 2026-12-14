@@ -46,6 +46,7 @@ pub struct FlipStats {
     pub mean_interval_ms: f32,
     pub copy_ms: f32,
     pub wait_ms: f32,
+    pub gpu_ms: f32,
 }
 
 impl FlipStats {
@@ -1010,6 +1011,7 @@ impl<I: ScanoutIo> ScanoutTarget<I> {
         slice.map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r);
         });
+        let gpu_started = Instant::now();
         self.gpu
             .device
             .poll(wgpu::PollType::wait_indefinitely())
@@ -1017,6 +1019,7 @@ impl<I: ScanoutIo> ScanoutTarget<I> {
         rx.recv()
             .map_err(|e| e.to_string())?
             .map_err(|e| e.to_string())?;
+        self.scanout.stats.gpu_ms = gpu_started.elapsed().as_secs_f32() * 1000.0;
         let result = {
             let data = slice.get_mapped_range().map_err(|e| e.to_string())?;
             self.scanout.present(&data, stride as usize)
@@ -1208,11 +1211,12 @@ impl<I: ScanoutIo> ScanoutTarget<I> {
         if self.frames.is_multiple_of(300) {
             let s = self.scanout.stats;
             log::info!(
-                "scanout {}: {} flips, mean interval {:.1} ms, last {:.1} ms, copy {:.1} ms, flip wait {:.1} ms",
+                "scanout {}: {} flips, mean interval {:.1} ms, last {:.1} ms, gpu wait {:.1} ms, copy {:.1} ms, flip wait {:.1} ms",
                 self.path,
                 s.flips,
                 s.mean_interval_ms,
                 s.last_interval_ms,
+                s.gpu_ms,
                 s.copy_ms,
                 s.wait_ms
             );
