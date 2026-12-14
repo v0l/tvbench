@@ -1,0 +1,13 @@
+[Unit]
+Description=Run the dpkg triggers the image builder could not run
+After=local-fs.target tvbench-grow-root.service
+Before=tvbench.service apt-daily.service apt-daily-upgrade.service
+ConditionPathExists=/var/lib/tvbench/dpkg-configure-pending
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/tvbench-dpkg-configure
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

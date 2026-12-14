@@ -29,8 +29,19 @@ if [ "${1:-}" = --in-fakeroot ]; then
 
     dpkg --root="$root" --unpack --force-not-root --force-architecture --force-script-chrootless \
         --no-triggers --force-depends "$work"/debs/*.deb > "$work/dpkg.log" 2>&1
-    sed -i -e 's/^Status: install ok \(unpacked\|triggers-awaited\|triggers-pending\)$/Status: install ok installed/' \
-        -e '/^Triggers-\(Awaited\|Pending\):/d' "$root/var/lib/dpkg/status"
+    awk -v RS= -v ORS='\n\n' '
+        {
+            state = "installed"
+            if ($0 ~ /\nTriggers-Pending:/) state = "triggers-pending"
+            if ($0 ~ /\nTriggers-Awaited:/) state = "triggers-awaited"
+            sub(/\nStatus: install ok (unpacked|installed|triggers-awaited|triggers-pending)/, "\nStatus: install ok " state)
+            print
+        }' "$root/var/lib/dpkg/status" > "$work/status.new"
+    cat "$work/status.new" > "$root/var/lib/dpkg/status"
+    if grep -qE '^Triggers-(Awaited|Pending):' "$root/var/lib/dpkg/status"; then
+        install -d "$root/var/lib/tvbench"
+        : > "$root/var/lib/tvbench/dpkg-configure-pending"
+    fi
     : > "$root/var/lib/dpkg/triggers/Unincorp"
     rm -f "$root"/var/lib/dpkg/triggers/*.lock
 

@@ -131,6 +131,8 @@ EOF
     install -m 0644 "$repo/scripts/units/tvbench-first-boot.service" "$root/usr/lib/systemd/system/tvbench-first-boot.service"
     install -m 0644 "$repo/scripts/units/tvbench-grow-root.service" "$root/usr/lib/systemd/system/tvbench-grow-root.service"
     install -m 0755 "$repo/scripts/units/tvbench-grow-root" "$root/usr/libexec/tvbench-grow-root"
+    install -m 0644 "$repo/scripts/units/tvbench-dpkg-configure.service" "$root/usr/lib/systemd/system/tvbench-dpkg-configure.service"
+    install -m 0755 "$repo/scripts/units/tvbench-dpkg-configure" "$root/usr/libexec/tvbench-dpkg-configure"
     cat > "$root/usr/lib/tmpfiles.d/tvbench.conf" <<'EOF'
 d /var/lib/tvbench 0755 tvbench tvbench -
 d /var/lib/tvbench/config 0700 tvbench tvbench -
@@ -168,7 +170,7 @@ m tvbench render
 m tvbench input
 EOF
     chmod 0644 "$root/usr/lib/sysusers.d/tvbench.conf"
-    for u in tvbench-first-boot.service tvbench-grow-root.service tvbench.service tvbench-cec.service tvbench-net.service tvbench-hdmi-link.service tvbench-wifi.service tvbench-boot-record.service tvbench-boot-frame.service tvbench-timeline.service tvbench-display-check.service tvbench-apt-helper.path; do
+    for u in tvbench-first-boot.service tvbench-grow-root.service tvbench-dpkg-configure.service tvbench.service tvbench-cec.service tvbench-net.service tvbench-hdmi-link.service tvbench-wifi.service tvbench-boot-record.service tvbench-boot-frame.service tvbench-timeline.service tvbench-display-check.service tvbench-apt-helper.path; do
         ln -s "/usr/lib/systemd/system/$u" "$root/etc/systemd/system/multi-user.target.wants/$u"
     done
 

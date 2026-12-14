@@ -7,6 +7,7 @@ source_table=${2:?usage: check-rpi-image.sh image.img source.table [board]}
 board=${3:-rpi5}
 repo=$(cd "$(dirname "$0")/.." && pwd)
 . "$repo/scripts/rpi-boards.sh"
+. "$repo/scripts/dpkg-triggers-ok.sh"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -89,7 +90,12 @@ check "tvbench state directories made" bash -c "debugfs -R 'stat /var/lib/tvbenc
 check "journal directory exists" exists /var/log/journal
 check "tvbench binary is aarch64" bash -c "debugfs -R 'dump /usr/bin/tvbench $work/tvbench' '$dev' >/dev/null 2>&1; readelf -h $work/tvbench | grep -q AArch64"
 check "dpkg knows tvbench-os as installed" bash -c "debugfs -R 'cat /var/lib/dpkg/status' '$dev' 2>/dev/null | grep -A8 '^Package: tvbench-os\$' | grep -q '^Status: install ok installed'"
-check "dpkg status has no awaited or pending triggers" bash -c "! debugfs -R 'cat /var/lib/dpkg/status' '$dev' 2>/dev/null | grep -qE '^Triggers-(Awaited|Pending):|^Status: .* triggers-(awaited|pending)'"
+configure_oneshot_ready() { wants tvbench-dpkg-configure.service && exists /var/lib/tvbench/dpkg-configure-pending && exists /usr/libexec/tvbench-dpkg-configure; }
+dpkg_status_triggers_settled() {
+    if configure_oneshot_ready; then oneshot=yes; else oneshot=no; fi
+    cat_root /var/lib/dpkg/status | dpkg_triggers_ok "$oneshot"
+}
+check "dpkg status has no awaited or pending triggers without the first boot configure oneshot" dpkg_status_triggers_settled
 check "kernel package of the board present" bash -c "debugfs -R 'ls /usr/lib/modules' '$dev' 2>/dev/null | grep -q -- '-$(board_kernel_suffix "$board")'"
 
 no_foreign_partuuid() {

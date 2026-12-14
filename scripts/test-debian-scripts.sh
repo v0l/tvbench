@@ -167,7 +167,19 @@ board_apply_drops_resize() {
 }
 check "board setup sets the PARTUUID and drops the resize word" board_apply_drops_resize
 
-for s in build-debian-image.sh build-deb.sh check-deb.sh build-repo.sh check-debian-image.sh check-debian-boot.sh qemu-boot-debian.sh test-debian-scripts.sh verify-card.sh check-rpi-image.sh build-rpi-image.sh units/tvbench-grow-root; do
+triggers_status_sample() {
+    printf 'Package: fontconfig-config\nStatus: install ok %s\nTriggers-Awaited: sgml-base\n\nPackage: b\nStatus: install ok installed\n' "$1"
+}
+trigger_rule_matches_dpkg() {
+    . "$repo/scripts/dpkg-triggers-ok.sh"
+    ! triggers_status_sample installed | dpkg_triggers_ok yes || return 1
+    ! triggers_status_sample triggers-awaited | dpkg_triggers_ok no || return 1
+    triggers_status_sample triggers-awaited | dpkg_triggers_ok yes || return 1
+    printf 'Package: b\nStatus: install ok installed\n' | dpkg_triggers_ok no
+}
+check "trigger rule fails the issue status, wants the oneshot for awaited triggers" trigger_rule_matches_dpkg
+
+for s in dpkg-triggers-ok.sh units/tvbench-dpkg-configure build-debian-image.sh build-deb.sh check-deb.sh build-repo.sh check-debian-image.sh check-debian-boot.sh qemu-boot-debian.sh test-debian-scripts.sh verify-card.sh check-rpi-image.sh build-rpi-image.sh units/tvbench-grow-root; do
     check "bash -n $s" bash -n "$repo/scripts/$s"
     check "shellcheck $s" shellcheck -S warning "$repo/scripts/$s"
 done
