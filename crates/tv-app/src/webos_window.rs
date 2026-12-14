@@ -606,9 +606,6 @@ fn run_webos_window(log: &mut Log) -> Result<()> {
                     }
                     Out::Colour(c) => {
                         log.line(&format!("colour key {c:?}"));
-                        if c == tv_app::webos_input::Colour::Red {
-                            app.toggle_debug_osd();
-                        }
                     }
                     Out::Focus(_) => {}
                     Out::Resize(w, h) => {

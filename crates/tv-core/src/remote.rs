@@ -20,6 +20,7 @@ pub fn evdev_key(code: u16) -> Option<KeyName> {
         15 => KeyName::Tab,
         28 | 96 | 352 | 353 => KeyName::Enter,
         57 => KeyName::Space,
+        61 | 398 => KeyName::DebugOverlay,
         87 => KeyName::F11,
         358 => KeyName::Info,
         102 | 172 | 618 => KeyName::Home,
