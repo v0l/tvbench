@@ -19,7 +19,6 @@ live_paint.rs paint_now_line
 live_paint.rs paint_programme_row
 live_paint.rs paint_time_header
 overlay_view.rs paint_menu
-overlay_view.rs paint_stats_menu
 panel.rs paint_backdrop
 programme_card.rs paint_lines
 programme_card.rs paint_panel
