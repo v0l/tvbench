@@ -1,7 +1,5 @@
 use super::*;
 
-const BUTTON_ROW_STEP: f32 = 108.0;
-
 impl DetailsView {
     pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
         let reduced = env.settings.reduced;
@@ -80,30 +78,32 @@ impl DetailsView {
             p.fill(Rect::new(tx, by + 46.0, 520.0, 30.0), 10.0, paper(0.06));
             by += 100.0;
         }
-        let mut bx = tx;
-        let mut row_end = by;
         self.hits.begin();
+        let labels: Vec<&str> = self.buttons.iter().map(|(l, _)| l.as_str()).collect();
+        let slots = glass_bench_widgets::layout::wrap_buttons(
+            &ui::skin().theme,
+            &labels,
+            lay.right() - tx,
+            &mut st.r,
+        );
         for (i, (label, _)) in self.buttons.iter().enumerate() {
             let primary = i == 0;
-            if bx > tx && bx + ui::button_width(st, label) > lay.right() {
-                bx = tx;
-                row_end += BUTTON_ROW_STEP;
-            }
+            let slot = slots[i];
             let w = ui::button(
                 st,
                 p,
                 label,
-                bx,
-                row_end,
+                tx + slot.x,
+                by + slot.y,
                 self.anim.amt(0, i),
                 self.anim.shine_at(0, i, reduced),
                 primary,
                 accent,
             );
-            self.hits.item(Rect::new(bx, row_end, w, 88.0), None, 0, i);
-            bx += w + 20.0;
+            self.hits
+                .item(Rect::new(tx + slot.x, by + slot.y, w, slot.h), None, 0, i);
         }
-        let by = row_end;
+        let by = by + slots.last().map_or(0.0, |s| s.y);
         let mut warn_h = 0.0;
         if let Some(w) = self.warn.clone() {
             warn_h = self.paint_warning(st, p, &w, tx, by + 108.0, tw, accent);

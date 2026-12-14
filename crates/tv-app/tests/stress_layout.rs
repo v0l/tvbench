@@ -43,6 +43,8 @@ fn hints_home_holds_at_phone_sizes() {
 
 #[test]
 fn every_screen_holds_awkward_library_data_at_every_window_size() {
+    let own_config = tempfile::tempdir().unwrap();
+    tv_app::config::override_config_dir_on_this_thread(Some(own_config.path().to_path_buf()));
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     let mut failures = Vec::new();
     for (w, h) in SIZES {
@@ -54,6 +56,13 @@ fn every_screen_holds_awkward_library_data_at_every_window_size() {
             });
             app.wait_loaded();
             enter(&mut app, &scene).unwrap();
+            if scene.name.starts_with("details_") {
+                assert!(
+                    !app.details_buttons().iter().any(|b| b == "Fix match"),
+                    "{}: a metadata mode leaked in from another test",
+                    scene.name
+                );
+            }
             let (boxes, rects) = settled(&mut app, &mut st, w, h);
             let from = rows_from(&scene, &boxes, h);
             for v in violations(&boxes, w, h, from) {
