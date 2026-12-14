@@ -83,6 +83,8 @@ pub mod open_url;
 pub mod os_updates;
 pub mod osk;
 pub mod menu_panel;
+pub mod bar_text;
+pub mod transport_bar;
 pub mod overlay;
 pub mod overlay_cards;
 pub mod pane;

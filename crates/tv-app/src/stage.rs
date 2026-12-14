@@ -27,6 +27,7 @@ pub struct Stage {
     pub audio_output: crate::ui::AudioOut,
     pub cards: crate::overlay_cards::OverlayCards,
     pub menu_panel: crate::menu_panel::MenuPanel,
+    pub bar_text: crate::bar_text::BarText,
 }
 
 impl Stage {
@@ -46,6 +47,7 @@ impl Stage {
             audio_output: (2, Vec::new()),
             cards: crate::overlay_cards::OverlayCards::new(),
             menu_panel: crate::menu_panel::MenuPanel::default(),
+            bar_text: crate::bar_text::BarText::default(),
         };
         st.tex.limits = crate::art_size::Limits::detect(max_dim);
         Ok(st)
@@ -66,6 +68,7 @@ impl Stage {
             audio_output: (2, Vec::new()),
             cards: crate::overlay_cards::OverlayCards::new(),
             menu_panel: crate::menu_panel::MenuPanel::default(),
+            bar_text: crate::bar_text::BarText::default(),
         };
         st.tex.limits = crate::art_size::Limits::detect(max_dim);
         Ok(st)
@@ -75,6 +78,7 @@ impl Stage {
         self.clock += dt;
         self.cards.step(dt);
         self.menu_panel.step(dt);
+        self.bar_text.step(dt);
         self.tex.step(dt);
         self.tex.pump(&mut self.r, self.reduced);
     }

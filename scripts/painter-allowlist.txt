@@ -20,13 +20,8 @@ live_paint.rs paint_logo
 live_paint.rs paint_now_line
 live_paint.rs paint_programme_row
 live_paint.rs paint_time_header
-overlay_view.rs paint_bubble
 overlay_view.rs paint_menu
-overlay_view.rs paint_seek
 overlay_view.rs paint_stats_menu
-overlay_view.rs paint_subtitle
-overlay_view.rs paint_tabs
-overlay_view.rs paint_title
 panel.rs paint_backdrop
 programme_card.rs paint_lines
 programme_card.rs paint_panel
