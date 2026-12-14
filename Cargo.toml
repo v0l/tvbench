@@ -7,10 +7,10 @@ members = ["tools/xtask", "crates/tv-core", "crates/tv-app", "crates/tv-provider
 rev = "2790a1172811667928ac0f21d6be95c781e50bce"
 
 [workspace.dependencies]
-glass_bench_core = { git = "https://github.com/v0l/glass_bench", rev = "8a52084390c62b12837ac21ddf5435fc0d102c0f" }
-glass_bench_render = { git = "https://github.com/v0l/glass_bench", rev = "8a52084390c62b12837ac21ddf5435fc0d102c0f" }
-glass_bench_ui = { git = "https://github.com/v0l/glass_bench", rev = "8a52084390c62b12837ac21ddf5435fc0d102c0f" }
-glass_bench_widgets = { git = "https://github.com/v0l/glass_bench", rev = "8a52084390c62b12837ac21ddf5435fc0d102c0f" }
+glass_bench_core = { git = "https://github.com/v0l/glass_bench", rev = "3c6fae658d589032ef33dce7e0ab8bd13a08ff80" }
+glass_bench_render = { git = "https://github.com/v0l/glass_bench", rev = "3c6fae658d589032ef33dce7e0ab8bd13a08ff80" }
+glass_bench_ui = { git = "https://github.com/v0l/glass_bench", rev = "3c6fae658d589032ef33dce7e0ab8bd13a08ff80" }
+glass_bench_widgets = { git = "https://github.com/v0l/glass_bench", rev = "3c6fae658d589032ef33dce7e0ab8bd13a08ff80" }
 
 [patch."https://github.com/v0l/hwmedia"]
 hwmedia = { git = "https://github.com/v0l/hwmedia//", rev = "2c832828e10b9157d9d2082d34dd8cfab6e42414" }
