@@ -9,7 +9,7 @@ use tv_core::media::SignalReading;
 use crate::layout::Layout;
 use crate::live::{duration_text, local_hm};
 use crate::stage::Stage;
-use crate::ui::{self, INK, paper, txt};
+use crate::ui::{self, paper, txt};
 
 pub const GRID_ROW_H: f32 = 76.0;
 pub const GRID_GAP: f32 = 6.0;
@@ -20,7 +20,7 @@ pub const CHIP_H: f32 = 52.0;
 pub const DETAIL_H: f32 = 214.0;
 pub const CHANNEL_COL: f32 = 380.0;
 pub const PX_PER_HOUR: f32 = 440.0;
-const NOW_COLOR: u32 = 0xff6a5a;
+use crate::theme::Hue;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Geo {
@@ -126,10 +126,10 @@ pub fn paint_logo(st: &mut Stage, p: &mut Painter, r: Rect, c: &EpgChannel) {
     let src = crate::images::ImageSource::Url(url.clone());
     st.tex.want(src.clone(), LOGO_SIZE);
     if let Some(ready) = st.tex.get(&src, LOGO_SIZE) {
-        p.fill(r, 14.0, Color::new(0.96, 0.96, 0.97, 1.0).alpha(ready.fade));
+        p.fill(r, 14.0, Hue::LogoPlate.color().alpha(ready.fade));
         let inner = Rect::new(r.x + 4.0, r.y + 4.0, r.w - 8.0, r.h - 8.0);
         let uv = crate::ui::cover_uv(ready.size, 1.0, (0.5, 0.5));
-        p.image(ready.tex, inner, 8.0, uv, Color::WHITE.alpha(ready.fade));
+        p.image(ready.tex, inner, 8.0, uv, Hue::Image.color().alpha(ready.fade));
     }
 }
 
@@ -231,7 +231,7 @@ pub fn paint_channel_cell(p: &mut Painter, rect: Rect, area: Rect, c: &EpgChanne
     let on = look.focused && look.focus_visible;
     let lit = ui::keyboard_lit(on);
     let (ink, sub) = if lit {
-        (INK, INK.alpha(0.65))
+        (ui::ink(), ui::ink().alpha(0.65))
     } else {
         (txt(0.95), txt(0.6))
     };
@@ -275,7 +275,7 @@ pub fn paint_channel_cell(p: &mut Painter, rect: Rect, area: Rect, c: &EpgChanne
         hd_badge(p, bx, rect.y + 8.0, sub);
     }
     if c.favourite {
-        star_icon(p, bx + 19.0, rect.y + 54.0, 11.0, if lit { INK } else { Color::hex(0xf2c14e) });
+        star_icon(p, bx + 19.0, rect.y + 54.0, 11.0, if lit { ui::ink() } else { Hue::Favourite.color() });
     }
 }
 
@@ -329,7 +329,7 @@ pub fn paint_block(
         if let Some(f) = e.progress_at(look.now) {
             let bar = Rect::new(rect.x + 14.0, rect.bottom() - 9.0, (rect.w - 28.0).max(0.0), 4.0);
             if bar.w > 6.0 {
-                progress_bar(p, bar, f, if lit { INK.alpha(0.6) } else { paper(0.6) }, if lit { INK.alpha(0.15) } else { paper(0.15) });
+                progress_bar(p, bar, f, if lit { ui::ink().alpha(0.6) } else { paper(0.6) }, if lit { ui::ink().alpha(0.15) } else { paper(0.15) });
             }
         }
     }
@@ -338,7 +338,7 @@ pub fn paint_block(
     }
     let (title, time) = block_text(c, b, look.pending);
     let (ink, sub) = if lit {
-        (INK, INK.alpha(0.65))
+        (ui::ink(), ui::ink().alpha(0.65))
     } else if none {
         (txt(0.45), txt(0.35))
     } else {
@@ -386,7 +386,7 @@ pub fn paint_time_header(p: &mut Painter, m: &EpgModel, geo: &Geo) {
 pub fn paint_now_line(p: &mut Painter, m: &EpgModel, geo: &Geo, bottom: f32) {
     let Some(f) = m.now_fraction() else { return };
     let x = geo.grid_x + f * geo.grid_w;
-    let c = Color::hex(NOW_COLOR);
+    let c = Hue::LiveNow.color();
     let bottom = bottom.min(geo.area.bottom());
     p.fill(
         Rect::new(x - 1.5, geo.header_y + 2.0, 3.0, (bottom - geo.header_y - 2.0).max(8.0)),
@@ -573,7 +573,7 @@ pub fn paint_channel_row(p: &mut Painter, row: &RowCtx, area: Rect, look: &ListR
     let on = look.focused && look.focus_visible;
     let lit = ui::keyboard_lit(on);
     let (ink, sub) = if lit {
-        (INK, INK.alpha(0.7))
+        (ui::ink(), ui::ink().alpha(0.7))
     } else if c.encrypted {
         (txt(0.5), txt(0.4))
     } else {
@@ -628,8 +628,8 @@ pub fn paint_channel_row(p: &mut Painter, row: &RowCtx, area: Rect, look: &ListR
             p,
             Rect::new(tx, rect.bottom() - 8.0, tw, 4.0),
             f,
-            if lit { INK.alpha(0.6) } else { paper(0.6) },
-            if lit { INK.alpha(0.15) } else { paper(0.15) },
+            if lit { ui::ink().alpha(0.6) } else { paper(0.6) },
+            if lit { ui::ink().alpha(0.15) } else { paper(0.15) },
         );
     }
     let bx = rect.right() - 20.0 - 40.0;
@@ -639,7 +639,7 @@ pub fn paint_channel_row(p: &mut Painter, row: &RowCtx, area: Rect, look: &ListR
         hd_badge(p, bx, rect.y + 14.0, sub);
     }
     if c.favourite {
-        star_icon(p, bx + 19.0, rect.y + 70.0, 13.0, if lit { INK } else { Color::hex(0xf2c14e) });
+        star_icon(p, bx + 19.0, rect.y + 70.0, 13.0, if lit { ui::ink() } else { Hue::Favourite.color() });
     }
 }
 
@@ -647,7 +647,7 @@ pub fn paint_programme_row(p: &mut Painter, rect: Rect, area: Rect, e: &EpgEvent
     let on = focused && focus_visible;
     let lit = ui::keyboard_lit(on);
     let (ink, sub) = if lit {
-        (INK, INK.alpha(0.7))
+        (ui::ink(), ui::ink().alpha(0.7))
     } else {
         (txt(0.95), txt(0.62))
     };

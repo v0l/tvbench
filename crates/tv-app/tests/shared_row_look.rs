@@ -31,7 +31,7 @@ fn pixel(st: &mut Stage, p: &Painter, x: usize, y: usize) -> [u8; 3] {
 
 fn backdrop() -> Painter {
     let mut p = Painter::new(1280.0, 720.0);
-    p.fill(Rect::new(0.0, 0.0, 1280.0, 720.0), 0.0, ui::INK);
+    p.fill(Rect::new(0.0, 0.0, 1280.0, 720.0), 0.0, ui::ink());
     p
 }
 
@@ -102,9 +102,10 @@ fn a_panel_row_uses_the_same_corner_radius_as_the_shared_row() {
 }
 
 #[test]
-fn the_row_look_comes_from_the_cinema_theme_tokens() {
-    let theme = ui::cinema_theme(false);
-    let style = ui::row_style(false);
+fn the_row_look_comes_from_the_installed_theme_tokens() {
+    ui::set_high_contrast(false);
+    let theme = ui::theme();
+    let style = ui::row_style();
     let focus = style.focus.expect("focus stack");
     let fills: Vec<f32> = focus
         .as_slice()
@@ -132,7 +133,7 @@ fn the_row_look_comes_from_the_cinema_theme_tokens() {
 fn settings_and_the_shared_row_read_the_same_look() {
     for hc in [false, true] {
         let settings = tv_app::view_settings::look(hc, tv_core::scroll::ANCHOR);
-        let shared = ui::cinema_look(hc);
+        let shared = tv_app::theme::look(hc, glass_bench_render::Quality::High);
         for s in glass_bench_ui::SURFACES {
             assert_eq!(settings.style(s), shared.style(s), "{} hc {hc}", s.name());
         }

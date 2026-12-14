@@ -139,3 +139,29 @@ fn devices_are_read_only_in_kiosk_or_with_evdev() {
     let (on, _) = router();
     assert!(on.reads_devices());
 }
+
+fn record(code: u16, value: i32) -> [u8; 24] {
+    let mut b = [0u8; 24];
+    b[16..18].copy_from_slice(&EV_KEY.to_le_bytes());
+    b[18..20].copy_from_slice(&code.to_le_bytes());
+    b[20..24].copy_from_slice(&value.to_le_bytes());
+    b
+}
+
+#[test]
+fn evdev_f3_and_remote_red_toggle_the_debug_overlay_through_the_app() {
+    for code in [61u16, 398] {
+        let mut app = tv_app::app::App::new();
+        app.wait_loaded();
+        let mut dec = EvdevDecoder::new();
+        assert!(!app.debug_osd.shown);
+        for round in 1..=2 {
+            for value in [1, 0] {
+                for ev in dec.feed_record(&record(code, value)) {
+                    app.input(ev);
+                }
+            }
+            assert_eq!(app.debug_osd.shown, round == 1, "evdev code {code} press {round}");
+        }
+    }
+}

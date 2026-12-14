@@ -1,4 +1,5 @@
 pub mod about;
+pub mod about_panes;
 pub mod app;
 pub mod app_log;
 pub mod app_tile;
@@ -11,6 +12,7 @@ pub mod audio_plan;
 pub mod audio_probe;
 pub mod av_offset;
 pub mod bench;
+pub mod busy;
 #[cfg(feature = "os")]
 pub mod cec_link;
 pub mod cli;
@@ -75,14 +77,20 @@ pub mod lumina_player;
 pub mod measure;
 pub mod metadata_runner;
 pub mod nav;
+pub mod notice_card;
 pub mod open_url;
 #[cfg(feature = "os")]
 pub mod os_updates;
 pub mod osk;
+pub mod menu_panel;
 pub mod overlay;
+pub mod overlay_cards;
+pub mod pane;
 pub mod overlay_view;
 pub mod page;
+pub mod page_head;
 pub mod panel;
+pub mod panel_list;
 pub mod platform;
 #[cfg(all(target_os = "linux", any(feature = "desktop", feature = "webos")))]
 pub mod play_cli;
@@ -139,6 +147,7 @@ pub mod surface_size;
 pub mod sys_link;
 pub mod text_widget;
 pub mod textures;
+pub mod theme;
 pub mod thread_clock;
 #[cfg(feature = "os")]
 pub mod uevent;

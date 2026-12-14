@@ -28,7 +28,6 @@ use crate::app::Env;
 use glass_bench_core::router::Hits;
 use crate::page::{Ambient, PageIo};
 use crate::settings_registry::{self as registry, CategoryId, Context};
-use crate::ui;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SourceState {
@@ -139,9 +138,9 @@ pub(crate) fn settings_anchor(env: &impl Ambient, span: (f32, f32)) -> f32 {
 }
 
 pub fn look(high_contrast: bool, scroll_anchor: f32) -> Look {
-    let mut theme = ui::cinema_theme(high_contrast);
-    theme.spacing.scroll_anchor = scroll_anchor;
-    Look::from_theme(theme).with_glass_rows()
+    let mut look = crate::theme::look(high_contrast, glass_bench_render::Quality::High);
+    look.theme.spacing.scroll_anchor = scroll_anchor;
+    look
 }
 
 impl SettingsView {

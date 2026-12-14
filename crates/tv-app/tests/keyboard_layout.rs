@@ -8,7 +8,7 @@ use tv_core::focus::Key;
 use tv_core::geom::Rect;
 use tv_core::registry::MemoryCredentials;
 use tv_core::setup::fakes::{FakeBackend, FakeNetwork, fake_connectors, fake_specs};
-use tv_core::setup::keyboard::{ACTION_CELLS, ACTION_ROW, COLS, ROWS};
+use tv_core::setup::keyboard::{action_cells, action_row, cols, letter_rows};
 use tv_core::sources::Book;
 use tv_core::sources::editor::{Row, Stage as EditorStage};
 use glass_bench_render::Gpu;
@@ -44,10 +44,10 @@ pub(crate) fn paint(app: &mut App, st: &mut Stage, w: f32, h: f32) {
 }
 
 fn cells_in(row: usize) -> usize {
-    if row == ACTION_ROW {
-        ACTION_CELLS.len()
+    if row == action_row() {
+        action_cells().len()
     } else {
-        COLS
+        cols()
     }
 }
 
@@ -62,10 +62,10 @@ pub(crate) fn gap(r: &Rect, x: f32) -> f32 {
 }
 
 fn reach(app: &mut App, row: usize, col: usize) {
-    for _ in 0..ROWS.len() + 1 {
+    for _ in 0..letter_rows() + 1 {
         app.press(Key::Up);
     }
-    for _ in 0..COLS {
+    for _ in 0..cols() {
         app.press(Key::Left);
     }
     for _ in 0..col {
@@ -78,7 +78,7 @@ fn reach(app: &mut App, row: usize, col: usize) {
 
 fn check_every_down_move(what: &str, app: &mut App, st: &mut Stage, w: f32, h: f32) {
     paint(app, st, w, h);
-    for row in 0..ACTION_ROW {
+    for row in 0..action_row() {
         let below = row + 1;
         let drawn: Vec<Rect> = (0..cells_in(below))
             .map(|c| app.slot_rect(below, c).expect("drawn key"))

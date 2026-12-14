@@ -19,6 +19,7 @@ pub trait FrameTarget {
     fn pq_formats(&self) -> Vec<wgpu::TextureFormat>;
     fn configure(&mut self, size: (u32, u32), plan: SurfacePlan) -> Result<(), String>;
     fn draw(&mut self, f: &mut DrawFn) -> bool;
+    fn set_source(&mut self, _size: (u32, u32)) {}
     fn match_refresh(
         &mut self,
         _policy: tv_core::refresh::Match,
@@ -133,6 +134,8 @@ pub struct DirectLoop<S, H, D, T> {
     pub peak_nits: f32,
     pub first_frame: FirstFrame,
     pub frames: u32,
+    pub redraw_unchanged: bool,
+    drawn_key: Option<u64>,
     last_mode: Option<OutputMode>,
     last_plan: Option<SurfacePlan>,
     switched: Option<tv_core::refresh::Mode>,
@@ -156,6 +159,8 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
             peak_nits: glass_bench_render::tonemap::DEFAULT_DISPLAY_PEAK_NITS as f32,
             first_frame,
             frames: 0,
+            redraw_unchanged: false,
+            drawn_key: None,
             last_mode: None,
             last_plan: None,
             switched: None,
@@ -179,6 +184,7 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
         self.last_mode = None;
         self.last_plan = None;
         self.switched = None;
+        self.drawn_key = None;
     }
 
     pub fn tick(&mut self, dt: f32) -> Result<PresentOutcome, String> {
@@ -236,6 +242,7 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
         let plan = plan_surface(effective, &self.target.formats(), &self.target.pq_formats());
         if self.last_plan != Some(plan) || self.last_mode != Some(mode) {
             self.target.configure((mode.width, mode.height), plan)?;
+            self.drawn_key = None;
             self.app.set_refresh_hz(mode.refresh_mhz as f32 / 1000.0);
             self.last_plan = Some(plan);
             self.last_mode = Some(mode);
@@ -245,11 +252,24 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
             .set_hdr_output((plan.format == HDR_FORMAT).then_some(self.peak_nits));
         let app = &mut self.app;
         let stage = &mut self.stage;
-        let rendered = self.target.draw(&mut |view, format, size| {
-            let p = app.paint(stage, size.0 as f32, size.1 as f32);
+        let redraw_unchanged = self.redraw_unchanged;
+        let drawn_key = &mut self.drawn_key;
+        let (pw, ph) = self.last_mode.map_or((0, 0), |m| (m.width, m.height));
+        self.target
+            .set_source(stage.r.target_size(pw as f32, ph as f32));
+        let rendered = self.target.draw(&mut |view, format, _| {
+            let p = app.paint(stage, pw as f32, ph as f32);
+            let key = stage.r.frame_key(&p);
+            if !redraw_unchanged && key.is_some() && key == *drawn_key {
+                return false;
+            }
             match stage.r.render_to(&p, Some((view, format))) {
-                Ok(()) => true,
+                Ok(()) => {
+                    *drawn_key = key;
+                    true
+                }
                 Err(e) => {
+                    *drawn_key = None;
                     log::error!("render: {e}");
                     false
                 }
@@ -423,6 +443,15 @@ mod real {
             target.allow_zero_copy();
         }
         let mut lp = DirectLoop::new(app, stage, display, target, first_frame);
+        lp.redraw_unchanged = runner.is_some();
+        {
+            let main = std::thread::current();
+            crate::wake::install(move || main.unpark());
+        }
+        crate::wake::spawn_clock_ticker();
+        let mut external_until = Instant::now();
+        let mut last_redraw = Instant::now();
+        let mut last_sources = None;
         apply_capability(&mut lp, capability.as_ref());
         let mut router = crate::device_input::InputRouter::direct(Some(Box::new(
             crate::device_input::DeviceInput::start(),
@@ -434,6 +463,26 @@ mod real {
         let mut last = Instant::now();
         let mut prev_frame: Option<Instant> = None;
         loop {
+            if runner.is_none() {
+                let now = Instant::now();
+                if crate::wake::take() {
+                    external_until = now + crate::wake::EXTERNAL_ACTIVE;
+                }
+                let sources = lp
+                    .app
+                    .wake_sources(lp.stage.tex.in_flight(), now < external_until);
+                if last_sources != Some(sources) {
+                    log::debug!("wake sources {sources:?}");
+                    last_sources = Some(sources);
+                }
+                if let crate::wake::Wake::Sleep(until) =
+                    crate::wake::next_wake(&sources, last_redraw, now, lp.app.frame_interval())
+                {
+                    std::thread::park_timeout(until.saturating_duration_since(now));
+                    continue;
+                }
+                last_redraw = now;
+            }
             let now = Instant::now();
             let dt = now.duration_since(last).as_secs_f32().min(0.1);
             last = now;
@@ -516,9 +565,9 @@ mod real {
                     &lp.stage,
                     crate::bench::run::FrameTimes {
                         build_ms: now.elapsed().as_secs_f32() * 1000.0,
-                        present_ms: lp.target.scanout().stats.wait_ms,
+                        present_ms: lp.target.scanout().stats.copy_ms,
                         total_ms: interval_ms,
-                        gpu_ms: None,
+                        gpu_ms: Some(lp.target.scanout().stats.gpu_ms),
                     },
                     started.elapsed().as_secs_f64(),
                 );

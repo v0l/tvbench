@@ -5,7 +5,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use glass_bench_render::{Painter, TextAlign, TextStyle};
 use tv_core::focus::{Focus, Key, Nav};
-use tv_core::geom::{Color, Rect};
+use tv_core::geom::Rect;
 use tv_core::motion::{Spring, Tween, curve, spring_cfg, time};
 use tv_core::registry::Registry;
 use tv_core::sources::editor::{
@@ -17,10 +17,11 @@ use crate::app::Env;
 use crate::osk;
 use glass_bench_core::router::Hits;
 use crate::stage::Stage as Canvas;
-use crate::ui::{self, INK, paper, txt};
+use crate::ui::{self, ink, paper, txt};
 
-use crate::flow_list::{FlowRow, ROW_PITCH, paint_flow_rows};
-const ERROR: u32 = 0xff9a8a;
+use crate::flow_list::{FlowRow, ROW_PITCH};
+use crate::page_head;
+use crate::theme::Hue;
 
 struct ListRow {
     title: String,
@@ -46,6 +47,9 @@ pub struct SourceUi {
     last_key_focus: Option<(usize, usize)>,
     t: f32,
     hits: Hits,
+    flow: crate::flow_list::FlowList,
+    busy: crate::busy::Busy,
+    head: crate::page_head::PageHead,
     pick_shift: f32,
     visible: usize,
     pub heading: &'static str,
@@ -82,6 +86,9 @@ impl SourceUi {
             last_key_focus: None,
             t: 0.0,
             hits: crate::ui::hits(),
+            flow: crate::flow_list::FlowList::new(),
+            busy: crate::busy::Busy::new(),
+            head: crate::page_head::PageHead::new(),
             pick_shift: 0.0,
             visible: 6,
             heading: "Sources",

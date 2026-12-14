@@ -5,7 +5,7 @@ use tv_core::focus::Key;
 
 use crate::app::Env;
 use crate::app_log;
-use crate::panel::{Panel, PanelOutcome, PanelRow, paint_backdrop, paint_plain_list};
+use crate::panel::{Panel, PanelOutcome, PanelRow, paint_backdrop};
 use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 
@@ -30,6 +30,7 @@ pub struct LogsView {
     menu_sel: usize,
     message: Option<String>,
     hits: Hits,
+    list: crate::panel_list::PanelList,
 }
 
 pub fn level_label(level: &str) -> &str {
@@ -98,6 +99,7 @@ impl LogsView {
             menu_sel: 0,
             message: None,
             hits: crate::ui::hits(),
+            list: crate::panel_list::PanelList::new(),
         }
     }
 
@@ -217,7 +219,9 @@ impl Panel for LogsView {
         PanelOutcome::None
     }
 
-    fn step(&mut self, _dt: f32, _env: &Env) {}
+    fn step(&mut self, dt: f32, _env: &Env) {
+        self.list.step(dt);
+    }
 
     fn paint(&mut self, _st: &mut Stage, p: &mut Painter, env: &Env) {
         paint_backdrop(p, env);
@@ -229,7 +233,12 @@ impl Panel for LogsView {
             (None, Some(m)) => m.clone(),
             (None, None) => "What the app did, for finding out what went wrong".to_string(),
         };
-        paint_plain_list(p, &mut self.hits, env, "Logs", &sub, &rows, selected);
+        self.list.paint(
+            p,
+            &mut self.hits,
+            env,
+            &crate::panel_list::ListLook::of("Logs", &sub, &rows, selected),
+        );
     }
 
     fn hits(&self) -> &Hits {

@@ -14,7 +14,7 @@ use crate::data::{HomeRow, RowState};
 use crate::layout::Layout;
 use crate::page::{PageIo, PageSurface, scroll_by};
 use crate::stage::Stage;
-use crate::ui::{self, Backdrop, FocusAnim, INK, paper};
+use crate::ui::{self, Backdrop, FocusAnim, ink, paper};
 use glass_bench_core::input::Point;
 use glass_bench_core::router::{Hits, Reaction, Surface};
 use glass_bench_core::scroll::FocusVia;

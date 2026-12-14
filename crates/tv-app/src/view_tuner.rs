@@ -4,7 +4,7 @@ use tv_core::media::FrontendRow;
 
 use crate::app::Env;
 use crate::jobs::Job;
-use crate::panel::{Panel, PanelOutcome, PanelRow, paint_backdrop, paint_plain_list};
+use crate::panel::{Panel, PanelOutcome, PanelRow, paint_backdrop};
 use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 
@@ -17,6 +17,7 @@ pub struct TunerView {
     sel: usize,
     age: f32,
     hits: Hits,
+    list: crate::panel_list::PanelList,
 }
 
 pub fn rows_of(groups: &Groups) -> Vec<PanelRow> {
@@ -75,6 +76,7 @@ impl TunerView {
             sel: 0,
             age: 0.0,
             hits: crate::ui::hits(),
+            list: crate::panel_list::PanelList::new(),
         }
     }
 
@@ -86,6 +88,7 @@ impl TunerView {
             sel: 0,
             age: 0.0,
             hits: crate::ui::hits(),
+            list: crate::panel_list::PanelList::new(),
         }
     }
 }
@@ -110,6 +113,7 @@ impl Panel for TunerView {
     }
 
     fn step(&mut self, dt: f32, env: &Env) {
+        self.list.step(dt);
         if let Some(job) = &mut self.job
             && let Some(g) = job.poll()
         {
@@ -136,7 +140,12 @@ impl Panel for TunerView {
             let busy = rows.iter().filter(|r| r.meter.is_some()).count();
             format!("{} frontends, {} in use", rows.len(), busy)
         };
-        paint_plain_list(p, &mut self.hits, env, "Tuner", &sub, &rows, self.sel);
+        self.list.paint(
+            p,
+            &mut self.hits,
+            env,
+            &crate::panel_list::ListLook::of("Tuner", &sub, &rows, self.sel),
+        );
     }
 
     fn hits(&self) -> &Hits {

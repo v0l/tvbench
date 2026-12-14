@@ -211,6 +211,16 @@ fn f11_toggles_fullscreen_with_the_bar_hidden_and_escape_does_not_open_the_panel
 }
 
 #[test]
+fn f3_reaches_the_debug_overlay_through_the_key_map_not_the_window_loop() {
+    let mut r = Rig::new(false);
+    assert!(!r.app.debug_osd.shown);
+    r.press(Key::Named(NamedKey::F3), None, ModifiersState::empty());
+    assert!(r.app.debug_osd.shown);
+    r.press(Key::Named(NamedKey::F3), None, ModifiersState::empty());
+    assert!(!r.app.debug_osd.shown);
+}
+
+#[test]
 fn page_up_and_page_down_change_channel_on_live_tv_and_do_nothing_on_a_file() {
     let mut live = Rig::new(true);
     live.press(Key::Named(NamedKey::PageUp), None, ModifiersState::empty());

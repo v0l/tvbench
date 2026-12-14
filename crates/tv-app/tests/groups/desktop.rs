@@ -17,6 +17,8 @@ mod lumina_live;
 mod lumina_player;
 #[path = "../player_key_path.rs"]
 mod player_key_path;
+#[path = "../key_sources.rs"]
+mod key_sources;
 #[path = "../presented_player.rs"]
 mod presented_player;
 #[path = "../packet_sequence.rs"]

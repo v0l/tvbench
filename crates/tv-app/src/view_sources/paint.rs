@@ -6,7 +6,9 @@ impl SourceUi {
         let dy = lay.vshift();
         let x = lay.col_x();
         let w = lay.col_w().min(1700.0);
-        self.paint_heading(ed, p, x, w, dy);
+        let (title, sub) = self.title(ed);
+        self.head
+            .paint(p, Rect::new(x, 130.0 + dy, w, 0.0), &title, &sub, &page_head::Status { lines: &[], note: None });
         let cols = ed.pick_columns();
         let items = ed.pick_items();
         let detected = ed.detected().len();
@@ -178,15 +180,15 @@ impl SourceUi {
             let glow = if reduced { 0.0 } else { 40.0 };
             let lit = glass_bench_ui::pill_focus(p, &ui::skin(), r, 36.0, 1.0, 0.25, glow) > 0.0;
             if ui::high_contrast() {
-                p.ring(r.inflate(5.0), 40.0, 5.0, Color::WHITE);
+                p.ring(r.inflate(5.0), 40.0, 5.0, Hue::FocusRing.color());
             }
             lit
         } else {
             ui::glass(p, r, 36.0, 0.25);
             false
         };
-        let main = if lit { INK } else { txt(0.95) };
-        let dim = if lit { INK.alpha(0.7) } else { txt(0.62) };
+        let main = if lit { ink() } else { txt(0.95) };
+        let dim = if lit { ink().alpha(0.7) } else { txt(0.62) };
         let badge = Rect::new(r.x + 24.0, r.y + 22.0, 72.0, 72.0);
         match icon {
             Some(k) => {
@@ -198,7 +200,7 @@ impl SourceUi {
                 match ready {
                     Some(r) => {
                         let uv = crate::ui::cover_uv(r.size, 1.0, (0.5, 0.5));
-                        p.image(r.tex, badge, badge.h * 0.28, uv, Color::WHITE.alpha(r.fade));
+                        p.image(r.tex, badge, badge.h * 0.28, uv, Hue::Image.color().alpha(r.fade));
                     }
                     None => crate::glyphs::icon_badge(p, badge, k),
                 }
@@ -228,7 +230,7 @@ impl SourceUi {
                 150.0,
                 48.0,
             );
-            p.fill(pill, 24.0, if lit { INK } else { paper(0.16) });
+            p.fill(pill, 24.0, if lit { ink() } else { paper(0.16) });
             p.text(
                 pill.x,
                 pill.y + (48.0 - 26.0 * 1.25) * 0.5,
@@ -256,45 +258,21 @@ impl SourceUi {
         }
     }
 
-    pub(super) fn paint_heading(&self, ed: &Editor, p: &mut Painter, x: f32, w: f32, dy: f32) {
-        let (title, sub) = self.title(ed);
-        p.text(
-            x,
-            130.0 + dy,
-            &title,
-            TextStyle::new(52.0, 700, txt(1.0)).width(w).lines(1),
-        );
-        p.text(
-            x,
-            198.0 + dy,
-            &sub,
-            TextStyle::new(28.0, 400, txt(0.7)).width(w).lines(1),
-        );
-    }
-
     pub(super) fn draw_source_page(&mut self, ed: &Editor, _st: &mut Canvas, p: &mut Painter, env: &Env) {
         let lay = env.layout;
         let dy = lay.vshift();
         let x = lay.col_x();
         let w = lay.col_w().min(1500.0);
-        self.paint_heading(ed, p, x, w, dy);
-        let mut top = 262.0 + dy;
+        let (title, sub) = self.title(ed);
         let status = self.status_lines(ed);
-        if !status.is_empty() {
-            let h = 28.0 + status.len() as f32 * 40.0;
-            let panel = Rect::new(x, top, w, h);
-            ui::glass(p, panel, 32.0, 0.3);
-            for (i, (line, bad)) in status.iter().enumerate() {
-                let c = if *bad { Color::hex(ERROR) } else { txt(0.9) };
-                p.text(
-                    x + 40.0,
-                    top + 16.0 + i as f32 * 40.0,
-                    line,
-                    TextStyle::new(28.0, 500, c).width(w - 80.0).lines(1),
-                );
-            }
-            top += h + 16.0;
-        }
+        let top = self.head.paint(
+            p,
+            Rect::new(x, 130.0 + dy, w, 0.0),
+            &title,
+            &sub,
+            &page_head::Status { lines: &status, note: None },
+        );
+        let mut top = top;
         let rows = self.rows(ed);
         let room = lay.h - top - 110.0;
         self.visible = ((room / ROW_PITCH).floor() as usize).clamp(3, 14);
@@ -304,7 +282,8 @@ impl SourceUi {
             top += 200.0;
         }
         if let Stage::Working { .. } = &ed.stage {
-            self.paint_working(p, x, top, w, env.settings.reduced);
+            self.busy
+                .panel(p, Rect::new(x, top, w, 160.0), env.settings.reduced);
             return;
         }
         let panel = Rect::new(x, top, w, shown as f32 * ROW_PITCH + 12.0);
@@ -320,8 +299,14 @@ impl SourceUi {
                 selectable: true,
             })
             .collect();
-        let offset = self.hits.row_offset();
-        paint_flow_rows(p, &mut self.hits, panel, &flow, offset, self.sel.value, env.settings.reduced);
+        self.flow.show_following(
+            p,
+            &mut self.hits,
+            panel,
+            &flow,
+            self.sel.target,
+            env.settings.reduced,
+        );
     }
 
     pub(super) fn paint_code(&self, p: &mut Painter, x: f32, top: f32, w: f32, code: Option<&str>) {
@@ -336,29 +321,6 @@ impl SourceUi {
                 .align(TextAlign::Center)
                 .lines(1),
         );
-    }
-
-    pub(super) fn paint_working(&self, p: &mut Painter, x: f32, top: f32, w: f32, reduced: bool) {
-        let panel = Rect::new(x, top, w, 160.0);
-        ui::glass(p, panel, 40.0, 0.25);
-        let n = 3;
-        for i in 0..n {
-            let phase = if reduced {
-                0.6
-            } else {
-                0.5 + 0.5 * (self.t * 4.0 - i as f32 * 0.9).sin()
-            };
-            p.fill(
-                Rect::new(
-                    panel.x + panel.w * 0.5 - 60.0 + i as f32 * 50.0,
-                    panel.y + 64.0,
-                    28.0,
-                    28.0,
-                ),
-                14.0,
-                paper(0.25 + 0.7 * phase),
-            );
-        }
     }
 
     pub(super) fn keyboard_stage(
@@ -378,10 +340,10 @@ impl SourceUi {
         };
         let (title, sub) = self.title(ed);
         let (line, line_color) = match &notice {
-            Some(n) => (n.clone(), Color::hex(ERROR)),
+            Some(n) => (n.clone(), Hue::Error.color()),
             None => (sub, txt(0.7)),
         };
-        osk::paint_entry(
+        osk::show_entry(
             st,
             p,
             &mut self.hits,

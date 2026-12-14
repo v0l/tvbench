@@ -193,6 +193,7 @@ impl App {
             }
             Command::Fullscreen => self.fullscreen_toggle = true,
             Command::ToggleInfo => self.toggle_info(),
+            Command::ToggleDebugOverlay => self.toggle_debug_osd(),
             Command::Quit => self.quit = true,
             Command::OpenSearch => {
                 if self.in_page_view() {

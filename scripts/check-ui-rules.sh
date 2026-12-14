@@ -61,5 +61,17 @@ for f in "${view_files[@]}"; do
     [ "$n" -gt 600 ] && bad max-view-lines "${f#"$src"/} has $n lines, split it into a module"
 done
 
+allow=${PAINTER_ALLOWLIST:-$repo/scripts/painter-allowlist.txt}
+painters=$(grep -nE '^\s*(pub(\([a-z]+\))? )?fn paint_[a-z0-9_]+' "${all_files[@]}" 2>/dev/null |
+    sed -E "s#^$src/##; s#^([^:]+):[0-9]+:.*fn (paint_[a-z0-9_]+).*#\1 \2#" | sort)
+while IFS= read -r p; do
+    [ -z "$p" ] && continue
+    grep -qxF "$p" "$allow" || bad no-new-painter "$p is a new tvbench painter; build it from glass_bench_widgets or add the part to glass_bench"
+done <<<"$painters"
+while IFS= read -r a; do
+    [ -z "$a" ] && continue
+    grep -qxF "$a" <<<"$painters" || bad painter-allowlist-shrinks "$a is gone; delete its line from scripts/painter-allowlist.txt"
+done <"$allow"
+
 [ "$fail" = 0 ] && echo "check-ui-rules: ok"
 exit "$fail"

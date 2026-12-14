@@ -45,7 +45,7 @@ The default is `warn` for dependencies and `info` for the tvbench crates (`tvben
 
 Dependencies log through the same logger, so `RUST_LOG=hwmedia=debug` or `RUST_LOG=lumina_video_core=debug` shows what those crates say, in the same file (lumina logs with `tracing`, whose `log` feature is on in this tree). The pinned lumina and hwmedia crates are not edited here.
 
-`TVBENCH_TRACE_LOOP` still turns on the per frame `loop`, `slow_frame`, `slow_gap` and `audio-health` lines; they are written at info so they show at the default level while it is set. It also turns on `av-offset` lines every 5 seconds: per second, the mean of audio presentation minus video presentation for each frame shown (video PTS against the audio clock, which is samples written minus the frames still queued in the ALSA device), so a positive number means the sound comes after the picture.
+`TVBENCH_TRACE_LOOP` still turns on the per frame `loop`, `slow_frame`, `slow_gap` and `audio-health` lines; they are written at info so they show at the default level while it is set. Every play logs an `av-offset` line every 5 seconds: per second, the mean of audio presentation minus video presentation for each frame shown (video PTS against the audio clock, which is samples written minus the frames still queued in the ALSA device), so a positive number means the sound comes after the picture.
 
 ## What a log starts with
 
