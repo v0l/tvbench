@@ -1,13 +1,13 @@
-use glass_bench_render::{Painter, TextStyle};
+use glass_bench_render::Painter;
 use glass_bench_ui::{QrModules, paint_qr};
 use tv_core::about::{self, DONATE_ADDRESS, REPO_URL};
 use tv_core::focus::Key;
 use tv_core::geom::Rect;
 
 use crate::app::Env;
-use crate::panel::{Panel, PanelOutcome, PanelRow, ROW_H, paint_backdrop, paint_header};
+use crate::panel::{Panel, PanelOutcome, PanelRow, paint_backdrop};
 use crate::stage::Stage;
-use crate::ui::{self, txt};
+use crate::ui;
 use glass_bench_core::router::Hits;
 
 const QR_SIDE: f32 = 520.0;
@@ -30,6 +30,8 @@ pub struct AboutView {
     wrapped_cols: usize,
     top: f32,
     hits: Hits,
+    head: crate::page_head::PageHead,
+    panes: crate::about_panes::AboutPanes,
 }
 
 impl AboutView {
@@ -46,6 +48,8 @@ impl AboutView {
             wrapped_cols: 0,
             top: 0.0,
             hits: ui::hits(),
+            head: crate::page_head::PageHead::new(),
+            panes: crate::about_panes::AboutPanes::new(),
         }
     }
 
@@ -114,92 +118,6 @@ impl AboutView {
                 .collect();
         }
     }
-
-    fn paint_code_page(&mut self, p: &mut Painter, env: &Env) {
-        let lay = env.layout;
-        let x = lay.col_x();
-        let w = lay.col_w().min(1500.0);
-        let top = 262.0 + lay.vshift();
-        let room = (lay.h - top - 70.0).max(120.0);
-        let mut side = 0.0;
-        if let Some(qr) = &self.qr {
-            let r = paint_qr(p, qr, (x, top), QR_SIDE.min(room), lay.scale);
-            side = r.w;
-        }
-        let tx = x + side + GAP;
-        let tw = (w - side - GAP).max(200.0);
-        p.text(
-            tx,
-            top,
-            if self.page == Page::Donate {
-                "Bitcoin address"
-            } else {
-                "Repository"
-            },
-            TextStyle::new(24.0, 500, txt(0.6)).width(tw).lines(1),
-        );
-        p.text(
-            tx,
-            top + 40.0,
-            self.shown_text(),
-            TextStyle::new(34.0, 600, txt(0.95)).width(tw).lines(3),
-        );
-        let row = Rect::new(tx, top + 40.0 + 34.0 * 1.25 * 3.0 + 40.0, tw, ROW_H);
-        self.hits.item(row, None, 0, 0);
-        ui::paint_row(p, row, 1.0);
-        let ink = ui::row_ink(1.0);
-        p.text(
-            row.x + 36.0,
-            row.y + (ROW_H - 30.0 * 1.25) * 0.5,
-            self.action_label(),
-            TextStyle::new(30.0, 700, ink).width(row.w - 72.0).lines(1),
-        );
-    }
-
-    fn paint_licences(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
-        let lay = env.layout;
-        let x = lay.col_x();
-        let w = lay.col_w().min(1500.0);
-        let top = 262.0 + lay.vshift();
-        let room = (lay.h - top - 120.0).max(LINE_PITCH * 4.0);
-        let inner_w = w - 72.0;
-        self.wrap_for(st, inner_w);
-        let shown = (((room - 24.0) / LINE_PITCH).floor() as usize).max(2);
-        let panel = Rect::new(x, top, w, shown as f32 * LINE_PITCH + 24.0);
-        ui::glass(p, panel, 40.0, 0.25);
-        let count = self.lines.len();
-        self.top = self.top.clamp(0.0, count.saturating_sub(shown) as f32);
-        let offset = self
-            .hits
-            .follow_rows(self.top, count, shown, env.settings.reduced);
-        let first = (offset.round().max(0.0) as usize).min(count.saturating_sub(shown));
-        p.push_clip(panel);
-        for (n, line) in self.lines.iter().enumerate().skip(first).take(shown) {
-            let y = panel.y + 12.0 + (n - first) as f32 * LINE_PITCH;
-            self.hits.item(
-                Rect::new(panel.x, y, panel.w, LINE_PITCH),
-                Some(panel),
-                n,
-                0,
-            );
-            p.text(
-                panel.x + 36.0,
-                y,
-                line,
-                TextStyle::new(LINE_SIZE, 400, txt(0.85))
-                    .width(inner_w)
-                    .lines(1),
-            );
-        }
-        p.pop_clip();
-        if let Some((at, len)) = self.hits.row_scroller().thumb(panel.h - 24.0, 48.0) {
-            p.fill(
-                Rect::new(panel.right() - 14.0, panel.y + 12.0 + at, 6.0, len),
-                3.0,
-                txt(0.35),
-            );
-        }
-    }
 }
 
 impl Panel for AboutView {
@@ -221,15 +139,66 @@ impl Panel for AboutView {
 
     fn step(&mut self, dt: f32, _env: &Env) {
         self.hits.step_rows(dt);
+        self.panes.step(dt);
     }
 
     fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
         paint_backdrop(p, env);
         self.hits.begin();
-        paint_header(p, env, self.title(), self.subtitle(), None);
+        let lay = env.layout;
+        let at = Rect::new(lay.col_x(), 130.0 + lay.vshift(), lay.col_w().min(1500.0), 0.0);
+        self.head.paint(
+            p,
+            at,
+            self.title(),
+            self.subtitle(),
+            &crate::page_head::Status {
+                lines: &[],
+                note: None,
+            },
+        );
+        let top = 262.0 + lay.vshift();
+        let w = lay.col_w().min(1500.0);
         match self.page {
-            Page::Licences => self.paint_licences(st, p, env),
-            _ => self.paint_code_page(p, env),
+            Page::Licences => {
+                let room = (lay.h - top - 120.0).max(LINE_PITCH * 4.0);
+                self.wrap_for(st, w - 72.0);
+                let area = Rect::new(lay.col_x(), top, w, room);
+                let shown = self.panes.licences(
+                    p,
+                    &mut self.hits,
+                    area,
+                    &self.lines,
+                    self.top,
+                    env.settings.reduced,
+                );
+                let count = self.lines.len();
+                self.top = self.top.clamp(0.0, count.saturating_sub(shown) as f32);
+            }
+            _ => {
+                let room = (lay.h - top - 70.0).max(120.0);
+                let mut side = 0.0;
+                if let Some(qr) = &self.qr {
+                    let r = paint_qr(p, qr, (lay.col_x(), top), QR_SIDE.min(room), lay.scale);
+                    side = r.w;
+                }
+                let tx = lay.col_x() + side + GAP;
+                let tw = (w - side - GAP).max(200.0);
+                let caption = if self.page == Page::Donate {
+                    "Bitcoin address"
+                } else {
+                    "Repository"
+                };
+                let (shown_text, action) = (self.shown_text(), self.action_label());
+                self.panes.code(
+                    p,
+                    &mut self.hits,
+                    Rect::new(tx, top, tw, room),
+                    caption,
+                    shown_text,
+                    action,
+                );
+            }
         }
     }
 

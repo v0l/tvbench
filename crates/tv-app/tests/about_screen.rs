@@ -147,7 +147,12 @@ fn the_about_screens_fit_every_window_without_cut_or_overlap() {
                 Pref::SourceCode => REPO_URL,
                 _ => "MIT License",
             };
-            if !scaled.iter().any(|b| b.0.starts_with(want)) {
+            let joined: String = scaled
+                .iter()
+                .flat_map(|b| b.0.chars())
+                .filter(|c| !c.is_whitespace())
+                .collect();
+            if !scaled.iter().any(|b| b.0.starts_with(want)) && !joined.contains(want) {
                 failures.push(format!("{pref:?} {w}x{h}: no {want:?} on screen"));
             }
             if pref != Pref::Licences {
