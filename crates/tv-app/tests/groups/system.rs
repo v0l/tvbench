@@ -1,10 +1,10 @@
 #![allow(clippy::duplicate_mod)]
 #[path = "../about_screen.rs"]
 mod about_screen;
-#[path = "../busy_still.rs"]
-mod busy_still;
 #[path = "../boot_diag.rs"]
 mod boot_diag;
+#[path = "../busy_still.rs"]
+mod busy_still;
 #[path = "../colour_literals.rs"]
 mod colour_literals;
 #[path = "../device_wiring.rs"]

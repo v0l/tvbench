@@ -11,6 +11,7 @@ pub mod audio_plan;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod audio_probe;
 pub mod av_offset;
+pub mod bar_text;
 pub mod bench;
 pub mod busy;
 #[cfg(feature = "os")]
@@ -75,6 +76,7 @@ pub mod lumina_deint;
 #[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]
 pub mod lumina_player;
 pub mod measure;
+pub mod menu_panel;
 pub mod metadata_runner;
 pub mod nav;
 pub mod notice_card;
@@ -82,15 +84,12 @@ pub mod open_url;
 #[cfg(feature = "os")]
 pub mod os_updates;
 pub mod osk;
-pub mod menu_panel;
-pub mod bar_text;
-pub mod transport_bar;
 pub mod overlay;
 pub mod overlay_cards;
-pub mod pane;
 pub mod overlay_view;
 pub mod page;
 pub mod page_head;
+pub mod pane;
 pub mod panel;
 pub mod panel_list;
 pub mod platform;
@@ -151,6 +150,7 @@ pub mod text_widget;
 pub mod textures;
 pub mod theme;
 pub mod thread_clock;
+pub mod transport_bar;
 #[cfg(feature = "os")]
 pub mod uevent;
 pub mod ui;
