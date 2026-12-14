@@ -98,7 +98,7 @@ pub fn open_gpu(instance: wgpu::Instance) -> Result<(Gpu, bool), String> {
 }
 
 pub fn export_image(gpu: &Arc<Gpu>, width: u32, height: u32) -> Result<DmaBufImage, String> {
-    let (hal_texture, fd, pitch, allocation_size) = {
+    let hal_texture = {
         let Some(hal) = (unsafe { gpu.device.as_hal::<Vulkan>() }) else {
             return Err("device is not Vulkan".into());
         };
@@ -180,6 +180,36 @@ pub fn export_image(gpu: &Arc<Gpu>, width: u32, height: u32) -> Result<DmaBufIma
                 },
             )
         };
+        (image, memory, fd, layout.row_pitch as u32, requirements.size)
+    };
+    let (image, memory, fd, pitch, allocation_size) = (
+        hal_texture.0,
+        hal_texture.1,
+        hal_texture.2,
+        hal_texture.3,
+        hal_texture.4,
+    );
+    let texture = wrap_image(gpu, image, memory, width, height)?;
+    Ok(DmaBufImage {
+        texture,
+        fd,
+        pitch,
+        size: (width, height),
+        allocation_size,
+    })
+}
+
+fn wrap_image(
+    gpu: &Arc<Gpu>,
+    image: vk::Image,
+    memory: vk::DeviceMemory,
+    width: u32,
+    height: u32,
+) -> Result<wgpu::Texture, String> {
+    let hal_texture = {
+        let Some(hal) = (unsafe { gpu.device.as_hal::<Vulkan>() }) else {
+            return Err("device is not Vulkan".into());
+        };
         let hal_desc = wgpu::hal::TextureDescriptor {
             label: Some("dma-buf scanout image"),
             size: wgpu::Extent3d {
@@ -195,8 +225,8 @@ pub fn export_image(gpu: &Arc<Gpu>, width: u32, height: u32) -> Result<DmaBufIma
             memory_flags: wgpu::hal::MemoryFlags::empty(),
             view_formats: vec![],
         };
-        let drop_raw = raw.clone();
-        let hal_texture = unsafe {
+        let drop_raw = hal.raw_device().clone();
+        unsafe {
             hal.texture_from_raw(
                 image,
                 &hal_desc,
@@ -206,10 +236,9 @@ pub fn export_image(gpu: &Arc<Gpu>, width: u32, height: u32) -> Result<DmaBufIma
                 })),
                 wgpu::hal::vulkan::TextureMemory::External,
             )
-        };
-        (hal_texture, fd, layout.row_pitch as u32, requirements.size)
+        }
     };
-    let texture = unsafe {
+    Ok(unsafe {
         gpu.device.create_texture_from_hal::<Vulkan>(
             hal_texture,
             &wgpu::TextureDescriptor {
@@ -228,7 +257,109 @@ pub fn export_image(gpu: &Arc<Gpu>, width: u32, height: u32) -> Result<DmaBufIma
             },
             wgpu::TextureUses::UNINITIALIZED,
         )
+    })
+}
+
+pub fn import_image(
+    gpu: &Arc<Gpu>,
+    fd: OwnedFd,
+    width: u32,
+    height: u32,
+    pitch: u32,
+) -> Result<DmaBufImage, String> {
+    use std::os::fd::AsRawFd;
+    let (image, memory, allocation_size) = {
+        let Some(hal) = (unsafe { gpu.device.as_hal::<Vulkan>() }) else {
+            return Err("device is not Vulkan".into());
+        };
+        let raw = hal.raw_device().clone();
+        let instance = hal.shared_instance().raw_instance().clone();
+        let plane_layouts = [vk::SubresourceLayout {
+            offset: 0,
+            size: 0,
+            row_pitch: pitch as u64,
+            array_pitch: 0,
+            depth_pitch: 0,
+        }];
+        let mut explicit = vk::ImageDrmFormatModifierExplicitCreateInfoEXT::default()
+            .drm_format_modifier(0)
+            .plane_layouts(&plane_layouts);
+        let mut external = vk::ExternalMemoryImageCreateInfo::default()
+            .handle_types(vk::ExternalMemoryHandleTypeFlags::DMA_BUF_EXT);
+        let info = vk::ImageCreateInfo::default()
+            .image_type(vk::ImageType::TYPE_2D)
+            .format(vk::Format::B8G8R8A8_UNORM)
+            .extent(vk::Extent3D {
+                width,
+                height,
+                depth: 1,
+            })
+            .mip_levels(1)
+            .array_layers(1)
+            .samples(vk::SampleCountFlags::TYPE_1)
+            .tiling(vk::ImageTiling::DRM_FORMAT_MODIFIER_EXT)
+            .usage(vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC)
+            .sharing_mode(vk::SharingMode::EXCLUSIVE)
+            .initial_layout(vk::ImageLayout::UNDEFINED)
+            .push_next(&mut external)
+            .push_next(&mut explicit);
+        let image = unsafe { raw.create_image(&info, None) }
+            .map_err(|e| format!("create image for the imported dma-buf: {e}"))?;
+        let requirements = unsafe { raw.get_image_memory_requirements(image) };
+        let fd_loader = ash::khr::external_memory_fd::Device::new(&instance, &raw);
+        let mut properties = vk::MemoryFdPropertiesKHR::default();
+        if let Err(e) = unsafe {
+            fd_loader.get_memory_fd_properties(
+                vk::ExternalMemoryHandleTypeFlags::DMA_BUF_EXT,
+                fd.as_raw_fd(),
+                &mut properties,
+            )
+        } {
+            unsafe { raw.destroy_image(image, None) };
+            return Err(format!("dma-buf memory properties: {e}"));
+        }
+        let usable = requirements.memory_type_bits & properties.memory_type_bits;
+        let Some(type_index) = (0..32u32).find(|i| usable & (1 << i) != 0) else {
+            unsafe { raw.destroy_image(image, None) };
+            return Err(format!(
+                "no Vulkan memory type takes this dma-buf (image types {:#x}, dma-buf types {:#x})",
+                requirements.memory_type_bits, properties.memory_type_bits
+            ));
+        };
+        let dup = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 3) };
+        if dup < 0 {
+            unsafe { raw.destroy_image(image, None) };
+            return Err(format!("dup dma-buf: {}", std::io::Error::last_os_error()));
+        }
+        let mut import = vk::ImportMemoryFdInfoKHR::default()
+            .handle_type(vk::ExternalMemoryHandleTypeFlags::DMA_BUF_EXT)
+            .fd(dup);
+        let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().image(image);
+        let alloc = vk::MemoryAllocateInfo::default()
+            .allocation_size(requirements.size)
+            .memory_type_index(type_index)
+            .push_next(&mut dedicated)
+            .push_next(&mut import);
+        let memory = match unsafe { raw.allocate_memory(&alloc, None) } {
+            Ok(m) => m,
+            Err(e) => {
+                unsafe {
+                    libc::close(dup);
+                    raw.destroy_image(image, None);
+                }
+                return Err(format!("import dma-buf as Vulkan memory: {e}"));
+            }
+        };
+        if let Err(e) = unsafe { raw.bind_image_memory(image, memory, 0) } {
+            unsafe {
+                raw.destroy_image(image, None);
+                raw.free_memory(memory, None);
+            }
+            return Err(format!("bind imported dma-buf: {e}"));
+        }
+        (image, memory, requirements.size)
     };
+    let texture = wrap_image(gpu, image, memory, width, height)?;
     Ok(DmaBufImage {
         texture,
         fd,

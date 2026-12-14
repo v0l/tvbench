@@ -10,6 +10,7 @@ KEYS = {
     "Enter": 28, "Return": 28, "Space": 57, "Home": 102, "Up": 103,
     "PageUp": 104, "Left": 105, "Right": 106, "End": 107, "Down": 108,
     "PageDown": 109, "Delete": 111, "Menu": 139, "Slash": 53,
+    "F3": 61, "Red": 398,
 }
 for i, c in enumerate("qwertyuiop"):
     KEYS[c] = 16 + i
