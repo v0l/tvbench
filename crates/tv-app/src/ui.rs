@@ -323,6 +323,10 @@ pub fn drift_for(t: f32, reduced: bool) -> (f32, f32) {
     }
 }
 
+pub fn ambient_drift(st: &Stage, t: f32, reduced: bool) -> (f32, f32) {
+    drift_for(t, reduced || !st.r.profile().ambient_motion)
+}
+
 pub fn glass(p: &mut Painter, rect: Rect, radius: f32, dark: f32) {
     glass_bench_ui::glass(p, &skin(), rect, radius, dark);
 }

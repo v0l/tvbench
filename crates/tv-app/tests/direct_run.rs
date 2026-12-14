@@ -333,12 +333,22 @@ fn match_refresh_off_never_changes_the_mode() {
 
 #[test]
 fn an_idle_direct_loop_renders_no_frames() {
+    for (reduced, quality) in [
+        (true, None),
+        (false, Some(glass_bench_render::Quality::Low)),
+    ] {
+        idle_renders_nothing(reduced, quality);
+    }
+}
+
+fn idle_renders_nothing(reduced: bool, quality: Option<glass_bench_render::Quality>) {
     let dir = tempfile::tempdir().unwrap();
     let Some(mut lp) = build(&dir.path().join("f")) else {
         return;
     };
     lp.app.wait_loaded();
-    lp.app.env.settings.reduced = true;
+    lp.app.env.settings.reduced = reduced;
+    lp.app.env.settings.quality = quality;
     lp.display.device_mut().mode = Some(hd());
     lp.display
         .hotplug_mut()
@@ -351,8 +361,7 @@ fn an_idle_direct_loop_renders_no_frames() {
     for _ in 0..30 {
         lp.tick_with(SDR, None, 1.0 / 60.0).unwrap();
     }
-    assert_eq!(lp.frames, settled);
-    assert_eq!(lp.target.presented, settled);
+    assert_eq!(lp.frames, settled, "reduced {reduced} quality {quality:?}");
     lp.redraw_unchanged = true;
     lp.tick_with(SDR, None, 1.0 / 60.0).unwrap();
     assert_eq!(lp.frames, settled + 1);

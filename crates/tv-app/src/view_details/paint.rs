@@ -9,7 +9,7 @@ impl DetailsView {
         let full = lay.full;
         let e = self.enter.value();
         self.backdrop.show(st, &self.item, reduced);
-        let drift = ui::drift_for(self.t, reduced);
+        let drift = ui::ambient_drift(st, self.t, reduced);
         let accent = self.backdrop.paint(st, p, full, drift);
         p.snapshot_backdrop();
         p.push_alpha(e);
