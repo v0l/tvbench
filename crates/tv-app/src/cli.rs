@@ -46,11 +46,35 @@ pub fn app_usage() -> String {
     )
 }
 
+pub struct Launch {
+    pub options: Option<crate::bench::options::Options>,
+}
+
+pub fn check_launch(
+    args: &[String],
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Result<Launch, String> {
+    let options = crate::bench::options::parse_args(args, env)?;
+    match unknown_arguments(args, options.is_some()) {
+        Some(message) => Err(message),
+        None => Ok(Launch { options }),
+    }
+}
+
 pub fn unknown_arguments(args: &[String], bench_requested: bool) -> Option<String> {
-    if args.is_empty() || bench_requested {
+    let unknown: Vec<&str> = args
+        .iter()
+        .map(String::as_str)
+        .filter(|a| !is_launch_parameters(a))
+        .collect();
+    if unknown.is_empty() || bench_requested {
         return None;
     }
-    Some(format!("unknown arguments: {}\n{}", args.join(" "), app_usage()))
+    Some(format!("unknown arguments: {}\n{}", unknown.join(" "), app_usage()))
+}
+
+fn is_launch_parameters(arg: &str) -> bool {
+    arg.starts_with('{') && serde_json::from_str::<serde_json::Value>(arg).is_ok_and(|v| v.is_object())
 }
 
 pub const USAGE: &str = "usage: tvbench config path | export [--with-secrets] | import FILE | get KEY | set KEY VALUE | keys\n       tvbench db check | clear-cache\n       tvbench log path | tail [-n N] | export | level [info|debug|trace|FILTER]";
@@ -145,13 +169,59 @@ mod tests {
         let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert!(unknown_arguments(&[], false).is_none());
         assert!(unknown_arguments(&a(&["--bench"]), true).is_none());
+        assert!(unknown_arguments(&a(&[r#"{"@system_native_app":true,"nid":"org.tvbench.app"}"#]), false).is_none());
+        assert!(unknown_arguments(&a(&["{not json"]), false).is_some());
         for bad in [&["--wat"][..], &["play"], &["nonsense", "x"], &["-x"]] {
             let message = unknown_arguments(&a(bad), false).unwrap();
             assert!(message.contains("usage: tvbench"), "{message}");
             assert!(message.contains("play check"));
         }
         assert!(is_help(&a(&["--help"])) && is_help(&a(&["-h"])));
+        assert!(check_launch(&a(&["--bench-scale", "9"]), &|_| None).is_err());
+        assert!(check_launch(&a(&["--bench-scale"]), &|_| None).is_err());
         assert!(!is_help(&a(&["--help", "x"])));
+    }
+
+    const LAUNCH_SHAPES: &[(&str, &[&str])] = &[
+        ("desktop binary", &[]),
+        ("pi systemd unit through cage", &[]),
+        ("sway kiosk exec", &[]),
+        ("direct boot (tvbench-start)", &[]),
+        ("ios app", &[]),
+        (
+            "webos sam",
+            &[r#"{"@system_native_app":true,"nid":"org.tvbench.app"}"#],
+        ),
+        (
+            "webos sam with launch params",
+            &[r#"{"@system_native_app":true,"nid":"org.tvbench.app","params":{"a":1}}"#],
+        ),
+        ("bench", &["--bench", "--bench-headless", "--bench-secs", "5"]),
+        ("bench with item", &["--bench", "--bench-item", "x", "--bench-scale", "0.5"]),
+    ];
+
+    #[test]
+    fn no_launch_shape_is_refused() {
+        for (shape, args) in LAUNCH_SHAPES {
+            let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+            if let Err(e) = check_launch(&args, &|_| None) {
+                panic!("{shape} would exit before the app starts: {e}");
+            }
+        }
+    }
+
+    #[test]
+    fn cli_and_play_shapes_never_reach_the_launch_check() {
+        for args in [
+            &["config", "path"][..],
+            &["db", "check"],
+            &["log", "tail"],
+            &["--version"],
+            &["--help"],
+        ] {
+            let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+            assert!(is_command(&args) || is_help(&args) || args == ["--version"]);
+        }
     }
 
     fn dir(name: &str) -> std::path::PathBuf {
