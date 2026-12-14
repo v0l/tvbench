@@ -20,6 +20,7 @@ impl Panel for MetadataView {
 
     fn step(&mut self, dt: f32, env: &Env) {
         self.t += dt;
+        self.list.step(dt);
         self.gate = env.metadata_view.gate;
         self.current = env.metadata_view.status.as_ref().and_then(|s| s.current.clone());
         if let Some((svc, job)) = &mut self.testing
@@ -75,7 +76,7 @@ impl Panel for MetadataView {
             (Some(m), _) => m.clone(),
             _ => "Off by default. Only a title and year are sent, never paths or server names".to_string(),
         };
-        paint_plain_list(p, &mut self.hits, env, "Metadata", &sub, &rows, self.sel);
+        self.list.plain(p, &mut self.hits, env, "Metadata", &sub, &rows, self.sel);
     }
 
     fn hits(&self) -> &Hits {

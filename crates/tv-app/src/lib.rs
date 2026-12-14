@@ -80,6 +80,7 @@ mod rearm_registry;
 pub mod live_paint;
 pub mod view_live;
 pub mod panel;
+pub mod panel_list;
 pub mod view_scan;
 pub mod view_tuner;
 pub mod view_metadata;

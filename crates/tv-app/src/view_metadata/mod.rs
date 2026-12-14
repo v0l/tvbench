@@ -13,7 +13,7 @@ use tv_core::text_field::Edit;
 use crate::app::Env;
 use crate::jobs::Job;
 use crate::osk;
-use crate::panel::{Panel, PanelOutcome, PanelRow, paint_backdrop, paint_plain_list};
+use crate::panel::{Panel, PanelOutcome, PanelRow, paint_backdrop};
 use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 use crate::ui::{self, txt};
@@ -59,6 +59,7 @@ pub struct MetadataView {
     current: Option<String>,
     t: f32,
     hits: Hits,
+    list: crate::panel_list::PanelList,
 }
 
 fn mask(key: &str) -> String {
@@ -103,6 +104,7 @@ impl MetadataView {
             current: None,
             t: 0.0,
             hits: crate::ui::hits(),
+            list: crate::panel_list::PanelList::new(),
         }
     }
 

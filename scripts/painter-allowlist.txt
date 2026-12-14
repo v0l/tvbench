@@ -37,8 +37,6 @@ overlay_view.rs paint_subtitle
 overlay_view.rs paint_tabs
 overlay_view.rs paint_title
 panel.rs paint_backdrop
-panel.rs paint_list
-panel.rs paint_plain_list
 programme_card.rs paint_lines
 programme_card.rs paint_panel
 ui.rs paint_row
