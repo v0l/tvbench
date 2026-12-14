@@ -161,7 +161,7 @@ impl AboutView {
         let x = lay.col_x();
         let w = lay.col_w().min(1500.0);
         let top = 262.0 + lay.vshift();
-        let room = (lay.h - top - 70.0).max(LINE_PITCH * 4.0);
+        let room = (lay.h - top - 120.0).max(LINE_PITCH * 4.0);
         let inner_w = w - 72.0;
         self.wrap_for(st, inner_w);
         let shown = (((room - 24.0) / LINE_PITCH).floor() as usize).max(2);
