@@ -36,6 +36,7 @@ fn channel_of(info: &ProgrammeInfo) -> EpgChannel {
 fn logo(t: &mut Tree, c: &EpgChannel, size: f32) {
     t.tile(&c.initials())
         .tint(rgb(channel_tile_color(c)))
+        .scaled()
         .w(size)
         .h(size);
 }

@@ -88,6 +88,7 @@ impl RadioScreen {
             }
             t.tile(&channel.initials())
                 .tint(rgb(channel_tile_color(&channel)))
+                .scaled()
                 .w(tile_size)
                 .h(tile_size);
             if wide {
