@@ -12,7 +12,7 @@ The Pi 5 has two DRM devices. `card0` is `v3d`, which renders and has no connect
 2. The frame is copied to a mapped buffer and then into one of two dumb buffers on the display card.
 3. The first frame is an atomic commit with a mode set: connector CRTC_ID, CRTC ACTIVE and MODE_ID, primary plane CRTC_ID, SRC and CRTC rectangles and FB_ID.
 4. Every later frame is a non blocking atomic commit that changes FB_ID and asks for a page flip event.
-5. The next frame waits for that event on the DRM fd before writing into the buffer that just left the screen. The interval between events is the vsync pacing, logged every 300 frames. A missing event for 200 ms is an error, and so is a connector that is no longer connected. Both end the direct path with `direct display failed at scanout: <reason>`.
+5. The next frame waits for that event on the DRM fd before writing into the buffer that just left the screen. The interval between events is the vsync pacing, logged every 300 frames. A missing event for 200 ms is an error, and so is a connector that is no longer connected. Both drop the link: the loop logs `display lost: <reason>`, waits for a stable connector and reopens it (see `link_watch.rs`) without ending the process.
 
 HDR metadata and the 10 bit link stay on the connector properties in `drm_hdr.rs`. The readback path presents 8 bit only, so HDR output through it is not available yet.
 

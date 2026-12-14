@@ -724,6 +724,7 @@ pub struct ScanoutTarget<I = DrmIo> {
     failure: Option<String>,
     images: Vec<crate::dmabuf::DmaBufImage>,
     zero_copy_allowed: bool,
+    zero_copy_refused: Option<String>,
     pub path: &'static str,
     last_back: usize,
     refused: Vec<tv_core::refresh::Mode>,
@@ -798,6 +799,7 @@ impl<I: ScanoutIo> ScanoutTarget<I> {
             failure: None,
             images: Vec::new(),
             zero_copy_allowed: false,
+            zero_copy_refused: None,
             last_back: 0,
             refused: Vec::new(),
             path: "readback",
@@ -806,6 +808,10 @@ impl<I: ScanoutIo> ScanoutTarget<I> {
 
     pub fn allow_zero_copy(&mut self) {
         self.zero_copy_allowed = true;
+    }
+
+    pub fn zero_copy_refused(&self) -> Option<&str> {
+        self.zero_copy_refused.as_deref()
     }
 
     fn try_zero_copy(&mut self, size: (u32, u32)) -> Result<(), String> {
@@ -853,6 +859,15 @@ impl<I: ScanoutIo> ScanoutTarget<I> {
 
     pub fn scanout(&self) -> &Scanout<I> {
         &self.scanout
+    }
+
+    pub fn replace_scanout(&mut self, scanout: Scanout<I>) {
+        self.images.clear();
+        self.texture = None;
+        self.readback = None;
+        self.refused.clear();
+        self.failure = None;
+        self.scanout = scanout;
     }
 
     fn read_back(&mut self) -> Result<(), String> {
@@ -961,18 +976,27 @@ impl<I: ScanoutIo> FrameTarget for ScanoutTarget<I> {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         }));
-        if self.zero_copy_allowed && self.images.is_empty() && plan.format == crate::dmabuf::FORMAT
+        if self.zero_copy_allowed
+            && self.zero_copy_refused.is_none()
+            && self.images.is_empty()
+            && plan.format == crate::dmabuf::FORMAT
         {
             match self.try_zero_copy(size) {
                 Ok(()) => {
                     self.path = "zero copy dma-buf";
                     log::info!("scanout path: zero copy dma-buf, linear");
                 }
-                Err(e) => log::warn!("zero copy unavailable, using readback: {e}"),
+                Err(e) => {
+                    log::warn!(
+                        "scanout path: readback is the planned route for this GPU and display controller, zero copy refused: {e}"
+                    );
+                    self.scanout.io_mut().drop_imported();
+                    self.zero_copy_refused = Some(e);
+                }
             }
         }
         if self.images.is_empty() {
-            log::info!("scanout path: dumb buffer readback");
+            log::info!("scanout path: dumb buffer readback {}x{}", size.0, size.1);
         }
         Ok(())
     }
@@ -1151,6 +1175,7 @@ mod tests {
         refresh: u32,
         size: Option<(u32, u32)>,
         offered: Vec<(u32, u32)>,
+        fail_import: bool,
     }
 
     impl ScanoutIo for FakeIo {
@@ -1169,7 +1194,11 @@ mod tests {
             Ok(())
         }
         fn refresh_mhz(&self) -> u32 {
-            if self.refresh == 0 { 60000 } else { self.refresh }
+            if self.refresh == 0 {
+                60000
+            } else {
+                self.refresh
+            }
         }
         fn select_mode(&mut self, mode: tv_core::refresh::Mode) -> Result<(), String> {
             self.log.push(format!("select {}", mode.refresh_mhz));
@@ -1195,6 +1224,9 @@ mod tests {
         }
         fn import_dmabuf(&mut self, _fd: BorrowedFd<'_>, _pitch: u32) -> Result<usize, String> {
             self.log.push("import".into());
+            if self.fail_import {
+                return Err("prime import: Input/output error (os error 5)".into());
+            }
             Ok(2)
         }
         fn wait_flip(&mut self, _timeout_ms: i32) -> Result<FlipWait, String> {
@@ -1425,7 +1457,58 @@ mod tests {
         s.io.connected = false;
         let mut t = ScanoutTarget::new(gpu, s);
         t.configure((1024, 768), sdr()).unwrap();
-        assert_eq!(t.texture.as_ref().map(|x| (x.width(), x.height())), Some((1600, 720)));
+        assert_eq!(
+            t.texture.as_ref().map(|x| (x.width(), x.height())),
+            Some((1600, 720))
+        );
+    }
+
+    #[test]
+    fn a_refused_zero_copy_import_plans_readback_once_and_is_not_retried_on_relink() {
+        let instance = wgpu::Instance::new({
+            let mut d = wgpu::InstanceDescriptor::new_without_display_handle();
+            d.backends = wgpu::Backends::VULKAN;
+            d
+        });
+        let Ok((gpu, _)) = crate::dmabuf::open_gpu(instance) else {
+            return;
+        };
+        let gpu = Arc::new(gpu);
+        let mut s = pi4_flap();
+        s.io.fail_import = true;
+        let mut t = ScanoutTarget::new(gpu, s);
+        t.allow_zero_copy();
+        t.configure((1600, 720), sdr()).unwrap();
+        let reason = t.zero_copy_refused().map(str::to_string);
+        assert!(
+            reason
+                .as_deref()
+                .is_some_and(|r| r.contains("prime import")),
+            "{reason:?}"
+        );
+        assert_eq!(t.path, "readback");
+        let tries = t
+            .scanout()
+            .io()
+            .log
+            .iter()
+            .filter(|l| *l == "import")
+            .count();
+        assert_eq!(tries, 1);
+        t.configure((1024, 768), sdr()).unwrap();
+        t.configure((1600, 720), sdr()).unwrap();
+        let after = t
+            .scanout()
+            .io()
+            .log
+            .iter()
+            .filter(|l| *l == "import")
+            .count();
+        assert_eq!(
+            after, tries,
+            "zero copy was tried again after it was refused"
+        );
+        assert!(t.draw(&mut |_, _, _| true));
     }
 
     #[test]
