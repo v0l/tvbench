@@ -689,7 +689,6 @@ fn paint_menu(
     lay: &Layout,
     accent: Color,
 ) -> (Rect, Vec<(usize, Rect)>, Rect) {
-    let mut rows_out = Vec::new();
     let focus_idx = match v.overlay.focus {
         Focus::Menu(_, i) => i,
         _ => usize::MAX,
@@ -721,95 +720,19 @@ fn paint_menu(
         .min(placed.bar.right() - w - BAR_PAD)
         .max(placed.bar.x + BAR_PAD);
     let rect = Rect::new(x, placed.bar.y - 24.0 - h, w, h);
-    p.shadow(rect, 32.0, 50.0, Hue::Shadow.color().alpha(0.5), 0.0, 12.0);
-    glass(p, rect, 32.0, 0.78);
-    p.text(
-        rect.x + 36.0,
-        rect.y + 28.0,
-        title,
-        TextStyle::new(32.0, 700, txt(1.0)).width(w - 72.0).lines(1),
+    let rows_out = st.menu_panel.show(
+        p,
+        &crate::menu_panel::MenuSpec {
+            title,
+            items,
+            first,
+            shown,
+            focus: focus_idx,
+            rect,
+            reduced: v.reduced,
+            accent,
+        },
     );
-    if first > 0 {
-        p.text(
-            rect.right() - 120.0,
-            rect.y + 32.0,
-            "More above",
-            TextStyle::new(22.0, 400, txt(0.5))
-                .width(96.0)
-                .align(TextAlign::Right)
-                .lines(1),
-        );
-    }
-    for (n, item) in items.iter().skip(first).take(shown).enumerate() {
-        let i = first + n;
-        let row = Rect::new(
-            rect.x + 20.0,
-            rect.y + head + n as f32 * MENU_ROW_H,
-            w - 40.0,
-            MENU_ROW_H - 8.0,
-        );
-        let f = i == focus_idx;
-        rows_out.push((i, row));
-        if f {
-            p.glow(row, 20.0, 30.0, accent.alpha(0.4));
-            p.fill(row, 20.0, paper(0.96));
-        }
-        let c = if item.disabled.is_some() {
-            txt(0.38)
-        } else if f {
-            ink()
-        } else {
-            txt(0.92)
-        };
-        let mark = if item.selected { "On" } else { "" };
-        let mark_w = if item.selected { 56.0 } else { 0.0 };
-        let detail_w = if item.detail.is_empty() && item.disabled.is_none() {
-            0.0
-        } else {
-            (row.w * 0.34).min(240.0)
-        };
-        let label_w = row.w - 56.0 - detail_w - mark_w;
-        p.text(
-            row.x + 28.0,
-            row.y + (row.h - 30.0 * 1.25) * 0.5,
-            &item.label,
-            TextStyle::new(30.0, 600, c).width(label_w).lines(1),
-        );
-        if detail_w > 0.0 {
-            p.text(
-                row.x + row.w - 28.0 - mark_w - detail_w,
-                row.y + (row.h - 24.0 * 1.25) * 0.5,
-                item.disabled.as_deref().unwrap_or(&item.detail),
-                TextStyle::new(24.0, 400, if f { ink().alpha(0.7) } else { txt(0.55) })
-                    .width(detail_w)
-                    .align(TextAlign::Right)
-                    .lines(1),
-            );
-        }
-        if item.selected {
-            p.text(
-                row.x + row.w - 28.0 - mark_w,
-                row.y + (row.h - 24.0 * 1.25) * 0.5,
-                mark,
-                TextStyle::new(24.0, 700, c)
-                    .width(mark_w)
-                    .align(TextAlign::Right)
-                    .lines(1),
-            );
-        }
-    }
-    if first + shown < total {
-        p.text(
-            rect.right() - 160.0,
-            rect.bottom() - 40.0,
-            "More below",
-            TextStyle::new(22.0, 400, txt(0.5))
-                .width(136.0)
-                .align(TextAlign::Right)
-                .lines(1),
-        );
-    }
-    let _ = st;
     let area = Rect::new(rect.x, rect.y + head, rect.w, shown as f32 * MENU_ROW_H);
     (rect, rows_out, area)
 }
