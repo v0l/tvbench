@@ -30,13 +30,7 @@ pub fn plate_opacity(sub: &Subtitle) -> f32 {
     }
 }
 
-pub fn show_title(
-    st: &mut Stage,
-    p: &mut Painter,
-    v: &View,
-    at: Rect,
-    caption: Option<String>,
-) {
+pub fn show_title(st: &mut Stage, p: &mut Painter, v: &View, at: Rect, caption: Option<String>) {
     let side = caption.or_else(|| v.end_clock.map(|e| format!("Ends {e}")));
     st.bar_text.title(p, at, &v.session.title, side.as_deref());
 }

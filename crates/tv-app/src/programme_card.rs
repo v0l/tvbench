@@ -141,12 +141,7 @@ impl ProgrammeCard {
         p.pop_alpha();
     }
 
-    pub fn panel(
-        &mut self,
-        p: &mut Painter,
-        rect: Rect,
-        info: &ProgrammeInfo,
-    ) -> PanelHits {
+    pub fn panel(&mut self, p: &mut Painter, rect: Rect, info: &ProgrammeInfo) -> PanelHits {
         let glass = SurfaceStyle::new(glass_stack(&ui::theme(), 0.8));
         let inner = rect.w - PAD * 2.0;
         let lines = description_lines(rect, info);
@@ -177,7 +172,11 @@ impl ProgrammeCard {
             if let Some(times) = info.times_text() {
                 row_h(t, 36.0, rect.w);
                 t.spacer().flex(0.0).w(PAD);
-                t.label(&times).role(Role::Hint).dim().w(inner).wrap_lines(1);
+                t.label(&times)
+                    .role(Role::Hint)
+                    .dim()
+                    .w(inner)
+                    .wrap_lines(1);
                 t.end();
             }
             if let Some(n) = &info.now
@@ -230,7 +229,14 @@ impl ProgrammeCard {
         big: bool,
     ) -> f32 {
         let now_h = if big { 48.0 } else { 40.0 };
-        let total = now_h + 26.0 + 36.0 + if info.next_text().is_some() { 36.0 } else { 0.0 };
+        let total = now_h
+            + 26.0
+            + 36.0
+            + if info.next_text().is_some() {
+                36.0
+            } else {
+                0.0
+            };
         let area = Rect::new(at.0, at.1, w, total);
         let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
             t.col().w(w).align(Align::Start).gap(Space::None);
@@ -264,7 +270,10 @@ fn body(t: &mut Tree, info: &ProgrammeInfo, tw: f32, indent: f32) {
         }
     };
     row(t, 44.0);
-    t.label(&info.now_text()).role(Role::Title).w(tw).wrap_lines(1);
+    t.label(&info.now_text())
+        .role(Role::Title)
+        .w(tw)
+        .wrap_lines(1);
     t.end();
     progress_row(t, info.fraction, tw, indent);
     if let Some(times) = info.times_text() {

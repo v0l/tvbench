@@ -257,10 +257,7 @@ fn build_row(t: &mut Tree, n: usize, r: &Row, narrow: bool, col_w: f32, focused:
         }
         t.spacer().flex(1.0);
         let vw = value_width(col_w, !r.label.is_empty(), false) - button_w;
-        t.label(&r.value)
-            .role(Role::Body)
-            .max_w(vw)
-            .wrap_lines(1);
+        t.label(&r.value).role(Role::Body).max_w(vw).wrap_lines(1);
     }
     if let Some(action) = r.action {
         let b = t

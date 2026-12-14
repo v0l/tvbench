@@ -27,7 +27,9 @@ pub struct RadioLook<'a> {
 }
 
 pub fn bar_heights(reading: Option<AudioReading>, phase_secs: f32) -> [f32; METER_BARS] {
-    let level = reading.map(|r| (r.rms * 4.0).clamp(0.0, 1.0)).unwrap_or(0.0);
+    let level = reading
+        .map(|r| (r.rms * 4.0).clamp(0.0, 1.0))
+        .unwrap_or(0.0);
     let mut out = [0.0; METER_BARS];
     for (i, h) in out.iter_mut().enumerate() {
         let wave = ((phase_secs * 5.0 + i as f32 * 0.7).sin() * 0.5 + 0.5) * 0.6 + 0.4;
@@ -96,10 +98,7 @@ impl RadioScreen {
                 .dim()
                 .w(tw)
                 .wrap_lines(1);
-            t.label(look.title)
-                .role(Role::Display)
-                .w(tw)
-                .wrap_lines(2);
+            t.label(look.title).role(Role::Display).w(tw).wrap_lines(2);
             if wide {
                 t.end();
                 t.end();
@@ -115,7 +114,10 @@ impl RadioScreen {
         let meter_h = if wide { 120.0 } else { 80.0 };
         let gap = 6.0;
         let bar_w = ((w - gap * (METER_BARS as f32 - 1.0)) / METER_BARS as f32).max(2.0);
-        for (i, h) in bar_heights(look.reading, look.phase_secs).iter().enumerate() {
+        for (i, h) in bar_heights(look.reading, look.phase_secs)
+            .iter()
+            .enumerate()
+        {
             let bh = meter_h * h;
             let bx = x + i as f32 * (bar_w + gap);
             p.fill(

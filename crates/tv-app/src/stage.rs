@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use anyhow::Result;
+use glass_bench_render::{Gpu, Renderer};
 use tv_core::geom::Color;
 use tv_core::media::{ImageKind, MediaItem};
-use glass_bench_render::{Gpu, Renderer};
 
 use crate::images::{DiskCache, Fetcher};
 use crate::textures::{Ready, Textures};
@@ -95,7 +95,12 @@ impl Stage {
         self.tex.pump(&mut self.r, self.reduced);
     }
 
-    pub fn poster_for(&mut self, item: &MediaItem, tile_aspect: f32, drawn_px: f32) -> Option<Ready> {
+    pub fn poster_for(
+        &mut self,
+        item: &MediaItem,
+        tile_aspect: f32,
+        drawn_px: f32,
+    ) -> Option<Ready> {
         let drawn = (drawn_px * self.tex.ui_scale).ceil().max(1.0) as u32;
         let (src, size) = Textures::tile_source(item, tile_aspect, drawn, &self.tex.limits);
         self.tex.want(src.clone(), size);

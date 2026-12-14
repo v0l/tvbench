@@ -1,9 +1,9 @@
-use tv_core::geom::{Color, Rect};
-use tv_core::motion::{Tween, curve, time};
+use crate::overlay_cards::CardLine;
 use glass_bench_render::{Painter, TextStyle};
 use glass_bench_ui::{ChipState, chip as chip_part, chip_ink, level_bar};
 use glass_bench_widgets::Role;
-use crate::overlay_cards::CardLine;
+use tv_core::geom::{Color, Rect};
+use tv_core::motion::{Tween, curve, time};
 
 use crate::layout::Layout;
 use crate::overlay::{self, Chip, Focus, Menu, Overlay};
@@ -355,7 +355,13 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
         }
         _ => None,
     };
-    show_title(st, p, v, Rect::new(x, placed.bar.y + BAR_VPAD, inner, TITLE_H), caption);
+    show_title(
+        st,
+        p,
+        v,
+        Rect::new(x, placed.bar.y + BAR_VPAD, inner, TITLE_H),
+        caption,
+    );
     show_seek(st, p, v, &placed, accent);
     let focus_chip = match v.overlay.focus {
         Focus::Bar(i) if !v.overlay.skip_focused && !v.overlay.card_focused => Some(i),
@@ -388,10 +394,13 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
             level_bar(p, &skin, track, level);
         }
     }
-    if card_open
-        && let Some(info) = v.programme
-    {
-        let rect = Rect::new(placed.bar.x, placed.bar.y - 16.0 - card_h, placed.bar.w, card_h);
+    if card_open && let Some(info) = v.programme {
+        let rect = Rect::new(
+            placed.bar.x,
+            placed.bar.y - 16.0 - card_h,
+            placed.bar.w,
+            card_h,
+        );
         st.programme_card.summary(p, rect, info, lay.stacked(), 1.0);
         hits.programme = Some(rect);
     }
@@ -557,11 +566,19 @@ fn paint_menu(
     let follow_first = if total <= rows_fit {
         0
     } else {
-        focus_idx.min(total).saturating_sub(rows_fit / 2).min(total - rows_fit)
+        focus_idx
+            .min(total)
+            .saturating_sub(rows_fit / 2)
+            .min(total - rows_fit)
     };
     let first = v
         .menu_scroll
-        .resolve(follow_first as f32, total as f32, rows_fit as f32, v.reduced)
+        .resolve(
+            follow_first as f32,
+            total as f32,
+            rows_fit as f32,
+            v.reduced,
+        )
         .round() as usize;
     let shown = rows_fit.min(total);
     let h = head + shown as f32 * MENU_ROW_H + 24.0;
