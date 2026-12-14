@@ -53,7 +53,7 @@ pub fn cap_of_entry(e: &hwmedia::CodecCaps) -> Option<DecoderCap> {
 }
 
 #[cfg(feature = "desktop")]
-pub fn hardware_decoders() -> Vec<DecoderCap> {
+pub fn hardware_decoder_caps() -> Vec<DecoderCap> {
     let mut out: Vec<DecoderCap> = Vec::new();
     for cap in hwmedia::default_backend()
         .capabilities()
@@ -113,7 +113,7 @@ pub fn measurements_in(dir: &std::path::Path) -> Vec<Measurement> {
 pub fn probe() -> DecoderCaps {
     DecoderCaps {
         known: true,
-        hardware: hardware_decoders(),
+        hardware: hardware_decoder_caps(),
         measured: measurements_in(&crate::bench::record::default_dir()),
     }
 }
@@ -140,7 +140,10 @@ mod tests {
         );
         e.max_width = 8192;
         e.max_height = 4096;
-        e.profiles = vec![hwmedia::ProfileCaps { profile: 1, max_level: 186 }];
+        e.profiles = vec![hwmedia::ProfileCaps {
+            profile: 1,
+            max_level: 186,
+        }];
         let cap = cap_of_entry(&e).unwrap();
         assert_eq!(cap.codec, "hevc");
         assert_eq!(cap.profiles, vec!["1"]);

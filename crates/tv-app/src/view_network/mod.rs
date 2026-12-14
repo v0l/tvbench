@@ -5,7 +5,7 @@ mod rows;
 use std::sync::Arc;
 use std::time::Duration;
 
-use glass_bench_render::{Painter, TextStyle};
+use glass_bench_render::Painter;
 use tv_core::focus::{Focus, Key, Nav};
 use tv_core::geom::{Color, Rect};
 use tv_core::motion::{Tween, curve, time};
@@ -22,10 +22,10 @@ use tv_core::text_field::{Edit, TextField};
 use crate::app::Env;
 use crate::jobs::Job;
 use crate::osk;
-use glass_bench_core::router::Hits;
 use crate::stage::Stage;
-use crate::ui::{self, ink, txt};
+use crate::ui::{self, txt};
 use crate::view_settings::SourceState;
+use glass_bench_core::router::Hits;
 
 const ROW_PITCH: f32 = 104.0;
 use crate::theme::Hue;

@@ -131,6 +131,47 @@ fn workspace_version(repo: &Path) -> Res<String> {
         .ok_or_else(|| "no workspace version".to_string())
 }
 
+fn sysroot_identity(root: &Path) -> Res<String> {
+    let mut names: Vec<String> = Vec::new();
+    for dir in ["usr/lib", "lib"] {
+        let Ok(entries) = fs::read_dir(root.join(dir)) else {
+            continue;
+        };
+        for sub in entries.flatten() {
+            for lib in ["libc.so.6", "libm.so.6"] {
+                let p = sub.path().join(lib);
+                if p.exists() {
+                    names.push(sha256_file(&p)?);
+                }
+            }
+        }
+    }
+    names.sort();
+    Ok(names.join(","))
+}
+
+fn sysroot_compiler(dir: &Path, cc: &str, sysroot: &Path) -> Res<()> {
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let real = std::env::var_os("PATH")
+        .and_then(|p| {
+            std::env::split_paths(&p)
+                .map(|d| d.join(cc))
+                .find(|f| f.is_file())
+        })
+        .ok_or_else(|| format!("{cc} is not on PATH"))?;
+    let wrapper = dir.join(cc);
+    fs::write(
+        &wrapper,
+        format!(
+            "#!/bin/sh\nexec {} --sysroot={} \"$@\"\n",
+            real.display(),
+            sysroot.display()
+        ),
+    )
+    .map_err(|e| e.to_string())?;
+    run(Command::new("chmod").arg("755").arg(&wrapper))
+}
+
 fn sha256_file(p: &Path) -> Res<String> {
     let bytes = fs::read(p).map_err(|e| format!("{}: {e}", p.display()))?;
     Ok(format!("{:x}", Sha256::digest(bytes)))
@@ -196,7 +237,10 @@ impl Ctx {
         if let Some(prefix) = self.ffmpeg_prefix()? {
             cmd.env("FFMPEG_DIR", &prefix);
             flags.push("-Clink-arg=-Wl,-rpath,$ORIGIN/lib".to_string());
-            flags.push(format!("-Clink-arg=-Wl,-rpath-link,{}/lib", prefix.display()));
+            flags.push(format!(
+                "-Clink-arg=-Wl,-rpath-link,{}/lib",
+                prefix.display()
+            ));
         }
         cmd.env(format!("CARGO_TARGET_{up}_RUSTFLAGS"), flags.join(" "));
         Ok(())
@@ -207,7 +251,17 @@ impl Ctx {
             return Ok(None);
         };
         let script = lumina_source(&self.repo)?.join("scripts/build-ffmpeg.sh");
-        let hash = sha256_file(&script)?;
+        let sysroot = match &self.t.sysroot {
+            Some(arch) => Some(sysroot_dir(&self.repo, arch)?),
+            None => None,
+        };
+        let compiler = self.t.linker.clone().filter(|_| sysroot.is_some());
+        let mut key = fs::read(&script).map_err(|e| format!("{}: {e}", script.display()))?;
+        if let (Some(root), Some(cc)) = (&sysroot, &compiler) {
+            key.extend(sysroot_identity(root)?.bytes());
+            key.extend(first_line(Command::new(cc).arg("--version")).bytes());
+        }
+        let hash = format!("{:x}", Sha256::digest(key));
         let root = PathBuf::from(env_or("TVBENCH_TARGET_ROOT", cache_root()));
         let prefix = root.join(format!("ffmpeg-{os}-{}", &hash[..12]));
         if prefix.join("COPYING.LGPLv2.1").exists() {
@@ -215,12 +269,20 @@ impl Ctx {
         }
         let work = root.join(format!("ffmpeg-{os}-work"));
         let _ = fs::remove_dir_all(&work);
-        run(Command::new("bash")
+        let mut build = Command::new("bash");
+        build
             .arg(&script)
             .arg(&prefix)
             .arg(&work)
             .env("FFMPEG_TARGET_OS", os)
-            .env("JOBS", jobs()))?;
+            .env("JOBS", jobs());
+        if let (Some(root_dir), Some(cc)) = (&sysroot, &compiler) {
+            let bin = root.join(format!("ffmpeg-{os}-toolchain"));
+            sysroot_compiler(&bin, cc, root_dir)?;
+            let path = std::env::var("PATH").unwrap_or_default();
+            build.env("PATH", format!("{}:{path}", bin.display()));
+        }
+        run(&mut build)?;
         let _ = fs::remove_dir_all(&work);
         Ok(Some(prefix))
     }
@@ -315,7 +377,8 @@ impl Ctx {
                         .env("WEBOS_STRIP", &self.t.strip)
                         .env(
                             "WEBOS_LICENCE_SCRIPT",
-                            lumina_source(&self.repo)?.join("scripts/write-third-party-licenses.sh"),
+                            lumina_source(&self.repo)?
+                                .join("scripts/write-third-party-licenses.sh"),
                         );
                 }
                 run(&mut cmd)
@@ -414,7 +477,8 @@ impl Ctx {
         }
         let dynamic = sh(Command::new("readelf").arg("-d").arg(bin))?;
         if let Some(file) = &self.t.libs_file {
-            let mut allowed = fs::read_to_string(self.repo.join(file)).map_err(|e| e.to_string())?;
+            let mut allowed =
+                fs::read_to_string(self.repo.join(file)).map_err(|e| e.to_string())?;
             if let Some(prefix) = self.ffmpeg_prefix()? {
                 for e in fs::read_dir(prefix.join("lib")).map_err(|e| e.to_string())? {
                     allowed.push('\n');
@@ -615,13 +679,22 @@ fn lumina_source(repo: &Path) -> Res<PathBuf> {
     if let Ok(dir) = std::env::var("LUMINA_SRC") {
         return Ok(PathBuf::from(dir));
     }
-    let manifest = fs::read_to_string(repo.join("crates/tv-app/Cargo.toml")).map_err(|e| e.to_string())?;
-    let rev = lumina_rev(&manifest).ok_or("no lumina-video-core rev in crates/tv-app/Cargo.toml")?;
-    let home = env_or("CARGO_HOME", format!("{}/.cargo", env_or("HOME", String::new())));
+    let manifest =
+        fs::read_to_string(repo.join("crates/tv-app/Cargo.toml")).map_err(|e| e.to_string())?;
+    let rev =
+        lumina_rev(&manifest).ok_or("no lumina-video-core rev in crates/tv-app/Cargo.toml")?;
+    let home = env_or(
+        "CARGO_HOME",
+        format!("{}/.cargo", env_or("HOME", String::new())),
+    );
     let checkouts = PathBuf::from(home).join("git/checkouts");
     for e in fs::read_dir(&checkouts).map_err(|e| format!("{}: {e}", checkouts.display()))? {
         let dir = e.map_err(|e| e.to_string())?.path();
-        let name = dir.file_name().unwrap_or_default().to_string_lossy().to_string();
+        let name = dir
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string();
         let found = dir.join(&rev[..7]);
         if name.starts_with("lumina-video-") && found.join("scripts/build-ffmpeg.sh").exists() {
             return Ok(found);
@@ -634,7 +707,9 @@ fn lumina_source(repo: &Path) -> Res<PathBuf> {
 }
 
 fn lumina_rev(manifest: &str) -> Option<String> {
-    let line = manifest.lines().find(|l| l.starts_with("lumina-video-core"))?;
+    let line = manifest
+        .lines()
+        .find(|l| l.starts_with("lumina-video-core"))?;
     let rev = line.split("rev = \"").nth(1)?.split('"').next()?;
     (rev.len() >= 7).then(|| rev.to_string())
 }
@@ -755,8 +830,14 @@ mod tests {
     #[test]
     fn the_debian_multiarch_name_follows_the_rust_triple() {
         assert_eq!(multiarch("aarch64-unknown-linux-gnu"), "aarch64-linux-gnu");
-        assert_eq!(multiarch("armv7-unknown-linux-gnueabi"), "arm-linux-gnueabi");
-        assert_eq!(multiarch("armv7-unknown-linux-gnueabihf"), "armv7-linux-gnueabihf");
+        assert_eq!(
+            multiarch("armv7-unknown-linux-gnueabi"),
+            "arm-linux-gnueabi"
+        );
+        assert_eq!(
+            multiarch("armv7-unknown-linux-gnueabihf"),
+            "armv7-linux-gnueabihf"
+        );
     }
 
     #[test]

@@ -27,7 +27,7 @@ pub enum Screen {
     #[cfg(feature = "os")]
     WifiPassword {
         network: WifiNetwork,
-        keyboard: Keyboard,
+        keyboard: Box<Keyboard>,
     },
     #[cfg(feature = "os")]
     WifiConnecting {
@@ -389,7 +389,7 @@ impl Setup {
     pub fn keyboard(&self) -> Option<&Keyboard> {
         match &self.screen {
             #[cfg(feature = "os")]
-            Screen::WifiPassword { keyboard, .. } => Some(keyboard),
+            Screen::WifiPassword { keyboard, .. } => Some(keyboard.as_ref()),
             Screen::Sources => self.editor.as_ref().and_then(|e| e.keyboard()),
             _ => None,
         }
@@ -403,7 +403,7 @@ impl Setup {
     #[cfg(feature = "os")]
     fn wifi_keyboard_mut(&mut self) -> Option<&mut Keyboard> {
         match &mut self.screen {
-            Screen::WifiPassword { keyboard, .. } => Some(keyboard),
+            Screen::WifiPassword { keyboard, .. } => Some(keyboard.as_mut()),
             _ => None,
         }
     }
@@ -648,7 +648,7 @@ impl Setup {
                 Some(n) if n.secured => {
                     self.screen = Screen::WifiPassword {
                         network: n.clone(),
-                        keyboard: Keyboard::qwerty(true, "Join"),
+                        keyboard: Box::new(Keyboard::qwerty(true, "Join")),
                     };
                     Vec::new()
                 }
@@ -662,7 +662,7 @@ impl Setup {
                         Some(n) if n.secured => {
                             self.screen = Screen::WifiPassword {
                                 network: n,
-                                keyboard: Keyboard::qwerty(true, "Join"),
+                                keyboard: Box::new(Keyboard::qwerty(true, "Join")),
                             };
                             Vec::new()
                         }

@@ -1,3 +1,4 @@
+use crate::media_policy::decode_attempts::normal_codec;
 use crate::playback::StreamInfo;
 
 pub const MIN_RATE_RATIO: f32 = 0.9;
@@ -107,15 +108,6 @@ impl Outlook {
 
     pub fn warns(&self) -> bool {
         self.severity() > 0
-    }
-}
-
-pub fn normal_codec(name: &str) -> String {
-    match name.to_lowercase().as_str() {
-        "h265" | "hevc" => "hevc".into(),
-        "h264" | "avc" | "avc1" => "h264".into(),
-        "mpeg2video" | "mpeg2" => "mpeg2".into(),
-        other => other.to_string(),
     }
 }
 
