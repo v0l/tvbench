@@ -243,8 +243,7 @@ impl Overlay {
                 self.commit_scrub();
                 self.focus = Focus::Hidden;
             }
-            Focus::Bar(_) => self.focus = Focus::Hidden,
-            Focus::Tabs(m) | Focus::Menu(m, _) => self.focus = Focus::Bar(self.chip_for(m, cx)),
+            Focus::Bar(_) | Focus::Tabs(_) | Focus::Menu(..) => self.focus = Focus::Hidden,
         }
         Action::None
     }
@@ -495,11 +494,10 @@ mod tests {
     }
 
     #[test]
-    fn the_info_tabs_switch_with_left_and_right_and_back_returns_to_the_info_chip() {
+    fn the_info_tabs_switch_with_left_and_right_and_back_hides_the_controls() {
         let mut o = Overlay::new(5.0);
         let mut c = cx();
         c.info_tabs = vec![Menu::Programme, Menu::Stats];
-        let info = c.chips.iter().position(|x| *x == Chip::Info).unwrap();
         o.focus = Focus::Menu(Menu::Programme, 0);
         o.press(Key::Right, &c);
         assert_eq!(o.focus, Focus::Menu(Menu::Stats, 0));
@@ -512,7 +510,7 @@ mod tests {
         o.press(Key::Down, &c);
         assert_eq!(o.focus, Focus::Menu(Menu::Stats, 0));
         o.back(&c);
-        assert_eq!(o.focus, Focus::Bar(info));
+        assert_eq!(o.focus, Focus::Hidden);
     }
 
     #[test]
@@ -574,8 +572,6 @@ mod tests {
         o.focus = Focus::Bar(audio);
         assert_eq!(o.press(Key::Select, &c), Action::OpenMenu(Menu::Audio));
         assert!(matches!(o.focus, Focus::Menu(Menu::Audio, 0)));
-        assert_eq!(o.back(&c), Action::None);
-        assert_eq!(o.focus, Focus::Bar(audio));
         assert_eq!(o.back(&c), Action::None);
         assert_eq!(o.focus, Focus::Hidden);
         assert_eq!(o.back(&c), Action::Stop);

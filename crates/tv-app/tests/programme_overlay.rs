@@ -416,9 +416,7 @@ fn the_controls_show_now_next_and_progress_and_the_info_key_opens_the_panel_and_
 
     r.app.press(Key::Back);
     r.app.step(1.0 / 60.0);
-    assert!(matches!(r.app.controls.overlay.focus, Focus::Bar(_)));
-    r.app.press(Key::Back);
-    r.app.step(1.0 / 60.0);
+    assert_eq!(r.app.controls.overlay.focus, Focus::Hidden);
     assert!(r.app.playback_is_live());
 }
 

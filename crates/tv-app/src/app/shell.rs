@@ -19,6 +19,13 @@ pub struct Shell {
     pub memos: HashMap<Destination, Memo>,
     pub pending: Option<Memo>,
     pub banner: Option<tv_core::geom::Rect>,
+    pub jump_from: Option<JumpOrigin>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JumpOrigin {
+    SettingsRow(crate::view_settings::Pref),
+    Home,
 }
 
 impl Shell {
@@ -219,7 +226,27 @@ impl App {
         }
     }
 
+    pub(super) fn return_from_jump(&mut self) -> bool {
+        let Some(origin) = self.shell.jump_from.take() else {
+            return false;
+        };
+        match origin {
+            JumpOrigin::SettingsRow(pref) => {
+                self.switch_tab(Destination::Settings.index());
+                if let Page::Settings(s) = &mut self.screen {
+                    s.goto(pref, &mut self.env);
+                }
+            }
+            JumpOrigin::Home => self.switch_tab(Destination::Home.index()),
+        }
+        self.focus_content();
+        true
+    }
+
     pub(super) fn menu_back(&mut self) {
+        if self.return_from_jump() {
+            return;
+        }
         if self.destination() != Destination::Home {
             self.switch_tab(Destination::Home.index());
             self.focus_menu();

@@ -359,7 +359,7 @@ fn the_info_key_the_i_key_and_the_chip_open_the_panel_and_back_closes_it() {
         ));
         app.press(Key::Back);
         frame(&mut app, &mut st, w, h, 2);
-        assert!(matches!(app.controls.overlay.focus, Focus::Bar(_)));
+        assert_eq!(app.controls.overlay.focus, Focus::Hidden);
         press_info_key(&mut app, key);
         press_info_key(&mut app, key);
         frame(&mut app, &mut st, w, h, 2);
@@ -387,7 +387,7 @@ fn the_info_key_the_i_key_and_the_chip_open_the_panel_and_back_closes_it() {
         Focus::Menu(Menu::Stats, _)
     ));
     app.press(Key::Back);
-    assert_eq!(app.controls.overlay.focus, Focus::Bar(at));
+    assert_eq!(app.controls.overlay.focus, Focus::Hidden);
 }
 
 #[test]
