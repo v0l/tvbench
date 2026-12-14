@@ -116,7 +116,8 @@ impl SetupView {
         let end = self.title_block(st, p, copy, 200.0 + g.dy, title_w);
         let mut flow = end + 56.0;
         if copy.waiting {
-            self.paint_waiting(p, flow, reduced);
+            self.busy
+                .bar(p, Rect::new(self.geo.x, flow, 560.0, 10.0), reduced);
             flow += 70.0;
         }
         let menu_top = if g.stacked { flow } else { 190.0 + g.dy };
@@ -127,11 +128,6 @@ impl SetupView {
         if !copy.rows.is_empty() {
             self.paint_menu(p, &copy.rows, menu_top, reduced);
         }
-    }
-
-    pub(super) fn paint_waiting(&mut self, p: &mut Painter, y: f32, reduced: bool) {
-        let track = Rect::new(self.geo.x, y, 560.0, 10.0);
-        self.busy.bar(p, track, reduced);
     }
 
     pub(super) fn paint_done(&self, p: &mut Painter, top: f32) {

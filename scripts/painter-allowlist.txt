@@ -52,7 +52,5 @@ view_setup/paint.rs paint_done
 view_setup/paint.rs paint_header
 view_setup/paint.rs paint_menu
 view_setup/paint.rs paint_page
-view_setup/paint.rs paint_waiting
 view_sources/paint.rs paint_code
 view_sources/paint.rs paint_pick
-view_sources/paint.rs paint_working

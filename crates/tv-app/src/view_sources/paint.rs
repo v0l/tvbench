@@ -282,7 +282,8 @@ impl SourceUi {
             top += 200.0;
         }
         if let Stage::Working { .. } = &ed.stage {
-            self.paint_working(p, x, top, w, env.settings.reduced);
+            self.busy
+                .panel(p, Rect::new(x, top, w, 160.0), env.settings.reduced);
             return;
         }
         let panel = Rect::new(x, top, w, shown as f32 * ROW_PITCH + 12.0);
@@ -316,11 +317,6 @@ impl SourceUi {
                 .align(TextAlign::Center)
                 .lines(1),
         );
-    }
-
-    pub(super) fn paint_working(&mut self, p: &mut Painter, x: f32, top: f32, w: f32, reduced: bool) {
-        self.busy
-            .panel(p, Rect::new(x, top, w, 160.0), reduced);
     }
 
     pub(super) fn keyboard_stage(
