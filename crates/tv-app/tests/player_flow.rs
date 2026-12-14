@@ -221,7 +221,7 @@ fn the_one_info_chip_opens_both_sections_by_key_pointer_and_touch_and_back_retur
         assert!(app.controls.info.as_ref().unwrap().value_in("Video", "Decoder").is_some());
         assert_no_violations(&mut app, &mut st, w, h, "playback tab");
         keys(&mut app, &mut st, w, h, &[Key::Back]);
-        assert_eq!(app.controls.overlay.focus, Focus::Bar(info), "key Back at {w}x{h}");
+        assert_eq!(app.controls.overlay.focus, Focus::Hidden, "key Back at {w}x{h}");
 
         let chip = app.player_hits.chips[info].1;
         click_rect(&mut app, chip);
@@ -249,7 +249,7 @@ fn the_one_info_chip_opens_both_sections_by_key_pointer_and_touch_and_back_retur
         assert!(matches!(app.controls.overlay.focus, Focus::Menu(Menu::Chapters, _)));
         app.press(Key::Back);
         frame(&mut app, &mut st, w, h, 2);
-        assert_eq!(app.controls.overlay.focus, Focus::Bar(info), "pointer Back at {w}x{h}");
+        assert_eq!(app.controls.overlay.focus, Focus::Hidden, "pointer Back at {w}x{h}");
 
         let tap = |app: &mut App, r: Rect, id: u64| {
             let c = window_rect(app, r).center();
@@ -258,6 +258,8 @@ fn the_one_info_chip_opens_both_sections_by_key_pointer_and_touch_and_back_retur
                 app.input(Event::Touch { id, phase, at });
             }
         };
+        app.press(Key::Up);
+        frame(&mut app, &mut st, w, h, 2);
         let chip = app.player_hits.chips[info].1;
         tap(&mut app, chip, 1);
         frame(&mut app, &mut st, w, h, 2);
@@ -275,7 +277,7 @@ fn the_one_info_chip_opens_both_sections_by_key_pointer_and_touch_and_back_retur
         let outside = Rect::new(2.0, 2.0, 4.0, 4.0);
         tap(&mut app, outside, 3);
         frame(&mut app, &mut st, w, h, 2);
-        assert_eq!(app.controls.overlay.focus, Focus::Bar(info), "touch outside at {w}x{h}");
+        assert_eq!(app.controls.overlay.focus, Focus::Hidden, "touch outside at {w}x{h}");
     }
 }
 

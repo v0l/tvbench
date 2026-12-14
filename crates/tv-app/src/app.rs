@@ -1253,7 +1253,11 @@ impl App {
                 }
             }
             Outcome::OpenApp(id) => self.open_app(&id),
-            Outcome::Back => self.focus_menu(),
+            Outcome::Back => {
+                if !self.return_from_jump() {
+                    self.focus_menu();
+                }
+            }
             Outcome::Toast(t) => self.toast(&t),
             Outcome::Play(id) => {
                 if self.details.is_empty() {
@@ -1275,6 +1279,7 @@ impl App {
             Outcome::Sources(cmd) => self.source_command(cmd),
             Outcome::OpenChannels => {
                 self.switch_tab(crate::nav::Destination::Live.index());
+                self.shell.jump_from = Some(crate::view_settings::Pref::LiveTv);
                 self.focus_content();
             }
             Outcome::PlayLive(id) => {
@@ -2245,6 +2250,7 @@ impl App {
     }
 
     fn switch_tab(&mut self, i: usize) {
+        self.shell.jump_from = None;
         self.remember_screen();
         self.shell.menu_tab = i;
         self.switch_screen(i);

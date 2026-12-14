@@ -824,3 +824,133 @@ fn details_from_every_tab_goes_back_on_the_first_press_after_a_hover_with_the_se
         }
     }
 }
+
+struct IdleTuner;
+
+impl tv_providers::tuner::TunerBackend for IdleTuner {
+    fn kind(&self) -> &'static str {
+        "fake"
+    }
+    fn describe(&self) -> Result<tv_providers::tuner::FrontendCaps, tv_providers::tuner::TunerError> {
+        Ok(tv_providers::tuner::FrontendCaps {
+            systems: vec![(tv_providers::tuner::System::DvbS2, 1)],
+        })
+    }
+    fn open(
+        &self,
+        _: &tv_providers::tuner::Tune,
+        _: &[u16],
+    ) -> Result<Box<dyn tv_providers::tuner::TsStream>, tv_providers::tuner::TunerError> {
+        Err(tv_providers::tuner::TunerError::Busy)
+    }
+    fn stream_url(&self, _: &tv_providers::tuner::Tune, _: &[u16]) -> String {
+        "http://127.0.0.1:1/".into()
+    }
+    fn frontends(
+        &self,
+    ) -> Result<Vec<tv_providers::tuner::status::FrontendStatus>, tv_providers::tuner::TunerError> {
+        Ok(Vec::new())
+    }
+}
+
+fn tuner_app() -> App {
+    let dir = std::env::temp_dir().join(format!("tvb-back-tuner-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    tv_providers::tuner::book::set_dir(Some(dir));
+    let mut r = tv_core::registry::Registry::new();
+    let entry = tv_core::registry::ProviderEntry {
+        id: "sat".into(),
+        kind: "tuner".into(),
+        enabled: true,
+        name: Some("Dish".into()),
+        url: None,
+        path: None,
+        credentials: None,
+        options: Default::default(),
+    };
+    r.add_instance(
+        entry,
+        Arc::new(tv_providers::tuner::provider::Tuner::new(
+            "sat",
+            "Dish",
+            Arc::new(IdleTuner),
+        )),
+    );
+    let mut a = App::with_data(tv_app::data::Data::new(r));
+    a.wait_loaded();
+    a.settle(0.5);
+    a
+}
+
+#[test]
+fn back_from_the_settings_channels_jump_returns_to_the_settings_row_by_every_route() {
+    use tv_app::view_settings::Pref;
+    for way in WAYS {
+        let mut a = tuner_app();
+        a.open_tab(Destination::Settings.index());
+        a.settle(0.5);
+        a.go_to_settings_row(Pref::LiveTv);
+        assert_eq!(
+            a.settings_view().unwrap().focused_pref(),
+            Some(Pref::LiveTv),
+            "{way:?} starts on the row"
+        );
+        a.press(Key::Select);
+        a.settle(0.5);
+        assert_eq!(a.screen_name(), "live", "{way:?} jumped");
+        back(&mut a, way);
+        assert_eq!(a.screen_name(), "settings", "{way:?} lands on {}", a.input_state());
+        assert_eq!(
+            a.settings_view().unwrap().focused_pref(),
+            Some(Pref::LiveTv),
+            "{way:?}"
+        );
+        assert!(!a.menu_has_focus(), "{way:?}");
+    }
+}
+
+#[test]
+fn back_after_a_menu_tab_change_does_not_return_to_the_jump_origin() {
+    use tv_app::view_settings::Pref;
+    let mut a = tuner_app();
+    a.open_tab(Destination::Settings.index());
+    a.settle(0.5);
+    a.go_to_settings_row(Pref::LiveTv);
+    a.press(Key::Select);
+    a.settle(0.5);
+    a.open_tab(Destination::Movies.index());
+    a.settle(0.5);
+    back(&mut a, Way::Key);
+    back(&mut a, Way::Key);
+    assert_eq!(a.screen_name(), "home");
+}
+
+#[test]
+fn the_player_stops_within_two_backs_from_every_overlay_state() {
+    use tv_app::overlay::{Focus, Menu};
+    let states: Vec<(&str, Focus)> = vec![
+        ("hidden", Focus::Hidden),
+        ("bar", Focus::Bar(0)),
+        ("seek", Focus::Seek),
+        ("audio", Focus::Menu(Menu::Audio, 0)),
+        ("subtitles", Focus::Menu(Menu::Subtitles, 0)),
+        ("stats", Focus::Menu(Menu::Stats, 0)),
+        ("info", Focus::Menu(Menu::Info, 0)),
+        ("tabs", Focus::Tabs(Menu::Stats)),
+    ];
+    for way in WAYS {
+        for (name, focus) in &states {
+            let mut a = playing();
+            a.press(Key::Up);
+            a.controls.overlay.focus = focus.clone();
+            let mut presses = 0;
+            while a.playing.is_some() && presses < 6 {
+                back(&mut a, way);
+                presses += 1;
+            }
+            assert!(a.playing.is_none(), "{name} {way:?} never stopped");
+            assert!(presses <= 2, "{name} {way:?} took {presses} backs");
+        }
+    }
+}
