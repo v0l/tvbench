@@ -1642,6 +1642,43 @@ mod tests {
     }
 
     #[test]
+    fn a_link_drop_mid_playback_waits_for_a_stable_connector_and_scans_out_again() {
+        use crate::link_watch::LinkWatch;
+        use std::cell::Cell;
+        let Some(gpu) = lavapipe() else { return };
+        let mut t = ScanoutTarget::new(gpu, pi4_flap());
+        t.configure((1600, 720), sdr()).unwrap();
+        assert!(t.draw(&mut |_, _, _| true));
+        assert!(t.take_failure().is_none());
+        t.scanout.io.connected = false;
+        assert!(!t.draw(&mut |_, _, _| true));
+        let lost = t.take_failure().expect("the drop is reported");
+        assert!(lost.contains("disconnected"), "{lost}");
+
+        let start = Instant::now();
+        let clock = Cell::new(0u64);
+        let polls = Cell::new(0u32);
+        let reconnect_at = 30_000u64;
+        let mut watch = LinkWatch::default();
+        watch.lost(start);
+        let scanout = watch.reopen(
+            &mut || start + Duration::from_millis(clock.get()),
+            &mut |d| clock.set(clock.get() + d.as_millis() as u64),
+            &mut || {
+                polls.set(polls.get() + 1);
+                clock.get() >= reconnect_at
+            },
+            &mut || Ok(pi4_flap()),
+        );
+        assert!(clock.get() >= reconnect_at, "retried before the cable was back");
+        assert!(polls.get() > 1);
+        t.replace_scanout(scanout);
+        t.configure((1600, 720), sdr()).unwrap();
+        assert!(t.draw(&mut |_, _, _| true));
+        assert!(t.take_failure().is_none());
+    }
+
+    #[test]
     fn a_scaled_render_reads_back_a_small_buffer_and_the_plane_scales_it() {
         let Some(gpu) = lavapipe() else { return };
         let mut t = ScanoutTarget::new(gpu, pi4_flap());
