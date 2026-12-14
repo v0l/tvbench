@@ -16,9 +16,9 @@ use tv_providers::tuner::scan::Collect;
 use crate::app::Env;
 use crate::layout::Layout;
 use crate::panel::{Panel, PanelOutcome, PanelRow, meter, paint_backdrop};
-use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 use crate::ui::{self, ink, paper, txt};
+use glass_bench_core::router::Hits;
 
 pub struct ScanJob {
     pub id: String,
@@ -36,14 +36,22 @@ const SV_H: f32 = 52.0;
 const LIST_HEAD: f32 = 52.0;
 const CURRENT_H: f32 = 150.0;
 
-pub fn window_top(scroll: &crate::list_scroll::ListScroll, sel: Option<usize>, visible: usize, len: usize) -> usize {
+pub fn window_top(
+    scroll: &crate::list_scroll::ListScroll,
+    sel: Option<usize>,
+    visible: usize,
+    len: usize,
+) -> usize {
     if len == 0 {
         return 0;
     }
     let newest = len - 1;
     let visible = visible.max(1);
     let span = sel.map(|s| (s.min(newest) as f32, 1.0));
-    let bottom = scroll.reveal(span, len as f32, visible as f32, true).round().max(0.0) as usize;
+    let bottom = scroll
+        .reveal(span, len as f32, visible as f32, true)
+        .round()
+        .max(0.0) as usize;
     (bottom + visible - 1).min(newest)
 }
 
@@ -87,6 +95,7 @@ pub struct ScanScreen {
     since_refresh: f32,
     started: bool,
     hits: Hits,
+    head: crate::page_head::PageHead,
 }
 
 fn quality_of(label: &str) -> Option<u8> {
@@ -107,32 +116,37 @@ pub fn rows_of(v: &ScanView) -> Vec<PanelRow> {
         .iter()
         .enumerate()
         .rev()
-        .map(|(i, (khz, label))| match i.checked_sub(first).and_then(|k| board.get(k)) {
-            Some(r) => {
-                let mut title = progress::tune_label(*khz, r.pol);
-                if r.symbol_rate > 0 {
-                    title = format!("{title}  {}", r.symbol_rate);
+        .map(
+            |(i, (khz, label))| match i.checked_sub(first).and_then(|k| board.get(k)) {
+                Some(r) => {
+                    let mut title = progress::tune_label(*khz, r.pol);
+                    if r.symbol_rate > 0 {
+                        title = format!("{title}  {}", r.symbol_rate);
+                    }
+                    title = format!(
+                        "{title}  {}",
+                        progress::system_label(r.system, &r.modulation)
+                    );
+                    let lock = if r.no_signal { "" } else { "locked, " };
+                    PanelRow {
+                        title,
+                        detail: format!("{lock}{label}, {} s", (r.took_ms + 500) / 1000),
+                        value: String::new(),
+                        dim: r.no_signal,
+                        meter: if r.no_signal { None } else { quality_of(label) },
+                        bad: false,
+                    }
                 }
-                title = format!("{title}  {}", progress::system_label(r.system, &r.modulation));
-                let lock = if r.no_signal { "" } else { "locked, " };
-                PanelRow {
-                    title,
-                    detail: format!("{lock}{label}, {} s", (r.took_ms + 500) / 1000),
+                None => PanelRow {
+                    title: format!("{} MHz", khz / 1000),
+                    detail: label.clone(),
                     value: String::new(),
-                    dim: r.no_signal,
-                    meter: if r.no_signal { None } else { quality_of(label) },
+                    dim: label == "no signal",
+                    meter: quality_of(label),
                     bad: false,
-                }
-            }
-            None => PanelRow {
-                title: format!("{} MHz", khz / 1000),
-                detail: label.clone(),
-                value: String::new(),
-                dim: label == "no signal",
-                meter: quality_of(label),
-                bad: false,
+                },
             },
-        })
+        )
         .collect()
 }
 
@@ -144,11 +158,9 @@ struct Geo {
     footer_y: f32,
 }
 
-fn geometry(lay: &Layout, detail: bool) -> Geo {
-    let dy = lay.vshift();
+fn geometry(lay: &Layout, detail: bool, top: f32) -> Geo {
     let x = lay.col_x();
     let w = lay.col_w();
-    let top = 262.0 + dy;
     let current = Rect::new(x, top, w, CURRENT_H);
     let body_top = top + CURRENT_H + 20.0;
     let reserve = if detail { 170.0 } else { 120.0 };
@@ -233,6 +245,7 @@ impl ScanScreen {
             detail: None,
             since_refresh: 0.0,
             hits: crate::ui::hits(),
+            head: crate::page_head::PageHead::new(),
         };
         s.refresh();
         s
@@ -253,6 +266,7 @@ impl ScanScreen {
             detail: None,
             since_refresh: 0.0,
             hits: crate::ui::hits(),
+            head: crate::page_head::PageHead::new(),
         }
     }
 
@@ -428,28 +442,19 @@ impl Panel for ScanScreen {
         let x = lay.col_x();
         let w = lay.col_w();
         self.hits.begin();
-        p.text(
-            x,
-            130.0 + dy,
+        let note = self.view.error_detail.clone().filter(|_| self.started);
+        let head_bottom = self.head.paint(
+            p,
+            Rect::new(x, 130.0 + dy, w, 0.0),
             "Scan for channels",
-            TextStyle::new(52.0, 700, txt(1.0)).width(w).lines(1),
-        );
-        p.text(
-            x,
-            198.0 + dy,
             &sub,
-            TextStyle::new(28.0, 400, txt(0.7)).width(w).lines(1),
+            &crate::page_head::Status {
+                lines: &[],
+                note: note.as_deref(),
+            },
         );
-        if let (true, Some(d)) = (self.started, self.view.error_detail.as_deref()) {
-            p.text(
-                x,
-                232.0 + dy,
-                d,
-                TextStyle::new(20.0, 400, txt(0.5)).width(w).lines(1),
-            );
-        }
         let detail = self.detail_text();
-        let geo = geometry(&lay, detail.is_some());
+        let geo = geometry(&lay, detail.is_some(), head_bottom);
         self.paint_current(st, p, geo.current);
         self.paint_transponders(p, geo.left);
         self.paint_services(p, geo.right);
@@ -533,7 +538,11 @@ mod tests {
         assert_eq!(window_top(&s.scroller, None, 5, 20), 19);
         let top = window_top(&s.scroller, Some(17), 5, 20);
         assert_eq!(top, 19);
-        assert_eq!(window_top(&s.scroller, Some(17), 5, 25), 19, "appends leave it");
+        assert_eq!(
+            window_top(&s.scroller, Some(17), 5, 25),
+            19,
+            "appends leave it"
+        );
         assert_eq!(window_top(&s.scroller, Some(10), 5, 25), 14);
         assert_eq!(window_top(&s.scroller, Some(18), 5, 25), 18);
         assert_eq!(window_top(&s.scroller, Some(0), 5, 25), 4);

@@ -8,7 +8,7 @@ impl SourceUi {
         let w = lay.col_w().min(1700.0);
         let (title, sub) = self.title(ed);
         self.head
-            .paint(p, Rect::new(x, 130.0 + dy, w, 0.0), &title, &sub, &page_head::Status { lines: &[] });
+            .paint(p, Rect::new(x, 130.0 + dy, w, 0.0), &title, &sub, &page_head::Status { lines: &[], note: None });
         let cols = ed.pick_columns();
         let items = ed.pick_items();
         let detected = ed.detected().len();
@@ -270,7 +270,7 @@ impl SourceUi {
             Rect::new(x, 130.0 + dy, w, 0.0),
             &title,
             &sub,
-            &page_head::Status { lines: &status },
+            &page_head::Status { lines: &status, note: None },
         );
         let mut top = top;
         let rows = self.rows(ed);

@@ -99,7 +99,7 @@ impl NetworkView {
             Rect::new(x, 130.0 + dy, w, 0.0),
             &title,
             &sub,
-            &crate::page_head::Status { lines: &status },
+            &crate::page_head::Status { lines: &status, note: None },
         );
         let rows = self.rows();
         let room = lay.h - top - 110.0;

@@ -9,11 +9,13 @@ use crate::theme::Hue;
 use crate::ui;
 
 pub const HEAD_H: f32 = 132.0;
+pub const NOTE_H: f32 = 34.0;
 const STATUS_LINE_H: f32 = 40.0;
 const STATUS_PAD: f32 = 28.0;
 
 pub struct Status<'a> {
     pub lines: &'a [(String, bool)],
+    pub note: Option<&'a str>,
 }
 
 pub fn status_h(lines: usize) -> f32 {
@@ -30,9 +32,17 @@ pub fn rgb(c: tv_core::geom::Color) -> u32 {
 }
 
 pub fn head(t: &mut Tree, title: &str, sub: &str) {
-    t.col().h(HEAD_H).gap(Space::Sm).align(Align::Start);
+    head_with(t, title, sub, None);
+}
+
+pub fn head_with(t: &mut Tree, title: &str, sub: &str, note: Option<&str>) {
+    let h = HEAD_H + if note.is_some() { NOTE_H } else { 0.0 };
+    t.col().h(h).gap(Space::Sm).align(Align::Start);
     t.label(title).role(Role::Display).wrap_lines(1);
     t.label(sub).role(Role::Body).dim().wrap_lines(1);
+    if let Some(n) = note {
+        t.label(n).role(Role::Hint).dim().alpha(0.6).wrap_lines(1);
+    }
     t.end();
 }
 
@@ -81,7 +91,8 @@ impl PageHead {
 
     pub fn paint(&mut self, p: &mut Painter, at: Rect, title: &str, sub: &str, s: &Status) -> f32 {
         let gap = if s.lines.is_empty() { 0.0 } else { 16.0 };
-        let h = HEAD_H + status_h(s.lines.len()) + gap;
+        let note_h = if s.note.is_some() { NOTE_H } else { 0.0 };
+        let h = HEAD_H + note_h + status_h(s.lines.len()) + gap;
         self.ui.look = ui::look();
         self.ui.scale = Scale {
             factor: 1.0,
@@ -90,7 +101,7 @@ impl PageHead {
         };
         let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
             t.col().align(Align::Stretch);
-            head(t, title, sub);
+            head_with(t, title, sub, s.note);
             status(t, s);
             t.end();
         };
