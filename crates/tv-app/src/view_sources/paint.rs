@@ -6,7 +6,9 @@ impl SourceUi {
         let dy = lay.vshift();
         let x = lay.col_x();
         let w = lay.col_w().min(1700.0);
-        self.paint_heading(ed, p, x, w, dy);
+        let (title, sub) = self.title(ed);
+        self.head
+            .paint(p, Rect::new(x, 130.0 + dy, w, 0.0), &title, &sub, &page_head::Status { lines: &[] });
         let cols = ed.pick_columns();
         let items = ed.pick_items();
         let detected = ed.detected().len();
@@ -256,45 +258,21 @@ impl SourceUi {
         }
     }
 
-    pub(super) fn paint_heading(&self, ed: &Editor, p: &mut Painter, x: f32, w: f32, dy: f32) {
-        let (title, sub) = self.title(ed);
-        p.text(
-            x,
-            130.0 + dy,
-            &title,
-            TextStyle::new(52.0, 700, txt(1.0)).width(w).lines(1),
-        );
-        p.text(
-            x,
-            198.0 + dy,
-            &sub,
-            TextStyle::new(28.0, 400, txt(0.7)).width(w).lines(1),
-        );
-    }
-
     pub(super) fn draw_source_page(&mut self, ed: &Editor, _st: &mut Canvas, p: &mut Painter, env: &Env) {
         let lay = env.layout;
         let dy = lay.vshift();
         let x = lay.col_x();
         let w = lay.col_w().min(1500.0);
-        self.paint_heading(ed, p, x, w, dy);
-        let mut top = 262.0 + dy;
+        let (title, sub) = self.title(ed);
         let status = self.status_lines(ed);
-        if !status.is_empty() {
-            let h = 28.0 + status.len() as f32 * 40.0;
-            let panel = Rect::new(x, top, w, h);
-            ui::glass(p, panel, 32.0, 0.3);
-            for (i, (line, bad)) in status.iter().enumerate() {
-                let c = if *bad { Hue::Error.color() } else { txt(0.9) };
-                p.text(
-                    x + 40.0,
-                    top + 16.0 + i as f32 * 40.0,
-                    line,
-                    TextStyle::new(28.0, 500, c).width(w - 80.0).lines(1),
-                );
-            }
-            top += h + 16.0;
-        }
+        let top = self.head.paint(
+            p,
+            Rect::new(x, 130.0 + dy, w, 0.0),
+            &title,
+            &sub,
+            &page_head::Status { lines: &status },
+        );
+        let mut top = top;
         let rows = self.rows(ed);
         let room = lay.h - top - 110.0;
         self.visible = ((room / ROW_PITCH).floor() as usize).clamp(3, 14);

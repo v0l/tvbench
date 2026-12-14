@@ -20,6 +20,7 @@ use crate::stage::Stage as Canvas;
 use crate::ui::{self, ink, paper, txt};
 
 use crate::flow_list::{FlowRow, ROW_PITCH};
+use crate::page_head;
 use crate::theme::Hue;
 
 struct ListRow {
@@ -47,6 +48,7 @@ pub struct SourceUi {
     t: f32,
     hits: Hits,
     flow: crate::flow_list::FlowList,
+    head: crate::page_head::PageHead,
     pick_shift: f32,
     visible: usize,
     pub heading: &'static str,
@@ -84,6 +86,7 @@ impl SourceUi {
             t: 0.0,
             hits: crate::ui::hits(),
             flow: crate::flow_list::FlowList::new(),
+            head: crate::page_head::PageHead::new(),
             pick_shift: 0.0,
             visible: 6,
             heading: "Sources",

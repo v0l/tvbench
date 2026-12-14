@@ -79,6 +79,7 @@ pub mod guide_worker;
 mod rearm_registry;
 pub mod live_paint;
 pub mod view_live;
+pub mod page_head;
 pub mod panel;
 pub mod panel_list;
 pub mod view_scan;

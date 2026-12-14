@@ -148,6 +148,7 @@ pub struct NetworkView {
     visible: usize,
     hits: Hits,
     flow: crate::flow_list::FlowList,
+    head: crate::page_head::PageHead,
     closed: bool,
 }
 
@@ -181,6 +182,7 @@ impl NetworkView {
             visible: 6,
             hits: crate::ui::hits(),
             flow: crate::flow_list::FlowList::new(),
+            head: crate::page_head::PageHead::new(),
             closed: false,
         };
         v.reload();

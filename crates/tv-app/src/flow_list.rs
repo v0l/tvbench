@@ -7,6 +7,7 @@ use tv_core::geom::Rect;
 
 use crate::glyphs::icon_badge;
 use crate::measure::SharedMeasure;
+use crate::page_head::rgb;
 use crate::theme::Hue;
 use crate::ui;
 
@@ -36,11 +37,6 @@ impl Default for FlowList {
     fn default() -> Self {
         FlowList::new()
     }
-}
-
-fn rgb(c: tv_core::geom::Color) -> u32 {
-    let [r, g, b, _] = c.to_rgba8();
-    (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b)
 }
 
 fn row_id(n: usize) -> Id {

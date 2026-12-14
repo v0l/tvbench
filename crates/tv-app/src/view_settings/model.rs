@@ -150,8 +150,7 @@ impl SettingsView {
             } else {
                 Category::sections(&cat_slug, c.title, sections)
             };
-            let [r, g, b, _] = crate::glyphs::icon_color(c.icon).to_rgba8();
-            let tint = (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b);
+            let tint = crate::page_head::rgb(crate::glyphs::icon_color(c.icon));
             cat = cat
                 .icon(c.icon)
                 .tint(tint)

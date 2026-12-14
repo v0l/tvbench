@@ -93,32 +93,14 @@ impl NetworkView {
         let x = lay.col_x();
         let w = lay.col_w().min(1500.0);
         let (title, sub) = self.heading();
-        p.text(
-            x,
-            130.0 + dy,
+        let status: Vec<(String, bool)> = self.status_line().into_iter().collect();
+        let top = self.head.paint(
+            p,
+            Rect::new(x, 130.0 + dy, w, 0.0),
             &title,
-            TextStyle::new(52.0, 700, txt(1.0)).width(w).lines(1),
-        );
-        p.text(
-            x,
-            198.0 + dy,
             &sub,
-            TextStyle::new(28.0, 400, txt(0.7)).width(w).lines(1),
+            &crate::page_head::Status { lines: &status },
         );
-        let mut top = 262.0 + dy;
-        let status = self.status_line();
-        if let Some((text, bad)) = status {
-            let panel = Rect::new(x, top, w, 68.0);
-            ui::glass(p, panel, 30.0, 0.3);
-            let c = if bad { Hue::Error.color() } else { txt(0.9) };
-            p.text(
-                x + 40.0,
-                top + 16.0,
-                &text,
-                TextStyle::new(28.0, 500, c).width(w - 80.0).lines(1),
-            );
-            top += 84.0;
-        }
         let rows = self.rows();
         let room = lay.h - top - 110.0;
         self.visible = ((room / ROW_PITCH).floor() as usize).clamp(3, 14);

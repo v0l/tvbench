@@ -7,13 +7,13 @@ use tv_core::geom::Rect;
 
 use crate::app::Env;
 use crate::measure::SharedMeasure;
+use crate::page_head::{HEAD_H, rgb};
 use crate::panel::{PanelRow, ROW_H, ROW_PITCH};
 use crate::theme::Hue;
 use crate::ui;
 
 const LIST: Id = Id::new("panel-list");
 const PAD: f32 = 12.0;
-const HEAD_H: f32 = 132.0;
 const MAX_W: f32 = 1500.0;
 
 pub struct ListLook<'a> {
@@ -35,11 +35,6 @@ impl Default for PanelList {
     fn default() -> Self {
         PanelList::new()
     }
-}
-
-fn rgb(c: tv_core::geom::Color) -> u32 {
-    let [r, g, b, _] = c.to_rgba8();
-    (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b)
 }
 
 fn row_id(n: usize) -> Id {
@@ -155,9 +150,8 @@ impl PanelList {
         let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
             t.col().align(Align::Stretch);
             t.row().h(HEAD_H).align(Align::Start);
-            t.col().flex(1.0).gap(Space::Sm).align(Align::Start);
-            t.label(look.title).role(Role::Display);
-            t.label(look.sub).role(Role::Body).dim();
+            t.col().flex(1.0).align(Align::Start);
+            crate::page_head::head(t, look.title, look.sub);
             t.end();
             if let Some((percent, text)) = look.header_meter {
                 t.row().gap(Space::Sm).align(Align::Center).max_w(w * 0.55);
