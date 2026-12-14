@@ -26,14 +26,12 @@ impl NetworkView {
 
     pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
         let lay = env.layout;
-        p.gradient(lay.full, 0.0, INK, Color::hex(0x161f33), 160.0);
-        p.radial(
-            Rect::new(-200.0, 200.0, 1500.0, 1100.0),
-            0.0,
-            Color::hex(0x2f6b7a).alpha(0.26),
-            Color::hex(0x2f6b7a).alpha(0.0),
+        ui::backdrop(
+            p,
+            lay.full,
+            Hue::WashBlue,
+            &[ui::Glow { rect: Rect::new(-200.0, 200.0, 1500.0, 1100.0), hue: Hue::GlowTeal }],
         );
-        p.snapshot_backdrop();
         self.hits.begin();
         let e = self.appear.value();
         p.push_alpha(e);
@@ -41,7 +39,7 @@ impl NetworkView {
         ui::clock(p, &st.wall, &lay);
         if let Some(entry) = &self.entry {
             let (title, line, color) = self.entry_text(entry);
-            osk::paint_entry(
+            osk::show_entry(
                 st,
                 p,
                 &mut self.hits,
@@ -84,7 +82,7 @@ impl NetworkView {
             ),
         };
         match &e.notice {
-            Some(n) => (title, n.clone(), Color::hex(ERROR)),
+            Some(n) => (title, n.clone(), Hue::Error.color()),
             None => (title, line, txt(0.7)),
         }
     }
@@ -95,32 +93,14 @@ impl NetworkView {
         let x = lay.col_x();
         let w = lay.col_w().min(1500.0);
         let (title, sub) = self.heading();
-        p.text(
-            x,
-            130.0 + dy,
+        let status: Vec<(String, bool)> = self.status_line().into_iter().collect();
+        let top = self.head.paint(
+            p,
+            Rect::new(x, 130.0 + dy, w, 0.0),
             &title,
-            TextStyle::new(52.0, 700, txt(1.0)).width(w).lines(1),
-        );
-        p.text(
-            x,
-            198.0 + dy,
             &sub,
-            TextStyle::new(28.0, 400, txt(0.7)).width(w).lines(1),
+            &crate::page_head::Status { lines: &status, note: None },
         );
-        let mut top = 262.0 + dy;
-        let status = self.status_line();
-        if let Some((text, bad)) = status {
-            let panel = Rect::new(x, top, w, 68.0);
-            ui::glass(p, panel, 30.0, 0.3);
-            let c = if bad { Color::hex(ERROR) } else { txt(0.9) };
-            p.text(
-                x + 40.0,
-                top + 16.0,
-                &text,
-                TextStyle::new(28.0, 500, c).width(w - 80.0).lines(1),
-            );
-            top += 84.0;
-        }
         let rows = self.rows();
         let room = lay.h - top - 110.0;
         self.visible = ((room / ROW_PITCH).floor() as usize).clamp(3, 14);
@@ -147,14 +127,16 @@ impl NetworkView {
                 selectable: r.act.is_some(),
             })
             .collect();
-        crate::flow_list::paint_flow_rows(
+        self.flow.paint(
             p,
             &mut self.hits,
             panel,
             &flow,
-            first as f32,
-            sel as f32,
-            env.settings.reduced,
+            crate::flow_list::FlowState {
+                scroll: first as f32,
+                sel,
+                reduced: env.settings.reduced,
+            },
         );
     }
 

@@ -10,8 +10,10 @@ use crate::art;
 use crate::layout::Layout;
 use crate::stage::{Stage, poster_seed};
 
-pub const INK: Color = Color::new(0.043, 0.063, 0.086, 1.0);
-pub const PAPER: Color = Color::new(0.953, 0.933, 0.902, 1.0);
+pub fn ink() -> Color {
+    glass_bench_ui::read_default_theme(|t| t.ink)
+}
+
 pub const TABS: [&str; 7] = [
     "Search", "Home", "Movies", "Shows", "Library", "Live", "Settings",
 ];
@@ -20,6 +22,7 @@ thread_local! {
     static HIGH_CONTRAST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static SCROLL_ANCHOR: std::cell::Cell<f32> = const { std::cell::Cell::new(tv_core::scroll::ANCHOR) };
     static POINTER_MODE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static QUALITY: std::cell::Cell<glass_bench_render::Quality> = const { std::cell::Cell::new(glass_bench_render::Quality::High) };
 }
 
 pub const WHEEL_GLIDE_SECS: f32 = 0.12;
@@ -86,28 +89,29 @@ pub fn high_contrast() -> bool {
 }
 
 pub fn skin() -> Skin {
-    Skin::new(cinema_theme(high_contrast())).with_pointer(pointer_mode())
+    Skin::new(theme()).with_pointer(pointer_mode())
 }
 
-pub const ROW_RADIUS: f32 = 24.0;
-
-pub fn cinema_theme(high_contrast: bool) -> Theme {
-    let mut theme = Theme::cinema().with_high_contrast(high_contrast);
-    theme.list.row_radius = ROW_RADIUS;
-    theme.spacing.scroll_anchor = scroll_anchor();
-    theme
+pub fn theme() -> Theme {
+    look().theme
 }
 
-pub fn cinema_look(high_contrast: bool) -> glass_bench_ui::Look {
-    glass_bench_ui::Look::from_theme(cinema_theme(high_contrast)).with_glass_rows()
+pub fn look() -> glass_bench_ui::Look {
+    let mut look = crate::theme::look(high_contrast(), QUALITY.with(|c| c.get()));
+    look.theme.spacing.scroll_anchor = scroll_anchor();
+    look
 }
 
-pub fn row_style(high_contrast: bool) -> glass_bench_ui::SurfaceStyle {
-    *cinema_look(high_contrast).style(glass_bench_ui::Surface::Row)
+pub fn row_style() -> glass_bench_ui::SurfaceStyle {
+    *look().style(glass_bench_ui::Surface::Row)
+}
+
+pub fn set_quality(q: glass_bench_render::Quality) {
+    QUALITY.with(|c| c.set(q));
 }
 
 pub fn row_radius() -> f32 {
-    cinema_theme(false).list.row_radius
+    theme().list.row_radius
 }
 
 pub fn row_radius_for(rect: Rect) -> f32 {
@@ -115,7 +119,7 @@ pub fn row_radius_for(rect: Rect) -> f32 {
 }
 
 pub fn paint_row(p: &mut Painter, rect: Rect, focus: f32) {
-    let look = cinema_look(high_contrast());
+    let look = look();
     let w = glass_bench_ui::Weights {
         focus,
         pointer: pointer_mode(),
@@ -136,7 +140,7 @@ pub fn paint_row(p: &mut Painter, rect: Rect, focus: f32) {
 }
 
 pub fn row_ink(focus: f32) -> Color {
-    let theme = cinema_theme(high_contrast());
+    let theme = theme();
     let f = if pointer_mode() { 0.0 } else { focus };
     theme.paper.mix(theme.ink, (f * theme.focus.text_flip).clamp(0.0, 1.0))
 }
@@ -155,8 +159,22 @@ pub fn txt(a: f32) -> Color {
     skin().txt(a)
 }
 
+pub struct Glow {
+    pub rect: Rect,
+    pub hue: crate::theme::Hue,
+}
+
+pub fn backdrop(p: &mut Painter, full: Rect, wash: crate::theme::Hue, glows: &[Glow]) {
+    glass_bench_ui::backdrop_gradient(p, full, ink(), ink(), wash.color(), 160.0);
+    for g in glows {
+        let c = g.hue.color();
+        p.radial(g.rect, 0.0, c, c.alpha(0.0));
+    }
+    p.snapshot_backdrop();
+}
+
 pub fn paper(a: f32) -> Color {
-    PAPER.alpha(a)
+    glass_bench_ui::read_default_theme(|t| t.paper).alpha(a)
 }
 
 #[derive(Default)]
@@ -260,11 +278,11 @@ impl Backdrop {
             |r: &crate::textures::Ready| cover_uv(r.size, rect.w / rect.h.max(1.0), (0.5, 0.5));
         let mut accent = None;
         if let Some(r) = under {
-            p.image(r.tex, rect, 0.0, full(&r), Color::WHITE.alpha(alpha * r.fade));
+            p.image(r.tex, rect, 0.0, full(&r), crate::theme::Hue::Image.color().alpha(alpha * r.fade));
             accent = Some(r.accent);
         }
         if let Some(r) = over {
-            p.image(r.tex, rect, 0.0, full(&r), Color::WHITE.alpha(alpha * r.fade));
+            p.image(r.tex, rect, 0.0, full(&r), crate::theme::Hue::Image.color().alpha(alpha * r.fade));
             accent = Some(r.accent);
         }
         accent
@@ -272,8 +290,8 @@ impl Backdrop {
 
     pub fn paint(&self, st: &mut Stage, p: &mut Painter, rect: Rect, drift: (f32, f32)) -> Color {
         let mix = self.cross.mix();
-        let mut accent = Color::new(0.5, 0.6, 0.9, 1.0);
-        p.fill(rect, 0.0, INK);
+        let mut accent = theme().accent;
+        p.fill(rect, 0.0, ink());
         p.push_clip(rect);
         p.push_scale_about(rect.x + rect.w * 0.5, rect.y + rect.h * 0.5, 1.07);
         p.push_translate(drift.0, drift.1);
@@ -321,6 +339,10 @@ pub fn drift_for(t: f32, reduced: bool) -> (f32, f32) {
     } else {
         motion::slow_drift(t, 38.0, 16.0)
     }
+}
+
+pub fn ambient_drift(st: &Stage, t: f32, reduced: bool) -> (f32, f32) {
+    drift_for(t, reduced || !st.r.profile().ambient_motion)
 }
 
 pub fn glass(p: &mut Painter, rect: Rect, radius: f32, dark: f32) {
@@ -588,6 +610,8 @@ pub fn card_captioned(
         }),
         progress: item.progress(),
         tag: tag.as_deref(),
+        tag_fill: None,
+        note: None,
     };
     let clock = st.clock;
     glass_bench_ui::card(

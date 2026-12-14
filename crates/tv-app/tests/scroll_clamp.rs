@@ -147,7 +147,7 @@ fn every_file_that_owns_a_scroller_is_covered_by_a_clamp_test() {
         ("info_panel.rs", followed),
         ("list_scroll.rs", followed),
         ("overlay_view.rs", followed),
-        ("panel.rs", flow),
+        ("panel_list.rs", flow),
         ("ui.rs", shared),
         ("view_details/mod.rs", shared),
         ("view_home/mod.rs", shared),
@@ -158,7 +158,7 @@ fn every_file_that_owns_a_scroller_is_covered_by_a_clamp_test() {
         ("view_search.rs", shared),
         ("view_settings/frame.rs", settings),
         ("view_setup/mod.rs", flow),
-        ("view_about.rs", "the_licence_panel_clamps_a_kept_offset_when_the_lines_shrink_and_grow"),
+        ("about_panes.rs", "the_licence_panel_clamps_a_kept_offset_when_the_lines_shrink_and_grow"),
         ("view_sources/rows.rs", flow),
     ]
     .iter()

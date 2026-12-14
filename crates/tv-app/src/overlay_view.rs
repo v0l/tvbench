@@ -1,13 +1,16 @@
 use tv_core::geom::{Color, Rect};
 use tv_core::motion::{Tween, curve, time};
 use glass_bench_render::{Painter, TextAlign, TextStyle};
+use glass_bench_widgets::Role;
+use crate::overlay_cards::CardLine;
 
 use crate::layout::Layout;
 use crate::overlay::{self, Chip, Focus, Menu, Overlay};
 use crate::playback::{Flow, Phase, Session};
 use crate::playback_info::PlaybackInfo;
 use crate::stage::Stage;
-use crate::ui::{INK, glass, paper, txt};
+use crate::theme::Hue;
+use crate::ui::{ink, glass, paper, txt};
 
 pub const BAR_PAD: f32 = 28.0;
 pub const BAR_VPAD: f32 = 18.0;
@@ -201,7 +204,7 @@ fn pill(p: &mut Painter, rect: Rect, focused: bool, accent: Color, hc: bool) {
         p.glow(rect, r, 40.0, accent.alpha(0.5));
         p.fill(rect, r, paper(0.96));
     } else if hc {
-        p.fill(rect, r, INK.alpha(0.96));
+        p.fill(rect, r, ink().alpha(0.96));
         p.ring(rect, r, 2.0, paper(0.8));
     } else {
         p.fill(rect, r, paper(0.12));
@@ -271,34 +274,68 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
             s.flow,
             Flow::Buffering(_) | Flow::Switching | Flow::Recovering(_)
         ) {
-            paint_spinner(st, p, s, lay, ceiling);
+            let label = match s.flow {
+                Flow::Buffering(pc) => format!("Buffering {pc}%"),
+                Flow::Switching => "Changing quality".to_string(),
+                Flow::Recovering(n) => format!("Reconnecting, attempt {n}"),
+                _ => String::new(),
+            };
+            let reduced = st.reduced;
+            let centre = (lay.w * 0.5, (lay.h * 0.42).min(ceiling - 84.0) + 42.0);
+            st.cards
+                .busy_pill(p, centre, lay.w - 240.0, &label, reduced);
         }
         if s.flow == Flow::Stalled {
-            paint_stalled(st, p, lay, ceiling);
+            let w = (lay.col_w() * 0.5).clamp(560.0, 900.0);
+            let rect = Rect::new(
+                (lay.w - w) * 0.5,
+                (lay.h * 0.34).min(ceiling - 230.0),
+                w,
+                230.0,
+            );
+            st.cards.text_card(
+                p,
+                rect,
+                &[
+                    CardLine::new("The stream has stalled", Role::Title, 1),
+                    CardLine::new(
+                        "Select tries again from the same place. Back stops playback.",
+                        Role::Body,
+                        2,
+                    ),
+                ],
+                false,
+                None,
+            );
         }
         if let Some(sk) = skip_label(s) {
-            hits.skip = Some(paint_skip(
-                st,
+            let right_top = (lay.col_right(), ceiling - 88.0);
+            hits.skip = Some(st.cards.skip_button(
                 p,
+                right_top,
+                lay.col_w() - 100.0,
                 &sk,
                 v.overlay.skip_focused,
-                lay,
                 accent,
-                ceiling,
             ));
         }
         if let Some(left) = s.countdown
             && let Some(n) = &s.next
         {
-            hits.card = Some(paint_next_card(
-                st,
+            let w = 640.0_f32.min(lay.col_w() - 80.0);
+            let rect = Rect::new(lay.col_right() - w, ceiling - 220.0, w, 220.0);
+            let head = format!("Next episode in {}", left.ceil() as u32);
+            let ring = v.overlay.card_focused.then(|| accent.alpha(0.9));
+            hits.card = Some(st.cards.text_card(
                 p,
-                n,
-                left,
-                v.overlay.card_focused,
-                lay,
-                accent,
-                ceiling,
+                rect,
+                &[
+                    CardLine::new(&head, Role::Body, 1),
+                    CardLine::new(&n.title, Role::Title, 2),
+                    CardLine::new("Select plays now. Back stays here.", Role::Hint, 1),
+                ],
+                true,
+                ring,
             ));
         }
     }
@@ -312,7 +349,7 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
         lay.full.w,
         lay.full.bottom() - placed.bar.y + 140.0,
     );
-    p.gradient(dim, 0.0, INK.alpha(0.0), INK.alpha(0.82), 180.0);
+    p.gradient(dim, 0.0, ink().alpha(0.0), ink().alpha(0.82), 180.0);
     glass(p, placed.bar, 36.0, 0.58);
 
     let x = placed.bar.x + BAR_PAD;
@@ -332,7 +369,7 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
     for (i, (chip, rect)) in placed.chips.iter().enumerate() {
         let f = focus_chip == Some(i);
         pill(p, *rect, f, accent, hc);
-        let c = if f { INK } else { paper(0.95) };
+        let c = if f { ink() } else { paper(0.95) };
         let speed = speed_text(v.speed);
         crate::icons::paint_icon(
             p,
@@ -348,13 +385,13 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
         );
         if *chip == Chip::Volume && f {
             let track = Rect::new(rect.x + 14.0, rect.bottom() - 12.0, rect.w - 28.0, 4.0);
-            p.fill(track, 2.0, INK.alpha(0.2));
+            p.fill(track, 2.0, ink().alpha(0.2));
             let level = if v.muted {
                 0.0
             } else {
                 v.volume as f32 / 100.0
             };
-            p.fill(Rect::new(track.x, track.y, track.w * level, 4.0), 2.0, INK);
+            p.fill(Rect::new(track.x, track.y, track.w * level, 4.0), 2.0, ink());
         }
     }
     if card_open
@@ -504,7 +541,7 @@ fn paint_seek(st: &mut Stage, p: &mut Painter, v: &View, placed: &Placed, accent
             p.fill(
                 Rect::new(cx - 2.0, track.y - 6.0, 4.0, thick + 12.0),
                 2.0,
-                INK.alpha(0.9),
+                ink().alpha(0.9),
             );
         }
     }
@@ -577,7 +614,7 @@ fn paint_bubble(
     shown: f64,
 ) {
     let label = clock(shown);
-    let style = TextStyle::new(30.0, 700, INK);
+    let style = TextStyle::new(30.0, 700, ink());
     let tw = st.r.measure_text(&label, &style).width;
     let crop = v.thumb.and_then(|tp| bubble_crop(st, tp, shown));
     let (tw_img, th_img) = match &crop {
@@ -588,7 +625,7 @@ fn paint_bubble(
     let h = 56.0 + if th_img > 0.0 { th_img + 8.0 } else { 0.0 };
     let x = (knob_x - w * 0.5).clamp(seek.x, seek.right() - w);
     let rect = Rect::new(x, bar.y - 20.0 - h, w, h);
-    p.shadow(rect, 20.0, 30.0, Color::BLACK.alpha(0.5), 0.0, 8.0);
+    p.shadow(rect, 20.0, 30.0, Hue::Shadow.color().alpha(0.5), 0.0, 8.0);
     p.fill(rect, 20.0, paper(0.96));
     if let Some(c) = crop {
         let img = Rect::new(
@@ -602,7 +639,7 @@ fn paint_bubble(
             img,
             12.0,
             Rect::new(c.uv[0], c.uv[1], c.uv[2] - c.uv[0], c.uv[3] - c.uv[1]),
-            Color::WHITE,
+            Hue::Image.color(),
         );
     }
     p.text(
@@ -652,7 +689,6 @@ fn paint_menu(
     lay: &Layout,
     accent: Color,
 ) -> (Rect, Vec<(usize, Rect)>, Rect) {
-    let mut rows_out = Vec::new();
     let focus_idx = match v.overlay.focus {
         Focus::Menu(_, i) => i,
         _ => usize::MAX,
@@ -684,95 +720,19 @@ fn paint_menu(
         .min(placed.bar.right() - w - BAR_PAD)
         .max(placed.bar.x + BAR_PAD);
     let rect = Rect::new(x, placed.bar.y - 24.0 - h, w, h);
-    p.shadow(rect, 32.0, 50.0, Color::BLACK.alpha(0.5), 0.0, 12.0);
-    glass(p, rect, 32.0, 0.78);
-    p.text(
-        rect.x + 36.0,
-        rect.y + 28.0,
-        title,
-        TextStyle::new(32.0, 700, txt(1.0)).width(w - 72.0).lines(1),
+    let rows_out = st.menu_panel.show(
+        p,
+        &crate::menu_panel::MenuSpec {
+            title,
+            items,
+            first,
+            shown,
+            focus: focus_idx,
+            rect,
+            reduced: v.reduced,
+            accent,
+        },
     );
-    if first > 0 {
-        p.text(
-            rect.right() - 120.0,
-            rect.y + 32.0,
-            "More above",
-            TextStyle::new(22.0, 400, txt(0.5))
-                .width(96.0)
-                .align(TextAlign::Right)
-                .lines(1),
-        );
-    }
-    for (n, item) in items.iter().skip(first).take(shown).enumerate() {
-        let i = first + n;
-        let row = Rect::new(
-            rect.x + 20.0,
-            rect.y + head + n as f32 * MENU_ROW_H,
-            w - 40.0,
-            MENU_ROW_H - 8.0,
-        );
-        let f = i == focus_idx;
-        rows_out.push((i, row));
-        if f {
-            p.glow(row, 20.0, 30.0, accent.alpha(0.4));
-            p.fill(row, 20.0, paper(0.96));
-        }
-        let c = if item.disabled.is_some() {
-            txt(0.38)
-        } else if f {
-            INK
-        } else {
-            txt(0.92)
-        };
-        let mark = if item.selected { "On" } else { "" };
-        let mark_w = if item.selected { 56.0 } else { 0.0 };
-        let detail_w = if item.detail.is_empty() && item.disabled.is_none() {
-            0.0
-        } else {
-            (row.w * 0.34).min(240.0)
-        };
-        let label_w = row.w - 56.0 - detail_w - mark_w;
-        p.text(
-            row.x + 28.0,
-            row.y + (row.h - 30.0 * 1.25) * 0.5,
-            &item.label,
-            TextStyle::new(30.0, 600, c).width(label_w).lines(1),
-        );
-        if detail_w > 0.0 {
-            p.text(
-                row.x + row.w - 28.0 - mark_w - detail_w,
-                row.y + (row.h - 24.0 * 1.25) * 0.5,
-                item.disabled.as_deref().unwrap_or(&item.detail),
-                TextStyle::new(24.0, 400, if f { INK.alpha(0.7) } else { txt(0.55) })
-                    .width(detail_w)
-                    .align(TextAlign::Right)
-                    .lines(1),
-            );
-        }
-        if item.selected {
-            p.text(
-                row.x + row.w - 28.0 - mark_w,
-                row.y + (row.h - 24.0 * 1.25) * 0.5,
-                mark,
-                TextStyle::new(24.0, 700, c)
-                    .width(mark_w)
-                    .align(TextAlign::Right)
-                    .lines(1),
-            );
-        }
-    }
-    if first + shown < total {
-        p.text(
-            rect.right() - 160.0,
-            rect.bottom() - 40.0,
-            "More below",
-            TextStyle::new(22.0, 400, txt(0.5))
-                .width(136.0)
-                .align(TextAlign::Right)
-                .lines(1),
-        );
-    }
-    let _ = st;
     let area = Rect::new(rect.x, rect.y + head, rect.w, shown as f32 * MENU_ROW_H);
     (rect, rows_out, area)
 }
@@ -813,7 +773,7 @@ fn paint_tabs(
     placed: &Placed,
     accent: Color,
 ) -> Vec<(Menu, Rect)> {
-    let style = TextStyle::new(26.0, 700, INK).lines(1);
+    let style = TextStyle::new(26.0, 700, ink()).lines(1);
     let y = placed.bar.y - 24.0 - TAB_H;
     let mut x = placed.bar.x + BAR_PAD;
     let focused = match v.overlay.focus {
@@ -827,11 +787,11 @@ fn paint_tabs(
         let r = Rect::new(x, y, w, TAB_H);
         let (fill, ink) = if focused == Some(*tab) {
             p.glow(r, TAB_H * 0.5, 30.0, accent.alpha(0.5));
-            (paper(0.96), INK)
+            (paper(0.96), ink())
         } else if *tab == open {
-            (accent.alpha(0.9), INK)
+            (accent.alpha(0.9), ink())
         } else {
-            (INK.alpha(0.72), txt(0.9))
+            (ink().alpha(0.72), txt(0.9))
         };
         p.fill(r, TAB_H * 0.5, fill);
         if *tab != open && focused != Some(*tab) {
@@ -883,7 +843,7 @@ fn paint_subtitle(
     }
     let w = (lay.col_w() * 0.8).min(1500.0);
     let size = sub.size.clamp(24.0, 72.0);
-    let style = TextStyle::new(size, 600, Color::WHITE)
+    let style = TextStyle::new(size, 600, Hue::Subtitle.color())
         .width(w)
         .lines(3)
         .align(TextAlign::Center);
@@ -892,72 +852,9 @@ fn paint_subtitle(
     let y = lay.h - 96.0 - sub.lines_from_bottom * size - m.height - lift;
     let x = (lay.w - w) * 0.5;
     if let Some(plate) = plate_rect(sub, m.width, m.height, x, y, w) {
-        p.fill(plate, 16.0, INK.alpha(sub.opacity));
+        p.fill(plate, 16.0, ink().alpha(sub.opacity));
     }
     p.text(x, y, &sub.text, style);
-}
-
-fn paint_spinner(st: &mut Stage, p: &mut Painter, s: &Session, lay: &Layout, ceiling: f32) {
-    let label = match s.flow {
-        Flow::Buffering(pc) => format!("Buffering {pc}%"),
-        Flow::Switching => "Changing quality".to_string(),
-        Flow::Recovering(n) => format!("Reconnecting, attempt {n}"),
-        _ => return,
-    };
-    let style = TextStyle::new(30.0, 600, txt(0.95));
-    let tw = st.r.measure_text(&label, &style).width.min(lay.w - 240.0);
-    let rect = Rect::new(
-        (lay.w - tw - 96.0) * 0.5,
-        (lay.h * 0.42).min(ceiling - 84.0),
-        tw + 96.0,
-        84.0,
-    );
-    glass(p, rect, 42.0, 0.7);
-    let t = st.clock;
-    for i in 0..3 {
-        let phase = ((t * 1.6 + i as f32 * 0.18) % 1.0 - 0.5).abs() * 2.0;
-        let r = 7.0 + (1.0 - phase) * 4.0;
-        p.fill(
-            Rect::new(
-                rect.x + 28.0 + i as f32 * 20.0 - r,
-                rect.y + 42.0 - r,
-                r * 2.0,
-                r * 2.0,
-            ),
-            r,
-            paper(0.5 + 0.5 * (1.0 - phase)),
-        );
-    }
-    p.text(
-        rect.x + 96.0,
-        rect.y + (rect.h - 30.0 * 1.25) * 0.5,
-        &label,
-        style.width(tw + 4.0).lines(1),
-    );
-}
-
-fn paint_stalled(st: &mut Stage, p: &mut Painter, lay: &Layout, ceiling: f32) {
-    let w = (lay.col_w() * 0.5).clamp(560.0, 900.0);
-    let rect = Rect::new(
-        (lay.w - w) * 0.5,
-        (lay.h * 0.34).min(ceiling - 230.0),
-        w,
-        230.0,
-    );
-    glass(p, rect, 36.0, 0.8);
-    p.text(
-        rect.x + 40.0,
-        rect.y + 36.0,
-        "The stream has stalled",
-        TextStyle::new(38.0, 700, txt(1.0)).width(w - 80.0).lines(1),
-    );
-    p.text(
-        rect.x + 40.0,
-        rect.y + 98.0,
-        "Select tries again from the same place. Back stops playback.",
-        TextStyle::new(28.0, 400, txt(0.7)).width(w - 80.0).lines(2),
-    );
-    let _ = st;
 }
 
 pub fn skip_label(s: &Session) -> Option<String> {
@@ -973,126 +870,4 @@ pub fn skip_label(s: &Session) -> Option<String> {
     } else {
         None
     }
-}
-
-fn paint_skip(
-    st: &mut Stage,
-    p: &mut Painter,
-    label: &str,
-    focused: bool,
-    lay: &Layout,
-    accent: Color,
-    ceiling: f32,
-) -> Rect {
-    let style = TextStyle::new(32.0, 700, INK);
-    let tw =
-        st.r.measure_text(label, &style)
-            .width
-            .min(lay.col_w() - 200.0);
-    let w = tw + 96.0;
-    let y = ceiling - 88.0;
-    let rect = Rect::new(lay.col_right() - w, y, w, 88.0);
-    if focused {
-        p.glow(rect, 44.0, 50.0, accent.alpha(0.55));
-        p.fill(rect, 44.0, paper(0.96));
-    } else {
-        glass(p, rect, 44.0, 0.7);
-    }
-    let c = if focused { INK } else { paper(0.95) };
-    p.text(
-        rect.x + 48.0,
-        rect.y + (rect.h - 32.0 * 1.25) * 0.5,
-        label,
-        style.color_with(c).width(tw + 4.0).lines(1),
-    );
-    rect
-}
-
-#[allow(clippy::too_many_arguments)]
-fn paint_next_card(
-    st: &mut Stage,
-    p: &mut Painter,
-    next: &tv_core::media::MediaItem,
-    left: f64,
-    focused: bool,
-    lay: &Layout,
-    accent: Color,
-    ceiling: f32,
-) -> Rect {
-    let w = 640.0_f32.min(lay.col_w() - 80.0);
-    let rect = Rect::new(lay.col_right() - w, ceiling - 220.0, w, 220.0);
-    p.shadow(rect, 32.0, 50.0, Color::BLACK.alpha(0.5), 0.0, 12.0);
-    glass(p, rect, 32.0, 0.8);
-    if focused {
-        p.ring(rect.inflate(4.0), 36.0, 4.0, accent.alpha(0.9));
-    }
-    p.text(
-        rect.x + 36.0,
-        rect.y + 28.0,
-        &format!("Next episode in {}", left.ceil() as u32),
-        TextStyle::new(28.0, 500, txt(0.7)).width(w - 72.0).lines(1),
-    );
-    p.text(
-        rect.x + 36.0,
-        rect.y + 70.0,
-        &next.title,
-        TextStyle::new(36.0, 700, txt(1.0)).width(w - 72.0).lines(2),
-    );
-    p.text(
-        rect.x + 36.0,
-        rect.bottom() - 52.0,
-        "Select plays now. Back stays here.",
-        TextStyle::new(24.0, 400, txt(0.55))
-            .width(w - 72.0)
-            .lines(1),
-    );
-    let _ = st;
-    rect
-}
-
-pub fn paint_pause_card(
-    st: &mut Stage,
-    p: &mut Painter,
-    s: &Session,
-    synopsis: &str,
-    episode_line: Option<&str>,
-    lay: &Layout,
-) {
-    let w = (lay.col_w() * 0.55).clamp(640.0, 1000.0);
-    let x = lay.col_x();
-    let y = 96.0;
-    let body = TextStyle::new(30.0, 400, txt(0.82))
-        .width(w - 80.0)
-        .lines(6);
-    let m = st.r.measure_text(synopsis, &body);
-    let head = if episode_line.is_some() { 150.0 } else { 100.0 };
-    let rect = Rect::new(x, y, w, head + m.height + 48.0);
-    p.shadow(rect, 36.0, 60.0, Color::BLACK.alpha(0.5), 0.0, 14.0);
-    glass(p, rect, 36.0, 0.72);
-    p.text(
-        rect.x + 40.0,
-        rect.y + 36.0,
-        &s.title,
-        TextStyle::new(46.0, 700, txt(1.0)).width(w - 80.0).lines(2),
-    );
-    let mut ty = rect.y + 36.0;
-    let title_h =
-        st.r.measure_text(
-            &s.title,
-            &TextStyle::new(46.0, 700, txt(1.0)).width(w - 80.0).lines(2),
-        )
-        .height;
-    ty += title_h + 10.0;
-    if let Some(line) = episode_line {
-        p.text(
-            rect.x + 40.0,
-            ty,
-            line,
-            TextStyle::new(28.0, 500, txt(0.65))
-                .width(w - 80.0)
-                .lines(1),
-        );
-        ty += 46.0;
-    }
-    p.text(rect.x + 40.0, ty + 14.0, synopsis, body);
 }

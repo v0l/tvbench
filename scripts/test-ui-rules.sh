@@ -29,10 +29,25 @@ expect no-frame-lerp-scroll view_demo/mod.rs 'self.scroll += (to - self.scroll) 
 expect text-field-owner view_demo/mod.rs 'let caret_x = 4.0;'
 expect max-view-lines view_demo/mod.rs "$(for i in $(seq 610); do echo "const A$i: u8 = 0;"; done)"
 
+printf 'view_demo/mod.rs paint_kept\nview_demo/mod.rs paint_gone\n' >"$tmp/allow.txt"
+expect_allow() {
+    local name=$1 body=$2
+    rm -rf "$tmp/src"
+    mkdir -p "$tmp/src/view_demo" "$tmp/src/view_settings"
+    printf '%s\n' "$body" >"$tmp/src/view_demo/mod.rs"
+    out=$(UI_RULES_SRC="$tmp/src" PAINTER_ALLOWLIST="$tmp/allow.txt" "$repo/scripts/check-ui-rules.sh" 2>&1)
+    if ! grep -q "check-ui-rules: $name:" <<<"$out"; then
+        echo "test-ui-rules: $name did not fire" >&2
+        fail=1
+    fi
+}
+expect_allow no-new-painter $'fn paint_kept() {}\nfn paint_gone() {}\npub fn paint_fresh() {}'
+expect_allow painter-allowlist-shrinks 'fn paint_kept() {}'
+
 rm -rf "$tmp/src"
 mkdir -p "$tmp/src/view_demo"
 echo 'fn ok() {}' >"$tmp/src/view_demo/mod.rs"
-UI_RULES_SRC="$tmp/src" "$repo/scripts/check-ui-rules.sh" >/dev/null || {
+UI_RULES_SRC="$tmp/src" PAINTER_ALLOWLIST=/dev/null "$repo/scripts/check-ui-rules.sh" >/dev/null || {
     echo "test-ui-rules: a clean tree failed" >&2
     fail=1
 }

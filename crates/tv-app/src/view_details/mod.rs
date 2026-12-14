@@ -17,7 +17,7 @@ use glass_bench_core::input::Point;
 use glass_bench_core::router::{Hits, Reaction, Surface};
 use glass_bench_core::scroll::FocusVia;
 use crate::stage::Stage;
-use crate::ui::{self, Backdrop, FocusAnim, INK, paper};
+use crate::ui::{self, Backdrop, FocusAnim, ink, paper};
 use crate::view_home::Outcome;
 
 const RAIL_TOP: f32 = 850.0;
@@ -54,6 +54,7 @@ pub struct DetailsView {
     view_w: f32,
     text_w: f32,
     hits: Hits,
+    notice: crate::notice_card::NoticeCard,
     fixable: bool,
     io: PageIo,
 }
@@ -152,6 +153,7 @@ impl DetailsView {
             view_w: 1920.0,
             text_w: 1180.0,
             hits: crate::ui::hits(),
+            notice: crate::notice_card::NoticeCard::new(),
             io: PageIo::default(),
             fixable: crate::data::metadata_enricher(&crate::config::config_dir())
                 .is_some_and(|m| m.mode(&item_provider) != tv_core::metadata::Mode::Off),
@@ -482,6 +484,7 @@ impl DetailsView {
     }
 
     pub fn step(&mut self, dt: f32, env: &Env) {
+        self.notice.step(dt);
         if let Some(job) = &mut self.preplay {
             if let Some(pre) = job.poll() {
                 self.preplay = None;

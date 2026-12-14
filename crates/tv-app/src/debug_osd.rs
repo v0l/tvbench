@@ -1,7 +1,8 @@
 use glass_bench_render::{Painter, TextStyle};
-use tv_core::geom::{Color, Rect};
+use tv_core::geom::Rect;
 
 use crate::layout::Layout;
+use crate::theme::Hue;
 use crate::play_metrics::{UiMeter, log_line, stats_lines};
 use crate::player::PipelineReading;
 
@@ -53,14 +54,14 @@ impl DebugOsd {
     pub fn paint(&self, p: &mut Painter, lay: &Layout, stats: Option<&PipelineReading>, wall: &str) {
         let lines = self.lines(stats, wall);
         let r = panel_rect(lay, lines.len());
-        p.fill(r, 10.0, Color::BLACK.alpha(0.72));
+        p.fill(r, 10.0, Hue::OsdPlate.color().alpha(0.72));
         let text_w = r.w - 2.0 * PAD;
         for (i, line) in lines.iter().enumerate() {
             p.text(
                 r.x + PAD,
                 r.y + PAD + i as f32 * LINE_H,
                 line,
-                TextStyle::new(TEXT_SIZE, 500, Color::WHITE.alpha(0.95)).width(text_w).lines(1),
+                TextStyle::new(TEXT_SIZE, 500, Hue::OsdText.color().alpha(0.95)).width(text_w).lines(1),
             );
         }
         let spark = Rect::new(r.x + PAD, r.y + PAD + lines.len() as f32 * LINE_H, text_w, SPARK_H - PAD);
@@ -70,9 +71,9 @@ impl DebugOsd {
         for (i, v) in values.iter().enumerate() {
             let h = (v / top).clamp(0.02, 1.0) * spark.h;
             let colour = if *v > crate::play_metrics::STALL_MS {
-                Color::new(1.0, 0.35, 0.3, 1.0)
+                Hue::Stall.color()
             } else {
-                Color::new(0.4, 0.9, 0.5, 1.0)
+                Hue::Smooth.color()
             };
             p.fill(Rect::new(spark.x + i as f32 * bar_w, spark.y + spark.h - h, (bar_w - 1.0).max(1.0), h), 0.0, colour);
         }

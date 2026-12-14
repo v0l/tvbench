@@ -1134,7 +1134,7 @@ impl Editor {
                     self.stage = Stage::Keyboard {
                         key: "address",
                         keyboard: Box::new(
-                            Keyboard::new(false, "Look").with_text(&self.probe_host),
+                            Keyboard::qwerty(false, "Look").with_text(&self.probe_host),
                         ),
                         notice: None,
                     };
@@ -1351,7 +1351,7 @@ impl Editor {
         let user = self.values.get("username").cloned().unwrap_or_default();
         self.stage = Stage::Keyboard {
             key: "username",
-            keyboard: Box::new(Keyboard::new(false, "Next").with_text(&user)),
+            keyboard: Box::new(Keyboard::qwerty(false, "Next").with_text(&user)),
             notice: None,
         };
     }
@@ -1384,7 +1384,7 @@ impl Editor {
                 };
                 self.stage = Stage::Keyboard {
                     key: f.key,
-                    keyboard: Box::new(Keyboard::new(f.is_secret(), "Done").with_text(&text)),
+                    keyboard: Box::new(Keyboard::qwerty(f.is_secret(), "Done").with_text(&text)),
                     notice: None,
                 };
             }
@@ -1431,7 +1431,7 @@ impl Editor {
             self.values.insert("username".into(), text);
             self.stage = Stage::Keyboard {
                 key: "password",
-                keyboard: Box::new(Keyboard::new(true, "Sign in")),
+                keyboard: Box::new(Keyboard::qwerty(true, "Sign in")),
                 notice: None,
             };
             return Vec::new();

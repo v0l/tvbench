@@ -10,7 +10,7 @@ use tv_core::text_field::Edit;
 use crate::app::Env;
 use crate::jobs::Job;
 use crate::osk;
-use crate::panel::{Panel, PanelOutcome, PanelRow, paint_backdrop, paint_plain_list};
+use crate::panel::{Panel, PanelOutcome, PanelRow, paint_backdrop};
 use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 use crate::ui::{self, txt};
@@ -39,6 +39,7 @@ pub struct FixMatchView {
     last_key_focus: Option<(usize, usize)>,
     t: f32,
     hits: Hits,
+    list: crate::panel_list::PanelList,
 }
 
 pub fn offered(item: &MediaItem) -> bool {
@@ -80,6 +81,7 @@ impl FixMatchView {
             last_key_focus: None,
             t: 0.0,
             hits: crate::ui::hits(),
+            list: crate::panel_list::PanelList::new(),
         }
     }
 
@@ -175,7 +177,7 @@ impl FixMatchView {
                     return PanelOutcome::Reload;
                 }
             }
-            Act::EnterId(svc) => self.entry = Some((svc, Keyboard::new(false, "Use"))),
+            Act::EnterId(svc) => self.entry = Some((svc, Keyboard::qwerty(false, "Use"))),
             Act::NoMatch => {
                 let _ = e.choose_none(&self.key);
                 return PanelOutcome::Reload;
@@ -241,6 +243,7 @@ impl Panel for FixMatchView {
 
     fn step(&mut self, dt: f32, env: &Env) {
         self.t += dt;
+        self.list.step(dt);
         if let Some(job) = &mut self.job
             && let Some(r) = job.poll()
         {
@@ -267,7 +270,7 @@ impl Panel for FixMatchView {
         paint_backdrop(p, env);
         if let Some((svc, kb)) = &self.entry {
             self.hits.begin();
-            osk::paint_entry(
+            osk::show_entry(
                 st,
                 p,
                 &mut self.hits,
@@ -292,7 +295,12 @@ impl Panel for FixMatchView {
         } else {
             format!("Pick the right match for {}", self.title)
         };
-        paint_plain_list(p, &mut self.hits, env, "Fix match", &sub, &rows, self.sel);
+        self.list.paint(
+            p,
+            &mut self.hits,
+            env,
+            &crate::panel_list::ListLook::of("Fix match", &sub, &rows, self.sel),
+        );
     }
 
     fn hits(&self) -> &Hits {

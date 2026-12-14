@@ -648,7 +648,7 @@ impl Setup {
                 Some(n) if n.secured => {
                     self.screen = Screen::WifiPassword {
                         network: n.clone(),
-                        keyboard: Keyboard::new(true, "Join"),
+                        keyboard: Keyboard::qwerty(true, "Join"),
                     };
                     Vec::new()
                 }
@@ -662,7 +662,7 @@ impl Setup {
                         Some(n) if n.secured => {
                             self.screen = Screen::WifiPassword {
                                 network: n,
-                                keyboard: Keyboard::new(true, "Join"),
+                                keyboard: Keyboard::qwerty(true, "Join"),
                             };
                             Vec::new()
                         }

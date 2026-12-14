@@ -88,6 +88,10 @@ impl SettingsView {
             }
             Pref::ReducedMotion => env.settings.reduced = truth(value).unwrap_or(false),
             Pref::HighContrast => env.settings.high_contrast = truth(value).unwrap_or(false),
+            Pref::Style => {
+                let i = index(value).unwrap_or(0).min(crate::theme::STYLES.len() - 1);
+                env.settings.style = crate::theme::STYLES[i].to_string();
+            }
             Pref::KeyHints => env.settings.key_hints = truth(value).unwrap_or(true),
             Pref::Screensaver => {
                 let n = super::idle_choices().len();

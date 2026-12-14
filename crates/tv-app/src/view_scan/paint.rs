@@ -98,14 +98,14 @@ impl ScanScreen {
             &head,
             TextStyle::new(34.0, 700, txt(1.0)).width(line_w).lines(1),
         );
-        let (word, rgb) = lock_chip(v.board.lock(v.now_ms));
+        let (word, hue) = lock_chip(v.board.lock(v.now_ms));
         let chip = Rect::new(rect.right() - 24.0 - chip_w, rect.y + 16.0, chip_w, 48.0);
-        p.fill(chip, 24.0, Color::hex(rgb));
+        p.fill(chip, 24.0, hue.color());
         p.text(
             chip.x,
             chip.y + (chip.h - 26.0 * 1.25) * 0.5,
             word,
-            TextStyle::new(26.0, 700, INK)
+            TextStyle::new(26.0, 700, ink())
                 .width(chip.w)
                 .align(TextAlign::Center)
                 .lines(1),
@@ -185,7 +185,7 @@ impl ScanScreen {
             }
             let hot = sel && focused;
             let (c, sub) = if hot {
-                (INK, INK.alpha(0.7))
+                (ink(), ink().alpha(0.7))
             } else if row.dim {
                 (txt(0.45), txt(0.35))
             } else {
@@ -254,7 +254,7 @@ impl ScanScreen {
             }
             let on = hot && focused;
             let (c, sub) = if on {
-                (INK, INK.alpha(0.7))
+                (ink(), ink().alpha(0.7))
             } else {
                 (txt(0.92), txt(0.55))
             };
@@ -283,14 +283,14 @@ impl ScanScreen {
                 p,
                 kind,
                 if f.kind == Kind::Tv { "TV" } else { "Radio" },
-                if on { INK } else { paper(0.85) },
+                if on { ink() } else { paper(0.85) },
             );
             if f.hd {
                 tag(
                     p,
                     Rect::new(rr.right() - 36.0 - 64.0, y + 9.0, 52.0, 34.0),
                     "HD",
-                    if on { INK } else { Color::hex(0x6fb4e8) },
+                    if on { ink() } else { crate::theme::Hue::HdBadge.color() },
                 );
             }
             if f.encrypted {
@@ -298,7 +298,7 @@ impl ScanScreen {
                     p,
                     rr.right() - 26.0,
                     y + SV_H * 0.5,
-                    if on { INK } else { Color::hex(0xd9a441) },
+                    if on { ink() } else { crate::theme::Hue::Warning.color() },
                 );
             }
         }

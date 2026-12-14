@@ -241,13 +241,7 @@ pub fn neighbour(list: &[LiveEntry], current: &MediaId, step: i32) -> Option<usi
 }
 
 pub fn meter_bars(percent: u8) -> usize {
-    match percent {
-        0 => 0,
-        1..=25 => 1,
-        26..=50 => 2,
-        51..=75 => 3,
-        _ => 4,
-    }
+    glass_bench_widgets::tree::meter_lit(f32::from(percent) / 100.0)
 }
 
 pub fn reading_text(r: &SignalReading) -> String {

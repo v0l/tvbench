@@ -24,11 +24,11 @@ use crate::jobs::Job;
 use crate::osk;
 use glass_bench_core::router::Hits;
 use crate::stage::Stage;
-use crate::ui::{self, INK, txt};
+use crate::ui::{self, ink, txt};
 use crate::view_settings::SourceState;
 
 const ROW_PITCH: f32 = 104.0;
-const ERROR: u32 = 0xff9a8a;
+use crate::theme::Hue;
 const WAIT_LIMIT: f32 = 45.0;
 const LOAD_LIMIT: f32 = 25.0;
 const RESCAN_DELAY: f32 = 3.0;
@@ -147,6 +147,8 @@ pub struct NetworkView {
     t: f32,
     visible: usize,
     hits: Hits,
+    flow: crate::flow_list::FlowList,
+    head: crate::page_head::PageHead,
     closed: bool,
 }
 
@@ -179,6 +181,8 @@ impl NetworkView {
             t: 0.0,
             visible: 6,
             hits: crate::ui::hits(),
+            flow: crate::flow_list::FlowList::new(),
+            head: crate::page_head::PageHead::new(),
             closed: false,
         };
         v.reload();
@@ -367,6 +371,7 @@ impl NetworkView {
     pub fn step(&mut self, dt: f32, env: &Env, state: &NetworkState) {
         self.t += dt;
         self.hits.step_rows(dt);
+        self.flow.step(dt);
         self.appear.step(dt);
         if self.state != *state {
             self.state = state.clone();

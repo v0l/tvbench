@@ -1,44 +1,13 @@
+use glass_bench_render::{Painter, TextStyle};
+use glass_bench_ui::{KeyTone, key};
 use tv_core::geom::Rect;
-use glass_bench_render::{Painter, TextAlign, TextStyle};
-
-use crate::ui::{INK, paper};
 
 pub fn system_keyboard() -> bool {
     cfg!(feature = "ios")
 }
 
-pub fn paint_key(p: &mut Painter, rect: Rect, label: &str, focus: f32, size: f32, primary: bool) {
-    let f = focus.clamp(0.0, 1.0);
-    if crate::ui::pointer_mode() && f > 0.02 {
-        let rest = if primary { 0.2 } else { 0.10 };
-        p.fill(rect, 24.0, paper(crate::ui::hover_fill(rest) * f));
-        p.ring(rect.inflate(2.0), 26.0, 4.0, paper(0.95 * f));
-        p.text(
-            rect.x,
-            rect.y + (rect.h - size * 1.25) * 0.5,
-            label,
-            TextStyle::new(size, 700, paper(1.0))
-                .width(rect.w)
-                .align(TextAlign::Center),
-        );
-        return;
-    }
-    p.push_scale_about(rect.x + rect.w * 0.5, rect.y + rect.h * 0.5, 1.0 + 0.1 * f);
-    if f > 0.02 {
-        p.glow(rect, 24.0, 36.0, paper(0.28 * f));
-    }
-    let rest = if primary { 0.2 } else { 0.10 };
-    p.fill(rect, 24.0, paper(rest + (0.96 - rest) * f));
-    let col = paper(0.9).mix(INK, f);
-    p.text(
-        rect.x,
-        rect.y + (rect.h - size * 1.25) * 0.5,
-        label,
-        TextStyle::new(size, 700, col)
-            .width(rect.w)
-            .align(TextAlign::Center),
-    );
-    p.pop_transform();
+pub fn show_key(p: &mut Painter, rect: Rect, label: &str, focus: f32, tone: KeyTone) {
+    key(p, &crate::ui::skin(), rect, label, focus, tone);
 }
 
 pub struct EntryPaint<'a> {
@@ -51,7 +20,7 @@ pub struct EntryPaint<'a> {
     pub line_color: tv_core::geom::Color,
 }
 
-pub fn paint_entry(
+pub fn show_entry(
     st: &mut crate::stage::Stage,
     p: &mut Painter,
     hits: &mut glass_bench_core::router::Hits,
@@ -94,10 +63,10 @@ pub fn paint_entry(
         },
     );
     hits.set_field(geom);
-    paint_keys(p, hits, e.kb, e.keys, x, 372.0 + dy);
+    show_keys(p, hits, e.kb, e.keys, x, 372.0 + dy);
 }
 
-pub fn paint_keys(
+pub fn show_keys(
     p: &mut Painter,
     hits: &mut glass_bench_core::router::Hits,
     kb: &tv_core::setup::Keyboard,
@@ -105,43 +74,35 @@ pub fn paint_keys(
     x: f32,
     keys_y: f32,
 ) {
-    use tv_core::setup::keyboard::{ACTION_ROW, ACTION_W, COLS, KEY_GAP, KEY_W, ROWS};
     const KEY_H: f32 = 80.0;
-    let letter_rows = if system_keyboard() { 0 } else { ROWS.len() };
+    let l = kb.layout();
+    let unit = 96.0;
+    let pitch = KEY_H + l.key_gap * unit;
+    let letter_rows = if system_keyboard() { 0 } else { l.row_count() };
     for r in 0..letter_rows {
-        for c in 0..COLS {
+        for c in 0..l.rows[r].chars().count() {
             let Some(cell) = kb.cell(r, c) else {
                 continue;
             };
+            let (a, b) = l.key_span(c);
             let rect = Rect::new(
-                x + c as f32 * (KEY_W + KEY_GAP),
-                keys_y + r as f32 * (KEY_H + KEY_GAP),
-                KEY_W,
+                x + a * unit,
+                keys_y + r as f32 * pitch,
+                (b - a) * unit,
                 KEY_H,
             );
             hits.item(rect, None, r, c);
-            paint_key(p, rect, &kb.label(cell), keys.amt(r, c), 36.0, false);
+            show_key(p, rect, &kb.label(cell), keys.amt(r, c), KeyTone::Plain);
         }
     }
-    let mut kx = x;
-    let y = keys_y + ACTION_ROW as f32 * (KEY_H + KEY_GAP) + 8.0;
-    for (c, w) in ACTION_W.iter().enumerate() {
-        let Some(cell) = kb.cell(ACTION_ROW, c) else {
+    let y = keys_y + l.action_row() as f32 * pitch + 8.0;
+    for (c, (a, b)) in l.action_spans().into_iter().enumerate() {
+        let Some(cell) = kb.cell(l.action_row(), c) else {
             continue;
         };
-        let rect = Rect::new(kx, y, *w, KEY_H);
-        hits.item(rect, None, ACTION_ROW, c);
-        let primary = matches!(cell, tv_core::setup::Cell::Done);
-        let lit = matches!(cell, tv_core::setup::Cell::Shift) && kb.shift;
-        paint_key(
-            p,
-            rect,
-            &kb.label(cell),
-            keys.amt(ACTION_ROW, c).max(if lit { 0.5 } else { 0.0 }),
-            30.0,
-            primary,
-        );
-        kx += w + KEY_GAP;
+        let rect = Rect::new(x + a * unit, y, (b - a) * unit, KEY_H);
+        hits.item(rect, None, l.action_row(), c);
+        let tone = KeyTone::of(cell, kb.shift);
+        show_key(p, rect, &kb.label(cell), keys.amt(l.action_row(), c), tone);
     }
 }
-

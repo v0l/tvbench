@@ -118,7 +118,7 @@ pub fn panel_rect(st: &mut Stage, info: &ProgrammeInfo, bar: Rect, top: f32, w_m
 }
 
 pub fn paint_panel(p: &mut Painter, rect: Rect, info: &ProgrammeInfo, accent: tv_core::geom::Color) -> PanelHits {
-    p.shadow(rect, 32.0, 50.0, tv_core::geom::Color::BLACK.alpha(0.5), 0.0, 12.0);
+    p.shadow(rect, 32.0, 50.0, crate::theme::Hue::Shadow.color().alpha(0.5), 0.0, 12.0);
     ui::glass(p, rect, 32.0, 0.8);
     let inner = rect.w - PAD * 2.0;
     let x = rect.x + PAD;
@@ -190,7 +190,7 @@ pub fn paint_panel(p: &mut Painter, rect: Rect, info: &ProgrammeInfo, accent: tv
         back.x,
         back.y + (back.h - 28.0 * 1.25) * 0.5,
         "Back",
-        TextStyle::new(28.0, 700, ui::INK)
+        TextStyle::new(28.0, 700, ui::ink())
             .width(back.w)
             .align(glass_bench_render::TextAlign::Center)
             .lines(1),

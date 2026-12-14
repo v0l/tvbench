@@ -302,6 +302,11 @@ impl SettingsView {
                 idle_label(env.settings.screensaver),
                 s("Slow backdrops after the box sits idle"),
             ),
+            Pref::Style => (
+                s("Style"),
+                super::style_label(&env.settings.style),
+                s("Colours, corners and surfaces of every screen"),
+            ),
             Pref::Deinterlace => (
                 s("Deinterlacing"),
                 env.settings.deinterlace.mode.label().to_string(),

@@ -10,7 +10,7 @@ use crate::layout::Layout;
 use crate::playback::Playback;
 use crate::screensaver::Screensaver;
 use crate::stage::Stage;
-use crate::ui::{self, INK, paper};
+use crate::ui::{self, ink, paper};
 use crate::view_details::DetailsView;
 use crate::view_home::{HomeView, Outcome, SourceCmd};
 use crate::view_library::{Library, LibraryView};
@@ -84,6 +84,7 @@ struct SimpleSettings {
     quality: &'static str,
     overscan: u32,
     screensaver: usize,
+    style: String,
     refresh_match: tv_core::refresh::Match,
 }
 
@@ -98,6 +99,7 @@ impl SimpleSettings {
             quality: crate::view_settings::quality_key(s.quality),
             overscan: s.overscan,
             screensaver: s.screensaver,
+            style: s.style.clone(),
             refresh_match: s.refresh_match,
         }
     }
@@ -113,6 +115,7 @@ impl SimpleSettings {
             ("quality", json!(self.quality)),
             ("safe_area", json!(self.overscan)),
             ("screensaver", json!(self.screensaver)),
+            ("style", json!(self.style)),
             ("refresh_match", json!(self.refresh_match)),
         ]
     }
@@ -1560,6 +1563,9 @@ impl App {
         if let Some(v) = stored("refresh_match").and_then(|v| serde_json::from_value(v).ok()) {
             s.refresh_match = v;
         }
+        if let Some(v) = stored("style").and_then(|v| v.as_str().map(str::to_string)) {
+            s.style = crate::theme::style_or_default(&v).to_string();
+        }
         self.saved_simple = Some(SimpleSettings::of(s));
         self.persist_dir = Some(dir.to_path_buf());
         self.env.audio.persist_to(dir);
@@ -2296,6 +2302,7 @@ impl App {
     }
 
     pub fn step(&mut self, dt: f32) {
+        crate::theme::install(&self.env.settings.style);
         self.tick_zap();
         self.sync_programme_ready();
         if let Some(p) = &mut self.panel {
@@ -2552,14 +2559,32 @@ impl App {
             info_scroll: &c.info_scroll,
             menu_scroll: &c.menu_scroll,
         };
-        let accent = tv_core::geom::Color::new(0.55, 0.78, 1.0, 1.0);
+        let accent = crate::theme::Hue::PlayerAccent.color();
         let hits = crate::overlay_view::paint(st, p, &view, lay, accent);
         if s.phase == Phase::Paused
             && self.pause_card
             && !c.overlay.visible()
             && let Some(text) = synopsis.as_deref()
         {
-            crate::overlay_view::paint_pause_card(st, p, s, text, episode.as_deref(), lay);
+            let w = (lay.col_w() * 0.55).clamp(640.0, 1000.0);
+            let mut lines = vec![crate::overlay_cards::CardLine::new(
+                &s.title,
+                glass_bench_widgets::Role::Title,
+                2,
+            )];
+            if let Some(line) = episode.as_deref() {
+                lines.push(crate::overlay_cards::CardLine::new(
+                    line,
+                    glass_bench_widgets::Role::Body,
+                    1,
+                ));
+            }
+            lines.push(crate::overlay_cards::CardLine::new(
+                text,
+                glass_bench_widgets::Role::Body,
+                6,
+            ));
+            st.cards.fitted_card(p, (lay.col_x(), 96.0), w, &lines);
         }
         hits
     }
@@ -2683,6 +2708,8 @@ impl App {
             self.env.ladder.render_scale
         };
         st.reduced = self.env.settings.reduced;
+        crate::theme::install(&self.env.settings.style);
+        ui::set_quality(st.r.quality);
         ui::set_high_contrast(self.env.settings.high_contrast);
         ui::set_scroll_anchor(self.env.settings.scroll_anchor);
         ui::set_pointer_mode(
@@ -2707,7 +2734,7 @@ impl App {
                 Rect::new(right, hole.y, w - right, hole.h),
             ] {
                 if bar.w > 0.0 && bar.h > 0.0 {
-                    p.fill(bar, 0.0, tv_core::geom::Color::BLACK);
+                    p.fill(bar, 0.0, crate::theme::Hue::Letterbox.color());
                 }
             }
         }
@@ -2751,7 +2778,7 @@ impl App {
                 lay.full,
                 0.0,
                 (0.5, 0.5),
-                tv_core::geom::Color::WHITE,
+                crate::theme::Hue::Image.color(),
             );
         }
         let hits = self
@@ -3114,7 +3141,7 @@ fn clock_text(secs: f64) -> String {
 
 fn paint_now_playing(st: &mut Stage, p: &mut Painter, s: &crate::playback::Session, lay: &Layout) {
     use crate::playback::Phase;
-    p.fill(lay.full, 0.0, INK.alpha(0.94));
+    p.fill(lay.full, 0.0, ink().alpha(0.94));
     let x = lay.col_x() + 64.0;
     let cw = lay.col_w() - 128.0;
     let status = match &s.phase {

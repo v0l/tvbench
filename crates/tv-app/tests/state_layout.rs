@@ -1278,7 +1278,7 @@ fn write_still(st: &mut Stage, app: &mut App, w: f32, h: f32, name: &str) {
     let Ok(dir) = std::env::var("TVBENCH_SHOTS") else {
         return;
     };
-    for _ in 0..3 {
+    for _ in 0..30 {
         frame(app, st, w, h);
     }
     st.begin_frame(1.0 / 60.0);
@@ -1314,12 +1314,15 @@ fn the_metadata_and_fix_match_panels_are_checked_with_the_back_pill() {
 #[test]
 fn metadata_screens_write_stills() {
     let mut st = stage();
-    for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0), (3840.0, 2160.0), (390.0, 844.0)] {
+    for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0), (3840.0, 2160.0), (390.0, 844.0), (412.0, 900.0)] {
         let mut app = metadata();
         app.press(Key::Down);
         write_still(&mut st, &mut app, w, h, "metadata");
         let mut app = fixmatch();
         write_still(&mut st, &mut app, w, h, "fixmatch");
+        let mut app = tuner();
+        app.press(Key::Down);
+        write_still(&mut st, &mut app, w, h, "tuner");
         let mut app = stress_app();
         app.wait_loaded();
         let mut item = tv_core::media::MediaItem::new(

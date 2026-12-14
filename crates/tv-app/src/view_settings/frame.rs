@@ -1,4 +1,5 @@
 use glass_bench_core::focus::{FocusGrid, RowSpec};
+use crate::theme::Hue;
 use glass_bench_core::input::{Event, Point};
 use glass_bench_core::settings::RowKind;
 use glass_bench_core::{Rect, Scale};
@@ -7,12 +8,11 @@ use glass_bench_core::scale::MIN_TOUCH_DP;
 use glass_bench_ui::Surface;
 use glass_bench_widgets::settings::{Page, category_id, option_id, row_id};
 use glass_bench_widgets::{Align, Id, Query, Responses, Space, Tree};
-use tv_core::geom::Color;
 
 use crate::page::Ambient;
 use crate::measure::SharedMeasure;
 use crate::stage::Stage;
-use crate::ui::{self, INK};
+use crate::ui;
 
 use super::{BOTTOM, Card, Cell, Change, SOURCE_BUTTONS, SettingsView, TOP, UNIT, look_for};
 
@@ -393,20 +393,15 @@ impl SettingsView {
     pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &impl Ambient) {
         let lay = env.layout();
         let e = self.appear.value();
-        p.gradient(lay.full, 0.0, INK, Color::hex(0x15202f), 160.0);
-        p.radial(
-            Rect::new(-300.0, 300.0, 1400.0, 1000.0),
-            0.0,
-            Color::hex(0x2f6b7a).alpha(0.25),
-            Color::hex(0x2f6b7a).alpha(0.0),
+        ui::backdrop(
+            p,
+            lay.full,
+            Hue::WashTeal,
+            &[
+                ui::Glow { rect: Rect::new(-300.0, 300.0, 1400.0, 1000.0), hue: Hue::GlowTealSettings },
+                ui::Glow { rect: Rect::new(lay.w - 1100.0, -200.0, 1200.0, 900.0), hue: Hue::GlowTealFaint },
+            ],
         );
-        p.radial(
-            Rect::new(lay.w - 1100.0, -200.0, 1200.0, 900.0),
-            0.0,
-            Color::hex(0x2f6b7a).alpha(0.12),
-            Color::hex(0x2f6b7a).alpha(0.0),
-        );
-        p.snapshot_backdrop();
         ui::clock(p, &st.wall, lay);
         self.publish_hits();
         p.push_alpha(e);

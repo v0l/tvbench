@@ -5,7 +5,8 @@ use crate::layout::Layout;
 use crate::list_scroll::ListScroll;
 use crate::overlay_view::Placed;
 use crate::playback_info::{PlaybackInfo, Row, Section};
-use crate::ui::{INK, glass, paper, txt};
+use crate::theme::Hue;
+use crate::ui::{ink, glass, paper, txt};
 
 pub const ROW_H: f32 = 44.0;
 pub const TITLE_ROW_H: f32 = 56.0;
@@ -70,8 +71,8 @@ fn tone(mode: &str) -> Tone {
 fn tone_fill(t: Tone, accent: Color) -> Color {
     match t {
         Tone::Direct => accent,
-        Tone::Remux => Color::new(0.80, 0.90, 1.0, 1.0),
-        Tone::Transcode => Color::new(1.0, 0.74, 0.38, 1.0),
+        Tone::Remux => Hue::Remux.color(),
+        Tone::Transcode => Hue::Notice.color(),
         Tone::Unknown => paper(0.8),
     }
 }
@@ -193,12 +194,12 @@ pub fn paint_stats(
     let h = panel_height(lay, placed, content_h);
     let w = placed.bar.w;
     let rect = Rect::new(placed.bar.x, placed.bar.y - 24.0 - h, w, h);
-    p.shadow(rect, 32.0, 50.0, Color::BLACK.alpha(0.5), 0.0, 12.0);
+    p.shadow(rect, 32.0, 50.0, Hue::Shadow.color().alpha(0.5), 0.0, 12.0);
     glass(p, rect, 32.0, 0.8);
 
     let mode = mode_text(info);
     let t = tone(mode);
-    let mode_style = TextStyle::new(28.0, 700, INK).lines(1);
+    let mode_style = TextStyle::new(28.0, 700, ink()).lines(1);
     let pill_w = (mode.chars().count() as f32 * 15.5 + 56.0).min(w * 0.5);
     let pill = Rect::new(rect.right() - PAD - pill_w, rect.y + 24.0, pill_w, 52.0);
     p.fill(pill, 26.0, tone_fill(t, accent));
@@ -332,7 +333,7 @@ fn value_truncated(
 ) -> bool {
     measure(
         &r.value,
-        &value_style(Color::WHITE, value_width(col_w, !r.label.is_empty(), narrow), narrow),
+        &value_style(Hue::OsdText.color(), value_width(col_w, !r.label.is_empty(), narrow), narrow),
     )
 }
 
@@ -374,8 +375,8 @@ fn paint_column(
                         p.glow(rr, 14.0, 24.0, accent.alpha(0.35));
                         p.fill(rr, 14.0, paper(0.96));
                     }
-                    let label_c = if f { INK.alpha(0.7) } else { txt(0.6) };
-                    let value_c = if f { INK } else { txt(0.96) };
+                    let label_c = if f { ink().alpha(0.7) } else { txt(0.6) };
+                    let value_c = if f { ink() } else { txt(0.96) };
                     let button_w = r.action.map_or(0.0, |_| ACTION_W + 16.0);
                     if let Some(action) = r.action {
                         let b = Rect::new(
@@ -389,7 +390,7 @@ fn paint_column(
                             b.x,
                             b.y + (b.h - 22.0 * 1.25) * 0.5,
                             action.label(),
-                            TextStyle::new(22.0, 700, INK).width(b.w).align(TextAlign::Center).lines(1),
+                            TextStyle::new(22.0, 700, ink()).width(b.w).align(TextAlign::Center).lines(1),
                         );
                     }
                     if narrow {
@@ -442,9 +443,9 @@ fn fade_edge(p: &mut Painter, area: Rect, top: bool) {
         Rect::new(area.x, area.bottom() - h, area.w, h)
     };
     let (from, to) = if top {
-        (INK.alpha(0.7), INK.alpha(0.0))
+        (ink().alpha(0.7), ink().alpha(0.0))
     } else {
-        (INK.alpha(0.0), INK.alpha(0.7))
+        (ink().alpha(0.0), ink().alpha(0.7))
     };
     p.gradient(r, 0.0, from, to, 180.0);
 }

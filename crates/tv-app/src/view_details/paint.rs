@@ -9,24 +9,24 @@ impl DetailsView {
         let full = lay.full;
         let e = self.enter.value();
         self.backdrop.show(st, &self.item, reduced);
-        let drift = ui::drift_for(self.t, reduced);
+        let drift = ui::ambient_drift(st, self.t, reduced);
         let accent = self.backdrop.paint(st, p, full, drift);
         p.snapshot_backdrop();
         p.push_alpha(e);
         p.blurred_backdrop(full, 0.0, 0.85);
-        p.fill(full, 0.0, INK.alpha(0.5));
+        p.fill(full, 0.0, ink().alpha(0.5));
         p.gradient(
             Rect::new(full.x, full.y, full.w, 300.0),
             0.0,
-            INK.alpha(0.6),
-            INK.alpha(0.0),
+            ink().alpha(0.6),
+            ink().alpha(0.0),
             180.0,
         );
         p.gradient(
             Rect::new(full.x, full.bottom() - 480.0, full.w, 480.0),
             0.0,
-            INK.alpha(0.0),
-            INK.alpha(0.85),
+            ink().alpha(0.0),
+            ink().alpha(0.85),
             180.0,
         );
         p.pop_alpha();
@@ -106,7 +106,7 @@ impl DetailsView {
         let by = by + slots.last().map_or(0.0, |s| s.y);
         let mut warn_h = 0.0;
         if let Some(w) = self.warn.clone() {
-            warn_h = self.paint_warning(st, p, &w, tx, by + 108.0, tw, accent);
+            warn_h = self.warning_block(st, p, &w, tx, by + 108.0, tw, accent);
         }
         if !self.item.cast.is_empty() {
             let line = format!("Cast   {}", self.item.cast.join(", "));
@@ -180,12 +180,11 @@ impl DetailsView {
             p.pop_clip();
             p.pop_alpha();
         }
-        let _ = Color::WHITE;
         let _: Option<MediaId> = None;
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn paint_warning(
+    pub(super) fn warning_block(
         &mut self,
         st: &mut Stage,
         p: &mut Painter,
@@ -195,41 +194,15 @@ impl DetailsView {
         max_w: f32,
         accent: Color,
     ) -> f32 {
-        let size = 26.0;
-        let pad = 22.0;
-        let icon = 34.0;
-        let text_w = max_w.min(1100.0) - icon - pad * 3.0;
         let mut text = w.sentence.clone();
         if let Some(n) = &w.note {
             text.push(' ');
             text.push_str(n);
         }
-        let style = TextStyle::new(size, 500, crate::ui::txt(0.92)).width(text_w);
-        let lines = st.r.measure_text(&text, &style).lines.max(1) as f32;
-        let h = (lines * size * 1.3 + 28.0).max(60.0);
-        let rect = Rect::new(x, y, text_w + icon + pad * 3.0, h);
-        let f = self.anim.amt(1, 0).clamp(0.0, 1.0);
-        glass_bench_ui::pill_focus(p, &ui::skin(), rect, 18.0, f, 0.14, 24.0);
-        p.ring(rect, 18.0, 2.0, Color::new(1.0, 0.74, 0.38, 0.55 + 0.4 * f));
-        let ic = Rect::new(x + pad, y + (h - icon) * 0.5, icon, icon);
-        p.ring(ic, icon * 0.5, 3.0, Color::new(1.0, 0.74, 0.38, 1.0));
-        p.text(
-            ic.x,
-            ic.y + (icon - 24.0 * 1.25) * 0.5,
-            "!",
-            TextStyle::new(24.0, 800, Color::new(1.0, 0.74, 0.38, 1.0))
-                .width(icon)
-                .align(glass_bench_render::TextAlign::Center)
-                .lines(1),
-        );
-        p.text(
-            x + pad * 2.0 + icon,
-            y + (h - lines * size * 1.3) * 0.5,
-            &text,
-            style,
-        );
+        let focused = self.grid.focus().row == 1;
+        let rect = self.notice.paint(p, (x, y), max_w, &text, focused);
         self.hits.item(rect, None, 1, 0);
-        let mut total = h + 12.0;
+        let mut total = rect.h + 12.0;
         if let Some(label) = w.target_label() {
             let by = y + total;
             let bw = ui::button(

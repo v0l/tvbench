@@ -1,0 +1,183 @@
+use glass_bench_render::Painter;
+use glass_bench_widgets::look::glass_stack;
+use glass_bench_widgets::{Align, Id, Query, Responses, Role, Space, Surface, SurfaceStyle, Tree};
+use tv_core::geom::{Color, Rect};
+
+use crate::pane::Pane;
+use crate::theme::Hue;
+use crate::ui;
+
+const PILL: Id = Id::new("busy-pill");
+const SKIP: Id = Id::new("skip-button");
+const FIT: Id = Id::new("fitted-card");
+
+#[derive(Default)]
+pub struct OverlayCards {
+    pane: Pane,
+}
+
+pub struct CardLine<'a> {
+    pub text: &'a str,
+    pub role: Role,
+    pub lines: usize,
+}
+
+impl<'a> CardLine<'a> {
+    pub fn new(text: &'a str, role: Role, lines: usize) -> CardLine<'a> {
+        CardLine { text, role, lines }
+    }
+}
+
+fn glass_style(dark: f32) -> SurfaceStyle {
+    SurfaceStyle::new(glass_stack(&ui::theme(), dark))
+}
+
+fn card_lines(t: &mut Tree, lines: &[CardLine]) {
+    for l in lines {
+        let label = t.label(l.text).role(l.role).wrap_lines(l.lines);
+        if l.role != Role::Title {
+            label.dim();
+        }
+    }
+}
+
+impl OverlayCards {
+    pub fn new() -> OverlayCards {
+        OverlayCards::default()
+    }
+
+    pub fn step(&mut self, dt: f32) {
+        self.pane.step(dt);
+    }
+
+    pub fn busy_pill(
+        &mut self,
+        p: &mut Painter,
+        centre: (f32, f32),
+        max_w: f32,
+        label: &str,
+        reduced: bool,
+    ) {
+        let glass = glass_style(0.7);
+        let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
+            t.col().align(Align::Start);
+            t.row()
+                .id(PILL)
+                .surface(Surface::Overlay)
+                .effects(glass)
+                .align(Align::Center)
+                .gap(Space::Md)
+                .pad_xy(Space::Lg, Space::Sm)
+                .min_h(84.0);
+            t.busy().w(60.0).h(22.0);
+            t.label(label).role(Role::Button).wrap_lines(1);
+            t.end();
+            t.end();
+        };
+        let at = Rect::new(0.0, 0.0, max_w, 200.0);
+        self.pane.layout(at, reduced, &mut build);
+        let r = self.pane.ui.responses.get(PILL).rect;
+        let origin = Rect::new(
+            centre.0 - r.w * 0.5 - r.x,
+            centre.1 - r.h * 0.5 - r.y,
+            max_w,
+            200.0,
+        );
+        self.pane.run(p, origin, reduced, &mut build);
+    }
+
+    pub fn skip_button(
+        &mut self,
+        p: &mut Painter,
+        right_top: (f32, f32),
+        max_w: f32,
+        label: &str,
+        focused: bool,
+        accent: Color,
+    ) -> Rect {
+        let glass = glass_style(0.7);
+        let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
+            t.col().align(Align::Start);
+            let b = t
+                .button(SKIP, label)
+                .h(88.0)
+                .effects(glass)
+                .align_self(Align::Start, Align::Start);
+            if !focused {
+                b.passive();
+            }
+            t.end();
+        };
+        if focused {
+            self.pane.ui.set_focus(SKIP);
+        }
+        let at = Rect::new(0.0, 0.0, max_w, 140.0);
+        self.pane.layout(at, false, &mut build);
+        let r = self.pane.ui.responses.get(SKIP).rect;
+        let origin = Rect::new(right_top.0 - r.w - r.x, right_top.1 - r.y, max_w, 140.0);
+        let rect = Rect::new(right_top.0 - r.w, right_top.1, r.w, r.h);
+        if focused {
+            p.glow(rect, 44.0, 50.0, accent.alpha(0.55));
+        }
+        self.pane.run(p, origin, false, &mut build);
+        rect
+    }
+
+    pub fn fitted_card(
+        &mut self,
+        p: &mut Painter,
+        origin: (f32, f32),
+        w: f32,
+        lines: &[CardLine],
+    ) -> Rect {
+        let glass = glass_style(0.72);
+        let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
+            t.col().align(Align::Start);
+            t.panel()
+                .id(FIT)
+                .effects(glass)
+                .gap(Space::Sm)
+                .pad(Space::Lg)
+                .w(w)
+                .align(Align::Stretch);
+            card_lines(t, lines);
+            t.end();
+            t.end();
+        };
+        let at = Rect::new(origin.0, origin.1, w, 900.0);
+        self.pane.layout(at, false, &mut build);
+        let r = self.pane.ui.responses.get(FIT).rect;
+        let rect = Rect::new(origin.0 + r.x, origin.1 + r.y, r.w, r.h);
+        p.shadow(rect, 36.0, 60.0, Hue::Shadow.color().alpha(0.5), 0.0, 14.0);
+        self.pane.run(p, at, false, &mut build);
+        rect
+    }
+
+    pub fn text_card(
+        &mut self,
+        p: &mut Painter,
+        at: Rect,
+        lines: &[CardLine],
+        shadow: bool,
+        ring: Option<Color>,
+    ) -> Rect {
+        let glass = glass_style(0.8);
+        let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
+            t.panel()
+                .effects(glass)
+                .gap(Space::Sm)
+                .pad(Space::Lg)
+                .align(Align::Stretch);
+            card_lines(t, lines);
+            t.end();
+        };
+        if shadow {
+            p.shadow(at, 32.0, 50.0, Hue::Shadow.color().alpha(0.5), 0.0, 12.0);
+        }
+        if let Some(c) = ring {
+            p.ring(at.inflate(4.0), 36.0, 4.0, c);
+        }
+        self.pane.run(p, at, false, &mut build);
+        at
+    }
+}

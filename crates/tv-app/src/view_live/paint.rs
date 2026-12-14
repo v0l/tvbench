@@ -216,7 +216,7 @@ impl LiveView {
             p.fill(pr, 10.0, txt(0.08));
             if let Some(ready) = st.tex.get(&src, crate::textures::POSTER_SIZE) {
                 let uv = crate::ui::cover_uv(ready.size, pr.w / pr.h, (0.5, 0.5));
-                p.image(ready.tex, pr, 10.0, uv, tv_core::geom::Color::WHITE.alpha(ready.fade));
+                p.image(ready.tex, pr, 10.0, uv, crate::theme::Hue::Image.color().alpha(ready.fade));
             }
         }
         p.text(
@@ -286,7 +286,7 @@ impl LiveView {
                 b.x + size * 0.55,
                 b.y + (b.h - size * 1.25) * 0.5,
                 label,
-                TextStyle::new(size, 700, if lit { ui::INK } else { txt(0.95) })
+                TextStyle::new(size, 700, if lit { ui::ink() } else { txt(0.95) })
                     .width(b.w)
                     .lines(1),
             );
@@ -374,7 +374,7 @@ impl LiveView {
             return;
         }
         let g = self.geo;
-        let style = TextStyle::new(64.0, 800, ui::INK).width(300.0).lines(1);
+        let style = TextStyle::new(64.0, 800, ui::ink()).width(300.0).lines(1);
         let w = st.r.measure_text(&self.entry, &style).width + 80.0;
         let r = Rect::new(g.x + g.w * 0.5 - w * 0.5, g.area.y + 30.0, w, 110.0);
         p.fill(r, 40.0, paper(0.96));

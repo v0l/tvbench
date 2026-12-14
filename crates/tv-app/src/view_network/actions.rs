@@ -82,10 +82,10 @@ impl NetworkView {
 
     pub(super) fn open_entry(&mut self, kind: EntryKind) {
         let (kb, notice) = match &kind {
-            EntryKind::Password { .. } => (Keyboard::new(true, "Join"), None),
-            EntryKind::HiddenName => (Keyboard::new(false, "Next"), None),
+            EntryKind::Password { .. } => (Keyboard::qwerty(true, "Join"), None),
+            EntryKind::HiddenName => (Keyboard::qwerty(false, "Next"), None),
             EntryKind::Field(i) => (
-                Keyboard::new(false, "Done").with_text(&self.fields[*i]),
+                Keyboard::qwerty(false, "Done").with_text(&self.fields[*i]),
                 None,
             ),
             EntryKind::Hostname => {
@@ -94,7 +94,7 @@ impl NetworkView {
                     .as_ref()
                     .map(|s| s.hostname.clone())
                     .unwrap_or_default();
-                (Keyboard::new(false, "Save").with_text(&host), None)
+                (Keyboard::qwerty(false, "Save").with_text(&host), None)
             }
         };
         self.entry = Some(Entry { kind, kb, notice });

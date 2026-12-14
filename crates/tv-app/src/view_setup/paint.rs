@@ -1,32 +1,28 @@
 use super::*;
+use crate::theme::Hue;
 
 impl SetupView {
     pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
         let reduced = env.settings.reduced;
         let lay = env.layout;
         self.geo = Geo::new(&lay);
-        p.gradient(lay.full, 0.0, INK, Color::hex(0x12261f), 160.0);
-        p.radial(
-            Rect::new(-200.0, 200.0, 1500.0, 1100.0),
-            0.0,
-            Color::hex(0x2f7a5f).alpha(0.26),
-            Color::hex(0x2f7a5f).alpha(0.0),
+        ui::backdrop(
+            p,
+            lay.full,
+            Hue::WashGreen,
+            &[
+                ui::Glow { rect: Rect::new(-200.0, 200.0, 1500.0, 1100.0), hue: Hue::GlowGreen },
+                ui::Glow { rect: Rect::new(lay.w - 820.0, -300.0, 1200.0, 900.0), hue: Hue::GlowBlueSoft },
+            ],
         );
-        p.radial(
-            Rect::new(lay.w - 820.0, -300.0, 1200.0, 900.0),
-            0.0,
-            Color::hex(0x3b4f8a).alpha(0.2),
-            Color::hex(0x3b4f8a).alpha(0.0),
-        );
-        p.snapshot_backdrop();
         if matches!(self.setup.screen, Screen::Sources)
             && let Some(ed) = self.setup.editor()
         {
             self.source_ui.paint(ed, st, p, env);
-            self.paint_header(st, p, &lay);
+            self.header(p, &lay);
             return;
         }
-        self.paint_header(st, p, &lay);
+        self.header(p, &lay);
         let copy = describe(&self.setup);
         self.hits.begin();
         let e = self.appear.value();
@@ -41,60 +37,22 @@ impl SetupView {
         p.pop_alpha();
     }
 
-    pub(super) fn paint_header(&self, st: &mut Stage, p: &mut Painter, lay: &Layout) {
-        p.text(96.0, 58.0, "tvbench", TextStyle::new(38.0, 700, txt(1.0)));
-        let labels = ["Network", "Sources", "Done"];
+    pub(super) fn header(&mut self, p: &mut Painter, lay: &Layout) {
         let current = step_of(&self.setup.screen);
-        let style = |c: Color, w: u16| TextStyle::new(28.0, w, c);
-        let mut widths = Vec::new();
-        for l in labels {
-            widths.push(
-                st.r.measure_text(&format!("{l} done"), &style(INK, 700))
-                    .width
-                    + 56.0,
-            );
-        }
-        let total: f32 = widths.iter().sum::<f32>() + 12.0 * 2.0;
-        let bar = Rect::new(lay.right() - total - 16.0, 44.0, total + 16.0, 88.0);
-        ui::glass(p, bar, 44.0, 0.15);
-        let mut x = bar.x + 8.0;
-        for (i, l) in labels.iter().enumerate() {
-            let pill = Rect::new(x, bar.y + 8.0, widths[i], 72.0);
-            let active = i == current;
-            let done = i < current || self.setup.finished;
-            if active && !self.setup.finished {
-                p.fill(pill, 36.0, paper(0.96));
-            }
-            let color = if active && !self.setup.finished {
-                INK
-            } else if done {
-                paper(0.9)
-            } else {
-                txt(0.5)
-            };
-            let label = if done && !(active && !self.setup.finished) {
-                format!("{l} done")
-            } else {
-                l.to_string()
-            };
-            let lw = st.r.measure_text(&label, &style(color, 700)).width;
-            let scale = if lw + 40.0 > widths[i] {
-                widths[i] / (lw + 40.0)
-            } else {
-                1.0
-            };
-            p.push_scale_about(pill.x + pill.w * 0.5, pill.y + 36.0, scale);
-            p.text(
-                pill.x,
-                pill.y + (72.0 - 28.0 * 1.25) * 0.5,
-                &label,
-                style(color, if active { 700 } else { 500 })
-                    .width(pill.w)
-                    .align(TextAlign::Center),
-            );
-            p.pop_transform();
-            x += widths[i] + 12.0;
-        }
+        let finished = self.setup.finished;
+        let (done, now) = if finished {
+            (3, None)
+        } else {
+            (current, Some(current))
+        };
+        self.head.steps(
+            p,
+            Rect::new(96.0, 44.0, lay.right() - 96.0, 88.0),
+            "tvbench",
+            "Network\nSources\nDone",
+            done,
+            now,
+        );
     }
 
     pub(super) fn title_block(&self, st: &mut Stage, p: &mut Painter, copy: &Copy, y: f32, width: f32) -> f32 {
@@ -120,7 +78,8 @@ impl SetupView {
         let end = self.title_block(st, p, copy, 200.0 + g.dy, title_w);
         let mut flow = end + 56.0;
         if copy.waiting {
-            self.paint_waiting(p, flow, reduced);
+            self.busy
+                .bar(p, Rect::new(self.geo.x, flow, 560.0, 10.0), reduced);
             flow += 70.0;
         }
         let menu_top = if g.stacked { flow } else { 190.0 + g.dy };
@@ -129,71 +88,54 @@ impl SetupView {
             self.paint_done(p, top);
         }
         if !copy.rows.is_empty() {
-            self.paint_menu(p, &copy.rows, menu_top, reduced);
-        }
-    }
-
-    pub(super) fn paint_waiting(&self, p: &mut Painter, y: f32, reduced: bool) {
-        let track = Rect::new(self.geo.x, y, 560.0, 10.0);
-        p.fill(track, 5.0, paper(0.12));
-        p.push_clip(track);
-        if reduced {
-            p.fill(
-                Rect::new(track.x, track.y, track.w * 0.4, track.h),
-                5.0,
-                paper(0.8),
+            let rows = &copy.rows;
+            let shown = rows.len().min(VISIBLE_ROWS);
+            let panel = Rect::new(
+                g.panel_x(g.x),
+                menu_top,
+                g.panel_w(),
+                shown as f32 * ROW_PITCH + 12.0,
             );
-        } else {
-            let sweep = (self.t * 0.7).rem_euclid(1.6) / 1.6;
-            let w = 180.0;
-            let x = track.x - w + (track.w + w) * sweep;
-            p.fill(Rect::new(x, track.y, w, track.h), 5.0, paper(0.85));
+            let flow: Vec<FlowRow> = rows
+                .iter()
+                .map(|r| FlowRow {
+                    title: &r.title,
+                    detail: r.detail.as_deref().unwrap_or(""),
+                    value: "",
+                    error: false,
+                    icon: None,
+                    signal: r.signal,
+                    selectable: true,
+                })
+                .collect();
+            self.flow.show_following(
+                p,
+                &mut self.hits,
+                panel,
+                &flow,
+                self.sel.target,
+                reduced,
+            );
         }
-        p.pop_clip();
     }
 
     pub(super) fn paint_done(&self, p: &mut Painter, top: f32) {
         let g = self.geo;
         let cx = g.panel_x(g.x) + g.panel_w() * 0.5;
         let ring = Rect::new(if g.stacked { g.x } else { cx - 110.0 }, top, 220.0, 220.0);
-        p.glow(ring, 110.0, 60.0, Color::hex(0x6fd3a5).alpha(0.35));
-        p.fill(ring, 110.0, Color::hex(0x6fd3a5));
+        p.glow(ring, 110.0, 60.0, Hue::Success.color().alpha(0.35));
+        p.fill(ring, 110.0, Hue::Success.color());
         let corner = (ring.x + 92.0, ring.y + 148.0);
         let dots = |p: &mut Painter, from: (f32, f32), to: (f32, f32), n: usize| {
             for i in 0..=n {
                 let k = i as f32 / n as f32;
                 let x = from.0 + (to.0 - from.0) * k;
                 let y = from.1 + (to.1 - from.1) * k;
-                p.fill(Rect::new(x - 8.0, y - 8.0, 16.0, 16.0), 8.0, INK);
+                p.fill(Rect::new(x - 8.0, y - 8.0, 16.0, 16.0), 8.0, ink());
             }
         };
         dots(p, (ring.x + 58.0, ring.y + 112.0), corner, 8);
         dots(p, corner, (ring.x + 166.0, ring.y + 70.0), 14);
-    }
-
-    pub(super) fn paint_menu(&mut self, p: &mut Painter, rows: &[Row], top: f32, reduced: bool) {
-        let shown = rows.len().min(VISIBLE_ROWS);
-        let g = self.geo;
-        let panel = Rect::new(
-            g.panel_x(g.x),
-            top,
-            g.panel_w(),
-            shown as f32 * ROW_PITCH + 12.0,
-        );
-        let flow: Vec<FlowRow> = rows
-            .iter()
-            .map(|r| FlowRow {
-                title: &r.title,
-                detail: r.detail.as_deref().unwrap_or(""),
-                value: "",
-                error: false,
-                icon: None,
-                signal: r.signal,
-                selectable: true,
-            })
-            .collect();
-        let offset = self.hits.row_offset();
-        paint_flow_rows(p, &mut self.hits, panel, &flow, offset, self.sel.value, reduced);
     }
 
     pub(super) fn draw_text_step(&mut self, st: &mut Stage, p: &mut Painter, copy: &Copy, reduced: bool) {
@@ -238,7 +180,7 @@ impl SetupView {
         self.hits.begin();
         self.hits.set_field(geom);
 
-        osk::paint_keys(p, &mut self.hits, kb, &self.keys, keys_x, keys_y);
+        osk::show_keys(p, &mut self.hits, kb, &self.keys, keys_x, keys_y);
 
         if g.stacked {
             return;
