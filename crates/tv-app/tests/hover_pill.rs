@@ -453,7 +453,10 @@ fn a_scene_with_images_still_arriving_or_pixels_still_changing_is_not_rested() {
     assert!(!common::is_calm(0, 1));
     assert!(!common::is_calm(common::CALM_DRIFT_BYTES, 0));
     assert!(!common::is_calm(922_686, 0));
-    assert!(!common::is_calm(300, 0), "a blinking caret changes 300 bytes and is motion");
+    assert!(
+        !common::is_calm(300, 0),
+        "a blinking caret changes 300 bytes and is motion"
+    );
     let mut st = stage();
     let (w, h) = (1280.0, 720.0);
     let mut a = App::stress();
@@ -466,7 +469,10 @@ fn a_scene_with_images_still_arriving_or_pixels_still_changing_is_not_rested() {
             assert!(!common::is_calm(0, st.tex.in_flight()));
         }
     }
-    assert!(waiting > 0, "the library scene never had an image in flight to judge");
+    assert!(
+        waiting > 0,
+        "the library scene never had an image in flight to judge"
+    );
 }
 
 #[test]

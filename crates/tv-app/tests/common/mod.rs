@@ -20,10 +20,7 @@ fn picture(a: &mut App, st: &mut Stage, w: f32, h: f32) -> Vec<u8> {
 }
 
 fn drift(a: &[u8], b: &[u8]) -> usize {
-    a.iter()
-        .zip(b)
-        .filter(|(x, y)| x.abs_diff(**y) > 2)
-        .count()
+    a.iter().zip(b).filter(|(x, y)| x.abs_diff(**y) > 2).count()
 }
 
 fn tick(a: &mut App, st: &mut Stage, w: f32, h: f32) {
