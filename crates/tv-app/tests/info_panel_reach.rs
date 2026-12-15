@@ -97,7 +97,8 @@ fn the_last_row_can_be_reached_by_keys_and_by_the_wheel_at_small_sizes() {
             frames(&mut app, &mut st, w, h, 1);
         }
         frames(&mut app, &mut st, w, h, 6);
-        let two_columns = app.player_hits.list_area.len() > 1 && app.player_hits.list_area[1].w > 0.0;
+        let two_columns =
+            app.player_hits.list_area.len() > 1 && app.player_hits.list_area[1].w > 0.0;
         let on = label_on_screen(&mut app, &mut st, w, h, &label);
         let other_col_label = tv_app::info_panel::flat_rows(app.controls.info.as_ref().unwrap())
             .iter()
@@ -105,7 +106,9 @@ fn the_last_row_can_be_reached_by_keys_and_by_the_wheel_at_small_sizes() {
             .find(|r| r.label != label)
             .map(|r| r.label.clone());
         if !on && !two_columns {
-            bad.push(format!("{w}x{h}: the wheel did not bring {label:?} into view"));
+            bad.push(format!(
+                "{w}x{h}: the wheel did not bring {label:?} into view"
+            ));
         }
         let _ = (other_col_label, Focus::Hidden);
     }

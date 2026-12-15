@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::overlay::{Chip, Focus, Menu};
 use tv_app::player::{ChapterMark, PlayerEvent, Track};
@@ -10,7 +11,6 @@ use tv_core::geom::Rect;
 use tv_core::input::{Button, Event, Point, TouchPhase};
 use tv_core::media::MediaId;
 use tv_core::playback::{Segment, SegmentKind};
-use glass_bench_render::Gpu;
 
 const DURATION: f64 = 600.0;
 
@@ -213,20 +213,40 @@ fn the_one_info_chip_opens_both_sections_by_key_pointer_and_touch_and_back_retur
         let info = chip_index(&app, Chip::Info);
 
         open_chip(&mut app, &mut st, w, h, Chip::Info);
-        assert!(matches!(app.controls.overlay.focus, Focus::Menu(Menu::Chapters, _)));
+        assert!(matches!(
+            app.controls.overlay.focus,
+            Focus::Menu(Menu::Chapters, _)
+        ));
         assert_eq!(app.player_hits.tabs.len(), 2, "{w}x{h}");
         keys(&mut app, &mut st, w, h, &[Key::Up, Key::Right, Key::Down]);
-        assert!(matches!(app.controls.overlay.focus, Focus::Menu(Menu::Stats, _)));
+        assert!(matches!(
+            app.controls.overlay.focus,
+            Focus::Menu(Menu::Stats, _)
+        ));
         frame(&mut app, &mut st, w, h, 12);
-        assert!(app.controls.info.as_ref().unwrap().value_in("Video", "Decoder").is_some());
+        assert!(
+            app.controls
+                .info
+                .as_ref()
+                .unwrap()
+                .value_in("Video", "Decoder")
+                .is_some()
+        );
         assert_no_violations(&mut app, &mut st, w, h, "playback tab");
         keys(&mut app, &mut st, w, h, &[Key::Back]);
-        assert_eq!(app.controls.overlay.focus, Focus::Hidden, "key Back at {w}x{h}");
+        assert_eq!(
+            app.controls.overlay.focus,
+            Focus::Hidden,
+            "key Back at {w}x{h}"
+        );
 
         let chip = app.player_hits.chips[info].1;
         click_rect(&mut app, chip);
         frame(&mut app, &mut st, w, h, 2);
-        assert!(matches!(app.controls.overlay.focus, Focus::Menu(Menu::Chapters, _)));
+        assert!(matches!(
+            app.controls.overlay.focus,
+            Focus::Menu(Menu::Chapters, _)
+        ));
         let playback = app
             .player_hits
             .tabs
@@ -236,7 +256,10 @@ fn the_one_info_chip_opens_both_sections_by_key_pointer_and_touch_and_back_retur
             .1;
         click_rect(&mut app, playback);
         frame(&mut app, &mut st, w, h, 2);
-        assert!(matches!(app.controls.overlay.focus, Focus::Menu(Menu::Stats, _)));
+        assert!(matches!(
+            app.controls.overlay.focus,
+            Focus::Menu(Menu::Stats, _)
+        ));
         let chapters = app
             .player_hits
             .tabs
@@ -246,10 +269,17 @@ fn the_one_info_chip_opens_both_sections_by_key_pointer_and_touch_and_back_retur
             .1;
         click_rect(&mut app, chapters);
         frame(&mut app, &mut st, w, h, 2);
-        assert!(matches!(app.controls.overlay.focus, Focus::Menu(Menu::Chapters, _)));
+        assert!(matches!(
+            app.controls.overlay.focus,
+            Focus::Menu(Menu::Chapters, _)
+        ));
         app.press(Key::Back);
         frame(&mut app, &mut st, w, h, 2);
-        assert_eq!(app.controls.overlay.focus, Focus::Hidden, "pointer Back at {w}x{h}");
+        assert_eq!(
+            app.controls.overlay.focus,
+            Focus::Hidden,
+            "pointer Back at {w}x{h}"
+        );
 
         let tap = |app: &mut App, r: Rect, id: u64| {
             let c = window_rect(app, r).center();
@@ -263,7 +293,11 @@ fn the_one_info_chip_opens_both_sections_by_key_pointer_and_touch_and_back_retur
         let chip = app.player_hits.chips[info].1;
         tap(&mut app, chip, 1);
         frame(&mut app, &mut st, w, h, 2);
-        assert!(matches!(app.controls.overlay.focus, Focus::Menu(Menu::Chapters, _)), "touch at {w}x{h}: {:?}", app.controls.overlay.focus);
+        assert!(
+            matches!(app.controls.overlay.focus, Focus::Menu(Menu::Chapters, _)),
+            "touch at {w}x{h}: {:?}",
+            app.controls.overlay.focus
+        );
         let playback = app
             .player_hits
             .tabs
@@ -273,11 +307,18 @@ fn the_one_info_chip_opens_both_sections_by_key_pointer_and_touch_and_back_retur
             .1;
         tap(&mut app, playback, 2);
         frame(&mut app, &mut st, w, h, 2);
-        assert!(matches!(app.controls.overlay.focus, Focus::Menu(Menu::Stats, _)));
+        assert!(matches!(
+            app.controls.overlay.focus,
+            Focus::Menu(Menu::Stats, _)
+        ));
         let outside = Rect::new(2.0, 2.0, 4.0, 4.0);
         tap(&mut app, outside, 3);
         frame(&mut app, &mut st, w, h, 2);
-        assert_eq!(app.controls.overlay.focus, Focus::Hidden, "touch outside at {w}x{h}");
+        assert_eq!(
+            app.controls.overlay.focus,
+            Focus::Hidden,
+            "touch outside at {w}x{h}"
+        );
     }
 }
 

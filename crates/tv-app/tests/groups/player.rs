@@ -5,24 +5,26 @@ mod bench_run;
 mod bench_window_player;
 #[path = "../decoder_attempts_panel.rs"]
 mod decoder_attempts_panel;
-#[path = "../info_panel_columns.rs"]
-mod info_panel_columns;
-#[path = "../info_panel_window_edge.rs"]
-mod info_panel_window_edge;
-#[path = "../info_panel_reach.rs"]
-mod info_panel_reach;
 #[path = "../deinterlace_gpu.rs"]
 mod deinterlace_gpu;
+#[path = "../desktop_hdr.rs"]
+mod desktop_hdr;
 #[path = "../flat_frames.rs"]
 mod flat_frames;
 #[path = "../frame_pump_journey.rs"]
 mod frame_pump_journey;
+#[path = "../info_panel_columns.rs"]
+mod info_panel_columns;
+#[path = "../info_panel_reach.rs"]
+mod info_panel_reach;
+#[path = "../info_panel_window_edge.rs"]
+mod info_panel_window_edge;
+#[path = "../overlay_effect_stills.rs"]
+mod overlay_effect_stills;
 #[path = "../play_claim.rs"]
 mod play_claim;
 #[path = "../playback_info_panel.rs"]
 mod playback_info_panel;
-#[path = "../desktop_hdr.rs"]
-mod desktop_hdr;
 #[path = "../playback_outlook.rs"]
 mod playback_outlook;
 #[path = "../player_flow.rs"]
@@ -35,5 +37,3 @@ mod quality_parity;
 mod real_probe;
 #[path = "../stalled_open.rs"]
 mod stalled_open;
-#[path = "../overlay_effect_stills.rs"]
-mod overlay_effect_stills;

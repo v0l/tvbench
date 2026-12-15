@@ -204,7 +204,12 @@ fn the_settings_benchmark_row_shows_the_last_run() {
     app.wait_loaded();
     app.open_tab(tv_app::nav::Destination::Settings.index());
     app.settle(0.5);
-    assert!(app.settings_view().unwrap().visible_prefs().contains(&Pref::Benchmark));
+    assert!(
+        app.settings_view()
+            .unwrap()
+            .visible_prefs()
+            .contains(&Pref::Benchmark)
+    );
 }
 
 #[cfg(target_os = "linux")]

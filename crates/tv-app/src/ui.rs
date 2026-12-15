@@ -435,21 +435,25 @@ pub fn text_at(
     );
 }
 
-pub fn clock_at(p: &mut Painter, text: &str, x_right: f32, y: f32) {
+pub fn right_text(p: &mut Painter, at: (f32, f32), text: &str, face: (f32, u16, f32), width: f32) {
     glass_bench_ui::themed_text(
         p,
         &skin(),
-        (x_right - 100.0, y),
+        at,
         text,
         glass_bench_ui::ThemedText {
-            size: 30.0,
-            weight: 500,
-            alpha: 0.75,
-            width: 100.0,
+            size: face.0,
+            weight: face.1,
+            alpha: face.2,
+            width,
             lines: 0,
             align: TextAlign::Right,
         },
     );
+}
+
+pub fn clock_at(p: &mut Painter, text: &str, x_right: f32, y: f32) {
+    right_text(p, (x_right - 100.0, y), text, (30.0, 500, 0.75), 100.0);
 }
 
 pub fn wall_clock_text() -> String {

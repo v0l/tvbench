@@ -89,5 +89,10 @@ fn nothing_of_the_panel_leaves_the_window_at_the_reported_sizes() {
             }
         }
     }
-    assert!(bad.is_empty(), "{} problems: {:#?}", bad.len(), &bad[..bad.len().min(15)]);
+    assert!(
+        bad.is_empty(),
+        "{} problems: {:#?}",
+        bad.len(),
+        &bad[..bad.len().min(15)]
+    );
 }

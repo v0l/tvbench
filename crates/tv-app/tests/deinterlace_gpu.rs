@@ -122,7 +122,14 @@ impl Rig {
         Some(Rig { gpu, di })
     }
 
-    fn texture(&self, w: u32, h: u32, format: wgpu::TextureFormat, bytes: &[u8], bpp: u32) -> wgpu::Texture {
+    fn texture(
+        &self,
+        w: u32,
+        h: u32,
+        format: wgpu::TextureFormat,
+        bytes: &[u8],
+        bpp: u32,
+    ) -> wgpu::Texture {
         let t = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("test_plane"),
             size: wgpu::Extent3d {
@@ -164,7 +171,9 @@ impl Rig {
         if planar {
             let u = self.texture(p.cw(), p.ch(), wgpu::TextureFormat::R8Unorm, &p.u, 1);
             let v = self.texture(p.cw(), p.ch(), wgpu::TextureFormat::R8Unorm, &p.v, 1);
-            return Upload { textures: [y, u, v] };
+            return Upload {
+                textures: [y, u, v],
+            };
         }
         let mut uv = Vec::with_capacity(p.u.len() * 2);
         for (a, b) in p.u.iter().zip(&p.v) {
@@ -357,9 +366,42 @@ fn a_bar_moving_4_px_per_field_has_no_combing_after_deinterlacing() {
     let Some(mut rig) = Rig::new() else { return };
     let scene = bar(20, 0, 4);
     let (w, h) = SIZE;
-    let woven = moving(&mut rig, &scene, SIZE, 3, false, true, false, Pass::Bob, Tuning::Weave, false);
-    let bob = moving(&mut rig, &scene, SIZE, 3, false, true, false, Pass::Bob, Tuning::Normal, false);
-    let adaptive = moving(&mut rig, &scene, SIZE, 3, false, true, false, Pass::Adaptive, Tuning::Normal, false);
+    let woven = moving(
+        &mut rig,
+        &scene,
+        SIZE,
+        3,
+        false,
+        true,
+        false,
+        Pass::Bob,
+        Tuning::Weave,
+        false,
+    );
+    let bob = moving(
+        &mut rig,
+        &scene,
+        SIZE,
+        3,
+        false,
+        true,
+        false,
+        Pass::Bob,
+        Tuning::Normal,
+        false,
+    );
+    let adaptive = moving(
+        &mut rig,
+        &scene,
+        SIZE,
+        3,
+        false,
+        true,
+        false,
+        Pass::Adaptive,
+        Tuning::Normal,
+        false,
+    );
     let contrast = (BAR as i32 - BG as i32) as f64 * 1.164;
     let edges = 2u64;
     let shifted_rows = (h as u64 - 2) / 2;
@@ -377,13 +419,23 @@ fn a_bar_moving_4_px_per_field_has_no_combing_after_deinterlacing() {
         "the woven frame must be wrong on 4 px per edge on every other row"
     );
     assert!(weave_comb > 2 * (derived_pixels as f64 * contrast * 0.9) as u64);
-    for (name, run, comb) in [("bob", &bob, bob_comb), ("adaptive", &adaptive, adaptive_comb)] {
-        assert_eq!(wrong_pixels(&run.out, &run.reference, 2), 0, "{name} differs from the progressive truth");
+    for (name, run, comb) in [
+        ("bob", &bob, bob_comb),
+        ("adaptive", &adaptive, adaptive_comb),
+    ] {
+        assert_eq!(
+            wrong_pixels(&run.out, &run.reference, 2),
+            0,
+            "{name} differs from the progressive truth"
+        );
         assert!(
             comb <= reference_comb + (w as u64) * 2,
             "{name} comb {comb} against truth {reference_comb}"
         );
-        assert!(comb * 50 < weave_comb, "{name} must remove the combing, weave {weave_comb}");
+        assert!(
+            comb * 50 < weave_comb,
+            "{name} must remove the combing, weave {weave_comb}"
+        );
     }
 }
 
@@ -392,8 +444,23 @@ fn both_fields_of_a_frame_land_on_their_own_instant() {
     let Some(mut rig) = Rig::new() else { return };
     let scene = bar(20, 0, 4);
     for second in [false, true] {
-        let run = moving(&mut rig, &scene, SIZE, 2, second, true, false, Pass::Adaptive, Tuning::Normal, false);
-        assert_eq!(wrong_pixels(&run.out, &run.reference, 2), 0, "second_field {second}");
+        let run = moving(
+            &mut rig,
+            &scene,
+            SIZE,
+            2,
+            second,
+            true,
+            false,
+            Pass::Adaptive,
+            Tuning::Normal,
+            false,
+        );
+        assert_eq!(
+            wrong_pixels(&run.out, &run.reference, 2),
+            0,
+            "second_field {second}"
+        );
     }
 }
 
@@ -401,13 +468,37 @@ fn both_fields_of_a_frame_land_on_their_own_instant() {
 fn a_diagonal_edge_moving_through_the_fields_loses_almost_all_combing() {
     let Some(mut rig) = Rig::new() else { return };
     let scene = bar(10, 1, 4);
-    let woven = moving(&mut rig, &scene, SIZE, 3, false, true, false, Pass::Bob, Tuning::Weave, false);
-    let adaptive = moving(&mut rig, &scene, SIZE, 3, false, true, false, Pass::Adaptive, Tuning::Normal, false);
+    let woven = moving(
+        &mut rig,
+        &scene,
+        SIZE,
+        3,
+        false,
+        true,
+        false,
+        Pass::Bob,
+        Tuning::Weave,
+        false,
+    );
+    let adaptive = moving(
+        &mut rig,
+        &scene,
+        SIZE,
+        3,
+        false,
+        true,
+        false,
+        Pass::Adaptive,
+        Tuning::Normal,
+        false,
+    );
     let rows = SIZE.1 as usize;
     let edges = 2usize;
     let bad_woven = wrong_pixels(&woven.out, &woven.reference, 8);
     let bad_adaptive = wrong_pixels(&adaptive.out, &adaptive.reference, 8);
-    eprintln!("diagonal edge: weave wrong pixels {bad_woven}, adaptive wrong pixels {bad_adaptive}, rows {rows}");
+    eprintln!(
+        "diagonal edge: weave wrong pixels {bad_woven}, adaptive wrong pixels {bad_adaptive}, rows {rows}"
+    );
     assert!(bad_woven >= rows / 2 * edges * 3);
     assert!(
         bad_adaptive <= (rows / 2) * edges * 2,
@@ -436,12 +527,31 @@ fn a_static_test_card_is_unchanged_to_within_one_level() {
     let up = rig.upload(&card, false);
     let reference = rig.reference(&card, false);
     for planar in [false, true] {
-        let up = if planar { rig.upload(&card, true) } else { Upload { textures: up.textures.clone() } };
+        let up = if planar {
+            rig.upload(&card, true)
+        } else {
+            Upload {
+                textures: up.textures.clone(),
+            }
+        };
         for second in [false, true] {
             for bottom_first in [false, true] {
-                let out = rig.field(&up, &up, &up, (w, h), planar, bottom_first, second, Pass::Adaptive, Tuning::Normal);
+                let out = rig.field(
+                    &up,
+                    &up,
+                    &up,
+                    (w, h),
+                    planar,
+                    bottom_first,
+                    second,
+                    Pass::Adaptive,
+                    Tuning::Normal,
+                );
                 let worst = max_error(&out, &reference);
-                assert!(worst <= 1, "static card changed by {worst} levels (planar {planar}, second {second}, bff {bottom_first})");
+                assert!(
+                    worst <= 1,
+                    "static card changed by {worst} levels (planar {planar}, second {second}, bff {bottom_first})"
+                );
             }
         }
     }
@@ -454,22 +564,59 @@ fn red_proof_without_the_temporal_check_static_detail_is_softened() {
     let card = static_frame(w, h, |_x, y| (if y % 4 == 1 { 235 } else { 40 }, 128, 128));
     let up = rig.upload(&card, false);
     let reference = rig.reference(&card, false);
-    let with_check = rig.field(&up, &up, &up, (w, h), false, false, false, Pass::Adaptive, Tuning::Normal);
-    let spatial_only = rig.field(&up, &up, &up, (w, h), false, false, false, Pass::Adaptive, Tuning::SpatialOnly);
+    let with_check = rig.field(
+        &up,
+        &up,
+        &up,
+        (w, h),
+        false,
+        false,
+        false,
+        Pass::Adaptive,
+        Tuning::Normal,
+    );
+    let spatial_only = rig.field(
+        &up,
+        &up,
+        &up,
+        (w, h),
+        false,
+        false,
+        false,
+        Pass::Adaptive,
+        Tuning::SpatialOnly,
+    );
     let kept = max_error(&with_check, &reference);
     let softened = max_error(&spatial_only, &reference);
     eprintln!("static one pixel lines: with temporal check max error {kept}, without {softened}");
     assert!(kept <= 1);
-    assert!(softened > 60, "the red proof must fail the static test, got {softened}");
+    assert!(
+        softened > 60,
+        "the red proof must fail the static test, got {softened}"
+    );
 }
 
 #[test]
 fn red_proof_without_any_deinterlacing_the_moving_bar_combs() {
     let Some(mut rig) = Rig::new() else { return };
     let scene = bar(20, 0, 4);
-    let woven = moving(&mut rig, &scene, SIZE, 3, false, true, false, Pass::Adaptive, Tuning::Weave, false);
+    let woven = moving(
+        &mut rig,
+        &scene,
+        SIZE,
+        3,
+        false,
+        true,
+        false,
+        Pass::Adaptive,
+        Tuning::Weave,
+        false,
+    );
     let wrong = wrong_pixels(&woven.out, &woven.reference, 2);
-    assert!(wrong > 100, "weave must fail the moving bar test, wrong pixels {wrong}");
+    assert!(
+        wrong > 100,
+        "weave must fail the moving bar test, wrong pixels {wrong}"
+    );
 }
 
 #[test]
@@ -477,13 +624,37 @@ fn top_first_and_bottom_first_give_the_same_picture_for_the_same_instant() {
     let Some(mut rig) = Rig::new() else { return };
     let scene = bar(20, 1, 4);
     for second in [false, true] {
-        let tff = moving(&mut rig, &scene, SIZE, 3, second, true, false, Pass::Adaptive, Tuning::Normal, false);
-        let bff = moving(&mut rig, &scene, SIZE, 3, second, false, false, Pass::Adaptive, Tuning::Normal, false);
+        let tff = moving(
+            &mut rig,
+            &scene,
+            SIZE,
+            3,
+            second,
+            true,
+            false,
+            Pass::Adaptive,
+            Tuning::Normal,
+            false,
+        );
+        let bff = moving(
+            &mut rig,
+            &scene,
+            SIZE,
+            3,
+            second,
+            false,
+            false,
+            Pass::Adaptive,
+            Tuning::Normal,
+            false,
+        );
         assert_eq!(tff.reference, bff.reference);
         let diff = max_error(&tff.out, &bff.out);
         let wrong_tff = wrong_pixels(&tff.out, &tff.reference, 40);
         let wrong_bff = wrong_pixels(&bff.out, &bff.reference, 40);
-        eprintln!("order: tff vs bff max difference {diff}, wrong against truth tff {wrong_tff} bff {wrong_bff}");
+        eprintln!(
+            "order: tff vs bff max difference {diff}, wrong against truth tff {wrong_tff} bff {wrong_bff}"
+        );
         let derived_bound = SIZE.1 as usize / 2 * 2;
         assert!(wrong_tff <= derived_bound && wrong_bff <= derived_bound);
         assert_eq!(wrong_tff, wrong_bff);
@@ -494,13 +665,38 @@ fn top_first_and_bottom_first_give_the_same_picture_for_the_same_instant() {
 fn red_proof_with_the_field_order_inverted_the_order_test_fails() {
     let Some(mut rig) = Rig::new() else { return };
     let scene = bar(20, 0, 4);
-    let right = moving(&mut rig, &scene, SIZE, 3, false, true, false, Pass::Adaptive, Tuning::Normal, false);
-    let inverted = moving(&mut rig, &scene, SIZE, 3, false, true, false, Pass::Adaptive, Tuning::Normal, true);
+    let right = moving(
+        &mut rig,
+        &scene,
+        SIZE,
+        3,
+        false,
+        true,
+        false,
+        Pass::Adaptive,
+        Tuning::Normal,
+        false,
+    );
+    let inverted = moving(
+        &mut rig,
+        &scene,
+        SIZE,
+        3,
+        false,
+        true,
+        false,
+        Pass::Adaptive,
+        Tuning::Normal,
+        true,
+    );
     let ok = wrong_pixels(&right.out, &right.reference, 2);
     let bad = wrong_pixels(&inverted.out, &inverted.reference, 2);
     eprintln!("field order: correct wrong pixels {ok}, inverted {bad}");
     assert_eq!(ok, 0);
-    assert!(bad > 100, "inverting the field order must fail the order test, got {bad}");
+    assert!(
+        bad > 100,
+        "inverting the field order must fail the order test, got {bad}"
+    );
 }
 
 #[test]
@@ -514,8 +710,30 @@ fn planar_420_and_nv12_agree() {
             (BG, 128, 100)
         }
     };
-    let nv = moving(&mut rig, &scene, SIZE, 3, false, true, false, Pass::Adaptive, Tuning::Normal, false);
-    let pl = moving(&mut rig, &scene, SIZE, 3, false, true, true, Pass::Adaptive, Tuning::Normal, false);
+    let nv = moving(
+        &mut rig,
+        &scene,
+        SIZE,
+        3,
+        false,
+        true,
+        false,
+        Pass::Adaptive,
+        Tuning::Normal,
+        false,
+    );
+    let pl = moving(
+        &mut rig,
+        &scene,
+        SIZE,
+        3,
+        false,
+        true,
+        true,
+        Pass::Adaptive,
+        Tuning::Normal,
+        false,
+    );
     assert_eq!(nv.out, pl.out);
 }
 
@@ -523,12 +741,33 @@ fn planar_420_and_nv12_agree() {
 fn odd_sizes_and_420_chroma_are_handled_and_the_output_is_the_input_size() {
     let Some(mut rig) = Rig::new() else { return };
     let scene = bar(5, 0, 3);
-    let sizes = [(1u32, 1u32), (2, 1), (1, 2), (3, 3), (17, 9), (33, 47), (64, 31), (47, 64), (5, 40)];
+    let sizes = [
+        (1u32, 1u32),
+        (2, 1),
+        (1, 2),
+        (3, 3),
+        (17, 9),
+        (33, 47),
+        (64, 31),
+        (47, 64),
+        (5, 40),
+    ];
     for (w, h) in sizes {
         for planar in [false, true] {
             for pass in [Pass::Bob, Pass::Adaptive] {
                 for second in [false, true] {
-                    let run = moving(&mut rig, &scene, (w, h), 2, second, true, planar, pass, Tuning::Normal, false);
+                    let run = moving(
+                        &mut rig,
+                        &scene,
+                        (w, h),
+                        2,
+                        second,
+                        true,
+                        planar,
+                        pass,
+                        Tuning::Normal,
+                        false,
+                    );
                     assert_eq!(run.out.len(), (w * h) as usize, "{w}x{h}");
                     assert_eq!(rig.di.size(), Some((w, h)));
                 }
@@ -551,7 +790,10 @@ fn nothing_is_read_outside_the_textures_a_flat_picture_stays_flat_at_every_size(
     for _ in 0..16 {
         sizes.push((1 + next() % 40, 1 + next() % 40));
     }
-    let scope = rig.gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let scope = rig
+        .gpu
+        .device
+        .push_error_scope(wgpu::ErrorFilter::Validation);
     for (w, h) in sizes {
         let flat = static_frame(w, h, |_, _| (150, 100, 160));
         let reference_planes = rig.reference(&flat, false);
@@ -562,10 +804,23 @@ fn nothing_is_read_outside_the_textures_a_flat_picture_stays_flat_at_every_size(
             for pass in [Pass::Bob, Pass::Adaptive] {
                 for second in [false, true] {
                     for bottom_first in [false, true] {
-                        let out = rig.field(&up, &up, &up, (w, h), planar, bottom_first, second, pass, Tuning::Normal);
+                        let out = rig.field(
+                            &up,
+                            &up,
+                            &up,
+                            (w, h),
+                            planar,
+                            bottom_first,
+                            second,
+                            pass,
+                            Tuning::Normal,
+                        );
                         assert_eq!(out.len(), (w * h) as usize);
                         let worst = max_error(&out, &reference_planes);
-                        assert!(worst <= 1, "{w}x{h} {pass:?} planar {planar}: a read outside the texture shows as {worst} levels off a flat picture");
+                        assert!(
+                            worst <= 1,
+                            "{w}x{h} {pass:?} planar {planar}: a read outside the texture shows as {worst} levels off a flat picture"
+                        );
                     }
                 }
             }

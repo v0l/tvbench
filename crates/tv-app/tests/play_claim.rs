@@ -33,7 +33,11 @@ const CLOSE_TAKES: Duration = Duration::from_millis(60);
 impl Drop for Session {
     fn drop(&mut self) {
         std::thread::sleep(CLOSE_TAKES);
-        self.0.log.lock().unwrap().push(format!("closed {}", self.1));
+        self.0
+            .log
+            .lock()
+            .unwrap()
+            .push(format!("closed {}", self.1));
         *self.0.held.lock().unwrap() = None;
         self.0.open.fetch_sub(1, Ordering::SeqCst);
     }
@@ -69,11 +73,19 @@ impl TunerBackend for Fake {
         let n = self.0.open.fetch_add(1, Ordering::SeqCst) + 1;
         self.0.most.fetch_max(n, Ordering::SeqCst);
         self.0.tunes.fetch_add(1, Ordering::SeqCst);
-        self.0.log.lock().unwrap().push(format!("tune {}", tune.freq_khz));
+        self.0
+            .log
+            .lock()
+            .unwrap()
+            .push(format!("tune {}", tune.freq_khz));
         Ok(Box::new(Session(self.0.clone(), tune.freq_khz)))
     }
     fn stream_url(&self, tune: &Tune, _pids: &[u16]) -> String {
-        self.0.log.lock().unwrap().push(format!("play {}", tune.freq_khz));
+        self.0
+            .log
+            .lock()
+            .unwrap()
+            .push(format!("play {}", tune.freq_khz));
         "http://127.0.0.1:1/x".into()
     }
     fn frontends(&self) -> Result<Vec<FrontendStatus>, TunerError> {
@@ -108,7 +120,12 @@ fn service(number: u32, freq: u32) -> Service {
     }
 }
 
-fn app(name: &str, fake: &Arc<Box1>, rows: u32, guide_background: bool) -> (App, std::path::PathBuf) {
+fn app(
+    name: &str,
+    fake: &Arc<Box1>,
+    rows: u32,
+    guide_background: bool,
+) -> (App, std::path::PathBuf) {
     let dir = std::env::temp_dir().join(format!("tvb-playclaim-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -175,7 +192,8 @@ fn selecting_a_channel_on_another_transponder_while_the_guide_reads_plays_withou
     });
     let held = fake.held.lock().unwrap().unwrap();
     run_until(&mut a, "the channel list", |a| {
-        a.live_view().is_some_and(|v| !v.loading && v.model.count() > 0)
+        a.live_view()
+            .is_some_and(|v| !v.loading && v.model.count() > 0)
     });
     a.live_view_mut().unwrap().model.jump_to_row(0);
     if held == A {
@@ -190,24 +208,41 @@ fn selecting_a_channel_on_another_transponder_while_the_guide_reads_plays_withou
         let t = Instant::now();
         a.step(1.0 / 60.0);
         worst = worst.max(t.elapsed());
-        fake.log.lock().unwrap().iter().any(|l| l.starts_with("play"))
+        fake.log
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|l| l.starts_with("play"))
     });
     println!(
         "play reached the box after {:?}, worst step {worst:?}, frame {frame:?}",
         started.elapsed()
     );
-    assert!(worst < CLOSE_TAKES, "a step waited for the close: {worst:?}");
+    assert!(
+        worst < CLOSE_TAKES,
+        "a step waited for the close: {worst:?}"
+    );
     a.settle(0.5);
     let log = fake.log.lock().unwrap().clone();
     let want = if held == A { B } else { A };
-    let play_at = log.iter().position(|l| *l == format!("play {want}")).unwrap();
-    let closed_at = log.iter().position(|l| *l == format!("closed {held}")).unwrap();
+    let play_at = log
+        .iter()
+        .position(|l| *l == format!("play {want}"))
+        .unwrap();
+    let closed_at = log
+        .iter()
+        .position(|l| *l == format!("closed {held}"))
+        .unwrap();
     assert!(closed_at < play_at, "{log:?}");
     assert_eq!(fake.most.load(Ordering::SeqCst), 1, "{log:?}");
     assert!(a.playing.is_some());
     let toast = a.toast_text().unwrap_or_default().to_string();
     assert!(!toast.contains("No free tuner"), "{toast}");
-    assert!(a.playback.last_failure().is_none(), "{:?}", a.playback.last_failure());
+    assert!(
+        a.playback.last_failure().is_none(),
+        "{:?}",
+        a.playback.last_failure()
+    );
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -223,7 +258,12 @@ fn scrolling_two_hundred_rows_of_the_live_list_never_tunes() {
     }
     a.settle(3.0);
     std::thread::sleep(Duration::from_millis(200));
-    assert_eq!(fake.tunes.load(Ordering::SeqCst), 0, "{:?}", fake.log.lock().unwrap());
+    assert_eq!(
+        fake.tunes.load(Ordering::SeqCst),
+        0,
+        "{:?}",
+        fake.log.lock().unwrap()
+    );
     assert!(a.playing.is_none());
     let _ = std::fs::remove_dir_all(dir);
 }

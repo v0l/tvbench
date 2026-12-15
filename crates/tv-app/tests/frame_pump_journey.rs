@@ -87,7 +87,10 @@ fn keys_and_resizes_pressed_during_a_held_acquire_are_all_applied() {
     pump.configure((1920, 1080));
     pump.want_frame();
     pump.want_frame();
-    assert!(pump.take().is_none(), "a frame arrived while the acquire was held");
+    assert!(
+        pump.take().is_none(),
+        "a frame arrived while the acquire was held"
+    );
     held.store(false, Ordering::SeqCst);
 
     let ready = wait_frame(&pump);
@@ -123,7 +126,12 @@ fn overlaps(a: (f32, f32, f32, f32), b: tv_core::geom::Rect) -> bool {
 fn the_busy_toast_box_does_not_overlap_the_menu_or_the_clock_at_each_size() {
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     let text = tv_app::frame_pump::toast_text(24);
-    for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0), (390.0, 844.0), (412.0, 900.0)] {
+    for (w, h) in [
+        (1280.0, 720.0),
+        (1920.0, 1080.0),
+        (390.0, 844.0),
+        (412.0, 900.0),
+    ] {
         let mut a = App::stress();
         a.wait_loaded();
         a.settle(0.5);

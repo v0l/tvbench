@@ -4,13 +4,13 @@ use std::sync::Arc;
 
 use glass_bench_render::Gpu;
 use tv_app::app::App;
-use tv_core::media_policy::decode_attempts::{DecodeOptions, DeviceReport};
 use tv_app::player::{FakeBehaviour, PlayerEvent};
 use tv_app::scenes::{rect_violations, violations};
 use tv_app::stage::Stage;
 use tv_core::geom::Rect;
 use tv_core::input::{Event, KeyName, Mods};
 use tv_core::media::MediaId;
+use tv_core::media_policy::decode_attempts::{DecodeOptions, DeviceReport};
 
 const SIZES: [(f32, f32); 3] = [(1280.0, 720.0), (390.0, 844.0), (412.0, 900.0)];
 const GB: f64 = 1024.0 * 1024.0 * 1024.0;
@@ -37,11 +37,16 @@ fn options() -> DecodeOptions {
             node: node.to_string(),
         })
         .collect();
-    let mut candidates: Vec<_> = devices.iter().map(tv_app::decoder_probe::candidate_of).collect();
-    candidates.push(tv_core::media_policy::decode_attempts::DecodeCandidate::software(
-        tv_app::decoder_probe::SOFTWARE,
-        0,
-    ));
+    let mut candidates: Vec<_> = devices
+        .iter()
+        .map(tv_app::decoder_probe::candidate_of)
+        .collect();
+    candidates.push(
+        tv_core::media_policy::decode_attempts::DecodeCandidate::software(
+            tv_app::decoder_probe::SOFTWARE,
+            0,
+        ),
+    );
     assert_eq!(candidates[0].factory, GPU0);
     assert_eq!(candidates[1].factory, GPU1);
     DecodeOptions {
@@ -58,12 +63,7 @@ fn frame(app: &mut App, st: &mut Stage, w: f32, h: f32, n: usize) {
     }
 }
 
-fn open(
-    behave: &[(&str, &str, FakeBehaviour)],
-    w: f32,
-    h: f32,
-    play_after: bool,
-) -> (App, Stage) {
+fn open(behave: &[(&str, &str, FakeBehaviour)], w: f32, h: f32, play_after: bool) -> (App, Stage) {
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     let mut app = App::stress();
     app.wait_loaded();
@@ -155,14 +155,19 @@ fn the_attempts_block_explains_a_software_fallback_before_the_first_frame() {
         assert!(tried[0].1.contains("could not accept"), "{tried:?}");
         assert!(tried[2].1.starts_with("ffmpeg software"), "{tried:?}");
         assert!(
-            tried[1].1.contains("out of memory, 1.8 GB free, needs about"),
+            tried[1]
+                .1
+                .contains("out of memory, 1.8 GB free, needs about"),
             "{tried:?}"
         );
         let result = rows
             .iter()
             .find(|r| r.0 == "Decoder result")
             .expect("the verdict row");
-        assert!(result.1.starts_with("no hardware decoder could start:"), "{result:?}");
+        assert!(
+            result.1.starts_with("no hardware decoder could start:"),
+            "{result:?}"
+        );
         no_overlap(&mut app, &mut st, w, h);
         still(&mut app, &mut st, w, h, "decoder-attempts-software");
     }

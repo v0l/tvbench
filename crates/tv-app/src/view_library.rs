@@ -399,9 +399,7 @@ impl LibraryView {
         }
         let drift = ui::ambient_drift(st, self.t, reduced);
         self.backdrop.paint(st, p, full, drift);
-        p.snapshot_backdrop();
-        p.blurred_backdrop(full, 0.0, 0.9);
-        ui::look().wash(p, full, 0.62);
+        glass_bench_ui::dimmed_backdrop(p, &ui::skin(), full, 0.9, 0.62);
 
         self.hits.begin();
         ui::clock(p, &st.wall, &lay);
@@ -430,32 +428,21 @@ impl LibraryView {
                 base + (0.96 - base) * fa + ui::hover_lift(base) * ring,
             );
             let c = paper(if on { 1.0 } else { 0.75 }).mix(ink(), fa);
-            glass_bench_ui::colored_text(
-                p,
-                (rect.x + 28.0, rect.y + 12.0),
-                label,
-                glass_bench_ui::ColoredText {
-                    width: Some(tw + 4.0),
-                    ..glass_bench_ui::ColoredText::new(28.0, 700, c)
-                },
-            );
+            let label_style = glass_bench_ui::ColoredText {
+                width: Some(tw + 4.0),
+                ..glass_bench_ui::ColoredText::new(28.0, 700, c)
+            };
+            glass_bench_ui::colored_text(p, (rect.x + 28.0, rect.y + 12.0), label, label_style);
             p.pop_transform();
             x += rect.w + 14.0;
         }
         let count = format!("{} titles", self.shown.len());
-        glass_bench_ui::themed_text(
+        ui::right_text(
             p,
-            &ui::skin(),
             (lay.col_right() - 300.0, 180.0),
             &count,
-            glass_bench_ui::ThemedText {
-                size: 28.0,
-                weight: 500,
-                alpha: 0.6,
-                width: 300.0,
-                lines: 0,
-                align: glass_bench_render::TextAlign::Right,
-            },
+            (28.0, 500, 0.6),
+            300.0,
         );
 
         if self.loading {

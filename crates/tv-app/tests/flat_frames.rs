@@ -1,10 +1,10 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::images::{DiskCache, Fetcher, ImageSource};
 use tv_app::stage::Stage;
-use glass_bench_render::Gpu;
 
 struct SlowPng(u64);
 
@@ -92,7 +92,10 @@ fn slow_images_do_not_stall_frames_and_arrive_with_a_fade() {
         held_times.push(frame(&mut app, &mut st));
     }
     assert!(st.tex.in_flight() > 0, "a frame waited for a held fetch");
-    assert!(!fired.load(std::sync::atomic::Ordering::SeqCst), "a frame waited for a held fetch");
+    assert!(
+        !fired.load(std::sync::atomic::Ordering::SeqCst),
+        "a frame waited for a held fetch"
+    );
     *gate.0.lock().unwrap() = true;
     gate.1.notify_all();
 

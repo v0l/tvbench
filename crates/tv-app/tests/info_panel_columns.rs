@@ -82,6 +82,9 @@ fn a_small_window_shows_the_panel_as_one_column_inside_the_panel() {
                 );
             }
         }
-        assert!(panel.right() * lay.scale <= w + 1.0, "{w}x{h}: panel past the window");
+        assert!(
+            panel.right() * lay.scale <= w + 1.0,
+            "{w}x{h}: panel past the window"
+        );
     }
 }
