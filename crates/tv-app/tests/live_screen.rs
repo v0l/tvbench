@@ -228,6 +228,21 @@ fn page_keys_and_number_entry_move_the_channel_focus() {
 }
 
 #[test]
+fn evdev_402_and_403_page_the_live_list_like_page_up_and_down() {
+    let mut a = app_with(217, 1);
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    for _ in 0..3 {
+        frame(&mut a, &mut st, 1920.0, 1080.0);
+    }
+    assert_eq!(focused_number(&a), 1);
+    key(&mut a, tv_core::remote::evdev_key(403).unwrap());
+    let n = focused_number(&a);
+    assert!(n > 3 && n < 30, "{n}");
+    key(&mut a, tv_core::remote::evdev_key(402).unwrap());
+    assert_eq!(focused_number(&a), 1);
+}
+
+#[test]
 fn the_group_chips_filter_with_left_and_right_and_select() {
     let mut a = app_with(60, 1);
     key(&mut a, KeyName::Up);

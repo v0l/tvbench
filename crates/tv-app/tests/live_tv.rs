@@ -234,7 +234,7 @@ fn journey_open_live_tv_pick_a_channel_zap_and_go_back() {
     a.settle(0.2);
     assert!(a.playback_is_live());
 
-    page(&mut a, KeyName::PageUp);
+    page(&mut a, tv_core::remote::evdev_key(402).unwrap());
     for _ in 0..200 {
         a.step(1.0 / 60.0);
         if started_urls(&a).len() >= 2 {
@@ -249,7 +249,7 @@ fn journey_open_live_tv_pick_a_channel_zap_and_go_back() {
         "channel up skips the encrypted one: {urls:?}"
     );
 
-    page(&mut a, KeyName::PageDown);
+    page(&mut a, tv_core::remote::evdev_key(403).unwrap());
     for _ in 0..200 {
         a.step(1.0 / 60.0);
         if started_urls(&a).len() >= 3 {

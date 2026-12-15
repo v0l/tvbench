@@ -25,12 +25,12 @@ pub fn evdev_key(code: u16) -> Option<KeyName> {
         358 => KeyName::Info,
         102 | 172 | 618 => KeyName::Home,
         103 => KeyName::Up,
-        104 => KeyName::PageUp,
+        104 | 402 => KeyName::PageUp,
         105 => KeyName::Left,
         106 => KeyName::Right,
         107 => KeyName::End,
         108 => KeyName::Down,
-        109 => KeyName::PageDown,
+        109 | 403 => KeyName::PageDown,
         111 => KeyName::Delete,
         119 => KeyName::Pause,
         164 => KeyName::PlayPause,
@@ -41,8 +41,6 @@ pub fn evdev_key(code: u16) -> Option<KeyName> {
         399 => KeyName::Green,
         400 => KeyName::Yellow,
         401 => KeyName::Blue,
-        402 => KeyName::ChannelUp,
-        403 => KeyName::ChannelDown,
         _ => return printable(code).map(KeyName::Char),
     })
 }

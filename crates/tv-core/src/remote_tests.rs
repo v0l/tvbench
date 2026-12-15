@@ -137,8 +137,8 @@ fn rc_cec_keymap_codes_from_the_kernel_map_to_navigation() {
         (207, KeyName::Play),
         (208, KeyName::FastForward),
         (119, KeyName::Pause),
-        (402, KeyName::ChannelUp),
-        (403, KeyName::ChannelDown),
+        (402, KeyName::PageUp),
+        (403, KeyName::PageDown),
     ];
     for (code, key) in kernel_codes {
         assert_eq!(evdev_key(code), Some(key), "code {code}");

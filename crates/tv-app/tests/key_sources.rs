@@ -8,7 +8,7 @@ use tv_core::remote::evdev_key;
 use winit::keyboard::{Key, NamedKey};
 
 const NOT_ON_WINIT: &[KeyName] = &[];
-const NOT_ON_EVDEV: &[KeyName] = &[];
+const NOT_ON_EVDEV: &[KeyName] = &[KeyName::ChannelUp, KeyName::ChannelDown];
 const NOT_ON_WEBOS: &[KeyName] = &[
     KeyName::Space,
     KeyName::Backspace,
@@ -134,8 +134,6 @@ fn the_remote_action_keys_are_on_every_source() {
         KeyName::Stop,
         KeyName::Rewind,
         KeyName::FastForward,
-        KeyName::ChannelUp,
-        KeyName::ChannelDown,
         KeyName::Green,
         KeyName::Yellow,
         KeyName::Blue,
