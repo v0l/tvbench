@@ -1,5 +1,2 @@
 view_search.rs paint_title
-view_setup/paint.rs paint_done
-view_setup/paint.rs paint_page
-view_sources/paint.rs paint_code
 view_sources/paint.rs paint_pick

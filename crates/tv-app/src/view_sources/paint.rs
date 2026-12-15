@@ -7,8 +7,16 @@ impl SourceUi {
         let x = lay.col_x();
         let w = lay.col_w().min(1700.0);
         let (title, sub) = self.title(ed);
-        self.head
-            .paint(p, Rect::new(x, 130.0 + dy, w, 0.0), &title, &sub, &page_head::Status { lines: &[], note: None });
+        self.head.paint(
+            p,
+            Rect::new(x, 130.0 + dy, w, 0.0),
+            &title,
+            &sub,
+            &page_head::Status {
+                lines: &[],
+                note: None,
+            },
+        );
         let cols = ed.pick_columns();
         let items = ed.pick_items();
         let detected = ed.detected().len();
@@ -200,7 +208,13 @@ impl SourceUi {
                 match ready {
                     Some(r) => {
                         let uv = crate::ui::cover_uv(r.size, 1.0, (0.5, 0.5));
-                        p.image(r.tex, badge, badge.h * 0.28, uv, Hue::Image.color().alpha(r.fade));
+                        p.image(
+                            r.tex,
+                            badge,
+                            badge.h * 0.28,
+                            uv,
+                            Hue::Image.color().alpha(r.fade),
+                        );
                     }
                     None => crate::glyphs::icon_badge(p, badge, k),
                 }
@@ -258,7 +272,13 @@ impl SourceUi {
         }
     }
 
-    pub(super) fn draw_source_page(&mut self, ed: &Editor, _st: &mut Canvas, p: &mut Painter, env: &Env) {
+    pub(super) fn draw_source_page(
+        &mut self,
+        ed: &Editor,
+        st: &mut Canvas,
+        p: &mut Painter,
+        env: &Env,
+    ) {
         let lay = env.layout;
         let dy = lay.vshift();
         let x = lay.col_x();
@@ -270,7 +290,10 @@ impl SourceUi {
             Rect::new(x, 130.0 + dy, w, 0.0),
             &title,
             &sub,
-            &page_head::Status { lines: &status, note: None },
+            &page_head::Status {
+                lines: &status,
+                note: None,
+            },
         );
         let mut top = top;
         let rows = self.rows(ed);
@@ -278,7 +301,7 @@ impl SourceUi {
         self.visible = ((room / ROW_PITCH).floor() as usize).clamp(3, 14);
         let shown = rows.len().min(self.visible);
         if let Stage::QuickConnect { code, .. } = &ed.stage {
-            self.paint_code(p, x, top, w, code.as_deref());
+            self.show_code(st, p, x, top, w, code.as_deref());
             top += 200.0;
         }
         if let Stage::Working { .. } = &ed.stage {
@@ -309,17 +332,19 @@ impl SourceUi {
         );
     }
 
-    pub(super) fn paint_code(&self, p: &mut Painter, x: f32, top: f32, w: f32, code: Option<&str>) {
-        let panel = Rect::new(x, top, w, 170.0);
-        ui::glass(p, panel, 40.0, 0.3);
-        p.text(
-            x,
-            top + 28.0,
+    pub(super) fn show_code(
+        &self,
+        st: &mut Canvas,
+        p: &mut Painter,
+        x: f32,
+        top: f32,
+        w: f32,
+        code: Option<&str>,
+    ) {
+        st.setup_cards.code(
+            p,
+            Rect::new(x, top, w, 170.0),
             code.unwrap_or("Asking the server"),
-            TextStyle::new(96.0, 700, txt(1.0))
-                .width(w)
-                .align(TextAlign::Center)
-                .lines(1),
         );
     }
 

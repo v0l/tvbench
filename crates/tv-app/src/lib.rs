@@ -119,6 +119,7 @@ mod rearm_registry;
 pub mod settings_registry;
 pub mod settings_rows;
 pub mod scan_cards;
+pub mod setup_cards;
 pub mod shell_notes;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod soft_nv12;
