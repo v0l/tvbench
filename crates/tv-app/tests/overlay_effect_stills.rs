@@ -146,6 +146,7 @@ fn the_overlay_surface_stills_at_both_sizes() {
         save(&mut st, &p, dir, "radio", w, h);
 
         let mut app = App::stress();
+        app.wall_clock = Box::new(|| "12:00".to_string());
         app.wait_loaded();
         app.use_fake_player();
         app.start_playback_for_scene(MediaId::new("demo", "movie-1"));
@@ -209,6 +210,7 @@ fn the_overlay_surface_stills_at_both_sizes() {
         save(&mut st, &p, dir, "radio_meter", w, h);
 
         let mut saver = App::new();
+        saver.wall_clock = Box::new(|| "12:00".to_string());
         saver.wait_loaded();
         saver.settle(1.0);
         saver.idle_override = Some(5.0);

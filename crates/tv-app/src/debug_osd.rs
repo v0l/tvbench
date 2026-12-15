@@ -98,7 +98,12 @@ impl DebugOsd {
         let fractions: Vec<f32> = values.iter().map(|v| (v / top).clamp(0.02, 1.0)).collect();
         glass_bench_ui::bar_columns(
             p,
-            spark,
+            Rect::new(
+                spark.x,
+                spark.y,
+                spark.w * fractions.len() as f32 / SPARK_BARS as f32 - 1.0,
+                spark.h,
+            ),
             &fractions,
             glass_bench_ui::BarColumns {
                 gap: 1.0,
