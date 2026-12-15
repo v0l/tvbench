@@ -476,7 +476,7 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
                 ),
             }
         } else {
-            let (rect, rows, area) = paint_menu(st, p, *menu, items, v, &placed, lay, accent);
+            let (rect, rows, area) = show_menu(st, p, *menu, items, v, &placed, lay, accent);
             areas = vec![area];
             (rect, rows)
         };
@@ -570,7 +570,7 @@ fn show_stats_menu(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn paint_menu(
+fn show_menu(
     st: &mut Stage,
     p: &mut Painter,
     menu: Menu,

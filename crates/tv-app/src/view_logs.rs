@@ -5,7 +5,7 @@ use tv_core::focus::Key;
 
 use crate::app::Env;
 use crate::app_log;
-use crate::panel::{Panel, PanelOutcome, PanelRow, paint_backdrop};
+use crate::panel::{Panel, PanelOutcome, PanelRow, show_backdrop};
 use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 
@@ -224,7 +224,7 @@ impl Panel for LogsView {
     }
 
     fn paint(&mut self, _st: &mut Stage, p: &mut Painter, env: &Env) {
-        paint_backdrop(p, env);
+        show_backdrop(p, env);
         let rows = self.rows();
         let selected = self.selected();
         let sub = match (&self.lines, &self.message) {

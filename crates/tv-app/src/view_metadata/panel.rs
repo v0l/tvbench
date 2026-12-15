@@ -45,7 +45,7 @@ impl Panel for MetadataView {
     }
 
     fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
-        paint_backdrop(p, env);
+        show_backdrop(p, env);
         if let Some(e) = &self.entry {
             self.hits.begin();
             let title = if e.pin {

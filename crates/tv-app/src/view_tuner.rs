@@ -4,7 +4,7 @@ use tv_core::media::FrontendRow;
 
 use crate::app::Env;
 use crate::jobs::Job;
-use crate::panel::{Panel, PanelOutcome, PanelRow, paint_backdrop};
+use crate::panel::{Panel, PanelOutcome, PanelRow, show_backdrop};
 use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 
@@ -132,7 +132,7 @@ impl Panel for TunerView {
     }
 
     fn paint(&mut self, _st: &mut Stage, p: &mut Painter, env: &Env) {
-        paint_backdrop(p, env);
+        show_backdrop(p, env);
         let rows = rows_of(&self.groups);
         let sub = if self.loading {
             "Asking the tuner".to_string()

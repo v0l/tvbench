@@ -5,7 +5,7 @@ impl LiveView {
         let lay = env.layout;
         self.fit(&lay);
         self.follow_focus();
-        crate::panel::paint_backdrop(p, env);
+        crate::panel::show_backdrop(p, env);
         self.hits.begin();
         self.draw_group_chips(st, p, env);
         self.show_status(st, p);

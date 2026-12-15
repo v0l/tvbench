@@ -58,7 +58,28 @@ fn live_row(p: &mut Painter, rect: Rect, focused: bool) {
 }
 
 fn shared_row(p: &mut Painter, rect: Rect, focused: bool) {
-    ui::paint_row(p, rect, if focused { 1.0 } else { 0.0 });
+    reference_row(p, rect, if focused { 1.0 } else { 0.0 });
+}
+
+fn reference_row(p: &mut Painter, rect: Rect, focus: f32) {
+    let look = ui::look();
+    let w = glass_bench_ui::Weights {
+        focus,
+        pointer: ui::pointer_mode(),
+        ..Default::default()
+    };
+    let stack = look.style(glass_bench_ui::Surface::Row).resolve(&w);
+    let mut cmds = Vec::new();
+    glass_bench_ui::effects::expand_stack(
+        &stack,
+        rect,
+        ui::row_radius_for(rect),
+        1.0,
+        &look.colors(),
+        look.quality,
+        &mut cmds,
+    );
+    glass_bench_ui::effects::replay(&cmds, p);
 }
 
 const SPOTS: [(f32, f32); 3] = [(0.5, 0.06), (0.93, 0.5), (0.02, 0.5)];
@@ -97,7 +118,7 @@ fn a_panel_row_uses_the_same_corner_radius_as_the_shared_row() {
     let mut shared = backdrop();
     shared_row(&mut shared, rect, true);
     let mut panelled = backdrop();
-    ui::paint_row(&mut panelled, rect, 1.0);
+    reference_row(&mut panelled, rect, 1.0);
     let corner =
         |st: &mut Stage, p: &Painter| pixel(st, p, rect.x as usize + 1, rect.y as usize + 1);
     assert_eq!(corner(&mut st, &shared), corner(&mut st, &panelled));

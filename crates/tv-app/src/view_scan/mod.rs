@@ -15,7 +15,7 @@ use tv_providers::tuner::scan::Collect;
 
 use crate::app::Env;
 use crate::layout::Layout;
-use crate::panel::{Panel, PanelOutcome, PanelRow, meter, paint_backdrop};
+use crate::panel::{Panel, PanelOutcome, PanelRow, meter, show_backdrop};
 use crate::stage::Stage;
 use crate::ui::{self, ink, paper, txt};
 use glass_bench_core::router::Hits;
@@ -429,7 +429,7 @@ impl Panel for ScanScreen {
     }
 
     fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
-        paint_backdrop(p, env);
+        show_backdrop(p, env);
         let lay = env.layout;
         let sub = if !self.started {
             self.hint

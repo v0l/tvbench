@@ -10,7 +10,7 @@ use tv_core::text_field::Edit;
 use crate::app::Env;
 use crate::jobs::Job;
 use crate::osk;
-use crate::panel::{Panel, PanelOutcome, PanelRow, paint_backdrop};
+use crate::panel::{Panel, PanelOutcome, PanelRow, show_backdrop};
 use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 use crate::ui::{self, txt};
@@ -267,7 +267,7 @@ impl Panel for FixMatchView {
     }
 
     fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
-        paint_backdrop(p, env);
+        show_backdrop(p, env);
         if let Some((svc, kb)) = &self.entry {
             self.hits.begin();
             osk::show_entry(
