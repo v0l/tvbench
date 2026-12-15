@@ -189,6 +189,9 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
 
     pub fn tick(&mut self, dt: f32) -> Result<PresentOutcome, String> {
         let (decision, colour) = self.app.hdr_decision();
+        if let Some(line) = self.app.take_hdr_decision_line() {
+            log::info!("{line}");
+        }
         self.tick_with(decision, colour, dt)
     }
 
