@@ -31,6 +31,7 @@ pub struct Stage {
     pub info_panel: crate::info_panel::InfoPanel,
     pub programme_card: crate::programme_card::ProgrammeCard,
     pub radio: crate::radio_screen::RadioScreen,
+    pub live_cards: crate::live_cards::LiveCards,
 }
 
 impl Stage {
@@ -54,6 +55,7 @@ impl Stage {
             info_panel: crate::info_panel::InfoPanel::default(),
             programme_card: crate::programme_card::ProgrammeCard::default(),
             radio: crate::radio_screen::RadioScreen::default(),
+            live_cards: crate::live_cards::LiveCards::default(),
         };
         st.tex.limits = crate::art_size::Limits::detect(max_dim);
         Ok(st)
@@ -78,6 +80,7 @@ impl Stage {
             info_panel: crate::info_panel::InfoPanel::default(),
             programme_card: crate::programme_card::ProgrammeCard::default(),
             radio: crate::radio_screen::RadioScreen::default(),
+            live_cards: crate::live_cards::LiveCards::default(),
         };
         st.tex.limits = crate::art_size::Limits::detect(max_dim);
         Ok(st)
@@ -91,6 +94,7 @@ impl Stage {
         self.info_panel.step(dt);
         self.programme_card.step(dt);
         self.radio.step(dt);
+        self.live_cards.step(dt);
         self.tex.step(dt);
         self.tex.pump(&mut self.r, self.reduced);
     }

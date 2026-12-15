@@ -13,7 +13,6 @@ icons.rs paint_icon
 live_paint.rs paint_block
 live_paint.rs paint_channel_cell
 live_paint.rs paint_channel_row
-live_paint.rs paint_detail
 live_paint.rs paint_logo
 live_paint.rs paint_now_line
 live_paint.rs paint_programme_row
@@ -22,9 +21,7 @@ overlay_view.rs paint_menu
 panel.rs paint_backdrop
 ui.rs paint_row
 view_live/paint.rs paint_grid
-view_live/paint.rs paint_panel
 view_live/paint.rs paint_programmes
-view_live/paint.rs paint_status
 view_scan/mod.rs paint_lock_icon
 view_scan/paint.rs paint_current
 view_scan/paint.rs paint_services

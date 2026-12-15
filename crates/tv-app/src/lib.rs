@@ -69,6 +69,7 @@ pub mod link_watch;
 pub mod libseat;
 pub mod list_scroll;
 pub mod live;
+pub mod live_cards;
 pub mod live_paint;
 pub mod live_prefs;
 #[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]

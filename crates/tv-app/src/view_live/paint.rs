@@ -8,7 +8,7 @@ impl LiveView {
         crate::panel::paint_backdrop(p, env);
         self.hits.begin();
         self.draw_group_chips(st, p, env);
-        self.paint_status(p);
+        self.show_status(st, p);
         if self.loading {
             ui::message(p, self.geo.x + 36.0, self.geo.area.y + 24.0, "Loading channels", "");
             let a = self.geo.area;
@@ -30,7 +30,7 @@ impl LiveView {
             };
             ui::message(p, self.geo.x + 36.0, self.geo.area.y + 24.0, "Nothing here yet.", hint);
         } else if self.panel.is_some() {
-            self.paint_panel(st, p);
+            self.show_panel(st, p);
         } else if self.programmes_row.is_some() {
             self.paint_programmes(st, p);
         } else if self.list_mode() {
@@ -96,7 +96,7 @@ impl LiveView {
         segmented_control(p, &skin, &segments, &layout, state);
     }
 
-    pub(super) fn paint_status(&mut self, p: &mut Painter) {
+    pub(super) fn show_status(&mut self, st: &mut Stage, p: &mut Painter) {
         let g = self.geo;
         let text = if !self.status.is_empty() {
             self.status.clone()
@@ -113,11 +113,10 @@ impl LiveView {
             format!("{} channels", self.model.count())
         };
         let w = if self.list_mode() { g.w } else { g.ch_w };
-        p.text(
-            g.x + 6.0,
-            g.header_y + 6.0,
+        st.live_cards.status(
+            p,
+            Rect::new(g.x + 6.0, g.header_y + 6.0, w, 32.0),
             &text,
-            TextStyle::new(22.0, 500, txt(0.7)).width(w).lines(1),
         );
     }
 
@@ -168,8 +167,7 @@ impl LiveView {
         if let Some(d) = g.detail {
             let channel = self.model.focused_channel();
             let event = self.model.focused_event();
-            lp::paint_detail(
-                st,
+            st.live_cards.detail(
                 p,
                 d,
                 &DetailLook {
@@ -183,7 +181,7 @@ impl LiveView {
         }
     }
 
-    pub(super) fn paint_panel(&mut self, st: &mut Stage, p: &mut Painter) {
+    pub(super) fn show_panel(&mut self, st: &mut Stage, p: &mut Painter) {
         let Some(panel) = self.panel.clone() else {
             return;
         };
@@ -195,104 +193,40 @@ impl LiveView {
         };
         let g = self.geo;
         let w = (g.w * 0.6).clamp(420.0, 900.0).min(g.w);
-        let h = 360.0;
-        let r = Rect::new(g.x + (g.w - w) * 0.5, g.area.y + 20.0, w, h);
+        let r = Rect::new(g.x + (g.w - w) * 0.5, g.area.y + 20.0, w, 360.0);
         self.hits.item(r, None, 0, 99);
-        ui::glass(p, r, 36.0, 0.8);
-        let pad = 32.0;
         let info = self
             .prog_info
             .as_ref()
             .filter(|(k, _)| *k == (panel.row, panel.event))
-            .map(|(_, i)| i.clone());
-        let poster_w = 96.0;
-        let has_poster = info.as_ref().is_some_and(|i| i.poster_url.is_some());
-        let tw_full = w - pad * 2.0;
-        let tw = if has_poster { tw_full - poster_w - 20.0 } else { tw_full };
-        if let Some(url) = info.as_ref().and_then(|i| i.poster_url.clone()) {
-            let pr = Rect::new(r.right() - pad - poster_w, r.y + 22.0, poster_w, poster_w * 1.5);
+            .map(|(_, i)| i);
+        let out = st.live_cards.panel(
+            p,
+            &crate::live_cards::PanelSpec {
+                rect: r,
+                channel: c,
+                event: e,
+                info,
+                focus_visible: self.focus_visible,
+                reduced: false,
+            },
+        );
+        if let (Some(pr), Some(url)) = (out.poster, info.and_then(|i| i.poster_url.clone())) {
             let src = crate::images::ImageSource::Url(url);
             st.tex.want(src.clone(), crate::textures::POSTER_SIZE);
             p.fill(pr, 10.0, txt(0.08));
             if let Some(ready) = st.tex.get(&src, crate::textures::POSTER_SIZE) {
                 let uv = crate::ui::cover_uv(ready.size, pr.w / pr.h, (0.5, 0.5));
-                p.image(ready.tex, pr, 10.0, uv, crate::theme::Hue::Image.color().alpha(ready.fade));
+                p.image(
+                    ready.tex,
+                    pr,
+                    10.0,
+                    uv,
+                    crate::theme::Hue::Image.color().alpha(ready.fade),
+                );
             }
         }
-        p.text(
-            r.x + pad,
-            r.y + 22.0,
-            &e.title,
-            TextStyle::new(34.0, 700, txt(1.0)).width(tw).lines(2),
-        );
-        p.text(
-            r.x + pad,
-            r.y + 100.0,
-            &format!(
-                "{} {}, {} to {}, {}",
-                c.number,
-                c.name,
-                crate::live::local_hm(e.start),
-                crate::live::local_hm(e.end),
-                crate::live::duration_text(e.end - e.start)
-            ),
-            TextStyle::new(22.0, 500, txt(0.8)).width(tw).lines(1),
-        );
-        let desc = if e.description.is_empty() {
-            "No description in the guide"
-        } else {
-            e.description.as_str()
-        };
-        let tags: Vec<&str> = [e.genre.as_str(), e.rating.as_str()]
-            .into_iter()
-            .filter(|t| !t.is_empty())
-            .collect();
-        let mut y = r.y + 140.0;
-        if !tags.is_empty() {
-            p.text(
-                r.x + pad,
-                y,
-                &tags.join("   "),
-                TextStyle::new(20.0, 700, txt(0.9)).width(tw).lines(1),
-            );
-            y += 34.0;
-        }
-        p.text(
-            r.x + pad,
-            y,
-            desc,
-            TextStyle::new(21.0, 400, txt(0.75)).width(tw).lines(3).leading(1.2),
-        );
-        if let Some(i) = &info
-            && !i.cast.is_empty()
-        {
-            let names: Vec<&str> = i.cast.iter().take(4).map(String::as_str).collect();
-            p.text(
-                r.x + pad,
-                y + 82.0,
-                &format!("With {}", names.join(", ")),
-                TextStyle::new(20.0, 500, txt(0.7)).width(tw_full).lines(1),
-            );
-        }
-        let label = "Play channel now";
-        let size = 24.0;
-        let bw = glass_bench_ui::pill_width(&mut st.r, &ui::skin(), label, size);
-        let bh = (size / 0.55_f32).round();
-        let b = Rect::new(r.x + pad, r.bottom() - pad - bh, bw, bh);
-        self.hits.item(b, None, 0, 98);
-        if self.focus_visible {
-            let lit = glass_bench_ui::pill_focus(p, &ui::skin(), b, b.h * 0.5, 1.0, 0.10, 0.0) > 0.5;
-            p.text(
-                b.x + size * 0.55,
-                b.y + (b.h - size * 1.25) * 0.5,
-                label,
-                TextStyle::new(size, 700, if lit { ui::ink() } else { txt(0.95) })
-                    .width(b.w)
-                    .lines(1),
-            );
-        } else {
-            ui::pill(st, p, b.x, b.y, b.h, label, false);
-        }
+        self.hits.item(out.play, None, 0, 98);
     }
 
     pub(super) fn draw_channel_list(&mut self, st: &mut Stage, p: &mut Painter) {
