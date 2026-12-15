@@ -30,7 +30,7 @@ impl App {
         self.back_hit
     }
 
-    fn paint_back_control(&mut self, st: &mut Stage, p: &mut Painter, lay: &Layout) {
+    pub fn draw_input_overlays(&mut self, st: &mut Stage, p: &mut Painter, lay: &Layout) {
         let mut nav = glass_bench_core::nav::NavStack::new(());
         if self.back_control_wanted() {
             nav.push(());
@@ -55,49 +55,40 @@ impl App {
             glass_bench_ui::back_pill(p, &skin, l, 0.0);
         }
         self.back_hit = pill.map(|l| l.hit);
-    }
 
-    fn paint_scroll_bar(&self, p: &mut Painter) {
         let skin = ui::skin();
         let tokens = &skin.theme.list;
-        let showing = self.scroll_age < tokens.bar_hold + tokens.bar_fade
+        let bar_showing = self.scroll_age < tokens.bar_hold + tokens.bar_fade
             && self.setup.is_none()
             && self.sources.is_none()
             && self.network_view.is_none();
-        if !showing {
-            return;
-        }
-        if let Some((scroller, area)) = self.active_ref().scroll_bar(&self.env.layout) {
+        if bar_showing
+            && let Some((scroller, area)) = self.active_ref().scroll_bar(&self.env.layout)
+        {
             let fade = glass_bench_ui::bar_fade(tokens, self.scroll_age);
             let axis = glass_bench_core::scroll::Axis::Vertical;
             glass_bench_ui::scroll_bar(p, &skin, area, axis, scroller, fade);
         }
-    }
 
-    fn paint_key_hints(&self, st: &mut Stage, p: &mut Painter, lay: &Layout) {
-        let wanted = self.env.settings.key_hints
+        let hints_wanted = self.env.settings.key_hints
             && self.input.device() == Device::Keyboard
             && self.hint_age < HINT_SECS
             && !self.playback.is_active();
-        if !wanted {
-            return;
+        if hints_wanted {
+            let fade = (1.0
+                - (self.hint_age - (HINT_SECS - HINT_FADE_SECS)).max(0.0) / HINT_FADE_SECS)
+                .clamp(0.0, 1.0);
+            let pairs = self.key_hints();
+            let hints: Vec<Hint> = pairs
+                .iter()
+                .map(|(key, label)| Hint { key, label })
+                .collect();
+            let width = lay.col_w().min(lay.w - 160.0) + 160.0;
+            let area = Rect::new((lay.w - width) * 0.5, 0.0, width, lay.h);
+            let top = if lay.h > 1400.0 { 150.0 } else { lay.h - 92.0 };
+            let layout = glass_bench_ui::hint_bar_layout(&mut st.r, &skin, &hints, area, top);
+            glass_bench_ui::hint_bar(p, &skin, &hints, &layout, fade);
         }
-        let fade = (1.0 - (self.hint_age - (HINT_SECS - HINT_FADE_SECS)).max(0.0) / HINT_FADE_SECS)
-            .clamp(0.0, 1.0);
-        let pairs = self.key_hints();
-        let hints: Vec<Hint> = pairs.iter().map(|(key, label)| Hint { key, label }).collect();
-        let width = lay.col_w().min(lay.w - 160.0) + 160.0;
-        let area = Rect::new((lay.w - width) * 0.5, 0.0, width, lay.h);
-        let top = if lay.h > 1400.0 { 150.0 } else { lay.h - 92.0 };
-        let skin = ui::skin();
-        let layout = glass_bench_ui::hint_bar_layout(&mut st.r, &skin, &hints, area, top);
-        glass_bench_ui::hint_bar(p, &skin, &hints, &layout, fade);
-    }
-
-    pub fn paint_input_overlays(&mut self, st: &mut Stage, p: &mut Painter, lay: &Layout) {
-        self.paint_back_control(st, p, lay);
-        self.paint_scroll_bar(p);
-        self.paint_key_hints(st, p, lay);
     }
 
     fn key_hints(&self) -> Vec<(&'static str, &'static str)> {

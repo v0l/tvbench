@@ -992,25 +992,6 @@ impl App {
         self.toast_text().unwrap_or_default().to_string()
     }
 
-    fn paint_toasts(&mut self, st: &mut Stage, p: &mut Painter, lay: &Layout) {
-        let views = self.toast.views();
-        if views.is_empty() {
-            return;
-        }
-        let skin = ui::skin();
-        let measures = glass_bench_ui::measure_toasts_with(&mut st.r, &skin, &views);
-        let safe = Rect::new(56.0, 0.0, (lay.w - 112.0).max(1.0), lay.h - 22.0);
-        let layout = glass_bench_ui::layout_toasts_broken(
-            &mut st.r,
-            &skin,
-            &toast_config(),
-            &views,
-            &measures,
-            safe,
-        );
-        glass_bench_ui::toast_stack(p, &skin, &views, &layout);
-    }
-
     pub fn show_toast(&mut self, text: &str) {
         self.toast(text);
     }
@@ -2805,9 +2786,23 @@ impl App {
             st.programme_card.summary(&mut p, r, info, lay.stacked(), a);
         }
         self.register_seek_bar();
-        self.paint_toasts(st, &mut p, &lay);
+        let toasts = self.toast.views();
+        if !toasts.is_empty() {
+            let skin = ui::skin();
+            let measures = glass_bench_ui::measure_toasts_with(&mut st.r, &skin, &toasts);
+            let safe = Rect::new(56.0, 0.0, (lay.w - 112.0).max(1.0), lay.h - 22.0);
+            let layout = glass_bench_ui::layout_toasts_broken(
+                &mut st.r,
+                &skin,
+                &toast_config(),
+                &toasts,
+                &measures,
+                safe,
+            );
+            glass_bench_ui::toast_stack(&mut p, &skin, &toasts, &layout);
+        }
         if self.saver.is_none() {
-            self.paint_input_overlays(st, &mut p, &lay);
+            self.draw_input_overlays(st, &mut p, &lay);
         }
         if m > 0.0 {
             p.pop_transform();

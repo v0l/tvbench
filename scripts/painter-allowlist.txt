@@ -1,11 +1,6 @@
-app/overlays.rs paint_back_control
-app/overlays.rs paint_input_overlays
-app/overlays.rs paint_key_hints
-app/overlays.rs paint_scroll_bar
 app.rs paint_network
 app.rs paint_now_playing
 app.rs paint_player
-app.rs paint_toasts
 app/shell.rs paint_activity_chip
 app/shell.rs paint_menu
 app/shell.rs paint_network_banner
