@@ -199,6 +199,27 @@ fn a_surface_without_pq_never_asks_the_connector_for_hdr() {
 }
 
 #[test]
+fn a_direct_run_playing_a_fake_source_writes_the_metrics_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(mut lp) = build(&dir.path().join("f")) else {
+        return;
+    };
+    lp.app.wait_loaded();
+    lp.app.use_fake_player();
+    lp.tick_with(SDR, None, 0.016).unwrap();
+    assert_eq!(lp.last_metrics_line, None, "menus log no metrics");
+    lp.app
+        .start_playback_for_scene(tv_core::media::MediaId::new("demo", "movie-4"));
+    lp.app.wait_loaded();
+    lp.app.set_video_live(true);
+    lp.app.fake_event(tv_app::player::PlayerEvent::Duration(600.0));
+    lp.app.fake_event(tv_app::player::PlayerEvent::Position(2.0));
+    lp.tick_with(SDR, None, 0.016).unwrap();
+    let line = lp.last_metrics_line.clone().expect("a metrics line");
+    assert!(line.starts_with("metrics pos"), "{line}");
+}
+
+#[test]
 fn twenty_five_fps_video_switches_the_tv_to_fifty_hz_and_stopping_restores_it() {
     use tv_core::refresh::Mode;
     let dir = tempfile::tempdir().unwrap();
