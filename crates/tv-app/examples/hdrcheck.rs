@@ -72,13 +72,21 @@ impl Provider for ReadOnly {
 fn main() {
     tv_app::app_log::init_console();
     let item = std::env::args().nth(1).expect("provider:id");
-    let secs: f64 = std::env::args().nth(2).and_then(|s| s.parse().ok()).unwrap_or(12.0);
+    let secs: f64 = std::env::args()
+        .nth(2)
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(12.0);
     let monitor = std::env::var("HDRCHECK_MONITOR").unwrap_or_else(|_| "DP-1".into());
     if std::env::var_os("HDRCHECK_REAL_AUDIO").is_none() {
         lumina_video_core::audio_output::set_null_output(true);
     }
-    if let Some(device) = std::env::var("HDRCHECK_SINK").ok().filter(|d| !d.is_empty()) {
-        lumina_video_core::audio_output::set_preferred_output(lumina_video_core::audio_output::find_output_id(&device));
+    if let Some(device) = std::env::var("HDRCHECK_SINK")
+        .ok()
+        .filter(|d| !d.is_empty())
+    {
+        lumina_video_core::audio_output::set_preferred_output(
+            lumina_video_core::audio_output::find_output_id(&device),
+        );
     }
     if std::env::var_os("HDRCHECK_SOFTWARE").is_some() {
         tv_app::decoder_probe::force_software(true);
@@ -106,24 +114,54 @@ fn main() {
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
-    let gpu: Arc<Gpu> = Arc::new(lumina_video_core::capabilities::open_gpu(&instance, None, &lumina_video_core::capabilities::GpuSelection { pci_bus: std::env::var("TVBENCH_GPU_BUS").ok(), masked: wgpu::Features::empty() }).map(|(adapter, device, queue)| glass_bench_render::Gpu { instance, adapter, device, queue }).expect("gpu"));
+    let gpu: Arc<Gpu> = Arc::new(
+        lumina_video_core::capabilities::open_gpu(
+            &instance,
+            None,
+            &lumina_video_core::capabilities::GpuSelection {
+                pci_bus: std::env::var("TVBENCH_GPU_BUS").ok(),
+                masked: wgpu::Features::empty(),
+            },
+        )
+        .map(|(adapter, device, queue)| glass_bench_render::Gpu {
+            instance,
+            adapter,
+            device,
+            queue,
+        })
+        .expect("gpu"),
+    );
     println!("adapter {}", gpu.adapter_name());
     let mut stage = Stage::with_gpu(gpu.clone()).expect("stage");
     let mut app = App::with_data(Data::new(registry));
     app.load_saved_settings_from(&dir);
     app.use_lumina(gpu.clone(), &mut stage);
-    let read = lumina_video_core::display_probe::read_window_display(std::path::Path::new("/sys/class/drm"), Some(&monitor));
+    let read = lumina_video_core::display_probe::read_window_display(
+        std::path::Path::new("/sys/class/drm"),
+        Some(&monitor),
+    );
     println!("display read {read:?}");
     app.set_hdr_env(HdrEnv {
-        display: read.as_ref().map(|r| tv_core::hdr::DisplayHdr::from_edid(r.1.as_ref())),
+        display: read
+            .as_ref()
+            .map(|r| tv_core::hdr::DisplayHdr::from_edid(r.1.as_ref())),
         link: Some(tv_core::hdr::HdrLink::Rgb10),
         kind: tv_core::hdr::DisplayKind::Monitor,
         peak_nits: read.as_ref().and_then(|r| r.1?.max_nits),
+        display_name: None,
+        link_text: None,
         surface: Some(lumina_video_core::playback_plan::SurfaceOffer {
-            hdr: lumina_video_core::display_probe::SurfaceHdr { pq: true, hlg: true, scrgb: false },
+            hdr: lumina_video_core::display_probe::SurfaceHdr {
+                pq: true,
+                hlg: true,
+                scrgb: false,
+            },
             formats: vec!["Rgb10a2Unorm BT2100_PQ".into()],
         }),
-        gpu: Some(lumina_video_core::capabilities::gpu_caps(&gpu.adapter, &gpu.device)),
+        gpu: Some(lumina_video_core::capabilities::gpu_caps(
+            &gpu.adapter,
+            &gpu.device,
+        )),
     });
     app.start_playback_for_scene(id);
     let started = Instant::now();
@@ -163,6 +201,9 @@ fn main() {
         }
         std::thread::sleep(Duration::from_millis(16));
     }
-    println!("frame format {:?}", app.playback.player.reading().decoder.map(|d| d.attempts));
+    println!(
+        "frame format {:?}",
+        app.playback.player.reading().decoder.map(|d| d.attempts)
+    );
     app.playback.stop(&app.env.data);
 }

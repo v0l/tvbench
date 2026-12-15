@@ -8,12 +8,12 @@ use tv_app::cursor_policy::{CursorDriver, CursorEvent, CursorSink};
 use tv_app::device_input::InputRouter;
 use tv_app::frame_pump::{Acquired, FramePump, FrameSurface, GpuBusy};
 use tv_app::stage::Stage;
+use tv_app::winit_keys::{key_name_physical, mods_of};
 use tv_core::input::{Button, Event, Ime, Point, TouchPhase};
 use winit::application::ApplicationHandler;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use tv_app::winit_keys::{key_name_physical, mods_of};
 use winit::keyboard::ModifiersState;
 use winit::window::{CustomCursor, Fullscreen, ImePurpose, Window, WindowId};
 
@@ -159,12 +159,28 @@ impl Shell {
             let (adapter, device, queue) =
                 lumina_video_core::capabilities::open_gpu(&instance, Some(&surface), &selection)
                     .map_err(anyhow::Error::msg)?;
-            Arc::new(glass_bench_render::Gpu { instance, adapter, device, queue })
+            Arc::new(glass_bench_render::Gpu {
+                instance,
+                adapter,
+                device,
+                queue,
+            })
         };
         tv_app::diag::install_gpu_handlers(&gpu.device, tv_app::diag::diag_dir());
         let adapter = gpu.adapter.get_info();
-        log::info!("gpu adapter {:?} backend {:?} driver {:?}", adapter.name, adapter.backend, adapter.driver);
-        log::info!("display {}x{} scale {:.2} kiosk {}", window.inner_size().width, window.inner_size().height, window.scale_factor(), self.kiosk);
+        log::info!(
+            "gpu adapter {:?} backend {:?} driver {:?}",
+            adapter.name,
+            adapter.backend,
+            adapter.driver
+        );
+        log::info!(
+            "display {}x{} scale {:.2} kiosk {}",
+            window.inner_size().width,
+            window.inner_size().height,
+            window.scale_factor(),
+            self.kiosk
+        );
         let size = window.inner_size();
         let mode = window.current_monitor().map(|m| {
             let s = m.size();
@@ -231,7 +247,8 @@ impl Shell {
         if self.bench.is_none() {
             self.app.use_lumina(gpu.clone(), &mut stage);
         }
-        let offer = lumina_video_core::hdr_surface::surface_offer(&surface.get_capabilities(&gpu.adapter));
+        let offer =
+            lumina_video_core::hdr_surface::surface_offer(&surface.get_capabilities(&gpu.adapter));
         let gpu_caps = lumina_video_core::capabilities::gpu_caps(&gpu.adapter, &gpu.device);
         log::info!("window surface offers {}", offer.formats.join(", "));
         let monitor_name = window.current_monitor().and_then(|m| m.name());
@@ -239,11 +256,7 @@ impl Shell {
             std::path::Path::new("/sys/class/drm"),
             monitor_name.as_deref(),
         );
-        log::info!(
-            "display {:?} read {:?}",
-            monitor_name,
-            display_read
-        );
+        log::info!("display {:?} read {:?}", monitor_name, display_read);
         #[cfg(feature = "os")]
         let hdr_link = tv_app::hdmi_link::HdmiLink::load()
             .and_then(|l| {
@@ -265,6 +278,8 @@ impl Shell {
                 tv_core::hdr::DisplayKind::Monitor
             },
             peak_nits: display_read.as_ref().and_then(|r| r.1?.max_nits),
+            display_name: None,
+            link_text: None,
             surface: Some(offer),
             gpu: Some(gpu_caps),
         });
@@ -444,10 +459,18 @@ impl ApplicationHandler for Shell {
                 let down = event.state == ElementState::Pressed;
                 log::trace!(
                     "key {:?} down={} repeat={} text={:?}",
-                    event.logical_key, down, event.repeat, event.text
+                    event.logical_key,
+                    down,
+                    event.repeat,
+                    event.text
                 );
                 let key = key_name_physical(&event.logical_key, &event.physical_key);
-                log::debug!("key mapped {:?} from logical {:?} physical {:?}", key, event.logical_key, event.physical_key);
+                log::debug!(
+                    "key mapped {:?} from logical {:?} physical {:?}",
+                    key,
+                    event.logical_key,
+                    event.physical_key
+                );
                 let at = self.started.elapsed().as_secs_f32();
                 let events = self.router.window_keyboard(
                     key,
@@ -546,8 +569,9 @@ impl ApplicationHandler for Shell {
                 let interval_ms = self.app.env.ladder.interval_ms().max(1.0);
                 if let Some(hint) = live.busy.note(acquired_ms, interval_ms) {
                     log::warn!("{hint}");
-                    self.app
-                        .show_toast(&tv_app::frame_pump::toast_text(live.busy.frames_needed(interval_ms)));
+                    self.app.show_toast(&tv_app::frame_pump::toast_text(
+                        live.busy.frames_needed(interval_ms),
+                    ));
                 }
                 let view = frame.texture.create_view(&Default::default());
                 if let Some(line) = self.frame_log.note(

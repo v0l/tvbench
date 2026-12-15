@@ -139,6 +139,8 @@ pub struct DirectLoop<S, H, D, T> {
     last_mode: Option<OutputMode>,
     last_plan: Option<SurfacePlan>,
     switched: Option<tv_core::refresh::Mode>,
+    started: Instant,
+    pub last_metrics_line: Option<String>,
 }
 
 impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
@@ -164,6 +166,8 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
             last_mode: None,
             last_plan: None,
             switched: None,
+            started: Instant::now(),
+            last_metrics_line: None,
         }
     }
 
@@ -189,6 +193,9 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
 
     pub fn tick(&mut self, dt: f32) -> Result<PresentOutcome, String> {
         let (decision, colour) = self.app.hdr_decision();
+        if let Some(line) = self.app.take_hdr_decision_line() {
+            log::info!("{line}");
+        }
         self.tick_with(decision, colour, dt)
     }
 
@@ -200,6 +207,10 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
     ) -> Result<PresentOutcome, String> {
         let started = Instant::now();
         self.app.step(dt);
+        if let Some(line) = self.app.metrics_log_line(self.started.elapsed().as_secs_f64()) {
+            log::info!("{line}");
+            self.last_metrics_line = Some(line);
+        }
         let decision = if decision.is_hdr() && !self.target.pq_formats().contains(&HDR_FORMAT) {
             HdrDecision::Sdr(SdrReason::DisplayHasNoPq)
         } else {
@@ -452,7 +463,7 @@ mod real {
         let mut external_until = Instant::now();
         let mut last_redraw = Instant::now();
         let mut last_sources = None;
-        apply_capability(&mut lp, capability.as_ref());
+        apply_capability(&mut lp, &capability);
         let mut router = crate::device_input::InputRouter::direct(Some(Box::new(
             crate::device_input::DeviceInput::start(),
         )));
@@ -549,7 +560,7 @@ mod real {
                 let (device, scanout, capability) = wait_open(&mut watch, &card, fd);
                 lp.relinked(device);
                 lp.target.replace_scanout(scanout);
-                apply_capability(&mut lp, capability.as_ref());
+                apply_capability(&mut lp, &capability);
                 last = Instant::now();
                 continue;
             }
@@ -578,16 +589,26 @@ mod real {
         }
     }
 
-    type Link = (
-        KmsDevice<DrmKms>,
-        KmsScanout,
-        Option<lumina_video_core::display_probe::EdidHdr>,
-    );
+    #[derive(Clone, Default)]
+    pub struct DisplayRead {
+        pub hdr: Option<lumina_video_core::display_probe::EdidHdr>,
+        pub name: Option<String>,
+        pub edid_read: bool,
+    }
+
+    type Link = (KmsDevice<DrmKms>, KmsScanout, DisplayRead);
 
     fn open_link(fd: i32) -> Result<Link, String> {
         let kms = DrmKms::from_seat_fd(fd)?;
         let mut device = KmsDevice::new(kms)?;
-        let capability = device.kms().display_capability();
+        let edid = device.kms().edid();
+        let capability = DisplayRead {
+            hdr: edid
+                .as_deref()
+                .and_then(lumina_video_core::display_probe::parse_edid_hdr),
+            name: edid.as_deref().and_then(tv_core::hdr::edid_monitor_name),
+            edid_read: edid.as_ref().is_some_and(|e| !e.is_empty()),
+        };
         let scanout = KmsScanout::open(fd)?;
         Ok((device, scanout, capability))
     }
@@ -609,9 +630,11 @@ mod real {
         T: FrameTarget,
     >(
         lp: &mut DirectLoop<S, H, D, T>,
-        capability: Option<&lumina_video_core::display_probe::EdidHdr>,
+        read: &DisplayRead,
     ) {
-        lp.display_hdr = capability.map(|c| tv_core::hdr::DisplayHdr::from_edid(Some(c)));
+        let capability = read.hdr.as_ref();
+        lp.display_hdr = (read.edid_read || capability.is_some())
+            .then(|| tv_core::hdr::DisplayHdr::from_edid(capability));
         lp.peak_nits = capability
             .and_then(|c| c.max_nits)
             .unwrap_or(glass_bench_render::tonemap::DEFAULT_DISPLAY_PEAK_NITS as f32);
@@ -620,10 +643,20 @@ mod real {
             link: Some(lp.link),
             kind: tv_core::hdr::DisplayKind::Tv,
             peak_nits: capability.and_then(|c| c.max_nits),
+            display_name: read.name.clone(),
+            link_text: lp.display.device().connected_mode().map(|m| {
+                format!(
+                    "{}x{} {:.0} Hz, {} (from the DRM mode)",
+                    m.width,
+                    m.height,
+                    m.refresh_mhz as f32 / 1000.0,
+                    lp.link.label()
+                )
+            }),
             surface: None,
             gpu: None,
         });
-        if capability.is_none() {
+        if !read.edid_read {
             log::warn!("display gave no EDID, using the connector's own mode list and SDR");
             lp.app.show_toast(NO_EDID_NOTICE);
         }

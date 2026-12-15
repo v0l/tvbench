@@ -1,7 +1,7 @@
-use tv_app::app::App;
-use tv_app::controls::HdrEnv;
 use lumina_video_core::display_probe::SurfaceHdr;
 use lumina_video_core::playback_plan::{GpuCaps, SurfaceOffer};
+use tv_app::app::App;
+use tv_app::controls::HdrEnv;
 use tv_app::overlay::{Focus, Menu};
 use tv_core::colour::{ColourInfo, VideoRange};
 use tv_core::hdr::{DisplayHdr, DisplayKind, HdrLink};
@@ -21,7 +21,11 @@ const SDR: DisplayHdr = DisplayHdr {
 fn desktop(display: Option<DisplayHdr>, surface_pq: bool) -> HdrEnv {
     let offer = if surface_pq {
         SurfaceOffer {
-            hdr: SurfaceHdr { pq: true, hlg: true, scrgb: false },
+            hdr: SurfaceHdr {
+                pq: true,
+                hlg: true,
+                scrgb: false,
+            },
             formats: vec!["Rgb10a2Unorm BT2100_PQ".into()],
         }
     } else {
@@ -35,6 +39,8 @@ fn desktop(display: Option<DisplayHdr>, surface_pq: bool) -> HdrEnv {
         link: Some(HdrLink::Rgb10),
         kind: DisplayKind::Monitor,
         peak_nits: display.filter(|d| d.pq).map(|_| 400.0),
+        display_name: None,
+        link_text: None,
         surface: Some(offer),
         gpu: Some(GpuCaps {
             name: "test gpu".into(),
@@ -81,7 +87,14 @@ fn a_desktop_display_that_was_not_read_is_never_called_a_tv_without_hdr() {
         hdr_row(&app, "Why SDR").as_deref(),
         Some("the display was not read on this platform")
     );
-    assert!(!app.controls.info.as_ref().unwrap().all_text().contains("TV"));
+    assert!(
+        !app.controls
+            .info
+            .as_ref()
+            .unwrap()
+            .all_text()
+            .contains("TV")
+    );
 }
 
 #[test]
@@ -100,7 +113,9 @@ fn an_hdr_display_behind_a_window_without_pq_stays_sdr_and_names_the_window() {
     assert_eq!(app.hdr_output_peak_nits(), None);
     assert_eq!(
         hdr_row(&app, "Why SDR").as_deref(),
-        Some("the window cannot ask for HDR: the window surface offers no such colour space, it offers: Bgra8Unorm SRGB")
+        Some(
+            "the window cannot ask for HDR: the window surface offers no such colour space, it offers: Bgra8Unorm SRGB"
+        )
     );
     assert_eq!(
         hdr_row(&app, "Display").as_deref(),
@@ -123,12 +138,36 @@ fn an_hdr_display_with_a_pq_window_sends_hdr10_at_the_display_peak() {
 fn the_hdr_decision_is_logged_once_with_its_reason_when_sdr_is_chosen() {
     let mut app = playing_hdr10(desktop(Some(PQ), true));
     app.env.settings.hdr_output = false;
-    let line = app.take_hdr_decision_line().expect("a decision line for the play");
-    assert!(line.contains("SettingOff") && line.contains("Hdr10") && line.contains("setting off"), "{line}");
+    let line = app
+        .take_hdr_decision_line()
+        .expect("a decision line for the play");
+    assert!(
+        line.contains("SettingOff") && line.contains("Hdr10") && line.contains("setting off"),
+        "{line}"
+    );
     assert_eq!(app.take_hdr_decision_line(), None);
     app.env.settings.hdr_output = true;
-    let line = app.take_hdr_decision_line().expect("a line when the decision changes");
+    let line = app
+        .take_hdr_decision_line()
+        .expect("a line when the decision changes");
     assert!(line.contains("Pq"), "{line}");
+}
+
+#[test]
+fn the_decision_line_carries_the_display_and_link_rows_of_the_panel() {
+    let env = HdrEnv {
+        kind: DisplayKind::Tv,
+        display_name: Some("BenQ LCD".into()),
+        link_text: Some("1920x1080 60 Hz, RGB, 10 bit fits (from the DRM mode)".into()),
+        ..desktop(Some(SDR), true)
+    };
+    let mut app = playing_hdr10(env);
+    let line = app.take_hdr_decision_line().expect("a decision line");
+    assert!(
+        line.contains("display SDR display (BenQ LCD, no HDR block)")
+            && line.contains("hdmi link 1920x1080 60 Hz, RGB, 10 bit fits (from the DRM mode)"),
+        "{line}"
+    );
 }
 
 #[test]
@@ -170,7 +209,10 @@ fn show_as_sdr_on_the_output_row_is_a_button_for_this_run_only_and_why_sdr_turns
 
 fn action_row(app: &App, label: &str, action: tv_app::playback_info::RowAction) -> usize {
     let rows = tv_app::info_panel::flat_rows(app.controls.info.as_ref().unwrap());
-    let at = rows.iter().position(|r| r.label == label).unwrap_or_else(|| panic!("no {label} row"));
+    let at = rows
+        .iter()
+        .position(|r| r.label == label)
+        .unwrap_or_else(|| panic!("no {label} row"));
     assert_eq!(rows[at].action, Some(action), "{label}");
     at
 }
@@ -178,7 +220,10 @@ fn action_row(app: &App, label: &str, action: tv_app::playback_info::RowAction) 
 #[test]
 fn clicking_or_tapping_the_show_as_sdr_row_runs_the_same_action_as_select() {
     use tv_core::input::{Button, Event, Point, TouchPhase};
-    let mut st = tv_app::stage::Stage::with_gpu(std::sync::Arc::new(glass_bench_render::Gpu::headless().unwrap())).unwrap();
+    let mut st = tv_app::stage::Stage::with_gpu(std::sync::Arc::new(
+        glass_bench_render::Gpu::headless().unwrap(),
+    ))
+    .unwrap();
     for how in ["pointer", "touch"] {
         for (w, h) in [(1280.0_f32, 720.0_f32), (390.0, 844.0)] {
             let mut app = playing_hdr10(desktop(Some(PQ), true));
@@ -190,18 +235,34 @@ fn clicking_or_tapping_the_show_as_sdr_row_runs_the_same_action_as_select() {
                 st.begin_frame(1.0 / 60.0);
                 let _ = app.paint(&mut st, w, h);
             }
-            let rect = app.player_hits.menu.iter().find(|(i, _)| *i == at).map(|(_, r)| *r).expect("row painted");
+            let rect = app
+                .player_hits
+                .menu
+                .iter()
+                .find(|(i, _)| *i == at)
+                .map(|(_, r)| *r)
+                .expect("row painted");
             let (x, y) = rect.center();
             let scale = app.env.layout.scale;
-            let p = Point { x: x * scale, y: y * scale };
+            let p = Point {
+                x: x * scale,
+                y: y * scale,
+            };
             if how == "pointer" {
                 app.input(Event::PointerMoved(p));
                 for down in [true, false] {
-                    app.input(Event::PointerButton { button: Button::Left, down });
+                    app.input(Event::PointerButton {
+                        button: Button::Left,
+                        down,
+                    });
                 }
             } else {
                 for phase in [TouchPhase::Started, TouchPhase::Ended] {
-                    app.input(Event::Touch { id: 1, phase, at: p });
+                    app.input(Event::Touch {
+                        id: 1,
+                        phase,
+                        at: p,
+                    });
                 }
             }
             app.controls.info_age = f32::MAX;
@@ -217,7 +278,13 @@ fn the_settings_picture_page_has_no_hdr_row() {
     app.wait_loaded();
     app.open_tab(tv_app::nav::Destination::Settings.index());
     app.settle(0.4);
-    let labels: Vec<&str> = app.settings_view().unwrap().visible_prefs().iter().map(|p| p.label()).collect();
+    let labels: Vec<&str> = app
+        .settings_view()
+        .unwrap()
+        .visible_prefs()
+        .iter()
+        .map(|p| p.label())
+        .collect();
     assert!(!labels.iter().any(|l| l.contains("HDR")), "{labels:?}");
 }
 
@@ -225,7 +292,9 @@ fn the_settings_picture_page_has_no_hdr_row() {
 fn why_sdr_button_fits_and_is_painted_at_desktop_and_phone_width() {
     use std::sync::Arc;
     use tv_app::scenes::{rect_violations, violations};
-    let mut st = tv_app::stage::Stage::with_gpu(Arc::new(glass_bench_render::Gpu::headless().unwrap())).unwrap();
+    let mut st =
+        tv_app::stage::Stage::with_gpu(Arc::new(glass_bench_render::Gpu::headless().unwrap()))
+            .unwrap();
     for (w, h) in [(1280.0_f32, 720.0_f32), (390.0, 844.0)] {
         let mut app = playing_hdr10(desktop(Some(PQ), true));
         app.env.settings.hdr_output = false;
@@ -240,7 +309,10 @@ fn why_sdr_button_fits_and_is_painted_at_desktop_and_phone_width() {
         }
         let p = app.paint(&mut st, w, h);
         let boxes = st.r.measured_text_boxes(&p);
-        assert!(boxes.iter().any(|b| b.0 == "Show as HDR"), "{w}x{h}: no button painted");
+        assert!(
+            boxes.iter().any(|b| b.0 == "Show as HDR"),
+            "{w}x{h}: no button painted"
+        );
         let rects: Vec<tv_core::geom::Rect> =
             p.panel_rects().into_iter().filter(|r| r.w > 14.0).collect();
         let mut found = violations(&boxes, w, h, h);
@@ -249,10 +321,26 @@ fn why_sdr_button_fits_and_is_painted_at_desktop_and_phone_width() {
         if let Some(dir) = std::env::var_os("TVBENCH_STILLS_DIR") {
             st.r.render(&p).unwrap();
             let (fw, fh, rgba) = st.r.read_rgba().unwrap();
-            let path = std::path::Path::new(&dir).join(format!("why-sdr-{}x{}.png", w as u32, h as u32));
+            let path =
+                std::path::Path::new(&dir).join(format!("why-sdr-{}x{}.png", w as u32, h as u32));
             glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
         }
     }
+}
+
+#[test]
+fn a_direct_display_link_from_the_drm_mode_reaches_the_hdmi_link_row_without_a_state_file() {
+    let env = HdrEnv {
+        kind: DisplayKind::Tv,
+        link_text: Some("1920x1080 60 Hz, RGB, 10 bit fits (from the DRM mode)".into()),
+        ..desktop(Some(SDR), true)
+    };
+    let app = playing_hdr10(env);
+    assert_eq!(
+        hdr_row(&app, "HDMI link").as_deref(),
+        Some("1920x1080 60 Hz, RGB, 10 bit fits (from the DRM mode)")
+    );
+    assert_eq!(hdr_row(&app, "Verified"), None);
 }
 
 #[test]
@@ -265,5 +353,35 @@ fn a_tv_keeps_naming_the_tv() {
     assert_eq!(
         hdr_row(&app, "Why SDR").as_deref(),
         Some("the TV did not report HDR10 support")
+    );
+}
+
+fn edid_without_hdr_block(name: &str) -> Vec<u8> {
+    let mut edid = vec![0u8; 128];
+    edid[..8].copy_from_slice(&[0, 255, 255, 255, 255, 255, 255, 0]);
+    let d = &mut edid[54..72];
+    d[3] = 0xFC;
+    let mut text = name.as_bytes().to_vec();
+    text.push(b'\n');
+    text.resize(13, b' ');
+    d[5..18].copy_from_slice(&text);
+    edid
+}
+
+#[test]
+fn a_direct_display_read_without_an_hdr_block_says_sdr_display_with_its_name() {
+    let edid = edid_without_hdr_block("BenQ LCD");
+    let parsed = lumina_video_core::display_probe::parse_edid_hdr(&edid);
+    assert!(parsed.is_none());
+    let env = HdrEnv {
+        kind: DisplayKind::Tv,
+        display_name: tv_core::hdr::edid_monitor_name(&edid),
+        ..desktop(Some(DisplayHdr::from_edid(parsed.as_ref())), true)
+    };
+    assert_eq!(env.display_text(), "SDR display (BenQ LCD, no HDR block)");
+    let app = playing_hdr10(env);
+    assert_eq!(
+        hdr_row(&app, "Display").as_deref(),
+        Some("SDR display (BenQ LCD, no HDR block)")
     );
 }
