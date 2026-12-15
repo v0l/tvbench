@@ -32,6 +32,8 @@ fn tick(a: &mut App, st: &mut Stage, w: f32, h: f32) {
     a.step(1.0 / 60.0);
 }
 
+const CALM_DRIFT_DIVISOR: usize = 5000;
+
 pub fn rested(a: &mut App, st: &mut Stage, w: f32, h: f32) {
     a.wait_loaded();
     let started = std::time::Instant::now();
@@ -43,7 +45,7 @@ pub fn rested(a: &mut App, st: &mut Stage, w: f32, h: f32) {
         }
         std::thread::sleep(std::time::Duration::from_millis(30));
         let now = picture(a, st, w, h);
-        if drift(&last, &now) < 64 {
+        if drift(&last, &now) < now.len() / CALM_DRIFT_DIVISOR {
             calm += 1;
         } else {
             calm = 0;
