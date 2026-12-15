@@ -112,6 +112,19 @@ initramfs_gated_on_resize() {
         grep -q "grep -q ' resize' /proc/cmdline" "$ird/scripts/$f" || return 1
     done
 }
+usb_and_nvme_root_drivers_builtin() {
+    local ver mods d
+    ver=$(debugfs -R 'ls /usr/lib/modules' "$dev" 2> /dev/null | tr ' ' '\n' | grep -- "-$(board_kernel_suffix "$board")\$" | head -1)
+    [ -n "$ver" ] || return 1
+    mods=$(debugfs -R "cat /usr/lib/modules/$ver/modules.builtin" "$dev" 2> /dev/null)
+    for d in drivers/usb/host/xhci-pci drivers/usb/storage/usb-storage drivers/usb/storage/uas drivers/scsi/sd_mod drivers/nvme/host/nvme drivers/pci/controller/pcie-brcmstb; do
+        grep -q "^kernel/$d.ko\$" <<< "$mods" || { echo "$d is not built in" >&2; return 1; }
+    done
+}
+check "USB mass storage, UAS, NVMe and SCSI disk drivers are built into the kernel, so the initramfs root wait needs no module for a USB or NVMe disk" usb_and_nvme_root_drivers_builtin
+check "cmdline.txt root is a PARTUUID, not a device name, so it holds on SD, USB and NVMe" bash -c "mtype -i '$bdev' ::cmdline.txt | grep -q 'root=PARTUUID=' && ! mtype -i '$bdev' ::cmdline.txt | grep -Eq 'root=/dev/'"
+check "fstab names no device path" bash -c "! debugfs -R 'cat /etc/fstab' '$dev' 2>/dev/null | grep -Eq '^/dev/(mmcblk|sd|nvme)'"
+
 boot_has() { mdir -i "$bdev" :: 2> /dev/null | grep -qi "$1"; }
 check "boot has the board kernel" bash -c "mdir -i '$bdev' :: | grep -qi '$(board_boot_kernel "$board" | sed 's/_.*//; s/\..*//' | tr a-z A-Z)'"
 check "boot has config.txt" boot_has CONFIG
