@@ -4,7 +4,7 @@ use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::stage::Stage;
 use tv_app::webos_host::{HostEvent, Out, translate};
-use tv_app::webos_input::{MediaKey, hint_names};
+use tv_app::webos_input::hint_names;
 use tv_core::media::MediaId;
 
 fn stage() -> Stage {
@@ -83,24 +83,15 @@ fn the_stop_key_ends_playback() {
     app.start_playback_for_scene(MediaId::new("demo", "movie-1"));
     app.wait_loaded();
     assert!(app.playback_phase().is_some());
-    app.media_key(MediaKey::Stop);
+    press(&mut app, 260);
     assert!(app.playback_phase().is_none());
 }
 
 #[test]
 fn media_and_channel_keys_on_the_home_screen_do_nothing_harmful() {
     let mut app = home();
-    for k in [
-        MediaKey::Play,
-        MediaKey::Pause,
-        MediaKey::PlayPause,
-        MediaKey::Stop,
-        MediaKey::Rewind,
-        MediaKey::FastForward,
-        MediaKey::ChannelUp,
-        MediaKey::ChannelDown,
-    ] {
-        app.media_key(k);
+    for scancode in [261, 72, 260, 285, 286, 480, 481, 487, 488, 489] {
+        press(&mut app, scancode);
     }
     app.settle(0.5);
     assert!(app.playback_phase().is_none());

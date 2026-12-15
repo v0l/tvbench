@@ -19,6 +19,7 @@ const NOT_ON_WEBOS: &[KeyName] = &[
     KeyName::PageUp,
     KeyName::PageDown,
     KeyName::F11,
+    KeyName::PlayPause,
 ];
 
 fn winit_keys() -> BTreeSet<usize> {
@@ -51,6 +52,17 @@ fn winit_keys() -> BTreeSet<usize> {
         NamedKey::F12,
         NamedKey::Info,
         NamedKey::ColorF0Red,
+        NamedKey::MediaPlay,
+        NamedKey::MediaPause,
+        NamedKey::MediaPlayPause,
+        NamedKey::MediaStop,
+        NamedKey::MediaRewind,
+        NamedKey::MediaFastForward,
+        NamedKey::ChannelUp,
+        NamedKey::ChannelDown,
+        NamedKey::ColorF1Green,
+        NamedKey::ColorF2Yellow,
+        NamedKey::ColorF3Blue,
     ];
     named
         .into_iter()
@@ -114,7 +126,20 @@ fn every_named_key_comes_from_the_webos_map_except_keyboard_only_keys() {
 
 #[test]
 fn the_remote_action_keys_are_on_every_source() {
-    for action in [KeyName::Info, KeyName::DebugOverlay] {
+    for action in [
+        KeyName::Info,
+        KeyName::DebugOverlay,
+        KeyName::Play,
+        KeyName::Pause,
+        KeyName::Stop,
+        KeyName::Rewind,
+        KeyName::FastForward,
+        KeyName::ChannelUp,
+        KeyName::ChannelDown,
+        KeyName::Green,
+        KeyName::Yellow,
+        KeyName::Blue,
+    ] {
         let i = action.named_index().unwrap();
         assert!(winit_keys().contains(&i), "winit {action:?}");
         assert!(evdev_keys().contains(&i), "evdev {action:?}");

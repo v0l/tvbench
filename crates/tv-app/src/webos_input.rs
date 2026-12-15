@@ -1,31 +1,9 @@
 use tv_core::input::KeyName;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MediaKey {
-    Play,
-    Pause,
-    PlayPause,
-    Stop,
-    Rewind,
-    FastForward,
-    ChannelUp,
-    ChannelDown,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Colour {
-    Red,
-    Green,
-    Yellow,
-    Blue,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LgKey {
     Nav(KeyName),
     Digit(char),
-    Media(MediaKey),
-    Colour(Colour),
     Info,
     Exit,
     CursorShown,
@@ -71,17 +49,17 @@ pub const TABLE: &[Entry] = &[
     e(41, "Back (escape)", LgKey::Nav(KeyName::Escape)),
     e(505, "Exit", LgKey::Exit),
     e(495, "Guide", LgKey::Info),
-    e(486, "Red", LgKey::Colour(Colour::Red)),
-    e(487, "Green", LgKey::Colour(Colour::Green)),
-    e(488, "Yellow", LgKey::Colour(Colour::Yellow)),
-    e(489, "Blue", LgKey::Colour(Colour::Blue)),
-    e(261, "Play", LgKey::Media(MediaKey::Play)),
-    e(72, "Pause", LgKey::Media(MediaKey::Pause)),
-    e(260, "Stop", LgKey::Media(MediaKey::Stop)),
-    e(285, "Rewind", LgKey::Media(MediaKey::Rewind)),
-    e(286, "Fast forward", LgKey::Media(MediaKey::FastForward)),
-    e(480, "Channel up", LgKey::Media(MediaKey::ChannelUp)),
-    e(481, "Channel down", LgKey::Media(MediaKey::ChannelDown)),
+    e(486, "Red", LgKey::Nav(KeyName::DebugOverlay)),
+    e(487, "Green", LgKey::Nav(KeyName::Green)),
+    e(488, "Yellow", LgKey::Nav(KeyName::Yellow)),
+    e(489, "Blue", LgKey::Nav(KeyName::Blue)),
+    e(261, "Play", LgKey::Nav(KeyName::Play)),
+    e(72, "Pause", LgKey::Nav(KeyName::Pause)),
+    e(260, "Stop", LgKey::Nav(KeyName::Stop)),
+    e(285, "Rewind", LgKey::Nav(KeyName::Rewind)),
+    e(286, "Fast forward", LgKey::Nav(KeyName::FastForward)),
+    e(480, "Channel up", LgKey::Nav(KeyName::ChannelUp)),
+    e(481, "Channel down", LgKey::Nav(KeyName::ChannelDown)),
     r(484, "Cursor shown", LgKey::CursorShown),
     r(485, "Cursor hidden", LgKey::CursorHidden),
     e(30, "1", LgKey::Digit('1')),
@@ -185,25 +163,25 @@ mod tests {
 
     #[test]
     fn colour_keys_map_to_their_colours() {
-        assert_eq!(lg_key(486), Some(LgKey::Colour(Colour::Red)));
-        assert_eq!(lg_key(487), Some(LgKey::Colour(Colour::Green)));
-        assert_eq!(lg_key(488), Some(LgKey::Colour(Colour::Yellow)));
-        assert_eq!(lg_key(489), Some(LgKey::Colour(Colour::Blue)));
+        assert_eq!(lg_key(486), Some(LgKey::Nav(KeyName::DebugOverlay)));
+        assert_eq!(lg_key(487), Some(LgKey::Nav(KeyName::Green)));
+        assert_eq!(lg_key(488), Some(LgKey::Nav(KeyName::Yellow)));
+        assert_eq!(lg_key(489), Some(LgKey::Nav(KeyName::Blue)));
     }
 
     #[test]
     fn media_keys_map_to_their_actions() {
-        assert_eq!(lg_key(261), Some(LgKey::Media(MediaKey::Play)));
-        assert_eq!(lg_key(72), Some(LgKey::Media(MediaKey::Pause)));
-        assert_eq!(lg_key(260), Some(LgKey::Media(MediaKey::Stop)));
-        assert_eq!(lg_key(285), Some(LgKey::Media(MediaKey::Rewind)));
-        assert_eq!(lg_key(286), Some(LgKey::Media(MediaKey::FastForward)));
+        assert_eq!(lg_key(261), Some(LgKey::Nav(KeyName::Play)));
+        assert_eq!(lg_key(72), Some(LgKey::Nav(KeyName::Pause)));
+        assert_eq!(lg_key(260), Some(LgKey::Nav(KeyName::Stop)));
+        assert_eq!(lg_key(285), Some(LgKey::Nav(KeyName::Rewind)));
+        assert_eq!(lg_key(286), Some(LgKey::Nav(KeyName::FastForward)));
     }
 
     #[test]
     fn channel_keys_zap() {
-        assert_eq!(lg_key(480), Some(LgKey::Media(MediaKey::ChannelUp)));
-        assert_eq!(lg_key(481), Some(LgKey::Media(MediaKey::ChannelDown)));
+        assert_eq!(lg_key(480), Some(LgKey::Nav(KeyName::ChannelUp)));
+        assert_eq!(lg_key(481), Some(LgKey::Nav(KeyName::ChannelDown)));
     }
 
     #[test]

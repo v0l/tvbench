@@ -600,13 +600,6 @@ fn run_webos_window(log: &mut Log) -> Result<()> {
                         log.line(&format!("key event {ev:?}"));
                         app.input(ev)
                     }
-                    Out::Media(k) => {
-                        log.line(&format!("media key {k:?}"));
-                        app.media_key(k)
-                    }
-                    Out::Colour(c) => {
-                        log.line(&format!("colour key {c:?}"));
-                    }
                     Out::Focus(_) => {}
                     Out::Resize(w, h) => {
                         surface_config.width = w;

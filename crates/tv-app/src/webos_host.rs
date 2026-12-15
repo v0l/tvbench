@@ -1,6 +1,6 @@
 use tv_core::input::{Button, Event, KeyName, Mods, Point};
 
-use crate::webos_input::{Colour, LgKey, MediaKey, lg_key};
+use crate::webos_input::{LgKey, lg_key};
 
 pub const DEFAULT_SIZE: (u32, u32) = (1920, 1080);
 
@@ -144,8 +144,6 @@ pub enum Lifecycle {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Out {
     Input(Event),
-    Media(MediaKey),
-    Colour(Colour),
     Lifecycle(Lifecycle),
     Resize(u32, u32),
     Focus(bool),
@@ -209,22 +207,6 @@ fn translate_key(scancode: i32, down: bool, repeat: bool) -> Vec<Out> {
                 out.push(Out::Input(Event::Text(c.to_string())));
             }
             out
-        }
-        LgKey::Media(m) => {
-            let repeats = matches!(m, MediaKey::Rewind | MediaKey::FastForward);
-            if down && (!repeat || repeats) {
-                vec![Out::Media(m)]
-            } else {
-                Vec::new()
-            }
-        }
-        LgKey::Colour(Colour::Red) => vec![key(KeyName::DebugOverlay, down, repeat)],
-        LgKey::Colour(c) => {
-            if down && !repeat {
-                vec![Out::Colour(c)]
-            } else {
-                Vec::new()
-            }
         }
         LgKey::Exit => {
             if down {
@@ -503,13 +485,15 @@ mod tests {
     }
 
     #[test]
-    fn media_keys_fire_on_press_only_and_rewind_repeats() {
+    fn media_keys_are_input_events_and_rewind_repeats() {
         let play = translate(decode_sdl(&sdl_key(true, false, 261)).unwrap());
-        assert_eq!(play, vec![Out::Media(MediaKey::Play)]);
-        assert!(translate(decode_sdl(&sdl_key(false, false, 261)).unwrap()).is_empty());
-        assert!(translate(decode_sdl(&sdl_key(true, true, 480)).unwrap()).is_empty());
+        assert_eq!(play, vec![key(KeyName::Play, true, false)]);
+        let up = translate(decode_sdl(&sdl_key(false, false, 261)).unwrap());
+        assert_eq!(up, vec![key(KeyName::Play, false, false)]);
+        let ch = translate(decode_sdl(&sdl_key(true, true, 480)).unwrap());
+        assert_eq!(ch, vec![key(KeyName::ChannelUp, true, true)]);
         let rew = translate(decode_sdl(&sdl_key(true, true, 285)).unwrap());
-        assert_eq!(rew, vec![Out::Media(MediaKey::Rewind)]);
+        assert_eq!(rew, vec![key(KeyName::Rewind, true, true)]);
     }
 
     #[test]
@@ -529,8 +513,9 @@ mod tests {
         let out = translate(decode_sdl(&sdl_key(true, false, 486)).unwrap());
         assert_eq!(out, vec![key(KeyName::DebugOverlay, true, false)]);
         let out = translate(decode_sdl(&sdl_key(true, false, 487)).unwrap());
-        assert_eq!(out, vec![Out::Colour(Colour::Green)]);
-        assert!(translate(decode_sdl(&sdl_key(true, true, 487)).unwrap()).is_empty());
+        assert_eq!(out, vec![key(KeyName::Green, true, false)]);
+        let held = translate(decode_sdl(&sdl_key(true, true, 487)).unwrap());
+        assert_eq!(held, vec![key(KeyName::Green, true, true)]);
     }
 
     #[test]
