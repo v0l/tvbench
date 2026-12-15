@@ -212,10 +212,23 @@ mod tests {
 
     #[test]
     fn only_the_keys_seen_on_the_c4_are_recorded() {
-        let recorded: Vec<&str> = TABLE.iter().filter(|e| e.recorded).map(|e| e.name).collect();
+        let recorded: Vec<&str> = TABLE
+            .iter()
+            .filter(|e| e.recorded)
+            .map(|e| e.name)
+            .collect();
         assert_eq!(
             recorded,
-            ["Up", "Down", "Left", "Right", "OK", "Back", "Cursor shown", "Cursor hidden"]
+            [
+                "Up",
+                "Down",
+                "Left",
+                "Right",
+                "OK",
+                "Back",
+                "Cursor shown",
+                "Cursor hidden"
+            ]
         );
         assert_eq!(unrecorded().len(), TABLE.len() - 8);
     }

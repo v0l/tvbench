@@ -49,7 +49,10 @@ fn the_hint_bar_shows_the_remote_names_at_1080p_and_4k() {
         let t = texts(&mut app, &mut st, w, h);
         assert!(t.iter().any(|s| s == "OK"), "{w}x{h}: {t:?}");
         assert!(t.iter().any(|s| s == "Back"), "{w}x{h}: {t:?}");
-        assert!(!t.iter().any(|s| s == "Esc" || s == "Enter"), "{w}x{h}: {t:?}");
+        assert!(
+            !t.iter().any(|s| s == "Esc" || s == "Enter"),
+            "{w}x{h}: {t:?}"
+        );
     }
 }
 

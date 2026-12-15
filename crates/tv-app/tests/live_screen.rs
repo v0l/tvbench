@@ -28,7 +28,11 @@ fn channels(n: usize, days: i64) -> Vec<EpgChannel> {
             let mut t = T0 - 3600;
             let mut events = Vec::new();
             while t < T0 + days * 86400 {
-                events.push(EpgEvent::new(t, t + step, &format!("Programme {} {}", i, t / step % 97)));
+                events.push(EpgEvent::new(
+                    t,
+                    t + step,
+                    &format!("Programme {} {}", i, t / step % 97),
+                ));
                 t += step;
             }
             c.events = events;
@@ -83,13 +87,24 @@ fn frame(a: &mut App, st: &mut Stage, w: f32, h: f32) {
 }
 
 fn focused_number(a: &App) -> u32 {
-    a.live_view().unwrap().model.focused_channel().unwrap().number
+    a.live_view()
+        .unwrap()
+        .model
+        .focused_channel()
+        .unwrap()
+        .number
 }
 
 #[test]
 fn the_channel_list_holds_the_scroll_anchor_line() {
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
-    for (w, h) in [(1280.0, 720.0), (390.0, 844.0), (1920.0, 1080.0), (2560.0, 1440.0), (3840.0, 2160.0)] {
+    for (w, h) in [
+        (1280.0, 720.0),
+        (390.0, 844.0),
+        (1920.0, 1080.0),
+        (2560.0, 1440.0),
+        (3840.0, 2160.0),
+    ] {
         let mut a = app_with(545, 1);
         let lay = tv_app::layout::Layout::new(w, h, 0);
         let mut line = Vec::new();
@@ -112,7 +127,10 @@ fn the_channel_list_holds_the_scroll_anchor_line() {
             }
             key(&mut a, KeyName::Down);
         }
-        println!("ANCHOR {w}x{h} (of list view / of screen) {}", line.join(" "));
+        println!(
+            "ANCHOR {w}x{h} (of list view / of screen) {}",
+            line.join(" ")
+        );
     }
 }
 
@@ -134,7 +152,13 @@ fn still(a: &mut App, st: &mut Stage, w: f32, h: f32, name: &str) {
 #[test]
 fn write_stills_of_the_grid_the_phone_programmes_a_long_description_and_no_guide() {
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
-    for (w, h) in [(1280.0, 720.0), (3840.0, 2160.0), (1278.0, 1394.0), (1920.0, 1080.0), (1024.0, 768.0)] {
+    for (w, h) in [
+        (1280.0, 720.0),
+        (3840.0, 2160.0),
+        (1278.0, 1394.0),
+        (1920.0, 1080.0),
+        (1024.0, 768.0),
+    ] {
         let mut a = app_with(217, 1);
         key(&mut a, KeyName::Down);
         key(&mut a, KeyName::Right);
@@ -168,7 +192,12 @@ fn write_stills_of_the_grid_the_phone_programmes_a_long_description_and_no_guide
         c.events.clear();
         c.guide_loaded = false;
     }
-    for (w, h) in [(1278.0, 1394.0), (1280.0, 720.0), (1920.0, 1080.0), (3840.0, 2160.0)] {
+    for (w, h) in [
+        (1278.0, 1394.0),
+        (1280.0, 720.0),
+        (1920.0, 1080.0),
+        (3840.0, 2160.0),
+    ] {
         let mut a = App::new();
         a.wait_loaded();
         a.open_live_with_model(EpgModel::new(loading.clone(), T0 + 600, 3 * 3600));
@@ -177,7 +206,8 @@ fn write_stills_of_the_grid_the_phone_programmes_a_long_description_and_no_guide
     }
 
     let mut chans = channels(30, 1);
-    chans[0].events[3].title = "A very long programme title that keeps going past any block width".into();
+    chans[0].events[3].title =
+        "A very long programme title that keeps going past any block width".into();
     chans[0].events[3].description = "A long description of the programme. ".repeat(14);
     chans[0].events[3].genre = "Entertainment".into();
     chans[0].events[3].rating = "16+".into();
@@ -189,14 +219,27 @@ fn write_stills_of_the_grid_the_phone_programmes_a_long_description_and_no_guide
         a.open_live_with_model(m.clone());
         a.settle(0.3);
         for _ in 0..40 {
-            let on = a.live_view().unwrap().model.focused_event().map(|e| e.title.clone());
+            let on = a
+                .live_view()
+                .unwrap()
+                .model
+                .focused_event()
+                .map(|e| e.title.clone());
             if on.is_some_and(|t| t.starts_with("A very long")) {
                 break;
             }
             key(&mut a, KeyName::Right);
         }
-        let long = a.live_view().unwrap().model.focused_event().map(|e| e.title.clone());
-        assert!(long.is_some_and(|t| t.starts_with("A very long")), "focus the long programme");
+        let long = a
+            .live_view()
+            .unwrap()
+            .model
+            .focused_event()
+            .map(|e| e.title.clone());
+        assert!(
+            long.is_some_and(|t| t.starts_with("A very long")),
+            "focus the long programme"
+        );
         still(&mut a, &mut st, w, h, "long_description");
         key(&mut a, KeyName::Down);
         assert!(a.live_view().unwrap().model.focused_event().is_none());
@@ -285,9 +328,19 @@ fn select_on_a_programme_tunes_and_back_returns_to_the_guide() {
     a.use_fake_player();
     key(&mut a, KeyName::Down);
     key(&mut a, KeyName::Right);
-    let id = a.live_view().unwrap().model.focused_channel().unwrap().id.clone();
+    let id = a
+        .live_view()
+        .unwrap()
+        .model
+        .focused_channel()
+        .unwrap()
+        .id
+        .clone();
     key(&mut a, KeyName::Enter);
-    assert!(a.live_view().unwrap().panel.is_some(), "the fixture is in the future");
+    assert!(
+        a.live_view().unwrap().panel.is_some(),
+        "the fixture is in the future"
+    );
     key(&mut a, KeyName::Enter);
     assert_eq!(a.playing.as_ref(), Some(&id));
     key(&mut a, KeyName::Escape);
@@ -310,23 +363,38 @@ fn a_guide_refresh_is_stopped_when_a_stream_starts_and_not_started_while_watchin
     key(&mut a, KeyName::Enter);
     a.settle(0.2);
     let v = a.live_view().unwrap();
-    assert!(!v.is_refreshing(), "the refresh must give the tuner to the stream");
+    assert!(
+        !v.is_refreshing(),
+        "the refresh must give the tuner to the stream"
+    );
     assert!(v.status.contains("paused"), "{}", v.status);
     let started = v.refreshes_started;
-    assert!(a.playing.is_some() || a.playback_phase().is_some(), "nothing is playing");
+    assert!(
+        a.playing.is_some() || a.playback_phase().is_some(),
+        "nothing is playing"
+    );
     for _ in 0..60 {
         a.settle(1.0);
         if a.playing.is_none() {
             break;
         }
-        assert_eq!(a.live_view().unwrap().refreshes_started, started, "no refresh while watching");
+        assert_eq!(
+            a.live_view().unwrap().refreshes_started,
+            started,
+            "no refresh while watching"
+        );
     }
 }
 
 #[test]
 fn a_1280_wide_desktop_window_shows_the_guide_grid_and_select_on_a_programme_plays() {
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
-    for (w, h) in [(1278.0, 1394.0), (1280.0, 720.0), (1920.0, 1080.0), (3840.0, 2160.0)] {
+    for (w, h) in [
+        (1278.0, 1394.0),
+        (1280.0, 720.0),
+        (1920.0, 1080.0),
+        (3840.0, 2160.0),
+    ] {
         let mut a = app_with(20, 1);
         a.use_fake_player();
         for _ in 0..4 {
@@ -334,10 +402,20 @@ fn a_1280_wide_desktop_window_shows_the_guide_grid_and_select_on_a_programme_pla
         }
         let lay = tv_app::layout::Layout::new(w, h, 0);
         println!("STACKED {w}x{h} {}", lay.stacked());
-        assert!(!a.live_view().unwrap().list_mode(), "{w}x{h} must show the grid");
+        assert!(
+            !a.live_view().unwrap().list_mode(),
+            "{w}x{h} must show the grid"
+        );
         key(&mut a, KeyName::Down);
         key(&mut a, KeyName::Right);
-        let id = a.live_view().unwrap().model.focused_channel().unwrap().id.clone();
+        let id = a
+            .live_view()
+            .unwrap()
+            .model
+            .focused_channel()
+            .unwrap()
+            .id
+            .clone();
         key(&mut a, KeyName::Enter);
         if a.live_view().unwrap().panel.is_some() {
             key(&mut a, KeyName::Enter);
@@ -383,12 +461,27 @@ fn read_this_channel_does_nothing_while_the_user_watches_and_says_why() {
     key(&mut a, KeyName::Enter);
     assert!(a.live_view().unwrap().programmes_row.is_some());
     a.live_view_mut().unwrap().set_watching(true);
-    a.input(Event::Key { key: KeyName::Enter, down: true, mods: Mods::default(), repeat: false });
-    a.input(Event::Key { key: KeyName::Enter, down: false, mods: Mods::default(), repeat: false });
+    a.input(Event::Key {
+        key: KeyName::Enter,
+        down: true,
+        mods: Mods::default(),
+        repeat: false,
+    });
+    a.input(Event::Key {
+        key: KeyName::Enter,
+        down: false,
+        mods: Mods::default(),
+        repeat: false,
+    });
     let v = a.live_view().unwrap();
     assert_eq!(v.reads_scoped, 0);
     assert!(!v.is_refreshing());
-    assert!(a.toast_text().is_some_and(|t| t.contains("while you watch")), "{:?}", a.toast_text());
+    assert!(
+        a.toast_text()
+            .is_some_and(|t| t.contains("while you watch")),
+        "{:?}",
+        a.toast_text()
+    );
 }
 
 #[test]
@@ -396,8 +489,14 @@ fn the_list_row_without_events_says_loading_while_the_worker_loads_and_no_data_a
     let c = &channels(1, 1)[0];
     let mut c = c.clone();
     c.events.clear();
-    assert_eq!(tv_app::live_paint::missing_guide_text(&c, true), tv_app::view_live::NO_GUIDE_YET);
-    assert_eq!(tv_app::live_paint::missing_guide_text(&c, false), "No guide data");
+    assert_eq!(
+        tv_app::live_paint::missing_guide_text(&c, true),
+        tv_app::view_live::NO_GUIDE_YET
+    );
+    assert_eq!(
+        tv_app::live_paint::missing_guide_text(&c, false),
+        "No guide data"
+    );
 }
 
 #[test]
@@ -422,14 +521,25 @@ fn the_phone_width_list_opens_a_programme_list_and_select_tunes() {
     assert!(v.programmes_row.is_some(), "second open");
     key(&mut a, KeyName::Enter);
     a.start_playback_for_scene_wait();
-    assert!(a.playing.is_some(), "{:?} {} {:?}", a.live_view().map(|v| v.programmes_row), a.screen_name(), a.toast_text());
+    assert!(
+        a.playing.is_some(),
+        "{:?} {} {:?}",
+        a.live_view().map(|v| v.programmes_row),
+        a.screen_name(),
+        a.toast_text()
+    );
 }
 
 #[test]
 fn layouts_at_four_sizes_have_no_overlap_and_the_now_line_in_view() {
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     let shots = std::env::var("TVBENCH_SHOTS").ok();
-    for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0), (3840.0, 2160.0), (390.0, 844.0)] {
+    for (w, h) in [
+        (1280.0, 720.0),
+        (1920.0, 1080.0),
+        (3840.0, 2160.0),
+        (390.0, 844.0),
+    ] {
         let mut a = app_with(217, 1);
         key(&mut a, KeyName::Down);
         key(&mut a, KeyName::Right);
@@ -445,9 +555,7 @@ fn layouts_at_four_sizes_have_no_overlap_and_the_now_line_in_view() {
         if w > 1000.0 {
             let v = a.live_view().unwrap();
             assert!(v.model.now_fraction().is_some());
-            let now_line = p
-                .panel_rects()
-                .len();
+            let now_line = p.panel_rects().len();
             let _ = now_line;
         }
         if let Some(dir) = &shots {
@@ -469,7 +577,11 @@ fn two_thousand_channels_with_a_week_of_events_only_build_the_visible_rows() {
         }
         let mut times = Vec::new();
         for i in 0..90 {
-            let k = if i % 9 == 8 { KeyName::PageDown } else { KeyName::Down };
+            let k = if i % 9 == 8 {
+                KeyName::PageDown
+            } else {
+                KeyName::Down
+            };
             key(&mut a, k);
             let t = Instant::now();
             st.begin_frame(1.0 / 60.0);
@@ -481,7 +593,10 @@ fn two_thousand_channels_with_a_week_of_events_only_build_the_visible_rows() {
         times.sort_by(|x, y| x.total_cmp(y));
         let median = times[times.len() / 2];
         let p95 = times[times.len() * 95 / 100];
-        println!("2000 channels {w}x{h}: median {median:.2} ms, p95 {p95:.2} ms, rows built {}", a.live_view().unwrap().frame_rows);
+        println!(
+            "2000 channels {w}x{h}: median {median:.2} ms, p95 {p95:.2} ms, rows built {}",
+            a.live_view().unwrap().frame_rows
+        );
         assert!(a.live_view().unwrap().model.focus_row() > 50);
         let v = a.live_view_mut().unwrap();
         v.model.jump_to_row(0);

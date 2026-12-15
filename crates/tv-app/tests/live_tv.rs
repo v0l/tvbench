@@ -216,12 +216,18 @@ fn journey_open_live_tv_pick_a_channel_zap_and_go_back() {
         assert_eq!(v.model.focused_event().unwrap().title, "Evening News");
     }
     a.press(Key::Right);
-    assert_eq!(a.live_view().unwrap().model.focused_event().unwrap().title, "Weather");
+    assert_eq!(
+        a.live_view().unwrap().model.focused_event().unwrap().title,
+        "Weather"
+    );
     a.press(Key::Left);
 
     a.press(Key::Down);
     a.press(Key::Select);
-    assert!(a.live_view().is_some(), "an encrypted channel must not play");
+    assert!(
+        a.live_view().is_some(),
+        "an encrypted channel must not play"
+    );
     assert!(a.toast_text().unwrap_or("").contains("Encrypted"));
     assert!(started_urls(&a).is_empty());
 

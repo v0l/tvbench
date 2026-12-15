@@ -142,7 +142,9 @@ pub fn paint_row(p: &mut Painter, rect: Rect, focus: f32) {
 pub fn row_ink(focus: f32) -> Color {
     let theme = theme();
     let f = if pointer_mode() { 0.0 } else { focus };
-    theme.paper.mix(theme.ink, (f * theme.focus.text_flip).clamp(0.0, 1.0))
+    theme
+        .paper
+        .mix(theme.ink, (f * theme.focus.text_flip).clamp(0.0, 1.0))
 }
 
 pub use glass_bench_ui::CardLook;
@@ -257,7 +259,10 @@ impl Backdrop {
         &self,
         st: &mut Stage,
         key: u64,
-    ) -> (Option<crate::textures::Ready>, Option<crate::textures::Ready>) {
+    ) -> (
+        Option<crate::textures::Ready>,
+        Option<crate::textures::Ready>,
+    ) {
         let Some(item) = self.items.get(&key) else {
             return (None, None);
         };
@@ -278,11 +283,23 @@ impl Backdrop {
             |r: &crate::textures::Ready| cover_uv(r.size, rect.w / rect.h.max(1.0), (0.5, 0.5));
         let mut accent = None;
         if let Some(r) = under {
-            p.image(r.tex, rect, 0.0, full(&r), crate::theme::Hue::Image.color().alpha(alpha * r.fade));
+            p.image(
+                r.tex,
+                rect,
+                0.0,
+                full(&r),
+                crate::theme::Hue::Image.color().alpha(alpha * r.fade),
+            );
             accent = Some(r.accent);
         }
         if let Some(r) = over {
-            p.image(r.tex, rect, 0.0, full(&r), crate::theme::Hue::Image.color().alpha(alpha * r.fade));
+            p.image(
+                r.tex,
+                rect,
+                0.0,
+                full(&r),
+                crate::theme::Hue::Image.color().alpha(alpha * r.fade),
+            );
             accent = Some(r.accent);
         }
         accent

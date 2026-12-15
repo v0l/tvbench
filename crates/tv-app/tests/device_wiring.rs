@@ -161,7 +161,11 @@ fn evdev_f3_and_remote_red_toggle_the_debug_overlay_through_the_app() {
                     app.input(ev);
                 }
             }
-            assert_eq!(app.debug_osd.shown, round == 1, "evdev code {code} press {round}");
+            assert_eq!(
+                app.debug_osd.shown,
+                round == 1,
+                "evdev code {code} press {round}"
+            );
         }
     }
 }

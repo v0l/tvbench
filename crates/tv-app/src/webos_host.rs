@@ -102,9 +102,7 @@ pub fn describe_capabilities(
     present_modes: &[wgpu::PresentMode],
     chosen: wgpu::PresentMode,
 ) -> String {
-    format!(
-        "surface formats {formats:?}, present modes {present_modes:?}, using {chosen:?}"
-    )
+    format!("surface formats {formats:?}, present modes {present_modes:?}, using {chosen:?}")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -400,7 +398,10 @@ mod tests {
                 Err("no shell surface".into())
             }
         }
-        assert_eq!(open_window(&mut Broken, None), Err("no shell surface".into()));
+        assert_eq!(
+            open_window(&mut Broken, None),
+            Err("no shell surface".into())
+        );
     }
 
     #[test]
@@ -442,8 +443,16 @@ mod tests {
     #[test]
     fn the_recorded_c4_key_events_decode_to_their_scancodes() {
         let recorded: [(&str, i32, bool); 2] = [
-            ("0003000008a2000001000000020000000100fbff4f0000004f000040", 79, true),
-            ("010300006ba2000001000000020000000000fbff4f0000004f000040", 79, false),
+            (
+                "0003000008a2000001000000020000000100fbff4f0000004f000040",
+                79,
+                true,
+            ),
+            (
+                "010300006ba2000001000000020000000000fbff4f0000004f000040",
+                79,
+                false,
+            ),
         ];
         for (hex, scancode, down) in recorded {
             let mut raw = [0u8; SDL_EVENT_BYTES];
@@ -535,7 +544,10 @@ mod tests {
         let motion = raw(&[(0, SDL_MOUSE_MOTION), (20, 640), (24, 360)]);
         assert_eq!(
             translate(decode_sdl(&motion).unwrap()),
-            vec![Out::Input(Event::PointerMoved(Point { x: 640.0, y: 360.0 }))]
+            vec![Out::Input(Event::PointerMoved(Point {
+                x: 640.0,
+                y: 360.0
+            }))]
         );
         let mut press = raw(&[(0, SDL_MOUSE_DOWN)]);
         press[16] = 1;
@@ -597,7 +609,10 @@ mod tests {
         );
         let mut focus = raw(&[(0, SDL_WINDOW_EVENT)]);
         focus[12] = 13;
-        assert_eq!(translate(decode_sdl(&focus).unwrap()), vec![Out::Focus(false)]);
+        assert_eq!(
+            translate(decode_sdl(&focus).unwrap()),
+            vec![Out::Focus(false)]
+        );
     }
 
     #[test]
