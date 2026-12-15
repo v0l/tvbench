@@ -33,6 +33,7 @@ step scripts/check-test-time.sh
 step scripts/check-duplicates.sh
 step scripts/check-changed-format.sh
 step scripts/test-ui-rules.sh
+step scripts/test-changed-format.sh
 
 if [ "$mode" = fast ]; then
     step scripts/test-avr-status.sh

@@ -64,7 +64,7 @@ pub trait Panel {
     }
 }
 
-pub fn paint_backdrop(p: &mut Painter, env: &Env) {
+pub fn show_backdrop(p: &mut Painter, env: &Env) {
     ui::backdrop(
         p,
         env.layout.full,

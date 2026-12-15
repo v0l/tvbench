@@ -3,17 +3,17 @@ mod jobs;
 mod keys;
 mod paint;
 
+use glass_bench_core::scroll::{ScrollSnapshot, ScrollSource, Scroller};
 use glass_bench_render::{Painter, TextStyle};
 use glass_bench_ui::{
     ListMetrics, Overflow, Segment, SegmentedConfig, SegmentedState, layout_segments,
     measure_segments, segmented_control,
 };
 use tv_core::epg::{BlockKind, EpgEvent, EpgModel};
-use tv_core::metadata::enricher::ProgrammeOutcome;
 use tv_core::focus::{FocusGrid, Jump, Key, Nav, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::{MediaId, SignalReading};
-use glass_bench_core::scroll::{ScrollSnapshot, ScrollSource, Scroller};
+use tv_core::metadata::enricher::ProgrammeOutcome;
 use tv_core::scroll::{ScrollSpec, scroll_target};
 
 use crate::app::Env;
@@ -21,11 +21,12 @@ use crate::data::LiveEntry;
 use crate::jobs::Job;
 use crate::layout::Layout;
 use crate::live::{epg_channels, epg_events};
-use crate::live_paint::{self as lp, DetailLook, Geo, ListRowLook, RowLook};
-use glass_bench_core::router::Hits;
+use crate::live_paint::{self as lp, DetailLook, Geo};
+use crate::live_rows::Window as LiveWindow;
 use crate::stage::Stage;
 use crate::ui::{self, paper, txt};
 use crate::view_home::Outcome;
+use glass_bench_core::router::Hits;
 
 pub const GROUP_CHIPS: usize = 7;
 const BATCH: usize = 48;
@@ -399,13 +400,19 @@ impl LiveView {
 
     fn scroll_goal(&self) -> f32 {
         let m = self.metrics();
-        scroll_target(&self.scroll_spec(), m.row_top(self.focus_index()), m.row_h())
+        scroll_target(
+            &self.scroll_spec(),
+            m.row_top(self.focus_index()),
+            m.row_h(),
+        )
     }
 
     fn scroll_spec(&self) -> ScrollSpec {
         let m = self.metrics();
         let last = m.row_top(m.count().saturating_sub(1));
-        ScrollSpec::new(m.content_height(), self.geo.area.h, self.anchor).end_at_anchor().last_row(last, m.row_h())
+        ScrollSpec::new(m.content_height(), self.geo.area.h, self.anchor)
+            .end_at_anchor()
+            .last_row(last, m.row_h())
     }
 
     pub fn hold_scroll_rows(&mut self, rows: f32) {
@@ -422,7 +429,8 @@ impl LiveView {
     }
 
     pub fn visible_range(&self) -> std::ops::Range<usize> {
-        self.metrics().visible(self.scroll.offset(), self.geo.area.h)
+        self.metrics()
+            .visible(self.scroll.offset(), self.geo.area.h)
     }
 
     fn tune(&self) -> Outcome {

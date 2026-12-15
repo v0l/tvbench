@@ -1,4 +1,4 @@
-use glass_bench_render::{Painter, Quality, TextStyle};
+use glass_bench_render::{Painter, Quality};
 use tv_core::focus::{InputConfig, Key, KeyEvent, KeyState};
 use tv_core::geom::Rect;
 use tv_core::idle::IdleClock;
@@ -10,7 +10,7 @@ use crate::layout::Layout;
 use crate::playback::Playback;
 use crate::screensaver::Screensaver;
 use crate::stage::Stage;
-use crate::ui::{self, ink, paper};
+use crate::ui;
 use crate::view_details::DetailsView;
 use crate::view_home::{HomeView, Outcome, SourceCmd};
 use crate::view_library::{Library, LibraryView};
@@ -672,16 +672,6 @@ impl App {
         self.wake();
     }
 
-    fn paint_network(&mut self, st: &mut Stage, p: &mut glass_bench_render::Painter) -> bool {
-        match &mut self.network_view {
-            Some(v) => {
-                v.paint(st, p, &self.env);
-                true
-            }
-            None => false,
-        }
-    }
-
     fn setup_active(&self) -> bool {
         self.setup.is_some()
             || self.sources.is_some()
@@ -990,25 +980,6 @@ impl App {
 
     pub fn failure_text(&self) -> String {
         self.toast_text().unwrap_or_default().to_string()
-    }
-
-    fn paint_toasts(&mut self, st: &mut Stage, p: &mut Painter, lay: &Layout) {
-        let views = self.toast.views();
-        if views.is_empty() {
-            return;
-        }
-        let skin = ui::skin();
-        let measures = glass_bench_ui::measure_toasts_with(&mut st.r, &skin, &views);
-        let safe = Rect::new(56.0, 0.0, (lay.w - 112.0).max(1.0), lay.h - 22.0);
-        let layout = glass_bench_ui::layout_toasts_broken(
-            &mut st.r,
-            &skin,
-            &toast_config(),
-            &views,
-            &measures,
-            safe,
-        );
-        glass_bench_ui::toast_stack(p, &skin, &views, &layout);
     }
 
     pub fn show_toast(&mut self, text: &str) {
@@ -2501,7 +2472,7 @@ impl App {
         self.video_live = live;
     }
 
-    fn paint_player(
+    fn show_player(
         &self,
         st: &mut Stage,
         p: &mut Painter,
@@ -2517,7 +2488,9 @@ impl App {
             } else {
                 "Radio"
             };
-            crate::radio_screen::paint(
+            let screen = &mut st.radio;
+            screen.show(
+                &mut st.programme_card,
                 p,
                 lay,
                 &crate::radio_screen::RadioLook {
@@ -2533,7 +2506,7 @@ impl App {
                 },
             );
         } else if !self.video_live || matches!(s.phase, Phase::Starting | Phase::Failed(_)) {
-            paint_now_playing(st, p, s, lay);
+            st.now_playing.show(p, s, lay);
             return crate::overlay_view::PlayerHits::default();
         }
         let c = &self.controls;
@@ -2764,7 +2737,8 @@ impl App {
             v.paint(st, &mut p, &self.env);
         } else if let Some(v) = &mut self.sources {
             v.paint(st, &mut p, &self.env);
-        } else if self.paint_network(st, &mut p) {
+        } else if let Some(v) = &mut self.network_view {
+            v.paint(st, &mut p, &self.env);
         } else if let Some(v) = &mut self.panel {
             v.paint(st, &mut p, &self.env);
         } else if self.saver.is_none() && !self.video_on_screen() {
@@ -2777,7 +2751,7 @@ impl App {
                     Page::Library(v) => v.paint(st, &mut p, &self.env),
                     Page::Live(v) => v.paint(st, &mut p, &self.env),
                 }
-                self.paint_menu(st, &mut p);
+                self.show_menu(st, &mut p);
             }
             for d in &mut self.details {
                 d.paint(st, &mut p, &self.env);
@@ -2797,7 +2771,7 @@ impl App {
             .playback
             .session
             .as_ref()
-            .map(|s| self.paint_player(st, &mut p, s, &lay));
+            .map(|s| self.show_player(st, &mut p, s, &lay));
         self.player_hits = hits.unwrap_or_default();
         if self.banner_visible()
             && let Some(info) = self.playing_guide.current()
@@ -2805,12 +2779,26 @@ impl App {
             let a = (1.0 - (self.banner_age - (BANNER_SECS - 0.4)).max(0.0) / 0.4).clamp(0.0, 1.0);
             let h = crate::programme_card::card_height(lay.stacked());
             let r = Rect::new(lay.col_x(), lay.h - 56.0 - h, lay.col_w(), h);
-            crate::programme_card::draw_programme_summary(&mut p, r, info, lay.stacked(), a);
+            st.programme_card.summary(&mut p, r, info, lay.stacked(), a);
         }
         self.register_seek_bar();
-        self.paint_toasts(st, &mut p, &lay);
+        let toasts = self.toast.views();
+        if !toasts.is_empty() {
+            let skin = ui::skin();
+            let measures = glass_bench_ui::measure_toasts_with(&mut st.r, &skin, &toasts);
+            let safe = Rect::new(56.0, 0.0, (lay.w - 112.0).max(1.0), lay.h - 22.0);
+            let layout = glass_bench_ui::layout_toasts_broken(
+                &mut st.r,
+                &skin,
+                &toast_config(),
+                &toasts,
+                &measures,
+                safe,
+            );
+            glass_bench_ui::toast_stack(&mut p, &skin, &toasts, &layout);
+        }
         if self.saver.is_none() {
-            self.paint_input_overlays(st, &mut p, &lay);
+            self.draw_input_overlays(st, &mut p, &lay);
         }
         if m > 0.0 {
             p.pop_transform();
@@ -3140,99 +3128,6 @@ pub fn end_clock_text(s: &crate::playback::Session, now: &dyn Fn() -> String) ->
     let left = ((s.duration - s.position).max(0.0) / 60.0).round() as u32;
     let total = h * 60 + m + left;
     Some(format!("{:02}:{:02}", (total / 60) % 24, total % 60))
-}
-
-fn clock_text(secs: f64) -> String {
-    let s = secs.max(0.0) as u32;
-    if s >= 3600 {
-        format!("{}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60)
-    } else {
-        format!("{}:{:02}", s / 60, s % 60)
-    }
-}
-
-fn paint_now_playing(st: &mut Stage, p: &mut Painter, s: &crate::playback::Session, lay: &Layout) {
-    use crate::playback::Phase;
-    p.fill(lay.full, 0.0, ink().alpha(0.94));
-    let x = lay.col_x() + 64.0;
-    let cw = lay.col_w() - 128.0;
-    let status = match &s.phase {
-        Phase::Starting | Phase::Idle => "Starting playback".to_string(),
-        Phase::Playing => "Now playing".to_string(),
-        Phase::Paused => "Paused".to_string(),
-        Phase::Failed(e) => format!("Playback failed: {e}"),
-    };
-    let sy = lay.h * 0.5 - 180.0;
-    p.text(
-        x,
-        sy,
-        &status,
-        TextStyle::new(34.0, 500, crate::ui::txt(0.7))
-            .width(cw)
-            .lines(2),
-    );
-    let title = TextStyle::new(84.0, 700, crate::ui::txt(1.0))
-        .width(cw)
-        .lines(2)
-        .leading(1.05);
-    let m = st.r.measure_text(&s.title, &title);
-    p.text(x, sy + 60.0, &s.title, title);
-    let y = sy + 60.0 + m.height + 60.0;
-    if s.live {
-        p.text(
-            x,
-            y,
-            "Live",
-            TextStyle::new(30.0, 500, crate::ui::txt(0.75)).width(900.0),
-        );
-    } else {
-        let track = Rect::new(x, y, cw, 10.0);
-        p.fill(track, 5.0, paper(0.2));
-        if s.duration > 0.0 {
-            let f = (s.position / s.duration).clamp(0.0, 1.0) as f32;
-            p.fill(
-                Rect::new(track.x, track.y, track.w * f, track.h),
-                5.0,
-                paper(0.95),
-            );
-        }
-        let times = format!("{} of {}", clock_text(s.position), clock_text(s.duration));
-        p.text(
-            x,
-            y + 30.0,
-            &times,
-            TextStyle::new(30.0, 500, crate::ui::txt(0.75)).width(900.0),
-        );
-    }
-    let langs = |v: &[crate::player::Track]| {
-        v.iter()
-            .map(|t| t.lang.clone().unwrap_or_else(|| format!("track {}", t.id)))
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
-    if !s.audio.is_empty() {
-        p.text(
-            x,
-            y + 90.0,
-            &format!("Audio {}", langs(&s.audio)),
-            TextStyle::new(26.0, 400, crate::ui::txt(0.55))
-                .width(cw)
-                .lines(1),
-        );
-    }
-    let hint = if s.live {
-        "Select pauses, back returns to the launcher"
-    } else {
-        "Select pauses, left and right seek, back returns to the launcher"
-    };
-    p.text(
-        x,
-        lay.h - 120.0,
-        hint,
-        TextStyle::new(26.0, 400, crate::ui::txt(0.5))
-            .width(cw)
-            .lines(1),
-    );
 }
 
 impl Default for App {

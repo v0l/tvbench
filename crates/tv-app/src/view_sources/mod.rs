@@ -3,7 +3,7 @@ mod rows;
 
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use glass_bench_render::{Painter, TextAlign, TextStyle};
+use glass_bench_render::{Painter, TextStyle};
 use tv_core::focus::{Focus, Key, Nav};
 use tv_core::geom::Rect;
 use tv_core::motion::{Spring, Tween, curve, spring_cfg, time};
@@ -15,9 +15,9 @@ use tv_core::sources::{Book, ConfigSpec};
 
 use crate::app::Env;
 use crate::osk;
-use glass_bench_core::router::Hits;
 use crate::stage::Stage as Canvas;
 use crate::ui::{self, ink, paper, txt};
+use glass_bench_core::router::Hits;
 
 use crate::flow_list::{FlowRow, ROW_PITCH};
 use crate::page_head;

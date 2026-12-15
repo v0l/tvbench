@@ -11,6 +11,6 @@ if ! [[ "$rev" =~ ^[0-9a-f]{40}$ ]]; then
     exit 1
 fi
 sed -i -E "/^glass_bench_(core|render|ui|widgets) = /s/rev = \"[0-9a-f]+\"/rev = \"$rev\"/" Cargo.toml
-cargo update -p glass_bench_core -p glass_bench_render -p glass_bench_ui -p glass_bench_widgets
+cargo metadata --format-version 1 >/dev/null
 grep -n 'glass_bench' Cargo.toml
 grep -n 'glass_bench' Cargo.lock

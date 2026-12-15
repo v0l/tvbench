@@ -5,7 +5,7 @@ use tv_core::focus::Key;
 use tv_core::geom::Rect;
 
 use crate::app::Env;
-use crate::panel::{Panel, PanelOutcome, PanelRow, paint_backdrop};
+use crate::panel::{Panel, PanelOutcome, PanelRow, show_backdrop};
 use crate::stage::Stage;
 use crate::ui;
 use glass_bench_core::router::Hits;
@@ -146,7 +146,7 @@ impl Panel for AboutView {
     }
 
     fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
-        paint_backdrop(p, env);
+        show_backdrop(p, env);
         self.hits.begin();
         let lay = env.layout;
         let at = Rect::new(

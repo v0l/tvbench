@@ -3,6 +3,10 @@
 mod about_screen;
 #[path = "../boot_diag.rs"]
 mod boot_diag;
+#[path = "../busy_still.rs"]
+mod busy_still;
+#[path = "../chip_icons.rs"]
+mod chip_icons;
 #[path = "../colour_literals.rs"]
 mod colour_literals;
 #[path = "../device_wiring.rs"]
