@@ -61,7 +61,7 @@ for f in "${view_files[@]}"; do
     [ "$n" -gt 600 ] && bad max-view-lines "${f#"$src"/} has $n lines, split it into a module"
 done
 
-direct_paint_ceiling=${DIRECT_PAINT_CEILING:-34}
+direct_paint_ceiling=${DIRECT_PAINT_CEILING:-32}
 direct_painters=$(printf '%s\n' "${all_files[@]}" | xargs awk '
     FNR == 1 { fn = "" }
     /^[ ]*(pub(\([a-z]+\))? )?(const )?fn [A-Za-z0-9_]+/ {
@@ -70,7 +70,7 @@ direct_painters=$(printf '%s\n' "${all_files[@]}" | xargs awk '
         sub(/[^A-Za-z0-9_].*/, "", s)
         fn = s
     }
-    /(^|[^A-Za-z_])(p|painter)\.(fill|text|glow|ring|image|image_cover|radial|line|shadow)\(/ {
+    /(^|[^A-Za-z_])(p|painter)\.(fill|text|glow|ring|image|image_cover|radial|line|shadow)\(([^)]|$)/ {
         if (fn != "") calls[FILENAME " " fn]++
     }
     END { for (k in calls) print k }' | sed "s#^$src/##" | sort)
