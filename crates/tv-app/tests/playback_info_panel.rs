@@ -303,6 +303,7 @@ fn the_now_playing_and_transport_stills_at_both_sizes() {
     };
     for (w, h) in [(1280.0, 720.0), (390.0, 844.0), (1920.0, 1080.0)] {
         let (mut app, mut st) = start(w, h);
+        app.env.settings.reduced = true;
         app.set_video_live(false);
         frame(&mut app, &mut st, w, h, 6);
         let p = app.paint(&mut st, w, h);
@@ -321,6 +322,67 @@ fn the_now_playing_and_transport_stills_at_both_sizes() {
         let path =
             std::path::Path::new(&dir).join(format!("transport_{}x{}.png", w as u32, h as u32));
         glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+    }
+}
+
+fn now_playing_pixels(w: f32, h: f32) -> (u32, u32, Vec<u8>) {
+    let (mut app, mut st) = start(w, h);
+    app.set_video_live(false);
+    app.env.settings.reduced = true;
+    let started = std::time::Instant::now();
+    let mut calm = 0;
+    let mut last = Vec::new();
+    while calm < 3 && started.elapsed() < std::time::Duration::from_secs(20) {
+        frame(&mut app, &mut st, w, h, 30);
+        let p = app.paint(&mut st, w, h);
+        st.r.render(&p).unwrap();
+        let now = st.r.read_rgba().unwrap().2;
+        calm = if st.tex.in_flight() == 0 && now == last {
+            calm + 1
+        } else {
+            0
+        };
+        last = now;
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(calm, 3, "{w}x{h}: the still never rested");
+    let p = app.paint(&mut st, w, h);
+    st.r.render(&p).unwrap();
+    let first = st.r.read_rgba().unwrap();
+    for extra in [60, 120] {
+        frame(&mut app, &mut st, w, h, extra);
+        let p = app.paint(&mut st, w, h);
+        st.r.render(&p).unwrap();
+        let later = st.r.read_rgba().unwrap();
+        let n = later.2.iter().zip(&first.2).filter(|(a, b)| a != b).count();
+        assert_eq!(n, 0, "{w}x{h}: {n} bytes drift after {extra} more frames");
+    }
+    first
+}
+
+#[test]
+fn two_renders_of_the_now_playing_still_are_identical() {
+    for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
+        let (fw, fh, a) = now_playing_pixels(w, h);
+        let (_, _, b) = now_playing_pixels(w, h);
+        let mut rows = std::collections::BTreeSet::new();
+        let mut cols = std::collections::BTreeSet::new();
+        let mut count = 0;
+        for (i, (x, y)) in a.chunks(4).zip(b.chunks(4)).enumerate() {
+            if x != y {
+                count += 1;
+                rows.insert(i as u32 / fw);
+                cols.insert(i as u32 % fw);
+            }
+        }
+        assert!(
+            count == 0,
+            "{w}x{h} ({fw}x{fh}): {count} pixels differ, rows {:?}..{:?}, cols {:?}..{:?}",
+            rows.first(),
+            rows.last(),
+            cols.first(),
+            cols.last()
+        );
     }
 }
 
