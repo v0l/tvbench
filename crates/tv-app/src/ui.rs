@@ -398,10 +398,14 @@ pub fn button(
     if pointer_mode() && focus > 0.02 {
         let h = skin().theme.spacing.button_height;
         let rest = if primary { 0.16 } else { 0.12 };
-        p.fill(
+        look().paint_fx(
+            p,
             Rect::new(x, y, w, h),
             h * 0.5,
-            paper(hover_lift(rest) * focus.min(1.0)),
+            &[glass_bench_ui::Fx::Fill {
+                tone: glass_bench_ui::Tone::Paper,
+                a: hover_lift(rest) * focus.min(1.0) * theme().paper.a,
+            }],
         );
     }
     w
