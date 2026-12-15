@@ -114,7 +114,7 @@ impl AboutView {
                             usize::MAX,
                         )
                         .into_iter()
-                        .map(|r| para[r].to_string())
+                        .map(|range| para[range].to_string())
                         .collect()
                     }
                 })

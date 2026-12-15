@@ -5,7 +5,6 @@ use tv_remote::{Command, RemoteKey, Service, Status};
 
 use super::App;
 use crate::playback::Phase;
-use crate::webos_input::MediaKey;
 
 #[derive(Clone)]
 pub struct RemoteLink {
@@ -87,26 +86,27 @@ impl App {
         }
     }
 
-    pub fn media_key(&mut self, key: MediaKey) {
+    pub fn media_command(&mut self, cmd: tv_core::input::Command) {
+        use tv_core::input::Command as C;
         self.idle_activity();
         let phase = self.playback_phase();
         let playing = phase == Some(Phase::Playing);
         let paused = phase == Some(Phase::Paused);
         let seekable = (playing || paused) && !self.playback_is_live();
-        match key {
-            MediaKey::Play if paused => self.playback.player.toggle_pause(),
-            MediaKey::Pause if playing => self.playback.player.toggle_pause(),
-            MediaKey::PlayPause if playing || paused => self.playback.player.toggle_pause(),
-            MediaKey::Stop if self.playback.is_active() => {
+        match cmd {
+            C::Play if paused => self.playback.player.toggle_pause(),
+            C::Pause if playing => self.playback.player.toggle_pause(),
+            C::PlayPause if playing || paused => self.playback.player.toggle_pause(),
+            C::Stop if self.playback.is_active() => {
                 self.playback.stop(&self.env.data);
                 self.playing = None;
                 self.controls.reset();
                 self.refresh_home();
             }
-            MediaKey::Rewind if seekable => self.playback.player.seek(-10.0),
-            MediaKey::FastForward if seekable => self.playback.player.seek(30.0),
-            MediaKey::ChannelUp => self.zap(1),
-            MediaKey::ChannelDown => self.zap(-1),
+            C::Rewind if seekable => self.playback.player.seek(-10.0),
+            C::FastForward if seekable => self.playback.player.seek(30.0),
+            C::ChannelUp => self.zap(1),
+            C::ChannelDown => self.zap(-1),
             _ => {}
         }
     }

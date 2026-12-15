@@ -2,7 +2,7 @@ use glass_bench_core::focus::{Focus, FocusGrid, RowSpec};
 use glass_bench_core::geom::{Color, Rect};
 use glass_bench_core::motion::{self, Crossfade};
 use glass_bench_core::scroll::TimedGlide;
-use glass_bench_render::{Painter, TextAlign, TextStyle};
+use glass_bench_render::{Painter, TextAlign, TextMeasurer, TextStyle};
 use glass_bench_ui::{Skin, Theme};
 use tv_core::media::{MediaItem, MediaKind, Programme};
 
@@ -440,7 +440,7 @@ pub fn pill(
 #[allow(clippy::too_many_arguments)]
 fn badge_row(
     audio: &AudioOut,
-    r: &mut dyn glass_bench_render::TextMeasurer,
+    r: &mut dyn TextMeasurer,
     p: &mut Painter,
     item: &MediaItem,
     x: f32,

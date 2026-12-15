@@ -199,6 +199,15 @@ impl App {
             Command::Fullscreen => self.fullscreen_toggle = true,
             Command::ToggleInfo => self.toggle_info(),
             Command::ToggleDebugOverlay => self.toggle_debug_osd(),
+            Command::Green | Command::Yellow | Command::Blue => {}
+            Command::Play
+            | Command::Pause
+            | Command::PlayPause
+            | Command::Stop
+            | Command::Rewind
+            | Command::FastForward
+            | Command::ChannelUp
+            | Command::ChannelDown => self.media_command(cmd),
             Command::Quit => self.quit = true,
             Command::OpenSearch => {
                 if self.in_page_view() {
