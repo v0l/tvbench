@@ -5,11 +5,11 @@ use glass_bench_ui::{
 use tv_core::geom::Rect;
 use tv_core::text_field::TextField;
 
-use glass_bench_core::router::FieldGeom;
 use crate::stage::Stage;
+use glass_bench_core::router::FieldGeom;
 
 const CARET_W: f32 = 3.0;
-const BLINK_RATE: f32 = 1.6;
+pub const BLINK_RATE: f32 = 1.6;
 
 pub struct FieldLook<'a> {
     pub size: f32,
