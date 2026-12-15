@@ -1,17 +1,19 @@
 use glass_bench_render::Painter;
-use glass_bench_ui::ListMetrics;
-use tv_app::live_paint::{self as lp, ListRowLook};
+use tv_app::live_rows::{LiveRows, Window};
 use tv_app::panel::ROW_H;
 use tv_app::stage::Stage;
 use tv_app::ui;
-use tv_core::epg::{EpgChannel, EpgEvent};
+use tv_core::epg::{EpgChannel, EpgEvent, EpgModel};
 use tv_core::geom::Rect;
 use tv_core::media::MediaId;
 
 fn stage() -> Stage {
     ui::set_pointer_mode(false);
     ui::set_high_contrast(false);
-    Stage::with_gpu(std::sync::Arc::new(glass_bench_render::Gpu::headless().unwrap())).unwrap()
+    Stage::with_gpu(std::sync::Arc::new(
+        glass_bench_render::Gpu::headless().unwrap(),
+    ))
+    .unwrap()
 }
 
 fn channel() -> EpgChannel {
@@ -36,22 +38,23 @@ fn backdrop() -> Painter {
 }
 
 fn live_row(p: &mut Painter, rect: Rect, focused: bool) {
-    let area = Rect::new(rect.x, 0.0, rect.w, 720.0);
-    let c = channel();
-    lp::channel_list(p, area, ListMetrics::new(1, rect.h, 0.0, 0), -rect.y, |p, row| {
-        lp::paint_channel_row(
-            p,
-            row,
-            area,
-            &ListRowLook {
-                channel: &c,
-                now: 100,
-                focused,
-                focus_visible: true,
-                pending: false,
-            },
-        )
-    });
+    let m = EpgModel::new(vec![channel()], 100, 3 * 3600);
+    let area = Rect::new(rect.x, rect.y, rect.w, rect.h);
+    let mut rows = LiveRows::default();
+    let win = Window {
+        first: 0,
+        end: 1,
+        offset: 0.0,
+        row_h: rect.h,
+        gap: 0.0,
+        focus: focused.then_some(0),
+        reduced: true,
+    };
+    for _ in 0..3 {
+        rows.step(1.0 / 60.0);
+        rows.list_rows(&mut Painter::new(1280.0, 720.0), area, &m, 100, false, &win);
+    }
+    rows.list_rows(p, area, &m, 100, false, &win);
 }
 
 fn shared_row(p: &mut Painter, rect: Rect, focused: bool) {
@@ -95,7 +98,8 @@ fn a_panel_row_uses_the_same_corner_radius_as_the_shared_row() {
     shared_row(&mut shared, rect, true);
     let mut panelled = backdrop();
     ui::paint_row(&mut panelled, rect, 1.0);
-    let corner = |st: &mut Stage, p: &Painter| pixel(st, p, rect.x as usize + 1, rect.y as usize + 1);
+    let corner =
+        |st: &mut Stage, p: &Painter| pixel(st, p, rect.x as usize + 1, rect.y as usize + 1);
     assert_eq!(corner(&mut st, &shared), corner(&mut st, &panelled));
     let r = ui::row_radius_for(rect);
     assert!((r - ui::skin().theme.list.row_radius).abs() < 0.01);
@@ -126,7 +130,13 @@ fn the_row_look_comes_from_the_installed_theme_tokens() {
             _ => None,
         })
         .expect("pointer ring");
-    assert_eq!(ring, (theme.focus.pointer_ring_width, theme.focus.pointer_ring_alpha));
+    assert_eq!(
+        ring,
+        (
+            theme.focus.pointer_ring_width,
+            theme.focus.pointer_ring_alpha
+        )
+    );
 }
 
 #[test]

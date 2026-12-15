@@ -72,6 +72,7 @@ pub mod live;
 pub mod live_cards;
 pub mod live_paint;
 pub mod live_prefs;
+pub mod live_rows;
 #[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]
 pub mod lumina_deint;
 #[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]

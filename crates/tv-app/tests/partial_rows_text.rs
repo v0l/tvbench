@@ -1,9 +1,14 @@
 use glass_bench_render::Painter;
-use glass_bench_ui::ListMetrics;
-use tv_app::live_paint::{self as lp, ListRowLook, RowLook};
-use tv_core::epg::{EpgChannel, EpgEvent};
+use tv_app::live_rows::{LiveRows, Window};
+use tv_app::stage::Stage;
+use tv_core::epg::{EpgChannel, EpgEvent, EpgModel};
 use tv_core::geom::Rect;
 use tv_core::media::MediaId;
+
+const NOW: i64 = 100;
+
+const ROWS: usize = 5;
+const SHOWN: usize = ROWS - 1;
 
 fn channel() -> EpgChannel {
     let mut c = EpgChannel::new(MediaId::new("tuner", "7"), 7, "Zebra One");
@@ -15,6 +20,10 @@ fn channel() -> EpgChannel {
     c
 }
 
+fn model() -> EpgModel {
+    EpgModel::new(vec![channel(); ROWS], NOW, 3 * 3600)
+}
+
 fn area() -> Rect {
     Rect::new(100.0, 200.0, 1000.0, 400.0)
 }
@@ -23,30 +32,41 @@ fn offsets() -> Vec<f32> {
     vec![-60.0, -30.0, -1.0, 0.0, 40.0, 90.0, 250.0, 330.0, 380.0]
 }
 
+fn window(dy: f32, focused: bool) -> Window {
+    Window {
+        first: SHOWN,
+        end: ROWS,
+        offset: SHOWN as f32 * 110.0 - dy,
+        row_h: 110.0,
+        gap: 0.0,
+        focus: focused.then_some(SHOWN),
+        reduced: true,
+    }
+}
+
 fn has(p: &Painter, needle: &str) -> bool {
     p.text_runs().iter().any(|t| t.contains(needle))
 }
 
+fn settled(rows: &mut LiveRows, p: &mut Painter, f: impl Fn(&mut LiveRows, &mut Painter)) {
+    for _ in 0..3 {
+        rows.step(1.0 / 60.0);
+        let mut scratch = Painter::new(1280.0, 720.0);
+        f(rows, &mut scratch);
+    }
+    f(rows, p);
+}
+
 #[test]
 fn a_live_list_row_partly_above_or_below_the_clip_keeps_all_its_text() {
-    let c = channel();
+    let m = model();
     for dy in offsets() {
         let a = area();
+        let mut rows = LiveRows::default();
         let mut p = Painter::new(1280.0, 720.0);
         p.push_clip(a);
-        lp::channel_list(&mut p, a, ListMetrics::new(1, 110.0, 0.0, 0), -dy, |p, row| {
-            lp::paint_channel_row(
-                p,
-                row,
-                a,
-                &ListRowLook {
-                    channel: &c,
-                    now: 100,
-                    focused: false,
-                    focus_visible: false,
-                    pending: false,
-                },
-            )
+        settled(&mut rows, &mut p, |r, p| {
+            r.list_rows(p, a, &m, NOW, false, &window(dy, false));
         });
         p.pop_clip();
         for want in ["7", "Zebra One", "Now Morning Show", "Next"] {
@@ -57,14 +77,15 @@ fn a_live_list_row_partly_above_or_below_the_clip_keeps_all_its_text() {
 
 #[test]
 fn a_programme_row_partly_clipped_keeps_its_text() {
-    let c = channel();
-    let e = c.events[0].clone();
+    let events: Vec<EpgEvent> = (0..ROWS).map(|_| channel().events[0].clone()).collect();
     for dy in offsets() {
         let a = area();
-        let rect = Rect::new(a.x, a.y + dy, a.w, 110.0);
+        let mut rows = LiveRows::default();
         let mut p = Painter::new(1280.0, 720.0);
         p.push_clip(a);
-        lp::paint_programme_row(&mut p, rect, a, &e, 100, false, false);
+        settled(&mut rows, &mut p, |r, p| {
+            r.programme_rows(p, a, &events, NOW, &window(dy, false));
+        });
         p.pop_clip();
         assert!(has(&p, "Morning Show"), "offset {dy}: missing title");
         assert!(has(&p, " to "), "offset {dy}: missing time line");
@@ -73,31 +94,22 @@ fn a_programme_row_partly_clipped_keeps_its_text() {
 
 #[test]
 fn a_channel_cell_partly_clipped_keeps_its_text() {
-    let c = channel();
+    let m = model();
     for dy in offsets() {
-        let a = area();
-        let rect = Rect::new(a.x, a.y + dy, 400.0, 100.0);
+        let a = Rect::new(100.0, 200.0, 400.0, 400.0);
+        let mut rows = LiveRows::default();
         let mut p = Painter::new(1280.0, 720.0);
         p.push_clip(a);
-        lp::paint_channel_cell(
-            &mut p,
-            rect,
-            a,
-            &c,
-            &RowLook {
-                focused: false,
-                focus_visible: false,
-                now: 100,
-                pending: false,
-            },
-        );
+        settled(&mut rows, &mut p, |r, p| {
+            r.grid_cells(p, a, &m, &window(dy, false));
+        });
         p.pop_clip();
         assert!(has(&p, "Zebra One"), "offset {dy}: missing name");
         assert!(has(&p, "7"), "offset {dy}: missing number");
     }
 }
 
-fn render(st: &mut tv_app::stage::Stage, p: &Painter) -> Vec<u8> {
+fn render(st: &mut Stage, p: &Painter) -> Vec<u8> {
     st.begin_frame(1.0 / 60.0);
     st.r.render(p).unwrap();
     st.r.read_rgba().unwrap().2
@@ -107,26 +119,16 @@ fn render(st: &mut tv_app::stage::Stage, p: &Painter) -> Vec<u8> {
 fn a_partly_clipped_row_never_paints_outside_the_list_area() {
     use std::sync::Arc;
     let gpu = Arc::new(glass_bench_render::Gpu::headless().unwrap());
-    let mut st = tv_app::stage::Stage::with_gpu(gpu).unwrap();
-    let c = channel();
+    let mut st = Stage::with_gpu(gpu).unwrap();
+    let m = model();
     let a = area();
     let blank = render(&mut st, &Painter::new(1280.0, 720.0));
     for dy in [-60.0, -30.0, -1.0, 330.0, 380.0] {
+        let mut rows = LiveRows::default();
         let mut p = Painter::new(1280.0, 720.0);
         p.push_clip(a);
-        lp::channel_list(&mut p, a, ListMetrics::new(1, 110.0, 0.0, 0), -dy, |p, row| {
-            lp::paint_channel_row(
-                p,
-                row,
-                a,
-                &ListRowLook {
-                    channel: &c,
-                    now: 100,
-                    focused: true,
-                    focus_visible: true,
-                    pending: false,
-                },
-            )
+        settled(&mut rows, &mut p, |r, p| {
+            r.list_rows(p, a, &m, NOW, false, &window(dy, true));
         });
         p.pop_clip();
         let img = render(&mut st, &p);
