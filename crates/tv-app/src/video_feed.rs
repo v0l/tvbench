@@ -4,7 +4,9 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use hwmedia::{Chunk, Event, FlushId, PresentEvent, PresentedVideoDecoder, SubmitError};
-use lumina_video_core::presented_pacing::{DecodePacer, Gate, MAX_ADJUST, VIDEO_LEAD_US, video_gate};
+use lumina_video_core::presented_pacing::{
+    DecodePacer, Gate, MAX_ADJUST, VIDEO_LEAD_US, video_gate,
+};
 
 use crate::play_metrics::FeedMeter;
 
@@ -151,25 +153,37 @@ fn run(shared: Shared, clock: SharedClock) {
         }
         let next = st.step(clock());
         st = match next {
-            Some(secs) => cv
-                .wait_timeout(st, Duration::from_secs_f64(secs))
-                .unwrap_or_else(|e| e.into_inner())
-                .0,
+            Some(secs) => {
+                cv.wait_timeout(st, Duration::from_secs_f64(secs))
+                    .unwrap_or_else(|e| e.into_inner())
+                    .0
+            }
             None => cv.wait(st).unwrap_or_else(|e| e.into_inner()),
         };
     }
 }
 
 impl VideoFeed {
-    pub fn spawn(decoder: Box<PresentedVideoDecoder>, frame_us: Option<i64>, clock: SharedClock) -> VideoFeed {
-        let shared: Shared = Arc::new((Mutex::new(FeedState::new(decoder, frame_us)), Condvar::new()));
+    pub fn spawn(
+        decoder: Box<PresentedVideoDecoder>,
+        frame_us: Option<i64>,
+        clock: SharedClock,
+    ) -> VideoFeed {
+        let shared: Shared = Arc::new((
+            Mutex::new(FeedState::new(decoder, frame_us)),
+            Condvar::new(),
+        ));
         let s = shared.clone();
         let c = clock.clone();
         let thread = std::thread::Builder::new()
             .name("video-feed".into())
             .spawn(move || run(s, c))
             .ok();
-        VideoFeed { shared, clock, thread }
+        VideoFeed {
+            shared,
+            clock,
+            thread,
+        }
     }
 
     fn state(&self) -> MutexGuard<'_, FeedState> {
@@ -279,9 +293,17 @@ mod tests {
 
     fn decoder() -> Box<PresentedVideoDecoder> {
         use hwmedia::fake::{FakeBackend, Script};
-        use hwmedia::{Capabilities, CodecCaps, Direction, Implementation, Media, OutputModes, PresentCaps, PresentTargetKind};
+        use hwmedia::{
+            Capabilities, CodecCaps, Direction, Implementation, Media, OutputModes, PresentCaps,
+            PresentTargetKind,
+        };
         let mut caps = Capabilities::empty("fake tv");
-        let mut v = CodecCaps::new(Media::Video, Direction::Decode, Codec::Hevc, Implementation::Hardware);
+        let mut v = CodecCaps::new(
+            Media::Video,
+            Direction::Decode,
+            Codec::Hevc,
+            Implementation::Hardware,
+        );
         v.max_width = 3840;
         v.max_height = 2160;
         v.max_instances = 2;
@@ -292,8 +314,19 @@ mod tests {
         caps.entries.push(v);
         FakeBackend::shared(Script::new(caps))
             .open_presented_video_decoder(PresentedVideoDecoderConfig {
-                decoder: VideoDecoderConfig { codec: Codec::Hevc, width: 3840, height: 1604, ..Default::default() },
-                target: PresentTarget::Layer { window: Some("w".into()), x: 0, y: 0, width: 1920, height: 802 },
+                decoder: VideoDecoderConfig {
+                    codec: Codec::Hevc,
+                    width: 3840,
+                    height: 1604,
+                    ..Default::default()
+                },
+                target: PresentTarget::Layer {
+                    window: Some("w".into()),
+                    x: 0,
+                    y: 0,
+                    width: 1920,
+                    height: 802,
+                },
                 clock: hwmedia::ClockOwner::Platform,
             })
             .unwrap()
@@ -332,7 +365,10 @@ mod tests {
         let gap = f.send_gap_ms.unwrap();
         assert_eq!(r.dropped_frames, Some(0), "{r:?}");
         assert!(f.sent >= 40, "{f:?}");
-        assert!((gap.median_ms - 41.7).abs() < 1.5 && gap.p99_ms < 45.0, "{gap:?}");
+        assert!(
+            (gap.median_ms - 41.7).abs() < 1.5 && gap.p99_ms < 45.0,
+            "{gap:?}"
+        );
         assert_eq!(f.frame_interval_ms.map(|v| v.round()), Some(42.0));
     }
 

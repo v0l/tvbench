@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use lumina_video_core::media_backend::{DemuxerProvider, StreamKind};
 use lumina_video_core::ffmpeg_media::FfmpegDemuxerProvider;
+use lumina_video_core::media_backend::{DemuxerProvider, StreamKind};
 use sha2::{Digest, Sha256};
 use tv_app::presented_player::{VideoSeam, packet_pts_us};
 
@@ -14,7 +14,10 @@ fn recorded() -> Vec<(String, Vec<String>, Vec<i64>)> {
         } else if let Some(v) = line.strip_prefix("V ") {
             out.last_mut().unwrap().1.push(v.to_string());
         } else if let Some(a) = line.strip_prefix("A ") {
-            out.last_mut().unwrap().2.push(a.split(' ').next().unwrap().parse().unwrap());
+            out.last_mut()
+                .unwrap()
+                .2
+                .push(a.split(' ').next().unwrap().parse().unwrap());
         }
     }
     out
@@ -25,7 +28,9 @@ fn new_path(file: &str) -> (Vec<String>, Vec<i64>) {
     let mut d = Arc::new(FfmpegDemuxerProvider).open(&path).unwrap();
     let info = d.info().clone();
     let origin = info.origin();
-    let seam = info.best(StreamKind::Video).map(|v| VideoSeam::new(v, origin));
+    let seam = info
+        .best(StreamKind::Video)
+        .map(|v| VideoSeam::new(v, origin));
     let audio = info.best(StreamKind::Audio).cloned();
     let (mut video, mut sound) = (Vec::new(), Vec::new());
     while let Some(p) = d.read().unwrap() {
@@ -80,7 +85,10 @@ fn an_interlaced_broadcast_clip_is_presented_in_strictly_increasing_order_one_fr
     assert!(
         gaps.iter().all(|g| *g == 40_000),
         "{:?}",
-        gaps.iter().filter(|g| **g != 40_000).take(5).collect::<Vec<_>>()
+        gaps.iter()
+            .filter(|g| **g != 40_000)
+            .take(5)
+            .collect::<Vec<_>>()
     );
 }
 
@@ -92,10 +100,21 @@ fn the_fake_ndl_gets_the_same_video_packets_and_timestamps_as_the_old_demuxer() 
         let shift = video.first().map(|v| video_pts(v)).unwrap_or(0)
             - old_video.first().map(|v| video_pts(v)).unwrap_or(0);
         for (i, (new, old)) in video.iter().zip(&old_video).enumerate() {
-            assert_eq!(without_pts(new), without_pts(old), "{file}: video packet {i} key bytes hash");
-            assert_eq!(video_pts(new) - video_pts(old), shift, "{file}: video packet {i} pts");
+            assert_eq!(
+                without_pts(new),
+                without_pts(old),
+                "{file}: video packet {i} key bytes hash"
+            );
+            assert_eq!(
+                video_pts(new) - video_pts(old),
+                shift,
+                "{file}: video packet {i} pts"
+            );
         }
-        assert!(shift.abs() <= 10_000, "{file}: whole timeline moved by {shift} us");
+        assert!(
+            shift.abs() <= 10_000,
+            "{file}: whole timeline moved by {shift} us"
+        );
         assert!(audio.len() >= old_audio.len(), "{file}: audio packet count");
         let (Some(new_a), Some(old_a)) = (audio.first(), old_audio.first()) else {
             continue;

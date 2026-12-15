@@ -567,9 +567,7 @@ impl Playback {
         let Some(s) = self.session.as_mut() else {
             return;
         };
-        let from_info = info
-            .as_ref()
-            .and_then(crate::stream_need::from_stream);
+        let from_info = info.as_ref().and_then(crate::stream_need::from_stream);
         if info.is_some() {
             s.stream_info = info;
         }
@@ -593,16 +591,23 @@ impl Playback {
         let id = s.id.clone();
         self.url = Some(stream.url.clone());
         self.player.set_colour(stream.colour);
-        self.need_hint = from_info.or_else(|| {
-            crate::stream_need::from_item(&item, stream.colour.as_ref())
-        });
+        self.need_hint =
+            from_info.or_else(|| crate::stream_need::from_item(&item, stream.colour.as_ref()));
         match self.begin_planned(&stream.url, start) {
             Ok(()) => {
                 log::info!(
                     "playback started: {}{}{}, resume at {start} s",
                     if stream.live { "live" } else { "on demand" },
-                    if stream.audio_only { ", audio only" } else { "" },
-                    stream.container.as_deref().map(|c| format!(", {c}")).unwrap_or_default()
+                    if stream.audio_only {
+                        ", audio only"
+                    } else {
+                        ""
+                    },
+                    stream
+                        .container
+                        .as_deref()
+                        .map(|c| format!(", {c}"))
+                        .unwrap_or_default()
                 );
                 log::debug!("playback title {:?}", item.title);
                 self.started = true;
@@ -864,7 +869,11 @@ impl Playback {
                         s.phase = if p { Phase::Paused } else { Phase::Playing }
                     }
                     PlayerEvent::Tracks(t) => {
-                        log::debug!("tracks: {} audio, {} subtitles", t.iter().filter(|x| x.kind == "audio").count(), t.iter().filter(|x| x.kind == "sub").count());
+                        log::debug!(
+                            "tracks: {} audio, {} subtitles",
+                            t.iter().filter(|x| x.kind == "audio").count(),
+                            t.iter().filter(|x| x.kind == "sub").count()
+                        );
                         s.audio = t.iter().filter(|x| x.kind == "audio").cloned().collect();
                         s.subs = t.iter().filter(|x| x.kind == "sub").cloned().collect();
                         if !self.audio_settled
@@ -916,7 +925,11 @@ impl Playback {
             if let (Some(since), Flow::Buffering(_)) = (self.buffering_since, s.flow)
                 && now.saturating_duration_since(since).as_secs_f64() >= self.stall_after_secs
             {
-                log::warn!("playback stalled: buffering for {:.1} s at {:.0} s", self.stall_after_secs, s.position);
+                log::warn!(
+                    "playback stalled: buffering for {:.1} s at {:.0} s",
+                    self.stall_after_secs,
+                    s.position
+                );
                 s.flow = Flow::Stalled;
             }
             if ended.is_none()
@@ -1003,7 +1016,11 @@ impl Playback {
         self.switch = None;
         let started = std::mem::replace(&mut self.started, false);
         if let Some(s) = self.session.take() {
-            log::info!("playback stop at {:.0} s{}", s.position, if s.live { ", live" } else { "" });
+            log::info!(
+                "playback stop at {:.0} s{}",
+                s.position,
+                if s.live { ", live" } else { "" }
+            );
             self.player.stop();
             if started && !s.live {
                 data.session_event(&s.id, SessionPhase::Stopped, s.position, false);
@@ -1034,7 +1051,10 @@ mod tests {
 
     #[test]
     fn the_autoplay_line_takes_an_optional_resume_offset() {
-        assert_eq!(autoplay_target("url http://h:8096/a.mkv"), Some(("http://h:8096/a.mkv", 0)));
+        assert_eq!(
+            autoplay_target("url http://h:8096/a.mkv"),
+            Some(("http://h:8096/a.mkv", 0))
+        );
         assert_eq!(
             autoplay_target("url http://h:8096/a.mkv?x=1 start=4162"),
             Some(("http://h:8096/a.mkv?x=1", 4162))
@@ -1213,7 +1233,10 @@ mod tests {
         }
     }
 
-    fn fake_options(gpu0_free_gb: f64, gpu1_free_gb: f64) -> tv_core::media_policy::decode_attempts::DecodeOptions {
+    fn fake_options(
+        gpu0_free_gb: f64,
+        gpu1_free_gb: f64,
+    ) -> tv_core::media_policy::decode_attempts::DecodeOptions {
         use tv_core::media_policy::decode_attempts::*;
         let gpu = |n: u32| DecodeDevice {
             key: format!("cuda:{n}"),
@@ -1235,7 +1258,12 @@ mod tests {
         }
     }
 
-    fn behave(f: &mut crate::player::FakePlayer, factory: &str, gpu: &str, b: crate::player::FakeBehaviour) {
+    fn behave(
+        f: &mut crate::player::FakePlayer,
+        factory: &str,
+        gpu: &str,
+        b: crate::player::FakeBehaviour,
+    ) {
         f.behaviours.push((factory.into(), Some(gpu.into()), b));
     }
 
@@ -1270,10 +1298,16 @@ mod tests {
         pb.tick(&d);
         let lines = attempt_lines(&pb);
         assert_eq!(lines.len(), 2, "{lines:?}");
-        assert!(lines[0].contains("could not accept this stream"), "{lines:?}");
+        assert!(
+            lines[0].contains("could not accept this stream"),
+            "{lines:?}"
+        );
         assert_eq!(lines[1], "nvh264dec: playing");
         assert!(pb.software_note().is_none());
-        assert_eq!(pb.decoder_attempts().unwrap().winner.as_deref(), Some("nvh264dec on GPU 0"));
+        assert_eq!(
+            pb.decoder_attempts().unwrap().winner.as_deref(),
+            Some("nvh264dec on GPU 0")
+        );
     }
 
     #[test]
@@ -1282,7 +1316,12 @@ mod tests {
         let (mut pb, d) = playing_with(|f| {
             f.options = fake_options(1.8, 90.0);
             behave(f, "nvh264device1dec", "cuda:1", FailNegotiation);
-            behave(f, "nvh264dec", "cuda:0", FailInit("CUDA_ERROR_OUT_OF_MEMORY".into()));
+            behave(
+                f,
+                "nvh264dec",
+                "cuda:0",
+                FailInit("CUDA_ERROR_OUT_OF_MEMORY".into()),
+            );
         });
         pb.tick(&d);
         pb.tick(&d);
@@ -1293,11 +1332,23 @@ mod tests {
         let view = pb.decoder_attempts().unwrap();
         assert_eq!(view.winner.as_deref(), Some("avdec_h264, software"));
         let verdict = view.verdict.expect("software after hardware says why");
-        assert!(verdict.starts_with("no hardware decoder could start: "), "{verdict}");
-        assert!(verdict.contains("GPU 0: out of memory, 1.8 GB free, needs about"), "{verdict}");
-        assert!(verdict.contains("GPU 1: could not accept this stream"), "{verdict}");
+        assert!(
+            verdict.starts_with("no hardware decoder could start: "),
+            "{verdict}"
+        );
+        assert!(
+            verdict.contains("GPU 0: out of memory, 1.8 GB free, needs about"),
+            "{verdict}"
+        );
+        assert!(
+            verdict.contains("GPU 1: could not accept this stream"),
+            "{verdict}"
+        );
         let note = pb.software_note().expect("the note shows once it plays");
-        assert!(note.contains("software") && note.contains("GPU 0"), "{note}");
+        assert!(
+            note.contains("software") && note.contains("GPU 0"),
+            "{note}"
+        );
     }
 
     #[test]
@@ -1336,7 +1387,10 @@ mod tests {
         let lines = attempt_lines(&pb);
         assert!(lines[0].contains("skipped, failed earlier"), "{lines:?}");
         let fake = pb.fake.as_ref().unwrap().lock().unwrap();
-        assert_eq!(fake.pinned.as_ref().unwrap().device.as_ref().unwrap().key, "cuda:1");
+        assert_eq!(
+            fake.pinned.as_ref().unwrap().device.as_ref().unwrap().key,
+            "cuda:1"
+        );
     }
 
     #[test]
@@ -1922,7 +1976,10 @@ mod tests {
         pb.push_event(PlayerEvent::Tracks(vec![eng, nar]));
         pb.tick(&d);
         let actions = pb.fake.as_ref().unwrap().lock().unwrap().actions.clone();
-        assert!(!actions.iter().any(|a| a.starts_with("audio ")), "{actions:?}");
+        assert!(
+            !actions.iter().any(|a| a.starts_with("audio ")),
+            "{actions:?}"
+        );
     }
 
     #[test]
