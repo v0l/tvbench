@@ -1,7 +1,3 @@
-view_scan/mod.rs paint_lock_icon
-view_scan/paint.rs paint_current
-view_scan/paint.rs paint_services
-view_scan/paint.rs paint_transponders
 view_search.rs paint_title
 view_setup/paint.rs paint_done
 view_setup/paint.rs paint_page

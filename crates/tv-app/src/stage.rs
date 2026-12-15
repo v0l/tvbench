@@ -34,6 +34,7 @@ pub struct Stage {
     pub live_cards: crate::live_cards::LiveCards,
     pub live_rows: crate::live_rows::LiveRows,
     pub shell_notes: crate::shell_notes::ShellNotes,
+    pub scan_cards: crate::scan_cards::ScanCards,
     pub now_playing: crate::now_playing::NowPlaying,
 }
 
@@ -61,6 +62,7 @@ impl Stage {
             live_cards: crate::live_cards::LiveCards::default(),
             live_rows: crate::live_rows::LiveRows::default(),
             shell_notes: crate::shell_notes::ShellNotes::default(),
+            scan_cards: crate::scan_cards::ScanCards::default(),
             now_playing: crate::now_playing::NowPlaying::default(),
         };
         st.tex.limits = crate::art_size::Limits::detect(max_dim);
@@ -89,6 +91,7 @@ impl Stage {
             live_cards: crate::live_cards::LiveCards::default(),
             live_rows: crate::live_rows::LiveRows::default(),
             shell_notes: crate::shell_notes::ShellNotes::default(),
+            scan_cards: crate::scan_cards::ScanCards::default(),
             now_playing: crate::now_playing::NowPlaying::default(),
         };
         st.tex.limits = crate::art_size::Limits::detect(max_dim);
@@ -106,6 +109,7 @@ impl Stage {
         self.live_cards.step(dt);
         self.live_rows.step(dt);
         self.shell_notes.step(dt);
+        self.scan_cards.step(dt);
         self.now_playing.step(dt);
         self.tex.step(dt);
         self.tex.pump(&mut self.r, self.reduced);
