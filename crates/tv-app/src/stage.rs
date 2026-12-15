@@ -33,6 +33,8 @@ pub struct Stage {
     pub radio: crate::radio_screen::RadioScreen,
     pub live_cards: crate::live_cards::LiveCards,
     pub live_rows: crate::live_rows::LiveRows,
+    pub shell_notes: crate::shell_notes::ShellNotes,
+    pub now_playing: crate::now_playing::NowPlaying,
 }
 
 impl Stage {
@@ -58,6 +60,8 @@ impl Stage {
             radio: crate::radio_screen::RadioScreen::default(),
             live_cards: crate::live_cards::LiveCards::default(),
             live_rows: crate::live_rows::LiveRows::default(),
+            shell_notes: crate::shell_notes::ShellNotes::default(),
+            now_playing: crate::now_playing::NowPlaying::default(),
         };
         st.tex.limits = crate::art_size::Limits::detect(max_dim);
         Ok(st)
@@ -84,6 +88,8 @@ impl Stage {
             radio: crate::radio_screen::RadioScreen::default(),
             live_cards: crate::live_cards::LiveCards::default(),
             live_rows: crate::live_rows::LiveRows::default(),
+            shell_notes: crate::shell_notes::ShellNotes::default(),
+            now_playing: crate::now_playing::NowPlaying::default(),
         };
         st.tex.limits = crate::art_size::Limits::detect(max_dim);
         Ok(st)
@@ -99,6 +105,8 @@ impl Stage {
         self.radio.step(dt);
         self.live_cards.step(dt);
         self.live_rows.step(dt);
+        self.shell_notes.step(dt);
+        self.now_playing.step(dt);
         self.tex.step(dt);
         self.tex.pump(&mut self.r, self.reduced);
     }

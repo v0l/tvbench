@@ -199,6 +199,43 @@ impl Default for Fade {
     }
 }
 
+pub fn icon_for<'a>(chip: Chip, v: &View, speed: &'a str) -> (glass_bench_ui::Icon, &'a str) {
+    icon_for_state(
+        chip,
+        v.session.phase == Phase::Paused,
+        v.muted,
+        v.aspect,
+        speed,
+    )
+}
+
+pub fn icon_for_state<'a>(
+    chip: Chip,
+    paused: bool,
+    muted: bool,
+    aspect: &str,
+    speed: &'a str,
+) -> (glass_bench_ui::Icon, &'a str) {
+    use glass_bench_ui::Icon;
+    match chip {
+        Chip::PlayPause if paused => (Icon::Play, ""),
+        Chip::PlayPause => (Icon::Pause, ""),
+        Chip::Previous => (Icon::Previous, ""),
+        Chip::Next => (Icon::Next, ""),
+        Chip::Back10 => (Icon::SkipBack, "10"),
+        Chip::Forward30 => (Icon::SkipForward, "30"),
+        Chip::Volume if muted => (Icon::Muted, ""),
+        Chip::Volume => (Icon::Volume, ""),
+        Chip::Audio => (Icon::Waveform, ""),
+        Chip::Subtitles => (Icon::Captions, ""),
+        Chip::Quality => (Icon::Quality, "HD"),
+        Chip::Speed => (Icon::Speed, speed),
+        Chip::Aspect if aspect == "Fit" => (Icon::Fit, ""),
+        Chip::Aspect => (Icon::Fill, ""),
+        Chip::Info => (Icon::Info, "i"),
+    }
+}
+
 fn chip_state(focused: bool) -> ChipState {
     if focused {
         ChipState::Focus
@@ -372,18 +409,8 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
         chip_part(p, &skin, *rect, chip_state(f), accent);
         let c = chip_ink(&skin, chip_state(f));
         let speed = speed_text(v.speed);
-        crate::icons::paint_icon(
-            p,
-            *chip,
-            *rect,
-            &crate::icons::IconState {
-                paused: v.session.phase == Phase::Paused,
-                muted: v.muted,
-                speed: &speed,
-                aspect: v.aspect,
-            },
-            c,
-        );
+        let (which, text) = icon_for(*chip, v, &speed);
+        glass_bench_ui::icon(p, *rect, which, text, skin.theme.type_scale.bold, c);
         if *chip == Chip::Volume && f {
             let track = Rect::new(rect.x + 14.0, rect.bottom() - 12.0, rect.w - 28.0, 4.0);
             let level = if v.muted {

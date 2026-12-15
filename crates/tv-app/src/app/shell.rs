@@ -5,10 +5,10 @@ use tv_core::focus::{FocusGrid, Key, RowSpec};
 use super::{App, Page};
 use crate::nav::Memo;
 use crate::nav::{Destination, Region, Screen as NavScreen};
-use glass_bench_core::router::{Hits, Target};
 use crate::stage::Stage;
 use crate::ui::{self, FocusAnim};
 use crate::view_library::Library;
+use glass_bench_core::router::{Hits, Target};
 
 #[derive(Default)]
 pub struct Shell {
@@ -311,49 +311,24 @@ impl App {
         }
     }
 
-    pub(super) fn paint_menu(&mut self, st: &mut Stage, p: &mut glass_bench_render::Painter) {
+    pub(super) fn show_menu(&mut self, st: &mut Stage, p: &mut glass_bench_render::Painter) {
         self.shell.hits.begin();
         self.shell.banner = None;
         let rects = ui::nav(st, p, &self.shell.anim, Some(0), self.destination().index());
         for (i, r) in rects.iter().enumerate() {
             self.shell.hits.tab(*r, i);
         }
-        self.paint_network_banner(st, p);
-        self.paint_activity_chip(st, p);
-    }
-
-    fn paint_activity_chip(&mut self, st: &mut Stage, p: &mut glass_bench_render::Painter) {
-        let Some(text) = self.env.metadata_view.chip() else {
-            return;
-        };
         let lay = self.env.layout;
-        let style = glass_bench_render::TextStyle::new(18.0, 600, ui::txt(0.8));
-        let w = st.r.measure_text(text, &style).width + 32.0;
-        let rect = tv_core::geom::Rect::new(lay.right() - w - 140.0, 40.0, w, 26.0);
-        ui::glass(p, rect, 13.0, 0.3);
-        p.text(rect.x + 16.0, rect.y + 1.0, text, style.width(w - 20.0).lines(1));
-    }
-
-    fn paint_network_banner(&mut self, st: &mut Stage, p: &mut glass_bench_render::Painter) {
-        let tv_core::network::NetworkStatus::Down(why) = self.env.network else {
-            return;
-        };
-        if matches!(&self.screen, Page::Home(h) if h.empty) {
-            return;
+        if let tv_core::network::NetworkStatus::Down(why) = self.env.network
+            && !matches!(&self.screen, Page::Home(h) if h.empty)
+        {
+            let text = format!("No network. Waiting for it. {}", why.detail());
+            let rect = st.shell_notes.banner(p, (lay.w - 192.0).max(100.0), &text);
+            self.shell.banner = Some(rect);
         }
-        let lay = self.env.layout;
-        let text = format!("No network. Waiting for it. {}", why.detail());
-        let style = glass_bench_render::TextStyle::new(20.0, 600, ui::txt(0.95));
-        let w = (st.r.measure_text(&text, &style).width + 40.0).min(lay.w - 192.0);
-        let rect = tv_core::geom::Rect::new(96.0, 134.0, w, 28.0);
-        self.shell.banner = Some(rect);
-        ui::glass(p, rect, 14.0, 0.35);
-        p.text(
-            rect.x + 20.0,
-            rect.y + 1.0,
-            &text,
-            style.width(w - 30.0).lines(1),
-        );
+        if let Some(text) = self.env.metadata_view.chip() {
+            st.shell_notes.chip(p, lay.right() - 140.0, text);
+        }
     }
 
     pub(super) fn menu_hit(&self, x: f32, y: f32) -> Option<usize> {

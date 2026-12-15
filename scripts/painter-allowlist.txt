@@ -1,10 +1,3 @@
-app.rs paint_network
-app.rs paint_now_playing
-app.rs paint_player
-app/shell.rs paint_activity_chip
-app/shell.rs paint_menu
-app/shell.rs paint_network_banner
-icons.rs paint_icon
 overlay_view.rs paint_menu
 panel.rs paint_backdrop
 ui.rs paint_row

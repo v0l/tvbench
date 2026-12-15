@@ -55,7 +55,6 @@ pub mod guide_worker;
 pub mod hdmi_link;
 pub mod home_load;
 pub mod hover_guard;
-pub mod icons;
 pub mod images;
 pub mod info_panel;
 pub mod jobs;
@@ -82,6 +81,7 @@ pub mod menu_panel;
 pub mod metadata_runner;
 pub mod nav;
 pub mod notice_card;
+pub mod now_playing;
 pub mod open_url;
 #[cfg(feature = "os")]
 pub mod os_updates;
@@ -118,6 +118,7 @@ pub mod radio_screen;
 mod rearm_registry;
 pub mod settings_registry;
 pub mod settings_rows;
+pub mod shell_notes;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod soft_nv12;
 pub mod stream_need;

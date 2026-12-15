@@ -44,7 +44,15 @@ fn the_offline_banner_overlaps_no_text_on_any_top_level_screen() {
                 let _ = a.paint(&mut st, w, h);
             }
             st.begin_frame(1.0 / 60.0);
-            let boxes = a.paint(&mut st, w, h).text_boxes();
+            let painted = a.paint(&mut st, w, h);
+            if let Ok(dir) = std::env::var("TVBENCH_SHOTS") {
+                st.r.render(&painted).unwrap();
+                let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+                let path =
+                    std::path::Path::new(&dir).join(format!("offline_{}_{w}x{h}.png", d.name()));
+                glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+            }
+            let boxes = painted.text_boxes();
             let Some(banner) = a.banner_rect() else {
                 continue;
             };
