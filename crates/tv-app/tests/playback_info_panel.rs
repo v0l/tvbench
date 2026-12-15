@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::overlay::{Chip, Focus, Menu};
 use tv_app::player::{DecoderPick, PipelineReading, PlayerEvent, Track};
@@ -11,7 +12,6 @@ use tv_core::geom::Rect;
 use tv_core::input::{Event, KeyName, Mods};
 use tv_core::media::MediaId;
 use tv_core::playback::{PlayMethod, PlayReport, StreamInfo};
-use glass_bench_render::Gpu;
 
 const SIZES: [(f32, f32); 15] = [
     (650.0, 300.0),
@@ -71,7 +71,7 @@ fn long_stream() -> StreamInfo {
         video_profile: Some("Main 10 Tier High Extended Range".into()),
         video_level: Some(5.1),
         frame_rate: Some(23.976),
-                bit_depth: Some(10),
+        bit_depth: Some(10),
     }
 }
 
@@ -154,7 +154,9 @@ fn open_with_i(app: &mut App, st: &mut Stage, w: f32, h: f32) {
 #[test]
 fn the_panel_fits_every_window_from_a_phone_to_a_wide_desktop() {
     let mut bad = Vec::new();
-    for w in [360.0, 420.0, 500.0, 560.0, 650.0, 660.0, 700.0, 800.0, 960.0] {
+    for w in [
+        360.0, 420.0, 500.0, 560.0, 650.0, 660.0, 700.0, 800.0, 960.0,
+    ] {
         for h in [250.0, 300.0, 360.0, 450.0, 560.0, 640.0, 720.0, 900.0] {
             let (mut app, mut st) = start(w, h);
             open_with_i(&mut app, &mut st, w, h);
@@ -179,7 +181,12 @@ fn the_panel_fits_every_window_from_a_phone_to_a_wide_desktop() {
             }
         }
     }
-    assert!(bad.is_empty(), "{} problems: {:?}", bad.len(), &bad[..bad.len().min(12)]);
+    assert!(
+        bad.is_empty(),
+        "{} problems: {:?}",
+        bad.len(),
+        &bad[..bad.len().min(12)]
+    );
 }
 
 #[test]
@@ -196,7 +203,12 @@ fn hovering_never_scrolls_the_panel_but_the_wheel_does() {
     let area = app.player_hits.list_area[0];
     let wheel = |app: &mut App, dy: f32| {
         app.input(Event::PointerMoved(at(area)));
-        app.input(Event::Wheel { dx: 0.0, dy, lines: true, mods: Mods::default() });
+        app.input(Event::Wheel {
+            dx: 0.0,
+            dy,
+            lines: true,
+            mods: Mods::default(),
+        });
     };
     wheel(&mut app, -3.0);
     frame(&mut app, &mut st, w, h, 3);
@@ -208,12 +220,19 @@ fn hovering_never_scrolls_the_panel_but_the_wheel_does() {
         for r in rows {
             app.input(Event::PointerMoved(at(r)));
             frame(&mut app, &mut st, w, h, 3);
-            assert_eq!(app.controls.info_scroll[0].offset(), held, "hover moved the list");
+            assert_eq!(
+                app.controls.info_scroll[0].offset(),
+                held,
+                "hover moved the list"
+            );
         }
     }
     app.press(Key::Down);
     frame(&mut app, &mut st, w, h, 3);
-    assert!(app.controls.info_scroll[0].following(), "a key follows the focus again");
+    assert!(
+        app.controls.info_scroll[0].following(),
+        "a key follows the focus again"
+    );
 }
 
 #[test]
@@ -244,8 +263,14 @@ fn the_debug_osd_stills_show_the_shown_rows_without_feed_rows() {
         };
         app.toggle_debug_osd();
         frame(&mut app, &mut st, w, h, 6);
-        let text = app.debug_osd.lines(app.play_stats().as_ref(), "12:00").join("\n");
-        assert!(text.contains("shown interval") && !text.contains("send gap"), "{text}");
+        let text = app
+            .debug_osd
+            .lines(app.play_stats().as_ref(), "12:00")
+            .join("\n");
+        assert!(
+            text.contains("shown interval") && !text.contains("send gap"),
+            "{text}"
+        );
         let p = app.paint(&mut st, w, h);
         st.r.render(&p).unwrap();
         let (fw, fh, rgba) = st.r.read_rgba().unwrap();
@@ -267,6 +292,34 @@ fn the_panel_stills_at_the_reported_sizes() {
         st.r.render(&p).unwrap();
         let (fw, fh, rgba) = st.r.read_rgba().unwrap();
         let path = std::path::Path::new(&dir).join(format!("info_{}x{}.png", w as u32, h as u32));
+        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+    }
+}
+
+#[test]
+fn the_now_playing_and_transport_stills_at_both_sizes() {
+    let Some(dir) = std::env::var_os("TVBENCH_STILLS_DIR") else {
+        return;
+    };
+    for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
+        let (mut app, mut st) = start(w, h);
+        app.set_video_live(false);
+        frame(&mut app, &mut st, w, h, 6);
+        let p = app.paint(&mut st, w, h);
+        st.r.render(&p).unwrap();
+        let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+        let path =
+            std::path::Path::new(&dir).join(format!("nowplaying_{}x{}.png", w as u32, h as u32));
+        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+
+        app.set_video_live(true);
+        app.press(tv_core::focus::Key::Select);
+        frame(&mut app, &mut st, w, h, 6);
+        let p = app.paint(&mut st, w, h);
+        st.r.render(&p).unwrap();
+        let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+        let path =
+            std::path::Path::new(&dir).join(format!("transport_{}x{}.png", w as u32, h as u32));
         glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
     }
 }

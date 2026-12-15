@@ -23,6 +23,39 @@ fn hit(a: &(String, f32, f32, f32, f32), b: &(String, f32, f32, f32, f32)) -> bo
 }
 
 #[test]
+fn the_activity_chip_sits_clear_of_the_tabs_and_writes_a_still() {
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
+        let mut a = App::stress();
+        a.wait_loaded();
+        a.env.metadata_view.active = true;
+        a.settle(1.0);
+        for _ in 0..4 {
+            st.begin_frame(1.0 / 60.0);
+            let _ = a.paint(&mut st, w, h);
+        }
+        st.begin_frame(1.0 / 60.0);
+        let painted = a.paint(&mut st, w, h);
+        let boxes = painted.text_boxes();
+        let chip = boxes
+            .iter()
+            .find(|b| b.0 == "Fetching details")
+            .unwrap_or_else(|| panic!("{w}x{h}: no activity chip text in {boxes:?}"));
+        for b in &boxes {
+            if b.0 != chip.0 && hit(b, chip) {
+                panic!("{w}x{h}: {:?} overlaps the activity chip", b.0);
+            }
+        }
+        if let Ok(dir) = std::env::var("TVBENCH_SHOTS") {
+            st.r.render(&painted).unwrap();
+            let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+            let path = std::path::Path::new(&dir).join(format!("activity_chip_{w}x{h}.png"));
+            glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+        }
+    }
+}
+
+#[test]
 fn the_offline_banner_overlaps_no_text_on_any_top_level_screen() {
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     for (w, h) in SIZES {

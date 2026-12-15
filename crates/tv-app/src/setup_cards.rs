@@ -4,18 +4,15 @@ use glass_bench_widgets::{Align, Id, Role, Space, SurfaceStyle, Tree};
 use glass_bench_widgets::{Query, Responses};
 use tv_core::geom::Rect;
 
-use crate::page_head::rgb;
 use crate::pane::Pane;
 use crate::theme::Hue;
 use crate::ui;
 
-const DISC: Id = Id::new("setup-done-disc");
 const TITLE: Id = Id::new("setup-title");
 
 #[derive(Default)]
 pub struct SetupCards {
     title: Pane,
-    done: Pane,
     code: Pane,
 }
 
@@ -29,7 +26,6 @@ pub struct TitleSpec<'a> {
 impl SetupCards {
     pub fn step(&mut self, dt: f32) {
         self.title.step(dt);
-        self.done.step(dt);
         self.code.step(dt);
     }
 
@@ -59,18 +55,8 @@ impl SetupCards {
 
     pub fn done(&mut self, p: &mut Painter, ring: Rect) {
         let green = Hue::Success.color();
-        let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
-            t.stack().w(ring.w).h(ring.h);
-            t.tile("")
-                .id(DISC)
-                .tint(rgb(green))
-                .scaled()
-                .w(ring.w)
-                .h(ring.h);
-            t.end();
-        };
         p.glow(ring, ring.w * 0.5, 60.0, green.alpha(0.35));
-        self.done.run(p, ring, false, &mut build);
+        p.fill(ring, ring.w * 0.5, green);
         glass_bench_ui::icon(p, ring, glass_bench_ui::Icon::Check, "", 700, ui::ink());
     }
 

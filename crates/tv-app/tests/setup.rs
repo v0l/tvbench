@@ -82,7 +82,9 @@ fn skip_for_now_lands_on_home_with_no_sources_and_setup_does_not_return() {
     wait(&mut app, "home", |a| !a.in_setup());
     assert_eq!(app.screen_name(), "home");
     assert!(!dir.join("providers.toml").exists());
-    wait(&mut app, "marker", |_| tv_core::store::config_store(&dir).unwrap().setup_done());
+    wait(&mut app, "marker", |_| {
+        tv_core::store::config_store(&dir).unwrap().setup_done()
+    });
     assert!(store::is_configured(&dir));
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -258,6 +260,22 @@ fn the_no_network_message_shows_and_add_a_source_anyway_reaches_the_grid() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+fn write_still(st: &mut tv_app::stage::Stage, app: &mut App, shots: &str, name: &str) {
+    for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
+        for _ in 0..30 {
+            st.begin_frame(1.0 / 60.0);
+            let _ = app.paint(st, w, h);
+            app.step(1.0 / 60.0);
+        }
+        st.begin_frame(1.0 / 60.0);
+        let p = app.paint(st, w, h);
+        st.r.render(&p).unwrap();
+        let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+        let path = std::path::Path::new(shots).join(format!("{name}_{w}x{h}.png"));
+        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+    }
+}
+
 #[cfg(not(feature = "os"))]
 #[test]
 fn the_no_network_screen_writes_stills() {
@@ -269,19 +287,52 @@ fn the_no_network_screen_writes_stills() {
             .unwrap();
     let dir = temp("nolink-still");
     let mut app = app_with(no_link_net(), found_jelly(), &dir);
-    for (w, h) in [(1920.0, 1080.0), (390.0, 844.0)] {
-        for _ in 0..30 {
-            st.begin_frame(1.0 / 60.0);
-            let _ = app.paint(&mut st, w, h);
-            app.step(1.0 / 60.0);
-        }
-        st.begin_frame(1.0 / 60.0);
-        let p = app.paint(&mut st, w, h);
-        st.r.render(&p).unwrap();
-        let (fw, fh, rgba) = st.r.read_rgba().unwrap();
-        let path = std::path::Path::new(&shots).join(format!("setup_no_network_{w}x{h}.png"));
-        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
-    }
+    write_still(&mut st, &mut app, &shots, "setup_no_network");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn the_quick_connect_code_and_the_done_screen_write_stills() {
+    let Ok(shots) = std::env::var("TVBENCH_SHOTS") else {
+        return;
+    };
+    let mut st =
+        tv_app::stage::Stage::with_gpu(Arc::new(glass_bench_render::Gpu::headless().unwrap()))
+            .unwrap();
+    let dir = temp("qc-still");
+    let waiting = FakeBackend {
+        approve_after_polls: std::sync::Mutex::new(u32::MAX),
+        ..found_jelly()
+    };
+    let mut app = app_with(Arc::new(FakeNetwork::wired()), waiting, &dir);
+    wait(&mut app, "detected row", |a| on_grid(a) && detected(a) == 1);
+    app.press(Key::Left);
+    app.press(Key::Select);
+    wait(&mut app, "code", |a| {
+        a.setup_editor().is_some_and(|e| {
+            matches!(
+                e.stage,
+                tv_core::sources::editor::Stage::QuickConnect { code: Some(_), .. }
+            )
+        })
+    });
+    write_still(&mut st, &mut app, &shots, "setup_quick_connect");
+    let _ = std::fs::remove_dir_all(dir);
+
+    let dir = temp("done-still");
+    let mut app = app_with(Arc::new(FakeNetwork::wired()), found_jelly(), &dir);
+    wait(&mut app, "detected row", |a| on_grid(a) && detected(a) == 1);
+    app.press(Key::Left);
+    app.press(Key::Select);
+    wait(&mut app, "add another", |a| {
+        matches!(a.setup_screen(), Some(Screen::AddAnother { .. }))
+    });
+    app.press(Key::Down);
+    app.press(Key::Select);
+    wait(&mut app, "done", |a| {
+        matches!(a.setup_screen(), Some(Screen::Done { .. }))
+    });
+    write_still(&mut st, &mut app, &shots, "setup_done");
     let _ = std::fs::remove_dir_all(dir);
 }
 
