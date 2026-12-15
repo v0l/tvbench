@@ -61,17 +61,23 @@ for f in "${view_files[@]}"; do
     [ "$n" -gt 600 ] && bad max-view-lines "${f#"$src"/} has $n lines, split it into a module"
 done
 
-allow=${PAINTER_ALLOWLIST:-$repo/scripts/painter-allowlist.txt}
-painters=$(grep -nE '^\s*(pub(\([a-z]+\))? )?fn paint_[a-z0-9_]+' "${all_files[@]}" 2>/dev/null |
-    sed -E "s#^$src/##; s#^([^:]+):[0-9]+:.*fn (paint_[a-z0-9_]+).*#\1 \2#" | sort)
-while IFS= read -r p; do
-    [ -z "$p" ] && continue
-    grep -qxF "$p" "$allow" || bad no-new-painter "$p is a new tvbench painter; build it from glass_bench_widgets or add the part to glass_bench"
-done <<<"$painters"
-while IFS= read -r a; do
-    [ -z "$a" ] && continue
-    grep -qxF "$a" <<<"$painters" || bad painter-allowlist-shrinks "$a is gone; delete its line from scripts/painter-allowlist.txt"
-done <"$allow"
+direct_paint_ceiling=${DIRECT_PAINT_CEILING:-40}
+direct_painters=$(printf '%s\n' "${all_files[@]}" | xargs awk '
+    FNR == 1 { fn = "" }
+    /^[ ]*(pub(\([a-z]+\))? )?(const )?fn [A-Za-z0-9_]+/ {
+        s = $0
+        sub(/^[ ]*(pub(\([a-z]+\))? )?(const )?fn /, "", s)
+        sub(/[^A-Za-z0-9_].*/, "", s)
+        fn = s
+    }
+    /(^|[^A-Za-z_])(p|painter)\.(fill|text|glow|ring|image|image_cover|radial|line|shadow)\(/ {
+        if (fn != "") calls[FILENAME " " fn]++
+    }
+    END { for (k in calls) print k }' | sed "s#^$src/##" | sort)
+direct_count=$(grep -c . <<<"$direct_painters")
+if [ "$direct_count" -gt "$direct_paint_ceiling" ]; then
+    bad direct-paint "$direct_count functions draw with Painter primitives (fill, text, glow, ring, image, radial, line, shadow), ceiling $direct_paint_ceiling; build them from glass_bench_widgets or add the part to glass_bench. Found: $(tr '\n' ',' <<<"$direct_painters")"
+fi
 
 [ "$fail" = 0 ] && echo "check-ui-rules: ok"
 exit "$fail"

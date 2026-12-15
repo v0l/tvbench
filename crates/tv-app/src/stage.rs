@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use anyhow::Result;
+use glass_bench_render::{Gpu, Renderer};
 use tv_core::geom::Color;
 use tv_core::media::{ImageKind, MediaItem};
-use glass_bench_render::{Gpu, Renderer};
 
 use crate::images::{DiskCache, Fetcher};
 use crate::textures::{Ready, Textures};
@@ -27,6 +27,18 @@ pub struct Stage {
     pub audio_output: crate::ui::AudioOut,
     pub cards: crate::overlay_cards::OverlayCards,
     pub menu_panel: crate::menu_panel::MenuPanel,
+    pub bar_text: crate::bar_text::BarText,
+    pub info_panel: crate::info_panel::InfoPanel,
+    pub programme_card: crate::programme_card::ProgrammeCard,
+    pub radio: crate::radio_screen::RadioScreen,
+    pub live_cards: crate::live_cards::LiveCards,
+    pub live_rows: crate::live_rows::LiveRows,
+    pub shell_notes: crate::shell_notes::ShellNotes,
+    pub scan_cards: crate::scan_cards::ScanCards,
+    pub setup_cards: crate::setup_cards::SetupCards,
+    pub pick_cards: crate::pick_cards::PickCards,
+    pub result_titles: crate::result_titles::ResultTitles,
+    pub now_playing: crate::now_playing::NowPlaying,
 }
 
 impl Stage {
@@ -46,6 +58,18 @@ impl Stage {
             audio_output: (2, Vec::new()),
             cards: crate::overlay_cards::OverlayCards::new(),
             menu_panel: crate::menu_panel::MenuPanel::default(),
+            bar_text: crate::bar_text::BarText::default(),
+            info_panel: crate::info_panel::InfoPanel::default(),
+            programme_card: crate::programme_card::ProgrammeCard::default(),
+            radio: crate::radio_screen::RadioScreen::default(),
+            live_cards: crate::live_cards::LiveCards::default(),
+            live_rows: crate::live_rows::LiveRows::default(),
+            shell_notes: crate::shell_notes::ShellNotes::default(),
+            scan_cards: crate::scan_cards::ScanCards::default(),
+            setup_cards: crate::setup_cards::SetupCards::default(),
+            pick_cards: crate::pick_cards::PickCards::default(),
+            result_titles: crate::result_titles::ResultTitles::default(),
+            now_playing: crate::now_playing::NowPlaying::default(),
         };
         st.tex.limits = crate::art_size::Limits::detect(max_dim);
         Ok(st)
@@ -66,6 +90,18 @@ impl Stage {
             audio_output: (2, Vec::new()),
             cards: crate::overlay_cards::OverlayCards::new(),
             menu_panel: crate::menu_panel::MenuPanel::default(),
+            bar_text: crate::bar_text::BarText::default(),
+            info_panel: crate::info_panel::InfoPanel::default(),
+            programme_card: crate::programme_card::ProgrammeCard::default(),
+            radio: crate::radio_screen::RadioScreen::default(),
+            live_cards: crate::live_cards::LiveCards::default(),
+            live_rows: crate::live_rows::LiveRows::default(),
+            shell_notes: crate::shell_notes::ShellNotes::default(),
+            scan_cards: crate::scan_cards::ScanCards::default(),
+            setup_cards: crate::setup_cards::SetupCards::default(),
+            pick_cards: crate::pick_cards::PickCards::default(),
+            result_titles: crate::result_titles::ResultTitles::default(),
+            now_playing: crate::now_playing::NowPlaying::default(),
         };
         st.tex.limits = crate::art_size::Limits::detect(max_dim);
         Ok(st)
@@ -75,11 +111,28 @@ impl Stage {
         self.clock += dt;
         self.cards.step(dt);
         self.menu_panel.step(dt);
+        self.bar_text.step(dt);
+        self.info_panel.step(dt);
+        self.programme_card.step(dt);
+        self.radio.step(dt);
+        self.live_cards.step(dt);
+        self.live_rows.step(dt);
+        self.shell_notes.step(dt);
+        self.scan_cards.step(dt);
+        self.setup_cards.step(dt);
+        self.pick_cards.step(dt);
+        self.result_titles.step(dt);
+        self.now_playing.step(dt);
         self.tex.step(dt);
         self.tex.pump(&mut self.r, self.reduced);
     }
 
-    pub fn poster_for(&mut self, item: &MediaItem, tile_aspect: f32, drawn_px: f32) -> Option<Ready> {
+    pub fn poster_for(
+        &mut self,
+        item: &MediaItem,
+        tile_aspect: f32,
+        drawn_px: f32,
+    ) -> Option<Ready> {
         let drawn = (drawn_px * self.tex.ui_scale).ceil().max(1.0) as u32;
         let (src, size) = Textures::tile_source(item, tile_aspect, drawn, &self.tex.limits);
         self.tex.want(src.clone(), size);

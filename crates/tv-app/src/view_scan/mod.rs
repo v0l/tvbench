@@ -4,9 +4,9 @@ use std::sync::Arc;
 
 use crate::theme::Hue;
 
-use glass_bench_render::{Painter, TextAlign, TextStyle};
+use glass_bench_render::{Painter, TextStyle};
 use tv_core::focus::Key;
-use tv_core::geom::{Color, Rect};
+use tv_core::geom::Rect;
 use tv_providers::tuner::TunerBackend;
 use tv_providers::tuner::book::Kind;
 use tv_providers::tuner::connector::{self, ScanControl, ScanView};
@@ -15,9 +15,9 @@ use tv_providers::tuner::scan::Collect;
 
 use crate::app::Env;
 use crate::layout::Layout;
-use crate::panel::{Panel, PanelOutcome, PanelRow, meter, paint_backdrop};
+use crate::panel::{Panel, PanelOutcome, PanelRow, show_backdrop};
 use crate::stage::Stage;
-use crate::ui::{self, ink, paper, txt};
+use crate::ui::txt;
 use glass_bench_core::router::Hits;
 
 pub struct ScanJob {
@@ -198,26 +198,6 @@ fn lock_chip(lock: Lock) -> (&'static str, Hue) {
         Lock::Searching => ("searching", Hue::Warning),
         Lock::NoSignal => ("no signal", Hue::NoSignal),
     }
-}
-
-fn paint_lock_icon(p: &mut Painter, cx: f32, cy: f32, color: Color) {
-    p.fill(Rect::new(cx - 8.0, cy - 2.0, 16.0, 12.0), 2.0, color);
-    p.fill(Rect::new(cx - 5.0, cy - 10.0, 3.0, 9.0), 1.0, color);
-    p.fill(Rect::new(cx + 2.0, cy - 10.0, 3.0, 9.0), 1.0, color);
-    p.fill(Rect::new(cx - 5.0, cy - 10.0, 10.0, 3.0), 1.0, color);
-}
-
-fn tag(p: &mut Painter, rect: Rect, text: &str, color: Color) {
-    p.fill(rect, 8.0, color.alpha(0.22));
-    p.text(
-        rect.x,
-        rect.y + (rect.h - 20.0 * 1.25) * 0.5,
-        text,
-        TextStyle::new(20.0, 700, color)
-            .width(rect.w)
-            .align(TextAlign::Center)
-            .lines(1),
-    );
 }
 
 impl ScanScreen {
@@ -429,7 +409,7 @@ impl Panel for ScanScreen {
     }
 
     fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
-        paint_backdrop(p, env);
+        show_backdrop(p, env);
         let lay = env.layout;
         let sub = if !self.started {
             self.hint
@@ -455,9 +435,9 @@ impl Panel for ScanScreen {
         );
         let detail = self.detail_text();
         let geo = geometry(&lay, detail.is_some(), head_bottom);
-        self.paint_current(st, p, geo.current);
-        self.paint_transponders(p, geo.left);
-        self.paint_services(p, geo.right);
+        self.show_current(st, p, geo.current);
+        self.show_transponders(st, p, geo.left);
+        self.show_services(st, p, geo.right);
         if let Some(d) = &detail {
             p.text(
                 x,

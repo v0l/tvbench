@@ -1,7 +1,6 @@
 use glass_bench_render::Painter;
-use glass_bench_ui::ListMetrics;
 use tv_app::app::App;
-use tv_app::live_paint::{self as lp, ListRowLook};
+use tv_app::live_rows::{LiveRows, Window};
 use tv_app::nav::Destination;
 use tv_app::stage::Stage;
 use tv_app::ui;
@@ -27,27 +26,25 @@ fn channel() -> EpgChannel {
 
 fn corner_luma(st: &mut Stage, pointer: bool, focused: bool) -> f32 {
     ui::set_pointer_mode(pointer);
-    let c = channel();
-    let area = Rect::new(100.0, 200.0, 1000.0, 400.0);
-    let rect = Rect::new(100.0, 250.0, 1000.0, 110.0);
+    let m = EpgModel::new(vec![channel()], 100, 3 * 3600);
+    let area = Rect::new(100.0, 250.0, 1000.0, 110.0);
     let mut p = Painter::new(1280.0, 720.0);
     p.fill(Rect::new(0.0, 0.0, 1280.0, 720.0), 0.0, ui::ink());
-    p.push_clip(area);
-    lp::channel_list(&mut p, area, ListMetrics::new(1, 110.0, 0.0, 0), area.y - rect.y, |p, row| {
-        lp::paint_channel_row(
-            p,
-            row,
-            area,
-            &ListRowLook {
-                channel: &c,
-                now: 100,
-                focused,
-                focus_visible: true,
-                pending: false,
-            },
-        )
-    });
-    p.pop_clip();
+    let mut rows = LiveRows::default();
+    let win = Window {
+        first: 0,
+        end: 1,
+        offset: 0.0,
+        row_h: 110.0,
+        gap: 0.0,
+        focus: focused.then_some(0),
+        reduced: true,
+    };
+    for _ in 0..3 {
+        rows.step(1.0 / 60.0);
+        rows.list_rows(&mut Painter::new(1280.0, 720.0), area, &m, 100, false, &win);
+    }
+    rows.list_rows(&mut p, area, &m, 100, false, &win);
     st.begin_frame(1.0 / 60.0);
     st.r.render(&p).unwrap();
     let (w, _, rgba) = st.r.read_rgba().unwrap();
@@ -62,8 +59,14 @@ fn a_hovered_row_draws_lighter_than_the_keyboard_focus_pill_and_brighter_than_re
     let rest = corner_luma(&mut st, true, false);
     let hover = corner_luma(&mut st, true, true);
     let keyed = corner_luma(&mut st, false, true);
-    assert!(hover > rest + 6.0, "hover {hover} is brighter than rest {rest}");
-    assert!(keyed > hover + 60.0, "keyboard focus {keyed} is fuller than hover {hover}");
+    assert!(
+        hover > rest + 6.0,
+        "hover {hover} is brighter than rest {rest}"
+    );
+    assert!(
+        keyed > hover + 60.0,
+        "keyboard focus {keyed} is fuller than hover {hover}"
+    );
 }
 
 #[test]
@@ -85,7 +88,8 @@ fn live_app() -> App {
             );
             let mut t = T0 - 3600;
             while t < T0 + 86400 {
-                c.events.push(EpgEvent::new(t, t + 1800, &format!("Programme {i} {t}")));
+                c.events
+                    .push(EpgEvent::new(t, t + 1800, &format!("Programme {i} {t}")));
                 t += 1800;
             }
             c.guide_loaded = true;
@@ -164,8 +168,13 @@ fn key(a: &mut App, k: KeyName) {
 }
 
 fn hover(a: &mut App, st: &mut Stage, w: f32, h: f32, cell: (usize, usize)) {
-    let at = a.slot_center(cell.0, cell.1).unwrap_or_else(|| panic!("cell {cell:?} not drawn, cells {:?}", a.focus_cells()));
-    a.input(Event::PointerMoved(Point { x: at.x + 0.5, y: at.y }));
+    let at = a
+        .slot_center(cell.0, cell.1)
+        .unwrap_or_else(|| panic!("cell {cell:?} not drawn, cells {:?}", a.focus_cells()));
+    a.input(Event::PointerMoved(Point {
+        x: at.x + 0.5,
+        y: at.y,
+    }));
     a.input(Event::PointerMoved(at));
     frames(a, st, w, h, 40);
 }
@@ -178,8 +187,14 @@ fn mean_luma(st: &mut Stage, a: &mut App, w: f32, h: f32, cell: (usize, usize)) 
     let (fw, fh, rgba) = st.r.read_rgba().unwrap();
     let s = tv_app::layout::Layout::new(w, h, 0).scale;
     let r = a.slot_rect(cell.0, cell.1).expect("cell drawn");
-    let (x0, x1) = ((r.x * s).max(0.0) as usize, ((r.right() * s) as usize).min(fw as usize));
-    let (y0, y1) = ((r.y * s).max(0.0) as usize, ((r.bottom() * s) as usize).min(fh as usize));
+    let (x0, x1) = (
+        (r.x * s).max(0.0) as usize,
+        ((r.right() * s) as usize).min(fw as usize),
+    );
+    let (y0, y1) = (
+        (r.y * s).max(0.0) as usize,
+        ((r.bottom() * s) as usize).min(fh as usize),
+    );
     let mut sum = 0.0_f32;
     let mut n = 0.0_f32;
     for y in y0..y1 {
@@ -314,7 +329,9 @@ fn hover_is_lighter_than_keyboard_focus_and_brighter_than_rest_everywhere() {
             failures.push(format!("{line}: hover looks the same as keyboard focus"));
         }
         if case.pill && hovered >= keyed {
-            failures.push(format!("{line}: hover is not lighter than the keyboard pill"));
+            failures.push(format!(
+                "{line}: hover is not lighter than the keyboard pill"
+            ));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
@@ -335,13 +352,19 @@ fn the_pointer_leaving_drops_the_hover_pill_and_a_key_brings_back_the_full_one()
     a.input(Event::PointerLeft);
     frames(&mut a, &mut st, w, h, 40);
     let gone = mean_luma(&mut st, &mut a, w, h, cell);
-    assert!(gone < hovered - 0.5, "hover pill stays after the pointer leaves: {gone} vs {hovered}");
+    assert!(
+        gone < hovered - 0.5,
+        "hover pill stays after the pointer leaves: {gone} vs {hovered}"
+    );
     assert_eq!(a.focused(), Some(cell), "the focus cell is kept");
     key(&mut a, KeyName::Left);
     key(&mut a, KeyName::Right);
     frames(&mut a, &mut st, w, h, 40);
     let keyed = mean_luma(&mut st, &mut a, w, h, cell);
-    assert!(keyed > hovered + 0.5, "keyboard focus pill is full again: {keyed} vs {hovered}");
+    assert!(
+        keyed > hovered + 0.5,
+        "keyboard focus pill is full again: {keyed} vs {hovered}"
+    );
 }
 
 fn probe(st: &mut Stage, a: &mut App, w: f32, h: f32, cell: (usize, usize)) -> (usize, f32) {

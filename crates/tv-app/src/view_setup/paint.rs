@@ -11,8 +11,14 @@ impl SetupView {
             lay.full,
             Hue::WashGreen,
             &[
-                ui::Glow { rect: Rect::new(-200.0, 200.0, 1500.0, 1100.0), hue: Hue::GlowGreen },
-                ui::Glow { rect: Rect::new(lay.w - 820.0, -300.0, 1200.0, 900.0), hue: Hue::GlowBlueSoft },
+                ui::Glow {
+                    rect: Rect::new(-200.0, 200.0, 1500.0, 1100.0),
+                    hue: Hue::GlowGreen,
+                },
+                ui::Glow {
+                    rect: Rect::new(lay.w - 820.0, -300.0, 1200.0, 900.0),
+                    hue: Hue::GlowBlueSoft,
+                },
             ],
         );
         if matches!(self.setup.screen, Screen::Sources)
@@ -31,7 +37,7 @@ impl SetupView {
         if self.setup.keyboard().is_some() {
             self.draw_text_step(st, p, &copy, reduced);
         } else {
-            self.paint_page(st, p, &copy, reduced);
+            self.show_page(st, p, &copy, reduced);
         }
         p.pop_transform();
         p.pop_alpha();
@@ -55,24 +61,34 @@ impl SetupView {
         );
     }
 
-    pub(super) fn title_block(&self, st: &mut Stage, p: &mut Painter, copy: &Copy, y: f32, width: f32) -> f32 {
-        let title = TextStyle::new(60.0, 700, txt(1.0))
-            .width(width)
-            .lines(3)
-            .leading(1.08);
-        let m = st.r.measure_text(&copy.title, &title);
-        p.text(self.geo.x, y, &copy.title, title);
-        let sub = TextStyle::new(30.0, 400, txt(0.72))
-            .width(width.min(780.0))
-            .lines(5)
-            .leading(1.4);
-        let sy = y + m.height + 28.0;
-        let sm = st.r.measure_text(&copy.sub, &sub);
-        p.text(self.geo.x, sy, &copy.sub, sub);
-        sy + sm.height
+    pub(super) fn title_block(
+        &self,
+        st: &mut Stage,
+        p: &mut Painter,
+        copy: &Copy,
+        y: f32,
+        width: f32,
+    ) -> f32 {
+        st.setup_cards.title(
+            p,
+            (self.geo.x, y),
+            &crate::setup_cards::TitleSpec {
+                title: &copy.title,
+                sub: &copy.sub,
+                width,
+                sub_width: width.min(780.0),
+            },
+            400.0,
+        )
     }
 
-    pub(super) fn paint_page(&mut self, st: &mut Stage, p: &mut Painter, copy: &Copy, reduced: bool) {
+    pub(super) fn show_page(
+        &mut self,
+        st: &mut Stage,
+        p: &mut Painter,
+        copy: &Copy,
+        reduced: bool,
+    ) {
         let g = self.geo;
         let title_w = if g.stacked { g.col_w } else { 820.0 };
         let end = self.title_block(st, p, copy, 200.0 + g.dy, title_w);
@@ -85,7 +101,7 @@ impl SetupView {
         let menu_top = if g.stacked { flow } else { 190.0 + g.dy };
         if matches!(self.setup.screen, Screen::Done { .. }) {
             let top = if g.stacked { flow } else { 330.0 + g.dy };
-            self.paint_done(p, top);
+            self.show_done(st, p, top);
         }
         if !copy.rows.is_empty() {
             let rows = &copy.rows;
@@ -108,37 +124,25 @@ impl SetupView {
                     selectable: true,
                 })
                 .collect();
-            self.flow.show_following(
-                p,
-                &mut self.hits,
-                panel,
-                &flow,
-                self.sel.target,
-                reduced,
-            );
+            self.flow
+                .show_following(p, &mut self.hits, panel, &flow, self.sel.target, reduced);
         }
     }
 
-    pub(super) fn paint_done(&self, p: &mut Painter, top: f32) {
+    pub(super) fn show_done(&self, st: &mut Stage, p: &mut Painter, top: f32) {
         let g = self.geo;
         let cx = g.panel_x(g.x) + g.panel_w() * 0.5;
         let ring = Rect::new(if g.stacked { g.x } else { cx - 110.0 }, top, 220.0, 220.0);
-        p.glow(ring, 110.0, 60.0, Hue::Success.color().alpha(0.35));
-        p.fill(ring, 110.0, Hue::Success.color());
-        let corner = (ring.x + 92.0, ring.y + 148.0);
-        let dots = |p: &mut Painter, from: (f32, f32), to: (f32, f32), n: usize| {
-            for i in 0..=n {
-                let k = i as f32 / n as f32;
-                let x = from.0 + (to.0 - from.0) * k;
-                let y = from.1 + (to.1 - from.1) * k;
-                p.fill(Rect::new(x - 8.0, y - 8.0, 16.0, 16.0), 8.0, ink());
-            }
-        };
-        dots(p, (ring.x + 58.0, ring.y + 112.0), corner, 8);
-        dots(p, corner, (ring.x + 166.0, ring.y + 70.0), 14);
+        st.setup_cards.done(p, ring);
     }
 
-    pub(super) fn draw_text_step(&mut self, st: &mut Stage, p: &mut Painter, copy: &Copy, reduced: bool) {
+    pub(super) fn draw_text_step(
+        &mut self,
+        st: &mut Stage,
+        p: &mut Painter,
+        copy: &Copy,
+        reduced: bool,
+    ) {
         let Some(kb) = self.setup.keyboard() else {
             return;
         };

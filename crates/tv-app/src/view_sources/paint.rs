@@ -1,14 +1,22 @@
 use super::*;
 
 impl SourceUi {
-    pub(super) fn paint_pick(&mut self, ed: &Editor, st: &mut Canvas, p: &mut Painter, env: &Env) {
+    pub(super) fn draw_pick(&mut self, ed: &Editor, st: &mut Canvas, p: &mut Painter, env: &Env) {
         let lay = env.layout;
         let dy = lay.vshift();
         let x = lay.col_x();
         let w = lay.col_w().min(1700.0);
         let (title, sub) = self.title(ed);
-        self.head
-            .paint(p, Rect::new(x, 130.0 + dy, w, 0.0), &title, &sub, &page_head::Status { lines: &[], note: None });
+        self.head.paint(
+            p,
+            Rect::new(x, 130.0 + dy, w, 0.0),
+            &title,
+            &sub,
+            &page_head::Status {
+                lines: &[],
+                note: None,
+            },
+        );
         let cols = ed.pick_columns();
         let items = ed.pick_items();
         let detected = ed.detected().len();
@@ -126,7 +134,7 @@ impl SourceUi {
             }
             self.hits.item(r, Some(view), i, 0);
             let focused = i == selected;
-            self.draw_pick_entry(ed, st, p, r, *item, focused, env.settings.reduced);
+            self.draw_pick_entry(i, ed, st, p, r, *item, focused, env.settings.reduced);
         }
         p.pop_clip();
     }
@@ -134,6 +142,7 @@ impl SourceUi {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn draw_pick_entry(
         &self,
+        slot: usize,
         ed: &Editor,
         st: &mut Canvas,
         p: &mut Painter,
@@ -176,20 +185,25 @@ impl SourceUi {
             ),
         };
         let detected = matches!(item, PickItem::Detected(_));
-        let lit = if focused {
-            let glow = if reduced { 0.0 } else { 40.0 };
-            let lit = glass_bench_ui::pill_focus(p, &ui::skin(), r, 36.0, 1.0, 0.25, glow) > 0.0;
-            if ui::high_contrast() {
-                p.ring(r.inflate(5.0), 40.0, 5.0, Hue::FocusRing.color());
-            }
-            lit
+        let placed = st.pick_cards.show(
+            slot,
+            p,
+            r,
+            &crate::pick_cards::PickCard {
+                title: &title,
+                sub: &sub,
+                note: &note,
+                connect: detected,
+                focused,
+            },
+            reduced,
+        );
+        let badge = placed.badge;
+        let main = if focused && !ui::pointer_mode() {
+            ink()
         } else {
-            ui::glass(p, r, 36.0, 0.25);
-            false
+            txt(0.95)
         };
-        let main = if lit { ink() } else { txt(0.95) };
-        let dim = if lit { ink().alpha(0.7) } else { txt(0.62) };
-        let badge = Rect::new(r.x + 24.0, r.y + 22.0, 72.0, 72.0);
         match icon {
             Some(k) => {
                 let device = match item {
@@ -200,65 +214,31 @@ impl SourceUi {
                 match ready {
                     Some(r) => {
                         let uv = crate::ui::cover_uv(r.size, 1.0, (0.5, 0.5));
-                        p.image(r.tex, badge, badge.h * 0.28, uv, Hue::Image.color().alpha(r.fade));
+                        p.image(
+                            r.tex,
+                            badge,
+                            badge.h * 0.28,
+                            uv,
+                            Hue::Image.color().alpha(r.fade),
+                        );
                     }
                     None => crate::glyphs::icon_badge(p, badge, k),
                 }
             }
             None => crate::glyphs::skip_glyph(p, badge, main),
         }
-        let tx = badge.right() + 20.0;
-        let tw = r.right() - tx - 24.0;
-        p.text(
-            tx,
-            r.y + 22.0,
-            &title,
-            TextStyle::new(32.0, 700, main).width(tw).lines(1),
-        );
-        if !sub.is_empty() {
-            p.text(
-                tx,
-                r.y + 62.0,
-                &sub,
-                TextStyle::new(24.0, 400, dim).width(tw).lines(1),
-            );
-        }
-        if detected {
-            let pill = Rect::new(
-                r.right() - 24.0 - 150.0,
-                r.y + r.h - 24.0 - 48.0,
-                150.0,
-                48.0,
-            );
-            p.fill(pill, 24.0, if lit { ink() } else { paper(0.16) });
-            p.text(
-                pill.x,
-                pill.y + (48.0 - 26.0 * 1.25) * 0.5,
-                "Connect",
-                TextStyle::new(26.0, 700, if lit { paper(0.96) } else { txt(0.95) })
-                    .width(pill.w)
-                    .align(TextAlign::Center)
-                    .lines(1),
-            );
-            p.text(
-                r.x + 24.0,
-                r.y + r.h - 24.0 - 34.0,
-                &note,
-                TextStyle::new(24.0, 400, dim)
-                    .width(r.w - 48.0 - 170.0)
-                    .lines(1),
-            );
-        } else {
-            p.text(
-                r.x + 24.0,
-                r.y + 106.0,
-                &note,
-                TextStyle::new(24.0, 400, dim).width(r.w - 48.0).lines(2),
-            );
+        if focused && ui::high_contrast() {
+            p.ring(r.inflate(5.0), 40.0, 5.0, Hue::FocusRing.color());
         }
     }
 
-    pub(super) fn draw_source_page(&mut self, ed: &Editor, _st: &mut Canvas, p: &mut Painter, env: &Env) {
+    pub(super) fn draw_source_page(
+        &mut self,
+        ed: &Editor,
+        st: &mut Canvas,
+        p: &mut Painter,
+        env: &Env,
+    ) {
         let lay = env.layout;
         let dy = lay.vshift();
         let x = lay.col_x();
@@ -270,7 +250,10 @@ impl SourceUi {
             Rect::new(x, 130.0 + dy, w, 0.0),
             &title,
             &sub,
-            &page_head::Status { lines: &status, note: None },
+            &page_head::Status {
+                lines: &status,
+                note: None,
+            },
         );
         let mut top = top;
         let rows = self.rows(ed);
@@ -278,7 +261,7 @@ impl SourceUi {
         self.visible = ((room / ROW_PITCH).floor() as usize).clamp(3, 14);
         let shown = rows.len().min(self.visible);
         if let Stage::QuickConnect { code, .. } = &ed.stage {
-            self.paint_code(p, x, top, w, code.as_deref());
+            self.show_code(st, p, x, top, w, code.as_deref());
             top += 200.0;
         }
         if let Stage::Working { .. } = &ed.stage {
@@ -309,17 +292,19 @@ impl SourceUi {
         );
     }
 
-    pub(super) fn paint_code(&self, p: &mut Painter, x: f32, top: f32, w: f32, code: Option<&str>) {
-        let panel = Rect::new(x, top, w, 170.0);
-        ui::glass(p, panel, 40.0, 0.3);
-        p.text(
-            x,
-            top + 28.0,
+    pub(super) fn show_code(
+        &self,
+        st: &mut Canvas,
+        p: &mut Painter,
+        x: f32,
+        top: f32,
+        w: f32,
+        code: Option<&str>,
+    ) {
+        st.setup_cards.code(
+            p,
+            Rect::new(x, top, w, 170.0),
             code.unwrap_or("Asking the server"),
-            TextStyle::new(96.0, 700, txt(1.0))
-                .width(w)
-                .align(TextAlign::Center)
-                .lines(1),
         );
     }
 

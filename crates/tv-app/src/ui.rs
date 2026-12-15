@@ -118,27 +118,6 @@ pub fn row_radius_for(rect: Rect) -> f32 {
     row_radius().min(rect.w.min(rect.h) * 0.5)
 }
 
-pub fn paint_row(p: &mut Painter, rect: Rect, focus: f32) {
-    let look = look();
-    let w = glass_bench_ui::Weights {
-        focus,
-        pointer: pointer_mode(),
-        ..Default::default()
-    };
-    let stack = look.style(glass_bench_ui::Surface::Row).resolve(&w);
-    let mut cmds = Vec::new();
-    glass_bench_ui::effects::expand_stack(
-        &stack,
-        rect,
-        row_radius_for(rect),
-        1.0,
-        &look.colors(),
-        look.quality,
-        &mut cmds,
-    );
-    glass_bench_ui::effects::replay(&cmds, p);
-}
-
 pub fn row_ink(focus: f32) -> Color {
     let theme = theme();
     let f = if pointer_mode() { 0.0 } else { focus };

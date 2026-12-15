@@ -11,6 +11,7 @@ pub mod audio_plan;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod audio_probe;
 pub mod av_offset;
+pub mod bar_text;
 pub mod bench;
 pub mod busy;
 #[cfg(feature = "os")]
@@ -54,7 +55,6 @@ pub mod guide_worker;
 pub mod hdmi_link;
 pub mod home_load;
 pub mod hover_guard;
-pub mod icons;
 pub mod images;
 pub mod info_panel;
 pub mod jobs;
@@ -62,35 +62,39 @@ pub mod jobs;
 pub mod kms_scanout;
 pub mod launch_app;
 pub mod layout;
-#[cfg(feature = "os")]
-pub mod link_watch;
 #[cfg(all(target_os = "linux", feature = "os"))]
 pub mod libseat;
+#[cfg(feature = "os")]
+pub mod link_watch;
 pub mod list_scroll;
 pub mod live;
+pub mod live_cards;
 pub mod live_paint;
 pub mod live_prefs;
+pub mod live_rows;
 #[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]
 pub mod lumina_deint;
 #[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]
 pub mod lumina_player;
 pub mod measure;
+pub mod menu_panel;
 pub mod metadata_runner;
 pub mod nav;
 pub mod notice_card;
+pub mod now_playing;
 pub mod open_url;
 #[cfg(feature = "os")]
 pub mod os_updates;
 pub mod osk;
-pub mod menu_panel;
 pub mod overlay;
 pub mod overlay_cards;
-pub mod pane;
 pub mod overlay_view;
 pub mod page;
 pub mod page_head;
+pub mod pane;
 pub mod panel;
 pub mod panel_list;
+pub mod pick_cards;
 pub mod platform;
 #[cfg(all(target_os = "linux", any(feature = "desktop", feature = "webos")))]
 pub mod play_cli;
@@ -113,8 +117,12 @@ pub mod radio_player;
 pub mod radio_screen;
 #[cfg(test)]
 mod rearm_registry;
+pub mod result_titles;
+pub mod scan_cards;
 pub mod settings_registry;
 pub mod settings_rows;
+pub mod setup_cards;
+pub mod shell_notes;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod soft_nv12;
 pub mod stream_need;
@@ -149,6 +157,7 @@ pub mod text_widget;
 pub mod textures;
 pub mod theme;
 pub mod thread_clock;
+pub mod transport_bar;
 #[cfg(feature = "os")]
 pub mod uevent;
 pub mod ui;

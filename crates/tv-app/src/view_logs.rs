@@ -5,12 +5,13 @@ use tv_core::focus::Key;
 
 use crate::app::Env;
 use crate::app_log;
-use crate::panel::{Panel, PanelOutcome, PanelRow, paint_backdrop};
-use glass_bench_core::router::Hits;
+use crate::panel::{Panel, PanelOutcome, PanelRow, show_backdrop};
 use crate::stage::Stage;
+use glass_bench_core::router::Hits;
 
 pub const SHOWN_LINES: usize = 200;
-pub const LEVEL_CHOICES: [(&str, &str); 3] = [("info", "Info"), ("debug", "Debug"), ("trace", "Trace")];
+pub const LEVEL_CHOICES: [(&str, &str); 3] =
+    [("info", "Info"), ("debug", "Debug"), ("trace", "Trace")];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Act {
@@ -77,7 +78,10 @@ pub fn line_row(line: &str) -> PanelRow {
     }
     PanelRow {
         title: message.to_string(),
-        detail: format!("{} {level} {target} {thread}", time.get(11..23).unwrap_or(time)),
+        detail: format!(
+            "{} {level} {target} {thread}",
+            time.get(11..23).unwrap_or(time)
+        ),
         bad: level == "ERROR" || level == "WARN",
         dim: level == "DEBUG" || level == "TRACE",
         ..PanelRow::default()
@@ -122,9 +126,11 @@ impl LogsView {
                 Act::Level => PanelRow {
                     title: "Level".into(),
                     detail: if overridden {
-                        "RUST_LOG or TVBENCH_TRACE is set and wins until the app starts without it".into()
+                        "RUST_LOG or TVBENCH_TRACE is set and wins until the app starts without it"
+                            .into()
                     } else {
-                        "Debug and Trace write much more, use them only while chasing a problem".into()
+                        "Debug and Trace write much more, use them only while chasing a problem"
+                            .into()
                     },
                     value: level_label(&self.level).into(),
                     ..PanelRow::default()
@@ -205,7 +211,11 @@ impl Panel for LogsView {
 
     fn press(&mut self, key: Key, _env: &Env) -> PanelOutcome {
         let n = self.count();
-        let sel = if self.lines.is_some() { &mut self.sel } else { &mut self.menu_sel };
+        let sel = if self.lines.is_some() {
+            &mut self.sel
+        } else {
+            &mut self.menu_sel
+        };
         match key {
             Key::Up => *sel = sel.saturating_sub(1),
             Key::Down => {
@@ -224,7 +234,7 @@ impl Panel for LogsView {
     }
 
     fn paint(&mut self, _st: &mut Stage, p: &mut Painter, env: &Env) {
-        paint_backdrop(p, env);
+        show_backdrop(p, env);
         let rows = self.rows();
         let selected = self.selected();
         let sub = match (&self.lines, &self.message) {
@@ -263,6 +273,10 @@ impl Panel for LogsView {
     }
 
     fn selected(&self) -> usize {
-        if self.lines.is_some() { self.sel } else { self.menu_sel }
+        if self.lines.is_some() {
+            self.sel
+        } else {
+            self.menu_sel
+        }
     }
 }

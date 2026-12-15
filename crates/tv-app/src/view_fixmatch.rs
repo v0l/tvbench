@@ -10,10 +10,10 @@ use tv_core::text_field::Edit;
 use crate::app::Env;
 use crate::jobs::Job;
 use crate::osk;
-use crate::panel::{Panel, PanelOutcome, PanelRow, paint_backdrop};
-use glass_bench_core::router::Hits;
+use crate::panel::{Panel, PanelOutcome, PanelRow, show_backdrop};
 use crate::stage::Stage;
 use crate::ui::{self, txt};
+use glass_bench_core::router::Hits;
 
 type Found = Result<Vec<(Candidate, u8)>, String>;
 
@@ -43,7 +43,10 @@ pub struct FixMatchView {
 }
 
 pub fn offered(item: &MediaItem) -> bool {
-    matches!(item.kind, MediaKind::Movie | MediaKind::Show | MediaKind::Anime)
+    matches!(
+        item.kind,
+        MediaKind::Movie | MediaKind::Show | MediaKind::Anime
+    )
 }
 
 impl FixMatchView {
@@ -267,7 +270,7 @@ impl Panel for FixMatchView {
     }
 
     fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &Env) {
-        paint_backdrop(p, env);
+        show_backdrop(p, env);
         if let Some((svc, kb)) = &self.entry {
             self.hits.begin();
             osk::show_entry(

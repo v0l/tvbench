@@ -1,22 +1,22 @@
+use glass_bench_core::scroll::Scroller;
+use glass_bench_render::{Painter, TextStyle};
 use tv_core::focus::{Action, Align, FocusGrid, Key, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::MediaItem;
-use glass_bench_core::scroll::Scroller;
 use tv_core::motion::{Tween, curve, time};
-use glass_bench_render::{Painter, TextStyle};
 
 use crate::app::Env;
 use crate::data::Data;
 use crate::layout::Layout;
 use crate::page::{Deferred, PageIo, PageSurface, scroll_by};
-use glass_bench_core::input::Point;
-use glass_bench_core::router::{Hits, Reaction, Surface};
-use glass_bench_core::scroll::FocusVia;
 use crate::stage::Stage;
 use crate::text_widget::{self, FieldLook};
 use crate::ui::{self, FocusAnim};
 use crate::view_home::Outcome;
 use crate::view_library::{CARD, COLS, PITCH_X, poster_scroll};
+use glass_bench_core::input::Point;
+use glass_bench_core::router::{Hits, Reaction, Surface};
+use glass_bench_core::scroll::FocusVia;
 use tv_core::text_field::{Edit, TextField};
 
 const KEYS: [&str; 4] = ["abcdefg", "hijklmn", "opqrstu", "vwxyz  "];
@@ -202,7 +202,14 @@ impl SearchView {
         let f = self.grid.focus();
         let target = if f.row >= KEY_ROWS {
             let top = 720.0 + self.dy + (f.row - KEY_ROWS) as f32 * PITCH_Y;
-            poster_scroll(self.view_h, self.anchor, self.content_h(), top, CARD.1 + RESULT_CAPTION, CLIP_TOP + 20.0)
+            poster_scroll(
+                self.view_h,
+                self.anchor,
+                self.content_h(),
+                top,
+                CARD.1 + RESULT_CAPTION,
+                CLIP_TOP + 20.0,
+            )
         } else {
             0.0
         };
@@ -216,8 +223,13 @@ impl SearchView {
     }
 
     fn sync_extent(&mut self, reduced: bool) {
-        let content = if self.results.is_empty() { 0.0 } else { self.content_h() };
-        let spec = tv_core::scroll::ScrollSpec::new(content, self.view_h, self.anchor).end_at_anchor();
+        let content = if self.results.is_empty() {
+            0.0
+        } else {
+            self.content_h()
+        };
+        let spec =
+            tv_core::scroll::ScrollSpec::new(content, self.view_h, self.anchor).end_at_anchor();
         self.yscroll.set_reduced(reduced);
         self.yscroll.set_extent(spec.extent(), self.view_h);
     }
@@ -387,14 +399,27 @@ impl SearchView {
                 "Pick letters with the arrows and press select.",
             );
         } else if self.results.is_empty() && self.pending.is_some() {
-            glass_bench_ui::skeleton_row(p, &ui::skin(), 96.0 + dx, stacked_y, CARD.0, CARD.1, PITCH_X, self.cols, self.t);
+            glass_bench_ui::skeleton_row(
+                p,
+                &ui::skin(),
+                96.0 + dx,
+                stacked_y,
+                CARD.0,
+                CARD.1,
+                PITCH_X,
+                self.cols,
+                self.t,
+            );
         } else if self.results.is_empty() {
             let did_you_mean = self
                 .suggestion
                 .as_ref()
                 .map(|s| format!("Did you mean {s}?"))
                 .unwrap_or_else(|| "Try fewer letters or a genre.".to_string());
-            glass_bench_ui::message_fit(&mut st.r, p, &ui::skin(),
+            glass_bench_ui::message_fit(
+                &mut st.r,
+                p,
+                &ui::skin(),
                 mx,
                 my,
                 lay.right() - mx,
@@ -434,7 +459,8 @@ impl SearchView {
                 cy,
                 1.0 + ui::skin().theme.card.focus_scale_gain * look.focus.clamp(0.0, 1.25),
             );
-            paint_title(st, p, &it.title, spans, rect, look.focus);
+            st.result_titles
+                .show(i, p, &it.title, spans, rect, look.focus);
             p.pop_transform();
             self.hits.item(
                 Rect::new(rect.x, rect.y, rect.w, rect.h + RESULT_CAPTION),
@@ -445,52 +471,6 @@ impl SearchView {
         }
         p.pop_clip();
         p.pop_alpha();
-    }
-}
-
-fn text_w(st: &mut Stage, s: &str, style: &TextStyle) -> f32 {
-    if s.is_empty() {
-        return 0.0;
-    }
-    if !s.ends_with(' ') {
-        return st.r.measure_text(s, style).width;
-    }
-    let guard = format!("{s}l");
-    st.r.measure_text(&guard, style).width - st.r.measure_text("l", style).width
-}
-
-fn paint_title(
-    st: &mut Stage,
-    p: &mut Painter,
-    title: &str,
-    spans: &[std::ops::Range<usize>],
-    rect: Rect,
-    focus: f32,
-) {
-    let fc = focus.clamp(0.0, 1.0);
-    let weight = if fc > 0.5 { 700 } else { 500 };
-    let dim = 0.62 + 0.38 * fc;
-    let y = rect.bottom() + 20.0 + 8.0 * fc;
-    let x = rect.x + 2.0;
-    let style = TextStyle::new(26.0, weight, crate::ui::txt(dim))
-        .width(rect.w)
-        .lines(1);
-    p.text(x, y, title, style);
-    if spans.is_empty() {
-        return;
-    }
-    let measure = TextStyle::new(26.0, weight, crate::ui::txt(1.0));
-    for r in spans {
-        let start = text_w(st, &title[..r.start], &measure);
-        let end = text_w(st, &title[..r.end], &measure).min(rect.w);
-        if start >= rect.w || end <= start {
-            continue;
-        }
-        p.fill(
-            Rect::new(x + start, y + 32.0, end - start, 3.0),
-            1.5,
-            crate::ui::txt(0.95),
-        );
     }
 }
 

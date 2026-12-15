@@ -5,15 +5,26 @@ impl LiveView {
         let lay = env.layout;
         self.fit(&lay);
         self.follow_focus();
-        crate::panel::paint_backdrop(p, env);
+        crate::panel::show_backdrop(p, env);
         self.hits.begin();
         self.draw_group_chips(st, p, env);
-        self.paint_status(p);
+        self.show_status(st, p);
         if self.loading {
-            ui::message(p, self.geo.x + 36.0, self.geo.area.y + 24.0, "Loading channels", "");
+            ui::message(
+                p,
+                self.geo.x + 36.0,
+                self.geo.area.y + 24.0,
+                "Loading channels",
+                "",
+            );
             let a = self.geo.area;
             let top = a.y + 24.0 + 72.0;
-            let rows = Rect::new(self.geo.x + 36.0, top, self.geo.w - 72.0, (a.bottom() - top).max(0.0));
+            let rows = Rect::new(
+                self.geo.x + 36.0,
+                top,
+                self.geo.w - 72.0,
+                (a.bottom() - top).max(0.0),
+            );
             glass_bench_ui::skeleton_column(
                 p,
                 &ui::skin_reduced(env.settings.reduced),
@@ -28,15 +39,21 @@ impl LiveView {
             } else {
                 "No channels in this group"
             };
-            ui::message(p, self.geo.x + 36.0, self.geo.area.y + 24.0, "Nothing here yet.", hint);
+            ui::message(
+                p,
+                self.geo.x + 36.0,
+                self.geo.area.y + 24.0,
+                "Nothing here yet.",
+                hint,
+            );
         } else if self.panel.is_some() {
-            self.paint_panel(st, p);
+            self.show_panel(st, p);
         } else if self.programmes_row.is_some() {
-            self.paint_programmes(st, p);
+            self.show_programmes(st, p);
         } else if self.list_mode() {
             self.draw_channel_list(st, p);
         } else {
-            self.paint_grid(st, p);
+            self.show_grid(st, p);
         }
         self.draw_typed_number(st, p);
     }
@@ -83,8 +100,8 @@ impl LiveView {
             .enumerate()
             .map(|(i, r)| {
                 let r = r.translate(-offset, 0.0);
-                let whole = r.x >= layout.viewport.x - 0.5
-                    && r.right() <= layout.viewport.right() + 0.5;
+                let whole =
+                    r.x >= layout.viewport.x - 0.5 && r.right() <= layout.viewport.right() + 0.5;
                 (i, r, whole)
             })
             .collect();
@@ -96,7 +113,7 @@ impl LiveView {
         segmented_control(p, &skin, &segments, &layout, state);
     }
 
-    pub(super) fn paint_status(&mut self, p: &mut Painter) {
+    pub(super) fn show_status(&mut self, st: &mut Stage, p: &mut Painter) {
         let g = self.geo;
         let text = if !self.status.is_empty() {
             self.status.clone()
@@ -113,63 +130,106 @@ impl LiveView {
             format!("{} channels", self.model.count())
         };
         let w = if self.list_mode() { g.w } else { g.ch_w };
-        p.text(
-            g.x + 6.0,
-            g.header_y + 6.0,
-            &text,
-            TextStyle::new(22.0, 500, txt(0.7)).width(w).lines(1),
-        );
+        st.live_cards
+            .status(p, Rect::new(g.x + 6.0, g.header_y + 6.0, w, 32.0), &text);
     }
 
-    pub(super) fn paint_grid(&mut self, st: &mut Stage, p: &mut Painter) {
+    fn row_window(&self, reduced: bool) -> LiveWindow {
+        let m = self.metrics();
+        let range = self.visible_range();
+        LiveWindow {
+            first: range.start,
+            end: range.end,
+            offset: self.scroll.offset(),
+            row_h: m.row_h(),
+            gap: self.geo.gap,
+            focus: (!self.chips_focus && self.focus_visible).then(|| self.focus_index()),
+            reduced,
+        }
+    }
+
+    pub(super) fn show_grid(&mut self, st: &mut Stage, p: &mut Painter) {
         let g = self.geo;
         let now = self.now;
-        lp::paint_time_header(p, &self.model, &g);
-        let range = self.visible_range();
-        self.frame_rows = range.len();
-        let off = self.scroll.offset();
-        let metrics = self.metrics();
+        let skin = ui::skin();
+        let m = &self.model;
+        let mut t = m.window_start();
+        while t < m.window_end() {
+            let x = g.grid_x + m.fraction(t) * g.grid_w;
+            glass_bench_ui::epg_time_tick(
+                p,
+                &skin,
+                x,
+                g.header_y,
+                &crate::live::local_hm(t),
+                x + 110.0 <= g.x + g.w,
+            );
+            t += tv_core::epg::STEP_SECS;
+        }
+        let win = self.row_window(false);
+        self.frame_rows = win.end - win.first;
         let area = g.area;
+        let channel_area = Rect::new(g.x, area.y, g.ch_w, area.h);
+        let cells = st.live_rows.grid_cells(p, channel_area, &self.model, &win);
         p.push_clip(area);
         let focus_row = self.model.focus_row();
         let focus_time = self.model.focus_time();
         let focus_on = !self.chips_focus && self.focus_visible;
-        for idx in range {
-            let rect = metrics.row_rect(area, idx, off);
+        for cell in &cells {
+            let idx = cell.index;
             let Some(c) = self.model.channel(idx) else {
                 continue;
             };
+            self.hits.item(cell.rect, Some(area), idx + 1, 0);
+            if let Some(tile) = cell.tile {
+                lp::show_logo(st, p, tile, c);
+            }
             let row_focus = idx == focus_row;
-            let look = RowLook {
-                focused: row_focus,
-                focus_visible: focus_on,
-                now,
-                pending: self.guide_busy,
-            };
-            let chan_rect = Rect::new(g.x, rect.y, g.ch_w, g.row_h);
-            lp::paint_channel_cell(p, chan_rect, area, c, &look);
-            lp::paint_logo(st, p, lp::logo_rect_grid(chan_rect), c);
-            self.hits.item(chan_rect, Some(area), idx + 1, 0);
             for (bi, b) in self.model.blocks(idx).iter().enumerate() {
-                let br = lp::block_rect(&self.model, &g, rect.y, b);
-                let focused = row_focus
-                    && !self.name_focus
-                    && focus_time >= b.start
-                    && focus_time < b.end;
-                lp::paint_block(p, br, area, c, b, &look, focused);
+                let br = lp::block_rect(&self.model, &g, cell.rect.y, b);
+                let focused =
+                    row_focus && !self.name_focus && focus_time >= b.start && focus_time < b.end;
+                let (title, time) = lp::block_text(c, b, self.guide_busy);
+                let progress = match b.kind {
+                    tv_core::epg::BlockKind::Event(i) => c.events[i].progress_at(now),
+                    tv_core::epg::BlockKind::NoGuide => None,
+                };
+                glass_bench_ui::epg_block(
+                    p,
+                    &skin,
+                    br,
+                    &glass_bench_ui::EpgBlockSpec {
+                        title: &title,
+                        time: &time,
+                        progress,
+                        empty: b.kind == tv_core::epg::BlockKind::NoGuide,
+                        focused,
+                        focus: if focused && focus_on { 1.0 } else { 0.0 },
+                        clip: area,
+                    },
+                );
                 self.hits.item(br, Some(area), idx + 1, bi + 1);
             }
         }
         p.pop_clip();
-        let rows_bottom = metrics
-            .row_rect(area, self.model.count().saturating_sub(1), off)
+        let rows_bottom = self
+            .metrics()
+            .row_rect(area, self.model.count().saturating_sub(1), win.offset)
             .bottom();
-        lp::paint_now_line(p, &self.model, &g, rows_bottom);
+        if let Some(f) = self.model.now_fraction() {
+            let x = g.grid_x + f * g.grid_w;
+            glass_bench_ui::epg_now_line(
+                p,
+                x,
+                g.header_y,
+                rows_bottom.min(area.bottom()),
+                crate::theme::Hue::LiveNow.color(),
+            );
+        }
         if let Some(d) = g.detail {
             let channel = self.model.focused_channel();
             let event = self.model.focused_event();
-            lp::paint_detail(
-                st,
+            st.live_cards.detail(
                 p,
                 d,
                 &DetailLook {
@@ -183,7 +243,7 @@ impl LiveView {
         }
     }
 
-    pub(super) fn paint_panel(&mut self, st: &mut Stage, p: &mut Painter) {
+    pub(super) fn show_panel(&mut self, st: &mut Stage, p: &mut Painter) {
         let Some(panel) = self.panel.clone() else {
             return;
         };
@@ -195,166 +255,77 @@ impl LiveView {
         };
         let g = self.geo;
         let w = (g.w * 0.6).clamp(420.0, 900.0).min(g.w);
-        let h = 360.0;
-        let r = Rect::new(g.x + (g.w - w) * 0.5, g.area.y + 20.0, w, h);
+        let r = Rect::new(g.x + (g.w - w) * 0.5, g.area.y + 20.0, w, 360.0);
         self.hits.item(r, None, 0, 99);
-        ui::glass(p, r, 36.0, 0.8);
-        let pad = 32.0;
         let info = self
             .prog_info
             .as_ref()
             .filter(|(k, _)| *k == (panel.row, panel.event))
-            .map(|(_, i)| i.clone());
-        let poster_w = 96.0;
-        let has_poster = info.as_ref().is_some_and(|i| i.poster_url.is_some());
-        let tw_full = w - pad * 2.0;
-        let tw = if has_poster { tw_full - poster_w - 20.0 } else { tw_full };
-        if let Some(url) = info.as_ref().and_then(|i| i.poster_url.clone()) {
-            let pr = Rect::new(r.right() - pad - poster_w, r.y + 22.0, poster_w, poster_w * 1.5);
+            .map(|(_, i)| i);
+        let out = st.live_cards.panel(
+            p,
+            &crate::live_cards::PanelSpec {
+                rect: r,
+                channel: c,
+                event: e,
+                info,
+                focus_visible: self.focus_visible,
+                reduced: false,
+            },
+        );
+        if let (Some(pr), Some(url)) = (out.poster, info.and_then(|i| i.poster_url.clone())) {
             let src = crate::images::ImageSource::Url(url);
             st.tex.want(src.clone(), crate::textures::POSTER_SIZE);
             p.fill(pr, 10.0, txt(0.08));
             if let Some(ready) = st.tex.get(&src, crate::textures::POSTER_SIZE) {
                 let uv = crate::ui::cover_uv(ready.size, pr.w / pr.h, (0.5, 0.5));
-                p.image(ready.tex, pr, 10.0, uv, crate::theme::Hue::Image.color().alpha(ready.fade));
+                p.image(
+                    ready.tex,
+                    pr,
+                    10.0,
+                    uv,
+                    crate::theme::Hue::Image.color().alpha(ready.fade),
+                );
             }
         }
-        p.text(
-            r.x + pad,
-            r.y + 22.0,
-            &e.title,
-            TextStyle::new(34.0, 700, txt(1.0)).width(tw).lines(2),
-        );
-        p.text(
-            r.x + pad,
-            r.y + 100.0,
-            &format!(
-                "{} {}, {} to {}, {}",
-                c.number,
-                c.name,
-                crate::live::local_hm(e.start),
-                crate::live::local_hm(e.end),
-                crate::live::duration_text(e.end - e.start)
-            ),
-            TextStyle::new(22.0, 500, txt(0.8)).width(tw).lines(1),
-        );
-        let desc = if e.description.is_empty() {
-            "No description in the guide"
-        } else {
-            e.description.as_str()
-        };
-        let tags: Vec<&str> = [e.genre.as_str(), e.rating.as_str()]
-            .into_iter()
-            .filter(|t| !t.is_empty())
-            .collect();
-        let mut y = r.y + 140.0;
-        if !tags.is_empty() {
-            p.text(
-                r.x + pad,
-                y,
-                &tags.join("   "),
-                TextStyle::new(20.0, 700, txt(0.9)).width(tw).lines(1),
-            );
-            y += 34.0;
-        }
-        p.text(
-            r.x + pad,
-            y,
-            desc,
-            TextStyle::new(21.0, 400, txt(0.75)).width(tw).lines(3).leading(1.2),
-        );
-        if let Some(i) = &info
-            && !i.cast.is_empty()
-        {
-            let names: Vec<&str> = i.cast.iter().take(4).map(String::as_str).collect();
-            p.text(
-                r.x + pad,
-                y + 82.0,
-                &format!("With {}", names.join(", ")),
-                TextStyle::new(20.0, 500, txt(0.7)).width(tw_full).lines(1),
-            );
-        }
-        let label = "Play channel now";
-        let size = 24.0;
-        let bw = glass_bench_ui::pill_width(&mut st.r, &ui::skin(), label, size);
-        let bh = (size / 0.55_f32).round();
-        let b = Rect::new(r.x + pad, r.bottom() - pad - bh, bw, bh);
-        self.hits.item(b, None, 0, 98);
-        if self.focus_visible {
-            let lit = glass_bench_ui::pill_focus(p, &ui::skin(), b, b.h * 0.5, 1.0, 0.10, 0.0) > 0.5;
-            p.text(
-                b.x + size * 0.55,
-                b.y + (b.h - size * 1.25) * 0.5,
-                label,
-                TextStyle::new(size, 700, if lit { ui::ink() } else { txt(0.95) })
-                    .width(b.w)
-                    .lines(1),
-            );
-        } else {
-            ui::pill(st, p, b.x, b.y, b.h, label, false);
-        }
+        self.hits.item(out.play, None, 0, 98);
     }
 
     pub(super) fn draw_channel_list(&mut self, st: &mut Stage, p: &mut Painter) {
-        let g = self.geo;
-        let area = g.area;
-        let metrics = self.metrics();
-        let offset = self.scroll.offset();
-        let focus_row = self.model.focus_row();
-        let focus_on = !self.chips_focus && self.focus_visible;
-        let (now, pending) = (self.now, self.guide_busy);
-        let model = &self.model;
-        let hits = &mut self.hits;
-        let range = lp::channel_list(p, area, metrics, offset, |p, row| {
-            let Some(c) = model.channel(row.index) else {
-                return;
-            };
-            lp::paint_channel_row(
-                p,
-                row,
-                area,
-                &ListRowLook {
-                    channel: c,
-                    now,
-                    focused: row.index == focus_row,
-                    focus_visible: focus_on,
-                    pending,
-                },
-            );
-            hits.item(row.rect, Some(area), row.index + 1, 0);
-            lp::paint_logo(st, p, row.cells[1], c);
-        });
-        self.frame_rows = range.len();
+        let area = self.geo.area;
+        let win = self.row_window(false);
+        self.frame_rows = win.end - win.first;
+        let rows = st
+            .live_rows
+            .list_rows(p, area, &self.model, self.now, self.guide_busy, &win);
+        for row in &rows {
+            self.hits.item(row.rect, Some(area), row.index + 1, 0);
+            if let (Some(tile), Some(c)) = (row.tile, self.model.channel(row.index)) {
+                lp::show_logo(st, p, tile, c);
+            }
+        }
     }
 
-    pub(super) fn paint_programmes(&mut self, st: &mut Stage, p: &mut Painter) {
+    pub(super) fn show_programmes(&mut self, st: &mut Stage, p: &mut Painter) {
         let g = self.geo;
         let events = self.programme_events();
-        let range = self.visible_range();
-        self.frame_rows = range.len();
-        let off = self.scroll.offset();
-        let metrics = self.metrics();
+        let mut win = self.row_window(false);
+        win.focus = (self.focus_visible && !self.chips_focus).then_some(self.prog_sel);
+        self.frame_rows = win.end - win.first;
         let area = g.area;
-        p.push_clip(area);
-        for idx in range {
-            let rect = metrics.row_rect(area, idx, off);
-            let Some(e) = events.get(idx) else { continue };
-            lp::paint_programme_row(
-                p,
-                rect,
-                area,
-                e,
-                self.now,
-                idx == self.prog_sel,
-                self.focus_visible && !self.chips_focus,
-            );
-            self.hits.item(rect, Some(area), idx + 1, 0);
+        let rows = st
+            .live_rows
+            .programme_rows(p, area, &events, self.now, &win);
+        for row in &rows {
+            self.hits.item(row.rect, Some(area), row.index + 1, 0);
         }
-        p.pop_clip();
         if events.is_empty() {
             let (title, hint) = self.empty_text.clone();
             let (title, hint) = if title.is_empty() {
-                ("No guide data for this channel".to_string(), "Refresh the guide to read it from the air".to_string())
+                (
+                    "No guide data for this channel".to_string(),
+                    "Refresh the guide to read it from the air".to_string(),
+                )
             } else {
                 (title, hint)
             };
