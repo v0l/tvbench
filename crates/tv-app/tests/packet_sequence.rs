@@ -54,6 +54,37 @@ fn without_pts(line: &str) -> &str {
 }
 
 #[test]
+fn an_interlaced_broadcast_clip_is_presented_in_strictly_increasing_order_one_frame_apart() {
+    use lumina_video_core::presented_pacing::DecodePacer;
+    let (video, _) = new_path("synth_h264_interlaced_tff.ts");
+    let decode_order: Vec<i64> = video.iter().map(|v| video_pts(v)).collect();
+    assert!(decode_order.len() >= 290, "{} frames", decode_order.len());
+    assert!(
+        decode_order.windows(2).any(|w| w[1] < w[0]),
+        "the clip has no B frame reordering, the test proves nothing"
+    );
+    let mut pacer = DecodePacer::default();
+    let mut shown = Vec::new();
+    for (i, pts) in decode_order.iter().enumerate() {
+        pacer.push(*pts);
+        if i >= 3 {
+            shown.push(pacer.deadline().unwrap());
+            pacer.release();
+        }
+    }
+    while let Some(d) = pacer.deadline() {
+        shown.push(d);
+        pacer.release();
+    }
+    let gaps: Vec<i64> = shown.windows(2).map(|w| w[1] - w[0]).collect();
+    assert!(
+        gaps.iter().all(|g| *g == 40_000),
+        "{:?}",
+        gaps.iter().filter(|g| **g != 40_000).take(5).collect::<Vec<_>>()
+    );
+}
+
+#[test]
 fn the_fake_ndl_gets_the_same_video_packets_and_timestamps_as_the_old_demuxer() {
     for (file, old_video, old_audio) in recorded() {
         let (video, audio) = new_path(&file);
