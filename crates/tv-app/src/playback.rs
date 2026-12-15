@@ -113,6 +113,15 @@ struct Switch {
     resume_at: u32,
 }
 
+pub fn autoplay_target(name: &str) -> Option<(&str, u32)> {
+    let rest = name.strip_prefix("url ")?.trim();
+    let (url, start) = match rest.rsplit_once(" start=") {
+        Some((url, secs)) => (url.trim(), secs.trim().parse().ok()?),
+        None => (rest, 0),
+    };
+    url.contains("://").then_some((url, start))
+}
+
 pub struct Playback {
     pub player: Box<dyn Player>,
     pub fake: Option<std::sync::Arc<std::sync::Mutex<crate::player::FakePlayer>>>,
@@ -364,7 +373,7 @@ impl Playback {
         log::debug!("playback open {id:?}");
     }
 
-    pub fn play_url(&mut self, data: &Data, url: &str, title: &str) {
+    pub fn play_url(&mut self, data: &Data, url: &str, title: &str, resume_secs: u32) {
         let id = MediaId::new("url", url);
         self.play_with(data, &id, None);
         self.pending = None;
@@ -377,7 +386,7 @@ impl Playback {
             audio: Vec::new(),
             subtitles: Vec::new(),
             chapters: Vec::new(),
-            resume_secs: 0,
+            resume_secs,
             colour: None,
             live: false,
             audio_only: false,
@@ -1022,6 +1031,17 @@ mod tests {
     use crate::data::default_registry;
     use std::time::{Duration, Instant};
     use tv_core::provider::Ctx;
+
+    #[test]
+    fn the_autoplay_line_takes_an_optional_resume_offset() {
+        assert_eq!(autoplay_target("url http://h:8096/a.mkv"), Some(("http://h:8096/a.mkv", 0)));
+        assert_eq!(
+            autoplay_target("url http://h:8096/a.mkv?x=1 start=4162"),
+            Some(("http://h:8096/a.mkv?x=1", 4162))
+        );
+        assert_eq!(autoplay_target("url http://h/a start=soon"), None);
+        assert_eq!(autoplay_target("BBC One"), None);
+    }
 
     fn data() -> Data {
         Data::new(default_registry())

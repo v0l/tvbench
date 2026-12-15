@@ -16,6 +16,7 @@ pub struct FeedState {
     pacer: DecodePacer,
     anchor: Option<(i64, f64)>,
     skipping: bool,
+    awaiting_key: bool,
     paused: bool,
     closed: bool,
     events: VecDeque<Event<PresentEvent>>,
@@ -34,6 +35,7 @@ impl FeedState {
             pacer: DecodePacer::default(),
             anchor: None,
             skipping: false,
+            awaiting_key: true,
             paused: false,
             closed: false,
             events: VecDeque::new(),
@@ -104,8 +106,13 @@ impl FeedState {
                 }
                 Gate::Submit => {
                     let chunk = self.waiting.pop_front()?;
+                    if self.awaiting_key && !chunk.key {
+                        self.pacer.release();
+                        continue;
+                    }
                     match self.decoder.submit(chunk) {
                         Ok(()) => {
+                            self.awaiting_key = false;
                             self.meter.sent(now, due, clock);
                             self.skipping = false;
                             self.pacer.release();
@@ -221,6 +228,7 @@ impl VideoFeed {
         st.waiting.clear();
         st.pacer.clear();
         st.skipping = false;
+        st.awaiting_key = true;
         st.anchor = None;
         st.events.clear();
         st.error = None;
@@ -326,6 +334,27 @@ mod tests {
         assert!(f.sent >= 40, "{f:?}");
         assert!((gap.median_ms - 41.7).abs() < 1.5 && gap.p99_ms < 45.0, "{gap:?}");
         assert_eq!(f.frame_interval_ms.map(|v| v.round()), Some(42.0));
+    }
+
+    #[test]
+    fn a_live_join_in_the_middle_of_a_gop_waits_for_the_first_key_chunk() {
+        let mut st = FeedState::new(decoder(), Some(FRAME_US));
+        for (i, pts) in (0..12i64).map(|i| i * FRAME_US).enumerate() {
+            st.push(Chunk::new(vec![0; 64], pts, i == 5));
+        }
+        st.set_clock(0.0, Some(0));
+        let mut now = 0.0f64;
+        let mut clock_us = 0i64;
+        while now < 0.6 {
+            st.set_clock(now, Some(clock_us));
+            st.step(now);
+            now += 0.001;
+            clock_us += 1000;
+        }
+        assert!(st.error.is_none(), "{:?}", st.error);
+        let mut r = crate::player::PipelineReading::default();
+        st.meter.fill_sends(&mut r);
+        assert_eq!(r.feed.unwrap().sent, 7);
     }
 
     #[test]

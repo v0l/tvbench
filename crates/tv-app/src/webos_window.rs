@@ -206,8 +206,7 @@ struct Autoplay {
 }
 
 fn autoplay_url(name: &str) -> Option<&str> {
-    let url = name.strip_prefix("url ")?.trim();
-    url.contains("://").then_some(url)
+    tv_app::playback::autoplay_target(name).map(|(url, _)| url)
 }
 
 impl Autoplay {
@@ -275,9 +274,9 @@ impl Autoplay {
             return;
         }
         let Some((name, secs)) = self.plan.pop_front() else { return };
-        if let Some(url) = autoplay_url(&name) {
-            log.line(&format!("autoplay url {url} for {secs:.0}s"));
-            app.play_url(url, "autoplay");
+        if let Some((url, start)) = tv_app::playback::autoplay_target(&name) {
+            log.line(&format!("autoplay url {url} from {start} s for {secs:.0}s"));
+            app.play_url(url, "autoplay", start);
             self.current = Some((name, Instant::now(), secs));
             self.last_report = Instant::now();
             return;
