@@ -14,38 +14,37 @@ pub struct ShellNotes {
     banner: Pane,
 }
 
-fn note(
-    pane: &mut Pane,
-    p: &mut Painter,
+struct Look {
     at: (f32, f32),
     max_w: f32,
     align: Align,
-    text: &str,
     px: f32,
     height: f32,
     dark: f32,
-) -> Rect {
-    let glass = SurfaceStyle::new(glass_stack(&ui::theme(), dark));
-    let area = Rect::new(at.0, at.1, max_w, 80.0);
+}
+
+fn note(pane: &mut Pane, p: &mut Painter, look: &Look, text: &str) -> Rect {
+    let glass = SurfaceStyle::new(glass_stack(&ui::theme(), look.dark));
+    let area = Rect::new(look.at.0, look.at.1, look.max_w, 80.0);
     let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
-        t.col().w(max_w).align(align);
+        t.col().w(look.max_w).align(look.align);
         t.toast(NOTE)
             .effects(glass)
-            .max_w(max_w)
-            .h(height)
+            .max_w(look.max_w)
+            .h(look.height)
             .pad_xy(Space::Lg, Space::None)
             .gap(Space::None);
         t.label(text)
             .role(Role::Hint)
-            .text_size(px)
-            .max_w(max_w - 40.0)
+            .text_size(look.px)
+            .max_w(look.max_w - 40.0)
             .wrap_lines(1);
         t.end();
         t.end();
     };
     pane.run(p, area, false, &mut build);
     let r = pane.ui.responses.get(NOTE).rect;
-    Rect::new(at.0 + r.x, at.1 + r.y, r.w, r.h)
+    Rect::new(look.at.0 + r.x, look.at.1 + r.y, r.w, r.h)
 }
 
 impl ShellNotes {
@@ -55,30 +54,26 @@ impl ShellNotes {
     }
 
     pub fn chip(&mut self, p: &mut Painter, right: f32, text: &str) -> Rect {
-        note(
-            &mut self.chip,
-            p,
-            (right - 700.0, 40.0),
-            700.0,
-            Align::End,
-            text,
-            18.0,
-            26.0,
-            0.3,
-        )
+        let look = Look {
+            at: (right - 700.0, 40.0),
+            max_w: 700.0,
+            align: Align::End,
+            px: 18.0,
+            height: 26.0,
+            dark: 0.3,
+        };
+        note(&mut self.chip, p, &look, text)
     }
 
     pub fn banner(&mut self, p: &mut Painter, max_w: f32, text: &str) -> Rect {
-        note(
-            &mut self.banner,
-            p,
-            (96.0, 134.0),
+        let look = Look {
+            at: (96.0, 134.0),
             max_w,
-            Align::Start,
-            text,
-            20.0,
-            28.0,
-            0.35,
-        )
+            align: Align::Start,
+            px: 20.0,
+            height: 28.0,
+            dark: 0.35,
+        };
+        note(&mut self.banner, p, &look, text)
     }
 }

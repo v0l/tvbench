@@ -158,7 +158,7 @@ impl ScanScreen {
         let rows: Vec<crate::scan_cards::ServiceRow> = shown
             .iter()
             .map(|(_, f)| crate::scan_cards::ServiceRow {
-                number: f.number as u32,
+                number: f.number,
                 name: &f.name,
                 radio: f.kind != Kind::Tv,
                 hd: f.hd,
