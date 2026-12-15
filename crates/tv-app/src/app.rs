@@ -2650,7 +2650,7 @@ impl App {
         self.last_hdr_logged = key;
         let colour = colour?;
         Some(format!(
-            "hdr decision {decision:?} for {:?} (mastering {:?}, light {:?}), setting {}, display {}",
+            "hdr decision {decision:?} for {:?} (mastering {:?}, light {:?}), setting {}, display {}, hdmi link {}",
             colour.range,
             colour.mastering,
             colour.light,
@@ -2659,7 +2659,8 @@ impl App {
             } else {
                 "off"
             },
-            self.env.hdr.display_text()
+            self.env.hdr.display_text(),
+            self.hdr_link_text().unwrap_or_else(|| "unknown".into())
         ))
     }
 

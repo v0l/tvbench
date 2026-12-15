@@ -154,6 +154,23 @@ fn the_hdr_decision_is_logged_once_with_its_reason_when_sdr_is_chosen() {
 }
 
 #[test]
+fn the_decision_line_carries_the_display_and_link_rows_of_the_panel() {
+    let env = HdrEnv {
+        kind: DisplayKind::Tv,
+        display_name: Some("BenQ LCD".into()),
+        link_text: Some("1920x1080 60 Hz, RGB, 10 bit fits (from the DRM mode)".into()),
+        ..desktop(Some(SDR), true)
+    };
+    let mut app = playing_hdr10(env);
+    let line = app.take_hdr_decision_line().expect("a decision line");
+    assert!(
+        line.contains("display SDR display (BenQ LCD, no HDR block)")
+            && line.contains("hdmi link 1920x1080 60 Hz, RGB, 10 bit fits (from the DRM mode)"),
+        "{line}"
+    );
+}
+
+#[test]
 fn the_off_setting_wins_over_an_hdr_display() {
     let mut app = playing_hdr10(desktop(Some(PQ), true));
     app.env.settings.hdr_output = false;
