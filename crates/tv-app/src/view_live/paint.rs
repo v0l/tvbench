@@ -181,6 +181,9 @@ impl LiveView {
                 continue;
             };
             self.hits.item(cell.rect, Some(area), idx + 1, 0);
+            if let Some(tile) = cell.tile {
+                lp::show_logo(st, p, tile, c);
+            }
             let row_focus = idx == focus_row;
             for (bi, b) in self.model.blocks(idx).iter().enumerate() {
                 let br = lp::block_rect(&self.model, &g, cell.rect.y, b);
@@ -298,7 +301,7 @@ impl LiveView {
         for row in &rows {
             self.hits.item(row.rect, Some(area), row.index + 1, 0);
             if let (Some(tile), Some(c)) = (row.tile, self.model.channel(row.index)) {
-                lp::paint_logo(st, p, tile, c);
+                lp::show_logo(st, p, tile, c);
             }
         }
     }

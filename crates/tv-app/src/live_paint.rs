@@ -107,17 +107,24 @@ pub fn channel_tile_color(c: &EpgChannel) -> Color {
     }
 }
 
-pub fn paint_logo(st: &mut Stage, p: &mut Painter, r: Rect, c: &EpgChannel) {
+pub fn show_logo(st: &mut Stage, p: &mut Painter, r: Rect, c: &EpgChannel) {
     let Some(url) = &c.logo else {
         return;
     };
     let src = crate::images::ImageSource::Url(url.clone());
     st.tex.want(src.clone(), LOGO_SIZE);
     if let Some(ready) = st.tex.get(&src, LOGO_SIZE) {
-        p.fill(r, 14.0, Hue::LogoPlate.color().alpha(ready.fade));
-        let inner = Rect::new(r.x + 4.0, r.y + 4.0, r.w - 8.0, r.h - 8.0);
-        let uv = crate::ui::cover_uv(ready.size, 1.0, (0.5, 0.5));
-        p.image(ready.tex, inner, 8.0, uv, Hue::Image.color().alpha(ready.fade));
+        glass_bench_ui::channel_logo(
+            p,
+            r,
+            &glass_bench_ui::ChannelLogo {
+                tex: ready.tex,
+                size: ready.size,
+                fade: ready.fade,
+                plate: Hue::LogoPlate.color(),
+            },
+            Hue::Image.color(),
+        );
     }
 }
 
@@ -181,4 +188,3 @@ pub struct DetailLook<'a> {
     pub signal: Option<SignalReading>,
     pub pending: bool,
 }
-

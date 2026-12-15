@@ -10,7 +10,6 @@ app/shell.rs paint_activity_chip
 app/shell.rs paint_menu
 app/shell.rs paint_network_banner
 icons.rs paint_icon
-live_paint.rs paint_logo
 overlay_view.rs paint_menu
 panel.rs paint_backdrop
 ui.rs paint_row
