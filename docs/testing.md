@@ -28,22 +28,22 @@ A new test file needs one `#[path = "../name.rs"] mod name;` line in a group fil
 
 A test never passes or fails on a literal time. Wait for a state or a counter, or derive the bound from what the same run measured (the `WakeupSampler` in `tests/common/wakeup.rs` reports the host wake lateness over the test window). `scripts/check-test-time.sh` fails when a test assert compares against a literal `Duration` or a literal millisecond count and the line is not in `scripts/test-time-baseline.txt`; the baseline lists the members still to convert and only shrinks. `scripts/list-wall-clock-tests.sh` lists every test function that touches a clock, a sleep, a poll or a long frame loop.
 
-The whole workspace run must stay under 10 minutes and every single test under 1 minute. That is a ceiling, not a target: a change makes the suite faster or no slower, and a new test that costs seconds needs a reason. `scripts/check-test-budget.sh` reads the nextest JUnit file and fails when the run wall time passes 10 minutes, when one test passes 1 minute, or when an area passes its budget below (the sum of its test times). CI runs it after the tests. Each budget is the summed test time of its area, one and a half times the worst of three full runs on a loaded 48 core desktop (the summed time swings with the load, the wall time much less).
+The whole workspace run must stay under 10 minutes and every single test under 1 minute. That is a ceiling, not a target: a change makes the suite faster or no slower, and a new test that costs seconds needs a reason. `scripts/check-test-budget.sh` reads the nextest JUnit file and fails when the run wall time passes 10 minutes, when one test passes 1 minute, or when an area passes its budget below. An area budget is the wall time a developer waits when the area's nextest filter runs alone, the median of 3 runs, and no test in it may pass 1 minute. Summed test seconds are not used: they grow with the parallel tests and with host load. Each budget is the median wall time on clean main plus a margin of the larger of twice the spread (slowest minus fastest run) of the 3 measuring runs and half the median (a spread of 0 s on an idle host says nothing about a busy one), rounded up to a whole second; the median and the spread are written in the table. `scripts/check-test-budget.sh --only Navigation` checks one area, `--junit FILE` checks the whole run wall time and the per test limit of a nextest JUnit file.
 
-| Area | Filter | Budget |
-|---|---|---|
-| Decoders and players | `^tv-app(::desktop \|::radio_live \| (audio_probe\|decoder_probe\|platform\|colour_probe\|scan_probe\|radio_player)::)` | 230s |
-| Layout | `tv-app::layout ` | 400s |
-| Navigation | `tv-app::navigation ` | 390s |
-| Player UI | `tv-app::player ` | 210s |
-| Live TV | `tv-app::live ` | 120s |
-| Library | `tv-app::library ` | 200s |
-| System | `tv-app::system ` | 90s |
-| tv-app lib | `^tv-app (?!(audio_probe\|decoder_probe\|platform\|colour_probe\|scan_probe\|radio_player)::)` | 170s |
-| Providers | `^tv-providers` | 130s |
-| Store | `^tv-store` | 80s |
-| Core | `^tv-core` | 100s |
-| Update | `^tv-update` | 20s |
+| Area | Filter | Budget | Median on main | Spread of 3 runs |
+|---|---|---|---|---|
+| Decoders and players | `binary_id(tv-app::desktop) \| binary_id(tv-app::radio_live) \| (binary_id(=tv-app) & test(/^(audio_probe\|decoder_probe\|platform\|colour_probe\|scan_probe\|radio_player)::/))` | 19s | 12.3s | 0.9s |
+| Layout | `binary_id(tv-app::layout)` | 48s | 29.4s | 9.1s |
+| Navigation | `binary_id(tv-app::navigation)` | 62s | 36.4s | 12.8s |
+| Player UI | `binary_id(tv-app::player)` | 27s | 18.0s | 1.0s |
+| Live TV | `binary_id(tv-app::live)` | 21s | 13.7s | 0.7s |
+| Library | `binary_id(tv-app::library)` | 19s | 12.2s | 3.1s |
+| System | `binary_id(tv-app::system)` | 11s | 6.7s | 1.0s |
+| tv-app lib | `binary_id(=tv-app) & not test(/^(audio_probe\|decoder_probe\|platform\|colour_probe\|scan_probe\|radio_player)::/)` | 4s | 2.3s | 0.0s |
+| Providers | `package(tv-providers)` | 10s | 6.1s | 0.0s |
+| Store | `package(tv-store)` | 28s | 18.1s | 3.6s |
+| Core | `package(tv-core)` | 15s | 9.5s | 2.5s |
+| Update | `package(tv-update)` | 5s | 3.0s | 0.0s |
 
 Tests drive `App` in process with synthetic events (`App::input`, `App::press`), a fake player, a fake provider (the Demo and stress libraries) and explicit instants (`Playback::tick_at`), and assert on app state and layout boxes (`player_hits`, `measured_text_boxes`, `panel_rects`), not on screenshots, sleeps or a real sway or server. Nothing may depend on driving the real binary. A test that plays real media waits on player events (a position, a decoded frame) with a deadline, never on a fixed sleep, and never judges a rate against wall time: those checks live in the `slow` profile.
 
