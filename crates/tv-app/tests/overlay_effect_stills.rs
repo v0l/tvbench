@@ -159,5 +159,69 @@ fn the_overlay_surface_stills_at_both_sizes() {
         }
         let p = app.paint(&mut st, w, h);
         save(&mut st, &p, dir, "now_playing", w, h);
+
+        let mut p = Painter::new(w, h);
+        bg(&mut p);
+        let tile = 64.0;
+        let per_row = ((w - 32.0) / (tile + 12.0)).floor().max(1.0) as usize;
+        for (i, key) in tv_app::theme::ICON_KEYS.iter().enumerate() {
+            let x = 16.0 + (i % per_row) as f32 * (tile + 12.0);
+            let y = 16.0 + (i / per_row) as f32 * (tile + 12.0);
+            tv_app::glyphs::icon_badge(&mut p, Rect::new(x, y, tile, tile), key);
+        }
+        let y = 16.0 + (tv_app::theme::ICON_KEYS.len().div_ceil(per_row) as f32) * (tile + 12.0);
+        tv_app::glyphs::skip_glyph(&mut p, Rect::new(16.0, y, tile, tile), Color::WHITE);
+        save(&mut st, &p, dir, "glyphs", w, h);
+
+        let mut p = Painter::new(w, h);
+        bg(&mut p);
+        let mut osd = tv_app::debug_osd::DebugOsd::shown_from_start(true);
+        for i in 0..140 {
+            osd.frame(0.0, 4.0, 8.0 + (i % 23) as f32 * 3.0);
+        }
+        osd.paint(&mut p, &lay, None, "12:00");
+        save(&mut st, &p, dir, "debug_osd", w, h);
+
+        let mut radio = RadioScreen::default();
+        let mut card = ProgrammeCard::default();
+        let mut p = Painter::new(w, h);
+        bg(&mut p);
+        radio.show(
+            &mut card,
+            &mut p,
+            &lay,
+            &RadioLook {
+                title: "Radio One",
+                entry: None,
+                index: 0,
+                now: 600,
+                info: None,
+                status: "Radio",
+                reading: Some(tv_app::player::AudioReading {
+                    frames: 1,
+                    rms: 0.2,
+                    peak: 0.4,
+                }),
+                signal: None,
+                phase_secs: 1.0,
+            },
+        );
+        save(&mut st, &p, dir, "radio_meter", w, h);
+
+        let mut saver = App::new();
+        saver.wait_loaded();
+        saver.settle(1.0);
+        saver.idle_override = Some(5.0);
+        saver.press(tv_core::focus::Key::Up);
+        saver.press(tv_core::focus::Key::Down);
+        saver.settle(8.0);
+        for _ in 0..30 {
+            saver.settle(0.05);
+            st.begin_frame(1.0 / 60.0);
+            let p = saver.paint(&mut st, w, h);
+            st.r.render(&p).unwrap();
+        }
+        let p = saver.paint(&mut st, w, h);
+        save(&mut st, &p, dir, "screensaver", w, h);
     }
 }

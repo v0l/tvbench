@@ -67,16 +67,24 @@ impl DebugOsd {
         let spark = Rect::new(r.x + PAD, r.y + PAD + lines.len() as f32 * LINE_H, text_w, SPARK_H - PAD);
         let values = self.ui.interval_ms.recent(SPARK_BARS);
         let top = values.iter().cloned().fold(50.0f32, f32::max);
-        let bar_w = spark.w / SPARK_BARS as f32;
-        for (i, v) in values.iter().enumerate() {
-            let h = (v / top).clamp(0.02, 1.0) * spark.h;
-            let colour = if *v > crate::play_metrics::STALL_MS {
-                Hue::Stall.color()
-            } else {
-                Hue::Smooth.color()
-            };
-            p.fill(Rect::new(spark.x + i as f32 * bar_w, spark.y + spark.h - h, (bar_w - 1.0).max(1.0), h), 0.0, colour);
-        }
+        let fractions: Vec<f32> = values.iter().map(|v| (v / top).clamp(0.02, 1.0)).collect();
+        glass_bench_ui::bar_columns(
+            p,
+            spark,
+            &fractions,
+            glass_bench_ui::BarColumns {
+                gap: 1.0,
+                radius: 0.0,
+                min_width: 1.0,
+            },
+            &mut |i| {
+                if values[i] > crate::play_metrics::STALL_MS {
+                    Hue::Stall.color()
+                } else {
+                    Hue::Smooth.color()
+                }
+            },
+        );
     }
 }
 

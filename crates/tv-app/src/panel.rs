@@ -1,6 +1,6 @@
 use glass_bench_render::Painter;
 use tv_core::focus::Key;
-use tv_core::geom::{Color, Rect};
+use tv_core::geom::Rect;
 use tv_core::media::MediaId;
 
 use crate::app::Env;
@@ -74,13 +74,4 @@ pub fn show_backdrop(p: &mut Painter, env: &Env) {
             hue: Hue::GlowBlue,
         }],
     );
-}
-
-pub fn meter(p: &mut Painter, x: f32, y: f32, percent: u8, color: Color) {
-    let bars = crate::live::meter_bars(percent);
-    for i in 0..4 {
-        let h = 12.0 + i as f32 * 8.0;
-        let c = if i < bars { color } else { color.alpha(0.2) };
-        p.fill(Rect::new(x + i as f32 * 14.0, y + 36.0 - h, 9.0, h), 2.0, c);
-    }
 }

@@ -146,12 +146,14 @@ pub struct Glow {
 }
 
 pub fn backdrop(p: &mut Painter, full: Rect, wash: crate::theme::Hue, glows: &[Glow]) {
-    glass_bench_ui::backdrop_gradient(p, full, ink(), ink(), wash.color(), 160.0);
-    for g in glows {
-        let c = g.hue.color();
-        p.radial(g.rect, 0.0, c, c.alpha(0.0));
-    }
-    p.snapshot_backdrop();
+    let glows: Vec<glass_bench_ui::Glow> = glows
+        .iter()
+        .map(|g| glass_bench_ui::Glow {
+            rect: g.rect,
+            color: g.hue.color(),
+        })
+        .collect();
+    glass_bench_ui::glowing_backdrop(p, full, ink(), wash.color(), 160.0, &glows);
 }
 
 pub fn paper(a: f32) -> Color {
@@ -258,30 +260,24 @@ impl Backdrop {
         alpha: f32,
     ) -> Option<Color> {
         let (under, over) = self.layers(st, key);
-        let full =
-            |r: &crate::textures::Ready| cover_uv(r.size, rect.w / rect.h.max(1.0), (0.5, 0.5));
-        let mut accent = None;
-        if let Some(r) = under {
-            p.image(
-                r.tex,
-                rect,
-                0.0,
-                full(&r),
-                crate::theme::Hue::Image.color().alpha(alpha * r.fade),
-            );
-            accent = Some(r.accent);
-        }
-        if let Some(r) = over {
-            p.image(
-                r.tex,
-                rect,
-                0.0,
-                full(&r),
-                crate::theme::Hue::Image.color().alpha(alpha * r.fade),
-            );
-            accent = Some(r.accent);
-        }
-        accent
+        let ready: Vec<crate::textures::Ready> = under.into_iter().chain(over).collect();
+        let layers: Vec<glass_bench_ui::CoverLayer> = ready
+            .iter()
+            .map(|r| glass_bench_ui::CoverLayer {
+                tex: r.tex,
+                size: r.size,
+                fade: r.fade,
+            })
+            .collect();
+        glass_bench_ui::cover_layers(
+            p,
+            rect,
+            &layers,
+            (0.5, 0.5),
+            crate::theme::Hue::Image.color(),
+            alpha,
+        );
+        ready.last().map(|r| r.accent)
     }
 
     pub fn paint(&self, st: &mut Stage, p: &mut Painter, rect: Rect, drift: (f32, f32)) -> Color {

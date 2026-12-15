@@ -1,11 +1,11 @@
 use tv_core::geom::Rect;
 use tv_core::media::MediaItem;
 use tv_core::motion::Tween;
-use glass_bench_render::{Painter, TextAlign, TextStyle};
+use glass_bench_render::{Painter, TextAlign};
 
 use crate::layout::Layout;
 use crate::stage::Stage;
-use crate::ui::{self, Backdrop, ink};
+use crate::ui::{self, Backdrop};
 
 pub const SLIDE_SECS: f32 = 12.0;
 
@@ -65,49 +65,53 @@ impl Screensaver {
     ) {
         let full = Rect::new(0.0, 0.0, lay.w, lay.h);
         let Some(item) = self.items.get(self.index).cloned() else {
-            p.fill(full, 0.0, ink());
+            ui::look().wash(p, full, 1.0);
             return;
         };
         self.backdrop.show(st, &item, reduced);
         let drift = ui::drift_for(self.t, reduced);
         self.backdrop.paint(st, p, full, drift);
-        p.snapshot_backdrop();
-        p.blurred_backdrop(full, 0.0, 0.55);
-        p.fill(full, 0.0, ink().alpha(0.42));
-        p.gradient(
+        let sk = ui::skin();
+        glass_bench_ui::dimmed_backdrop(p, &sk, full, 0.55, 0.42);
+        glass_bench_ui::fade_to_ink(
+            p,
+            &sk,
             Rect::new(0.0, lay.h - 440.0, lay.w, 440.0),
-            0.0,
-            ink().alpha(0.0),
-            ink().alpha(0.85),
+            0.85,
             180.0,
         );
         let a = self.fade_in.value();
         p.push_alpha(a);
         let tx = lay.col_x();
         let tw = lay.col_w();
-        p.text(
-            tx,
-            lay.h - 220.0,
+        let line = |size, weight, alpha, width, align| glass_bench_ui::ThemedText {
+            size,
+            weight,
+            alpha,
+            width,
+            lines: 1,
+            align,
+        };
+        glass_bench_ui::themed_text(
+            p,
+            &sk,
+            (tx, lay.h - 220.0),
             &item.title,
-            TextStyle::new(72.0, 700, crate::ui::txt(1.0))
-                .width(tw)
-                .lines(1),
+            line(72.0, 700, 1.0, tw, TextAlign::Left),
         );
-        p.text(
-            tx,
-            lay.h - 130.0,
+        glass_bench_ui::themed_text(
+            p,
+            &sk,
+            (tx, lay.h - 130.0),
             &ui::tag_for(&item).unwrap_or_default(),
-            TextStyle::new(30.0, 500, crate::ui::txt(0.7))
-                .width(900.0)
-                .lines(1),
+            line(30.0, 500, 0.7, 900.0, TextAlign::Left),
         );
-        p.text(
-            lay.right() - 400.0,
-            90.0,
+        glass_bench_ui::themed_text(
+            p,
+            &sk,
+            (lay.right() - 400.0, 90.0),
             clock,
-            TextStyle::new(64.0, 500, crate::ui::txt(0.9))
-                .width(400.0)
-                .align(TextAlign::Right),
+            line(64.0, 500, 0.9, 400.0, TextAlign::Right),
         );
         p.pop_alpha();
     }

@@ -117,20 +117,17 @@ impl RadioScreen {
         }
         let meter_y = (top + tile_size + 70.0).max(y + 40.0);
         let meter_h = if wide { 120.0 } else { 80.0 };
-        let gap = 6.0;
-        let bar_w = ((w - gap * (METER_BARS as f32 - 1.0)) / METER_BARS as f32).max(2.0);
-        for (i, h) in bar_heights(look.reading, look.phase_secs)
-            .iter()
-            .enumerate()
-        {
-            let bh = meter_h * h;
-            let bx = x + i as f32 * (bar_w + gap);
-            p.fill(
-                Rect::new(bx, meter_y + meter_h - bh, bar_w, bh),
-                3.0,
-                paper(0.8),
-            );
-        }
+        glass_bench_ui::bar_columns(
+            p,
+            Rect::new(x, meter_y, w, meter_h),
+            &bar_heights(look.reading, look.phase_secs),
+            glass_bench_ui::BarColumns {
+                gap: 6.0,
+                radius: 3.0,
+                min_width: 2.0,
+            },
+            &mut |_| paper(0.8),
+        );
         if let Some(s) = look.signal {
             let text = crate::live::reading_text(&s);
             let area = Rect::new(x, meter_y + meter_h + 24.0, w, 40.0);
