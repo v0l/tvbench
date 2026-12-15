@@ -276,7 +276,13 @@ impl LiveView {
         if let (Some(pr), Some(url)) = (out.poster, info.and_then(|i| i.poster_url.clone())) {
             let src = crate::images::ImageSource::Url(url);
             st.tex.want(src.clone(), crate::textures::POSTER_SIZE);
-            ui::look().fill(p, pr, 10.0, glass_bench_ui::Tone::Paper, ui::skin().txt(0.08).a);
+            ui::look().fill(
+                p,
+                pr,
+                10.0,
+                glass_bench_ui::Tone::Paper,
+                ui::skin().txt(0.08).a,
+            );
             if let Some(ready) = st.tex.get(&src, crate::textures::POSTER_SIZE) {
                 glass_bench_ui::cover_image(
                     p,

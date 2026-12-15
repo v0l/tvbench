@@ -70,8 +70,20 @@ impl DetailsView {
         }
         if self.loading {
             let look = ui::look();
-            look.fill(p, Rect::new(tx, by, 760.0, 30.0), 10.0, glass_bench_ui::Tone::Paper, 0.09);
-            look.fill(p, Rect::new(tx, by + 46.0, 520.0, 30.0), 10.0, glass_bench_ui::Tone::Paper, 0.06);
+            look.fill(
+                p,
+                Rect::new(tx, by, 760.0, 30.0),
+                10.0,
+                glass_bench_ui::Tone::Paper,
+                0.09,
+            );
+            look.fill(
+                p,
+                Rect::new(tx, by + 46.0, 520.0, 30.0),
+                10.0,
+                glass_bench_ui::Tone::Paper,
+                0.06,
+            );
             by += 100.0;
         }
         self.hits.begin();
@@ -106,14 +118,35 @@ impl DetailsView {
         }
         if !self.item.cast.is_empty() {
             let line = format!("Cast   {}", self.item.cast.join(", "));
-            ui::text_at(p, (tx, by + 118.0 + warn_h), &line, (26.0, 400, 0.62), Some((tw - 80.0).min(1100.0)), 1);
+            ui::text_at(
+                p,
+                (tx, by + 118.0 + warn_h),
+                &line,
+                (26.0, 400, 0.62),
+                Some((tw - 80.0).min(1100.0)),
+                1,
+            );
         }
         if self.item.kind == MediaKind::Channel
             && let Some((now, next)) = ui::now_line(&self.guide, now_secs())
         {
-            ui::text_at(p, (tx, by + 118.0), &now, (28.0, 700, 0.9), Some((tw - 80.0).min(1100.0)), 1);
+            ui::text_at(
+                p,
+                (tx, by + 118.0),
+                &now,
+                (28.0, 700, 0.9),
+                Some((tw - 80.0).min(1100.0)),
+                1,
+            );
             if let Some(next) = next {
-                ui::text_at(p, (tx, by + 162.0), &next, (26.0, 400, 0.62), Some((tw - 80.0).min(1100.0)), 1);
+                ui::text_at(
+                    p,
+                    (tx, by + 162.0),
+                    &next,
+                    (26.0, 400, 0.62),
+                    Some((tw - 80.0).min(1100.0)),
+                    1,
+                );
             }
         }
         p.pop_transform();

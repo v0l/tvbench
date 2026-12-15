@@ -1,11 +1,11 @@
 mod input;
 mod paint;
 
+use glass_bench_core::scroll::{ScrollSnapshot, Scroller};
 use glass_bench_render::Painter;
 use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::{Color, Rect};
 use tv_core::media::{MediaId, MediaItem, MediaKind, Programme};
-use glass_bench_core::scroll::{ScrollSnapshot, Scroller};
 use tv_core::motion::{Tween, curve, time};
 use tv_core::provider::Details;
 
@@ -13,12 +13,12 @@ use crate::app::Env;
 use crate::data::first_children_playable;
 use crate::layout::Layout;
 use crate::page::{PageIo, PageSurface, scroll_by};
-use glass_bench_core::input::Point;
-use glass_bench_core::router::{Hits, Reaction, Surface};
-use glass_bench_core::scroll::FocusVia;
 use crate::stage::Stage;
 use crate::ui::{self, Backdrop, FocusAnim, ink};
 use crate::view_home::Outcome;
+use glass_bench_core::input::Point;
+use glass_bench_core::router::{Hits, Reaction, Surface};
+use glass_bench_core::scroll::FocusVia;
 
 const RAIL_TOP: f32 = 850.0;
 const RAIL_H: f32 = 215.0;

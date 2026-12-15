@@ -1,20 +1,20 @@
+use glass_bench_core::scroll::{ScrollSnapshot, Scroller};
+use glass_bench_render::{Painter, TextStyle};
 use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::{MediaItem, MediaKind};
 use tv_core::motion::spring_cfg;
-use glass_bench_core::scroll::{ScrollSnapshot, Scroller};
-use glass_bench_render::{Painter, TextStyle};
 
 use crate::app::Env;
 use crate::data::Data;
 use crate::layout::Layout;
 use crate::page::{PageIo, PageSurface, scroll_by};
-use glass_bench_core::input::Point;
-use glass_bench_core::router::{Hits, Reaction, Surface};
-use glass_bench_core::scroll::FocusVia;
 use crate::stage::Stage;
 use crate::ui::{self, Backdrop, FocusAnim, ink, paper};
 use crate::view_home::Outcome;
+use glass_bench_core::input::Point;
+use glass_bench_core::router::{Hits, Reaction, Surface};
+use glass_bench_core::scroll::FocusVia;
 
 pub const COLS: usize = 7;
 pub const PITCH_X: f32 = 244.0;
@@ -30,7 +30,9 @@ pub fn poster_scroll(
     height: f32,
     clearance: f32,
 ) -> f32 {
-    let spec = tv_core::scroll::ScrollSpec::new(content_h, view_h, anchor).end_at_anchor().clearance(clearance);
+    let spec = tv_core::scroll::ScrollSpec::new(content_h, view_h, anchor)
+        .end_at_anchor()
+        .clearance(clearance);
     tv_core::scroll::scroll_target(&spec, top, height)
 }
 
@@ -238,7 +240,11 @@ impl LibraryView {
         self.all.get(index).map(|(it, _)| it.title.clone())
     }
 
-    pub fn refresh_items(&mut self, keys: &[String], fill: &dyn Fn(&mut MediaItem) -> bool) -> usize {
+    pub fn refresh_items(
+        &mut self,
+        keys: &[String],
+        fill: &dyn Fn(&mut MediaItem) -> bool,
+    ) -> usize {
         let mut n = 0;
         for (item, _) in &mut self.all {
             if keys.iter().any(|k| *k == item.id.to_string()) && fill(item) {
@@ -308,7 +314,8 @@ impl LibraryView {
 
     fn sync_extent(&mut self, reduced: bool) {
         self.yscroll.set_reduced(reduced);
-        let spec = tv_core::scroll::ScrollSpec::new(self.content_h(), self.view_h, self.anchor).end_at_anchor();
+        let spec = tv_core::scroll::ScrollSpec::new(self.content_h(), self.view_h, self.anchor)
+            .end_at_anchor();
         self.yscroll.set_extent(spec.extent(), self.view_h);
     }
 
@@ -452,7 +459,17 @@ impl LibraryView {
         );
 
         if self.loading {
-            glass_bench_ui::skeleton_row(p, &ui::skin(), x0, 300.0, CARD.0, CARD.1, PITCH_X, self.cols, self.t);
+            glass_bench_ui::skeleton_row(
+                p,
+                &ui::skin(),
+                x0,
+                300.0,
+                CARD.0,
+                CARD.1,
+                PITCH_X,
+                self.cols,
+                self.t,
+            );
             return;
         }
         if self.shown.is_empty() {
@@ -581,7 +598,10 @@ impl PageSurface for LibraryView {
     }
 
     fn scroll_bar(&self, lay: &Layout) -> Option<(&Scroller, Rect)> {
-        Some((&self.yscroll, Rect::new(lay.right(), 260.0, 60.0, self.view_h - 340.0)))
+        Some((
+            &self.yscroll,
+            Rect::new(lay.right(), 260.0, 60.0, self.view_h - 340.0),
+        ))
     }
 }
 

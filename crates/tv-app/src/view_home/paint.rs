@@ -156,8 +156,20 @@ impl HomeView {
 
         if self.empty && self.loading {
             let look = ui::look();
-            look.fill(p, Rect::new(96.0, 250.0, 760.0, 70.0), 14.0, glass_bench_ui::Tone::Paper, 0.10);
-            look.fill(p, Rect::new(96.0, 350.0, 520.0, 28.0), 10.0, glass_bench_ui::Tone::Paper, 0.07);
+            look.fill(
+                p,
+                Rect::new(96.0, 250.0, 760.0, 70.0),
+                14.0,
+                glass_bench_ui::Tone::Paper,
+                0.10,
+            );
+            look.fill(
+                p,
+                Rect::new(96.0, 350.0, 520.0, 28.0),
+                10.0,
+                glass_bench_ui::Tone::Paper,
+                0.07,
+            );
             glass_bench_ui::skeleton_row(
                 p,
                 &ui::skin(),
