@@ -1279,7 +1279,9 @@ impl App {
             Outcome::Sources(cmd) => self.source_command(cmd),
             Outcome::OpenChannels => {
                 self.switch_tab(crate::nav::Destination::Live.index());
-                self.shell.jump_from = Some(shell::JumpOrigin::SettingsRow(crate::view_settings::Pref::LiveTv));
+                self.shell.jump_from = Some(shell::JumpOrigin::SettingsRow(
+                    crate::view_settings::Pref::LiveTv,
+                ));
                 self.focus_content();
             }
             Outcome::PlayLive(id) => {

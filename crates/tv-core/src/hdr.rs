@@ -161,8 +161,12 @@ pub fn surface_block(
         gpu,
         &mut rejected,
     );
-    (out.kind == lumina_video_core::colour::DisplayKind::Sdr)
-        .then(|| rejected.first().map(|r| r.reason.clone()).unwrap_or_default())
+    (out.kind == lumina_video_core::colour::DisplayKind::Sdr).then(|| {
+        rejected
+            .first()
+            .map(|r| r.reason.clone())
+            .unwrap_or_default()
+    })
 }
 
 pub fn limit_to_surface(
@@ -230,13 +234,23 @@ mod tests {
 
     #[test]
     fn a_tv_without_pq_keeps_the_sdr_tone_map() {
-        let d = decide_hdr_output(true, Some(SDR_TV), Some(&content(VideoRange::Hdr10)), HdrLink::Rgb10);
+        let d = decide_hdr_output(
+            true,
+            Some(SDR_TV),
+            Some(&content(VideoRange::Hdr10)),
+            HdrLink::Rgb10,
+        );
         assert_eq!(d, HdrDecision::Sdr(SdrReason::DisplayHasNoPq));
     }
 
     #[test]
     fn a_display_that_was_never_read_is_not_called_sdr_only() {
-        let d = decide_hdr_output(true, None, Some(&content(VideoRange::Hdr10)), HdrLink::Rgb10);
+        let d = decide_hdr_output(
+            true,
+            None,
+            Some(&content(VideoRange::Hdr10)),
+            HdrLink::Rgb10,
+        );
         assert_eq!(d, HdrDecision::Sdr(SdrReason::DisplayNotRead));
     }
 
@@ -255,10 +269,19 @@ mod tests {
             formats: vec!["Bgra8Unorm SRGB".into()],
         };
         let hdr_ok = SurfaceOffer {
-            hdr: SurfaceHdr { pq: true, hlg: true, scrgb: false },
+            hdr: SurfaceHdr {
+                pq: true,
+                hlg: true,
+                scrgb: false,
+            },
             formats: vec!["Rgb10a2Unorm BT2100_PQ".into()],
         };
-        let d = decide_hdr_output(true, Some(PQ_TV), Some(&content(VideoRange::Hdr10)), HdrLink::Rgb10);
+        let d = decide_hdr_output(
+            true,
+            Some(PQ_TV),
+            Some(&content(VideoRange::Hdr10)),
+            HdrLink::Rgb10,
+        );
         assert_eq!(
             limit_to_surface(d, Some(&sdr_only), Some(&gpu)),
             HdrDecision::Sdr(SdrReason::SurfaceHasNoPq)
@@ -268,7 +291,10 @@ mod tests {
         assert_eq!(limit_to_surface(d, Some(&hdr_ok), Some(&gpu)), d);
         assert_eq!(limit_to_surface(d, None, Some(&gpu)), d);
         assert_eq!(limit_to_surface(d, Some(&sdr_only), None), d);
-        let no_ten_bit = GpuCaps { rgb10a2_surface: false, ..gpu.clone() };
+        let no_ten_bit = GpuCaps {
+            rgb10a2_surface: false,
+            ..gpu.clone()
+        };
         assert_eq!(
             limit_to_surface(d, Some(&hdr_ok), Some(&no_ten_bit)),
             HdrDecision::Sdr(SdrReason::SurfaceHasNoPq)

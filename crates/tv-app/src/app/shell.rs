@@ -5,10 +5,10 @@ use tv_core::focus::{FocusGrid, Key, RowSpec};
 use super::{App, Page};
 use crate::nav::Memo;
 use crate::nav::{Destination, Region, Screen as NavScreen};
-use glass_bench_core::router::{Hits, Target};
 use crate::stage::Stage;
 use crate::ui::{self, FocusAnim};
 use crate::view_library::Library;
+use glass_bench_core::router::{Hits, Target};
 
 #[derive(Default)]
 pub struct Shell {
@@ -331,7 +331,12 @@ impl App {
         let w = st.r.measure_text(text, &style).width + 32.0;
         let rect = tv_core::geom::Rect::new(lay.right() - w - 140.0, 40.0, w, 26.0);
         ui::glass(p, rect, 13.0, 0.3);
-        p.text(rect.x + 16.0, rect.y + 1.0, text, style.width(w - 20.0).lines(1));
+        p.text(
+            rect.x + 16.0,
+            rect.y + 1.0,
+            text,
+            style.width(w - 20.0).lines(1),
+        );
     }
 
     fn paint_network_banner(&mut self, st: &mut Stage, p: &mut glass_bench_render::Painter) {

@@ -1,7 +1,7 @@
-use tv_core::media_policy::audio_policy::AudioCodec;
 use tv_core::colour::{ColourInfo, VideoRange};
 use tv_core::dovi::DoviPath;
 use tv_core::hdr::{HdrDecision, SdrReason};
+use tv_core::media_policy::audio_policy::AudioCodec;
 use tv_core::playback::{PlayMethod, PlayReport, StreamInfo, reason_words};
 
 use crate::player::{PipelineReading, Track};
@@ -94,9 +94,11 @@ fn or_unknown(v: Option<String>) -> String {
 
 fn query_param<'a>(url: &'a str, key: &str) -> Option<&'a str> {
     let query = url.split_once('?')?.1;
-    query
-        .split('&')
-        .find_map(|kv| kv.split_once('=').filter(|(k, _)| *k == key).map(|(_, v)| v))
+    query.split('&').find_map(|kv| {
+        kv.split_once('=')
+            .filter(|(k, _)| *k == key)
+            .map(|(_, v)| v)
+    })
 }
 
 pub fn live_label(url: Option<&str>) -> String {
@@ -105,7 +107,10 @@ pub fn live_label(url: Option<&str>) -> String {
         Some(s) if s.starts_with("dvbs") => "Live, satellite".into(),
         Some(s) if s.starts_with("dvbt") => "Live, terrestrial".into(),
         Some(s) if s.starts_with("dvbc") => "Live, cable".into(),
-        _ if url.is_some_and(|u| query_param(u, "freq").is_some() && query_param(u, "sr").is_some()) => {
+        _ if url.is_some_and(|u| {
+            query_param(u, "freq").is_some() && query_param(u, "sr").is_some()
+        }) =>
+        {
             "Live, satellite".into()
         }
         _ => "Live".into(),
@@ -134,10 +139,7 @@ pub fn signal_row_text(r: &tv_core::media::SignalReading) -> String {
     )
 }
 
-pub fn scan_text(
-    interlace: tv_core::scan::Interlace,
-    deinterlaced: bool,
-) -> String {
+pub fn scan_text(interlace: tv_core::scan::Interlace, deinterlaced: bool) -> String {
     if !interlace.is_interlaced() {
         return interlace.words().to_string();
     }
@@ -307,8 +309,10 @@ fn video(i: &Inputs) -> Section {
     rows.push(row(
         "Source",
         resolution(
-            s.and_then(|s| s.width).or_else(|| facts.and_then(|f| f.width)),
-            s.and_then(|s| s.height).or_else(|| facts.and_then(|f| f.height)),
+            s.and_then(|s| s.width)
+                .or_else(|| facts.and_then(|f| f.width)),
+            s.and_then(|s| s.height)
+                .or_else(|| facts.and_then(|f| f.height)),
             s.and_then(|s| s.frame_rate)
                 .or_else(|| facts.and_then(|f| f.frame_rate)),
         ),
@@ -442,7 +446,12 @@ fn handling(c: &ColourInfo, decision: Option<HdrDecision>) -> String {
         };
     }
     match (c.output_transfer(), hdr_out) {
-        (Some(_), false) if decision == Some(HdrDecision::Sdr(tv_core::hdr::SdrReason::DecoderDropsColour)) => {
+        (Some(_), false)
+            if decision
+                == Some(HdrDecision::Sdr(
+                    tv_core::hdr::SdrReason::DecoderDropsColour,
+                )) =>
+        {
             "HDR data lost before display".into()
         }
         (Some(tv_core::colour::Transfer::Sdr), _) => "plays as SDR".into(),
@@ -474,7 +483,11 @@ fn hdr(i: &Inputs) -> Section {
         if let Some(m) = c.mastering.filter(|m| m.max_nits > 0.0) {
             rows.push(row(
                 "Mastering",
-                format!("{} to {} nits", nits_text(m.min_nits), nits_text(m.max_nits)),
+                format!(
+                    "{} to {} nits",
+                    nits_text(m.min_nits),
+                    nits_text(m.max_nits)
+                ),
             ));
         }
         if let Some(l) = c.light.filter(|l| l.max_content_nits > 0.0) {
@@ -598,7 +611,12 @@ fn audio(i: &Inputs) -> Section {
         None => rows.push(row("Track", UNKNOWN)),
     }
     rows.push(row("Output", sink_text(i.reading)));
-    if let Some(note) = i.reading.presented.as_ref().and_then(|p| p.audio_note.clone()) {
+    if let Some(note) = i
+        .reading
+        .presented
+        .as_ref()
+        .and_then(|p| p.audio_note.clone())
+    {
         rows.push(row("Audio", note));
     }
     let passthrough = match &i.reading.presented {
@@ -681,7 +699,10 @@ fn network(i: &Inputs) -> Section {
             rows.push(row("Zap time", format!("{ms} ms")));
         }
         for stage in &i.zap_stages {
-            rows.push(row(&format!("Zap: {}", stage.name.to_lowercase()), format!("{} ms", stage.ms)));
+            rows.push(row(
+                &format!("Zap: {}", stage.name.to_lowercase()),
+                format!("{} ms", stage.ms),
+            ));
         }
     }
     rows.push(row(
@@ -805,7 +826,7 @@ mod tests {
             video_profile: Some("Main 10".into()),
             video_level: Some(5.1),
             frame_rate: Some(23.976),
-                bit_depth: Some(10),
+            bit_depth: Some(10),
         }
     }
 
@@ -881,7 +902,10 @@ mod tests {
             attempts: Vec::new(),
         });
         let info = PlaybackInfo::build(&base(Some(&s), &r, None));
-        assert_eq!(info.value_in("Video", "Decoder"), Some("ffmpeg software, software"));
+        assert_eq!(
+            info.value_in("Video", "Decoder"),
+            Some("ffmpeg software, software")
+        );
         assert_eq!(
             info.value_in("Video", "Why software"),
             Some("hwmedia route plays 8 bit video, this stream is 10 bit")
@@ -1017,7 +1041,10 @@ mod tests {
             info.value_in("HDR", "Why SDR"),
             Some("the display was not read on this platform")
         );
-        assert_eq!(info.value_in("HDR", "Display"), Some("not read on this platform"));
+        assert_eq!(
+            info.value_in("HDR", "Display"),
+            Some("not read on this platform")
+        );
         assert_eq!(info.value_in("HDR", "HDMI link"), None);
         assert!(!info.all_text().contains("TV"));
     }
@@ -1089,16 +1116,24 @@ mod tests {
         inputs.colour = Some(colour);
         inputs.hdr = HdrView {
             setting_auto: true,
-            decision: Some(HdrDecision::Pq { link: HdrLink::Rgb10 }),
+            decision: Some(HdrDecision::Pq {
+                link: HdrLink::Rgb10,
+            }),
             link: None,
             kind: tv_core::hdr::DisplayKind::Monitor,
             display: Some("reports HDR10, up to 400 nits".into()),
             ..HdrView::default()
         };
         let info = PlaybackInfo::build(&inputs);
-        assert_eq!(info.value_in("HDR", "Output"), Some("HDR10 PQ to the display"));
+        assert_eq!(
+            info.value_in("HDR", "Output"),
+            Some("HDR10 PQ to the display")
+        );
         assert_eq!(info.value_in("HDR", "Why SDR"), None);
-        assert_eq!(info.value_in("HDR", "Mastering"), Some("0.0001 to 1000 nits"));
+        assert_eq!(
+            info.value_in("HDR", "Mastering"),
+            Some("0.0001 to 1000 nits")
+        );
         assert_eq!(
             info.value_in("HDR", "Content light"),
             Some("MaxCLL 1000, MaxFALL 400 nits")
@@ -1121,7 +1156,9 @@ mod tests {
             size: (3840, 1604),
             frame_rate: Some(23.976),
             audio_codec: Some("eac3".into()),
-            audio_note: Some("decoded by the app (E-AC-3), output PulseAudio 48000 Hz stereo".into()),
+            audio_note: Some(
+                "decoded by the app (E-AC-3), output PulseAudio 48000 Hz stereo".into(),
+            ),
             audio_plan: Default::default(),
         });
         let t = eac3_track();
@@ -1130,10 +1167,18 @@ mod tests {
         let info = PlaybackInfo::build(&inputs);
         assert_eq!(
             info.value_in("Video", "Decoder"),
-            Some("hwmedia webos hardware decoder, HEVC Main 10 level 5.1, 10 bit 4:2:0, 3840x1604, 23.976 fps")
+            Some(
+                "hwmedia webos hardware decoder, HEVC Main 10 level 5.1, 10 bit 4:2:0, 3840x1604, 23.976 fps"
+            )
         );
-        assert_eq!(info.value_in("HDR", "Handled as"), Some("shown by the TV as HDR10"));
-        assert_eq!(info.value_in("HDR", "Output"), Some("the TV's own picture engine"));
+        assert_eq!(
+            info.value_in("HDR", "Handled as"),
+            Some("shown by the TV as HDR10")
+        );
+        assert_eq!(
+            info.value_in("HDR", "Output"),
+            Some("the TV's own picture engine")
+        );
         assert_eq!(info.value_in("HDR", "Why SDR"), None);
         assert_eq!(
             info.value_in("Audio", "Passthrough"),
@@ -1356,10 +1401,16 @@ mod tests {
         let mut i = live_inputs(&r);
         i.container = Some("mpegts".into());
         let info = PlaybackInfo::build(&i);
-        assert_eq!(info.value_in("Playback", "Play mode"), Some("Live, satellite"));
+        assert_eq!(
+            info.value_in("Playback", "Play mode"),
+            Some("Live, satellite")
+        );
         assert_eq!(info.value_in("Playback", "Container"), Some("MPEG-TS"));
         assert_eq!(info.value_in("Video", "Codec"), Some("H.264 High level 4"));
-        assert_eq!(info.value_in("Video", "Source"), Some("1920x1080 at 25 fps"));
+        assert_eq!(
+            info.value_in("Video", "Source"),
+            Some("1920x1080 at 25 fps")
+        );
         assert_eq!(info.value_in("Video", "Bitrate"), Some("7.4 Mbps"));
         assert_eq!(
             info.value_in("Video", "Scan"),

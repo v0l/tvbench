@@ -96,11 +96,15 @@ impl HdrEnv {
     pub fn setting_hint(&self) -> String {
         let noun = self.noun();
         match self.display {
-            None => format!("The {noun} was not read on this platform, HDR video is tone mapped to SDR"),
+            None => {
+                format!("The {noun} was not read on this platform, HDR video is tone mapped to SDR")
+            }
             Some(d) if d.pq && d.static_metadata_type1 => {
                 let head = format!("The {noun} {}", self.display_text());
                 if self.surface_reason().is_some() {
-                    format!("{head}, but this window cannot ask for HDR, so HDR video is tone mapped to SDR")
+                    format!(
+                        "{head}, but this window cannot ask for HDR, so HDR video is tone mapped to SDR"
+                    )
                 } else {
                     format!("{head}. Auto sends HDR when the video is HDR")
                 }
@@ -325,23 +329,31 @@ impl Controls {
             live: s.live,
             audio_only: s.audio_only,
             outlook: self.outlook_reason.clone(),
-            decoder_note: pb
-                .software_note()
-                .map(str::to_string)
-                .or_else(|| {
-                    (!lumina_video_core::capabilities::ten_bit_native()
-                        && (declared.is_some_and(|c| c.range.is_hdr())
-                            || s.stream_info
-                                .as_ref()
-                                .is_some_and(|i| i.bit_depth.unwrap_or(8) > 8)))
-                    .then(|| "10 bit planes held as 16 bit floats: this GPU has no 16 bit textures".to_string())
-                }),
+            decoder_note: pb.software_note().map(str::to_string).or_else(|| {
+                (!lumina_video_core::capabilities::ten_bit_native()
+                    && (declared.is_some_and(|c| c.range.is_hdr())
+                        || s.stream_info
+                            .as_ref()
+                            .is_some_and(|i| i.bit_depth.unwrap_or(8) > 8)))
+                .then(|| {
+                    "10 bit planes held as 16 bit floats: this GPU has no 16 bit textures"
+                        .to_string()
+                })
+            }),
             attempts: pb.decoder_attempts(),
             container: s.container.clone(),
         };
         self.info = Some(crate::playback_info::PlaybackInfo::build(&inputs));
-        if let Some(hdr) = self.info.as_ref().and_then(|i| i.sections().find(|s| s.title == "HDR")) {
-            let rows: Vec<String> = hdr.rows.iter().map(|r| format!("{}: {}", r.label, r.value)).collect();
+        if let Some(hdr) = self
+            .info
+            .as_ref()
+            .and_then(|i| i.sections().find(|s| s.title == "HDR"))
+        {
+            let rows: Vec<String> = hdr
+                .rows
+                .iter()
+                .map(|r| format!("{}: {}", r.label, r.value))
+                .collect();
             log::debug!("info panel HDR: {}", rows.join("; "));
         }
         self.info_age = 0.0;
@@ -375,7 +387,9 @@ impl Controls {
             paused: s.is_some_and(|s| s.phase == Phase::Paused),
             has_next: s.is_some_and(|s| s.next.is_some()),
             has_prev: false,
-            info_tabs: s.map(|s| info_tabs(s, self.programme_ready)).unwrap_or_default(),
+            info_tabs: s
+                .map(|s| info_tabs(s, self.programme_ready))
+                .unwrap_or_default(),
             chips,
         }
     }
