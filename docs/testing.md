@@ -32,17 +32,17 @@ The whole workspace run must stay under 10 minutes and every single test under 1
 
 | Area | Filter | Budget | Median on main | Spread of 3 runs |
 |---|---|---|---|---|
-| Decoders and players | `binary_id(tv-app::desktop) \| binary_id(tv-app::radio_live) \| (binary_id(=tv-app) & test(/^(audio_probe\|decoder_probe\|platform\|colour_probe\|scan_probe\|radio_player)::/))` | 18s | 11.7s | 0.3s |
-| Layout | `binary_id(tv-app::layout)` | 45s | 29.4s | 1.0s |
-| Navigation | `binary_id(tv-app::navigation)` | 33s | 21.9s | 1.2s |
-| Player UI | `binary_id(tv-app::player)` | 26s | 17.0s | 0.2s |
-| Live TV | `binary_id(tv-app::live)` | 18s | 11.9s | 0.1s |
-| Library | `binary_id(tv-app::library)` | 15s | 9.7s | 0.0s |
-| System | `binary_id(tv-app::system)` | 10s | 6.4s | 0.2s |
+| Decoders and players | `binary_id(tv-app::desktop) \| binary_id(tv-app::radio_live) \| (binary_id(=tv-app) & test(/^(audio_probe\|decoder_probe\|platform\|colour_probe\|scan_probe\|radio_player)::/))` | 19s | 12.3s | 0.9s |
+| Layout | `binary_id(tv-app::layout)` | 48s | 29.4s | 9.1s |
+| Navigation | `binary_id(tv-app::navigation)` | 62s | 36.4s | 12.8s |
+| Player UI | `binary_id(tv-app::player)` | 27s | 18.0s | 1.0s |
+| Live TV | `binary_id(tv-app::live)` | 21s | 13.7s | 0.7s |
+| Library | `binary_id(tv-app::library)` | 19s | 12.2s | 3.1s |
+| System | `binary_id(tv-app::system)` | 11s | 6.7s | 1.0s |
 | tv-app lib | `binary_id(=tv-app) & not test(/^(audio_probe\|decoder_probe\|platform\|colour_probe\|scan_probe\|radio_player)::/)` | 4s | 2.3s | 0.0s |
 | Providers | `package(tv-providers)` | 10s | 6.1s | 0.0s |
-| Store | `package(tv-store)` | 19s | 12.2s | 0.3s |
-| Core | `package(tv-core)` | 10s | 6.4s | 0.9s |
+| Store | `package(tv-store)` | 28s | 18.1s | 3.6s |
+| Core | `package(tv-core)` | 15s | 9.5s | 2.5s |
 | Update | `package(tv-update)` | 5s | 3.0s | 0.0s |
 
 Tests drive `App` in process with synthetic events (`App::input`, `App::press`), a fake player, a fake provider (the Demo and stress libraries) and explicit instants (`Playback::tick_at`), and assert on app state and layout boxes (`player_hits`, `measured_text_boxes`, `panel_rects`), not on screenshots, sleeps or a real sway or server. Nothing may depend on driving the real binary. A test that plays real media waits on player events (a position, a decoded frame) with a deadline, never on a fixed sleep, and never judges a rate against wall time: those checks live in the `slow` profile.
