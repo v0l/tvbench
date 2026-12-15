@@ -5,7 +5,6 @@ use tv_core::geom::Rect;
 use crate::layout::Layout;
 use crate::pane::Pane;
 use crate::playback::{Phase, Session};
-use crate::ui::ink;
 
 #[derive(Default)]
 pub struct NowPlaying {
@@ -35,7 +34,7 @@ impl NowPlaying {
     }
 
     pub fn show(&mut self, p: &mut Painter, s: &Session, lay: &Layout) {
-        p.fill(lay.full, 0.0, ink().alpha(0.94));
+        crate::ui::wash(p, lay.full, 0.94);
         let x = lay.col_x() + 64.0;
         let cw = lay.col_w() - 128.0;
         let status = match &s.phase {

@@ -5,7 +5,6 @@ use tv_core::geom::{Color, Rect};
 
 use crate::overlay_view::{MENU_ROW_H, MenuItem};
 use crate::pane::Pane;
-use crate::theme::Hue;
 use crate::ui;
 
 const PANEL: Id = Id::new("menu-panel");
@@ -116,14 +115,7 @@ impl MenuPanel {
         if s.focus < total {
             self.pane.ui.set_focus(ROW.index(s.focus as u32));
         }
-        p.shadow(
-            s.rect,
-            32.0,
-            50.0,
-            Hue::Shadow.color().alpha(0.5),
-            0.0,
-            12.0,
-        );
+        ui::drop_shadow(p, s.rect, 32.0, 50.0, 12.0);
         self.pane.run(p, s.rect, s.reduced, &mut build);
         let mut out = Vec::new();
         for n in s.first..(s.first + s.shown).min(total) {

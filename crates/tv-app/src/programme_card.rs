@@ -9,7 +9,6 @@ use crate::live_paint::channel_tile_color;
 use crate::page_head::rgb;
 use crate::pane::Pane;
 use crate::stage::Stage;
-use crate::theme::Hue;
 use crate::ui;
 
 pub const CARD_H: f32 = 206.0;
@@ -217,7 +216,7 @@ impl ProgrammeCard {
             t.end();
         };
         self.panel.ui.set_focus(BACK);
-        p.shadow(rect, 32.0, 50.0, Hue::Shadow.color().alpha(0.5), 0.0, 12.0);
+        ui::drop_shadow(p, rect, 32.0, 50.0, 12.0);
         self.panel.run(p, rect, false, &mut build);
         let r = self.panel.ui.responses.get(BACK).rect;
         PanelHits {

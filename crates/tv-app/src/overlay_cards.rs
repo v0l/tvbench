@@ -4,7 +4,6 @@ use glass_bench_widgets::{Align, Id, Query, Responses, Role, Space, Surface, Sur
 use tv_core::geom::{Color, Rect};
 
 use crate::pane::Pane;
-use crate::theme::Hue;
 use crate::ui;
 
 const PILL: Id = Id::new("busy-pill");
@@ -148,7 +147,7 @@ impl OverlayCards {
         self.pane.layout(at, false, &mut build);
         let r = self.pane.ui.responses.get(FIT).rect;
         let rect = Rect::new(origin.0 + r.x, origin.1 + r.y, r.w, r.h);
-        p.shadow(rect, 36.0, 60.0, Hue::Shadow.color().alpha(0.5), 0.0, 14.0);
+        ui::drop_shadow(p, rect, 36.0, 60.0, 14.0);
         self.pane.run(p, at, false, &mut build);
         rect
     }
@@ -172,10 +171,10 @@ impl OverlayCards {
             t.end();
         };
         if shadow {
-            p.shadow(at, 32.0, 50.0, Hue::Shadow.color().alpha(0.5), 0.0, 12.0);
+            ui::drop_shadow(p, at, 32.0, 50.0, 12.0);
         }
         if let Some(c) = ring {
-            p.ring(at.inflate(4.0), 36.0, 4.0, c);
+            ui::ring(p, at.inflate(4.0), 36.0, 4.0, c);
         }
         self.pane.run(p, at, false, &mut build);
         at

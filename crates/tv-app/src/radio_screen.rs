@@ -10,7 +10,7 @@ use crate::live_paint::channel_tile_color;
 use crate::page_head::rgb;
 use crate::pane::Pane;
 use crate::player::AudioReading;
-use crate::ui::{ink, paper};
+use crate::ui::paper;
 
 pub const METER_BARS: usize = 24;
 
@@ -57,7 +57,7 @@ impl RadioScreen {
         lay: &Layout,
         look: &RadioLook,
     ) {
-        p.fill(lay.full, 0.0, ink().alpha(0.97));
+        crate::ui::wash(p, lay.full, 0.97);
         let wide = lay.w >= 900.0;
         let x = lay.col_x() + if wide { 64.0 } else { 24.0 };
         let w = lay.col_w() - if wide { 128.0 } else { 48.0 };
