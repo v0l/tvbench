@@ -115,7 +115,7 @@ impl MenuPanel {
         if s.focus < total {
             self.pane.ui.set_focus(ROW.index(s.focus as u32));
         }
-        ui::drop_shadow(p, s.rect, 32.0, 50.0, 12.0);
+        ui::look().drop_shadow(p, s.rect, 32.0, 50.0, 12.0);
         self.pane.run(p, s.rect, s.reduced, &mut build);
         let mut out = Vec::new();
         for n in s.first..(s.first + s.shown).min(total) {

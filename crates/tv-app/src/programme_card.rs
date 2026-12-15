@@ -216,7 +216,7 @@ impl ProgrammeCard {
             t.end();
         };
         self.panel.ui.set_focus(BACK);
-        ui::drop_shadow(p, rect, 32.0, 50.0, 12.0);
+        ui::look().drop_shadow(p, rect, 32.0, 50.0, 12.0);
         self.panel.run(p, rect, false, &mut build);
         let r = self.panel.ui.responses.get(BACK).rect;
         PanelHits {

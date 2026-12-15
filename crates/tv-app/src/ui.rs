@@ -154,64 +154,6 @@ pub fn backdrop(p: &mut Painter, full: Rect, wash: crate::theme::Hue, glows: &[G
     p.snapshot_backdrop();
 }
 
-pub fn fx(p: &mut Painter, rect: Rect, radius: f32, effects: &[glass_bench_ui::Fx]) {
-    let look = look();
-    let stack = effects
-        .iter()
-        .fold(glass_bench_ui::Stack::new(), |s, f| s.with(*f));
-    glass_bench_ui::effects::paint_stack(
-        p,
-        &stack,
-        rect,
-        radius,
-        look.unit,
-        &look.colors(),
-        look.quality,
-    );
-}
-
-pub fn ring(p: &mut Painter, rect: Rect, radius: f32, width: f32, color: Color) {
-    let look = look();
-    let colors = glass_bench_ui::Colors {
-        accent: color,
-        ..look.colors()
-    };
-    let stack = glass_bench_ui::Stack::new().with(glass_bench_ui::Fx::Border {
-        tone: glass_bench_ui::Tone::Accent,
-        w: width,
-        a: color.a,
-        grow: 0.0,
-    });
-    glass_bench_ui::effects::paint_stack(p, &stack, rect, radius, 1.0, &colors, look.quality);
-}
-
-pub fn wash(p: &mut Painter, rect: Rect, alpha: f32) {
-    fx(
-        p,
-        rect,
-        0.0,
-        &[glass_bench_ui::Fx::Fill {
-            tone: glass_bench_ui::Tone::Ink,
-            a: alpha,
-        }],
-    );
-}
-
-pub fn drop_shadow(p: &mut Painter, rect: Rect, radius: f32, blur: f32, dy: f32) {
-    fx(
-        p,
-        rect,
-        radius,
-        &[glass_bench_ui::Fx::Shadow {
-            tone: glass_bench_ui::Tone::Black,
-            a: 0.5,
-            blur,
-            dx: 0.0,
-            dy,
-        }],
-    );
-}
-
 pub fn paper(a: f32) -> Color {
     glass_bench_ui::read_default_theme(|t| t.paper).alpha(a)
 }

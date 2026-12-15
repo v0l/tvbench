@@ -147,7 +147,7 @@ impl OverlayCards {
         self.pane.layout(at, false, &mut build);
         let r = self.pane.ui.responses.get(FIT).rect;
         let rect = Rect::new(origin.0 + r.x, origin.1 + r.y, r.w, r.h);
-        ui::drop_shadow(p, rect, 36.0, 60.0, 14.0);
+        ui::look().drop_shadow(p, rect, 36.0, 60.0, 14.0);
         self.pane.run(p, at, false, &mut build);
         rect
     }
@@ -171,10 +171,10 @@ impl OverlayCards {
             t.end();
         };
         if shadow {
-            ui::drop_shadow(p, at, 32.0, 50.0, 12.0);
+            ui::look().drop_shadow(p, at, 32.0, 50.0, 12.0);
         }
         if let Some(c) = ring {
-            ui::ring(p, at.inflate(4.0), 36.0, 4.0, c);
+            ui::look().ring(p, at.inflate(4.0), 36.0, 4.0, c);
         }
         self.pane.run(p, at, false, &mut build);
         at

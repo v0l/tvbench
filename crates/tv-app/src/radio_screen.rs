@@ -57,7 +57,7 @@ impl RadioScreen {
         lay: &Layout,
         look: &RadioLook,
     ) {
-        crate::ui::wash(p, lay.full, 0.97);
+        crate::ui::look().wash(p, lay.full, 0.97);
         let wide = lay.w >= 900.0;
         let x = lay.col_x() + if wide { 64.0 } else { 24.0 };
         let w = lay.col_w() - if wide { 128.0 } else { 48.0 };

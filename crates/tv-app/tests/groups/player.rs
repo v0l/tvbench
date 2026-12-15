@@ -35,3 +35,5 @@ mod quality_parity;
 mod real_probe;
 #[path = "../stalled_open.rs"]
 mod stalled_open;
+#[path = "../overlay_effect_stills.rs"]
+mod overlay_effect_stills;
