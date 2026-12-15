@@ -9,9 +9,9 @@ use tv_core::text_field::{Edit, TextField};
 use super::{App, Env, Page};
 use crate::controls::Controls;
 use crate::data::Data;
-use crate::playback::Playback;
-use crate::panel::{Panel, PanelOutcome};
 use crate::page::PageSurface;
+use crate::panel::{Panel, PanelOutcome};
+use crate::playback::Playback;
 use crate::view_home::Outcome;
 use crate::view_network::NetworkView;
 use crate::view_setup::SetupView;
@@ -65,7 +65,13 @@ struct SetupLayer<'a>(&'a mut SetupView);
 struct SourcesLayer<'a>(&'a mut SourceFlow);
 struct NetworkLayer<'a>(&'a mut NetworkView, &'a Env);
 struct PanelLayer<'a>(&'a mut dyn Panel, &'a Env, &'a mut Pending);
-struct PlayerLayer<'a>(&'a mut Controls, &'a mut Playback, &'a Data, &'a mut Pending, Hits);
+struct PlayerLayer<'a>(
+    &'a mut Controls,
+    &'a mut Playback,
+    &'a Data,
+    &'a mut Pending,
+    Hits,
+);
 struct MenuLayer<'a>(&'a mut Pending, Hits);
 
 impl Surface for PlayerLayer<'_> {

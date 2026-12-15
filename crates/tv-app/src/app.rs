@@ -1279,7 +1279,9 @@ impl App {
             Outcome::Sources(cmd) => self.source_command(cmd),
             Outcome::OpenChannels => {
                 self.switch_tab(crate::nav::Destination::Live.index());
-                self.shell.jump_from = Some(shell::JumpOrigin::SettingsRow(crate::view_settings::Pref::LiveTv));
+                self.shell.jump_from = Some(shell::JumpOrigin::SettingsRow(
+                    crate::view_settings::Pref::LiveTv,
+                ));
                 self.focus_content();
             }
             Outcome::PlayLive(id) => {
@@ -2040,9 +2042,11 @@ impl App {
 
     pub fn hdr_link_text(&self) -> Option<String> {
         #[cfg(feature = "os")]
-        return crate::hdmi_link::HdmiLink::load().map(|l| l.value_label());
+        return crate::hdmi_link::HdmiLink::load()
+            .map(|l| l.value_label())
+            .or_else(|| self.env.hdr.link_text.clone());
         #[cfg(not(feature = "os"))]
-        None
+        self.env.hdr.link_text.clone()
     }
 
     pub fn signal_seen(&self) -> bool {
@@ -2646,7 +2650,7 @@ impl App {
         self.last_hdr_logged = key;
         let colour = colour?;
         Some(format!(
-            "hdr decision {decision:?} for {:?} (mastering {:?}, light {:?}), setting {}, display {}",
+            "hdr decision {decision:?} for {:?} (mastering {:?}, light {:?}), setting {}, display {}, hdmi link {}",
             colour.range,
             colour.mastering,
             colour.light,
@@ -2655,7 +2659,8 @@ impl App {
             } else {
                 "off"
             },
-            self.env.hdr.display_text()
+            self.env.hdr.display_text(),
+            self.hdr_link_text().unwrap_or_else(|| "unknown".into())
         ))
     }
 
