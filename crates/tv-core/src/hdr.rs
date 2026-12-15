@@ -10,6 +10,17 @@ pub enum HdrLink {
     Unreachable,
 }
 
+impl HdrLink {
+    pub fn label(self) -> &'static str {
+        match self {
+            HdrLink::Rgb10 => "RGB, 10 bit fits",
+            HdrLink::Ycbcr422 => "YUV 4:2:2, 10 bit fits",
+            HdrLink::Ycbcr420 => "YUV 4:2:0, 10 bit fits",
+            HdrLink::Unreachable => "10 bit does not fit",
+        }
+    }
+}
+
 pub fn tmds_char_rate_hz(pixel_clock_khz: u64, format: HdrLink, bpc: u32) -> u64 {
     let pixel = pixel_clock_khz * 1000;
     match format {

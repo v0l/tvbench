@@ -36,6 +36,7 @@ fn desktop(display: Option<DisplayHdr>, surface_pq: bool) -> HdrEnv {
         kind: DisplayKind::Monitor,
         peak_nits: display.filter(|d| d.pq).map(|_| 400.0),
         display_name: None,
+        link_text: None,
         surface: Some(offer),
         gpu: Some(GpuCaps {
             name: "test gpu".into(),
@@ -254,6 +255,21 @@ fn why_sdr_button_fits_and_is_painted_at_desktop_and_phone_width() {
             glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
         }
     }
+}
+
+#[test]
+fn a_direct_display_link_from_the_drm_mode_reaches_the_hdmi_link_row_without_a_state_file() {
+    let env = HdrEnv {
+        kind: DisplayKind::Tv,
+        link_text: Some("1920x1080 60 Hz, RGB, 10 bit fits (from the DRM mode)".into()),
+        ..desktop(Some(SDR), true)
+    };
+    let app = playing_hdr10(env);
+    assert_eq!(
+        hdr_row(&app, "HDMI link").as_deref(),
+        Some("1920x1080 60 Hz, RGB, 10 bit fits (from the DRM mode)")
+    );
+    assert_eq!(hdr_row(&app, "Verified"), None);
 }
 
 #[test]

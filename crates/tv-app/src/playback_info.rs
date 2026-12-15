@@ -526,10 +526,12 @@ fn hdr(i: &Inputs) -> Section {
             i.hdr.link.clone().unwrap_or_else(|| UNKNOWN.into()),
         ));
     }
-    let hdr_involved = i.colour.is_some_and(|c| c.range.is_hdr())
-        || matches!(i.hdr.decision, Some(HdrDecision::Pq { .. }));
-    if hdr_involved {
-        rows.push(row("Verified", "HDR output not verified on hardware"));
+    let hdr_involved = matches!(i.hdr.decision, Some(HdrDecision::Pq { .. }));
+    if hdr_involved && !presented {
+        rows.push(row(
+            "Verified",
+            "HDR10 is sent to the display, the connector HDR metadata is not read back",
+        ));
     }
     Section { title: "HDR", rows }
 }
@@ -913,7 +915,7 @@ mod tests {
         assert_eq!(info.value_in("HDR", "Output"), Some("HDR10 PQ over HDMI"));
         assert_eq!(
             info.value_in("HDR", "Verified"),
-            Some("HDR output not verified on hardware")
+            Some("HDR10 is sent to the display, the connector HDR metadata is not read back")
         );
         assert_eq!(
             info.value_in("Audio", "Track"),

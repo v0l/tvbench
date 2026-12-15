@@ -50,6 +50,7 @@ pub struct HdrEnv {
     pub kind: tv_core::hdr::DisplayKind,
     pub peak_nits: Option<f32>,
     pub display_name: Option<String>,
+    pub link_text: Option<String>,
     pub surface: Option<lumina_video_core::playback_plan::SurfaceOffer>,
     pub gpu: Option<lumina_video_core::playback_plan::GpuCaps>,
 }

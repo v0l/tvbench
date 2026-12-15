@@ -2040,9 +2040,11 @@ impl App {
 
     pub fn hdr_link_text(&self) -> Option<String> {
         #[cfg(feature = "os")]
-        return crate::hdmi_link::HdmiLink::load().map(|l| l.value_label());
+        return crate::hdmi_link::HdmiLink::load()
+            .map(|l| l.value_label())
+            .or_else(|| self.env.hdr.link_text.clone());
         #[cfg(not(feature = "os"))]
-        None
+        self.env.hdr.link_text.clone()
     }
 
     pub fn signal_seen(&self) -> bool {

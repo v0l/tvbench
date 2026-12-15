@@ -633,6 +633,15 @@ mod real {
             kind: tv_core::hdr::DisplayKind::Tv,
             peak_nits: capability.and_then(|c| c.max_nits),
             display_name: read.name.clone(),
+            link_text: lp.display.device().connected_mode().map(|m| {
+                format!(
+                    "{}x{} {:.0} Hz, {} (from the DRM mode)",
+                    m.width,
+                    m.height,
+                    m.refresh_mhz as f32 / 1000.0,
+                    lp.link.label()
+                )
+            }),
             surface: None,
             gpu: None,
         });

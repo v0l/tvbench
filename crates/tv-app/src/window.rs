@@ -266,6 +266,7 @@ impl Shell {
             },
             peak_nits: display_read.as_ref().and_then(|r| r.1?.max_nits),
             display_name: None,
+        link_text: None,
             surface: Some(offer),
             gpu: Some(gpu_caps),
         });
