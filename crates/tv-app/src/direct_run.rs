@@ -139,6 +139,8 @@ pub struct DirectLoop<S, H, D, T> {
     last_mode: Option<OutputMode>,
     last_plan: Option<SurfacePlan>,
     switched: Option<tv_core::refresh::Mode>,
+    started: Instant,
+    pub last_metrics_line: Option<String>,
 }
 
 impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
@@ -164,6 +166,8 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
             last_mode: None,
             last_plan: None,
             switched: None,
+            started: Instant::now(),
+            last_metrics_line: None,
         }
     }
 
@@ -203,6 +207,10 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
     ) -> Result<PresentOutcome, String> {
         let started = Instant::now();
         self.app.step(dt);
+        if let Some(line) = self.app.metrics_log_line(self.started.elapsed().as_secs_f64()) {
+            log::info!("{line}");
+            self.last_metrics_line = Some(line);
+        }
         let decision = if decision.is_hdr() && !self.target.pq_formats().contains(&HDR_FORMAT) {
             HdrDecision::Sdr(SdrReason::DisplayHasNoPq)
         } else {
