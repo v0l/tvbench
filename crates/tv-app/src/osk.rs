@@ -1,4 +1,4 @@
-use glass_bench_render::{Painter, TextStyle};
+use glass_bench_render::Painter;
 use glass_bench_ui::{KeyTone, key};
 use tv_core::geom::Rect;
 
@@ -27,24 +27,26 @@ pub fn show_entry(
     lay: &crate::layout::Layout,
     e: &EntryPaint,
 ) {
-    use crate::ui::{glass, txt};
+    use crate::ui::{self, glass};
     let dy = lay.vshift();
     let x = lay.col_x();
-    p.text(
-        x,
-        110.0 + dy,
+    ui::text_at(
+        p,
+        (x, 110.0 + dy),
         e.title,
-        TextStyle::new(52.0, 700, txt(1.0))
-            .width(lay.col_w().min(1080.0))
-            .lines(1),
+        (52.0, 700, 1.0),
+        Some(lay.col_w().min(1080.0)),
+        1,
     );
-    p.text(
-        x,
-        178.0 + dy,
+    glass_bench_ui::colored_text(
+        p,
+        (x, 178.0 + dy),
         e.line,
-        TextStyle::new(26.0, 400, e.line_color)
-            .width(lay.col_w())
-            .lines(1),
+        glass_bench_ui::ColoredText {
+            width: Some(lay.col_w()),
+            lines: 1,
+            ..glass_bench_ui::ColoredText::new(26.0, 400, e.line_color)
+        },
     );
     let field = Rect::new(x, 232.0 + dy, 1068.0f32.min(lay.col_w()), 104.0);
     glass(p, field, 52.0, 0.28);

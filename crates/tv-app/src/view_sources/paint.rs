@@ -82,49 +82,49 @@ impl SourceUi {
             } else {
                 "Nothing usable found on your network".to_string()
             };
-            p.text(
-                x,
-                ly,
-                &label,
-                TextStyle::new(30.0, 700, txt(0.8))
-                    .width(w - 120.0)
-                    .lines(1),
-            );
+            ui::text_at(p, (x, ly), &label, (30.0, 700, 0.8), Some(w - 120.0), 1);
             for (i, line) in summary.iter().enumerate() {
-                p.text(
-                    x,
-                    ly + label_h - 6.0 + i as f32 * 34.0,
+                ui::text_at(
+                    p,
+                    (x, ly + label_h - 6.0 + i as f32 * 34.0),
                     line,
-                    TextStyle::new(24.0, 400, txt(0.62)).width(w).lines(1),
+                    (24.0, 400, 0.62),
+                    Some(w),
+                    1,
                 );
             }
             if ed.is_detecting() {
                 let bar = Rect::new(x + w - 100.0, ly + 14.0, 100.0, 8.0);
-                p.fill(bar, 4.0, paper(0.12));
+                let look = ui::look();
+                look.fill(p, bar, 4.0, glass_bench_ui::Tone::Paper, 0.12);
                 let sweep = if env.settings.reduced {
                     0.4
                 } else {
                     (self.t * 0.8).rem_euclid(1.0)
                 };
                 p.push_clip(bar);
-                p.fill(
+                look.fill(
+                    p,
                     Rect::new(bar.x - 40.0 + (bar.w + 40.0) * sweep, bar.y, 40.0, bar.h),
                     4.0,
-                    paper(0.85),
+                    glass_bench_ui::Tone::Paper,
+                    0.85,
                 );
                 p.pop_clip();
             }
         }
         let ty = top + det_block - shift;
-        p.text(
-            x,
-            ty,
+        ui::text_at(
+            p,
+            (x, ty),
             if detected > 0 || ed.is_detecting() || !summary.is_empty() {
                 "Or pick a kind of source"
             } else {
                 "Pick a kind of source"
             },
-            TextStyle::new(30.0, 700, txt(0.8)).width(w).lines(1),
+            (30.0, 700, 0.8),
+            Some(w),
+            1,
         );
         for (i, item) in items.iter().enumerate() {
             let mut r = place(i);
@@ -213,13 +213,18 @@ impl SourceUi {
                 let ready = device.and_then(|u| st.icon_for(u));
                 match ready {
                     Some(r) => {
-                        let uv = crate::ui::cover_uv(r.size, 1.0, (0.5, 0.5));
-                        p.image(
-                            r.tex,
+                        glass_bench_ui::cover_image(
+                            p,
+                            glass_bench_ui::CoverLayer {
+                                tex: r.tex,
+                                size: r.size,
+                                fade: r.fade,
+                            },
                             badge,
                             badge.h * 0.28,
-                            uv,
-                            Hue::Image.color().alpha(r.fade),
+                            (0.5, 0.5),
+                            Hue::Image.color(),
+                            1.0,
                         );
                     }
                     None => crate::glyphs::icon_badge(p, badge, k),
@@ -228,7 +233,7 @@ impl SourceUi {
             None => crate::glyphs::skip_glyph(p, badge, main),
         }
         if focused && ui::high_contrast() {
-            p.ring(r.inflate(5.0), 40.0, 5.0, Hue::FocusRing.color());
+            ui::look().ring(p, r.inflate(5.0), 40.0, 5.0, Hue::FocusRing.color());
         }
     }
 

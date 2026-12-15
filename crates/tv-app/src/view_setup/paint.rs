@@ -147,20 +147,26 @@ impl SetupView {
             return;
         };
         let g = self.geo;
-        let title = TextStyle::new(52.0, 700, txt(1.0))
-            .width(g.col_w.min(1080.0))
-            .lines(1);
-        p.text(g.x, 160.0 + g.dy, &copy.title, title);
+        ui::text_at(
+            p,
+            (g.x, 160.0 + g.dy),
+            &copy.title,
+            (52.0, 700, 1.0),
+            Some(g.col_w.min(1080.0)),
+            1,
+        );
         let lift = if g.stacked { 60.0 } else { 0.0 };
         if g.stacked {
-            p.text(
-                g.x,
-                222.0 + g.dy,
+            glass_bench_ui::colored_text(
+                p,
+                (g.x, 222.0 + g.dy),
                 &copy.sub,
-                TextStyle::new(28.0, 400, txt(0.72))
-                    .width(g.col_w)
-                    .lines(2)
-                    .leading(1.3),
+                glass_bench_ui::ColoredText {
+                    width: Some(g.col_w),
+                    lines: 2,
+                    leading: Some(1.3),
+                    ..glass_bench_ui::ColoredText::new(28.0, 400, txt(0.72))
+                },
             );
         }
         let keys_x = g.x;
@@ -191,20 +197,28 @@ impl SetupView {
         }
         let side = Rect::new(g.x + 1164.0, 262.0 + g.dy, 564.0, 440.0);
         ui::glass(p, side, 40.0, 0.2);
-        let sub = TextStyle::new(30.0, 400, txt(0.78))
-            .width(side.w - 80.0)
-            .lines(8)
-            .leading(1.45);
-        p.text(side.x + 40.0, side.y + 40.0, &copy.sub, sub);
+        glass_bench_ui::colored_text(
+            p,
+            (side.x + 40.0, side.y + 40.0),
+            &copy.sub,
+            glass_bench_ui::ColoredText {
+                width: Some(side.w - 80.0),
+                lines: 8,
+                leading: Some(1.45),
+                ..glass_bench_ui::ColoredText::new(30.0, 400, txt(0.78))
+            },
+        );
         let hint = "Arrows move, select types a key. A keyboard plugged into the box works too.";
-        p.text(
-            side.x + 40.0,
-            side.bottom() - 150.0,
+        glass_bench_ui::colored_text(
+            p,
+            (side.x + 40.0, side.bottom() - 150.0),
             hint,
-            TextStyle::new(26.0, 400, txt(0.55))
-                .width(side.w - 80.0)
-                .lines(4)
-                .leading(1.4),
+            glass_bench_ui::ColoredText {
+                width: Some(side.w - 80.0),
+                lines: 4,
+                leading: Some(1.4),
+                ..glass_bench_ui::ColoredText::new(26.0, 400, txt(0.55))
+            },
         );
     }
 }

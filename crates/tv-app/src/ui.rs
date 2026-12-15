@@ -283,7 +283,7 @@ impl Backdrop {
     pub fn paint(&self, st: &mut Stage, p: &mut Painter, rect: Rect, drift: (f32, f32)) -> Color {
         let mix = self.cross.mix();
         let mut accent = theme().accent;
-        p.fill(rect, 0.0, ink());
+        look().wash(p, rect, 1.0);
         p.push_clip(rect);
         p.push_scale_about(rect.x + rect.w * 0.5, rect.y + rect.h * 0.5, 1.07);
         p.push_translate(drift.0, drift.1);
@@ -409,6 +409,30 @@ pub fn button(
 
 pub fn clock(p: &mut Painter, text: &str, lay: &Layout) {
     clock_at(p, text, lay.right(), 70.0);
+}
+
+pub fn text_at(
+    p: &mut Painter,
+    at: (f32, f32),
+    text: &str,
+    face: (f32, u16, f32),
+    width: Option<f32>,
+    lines: usize,
+) {
+    glass_bench_ui::themed_text(
+        p,
+        &skin(),
+        at,
+        text,
+        glass_bench_ui::ThemedText {
+            size: face.0,
+            weight: face.1,
+            alpha: face.2,
+            width: width.unwrap_or(10000.0),
+            lines,
+            align: TextAlign::Left,
+        },
+    );
 }
 
 pub fn clock_at(p: &mut Painter, text: &str, x_right: f32, y: f32) {

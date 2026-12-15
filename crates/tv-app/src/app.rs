@@ -2720,7 +2720,9 @@ impl App {
                 Rect::new(right, hole.y, w - right, hole.h),
             ] {
                 if bar.w > 0.0 && bar.h > 0.0 {
-                    p.fill(bar, 0.0, crate::theme::Hue::Letterbox.color());
+                    crate::ui::look()
+                        .with_accent(crate::theme::Hue::Letterbox.color())
+                        .fill(&mut p, bar, 0.0, glass_bench_ui::Tone::Accent, 1.0);
                 }
             }
         }
@@ -2759,13 +2761,18 @@ impl App {
             }
         }
         if let (true, Some((tex, size))) = (self.video_on_screen(), self.video_backdrop) {
-            p.image_cover(
-                tex,
-                size,
+            glass_bench_ui::cover_image(
+                &mut p,
+                glass_bench_ui::CoverLayer {
+                    tex,
+                    size,
+                    fade: 1.0,
+                },
                 lay.full,
                 0.0,
                 (0.5, 0.5),
                 crate::theme::Hue::Image.color(),
+                1.0,
             );
         }
         let hits = self

@@ -211,12 +211,7 @@ impl SourceUi {
         p.push_alpha(e);
         p.push_translate(0.0, (1.0 - e) * 36.0);
         if !self.heading.is_empty() {
-            p.text(
-                lay.col_x(),
-                58.0,
-                self.heading,
-                TextStyle::new(38.0, 700, txt(0.7)),
-            );
+            ui::text_at(p, (lay.col_x(), 58.0), self.heading, (38.0, 700, 0.7), None, 0);
             ui::clock(p, &st.wall, &lay);
         }
         if ed.keyboard().is_some() {

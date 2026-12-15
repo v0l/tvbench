@@ -276,15 +276,20 @@ impl LiveView {
         if let (Some(pr), Some(url)) = (out.poster, info.and_then(|i| i.poster_url.clone())) {
             let src = crate::images::ImageSource::Url(url);
             st.tex.want(src.clone(), crate::textures::POSTER_SIZE);
-            p.fill(pr, 10.0, txt(0.08));
+            ui::look().fill(p, pr, 10.0, glass_bench_ui::Tone::Paper, ui::skin().txt(0.08).a);
             if let Some(ready) = st.tex.get(&src, crate::textures::POSTER_SIZE) {
-                let uv = crate::ui::cover_uv(ready.size, pr.w / pr.h, (0.5, 0.5));
-                p.image(
-                    ready.tex,
+                glass_bench_ui::cover_image(
+                    p,
+                    glass_bench_ui::CoverLayer {
+                        tex: ready.tex,
+                        size: ready.size,
+                        fade: ready.fade,
+                    },
                     pr,
                     10.0,
-                    uv,
-                    crate::theme::Hue::Image.color().alpha(ready.fade),
+                    (0.5, 0.5),
+                    crate::theme::Hue::Image.color(),
+                    1.0,
                 );
             }
         }
@@ -348,8 +353,17 @@ impl LiveView {
         let style = TextStyle::new(64.0, 800, ui::ink()).width(300.0).lines(1);
         let w = st.r.measure_text(&self.entry, &style).width + 80.0;
         let r = Rect::new(g.x + g.w * 0.5 - w * 0.5, g.area.y + 30.0, w, 110.0);
-        p.fill(r, 40.0, paper(0.96));
-        p.text(r.x + 40.0, r.y + 14.0, &self.entry, style);
+        ui::look().fill(p, r, 40.0, glass_bench_ui::Tone::Paper, 0.96);
+        glass_bench_ui::colored_text(
+            p,
+            (r.x + 40.0, r.y + 14.0),
+            &self.entry,
+            glass_bench_ui::ColoredText {
+                width: Some(300.0),
+                lines: 1,
+                ..glass_bench_ui::ColoredText::new(64.0, 800, ui::ink())
+            },
+        );
     }
 
     pub fn focused_rect(&self) -> Option<Rect> {

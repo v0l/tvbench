@@ -101,18 +101,15 @@ fn show_bubble(
     let rect = bubble_rect(seek, bar.y, knob_x, w, h, BUBBLE_LIFT);
     bubble(p, &skin, rect, &label, BUBBLE_LABEL_H, BUBBLE_SIZE);
     if let Some(c) = crop {
-        let img = Rect::new(
-            rect.x + (rect.w - c.size.0) * 0.5,
-            rect.y + 8.0,
-            c.size.0,
-            c.size.1,
-        );
-        p.image(
-            c.tex,
-            img,
-            12.0,
-            Rect::new(c.uv[0], c.uv[1], c.uv[2] - c.uv[0], c.uv[3] - c.uv[1]),
-            Hue::Image.color(),
+        glass_bench_ui::bubble_thumb(
+            p,
+            rect,
+            glass_bench_ui::BubbleThumb {
+                tex: c.tex,
+                size: c.size,
+                uv: Rect::new(c.uv[0], c.uv[1], c.uv[2] - c.uv[0], c.uv[3] - c.uv[1]),
+                tint: Hue::Image.color(),
+            },
         );
     }
 }

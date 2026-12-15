@@ -1,6 +1,6 @@
 mod paint;
 
-use glass_bench_render::{Painter, TextStyle};
+use glass_bench_render::Painter;
 use tv_core::focus::Key;
 use tv_core::geom::Rect;
 use tv_core::motion::{Spring, Tween, curve, spring_cfg, time};

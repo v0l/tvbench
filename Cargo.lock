@@ -2350,7 +2350,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_core"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=1f5236781869596d683562721223c475ecdb5d74#1f5236781869596d683562721223c475ecdb5d74"
+source = "git+https://github.com/v0l/glass_bench?rev=eb6eb2c693985821c016cb69b9b8d494d2aa50b3#eb6eb2c693985821c016cb69b9b8d494d2aa50b3"
 dependencies = [
  "libm",
  "serde",
@@ -2360,12 +2360,12 @@ dependencies = [
 [[package]]
 name = "glass_bench_fonts"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=1f5236781869596d683562721223c475ecdb5d74#1f5236781869596d683562721223c475ecdb5d74"
+source = "git+https://github.com/v0l/glass_bench?rev=eb6eb2c693985821c016cb69b9b8d494d2aa50b3#eb6eb2c693985821c016cb69b9b8d494d2aa50b3"
 
 [[package]]
 name = "glass_bench_paint"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=1f5236781869596d683562721223c475ecdb5d74#1f5236781869596d683562721223c475ecdb5d74"
+source = "git+https://github.com/v0l/glass_bench?rev=eb6eb2c693985821c016cb69b9b8d494d2aa50b3#eb6eb2c693985821c016cb69b9b8d494d2aa50b3"
 dependencies = [
  "bytemuck",
  "glass_bench_core",
@@ -2374,7 +2374,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_render"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=1f5236781869596d683562721223c475ecdb5d74#1f5236781869596d683562721223c475ecdb5d74"
+source = "git+https://github.com/v0l/glass_bench?rev=eb6eb2c693985821c016cb69b9b8d494d2aa50b3#eb6eb2c693985821c016cb69b9b8d494d2aa50b3"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2392,7 +2392,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_ui"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=1f5236781869596d683562721223c475ecdb5d74#1f5236781869596d683562721223c475ecdb5d74"
+source = "git+https://github.com/v0l/glass_bench?rev=eb6eb2c693985821c016cb69b9b8d494d2aa50b3#eb6eb2c693985821c016cb69b9b8d494d2aa50b3"
 dependencies = [
  "glass_bench_core",
  "glass_bench_paint",
@@ -2404,7 +2404,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_widgets"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=1f5236781869596d683562721223c475ecdb5d74#1f5236781869596d683562721223c475ecdb5d74"
+source = "git+https://github.com/v0l/glass_bench?rev=eb6eb2c693985821c016cb69b9b8d494d2aa50b3#eb6eb2c693985821c016cb69b9b8d494d2aa50b3"
 dependencies = [
  "glass_bench_core",
  "glass_bench_paint",

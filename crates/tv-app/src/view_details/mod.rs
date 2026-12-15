@@ -1,7 +1,7 @@
 mod input;
 mod paint;
 
-use glass_bench_render::{Painter, TextStyle};
+use glass_bench_render::Painter;
 use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::{Color, Rect};
 use tv_core::media::{MediaId, MediaItem, MediaKind, Programme};
@@ -17,7 +17,7 @@ use glass_bench_core::input::Point;
 use glass_bench_core::router::{Hits, Reaction, Surface};
 use glass_bench_core::scroll::FocusVia;
 use crate::stage::Stage;
-use crate::ui::{self, Backdrop, FocusAnim, ink, paper};
+use crate::ui::{self, Backdrop, FocusAnim, ink};
 use crate::view_home::Outcome;
 
 const RAIL_TOP: f32 = 850.0;

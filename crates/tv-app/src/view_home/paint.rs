@@ -31,17 +31,13 @@ impl HomeView {
     ) {
         let top = (r.ry - 80.0).max(NAV_BOTTOM);
         p.push_clip(rail_clip(lay, r.ry, top));
-        p.text(
-            96.0,
-            (r.ry - 66.0).max(NAV_BOTTOM),
+        ui::text_at(
+            p,
+            (96.0, (r.ry - 66.0).max(NAV_BOTTOM)),
             r.title,
-            TextStyle::new(
-                34.0,
-                700,
-                crate::ui::txt(if r.focused { 1.0 } else { 0.72 }),
-            )
-            .width(1200.0)
-            .lines(1),
+            (34.0, 700, if r.focused { 1.0 } else { 0.72 }),
+            Some(1200.0),
+            1,
         );
         let (cw, ch, pitch) = self.pitch(r.grid_row);
         let sx = self.xscroll[r.grid_row].offset();
@@ -159,8 +155,9 @@ impl HomeView {
         ui::clock(p, &st.wall, &lay);
 
         if self.empty && self.loading {
-            p.fill(Rect::new(96.0, 250.0, 760.0, 70.0), 14.0, paper(0.10));
-            p.fill(Rect::new(96.0, 350.0, 520.0, 28.0), 10.0, paper(0.07));
+            let look = ui::look();
+            look.fill(p, Rect::new(96.0, 250.0, 760.0, 70.0), 14.0, glass_bench_ui::Tone::Paper, 0.10);
+            look.fill(p, Rect::new(96.0, 350.0, 520.0, 28.0), 10.0, glass_bench_ui::Tone::Paper, 0.07);
             glass_bench_ui::skeleton_row(
                 p,
                 &ui::skin(),

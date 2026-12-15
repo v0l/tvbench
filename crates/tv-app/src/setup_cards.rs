@@ -55,8 +55,10 @@ impl SetupCards {
 
     pub fn done(&mut self, p: &mut Painter, ring: Rect) {
         let green = Hue::Success.color();
-        p.glow(ring, ring.w * 0.5, 60.0, green.alpha(0.35));
-        p.fill(ring, ring.w * 0.5, green);
+        let look = ui::look().with_accent(green);
+        let radius = ring.w * 0.5;
+        look.glow(p, ring, radius, 60.0, glass_bench_ui::Tone::Accent, 0.35);
+        look.fill(p, ring, radius, glass_bench_ui::Tone::Accent, 1.0);
         glass_bench_ui::icon(p, ring, glass_bench_ui::Icon::Check, "", 700, ui::ink());
     }
 

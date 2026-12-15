@@ -116,7 +116,9 @@ impl OverlayCards {
         let origin = Rect::new(right_top.0 - r.w - r.x, right_top.1 - r.y, max_w, 140.0);
         let rect = Rect::new(right_top.0 - r.w, right_top.1, r.w, r.h);
         if focused {
-            p.glow(rect, 44.0, 50.0, accent.alpha(0.55));
+            ui::look()
+                .with_accent(accent)
+                .glow(p, rect, 44.0, 50.0, glass_bench_ui::Tone::Accent, 0.55);
         }
         self.pane.run(p, origin, false, &mut build);
         rect

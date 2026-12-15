@@ -24,7 +24,7 @@ use crate::live::{epg_channels, epg_events};
 use crate::live_paint::{self as lp, DetailLook, Geo};
 use crate::live_rows::Window as LiveWindow;
 use crate::stage::Stage;
-use crate::ui::{self, paper, txt};
+use crate::ui;
 use crate::view_home::Outcome;
 use glass_bench_core::router::Hits;
 

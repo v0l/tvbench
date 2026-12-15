@@ -14,7 +14,7 @@ impl DetailsView {
         p.snapshot_backdrop();
         p.push_alpha(e);
         p.blurred_backdrop(full, 0.0, 0.85);
-        p.fill(full, 0.0, ink().alpha(0.5));
+        ui::look().wash(p, full, 0.5);
         p.gradient(
             Rect::new(full.x, full.y, full.w, 300.0),
             0.0,
@@ -49,12 +49,7 @@ impl DetailsView {
             Some(s) => format!("{}   from {}", self.item.kind.label(), s),
             None => self.item.kind.label().to_string(),
         };
-        p.text(
-            tx,
-            220.0 + dy,
-            &kind,
-            TextStyle::new(28.0, 500, crate::ui::txt(0.7)).width(600.0),
-        );
+        ui::text_at(p, (tx, 220.0 + dy), &kind, (28.0, 500, 0.7), Some(600.0), 0);
         let end = ui::hero_text(
             st,
             p,
@@ -74,8 +69,9 @@ impl DetailsView {
             by += 130.0;
         }
         if self.loading {
-            p.fill(Rect::new(tx, by, 760.0, 30.0), 10.0, paper(0.09));
-            p.fill(Rect::new(tx, by + 46.0, 520.0, 30.0), 10.0, paper(0.06));
+            let look = ui::look();
+            look.fill(p, Rect::new(tx, by, 760.0, 30.0), 10.0, glass_bench_ui::Tone::Paper, 0.09);
+            look.fill(p, Rect::new(tx, by + 46.0, 520.0, 30.0), 10.0, glass_bench_ui::Tone::Paper, 0.06);
             by += 100.0;
         }
         self.hits.begin();
@@ -110,35 +106,14 @@ impl DetailsView {
         }
         if !self.item.cast.is_empty() {
             let line = format!("Cast   {}", self.item.cast.join(", "));
-            p.text(
-                tx,
-                by + 118.0 + warn_h,
-                &line,
-                TextStyle::new(26.0, 400, crate::ui::txt(0.62))
-                    .width((tw - 80.0).min(1100.0))
-                    .lines(1),
-            );
+            ui::text_at(p, (tx, by + 118.0 + warn_h), &line, (26.0, 400, 0.62), Some((tw - 80.0).min(1100.0)), 1);
         }
         if self.item.kind == MediaKind::Channel
             && let Some((now, next)) = ui::now_line(&self.guide, now_secs())
         {
-            p.text(
-                tx,
-                by + 118.0,
-                &now,
-                TextStyle::new(28.0, 700, crate::ui::txt(0.9))
-                    .width((tw - 80.0).min(1100.0))
-                    .lines(1),
-            );
+            ui::text_at(p, (tx, by + 118.0), &now, (28.0, 700, 0.9), Some((tw - 80.0).min(1100.0)), 1);
             if let Some(next) = next {
-                p.text(
-                    tx,
-                    by + 162.0,
-                    &next,
-                    TextStyle::new(26.0, 400, crate::ui::txt(0.62))
-                        .width((tw - 80.0).min(1100.0))
-                        .lines(1),
-                );
+                ui::text_at(p, (tx, by + 162.0), &next, (26.0, 400, 0.62), Some((tw - 80.0).min(1100.0)), 1);
             }
         }
         p.pop_transform();
@@ -154,12 +129,7 @@ impl DetailsView {
                 _ => "Contents",
             };
             p.push_alpha(text_a);
-            p.text(
-                96.0 + dx,
-                790.0 + dy,
-                title,
-                TextStyle::new(34.0, 700, crate::ui::txt(0.9)),
-            );
+            ui::text_at(p, (96.0 + dx, 790.0 + dy), title, (34.0, 700, 0.9), None, 0);
             p.push_clip(Rect::new(0.0, 820.0 + dy, lay.w, 260.0));
             let sx = self.xscroll.offset();
             for (i, c) in kids.iter().enumerate() {

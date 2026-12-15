@@ -394,18 +394,13 @@ impl LibraryView {
         self.backdrop.paint(st, p, full, drift);
         p.snapshot_backdrop();
         p.blurred_backdrop(full, 0.0, 0.9);
-        p.fill(full, 0.0, ink().alpha(0.62));
+        ui::look().wash(p, full, 0.62);
 
         self.hits.begin();
         ui::clock(p, &st.wall, &lay);
         let x0 = self.x0;
 
-        p.text(
-            x0,
-            160.0,
-            self.lib.title(),
-            TextStyle::new(52.0, 700, crate::ui::txt(1.0)),
-        );
+        ui::text_at(p, (x0, 160.0), self.lib.title(), (52.0, 700, 1.0), None, 0);
         let mut x = x0 + 324.0;
         for (i, (_, label)) in self.lib.filters().iter().enumerate() {
             let style = TextStyle::new(28.0, 700, ink());
@@ -417,28 +412,43 @@ impl LibraryView {
             let on = i == self.filter_index();
             p.push_scale_about(rect.x + rect.w * 0.5, rect.y + 28.0, 1.0 + 0.08 * fa);
             if fa > 0.02 {
-                p.glow(rect, 28.0, 30.0, paper(0.3 * fa));
+                ui::look().glow(p, rect, 28.0, 30.0, glass_bench_ui::Tone::Paper, 0.3 * fa);
             }
             let base = if on { 0.20 } else { 0.08 };
-            p.fill(rect, 28.0, paper(base + (0.96 - base) * fa + ui::hover_lift(base) * ring));
+            ui::look().fill(
+                p,
+                rect,
+                28.0,
+                glass_bench_ui::Tone::Paper,
+                base + (0.96 - base) * fa + ui::hover_lift(base) * ring,
+            );
             let c = paper(if on { 1.0 } else { 0.75 }).mix(ink(), fa);
-            p.text(
-                rect.x + 28.0,
-                rect.y + 12.0,
+            glass_bench_ui::colored_text(
+                p,
+                (rect.x + 28.0, rect.y + 12.0),
                 label,
-                TextStyle::new(28.0, 700, c).width(tw + 4.0),
+                glass_bench_ui::ColoredText {
+                    width: Some(tw + 4.0),
+                    ..glass_bench_ui::ColoredText::new(28.0, 700, c)
+                },
             );
             p.pop_transform();
             x += rect.w + 14.0;
         }
         let count = format!("{} titles", self.shown.len());
-        p.text(
-            lay.col_right() - 300.0,
-            180.0,
+        glass_bench_ui::themed_text(
+            p,
+            &ui::skin(),
+            (lay.col_right() - 300.0, 180.0),
             &count,
-            TextStyle::new(28.0, 500, crate::ui::txt(0.6))
-                .width(300.0)
-                .align(glass_bench_render::TextAlign::Right),
+            glass_bench_ui::ThemedText {
+                size: 28.0,
+                weight: 500,
+                alpha: 0.6,
+                width: 300.0,
+                lines: 0,
+                align: glass_bench_render::TextAlign::Right,
+            },
         );
 
         if self.loading {

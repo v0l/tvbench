@@ -1,4 +1,4 @@
-use glass_bench_render::{Painter, TextStyle};
+use glass_bench_render::Painter;
 use tv_core::geom::Rect;
 
 use crate::layout::Layout;
@@ -54,14 +54,28 @@ impl DebugOsd {
     pub fn paint(&self, p: &mut Painter, lay: &Layout, stats: Option<&PipelineReading>, wall: &str) {
         let lines = self.lines(stats, wall);
         let r = panel_rect(lay, lines.len());
-        p.fill(r, 10.0, Hue::OsdPlate.color().alpha(0.72));
+        crate::ui::look().with_accent(Hue::OsdPlate.color()).fill(
+            p,
+            r,
+            10.0,
+            glass_bench_ui::Tone::Accent,
+            0.72,
+        );
         let text_w = r.w - 2.0 * PAD;
         for (i, line) in lines.iter().enumerate() {
-            p.text(
-                r.x + PAD,
-                r.y + PAD + i as f32 * LINE_H,
+            glass_bench_ui::colored_text(
+                p,
+                (r.x + PAD, r.y + PAD + i as f32 * LINE_H),
                 line,
-                TextStyle::new(TEXT_SIZE, 500, Hue::OsdText.color().alpha(0.95)).width(text_w).lines(1),
+                glass_bench_ui::ColoredText {
+                    width: Some(text_w),
+                    lines: 1,
+                    ..glass_bench_ui::ColoredText::new(
+                        TEXT_SIZE,
+                        500,
+                        Hue::OsdText.color().alpha(0.95),
+                    )
+                },
             );
         }
         let spark = Rect::new(r.x + PAD, r.y + PAD + lines.len() as f32 * LINE_H, text_w, SPARK_H - PAD);

@@ -1,7 +1,7 @@
 mod paint;
 
 use glass_bench_core::scroll::{ScrollSnapshot, Scroller};
-use glass_bench_render::{Painter, TextAlign, TextStyle};
+use glass_bench_render::{Painter, TextAlign};
 use tv_core::apps::AppEntry;
 use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
 use tv_core::geom::Rect;
@@ -14,7 +14,7 @@ use crate::data::{HomeRow, RowState};
 use crate::layout::Layout;
 use crate::page::{PageIo, PageSurface, scroll_by};
 use crate::stage::Stage;
-use crate::ui::{self, Backdrop, FocusAnim, ink, paper};
+use crate::ui::{self, Backdrop, FocusAnim, ink};
 use glass_bench_core::input::Point;
 use glass_bench_core::router::{Hits, Reaction, Surface};
 use glass_bench_core::scroll::FocusVia;
