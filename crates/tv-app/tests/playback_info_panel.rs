@@ -301,7 +301,7 @@ fn the_now_playing_and_transport_stills_at_both_sizes() {
     let Some(dir) = std::env::var_os("TVBENCH_STILLS_DIR") else {
         return;
     };
-    for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
+    for (w, h) in [(1280.0, 720.0), (390.0, 844.0), (1920.0, 1080.0)] {
         let (mut app, mut st) = start(w, h);
         app.set_video_live(false);
         frame(&mut app, &mut st, w, h, 6);
