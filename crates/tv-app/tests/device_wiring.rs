@@ -105,7 +105,7 @@ fn cec_key_codes_arrive_as_key_names_once() {
         .flat_map(|(_, n)| [(*n, true), (*n, false)])
         .collect();
     assert_eq!(got, expected);
-    assert!(cec_event(0x44, true).is_none());
+    assert!(cec_event(0x47, true).is_none());
 }
 
 #[test]

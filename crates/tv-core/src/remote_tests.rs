@@ -82,7 +82,12 @@ fn cec_user_control_codes_map_to_navigation() {
     assert_eq!(cec_key(0x04), Some(KeyName::Right));
     assert_eq!(cec_key(0x0d), Some(KeyName::Escape));
     assert_eq!(cec_key(0x09), Some(KeyName::Home));
-    assert_eq!(cec_key(0x44), None);
+    assert_eq!(cec_key(0x44), Some(KeyName::Play));
+    assert_eq!(cec_key(0x45), Some(KeyName::Stop));
+    assert_eq!(cec_key(0x46), Some(KeyName::Pause));
+    assert_eq!(cec_key(0x48), Some(KeyName::Rewind));
+    assert_eq!(cec_key(0x49), Some(KeyName::FastForward));
+    assert_eq!(cec_key(0x47), None);
     assert_eq!(
         cec_event(0x00, true),
         Some(key(KeyName::Enter, true, false))
@@ -126,6 +131,14 @@ fn rc_cec_keymap_codes_from_the_kernel_map_to_navigation() {
         (174, KeyName::Escape),
         (158, KeyName::Escape),
         (0x26a, KeyName::Home),
+        (164, KeyName::PlayPause),
+        (166, KeyName::Stop),
+        (168, KeyName::Rewind),
+        (207, KeyName::Play),
+        (208, KeyName::FastForward),
+        (119, KeyName::Pause),
+        (402, KeyName::ChannelUp),
+        (403, KeyName::ChannelDown),
     ];
     for (code, key) in kernel_codes {
         assert_eq!(evdev_key(code), Some(key), "code {code}");
