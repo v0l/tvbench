@@ -1,5 +1,5 @@
 use glass_bench_core::scroll::Scroller;
-use glass_bench_render::{Painter, TextStyle};
+use glass_bench_render::Painter;
 use tv_core::focus::{Action, Align, FocusGrid, Key, RowSpec};
 use tv_core::geom::Rect;
 use tv_core::media::MediaItem;
@@ -427,15 +427,23 @@ impl SearchView {
                 &did_you_mean,
             );
         } else {
-            p.text(
-                96.0 + dx,
-                668.0 + dy + (stacked_y - results_y),
+            glass_bench_ui::themed_text(
+                p,
+                &ui::skin(),
+                (96.0 + dx, 668.0 + dy + (stacked_y - results_y)),
                 &if self.results.len() == 1 {
                     "1 result".to_string()
                 } else {
                     format!("{} results", self.results.len())
                 },
-                TextStyle::new(34.0, 700, crate::ui::txt(0.85)),
+                glass_bench_ui::ThemedText {
+                    size: 34.0,
+                    weight: 700,
+                    alpha: 0.85,
+                    width: 10000.0,
+                    lines: 0,
+                    align: glass_bench_render::TextAlign::Left,
+                },
             );
         }
         let drift = (0.0, 0.0);

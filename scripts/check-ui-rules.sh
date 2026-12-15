@@ -61,7 +61,7 @@ for f in "${view_files[@]}"; do
     [ "$n" -gt 600 ] && bad max-view-lines "${f#"$src"/} has $n lines, split it into a module"
 done
 
-direct_paint_ceiling=${DIRECT_PAINT_CEILING:-27}
+direct_paint_ceiling=${DIRECT_PAINT_CEILING:-22}
 direct_painters=$(printf '%s\n' "${all_files[@]}" | xargs awk '
     FNR == 1 { fn = "" }
     /^[ ]*(pub(\([a-z]+\))? )?(const )?fn [A-Za-z0-9_]+/ {

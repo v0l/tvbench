@@ -2,7 +2,7 @@ use glass_bench_core::focus::{Focus, FocusGrid, RowSpec};
 use glass_bench_core::geom::{Color, Rect};
 use glass_bench_core::motion::{self, Crossfade};
 use glass_bench_core::scroll::TimedGlide;
-use glass_bench_render::{Painter, TextAlign, TextMeasurer, TextStyle};
+use glass_bench_render::{Painter, TextAlign, TextMeasurer};
 use glass_bench_ui::{Skin, Theme};
 use tv_core::media::{MediaItem, MediaKind, Programme};
 
@@ -412,10 +412,20 @@ pub fn clock(p: &mut Painter, text: &str, lay: &Layout) {
 }
 
 pub fn clock_at(p: &mut Painter, text: &str, x_right: f32, y: f32) {
-    let s = TextStyle::new(30.0, 500, crate::ui::txt(0.75))
-        .align(TextAlign::Right)
-        .width(100.0);
-    p.text(x_right - 100.0, y, text, s);
+    glass_bench_ui::themed_text(
+        p,
+        &skin(),
+        (x_right - 100.0, y),
+        text,
+        glass_bench_ui::ThemedText {
+            size: 30.0,
+            weight: 500,
+            alpha: 0.75,
+            width: 100.0,
+            lines: 0,
+            align: TextAlign::Right,
+        },
+    );
 }
 
 pub fn wall_clock_text() -> String {
@@ -473,13 +483,19 @@ fn badge_row(
     }
     let mut h = PILL_H + 16.0;
     if note && let Some(n) = audio_note(audio, item) {
-        p.text(
-            x,
-            y + h,
+        glass_bench_ui::themed_text(
+            p,
+            &sk,
+            (x, y + h),
             &n,
-            TextStyle::new(24.0, 500, crate::ui::txt(0.7))
-                .width(width)
-                .lines(1),
+            glass_bench_ui::ThemedText {
+                size: 24.0,
+                weight: 500,
+                alpha: 0.7,
+                width,
+                lines: 1,
+                align: TextAlign::Left,
+            },
         );
         h += 24.0 * 1.25 + 10.0;
     }
@@ -632,13 +648,19 @@ pub fn card_captioned(
         let (cx, cy) = rect.center();
         let f = look.focus.clamp(0.0, 1.25);
         p.push_scale_about(cx, cy, 1.0 + skin().theme.card.focus_scale_gain * f);
-        p.text(
-            rect.x + 4.0,
-            caption_sub_y(rect, look.focus),
+        glass_bench_ui::themed_text(
+            p,
+            &skin(),
+            (rect.x + 4.0, caption_sub_y(rect, look.focus)),
             sub,
-            TextStyle::new(22.0, 500, crate::ui::txt(0.5))
-                .width(rect.w)
-                .lines(1),
+            glass_bench_ui::ThemedText {
+                size: 22.0,
+                weight: 500,
+                alpha: 0.5,
+                width: rect.w,
+                lines: 1,
+                align: TextAlign::Left,
+            },
         );
         p.pop_transform();
     }
