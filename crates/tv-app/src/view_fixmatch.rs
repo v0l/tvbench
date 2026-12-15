@@ -11,9 +11,9 @@ use crate::app::Env;
 use crate::jobs::Job;
 use crate::osk;
 use crate::panel::{Panel, PanelOutcome, PanelRow, show_backdrop};
-use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 use crate::ui::{self, txt};
+use glass_bench_core::router::Hits;
 
 type Found = Result<Vec<(Candidate, u8)>, String>;
 
@@ -43,7 +43,10 @@ pub struct FixMatchView {
 }
 
 pub fn offered(item: &MediaItem) -> bool {
-    matches!(item.kind, MediaKind::Movie | MediaKind::Show | MediaKind::Anime)
+    matches!(
+        item.kind,
+        MediaKind::Movie | MediaKind::Show | MediaKind::Anime
+    )
 }
 
 impl FixMatchView {

@@ -15,9 +15,9 @@ use tv_core::sources::{Book, ConfigSpec};
 
 use crate::app::Env;
 use crate::osk;
-use glass_bench_core::router::Hits;
 use crate::stage::Stage as Canvas;
 use crate::ui::{self, ink, paper, txt};
+use glass_bench_core::router::Hits;
 
 use crate::flow_list::{FlowRow, ROW_PITCH};
 use crate::page_head;

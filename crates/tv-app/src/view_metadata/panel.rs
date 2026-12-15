@@ -22,7 +22,11 @@ impl Panel for MetadataView {
         self.t += dt;
         self.list.step(dt);
         self.gate = env.metadata_view.gate;
-        self.current = env.metadata_view.status.as_ref().and_then(|s| s.current.clone());
+        self.current = env
+            .metadata_view
+            .status
+            .as_ref()
+            .and_then(|s| s.current.clone());
         if let Some((svc, job)) = &mut self.testing
             && let Some(r) = job.poll()
         {
@@ -74,7 +78,8 @@ impl Panel for MetadataView {
         let sub = match (&self.message, &self.testing) {
             (_, Some(_)) => "Asking the service".to_string(),
             (Some(m), _) => m.clone(),
-            _ => "Off by default. Only a title and year are sent, never paths or server names".to_string(),
+            _ => "Off by default. Only a title and year are sent, never paths or server names"
+                .to_string(),
         };
         self.list.paint(
             p,
@@ -103,7 +108,10 @@ impl Panel for MetadataView {
     }
 
     fn rows(&self) -> Vec<PanelRow> {
-        MetadataView::rows(self).into_iter().map(|r| r.row).collect()
+        MetadataView::rows(self)
+            .into_iter()
+            .map(|r| r.row)
+            .collect()
     }
 
     fn selected(&self) -> usize {

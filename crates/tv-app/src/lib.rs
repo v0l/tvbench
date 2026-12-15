@@ -62,10 +62,10 @@ pub mod jobs;
 pub mod kms_scanout;
 pub mod launch_app;
 pub mod layout;
-#[cfg(feature = "os")]
-pub mod link_watch;
 #[cfg(all(target_os = "linux", feature = "os"))]
 pub mod libseat;
+#[cfg(feature = "os")]
+pub mod link_watch;
 pub mod list_scroll;
 pub mod live;
 pub mod live_cards;
@@ -91,11 +91,10 @@ pub mod overlay_cards;
 pub mod overlay_view;
 pub mod page;
 pub mod page_head;
-pub mod pick_cards;
-pub mod result_titles;
 pub mod pane;
 pub mod panel;
 pub mod panel_list;
+pub mod pick_cards;
 pub mod platform;
 #[cfg(all(target_os = "linux", any(feature = "desktop", feature = "webos")))]
 pub mod play_cli;
@@ -118,9 +117,10 @@ pub mod radio_player;
 pub mod radio_screen;
 #[cfg(test)]
 mod rearm_registry;
+pub mod result_titles;
+pub mod scan_cards;
 pub mod settings_registry;
 pub mod settings_rows;
-pub mod scan_cards;
 pub mod setup_cards;
 pub mod shell_notes;
 #[cfg(all(target_os = "linux", feature = "desktop"))]

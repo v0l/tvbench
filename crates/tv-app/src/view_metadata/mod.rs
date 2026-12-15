@@ -3,9 +3,7 @@ mod panel;
 use glass_bench_render::Painter;
 use tv_core::focus::{Focus, Key, Nav};
 use tv_core::metadata::enricher::{self, Enricher};
-use tv_core::metadata::{
-    Mode, TMDB, TMDB_NOTICE, TVDB, TVDB_NOTICE, secret_ref, service_name,
-};
+use tv_core::metadata::{Mode, TMDB, TMDB_NOTICE, TVDB, TVDB_NOTICE, secret_ref, service_name};
 use tv_core::setup::Keyboard;
 use tv_core::setup::keyboard::Outcome as KeyOutcome;
 use tv_core::text_field::Edit;
@@ -14,9 +12,9 @@ use crate::app::Env;
 use crate::jobs::Job;
 use crate::osk;
 use crate::panel::{Panel, PanelOutcome, PanelRow, show_backdrop};
-use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 use crate::ui::{self, txt};
+use glass_bench_core::router::Hits;
 
 const THRESHOLDS: [u8; 5] = [70, 80, 85, 90, 95];
 
@@ -67,7 +65,10 @@ fn mask(key: &str) -> String {
     if n <= 4 {
         "Saved".to_string()
     } else {
-        format!("Saved, ends {}", key.chars().skip(n - 4).collect::<String>())
+        format!(
+            "Saved, ends {}",
+            key.chars().skip(n - 4).collect::<String>()
+        )
     }
 }
 
@@ -303,7 +304,10 @@ impl MetadataView {
             row: PanelRow {
                 title: "Fetch while playing".into(),
                 detail: "Off keeps the box free for video".into(),
-                value: if e.config().setting(&tv_store::settings::METADATA_WHILE_PLAYING) {
+                value: if e
+                    .config()
+                    .setting(&tv_store::settings::METADATA_WHILE_PLAYING)
+                {
                     "On"
                 } else {
                     "Off"
@@ -410,18 +414,17 @@ impl MetadataView {
                 .push((svc, Err(format!("Add a {} key first", service_name(svc)))));
             return;
         }
-        let services = tv_providers::metadata_glue::services(
-            en.config().clone(),
-            crate::data::locale_tag(),
-        );
+        let services =
+            tv_providers::metadata_glue::services(en.config().clone(), crate::data::locale_tag());
         self.testing = Some((
             svc,
-            Job::spawn(std::time::Duration::from_secs(25), move |_| {
-                match services(svc) {
+            Job::spawn(
+                std::time::Duration::from_secs(25),
+                move |_| match services(svc) {
                     Some(s) => s.test().map_err(|e| e.to_string()),
                     None => Err("No key".into()),
-                }
-            }),
+                },
+            ),
         ));
     }
 
@@ -485,7 +488,9 @@ impl MetadataView {
                     let i = steps.iter().position(|s| *s == cur).unwrap_or(2);
                     let mut map = e.config().setting(&tv_store::settings::METADATA_BUDGET);
                     map.insert(svc.to_string(), steps[(i + 1) % steps.len()]);
-                    let _ = e.config().set_setting(&tv_store::settings::METADATA_BUDGET, &map);
+                    let _ = e
+                        .config()
+                        .set_setting(&tv_store::settings::METADATA_BUDGET, &map);
                 }
             }
             Act::ClearCache => {
@@ -500,4 +505,3 @@ impl MetadataView {
         PanelOutcome::None
     }
 }
-

@@ -1,19 +1,19 @@
 mod paint;
 
+use glass_bench_render::{Painter, TextStyle};
 use tv_core::focus::Key;
 use tv_core::geom::Rect;
 use tv_core::motion::{Spring, Tween, curve, spring_cfg, time};
-use tv_core::setup::machine::{Event, Screen, Setup};
 use tv_core::setup::Runner;
-use glass_bench_render::{Painter, TextStyle};
+use tv_core::setup::machine::{Event, Screen, Setup};
 
 use crate::app::Env;
 use crate::layout::Layout;
 use crate::osk;
-use glass_bench_core::router::Hits;
 use crate::stage::Stage;
 use crate::ui::{self, FocusAnim, txt};
 use crate::view_sources::SourceUi;
+use glass_bench_core::router::Hits;
 
 const VISIBLE_ROWS: usize = 7;
 use crate::flow_list::{FlowRow, ROW_PITCH};
@@ -372,7 +372,8 @@ impl SetupView {
         if let Some(kb) = self.setup.keyboard() {
             let f = kb.focus();
             if self.last_key_focus != Some(f) {
-                self.keys.moved_to(tv_core::focus::Focus { row: f.0, col: f.1 });
+                self.keys
+                    .moved_to(tv_core::focus::Focus { row: f.0, col: f.1 });
                 self.keys.sync(kb.grid(), self.last_key_focus.is_none());
                 self.last_key_focus = Some(f);
             }
@@ -382,7 +383,8 @@ impl SetupView {
         let selected = self.setup.selected();
         self.sel.set_target(selected as f32);
         let rows = describe(&self.setup).rows.len() as f32;
-        let spec = tv_core::scroll::ScrollSpec::new(rows, VISIBLE_ROWS as f32, crate::ui::scroll_anchor());
+        let spec =
+            tv_core::scroll::ScrollSpec::new(rows, VISIBLE_ROWS as f32, crate::ui::scroll_anchor());
         let first = tv_core::scroll::scroll_target(&spec, selected as f32, 1.0).round();
         self.hits
             .follow_rows(first, rows as usize, VISIBLE_ROWS, env.settings.reduced);
