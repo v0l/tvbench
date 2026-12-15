@@ -14,11 +14,7 @@ pub struct ResultTitles {
     slots: Vec<Pane>,
 }
 
-pub fn span_edges(
-    title: &str,
-    spans: &[std::ops::Range<usize>],
-    weight: u16,
-) -> Vec<(f32, f32)> {
+pub fn span_edges(title: &str, spans: &[std::ops::Range<usize>], weight: u16) -> Vec<(f32, f32)> {
     let mut m = SharedMeasure;
     let mut edge = |s: &str| -> f32 {
         if s.is_empty() {
