@@ -35,6 +35,7 @@ fn desktop(display: Option<DisplayHdr>, surface_pq: bool) -> HdrEnv {
         link: Some(HdrLink::Rgb10),
         kind: DisplayKind::Monitor,
         peak_nits: display.filter(|d| d.pq).map(|_| 400.0),
+        display_name: None,
         surface: Some(offer),
         gpu: Some(GpuCaps {
             name: "test gpu".into(),
@@ -265,5 +266,35 @@ fn a_tv_keeps_naming_the_tv() {
     assert_eq!(
         hdr_row(&app, "Why SDR").as_deref(),
         Some("the TV did not report HDR10 support")
+    );
+}
+
+fn edid_without_hdr_block(name: &str) -> Vec<u8> {
+    let mut edid = vec![0u8; 128];
+    edid[..8].copy_from_slice(&[0, 255, 255, 255, 255, 255, 255, 0]);
+    let d = &mut edid[54..72];
+    d[3] = 0xFC;
+    let mut text = name.as_bytes().to_vec();
+    text.push(b'\n');
+    text.resize(13, b' ');
+    d[5..18].copy_from_slice(&text);
+    edid
+}
+
+#[test]
+fn a_direct_display_read_without_an_hdr_block_says_sdr_display_with_its_name() {
+    let edid = edid_without_hdr_block("BenQ LCD");
+    let parsed = lumina_video_core::display_probe::parse_edid_hdr(&edid);
+    assert!(parsed.is_none());
+    let env = HdrEnv {
+        kind: DisplayKind::Tv,
+        display_name: tv_core::hdr::edid_monitor_name(&edid),
+        ..desktop(Some(DisplayHdr::from_edid(parsed.as_ref())), true)
+    };
+    assert_eq!(env.display_text(), "SDR display (BenQ LCD, no HDR block)");
+    let app = playing_hdr10(env);
+    assert_eq!(
+        hdr_row(&app, "Display").as_deref(),
+        Some("SDR display (BenQ LCD, no HDR block)")
     );
 }

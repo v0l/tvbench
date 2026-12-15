@@ -49,6 +49,7 @@ pub struct HdrEnv {
     pub link: Option<tv_core::hdr::HdrLink>,
     pub kind: tv_core::hdr::DisplayKind,
     pub peak_nits: Option<f32>,
+    pub display_name: Option<String>,
     pub surface: Option<lumina_video_core::playback_plan::SurfaceOffer>,
     pub gpu: Option<lumina_video_core::playback_plan::GpuCaps>,
 }
@@ -79,6 +80,10 @@ impl HdrEnv {
     pub fn display_text(&self) -> String {
         match self.display {
             None => "not read on this platform".into(),
+            Some(d) if !d.pq && !d.hlg && !d.static_metadata_type1 => match &self.display_name {
+                Some(n) => format!("SDR display ({n}, no HDR block)"),
+                None => "SDR display (no HDR block)".into(),
+            },
             Some(d) if !(d.pq && d.static_metadata_type1) => "did not report HDR10".into(),
             Some(_) => match self.peak_nits {
                 Some(n) => format!("reports HDR10, up to {n:.0} nits"),

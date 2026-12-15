@@ -119,6 +119,7 @@ fn main() {
         link: Some(tv_core::hdr::HdrLink::Rgb10),
         kind: tv_core::hdr::DisplayKind::Monitor,
         peak_nits: read.as_ref().and_then(|r| r.1?.max_nits),
+        display_name: None,
         surface: Some(lumina_video_core::playback_plan::SurfaceOffer {
             hdr: lumina_video_core::display_probe::SurfaceHdr { pq: true, hlg: true, scrgb: false },
             formats: vec!["Rgb10a2Unorm BT2100_PQ".into()],

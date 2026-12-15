@@ -54,6 +54,22 @@ impl DisplayHdr {
     }
 }
 
+pub fn edid_monitor_name(edid: &[u8]) -> Option<String> {
+    let base = edid.get(..128)?;
+    base[54..126].chunks(18).find_map(|d| {
+        if d[..3] != [0, 0, 0] || d[3] != 0xFC {
+            return None;
+        }
+        let name: String = d[5..18]
+            .iter()
+            .take_while(|b| **b != b'\n' && **b != 0)
+            .map(|b| *b as char)
+            .collect();
+        let name = name.trim().to_string();
+        (!name.is_empty()).then_some(name)
+    })
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DisplayKind {
     #[default]
