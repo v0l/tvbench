@@ -1,7 +1,7 @@
 use super::*;
 
 impl SourceUi {
-    pub(super) fn paint_pick(&mut self, ed: &Editor, st: &mut Canvas, p: &mut Painter, env: &Env) {
+    pub(super) fn draw_pick(&mut self, ed: &Editor, st: &mut Canvas, p: &mut Painter, env: &Env) {
         let lay = env.layout;
         let dy = lay.vshift();
         let x = lay.col_x();
@@ -134,7 +134,7 @@ impl SourceUi {
             }
             self.hits.item(r, Some(view), i, 0);
             let focused = i == selected;
-            self.draw_pick_entry(ed, st, p, r, *item, focused, env.settings.reduced);
+            self.draw_pick_entry(i, ed, st, p, r, *item, focused, env.settings.reduced);
         }
         p.pop_clip();
     }
@@ -142,6 +142,7 @@ impl SourceUi {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn draw_pick_entry(
         &self,
+        slot: usize,
         ed: &Editor,
         st: &mut Canvas,
         p: &mut Painter,
@@ -184,20 +185,25 @@ impl SourceUi {
             ),
         };
         let detected = matches!(item, PickItem::Detected(_));
-        let lit = if focused {
-            let glow = if reduced { 0.0 } else { 40.0 };
-            let lit = glass_bench_ui::pill_focus(p, &ui::skin(), r, 36.0, 1.0, 0.25, glow) > 0.0;
-            if ui::high_contrast() {
-                p.ring(r.inflate(5.0), 40.0, 5.0, Hue::FocusRing.color());
-            }
-            lit
+        let placed = st.pick_cards.show(
+            slot,
+            p,
+            r,
+            &crate::pick_cards::PickCard {
+                title: &title,
+                sub: &sub,
+                note: &note,
+                connect: detected,
+                focused,
+            },
+            reduced,
+        );
+        let badge = placed.badge;
+        let main = if focused && !ui::pointer_mode() {
+            ink()
         } else {
-            ui::glass(p, r, 36.0, 0.25);
-            false
+            txt(0.95)
         };
-        let main = if lit { ink() } else { txt(0.95) };
-        let dim = if lit { ink().alpha(0.7) } else { txt(0.62) };
-        let badge = Rect::new(r.x + 24.0, r.y + 22.0, 72.0, 72.0);
         match icon {
             Some(k) => {
                 let device = match item {
@@ -221,54 +227,8 @@ impl SourceUi {
             }
             None => crate::glyphs::skip_glyph(p, badge, main),
         }
-        let tx = badge.right() + 20.0;
-        let tw = r.right() - tx - 24.0;
-        p.text(
-            tx,
-            r.y + 22.0,
-            &title,
-            TextStyle::new(32.0, 700, main).width(tw).lines(1),
-        );
-        if !sub.is_empty() {
-            p.text(
-                tx,
-                r.y + 62.0,
-                &sub,
-                TextStyle::new(24.0, 400, dim).width(tw).lines(1),
-            );
-        }
-        if detected {
-            let pill = Rect::new(
-                r.right() - 24.0 - 150.0,
-                r.y + r.h - 24.0 - 48.0,
-                150.0,
-                48.0,
-            );
-            p.fill(pill, 24.0, if lit { ink() } else { paper(0.16) });
-            p.text(
-                pill.x,
-                pill.y + (48.0 - 26.0 * 1.25) * 0.5,
-                "Connect",
-                TextStyle::new(26.0, 700, if lit { paper(0.96) } else { txt(0.95) })
-                    .width(pill.w)
-                    .align(TextAlign::Center)
-                    .lines(1),
-            );
-            p.text(
-                r.x + 24.0,
-                r.y + r.h - 24.0 - 34.0,
-                &note,
-                TextStyle::new(24.0, 400, dim)
-                    .width(r.w - 48.0 - 170.0)
-                    .lines(1),
-            );
-        } else {
-            p.text(
-                r.x + 24.0,
-                r.y + 106.0,
-                &note,
-                TextStyle::new(24.0, 400, dim).width(r.w - 48.0).lines(2),
-            );
+        if focused && ui::high_contrast() {
+            p.ring(r.inflate(5.0), 40.0, 5.0, Hue::FocusRing.color());
         }
     }
 

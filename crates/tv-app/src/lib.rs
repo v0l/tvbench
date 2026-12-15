@@ -91,6 +91,8 @@ pub mod overlay_cards;
 pub mod overlay_view;
 pub mod page;
 pub mod page_head;
+pub mod pick_cards;
+pub mod result_titles;
 pub mod pane;
 pub mod panel;
 pub mod panel_list;

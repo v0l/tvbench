@@ -36,6 +36,8 @@ pub struct Stage {
     pub shell_notes: crate::shell_notes::ShellNotes,
     pub scan_cards: crate::scan_cards::ScanCards,
     pub setup_cards: crate::setup_cards::SetupCards,
+    pub pick_cards: crate::pick_cards::PickCards,
+    pub result_titles: crate::result_titles::ResultTitles,
     pub now_playing: crate::now_playing::NowPlaying,
 }
 
@@ -65,6 +67,8 @@ impl Stage {
             shell_notes: crate::shell_notes::ShellNotes::default(),
             scan_cards: crate::scan_cards::ScanCards::default(),
             setup_cards: crate::setup_cards::SetupCards::default(),
+            pick_cards: crate::pick_cards::PickCards::default(),
+            result_titles: crate::result_titles::ResultTitles::default(),
             now_playing: crate::now_playing::NowPlaying::default(),
         };
         st.tex.limits = crate::art_size::Limits::detect(max_dim);
@@ -95,6 +99,8 @@ impl Stage {
             shell_notes: crate::shell_notes::ShellNotes::default(),
             scan_cards: crate::scan_cards::ScanCards::default(),
             setup_cards: crate::setup_cards::SetupCards::default(),
+            pick_cards: crate::pick_cards::PickCards::default(),
+            result_titles: crate::result_titles::ResultTitles::default(),
             now_playing: crate::now_playing::NowPlaying::default(),
         };
         st.tex.limits = crate::art_size::Limits::detect(max_dim);
@@ -114,6 +120,8 @@ impl Stage {
         self.shell_notes.step(dt);
         self.scan_cards.step(dt);
         self.setup_cards.step(dt);
+        self.pick_cards.step(dt);
+        self.result_titles.step(dt);
         self.now_playing.step(dt);
         self.tex.step(dt);
         self.tex.pump(&mut self.r, self.reduced);

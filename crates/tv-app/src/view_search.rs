@@ -434,7 +434,8 @@ impl SearchView {
                 cy,
                 1.0 + ui::skin().theme.card.focus_scale_gain * look.focus.clamp(0.0, 1.25),
             );
-            paint_title(st, p, &it.title, spans, rect, look.focus);
+            st.result_titles
+                .show(i, p, &it.title, spans, rect, look.focus);
             p.pop_transform();
             self.hits.item(
                 Rect::new(rect.x, rect.y, rect.w, rect.h + RESULT_CAPTION),
@@ -445,52 +446,6 @@ impl SearchView {
         }
         p.pop_clip();
         p.pop_alpha();
-    }
-}
-
-fn text_w(st: &mut Stage, s: &str, style: &TextStyle) -> f32 {
-    if s.is_empty() {
-        return 0.0;
-    }
-    if !s.ends_with(' ') {
-        return st.r.measure_text(s, style).width;
-    }
-    let guard = format!("{s}l");
-    st.r.measure_text(&guard, style).width - st.r.measure_text("l", style).width
-}
-
-fn paint_title(
-    st: &mut Stage,
-    p: &mut Painter,
-    title: &str,
-    spans: &[std::ops::Range<usize>],
-    rect: Rect,
-    focus: f32,
-) {
-    let fc = focus.clamp(0.0, 1.0);
-    let weight = if fc > 0.5 { 700 } else { 500 };
-    let dim = 0.62 + 0.38 * fc;
-    let y = rect.bottom() + 20.0 + 8.0 * fc;
-    let x = rect.x + 2.0;
-    let style = TextStyle::new(26.0, weight, crate::ui::txt(dim))
-        .width(rect.w)
-        .lines(1);
-    p.text(x, y, title, style);
-    if spans.is_empty() {
-        return;
-    }
-    let measure = TextStyle::new(26.0, weight, crate::ui::txt(1.0));
-    for r in spans {
-        let start = text_w(st, &title[..r.start], &measure);
-        let end = text_w(st, &title[..r.end], &measure).min(rect.w);
-        if start >= rect.w || end <= start {
-            continue;
-        }
-        p.fill(
-            Rect::new(x + start, y + 32.0, end - start, 3.0),
-            1.5,
-            crate::ui::txt(0.95),
-        );
     }
 }
 

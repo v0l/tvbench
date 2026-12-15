@@ -1,2 +1,0 @@
-view_search.rs paint_title
-view_sources/paint.rs paint_pick

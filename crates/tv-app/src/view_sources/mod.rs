@@ -3,7 +3,7 @@ mod rows;
 
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use glass_bench_render::{Painter, TextAlign, TextStyle};
+use glass_bench_render::{Painter, TextStyle};
 use tv_core::focus::{Focus, Key, Nav};
 use tv_core::geom::Rect;
 use tv_core::motion::{Spring, Tween, curve, spring_cfg, time};

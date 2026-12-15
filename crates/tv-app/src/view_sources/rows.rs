@@ -215,7 +215,7 @@ impl SourceUi {
         if ed.keyboard().is_some() {
             self.keyboard_stage(ed, st, p, env);
         } else if ed.is_picking() {
-            self.paint_pick(ed, st, p, env);
+            self.draw_pick(ed, st, p, env);
         } else {
             self.draw_source_page(ed, st, p, env);
         }
