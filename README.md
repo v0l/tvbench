@@ -77,6 +77,8 @@ scripts/flash.sh /dev/sdX
 
 The first image build takes a few hours. `scripts/flash.sh` with no arguments lists the cards it is willing to write, and it refuses system disks.
 
+The same image boots from an SD card or a USB disk, no separate build. The root is found by PARTUUID and the kernel has the USB storage, UAS and NVMe drivers built in. The Pi 5 default order is SD, then NVMe, then USB. A Pi 4 needs a bootloader with USB boot in `BOOT_ORDER` (`sudo rpi-eeprom-config`, a Pi 4 from 2020 on ships with it). Check a written disk by its stable name: `scripts/verify-card.sh image.img /dev/disk/by-id/usb-...`.
+
 Status: built and tested in software, hardware check pending. The image builds, and under qemu it boots to the launcher and plays a video in software. The Jellyfin code is tested against a real Jellyfin container. A Pi 5 has not booted it yet, so hardware HEVC decode, V3D rendering, 4K, HDMI audio, CEC and the boot time are all unconfirmed. The checklist is in [docs/status.md](docs/status.md).
 
 ## Safe updates

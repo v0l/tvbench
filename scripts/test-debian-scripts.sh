@@ -202,4 +202,29 @@ check "image builder refuses a test key, a missing key and no key" builder_refus
 check "image builder refuses non root" refuses_non_root
 check "deb builder rejects non aarch64 binaries" rejects_wrong_arch_binaries
 
+verify_card_target_rules() {
+    local d rc part
+    d=$(mktemp -d)
+    truncate -s 16M "$d/a.img"
+    printf 'label: dos\nlabel-id: 0xb14ff1ba\nunit: sectors\n\nstart=2048, size=8192, type=c\nstart=10240, size=20000, type=83\n' | sfdisk -q "$d/a.img" || return 1
+    truncate -s 4M "$d/boot.fat"
+    mkfs.vfat -F 32 "$d/boot.fat" > /dev/null || return 1
+    printf 'console=serial0,115200 root=PARTUUID=b14ff1ba-02 rootwait\n' > "$d/cmdline.txt"
+    mcopy -i "$d/boot.fat" "$d/cmdline.txt" ::cmdline.txt || return 1
+    dd if="$d/boot.fat" of="$d/a.img" bs=512 seek=2048 conv=notrunc status=none
+    cp "$d/a.img" "$d/b.img"
+    "$repo/scripts/verify-card.sh" "$d/a.img" "$d/b.img" > /dev/null || return 1
+    "$repo/scripts/verify-card.sh" "$d/a.img" /dev/sda > /dev/null 2>&1
+    [ $? -eq 2 ] || return 1
+    "$repo/scripts/verify-card.sh" "$d/a.img" /dev/disk/by-id/no-such-disk > /dev/null 2>&1
+    [ $? -eq 2 ] || return 1
+    part=$(ls /dev/disk/by-id/*-part1 2> /dev/null | head -1)
+    if [ -n "$part" ]; then
+        "$repo/scripts/verify-card.sh" "$d/a.img" "$part" > /dev/null 2>&1
+        [ $? -eq 2 ] || return 1
+    fi
+    rm -rf "$d"
+}
+check "verify-card refuses /dev/sdX, a missing by-id, a partition, and accepts a file" verify_card_target_rules
+
 exit $fail

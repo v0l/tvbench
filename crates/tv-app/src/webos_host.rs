@@ -1,6 +1,6 @@
 use tv_core::input::{Button, Event, KeyName, Mods, Point};
 
-use crate::webos_input::{Colour, LgKey, MediaKey, lg_key};
+use crate::webos_input::{LgKey, lg_key};
 
 pub const DEFAULT_SIZE: (u32, u32) = (1920, 1080);
 
@@ -102,9 +102,7 @@ pub fn describe_capabilities(
     present_modes: &[wgpu::PresentMode],
     chosen: wgpu::PresentMode,
 ) -> String {
-    format!(
-        "surface formats {formats:?}, present modes {present_modes:?}, using {chosen:?}"
-    )
+    format!("surface formats {formats:?}, present modes {present_modes:?}, using {chosen:?}")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -144,8 +142,6 @@ pub enum Lifecycle {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Out {
     Input(Event),
-    Media(MediaKey),
-    Colour(Colour),
     Lifecycle(Lifecycle),
     Resize(u32, u32),
     Focus(bool),
@@ -209,22 +205,6 @@ fn translate_key(scancode: i32, down: bool, repeat: bool) -> Vec<Out> {
                 out.push(Out::Input(Event::Text(c.to_string())));
             }
             out
-        }
-        LgKey::Media(m) => {
-            let repeats = matches!(m, MediaKey::Rewind | MediaKey::FastForward);
-            if down && (!repeat || repeats) {
-                vec![Out::Media(m)]
-            } else {
-                Vec::new()
-            }
-        }
-        LgKey::Colour(Colour::Red) => vec![key(KeyName::DebugOverlay, down, repeat)],
-        LgKey::Colour(c) => {
-            if down && !repeat {
-                vec![Out::Colour(c)]
-            } else {
-                Vec::new()
-            }
         }
         LgKey::Exit => {
             if down {
@@ -418,7 +398,10 @@ mod tests {
                 Err("no shell surface".into())
             }
         }
-        assert_eq!(open_window(&mut Broken, None), Err("no shell surface".into()));
+        assert_eq!(
+            open_window(&mut Broken, None),
+            Err("no shell surface".into())
+        );
     }
 
     #[test]
@@ -460,8 +443,16 @@ mod tests {
     #[test]
     fn the_recorded_c4_key_events_decode_to_their_scancodes() {
         let recorded: [(&str, i32, bool); 2] = [
-            ("0003000008a2000001000000020000000100fbff4f0000004f000040", 79, true),
-            ("010300006ba2000001000000020000000000fbff4f0000004f000040", 79, false),
+            (
+                "0003000008a2000001000000020000000100fbff4f0000004f000040",
+                79,
+                true,
+            ),
+            (
+                "010300006ba2000001000000020000000000fbff4f0000004f000040",
+                79,
+                false,
+            ),
         ];
         for (hex, scancode, down) in recorded {
             let mut raw = [0u8; SDL_EVENT_BYTES];
@@ -503,13 +494,15 @@ mod tests {
     }
 
     #[test]
-    fn media_keys_fire_on_press_only_and_rewind_repeats() {
+    fn media_keys_are_input_events_and_rewind_repeats() {
         let play = translate(decode_sdl(&sdl_key(true, false, 261)).unwrap());
-        assert_eq!(play, vec![Out::Media(MediaKey::Play)]);
-        assert!(translate(decode_sdl(&sdl_key(false, false, 261)).unwrap()).is_empty());
-        assert!(translate(decode_sdl(&sdl_key(true, true, 480)).unwrap()).is_empty());
+        assert_eq!(play, vec![key(KeyName::Play, true, false)]);
+        let up = translate(decode_sdl(&sdl_key(false, false, 261)).unwrap());
+        assert_eq!(up, vec![key(KeyName::Play, false, false)]);
+        let ch = translate(decode_sdl(&sdl_key(true, true, 480)).unwrap());
+        assert_eq!(ch, vec![key(KeyName::ChannelUp, true, true)]);
         let rew = translate(decode_sdl(&sdl_key(true, true, 285)).unwrap());
-        assert_eq!(rew, vec![Out::Media(MediaKey::Rewind)]);
+        assert_eq!(rew, vec![key(KeyName::Rewind, true, true)]);
     }
 
     #[test]
@@ -529,8 +522,9 @@ mod tests {
         let out = translate(decode_sdl(&sdl_key(true, false, 486)).unwrap());
         assert_eq!(out, vec![key(KeyName::DebugOverlay, true, false)]);
         let out = translate(decode_sdl(&sdl_key(true, false, 487)).unwrap());
-        assert_eq!(out, vec![Out::Colour(Colour::Green)]);
-        assert!(translate(decode_sdl(&sdl_key(true, true, 487)).unwrap()).is_empty());
+        assert_eq!(out, vec![key(KeyName::Green, true, false)]);
+        let held = translate(decode_sdl(&sdl_key(true, true, 487)).unwrap());
+        assert_eq!(held, vec![key(KeyName::Green, true, true)]);
     }
 
     #[test]
@@ -550,7 +544,10 @@ mod tests {
         let motion = raw(&[(0, SDL_MOUSE_MOTION), (20, 640), (24, 360)]);
         assert_eq!(
             translate(decode_sdl(&motion).unwrap()),
-            vec![Out::Input(Event::PointerMoved(Point { x: 640.0, y: 360.0 }))]
+            vec![Out::Input(Event::PointerMoved(Point {
+                x: 640.0,
+                y: 360.0
+            }))]
         );
         let mut press = raw(&[(0, SDL_MOUSE_DOWN)]);
         press[16] = 1;
@@ -612,7 +609,10 @@ mod tests {
         );
         let mut focus = raw(&[(0, SDL_WINDOW_EVENT)]);
         focus[12] = 13;
-        assert_eq!(translate(decode_sdl(&focus).unwrap()), vec![Out::Focus(false)]);
+        assert_eq!(
+            translate(decode_sdl(&focus).unwrap()),
+            vec![Out::Focus(false)]
+        );
     }
 
     #[test]

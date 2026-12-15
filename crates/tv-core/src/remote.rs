@@ -32,6 +32,15 @@ pub fn evdev_key(code: u16) -> Option<KeyName> {
         108 => KeyName::Down,
         109 | 403 => KeyName::PageDown,
         111 => KeyName::Delete,
+        119 => KeyName::Pause,
+        164 => KeyName::PlayPause,
+        166 => KeyName::Stop,
+        168 => KeyName::Rewind,
+        207 => KeyName::Play,
+        208 => KeyName::FastForward,
+        399 => KeyName::Green,
+        400 => KeyName::Yellow,
+        401 => KeyName::Blue,
         _ => return printable(code).map(KeyName::Char),
     })
 }
@@ -62,6 +71,11 @@ pub fn cec_key(code: u8) -> Option<KeyName> {
         0x0d => KeyName::Escape,
         0x30 => KeyName::PageUp,
         0x31 => KeyName::PageDown,
+        0x44 => KeyName::Play,
+        0x45 => KeyName::Stop,
+        0x46 => KeyName::Pause,
+        0x48 => KeyName::Rewind,
+        0x49 => KeyName::FastForward,
         _ => return None,
     })
 }

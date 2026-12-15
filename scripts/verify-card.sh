@@ -6,6 +6,19 @@ image=${1:?usage: verify-card.sh image.img /dev/sdX|file}
 target=${2:?usage: verify-card.sh image.img /dev/sdX|file}
 fail=0
 
+if [ ! -f "$target" ]; then
+    case $target in
+        /dev/disk/by-id/*) ;;
+        *) echo "verify-card: $target is not a file or a /dev/disk/by-id/ path, refusing a guessed device name" >&2; exit 2 ;;
+    esac
+    [ -L "$target" ] && [ -b "$target" ] || { echo "verify-card: $target is not a block device link" >&2; exit 2; }
+    resolved=$(readlink -f "$target")
+    if [ -e "/sys/class/block/$(basename "$resolved")/partition" ]; then
+        echo "verify-card: $target is a partition, give the whole disk" >&2; exit 2
+    fi
+    echo "device $target -> $resolved, transport $(lsblk -dno TRAN "$resolved" 2> /dev/null | tr -d ' '), $(lsblk -dno SIZE "$resolved" 2> /dev/null | tr -d ' ')"
+fi
+
 check() {
     if [ "$2" = "$3" ]; then echo "ok   $1 ($2)"; else echo "FAIL $1: image $2, card $3"; fail=1; fi
 }

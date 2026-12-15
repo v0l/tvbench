@@ -216,12 +216,18 @@ fn journey_open_live_tv_pick_a_channel_zap_and_go_back() {
         assert_eq!(v.model.focused_event().unwrap().title, "Evening News");
     }
     a.press(Key::Right);
-    assert_eq!(a.live_view().unwrap().model.focused_event().unwrap().title, "Weather");
+    assert_eq!(
+        a.live_view().unwrap().model.focused_event().unwrap().title,
+        "Weather"
+    );
     a.press(Key::Left);
 
     a.press(Key::Down);
     a.press(Key::Select);
-    assert!(a.live_view().is_some(), "an encrypted channel must not play");
+    assert!(
+        a.live_view().is_some(),
+        "an encrypted channel must not play"
+    );
     assert!(a.toast_text().unwrap_or("").contains("Encrypted"));
     assert!(started_urls(&a).is_empty());
 
@@ -234,7 +240,7 @@ fn journey_open_live_tv_pick_a_channel_zap_and_go_back() {
     a.settle(0.2);
     assert!(a.playback_is_live());
 
-    page(&mut a, KeyName::PageUp);
+    page(&mut a, tv_core::remote::evdev_key(402).unwrap());
     for _ in 0..200 {
         a.step(1.0 / 60.0);
         if started_urls(&a).len() >= 2 {
@@ -249,7 +255,7 @@ fn journey_open_live_tv_pick_a_channel_zap_and_go_back() {
         "channel up skips the encrypted one: {urls:?}"
     );
 
-    page(&mut a, KeyName::PageDown);
+    page(&mut a, tv_core::remote::evdev_key(403).unwrap());
     for _ in 0..200 {
         a.step(1.0 / 60.0);
         if started_urls(&a).len() >= 3 {

@@ -1,8 +1,8 @@
-use tv_core::geom::{Color, Rect};
-use tv_core::motion::{Tween, curve, time};
+use crate::overlay_cards::CardLine;
 use glass_bench_render::{Painter, TextAlign, TextStyle};
 use glass_bench_widgets::Role;
-use crate::overlay_cards::CardLine;
+use tv_core::geom::{Color, Rect};
+use tv_core::motion::{Tween, curve, time};
 
 use crate::layout::Layout;
 use crate::overlay::{self, Chip, Focus, Menu, Overlay};
@@ -10,7 +10,7 @@ use crate::playback::{Flow, Phase, Session};
 use crate::playback_info::PlaybackInfo;
 use crate::stage::Stage;
 use crate::theme::Hue;
-use crate::ui::{ink, glass, paper, txt};
+use crate::ui::{glass, ink, paper, txt};
 
 pub const BAR_PAD: f32 = 28.0;
 pub const BAR_VPAD: f32 = 18.0;
@@ -120,7 +120,7 @@ pub fn chip_short(chip: Chip, v: &View) -> String {
     }
 }
 
-pub fn chip_label(chip: Chip, v: &View) -> String {
+pub fn chip_text(chip: Chip, v: &View) -> String {
     match chip {
         Chip::PlayPause => {
             if v.session.phase == Phase::Paused {
@@ -356,7 +356,7 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
     let inner = placed.bar.w - BAR_PAD * 2.0;
     let caption = match v.overlay.focus {
         Focus::Bar(i) if !v.overlay.skip_focused && !v.overlay.card_focused => {
-            placed.chips.get(i).map(|(c, _)| chip_label(*c, v))
+            placed.chips.get(i).map(|(c, _)| chip_text(*c, v))
         }
         _ => None,
     };
@@ -391,13 +391,20 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
             } else {
                 v.volume as f32 / 100.0
             };
-            p.fill(Rect::new(track.x, track.y, track.w * level, 4.0), 2.0, ink());
+            p.fill(
+                Rect::new(track.x, track.y, track.w * level, 4.0),
+                2.0,
+                ink(),
+            );
         }
     }
-    if card_open
-        && let Some(info) = v.programme
-    {
-        let rect = Rect::new(placed.bar.x, placed.bar.y - 16.0 - card_h, placed.bar.w, card_h);
+    if card_open && let Some(info) = v.programme {
+        let rect = Rect::new(
+            placed.bar.x,
+            placed.bar.y - 16.0 - card_h,
+            placed.bar.w,
+            card_h,
+        );
         crate::programme_card::draw_programme_summary(p, rect, info, lay.stacked(), 1.0);
         hits.programme = Some(rect);
     }
@@ -702,11 +709,19 @@ fn paint_menu(
     let follow_first = if total <= rows_fit {
         0
     } else {
-        focus_idx.min(total).saturating_sub(rows_fit / 2).min(total - rows_fit)
+        focus_idx
+            .min(total)
+            .saturating_sub(rows_fit / 2)
+            .min(total - rows_fit)
     };
     let first = v
         .menu_scroll
-        .resolve(follow_first as f32, total as f32, rows_fit as f32, v.reduced)
+        .resolve(
+            follow_first as f32,
+            total as f32,
+            rows_fit as f32,
+            v.reduced,
+        )
         .round() as usize;
     let shown = rows_fit.min(total);
     let h = head + shown as f32 * MENU_ROW_H + 24.0;

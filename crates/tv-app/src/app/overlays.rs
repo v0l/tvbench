@@ -85,7 +85,10 @@ impl App {
         let fade = (1.0 - (self.hint_age - (HINT_SECS - HINT_FADE_SECS)).max(0.0) / HINT_FADE_SECS)
             .clamp(0.0, 1.0);
         let pairs = self.key_hints();
-        let hints: Vec<Hint> = pairs.iter().map(|(key, label)| Hint { key, label }).collect();
+        let hints: Vec<Hint> = pairs
+            .iter()
+            .map(|(key, label)| Hint { key, label })
+            .collect();
         let width = lay.col_w().min(lay.w - 160.0) + 160.0;
         let area = Rect::new((lay.w - width) * 0.5, 0.0, width, lay.h);
         let top = if lay.h > 1400.0 { 150.0 } else { lay.h - 92.0 };

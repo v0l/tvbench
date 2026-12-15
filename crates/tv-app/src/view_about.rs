@@ -113,6 +113,9 @@ impl AboutView {
                             inner_w,
                             usize::MAX,
                         )
+                        .into_iter()
+                        .map(|range| para[range].to_string())
+                        .collect()
                     }
                 })
                 .collect();
@@ -146,7 +149,12 @@ impl Panel for AboutView {
         paint_backdrop(p, env);
         self.hits.begin();
         let lay = env.layout;
-        let at = Rect::new(lay.col_x(), 130.0 + lay.vshift(), lay.col_w().min(1500.0), 0.0);
+        let at = Rect::new(
+            lay.col_x(),
+            130.0 + lay.vshift(),
+            lay.col_w().min(1500.0),
+            0.0,
+        );
         self.head.paint(
             p,
             at,

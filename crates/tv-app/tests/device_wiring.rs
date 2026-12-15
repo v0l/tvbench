@@ -105,7 +105,7 @@ fn cec_key_codes_arrive_as_key_names_once() {
         .flat_map(|(_, n)| [(*n, true), (*n, false)])
         .collect();
     assert_eq!(got, expected);
-    assert!(cec_event(0x44, true).is_none());
+    assert!(cec_event(0x47, true).is_none());
 }
 
 #[test]
@@ -161,7 +161,11 @@ fn evdev_f3_and_remote_red_toggle_the_debug_overlay_through_the_app() {
                     app.input(ev);
                 }
             }
-            assert_eq!(app.debug_osd.shown, round == 1, "evdev code {code} press {round}");
+            assert_eq!(
+                app.debug_osd.shown,
+                round == 1,
+                "evdev code {code} press {round}"
+            );
         }
     }
 }

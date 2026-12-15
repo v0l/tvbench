@@ -42,7 +42,12 @@ impl App {
         };
         let wx = (lay.w * 0.5 + (x - lay.w * 0.5) * k) * lay.scale;
         let wy = (lay.h * 0.5 + (y - lay.h * 0.5) * k) * lay.scale;
-        Some(tv_core::geom::Rect::new(wx, wy, 4.0, g.rect.h * k * lay.scale))
+        Some(tv_core::geom::Rect::new(
+            wx,
+            wy,
+            4.0,
+            g.rect.h * k * lay.scale,
+        ))
     }
 
     pub fn input(&mut self, event: Event) {
@@ -194,6 +199,15 @@ impl App {
             Command::Fullscreen => self.fullscreen_toggle = true,
             Command::ToggleInfo => self.toggle_info(),
             Command::ToggleDebugOverlay => self.toggle_debug_osd(),
+            Command::Green | Command::Yellow | Command::Blue => {}
+            Command::Play
+            | Command::Pause
+            | Command::PlayPause
+            | Command::Stop
+            | Command::Rewind
+            | Command::FastForward
+            | Command::ChannelUp
+            | Command::ChannelDown => self.media_command(cmd),
             Command::Quit => self.quit = true,
             Command::OpenSearch => {
                 if self.in_page_view() {

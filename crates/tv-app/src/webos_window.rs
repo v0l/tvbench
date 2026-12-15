@@ -52,7 +52,8 @@ impl Sdl {
     }
 
     fn sym<T>(&self, name: &str) -> Result<libloading::Symbol<'_, T>> {
-        unsafe { self.lib.get(name.as_bytes()) }.map_err(|e| anyhow!("{LIBRARY} has no {name}: {e}"))
+        unsafe { self.lib.get(name.as_bytes()) }
+            .map_err(|e| anyhow!("{LIBRARY} has no {name}: {e}"))
     }
 
     fn error(&self) -> String {
@@ -68,8 +69,8 @@ impl Sdl {
     }
 
     fn set_hint(&self, name: &str, value: &str) {
-        if let Ok(f) = self
-            .sym::<unsafe extern "C" fn(*const c_char, *const c_char) -> c_int>("SDL_SetHint")
+        if let Ok(f) =
+            self.sym::<unsafe extern "C" fn(*const c_char, *const c_char) -> c_int>("SDL_SetHint")
         {
             let (n, v) = (CString::new(name).unwrap(), CString::new(value).unwrap());
             unsafe { f(n.as_ptr(), v.as_ptr()) };
@@ -149,10 +150,9 @@ unsafe impl Send for WaylandDisplay {}
 unsafe impl Sync for WaylandDisplay {}
 
 impl wgpu::rwh::HasDisplayHandle for WaylandDisplay {
-    fn display_handle(
-        &self,
-    ) -> Result<wgpu::rwh::DisplayHandle<'_>, wgpu::rwh::HandleError> {
-        let raw = wgpu::rwh::RawDisplayHandle::Wayland(wgpu::rwh::WaylandDisplayHandle::new(self.0));
+    fn display_handle(&self) -> Result<wgpu::rwh::DisplayHandle<'_>, wgpu::rwh::HandleError> {
+        let raw =
+            wgpu::rwh::RawDisplayHandle::Wayland(wgpu::rwh::WaylandDisplayHandle::new(self.0));
         Ok(unsafe { wgpu::rwh::DisplayHandle::borrow_raw(raw) })
     }
 }
@@ -211,7 +211,8 @@ fn autoplay_url(name: &str) -> Option<&str> {
 
 impl Autoplay {
     fn from_file(app: &App) -> Option<Autoplay> {
-        let text = std::fs::read_to_string(tv_app::config::config_dir().join("autoplay.txt")).ok()?;
+        let text =
+            std::fs::read_to_string(tv_app::config::config_dir().join("autoplay.txt")).ok()?;
         let plan: std::collections::VecDeque<(String, f32)> = text
             .lines()
             .filter_map(|l| {
@@ -273,7 +274,9 @@ impl Autoplay {
         if self.last_report > Instant::now() {
             return;
         }
-        let Some((name, secs)) = self.plan.pop_front() else { return };
+        let Some((name, secs)) = self.plan.pop_front() else {
+            return;
+        };
         if let Some((url, start)) = tv_app::playback::autoplay_target(&name) {
             log.line(&format!("autoplay url {url} from {start} s for {secs:.0}s"));
             app.play_url(url, "autoplay", start);
@@ -302,7 +305,11 @@ const RAW_LOG_LIMIT: u64 = 600;
 fn memory_line() -> String {
     let rss = std::fs::read_to_string("/proc/self/statm")
         .ok()
-        .and_then(|t| t.split_whitespace().nth(1).and_then(|v| v.parse::<u64>().ok()))
+        .and_then(|t| {
+            t.split_whitespace()
+                .nth(1)
+                .and_then(|v| v.parse::<u64>().ok())
+        })
         .map(|pages| pages * 4)
         .unwrap_or(0);
     let available = std::fs::read_to_string("/proc/meminfo")
@@ -344,7 +351,8 @@ impl ExportedPlane {
         let ndl = self.ndl.as_ref()?;
         match arg {
             Some(text) => {
-                let f = unsafe { ndl.get::<unsafe extern "C" fn(*const c_char) -> c_int>(name) }.ok()?;
+                let f = unsafe { ndl.get::<unsafe extern "C" fn(*const c_char) -> c_int>(name) }
+                    .ok()?;
                 Some(unsafe { f(text.as_ptr()) })
             }
             None => {
@@ -356,11 +364,15 @@ impl ExportedPlane {
 
     fn ndl_ready(&self) {
         let Some(ndl) = self.ndl.as_ref() else { return };
-        let done = unsafe { ndl.get::<unsafe extern "C" fn() -> bool>(b"NDL_DirectMedia_DL_IsInitialized") }
-            .map(|f| unsafe { f() })
-            .unwrap_or(true);
+        let done = unsafe {
+            ndl.get::<unsafe extern "C" fn() -> bool>(b"NDL_DirectMedia_DL_IsInitialized")
+        }
+        .map(|f| unsafe { f() })
+        .unwrap_or(true);
         if !done
-            && let Ok(init) = unsafe { ndl.get::<unsafe extern "C" fn() -> bool>(b"NDL_DirectMedia_DL_Initialize") }
+            && let Ok(init) = unsafe {
+                ndl.get::<unsafe extern "C" fn() -> bool>(b"NDL_DirectMedia_DL_Initialize")
+            }
         {
             let ok = unsafe { init() };
             log::info!(target: "tv_app::webos", "webos NDL loader initialised {ok}");
@@ -368,7 +380,10 @@ impl ExportedPlane {
     }
 
     fn error(&self) -> String {
-        let Ok(f) = (unsafe { self.lib.get::<unsafe extern "C" fn() -> *const c_char>(b"SDL_GetError") }) else {
+        let Ok(f) = (unsafe {
+            self.lib
+                .get::<unsafe extern "C" fn() -> *const c_char>(b"SDL_GetError")
+        }) else {
             return String::new();
         };
         let p = unsafe { f() };
@@ -387,7 +402,9 @@ impl tv_app::presented_player::VideoPlane for ExportedPlane {
         }
         let create = unsafe {
             self.lib
-                .get::<unsafe extern "C" fn(c_int) -> *const c_char>(b"SDL_webOSCreateExportedWindow")
+                .get::<unsafe extern "C" fn(c_int) -> *const c_char>(
+                    b"SDL_webOSCreateExportedWindow",
+                )
         }
         .map_err(|e| e.to_string())?;
         let raw = unsafe { create(0) };
@@ -406,14 +423,25 @@ impl tv_app::presented_player::VideoPlane for ExportedPlane {
     fn place(&mut self, video: (u32, u32), rect: tv_app::presented_player::VideoRect) {
         let Some(id) = &self.id else { return };
         let Ok(set) = (unsafe {
-            self.lib.get::<unsafe extern "C" fn(*const c_char, *const SdlRect, *const SdlRect)>(
-                b"SDL_webOSSetExportedWindow",
-            )
+            self.lib
+                .get::<unsafe extern "C" fn(*const c_char, *const SdlRect, *const SdlRect)>(
+                    b"SDL_webOSSetExportedWindow",
+                )
         }) else {
             return;
         };
-        let source = SdlRect { x: 0, y: 0, w: video.0 as c_int, h: video.1 as c_int };
-        let dest = SdlRect { x: rect.x, y: rect.y, w: rect.width as c_int, h: rect.height as c_int };
+        let source = SdlRect {
+            x: 0,
+            y: 0,
+            w: video.0 as c_int,
+            h: video.1 as c_int,
+        };
+        let dest = SdlRect {
+            x: rect.x,
+            y: rect.y,
+            w: rect.width as c_int,
+            h: rect.height as c_int,
+        };
         unsafe { set(id.as_ptr(), &source, &dest) };
         let state = self.ndl_call(b"NDL_DirectMediaSetAppState", None, 0);
         log::info!(target: "tv_app::webos", "webos video plane {}x{} at {rect:?}, foreground {state:?}", video.0, video.1);
@@ -421,7 +449,12 @@ impl tv_app::presented_player::VideoPlane for ExportedPlane {
 
     fn render_queue(&mut self) -> Option<u32> {
         let ndl = self.ndl.as_ref()?;
-        let f = unsafe { ndl.get::<unsafe extern "C" fn(*mut c_int) -> c_int>(b"NDL_DirectVideoGetRenderBufferLength") }.ok()?;
+        let f = unsafe {
+            ndl.get::<unsafe extern "C" fn(*mut c_int) -> c_int>(
+                b"NDL_DirectVideoGetRenderBufferLength",
+            )
+        }
+        .ok()?;
         let mut len: c_int = 0;
         (unsafe { f(&mut len) } == 0).then_some(len.max(0) as u32)
     }
@@ -466,7 +499,8 @@ pub fn run() -> Result<()> {
         unsafe { std::env::set_var("RUST_BACKTRACE", "1") };
     }
     let mut log = Log::open();
-    if let Some(boot) = tv_app::webos_update::boot_check_at_start(tv_app::updates::CURRENT_VERSION) {
+    if let Some(boot) = tv_app::webos_update::boot_check_at_start(tv_app::updates::CURRENT_VERSION)
+    {
         log.line(&format!("update boot check {boot:?}"));
     }
     let result = run_webos_window(&mut log);
@@ -502,9 +536,8 @@ fn run_webos_window(log: &mut Log) -> Result<()> {
         config.note.map(|n| format!(" ({n})")).unwrap_or_default()
     ));
 
-    let get_info = sdl.sym::<unsafe extern "C" fn(*mut c_void, *mut WmInfo) -> c_int>(
-        "SDL_GetWindowWMInfo",
-    )?;
+    let get_info =
+        sdl.sym::<unsafe extern "C" fn(*mut c_void, *mut WmInfo) -> c_int>("SDL_GetWindowWMInfo")?;
     let mut info = WmInfo {
         version: [2, 0, 14],
         subsystem: 0,
@@ -516,27 +549,34 @@ fn run_webos_window(log: &mut Log) -> Result<()> {
         return Err(anyhow!("SDL_GetWindowWMInfo: {}", sdl.error()));
     }
     if info.subsystem != SDL_SUBSYSTEM_WAYLAND {
-        return Err(anyhow!("SDL window is not a wayland window ({})", info.subsystem));
+        return Err(anyhow!(
+            "SDL window is not a wayland window ({})",
+            info.subsystem
+        ));
     }
     let display = NonNull::new(info.display).ok_or_else(|| anyhow!("no wl_display"))?;
     let wl_surface = NonNull::new(info.surface).ok_or_else(|| anyhow!("no wl_surface"))?;
 
-    let mut desc = wgpu::InstanceDescriptor::new_with_display_handle(Box::new(WaylandDisplay(display)));
+    let mut desc =
+        wgpu::InstanceDescriptor::new_with_display_handle(Box::new(WaylandDisplay(display)));
     desc.backends = wgpu::Backends::GL;
     let instance = wgpu::Instance::new(desc);
     let target = wgpu::SurfaceTargetUnsafe::RawHandle {
         raw_display_handle: Some(wgpu::rwh::RawDisplayHandle::Wayland(
             wgpu::rwh::WaylandDisplayHandle::new(display),
         )),
-        raw_window_handle: wgpu::rwh::RawWindowHandle::Wayland(wgpu::rwh::WaylandWindowHandle::new(
-            wl_surface,
-        )),
+        raw_window_handle: wgpu::rwh::RawWindowHandle::Wayland(
+            wgpu::rwh::WaylandWindowHandle::new(wl_surface),
+        ),
     };
     let surface = unsafe { instance.create_surface_unsafe(target)? };
     let gpu = Arc::new(Gpu::with_instance(instance, Some(&surface))?);
     tv_app::diag::install_gpu_handlers(&gpu.device, tv_app::diag::diag_dir());
     let adapter = gpu.adapter.get_info();
-    log.line(&format!("webos adapter {:?} {:?}", adapter.name, adapter.backend));
+    log.line(&format!(
+        "webos adapter {:?} {:?}",
+        adapter.name, adapter.backend
+    ));
 
     let caps = surface.get_capabilities(&gpu.adapter);
     let mode = pick_present_mode(&caps.present_modes);
@@ -557,12 +597,9 @@ fn run_webos_window(log: &mut Log) -> Result<()> {
     let mut stage = Stage::with_gpu(gpu.clone())?;
     let mut app = App::from_config();
     app.use_remote_key_names(tv_app::webos_input::hint_names());
-    let player = tv_app::presented_player::webos_player(
-        hwmedia::webos::backend(),
-        None,
-        config.size,
-    )
-    .with_plane(Box::new(ExportedPlane::open()?));
+    let player =
+        tv_app::presented_player::webos_player(hwmedia::webos::backend(), None, config.size)
+            .with_plane(Box::new(ExportedPlane::open()?));
     app.use_presented(player);
     app.set_refresh_hz(60.0);
     tv_app::remote_boot::attach_from_env(&mut app);
@@ -592,19 +629,14 @@ fn run_webos_window(log: &mut Log) -> Result<()> {
     while !closing && !app.quit {
         while unsafe { poll(raw.as_mut_ptr()) } != 0 {
             log_raw_event(log, &raw, &mut raw_logged, &mut motion_events);
-            let Some(event) = decode_sdl(&raw) else { continue };
+            let Some(event) = decode_sdl(&raw) else {
+                continue;
+            };
             for out in translate(event) {
                 match out {
                     Out::Input(ev) => {
                         log.line(&format!("key event {ev:?}"));
                         app.input(ev)
-                    }
-                    Out::Media(k) => {
-                        log.line(&format!("media key {k:?}"));
-                        app.media_key(k)
-                    }
-                    Out::Colour(c) => {
-                        log.line(&format!("colour key {c:?}"));
                     }
                     Out::Focus(_) => {}
                     Out::Resize(w, h) => {
@@ -663,10 +695,7 @@ fn run_webos_window(log: &mut Log) -> Result<()> {
             surface_config.width as f32,
             surface_config.height as f32,
         );
-        if let Err(e) = stage
-            .r
-            .render_to(&p, Some((&view, surface_config.format)))
-        {
+        if let Err(e) = stage.r.render_to(&p, Some((&view, surface_config.format))) {
             log.line(&format!("render: {e}"));
         }
         pump.present(frame);
@@ -697,5 +726,7 @@ fn run_webos_window(log: &mut Log) -> Result<()> {
 }
 
 pub fn run_bench(_opts: tv_app::bench::options::Options) -> Result<()> {
-    Err(anyhow!("the benchmark window is not available on webOS yet, use the headless path"))
+    Err(anyhow!(
+        "the benchmark window is not available on webOS yet, use the headless path"
+    ))
 }
