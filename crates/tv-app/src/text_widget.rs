@@ -9,7 +9,7 @@ use glass_bench_core::router::FieldGeom;
 use crate::stage::Stage;
 
 const CARET_W: f32 = 3.0;
-const BLINK_RATE: f32 = 1.6;
+pub const BLINK_RATE: f32 = 1.6;
 
 pub struct FieldLook<'a> {
     pub size: f32,

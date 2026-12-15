@@ -425,6 +425,28 @@ fn the_rest_helper_is_a_fixed_point() {
 }
 
 #[test]
+fn a_scene_with_images_still_arriving_or_pixels_still_changing_is_not_rested() {
+    assert!(common::is_calm(0, 0));
+    assert!(!common::is_calm(0, 1));
+    assert!(!common::is_calm(common::CALM_DRIFT_BYTES, 0));
+    assert!(!common::is_calm(922_686, 0));
+    assert!(!common::is_calm(300, 0), "a blinking caret changes 300 bytes and is motion");
+    let mut st = stage();
+    let (w, h) = (1280.0, 720.0);
+    let mut a = App::stress();
+    a.open_tab(Destination::Library.index());
+    let mut waiting = 0;
+    for _ in 0..60 {
+        frames(&mut a, &mut st, w, h, 1);
+        if st.tex.in_flight() > 0 {
+            waiting += 1;
+            assert!(!common::is_calm(0, st.tex.in_flight()));
+        }
+    }
+    assert!(waiting > 0, "the library scene never had an image in flight to judge");
+}
+
+#[test]
 fn the_shared_setup_clears_pointer_mode_left_by_an_earlier_test() {
     ui::set_pointer_mode(true);
     let _st = stage();

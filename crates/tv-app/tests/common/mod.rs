@@ -32,7 +32,15 @@ fn tick(a: &mut App, st: &mut Stage, w: f32, h: f32) {
     a.step(1.0 / 60.0);
 }
 
-const CALM_DRIFT_DIVISOR: usize = 5000;
+pub const CALM_DRIFT_BYTES: usize = 64;
+
+pub fn is_calm(drift_bytes: usize, images_in_flight: usize) -> bool {
+    images_in_flight == 0 && drift_bytes < CALM_DRIFT_BYTES
+}
+
+pub fn sample_frames() -> usize {
+    (2.0 / tv_app::text_widget::BLINK_RATE * 60.0).round() as usize
+}
 
 pub fn rested(a: &mut App, st: &mut Stage, w: f32, h: f32) {
     a.wait_loaded();
@@ -40,12 +48,12 @@ pub fn rested(a: &mut App, st: &mut Stage, w: f32, h: f32) {
     let mut calm = 0;
     let mut last = picture(a, st, w, h);
     while calm < 3 && started.elapsed() < std::time::Duration::from_secs(20) {
-        for _ in 0..30 {
+        for _ in 0..sample_frames() {
             tick(a, st, w, h);
         }
         std::thread::sleep(std::time::Duration::from_millis(30));
         let now = picture(a, st, w, h);
-        if drift(&last, &now) < now.len() / CALM_DRIFT_DIVISOR {
+        if is_calm(drift(&last, &now), st.tex.in_flight()) {
             calm += 1;
         } else {
             calm = 0;
