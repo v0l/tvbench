@@ -16,7 +16,7 @@ pub fn clock_stall(
     }
     Some(match (device, sink_error) {
         (_, Some(e)) => format!("audio output failed to open, video on the wall clock: {e}"),
-        (None, None) => "no audio output opened, video on the media clock wall anchor".to_string(),
+        (None, None) => "no audio output opened, video on the wall clock".to_string(),
         (Some("null"), None) => "audio output is the null sink, video on the wall clock".to_string(),
         (Some(d), None) => format!(
             "{d} accepted no samples in {} ms, video on the wall clock",
