@@ -51,7 +51,11 @@ fn logs_panel_shows_path_level_last_lines_and_copies_the_path() {
     let (mut app, dir) = open_logs("journey");
     let rows = app.panel_rows();
     assert_eq!(rows[0].title, "Log file");
-    assert!(rows[0].detail.ends_with("logs/tvbench.log"), "{:?}", rows[0]);
+    assert!(
+        rows[0].detail.ends_with("logs/tvbench.log"),
+        "{:?}",
+        rows[0]
+    );
     assert!(rows[0].value.ends_with("KB"), "{:?}", rows[0]);
     assert_eq!(rows[1].value, "Info");
 
@@ -92,7 +96,12 @@ fn logs_panel_shows_path_level_last_lines_and_copies_the_path() {
 #[test]
 fn logs_panel_fits_desktop_and_phone_and_writes_stills() {
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
-    for (w, h) in [(1280.0, 720.0), (390.0, 844.0), (412.0, 900.0), (1920.0, 1080.0)] {
+    for (w, h) in [
+        (1280.0, 720.0),
+        (390.0, 844.0),
+        (412.0, 900.0),
+        (1920.0, 1080.0),
+    ] {
         for lines in [false, true] {
             let (mut app, _dir) = open_logs(&format!("{w}-{lines}"));
             if lines {
@@ -108,7 +117,11 @@ fn logs_panel_fits_desktop_and_phone_and_writes_stills() {
             st.begin_frame(1.0 / 60.0);
             let p = app.paint(&mut st, w, h);
             for b in p.text_boxes() {
-                assert!(b.1 >= -1.0 && b.1 + b.3 <= w + 1.0, "{w}x{h}: {:?} leaves the screen sideways", b.0);
+                assert!(
+                    b.1 >= -1.0 && b.1 + b.3 <= w + 1.0,
+                    "{w}x{h}: {:?} leaves the screen sideways",
+                    b.0
+                );
             }
             assert!(
                 p.text_boxes().iter().any(|b| b.0 == "Logs"),

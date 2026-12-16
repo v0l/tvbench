@@ -12,9 +12,15 @@ fn scratch(name: &str) -> PathBuf {
 #[test]
 fn rust_log_wins_then_tvbench_trace_then_the_setting() {
     let f = logging::filter_spec;
-    assert_eq!(f(&[Some("tv_app=debug"), Some("trace")], Some("info")), "tv_app=debug");
+    assert_eq!(
+        f(&[Some("tv_app=debug"), Some("trace")], Some("info")),
+        "tv_app=debug"
+    );
     assert_eq!(f(&[None, Some("trace")], Some("info")), "trace");
-    assert_eq!(f(&[Some(" "), None], Some("debug")), logging::ours_at("debug"));
+    assert_eq!(
+        f(&[Some(" "), None], Some("debug")),
+        logging::ours_at("debug")
+    );
     assert_eq!(f(&[None, None], None), logging::ours_at("info"));
     assert!(logging::ours_at("info").starts_with("warn,"));
     assert!(logging::ours_at("info").contains("tv_providers=info"));
@@ -25,14 +31,21 @@ fn the_log_budget_is_derived_from_the_measured_volume_and_the_free_disk() {
     let budget = logging::ROTATE_BYTES * logging::KEEP_FILES as u64;
     const { assert!(logging::KEEP_FILES >= 2) };
     assert!(budget <= logging::SMALLEST_FREE_BYTES / logging::LOG_SHARE_OF_FREE);
-    const { assert!(logging::ROTATE_BYTES >= logging::MEASURED_INFO_BYTES_PER_MINUTE * logging::FILE_COVERS_MINUTES) };
+    const {
+        assert!(
+            logging::ROTATE_BYTES
+                >= logging::MEASURED_INFO_BYTES_PER_MINUTE * logging::FILE_COVERS_MINUTES
+        )
+    };
 }
 
 const CHILD: &str = "TVB_LOGGING_CHILD";
 
 #[test]
 fn logging_child() {
-    let Ok(dir) = std::env::var(CHILD) else { return };
+    let Ok(dir) = std::env::var(CHILD) else {
+        return;
+    };
     let dir = Path::new(&dir);
     assert!(logging::init_with_spec(dir, &logging::saved_spec("info")));
     tv_app::diag::install_panic_hook(None);
@@ -46,7 +59,12 @@ fn logging_child() {
 fn a_panic_reaches_the_log_with_place_and_backtrace_and_secrets_stay_out() {
     let dir = scratch("panic");
     let out = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "logging_child", "--nocapture", "--test-threads=1"])
+        .args([
+            "--exact",
+            "logging_child",
+            "--nocapture",
+            "--test-threads=1",
+        ])
         .env(CHILD, &dir)
         .env("TVBENCH_CONFIG_DIR", &dir)
         .env_remove("RUST_LOG")
@@ -56,7 +74,10 @@ fn a_panic_reaches_the_log_with_place_and_backtrace_and_secrets_stay_out() {
         .unwrap();
     assert!(!out.status.success());
     let text = logging::read_all(&dir);
-    assert!(text.contains("child up GET https://h/x?api_key=*"), "{text}");
+    assert!(
+        text.contains("child up GET https://h/x?api_key=*"),
+        "{text}"
+    );
     assert!(!text.contains("CANARY42"));
     assert!(!text.contains("hidden at info"));
     assert!(text.contains(" ERROR "), "{text}");
@@ -72,14 +93,25 @@ fn an_old_rolling_log_is_adopted_and_the_saved_level_still_applies() {
     let dir = scratch("migrate");
     let logs = logging::log_dir(&dir);
     std::fs::create_dir_all(&logs).unwrap();
-    std::fs::write(logs.join("tvbench.log"), "2026-12-12T10:00:00.000Z INFO tv_app [main] before the switch\n").unwrap();
-    std::fs::write(logs.join("tvbench.log.1"), "2026-12-12T09:00:00.000Z INFO tv_app [main] older\n").unwrap();
+    std::fs::write(
+        logs.join("tvbench.log"),
+        "2026-12-12T10:00:00.000Z INFO tv_app [main] before the switch\n",
+    )
+    .unwrap();
+    std::fs::write(
+        logs.join("tvbench.log.1"),
+        "2026-12-12T09:00:00.000Z INFO tv_app [main] older\n",
+    )
+    .unwrap();
     tv_core::store::config_store(&dir)
         .unwrap()
         .set_setting(&tv_store::settings::LOG_LEVEL, &"debug".to_string())
         .unwrap();
     assert_eq!(logging::saved_level(&dir).as_deref(), Some("debug"));
-    assert!(logging::init_with_spec(&dir, &logging::from_env_and(logging::saved_level(&dir).as_deref())));
+    assert!(logging::init_with_spec(
+        &dir,
+        &logging::from_env_and(logging::saved_level(&dir).as_deref())
+    ));
     log::debug!(target: "tv_app::nav", "shown at debug");
     log::trace!(target: "tv_app::nav", "hidden at debug");
     logging::set_saved_level("info");
@@ -87,9 +119,18 @@ fn an_old_rolling_log_is_adopted_and_the_saved_level_still_applies() {
     log::info!(target: "tv_app::nav", "shown after the switch");
     logging::shutdown();
     let text = logging::read_all(&dir);
-    assert!(text.contains("before the switch") && text.contains("older"), "{text}");
-    assert!(text.contains("shown at debug") && text.contains("shown after the switch"), "{text}");
-    assert!(!text.contains("hidden at debug") && !text.contains("hidden after"), "{text}");
+    assert!(
+        text.contains("before the switch") && text.contains("older"),
+        "{text}"
+    );
+    assert!(
+        text.contains("shown at debug") && text.contains("shown after the switch"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("hidden at debug") && !text.contains("hidden after"),
+        "{text}"
+    );
     assert!(text.find("older").unwrap() < text.find("before the switch").unwrap());
     assert!(logging::log_path(&dir).exists());
 }

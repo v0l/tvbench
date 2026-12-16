@@ -28,7 +28,8 @@ pub const ROTATE_BYTES: u64 = MEASURED_INFO_BYTES_PER_MINUTE * FILE_COVERS_MINUT
 pub const SMALLEST_FREE_BYTES: u64 = 966 * 1024 * 1024;
 pub const LOG_SHARE_OF_FREE: u64 = 50;
 pub const KEEP_FILES: usize = (SMALLEST_FREE_BYTES / LOG_SHARE_OF_FREE / ROTATE_BYTES) as usize;
-pub const LINE_BYTES: usize = (MEASURED_INFO_BYTES_PER_MINUTE / MEASURED_INFO_LINES_PER_MINUTE) as usize;
+pub const LINE_BYTES: usize =
+    (MEASURED_INFO_BYTES_PER_MINUTE / MEASURED_INFO_LINES_PER_MINUTE) as usize;
 pub const POOL_LINES: usize = (MEASURED_BUSIEST_LINES_PER_MINUTE / 60 + 1) as usize;
 pub const FLUSH_EVERY: Duration = flexi_logger::DEFAULT_FLUSH_INTERVAL;
 
@@ -47,7 +48,9 @@ pub fn log_path(config_dir: &Path) -> PathBuf {
 
 fn line_format(w: &mut dyn Write, now: &mut DeferredNow, record: &Record) -> std::io::Result<()> {
     let thread = std::thread::current();
-    let thread = thread.name().map_or_else(|| format!("{:?}", thread.id()), str::to_string);
+    let thread = thread
+        .name()
+        .map_or_else(|| format!("{:?}", thread.id()), str::to_string);
     write!(
         w,
         "{}Z {} {} [{thread}] {}",
@@ -59,13 +62,24 @@ fn line_format(w: &mut dyn Write, now: &mut DeferredNow, record: &Record) -> std
 }
 
 fn start(spec: &str, file_dir: Option<&Path>) -> Option<&'static LoggerHandle> {
-    let mut logger = Logger::try_with_str(spec).ok()?.use_utc().format(line_format);
+    let mut logger = Logger::try_with_str(spec)
+        .ok()?
+        .use_utc()
+        .format(line_format);
     logger = match file_dir {
         Some(dir) => logger
-            .log_to_file(FileSpec::default().directory(dir).basename("tvbench").suppress_timestamp())
+            .log_to_file(
+                FileSpec::default()
+                    .directory(dir)
+                    .basename("tvbench")
+                    .suppress_timestamp(),
+            )
             .rotate(
                 Criterion::Size(ROTATE_BYTES),
-                Naming::TimestampsCustomFormat { current_infix: Some(""), format: ROTATED_INFIX },
+                Naming::TimestampsCustomFormat {
+                    current_infix: Some(""),
+                    format: ROTATED_INFIX,
+                },
                 Cleanup::KeepLogFiles(KEEP_FILES),
             )
             .append()
@@ -83,7 +97,10 @@ fn start(spec: &str, file_dir: Option<&Path>) -> Option<&'static LoggerHandle> {
 }
 
 pub fn init_logging(config_dir: &Path) -> bool {
-    init_with_spec(config_dir, &from_env_and(saved_level(config_dir).as_deref()))
+    init_with_spec(
+        config_dir,
+        &from_env_and(saved_level(config_dir).as_deref()),
+    )
 }
 
 pub fn init_with_spec(config_dir: &Path, spec: &str) -> bool {
@@ -92,7 +109,11 @@ pub fn init_with_spec(config_dir: &Path, spec: &str) -> bool {
 }
 
 pub fn init_console() -> bool {
-    let spec = if env_overrides() { from_env_and(None) } else { "warn".to_string() };
+    let spec = if env_overrides() {
+        from_env_and(None)
+    } else {
+        "warn".to_string()
+    };
     start(&spec, None).is_some()
 }
 
@@ -102,7 +123,9 @@ fn adopt_legacy_files(dir: &Path) {
         n => dir.join(format!("{FILE_NAME}.{n}")),
     });
     for path in legacy {
-        let Ok(meta) = std::fs::symlink_metadata(&path) else { continue };
+        let Ok(meta) = std::fs::symlink_metadata(&path) else {
+            continue;
+        };
         if !meta.is_file() {
             continue;
         }
@@ -219,11 +242,13 @@ pub fn git_sha() -> &'static str {
 }
 
 pub fn os_release() -> String {
-    let pretty = std::fs::read_to_string("/etc/os-release").ok().and_then(|t| {
-        t.lines()
-            .find_map(|l| l.strip_prefix("PRETTY_NAME="))
-            .map(|v| v.trim_matches('"').to_string())
-    });
+    let pretty = std::fs::read_to_string("/etc/os-release")
+        .ok()
+        .and_then(|t| {
+            t.lines()
+                .find_map(|l| l.strip_prefix("PRETTY_NAME="))
+                .map(|v| v.trim_matches('"').to_string())
+        });
     let kernel = std::fs::read_to_string("/proc/sys/kernel/osrelease")
         .ok()
         .map(|k| k.trim().to_string());
@@ -243,7 +268,9 @@ pub fn startup_lines(config_dir: &Path, data_dir: &Path) -> Vec<String> {
             std::env::consts::OS,
             std::env::consts::ARCH,
             os_release(),
-            std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)
+            std::thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(1)
         ),
         format!("config dir {}", config_dir.display()),
         format!("data dir {}", data_dir.display()),
@@ -265,7 +292,8 @@ pub fn files_oldest_first(config_dir: &Path) -> Vec<PathBuf> {
         .map(|e| e.path())
         .filter(|p| {
             p.extension().is_some_and(|e| e == "log")
-                && p.file_stem().is_some_and(|n| n.to_string_lossy().starts_with(ROTATED_PREFIX))
+                && p.file_stem()
+                    .is_some_and(|n| n.to_string_lossy().starts_with(ROTATED_PREFIX))
         })
         .collect();
     files.sort();
@@ -294,7 +322,10 @@ pub fn export(config_dir: &Path) -> String {
     let mut out = String::new();
     for p in files_oldest_first(config_dir) {
         if let Ok(bytes) = std::fs::read(&p) {
-            let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default();
             out.push_str(&format!("==> {name} <==\n"));
             for line in String::from_utf8_lossy(&bytes).lines() {
                 out.push_str(&tv_core::redact::redact(line));
@@ -306,7 +337,10 @@ pub fn export(config_dir: &Path) -> String {
 }
 
 pub fn last_lines(config_dir: &Path, n: usize) -> Vec<String> {
-    tail(&read_all(config_dir), n).lines().map(tv_core::redact::redact).collect()
+    tail(&read_all(config_dir), n)
+        .lines()
+        .map(tv_core::redact::redact)
+        .collect()
 }
 
 pub fn total_bytes(config_dir: &Path) -> u64 {

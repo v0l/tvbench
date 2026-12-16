@@ -3,10 +3,17 @@ use std::path::Path;
 use tv_core::store;
 
 pub fn is_command(args: &[String]) -> bool {
-    matches!(args.first().map(String::as_str), Some("config") | Some("db") | Some("log"))
+    matches!(
+        args.first().map(String::as_str),
+        Some("config") | Some("db") | Some("log")
+    )
 }
 
-pub fn run(args: &[String], dir: &Path, stdin: &mut dyn FnMut() -> String) -> Result<String, String> {
+pub fn run(
+    args: &[String],
+    dir: &Path,
+    stdin: &mut dyn FnMut() -> String,
+) -> Result<String, String> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     match words.as_slice() {
         ["config", "path"] => Ok(format!("{}\n", dir.display())),
@@ -25,7 +32,10 @@ pub fn run(args: &[String], dir: &Path, stdin: &mut dyn FnMut() -> String) -> Re
         ["log", "tail"] => Ok(log_tail(dir, 50)),
         ["log", "tail", "-n", n] => Ok(log_tail(dir, n.parse().map_err(|_| USAGE.to_string())?)),
         ["log", "export"] => Ok(crate::logging::export(dir)),
-        ["log", "level"] => Ok(format!("{}\n", store::config_store(dir)?.setting(&tv_store::settings::LOG_LEVEL))),
+        ["log", "level"] => Ok(format!(
+            "{}\n",
+            store::config_store(dir)?.setting(&tv_store::settings::LOG_LEVEL)
+        )),
         ["log", "level", filter] => log_level(dir, filter),
         _ => Err(USAGE.to_string()),
     }
@@ -70,11 +80,16 @@ pub fn unknown_arguments(args: &[String], bench_requested: bool) -> Option<Strin
     if unknown.is_empty() || bench_requested {
         return None;
     }
-    Some(format!("unknown arguments: {}\n{}", unknown.join(" "), app_usage()))
+    Some(format!(
+        "unknown arguments: {}\n{}",
+        unknown.join(" "),
+        app_usage()
+    ))
 }
 
 fn is_launch_parameters(arg: &str) -> bool {
-    arg.starts_with('{') && serde_json::from_str::<serde_json::Value>(arg).is_ok_and(|v| v.is_object())
+    arg.starts_with('{')
+        && serde_json::from_str::<serde_json::Value>(arg).is_ok_and(|v| v.is_object())
 }
 
 pub const USAGE: &str = "usage: tvbench config path | export [--with-secrets] | import FILE | get KEY | set KEY VALUE | keys\n       tvbench db check | clear-cache\n       tvbench log path | tail [-n N] | export | level [info|debug|trace|FILTER]";
@@ -112,7 +127,10 @@ fn get(dir: &Path, key: &str) -> Result<String, String> {
             .map(|s| format!("{s}\n"))
             .ok_or_else(|| format!("No secret named {reference}"));
     }
-    Ok(format!("{}\n", store::config_store(dir)?.setting_value(key)?))
+    Ok(format!(
+        "{}\n",
+        store::config_store(dir)?.setting_value(key)?
+    ))
 }
 
 fn set(dir: &Path, key: &str, value: &str) -> Result<String, String> {
@@ -169,7 +187,13 @@ mod tests {
         let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert!(unknown_arguments(&[], false).is_none());
         assert!(unknown_arguments(&a(&["--bench"]), true).is_none());
-        assert!(unknown_arguments(&a(&[r#"{"@system_native_app":true,"nid":"org.tvbench.app"}"#]), false).is_none());
+        assert!(
+            unknown_arguments(
+                &a(&[r#"{"@system_native_app":true,"nid":"org.tvbench.app"}"#]),
+                false
+            )
+            .is_none()
+        );
         assert!(unknown_arguments(&a(&["{not json"]), false).is_some());
         for bad in [&["--wat"][..], &["play"], &["nonsense", "x"], &["-x"]] {
             let message = unknown_arguments(&a(bad), false).unwrap();
@@ -196,8 +220,14 @@ mod tests {
             "webos sam with launch params",
             &[r#"{"@system_native_app":true,"nid":"org.tvbench.app","params":{"a":1}}"#],
         ),
-        ("bench", &["--bench", "--bench-headless", "--bench-secs", "5"]),
-        ("bench with item", &["--bench", "--bench-item", "x", "--bench-scale", "0.5"]),
+        (
+            "bench",
+            &["--bench", "--bench-headless", "--bench-secs", "5"],
+        ),
+        (
+            "bench with item",
+            &["--bench", "--bench-item", "x", "--bench-scale", "0.5"],
+        ),
     ];
 
     #[test]
@@ -252,7 +282,11 @@ mod tests {
         let d = dir("secret");
         go(&["config", "set", "secret.jf", "u:tok"], &d).unwrap();
         assert!(!go(&["config", "export"], &d).unwrap().contains("u:tok"));
-        assert!(go(&["config", "export", "--with-secrets"], &d).unwrap().contains("u:tok"));
+        assert!(
+            go(&["config", "export", "--with-secrets"], &d)
+                .unwrap()
+                .contains("u:tok")
+        );
         assert_eq!(go(&["config", "get", "secret.jf"], &d).unwrap(), "u:tok\n");
         let _ = std::fs::remove_dir_all(d);
     }
@@ -261,11 +295,25 @@ mod tests {
     fn import_then_export_gives_the_same_list_and_db_check_reports_ok() {
         let d = dir("rt");
         let f = d.with_extension("toml");
-        std::fs::write(&f, "[[provider]]\nid = \"a\"\ntype = \"local_folder\"\npath = \"/m\"\n").unwrap();
-        assert_eq!(go(&["config", "import", f.to_str().unwrap()], &d).unwrap(), "imported 1 providers\n");
-        assert!(go(&["config", "export"], &d).unwrap().contains("id = \"a\""));
+        std::fs::write(
+            &f,
+            "[[provider]]\nid = \"a\"\ntype = \"local_folder\"\npath = \"/m\"\n",
+        )
+        .unwrap();
+        assert_eq!(
+            go(&["config", "import", f.to_str().unwrap()], &d).unwrap(),
+            "imported 1 providers\n"
+        );
+        assert!(
+            go(&["config", "export"], &d)
+                .unwrap()
+                .contains("id = \"a\"")
+        );
         let check = go(&["db", "check"], &d).unwrap();
-        assert!(check.contains("config.db: integrity ok") && check.contains("library.db: integrity ok"), "{check}");
+        assert!(
+            check.contains("config.db: integrity ok") && check.contains("library.db: integrity ok"),
+            "{check}"
+        );
         assert!(go(&["config", "path"], &d).unwrap().contains("tvb-cli-rt"));
         let _ = std::fs::remove_dir_all(d);
         let _ = std::fs::remove_file(f);
@@ -301,7 +349,12 @@ mod tests {
         assert!(all.starts_with("2026-12-12T10:00:00.000Z INFO tv_app [main] oldest"));
         assert!(!all.contains("CANARY9"));
         assert!(go(&["log", "tail", "-n", "x"], &d).is_err());
-        assert!(go(&["log", "path"], &d).unwrap().trim_end().ends_with("logs/tvbench.log"));
+        assert!(
+            go(&["log", "path"], &d)
+                .unwrap()
+                .trim_end()
+                .ends_with("logs/tvbench.log")
+        );
         let _ = std::fs::remove_dir_all(d);
     }
 
@@ -311,7 +364,14 @@ mod tests {
         log_fixture(&d);
         let out = go(&["log", "export"], &d).unwrap();
         let heads: Vec<&str> = out.lines().filter(|l| l.starts_with("==> ")).collect();
-        assert_eq!(heads, ["==> tvbench_r2026-12-12_10-00-00.log <==", "==> tvbench_r2026-12-12_11-00-00.log <==", "==> tvbench.log <=="]);
+        assert_eq!(
+            heads,
+            [
+                "==> tvbench_r2026-12-12_10-00-00.log <==",
+                "==> tvbench_r2026-12-12_11-00-00.log <==",
+                "==> tvbench.log <=="
+            ]
+        );
         assert!(!out.contains("CANARY9"), "{out}");
         assert!(out.contains("password=*"));
         assert!(out.trim_end().ends_with("now 29"));

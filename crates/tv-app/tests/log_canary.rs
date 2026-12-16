@@ -4,7 +4,13 @@ use tv_app::app::App;
 use tv_app::logging;
 use tv_core::focus::Key;
 
-const CANARIES: [&str; 5] = ["CANARYXUSER", "CANARYXPASS", "CANARYJFTOKEN", "CANARYTMDBKEY", "CANARYPLAYLIST"];
+const CANARIES: [&str; 5] = [
+    "CANARYXUSER",
+    "CANARYXPASS",
+    "CANARYJFTOKEN",
+    "CANARYTMDBKEY",
+    "CANARYPLAYLIST",
+];
 
 fn config_dir() -> std::path::PathBuf {
     let d = std::env::temp_dir().join(format!("tvb-canary-{}", std::process::id()));
@@ -61,7 +67,11 @@ fn a_full_journey_never_writes_a_secret_to_the_log() {
     app.press(Key::Down);
     app.press(Key::Down);
     app.press(Key::Select);
-    let shown: Vec<String> = app.panel_rows().into_iter().flat_map(|r| [r.title, r.detail]).collect();
+    let shown: Vec<String> = app
+        .panel_rows()
+        .into_iter()
+        .flat_map(|r| [r.title, r.detail])
+        .collect();
     log::warn!("probe https://h/x?api_key=CANARYTMDBKEY and Bearer CANARYJFTOKEN");
     logging::shutdown();
     tv_app::config::override_config_dir_on_this_thread(None);
@@ -77,7 +87,17 @@ fn a_full_journey_never_writes_a_secret_to_the_log() {
     assert!(text.contains("screen live"));
     assert!(text.contains("probe https://h/x?api_key=* and Bearer *"));
     for c in CANARIES {
-        assert!(!text.contains(c), "{c} reached the log:\n{}", text.lines().filter(|l| l.contains(c)).collect::<Vec<_>>().join("\n"));
-        assert!(!shown.iter().any(|s| s.contains(c)), "{c} reached the Logs panel");
+        assert!(
+            !text.contains(c),
+            "{c} reached the log:\n{}",
+            text.lines()
+                .filter(|l| l.contains(c))
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
+        assert!(
+            !shown.iter().any(|s| s.contains(c)),
+            "{c} reached the Logs panel"
+        );
     }
 }
