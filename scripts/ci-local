@@ -29,6 +29,8 @@ step() {
 
 step scripts/check-docs.sh
 step scripts/check-ui-rules.sh
+step scripts/check-pins.sh
+step scripts/test-check-pins.sh
 step scripts/check-test-time.sh
 step scripts/check-duplicates.sh
 step scripts/check-changed-format.sh

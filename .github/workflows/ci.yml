@@ -36,6 +36,11 @@ jobs:
       - name: One definition only
         if: runner.os == 'Linux'
         run: scripts/check-duplicates.sh
+      - name: One rev per owned dependency
+        if: runner.os == 'Linux'
+        run: |
+          scripts/check-pins.sh
+          scripts/test-check-pins.sh
       - name: Software Vulkan (Windows)
         if: runner.os == 'Windows'
         shell: bash
