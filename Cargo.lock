@@ -2715,23 +2715,28 @@ checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
 [[package]]
 name = "hwmedia"
 version = "0.1.0"
-source = "git+https://github.com/v0l/hwmedia?rev=0e0f0fa865dc330e8328c66270cced65a1f7d8ea#0e0f0fa865dc330e8328c66270cced65a1f7d8ea"
+source = "git+https://github.com/v0l/hwmedia?rev=90cd0dc8a280605418ace2d6f8090628059836d5#90cd0dc8a280605418ace2d6f8090628059836d5"
 dependencies = [
+ "ash",
  "cudarc",
  "js-sys",
  "kodecs-nvenc",
+ "libc",
  "libloading 0.9.1",
  "ndk-sys",
+ "objc2 0.6.5",
  "objc2-audio-toolbox",
  "objc2-core-audio-types",
  "objc2-core-foundation",
  "objc2-core-media",
  "objc2-core-video",
  "objc2-io-surface",
+ "objc2-metal 0.3.2",
  "objc2-video-toolbox",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+ "wgpu",
  "windows",
 ]
 
@@ -3381,7 +3386,7 @@ dependencies = [
 [[package]]
 name = "lumina-video-core"
 version = "0.2.2"
-source = "git+https://github.com/v0l/lumina-video.git?rev=e7ce9e24d94265fb01aa1235154e5e1eab55ca10#e7ce9e24d94265fb01aa1235154e5e1eab55ca10"
+source = "git+https://github.com/v0l/lumina-video.git?rev=41bce1095138b49d38a40d41896ad4fc72935135#41bce1095138b49d38a40d41896ad4fc72935135"
 dependencies = [
  "android-activity",
  "ash",
