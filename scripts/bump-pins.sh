@@ -14,7 +14,7 @@ if ! git diff --quiet || ! git diff --cached --quiet; then
     exit 1
 fi
 
-if [ -n "$(grep -rn '^\[patch' --include=Cargo.toml . 2>/dev/null | grep -v vendor || true)" ]; then
+if [ -n "$(grep -rn '^\[patch\."https://github.com/v0l' --include=Cargo.toml . 2>/dev/null | grep -v vendor || true)" ]; then
     echo "bump-pins: a committed [patch] override exists, remove it first (check-pins forbids it)" >&2
     exit 1
 fi

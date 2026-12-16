@@ -2384,7 +2384,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_core"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=9e5ad22f8210f8eeec5a127191a52838bcf675aa#9e5ad22f8210f8eeec5a127191a52838bcf675aa"
+source = "git+https://github.com/v0l/glass_bench?rev=cfa60ef8b2730dd457136df46dad8b181ccd1572#cfa60ef8b2730dd457136df46dad8b181ccd1572"
 dependencies = [
  "libm",
  "serde",
@@ -2394,12 +2394,12 @@ dependencies = [
 [[package]]
 name = "glass_bench_fonts"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=9e5ad22f8210f8eeec5a127191a52838bcf675aa#9e5ad22f8210f8eeec5a127191a52838bcf675aa"
+source = "git+https://github.com/v0l/glass_bench?rev=cfa60ef8b2730dd457136df46dad8b181ccd1572#cfa60ef8b2730dd457136df46dad8b181ccd1572"
 
 [[package]]
 name = "glass_bench_paint"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=9e5ad22f8210f8eeec5a127191a52838bcf675aa#9e5ad22f8210f8eeec5a127191a52838bcf675aa"
+source = "git+https://github.com/v0l/glass_bench?rev=cfa60ef8b2730dd457136df46dad8b181ccd1572#cfa60ef8b2730dd457136df46dad8b181ccd1572"
 dependencies = [
  "bytemuck",
  "glass_bench_core",
@@ -2408,7 +2408,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_render"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=9e5ad22f8210f8eeec5a127191a52838bcf675aa#9e5ad22f8210f8eeec5a127191a52838bcf675aa"
+source = "git+https://github.com/v0l/glass_bench?rev=cfa60ef8b2730dd457136df46dad8b181ccd1572#cfa60ef8b2730dd457136df46dad8b181ccd1572"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2426,7 +2426,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_ui"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=9e5ad22f8210f8eeec5a127191a52838bcf675aa#9e5ad22f8210f8eeec5a127191a52838bcf675aa"
+source = "git+https://github.com/v0l/glass_bench?rev=cfa60ef8b2730dd457136df46dad8b181ccd1572#cfa60ef8b2730dd457136df46dad8b181ccd1572"
 dependencies = [
  "glass_bench_core",
  "glass_bench_paint",
@@ -2438,7 +2438,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_widgets"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=9e5ad22f8210f8eeec5a127191a52838bcf675aa#9e5ad22f8210f8eeec5a127191a52838bcf675aa"
+source = "git+https://github.com/v0l/glass_bench?rev=cfa60ef8b2730dd457136df46dad8b181ccd1572#cfa60ef8b2730dd457136df46dad8b181ccd1572"
 dependencies = [
  "glass_bench_core",
  "glass_bench_paint",
@@ -2702,7 +2702,7 @@ checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
 [[package]]
 name = "hwmedia"
 version = "0.1.0"
-source = "git+https://github.com/v0l/hwmedia//?rev=2c832828e10b9157d9d2082d34dd8cfab6e42414#2c832828e10b9157d9d2082d34dd8cfab6e42414"
+source = "git+https://github.com/v0l/hwmedia?rev=0e0f0fa865dc330e8328c66270cced65a1f7d8ea#0e0f0fa865dc330e8328c66270cced65a1f7d8ea"
 dependencies = [
  "cudarc",
  "js-sys",
@@ -3368,7 +3368,7 @@ dependencies = [
 [[package]]
 name = "lumina-video-core"
 version = "0.2.2"
-source = "git+https://github.com/v0l/lumina-video.git?rev=59ecb4a05a2690028e924d0b87853e5cd673786e#59ecb4a05a2690028e924d0b87853e5cd673786e"
+source = "git+https://github.com/v0l/lumina-video.git?rev=ed43cc440cd7889ac49e11ac994b2101a0a3cbbd#ed43cc440cd7889ac49e11ac994b2101a0a3cbbd"
 dependencies = [
  "android-activity",
  "ash",
@@ -5537,7 +5537,6 @@ dependencies = [
  "glass_bench_render",
  "glass_bench_ui",
  "glass_bench_widgets",
- "hwmedia",
  "image",
  "libc",
  "libloading 0.8.9",

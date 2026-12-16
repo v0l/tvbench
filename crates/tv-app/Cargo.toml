@@ -141,10 +141,9 @@ glass_bench_core = { workspace = true }
 glass_bench_ui = { workspace = true, features = ["toml"] }
 glass_bench_widgets = { workspace = true }
 glass_bench_render = { workspace = true, features = ["bundled-fonts", "dolby_vision", "kit"] }
-lumina-video-core = { optional = true, default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "59ecb4a05a2690028e924d0b87853e5cd673786e" }
+lumina-video-core = { optional = true, default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "ed43cc440cd7889ac49e11ac994b2101a0a3cbbd" }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "metal", "dx12"] }
 winit = { version = "0.30", optional = true }
-hwmedia = { git = "https://github.com/v0l/hwmedia", rev = "2c832828e10b9157d9d2082d34dd8cfab6e42414", default-features = false, features = ["webos"] }
 anyhow = "1"
 rustix = { version = "1", default-features = false, features = ["fs", "std"] }
 log = "0.4"

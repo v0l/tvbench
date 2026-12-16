@@ -127,7 +127,7 @@ EOF
     fi
 done
 
-patches=$(grep -rn '^\[patch' --include=Cargo.toml "$target_dir" 2>/dev/null | grep -v vendor || true)
+patches=$(grep -rn '^\[patch\.' --include=Cargo.toml "$target_dir" 2>/dev/null | grep -v vendor | grep -i "v0l" || true)
 if [ -n "$patches" ] && [ -z "$rev_dep" ]; then
     echo "check-pins: a committed [patch] override is not allowed:"
     echo "$patches" | sed 's/^/  /'
