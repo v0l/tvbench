@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use hwmedia::{Chunk, Event, FlushId, PresentEvent, PresentedVideoDecoder, SubmitError};
 use lumina_video_core::presented_pacing::{
-    DecodePacer, Gate, MAX_ADJUST, VIDEO_LEAD_US, video_gate,
+    DecodePacer, Gate, VIDEO_LEAD_US, video_gate,
 };
 
 use crate::play_metrics::FeedMeter;
@@ -65,15 +65,7 @@ impl FeedState {
             self.anchor = None;
             return;
         };
-        let snap_us = self.meter.frame_interval_us().unwrap_or(VIDEO_LEAD_US);
-        let next = match (self.anchor, self.estimate(now)) {
-            (Some((_, at)), Some(est)) if (sample - est).abs() <= snap_us && !self.paused => {
-                let slew = (MAX_ADJUST * (now - at) * 1e6) as i64;
-                est + (sample - est).clamp(-slew, slew)
-            }
-            _ => sample,
-        };
-        self.anchor = Some((next, now));
+        self.anchor = Some((sample, now));
     }
 
     fn poll_decoder(&mut self) {
@@ -394,13 +386,16 @@ mod tests {
     }
 
     #[test]
-    fn the_clock_is_held_smooth_between_coarse_audio_samples() {
+    fn the_clock_is_the_media_clock_sample_extrapolated_by_the_wall_between_polls() {
         let mut st = FeedState::new(decoder(), Some(FRAME_US));
         st.set_clock(0.0, Some(0));
+        assert_eq!(st.estimate(0.033), Some(33_000));
         st.set_clock(0.033, Some(20_000));
-        let est = st.estimate(0.033).unwrap();
-        assert!((est - 33_000).abs() < 1_000, "{est}");
+        assert_eq!(st.estimate(0.033), Some(20_000));
+        assert_eq!(st.estimate(0.043), Some(30_000));
         st.set_clock(0.040, Some(500_000));
         assert_eq!(st.estimate(0.040), Some(500_000));
+        st.set_clock(0.050, None);
+        assert_eq!(st.estimate(0.050), None);
     }
 }
