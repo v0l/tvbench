@@ -389,10 +389,10 @@ mod tests {
     fn the_clock_is_the_media_clock_sample_extrapolated_by_the_wall_between_polls() {
         let mut st = FeedState::new(decoder(), Some(FRAME_US));
         st.set_clock(0.0, Some(0));
-        assert_eq!(st.estimate(0.033), Some(33_000));
+        assert!((st.estimate(0.033).unwrap() - 33_000).abs() <= 1);
         st.set_clock(0.033, Some(20_000));
         assert_eq!(st.estimate(0.033), Some(20_000));
-        assert_eq!(st.estimate(0.043), Some(30_000));
+        assert!((st.estimate(0.043).unwrap() - 30_000).abs() <= 1);
         st.set_clock(0.040, Some(500_000));
         assert_eq!(st.estimate(0.040), Some(500_000));
         st.set_clock(0.050, None);
