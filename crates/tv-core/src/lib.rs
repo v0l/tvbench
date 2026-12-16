@@ -35,6 +35,8 @@ pub mod network;
 pub mod outlook;
 pub mod playback;
 pub mod power;
+#[cfg(feature = "os")]
+pub mod power_request;
 pub mod provider;
 pub mod provider_tests;
 pub mod redact;

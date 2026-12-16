@@ -65,6 +65,11 @@ name = "tvbench-net"
 path = "src/bin/tvbench-net.rs"
 required-features = ["os"]
 
+[[bin]]
+name = "tvbench-power"
+path = "src/bin/tvbench-power.rs"
+required-features = ["os"]
+
 [[example]]
 name = "deint_proof"
 required-features = ["desktop"]

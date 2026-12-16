@@ -9,7 +9,11 @@ use crate::subtitle_prefs::{self, Row as SubRow};
 use tv_core::audio::settings::CHANNEL_CHOICES;
 use tv_core::deinterlace::{Mode, Quality as DeintQuality};
 
-use super::{Card, Pref, SettingsView, SourceState, idle_label, idle_choices, style_index, style_label};
+#[cfg(feature = "os")]
+use super::standby_follows_tv;
+use super::{
+    Card, Pref, SettingsView, SourceState, idle_choices, idle_label, style_index, style_label,
+};
 
 pub const OPEN_WORD: &str = "Open";
 pub const ADD_SOURCE: &str = "add-source";
@@ -117,10 +121,7 @@ pub fn quiet_options() -> Vec<String> {
 }
 
 pub fn source_row_id(id: &str) -> String {
-    let clean: String = id
-        .chars()
-        .map(|c| if c == '/' { '_' } else { c })
-        .collect();
+    let clean: String = id.chars().map(|c| if c == '/' { '_' } else { c }).collect();
     format!("source-{clean}")
 }
 
@@ -166,7 +167,10 @@ impl SettingsView {
     fn sources_section(&self, env: &Env) -> Section {
         let mut rows = Vec::new();
         for card in self.build_cards(env) {
-            rows.push(Row::info(&format!("{}-head", card.row), &card.name, &card.state).detail(&card.detail));
+            rows.push(
+                Row::info(&format!("{}-head", card.row), &card.name, &card.state)
+                    .detail(&card.detail),
+            );
             rows.push(Row::custom(&card.row, &card.name));
         }
         rows.push(
@@ -203,7 +207,10 @@ impl SettingsView {
             .copied()
             .unwrap_or(SourceState::Checking);
         let reason = self.reason_of(id, env);
-        let mut detail = format!("{type_title}, {}", reason.as_deref().unwrap_or(state.label()));
+        let mut detail = format!(
+            "{type_title}, {}",
+            reason.as_deref().unwrap_or(state.label())
+        );
         if let Some(u) = entry.as_ref().and_then(|e| e.options.get("user").cloned()) {
             detail.push_str(&format!(", signed in as {u}"));
         }
@@ -225,14 +232,14 @@ impl SettingsView {
             Pref::ReducedMotion => Row::toggle(&slug, &label, env.settings.reduced),
             Pref::HighContrast => Row::toggle(&slug, &label, env.settings.high_contrast),
             Pref::KeyHints => Row::toggle(&slug, &label, env.settings.key_hints),
-            Pref::GuideBackground => {
-                Row::toggle(&slug, &label, env.settings.live.guide_background)
-            }
+            Pref::GuideBackground => Row::toggle(&slug, &label, env.settings.live.guide_background),
             Pref::GuideIdle => Row::toggle(&slug, &label, env.settings.live.only_idle),
             Pref::Audio(AudioRow::Mute) => Row::toggle(&slug, &label, env.audio.settings.mute),
             Pref::Subtitle(SubRow::Plate) => {
                 Row::toggle(&slug, &label, env.settings.subtitles.plate)
             }
+            #[cfg(feature = "os")]
+            Pref::StandbyFollowsTv => Row::toggle(&slug, &label, standby_follows_tv()),
             #[cfg(feature = "os")]
             Pref::OsSecurity => Row::toggle(&slug, &label, env.os_updates.security_auto()),
             Pref::Quality => choice(
@@ -250,7 +257,10 @@ impl SettingsView {
             Pref::Style => choice(
                 &slug,
                 &label,
-                crate::theme::STYLES.iter().map(|s| style_label(s)).collect(),
+                crate::theme::STYLES
+                    .iter()
+                    .map(|s| style_label(s))
+                    .collect(),
                 style_index(&env.settings.style),
             ),
             Pref::Screensaver => choice(
@@ -290,7 +300,10 @@ impl SettingsView {
                 &slug,
                 &label,
                 quiet_options(),
-                env.settings.live.quiet.min(crate::live_prefs::QUIET_CHOICES.len() - 1),
+                env.settings
+                    .live
+                    .quiet
+                    .min(crate::live_prefs::QUIET_CHOICES.len() - 1),
             ),
             Pref::Audio(AudioRow::Output) => picker(
                 &slug,
@@ -310,7 +323,10 @@ impl SettingsView {
             Pref::Audio(AudioRow::Channels) => choice(
                 &slug,
                 &label,
-                CHANNEL_CHOICES.iter().map(|c| c.label().to_string()).collect(),
+                CHANNEL_CHOICES
+                    .iter()
+                    .map(|c| c.label().to_string())
+                    .collect(),
                 CHANNEL_CHOICES
                     .iter()
                     .position(|c| *c == env.audio.settings.channels)
@@ -323,7 +339,10 @@ impl SettingsView {
                     .iter()
                     .map(|s| format!("{}", *s as u32))
                     .collect(),
-                env.settings.subtitles.size_index.min(subtitle_prefs::SIZES.len() - 1),
+                env.settings
+                    .subtitles
+                    .size_index
+                    .min(subtitle_prefs::SIZES.len() - 1),
             ),
             Pref::Subtitle(SubRow::Opacity) => choice(
                 &slug,
@@ -331,7 +350,10 @@ impl SettingsView {
                 (0..subtitle_prefs::OPACITIES.len())
                     .map(subtitle_prefs::opacity_label)
                     .collect(),
-                env.settings.subtitles.opacity_index.min(subtitle_prefs::OPACITIES.len() - 1),
+                env.settings
+                    .subtitles
+                    .opacity_index
+                    .min(subtitle_prefs::OPACITIES.len() - 1),
             ),
             Pref::Subtitle(SubRow::Position) => choice(
                 &slug,
@@ -339,7 +361,10 @@ impl SettingsView {
                 (0..subtitle_prefs::POSITIONS.len())
                     .map(|i| subtitle_prefs::position_label(i).to_string())
                     .collect(),
-                env.settings.subtitles.position_index.min(subtitle_prefs::POSITIONS.len() - 1),
+                env.settings
+                    .subtitles
+                    .position_index
+                    .min(subtitle_prefs::POSITIONS.len() - 1),
             ),
             Pref::Overscan => {
                 Row::number(&slug, &label, env.settings.overscan as f32, 0.0, 5.0, 1.0).unit("%")
@@ -377,7 +402,11 @@ impl SettingsView {
             _ => match kind {
                 Kind::Open => {
                     let r = Row::link(&slug, &label, Vec::new());
-                    if value == OPEN_WORD { r } else { r.value(&value) }
+                    if value == OPEN_WORD {
+                        r
+                    } else {
+                        r.value(&value)
+                    }
                 }
                 Kind::Info => Row::info(&slug, &label, &value),
                 _ => Row::action(&slug, &label).value(&value),
@@ -421,7 +450,11 @@ impl SettingsView {
             }
         }
         for cat in fresh.model.categories() {
-            let current = self.screen.model.category(&cat.id).and_then(|c| c.summary.clone());
+            let current = self
+                .screen
+                .model
+                .category(&cat.id)
+                .and_then(|c| c.summary.clone());
             if current != cat.summary
                 && let Some(s) = &cat.summary
             {

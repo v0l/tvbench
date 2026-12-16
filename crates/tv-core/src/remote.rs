@@ -196,6 +196,47 @@ impl Dedup {
     }
 }
 
+pub const KEY_POWER: u16 = 116;
+pub const KEY_MENU: u16 = 139;
+pub const POWER_HOLD_SECS: f32 = 0.8;
+
+#[derive(Default)]
+pub struct PowerHold {
+    down_at: Option<f32>,
+    fired: bool,
+}
+
+impl PowerHold {
+    pub fn is_power_key(code: u16) -> bool {
+        code == KEY_POWER || code == KEY_MENU
+    }
+
+    pub fn feed(&mut self, code: u16, value: i32, now: f32) -> bool {
+        if !Self::is_power_key(code) {
+            return false;
+        }
+        let held = |t: Option<f32>| t.is_some_and(|t| now - t >= POWER_HOLD_SECS);
+        match value {
+            1 => {
+                self.down_at = Some(now);
+                self.fired = false;
+                false
+            }
+            0 => {
+                let fire = !self.fired && held(self.down_at);
+                self.down_at = None;
+                self.fired = false;
+                fire
+            }
+            _ => {
+                let fire = !self.fired && held(self.down_at);
+                self.fired |= fire;
+                fire
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InputDevice {
     pub name: String,

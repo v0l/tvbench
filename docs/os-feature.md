@@ -8,9 +8,9 @@ A person running tvbench on their own computer or TV must never get a Wi-Fi keyb
 
 ## What it gates
 
-`tv-app` modules: `cec_link`, `direct_boot`, `direct_display`, `direct_run`, `display_backend`, `drm_device`, `drm_hdr`, `hdmi_link`, `kms_scanout`, `libseat`, `link_watch`, `os_updates`, `power_health`, `present`, `setup_net`, `uevent`, `view_network`.
+`tv-app` modules: `cec_link`, `direct_boot`, `direct_display`, `direct_run`, `display_backend`, `drm_device`, `drm_hdr`, `hdmi_link`, `kms_scanout`, `libseat`, `link_watch`, `os_updates`, `power_health`, `view_power`, `present`, `setup_net`, `uevent`, `view_network`.
 
-`tv-core` modules: `cec`, `cec_monitor`, `netctl`, `netengine`, `netfake`, `nethelper`, `netstatus`, `netsys`.
+`tv-core` modules: `cec`, `cec_monitor`, `netctl`, `netengine`, `netfake`, `nethelper`, `netstatus`, `netsys`, `power_request`.
 
 Inside shared files:
 
@@ -21,7 +21,7 @@ Inside shared files:
 - `app`: the OS update poll, the CEC refresh, the network view and the network backend. `network_off.rs` stands in for `view_network` so the screen code compiles unchanged.
 - `window`, `main`: the HDMI state file reads and the direct display start with fallback.
 - `power_gate`: the metered check that calls `nmcli`. Without the feature a connection is never reported as metered.
-- Binaries: `tvbench-cec` and `tvbench-net` need `os`. The `tvbench-apt-helper` crate is an optional dependency of `tv-app`, and `drm` and `libc` are optional dependencies enabled only by `os`.
+- Binaries: `tvbench-cec`, `tvbench-net` and `tvbench-power` need `os`. The `tvbench-apt-helper` crate is an optional dependency of `tv-app`, and `drm` and `libc` are optional dependencies enabled only by `os`.
 
 ## What it does not gate
 

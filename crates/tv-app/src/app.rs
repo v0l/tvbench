@@ -683,6 +683,28 @@ impl App {
         self.network_view.is_some()
     }
 
+    #[cfg(feature = "os")]
+    pub fn open_power_menu(&mut self) {
+        if self.setup.is_some() || self.sources.is_some() || self.network_view.is_some() {
+            return;
+        }
+        if self.panel_modal() {
+            return;
+        }
+        self.wake();
+        log::info!("panel power opened");
+        self.panel = Some(Box::new(crate::view_power::PowerView::new()));
+    }
+
+    #[cfg(feature = "os")]
+    pub fn open_power_menu_at(&mut self, dir: std::path::PathBuf) {
+        self.panel = Some(Box::new(crate::view_power::PowerView::at(dir)));
+    }
+
+    pub fn panel_modal(&self) -> bool {
+        self.panel.as_ref().is_some_and(|p| p.modal())
+    }
+
     pub fn panel_open(&self) -> bool {
         self.panel.is_some()
     }
@@ -842,6 +864,10 @@ impl App {
             crate::panel::PanelOutcome::Close => {
                 log::info!("panel closed");
                 self.panel = None
+            }
+            crate::panel::PanelOutcome::CloseWith(text) => {
+                self.panel = None;
+                self.toast(&text);
             }
             crate::panel::PanelOutcome::Reload => {
                 self.panel = None;
@@ -1138,7 +1164,7 @@ impl App {
             self.go_back();
             return;
         }
-        if self.playback.is_active() {
+        if self.playback.is_active() && !self.panel_modal() {
             self.playback_key(key);
             return;
         }
@@ -1278,6 +1304,8 @@ impl App {
                 log::info!("panel logs opened");
                 self.panel = Some(Box::new(crate::view_logs::LogsView::new()));
             }
+            #[cfg(feature = "os")]
+            Outcome::OpenPower => self.open_power_menu(),
             Outcome::OpenAbout(page) => {
                 log::info!("panel about {page:?} opened");
                 self.panel = Some(Box::new(crate::view_about::AboutView::new(page)));
@@ -2286,6 +2314,10 @@ impl App {
 
     pub fn step(&mut self, dt: f32) {
         crate::theme::install(&self.env.settings.style);
+        #[cfg(feature = "os")]
+        if crate::view_power::take_menu_ask() {
+            self.open_power_menu();
+        }
         self.tick_zap();
         self.sync_programme_ready();
         if let Some(p) = &mut self.panel {
@@ -2779,6 +2811,7 @@ impl App {
             .playback
             .session
             .as_ref()
+            .filter(|_| !self.panel_modal())
             .map(|s| self.show_player(st, &mut p, s, &lay));
         self.player_hits = hits.unwrap_or_default();
         if self.banner_visible()

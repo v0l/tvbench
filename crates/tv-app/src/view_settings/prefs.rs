@@ -51,6 +51,10 @@ pub enum Pref {
     RefreshMatch,
     #[cfg(feature = "os")]
     Power,
+    #[cfg(feature = "os")]
+    PowerMenu,
+    #[cfg(feature = "os")]
+    StandbyFollowsTv,
     Deinterlace,
     DeinterlaceQuality,
 }
@@ -107,6 +111,10 @@ impl Pref {
             Pref::RefreshMatch => "Match refresh rate",
             #[cfg(feature = "os")]
             Pref::Power => "Power supply",
+            #[cfg(feature = "os")]
+            Pref::PowerMenu => "Power",
+            #[cfg(feature = "os")]
+            Pref::StandbyFollowsTv => "Turn off with the TV",
             Pref::Deinterlace => "Deinterlacing",
             Pref::DeinterlaceQuality => "Deinterlacing quality",
         }
@@ -155,6 +163,8 @@ impl Pref {
             Pref::Display,
             Pref::RefreshMatch,
             Pref::Power,
+            Pref::PowerMenu,
+            Pref::StandbyFollowsTv,
         ]);
         v.extend(
             crate::subtitle_prefs::ROWS

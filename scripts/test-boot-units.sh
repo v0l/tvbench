@@ -31,6 +31,40 @@ grep -q '^User=' "$overlay/usr/lib/systemd/system/tvbench-net.service" && bad "t
 [ -x "$overlay/usr/libexec/tvbench-display-check" ] || bad "tvbench-display-check is not executable"
 [ -L "$overlay/etc/systemd/system/multi-user.target.wants/tvbench-display-check.service" ] || bad "tvbench-display-check is not enabled"
 
+pw=$overlay/usr/lib/systemd/system
+grep -q '^PathChanged=/run/tvbench/power-request$' "$pw/tvbench-power.path" || bad "power path does not watch the request file"
+grep -q '^Unit=tvbench-power.service$' "$pw/tvbench-power.path" || bad "power path starts the wrong unit"
+grep -q '^ExecStart=/usr/bin/tvbench-power$' "$pw/tvbench-power.service" || bad "power unit has no fixed ExecStart"
+grep -q '^Type=oneshot$' "$pw/tvbench-power.service" || bad "power unit is not oneshot"
+grep -qE '^(User|Group)=' "$pw/tvbench-power.service" && bad "power unit must run as root"
+grep -qE '^(ExecStart|Environment|EnvironmentFile)=.*(sh|bash|sudo)' "$pw/tvbench-power.service" && bad "power unit runs a shell"
+[ -L "$overlay/etc/systemd/system/multi-user.target.wants/tvbench-power.path" ] || bad "tvbench-power.path is not enabled"
+if [ -n "${TVBENCH_POWER_BIN:-}" ]; then
+    pr=$work/power; mkdir -p "$pr/bin" "$pr/run"
+    for t in systemctl cec-ctl; do
+        printf '#!/bin/sh\necho "%s $*" >> "%s/ran"\n' "$t" "$pr" > "$pr/bin/$t"
+        chmod +x "$pr/bin/$t"
+    done
+    printf 'root:x:0:0:r:/root:/bin/sh\ntvbench:x:%s:%s:t:/:/bin/false\n' "$(id -u)" "$(id -g)" > "$pr/passwd"
+    while read -r word want; do
+        : > "$pr/ran"; printf '%s\n' "$word" > "$pr/run/power-request"
+        PATH=$pr/bin TVBENCH_POWER_DIR=$pr/run TVBENCH_POWER_PASSWD=$pr/passwd "$TVBENCH_POWER_BIN" 2> /dev/null
+        [ "$(cat "$pr/ran")" = "$want" ] || bad "power word $word ran '$(cat "$pr/ran")' not '$want'"
+        [ ! -e "$pr/run/power-request" ] || bad "power word $word left the request file"
+    done <<'E'
+poweroff systemctl poweroff
+reboot systemctl reboot
+restart-launcher systemctl restart tvbench.service
+tv-standby cec-ctl --to 0 --standby
+tv-on cec-ctl --to 0 --image-view-on
+E
+    for text in 'poweroff now' 'reboot;poweroff' '' 'halt'; do
+        : > "$pr/ran"; printf '%s\n' "$text" > "$pr/run/power-request"
+        PATH=$pr/bin TVBENCH_POWER_DIR=$pr/run TVBENCH_POWER_PASSWD=$pr/passwd "$TVBENCH_POWER_BIN" 2> /dev/null
+        [ ! -s "$pr/ran" ] || bad "hostile power request '$text' ran something"
+    done
+fi
+
 printf '20.00 10.00\n' > "$work/uptime"
 cat > "$work/dmesg" <<'E'
 #!/bin/bash

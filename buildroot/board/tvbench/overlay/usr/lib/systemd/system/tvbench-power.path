@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch for a tvbench power request
+
+[Path]
+PathChanged=/run/tvbench/power-request
+Unit=tvbench-power.service
+MakeDirectory=no
+
+[Install]
+WantedBy=multi-user.target

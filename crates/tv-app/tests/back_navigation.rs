@@ -8,8 +8,8 @@ use tv_core::focus::Key;
 use tv_core::input::{Button, Event};
 #[cfg(feature = "os")]
 use tv_core::netfake::FakeBackend;
-use tv_core::sources::Book;
 use tv_core::registry::MemoryCredentials;
+use tv_core::sources::Book;
 
 #[derive(Clone, Copy, Debug)]
 enum Way {
@@ -63,7 +63,10 @@ fn two_finger_tap(a: &mut App) {
 }
 
 fn pointer_button(a: &mut App, button: Button) {
-    a.input(Event::PointerMoved(tv_core::input::Point { x: 400.0, y: 300.0 }));
+    a.input(Event::PointerMoved(tv_core::input::Point {
+        x: 400.0,
+        y: 300.0,
+    }));
     for down in [true, false] {
         a.input(Event::PointerButton { button, down });
     }
@@ -77,7 +80,10 @@ fn back(a: &mut App, way: Way) {
         }),
         Way::Pill => {
             if a.playing.is_none() {
-                a.input(Event::PointerMoved(tv_core::input::Point { x: 300.0, y: 300.0 }));
+                a.input(Event::PointerMoved(tv_core::input::Point {
+                    x: 300.0,
+                    y: 300.0,
+                }));
                 paint_at(a, 1280.0, 720.0);
             }
             if a.back_control_rect().is_some() && a.playing.is_none() {
@@ -161,7 +167,10 @@ fn the_pushed_views_show_a_back_control_to_the_pointer_and_clicking_it_leaves() 
         #[cfg(feature = "os")]
         {
             a.env.net_backend = Arc::new(FakeBackend::pi());
-            a.input(Event::PointerMoved(tv_core::input::Point { x: 300.0, y: 300.0 }));
+            a.input(Event::PointerMoved(tv_core::input::Point {
+                x: 300.0,
+                y: 300.0,
+            }));
             a.open_network();
             a.settle(1.0);
             paint_at(&mut a, w, h);
@@ -177,7 +186,10 @@ fn the_pushed_views_show_a_back_control_to_the_pointer_and_clicking_it_leaves() 
             assert!(a.network().is_none(), "network {w}x{h}");
         }
 
-        a.input(Event::PointerMoved(tv_core::input::Point { x: 300.0, y: 300.0 }));
+        a.input(Event::PointerMoved(tv_core::input::Point {
+            x: 300.0,
+            y: 300.0,
+        }));
         a.open_tuner_with(Vec::new());
         paint_at(&mut a, w, h);
         for _ in 0..3 {
@@ -198,7 +210,10 @@ fn the_pushed_views_show_a_back_control_to_the_pointer_and_clicking_it_leaves() 
         a.press(Key::Select);
         a.wait_loaded();
         a.settle(1.0);
-        a.input(Event::PointerMoved(tv_core::input::Point { x: 310.0, y: 310.0 }));
+        a.input(Event::PointerMoved(tv_core::input::Point {
+            x: 310.0,
+            y: 310.0,
+        }));
         paint_at(&mut a, w, h);
         assert_eq!(a.details_open(), 1);
         let p = centre_of(&a);
@@ -223,7 +238,10 @@ fn a_text_field_that_owns_back_still_lets_back_leave() {
                 break;
             }
         }
-        assert!(back_until(&mut a, way, 12, |a| a.network().is_none()), "{way:?}");
+        assert!(
+            back_until(&mut a, way, 12, |a| a.network().is_none()),
+            "{way:?}"
+        );
     }
 }
 
@@ -237,11 +255,21 @@ fn the_settings_second_level_goes_back_by_key_and_pointer() {
         a.press(Key::Down);
         a.press(Key::Select);
         a.settle(0.3);
-        assert!(back_until(&mut a, way, 4, |a| a.menu_has_focus()), "{way:?}");
+        assert!(
+            back_until(&mut a, way, 4, |a| a.menu_has_focus()),
+            "{way:?}"
+        );
     }
 }
 
-fn write_png_still(st: &mut tv_app::stage::Stage, a: &mut App, w: f32, h: f32, dir: &str, name: &str) {
+fn write_png_still(
+    st: &mut tv_app::stage::Stage,
+    a: &mut App,
+    w: f32,
+    h: f32,
+    dir: &str,
+    name: &str,
+) {
     for _ in 0..4 {
         st.begin_frame(1.0 / 60.0);
         let _ = a.paint(st, w, h);
@@ -253,11 +281,17 @@ fn write_png_still(st: &mut tv_app::stage::Stage, a: &mut App, w: f32, h: f32, d
     let (fw, fh, rgba) = st.r.read_rgba().unwrap();
     let path = std::path::Path::new(dir).join(format!("back_{name}_{w}x{h}.png"));
     glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
-    assert!(a.back_control_rect().is_some(), "{name} {w}x{h} shows the back control");
+    assert!(
+        a.back_control_rect().is_some(),
+        "{name} {w}x{h} shows the back control"
+    );
 }
 
 fn pointer_on(a: &mut App) {
-    a.input(Event::PointerMoved(tv_core::input::Point { x: 300.0, y: 300.0 }));
+    a.input(Event::PointerMoved(tv_core::input::Point {
+        x: 300.0,
+        y: 300.0,
+    }));
 }
 
 #[test]
@@ -265,7 +299,9 @@ fn the_back_control_writes_stills() {
     let Ok(dir) = std::env::var("TVBENCH_SHOTS") else {
         return;
     };
-    let mut st = tv_app::stage::Stage::with_gpu(Arc::new(glass_bench_render::Gpu::headless().unwrap())).unwrap();
+    let mut st =
+        tv_app::stage::Stage::with_gpu(Arc::new(glass_bench_render::Gpu::headless().unwrap()))
+            .unwrap();
     for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
         #[cfg(feature = "os")]
         {
@@ -277,7 +313,11 @@ fn the_back_control_writes_stills() {
             write_png_still(&mut st, &mut a, w, h, &dir, "network");
         }
 
-        for tab in [Destination::Movies, Destination::Library, Destination::Search] {
+        for tab in [
+            Destination::Movies,
+            Destination::Library,
+            Destination::Search,
+        ] {
             let mut a = App::stress();
             a.wait_loaded();
             a.open_tab(tab.index());
@@ -286,7 +326,14 @@ fn the_back_control_writes_stills() {
             a.open_details(&id);
             a.settle(1.0);
             pointer_on(&mut a);
-            write_png_still(&mut st, &mut a, w, h, &dir, &format!("details_{}", tab.name()));
+            write_png_still(
+                &mut st,
+                &mut a,
+                w,
+                h,
+                &dir,
+                &format!("details_{}", tab.name()),
+            );
         }
 
         let mut a = home();
@@ -305,7 +352,9 @@ fn the_back_control_writes_stills() {
         }
 
         let mut a = setup_app(tv_core::setup::fakes::FakeNetwork::wired());
-        wait_for(&mut a, "sources", |a| a.setup_editor().is_some_and(|e| e.detected().len() >= 2));
+        wait_for(&mut a, "sources", |a| {
+            a.setup_editor().is_some_and(|e| e.detected().len() >= 2)
+        });
         for _ in 0..2 {
             a.press(Key::Right);
         }
@@ -332,28 +381,43 @@ fn every_pushed_view_in_the_registry_has_a_back_check() {
     };
     let table: Vec<(String, &str)> = [
         ("AboutView", "the_about_panel_goes_back_by_every_route"),
-        ("DetailsView", "the_details_view_goes_back_by_key_and_pointer"),
-        ("FixMatchView", "the_fix_match_view_goes_back_by_key_and_pointer"),
-        ("LiveProgrammePanel", "the_live_grid_future_programme_panel_goes_back_by_every_route"),
+        (
+            "DetailsView",
+            "the_details_view_goes_back_by_key_and_pointer",
+        ),
+        (
+            "FixMatchView",
+            "the_fix_match_view_goes_back_by_key_and_pointer",
+        ),
+        (
+            "LiveProgrammePanel",
+            "the_live_grid_future_programme_panel_goes_back_by_every_route",
+        ),
         ("LogsView", "the_logs_panel_goes_back_by_every_route"),
-        ("MetadataView", "the_metadata_screen_goes_back_by_key_and_pointer"),
+        (
+            "MetadataView",
+            "the_metadata_screen_goes_back_by_key_and_pointer",
+        ),
+        ("PowerView", "the_power_menu_goes_back_by_every_route"),
         ("NetworkView", setup),
         ("Playback", "the_player_goes_back_by_key_and_pointer"),
         ("ScanScreen", "the_scan_panel_goes_back_by_every_route"),
-        ("SetupView", "first_run_setup_goes_back_at_every_step_by_every_route"),
-        ("SourceFlow", "the_source_editor_goes_back_by_key_and_pointer"),
+        (
+            "SetupView",
+            "first_run_setup_goes_back_at_every_step_by_every_route",
+        ),
+        (
+            "SourceFlow",
+            "the_source_editor_goes_back_by_key_and_pointer",
+        ),
         ("TunerView", "the_tuner_panel_goes_back_by_key_and_pointer"),
     ]
     .iter()
     .map(|(m, t)| (m.to_string(), *t))
     .collect();
-    let n = registry::assert_covered_by_tests(
-        "pushed views",
-        registry::pushed_views(),
-        &table,
-        src,
-    );
-    assert_eq!(n, 12);
+    let n =
+        registry::assert_covered_by_tests("pushed views", registry::pushed_views(), &table, src);
+    assert_eq!(n, 13);
 }
 
 #[test]
@@ -369,7 +433,10 @@ fn the_details_view_goes_back_by_key_and_pointer() {
         a.wait_loaded();
         a.settle(1.0);
         assert_eq!(a.details_open(), 1, "{way:?}");
-        assert!(back_until(&mut a, way, 3, |a| a.details_open() == 0), "{way:?}");
+        assert!(
+            back_until(&mut a, way, 3, |a| a.details_open() == 0),
+            "{way:?}"
+        );
     }
 }
 
@@ -385,7 +452,10 @@ fn the_player_goes_back_by_key_and_pointer() {
         a.press(Key::Select);
         a.settle(0.5);
         assert!(a.playing.is_some(), "{way:?}");
-        assert!(back_until(&mut a, way, 6, |a| a.playing.is_none()), "{way:?}");
+        assert!(
+            back_until(&mut a, way, 6, |a| a.playing.is_none()),
+            "{way:?}"
+        );
     }
 }
 
@@ -429,12 +499,18 @@ fn the_metadata_and_fix_match_views_show_one_back_pill_and_no_second_back_row() 
     tv_app::config::override_config_dir_on_this_thread(Some(dir));
     for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
         let mut a = home();
-        a.input(Event::PointerMoved(tv_core::input::Point { x: 300.0, y: 300.0 }));
+        a.input(Event::PointerMoved(tv_core::input::Point {
+            x: 300.0,
+            y: 300.0,
+        }));
         a.open_metadata();
         a.settle(0.5);
         paint_at(&mut a, w, h);
         assert!(a.back_control_rect().is_some(), "metadata {w}x{h}");
-        assert!(a.panel_rows().iter().all(|r| r.title != "Back"), "metadata {w}x{h}");
+        assert!(
+            a.panel_rows().iter().all(|r| r.title != "Back"),
+            "metadata {w}x{h}"
+        );
         a.press(Key::Back);
         a.settle(0.3);
         let item = tv_core::media::MediaItem::new(
@@ -446,7 +522,10 @@ fn the_metadata_and_fix_match_views_show_one_back_pill_and_no_second_back_row() 
         a.settle(0.5);
         paint_at(&mut a, w, h);
         assert!(a.back_control_rect().is_some(), "fixmatch {w}x{h}");
-        assert!(a.panel_rows().iter().all(|r| r.title != "Back"), "fixmatch {w}x{h}");
+        assert!(
+            a.panel_rows().iter().all(|r| r.title != "Back"),
+            "fixmatch {w}x{h}"
+        );
     }
     tv_app::config::override_config_dir_on_this_thread(None);
 }
@@ -456,22 +535,24 @@ fn every_panel_the_app_opens_has_a_back_check() {
     let src = include_str!("back_navigation.rs");
     let table: Vec<(String, &str)> = [
         ("AboutView", "the_about_panel_goes_back_by_every_route"),
-        ("FixMatchView", "the_fix_match_view_goes_back_by_key_and_pointer"),
+        (
+            "FixMatchView",
+            "the_fix_match_view_goes_back_by_key_and_pointer",
+        ),
         ("LogsView", "the_logs_panel_goes_back_by_every_route"),
-        ("MetadataView", "the_metadata_screen_goes_back_by_key_and_pointer"),
+        (
+            "MetadataView",
+            "the_metadata_screen_goes_back_by_key_and_pointer",
+        ),
+        ("PowerView", "the_power_menu_goes_back_by_every_route"),
         ("ScanScreen", "the_scan_panel_goes_back_by_every_route"),
         ("TunerView", "the_tuner_panel_goes_back_by_key_and_pointer"),
     ]
     .iter()
     .map(|(m, t)| (m.to_string(), *t))
     .collect();
-    let n = registry::assert_covered_by_tests(
-        "panels",
-        panel_types_in_source(),
-        &table,
-        src,
-    );
-    assert_eq!(n, 6);
+    let n = registry::assert_covered_by_tests("panels", panel_types_in_source(), &table, src);
+    assert_eq!(n, 7);
 }
 
 fn panel_types_in_source() -> Vec<String> {
@@ -490,7 +571,10 @@ fn panel_types_in_source() -> Vec<String> {
         }
     }
     let mut out = Vec::new();
-    walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut out);
+    walk(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut out,
+    );
     out
 }
 
@@ -509,6 +593,17 @@ fn the_logs_panel_goes_back_by_every_route() {
 }
 
 #[test]
+fn the_power_menu_goes_back_by_every_route() {
+    #[cfg(feature = "os")]
+    for way in WAYS {
+        let mut a = home();
+        a.open_power_menu_at(std::env::temp_dir().join("tvb-back-power-none"));
+        assert!(a.panel_open(), "{way:?}");
+        assert!(back_until(&mut a, way, 3, |a| !a.panel_open()), "{way:?}");
+    }
+}
+
+#[test]
 fn the_about_panel_goes_back_by_every_route() {
     for page in [
         tv_app::view_about::Page::Donate,
@@ -519,7 +614,10 @@ fn the_about_panel_goes_back_by_every_route() {
             let mut a = home();
             a.open_about(page);
             assert!(a.panel_open(), "{way:?}");
-            assert!(back_until(&mut a, way, 3, |a| !a.panel_open()), "{page:?} {way:?}");
+            assert!(
+                back_until(&mut a, way, 3, |a| !a.panel_open()),
+                "{page:?} {way:?}"
+            );
         }
     }
 }
@@ -569,7 +667,10 @@ fn the_network_view_goes_back_by_key_and_pointer() {
         a.open_network();
         a.settle(1.0);
         assert!(a.network().is_some(), "{way:?}");
-        assert!(back_until(&mut a, way, 6, |a| a.network().is_none()), "{way:?}");
+        assert!(
+            back_until(&mut a, way, 6, |a| a.network().is_none()),
+            "{way:?}"
+        );
     }
 }
 
@@ -721,8 +822,15 @@ fn the_programme_is_over_toast_does_not_trap_back() {
         let mut a = future_programme_app();
         a.press(Key::Left);
         a.press(Key::Select);
-        assert_eq!(a.toast_text(), Some(tv_app::view_live::PAST_REASON), "{way:?}");
-        assert!(back_until(&mut a, way, 4, |a| a.menu_has_focus()), "{way:?}");
+        assert_eq!(
+            a.toast_text(),
+            Some(tv_app::view_live::PAST_REASON),
+            "{way:?}"
+        );
+        assert!(
+            back_until(&mut a, way, 4, |a| a.menu_has_focus()),
+            "{way:?}"
+        );
     }
 }
 
@@ -733,11 +841,21 @@ fn search_goes_back_to_the_menu_and_keeps_the_query() {
         a.open_tab(Destination::Search.index());
         a.type_text("a");
         assert_eq!(a.search_query(), "a");
-        assert!(back_until(&mut a, way, 3, |a| a.menu_has_focus()), "{way:?}");
-        assert_eq!(a.search_query(), "a", "Back leaves the field and keeps the text {way:?}");
+        assert!(
+            back_until(&mut a, way, 3, |a| a.menu_has_focus()),
+            "{way:?}"
+        );
+        assert_eq!(
+            a.search_query(),
+            "a",
+            "Back leaves the field and keeps the text {way:?}"
+        );
         let mut b = home();
         b.open_tab(Destination::Search.index());
-        assert!(back_until(&mut b, way, 3, |a| a.menu_has_focus()), "empty {way:?}");
+        assert!(
+            back_until(&mut b, way, 3, |a| a.menu_has_focus()),
+            "empty {way:?}"
+        );
     }
 }
 
@@ -790,14 +908,21 @@ fn the_player_menus_and_info_panel_close_with_the_first_back() {
                 !matches!(a.controls.overlay.focus, Focus::Menu(..)),
                 "{menu:?} {way:?}"
             );
-            assert!(a.playing.is_some(), "the first back only closes the menu {menu:?} {way:?}");
-            assert!(back_until(&mut a, way, 6, |a| a.playing.is_none()), "{menu:?} {way:?}");
+            assert!(
+                a.playing.is_some(),
+                "the first back only closes the menu {menu:?} {way:?}"
+            );
+            assert!(
+                back_until(&mut a, way, 6, |a| a.playing.is_none()),
+                "{menu:?} {way:?}"
+            );
         }
     }
 }
 
 #[test]
-fn details_from_every_tab_goes_back_on_the_first_press_after_a_hover_with_the_season_rail_far_down() {
+fn details_from_every_tab_goes_back_on_the_first_press_after_a_hover_with_the_season_rail_far_down()
+{
     for way in WAYS {
         for tab in [Destination::Home, Destination::Library, Destination::Search] {
             let mut a = App::stress();
@@ -816,7 +941,10 @@ fn details_from_every_tab_goes_back_on_the_first_press_after_a_hover_with_the_se
                 a.press(Key::Right);
             }
             a.settle(0.5);
-            a.input(Event::PointerMoved(tv_core::input::Point { x: 700.0, y: 500.0 }));
+            a.input(Event::PointerMoved(tv_core::input::Point {
+                x: 700.0,
+                y: 500.0,
+            }));
             a.settle(0.3);
             back(&mut a, way);
             a.settle(1.0);
@@ -831,7 +959,9 @@ impl tv_providers::tuner::TunerBackend for IdleTuner {
     fn kind(&self) -> &'static str {
         "fake"
     }
-    fn describe(&self) -> Result<tv_providers::tuner::FrontendCaps, tv_providers::tuner::TunerError> {
+    fn describe(
+        &self,
+    ) -> Result<tv_providers::tuner::FrontendCaps, tv_providers::tuner::TunerError> {
         Ok(tv_providers::tuner::FrontendCaps {
             systems: vec![(tv_providers::tuner::System::DvbS2, 1)],
         })
@@ -848,7 +978,8 @@ impl tv_providers::tuner::TunerBackend for IdleTuner {
     }
     fn frontends(
         &self,
-    ) -> Result<Vec<tv_providers::tuner::status::FrontendStatus>, tv_providers::tuner::TunerError> {
+    ) -> Result<Vec<tv_providers::tuner::status::FrontendStatus>, tv_providers::tuner::TunerError>
+    {
         Ok(Vec::new())
     }
 }
@@ -900,7 +1031,12 @@ fn back_from_the_settings_channels_jump_returns_to_the_settings_row_by_every_rou
         a.settle(0.5);
         assert_eq!(a.screen_name(), "live", "{way:?} jumped");
         back(&mut a, way);
-        assert_eq!(a.screen_name(), "settings", "{way:?} lands on {}", a.input_state());
+        assert_eq!(
+            a.screen_name(),
+            "settings",
+            "{way:?} lands on {}",
+            a.input_state()
+        );
         assert_eq!(
             a.settings_view().unwrap().focused_pref(),
             Some(Pref::LiveTv),
@@ -959,7 +1095,12 @@ fn the_player_stops_within_two_backs_from_every_overlay_state() {
 fn back_from_a_built_in_source_app_opened_from_home_returns_to_home_by_every_route() {
     for way in WAYS {
         let mut a = home();
-        let col = a.catalogue.entries().iter().position(|e| e.id == "jellyfin").unwrap();
+        let col = a
+            .catalogue
+            .entries()
+            .iter()
+            .position(|e| e.id == "jellyfin")
+            .unwrap();
         for _ in 0..30 {
             a.press(Key::Down);
             a.settle(0.1);
@@ -974,7 +1115,12 @@ fn back_from_a_built_in_source_app_opened_from_home_returns_to_home_by_every_rou
         back(&mut a, way);
         a.wait_loaded();
         a.settle(1.0);
-        assert_eq!(a.screen_name(), "home", "{way:?} lands on {}", a.input_state());
+        assert_eq!(
+            a.screen_name(),
+            "home",
+            "{way:?} lands on {}",
+            a.input_state()
+        );
         assert!(!a.menu_has_focus(), "{way:?}");
     }
 }

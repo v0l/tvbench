@@ -6,7 +6,8 @@ export type Command =
   | { cmd: "backspace" }
   | { cmd: "play_pause" }
   | { cmd: "volume"; delta: number }
-  | { cmd: "mute" };
+  | { cmd: "mute" }
+  | { cmd: "power" };
 
 export interface Status {
   text_entry: boolean;
