@@ -78,10 +78,10 @@ The workspace `Cargo.toml` has one `[workspace.dependencies]` entry per crate (`
 A fix lands in the glass_bench repository first, with its tests. Then bump the rev here:
 
 ```
-scripts/bump-glass.sh [REV]
+scripts/bump-pins.sh
 ```
 
-Without an argument it takes the head of glass_bench main. It rewrites the rev, runs `cargo update` for the three packages and prints the new `Cargo.lock` lines. Run `layoutshots` before and after a bump and compare the PNGs byte for byte when the change should not be visible.
+It bumps glass_bench, lumina-video and hwmedia to their remote heads in chain order (hwmedia first, then lumina-video, then glass_bench), re-resolves with `cargo metadata` and prints the pin diff. `scripts/check-pins.sh` is the blocking check that fails when a pin is behind, has two revs for one repo, or carries a branch, path or patch override.
 
 ## Local override
 

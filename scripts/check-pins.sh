@@ -11,6 +11,11 @@ cd "$repo"
 
 deps=(glass_bench lumina-video hwmedia)
 target_dir=$repo
+rev_dep=""
+if [ "${1:-}" = "--rev" ]; then
+    rev_dep=${2:-}
+    shift 2
+fi
 if [ $# -gt 0 ]; then
     target_dir=$1
 fi
@@ -47,6 +52,7 @@ EOF
 
 network=1
 declare -A head
+if [ -z "$rev_dep" ]; then
 for dep in "${deps[@]}"; do
     u=$(fetch_url "$dep")
     if h=$(git ls-remote "$u" refs/heads/main 2>/dev/null | cut -f1) && [ -n "$h" ]; then
@@ -57,11 +63,12 @@ for dep in "${deps[@]}"; do
         network=0
     fi
 done
+fi
 
 fail=0
 declare -A rev_of
 
-echo "resolving owned dependencies from cargo metadata:"
+if [ -n "$rev_dep" ]; then quiet=1; echo "resolving owned dependencies from cargo metadata:" >&2; else echo "resolving owned dependencies from cargo metadata:"; fi
 for dep in "${deps[@]}"; do
     base=$(match_base "$(fetch_url "$dep")")
     rows=$(BASE="$base" python3 - "$meta_json" <<'EOF'
@@ -87,10 +94,18 @@ for rev, branch, tag, manifest in sorted(set(out)):
 EOF
     ) || { echo "check-pins: resolver crashed for $dep" >&2; exit 1; }
     if [ -z "$rows" ]; then
+        if [ -n "$rev_dep" ]; then
+            if [ "$dep" = "$rev_dep" ]; then
+                echo "check-pins: $rev_dep is not resolved by any dependency" >&2
+                exit 1
+            fi
+            continue
+        fi
         echo "  $dep: not resolved by any dependency"
         fail=1
         continue
     fi
+    [ -n "${quiet:-}" ] && { rev_of[$dep]=$(echo "$rows" | awk -F'\t' '$1 != "-" {print $1; exit}'); continue; }
     nrev=$(echo "$rows" | awk -F'\t' '$1 != "-" {print $1}' | sort -u | wc -l)
     if echo "$rows" | awk -F'\t' '$2 != "-" {f=1} END {exit !f}'; then
         echo "  $dep: pinned by branch ($(echo "$rows" | awk -F'\t' '$2 != "-" {print $2}' | sort -u | tr '\n' ' ')): pins must be revs"
@@ -113,7 +128,7 @@ EOF
 done
 
 patches=$(grep -rn '^\[patch' --include=Cargo.toml "$target_dir" 2>/dev/null | grep -v vendor || true)
-if [ -n "$patches" ]; then
+if [ -n "$patches" ] && [ -z "$rev_dep" ]; then
     echo "check-pins: a committed [patch] override is not allowed:"
     echo "$patches" | sed 's/^/  /'
     fail=1
@@ -153,6 +168,13 @@ EOF
 for dep in "${deps[@]}"; do
     rev=${rev_of[$dep]:-}
     [ -n "$rev" ] || continue
+    if [ -n "$rev_dep" ]; then
+        if [ "$dep" = "$rev_dep" ]; then
+            echo "$rev"
+            exit 0
+        fi
+        continue
+    fi
     remote=${head[$dep]:-}
     if [ -z "$remote" ]; then
         continue

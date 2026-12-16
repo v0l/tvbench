@@ -12,10 +12,9 @@ if [ ! -x "$bin" ]; then
     cargo install -q --locked --git https://github.com/v0l/glass_bench --rev "$tool_rev" dupcheck --root "$tool_root" 2>&1 || { echo "check-duplicates: install failed" >&2; exit 1; }
 fi
 
-pinned_rev() {
-    grep -h "$1" Cargo.toml crates/*/Cargo.toml | grep -o 'rev = "[0-9a-f]*"' | head -1 | cut -d'"' -f2
-}
-
+deps_glass=$(scripts/check-pins.sh --rev glass_bench)
+lumina=$(scripts/check-pins.sh --rev lumina-video)
+hwmedia=$(scripts/check-pins.sh --rev hwmedia)
 checkout() {
     local rev=$1 name=$2 dir
     dir=$(ls -d "$cargo_home"/git/checkouts/"$name"-*/"${rev:0:7}" 2>/dev/null | head -1)
@@ -27,11 +26,11 @@ checkout() {
 }
 
 deps=""
-glass=$(checkout "$(pinned_rev 'glass_bench_core')" glass_bench)
+glass=$(checkout "$deps_glass" glass_bench)
 [ -n "$glass" ] && deps="$deps:$glass/core/src:$glass/render/src:$glass/ui/src:$glass/widgets/src"
-lumina=$(checkout "$(pinned_rev 'lumina-video-core')" lumina-video)
+lumina=$(checkout "$lumina" lumina-video)
 [ -n "$lumina" ] && deps="$deps:$lumina/crates/lumina-video-core/src"
-hwmedia=$(checkout "$(pinned_rev 'hwmedia = ')" hwmedia)
+hwmedia=$(checkout "$hwmedia" hwmedia)
 [ -n "$hwmedia" ] && deps="$deps:$hwmedia/crates"
 export DUPCHECK_DEPS=${deps#:}
 export DUPCHECK_ROOT="$repo"
