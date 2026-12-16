@@ -20,18 +20,70 @@ pub const OUR_CRATES: [&str; 6] = [
 pub const LEVELS: [&str; 3] = ["info", "debug", "trace"];
 pub const ENV_SPECS: [&str; 3] = ["TVBENCH_LOG", "RUST_LOG", "TVBENCH_TRACE"];
 
-pub const MEASURED_INFO_BYTES_PER_MINUTE: u64 = 22_700;
-pub const MEASURED_INFO_LINES_PER_MINUTE: u64 = 204;
-pub const MEASURED_BUSIEST_LINES_PER_MINUTE: u64 = 245;
-pub const FILE_COVERS_MINUTES: u64 = 150;
-pub const ROTATE_BYTES: u64 = MEASURED_INFO_BYTES_PER_MINUTE * FILE_COVERS_MINUTES;
-pub const SMALLEST_FREE_BYTES: u64 = 966 * 1024 * 1024;
-pub const LOG_SHARE_OF_FREE: u64 = 50;
-pub const KEEP_FILES: usize = (SMALLEST_FREE_BYTES / LOG_SHARE_OF_FREE / ROTATE_BYTES) as usize;
-pub const LINE_BYTES: usize =
-    (MEASURED_INFO_BYTES_PER_MINUTE / MEASURED_INFO_LINES_PER_MINUTE) as usize;
-pub const POOL_LINES: usize = (MEASURED_BUSIEST_LINES_PER_MINUTE / 60 + 1) as usize;
+pub struct Measured {
+    pub bytes_per_minute: u64,
+    pub lines_per_minute: u64,
+}
+
+pub const MEASURED: Measured = Measured {
+    bytes_per_minute: 4_506,
+    lines_per_minute: 45,
+};
+pub const MIN_KEEP_FILES: u64 = 2;
+pub const LINE_BYTES: usize = (MEASURED.bytes_per_minute / MEASURED.lines_per_minute) as usize;
+pub const POOL_LINES: usize = MEASURED.lines_per_minute as usize;
 pub const FLUSH_EVERY: Duration = flexi_logger::DEFAULT_FLUSH_INTERVAL;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Budget {
+    pub rotate_bytes: u64,
+    pub keep_files: usize,
+}
+
+pub fn budget(free_bytes: Option<u64>, cover_minutes: u64, share_percent: u64) -> Budget {
+    let wanted = MEASURED.bytes_per_minute * cover_minutes.max(1);
+    let Some(free) = free_bytes else {
+        return Budget {
+            rotate_bytes: wanted,
+            keep_files: MIN_KEEP_FILES as usize,
+        };
+    };
+    let allowed = free / 100 * share_percent.min(100);
+    let rotate_bytes = wanted.min(allowed / MIN_KEEP_FILES).max(LINE_BYTES as u64);
+    Budget {
+        rotate_bytes,
+        keep_files: (allowed / rotate_bytes).max(MIN_KEEP_FILES) as usize,
+    }
+}
+
+pub fn free_bytes(dir: &Path) -> Option<u64> {
+    let _ = std::fs::create_dir_all(dir);
+    let s = rustix::fs::statvfs(dir).ok()?;
+    Some(s.f_bavail.saturating_mul(s.f_frsize))
+}
+
+pub fn stored_budget(config_dir: &Path) -> Budget {
+    let cover = stored(config_dir, &tv_store::settings::LOG_COVER_MINUTES);
+    let share = stored(config_dir, &tv_store::settings::LOG_SHARE_PERCENT);
+    budget(free_bytes(&log_dir(config_dir)), cover, share)
+}
+
+fn stored<T: serde::de::DeserializeOwned + Default>(
+    config_dir: &Path,
+    key: &tv_store::settings::Key<T>,
+) -> T {
+    let from_store = config_dir
+        .join("config.db")
+        .exists()
+        .then(|| tv_core::store::config_store(config_dir).ok())
+        .flatten()
+        .map(|s| s.setting(key));
+    from_store
+        .or_else(|| {
+            tv_store::settings::default_json(key.name).and_then(|d| serde_json::from_str(d).ok())
+        })
+        .unwrap_or_default()
+}
 
 const ROTATED_INFIX: &str = "r%Y-%m-%d_%H-%M-%S";
 const ROTATED_PREFIX: &str = "tvbench_r";
@@ -61,7 +113,7 @@ fn line_format(w: &mut dyn Write, now: &mut DeferredNow, record: &Record) -> std
     )
 }
 
-fn start(spec: &str, file_dir: Option<&Path>) -> Option<&'static LoggerHandle> {
+fn start(spec: &str, file_dir: Option<&Path>, budget: Budget) -> Option<&'static LoggerHandle> {
     let mut logger = Logger::try_with_str(spec)
         .ok()?
         .use_utc()
@@ -75,12 +127,12 @@ fn start(spec: &str, file_dir: Option<&Path>) -> Option<&'static LoggerHandle> {
                     .suppress_timestamp(),
             )
             .rotate(
-                Criterion::Size(ROTATE_BYTES),
+                Criterion::Size(budget.rotate_bytes),
                 Naming::TimestampsCustomFormat {
                     current_infix: Some(""),
                     format: ROTATED_INFIX,
                 },
-                Cleanup::KeepLogFiles(KEEP_FILES),
+                Cleanup::KeepLogFiles(budget.keep_files),
             )
             .append()
             .write_mode(WriteMode::AsyncWith {
@@ -104,8 +156,9 @@ pub fn init_logging(config_dir: &Path) -> bool {
 }
 
 pub fn init_with_spec(config_dir: &Path, spec: &str) -> bool {
-    adopt_legacy_files(&log_dir(config_dir));
-    start(spec, Some(&log_dir(config_dir))).is_some()
+    let budget = stored_budget(config_dir);
+    adopt_legacy_files(&log_dir(config_dir), budget.keep_files);
+    start(spec, Some(&log_dir(config_dir)), budget).is_some()
 }
 
 pub fn init_console() -> bool {
@@ -114,11 +167,11 @@ pub fn init_console() -> bool {
     } else {
         "warn".to_string()
     };
-    start(&spec, None).is_some()
+    start(&spec, None, budget(None, 1, 0)).is_some()
 }
 
-fn adopt_legacy_files(dir: &Path) {
-    let legacy = (0..=KEEP_FILES).rev().map(|n| match n {
+fn adopt_legacy_files(dir: &Path, keep: usize) {
+    let legacy = (0..=keep).rev().map(|n| match n {
         0 => dir.join(FILE_NAME),
         n => dir.join(format!("{FILE_NAME}.{n}")),
     });

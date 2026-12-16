@@ -27,16 +27,104 @@ fn rust_log_wins_then_tvbench_trace_then_the_setting() {
 }
 
 #[test]
-fn the_log_budget_is_derived_from_the_measured_volume_and_the_free_disk() {
-    let budget = logging::ROTATE_BYTES * logging::KEEP_FILES as u64;
-    const { assert!(logging::KEEP_FILES >= 2) };
-    assert!(budget <= logging::SMALLEST_FREE_BYTES / logging::LOG_SHARE_OF_FREE);
-    const {
+fn the_log_budget_follows_the_free_space_the_share_and_the_covered_minutes() {
+    let m = logging::MEASURED.bytes_per_minute;
+    let gib = 1024 * 1024 * 1024;
+    let roomy = logging::budget(Some(100 * gib), 150, 2);
+    assert_eq!(roomy.rotate_bytes, m * 150);
+    assert_eq!(roomy.keep_files as u64, 2 * gib / roomy.rotate_bytes);
+    let tight = logging::budget(Some(966 * 1024 * 1024), 150, 2);
+    assert!(tight.rotate_bytes * tight.keep_files as u64 <= 966 * 1024 * 1024 / 100 * 2);
+    let tiny = logging::budget(Some(1024 * 1024), 150, 2);
+    assert!(
+        tiny.rotate_bytes * tiny.keep_files as u64 <= 1024 * 1024 / 100 * 2 + tiny.rotate_bytes
+    );
+    assert!(tiny.keep_files as u64 >= logging::MIN_KEEP_FILES);
+    let more = logging::budget(Some(100 * gib), 300, 2);
+    assert_eq!(more.rotate_bytes, 2 * roomy.rotate_bytes);
+    let unknown = logging::budget(None, 150, 2);
+    assert_eq!(unknown.rotate_bytes, m * 150);
+}
+
+#[test]
+fn the_free_space_comes_from_the_volume_the_log_is_written_to() {
+    let dir = scratch("free");
+    let free = logging::free_bytes(&logging::log_dir(&dir)).expect("statvfs");
+    assert!(free > 0);
+    let from_df = std::process::Command::new("df")
+        .args(["--output=avail", "-B1"])
+        .arg(&dir)
+        .output()
+        .unwrap();
+    let df: u64 = String::from_utf8_lossy(&from_df.stdout)
+        .lines()
+        .nth(1)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    assert!(
+        free.abs_diff(df) < free / 10 + 64 * 1024 * 1024,
+        "{free} vs {df}"
+    );
+}
+
+const OBSERVED_BYTES_PER_MINUTE: std::ops::RangeInclusive<u64> = 4056..=4506;
+
+fn measure_menus_bytes_per_minute() -> u64 {
+    let dir =
+        scratch(&format!("measure-{:?}", std::thread::current().id()).replace(['(', ')'], ""));
+    let start = std::time::Instant::now();
+    let status = std::process::Command::new(env!("CARGO_BIN_EXE_tvbench"))
+        .args([
+            "--bench",
+            "--bench-headless",
+            "--bench-scenario",
+            "menus",
+            "--bench-out",
+        ])
+        .arg(dir.join("out"))
+        .env("TVBENCH_CONFIG_DIR", dir.join("cfg"))
+        .env("TVBENCH_CACHE", dir.join("cache"))
+        .env("VK_ICD_FILENAMES", "/usr/share/vulkan/icd.d/lvp_icd.json")
+        .env("__EGL_VENDOR_LIBRARY_FILENAMES", "/nonexistent")
+        .env_remove("RUST_LOG")
+        .env_remove("TVBENCH_LOG")
+        .env_remove("TVBENCH_TRACE")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .unwrap();
+    let minutes = start.elapsed().as_secs_f64() / 60.0;
+    assert!(status.code().is_some(), "{status:?}");
+    let bytes: u64 = logging::files_oldest_first(&dir.join("cfg"))
+        .iter()
+        .map(|p| p.metadata().unwrap().len())
+        .sum();
+    (bytes as f64 / minutes) as u64
+}
+
+#[test]
+fn the_measured_volume_is_the_menus_run_re_measured_within_its_observed_spread() {
+    assert_eq!(
+        *OBSERVED_BYTES_PER_MINUTE.end(),
+        logging::MEASURED.bytes_per_minute
+    );
+    let runs: Vec<u64> = (0..3)
+        .map(|_| std::thread::spawn(measure_menus_bytes_per_minute))
+        .collect::<Vec<_>>()
+        .into_iter()
+        .map(|h| h.join().unwrap())
+        .collect();
+    println!(
+        "re-measured bytes per minute {runs:?}, observed spread {OBSERVED_BYTES_PER_MINUTE:?}"
+    );
+    for r in runs {
         assert!(
-            logging::ROTATE_BYTES
-                >= logging::MEASURED_INFO_BYTES_PER_MINUTE * logging::FILE_COVERS_MINUTES
-        )
-    };
+            r <= logging::MEASURED.bytes_per_minute,
+            "{r} is above the measured ceiling"
+        );
+    }
 }
 
 const CHILD: &str = "TVB_LOGGING_CHILD";

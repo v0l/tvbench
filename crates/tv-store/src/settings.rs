@@ -39,6 +39,8 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("audio_output_preference", "\"Auto\""),
     ("refresh_match", "\"Auto\""),
     ("log_level", "\"info\""),
+    ("log_cover_minutes", "150"),
+    ("log_share_percent", "2"),
 ];
 
 pub const RETIRED: &[&str] = &["hdr_output"];
@@ -74,6 +76,8 @@ pub const STYLE: Key<String> = Key::new("style");
 pub const AUDIO_OUTPUT_PREFERENCE: Key<String> = Key::new("audio_output_preference");
 pub const REFRESH_MATCH: Key<String> = Key::new("refresh_match");
 pub const LOG_LEVEL: Key<String> = Key::new("log_level");
+pub const LOG_COVER_MINUTES: Key<u64> = Key::new("log_cover_minutes");
+pub const LOG_SHARE_PERCENT: Key<u64> = Key::new("log_share_percent");
 
 pub const DECLARED: &[&str] = &[
     "render_scale",
@@ -97,6 +101,8 @@ pub const DECLARED: &[&str] = &[
     "audio_output_preference",
     "refresh_match",
     "log_level",
+    "log_cover_minutes",
+    "log_share_percent",
 ];
 
 #[cfg(test)]
@@ -143,6 +149,8 @@ mod tests {
             AUDIO_OUTPUT_PREFERENCE.name,
             REFRESH_MATCH.name,
             LOG_LEVEL.name,
+            LOG_COVER_MINUTES.name,
+            LOG_SHARE_PERCENT.name,
         ];
         assert_eq!(consts.as_slice(), DECLARED);
     }

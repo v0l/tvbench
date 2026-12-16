@@ -62,9 +62,20 @@ Every start writes this block at info before anything else:
 
 ## Rotation
 
-The file is cut when it would pass `ROTATE_BYTES`, which is the measured info volume per minute times the minutes one file should cover (about 3.4 MB, 150 minutes): the finished file is renamed `tvbench_r<date>_<time>.log` and `tvbench.log` starts again. `KEEP_FILES` finished files are kept, which is the smallest free space on the boxes (the 966 MB webOS `/var` overlay) divided by the share the log may take (`LOG_SHARE_OF_FREE`, 1 in 50) and by `ROTATE_BYTES`, so the log never takes more than a fiftieth of the smallest free space. An older `tvbench.log` and `tvbench.log.N` files are renamed into this scheme at the first start.
+The file is cut when it would pass the rotate size, and the finished file is renamed `tvbench_r<date>_<time>.log` while `tvbench.log` starts again. Older `tvbench.log` and `tvbench.log.N` files are renamed into this scheme at the first start.
 
-How those numbers were chosen. A busy session was measured with the real binary on the software renderer: the `both` benchmark scenario (Home rows, Details, Live, Settings, Search typing, then 30 s of playback of `tests/data/bench_clip.mp4`), 84 s in all. At the default level it wrote 204 lines and 22.7 KB per minute; with the tvbench crates at debug, 245 lines and 27.9 KB per minute. Menus alone are much quieter (31 lines and 2.8 KB per minute at info). The constants in `logging.rs` carry those readings by name, and `the_log_budget_is_derived_from_the_measured_volume_and_the_free_disk` checks the arithmetic. The log is never put in tmpfs, so it survives the restart that follows a crash.
+Which number is a measurement, which is a setting, which is read at run time:
+
+| Number | Kind | Where it comes from |
+|---|---|---|
+| `MEASURED.bytes_per_minute` (4506) and `lines_per_minute` (45) | measurement | the `menus` bench scenario run five times with the real binary at the default level: 4056 to 4506 bytes and 40 to 45 lines a minute; the declared value is the top of that spread, and `the_measured_volume_is_the_menus_run_re_measured_within_its_observed_spread` runs it again three times and fails above it |
+| free space | run time reading | `statvfs` on the volume that holds the log directory, read at every start (`free_bytes`) |
+| `log_cover_minutes` | setting, default 150 | how long one file should cover; 150 minutes is the length of a long film, so one problem during a film sits in one file. Change it with `tvbench config set log_cover_minutes N` |
+| `log_share_percent` | setting, default 2 | the share of the log volume's free space the whole log may take. Change it with `tvbench config set log_share_percent N` |
+
+The rotate size is the measured bytes a minute times the covered minutes, cut down so two files fit in the allowed share. The number of kept files is the allowed share (free space times the share) divided by the rotate size, never below 2 (`MIN_KEEP_FILES`, the current file and one to read while it is cut). `budget` in `logging.rs` is that one formula and `the_log_budget_follows_the_free_space_the_share_and_the_covered_minutes` covers a roomy, a tight and a tiny volume and an unreadable one.
+
+The playback part of the log was not re-measured here: the headless player stalls on the build host, so the bench item never produced frames.
 
 ## Repeated lines
 

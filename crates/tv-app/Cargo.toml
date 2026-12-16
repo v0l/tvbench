@@ -146,6 +146,7 @@ wgpu = { version = "30", default-features = false, features = ["std", "parking_l
 winit = { version = "0.30", optional = true }
 hwmedia = { git = "https://github.com/v0l/hwmedia", rev = "2c832828e10b9157d9d2082d34dd8cfab6e42414", default-features = false, features = ["webos"] }
 anyhow = "1"
+rustix = { version = "1", default-features = false, features = ["fs", "std"] }
 log = "0.4"
 flexi_logger = { version = "0.32", default-features = false, features = ["async"] }
 pollster = "0.4"

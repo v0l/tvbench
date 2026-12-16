@@ -163,6 +163,8 @@ fn every_stored_key_names_its_input_path_or_the_reason_it_has_none() {
         ("metadata_while_playing", "Metadata screen, metadata_journey.rs"),
         ("metadata_budget", "Metadata screen, metadata_journey.rs"),
         ("log_level", "no row, tvbench log level in cli.rs"),
+        ("log_cover_minutes", "no row, tvbench config set log_cover_minutes N"),
+        ("log_share_percent", "no row, tvbench config set log_share_percent N"),
     ];
     let capability_decisions: &[(&str, &str)] = &[
         ("hdr_output", "removed: HDR is automatic, RETIRED deletes it at start, TVBENCH_HDR=off and Show as SDR are per run"),
@@ -175,6 +177,8 @@ fn every_stored_key_names_its_input_path_or_the_reason_it_has_none() {
         ("render_scale", "kept: Auto default, the row shows a lower choice"),
         ("guide_background", "kept: visible Live TV row, default on"),
         ("log_level", "kept: set with tvbench log level, default info"),
+        ("log_cover_minutes", "kept: sizes one log file, default 150 minutes, the length of a long film"),
+        ("log_share_percent", "kept: share of the log volume's free space the log may take, default 2"),
     ];
     for (k, _) in capability_decisions {
         assert!(
