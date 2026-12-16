@@ -489,7 +489,7 @@ fn open_with(
     let providers = Arc::new(
         providers(candidates, attempts.clone()).ok_or("this build has no media backend")?,
     );
-    let decoder = lumina_video_core::media_decoder::MediaVideoDecoder::open_with_cancel(
+    let mut decoder = lumina_video_core::media_decoder::MediaVideoDecoder::open_with_cancel(
         url,
         providers.clone(),
         hardware_disabled,
