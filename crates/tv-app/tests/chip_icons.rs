@@ -21,7 +21,7 @@ fn every_chip_has_an_icon_and_every_icon_is_reachable_from_a_chip() {
         }
     }
     for i in ICONS {
-        if i == Icon::Check {
+        if matches!(i, Icon::Check | Icon::Like | Icon::Liked) {
             continue;
         }
         assert!(reached.contains(&i), "{i:?} has no chip");

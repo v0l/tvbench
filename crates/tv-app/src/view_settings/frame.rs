@@ -322,8 +322,8 @@ impl SettingsView {
         let id = ids[col.min(ids.len() - 1)];
         let (list, pitch) = self.nav_list();
         self.blurred = false;
-        self.ui.scroll_to_row(list, idx, pitch);
-        self.ui.set_focus(id);
+        self.ui.focus_row(list, idx, pitch);
+        self.frame(env, 0.0);
         for _ in 0..SETTLE_FRAMES {
             self.frame(env, 1.0 / 60.0);
             self.refresh_cells();
@@ -332,6 +332,7 @@ impl SettingsView {
             }
         }
         self.ui.focus_row(list, idx, pitch);
+        self.frame(env, 0.0);
         self.ui.set_focus(id);
         self.frame(env, 0.0);
         self.frame(env, 0.0);
@@ -385,6 +386,13 @@ impl SettingsView {
         self.restore_focus();
         let (list, pitch) = self.nav_list();
         self.ui.focus_row(list, idx, pitch);
+        self.frame(env, 0.0);
+        for _ in 0..SETTLE_FRAMES {
+            if self.ui.responses.get(id).rect.w > 0.0 {
+                break;
+            }
+            self.frame(env, 1.0 / 60.0);
+        }
         self.ui.set_focus(id);
         self.frame(env, 0.0);
         self.refresh_cells();

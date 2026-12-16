@@ -58,6 +58,8 @@ impl SourceState {
     }
 }
 
+use crate::view_settings::model::SOURCES_SECTION_TITLE;
+
 pub const SOURCE_BUTTONS: usize = 5;
 
 pub type SourceStateResult = (SourceState, Option<ProviderError>);
@@ -345,19 +347,20 @@ impl SettingsView {
         if !registry::kind_of(pref)?.focusable() {
             return None;
         }
-        let mut n = if cat == CategoryId::Sources {
-            self.provider_ids.len() + 1
-        } else {
-            0
-        };
-        for p in registry::visible_rows(cat, &self.ctx) {
-            if !registry::kind_of(p).is_some_and(|k| k.focusable()) {
-                continue;
+        let mut n = 0;
+        for (title, rows) in registry::visible_sections(cat, &self.ctx) {
+            if cat == CategoryId::Sources && title == SOURCES_SECTION_TITLE {
+                n += self.provider_ids.len() + 1;
             }
-            if p == pref {
-                return Some(n);
+            for p in rows {
+                if !registry::kind_of(p).is_some_and(|k| k.focusable()) {
+                    continue;
+                }
+                if p == pref {
+                    return Some(n);
+                }
+                n += 1;
             }
-            n += 1;
         }
         None
     }

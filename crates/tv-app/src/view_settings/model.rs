@@ -17,6 +17,7 @@ use super::{
 
 pub const OPEN_WORD: &str = "Open";
 pub const ADD_SOURCE: &str = "add-source";
+pub const SOURCES_SECTION_TITLE: &str = "Your sources";
 
 pub struct Built {
     pub model: SettingsModel,
@@ -176,7 +177,7 @@ impl SettingsView {
         rows.push(
             Row::action(ADD_SOURCE, "Add source").detail("Add a server, a folder or a tuner"),
         );
-        Section::new("Your sources", rows)
+        Section::new(SOURCES_SECTION_TITLE, rows)
     }
 
     pub(super) fn build_cards(&self, env: &Env) -> Vec<Card> {
