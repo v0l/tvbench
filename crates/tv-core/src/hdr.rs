@@ -263,6 +263,7 @@ mod tests {
             texture_format_16bit_norm: true,
             rgb10a2_surface: true,
             max_texture_dimension: 8192,
+            dmabuf_import: false,
         };
         let sdr_only = SurfaceOffer {
             hdr: SurfaceHdr::default(),

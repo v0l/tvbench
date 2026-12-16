@@ -3,9 +3,17 @@ set -uo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 cd "$repo"
 
-# Bump every owned dependency to its remote head in chain order:
-# hwmedia first, then lumina-video, then glass_bench. Refuses a local
-# override ([patch] table, path dependency) and a dirty tree.
+if [ "${1:-}" = "--help" ]; then
+    cat <<'HELP'
+usage: scripts/bump-pins.sh
+
+Bumps every owned dependency to its remote head in chain order: hwmedia
+first, then lumina-video, then glass_bench. Refuses a dirty tree and a
+committed [patch] override, prints the pin diff and re-resolves with
+cargo metadata. Run scripts/ci-local once after the bump.
+HELP
+    exit 0
+fi
 # Prints the diff of the pins, re-resolves with cargo metadata, and leaves
 # the tree ready for scripts/ci-local.
 

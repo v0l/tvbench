@@ -3,11 +3,21 @@ set -uo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 cd "$repo"
 
-# One rev per owned dependency, no branch or path or patch override, never behind the remote head.
-# Chain order to bump: hwmedia first, then lumina-video, then glass_bench.
-# A deliberately older pin may live in scripts/pins-allowed.toml with a reason and an expiry date.
-# FAKE_REMOTE_DIR overrides where each repo is fetched from (a directory holding
-# glass_bench/, lumina-video/, hwmedia/ fake repos); used by the tests with temp remotes.
+if [ "${1:-}" = "--help" ]; then
+    cat <<'HELP'
+usage: scripts/check-pins.sh [--rev <dep>] [dir]
+
+Checks that each owned dependency (glass_bench, lumina-video, hwmedia) has
+exactly one rev in the tree, no branch, tag, path or patch override, and is
+never behind its remote main. --rev <dep> prints only the one resolved rev
+of <dep> and exits. dir checks another tree. Chain order to bump:
+hwmedia, lumina-video, glass_bench. A deliberately older pin needs an entry
+in scripts/pins-allowed.toml with a reason and an expiry date.
+FAKE_REMOTE_DIR points the remotes at a directory holding fake repos,
+used by scripts/test-check-pins.sh.
+HELP
+    exit 0
+fi
 
 deps=(glass_bench lumina-video hwmedia)
 target_dir=$repo

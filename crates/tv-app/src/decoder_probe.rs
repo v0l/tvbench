@@ -782,6 +782,7 @@ mod tests {
                 max_width: u32::MAX,
                 max_height: u32::MAX,
                 bit_depths: vec![],
+                native: Vec::new(),
             })
             .collect();
         let need = |codec: &str| StreamNeed {

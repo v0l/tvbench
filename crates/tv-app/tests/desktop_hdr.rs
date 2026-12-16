@@ -47,6 +47,7 @@ fn desktop(display: Option<DisplayHdr>, surface_pq: bool) -> HdrEnv {
             texture_format_16bit_norm: true,
             rgb10a2_surface: true,
             max_texture_dimension: 8192,
+            dmabuf_import: false,
         }),
     }
 }
