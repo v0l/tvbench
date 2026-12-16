@@ -6,7 +6,7 @@ use tv_app::device_input::InputRouter;
 use tv_app::overlay::{Focus, Menu};
 use tv_app::player::PlayerEvent;
 use tv_app::stage::Stage;
-use tv_app::winit_keys::{key_name, key_name_physical, mods_of};
+use glass_bench::winit_keys::{key_name, key_name_physical, mods_of};
 use tv_core::media::MediaId;
 use winit::keyboard::{Key, ModifiersState, NamedKey, SmolStr};
 
@@ -280,7 +280,7 @@ fn a_non_latin_layout_still_opens_it_by_the_physical_i_key() {
     let physical = PhysicalKey::Code(KeyCode::KeyI);
     for down in [true, false] {
         r.at += 0.2;
-        let key = tv_app::winit_keys::key_name_physical(&logical, &physical);
+        let key = glass_bench::winit_keys::key_name_physical(&logical, &physical);
         assert_eq!(key, tv_core::input::KeyName::Char('i'));
         for e in r.router.window_keyboard(key, down, false, Default::default(), None, r.at) {
             r.app.input(e);

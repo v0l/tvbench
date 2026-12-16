@@ -522,7 +522,7 @@ fn trail_by_winit(app: &mut App) -> Vec<(usize, usize)> {
                 Key::Left => NamedKey::ArrowLeft,
                 _ => NamedKey::ArrowRight,
             };
-            let name = tv_app::winit_keys::key_name(&WKey::Named(named));
+            let name = glass_bench::winit_keys::key_name(&WKey::Named(named));
             assert!(matches!(
                 name,
                 KeyName::Up | KeyName::Down | KeyName::Left | KeyName::Right
@@ -606,7 +606,7 @@ fn write_space_still(app: &mut App, st: &mut Stage, size: (f32, f32), name: &str
 fn window_space(app: &mut App) {
     use winit::keyboard::{Key as WKey, NamedKey};
     let mut router = InputRouter::new(None);
-    let name = tv_app::winit_keys::key_name(&WKey::Named(NamedKey::Space));
+    let name = glass_bench::winit_keys::key_name(&WKey::Named(NamedKey::Space));
     assert_eq!(name, KeyName::Space);
     for (i, down) in [true, false].into_iter().enumerate() {
         let events =

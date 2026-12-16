@@ -8,7 +8,7 @@ use tv_app::cursor_policy::{CursorDriver, CursorEvent, CursorSink};
 use tv_app::device_input::InputRouter;
 use tv_app::frame_pump::{Acquired, FramePump, FrameSurface, GpuBusy};
 use tv_app::stage::Stage;
-use tv_app::winit_keys::{key_name_physical, mods_of};
+use glass_bench::winit_keys::{key_name_physical, mods_of};
 use tv_core::input::{Button, Event, Ime, Point, TouchPhase};
 use winit::application::ApplicationHandler;
 use winit::dpi::{PhysicalPosition, PhysicalSize};

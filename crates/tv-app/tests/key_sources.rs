@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use tv_app::webos_host::{HostEvent, Out, translate};
 use tv_app::webos_input::TABLE;
-use tv_app::winit_keys::key_name;
+use glass_bench::winit_keys::key_name;
 use tv_core::input::{Event, KeyName};
 use tv_core::remote::evdev_key;
 use winit::keyboard::{Key, NamedKey};

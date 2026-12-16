@@ -137,8 +137,6 @@ pub mod view_metadata;
 pub mod view_power;
 pub mod view_scan;
 pub mod view_tuner;
-#[cfg(any(feature = "desktop", feature = "ios"))]
-pub mod winit_keys;
 pub mod zap_stages;
 pub use glass_bench_render::governor as quality_ladder;
 pub mod presented_player;
