@@ -65,10 +65,9 @@ fn start(spec: &str, file_dir: Option<&Path>) -> Option<&'static LoggerHandle> {
             .log_to_file(FileSpec::default().directory(dir).basename("tvbench").suppress_timestamp())
             .rotate(
                 Criterion::Size(ROTATE_BYTES),
-                Naming::Timestamps,
+                Naming::TimestampsCustomFormat { current_infix: Some(""), format: ROTATED_INFIX },
                 Cleanup::KeepLogFiles(KEEP_FILES),
             )
-            .create_symlink(dir.join(FILE_NAME))
             .append()
             .write_mode(WriteMode::AsyncWith {
                 pool_capa: POOL_LINES,
@@ -270,6 +269,7 @@ pub fn files_oldest_first(config_dir: &Path) -> Vec<PathBuf> {
         })
         .collect();
     files.sort();
+    files.extend(Some(log_path(config_dir)).filter(|p| p.exists()));
     files
 }
 

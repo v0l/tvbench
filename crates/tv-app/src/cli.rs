@@ -287,8 +287,7 @@ mod tests {
         let current: String = (0..30)
             .map(|i| format!("2026-12-12T12:00:{i:02}.000Z INFO tv_app [main] now {i}\n"))
             .collect();
-        std::fs::write(logs.join("tvbench_rCURRENT.log"), current).unwrap();
-        std::os::unix::fs::symlink("tvbench_rCURRENT.log", crate::logging::log_path(d)).unwrap();
+        std::fs::write(logs.join("tvbench.log"), current).unwrap();
     }
 
     #[test]
@@ -312,7 +311,7 @@ mod tests {
         log_fixture(&d);
         let out = go(&["log", "export"], &d).unwrap();
         let heads: Vec<&str> = out.lines().filter(|l| l.starts_with("==> ")).collect();
-        assert_eq!(heads, ["==> tvbench_r2026-12-12_10-00-00.log <==", "==> tvbench_r2026-12-12_11-00-00.log <==", "==> tvbench_rCURRENT.log <=="]);
+        assert_eq!(heads, ["==> tvbench_r2026-12-12_10-00-00.log <==", "==> tvbench_r2026-12-12_11-00-00.log <==", "==> tvbench.log <=="]);
         assert!(!out.contains("CANARY9"), "{out}");
         assert!(out.contains("password=*"));
         assert!(out.trim_end().ends_with("now 29"));
