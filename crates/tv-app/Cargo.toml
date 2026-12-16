@@ -147,7 +147,6 @@ winit = { version = "0.30", optional = true }
 hwmedia = { git = "https://github.com/v0l/hwmedia", rev = "2c832828e10b9157d9d2082d34dd8cfab6e42414", default-features = false, features = ["webos"] }
 anyhow = "1"
 log = "0.4"
-env_logger = { version = "0.11", default-features = false }
 flexi_logger = { version = "0.32", default-features = false, features = ["async"] }
 pollster = "0.4"
 async-trait = "0.1"
@@ -163,6 +162,7 @@ libc = "0.2"
 ash = "0.38"
 
 [dev-dependencies]
+env_logger = { version = "0.11", default-features = false }
 rqrr = "0.11"
 sha2 = "0.10"
 tempfile = "3"

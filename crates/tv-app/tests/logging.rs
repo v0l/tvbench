@@ -23,9 +23,9 @@ fn rust_log_wins_then_tvbench_trace_then_the_setting() {
 #[test]
 fn the_log_budget_is_derived_from_the_measured_volume_and_the_free_disk() {
     let budget = logging::ROTATE_BYTES * logging::KEEP_FILES as u64;
-    assert!(logging::KEEP_FILES >= 2);
+    const { assert!(logging::KEEP_FILES >= 2) };
     assert!(budget <= logging::SMALLEST_FREE_BYTES / logging::LOG_SHARE_OF_FREE);
-    assert!(logging::ROTATE_BYTES >= logging::MEASURED_INFO_BYTES_PER_MINUTE * logging::FILE_COVERS_MINUTES);
+    const { assert!(logging::ROTATE_BYTES >= logging::MEASURED_INFO_BYTES_PER_MINUTE * logging::FILE_COVERS_MINUTES) };
 }
 
 const CHILD: &str = "TVB_LOGGING_CHILD";
