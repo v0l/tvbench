@@ -8,7 +8,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use tv_core::cec::{
-    AdapterState, INVALID_PHYS, Msg, Playback, diag_text, format_phys, settings_lines,
+    AdapterState, INVALID_PHYS, Msg, Playback, STANDBY_BOOT_FILE, diag_text, format_phys,
+    settings_lines, standby_follows_tv,
 };
 use tv_core::cec_monitor::{MonitorParser, parse_logical_line, parse_phys_line, send_args};
 
@@ -94,6 +95,13 @@ fn drain_idle(commands: &Receiver<Command_>) {
     while commands.try_recv().is_ok() {}
 }
 
+fn standby_flag() -> bool {
+    let dir = std::env::var_os("TVBENCH_CONFIG_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/data/tvbench/config"));
+    standby_follows_tv(&dir, Path::new(STANDBY_BOOT_FILE))
+}
+
 fn serve(dev: &str, phys: u16, shared: &Shared, commands: &Receiver<Command_>) {
     let pa = format_phys(phys);
     let child = Command::new("cec-ctl")
@@ -117,7 +125,7 @@ fn serve(dev: &str, phys: u16, shared: &Shared, commands: &Receiver<Command_>) {
     let info = cec_ctl(dev, &[]).unwrap_or_default();
     let logical = parse_logical_line(&info).unwrap_or(15);
     let mut state = Playback::new(logical, phys, OSD_NAME);
-    state.standby_follows_tv = Path::new("/boot/tvbench-cec-standby").exists();
+    state.standby_follows_tv = standby_flag();
     update(shared, dev, |a| {
         a.physical = Some(phys);
         a.logical = Some(logical);
@@ -136,6 +144,7 @@ fn serve(dev: &str, phys: u16, shared: &Shared, commands: &Receiver<Command_>) {
     loop {
         match rx.recv_timeout(Duration::from_millis(500)) {
             Ok(m) => {
+                state.standby_follows_tv = standby_flag();
                 let r = state.on_message(&m);
                 for out in r.send {
                     send(dev, &out);

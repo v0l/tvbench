@@ -418,3 +418,24 @@ pub fn settings_lines(adapters: &[AdapterState]) -> Vec<String> {
         })
         .collect()
 }
+
+pub const STANDBY_CONFIG_FILE: &str = "standby-follows-tv";
+pub const STANDBY_BOOT_FILE: &str = "/boot/tvbench-cec-standby";
+
+pub fn standby_follows_tv(config_dir: &std::path::Path, boot_file: &std::path::Path) -> bool {
+    match std::fs::read_to_string(config_dir.join(STANDBY_CONFIG_FILE)) {
+        Ok(text) => match text.trim() {
+            "on" => true,
+            "off" => false,
+            _ => boot_file.exists(),
+        },
+        Err(_) => boot_file.exists(),
+    }
+}
+
+pub fn write_standby_follows_tv(config_dir: &std::path::Path, on: bool) -> std::io::Result<()> {
+    let target = config_dir.join(STANDBY_CONFIG_FILE);
+    let tmp = config_dir.join(format!("{STANDBY_CONFIG_FILE}.tmp"));
+    std::fs::write(&tmp, if on { "on\n" } else { "off\n" })?;
+    std::fs::rename(tmp, target)
+}

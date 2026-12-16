@@ -140,7 +140,7 @@ fn a_new_press_releases_the_held_key_first() {
 fn unmapped_keys_make_no_event() {
     let mut p = box_at(0x1000);
     assert!(
-        p.on_message(&tv_msg(op::USER_CONTROL_PRESSED, &[0x44]))
+        p.on_message(&tv_msg(op::USER_CONTROL_PRESSED, &[0x6d]))
             .keys
             .is_empty()
     );
@@ -266,4 +266,59 @@ fn diag_text_lists_each_adapter_and_says_no_reply() {
     assert!(t.contains("adapter /dev/cec1"));
     assert!(diag_text(&[]).contains("no CEC adapter"));
     assert_eq!(settings_lines(&[a]).len(), 1);
+}
+
+fn flag_dirs(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    let root = std::env::temp_dir().join(format!("tvbench-cec-flag-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    (root.clone(), root.join("boot-flag"))
+}
+
+#[test]
+fn the_config_file_wins_and_the_boot_file_is_the_fallback() {
+    let (cfg, boot) = flag_dirs("sources");
+    assert!(!standby_follows_tv(&cfg, &boot));
+    std::fs::write(&boot, "").unwrap();
+    assert!(standby_follows_tv(&cfg, &boot));
+    write_standby_follows_tv(&cfg, false).unwrap();
+    assert!(!standby_follows_tv(&cfg, &boot));
+    write_standby_follows_tv(&cfg, true).unwrap();
+    assert!(standby_follows_tv(&cfg, &boot));
+    std::fs::remove_file(&boot).unwrap();
+    assert!(standby_follows_tv(&cfg, &boot));
+    write_standby_follows_tv(&cfg, false).unwrap();
+    assert!(!standby_follows_tv(&cfg, &boot));
+    std::fs::write(cfg.join(STANDBY_CONFIG_FILE), "garbage").unwrap();
+    assert!(!standby_follows_tv(&cfg, &boot));
+    std::fs::write(&boot, "").unwrap();
+    assert!(standby_follows_tv(&cfg, &boot));
+    let _ = std::fs::remove_dir_all(&cfg);
+}
+
+#[test]
+fn both_flag_sources_drive_the_standby_reaction() {
+    let (cfg, boot) = flag_dirs("reaction");
+    let m = Msg::new(TV, BROADCAST, op::STANDBY, &[]);
+    let mut p = box_at(0x1000);
+    p.standby_follows_tv = standby_follows_tv(&cfg, &boot);
+    assert!(!p.on_message(&m).standby);
+    std::fs::write(&boot, "").unwrap();
+    p.standby_follows_tv = standby_follows_tv(&cfg, &boot);
+    assert!(p.on_message(&m).standby);
+    write_standby_follows_tv(&cfg, false).unwrap();
+    p.standby_follows_tv = standby_follows_tv(&cfg, &boot);
+    assert!(!p.on_message(&m).standby);
+    std::fs::remove_file(&boot).unwrap();
+    write_standby_follows_tv(&cfg, true).unwrap();
+    p.standby_follows_tv = standby_follows_tv(&cfg, &boot);
+    assert!(p.on_message(&m).standby);
+    let _ = std::fs::remove_dir_all(&cfg);
+}
+
+#[test]
+fn a_box_that_starts_with_the_tv_in_standby_sends_image_view_on_first() {
+    let mut p = box_at(0x1000);
+    let out = p.wake();
+    assert_eq!(out[0], Msg::new(4, TV, op::IMAGE_VIEW_ON, &[]));
 }
