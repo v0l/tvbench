@@ -14,7 +14,7 @@ Grouped by what a person is looking for, not by the module that owns the code. S
 | Subtitles | Text, Placement and timing | how subtitles look and when they show |
 | Accessibility | one section, no heading | motion, contrast and the key hints at the bottom |
 | Remote and network | Remote, TV control, Network | phone remote, and with the `os` feature HDMI CEC, Wi-Fi and address |
-| System and updates | Updates, About, Diagnostics | app and system updates, version, benchmark, logs, cache |
+| System and updates | Updates, About, Power, Diagnostics | app and system updates, version, benchmark, logs, cache |
 
 Rules the registry tests hold:
 
@@ -103,6 +103,8 @@ Old is the category before this change. Shown when: always, `os` (built with the
 | About this box | `System` | System | System and updates | About | Info | always | not stored |
 | Power supply | `Power` | System | System and updates | About | Info | `os` | not stored; per boot history in `power-boots.txt` in the diag dir |
 | Benchmark | `Benchmark` | System | System and updates | About | Info | always | not stored |
+| Power | `PowerMenu` | System | System and updates | Power | Open | `os` | not stored |
+| Turn off with the TV | `StandbyFollowsTv` | System | System and updates | Power | Toggle | `os` | `standby-follows-tv` file in the config directory, read by `tvbench-cec` |
 | Logs | `Logs` | System | System and updates | Diagnostics | Open | always | not stored |
 | Clear cache | `ClearCache` | System | System and updates | Diagnostics | Action: Clear | always | not stored |
 

@@ -322,6 +322,22 @@ impl SettingsView {
                 ),
             ),
             #[cfg(feature = "os")]
+            Pref::PowerMenu => (
+                s("Power"),
+                s("Open"),
+                s("Turn off, restart, TV standby, TV on, restart the app"),
+            ),
+            #[cfg(feature = "os")]
+            Pref::StandbyFollowsTv => (
+                s("Turn off with the TV"),
+                s(if super::standby_follows_tv() {
+                    "On"
+                } else {
+                    "Off"
+                }),
+                s("Shut the box down when the TV goes to standby"),
+            ),
+            #[cfg(feature = "os")]
             Pref::Power => {
                 let (value, hint) = env
                     .power

@@ -324,6 +324,14 @@ pub static REGISTRY: [Category; 7] = [
                     row(Pref::Benchmark, Kind::Info),
                 ],
             ),
+            #[cfg(feature = "os")]
+            section(
+                "Power",
+                &[
+                    row(Pref::PowerMenu, Kind::Open),
+                    row(Pref::StandbyFollowsTv, Kind::Toggle),
+                ],
+            ),
             section(
                 "Diagnostics",
                 &[

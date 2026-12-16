@@ -12,22 +12,30 @@ pub use model::{
 };
 pub use prefs::*;
 
+#[cfg(feature = "os")]
+pub fn standby_follows_tv() -> bool {
+    tv_core::cec::standby_follows_tv(
+        &crate::config::config_dir(),
+        std::path::Path::new(tv_core::cec::STANDBY_BOOT_FILE),
+    )
+}
+
 use std::collections::HashMap;
 
-use glass_bench_core::settings::RowKind;
 use glass_bench_core::Scale;
 use glass_bench_core::focus::{FocusGrid, RowSpec};
 use glass_bench_core::motion::{Tween, curve, time};
 use glass_bench_core::nav::NavStack;
+use glass_bench_core::settings::RowKind;
 use glass_bench_ui::Look;
 use glass_bench_widgets::settings::{Page, SettingsChange, SettingsScreen};
 use glass_bench_widgets::{Id, Ui};
 use tv_core::provider::ProviderError;
 
 use crate::app::Env;
-use glass_bench_core::router::Hits;
 use crate::page::{Ambient, PageIo};
 use crate::settings_registry::{self as registry, CategoryId, Context};
+use glass_bench_core::router::Hits;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SourceState {
@@ -167,7 +175,12 @@ impl SettingsView {
         #[cfg_attr(not(feature = "os"), allow(unused_mut))]
         let mut ctx = Context {
             remote: env.remote.is_some(),
-            tuner: env.data.registry.entries().iter().any(|e| e.kind == "tuner"),
+            tuner: env
+                .data
+                .registry
+                .entries()
+                .iter()
+                .any(|e| e.kind == "tuner"),
             ..Context::default()
         };
         #[cfg(feature = "os")]

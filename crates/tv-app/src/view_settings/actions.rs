@@ -89,7 +89,9 @@ impl SettingsView {
             Pref::ReducedMotion => env.settings.reduced = truth(value).unwrap_or(false),
             Pref::HighContrast => env.settings.high_contrast = truth(value).unwrap_or(false),
             Pref::Style => {
-                let i = index(value).unwrap_or(0).min(crate::theme::STYLES.len() - 1);
+                let i = index(value)
+                    .unwrap_or(0)
+                    .min(crate::theme::STYLES.len() - 1);
                 env.settings.style = crate::theme::STYLES[i].to_string();
             }
             Pref::KeyHints => env.settings.key_hints = truth(value).unwrap_or(true),
@@ -127,6 +129,17 @@ impl SettingsView {
             }
             Pref::Subtitle(row) => return self.set_subtitle(row, value, env),
             Pref::Audio(row) => return self.set_audio(row, value, env),
+            #[cfg(feature = "os")]
+            Pref::StandbyFollowsTv => {
+                let on = truth(value).unwrap_or(false);
+                return match tv_core::cec::write_standby_follows_tv(
+                    &crate::config::config_dir(),
+                    on,
+                ) {
+                    Ok(()) => Outcome::None,
+                    Err(e) => Outcome::Toast(format!("Cannot save that: {e}")),
+                };
+            }
             #[cfg(feature = "os")]
             Pref::OsSecurity if truth(value) != Some(env.os_updates.security_auto()) => {
                 return self.activate(pref, env);
@@ -215,6 +228,8 @@ impl SettingsView {
             #[cfg(feature = "os")]
             Pref::Network => Outcome::OpenNetwork,
             Pref::Metadata => Outcome::OpenMetadata,
+            #[cfg(feature = "os")]
+            Pref::PowerMenu => Outcome::OpenPower,
             Pref::Logs => Outcome::OpenLogs,
             Pref::Donate => Outcome::OpenAbout(crate::view_about::Page::Donate),
             Pref::SourceCode => Outcome::OpenAbout(crate::view_about::Page::Source),
