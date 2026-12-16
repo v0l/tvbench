@@ -1,6 +1,6 @@
 # Logging
 
-Every crate logs through the `log` crate. One logger, `tv_app::app_log`, is installed at the start of `main` on every platform. It writes each line to the console (stderr) and to a log file. Library code never calls `println!` or `eprintln!`; command output from `tvbench config`, `tvbench db` and `tvbench log` is the only thing printed.
+Every crate logs through the `log` crate. One logger, `flexi_logger` configured by `tv_app::logging::init_logging`, is installed at the start of `main` on every platform. It writes each line to the console (stderr) and to a log file. Library code never calls `println!` or `eprintln!`; command output from `tvbench config`, `tvbench db` and `tvbench log` is the only thing printed.
 
 ## Where the file is
 
@@ -39,8 +39,8 @@ The `tvbench config`, `db` and `log` commands write no file and show only warnin
 
 The default is `warn` for dependencies and `info` for the tvbench crates (`tvbench`, `tv_app`, `tv_core`, `tv_providers`, `tv_store`, `tv_update`). The filter is picked in this order, the first one set wins:
 
-1. `RUST_LOG`, the standard env_logger filter, for example `RUST_LOG=tv_app=debug` or `RUST_LOG=info,wgpu_core=warn`.
-2. `TVBENCH_TRACE`, the older variable, read the same way when `RUST_LOG` is unset.
+1. `TVBENCH_LOG`, then `RUST_LOG`, the standard filter syntax, for example `RUST_LOG=tv_app=debug` or `RUST_LOG=info,wgpu_core=warn`.
+2. `TVBENCH_TRACE`, the older variable, read the same way when the others are unset.
 3. The saved setting `log_level` in `config.db`: `info`, `debug` or `trace` (each applies to the tvbench crates and keeps dependencies at `warn`), or a whole filter string. `tvbench log level debug` and Settings, System and updates, Logs, Level change it. Settings applies it at once; the CLI applies from the next start.
 
 Dependencies log through the same logger, so `RUST_LOG=hwmedia=debug` or `RUST_LOG=lumina_video_core=debug` shows what those crates say, in the same file (lumina logs with `tracing`, whose `log` feature is on in this tree). The pinned lumina and hwmedia crates are not edited here.
@@ -62,19 +62,17 @@ Every start writes this block at info before anything else:
 
 ## Rotation
 
-The file is cut when it would pass 4 MiB (`ROTATE_BYTES`): `tvbench.log` becomes `tvbench.log.1`, `.1` becomes `.2`, and so on; 5 files are kept (`KEEP_FILES`), so the log never takes more than 20 MiB.
+The file is cut when it would pass `ROTATE_BYTES`, which is the measured info volume per minute times the minutes one file should cover (about 3.4 MB, 150 minutes): the finished file is renamed `tvbench_r<date>_<time>.log` and `tvbench.log` starts again. `KEEP_FILES` finished files are kept, which is the smallest free space on the boxes (the 966 MB webOS `/var` overlay) divided by the share the log may take (`LOG_SHARE_OF_FREE`, 1 in 50) and by `ROTATE_BYTES`, so the log never takes more than a fiftieth of the smallest free space. An older `tvbench.log` and `tvbench.log.N` files are renamed into this scheme at the first start.
 
-How those numbers were chosen. A busy session was measured with the real binary on the software renderer: the `both` benchmark scenario (Home rows, Details, Live, Settings, Search typing, then 30 s of playback of `tests/data/bench_clip.mp4`), 84 s in all. At the default level it wrote 204 lines and 22.7 KB per minute; with the tvbench crates at debug, 245 lines and 27.9 KB per minute. Menus alone are much quieter (31 lines and 2.8 KB per minute at info, 35 lines and 3.2 KB at debug); playback is what fills the log, and 280 of the 344 debug lines were `lumina_video_core::sync_metrics` underrun and stall warnings from the software decode on that host. Storage on the boxes: the Pi keeps state on its data partition on the SD card and the TV has 3.9 GB free on `/media` with a 966 MB `/var` overlay and a 986 MB `/tmp` tmpfs ([webos.md](webos.md)). The log is never put in tmpfs, so it survives the restart that follows a crash. One 4 MiB file holds about 2.5 hours of busy playback at debug (4 MiB at 27.9 KB per minute is 150 minutes), so a whole evening's problem is in the current file and the one before it. Five files, 20 MiB, are about 12 hours of busy debug playback and 0.5 percent of the TV's free space, two thirds of the 30 MB the ipk itself is allowed. At the busiest measured rate the log writes about 40 MB a day of continuous playback, appended in 64 KiB blocks, which is small next to what the image cache and the guide write on the same card.
+How those numbers were chosen. A busy session was measured with the real binary on the software renderer: the `both` benchmark scenario (Home rows, Details, Live, Settings, Search typing, then 30 s of playback of `tests/data/bench_clip.mp4`), 84 s in all. At the default level it wrote 204 lines and 22.7 KB per minute; with the tvbench crates at debug, 245 lines and 27.9 KB per minute. Menus alone are much quieter (31 lines and 2.8 KB per minute at info). The constants in `logging.rs` carry those readings by name, and `the_log_budget_is_derived_from_the_measured_volume_and_the_free_disk` checks the arithmetic. The log is never put in tmpfs, so it survives the restart that follows a crash.
 
 ## Repeated lines
 
-A line whose text matches an earlier one from the same module apart from its digits (`Buffer underrun #41 at t=...`, `Decode stall #41`) is written at most `REPEATS_PER_SECOND` times a second. The first such line of the next second carries a `N more like "..." in the last second` line before it, so nothing is lost but the copies.
-
-How the rate was chosen. The budget is the 4 rotated files, 16 MiB, so the current file can be cut at any moment and 30 minutes are still kept. On the Pi, a 48 minute live playback wrote 503 ordinary lines, 82.8 KB (1.7 KB a minute, 165 bytes a line), next to 118762 underrun and stall lines (112 bytes a line, 41 a second) that filled 20 MiB in under an hour. Allowing up to 4 messages flooding at once with 160 byte lines for 1800 seconds gives 16777216 / (4 x 160 x 1800) = 14 lines a second for each. That is at most 16.1 MB in 30 minutes for the flood plus 51 KB of ordinary lines, inside the 16 MiB. `the_repeat_rate_keeps_thirty_minutes_in_the_file_budget` checks the sum.
+There is no repeat limiter. The 1700 lines in 120 s guide flood and the 118762 underrun lines on the Pi came from bugs fixed at their source, and lumina now reports stalls as one summary line a report interval. The file budget above holds whatever one flood writes: the oldest file is deleted first.
 
 ## Writing without stalling the UI
 
-A disabled line (for example trace at the default level) costs one atomic load: a test runs 100000 trace calls through the disabled path and compares the total with one 60 Hz frame. Enabled lines are formatted on the calling thread and handed over a bounded queue (4096 lines) to one `log-writer` thread that owns a 64 KiB buffered writer, so a slow disk never blocks the render thread. When the queue is three quarters full, debug and trace lines are dropped first; when it is full, any line is dropped. The writer then writes `dropped N lines` at warn. The buffer is flushed at least once a second, at once after any warn or error line, and on exit. The panic hook writes the panic message, place and backtrace at error and waits for the flush before the process goes on to abort, so a crash keeps its last lines. On webOS and iOS the existing panic behaviour (the diag `panic.txt` when `TVBENCH_DIAG_DIR` is set, then the default hook) still runs after that.
+A disabled line (for example trace at the default level) costs one atomic load. Enabled lines are formatted on the calling thread and sent to the `flexi_logger-async_file_log_writer` thread (`WriteMode::AsyncWith`), which does the file writing and the rotation, so a slow disk never blocks the render thread. The buffer is flushed every second (`FLUSH_EVERY`) and on exit. The panic hook writes the panic message, place and backtrace at error and shuts the logger down (which flushes it) before the process goes on to abort, so a crash keeps its last lines. On webOS and iOS the existing panic behaviour (the diag `panic.txt` when `TVBENCH_DIAG_DIR` is set, then the default hook) still runs after that.
 
 ## What is never written
 
