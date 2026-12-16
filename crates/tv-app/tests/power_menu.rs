@@ -37,6 +37,43 @@ fn paint_frames(a: &mut App, st: &mut Stage, w: f32, h: f32, n: usize) {
     }
 }
 
+#[test]
+fn power_stills_for_review() {
+    let Ok(dir) = std::env::var("TVBENCH_POWER_SHOTS") else {
+        return;
+    };
+    let shots: [(&str, Vec<Key>); 3] = [
+        ("menu", vec![]),
+        ("confirm", vec![Key::Select]),
+        ("shutting", vec![Key::Select, Key::Right, Key::Select]),
+    ];
+    for (name, keys) in shots {
+        for (w, h) in [(1280.0, 720.0), (390.0, 844.0), (1278.0, 1390.0)] {
+            let (mut a, _) = rig(name);
+            for k in &keys {
+                a.press(*k);
+            }
+            let mut st = stage();
+            for _ in 0..(if name == "shutting" { 4 } else { 20 }) {
+                a.settle(0.05);
+                st.begin_frame(1.0 / 60.0);
+                let _ = a.paint(&mut st, w, h);
+            }
+            st.begin_frame(1.0 / 60.0);
+            let p = a.paint(&mut st, w, h);
+            st.r.render(&p).unwrap();
+            let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+            glass_bench_render::image_out::write_png(
+                &std::path::Path::new(&dir).join(format!("{name}_{w}x{h}.png")),
+                fw,
+                fh,
+                &rgba,
+            )
+            .unwrap();
+        }
+    }
+}
+
 fn stage() -> Stage {
     Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap()
 }
