@@ -4,9 +4,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use hwmedia::{Chunk, Event, FlushId, PresentEvent, PresentedVideoDecoder, SubmitError};
-use lumina_video_core::presented_pacing::{
-    DecodePacer, Gate, VIDEO_LEAD_US, video_gate,
-};
+use lumina_video_core::presented_pacing::{DecodePacer, Gate, VIDEO_LEAD_US, video_gate};
 
 use crate::play_metrics::FeedMeter;
 

@@ -17,7 +17,9 @@ pub fn clock_stall(
     Some(match (device, sink_error) {
         (_, Some(e)) => format!("audio output failed to open, video on the wall clock: {e}"),
         (None, None) => "no audio output opened, video on the wall clock".to_string(),
-        (Some("null"), None) => "audio output is the null sink, video on the wall clock".to_string(),
+        (Some("null"), None) => {
+            "audio output is the null sink, video on the wall clock".to_string()
+        }
         (Some(d), None) => format!(
             "{d} accepted no samples in {} ms, video on the wall clock",
             position.as_millis()
@@ -102,11 +104,34 @@ mod tests {
         let s = Duration::from_secs;
         assert_eq!(clock_stall(0, s(1), Some("default"), None), None);
         assert_eq!(clock_stall(480, s(5), Some("default"), None), None);
-        assert!(clock_stall(0, s(5), Some("default"), None).unwrap().contains("default accepted no samples"));
-        assert!(clock_stall(0, s(5), Some("null"), Some("busy")).unwrap().contains("busy"));
-        assert!(clock_stall(0, s(5), Some("null"), None).unwrap().contains("null sink"));
-        assert!(clock_stall(0, s(5), None, None).unwrap().contains("no audio output"));
-        let h = health(None, None, None, None, clock_stall(0, s(5), Some("default"), None), None);
+        assert!(
+            clock_stall(0, s(5), Some("default"), None)
+                .unwrap()
+                .contains("default accepted no samples")
+        );
+        assert!(
+            clock_stall(0, s(5), Some("null"), Some("busy"))
+                .unwrap()
+                .contains("busy")
+        );
+        assert!(
+            clock_stall(0, s(5), Some("null"), None)
+                .unwrap()
+                .contains("null sink")
+        );
+        assert!(
+            clock_stall(0, s(5), None, None)
+                .unwrap()
+                .contains("no audio output")
+        );
+        let h = health(
+            None,
+            None,
+            None,
+            None,
+            clock_stall(0, s(5), Some("default"), None),
+            None,
+        );
         assert!(h.rows().iter().any(|(l, _)| *l == "Audio clock"));
     }
 

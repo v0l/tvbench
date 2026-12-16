@@ -139,9 +139,11 @@ impl Candidate {
         self.inner
             .get_or_init(|| match &self.make {
                 Some(make) => make(),
-                None => Box::new(lumina_video_core::hwmedia_video::HwmediaVideoProvider::with_backend(
-                    Arc::new(Unavailable("no provider".into())),
-                )),
+                None => Box::new(
+                    lumina_video_core::hwmedia_video::HwmediaVideoProvider::with_backend(Arc::new(
+                        Unavailable("no provider".into()),
+                    )),
+                ),
             })
             .as_ref()
     }
@@ -199,7 +201,9 @@ impl VideoDecoderProvider for Recording {
             .contains(&key)
         {
             Err("failed earlier this session, skipped".to_string())
-        } else if stream.bit_depth.unwrap_or(8) > 8 && !lumina_video_core::capabilities::ten_bit_native() {
+        } else if stream.bit_depth.unwrap_or(8) > 8
+            && !lumina_video_core::capabilities::ten_bit_native()
+        {
             Err("gpu has no 16 bit textures, hardware 10 bit frames cannot be sampled".to_string())
         } else {
             self.candidate.provider().supports(stream)
@@ -255,7 +259,10 @@ fn known_bad() -> Arc<Mutex<Vec<String>>> {
 }
 
 pub fn forget_failures() {
-    known_bad().lock().unwrap_or_else(|e| e.into_inner()).clear();
+    known_bad()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clear();
 }
 
 pub fn hardware_candidates() -> Vec<Candidate> {
@@ -291,7 +298,9 @@ pub fn candidate_with(device: Device, inner: Box<dyn VideoDecoderProvider>) -> C
 pub fn providers(candidates: Vec<Candidate>, attempts: Arc<Attempts>) -> Option<MediaProviders> {
     let mut p = lumina_video_core::media_backend::default_providers()?;
     if std::env::var_os("TVBENCH_LUMINA_SOFTWARE").is_none() {
-        p.software_video = Arc::new(crate::soft_nv12::Nv12Software::wrapping(p.software_video.clone()));
+        p.software_video = Arc::new(crate::soft_nv12::Nv12Software::wrapping(
+            p.software_video.clone(),
+        ));
     }
     let bad = known_bad();
     p.hardware_video = candidates
@@ -320,7 +329,10 @@ const FORCE_SOFT: u8 = 1;
 const FORCE_HARD: u8 = 2;
 
 pub fn force_software(on: bool) {
-    FORCE_SOFTWARE.store(if on { FORCE_SOFT } else { FORCE_NONE }, std::sync::atomic::Ordering::SeqCst);
+    FORCE_SOFTWARE.store(
+        if on { FORCE_SOFT } else { FORCE_NONE },
+        std::sync::atomic::Ordering::SeqCst,
+    );
 }
 
 pub fn force_hardware() {
@@ -388,10 +400,16 @@ pub fn options_for(
             (d, caps)
         })
         .collect();
-    let mut options = options_from(need, hardware, &lumina_video_core::capabilities::software_decoders());
+    let mut options = options_from(
+        need,
+        hardware,
+        &lumina_video_core::capabilities::software_decoders(),
+    );
     options.devices = physical_reports(
         lumina_video_core::gpu_memory::cuda_devices(),
-        lumina_video_core::gpu_memory::visible_indices(std::env::var("CUDA_VISIBLE_DEVICES").ok().as_deref()),
+        lumina_video_core::gpu_memory::visible_indices(
+            std::env::var("CUDA_VISIBLE_DEVICES").ok().as_deref(),
+        ),
     );
     options
 }
@@ -402,17 +420,21 @@ pub fn options_from(
     software: &[lumina_video_core::playback_plan::DecoderCaps],
 ) -> tv_core::media_policy::decode_attempts::DecodeOptions {
     let accepts = |d: &lumina_video_core::playback_plan::DecoderCaps| {
-        d.refusal_for(&need.codec, need.bit_depth, need.width, need.height).is_none()
+        d.refusal_for(&need.codec, need.bit_depth, need.width, need.height)
+            .is_none()
     };
     let mut candidates: Vec<_> = hardware
         .iter()
         .filter(|(_, caps)| {
-            lumina_video_core::capabilities::hardware_decoders(caps).iter().any(accepts)
+            lumina_video_core::capabilities::hardware_decoders(caps)
+                .iter()
+                .any(accepts)
         })
         .map(|(d, _)| candidate_of(d))
         .collect();
     if software.iter().any(accepts) {
-        candidates.push(tv_core::media_policy::decode_attempts::DecodeCandidate::software(SOFTWARE, 0));
+        candidates
+            .push(tv_core::media_policy::decode_attempts::DecodeCandidate::software(SOFTWARE, 0));
     }
     tv_core::media_policy::decode_attempts::DecodeOptions {
         candidates,
@@ -428,7 +450,9 @@ pub enum Pin {
     Device(String),
 }
 
-pub fn pin_of(candidate: Option<&tv_core::media_policy::decode_attempts::DecodeCandidate>) -> Result<Pin, String> {
+pub fn pin_of(
+    candidate: Option<&tv_core::media_policy::decode_attempts::DecodeCandidate>,
+) -> Result<Pin, String> {
     let Some(c) = candidate else {
         return Ok(Pin::Any);
     };
@@ -486,9 +510,8 @@ fn open_with(
     cancel: Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<Opened, String> {
     let attempts = Arc::new(Attempts::default());
-    let providers = Arc::new(
-        providers(candidates, attempts.clone()).ok_or("this build has no media backend")?,
-    );
+    let providers =
+        Arc::new(providers(candidates, attempts.clone()).ok_or("this build has no media backend")?);
     let mut decoder = lumina_video_core::media_decoder::MediaVideoDecoder::open_with_cancel(
         url,
         providers.clone(),
@@ -558,8 +581,8 @@ pub fn pick_of(info: &DecodePathInfo, attempts: Vec<DecoderAttempt>) -> DecoderP
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lumina_video_core::media_backend::{Receive, StreamKind};
     use lumina_video_core::media_backend::DecodedVideo;
+    use lumina_video_core::media_backend::{Receive, StreamKind};
 
     struct Fake {
         support: Result<(), String>,
@@ -595,7 +618,11 @@ mod tests {
         fn open_raw(&self, _: &RawVideoSpec) -> Result<RawVideoDecoder, MediaError> {
             Err(MediaError::Unsupported("no".into()))
         }
-        fn open(&self, _: &StreamInfo, _: DecoderOptions) -> Result<Box<dyn VideoDecode>, MediaError> {
+        fn open(
+            &self,
+            _: &StreamInfo,
+            _: DecoderOptions,
+        ) -> Result<Box<dyn VideoDecode>, MediaError> {
             if self.open_ok {
                 Ok(Box::new(NoFrames))
             } else {
@@ -640,7 +667,12 @@ mod tests {
         }
     }
 
-    fn recording(device: Device, fake: Fake, attempts: &Arc<Attempts>, bad: &Arc<Mutex<Vec<String>>>) -> Recording {
+    fn recording(
+        device: Device,
+        fake: Fake,
+        attempts: &Arc<Attempts>,
+        bad: &Arc<Mutex<Vec<String>>>,
+    ) -> Recording {
         Recording {
             candidate: candidate_with(device, Box::new(fake)),
             attempts: attempts.clone(),
@@ -652,26 +684,56 @@ mod tests {
     fn a_failed_open_is_recorded_and_the_next_device_is_tried_and_named() {
         let attempts = Arc::new(Attempts::default());
         let bad = Arc::new(Mutex::new(Vec::new()));
-        let first = recording(gpu(0), Fake { support: Ok(()), open_ok: false }, &attempts, &bad);
-        let second = recording(gpu(1), Fake { support: Ok(()), open_ok: true }, &attempts, &bad);
+        let first = recording(
+            gpu(0),
+            Fake {
+                support: Ok(()),
+                open_ok: false,
+            },
+            &attempts,
+            &bad,
+        );
+        let second = recording(
+            gpu(1),
+            Fake {
+                support: Ok(()),
+                open_ok: true,
+            },
+            &attempts,
+            &bad,
+        );
         let s = stream();
         assert!(first.supports(&s).is_ok());
         assert!(first.open(&s, DecoderOptions::default()).is_err());
         assert!(second.supports(&s).is_ok());
         assert!(second.open(&s, DecoderOptions::default()).is_ok());
-        assert_eq!(second.hardware_label(&s).as_deref(), Some("hwmedia:fake on GPU 1"));
+        assert_eq!(
+            second.hardware_label(&s).as_deref(),
+            Some("hwmedia:fake on GPU 1")
+        );
         let list = attempts.list();
         assert_eq!(list.len(), 2);
         assert_eq!((list[0].device.as_str(), list[0].ok), ("GPU 0", false));
         assert!(list[0].result.contains("out of memory"));
-        assert_eq!((list[1].device.as_str(), list[1].result.as_str()), ("GPU 1", "playing"));
+        assert_eq!(
+            (list[1].device.as_str(), list[1].result.as_str()),
+            ("GPU 1", "playing")
+        );
     }
 
     #[test]
     fn a_device_that_failed_is_skipped_on_the_next_open_of_the_same_stream() {
         let attempts = Arc::new(Attempts::default());
         let bad = Arc::new(Mutex::new(Vec::new()));
-        let first = recording(gpu(0), Fake { support: Ok(()), open_ok: false }, &attempts, &bad);
+        let first = recording(
+            gpu(0),
+            Fake {
+                support: Ok(()),
+                open_ok: false,
+            },
+            &attempts,
+            &bad,
+        );
         let s = stream();
         let _ = first.open(&s, DecoderOptions::default());
         let again = first.supports(&s).unwrap_err();
@@ -687,7 +749,10 @@ mod tests {
         let bad = Arc::new(Mutex::new(Vec::new()));
         let r = recording(
             gpu(0),
-            Fake { support: Err("hwmedia route plays 8 bit video, this stream is 10 bit".into()), open_ok: true },
+            Fake {
+                support: Err("hwmedia route plays 8 bit video, this stream is 10 bit".into()),
+                open_ok: true,
+            },
             &attempts,
             &bad,
         );
@@ -735,8 +800,15 @@ mod tests {
                 .collect()
         };
         assert_eq!(names("h264"), ["ffmpeg software"]);
-        assert_eq!(names("hevc"), ["hwmedia nvidia on GPU 0", "ffmpeg software"]);
-        assert!(options_from(&need("av1"), vec![(gpu(0), caps)], &software).candidates.is_empty());
+        assert_eq!(
+            names("hevc"),
+            ["hwmedia nvidia on GPU 0", "ffmpeg software"]
+        );
+        assert!(
+            options_from(&need("av1"), vec![(gpu(0), caps)], &software)
+                .candidates
+                .is_empty()
+        );
     }
 
     #[test]
@@ -770,7 +842,10 @@ mod tests {
             2,
         );
         let err = pin_of(Some(&missing)).unwrap_err();
-        assert!(err.contains("GPU 7") && err.contains("not on this machine"), "{err}");
+        assert!(
+            err.contains("GPU 7") && err.contains("not on this machine"),
+            "{err}"
+        );
     }
 
     #[test]
@@ -780,7 +855,10 @@ mod tests {
             std::fs::create_dir(dir.path().join(bus)).unwrap();
         }
         let d = nvidia_devices(dir.path());
-        assert_eq!(d.iter().map(|d| d.label()).collect::<Vec<_>>(), ["GPU 0", "GPU 1"]);
+        assert_eq!(
+            d.iter().map(|d| d.label()).collect::<Vec<_>>(),
+            ["GPU 0", "GPU 1"]
+        );
         assert_eq!(d[1].node, "0000:21:00.0");
         let dri = tempfile::tempdir().unwrap();
         let sys = tempfile::tempdir().unwrap();
@@ -809,7 +887,10 @@ mod tests {
         assert_eq!(p.element, "ffmpeg software");
         assert!(!p.hardware);
         assert!(p.reason.unwrap().contains("10 bit"));
-        let hw = pick_of(&DecodePathInfo::hardware("hwmedia:nvidia on GPU 1"), Vec::new());
+        let hw = pick_of(
+            &DecodePathInfo::hardware("hwmedia:nvidia on GPU 1"),
+            Vec::new(),
+        );
         assert!(hw.hardware && hw.reason.is_none());
     }
 }
