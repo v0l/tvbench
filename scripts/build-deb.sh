@@ -18,7 +18,7 @@ count=$(git -C "$repo" rev-list --count HEAD 2> /dev/null || echo 0)
 version=${TVBENCH_VERSION:-$base+git$count}
 maintainer=${TVBENCH_MAINTAINER:-tvbench <tvbench@example.com>}
 
-units="tvbench tvbench-cec tvbench-net tvbench-display-check tvbench-hdmi-link tvbench-wifi tvbench-boot-record tvbench-boot-frame tvbench-timeline tvbench-launcher-failed"
+units="tvbench tvbench-cec tvbench-net tvbench-power tvbench-display-check tvbench-hdmi-link tvbench-wifi tvbench-boot-record tvbench-boot-frame tvbench-timeline tvbench-launcher-failed"
 helpers="tvbench-start tvbench-core tvbench-display-check tvbench-hdmi-link tvbench-launcher-crash tvbench-wifi tvbench-boot-record tvbench-boot-diag tvbench-timeline"
 
 depends_plain="libc6, libgcc-s1, libglib2.0-0t64, libavformat61, libavcodec61, libswresample5, libswscale8, libavutil59, libasound2t64, libvulkan1, mesa-vulkan-drivers, libudev1, xkb-data"
@@ -44,7 +44,7 @@ build_binaries() {
         for b in tvbench tvbench-bench; do
             [ -x "$bin_dir/$b" ] || die "$bin_dir/$b is missing or not executable"
         done
-        for b in tvbench tvbench-cec tvbench-bench tvbench-net tvbench-apt-helper; do
+        for b in tvbench tvbench-cec tvbench-bench tvbench-net tvbench-power tvbench-apt-helper; do
             [ -x "$os_bin_dir/$b" ] || die "$os_bin_dir/$b is missing or not executable"
         done
         return
@@ -54,7 +54,7 @@ build_binaries() {
     (cd "$repo" && CARGO_TARGET_DIR=$target/plain cargo build --release --locked \
         -p tv-app --bin tvbench --bin tvbench-bench)
     (cd "$repo" && CARGO_TARGET_DIR=$target/os cargo build --release --locked \
-        -p tv-app --features direct-drm --bin tvbench --bin tvbench-cec --bin tvbench-bench --bin tvbench-net)
+        -p tv-app --features direct-drm --bin tvbench --bin tvbench-cec --bin tvbench-bench --bin tvbench-net --bin tvbench-power)
     (cd "$repo" && CARGO_TARGET_DIR=$target/os cargo build --release --locked -p tvbench-apt-helper)
     bin_dir=$target/plain/release
     os_bin_dir=$target/os/release
@@ -99,7 +99,7 @@ stage_os() {
         "$root/usr/lib/sysctl.d" "$root/usr/lib/tmpfiles.d" \
         "$root/usr/lib/systemd/journald.conf.d" "$root/usr/share/tvbench/bench" \
         "$root/usr/share/doc/tvbench-os" "$root/etc/NetworkManager/conf.d"
-    for b in tvbench tvbench-cec tvbench-bench tvbench-net tvbench-apt-helper; do
+    for b in tvbench tvbench-cec tvbench-bench tvbench-net tvbench-power tvbench-apt-helper; do
         readelf -h "$bin_dir/$b" 2> /dev/null | grep -q "Machine:.*$elf_machine" || die "$bin_dir/$b is not an $elf_machine binary"
         dest=usr/bin
         [ "$b" = tvbench-apt-helper ] && dest=usr/libexec
@@ -117,6 +117,7 @@ stage_os() {
         chmod 0644 "$root/usr/lib/systemd/system/$u.service"
     done
     install -m 0644 "$overlay/usr/lib/udev/rules.d/71-tvbench-seat.rules" "$root/usr/lib/udev/rules.d/"
+    install -m 0644 "$overlay/usr/lib/systemd/system/tvbench-power.path" "$root/usr/lib/systemd/system/"
     map_paths < "$overlay/usr/lib/sysctl.d/50-tvbench-crash.conf" > "$root/usr/lib/sysctl.d/50-tvbench-crash.conf"
     install -m 0644 "$overlay/usr/lib/systemd/journald.conf.d/tvbench.conf" "$root/usr/lib/systemd/journald.conf.d/"
     install -m 0644 "$repo"/dist/bench/*.toml "$root/usr/share/tvbench/bench/"
@@ -170,7 +171,7 @@ m tvbench render
 m tvbench input
 EOF
     chmod 0644 "$root/usr/lib/sysusers.d/tvbench.conf"
-    for u in tvbench-first-boot.service tvbench-grow-root.service tvbench-dpkg-configure.service tvbench.service tvbench-cec.service tvbench-net.service tvbench-hdmi-link.service tvbench-wifi.service tvbench-boot-record.service tvbench-boot-frame.service tvbench-timeline.service tvbench-display-check.service tvbench-apt-helper.path; do
+    for u in tvbench-first-boot.service tvbench-grow-root.service tvbench-dpkg-configure.service tvbench.service tvbench-cec.service tvbench-net.service tvbench-hdmi-link.service tvbench-wifi.service tvbench-boot-record.service tvbench-boot-frame.service tvbench-timeline.service tvbench-display-check.service tvbench-apt-helper.path tvbench-power.path; do
         ln -s "/usr/lib/systemd/system/$u" "$root/etc/systemd/system/multi-user.target.wants/$u"
     done
 

@@ -1,0 +1,7 @@
+[Unit]
+Description=Run one tvbench power request
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/tvbench-power

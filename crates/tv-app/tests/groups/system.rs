@@ -40,6 +40,9 @@ mod no_glass_copy;
 mod os_updates;
 #[path = "../play_cli.rs"]
 mod play_cli;
+#[path = "../power_helper.rs"]
+#[cfg(feature = "os")]
+mod power_helper;
 #[path = "../remote.rs"]
 mod remote;
 #[path = "../updates.rs"]
