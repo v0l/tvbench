@@ -43,6 +43,9 @@ mod play_cli;
 #[path = "../power_helper.rs"]
 #[cfg(feature = "os")]
 mod power_helper;
+#[path = "../power_menu.rs"]
+#[cfg(feature = "os")]
+mod power_menu;
 #[path = "../remote.rs"]
 mod remote;
 #[path = "../updates.rs"]

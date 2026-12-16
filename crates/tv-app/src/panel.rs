@@ -25,6 +25,7 @@ pub struct PanelRow {
 pub enum PanelOutcome {
     None,
     Close,
+    CloseWith(String),
     Reload,
     Play(MediaId),
     Copy(String),
@@ -61,6 +62,9 @@ pub trait Panel {
     }
     fn back(&mut self) -> PanelOutcome {
         PanelOutcome::Close
+    }
+    fn modal(&self) -> bool {
+        false
     }
 }
 

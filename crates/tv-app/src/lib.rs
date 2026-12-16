@@ -133,6 +133,8 @@ pub mod view_fixmatch;
 pub mod view_live;
 pub mod view_logs;
 pub mod view_metadata;
+#[cfg(feature = "os")]
+pub mod view_power;
 pub mod view_scan;
 pub mod view_tuner;
 #[cfg(any(feature = "desktop", feature = "ios"))]

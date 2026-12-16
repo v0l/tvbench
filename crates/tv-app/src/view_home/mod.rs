@@ -57,6 +57,8 @@ pub enum Outcome {
     OpenNetwork,
     OpenMetadata,
     OpenLogs,
+    #[cfg(feature = "os")]
+    OpenPower,
     OpenAbout(crate::view_about::Page),
     OpenFixMatch(Box<MediaItem>),
     OpenChannels,

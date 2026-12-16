@@ -345,7 +345,7 @@ impl App {
             || self.sources.is_some()
             || self.network_view.is_some()
             || self.panel.is_some();
-        if back && self.playback.is_active() {
+        if back && self.playback.is_active() && !self.panel_modal() {
             let layer = &mut PlayerLayer(
                 &mut self.controls,
                 &mut self.playback,
