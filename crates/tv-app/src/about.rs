@@ -2,7 +2,7 @@ pub fn version_label() -> String {
     format!(
         "{} ({})",
         crate::updates::CURRENT_VERSION,
-        crate::app_log::git_sha()
+        crate::logging::git_sha()
     )
 }
 
@@ -19,13 +19,13 @@ mod tests {
         let b = banner();
         assert!(b.starts_with("tvbench "));
         assert!(b.contains(env!("CARGO_PKG_VERSION")));
-        assert!(b.ends_with(&format!("({})", crate::app_log::git_sha())));
+        assert!(b.ends_with(&format!("({})", crate::logging::git_sha())));
     }
 
     #[test]
     fn the_startup_log_and_the_version_row_print_the_same_banner() {
         let dir = std::env::temp_dir();
-        let first = crate::app_log::startup_lines(&dir, &dir).remove(0);
+        let first = crate::logging::startup_lines(&dir, &dir).remove(0);
         assert_eq!(first, format!("{} starting", banner()));
     }
 }

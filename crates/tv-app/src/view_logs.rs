@@ -4,7 +4,7 @@ use glass_bench_render::Painter;
 use tv_core::focus::Key;
 
 use crate::app::Env;
-use crate::app_log;
+use crate::logging;
 use crate::panel::{Panel, PanelOutcome, PanelRow, show_backdrop};
 use crate::stage::Stage;
 use glass_bench_core::router::Hits;
@@ -94,7 +94,7 @@ impl LogsView {
     }
 
     pub fn at(dir: PathBuf) -> LogsView {
-        let level = app_log::saved_level(&dir).unwrap_or_else(|| "info".into());
+        let level = logging::saved_level(&dir).unwrap_or_else(|| "info".into());
         LogsView {
             dir,
             level,
@@ -108,13 +108,13 @@ impl LogsView {
     }
 
     pub fn path(&self) -> PathBuf {
-        app_log::log_path(&self.dir)
+        logging::log_path(&self.dir)
     }
 
     fn menu_rows(&self) -> Vec<PanelRow> {
         let path = self.path();
-        let bytes = app_log::total_bytes(&self.dir);
-        let overridden = app_log::env_overrides();
+        let bytes = logging::total_bytes(&self.dir);
+        let overridden = logging::env_overrides();
         ACTS.iter()
             .map(|a| match a {
                 Act::Path => PanelRow {
@@ -155,7 +155,7 @@ impl LogsView {
         match saved {
             Ok(()) => {
                 self.level = level.to_string();
-                app_log::set_saved_level(level);
+                logging::set_saved_level(level);
                 log::info!("log level set to {level} from Settings");
                 self.message = None;
             }
@@ -173,8 +173,8 @@ impl LogsView {
                 self.set_level(next);
             }
             Some(Act::Show) => {
-                app_log::flush();
-                let lines = app_log::last_lines(&self.dir, SHOWN_LINES);
+                logging::flush();
+                let lines = logging::last_lines(&self.dir, SHOWN_LINES);
                 self.sel = lines.len().saturating_sub(1);
                 self.lines = Some(lines);
             }

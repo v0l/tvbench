@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use glass_bench_render::Gpu;
 use tv_app::app::App;
-use tv_app::app_log;
+use tv_app::logging;
 use tv_app::stage::Stage;
 use tv_app::view_settings::Pref;
 use tv_core::focus::Key;
@@ -10,7 +10,7 @@ use tv_core::focus::Key;
 fn config(name: &str) -> std::path::PathBuf {
     let d = std::env::temp_dir().join(format!("tvb-logs-panel-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(app_log::log_dir(&d)).unwrap();
+    std::fs::create_dir_all(logging::log_dir(&d)).unwrap();
     let mut text = String::new();
     for i in 0..260 {
         let level = match i % 13 {
@@ -25,7 +25,7 @@ fn config(name: &str) -> std::path::PathBuf {
             i
         ));
     }
-    std::fs::write(app_log::log_path(&d), text).unwrap();
+    std::fs::write(logging::log_path(&d), text).unwrap();
     tv_app::config::override_config_dir_on_this_thread(Some(d.clone()));
     d
 }
@@ -58,7 +58,7 @@ fn logs_panel_shows_path_level_last_lines_and_copies_the_path() {
     app.press(Key::Down);
     app.press(Key::Select);
     assert_eq!(app.panel_rows()[1].value, "Debug");
-    assert_eq!(app_log::saved_level(&dir).as_deref(), Some("debug"));
+    assert_eq!(logging::saved_level(&dir).as_deref(), Some("debug"));
     app.press(Key::Select);
     app.press(Key::Select);
     assert_eq!(app.panel_rows()[1].value, "Info");

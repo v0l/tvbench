@@ -104,7 +104,7 @@ impl SettingsView {
             Pref::Version => (
                 s("Version"),
                 s(env!("CARGO_PKG_VERSION")),
-                format!("Build {}", crate::app_log::git_sha()),
+                format!("Build {}", crate::logging::git_sha()),
             ),
             Pref::Donate => (
                 s("Donate with Bitcoin"),

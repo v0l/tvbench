@@ -70,7 +70,7 @@ impl Provider for ReadOnly {
 }
 
 fn main() {
-    tv_app::app_log::init_console();
+    tv_app::logging::init_console();
     let item = std::env::args().nth(1).expect("provider:id");
     let secs: f64 = std::env::args()
         .nth(2)

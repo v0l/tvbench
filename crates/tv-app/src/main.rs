@@ -32,7 +32,7 @@ fn main() -> anyhow::Result<()> {
     }
     #[cfg(all(target_os = "linux", any(feature = "desktop", feature = "webos")))]
     if tv_app::play_cli::is_play(&args) {
-        tv_app::app_log::init_console();
+        tv_app::logging::init_console();
         let dir = tv_app::config::config_dir();
         return match tv_app::play_cli::run(&args, &dir) {
             Ok(out) => {
@@ -46,7 +46,7 @@ fn main() -> anyhow::Result<()> {
         };
     }
     if tv_app::cli::is_command(&args) {
-        tv_app::app_log::init_console();
+        tv_app::logging::init_console();
         let dir = tv_app::config::config_dir();
         let mut stdin = || {
             let mut s = String::new();
@@ -66,15 +66,15 @@ fn main() -> anyhow::Result<()> {
     }
     tv_app::webos_update::point_config_dir_at_data_dir();
     let config_dir = tv_app::config::config_dir();
-    tv_app::app_log::init(&config_dir);
+    tv_app::logging::init_logging(&config_dir);
     tv_app::diag::install_panic_hook(tv_app::diag::diag_dir());
-    tv_app::app_log::log_startup(&config_dir, &tv_app::images::default_cache_dir());
+    tv_app::logging::log_startup(&config_dir, &tv_app::images::default_cache_dir());
     let options = match tv_app::cli::check_launch(&args, &|k| std::env::var(k).ok()) {
         Ok(launch) => launch.options,
         Err(message) => {
             eprintln!("{message}");
             log::error!("tvbench refused to start: {message}");
-            tv_app::app_log::flush();
+            tv_app::logging::flush();
             std::process::exit(2);
         }
     };
@@ -92,6 +92,6 @@ fn main() -> anyhow::Result<()> {
         Ok(()) => log::info!("tvbench stopped"),
         Err(e) => log::error!("tvbench stopped: {e:#}"),
     }
-    tv_app::app_log::flush();
+    tv_app::logging::flush();
     result
 }

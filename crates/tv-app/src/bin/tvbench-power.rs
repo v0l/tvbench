@@ -5,7 +5,7 @@ use tv_core::nethelper::passwd_entry;
 use tv_core::power_request::{REQUEST_DIR, REQUEST_FILE, boot_time, take_request};
 
 fn main() -> ExitCode {
-    tv_app::app_log::init_console();
+    tv_app::logging::init_console();
     let dir = PathBuf::from(
         std::env::var("TVBENCH_POWER_DIR").unwrap_or_else(|_| REQUEST_DIR.to_string()),
     );

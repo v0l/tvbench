@@ -582,7 +582,7 @@ fn panel_types_in_source() -> Vec<String> {
 fn the_logs_panel_goes_back_by_every_route() {
     for way in WAYS {
         let dir = std::env::temp_dir().join(format!("tvb-back-logs-{}", std::process::id()));
-        std::fs::create_dir_all(tv_app::app_log::log_dir(&dir)).unwrap();
+        std::fs::create_dir_all(tv_app::logging::log_dir(&dir)).unwrap();
         tv_app::config::override_config_dir_on_this_thread(Some(dir));
         let mut a = home();
         a.open_logs();

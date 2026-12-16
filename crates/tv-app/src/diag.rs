@@ -134,8 +134,8 @@ pub fn install_panic_hook(dir: Option<PathBuf>) {
         let outer = !REPORTED.with(|r| r.replace(true));
         if outer {
             log::error!("{}", report.trim_end());
-            crate::app_log::flush();
-            if crate::app_log::global().is_none() {
+            crate::logging::flush_for_panic();
+            if !crate::logging::is_installed() {
                 eprintln!("tvbench: {report}");
             }
         }

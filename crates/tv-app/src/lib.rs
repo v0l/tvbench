@@ -1,7 +1,7 @@
 pub mod about;
 pub mod about_panes;
 pub mod app;
-pub mod app_log;
+pub mod logging;
 pub mod app_tile;
 pub mod art;
 pub mod art_size;

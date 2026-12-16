@@ -263,7 +263,7 @@ fn publish(shared: &Shared, with_boot: bool) {
 }
 
 fn main() {
-    tv_app::app_log::init_console();
+    tv_app::logging::init_console();
     let _ = fs::create_dir_all(Path::new(RUN_DIR).join("cmd"));
     let _ = Command::new("chmod")
         .args(["-R", "a+rwX", RUN_DIR])

@@ -126,7 +126,7 @@ fn tuner() -> App {
 fn logs() -> App {
     let d = std::env::temp_dir().join(format!("tvb-hover-logs-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(tv_app::app_log::log_dir(&d)).unwrap();
+    std::fs::create_dir_all(tv_app::logging::log_dir(&d)).unwrap();
     let mut text = String::new();
     for i in 0..260 {
         text.push_str(&format!(
@@ -136,7 +136,7 @@ fn logs() -> App {
             i
         ));
     }
-    std::fs::write(tv_app::app_log::log_path(&d), text).unwrap();
+    std::fs::write(tv_app::logging::log_path(&d), text).unwrap();
     tv_app::config::override_config_dir_on_this_thread(Some(d));
     let mut a = stress();
     a.open_tab(Destination::Settings.index());

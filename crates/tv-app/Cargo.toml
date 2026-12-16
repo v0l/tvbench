@@ -48,8 +48,8 @@ path = "tests/radio_live.rs"
 required-features = ["desktop"]
 
 [[test]]
-name = "app_log"
-path = "tests/app_log.rs"
+name = "logging"
+path = "tests/logging.rs"
 
 [[test]]
 name = "log_canary"
@@ -148,6 +148,7 @@ hwmedia = { git = "https://github.com/v0l/hwmedia", rev = "2c832828e10b9157d9d20
 anyhow = "1"
 log = "0.4"
 env_logger = { version = "0.11", default-features = false }
+flexi_logger = { version = "0.32", default-features = false, features = ["async"] }
 pollster = "0.4"
 async-trait = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }

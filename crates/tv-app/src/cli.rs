@@ -21,10 +21,10 @@ pub fn run(args: &[String], dir: &Path, stdin: &mut dyn FnMut() -> String) -> Re
             store::clear_cache(dir)?;
             Ok("library.db cleared, config.db untouched\n".into())
         }
-        ["log", "path"] => Ok(format!("{}\n", crate::app_log::log_path(dir).display())),
+        ["log", "path"] => Ok(format!("{}\n", crate::logging::log_path(dir).display())),
         ["log", "tail"] => Ok(log_tail(dir, 50)),
         ["log", "tail", "-n", n] => Ok(log_tail(dir, n.parse().map_err(|_| USAGE.to_string())?)),
-        ["log", "export"] => Ok(crate::app_log::export(dir)),
+        ["log", "export"] => Ok(crate::logging::export(dir)),
         ["log", "level"] => Ok(format!("{}\n", store::config_store(dir)?.setting(&tv_store::settings::LOG_LEVEL))),
         ["log", "level", filter] => log_level(dir, filter),
         _ => Err(USAGE.to_string()),
@@ -80,7 +80,7 @@ fn is_launch_parameters(arg: &str) -> bool {
 pub const USAGE: &str = "usage: tvbench config path | export [--with-secrets] | import FILE | get KEY | set KEY VALUE | keys\n       tvbench db check | clear-cache\n       tvbench log path | tail [-n N] | export | level [info|debug|trace|FILTER]";
 
 fn log_tail(dir: &Path, n: usize) -> String {
-    tv_core::redact::redact(&crate::app_log::tail(&crate::app_log::read_all(dir), n))
+    tv_core::redact::redact(&crate::logging::tail(&crate::logging::read_all(dir), n))
 }
 
 fn log_level(dir: &Path, filter: &str) -> Result<String, String> {
@@ -91,7 +91,7 @@ fn log_level(dir: &Path, filter: &str) -> Result<String, String> {
     store::config_store(dir)?.set_setting(&tv_store::settings::LOG_LEVEL, &filter.to_string())?;
     Ok(format!(
         "log level {filter} saved, the app uses {} from its next start\n",
-        crate::app_log::saved_spec(filter)
+        crate::logging::saved_spec(filter)
     ))
 }
 
@@ -272,22 +272,23 @@ mod tests {
     }
 
     fn log_fixture(d: &Path) {
-        let logs = crate::app_log::log_dir(d);
+        let logs = crate::logging::log_dir(d);
         std::fs::create_dir_all(&logs).unwrap();
         std::fs::write(
-            crate::app_log::rotated_path(&crate::app_log::log_path(d), 2),
+            logs.join("tvbench_r2026-12-12_10-00-00.log"),
             "2026-12-12T10:00:00.000Z INFO tv_app [main] oldest\n",
         )
         .unwrap();
         std::fs::write(
-            crate::app_log::rotated_path(&crate::app_log::log_path(d), 1),
+            logs.join("tvbench_r2026-12-12_11-00-00.log"),
             "2026-12-12T11:00:00.000Z INFO tv_app [main] middle\n2026-12-12T11:00:01.000Z WARN tv_providers::iptv [w] GET http://h/get.php?username=bob&password=CANARY9 refused\n",
         )
         .unwrap();
         let current: String = (0..30)
             .map(|i| format!("2026-12-12T12:00:{i:02}.000Z INFO tv_app [main] now {i}\n"))
             .collect();
-        std::fs::write(crate::app_log::log_path(d), current).unwrap();
+        std::fs::write(logs.join("tvbench_rCURRENT.log"), current).unwrap();
+        std::os::unix::fs::symlink("tvbench_rCURRENT.log", crate::logging::log_path(d)).unwrap();
     }
 
     #[test]
@@ -311,7 +312,7 @@ mod tests {
         log_fixture(&d);
         let out = go(&["log", "export"], &d).unwrap();
         let heads: Vec<&str> = out.lines().filter(|l| l.starts_with("==> ")).collect();
-        assert_eq!(heads, ["==> tvbench.log.2 <==", "==> tvbench.log.1 <==", "==> tvbench.log <=="]);
+        assert_eq!(heads, ["==> tvbench_r2026-12-12_10-00-00.log <==", "==> tvbench_r2026-12-12_11-00-00.log <==", "==> tvbench_rCURRENT.log <=="]);
         assert!(!out.contains("CANARY9"), "{out}");
         assert!(out.contains("password=*"));
         assert!(out.trim_end().ends_with("now 29"));
@@ -325,7 +326,7 @@ mod tests {
         let said = go(&["log", "level", "debug"], &d).unwrap();
         assert!(said.contains("tv_app=debug"), "{said}");
         assert_eq!(go(&["log", "level"], &d).unwrap(), "debug\n");
-        assert_eq!(crate::app_log::saved_level(&d).as_deref(), Some("debug"));
+        assert_eq!(crate::logging::saved_level(&d).as_deref(), Some("debug"));
         let _ = std::fs::remove_dir_all(d);
     }
 }

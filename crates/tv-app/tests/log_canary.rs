@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use tv_app::app::App;
-use tv_app::app_log::{self, FileSink, RollingFile, TeeLogger};
+use tv_app::logging;
 use tv_core::focus::Key;
 
 const CANARIES: [&str; 5] = ["CANARYXUSER", "CANARYXPASS", "CANARYJFTOKEN", "CANARYTMDBKEY", "CANARYPLAYLIST"];
@@ -39,10 +39,8 @@ fn wait(app: &mut App, secs: f32) {
 fn a_full_journey_never_writes_a_secret_to_the_log() {
     let dir = config_dir();
     tv_app::config::override_config_dir_on_this_thread(Some(dir.clone()));
-    let path = app_log::log_path(&dir);
-    let sink = FileSink::spawn(Box::new(RollingFile::open(&path, app_log::ROTATE_BYTES, 2)), app_log::QUEUE_LINES);
-    app_log::install(TeeLogger::file_only("trace", sink)).expect("one logger");
-    app_log::log_startup(&dir, &dir.join("cache"));
+    assert!(logging::init_with_spec(&dir, "trace"));
+    logging::log_startup(&dir, &dir.join("cache"));
 
     let mut app = App::from_config();
     wait(&mut app, 1.0);
@@ -65,10 +63,10 @@ fn a_full_journey_never_writes_a_secret_to_the_log() {
     app.press(Key::Select);
     let shown: Vec<String> = app.panel_rows().into_iter().flat_map(|r| [r.title, r.detail]).collect();
     log::warn!("probe https://h/x?api_key=CANARYTMDBKEY and Bearer CANARYJFTOKEN");
-    app_log::flush();
+    logging::shutdown();
     tv_app::config::override_config_dir_on_this_thread(None);
 
-    let text = std::fs::read_to_string(&path).unwrap();
+    let text = logging::read_all(&dir);
     let lines = text.lines().count();
     println!("journey wrote {lines} lines, {} bytes", text.len());
     for l in text.lines().take(40) {
