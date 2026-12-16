@@ -36,13 +36,22 @@ fn quality_safe_area_and_screensaver_survive_a_restart() {
     let changed = a.env.settings.clone();
     assert_ne!(changed.quality, start.quality);
     assert_ne!(changed.overscan, start.overscan, "{changed:?}");
-    assert_ne!(changed.screensaver, start.screensaver, "{start:?} {changed:?}");
+    assert_ne!(
+        changed.screensaver, start.screensaver,
+        "{start:?} {changed:?}"
+    );
     drop(a);
 
     let b = app(dir.path());
     assert_eq!(b.env.settings.quality, changed.quality, "quality");
-    assert_eq!(b.env.settings.overscan, changed.overscan, "safe area margin");
-    assert_eq!(b.env.settings.screensaver, changed.screensaver, "screensaver");
+    assert_eq!(
+        b.env.settings.overscan, changed.overscan,
+        "safe area margin"
+    );
+    assert_eq!(
+        b.env.settings.screensaver, changed.screensaver,
+        "screensaver"
+    );
 }
 
 #[test]
@@ -87,7 +96,10 @@ fn a_first_start_that_persists_writes_every_key_at_its_default() {
     select(&mut a, Pref::KeyHints, 1);
     drop(a);
     let store = tv_core::store::config_store(dir.path()).unwrap();
-    assert!(store.setting_raw("key_hints").unwrap().is_some(), "nothing was persisted");
+    assert!(
+        store.setting_raw("key_hints").unwrap().is_some(),
+        "nothing was persisted"
+    );
     let wrong = keys_off_their_default(dir.path());
     assert!(wrong.is_empty(), "{wrong:?}");
 }
@@ -115,7 +127,10 @@ fn choosing_each_simple_row_default_through_the_keys_stores_the_default() {
             }
         }
         let wrong = keys_off_their_default(dir.path());
-        assert!(!wrong.iter().any(|w| w.starts_with(pref_key(pref))), "{pref:?}: {wrong:?}");
+        assert!(
+            !wrong.iter().any(|w| w.starts_with(pref_key(pref))),
+            "{pref:?}: {wrong:?}"
+        );
     }
 }
 
@@ -131,7 +146,10 @@ fn changing_one_row_writes_only_that_key_not_the_in_memory_value_of_the_others()
     select(&mut a, Pref::KeyHints, 1);
     drop(a);
     let store = tv_core::store::config_store(dir.path()).unwrap();
-    assert_eq!(store.setting_raw("key_hints").unwrap().as_deref(), Some("false"));
+    assert_eq!(
+        store.setting_raw("key_hints").unwrap().as_deref(),
+        Some("false")
+    );
     assert_eq!(store.setting_raw("reduced_motion").unwrap(), None);
     assert_eq!(store.setting_raw("render_scale").unwrap(), None);
 }
@@ -139,18 +157,54 @@ fn changing_one_row_writes_only_that_key_not_the_in_memory_value_of_the_others()
 #[test]
 fn every_stored_key_names_its_input_path_or_the_reason_it_has_none() {
     let covered: &[(&str, &str)] = &[
-        ("quality", "Pref::Quality in choosing_each_simple_row_default"),
-        ("render_scale", "Pref::RenderScale in choosing_each_simple_row_default"),
-        ("reduced_motion", "Pref::ReducedMotion in choosing_each_simple_row_default"),
-        ("high_contrast", "Pref::HighContrast in choosing_each_simple_row_default"),
-        ("key_hints", "Pref::KeyHints in choosing_each_simple_row_default"),
-        ("screensaver", "Pref::Screensaver in choosing_each_simple_row_default"),
-        ("style", "Pref::Style in the_theme_style_survives_a_restart_and_drives_the_global_look"),
-        ("safe_area", "Pref::Overscan, a number row, in quality_safe_area_and_screensaver_survive_a_restart"),
-        ("scroll_anchor", "no row, set by the layout, written only when it changes"),
-        ("refresh_match", "Pref::RefreshMatch with the os feature, match_refresh_rate_survives_a_restart"),
-        ("audio_output_preference", "Pref::Audio(Preference), audio_output_preference_defaults_to_auto_in_a_fresh_config_and_survives_a_restart"),
-        ("deinterlace", "stored as an object, deinterlace_prefs round trip tests"),
+        (
+            "quality",
+            "Pref::Quality in choosing_each_simple_row_default",
+        ),
+        (
+            "render_scale",
+            "Pref::RenderScale in choosing_each_simple_row_default",
+        ),
+        (
+            "reduced_motion",
+            "Pref::ReducedMotion in choosing_each_simple_row_default",
+        ),
+        (
+            "high_contrast",
+            "Pref::HighContrast in choosing_each_simple_row_default",
+        ),
+        (
+            "key_hints",
+            "Pref::KeyHints in choosing_each_simple_row_default",
+        ),
+        (
+            "screensaver",
+            "Pref::Screensaver in choosing_each_simple_row_default",
+        ),
+        (
+            "style",
+            "Pref::Style in the_theme_style_survives_a_restart_and_drives_the_global_look",
+        ),
+        (
+            "safe_area",
+            "Pref::Overscan, a number row, in quality_safe_area_and_screensaver_survive_a_restart",
+        ),
+        (
+            "scroll_anchor",
+            "no row, set by the layout, written only when it changes",
+        ),
+        (
+            "refresh_match",
+            "Pref::RefreshMatch with the os feature, match_refresh_rate_survives_a_restart",
+        ),
+        (
+            "audio_output_preference",
+            "Pref::Audio(Preference), audio_output_preference_defaults_to_auto_in_a_fresh_config_and_survives_a_restart",
+        ),
+        (
+            "deinterlace",
+            "stored as an object, deinterlace_prefs round trip tests",
+        ),
         ("subtitles", "stored as an object, subtitle_settings.rs"),
         ("audio", "stored as an object, audio_settings.rs"),
         ("live_list_view", "LivePrefs, live_screen tests"),
@@ -160,37 +214,83 @@ fn every_stored_key_names_its_input_path_or_the_reason_it_has_none() {
         ("metadata_sources", "Metadata screen, metadata_journey.rs"),
         ("metadata_threshold", "Metadata screen, metadata_journey.rs"),
         ("metadata_paused", "Metadata screen, metadata_journey.rs"),
-        ("metadata_while_playing", "Metadata screen, metadata_journey.rs"),
+        (
+            "metadata_while_playing",
+            "Metadata screen, metadata_journey.rs",
+        ),
         ("metadata_budget", "Metadata screen, metadata_journey.rs"),
         ("log_level", "no row, tvbench log level in cli.rs"),
-        ("log_cover_minutes", "no row, tvbench config set log_cover_minutes N"),
-        ("log_share_percent", "no row, tvbench config set log_share_percent N"),
+        (
+            "log_cover_minutes",
+            "no row, tvbench config set log_cover_minutes N",
+        ),
+        (
+            "log_share_percent",
+            "no row, tvbench config set log_share_percent N",
+        ),
     ];
     let capability_decisions: &[(&str, &str)] = &[
-        ("hdr_output", "removed: HDR is automatic, RETIRED deletes it at start, TVBENCH_HDR=off and Show as SDR are per run"),
-        ("refresh_match", "kept: visible row, default Auto, Off is a real choice for displays that blank on a switch"),
+        (
+            "hdr_output",
+            "removed: HDR is automatic, RETIRED deletes it at start, TVBENCH_HDR=off and Show as SDR are per run",
+        ),
+        (
+            "refresh_match",
+            "kept: visible row, default Auto, Off is a real choice for displays that blank on a switch",
+        ),
         ("deinterlace", "kept: visible row, default Auto"),
-        ("audio", "kept: passthrough is shown on the Receiver row and not settable yet"),
-        ("audio_output_preference", "kept: a real choice between two orders of the same tiers, default Auto"),
-        ("metadata_sources", "kept: per source on the Metadata screen"),
-        ("quality", "kept: Auto default, the row shows a lower choice"),
-        ("render_scale", "kept: Auto default, the row shows a lower choice"),
+        (
+            "audio",
+            "kept: passthrough is shown on the Receiver row and not settable yet",
+        ),
+        (
+            "audio_output_preference",
+            "kept: a real choice between two orders of the same tiers, default Auto",
+        ),
+        (
+            "metadata_sources",
+            "kept: per source on the Metadata screen",
+        ),
+        (
+            "quality",
+            "kept: Auto default, the row shows a lower choice",
+        ),
+        (
+            "render_scale",
+            "kept: Auto default, the row shows a lower choice",
+        ),
         ("guide_background", "kept: visible Live TV row, default on"),
-        ("log_level", "kept: set with tvbench log level, default info"),
-        ("log_cover_minutes", "kept: sizes one log file, default 150 minutes, the length of a long film"),
-        ("log_share_percent", "kept: share of the log volume's free space the log may take, default 2"),
+        (
+            "log_level",
+            "kept: set with tvbench log level, default info",
+        ),
+        (
+            "log_cover_minutes",
+            "kept: sizes one log file, default 150 minutes, the length of a long film",
+        ),
+        (
+            "log_share_percent",
+            "kept: share of the log volume's free space the log may take, default 2",
+        ),
     ];
     for (k, _) in capability_decisions {
         assert!(
-            tv_store::settings::default_json(k).is_some() || tv_store::settings::RETIRED.contains(k),
+            tv_store::settings::default_json(k).is_some()
+                || tv_store::settings::RETIRED.contains(k),
             "{k} is neither stored nor retired"
         );
     }
     for (name, _) in tv_store::settings::DEFAULTS {
-        assert!(covered.iter().any(|(k, _)| k == name), "{name} has no input path or reason listed");
+        assert!(
+            covered.iter().any(|(k, _)| k == name),
+            "{name} has no input path or reason listed"
+        );
     }
     for (k, _) in covered {
-        assert!(tv_store::settings::default_json(k).is_some(), "{k} is not a stored key");
+        assert!(
+            tv_store::settings::default_json(k).is_some(),
+            "{k} is not a stored key"
+        );
     }
 }
 
@@ -231,7 +331,11 @@ fn audio_output_preference_defaults_to_auto_in_a_fresh_config_and_survives_a_res
     );
     let mut a = app(dir.path());
     assert_eq!(a.env.audio.preference, OutputPreference::Auto);
-    select(&mut a, Pref::Audio(tv_app::audio_control::Row::Preference), 1);
+    select(
+        &mut a,
+        Pref::Audio(tv_app::audio_control::Row::Preference),
+        1,
+    );
     a.press(Key::Down);
     a.press(Key::Select);
     let changed = a.env.audio.preference;
@@ -247,7 +351,12 @@ fn every_quality_choice_round_trips() {
     let mut a = app(dir.path());
     let mut b = App::stress();
     b.wait_loaded();
-    for q in [None, Some(Quality::Low), Some(Quality::Medium), Some(Quality::High)] {
+    for q in [
+        None,
+        Some(Quality::Low),
+        Some(Quality::Medium),
+        Some(Quality::High),
+    ] {
         while a.env.settings.quality != q {
             select(&mut a, Pref::Quality, 1);
         }

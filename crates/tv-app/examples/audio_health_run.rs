@@ -24,13 +24,19 @@ fn main() {
     );
     let mut player = LuminaPlayer::new(std::sync::Arc::new(gpu), SCENE_FORMAT);
     if !real {
-        player.pin_decoder(Some(&tv_core::media_policy::decode_attempts::DecodeCandidate::software("software", 0))).ok();
+        player
+            .pin_decoder(Some(
+                &tv_core::media_policy::decode_attempts::DecodeCandidate::software("software", 0),
+            ))
+            .ok();
     }
     match sink {
         Some(name) if name == "default" => {
             player.set_audio_target(&tv_core::audio::settings::SinkTarget::SystemDefault, 2)
         }
-        Some(name) => player.set_audio_target(&tv_core::audio::settings::SinkTarget::Named(name), 2),
+        Some(name) => {
+            player.set_audio_target(&tv_core::audio::settings::SinkTarget::Named(name), 2)
+        }
         None => lumina_video_core::audio_output::set_null_output(true),
     }
     player.start(&url, 0).expect("start");

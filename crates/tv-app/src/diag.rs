@@ -93,9 +93,7 @@ impl GpuErrorLog {
         *count += 1;
         match *count {
             1 => Some(text.to_string()),
-            n if n.is_power_of_two() && n >= 1024 => {
-                Some(format!("{n} times so far: {text}"))
-            }
+            n if n.is_power_of_two() && n >= 1024 => Some(format!("{n} times so far: {text}")),
             _ => None,
         }
     }
