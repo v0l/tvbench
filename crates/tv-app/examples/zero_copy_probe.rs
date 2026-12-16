@@ -7,9 +7,10 @@ mod imp {
     use std::time::Instant;
 
     use drm::Device as _;
+    use drm::buffer::Buffer as _;
     use drm::control::Device as ControlDevice;
     use tv_app::app::App;
-    use tv_app::dmabuf::{FORMAT, export_image, open_gpu, read_dmabuf};
+    use tv_app::dmabuf::{FORMAT, export_image, import_image, open_gpu, read_dmabuf};
     use tv_app::kms_scanout::padded_stride;
     use tv_app::stage::Stage;
 
@@ -107,15 +108,39 @@ mod imp {
         println!("render adapter {}", gpu.adapter_name());
         let mut stage = Stage::with_gpu(gpu.clone()).unwrap();
         let mut app = App::new();
+        let cma = std::env::args().nth(3).as_deref() == Some("cma");
+        let mut dumbs = Vec::new();
         let images: Vec<_> = (0..2)
-            .map(|_| export_image(&gpu, w, h).expect("export image"))
+            .map(|_| {
+                if !cma {
+                    return export_image(&gpu, w, h).expect("export image");
+                }
+                let dumb = card
+                    .create_dumb_buffer((w, h + 1), drm::buffer::DrmFourcc::Xrgb8888, 32)
+                    .expect("vc4 dumb buffer");
+                let fd = card
+                    .buffer_to_prime_fd(dumb.handle(), 0)
+                    .expect("export the dumb buffer as a dma-buf");
+                let image = import_image(&gpu, fd, w, h, dumb.pitch())
+                    .expect("import the vc4 dumb buffer into Vulkan");
+                dumbs.push(dumb);
+                image
+            })
             .collect();
         println!(
-            "exported 2 dma-bufs, pitch {} bytes, allocation {} bytes",
+            "{} 2 dma-bufs, pitch {} bytes, allocation {} bytes",
+            if cma { "imported vc4 dumb buffers as" } else { "exported" },
             images[0].pitch, images[0].allocation_size
         );
         let mut fbs = Vec::new();
-        for image in &images {
+        for (i, image) in images.iter().enumerate() {
+            if cma {
+                fbs.push(
+                    card.add_framebuffer(&dumbs[i], 24, 32)
+                        .expect("AddFB on the dumb buffer"),
+                );
+                continue;
+            }
             let gem = card
                 .prime_fd_to_buffer(image.fd.as_fd())
                 .expect("prime import on card1");
