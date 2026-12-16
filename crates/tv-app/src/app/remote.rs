@@ -83,6 +83,10 @@ impl App {
                 self.playback.player.set_muted(self.controls.muted);
                 self.adopt_player_volume_now();
             }
+            Command::Power => {
+                #[cfg(feature = "os")]
+                self.open_power_menu();
+            }
         }
     }
 

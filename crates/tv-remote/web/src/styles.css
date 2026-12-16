@@ -234,6 +234,10 @@ header {
   color: var(--dim);
 }
 
+.power {
+  display: grid;
+}
+
 .volume {
   display: grid;
   grid-template-columns: 64px 1fr 64px;

@@ -111,6 +111,7 @@ fn commands_reach_the_queue_in_order() {
         r#"{"cmd":"play_pause"}"#,
         r#"{"cmd":"volume","delta":5}"#,
         r#"{"cmd":"mute"}"#,
+        r#"{"cmd":"power"}"#,
     ] {
         assert_eq!(
             s.handle(&req("POST", "/api/command", Some(&t), body))
@@ -131,6 +132,7 @@ fn commands_reach_the_queue_in_order() {
             Command::PlayPause,
             Command::Volume { delta: 5 },
             Command::Mute,
+            Command::Power,
         ]
     );
     assert!(s.drain().is_empty());
@@ -195,6 +197,42 @@ fn text_is_stripped_and_volume_is_clamped() {
         }
     );
     assert_eq!(got[2], Command::Volume { delta: 100 });
+}
+
+#[test]
+fn no_remote_endpoint_can_write_the_power_request_file() {
+    for (name, source) in [
+        ("protocol", include_str!("protocol.rs")),
+        ("server", include_str!("server.rs")),
+        ("service", include_str!("service.rs")),
+        ("web", include_str!("web.rs")),
+    ] {
+        for needle in [
+            "power-request",
+            "power_request",
+            "/run/tvbench",
+            "PowerAction",
+        ] {
+            assert!(!source.contains(needle), "{name}.rs mentions {needle}");
+        }
+    }
+    let s = svc();
+    let t = paired(&s);
+    let r = s.handle(&req("POST", "/api/command", Some(&t), r#"{"cmd":"power"}"#));
+    assert_eq!(r.status, 200);
+    assert_eq!(s.drain(), vec![Command::Power]);
+    for body in [
+        r#"{"cmd":"poweroff"}"#,
+        r#"{"cmd":"power","action":"poweroff"}"#,
+        r#"{"cmd":"reboot"}"#,
+    ] {
+        let r = s.handle(&req("POST", "/api/command", Some(&t), body));
+        if r.status == 200 {
+            assert_eq!(s.drain(), vec![Command::Power], "{body}");
+        } else {
+            assert_eq!(r.status, 400, "{body}");
+        }
+    }
 }
 
 #[test]

@@ -168,6 +168,26 @@ fn finds_the_cec_and_keyboard_devices_in_proc() {
 }
 
 #[test]
+fn holding_the_power_or_menu_key_fires_once_and_a_tap_never_does() {
+    use crate::remote::{KEY_MENU, KEY_POWER, POWER_HOLD_SECS, PowerHold};
+    for code in [KEY_POWER, KEY_MENU] {
+        let mut h = PowerHold::default();
+        assert!(!h.feed(code, 1, 0.0));
+        assert!(!h.feed(code, 0, 0.2));
+        assert!(!h.feed(code, 1, 1.0));
+        assert!(!h.feed(code, 2, 1.0 + POWER_HOLD_SECS * 0.5));
+        assert!(h.feed(code, 2, 1.0 + POWER_HOLD_SECS + 0.05));
+        assert!(!h.feed(code, 2, 3.0));
+        assert!(!h.feed(code, 0, 3.5));
+        assert!(!h.feed(code, 1, 4.0));
+        assert!(h.feed(code, 0, 4.0 + POWER_HOLD_SECS + 0.1));
+    }
+    let mut h = PowerHold::default();
+    assert!(!h.feed(28, 1, 0.0));
+    assert!(!h.feed(28, 2, 5.0));
+}
+
+#[test]
 fn the_same_press_from_window_and_device_counts_once() {
     let mut d = Dedup::new();
     assert!(d.accept(Source::Window, KeyName::Enter, true, false, 1.0));

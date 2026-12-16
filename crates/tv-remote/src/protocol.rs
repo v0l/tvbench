@@ -28,6 +28,7 @@ pub enum Command {
     PlayPause,
     Volume { delta: i32 },
     Mute,
+    Power,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

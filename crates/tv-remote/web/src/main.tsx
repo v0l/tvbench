@@ -187,6 +187,12 @@ function Remote({ onUnpaired }: { onUnpaired: () => void }) {
         </button>
       </section>
 
+      <section class="power">
+        <button class="ghost" aria-label="Power menu" onClick={() => send({ cmd: "power" })}>
+          Power
+        </button>
+      </section>
+
       <section class={status.text_entry ? "typing live" : "typing"}>
         <label for="t">{status.text_entry ? "Type into the search box" : "Text entry"}</label>
         <div class="line">

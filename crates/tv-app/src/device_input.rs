@@ -11,9 +11,11 @@ use std::time::Duration;
 
 use tv_core::input::Event;
 use tv_core::input::{KeyName, Mods};
-#[cfg(feature = "os")]
-use tv_core::remote::{EvdevDecoder, InputDevice, RECORD_LEN, parse_proc_devices};
 use tv_core::remote::{Dedup, Source};
+#[cfg(feature = "os")]
+use tv_core::remote::{
+    EV_KEY, EvdevDecoder, InputDevice, PowerHold, RECORD_LEN, parse_proc_devices, parse_record,
+};
 
 #[cfg(feature = "os")]
 pub struct DeviceInput {
@@ -279,8 +281,15 @@ pub fn watch_paths(proc_devices: String, dev_dir: String, every: Duration, tx: S
 fn read_device(dev: InputDevice, path: String, mut f: File, tx: Sender<Event>) {
     log::info!("reading input device {path} ({})", dev.name);
     let mut decoder = EvdevDecoder::new();
+    let mut hold = PowerHold::default();
+    let started = std::time::Instant::now();
     let mut buf = [0u8; RECORD_LEN];
     while f.read_exact(&mut buf).is_ok() {
+        if let Some((EV_KEY, code, value)) = parse_record(&buf)
+            && hold.feed(code, value, started.elapsed().as_secs_f32())
+        {
+            crate::view_power::ask_for_menu();
+        }
         for ev in decoder.feed_record(&buf) {
             if tx.send(ev).is_err() {
                 return;
