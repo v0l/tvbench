@@ -1,0 +1,31 @@
+pkgname=tvbench-bin
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc='Ad-free media centre with a modern home screen and many media sources (desktop build)'
+arch=('x86_64' 'aarch64')
+url='https://github.com/v0l/tvbench'
+license=('MIT')
+depends=('glibc' 'gcc-libs' 'alsa-lib' 'ffmpeg' 'vulkan-icd-loader' 'systemd-libs' 'glib2' 'xkeyboard-config')
+optdepends=('vulkan-radeon: Vulkan driver for AMD GPUs'
+            'vulkan-intel: Vulkan driver for Intel GPUs'
+            'nvidia-utils: Vulkan driver for NVIDIA GPUs'
+            'vulkan-swrast: Vulkan software rendering')
+provides=('tvbench')
+conflicts=('tvbench')
+options=('!debug')
+_asset=tvbench-$pkgver
+source_x86_64=("$_asset-linux-x86_64.tar.gz::https://github.com/v0l/tvbench/releases/download/v$pkgver/$_asset-linux-x86_64.tar.gz")
+source_aarch64=("$_asset-linux-aarch64.tar.gz::https://github.com/v0l/tvbench/releases/download/v$pkgver/$_asset-linux-aarch64.tar.gz")
+sha256sums_x86_64=('@SHA256_X86_64@')
+sha256sums_aarch64=('@SHA256_AARCH64@')
+
+package() {
+    cd "$srcdir/$_asset"
+    for bin in tvbench tvbench-bench; do
+        install -Dm755 "$bin" "$pkgdir/usr/bin/$bin"
+    done
+    for preset in bench/*.toml; do
+        install -Dm644 "$preset" "$pkgdir/usr/share/tvbench/bench/$(basename "$preset")"
+    done
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
