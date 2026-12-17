@@ -1,5 +1,0 @@
-[[allow]]
-repo = "hwmedia"
-rev = "75e2b775a22dc8a3e079749833c7abfa93b24c08"
-reason = "lumina-video c155da3 pins hwmedia 75e2b77; d91d27a needs a lumina bump first"
-expires = "2026-12-24"
