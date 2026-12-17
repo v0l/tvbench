@@ -378,7 +378,14 @@ impl SearchView {
                 let (x0, x1) = key_span(r, c);
                 let rect = Rect::new(96.0 + dx + x0, 300.0 + dy + r as f32 * 90.0, x1 - x0, 76.0);
                 let f = self.anim.amt(r, c).clamp(0.0, 1.0);
-                crate::osk::show_key(p, rect, &label, f, glass_bench_ui::KeyTone::Plain);
+                crate::osk::show_key(
+                    p,
+                    &mut st.r,
+                    rect,
+                    &label,
+                    f,
+                    glass_bench_ui::KeyTone::Plain,
+                );
                 self.hits.item(rect, Some(clip), r, c);
             }
         }

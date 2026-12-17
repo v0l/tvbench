@@ -17,6 +17,7 @@ pub struct Request {
     pub null_audio: bool,
     pub software: bool,
     pub mask_16bit: bool,
+    pub pause_for: Option<f64>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -38,6 +39,7 @@ pub fn parse(args: &[String]) -> Result<Request, String> {
         null_audio: false,
         software: false,
         mask_16bit: false,
+        pause_for: None,
     };
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -45,6 +47,14 @@ pub fn parse(args: &[String]) -> Result<Request, String> {
             "--null-audio" => r.null_audio = true,
             "--software" => r.software = true,
             "--mask-16bit" => r.mask_16bit = true,
+            "--pause-for" => {
+                r.pause_for = Some(
+                    it.next()
+                        .and_then(|v| v.parse::<f64>().ok())
+                        .filter(|s| *s > 0.0)
+                        .ok_or("--pause-for needs a positive number")?,
+                )
+            }
             "--seconds" => {
                 r.seconds = it
                     .next()
@@ -233,6 +243,8 @@ pub fn run(args: &[String], dir: &Path) -> Result<String, String> {
                     seconds: request.seconds,
                     null_audio: request.null_audio,
                     software: request.software,
+                    pause_for: request.pause_for,
+                    prepared: false,
                 },
             )?
         }
@@ -266,6 +278,9 @@ mod tests {
         let r = parse(&a(&["check", "jf:1", "--seconds", "5", "--null-audio", "--software"])).unwrap();
         assert_eq!(r.action, Action::Check("jf:1".into()));
         assert_eq!((r.seconds, r.null_audio, r.software), (5.0, true, true));
+        let r = parse(&a(&["check", "/x.mkv", "--pause-for", "12"])).unwrap();
+        assert_eq!(r.pause_for, Some(12.0));
+        assert!(parse(&a(&["check", "/x.mkv", "--pause-for", "0"])).is_err());
     }
 
     #[test]

@@ -190,7 +190,7 @@ impl SetupView {
         self.hits.begin();
         self.hits.set_field(geom);
 
-        osk::show_keys(p, &mut self.hits, kb, &self.keys, keys_x, keys_y);
+        osk::show_keys(p, &mut st.r, &mut self.hits, kb, &self.keys, keys_x, keys_y);
 
         if g.stacked {
             return;

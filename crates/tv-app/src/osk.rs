@@ -6,8 +6,15 @@ pub fn system_keyboard() -> bool {
     cfg!(feature = "ios")
 }
 
-pub fn show_key(p: &mut Painter, rect: Rect, label: &str, focus: f32, tone: KeyTone) {
-    key(p, &crate::ui::skin(), rect, label, focus, tone);
+pub fn show_key(
+    p: &mut Painter,
+    m: &mut dyn glass_bench_ui::TextMeasure,
+    rect: Rect,
+    label: &str,
+    focus: f32,
+    tone: KeyTone,
+) {
+    key(p, &crate::ui::skin(), m, rect, label, focus, tone);
 }
 
 pub struct EntryPaint<'a> {
@@ -65,11 +72,12 @@ pub fn show_entry(
         },
     );
     hits.set_field(geom);
-    show_keys(p, hits, e.kb, e.keys, x, 372.0 + dy);
+    show_keys(p, &mut st.r, hits, e.kb, e.keys, x, 372.0 + dy);
 }
 
 pub fn show_keys(
     p: &mut Painter,
+    m: &mut dyn glass_bench_ui::TextMeasure,
     hits: &mut glass_bench_core::router::Hits,
     kb: &tv_core::setup::Keyboard,
     keys: &crate::ui::FocusAnim,
@@ -94,7 +102,7 @@ pub fn show_keys(
                 KEY_H,
             );
             hits.item(rect, None, r, c);
-            show_key(p, rect, &kb.label(cell), keys.amt(r, c), KeyTone::Plain);
+            show_key(p, m, rect, &kb.label(cell), keys.amt(r, c), KeyTone::Plain);
         }
     }
     let y = keys_y + l.action_row() as f32 * pitch + 8.0;
@@ -105,6 +113,13 @@ pub fn show_keys(
         let rect = Rect::new(x + a * unit, y, (b - a) * unit, KEY_H);
         hits.item(rect, None, l.action_row(), c);
         let tone = KeyTone::of(cell, kb.shift);
-        show_key(p, rect, &kb.label(cell), keys.amt(l.action_row(), c), tone);
+        show_key(
+            p,
+            m,
+            rect,
+            &kb.label(cell),
+            keys.amt(l.action_row(), c),
+            tone,
+        );
     }
 }
