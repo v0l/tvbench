@@ -31,7 +31,8 @@ strip = "aarch64-linux-gnu-strip"
 sysroot = "arm64"
 max_mb = 120
 max_glibc = "2.41"
-checks = ["elf", "no-gpl", "os-binary", "deb-contents"]
+ffmpeg = "linux-aarch64"
+checks = ["elf", "no-gpl", "os-binary", "deb-contents", "tar-contents"]
 
 [[linux-aarch64.build]]
 name = "plain"

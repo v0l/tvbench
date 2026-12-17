@@ -113,3 +113,12 @@ jobs:
           debs: dist/*.deb
           user: ${{ secrets.APT_API_USER }}
           password: ${{ secrets.APT_API_PASSWORD }}
+
+      - uses: v0l/aur-publish@v1
+        if: ${{ !contains(github.ref_name, '-rc') }}
+        with:
+          package: tvbench-bin
+          template: packaging/aur/PKGBUILD.in
+          x86_64-url: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/tvbench-${{ github.ref_name }}-linux-x86_64.tar.gz
+          aarch64-url: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/tvbench-${{ github.ref_name }}-linux-aarch64.tar.gz
+          ssh-key: ${{ secrets.AUR_SSH_KEY }}
