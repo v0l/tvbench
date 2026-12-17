@@ -256,6 +256,8 @@ fn the_debug_osd_stills_show_the_shown_rows_without_feed_rows() {
                 decoded: 604,
                 unseen: 0,
                 held: 3,
+                expected_held: 3,
+                unexpected_held: 0,
                 source_fps: Some(25.0),
                 refresh_hz: Some(120.0),
             }),

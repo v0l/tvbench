@@ -85,7 +85,7 @@ pub fn open_gpu(instance: wgpu::Instance) -> Result<(Gpu, bool), String> {
     .map_err(|e| format!("wrap device: {e}"))?;
     Ok((
         {
-            lumina_video_core::capabilities::note_opened(&adapter, &device);
+            lumina_video_core::capabilities::note_opened(&adapter, &device, &queue);
             Gpu {
                 instance,
                 adapter,
