@@ -213,14 +213,7 @@ impl Ctx {
         if let Some(arch) = &self.t.sysroot {
             let root = sysroot_dir(&self.repo, arch)?;
             let multi = multiarch(&self.t.triple);
-            let pc = format!(
-                "{r}/usr/lib/{multi}/pkgconfig:{r}/usr/share/pkgconfig",
-                r = root.display()
-            );
-            cmd.env("PKG_CONFIG_ALLOW_CROSS", "1");
-            cmd.env("PKG_CONFIG_SYSROOT_DIR", &root);
-            cmd.env("PKG_CONFIG_PATH", &pc);
-            cmd.env("PKG_CONFIG_LIBDIR", &pc);
+            sysroot_pkg_config(cmd, &root, &multi);
             cmd.env(
                 "BINDGEN_EXTRA_CLANG_ARGS",
                 format!(
@@ -281,6 +274,7 @@ impl Ctx {
             sysroot_compiler(&bin, cc, root_dir)?;
             let path = std::env::var("PATH").unwrap_or_default();
             build.env("PATH", format!("{}:{path}", bin.display()));
+            sysroot_pkg_config(&mut build, root_dir, &multiarch(&self.t.triple));
         }
         run(&mut build)?;
         let _ = fs::remove_dir_all(&work);
@@ -440,6 +434,13 @@ impl Ctx {
                 .map_err(|e| e.to_string())?;
         }
         fs::copy(self.repo.join("LICENSE"), stage.join("LICENSE")).map_err(|e| e.to_string())?;
+        if let Some(prefix) = self.ffmpeg_prefix()? {
+            run(Command::new(self.repo.join("scripts/bundle-ffmpeg.sh"))
+                .arg(&prefix)
+                .arg(&stage)
+                .arg(&self.t.strip)
+                .arg(lumina_source(&self.repo)?.join("scripts/write-third-party-licenses.sh")))?;
+        }
         let out = self
             .dist
             .join(format!("tvbench-{}-{}.tar.gz", self.version, self.name));
@@ -543,10 +544,27 @@ impl Ctx {
                     let bin = self
                         .bins_dir("plain")
                         .join(format!("tvbench{}", self.exe()));
-                    let out = sh(Command::new(&bin).arg("--version"))?;
+                    let mut cmd = Command::new(&bin);
+                    if let Some(prefix) = self.ffmpeg_prefix()? {
+                        cmd.env("LD_LIBRARY_PATH", prefix.join("lib"));
+                    }
+                    let out = sh(cmd.arg("--version"))?;
                     if !out.contains(&self.version) {
                         return Err(format!("--version printed '{out}'"));
                     }
+                }
+                "tar-contents" => {
+                    run(Command::new(self.repo.join("scripts/check-tarball.sh"))
+                        .arg(
+                            self.dist
+                                .join(format!("tvbench-{}-{}.tar.gz", self.version, self.name)),
+                        )
+                        .arg(&self.version)
+                        .arg(if self.t.checks.iter().any(|c| c == "smoke") {
+                            "run"
+                        } else {
+                            "no-run"
+                        }))?;
                 }
                 "deb-contents" => {
                     let arch = self.t.deb_arch.clone().unwrap_or_default();
@@ -658,13 +676,24 @@ fn sysroot_dir(repo: &Path, arch: &str) -> Res<PathBuf> {
         "TVBENCH_SYSROOT_ROOT",
         format!("{}/sysroots", cache_root()),
     ));
-    let dir = root.join(arch);
+    let script = repo.join("scripts/make-sysroot.sh");
+    let hash = sha256_file(&script)?;
+    let dir = root.join(format!("{arch}-{}", &hash[..12]));
     if !dir.join("usr/lib").exists() {
-        run(Command::new(repo.join("scripts/make-sysroot.sh"))
-            .arg(arch)
-            .arg(&dir))?;
+        run(Command::new(&script).arg(arch).arg(&dir))?;
     }
     Ok(dir)
+}
+
+fn sysroot_pkg_config(cmd: &mut Command, root: &Path, multi: &str) {
+    let pc = format!(
+        "{r}/usr/lib/{multi}/pkgconfig:{r}/usr/share/pkgconfig",
+        r = root.display()
+    );
+    cmd.env("PKG_CONFIG_ALLOW_CROSS", "1");
+    cmd.env("PKG_CONFIG_SYSROOT_DIR", root);
+    cmd.env("PKG_CONFIG_PATH", &pc);
+    cmd.env("PKG_CONFIG_LIBDIR", &pc);
 }
 
 fn multiarch(triple: &str) -> String {

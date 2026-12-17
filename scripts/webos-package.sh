@@ -35,18 +35,8 @@ fi
 cp "$icons/icon.png" "$icons/largeIcon.png" "$icons/splash.png" "$app/"
 
 if [ -n "${WEBOS_FFMPEG:-}" ]; then
-    mkdir -p "$app/lib"
-    for lib in "$WEBOS_FFMPEG"/lib/lib*.so.*; do
-        name=$(basename "$lib")
-        case "$name" in
-            *.so.[0-9]*.[0-9]*) continue ;;
-        esac
-        install -m 0644 "$(readlink -f "$lib")" "$app/lib/$name"
-        [ -n "${WEBOS_STRIP:-}" ] && "$WEBOS_STRIP" --strip-unneeded "$app/lib/$name"
-    done
-    install -m 0644 "$WEBOS_FFMPEG/COPYING.LGPLv2.1" "$app/COPYING.LGPLv2.1"
-    bash "${WEBOS_LICENCE_SCRIPT:?WEBOS_LICENCE_SCRIPT must name the lumina write-third-party-licenses.sh}" \
-        "$WEBOS_FFMPEG" >"$app/THIRD_PARTY_LICENSES"
+    "$repo/scripts/bundle-ffmpeg.sh" "$WEBOS_FFMPEG" "$app" "${WEBOS_STRIP:-}" \
+        "${WEBOS_LICENCE_SCRIPT:?WEBOS_LICENCE_SCRIPT must name the lumina write-third-party-licenses.sh}"
 fi
 
 jq -n --arg id "$app_id" --arg version "$version" '{

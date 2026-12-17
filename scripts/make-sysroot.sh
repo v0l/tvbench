@@ -11,7 +11,8 @@ case "$arch" in
         multi=aarch64-linux-gnu
         packages=(libasound2-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev
             libavdevice-dev libavfilter-dev libudev-dev libdrm-dev libvulkan-dev libglib2.0-dev libc6-dev
-            libgcc-s1 libstdc++-14-dev libseat-dev libxkbcommon-dev libwayland-dev)
+            libgcc-s1 libstdc++-14-dev libseat-dev libxkbcommon-dev libwayland-dev
+            libdav1d-dev libxml2-dev libgnutls28-dev)
         ;;
     armel)
         multi=arm-linux-gnueabi

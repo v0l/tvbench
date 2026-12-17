@@ -55,7 +55,7 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu mesa-vulkan-drivers libvulkan1 libasound2-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavdevice-dev libavfilter-dev libudev-dev libdrm-dev pkg-config clang
+          sudo apt-get install -y gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu mesa-vulkan-drivers libvulkan1 libasound2-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavdevice-dev libavfilter-dev libudev-dev libdrm-dev pkg-config clang nasm libdav1d-dev libxml2-dev libgnutls28-dev
           echo "VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json" >> "$GITHUB_ENV"
       - name: Build
         env:

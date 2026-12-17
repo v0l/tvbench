@@ -7,7 +7,8 @@ elf_machine = "Advanced Micro Devices X86-64"
 strip = "strip"
 max_mb = 120
 max_glibc = "2.41"
-checks = ["elf", "no-gpl", "os-binary", "smoke", "deb-contents"]
+ffmpeg = "linux"
+checks = ["elf", "no-gpl", "os-binary", "smoke", "deb-contents", "tar-contents"]
 
 [[linux-x86_64.build]]
 name = "plain"
