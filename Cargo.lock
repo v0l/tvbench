@@ -2721,7 +2721,7 @@ checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
 [[package]]
 name = "hwmedia"
 version = "0.1.0"
-source = "git+https://github.com/v0l/hwmedia?rev=9202c59b4ee9ec3897069fc7db89d25d9022351c#9202c59b4ee9ec3897069fc7db89d25d9022351c"
+source = "git+https://github.com/v0l/hwmedia?rev=0b745a8eda712018e2b3a64a934500646b6a0af1#0b745a8eda712018e2b3a64a934500646b6a0af1"
 dependencies = [
  "js-sys",
  "libloading 0.9.1",
@@ -5584,7 +5584,7 @@ dependencies = [
  "glass_bench_render",
  "glass_bench_ui",
  "glass_bench_widgets",
- "hwmedia 0.1.0 (git+https://github.com/v0l/hwmedia?rev=9202c59b4ee9ec3897069fc7db89d25d9022351c)",
+ "hwmedia 0.1.0 (git+https://github.com/v0l/hwmedia?rev=0b745a8eda712018e2b3a64a934500646b6a0af1)",
  "image",
  "libc",
  "libloading 0.8.9",
