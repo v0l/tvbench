@@ -414,7 +414,11 @@ impl tv_app::presented_player::VideoPlane for ExportedPlane {
         let id = unsafe { CStr::from_ptr(raw) }.to_owned();
         let text = id.to_string_lossy().into_owned();
         self.ndl_ready();
-        let set = self.ndl_call(b"NDL_DirectMediaSetWindowId", Some(&id), 0);
+        let set = if std::env::var("HWMEDIA_WEBOS_PIPELINE").as_deref() == Ok("ndl") {
+            self.ndl_call(b"NDL_DirectMediaSetWindowId", Some(&id), 0)
+        } else {
+            None
+        };
         log::info!(target: "tv_app::webos", "webos exported video window {text}, NDL window id {set:?}");
         self.id = Some(id);
         Ok(text)

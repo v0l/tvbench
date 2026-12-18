@@ -272,6 +272,9 @@ impl PresentedPlayer {
         if video_info.is_some() {
             self.window = Some(self.video_window()?);
         }
+        if let (Some(plane), Some(v)) = (self.plane.as_mut(), video_info.as_ref()) {
+            plane.place((v.width, v.height), self.rect);
+        }
         let frame_us = video_info
             .as_ref()
             .and_then(|v| v.frame_rate)
