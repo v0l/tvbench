@@ -29,7 +29,7 @@ refuses_non_root() {
 rejects_wrong_arch_binaries() {
     local d
     d=$(mktemp -d)
-    for b in tvbench tvbench-cec tvbench-bench tvbench-net tvbench-apt-helper; do
+    for b in tvbench tvbench-cec tvbench-bench tvbench-net tvbench-power tvbench-apt-helper tvbench-splash; do
         cp /bin/true "$d/$b"
     done
     [ "$(uname -m)" = aarch64 ] && return 0
@@ -59,18 +59,19 @@ deb_contents_and_scripts() {
     local list plain_list
     list=$(dpkg-deb --contents "$deb")
     plain_list=$(dpkg-deb --contents "$plain")
-    for f in usr/bin/tvbench usr/bin/tvbench-cec usr/bin/tvbench-bench usr/libexec/tvbench-start \
+    for f in usr/bin/tvbench usr/bin/tvbench-cec usr/bin/tvbench-bench usr/bin/tvbench-splash usr/libexec/tvbench-start \
         usr/libexec/tvbench-apt-helper usr/lib/systemd/system/tvbench-apt-helper.path \
         usr/lib/systemd/system/tvbench-apt-helper.service etc/apt/apt.conf.d/51tvbench-keep-debs \
         usr/lib/systemd/system/tvbench.service usr/lib/udev/rules.d/71-tvbench-seat.rules \
         usr/share/tvbench/bench/player.toml usr/lib/tmpfiles.d/tvbench.conf \
-        usr/lib/systemd/system/tvbench-first-boot.service; do
+        usr/lib/systemd/system/tvbench-first-boot.service usr/lib/systemd/system/tvbench-splash.service \
+        etc/systemd/system/sysinit.target.wants/tvbench-splash.service; do
         grep -q "\./$f\$" <<< "$list" || return 1
     done
     for f in usr/bin/tvbench usr/bin/tvbench-bench usr/share/tvbench/bench/player.toml; do
         grep -q "\./$f\$" <<< "$plain_list" || return 1
     done
-    for f in usr/bin/tvbench-cec usr/libexec/tvbench-start usr/libexec/tvbench-apt-helper usr/lib/systemd/system/tvbench.service; do
+    for f in usr/bin/tvbench-cec usr/bin/tvbench-splash usr/libexec/tvbench-start usr/libexec/tvbench-apt-helper usr/lib/systemd/system/tvbench.service; do
         grep -q "\./$f\$" <<< "$plain_list" && return 1
     done
     dpkg-deb --extract "$deb" "$d/root"
@@ -98,6 +99,8 @@ deb_contents_and_scripts() {
     for u in tvbench tvbench-cec tvbench-first-boot; do
         [ -L "$d/root/etc/systemd/system/multi-user.target.wants/$u.service" ] || return 1
     done
+    [ -L "$d/root/etc/systemd/system/sysinit.target.wants/tvbench-splash.service" ] || return 1
+    grep -q '^Before=sysinit.target$' "$d/root/usr/lib/systemd/system/tvbench-splash.service" || return 1
     rm -rf "$d"
 }
 
@@ -162,7 +165,7 @@ board_apply_drops_resize() {
         export TVBENCH_LABEL_ID=b14ff1ba
         board_apply "$d/root" "$d/boot"
     ) || return 1
-    grep -q 'root=PARTUUID=b14ff1ba-02 rootwait$' "$d/boot/cmdline.txt" || return 1
+    grep -q 'root=PARTUUID=b14ff1ba-02 rootwait quiet loglevel=4 vt.global_cursor_default=0$' "$d/boot/cmdline.txt" || return 1
     rm -rf "$d"
 }
 check "board setup sets the PARTUUID and drops the resize word" board_apply_drops_resize

@@ -70,6 +70,11 @@ name = "tvbench-power"
 path = "src/bin/tvbench-power.rs"
 required-features = ["os"]
 
+[[bin]]
+name = "tvbench-splash"
+path = "src/bin/tvbench-splash.rs"
+required-features = ["os"]
+
 [[example]]
 name = "deint_proof"
 required-features = ["desktop"]
@@ -140,6 +145,8 @@ ureq = "3"
 glass_bench_core = { workspace = true }
 glass_bench_ui = { workspace = true, features = ["toml"] }
 glass_bench_widgets = { workspace = true }
+glass_bench_soft = { workspace = true }
+glass_bench_uefi = { workspace = true }
 glass_bench_render = { workspace = true, features = ["bundled-fonts", "dolby_vision", "kit"] }
 glass_bench = { workspace = true, features = ["winit"] }
 lumina-video-core = { optional = true, default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "d2e6b42d4730bee89a418e0c3a9c1792ef5093be" }

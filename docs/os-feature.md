@@ -21,7 +21,7 @@ Inside shared files:
 - `app`: the OS update poll, the CEC refresh, the network view and the network backend. `network_off.rs` stands in for `view_network` so the screen code compiles unchanged.
 - `window`, `main`: the HDMI state file reads and the direct display start with fallback.
 - `power_gate`: the metered check that calls `nmcli`. Without the feature a connection is never reported as metered.
-- Binaries: `tvbench-cec`, `tvbench-net` and `tvbench-power` need `os`. The `tvbench-apt-helper` crate is an optional dependency of `tv-app`, and `drm` and `libc` are optional dependencies enabled only by `os`.
+- Binaries: `tvbench-cec`, `tvbench-net`, `tvbench-power` and `tvbench-splash` need `os`. The `tvbench-apt-helper` crate is an optional dependency of `tv-app`, and `drm` and `libc` are optional dependencies enabled only by `os`.
 
 ## What it does not gate
 

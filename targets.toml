@@ -17,8 +17,8 @@ bins = ["tvbench", "tvbench-bench"]
 
 [[linux-x86_64.build]]
 name = "os"
-args = ["-p", "tv-app", "-p", "tvbench-apt-helper", "--features", "tv-app/direct-drm", "--bin", "tvbench", "--bin", "tvbench-cec", "--bin", "tvbench-bench", "--bin", "tvbench-net", "--bin", "tvbench-power", "--bin", "tvbench-apt-helper"]
-bins = ["tvbench", "tvbench-cec", "tvbench-bench", "tvbench-net", "tvbench-power", "tvbench-apt-helper"]
+args = ["-p", "tv-app", "-p", "tvbench-apt-helper", "--features", "tv-app/direct-drm", "--bin", "tvbench", "--bin", "tvbench-cec", "--bin", "tvbench-bench", "--bin", "tvbench-net", "--bin", "tvbench-power", "--bin", "tvbench-splash", "--bin", "tvbench-apt-helper"]
+bins = ["tvbench", "tvbench-cec", "tvbench-bench", "tvbench-net", "tvbench-power", "tvbench-splash", "tvbench-apt-helper"]
 
 [linux-aarch64]
 triple = "aarch64-unknown-linux-gnu"
@@ -41,8 +41,8 @@ bins = ["tvbench", "tvbench-bench"]
 
 [[linux-aarch64.build]]
 name = "os"
-args = ["-p", "tv-app", "-p", "tvbench-apt-helper", "--features", "tv-app/direct-drm", "--bin", "tvbench", "--bin", "tvbench-cec", "--bin", "tvbench-bench", "--bin", "tvbench-net", "--bin", "tvbench-power", "--bin", "tvbench-apt-helper"]
-bins = ["tvbench", "tvbench-cec", "tvbench-bench", "tvbench-net", "tvbench-power", "tvbench-apt-helper"]
+args = ["-p", "tv-app", "-p", "tvbench-apt-helper", "--features", "tv-app/direct-drm", "--bin", "tvbench", "--bin", "tvbench-cec", "--bin", "tvbench-bench", "--bin", "tvbench-net", "--bin", "tvbench-power", "--bin", "tvbench-splash", "--bin", "tvbench-apt-helper"]
+bins = ["tvbench", "tvbench-cec", "tvbench-bench", "tvbench-net", "tvbench-power", "tvbench-splash", "tvbench-apt-helper"]
 
 [webos]
 triple = "armv7-unknown-linux-gnueabi"

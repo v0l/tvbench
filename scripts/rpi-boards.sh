@@ -50,4 +50,8 @@ board_apply() {
     } > "$boot/config.new"
     mv "$boot/config.new" "$boot/config.txt"
     sed -i "s#root=PARTUUID=[^ ]*#root=PARTUUID=$TVBENCH_LABEL_ID-02#; s# resize\(\$\| \)#\1#g" "$boot/cmdline.txt"
+    local cmd=$boot/cmdline.txt
+    grep -qw 'quiet' "$cmd" || sed -i 's#$# quiet#' "$cmd"
+    grep -qw 'loglevel=4' "$cmd" || sed -i 's#$# loglevel=4#' "$cmd"
+    grep -qw 'vt.global_cursor_default=0' "$cmd" || sed -i 's#$# vt.global_cursor_default=0#' "$cmd"
 }

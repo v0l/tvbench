@@ -73,6 +73,7 @@ case $mode in
         record
         n=$(count_recent)
         if [ "$n" -ge "$show_after" ]; then
+            [ -x "${TVBENCH_SPLASH_CMD:-/usr/bin/tvbench-splash}" ] && "${TVBENCH_SPLASH_CMD:-/usr/bin/tvbench-splash}" release --tty "$tty" > /dev/null 2>&1
             printf '\nThe launcher stopped %s times: see /boot/tvbench-diag\n' "$n" > "$tty" 2>/dev/null || true
         fi
         ;;

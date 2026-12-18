@@ -10,7 +10,7 @@ bad() { echo "check-deb: $*" >&2; fail=1; }
 plain_list=$(dpkg-deb --contents "$plain") || exit 2
 os_list=$(dpkg-deb --contents "$os") || exit 2
 
-os_only_files="usr/bin/tvbench-cec usr/bin/tvbench-net usr/libexec/tvbench-apt-helper usr/libexec/tvbench-start usr/lib/systemd/system/tvbench-cec.service usr/lib/systemd/system/tvbench-net.service usr/lib/systemd/system/tvbench-apt-helper.path usr/lib/systemd/system/tvbench-first-boot.service"
+os_only_files="usr/bin/tvbench-cec usr/bin/tvbench-net usr/bin/tvbench-splash usr/libexec/tvbench-apt-helper usr/libexec/tvbench-start usr/lib/systemd/system/tvbench-cec.service usr/lib/systemd/system/tvbench-net.service usr/lib/systemd/system/tvbench-splash.service usr/lib/systemd/system/tvbench-apt-helper.path usr/lib/systemd/system/tvbench-first-boot.service"
 
 for f in $os_only_files; do
     grep -q "\./$f\$" <<< "$plain_list" && bad "the plain deb contains $f"

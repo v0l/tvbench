@@ -1,0 +1,16 @@
+[Unit]
+Description=tvbench splash over the boot console
+DefaultDependencies=no
+RequiresMountsFor=/usr/lib/modules /run
+After=systemd-udevd.service systemd-udev-trigger.service
+Before=sysinit.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/tvbench-splash show
+StandardOutput=journal
+StandardError=journal
+TimeoutStartSec=0
+
+[Install]
+WantedBy=sysinit.target

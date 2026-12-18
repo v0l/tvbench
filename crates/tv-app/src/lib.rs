@@ -125,6 +125,7 @@ pub mod setup_cards;
 pub mod shell_notes;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod soft_nv12;
+pub mod splash;
 pub mod stream_need;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod stream_tap;

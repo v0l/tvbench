@@ -48,6 +48,8 @@ mod power_helper;
 mod power_menu;
 #[path = "../remote.rs"]
 mod remote;
+#[path = "../splash.rs"]
+mod splash;
 #[path = "../updates.rs"]
 mod updates;
 #[path = "../webos_remote.rs"]

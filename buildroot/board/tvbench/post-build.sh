@@ -15,6 +15,8 @@ for unit in tvbench-boot-record tvbench-boot-frame tvbench-journal-dir; do
         "${TARGET_DIR}/etc/systemd/system/multi-user.target.wants/${unit}.service"
 done
 mkdir -p "${TARGET_DIR}/etc/systemd/system/sysinit.target.wants"
+ln -sf /usr/lib/systemd/system/tvbench-splash.service \
+    "${TARGET_DIR}/etc/systemd/system/sysinit.target.wants/tvbench-splash.service"
 ln -sf /usr/lib/systemd/system/var-log-journal.mount \
     "${TARGET_DIR}/etc/systemd/system/sysinit.target.wants/var-log-journal.mount"
 ln -sf /usr/lib/systemd/system/tvbench-hdmi-link.service \

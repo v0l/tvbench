@@ -19,6 +19,16 @@ for u in "$overlay"/usr/lib/systemd/system/*.service "$pi5"/overlay/usr/lib/syst
     grep -nE '^(FailureAction|StartLimitAction|SuccessAction|OnFailure)=' "$u" | grep -v 'OnFailure=$' | grep -qE 'reboot|poweroff|halt' &&
         bad "$(basename "$u") reboots the box when it fails"
 done
+splash=$overlay/usr/lib/systemd/system/tvbench-splash.service
+[ -f "$splash" ] || bad "tvbench-splash.service is missing"
+grep -q '^Before=sysinit.target$' "$splash" || bad "the splash is not ordered before sysinit.target"
+grep -q '^ExecStart=/usr/bin/tvbench-splash show$' "$splash" || bad "the splash unit does not run tvbench-splash show"
+grep -qE '^Standard(Output|Error)=.*console' "$splash" && bad "the splash unit writes its own log to the console it covers"
+grep -q 'tvbench-splash.service' "$repo/buildroot/board/tvbench/post-build.sh" || bad "post-build does not enable the splash"
+grep -q 'tvbench-splash.service' "$repo/scripts/test-debian-scripts.sh" || bad "the deb test does not check the splash"
+for h in tvbench-display-check tvbench-launcher-crash; do
+    grep -q 'tvbench-splash' "$overlay/usr/libexec/$h" || bad "$h prints on the tty without releasing the splash"
+done
 grep -qE '^RuntimeWatchdogSec=' "$pi5/overlay/etc/systemd/system.conf.d/watchdog.conf" || bad "no RuntimeWatchdogSec"
 wd=$(sed -n 's/^RuntimeWatchdogSec=//p' "$pi5/overlay/etc/systemd/system.conf.d/watchdog.conf")
 [ "${wd:-99}" -le 15 ] || bad "RuntimeWatchdogSec=$wd exceeds the 15 s bcm2835 limit and resets the board"

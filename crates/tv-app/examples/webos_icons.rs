@@ -14,17 +14,38 @@ fn centred(st: &mut Stage, p: &mut Painter, w: f32, h: f32, text: &str, size: f3
     p.text((w - m.width) * 0.5, (h - m.height) * 0.5, text, style);
 }
 
-fn render(st: &mut Stage, name: &str, w: u32, h: u32, text: &str, size: f32, out: &Path) -> Result<()> {
+fn render(
+    st: &mut Stage,
+    name: &str,
+    w: u32,
+    h: u32,
+    text: &str,
+    size: f32,
+    out: &Path,
+) -> Result<()> {
     let (wf, hf) = (w as f32, h as f32);
     let mut p = Painter::new(wf, hf);
-    p.gradient(Rect::new(0.0, 0.0, wf, hf), 0.0, ink(), Hue::IconWash.color(), 135.0);
-    let band = hf * 0.06;
-    p.fill(Rect::new(wf * 0.2, hf * 0.5 + size * 0.62, wf * 0.6, band), band * 0.5, Hue::IconBand.color());
+    p.gradient(
+        Rect::new(0.0, 0.0, wf, hf),
+        0.0,
+        ink(),
+        Hue::IconWash.color(),
+        135.0,
+    );
     centred(st, &mut p, wf, hf, text, size);
+    write_stage(st, &p, name, out)
+}
+
+fn write_stage(st: &mut Stage, p: &Painter, name: &str, out: &Path) -> Result<()> {
     st.begin_frame(1.0 / 60.0);
-    st.r.render(&p)?;
+    st.r.render(p)?;
     let (fw, fh, rgba) = st.r.read_rgba()?;
     write_png(&out.join(name), fw, fh, &rgba)
+}
+
+fn render_splash(st: &mut Stage, w: u32, h: u32, out: &Path) -> Result<()> {
+    let p = tv_app::splash::painter(w as f32, h as f32);
+    write_stage(st, &p, "splash.png", out)
 }
 
 fn main() -> Result<()> {
@@ -36,6 +57,6 @@ fn main() -> Result<()> {
     st.r.render_scale = 1.0;
     render(&mut st, "icon.png", 80, 80, "tv", 40.0, &out)?;
     render(&mut st, "largeIcon.png", 130, 130, "tv", 64.0, &out)?;
-    render(&mut st, "splash.png", 1920, 1080, "tvbench", 200.0, &out)?;
+    render_splash(&mut st, 1920, 1080, &out)?;
     Ok(())
 }
