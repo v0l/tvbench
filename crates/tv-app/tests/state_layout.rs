@@ -459,7 +459,18 @@ fn sources() -> App {
 }
 
 fn sources_pick() -> App {
-    on_scene("sources_add")
+    tv_providers::lan::isolate(true);
+    let mut app = on_scene("sources_add");
+    let t = std::time::Instant::now();
+    while app
+        .sources_editor()
+        .is_none_or(|e| e.is_detecting() || e.searches().is_empty())
+        && t.elapsed() < Duration::from_secs(20)
+    {
+        app.step(1.0 / 60.0);
+        std::thread::sleep(Duration::from_millis(3));
+    }
+    app
 }
 
 fn sources_tuner() -> App {

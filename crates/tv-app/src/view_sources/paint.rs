@@ -71,7 +71,7 @@ impl SourceUi {
             followed
         };
         self.pick_shift = shift;
-        let view = Rect::new(0.0, top - 8.0, lay.w, bottom - top + 8.0);
+        let view = Rect::new(0.0, top, lay.w, bottom - top);
         p.push_clip(view);
         if detected > 0 || ed.is_detecting() || !summary.is_empty() {
             let ly = top - shift;
