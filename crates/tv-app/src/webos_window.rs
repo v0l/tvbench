@@ -447,7 +447,12 @@ impl tv_app::presented_player::VideoPlane for ExportedPlane {
             h: rect.height as c_int,
         };
         unsafe { set(id.as_ptr(), &source, &dest) };
-        let state = self.ndl_call(b"NDL_DirectMediaSetAppState", None, 0);
+        let direct = std::env::var("HWMEDIA_WEBOS_PIPELINE").as_deref() == Ok("ndl");
+        let state = if direct {
+            self.ndl_call(b"NDL_DirectMediaSetAppState", None, 0)
+        } else {
+            None
+        };
         log::info!(target: "tv_app::webos", "webos video plane {}x{} at {rect:?}, foreground {state:?}", video.0, video.1);
     }
 
@@ -494,6 +499,9 @@ fn log_raw_event(log: &mut Log, raw: &[u8; SDL_EVENT_BYTES], logged: &mut u64, m
 
 pub fn run() -> Result<()> {
     tv_app::webos_update::point_config_dir_at_data_dir();
+    if std::env::var_os(hwmedia::webos::APP_ID_ENV).is_none() {
+        unsafe { std::env::set_var(hwmedia::webos::APP_ID_ENV, tv_update::webos::APP_ID) };
+    }
     if std::env::var_os("TVBENCH_DIAG_DIR").is_none() {
         let diag = tv_app::config::config_dir().join("diag");
         let _ = std::fs::create_dir_all(&diag);
