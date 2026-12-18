@@ -1,6 +1,55 @@
 use hwmedia::{Chunk, Codec, SideData, VideoDecoderConfig};
 use lumina_video_core::annexb::{AnnexB, NalCodec, headers_of};
+use lumina_video_core::colour::{ColourInfo, Matrix, Primaries, Range, Transfer};
 use lumina_video_core::media_backend::{Packet, StreamInfo, ticks_to_us};
+
+pub fn hw_colour(info: &ColourInfo) -> (hwmedia::ColorSpace, Option<hwmedia::HdrMetadata>) {
+    let color = hwmedia::ColorSpace {
+        primaries: match info.primaries {
+            Primaries::Bt709 => hwmedia::Primaries::Bt709,
+            Primaries::Bt2020 => hwmedia::Primaries::Bt2020,
+            Primaries::DisplayP3 => hwmedia::Primaries::DisplayP3,
+            _ => hwmedia::Primaries::Unspecified,
+        },
+        transfer: match info.transfer {
+            Transfer::Pq => hwmedia::Transfer::Pq,
+            Transfer::Hlg => hwmedia::Transfer::Hlg,
+            Transfer::Bt709 => hwmedia::Transfer::Bt709,
+            Transfer::Srgb => hwmedia::Transfer::Srgb,
+            _ => hwmedia::Transfer::Unspecified,
+        },
+        matrix: match info.matrix {
+            Matrix::Bt709 => hwmedia::Matrix::Bt709,
+            Matrix::Bt601 => hwmedia::Matrix::Bt601,
+            Matrix::Bt2020NonConstant | Matrix::Bt2020Constant => hwmedia::Matrix::Bt2020,
+            Matrix::Identity => hwmedia::Matrix::Identity,
+            _ => hwmedia::Matrix::Unspecified,
+        },
+        range: match info.range {
+            Range::Limited => hwmedia::Range::Limited,
+            Range::Full => hwmedia::Range::Full,
+            Range::Unspecified => hwmedia::Range::Unspecified,
+        },
+    };
+    let hdr = matches!(color.transfer, hwmedia::Transfer::Pq | hwmedia::Transfer::Hlg).then(|| {
+        hwmedia::HdrMetadata {
+            mastering: info.mastering.as_ref().map(|m| hwmedia::MasteringDisplay {
+                red: [m.red.0, m.red.1],
+                green: [m.green.0, m.green.1],
+                blue: [m.blue.0, m.blue.1],
+                white: [m.white.0, m.white.1],
+                max_luminance: m.max_nits,
+                min_luminance: m.min_nits,
+            }),
+            max_content_light_level: info.content_light.as_ref().map(|c| u32::from(c.max_cll)),
+            max_frame_average_light_level: info
+                .content_light
+                .as_ref()
+                .map(|c| u32::from(c.max_fall)),
+        }
+    });
+    (color, hdr)
+}
 
 pub fn hw_codec(name: &str) -> Codec {
     match name.to_ascii_lowercase().as_str() {
@@ -40,6 +89,9 @@ impl VideoSeam {
         let headers = kind.and_then(|k| headers_of(k, &video.extradata));
         let format = lumina_video_core::ffmpeg_media::video_format(video).unwrap_or_default();
         let sets = headers.as_ref().map(|h| h.sets.clone()).unwrap_or_default();
+        let (color, hdr) = lumina_video_core::ffmpeg_media::stream_colour(video)
+            .map(|c| hw_colour(&c))
+            .unwrap_or_default();
         VideoSeam {
             stream: video.index,
             time_base: video.time_base,
@@ -50,6 +102,8 @@ impl VideoSeam {
                 width: video.width,
                 height: video.height,
                 bit_depth: format.bit_depth.or(video.bit_depth).unwrap_or(8),
+                color,
+                hdr,
                 side_data: if sets.is_empty() {
                     Vec::new()
                 } else {
@@ -80,5 +134,72 @@ impl VideoSeam {
             None => (packet.bytes().to_vec(), packet.keyframe),
         };
         Ok(Some(Chunk::new(data, pts_us, key)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lumina_video_core::colour::{ContentLight, MasteringDisplay};
+
+    fn hdr10() -> ColourInfo {
+        ColourInfo {
+            primaries: Primaries::Bt2020,
+            transfer: Transfer::Pq,
+            matrix: Matrix::Bt2020NonConstant,
+            range: Range::Limited,
+            bit_depth: 10,
+            mastering: Some(MasteringDisplay {
+                red: (0.708, 0.292),
+                green: (0.170, 0.797),
+                blue: (0.131, 0.046),
+                white: (0.3127, 0.3290),
+                max_nits: 1000.0,
+                min_nits: 0.005,
+            }),
+            content_light: Some(ContentLight {
+                max_cll: 1000,
+                max_fall: 400,
+            }),
+            ..ColourInfo::default()
+        }
+    }
+
+    #[test]
+    fn an_hdr10_stream_hands_the_platform_its_colour_and_mastering_metadata() {
+        let (color, hdr) = hw_colour(&hdr10());
+        assert_eq!(color.transfer, hwmedia::Transfer::Pq);
+        assert_eq!(color.primaries, hwmedia::Primaries::Bt2020);
+        assert_eq!(color.matrix, hwmedia::Matrix::Bt2020);
+        let hdr = hdr.expect("pq is hdr");
+        assert_eq!(hdr.max_content_light_level, Some(1000));
+        assert_eq!(hdr.max_frame_average_light_level, Some(400));
+        let m = hdr.mastering.expect("mastering display");
+        assert_eq!((m.max_luminance, m.green), (1000.0, [0.170, 0.797]));
+    }
+
+    #[test]
+    fn an_hlg_stream_is_hdr_without_mastering_data() {
+        let info = ColourInfo {
+            primaries: Primaries::Bt2020,
+            transfer: Transfer::Hlg,
+            ..ColourInfo::default()
+        };
+        let (color, hdr) = hw_colour(&info);
+        assert_eq!(color.transfer, hwmedia::Transfer::Hlg);
+        assert_eq!(hdr, Some(hwmedia::HdrMetadata::default()));
+    }
+
+    #[test]
+    fn an_sdr_stream_carries_no_hdr_metadata() {
+        let info = ColourInfo {
+            primaries: Primaries::Bt709,
+            transfer: Transfer::Bt709,
+            matrix: Matrix::Bt709,
+            ..ColourInfo::default()
+        };
+        let (color, hdr) = hw_colour(&info);
+        assert_eq!(color.transfer, hwmedia::Transfer::Bt709);
+        assert_eq!(hdr, None);
     }
 }
