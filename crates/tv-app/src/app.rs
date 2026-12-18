@@ -2101,6 +2101,10 @@ impl App {
         Some(self.playback.player.reading())
     }
 
+    pub fn last_player_poll_ms(&self) -> f32 {
+        self.playback.last_poll_ms
+    }
+
     pub fn metrics_log_line(&mut self, now_secs: f64) -> Option<String> {
         let stats = self.play_stats()?;
         self.debug_osd.log_due(now_secs, &stats)

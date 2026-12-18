@@ -124,6 +124,7 @@ pub fn autoplay_target(name: &str) -> Option<(&str, u32)> {
 
 pub struct Playback {
     pub player: Box<dyn Player>,
+    pub last_poll_ms: f32,
     pub fake: Option<std::sync::Arc<std::sync::Mutex<crate::player::FakePlayer>>>,
     pub session: Option<Session>,
     pub report_every_secs: f64,
@@ -176,6 +177,7 @@ fn session_finished(s: &Session, reached_end: bool) -> bool {
 impl Playback {
     pub fn new(player: Box<dyn Player>) -> Playback {
         Playback {
+            last_poll_ms: 0.0,
             player,
             fake: None,
             session: None,
@@ -821,7 +823,9 @@ impl Playback {
             .map(|t| now.saturating_duration_since(t))
             .unwrap_or(Duration::ZERO);
         self.last_tick = Some(now);
+        let polled = std::time::Instant::now();
         let events = self.player.poll();
+        self.last_poll_ms = polled.elapsed().as_secs_f32() * 1000.0;
         let mut ended = None;
         let mut failed = None;
         let mut played = false;

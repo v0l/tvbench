@@ -63,6 +63,7 @@ pub struct FeedReading {
     pub ndl_queue_empty: u64,
     pub held_video: usize,
     pub sink_delay_ms: Option<f32>,
+    pub last_sent_pts_us: Option<i64>,
     pub resample_adjust: Option<f64>,
     pub read_ahead_kb: Option<u64>,
     pub read_ahead_dry: u64,
@@ -86,6 +87,7 @@ pub struct FeedMeter {
     last_send: Option<f64>,
     last_feed: Option<f64>,
     last_due: Option<i64>,
+    last_sent_pts_us: Option<i64>,
     due_steps: Series,
     learned: bool,
     frame_us: Option<i64>,
@@ -123,6 +125,7 @@ impl FeedMeter {
             self.send_gap.push(((now - t) * 1000.0) as f32);
         }
         self.last_send = Some(now);
+        self.last_sent_pts_us = Some(due_us);
         if let Some(c) = clock_us {
             let lead = (due_us - c) as f32 / 1000.0;
             self.lead.push(lead);
@@ -184,6 +187,7 @@ impl FeedMeter {
         f.recent_send_gaps_ms = self.send_gap.recent(SAMPLES);
         f.recent_send_leads_ms = self.lead.recent(SAMPLES);
         f.due_jumps += self.due_jumps;
+        f.last_sent_pts_us = self.last_sent_pts_us;
         f.frame_interval_ms = self.frame_us.map(|u| u as f32 / 1000.0).or(f.frame_interval_ms);
     }
 
@@ -357,7 +361,36 @@ fn shown_log(r: &PipelineReading) -> String {
     }
 }
 
+fn secs_or_dash(us: Option<i64>) -> String {
+    us.map_or_else(|| "-".into(), |v| format!("{:.3}", v as f64 / 1e6))
+}
+
+fn gap_ms(from_us: Option<i64>, to_us: Option<i64>) -> String {
+    match (from_us, to_us) {
+        (Some(a), Some(b)) => format!("{:+.0}", (a - b) as f64 / 1000.0),
+        _ => "-".into(),
+    }
+}
+
+pub fn sync_line(r: &PipelineReading) -> String {
+    let f = r.feed.clone().unwrap_or_default();
+    let audio_us = Some((f.position_secs * 1e6) as i64);
+    format!(
+        "sync audio {} sent {} | sent-audio {} ms",
+        secs_or_dash(audio_us),
+        secs_or_dash(f.last_sent_pts_us),
+        gap_ms(f.last_sent_pts_us, audio_us),
+    )
+}
+
 pub fn log_line(ui: &UiMeter, r: &PipelineReading) -> String {
+    let mut line = log_line_base(ui, r);
+    line.push_str(" | ");
+    line.push_str(&sync_line(r));
+    line
+}
+
+fn log_line_base(ui: &UiMeter, r: &PipelineReading) -> String {
     let f = r.feed.clone().unwrap_or_default();
     let health = r.audio_health.clone().unwrap_or_default();
     format!(
@@ -394,6 +427,23 @@ pub fn log_line(ui: &UiMeter, r: &PipelineReading) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_sync_line_prints_the_audio_and_sent_positions_and_their_gap() {
+        let r = PipelineReading {
+            feed: Some(FeedReading {
+                position_secs: 100.0,
+                last_sent_pts_us: Some(100_300_000),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert_eq!(
+            sync_line(&r),
+            "sync audio 100.000 sent 100.300 | sent-audio +300 ms"
+        );
+        assert!(sync_line(&PipelineReading::default()).contains("sent - |"));
+    }
 
     #[test]
     fn series_stats_come_from_the_last_samples_only() {

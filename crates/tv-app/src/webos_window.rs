@@ -301,6 +301,8 @@ impl Autoplay {
 }
 
 const RAW_LOG_LIMIT: u64 = 600;
+const SLOW_FRAME_MS: f32 = 50.0;
+const SLOW_FRAME_LOG_LIMIT: u32 = 200;
 
 fn memory_line() -> String {
     let rss = std::fs::read_to_string("/proc/self/statm")
@@ -636,6 +638,7 @@ fn run_webos_window(log: &mut Log) -> Result<()> {
     let mut raw_logged = 0u64;
     let mut last_rss = Instant::now();
     let mut render_ms_total = 0.0f32;
+    let mut slow_frames = 0u32;
     let started = Instant::now();
     let mut closing = false;
     while !closing && !app.quit {
@@ -697,6 +700,7 @@ fn run_webos_window(log: &mut Log) -> Result<()> {
         let dt = now.duration_since(last).as_secs_f32().min(0.1);
         last = now;
         app.step(dt);
+        let step_ms = now.elapsed().as_secs_f32() * 1000.0;
         if let Some(line) = app.metrics_log_line(started.elapsed().as_secs_f64()) {
             log.line(&line);
         }
@@ -711,7 +715,18 @@ fn run_webos_window(log: &mut Log) -> Result<()> {
             log.line(&format!("render: {e}"));
         }
         pump.present(frame);
-        app.note_frame(now.elapsed().as_secs_f32() * 1000.0);
+        let frame_ms = now.elapsed().as_secs_f32() * 1000.0;
+        if frame_ms > SLOW_FRAME_MS {
+            slow_frames += 1;
+            if slow_frames <= SLOW_FRAME_LOG_LIMIT {
+                log.line(&format!(
+                    "slow frame {frame_ms:.0} ms: step {step_ms:.0} ms, paint and render {:.0} ms, player {:.0} ms",
+                    frame_ms - step_ms,
+                    app.last_player_poll_ms()
+                ));
+            }
+        }
+        app.note_frame(frame_ms);
         frames += 1;
         render_ms_total += now.elapsed().as_secs_f32() * 1000.0;
         if frames.is_multiple_of(120) {

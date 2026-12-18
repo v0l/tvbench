@@ -16,6 +16,13 @@ enum Route {
     Paced(VideoFeed),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FeedMode {
+    Inline,
+    AppPaced,
+    PlatformPaced,
+}
+
 pub struct NdlSink {
     seam: VideoSeam,
     route: Route,
@@ -30,14 +37,18 @@ impl NdlSink {
     pub fn new(
         seam: VideoSeam,
         decoder: Box<PresentedVideoDecoder>,
-        paced: bool,
+        mode: FeedMode,
         frame_us: Option<i64>,
         clock: Clock,
     ) -> NdlSink {
-        let route = if paced {
-            Route::Paced(VideoFeed::spawn(decoder, frame_us, clock.clone()))
-        } else {
-            Route::Direct(decoder)
+        let route = match mode {
+            FeedMode::Inline => Route::Direct(decoder),
+            FeedMode::AppPaced | FeedMode::PlatformPaced => Route::Paced(VideoFeed::spawn(
+                decoder,
+                frame_us,
+                clock.clone(),
+                mode == FeedMode::PlatformPaced,
+            )),
         };
         let mut meter = FeedMeter::default();
         meter.set_frame_interval_us(frame_us);
@@ -80,6 +91,7 @@ impl NdlSink {
     pub fn pump_reading(&self, r: &mut PipelineReading, now: f64) {
         self.meter.fill_pump(r, now);
     }
+
 
     pub fn dropped(&self) -> u64 {
         match &self.route {
@@ -140,8 +152,13 @@ impl PacketSink for NdlSink {
     }
 
     fn set_paused(&mut self, paused: bool) {
-        if let Route::Paced(f) = &self.route {
-            f.set_paused(paused);
+        match &mut self.route {
+            Route::Paced(f) => f.set_paused(paused),
+            Route::Direct(v) => {
+                if let Err(e) = v.set_paused(paused) {
+                    log::warn!("presented: the platform refused pause {paused}: {e}");
+                }
+            }
         }
     }
 

@@ -1,4 +1,6 @@
 #![allow(clippy::duplicate_mod)]
+#[path = "../debug_osd_graphs.rs"]
+mod debug_osd_graphs;
 #[path = "../focus_clearance.rs"]
 mod focus_clearance;
 #[path = "../ghost_letters.rs"]

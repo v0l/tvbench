@@ -1,6 +1,8 @@
 #[cfg(any(feature = "webos", feature = "desktop"))]
 mod ndl_sink;
 #[cfg(any(feature = "webos", feature = "desktop"))]
+mod platform_pcm;
+#[cfg(any(feature = "webos", feature = "desktop"))]
 mod player;
 #[cfg(any(feature = "webos", feature = "desktop"))]
 mod seam;

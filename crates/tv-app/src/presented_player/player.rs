@@ -13,7 +13,8 @@ use crate::audio_plan::{AudioPlanReading, failure_text, playing_text, refused_ro
 use lumina_video_core::packet_player::{PacketEvent, PacketPlayer};
 use lumina_video_core::read_ahead::READ_AHEAD_BYTES;
 
-use super::ndl_sink::NdlSink;
+use super::ndl_sink::{FeedMode, NdlSink};
+use super::platform_pcm::PlatformPcm;
 use super::seam::{VideoSeam, hw_codec};
 use super::{PresentedReading, VideoPlane, VideoRect};
 use crate::player::{Aspect, AudioReading, PipelineReading, Player, PlayerEvent, Track};
@@ -22,6 +23,9 @@ pub use super::ndl_sink::Clock;
 
 pub type AudioOutputFactory =
     Box<dyn Fn(Box<dyn AudioDecode>, AudioHandle) -> Result<PacketAudio, String> + Send>;
+
+const SLOW_POLL: std::time::Duration = std::time::Duration::from_millis(30);
+const SLOW_POLL_LOG_LIMIT: u32 = 120;
 
 fn monotonic() -> Clock {
     let start = std::time::Instant::now();
@@ -74,6 +78,8 @@ pub struct PresentedPlayer {
     watch: Arc<std::sync::Mutex<VideoRect>>,
     plane: Option<Box<dyn VideoPlane>>,
     clock: Clock,
+    platform_audio: std::cell::Cell<bool>,
+    slow_polls: u32,
 }
 
 impl PresentedPlayer {
@@ -101,6 +107,8 @@ impl PresentedPlayer {
             watch: Arc::new(std::sync::Mutex::new(VideoRect::full(screen))),
             plane: None,
             clock: monotonic(),
+            platform_audio: std::cell::Cell::new(false),
+            slow_polls: 0,
         }
     }
 
@@ -221,15 +229,27 @@ impl PresentedPlayer {
         if self.decoders.supports(stream).is_err() {
             return Err(format!("No decoder for {name} audio on this TV, pick another audio track"));
         }
+        let open_decoder = || {
+            self.decoders
+                .open(stream, AudioOutput { sample_rate: OUTPUT_RATE, channels: OUTPUT_CHANNELS })
+                .map_err(|e| format!("No decoder for {name} audio on this TV ({e})"))
+        };
+        match PlatformPcm::open(&self.backend, OUTPUT_RATE, OUTPUT_CHANNELS) {
+            Ok(sink) => {
+                self.platform_audio.set(true);
+                log::info!("presented: audio goes to the platform pipeline as PCM, the platform keeps A/V sync");
+                return Ok(PacketAudio::open_platform(open_decoder()?, AudioHandle::new(), Box::new(sink)));
+            }
+            Err(why) => {
+                self.platform_audio.set(false);
+                log::info!("presented: platform PCM audio refused, using the audio device: {why}");
+            }
+        }
         let output = self
             .output
             .as_ref()
             .ok_or_else(|| format!("This TV cannot play {name} audio itself and the app has no audio output here"))?;
-        let decoder = self
-            .decoders
-            .open(stream, AudioOutput { sample_rate: OUTPUT_RATE, channels: OUTPUT_CHANNELS })
-            .map_err(|e| format!("No decoder for {name} audio on this TV ({e})"))?;
-        output(decoder, AudioHandle::new())
+        output(open_decoder()?, AudioHandle::new())
     }
 
     fn tracks(info: &ContainerInfo, selected: Option<usize>) -> Vec<Track> {
@@ -260,6 +280,7 @@ impl PresentedPlayer {
     }
 
     fn begin(&mut self, url: &str, start_secs: u32) -> Result<(), String> {
+        self.platform_audio.set(false);
         let inner = self
             .demuxer
             .open(url)
@@ -298,18 +319,24 @@ impl PresentedPlayer {
             .and_then(|v| v.frame_rate)
             .filter(|r| *r > 0.0)
             .map(|r| (1_000_000.0 / r as f64) as i64);
-        let sink = opened.map(|(seam, decoder)| {
-            NdlSink::new(seam, decoder, audio.is_some(), frame_us, self.clock.clone())
-        });
+        let platform_clock = self.platform_audio.get();
+        let mode = match (audio.is_some(), platform_clock) {
+            (false, _) => FeedMode::Inline,
+            (true, false) => FeedMode::AppPaced,
+            (true, true) => FeedMode::PlatformPaced,
+        };
+        let sink = opened.map(|(seam, decoder)| NdlSink::new(seam, decoder, mode, frame_us, self.clock.clone()));
         let size = video_info.as_ref().map(|v| (v.width, v.height));
         if let (Some(plane), Some(size)) = (self.plane.as_mut(), size) {
             plane.place(size, self.rect);
         }
         let audio_note = audio_info.as_ref().map(|a| {
-            format!(
-                "decoded by the app ({}), output {OUTPUT_RATE} Hz stereo",
-                crate::playback_info::audio_codec_name(&a.codec)
-            )
+            let codec = crate::playback_info::audio_codec_name(&a.codec);
+            if platform_clock {
+                format!("decoded by the app ({codec}), played by the TV pipeline in sync with the picture, {OUTPUT_RATE} Hz stereo")
+            } else {
+                format!("decoded by the app ({codec}), output {OUTPUT_RATE} Hz stereo")
+            }
         });
         let hardware = vc.as_ref().is_some_and(|c| {
             self.backend
@@ -396,6 +423,21 @@ impl PresentedPlayer {
             m.read_total(now, read_bytes);
         }
         let out = p.poll()?;
+        let cost = p.last_poll_cost();
+        if cost.total > SLOW_POLL {
+            self.slow_polls += 1;
+            if self.slow_polls <= SLOW_POLL_LOG_LIMIT {
+                log::info!(
+                    "presented: slow poll {} ms: pump {} ms, audio decode {} ms for {} packets, {} video packets, sink events {} ms",
+                    cost.total.as_millis(),
+                    cost.pump.as_millis(),
+                    cost.audio_decode.as_millis(),
+                    cost.audio_packets,
+                    cost.video_packets,
+                    (cost.total - cost.pump).as_millis()
+                );
+            }
+        }
         let finished = p.is_finished();
         for e in out {
             match e {
