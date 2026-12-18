@@ -288,6 +288,9 @@ impl PresentedPlayer {
                         clock: ClockOwner::Platform,
                     })
                     .map_err(|e| e.to_string())?;
+                if let Some(why) = hwmedia::webos::last_starfish_refusal() {
+                    log::warn!("presented: the Starfish video pipeline was refused, using NDL direct: {why}");
+                }
                 Some(NdlSink::new(seam, decoder, audio.is_some(), frame_us, self.clock.clone()))
             }
             _ => None,

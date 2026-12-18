@@ -73,7 +73,15 @@ tar "${tar_opts[@]}" -C "$work/data" -czf "$work/data.tar.gz" .
 mkdir -p "$out"
 ipk=$out/${app_id}_${version}_arm.ipk
 rm -f "$ipk"
-(cd "$work" && ar rcD "$ipk" debian-binary control.tar.gz data.tar.gz)
+{
+    printf '!<arch>\n'
+    for member in debian-binary control.tar.gz data.tar.gz; do
+        size=$(stat -c %s "$work/$member")
+        printf '%-16s%-12s%-6s%-6s%-8s%-10s`\n' "$member" 0 0 0 100644 "$size"
+        cat "$work/$member"
+        [ $((size % 2)) = 1 ] && printf '\n'
+    done
+} >"$ipk"
 
 echo "packager: hand built ipk (ar of debian-binary, control.tar.gz, data.tar.gz), ares-package not used"
 echo "ipk: $ipk"
