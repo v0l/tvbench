@@ -24,6 +24,23 @@ pub use super::ndl_sink::Clock;
 pub type AudioOutputFactory =
     Box<dyn Fn(Box<dyn AudioDecode>, AudioHandle) -> Result<PacketAudio, String> + Send>;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SyncRoute {
+    pub audio: bool,
+    pub video: bool,
+    pub platform_owns_the_clock: bool,
+    pub feed: Option<FeedMode>,
+}
+
+impl SyncRoute {
+    pub fn clocks(&self) -> usize {
+        match (self.audio, self.video, self.platform_owns_the_clock) {
+            (true, true, false) => 2,
+            _ => 1,
+        }
+    }
+}
+
 const SLOW_POLL: std::time::Duration = std::time::Duration::from_millis(30);
 const SLOW_POLL_LOG_LIMIT: u32 = 120;
 
@@ -129,6 +146,16 @@ impl PresentedPlayer {
 
     pub fn rect_watch(&self) -> Arc<std::sync::Mutex<VideoRect>> {
         self.watch.clone()
+    }
+
+    pub fn sync_route(&self) -> Option<SyncRoute> {
+        let p = self.open.as_ref()?;
+        Some(SyncRoute {
+            audio: p.audio().is_some(),
+            video: p.sink().is_some(),
+            platform_owns_the_clock: self.platform_audio.get(),
+            feed: p.sink().map(|s| s.mode()),
+        })
     }
 
     pub fn video_target(&self) -> Option<PresentTarget> {
@@ -242,7 +269,9 @@ impl PresentedPlayer {
             }
             Err(why) => {
                 self.platform_audio.set(false);
-                log::info!("presented: platform PCM audio refused, using the audio device: {why}");
+                log::warn!(
+                    "presented: TWO CLOCKS: the platform refused PCM audio ({why}), audio plays on the audio device and can drift from the picture"
+                );
             }
         }
         let output = self
@@ -327,9 +356,6 @@ impl PresentedPlayer {
         };
         let sink = opened.map(|(seam, decoder)| NdlSink::new(seam, decoder, mode, frame_us, self.clock.clone()));
         let size = video_info.as_ref().map(|v| (v.width, v.height));
-        if let (Some(plane), Some(size)) = (self.plane.as_mut(), size) {
-            plane.place(size, self.rect);
-        }
         let audio_note = audio_info.as_ref().map(|a| {
             let codec = crate::playback_info::audio_codec_name(&a.codec);
             if platform_clock {

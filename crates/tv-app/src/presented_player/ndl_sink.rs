@@ -31,6 +31,7 @@ pub struct NdlSink {
     pending: Option<Chunk>,
     flush: Option<FlushId>,
     finishing: bool,
+    mode: FeedMode,
 }
 
 impl NdlSink {
@@ -60,7 +61,12 @@ impl NdlSink {
             pending: None,
             flush: None,
             finishing: false,
+            mode,
         }
+    }
+
+    pub fn mode(&self) -> FeedMode {
+        self.mode
     }
 
     pub fn meter_mut(&mut self) -> &mut FeedMeter {

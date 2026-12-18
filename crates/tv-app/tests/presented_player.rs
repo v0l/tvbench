@@ -15,7 +15,7 @@ use lumina_video_core::media_backend::{
 use lumina_video_core::packet_audio::PacketAudio;
 use tv_app::app::App;
 use tv_app::player::{Aspect, Player, PlayerEvent};
-use tv_app::presented_player::{PresentedPlayer, VideoPlane, VideoRect, video_rect};
+use tv_app::presented_player::{FeedMode, PresentedPlayer, VideoPlane, VideoRect, video_rect};
 use tv_app::stage::Stage;
 use tv_core::media::MediaId;
 
@@ -259,6 +259,120 @@ fn run_until(p: &mut PresentedPlayer, mut done: impl FnMut(&PlayerEvent) -> bool
         }
     }
     all
+}
+
+fn pcm_entry() -> CodecCaps {
+    let mut a = CodecCaps::new(
+        Media::Audio,
+        Direction::Decode,
+        Codec::Other("pcm_s16le".into()),
+        Implementation::Hardware,
+    );
+    a.max_channels = 6;
+    a.max_instances = 1;
+    a.output = OutputModes::present_only(PresentCaps {
+        targets: vec![PresentTargetKind::Default],
+        clocks: vec![ClockOwner::Platform],
+    });
+    a
+}
+
+fn sync_player(platform_pcm: bool, info: ContainerInfo) -> (PresentedPlayer, Arc<std::sync::atomic::AtomicU32>) {
+    let mut caps = tv_caps(true);
+    if platform_pcm {
+        caps.entries.push(pcm_entry());
+    }
+    let device_opens = Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let counted = device_opens.clone();
+    let p = PresentedPlayer::new(
+        FakeBackend::shared(Script::new(caps)),
+        Arc::new(FakeOpener { info, seeks: Arc::new(Mutex::new(Vec::new())), count: 40, slow: None }),
+        Arc::new(FakeDecoders),
+        Some("window-1".into()),
+        (1920, 1080),
+    )
+    .with_audio_output(Box::new(move |decoder, handle: AudioHandle| {
+        counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(PacketAudio::open_null(decoder, handle, 1.0))
+    }));
+    (p, device_opens)
+}
+
+#[test]
+fn a_platform_that_takes_pcm_gets_the_audio_so_one_clock_times_sound_and_picture() {
+    let (mut p, device_opens) = sync_player(true, media("hevc", "ac3"));
+    p.start("fake://movie", 0).unwrap();
+    let route = p.sync_route().expect("playing");
+    assert_eq!(route.clocks(), 1, "{route:?}");
+    assert!(route.platform_owns_the_clock, "{route:?}");
+    assert_eq!(route.feed, Some(FeedMode::PlatformPaced));
+    assert_eq!(
+        device_opens.load(std::sync::atomic::Ordering::SeqCst),
+        0,
+        "the app must not open its own audio device beside the platform pipeline"
+    );
+    let events = run_until(&mut p, |e| matches!(e, PlayerEvent::Ended { .. }));
+    assert!(
+        events.iter().any(|e| matches!(e, PlayerEvent::Ended { finished: true })),
+        "{:?} log {:?}",
+        events.iter().rev().take(4).collect::<Vec<_>>(),
+        p.log()
+    );
+    assert_eq!(device_opens.load(std::sync::atomic::Ordering::SeqCst), 0);
+}
+
+#[test]
+fn two_clocks_happen_only_when_the_platform_refused_the_audio_and_the_app_paces_the_video() {
+    let (mut p, device_opens) = sync_player(false, media("hevc", "ac3"));
+    p.start("fake://movie", 0).unwrap();
+    let route = p.sync_route().expect("playing");
+    assert_eq!(route.clocks(), 2, "{route:?}");
+    assert_eq!(route.feed, Some(FeedMode::AppPaced), "video must follow the audio clock");
+    assert_eq!(device_opens.load(std::sync::atomic::Ordering::SeqCst), 1);
+    p.stop();
+}
+
+#[test]
+fn every_sync_route_is_one_clock_or_an_app_paced_fallback() {
+    for platform_pcm in [true, false] {
+        for audio in ["ac3", "aac", "eac3"] {
+            let (mut p, _) = sync_player(platform_pcm, media("hevc", audio));
+            p.start("fake://movie", 0).unwrap();
+            let route = p.sync_route().expect("playing");
+            let ok = match route.clocks() {
+                1 => route.feed != Some(FeedMode::AppPaced),
+                _ => !platform_pcm && route.feed == Some(FeedMode::AppPaced),
+            };
+            assert!(ok, "pcm {platform_pcm} audio {audio}: {route:?}");
+            p.stop();
+        }
+    }
+}
+
+#[test]
+fn a_resume_and_a_seek_keep_the_one_clock_route() {
+    let (mut p, device_opens) = sync_player(true, media("hevc", "ac3"));
+    p.start("fake://movie", 1291).unwrap();
+    assert_eq!(p.sync_route().unwrap().clocks(), 1);
+    let _ = p.poll();
+    p.toggle_pause();
+    p.toggle_pause();
+    p.seek_to(4.0);
+    assert_eq!(
+        p.sync_route().map(|r| r.clocks()),
+        Some(1),
+        "still playing on one clock after the pause and the seek"
+    );
+    let events = run_until(&mut p, |e| matches!(e, PlayerEvent::Ended { .. }));
+    assert!(!events.iter().any(|e| matches!(e, PlayerEvent::Failed(_))), "{events:?}");
+    assert!(
+        events.iter().any(|e| matches!(e, PlayerEvent::Ended { finished: true })),
+        "after a seek the stream must still end: {:?} log {:?} reading {:?}",
+        events.iter().rev().take(3).collect::<Vec<_>>(),
+        p.log(),
+        p.reading().feed.map(|f| (f.sent, f.held_video, f.position_secs))
+    );
+    assert_eq!(device_opens.load(std::sync::atomic::Ordering::SeqCst), 0);
 }
 
 #[test]

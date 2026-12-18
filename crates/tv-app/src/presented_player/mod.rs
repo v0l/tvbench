@@ -8,9 +8,9 @@ mod player;
 mod seam;
 
 #[cfg(any(feature = "webos", feature = "desktop"))]
-pub use ndl_sink::NdlSink;
+pub use ndl_sink::{FeedMode, NdlSink};
 #[cfg(any(feature = "webos", feature = "desktop"))]
-pub use player::{AudioOutputFactory, Clock, PresentedPlayer, webos_player};
+pub use player::{AudioOutputFactory, Clock, PresentedPlayer, SyncRoute, webos_player};
 #[cfg(any(feature = "webos", feature = "desktop"))]
 pub use seam::{VideoSeam, hw_codec, packet_pts_us};
 
