@@ -783,6 +783,7 @@ mod tests {
                 max_height: u32::MAX,
                 bit_depths: vec![],
                 native: Vec::new(),
+                pci_bus_id: None,
             })
             .collect();
         let need = |codec: &str| StreamNeed {
