@@ -127,7 +127,9 @@ fn env_isolated() -> bool {
 
 fn refuse_real_network(route: &Route) {
     if env_isolated() && !route.target.ip().is_loopback() {
-        log::error!(
+        use std::io::Write;
+        let _ = writeln!(
+            std::io::stderr(),
             "{ISOLATE_VAR} is set and a test reached the real network at {}",
             route.target
         );
@@ -234,7 +236,7 @@ pub fn routes_for(target: SocketAddr, ifaces: &[Iface]) -> Vec<Route> {
     if !wide || ifaces.is_empty() {
         return single;
     }
-    if isolated() {
+    if ISOLATED.load(Ordering::SeqCst) {
         return Vec::new();
     }
     ifaces
@@ -250,8 +252,15 @@ pub fn routes_for(target: SocketAddr, ifaces: &[Iface]) -> Vec<Route> {
         .collect()
 }
 
+pub fn routes_on(target: SocketAddr, ifaces: &[Iface]) -> Vec<Route> {
+    if isolated() && !target.ip().is_loopback() {
+        return Vec::new();
+    }
+    routes_for(target, ifaces)
+}
+
 pub fn routes(target: SocketAddr) -> Vec<Route> {
-    routes_for(target, &interfaces())
+    routes_on(target, &interfaces())
 }
 
 fn open(route: &Route) -> Option<UdpSocket> {

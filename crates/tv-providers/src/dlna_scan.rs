@@ -293,7 +293,7 @@ pub fn survey(target: &str, wait: Duration) -> Survey {
         return Survey::default();
     };
     let ifaces = lan::interfaces();
-    let routes = lan::routes_for(addr, &ifaces);
+    let routes = lan::routes_on(addr, &ifaces);
     let multicast = matches!(addr.ip(), std::net::IpAddr::V4(a) if a.is_multicast());
     let token = lan::Token::current();
     let (mut found, heard) = thread::scope(|s| {

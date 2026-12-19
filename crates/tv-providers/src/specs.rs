@@ -368,7 +368,7 @@ impl Connector for JellyfinConnector {
             .unwrap_or_else(crate::discovery::broadcast_target);
         let routes = if std::env::var("TVBENCH_DISCOVERY_TARGET").is_err() {
             let target = std::net::SocketAddr::from((crate::mdns::GROUP, crate::mdns::PORT));
-            Some(crate::lan::routes_for(target, &crate::lan::interfaces()))
+            Some(crate::lan::routes_on(target, &crate::lan::interfaces()))
         } else {
             None
         };

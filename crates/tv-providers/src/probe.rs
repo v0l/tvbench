@@ -106,7 +106,7 @@ fn ssdp_unicast(host: &str) -> Vec<Hit> {
     else {
         return Vec::new();
     };
-    let routes = lan::routes_for(addr, &[]);
+    let routes = lan::routes_on(addr, &[]);
     lan::exchange(
         &routes,
         &crate::dlna::search_requests(),
