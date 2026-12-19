@@ -177,6 +177,50 @@ fn a_panic_reaches_the_log_with_place_and_backtrace_and_secrets_stay_out() {
 }
 
 #[test]
+fn the_panic_line_is_never_lost_in_fifty_crashes_under_cpu_load() {
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let burners: Vec<_> = (0..std::thread::available_parallelism().map_or(2, |n| n.get() / 4))
+        .map(|_| {
+            let stop = stop.clone();
+            std::thread::spawn(move || {
+                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    std::hint::spin_loop();
+                }
+            })
+        })
+        .collect();
+    let started = std::time::Instant::now();
+    let runs: Vec<_> = (0..50)
+        .map(|i| {
+            std::thread::spawn(move || {
+                let dir = scratch(&format!("panic-loop-{i}"));
+                std::process::Command::new(std::env::current_exe().unwrap())
+                    .args(["--exact", "logging_child", "--nocapture", "--test-threads=1"])
+                    .env(CHILD, &dir)
+                    .env("TVBENCH_CONFIG_DIR", &dir)
+                    .env_remove("RUST_LOG")
+                    .env_remove("TVBENCH_LOG")
+                    .env_remove("TVBENCH_TRACE")
+                    .output()
+                    .unwrap();
+                logging::read_all(&dir)
+            })
+        })
+        .collect();
+    let logs: Vec<String> = runs.into_iter().map(|h| h.join().unwrap()).collect();
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    for b in burners {
+        b.join().unwrap();
+    }
+    println!("50 crashes in {:?}", started.elapsed());
+    let missed = logs
+        .iter()
+        .filter(|t| !t.contains("tuner lock lost in child"))
+        .count();
+    assert_eq!(missed, 0, "{missed} of 50 crashes lost the panic line");
+}
+
+#[test]
 fn an_old_rolling_log_is_adopted_and_the_saved_level_still_applies() {
     let dir = scratch("migrate");
     let logs = logging::log_dir(&dir);
