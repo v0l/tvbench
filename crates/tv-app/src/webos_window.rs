@@ -304,6 +304,49 @@ const RAW_LOG_LIMIT: u64 = 600;
 const SLOW_FRAME_MS: f32 = 50.0;
 const SLOW_FRAME_LOG_LIMIT: u32 = 200;
 
+#[derive(Default)]
+struct StageTimes {
+    step: f32,
+    interval: f32,
+    acquire: f32,
+    paint: f32,
+    render: f32,
+    prepare: f32,
+    encode: f32,
+    submit: f32,
+    texts: usize,
+    hidden: usize,
+    opaque: usize,
+    lean: usize,
+    quads: usize,
+    draws: usize,
+    passes: usize,
+}
+
+impl StageTimes {
+    fn take_line(&mut self, frames: f32) -> String {
+        let t = std::mem::take(self);
+        format!(
+            "interval_ms {:.1} step_ms {:.2} acquire_ms {:.2} paint_ms {:.2} render_ms {:.2} (prepare {:.2} encode {:.2} submit {:.2}) quads {:.0} (hidden {:.0} opaque {:.0} lean {:.0}) texts {:.0} draws {:.0} passes {:.1}",
+            t.interval / frames,
+            t.step / frames,
+            t.acquire / frames,
+            t.paint / frames,
+            t.render / frames,
+            t.prepare / frames,
+            t.encode / frames,
+            t.submit / frames,
+            t.quads as f32 / frames,
+            t.hidden as f32 / frames,
+            t.opaque as f32 / frames,
+            t.lean as f32 / frames,
+            t.texts as f32 / frames,
+            t.draws as f32 / frames,
+            t.passes as f32 / frames
+        )
+    }
+}
+
 fn memory_line() -> String {
     let rss = std::fs::read_to_string("/proc/self/statm")
         .ok()
@@ -609,6 +652,7 @@ fn run_webos_window(log: &mut Log) -> Result<()> {
     surface.configure(&gpu.device, &surface_config);
 
     let mut stage = Stage::with_gpu(gpu.clone())?;
+    stage.r.direct_present = true;
     let mut app = App::from_config();
     app.use_remote_key_names(tv_app::webos_input::hint_names());
     let player =
@@ -638,6 +682,7 @@ fn run_webos_window(log: &mut Log) -> Result<()> {
     let mut raw_logged = 0u64;
     let mut last_rss = Instant::now();
     let mut render_ms_total = 0.0f32;
+    let mut stages = StageTimes::default();
     let mut slow_frames = 0u32;
     let started = Instant::now();
     let mut closing = false;
@@ -697,6 +742,7 @@ fn run_webos_window(log: &mut Log) -> Result<()> {
             continue;
         };
         let now = Instant::now();
+        let raw_interval_ms = now.duration_since(last).as_secs_f32() * 1000.0;
         let dt = now.duration_since(last).as_secs_f32().min(0.1);
         last = now;
         app.step(dt);
@@ -706,14 +752,31 @@ fn run_webos_window(log: &mut Log) -> Result<()> {
         }
         let frame = ready.frame;
         let view = frame.texture.create_view(&Default::default());
+        let paint_started = Instant::now();
         let p = app.paint(
             &mut stage,
             surface_config.width as f32,
             surface_config.height as f32,
         );
+        stages.paint += paint_started.elapsed().as_secs_f32() * 1000.0;
+        let render_started = Instant::now();
         if let Err(e) = stage.r.render_to(&p, Some((&view, surface_config.format))) {
             log.line(&format!("render: {e}"));
         }
+        stages.render += render_started.elapsed().as_secs_f32() * 1000.0;
+        stages.prepare += stage.r.stats.prepare_ms;
+        stages.encode += stage.r.stats.encode_ms;
+        stages.submit += stage.r.stats.submit_ms;
+        stages.texts += stage.r.stats.texts;
+        stages.hidden += stage.r.stats.hidden_quads;
+        stages.opaque += stage.r.stats.opaque_quads;
+        stages.lean += stage.r.stats.lean_quads;
+        stages.step += step_ms;
+        stages.interval += raw_interval_ms;
+        stages.acquire += ready.waited.as_secs_f32() * 1000.0;
+        stages.quads += stage.r.stats.quads;
+        stages.draws += stage.r.stats.draws;
+        stages.passes += stage.r.stats.passes;
         pump.present(frame);
         let frame_ms = now.elapsed().as_secs_f32() * 1000.0;
         if frame_ms > SLOW_FRAME_MS {
@@ -731,11 +794,14 @@ fn run_webos_window(log: &mut Log) -> Result<()> {
         render_ms_total += now.elapsed().as_secs_f32() * 1000.0;
         if frames.is_multiple_of(120) {
             log.line(&format!(
-                "webos frames {frames} window {}x{} render_ms_avg {:.2} elapsed_s {:.1}",
+                "webos frames {frames} window {}x{} render_ms_avg {:.2} elapsed_s {:.1} {} quality {:?} scale {:.2}",
                 surface_config.width,
                 surface_config.height,
                 render_ms_total / 120.0,
-                started.elapsed().as_secs_f32()
+                started.elapsed().as_secs_f32(),
+                stages.take_line(120.0),
+                stage.r.quality,
+                stage.r.render_scale
             ));
             render_ms_total = 0.0;
         }
