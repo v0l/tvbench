@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
 
 static ISOLATED: AtomicBool = AtomicBool::new(false);
+static OPENED: AtomicU64 = AtomicU64::new(0);
 static GENERATION: AtomicU64 = AtomicU64::new(1);
 static OPEN: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 static CLOSED: Condvar = Condvar::new();
@@ -108,6 +109,10 @@ impl Drop for Slot {
             CLOSED.notify_all();
         }
     }
+}
+
+pub fn sockets_opened() -> u64 {
+    OPENED.load(Ordering::SeqCst)
 }
 
 pub fn isolate(on: bool) {
@@ -230,6 +235,7 @@ pub fn routes(target: SocketAddr) -> Vec<Route> {
 }
 
 fn open(route: &Route) -> Option<UdpSocket> {
+    OPENED.fetch_add(1, Ordering::SeqCst);
     let sock = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP)).ok()?;
     sock.bind(&SockAddr::from(SocketAddrV4::new(route.bind, 0)))
         .ok()?;
@@ -325,9 +331,10 @@ fn exchange_on(
 
 pub fn listen(group: Ipv4Addr, port: u16, ifaces: &[Iface], wait: Duration) -> Vec<Reply> {
     let token = Token::current();
-    if !token.live() {
+    if !token.live() || ISOLATED.load(Ordering::SeqCst) {
         return Vec::new();
     }
+    OPENED.fetch_add(1, Ordering::SeqCst);
     let _slot = Slot::take(token);
     if !token.live() {
         return Vec::new();

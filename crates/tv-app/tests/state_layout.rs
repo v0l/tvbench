@@ -322,6 +322,7 @@ fn check_states(
 }
 
 fn stress_app() -> App {
+    tv_providers::lan::isolate(true);
     let mut app = App::stress();
     app.attach_remote(RemoteLink {
         service: Arc::new(Service::new(os_rng(), None)),
@@ -1058,6 +1059,11 @@ fn pushed_screens_keep_text_apart_in_every_state() {
 #[test]
 fn the_add_source_screens_keep_text_apart_in_every_state() {
     run(&["sources_pick", "sources_tuner", "sources_hdhomerun", "scan_from_add"]);
+    assert_eq!(
+        tv_providers::lan::sockets_opened(),
+        0,
+        "a layout test opened a real network socket"
+    );
 }
 
 #[test]
