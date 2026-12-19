@@ -313,7 +313,11 @@ fn sync_player(
     platform_pcm: bool,
     info: ContainerInfo,
 ) -> (PresentedPlayer, Arc<std::sync::atomic::AtomicU32>) {
-    let entries = if platform_pcm { vec![pcm_entry()] } else { vec![] };
+    let entries = if platform_pcm {
+        vec![pcm_entry()]
+    } else {
+        vec![]
+    };
     sync_player_with(entries, info)
 }
 
@@ -371,7 +375,11 @@ fn a_platform_that_takes_pcm_gets_the_audio_so_one_clock_times_sound_and_picture
 
 #[test]
 fn a_platform_that_takes_the_bitstream_gets_it_whole_and_still_times_the_picture() {
-    let entries = vec![pcm_entry(), bitstream_entry("ac3", 6), bitstream_entry("eac3", 8)];
+    let entries = vec![
+        pcm_entry(),
+        bitstream_entry("ac3", 6),
+        bitstream_entry("eac3", 8),
+    ];
     for codec in ["ac3", "eac3"] {
         let (mut p, device_opens) = sync_player_with(entries.clone(), media("hevc", codec));
         p.start("fake://movie", 0).unwrap();
@@ -416,7 +424,10 @@ fn the_bitstream_is_decoded_instead_when_the_platform_lacks_it_or_the_user_prefe
     wide.streams[1].channels = 8;
     let (mut p, _) = sync_player_with(vec![pcm_entry(), bitstream_entry("ac3", 6)], wide);
     p.start("fake://movie", 0).unwrap();
-    assert!(!p.passes_audio_through(), "more channels than the platform takes");
+    assert!(
+        !p.passes_audio_through(),
+        "more channels than the platform takes"
+    );
     p.stop();
 }
 

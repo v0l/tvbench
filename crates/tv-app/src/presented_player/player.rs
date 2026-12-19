@@ -17,10 +17,10 @@ use tv_core::media_policy::audio_policy::{
 
 use super::ndl_sink::{FeedMode, NdlSink};
 use super::platform_pcm::{PLATFORM_ROUTE, PlatformPcm, offered_audio};
-use lumina_video_core::audio_passthrough::platform_route;
 use super::seam::{VideoSeam, hw_codec};
 use super::{PresentedReading, VideoPlane, VideoRect};
 use crate::player::{Aspect, AudioReading, PipelineReading, Player, PlayerEvent, Track};
+use lumina_video_core::audio_passthrough::platform_route;
 
 pub use super::ndl_sink::Clock;
 
@@ -251,7 +251,10 @@ impl PresentedPlayer {
                 v.format.label(),
                 route.name,
                 v.support.word(),
-                v.support.reason().map(|r| format!(" ({r})")).unwrap_or_default()
+                v.support
+                    .reason()
+                    .map(|r| format!(" ({r})"))
+                    .unwrap_or_default()
             );
         }
         let native = self.supports_track(info);
@@ -272,7 +275,8 @@ impl PresentedPlayer {
                 .streams_of(StreamKind::Audio)
                 .find(|s| s.index as u32 == c.track)
                 .ok_or_else(|| "the track is gone".to_string())?;
-            self.open_audio(stream, c.route).map(|a| (stream.clone(), a))
+            self.open_audio(stream, c.route)
+                .map(|a| (stream.clone(), a))
         });
         let mut tried = outcome.tried;
         tried.extend(refused_rows(&tracks, &sink, &decoders, &plan));
