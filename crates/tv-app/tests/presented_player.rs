@@ -301,14 +301,28 @@ fn pcm_entry() -> CodecCaps {
     a
 }
 
+fn bitstream_entry(codec: &str, channels: u16) -> CodecCaps {
+    let mut a = pcm_entry();
+    a.codec = Codec::Other(codec.into());
+    a.max_channels = channels;
+    a.sample_rates = vec![48_000];
+    a
+}
+
 fn sync_player(
     platform_pcm: bool,
     info: ContainerInfo,
 ) -> (PresentedPlayer, Arc<std::sync::atomic::AtomicU32>) {
+    let entries = if platform_pcm { vec![pcm_entry()] } else { vec![] };
+    sync_player_with(entries, info)
+}
+
+fn sync_player_with(
+    audio_entries: Vec<CodecCaps>,
+    info: ContainerInfo,
+) -> (PresentedPlayer, Arc<std::sync::atomic::AtomicU32>) {
     let mut caps = tv_caps(true);
-    if platform_pcm {
-        caps.entries.push(pcm_entry());
-    }
+    caps.entries.extend(audio_entries);
     let device_opens = Arc::new(std::sync::atomic::AtomicU32::new(0));
     let counted = device_opens.clone();
     let p = PresentedPlayer::new(
@@ -356,6 +370,57 @@ fn a_platform_that_takes_pcm_gets_the_audio_so_one_clock_times_sound_and_picture
 }
 
 #[test]
+fn a_platform_that_takes_the_bitstream_gets_it_whole_and_still_times_the_picture() {
+    let entries = vec![pcm_entry(), bitstream_entry("ac3", 6), bitstream_entry("eac3", 8)];
+    for codec in ["ac3", "eac3"] {
+        let (mut p, device_opens) = sync_player_with(entries.clone(), media("hevc", codec));
+        p.start("fake://movie", 0).unwrap();
+        assert!(p.passes_audio_through(), "{codec}: {:?}", p.log());
+        let route = p.sync_route().expect("playing");
+        assert_eq!(route.clocks(), 1, "{codec} {route:?}");
+        assert_eq!(route.feed, Some(FeedMode::PlatformPaced));
+        let events = run_until(&mut p, |e| matches!(e, PlayerEvent::Ended { .. }));
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, PlayerEvent::Ended { finished: true })),
+            "{codec}: {:?} log {:?}",
+            events.iter().rev().take(4).collect::<Vec<_>>(),
+            p.log()
+        );
+        assert_eq!(device_opens.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+}
+
+#[test]
+fn the_bitstream_is_decoded_instead_when_the_platform_lacks_it_or_the_user_prefers_pcm() {
+    let (mut p, _) = sync_player_with(
+        vec![pcm_entry(), bitstream_entry("ac3", 6)],
+        media("hevc", "eac3"),
+    );
+    p.start("fake://movie", 0).unwrap();
+    assert!(!p.passes_audio_through(), "the platform offers AC3 only");
+    assert_eq!(p.sync_route().expect("playing").clocks(), 1);
+    p.stop();
+
+    let (mut p, _) = sync_player_with(
+        vec![pcm_entry(), bitstream_entry("ac3", 6)],
+        media("hevc", "ac3"),
+    );
+    p.set_audio_preference(tv_core::media_policy::audio_policy::OutputPreference::PreferPcm);
+    p.start("fake://movie", 0).unwrap();
+    assert!(!p.passes_audio_through(), "the user prefers decoded PCM");
+    p.stop();
+
+    let mut wide = media("hevc", "ac3");
+    wide.streams[1].channels = 8;
+    let (mut p, _) = sync_player_with(vec![pcm_entry(), bitstream_entry("ac3", 6)], wide);
+    p.start("fake://movie", 0).unwrap();
+    assert!(!p.passes_audio_through(), "more channels than the platform takes");
+    p.stop();
+}
+
+#[test]
 fn two_clocks_happen_only_when_the_platform_refused_the_audio_and_the_app_paces_the_video() {
     let (mut p, device_opens) = sync_player(false, media("hevc", "ac3"));
     p.start("fake://movie", 0).unwrap();
@@ -389,8 +454,19 @@ fn every_sync_route_is_one_clock_or_an_app_paced_fallback() {
 
 #[test]
 fn a_resume_and_a_seek_keep_the_one_clock_route() {
-    let (mut p, device_opens) = sync_player(true, media("hevc", "ac3"));
+    for bitstream in [false, true] {
+        resume_and_seek_on_one_clock(bitstream);
+    }
+}
+
+fn resume_and_seek_on_one_clock(bitstream: bool) {
+    let mut entries = vec![pcm_entry()];
+    if bitstream {
+        entries.push(bitstream_entry("ac3", 6));
+    }
+    let (mut p, device_opens) = sync_player_with(entries, media("hevc", "ac3"));
     p.start("fake://movie", 1291).unwrap();
+    assert_eq!(p.passes_audio_through(), bitstream);
     assert_eq!(p.sync_route().unwrap().clocks(), 1);
     let _ = p.poll();
     p.toggle_pause();

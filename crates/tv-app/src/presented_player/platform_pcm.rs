@@ -2,12 +2,35 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use hwmedia::{
-    AudioDecoderConfig, Backend, Chunk, ClockOwner, Codec, Event, PresentTarget,
+    AudioDecoderConfig, Backend, Chunk, ClockOwner, Codec, Direction, Event, Media, PresentTarget,
     PresentedAudioDecoder, PresentedAudioDecoderConfig, SubmitError,
 };
+use lumina_video_core::audio_passthrough::PlatformAudio;
 use lumina_video_core::platform_audio::{PcmOffer, PlatformPcmSink};
 
 pub const PLATFORM_PCM_CODEC: &str = "pcm_s16le";
+pub const PLATFORM_ROUTE: &str = "the TV media pipeline";
+
+pub fn offered_audio(backend: &Arc<dyn Backend>) -> Vec<PlatformAudio> {
+    backend
+        .capabilities()
+        .entries
+        .iter()
+        .filter(|e| {
+            e.media == Media::Audio
+                && e.direction == Direction::Decode
+                && e.output
+                    .present
+                    .as_ref()
+                    .is_some_and(|p| p.clocks.contains(&ClockOwner::Platform))
+        })
+        .map(|e| PlatformAudio {
+            codec: e.codec.name().to_string(),
+            max_channels: e.max_channels,
+            sample_rates: e.sample_rates.clone(),
+        })
+        .collect()
+}
 
 pub struct PlatformPcm {
     decoder: Box<PresentedAudioDecoder>,
@@ -20,10 +43,24 @@ impl PlatformPcm {
         sample_rate: u32,
         channels: u16,
     ) -> Result<PlatformPcm, String> {
+        Self::open_codec(
+            backend,
+            Codec::Other(PLATFORM_PCM_CODEC.into()),
+            sample_rate,
+            channels,
+        )
+    }
+
+    pub fn open_codec(
+        backend: &Arc<dyn Backend>,
+        codec: Codec,
+        sample_rate: u32,
+        channels: u16,
+    ) -> Result<PlatformPcm, String> {
         let decoder = backend
             .open_presented_audio_decoder(PresentedAudioDecoderConfig {
                 decoder: AudioDecoderConfig {
-                    codec: Codec::Other(PLATFORM_PCM_CODEC.into()),
+                    codec,
                     sample_rate,
                     channels,
                     ..Default::default()
@@ -85,8 +122,7 @@ mod tests {
     use super::*;
     use hwmedia::fake::{FakeBackend, Script};
     use hwmedia::{
-        Capabilities, CodecCaps, Direction, Implementation, Media, OutputModes, PresentCaps,
-        PresentTargetKind,
+        Capabilities, CodecCaps, Implementation, OutputModes, PresentCaps, PresentTargetKind,
     };
 
     fn backend(with_pcm: bool) -> Arc<dyn Backend> {

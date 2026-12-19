@@ -24,26 +24,31 @@ fn eld() -> Eld {
                 format: Format::Lpcm,
                 max_channels: 6,
                 rates_hz: vec![48000],
+                detail: 0,
             },
             Sad {
                 format: Format::Ac3,
                 max_channels: 6,
                 rates_hz: vec![48000],
+                detail: 0,
             },
             Sad {
                 format: Format::Eac3,
                 max_channels: 8,
                 rates_hz: vec![48000],
+                detail: 0,
             },
             Sad {
                 format: Format::TrueHd,
                 max_channels: 8,
                 rates_hz: vec![48000],
+                detail: 0,
             },
             Sad {
                 format: Format::DtsHd,
                 max_channels: 8,
                 rates_hz: vec![48000],
+                detail: 0,
             },
         ],
     )

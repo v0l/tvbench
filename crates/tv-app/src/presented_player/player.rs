@@ -12,11 +12,12 @@ use lumina_video_core::packet_audio::{OUTPUT_CHANNELS, OUTPUT_RATE, PacketAudio}
 use lumina_video_core::packet_player::{PacketEvent, PacketPlayer};
 use lumina_video_core::read_ahead::READ_AHEAD_BYTES;
 use tv_core::media_policy::audio_policy::{
-    AudioCodec, Decoders, OutputPreference, SinkCaps, TrackDesc, plan_audio,
+    AudioCodec, Decoders, OutputPreference, Route, SinkCaps, TrackDesc, plan_audio,
 };
 
 use super::ndl_sink::{FeedMode, NdlSink};
-use super::platform_pcm::PlatformPcm;
+use super::platform_pcm::{PLATFORM_ROUTE, PlatformPcm, offered_audio};
+use lumina_video_core::audio_passthrough::platform_route;
 use super::seam::{VideoSeam, hw_codec};
 use super::{PresentedReading, VideoPlane, VideoRect};
 use crate::player::{Aspect, AudioReading, PipelineReading, Player, PlayerEvent, Track};
@@ -102,6 +103,7 @@ pub struct PresentedPlayer {
     plane: Option<Box<dyn VideoPlane>>,
     clock: Clock,
     platform_audio: std::cell::Cell<bool>,
+    passthrough: std::cell::Cell<bool>,
     slow_polls: u32,
 }
 
@@ -131,6 +133,7 @@ impl PresentedPlayer {
             plane: None,
             clock: monotonic(),
             platform_audio: std::cell::Cell::new(false),
+            passthrough: std::cell::Cell::new(false),
             slow_polls: 0,
         }
     }
@@ -162,6 +165,10 @@ impl PresentedPlayer {
             platform_owns_the_clock: self.platform_audio.get(),
             feed: p.sink().map(|s| s.mode()),
         })
+    }
+
+    pub fn passes_audio_through(&self) -> bool {
+        self.open.is_some() && self.passthrough.get()
     }
 
     pub fn video_target(&self) -> Option<PresentTarget> {
@@ -235,7 +242,18 @@ impl PresentedPlayer {
             return Ok((None, None, AudioPlanReading::default()));
         };
         let tracks = Self::audio_tracks(info);
-        let sink = SinkCaps::pcm(u32::from(OUTPUT_CHANNELS));
+        let mut sink = SinkCaps::pcm(u32::from(OUTPUT_CHANNELS));
+        let route = platform_route(PLATFORM_ROUTE, &offered_audio(&self.backend));
+        sink.accept_route(&route);
+        for v in route.formats.iter().filter(|v| !v.format.object_audio()) {
+            log::info!(
+                "presented: passthrough of {} on {}: {}{}",
+                v.format.label(),
+                route.name,
+                v.support.word(),
+                v.support.reason().map(|r| format!(" ({r})")).unwrap_or_default()
+            );
+        }
         let native = self.supports_track(info);
         let none = |_: &TrackDesc| false;
         let decoders = Decoders {
@@ -254,7 +272,7 @@ impl PresentedPlayer {
                 .streams_of(StreamKind::Audio)
                 .find(|s| s.index as u32 == c.track)
                 .ok_or_else(|| "the track is gone".to_string())?;
-            self.open_audio(stream).map(|a| (stream.clone(), a))
+            self.open_audio(stream, c.route).map(|a| (stream.clone(), a))
         });
         let mut tried = outcome.tried;
         tried.extend(refused_rows(&tracks, &sink, &decoders, &plan));
@@ -271,7 +289,35 @@ impl PresentedPlayer {
         }
     }
 
-    fn open_audio(&self, stream: &StreamInfo) -> Result<PacketAudio, String> {
+    fn open_passthrough(&self, stream: &StreamInfo) -> Result<PacketAudio, String> {
+        let name = crate::playback_info::audio_codec_name(&stream.codec);
+        let channels = u16::try_from(stream.channels)
+            .map_err(|_| format!("{name} has {} channels", stream.channels))?;
+        let sink = PlatformPcm::open_codec(
+            &self.backend,
+            Codec::Other(stream.codec.clone()),
+            stream.sample_rate,
+            channels,
+        )
+        .map_err(|why| format!("the TV pipeline refused the {name} bitstream ({why})"))?;
+        self.platform_audio.set(true);
+        self.passthrough.set(true);
+        log::info!(
+            "presented: audio goes to the platform pipeline as a {name} bitstream, {} channels at {} Hz, the platform keeps A/V sync",
+            stream.channels,
+            stream.sample_rate
+        );
+        Ok(PacketAudio::open_platform_bitstream(
+            stream.time_base,
+            AudioHandle::new(),
+            Box::new(sink),
+        ))
+    }
+
+    fn open_audio(&self, stream: &StreamInfo, route: Route) -> Result<PacketAudio, String> {
+        if route == Route::Passthrough {
+            return self.open_passthrough(stream);
+        }
         let name = crate::playback_info::audio_codec_name(&stream.codec);
         if self.decoders.supports(stream).is_err() {
             return Err(format!(
@@ -342,6 +388,7 @@ impl PresentedPlayer {
 
     fn begin(&mut self, url: &str, start_secs: u32) -> Result<(), String> {
         self.platform_audio.set(false);
+        self.passthrough.set(false);
         let inner = self
             .demuxer
             .open(url)
@@ -393,7 +440,12 @@ impl PresentedPlayer {
         let size = video_info.as_ref().map(|v| (v.width, v.height));
         let audio_note = audio_info.as_ref().map(|a| {
             let codec = crate::playback_info::audio_codec_name(&a.codec);
-            if platform_clock {
+            if self.passthrough.get() {
+                format!(
+                    "passed through as a {codec} bitstream to the TV pipeline in sync with the picture, {} channels at {} Hz",
+                    a.channels, a.sample_rate
+                )
+            } else if platform_clock {
                 format!("decoded by the app ({codec}), played by the TV pipeline in sync with the picture, {OUTPUT_RATE} Hz stereo")
             } else {
                 format!("decoded by the app ({codec}), output {OUTPUT_RATE} Hz stereo")
@@ -598,7 +650,7 @@ impl Player for PresentedPlayer {
         else {
             return;
         };
-        let audio = match self.open_audio(&stream) {
+        let audio = match self.open_audio(&stream, Route::DecodeNative) {
             Ok(a) => a,
             Err(e) => {
                 self.events.push_back(PlayerEvent::Failed(e));
