@@ -130,6 +130,8 @@ pub mod stream_need;
 pub mod stream_tap;
 pub mod view_about;
 pub mod view_fixmatch;
+pub mod playback_options;
+pub mod view_playback_options;
 pub mod view_live;
 pub mod view_logs;
 pub mod view_metadata;

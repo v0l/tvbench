@@ -91,6 +91,7 @@ pub enum ButtonKind {
     Resume,
     Watched,
     Favourite,
+    PlaybackOptions,
     FixMatch,
 }
 
@@ -283,6 +284,12 @@ impl DetailsView {
             ButtonKind::Favourite,
         ));
         let children = d.map(|d| d.children.len()).unwrap_or(0);
+        if playable {
+            buttons.push((
+                crate::view_playback_options::TITLE.to_string(),
+                ButtonKind::PlaybackOptions,
+            ));
+        }
         if crate::view_fixmatch::offered(&shown) && self.fixable {
             buttons.push(("Fix match".to_string(), ButtonKind::FixMatch));
         }
@@ -435,6 +442,10 @@ impl DetailsView {
                     )
                 }
                 ButtonKind::FixMatch => Outcome::OpenFixMatch(Box::new(self.item.clone())),
+                ButtonKind::PlaybackOptions => match self.play_target() {
+                    Some(id) => Outcome::OpenPlaybackOptions(Box::new(self.item.clone()), id),
+                    None => Outcome::None,
+                },
                 ButtonKind::Favourite => {
                     self.item.favourite = !self.item.favourite;
                     env.data.set_favourite(&self.item.id, self.item.favourite);

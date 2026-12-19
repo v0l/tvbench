@@ -390,6 +390,10 @@ fn every_pushed_view_in_the_registry_has_a_back_check() {
             "the_fix_match_view_goes_back_by_key_and_pointer",
         ),
         (
+            "PlaybackOptionsView",
+            "the_playback_options_panel_goes_back_by_every_route",
+        ),
+        (
             "LiveProgrammePanel",
             "the_live_grid_future_programme_panel_goes_back_by_every_route",
         ),
@@ -417,7 +421,7 @@ fn every_pushed_view_in_the_registry_has_a_back_check() {
     .collect();
     let n =
         registry::assert_covered_by_tests("pushed views", registry::pushed_views(), &table, src);
-    assert_eq!(n, 13);
+    assert_eq!(n, 14);
 }
 
 #[test]
@@ -471,6 +475,22 @@ fn the_metadata_screen_goes_back_by_key_and_pointer() {
         assert!(back_until(&mut a, way, 3, |a| !a.panel_open()), "{way:?}");
     }
     tv_app::config::override_config_dir_on_this_thread(None);
+}
+
+#[test]
+fn the_playback_options_panel_goes_back_by_every_route() {
+    for way in WAYS {
+        let mut a = home();
+        a.use_planner(Arc::new(|_| Ok(Vec::new())));
+        let item = tv_core::media::MediaItem::new(
+            tv_core::media::MediaId::new("demo", "x"),
+            tv_core::media::MediaKind::Movie,
+            "Evening Orchestra",
+        );
+        a.open_playback_options(item);
+        assert!(a.panel_open(), "{way:?}");
+        assert!(back_until(&mut a, way, 3, |a| !a.panel_open()), "{way:?}");
+    }
 }
 
 #[test]
@@ -539,6 +559,10 @@ fn every_panel_the_app_opens_has_a_back_check() {
             "FixMatchView",
             "the_fix_match_view_goes_back_by_key_and_pointer",
         ),
+        (
+            "PlaybackOptionsView",
+            "the_playback_options_panel_goes_back_by_every_route",
+        ),
         ("LogsView", "the_logs_panel_goes_back_by_every_route"),
         (
             "MetadataView",
@@ -552,7 +576,7 @@ fn every_panel_the_app_opens_has_a_back_check() {
     .map(|(m, t)| (m.to_string(), *t))
     .collect();
     let n = registry::assert_covered_by_tests("panels", panel_types_in_source(), &table, src);
-    assert_eq!(n, 7);
+    assert_eq!(n, 8);
 }
 
 fn panel_types_in_source() -> Vec<String> {

@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use crate::audio_plan::{AudioPlanReading, failure_text, playing_text, refused_rows, try_in_order};
+use crate::audio_plan::{AudioPlanReading, failure_text, playing_text, try_in_order};
 use hwmedia::{Backend, ClockOwner, Codec, Media, PresentTarget, PresentedVideoDecoderConfig};
 use lumina_video_core::audio::AudioHandle;
 use lumina_video_core::media_backend::{
@@ -11,16 +11,13 @@ use lumina_video_core::media_backend::{
 use lumina_video_core::packet_audio::{OUTPUT_CHANNELS, OUTPUT_RATE, PacketAudio};
 use lumina_video_core::packet_player::{PacketEvent, PacketPlayer};
 use lumina_video_core::read_ahead::READ_AHEAD_BYTES;
-use tv_core::media_policy::audio_policy::{
-    AudioCodec, Decoders, OutputPreference, Route, SinkCaps, TrackDesc, plan_audio,
-};
+use tv_core::media_policy::audio_policy::{OutputPreference, Route};
 
 use super::ndl_sink::{FeedMode, NdlSink};
-use super::platform_pcm::{PLATFORM_ROUTE, PlatformPcm, offered_audio};
-use super::seam::{VideoSeam, hw_codec};
+use super::platform_pcm::PlatformPcm;
+use super::seam::VideoSeam;
 use super::{PresentedReading, VideoPlane, VideoRect};
 use crate::player::{Aspect, AudioReading, PipelineReading, Player, PlayerEvent, Track};
-use lumina_video_core::audio_passthrough::platform_route;
 
 pub use super::ndl_sink::Clock;
 
@@ -167,6 +164,14 @@ impl PresentedPlayer {
         })
     }
 
+    pub fn planner(&self) -> crate::playback_options::Planner {
+        super::options::presented_planner(
+            self.backend.clone(),
+            self.demuxer.clone(),
+            self.decoders.clone(),
+        )
+    }
+
     pub fn passes_audio_through(&self) -> bool {
         self.open.is_some() && self.passthrough.get()
     }
@@ -194,62 +199,31 @@ impl PresentedPlayer {
         video: Option<&StreamInfo>,
         has_audio: bool,
     ) -> Result<Option<Codec>, String> {
-        match video {
-            Some(v) => {
-                let codec = hw_codec(&v.codec);
-                if !self
-                    .backend
-                    .capabilities()
-                    .can_present(Media::Video, &codec)
-                {
-                    return Err(format!(
-                        "This TV cannot decode {} video itself, and the app does not decode video on this TV",
-                        crate::playback_info::video_codec_name(&v.codec)
-                    ));
-                }
-                Ok(Some(codec))
-            }
-            None if has_audio => Ok(None),
-            None => Err("This file has no video or audio the app can play".into()),
-        }
-    }
-
-    fn supports_track<'a>(&'a self, info: &'a ContainerInfo) -> impl Fn(&TrackDesc) -> bool + 'a {
-        move |t: &TrackDesc| {
-            info.streams_of(StreamKind::Audio)
-                .find(|s| s.index as u32 == t.index)
-                .is_some_and(|s| self.decoders.supports(s).is_ok())
-        }
-    }
-
-    fn audio_tracks(info: &ContainerInfo) -> Vec<TrackDesc> {
-        info.streams_of(StreamKind::Audio)
-            .map(|s| TrackDesc {
-                index: s.index as u32,
-                codec: AudioCodec::classify(&s.codec),
-                channels: s.channels,
-                language: s.language.clone(),
-                default: s.default,
-            })
-            .collect()
+        super::options::video_codec_or_refusal(&self.backend, video, has_audio)
     }
 
     fn open_planned_audio(
         &self,
         info: &ContainerInfo,
     ) -> Result<(Option<StreamInfo>, Option<PacketAudio>, AudioPlanReading), String> {
-        let Some(best) = info.best(StreamKind::Audio) else {
+        let Some(planning) = super::options::plan_tracks(
+            &self.backend,
+            self.decoders.as_ref(),
+            info,
+            self.preference,
+        ) else {
             return Ok((None, None, AudioPlanReading::default()));
         };
-        let tracks = Self::audio_tracks(info);
-        let mut sink = SinkCaps::pcm(u32::from(OUTPUT_CHANNELS));
-        let route = platform_route(PLATFORM_ROUTE, &offered_audio(&self.backend));
-        sink.accept_route(&route);
-        for v in route.formats.iter().filter(|v| !v.format.object_audio()) {
+        for v in planning
+            .route
+            .formats
+            .iter()
+            .filter(|v| !v.format.object_audio())
+        {
             log::info!(
                 "presented: passthrough of {} on {}: {}{}",
                 v.format.label(),
-                route.name,
+                planning.route.name,
                 v.support.word(),
                 v.support
                     .reason()
@@ -257,20 +231,7 @@ impl PresentedPlayer {
                     .unwrap_or_default()
             );
         }
-        let native = self.supports_track(info);
-        let none = |_: &TrackDesc| false;
-        let decoders = Decoders {
-            native: &native,
-            other: &none,
-        };
-        let plan = plan_audio(
-            &tracks,
-            &sink,
-            &decoders,
-            self.preference,
-            best.language.as_deref(),
-        );
-        let outcome = try_in_order(&plan, |c| {
+        let outcome = try_in_order(&planning.candidates, |c| {
             let stream = info
                 .streams_of(StreamKind::Audio)
                 .find(|s| s.index as u32 == c.track)
@@ -279,7 +240,7 @@ impl PresentedPlayer {
                 .map(|a| (stream.clone(), a))
         });
         let mut tried = outcome.tried;
-        tried.extend(refused_rows(&tracks, &sink, &decoders, &plan));
+        tried.extend(planning.undecodable.into_iter().map(|(_, row)| row));
         match outcome.opened {
             Some((candidate, (stream, audio))) => Ok((
                 Some(stream),
