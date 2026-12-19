@@ -119,6 +119,26 @@ pub fn isolate(on: bool) {
     ISOLATED.store(on, Ordering::SeqCst);
 }
 
+pub const ISOLATE_VAR: &str = "TVBENCH_ISOLATE_LAN";
+
+fn env_isolated() -> bool {
+    std::env::var_os(ISOLATE_VAR).is_some_and(|v| v != "0")
+}
+
+fn refuse_real_network(route: &Route) {
+    if env_isolated() && !route.target.ip().is_loopback() {
+        log::error!(
+            "{ISOLATE_VAR} is set and a test reached the real network at {}",
+            route.target
+        );
+        std::process::abort();
+    }
+}
+
+fn isolated() -> bool {
+    ISOLATED.load(Ordering::SeqCst) || env_isolated()
+}
+
 pub struct Reply {
     pub bytes: Vec<u8>,
     pub from: SocketAddr,
@@ -214,7 +234,7 @@ pub fn routes_for(target: SocketAddr, ifaces: &[Iface]) -> Vec<Route> {
     if !wide || ifaces.is_empty() {
         return single;
     }
-    if ISOLATED.load(Ordering::SeqCst) {
+    if isolated() {
         return Vec::new();
     }
     ifaces
@@ -235,6 +255,7 @@ pub fn routes(target: SocketAddr) -> Vec<Route> {
 }
 
 fn open(route: &Route) -> Option<UdpSocket> {
+    refuse_real_network(route);
     OPENED.fetch_add(1, Ordering::SeqCst);
     let sock = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP)).ok()?;
     sock.bind(&SockAddr::from(SocketAddrV4::new(route.bind, 0)))
@@ -331,7 +352,7 @@ fn exchange_on(
 
 pub fn listen(group: Ipv4Addr, port: u16, ifaces: &[Iface], wait: Duration) -> Vec<Reply> {
     let token = Token::current();
-    if !token.live() || ISOLATED.load(Ordering::SeqCst) {
+    if !token.live() || isolated() {
         return Vec::new();
     }
     OPENED.fetch_add(1, Ordering::SeqCst);
