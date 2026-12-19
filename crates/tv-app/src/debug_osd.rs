@@ -341,9 +341,18 @@ mod tests {
 
     #[test]
     fn read_ahead_is_drawn_against_full_and_the_others_against_their_own_peak() {
-        assert_eq!(strip_fractions(Strip::ReadAhead, &[50.0, 100.0]), vec![0.5, 1.0]);
-        assert_eq!(strip_fractions(Strip::AudioBuffer, &[170.0, 340.0]), vec![0.5, 1.0]);
-        assert_eq!(strip_fractions(Strip::VideoHeld, &[0.0, 8.0]), vec![0.02, 1.0]);
+        assert_eq!(
+            strip_fractions(Strip::ReadAhead, &[50.0, 100.0]),
+            vec![0.5, 1.0]
+        );
+        assert_eq!(
+            strip_fractions(Strip::AudioBuffer, &[170.0, 340.0]),
+            vec![0.5, 1.0]
+        );
+        assert_eq!(
+            strip_fractions(Strip::VideoHeld, &[0.0, 8.0]),
+            vec![0.02, 1.0]
+        );
         assert_eq!(strip_top(Strip::VideoHeld, &[]), 1.0);
     }
 
@@ -361,10 +370,19 @@ mod tests {
             for index in 0..STRIPS.len() {
                 let (label, bars) = strip_rects(panel, lines, index);
                 assert!(label.y >= last_bottom, "{w}x{h}: strip {index} overlaps");
-                assert!(label.w >= 100.0 && bars.w >= 100.0, "{w}x{h}: {label:?} {bars:?}");
-                assert!(label.x + label.w <= bars.x + 0.01, "{w}x{h}: label over bars");
+                assert!(
+                    label.w >= 100.0 && bars.w >= 100.0,
+                    "{w}x{h}: {label:?} {bars:?}"
+                );
+                assert!(
+                    label.x + label.w <= bars.x + 0.01,
+                    "{w}x{h}: label over bars"
+                );
                 assert!(bars.x + bars.w <= panel.x + panel.w - PAD + 0.01, "{w}x{h}");
-                assert!(bars.y + bars.h <= panel.y + panel.h + 0.01, "{w}x{h}: cut off");
+                assert!(
+                    bars.y + bars.h <= panel.y + panel.h + 0.01,
+                    "{w}x{h}: cut off"
+                );
                 last_bottom = bars.y + bars.h;
             }
         }

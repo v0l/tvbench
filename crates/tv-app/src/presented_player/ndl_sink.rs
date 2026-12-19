@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use hwmedia::{Chunk, Event, FlushId, PresentEvent, PresentTarget, PresentedVideoDecoder, SubmitError};
+use hwmedia::{
+    Chunk, Event, FlushId, PresentEvent, PresentTarget, PresentedVideoDecoder, SubmitError,
+};
 use lumina_video_core::media_backend::Packet;
 use lumina_video_core::packet_player::{Offer, PacketSink, SinkEvent};
 
@@ -97,7 +99,6 @@ impl NdlSink {
     pub fn pump_reading(&self, r: &mut PipelineReading, now: f64) {
         self.meter.fill_pump(r, now);
     }
-
 
     pub fn dropped(&self) -> u64 {
         match &self.route {

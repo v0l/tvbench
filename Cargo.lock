@@ -2721,7 +2721,7 @@ checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
 [[package]]
 name = "hwmedia"
 version = "0.1.0"
-source = "git+https://github.com/v0l/hwmedia?rev=a33af237416f754a5ae1f3bec073ab197f2bdacd#a33af237416f754a5ae1f3bec073ab197f2bdacd"
+source = "git+https://github.com/v0l/hwmedia?rev=149804d4f07f5d2f2176da64d3f62ed48a777e57#149804d4f07f5d2f2176da64d3f62ed48a777e57"
 dependencies = [
  "ash",
  "cudarc",
@@ -3392,7 +3392,7 @@ dependencies = [
 [[package]]
 name = "lumina-video-core"
 version = "0.2.2"
-source = "git+https://github.com/v0l/lumina-video.git?rev=891828b4b83c356bb296e01bae90e4e270da56d8#891828b4b83c356bb296e01bae90e4e270da56d8"
+source = "git+https://github.com/v0l/lumina-video.git?rev=46bffadd4467485ee4d98afbdb9519577972ab3a#46bffadd4467485ee4d98afbdb9519577972ab3a"
 dependencies = [
  "android-activity",
  "ash",

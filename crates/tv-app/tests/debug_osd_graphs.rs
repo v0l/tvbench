@@ -29,7 +29,11 @@ fn reading(step: usize) -> PipelineReading {
 fn filled() -> DebugOsd {
     let mut osd = DebugOsd::shown_from_start(true);
     for step in 0..200 {
-        osd.frame(step as f64 / 10.0, 8.0, if step % 37 == 0 { 84.0 } else { 16.6 });
+        osd.frame(
+            step as f64 / 10.0,
+            8.0,
+            if step % 37 == 0 { 84.0 } else { 16.6 },
+        );
         osd.sample_strips(step as f64 / 10.0, &reading(step));
     }
     osd
@@ -49,7 +53,12 @@ fn the_buffer_graphs_are_drawn_with_their_dips_at_tv_and_phone_size() {
         let lay = Layout::new(w, h, 0);
         let mut p = Painter::new(w, h);
         p.push_scale_about(0.0, 0.0, lay.scale);
-        osd.paint(&mut p, &lay, Some(&reading(199)), "23:12  Low  q123 d3 img0");
+        osd.paint(
+            &mut p,
+            &lay,
+            Some(&reading(199)),
+            "23:12  Low  q123 d3 img0",
+        );
         st.r.render(&p).unwrap();
         let (fw, fh, rgba) = st.r.read_rgba().unwrap();
         image::save_buffer(
@@ -60,7 +69,10 @@ fn the_buffer_graphs_are_drawn_with_their_dips_at_tv_and_phone_size() {
             image::ColorType::Rgba8,
         )
         .unwrap();
-        let lit = rgba.chunks(4).filter(|px| px[1] > 150 && px[0] < 120).count();
+        let lit = rgba
+            .chunks(4)
+            .filter(|px| px[1] > 150 && px[0] < 120)
+            .count();
         assert!(lit > 400, "{w}x{h}: only {lit} graph pixels drawn");
     }
 }

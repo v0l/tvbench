@@ -207,8 +207,7 @@ impl FeedState {
                     match submitted {
                         Ok(()) => {
                             self.awaiting_key = false;
-                            self.meter
-                                .sent(now, due, clock.filter(|_| !self.free_run));
+                            self.meter.sent(now, due, clock.filter(|_| !self.free_run));
                             self.skipping = false;
                             self.pacer.release();
                             self.poll_decoder();
@@ -556,7 +555,10 @@ mod tests {
             let pts_us = chunk.pts_us;
             let handle = free.decoder.clone();
             let (result, polled) = submit_unlocked(&handle, chunk);
-            assert_eq!(free.free_run_result(0.0, pts_us, 0, result, polled), Some(0.0));
+            assert_eq!(
+                free.free_run_result(0.0, pts_us, 0, result, polled),
+                Some(0.0)
+            );
             assert_eq!(sent(&free).0, n);
         }
         assert!(free.take_free_run_chunk().is_none());
@@ -582,7 +584,10 @@ mod tests {
         assert_eq!(wait, Some(0.0));
         assert_eq!(free.waiting.len(), 1);
         assert_eq!(free.waiting.front().unwrap().pts_us, 90_000_000);
-        assert!(free.events.is_empty(), "an end from before the seek must not end the new play");
+        assert!(
+            free.events.is_empty(),
+            "an end from before the seek must not end the new play"
+        );
         assert!(!free.in_hand);
     }
 

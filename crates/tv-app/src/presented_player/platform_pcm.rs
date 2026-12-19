@@ -15,7 +15,11 @@ pub struct PlatformPcm {
 }
 
 impl PlatformPcm {
-    pub fn open(backend: &Arc<dyn Backend>, sample_rate: u32, channels: u16) -> Result<PlatformPcm, String> {
+    pub fn open(
+        backend: &Arc<dyn Backend>,
+        sample_rate: u32,
+        channels: u16,
+    ) -> Result<PlatformPcm, String> {
         let decoder = backend
             .open_presented_audio_decoder(PresentedAudioDecoderConfig {
                 decoder: AudioDecoderConfig {
@@ -28,7 +32,10 @@ impl PlatformPcm {
                 clock: ClockOwner::Platform,
             })
             .map_err(|e| e.to_string())?;
-        Ok(PlatformPcm { decoder, error: None })
+        Ok(PlatformPcm {
+            decoder,
+            error: None,
+        })
     }
 
     fn drain_events(&mut self) {
