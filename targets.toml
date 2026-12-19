@@ -46,6 +46,7 @@ bins = ["tvbench", "tvbench-cec", "tvbench-bench", "tvbench-net", "tvbench-power
 
 [webos]
 triple = "armv7-unknown-linux-gnueabi"
+rustflags = ["-Ctarget-feature=-soft-float,+vfp3,+neon"]
 host = "linux"
 packagers = ["ipk"]
 elf_machine = "ARM"

@@ -38,6 +38,8 @@ struct Target {
     build: Vec<Build>,
     needs: Option<String>,
     board: Option<String>,
+    #[serde(default)]
+    rustflags: Vec<String>,
 }
 
 struct Ctx {
@@ -207,6 +209,7 @@ impl Ctx {
                 )
             ),
         ];
+        flags.extend(self.t.rustflags.iter().cloned());
         if let Some(l) = &self.t.linker {
             cmd.env(format!("CARGO_TARGET_{up}_LINKER"), l);
             cmd.env(format!("CC_{low}"), l);
@@ -877,6 +880,22 @@ mod tests {
             multiarch("armv7-unknown-linux-gnueabihf"),
             "armv7-linux-gnueabihf"
         );
+    }
+
+    #[test]
+    fn every_soft_float_abi_target_turns_the_hardware_fpu_on() {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let targets = load_targets(&repo).unwrap();
+        let soft: Vec<_> = targets
+            .iter()
+            .filter(|(_, t)| t.triple.ends_with("gnueabi"))
+            .collect();
+        assert!(!soft.is_empty());
+        for (name, t) in soft {
+            let flags = t.rustflags.join(" ");
+            assert!(flags.contains("-soft-float"), "{name}: {flags}");
+            assert!(flags.contains("+vfp3"), "{name}: {flags}");
+        }
     }
 
     #[test]
