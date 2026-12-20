@@ -100,6 +100,10 @@ EOF
     in_root systemctl mask getty@tty1.service
     install -d "$mnt/etc/cloud"
     touch "$mnt/etc/cloud/cloud-init.disabled"
+    local cmd=$mnt/boot/firmware/cmdline.txt arg
+    for arg in quiet loglevel=4 vt.global_cursor_default=0; do
+        grep -qw -- "$arg" "$cmd" || sed -i "s#\$# $arg#" "$cmd"
+    done
     rm -f "$mnt/boot/firmware/user-data" "$mnt/boot/firmware/network-config" "$mnt/boot/firmware/meta-data"
 
     install -d "$mnt/var/log/journal"
