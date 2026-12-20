@@ -10,6 +10,8 @@ Type=simple
 ExecStart=/usr/bin/tvbench-splash show
 StandardOutput=journal
 StandardError=journal
+Environment=TVBENCH_LOG=info
+SyslogIdentifier=tvbench-splash
 TimeoutStartSec=0
 
 [Install]

@@ -1,6 +1,8 @@
 #![cfg(feature = "os")]
 
-use tv_app::splash::{FbBits, FbInfo, describe, plan, rasterise, write_frame};
+use tv_app::splash::{
+    FbBits, FbInfo, Observation, describe, plan, rasterise, repaint_reason, write_frame,
+};
 
 fn rgb565(width: usize, height: usize, stride_bytes: usize) -> FbInfo {
     FbInfo {
@@ -172,6 +174,43 @@ fn a_short_buffer_or_a_size_mismatch_is_refused() {
     assert!(err.contains("32x9"), "{err}");
 }
 
+fn seen(info: FbInfo, id: &str, graphics: Result<bool, String>) -> Observation {
+    Observation {
+        fb: Ok((info, id.to_string())),
+        console_graphics: graphics,
+    }
+}
+
+#[test]
+fn an_unchanged_screen_is_not_repainted() {
+    let info = xrgb8888(64, 32);
+    let id = "simpledrmdrmfb";
+    assert_eq!(repaint_reason(&info, id, &seen(info, id, Ok(true))), None);
+}
+
+#[test]
+fn every_way_the_screen_can_be_taken_from_the_splash_asks_for_a_repaint() {
+    let info = xrgb8888(64, 32);
+    let id = "simpledrmdrmfb";
+    let cases: Vec<(&str, Observation)> = vec![
+        ("driver changed", seen(info, "vc4drmfb", Ok(true))),
+        ("mode changed", seen(xrgb8888(128, 64), id, Ok(true))),
+        ("text mode", seen(info, id, Ok(false))),
+        ("tty hung up", seen(info, id, Err("EIO".into()))),
+        (
+            "fb unreadable",
+            Observation {
+                fb: Err("ENODEV".into()),
+                console_graphics: Ok(true),
+            },
+        ),
+    ];
+    for (name, observation) in cases {
+        let why = repaint_reason(&info, id, &observation);
+        assert!(why.is_some_and(|w| !w.is_empty()), "{name} must repaint");
+    }
+}
+
 #[cfg(target_os = "linux")]
 mod device_wait {
     use tv_app::splash::{show, wait_for_device};
@@ -193,7 +232,10 @@ mod device_wait {
             std::thread::sleep(std::time::Duration::from_millis(300));
             std::fs::write(later, b"").unwrap();
         });
-        assert!(wait_for_device(fb.to_str().unwrap(), marker.to_str().unwrap()));
+        assert!(wait_for_device(
+            fb.to_str().unwrap(),
+            marker.to_str().unwrap()
+        ));
         t.join().unwrap();
     }
 

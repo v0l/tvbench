@@ -100,6 +100,39 @@ pub fn plan(info: FbInfo) -> Result<FbPlan, String> {
     })
 }
 
+pub struct Observation {
+    pub fb: Result<(FbInfo, String), String>,
+    pub console_graphics: Result<bool, String>,
+}
+
+pub fn repaint_reason(painted: &FbInfo, painted_id: &str, seen: &Observation) -> Option<String> {
+    match &seen.fb {
+        Err(e) => return Some(format!("the framebuffer can no longer be read: {e}")),
+        Ok((_, id)) if id != painted_id => {
+            return Some(format!(
+                "the framebuffer driver changed from {painted_id} to {id}"
+            ));
+        }
+        Ok((info, _)) if info != painted => {
+            return Some(format!(
+                "the framebuffer mode changed from {}x{} {} bpp to {}x{} {} bpp",
+                painted.width,
+                painted.height,
+                painted.bits.bits_per_pixel,
+                info.width,
+                info.height,
+                info.bits.bits_per_pixel
+            ));
+        }
+        Ok(_) => {}
+    }
+    match &seen.console_graphics {
+        Err(e) => Some(format!("the console can no longer be read: {e}")),
+        Ok(false) => Some("something put the console back in text mode".to_string()),
+        Ok(true) => None,
+    }
+}
+
 pub fn painter(w: f32, h: f32) -> Painter {
     theme::install(STYLES[0]);
     let mut p = Painter::new(w, h);
@@ -234,7 +267,12 @@ mod fb {
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
     use std::time::Duration;
 
-    use super::{FbBits, FbInfo, USAGE, describe, paint_png, plan, rasterise, write_frame};
+    use std::sync::atomic::{AtomicI32, Ordering};
+
+    use super::{
+        FbBits, FbInfo, FbPlan, Observation, USAGE, describe, paint_png, plan, rasterise,
+        repaint_reason, write_frame,
+    };
 
     const POLL: Duration = Duration::from_millis(50);
 
@@ -303,12 +341,13 @@ mod fb {
     const FBIOGET_VSCREENINFO: libc::c_ulong = 0x4600;
     const FBIOGET_FSCREENINFO: libc::c_ulong = 0x4602;
     const KDSETMODE: libc::c_ulong = 0x4B3A;
+    const KDGETMODE: libc::c_ulong = 0x4B3B;
     const KD_TEXT: libc::c_int = 0x00;
     const KD_GRAPHICS: libc::c_int = 0x01;
 
     fn open(path: &str) -> Result<OwnedFd, String> {
         let c = CString::new(path).map_err(|_| format!("{path} has a nul byte"))?;
-        let fd = unsafe { libc::open(c.as_ptr(), libc::O_RDWR | libc::O_CLOEXEC) };
+        let fd = unsafe { libc::open(c.as_ptr(), libc::O_RDWR | libc::O_CLOEXEC | libc::O_NOCTTY) };
         if fd < 0 {
             return Err(format!("open {path}: {}", std::io::Error::last_os_error()));
         }
@@ -354,6 +393,11 @@ mod fb {
         log::info!("waiting for {path}, stopping when {until} appears");
         let started = std::time::Instant::now();
         while !device.exists() {
+            let signal = STOP_SIGNAL.load(Ordering::Relaxed);
+            if signal != 0 {
+                log::warn!("stopping on signal {signal} before {path} appeared");
+                return false;
+            }
             if marker.exists() {
                 log::info!("{until} appeared before {path}, nothing painted");
                 return false;
@@ -368,11 +412,119 @@ mod fb {
     }
 
     pub fn show(fb_path: &str, tty_path: &str, until: &str) -> Result<String, String> {
+        install_signal_handlers();
         if !wait_for_device(fb_path, until) {
-            return Ok(format!("{until} appeared before {fb_path}, nothing painted"));
+            return Ok(format!(
+                "nothing painted: {until} appeared or a stop signal came before {fb_path}"
+            ));
         }
+        let started = std::time::Instant::now();
+        let mut screen = paint(fb_path, tty_path)?;
+        let ms = started.elapsed().as_secs_f32() * 1000.0;
+        log::info!(
+            "painted {}x{} {} bits per pixel stride {} bytes on {} in {:.1} ms, waiting for {until}",
+            screen.plan.width,
+            screen.plan.height,
+            screen.info.bits.bits_per_pixel,
+            screen.info.stride_bytes,
+            screen.id,
+            ms
+        );
+        let mut repaints = 0u32;
+        while !std::path::Path::new(until).exists() {
+            let signal = STOP_SIGNAL.load(Ordering::Relaxed);
+            if signal != 0 {
+                log::warn!("stopping on signal {signal} before {until} appeared");
+                return Ok(format!(
+                    "stopped by signal {signal} before {until} appeared"
+                ));
+            }
+            std::thread::sleep(POLL);
+            let seen = observe(&screen);
+            let Some(why) = repaint_reason(&screen.info, &screen.id, &seen) else {
+                continue;
+            };
+            log::warn!("repainting the splash: {why}");
+            match paint(fb_path, tty_path) {
+                Ok(next) => {
+                    screen = next;
+                    repaints += 1;
+                    log::info!(
+                        "repainted {}x{} on {} (repaint {repaints})",
+                        screen.plan.width,
+                        screen.plan.height,
+                        screen.id
+                    );
+                }
+                Err(e) => log::warn!("repaint failed, will retry: {e}"),
+            }
+        }
+        let total = started.elapsed().as_secs_f32() * 1000.0;
+        log::info!("{until} appeared, leaving the screen to the app after {repaints} repaints");
+        Ok(format!(
+            "splash {}x{} {} bpp painted in {:.1} ms, {until} appeared {:.1} ms later, {repaints} repaints",
+            screen.plan.width,
+            screen.plan.height,
+            screen.info.bits.bits_per_pixel,
+            ms,
+            total - ms
+        ))
+    }
+
+    struct Screen {
+        fd: OwnedFd,
+        tty: OwnedFd,
+        info: FbInfo,
+        id: String,
+        plan: FbPlan,
+    }
+
+    static STOP_SIGNAL: AtomicI32 = AtomicI32::new(0);
+
+    fn install_signal_handlers() {
+        for signal in [libc::SIGHUP, libc::SIGPIPE] {
+            unsafe { libc::signal(signal, libc::SIG_IGN) };
+        }
+        for signal in [libc::SIGTERM, libc::SIGINT] {
+            unsafe { libc::signal(signal, note_signal as *const () as libc::sighandler_t) };
+        }
+    }
+
+    extern "C" fn note_signal(signal: libc::c_int) {
+        STOP_SIGNAL.store(signal, Ordering::Relaxed);
+    }
+
+    fn fb_id(fd: &OwnedFd) -> Result<String, String> {
+        let mut fix: FixScreeninfo = unsafe { std::mem::zeroed() };
+        if unsafe { libc::ioctl(fd.as_raw_fd(), FBIOGET_FSCREENINFO, &mut fix) } < 0 {
+            return Err(format!(
+                "FBIOGET_FSCREENINFO: {}",
+                std::io::Error::last_os_error()
+            ));
+        }
+        let end = fix.id.iter().position(|b| *b == 0).unwrap_or(fix.id.len());
+        Ok(String::from_utf8_lossy(&fix.id[..end]).into_owned())
+    }
+
+    fn console_is_graphics(tty: &OwnedFd) -> Result<bool, String> {
+        let mut mode: libc::c_int = 0;
+        if unsafe { libc::ioctl(tty.as_raw_fd(), KDGETMODE, &mut mode) } < 0 {
+            return Err(format!("KDGETMODE: {}", std::io::Error::last_os_error()));
+        }
+        Ok(mode == KD_GRAPHICS)
+    }
+
+    fn observe(screen: &Screen) -> Observation {
+        Observation {
+            fb: read_info(&screen.fd).and_then(|info| fb_id(&screen.fd).map(|id| (info, id))),
+            console_graphics: console_is_graphics(&screen.tty),
+        }
+    }
+
+    fn paint(fb_path: &str, tty_path: &str) -> Result<Screen, String> {
         let fd = open(fb_path)?;
         let info = read_info(&fd)?;
+        let id = fb_id(&fd)?;
         let plan = plan(info)?;
         let tty = open(tty_path)?;
         let len = info.stride_bytes * info.height;
@@ -392,7 +544,6 @@ mod fb {
                 std::io::Error::last_os_error()
             ));
         }
-        let started = std::time::Instant::now();
         let soft = rasterise(plan.width, plan.height);
         let painted = {
             let mapped = unsafe { std::slice::from_raw_parts_mut(ptr as *mut u8, len) };
@@ -406,27 +557,13 @@ mod fb {
                 std::io::Error::last_os_error()
             ));
         }
-        let ms = started.elapsed().as_secs_f32() * 1000.0;
-        log::info!(
-            "painted {}x{} {} bits per pixel stride {} bytes in {:.1} ms, waiting for {until}",
-            plan.width,
-            plan.height,
-            info.bits.bits_per_pixel,
-            info.stride_bytes,
-            ms
-        );
-        while !std::path::Path::new(until).exists() {
-            std::thread::sleep(POLL);
-        }
-        let total = started.elapsed().as_secs_f32() * 1000.0;
-        Ok(format!(
-            "splash {}x{} {} bpp painted in {:.1} ms, {until} appeared {:.1} ms later",
-            plan.width,
-            plan.height,
-            info.bits.bits_per_pixel,
-            ms,
-            total - ms
-        ))
+        Ok(Screen {
+            fd,
+            tty,
+            info,
+            id,
+            plan,
+        })
     }
 
     pub fn release(tty_path: &str) -> Result<(), String> {

@@ -24,6 +24,11 @@ splash=$overlay/usr/lib/systemd/system/tvbench-splash.service
 grep -q '^Before=sysinit.target$' "$splash" || bad "the splash is not ordered before sysinit.target"
 grep -q '^ExecStart=/usr/bin/tvbench-splash show$' "$splash" || bad "the splash unit does not run tvbench-splash show"
 grep -qE '^Standard(Output|Error)=.*console' "$splash" && bad "the splash unit writes its own log to the console it covers"
+grep -q '^Environment=TVBENCH_LOG=info$' "$splash" || bad "the splash unit does not log at info, so its exit reason is lost"
+launcher=$overlay/usr/lib/systemd/system/tvbench.service
+grep -q '^TTYVHangup=yes$' "$launcher" && ! grep -q 'O_NOCTTY' "$repo/crates/tv-app/src/splash.rs" && bad "the launcher hangs up tty1 while the splash opens it as a controlling terminal"
+grep -q 'SIGHUP' "$repo/crates/tv-app/src/splash.rs" || bad "the splash does not ignore SIGHUP from the launcher tty hangup"
+grep -q '^Before=sysinit.target$' "$splash" && grep -q '^Conflicts=.*splash' "$launcher" && bad "the launcher stops the splash"
 grep -q 'tvbench-splash.service' "$repo/buildroot/board/tvbench/post-build.sh" || bad "post-build does not enable the splash"
 grep -q 'tvbench-splash.service' "$repo/scripts/test-debian-scripts.sh" || bad "the deb test does not check the splash"
 for h in tvbench-display-check tvbench-launcher-crash; do
