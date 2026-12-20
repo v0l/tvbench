@@ -87,6 +87,7 @@ pub struct PresentedPlayer {
     demuxer: Arc<dyn DemuxerProvider>,
     decoders: Arc<dyn AudioDecoderProvider>,
     preference: OutputPreference,
+    current_url: Option<String>,
     output: Option<AudioOutputFactory>,
     window: Option<String>,
     rect: VideoRect,
@@ -117,6 +118,7 @@ impl PresentedPlayer {
             demuxer,
             decoders,
             preference: OutputPreference::default(),
+            current_url: None,
             output: None,
             window,
             rect: VideoRect::full(screen),
@@ -576,13 +578,30 @@ impl PresentedPlayer {
 impl Player for PresentedPlayer {
     fn start(&mut self, url: &str, start_secs: u32) -> Result<(), String> {
         self.close();
+        self.current_url = Some(url.to_string());
         self.begin(url, start_secs).inspect_err(|e| {
             self.log.push(format!("refused: {e}"));
         })
     }
 
     fn set_audio_preference(&mut self, preference: OutputPreference) {
+        let changed = self.preference != preference;
         self.preference = preference;
+        if !changed || self.open.is_none() {
+            return;
+        }
+        let Some(url) = self.current_url.clone() else {
+            return;
+        };
+        let at = self.position_secs().max(0.0);
+        log::info!(
+            "presented: audio preference is now {}, reopening the audio route at {at:.1} s",
+            preference.label()
+        );
+        self.close();
+        if let Err(e) = self.begin(&url, at as u32) {
+            self.fail(e);
+        }
     }
 
     fn toggle_pause(&mut self) {

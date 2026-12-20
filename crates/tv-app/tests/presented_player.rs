@@ -432,6 +432,30 @@ fn the_bitstream_is_decoded_instead_when_the_platform_lacks_it_or_the_user_prefe
 }
 
 #[test]
+fn changing_the_preference_while_playing_reopens_the_audio_at_the_position() {
+    use tv_core::media_policy::audio_policy::OutputPreference;
+    let (mut p, opens) = sync_player_with(
+        vec![pcm_entry(), bitstream_entry("ac3", 6)],
+        media("hevc", "ac3"),
+    );
+    p.start("fake://movie", 12).unwrap();
+    assert!(p.passes_audio_through());
+    p.stop();
+    std::thread::sleep(Duration::from_millis(300));
+    p.start("fake://movie", 12).unwrap();
+    assert!(p.passes_audio_through(), "{:?}", p.reading().presented.map(|r| r.audio_plan));
+    std::thread::sleep(Duration::from_millis(300));
+    p.set_audio_preference(OutputPreference::PreferPcm);
+    assert!(!p.passes_audio_through(), "reopened as decoded PCM");
+    assert!(opens.load(std::sync::atomic::Ordering::SeqCst) >= 1);
+    std::thread::sleep(Duration::from_millis(300));
+    p.set_audio_preference(OutputPreference::Auto);
+    let events = tv_app::player::Player::poll(&mut p);
+    assert!(p.passes_audio_through(), "back to the bitstream {events:?} {:?}", p.reading().presented.map(|r| r.audio_plan));
+    p.stop();
+}
+
+#[test]
 fn two_clocks_happen_only_when_the_platform_refused_the_audio_and_the_app_paces_the_video() {
     let (mut p, device_opens) = sync_player(false, media("hevc", "ac3"));
     p.start("fake://movie", 0).unwrap();
