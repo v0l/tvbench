@@ -24,8 +24,18 @@ pub fn offered_audio(backend: &Arc<dyn Backend>) -> Vec<PlatformAudio> {
                     .as_ref()
                     .is_some_and(|p| p.clocks.contains(&ClockOwner::Platform))
         })
-        .map(PlatformAudio::of_entry)
+        .map(platform_audio_of)
         .collect()
+}
+
+pub fn platform_audio_of(e: &hwmedia::CodecCaps) -> PlatformAudio {
+    PlatformAudio::new(
+        e.codec.name(),
+        e.max_channels,
+        &e.sample_rates,
+        e.unverified.as_deref(),
+        e.object_audio,
+    )
 }
 
 pub struct PlatformPcm {

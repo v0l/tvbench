@@ -259,24 +259,22 @@ pub fn run(args: &[String], dir: &Path) -> Result<String, String> {
     })
 }
 
-#[cfg(target_os = "linux")]
 fn tv_report() -> Report {
     let device = hwmedia::webos::device::read_device();
     let sound = hwmedia::webos::device::read_sound();
     tv_report_of(&device, &sound)
 }
 
-#[cfg(target_os = "linux")]
 pub fn tv_report_of(
     device: &hwmedia::webos::device::DeviceReading,
     sound: &hwmedia::webos::device::SoundReading,
 ) -> Report {
     use hwmedia::webos::offer;
-    use lumina_video_core::audio_passthrough::{PlatformAudio, platform_route_to};
+    use lumina_video_core::audio_passthrough::platform_route_to;
     let output = crate::presented_player::sound_output::platform_output(sound);
-    let audio: Vec<PlatformAudio> = offer::starfish_audio_entries(device)
+    let audio: Vec<_> = offer::starfish_audio_entries(device)
         .iter()
-        .map(PlatformAudio::of_entry)
+        .map(crate::presented_player::platform_audio_of)
         .collect();
     let route = platform_route_to("tv", &audio, &output);
     let video: Vec<serde_json::Value> = offer::starfish_video_entries(device)
