@@ -418,17 +418,7 @@ impl LocalFolder {
 
 #[async_trait]
 impl Provider for LocalFolder {
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn display_name(&self) -> &str {
-        &self.name
-    }
-
-    fn icon(&self) -> &str {
-        "folder"
-    }
+    named_source!("folder");
 
     fn capabilities(&self) -> Vec<Capability> {
         vec![

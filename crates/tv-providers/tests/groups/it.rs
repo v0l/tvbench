@@ -38,6 +38,8 @@ mod mdns_responder;
 mod media_badges;
 #[path = "../metadata_clients.rs"]
 mod metadata_clients;
+#[path = "../nostr_live.rs"]
+mod nostr_live;
 #[path = "../probe_address.rs"]
 mod probe_address;
 #[path = "../radio.rs"]

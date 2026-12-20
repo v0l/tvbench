@@ -12,7 +12,7 @@ Shell: the Homebrew Channel root telnet on port 23. `scripts/webos-facts.sh` rep
 | Userland | `od -An -tx1 -N20 /lib/libc.so.6` | `7f 45 4c 46 01 01 01 03 ... 03 00 28 00`: ELF class 32, machine 0x28 (ARM). Every app and library checked is 32 bit: `/bin/busybox`, `libmali.so`, `libNDL_directmedia.so`, `ld-linux.so.3`, the Netflix binary, and `/proc/PID/exe` of the compositor and audiod |
 | 64 bit loader | `ls -la /lib/ld-linux-aarch64.so.1` | a dangling link to `../lib64/...`; `/usr/lib64` holds 19 files and only a plain 64 bit libc, no GPU or Wayland libraries. A 64 bit app has no graphics stack to link |
 | ABI | `od -An -tx1 -j36 -N4 libmali.so` | `00 02 00 05`: EABI5 with the soft float flag. Rust target `armv7-unknown-linux-gnueabi` |
-| libc | `/lib/libc.so.6` | glibc 2.39. `libstdc++.so.6.0.32` is present |
+| libc | `/lib/libc.so.6` | glibc 2.39 on the C4 (webOS 11), glibc 2.31 on the 43UQ75006LF (webOS 7.5). `libstdc++.so.6.0.32` is present on the C4 |
 | OS | `luna-send ... osInfo/query` | webOS TV 11.2.0, core 11.2.0-3713, firmware 43.22.04, model `OLED65C44LA.DEKQLJP` |
 | Memory | `/proc/meminfo` | MemTotal 2018540 kB, MemAvailable about 300 MB with Netflix, YouTube, Disney+, the browser and live TV resident, CmaTotal 692224 kB, CmaFree 4 MB |
 | Storage | `df -h` | `/var` 966 MB overlay, `/tmp` 986 MB tmpfs, `/media` 6 GB ext4 (`/dev/mmcblk0p59`, 3.9 GB free), root squashfs read only |
@@ -48,7 +48,7 @@ The ipk has `appinfo.json` (`id`, `version`, `vendor`, `type`, `main`, `title`, 
 
 ## Chosen design
 
-1. Build target `armv7-unknown-linux-gnueabi`, soft float, glibc 2.39 on the TV. Link with the webosbrew `arm-webos-linux-gnueabi_sdk-buildroot` toolchain so the glibc symbol versions are not newer than the TV. The Debian `gcc-arm-linux-gnueabi` linker works for hwmedia's 462 KB test program, the same is the first try for tvbench.
+1. Build target `armv7-unknown-linux-gnueabi`, soft float, glibc 2.31 on the oldest supported TV (webOS 7.5), 2.39 on the C4. Link with the webosbrew `arm-webos-linux-gnueabi_sdk-buildroot` toolchain so the glibc symbol versions are not newer than the TV. The Debian `gcc-arm-linux-gnueabi` linker works for hwmedia's 462 KB test program, the same is the first try for tvbench.
 2. Window and input: a `webos` backend of `tv-app` that does not use winit. It loads the TV's `libSDL2-2.0.so.0` with `dlopen` (as hwmedia does), creates one fullscreen window, and turns SDL events into the events the app already takes (`tv-core` input). Reasons: no `xdg_shell` on the TV, the webOS shell calls are in the TV's SDL, and the opcode of `wl_webos_shell` requests changes between releases ([Wayland notes](https://www.webosbrew.org/develop/guides/wayland)), which SDL-webOS handles.
 3. Rendering: `wgpu` with only the `gles` feature on this target (no `vulkan`), a surface from the SDL window's `wl_display` and `wl_surface`, the GLES 3.2 context from the Mali EGL.
 4. Video: first the hwmedia NDL backend with `PresentTarget::Layer` on the exported window of the SDL window (the TV scales and shows the picture under the UI, and the UI keeps a transparent hole). Fallback, needing no app id: the V4L2 stateful decoder into NV12 frames uploaded as textures.
@@ -83,11 +83,11 @@ Each needs the TV's Developer Mode or a root `ares-install`, which the TV owner 
 `scripts/build webos` builds `tv-app` for `armv7-unknown-linux-gnueabi` with `--no-default-features --features webos`, strips it, packages it with lumina's FFmpeg build in `lib/`, and fails when:
 
 - a needed library is neither in `scripts/webos-tv-libs.txt` (the libraries read from the TV) nor one of the FFmpeg libraries the ipk carries,
-- a glibc symbol is newer than 2.39 (`max_glibc` in `targets.toml`),
+- a glibc symbol is newer than 2.31 (`max_glibc` in `targets.toml`),
 - the binary is over `max_mb`,
 - `libavcodec` or `libavformat` does not report LGPL 2.1 or later (`no-gpl`).
 
-The linker is the Debian `arm-linux-gnueabi-gcc`. The `webos` entry of `targets.toml` names `sysroot = "armel"` (Debian trixie armel `libasound2-dev`, `libc6-dev`, `libgcc-s1`, unpacked by `scripts/make-sysroot.sh` without root) for the ALSA headers cpal's ALSA host builds against, and `ffmpeg = "webos"`: the build runs lumina's `scripts/build-ffmpeg.sh` with `FFMPEG_TARGET_OS=webos` from the pinned lumina checkout once (40 s with 3 jobs), keeps the prefix under the target root keyed by the script's hash, and sets `FFMPEG_DIR` and the runpath `$ORIGIN/lib`. `LUMINA_SRC` points it at another lumina checkout. The newest glibc symbol in the binary and in the FFmpeg libraries is 2.38. CI runs the same entry point on every push in the `webos-cross` job and keeps `dist/webos` as an artifact.
+The linker is the Debian `arm-linux-gnueabi-gcc`. The `webos` entry of `targets.toml` names `sysroot = "armel"` (Debian bullseye armel from archive.debian.org, glibc 2.31, `libasound2-dev`, `libc6-dev`, `libgcc-s1`, unpacked by `scripts/make-sysroot.sh` without root) for the ALSA headers cpal's ALSA host builds against, and `ffmpeg = "webos"`: the build runs lumina's `scripts/build-ffmpeg.sh` with `FFMPEG_TARGET_OS=webos` from the pinned lumina checkout once (40 s with 3 jobs), keeps the prefix under the target root keyed by the script's hash, and sets `FFMPEG_DIR` and the runpath `$ORIGIN/lib`. `LUMINA_SRC` points it at another lumina checkout. The newest glibc symbol in the binary and in the FFmpeg libraries is 2.38. CI runs the same entry point on every push in the `webos-cross` job and keeps `dist/webos` as an artifact.
 
 The `webos` feature leaves out `winit`, `arboard` and the GPU and hwmedia parts of lumina, and turns on `wgpu/gles`, the hwmedia `webos` backend, and lumina-video-core with `ffmpeg`. The glass_bench_render crate still enables the Vulkan backend of wgpu, which loads `libvulkan` at run time and finds none on the TV, so wgpu falls to GLES; dropping it needs a feature on glass_bench_render. The CUDA, NVDEC, VA-API and Vulkan Video backends of hwmedia are not compiled. The default `desktop` feature keeps today's build.
 
@@ -171,7 +171,7 @@ Install from a release: download `tvbench-<tag>-webos-armv7.ipk`, check it again
 
 | Item | State |
 |---|---|
-| 32 bit soft float userland, glibc 2.39, 4 cores | read |
+| 32 bit soft float userland, glibc 2.39 (C4) or 2.31 (43UQ75006LF), 4 cores | read |
 | Wayland socket and globals | read |
 | GLES 3.2 string in `libmali`, no Vulkan symbols | read from the library file, no context made |
 | 3840x2160 at 60 Hz offered by the compositor | read |

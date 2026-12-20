@@ -11,10 +11,14 @@ use crate::play_metrics::FeedMeter;
 pub type SharedClock = Arc<dyn Fn() -> f64 + Send + Sync>;
 
 pub struct FeedState {
-    decoder: Box<PresentedVideoDecoder>,
+    decoder: Arc<Mutex<Box<PresentedVideoDecoder>>>,
     waiting: VecDeque<Chunk>,
     pacer: DecodePacer,
     anchor: Option<(i64, f64)>,
+    free_run: bool,
+    in_hand: bool,
+    generation: u64,
+    frame_us: Option<i64>,
     skipping: bool,
     awaiting_key: bool,
     paused: bool,
@@ -30,10 +34,14 @@ impl FeedState {
         let mut meter = FeedMeter::default();
         meter.set_frame_interval_us(frame_us);
         FeedState {
-            decoder,
+            decoder: Arc::new(Mutex::new(decoder)),
             waiting: VecDeque::new(),
             pacer: DecodePacer::default(),
             anchor: None,
+            free_run: false,
+            in_hand: false,
+            generation: 0,
+            frame_us,
             skipping: false,
             awaiting_key: true,
             paused: false,
@@ -43,6 +51,17 @@ impl FeedState {
             dropped: 0,
             error: None,
         }
+    }
+
+    pub fn set_free_run(&mut self, on: bool) {
+        self.free_run = on;
+    }
+
+    fn retry_secs(&self) -> Option<f64> {
+        self.free_run
+            .then_some(self.frame_us)
+            .flatten()
+            .map(|us| us as f64 / 1e6)
     }
 
     pub fn push(&mut self, chunk: Chunk) {
@@ -66,12 +85,89 @@ impl FeedState {
         self.anchor = Some((sample, now));
     }
 
+    fn decoder(&self) -> MutexGuard<'_, Box<PresentedVideoDecoder>> {
+        self.decoder.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     fn poll_decoder(&mut self) {
-        while let Some(e) = self.decoder.poll() {
+        let polled: Vec<_> = {
+            let mut decoder = self.decoder();
+            std::iter::from_fn(|| decoder.poll()).collect()
+        };
+        self.note_events(polled);
+    }
+
+    fn note_events(&mut self, polled: Vec<Event<PresentEvent>>) {
+        for e in polled {
             if let Event::Error(err) = &e {
                 self.error = Some(err.to_string());
             }
             self.events.push_back(e);
+        }
+    }
+
+    fn restart(&mut self) {
+        self.generation += 1;
+        self.waiting.clear();
+        self.pacer.clear();
+        self.skipping = false;
+        self.awaiting_key = true;
+        self.anchor = None;
+        self.events.clear();
+        self.error = None;
+        self.meter.restart();
+    }
+
+    fn idle_poll_secs(&self) -> Option<f64> {
+        if self.paused || self.error.is_some() {
+            return None;
+        }
+        self.retry_secs()
+    }
+
+    fn take_free_run_chunk(&mut self) -> Option<Chunk> {
+        if !self.free_run || self.paused || self.error.is_some() {
+            return None;
+        }
+        loop {
+            let chunk = self.waiting.pop_front()?;
+            if self.awaiting_key && !chunk.key {
+                self.pacer.release();
+                continue;
+            }
+            self.in_hand = true;
+            return Some(chunk);
+        }
+    }
+
+    fn free_run_result(
+        &mut self,
+        now: f64,
+        pts_us: i64,
+        generation: u64,
+        result: Result<(), SubmitError<Chunk>>,
+        polled: Vec<Event<PresentEvent>>,
+    ) -> Option<f64> {
+        self.in_hand = false;
+        if generation != self.generation {
+            return Some(0.0);
+        }
+        self.note_events(polled);
+        match result {
+            Ok(()) => {
+                self.awaiting_key = false;
+                self.meter.sent(now, pts_us, None);
+                self.pacer.release();
+                Some(0.0)
+            }
+            Err(SubmitError::Full(chunk)) => {
+                self.waiting.push_front(chunk);
+                self.retry_secs()
+            }
+            Err(SubmitError::Failed(e, _)) => {
+                self.error = Some(e.to_string());
+                None
+            }
         }
     }
 
@@ -84,7 +180,12 @@ impl FeedState {
             let front = self.waiting.front()?;
             let clock = self.estimate(now);
             let due = self.pacer.deadline().unwrap_or(front.pts_us);
-            match video_gate(due, front.key, clock, self.skipping) {
+            let gate = if self.free_run {
+                Gate::Submit
+            } else {
+                video_gate(due, front.key, clock, self.skipping)
+            };
+            match gate {
                 Gate::Wait => {
                     let c = clock?;
                     return Some((due - VIDEO_LEAD_US - c).max(0) as f64 / 1e6);
@@ -102,18 +203,22 @@ impl FeedState {
                         self.pacer.release();
                         continue;
                     }
-                    match self.decoder.submit(chunk) {
+                    let submitted = self.decoder().submit(chunk);
+                    match submitted {
                         Ok(()) => {
                             self.awaiting_key = false;
-                            self.meter.sent(now, due, clock);
+                            self.meter.sent(now, due, clock.filter(|_| !self.free_run));
                             self.skipping = false;
                             self.pacer.release();
                             self.poll_decoder();
+                            if self.free_run {
+                                return Some(0.0);
+                            }
                         }
                         Err(SubmitError::Full(chunk)) => {
                             self.waiting.push_front(chunk);
                             self.poll_decoder();
-                            return None;
+                            return self.retry_secs();
                         }
                         Err(SubmitError::Failed(e, _)) => {
                             self.error = Some(e.to_string());
@@ -134,6 +239,16 @@ pub struct VideoFeed {
     thread: Option<JoinHandle<()>>,
 }
 
+fn submit_unlocked(
+    decoder: &Arc<Mutex<Box<PresentedVideoDecoder>>>,
+    chunk: Chunk,
+) -> (Result<(), SubmitError<Chunk>>, Vec<Event<PresentEvent>>) {
+    let mut decoder = decoder.lock().unwrap_or_else(|e| e.into_inner());
+    let result = decoder.submit(chunk);
+    let polled = std::iter::from_fn(|| decoder.poll()).collect();
+    (result, polled)
+}
+
 fn run(shared: Shared, clock: SharedClock) {
     let (lock, cv) = &*shared;
     let mut st = lock.lock().unwrap_or_else(|e| e.into_inner());
@@ -141,7 +256,25 @@ fn run(shared: Shared, clock: SharedClock) {
         if st.closed {
             return;
         }
-        let next = st.step(clock());
+        let next = if st.free_run {
+            match st.take_free_run_chunk() {
+                None => {
+                    st.poll_decoder();
+                    st.idle_poll_secs()
+                }
+                Some(chunk) => {
+                    let decoder = st.decoder.clone();
+                    let pts_us = chunk.pts_us;
+                    let generation = st.generation;
+                    drop(st);
+                    let (result, polled) = submit_unlocked(&decoder, chunk);
+                    st = lock.lock().unwrap_or_else(|e| e.into_inner());
+                    st.free_run_result(clock(), pts_us, generation, result, polled)
+                }
+            }
+        } else {
+            st.step(clock())
+        };
         st = match next {
             Some(secs) => {
                 cv.wait_timeout(st, Duration::from_secs_f64(secs))
@@ -158,11 +291,11 @@ impl VideoFeed {
         decoder: Box<PresentedVideoDecoder>,
         frame_us: Option<i64>,
         clock: SharedClock,
+        free_run: bool,
     ) -> VideoFeed {
-        let shared: Shared = Arc::new((
-            Mutex::new(FeedState::new(decoder, frame_us)),
-            Condvar::new(),
-        ));
+        let mut state = FeedState::new(decoder, frame_us);
+        state.set_free_run(free_run);
+        let shared: Shared = Arc::new((Mutex::new(state), Condvar::new()));
         let s = shared.clone();
         let c = clock.clone();
         let thread = std::thread::Builder::new()
@@ -188,26 +321,37 @@ impl VideoFeed {
         let now = (self.clock)();
         let mut st = self.state();
         st.push(chunk);
-        st.step(now);
+        if !st.free_run {
+            st.step(now);
+        }
         drop(st);
         self.wake();
     }
 
     pub fn waiting(&self) -> usize {
-        self.state().waiting.len()
+        let st = self.state();
+        st.waiting.len() + usize::from(st.in_hand)
     }
 
     pub fn set_clock(&self, sample: Option<i64>) {
         let now = (self.clock)();
         let mut st = self.state();
         st.set_clock(now, sample);
-        st.step(now);
+        if !st.free_run {
+            st.step(now);
+        }
         drop(st);
         self.wake();
     }
 
     pub fn set_paused(&self, on: bool) {
-        self.state().paused = on;
+        let mut st = self.state();
+        st.paused = on;
+        let paused = st.decoder().set_paused(on);
+        if let Err(e) = paused {
+            st.error = Some(e.to_string());
+        }
+        drop(st);
         self.wake();
     }
 
@@ -222,27 +366,30 @@ impl VideoFeed {
     }
 
     pub fn flush(&self) -> Result<FlushId, String> {
-        let id = self.state().decoder.flush().map_err(|e| e.to_string());
+        let id = self.state().decoder().flush().map_err(|e| e.to_string());
         self.wake();
         id
     }
 
     pub fn reset(&self) -> Result<(), String> {
-        let mut st = self.state();
-        st.waiting.clear();
-        st.pacer.clear();
-        st.skipping = false;
-        st.awaiting_key = true;
-        st.anchor = None;
-        st.events.clear();
-        st.error = None;
-        st.meter.restart();
-        st.decoder.reset().map_err(|e| e.to_string())
+        let decoder = {
+            let mut st = self.state();
+            st.restart();
+            st.decoder.clone()
+        };
+        let reset = decoder
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .reset()
+            .map_err(|e| e.to_string());
+        self.wake();
+        reset
     }
 
     pub fn with_decoder<R>(&self, f: impl FnOnce(&mut PresentedVideoDecoder) -> R) -> R {
-        let mut st = self.state();
-        f(st.decoder.as_mut())
+        let decoder = self.state().decoder.clone();
+        let mut decoder = decoder.lock().unwrap_or_else(|e| e.into_inner());
+        f(decoder.as_mut())
     }
 
     pub fn dropped(&self) -> u64 {
@@ -252,14 +399,15 @@ impl VideoFeed {
     pub fn fill(&self, r: &mut crate::player::PipelineReading) {
         let st = self.state();
         st.meter.fill_sends(r);
-        r.feed.get_or_insert_with(Default::default).held_video = st.waiting.len();
+        let f = r.feed.get_or_insert_with(Default::default);
+        f.held_video = st.waiting.len();
     }
 
     pub fn close(&mut self) {
         {
             let mut st = self.state();
             st.closed = true;
-            st.decoder.close();
+            st.decoder().close();
         }
         self.wake();
         if let Some(t) = self.thread.take() {
@@ -381,6 +529,93 @@ mod tests {
         let mut r = crate::player::PipelineReading::default();
         st.meter.fill_sends(&mut r);
         assert_eq!(r.feed.unwrap().sent, 7);
+    }
+
+    #[test]
+    fn a_platform_clocked_feed_hands_over_chunks_without_an_app_clock_or_the_state_lock() {
+        let sent = |st: &FeedState| {
+            let mut r = crate::player::PipelineReading::default();
+            st.meter.fill_sends(&mut r);
+            (r.feed.map(|f| f.sent).unwrap_or(0), r.late_frames)
+        };
+        let chunks = || (0..5i64).map(|i| Chunk::new(vec![0; 64], i * FRAME_US, i == 0));
+
+        let mut gated = FeedState::new(decoder(), Some(FRAME_US));
+        chunks().for_each(|c| gated.push(c));
+        assert_eq!(gated.step(0.0), None);
+        assert_eq!(sent(&gated).0, 0, "the app paced feed waits for its clock");
+        assert!(gated.take_free_run_chunk().is_none());
+
+        let mut free = FeedState::new(decoder(), Some(FRAME_US));
+        free.set_free_run(true);
+        chunks().for_each(|c| free.push(c));
+        for n in 1..=5u64 {
+            let chunk = free.take_free_run_chunk().expect("a waiting chunk");
+            assert!(free.in_hand, "a chunk on its way still counts as waiting");
+            let pts_us = chunk.pts_us;
+            let handle = free.decoder.clone();
+            let (result, polled) = submit_unlocked(&handle, chunk);
+            assert_eq!(
+                free.free_run_result(0.0, pts_us, 0, result, polled),
+                Some(0.0)
+            );
+            assert_eq!(sent(&free).0, n);
+        }
+        assert!(free.take_free_run_chunk().is_none());
+        assert_eq!(sent(&free), (5, Some(0)));
+    }
+
+    #[test]
+    fn a_chunk_that_was_on_its_way_during_a_seek_is_not_put_back_or_counted() {
+        let mut free = FeedState::new(decoder(), Some(FRAME_US));
+        free.set_free_run(true);
+        free.push(Chunk::new(vec![0; 64], 5_000_000, true));
+        let stale = free.take_free_run_chunk().unwrap();
+        let before_seek = free.generation;
+        free.restart();
+        free.push(Chunk::new(vec![0; 64], 90_000_000, true));
+        let wait = free.free_run_result(
+            0.0,
+            stale.pts_us,
+            before_seek,
+            Err(SubmitError::Full(stale)),
+            vec![Event::Output(PresentEvent::Ended)],
+        );
+        assert_eq!(wait, Some(0.0));
+        assert_eq!(free.waiting.len(), 1);
+        assert_eq!(free.waiting.front().unwrap().pts_us, 90_000_000);
+        assert!(
+            free.events.is_empty(),
+            "an end from before the seek must not end the new play"
+        );
+        assert!(!free.in_hand);
+    }
+
+    #[test]
+    fn an_idle_platform_clocked_feed_keeps_polling_so_the_end_of_the_stream_is_seen() {
+        let mut free = FeedState::new(decoder(), Some(FRAME_US));
+        free.set_free_run(true);
+        assert!(free.take_free_run_chunk().is_none());
+        assert_eq!(
+            free.idle_poll_secs(),
+            Some(FRAME_US as f64 / 1e6),
+            "with nothing to send the feed still wakes once a frame"
+        );
+        free.paused = true;
+        assert_eq!(free.idle_poll_secs(), None);
+    }
+
+    #[test]
+    fn a_platform_that_is_full_gets_the_same_chunk_again_one_frame_later() {
+        let mut free = FeedState::new(decoder(), Some(FRAME_US));
+        free.set_free_run(true);
+        free.push(Chunk::new(vec![0; 64], 0, true));
+        let chunk = free.take_free_run_chunk().unwrap();
+        let wait = free.free_run_result(0.0, 0, 0, Err(SubmitError::Full(chunk)), Vec::new());
+        assert_eq!(wait, Some(FRAME_US as f64 / 1e6));
+        assert_eq!(free.waiting.len(), 1);
+        assert!(!free.in_hand);
+        assert!(free.awaiting_key, "the key chunk is still to be sent");
     }
 
     #[test]

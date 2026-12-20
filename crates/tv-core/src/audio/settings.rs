@@ -307,11 +307,13 @@ mod tests {
                     format: Format::Lpcm,
                     max_channels: pcm,
                     rates_hz: vec![48000],
+                    detail: 0,
                 },
                 Sad {
                     format: Format::TrueHd,
                     max_channels: 8,
                     rates_hz: vec![48000],
+                    detail: 0,
                 },
             ],
         )

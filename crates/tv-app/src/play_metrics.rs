@@ -15,7 +15,11 @@ pub struct Series {
 
 impl Default for Series {
     fn default() -> Self {
-        Series { buf: [0.0; SAMPLES], len: 0, at: 0 }
+        Series {
+            buf: [0.0; SAMPLES],
+            len: 0,
+            at: 0,
+        }
     }
 }
 
@@ -63,6 +67,7 @@ pub struct FeedReading {
     pub ndl_queue_empty: u64,
     pub held_video: usize,
     pub sink_delay_ms: Option<f32>,
+    pub last_sent_pts_us: Option<i64>,
     pub resample_adjust: Option<f64>,
     pub read_ahead_kb: Option<u64>,
     pub read_ahead_dry: u64,
@@ -86,6 +91,7 @@ pub struct FeedMeter {
     last_send: Option<f64>,
     last_feed: Option<f64>,
     last_due: Option<i64>,
+    last_sent_pts_us: Option<i64>,
     due_steps: Series,
     learned: bool,
     frame_us: Option<i64>,
@@ -123,6 +129,7 @@ impl FeedMeter {
             self.send_gap.push(((now - t) * 1000.0) as f32);
         }
         self.last_send = Some(now);
+        self.last_sent_pts_us = Some(due_us);
         if let Some(c) = clock_us {
             let lead = (due_us - c) as f32 / 1000.0;
             self.lead.push(lead);
@@ -184,7 +191,11 @@ impl FeedMeter {
         f.recent_send_gaps_ms = self.send_gap.recent(SAMPLES);
         f.recent_send_leads_ms = self.lead.recent(SAMPLES);
         f.due_jumps += self.due_jumps;
-        f.frame_interval_ms = self.frame_us.map(|u| u as f32 / 1000.0).or(f.frame_interval_ms);
+        f.last_sent_pts_us = self.last_sent_pts_us;
+        f.frame_interval_ms = self
+            .frame_us
+            .map(|u| u as f32 / 1000.0)
+            .or(f.frame_interval_ms);
     }
 
     pub fn fill_pump(&self, r: &mut PipelineReading, now: f64) {
@@ -221,7 +232,11 @@ impl UiMeter {
     }
 
     pub fn fps(&self) -> Option<f32> {
-        self.interval_ms.stats().map(|s| s.median_ms).filter(|v| *v > 0.0).map(|v| 1000.0 / v)
+        self.interval_ms
+            .stats()
+            .map(|s| s.median_ms)
+            .filter(|v| *v > 0.0)
+            .map(|v| 1000.0 / v)
     }
 }
 
@@ -230,11 +245,13 @@ fn dash<T: std::fmt::Display>(v: Option<T>) -> String {
 }
 
 fn spread(v: Option<WaitStats>) -> String {
-    v.map(|s| format!("{:.1}/{:.1}", s.median_ms, s.p99_ms)).unwrap_or_else(|| "-".into())
+    v.map(|s| format!("{:.1}/{:.1}", s.median_ms, s.p99_ms))
+        .unwrap_or_else(|| "-".into())
 }
 
 fn mbit_kb(v: Option<u32>) -> String {
-    v.map(|kb| format!("{:.1}", kb as f64 * 8.0 / 1000.0)).unwrap_or_else(|| "-".into())
+    v.map(|kb| format!("{:.1}", kb as f64 * 8.0 / 1000.0))
+        .unwrap_or_else(|| "-".into())
 }
 
 fn decode_path(r: &PipelineReading) -> String {
@@ -248,7 +265,9 @@ fn decode_path(r: &PipelineReading) -> String {
 pub fn stats_lines(ui: &UiMeter, r: Option<&PipelineReading>) -> Vec<String> {
     let mut out = vec![format!(
         "ui {} fps  frame {} ms  interval {} ms  stalls {}",
-        ui.fps().map(|v| format!("{v:.0}")).unwrap_or_else(|| "-".into()),
+        ui.fps()
+            .map(|v| format!("{v:.0}"))
+            .unwrap_or_else(|| "-".into()),
         spread(ui.frame_ms.stats()),
         spread(ui.interval_ms.stats()),
         ui.stalls
@@ -357,14 +376,45 @@ fn shown_log(r: &PipelineReading) -> String {
     }
 }
 
+fn secs_or_dash(us: Option<i64>) -> String {
+    us.map_or_else(|| "-".into(), |v| format!("{:.3}", v as f64 / 1e6))
+}
+
+fn gap_ms(from_us: Option<i64>, to_us: Option<i64>) -> String {
+    match (from_us, to_us) {
+        (Some(a), Some(b)) => format!("{:+.0}", (a - b) as f64 / 1000.0),
+        _ => "-".into(),
+    }
+}
+
+pub fn sync_line(r: &PipelineReading) -> String {
+    let f = r.feed.clone().unwrap_or_default();
+    let audio_us = Some((f.position_secs * 1e6) as i64);
+    format!(
+        "sync audio {} sent {} | sent-audio {} ms",
+        secs_or_dash(audio_us),
+        secs_or_dash(f.last_sent_pts_us),
+        gap_ms(f.last_sent_pts_us, audio_us),
+    )
+}
+
 pub fn log_line(ui: &UiMeter, r: &PipelineReading) -> String {
+    let mut line = log_line_base(ui, r);
+    line.push_str(" | ");
+    line.push_str(&sync_line(r));
+    line
+}
+
+fn log_line_base(ui: &UiMeter, r: &PipelineReading) -> String {
     let f = r.feed.clone().unwrap_or_default();
     let health = r.audio_health.clone().unwrap_or_default();
     format!(
         "metrics pos {:.1} {}ui_fps {} ui_frame {} ui_int {} stalls {} sent {} dropped {} late {} jumps {} send_gap {} feed_gap {} lead {} ndl_q {} ndl_min {} ndl_empty {} held {} audio_ms {} sink_ms {} underruns {} adjust {} ra_kb {} ra_pct {} dry {} net_1s {} net_10s {}",
         f.position_secs,
         shown_log(r),
-        ui.fps().map(|v| format!("{v:.0}")).unwrap_or_else(|| "-".into()),
+        ui.fps()
+            .map(|v| format!("{v:.0}"))
+            .unwrap_or_else(|| "-".into()),
         spread(ui.frame_ms.stats()),
         spread(ui.interval_ms.stats()),
         ui.stalls,
@@ -380,9 +430,13 @@ pub fn log_line(ui: &UiMeter, r: &PipelineReading) -> String {
         f.ndl_queue_empty,
         f.held_video,
         dash(health.buffer_ms),
-        f.sink_delay_ms.map(|v| format!("{v:.0}")).unwrap_or_else(|| "-".into()),
+        f.sink_delay_ms
+            .map(|v| format!("{v:.0}"))
+            .unwrap_or_else(|| "-".into()),
         dash(health.underruns),
-        f.resample_adjust.map(|v| format!("{v:.4}")).unwrap_or_else(|| "-".into()),
+        f.resample_adjust
+            .map(|v| format!("{v:.4}"))
+            .unwrap_or_else(|| "-".into()),
         dash(f.read_ahead_kb),
         dash(r.buffer_percent),
         f.read_ahead_dry,
@@ -394,6 +448,23 @@ pub fn log_line(ui: &UiMeter, r: &PipelineReading) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_sync_line_prints_the_audio_and_sent_positions_and_their_gap() {
+        let r = PipelineReading {
+            feed: Some(FeedReading {
+                position_secs: 100.0,
+                last_sent_pts_us: Some(100_300_000),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert_eq!(
+            sync_line(&r),
+            "sync audio 100.000 sent 100.300 | sent-audio +300 ms"
+        );
+        assert!(sync_line(&PipelineReading::default()).contains("sent - |"));
+    }
 
     #[test]
     fn series_stats_come_from_the_last_samples_only() {
@@ -447,7 +518,11 @@ mod tests {
     fn the_frame_interval_is_learned_from_display_order_steps() {
         let mut m = FeedMeter::default();
         for i in 0..20 {
-            m.sent(i as f64 * 0.04, i * 41_708 + if i >= 12 { 83_416 } else { 0 }, None);
+            m.sent(
+                i as f64 * 0.04,
+                i * 41_708 + if i >= 12 { 83_416 } else { 0 },
+                None,
+            );
         }
         assert_eq!(m.frame_interval_us(), Some(41_708));
         assert_eq!(m.due_jumps, 1);
@@ -469,17 +544,32 @@ mod tests {
         u.frame(5.0, 8.3);
         let mut r = PipelineReading {
             decoder: Some(crate::player::DecoderPick::named("hwmedia:nvidia", true)),
-            shown: Some(ShownReading { shown_fps: 25.0, shown: 9, ..Default::default() }),
+            shown: Some(ShownReading {
+                shown_fps: 25.0,
+                shown: 9,
+                ..Default::default()
+            }),
             ..PipelineReading::default()
         };
         let text = stats_lines(&u, Some(&r)).join("\n");
         for word in ["shown 25.0 fps", "shown interval", "unseen"] {
             assert!(text.contains(word), "{word} missing from {text}");
         }
-        for word in ["send gap", "ndl queue", "jumps", "read ahead", "net ", " - "] {
+        for word in [
+            "send gap",
+            "ndl queue",
+            "jumps",
+            "read ahead",
+            "net ",
+            " - ",
+        ] {
             assert!(!text.contains(word), "{word} drawn on desktop: {text}");
         }
-        r.feed = Some(FeedReading { sent: 4, read_ahead_kb: Some(10), ..Default::default() });
+        r.feed = Some(FeedReading {
+            sent: 4,
+            read_ahead_kb: Some(10),
+            ..Default::default()
+        });
         let text = stats_lines(&u, Some(&r)).join("\n");
         for word in ["send gap", "ndl queue", "read ahead"] {
             assert!(text.contains(word), "{word} missing from {text}");
@@ -491,7 +581,12 @@ mod tests {
         let mut u = UiMeter::default();
         u.frame(5.0, 33.0);
         let r = PipelineReading {
-            feed: Some(FeedReading { sent: 1, read_ahead_kb: Some(1), sink_delay_ms: Some(5.0), ..Default::default() }),
+            feed: Some(FeedReading {
+                sent: 1,
+                read_ahead_kb: Some(1),
+                sink_delay_ms: Some(5.0),
+                ..Default::default()
+            }),
             audio_health: Some(crate::audio_health::AudioHealth {
                 buffer_ms: Some(10),
                 underruns: Some(0),
@@ -500,7 +595,19 @@ mod tests {
             ..Default::default()
         };
         let text = stats_lines(&u, Some(&r)).join("\n");
-        for word in ["fps", "frame", "sent", "dropped", "late", "lead", "ndl queue", "audio buffer", "underruns", "read ahead", "net"] {
+        for word in [
+            "fps",
+            "frame",
+            "sent",
+            "dropped",
+            "late",
+            "lead",
+            "ndl queue",
+            "audio buffer",
+            "underruns",
+            "read ahead",
+            "net",
+        ] {
             assert!(text.contains(word), "{word} missing from {text}");
         }
         assert!(log_line(&u, &r).starts_with("metrics pos "));

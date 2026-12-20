@@ -25,6 +25,8 @@ mod overlay_effect_stills;
 mod play_claim;
 #[path = "../playback_info_panel.rs"]
 mod playback_info_panel;
+#[path = "../playback_options_panel.rs"]
+mod playback_options_panel;
 #[path = "../playback_outlook.rs"]
 mod playback_outlook;
 #[path = "../player_flow.rs"]

@@ -61,6 +61,7 @@ pub enum Outcome {
     OpenPower,
     OpenAbout(crate::view_about::Page),
     OpenFixMatch(Box<MediaItem>),
+    OpenPlaybackOptions(Box<MediaItem>, MediaId),
     OpenChannels,
     PlayLive(MediaId),
     OpenTuner,

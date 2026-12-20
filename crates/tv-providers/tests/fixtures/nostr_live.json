@@ -1,0 +1,130 @@
+{
+ "captured_at": 1797769732,
+ "older": {
+  "kind": 30311,
+  "id": "6635e7681a1b92352a038406f602e67925abaaa7acf77c8229cca282ab350c2a",
+  "pubkey": "cf45a6ba1363ad7ed213a078e710d24115ae721c9b47bd1ebf4458eaefb4c2a5",
+  "created_at": 1797769189,
+  "tags": [
+   [
+    "d",
+    "e44023c1-ec4d-4da7-a895-6b0a8dbca0d9"
+   ],
+   [
+    "status",
+    "live"
+   ],
+   [
+    "starts",
+    "1797767798"
+   ],
+   [
+    "title",
+    "Bench Radio"
+   ],
+   [
+    "image",
+    "https://api-uk.zap.stream/e44023c1-ec4d-4da7-a895-6b0a8dbca0d9/thumb.webp?n=1797768998"
+   ],
+   [
+    "t",
+    "radio"
+   ],
+   [
+    "current_participants",
+    "14"
+   ],
+   [
+    "p",
+    "63fe6318dc58583cfe16810f86dd09e18bfd76aabc24a0081ce2856f330504ed",
+    "",
+    "host"
+   ],
+   [
+    "service",
+    "https://api-uk.zap.stream/api/v1"
+   ],
+   [
+    "streaming",
+    "https://api-uk.zap.stream/e44023c1-ec4d-4da7-a895-6b0a8dbca0d9/hls/live.m3u8"
+   ],
+   [
+    "streaming",
+    "moq://api-uk.zap.stream:1443/"
+   ]
+  ],
+  "content": "",
+  "sig": "be84a55cb72345cb5a7995458e22e568c470d499ac52dc09ccaa44e810cbf5dd72b8b0839b4fccaf73b558b9e80e838429c7a1b90f9e9d48915e10ef901334d3"
+ },
+ "newer": {
+  "kind": 30311,
+  "id": "50ae5a35caf5c2098270d820112462f4fcb67e599e5b447f3e0d39ff534d11d9",
+  "pubkey": "cf45a6ba1363ad7ed213a078e710d24115ae721c9b47bd1ebf4458eaefb4c2a5",
+  "created_at": 1797769732,
+  "tags": [
+   [
+    "d",
+    "e44023c1-ec4d-4da7-a895-6b0a8dbca0d9"
+   ],
+   [
+    "status",
+    "live"
+   ],
+   [
+    "starts",
+    "1797767798"
+   ],
+   [
+    "title",
+    "Bench Radio"
+   ],
+   [
+    "image",
+    "https://api-uk.zap.stream/e44023c1-ec4d-4da7-a895-6b0a8dbca0d9/thumb.webp?n=1797769598"
+   ],
+   [
+    "t",
+    "radio"
+   ],
+   [
+    "current_participants",
+    "13"
+   ],
+   [
+    "p",
+    "63fe6318dc58583cfe16810f86dd09e18bfd76aabc24a0081ce2856f330504ed",
+    "",
+    "host"
+   ],
+   [
+    "service",
+    "https://api-uk.zap.stream/api/v1"
+   ],
+   [
+    "streaming",
+    "https://api-uk.zap.stream/e44023c1-ec4d-4da7-a895-6b0a8dbca0d9/hls/live.m3u8"
+   ],
+   [
+    "streaming",
+    "moq://api-uk.zap.stream:1443/"
+   ]
+  ],
+  "content": "",
+  "sig": "dcd60d117611c11d943e91b575588e538fdac41a59c28a3e29445d4b7f17e5e2ca5c0f5bd097317f3ee0114af85dbc0a01a8c74fcfc88ae796b738ab11656d40"
+ },
+ "profile": {
+  "kind": 0,
+  "id": "327ffde7931607a0273d3eab0c70b05c9898434b8526cc1efda8fa6ffbcd7e5e",
+  "pubkey": "63fe6318dc58583cfe16810f86dd09e18bfd76aabc24a0081ce2856f330504ed",
+  "created_at": 1793612106,
+  "tags": [
+   [
+    "client",
+    "Phoenix",
+    "31990:84de35e2584d2b144aae823c9ed0b0f3deda09648530b93d1a2a146d1dea9864:app-profile"
+   ]
+  ],
+  "content": "{\"name\":\"Kieran\",\"nip05\":\"kieran@snort.social\",\"lud16\":\"kieran@zap.stream\",\"picture\":\"https://nostr.download/badf00883206b4b64c811bb8e320c24625cf835004ca052306848f4f92fa9a0a.webp\",\"website\":\"https://zap.stream\",\"display_name\":\"Kieran\"}",
+  "sig": "29aa3953c4f3bbcf056a779aabf907af957f3e794a36c435bdbb0b6b5da5e26aed2a7c85992a9fc56083aeeba2a24f06ba0d1e78c0360031d4640f9d5125e1c7"
+ }
+}

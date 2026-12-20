@@ -98,6 +98,7 @@ pub mod pick_cards;
 pub mod platform;
 #[cfg(all(target_os = "linux", any(feature = "desktop", feature = "webos")))]
 pub mod play_cli;
+pub mod source_cli;
 pub mod play_failure;
 pub mod play_metrics;
 pub mod playback;
@@ -131,6 +132,8 @@ pub mod stream_need;
 pub mod stream_tap;
 pub mod view_about;
 pub mod view_fixmatch;
+pub mod playback_options;
+pub mod view_playback_options;
 pub mod view_live;
 pub mod view_logs;
 pub mod view_metadata;

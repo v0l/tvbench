@@ -202,6 +202,7 @@ pub struct App {
     last_dt: f32,
     pub playing: Option<MediaId>,
     pub playback: Playback,
+    planner: crate::playback_options::Planner,
     pub controls: crate::controls::Controls,
     pub pause_card: bool,
     pub player_hits: crate::overlay_view::PlayerHits,
@@ -484,6 +485,7 @@ impl App {
             sources_failing: false,
             details: Vec::new(),
             panel: None,
+            planner: crate::playback_options::default_planner(),
             zap_list: Vec::new(),
             zap_job: None,
             zap_pending: None,
@@ -1296,6 +1298,16 @@ impl App {
             Outcome::OpenFixMatch(item) => {
                 self.panel = Some(Box::new(crate::view_fixmatch::FixMatchView::new(&item)));
             }
+            Outcome::OpenPlaybackOptions(item, id) => {
+                self.panel = Some(Box::new(
+                    crate::view_playback_options::PlaybackOptionsView::new(
+                        &item,
+                        id,
+                        self.planner.clone(),
+                        &self.env,
+                    ),
+                ));
+            }
             Outcome::OpenMetadata => {
                 log::info!("panel metadata opened");
                 self.panel = Some(Box::new(crate::view_metadata::MetadataView::new(&self.env)));
@@ -2101,6 +2113,10 @@ impl App {
         Some(self.playback.player.reading())
     }
 
+    pub fn last_player_poll_ms(&self) -> f32 {
+        self.playback.last_poll_ms
+    }
+
     pub fn metrics_log_line(&mut self, now_secs: f64) -> Option<String> {
         let stats = self.play_stats()?;
         self.debug_osd.log_due(now_secs, &stats)
@@ -2474,6 +2490,7 @@ impl App {
 
     #[cfg(any(feature = "webos", feature = "desktop"))]
     pub fn use_presented(&mut self, player: crate::presented_player::PresentedPlayer) {
+        self.planner = player.planner();
         self.playback = Playback::new(Box::new(player));
         self.presented = true;
     }
@@ -3051,6 +3068,15 @@ impl App {
         };
         self.details
             .push(DetailsView::with_result(item, Ok(d), from, &self.env));
+    }
+
+    pub fn use_planner(&mut self, planner: crate::playback_options::Planner) {
+        self.planner = planner;
+    }
+
+    pub fn open_playback_options(&mut self, item: MediaItem) {
+        let id = item.id.clone();
+        self.apply(Outcome::OpenPlaybackOptions(Box::new(item), id));
     }
 
     pub fn open_fix_match(&mut self, item: MediaItem) {

@@ -304,17 +304,7 @@ impl Radio {
 
 #[async_trait]
 impl Provider for Radio {
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn display_name(&self) -> &str {
-        &self.name
-    }
-
-    fn icon(&self) -> &str {
-        "radio"
-    }
+    named_source!("radio");
 
     fn capabilities(&self) -> Vec<Capability> {
         vec![

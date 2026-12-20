@@ -329,6 +329,7 @@ fn the_now_playing_and_transport_stills_at_both_sizes() {
 
 fn now_playing_pixels(w: f32, h: f32) -> (u32, u32, Vec<u8>) {
     let (mut app, mut st) = start(w, h);
+    tv_app::stills::freeze(&mut app);
     app.set_video_live(false);
     app.env.settings.reduced = true;
     let started = std::time::Instant::now();

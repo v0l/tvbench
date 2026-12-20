@@ -156,6 +156,33 @@ fn about() -> App {
     a
 }
 
+fn playback_options() -> App {
+    let options = (0..24)
+        .map(|i| tv_app::playback_options::PlanOption {
+            stage: "audio route".into(),
+            name: format!("Dolby Digital Plus, 6 channels, decode {i}"),
+            state: tv_app::playback_options::OptionState::Alternative,
+            reason: "ranked below the chosen route".into(),
+        })
+        .collect::<Vec<_>>();
+    let mut a = stress();
+    a.use_planner(Arc::new(move |_| Ok(options.clone())));
+    a.open_playback_options(tv_core::media::MediaItem::new(
+        tv_core::media::MediaId::new("demo", "s-long"),
+        tv_core::media::MediaKind::Movie,
+        "Evening Orchestra",
+    ));
+    for _ in 0..200 {
+        a.step(1.0 / 60.0);
+        if !a.panel_busy() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(a.panel_rows().len(), 24);
+    a
+}
+
 fn metadata() -> App {
     let mut a = stress();
     a.open_metadata();
@@ -387,6 +414,11 @@ const TABLE: &[Entry] = &[
         view: "view_about",
         how: "Settings, About licences panel",
         open: about,
+    },
+    Entry {
+        view: "view_playback_options",
+        how: "Details, Playback options panel with 24 options",
+        open: playback_options,
     },
     Entry {
         view: "view_metadata",
@@ -658,6 +690,7 @@ fn is_flow_view(view: &str) -> bool {
             | "view_metadata"
             | "view_scan"
             | "view_fixmatch"
+            | "view_playback_options"
     )
 }
 

@@ -368,7 +368,7 @@ impl Connector for JellyfinConnector {
             .unwrap_or_else(crate::discovery::broadcast_target);
         let routes = if std::env::var("TVBENCH_DISCOVERY_TARGET").is_err() {
             let target = std::net::SocketAddr::from((crate::mdns::GROUP, crate::mdns::PORT));
-            Some(crate::lan::routes_for(target, &crate::lan::interfaces()))
+            Some(crate::lan::routes_on(target, &crate::lan::interfaces()))
         } else {
             None
         };
@@ -691,6 +691,33 @@ pub fn dlna_spec() -> ConfigSpec {
         Field::option("container", "Start container", FieldKind::Text)
             .default("0")
             .help("The id of the container to start at. 0 is the top of the server"),
+    )
+}
+
+pub const NOSTR_DEFAULT_RELAYS: &str =
+    "wss://relay.primal.net wss://relay.snort.social wss://nos.lol wss://relay.zap.stream";
+
+pub fn nostr_live_spec() -> ConfigSpec {
+    ConfigSpec::new(
+        "nostr_live",
+        "Nostr live streams",
+        "Streams that are live now, announced on Nostr relays. No account needed",
+        "live",
+    )
+    .field(
+        Field::option("relays", "Relays", FieldKind::Text)
+            .default(NOSTR_DEFAULT_RELAYS)
+            .required()
+            .help("Relay addresses starting with wss://, with a space between them"),
+    )
+    .field(
+        Field::option(
+            "show_sensitive",
+            "Show sensitive streams",
+            FieldKind::Toggle,
+        )
+        .default("false")
+        .help("Also list streams their host marked with a content warning"),
     )
 }
 

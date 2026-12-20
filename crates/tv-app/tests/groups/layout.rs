@@ -1,4 +1,6 @@
 #![allow(clippy::duplicate_mod)]
+#[path = "../debug_osd_graphs.rs"]
+mod debug_osd_graphs;
 #[path = "../focus_clearance.rs"]
 mod focus_clearance;
 #[path = "../ghost_letters.rs"]
@@ -10,10 +12,10 @@ mod hdmi_row_layout;
 mod hdr_badge;
 #[path = "../high_contrast.rs"]
 mod high_contrast;
-#[path = "../keyboard_layout.rs"]
-mod keyboard_layout;
 #[path = "../keyboard_conformance.rs"]
 mod keyboard_conformance;
+#[path = "../keyboard_layout.rs"]
+mod keyboard_layout;
 #[path = "../layout.rs"]
 mod layout;
 #[path = "../live_chips_layout.rs"]
@@ -38,9 +40,9 @@ mod stress_layout;
 mod tile_images;
 #[path = "../toast_layout.rs"]
 mod toast_layout;
-#[path = "../widget_stills.rs"]
-mod widget_stills;
-#[path = "../widget_journeys.rs"]
-mod widget_journeys;
 #[path = "../trickplay_bubble.rs"]
 mod trickplay_bubble;
+#[path = "../widget_journeys.rs"]
+mod widget_journeys;
+#[path = "../widget_stills.rs"]
+mod widget_stills;

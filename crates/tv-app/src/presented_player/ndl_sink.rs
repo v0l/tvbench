@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use hwmedia::{Chunk, Event, FlushId, PresentEvent, PresentTarget, PresentedVideoDecoder, SubmitError};
+use hwmedia::{
+    Chunk, Event, FlushId, PresentEvent, PresentTarget, PresentedVideoDecoder, SubmitError,
+};
 use lumina_video_core::media_backend::Packet;
 use lumina_video_core::packet_player::{Offer, PacketSink, SinkEvent};
 
@@ -16,6 +18,13 @@ enum Route {
     Paced(VideoFeed),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FeedMode {
+    Inline,
+    AppPaced,
+    PlatformPaced,
+}
+
 pub struct NdlSink {
     seam: VideoSeam,
     route: Route,
@@ -24,20 +33,25 @@ pub struct NdlSink {
     pending: Option<Chunk>,
     flush: Option<FlushId>,
     finishing: bool,
+    mode: FeedMode,
 }
 
 impl NdlSink {
     pub fn new(
         seam: VideoSeam,
         decoder: Box<PresentedVideoDecoder>,
-        paced: bool,
+        mode: FeedMode,
         frame_us: Option<i64>,
         clock: Clock,
     ) -> NdlSink {
-        let route = if paced {
-            Route::Paced(VideoFeed::spawn(decoder, frame_us, clock.clone()))
-        } else {
-            Route::Direct(decoder)
+        let route = match mode {
+            FeedMode::Inline => Route::Direct(decoder),
+            FeedMode::AppPaced | FeedMode::PlatformPaced => Route::Paced(VideoFeed::spawn(
+                decoder,
+                frame_us,
+                clock.clone(),
+                mode == FeedMode::PlatformPaced,
+            )),
         };
         let mut meter = FeedMeter::default();
         meter.set_frame_interval_us(frame_us);
@@ -49,7 +63,12 @@ impl NdlSink {
             pending: None,
             flush: None,
             finishing: false,
+            mode,
         }
+    }
+
+    pub fn mode(&self) -> FeedMode {
+        self.mode
     }
 
     pub fn meter_mut(&mut self) -> &mut FeedMeter {
@@ -140,8 +159,13 @@ impl PacketSink for NdlSink {
     }
 
     fn set_paused(&mut self, paused: bool) {
-        if let Route::Paced(f) = &self.route {
-            f.set_paused(paused);
+        match &mut self.route {
+            Route::Paced(f) => f.set_paused(paused),
+            Route::Direct(v) => {
+                if let Err(e) = v.set_paused(paused) {
+                    log::warn!("presented: the platform refused pause {paused}: {e}");
+                }
+            }
         }
     }
 

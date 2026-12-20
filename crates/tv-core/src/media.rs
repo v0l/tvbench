@@ -257,6 +257,11 @@ impl MediaItem {
 
     pub fn meta_line(&self) -> String {
         let mut parts: Vec<String> = Vec::new();
+        if self.live
+            && let Some(s) = &self.subtitle
+        {
+            parts.push(s.clone());
+        }
         if let Some(y) = self.year {
             parts.push(y.to_string());
         }
@@ -318,6 +323,28 @@ pub struct SubtitleTrack {
 pub struct Chapter {
     pub title: String,
     pub start_secs: u32,
+}
+
+impl Stream {
+    pub fn direct(url: impl Into<String>) -> Stream {
+        Stream {
+            url: url.into(),
+            headers: Vec::new(),
+            container: None,
+            audio: Vec::new(),
+            subtitles: Vec::new(),
+            chapters: Vec::new(),
+            resume_secs: 0,
+            colour: None,
+            live: false,
+            audio_only: false,
+        }
+    }
+
+    pub fn live(mut self) -> Stream {
+        self.live = true;
+        self
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -561,6 +588,16 @@ mod tests {
         m.colour = None;
         assert_eq!(hdr(&m), None);
         assert_eq!(m.meta_line(), "2020");
+    }
+
+    #[test]
+    fn a_live_item_leads_its_meta_line_with_who_is_on_and_a_film_does_not() {
+        let mut m = MediaItem::new(MediaId::new("p", "1"), MediaKind::Channel, "Stream");
+        m.subtitle = Some("Host. 12 watching".into());
+        m.genres = vec!["music".into()];
+        assert_eq!(m.meta_line(), "music");
+        m.live = true;
+        assert_eq!(m.meta_line(), "Host. 12 watching   music");
     }
 
     #[test]

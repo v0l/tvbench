@@ -133,7 +133,7 @@ pub fn parse_answer(bytes: &[u8], from: Ipv4Addr) -> Vec<Service> {
 
 pub fn find(ifaces: &[Iface], wait: Duration) -> Vec<Service> {
     let target = SocketAddr::from((GROUP, PORT));
-    let routes = lan::routes_for(target, ifaces);
+    let routes = lan::routes_on(target, ifaces);
     let payloads: Vec<Vec<u8>> = SERVICES.iter().map(|s| question(s)).collect();
     exchange_services(&routes, &payloads, wait)
 }

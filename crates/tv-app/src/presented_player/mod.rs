@@ -1,14 +1,18 @@
 #[cfg(any(feature = "webos", feature = "desktop"))]
 mod ndl_sink;
 #[cfg(any(feature = "webos", feature = "desktop"))]
+mod options;
+#[cfg(any(feature = "webos", feature = "desktop"))]
+mod platform_pcm;
+#[cfg(any(feature = "webos", feature = "desktop"))]
 mod player;
 #[cfg(any(feature = "webos", feature = "desktop"))]
 mod seam;
 
 #[cfg(any(feature = "webos", feature = "desktop"))]
-pub use ndl_sink::NdlSink;
+pub use ndl_sink::{FeedMode, NdlSink};
 #[cfg(any(feature = "webos", feature = "desktop"))]
-pub use player::{AudioOutputFactory, Clock, PresentedPlayer, webos_player};
+pub use player::{AudioOutputFactory, Clock, PresentedPlayer, SyncRoute, webos_player};
 #[cfg(any(feature = "webos", feature = "desktop"))]
 pub use seam::{VideoSeam, hw_codec, packet_pts_us};
 
@@ -128,7 +132,13 @@ impl PresentedReading {
             video_codec: crate::playback_info::video_codec_name(codec),
             profile: format
                 .profile_idc
-                .and_then(|p| if hevc { hevc_profile(p) } else { h264_profile(p) })
+                .and_then(|p| {
+                    if hevc {
+                        hevc_profile(p)
+                    } else {
+                        h264_profile(p)
+                    }
+                })
                 .map(str::to_string),
             level: format
                 .level_idc
@@ -144,7 +154,11 @@ impl PresentedReading {
     }
 
     pub fn decoder_text(&self) -> String {
-        let kind = if self.hardware { "hardware decoder" } else { "decoder" };
+        let kind = if self.hardware {
+            "hardware decoder"
+        } else {
+            "decoder"
+        };
         let mut codec = self.video_codec.clone();
         if let Some(p) = &self.profile {
             codec.push(' ');
@@ -163,7 +177,10 @@ impl PresentedReading {
         parts.push(format!("{}x{}", self.size.0, self.size.1));
         if let Some(f) = self.frame_rate {
             let fps = format!("{f:.3}");
-            parts.push(format!("{} fps", fps.trim_end_matches('0').trim_end_matches('.')));
+            parts.push(format!(
+                "{} fps",
+                fps.trim_end_matches('0').trim_end_matches('.')
+            ));
         }
         parts.join(", ")
     }

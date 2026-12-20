@@ -322,6 +322,7 @@ fn check_states(
 }
 
 fn stress_app() -> App {
+    tv_providers::lan::isolate(true);
     let mut app = App::stress();
     app.attach_remote(RemoteLink {
         service: Arc::new(Service::new(os_rng(), None)),
@@ -526,6 +527,42 @@ fn metadata_dir() -> std::path::PathBuf {
     let d = std::env::temp_dir().join(format!("tvb-state-meta-{}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
     d
+}
+
+fn playback_options() -> App {
+    let options = (0..9)
+        .map(|i| tv_app::playback_options::PlanOption {
+            stage: ["decoder", "audio route", "audio passthrough"][i % 3].into(),
+            name: format!(
+                "Dolby Digital Plus, 6 channels, passthrough via the TV media pipeline {i}"
+            ),
+            state: [
+                tv_app::playback_options::OptionState::Chosen,
+                tv_app::playback_options::OptionState::Alternative,
+                tv_app::playback_options::OptionState::Refused,
+            ][i / 3],
+            reason: "the platform pipeline takes only: opus, pcm_s16le, ac3, eac3".into(),
+        })
+        .collect::<Vec<_>>();
+    let mut app = stress_app();
+    app.use_planner(Arc::new(move |_| Ok(options.clone())));
+    let item = tv_core::media::MediaItem::new(
+        tv_core::media::MediaId::new("demo", "s-long"),
+        tv_core::media::MediaKind::Movie,
+        "Evening Orchestra (2023)",
+    );
+    app.open_playback_options(item);
+    for _ in 0..200 {
+        app.step(1.0 / 60.0);
+        if !app.panel_busy() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    app.settle(0.5);
+    assert!(app.panel_open());
+    assert_eq!(app.panel_rows().len(), 9, "{:?}", app.panel_rows());
+    app
 }
 
 fn metadata() -> App {
@@ -878,6 +915,7 @@ fn entries() -> Vec<Entry> {
         e("network", false, Scroll::Never, network),
         e("metadata", false, Scroll::Never, metadata),
         e("fixmatch", false, Scroll::Never, fixmatch),
+        e("playback_options", false, Scroll::Never, playback_options),
         e("channels", false, list, channels),
         e("live", false, list, live),
         e("live_half_row", false, list, live_half_row_under_the_header),
@@ -981,7 +1019,7 @@ fn settings_screens_keep_text_apart_in_every_state() {
 
 #[test]
 fn network_and_match_screens_keep_text_apart_in_every_state() {
-    run(&["network", "metadata", "fixmatch"]);
+    run(&["network", "metadata", "fixmatch", "playback_options"]);
 }
 
 #[test]
@@ -1056,8 +1094,21 @@ fn pushed_screens_keep_text_apart_in_every_state() {
 }
 
 #[test]
+fn the_layout_group_runs_with_lan_isolation_on() {
+    assert!(
+        std::env::var_os(tv_providers::lan::ISOLATE_VAR).is_some_and(|v| v != "0"),
+        "run through scripts/test-env.sh (cargo nextest) so no layout test reaches the real network"
+    );
+}
+
+#[test]
 fn the_add_source_screens_keep_text_apart_in_every_state() {
     run(&["sources_pick", "sources_tuner", "sources_hdhomerun", "scan_from_add"]);
+    assert_eq!(
+        tv_providers::lan::sockets_opened(),
+        0,
+        "a layout test opened a real network socket"
+    );
 }
 
 #[test]
@@ -1331,6 +1382,8 @@ fn metadata_screens_write_stills() {
         write_still(&mut st, &mut app, w, h, "metadata");
         let mut app = fixmatch();
         write_still(&mut st, &mut app, w, h, "fixmatch");
+        let mut app = playback_options();
+        write_still(&mut st, &mut app, w, h, "playback_options");
         let mut app = tuner();
         app.press(Key::Down);
         write_still(&mut st, &mut app, w, h, "tuner");

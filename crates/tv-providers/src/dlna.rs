@@ -594,17 +594,7 @@ fn fault(body: &str) -> ProviderError {
 
 #[async_trait]
 impl Provider for Dlna {
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn display_name(&self) -> &str {
-        &self.name
-    }
-
-    fn icon(&self) -> &str {
-        "dlna"
-    }
+    named_source!("dlna");
 
     fn capabilities(&self) -> Vec<Capability> {
         vec![

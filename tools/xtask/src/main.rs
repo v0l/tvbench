@@ -38,6 +38,8 @@ struct Target {
     build: Vec<Build>,
     needs: Option<String>,
     board: Option<String>,
+    #[serde(default)]
+    rustflags: Vec<String>,
 }
 
 struct Ctx {
@@ -150,7 +152,7 @@ fn sysroot_identity(root: &Path) -> Res<String> {
     Ok(names.join(","))
 }
 
-fn sysroot_compiler(dir: &Path, cc: &str, sysroot: &Path) -> Res<()> {
+fn sysroot_compiler(dir: &Path, cc: &str, sysroot: &Path, multi: &str) -> Res<()> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let real = std::env::var_os("PATH")
         .and_then(|p| {
@@ -163,9 +165,10 @@ fn sysroot_compiler(dir: &Path, cc: &str, sysroot: &Path) -> Res<()> {
     fs::write(
         &wrapper,
         format!(
-            "#!/bin/sh\nexec {} --sysroot={} \"$@\"\n",
+            "#!/bin/sh\nexec {} --sysroot={r} -U_TIME_BITS -U_FILE_OFFSET_BITS -B{r}/usr/lib/{multi} -L{r}/lib/{multi} -Wl,-rpath-link,{r}/lib/{multi} \"$@\"\n",
             real.display(),
-            sysroot.display()
+            r = sysroot.display(),
+            multi = multi,
         ),
     )
     .map_err(|e| e.to_string())?;
@@ -206,6 +209,7 @@ impl Ctx {
                 )
             ),
         ];
+        flags.extend(self.t.rustflags.iter().cloned());
         if let Some(l) = &self.t.linker {
             cmd.env(format!("CARGO_TARGET_{up}_LINKER"), l);
             cmd.env(format!("CC_{low}"), l);
@@ -213,6 +217,14 @@ impl Ctx {
         if let Some(arch) = &self.t.sysroot {
             let root = sysroot_dir(&self.repo, arch)?;
             let multi = multiarch(&self.t.triple);
+            if let Some(cc) = self.t.linker.clone() {
+                let bin = self.target_dir.join("toolchain");
+                sysroot_compiler(&bin, &cc, &root, &multi)?;
+                let path = std::env::var("PATH").unwrap_or_default();
+                cmd.env("PATH", format!("{}:{path}", bin.display()));
+                cmd.env(format!("CARGO_TARGET_{up}_LINKER"), bin.join(&cc));
+                cmd.env(format!("CC_{low}"), bin.join(&cc));
+            }
             sysroot_pkg_config(cmd, &root, &multi);
             cmd.env(
                 "BINDGEN_EXTRA_CLANG_ARGS",
@@ -253,6 +265,7 @@ impl Ctx {
         if let (Some(root), Some(cc)) = (&sysroot, &compiler) {
             key.extend(sysroot_identity(root)?.bytes());
             key.extend(first_line(Command::new(cc).arg("--version")).bytes());
+            key.extend(sh(Command::new(cc).arg("-dumpspecs"))?.bytes());
         }
         let hash = format!("{:x}", Sha256::digest(key));
         let root = PathBuf::from(env_or("TVBENCH_TARGET_ROOT", cache_root()));
@@ -271,7 +284,7 @@ impl Ctx {
             .env("JOBS", jobs());
         if let (Some(root_dir), Some(cc)) = (&sysroot, &compiler) {
             let bin = root.join(format!("ffmpeg-{os}-toolchain"));
-            sysroot_compiler(&bin, cc, root_dir)?;
+            sysroot_compiler(&bin, cc, root_dir, &multiarch(&self.t.triple))?;
             let path = std::env::var("PATH").unwrap_or_default();
             build.env("PATH", format!("{}:{path}", bin.display()));
             sysroot_pkg_config(&mut build, root_dir, &multiarch(&self.t.triple));
@@ -867,6 +880,22 @@ mod tests {
             multiarch("armv7-unknown-linux-gnueabihf"),
             "armv7-linux-gnueabihf"
         );
+    }
+
+    #[test]
+    fn every_soft_float_abi_target_turns_the_hardware_fpu_on() {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let targets = load_targets(&repo).unwrap();
+        let soft: Vec<_> = targets
+            .iter()
+            .filter(|(_, t)| t.triple.ends_with("gnueabi"))
+            .collect();
+        assert!(!soft.is_empty());
+        for (name, t) in soft {
+            let flags = t.rustflags.join(" ");
+            assert!(flags.contains("-soft-float"), "{name}: {flags}");
+            assert!(flags.contains("+vfp3"), "{name}: {flags}");
+        }
     }
 
     #[test]

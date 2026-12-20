@@ -46,13 +46,14 @@ bins = ["tvbench", "tvbench-cec", "tvbench-bench", "tvbench-net", "tvbench-power
 
 [webos]
 triple = "armv7-unknown-linux-gnueabi"
+rustflags = ["-Ctarget-feature=-soft-float,+vfp3,+neon"]
 host = "linux"
 packagers = ["ipk"]
 elf_machine = "ARM"
 linker = "arm-linux-gnueabi-gcc"
 strip = "arm-linux-gnueabi-strip"
 max_mb = 48
-max_glibc = "2.39"
+max_glibc = "2.31"
 sysroot = "armel"
 ffmpeg = "webos"
 libs_file = "scripts/webos-tv-libs.txt"

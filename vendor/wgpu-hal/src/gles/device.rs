@@ -23,6 +23,52 @@ type ShaderStage<'a> = (
 );
 type NameBindingMap = FastHashMap<String, (super::BindingRegister, u8)>;
 
+fn clear_position_invariant(module: &mut naga::Module) {
+    let clear_binding = |binding: &mut Option<naga::Binding>| {
+        if let Some(naga::Binding::BuiltIn(naga::BuiltIn::Position { invariant })) = binding {
+            *invariant = false;
+        }
+    };
+    let changed: Vec<_> = module
+        .types
+        .iter()
+        .filter(|(_, ty)| {
+            matches!(
+                &ty.inner,
+                naga::TypeInner::Struct { members, .. }
+                    if members.iter().any(|m| {
+                        matches!(
+                            m.binding,
+                            Some(naga::Binding::BuiltIn(naga::BuiltIn::Position {
+                                invariant: true
+                            }))
+                        )
+                    })
+            )
+        })
+        .map(|(handle, ty)| {
+            let mut ty = ty.clone();
+            if let naga::TypeInner::Struct { members, .. } = &mut ty.inner {
+                for member in members {
+                    clear_binding(&mut member.binding);
+                }
+            }
+            (handle, ty)
+        })
+        .collect();
+    for (handle, ty) in changed {
+        module.types.replace(handle, ty);
+    }
+    for ep in module.entry_points.iter_mut() {
+        for arg in ep.function.arguments.iter_mut() {
+            clear_binding(&mut arg.binding);
+        }
+        if let Some(result) = ep.function.result.as_mut() {
+            clear_binding(&mut result.binding);
+        }
+    }
+}
+
 struct CompilationContext<'a> {
     layout: &'a super::PipelineLayout,
     sampler_map: &'a mut super::SamplerBindMap,
@@ -313,7 +359,7 @@ impl super::Device {
                 }
             };
 
-            let (module, info) = naga::back::pipeline_constants::process_overrides(
+            let (mut module, info) = naga::back::pipeline_constants::process_overrides(
                 &naga.module,
                 &naga.info,
                 Some((naga_stage, stage.entry_point)),
@@ -323,6 +369,9 @@ impl super::Device {
                 let msg = format!("{e}");
                 crate::PipelineError::PipelineConstants(map_naga_stage(naga_stage), msg)
             })?;
+            if gl.version().is_embedded {
+                clear_position_invariant(module.to_mut());
+            }
 
             let entry_point_index = module
                 .entry_points

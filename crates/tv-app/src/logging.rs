@@ -135,11 +135,10 @@ fn start(spec: &str, file_dir: Option<&Path>, budget: Budget) -> Option<&'static
                 Cleanup::KeepLogFiles(budget.keep_files),
             )
             .append()
-            .write_mode(WriteMode::AsyncWith {
-                pool_capa: POOL_LINES,
-                message_capa: LINE_BYTES,
-                flush_interval: FLUSH_EVERY,
-            })
+            .write_mode(WriteMode::BufferAndFlushWith(
+                POOL_LINES * LINE_BYTES,
+                FLUSH_EVERY,
+            ))
             .duplicate_to_stderr(Duplicate::All),
         None => logger.log_to_stderr(),
     };
