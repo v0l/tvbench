@@ -28,6 +28,8 @@ grep -q '^Environment=TVBENCH_LOG=info$' "$splash" || bad "the splash unit does 
 launcher=$overlay/usr/lib/systemd/system/tvbench.service
 grep -q '^TTYVHangup=yes$' "$launcher" && ! grep -q 'O_NOCTTY' "$repo/crates/tv-app/src/splash.rs" && bad "the launcher hangs up tty1 while the splash opens it as a controlling terminal"
 grep -q 'SIGHUP' "$repo/crates/tv-app/src/splash.rs" || bad "the splash does not ignore SIGHUP from the launcher tty hangup"
+grep -q '^ExecStartPre=+/usr/bin/rm -f /run/tvbench/first-frame$' "$launcher" || bad "a stale first-frame marker would end the restarted splash at once"
+grep -q '^ExecStartPre=+/usr/bin/systemctl --no-block start tvbench-splash.service$' "$launcher" || bad "a launcher restart does not bring the splash back"
 grep -q '^Before=sysinit.target$' "$splash" && grep -q '^Conflicts=.*splash' "$launcher" && bad "the launcher stops the splash"
 grep -q 'tvbench-splash.service' "$repo/buildroot/board/tvbench/post-build.sh" || bad "post-build does not enable the splash"
 grep -q 'tvbench-splash.service' "$repo/scripts/test-debian-scripts.sh" || bad "the deb test does not check the splash"
