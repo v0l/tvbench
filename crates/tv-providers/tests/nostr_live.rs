@@ -389,17 +389,20 @@ fn the_source_passes_the_conformance_suite() {
 
 #[test]
 fn a_stream_with_a_content_warning_shows_only_when_the_source_option_is_on() {
+    let wall = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let on_air = |d: &str, title: &str, extra: &[&[&str]]| {
+        let (id, name) = (["d", d], ["title", title]);
+        let mut tags: Vec<&[&str]> =
+            vec![&id, &name, &["status", "live"], &["streaming", HLS]];
+        tags.extend_from_slice(extra);
+        signed(Kind::LiveEvent, "", wall, &tags)
+    };
     let r = relay(Relay::Answers(vec![
-        good("plain", "Plain"),
-        live(
-            "warned",
-            "Warned",
-            &[
-                &["status", "live"],
-                &["streaming", HLS],
-                &["content-warning", "nsfw"],
-            ],
-        ),
+        on_air("plain", "Plain", &[]),
+        on_air("warned", "Warned", &[&["content-warning", "nsfw"]]),
     ]));
     let titles = |option: &str| -> Vec<String> {
         let mut reg = Registry::new();

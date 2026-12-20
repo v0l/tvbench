@@ -167,12 +167,7 @@ pub fn options_for(
         }
         seen.push(t.codec);
         let reason = match planning.route.core_verdict(bitstream).map(|v| &v.support) {
-            Some(Support::Yes) if planning.sink.takes_bitstream(t) => continue,
-            Some(Support::Yes) => format!(
-                "the TV takes up to {} channels of it and the track has {}",
-                planning.sink.bitstream_limit(t.codec),
-                t.channels
-            ),
+            Some(Support::Yes) => continue,
             Some(Support::No(why) | Support::Unknown(why)) => why.clone(),
             None => "the route has no verdict for this format".into(),
         };

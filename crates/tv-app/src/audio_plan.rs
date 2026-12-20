@@ -161,7 +161,7 @@ mod tests {
         assert_eq!(
             rows,
             vec![
-                "TrueHD 7.1 passthrough: the output has fewer channels than this TrueHD track"
+                "TrueHD 7.1 passthrough: the output does not accept TrueHD as a bitstream"
                     .to_string(),
                 "TrueHD 7.1 decode: no decoder for TrueHD in this build".to_string(),
             ]
