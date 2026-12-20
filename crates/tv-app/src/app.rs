@@ -3074,6 +3074,27 @@ impl App {
         self.planner = planner;
     }
 
+    pub fn playback_option_rows_for_url(
+        &self,
+        url: &str,
+    ) -> Result<Vec<crate::panel::PanelRow>, String> {
+        (self.planner)(&crate::playback_options::PlanRequest {
+            url: url.to_string(),
+            start_secs: 0,
+            preference: self.env.audio.preference,
+            sink_max_channels: self.env.audio.max_channels(),
+        })
+        .map(|options| crate::playback_options::rows(&options))
+    }
+
+    pub fn set_audio_preference(
+        &mut self,
+        preference: tv_core::media_policy::audio_policy::OutputPreference,
+    ) {
+        self.env.audio.preference = preference;
+        self.audio_changed();
+    }
+
     pub fn open_playback_options(&mut self, item: MediaItem) {
         let id = item.id.clone();
         self.apply(Outcome::OpenPlaybackOptions(Box::new(item), id));

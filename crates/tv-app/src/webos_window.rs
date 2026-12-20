@@ -210,6 +210,17 @@ fn autoplay_url(name: &str) -> Option<&str> {
 }
 
 impl Autoplay {
+    fn apply_due_preference(&mut self, app: &mut App, log: &mut Log, elapsed_secs: f32) {
+        while let Some((name, at)) = self.plan.front()
+            && let Some(preference) = tv_app::playback::autoplay_preference(name)
+            && elapsed_secs >= *at
+        {
+            log.line(&format!("autoplay audio preference {} set", preference.label()));
+            app.set_audio_preference(preference);
+            self.plan.pop_front();
+        }
+    }
+
     fn from_file(app: &App) -> Option<Autoplay> {
         let text =
             std::fs::read_to_string(tv_app::config::config_dir().join("autoplay.txt")).ok()?;
@@ -223,7 +234,9 @@ impl Autoplay {
         if plan.is_empty() {
             return None;
         }
-        let only_urls = plan.iter().all(|(n, _)| autoplay_url(n).is_some());
+        let only_urls = plan.iter().all(|(n, _)| {
+            autoplay_url(n).is_some() || tv_app::playback::autoplay_preference(n).is_some()
+        });
         Some(Autoplay {
             plan,
             lineup: (!only_urls).then(|| app.env.data.channels_job()),
@@ -247,6 +260,7 @@ impl Autoplay {
             return;
         }
         if let Some((name, since, secs)) = self.current.clone() {
+            self.apply_due_preference(app, log, since.elapsed().as_secs_f32());
             if self.last_report.elapsed().as_secs_f32() >= 5.0 {
                 self.last_report = Instant::now();
                 let reading = app.playback.player.reading();
@@ -274,10 +288,22 @@ impl Autoplay {
         if self.last_report > Instant::now() {
             return;
         }
+        self.apply_due_preference(app, log, f32::MAX);
         let Some((name, secs)) = self.plan.pop_front() else {
             return;
         };
         if let Some((url, start)) = tv_app::playback::autoplay_target(&name) {
+            match app.playback_option_rows_for_url(url) {
+                Ok(rows) => {
+                    for r in rows {
+                        log.line(&format!(
+                            "autoplay option [{}] {} | {}",
+                            r.value, r.title, r.detail
+                        ));
+                    }
+                }
+                Err(why) => log.line(&format!("autoplay options failed: {why}")),
+            }
             log.line(&format!("autoplay url {url} from {start} s for {secs:.0}s"));
             app.play_url(url, "autoplay", start);
             self.current = Some((name, Instant::now(), secs));

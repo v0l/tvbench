@@ -122,6 +122,14 @@ pub fn autoplay_target(name: &str) -> Option<(&str, u32)> {
     url.contains("://").then_some((url, start))
 }
 
+pub fn autoplay_preference(
+    name: &str,
+) -> Option<tv_core::media_policy::audio_policy::OutputPreference> {
+    tv_core::media_policy::audio_policy::OutputPreference::from_label(
+        name.strip_prefix("pref ")?.trim(),
+    )
+}
+
 pub struct Playback {
     pub player: Box<dyn Player>,
     pub last_poll_ms: f32,
@@ -1065,6 +1073,16 @@ mod tests {
         );
         assert_eq!(autoplay_target("url http://h/a start=soon"), None);
         assert_eq!(autoplay_target("BBC One"), None);
+    }
+
+    #[test]
+    fn the_autoplay_preference_line_names_every_output_preference_by_its_label() {
+        use tv_core::media_policy::audio_policy::OutputPreference;
+        for p in OutputPreference::ALL {
+            assert_eq!(autoplay_preference(&format!("pref {}", p.label())), Some(p));
+        }
+        assert_eq!(autoplay_preference("pref loud"), None);
+        assert_eq!(autoplay_preference("url http://h/a"), None);
     }
 
     fn data() -> Data {
