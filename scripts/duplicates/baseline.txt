@@ -2,13 +2,4 @@ clone	crates/tv-app/src/setup_net.rs	crates/tv-core/src/netengine.rs	12
 clone	crates/tv-core/src/demo.rs	crates/tv-providers/src/jellyfin.rs	12
 clone	crates/tv-core/src/demo.rs	crates/tv-providers/src/local_folder.rs	15
 clone	crates/tv-core/src/demo.rs	crates/tv-providers/src/paging.rs	13
-clone	crates/tv-providers/src/dlna.rs	crates/tv-providers/src/iptv.rs	12
-clone	crates/tv-providers/src/dlna.rs	crates/tv-providers/src/local_folder.rs	12
-clone	crates/tv-providers/src/dlna.rs	crates/tv-providers/src/radio.rs	13
-clone	crates/tv-providers/src/dlna.rs	crates/tv-providers/src/tuner/provider.rs	12
-clone	crates/tv-providers/src/iptv.rs	crates/tv-providers/src/local_folder.rs	12
-clone	crates/tv-providers/src/iptv.rs	crates/tv-providers/src/radio.rs	12
-clone	crates/tv-providers/src/iptv.rs	crates/tv-providers/src/tuner/provider.rs	42
-clone	crates/tv-providers/src/local_folder.rs	crates/tv-providers/src/radio.rs	12
-clone	crates/tv-providers/src/local_folder.rs	crates/tv-providers/src/tuner/provider.rs	12
-clone	crates/tv-providers/src/radio.rs	crates/tv-providers/src/tuner/provider.rs	12
+clone	crates/tv-providers/src/iptv.rs	crates/tv-providers/src/tuner/provider.rs	28

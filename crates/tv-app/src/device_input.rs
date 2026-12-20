@@ -266,7 +266,7 @@ pub fn watch_paths(proc_devices: String, dev_dir: String, every: Duration, tx: S
                     let ended = ended_tx.clone();
                     thread::spawn(move || {
                         let event = dev.event.clone();
-                        read_device(dev, path, f, tx);
+                        pump_evdev_events(dev, path, f, tx);
                         let _ = ended.send(event);
                     });
                 }
@@ -278,7 +278,7 @@ pub fn watch_paths(proc_devices: String, dev_dir: String, every: Duration, tx: S
 }
 
 #[cfg(feature = "os")]
-fn read_device(dev: InputDevice, path: String, mut f: File, tx: Sender<Event>) {
+fn pump_evdev_events(dev: InputDevice, path: String, mut f: File, tx: Sender<Event>) {
     log::info!("reading input device {path} ({})", dev.name);
     let mut decoder = EvdevDecoder::new();
     let mut hold = PowerHold::default();
