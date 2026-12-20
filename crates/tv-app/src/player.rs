@@ -14,6 +14,7 @@ pub struct Track {
     pub unavailable: Option<String>,
     pub sample_rate: Option<u32>,
     pub bitrate: Option<u32>,
+    pub atmos: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -94,6 +95,7 @@ impl Track {
             unavailable: None,
             sample_rate: None,
             bitrate: None,
+            atmos: false,
         }
     }
 }

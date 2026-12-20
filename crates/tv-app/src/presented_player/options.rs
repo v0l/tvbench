@@ -1,7 +1,9 @@
 use std::sync::Arc;
 
 use hwmedia::{Backend, Codec, Media};
-use lumina_video_core::audio_passthrough::{PassthroughRoute, Support, platform_route};
+use lumina_video_core::audio_passthrough::{
+    PassthroughRoute, PlatformOutput, Support, platform_route_to,
+};
 use lumina_video_core::media_backend::{
     AudioDecoderProvider, ContainerInfo, DemuxerProvider, StreamInfo, StreamKind,
 };
@@ -31,12 +33,20 @@ pub fn plan_tracks(
     decoders: &dyn AudioDecoderProvider,
     info: &ContainerInfo,
     preference: OutputPreference,
+    sound: &PlatformOutput,
 ) -> Option<AudioPlanning> {
     let best = info.best(StreamKind::Audio)?;
     let tracks = info.audio_track_descs();
-    let mut sink = SinkCaps::pcm(u32::from(OUTPUT_CHANNELS));
-    let route = platform_route(PLATFORM_ROUTE, &offered_audio(backend));
-    sink.accept_route(&route);
+    let offered = offered_audio(backend);
+    let pcm_channels = offered
+        .iter()
+        .filter(|o| o.codec == super::platform_pcm::PLATFORM_PCM_CODEC && o.unverified.is_none())
+        .map(|o| u32::from(o.max_channels))
+        .find(|c| *c != 0)
+        .unwrap_or(u32::from(OUTPUT_CHANNELS));
+    let mut sink = SinkCaps::pcm(pcm_channels.min(u32::from(OUTPUT_CHANNELS)));
+    let route = platform_route_to(PLATFORM_ROUTE, &offered, sound);
+    sink.accept_route_with(&route, preference);
     let native = |t: &TrackDesc| {
         info.streams_of(StreamKind::Audio)
             .find(|s| s.index as u32 == t.index)
@@ -110,33 +120,47 @@ pub fn options_for(
     decoders: &dyn AudioDecoderProvider,
     info: &ContainerInfo,
     preference: OutputPreference,
+    sound: &PlatformOutput,
 ) -> Vec<PlanOption> {
     let mut out = Vec::new();
     let video = info.best(StreamKind::Video);
     let has_audio = info.best(StreamKind::Audio).is_some();
     match (video_codec_or_refusal(backend, video, has_audio), video) {
-        (Ok(Some(_)), Some(v)) => out.push(option(
-            "decoder",
-            format!(
-                "{} on the TV's hardware decoder",
-                crate::playback_info::video_codec_name(&v.codec)
-            ),
-            OptionState::Chosen,
-            format!("{}x{}, the TV times the picture", v.width, v.height),
-        )),
+        (Ok(Some(_)), Some(v)) => {
+            out.push(option(
+                "decoder",
+                format!(
+                    "{} on the TV's hardware decoder",
+                    crate::playback_info::video_codec_name(&v.codec)
+                ),
+                OptionState::Chosen,
+                format!("{}x{}, the TV times the picture", v.width, v.height),
+            ));
+            if let Some(row) = super::seam::dolby_vision_option(backend, v) {
+                out.push(row);
+            }
+        }
         (Err(why), _) => out.push(option("decoder", "video".into(), OptionState::Refused, why)),
         _ => {}
     }
-    let Some(planning) = plan_tracks(backend, decoders, info, preference) else {
+    let Some(planning) = plan_tracks(backend, decoders, info, preference, sound) else {
         return out;
     };
     for (i, c) in planning.candidates.iter().enumerate() {
+        let atmos = planning
+            .tracks
+            .iter()
+            .any(|t| t.index == c.track && t.object_audio);
         let (state, reason) = if i == 0 {
             (
                 OptionState::Chosen,
                 match c.route {
                     tv_core::media_policy::audio_policy::Route::Passthrough => {
-                        format!("via {}", planning.route.name)
+                        format!(
+                            "via {}{}",
+                            planning.route.name,
+                            if atmos { ", flagged as Atmos" } else { "" }
+                        )
                     }
                     _ => format!(
                         "decoded by the app to {} channels",
@@ -147,7 +171,12 @@ pub fn options_for(
         } else {
             (OptionState::Alternative, RANKED_BELOW.to_string())
         };
-        out.push(option("audio route", audio_route_name(c), state, reason));
+        let name = if atmos {
+            format!("{} Atmos", audio_route_name(c))
+        } else {
+            audio_route_name(c)
+        };
+        out.push(option("audio route", name, state, reason));
     }
     if planning.candidates.is_empty() {
         out.push(option(
@@ -198,6 +227,7 @@ pub fn presented_planner(
     backend: Arc<dyn Backend>,
     demuxer: Arc<dyn DemuxerProvider>,
     decoders: Arc<dyn AudioDecoderProvider>,
+    sound: super::sound_output::SoundSource,
 ) -> Planner {
     Arc::new(move |request: &PlanRequest| {
         let opened = demuxer
@@ -208,6 +238,7 @@ pub fn presented_planner(
             decoders.as_ref(),
             opened.info(),
             request.preference,
+            &sound(),
         ))
     })
 }

@@ -344,8 +344,137 @@ fn sync_player_with(
     .with_audio_output(Box::new(move |decoder, handle: AudioHandle| {
         counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Ok(PacketAudio::open_null(decoder, handle, 1.0))
-    }));
+    }))
+    .with_sound(c4_earc());
     (p, device_opens)
+}
+
+fn c4_earc() -> tv_app::presented_player::sound_output::SoundSource {
+    sound(hwmedia::webos::device::SoundOutput::Arc)
+}
+
+fn sound(
+    output: hwmedia::webos::device::SoundOutput,
+) -> tv_app::presented_player::sound_output::SoundSource {
+    let reading = hwmedia::webos::device::SoundReading {
+        output: Ok(output),
+        arc: hwmedia::webos::device::parse_arc_state(include_str!(
+            "fixtures/webos/c4_getARCState.json"
+        ))
+        .map_err(|e| e.to_string()),
+    };
+    let out = tv_app::presented_player::sound_output::platform_output(&reading);
+    Arc::new(move || out.clone())
+}
+
+struct Recording {
+    inner: Arc<dyn hwmedia::Backend>,
+    audio: Arc<Mutex<Vec<hwmedia::AudioDecoderConfig>>>,
+    video: Arc<Mutex<Vec<hwmedia::VideoDecoderConfig>>>,
+}
+
+impl hwmedia::Backend for Recording {
+    fn name(&self) -> &str {
+        self.inner.name()
+    }
+    fn capabilities(&self) -> Capabilities {
+        self.inner.capabilities()
+    }
+    fn open_presented_video_decoder(
+        &self,
+        config: hwmedia::PresentedVideoDecoderConfig,
+    ) -> hwmedia::Result<Box<hwmedia::PresentedVideoDecoder>> {
+        self.video.lock().unwrap().push(config.decoder.clone());
+        self.inner.open_presented_video_decoder(config)
+    }
+    fn open_presented_audio_decoder(
+        &self,
+        config: hwmedia::PresentedAudioDecoderConfig,
+    ) -> hwmedia::Result<Box<hwmedia::PresentedAudioDecoder>> {
+        self.audio.lock().unwrap().push(config.decoder.clone());
+        self.inner.open_presented_audio_decoder(config)
+    }
+}
+
+fn atmos_entries() -> Vec<CodecCaps> {
+    let mut eac3 = bitstream_entry("eac3", 8);
+    eac3.object_audio = Some(true);
+    vec![pcm_entry(), bitstream_entry("ac3", 6), eac3]
+}
+
+#[test]
+fn an_atmos_dd_plus_track_is_flagged_to_the_tv_and_named_in_the_options_and_info() {
+    let mut info = media("hevc", "eac3");
+    info.streams[1].profile = Some(lumina_video_core::media_backend::OBJECT_AUDIO_PROFILE.into());
+    info.streams[1].channels = 6;
+    let mut caps = tv_caps(true);
+    caps.entries.extend(atmos_entries());
+    let audio = Arc::new(Mutex::new(Vec::new()));
+    let backend: Arc<dyn hwmedia::Backend> = Arc::new(Recording {
+        inner: FakeBackend::shared(Script::new(caps)),
+        audio: audio.clone(),
+        video: Arc::new(Mutex::new(Vec::new())),
+    });
+    let mut p = PresentedPlayer::new(
+        backend,
+        Arc::new(FakeOpener {
+            info: info.clone(),
+            seeks: Arc::new(Mutex::new(Vec::new())),
+            count: 10,
+            slow: None,
+        }),
+        Arc::new(FakeDecoders),
+        Some("window-1".into()),
+        (1920, 1080),
+    )
+    .with_audio_output(null_output())
+    .with_sound(c4_earc());
+    p.start("fake://movie", 0).unwrap();
+    assert!(p.passes_audio_through(), "{:?}", p.log());
+    let opened = audio.lock().unwrap().clone();
+    assert_eq!(opened.len(), 1);
+    assert_eq!(opened[0].codec, Codec::Other("eac3".into()));
+    assert!(opened[0].object_audio, "the Atmos flag reaches hwmedia");
+    let reading = p.reading();
+    let note = reading.presented.as_ref().and_then(|r| r.audio_note.clone()).unwrap();
+    assert!(note.contains("E-AC-3 Atmos bitstream") || note.contains("Atmos bitstream"), "{note}");
+    let options = (p.planner())(&tv_app::playback_options::PlanRequest {
+        url: "fake://movie".into(),
+        preference: tv_core::media_policy::audio_policy::OutputPreference::Auto,
+        sink_max_channels: 2,
+        start_secs: 0,
+    })
+    .unwrap();
+    let chosen = options
+        .iter()
+        .find(|o| o.stage == "audio route" && o.state == tv_core::media_policy::playback_plan::OptionState::Chosen)
+        .unwrap();
+    assert!(chosen.name.ends_with("Atmos"), "{chosen:?}");
+    assert!(chosen.reason.contains("flagged as Atmos"), "{chosen:?}");
+}
+
+#[test]
+fn tv_speakers_and_an_unread_sound_output_never_get_a_bitstream_under_auto() {
+    use tv_core::media_policy::audio_policy::OutputPreference;
+    for (name, source) in [
+        ("speakers", sound(hwmedia::webos::device::SoundOutput::TvSpeaker)),
+        (
+            "unread",
+            Arc::new(|| {
+                lumina_video_core::audio_passthrough::PlatformOutput::Unread("no luna-send".into())
+            }) as tv_app::presented_player::sound_output::SoundSource,
+        ),
+    ] {
+        for preference in [OutputPreference::Auto, OutputPreference::PreferPassthrough] {
+            let (p, _) = sync_player_with(atmos_entries(), media("hevc", "ac3"));
+            let mut p = p.with_sound(source.clone());
+            p.set_audio_preference(preference);
+            p.start("fake://movie", 0).unwrap();
+            let tried = name == "unread" && preference == OutputPreference::PreferPassthrough;
+            assert_eq!(p.passes_audio_through(), tried, "{name} {preference:?}: {:?}", p.log());
+            p.stop();
+        }
+    }
 }
 
 #[test]

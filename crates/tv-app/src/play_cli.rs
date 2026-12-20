@@ -23,6 +23,7 @@ pub struct Request {
 #[derive(Debug, PartialEq)]
 pub enum Action {
     Caps,
+    Tv,
     MeasureAudio,
     Plan(String),
     Check(String),
@@ -74,6 +75,7 @@ pub fn parse(args: &[String]) -> Result<Request, String> {
     }
     r.action = match (verb, source) {
         ("caps", None) => Action::Caps,
+        ("tv", None) => Action::Tv,
         ("measure-audio", None) => Action::MeasureAudio,
         ("plan", Some(s)) => Action::Plan(s),
         ("check", Some(s)) => Action::Check(s),
@@ -226,6 +228,7 @@ pub fn run(args: &[String], dir: &Path) -> Result<String, String> {
     let probe = probe_options(dir, request.mask_16bit);
     let report: Report = match &request.action {
         Action::Caps => caps(&probe),
+        Action::Tv => tv_report(),
         Action::MeasureAudio => measure_audio(
             request.seconds as u64,
             Some(&crate::config::audio_buffer_history_file(dir)),
@@ -256,6 +259,59 @@ pub fn run(args: &[String], dir: &Path) -> Result<String, String> {
     })
 }
 
+#[cfg(target_os = "linux")]
+fn tv_report() -> Report {
+    let device = hwmedia::webos::device::read_device();
+    let sound = hwmedia::webos::device::read_sound();
+    tv_report_of(&device, &sound)
+}
+
+#[cfg(target_os = "linux")]
+pub fn tv_report_of(
+    device: &hwmedia::webos::device::DeviceReading,
+    sound: &hwmedia::webos::device::SoundReading,
+) -> Report {
+    use hwmedia::webos::offer;
+    use lumina_video_core::audio_passthrough::{PlatformAudio, platform_route_to};
+    let output = crate::presented_player::sound_output::platform_output(sound);
+    let audio: Vec<PlatformAudio> = offer::starfish_audio_entries(device)
+        .iter()
+        .map(PlatformAudio::of_entry)
+        .collect();
+    let route = platform_route_to("tv", &audio, &output);
+    let video: Vec<serde_json::Value> = offer::starfish_video_entries(device)
+        .iter()
+        .map(|e| {
+            serde_json::json!({
+                "codec": e.codec.name(),
+                "max": format!("{}x{}@{}", e.max_width, e.max_height, e.max_frame_rate),
+                "hdr": e.hdr.iter().map(|h| format!("{h:?}")).collect::<Vec<_>>(),
+                "unverified": e.unverified,
+            })
+        })
+        .collect();
+    let formats: Vec<serde_json::Value> = route
+        .formats
+        .iter()
+        .map(|v| {
+            serde_json::json!({
+                "format": v.format.label(),
+                "support": v.support.word(),
+                "reason": v.support.reason(),
+                "max_channels": v.max_channels,
+            })
+        })
+        .collect();
+    Report {
+        json: serde_json::json!({
+            "read": offer::summary(device),
+            "sound_output": output.label(),
+            "video": video,
+            "passthrough": formats,
+        }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -267,6 +323,7 @@ mod tests {
     #[test]
     fn the_three_verbs_parse_with_their_options() {
         assert_eq!(parse(&a(&["caps", "--json"])).unwrap().action, Action::Caps);
+        assert_eq!(parse(&a(&["tv"])).unwrap().action, Action::Tv);
         assert_eq!(
             parse(&a(&["measure-audio", "--seconds", "30"])).unwrap().action,
             Action::MeasureAudio
@@ -281,6 +338,51 @@ mod tests {
         let r = parse(&a(&["check", "/x.mkv", "--pause-for", "12"])).unwrap();
         assert_eq!(r.pause_for, Some(12.0));
         assert!(parse(&a(&["check", "/x.mkv", "--pause-for", "0"])).is_err());
+    }
+
+    fn c4_reading() -> (hwmedia::webos::device::DeviceReading, hwmedia::webos::device::SoundReading) {
+        use hwmedia::webos::device::*;
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/webos/");
+        let read = |n: &str| std::fs::read_to_string(format!("{dir}{n}")).unwrap();
+        (
+            DeviceReading {
+                codec_file: parse_codec_file(&read("c4_device_codec_capability_config.json"))
+                    .map_err(|e| e.to_string()),
+                display: parse_configs(&read("c4_getConfigs.json")).map_err(|e| e.to_string()),
+            },
+            SoundReading {
+                output: parse_sound_output(&read("c4_getSoundOutput.json")).map_err(|e| e.to_string()),
+                arc: parse_arc_state(&read("c4_getARCState.json")).map_err(|e| e.to_string()),
+            },
+        )
+    }
+
+    #[test]
+    fn play_tv_prints_what_the_c4_said_and_both_verdicts_per_format() {
+        let (device, sound) = c4_reading();
+        let text = tv_report_of(&device, &sound).text();
+        assert!(text.contains("EAC3 8"), "{text}");
+        assert!(text.contains("dolby vision Some(true)"), "{text}");
+        assert!(text.contains("sound_output: eARC"), "{text}");
+        assert!(text.contains("DolbyVision"), "{text}");
+        let json = tv_report_of(&device, &sound).json;
+        let word = |label: &str| {
+            json["passthrough"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|f| f["format"] == label)
+                .map(|f| f["support"].as_str().unwrap().to_string())
+        };
+        assert_eq!(word("Dolby Atmos (Dolby Digital Plus)").as_deref(), Some("yes"));
+        assert_eq!(word("DTS").as_deref(), Some("yes"));
+        assert_eq!(word("Dolby TrueHD").as_deref(), Some("no"));
+        let unread = hwmedia::webos::device::DeviceReading {
+            codec_file: Err("no file".into()),
+            display: Err("no luna-send".into()),
+        };
+        let text = tv_report_of(&unread, &sound).text();
+        assert!(text.contains("codec list not read: no file"), "{text}");
     }
 
     #[test]

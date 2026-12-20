@@ -1,6 +1,7 @@
 use hwmedia::{Chunk, Codec, SideData, VideoDecoderConfig};
 use lumina_video_core::annexb::{AnnexB, NalCodec, headers_of};
-use lumina_video_core::colour::{ColourInfo, Matrix, Primaries, Range, Transfer};
+use lumina_video_core::colour::{ColourInfo, DolbyVisionInfo, Matrix, Primaries, Range, Transfer};
+use lumina_video_core::dolby_vision_route::{DolbyVisionRoute, convert_access_unit_to_81};
 use lumina_video_core::media_backend::{Packet, StreamInfo, ticks_to_us};
 
 pub fn hw_colour(info: &ColourInfo) -> (hwmedia::ColorSpace, Option<hwmedia::HdrMetadata>) {
@@ -81,6 +82,60 @@ pub struct VideoSeam {
     origin_us: i64,
     annex_b: Option<AnnexB>,
     config: VideoDecoderConfig,
+    dolby_vision: Option<DolbyVisionRoute>,
+}
+
+pub fn hw_dolby_vision(info: &DolbyVisionInfo) -> hwmedia::DolbyVision {
+    hwmedia::DolbyVision {
+        profile: info.profile.number(),
+        level: info.level,
+        enhancement_layer: info.el_present,
+        base_compatibility: info.bl_compatibility_id,
+    }
+}
+
+pub fn dolby_vision_route(video: &StreamInfo) -> Option<DolbyVisionRoute> {
+    lumina_video_core::ffmpeg_media::stream_colour(video)
+        .and_then(|c| c.dolby_vision)
+        .map(DolbyVisionRoute::plan)
+}
+
+pub fn dolby_vision_option(
+    backend: &std::sync::Arc<dyn hwmedia::Backend>,
+    video: &StreamInfo,
+) -> Option<tv_core::media_policy::playback_plan::PlanOption> {
+    dolby_vision_route(video).map(|r| dolby_vision_row(backend, &hw_codec(&video.codec), r))
+}
+
+pub fn dolby_vision_row(
+    backend: &std::sync::Arc<dyn hwmedia::Backend>,
+    codec: &Codec,
+    route: DolbyVisionRoute,
+) -> tv_core::media_policy::playback_plan::PlanOption {
+    use tv_core::media_policy::playback_plan::{OptionState, PlanOption};
+    let caps = backend.capabilities();
+    let entries = caps.find(hwmedia::Media::Video, hwmedia::Direction::Decode, codec);
+    let listed = entries
+        .iter()
+        .any(|e| e.hdr.contains(&hwmedia::HdrFormat::DolbyVision));
+    let (state, reason) = if listed {
+        (OptionState::Chosen, route.label())
+    } else {
+        let why = entries
+            .iter()
+            .find_map(|e| e.unverified.clone())
+            .unwrap_or_else(|| "the TV does not list Dolby Vision".into());
+        (
+            OptionState::Refused,
+            format!("{why}; the base layer plays without it"),
+        )
+    };
+    PlanOption {
+        stage: "dolby vision".into(),
+        name: route.sent().label(),
+        state,
+        reason,
+    }
 }
 
 impl VideoSeam {
@@ -92,11 +147,13 @@ impl VideoSeam {
         let (color, hdr) = lumina_video_core::ffmpeg_media::stream_colour(video)
             .map(|c| hw_colour(&c))
             .unwrap_or_default();
+        let dolby_vision = dolby_vision_route(video);
         VideoSeam {
             stream: video.index,
             time_base: video.time_base,
             origin_us: origin.as_micros() as i64,
             annex_b: kind.map(|k| AnnexB::new(k, headers.as_ref())),
+            dolby_vision,
             config: VideoDecoderConfig {
                 codec: hw_codec(&video.codec),
                 width: video.width,
@@ -104,6 +161,7 @@ impl VideoSeam {
                 bit_depth: format.bit_depth.or(video.bit_depth).unwrap_or(8),
                 color,
                 hdr,
+                dolby_vision: dolby_vision.map(|r| hw_dolby_vision(&r.sent())),
                 side_data: if sets.is_empty() {
                     Vec::new()
                 } else {
@@ -133,7 +191,15 @@ impl VideoSeam {
             Some(a) => a.access_unit(packet.bytes(), packet.keyframe)?,
             None => (packet.bytes().to_vec(), packet.keyframe),
         };
+        let data = match self.dolby_vision {
+            Some(DolbyVisionRoute::ConvertTo81(_)) => convert_access_unit_to_81(&data)?,
+            _ => data,
+        };
         Ok(Some(Chunk::new(data, pts_us, key)))
+    }
+
+    pub fn dolby_vision(&self) -> Option<DolbyVisionRoute> {
+        self.dolby_vision
     }
 }
 
@@ -201,5 +267,60 @@ mod tests {
         let (color, hdr) = hw_colour(&info);
         assert_eq!(color.transfer, hwmedia::Transfer::Bt709);
         assert_eq!(hdr, None);
+    }
+
+    fn dv(profile: lumina_video_core::colour::DolbyVisionProfile, el: bool, compat: u8) -> DolbyVisionInfo {
+        DolbyVisionInfo {
+            profile,
+            level: 6,
+            rpu_present: true,
+            el_present: el,
+            bl_present: true,
+            bl_compatibility_id: compat,
+            inferred: false,
+        }
+    }
+
+    fn tv(dolby_vision: bool, unverified: Option<&str>) -> std::sync::Arc<dyn hwmedia::Backend> {
+        let mut caps = hwmedia::Capabilities::empty("tv");
+        let mut e = hwmedia::CodecCaps::new(
+            hwmedia::Media::Video,
+            hwmedia::Direction::Decode,
+            Codec::Hevc,
+            hwmedia::Implementation::Hardware,
+        );
+        if dolby_vision {
+            e.hdr = vec![hwmedia::HdrFormat::Hdr10, hwmedia::HdrFormat::DolbyVision];
+        }
+        e.unverified = unverified.map(str::to_string);
+        caps.entries.push(e);
+        hwmedia::fake::FakeBackend::shared(hwmedia::fake::Script::new(caps))
+    }
+
+    #[test]
+    fn every_dolby_vision_profile_reaches_the_tv_as_what_it_can_show_or_is_refused_with_a_reason() {
+        use lumina_video_core::colour::DolbyVisionProfile as P;
+        use tv_core::media_policy::playback_plan::OptionState;
+        let cases = [
+            (dv(P::P5, false, 0), 5, "single"),
+            (dv(P::P7, true, 6), 8, "single"),
+            (dv(P::P8, false, 1), 8, "single"),
+            (dv(P::P8, false, 4), 8, "single"),
+        ];
+        for (info, profile, track) in cases {
+            let route = DolbyVisionRoute::plan(info);
+            let sent = hw_dolby_vision(&route.sent());
+            assert_eq!((sent.profile, sent.track_type()), (profile, track), "{info:?}");
+            let row = dolby_vision_row(&tv(true, None), &Codec::Hevc, route);
+            assert_eq!(row.state, OptionState::Chosen, "{row:?}");
+            assert!(row.name.starts_with(&format!("Dolby Vision profile {profile}")), "{row:?}");
+            let row = dolby_vision_row(&tv(false, None), &Codec::Hevc, route);
+            assert_eq!(row.state, OptionState::Refused);
+            assert!(row.reason.contains("does not list Dolby Vision"), "{row:?}");
+            let row = dolby_vision_row(&tv(false, Some("not read: no luna-send")), &Codec::Hevc, route);
+            assert!(row.reason.contains("no luna-send"), "{row:?}");
+        }
+        let p7 = dolby_vision_row(&tv(true, None), &Codec::Hevc, DolbyVisionRoute::plan(dv(P::P7, true, 6)));
+        assert!(p7.reason.contains("enhancement layer dropped"), "{p7:?}");
     }
 }

@@ -679,6 +679,7 @@ mod tests {
                 channels: 2,
                 language: Some("eng".into()),
                 default: false,
+                object_audio: false,
             },
             TrackDesc {
                 index: 1,
@@ -686,6 +687,7 @@ mod tests {
                 channels: 6,
                 language: Some("eng".into()),
                 default: false,
+                object_audio: false,
             },
         ];
         let has = |_: &TrackDesc| true;

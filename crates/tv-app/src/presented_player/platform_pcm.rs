@@ -24,11 +24,7 @@ pub fn offered_audio(backend: &Arc<dyn Backend>) -> Vec<PlatformAudio> {
                     .as_ref()
                     .is_some_and(|p| p.clocks.contains(&ClockOwner::Platform))
         })
-        .map(|e| PlatformAudio {
-            codec: e.codec.name().to_string(),
-            max_channels: e.max_channels,
-            sample_rates: e.sample_rates.clone(),
-        })
+        .map(PlatformAudio::of_entry)
         .collect()
 }
 
@@ -57,12 +53,23 @@ impl PlatformPcm {
         sample_rate: u32,
         channels: u16,
     ) -> Result<PlatformPcm, String> {
+        Self::open_stream(backend, codec, sample_rate, channels, false)
+    }
+
+    pub fn open_stream(
+        backend: &Arc<dyn Backend>,
+        codec: Codec,
+        sample_rate: u32,
+        channels: u16,
+        object_audio: bool,
+    ) -> Result<PlatformPcm, String> {
         let decoder = backend
             .open_presented_audio_decoder(PresentedAudioDecoderConfig {
                 decoder: AudioDecoderConfig {
                     codec,
                     sample_rate,
                     channels,
+                    object_audio,
                     ..Default::default()
                 },
                 target: PresentTarget::Default,

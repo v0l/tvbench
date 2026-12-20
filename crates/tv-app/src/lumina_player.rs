@@ -339,6 +339,7 @@ fn to_tracks(info: &MediaInfo, kinds: &[PmtAudio]) -> Vec<Track> {
         track.unavailable = t.unavailable.clone();
         track.sample_rate = t.sample_rate;
         track.bitrate = t.bitrate;
+        track.atmos = t.object_audio;
         out.push(track);
     }
     for t in &info.subtitle_tracks {

@@ -202,6 +202,7 @@ pub fn track_label(t: &Track) -> (String, String) {
     if let Some(c) = &t.codec {
         let atmos = crate::player::atmos_core_suffix(c, t.title.as_deref());
         match atmos {
+            _ if t.atmos => detail.push(format!("{c} Atmos")),
             Some(s) => detail.push(format!("{c} ({s})")),
             None => detail.push(c.clone()),
         }

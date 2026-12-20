@@ -8,6 +8,8 @@ mod platform_pcm;
 mod player;
 #[cfg(any(feature = "webos", feature = "desktop"))]
 mod seam;
+#[cfg(any(feature = "webos", feature = "desktop"))]
+pub mod sound_output;
 
 #[cfg(any(feature = "webos", feature = "desktop"))]
 pub use ndl_sink::{FeedMode, NdlSink};
@@ -71,6 +73,7 @@ pub struct PresentedReading {
     pub audio_codec: Option<String>,
     pub audio_note: Option<String>,
     pub audio_plan: crate::audio_plan::AudioPlanReading,
+    pub dolby_vision: Option<String>,
 }
 
 #[cfg(any(feature = "webos", feature = "desktop"))]
@@ -150,6 +153,7 @@ impl PresentedReading {
             audio_codec: None,
             audio_note: None,
             audio_plan: Default::default(),
+            dolby_vision: None,
         }
     }
 

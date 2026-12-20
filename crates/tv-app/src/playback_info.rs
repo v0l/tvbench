@@ -479,6 +479,14 @@ fn hdr(i: &Inputs) -> Section {
         }
         None => rows.push(row("Range", UNKNOWN)),
     }
+    if let Some(dv) = i
+        .reading
+        .presented
+        .as_ref()
+        .and_then(|p| p.dolby_vision.clone())
+    {
+        rows.push(row("Dolby Vision", dv));
+    }
     if let Some(c) = i.colour.filter(|c| c.range.is_hdr()) {
         if let Some(m) = c.mastering.filter(|m| m.max_nits > 0.0) {
             rows.push(row(
@@ -591,6 +599,9 @@ fn audio(i: &Inputs) -> Section {
     match i.audio {
         Some(t) => {
             let mut codec = t.codec.as_deref().map(audio_codec_name);
+            if let Some(c) = codec.as_mut().filter(|_| t.atmos) {
+                c.push_str(" Atmos");
+            }
             if let (Some(c), Some(ch)) = (codec.as_mut(), t.channels) {
                 c.push_str(&format!(", {}", channel_layout(ch)));
             }
@@ -1160,6 +1171,7 @@ mod tests {
                 "decoded by the app (E-AC-3), output PulseAudio 48000 Hz stereo".into(),
             ),
             audio_plan: Default::default(),
+            dolby_vision: None,
         });
         let t = eac3_track();
         let mut inputs = base(Some(&s), &r, Some(&t));

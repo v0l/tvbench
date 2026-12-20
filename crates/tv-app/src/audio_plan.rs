@@ -95,6 +95,7 @@ mod tests {
             channels,
             language: Some("eng".into()),
             default,
+            object_audio: false,
         }
     }
 

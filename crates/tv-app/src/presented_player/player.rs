@@ -70,6 +70,7 @@ pub fn webos_player(
             )),
         )
     }))
+    .with_sound(super::sound_output::tv_sound())
 }
 
 fn layer(window: &Option<String>, r: VideoRect) -> PresentTarget {
@@ -103,6 +104,7 @@ pub struct PresentedPlayer {
     platform_audio: std::cell::Cell<bool>,
     passthrough: std::cell::Cell<bool>,
     slow_polls: u32,
+    sound: super::sound_output::SoundSource,
 }
 
 impl PresentedPlayer {
@@ -134,6 +136,11 @@ impl PresentedPlayer {
             platform_audio: std::cell::Cell::new(false),
             passthrough: std::cell::Cell::new(false),
             slow_polls: 0,
+            sound: Arc::new(|| {
+                lumina_video_core::audio_passthrough::PlatformOutput::Unread(
+                    "no sound output reader was given".into(),
+                )
+            }),
         }
     }
 
@@ -171,7 +178,13 @@ impl PresentedPlayer {
             self.backend.clone(),
             self.demuxer.clone(),
             self.decoders.clone(),
+            self.sound.clone(),
         )
+    }
+
+    pub fn with_sound(mut self, sound: super::sound_output::SoundSource) -> PresentedPlayer {
+        self.sound = sound;
+        self
     }
 
     pub fn passes_audio_through(&self) -> bool {
@@ -213,6 +226,7 @@ impl PresentedPlayer {
             self.decoders.as_ref(),
             info,
             self.preference,
+            &(self.sound)(),
         ) else {
             return Ok((None, None, AudioPlanReading::default()));
         };
@@ -260,17 +274,19 @@ impl PresentedPlayer {
         let name = crate::playback_info::audio_codec_name(&stream.codec);
         let channels = u16::try_from(stream.channels)
             .map_err(|_| format!("{name} has {} channels", stream.channels))?;
-        let sink = PlatformPcm::open_codec(
+        let sink = PlatformPcm::open_stream(
             &self.backend,
             Codec::Other(stream.codec.clone()),
             stream.sample_rate,
             channels,
+            stream.object_audio(),
         )
         .map_err(|why| format!("the TV pipeline refused the {name} bitstream ({why})"))?;
         self.platform_audio.set(true);
         self.passthrough.set(true);
         log::info!(
-            "presented: audio goes to the platform pipeline as a {name} bitstream, {} channels at {} Hz, the platform keeps A/V sync",
+            "presented: audio goes to the platform pipeline as a {name}{} bitstream, {} channels at {} Hz, the platform keeps A/V sync",
+            if stream.object_audio() { " Atmos" } else { "" },
             stream.channels,
             stream.sample_rate
         );
@@ -336,6 +352,7 @@ impl PresentedPlayer {
                 t.codec = Some(a.codec.clone());
                 t.channels = Some(a.channels);
                 t.sample_rate = Some(a.sample_rate);
+                t.atmos = a.object_audio();
                 t.selected = selected == Some(a.index);
                 t
             })
@@ -405,11 +422,32 @@ impl PresentedPlayer {
         let sink = opened
             .map(|(seam, decoder)| NdlSink::new(seam, decoder, mode, frame_us, self.clock.clone()));
         let size = video_info.as_ref().map(|v| (v.width, v.height));
+        let dolby_vision = video_info.as_ref().and_then(|v| {
+            super::seam::dolby_vision_option(&self.backend, v).map(|o| {
+                let text = format!("{}: {}", o.name, o.reason);
+                let sent = o.state == tv_core::media_policy::playback_plan::OptionState::Chosen;
+                log::info!(
+                    "presented: {} {}",
+                    if sent {
+                        "Dolby Vision signalled to the TV:"
+                    } else {
+                        "Dolby Vision not signalled:"
+                    },
+                    text
+                );
+                if sent {
+                    format!("signalled to the TV as {}", o.reason)
+                } else {
+                    format!("not signalled: {}", o.reason)
+                }
+            })
+        });
         let audio_note = audio_info.as_ref().map(|a| {
             let codec = crate::playback_info::audio_codec_name(&a.codec);
+            let atmos = if a.object_audio() { " Atmos" } else { "" };
             if self.passthrough.get() {
                 format!(
-                    "passed through as a {codec} bitstream to the TV pipeline in sync with the picture, {} channels at {} Hz",
+                    "passed through as a {codec}{atmos} bitstream to the TV pipeline in sync with the picture, {} channels at {} Hz",
                     a.channels, a.sample_rate
                 )
             } else if platform_clock {
@@ -431,6 +469,7 @@ impl PresentedPlayer {
                 audio_codec: audio_info.as_ref().map(|a| a.codec.clone()),
                 audio_note: audio_note.clone(),
                 audio_plan: audio_plan.clone(),
+                dolby_vision: dolby_vision.clone(),
                 ..PresentedReading::describe(
                     self.backend.name(),
                     hardware,
@@ -536,6 +575,9 @@ impl PresentedPlayer {
                     }
                 }
                 PacketEvent::Ended => self.events.push_back(PlayerEvent::Ended { finished: true }),
+                PacketEvent::Buffering(waiting) => self
+                    .events
+                    .push_back(PlayerEvent::Buffering(if waiting { 0 } else { 100 })),
             }
         }
         if finished {
