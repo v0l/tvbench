@@ -91,6 +91,7 @@ fn the_add_flow_lists_every_type_with_a_description_and_an_icon() {
             "dlna",
             "remote",
             "iptv",
+            "nostr_live",
             "tuner"
         ]
     );

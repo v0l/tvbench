@@ -1,3 +1,19 @@
+macro_rules! named_source {
+    ($icon:literal) => {
+        fn id(&self) -> &str {
+            &self.id
+        }
+
+        fn display_name(&self) -> &str {
+            &self.name
+        }
+
+        fn icon(&self) -> &str {
+            $icon
+        }
+    };
+}
+
 #[cfg(feature = "jellyfin")]
 pub mod discovery;
 pub mod lan_sweep;
@@ -25,12 +41,15 @@ pub mod lan;
 pub mod local_folder;
 #[cfg(feature = "jellyfin")]
 pub mod mdns;
+#[cfg(feature = "nostr-live")]
+pub mod nostr_live;
 #[cfg(any(
     feature = "local-folder",
     feature = "radio",
     feature = "dlna",
     feature = "iptv",
-    feature = "tuner"
+    feature = "tuner",
+    feature = "nostr-live"
 ))]
 mod paging;
 #[cfg(feature = "dlna")]
@@ -138,6 +157,11 @@ pub fn register_all(r: &mut Registry) {
     {
         iptv::register(r);
         generic(r, specs::iptv_spec(), "channels", None);
+    }
+    #[cfg(feature = "nostr-live")]
+    {
+        nostr_live::register(r);
+        generic(r, specs::nostr_live_spec(), "streams", None);
     }
     #[cfg(feature = "tuner")]
     {

@@ -45,6 +45,23 @@ fn main() -> anyhow::Result<()> {
             }
         };
     }
+    if tv_app::source_cli::is_source(&args) {
+        tv_app::logging::init_console();
+        let (registry, failures) = tv_app::data::registry_from_config_dir();
+        for (id, e) in failures {
+            eprintln!("{id}: {e}");
+        }
+        return match tv_app::source_cli::run(&args, &registry) {
+            Ok(out) => {
+                print!("{out}");
+                Ok(())
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(2);
+            }
+        };
+    }
     if tv_app::cli::is_command(&args) {
         tv_app::logging::init_console();
         let dir = tv_app::config::config_dir();

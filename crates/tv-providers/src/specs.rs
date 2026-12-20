@@ -694,6 +694,33 @@ pub fn dlna_spec() -> ConfigSpec {
     )
 }
 
+pub const NOSTR_DEFAULT_RELAYS: &str =
+    "wss://relay.primal.net wss://relay.snort.social wss://nos.lol wss://relay.zap.stream";
+
+pub fn nostr_live_spec() -> ConfigSpec {
+    ConfigSpec::new(
+        "nostr_live",
+        "Nostr live streams",
+        "Streams that are live now, announced on Nostr relays. No account needed",
+        "live",
+    )
+    .field(
+        Field::option("relays", "Relays", FieldKind::Text)
+            .default(NOSTR_DEFAULT_RELAYS)
+            .required()
+            .help("Relay addresses starting with wss://, with a space between them"),
+    )
+    .field(
+        Field::option(
+            "show_sensitive",
+            "Show sensitive streams",
+            FieldKind::Toggle,
+        )
+        .default("false")
+        .help("Also list streams their host marked with a content warning"),
+    )
+}
+
 pub fn iptv_spec() -> ConfigSpec {
     ConfigSpec::new(
         "iptv",

@@ -49,8 +49,11 @@ pub fn is_help(args: &[String]) -> bool {
 
 pub fn app_usage() -> String {
     format!(
-        "usage: tvbench [--version | --help]\n       tvbench --bench [--bench-headless] [--bench-item ITEM] [--bench-secs N] [--bench-scenario NAME] [--bench-out DIR]\n       {}\n       {}\n       {}",
+        "usage: tvbench [--version | --help]\n       tvbench --bench [--bench-headless] [--bench-item ITEM] [--bench-secs N] [--bench-scenario NAME] [--bench-out DIR]\n       {}\n       {}\n       {}\n       {}",
         USAGE.replace("usage: ", "").replace('\n', "\n       "),
+        crate::source_cli::USAGE
+            .replace("usage: ", "")
+            .replace('\n', "\n       "),
         PLAY_USAGE.replace("usage: ", "").replace('\n', "\n       "),
         "With no arguments tvbench starts the app."
     )

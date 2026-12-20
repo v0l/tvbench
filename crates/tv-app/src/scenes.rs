@@ -127,6 +127,7 @@ pub fn scenes() -> Vec<Scene> {
         s("sources_form_dlna", Step::SourcesForm("dlna"), false),
         s("sources_form_remote", Step::SourcesForm("remote"), false),
         s("sources_form_iptv", Step::SourcesForm("iptv"), false),
+        s("sources_form_nostr", Step::SourcesForm("nostr_live"), false),
         s("sources_form_tuner", Step::SourcesForm("tuner_satellite"), false),
         s(
             "sources_form_hdhomerun",

@@ -169,6 +169,12 @@ fn table() -> Vec<Case> {
             rows: with(&[&["Playlist", "Guide", ENABLED]]),
         });
         out.push(Case {
+            kind: "nostr_live",
+            preset: &[],
+            state,
+            rows: with(&[&["Relays", "Show sensitive streams", ENABLED]]),
+        });
+        out.push(Case {
             kind: "remote",
             preset: &[],
             state,

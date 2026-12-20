@@ -260,17 +260,7 @@ impl Iptv {
 
 #[async_trait]
 impl Provider for Iptv {
-    fn id(&self) -> &str {
-        &self.id
-    }
-
-    fn display_name(&self) -> &str {
-        &self.name
-    }
-
-    fn icon(&self) -> &str {
-        "live"
-    }
+    named_source!("live");
 
     fn capabilities(&self) -> Vec<Capability> {
         vec![
