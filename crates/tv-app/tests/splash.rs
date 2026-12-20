@@ -171,3 +171,44 @@ fn a_short_buffer_or_a_size_mismatch_is_refused() {
     assert!(err.contains("16x9"), "{err}");
     assert!(err.contains("32x9"), "{err}");
 }
+
+#[cfg(target_os = "linux")]
+mod device_wait {
+    use tv_app::splash::{show, wait_for_device};
+
+    fn tmp(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("splash-wait-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn waits_for_framebuffer_that_appears_late() {
+        let d = tmp("late");
+        let fb = d.join("fb0");
+        let marker = d.join("first-frame");
+        let later = fb.clone();
+        let t = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            std::fs::write(later, b"").unwrap();
+        });
+        assert!(wait_for_device(fb.to_str().unwrap(), marker.to_str().unwrap()));
+        t.join().unwrap();
+    }
+
+    #[test]
+    fn marker_before_framebuffer_exits_cleanly_without_painting() {
+        let d = tmp("marker");
+        let fb = d.join("fb0");
+        let marker = d.join("first-frame");
+        std::fs::write(&marker, b"").unwrap();
+        let out = show(
+            fb.to_str().unwrap(),
+            d.join("tty").to_str().unwrap(),
+            marker.to_str().unwrap(),
+        )
+        .unwrap();
+        assert!(out.contains("nothing painted"), "{out}");
+    }
+}

@@ -224,7 +224,7 @@ pub fn paint_png(path: &std::path::Path, w: u32, h: u32) -> Result<String, Strin
 pub const USAGE: &str = "usage: tvbench-splash show [--fb DEV] [--tty DEV] [--until FILE]\n       tvbench-splash release [--tty DEV]\n       tvbench-splash check [--fb DEV]\n       tvbench-splash paint --out FILE [--width N] [--height N]";
 
 #[cfg(all(target_os = "linux", feature = "os"))]
-pub use fb::{check, cli, read_info, release, show};
+pub use fb::{check, cli, read_info, release, show, wait_for_device};
 
 #[cfg(all(target_os = "linux", feature = "os"))]
 mod fb {
@@ -345,7 +345,32 @@ mod fb {
         })
     }
 
+    pub fn wait_for_device(path: &str, until: &str) -> bool {
+        let device = std::path::Path::new(path);
+        let marker = std::path::Path::new(until);
+        if device.exists() {
+            return true;
+        }
+        log::info!("waiting for {path}, stopping when {until} appears");
+        let started = std::time::Instant::now();
+        while !device.exists() {
+            if marker.exists() {
+                log::info!("{until} appeared before {path}, nothing painted");
+                return false;
+            }
+            std::thread::sleep(POLL);
+        }
+        log::info!(
+            "{path} appeared after {:.1} ms",
+            started.elapsed().as_secs_f32() * 1000.0
+        );
+        true
+    }
+
     pub fn show(fb_path: &str, tty_path: &str, until: &str) -> Result<String, String> {
+        if !wait_for_device(fb_path, until) {
+            return Ok(format!("{until} appeared before {fb_path}, nothing painted"));
+        }
         let fd = open(fb_path)?;
         let info = read_info(&fd)?;
         let plan = plan(info)?;
