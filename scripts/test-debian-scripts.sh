@@ -157,7 +157,7 @@ board_apply_drops_resize() {
     local d
     d=$(mktemp -d)
     mkdir -p "$d/boot"
-    printf 'console=serial0,115200 root=PARTUUID=aaaaaaaa-02 rootwait resize\n' > "$d/boot/cmdline.txt"
+    printf 'console=serial0,115200 console=tty1 root=PARTUUID=aaaaaaaa-02 rootwait resize quiet\n' > "$d/boot/cmdline.txt"
     printf '[all]\n' > "$d/boot/config.txt"
     (
         . "$repo/scripts/rpi-boards.sh"
@@ -165,7 +165,7 @@ board_apply_drops_resize() {
         export TVBENCH_LABEL_ID=b14ff1ba
         board_apply "$d/root" "$d/boot"
     ) || return 1
-    grep -q 'root=PARTUUID=b14ff1ba-02 rootwait quiet loglevel=4 vt.global_cursor_default=0$' "$d/boot/cmdline.txt" || return 1
+    grep -q 'root=PARTUUID=b14ff1ba-02 rootwait loglevel=4 logo.nologo vt.global_cursor_default=0$' "$d/boot/cmdline.txt" || return 1
     rm -rf "$d"
 }
 check "board setup sets the PARTUUID and drops the resize word" board_apply_drops_resize

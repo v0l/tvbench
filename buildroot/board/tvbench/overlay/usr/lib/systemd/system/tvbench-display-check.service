@@ -6,8 +6,8 @@ After=systemd-udevd.service
 Type=simple
 ExecStart=/usr/libexec/tvbench-display-check
 TimeoutStartSec=0
-StandardOutput=journal+console
-StandardError=journal+console
+StandardOutput=journal
+StandardError=journal
 
 [Install]
 WantedBy=multi-user.target

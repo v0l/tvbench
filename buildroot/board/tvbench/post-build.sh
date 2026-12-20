@@ -23,7 +23,7 @@ ln -sf /usr/lib/systemd/system/tvbench-hdmi-link.service \
     "${TARGET_DIR}/etc/systemd/system/multi-user.target.wants/tvbench-hdmi-link.service"
 for unit in systemd-pstore.service systemd-networkd.service systemd-networkd.socket systemd-networkd-wait-online.service \
     systemd-networkd-varlink.socket systemd-networkd-varlink-metrics.socket systemd-networkd-resolve-hook.socket \
-    systemd-networkd-persistent-storage.service; do
+    systemd-networkd-persistent-storage.service getty@tty1.service; do
     ln -sf /dev/null "${TARGET_DIR}/etc/systemd/system/${unit}"
 done
 fw="${TARGET_DIR}/lib/firmware/brcm"

@@ -22,7 +22,7 @@ systemctl reset-failed tvbench-walk 2> /dev/null || true
 systemctl reset-failed tvbench 2> /dev/null || true
 systemd-run --unit=tvbench-walk --collect \
     -p User=tvbench -p Group=tvbench -p SupplementaryGroups="video input render audio" \
-    -p TTYPath=/dev/tty1 -p TTYReset=yes -p TTYVHangup=yes -p TTYVTDisallocate=yes -p StandardInput=tty-fail \
+    -p TTYPath=/dev/tty1 -p StandardInput=tty-fail \
     -p StandardOutput=file:"$log" -p StandardError=file:"$log" \
     -p RuntimeDirectory=tvbench-walk \
     -E XDG_RUNTIME_DIR=/run/tvbench-walk -E XDG_SESSION_TYPE=wayland -E LIBSEAT_BACKEND=seatd \

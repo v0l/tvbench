@@ -14,12 +14,9 @@ User=tvbench
 Group=tvbench
 SupplementaryGroups=video input render audio seat
 TTYPath=/dev/tty1
-TTYReset=yes
-TTYVHangup=yes
-TTYVTDisallocate=yes
 StandardInput=tty-fail
-StandardOutput=journal+console
-StandardError=journal+console
+StandardOutput=journal
+StandardError=journal
 RuntimeDirectory=tvbench
 RuntimeDirectoryMode=0700
 Environment=XDG_RUNTIME_DIR=/run/tvbench

@@ -8,11 +8,35 @@ bad() { echo "test-boot-units: $*" >&2; fail=1; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
+cmdline_conf=$repo/scripts/boot-cmdline.conf
+[ -f "$cmdline_conf" ] || bad "scripts/boot-cmdline.conf is missing"
 for f in "$pi5"/cmdline-a.txt "$pi5"/cmdline-b.txt; do
-    for word in quiet systemd.show_status=0; do
-        grep -qw -- "$word" "$f" && bad "$(basename "$f") still has $word"
-    done
-    grep -qw 'loglevel=4' "$f" || bad "$(basename "$f") lacks loglevel=4"
+    while read -r verb word; do
+        case $verb in
+            add) grep -qw -- "$word" "$f" || bad "$(basename "$f") lacks $word from boot-cmdline.conf" ;;
+            drop) grep -qw -- "$word" "$f" && bad "$(basename "$f") still has $word, which boot-cmdline.conf drops" ;;
+        esac
+    done < "$cmdline_conf"
+done
+for b in build-debian-image.sh build-rpi-image.sh; do
+    grep -q 'board_cmdline_apply\|board_apply' "$repo/scripts/$b" || bad "$b does not take the kernel command line from boot-cmdline.conf"
+done
+grep -q '^drop console=tty1$' "$cmdline_conf" || bad "console=tty1 stays on the command line, so /dev/console, systemd status and printk draw on the screen"
+
+screen_units=("$overlay"/usr/lib/systemd/system/*.service "$pi5"/overlay/usr/lib/systemd/system/*.service "$repo"/scripts/units/*.service "$repo"/dist/*.service)
+for u in "${screen_units[@]}"; do
+    n=$(basename "$u")
+    grep -qE '^Standard(Output|Error)=.*(console|tty|kmsg)' "$u" && bad "$n writes its output to the console or a tty, which is the screen"
+    grep -qE '^TTY(Reset|VHangup|VTDisallocate)=(yes|true|1|on)' "$u" && bad "$n resets, hangs up or deallocates a tty under the splash"
+done
+grep -rqE 'TTY(Reset|VHangup|VTDisallocate)=(yes|true)' "$repo/tools" && bad "a tool under tools/ resets, hangs up or deallocates tty1"
+for getty in $(grep -hoE 'getty@tty[0-9]+\.service' "$overlay"/usr/lib/systemd/system/*.service | sort -u); do
+    grep -q "$getty" "$repo/buildroot/board/tvbench/post-build.sh" || bad "post-build.sh does not mask $getty, which clears the tty before the launcher"
+    grep -q "$getty" "$repo/scripts/build-debian-image.sh" || bad "build-debian-image.sh does not mask $getty"
+    grep -q "$getty" "$repo/scripts/build-rpi-image.sh" || bad "build-rpi-image.sh does not mask $getty"
+done
+for h in "$overlay"/usr/libexec/*; do
+    grep -qE '>[[:space:]]*"?\$(tty|\{tty)|> */dev/(tty|console)' "$h" && ! grep -q 'tvbench-splash' "$h" && bad "$(basename "$h") prints on a tty without releasing the splash"
 done
 
 for u in "$overlay"/usr/lib/systemd/system/*.service "$pi5"/overlay/usr/lib/systemd/system/*.service; do

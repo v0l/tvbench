@@ -14,6 +14,8 @@ grow_mb=${TVBENCH_GROW_MB:-1024}
 mnt=$cache/mnt
 work_img=$cache/work.img
 
+. "$repo/scripts/rpi-boards.sh"
+
 die() { echo "build-debian-image: $*" >&2; exit 1; }
 
 need() {
@@ -100,10 +102,7 @@ EOF
     in_root systemctl mask getty@tty1.service
     install -d "$mnt/etc/cloud"
     touch "$mnt/etc/cloud/cloud-init.disabled"
-    local cmd=$mnt/boot/firmware/cmdline.txt arg
-    for arg in quiet loglevel=4 vt.global_cursor_default=0; do
-        grep -qw -- "$arg" "$cmd" || sed -i "s#\$# $arg#" "$cmd"
-    done
+    board_cmdline_apply "$mnt/boot/firmware/cmdline.txt"
     rm -f "$mnt/boot/firmware/user-data" "$mnt/boot/firmware/network-config" "$mnt/boot/firmware/meta-data"
 
     install -d "$mnt/var/log/journal"
