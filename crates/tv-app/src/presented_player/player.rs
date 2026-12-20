@@ -536,6 +536,7 @@ impl PresentedPlayer {
                     }
                 }
                 PacketEvent::Ended => self.events.push_back(PlayerEvent::Ended { finished: true }),
+                PacketEvent::Buffering(on) => log::info!("presented: buffering {on}"),
             }
         }
         if finished {
