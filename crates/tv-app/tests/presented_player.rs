@@ -134,10 +134,16 @@ impl Demuxer for FakeDemux {
         &self.info
     }
     fn read(&mut self) -> Result<Option<Packet>, MediaError> {
-        if let Some(hold) = &self.slow {
+        if self.at >= self.packets.len()
+            && let Some(hold) = &self.slow
+            && hold.load(std::sync::atomic::Ordering::SeqCst)
+        {
             while hold.load(std::sync::atomic::Ordering::SeqCst) {
                 std::thread::sleep(Duration::from_millis(1));
             }
+            let next =
+                Duration::from_micros(self.packets.last().map_or(0, |p| p.1 as u64 + 40_000));
+            self.packets.extend(packets_from(next, self.count));
         }
         let p = self
             .packets
@@ -358,10 +364,11 @@ fn sound(
 ) -> tv_app::presented_player::sound_output::SoundSource {
     let reading = hwmedia::webos::device::SoundReading {
         output: Ok(output),
-        arc: hwmedia::webos::device::parse_arc_state(include_str!(
-            "fixtures/webos/c4_getARCState.json"
-        ))
-        .map_err(|e| e.to_string()),
+        arc: Ok(hwmedia::webos::device::ArcState {
+            activation: "eARC".into(),
+            sads: vec![[0x15, 0x07, 0x50], [0x57, 0x06, 0x03]],
+            object_audio: Some(true),
+        }),
     };
     let out = tv_app::presented_player::sound_output::platform_output(&reading);
     Arc::new(move || out.clone())
@@ -572,7 +579,11 @@ fn changing_the_preference_while_playing_reopens_the_audio_at_the_position() {
     p.stop();
     std::thread::sleep(Duration::from_millis(300));
     p.start("fake://movie", 12).unwrap();
-    assert!(p.passes_audio_through(), "{:?}", p.reading().presented.map(|r| r.audio_plan));
+    assert!(
+        p.passes_audio_through(),
+        "{:?}",
+        p.reading().presented.map(|r| r.audio_plan)
+    );
     std::thread::sleep(Duration::from_millis(300));
     p.set_audio_preference(OutputPreference::PreferPcm);
     assert!(!p.passes_audio_through(), "reopened as decoded PCM");
@@ -580,7 +591,11 @@ fn changing_the_preference_while_playing_reopens_the_audio_at_the_position() {
     std::thread::sleep(Duration::from_millis(300));
     p.set_audio_preference(OutputPreference::Auto);
     let events = tv_app::player::Player::poll(&mut p);
-    assert!(p.passes_audio_through(), "back to the bitstream {events:?} {:?}", p.reading().presented.map(|r| r.audio_plan));
+    assert!(
+        p.passes_audio_through(),
+        "back to the bitstream {events:?} {:?}",
+        p.reading().presented.map(|r| r.audio_plan)
+    );
     p.stop();
 }
 
@@ -1357,4 +1372,90 @@ fn the_app_decoded_audio_drives_the_position_and_seeks_reset_it() {
         "{events:?}"
     );
     p.stop();
+}
+
+fn live_playlist_server(target_secs: u32) -> String {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let body = format!(
+        "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:{target_secs}\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:{target_secs}.0,\nseg0.ts\n"
+    );
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut s) = stream else { break };
+            let mut buf = [0u8; 1024];
+            let _ = s.read(&mut buf);
+            let _ = write!(
+                s,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    format!("http://127.0.0.1:{port}/live.m3u8")
+}
+
+#[test]
+fn a_stalled_live_source_shows_buffering_and_clears_when_data_returns() {
+    let hold = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let (mut p, _) = fake_player(
+        media("hevc", "ac3"),
+        true,
+        (1920, 1080),
+        50,
+        Some(hold.clone()),
+    );
+    p.start(&live_playlist_server(4), 0).unwrap();
+    run_until(
+        &mut p,
+        |e| matches!(e, PlayerEvent::Position(s) if *s > 0.2),
+    );
+    hold.store(true, std::sync::atomic::Ordering::SeqCst);
+    let events = run_until(&mut p, |e| matches!(e, PlayerEvent::Buffering(0)));
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, PlayerEvent::Buffering(0))),
+        "{:?} log {:?}",
+        events.iter().rev().take(4).collect::<Vec<_>>(),
+        p.log()
+    );
+    hold.store(false, std::sync::atomic::Ordering::SeqCst);
+    let events = run_until(&mut p, |e| matches!(e, PlayerEvent::Buffering(100)));
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, PlayerEvent::Buffering(100))),
+        "{:?} log {:?}",
+        events.iter().rev().take(4).collect::<Vec<_>>(),
+        p.log()
+    );
+}
+
+#[test]
+fn a_source_that_never_returns_ends_with_the_stall_reason() {
+    let hold = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let (mut p, _) = fake_player(
+        media("hevc", "ac3"),
+        true,
+        (1920, 1080),
+        50,
+        Some(hold.clone()),
+    );
+    p.start(&live_playlist_server(1), 0).unwrap();
+    run_until(
+        &mut p,
+        |e| matches!(e, PlayerEvent::Position(s) if *s > 0.2),
+    );
+    hold.store(true, std::sync::atomic::Ordering::SeqCst);
+    let events = run_until(&mut p, |e| matches!(e, PlayerEvent::Failed(_)));
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, PlayerEvent::Failed(m) if m.contains("the stream stalled"))),
+        "{:?} log {:?}",
+        events.iter().rev().take(4).collect::<Vec<_>>(),
+        p.log()
+    );
 }

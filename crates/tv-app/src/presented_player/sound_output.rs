@@ -65,10 +65,11 @@ mod tests {
     fn c4() -> SoundReading {
         SoundReading {
             output: Ok(SoundOutput::Arc),
-            arc: hwmedia::webos::device::parse_arc_state(include_str!(
-                "../../tests/fixtures/webos/c4_getARCState.json"
-            ))
-            .map_err(|e| e.to_string()),
+            arc: Ok(ArcState {
+                activation: "eARC".into(),
+                sads: vec![[0x15, 0x07, 0x50], [0x57, 0x06, 0x03], [0x3d, 0x1e, 0xc0]],
+                object_audio: Some(true),
+            }),
         }
     }
 

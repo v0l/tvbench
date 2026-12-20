@@ -340,17 +340,35 @@ mod tests {
 
     fn c4_reading() -> (hwmedia::webos::device::DeviceReading, hwmedia::webos::device::SoundReading) {
         use hwmedia::webos::device::*;
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/webos/");
-        let read = |n: &str| std::fs::read_to_string(format!("{dir}{n}")).unwrap();
+        let audio = |name: &str, channels| AudioLimit {
+            name: name.into(),
+            channels,
+        };
         (
             DeviceReading {
-                codec_file: parse_codec_file(&read("c4_device_codec_capability_config.json"))
-                    .map_err(|e| e.to_string()),
-                display: parse_configs(&read("c4_getConfigs.json")).map_err(|e| e.to_string()),
+                codec_file: Ok(CodecFile {
+                    video: vec![VideoLimit {
+                        name: "HEVC".into(),
+                        codec: Some(hwmedia::Codec::Hevc),
+                        max_width: 4096,
+                        max_height: 2304,
+                        max_frame_rate: 120,
+                    }],
+                    audio: vec![audio("PCM", 2), audio("AC3", 6), audio("EAC3", 8), audio("DTS", 6)],
+                }),
+                display: Ok(DisplayConfig {
+                    hdr: Some(true),
+                    dolby_vision: Some(true),
+                    dolby_atmos: Some(true),
+                }),
             },
             SoundReading {
-                output: parse_sound_output(&read("c4_getSoundOutput.json")).map_err(|e| e.to_string()),
-                arc: parse_arc_state(&read("c4_getARCState.json")).map_err(|e| e.to_string()),
+                output: Ok(SoundOutput::Arc),
+                arc: Ok(ArcState {
+                    activation: "eARC".into(),
+                    sads: vec![[0x15, 0x07, 0x50], [0x57, 0x06, 0x03], [0x3d, 0x1e, 0xc0]],
+                    object_audio: Some(true),
+                }),
             },
         )
     }

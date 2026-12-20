@@ -496,6 +496,11 @@ impl PresentedPlayer {
             sink,
             audio_index.zip(audio),
         ));
+        if let Some(p) = self.open.as_mut() {
+            p.set_stall_target_duration(lumina_video_core::hls_open::live_target_duration_secs(
+                url,
+            ));
+        }
         self.running = true;
         if let Some(n) = &audio_note {
             self.note(format!("audio: {n}"));
@@ -575,9 +580,11 @@ impl PresentedPlayer {
                     }
                 }
                 PacketEvent::Ended => self.events.push_back(PlayerEvent::Ended { finished: true }),
-                PacketEvent::Buffering(waiting) => self
-                    .events
-                    .push_back(PlayerEvent::Buffering(if waiting { 0 } else { 100 })),
+                PacketEvent::Buffering(on) => {
+                    log::info!("presented: buffering {on}");
+                    self.events
+                        .push_back(PlayerEvent::Buffering(if on { 0 } else { 100 }));
+                }
             }
         }
         if finished {
