@@ -3,8 +3,9 @@ set -uo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 cd "$repo"
 
-tag=v0.1.0
-version=0.1.0
+version=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' Cargo.toml | head -1)
+[ -n "$version" ] || { echo "check-aur-urls: no workspace version" >&2; exit 1; }
+tag=v$version
 workflow=.github/workflows/release.yml
 xtask=tools/xtask/src/main.rs
 
