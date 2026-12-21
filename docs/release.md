@@ -16,8 +16,8 @@ A release is a pushed `v*` tag. `.github/workflows/release.yml` builds the webOS
 |---|---|
 | `tvbench-<tag>-webos-armv7.ipk` | the package from `dist/webos` |
 | `tvbench-<tag>-webos-armv7.ipk.sha256` | its sha256 |
-| `tvbench-<tag>-webos-icon.png` | the 130x130 icon the manifest points at |
-| `webosbrew.json` | the Homebrew Channel manifest |
+| `tvbench-webos-icon.png` | the 130x130 icon the manifest and the Homebrew listing point at |
+| `io.v0l.tvbench.manifest.json` | the Homebrew Channel manifest |
 
 ## webOS update in the app
 
@@ -32,11 +32,11 @@ On the next start the app counts the start in `trial`. The first presented frame
 
 ## Homebrew Channel
 
-`webosbrew.json` has `id`, `title`, `version`, `type`, `iconUri`, `manifestUri`, `ipkUri`, `ipkHash.sha256` and `rootRequired` (false), plus the `manifestUrl` and `ipkUrl` spellings the channel source also reads. The format is the one the channel reads from a repository entry, taken from the channel's source and the `webosbrew-gen-manifest` tool, not from a published schema, so check the first import in the channel.
+`io.v0l.tvbench.manifest.json` has `id`, `title`, `version`, `type`, `iconUri`, `manifestUri`, `ipkUri`, `ipkHash.sha256` and `rootRequired` (false), plus the `manifestUrl` and `ipkUrl` spellings the channel source also reads. The format is the one the channel reads from a repository entry, taken from the channel's source and the `webosbrew-gen-manifest` tool, not from a published schema, so check the first import in the channel.
 
 To list tvbench, the owner does one of these, by hand:
 
 - host the manifest and point a repository `packages` entry at its `manifestUri`, then add the repository in Homebrew Channel under Settings, Repositories,
-- or ask the community repository (`repo.webosbrew.org`) to add the app, following its own contribution guide, with the `webosbrew.json` of a release.
+- or ask the community repository (`repo.webosbrew.org`) to add the app with a `packages/io.v0l.tvbench.yml` whose `manifestUrl` is `releases/latest/download/io.v0l.tvbench.manifest.json`, following its own contribution guide.
 
 Nothing in the repository opens a pull request or posts anywhere.

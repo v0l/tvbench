@@ -95,8 +95,8 @@ jobs:
           path: |
             dist/webos/tvbench-*-webos-armv7.ipk
             dist/webos/tvbench-*-webos-armv7.ipk.sha256
-            dist/webos/webosbrew.json
-            dist/webos/tvbench-*-webos-icon.png
+            dist/webos/io.v0l.tvbench.manifest.json
+            dist/webos/tvbench-webos-icon.png
 
   release:
     needs: [check, build, webos]
@@ -112,7 +112,7 @@ jobs:
         run: |
           rm -f SHA256SUMS build.json
           ls -l
-          sha256sum tvbench* webosbrew.json > SHA256SUMS
+          sha256sum tvbench* io.v0l.tvbench.manifest.json > SHA256SUMS
           cat SHA256SUMS
       - uses: softprops/action-gh-release@v2
         with:

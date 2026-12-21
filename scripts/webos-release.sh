@@ -31,7 +31,8 @@ appinfo_version=$(ar p "$ipk_src" data.tar.gz | tar -xzO "$app_path/appinfo.json
 }
 
 name=tvbench-${tag}-webos-${arch}.ipk
-icon=tvbench-${tag}-webos-icon.png
+icon=tvbench-webos-icon.png
+manifest_name=$app_id.manifest.json
 mkdir -p "$out"
 cp "$ipk_src" "$out/$name"
 ar p "$ipk_src" data.tar.gz | tar -xzO "$app_path/largeIcon.png" >"$out/$icon"
@@ -43,7 +44,7 @@ jq -n \
     --arg id "$app_id" \
     --arg version "$version" \
     --arg icon "$base/$icon" \
-    --arg manifest "$base/webosbrew.json" \
+    --arg manifest "https://github.com/$slug/releases/latest/download/$manifest_name" \
     --arg ipk "$base/$name" \
     --arg hash "$hash" \
     --arg source "https://github.com/$slug" \
@@ -59,10 +60,10 @@ jq -n \
         ipkUrl: $ipk,
         ipkHash: {sha256: $hash},
         rootRequired: false,
-        appDescription: "Ad free media centre for TV boxes",
+        appDescription: "Ad free media centre for your own films, shows, live TV and radio",
         sourceUrl: $source
-    }' >"$out/webosbrew.json"
+    }' >"$out/$manifest_name"
 
 echo "ipk: $out/$name"
 echo "sha256: $hash"
-echo "manifest: $out/webosbrew.json"
+echo "manifest: $out/$manifest_name"

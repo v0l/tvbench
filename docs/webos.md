@@ -165,7 +165,7 @@ The play path (presented NDL video first, V4L2 frames as the fallback) is in [we
 
 ## Release and update
 
-Install from a release: download `tvbench-<tag>-webos-armv7.ipk`, check it against `SHA256SUMS`, then `scripts/webos-install.sh <tv-address> --ipk <file>`. Updates, the Homebrew Channel manifest `webosbrew.json` and how to submit it are in [release.md](release.md). None of it has run on a TV.
+Install from a release: download `tvbench-<tag>-webos-armv7.ipk`, check it against `SHA256SUMS`, then `scripts/webos-install.sh <tv-address> --ipk <file>`. Updates, the Homebrew Channel manifest `io.v0l.tvbench.manifest.json` and how to submit it are in [release.md](release.md). None of it has run on a TV.
 
 ## Checked on the TV and not
 

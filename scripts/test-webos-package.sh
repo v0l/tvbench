@@ -163,9 +163,9 @@ release_files() {
         (cd "$release_out" && sha256sum -c "tvbench-v$version-webos-armv7.ipk.sha256")
 }
 manifest_fields() {
-    local m=$release_out/webosbrew.json hash
+    local m=$release_out/io.v0l.tvbench.manifest.json hash
     hash=$(sha256sum "$release_out/tvbench-v$version-webos-armv7.ipk" | cut -d' ' -f1)
-    jq -e --arg v "$version" --arg h "$hash" '.id == "io.v0l.tvbench" and .version == $v and .type == "native" and .rootRequired == false and .ipkHash.sha256 == $h and (.ipkUri | endswith("tvbench-v" + $v + "-webos-armv7.ipk")) and (.iconUri | length > 0) and (.manifestUri | endswith("webosbrew.json")) and (.title | length > 0)' "$m"
+    jq -e --arg v "$version" --arg h "$hash" '.id == "io.v0l.tvbench" and .version == $v and .type == "native" and .rootRequired == false and .ipkHash.sha256 == $h and (.ipkUri | endswith("tvbench-v" + $v + "-webos-armv7.ipk")) and (.iconUri | length > 0) and (.manifestUri | endswith("io.v0l.tvbench.manifest.json")) and (.title | length > 0)' "$m"
 }
 check "release names, hashes the ipk" release_files
 check "manifest fields and ipk hash" manifest_fields
