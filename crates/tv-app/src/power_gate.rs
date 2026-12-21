@@ -47,7 +47,9 @@ impl SystemPower {
     }
 
     fn read(path: &Path) -> Option<String> {
-        std::fs::read_to_string(path).ok().map(|s| s.trim().to_string())
+        std::fs::read_to_string(path)
+            .ok()
+            .map(|s| s.trim().to_string())
     }
 }
 
@@ -71,12 +73,16 @@ impl PowerSource for SystemPower {
                 continue;
             }
             match Self::read(&p.join("type")).as_deref() {
-                Some("Battery") if Self::read(&p.join("status")).as_deref() == Some("Discharging") => {
+                Some("Battery")
+                    if Self::read(&p.join("status")).as_deref() == Some("Discharging") =>
+                {
                     has_battery = true;
                     discharging = true;
                 }
                 Some("Battery") => has_battery = true,
-                Some("Mains") | Some("USB") if Self::read(&p.join("online")).as_deref() == Some("1") => {
+                Some("Mains") | Some("USB")
+                    if Self::read(&p.join("online")).as_deref() == Some("1") =>
+                {
                     mains_online = true;
                 }
                 _ => {}
@@ -176,8 +182,18 @@ mod tests {
     #[test]
     fn a_discharging_peripheral_battery_is_not_on_battery() {
         let t = tempfile::tempdir().unwrap();
-        supply(t.path(), "hidpp_battery_0", "Battery\n", "status", "Discharging\n");
-        std::fs::write(t.path().join("class/power_supply/hidpp_battery_0/scope"), "Device\n").unwrap();
+        supply(
+            t.path(),
+            "hidpp_battery_0",
+            "Battery\n",
+            "status",
+            "Discharging\n",
+        );
+        std::fs::write(
+            t.path().join("class/power_supply/hidpp_battery_0/scope"),
+            "Device\n",
+        )
+        .unwrap();
         assert!(!SystemPower::at(t.path(), "/nonexistent").on_battery());
     }
 
@@ -191,7 +207,11 @@ mod tests {
     fn nmcli_saying_yes_or_guess_yes_is_metered() {
         let t = tempfile::tempdir().unwrap();
         let script = t.path().join("nmcli");
-        std::fs::write(&script, "#!/bin/sh\necho 'GENERAL.METERED:guess-no'\necho 'GENERAL.METERED:yes (guessed)'\n").unwrap();
+        std::fs::write(
+            &script,
+            "#!/bin/sh\necho 'GENERAL.METERED:guess-no'\necho 'GENERAL.METERED:yes (guessed)'\n",
+        )
+        .unwrap();
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
         assert!(SystemPower::at("/nonexistent", &script).metered());
