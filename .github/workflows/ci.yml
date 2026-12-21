@@ -79,7 +79,7 @@ jobs:
       - run: cargo test --workspace --doc
       - name: Time budget
         if: runner.os == 'Linux'
-        run: scripts/check-test-budget.sh target/nextest/ci/junit.xml
+        run: scripts/check-test-budget.sh --junit target/nextest/ci/junit.xml --no-areas
 
   os-feature:
     runs-on: ubuntu-latest

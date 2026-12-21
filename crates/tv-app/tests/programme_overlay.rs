@@ -538,12 +538,14 @@ fn the_now_and_next_read_from_the_playing_stream_reach_the_open_overlay() {
     let (_, start, end) = air[0];
     let mut r = rig("fastpath", false, true);
     r.clock.store((start + end) / 2, Ordering::SeqCst);
+    r.gate.store(false, Ordering::SeqCst);
     r.tune(2);
     r.show_controls();
     assert_eq!(
         r.app.programme_info().map(|i| i.status),
         Some(GuideStatus::Reading)
     );
+    r.gate.store(true, Ordering::SeqCst);
     r.until("the stream's own guide to arrive", ready);
     r.app.press(Key::Up);
     let title = r
