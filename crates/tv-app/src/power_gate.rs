@@ -25,7 +25,7 @@ impl PowerSource for NoPowerInfo {
 pub struct SystemPower {
     sys: PathBuf,
     #[cfg(feature = "os")]
-    nmcli: PathBuf,
+    metered_probe: PathBuf,
 }
 
 impl SystemPower {
@@ -36,13 +36,13 @@ impl SystemPower {
         SystemPower::at("/sys", "")
     }
 
-    pub fn at(sys: impl Into<PathBuf>, nmcli: impl Into<PathBuf>) -> SystemPower {
+    pub fn at(sys: impl Into<PathBuf>, metered_probe: impl Into<PathBuf>) -> SystemPower {
         #[cfg(not(feature = "os"))]
-        drop(nmcli.into());
+        drop(metered_probe.into());
         SystemPower {
             sys: sys.into(),
             #[cfg(feature = "os")]
-            nmcli: nmcli.into(),
+            metered_probe: metered_probe.into(),
         }
     }
 
@@ -92,7 +92,7 @@ impl PowerSource for SystemPower {
 
     #[cfg(feature = "os")]
     fn metered(&self) -> bool {
-        let Ok(out) = Command::new(&self.nmcli)
+        let Ok(out) = Command::new(&self.metered_probe)
             .args(["-t", "-f", "GENERAL.METERED", "device", "show"])
             .output()
         else {
