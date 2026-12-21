@@ -3658,7 +3658,7 @@ dependencies = [
 [[package]]
 name = "lumina-video-core"
 version = "0.2.2"
-source = "git+https://github.com/v0l/lumina-video.git?rev=f55b8f2d82c639e0069b1568dd89ddadd070eb5c#f55b8f2d82c639e0069b1568dd89ddadd070eb5c"
+source = "git+https://github.com/v0l/lumina-video.git?rev=a9b8319dee64fbfe17e9bfd66494c17bf8bd6693#a9b8319dee64fbfe17e9bfd66494c17bf8bd6693"
 dependencies = [
  "android-activity",
  "ash",
@@ -3703,6 +3703,8 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
+ "wayland-client",
+ "wayland-protocols",
  "webpki-roots 1.0.12",
  "wgpu",
  "wgpu-hal",

@@ -83,7 +83,14 @@ impl<S: FrameSurface> Worker<S> {
         true
     }
 
-    fn run(mut self) {
+    fn run_and_release(mut self) {
+        self.run();
+        self.shared.slot.lock().unwrap().take();
+        while self.rx.try_recv().is_ok() {}
+        drop(self.surface);
+    }
+
+    fn run(&mut self) {
         loop {
             while let Ok(msg) = self.rx.try_recv() {
                 if !self.handle(msg) {
@@ -149,7 +156,7 @@ impl<S: FrameSurface> FramePump<S> {
         };
         let handle = std::thread::Builder::new()
             .name("frame-pump".into())
-            .spawn(move || worker.run())
+            .spawn(move || worker.run_and_release())
             .expect("frame pump thread");
         Self {
             tx,
@@ -196,7 +203,9 @@ impl<S: FrameSurface> FramePump<S> {
 impl<S: FrameSurface> Drop for FramePump<S> {
     fn drop(&mut self) {
         let _ = self.tx.send(Msg::Stop);
-        self.worker.take();
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
     }
 }
 
@@ -329,6 +338,71 @@ mod tests {
             || {},
         );
         (pump, configured, acquired)
+    }
+
+    struct Strict {
+        live: Arc<AtomicU32>,
+        at_teardown: Arc<AtomicU32>,
+    }
+    impl Strict {
+        fn new(live: &Arc<AtomicU32>, at_teardown: &Arc<AtomicU32>) -> Self {
+            Self { live: live.clone(), at_teardown: at_teardown.clone() }
+        }
+    }
+    struct Tex(Arc<AtomicU32>);
+    impl Drop for Tex {
+        fn drop(&mut self) {
+            self.0.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+    impl Drop for Strict {
+        fn drop(&mut self) {
+            self.at_teardown.store(self.live.load(Ordering::SeqCst), Ordering::SeqCst);
+        }
+    }
+    impl FrameSurface for Strict {
+        type Frame = Tex;
+        type Config = u32;
+        fn acquire(&mut self) -> Acquired<Tex> {
+            self.live.fetch_add(1, Ordering::SeqCst);
+            Acquired::Frame(Tex(self.live.clone()))
+        }
+        fn configure(&mut self, _: &u32) {
+            assert_eq!(self.live.load(Ordering::SeqCst), 0, "reconfigured with a texture acquired");
+        }
+        fn present(&mut self, _: Tex) {}
+    }
+
+    fn wait_acquired(live: &AtomicU32) {
+        let t = Instant::now();
+        while live.load(Ordering::SeqCst) == 0 && t.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(live.load(Ordering::SeqCst) > 0);
+    }
+
+    #[test]
+    fn teardown_with_a_frame_acquired_does_not_panic() {
+        let live = Arc::new(AtomicU32::new(0));
+        let at = Arc::new(AtomicU32::new(u32::MAX));
+        let pump = FramePump::spawn(Strict::new(&live, &at), || {});
+        pump.want_frame();
+        wait_acquired(&live);
+        drop(pump);
+        assert_eq!(at.load(Ordering::SeqCst), 0, "surface torn down with a texture acquired");
+    }
+
+    #[test]
+    fn teardown_with_a_reconfigure_pending_does_not_panic() {
+        let live = Arc::new(AtomicU32::new(0));
+        let at = Arc::new(AtomicU32::new(u32::MAX));
+        let pump = FramePump::spawn(Strict::new(&live, &at), || {});
+        pump.want_frame();
+        wait_acquired(&live);
+        pump.configure(1);
+        pump.want_frame();
+        drop(pump);
+        assert_eq!(at.load(Ordering::SeqCst), 0, "surface torn down with a texture acquired");
     }
 
     #[test]

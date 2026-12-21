@@ -20,6 +20,7 @@ pub mod clipboard;
 #[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod colour_probe;
 pub mod config;
+pub mod config_access;
 pub mod controls;
 pub mod cursor_policy;
 pub mod data;

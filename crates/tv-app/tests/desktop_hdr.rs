@@ -27,11 +27,13 @@ fn desktop(display: Option<DisplayHdr>, surface_pq: bool) -> HdrEnv {
                 scrgb: false,
             },
             formats: vec!["Rgb10a2Unorm BT2100_PQ".into()],
+            output_now: None,
         }
     } else {
         SurfaceOffer {
             hdr: SurfaceHdr::default(),
             formats: vec!["Bgra8Unorm SRGB".into()],
+            output_now: None,
         }
     };
     HdrEnv {
@@ -124,6 +126,48 @@ fn an_hdr_display_behind_a_window_without_pq_stays_sdr_and_names_the_window() {
         hdr_row(&app, "Display").as_deref(),
         Some("reports HDR10, up to 400 nits")
     );
+}
+
+fn output_in(
+    mode: lumina_video_core::display_probe::OutputMode,
+    transfer: &str,
+) -> lumina_video_core::display_probe::OutputNow {
+    lumina_video_core::display_probe::OutputNow {
+        name: Some("DP-5".into()),
+        mode,
+        transfer: transfer.into(),
+        max_nits: Some(400),
+        reference_nits: Some(203),
+    }
+}
+
+fn hdr_row_after_refresh(app: &mut App, label: &str) -> Option<String> {
+    app.controls.info_age = f32::MAX;
+    app.settle(0.1);
+    hdr_row(app, label)
+}
+
+#[test]
+fn an_hdr_display_whose_output_is_in_sdr_mode_stays_sdr_until_the_output_switches() {
+    use lumina_video_core::display_probe::OutputMode;
+    let mut app = playing_hdr10(desktop(Some(PQ), true));
+    assert_eq!(app.hdr_output_peak_nits(), Some(400.0));
+
+    app.set_output_now(Some(output_in(OutputMode::Sdr, "sRGB")));
+    assert_eq!(app.hdr_output_peak_nits(), None);
+    assert_eq!(
+        hdr_row_after_refresh(&mut app, "Why SDR").as_deref(),
+        Some(
+            "DP-5 is in sRGB mode now, so the picture is tone mapped; switch the output to HDR to get HDR"
+        )
+    );
+
+    app.set_output_now(Some(output_in(OutputMode::Pq, "PQ")));
+    assert_eq!(app.hdr_output_peak_nits(), Some(400.0));
+    assert_eq!(hdr_row_after_refresh(&mut app, "Why SDR"), None);
+
+    app.set_output_now(None);
+    assert_eq!(app.hdr_output_peak_nits(), Some(400.0));
 }
 
 #[test]

@@ -149,7 +149,7 @@ glass_bench_soft = { workspace = true }
 glass_bench_uefi = { workspace = true }
 glass_bench_render = { workspace = true, features = ["bundled-fonts", "dolby_vision", "kit"] }
 glass_bench = { workspace = true, features = ["winit"] }
-lumina-video-core = { optional = true, default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "f55b8f2d82c639e0069b1568dd89ddadd070eb5c" }
+lumina-video-core = { optional = true, default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "a9b8319dee64fbfe17e9bfd66494c17bf8bd6693" }
 hwmedia = { git = "https://github.com/v0l/hwmedia", rev = "d371e31ead55a59e441a650ee059df40c3e8b95d", default-features = false, features = ["webos"] }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "metal", "dx12"] }
 winit = { version = "0.30", optional = true }
