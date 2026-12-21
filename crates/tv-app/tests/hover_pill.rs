@@ -449,6 +449,13 @@ fn the_rest_helper_is_a_fixed_point() {
 
 #[test]
 fn a_scene_with_images_still_arriving_or_pixels_still_changing_is_not_rested() {
+    struct NeverArrives;
+    impl tv_app::images::Fetcher for NeverArrives {
+        fn fetch(&self, _: &tv_app::images::ImageSource) -> Result<Vec<u8>, String> {
+            std::thread::park();
+            Err("held".into())
+        }
+    }
     assert!(common::is_calm(0, 0));
     assert!(!common::is_calm(0, 1));
     assert!(!common::is_calm(common::CALM_DRIFT_BYTES, 0));
@@ -457,10 +464,22 @@ fn a_scene_with_images_still_arriving_or_pixels_still_changing_is_not_rested() {
         !common::is_calm(300, 0),
         "a blinking caret changes 300 bytes and is motion"
     );
-    let mut st = stage();
+    ui::set_pointer_mode(false);
+    ui::set_high_contrast(false);
+    let mut st = Stage::with_fetcher(
+        std::sync::Arc::new(glass_bench_render::Gpu::headless().unwrap()),
+        std::sync::Arc::new(NeverArrives),
+        tv_app::images::DiskCache::new(
+            std::env::temp_dir().join(format!("tvb-hover-never-{}", std::process::id())),
+            1 << 20,
+        ),
+    )
+    .unwrap();
     let (w, h) = (1280.0, 720.0);
     let mut a = App::stress();
+    a.wait_loaded();
     a.open_tab(Destination::Library.index());
+    a.wait_loaded();
     let mut waiting = 0;
     for _ in 0..60 {
         frames(&mut a, &mut st, w, h, 1);
