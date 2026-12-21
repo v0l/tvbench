@@ -48,6 +48,20 @@ jobs:
           curl -sL -o mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/24.2.7/mesa3d-24.2.7-release-msvc.7z
           7z x mesa.7z -omesa -y
           echo "VK_ICD_FILENAMES=$PWD/mesa/x64/lvp_icd.x86_64.json" >> "$GITHUB_ENV"
+      - name: LGPL FFmpeg for the build, never packaged (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.1-latest-win64-lgpl-shared-9.1.zip' -OutFile ffmpeg-lgpl.zip
+          Expand-Archive -Path ffmpeg-lgpl.zip -DestinationPath ffmpeg-x
+          $inner = Get-ChildItem ffmpeg-x -Directory | Select-Object -First 1
+          Move-Item $inner.FullName ffmpeg-lgpl
+          "FFMPEG_DIR=$PWD\ffmpeg-lgpl" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "LIBCLANG_PATH=C:\Program Files\LLVM\bin" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "$PWD\ffmpeg-lgpl\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: FFmpeg for the build, never packaged (macOS)
+        if: runner.os == 'macOS'
+        run: brew install pkg-config ffmpeg
       - name: Format of changed files
         shell: bash
         env:
@@ -72,11 +86,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: os-feature
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
       - name: Linux packages
         uses: ./.github/actions/linux-deps
       - run: cargo clippy -p tv-core -p tv-app --all-targets --features tv-app/os -- -D warnings
       - run: cargo clippy -p tv-app --all-targets --features direct-drm -- -D warnings
-      - run: cargo test -p tv-core -p tv-app --features tv-app/os -- --test-threads=1
+      - run: cargo nextest run -p tv-core -p tv-app --features tv-app/os --profile ci
       - name: Default build has no OS strings
         run: |
           cargo build -p tv-app --bin tvbench
