@@ -443,8 +443,15 @@ fn an_atmos_dd_plus_track_is_flagged_to_the_tv_and_named_in_the_options_and_info
     assert_eq!(opened[0].codec, Codec::Other("eac3".into()));
     assert!(opened[0].object_audio, "the Atmos flag reaches hwmedia");
     let reading = p.reading();
-    let note = reading.presented.as_ref().and_then(|r| r.audio_note.clone()).unwrap();
-    assert!(note.contains("E-AC-3 Atmos bitstream") || note.contains("Atmos bitstream"), "{note}");
+    let note = reading
+        .presented
+        .as_ref()
+        .and_then(|r| r.audio_note.clone())
+        .unwrap();
+    assert!(
+        note.contains("E-AC-3 Atmos bitstream") || note.contains("Atmos bitstream"),
+        "{note}"
+    );
     let options = (p.planner())(&tv_app::playback_options::PlanRequest {
         url: "fake://movie".into(),
         preference: tv_core::media_policy::audio_policy::OutputPreference::Auto,
@@ -454,7 +461,10 @@ fn an_atmos_dd_plus_track_is_flagged_to_the_tv_and_named_in_the_options_and_info
     .unwrap();
     let chosen = options
         .iter()
-        .find(|o| o.stage == "audio route" && o.state == tv_core::media_policy::playback_plan::OptionState::Chosen)
+        .find(|o| {
+            o.stage == "audio route"
+                && o.state == tv_core::media_policy::playback_plan::OptionState::Chosen
+        })
         .unwrap();
     assert!(chosen.name.ends_with("Atmos"), "{chosen:?}");
     assert!(chosen.reason.contains("flagged as Atmos"), "{chosen:?}");
@@ -464,7 +474,10 @@ fn an_atmos_dd_plus_track_is_flagged_to_the_tv_and_named_in_the_options_and_info
 fn tv_speakers_and_an_unread_sound_output_never_get_a_bitstream_under_auto() {
     use tv_core::media_policy::audio_policy::OutputPreference;
     for (name, source) in [
-        ("speakers", sound(hwmedia::webos::device::SoundOutput::TvSpeaker)),
+        (
+            "speakers",
+            sound(hwmedia::webos::device::SoundOutput::TvSpeaker),
+        ),
         (
             "unread",
             Arc::new(|| {
@@ -478,7 +491,12 @@ fn tv_speakers_and_an_unread_sound_output_never_get_a_bitstream_under_auto() {
             p.set_audio_preference(preference);
             p.start("fake://movie", 0).unwrap();
             let tried = name == "unread" && preference == OutputPreference::PreferPassthrough;
-            assert_eq!(p.passes_audio_through(), tried, "{name} {preference:?}: {:?}", p.log());
+            assert_eq!(
+                p.passes_audio_through(),
+                tried,
+                "{name} {preference:?}: {:?}",
+                p.log()
+            );
             p.stop();
         }
     }
@@ -587,6 +605,12 @@ fn changing_the_preference_while_playing_reopens_the_audio_at_the_position() {
     std::thread::sleep(Duration::from_millis(300));
     p.set_audio_preference(OutputPreference::PreferPcm);
     assert!(!p.passes_audio_through(), "reopened as decoded PCM");
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while opens.load(std::sync::atomic::Ordering::SeqCst) < 1
+        && std::time::Instant::now() < deadline
+    {
+        std::thread::sleep(Duration::from_millis(5));
+    }
     assert!(opens.load(std::sync::atomic::Ordering::SeqCst) >= 1);
     std::thread::sleep(Duration::from_millis(300));
     p.set_audio_preference(OutputPreference::Auto);

@@ -100,6 +100,8 @@ jobs:
         uses: ./.github/actions/linux-deps
       - run: cargo clippy -p tv-core -p tv-app --all-targets --features tv-app/os -- -D warnings
       - run: cargo clippy -p tv-app --all-targets --features direct-drm -- -D warnings
+      - run: cargo fetch
+      - run: cargo build -p tv-providers --bin tvbench-demo-provider
       - run: cargo nextest run -p tv-core -p tv-app --features tv-app/os --profile ci
       - name: Default build has no OS strings
         run: |
