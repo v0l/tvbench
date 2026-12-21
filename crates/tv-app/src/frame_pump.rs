@@ -342,6 +342,12 @@ mod tests {
 
     struct Strict {
         live: Arc<AtomicU32>,
+        at_teardown: Arc<AtomicU32>,
+    }
+    impl Strict {
+        fn new(live: &Arc<AtomicU32>, at_teardown: &Arc<AtomicU32>) -> Self {
+            Self { live: live.clone(), at_teardown: at_teardown.clone() }
+        }
     }
     struct Tex(Arc<AtomicU32>);
     impl Drop for Tex {
@@ -351,7 +357,7 @@ mod tests {
     }
     impl Drop for Strict {
         fn drop(&mut self) {
-            assert_eq!(self.live.load(Ordering::SeqCst), 0, "surface torn down with a texture acquired");
+            self.at_teardown.store(self.live.load(Ordering::SeqCst), Ordering::SeqCst);
         }
     }
     impl FrameSurface for Strict {
@@ -378,23 +384,25 @@ mod tests {
     #[test]
     fn teardown_with_a_frame_acquired_does_not_panic() {
         let live = Arc::new(AtomicU32::new(0));
-        let pump = FramePump::spawn(Strict { live: live.clone() }, || {});
+        let at = Arc::new(AtomicU32::new(u32::MAX));
+        let pump = FramePump::spawn(Strict::new(&live, &at), || {});
         pump.want_frame();
         wait_acquired(&live);
         drop(pump);
-        assert_eq!(live.load(Ordering::SeqCst), 0);
+        assert_eq!(at.load(Ordering::SeqCst), 0, "surface torn down with a texture acquired");
     }
 
     #[test]
     fn teardown_with_a_reconfigure_pending_does_not_panic() {
         let live = Arc::new(AtomicU32::new(0));
-        let pump = FramePump::spawn(Strict { live: live.clone() }, || {});
+        let at = Arc::new(AtomicU32::new(u32::MAX));
+        let pump = FramePump::spawn(Strict::new(&live, &at), || {});
         pump.want_frame();
         wait_acquired(&live);
         pump.configure(1);
         pump.want_frame();
         drop(pump);
-        assert_eq!(live.load(Ordering::SeqCst), 0);
+        assert_eq!(at.load(Ordering::SeqCst), 0, "surface torn down with a texture acquired");
     }
 
     #[test]
