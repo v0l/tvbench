@@ -14,7 +14,6 @@ pub mod sound_output;
 #[cfg(any(feature = "webos", feature = "desktop"))]
 pub use ndl_sink::{FeedMode, NdlSink};
 #[cfg(any(feature = "webos", feature = "desktop"))]
-pub use platform_pcm::platform_audio_of;
 #[cfg(any(feature = "webos", feature = "desktop"))]
 pub use player::{AudioOutputFactory, Clock, PresentedPlayer, SyncRoute, webos_player};
 #[cfg(any(feature = "webos", feature = "desktop"))]

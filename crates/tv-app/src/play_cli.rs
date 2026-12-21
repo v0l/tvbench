@@ -271,11 +271,8 @@ pub fn tv_report_of(
 ) -> Report {
     use hwmedia::webos::offer;
     use lumina_video_core::audio_passthrough::platform_route_to;
-    let output = crate::presented_player::sound_output::platform_output(sound);
-    let audio: Vec<_> = offer::starfish_audio_entries(device)
-        .iter()
-        .map(crate::presented_player::platform_audio_of)
-        .collect();
+    let output = hwmedia::webos::device::sink_from(sound);
+    let audio = offer::starfish_audio_entries(device);
     let route = platform_route_to("tv", &audio, &output);
     let video: Vec<serde_json::Value> = offer::starfish_video_entries(device)
         .iter()
@@ -303,7 +300,7 @@ pub fn tv_report_of(
     Report {
         json: serde_json::json!({
             "read": offer::summary(device),
-            "sound_output": output.label(),
+            "sound_output": crate::presented_player::sound_output::label(&output),
             "video": video,
             "passthrough": formats,
         }),

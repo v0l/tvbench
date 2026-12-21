@@ -40,7 +40,7 @@ pub fn plan_tracks(
     let offered = offered_audio(backend);
     let pcm_channels = offered
         .iter()
-        .filter(|o| o.codec == super::platform_pcm::PLATFORM_PCM_CODEC && o.unverified.is_none())
+        .filter(|o| o.codec.name() == super::platform_pcm::PLATFORM_PCM_CODEC && o.unverified.is_none())
         .map(|o| u32::from(o.max_channels))
         .find(|c| *c != 0)
         .unwrap_or(u32::from(OUTPUT_CHANNELS));

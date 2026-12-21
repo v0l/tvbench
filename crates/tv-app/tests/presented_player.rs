@@ -370,7 +370,7 @@ fn sound(
             object_audio: Some(true),
         }),
     };
-    let out = tv_app::presented_player::sound_output::platform_output(&reading);
+    let out = hwmedia::webos::device::sink_from(&reading);
     Arc::new(move || out.clone())
 }
 

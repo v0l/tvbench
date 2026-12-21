@@ -1,55 +1,36 @@
 use std::sync::Arc;
 
-use hwmedia::webos::device::{ArcState, SoundOutput, SoundReading};
-use lumina_video_core::audio_passthrough::{Eld, PlatformOutput};
+use hwmedia::sink::Reading;
+use lumina_video_core::audio_passthrough::PlatformOutput;
 
 pub type SoundSource = Arc<dyn Fn() -> PlatformOutput + Send + Sync>;
 
-pub fn platform_output(reading: &SoundReading) -> PlatformOutput {
-    let output = match &reading.output {
-        Ok(o) => o,
-        Err(why) => return PlatformOutput::Unread(why.clone()),
-    };
+pub fn label(output: &PlatformOutput) -> String {
     match output {
-        SoundOutput::TvSpeaker => PlatformOutput::Speakers("TV speakers".into()),
-        SoundOutput::Bluetooth => PlatformOutput::NoBitstream("Bluetooth".into()),
-        SoundOutput::Optical => PlatformOutput::Spdif("optical".into()),
-        SoundOutput::Other(name) => PlatformOutput::Unread(format!("sound output {name} is not known")),
-        SoundOutput::Arc => match &reading.arc {
-            Ok(arc) => hdmi(arc),
-            Err(why) => PlatformOutput::Unread(format!("the ARC state was not read: {why}")),
+        Reading::Unread(why) => format!("not read ({why})"),
+        Reading::Read(sink) => match sink.entries() {
+            [] => sink.name.clone(),
+            entries => format!(
+                "{}: {}",
+                sink.name,
+                entries
+                    .iter()
+                    .map(|e| e.format.short_label())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
         },
-    }
-}
-
-fn hdmi(arc: &ArcState) -> PlatformOutput {
-    let name = if arc.activation.is_empty() {
-        "ARC".to_string()
-    } else {
-        arc.activation.clone()
-    };
-    PlatformOutput::Hdmi {
-        eld: Eld {
-            monitor_name: name.clone(),
-            connected: true,
-            sads: arc.sads.concat(),
-            speakers: 0,
-            audio_sync_delay_ms: 0,
-        },
-        name,
-        object_audio: arc.object_audio,
     }
 }
 
 pub fn tv_sound() -> SoundSource {
     Arc::new(|| {
         let started = std::time::Instant::now();
-        let reading = hwmedia::webos::device::read_sound();
-        let output = platform_output(&reading);
+        let output = hwmedia::webos::device::sink();
         log::info!(
             "presented: sound output read in {} ms: {}",
             started.elapsed().as_millis(),
-            output.label()
+            label(&output)
         );
         output
     })
@@ -57,7 +38,8 @@ pub fn tv_sound() -> SoundSource {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use hwmedia::webos::device::{ArcState, SoundOutput, SoundReading, sink_from};
+    use hwmedia::{Codec, CodecCaps, Direction, Implementation, Media};
     use lumina_video_core::audio_passthrough::{
         PlatformAudio, SinkFormat, Support, platform_route_to,
     };
@@ -76,19 +58,24 @@ mod tests {
     fn c4_pipeline() -> Vec<PlatformAudio> {
         ["pcm_s16le", "ac3", "eac3", "dts"]
             .iter()
-            .map(|c| PlatformAudio {
-                codec: c.to_string(),
-                max_channels: 6,
-                sample_rates: vec![48_000],
-                unverified: None,
-                object_audio: (*c == "eac3").then_some(true),
+            .map(|c| {
+                let mut caps = CodecCaps::new(
+                    Media::Audio,
+                    Direction::Decode,
+                    Codec::Other(c.to_string()),
+                    Implementation::Hardware,
+                );
+                caps.max_channels = 6;
+                caps.sample_rates = vec![48_000];
+                caps.object_audio = (*c == "eac3").then_some(true);
+                caps
             })
             .collect()
     }
 
     #[test]
     fn the_c4_receiver_takes_dd_ddp_atmos_and_dts_from_the_pipeline() {
-        let route = platform_route_to("tv", &c4_pipeline(), &platform_output(&c4()));
+        let route = platform_route_to("tv", &c4_pipeline(), &sink_from(&c4()));
         assert_eq!(
             route.accepted(),
             vec![
@@ -106,17 +93,29 @@ mod tests {
             output: Ok(SoundOutput::TvSpeaker),
             arc: Err("not asked".into()),
         };
-        let route = platform_route_to("tv", &c4_pipeline(), &platform_output(&speakers));
+        let route = platform_route_to("tv", &c4_pipeline(), &sink_from(&speakers));
         assert!(route.accepted().is_empty());
         let unread = SoundReading {
             output: Err("no luna-send".into()),
             arc: Err("no luna-send".into()),
         };
-        let route = platform_route_to("tv", &c4_pipeline(), &platform_output(&unread));
+        let route = platform_route_to("tv", &c4_pipeline(), &sink_from(&unread));
         assert!(route.accepted().is_empty());
         assert!(matches!(
             route.verdict(SinkFormat::DolbyDigital).map(|v| &v.support),
             Some(Support::Unknown(_))
         ));
+    }
+
+    #[test]
+    fn optical_and_bluetooth_pass_nothing_for_sure() {
+        for output in [SoundOutput::Optical, SoundOutput::Bluetooth] {
+            let reading = SoundReading {
+                output: Ok(output),
+                arc: Err("not asked".into()),
+            };
+            let route = platform_route_to("tv", &c4_pipeline(), &sink_from(&reading));
+            assert!(route.accepted().is_empty());
+        }
     }
 }
