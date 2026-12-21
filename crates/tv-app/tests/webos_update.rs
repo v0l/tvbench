@@ -19,9 +19,13 @@ fn hex(b: &[u8]) -> String {
         .collect()
 }
 
+fn running_tag() -> String {
+    format!("v{}", env!("CARGO_PKG_VERSION"))
+}
+
 impl Fetch for Feed {
     fn download(&self, url: &str, dest: &Path) -> Result<(), String> {
-        let body = if url.contains("v0.1.0") {
+        let body = if url.contains(&running_tag()) {
             b"old".to_vec()
         } else {
             self.ipk.clone()
@@ -31,8 +35,9 @@ impl Fetch for Feed {
 
     fn text(&self, url: &str) -> Result<String, String> {
         if url.ends_with("SHA256SUMS") {
-            let (tag, body): (&str, &[u8]) = if url.contains("v0.1.0") {
-                ("v0.1.0", b"old")
+            let running = running_tag();
+            let (tag, body): (&str, &[u8]) = if url.contains(&running) {
+                (&running, b"old")
             } else {
                 ("v99.0.0", b"new")
             };
