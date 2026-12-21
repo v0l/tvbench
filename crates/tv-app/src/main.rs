@@ -83,7 +83,19 @@ fn main() -> anyhow::Result<()> {
     }
     tv_app::webos_update::point_config_dir_at_data_dir();
     let config_dir = tv_app::config::config_dir();
-    tv_app::logging::init_logging(&config_dir);
+    let config_problem = tv_app::config_access::problem(&config_dir);
+    let log_base = match &config_problem {
+        Some(_) => tv_app::config_access::fallback_log_config_dir(),
+        None => config_dir.clone(),
+    };
+    tv_app::logging::init_logging(&log_base);
+    if let Some(p) = &config_problem {
+        log::error!(
+            "{} (logging to {})",
+            p.message(),
+            tv_app::logging::log_path(&log_base).display()
+        );
+    }
     tv_app::diag::install_panic_hook(tv_app::diag::diag_dir());
     tv_app::logging::log_startup(&config_dir, &tv_app::images::default_cache_dir());
     let options = match tv_app::cli::check_launch(&args, &|k| std::env::var(k).ok()) {

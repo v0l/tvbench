@@ -287,7 +287,10 @@ impl App {
 
     pub fn from_config() -> App {
         let started = std::time::Instant::now();
-        let app = App::from_config_inner();
+        let mut app = App::from_config_inner();
+        if let Some(problem) = crate::config_access::problem(&crate::config::config_dir()) {
+            app.report_config_problem(&problem);
+        }
         for report in tv_core::store::take_import_reports(&crate::config::config_dir()) {
             log::info!("{}", report.line());
         }
@@ -367,6 +370,15 @@ impl App {
         app.env.caps = crate::platform::probe();
         app.toast_config_problem();
         app
+    }
+
+    pub fn report_config_problem(&mut self, problem: &crate::config_access::ConfigDirProblem) {
+        let text = problem.message();
+        log::error!("{text}");
+        self.toast = new_toasts(self.env.settings.reduced);
+        self.toast
+            .push(glass_bench_ui::ToastSpec::new(text.clone()).duration(86_400.0));
+        self.toast_shown = Some(text);
     }
 
     fn toast_config_problem(&mut self) {

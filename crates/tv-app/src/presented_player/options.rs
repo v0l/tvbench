@@ -115,6 +115,36 @@ fn option(stage: &str, name: String, state: OptionState, reason: String) -> Plan
     }
 }
 
+fn unread_sound_option(sound: &PlatformOutput) -> Option<PlanOption> {
+    match sound {
+        hwmedia::sink::Reading::Unread(why) => Some(option(
+            "audio passthrough",
+            "TV sound output".into(),
+            OptionState::Refused,
+            format!(
+                "the TV does not let the app read its sound output ({why}), so audio is always decoded by the app"
+            ),
+        )),
+        hwmedia::sink::Reading::Read(_) => None,
+    }
+}
+
+#[cfg(test)]
+mod unread_sound_tests {
+    use super::*;
+
+    #[test]
+    fn an_unreadable_sound_output_is_a_refused_row_with_the_reason() {
+        let row = unread_sound_option(&hwmedia::sink::Reading::Unread(
+            "luna-send: Permission denied (os error 13)".into(),
+        ))
+        .expect("row");
+        assert_eq!(row.state, OptionState::Refused);
+        assert!(row.reason.contains("Permission denied"), "{}", row.reason);
+        assert!(row.reason.contains("always decoded"));
+    }
+}
+
 pub fn options_for(
     backend: &Arc<dyn Backend>,
     decoders: &dyn AudioDecoderProvider,
@@ -146,6 +176,7 @@ pub fn options_for(
     let Some(planning) = plan_tracks(backend, decoders, info, preference, sound) else {
         return out;
     };
+    out.extend(unread_sound_option(sound));
     for (i, c) in planning.candidates.iter().enumerate() {
         let atmos = planning
             .tracks
