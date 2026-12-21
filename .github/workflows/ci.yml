@@ -105,12 +105,12 @@ jobs:
       - run: cargo nextest run -p tv-core -p tv-app --features tv-app/os --profile ci
       - name: Default build has no OS strings
         run: |
-          cargo build -p tv-app --bin tvbench
-          scripts/check-os-binary.sh target/debug/tvbench plain
+          cargo build -p tv-app --bin tvbench --target-dir target/plain
+          scripts/check-os-binary.sh target/plain/debug/tvbench plain
       - name: The os build has them
         run: |
-          cargo build -p tv-app --features os --bin tvbench
-          scripts/check-os-binary.sh target/debug/tvbench os
+          cargo build -p tv-app --features os --bin tvbench --target-dir target/os
+          scripts/check-os-binary.sh target/os/debug/tvbench os
 
   ios-compile:
     runs-on: macos-15
