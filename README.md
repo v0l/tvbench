@@ -1,98 +1,83 @@
 # tvbench
 
-A TV box that boots into a clean home screen for your Jellyfin library. No ads, no accounts, no Google.
+An ad free media centre for your TV. One home screen for your own films, shows, live TV and radio, with no ads, no account and no tracking.
 
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 [![ci](https://github.com/v0l/tvbench/actions/workflows/ci.yml/badge.svg)](https://github.com/v0l/tvbench/actions/workflows/ci.yml)
 
-![Home screen with a hero, focus glow and rows](docs/media/home.webp)
+![Home screen with a hero and a continue watching row](docs/media/home.webp)
 
-Your TV box should show your own films and shows, not a wall of promoted ones. tvbench is a flashable image for the Raspberry Pi 5 that starts straight into a Google TV style home screen and talks to your Jellyfin server. It never asks for an account and never phones home. Its launcher draws every frame itself on the GPU, so it stays quick on a small board.
+tvbench runs on LG webOS TVs, on a Raspberry Pi 5 and on a Linux desktop. It is one Rust program that draws every frame on the GPU, so it stays quick on small hardware, and it is driven with the arrow keys of any remote.
 
-![Focus moves along a row and opens Details](docs/media/tour.gif)
+## Sources
+
+You add the places your media lives, and tvbench merges them into one library and one search:
+
+- Jellyfin and Emby servers
+- folders of files, and DLNA servers on your network
+- TV tuners: SAT>IP, HDHomeRun and local DVB, with a programme guide
+- IPTV playlists you supply
+- internet radio
+- live streams on Nostr
+
+Nothing is built in: no playlists, no portals, no torrent or debrid sources.
 
 ## What you get
 
-**Home.** A big hero for what to watch next, then rows for continue watching, next up and your libraries. Focus has a clear glow and moves with the arrow keys of any remote.
+**Details and playback.** Artwork, summary, resume, seasons and episodes. "Playback options" shows how this TV will play the file and why: the decoder, the audio route, and every option that was refused with the reason.
 
-![Home with focus on a card](docs/media/home-focus.webp)
+![Details of a film with its buttons](docs/media/details.webp)
 
-**Details.** Artwork, summary, play and resume, mark watched, and the seasons and episodes of a show.
-
-![Details of a series with episodes](docs/media/details.webp)
-
-**Search.** An on screen keyboard that works with a remote, and results as you type.
-
-![Search with a result](docs/media/search.webp)
-
-**Player.** Pick the audio track and the subtitles, jump by chapter, change the quality and the speed, and scrub with a time bubble. Subtitles in Latin, CJK and Arabic scripts lay out properly.
+**Player.** Audio tracks, subtitles, chapters, speed and a scrub bar. On webOS, Dolby Digital and Dolby Digital Plus are passed to your receiver untouched.
 
 ![Player with the audio track menu open](docs/media/player.webp)
 
-**Apps.** One row for the other places you watch: Jellyfin, local files, DLNA servers, internet radio and a few web apps. Services that need Widevine (Netflix, Disney+ and the like) are listed as not working, with the reason, instead of failing quietly.
+**Live TV.** A guide grid, channel groups, favourites and number entry.
 
-![Apps row](docs/media/apps.webp)
+![Live guide](docs/media/live.webp)
 
-**Setup in under a minute.** On first boot it finds your Jellyfin server on the network, and you approve the box with Jellyfin Quick Connect from your phone. Wi-Fi is picked with the remote.
+**Search.** An on screen keyboard made for a remote, with results as you type.
 
-![Quick Connect code on the setup screen](docs/media/setup.webp)
+![Search with results](docs/media/search.webp)
 
-**HDR.** HDR10 and HLG files are tone mapped to a normal SDR picture with the BT.2390 and BT.2100 formulas, and Details shows an HDR10 or HLG badge only when the file really is HDR. HDR output to the TV is not verified on hardware and is not implemented yet. See [docs/hdr.md](docs/hdr.md) for the on box checks.
+## Install
 
-Settings has your sources, quality, reduced motion, high contrast and a screensaver.
+**LG webOS TV.** Install the `.ipk` from the [latest release](https://github.com/v0l/tvbench/releases/latest) with [Homebrew Channel](https://www.webosbrew.org) or developer mode. The app then updates itself from new releases, and asks first.
 
-![Settings with the sources list](docs/media/settings.webp)
+**Debian and Ubuntu** (amd64 and arm64, including Raspberry Pi OS):
 
-## How it works
-
-```mermaid
-flowchart LR
-    Card[Pi 5 image on an SD card] --> Cage[cage kiosk compositor]
-    Cage --> Launcher[Launcher in Rust on wgpu]
-    Launcher --> Player[lumina-video with GStreamer]
-    Launcher <--> Jellyfin[Your Jellyfin server]
-    Player <--> Jellyfin
-    Update[Signed update bundle] --> AB[RAUC, slot A and slot B]
-    AB --> Card
+```
+curl -fsSL https://apt.v0l.io/key.gpg | sudo tee /etc/apt/keyrings/v0l.gpg >/dev/null
+printf 'Types: deb\nURIs: https://apt.v0l.io\nSuites: stable\nComponents: main\nSigned-By: /etc/apt/keyrings/v0l.gpg\n' | sudo tee /etc/apt/sources.list.d/v0l.sources
+sudo apt update && sudo apt install tvbench
 ```
 
-The image is built with Buildroot. The launcher is one Rust program in `crates/tv-app`. Video is decoded by GStreamer and drawn by lumina-video on the launcher's own wgpu device, with the interface on top.
+**Arch Linux.** `tvbench-bin` from the AUR.
 
-## Run it on your desktop in one minute
+**Anything else on Linux.** The tarball for your architecture from the latest release.
 
-You need a Rust toolchain and a Vulkan driver. This opens the home screen above with a generated demo library, and touches none of your settings:
+## Build and run
+
+You need a Rust toolchain, a Vulkan driver and the FFmpeg development libraries. This opens the home screen with a generated demo library and touches none of your settings:
 
 ```
 TVBENCH_SKIP_SETUP=1 TVBENCH_CONFIG_DIR=$(mktemp -d) cargo run --release -p tv-app --bin tvbench
 ```
 
-Arrow keys move, Enter selects, Escape goes back. Drop `TVBENCH_SKIP_SETUP=1` to walk through the first boot setup instead.
+Arrow keys move, Enter selects, Escape goes back. `scripts/build <target>` builds a package for a target listed in `targets.toml` (for example `scripts/build webos`).
 
-## Put it on a Pi 5
+## State of things
 
-```
-scripts/build-image.sh pi5
-scripts/flash.sh /dev/sdX
-```
-
-The first image build takes a few hours. `scripts/flash.sh` with no arguments lists the cards it is willing to write, and it refuses system disks.
-
-The same image boots from an SD card or a USB disk, no separate build. The root is found by PARTUUID and the kernel has the USB storage, UAS and NVMe drivers built in. The Pi 5 default order is SD, then NVMe, then USB. A Pi 4 needs a bootloader with USB boot in `BOOT_ORDER` (`sudo rpi-eeprom-config`, a Pi 4 from 2020 on ships with it). Check a written disk by its stable name: `scripts/verify-card.sh image.img /dev/disk/by-id/usb-...`.
-
-Status: built and tested in software, hardware check pending. The image builds, and under qemu it boots to the launcher and plays a video in software. The Jellyfin code is tested against a real Jellyfin container. A Pi 5 has not booted it yet, so hardware HEVC decode, V3D rendering, 4K, HDMI audio, CEC and the boot time are all unconfirmed. The checklist is in [docs/status.md](docs/status.md).
-
-## Safe updates
-
-An update is a signed file that is written to the slot the box is not running from. The new slot gets one try: if the launcher does not draw a frame within 90 seconds, the next boot goes back to the old slot, and the default only moves once the new system has proven itself. Power loss during a write, a corrupt bundle and a bad signature all leave the working slot untouched. The logic is tested against a simulated Pi firmware. See [docs/updates.md](docs/updates.md).
+This is a 0.1 release. What has run on real hardware, and what has only run in tests, is listed feature by feature in [docs/status.md](docs/status.md). Dolby Vision, Atmos and DTS passthrough are not done yet.
 
 ## Not here and never will be
 
 No torrent, debrid or pirated sources, no ads, no trackers or telemetry, and no Google account or Google services. See [docs/privacy.md](docs/privacy.md).
 
-## Developing
+## Help and development
 
-Crate layout, build and test commands and the screenshot tools are in [docs/development.md](docs/development.md). All documents are listed in [docs/README.md](docs/README.md).
+Questions and bugs go to the [issue tracker](https://github.com/v0l/tvbench/issues). The crate layout and the test commands are in [docs/development.md](docs/development.md), and every document is listed in [docs/README.md](docs/README.md).
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). The image bundles GPL components, so a shipped image is distributed under their terms.
+MIT, see [LICENSE](LICENSE). Packages bundle FFmpeg under the LGPL, built without GPL parts; the notices ship inside each package.

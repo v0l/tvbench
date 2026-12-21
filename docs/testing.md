@@ -108,6 +108,6 @@ Screenshots are test output and are not committed. `scripts/shots.sh [DIR]` rege
 
 `layoutshots OUT [WxH] [scene]` renders every scene at every size and prints each violation. It uses the stress library, or a real Jellyfin when the `TVBENCH_JELLYFIN_*` variables are set. Read the pictures for each size.
 
-The pictures in the top level README are in `docs/media` and come from `appshots`, `readmeshots` and `setupshots`. `tour.gif` is every second frame of `seq_row_scroll`, `seq_home_focus` and `seq_open_details` from `appshots transitions`, at 960x540 and 15 fps. Replace them only when the look changes, and keep each under 500 KB (`scripts/check-docs.sh` enforces it).
+The pictures in the top level README are in `docs/media` and come from `appshots` and `readmeshots`, converted to WebP. Replace them only when the look changes, and keep each under 500 KB (`scripts/check-docs.sh` enforces it).
 
 The only committed reference images are the golden render in the glass_bench repository.

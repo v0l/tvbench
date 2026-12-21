@@ -7,7 +7,7 @@ What has been run, and where. This is the only place that records hardware resul
 - works on real hardware: run on the real device
 - not yet tried: nothing has run it
 
-No Raspberry Pi 5 has booted a tvbench image. Every row below that needs one is not yet tried. Frame times from the test machine are software rendering and say nothing about a Pi.
+A Raspberry Pi 5 runs tvbench on Debian 13 as a service on the direct display; the rows below say what was measured there. Frame times from the test machine are software rendering and say nothing about a Pi.
 
 | Feature | State | How it was checked |
 |---|---|---|
