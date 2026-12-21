@@ -2064,6 +2064,15 @@ impl App {
         self.env.hdr = env;
     }
 
+    pub fn set_output_now(&mut self, now: Option<lumina_video_core::display_probe::OutputNow>) {
+        if let Some(surface) = self.env.hdr.surface.as_mut() {
+            if surface.output_now != now {
+                log::info!("compositor output now {now:?}");
+            }
+            surface.output_now = now;
+        }
+    }
+
     pub fn hdr_link_text(&self) -> Option<String> {
         #[cfg(feature = "os")]
         return crate::hdmi_link::HdmiLink::load()

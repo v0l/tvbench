@@ -2,13 +2,13 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
+use glass_bench::winit_keys::{key_name_physical, mods_of};
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::cursor_policy::{CursorDriver, CursorEvent, CursorSink};
 use tv_app::device_input::InputRouter;
 use tv_app::frame_pump::{Acquired, FramePump, FrameSurface, GpuBusy};
 use tv_app::stage::Stage;
-use glass_bench::winit_keys::{key_name_physical, mods_of};
 use tv_core::input::{Button, Event, Ime, Point, TouchPhase};
 use winit::application::ApplicationHandler;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
@@ -64,6 +64,28 @@ impl FrameSurface for WindowSurface {
     }
 }
 
+fn output_now_of(window: &Window) -> Option<lumina_video_core::display_probe::OutputNow> {
+    #[cfg(target_os = "linux")]
+    {
+        let monitor = window.current_monitor().and_then(|m| m.name());
+        match lumina_video_core::compositor_output::read_outputs() {
+            Ok(outputs) => {
+                lumina_video_core::display_probe::output_of_window(&outputs, monitor.as_deref())
+                    .cloned()
+            }
+            Err(why) => {
+                log::debug!("compositor output not read: {why}");
+                None
+            }
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = window;
+        None
+    }
+}
+
 struct Live {
     pump: FramePump<WindowSurface>,
     busy: GpuBusy,
@@ -72,6 +94,7 @@ struct Live {
     window: Arc<Window>,
     last: Instant,
     last_paint: Instant,
+    output_read: Instant,
     cursor: CursorDriver,
     transparent_cursor: Option<CustomCursor>,
     ime_on: bool,
@@ -280,7 +303,10 @@ impl Shell {
             peak_nits: display_read.as_ref().and_then(|r| r.1?.max_nits),
             display_name: None,
             link_text: None,
-            surface: Some(offer),
+            surface: Some(lumina_video_core::playback_plan::SurfaceOffer {
+                output_now: output_now_of(&window),
+                ..offer
+            }),
             gpu: Some(gpu_caps),
         });
         let pump = FramePump::spawn(
@@ -314,6 +340,7 @@ impl Shell {
             window,
             last: Instant::now(),
             last_paint: Instant::now(),
+            output_read: Instant::now(),
             cursor,
             transparent_cursor,
             ime_on: false,
@@ -385,8 +412,10 @@ impl ApplicationHandler for Shell {
                 live.config.width = size.width.max(1);
                 live.config.height = size.height.max(1);
                 live.pump.configure(live.config.clone());
+                self.app.set_output_now(output_now_of(&live.window));
                 live.window.request_redraw();
             }
+            WindowEvent::Moved(_) => self.app.set_output_now(output_now_of(&live.window)),
             WindowEvent::ModifiersChanged(m) => self.mods = m.state(),
             WindowEvent::CursorMoved { position, .. } => {
                 live.cursor_event(CursorEvent::Moved);
@@ -539,6 +568,13 @@ impl ApplicationHandler for Shell {
                 }
                 if let Some(line) = self.app.take_hdr_decision_line() {
                     log::info!("{line}");
+                }
+                if self.app.hdr_decision().1.is_some()
+                    && live.output_read.elapsed().as_secs_f32()
+                        >= tv_app::controls::INFO_REFRESH_SECS
+                {
+                    live.output_read = Instant::now();
+                    self.app.set_output_now(output_now_of(&live.window));
                 }
                 let hdr_peak = self.app.hdr_output_peak_nits();
                 let want_hdr = hdr_peak.is_some();

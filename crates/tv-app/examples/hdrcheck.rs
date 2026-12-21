@@ -157,6 +157,7 @@ fn main() {
                 scrgb: false,
             },
             formats: vec!["Rgb10a2Unorm BT2100_PQ".into()],
+            output_now: None,
         }),
         gpu: Some(lumina_video_core::capabilities::gpu_caps(
             &gpu.adapter,
