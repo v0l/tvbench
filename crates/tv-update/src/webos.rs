@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 
 use crate::version::{Version, is_newer};
 
-pub const APP_ID: &str = "org.tvbench.app";
+pub const APP_ID: &str = "io.v0l.tvbench";
 pub const ARCH: &str = "armv7";
 
 #[derive(Deserialize)]

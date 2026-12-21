@@ -4,7 +4,7 @@ set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 cd "$repo"
 
-app_id=${WEBOS_APP_ID:-org.tvbench.app}
+app_id=${WEBOS_APP_ID:-io.v0l.tvbench}
 bin=${WEBOS_BIN:-$repo/target/webos/tvbench}
 out=${WEBOS_PKG_OUT:-$repo/target/webos}
 max_file_mb=${WEBOS_MAX_FILE_MB:-48}

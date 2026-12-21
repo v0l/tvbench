@@ -1,5 +1,5 @@
 #!/bin/sh
-APP_ID=org.tvbench.app
+APP_ID=io.v0l.tvbench
 HOME_CODE=${TVBENCH_HOME_CODE:-773}
 LOG=/tmp/tvbench-home.log
 DIR=$(dirname "$0")

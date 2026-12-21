@@ -42,12 +42,12 @@ if [ -z "$ff" ]; then
 fi
 WEBOS_BIN=$bin WEBOS_PKG_OUT=$out WEBOS_FFMPEG=$ff WEBOS_LICENCE_SCRIPT=$licence_script \
     "$repo/scripts/webos-package.sh" >"$work/package.log" 2>&1 || { cat "$work/package.log"; exit 1; }
-ipk=$out/org.tvbench.app_${version}_arm.ipk
+ipk=$out/io.v0l.tvbench_${version}_arm.ipk
 x=$work/x
 mkdir -p "$x/data" "$x/control"
 ar p "$ipk" data.tar.gz | tar -xz -C "$x/data"
 ar p "$ipk" control.tar.gz | tar -xz -C "$x/control"
-app=$x/data/usr/palm/applications/org.tvbench.app
+app=$x/data/usr/palm/applications/io.v0l.tvbench
 info=$app/appinfo.json
 
 members() { [ "$(ar t "$ipk" | tr '\n' ' ')" = "debian-binary control.tar.gz data.tar.gz " ] && [ "$(ar p "$ipk" debian-binary)" = 2.0 ]; }
@@ -59,7 +59,7 @@ required_fields() {
 }
 
 id_and_type() {
-    [ "$(jq -r .id "$info")" = org.tvbench.app ] && [ "$(jq -r .type "$info")" = native ] &&
+    [ "$(jq -r .id "$info")" = io.v0l.tvbench ] && [ "$(jq -r .type "$info")" = native ] &&
         jq -r .id "$info" | grep -qE '^[a-z0-9]+(\.[a-z0-9-]+)+$'
 }
 
@@ -97,7 +97,7 @@ no_secrets() {
     ! grep -rIlE 'BEGIN [A-Z ]*PRIVATE KEY|nsec1[a-z0-9]{20}|api[_-]?key *[:=]|password *[:=]' "$x"
 }
 
-only_app_dir() { [ "$(cd "$x/data" && find . -type f | grep -vc '^./usr/palm/applications/org.tvbench.app/')" = 0 ]; }
+only_app_dir() { [ "$(cd "$x/data" && find . -type f | grep -vc '^./usr/palm/applications/io.v0l.tvbench/')" = 0 ]; }
 
 ffmpeg_libs_by_soname() {
     local want
@@ -135,12 +135,12 @@ for s in install remove; do
     check "$s dry run over ssh" bash -c "'$repo/scripts/webos-$s.sh' 192.0.2.1 --route ssh --dry-run --ipk '$ipk' | grep -q 'dry run'"
 done
 check "install dry run lists the app check" bash -c "'$repo/scripts/webos-install.sh' 192.0.2.1 --dry-run --ipk '$ipk' | grep -q 'applicationManager/listApps'"
-check "remove touches only app id and data dir" bash -c "'$repo/scripts/webos-remove.sh' 192.0.2.1 --dry-run | grep -E 'rm |remove' | grep -vE 'org.tvbench.app|/media/developer/tvbench' | grep -q . && exit 1 || exit 0"
+check "remove touches only app id and data dir" bash -c "'$repo/scripts/webos-remove.sh' 192.0.2.1 --dry-run | grep -E 'rm |remove' | grep -vE 'io.v0l.tvbench|/media/developer/tvbench' | grep -q . && exit 1 || exit 0"
 check "remove refuses a system data dir" bash -c "! WEBOS_DATA_DIR=/var '$repo/scripts/webos-remove.sh' 192.0.2.1 --dry-run"
 check "remove refuses the developer apps dir" bash -c "! WEBOS_DATA_DIR=/media/developer/apps '$repo/scripts/webos-remove.sh' 192.0.2.1 --dry-run"
 check "remove refuses the developer root" bash -c "! WEBOS_DATA_DIR=/media/developer '$repo/scripts/webos-remove.sh' 192.0.2.1 --dry-run"
 check "remove refuses a dotdot path" bash -c "! WEBOS_DATA_DIR=/media/developer/tvbench/../apps '$repo/scripts/webos-remove.sh' 192.0.2.1 --dry-run"
-check "remove accepts a dir holding the app id" bash -c "WEBOS_DATA_DIR=/media/developer/org.tvbench.app '$repo/scripts/webos-remove.sh' 192.0.2.1 --dry-run"
+check "remove accepts a dir holding the app id" bash -c "WEBOS_DATA_DIR=/media/developer/io.v0l.tvbench '$repo/scripts/webos-remove.sh' 192.0.2.1 --dry-run"
 
 mkdir -p "$work/noip"
 printf '#!/bin/bash\nexit 0\n' >"$work/noip/ip"
@@ -158,7 +158,7 @@ release_files() {
 manifest_fields() {
     local m=$release_out/webosbrew.json hash
     hash=$(sha256sum "$release_out/tvbench-v$version-webos-armv7.ipk" | cut -d' ' -f1)
-    jq -e --arg v "$version" --arg h "$hash" '.id == "org.tvbench.app" and .version == $v and .type == "native" and .rootRequired == false and .ipkHash.sha256 == $h and (.ipkUri | endswith("tvbench-v" + $v + "-webos-armv7.ipk")) and (.iconUri | length > 0) and (.manifestUri | endswith("webosbrew.json")) and (.title | length > 0)' "$m"
+    jq -e --arg v "$version" --arg h "$hash" '.id == "io.v0l.tvbench" and .version == $v and .type == "native" and .rootRequired == false and .ipkHash.sha256 == $h and (.ipkUri | endswith("tvbench-v" + $v + "-webos-armv7.ipk")) and (.iconUri | length > 0) and (.manifestUri | endswith("webosbrew.json")) and (.title | length > 0)' "$m"
 }
 check "release names, hashes the ipk" release_files
 check "manifest fields and ipk hash" manifest_fields

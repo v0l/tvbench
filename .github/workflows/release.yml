@@ -42,10 +42,19 @@ jobs:
         include:
           - target: linux-x86_64
             runner: ubuntu-latest
+            container: debian:trixie
           - target: linux-aarch64
             runner: ubuntu-latest
+            container: ""
     runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
     steps:
+      - name: Container tools
+        if: matrix.container != ''
+        run: |
+          apt-get update
+          apt-get install -y sudo curl git ca-certificates build-essential xz-utils jq file perl python3
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.inputs.ref || github.event.inputs.tag || github.ref }}

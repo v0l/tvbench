@@ -106,7 +106,7 @@ jobs:
       - uses: ./.github/actions/webos-package
       - name: ipk size and hash
         run: |
-          ipk=$(ls dist/webos/org.tvbench.app_*_arm.ipk)
+          ipk=$(ls dist/webos/io.v0l.tvbench_*_arm.ipk)
           size=$(stat -c %s "$ipk")
           hash=$(sha256sum "$ipk" | cut -d' ' -f1)
           {

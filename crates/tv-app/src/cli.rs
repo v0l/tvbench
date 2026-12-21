@@ -192,7 +192,7 @@ mod tests {
         assert!(unknown_arguments(&a(&["--bench"]), true).is_none());
         assert!(
             unknown_arguments(
-                &a(&[r#"{"@system_native_app":true,"nid":"org.tvbench.app"}"#]),
+                &a(&[r#"{"@system_native_app":true,"nid":"io.v0l.tvbench"}"#]),
                 false
             )
             .is_none()
@@ -217,11 +217,11 @@ mod tests {
         ("ios app", &[]),
         (
             "webos sam",
-            &[r#"{"@system_native_app":true,"nid":"org.tvbench.app"}"#],
+            &[r#"{"@system_native_app":true,"nid":"io.v0l.tvbench"}"#],
         ),
         (
             "webos sam with launch params",
-            &[r#"{"@system_native_app":true,"nid":"org.tvbench.app","params":{"a":1}}"#],
+            &[r#"{"@system_native_app":true,"nid":"io.v0l.tvbench","params":{"a":1}}"#],
         ),
         (
             "bench",

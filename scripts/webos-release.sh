@@ -7,7 +7,7 @@ cd "$repo"
 tag=${1:-}
 [ -n "$tag" ] || { echo "usage: webos-release.sh <tag>  (for example v0.1.0)" >&2; exit 2; }
 out=${WEBOS_RELEASE_OUT:-$repo/dist/webos}
-app_id=${WEBOS_APP_ID:-org.tvbench.app}
+app_id=${WEBOS_APP_ID:-io.v0l.tvbench}
 arch=${WEBOS_RELEASE_ARCH:-armv7}
 slug=${GITHUB_REPOSITORY:-v0l/tvbench}
 pkg_dir=${WEBOS_PKG_OUT:-$repo/dist/webos}

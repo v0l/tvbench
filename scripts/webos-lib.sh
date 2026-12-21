@@ -1,6 +1,6 @@
 #!/bin/bash
 
-webos_app_id=${WEBOS_APP_ID:-org.tvbench.app}
+webos_app_id=${WEBOS_APP_ID:-io.v0l.tvbench}
 webos_data_dir=${WEBOS_DATA_DIR:-/media/developer/tvbench}
 webos_ssh_key=${WEBOS_SSH_KEY:-$HOME/.ssh/lgtv4_webos_rsa}
 webos_remote_tmp=/tmp
