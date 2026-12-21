@@ -949,7 +949,7 @@ fn os_only(name: &str) -> bool {
 }
 
 fn run(names: &[&str]) {
-    run_on(names, &SHAPES);
+    run_on(names, &layout_shapes());
 }
 
 fn layout_shapes() -> Vec<(f32, f32)> {
