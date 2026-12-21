@@ -3,9 +3,9 @@
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+use glass_bench_render::{Gpu, SCENE_FORMAT};
 use tv_app::lumina_player::LuminaPlayer;
 use tv_app::player::{Aspect, Player, PlayerEvent};
-use glass_bench_render::{Gpu, SCENE_FORMAT};
 
 #[path = "common/wakeup.rs"]
 mod wakeup;
@@ -15,7 +15,21 @@ fn lavapipe_gpu() -> Option<std::sync::Arc<Gpu>> {
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
-    let gpu = lumina_video_core::capabilities::open_gpu(&instance, None, &lumina_video_core::capabilities::GpuSelection { pci_bus: std::env::var("TVBENCH_GPU_BUS").ok(), masked: wgpu::Features::empty() }).map(|(adapter, device, queue)| glass_bench_render::Gpu { instance, adapter, device, queue }).ok()?;
+    let gpu = lumina_video_core::capabilities::open_gpu(
+        &instance,
+        None,
+        &lumina_video_core::capabilities::GpuSelection {
+            pci_bus: std::env::var("TVBENCH_GPU_BUS").ok(),
+            masked: wgpu::Features::empty(),
+        },
+    )
+    .map(|(adapter, device, queue)| glass_bench_render::Gpu {
+        instance,
+        adapter,
+        device,
+        queue,
+    })
+    .ok()?;
     gpu.adapter_name()
         .to_lowercase()
         .contains("llvmpipe")
@@ -23,8 +37,11 @@ fn lavapipe_gpu() -> Option<std::sync::Arc<Gpu>> {
 }
 
 fn rich_video() -> Option<(std::path::PathBuf, std::path::PathBuf)> {
-    let dir = std::env::temp_dir().join(format!("tvb-lumina-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).ok()?;
+    let dir = tempfile::Builder::new()
+        .prefix("tvb-lumina-")
+        .tempdir()
+        .ok()?
+        .keep();
     let srt = dir.join("en.srt");
     let srt2 = dir.join("fr.srt");
     std::fs::write(&srt, "1\n00:00:00,500 --> 00:00:05,500\nHello there\n").ok()?;
@@ -180,7 +197,9 @@ fn a_restart_right_after_a_stop_still_plays_and_the_main_thread_never_waits_for_
     let cold = Instant::now();
     p.start(&url, 0).unwrap();
     let cold_start = cold.elapsed();
-    pump(&mut p, 30, |ev, _| ev.iter().any(|e| matches!(e, PlayerEvent::Position(_))));
+    pump(&mut p, 30, |ev, _| {
+        ev.iter().any(|e| matches!(e, PlayerEvent::Position(_)))
+    });
     let sampler = wakeup::WakeupSampler::start(Duration::from_millis(1));
     let spawn_cost = (0..5)
         .map(|_| {
@@ -195,16 +214,23 @@ fn a_restart_right_after_a_stop_still_plays_and_the_main_thread_never_waits_for_
         let before = tv_app::thread_clock::mark();
         p.start(&url, 0).unwrap();
         let span = tv_app::thread_clock::Span::between(&before, &tv_app::thread_clock::mark());
-        worst = worst.max(Duration::from_secs_f64(((span.wall_ms - span.runq_ms) / 1000.0).max(0.0)));
+        worst = worst.max(Duration::from_secs_f64(
+            ((span.wall_ms - span.runq_ms) / 1000.0).max(0.0),
+        ));
         assert!(p.is_running());
     }
     let lateness = sampler.finish();
-    println!("worst start call {worst:?} cold {cold_start:?} {}", lateness.max_ms);
+    println!(
+        "worst start call {worst:?} cold {cold_start:?} {}",
+        lateness.max_ms
+    );
     let bound = cold_start
         + spawn_cost
         + Duration::from_secs_f32((lateness.max_ms + lateness.p50_ms) / 1000.0);
     assert!(worst <= bound, "{worst:?} against {bound:?}");
-    pump(&mut p, 30, |ev, _| ev.iter().any(|e| matches!(e, PlayerEvent::Position(_))));
+    pump(&mut p, 30, |ev, _| {
+        ev.iter().any(|e| matches!(e, PlayerEvent::Position(_)))
+    });
     p.stop();
     std::fs::remove_dir_all(dir).ok();
 }
@@ -246,7 +272,8 @@ fn a_resumed_25_fps_mkv_shows_frames_at_the_resume_point_within_two_seconds() {
     let dir = std::env::temp_dir().join(format!("tvb-resume-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let video = dir.join("resume.mkv");
-    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/make-resume-fixture.sh");
+    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../scripts/make-resume-fixture.sh");
     let made = Command::new(script).arg(&video).output();
     if !made.map(|o| o.status.success()).unwrap_or(false) {
         return;
@@ -295,13 +322,16 @@ fn a_resumed_mkv_on_the_real_sink_path_is_in_sync_within_two_seconds() {
     let dir = std::env::temp_dir().join(format!("tvb-resume-real-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let video = dir.join("resume.mkv");
-    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/make-resume-fixture.sh");
+    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../scripts/make-resume-fixture.sh");
     let made = Command::new(script).arg(&video).output();
     let ready = made.map(|o| o.status.success()).unwrap_or(false);
     let mut to_sync = None;
     if ready {
         lumina_video_core::audio_output::set_null_output(false);
-        lumina_video_core::audio_output::set_preferred_output(lumina_video_core::audio_output::find_output_id(&node));
+        lumina_video_core::audio_output::set_preferred_output(
+            lumina_video_core::audio_output::find_output_id(&node),
+        );
         let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
         let started = Instant::now();
         p.start(&format!("file://{}", video.display()), 10).unwrap();
@@ -482,13 +512,22 @@ fn a_gpu_without_sixteen_bit_textures_plays_a_ten_bit_file_without_validation_er
             masked: wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
         },
     )
-    .map(|(adapter, device, queue)| glass_bench_render::Gpu { instance, adapter, device, queue }) else {
+    .map(|(adapter, device, queue)| glass_bench_render::Gpu {
+        instance,
+        adapter,
+        device,
+        queue,
+    }) else {
         return;
     };
     if !gpu.adapter_name().to_lowercase().contains("llvmpipe") {
         return;
     }
-    assert!(!gpu.device.features().contains(wgpu::Features::TEXTURE_FORMAT_16BIT_NORM));
+    assert!(
+        !gpu.device
+            .features()
+            .contains(wgpu::Features::TEXTURE_FORMAT_16BIT_NORM)
+    );
     let gpu = std::sync::Arc::new(gpu);
     lumina_video_core::audio_output::set_null_output(true);
     tv_app::decoder_probe::force_software(true);
@@ -516,7 +555,12 @@ fn a_gpu_validation_error_ends_the_playback_with_a_shown_failure() {
             masked: wgpu::Features::TEXTURE_FORMAT_16BIT_NORM,
         },
     )
-    .map(|(adapter, device, queue)| glass_bench_render::Gpu { instance, adapter, device, queue }) else {
+    .map(|(adapter, device, queue)| glass_bench_render::Gpu {
+        instance,
+        adapter,
+        device,
+        queue,
+    }) else {
         return;
     };
     if !gpu.adapter_name().to_lowercase().contains("llvmpipe") {

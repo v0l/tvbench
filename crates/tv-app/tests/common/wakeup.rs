@@ -28,7 +28,9 @@ impl WakeupSampler {
                     while !flag.load(Ordering::Relaxed) {
                         let t = std::time::Instant::now();
                         guard = pair.1.wait_timeout(guard, wait).unwrap().0;
-                        late.push((t.elapsed().as_secs_f32() - wait.as_secs_f32()).max(0.0) * 1000.0);
+                        late.push(
+                            (t.elapsed().as_secs_f32() - wait.as_secs_f32()).max(0.0) * 1000.0,
+                        );
                     }
                     late
                 })
@@ -46,7 +48,10 @@ impl WakeupSampler {
             .collect();
         late.sort_by(|a, b| a.partial_cmp(b).unwrap());
         if late.is_empty() {
-            return HostLateness { p50_ms: 0.0, max_ms: 0.0 };
+            return HostLateness {
+                p50_ms: 0.0,
+                max_ms: 0.0,
+            };
         }
         HostLateness {
             p50_ms: late[((late.len() as f32 * 0.5).ceil() as usize).clamp(1, late.len()) - 1],
