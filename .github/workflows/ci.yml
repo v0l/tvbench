@@ -12,7 +12,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest]
+        include:
+          - os: macos-latest
+            not_blocking: the desktop build has Linux only code paths (decoder_probe, hwmedia webos, tvbench-apt-helper), port tracked in tvbench issue 3141
+          - os: windows-latest
+            not_blocking: the desktop build has Linux only code paths (decoder_probe, hwmedia webos, tvbench-apt-helper), port tracked in tvbench issue 3141
+    name: test (${{ matrix.os }})
+    continue-on-error: ${{ matrix.os != 'ubuntu-latest' }}
     runs-on: ${{ matrix.os }}
     env:
       CMAKE_POLICY_VERSION_MINIMUM: "3.5"

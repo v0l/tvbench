@@ -295,10 +295,19 @@ fn cases() -> Vec<Case> {
 }
 
 #[test]
-fn hover_is_lighter_than_keyboard_focus_and_brighter_than_rest_everywhere() {
+fn hover_is_lighter_than_keyboard_focus_and_brighter_than_rest_on_live_and_library() {
+    hover_lighter_than_focus(&cases()[..4]);
+}
+
+#[test]
+fn hover_is_lighter_than_keyboard_focus_and_brighter_than_rest_on_settings_and_the_rest() {
+    hover_lighter_than_focus(&cases()[4..]);
+}
+
+fn hover_lighter_than_focus(cases: &[Case]) {
     let mut st = stage();
     let mut failures = Vec::new();
-    for case in cases() {
+    for case in cases {
         let (w, h) = case.size;
         let mut a = (case.build)();
         common::rested(&mut a, &mut st, w, h);

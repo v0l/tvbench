@@ -606,7 +606,12 @@ fn fixmatch() -> App {
             Ok(vec![
                 row("1", "Evening Orchestra", 2023, "A conductor returns home."),
                 row("2", "Evening Orchestra Live", 2023, "The concert film."),
-                row("3", "The Evening Orchestra", 1961, "An older drama about a village band."),
+                row(
+                    "3",
+                    "The Evening Orchestra",
+                    1961,
+                    "An older drama about a village band.",
+                ),
             ])
         }
         fn fetch(
@@ -833,9 +838,7 @@ fn scan() -> App {
     use tv_app::view_scan::ScanJob;
     use tv_providers::tuner::mpegts::Polarisation;
     use tv_providers::tuner::scan::Collect;
-    use tv_providers::tuner::{
-        FrontendCaps, System, TsStream, Tune, TunerBackend, TunerError,
-    };
+    use tv_providers::tuner::{FrontendCaps, System, TsStream, Tune, TunerBackend, TunerError};
 
     struct Idle;
     impl TunerBackend for Idle {
@@ -884,7 +887,8 @@ fn entries() -> Vec<Entry> {
     let rows = Scroll::Rows("rows slide sideways to keep the focused card in view");
     let list = Scroll::Vertical("the list scrolls vertically to keep focus in view");
     let grid = Scroll::Vertical("the poster grid scrolls vertically to keep focus in view");
-    let category = Scroll::Vertical("the rows of a category scroll vertically to keep focus in view");
+    let category =
+        Scroll::Vertical("the rows of a category scroll vertically to keep focus in view");
     let vertical_column =
         Scroll::Vertical("the category column is a fixed list that fits, the pane scrolls");
     vec![
@@ -900,7 +904,12 @@ fn entries() -> Vec<Entry> {
         e("settings_sound", false, category, settings_sound),
         e("settings_subtitles_cat", false, category, settings_subs),
         e("settings_accessibility", false, category, settings_access),
-        e("settings_remote_network", false, category, settings_remote_net),
+        e(
+            "settings_remote_network",
+            false,
+            category,
+            settings_remote_net,
+        ),
         e("settings_system", false, category, settings_system),
         e("details", true, rows, details),
         e("sources", false, Scroll::Never, sources),
@@ -919,7 +928,12 @@ fn entries() -> Vec<Entry> {
         e("channels", false, list, channels),
         e("live", false, list, live),
         e("live_half_row", false, list, live_half_row_under_the_header),
-        e("live_scrolled", false, list, live_one_and_a_third_rows_under_the_header),
+        e(
+            "live_scrolled",
+            false,
+            list,
+            live_one_and_a_third_rows_under_the_header,
+        ),
         e("tuner", false, Scroll::Never, tuner),
         e("scan", false, Scroll::Never, scan),
     ]
@@ -970,7 +984,8 @@ fn run_on(names: &[&str], shapes: &[(f32, f32)]) {
             }
             let mut app = (entry.build)();
             let rows_from = if entry.clipped { h * 0.4 } else { h };
-            let (t, found) = check_states(entry.name, &mut app, &mut st, w, h, rows_from, entry.scroll);
+            let (t, found) =
+                check_states(entry.name, &mut app, &mut st, w, h, rows_from, entry.scroll);
             failures.extend(found);
             screen_samples += t.samples;
             screen_cells += t.cells;
@@ -1010,16 +1025,17 @@ fn search_keeps_text_apart_in_every_state() {
 
 #[test]
 fn settings_screens_keep_text_apart_in_every_state() {
-    run(&[
-        "settings",
-        "settings_subtitles",
-        "settings_updates",
-    ]);
+    run(&["settings", "settings_subtitles", "settings_updates"]);
 }
 
 #[test]
-fn network_and_match_screens_keep_text_apart_in_every_state() {
-    run(&["network", "metadata", "fixmatch", "playback_options"]);
+fn network_screens_keep_text_apart_in_every_state() {
+    run(&["network", "metadata"]);
+}
+
+#[test]
+fn match_and_playback_option_screens_keep_text_apart_in_every_state() {
+    run(&["fixmatch", "playback_options"]);
 }
 
 #[test]
@@ -1103,7 +1119,17 @@ fn the_layout_group_runs_with_lan_isolation_on() {
 
 #[test]
 fn the_add_source_screens_keep_text_apart_in_every_state() {
-    run(&["sources_pick", "sources_tuner", "sources_hdhomerun", "scan_from_add"]);
+    run(&["sources_pick", "sources_tuner"]);
+    assert_eq!(
+        tv_providers::lan::sockets_opened(),
+        0,
+        "a layout test opened a real network socket"
+    );
+}
+
+#[test]
+fn the_device_add_screens_keep_text_apart_in_every_state() {
+    run(&["sources_hdhomerun", "scan_from_add"]);
     assert_eq!(
         tv_providers::lan::sockets_opened(),
         0,
@@ -1129,7 +1155,10 @@ fn text_that_stays_inside_the_clip_never_disappears_while_a_list_scrolls() {
         for _ in 0..3 {
             frame(&mut app, &mut st, w, h);
         }
-        app.input(Event::PointerMoved(Point { x: w * 0.5, y: h * 0.7 }));
+        app.input(Event::PointerMoved(Point {
+            x: w * 0.5,
+            y: h * 0.7,
+        }));
         let mut steps = 0;
         let mut before = frame(&mut app, &mut st, w, h);
         for _ in 0..60 {
@@ -1156,10 +1185,20 @@ fn text_that_stays_inside_the_clip_never_disappears_while_a_list_scrolls() {
                 if shift.abs() > 1.0 {
                     steps += 1;
                 }
-                for b in before.iter().filter(|b| unique(&before, &b.0) && b.2 >= clip_top && b.0.chars().count() > 1) {
+                for b in before
+                    .iter()
+                    .filter(|b| unique(&before, &b.0) && b.2 >= clip_top && b.0.chars().count() > 1)
+                {
                     let y = b.2 + shift;
-                    if find(&after, &b.0).is_none() && y > clip_top + 2.0 && y + b.4 < h - 2.0 && b.3 > 4.0 {
-                        failures.push(format!("{name}: {:?} vanished at y {y} after a scroll step of {shift}", b.0));
+                    if find(&after, &b.0).is_none()
+                        && y > clip_top + 2.0
+                        && y + b.4 < h - 2.0
+                        && b.3 > 4.0
+                    {
+                        failures.push(format!(
+                            "{name}: {:?} vanished at y {y} after a scroll step of {shift}",
+                            b.0
+                        ));
                     }
                 }
             }
@@ -1173,7 +1212,12 @@ fn text_that_stays_inside_the_clip_never_disappears_while_a_list_scrolls() {
         }
     }
     failures.dedup();
-    assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "{} failures:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
 }
 
 #[test]
@@ -1186,8 +1230,14 @@ fn a_live_list_scrolled_half_a_row_still_shows_the_name_and_number_of_the_top_ro
             let p = app.paint(&mut st, w, h);
             let runs = p.text_runs();
             let first = rows.floor() as usize;
-            for want in [format!("BBC One Wales {first} HD"), (100 + first).to_string()] {
-                assert!(runs.contains(&want), "{w}x{h} scrolled {rows} rows: top row text {want:?} missing");
+            for want in [
+                format!("BBC One Wales {first} HD"),
+                (100 + first).to_string(),
+            ] {
+                assert!(
+                    runs.contains(&want),
+                    "{w}x{h} scrolled {rows} rows: top row text {want:?} missing"
+                );
             }
             if rows == 0.5 {
                 write_still(&mut st, &mut app, w, h, "live_half_row");
@@ -1198,7 +1248,14 @@ fn a_live_list_scrolled_half_a_row_still_shows_the_name_and_number_of_the_top_ro
 
 #[test]
 fn live_and_tuner_screens_keep_text_apart_in_every_state() {
-    run(&["channels", "live", "live_half_row", "live_scrolled", "tuner", "scan"]);
+    run(&[
+        "channels",
+        "live",
+        "live_half_row",
+        "live_scrolled",
+        "tuner",
+        "scan",
+    ]);
 }
 
 fn scan_phase_view(
@@ -1366,9 +1423,15 @@ fn the_metadata_and_fix_match_panels_are_checked_with_the_back_pill() {
     for (w, h) in SHAPES {
         for build in [metadata as fn() -> App, fixmatch] {
             let mut app = build();
-            app.input(tv_core::input::Event::PointerMoved(tv_core::input::Point { x: 300.0, y: 300.0 }));
+            app.input(tv_core::input::Event::PointerMoved(tv_core::input::Point {
+                x: 300.0,
+                y: 300.0,
+            }));
             let boxes = frame(&mut app, &mut st, w, h);
-            assert!(boxes.iter().any(|b| b.0 == "Back"), "no pill box at {w}x{h}");
+            assert!(
+                boxes.iter().any(|b| b.0 == "Back"),
+                "no pill box at {w}x{h}"
+            );
         }
     }
 }
@@ -1376,7 +1439,13 @@ fn the_metadata_and_fix_match_panels_are_checked_with_the_back_pill() {
 #[test]
 fn metadata_screens_write_stills() {
     let mut st = stage();
-    for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0), (3840.0, 2160.0), (390.0, 844.0), (412.0, 900.0)] {
+    for (w, h) in [
+        (1280.0, 720.0),
+        (1920.0, 1080.0),
+        (3840.0, 2160.0),
+        (390.0, 844.0),
+        (412.0, 900.0),
+    ] {
         let mut app = metadata();
         app.press(Key::Down);
         write_still(&mut st, &mut app, w, h, "metadata");
@@ -1448,8 +1517,7 @@ fn focused_and_hovered_cards_write_stills() {
 fn hover_and_focus_write_stills_on_live_library_and_settings() {
     let mut st = stage();
     type Build = fn() -> App;
-    let builds: [(&str, Build); 3] =
-        [("live", live), ("library", library), ("settings", settings)];
+    let builds: [(&str, Build); 3] = [("live", live), ("library", library), ("settings", settings)];
     for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
         for (name, build) in builds {
             let mut app = build();
@@ -1461,7 +1529,10 @@ fn hover_and_focus_write_stills_on_live_library_and_settings() {
             let Some(at) = app.slot_center(r, c) else {
                 continue;
             };
-            app.input(Event::PointerMoved(Point { x: at.x + 0.5, y: at.y }));
+            app.input(Event::PointerMoved(Point {
+                x: at.x + 0.5,
+                y: at.y,
+            }));
             app.input(Event::PointerMoved(at));
             app.settle(0.6);
             write_still(&mut st, &mut app, w, h, &format!("{name}_hover"));
@@ -1507,11 +1578,17 @@ fn hover_and_focus_write_stills_on_search_home_and_details() {
             let Some(at) = app.slot_center(r, c) else {
                 continue;
             };
-            app.input(Event::PointerMoved(Point { x: at.x + 0.5, y: at.y }));
+            app.input(Event::PointerMoved(Point {
+                x: at.x + 0.5,
+                y: at.y,
+            }));
             app.input(Event::PointerMoved(at));
             app.settle(0.6);
             write_still(&mut st, &mut app, w, h, &format!("{name}_hover"));
-            for k in [tv_core::input::KeyName::Right, tv_core::input::KeyName::Left] {
+            for k in [
+                tv_core::input::KeyName::Right,
+                tv_core::input::KeyName::Left,
+            ] {
                 for down in [true, false] {
                     app.input(Event::Key {
                         key: k,
@@ -1557,8 +1634,14 @@ fn hovering_a_button_after_the_season_rail_scrolled_brings_the_title_back() {
 
 #[test]
 fn every_screen_in_the_registry_has_a_state_check() {
-    let have = entries().iter().map(|e| e.name.to_string()).collect::<Vec<_>>();
-    let mut want: Vec<String> = Destination::ALL.iter().map(|d| d.name().to_string()).collect();
+    let have = entries()
+        .iter()
+        .map(|e| e.name.to_string())
+        .collect::<Vec<_>>();
+    let mut want: Vec<String> = Destination::ALL
+        .iter()
+        .map(|d| d.name().to_string())
+        .collect();
     for p in registry::pushed_views() {
         match p.as_str() {
             "DetailsView" => want.push("details".into()),

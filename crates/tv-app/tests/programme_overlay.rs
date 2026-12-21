@@ -1,5 +1,5 @@
-use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
 use glass_bench_render::Gpu;
@@ -34,9 +34,8 @@ impl TsStream for Feed {
             std::thread::sleep(wait.min(Duration::from_millis(5)));
             return Err(TunerError::Timeout);
         }
-        let end = (self.at + PACKET * 7).min(self.data.len());
-        let out = self.data[self.at..end].to_vec();
-        self.at = end;
+        let out = self.data[self.at..].to_vec();
+        self.at = self.data.len();
         Ok(out)
     }
     fn signal(&self) -> Option<Reading> {
@@ -188,9 +187,16 @@ fn rig(name: &str, cached: bool, feed: bool) -> Rig {
             options: Default::default(),
         },
         Arc::new(
-            Tuner::new("sat", "Dish", Arc::new(Air { feed, gate: gate.clone() }))
-                .with_paths(book::path_for("sat"), book::guide_path_for("sat"))
-                .with_dwells(Duration::from_millis(300), Duration::from_millis(300)),
+            Tuner::new(
+                "sat",
+                "Dish",
+                Arc::new(Air {
+                    feed,
+                    gate: gate.clone(),
+                }),
+            )
+            .with_paths(book::path_for("sat"), book::guide_path_for("sat"))
+            .with_dwells(Duration::from_millis(300), Duration::from_millis(300)),
         ),
     );
     let mut app = App::with_data(Data::new(r));
@@ -200,7 +206,12 @@ fn rig(name: &str, cached: bool, feed: bool) -> Rig {
     let c = clock.clone();
     app.set_epoch_clock(Box::new(move || c.load(Ordering::SeqCst)));
     let st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
-    Rig { app, clock, st, gate }
+    Rig {
+        app,
+        clock,
+        st,
+        gate,
+    }
 }
 
 impl Rig {
@@ -208,7 +219,11 @@ impl Rig {
         self.app.open_channels();
         for _ in 0..400 {
             self.app.step(1.0 / 60.0);
-            if self.app.live_view().is_some_and(|v| !v.loading && v.model.count() >= 3) {
+            if self
+                .app
+                .live_view()
+                .is_some_and(|v| !v.loading && v.model.count() >= 3)
+            {
                 break;
             }
             std::thread::sleep(Duration::from_millis(5));
@@ -224,12 +239,17 @@ impl Rig {
         self.app.step(1.0 / 60.0);
     }
 
-    fn until(&mut self, _what: &str, f: impl Fn(&App) -> bool) {
+    fn until(&mut self, what: &str, f: impl Fn(&App) -> bool) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
         loop {
             self.app.step(1.0 / 60.0);
             if f(&self.app) {
                 return;
             }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "waited 20 s for {what}"
+            );
             std::thread::sleep(Duration::from_millis(5));
         }
     }
@@ -375,13 +395,17 @@ fn the_card_and_the_panel_keep_text_apart_at_every_shape_and_state() {
         r.show_controls();
         failures.extend(look(&mut r, w, h, "reading"));
         r.until("nothing", |a| {
-            a.programme_info().is_some_and(|i| i.status == GuideStatus::Missing)
+            a.programme_info()
+                .is_some_and(|i| i.status == GuideStatus::Missing)
         });
         r.app.press(Key::Up);
         failures.extend(look(&mut r, w, h, "no_guide"));
         info_key(&mut r.app);
         assert!(
-            matches!(r.app.controls.overlay.focus, tv_app::overlay::Focus::Menu(tv_app::overlay::Menu::Stats, _)),
+            matches!(
+                r.app.controls.overlay.focus,
+                tv_app::overlay::Focus::Menu(tv_app::overlay::Menu::Stats, _)
+            ),
             "{w}x{h}: with no guide the Info key opens the Playback tab, got {:?}",
             r.app.controls.overlay.focus
         );
@@ -429,10 +453,16 @@ fn select_on_the_zap_banner_opens_the_panel() {
         r.app.step(0.0);
         std::thread::sleep(Duration::from_millis(5));
     }
-    assert!(ready(&r.app), "never reached: the guide for the playing channel");
+    assert!(
+        ready(&r.app),
+        "never reached: the guide for the playing channel"
+    );
     assert!(!r.app.controls.overlay.visible());
     let t = r.texts(1920.0, 1080.0);
-    assert!(has(&t, "Now  Evening News"), "the banner draws the same card: {t:?}");
+    assert!(
+        has(&t, "Now  Evening News"),
+        "the banner draws the same card: {t:?}"
+    );
     r.app.press(Key::Select);
     r.app.step(1.0 / 60.0);
     assert!(matches!(
@@ -468,7 +498,10 @@ fn the_now_and_next_roll_over_at_the_end_time_without_a_key_press() {
     r.until("the guide for the playing channel", ready);
     r.show_controls();
     r.at(3599);
-    assert_eq!(r.app.programme_info().unwrap().now.as_ref().unwrap().title, "Evening News");
+    assert_eq!(
+        r.app.programme_info().unwrap().now.as_ref().unwrap().title,
+        "Evening News"
+    );
     r.at(3600);
     let i = r.app.programme_info().unwrap();
     assert_eq!(i.now.as_ref().unwrap().title, "Weather");
@@ -491,7 +524,8 @@ fn a_channel_with_no_guide_reads_first_and_then_says_there_is_none() {
     assert!(!has(&t, "No guide data"), "{t:?}");
     r.gate.store(true, Ordering::SeqCst);
     r.until("the guide to finish", |a| {
-        a.programme_info().is_some_and(|i| i.status == GuideStatus::Missing)
+        a.programme_info()
+            .is_some_and(|i| i.status == GuideStatus::Missing)
     });
     r.app.press(Key::Up);
     let t = r.texts(1920.0, 1080.0);
@@ -506,10 +540,21 @@ fn the_now_and_next_read_from_the_playing_stream_reach_the_open_overlay() {
     r.clock.store((start + end) / 2, Ordering::SeqCst);
     r.tune(2);
     r.show_controls();
-    assert_eq!(r.app.programme_info().map(|i| i.status), Some(GuideStatus::Reading));
+    assert_eq!(
+        r.app.programme_info().map(|i| i.status),
+        Some(GuideStatus::Reading)
+    );
     r.until("the stream's own guide to arrive", ready);
     r.app.press(Key::Up);
-    let title = r.app.programme_info().unwrap().now.as_ref().unwrap().title.clone();
+    let title = r
+        .app
+        .programme_info()
+        .unwrap()
+        .now
+        .as_ref()
+        .unwrap()
+        .title
+        .clone();
     let t = r.texts(1920.0, 1080.0);
     assert!(has(&t, &format!("Now  {title}")), "{t:?}");
     assert!(r.app.controls.overlay.visible(), "the overlay stayed open");
@@ -544,8 +589,18 @@ fn a_live_channel_keeps_the_loop_awake_and_the_overlay_adds_no_wake_source() {
     let shown = r.app.wake_sources(0, false);
     assert!(hidden.player_active);
     assert_eq!(
-        (hidden.pending_job, hidden.toast, hidden.screensaver, hidden.overlay_flow),
-        (shown.pending_job, shown.toast, shown.screensaver, shown.overlay_flow)
+        (
+            hidden.pending_job,
+            hidden.toast,
+            hidden.screensaver,
+            hidden.overlay_flow
+        ),
+        (
+            shown.pending_job,
+            shown.toast,
+            shown.screensaver,
+            shown.overlay_flow
+        )
     );
 }
 
@@ -587,7 +642,11 @@ fn the_programme_card_adds_no_wakes_and_the_progress_still_moves_each_second() {
     r.clock.fetch_add(1, Ordering::SeqCst);
     r.app.step(1.0 / 60.0);
     let after = r.app.programme_info().unwrap().elapsed;
-    assert_eq!(after, before + 1, "the progress follows the clock each second");
+    assert_eq!(
+        after,
+        before + 1,
+        "the progress follows the clock each second"
+    );
 }
 
 #[test]
@@ -601,5 +660,8 @@ fn the_programme_end_is_known_so_a_wake_can_land_on_it() {
     r.at(3599);
     assert_eq!(r.app.programme_info().unwrap().remaining, 1);
     r.at(3600);
-    assert_eq!(r.app.programme_info().unwrap().now.as_ref().unwrap().title, "Weather");
+    assert_eq!(
+        r.app.programme_info().unwrap().now.as_ref().unwrap().title,
+        "Weather"
+    );
 }
