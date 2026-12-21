@@ -12,7 +12,13 @@ if command -v ares-package >/dev/null && ares-package --help 2>&1 | grep -q 'APP
     exit 0
 fi
 
-root=${TVBENCH_TARGET_ROOT:-/mnt/data/cargo-target}/tools
+if [ -n "${TVBENCH_TARGET_ROOT:-}" ]; then
+    root=$TVBENCH_TARGET_ROOT/tools
+elif [ -d /mnt/data/cargo-target ]; then
+    root=/mnt/data/cargo-target/tools
+else
+    root=${XDG_CACHE_HOME:-$HOME/.cache}/tvbench/tools
+fi
 name=ares-cli-rs-v$version-linux-$arch
 bin=$root/$name/ares-package
 if [ ! -x "$bin" ]; then
