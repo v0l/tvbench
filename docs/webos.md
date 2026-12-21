@@ -120,7 +120,7 @@ Read `logs/tvbench.log` in the app's config directory (`TVBENCH_CONFIG_DIR`, els
 
 ## Package
 
-`scripts/webos-package.sh` (run by `scripts/build webos`) takes the stripped binary and writes `dist/webos/io.v0l.tvbench_<version>_arm.ipk`. `ares-package` is not installed on the build host, so the script builds the ipk by hand: an `ar` archive of `debian-binary` (`2.0`), `control.tar.gz` and `data.tar.gz`, with fixed owner and time so the result is repeatable. If `ares-package` is on the path the script also runs `ares-package --info` on the result.
+`scripts/webos-package.sh` (run by `scripts/build webos`) takes the stripped binary and writes `dist/webos/io.v0l.tvbench_<version>_arm.ipk` with `ares-package` from ares-cli-rs. `scripts/webos-ares.sh` uses the one on the path, or fetches the pinned release and checks its sha256. Files are dated from the commit (`SOURCE_DATE_EPOCH`), because a package whose files are all dated 1970 is refused by TVs.
 
 Layout of `data.tar.gz`, all under `usr/palm/applications/io.v0l.tvbench/`:
 

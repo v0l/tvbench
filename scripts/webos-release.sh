@@ -22,8 +22,8 @@ version=${tag#v}
 ipk_src=$pkg_dir/${app_id}_${version}_arm.ipk
 [ -f "$ipk_src" ] || { echo "webos-release: $ipk_src not found, run scripts/webos-package.sh first" >&2; exit 1; }
 
-app_path=./usr/palm/applications/$app_id
-control_version=$(ar p "$ipk_src" control.tar.gz | tar -xzO ./control | sed -n 's/^Version: //p')
+app_path=usr/palm/applications/$app_id
+control_version=$(ar p "$ipk_src" control.tar.gz | tar -xzO --wildcards '*control' | sed -n 's/^Version: //p')
 appinfo_version=$(ar p "$ipk_src" data.tar.gz | tar -xzO "$app_path/appinfo.json" | jq -r .version)
 [ "$control_version" = "$version" ] && [ "$appinfo_version" = "$version" ] || {
     echo "webos-release: ipk versions ($control_version, $appinfo_version) do not equal $version" >&2

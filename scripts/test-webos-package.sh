@@ -97,7 +97,12 @@ no_secrets() {
     ! grep -rIlE 'BEGIN [A-Z ]*PRIVATE KEY|nsec1[a-z0-9]{20}|api[_-]?key *[:=]|password *[:=]' "$x"
 }
 
-only_app_dir() { [ "$(cd "$x/data" && find . -type f | grep -vc '^./usr/palm/applications/io.v0l.tvbench/')" = 0 ]; }
+only_app_dir() { [ "$(cd "$x/data" && find . -type f | grep -vcE '^./usr/palm/(applications/io.v0l.tvbench/|packages/io.v0l.tvbench/packageinfo.json$)')" = 0 ]; }
+official_packager_fields() {
+    grep -q '^webOS-Package-Format-Version: ' "$x/control/control" && grep -q '^webOS-Packager-Version: ' "$x/control/control" &&
+        [ "$(jq -r .app "$x/data/usr/palm/packages/io.v0l.tvbench/packageinfo.json")" = io.v0l.tvbench ]
+}
+files_are_dated() { [ "$(find "$app" -type f ! -newermt 1980-01-01 | wc -l)" = 0 ]; }
 
 ffmpeg_libs_by_soname() {
     local want
@@ -124,6 +129,8 @@ check "icon sizes" image_sizes
 check "no file over 48 MB" no_big_files
 check "no secrets" no_secrets
 check "only the app dir is written" only_app_dir
+check "package info and the official packager fields" official_packager_fields
+check "no file is dated 1970" files_are_dated
 check "FFmpeg libraries ship once each under their soname" ffmpeg_libs_by_soname
 check "every FFmpeg library the main binary needs is in lib" ffmpeg_libs_cover_main
 check "LGPL text and FFmpeg notice ship" lgpl_text_and_notice

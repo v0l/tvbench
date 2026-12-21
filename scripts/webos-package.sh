@@ -26,7 +26,7 @@ work=$(mktemp -d /tmp/tvbench-ipk.XXXXXX)
 trap 'rm -rf "$work"' EXIT
 
 app=$work/data/usr/palm/applications/$app_id
-mkdir -p "$app" "$work/control"
+mkdir -p "$app"
 install -m 0755 "$bin" "$app/tvbench"
 icons=${WEBOS_ICON_DIR:-$repo/target/webos/icons}
 if [ ! -s "$icons/splash.png" ] || [ ! -s "$icons/icon.png" ] || [ ! -s "$icons/largeIcon.png" ]; then
@@ -52,38 +52,16 @@ jq -n --arg id "$app_id" --arg version "$version" '{
     noSplashOnLaunch: false
 }' >"$app/appinfo.json"
 
-size_kb=$(du -sk "$work/data" | cut -f1)
-cat >"$work/control/control" <<EOF
-Package: $app_id
-Version: $version
-Section: misc
-Priority: optional
-Architecture: arm
-Installed-Size: $size_kb
-Maintainer: tvbench <tvbench@localhost>
-Description: tvbench media centre
-Source: {"id":"$app_id","version":"$version","type":"native"}
-EOF
-
-tar_opts=(--owner=0 --group=0 --numeric-owner --sort=name --mtime=@0)
-printf '2.0\n' >"$work/debian-binary"
-tar "${tar_opts[@]}" -C "$work/control" -czf "$work/control.tar.gz" ./control
-tar "${tar_opts[@]}" -C "$work/data" -czf "$work/data.tar.gz" .
+ares=$(bash "$repo/scripts/webos-ares.sh")
+find "$app" -exec touch -d "@${SOURCE_DATE_EPOCH:-$(git -C "$repo" log -1 --format=%ct)}" {} +
 
 mkdir -p "$out"
 ipk=$out/${app_id}_${version}_arm.ipk
 rm -f "$ipk"
-{
-    printf '!<arch>\n'
-    for member in debian-binary control.tar.gz data.tar.gz; do
-        size=$(stat -c %s "$work/$member")
-        printf '%-16s%-12s%-6s%-6s%-8s%-10s`\n' "$member" 0 0 0 100644 "$size"
-        cat "$work/$member"
-        [ $((size % 2)) = 1 ] && printf '\n'
-    done
-} >"$ipk"
+"$ares" -o "$out" "$app" >/dev/null
+[ -f "$ipk" ] || { echo "webos-package: ares-package wrote no $ipk" >&2; exit 1; }
 
-echo "packager: hand built ipk (ar of debian-binary, control.tar.gz, data.tar.gz), ares-package not used"
+echo "packager: $ares"
 echo "ipk: $ipk"
 echo "size: $(stat -c %s "$ipk") bytes"
 ar t "$ipk" | sed 's/^/  member: /'
@@ -102,9 +80,6 @@ done < <(find "$work/data" -type f -print0)
 if [ "$(stat -c %s "$ipk")" -gt $((max_ipk_mb * 1024 * 1024)) ]; then
     echo "webos-package: ipk is over $max_ipk_mb MB" >&2
     fail=1
-fi
-if command -v ares-package >/dev/null; then
-    ares-package --info "$ipk" || fail=1
 fi
 [ "$fail" = 0 ] && echo "webos-package: ok"
 exit "$fail"
