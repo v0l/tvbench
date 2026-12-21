@@ -8,6 +8,9 @@ on:
       tag:
         description: "Tag to build as a dry run, for example v0.1.0. Nothing is published"
         required: true
+      ref:
+        description: "Branch or commit to build when the tag does not exist yet, for example main"
+        required: false
 
 permissions:
   contents: write
@@ -22,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
+          ref: ${{ github.event.inputs.ref || github.event.inputs.tag || github.ref }}
       - name: Tag equals workspace version
         run: |
           version=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' Cargo.toml | head -1)
@@ -45,7 +48,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
+          ref: ${{ github.event.inputs.ref || github.event.inputs.tag || github.ref }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-unknown-linux-gnu
@@ -73,7 +76,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
+          ref: ${{ github.event.inputs.ref || github.event.inputs.tag || github.ref }}
       - uses: ./.github/actions/webos-package
       - name: Name, hash and manifest
         run: scripts/webos-release.sh "$TAG"

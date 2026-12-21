@@ -5,7 +5,7 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 cd "$repo"
 
 out=${1:-$repo/target/webos/icons}
-target_dir=${CARGO_TARGET_DIR:-/mnt/data/cargo-target/tvbench-webos-icons}
+target_dir=${CARGO_TARGET_DIR:-${TVBENCH_TARGET_ROOT:-/mnt/data/cargo-target}/tvbench-webos-icons}
 
 export VK_ICD_FILENAMES=${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}
 export __EGL_VENDOR_LIBRARY_FILENAMES=${__EGL_VENDOR_LIBRARY_FILENAMES:-/nonexistent}
