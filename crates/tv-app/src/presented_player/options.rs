@@ -40,7 +40,9 @@ pub fn plan_tracks(
     let offered = offered_audio(backend);
     let pcm_channels = offered
         .iter()
-        .filter(|o| o.codec.name() == super::platform_pcm::PLATFORM_PCM_CODEC && o.unverified.is_none())
+        .filter(|o| {
+            o.codec.name() == super::platform_pcm::PLATFORM_PCM_CODEC && o.unverified.is_none()
+        })
         .map(|o| u32::from(o.max_channels))
         .find(|c| *c != 0)
         .unwrap_or(u32::from(OUTPUT_CHANNELS));
@@ -126,22 +128,6 @@ fn unread_sound_option(sound: &PlatformOutput) -> Option<PlanOption> {
             ),
         )),
         hwmedia::sink::Reading::Read(_) => None,
-    }
-}
-
-#[cfg(test)]
-mod unread_sound_tests {
-    use super::*;
-
-    #[test]
-    fn an_unreadable_sound_output_is_a_refused_row_with_the_reason() {
-        let row = unread_sound_option(&hwmedia::sink::Reading::Unread(
-            "luna-send: Permission denied (os error 13)".into(),
-        ))
-        .expect("row");
-        assert_eq!(row.state, OptionState::Refused);
-        assert!(row.reason.contains("Permission denied"), "{}", row.reason);
-        assert!(row.reason.contains("always decoded"));
     }
 }
 
@@ -272,4 +258,20 @@ pub fn presented_planner(
             &sound(),
         ))
     })
+}
+
+#[cfg(test)]
+mod unread_sound_tests {
+    use super::*;
+
+    #[test]
+    fn an_unreadable_sound_output_is_a_refused_row_with_the_reason() {
+        let row = unread_sound_option(&hwmedia::sink::Reading::Unread(
+            "luna-send: Permission denied (os error 13)".into(),
+        ))
+        .expect("row");
+        assert_eq!(row.state, OptionState::Refused);
+        assert!(row.reason.contains("Permission denied"), "{}", row.reason);
+        assert!(row.reason.contains("always decoded"));
+    }
 }
