@@ -2590,7 +2590,7 @@ dependencies = [
 [[package]]
 name = "glass_bench"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=69f3b2a6632dbebcc8789ae7b2df3e1d1a9a3edd#69f3b2a6632dbebcc8789ae7b2df3e1d1a9a3edd"
+source = "git+https://github.com/v0l/glass_bench?rev=c7ba70563e9ad21291609bf70060d3b94974ab27#c7ba70563e9ad21291609bf70060d3b94974ab27"
 dependencies = [
  "anyhow",
  "glass_bench_core",
@@ -2603,22 +2603,23 @@ dependencies = [
 [[package]]
 name = "glass_bench_core"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=69f3b2a6632dbebcc8789ae7b2df3e1d1a9a3edd#69f3b2a6632dbebcc8789ae7b2df3e1d1a9a3edd"
+source = "git+https://github.com/v0l/glass_bench?rev=c7ba70563e9ad21291609bf70060d3b94974ab27#c7ba70563e9ad21291609bf70060d3b94974ab27"
 dependencies = [
  "libm",
  "serde",
+ "taffy",
  "unicode-segmentation",
 ]
 
 [[package]]
 name = "glass_bench_fonts"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=69f3b2a6632dbebcc8789ae7b2df3e1d1a9a3edd#69f3b2a6632dbebcc8789ae7b2df3e1d1a9a3edd"
+source = "git+https://github.com/v0l/glass_bench?rev=c7ba70563e9ad21291609bf70060d3b94974ab27#c7ba70563e9ad21291609bf70060d3b94974ab27"
 
 [[package]]
 name = "glass_bench_paint"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=69f3b2a6632dbebcc8789ae7b2df3e1d1a9a3edd#69f3b2a6632dbebcc8789ae7b2df3e1d1a9a3edd"
+source = "git+https://github.com/v0l/glass_bench?rev=c7ba70563e9ad21291609bf70060d3b94974ab27#c7ba70563e9ad21291609bf70060d3b94974ab27"
 dependencies = [
  "bytemuck",
  "glass_bench_core",
@@ -2627,7 +2628,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_render"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=69f3b2a6632dbebcc8789ae7b2df3e1d1a9a3edd#69f3b2a6632dbebcc8789ae7b2df3e1d1a9a3edd"
+source = "git+https://github.com/v0l/glass_bench?rev=c7ba70563e9ad21291609bf70060d3b94974ab27#c7ba70563e9ad21291609bf70060d3b94974ab27"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2645,7 +2646,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_soft"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=69f3b2a6632dbebcc8789ae7b2df3e1d1a9a3edd#69f3b2a6632dbebcc8789ae7b2df3e1d1a9a3edd"
+source = "git+https://github.com/v0l/glass_bench?rev=c7ba70563e9ad21291609bf70060d3b94974ab27#c7ba70563e9ad21291609bf70060d3b94974ab27"
 dependencies = [
  "ab_glyph",
  "glass_bench_core",
@@ -2656,7 +2657,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_uefi"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=69f3b2a6632dbebcc8789ae7b2df3e1d1a9a3edd#69f3b2a6632dbebcc8789ae7b2df3e1d1a9a3edd"
+source = "git+https://github.com/v0l/glass_bench?rev=c7ba70563e9ad21291609bf70060d3b94974ab27#c7ba70563e9ad21291609bf70060d3b94974ab27"
 dependencies = [
  "glass_bench_core",
  "glass_bench_fonts",
@@ -2668,7 +2669,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_ui"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=69f3b2a6632dbebcc8789ae7b2df3e1d1a9a3edd#69f3b2a6632dbebcc8789ae7b2df3e1d1a9a3edd"
+source = "git+https://github.com/v0l/glass_bench?rev=c7ba70563e9ad21291609bf70060d3b94974ab27#c7ba70563e9ad21291609bf70060d3b94974ab27"
 dependencies = [
  "glass_bench_core",
  "glass_bench_paint",
@@ -2680,7 +2681,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_widgets"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=69f3b2a6632dbebcc8789ae7b2df3e1d1a9a3edd#69f3b2a6632dbebcc8789ae7b2df3e1d1a9a3edd"
+source = "git+https://github.com/v0l/glass_bench?rev=c7ba70563e9ad21291609bf70060d3b94974ab27#c7ba70563e9ad21291609bf70060d3b94974ab27"
 dependencies = [
  "glass_bench_core",
  "glass_bench_paint",
@@ -2961,8 +2962,8 @@ checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
 
 [[package]]
 name = "hwmedia"
-version = "0.1.0"
-source = "git+https://github.com/v0l/hwmedia?rev=f4ceb0c70480fa99733560eff8c188eab924711e#f4ceb0c70480fa99733560eff8c188eab924711e"
+version = "0.2.0"
+source = "git+https://github.com/v0l/hwmedia?rev=781cd916a2c9803b82e2e7c2af5714242ca673dc#781cd916a2c9803b82e2e7c2af5714242ca673dc"
 dependencies = [
  "ash",
  "cudarc",
@@ -3657,7 +3658,7 @@ dependencies = [
 [[package]]
 name = "lumina-video-core"
 version = "0.2.2"
-source = "git+https://github.com/v0l/lumina-video.git?rev=6658e56fa2fc9d1fbc262c7d01c14d2a1c0a9e2e#6658e56fa2fc9d1fbc262c7d01c14d2a1c0a9e2e"
+source = "git+https://github.com/v0l/lumina-video.git?rev=6e81e90bf8994cd7c726fdb56e791a5c216a59a5#6e81e90bf8994cd7c726fdb56e791a5c216a59a5"
 dependencies = [
  "android-activity",
  "ash",
@@ -5617,6 +5618,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8eab9a99a024a169fe8a903cf9d4a3b3601109bcc13bd9e3c6fff259138626c4"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "taffy"
+version = "0.17.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "53d148f24fdaab91dc43a46c92c0f7e5723ed36d5a6b1f3c7bda93203420a574"
+dependencies = [
+ "rustc-hash 2.1.4",
+ "slotmap",
+ "smallvec",
 ]
 
 [[package]]
