@@ -52,8 +52,6 @@ printf 'Types: deb\nURIs: https://apt.v0l.io\nSuites: stable\nComponents: main\n
 sudo apt update && sudo apt install tvbench
 ```
 
-**Arch Linux.** `tvbench-bin` from the AUR.
-
 **Anything else on Linux.** The tarball for your architecture from the latest release.
 
 ## Build and run
