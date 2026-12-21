@@ -23,12 +23,23 @@ for b in build-debian-image.sh build-rpi-image.sh; do
 done
 grep -q '^drop console=tty1$' "$cmdline_conf" || bad "console=tty1 stays on the command line, so /dev/console, systemd status and printk draw on the screen"
 
-screen_units=("$overlay"/usr/lib/systemd/system/*.service "$pi5"/overlay/usr/lib/systemd/system/*.service "$repo"/scripts/units/*.service "$repo"/dist/*.service)
-for u in "${screen_units[@]}"; do
-    n=$(basename "$u")
+scan_screen_unit() {
+    local u=$1 n=$2
     grep -qE '^Standard(Output|Error)=.*(console|tty|kmsg)' "$u" && bad "$n writes its output to the console or a tty, which is the screen"
     grep -qE '^TTY(Reset|VHangup|VTDisallocate)=(yes|true|1|on)' "$u" && bad "$n resets, hangs up or deallocates a tty under the splash"
+}
+map_paths_def=$(sed -n '/^map_paths() {/,/^}/p' "$repo/scripts/build-deb.sh")
+[ -n "$map_paths_def" ] || bad "build-deb.sh has no map_paths to derive the deb units from"
+eval "$map_paths_def"
+mapfile -t screen_units < <(git -C "$repo" ls-files '*.service' | sed "s#^#$repo/#")
+[ "${#screen_units[@]}" -gt 0 ] || bad "no tracked .service files found"
+for u in "${screen_units[@]}"; do
+    scan_screen_unit "$u" "${u#"$repo"/}"
+    mapped=$work/mapped-$(basename "$u")
+    map_paths < "$u" > "$mapped"
+    scan_screen_unit "$mapped" "${u#"$repo"/} as the deb emits it"
 done
+grep -q 'tvbench.service' "$repo/scripts/build-deb.sh" || bad "build-deb.sh no longer ships tvbench.service"
 grep -rqE 'TTY(Reset|VHangup|VTDisallocate)=(yes|true)' "$repo/tools" && bad "a tool under tools/ resets, hangs up or deallocates tty1"
 for getty in $(grep -hoE 'getty@tty[0-9]+\.service' "$overlay"/usr/lib/systemd/system/*.service | sort -u); do
     grep -q "$getty" "$repo/buildroot/board/tvbench/post-build.sh" || bad "post-build.sh does not mask $getty, which clears the tty before the launcher"
