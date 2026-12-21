@@ -1030,7 +1030,12 @@ fn settings_screens_keep_text_apart_in_every_state() {
 
 #[test]
 fn network_screens_keep_text_apart_in_every_state() {
-    run(&["network", "metadata"]);
+    run(&["network"]);
+}
+
+#[test]
+fn metadata_screens_keep_text_apart_in_every_state() {
+    run(&["metadata"]);
 }
 
 #[test]

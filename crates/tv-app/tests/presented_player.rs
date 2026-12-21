@@ -605,13 +605,20 @@ fn changing_the_preference_while_playing_reopens_the_audio_at_the_position() {
     std::thread::sleep(Duration::from_millis(300));
     p.set_audio_preference(OutputPreference::PreferPcm);
     assert!(!p.passes_audio_through(), "reopened as decoded PCM");
+    let reopened = |p: &PresentedPlayer| {
+        opens.load(std::sync::atomic::Ordering::SeqCst) >= 1
+            || p.sync_route()
+                .is_some_and(|r| r.audio && r.platform_owns_the_clock)
+    };
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    while opens.load(std::sync::atomic::Ordering::SeqCst) < 1
-        && std::time::Instant::now() < deadline
-    {
+    while !reopened(&p) && std::time::Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(5));
     }
-    assert!(opens.load(std::sync::atomic::Ordering::SeqCst) >= 1);
+    assert!(
+        reopened(&p),
+        "the decoded audio opened neither the platform PCM pipeline nor the device: {:?}",
+        p.sync_route()
+    );
     std::thread::sleep(Duration::from_millis(300));
     p.set_audio_preference(OutputPreference::Auto);
     let events = tv_app::player::Player::poll(&mut p);
