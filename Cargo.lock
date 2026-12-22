@@ -2590,7 +2590,7 @@ dependencies = [
 [[package]]
 name = "glass_bench"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=22e689013822453168c5efd5d16fa4bca9730536#22e689013822453168c5efd5d16fa4bca9730536"
+source = "git+https://github.com/v0l/glass_bench?rev=7fc9a201d2ee80a91a3cfd3fbbd6b634a1442bc6#7fc9a201d2ee80a91a3cfd3fbbd6b634a1442bc6"
 dependencies = [
  "anyhow",
  "glass_bench_core",
@@ -2605,7 +2605,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_core"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=22e689013822453168c5efd5d16fa4bca9730536#22e689013822453168c5efd5d16fa4bca9730536"
+source = "git+https://github.com/v0l/glass_bench?rev=7fc9a201d2ee80a91a3cfd3fbbd6b634a1442bc6#7fc9a201d2ee80a91a3cfd3fbbd6b634a1442bc6"
 dependencies = [
  "libm",
  "serde",
@@ -2616,12 +2616,12 @@ dependencies = [
 [[package]]
 name = "glass_bench_fonts"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=22e689013822453168c5efd5d16fa4bca9730536#22e689013822453168c5efd5d16fa4bca9730536"
+source = "git+https://github.com/v0l/glass_bench?rev=7fc9a201d2ee80a91a3cfd3fbbd6b634a1442bc6#7fc9a201d2ee80a91a3cfd3fbbd6b634a1442bc6"
 
 [[package]]
 name = "glass_bench_paint"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=22e689013822453168c5efd5d16fa4bca9730536#22e689013822453168c5efd5d16fa4bca9730536"
+source = "git+https://github.com/v0l/glass_bench?rev=7fc9a201d2ee80a91a3cfd3fbbd6b634a1442bc6#7fc9a201d2ee80a91a3cfd3fbbd6b634a1442bc6"
 dependencies = [
  "bytemuck",
  "glass_bench_core",
@@ -2630,7 +2630,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_render"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=22e689013822453168c5efd5d16fa4bca9730536#22e689013822453168c5efd5d16fa4bca9730536"
+source = "git+https://github.com/v0l/glass_bench?rev=7fc9a201d2ee80a91a3cfd3fbbd6b634a1442bc6#7fc9a201d2ee80a91a3cfd3fbbd6b634a1442bc6"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2650,7 +2650,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_soft"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=22e689013822453168c5efd5d16fa4bca9730536#22e689013822453168c5efd5d16fa4bca9730536"
+source = "git+https://github.com/v0l/glass_bench?rev=7fc9a201d2ee80a91a3cfd3fbbd6b634a1442bc6#7fc9a201d2ee80a91a3cfd3fbbd6b634a1442bc6"
 dependencies = [
  "ab_glyph",
  "glass_bench_core",
@@ -2661,7 +2661,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_uefi"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=22e689013822453168c5efd5d16fa4bca9730536#22e689013822453168c5efd5d16fa4bca9730536"
+source = "git+https://github.com/v0l/glass_bench?rev=7fc9a201d2ee80a91a3cfd3fbbd6b634a1442bc6#7fc9a201d2ee80a91a3cfd3fbbd6b634a1442bc6"
 dependencies = [
  "glass_bench_core",
  "glass_bench_fonts",
@@ -2673,7 +2673,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_ui"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=22e689013822453168c5efd5d16fa4bca9730536#22e689013822453168c5efd5d16fa4bca9730536"
+source = "git+https://github.com/v0l/glass_bench?rev=7fc9a201d2ee80a91a3cfd3fbbd6b634a1442bc6#7fc9a201d2ee80a91a3cfd3fbbd6b634a1442bc6"
 dependencies = [
  "glass_bench_core",
  "glass_bench_paint",
@@ -2685,7 +2685,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_widgets"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=22e689013822453168c5efd5d16fa4bca9730536#22e689013822453168c5efd5d16fa4bca9730536"
+source = "git+https://github.com/v0l/glass_bench?rev=7fc9a201d2ee80a91a3cfd3fbbd6b634a1442bc6#7fc9a201d2ee80a91a3cfd3fbbd6b634a1442bc6"
 dependencies = [
  "glass_bench_core",
  "glass_bench_paint",
@@ -3662,7 +3662,7 @@ dependencies = [
 [[package]]
 name = "lumina-video-core"
 version = "0.2.2"
-source = "git+https://github.com/v0l/lumina-video.git?rev=831e234dda5327df4c7bf1c2f904697bfc0952bf#831e234dda5327df4c7bf1c2f904697bfc0952bf"
+source = "git+https://github.com/v0l/lumina-video.git?rev=2101baa6f651908655039d7202011d68bc9280a7#2101baa6f651908655039d7202011d68bc9280a7"
 dependencies = [
  "android-activity",
  "ash",

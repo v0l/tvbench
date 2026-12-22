@@ -3,7 +3,7 @@ use std::path::Path;
 use lumina_video_core::audio_policy::OutputPreference;
 use lumina_video_core::capabilities::GpuSelection;
 use lumina_video_core::probe::{
-    CheckOptions, ProbeOptions, RefreshPolicy, Report, caps, check, measure_audio, plan,
+    CheckOptions, ProbeOptions, RefreshPolicy, Report, caps, check, measure_audio, plan, read_rate,
 };
 use tv_core::audio::outputs::{AudioOutputs, ProcOutputs};
 
@@ -20,6 +20,7 @@ pub struct Request {
     pub software: bool,
     pub mask_16bit: bool,
     pub pause_for: Option<f64>,
+    pub start_secs: u64,
 }
 
 #[derive(Debug, PartialEq)]
@@ -29,6 +30,7 @@ pub enum Action {
     MeasureAudio,
     Plan(String),
     Check(String),
+    Read(String),
 }
 
 pub fn parse(args: &[String]) -> Result<Request, String> {
@@ -43,6 +45,7 @@ pub fn parse(args: &[String]) -> Result<Request, String> {
         software: false,
         mask_16bit: false,
         pause_for: None,
+        start_secs: 0,
     };
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -57,6 +60,12 @@ pub fn parse(args: &[String]) -> Result<Request, String> {
                         .filter(|s| *s > 0.0)
                         .ok_or("--pause-for needs a positive number")?,
                 )
+            }
+            "--start" => {
+                r.start_secs = it
+                    .next()
+                    .and_then(|v| v.parse::<u64>().ok())
+                    .ok_or("--start needs a position in whole seconds")?
             }
             "--seconds" => {
                 r.seconds = it
@@ -81,6 +90,7 @@ pub fn parse(args: &[String]) -> Result<Request, String> {
         ("measure-audio", None) => Action::MeasureAudio,
         ("plan", Some(s)) => Action::Plan(s),
         ("check", Some(s)) => Action::Check(s),
+        ("read", Some(s)) => Action::Read(s),
         _ => return Err(USAGE.into()),
     };
     Ok(r)
@@ -244,6 +254,14 @@ pub fn run(args: &[String], dir: &Path) -> Result<String, String> {
             request.seconds as u64,
             Some(&crate::config::audio_buffer_history_file(dir)),
         )?,
+        Action::Read(s) => {
+            let (url, start) = resolve_source(s)?;
+            read_rate(
+                &url,
+                request.start_secs.max(u64::from(start)),
+                request.seconds,
+            )?
+        }
         Action::Plan(s) => {
             let (url, probe) = report_for(s)?;
             plan(&url, &probe)?
@@ -354,6 +372,11 @@ mod tests {
         let r = parse(&a(&["check", "/x.mkv", "--pause-for", "12"])).unwrap();
         assert_eq!(r.pause_for, Some(12.0));
         assert!(parse(&a(&["check", "/x.mkv", "--pause-for", "0"])).is_err());
+        let r = parse(&a(&["read", "jf:1", "--start", "1200", "--seconds", "6"])).unwrap();
+        assert_eq!(r.action, Action::Read("jf:1".into()));
+        assert_eq!((r.start_secs, r.seconds), (1200, 6.0));
+        assert!(parse(&a(&["read", "/x.mkv", "--start", "soon"])).is_err());
+        assert!(parse(&a(&["read"])).is_err());
     }
 
     fn c4_reading() -> (
