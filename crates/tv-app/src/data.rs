@@ -7,9 +7,7 @@ use tv_core::playback::{
     ChapterInfo, QualityOptions, Segment, SessionState, StreamInfo, TrackList, Trickplay,
 };
 use tv_core::provider::{Ctx, Details, Provider, ProviderError, ProviderResult};
-use tv_core::registry::{
-    BadgedItem, Config, MemoryCredentials, MergedRow, Registry,
-};
+use tv_core::registry::{BadgedItem, Config, MemoryCredentials, MergedRow, Registry};
 
 use crate::config::config_dir;
 use crate::jobs::{Job, Reporter};
@@ -257,7 +255,10 @@ impl Data {
         })
     }
 
-    pub fn playing_guide_job(&self, id: MediaId) -> Job<(Vec<tv_core::media::Programme>, Option<i32>)> {
+    pub fn playing_guide_job(
+        &self,
+        id: MediaId,
+    ) -> Job<(Vec<tv_core::media::Programme>, Option<i32>)> {
         let d = self.clone();
         Job::spawn(self.timeout, move |ctx| {
             let Some(p) = d.registry.get(&id.provider) else {
@@ -277,12 +278,13 @@ impl Data {
         query: tv_core::metadata::programme::ProgrammeQuery,
     ) -> Job<tv_core::metadata::enricher::ProgrammeOutcome> {
         let dir = crate::config::config_dir();
-        Job::spawn(Duration::from_secs(30), move |_ctx| {
-            match metadata_enricher(&dir) {
+        Job::spawn(
+            Duration::from_secs(30),
+            move |_ctx| match metadata_enricher(&dir) {
                 Some(e) => e.programme(&source, &query, true),
                 None => tv_core::metadata::enricher::ProgrammeOutcome::Off,
-            }
-        })
+            },
+        )
     }
 
     pub fn logos_job(&self, wanted: Vec<(MediaId, String)>) -> Job<Vec<(MediaId, String)>> {
@@ -298,7 +300,8 @@ impl Data {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_secs() as i64)
                 .unwrap_or(0);
-            let mut providers: Vec<String> = wanted.iter().map(|(i, _)| i.provider.clone()).collect();
+            let mut providers: Vec<String> =
+                wanted.iter().map(|(i, _)| i.provider.clone()).collect();
             providers.sort();
             providers.dedup();
             let mut out = Vec::new();
@@ -316,7 +319,11 @@ impl Data {
                     now,
                     &tv_providers::logos::fetch_logo_text,
                 );
-                out.extend(ids.into_iter().zip(urls).filter_map(|(i, u)| u.map(|u| (i, u))));
+                out.extend(
+                    ids.into_iter()
+                        .zip(urls)
+                        .filter_map(|(i, u)| u.map(|u| (i, u))),
+                );
             }
             out
         })
@@ -498,7 +505,9 @@ impl Data {
         Job::spawn(self.timeout, move |ctx| {
             let mut out = Vec::new();
             for e in d.registry.entries() {
-                let Some(p) = d.registry.get(&e.id) else { continue };
+                let Some(p) = d.registry.get(&e.id) else {
+                    continue;
+                };
                 let rows = pollster::block_on(p.frontends(&ctx)).unwrap_or_default();
                 if !rows.is_empty() {
                     out.push((p.display_name().to_string(), rows));

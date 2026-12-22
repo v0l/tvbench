@@ -1,23 +1,25 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use glass_bench_render::Gpu;
+use glass_bench_render::dovi::{DoviMapper, DoviParams};
+use glass_bench_render::tonemap::{ToneMapper, ToneParams};
 use lumina_video_core::gpu_video::{ColorParams, Placement, VideoRenderer, VideoTexture};
 use lumina_video_core::media_info::{AspectMode, MediaInfo, SubtitleKind};
 use lumina_video_core::player::CorePlayer;
 use lumina_video_core::video::{PixelFormat, VideoState};
-use glass_bench_render::Gpu;
-use glass_bench_render::dovi::{DoviMapper, DoviParams};
-use glass_bench_render::tonemap::{ToneMapper, ToneParams};
 
-use crate::deinterlace::Deinterlacer;
-use tv_core::audio_desc::PmtAudio;
-use crate::lumina_deint::DeintState;
 use crate::player::{
     Aspect, ChapterMark, DeinterlaceReading, PipelineReading, Player, PlayerEvent, QualityVariant,
     Track,
 };
+use lumina_video_core::deinterlace::engine::Deinterlacer;
+use lumina_video_core::deinterlace::state::DeintState;
+use tv_core::audio_desc::PmtAudio;
 
-fn tv_colour_from_decoder(c: &lumina_video_core::colour::ColourInfo) -> Option<tv_core::colour::ColourInfo> {
+fn tv_colour_from_decoder(
+    c: &lumina_video_core::colour::ColourInfo,
+) -> Option<tv_core::colour::ColourInfo> {
     use lumina_video_core::colour::Transfer;
     let range = match c.transfer {
         Transfer::Pq => tv_core::colour::VideoRange::Hdr10,
@@ -291,31 +293,39 @@ pub struct LuminaPlayer {
     last_pull_ms: f32,
     last_import_ms: f32,
     last_depth: u32,
-    #[cfg(target_os = "linux")]
-    radio: Option<crate::radio_player::RadioCore>,
+    radio: Option<lumina_video_core::audio_only::AudioOnly>,
+    radio_state: RadioState,
     last_arrival: Option<Instant>,
-    #[cfg(target_os = "linux")]
-    tap: Option<crate::stream_tap::StreamTap>,
+    tap: Option<lumina_video_core::metrics::stream_tap::StreamTap>,
     pending: Option<Pending>,
-    attempts: Option<Arc<crate::decoder_probe::Attempts>>,
-    pin: crate::decoder_probe::Pin,
+    pin: lumina_video_core::decode_open::Pin,
     url: Option<String>,
     clock: Option<lumina_video_core::audio::AudioHandle>,
-    offset_trace: Option<crate::av_offset::AvOffsetTrace>,
+    offset_trace: Option<lumina_video_core::metrics::av_offset::AvOffsetTrace>,
     cadence_rate: Option<f32>,
 }
 
-type Opening = Result<crate::decoder_probe::Opened, String>;
+const STREAM_PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 
 struct Pending {
-    cancel: Arc<std::sync::atomic::AtomicBool>,
-    rx: std::sync::mpsc::Receiver<Opening>,
+    core: Option<CorePlayer>,
 }
 
 impl Drop for Pending {
     fn drop(&mut self) {
-        self.cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+        if let Some(core) = self.core.as_mut() {
+            core.stop_and_join_threads();
+        }
     }
+}
+
+#[derive(Default)]
+struct RadioState {
+    last_position_ms: i64,
+    announced_paused: Option<bool>,
+    tracks_sent: bool,
+    ended: bool,
+    failed: bool,
 }
 
 fn to_tracks(info: &MediaInfo, kinds: &[PmtAudio]) -> Vec<Track> {
@@ -369,6 +379,7 @@ fn to_mode(aspect: Aspect) -> AspectMode {
 
 impl LuminaPlayer {
     pub fn new(gpu: Arc<Gpu>, target_format: wgpu::TextureFormat) -> LuminaPlayer {
+        lumina_video_core::decode_open::set_semi_planar_software(true);
         let renderer = VideoRenderer::new(&gpu.device, target_format)
             .expect("the scene format is not sRGB, so the video renderer accepts it");
         let tone_mapper = ToneMapper::new(&gpu.device, target_format);
@@ -420,14 +431,12 @@ impl LuminaPlayer {
             last_pull_ms: 0.0,
             last_import_ms: 0.0,
             last_depth: 0,
-            #[cfg(target_os = "linux")]
             radio: None,
+            radio_state: RadioState::default(),
             last_arrival: None,
-            #[cfg(target_os = "linux")]
             tap: None,
             pending: None,
-            attempts: None,
-            pin: crate::decoder_probe::Pin::Any,
+            pin: lumina_video_core::decode_open::Pin::Any,
             url: None,
             clock: None,
             offset_trace: None,
@@ -446,28 +455,22 @@ impl LuminaPlayer {
             format!("file://{url}")
         };
         self.probe_colour(&url);
-        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let (tx, rx) = std::sync::mpsc::channel();
-        let (thread_url, thread_cancel, pin) = (url.clone(), cancel.clone(), self.pin.clone());
-        std::thread::Builder::new()
-            .name("tvbench-open".into())
-            .spawn(move || {
-                let opened = crate::decoder_probe::open_pinned(&thread_url, &pin, thread_cancel);
-                let _ = tx.send(opened);
-                crate::wake::notify();
-            })
-            .ok();
-        self.pending = Some(Pending { cancel, rx });
+        let mut core = CorePlayer::new(url.clone());
+        core.pin_decoder(self.pin.clone());
+        core.attach_audio_after_open();
+        core.set_audio_buffer_policy(
+            lumina_video_core::audio_buffer::AudioBufferPolicy::from_history_file(Some(
+                &crate::config::audio_buffer_history_file(&crate::config::config_dir()),
+            )),
+        );
+        core.init_decoder();
+        self.pending = Some(Pending { core: Some(core) });
         self.url = Some(url.clone());
         self.clock = None;
-        self.offset_trace = Some(crate::av_offset::AvOffsetTrace::default());
-        self.attempts = None;
-        #[cfg(target_os = "linux")]
-        {
-            self.tap = crate::stream_tap::is_live_satip(&url)
-                .then(|| crate::stream_tap::StreamTap::start(&url))
-                .flatten();
-        }
+        self.offset_trace = Some(lumina_video_core::metrics::av_offset::AvOffsetTrace::default());
+        self.tap = lumina_video_core::metrics::stream_tap::is_live_satip(&url)
+            .then(|| lumina_video_core::metrics::stream_tap::StreamTap::start(&url))
+            .flatten();
         {
             let mut s = self.shared.lock().unwrap();
             s.texture = None;
@@ -498,31 +501,23 @@ impl LuminaPlayer {
     }
 
     fn finish_open(&mut self) -> Option<String> {
-        let opened = match self.pending.as_ref()?.rx.try_recv() {
-            Ok(o) => o,
-            Err(std::sync::mpsc::TryRecvError::Empty) => return None,
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                Err("the decoder thread stopped".to_string())
-            }
-        };
-        if let Some(mut p) = self.pending.take() {
-            p.cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let ready = self
+            .pending
+            .as_mut()?
+            .core
+            .as_mut()
+            .is_some_and(|c| c.check_init_complete());
+        if !ready {
+            return None;
         }
-        let opened = match opened {
-            Ok(o) => o,
-            Err(e) => return Some(e),
-        };
-        let crate::decoder_probe::Opened {
-            decoder,
-            providers,
-            attempts,
-        } = opened;
-        self.attempts = Some(attempts);
+        let mut core = self.pending.take()?.core.take()?;
+        if let lumina_video_core::video::VideoState::Error(e) = core.state() {
+            return Some(e.to_string());
+        }
         self.opened_at = Some(Instant::now());
-        let url = self.url.clone().unwrap_or_default();
-        let media = lumina_video_core::video::VideoDecoderBackend::media_info(&decoder);
-        let video_origin = decoder.container().origin();
-        let stream_colour = decoder.colour().and_then(|c| tv_colour_from_decoder(&c));
+        let stream_colour = core
+            .stream_colour()
+            .and_then(|c| tv_colour_from_decoder(&c));
         if let Some(colour) = stream_colour {
             let mut s = self.shared.lock().unwrap();
             if s.colour.is_none() {
@@ -530,11 +525,6 @@ impl LuminaPlayer {
                 s.colour = Some(colour);
             }
         }
-        let mut core = CorePlayer::with_decoder(url.clone(), Box::new(decoder));
-        core.set_audio_buffer_policy(lumina_video_core::audio_buffer::AudioBufferPolicy::from_history_file(
-            Some(&crate::config::audio_buffer_history_file(&crate::config::config_dir())),
-        ));
-        let _ = (providers, media, video_origin);
         if !core.attach_audio() {
             log::info!("no audio for this stream");
         }
@@ -573,7 +563,12 @@ impl LuminaPlayer {
     }
 
     pub fn frame_format(&self) -> Option<PixelFormat> {
-        self.shared.lock().unwrap().texture.as_ref().map(|t| t.format())
+        self.shared
+            .lock()
+            .unwrap()
+            .texture
+            .as_ref()
+            .map(|t| t.format())
     }
 
     pub fn is_zero_copy(&self) -> bool {
@@ -605,7 +600,11 @@ impl LuminaPlayer {
             && let Some(fps) = core.frame_rate().filter(|f| *f > 1.0)
         {
             self.cadence_rate = Some(fps);
-            self.shared.lock().unwrap().present.set_source_fps(Some(fps));
+            self.shared
+                .lock()
+                .unwrap()
+                .present
+                .set_source_fps(Some(fps));
         }
         let polled = started.elapsed();
         self.stats.pulls += 1;
@@ -623,18 +622,22 @@ impl LuminaPlayer {
             if let (Some(trace), Some(clock)) = (self.offset_trace.as_mut(), self.clock.as_ref()) {
                 let audio = clock.position_for_sync();
                 if !audio.is_zero()
-                    && let Some(line) =
-                        trace.note(crate::av_offset::offset_ms(frame.pts, audio), Instant::now())
+                    && let Some(line) = trace.note(
+                        lumina_video_core::metrics::av_offset::offset_ms(frame.pts, audio),
+                        Instant::now(),
+                    )
                 {
                     let core = self.core.as_ref();
-                    let context = crate::av_offset::PlaybackContext {
+                    let context = lumina_video_core::metrics::av_offset::PlaybackContext {
                         shown_fps: core.map_or(0.0, |c| c.sync_metrics_snapshot().current_fps),
                         source_fps: core.and_then(|c| c.frame_rate()),
                         underruns: clock.underruns(),
                         sink: clock.output_report().map(|o| o.device),
                         sink_latency_ms: clock.output_delay().as_secs_f64() * 1000.0,
                         user_delay_ms: clock.user_delay_ms(),
-                        decoder: core.and_then(|c| c.decode_path()).map(|p| format!("{:?}", p.path)),
+                        decoder: core
+                            .and_then(|c| c.decode_path())
+                            .map(|p| format!("{:?}", p.path)),
                     };
                     log::info!("{line}, {}", context.text());
                 }
@@ -721,61 +724,94 @@ impl LuminaPlayer {
             s.pmt_audio.clear();
             (s.generation, s.colour)
         };
-        #[cfg(target_os = "linux")]
+        let shared = Arc::downgrade(&self.shared);
+        let url = url.to_string();
+        std::thread::spawn(move || {
+            let facts = lumina_video_core::stream_probe::probe(&url, STREAM_PROBE_TIMEOUT);
+            if let Some(why) = &facts.unread {
+                log::info!("stream facts not read here: {why}");
+            }
+            let Some(shared) = shared.upgrade() else {
+                return;
+            };
+            let mut s = shared.lock().unwrap();
+            if s.generation != generation {
+                return;
+            }
+            s.deint.decoded = facts.interlace();
+            if let Some(scan) = facts.scan.clone() {
+                s.deint.stream = scan.interlace;
+                s.facts = Some(scan);
+            }
+            s.pmt_audio = facts.pmt_audio.clone();
+            if declared.is_some_and(|c| c.maps_with_rpu()) {
+                let rpu = facts
+                    .dolby_vision_rpu
+                    .as_deref()
+                    .and_then(|nal| DoviParams::from_nal(nal).ok());
+                if let Some(rpu) = &rpu {
+                    s.tone = Some(rpu.tone());
+                }
+                s.dovi = rpu;
+                return;
+            }
+            if let Some(colour) = facts.colour.as_ref().and_then(tv_colour_from_decoder) {
+                s.tone = tone_params(&colour);
+                s.colour = Some(colour);
+            }
+        });
+    }
+}
+
+impl LuminaPlayer {
+    fn poll_radio(&mut self) -> Vec<PlayerEvent> {
+        let mut out = Vec::new();
+        let Some(r) = self.radio.as_ref() else {
+            return out;
+        };
+        let st = &mut self.radio_state;
+        let status = r.handle().status();
+        let reading = r.reading();
+        if let Some(e) = status
+            .error
+            .clone()
+            .filter(|_| !st.failed && reading.frames == 0)
         {
-            let shared = Arc::downgrade(&self.shared);
-            let url = url.to_string();
-            let scan_shared = Arc::downgrade(&self.shared);
-            let scan_url = url.clone();
-            std::thread::spawn(move || {
-                let scanned = crate::scan_probe::probe(&scan_url, Duration::from_secs(8));
-                let Some(scan_shared) = scan_shared.upgrade() else {
-                    return;
-                };
-                let mut s = scan_shared.lock().unwrap();
-                if s.generation == generation
-                    && let Some(scanned) = scanned
-                {
-                    s.deint.stream = scanned.facts.interlace;
-                    s.facts = Some(scanned.facts);
-                    s.pmt_audio = scanned.audio;
-                }
-            });
-            std::thread::spawn(move || {
-                if declared.is_some_and(|c| c.maps_with_rpu()) {
-                    let rpu = crate::colour_probe::probe_rpu(&url, Duration::from_secs(10));
-                    let Some(shared) = shared.upgrade() else {
-                        return;
-                    };
-                    let mut s = shared.lock().unwrap();
-                    if s.generation == generation {
-                        if let Some(rpu) = &rpu {
-                            s.tone = Some(rpu.tone());
-                        }
-                        s.dovi = rpu;
-                    }
-                    return;
-                }
-                let (colour, decoded) =
-                    crate::colour_probe::probe_with_caps(&url, Duration::from_secs(10));
-                let Some(shared) = shared.upgrade() else {
-                    return;
-                };
-                {
-                    let mut s = shared.lock().unwrap();
-                    if s.generation != generation {
-                        return;
-                    }
-                    s.deint.decoded = decoded;
-                    if let Some(colour) = colour {
-                        s.tone = tone_params(&colour);
-                        s.colour = Some(colour);
-                    }
-                }
-            });
+            st.failed = true;
+            out.push(PlayerEvent::Failed(format!("Audio error: {e}")));
+            return out;
         }
-        #[cfg(not(target_os = "linux"))]
-        let _ = (url, generation, declared);
+        if status.ended && !st.ended {
+            st.ended = true;
+            out.push(PlayerEvent::Ended { finished: true });
+        }
+        if reading.frames == 0 {
+            return out;
+        }
+        if !st.tracks_sent && status.codec.is_some() {
+            st.tracks_sent = true;
+            let mut t = Track::new(0, "audio");
+            t.codec = status
+                .codec
+                .as_deref()
+                .map(lumina_video_core::audio_only::codec_id);
+            t.bitrate = status.bitrate;
+            t.sample_rate = Some(status.source_rate).filter(|r| *r > 0);
+            t.channels = Some(status.source_channels).filter(|c| *c > 0);
+            t.selected = true;
+            t.default = true;
+            out.push(PlayerEvent::Tracks(vec![t]));
+        }
+        let bucket = r.position().as_millis() as i64 / 100;
+        if bucket != st.last_position_ms {
+            st.last_position_ms = bucket;
+            out.push(PlayerEvent::Position(r.position().as_secs_f64()));
+        }
+        if st.announced_paused != Some(r.is_paused()) {
+            st.announced_paused = Some(r.is_paused());
+            out.push(PlayerEvent::Paused(r.is_paused()));
+        }
+        out
     }
 }
 
@@ -783,16 +819,29 @@ impl Player for LuminaPlayer {
     fn set_refresh_hz(&mut self, hz: f32) {
         self.shared.lock().unwrap().present.set_refresh_hz(hz);
     }
-    #[cfg(target_os = "linux")]
     fn start_audio_only(&mut self, url: &str, _start_secs: u32) -> Result<(), String> {
         self.stop();
-        self.radio = Some(crate::radio_player::RadioCore::start(url, self.volume, self.muted)?);
+        self.radio = Some(lumina_video_core::audio_only::AudioOnly::open(
+            url,
+            self.volume,
+            self.muted,
+        )?);
+        self.radio_state = RadioState {
+            last_position_ms: -1,
+            ..RadioState::default()
+        };
         Ok(())
     }
 
-    #[cfg(target_os = "linux")]
     fn audio_reading(&self) -> Option<crate::player::AudioReading> {
-        self.radio.as_ref().map(|r| r.reading())
+        self.radio.as_ref().map(|r| {
+            let m = r.reading();
+            crate::player::AudioReading {
+                frames: m.frames,
+                rms: m.rms,
+                peak: m.peak,
+            }
+        })
     }
 
     fn start(&mut self, url: &str, start_secs: u32) -> Result<(), String> {
@@ -806,7 +855,6 @@ impl Player for LuminaPlayer {
     }
 
     fn toggle_pause(&mut self) {
-        #[cfg(target_os = "linux")]
         if let Some(r) = self.radio.as_mut() {
             r.toggle_pause();
             return;
@@ -848,11 +896,7 @@ impl Player for LuminaPlayer {
     fn set_subtitle(&mut self, id: Option<i64>) {
         if let Some(core) = self.core.as_mut() {
             core.select_subtitle_track(id.map(|i| i as u32));
-            if id.is_some()
-                && core
-                    .decode_path()
-                    .is_some_and(|p| p.is_software())
-            {
+            if id.is_some() && core.decode_path().is_some_and(|p| p.is_software()) {
                 let at = self
                     .last_frame_pts
                     .map(Duration::from_secs_f64)
@@ -864,7 +908,6 @@ impl Player for LuminaPlayer {
 
     fn set_volume(&mut self, percent: u32) {
         self.volume = percent.min(100);
-        #[cfg(target_os = "linux")]
         if let Some(r) = self.radio.as_ref() {
             r.set_volume(self.volume);
         }
@@ -875,7 +918,6 @@ impl Player for LuminaPlayer {
 
     fn set_muted(&mut self, muted: bool) {
         self.muted = muted;
-        #[cfg(target_os = "linux")]
         if let Some(r) = self.radio.as_ref() {
             r.set_muted(muted);
         }
@@ -885,29 +927,23 @@ impl Player for LuminaPlayer {
     }
 
     fn set_audio_target(&mut self, target: &tv_core::audio::settings::SinkTarget, channels: u32) {
+        use lumina_video_core::output_choice::{OutputChoice, choose};
+        use tv_core::audio::settings::SinkTarget;
         let _ = channels;
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
-        {
-            use tv_core::audio::settings::SinkTarget;
-            let id = match target {
-                SinkTarget::SystemDefault | SinkTarget::Unset => None,
-                SinkTarget::Named(n) => lumina_video_core::audio_output::find_output_id(n),
-                SinkTarget::Alsa(d) => Some(lumina_video_core::audio_output::alsa_output_id(d)),
-            };
-            lumina_video_core::audio_output::set_preferred_output(id);
-        }
-        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-        let _ = target;
+        choose(&match target {
+            SinkTarget::SystemDefault | SinkTarget::Unset => OutputChoice::Default,
+            SinkTarget::Named(n) => OutputChoice::Named(n.clone()),
+            SinkTarget::Alsa(d) => OutputChoice::Alsa(d.clone()),
+        });
     }
 
     fn set_audio_output(&mut self, device: Option<&str>, channels: u32) {
+        use lumina_video_core::output_choice::{OutputChoice, choose};
         let _ = channels;
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
-        lumina_video_core::audio_output::set_preferred_output(
-            device.map(lumina_video_core::audio_output::alsa_output_id),
-        );
-        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-        let _ = device;
+        choose(&match device {
+            Some(pcm) => OutputChoice::Alsa(pcm.to_string()),
+            None => OutputChoice::Default,
+        });
     }
 
     fn set_audio_delay_ms(&mut self, ms: i32) {
@@ -961,20 +997,19 @@ impl Player for LuminaPlayer {
             out.late_frames = Some(metrics.steady_out_of_sync_count);
             out.dropped_frames = Some(self.dropped_frames);
             out.buffer_percent = Some(core.buffering_percent());
-            #[cfg(target_os = "linux")]
             {
                 let tap = self.tap.as_ref().map(|t| t.reading());
                 let output = self.clock.as_ref().and_then(|c| c.output_report());
                 let status = self.clock.as_ref().map(|c| c.status());
                 let stall = self.clock.as_ref().and_then(|c| {
-                    crate::audio_probe::clock_stall(
+                    lumina_video_core::metrics::audio_probe::clock_stall(
                         c.samples_played(),
                         core.position(),
                         output.as_ref().map(|l| l.device.as_str()),
                         status.as_ref().and_then(|s| s.error.as_deref()),
                     )
                 });
-                let health = crate::audio_probe::health(
+                let health = lumina_video_core::metrics::audio_probe::health(
                     Some(metrics.current_drift_us),
                     out.fps,
                     core.frame_rate(),
@@ -982,18 +1017,12 @@ impl Player for LuminaPlayer {
                     stall,
                     output.as_ref(),
                 );
-                crate::audio_probe::trace(&health);
+                lumina_video_core::metrics::audio_probe::trace(&health);
                 out.audio_health = Some(health);
             }
         }
-        #[cfg(target_os = "linux")]
         {
-            out.decoder = self.core.as_ref().and_then(|c| c.decode_path()).map(|info| {
-                crate::decoder_probe::pick_of(
-                    &info,
-                    self.attempts.as_ref().map(|a| a.list()).unwrap_or_default(),
-                )
-            });
+            out.decoder = self.core.as_ref().and_then(|c| c.decoder_pick());
             out.sink_caps = self
                 .clock
                 .as_ref()
@@ -1036,22 +1065,14 @@ impl Player for LuminaPlayer {
         &self,
         need: &tv_core::media_policy::decode_attempts::StreamNeed,
     ) -> tv_core::media_policy::decode_attempts::DecodeOptions {
-        #[cfg(target_os = "linux")]
-        {
-            crate::decoder_probe::options_for(need)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = need;
-            tv_core::media_policy::decode_attempts::DecodeOptions::default()
-        }
+        lumina_video_core::decode_open::options_for(need)
     }
 
     fn pin_decoder(
         &mut self,
         candidate: Option<&tv_core::media_policy::decode_attempts::DecodeCandidate>,
     ) -> Result<(), String> {
-        self.pin = crate::decoder_probe::pin_of(candidate)?;
+        self.pin = lumina_video_core::decode_open::pin_of(candidate)?;
         Ok(())
     }
 
@@ -1068,7 +1089,6 @@ impl Player for LuminaPlayer {
     fn stop(&mut self) {
         self.deferred = None;
         self.pending = None;
-        #[cfg(target_os = "linux")]
         {
             if let Some(r) = self.radio.take() {
                 self.gate.close(r);
@@ -1077,7 +1097,6 @@ impl Player for LuminaPlayer {
         if let Some(core) = self.core.take() {
             self.gate.close(core);
         }
-        #[cfg(target_os = "linux")]
         {
             self.tap = None;
         }
@@ -1086,9 +1105,8 @@ impl Player for LuminaPlayer {
 
     fn poll(&mut self) -> Vec<PlayerEvent> {
         self.open_when_clear();
-        #[cfg(target_os = "linux")]
-        if let Some(r) = self.radio.as_mut() {
-            return r.poll();
+        if self.radio.is_some() {
+            return self.poll_radio();
         }
         let mut out = Vec::new();
         if let Some(e) = self.finish_open() {
@@ -1103,7 +1121,9 @@ impl Player for LuminaPlayer {
                 self.gate.close(core);
             }
             self.shared.lock().unwrap().drop_picture();
-            out.push(PlayerEvent::Failed(format!("The graphics driver rejected the picture: {why}")));
+            out.push(PlayerEvent::Failed(format!(
+                "The graphics driver rejected the picture: {why}"
+            )));
             return out;
         }
         if let VideoState::Error(e) = core.state() {
@@ -1164,7 +1184,12 @@ impl Player for LuminaPlayer {
             let previous = self.last_info.replace(info.clone());
             let previous_kinds = std::mem::replace(&mut self.last_kinds, kinds.clone());
             let tracks = to_tracks(&info, &kinds);
-            if previous.as_ref().map(|p| to_tracks(p, &previous_kinds)).as_ref() != Some(&tracks) {
+            if previous
+                .as_ref()
+                .map(|p| to_tracks(p, &previous_kinds))
+                .as_ref()
+                != Some(&tracks)
+            {
                 out.push(PlayerEvent::Tracks(tracks));
             }
             if previous.as_ref().map(|p| &p.chapters) != Some(&info.chapters) {
@@ -1209,7 +1234,6 @@ impl Player for LuminaPlayer {
     }
 
     fn is_running(&self) -> bool {
-        #[cfg(target_os = "linux")]
         if self.radio.is_some() {
             return true;
         }

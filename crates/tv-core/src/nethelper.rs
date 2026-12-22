@@ -454,7 +454,10 @@ mod tests {
         assert!(!r.dir.join(SECRET_FILE).exists());
         assert!(!r.root.join("psk").exists());
         let argv = std::fs::read_to_string(format!("{}.argv", r.log.display())).unwrap();
-        assert!(!argv.contains("hunter2"), "password on a command line: {argv}");
+        assert!(
+            !argv.contains("hunter2"),
+            "password on a command line: {argv}"
+        );
         assert!(argv.contains("[connection][add][type][wifi][con-name][Cafe: Guest; $(id)]"));
         assert!(argv.contains("[passwd-file]"));
         let seen = std::fs::read_to_string(format!("{}.psk", r.log.display())).unwrap();

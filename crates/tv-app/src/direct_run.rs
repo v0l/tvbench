@@ -207,7 +207,10 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
     ) -> Result<PresentOutcome, String> {
         let started = Instant::now();
         self.app.step(dt);
-        if let Some(line) = self.app.metrics_log_line(self.started.elapsed().as_secs_f64()) {
+        if let Some(line) = self
+            .app
+            .metrics_log_line(self.started.elapsed().as_secs_f64())
+        {
             log::info!("{line}");
             self.last_metrics_line = Some(line);
         }

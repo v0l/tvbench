@@ -472,7 +472,11 @@ fn eval(
     let ordered = assign(q, c, 0, &mut sc.buf, spans, &mut used) == Some(0);
     if floor <= Tier::GluedTokens && ordered {
         let glued = (0..c.toks.len().min(128)).any(|i| used >> i & 1 == 1 && c.glued[i]);
-        return Some(if glued { Tier::GluedTokens } else { Tier::AllTokens });
+        return Some(if glued {
+            Tier::GluedTokens
+        } else {
+            Tier::AllTokens
+        });
     }
     if floor > Tier::Initials || ql < 3 {
         return None;
@@ -595,14 +599,36 @@ impl Matcher {
         let mut best: Option<(Tier, u8)> = None;
         let cov = |ql: usize, cl: usize| (ql * 99 / cl.max(1)).min(99) as u8;
         let tokcov = |q: &Norm, c: &Norm| (q.toks.len() * 99 / c.toks.len().max(1)).min(99) as u8;
-        if let Some(t) = eval(&self.q, &self.c, budget, floor, &mut self.sc, &mut self.best) {
-            let k = if matches!(t, Tier::AllTokens | Tier::GluedTokens) { tokcov(&self.q, &self.c) } else { cov(self.q.chars.len(), self.c.chars.len()) };
+        if let Some(t) = eval(
+            &self.q,
+            &self.c,
+            budget,
+            floor,
+            &mut self.sc,
+            &mut self.best,
+        ) {
+            let k = if matches!(t, Tier::AllTokens | Tier::GluedTokens) {
+                tokcov(&self.q, &self.c)
+            } else {
+                cov(self.q.chars.len(), self.c.chars.len())
+            };
             best = Some((t, k));
         }
         if self.use_num {
             self.c.numberize(&mut self.cn);
-            if let Some(t) = eval(&self.qn, &self.cn, budget, floor, &mut self.sc, &mut self.tmp) {
-                let c = if matches!(t, Tier::AllTokens | Tier::GluedTokens) { tokcov(&self.qn, &self.cn) } else { cov(self.qn.chars.len(), self.cn.chars.len()) };
+            if let Some(t) = eval(
+                &self.qn,
+                &self.cn,
+                budget,
+                floor,
+                &mut self.sc,
+                &mut self.tmp,
+            ) {
+                let c = if matches!(t, Tier::AllTokens | Tier::GluedTokens) {
+                    tokcov(&self.qn, &self.cn)
+                } else {
+                    cov(self.qn.chars.len(), self.cn.chars.len())
+                };
                 if best.is_none_or(|b| (t, c) > b) {
                     best = Some((t, c));
                     std::mem::swap(&mut self.best, &mut self.tmp);
@@ -641,7 +667,10 @@ impl Matcher {
             if let Some(s) = self.score(g)
                 && s.tier >= Tier::WordPrefix
             {
-                let s = Score { primary: false, ..s };
+                let s = Score {
+                    primary: false,
+                    ..s
+                };
                 if best.is_none_or(|b| s > b) {
                     best = Some(s);
                 }
@@ -724,7 +753,10 @@ pub fn closest<S: AsRef<str>>(
         }
         if d <= allowed && d < ql {
             let len = c.chars.len();
-            if best.as_ref().is_none_or(|(bd, bl, _)| (d, len) < (*bd, *bl)) {
+            if best
+                .as_ref()
+                .is_none_or(|(bd, bl, _)| (d, len) < (*bd, *bl))
+            {
                 best = Some((d, len, cand.to_string()));
             }
         }

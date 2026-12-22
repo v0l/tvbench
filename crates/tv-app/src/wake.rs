@@ -101,14 +101,62 @@ mod tests {
 
     fn each_source() -> Vec<(&'static str, Sources)> {
         vec![
-            ("recent input", Sources { recent_input: true, ..Default::default() }),
-            ("external event", Sources { external_event: true, ..Default::default() }),
-            ("pending job or open", Sources { pending_job: true, ..Default::default() }),
-            ("image in flight", Sources { image_in_flight: true, ..Default::default() }),
-            ("player active", Sources { player_active: true, ..Default::default() }),
-            ("toast", Sources { toast: true, ..Default::default() }),
-            ("screensaver", Sources { screensaver: true, ..Default::default() }),
-            ("setup or source flow", Sources { overlay_flow: true, ..Default::default() }),
+            (
+                "recent input",
+                Sources {
+                    recent_input: true,
+                    ..Default::default()
+                },
+            ),
+            (
+                "external event",
+                Sources {
+                    external_event: true,
+                    ..Default::default()
+                },
+            ),
+            (
+                "pending job or open",
+                Sources {
+                    pending_job: true,
+                    ..Default::default()
+                },
+            ),
+            (
+                "image in flight",
+                Sources {
+                    image_in_flight: true,
+                    ..Default::default()
+                },
+            ),
+            (
+                "player active",
+                Sources {
+                    player_active: true,
+                    ..Default::default()
+                },
+            ),
+            (
+                "toast",
+                Sources {
+                    toast: true,
+                    ..Default::default()
+                },
+            ),
+            (
+                "screensaver",
+                Sources {
+                    screensaver: true,
+                    ..Default::default()
+                },
+            ),
+            (
+                "setup or source flow",
+                Sources {
+                    overlay_flow: true,
+                    ..Default::default()
+                },
+            ),
         ]
     }
 
@@ -124,8 +172,14 @@ mod tests {
         let t0 = Instant::now();
         let idle = Sources::default();
         let late = t0 + Duration::from_millis(100);
-        let external = Sources { external_event: true, ..Default::default() };
-        assert_eq!(next_wake(&idle, t0, late, FRAME), Wake::Sleep(t0 + IDLE_WAKE));
+        let external = Sources {
+            external_event: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            next_wake(&idle, t0, late, FRAME),
+            Wake::Sleep(t0 + IDLE_WAKE)
+        );
         assert_eq!(next_wake(&external, t0, late, FRAME), Wake::Redraw);
     }
 
@@ -134,7 +188,11 @@ mod tests {
         let t0 = Instant::now();
         for (name, s) in each_source() {
             assert!(s.any(), "{name}");
-            assert_eq!(next_wake(&s, t0, t0, FRAME), Wake::Sleep(t0 + FRAME), "{name}");
+            assert_eq!(
+                next_wake(&s, t0, t0, FRAME),
+                Wake::Sleep(t0 + FRAME),
+                "{name}"
+            );
             assert_eq!(next_wake(&s, t0, t0 + FRAME, FRAME), Wake::Redraw, "{name}");
         }
         let idle = Sources::default();
@@ -163,7 +221,10 @@ mod tests {
     #[test]
     fn an_active_loop_wakes_at_the_refresh_rate() {
         let t0 = Instant::now();
-        let s = Sources { player_active: true, ..Default::default() };
+        let s = Sources {
+            player_active: true,
+            ..Default::default()
+        };
         let (mut now, mut last, mut wakes) = (t0, t0, 0);
         while now < t0 + Duration::from_secs(1) {
             match next_wake(&s, last, now, FRAME) {

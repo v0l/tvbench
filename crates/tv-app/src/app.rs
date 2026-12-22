@@ -1899,10 +1899,6 @@ impl App {
         self.playback = Playback::with_fake();
     }
 
-    pub fn use_unavailable_player(&mut self, reason: &str) {
-        self.playback = Playback::new(Box::new(crate::player::UnavailablePlayer::new(reason)));
-    }
-
     pub fn fake_event(&self, e: crate::player::PlayerEvent) {
         self.playback.push_event(e);
     }
@@ -2508,7 +2504,7 @@ impl App {
                 .is_some_and(|s| !matches!(s.phase, Phase::Starting | Phase::Failed(_)))
     }
 
-    #[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]
+    #[cfg(any(feature = "desktop", feature = "android", feature = "ios"))]
     pub fn use_lumina(&mut self, gpu: std::sync::Arc<glass_bench_render::Gpu>, st: &mut Stage) {
         let player = crate::lumina_player::LuminaPlayer::new(gpu, glass_bench_render::SCENE_FORMAT);
         st.r.set_video(Some(std::sync::Arc::new(player.layer())));

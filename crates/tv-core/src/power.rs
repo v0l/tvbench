@@ -57,7 +57,12 @@ pub struct Boot {
 
 impl Boot {
     fn line(&self) -> String {
-        format!("boot={} weak={} told={}", self.id, u8::from(self.weak), u8::from(self.told))
+        format!(
+            "boot={} weak={} told={}",
+            self.id,
+            u8::from(self.weak),
+            u8::from(self.told)
+        )
     }
 
     fn parse(line: &str) -> Option<Boot> {
@@ -216,7 +221,11 @@ mod tests {
         assert_eq!(note(&mut h, "a", fine), Notice::None);
         let reread = History::parse(&h.text());
         let mut h = reread;
-        assert_eq!(note(&mut h, "a", weak), Notice::None, "a restart of the app in the same boot");
+        assert_eq!(
+            note(&mut h, "a", weak),
+            Notice::None,
+            "a restart of the app in the same boot"
+        );
         assert_eq!(note(&mut h, "b", weak), Notice::Toast, "the next boot");
         assert_eq!(h.boots.len(), 2);
     }
@@ -244,13 +253,19 @@ mod tests {
         let (value, hint) = status(weak, &h);
         assert_eq!(value, "Too weak now");
         assert!(hint.starts_with(WEAK_SUPPLY), "{hint}");
-        assert!(hint.ends_with("Too weak on 1 of the last 1 boots"), "{hint}");
+        assert!(
+            hint.ends_with("Too weak on 1 of the last 1 boots"),
+            "{hint}"
+        );
         let after = Sample {
             throttled: Some(0),
             alarm: Some(false),
         };
         note(&mut h, "b", after);
-        assert_eq!(status(after, &h), ("Good".into(), "Too weak on 1 of the last 2 boots".into()));
+        assert_eq!(
+            status(after, &h),
+            ("Good".into(), "Too weak on 1 of the last 2 boots".into())
+        );
         assert_eq!(status(Sample::default(), &History::default()).0, "Unknown");
     }
 

@@ -1,6 +1,8 @@
 #![allow(clippy::duplicate_mod)]
 #[path = "../about_screen.rs"]
 mod about_screen;
+#[path = "../player_boundary.rs"]
+mod player_boundary;
 #[path = "../boot_diag.rs"]
 mod boot_diag;
 #[path = "../busy_still.rs"]

@@ -5,8 +5,6 @@ mod bench_run;
 mod bench_window_player;
 #[path = "../decoder_attempts_panel.rs"]
 mod decoder_attempts_panel;
-#[path = "../deinterlace_gpu.rs"]
-mod deinterlace_gpu;
 #[path = "../desktop_hdr.rs"]
 mod desktop_hdr;
 #[path = "../flat_frames.rs"]

@@ -152,7 +152,10 @@ mod tests {
         assert_eq!(p.step(0.0), Some(tv_core::power::WEAK_SUPPLY));
         assert_eq!(p.step(0.5), None);
         assert_eq!(p.step(tv_core::power::DRIVER_POLL_SECS), None);
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), "boot=b1 weak=1 told=1\n");
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            "boot=b1 weak=1 told=1\n"
+        );
         let mut again = PowerHealth::new(dir.path().to_path_buf(), Some(file.clone()), "b1".into());
         assert_eq!(again.step(0.0), None);
         assert_eq!(again.status().0, "Too weak now");

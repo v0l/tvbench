@@ -107,7 +107,11 @@ impl Runner {
 }
 
 fn execute(
-    #[cfg_attr(not(feature = "os"), allow(unused_variables))] net: &dyn Network, connectors: &Connectors, mark: &MarkFn, action: Action) -> Reply {
+    #[cfg_attr(not(feature = "os"), allow(unused_variables))] net: &dyn Network,
+    connectors: &Connectors,
+    mark: &MarkFn,
+    action: Action,
+) -> Reply {
     match action {
         Action::CheckLink => Reply::Linked(net.wired_link().is_some()),
         #[cfg(feature = "os")]

@@ -1,7 +1,7 @@
 #!/bin/bash
 
 tvbench_test_env() {
-    local vars=("TVBENCH_DECODE=software" "TVBENCH_ISOLATE_LAN=1")
+    local vars=("LUMINA_DECODE=software" "TVBENCH_ISOLATE_LAN=1")
     if [ -f /usr/share/vulkan/icd.d/lvp_icd.json ] && [ -z "${VK_ICD_FILENAMES:-}" ]; then
         vars+=("VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json" "__EGL_VENDOR_LIBRARY_FILENAMES=/nonexistent")
     fi

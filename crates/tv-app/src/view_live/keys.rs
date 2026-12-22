@@ -240,5 +240,4 @@ impl LiveView {
         self.model.page(forward, rows);
         self.sync_grid();
     }
-
 }

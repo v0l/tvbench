@@ -31,22 +31,150 @@ const fn case(
 }
 
 const TABLE: &[Case] = &[
-    case("Movie.Name.2019.1080p.BluRay.x264-GRP.mkv", "Movie Name", Some(2019), None, None, None, KindHint::Movie),
-    case("Show.Name.S02E05.720p.HDTV.x264-GRP", "Show Name", None, Some(2), Some(5), None, KindHint::Episode),
-    case("Show Name - 05 [1080p].mkv", "Show Name", None, None, None, Some(5), KindHint::Episode),
-    case("[SubGroup] Show Name - 12 [720p].mkv", "Show Name", None, None, None, Some(12), KindHint::Episode),
-    case("Show Name (2019)/Season 2/Show Name - S02E05 - Title.mkv", "Show Name", Some(2019), Some(2), Some(5), None, KindHint::Episode),
-    case("Evening Orchestra (2023).mp4", "Evening Orchestra", Some(2023), None, None, None, KindHint::Movie),
-    case("Movie (2019) {tmdb-12345}.mkv", "Movie", Some(2019), None, None, None, KindHint::Movie),
-    case("Movie (2019) [imdbid-tt1234567].mkv", "Movie", Some(2019), None, None, None, KindHint::Movie),
-    case("Some Show (2010) {tvdb-123}/Season 01/Some Show S01E02.mkv", "Some Show", Some(2010), Some(1), Some(2), None, KindHint::Episode),
-    case("The.Nightly.Hour.2024.03.15.720p.WEB.h264-GRP.mkv", "The Nightly Hour", None, None, None, None, KindHint::Episode),
-    case("Lighthouse Row S01E01.mp4", "Lighthouse Row", None, Some(1), Some(1), None, KindHint::Episode),
-    case("Copper.Tide.2.2017.2160p.UHD.BluRay.x265-GRP.mkv", "Copper Tide 2", Some(2017), None, None, None, KindHint::Movie),
-    case("2001.A.Harbour.Voyage.1968.1080p.BluRay.mkv", "2001 A Harbour Voyage", Some(1968), None, None, None, KindHint::Movie),
-    case("show.s10e113.mkv", "show", None, Some(10), Some(113), None, KindHint::Episode),
-    case("Show Name 1x05 Title.avi", "Show Name", None, Some(1), Some(5), None, KindHint::Episode),
-    case("Untitled Home Video.mp4", "Untitled Home Video", None, None, None, None, KindHint::Unknown),
+    case(
+        "Movie.Name.2019.1080p.BluRay.x264-GRP.mkv",
+        "Movie Name",
+        Some(2019),
+        None,
+        None,
+        None,
+        KindHint::Movie,
+    ),
+    case(
+        "Show.Name.S02E05.720p.HDTV.x264-GRP",
+        "Show Name",
+        None,
+        Some(2),
+        Some(5),
+        None,
+        KindHint::Episode,
+    ),
+    case(
+        "Show Name - 05 [1080p].mkv",
+        "Show Name",
+        None,
+        None,
+        None,
+        Some(5),
+        KindHint::Episode,
+    ),
+    case(
+        "[SubGroup] Show Name - 12 [720p].mkv",
+        "Show Name",
+        None,
+        None,
+        None,
+        Some(12),
+        KindHint::Episode,
+    ),
+    case(
+        "Show Name (2019)/Season 2/Show Name - S02E05 - Title.mkv",
+        "Show Name",
+        Some(2019),
+        Some(2),
+        Some(5),
+        None,
+        KindHint::Episode,
+    ),
+    case(
+        "Evening Orchestra (2023).mp4",
+        "Evening Orchestra",
+        Some(2023),
+        None,
+        None,
+        None,
+        KindHint::Movie,
+    ),
+    case(
+        "Movie (2019) {tmdb-12345}.mkv",
+        "Movie",
+        Some(2019),
+        None,
+        None,
+        None,
+        KindHint::Movie,
+    ),
+    case(
+        "Movie (2019) [imdbid-tt1234567].mkv",
+        "Movie",
+        Some(2019),
+        None,
+        None,
+        None,
+        KindHint::Movie,
+    ),
+    case(
+        "Some Show (2010) {tvdb-123}/Season 01/Some Show S01E02.mkv",
+        "Some Show",
+        Some(2010),
+        Some(1),
+        Some(2),
+        None,
+        KindHint::Episode,
+    ),
+    case(
+        "The.Nightly.Hour.2024.03.15.720p.WEB.h264-GRP.mkv",
+        "The Nightly Hour",
+        None,
+        None,
+        None,
+        None,
+        KindHint::Episode,
+    ),
+    case(
+        "Lighthouse Row S01E01.mp4",
+        "Lighthouse Row",
+        None,
+        Some(1),
+        Some(1),
+        None,
+        KindHint::Episode,
+    ),
+    case(
+        "Copper.Tide.2.2017.2160p.UHD.BluRay.x265-GRP.mkv",
+        "Copper Tide 2",
+        Some(2017),
+        None,
+        None,
+        None,
+        KindHint::Movie,
+    ),
+    case(
+        "2001.A.Harbour.Voyage.1968.1080p.BluRay.mkv",
+        "2001 A Harbour Voyage",
+        Some(1968),
+        None,
+        None,
+        None,
+        KindHint::Movie,
+    ),
+    case(
+        "show.s10e113.mkv",
+        "show",
+        None,
+        Some(10),
+        Some(113),
+        None,
+        KindHint::Episode,
+    ),
+    case(
+        "Show Name 1x05 Title.avi",
+        "Show Name",
+        None,
+        Some(1),
+        Some(5),
+        None,
+        KindHint::Episode,
+    ),
+    case(
+        "Untitled Home Video.mp4",
+        "Untitled Home Video",
+        None,
+        None,
+        None,
+        None,
+        KindHint::Unknown,
+    ),
 ];
 
 #[test]
@@ -76,11 +204,29 @@ fn release_tags_are_read() {
 #[test]
 fn id_hints_are_read() {
     let p = parse_release_name("Movie (2019) {tmdb-12345}.mkv");
-    assert_eq!(p.id_hint, Some(IdHint { service: HintService::Tmdb, id: "12345".into() }));
+    assert_eq!(
+        p.id_hint,
+        Some(IdHint {
+            service: HintService::Tmdb,
+            id: "12345".into()
+        })
+    );
     let p = parse_release_name("Movie (2019) [imdbid-tt1234567].mkv");
-    assert_eq!(p.id_hint, Some(IdHint { service: HintService::Imdb, id: "tt1234567".into() }));
+    assert_eq!(
+        p.id_hint,
+        Some(IdHint {
+            service: HintService::Imdb,
+            id: "tt1234567".into()
+        })
+    );
     let p = parse_release_name("Some Show (2010) {tvdb-123}/Season 01/Some Show S01E02.mkv");
-    assert_eq!(p.id_hint, Some(IdHint { service: HintService::Tvdb, id: "123".into() }));
+    assert_eq!(
+        p.id_hint,
+        Some(IdHint {
+            service: HintService::Tvdb,
+            id: "123".into()
+        })
+    );
     let p = parse_release_name("Movie (2019) [imdbid-ttabc].mkv");
     assert_eq!(p.id_hint, None);
 }
@@ -110,8 +256,26 @@ fn a_year_in_the_title_is_not_the_release_year() {
 #[test]
 fn odd_inputs_never_panic_or_return_an_empty_title() {
     let inputs = [
-        "", " ", ".", "...", "()", "[]", "{tmdb-1}", "-", "S01E01", "2019", "(2019)", "[1080p]",
-        "/", "a/b/c/d/e/f.mkv", "é", "日本語 - 03.mkv", "Season 1/", "x264", ".mkv", "-.mkv",
+        "",
+        " ",
+        ".",
+        "...",
+        "()",
+        "[]",
+        "{tmdb-1}",
+        "-",
+        "S01E01",
+        "2019",
+        "(2019)",
+        "[1080p]",
+        "/",
+        "a/b/c/d/e/f.mkv",
+        "é",
+        "日本語 - 03.mkv",
+        "Season 1/",
+        "x264",
+        ".mkv",
+        "-.mkv",
     ];
     for i in inputs {
         let p = parse_release_name(i);
@@ -121,7 +285,9 @@ fn odd_inputs_never_panic_or_return_an_empty_title() {
 
 #[test]
 fn random_bytes_of_names_never_panic() {
-    let alphabet: Vec<char> = "ab Z.-_[](){}/\\0123456789sSeExXpP\u{e9}\u{65e5}".chars().collect();
+    let alphabet: Vec<char> = "ab Z.-_[](){}/\\0123456789sSeExXpP\u{e9}\u{65e5}"
+        .chars()
+        .collect();
     let mut state: u64 = 0x9e3779b97f4a7c15;
     for _ in 0..20000 {
         let mut s = String::new();
@@ -131,7 +297,9 @@ fn random_bytes_of_names_never_panic() {
         let len = (state % 40) as usize;
         let mut x = state;
         for _ in 0..len {
-            x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            x = x
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             s.push(alphabet[(x >> 33) as usize % alphabet.len()]);
         }
         let p = parse_release_name(&s);

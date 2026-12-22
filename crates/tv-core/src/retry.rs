@@ -154,7 +154,9 @@ mod tests {
     fn rearm_backs_off_failures_and_a_wait_resets_them() {
         let mut b = Backoff::new(s(15));
         let f = Duration::from_millis(17);
-        let waits: Vec<u64> = (0..7).map(|_| b.rearm(Outcome::Failed, s(0), f).as_secs()).collect();
+        let waits: Vec<u64> = (0..7)
+            .map(|_| b.rearm(Outcome::Failed, s(0), f).as_secs())
+            .collect();
         assert_eq!(waits, vec![15, 30, 60, 120, 240, 300, 300]);
         b.rearm(Outcome::Wait(s(1)), s(0), f);
         assert_eq!(b.rearm(Outcome::Failed, s(0), f), s(15));

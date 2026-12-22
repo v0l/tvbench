@@ -90,7 +90,8 @@ pub fn production_parts() -> (Runner, EditorFactory) {
         other => late_wired(other).unwrap_or_else(system_network),
         #[cfg(not(feature = "os"))]
         _ => system_network(),
-    };    let dir = config_dir();
+    };
+    let dir = config_dir();
     (
         runner(net, connectors.clone(), dir.clone()),
         factory(specs, connectors, dir),

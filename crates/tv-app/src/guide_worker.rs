@@ -1,6 +1,6 @@
+use std::time::Duration;
 use tv_core::media::MediaId;
 use tv_core::provider::GuideProgress;
-use std::time::Duration;
 use tv_core::retry::{Backoff, Outcome};
 
 use crate::data::Data;
@@ -35,7 +35,11 @@ impl GuideView {
     pub fn empty_channel_text(&self, channel_key: &str) -> (String, String) {
         if self.waiting() {
             let total = self.total.max(1);
-            let at = if self.total == 0 { 0 } else { (self.done + 1).min(total) };
+            let at = if self.total == 0 {
+                0
+            } else {
+                (self.done + 1).min(total)
+            };
             let progress = if self.total == 0 {
                 "Loading the guide from the air".to_string()
             } else if self.next_services.iter().any(|s| s == channel_key) {
@@ -333,9 +337,22 @@ mod tests {
             next_services: vec!["a".into()],
             ..GuideView::default()
         };
-        assert_eq!(v.empty_channel_text("b").1, "Loading: 4 of 210 transponders");
-        assert!(v.empty_channel_text("a").1.starts_with("Reading this channel's transponder next"));
-        let off = GuideView { enabled: false, ..v };
-        assert_eq!(off.empty_channel_text("a").0, "No guide data for this channel");
+        assert_eq!(
+            v.empty_channel_text("b").1,
+            "Loading: 4 of 210 transponders"
+        );
+        assert!(
+            v.empty_channel_text("a")
+                .1
+                .starts_with("Reading this channel's transponder next")
+        );
+        let off = GuideView {
+            enabled: false,
+            ..v
+        };
+        assert_eq!(
+            off.empty_channel_text("a").0,
+            "No guide data for this channel"
+        );
     }
 }

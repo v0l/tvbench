@@ -199,7 +199,8 @@ impl OsUpdates {
             return;
         }
         self.refresh();
-        self.poll_backoff.rearm(Outcome::Wait(POLL_EVERY), self.clock, frame);
+        self.poll_backoff
+            .rearm(Outcome::Wait(POLL_EVERY), self.clock, frame);
     }
 
     pub fn next_poll_in(&self) -> Duration {

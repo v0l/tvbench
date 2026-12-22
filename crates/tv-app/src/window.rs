@@ -270,13 +270,9 @@ impl Shell {
                 hz_source,
             )?);
         }
-        #[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]
         if self.bench.is_none() {
             self.app.use_lumina(gpu.clone(), &mut stage);
         }
-        #[cfg(target_os = "android")]
-        self.app
-            .use_unavailable_player(tv_app::player::NO_ANDROID_PLAYER);
         let offer =
             lumina_video_core::hdr_surface::surface_offer(&surface.get_capabilities(&gpu.adapter));
         let gpu_caps = lumina_video_core::capabilities::gpu_caps(&gpu.adapter, &gpu.device);

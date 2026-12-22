@@ -194,7 +194,10 @@ mod tests {
             let now = fe.open.fetch_add(1, Ordering::SeqCst) + 1;
             fe.most.fetch_max(now, Ordering::SeqCst);
             fe.log.lock().unwrap().push(format!("tune {name}"));
-            Session { name: name.into(), fe: fe.clone() }
+            Session {
+                name: name.into(),
+                fe: fe.clone(),
+            }
         }
     }
 
@@ -203,7 +206,11 @@ mod tests {
             while self.fe.hold.load(Ordering::SeqCst) {
                 std::thread::yield_now();
             }
-            self.fe.log.lock().unwrap().push(format!("closed {}", self.name));
+            self.fe
+                .log
+                .lock()
+                .unwrap()
+                .push(format!("closed {}", self.name));
             self.fe.open.fetch_sub(1, Ordering::SeqCst);
         }
     }
@@ -238,7 +245,10 @@ mod tests {
         assert_eq!(*fe.log.lock().unwrap(), vec!["tune A"]);
         fe.hold.store(false, Ordering::SeqCst);
         zap(&gate, &fe, &mut live, "B");
-        assert_eq!(*fe.log.lock().unwrap(), vec!["tune A", "closed A", "tune B"]);
+        assert_eq!(
+            *fe.log.lock().unwrap(),
+            vec!["tune A", "closed A", "tune B"]
+        );
         assert_eq!(fe.most.load(Ordering::SeqCst), 1);
     }
 

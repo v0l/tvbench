@@ -99,7 +99,12 @@ pub fn tile_size(role: Role, drawn_px: u32, limits: &Limits) -> (u32, u32) {
     (w, height_for(role, w))
 }
 
-pub fn request_size(role: Role, drawn_px: u32, source_w: Option<u32>, limits: &Limits) -> (u32, u32) {
+pub fn request_size(
+    role: Role,
+    drawn_px: u32,
+    source_w: Option<u32>,
+    limits: &Limits,
+) -> (u32, u32) {
     match role {
         Role::Backdrop => (backdrop_width(drawn_px, source_w, limits), 0),
         _ => tile_size(role, drawn_px, limits),

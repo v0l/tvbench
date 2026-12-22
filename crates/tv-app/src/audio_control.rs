@@ -187,11 +187,7 @@ fn real_tester() -> Tester {
 
 impl AudioControl {
     pub fn new(outputs: Arc<dyn AudioOutputs>) -> AudioControl {
-        AudioControl::with_host(
-            outputs,
-            Host::kiosk(),
-            Arc::new(FakeServer::default()),
-        )
+        AudioControl::with_host(outputs, Host::kiosk(), Arc::new(FakeServer::default()))
     }
 
     pub fn with_host(
@@ -257,7 +253,11 @@ impl AudioControl {
         self.refresh();
         if let Some(raw) = &self.resolved.ignored_raw {
             let note = format!("Playing through the system default, stored output {raw} ignored");
-            self.notice = Some(self.notice.take().map_or(note.clone(), |n| format!("{n}. {note}")));
+            self.notice = Some(
+                self.notice
+                    .take()
+                    .map_or(note.clone(), |n| format!("{n}. {note}")),
+            );
         }
     }
 
@@ -440,7 +440,10 @@ impl AudioControl {
 
     pub fn summary(&self) -> String {
         let output = match &self.resolved.target {
-            SinkTarget::Named(n) => self.server_state.description_of(n).unwrap_or_else(|| n.clone()),
+            SinkTarget::Named(n) => self
+                .server_state
+                .description_of(n)
+                .unwrap_or_else(|| n.clone()),
             SinkTarget::SystemDefault => "System default".to_string(),
             _ => self.resolved.output_name(),
         };
@@ -468,7 +471,10 @@ impl AudioControl {
             return format!("{} (direct)", self.resolved.output_name());
         }
         match &self.resolved.target {
-            SinkTarget::Named(n) => self.server_state.description_of(n).unwrap_or_else(|| n.clone()),
+            SinkTarget::Named(n) => self
+                .server_state
+                .description_of(n)
+                .unwrap_or_else(|| n.clone()),
             _ => match self.server_state.default_description() {
                 Some(d) => format!("System default, {d}"),
                 None => "System default".to_string(),
@@ -580,8 +586,7 @@ impl AudioControl {
             return;
         };
         self.settings.output = id.clone();
-        self.host.raw_chosen =
-            !id.starts_with(SINK_PREFIX) && id != tv_core::audio::settings::AUTO;
+        self.host.raw_chosen = !id.starts_with(SINK_PREFIX) && id != tv_core::audio::settings::AUTO;
         self.refresh();
     }
 

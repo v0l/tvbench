@@ -242,7 +242,11 @@ impl Registry {
         let mut failures = Vec::new();
         for entry in cfg.providers.iter().filter(|e| e.enabled) {
             let Some(f) = self.factories.get(&entry.kind) else {
-                log::warn!("provider {} ({}) not created: this build has no such type", entry.id, entry.kind);
+                log::warn!(
+                    "provider {} ({}) not created: this build has no such type",
+                    entry.id,
+                    entry.kind
+                );
                 failures.push((entry.id.clone(), ProviderError::Unsupported));
                 continue;
             };
@@ -252,7 +256,11 @@ impl Registry {
                         "provider {} ({}) created{}",
                         entry.id,
                         entry.kind,
-                        entry.url.as_deref().map(|u| format!(" for {}", crate::redact::place(u))).unwrap_or_default()
+                        entry
+                            .url
+                            .as_deref()
+                            .map(|u| format!(" for {}", crate::redact::place(u)))
+                            .unwrap_or_default()
                     );
                     let p = match &self.wrapper {
                         Some(w) => w(p),

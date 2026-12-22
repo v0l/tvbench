@@ -1,16 +1,16 @@
-use glass_bench_core::focus::{FocusGrid, RowSpec};
 use crate::theme::Hue;
+use glass_bench_core::focus::{FocusGrid, RowSpec};
 use glass_bench_core::input::{Event, Point};
+use glass_bench_core::scale::MIN_TOUCH_DP;
 use glass_bench_core::settings::RowKind;
 use glass_bench_core::{Rect, Scale};
 use glass_bench_render::Painter;
-use glass_bench_core::scale::MIN_TOUCH_DP;
 use glass_bench_ui::Surface;
 use glass_bench_widgets::settings::{Page, category_id, option_id, row_id};
 use glass_bench_widgets::{Align, Id, Query, Responses, Space, Tree};
 
-use crate::page::Ambient;
 use crate::measure::SharedMeasure;
+use crate::page::Ambient;
 use crate::stage::Stage;
 use crate::ui;
 
@@ -31,7 +31,11 @@ fn source_button_row(t: &mut Tree, card: &Card, id: Id, live: bool) {
         "Up",
         if card.confirming { "Confirm" } else { "Remove" },
     ];
-    t.row().flex(1.0).gap(Space::Sm).align(Align::Center).surface(Surface::Row);
+    t.row()
+        .flex(1.0)
+        .gap(Space::Sm)
+        .align(Align::Center)
+        .surface(Surface::Row);
     for (c, label) in labels.iter().enumerate() {
         let b = t
             .button(id.index(c as u32), label)
@@ -77,7 +81,9 @@ impl SettingsView {
         let opens: Vec<(Id, super::Pref)> = self
             .prefs
             .iter()
-            .filter(|(_, p)| crate::settings_registry::kind_of(*p) == Some(crate::settings_registry::Kind::Open))
+            .filter(|(_, p)| {
+                crate::settings_registry::kind_of(*p) == Some(crate::settings_registry::Kind::Open)
+            })
             .map(|(path, p)| (row_id(path), *p))
             .collect();
         let mut opened = Vec::new();
@@ -229,7 +235,10 @@ impl SettingsView {
     }
 
     pub(super) fn focused_cell_len(&self) -> usize {
-        self.cells.get(self.grid.focus().row).map(|c| c.ids.len()).unwrap_or(0)
+        self.cells
+            .get(self.grid.focus().row)
+            .map(|c| c.ids.len())
+            .unwrap_or(0)
     }
 
     fn focus_id(&self) -> Option<Id> {
@@ -300,9 +309,7 @@ impl SettingsView {
     }
 
     fn previewing(&self) -> bool {
-        self.screen.columns
-            && self.screen.page == Page::Categories
-            && self.screen.picker.is_none()
+        self.screen.columns && self.screen.page == Page::Categories && self.screen.picker.is_none()
     }
 
     pub(super) fn nav_list(&self) -> (Id, f32) {
@@ -406,8 +413,14 @@ impl SettingsView {
             lay.full,
             Hue::WashTeal,
             &[
-                ui::Glow { rect: Rect::new(-300.0, 300.0, 1400.0, 1000.0), hue: Hue::GlowTealSettings },
-                ui::Glow { rect: Rect::new(lay.w - 1100.0, -200.0, 1200.0, 900.0), hue: Hue::GlowTealFaint },
+                ui::Glow {
+                    rect: Rect::new(-300.0, 300.0, 1400.0, 1000.0),
+                    hue: Hue::GlowTealSettings,
+                },
+                ui::Glow {
+                    rect: Rect::new(lay.w - 1100.0, -200.0, 1200.0, 900.0),
+                    hue: Hue::GlowTealFaint,
+                },
             ],
         );
         ui::clock(p, &st.wall, lay);

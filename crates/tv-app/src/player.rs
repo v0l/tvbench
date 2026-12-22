@@ -17,32 +17,7 @@ pub struct Track {
     pub atmos: bool,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct DecoderPick {
-    pub element: String,
-    pub hardware: bool,
-    pub reason: Option<String>,
-    pub attempts: Vec<DecoderAttempt>,
-}
-
-impl DecoderPick {
-    pub fn named(element: &str, hardware: bool) -> DecoderPick {
-        DecoderPick {
-            element: element.to_string(),
-            hardware,
-            reason: None,
-            attempts: Vec::new(),
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct DecoderAttempt {
-    pub decoder: String,
-    pub device: String,
-    pub result: String,
-    pub ok: bool,
-}
+pub use lumina_video_core::decode_open::{DecoderAttempt, DecoderPick};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PipelineReading {
@@ -223,48 +198,6 @@ pub trait Player {
     }
     fn embedded_subtitle(&self, _position_secs: f64) -> Option<String> {
         None
-    }
-}
-
-pub const NO_ANDROID_PLAYER: &str =
-    "Playback is not built into the Android app yet, browsing works";
-
-pub struct UnavailablePlayer {
-    reason: String,
-    queue: Vec<PlayerEvent>,
-}
-
-impl UnavailablePlayer {
-    pub fn new(reason: impl Into<String>) -> UnavailablePlayer {
-        UnavailablePlayer {
-            reason: reason.into(),
-            queue: Vec::new(),
-        }
-    }
-}
-
-impl Player for UnavailablePlayer {
-    fn start(&mut self, url: &str, _start_secs: u32) -> Result<(), String> {
-        log::warn!(
-            "playback refused for {}: {}",
-            tv_core::redact::redact_url(url),
-            self.reason
-        );
-        self.queue.push(PlayerEvent::Failed(self.reason.clone()));
-        Ok(())
-    }
-    fn toggle_pause(&mut self) {}
-    fn seek(&mut self, _delta_secs: f64) {}
-    fn set_audio(&mut self, _id: i64) {}
-    fn set_subtitle(&mut self, _id: Option<i64>) {}
-    fn stop(&mut self) {
-        self.queue.clear();
-    }
-    fn poll(&mut self) -> Vec<PlayerEvent> {
-        std::mem::take(&mut self.queue)
-    }
-    fn is_running(&self) -> bool {
-        false
     }
 }
 

@@ -281,11 +281,7 @@ impl SysReader {
         None
     }
 
-    fn processes(
-        &self,
-        t: f64,
-        dt: f64,
-    ) -> (Vec<(String, f32)>, TicksByPid) {
+    fn processes(&self, t: f64, dt: f64) -> (Vec<(String, f32)>, TicksByPid) {
         let mut now = HashMap::new();
         if let Ok(rd) = std::fs::read_dir(&self.roots.proc) {
             for e in rd.filter_map(|e| e.ok()) {
@@ -397,7 +393,8 @@ impl SysReader {
         s.drm_mode = self.drm_mode();
         #[cfg(feature = "os")]
         {
-            s.link = crate::hdmi_link::HdmiLink::load_from(&self.roots.hdmi_state).map(|l| l.summary());
+            s.link =
+                crate::hdmi_link::HdmiLink::load_from(&self.roots.hdmi_state).map(|l| l.summary());
         }
         let gpu_ns = self.gpu_engine_ns();
         if let (Some(now), Some(prev)) = (gpu_ns, self.prev.as_ref().and_then(|p| p.gpu_ns))

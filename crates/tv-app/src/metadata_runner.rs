@@ -19,7 +19,12 @@ use crate::textures::{BACKDROP_SIZE, POSTER_SIZE, STILL_SIZE};
 pub const CACHE_CAP: u64 = 256 << 20;
 pub const IDLE_WAIT: Duration = Duration::from_secs(2);
 
-pub fn wait_after(tick: &Tick, backoff: &mut Backoff, now: Duration, frame: Duration) -> Option<Duration> {
+pub fn wait_after(
+    tick: &Tick,
+    backoff: &mut Backoff,
+    now: Duration,
+    frame: Duration,
+) -> Option<Duration> {
     match tick {
         Tick::Worked => None,
         Tick::Gated(_) | Tick::Idle { .. } => Some(backoff.rearm(Outcome::Empty, now, frame)),
@@ -144,7 +149,10 @@ pub struct LazyLogos {
 }
 
 impl LazyLogos {
-    pub fn new(library: tv_store::LibraryStore, clock: tv_core::metadata::enricher::Clock) -> LazyLogos {
+    pub fn new(
+        library: tv_store::LibraryStore,
+        clock: tv_core::metadata::enricher::Clock,
+    ) -> LazyLogos {
         LazyLogos {
             library,
             clock,
@@ -170,9 +178,7 @@ impl LogoSet for LazyLogos {
 pub type Fetcher = Arc<dyn Fn(&str) -> MetadataResult<Vec<u8>> + Send + Sync>;
 
 pub fn http_fetcher() -> Fetcher {
-    Arc::new(|url: &str| {
-        tv_providers::logos::fetch_bytes(url).map_err(|_| MetadataError::Offline)
-    })
+    Arc::new(|url: &str| tv_providers::logos::fetch_bytes(url).map_err(|_| MetadataError::Offline))
 }
 
 struct Shared {
@@ -306,7 +312,8 @@ impl MetadataRunner {
                         continue;
                     }
                     let frame = Duration::from_micros(t_shared.frame_us.load(Ordering::Relaxed));
-                    let wait = wait_after(&tick, &mut backoff, epoch.elapsed(), frame).unwrap_or_default();
+                    let wait =
+                        wait_after(&tick, &mut backoff, epoch.elapsed(), frame).unwrap_or_default();
                     let (lock, cv) = &t_shared.wake;
                     let mut go = lock.lock().unwrap_or_else(|e| e.into_inner());
                     if !*go {
@@ -348,7 +355,9 @@ impl MetadataRunner {
     }
 
     pub fn set_frame(&self, frame: Duration) {
-        self.shared.frame_us.store(frame.as_micros().max(1) as u64, Ordering::Relaxed);
+        self.shared
+            .frame_us
+            .store(frame.as_micros().max(1) as u64, Ordering::Relaxed);
     }
 
     pub fn set_playing(&self, playing: bool) {

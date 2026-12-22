@@ -2,7 +2,9 @@ use std::path::Path;
 
 use lumina_video_core::audio_policy::OutputPreference;
 use lumina_video_core::capabilities::GpuSelection;
-use lumina_video_core::probe::{caps, check, measure_audio, plan, CheckOptions, ProbeOptions, RefreshPolicy, Report};
+use lumina_video_core::probe::{
+    CheckOptions, ProbeOptions, RefreshPolicy, Report, caps, check, measure_audio, plan,
+};
 use tv_core::audio::outputs::{AudioOutputs, ProcOutputs};
 
 use crate::audio_control::AudioControl;
@@ -64,7 +66,7 @@ pub fn parse(args: &[String]) -> Result<Request, String> {
                     .ok_or("--seconds needs a positive number")?
             }
             other if other.starts_with("--") => {
-                return Err(format!("unknown option {other}\n{USAGE}"))
+                return Err(format!("unknown option {other}\n{USAGE}"));
             }
             other => {
                 if source.replace(other.to_string()).is_some() {
@@ -161,7 +163,10 @@ fn connector_refresh(dir: &Path) -> Option<RefreshPolicy> {
         .ok()?
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("card")))
+        .filter(|p| {
+            p.file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with("card"))
+        })
         .collect();
     cards.sort();
     cards.iter().find_map(|card| {
@@ -222,7 +227,13 @@ pub fn run(args: &[String], dir: &Path) -> Result<String, String> {
             tv_core::audio::host::Host::detect(),
         );
         use_app_sink(&audio);
-        let probe = app_probe_options(dir, request.mask_16bit, &audio, connector_refresh(dir), start);
+        let probe = app_probe_options(
+            dir,
+            request.mask_16bit,
+            &audio,
+            connector_refresh(dir),
+            start,
+        );
         Ok((url, probe))
     };
     let probe = probe_options(dir, request.mask_16bit);
@@ -320,14 +331,24 @@ mod tests {
         assert_eq!(parse(&a(&["caps", "--json"])).unwrap().action, Action::Caps);
         assert_eq!(parse(&a(&["tv"])).unwrap().action, Action::Tv);
         assert_eq!(
-            parse(&a(&["measure-audio", "--seconds", "30"])).unwrap().action,
+            parse(&a(&["measure-audio", "--seconds", "30"]))
+                .unwrap()
+                .action,
             Action::MeasureAudio
         );
         assert_eq!(
             parse(&a(&["plan", "/x.mkv"])).unwrap().action,
             Action::Plan("/x.mkv".into())
         );
-        let r = parse(&a(&["check", "jf:1", "--seconds", "5", "--null-audio", "--software"])).unwrap();
+        let r = parse(&a(&[
+            "check",
+            "jf:1",
+            "--seconds",
+            "5",
+            "--null-audio",
+            "--software",
+        ]))
+        .unwrap();
         assert_eq!(r.action, Action::Check("jf:1".into()));
         assert_eq!((r.seconds, r.null_audio, r.software), (5.0, true, true));
         let r = parse(&a(&["check", "/x.mkv", "--pause-for", "12"])).unwrap();
@@ -335,7 +356,10 @@ mod tests {
         assert!(parse(&a(&["check", "/x.mkv", "--pause-for", "0"])).is_err());
     }
 
-    fn c4_reading() -> (hwmedia::webos::device::DeviceReading, hwmedia::webos::device::SoundReading) {
+    fn c4_reading() -> (
+        hwmedia::webos::device::DeviceReading,
+        hwmedia::webos::device::SoundReading,
+    ) {
         use hwmedia::webos::device::*;
         let audio = |name: &str, channels| AudioLimit {
             name: name.into(),
@@ -351,7 +375,12 @@ mod tests {
                         max_height: 2304,
                         max_frame_rate: 120,
                     }],
-                    audio: vec![audio("PCM", 2), audio("AC3", 6), audio("EAC3", 8), audio("DTS", 6)],
+                    audio: vec![
+                        audio("PCM", 2),
+                        audio("AC3", 6),
+                        audio("EAC3", 8),
+                        audio("DTS", 6),
+                    ],
                 }),
                 display: Ok(DisplayConfig {
                     hdr: Some(true),
@@ -387,7 +416,10 @@ mod tests {
                 .find(|f| f["format"] == label)
                 .map(|f| f["support"].as_str().unwrap().to_string())
         };
-        assert_eq!(word("Dolby Atmos (Dolby Digital Plus)").as_deref(), Some("yes"));
+        assert_eq!(
+            word("Dolby Atmos (Dolby Digital Plus)").as_deref(),
+            Some("yes")
+        );
         assert_eq!(word("DTS").as_deref(), Some("yes"));
         assert_eq!(word("Dolby TrueHD").as_deref(), Some("no"));
         let unread = hwmedia::webos::device::DeviceReading {
@@ -419,7 +451,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("Clip (2020).mp4");
         std::fs::write(&file, b"x").unwrap();
-        let id = crate::bench::source::resolve_item(&mut app, file.to_str().unwrap(), dir.path()).unwrap();
+        let id = crate::bench::source::resolve_item(&mut app, file.to_str().unwrap(), dir.path())
+            .unwrap();
         let stream = item_stream(&app, &format!("{}:{}", id.provider, id.id)).unwrap();
         assert!(stream.url.ends_with("Clip (2020).mp4"), "{}", stream.url);
         assert!(item_stream(&app, "nobody:movie-1").is_err());
@@ -428,19 +461,34 @@ mod tests {
 
     #[test]
     fn paths_and_urls_pass_through_and_junk_is_refused() {
-        assert_eq!(resolve_source("/a/b.mkv").unwrap(), ("/a/b.mkv".to_string(), 0));
-        assert_eq!(resolve_source("http://h/x").unwrap(), ("http://h/x".to_string(), 0));
+        assert_eq!(
+            resolve_source("/a/b.mkv").unwrap(),
+            ("/a/b.mkv".to_string(), 0)
+        );
+        assert_eq!(
+            resolve_source("http://h/x").unwrap(),
+            ("http://h/x".to_string(), 0)
+        );
         assert!(resolve_source("nothing").is_err());
     }
 
     fn mode(width: u32, height: u32, refresh_mhz: u32) -> tv_core::refresh::Mode {
-        tv_core::refresh::Mode { width, height, refresh_mhz }
+        tv_core::refresh::Mode {
+            width,
+            height,
+            refresh_mhz,
+        }
     }
 
     #[test]
     fn a_25_fps_film_plans_1080p50_from_a_connector_that_offers_it_in_another_mode() {
         let desktop = mode(2560, 1440, 59_950);
-        let modes = vec![desktop, mode(1920, 1080, 60_000), mode(1920, 1080, 50_000), mode(1280, 720, 50_000)];
+        let modes = vec![
+            desktop,
+            mode(1920, 1080, 60_000),
+            mode(1920, 1080, 50_000),
+            mode(1280, 720, 50_000),
+        ];
         let policy = refresh_policy(tv_core::refresh::Match::Auto, modes.clone(), desktop);
         assert_eq!((policy.0)(25.0, 1080), vec![50_000]);
         let off = refresh_policy(tv_core::refresh::Match::Off, modes, desktop);
@@ -453,8 +501,14 @@ mod tests {
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, text).unwrap();
         };
-        write("cards", " 0 [vc4hdmi0       ]: vc4-hdmi - vc4-hdmi-0\n                      vc4-hdmi-0\n");
-        write("card0/pcm0p/info", "card: 0\ndevice: 0\nsubdevice: 0\nid: MAI PCM i2s-hifi-0\nname: MAI PCM i2s-hifi-0\nsubname: subdevice #0\n");
+        write(
+            "cards",
+            " 0 [vc4hdmi0       ]: vc4-hdmi - vc4-hdmi-0\n                      vc4-hdmi-0\n",
+        );
+        write(
+            "card0/pcm0p/info",
+            "card: 0\ndevice: 0\nsubdevice: 0\nid: MAI PCM i2s-hifi-0\nname: MAI PCM i2s-hifi-0\nsubname: subdevice #0\n",
+        );
         write(
             "card0/eld#0.0",
             "monitor_present\t\t1\neld_valid\t\t1\nmonitor_name\t\tBenQ LCD\nspeakers\t\t[0x1] FL/FR\nsad_count\t\t1\nsad0_coding_type\t[0x1] LPCM\nsad0_channels\t\t2\nsad0_rates\t\t[0x07] 32000 44100 48000\n",

@@ -1,4 +1,4 @@
-use tv_core::media_policy::decode_attempts::{normal_codec, StreamNeed};
+use tv_core::media_policy::decode_attempts::{StreamNeed, normal_codec};
 
 pub fn from_stream(info: &tv_core::playback::StreamInfo) -> Option<StreamNeed> {
     Some(StreamNeed {
@@ -16,7 +16,9 @@ pub fn from_item(
     colour: Option<&tv_core::colour::ColourInfo>,
 ) -> Option<StreamNeed> {
     let video = item.media.video.as_ref()?;
-    let hdr = colour.or(item.colour.as_ref()).is_some_and(|c| c.range.is_hdr());
+    let hdr = colour
+        .or(item.colour.as_ref())
+        .is_some_and(|c| c.range.is_hdr());
     Some(StreamNeed {
         codec: normal_codec(video.codec.as_deref()?),
         profile: None,

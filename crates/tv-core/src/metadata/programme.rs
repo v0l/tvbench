@@ -109,7 +109,10 @@ pub fn kind_of(q: &ProgrammeQuery) -> Option<ProgrammeKind> {
 
 pub fn cache_key(q: &ProgrammeQuery) -> String {
     if q.crid_series.is_empty() {
-        format!("programme:{}", text_match::normalize(&clean_title(&q.title)))
+        format!(
+            "programme:{}",
+            text_match::normalize(&clean_title(&q.title))
+        )
     } else {
         format!("programme:crid:{}", q.crid_series)
     }
@@ -122,7 +125,10 @@ mod tests {
     #[test]
     fn episode_markers_are_found_in_titles_and_text() {
         assert_eq!(episode_marker("Harbour Lights S02E05"), Some((2, 5)));
-        assert_eq!(episode_marker("The keeper returns. s1e12. Repeat."), Some((1, 12)));
+        assert_eq!(
+            episode_marker("The keeper returns. s1e12. Repeat."),
+            Some((1, 12))
+        );
         assert_eq!(episode_marker("S10E100 finale"), Some((10, 100)));
         assert_eq!(episode_marker("Sensational Episode 5"), None);
         assert_eq!(episode_marker("S0E0"), None);
@@ -146,9 +152,18 @@ mod tests {
             crid_series: crid.into(),
             ..ProgrammeQuery::default()
         };
-        assert_eq!(kind_of(&q("A Film", "", "Movie", "")), Some(ProgrammeKind::Movie));
-        assert_eq!(kind_of(&q("Show", "", "", "/SER1")), Some(ProgrammeKind::Series));
-        assert_eq!(kind_of(&q("Show", "S1E2 the start", "Entertainment", "")), Some(ProgrammeKind::Series));
+        assert_eq!(
+            kind_of(&q("A Film", "", "Movie", "")),
+            Some(ProgrammeKind::Movie)
+        );
+        assert_eq!(
+            kind_of(&q("Show", "", "", "/SER1")),
+            Some(ProgrammeKind::Series)
+        );
+        assert_eq!(
+            kind_of(&q("Show", "S1E2 the start", "Entertainment", "")),
+            Some(ProgrammeKind::Series)
+        );
         assert_eq!(kind_of(&q("Evening News", "Headlines", "News", "")), None);
     }
 }

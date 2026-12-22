@@ -178,7 +178,11 @@ impl Subject {
 
     pub fn programme(title: &str, year: Option<u16>, tv: bool) -> Subject {
         Subject {
-            kind: if tv { MediaKind::Show } else { MediaKind::Movie },
+            kind: if tv {
+                MediaKind::Show
+            } else {
+                MediaKind::Movie
+            },
             title: title.to_string(),
             year,
             season: None,
@@ -252,7 +256,10 @@ impl Enricher {
         (self.clock)()
     }
 
-    pub fn metered(&self, wrap: impl Fn(Arc<dyn MetadataService>) -> Arc<dyn MetadataService> + Send + Sync + 'static) -> Enricher {
+    pub fn metered(
+        &self,
+        wrap: impl Fn(Arc<dyn MetadataService>) -> Arc<dyn MetadataService> + Send + Sync + 'static,
+    ) -> Enricher {
         let inner = self.services.clone();
         Enricher {
             config: self.config.clone(),
@@ -303,14 +310,24 @@ impl Enricher {
             return false;
         };
         self.library
-            .work_push(source, &item.id.to_string(), "item", priority, &payload, self.now())
+            .work_push(
+                source,
+                &item.id.to_string(),
+                "item",
+                priority,
+                &payload,
+                self.now(),
+            )
             .unwrap_or(false)
     }
 
     pub fn fill_from_cache(&self, item: &mut MediaItem) -> bool {
         let source = item.id.provider.clone();
         item.kind != MediaKind::Episode
-            && matches!(self.enrich(&source, item, None, false), Outcome::Filled { .. })
+            && matches!(
+                self.enrich(&source, item, None, false),
+                Outcome::Filled { .. }
+            )
     }
 
     pub fn service(&self, id: &str) -> Option<Arc<dyn MetadataService>> {
@@ -542,10 +559,9 @@ impl Enricher {
                     if let Some((best, score)) = scored.first()
                         && *score >= threshold
                     {
-                        let rival = scored
-                            .iter()
-                            .skip(1)
-                            .any(|(c, s)| c.id != best.id && score.saturating_sub(*s) < AMBIGUITY_MARGIN);
+                        let rival = scored.iter().skip(1).any(|(c, s)| {
+                            c.id != best.id && score.saturating_sub(*s) < AMBIGUITY_MARGIN
+                        });
                         if !rival || year.is_some() && rival_year_differs(best, &scored, year) {
                             return Ok(Resolved::Match(svc, kind, best.id.clone()));
                         }
@@ -712,12 +728,15 @@ impl Enricher {
             return ProgrammeOutcome::Skipped;
         }
         let key = cache_key(q);
-        let (svc, skind, id) = match self.resolve(mode, search_kind, &key, &title, year, None, network) {
-            Ok(Resolved::Match(s, k, id)) => (s, k, id),
-            Ok(Resolved::Declined) | Ok(Resolved::Unmatched(_)) => return ProgrammeOutcome::NoMatch,
-            Ok(Resolved::Pending) => return ProgrammeOutcome::Pending,
-            Err(e) => return ProgrammeOutcome::Failed(e),
-        };
+        let (svc, skind, id) =
+            match self.resolve(mode, search_kind, &key, &title, year, None, network) {
+                Ok(Resolved::Match(s, k, id)) => (s, k, id),
+                Ok(Resolved::Declined) | Ok(Resolved::Unmatched(_)) => {
+                    return ProgrammeOutcome::NoMatch;
+                }
+                Ok(Resolved::Pending) => return ProgrammeOutcome::Pending,
+                Err(e) => return ProgrammeOutcome::Failed(e),
+            };
         let meta = match self.fetch_cached(&svc, skind, &id, network) {
             Ok(Some(m)) => m,
             Ok(None) => return ProgrammeOutcome::Pending,
@@ -735,7 +754,8 @@ impl Enricher {
             ..ProgrammeInfo::default()
         };
         if kind == ProgrammeKind::Series
-            && let Some((s, e)) = episode_marker(&q.title).or_else(|| episode_marker(&q.description))
+            && let Some((s, e)) =
+                episode_marker(&q.title).or_else(|| episode_marker(&q.description))
         {
             info.season = Some(s);
             info.episode = Some(e);
@@ -782,10 +802,15 @@ enum Resolved {
 
 fn set_image(item: &mut MediaItem, kind: ImageKind, url: &Option<String>) {
     let Some(url) = url else { return };
-    if item.artwork.iter().any(|i| i.kind == kind && i.url.is_some()) {
+    if item
+        .artwork
+        .iter()
+        .any(|i| i.kind == kind && i.url.is_some())
+    {
         return;
     }
-    item.artwork.retain(|i| !(i.kind == kind && i.url.is_none()));
+    item.artwork
+        .retain(|i| !(i.kind == kind && i.url.is_none()));
     let seed = fnv(&item.id.to_string()) ^ kind as u64;
     item.artwork.insert(
         0,

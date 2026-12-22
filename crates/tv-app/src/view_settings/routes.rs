@@ -5,13 +5,13 @@ use glass_bench_widgets::settings::Page;
 use crate::app::Env;
 use crate::layout::Layout;
 use crate::page::{Deferred, PageIo, PageSurface};
-use glass_bench_core::input::Point;
-use glass_bench_core::scroll::Scroller;
-use tv_core::geom::Rect;
-use glass_bench_core::router::{Hits, Reaction, Surface};
-use glass_bench_core::scroll::FocusVia;
 use crate::settings_registry::CategoryId;
 use crate::view_home::Outcome;
+use glass_bench_core::input::Point;
+use glass_bench_core::router::{Hits, Reaction, Surface};
+use glass_bench_core::scroll::FocusVia;
+use glass_bench_core::scroll::Scroller;
+use tv_core::geom::Rect;
 
 use super::{Level, SettingsView, TOP, UNIT};
 
@@ -137,7 +137,11 @@ impl SettingsView {
         let focus = old.grid.focus();
         self.show_page(env, old.screen.page.clone());
         let row = focus.row.min(self.cells.len().saturating_sub(1));
-        let col = if cat == CategoryId::Sources { 0 } else { focus.col };
+        let col = if cat == CategoryId::Sources {
+            0
+        } else {
+            focus.col
+        };
         self.focus_cell(env, row, col);
     }
 
@@ -173,7 +177,9 @@ impl SettingsView {
         if key == Key::Up && self.grid.focus().row == 0 {
             return Outcome::FocusMenu;
         }
-        if matches!(key, Key::Up | Key::Down) || (matches!(key, Key::Left | Key::Right) && self.focused_cell_len() > 1) {
+        if matches!(key, Key::Up | Key::Down)
+            || (matches!(key, Key::Left | Key::Right) && self.focused_cell_len() > 1)
+        {
             let mut g = self.grid.clone();
             let before = g.focus();
             g.press(key);
@@ -222,7 +228,12 @@ impl SettingsView {
         out
     }
 
-    pub(super) fn finish_page_change(&mut self, env: &mut Env, prev: Option<String>, had_picker: bool) {
+    pub(super) fn finish_page_change(
+        &mut self,
+        env: &mut Env,
+        prev: Option<String>,
+        had_picker: bool,
+    ) {
         let kept = self.cat;
         self.frame(env, 0.0);
         self.refresh_cells();
@@ -239,17 +250,19 @@ impl SettingsView {
             match &self.screen.page {
                 Page::Categories => self.cat,
                 Page::Path(p) => {
-                    if let Some(i) = self.screen.model.categories().iter().position(|c| &c.id == p) {
+                    if let Some(i) = self
+                        .screen
+                        .model
+                        .categories()
+                        .iter()
+                        .position(|c| &c.id == p)
+                    {
                         self.cat = i;
                     }
                     let wanted = if had_picker { prev.as_deref() } else { None };
                     match wanted.and_then(|w| self.cells.iter().position(|c| c.path == w)) {
                         Some(r) => r,
-                        None => self
-                            .memo
-                            .get(&self.category())
-                            .map(|m| m.0)
-                            .unwrap_or(0),
+                        None => self.memo.get(&self.category()).map(|m| m.0).unwrap_or(0),
                     }
                 }
             }
@@ -361,6 +374,9 @@ impl PageSurface for SettingsView {
     fn scroll_bar(&self, lay: &Layout) -> Option<(&Scroller, Rect)> {
         let sc = self.ui.scroller(self.screen.list_id())?;
         let view = sc.viewport() * UNIT;
-        Some((sc, Rect::new(lay.right(), TOP, 60.0, (view - 40.0).max(1.0))))
+        Some((
+            sc,
+            Rect::new(lay.right(), TOP, 60.0, (view - 40.0).max(1.0)),
+        ))
     }
 }

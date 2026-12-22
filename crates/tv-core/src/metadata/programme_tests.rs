@@ -19,7 +19,10 @@ impl Fake {
     fn new(id: &'static str, rows: &[(&str, &str, Option<u16>)]) -> Arc<Fake> {
         Arc::new(Fake {
             id,
-            rows: rows.iter().map(|(i, t, y)| (i.to_string(), t.to_string(), *y)).collect(),
+            rows: rows
+                .iter()
+                .map(|(i, t, y)| (i.to_string(), t.to_string(), *y))
+                .collect(),
             calls: Mutex::new(Vec::new()),
             searches: AtomicUsize::new(0),
         })
@@ -40,8 +43,16 @@ impl MetadataService for Fake {
     fn attribution(&self) -> &'static str {
         notice_of(self.id)
     }
-    fn search(&self, kind: SearchKind, title: &str, year: Option<u16>) -> MetadataResult<Vec<Candidate>> {
-        self.calls.lock().unwrap().push(format!("search {} {title} {year:?}", kind.key()));
+    fn search(
+        &self,
+        kind: SearchKind,
+        title: &str,
+        year: Option<u16>,
+    ) -> MetadataResult<Vec<Candidate>> {
+        self.calls
+            .lock()
+            .unwrap()
+            .push(format!("search {} {title} {year:?}", kind.key()));
         self.searches.fetch_add(1, Ordering::SeqCst);
         Ok(self
             .rows
@@ -59,7 +70,11 @@ impl MetadataService for Fake {
     }
     fn fetch(&self, _k: SearchKind, id: &str) -> MetadataResult<Metadata> {
         self.calls.lock().unwrap().push(format!("fetch {id}"));
-        let (_, t, y) = self.rows.iter().find(|r| r.0 == id).ok_or(MetadataError::NotFound)?;
+        let (_, t, y) = self
+            .rows
+            .iter()
+            .find(|r| r.0 == id)
+            .ok_or(MetadataError::NotFound)?;
         Ok(Metadata {
             service: self.id.into(),
             id: id.into(),
@@ -74,7 +89,10 @@ impl MetadataService for Fake {
         })
     }
     fn episode(&self, show: &str, s: u32, e: u32) -> MetadataResult<EpisodeMeta> {
-        self.calls.lock().unwrap().push(format!("episode {show} {s} {e}"));
+        self.calls
+            .lock()
+            .unwrap()
+            .push(format!("episode {show} {s} {e}"));
         Ok(EpisodeMeta {
             title: Some(format!("Episode {e} name")),
             overview: Some("About the episode.".into()),
@@ -133,23 +151,37 @@ fn query(title: &str, genre: &str) -> ProgrammeQuery {
 #[test]
 fn nothing_is_sent_while_online_metadata_is_off() {
     let r = rig(&[("1", "Evening Orchestra", Some(2023))]);
-    let o = r.enricher.programme("sat", &query("Evening Orchestra (2023)", "Movie"), true);
+    let o = r
+        .enricher
+        .programme("sat", &query("Evening Orchestra (2023)", "Movie"), true);
     assert_eq!(o, ProgrammeOutcome::Off);
     assert!(r.tmdb.calls().is_empty());
 }
 
 #[test]
 fn a_film_is_matched_by_title_and_year_and_gets_artwork_and_cast() {
-    let r = rig(&[("1", "Evening Orchestra", Some(2023)), ("2", "Other", Some(1990))]);
+    let r = rig(&[
+        ("1", "Evening Orchestra", Some(2023)),
+        ("2", "Other", Some(1990)),
+    ]);
     on(&r);
-    let o = r.enricher.programme("sat", &query("Evening Orchestra (2023)", "Movie"), true);
+    let o = r
+        .enricher
+        .programme("sat", &query("Evening Orchestra (2023)", "Movie"), true);
     let ProgrammeOutcome::Found(info) = o else {
         panic!("{o:?}")
     };
     assert_eq!(info.poster_url.as_deref(), Some("http://img/1.jpg"));
-    assert_eq!(info.cast, vec!["First Actor".to_string(), "Second Actor".to_string()]);
+    assert_eq!(
+        info.cast,
+        vec!["First Actor".to_string(), "Second Actor".to_string()]
+    );
     assert_eq!(info.service, "TMDB");
-    assert!(r.tmdb.calls()[0].starts_with("search movie Evening Orchestra Some(2023)"), "{:?}", r.tmdb.calls());
+    assert!(
+        r.tmdb.calls()[0].starts_with("search movie Evening Orchestra Some(2023)"),
+        "{:?}",
+        r.tmdb.calls()
+    );
 }
 
 #[test]
@@ -171,9 +203,15 @@ fn a_non_match_is_remembered_for_a_week_and_keeps_the_genre_tile() {
     let r = rig(&[("9", "Something Else Entirely", Some(1950))]);
     on(&r);
     let q = query("Evening Orchestra (2023)", "Movie");
-    assert_eq!(r.enricher.programme("sat", &q, true), ProgrammeOutcome::NoMatch);
+    assert_eq!(
+        r.enricher.programme("sat", &q, true),
+        ProgrammeOutcome::NoMatch
+    );
     let calls = r.tmdb.calls().len();
-    assert_eq!(r.enricher.programme("sat", &q, true), ProgrammeOutcome::NoMatch);
+    assert_eq!(
+        r.enricher.programme("sat", &q, true),
+        ProgrammeOutcome::NoMatch
+    );
     assert_eq!(r.tmdb.calls().len(), calls);
     r.now.fetch_add(8 * 86_400, Ordering::SeqCst);
     r.enricher.programme("sat", &q, true);
@@ -196,7 +234,12 @@ fn a_series_episode_comes_from_the_marker_in_the_text() {
     assert_eq!((info.season, info.episode), (Some(2), Some(4)));
     assert_eq!(info.episode_title.as_deref(), Some("Episode 4 name"));
     assert_eq!(info.still_url.as_deref(), Some("http://img/5-2-4.jpg"));
-    assert!(r.tmdb.calls().iter().any(|c| c.starts_with("search tv Harbour Lights")));
+    assert!(
+        r.tmdb
+            .calls()
+            .iter()
+            .any(|c| c.starts_with("search tv Harbour Lights"))
+    );
 }
 
 #[test]
@@ -225,7 +268,11 @@ fn the_series_crid_shares_one_show_lookup_across_episodes() {
 fn news_and_other_genres_are_never_looked_up() {
     let r = rig(&[("1", "Evening News", Some(2023))]);
     on(&r);
-    assert_eq!(r.enricher.programme("sat", &query("Evening News", "News"), true), ProgrammeOutcome::Skipped);
+    assert_eq!(
+        r.enricher
+            .programme("sat", &query("Evening News", "News"), true),
+        ProgrammeOutcome::Skipped
+    );
     assert!(r.tmdb.calls().is_empty());
 }
 
@@ -234,8 +281,14 @@ fn no_network_means_pending_until_cached() {
     let r = rig(&[("1", "Evening Orchestra", Some(2023))]);
     on(&r);
     let q = query("Evening Orchestra (2023)", "Movie");
-    assert_eq!(r.enricher.programme("sat", &q, false), ProgrammeOutcome::Pending);
+    assert_eq!(
+        r.enricher.programme("sat", &q, false),
+        ProgrammeOutcome::Pending
+    );
     assert!(r.tmdb.calls().is_empty());
     r.enricher.programme("sat", &q, true);
-    assert!(matches!(r.enricher.programme("sat", &q, false), ProgrammeOutcome::Found(_)));
+    assert!(matches!(
+        r.enricher.programme("sat", &q, false),
+        ProgrammeOutcome::Found(_)
+    ));
 }

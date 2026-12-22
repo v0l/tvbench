@@ -48,21 +48,38 @@ impl Browse for Bare {
     async fn sections(&self, _: &Ctx) -> ProviderResult<Vec<Section>> {
         Ok(Vec::new())
     }
-    async fn section_items(&self, _: &Ctx, _: &str, _: PageRequest) -> ProviderResult<Page<MediaItem>> {
-        Ok(Page { items: vec![bare_item(self.id)], total: Some(1), next: None })
+    async fn section_items(
+        &self,
+        _: &Ctx,
+        _: &str,
+        _: PageRequest,
+    ) -> ProviderResult<Page<MediaItem>> {
+        Ok(Page {
+            items: vec![bare_item(self.id)],
+            total: Some(1),
+            next: None,
+        })
     }
     async fn home_rows(&self, _: &Ctx) -> ProviderResult<Vec<HomeRow>> {
         Ok(Vec::new())
     }
     async fn row_items(&self, _: &Ctx, _: &str, _: PageRequest) -> ProviderResult<Page<MediaItem>> {
-        Ok(Page { items: vec![bare_item(self.id)], total: Some(1), next: None })
+        Ok(Page {
+            items: vec![bare_item(self.id)],
+            total: Some(1),
+            next: None,
+        })
     }
 }
 
 #[async_trait]
 impl DetailsCap for Bare {
     async fn details(&self, _: &Ctx, _: &MediaId) -> ProviderResult<Details> {
-        Ok(Details { item: bare_item(self.id), children: Vec::new(), similar: Vec::new() })
+        Ok(Details {
+            item: bare_item(self.id),
+            children: Vec::new(),
+            similar: Vec::new(),
+        })
     }
 }
 
@@ -156,7 +173,10 @@ fn only_the_switched_on_source_is_enriched_and_lists_never_call_out() {
     assert_eq!(d.overview.as_deref(), Some("A conductor returns."));
     assert_eq!(d.metadata_from.as_deref(), Some("TMDB"));
     let listed_again = first(&*p);
-    assert_eq!(listed_again.overview.as_deref(), Some("A conductor returns."));
+    assert_eq!(
+        listed_again.overview.as_deref(),
+        Some("A conductor returns.")
+    );
     let (j, _) = wrapped(dir.path(), "jelly");
     assert!(detail(&*j).overview.is_none());
 }

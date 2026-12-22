@@ -132,22 +132,27 @@ impl LiveView {
         let now = self.model.now();
         for c in self.model.channels().iter().filter(|c| !c.radio) {
             for e in c.events.iter().filter(|e| e.end > now).take(2) {
-                programmes
-                    .entry(c.id.provider.clone())
-                    .or_default()
-                    .push(tv_core::metadata::programme::ProgrammeQuery {
+                programmes.entry(c.id.provider.clone()).or_default().push(
+                    tv_core::metadata::programme::ProgrammeQuery {
                         title: e.title.clone(),
                         description: e.description.clone(),
                         genre: e.genre.clone(),
                         crid_series: e.crid_series.clone(),
                         crid_episode: e.crid_episode.clone(),
-                    });
+                    },
+                );
             }
         }
-        (logos.into_iter().collect(), programmes.into_iter().collect())
+        (
+            logos.into_iter().collect(),
+            programmes.into_iter().collect(),
+        )
     }
 
-    pub fn set_programme_info_for_test(&mut self, info: tv_core::metadata::programme::ProgrammeInfo) {
+    pub fn set_programme_info_for_test(
+        &mut self,
+        info: tv_core::metadata::programme::ProgrammeInfo,
+    ) {
         if let Some(p) = &self.panel {
             let key = (p.row, p.event);
             self.prog_asked = Some(key);
@@ -267,7 +272,11 @@ impl LiveView {
             return;
         }
         let frame = std::time::Duration::from_secs_f32(env.ladder.interval_ms().max(1.0) / 1000.0);
-        self.auto.rearm(tv_core::retry::Outcome::Wait(AUTO_EVERY), self.auto_clock, frame);
+        self.auto.rearm(
+            tv_core::retry::Outcome::Wait(AUTO_EVERY),
+            self.auto_clock,
+            frame,
+        );
         self.start_refresh(env, "Updating the guide in the background");
     }
 
@@ -291,5 +300,4 @@ impl LiveView {
             }
         }
     }
-
 }

@@ -5,11 +5,9 @@ pub mod app_tile;
 pub mod art;
 pub mod art_size;
 pub mod audio_control;
-pub mod audio_health;
+pub use lumina_video_core::metrics::audio_health;
 pub mod audio_plan;
-#[cfg(all(target_os = "linux", feature = "desktop"))]
-pub mod audio_probe;
-pub mod av_offset;
+pub use lumina_video_core::metrics::av_offset;
 pub mod bar_text;
 pub mod bench;
 pub mod busy;
@@ -17,17 +15,12 @@ pub mod busy;
 pub mod cec_link;
 pub mod cli;
 pub mod clipboard;
-#[cfg(all(target_os = "linux", feature = "desktop"))]
-pub mod colour_probe;
 pub mod config;
 pub mod config_access;
 pub mod controls;
 pub mod cursor_policy;
 pub mod data;
 pub mod debug_osd;
-#[cfg(all(target_os = "linux", feature = "desktop"))]
-pub mod decoder_probe;
-pub mod deinterlace;
 pub mod deinterlace_prefs;
 pub mod device_input;
 pub mod diag;
@@ -73,9 +66,7 @@ pub mod live_paint;
 pub mod live_prefs;
 pub mod live_rows;
 pub mod logging;
-#[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]
-pub mod lumina_deint;
-#[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]
+#[cfg(any(feature = "desktop", feature = "android", feature = "ios"))]
 pub mod lumina_player;
 pub mod measure;
 pub mod menu_panel;
@@ -99,11 +90,11 @@ pub mod pick_cards;
 pub mod platform;
 #[cfg(all(target_os = "linux", any(feature = "desktop", feature = "webos")))]
 pub mod play_cli;
-pub mod source_cli;
 pub mod play_failure;
 pub mod play_metrics;
 pub mod playback;
 pub mod playback_info;
+pub mod playback_options;
 pub mod player;
 pub mod playing_guide;
 pub mod power_gate;
@@ -112,10 +103,6 @@ pub mod power_health;
 #[cfg(feature = "os")]
 pub mod present;
 pub mod programme_card;
-#[cfg(all(target_os = "linux", feature = "desktop"))]
-pub mod pw_xruns;
-#[cfg(all(target_os = "linux", feature = "desktop"))]
-pub mod radio_player;
 pub mod radio_screen;
 #[cfg(test)]
 mod rearm_registry;
@@ -125,29 +112,23 @@ pub mod settings_registry;
 pub mod settings_rows;
 pub mod setup_cards;
 pub mod shell_notes;
-#[cfg(all(target_os = "linux", feature = "desktop"))]
-pub mod soft_nv12;
+pub mod source_cli;
 pub mod splash;
 pub mod stream_need;
-#[cfg(all(target_os = "linux", feature = "desktop"))]
-pub mod stream_tap;
 pub mod view_about;
 pub mod view_fixmatch;
-pub mod playback_options;
-pub mod view_playback_options;
 pub mod view_live;
 pub mod view_logs;
 pub mod view_metadata;
+pub mod view_playback_options;
 #[cfg(feature = "os")]
 pub mod view_power;
 pub mod view_scan;
 pub mod view_tuner;
-pub mod zap_stages;
 pub use glass_bench_render::governor as quality_ladder;
+pub use lumina_video_core::metrics::zap_stages;
 pub mod presented_player;
 pub mod remote_boot;
-#[cfg(all(target_os = "linux", feature = "desktop"))]
-pub mod scan_probe;
 pub mod scenes;
 pub mod screensaver;
 pub mod setup_boot;

@@ -88,7 +88,12 @@ impl PlayingGuide {
     }
 
     pub fn stale(&self, now: i64, lineup_len: usize, reading_now_next: bool) -> bool {
-        let key = (now, self.revision, self.loading(reading_now_next), lineup_len);
+        let key = (
+            now,
+            self.revision,
+            self.loading(reading_now_next),
+            lineup_len,
+        );
         self.id.is_some() && self.shown.as_ref().is_none_or(|(k, _)| *k != key)
     }
 

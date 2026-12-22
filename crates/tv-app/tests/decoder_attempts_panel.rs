@@ -27,10 +27,10 @@ const GPU0: &str = "hwmedia:nvidia:0000:01:00.0";
 const GPU1: &str = "hwmedia:nvidia:0000:21:00.0";
 
 fn options() -> DecodeOptions {
-    let devices: Vec<tv_app::decoder_probe::Device> = ["0000:01:00.0", "0000:21:00.0"]
+    let devices: Vec<lumina_video_core::decode_open::Device> = ["0000:01:00.0", "0000:21:00.0"]
         .iter()
         .enumerate()
-        .map(|(index, node)| tv_app::decoder_probe::Device {
+        .map(|(index, node)| lumina_video_core::decode_open::Device {
             backend: "nvidia",
             index,
             ordinal: index,
@@ -39,11 +39,11 @@ fn options() -> DecodeOptions {
         .collect();
     let mut candidates: Vec<_> = devices
         .iter()
-        .map(tv_app::decoder_probe::candidate_of)
+        .map(lumina_video_core::decode_open::Device::candidate)
         .collect();
     candidates.push(
         tv_core::media_policy::decode_attempts::DecodeCandidate::software(
-            tv_app::decoder_probe::SOFTWARE,
+            lumina_video_core::decode_open::SOFTWARE,
             0,
         ),
     );

@@ -71,8 +71,12 @@ impl ListScroll {
         reduced: bool,
     ) -> f32 {
         let target = span.map_or(0.0, |(start, size)| {
-            glass_bench_core::scroll::ScrollTarget::new(crate::ui::scroll_anchor())
-                .offset_for(start, size.min(view), content, view)
+            glass_bench_core::scroll::ScrollTarget::new(crate::ui::scroll_anchor()).offset_for(
+                start,
+                size.min(view),
+                content,
+                view,
+            )
         });
         let offset = self.resolve(target, content, view, reduced);
         if self.follow.get() {

@@ -32,22 +32,21 @@ pub fn hw_colour(info: &ColourInfo) -> (hwmedia::ColorSpace, Option<hwmedia::Hdr
             Range::Unspecified => hwmedia::Range::Unspecified,
         },
     };
-    let hdr = matches!(color.transfer, hwmedia::Transfer::Pq | hwmedia::Transfer::Hlg).then(|| {
-        hwmedia::HdrMetadata {
-            mastering: info.mastering.as_ref().map(|m| hwmedia::MasteringDisplay {
-                red: [m.red.0, m.red.1],
-                green: [m.green.0, m.green.1],
-                blue: [m.blue.0, m.blue.1],
-                white: [m.white.0, m.white.1],
-                max_luminance: m.max_nits,
-                min_luminance: m.min_nits,
-            }),
-            max_content_light_level: info.content_light.as_ref().map(|c| u32::from(c.max_cll)),
-            max_frame_average_light_level: info
-                .content_light
-                .as_ref()
-                .map(|c| u32::from(c.max_fall)),
-        }
+    let hdr = matches!(
+        color.transfer,
+        hwmedia::Transfer::Pq | hwmedia::Transfer::Hlg
+    )
+    .then(|| hwmedia::HdrMetadata {
+        mastering: info.mastering.as_ref().map(|m| hwmedia::MasteringDisplay {
+            red: [m.red.0, m.red.1],
+            green: [m.green.0, m.green.1],
+            blue: [m.blue.0, m.blue.1],
+            white: [m.white.0, m.white.1],
+            max_luminance: m.max_nits,
+            min_luminance: m.min_nits,
+        }),
+        max_content_light_level: info.content_light.as_ref().map(|c| u32::from(c.max_cll)),
+        max_frame_average_light_level: info.content_light.as_ref().map(|c| u32::from(c.max_fall)),
     });
     (color, hdr)
 }
@@ -269,7 +268,11 @@ mod tests {
         assert_eq!(hdr, None);
     }
 
-    fn dv(profile: lumina_video_core::colour::DolbyVisionProfile, el: bool, compat: u8) -> DolbyVisionInfo {
+    fn dv(
+        profile: lumina_video_core::colour::DolbyVisionProfile,
+        el: bool,
+        compat: u8,
+    ) -> DolbyVisionInfo {
         DolbyVisionInfo {
             profile,
             level: 6,
@@ -310,17 +313,33 @@ mod tests {
         for (info, profile, track) in cases {
             let route = DolbyVisionRoute::plan(info);
             let sent = hw_dolby_vision(&route.sent());
-            assert_eq!((sent.profile, sent.track_type()), (profile, track), "{info:?}");
+            assert_eq!(
+                (sent.profile, sent.track_type()),
+                (profile, track),
+                "{info:?}"
+            );
             let row = dolby_vision_row(&tv(true, None), &Codec::Hevc, route);
             assert_eq!(row.state, OptionState::Chosen, "{row:?}");
-            assert!(row.name.starts_with(&format!("Dolby Vision profile {profile}")), "{row:?}");
+            assert!(
+                row.name
+                    .starts_with(&format!("Dolby Vision profile {profile}")),
+                "{row:?}"
+            );
             let row = dolby_vision_row(&tv(false, None), &Codec::Hevc, route);
             assert_eq!(row.state, OptionState::Refused);
             assert!(row.reason.contains("does not list Dolby Vision"), "{row:?}");
-            let row = dolby_vision_row(&tv(false, Some("not read: no luna-send")), &Codec::Hevc, route);
+            let row = dolby_vision_row(
+                &tv(false, Some("not read: no luna-send")),
+                &Codec::Hevc,
+                route,
+            );
             assert!(row.reason.contains("no luna-send"), "{row:?}");
         }
-        let p7 = dolby_vision_row(&tv(true, None), &Codec::Hevc, DolbyVisionRoute::plan(dv(P::P7, true, 6)));
+        let p7 = dolby_vision_row(
+            &tv(true, None),
+            &Codec::Hevc,
+            DolbyVisionRoute::plan(dv(P::P7, true, 6)),
+        );
         assert!(p7.reason.contains("enhancement layer dropped"), "{p7:?}");
     }
 }

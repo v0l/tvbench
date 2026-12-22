@@ -132,7 +132,9 @@ pub fn programme_info(
     });
     let (fraction, elapsed, remaining) = match current {
         Some(c) if c.end_secs > c.start_secs => (
-            Some(((now - c.start_secs) as f32 / (c.end_secs - c.start_secs) as f32).clamp(0.0, 1.0)),
+            Some(
+                ((now - c.start_secs) as f32 / (c.end_secs - c.start_secs) as f32).clamp(0.0, 1.0),
+            ),
             (now - c.start_secs).max(0),
             (c.end_secs - now).max(0),
         ),
@@ -310,7 +312,15 @@ mod tests {
     }
 
     fn info_at(guide: &[Programme], now: i64, offset: Option<i32>, loading: bool) -> ProgrammeInfo {
-        programme_info(&MediaId::new("t", "a"), "1".into(), "One", guide, now, offset, loading)
+        programme_info(
+            &MediaId::new("t", "a"),
+            "1".into(),
+            "One",
+            guide,
+            now,
+            offset,
+            loading,
+        )
     }
 
     #[test]
@@ -359,7 +369,10 @@ mod tests {
     #[test]
     fn a_programme_across_midnight_keeps_one_fraction() {
         let day = 86_400;
-        let g = vec![prog("Late", day - 1800, day + 1800), prog("Early", day + 1800, day + 5400)];
+        let g = vec![
+            prog("Late", day - 1800, day + 1800),
+            prog("Early", day + 1800, day + 5400),
+        ];
         let i = info_at(&g, day + 900, Some(0), false);
         assert_eq!(i.fraction, Some(0.75));
         assert_eq!(i.times_text().unwrap(), "23:30 to 00:30, 15 min left");
@@ -371,8 +384,14 @@ mod tests {
         let g = vec![prog("A", 82_800, 86_400 + 3600)];
         let winter = info_at(&g, 83_000, Some(0), false);
         let summer = info_at(&g, 83_000, Some(60), false);
-        assert_eq!(winter.times_text().unwrap(), "23:00 to 01:00, 1 h 57 min left");
-        assert_eq!(summer.times_text().unwrap(), "00:00 to 02:00, 1 h 57 min left");
+        assert_eq!(
+            winter.times_text().unwrap(),
+            "23:00 to 01:00, 1 h 57 min left"
+        );
+        assert_eq!(
+            summer.times_text().unwrap(),
+            "00:00 to 02:00, 1 h 57 min left"
+        );
         assert_eq!(winter.fraction, summer.fraction);
         assert_eq!(info_at(&g, 83_000, Some(-90), false).hm(82_800), "21:30");
     }

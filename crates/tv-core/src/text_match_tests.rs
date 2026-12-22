@@ -34,7 +34,12 @@ fn rte_matches_accented_and_initials() {
 
 #[test]
 fn rte_beats_initials_and_stays_off_rewind_tv() {
-    let pool = ["Rewind TV", "Raidió Teilifís Éireann", "RTÉ One HD", "RTE 2"];
+    let pool = [
+        "Rewind TV",
+        "Raidió Teilifís Éireann",
+        "RTÉ One HD",
+        "RTE 2",
+    ];
     let got = ranked("rte", &pool);
     assert_eq!(got, vec!["RTE 2", "RTÉ One HD", "Raidió Teilifís Éireann"]);
     assert_eq!(score("rte", "Rewind TV"), None);
@@ -63,10 +68,16 @@ fn number_words_and_joined_forms_agree() {
 #[test]
 fn titles_in_any_order_and_with_punctuation() {
     assert_eq!(
-        tier("harry potter", "Harry Potter and the Philosopher's Stone (2001)"),
+        tier(
+            "harry potter",
+            "Harry Potter and the Philosopher's Stone (2001)"
+        ),
         Some(Tier::PrefixWhole)
     );
-    assert_eq!(tier("lord rings", "The Lord of the Rings"), Some(Tier::AllTokens));
+    assert_eq!(
+        tier("lord rings", "The Lord of the Rings"),
+        Some(Tier::AllTokens)
+    );
     assert_eq!(tier("spiderman", "Spider-Man"), Some(Tier::Joined));
     assert_eq!(tier("news bbc", "BBC News HD"), Some(Tier::AllTokens));
     assert_eq!(tier("tom and jerry", "Tom & Jerry"), Some(Tier::Exact));
@@ -86,7 +97,10 @@ fn typos_within_the_length_rule() {
     assert_eq!(tier("bbcc one", "BBC One Yks HD"), Some(Tier::Fuzzy));
     assert_eq!(tier("chanel 4", "Channel 4 HD"), Some(Tier::Fuzzy));
     assert_eq!(
-        tier("harry poter", "Harry Potter and the Philosopher's Stone (2001)"),
+        tier(
+            "harry poter",
+            "Harry Potter and the Philosopher's Stone (2001)"
+        ),
         Some(Tier::Fuzzy)
     );
     assert_eq!(tier("hary potter", "Harry Potter"), Some(Tier::Fuzzy));
@@ -144,17 +158,30 @@ fn match_spans_cover_the_matched_text() {
     let s: Vec<&str> = highlight("rte", t).into_iter().map(|r| &t[r]).collect();
     assert_eq!(s, vec!["R", "T", "É"]);
     let t = "The Lord of the Rings";
-    let s: Vec<&str> = highlight("rings lord", t).into_iter().map(|r| &t[r]).collect();
+    let s: Vec<&str> = highlight("rings lord", t)
+        .into_iter()
+        .map(|r| &t[r])
+        .collect();
     assert_eq!(s, vec!["Lord", "Rings"]);
     let t = "Channel 4 HD";
-    let s: Vec<&str> = highlight("chanel 4", t).into_iter().map(|r| &t[r]).collect();
+    let s: Vec<&str> = highlight("chanel 4", t)
+        .into_iter()
+        .map(|r| &t[r])
+        .collect();
     assert_eq!(s, vec!["Channel", "4"]);
     assert!(highlight("zzz", t).is_empty());
 }
 
 #[test]
 fn spans_are_always_valid_char_boundaries() {
-    let cands = ["RTÉ One", "Zürich", "日本語のタイトル", "Привет мир", "ǅ ß æ Œ", "e\u{301}cole"];
+    let cands = [
+        "RTÉ One",
+        "Zürich",
+        "日本語のタイトル",
+        "Привет мир",
+        "ǅ ß æ Œ",
+        "e\u{301}cole",
+    ];
     for c in cands {
         for q in ["rte", "zur", "日本", "привет", "ss", "ae", "ecole", "mir"] {
             for r in highlight(q, c) {
@@ -195,14 +222,24 @@ fn genre_hits_rank_below_title_hits() {
         .score_item("Quiet Machines", &["Drama".to_string()])
         .unwrap();
     assert!(a > b);
-    assert!(Matcher::new("dram").score_item("Quiet", &["Sci-Fi".to_string()]).is_none());
+    assert!(
+        Matcher::new("dram")
+            .score_item("Quiet", &["Sci-Fi".to_string()])
+            .is_none()
+    );
 }
 
 #[test]
 fn closest_suggests_the_best_fuzzy_candidate() {
     let all = names();
-    assert_eq!(closest("chanel 4", all.iter().copied()), Some("Channel 4 HD".to_string()));
-    assert_eq!(closest("bbc on", ["BBC One", "ITV"]), Some("BBC One".to_string()));
+    assert_eq!(
+        closest("chanel 4", all.iter().copied()),
+        Some("Channel 4 HD".to_string())
+    );
+    assert_eq!(
+        closest("bbc on", ["BBC One", "ITV"]),
+        Some("BBC One".to_string())
+    );
     assert_eq!(closest("xyz", all.iter().copied()), None);
     assert_eq!(closest("qq", all.iter().copied()), None);
 }
@@ -211,19 +248,24 @@ struct Lcg(u64);
 
 impl Lcg {
     fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         self.0 >> 33
     }
 
     fn string(&mut self, alphabet: &[char], max: usize) -> String {
         let n = (self.next() as usize) % (max + 1);
-        (0..n).map(|_| alphabet[(self.next() as usize) % alphabet.len()]).collect()
+        (0..n)
+            .map(|_| alphabet[(self.next() as usize) % alphabet.len()])
+            .collect()
     }
 }
 
 const MIXED: &[char] = &[
-    'a', 'b', 'c', 'r', 't', 'e', 'é', 'É', ' ', ' ', '1', '2', '-', '&', '+', 'ß', 'ñ', 'ü', '日', 'я',
-    '\u{301}', '\u{0}', '😀', 'ǅ', 'ﬁ', '١',
+    'a', 'b', 'c', 'r', 't', 'e', 'é', 'É', ' ', ' ', '1', '2', '-', '&', '+', 'ß', 'ñ', 'ü', '日',
+    'я', '\u{301}', '\u{0}', '😀', 'ǅ', 'ﬁ', '١',
 ];
 
 #[test]
@@ -291,7 +333,10 @@ fn a_longer_query_never_matches_what_a_prefix_of_it_missed() {
         let short_tier = score(&q, c).map(|s| s.tier);
         let long_tier = score(&longer, c).map(|s| s.tier);
         if short_tier.is_none() && normalize(&q).chars().count() >= 4 {
-            assert!(long_tier.is_none() || long_tier == Some(Tier::Fuzzy), "{q:?} {longer:?} {c}");
+            assert!(
+                long_tier.is_none() || long_tier == Some(Tier::Fuzzy),
+                "{q:?} {longer:?} {c}"
+            );
         }
     }
 }
@@ -300,7 +345,10 @@ fn a_longer_query_never_matches_what_a_prefix_of_it_missed() {
 fn real_channel_queries_rank_the_expected_top_three() {
     let all = names();
     let cases: &[(&str, &[&str])] = &[
-        ("bbc 1", &["BBC One CI HD", "BBC One SW HD", "BBC One NI HD"]),
+        (
+            "bbc 1",
+            &["BBC One CI HD", "BBC One SW HD", "BBC One NI HD"],
+        ),
         ("bbc one", &["BBC One CI HD"]),
         ("bbc1", &["BBC One CI HD"]),
         ("bbcone", &["BBC One CI HD"]),
@@ -354,9 +402,14 @@ fn real_names_have_no_rte_and_no_noise() {
 
 #[test]
 fn rte_names_from_a_full_scan_rank_by_rule() {
-    let all: Vec<&str> = include_str!("../tests/fixtures/rte_names.txt").lines().collect();
+    let all: Vec<&str> = include_str!("../tests/fixtures/rte_names.txt")
+        .lines()
+        .collect();
     let first = |q: &str| ranked(q, &all);
-    assert_eq!(first("rte")[..4], ["RTÉ2", "RTÉ One", "RTÉ Radio 1", "RTÉ News Now"]);
+    assert_eq!(
+        first("rte")[..4],
+        ["RTÉ2", "RTÉ One", "RTÉ Radio 1", "RTÉ News Now"]
+    );
     assert_eq!(first("rte")[4], "RTÉjr");
     assert_eq!(first("rte one")[0], "RTÉ One");
     assert_eq!(first("rte 2")[0], "RTÉ2");
@@ -391,7 +444,16 @@ fn search_over_twenty_thousand_candidates_p99_is_inside_the_key_repeat_interval(
                 .join(" ")
         })
         .collect();
-    let queries = ["rte", "lord rings", "chanel 4", "harry poter", "sky news", "zurich", "bbc 1", "xyzzy"];
+    let queries = [
+        "rte",
+        "lord rings",
+        "chanel 4",
+        "harry poter",
+        "sky news",
+        "zurich",
+        "bbc 1",
+        "xyzzy",
+    ];
     let mut times = Vec::new();
     for run in 0..2 {
         let mut run_times = Vec::new();
@@ -408,7 +470,9 @@ fn search_over_twenty_thousand_candidates_p99_is_inside_the_key_repeat_interval(
             "run {run}: median {:.2} ms, p99 {:.2} ms, load {}",
             run_times[run_times.len() / 2],
             run_times[run_times.len() * 99 / 100],
-            std::fs::read_to_string("/proc/loadavg").unwrap_or_default().trim()
+            std::fs::read_to_string("/proc/loadavg")
+                .unwrap_or_default()
+                .trim()
         );
         times.extend(run_times);
     }
@@ -416,7 +480,13 @@ fn search_over_twenty_thousand_candidates_p99_is_inside_the_key_repeat_interval(
     let p99 = times[times.len() * 99 / 100];
     let median = times[times.len() / 2];
     let repeat_ms = f64::from(crate::focus::InputConfig::default().repeat_interval) * 1000.0;
-    println!("20000 candidates: median {median:.2} ms, p99 {p99:.2} ms, frame 16.7 ms, key repeat interval {repeat_ms:.0} ms");
-    let budget = if cfg!(debug_assertions) { repeat_ms * 10.0 } else { repeat_ms };
+    println!(
+        "20000 candidates: median {median:.2} ms, p99 {p99:.2} ms, frame 16.7 ms, key repeat interval {repeat_ms:.0} ms"
+    );
+    let budget = if cfg!(debug_assertions) {
+        repeat_ms * 10.0
+    } else {
+        repeat_ms
+    };
     assert!(p99 < budget, "p99 {p99:.2} ms over {budget} ms");
 }

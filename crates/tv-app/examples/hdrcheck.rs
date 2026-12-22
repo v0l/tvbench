@@ -89,7 +89,7 @@ fn main() {
         );
     }
     if std::env::var_os("HDRCHECK_SOFTWARE").is_some() {
-        tv_app::decoder_probe::force_software(true);
+        lumina_video_core::decode_open::force_software(true);
     }
     let dir = tv_app::config::config_dir();
     let (mut registry, _) = tv_app::data::registry_from_config_dir();

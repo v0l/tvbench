@@ -92,7 +92,7 @@ wgpu 30 can request it. `SurfaceConfiguration::color_space` takes `SurfaceColorS
 On Linux with Hyprland and NVIDIA this is the whole request: the Vulkan driver sends the compositor a BT.2020 PQ image description, and with `cm_auto_hdr` Hyprland switches the connector to `BT2020_RGB` with a PQ metadata blob built from the panel's EDID while the window is fullscreen. A tiled window stays SDR on the link and the compositor converts. Run on a real display, see [status.md](status.md):
 
 ```
-TVBENCH_SKIP_SETUP=1 TVBENCH_KIOSK=1 TVBENCH_DECODE=software \
+TVBENCH_SKIP_SETUP=1 TVBENCH_KIOSK=1 LUMINA_DECODE=software \
   tvbench --bench --bench-scenarios DIR --bench-scenario NAME --bench-item /path/clip/hdr10.mp4
 ```
 

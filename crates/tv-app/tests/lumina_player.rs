@@ -479,12 +479,12 @@ fn a_software_decoded_hdr10_file_keeps_ten_bit_frames_and_its_colour() {
         return;
     };
     lumina_video_core::audio_output::set_null_output(true);
-    tv_app::decoder_probe::force_software(true);
+    lumina_video_core::decode_open::force_software(true);
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     let path = format!("{}/tests/data/hdr10.mp4", env!("CARGO_MANIFEST_DIR"));
     p.start(&format!("file://{path}"), 0).unwrap();
     pump(&mut p, 30, |_, p| p.has_frame() && p.colour().is_some());
-    tv_app::decoder_probe::force_software(false);
+    lumina_video_core::decode_open::force_software(false);
     let colour = p.colour().unwrap();
     assert_eq!(colour.range, tv_core::colour::VideoRange::Hdr10);
     let format = p.frame_format().unwrap();
@@ -530,13 +530,13 @@ fn a_gpu_without_sixteen_bit_textures_plays_a_ten_bit_file_without_validation_er
     );
     let gpu = std::sync::Arc::new(gpu);
     lumina_video_core::audio_output::set_null_output(true);
-    tv_app::decoder_probe::force_software(true);
+    lumina_video_core::decode_open::force_software(true);
     let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
     let mut p = LuminaPlayer::new(gpu.clone(), SCENE_FORMAT);
     let path = format!("{}/tests/data/hdr10.mp4", env!("CARGO_MANIFEST_DIR"));
     p.start(&format!("file://{path}"), 0).unwrap();
     pump(&mut p, 30, |_, p| p.has_frame() && p.colour().is_some());
-    tv_app::decoder_probe::force_software(false);
+    lumina_video_core::decode_open::force_software(false);
     let error = pollster::block_on(scope.pop());
     assert!(error.is_none(), "{error:?}");
 }
@@ -569,12 +569,12 @@ fn a_gpu_validation_error_ends_the_playback_with_a_shown_failure() {
     tv_app::diag::install_gpu_handlers(&gpu.device, None);
     let gpu = std::sync::Arc::new(gpu);
     lumina_video_core::audio_output::set_null_output(true);
-    tv_app::decoder_probe::force_software(true);
+    lumina_video_core::decode_open::force_software(true);
     let mut p = LuminaPlayer::new(gpu.clone(), SCENE_FORMAT);
     let path = format!("{}/tests/data/hdr10.mp4", env!("CARGO_MANIFEST_DIR"));
     p.start(&format!("file://{path}"), 0).unwrap();
     pump(&mut p, 30, |_, p| p.has_frame());
-    tv_app::decoder_probe::force_software(false);
+    lumina_video_core::decode_open::force_software(false);
     let _rejected = gpu.device.create_texture(&wgpu::TextureDescriptor {
         label: Some("injected"),
         size: wgpu::Extent3d {
@@ -608,16 +608,16 @@ fn a_hardware_decoded_hdr10_file_reads_hardware_and_keeps_ten_bit_frames() {
     let Some(gpu) = lavapipe_gpu() else {
         return;
     };
-    if tv_app::decoder_probe::devices().is_empty() {
+    if lumina_video_core::decode_open::devices().is_empty() {
         return;
     }
     lumina_video_core::audio_output::set_null_output(true);
-    tv_app::decoder_probe::force_hardware();
+    lumina_video_core::decode_open::force_hardware();
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     let path = format!("{}/tests/data/hdr10.mp4", env!("CARGO_MANIFEST_DIR"));
     p.start(&format!("file://{path}"), 0).unwrap();
     pump(&mut p, 30, |_, p| p.has_frame() && p.colour().is_some());
-    tv_app::decoder_probe::force_software(false);
+    lumina_video_core::decode_open::force_software(false);
     let pick = p.reading().decoder.expect("decoder row");
     if !pick.hardware && !pick.attempts.is_empty() && pick.attempts.iter().all(|a| !a.ok) {
         eprintln!("skipped, every hardware decoder refused: {pick:?}");

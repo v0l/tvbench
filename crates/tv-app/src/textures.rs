@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use glass_bench_render::{Renderer, TextureId};
 use tv_core::geom::Color;
 use tv_core::media::{ImageKind, MediaItem};
 use tv_core::motion::{Ease, Tween};
-use glass_bench_render::{Renderer, TextureId};
 
 use crate::art::{self, Style};
 use crate::art_size::{self, Limits, Role};
@@ -353,7 +353,11 @@ impl Textures {
     pub fn want_backdrop(&mut self, plan: &BackdropPlan) {
         self.want(plan.placeholder.0.clone(), plan.placeholder.1);
         self.want(plan.full.0.clone(), plan.full.1);
-        let placeholder = (plan.placeholder.0.clone(), plan.placeholder.1.0, plan.placeholder.1.1);
+        let placeholder = (
+            plan.placeholder.0.clone(),
+            plan.placeholder.1.0,
+            plan.placeholder.1.1,
+        );
         let full = (plan.full.0.clone(), plan.full.1.0, plan.full.1.1);
         let at = self.groups.iter().position(|g| g.id == plan.group);
         let mut group = match at {
@@ -384,9 +388,13 @@ impl Textures {
         self.groups.push(group);
         while self.groups.len() > art_size::BACKDROP_LIVE_GROUPS {
             let g = self.groups.remove(0);
-            for k in [Some(g.placeholder.clone()), Some(g.full.clone()), g.stale.clone()]
-                .into_iter()
-                .flatten()
+            for k in [
+                Some(g.placeholder.clone()),
+                Some(g.full.clone()),
+                g.stale.clone(),
+            ]
+            .into_iter()
+            .flatten()
             {
                 self.remove_slot(&k);
             }
@@ -403,7 +411,10 @@ impl Textures {
     }
 
     fn drop_slot(&mut self, key: &SlotKey, keep_for: &Group) {
-        if *key == keep_for.full || *key == keep_for.placeholder || keep_for.stale.as_ref() == Some(key) {
+        if *key == keep_for.full
+            || *key == keep_for.placeholder
+            || keep_for.stale.as_ref() == Some(key)
+        {
             return;
         }
         self.remove_slot(key);
@@ -418,11 +429,11 @@ impl Textures {
         if over.map(|o| o.fade >= 1.0).unwrap_or(false) {
             return (None, over);
         }
-        let under = g
-            .stale
-            .as_ref()
-            .and_then(get)
-            .or_else(|| (g.placeholder != g.full).then(|| get(&g.placeholder)).flatten());
+        let under = g.stale.as_ref().and_then(get).or_else(|| {
+            (g.placeholder != g.full)
+                .then(|| get(&g.placeholder))
+                .flatten()
+        });
         (under, over)
     }
 

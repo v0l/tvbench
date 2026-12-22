@@ -199,7 +199,9 @@ mod tests {
 
     #[test]
     fn a_short_list_that_scrolls_when_short_still_reaches_the_line() {
-        let spec = ScrollSpec::new(900.0, 1000.0, A).end_at_anchor().scroll_when_short();
+        let spec = ScrollSpec::new(900.0, 1000.0, A)
+            .end_at_anchor()
+            .scroll_when_short();
         let off = scroll_target(&spec, 700.0, 160.0);
         assert!(((780.0 - off) / 1000.0 - A).abs() < 0.001);
         assert_eq!(scroll_target(&spec, 100.0, 160.0), 0.0);
@@ -207,7 +209,9 @@ mod tests {
 
     #[test]
     fn the_last_row_stops_on_the_line_and_no_further() {
-        let spec = ScrollSpec::new(5040.0, 1000.0, A).end_at_anchor().last_row(4800.0, 200.0);
+        let spec = ScrollSpec::new(5040.0, 1000.0, A)
+            .end_at_anchor()
+            .last_row(4800.0, 200.0);
         let off = scroll_target(&spec, 4800.0, 200.0);
         assert!(((4900.0 - off) / 1000.0 - A).abs() < 0.001);
         assert!((spec.max_offset() - off).abs() < 0.001);

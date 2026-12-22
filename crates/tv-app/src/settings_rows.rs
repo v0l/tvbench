@@ -72,7 +72,11 @@ pub fn model(ctx: &Context, label: &dyn Fn(Pref) -> (String, String)) -> Setting
     SettingsModel::new(cats)
 }
 
-pub fn search(ctx: &Context, label: &dyn Fn(Pref) -> (String, String), query: &str) -> Vec<(Pref, Hit)> {
+pub fn search(
+    ctx: &Context,
+    label: &dyn Fn(Pref) -> (String, String),
+    query: &str,
+) -> Vec<(Pref, Hit)> {
     model(ctx, label)
         .search(query)
         .into_iter()
@@ -120,7 +124,10 @@ mod tests {
         for (old, pref) in [
             ("video/reduced-motion", Pref::ReducedMotion),
             ("playback/deinterlace", Pref::Deinterlace),
-            ("audio/audio-output", Pref::Audio(crate::audio_control::Row::Output)),
+            (
+                "audio/audio-output",
+                Pref::Audio(crate::audio_control::Row::Output),
+            ),
             ("live-tv/tuner-scan", Pref::TunerScan),
             ("metadata/metadata", Pref::Metadata),
             ("remote/key-hints", Pref::KeyHints),
@@ -139,7 +146,10 @@ mod tests {
     fn search_finds_rows_by_label_and_category() {
         let ctx = registry::everything_on();
         let label = |p: Pref| match p {
-            Pref::Deinterlace => ("Deinterlacing".to_string(), "Smooth interlaced video".to_string()),
+            Pref::Deinterlace => (
+                "Deinterlacing".to_string(),
+                "Smooth interlaced video".to_string(),
+            ),
             p => names(p),
         };
         let hits = search(&ctx, &label, "smooth");

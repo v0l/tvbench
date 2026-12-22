@@ -3662,7 +3662,7 @@ dependencies = [
 [[package]]
 name = "lumina-video-core"
 version = "0.2.2"
-source = "git+https://github.com/v0l/lumina-video.git?rev=267c4849014319bb88ef7db66835100338edef6f#267c4849014319bb88ef7db66835100338edef6f"
+source = "git+https://github.com/v0l/lumina-video.git?rev=ed954760d1a8c95739be5309ef6809b91d394d98#ed954760d1a8c95739be5309ef6809b91d394d98"
 dependencies = [
  "android-activity",
  "ash",
@@ -3700,6 +3700,7 @@ dependencies = [
  "pollster 0.4.0",
  "profiling",
  "rustls",
+ "serde",
  "serde_json",
  "symphonia-codec-aac",
  "symphonia-core",

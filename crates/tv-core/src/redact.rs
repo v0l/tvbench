@@ -73,7 +73,11 @@ const XTREAM_KINDS: [&str; 4] = ["live", "movie", "series", "timeshift"];
 
 fn is_secret_key(key: &str) -> bool {
     let k = key.to_lowercase();
-    SECRET_KEYS.contains(&k.as_str()) || k.ends_with("token") || k.ends_with("password") || k.ends_with("apikey") || k.ends_with("api_key")
+    SECRET_KEYS.contains(&k.as_str())
+        || k.ends_with("token")
+        || k.ends_with("password")
+        || k.ends_with("apikey")
+        || k.ends_with("api_key")
 }
 
 fn mask_query(query: &str) -> String {
@@ -155,7 +159,11 @@ fn mask_words(text: &str) -> String {
                 hide_next = true;
                 out.push_str(w);
             }
-            Some((k, v)) if !v.is_empty() && !v.starts_with("//") && is_secret_key(k.trim_start_matches(['"', '(', '[', '{'])) => {
+            Some((k, v))
+                if !v.is_empty()
+                    && !v.starts_with("//")
+                    && is_secret_key(k.trim_start_matches(['"', '(', '[', '{'])) =>
+            {
                 let sep = &trimmed[k.len()..k.len() + 1];
                 out.push_str(k);
                 out.push_str(sep);
@@ -172,16 +180,13 @@ pub fn redact(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     loop {
-        let next = rest
-            .match_indices("://")
-            .map(|(i, _)| i)
-            .find_map(|i| {
-                let start = rest[..i]
-                    .rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '+' || c == '-' || c == '.'))
-                    .map(|s| s + 1)
-                    .unwrap_or(0);
-                (start < i).then_some(start)
-            });
+        let next = rest.match_indices("://").map(|(i, _)| i).find_map(|i| {
+            let start = rest[..i]
+                .rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '+' || c == '-' || c == '.'))
+                .map(|s| s + 1)
+                .unwrap_or(0);
+            (start < i).then_some(start)
+        });
         let Some(at) = next else { break };
         out.push_str(&mask_words(&rest[..at]));
         let tail = &rest[at..];
@@ -219,14 +224,32 @@ mod tests {
     fn redact_table() {
         let cases = [
             ("https://host/path?token=abc", "https://host/path?token=*"),
-            ("https://h/Items?api_key=k1&x=2", "https://h/Items?api_key=*&x=2"),
+            (
+                "https://h/Items?api_key=k1&x=2",
+                "https://h/Items?api_key=*&x=2",
+            ),
             ("http://bob:pw@h:8080/a.m3u", "http://*@h:8080/a.m3u"),
             ("http://h/live/bob/pw1/123.ts", "http://h/live/*/*/123.ts"),
-            ("http://h/get.php?username=bob&password=pw1&type=m3u", "http://h/get.php?username=*&password=*&type=m3u"),
-            ("rtsp://u:p@satip.lan:554/?freq=10847&pids=0", "rtsp://*@satip.lan:554/?freq=10847&pids=0"),
-            ("http://h:8875/?freq=10847&pids=0,17", "http://h:8875/?freq=10847&pids=0,17"),
-            ("fetch (https://api.example/3/movie?api_key=Z) failed", "fetch (https://api.example/3/movie?api_key=*) failed"),
-            ("header Authorization: Bearer eyJabc next", "header Authorization: Bearer * next"),
+            (
+                "http://h/get.php?username=bob&password=pw1&type=m3u",
+                "http://h/get.php?username=*&password=*&type=m3u",
+            ),
+            (
+                "rtsp://u:p@satip.lan:554/?freq=10847&pids=0",
+                "rtsp://*@satip.lan:554/?freq=10847&pids=0",
+            ),
+            (
+                "http://h:8875/?freq=10847&pids=0,17",
+                "http://h:8875/?freq=10847&pids=0,17",
+            ),
+            (
+                "fetch (https://api.example/3/movie?api_key=Z) failed",
+                "fetch (https://api.example/3/movie?api_key=*) failed",
+            ),
+            (
+                "header Authorization: Bearer eyJabc next",
+                "header Authorization: Bearer * next",
+            ),
             ("X-Emby-Token: abc123", "X-Emby-Token: *"),
             ("sign in password=hunter2 ok", "sign in password=* ok"),
             ("AccessToken=tok42", "AccessToken=*"),
@@ -240,7 +263,10 @@ mod tests {
 
     #[test]
     fn a_place_is_a_host_or_a_file_name_never_a_folder() {
-        assert_eq!(place("https://u:p@jf.lan:8096/Videos/1?api_key=k"), "https://jf.lan:8096");
+        assert_eq!(
+            place("https://u:p@jf.lan:8096/Videos/1?api_key=k"),
+            "https://jf.lan:8096"
+        );
         assert_eq!(place("rtsp://box:554/?freq=10847"), "rtsp://box:554");
         assert_eq!(place("/home/a/Films/Up.mkv"), "file Up.mkv");
         assert_eq!(place("file:///srv/media/x.ts"), "file x.ts");

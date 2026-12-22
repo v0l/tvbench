@@ -52,8 +52,16 @@ impl MetadataService for Fake {
     fn attribution(&self) -> &'static str {
         notice_of(self.id)
     }
-    fn search(&self, _k: SearchKind, title: &str, year: Option<u16>) -> MetadataResult<Vec<Candidate>> {
-        self.calls.lock().unwrap().push(format!("search {title} {year:?}"));
+    fn search(
+        &self,
+        _k: SearchKind,
+        title: &str,
+        year: Option<u16>,
+    ) -> MetadataResult<Vec<Candidate>> {
+        self.calls
+            .lock()
+            .unwrap()
+            .push(format!("search {title} {year:?}"));
         if *self.down.lock().unwrap() {
             return Err(MetadataError::Offline);
         }
@@ -65,7 +73,11 @@ impl MetadataService for Fake {
         if *self.down.lock().unwrap() {
             return Err(MetadataError::Offline);
         }
-        let c = self.catalogue.iter().find(|c| c.id == id).ok_or(MetadataError::NotFound)?;
+        let c = self
+            .catalogue
+            .iter()
+            .find(|c| c.id == id)
+            .ok_or(MetadataError::NotFound)?;
         Ok(Metadata {
             service: self.id.into(),
             id: id.into(),
@@ -82,7 +94,10 @@ impl MetadataService for Fake {
         })
     }
     fn episode(&self, show: &str, s: u32, e: u32) -> MetadataResult<EpisodeMeta> {
-        self.calls.lock().unwrap().push(format!("episode {show} {s} {e}"));
+        self.calls
+            .lock()
+            .unwrap()
+            .push(format!("episode {show} {s} {e}"));
         Ok(EpisodeMeta {
             title: Some(format!("Ep {e} name")),
             overview: Some("An episode.".into()),
@@ -141,21 +156,31 @@ fn on(r: &Rig, mode: Mode) {
 fn nothing_is_sent_while_the_setting_is_off() {
     let r = rig(&[("1", "Evening Orchestra", Some(2023))]);
     let mut m = movie("Evening Orchestra (2023)");
-    assert_eq!(r.enricher.enrich("folder", &mut m, None, true), Outcome::Off);
+    assert_eq!(
+        r.enricher.enrich("folder", &mut m, None, true),
+        Outcome::Off
+    );
     assert!(r.tmdb.calls().is_empty());
     assert!(m.overview.is_none());
 }
 
 #[test]
 fn a_confident_match_fills_the_item() {
-    let r = rig(&[("1", "Evening Orchestra", Some(2023)), ("2", "Other Film", Some(1999))]);
+    let r = rig(&[
+        ("1", "Evening Orchestra", Some(2023)),
+        ("2", "Other Film", Some(1999)),
+    ]);
     on(&r, Mode::Tmdb);
     let mut m = movie("Evening Orchestra (2023)");
     let o = r.enricher.enrich("folder", &mut m, None, true);
     assert!(matches!(o, Outcome::Filled { .. }), "{o:?}");
     assert_eq!(m.overview.as_deref(), Some("About Evening Orchestra"));
     assert_eq!(m.metadata_from.as_deref(), Some("TMDB"));
-    assert!(m.artwork.iter().any(|i| i.kind == ImageKind::Poster && i.url.is_some()));
+    assert!(
+        m.artwork
+            .iter()
+            .any(|i| i.kind == ImageKind::Poster && i.url.is_some())
+    );
     assert_eq!(m.genres, vec!["Drama".to_string()]);
 }
 
@@ -186,7 +211,10 @@ fn a_wrong_match_stays_unmatched() {
         on(&r, Mode::Tmdb);
         let mut m = movie(name);
         let o = r.enricher.enrich("folder", &mut m, None, true);
-        assert!(matches!(o, Outcome::Unmatched { .. }), "{name} vs {cand}: {o:?}");
+        assert!(
+            matches!(o, Outcome::Unmatched { .. }),
+            "{name} vs {cand}: {o:?}"
+        );
         assert!(m.overview.is_none(), "{name} was filled from {cand}");
     }
 }
@@ -194,7 +222,11 @@ fn a_wrong_match_stays_unmatched() {
 #[test]
 fn right_matches_survive_punctuation_and_case() {
     let pairs = [
-        ("The.Lantern.Maze.1999.1080p.BluRay.x264-GRP.mkv", "The Lantern Maze", Some(1999)),
+        (
+            "The.Lantern.Maze.1999.1080p.BluRay.x264-GRP.mkv",
+            "The Lantern Maze",
+            Some(1999),
+        ),
         ("Star-Weaver (2002)", "Star-Weaver", Some(2002)),
         ("TIN-PILOT (2008)", "Tin·Pilot", Some(2008)),
         ("Celine (2001)", "Céline", Some(2001)),
@@ -206,20 +238,35 @@ fn right_matches_survive_punctuation_and_case() {
         on(&r, Mode::Tmdb);
         let mut m = movie(name);
         let o = r.enricher.enrich("folder", &mut m, None, true);
-        assert!(matches!(o, Outcome::Filled { .. }), "{name} vs {cand}: {o:?}");
+        assert!(
+            matches!(o, Outcome::Filled { .. }),
+            "{name} vs {cand}: {o:?}"
+        );
     }
 }
 
 #[test]
 fn the_default_threshold_sits_between_the_right_and_wrong_pairs() {
     let right = [
-        confidence("The Lantern Maze", Some(1999), &cand("The Lantern Maze", Some(1999))),
+        confidence(
+            "The Lantern Maze",
+            Some(1999),
+            &cand("The Lantern Maze", Some(1999)),
+        ),
         confidence("Celine", Some(2001), &cand("Céline", Some(2001))),
-        confidence("Evening Orchestra", Some(2023), &cand("Evening Orchestra", Some(2024))),
+        confidence(
+            "Evening Orchestra",
+            Some(2023),
+            &cand("Evening Orchestra", Some(2024)),
+        ),
         confidence("Star Weaver", Some(2002), &cand("Star-Weaver", Some(2002))),
     ];
     let wrong = [
-        confidence("Evening Orchestra", Some(2023), &cand("The Evening Star", Some(1996))),
+        confidence(
+            "Evening Orchestra",
+            Some(2023),
+            &cand("The Evening Star", Some(1996)),
+        ),
         confidence("Paper Harbour", Some(2017), &cand("Paper Moon", Some(1973))),
         confidence("Ember", Some(1995), &cand("Ember", Some(2013))),
         confidence("Lighthouse Row", None, &cand("Lighthouse", Some(2019))),
@@ -259,27 +306,52 @@ fn a_raised_threshold_leaves_a_borderline_pair_unmatched() {
 
 #[test]
 fn an_id_hint_beats_the_search() {
-    let r = rig(&[("1", "Evening Orchestra", Some(2023)), ("777", "Completely Different", Some(1960))]);
+    let r = rig(&[
+        ("1", "Evening Orchestra", Some(2023)),
+        ("777", "Completely Different", Some(1960)),
+    ]);
     on(&r, Mode::Tmdb);
     let mut m = movie("Evening Orchestra (2023) {tmdb-777}");
     let o = r.enricher.enrich("folder", &mut m, None, true);
-    assert_eq!(o, Outcome::Filled { service: TMDB.into(), id: "777".into() });
+    assert_eq!(
+        o,
+        Outcome::Filled {
+            service: TMDB.into(),
+            id: "777".into()
+        }
+    );
     assert_eq!(m.overview.as_deref(), Some("About Completely Different"));
     assert!(r.tmdb.calls().iter().all(|c| !c.starts_with("search")));
 }
 
 #[test]
 fn a_chosen_match_is_stored_and_survives_a_new_enricher() {
-    let r = rig(&[("1", "Evening Orchestra", Some(2023)), ("2", "Evening Orchestras", Some(2023))]);
+    let r = rig(&[
+        ("1", "Evening Orchestra", Some(2023)),
+        ("2", "Evening Orchestras", Some(2023)),
+    ]);
     on(&r, Mode::Tmdb);
     let m = movie("Evening Orchestra (2023)");
     let key = m.id.to_string();
     r.enricher
-        .choose(&key, &Choice { service: TMDB.into(), kind: SearchKind::Movie, id: "2".into() })
+        .choose(
+            &key,
+            &Choice {
+                service: TMDB.into(),
+                kind: SearchKind::Movie,
+                id: "2".into(),
+            },
+        )
         .unwrap();
     let mut a = m.clone();
     let o = r.enricher.enrich("folder", &mut a, None, true);
-    assert_eq!(o, Outcome::Filled { service: TMDB.into(), id: "2".into() });
+    assert_eq!(
+        o,
+        Outcome::Filled {
+            service: TMDB.into(),
+            id: "2".into()
+        }
+    );
 
     let again = Enricher::new(
         r.enricher.config().clone(),
@@ -292,7 +364,11 @@ fn a_chosen_match_is_stored_and_survives_a_new_enricher() {
     );
     assert_eq!(
         again.choice(&key),
-        Some(Some(Choice { service: TMDB.into(), kind: SearchKind::Movie, id: "2".into() }))
+        Some(Some(Choice {
+            service: TMDB.into(),
+            kind: SearchKind::Movie,
+            id: "2".into()
+        }))
     );
 }
 
@@ -302,7 +378,10 @@ fn declining_a_match_keeps_the_item_bare() {
     on(&r, Mode::Tmdb);
     let mut m = movie("Evening Orchestra (2023)");
     r.enricher.choose_none(&m.id.to_string()).unwrap();
-    assert_eq!(r.enricher.enrich("folder", &mut m, None, true), Outcome::Skipped);
+    assert_eq!(
+        r.enricher.enrich("folder", &mut m, None, true),
+        Outcome::Skipped
+    );
     assert!(m.overview.is_none());
 }
 
@@ -310,9 +389,11 @@ fn declining_a_match_keeps_the_item_bare() {
 fn the_second_lookup_comes_from_the_cache() {
     let r = rig(&[("1", "Evening Orchestra", Some(2023))]);
     on(&r, Mode::Tmdb);
-    r.enricher.enrich("folder", &mut movie("Evening Orchestra (2023)"), None, true);
+    r.enricher
+        .enrich("folder", &mut movie("Evening Orchestra (2023)"), None, true);
     let before = r.tmdb.calls().len();
-    r.enricher.enrich("folder", &mut movie("Evening Orchestra (2023)"), None, true);
+    r.enricher
+        .enrich("folder", &mut movie("Evening Orchestra (2023)"), None, true);
     assert_eq!(r.tmdb.calls().len(), before);
 }
 
@@ -320,9 +401,12 @@ fn the_second_lookup_comes_from_the_cache() {
 fn an_expired_entry_is_fetched_again() {
     let r = rig(&[("1", "Evening Orchestra", Some(2023))]);
     on(&r, Mode::Tmdb);
-    r.enricher.enrich("folder", &mut movie("Evening Orchestra (2023)"), None, true);
-    r.now.fetch_add(META_TTL + SEARCH_TTL + 10, Ordering::SeqCst);
-    r.enricher.enrich("folder", &mut movie("Evening Orchestra (2023)"), None, true);
+    r.enricher
+        .enrich("folder", &mut movie("Evening Orchestra (2023)"), None, true);
+    r.now
+        .fetch_add(META_TTL + SEARCH_TTL + 10, Ordering::SeqCst);
+    r.enricher
+        .enrich("folder", &mut movie("Evening Orchestra (2023)"), None, true);
     assert_eq!(r.tmdb.fetches.load(Ordering::SeqCst), 2);
 }
 
@@ -330,8 +414,10 @@ fn an_expired_entry_is_fetched_again() {
 fn a_stale_cache_serves_when_the_network_is_down() {
     let r = rig(&[("1", "Evening Orchestra", Some(2023))]);
     on(&r, Mode::Tmdb);
-    r.enricher.enrich("folder", &mut movie("Evening Orchestra (2023)"), None, true);
-    r.now.fetch_add(META_TTL + SEARCH_TTL + 10, Ordering::SeqCst);
+    r.enricher
+        .enrich("folder", &mut movie("Evening Orchestra (2023)"), None, true);
+    r.now
+        .fetch_add(META_TTL + SEARCH_TTL + 10, Ordering::SeqCst);
     *r.tmdb.down.lock().unwrap() = true;
     let mut m = movie("Evening Orchestra (2023)");
     let o = r.enricher.enrich("folder", &mut m, None, true);
@@ -355,7 +441,10 @@ fn a_cache_only_pass_never_calls_out_and_queues_the_item() {
     let r = rig(&[("1", "Evening Orchestra", Some(2023))]);
     on(&r, Mode::Tmdb);
     let mut m = movie("Evening Orchestra (2023)");
-    assert_eq!(r.enricher.enrich("folder", &mut m, None, false), Outcome::Pending);
+    assert_eq!(
+        r.enricher.enrich("folder", &mut m, None, false),
+        Outcome::Pending
+    );
     assert!(r.tmdb.calls().is_empty());
     assert_eq!(r.enricher.library().queue_len(), 1);
 }
@@ -364,7 +453,8 @@ fn a_cache_only_pass_never_calls_out_and_queues_the_item() {
 fn clearing_the_cache_empties_it() {
     let r = rig(&[("1", "Evening Orchestra", Some(2023))]);
     on(&r, Mode::Tmdb);
-    r.enricher.enrich("folder", &mut movie("Evening Orchestra (2023)"), None, true);
+    r.enricher
+        .enrich("folder", &mut movie("Evening Orchestra (2023)"), None, true);
     assert!(r.enricher.cache_bytes() > 0);
     r.enricher.clear_cache().unwrap();
     assert_eq!(r.enricher.cache_bytes(), 0);
@@ -376,7 +466,13 @@ fn tmdb_then_tvdb_falls_through_to_the_second_service() {
     on(&r, Mode::TmdbThenTvdb);
     let mut m = movie("Fallback Film (2001)");
     let o = r.enricher.enrich("folder", &mut m, None, true);
-    assert_eq!(o, Outcome::Filled { service: TVDB.into(), id: "900".into() });
+    assert_eq!(
+        o,
+        Outcome::Filled {
+            service: TVDB.into(),
+            id: "900".into()
+        }
+    );
     assert_eq!(m.metadata_from.as_deref(), Some("TheTVDB"));
     assert!(!r.tvdb.calls().is_empty());
 }
@@ -388,7 +484,10 @@ fn a_filled_item_is_not_looked_up_again() {
     let mut m = movie("Evening Orchestra (2023)");
     r.enricher.enrich("folder", &mut m, None, true);
     let n = r.tmdb.calls().len();
-    assert_eq!(r.enricher.enrich("folder", &mut m, None, true), Outcome::Skipped);
+    assert_eq!(
+        r.enricher.enrich("folder", &mut m, None, true),
+        Outcome::Skipped
+    );
     assert_eq!(r.tmdb.calls().len(), n);
 }
 
@@ -396,10 +495,18 @@ fn a_filled_item_is_not_looked_up_again() {
 fn episodes_take_their_name_from_the_show_lookup() {
     let r = rig(&[("5", "Lighthouse Row", Some(2020))]);
     on(&r, Mode::Tmdb);
-    let mut e = MediaItem::new(MediaId::new("folder", "e1"), MediaKind::Episode, "Episode 2");
+    let mut e = MediaItem::new(
+        MediaId::new("folder", "e1"),
+        MediaKind::Episode,
+        "Episode 2",
+    );
     e.season_number = Some(1);
     e.episode_number = Some(2);
-    let show = ShowRef { key: "folder:show".into(), title: "Lighthouse Row".into(), year: None };
+    let show = ShowRef {
+        key: "folder:show".into(),
+        title: "Lighthouse Row".into(),
+        year: None,
+    };
     let o = r.enricher.enrich("folder", &mut e, Some(&show), true);
     assert!(matches!(o, Outcome::Filled { .. }), "{o:?}");
     assert_eq!(e.title, "Ep 2 name");
@@ -411,7 +518,10 @@ fn other_kinds_are_skipped() {
     let r = rig(&[]);
     on(&r, Mode::Tmdb);
     let mut c = MediaItem::new(MediaId::new("tv", "c1"), MediaKind::Channel, "BBC One");
-    assert_eq!(r.enricher.enrich("folder", &mut c, None, true), Outcome::Skipped);
+    assert_eq!(
+        r.enricher.enrich("folder", &mut c, None, true),
+        Outcome::Skipped
+    );
 }
 
 #[test]

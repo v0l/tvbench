@@ -2,6 +2,7 @@
 #![allow(unsafe_code)]
 
 #[path = "../../tv-app/src/window.rs"]
+#[allow(dead_code)]
 mod window;
 
 use android_activity::AndroidApp;

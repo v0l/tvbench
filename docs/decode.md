@@ -44,7 +44,7 @@ For a 3840x1604 10 bit HEVC stream at level 5.1 that is 18.5 MB per surface and 
 
 Failures are remembered for the session in `FailureMemory`. An out of memory failure is forgotten when the device later reports more free memory than at the failure and at least the estimate. Others stay until the app restarts. Software failures are not remembered.
 
-`TVBENCH_DECODE=software` forces the FFmpeg software path for every play (`decoder_probe::software_forced`).
+`LUMINA_DECODE=software` forces the FFmpeg software path for every play (lumina `decode_open::software_forced`).
 
 ## Interlaced output
 

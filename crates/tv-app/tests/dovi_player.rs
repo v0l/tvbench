@@ -7,20 +7,38 @@ use std::time::{Duration, Instant};
 use dolby_vision::rpu::extension_metadata::blocks::ExtMetadataBlockLevel5;
 use dolby_vision::rpu::generate::{GenerateConfig, GenerateProfile, VideoShot};
 use dolby_vision::rpu::vdr_dm_data::CmVersion;
-use tv_app::colour_probe::probe_rpu;
 use tv_app::lumina_player::LuminaPlayer;
 use tv_app::player::{Player, PlayerEvent};
-use tv_core::colour::{ColourInfo, VideoRange};
-use tv_core::dovi::DoviInfo;
+
+fn probe_rpu(url: &str, timeout: Duration) -> Option<DoviParams> {
+    let nal = lumina_video_core::stream_probe::probe(url, timeout).dolby_vision_rpu?;
+    DoviParams::from_nal(&nal).ok()
+}
 use glass_bench_render::dovi::{DoviParams, dovi_sdr_pixel};
 use glass_bench_render::{Gpu, SCENE_FORMAT};
+use tv_core::colour::{ColourInfo, VideoRange};
+use tv_core::dovi::DoviInfo;
 
 fn lavapipe_gpu() -> Option<std::sync::Arc<Gpu>> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
-    let gpu = lumina_video_core::capabilities::open_gpu(&instance, None, &lumina_video_core::capabilities::GpuSelection { pci_bus: std::env::var("TVBENCH_GPU_BUS").ok(), masked: wgpu::Features::empty() }).map(|(adapter, device, queue)| glass_bench_render::Gpu { instance, adapter, device, queue }).ok()?;
+    let gpu = lumina_video_core::capabilities::open_gpu(
+        &instance,
+        None,
+        &lumina_video_core::capabilities::GpuSelection {
+            pci_bus: std::env::var("TVBENCH_GPU_BUS").ok(),
+            masked: wgpu::Features::empty(),
+        },
+    )
+    .map(|(adapter, device, queue)| glass_bench_render::Gpu {
+        instance,
+        adapter,
+        device,
+        queue,
+    })
+    .ok()?;
     gpu.adapter_name()
         .to_lowercase()
         .contains("llvmpipe")
@@ -281,7 +299,7 @@ fn the_player_maps_a_profile_5_stream_with_its_rpu_and_the_base_layer_differs() 
     );
     let unmapped = played(&gpu, &file, ColourInfo::new(VideoRange::Hdr10), false);
 
-    let params: DoviParams = tv_app::colour_probe::probe_rpu(
+    let params: DoviParams = probe_rpu(
         &format!("file://{}", file.display()),
         Duration::from_secs(20),
     )

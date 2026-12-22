@@ -29,7 +29,10 @@ impl Span {
             wall_ms: to.wall.duration_since(from.wall).as_secs_f64() * 1000.0,
             cpu_ms: to.cpu_ns.saturating_sub(from.cpu_ns) as f64 / 1e6,
             runq_ms: to.runq_ns.saturating_sub(from.runq_ns) as f64 / 1e6,
-            voluntary: to.switches.voluntary.saturating_sub(from.switches.voluntary),
+            voluntary: to
+                .switches
+                .voluntary
+                .saturating_sub(from.switches.voluntary),
             involuntary: to
                 .switches
                 .involuntary
@@ -81,7 +84,9 @@ pub fn parse_switches(status: &str) -> Switches {
 #[cfg(target_os = "linux")]
 fn thread_cpu_ns() -> (u64, u64) {
     let text = std::fs::read_to_string("/proc/thread-self/schedstat").unwrap_or_default();
-    let mut f = text.split_whitespace().map(|v| v.parse::<u64>().unwrap_or(0));
+    let mut f = text
+        .split_whitespace()
+        .map(|v| v.parse::<u64>().unwrap_or(0));
     (f.next().unwrap_or(0), f.next().unwrap_or(0))
 }
 
@@ -111,7 +116,8 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
-    const STATUS: &str = "Name:\ttvbench\nvoluntary_ctxt_switches:\t12\nnonvoluntary_ctxt_switches:\t7\n";
+    const STATUS: &str =
+        "Name:\ttvbench\nvoluntary_ctxt_switches:\t12\nnonvoluntary_ctxt_switches:\t7\n";
 
     fn at(base: Instant, ms: u64, cpu_ms: u64, vol: u64, invol: u64) -> Mark {
         Mark {

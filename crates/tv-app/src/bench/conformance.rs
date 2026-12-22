@@ -100,7 +100,15 @@ pub fn table(rows: &[Row]) -> String {
     let mut out = String::new();
     out.push_str(&format!(
         "{:<28} {:<16} {:<8} {:>7} {:>8} {:>8} {:>8} {:>8}  {}\n",
-        "cut", "decoder", "hardware", "src fps", "dec fps", "dropped", "decoded", "dropped", "verdict"
+        "cut",
+        "decoder",
+        "hardware",
+        "src fps",
+        "dec fps",
+        "dropped",
+        "decoded",
+        "dropped",
+        "verdict"
     ));
     for r in rows {
         out.push_str(&format!(

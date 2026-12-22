@@ -33,11 +33,11 @@ fn roots(dir: &std::path::Path) -> Roots {
 }
 
 fn software_decoders_only() {
-    tv_app::decoder_probe::force_software(true);
+    lumina_video_core::decode_open::force_software(true);
 }
 
 fn any_decoder() {
-    tv_app::decoder_probe::force_software(false);
+    lumina_video_core::decode_open::force_software(false);
 }
 
 fn play_cut(name: &str, secs: f32) {

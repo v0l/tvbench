@@ -405,7 +405,12 @@ impl Editor {
                 let listed = sweep
                     .found
                     .iter()
-                    .zip(sweep.found_by.iter().chain(std::iter::repeat(&String::new())))
+                    .zip(
+                        sweep
+                            .found_by
+                            .iter()
+                            .chain(std::iter::repeat(&String::new())),
+                    )
                     .filter(|(_, by)| !by.is_empty())
                     .map(|(f, by)| format!("{}: {title}, found by {by}", f.label))
                     .collect();

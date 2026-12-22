@@ -26,7 +26,9 @@ impl LivePrefs {
         let d = LivePrefs::default();
         let get = |name: &str| tv_core::store::settings_json::<serde_json::Value>(dir, name);
         LivePrefs {
-            list: get("live_list_view").and_then(|v| v.as_bool()).unwrap_or(d.list),
+            list: get("live_list_view")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(d.list),
             guide_background: get("guide_background")
                 .and_then(|v| v.as_bool())
                 .unwrap_or(d.guide_background),

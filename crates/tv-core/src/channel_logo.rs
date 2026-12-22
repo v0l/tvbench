@@ -44,11 +44,11 @@ fn strip_quality(name: &str) -> &str {
                 lower.ends_with(**q)
                     && lower.len() > q.len()
                     && t.is_char_boundary(t.len() - q.len())
-                    && (t[..t.len() - q.len()]
+                    && (t[..t.len() - q.len()].chars().last().is_some_and(|c| {
+                        c.is_whitespace() || c.is_lowercase() || c.is_ascii_digit()
+                    }) && t[t.len() - q.len()..]
                         .chars()
-                        .last()
-                        .is_some_and(|c| c.is_whitespace() || c.is_lowercase() || c.is_ascii_digit())
-                        && t[t.len() - q.len()..].chars().all(|c| c.is_uppercase() || c.is_whitespace()))
+                        .all(|c| c.is_uppercase() || c.is_whitespace()))
             })
             .map(|q| q.len());
         match cut {
@@ -223,10 +223,22 @@ mod tests {
             "countries/ireland/rte-one-ie.png",
             "countries/united-kingdom/readme.md",
         ]);
-        assert_eq!(index.find("BBC One Yks HD"), Some("countries/united-kingdom/bbc-one-uk.png"));
-        assert_eq!(index.find("Channel 4+1"), Some("countries/united-kingdom/channel-4-uk.png"));
-        assert_eq!(index.find("ITV1 Meridian"), Some("countries/united-kingdom/itv1-uk.png"));
-        assert_eq!(index.find("RTÉ One HD"), Some("countries/ireland/rte-one-ie.png"));
+        assert_eq!(
+            index.find("BBC One Yks HD"),
+            Some("countries/united-kingdom/bbc-one-uk.png")
+        );
+        assert_eq!(
+            index.find("Channel 4+1"),
+            Some("countries/united-kingdom/channel-4-uk.png")
+        );
+        assert_eq!(
+            index.find("ITV1 Meridian"),
+            Some("countries/united-kingdom/itv1-uk.png")
+        );
+        assert_eq!(
+            index.find("RTÉ One HD"),
+            Some("countries/ireland/rte-one-ie.png")
+        );
         assert_eq!(index.find("Nothing Like It"), None);
         assert_eq!(index.len(), 4);
     }

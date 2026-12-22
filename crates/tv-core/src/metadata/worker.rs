@@ -4,9 +4,9 @@ use std::sync::{Arc, Mutex};
 use tv_store::work::{PRIORITY_BROWSED, WorkRow};
 use tv_store::{LibraryStore, WorkCounts};
 
+use super::enricher::ProgrammeOutcome;
 use super::enricher::{Enricher, Outcome, Subject, modes_of};
 use super::programme::{ProgrammeQuery, cache_key, kind_of};
-use super::enricher::ProgrammeOutcome;
 use super::service::*;
 use crate::media::{ImageKind, MediaId};
 
@@ -177,7 +177,12 @@ impl MetadataService for Metered {
     fn attribution(&self) -> &'static str {
         self.inner.attribution()
     }
-    fn search(&self, kind: SearchKind, title: &str, year: Option<u16>) -> MetadataResult<Vec<Candidate>> {
+    fn search(
+        &self,
+        kind: SearchKind,
+        title: &str,
+        year: Option<u16>,
+    ) -> MetadataResult<Vec<Candidate>> {
         self.spend()?;
         self.inner.search(kind, title, year)
     }
@@ -223,7 +228,11 @@ pub fn logo_key(channel_key: &str) -> String {
 }
 
 impl Worker {
-    pub fn new(enricher: &Enricher, conditions: Arc<dyn Conditions>, images: Arc<dyn ImageSink>) -> Worker {
+    pub fn new(
+        enricher: &Enricher,
+        conditions: Arc<dyn Conditions>,
+        images: Arc<dyn ImageSink>,
+    ) -> Worker {
         let library = enricher.library().clone();
         let config = enricher.config().clone();
         let clock = enricher.clock();
@@ -257,7 +266,10 @@ impl Worker {
     }
 
     pub fn current(&self) -> Option<String> {
-        self.status.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.status
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     pub fn gate(&self) -> Gate {
@@ -351,7 +363,10 @@ impl Worker {
         let row = if sources.is_empty() {
             None
         } else {
-            self.library.work_lease(&sources, now, LEASE_SECS).ok().flatten()
+            self.library
+                .work_lease(&sources, now, LEASE_SECS)
+                .ok()
+                .flatten()
         };
         let Some(row) = row else {
             self.last_gate = if any_on && sources.is_empty() {
@@ -380,8 +395,15 @@ impl Worker {
         let done = self.now();
         match &result {
             Ok(Finished::Done(_)) => log::debug!("metadata {} {} done", row.kind, row.source),
-            Ok(Finished::Skipped(reason, _)) => log::debug!("metadata {} {} skipped: {reason}", row.kind, row.source),
-            Err(e) => log::warn!("metadata {} {} attempt {} failed: {e}", row.kind, row.source, row.attempts),
+            Ok(Finished::Skipped(reason, _)) => {
+                log::debug!("metadata {} {} skipped: {reason}", row.kind, row.source)
+            }
+            Err(e) => log::warn!(
+                "metadata {} {} attempt {} failed: {e}",
+                row.kind,
+                row.source,
+                row.attempts
+            ),
         }
         match result {
             Ok(Finished::Done(detail)) => {
@@ -405,7 +427,9 @@ impl Worker {
             MetadataError::Offline | MetadataError::Timeout => {
                 log::info!("metadata offline, retry in {NETWORK_RETRY_SECS} s");
                 self.network_until = now + NETWORK_RETRY_SECS;
-                let _ = self.library.work_park(row.id, now + NETWORK_RETRY_SECS, now);
+                let _ = self
+                    .library
+                    .work_park(row.id, now + NETWORK_RETRY_SECS, now);
             }
             MetadataError::BudgetSpent => {
                 let tomorrow = (now / DAY_SECS + 1) * DAY_SECS;
@@ -417,7 +441,10 @@ impl Worker {
                 let wait = retry_after_secs
                     .map(i64::from)
                     .unwrap_or_else(|| backoff_secs(&row.key, row.attempts));
-                log::warn!("metadata rate limited (429), holding {} for {wait} s", mode.services().join(", "));
+                log::warn!(
+                    "metadata rate limited (429), holding {} for {wait} s",
+                    mode.services().join(", ")
+                );
                 for s in mode.services() {
                     self.hold.insert((*s).to_string(), now + wait);
                 }
@@ -446,7 +473,10 @@ impl Worker {
             serde_json::from_str(&row.payload).map_err(|_| MetadataError::Malformed)?;
         let id = MediaId::parse(&row.key).ok_or(MetadataError::Malformed)?;
         let (mut item, show) = subject.item(id);
-        match self.enricher.enrich(&row.source, &mut item, show.as_ref(), true) {
+        match self
+            .enricher
+            .enrich(&row.source, &mut item, show.as_ref(), true)
+        {
             Outcome::Filled { service, id } => {
                 self.fetch_images(&item, &service)?;
                 Ok(Finished::Done(format!("{service}:{id}")))
@@ -462,7 +492,11 @@ impl Worker {
         }
     }
 
-    fn fetch_images(&self, item: &crate::media::MediaItem, service: &str) -> Result<(), MetadataError> {
+    fn fetch_images(
+        &self,
+        item: &crate::media::MediaItem,
+        service: &str,
+    ) -> Result<(), MetadataError> {
         let Some(svc) = self.enricher.service(service) else {
             return Ok(());
         };
@@ -547,8 +581,13 @@ impl Worker {
                 }
                 Ok(Finished::Done(info.title.clone()))
             }
-            ProgrammeOutcome::NoMatch => Ok(Finished::Skipped(LOW_CONFIDENCE.into(), String::new())),
-            ProgrammeOutcome::Skipped => Ok(Finished::Skipped("nothing to look up".into(), String::new())),
+            ProgrammeOutcome::NoMatch => {
+                Ok(Finished::Skipped(LOW_CONFIDENCE.into(), String::new()))
+            }
+            ProgrammeOutcome::Skipped => Ok(Finished::Skipped(
+                "nothing to look up".into(),
+                String::new(),
+            )),
             ProgrammeOutcome::Off => Ok(Finished::Skipped("off".into(), String::new())),
             ProgrammeOutcome::Pending => Err(MetadataError::Other("still pending".into())),
             ProgrammeOutcome::Failed(e) => Err(e),

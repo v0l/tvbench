@@ -128,7 +128,11 @@ pub fn scenes() -> Vec<Scene> {
         s("sources_form_remote", Step::SourcesForm("remote"), false),
         s("sources_form_iptv", Step::SourcesForm("iptv"), false),
         s("sources_form_nostr", Step::SourcesForm("nostr_live"), false),
-        s("sources_form_tuner", Step::SourcesForm("tuner_satellite"), false),
+        s(
+            "sources_form_tuner",
+            Step::SourcesForm("tuner_satellite"),
+            false,
+        ),
         s(
             "sources_form_hdhomerun",
             Step::SourcesForm("tuner_hdhomerun"),
@@ -565,8 +569,8 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
         }
         Step::SourcesForm(kind) => open_source_form(app, kind),
         Step::SourcesScan => {
-            let dir = std::env::temp_dir()
-                .join(format!("tvb-scene-addscan-{}", std::process::id()));
+            let dir =
+                std::env::temp_dir().join(format!("tvb-scene-addscan-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             let _ = std::fs::create_dir_all(&dir);
             tv_providers::tuner::book::set_dir(Some(dir.join("books")));
@@ -653,8 +657,14 @@ pub type TextBox = (String, f32, f32, f32, f32);
 
 fn open_source_form(app: &mut App, kind: &str) {
     let (kind, preset): (&str, &[(&str, &str)]) = match kind {
-        "tuner_satellite" => ("tuner", &[("url", "http://127.0.0.1:1"), ("plan", "astra-28.2e")]),
-        "tuner_hdhomerun" => ("tuner", &[("backend", "hdhomerun"), ("url", "http://127.0.0.1:1")]),
+        "tuner_satellite" => (
+            "tuner",
+            &[("url", "http://127.0.0.1:1"), ("plan", "astra-28.2e")],
+        ),
+        "tuner_hdhomerun" => (
+            "tuner",
+            &[("backend", "hdhomerun"), ("url", "http://127.0.0.1:1")],
+        ),
         k => (k, &[]),
     };
     app.open_tab(crate::nav::Destination::Settings.index());

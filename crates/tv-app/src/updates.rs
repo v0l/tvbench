@@ -60,7 +60,10 @@ pub fn check(url: &str, current: &str, fetch: &dyn Fn(&str) -> Result<Vec<u8>, S
         Ok(body) => evaluate(current, &body),
         Err(e) => Status::Failed(short(&e)),
     };
-    log::info!("update check at {}: {status:?}", tv_core::redact::host_only(url));
+    log::info!(
+        "update check at {}: {status:?}",
+        tv_core::redact::host_only(url)
+    );
     status
 }
 
@@ -102,7 +105,11 @@ fn webos_check(fetch: &dyn Fetch, feed: &str, current: &str) -> (Status, Option<
         Ok(None) => (Status::UpToDate, None),
         Err(e) => (Status::Failed(short(&e)), None),
     };
-    log::info!("webOS update check at {}: {:?}", tv_core::redact::host_only(feed), out.0);
+    log::info!(
+        "webOS update check at {}: {:?}",
+        tv_core::redact::host_only(feed),
+        out.0
+    );
     out
 }
 

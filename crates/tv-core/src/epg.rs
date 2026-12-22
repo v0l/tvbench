@@ -800,7 +800,10 @@ mod tests {
         let none = m.blocks(2);
         assert_eq!(none.len(), 1);
         assert_eq!(none[0].kind, BlockKind::NoGuide);
-        assert_eq!((none[0].start, none[0].end), (m.window_start(), m.window_end()));
+        assert_eq!(
+            (none[0].start, none[0].end),
+            (m.window_start(), m.window_end())
+        );
     }
 
     #[test]
@@ -1053,7 +1056,11 @@ mod tests {
                     let mut t = -(rng.below(5000) as i64) - 2000;
                     for _ in 0..rng.below(14) {
                         let len = 300 + rng.below(9000) as i64;
-                        let gap = if rng.below(3) == 0 { rng.below(3000) as i64 } else { 0 };
+                        let gap = if rng.below(3) == 0 {
+                            rng.below(3000) as i64
+                        } else {
+                            0
+                        };
                         events.push(ev(t + gap, t + gap + len, "e"));
                         t += gap + len - rng.below(400) as i64;
                     }
@@ -1095,7 +1102,11 @@ mod tests {
     fn property_blocks_never_overlap_and_focus_is_always_on_a_block() {
         let mut rng = Rng(0x9E3779B97F4A7C15);
         for round in 0..300 {
-            let mut m = EpgModel::new(random_channels(&mut rng), T0 + rng.below(4000) as i64, 3 * HOUR);
+            let mut m = EpgModel::new(
+                random_channels(&mut rng),
+                T0 + rng.below(4000) as i64,
+                3 * HOUR,
+            );
             for step in 0..60 {
                 match rng.below(10) {
                     0 => {
@@ -1113,7 +1124,9 @@ mod tests {
                     6 => {
                         m.page(rng.below(2) == 0, 1 + rng.below(5) as usize);
                     }
-                    7 => m.set_window_secs([HOUR, 2 * HOUR, 3 * HOUR, 5 * HOUR][rng.below(4) as usize]),
+                    7 => m.set_window_secs(
+                        [HOUR, 2 * HOUR, 3 * HOUR, 5 * HOUR][rng.below(4) as usize],
+                    ),
                     8 => m.set_now(m.now() + 60 * rng.below(40) as i64),
                     _ => m.set_group(Group::ALL[rng.below(7) as usize]),
                 }

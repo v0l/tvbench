@@ -396,7 +396,11 @@ impl Overlay {
             return m;
         };
         let n = tabs.len();
-        let to = if key == Key::Left { (at + n - 1) % n } else { (at + 1) % n };
+        let to = if key == Key::Left {
+            (at + n - 1) % n
+        } else {
+            (at + 1) % n
+        };
         tabs[to]
     }
 

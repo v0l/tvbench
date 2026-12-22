@@ -18,7 +18,7 @@ trap cleanup EXIT
 sleep 2
 
 run() {
-    env TVBENCH_DECODE=software \
+    env LUMINA_DECODE=software \
         VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json \
         __EGL_VENDOR_LIBRARY_FILENAMES=/nonexistent \
         PIPEWIRE_NODE="$node" PLAYCHECK_SINK=default \

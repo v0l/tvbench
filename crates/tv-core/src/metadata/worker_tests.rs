@@ -6,9 +6,9 @@ use tv_store::work::{PRIORITY_SWEEP, PRIORITY_VISIBLE, WorkState};
 use tv_store::{ConfigStore, LibraryStore};
 
 use super::enricher::*;
+use super::programme::ProgrammeQuery;
 use super::service::*;
 use super::worker::*;
-use super::programme::ProgrammeQuery;
 use crate::media::{ImageKind, MediaId, MediaItem, MediaKind};
 
 struct Fake {
@@ -64,13 +64,22 @@ impl MetadataService for Fake {
     fn attribution(&self) -> &'static str {
         ""
     }
-    fn search(&self, _: SearchKind, title: &str, year: Option<u16>) -> MetadataResult<Vec<Candidate>> {
+    fn search(
+        &self,
+        _: SearchKind,
+        title: &str,
+        year: Option<u16>,
+    ) -> MetadataResult<Vec<Candidate>> {
         self.enter(format!("search {title} {year:?}"))?;
         Ok(self.catalogue.clone())
     }
     fn fetch(&self, _: SearchKind, id: &str) -> MetadataResult<Metadata> {
         self.enter(format!("fetch {id}"))?;
-        let c = self.catalogue.iter().find(|c| c.id == id).ok_or(MetadataError::NotFound)?;
+        let c = self
+            .catalogue
+            .iter()
+            .find(|c| c.id == id)
+            .ok_or(MetadataError::NotFound)?;
         Ok(Metadata {
             service: TMDB.into(),
             id: id.into(),
@@ -149,7 +158,8 @@ fn build(dir: tempfile::TempDir, rows: &[(&str, &str, Option<u16>)]) -> Rig {
     let library = LibraryStore::open(dir.path()).unwrap();
     let fake = Fake::new(rows);
     let f = fake.clone();
-    let services: Services = Arc::new(move |id| (id == TMDB).then(|| f.clone() as Arc<dyn MetadataService>));
+    let services: Services =
+        Arc::new(move |id| (id == TMDB).then(|| f.clone() as Arc<dyn MetadataService>));
     let now = Arc::new(AtomicI64::new(10 * DAY_SECS));
     let n = now.clone();
     let clock: Clock = Arc::new(move || n.load(Ordering::SeqCst));
@@ -163,21 +173,31 @@ fn build(dir: tempfile::TempDir, rows: &[(&str, &str, Option<u16>)]) -> Rig {
     });
     let images = Arc::new(Images::default());
     let worker = Worker::new(&enricher, switches.clone(), images.clone());
-    Rig { worker, enricher, fake, switches, images, now, dir }
+    Rig {
+        worker,
+        enricher,
+        fake,
+        switches,
+        images,
+        now,
+        dir,
+    }
 }
 
 fn queue(r: &Rig, title: &str) -> String {
     let id = MediaId::new("folder", title);
     let item = MediaItem::new(id.clone(), MediaKind::Movie, title);
-    r.enricher.library().work_push(
-        "folder",
-        &id.to_string(),
-        "item",
-        queue_priority(),
-        &serde_json::to_string(&Subject::of(&item, None)).unwrap(),
-        r.now.load(Ordering::SeqCst),
-    )
-    .unwrap();
+    r.enricher
+        .library()
+        .work_push(
+            "folder",
+            &id.to_string(),
+            "item",
+            queue_priority(),
+            &serde_json::to_string(&Subject::of(&item, None)).unwrap(),
+            r.now.load(Ordering::SeqCst),
+        )
+        .unwrap();
     id.to_string()
 }
 
@@ -225,7 +245,9 @@ fn the_exact_requests_carry_only_title_and_year() {
 fn a_429_with_retry_after_holds_the_service_for_that_long() {
     let mut r = rig(&[("1", "Evening Orchestra", Some(2023))]);
     let key = queue(&r, "Evening Orchestra (2023)");
-    r.fake.fail_next(MetadataError::RateLimited { retry_after_secs: Some(120) });
+    r.fake.fail_next(MetadataError::RateLimited {
+        retry_after_secs: Some(120),
+    });
     r.worker.tick();
     let row = r.enricher.library().work_get("folder", &key).unwrap();
     assert_eq!(row.state, WorkState::Pending);
@@ -310,13 +332,30 @@ fn a_low_confidence_match_is_skipped_with_its_candidates_stored() {
 
 #[test]
 fn a_stored_choice_wins_and_is_never_overwritten() {
-    let mut r = rig(&[("1", "Evening Orchestra", Some(2023)), ("2", "Other Film", Some(2000))]);
+    let mut r = rig(&[
+        ("1", "Evening Orchestra", Some(2023)),
+        ("2", "Other Film", Some(2000)),
+    ]);
     let key = queue(&r, "Evening Orchestra (2023)");
     r.enricher
-        .choose(&key, &Choice { service: TMDB.into(), kind: SearchKind::Movie, id: "2".into() })
+        .choose(
+            &key,
+            &Choice {
+                service: TMDB.into(),
+                kind: SearchKind::Movie,
+                id: "2".into(),
+            },
+        )
         .unwrap();
     r.worker.tick();
-    assert_eq!(r.enricher.library().work_get("folder", &key).unwrap().detail, "tmdb:2");
+    assert_eq!(
+        r.enricher
+            .library()
+            .work_get("folder", &key)
+            .unwrap()
+            .detail,
+        "tmdb:2"
+    );
     assert!(r.fake.calls().iter().all(|c| !c.starts_with("search")));
     assert_eq!(r.enricher.choice(&key).unwrap().unwrap().id, "2");
 }
@@ -324,7 +363,11 @@ fn a_stored_choice_wins_and_is_never_overwritten() {
 #[test]
 fn a_sidecar_field_is_never_replaced_by_the_service() {
     let r = rig(&[("1", "Evening Orchestra", Some(2023))]);
-    let mut item = MediaItem::new(MediaId::new("folder", "a"), MediaKind::Movie, "Evening Orchestra (2023)");
+    let mut item = MediaItem::new(
+        MediaId::new("folder", "a"),
+        MediaKind::Movie,
+        "Evening Orchestra (2023)",
+    );
     item.overview = Some("Mine".into());
     r.enricher.enrich("folder", &mut item, None, true);
     assert_eq!(item.overview.as_deref(), Some("Mine"));
@@ -373,11 +416,23 @@ fn pause_stops_requests_and_resume_continues() {
 fn rows_come_out_visible_first_then_browsed_then_sweep_then_oldest() {
     let r = rig(&[]);
     let lib = r.enricher.library();
-    lib.work_push("folder", "folder:s1", "item", PRIORITY_SWEEP, "{}", 1).unwrap();
-    lib.work_push("folder", "folder:b1", "item", tv_store::work::PRIORITY_BROWSED, "{}", 2).unwrap();
-    lib.work_push("folder", "folder:s2", "item", PRIORITY_SWEEP, "{}", 3).unwrap();
-    lib.work_push("folder", "folder:v1", "item", PRIORITY_VISIBLE, "{}", 4).unwrap();
-    lib.work_boost("folder", &["folder:s2".to_string()], PRIORITY_VISIBLE).unwrap();
+    lib.work_push("folder", "folder:s1", "item", PRIORITY_SWEEP, "{}", 1)
+        .unwrap();
+    lib.work_push(
+        "folder",
+        "folder:b1",
+        "item",
+        tv_store::work::PRIORITY_BROWSED,
+        "{}",
+        2,
+    )
+    .unwrap();
+    lib.work_push("folder", "folder:s2", "item", PRIORITY_SWEEP, "{}", 3)
+        .unwrap();
+    lib.work_push("folder", "folder:v1", "item", PRIORITY_VISIBLE, "{}", 4)
+        .unwrap();
+    lib.work_boost("folder", &["folder:s2".to_string()], PRIORITY_VISIBLE)
+        .unwrap();
     let src = vec!["folder".to_string()];
     let order: Vec<String> = (0..4)
         .map(|_| lib.work_lease(&src, 1000, 60).unwrap().unwrap().key)
@@ -396,15 +451,24 @@ fn queue_state_machine_every_transition() {
     assert_eq!(step("k").state, WorkState::Pending);
 
     let row = lib.work_lease(&src, 100, 60).unwrap().unwrap();
-    assert_eq!((step("k").state, step("k").attempts), (WorkState::Leased, 1));
+    assert_eq!(
+        (step("k").state, step("k").attempts),
+        (WorkState::Leased, 1)
+    );
 
     lib.work_retry(row.id, "boom", 500, 101).unwrap();
-    assert_eq!((step("k").state, step("k").next_try_at), (WorkState::Pending, 500));
+    assert_eq!(
+        (step("k").state, step("k").next_try_at),
+        (WorkState::Pending, 500)
+    );
     assert!(lib.work_lease(&src, 499, 60).unwrap().is_none());
 
     let row = lib.work_lease(&src, 500, 60).unwrap().unwrap();
     lib.work_park(row.id, 600, 501).unwrap();
-    assert_eq!((step("k").state, step("k").attempts), (WorkState::Pending, 1));
+    assert_eq!(
+        (step("k").state, step("k").attempts),
+        (WorkState::Pending, 1)
+    );
 
     let row = lib.work_lease(&src, 600, 60).unwrap().unwrap();
     lib.work_fail(row.id, "dead", 601).unwrap();
@@ -412,7 +476,10 @@ fn queue_state_machine_every_transition() {
     assert!(lib.work_lease(&src, 10_000, 60).unwrap().is_none());
 
     assert_eq!(lib.work_retry_failed(700).unwrap(), 1);
-    assert_eq!((step("k").state, step("k").attempts), (WorkState::Pending, 0));
+    assert_eq!(
+        (step("k").state, step("k").attempts),
+        (WorkState::Pending, 0)
+    );
 
     let row = lib.work_lease(&src, 700, 60).unwrap().unwrap();
     lib.work_skip(row.id, LOW_CONFIDENCE, "[]", 701).unwrap();
@@ -434,8 +501,15 @@ fn a_lease_expires_so_a_crashed_row_is_picked_up_again() {
     let src = vec!["folder".to_string()];
     lib.work_push("folder", "k", "item", 50, "{}", 100).unwrap();
     lib.work_lease(&src, 100, LEASE_SECS).unwrap().unwrap();
-    assert!(lib.work_lease(&src, 100 + LEASE_SECS - 1, LEASE_SECS).unwrap().is_none());
-    let again = lib.work_lease(&src, 100 + LEASE_SECS, LEASE_SECS).unwrap().unwrap();
+    assert!(
+        lib.work_lease(&src, 100 + LEASE_SECS - 1, LEASE_SECS)
+            .unwrap()
+            .is_none()
+    );
+    let again = lib
+        .work_lease(&src, 100 + LEASE_SECS, LEASE_SECS)
+        .unwrap()
+        .unwrap();
     assert_eq!(again.key, "k");
     assert_eq!(again.attempts, 2);
     assert_eq!(lib.work_counts().total(), 1);
@@ -446,8 +520,17 @@ fn a_crash_mid_row_retries_it_after_a_restart_without_a_duplicate() {
     let mut r = rig(&[("1", "Evening Orchestra", Some(2023))]);
     let key = queue(&r, "Evening Orchestra (2023)");
     let src = vec!["folder".to_string()];
-    r.enricher.library().work_lease(&src, r.now.load(Ordering::SeqCst), LEASE_SECS).unwrap().unwrap();
-    assert_eq!(r.worker.tick(), Tick::Idle { next_due: Some(10 * DAY_SECS + LEASE_SECS) });
+    r.enricher
+        .library()
+        .work_lease(&src, r.now.load(Ordering::SeqCst), LEASE_SECS)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        r.worker.tick(),
+        Tick::Idle {
+            next_due: Some(10 * DAY_SECS + LEASE_SECS)
+        }
+    );
     let dir = r.dir;
     let now = r.now.load(Ordering::SeqCst);
     drop(r.worker);
@@ -493,7 +576,10 @@ fn a_programme_is_matched_once_per_title_so_a_zap_does_not_call_again() {
 #[test]
 fn a_programme_with_no_series_or_movie_hint_is_not_queued() {
     let r = rig(&[]);
-    let q = ProgrammeQuery { title: "Evening News".into(), ..ProgrammeQuery::default() };
+    let q = ProgrammeQuery {
+        title: "Evening News".into(),
+        ..ProgrammeQuery::default()
+    };
     assert!(!r.enricher.queue_programme("folder", &q, 50));
 }
 
@@ -507,12 +593,16 @@ fn a_logo_is_fetched_by_channel_key_and_only_when_a_source_is_on() {
     }
     let mut r = rig(&[]);
     let enricher = r.enricher.clone();
-    r.worker = Worker::new(&enricher, r.switches.clone(), r.images.clone()).with_logos(Arc::new(Set));
+    r.worker =
+        Worker::new(&enricher, r.switches.clone(), r.images.clone()).with_logos(Arc::new(Set));
     assert!(enricher.queue_logo("folder", "bbcone"));
     assert!(enricher.queue_logo("folder", "unknown"));
     r.worker.tick();
     r.worker.tick();
-    assert_eq!(r.images.0.lock().unwrap().as_slice(), ["http://logos/bbcone.png"]);
+    assert_eq!(
+        r.images.0.lock().unwrap().as_slice(),
+        ["http://logos/bbcone.png"]
+    );
     assert_eq!(state(&r, "logo:unknown"), WorkState::Skipped);
     set_mode(enricher.config(), "folder", Mode::Off).unwrap();
     assert!(!enricher.queue_logo("folder", "other"));

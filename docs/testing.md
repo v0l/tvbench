@@ -15,7 +15,7 @@ Do not run `cargo test -- --test-threads=1`. Plain `cargo test` still works afte
 
 `.config/nextest.toml` holds the setup:
 
-- A setup script, `scripts/test-env.sh`, gives every test `TVBENCH_DECODE=software`, so no test decodes on a desktop GPU (which may be the display GPU or busy with other work, and whose decoder can crash at process exit), and sets the lavapipe variables below when they are unset.
+- A setup script, `scripts/test-env.sh`, gives every test `LUMINA_DECODE=software`, so no test decodes on a desktop GPU (which may be the display GPU or busy with other work, and whose decoder can crash at process exit), and sets the lavapipe variables below when they are unset.
 - `slow-timeout` marks a test slow after 30 s and kills it after 60 s, so the one minute rule fails the run instead of being a guideline.
 - The `media` test group holds the decoder and player tests (the `desktop` and `radio_live` binaries and the probe modules of the tv-app lib). It runs at most 20 at once: the heaviest of them (a 4K HEVC cut) peaks at 0.6 GB, so 20 fit a 12 GB cap. The median test process peaks at 5 MB and the 90th percentile at 130 MB, so the light tests use every core.
 - Retries are off in every profile. A test that fails sometimes is fixed, not retried.

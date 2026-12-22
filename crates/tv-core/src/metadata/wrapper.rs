@@ -65,7 +65,11 @@ impl Enriched {
 #[async_trait]
 impl Browse for Enriched {
     async fn sections(&self, ctx: &Ctx) -> ProviderResult<Vec<Section>> {
-        self.inner.browse().ok_or(ProviderError::Unsupported)?.sections(ctx).await
+        self.inner
+            .browse()
+            .ok_or(ProviderError::Unsupported)?
+            .sections(ctx)
+            .await
     }
 
     async fn section_items(
@@ -81,7 +85,11 @@ impl Browse for Enriched {
     }
 
     async fn home_rows(&self, ctx: &Ctx) -> ProviderResult<Vec<HomeRow>> {
-        self.inner.browse().ok_or(ProviderError::Unsupported)?.home_rows(ctx).await
+        self.inner
+            .browse()
+            .ok_or(ProviderError::Unsupported)?
+            .home_rows(ctx)
+            .await
     }
 
     async fn row_items(
@@ -133,7 +141,8 @@ impl DetailsCap for Enriched {
         }
         let source = self.inner.id().to_string();
         let show = self.show_of(ctx, &d.item).await;
-        self.enricher.enrich(&source, &mut d.item, show.as_ref(), true);
+        self.enricher
+            .enrich(&source, &mut d.item, show.as_ref(), true);
         for c in &mut d.children {
             self.enricher.enrich(&source, c, show.as_ref(), false);
         }

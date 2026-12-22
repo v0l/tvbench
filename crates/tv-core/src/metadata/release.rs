@@ -81,7 +81,9 @@ fn year_of(t: &str) -> Option<u16> {
 fn parse_season_episode(t: &str) -> Option<(u32, Option<u32>)> {
     let lower = t.to_lowercase();
     if let Some(rest) = lower.strip_prefix('s') {
-        let split = rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len());
+        let split = rest
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(rest.len());
         let season = digits(&rest[..split]).filter(|_| split <= 4)?;
         let tail = &rest[split..];
         if tail.is_empty() {
@@ -417,17 +419,23 @@ fn parse_stem(stem: &str) -> Parsed {
         }
     }
     if let Some(y) = year_at {
-        p.year = markers.iter().find(|(i, _)| *i == y).and_then(|(_, m)| match m {
-            Marker::Year(y) => Some(*y),
-            _ => None,
-        });
+        p.year = markers
+            .iter()
+            .find(|(i, _)| *i == y)
+            .and_then(|(_, m)| match m {
+                Marker::Year(y) => Some(*y),
+                _ => None,
+            });
     }
 
     let mut title_tokens: Vec<String> = toks[..title_end].to_vec();
     if p.season.is_none() && p.date.is_none() && p.absolute.is_none() {
         let dash = (1..title_tokens.len().saturating_sub(0)).find(|i| {
             title_tokens[*i] == "-"
-                && title_tokens.get(i + 1).and_then(|t| numeric_after_dash(t)).is_some()
+                && title_tokens
+                    .get(i + 1)
+                    .and_then(|t| numeric_after_dash(t))
+                    .is_some()
         });
         if let Some(i) = dash {
             p.absolute = numeric_after_dash(&title_tokens[i + 1]);
@@ -442,7 +450,13 @@ fn parse_stem(stem: &str) -> Parsed {
         let start = markers
             .iter()
             .find(|(_, m)| matches!(m, Marker::SeasonEpisode(..) | Marker::Date(..)))
-            .map(|(i, m)| i + if matches!(m, Marker::Date(..)) && toks[*i].len() == 4 { 3 } else { 1 })
+            .map(|(i, m)| {
+                i + if matches!(m, Marker::Date(..)) && toks[*i].len() == 4 {
+                    3
+                } else {
+                    1
+                }
+            })
             .unwrap_or(toks.len());
         let end = toks
             .iter()

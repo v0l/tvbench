@@ -11,15 +11,15 @@ pub struct AudioPlanReading {
 }
 
 pub fn track_label(track: &TrackDesc) -> String {
-    format!("{} {}", track.codec.display(), channel_layout(track.channels))
+    format!(
+        "{} {}",
+        track.codec.display(),
+        channel_layout(track.channels)
+    )
 }
 
 fn candidate_label(c: &Candidate) -> String {
-    format!(
-        "{} {}",
-        c.codec.display(),
-        channel_layout(c.channels)
-    )
+    format!("{} {}", c.codec.display(), channel_layout(c.channels))
 }
 
 pub fn playing_text(c: &Candidate) -> String {
@@ -38,7 +38,10 @@ pub fn refused_rows(
     plan: &[Candidate],
 ) -> Vec<String> {
     let mut rows = Vec::new();
-    for t in tracks.iter().filter(|t| !plan.iter().any(|c| c.track == t.index)) {
+    for t in tracks
+        .iter()
+        .filter(|t| !plan.iter().any(|c| c.track == t.index))
+    {
         for (route, reason) in route_refusals(t, sink, decoders) {
             let what = match route {
                 Route::Passthrough => "passthrough",
@@ -84,9 +87,7 @@ pub fn failure_text(tried: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tv_core::media_policy::audio_policy::{
-        AudioCodec, OutputPreference, Tier, plan_audio,
-    };
+    use tv_core::media_policy::audio_policy::{AudioCodec, OutputPreference, Tier, plan_audio};
 
     fn track(index: u32, codec: AudioCodec, channels: u32, default: bool) -> TrackDesc {
         TrackDesc {

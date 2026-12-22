@@ -127,7 +127,10 @@ impl<S: FrameSurface> Worker<S> {
                     }
                 }
                 Acquired::Retry => {
-                    log::trace!("surface acquire timed out after {} ms", since.elapsed().as_millis());
+                    log::trace!(
+                        "surface acquire timed out after {} ms",
+                        since.elapsed().as_millis()
+                    );
                     std::thread::sleep(Duration::from_millis(8))
                 }
             }
@@ -175,11 +178,7 @@ impl<S: FrameSurface> FramePump<S> {
     }
 
     pub fn want_frame(&self) {
-        if self
-            .shared
-            .want_queued
-            .swap(true, AtomicOrdering::SeqCst)
-        {
+        if self.shared.want_queued.swap(true, AtomicOrdering::SeqCst) {
             return;
         }
         self.shared.queued.fetch_add(1, AtomicOrdering::SeqCst);
@@ -230,7 +229,9 @@ pub fn frames_needed(baseline: WaitStats, interval_ms: f32) -> u32 {
     let interval = interval_ms.max(1.0);
     let window_ms = NOTICEABLE_INTERVALS * interval;
     let slow_frame_ms = busy_threshold_ms(baseline, interval);
-    (window_ms / slow_frame_ms.max(interval)).ceil().clamp(3.0, 60.0) as u32
+    (window_ms / slow_frame_ms.max(interval))
+        .ceil()
+        .clamp(3.0, 60.0) as u32
 }
 
 pub fn toast_text(frames: u32) -> String {
@@ -346,7 +347,10 @@ mod tests {
     }
     impl Strict {
         fn new(live: &Arc<AtomicU32>, at_teardown: &Arc<AtomicU32>) -> Self {
-            Self { live: live.clone(), at_teardown: at_teardown.clone() }
+            Self {
+                live: live.clone(),
+                at_teardown: at_teardown.clone(),
+            }
         }
     }
     struct Tex(Arc<AtomicU32>);
@@ -357,7 +361,8 @@ mod tests {
     }
     impl Drop for Strict {
         fn drop(&mut self) {
-            self.at_teardown.store(self.live.load(Ordering::SeqCst), Ordering::SeqCst);
+            self.at_teardown
+                .store(self.live.load(Ordering::SeqCst), Ordering::SeqCst);
         }
     }
     impl FrameSurface for Strict {
@@ -368,7 +373,11 @@ mod tests {
             Acquired::Frame(Tex(self.live.clone()))
         }
         fn configure(&mut self, _: &u32) {
-            assert_eq!(self.live.load(Ordering::SeqCst), 0, "reconfigured with a texture acquired");
+            assert_eq!(
+                self.live.load(Ordering::SeqCst),
+                0,
+                "reconfigured with a texture acquired"
+            );
         }
         fn present(&mut self, _: Tex) {}
     }
@@ -389,7 +398,11 @@ mod tests {
         pump.want_frame();
         wait_acquired(&live);
         drop(pump);
-        assert_eq!(at.load(Ordering::SeqCst), 0, "surface torn down with a texture acquired");
+        assert_eq!(
+            at.load(Ordering::SeqCst),
+            0,
+            "surface torn down with a texture acquired"
+        );
     }
 
     #[test]
@@ -402,7 +415,11 @@ mod tests {
         pump.configure(1);
         pump.want_frame();
         drop(pump);
-        assert_eq!(at.load(Ordering::SeqCst), 0, "surface torn down with a texture acquired");
+        assert_eq!(
+            at.load(Ordering::SeqCst),
+            0,
+            "surface torn down with a texture acquired"
+        );
     }
 
     #[test]

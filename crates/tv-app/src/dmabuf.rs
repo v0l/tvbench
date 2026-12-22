@@ -180,7 +180,13 @@ pub fn export_image(gpu: &Arc<Gpu>, width: u32, height: u32) -> Result<DmaBufIma
                 },
             )
         };
-        (image, memory, fd, layout.row_pitch as u32, requirements.size)
+        (
+            image,
+            memory,
+            fd,
+            layout.row_pitch as u32,
+            requirements.size,
+        )
     };
     let (image, memory, fd, pitch, allocation_size) = (
         hal_texture.0,

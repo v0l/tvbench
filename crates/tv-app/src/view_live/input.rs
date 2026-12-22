@@ -74,7 +74,8 @@ impl Surface for LiveView {
             return moved;
         }
         let before = self.scroll.target();
-        self.scroll.scroll_to_with(before + dy, crate::ui::wheel_glide());
+        self.scroll
+            .scroll_to_with(before + dy, crate::ui::wheel_glide());
         if (self.scroll.target() - before).abs() < 0.01 {
             return false;
         }
@@ -110,6 +111,9 @@ impl PageSurface for LiveView {
 
     fn scroll_bar(&self, lay: &crate::layout::Layout) -> Option<(&Scroller, Rect)> {
         let area = self.geo.area;
-        Some((&self.scroll, Rect::new(lay.right() - 16.0, area.y, 40.0, area.h)))
+        Some((
+            &self.scroll,
+            Rect::new(lay.right() - 16.0, area.y, 40.0, area.h),
+        ))
     }
 }

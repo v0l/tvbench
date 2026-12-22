@@ -176,7 +176,7 @@ FFmpeg 7.1 (Debian 13) is what this was built and run against. The webOS and iOS
 
 Settings: `PLAYBENCH_ADAPTER` picks the wgpu adapter (default llvmpipe, or a PCI bus id), `PLAYBENCH_SECS` the seconds per clip, `PLAYBENCH_SINK` an ALSA device for real audio (default the null output), `PLAYBENCH_GOP` and `PLAYBENCH_LOG=lumina_video_core=debug`.
 
-`cargo run --example playcheck -- <url> [seconds]` plays one url and prints, every second, the position, frames, fps, dropped frames, the decoder with its reason and the audio output, then the attempts. `radiocheck` does the same for an audio only url. `TVBENCH_DECODE=software` forces the software path for either.
+`cargo run --example playcheck -- <url> [seconds]` plays one url and prints, every second, the position, frames, fps, dropped frames, the decoder with its reason and the audio output, then the attempts. `radiocheck` does the same for an audio only url. `LUMINA_DECODE=software` forces the software path for either.
 
 ## Checks on a Pi
 

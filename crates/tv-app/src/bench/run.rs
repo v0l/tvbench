@@ -134,7 +134,9 @@ impl Runner {
             self.recorder.meta_mut().player_error = Some(text.to_string());
             return true;
         }
-        if a.step.action != Action::Play || now - a.started < a.duration.max(app.playback.stall_after_secs) {
+        if a.step.action != Action::Play
+            || now - a.started < a.duration.max(app.playback.stall_after_secs)
+        {
             return false;
         }
         let r = app.playback.player.reading();

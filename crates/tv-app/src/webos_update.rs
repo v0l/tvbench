@@ -80,7 +80,10 @@ pub struct LunaInstaller;
 
 impl Installer for LunaInstaller {
     fn install(&self, ipk: &Path) -> Result<(), String> {
-        log::info!("installing update {}", tv_core::redact::file_name(&ipk.to_string_lossy()));
+        log::info!(
+            "installing update {}",
+            tv_core::redact::file_name(&ipk.to_string_lossy())
+        );
         let out = Command::new("luna-send")
             .args(install_args(ipk))
             .output()
@@ -90,7 +93,10 @@ impl Installer for LunaInstaller {
             log::info!("update install accepted");
             Ok(())
         } else {
-            log::error!("update install refused: {}", text.lines().next().unwrap_or("no reply"));
+            log::error!(
+                "update install refused: {}",
+                text.lines().next().unwrap_or("no reply")
+            );
             Err(text
                 .lines()
                 .next()

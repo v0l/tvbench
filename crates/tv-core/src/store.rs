@@ -25,7 +25,11 @@ impl ImportReport {
     }
 
     pub fn line(&self) -> String {
-        let parts: Vec<String> = self.files.iter().map(|(f, n)| format!("{f}: {n}")).collect();
+        let parts: Vec<String> = self
+            .files
+            .iter()
+            .map(|(f, n)| format!("{f}: {n}"))
+            .collect();
         format!("imported {}", parts.join(", "))
     }
 }
@@ -132,7 +136,10 @@ pub fn mark_done(dir: &Path) -> Result<(), String> {
     config_store(dir)?.mark_setup_done()
 }
 
-pub fn settings_json<T: serde::de::DeserializeOwned + Default>(dir: &Path, name: &str) -> Option<T> {
+pub fn settings_json<T: serde::de::DeserializeOwned + Default>(
+    dir: &Path,
+    name: &str,
+) -> Option<T> {
     let raw = config_store(dir).ok()?.setting_raw(name).ok().flatten()?;
     serde_json::from_str(&raw).ok()
 }
@@ -296,7 +303,10 @@ fn import_old_files(dir: &Path, store: &ConfigStore) -> ImportReport {
         }
     }
 
-    for (file, name) in [(SUBTITLES_FILE, "subtitles"), (DEINTERLACE_FILE, "deinterlace")] {
+    for (file, name) in [
+        (SUBTITLES_FILE, "subtitles"),
+        (DEINTERLACE_FILE, "deinterlace"),
+    ] {
         if let Some((path, bytes)) = read(dir, file) {
             let valid = serde_json::from_slice::<serde_json::Value>(&bytes).is_ok();
             if valid {

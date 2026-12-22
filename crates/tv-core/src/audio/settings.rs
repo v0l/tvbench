@@ -2,12 +2,10 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use lumina_video_core::audio_passthrough::{
-    Eld, EldFormat as Format, EldLayout as Layout,
-};
 use super::host::Host;
 use super::outputs::{Kind, Output};
 use crate::badges::Bitstream;
+use lumina_video_core::audio_passthrough::{Eld, EldFormat as Format, EldLayout as Layout};
 
 pub const FILE: &str = "audio.toml";
 pub const AUTO: &str = "auto";
@@ -293,8 +291,8 @@ pub fn resolve_on(host: &Host, settings: &AudioSettings, outputs: &[Output]) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lumina_video_core::audio_passthrough::EldSad as Sad;
     use crate::audio::host::{Os, Server};
+    use lumina_video_core::audio_passthrough::EldSad as Sad;
 
     fn eld(speakers: u8, pcm: u8) -> Eld {
         Eld::from_descriptors(
@@ -523,16 +521,76 @@ mod tests {
             raw_chosen: false,
         };
         let cases: Vec<(&str, Host, &str, SinkTarget, bool)> = vec![
-            ("desktop auto", desktop(false), "auto", SinkTarget::SystemDefault, false),
-            ("desktop system", desktop(false), "system", SinkTarget::SystemDefault, false),
-            ("desktop stale USB:0", desktop(false), "Device:0", SinkTarget::SystemDefault, true),
-            ("desktop named sink", desktop(false), "sink:tvb-null", SinkTarget::Named("tvb-null".into()), false),
-            ("desktop raw this session", desktop(true), "Device:0", SinkTarget::Alsa(alsa_of(&outputs, "Device")), false),
-            ("kiosk auto reads the receiver", Host::kiosk(), "auto", SinkTarget::Alsa(alsa_of(&outputs, "b")), false),
-            ("kiosk system is auto", Host::kiosk(), "system", SinkTarget::Alsa(alsa_of(&outputs, "b")), false),
-            ("kiosk stored raw", Host::kiosk(), "Device:0", SinkTarget::Alsa(alsa_of(&outputs, "Device")), false),
-            ("mac stale raw", mac, "Device:0", SinkTarget::SystemDefault, true),
-            ("windows auto", windows, "auto", SinkTarget::SystemDefault, false),
+            (
+                "desktop auto",
+                desktop(false),
+                "auto",
+                SinkTarget::SystemDefault,
+                false,
+            ),
+            (
+                "desktop system",
+                desktop(false),
+                "system",
+                SinkTarget::SystemDefault,
+                false,
+            ),
+            (
+                "desktop stale USB:0",
+                desktop(false),
+                "Device:0",
+                SinkTarget::SystemDefault,
+                true,
+            ),
+            (
+                "desktop named sink",
+                desktop(false),
+                "sink:tvb-null",
+                SinkTarget::Named("tvb-null".into()),
+                false,
+            ),
+            (
+                "desktop raw this session",
+                desktop(true),
+                "Device:0",
+                SinkTarget::Alsa(alsa_of(&outputs, "Device")),
+                false,
+            ),
+            (
+                "kiosk auto reads the receiver",
+                Host::kiosk(),
+                "auto",
+                SinkTarget::Alsa(alsa_of(&outputs, "b")),
+                false,
+            ),
+            (
+                "kiosk system is auto",
+                Host::kiosk(),
+                "system",
+                SinkTarget::Alsa(alsa_of(&outputs, "b")),
+                false,
+            ),
+            (
+                "kiosk stored raw",
+                Host::kiosk(),
+                "Device:0",
+                SinkTarget::Alsa(alsa_of(&outputs, "Device")),
+                false,
+            ),
+            (
+                "mac stale raw",
+                mac,
+                "Device:0",
+                SinkTarget::SystemDefault,
+                true,
+            ),
+            (
+                "windows auto",
+                windows,
+                "auto",
+                SinkTarget::SystemDefault,
+                false,
+            ),
         ];
         for (name, host, stored, target, ignored) in cases {
             let r = resolve_on(&host, &pick(stored), &outputs);
