@@ -99,7 +99,7 @@ fn the_info_entry_points_all_open_the_same_tab_for_each_kind_of_playback() {
             start_secs: 0.0,
             title: Some("One".into()),
         }];
-    cases.push(("file with chapters", chapters, Menu::Chapters));
+    cases.push(("file with chapters", chapters, Menu::Stats));
     let live = Rig::new(true);
     cases.push(("live without a guide", live, Menu::Stats));
     let mut radio = Rig::new(true);
@@ -108,7 +108,7 @@ fn the_info_entry_points_all_open_the_same_tab_for_each_kind_of_playback() {
     let mut failures = Vec::new();
     for (name, mut r, expect) in cases {
         let tabs = info_tabs(r.app.playback.session.as_ref().unwrap(), false);
-        if tabs.first() != Some(&expect) && expect != Menu::Chapters {
+        if !tabs.contains(&expect) {
             failures.push(format!("{name}: tabs {tabs:?}"));
         }
         r.press_i();
@@ -125,7 +125,6 @@ fn the_info_entry_points_all_open_the_same_tab_for_each_kind_of_playback() {
         r.press(Key::Named(NamedKey::Enter), None, ModifiersState::empty());
         let by_chip = r.app.controls.overlay.focus.clone();
         let want = Focus::Menu(expect, 0);
-        let first_is_info_tab = |f: &Focus| f.menu().is_some_and(Menu::is_info_tab);
         for (how, got) in [
             ("key", &by_key),
             (
@@ -134,7 +133,7 @@ fn the_info_entry_points_all_open_the_same_tab_for_each_kind_of_playback() {
             ),
             ("chip", &by_chip),
         ] {
-            if !first_is_info_tab(got) || (expect != Menu::Chapters && *got != want) {
+            if *got != want {
                 failures.push(format!("{name} via {how}: {got:?}, wanted {want:?}"));
             }
         }

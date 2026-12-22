@@ -7,13 +7,13 @@ members = ["tools/xtask", "crates/tv-core", "crates/tv-app", "crates/tv-android"
 rev = "2790a1172811667928ac0f21d6be95c781e50bce"
 
 [workspace.dependencies]
-glass_bench_core = { git = "https://github.com/v0l/glass_bench", rev = "88f6fad06437444370855c8a6ea73939bb85e598" }
-glass_bench_soft = { git = "https://github.com/v0l/glass_bench", rev = "88f6fad06437444370855c8a6ea73939bb85e598" }
-glass_bench_uefi = { git = "https://github.com/v0l/glass_bench", rev = "88f6fad06437444370855c8a6ea73939bb85e598" }
-glass_bench = { git = "https://github.com/v0l/glass_bench", rev = "88f6fad06437444370855c8a6ea73939bb85e598" }
-glass_bench_render = { git = "https://github.com/v0l/glass_bench", rev = "88f6fad06437444370855c8a6ea73939bb85e598" }
-glass_bench_ui = { git = "https://github.com/v0l/glass_bench", rev = "88f6fad06437444370855c8a6ea73939bb85e598" }
-glass_bench_widgets = { git = "https://github.com/v0l/glass_bench", rev = "88f6fad06437444370855c8a6ea73939bb85e598" }
+glass_bench_core = { git = "https://github.com/v0l/glass_bench", rev = "22e689013822453168c5efd5d16fa4bca9730536" }
+glass_bench_soft = { git = "https://github.com/v0l/glass_bench", rev = "22e689013822453168c5efd5d16fa4bca9730536" }
+glass_bench_uefi = { git = "https://github.com/v0l/glass_bench", rev = "22e689013822453168c5efd5d16fa4bca9730536" }
+glass_bench = { git = "https://github.com/v0l/glass_bench", rev = "22e689013822453168c5efd5d16fa4bca9730536" }
+glass_bench_render = { git = "https://github.com/v0l/glass_bench", rev = "22e689013822453168c5efd5d16fa4bca9730536" }
+glass_bench_ui = { git = "https://github.com/v0l/glass_bench", rev = "22e689013822453168c5efd5d16fa4bca9730536" }
+glass_bench_widgets = { git = "https://github.com/v0l/glass_bench", rev = "22e689013822453168c5efd5d16fa4bca9730536" }
 
 [workspace.package]
 edition = "2024"

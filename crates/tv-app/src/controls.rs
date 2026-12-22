@@ -185,10 +185,13 @@ pub fn info_tabs(s: &Session, programme_ready: bool) -> Vec<Menu> {
         if programme_ready {
             tabs.push(Menu::Programme);
         }
-    } else if !s.chapters.is_empty() {
-        tabs.push(Menu::Chapters);
+        tabs.push(Menu::Stats);
+    } else {
+        tabs.push(Menu::Stats);
+        if !s.chapters.is_empty() {
+            tabs.push(Menu::Chapters);
+        }
     }
-    tabs.push(Menu::Stats);
     tabs
 }
 
@@ -548,7 +551,7 @@ impl Controls {
                 pb.player.set_muted(self.muted);
             }
             Action::OpenMenu(Menu::Info) => {
-                let first = self.first_info_tab(pb);
+                let first = self.key_info_tab(pb);
                 self.overlay.focus = Focus::Menu(first, 0);
                 if first == Menu::Stats {
                     self.info_age = f32::MAX;
@@ -674,14 +677,6 @@ impl Controls {
         self.overlay.focus.menu().is_some_and(Menu::is_info_tab)
     }
 
-    pub fn first_info_tab(&self, pb: &Playback) -> Menu {
-        pb.session
-            .as_ref()
-            .map(|s| info_tabs(s, self.programme_ready))
-            .and_then(|t| t.first().copied())
-            .unwrap_or(Menu::Stats)
-    }
-
     pub fn key_info_tab(&self, pb: &Playback) -> Menu {
         let live = pb.session.as_ref().is_some_and(|s| s.live);
         if live && self.programme_ready {
@@ -702,7 +697,7 @@ impl Controls {
         {
             tab
         } else {
-            self.first_info_tab(pb)
+            self.key_info_tab(pb)
         };
         self.follow_focus();
         self.overlay.idle = 0.0;
@@ -902,7 +897,7 @@ mod tests {
     }
 
     #[test]
-    fn the_info_chip_opens_chapters_when_the_stream_has_them() {
+    fn the_info_chip_opens_playback_info_and_chapters_are_the_next_tab() {
         let (mut pb, d, mut c) = playing("movie-1");
         pb.push_event(PlayerEvent::Chapters(vec![
             lumina_video_core::player_api::ChapterMark {
@@ -921,7 +916,12 @@ mod tests {
             .unwrap();
         c.overlay.focus = Focus::Bar(info);
         c.key(Key::Select, &mut pb, &d);
-        assert_eq!(c.overlay.focus, Focus::Menu(Menu::Chapters, 0));
+        assert_eq!(c.overlay.focus, Focus::Menu(Menu::Stats, 0));
+        assert_eq!(
+            info_tabs(pb.session.as_ref().unwrap(), false),
+            vec![Menu::Stats, Menu::Chapters]
+        );
+        c.overlay.focus = Focus::Menu(Menu::Chapters, 0);
         let items = c.menu_items(Menu::Chapters, pb.session.as_ref().unwrap());
         assert_eq!(items[1].label, "Chapter at 1:40");
         c.key(Key::Down, &mut pb, &d);

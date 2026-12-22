@@ -598,28 +598,31 @@ fn audio(i: &Inputs) -> Section {
         }
         None => rows.push(row("Track", UNKNOWN)),
     }
-    rows.push(row("Output", sink_text(i.reading)));
-    if let Some(note) = i
+    let out = i
         .reading
         .presented
         .as_ref()
-        .and_then(|p| p.audio_note.clone())
-    {
-        rows.push(row("Audio", note));
-    }
-    let passthrough = match &i.reading.presented {
-        Some(p) if p.audio_note.is_some() => "not on this TV yet, the app decodes to stereo PCM",
-        _ => "not supported yet",
+        .and_then(|p| p.audio_out.as_ref());
+    rows.push(row(
+        "Output",
+        match out {
+            Some(o) => o.display(),
+            None => sink_text(i.reading),
+        },
+    ));
+    let passthrough = match (out, i.reading.sink_caps.as_deref()) {
+        (Some(o), _) => Some(o.passthrough),
+        (None, Some(caps)) => Some(!caps.starts_with("audio/x-raw")),
+        (None, None) => None,
     };
-    rows.push(row("Passthrough", passthrough));
-    if let Some(p) = i.reading.presented.as_ref() {
-        if let Some(playing) = &p.audio_plan.playing {
-            rows.push(row("Playing", playing.clone()));
-        }
-        for t in &p.audio_plan.tried {
-            rows.push(row("Tried", t.clone()));
-        }
-    }
+    rows.push(row(
+        "Passthrough",
+        match passthrough {
+            Some(true) => "On",
+            Some(false) => "Off",
+            None => UNKNOWN,
+        },
+    ));
     if let (Some(t), Some(max)) = (i.audio, i.reading.sink_max_channels)
         && let Some(ch) = t.channels
         && ch > max
@@ -936,10 +939,7 @@ mod tests {
         assert_eq!(info.value_in("Audio", "Sample rate"), Some("48 kHz"));
         assert_eq!(info.value_in("Audio", "Bitrate"), Some("640 kb/s"));
         assert_eq!(info.value_in("Audio", "Output"), Some("PCM 5.1"));
-        assert_eq!(
-            info.value_in("Audio", "Passthrough"),
-            Some("not supported yet")
-        );
+        assert_eq!(info.value_in("Audio", "Passthrough"), Some("Off"));
         assert_eq!(info.value_in("Audio", "Downmix"), None);
         assert_eq!(
             info.value_in("Network", "Source"),
@@ -1144,9 +1144,12 @@ mod tests {
             size: (3840, 1604),
             frame_rate: Some(23.976),
             audio_codec: Some("eac3".into()),
-            audio_note: Some(
-                "decoded by the app (E-AC-3), output PulseAudio 48000 Hz stereo".into(),
-            ),
+            audio_out: Some(lumina_video_core::player_api::AudioOut {
+                passthrough: false,
+                codec: "Dolby Digital Plus".into(),
+                channels: 2,
+                atmos: false,
+            }),
             audio_plan: Default::default(),
             dolby_vision: None,
         });
@@ -1169,10 +1172,66 @@ mod tests {
             Some("the TV's own picture engine")
         );
         assert_eq!(info.value_in("HDR", "Why SDR"), None);
-        assert_eq!(
-            info.value_in("Audio", "Passthrough"),
-            Some("not on this TV yet, the app decodes to stereo PCM")
-        );
+        assert_eq!(info.value_in("Audio", "Output"), Some("PCM stereo"));
+        assert_eq!(info.value_in("Audio", "Passthrough"), Some("Off"));
+    }
+
+    const AUDIO_VALUE_CHARS: usize = 48;
+
+    #[test]
+    fn audio_rows_say_what_is_really_playing_in_one_short_line_each() {
+        let s = hevc_hdr10();
+        let t = eac3_track();
+        for (passthrough, atmos, output, state) in [
+            (true, false, "Dolby Digital Plus bitstream, 5.1", "On"),
+            (true, true, "Dolby Digital Plus Atmos bitstream, 5.1", "On"),
+            (false, false, "PCM stereo", "Off"),
+        ] {
+            let mut r = reading();
+            let mut presented = lumina_video_core::player_api::PresentedReading::describe(
+                "webos",
+                true,
+                "hevc",
+                (3840, 1604),
+                Some(23.976),
+                Default::default(),
+            );
+            presented.audio_out = Some(lumina_video_core::player_api::AudioOut {
+                passthrough,
+                codec: "Dolby Digital Plus".into(),
+                channels: if passthrough { 6 } else { 2 },
+                atmos,
+            });
+            presented.audio_plan = lumina_video_core::player_api::AudioPlanReading {
+                playing: Some("Dolby Digital Plus 5.1, passthrough, lossy bitstream".into()),
+                tried: vec![
+                    "TrueHD 7.1 passthrough: the platform pipeline takes only: opus, pcm_s16le, ac3, eac3, dts".into(),
+                ],
+            };
+            r.presented = Some(presented);
+            let info = PlaybackInfo::build(&base(Some(&s), &r, Some(&t)));
+            assert_eq!(info.value_in("Audio", "Output"), Some(output));
+            assert_eq!(info.value_in("Audio", "Passthrough"), Some(state));
+            let audio = info
+                .left
+                .iter()
+                .chain(info.right.iter())
+                .find(|s| s.title == "Audio")
+                .expect("an audio section");
+            for row in &audio.rows {
+                assert!(
+                    row.value.chars().count() <= AUDIO_VALUE_CHARS,
+                    "{}: {:?} is too long for one row",
+                    row.label,
+                    row.value
+                );
+                assert!(
+                    !["Audio", "Playing", "Tried"].contains(&row.label.as_str()),
+                    "the {} row belongs in Playback options, not here",
+                    row.label
+                );
+            }
+        }
     }
 
     #[test]
@@ -1231,10 +1290,7 @@ mod tests {
         assert_eq!(info.value_in("HDR", "Verified"), None);
         assert_eq!(info.value_in("Audio", "Track"), Some(UNKNOWN));
         assert_eq!(info.value_in("Audio", "Output"), Some(UNKNOWN));
-        assert_eq!(
-            info.value_in("Audio", "Passthrough"),
-            Some("not supported yet")
-        );
+        assert_eq!(info.value_in("Audio", "Passthrough"), Some(UNKNOWN));
         assert_eq!(info.value_in("Network", "Source"), Some(UNKNOWN));
         assert_eq!(info.value_in("Network", "Buffer"), Some(UNKNOWN));
         assert_eq!(info.value_in("Network", "Last 10 s"), None);

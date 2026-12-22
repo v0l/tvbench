@@ -191,6 +191,11 @@ fn the_movie_flow_works_at_every_size_through_the_real_key_path() {
         open_chip(&mut app, &mut st, w, h, Chip::Info);
         assert!(matches!(
             app.controls.overlay.focus,
+            Focus::Menu(Menu::Stats, _)
+        ));
+        keys(&mut app, &mut st, w, h, &[Key::Up, Key::Right, Key::Down]);
+        assert!(matches!(
+            app.controls.overlay.focus,
             Focus::Menu(Menu::Chapters, _)
         ));
         assert_no_violations(&mut app, &mut st, w, h, "chapters menu");
@@ -215,10 +220,15 @@ fn the_one_info_chip_opens_both_sections_by_key_pointer_and_touch_and_back_retur
         open_chip(&mut app, &mut st, w, h, Chip::Info);
         assert!(matches!(
             app.controls.overlay.focus,
-            Focus::Menu(Menu::Chapters, _)
+            Focus::Menu(Menu::Stats, _)
         ));
         assert_eq!(app.player_hits.tabs.len(), 2, "{w}x{h}");
         keys(&mut app, &mut st, w, h, &[Key::Up, Key::Right, Key::Down]);
+        assert!(matches!(
+            app.controls.overlay.focus,
+            Focus::Menu(Menu::Chapters, _)
+        ));
+        keys(&mut app, &mut st, w, h, &[Key::Up, Key::Left, Key::Down]);
         assert!(matches!(
             app.controls.overlay.focus,
             Focus::Menu(Menu::Stats, _)
@@ -245,7 +255,7 @@ fn the_one_info_chip_opens_both_sections_by_key_pointer_and_touch_and_back_retur
         frame(&mut app, &mut st, w, h, 2);
         assert!(matches!(
             app.controls.overlay.focus,
-            Focus::Menu(Menu::Chapters, _)
+            Focus::Menu(Menu::Stats, _)
         ));
         let playback = app
             .player_hits
@@ -294,7 +304,7 @@ fn the_one_info_chip_opens_both_sections_by_key_pointer_and_touch_and_back_retur
         tap(&mut app, chip, 1);
         frame(&mut app, &mut st, w, h, 2);
         assert!(
-            matches!(app.controls.overlay.focus, Focus::Menu(Menu::Chapters, _)),
+            matches!(app.controls.overlay.focus, Focus::Menu(Menu::Stats, _)),
             "touch at {w}x{h}: {:?}",
             app.controls.overlay.focus
         );
