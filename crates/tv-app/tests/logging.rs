@@ -24,6 +24,10 @@ fn rust_log_wins_then_tvbench_trace_then_the_setting() {
     assert_eq!(f(&[None, None], None), logging::ours_at("info"));
     assert!(logging::ours_at("info").starts_with("warn,"));
     assert!(logging::ours_at("info").contains("tv_providers=info"));
+    assert!(
+        logging::ours_at("info").contains("lumina_video_core=info"),
+        "the player lives in lumina: its open, route and audio lines must reach the log"
+    );
 }
 
 #[test]
@@ -195,7 +199,12 @@ fn the_panic_line_is_never_lost_in_fifty_crashes_under_cpu_load() {
             std::thread::spawn(move || {
                 let dir = scratch(&format!("panic-loop-{i}"));
                 std::process::Command::new(std::env::current_exe().unwrap())
-                    .args(["--exact", "logging_child", "--nocapture", "--test-threads=1"])
+                    .args([
+                        "--exact",
+                        "logging_child",
+                        "--nocapture",
+                        "--test-threads=1",
+                    ])
                     .env(CHILD, &dir)
                     .env("TVBENCH_CONFIG_DIR", &dir)
                     .env_remove("RUST_LOG")
