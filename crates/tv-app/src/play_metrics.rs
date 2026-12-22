@@ -180,10 +180,12 @@ pub fn sync_line(r: &PipelineReading) -> String {
     let f = r.feed.clone().unwrap_or_default();
     let audio_us = Some((f.position_secs * 1e6) as i64);
     format!(
-        "sync audio {} sent {} | sent-audio {} ms",
+        "sync audio {} sent {} shown {} | sent-audio {} ms | shown-audio {} ms",
         secs_or_dash(audio_us),
         secs_or_dash(f.last_sent_pts_us),
+        secs_or_dash(f.displayed_pts_us),
         gap_ms(f.last_sent_pts_us, audio_us),
+        gap_ms(f.displayed_pts_us, audio_us),
     )
 }
 
@@ -251,9 +253,9 @@ mod tests {
         };
         assert_eq!(
             sync_line(&r),
-            "sync audio 100.000 sent 100.300 | sent-audio +300 ms"
+            "sync audio 100.000 sent 100.300 shown - | sent-audio +300 ms | shown-audio - ms"
         );
-        assert!(sync_line(&PipelineReading::default()).contains("sent - |"));
+        assert!(sync_line(&PipelineReading::default()).contains("sent - shown - |"));
     }
 
     #[test]
