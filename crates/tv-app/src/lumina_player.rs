@@ -458,6 +458,7 @@ impl LuminaPlayer {
         let mut core = CorePlayer::new(url.clone());
         core.pin_decoder(self.pin.clone());
         core.attach_audio_after_open();
+        core.deliver_frames();
         core.set_audio_buffer_policy(
             lumina_video_core::audio_buffer::AudioBufferPolicy::from_history_file(Some(
                 &crate::config::audio_buffer_history_file(&crate::config::config_dir()),
@@ -665,6 +666,15 @@ impl LuminaPlayer {
                     self.last_arrival = Some(Instant::now());
                 }
                 Ok(t) => {
+                    if self.stats.frames % 50 == 0 {
+                        log::debug!(
+                            "video frame {} imported {:?} {:?} zero copy {}",
+                            self.stats.frames,
+                            t.dimensions(),
+                            t.format(),
+                            t.is_zero_copy()
+                        );
+                    }
                     s.deint.clear();
                     s.texture = Some(t);
                     self.last_arrival = Some(Instant::now());
