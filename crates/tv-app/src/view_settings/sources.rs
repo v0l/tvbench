@@ -79,7 +79,7 @@ impl SettingsView {
             .flatten()
             .unwrap_or(ProviderError::Offline);
         let host = env.data.registry.host_of_id(id);
-        Some(tv_core::network::failure_text(
+        Some(tv_core::network::network_failure_text(
             env.network,
             &err,
             host.as_deref(),

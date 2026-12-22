@@ -1762,7 +1762,7 @@ impl App {
             }
             for (name, e) in &failed {
                 let host = self.env.data.registry.host_of_badge(name);
-                let text = tv_core::network::failure_text(self.env.network, e, host.as_deref());
+                let text = tv_core::network::network_failure_text(self.env.network, e, host.as_deref());
                 problems.push(format!("{name}: {text}"));
             }
             let was = match &self.screen {

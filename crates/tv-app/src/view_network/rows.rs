@@ -208,7 +208,7 @@ impl NetworkView {
                     info(
                         name,
                         "Failed",
-                        &failure_text(self.state.status(), &err, None),
+                        &network_failure_text(self.state.status(), &err, None),
                         true,
                     )
                 }

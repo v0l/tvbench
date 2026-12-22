@@ -723,7 +723,7 @@ impl LuminaPlayer {
                     self.last_arrival = Some(Instant::now());
                 }
                 Ok(t) => {
-                    if self.stats.frames % 50 == 0 {
+                    if self.stats.frames.is_multiple_of(50) {
                         log::debug!(
                             "video frame {} imported {:?} {:?} zero copy {}",
                             self.stats.frames,

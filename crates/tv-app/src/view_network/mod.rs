@@ -13,7 +13,7 @@ use tv_core::netctl::{self, Event, Reply, Request, StaticIp};
 use tv_core::netstatus::{
     Check, NetBackend, NetSnapshot, WifiAp, internet_line, run_checks, summary,
 };
-use tv_core::network::{NetworkState, failure_text};
+use tv_core::network::{NetworkState, network_failure_text};
 use tv_core::provider::ProviderError;
 use glass_bench_core::keyboard::Keyboard;
 use glass_bench_core::keyboard::Outcome as KeyOutcome;

@@ -138,7 +138,7 @@ pub fn host_of(url: &str) -> String {
     rest.to_string()
 }
 
-pub fn failure_text(net: NetworkStatus, e: &ProviderError, host: Option<&str>) -> String {
+pub fn network_failure_text(net: NetworkStatus, e: &ProviderError, host: Option<&str>) -> String {
     if let NetworkStatus::Down(why) = net {
         return format!("No network, {}", why.detail().to_lowercase());
     }
@@ -510,23 +510,23 @@ mod tests {
         let up = NetworkStatus::Up;
         let h = Some("jelly.lan:8096");
         assert_eq!(
-            failure_text(up, &ProviderError::NameNotFound, h),
+            network_failure_text(up, &ProviderError::NameNotFound, h),
             "Cannot reach jelly.lan:8096, name not found"
         );
         assert_eq!(
-            failure_text(up, &ProviderError::Refused, h),
+            network_failure_text(up, &ProviderError::Refused, h),
             "Cannot reach jelly.lan:8096, connection refused"
         );
         assert_eq!(
-            failure_text(up, &ProviderError::Timeout, h),
+            network_failure_text(up, &ProviderError::Timeout, h),
             "Cannot reach jelly.lan:8096, timed out"
         );
         assert_eq!(
-            failure_text(up, &ProviderError::Unauthorised, h),
+            network_failure_text(up, &ProviderError::Unauthorised, h),
             "Signed out"
         );
         assert_eq!(
-            failure_text(
+            network_failure_text(
                 NetworkStatus::Down(NoNetwork::CableUnplugged),
                 &ProviderError::Timeout,
                 h
@@ -534,7 +534,7 @@ mod tests {
             "No network, cable unplugged"
         );
         assert_eq!(
-            failure_text(
+            network_failure_text(
                 NetworkStatus::Down(NoNetwork::WaitingForAddress),
                 &ProviderError::Offline,
                 None
