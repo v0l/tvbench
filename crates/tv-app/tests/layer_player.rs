@@ -57,8 +57,10 @@ fn live_app(st: &mut Stage, gpu: &Arc<Gpu>, size: (u32, u32)) -> App {
     while app.video_hole().is_none() || app.play_stats().is_none_or(|s| s.presented.is_none()) {
         assert!(
             std::time::Instant::now() < until,
-            "the layer player never showed a picture: {:?}",
-            app.playback_phase()
+            "the layer player never showed a picture: phase {:?}, failure {:?}, toast {:?}",
+            app.playback_phase(),
+            app.playback.last_failure(),
+            app.toast_text()
         );
         app.settle(0.05);
         let _ = app.paint(st, size.0 as f32, size.1 as f32);
