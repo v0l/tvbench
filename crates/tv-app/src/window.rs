@@ -308,6 +308,7 @@ impl Shell {
             link_text: None,
             surface: Some(lumina_video_core::playback_plan::SurfaceOffer {
                 output_now: output_now_of(&window),
+                fullscreen: window.fullscreen().is_some(),
                 ..offer
             }),
             gpu: Some(gpu_caps),
@@ -575,6 +576,8 @@ impl ApplicationHandler for Shell {
                         .set_fullscreen((!on).then_some(Fullscreen::Borderless(None)));
                     live.cursor_event(CursorEvent::FullscreenChanged);
                 }
+                self.app
+                    .set_window_fullscreen(live.window.fullscreen().is_some());
                 if let Some(line) = self.app.take_hdr_decision_line() {
                     log::info!("{line}");
                 }

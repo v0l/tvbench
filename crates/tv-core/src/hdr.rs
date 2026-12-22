@@ -272,6 +272,7 @@ mod tests {
             hdr: SurfaceHdr::default(),
             formats: vec!["Bgra8Unorm SRGB".into()],
             output_now: None,
+            fullscreen: false,
         };
         let hdr_ok = SurfaceOffer {
             hdr: SurfaceHdr {
@@ -281,6 +282,7 @@ mod tests {
             },
             formats: vec!["Rgb10a2Unorm BT2100_PQ".into()],
             output_now: None,
+            fullscreen: false,
         };
         let d = decide_hdr_output(
             true,

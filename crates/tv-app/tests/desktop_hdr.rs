@@ -28,12 +28,14 @@ fn desktop(display: Option<DisplayHdr>, surface_pq: bool) -> HdrEnv {
             },
             formats: vec!["Rgb10a2Unorm BT2100_PQ".into()],
             output_now: None,
+            fullscreen: false,
         }
     } else {
         SurfaceOffer {
             hdr: SurfaceHdr::default(),
             formats: vec!["Bgra8Unorm SRGB".into()],
             output_now: None,
+            fullscreen: false,
         }
     };
     HdrEnv {
@@ -148,7 +150,7 @@ fn hdr_row_after_refresh(app: &mut App, label: &str) -> Option<String> {
 }
 
 #[test]
-fn an_hdr_display_whose_output_is_in_sdr_mode_stays_sdr_until_the_output_switches() {
+fn an_hdr_film_in_a_window_on_an_sdr_output_is_tone_mapped_and_going_fullscreen_sends_hdr() {
     use lumina_video_core::display_probe::OutputMode;
     let mut app = playing_hdr10(desktop(Some(PQ), true));
     assert_eq!(app.hdr_output_peak_nits(), Some(400.0));
@@ -158,9 +160,16 @@ fn an_hdr_display_whose_output_is_in_sdr_mode_stays_sdr_until_the_output_switche
     assert_eq!(
         hdr_row_after_refresh(&mut app, "Why SDR").as_deref(),
         Some(
-            "DP-5 is in sRGB mode now, so the picture is tone mapped; switch the output to HDR to get HDR"
+            "DP-5 is in sRGB mode and the picture is in a window, so it is tone mapped; fullscreen sends HDR and the compositor switches the output"
         )
     );
+
+    app.set_window_fullscreen(true);
+    assert_eq!(app.hdr_output_peak_nits(), Some(400.0));
+    assert_eq!(hdr_row_after_refresh(&mut app, "Why SDR"), None);
+
+    app.set_window_fullscreen(false);
+    assert_eq!(app.hdr_output_peak_nits(), None);
 
     app.set_output_now(Some(output_in(OutputMode::Pq, "PQ")));
     assert_eq!(app.hdr_output_peak_nits(), Some(400.0));

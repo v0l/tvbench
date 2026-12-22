@@ -1762,7 +1762,8 @@ impl App {
             }
             for (name, e) in &failed {
                 let host = self.env.data.registry.host_of_badge(name);
-                let text = tv_core::network::network_failure_text(self.env.network, e, host.as_deref());
+                let text =
+                    tv_core::network::network_failure_text(self.env.network, e, host.as_deref());
                 problems.push(format!("{name}: {text}"));
             }
             let was = match &self.screen {
@@ -2073,6 +2074,15 @@ impl App {
                 log::info!("compositor output now {now:?}");
             }
             surface.output_now = now;
+        }
+    }
+
+    pub fn set_window_fullscreen(&mut self, fullscreen: bool) {
+        if let Some(surface) = self.env.hdr.surface.as_mut() {
+            if surface.fullscreen != fullscreen {
+                log::info!("window fullscreen {fullscreen}");
+            }
+            surface.fullscreen = fullscreen;
         }
     }
 

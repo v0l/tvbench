@@ -404,7 +404,11 @@ fn sdr_reason(
         SdrReason::DisplayNotRead => Some(format!("the {noun} was not read on this platform")),
         SdrReason::DisplayHasNoPq => Some(format!("the {noun} did not report HDR10 support")),
         SdrReason::SurfaceHasNoPq => Some(match surface_reason {
-            Some(why) if why.contains("mode now") => why.to_string(),
+            Some(why)
+                if why.contains(lumina_video_core::playback_plan::WINDOWED_ON_AN_SDR_OUTPUT) =>
+            {
+                why.to_string()
+            }
             Some(why) => format!("the window cannot ask for HDR: {why}"),
             None => "the window cannot ask for HDR on this system".into(),
         }),
