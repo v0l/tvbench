@@ -159,5 +159,33 @@ EOF
 out=$(run_check "$d/tree"); rc=$?
 if [ $rc -eq 0 ]; then ok "an allowlist entry with a reason and a future expiry passes while valid"; else bad "an allowlist entry with a reason and a future expiry passes while valid: $out"; fi
 
+chain_tree() {
+    local d=$1
+    make_tree "$d/tree"
+    fake_dep "$d/tree/remotes/glass_bench" glass_bench_core glass-one
+    fake_dep "$d/tree/remotes/hwmedia" hwmedia hw-one
+    git -C "$d/tree/remotes/hwmedia" commit -q --allow-empty -m "Windows sink fixtures"
+    hwold=$(git -C "$d/tree/remotes/hwmedia" log --format=%H | sed -n 2p)
+    fake_dep "$d/tree/remotes/lumina-video" lumina_video_core lumina-one
+    printf '\n[package.metadata.pins]\nhwmedia = { git = "x", rev = "%s" }\n' "$hwold" >> "$d/tree/remotes/lumina-video/Cargo.toml"
+    git -C "$d/tree/remotes/lumina-video" commit -qam "Pin hwmedia"
+    gbrev=$(git -C "$d/tree/remotes/glass_bench" rev-parse HEAD)
+    lumrev=$(git -C "$d/tree/remotes/lumina-video" rev-parse HEAD)
+    write_pins "$d/tree" "$gbrev" "$lumrev"
+}
+
+d="$fixture/chain_ok"
+chain_tree "$d"
+sed -i "s|^hwmedia = .*|hwmedia = { git = \"file://$d/tree/remotes/hwmedia\", rev = \"$hwold\" }|" "$d/tree/Cargo.toml"
+out=$(run_check "$d/tree"); rc=$?
+if [ $rc -eq 0 ]; then ok "hwmedia at the rev lumina pins passes while behind its own main"; else bad "hwmedia at the rev lumina pins passes (rc=$rc): $out"; fi
+
+d="$fixture/chain_off"
+chain_tree "$d"
+hwnew=$(git -C "$d/tree/remotes/hwmedia" rev-parse HEAD)
+sed -i "s|^hwmedia = .*|hwmedia = { git = \"file://$d/tree/remotes/hwmedia\", rev = \"$hwnew\" }|" "$d/tree/Cargo.toml"
+out=$(run_check "$d/tree"); rc=$?
+if [ $rc -ne 0 ] && echo "$out" | grep -q "differs from the rev lumina-video pins"; then ok "hwmedia ahead of the rev lumina pins fails"; else bad "hwmedia ahead of the rev lumina pins fails (rc=$rc): $out"; fi
+
 echo "test-check-pins: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

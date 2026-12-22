@@ -77,6 +77,13 @@ fi
 
 fail=0
 declare -A rev_of
+declare -A manifest_of
+
+lumina_hwmedia_rev() {
+    local manifest=${manifest_of[lumina-video]:-}
+    [ -f "$manifest" ] || return 0
+    sed -n 's/^hwmedia *= *{.*rev *= *"\([0-9a-f]\{40\}\)".*/\1/p' "$manifest" | head -1
+}
 
 if [ -n "$rev_dep" ]; then quiet=1; echo "resolving owned dependencies from cargo metadata:" >&2; else echo "resolving owned dependencies from cargo metadata:"; fi
 for dep in "${deps[@]}"; do
@@ -132,6 +139,7 @@ EOF
     elif [ "$nrev" -eq 1 ]; then
         rev=$(echo "$rows" | awk -F'\t' '$1 != "-" {print $1; exit}')
         rev_of[$dep]=$rev
+        manifest_of[$dep]=$(echo "$rows" | awk -F'\t' '$1 != "-" {print $4; exit}')
         echo "  $dep: $rev"
         echo "$rows" | sed 's/^/    /'
     fi
@@ -186,6 +194,16 @@ for dep in "${deps[@]}"; do
         continue
     fi
     remote=${head[$dep]:-}
+    if [ "$dep" = hwmedia ]; then
+        chain=$(lumina_hwmedia_rev)
+        if [ -n "$chain" ]; then
+            if [ "$rev" != "$chain" ]; then
+                echo "check-pins: hwmedia pin $rev differs from the rev lumina-video pins ($chain): the app follows the rev lumina pins, a lumina bump moves hwmedia"
+                fail=1
+            fi
+            continue
+        fi
+    fi
     if [ -z "$remote" ]; then
         continue
     fi
