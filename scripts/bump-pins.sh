@@ -43,7 +43,7 @@ current_rev() {
 
 bump_glass() {
     local rev=$1
-    sed -i -E "/^glass_bench(_core|_render|_ui|_widgets)? = /s/rev = \"[0-9a-f]{7,40}\"/rev = \"$rev\"/" Cargo.toml
+    sed -i -E "/^glass_bench(_[a-z]+)? = /s/rev = \"[0-9a-f]{7,40}\"/rev = \"$rev\"/" Cargo.toml
 }
 
 bump_lumina() {
