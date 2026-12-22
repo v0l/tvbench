@@ -3662,7 +3662,7 @@ dependencies = [
 [[package]]
 name = "lumina-video-core"
 version = "0.2.2"
-source = "git+https://github.com/v0l/lumina-video.git?rev=8210bd48fd5c4ddf9e31dd3c47447e3fe33d89bf#8210bd48fd5c4ddf9e31dd3c47447e3fe33d89bf"
+source = "git+https://github.com/v0l/lumina-video.git?rev=a278cc184ea3b50e6d99c5ddaa04948a279382f9#a278cc184ea3b50e6d99c5ddaa04948a279382f9"
 dependencies = [
  "android-activity",
  "ash",
