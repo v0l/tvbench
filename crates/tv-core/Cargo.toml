@@ -23,7 +23,7 @@ unicode-normalization = "0.1"
 tv-store = { path = "../tv-store" }
 serde_json = "1"
 log = "0.4"
-lumina-video-core = { default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "14bcff5b1c732374c26a84b3204144d3da224398" }
+lumina-video-core = { default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "8210bd48fd5c4ddf9e31dd3c47447e3fe33d89bf" }
 
 [dev-dependencies]
 bech32 = "0.11"

@@ -429,9 +429,7 @@ mod real {
         let mut app = App::from_config();
         app.use_system_clipboard();
         crate::remote_boot::attach_from_env(&mut app);
-        #[allow(unused_mut)]
         let mut stage = Stage::with_gpu(gpu.clone())?;
-        #[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]
         if bench.is_none() {
             app.use_lumina(gpu.clone(), &mut stage);
         }

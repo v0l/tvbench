@@ -2506,23 +2506,11 @@ impl App {
                 .is_some_and(|s| !matches!(s.phase, Phase::Starting | Phase::Failed(_)))
     }
 
-    #[cfg(any(
-        feature = "desktop",
-        feature = "android",
-        feature = "ios",
-        feature = "webos"
-    ))]
     pub fn use_lumina(&mut self, gpu: std::sync::Arc<glass_bench_render::Gpu>, st: &mut Stage) {
         let layer = lumina_video_core::player_builder::PresentedLayer::platform(self.paint_size);
         self.use_lumina_layered(gpu, st, layer);
     }
 
-    #[cfg(any(
-        feature = "desktop",
-        feature = "android",
-        feature = "ios",
-        feature = "webos"
-    ))]
     pub fn use_lumina_layered(
         &mut self,
         gpu: std::sync::Arc<glass_bench_render::Gpu>,

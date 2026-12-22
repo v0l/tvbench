@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 const PLAYER_FILES: &[&str] = &["src/lumina_player.rs", "src/player.rs", "src/playback.rs"];
+const PLAYER_SETUP: &str = "use_lumina";
 const FAKE_PLAYERS: &[&str] = &["FakePlayer", "SharedFake", "Broken"];
 const PLATFORM_PLAYERS: &[&str] = &[];
 const MOVED_TO_LUMINA: &[&str] = &[
@@ -55,6 +56,63 @@ fn player_code_has_no_platform_switch() {
             );
         }
     }
+}
+
+#[test]
+fn every_place_that_sets_the_player_up_does_it_without_a_platform_switch() {
+    let mut files = Vec::new();
+    rust_files(&crate_dir().join("src"), &mut files);
+    let mut sites = 0;
+    for file in &files {
+        let text = std::fs::read_to_string(file).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        for (n, line) in lines.iter().enumerate() {
+            if !line.contains(PLAYER_SETUP) {
+                continue;
+            }
+            sites += 1;
+            let mut k = n;
+            let mut guard = None;
+            while k > 0 {
+                k -= 1;
+                let above = lines[k].trim();
+                if above.is_empty() || above.starts_with('}') {
+                    break;
+                }
+                if above.starts_with("#[cfg")
+                    && (above.contains("target_os") || above.contains("feature"))
+                {
+                    guard = Some(above.to_string());
+                    break;
+                }
+                if above.ends_with(';') {
+                    break;
+                }
+            }
+            assert!(
+                guard.is_none(),
+                "{}:{}: the player is set up behind {}; it is one call on every OS",
+                file.display(),
+                n + 1,
+                guard.unwrap_or_default()
+            );
+        }
+    }
+    assert!(
+        sites >= 5,
+        "the player set up call sites were not found ({sites})"
+    );
+    let lib = std::fs::read_to_string(crate_dir().join("src/lib.rs")).unwrap();
+    let lines: Vec<&str> = lib.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| l.trim() == "pub mod lumina_player;")
+        .expect("the player module is declared");
+    assert!(
+        at == 0 || !lines[at - 1].trim_start().starts_with("#[cfg") && !lines[at - 1].contains(')'),
+        "the player module is behind a switch: {}",
+        lines[at - 1]
+    );
 }
 
 #[test]

@@ -393,23 +393,14 @@ pub fn attach_player_for_scenario(
     if !scenario.needs_item && sink == BenchSink::Fake {
         return false;
     }
-    #[cfg(all(any(target_os = "linux", target_os = "macos"), feature = "desktop"))]
-    {
-        #[cfg(target_os = "linux")]
-        if sink == BenchSink::Fake {
-            lumina_video_core::audio_output::set_null_output(true);
-        }
-        app.use_lumina(gpu, stage);
-        if sink == BenchSink::System {
-            app.env.audio.apply(&mut *app.playback.player);
-        }
-        true
+    if sink == BenchSink::Fake {
+        lumina_video_core::output_choice::silence(true);
     }
-    #[cfg(not(all(any(target_os = "linux", target_os = "macos"), feature = "desktop")))]
-    {
-        let _ = (app, gpu, stage);
-        false
+    app.use_lumina(gpu, stage);
+    if sink == BenchSink::System {
+        app.env.audio.apply(&mut *app.playback.player);
     }
+    true
 }
 
 pub fn run_recorded(
