@@ -5,7 +5,9 @@ cd "$repo"
 
 if [ "${1:-}" = "--help" ]; then
     cat <<'HELP'
-usage: scripts/bump-pins.sh
+usage: scripts/bump-pins.sh [dependency...]
+
+With names (glass_bench, lumina-video, hwmedia) only those are bumped.
 
 Bumps every owned dependency to its remote head in chain order: hwmedia
 first, then lumina-video, then glass_bench. Refuses a dirty tree and a
@@ -49,7 +51,7 @@ bump_lumina() {
     sed -i -E "s|(lumina-video-core = \{[^}]*rev = \")([0-9a-f]{7,40})(\"|\2$rev\3|" Cargo.toml crates/tv-core/Cargo.toml crates/tv-app/Cargo.toml
 }
 
-for dep in hwmedia lumina-video glass_bench; do
+for dep in ${@:-hwmedia lumina-video glass_bench}; do
     head=$(remote_head "$dep")
     if [ -z "$head" ]; then
         echo "bump-pins: could not read the remote head of $dep (no network?)" >&2
