@@ -1,19 +1,19 @@
 [workspace]
 exclude = ["vendor/wgpu-hal"]
 resolver = "3"
-members = ["tools/xtask", "crates/tv-core", "crates/tv-app", "crates/tv-providers", "crates/tv-remote", "tools/vkbd", "crates/tvbench-flash", "crates/tvbench-usb", "crates/tv-update", "crates/tvbench-apt-helper", "crates/tv-store"]
+members = ["tools/xtask", "crates/tv-core", "crates/tv-app", "crates/tv-android", "crates/tv-providers", "crates/tv-remote", "tools/vkbd", "crates/tvbench-flash", "crates/tvbench-usb", "crates/tv-update", "crates/tvbench-apt-helper", "crates/tv-store"]
 
 [workspace.metadata.dupcheck]
 rev = "2790a1172811667928ac0f21d6be95c781e50bce"
 
 [workspace.dependencies]
-glass_bench_core = { git = "https://github.com/v0l/glass_bench", rev = "3a88fb15a27d4a2775c9ce36656ed12aa34b8629" }
-glass_bench_soft = { git = "https://github.com/v0l/glass_bench", rev = "3a88fb15a27d4a2775c9ce36656ed12aa34b8629" }
-glass_bench_uefi = { git = "https://github.com/v0l/glass_bench", rev = "3a88fb15a27d4a2775c9ce36656ed12aa34b8629" }
-glass_bench = { git = "https://github.com/v0l/glass_bench", rev = "3a88fb15a27d4a2775c9ce36656ed12aa34b8629" }
-glass_bench_render = { git = "https://github.com/v0l/glass_bench", rev = "3a88fb15a27d4a2775c9ce36656ed12aa34b8629" }
-glass_bench_ui = { git = "https://github.com/v0l/glass_bench", rev = "3a88fb15a27d4a2775c9ce36656ed12aa34b8629" }
-glass_bench_widgets = { git = "https://github.com/v0l/glass_bench", rev = "3a88fb15a27d4a2775c9ce36656ed12aa34b8629" }
+glass_bench_core = { git = "https://github.com/v0l/glass_bench", rev = "9b44086c875697cc450f0c5ca4537c556ed3cd61" }
+glass_bench_soft = { git = "https://github.com/v0l/glass_bench", rev = "9b44086c875697cc450f0c5ca4537c556ed3cd61" }
+glass_bench_uefi = { git = "https://github.com/v0l/glass_bench", rev = "9b44086c875697cc450f0c5ca4537c556ed3cd61" }
+glass_bench = { git = "https://github.com/v0l/glass_bench", rev = "9b44086c875697cc450f0c5ca4537c556ed3cd61" }
+glass_bench_render = { git = "https://github.com/v0l/glass_bench", rev = "9b44086c875697cc450f0c5ca4537c556ed3cd61" }
+glass_bench_ui = { git = "https://github.com/v0l/glass_bench", rev = "9b44086c875697cc450f0c5ca4537c556ed3cd61" }
+glass_bench_widgets = { git = "https://github.com/v0l/glass_bench", rev = "9b44086c875697cc450f0c5ca4537c556ed3cd61" }
 
 [workspace.package]
 edition = "2024"

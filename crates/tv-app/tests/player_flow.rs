@@ -14,6 +14,24 @@ use tv_core::playback::{Segment, SegmentKind};
 
 const DURATION: f64 = 600.0;
 
+#[test]
+fn a_platform_with_no_player_says_so_instead_of_pretending_to_play() {
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut app = App::stress();
+    app.wait_loaded();
+    app.use_unavailable_player(tv_app::player::NO_ANDROID_PLAYER);
+    app.start_playback_for_scene(MediaId::new("demo", "movie-1"));
+    app.wait_loaded();
+    frame(&mut app, &mut st, 1920.0, 1080.0, 3);
+    assert_eq!(app.playback_phase(), None, "the player screen stayed open");
+    assert!(
+        app.failure_text()
+            .contains(tv_app::player::NO_ANDROID_PLAYER),
+        "shown: {:?}",
+        app.failure_text()
+    );
+}
+
 fn tracks() -> Vec<Track> {
     let mut out = Vec::new();
     for (i, lang) in ["English", "Japanese"].iter().enumerate() {

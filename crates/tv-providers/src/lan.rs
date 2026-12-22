@@ -30,7 +30,8 @@ impl Token {
     }
 
     pub fn live(&self) -> bool {
-        self.0.is_none_or(|g| GENERATION.load(Ordering::SeqCst) == g)
+        self.0
+            .is_none_or(|g| GENERATION.load(Ordering::SeqCst) == g)
     }
 
     pub fn enter<T>(&self, f: impl FnOnce() -> T) -> T {
@@ -208,17 +209,17 @@ pub fn parse_fib_trie(text: &str) -> Vec<Iface> {
 }
 
 pub fn interfaces() -> Vec<Iface> {
-    #[cfg(target_os = "ios")]
-    return crate::lan_sweep::local_ipv4()
-        .map(|addr| {
-            let [a, b, c, _] = addr.octets();
-            vec![Iface {
-                addr,
-                broadcast: Ipv4Addr::new(a, b, c, 255),
-            }]
-        })
-        .unwrap_or_default();
-    #[cfg(not(target_os = "ios"))]
+    if crate::lan_sweep::sandboxed() {
+        return crate::lan_sweep::local_ipv4()
+            .map(|addr| {
+                let [a, b, c, _] = addr.octets();
+                vec![Iface {
+                    addr,
+                    broadcast: Ipv4Addr::new(a, b, c, 255),
+                }]
+            })
+            .unwrap_or_default();
+    }
     std::fs::read_to_string("/proc/net/fib_trie")
         .map(|t| parse_fib_trie(&t))
         .unwrap_or_default()

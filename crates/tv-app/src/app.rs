@@ -365,8 +365,11 @@ impl App {
             app.env.power = Some(crate::power_health::PowerHealth::system());
             app.env.net_backend = std::sync::Arc::new(tv_core::netsys::SystemBackend::system());
         }
-        app.net =
-            tv_core::network::NetworkMonitor::new(Box::new(tv_core::network::LinuxProbe::system()));
+        app.net = if tv_providers::lan_sweep::sandboxed() {
+            tv_core::network::NetworkMonitor::new(Box::new(tv_providers::lan_sweep::RoutedProbe))
+        } else {
+            tv_core::network::NetworkMonitor::new(Box::new(tv_core::network::LinuxProbe::system()))
+        };
         app.env.caps = crate::platform::probe();
         app.toast_config_problem();
         app
@@ -1894,6 +1897,10 @@ impl App {
 
     pub fn use_fake_player(&mut self) {
         self.playback = Playback::with_fake();
+    }
+
+    pub fn use_unavailable_player(&mut self, reason: &str) {
+        self.playback = Playback::new(Box::new(crate::player::UnavailablePlayer::new(reason)));
     }
 
     pub fn fake_event(&self, e: crate::player::PlayerEvent) {

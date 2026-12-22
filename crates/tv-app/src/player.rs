@@ -179,7 +179,11 @@ pub trait Player {
         self.set_audio_output(device, channels);
     }
     fn set_audio_delay_ms(&mut self, _ms: i32) {}
-    fn set_audio_preference(&mut self, _preference: tv_core::media_policy::audio_policy::OutputPreference) {}
+    fn set_audio_preference(
+        &mut self,
+        _preference: tv_core::media_policy::audio_policy::OutputPreference,
+    ) {
+    }
     fn set_speed(&mut self, _speed: f32) {}
     fn set_refresh_hz(&mut self, _hz: f32) {}
     fn set_aspect(&mut self, _aspect: Aspect) {}
@@ -219,6 +223,48 @@ pub trait Player {
     }
     fn embedded_subtitle(&self, _position_secs: f64) -> Option<String> {
         None
+    }
+}
+
+pub const NO_ANDROID_PLAYER: &str =
+    "Playback is not built into the Android app yet, browsing works";
+
+pub struct UnavailablePlayer {
+    reason: String,
+    queue: Vec<PlayerEvent>,
+}
+
+impl UnavailablePlayer {
+    pub fn new(reason: impl Into<String>) -> UnavailablePlayer {
+        UnavailablePlayer {
+            reason: reason.into(),
+            queue: Vec::new(),
+        }
+    }
+}
+
+impl Player for UnavailablePlayer {
+    fn start(&mut self, url: &str, _start_secs: u32) -> Result<(), String> {
+        log::warn!(
+            "playback refused for {}: {}",
+            tv_core::redact::redact_url(url),
+            self.reason
+        );
+        self.queue.push(PlayerEvent::Failed(self.reason.clone()));
+        Ok(())
+    }
+    fn toggle_pause(&mut self) {}
+    fn seek(&mut self, _delta_secs: f64) {}
+    fn set_audio(&mut self, _id: i64) {}
+    fn set_subtitle(&mut self, _id: Option<i64>) {}
+    fn stop(&mut self) {
+        self.queue.clear();
+    }
+    fn poll(&mut self) -> Vec<PlayerEvent> {
+        std::mem::take(&mut self.queue)
+    }
+    fn is_running(&self) -> bool {
+        false
     }
 }
 
@@ -299,7 +345,10 @@ impl Player for SharedFake {
     fn set_audio_delay_ms(&mut self, ms: i32) {
         self.0.lock().unwrap().set_audio_delay_ms(ms)
     }
-    fn set_audio_preference(&mut self, preference: tv_core::media_policy::audio_policy::OutputPreference) {
+    fn set_audio_preference(
+        &mut self,
+        preference: tv_core::media_policy::audio_policy::OutputPreference,
+    ) {
         self.0.lock().unwrap().set_audio_preference(preference)
     }
     fn set_speed(&mut self, speed: f32) {
@@ -418,8 +467,12 @@ impl Player for FakePlayer {
     fn set_audio_delay_ms(&mut self, ms: i32) {
         self.actions.push(format!("audio_delay {ms}"));
     }
-    fn set_audio_preference(&mut self, preference: tv_core::media_policy::audio_policy::OutputPreference) {
-        self.actions.push(format!("audio_preference {}", preference.label()));
+    fn set_audio_preference(
+        &mut self,
+        preference: tv_core::media_policy::audio_policy::OutputPreference,
+    ) {
+        self.actions
+            .push(format!("audio_preference {}", preference.label()));
     }
     fn set_speed(&mut self, speed: f32) {
         self.actions.push(format!("speed {speed}"));

@@ -1,0 +1,30 @@
+[package]
+name = "tv-android"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "tvbench"
+crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+tv-app = { path = "../tv-app", default-features = false, features = ["android"] }
+tv-core = { path = "../tv-core" }
+tv-store = { path = "../tv-store" }
+glass_bench = { workspace = true, features = ["winit"] }
+glass_bench_render = { workspace = true }
+lumina-video-core = { default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "267c4849014319bb88ef7db66835100338edef6f" }
+wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "gles"] }
+winit = { version = "0.30", features = ["android-game-activity"] }
+android-activity = { version = "0.6", features = ["game-activity"] }
+anyhow = "1"
+log = "0.4"
+
+[lints.rust]
+unsafe_code = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("ios", "os", "desktop"))'] }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }

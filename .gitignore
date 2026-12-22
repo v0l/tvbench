@@ -5,6 +5,7 @@ target/
 /.cargo/config.toml
 /dist/linux-*/
 /dist/webos/
+/dist/android/
 /dist/rpi*/
 /dist/macos*/
 /dist/ios*/

@@ -129,6 +129,7 @@ desktop = ["dep:winit", "dep:arboard", "dep:lumina-video-core", "lumina-video-co
 os = ["tv-core/os", "dep:tvbench-apt-helper", "dep:drm"]
 direct-drm = ["desktop", "os", "wgpu/drm"]
 ios = ["dep:winit", "dep:lumina-video-core"]
+android = ["dep:winit", "dep:lumina-video-core", "winit/android-game-activity", "wgpu/vulkan", "wgpu/gles"]
 webos = ["wgpu/gles", "dep:lumina-video-core", "lumina-video-core/ffmpeg", "lumina-video-core/device-audio"]
 
 [dependencies]
@@ -149,7 +150,7 @@ glass_bench_soft = { workspace = true }
 glass_bench_uefi = { workspace = true }
 glass_bench_render = { workspace = true, features = ["bundled-fonts", "dolby_vision", "kit"] }
 glass_bench = { workspace = true, features = ["winit"] }
-lumina-video-core = { optional = true, default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "a9b8319dee64fbfe17e9bfd66494c17bf8bd6693" }
+lumina-video-core = { optional = true, default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "267c4849014319bb88ef7db66835100338edef6f" }
 hwmedia = { git = "https://github.com/v0l/hwmedia", rev = "d371e31ead55a59e441a650ee059df40c3e8b95d", default-features = false, features = ["webos"] }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "metal", "dx12"] }
 winit = { version = "0.30", optional = true }

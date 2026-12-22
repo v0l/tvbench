@@ -172,7 +172,11 @@ impl Shell {
             transparent: transparent_cursor.as_ref(),
         });
         window.set_ime_purpose(ImePurpose::Normal);
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
+        if cfg!(target_os = "android") {
+            descriptor.flags.remove(wgpu::InstanceFlags::DEBUG);
+        }
+        let instance = wgpu::Instance::new(descriptor);
         let surface = instance.create_surface(window.clone())?;
         let gpu = {
             let selection = lumina_video_core::capabilities::GpuSelection {
@@ -270,6 +274,9 @@ impl Shell {
         if self.bench.is_none() {
             self.app.use_lumina(gpu.clone(), &mut stage);
         }
+        #[cfg(target_os = "android")]
+        self.app
+            .use_unavailable_player(tv_app::player::NO_ANDROID_PLAYER);
         let offer =
             lumina_video_core::hdr_surface::surface_offer(&surface.get_capabilities(&gpu.adapter));
         let gpu_caps = lumina_video_core::capabilities::gpu_caps(&gpu.adapter, &gpu.device);
@@ -354,6 +361,12 @@ impl Shell {
 const SLOW_FRAME_MS: f32 = 30.0;
 
 impl ApplicationHandler for Shell {
+    fn suspended(&mut self, _: &ActiveEventLoop) {
+        if cfg!(target_os = "android") && self.live.take().is_some() {
+            log::info!("window suspended, drawing surface dropped");
+        }
+    }
+
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.live.is_none()
             && let Err(e) = self.init(event_loop)
@@ -549,7 +562,7 @@ impl ApplicationHandler for Shell {
                 let step_ms = step_started.elapsed().as_secs_f32() * 1000.0;
                 let want_cursor = self.app.cursor_visible();
                 live.cursor_update(want_cursor);
-                let want_ime = self.app.ime_wanted();
+                let want_ime = self.app.ime_wanted() && !cfg!(target_os = "android");
                 if want_ime != live.ime_on {
                     live.window.set_ime_allowed(want_ime);
                     live.ime_on = want_ime;
@@ -753,7 +766,18 @@ fn start_bench(
 
 fn run_inner(bench_options: Option<tv_app::bench::options::Options>) -> Result<()> {
     tv_app::diag::install_panic_hook(tv_app::diag::diag_dir());
-    let event_loop = EventLoop::new()?;
+    run_shell(EventLoop::new()?, bench_options)
+}
+
+#[allow(dead_code)]
+pub fn run_on(event_loop: EventLoop<()>) -> Result<()> {
+    run_shell(event_loop, None)
+}
+
+fn run_shell(
+    event_loop: EventLoop<()>,
+    bench_options: Option<tv_app::bench::options::Options>,
+) -> Result<()> {
     event_loop.set_control_flow(ControlFlow::Wait);
     let mut shell = Shell {
         bench_options,

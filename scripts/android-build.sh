@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+ROOT=$PWD
+SDK=${ANDROID_HOME:-$HOME/Android/Sdk}
+export ANDROID_HOME=$SDK
+export ANDROID_NDK_ROOT=${ANDROID_NDK_ROOT:-$(ls -d "$SDK"/ndk/* | sort -V | tail -1)}
+export ANDROID_NDK_HOME=$ANDROID_NDK_ROOT
+BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
+ANDROID_LINT_JAVA=21
+if [ -z "${JAVA_HOME:-}" ]; then
+    JAVA_HOME=$(ls -d /usr/lib/jvm/java-"$ANDROID_LINT_JAVA"-openjdk-* 2>/dev/null | head -1)
+    [ -n "$JAVA_HOME" ] || { echo "android-build: Java $ANDROID_LINT_JAVA is needed (the Android lint tool rejects newer ones), set JAVA_HOME" >&2; exit 1; }
+    export JAVA_HOME
+fi
+TARGET=${CARGO_TARGET_DIR:-$ROOT/target}
+OUT=$ROOT/dist/android
+GRADLE_DIR=$ROOT/packaging/android
+if [ "${1:-}" = "--help" ]; then
+    cat <<'HELP'
+usage: scripts/android-build.sh
+
+Builds the Android and Android TV APK: cargo-ndk for the Rust library, Gradle
+for the activity and lumina's ExoPlayer bridge, then zipalign and apksigner.
+Output: dist/android/tvbench-<version>-android-<abi>.apk
+
+  ABI=arm64-v8a   device ABI (default), or x86_64 for the emulator
+  RELEASE=1       release build, not debuggable
+  KEYSTORE KEYSTORE_PASS KEY_PASS KEY_ALIAS   sign with this key, the debug key otherwise
+HELP
+    exit 0
+fi
+if [ -n "${RELEASE:-}" ]; then FLAG=--release; TASK=assembleRelease; VARIANT=release; else FLAG=; TASK=assembleDebug; VARIANT=debug; fi
+ABI=${ABI:-arm64-v8a}
+case "$ABI" in
+    arm64-v8a) TRIPLE=aarch64-linux-android ;;
+    x86_64) TRIPLE=x86_64-linux-android ;;
+    *) echo "ABI must be arm64-v8a or x86_64, not $ABI" >&2; exit 1 ;;
+esac
+
+JNI=$TARGET/android-jni
+rm -rf "$JNI"
+LLVM=$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64
+SYSROOT=$LLVM/sysroot
+CLANG_INCLUDE=$(ls -d "$LLVM"/lib/clang/*/include | sort -V | tail -1)
+export LIBCLANG_PATH=${LIBCLANG_PATH:-$(ls -d /usr/lib/llvm-*/lib | sort -V | tail -1)}
+export BINDGEN_EXTRA_CLANG_ARGS="--target=${TRIPLE}26 -isysroot $SYSROOT -I$SYSROOT/usr/include -I$SYSROOT/usr/include/$TRIPLE -I$CLANG_INCLUDE"
+cargo ndk --platform 26 -t "$ABI" -o "$JNI" build --lib -p tv-android $FLAG
+LIB=$JNI/$ABI/libtvbench.so
+[ -f "$LIB" ] || { echo "cargo ndk did not produce $LIB" >&2; exit 1; }
+
+JNILIBS=$GRADLE_DIR/app/src/main/jniLibs
+rm -rf "$JNILIBS"
+mkdir -p "$JNILIBS/$ABI"
+cp "$LIB" "$JNILIBS/$ABI/libtvbench.so"
+[ -z "${RELEASE:-}" ] || "$LLVM/bin/llvm-strip" --strip-all "$JNILIBS/$ABI/libtvbench.so"
+
+LUMINA_REV=$(sed -n 's/.*lumina-video.git", rev = "\([0-9a-f]*\)".*/\1/p' crates/tv-android/Cargo.toml | head -1)
+LUMINA_DIR=$(ls -d "$HOME"/.cargo/git/checkouts/lumina-video-*/"${LUMINA_REV:0:7}" | head -1)
+[ -d "$LUMINA_DIR/android/lumina-video-bridge" ] || { echo "no lumina checkout for $LUMINA_REV" >&2; exit 1; }
+export LUMINA_BRIDGE_DIR=$LUMINA_DIR/android/lumina-video-bridge
+printf 'sdk.dir=%s\n' "$SDK" > "$GRADLE_DIR/local.properties"
+
+VERSION=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' Cargo.toml | head -1)
+export VERSION_NAME=$VERSION
+if [ -n "${KEYSTORE:-}" ]; then
+    export KEYSTORE_FILE=$KEYSTORE KEYSTORE_PASSWORD=${KEYSTORE_PASS:?} KEY_PASSWORD=${KEY_PASS:-$KEYSTORE_PASS}
+    export KEY_ALIAS=${KEY_ALIAS:-}
+fi
+(cd "$GRADLE_DIR" && ./gradlew --no-daemon ":app:$TASK")
+
+mkdir -p "$OUT"
+NAME=tvbench-$VERSION-android-$ABI
+[ -n "${RELEASE:-}" ] || NAME=$NAME-debug
+APK=$OUT/$NAME.apk
+BUILT=$(ls "$GRADLE_DIR"/app/build/outputs/apk/"$VARIANT"/*.apk | head -1)
+"$BT/zipalign" -f -p 4 "$BUILT" "$OUT/aligned.apk"
+if [ -n "${KEYSTORE:-}" ]; then
+    "$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass "pass:${KEYSTORE_PASS:?}" \
+        --key-pass "pass:${KEY_PASS:-$KEYSTORE_PASS}" \
+        ${KEY_ALIAS:+--ks-key-alias "$KEY_ALIAS"} --out "$APK" "$OUT/aligned.apk"
+else
+    "$BT/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android \
+        --key-pass pass:android --out "$APK" "$OUT/aligned.apk"
+fi
+rm -f "$APK.idsig" "$OUT/aligned.apk"
+
+LISTING=$(unzip -l "$APK")
+grep -q "lib/$ABI/libtvbench.so" <<<"$LISTING" || { echo "APK has no native library" >&2; exit 1; }
+grep -q "classes.*dex" <<<"$LISTING" || { echo "APK has no code, the activity and the ExoPlayer bridge are missing" >&2; exit 1; }
+BADGING=$("$BT/aapt2" dump badging "$APK")
+grep -q "application-icon-[0-9]*:'res/" <<<"$BADGING" || { echo "APK has no launcher icon" >&2; exit 1; }
+grep -q "leanback-launchable-activity" <<<"$BADGING" || { echo "APK is not launchable on Android TV" >&2; exit 1; }
+if [ -n "${RELEASE:-}" ]; then
+    ! grep -q 'application-debuggable' <<<"$BADGING" || { echo "release APK is debuggable" >&2; exit 1; }
+fi
+(cd "$OUT" && sha256sum "$NAME.apk" > "$NAME.apk.sha256")
+echo "built $APK ($(stat -c %s "$APK") bytes)"

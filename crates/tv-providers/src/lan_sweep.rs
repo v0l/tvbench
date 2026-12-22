@@ -30,8 +30,32 @@ pub fn expand(target: SocketAddr, local: Option<Ipv4Addr>, sweep: bool) -> Vec<S
         .collect()
 }
 
+pub fn sandboxed() -> bool {
+    cfg!(any(target_os = "ios", target_os = "android"))
+}
+
+pub struct RoutedProbe;
+
+impl RoutedProbe {
+    pub fn state_for(local: Option<Ipv4Addr>) -> tv_core::network::NetworkState {
+        match local {
+            Some(addr) => tv_core::network::NetworkState {
+                addresses: vec![addr],
+                ..tv_core::network::NetworkState::up()
+            },
+            None => tv_core::network::NetworkState::unplugged(),
+        }
+    }
+}
+
+impl tv_core::network::NetworkProbe for RoutedProbe {
+    fn read(&mut self) -> tv_core::network::NetworkState {
+        RoutedProbe::state_for(local_ipv4())
+    }
+}
+
 pub fn targets(target: SocketAddr) -> Vec<SocketAddr> {
-    let sweep = cfg!(target_os = "ios");
+    let sweep = sandboxed();
     expand(target, if sweep { local_ipv4() } else { None }, sweep)
 }
 
@@ -51,6 +75,15 @@ mod tests {
 
     fn addr(s: &str) -> SocketAddr {
         s.parse().unwrap()
+    }
+
+    #[test]
+    fn a_sandboxed_device_is_online_exactly_when_the_kernel_routes_from_a_real_address() {
+        use tv_core::network::NetworkStatus;
+        let up = RoutedProbe::state_for(Some(Ipv4Addr::new(10, 0, 2, 15)));
+        assert_eq!(up.status(), NetworkStatus::Up);
+        assert_eq!(up.addresses, vec![Ipv4Addr::new(10, 0, 2, 15)]);
+        assert!(!RoutedProbe::state_for(None).status().is_up());
     }
 
     #[test]

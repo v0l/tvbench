@@ -71,9 +71,9 @@ fn late_wired(var: &str) -> Option<Arc<dyn Network>> {
 fn system_network() -> Arc<dyn Network> {
     #[cfg(feature = "os")]
     return Arc::new(crate::setup_net::NmcliNetwork);
-    #[cfg(all(not(feature = "os"), feature = "ios"))]
+    #[cfg(all(not(feature = "os"), any(feature = "ios", feature = "android")))]
     return Arc::new(FakeNetwork::wired());
-    #[cfg(all(not(feature = "os"), not(feature = "ios")))]
+    #[cfg(all(not(feature = "os"), not(any(feature = "ios", feature = "android"))))]
     Arc::new(crate::sys_link::SysLinkNetwork::new())
 }
 
