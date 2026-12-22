@@ -22,7 +22,7 @@ fn candidate_label(c: &Candidate) -> String {
     format!("{} {}", c.codec.display(), channel_layout(c.channels))
 }
 
-pub fn playing_text(c: &Candidate) -> String {
+pub fn audio_route_playing(c: &Candidate) -> String {
     format!(
         "{}, {}, {}",
         candidate_label(c),
@@ -171,7 +171,7 @@ mod tests {
         assert_eq!(plan[0].track, 1);
         assert_eq!(plan[0].tier, Tier::Downmix);
         assert_eq!(
-            playing_text(&plan[0]),
+            audio_route_playing(&plan[0]),
             "Dolby Digital Plus 5.1, decode and downmix, downmixed PCM"
         );
     }

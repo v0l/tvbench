@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use crate::audio_plan::{AudioPlanReading, failure_text, playing_text, try_in_order};
+use crate::audio_plan::{AudioPlanReading, audio_route_playing, failure_text, try_in_order};
 use hwmedia::{Backend, ClockOwner, Codec, Media, PresentTarget, PresentedVideoDecoderConfig};
 use lumina_video_core::audio::AudioHandle;
 use lumina_video_core::media_backend::{
@@ -262,7 +262,7 @@ impl PresentedPlayer {
                 Some(stream),
                 Some(audio),
                 AudioPlanReading {
-                    playing: Some(playing_text(&candidate)),
+                    playing: Some(audio_route_playing(&candidate)),
                     tried,
                 },
             )),
