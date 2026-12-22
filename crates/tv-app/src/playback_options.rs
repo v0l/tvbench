@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
+use lumina_video_core::audio_policy::OutputPreference;
 use tv_core::media::MediaId;
-use tv_core::media_policy::audio_policy::OutputPreference;
 
 use crate::data::Data;
 use crate::jobs::Job;
 use crate::panel::PanelRow;
 
-pub use tv_core::media_policy::playback_plan::{OptionState, PlanOption};
+use lumina_video_core::playback_plan::{OptionState, PlanOption};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlanRequest {
@@ -19,30 +19,20 @@ pub struct PlanRequest {
 
 pub type Planner = Arc<dyn Fn(&PlanRequest) -> Result<Vec<PlanOption>, String> + Send + Sync>;
 
-pub const NO_PLANNER: &str = "This build cannot read the playback options here. Play the item and open the info panel instead.";
-
-pub fn default_planner() -> Planner {
-    #[cfg(all(target_os = "linux", feature = "desktop"))]
-    {
-        Arc::new(|request: &PlanRequest| {
-            lumina_video_core::probe::plan_options(
-                &request.url,
-                &lumina_video_core::probe::ProbeOptions {
-                    preference: request.preference,
-                    sink_max_channels: Some(request.sink_max_channels),
-                    start_secs: f64::from(request.start_secs),
-                    audio_history: Some(crate::config::audio_buffer_history_file(
-                        &crate::config::config_dir(),
-                    )),
-                    ..Default::default()
-                },
-            )
-        })
-    }
-    #[cfg(not(all(target_os = "linux", feature = "desktop")))]
-    {
-        Arc::new(|_: &PlanRequest| Err(NO_PLANNER.to_string()))
-    }
+pub fn planner_for(layer: Option<lumina_video_core::player_builder::PresentedLayer>) -> Planner {
+    Arc::new(move |request: &PlanRequest| {
+        let mut builder = lumina_video_core::player_builder::PlayerBuilder::new(&request.url)
+            .start_at(request.start_secs)
+            .audio_preference(request.preference)
+            .sink_max_channels(request.sink_max_channels)
+            .audio_history(crate::config::audio_buffer_history_file(
+                &crate::config::config_dir(),
+            ));
+        if let Some(layer) = layer.clone() {
+            builder = builder.with_presented_layer(layer);
+        }
+        builder.negotiate().plan()
+    })
 }
 
 pub fn options_job(

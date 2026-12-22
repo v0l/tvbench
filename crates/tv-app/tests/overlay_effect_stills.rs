@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use glass_bench_core::geom::{Color, Rect};
 use glass_bench_render::image_out::write_png;
 use glass_bench_render::{Gpu, Painter};
 use glass_bench_widgets::Role;
@@ -13,7 +14,6 @@ use tv_app::overlay_view::MenuItem;
 use tv_app::programme_card::ProgrammeCard;
 use tv_app::radio_screen::{RadioLook, RadioScreen};
 use tv_app::stage::Stage;
-use tv_core::geom::{Color, Rect};
 use tv_core::media::{MediaId, Programme};
 
 const SIZES: [(f32, f32); 2] = [(1280.0, 720.0), (390.0, 844.0)];
@@ -198,7 +198,7 @@ fn the_overlay_surface_stills_at_both_sizes() {
                 now: 600,
                 info: None,
                 status: "Radio",
-                reading: Some(tv_app::player::AudioReading {
+                reading: Some(lumina_video_core::player_api::AudioReading {
                     frames: 1,
                     rms: 0.2,
                     peak: 0.4,
@@ -214,8 +214,8 @@ fn the_overlay_surface_stills_at_both_sizes() {
         saver.wait_loaded();
         saver.settle(1.0);
         saver.idle_override = Some(5.0);
-        saver.press(tv_core::focus::Key::Up);
-        saver.press(tv_core::focus::Key::Down);
+        saver.press(glass_bench_core::focus::Key::Up);
+        saver.press(glass_bench_core::focus::Key::Down);
         saver.settle(8.0);
         for _ in 0..30 {
             saver.settle(0.05);

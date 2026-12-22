@@ -4,10 +4,10 @@ use super::machine::LINK_GRACE_SECS;
 use super::machine::{Action, Effect, Event, Reply, Screen, Setup};
 use super::runner::Connectors;
 use super::{QuickConnectState, Runner};
-use crate::focus::Key;
 use crate::registry::{Config, MemoryCredentials};
 use crate::sources::editor::{PickItem, Row, Stage, Task, run_effect};
 use crate::sources::{Book, Found};
+use glass_bench_core::focus::Key;
 use std::sync::Arc;
 
 struct Rig {

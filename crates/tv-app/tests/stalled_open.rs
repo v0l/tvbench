@@ -4,11 +4,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
+use glass_bench_core::focus::Key;
 use tv_app::app::App;
 use tv_app::data::{Data, base_registry};
 use tv_app::wake::{Wake, next_wake};
 use tv_core::demo::Demo;
-use tv_core::focus::Key;
 use tv_core::media::{MediaId, Stream};
 use tv_core::provider::*;
 use tv_core::registry::ProviderEntry;
@@ -335,7 +335,7 @@ fn notifies_after(a: &mut App, what: impl FnOnce(&mut App)) -> u64 {
 
 #[test]
 fn player_state_changes_wake_the_loop_outside_player_active() {
-    use tv_app::player::PlayerEvent;
+    use lumina_video_core::player_api::PlayerEvent;
     let _g = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let mut a = plain_app();
     a.start_playback_for_scene(MediaId::new("slow", "movie-1"));

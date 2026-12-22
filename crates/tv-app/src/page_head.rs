@@ -1,6 +1,6 @@
+use glass_bench_core::geom::Rect;
 use glass_bench_render::Painter;
 use glass_bench_widgets::{Align, Id, Query, Responses, Role, Space, Tree};
-use tv_core::geom::Rect;
 
 use crate::pane::Pane;
 use crate::theme::Hue;
@@ -23,7 +23,7 @@ pub fn status_h(lines: usize) -> f32 {
     }
 }
 
-pub fn rgb(c: tv_core::geom::Color) -> u32 {
+pub fn rgb(c: glass_bench_core::geom::Color) -> u32 {
     let [r, g, b, _] = c.to_rgba8();
     (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b)
 }

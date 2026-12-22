@@ -1,9 +1,7 @@
-pub use glass_bench_core::{focus, geom, idle, input, motion, text_field};
 
 pub mod about;
 pub mod apps;
 pub mod audio;
-pub use lumina_video_core::audio_desc;
 pub mod badges;
 #[cfg(feature = "os")]
 pub mod cec;
@@ -11,13 +9,11 @@ pub mod cec;
 pub mod cec_monitor;
 pub mod channel_logo;
 pub mod colour;
-pub use lumina_video_core::deinterlace::policy as deinterlace;
 pub mod demo;
 pub mod dovi;
 pub mod epg;
 pub mod hdr;
 pub mod media;
-pub mod media_policy;
 pub mod metadata;
 #[cfg(feature = "os")]
 pub mod netctl;
@@ -44,7 +40,6 @@ pub mod refresh;
 pub mod registry;
 pub mod remote;
 pub mod retry;
-pub use lumina_video_core::stream_scan as scan;
 pub mod scroll;
 pub mod setup;
 pub mod sources;

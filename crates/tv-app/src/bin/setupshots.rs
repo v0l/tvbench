@@ -3,14 +3,14 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
+use glass_bench_core::focus::Key;
+use glass_bench_render::Quality;
+use glass_bench_render::image_out::write_png;
 use tv_app::app::App;
 use tv_app::setup_boot;
 use tv_app::stage::Stage;
-use tv_core::focus::Key;
 use tv_core::setup::Network;
 use tv_core::setup::fakes::{FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs};
-use glass_bench_render::Quality;
-use glass_bench_render::image_out::write_png;
 
 struct Rec {
     st: Stage,

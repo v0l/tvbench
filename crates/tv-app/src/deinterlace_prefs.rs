@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use tv_core::deinterlace::Settings;
+use lumina_video_core::deinterlace::policy::Settings;
 
 pub fn load(dir: &Path) -> Settings {
     tv_core::store::settings_json(dir, "deinterlace").unwrap_or_default()
@@ -13,7 +13,7 @@ pub fn save(dir: &Path, settings: &Settings) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tv_core::deinterlace::{Mode, Quality};
+    use lumina_video_core::deinterlace::policy::{Mode, Quality};
 
     #[test]
     fn the_default_is_auto_and_automatic_quality() {

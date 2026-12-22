@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 const PLAYER_FILES: &[&str] = &["src/lumina_player.rs", "src/player.rs", "src/playback.rs"];
 const FAKE_PLAYERS: &[&str] = &["FakePlayer", "SharedFake", "Broken"];
-const PLATFORM_PLAYERS: &[&str] = &["PresentedPlayer"];
+const PLATFORM_PLAYERS: &[&str] = &[];
 const MOVED_TO_LUMINA: &[&str] = &[
     "decoder_probe",
     "colour_probe",
@@ -15,7 +15,12 @@ const MOVED_TO_LUMINA: &[&str] = &[
     "lumina_deint",
     "deinterlace.rs",
     "pw_xruns",
+    "presented_player",
+    "video_feed",
+    "audio_plan",
+    "media_policy",
 ];
+const OWNED_DEPENDENCIES: &[&str] = &["lumina_video_core", "hwmedia", "glass_bench"];
 
 fn crate_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -74,6 +79,97 @@ fn there_is_one_real_player_and_it_is_the_lumina_adapter() {
     expected.extend(PLATFORM_PLAYERS.iter().map(|s| s.to_string()));
     expected.sort();
     assert_eq!(real, expected, "a second real player appeared in tvbench");
+}
+
+fn imported_names(text: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("use ") {
+        let before_pub = rest[..at].trim_end().ends_with("pub");
+        let line_start = rest[..at].rfind('\n').map_or(0, |i| i + 1);
+        let lead = rest[line_start..at].trim();
+        let after = &rest[at + 4..];
+        let end = after.find(';').unwrap_or(after.len());
+        let path = &after[..end];
+        rest = &after[end..];
+        if before_pub || !lead.is_empty() {
+            continue;
+        }
+        if !OWNED_DEPENDENCIES
+            .iter()
+            .any(|d| path.trim_start().starts_with(d))
+        {
+            continue;
+        }
+        for piece in path.split([',', '{', '}']) {
+            let piece = piece.trim();
+            let name = piece
+                .rsplit(" as ")
+                .next()
+                .unwrap_or(piece)
+                .rsplit("::")
+                .next()
+                .unwrap_or(piece)
+                .trim();
+            if !name.is_empty() && name != "self" && name != "*" {
+                names.push(name.to_string());
+            }
+        }
+    }
+    names
+}
+
+#[test]
+fn no_crate_re_exports_a_dependency_we_own() {
+    let crates = crate_dir().parent().unwrap().to_path_buf();
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(&crates).unwrap().flatten() {
+        let src = entry.path().join("src");
+        if src.is_dir() {
+            rust_files(&src, &mut files);
+        }
+    }
+    assert!(files.len() > 100, "the workspace sources were not found");
+    let mut found = Vec::new();
+    let mut owned: Vec<(String, Vec<String>)> = Vec::new();
+    for file in &files {
+        let text = std::fs::read_to_string(file).unwrap();
+        let stem = file.file_stem().unwrap().to_string_lossy().into_owned();
+        let production = text.split("#[cfg(test)]").next().unwrap_or("");
+        owned.push((stem, imported_names(production)));
+    }
+    for file in &files {
+        let text = std::fs::read_to_string(file).unwrap();
+        for (n, line) in text.lines().enumerate() {
+            let line = line.trim();
+            let Some(rest) = line.strip_prefix("pub use ") else {
+                continue;
+            };
+            let direct = OWNED_DEPENDENCIES
+                .iter()
+                .any(|d| rest.starts_with(d) || rest.starts_with(&format!("::{d}")));
+            let module = rest.split("::").next().unwrap_or("");
+            let through_a_module = owned.iter().any(|(stem, names)| {
+                stem == module
+                    && rest
+                        .trim_end_matches(';')
+                        .split([',', '{', '}', ':'])
+                        .any(|piece| names.iter().any(|n| n == piece.trim()))
+            });
+            if direct || through_a_module {
+                found.push(format!(
+                    "{}:{}: {line}",
+                    file.strip_prefix(&crates).unwrap().display(),
+                    n + 1
+                ));
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "name the dependency where it is used instead of re-exporting it:\n{}",
+        found.join("\n")
+    );
 }
 
 #[test]

@@ -1,8 +1,8 @@
 use std::time::{Duration, Instant};
 
+use glass_bench_core::focus::Key;
 use tv_app::app::App;
 use tv_app::logging;
-use tv_core::focus::Key;
 
 const CANARIES: [&str; 5] = [
     "CANARYXUSER",

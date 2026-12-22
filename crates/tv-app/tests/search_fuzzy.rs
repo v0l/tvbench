@@ -1,17 +1,17 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use glass_bench_core::focus::Key;
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::data::Data;
 use tv_app::scenes::violations;
 use tv_app::stage::Stage;
-use tv_core::focus::Key;
 use tv_core::registry::{ProviderEntry, Registry};
 use tv_providers::tuner::book::{self, ChannelBook, Kind, Service};
 use tv_providers::tuner::provider::Tuner;
 use tv_providers::tuner::status::FrontendStatus;
-use tv_providers::tuner::{FrontendCaps, System, Tune, TunerBackend, TunerError, TsStream};
+use tv_providers::tuner::{FrontendCaps, System, TsStream, Tune, TunerBackend, TunerError};
 
 struct FakeBackend;
 
@@ -86,7 +86,10 @@ fn app() -> App {
         credentials: None,
         options: Default::default(),
     };
-    r.add_instance(entry, Arc::new(Tuner::new("sat", "Dish", Arc::new(FakeBackend))));
+    r.add_instance(
+        entry,
+        Arc::new(Tuner::new("sat", "Dish", Arc::new(FakeBackend))),
+    );
     let mut a = App::with_data(Data::new(r));
     a.use_fake_player();
     a.wait_loaded();
@@ -117,7 +120,10 @@ fn typing_rte_on_the_physical_keyboard_puts_the_accented_channel_first() {
     settle_search(&mut a);
     assert_eq!(
         a.search_results(),
-        vec!["RTÉ One HD".to_string(), "Raidió Teilifís Éireann".to_string()]
+        vec![
+            "RTÉ One HD".to_string(),
+            "Raidió Teilifís Éireann".to_string()
+        ]
     );
     for _ in 0..4 {
         a.press(Key::Down);
@@ -132,7 +138,14 @@ fn typing_rte_on_the_physical_keyboard_puts_the_accented_channel_first() {
 fn typing_rte_on_the_screen_keyboard_finds_the_same_channels() {
     let mut a = app();
     open_search(&mut a);
-    for k in [Key::Down, Key::Down, Key::Right, Key::Right, Key::Right, Key::Select] {
+    for k in [
+        Key::Down,
+        Key::Down,
+        Key::Right,
+        Key::Right,
+        Key::Right,
+        Key::Select,
+    ] {
         a.press(k);
     }
     for k in [Key::Right, Key::Right, Key::Select] {
@@ -176,7 +189,12 @@ fn the_emphasised_span_does_not_move_the_layout() {
     let mut st = Stage::with_gpu(gpu).unwrap();
     let shots = std::env::var("TVBENCH_SHOTS").ok();
     let mut failures = Vec::new();
-    for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0), (3840.0, 2160.0), (390.0, 844.0)] {
+    for (w, h) in [
+        (1280.0, 720.0),
+        (1920.0, 1080.0),
+        (3840.0, 2160.0),
+        (390.0, 844.0),
+    ] {
         let mut a = app();
         open_search(&mut a);
         a.type_text("rte");

@@ -4,19 +4,27 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use glass_bench_render::{Gpu, SCENE_FORMAT};
-use tv_core::media_policy::decode_attempts::{
+use lumina_video_core::decode_attempts::{
     Attempts, DecodeCandidate, DecodeDevice, DecodeOptions, FailureKind, FailureMemory, StreamNeed,
     classify,
 };
+use lumina_video_core::player_api::PlayerEvent;
 use tv_app::lumina_player::LuminaPlayer;
-use tv_app::player::{Player, PlayerEvent};
+use tv_app::player::Player;
 
 fn clip() -> Option<std::path::PathBuf> {
     let path = std::env::temp_dir().join(format!("tvb-uhd-{}.mkv", std::process::id()));
     let ok = Command::new("ffmpeg")
         .args(["-loglevel", "error", "-y", "-f", "lavfi"])
         .args(["-i", "testsrc2=s=3840x1604:r=24:d=2"])
-        .args(["-c:v", "libx265", "-pix_fmt", "yuv420p", "-preset", "ultrafast"])
+        .args([
+            "-c:v",
+            "libx265",
+            "-pix_fmt",
+            "yuv420p",
+            "-preset",
+            "ultrafast",
+        ])
         .args(["-x265-params", "log-level=error"])
         .arg(&path)
         .status()
@@ -70,7 +78,11 @@ fn a_missing_first_device_falls_through_to_the_visible_gpu_for_a_4k_hevc_clip() 
     eprintln!("devices {:?}", options.devices);
     eprintln!(
         "candidates {:?}",
-        options.candidates.iter().map(|c| c.name()).collect::<Vec<_>>()
+        options
+            .candidates
+            .iter()
+            .map(|c| c.name())
+            .collect::<Vec<_>>()
     );
     options.candidates.push(DecodeCandidate::hardware(
         "hwmedia nvidia",
@@ -80,11 +92,13 @@ fn a_missing_first_device_falls_through_to_the_visible_gpu_for_a_4k_hevc_clip() 
         }),
         1000,
     ));
-    options.devices.push(tv_core::media_policy::decode_attempts::DeviceReport {
-        key: "cuda:7".into(),
-        free_bytes: Some(u64::MAX),
-        total_bytes: None,
-    });
+    options
+        .devices
+        .push(lumina_video_core::decode_attempts::DeviceReport {
+            key: "cuda:7".into(),
+            free_bytes: Some(u64::MAX),
+            total_bytes: None,
+        });
     let mut memory = FailureMemory::new();
     let mut attempts = Attempts::plan(need, options, &mut memory);
     let url = format!("file://{}", file.display());
@@ -134,7 +148,14 @@ fn a_missing_first_device_falls_through_to_the_visible_gpu_for_a_4k_hevc_clip() 
     let _ = player.pin_decoder(None);
     let _ = std::fs::remove_file(&file);
     assert!(played, "no candidate played");
-    assert!(view.rows.first().is_some_and(|r| r.label.contains("GPU 7")), "{view:?}");
-    assert_eq!(attempts.winner().map(|c| c.hardware), Some(true), "{view:?}");
+    assert!(
+        view.rows.first().is_some_and(|r| r.label.contains("GPU 7")),
+        "{view:?}"
+    );
+    assert_eq!(
+        attempts.winner().map(|c| c.hardware),
+        Some(true),
+        "{view:?}"
+    );
     let _ = FailureKind::InitFailed;
 }

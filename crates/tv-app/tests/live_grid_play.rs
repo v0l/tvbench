@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
+use glass_bench_core::input::{Event, KeyName, Mods};
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::scenes::violations;
 use tv_app::stage::Stage;
 use tv_app::view_live::PAST_REASON;
 use tv_core::epg::{EpgChannel, EpgEvent, EpgModel};
-use tv_core::input::{Event, KeyName, Mods};
 use tv_core::media::MediaId;
 
 fn now() -> i64 {
@@ -176,7 +176,10 @@ fn a_channel_without_events_says_no_guide_yet_loading_instead_of_a_blank_row() {
     );
     let mut loaded = c.clone();
     loaded.guide_loaded = true;
-    assert_eq!(tv_app::live_paint::missing_guide_text(&loaded, false), "No guide data");
+    assert_eq!(
+        tv_app::live_paint::missing_guide_text(&loaded, false),
+        "No guide data"
+    );
     assert_eq!(
         tv_app::live_paint::missing_guide_text(&loaded, true),
         tv_app::view_live::NO_GUIDE_YET
@@ -298,7 +301,12 @@ fn the_grid_right_after_back_from_a_long_play_fits_at_three_sizes() {
 #[test]
 fn the_panel_the_no_guide_yet_rows_and_the_grid_fit_at_four_sizes() {
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
-    for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0), (3840.0, 2160.0), (390.0, 844.0)] {
+    for (w, h) in [
+        (1280.0, 720.0),
+        (1920.0, 1080.0),
+        (3840.0, 2160.0),
+        (390.0, 844.0),
+    ] {
         let mut chans = channels(30);
         chans[1].events.clear();
         chans[1].guide_loaded = false;

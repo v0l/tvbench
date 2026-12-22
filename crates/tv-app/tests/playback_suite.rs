@@ -21,7 +21,21 @@ fn open_gpu() -> glass_bench_render::Gpu {
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
-    lumina_video_core::capabilities::open_gpu(&instance, None, &lumina_video_core::capabilities::GpuSelection { pci_bus: std::env::var("TVBENCH_GPU_BUS").ok(), masked: wgpu::Features::empty() }).map(|(adapter, device, queue)| glass_bench_render::Gpu { instance, adapter, device, queue }).unwrap()
+    lumina_video_core::capabilities::open_gpu(
+        &instance,
+        None,
+        &lumina_video_core::capabilities::GpuSelection {
+            pci_bus: std::env::var("TVBENCH_GPU_BUS").ok(),
+            masked: wgpu::Features::empty(),
+        },
+    )
+    .map(|(adapter, device, queue)| glass_bench_render::Gpu {
+        instance,
+        adapter,
+        device,
+        queue,
+    })
+    .unwrap()
 }
 
 fn roots(dir: &std::path::Path) -> Roots {
@@ -188,7 +202,8 @@ fn an_hls_rendition_plays() {
         stage.r.gpu.clone()
     };
     let mut p = tv_app::lumina_player::LuminaPlayer::new(gpu, glass_bench_render::SCENE_FORMAT);
-    use tv_app::player::{Player, PlayerEvent};
+    use lumina_video_core::player_api::PlayerEvent;
+    use tv_app::player::Player;
     p.start(&format!("file://{}", playlist.display()), 0)
         .unwrap();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(40);

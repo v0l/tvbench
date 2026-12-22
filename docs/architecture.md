@@ -21,7 +21,7 @@ How the launcher is put together. Playback is in [player.md](player.md), provide
               |
         winit / evdev
               v
-   tv_core::input::Input  -->  Command
+   glass_bench_core::input::Input  -->  Command
               v
             App  <---- jobs (worker threads) <---- Provider registry
               |                                        |
@@ -50,7 +50,7 @@ Layout is hand written rows, columns and panels from one scale factor, with safe
 
 Surface size follows the output mode in kiosk mode (`plan_surface`), so cage does not rescale.
 
-Quality has three steps (High, Medium, Low) that change blur size and passes only. `auto` is the ladder in `quality_ladder.rs`. Every interval is a multiple of the display refresh interval, read from the HDMI link record or the monitor: a frame is late above 1.4 intervals, 20 late frames step down, the first 120 intervals after start are ignored, a screen change, a details open, playback start or a resize holds the ladder for 30 intervals, and 3600 intervals (a minute at 60 Hz) of frames that were not late step it back up. Settings, Quality shows `Auto: High` or `Auto: Medium (stepped down 3 min ago)`, and Settings, System shows the level, the step counts, the frame budget and the HDMI link format. `TVBENCH_QUALITY` forces a start level and `TVBENCH_STATS=1` shows frame times.
+Quality has three steps (High, Medium, Low) that change blur size and passes only. `auto` is the ladder in `glass_bench_render::governor`. Every interval is a multiple of the display refresh interval, read from the HDMI link record or the monitor: a frame is late above 1.4 intervals, 20 late frames step down, the first 120 intervals after start are ignored, a screen change, a details open, playback start or a resize holds the ladder for 30 intervals, and 3600 intervals (a minute at 60 Hz) of frames that were not late step it back up. Settings, Quality shows `Auto: High` or `Auto: Medium (stepped down 3 min ago)`, and Settings, System shows the level, the step counts, the frame budget and the HDMI link format. `TVBENCH_QUALITY` forces a start level and `TVBENCH_STATS=1` shows frame times.
 
 Settings, Render scale is Auto, 100 percent, 75 percent or 50 percent. A fixed value is used as is. Auto lowers the scale only after every quality level is spent: 20 late frames at Low set the scale to the current scale times the square root of the frame budget over the mean late frame time, never below 50 percent, and a minute of frames that are not late sets it back to 100 percent. The scene is drawn at that fraction of the window and upsampled, so the picture is softer. The row reads `Auto: 100 percent` until the ladder lowers it. A video layer is always drawn at full scale.
 
@@ -64,13 +64,13 @@ Posters and backdrops load on three worker threads: fetch, decode, resize to the
 
 ## Focus and input
 
-Everything goes through one winit free layer. `window.rs` converts winit events into `tv_core::input::Event` and hands them to `App::input`. `Input` translates them into `Command` values: remote keys, hover, click with a count, drag, long select, scroll, tab, jumps, type ahead, text edits, clipboard, fullscreen, quit, search.
+Everything goes through one winit free layer. `window.rs` converts winit events into `glass_bench_core::input::Event` and hands them to `App::input`. `Input` translates them into `Command` values: remote keys, hover, click with a count, drag, long select, scroll, tab, jumps, type ahead, text edits, clipboard, fullscreen, quit, search.
 
 The latest device wins, so pointer hover and keyboard focus never fight. The pointer hides after 3 seconds, never in kiosk mode and never over playback. Pointer and touch focus is a lighter pill (the rest fill lifted to `pointer_rest_cap` in the glass_bench_ui theme) with a ring on cards and buttons, remote and keyboard focus keeps the full pill and the lifted glow. A key press, a wheel or the pointer leaving the window drops the hover look at once.
 
-Hit testing reuses the painted layout. Each view records a glass_bench `router::Hits` list while it paints. Every page view implements the glass_bench `router::Surface` itself and `page::PageSurface` for the app side (outcomes, scroll bar); `app/surfaces.rs` only picks the top layer. `Nav` in `tv_core::focus` holds Tab, Home, End and pages.
+Hit testing reuses the painted layout. Each view records a glass_bench `router::Hits` list while it paints. Every page view implements the glass_bench `router::Surface` itself and `page::PageSurface` for the app side (outcomes, scroll bar); `app/surfaces.rs` only picks the top layer. `Nav` in `glass_bench_core::focus` holds Tab, Home, End and pages.
 
-Text goes through `tv_core::text_field::TextField`: grapheme aware caret and selection, word jumps, clipboard edits, a masked mode and IME preedit. Search and every setup field use it, and the on screen keyboard edits the same field.
+Text goes through `glass_bench_core::text_field::TextField`: grapheme aware caret and selection, word jumps, clipboard edits, a masked mode and IME preedit. Search and every setup field use it, and the on screen keyboard edits the same field.
 
 ## Screens and shared parts
 
@@ -82,7 +82,7 @@ Device input reads `/proc/bus/input/devices` every 3 seconds and opens keyboards
 
 First boot setup is a set of screens inside the launcher. The state machine in `tv_core::setup` covers only the network step (cable, wifi list, wifi password) and then wraps a `tv_core::sources::Editor`, the same flow Settings uses to add a source, so there is one implementation. Every slow step is an `Action` with an id, a `Runner` executes it on a thread, and a reply from an earlier generation of the editor or an id that is no longer pending is dropped. The source step shows a grid: servers found on the LAN first (each from a connector's `discover`, run in parallel per kind and merged as results arrive), then one card per backend compiled in, then a Skip card on first boot. A found server skips the address step and goes straight to its sign in style from the spec (Quick Connect, user and password, or the form). After a save the machine offers Add another source or Finish. Skip records only the setup done flag in `config.db` so setup does not return, and Home shows its empty state.
 
-`tv_core::idle::IdleClock` counts idle time from a delta, so tests use a fake clock. A key press ends the screensaver and is not passed on, and playback keeps the box awake. High contrast switches text to near full strength, panels to solid dark and the focus ring to a thick white ring.
+`glass_bench_core::idle::IdleClock` counts idle time from a delta, so tests use a fake clock. A key press ends the screensaver and is not passed on, and playback keeps the box awake. High contrast switches text to near full strength, panels to solid dark and the focus ring to a thick white ring.
 
 ## Display link
 

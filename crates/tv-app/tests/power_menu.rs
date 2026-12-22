@@ -1,12 +1,12 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use glass_bench_core::focus::Key;
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::scenes::{SIZES, rect_violations, violations};
 use tv_app::stage::Stage;
 use tv_app::view_settings::Pref;
-use tv_core::focus::Key;
 use tv_core::power_request::REQUEST_FILE;
 
 fn dir(name: &str) -> PathBuf {

@@ -3,13 +3,13 @@ use std::time::Duration;
 
 mod registry;
 
+use glass_bench_core::focus::Key;
+use glass_bench_core::input::{Button, Event, Point};
 use glass_bench_render::Gpu;
 use tv_app::app::{App, RemoteLink};
 use tv_app::nav::Destination;
 use tv_app::scenes::{Scene, enter, scenes};
 use tv_app::stage::Stage;
-use tv_core::focus::Key;
-use tv_core::input::{Button, Event, Point};
 use tv_remote::service::{Service, os_rng};
 
 type TextBox = (String, f32, f32, f32, f32);
@@ -83,19 +83,25 @@ fn frame(app: &mut App, st: &mut Stage, w: f32, h: f32) -> Vec<TextBox> {
     let boxes = with_back_pill(app, boxes, s);
     let area = match (app.live_view(), app.settings_view()) {
         (Some(v), _) => Some(v.geo.area),
-        (None, Some(v)) => Some(tv_core::geom::Rect::new(0.0, v.rows_top(), w / s, h / s)),
+        (None, Some(v)) => Some(glass_bench_core::geom::Rect::new(
+            0.0,
+            v.rows_top(),
+            w / s,
+            h / s,
+        )),
         _ => None,
     };
     match area {
         Some(area) => {
-            let area = tv_core::geom::Rect::new(area.x * s, area.y * s, area.w * s, area.h * s);
+            let area =
+                glass_bench_core::geom::Rect::new(area.x * s, area.y * s, area.w * s, area.h * s);
             boxes.into_iter().map(|b| clip_to_rows(b, area)).collect()
         }
         None => boxes,
     }
 }
 
-fn clip_to_rows(b: TextBox, area: tv_core::geom::Rect) -> TextBox {
+fn clip_to_rows(b: TextBox, area: glass_bench_core::geom::Rect) -> TextBox {
     let inside_x = b.1 >= area.x - 1.0 && b.1 < area.right();
     if !inside_x || b.2 >= area.bottom() || b.2 + b.4 <= area.y {
         return b;
@@ -531,15 +537,15 @@ fn metadata_dir() -> std::path::PathBuf {
 
 fn playback_options() -> App {
     let options = (0..9)
-        .map(|i| tv_app::playback_options::PlanOption {
+        .map(|i| lumina_video_core::playback_plan::PlanOption {
             stage: ["decoder", "audio route", "audio passthrough"][i % 3].into(),
             name: format!(
                 "Dolby Digital Plus, 6 channels, passthrough via the TV media pipeline {i}"
             ),
             state: [
-                tv_app::playback_options::OptionState::Chosen,
-                tv_app::playback_options::OptionState::Alternative,
-                tv_app::playback_options::OptionState::Refused,
+                lumina_video_core::playback_plan::OptionState::Chosen,
+                lumina_video_core::playback_plan::OptionState::Alternative,
+                lumina_video_core::playback_plan::OptionState::Refused,
             ][i / 3],
             reason: "the platform pipeline takes only: opus, pcm_s16le, ac3, eac3".into(),
         })
@@ -1171,7 +1177,7 @@ fn text_that_stays_inside_the_clip_never_disappears_while_a_list_scrolls() {
                 dx: 0.0,
                 dy: -0.08,
                 lines: true,
-                mods: tv_core::input::Mods::default(),
+                mods: glass_bench_core::input::Mods::default(),
             });
             for _ in 0..3 {
                 frame(&mut app, &mut st, w, h);
@@ -1428,10 +1434,9 @@ fn the_metadata_and_fix_match_panels_are_checked_with_the_back_pill() {
     for (w, h) in SHAPES {
         for build in [metadata as fn() -> App, fixmatch] {
             let mut app = build();
-            app.input(tv_core::input::Event::PointerMoved(tv_core::input::Point {
-                x: 300.0,
-                y: 300.0,
-            }));
+            app.input(glass_bench_core::input::Event::PointerMoved(
+                glass_bench_core::input::Point { x: 300.0, y: 300.0 },
+            ));
             let boxes = frame(&mut app, &mut st, w, h);
             assert!(
                 boxes.iter().any(|b| b.0 == "Back"),
@@ -1543,9 +1548,9 @@ fn hover_and_focus_write_stills_on_live_library_and_settings() {
             write_still(&mut st, &mut app, w, h, &format!("{name}_hover"));
             for down in [true, false] {
                 app.input(Event::Key {
-                    key: tv_core::input::KeyName::Down,
+                    key: glass_bench_core::input::KeyName::Down,
                     down,
-                    mods: tv_core::input::Mods::default(),
+                    mods: glass_bench_core::input::Mods::default(),
                     repeat: false,
                 });
             }
@@ -1591,14 +1596,14 @@ fn hover_and_focus_write_stills_on_search_home_and_details() {
             app.settle(0.6);
             write_still(&mut st, &mut app, w, h, &format!("{name}_hover"));
             for k in [
-                tv_core::input::KeyName::Right,
-                tv_core::input::KeyName::Left,
+                glass_bench_core::input::KeyName::Right,
+                glass_bench_core::input::KeyName::Left,
             ] {
                 for down in [true, false] {
                     app.input(Event::Key {
                         key: k,
                         down,
-                        mods: tv_core::input::Mods::default(),
+                        mods: glass_bench_core::input::Mods::default(),
                         repeat: false,
                     });
                 }

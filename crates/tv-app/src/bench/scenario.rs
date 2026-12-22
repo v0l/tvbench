@@ -1,7 +1,7 @@
 use std::path::Path;
 
+use glass_bench_core::focus::Key;
 use serde::{Deserialize, Serialize};
-use tv_core::focus::Key;
 
 pub const KEY_GAP_SECS: f32 = 0.25;
 pub const BUILT_IN: [(&str, &str); 4] = [

@@ -6,7 +6,7 @@ use crate::app::Env;
 use crate::audio_control::Row as AudioRow;
 use crate::subtitle_prefs::Row as SubRow;
 use crate::view_home::{Outcome, SourceCmd};
-use tv_core::media_policy::audio_policy::OutputPreference;
+use lumina_video_core::audio_policy::OutputPreference;
 
 use super::model::ADD_SOURCE;
 use super::{

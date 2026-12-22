@@ -4,8 +4,9 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use glass_bench_render::{Gpu, SCENE_FORMAT};
+use lumina_video_core::player_api::{Aspect, PlayerEvent};
 use tv_app::lumina_player::LuminaPlayer;
-use tv_app::player::{Aspect, Player, PlayerEvent};
+use tv_app::player::Player;
 
 #[path = "common/wakeup.rs"]
 mod wakeup;

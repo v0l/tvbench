@@ -2,9 +2,10 @@
 
 use std::time::{Duration, Instant};
 
-use tv_app::lumina_player::LuminaPlayer;
-use tv_app::player::{Player, PlayerEvent};
 use glass_bench_render::{Gpu, SCENE_FORMAT};
+use lumina_video_core::player_api::PlayerEvent;
+use tv_app::lumina_player::LuminaPlayer;
+use tv_app::player::Player;
 
 fn lavapipe_gpu() -> Option<std::sync::Arc<Gpu>> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {

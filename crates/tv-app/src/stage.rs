@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use anyhow::Result;
+use glass_bench_core::geom::Color;
 use glass_bench_render::{Gpu, Renderer};
-use tv_core::geom::Color;
 use tv_core::media::{ImageKind, MediaItem};
 
 use crate::images::{DiskCache, Fetcher};

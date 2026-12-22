@@ -1,10 +1,10 @@
+use glass_bench_core::geom::Rect;
 use glass_bench_render::Painter;
-use tv_core::geom::Rect;
 
 use crate::layout::Layout;
 use crate::play_metrics::{UiMeter, log_line, stats_lines};
-use crate::player::PipelineReading;
 use crate::theme::Hue;
+use lumina_video_core::player_api::PipelineReading;
 
 pub const LOG_EVERY_SECS: f64 = 1.0;
 const MARGIN: f32 = 24.0;
@@ -76,7 +76,7 @@ pub struct DebugOsd {
     pub shown: bool,
     pub ui: UiMeter,
     last_log: Option<f64>,
-    strips: [crate::play_metrics::Series; 3],
+    strips: [lumina_video_core::metrics::feed::Series; 3],
     next_strip_sample: Option<f64>,
 }
 
@@ -217,7 +217,7 @@ impl DebugOsd {
                 min_width: 1.0,
             },
             &mut |i| {
-                if values[i] > crate::play_metrics::STALL_MS {
+                if values[i] > lumina_video_core::metrics::feed::STALL_MS {
                     Hue::Stall.color()
                 } else {
                     Hue::Smooth.color()
@@ -297,11 +297,11 @@ mod tests {
     fn each_buffer_strip_reads_its_own_value_and_skips_what_is_not_reported() {
         let reading = PipelineReading {
             buffer_percent: Some(96),
-            audio_health: Some(crate::audio_health::AudioHealth {
+            audio_health: Some(lumina_video_core::metrics::audio_health::AudioHealth {
                 buffer_ms: Some(341),
                 ..Default::default()
             }),
-            feed: Some(crate::play_metrics::FeedReading {
+            feed: Some(lumina_video_core::metrics::feed::FeedReading {
                 held_video: 33,
                 ..Default::default()
             }),

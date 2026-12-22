@@ -1,6 +1,6 @@
+use glass_bench_core::geom::Rect;
 use glass_bench_render::Painter;
 use glass_bench_widgets::{Align, Query, Responses, Role, Space, Tree};
-use tv_core::geom::Rect;
 
 use crate::layout::Layout;
 use crate::pane::Pane;
@@ -20,7 +20,7 @@ fn clock_text(secs: f64) -> String {
     }
 }
 
-fn languages(tracks: &[crate::player::Track]) -> String {
+fn languages(tracks: &[lumina_video_core::player_api::Track]) -> String {
     tracks
         .iter()
         .map(|t| t.lang.clone().unwrap_or_else(|| format!("track {}", t.id)))

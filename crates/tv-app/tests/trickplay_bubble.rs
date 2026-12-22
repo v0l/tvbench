@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
+use glass_bench_core::geom::{Color, Rect};
+use glass_bench_render::{Gpu, Painter};
 use tv_app::overlay_view::bubble_crop;
 use tv_app::stage::Stage;
 use tv_app::textures::{DEMO_SHEET_CELLS, demo_cell_colour};
-use tv_core::geom::{Color, Rect};
 use tv_core::playback::Trickplay;
-use glass_bench_render::{Gpu, Painter};
 
 fn demo_trickplay() -> Trickplay {
     Trickplay {

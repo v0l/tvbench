@@ -1,4 +1,4 @@
-use crate::input::{Event, KeyName, Mods};
+use glass_bench_core::input::{Event, KeyName, Mods};
 
 pub const EV_KEY: u16 = 1;
 pub const RECORD_LEN: usize = 24;

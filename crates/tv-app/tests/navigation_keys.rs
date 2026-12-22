@@ -1,6 +1,6 @@
+use glass_bench_core::input::{Device, Event, KeyName, Mods, Point};
 use tv_app::app::App;
 use tv_app::nav::{Destination, Region};
-use tv_core::input::{Device, Event, KeyName, Mods, Point};
 
 #[derive(Clone, Copy, Debug)]
 enum OpenOverlay {
@@ -335,7 +335,7 @@ fn real_mouse_use_still_takes_pointer_mode() {
     key(&mut a, KeyName::Down);
     for down in [true, false] {
         a.input(Event::PointerButton {
-            button: tv_core::input::Button::Left,
+            button: glass_bench_core::input::Button::Left,
             down,
         });
     }
@@ -648,7 +648,9 @@ fn the_direct_router_with_an_idle_mouse_reaches_the_menu_and_switches_pages() {
         let mut send = |a: &mut App, k: KeyName| {
             clock += 0.5;
             x += 1.0;
-            bus.0.borrow_mut().push(Event::PointerMoved(Point { x, y: 600.0 }));
+            bus.0
+                .borrow_mut()
+                .push(Event::PointerMoved(Point { x, y: 600.0 }));
             for down in [true, false] {
                 bus.0.borrow_mut().push(Event::Key {
                     key: k,

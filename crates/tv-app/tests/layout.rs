@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
+use glass_bench_core::focus::Key;
+use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::stage::Stage;
-use tv_core::focus::Key;
-use glass_bench_render::Gpu;
 
 type TextBox = (String, f32, f32, f32, f32);
 
@@ -101,7 +101,17 @@ fn visible(boxes: Vec<TextBox>, w: f32, h: f32) -> Vec<TextBox> {
 fn check(what: &str, app: &mut App, st: &mut Stage, w: f32, h: f32, scale_rows: bool) {
     let boxes = settled(app, st, w, h);
     inside_window(what, &boxes, w, h);
-    chrome_inside(what, &boxes, w, h, if scale_rows { tv_app::scenes::chrome_bottom(&boxes) } else { h });
+    chrome_inside(
+        what,
+        &boxes,
+        w,
+        h,
+        if scale_rows {
+            tv_app::scenes::chrome_bottom(&boxes)
+        } else {
+            h
+        },
+    );
     no_overlaps(what, &visible(boxes, w, h), w, h);
 }
 
@@ -324,7 +334,10 @@ fn setup_add_another_and_skip_cards_lay_out_at_every_window_shape() {
             app.step(1.0 / 60.0);
         }
         let boxes = frame(&mut app, &mut st, w, h);
-        assert!(app.in_setup(), "setup left before the done card was painted");
+        assert!(
+            app.in_setup(),
+            "setup left before the done card was painted"
+        );
         inside_window("setup done without sources", &boxes, w, h);
         chrome_inside("setup done without sources", &boxes, w, h, h);
         no_overlaps("setup done without sources", &visible(boxes, w, h), w, h);
@@ -420,11 +433,23 @@ fn a_focused_search_result_keeps_its_title_clear_of_the_provider_line() {
         assert_eq!(app.search_results().len(), 40);
         go(
             &mut app,
-            &[Key::Down, Key::Down, Key::Down, Key::Down, Key::Down, Key::Right, Key::Right, Key::Right],
+            &[
+                Key::Down,
+                Key::Down,
+                Key::Down,
+                Key::Down,
+                Key::Down,
+                Key::Right,
+                Key::Right,
+                Key::Right,
+            ],
         );
         for step in 0..12 {
             let boxes = visible(frame(&mut app, &mut st, w, h), w, h);
-            assert!(boxes.iter().any(|b| b.0 == "Satellite"), "{w}x{h} no provider line");
+            assert!(
+                boxes.iter().any(|b| b.0 == "Satellite"),
+                "{w}x{h} no provider line"
+            );
             no_overlaps(&format!("focused result frame {step}"), &boxes, w, h);
         }
     }

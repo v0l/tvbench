@@ -4,11 +4,11 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use glass_bench_core::focus::Key;
+use glass_bench_core::input::{Event, KeyName, Mods};
 use tv_app::app::App;
 use tv_app::device_input::{EventSource, InputRouter};
 use tv_app::setup_boot;
-use tv_core::focus::Key;
-use tv_core::input::{Event, KeyName, Mods};
 #[cfg(feature = "os")]
 use tv_core::netfake::FakeBackend;
 use tv_core::registry::MemoryCredentials;

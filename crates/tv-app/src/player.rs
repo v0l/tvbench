@@ -1,131 +1,6 @@
-#[derive(Clone, Debug, PartialEq)]
-pub struct Track {
-    pub id: i64,
-    pub kind: String,
-    pub lang: Option<String>,
-    pub title: Option<String>,
-    pub selected: bool,
-    pub codec: Option<String>,
-    pub channels: Option<u32>,
-    pub default: bool,
-    pub forced: bool,
-    pub sdh: bool,
-    pub description: bool,
-    pub unavailable: Option<String>,
-    pub sample_rate: Option<u32>,
-    pub bitrate: Option<u32>,
-    pub atmos: bool,
-}
-
-pub use lumina_video_core::decode_open::{DecoderAttempt, DecoderPick};
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct PipelineReading {
-    pub decoder: Option<DecoderPick>,
-    pub decoded_size: Option<(u32, u32)>,
-    pub fps: Option<f32>,
-    pub dropped_frames: Option<u64>,
-    pub late_frames: Option<u64>,
-    pub buffer_percent: Option<i32>,
-    pub average_bitrate: Option<u64>,
-    pub sink_caps: Option<String>,
-    pub sink_max_channels: Option<u32>,
-    pub facts: Option<tv_core::scan::StreamFacts>,
-    pub scan: Option<tv_core::scan::Interlace>,
-    pub deinterlaced: Option<DeinterlaceReading>,
-    pub presented: Option<crate::presented_player::PresentedReading>,
-    pub audio_health: Option<crate::audio_health::AudioHealth>,
-    pub feed: Option<crate::play_metrics::FeedReading>,
-    pub shown: Option<crate::play_metrics::ShownReading>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DeinterlaceReading {
-    pub method: &'static str,
-    pub cost_ms: Option<f32>,
-    pub frame_fps: f32,
-}
-
-pub fn atmos_core_suffix(codec: &str, title: Option<&str>) -> Option<&'static str> {
-    tv_core::media_policy::audio_policy::label_suffix(
-        tv_core::media_policy::audio_policy::AudioCodec::classify(codec),
-        title,
-    )
-}
-
-impl Track {
-    pub fn new(id: i64, kind: &str) -> Track {
-        Track {
-            id,
-            kind: kind.to_string(),
-            lang: None,
-            title: None,
-            selected: false,
-            codec: None,
-            channels: None,
-            default: false,
-            forced: false,
-            sdh: false,
-            description: false,
-            unavailable: None,
-            sample_rate: None,
-            bitrate: None,
-            atmos: false,
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct ChapterMark {
-    pub start_secs: f64,
-    pub title: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct QualityVariant {
-    pub index: u32,
-    pub bitrate: u64,
-    pub width: Option<u32>,
-    pub height: Option<u32>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum Aspect {
-    #[default]
-    Fit,
-    Fill,
-    Stretch,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum PlayerEvent {
-    Position(f64),
-    Duration(f64),
-    Paused(bool),
-    Tracks(Vec<Track>),
-    Chapters(Vec<ChapterMark>),
-    Variants(Vec<QualityVariant>, Option<u32>),
-    Buffering(i32),
-    Ended { finished: bool },
-    Exited,
-    Failed(String),
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct AudioReading {
-    pub frames: u64,
-    pub rms: f32,
-    pub peak: f32,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct PlayerCounters {
-    pub frames_decoded: u64,
-    pub pull_ms: f32,
-    pub upload_ms: f32,
-    pub queue_depth: u32,
-    pub src_fps: Option<f32>,
-}
+use lumina_video_core::player_api::{
+    Aspect, AudioReading, PipelineReading, PlayerCounters, PlayerEvent, VideoRect,
+};
 
 pub trait Player {
     fn start(&mut self, url: &str, start_secs: u32) -> Result<(), String>;
@@ -156,7 +31,7 @@ pub trait Player {
     fn set_audio_delay_ms(&mut self, _ms: i32) {}
     fn set_audio_preference(
         &mut self,
-        _preference: tv_core::media_policy::audio_policy::OutputPreference,
+        _preference: lumina_video_core::audio_policy::OutputPreference,
     ) {
     }
     fn set_speed(&mut self, _speed: f32) {}
@@ -172,25 +47,28 @@ pub trait Player {
     }
     fn decode_options(
         &self,
-        _need: &tv_core::media_policy::decode_attempts::StreamNeed,
-    ) -> tv_core::media_policy::decode_attempts::DecodeOptions {
-        tv_core::media_policy::decode_attempts::DecodeOptions::default()
+        _need: &lumina_video_core::decode_attempts::StreamNeed,
+    ) -> lumina_video_core::decode_attempts::DecodeOptions {
+        lumina_video_core::decode_attempts::DecodeOptions::default()
     }
     fn pin_decoder(
         &mut self,
-        _candidate: Option<&tv_core::media_policy::decode_attempts::DecodeCandidate>,
+        _candidate: Option<&lumina_video_core::decode_attempts::DecodeCandidate>,
     ) -> Result<(), String> {
         Ok(())
     }
-    fn set_deinterlace(&mut self, _settings: tv_core::deinterlace::Settings) {}
+    fn set_deinterlace(&mut self, _settings: lumina_video_core::deinterlace::policy::Settings) {}
     fn counters(&self) -> PlayerCounters {
         PlayerCounters::default()
     }
-    fn set_video_rect(&mut self, _rect: crate::presented_player::VideoRect) {}
+    fn set_video_rect(&mut self, _rect: VideoRect) {}
+    fn shows_on_platform_layer(&self) -> bool {
+        false
+    }
     fn opened_at(&self) -> Option<std::time::Instant> {
         None
     }
-    fn stream_marks(&self) -> Option<crate::zap_stages::StreamMarks> {
+    fn stream_marks(&self) -> Option<lumina_video_core::metrics::zap_stages::StreamMarks> {
         None
     }
     fn video_size(&self) -> Option<(u32, u32)> {
@@ -211,9 +89,9 @@ pub struct FakePlayer {
     pub subtitle_cues: Vec<(f64, f64, String)>,
     pub colour: Option<tv_core::colour::ColourInfo>,
     pub reading: PipelineReading,
-    pub options: tv_core::media_policy::decode_attempts::DecodeOptions,
+    pub options: lumina_video_core::decode_attempts::DecodeOptions,
     pub behaviours: Vec<(String, Option<String>, FakeBehaviour)>,
-    pub pinned: Option<tv_core::media_policy::decode_attempts::DecodeCandidate>,
+    pub pinned: Option<lumina_video_core::decode_attempts::DecodeCandidate>,
     pub pins: Vec<Option<String>>,
     pub counters: PlayerCounters,
 }
@@ -280,7 +158,7 @@ impl Player for SharedFake {
     }
     fn set_audio_preference(
         &mut self,
-        preference: tv_core::media_policy::audio_policy::OutputPreference,
+        preference: lumina_video_core::audio_policy::OutputPreference,
     ) {
         self.0.lock().unwrap().set_audio_preference(preference)
     }
@@ -307,17 +185,17 @@ impl Player for SharedFake {
     }
     fn decode_options(
         &self,
-        need: &tv_core::media_policy::decode_attempts::StreamNeed,
-    ) -> tv_core::media_policy::decode_attempts::DecodeOptions {
+        need: &lumina_video_core::decode_attempts::StreamNeed,
+    ) -> lumina_video_core::decode_attempts::DecodeOptions {
         self.0.lock().unwrap().decode_options(need)
     }
     fn pin_decoder(
         &mut self,
-        candidate: Option<&tv_core::media_policy::decode_attempts::DecodeCandidate>,
+        candidate: Option<&lumina_video_core::decode_attempts::DecodeCandidate>,
     ) -> Result<(), String> {
         self.0.lock().unwrap().pin_decoder(candidate)
     }
-    fn set_deinterlace(&mut self, settings: tv_core::deinterlace::Settings) {
+    fn set_deinterlace(&mut self, settings: lumina_video_core::deinterlace::policy::Settings) {
         self.0.lock().unwrap().set_deinterlace(settings)
     }
     fn counters(&self) -> PlayerCounters {
@@ -402,7 +280,7 @@ impl Player for FakePlayer {
     }
     fn set_audio_preference(
         &mut self,
-        preference: tv_core::media_policy::audio_policy::OutputPreference,
+        preference: lumina_video_core::audio_policy::OutputPreference,
     ) {
         self.actions
             .push(format!("audio_preference {}", preference.label()));
@@ -427,19 +305,19 @@ impl Player for FakePlayer {
     }
     fn decode_options(
         &self,
-        _need: &tv_core::media_policy::decode_attempts::StreamNeed,
-    ) -> tv_core::media_policy::decode_attempts::DecodeOptions {
+        _need: &lumina_video_core::decode_attempts::StreamNeed,
+    ) -> lumina_video_core::decode_attempts::DecodeOptions {
         self.options.clone()
     }
     fn pin_decoder(
         &mut self,
-        candidate: Option<&tv_core::media_policy::decode_attempts::DecodeCandidate>,
+        candidate: Option<&lumina_video_core::decode_attempts::DecodeCandidate>,
     ) -> Result<(), String> {
         self.pins.push(candidate.map(|c| c.name()));
         self.pinned = candidate.cloned();
         Ok(())
     }
-    fn set_deinterlace(&mut self, settings: tv_core::deinterlace::Settings) {
+    fn set_deinterlace(&mut self, settings: lumina_video_core::deinterlace::policy::Settings) {
         self.actions.push(format!("deinterlace {settings:?}"));
     }
     fn embedded_subtitle(&self, position_secs: f64) -> Option<String> {

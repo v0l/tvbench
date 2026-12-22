@@ -1,15 +1,15 @@
 use std::sync::Arc;
 
+use glass_bench_core::focus::Key;
+use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::overlay_view::{Subtitle, plate_rect};
 use tv_app::stage::Stage;
 use tv_app::subtitle_prefs::{ROWS, Row, SubtitlePrefs};
-use tv_core::focus::Key;
-use glass_bench_render::Gpu;
 
 type Boxes = Vec<(String, f32, f32, f32, f32)>;
 
-fn shot(st: &mut Stage, app: &mut App) -> (Boxes, Vec<tv_core::geom::Rect>) {
+fn shot(st: &mut Stage, app: &mut App) -> (Boxes, Vec<glass_bench_core::geom::Rect>) {
     for _ in 0..4 {
         app.settle(0.3);
         st.begin_frame(1.0 / 60.0);
@@ -37,9 +37,9 @@ fn sub_box(boxes: &[(String, f32, f32, f32, f32)]) -> (f32, f32, f32, f32) {
 }
 
 fn plate_of(
-    rects: &[tv_core::geom::Rect],
+    rects: &[glass_bench_core::geom::Rect],
     text: (f32, f32, f32, f32),
-) -> Option<tv_core::geom::Rect> {
+) -> Option<glass_bench_core::geom::Rect> {
     rects.iter().copied().find(|r| {
         r.x < text.0 && r.y < text.1 && r.right() > text.0 + text.2 && r.bottom() > text.1 + text.3
     })
@@ -116,7 +116,7 @@ fn delay_shifts_which_cue_is_shown() {
     if let Some(f) = &app.playback.fake {
         f.lock().unwrap().subtitle_cues = vec![(100.0, 130.0, "Cue".to_string())];
     }
-    app.fake_event(tv_app::player::PlayerEvent::Position(99.0));
+    app.fake_event(lumina_video_core::player_api::PlayerEvent::Position(99.0));
     app.settle(0.1);
     assert!(app.controls.subtitle_for(&app.playback).is_none());
     app.env.settings.subtitles.delay_tenths = -20;

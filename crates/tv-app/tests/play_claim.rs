@@ -2,9 +2,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use glass_bench_core::focus::Key;
 use tv_app::app::App;
 use tv_app::data::Data;
-use tv_core::focus::Key;
 use tv_core::registry::{ProviderEntry, Registry};
 use tv_providers::tuner::book::{self, ChannelBook, Kind, Service};
 use tv_providers::tuner::mpegts::Polarisation;

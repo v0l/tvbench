@@ -19,10 +19,8 @@ mod lumina_player;
 mod player_key_path;
 #[path = "../key_sources.rs"]
 mod key_sources;
-#[path = "../presented_player.rs"]
-mod presented_player;
-#[path = "../packet_sequence.rs"]
-mod packet_sequence;
+#[path = "../layer_player.rs"]
+mod layer_player;
 #[path = "../playback_suite.rs"]
 mod playback_suite;
 #[path = "../real_decode_attempts.rs"]

@@ -1,9 +1,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use glass_bench_core::focus::Key;
 use tv_app::app::App;
 use tv_app::setup_boot;
-use tv_core::focus::Key;
 use tv_core::setup::fakes::{FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs};
 use tv_core::setup::{Network, Screen, store};
 
@@ -179,9 +179,9 @@ fn the_server_address_is_typed_by_arrow_keys_on_the_first_boot_keyboard() {
 
 #[test]
 fn touch_taps_cancel_and_leave_the_busy_screen_in_the_onboarding_flow() {
+    use glass_bench_core::input::{Event, Point, TouchPhase};
     use glass_bench_render::Gpu;
     use tv_app::stage::Stage as PaintStage;
-    use tv_core::input::{Event, Point, TouchPhase};
     use tv_core::sources::editor::{Row, Stage as Flow};
     let dir = temp("touch-cancel");
     let mut st = PaintStage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();

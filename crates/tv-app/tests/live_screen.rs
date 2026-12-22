@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
+use glass_bench_core::input::{Event, KeyName, Mods};
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::nav::{Destination, Region};
@@ -8,7 +9,6 @@ use tv_app::scenes::violations;
 use tv_app::stage::Stage;
 use tv_app::view_live::LiveView;
 use tv_core::epg::{EpgChannel, EpgEvent, EpgModel, Group};
-use tv_core::input::{Event, KeyName, Mods};
 use tv_core::media::MediaId;
 
 const T0: i64 = 1_800_000_000;

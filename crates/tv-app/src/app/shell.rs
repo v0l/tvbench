@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use tv_core::focus::{FocusGrid, Key, RowSpec};
+use glass_bench_core::focus::{FocusGrid, Key, RowSpec};
 
 use super::{App, Page};
 use crate::nav::Memo;
@@ -18,7 +18,7 @@ pub struct Shell {
     pub hits: Hits,
     pub memos: HashMap<Destination, Memo>,
     pub pending: Option<Memo>,
-    pub banner: Option<tv_core::geom::Rect>,
+    pub banner: Option<glass_bench_core::geom::Rect>,
     pub jump_from: Option<JumpOrigin>,
 }
 
@@ -69,7 +69,7 @@ impl App {
         self.shell.menu_tab
     }
 
-    pub fn menu_center(&self, tab: usize) -> Option<tv_core::input::Point> {
+    pub fn menu_center(&self, tab: usize) -> Option<glass_bench_core::input::Point> {
         let r = self
             .shell
             .hits
@@ -83,17 +83,17 @@ impl App {
             x = lay.w * 0.5 + (x - lay.w * 0.5) * k;
             y = lay.h * 0.5 + (y - lay.h * 0.5) * k;
         }
-        Some(tv_core::input::Point {
+        Some(glass_bench_core::input::Point {
             x: x * lay.scale,
             y: y * lay.scale,
         })
     }
 
-    pub fn banner_rect(&self) -> Option<tv_core::geom::Rect> {
+    pub fn banner_rect(&self) -> Option<glass_bench_core::geom::Rect> {
         self.shell.banner
     }
 
-    pub fn menu_rect(&self) -> Option<tv_core::geom::Rect> {
+    pub fn menu_rect(&self) -> Option<glass_bench_core::geom::Rect> {
         let mut it = self.shell.hits.tabs().map(|(_, r)| r);
         let first = it.next()?;
         Some(it.fold(first, |a, r| {
@@ -101,7 +101,7 @@ impl App {
             let y = a.y.min(r.y);
             let right = a.right().max(r.right());
             let bottom = a.bottom().max(r.bottom());
-            tv_core::geom::Rect::new(x, y, right - x, bottom - y)
+            glass_bench_core::geom::Rect::new(x, y, right - x, bottom - y)
         }))
     }
 
@@ -117,8 +117,8 @@ impl App {
 
     pub(super) fn drop_pointer_focus(&mut self) {
         let gone = match self.input.device() {
-            tv_core::input::Device::Touch => true,
-            tv_core::input::Device::Pointer => !self.input.pointer_present(),
+            glass_bench_core::input::Device::Touch => true,
+            glass_bench_core::input::Device::Pointer => !self.input.pointer_present(),
             _ => false,
         };
         if gone && self.shell.region == Some(Region::Content) {

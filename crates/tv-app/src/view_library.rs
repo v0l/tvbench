@@ -1,9 +1,9 @@
+use glass_bench_core::focus::{Action, FocusGrid, Key, RowSpec};
+use glass_bench_core::geom::Rect;
+use glass_bench_core::motion::spring_cfg;
 use glass_bench_core::scroll::{ScrollSnapshot, Scroller};
 use glass_bench_render::{Painter, TextStyle};
-use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
-use tv_core::geom::Rect;
 use tv_core::media::{MediaItem, MediaKind};
-use tv_core::motion::spring_cfg;
 
 use crate::app::Env;
 use crate::data::Data;
@@ -319,7 +319,7 @@ impl LibraryView {
         self.yscroll.set_extent(spec.extent(), self.view_h);
     }
 
-    fn after_move(&mut self, before: tv_core::focus::Focus, reduced: bool) {
+    fn after_move(&mut self, before: glass_bench_core::focus::Focus, reduced: bool) {
         self.anim.follow(&self.grid, before);
         self.retarget(reduced);
     }
@@ -484,7 +484,7 @@ impl LibraryView {
                 continue;
             }
             let delay = motion_delay(r, c);
-            let a = tv_core::motion::curve::FADE_IN.at((self.appear - delay) / 0.3);
+            let a = glass_bench_core::motion::curve::FADE_IN.at((self.appear - delay) / 0.3);
             let lift = (1.0 - a) * 36.0;
             p.push_alpha(a);
             p.push_translate(0.0, lift);
@@ -531,7 +531,7 @@ impl Surface for LibraryView {
         true
     }
 
-    fn navigate(&mut self, n: tv_core::focus::Nav) -> bool {
+    fn navigate(&mut self, n: glass_bench_core::focus::Nav) -> bool {
         let before = self.grid.focus();
         let moved = self.grid.navigate(n);
         if moved {
@@ -593,5 +593,5 @@ impl PageSurface for LibraryView {
 }
 
 fn motion_delay(r: usize, c: usize) -> f32 {
-    tv_core::motion::stagger_delay(r * 2 + c)
+    glass_bench_core::motion::stagger_delay(r * 2 + c)
 }

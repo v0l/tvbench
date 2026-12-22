@@ -7,8 +7,9 @@ use std::time::{Duration, Instant};
 use dolby_vision::rpu::extension_metadata::blocks::ExtMetadataBlockLevel5;
 use dolby_vision::rpu::generate::{GenerateConfig, GenerateProfile, VideoShot};
 use dolby_vision::rpu::vdr_dm_data::CmVersion;
+use lumina_video_core::player_api::PlayerEvent;
 use tv_app::lumina_player::LuminaPlayer;
-use tv_app::player::{Player, PlayerEvent};
+use tv_app::player::Player;
 
 fn probe_rpu(url: &str, timeout: Duration) -> Option<DoviParams> {
     let nal = lumina_video_core::stream_probe::probe(url, timeout).dolby_vision_rpu?;

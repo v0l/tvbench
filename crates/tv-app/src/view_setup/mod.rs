@@ -1,9 +1,9 @@
 mod paint;
 
 use glass_bench_render::Painter;
-use tv_core::focus::Key;
-use tv_core::geom::Rect;
-use tv_core::motion::{Spring, Tween, curve, spring_cfg, time};
+use glass_bench_core::focus::Key;
+use glass_bench_core::geom::Rect;
+use glass_bench_core::motion::{Spring, Tween, curve, spring_cfg, time};
 use tv_core::setup::Runner;
 use tv_core::setup::machine::{Event, Screen, Setup};
 
@@ -274,7 +274,7 @@ impl SetupView {
         }
     }
 
-    pub fn field(&self) -> Option<&tv_core::text_field::TextField> {
+    pub fn field(&self) -> Option<&glass_bench_core::text_field::TextField> {
         self.setup.keyboard().map(|k| &k.field)
     }
 
@@ -373,7 +373,7 @@ impl SetupView {
             let f = kb.focus();
             if self.last_key_focus != Some(f) {
                 self.keys
-                    .moved_to(tv_core::focus::Focus { row: f.0, col: f.1 });
+                    .moved_to(glass_bench_core::focus::Focus { row: f.0, col: f.1 });
                 self.keys.sync(kb.grid(), self.last_key_focus.is_none());
                 self.last_key_focus = Some(f);
             }

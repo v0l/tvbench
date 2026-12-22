@@ -2,13 +2,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use glass_bench_core::focus::Key;
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::scenes::{enter, scenes};
 use tv_app::setup_boot;
 use tv_app::stage::Stage;
 use tv_core::epg::{EpgChannel, EpgEvent, EpgModel};
-use tv_core::focus::Key;
 use tv_core::media::MediaId;
 use tv_core::setup::fakes::{FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs};
 use tv_core::setup::{Network, Screen};
@@ -73,7 +73,9 @@ fn model() -> EpgModel {
 fn frame_cost_when_asked() {
     let (Some(kind), Some(frames)) = (
         std::env::var("TVBENCH_COST").ok(),
-        std::env::var("TVBENCH_COST_FRAMES").ok().and_then(|v| v.parse::<usize>().ok()),
+        std::env::var("TVBENCH_COST_FRAMES")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok()),
     ) else {
         return;
     };
@@ -115,13 +117,19 @@ fn widget_stills_when_asked() {
             a.show_toast(text);
             snap_frames(&mut st, &mut a, &dir, name, w, h, 30);
         }
-        let scene = scenes().into_iter().find(|s| s.name == "sources_form_iptv").unwrap();
+        let scene = scenes()
+            .into_iter()
+            .find(|s| s.name == "sources_form_iptv")
+            .unwrap();
         let mut a = App::stress();
         tv_app::stills::freeze(&mut a);
         a.wait_loaded();
         enter(&mut a, &scene).unwrap();
         snap(&mut st, &mut a, &dir, "sources_form", w, h * 0.6);
-        let scene = scenes().into_iter().find(|s| s.name == "sources_add").unwrap();
+        let scene = scenes()
+            .into_iter()
+            .find(|s| s.name == "sources_add")
+            .unwrap();
         let mut a = App::stress();
         tv_app::stills::freeze(&mut a);
         a.wait_loaded();
@@ -131,7 +139,12 @@ fn widget_stills_when_asked() {
         }
         snap(&mut st, &mut a, &dir, "sources_list", w, h);
     }
-    for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0), (390.0, 844.0), (3840.0, 2160.0)] {
+    for (w, h) in [
+        (1280.0, 720.0),
+        (1920.0, 1080.0),
+        (390.0, 844.0),
+        (3840.0, 2160.0),
+    ] {
         let mut a = App::new();
         a.wait_loaded();
         a.open_live_with_model(model());

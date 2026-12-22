@@ -1,12 +1,12 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
+use glass_bench_core::geom::Rect;
 use glass_bench_render::image_out::write_png;
 use glass_bench_render::{Painter, Quality, TextStyle};
 use tv_app::stage::Stage;
 use tv_app::theme::Hue;
 use tv_app::ui::{ink, paper};
-use tv_core::geom::Rect;
 
 fn centred(st: &mut Stage, p: &mut Painter, w: f32, h: f32, text: &str, size: f32) {
     let style = TextStyle::new(size, 700, paper(1.0));

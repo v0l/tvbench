@@ -1,4 +1,4 @@
-use tv_core::media_policy::decode_attempts::{StreamNeed, normal_codec};
+use lumina_video_core::decode_attempts::{StreamNeed, normal_codec};
 
 pub fn from_stream(info: &tv_core::playback::StreamInfo) -> Option<StreamNeed> {
     Some(StreamNeed {

@@ -5,8 +5,9 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use glass_bench_render::{Gpu, SCENE_FORMAT};
+use lumina_video_core::player_api::PlayerEvent;
 use tv_app::lumina_player::LuminaPlayer;
-use tv_app::player::{Player, PlayerEvent};
+use tv_app::player::Player;
 use tv_core::audio::settings::SinkTarget;
 
 const SINK: &str = "tvb-proof-player";
@@ -83,7 +84,9 @@ impl Recording {
     }
 
     fn stop(&mut self) {
-        let _ = Command::new("kill").args(["-INT", &self.0.id().to_string()]).status();
+        let _ = Command::new("kill")
+            .args(["-INT", &self.0.id().to_string()])
+            .status();
         let _ = self.0.wait();
     }
 }

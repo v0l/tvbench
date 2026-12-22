@@ -1,6 +1,6 @@
+use glass_bench_core::focus::{Key, KeyEvent};
+use glass_bench_core::input::Point;
 use glass_bench_core::router::{self, Target};
-use tv_core::focus::{Key, KeyEvent};
-use tv_core::input::Point;
 
 use super::App;
 

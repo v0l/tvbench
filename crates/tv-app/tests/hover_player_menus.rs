@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
+use glass_bench_core::geom::Rect;
+use glass_bench_core::input::{Event, Point};
 use glass_bench_render::Gpu;
+use lumina_video_core::player_api::{ChapterMark, PlayerEvent, Track};
 use tv_app::app::App;
 use tv_app::overlay::{Focus, Menu};
-use tv_app::player::{ChapterMark, PlayerEvent, Track};
 use tv_app::stage::Stage;
-use tv_core::geom::Rect;
-use tv_core::input::{Event, Point};
 use tv_core::media::MediaId;
 
 const W: f32 = 1280.0;
@@ -111,7 +111,10 @@ fn walk(menu: Menu) -> Result<usize, String> {
     frames(&mut a, &mut st, 8);
     let before = rows(&a);
     if before.len() < 2 {
-        return Err(format!("{menu:?}: fewer than two rows on screen ({})", before.len()));
+        return Err(format!(
+            "{menu:?}: fewer than two rows on screen ({})",
+            before.len()
+        ));
     }
     let lay = tv_app::layout::Layout::new(W, H, 0);
     let at = |r: &Rect| Point {
@@ -125,7 +128,10 @@ fn walk(menu: Menu) -> Result<usize, String> {
         a.controls.overlay.idle = 0.0;
         let now = rows(&a);
         if now.first().map(|r| r.y) != Some(first_row_y) {
-            return Err(format!("{menu:?}: the list moved on hover, first row {first_row_y} became {:?}", now.first()));
+            return Err(format!(
+                "{menu:?}: the list moved on hover, first row {first_row_y} became {:?}",
+                now.first()
+            ));
         }
     }
     Ok(before.len())

@@ -1,14 +1,14 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use glass_bench_core::focus::Key;
 use glass_bench_render::Gpu;
+use lumina_video_core::player_api::{DeinterlaceReading, PipelineReading, PlayerEvent};
+use lumina_video_core::stream_scan::{Interlace, StreamFacts};
 use tv_app::app::App;
 use tv_app::data::Data;
-use tv_app::player::{DeinterlaceReading, PipelineReading, PlayerEvent};
 use tv_app::stage::Stage;
-use tv_core::focus::Key;
 use tv_core::registry::{ProviderEntry, Registry};
-use tv_core::scan::{Interlace, StreamFacts};
 use tv_providers::tuner::book::{self, ChannelBook, GuideCache, Kind, Service};
 use tv_providers::tuner::provider::Tuner;
 use tv_providers::tuner::status::FrontendStatus;
@@ -96,7 +96,10 @@ fn app(name: &str, url: &str) -> App {
         credentials: None,
         options: Default::default(),
     };
-    r.add_instance(entry, Arc::new(Tuner::new("sat", "Dish", Arc::new(Backend))));
+    r.add_instance(
+        entry,
+        Arc::new(Tuner::new("sat", "Dish", Arc::new(Backend))),
+    );
     let mut a = App::with_data(Data::new(r));
     a.wait_loaded();
     a
@@ -196,17 +199,24 @@ fn no_row_of_a_live_channel_panel_is_ellipsised_at_720p_and_phone_width() {
             "82 percent, quality 80, locked",
             "8.5 Mbps",
         ] {
-            assert!(text.contains(needle), "{w}x{h}: {needle} missing in\n{text}");
+            assert!(
+                text.contains(needle),
+                "{w}x{h}: {needle} missing in\n{text}"
+            );
         }
         let rows = tv_app::info_panel::flat_rows(a.controls.info.as_ref().unwrap());
         for i in 0..rows.len() {
-            a.controls.overlay.focus = tv_app::overlay::Focus::Menu(tv_app::overlay::Menu::Stats, i);
+            a.controls.overlay.focus =
+                tv_app::overlay::Focus::Menu(tv_app::overlay::Menu::Stats, i);
             frames(&mut a, &mut st, w, h, 2);
             let p = a.paint(&mut st, w, h);
             let cut = st.r.truncated_texts(&p);
             for row in &rows {
                 if !row.value.is_empty() && cut.contains(&row.value) {
-                    failures.push(format!("{w}x{h}: row {} {:?} is ellipsised", row.label, row.value));
+                    failures.push(format!(
+                        "{w}x{h}: row {} {:?} is ellipsised",
+                        row.label, row.value
+                    ));
                 }
             }
         }
@@ -231,7 +241,7 @@ fn real_capture_panel_stills() {
         let mut a = app(&format!("real{w}"), &url);
         a.use_lumina(gpu.clone(), &mut st);
         if std::env::var("TVB_PANEL_MODE").as_deref() == Ok("off") {
-            a.env.settings.deinterlace.mode = tv_core::deinterlace::Mode::Off;
+            a.env.settings.deinterlace.mode = lumina_video_core::deinterlace::policy::Mode::Off;
             a.deinterlace_changed();
         }
         a.open_channels();

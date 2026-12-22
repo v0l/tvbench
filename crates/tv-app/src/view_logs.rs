@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
+use glass_bench_core::focus::Key;
 use glass_bench_render::Painter;
-use tv_core::focus::Key;
 
 use crate::app::Env;
 use crate::logging;

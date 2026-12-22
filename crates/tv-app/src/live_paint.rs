@@ -1,6 +1,6 @@
+use glass_bench_core::geom::{Color, Rect};
 use glass_bench_render::Painter;
 use tv_core::epg::{Block, BlockKind, EpgChannel, EpgEvent, EpgModel};
-use tv_core::geom::{Color, Rect};
 use tv_core::media::SignalReading;
 
 use crate::layout::Layout;

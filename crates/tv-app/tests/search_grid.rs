@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
+use glass_bench_core::focus::Key;
+use glass_bench_core::input::{Event, KeyName, Mods};
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::nav::Destination;
 use tv_app::stage::Stage;
-use tv_core::focus::Key;
-use tv_core::input::{Event, KeyName, Mods};
 
 type TextBox = (String, f32, f32, f32, f32);
 
@@ -86,14 +86,16 @@ pub(crate) fn into_results(app: &mut App) {
         app.press(Key::Down);
         app.settle(0.2);
     }
-    assert_eq!(app.focused().unwrap().0, 4, "Down from the keys lands on the first result row");
+    assert_eq!(
+        app.focused().unwrap().0,
+        4,
+        "Down from the keys lands on the first result row"
+    );
 }
 
 fn focused_index(app: &App) -> usize {
     let (row, col) = app.focused().unwrap();
-    let per = (0..64)
-        .find(|c| app.slot_center(4, *c).is_none())
-        .unwrap();
+    let per = (0..64).find(|c| app.slot_center(4, *c).is_none()).unwrap();
     (row - 4) * per + col
 }
 
@@ -117,7 +119,10 @@ fn assert_focus_visible(app: &mut App, st: &mut Stage, w: f32, h: f32, what: &st
         at.x,
         at.y
     );
-    for b in boxes.iter().filter(|b| b.0.starts_with("BBC One Wales") || b.0.starts_with("RT")) {
+    for b in boxes
+        .iter()
+        .filter(|b| b.0.starts_with("BBC One Wales") || b.0.starts_with("RT"))
+    {
         if b.2 + b.4 > 0.0 && b.2 < h {
             assert!(
                 inside(b, w, h) || b.2 < 0.0,
@@ -130,10 +135,16 @@ fn assert_focus_visible(app: &mut App, st: &mut Stage, w: f32, h: f32, what: &st
             );
         }
     }
-    let focused_title = boxes
-        .iter()
-        .any(|b| b.0.starts_with("BBC One Wales") && inside(b, w, h) && b.1 <= at.x && at.x <= b.1 + b.3 + 200.0);
-    assert!(focused_title, "{what} at {w}x{h}: no title shown under the focused card");
+    let focused_title = boxes.iter().any(|b| {
+        b.0.starts_with("BBC One Wales")
+            && inside(b, w, h)
+            && b.1 <= at.x
+            && at.x <= b.1 + b.3 + 200.0
+    });
+    assert!(
+        focused_title,
+        "{what} at {w}x{h}: no title shown under the focused card"
+    );
 }
 
 #[test]
@@ -149,14 +160,24 @@ fn focus_walked_right_through_results_stays_on_screen() {
                 app.press(Key::Right);
                 app.settle(0.2);
                 if step % 3 == 0 || step + 1 >= n {
-                    assert_focus_visible(&mut app, &mut st, w, h, &format!("{n} results right {step}"));
+                    assert_focus_visible(
+                        &mut app,
+                        &mut st,
+                        w,
+                        h,
+                        &format!("{n} results right {step}"),
+                    );
                 }
                 let i = focused_index(&app);
                 if !seen.contains(&i) {
                     seen.push(i);
                 }
             }
-            assert_eq!(seen.len(), n.min(app_cols(&app)), "{n} at {w}x{h}: walking right covers the whole row");
+            assert_eq!(
+                seen.len(),
+                n.min(app_cols(&app)),
+                "{n} at {w}x{h}: walking right covers the whole row"
+            );
         }
     }
 }
@@ -180,7 +201,11 @@ fn every_result_is_reachable_by_down_and_right() {
             for _ in 0..40 {
                 app.press(Key::Right);
             }
-            assert_eq!(focused_index(&app), n - 1, "{n} results at {w}x{h}: last result not reached");
+            assert_eq!(
+                focused_index(&app),
+                n - 1,
+                "{n} results at {w}x{h}: last result not reached"
+            );
             assert_focus_visible(&mut app, &mut st, w, h, &format!("{n} results last"));
         }
     }
@@ -215,7 +240,7 @@ fn page_down_jumps_a_page_of_rows() {
         app.settle(0.3);
         assert_eq!(
             app.focused().unwrap().0,
-            row + tv_core::focus::PAGE_ROWS,
+            row + glass_bench_core::focus::PAGE_ROWS,
             "{w}x{h}: Page Down moves a page"
         );
         assert_focus_visible(&mut app, &mut st, w, h, "after page down");
@@ -235,7 +260,9 @@ fn results_never_overlap_and_captions_stay_unclipped() {
                 let scale = (h / 1080.0).min(w / 1500.0);
                 let shown: Vec<&TextBox> = boxes
                     .iter()
-                    .filter(|b| b.2 >= 150.0 * scale && b.2 + b.4 <= h && b.1 >= 0.0 && b.1 + b.3 <= w)
+                    .filter(|b| {
+                        b.2 >= 150.0 * scale && b.2 + b.4 <= h && b.1 >= 0.0 && b.1 + b.3 <= w
+                    })
                     .collect();
                 for (i, a) in shown.iter().enumerate() {
                     for b in &shown[i + 1..] {
@@ -249,8 +276,15 @@ fn results_never_overlap_and_captions_stay_unclipped() {
                         );
                     }
                 }
-                for b in boxes.iter().filter(|b| b.0.starts_with("BBC One") && b.2 > 0.0 && b.2 < h) {
-                    assert!(b.1 >= -1.0 && b.1 + b.3 <= w + 1.0, "{n} at {w}x{h}: {:?} clipped by the side", b.0);
+                for b in boxes
+                    .iter()
+                    .filter(|b| b.0.starts_with("BBC One") && b.2 > 0.0 && b.2 < h)
+                {
+                    assert!(
+                        b.1 >= -1.0 && b.1 + b.3 <= w + 1.0,
+                        "{n} at {w}x{h}: {:?} clipped by the side",
+                        b.0
+                    );
                 }
                 app.press(Key::Down);
                 app.press(Key::Right);
@@ -268,27 +302,34 @@ fn the_count_line_stays_above_and_nothing_shifts_while_typing() {
     app.type_text("bbc");
     app.wait_loaded();
     settled(&mut app, &mut st, w, h);
-    let keys_before: Vec<_> = (0..4)
-        .map(|r| app.slot_center(r, 0).unwrap())
-        .collect();
+    let keys_before: Vec<_> = (0..4).map(|r| app.slot_center(r, 0).unwrap()).collect();
     let boxes = settled(&mut app, &mut st, w, h);
     assert!(boxes.iter().any(|b| b.0 == "40 results"));
     app.type_text("b");
     app.wait_loaded();
     settled(&mut app, &mut st, w, h);
-    let keys_after: Vec<_> = (0..4)
-        .map(|r| app.slot_center(r, 0).unwrap())
-        .collect();
+    let keys_after: Vec<_> = (0..4).map(|r| app.slot_center(r, 0).unwrap()).collect();
     assert_eq!(keys_before, keys_after, "keys move when results change");
-    assert!(app.focused().unwrap().0 < 4, "focus stays on the keyboard while typing");
+    assert!(
+        app.focused().unwrap().0 < 4,
+        "focus stays on the keyboard while typing"
+    );
 }
 
 #[test]
 fn rte_journey_through_the_keyboard_details_and_back() {
     let mut st = stage();
     let names: Vec<String> = [
-        "RT\u{c9}2 HD", "2FM", "RT\u{c9} News", "RT\u{c9} R na G", "RT\u{c9} One HD", "RT\u{c9} 2+1",
-        "RT\u{c9} KIDSjr", "RT\u{c9} Gold", "RT\u{c9} Lyric", "RT\u{c9} Pulse",
+        "RT\u{c9}2 HD",
+        "2FM",
+        "RT\u{c9} News",
+        "RT\u{c9} R na G",
+        "RT\u{c9} One HD",
+        "RT\u{c9} 2+1",
+        "RT\u{c9} KIDSjr",
+        "RT\u{c9} Gold",
+        "RT\u{c9} Lyric",
+        "RT\u{c9} Pulse",
     ]
     .iter()
     .map(|s| s.to_string())
@@ -338,7 +379,11 @@ fn rte_journey_through_the_keyboard_details_and_back() {
         app.settle(1.0);
         assert_eq!(app.details_open(), 0);
         assert_eq!(app.screen_name(), "search");
-        assert_eq!(focused_index(&app), want, "{w}x{h}: Back returns to the same result");
+        assert_eq!(
+            focused_index(&app),
+            want,
+            "{w}x{h}: Back returns to the same result"
+        );
         assert_focus_visible_rte(&mut app, &mut st, w, h);
     }
 }
@@ -347,10 +392,19 @@ fn assert_focus_visible_rte(app: &mut App, st: &mut Stage, w: f32, h: f32) {
     let (row, col) = app.focused().unwrap();
     let boxes = settled(app, st, w, h);
     let at = app.slot_center(row, col).unwrap();
-    assert!(at.x > 1.0 && at.y > 1.0 && at.x < w - 1.0 && at.y < h - 1.0, "{w}x{h}: focused card off screen");
+    assert!(
+        at.x > 1.0 && at.y > 1.0 && at.x < w - 1.0 && at.y < h - 1.0,
+        "{w}x{h}: focused card off screen"
+    );
     for b in boxes.iter().filter(|b| b.0.starts_with("RT")) {
         if b.2 > 0.0 && b.2 < h {
-            assert!(inside(b, w, h), "{w}x{h}: {:?} cut at ({}, {})", b.0, b.1, b.2);
+            assert!(
+                inside(b, w, h),
+                "{w}x{h}: {:?} cut at ({}, {})",
+                b.0,
+                b.1,
+                b.2
+            );
         }
     }
 }

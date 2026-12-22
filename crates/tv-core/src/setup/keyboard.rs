@@ -1,4 +1,4 @@
-pub use glass_bench_core::keyboard::{Cell, KeyLayout, Keyboard, MAX_LEN, Outcome};
+use glass_bench_core::keyboard::{Cell, KeyLayout};
 
 pub fn qwerty() -> KeyLayout {
     KeyLayout::qwerty()

@@ -1,6 +1,6 @@
+use glass_bench_core::focus::Key;
 use tv_app::app::App;
 use tv_app::data::{Data, base_registry};
-use tv_core::focus::Key;
 use tv_core::registry::{Config, MemoryCredentials, Registry};
 
 fn app_with(toml: &str) -> App {

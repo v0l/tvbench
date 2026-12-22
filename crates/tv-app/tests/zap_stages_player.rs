@@ -6,12 +6,12 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use glass_bench_render::{Gpu, SCENE_FORMAT};
+use lumina_video_core::player_api::PlayerEvent;
 use tv_app::lumina_player::LuminaPlayer;
-use tv_app::player::{Player, PlayerEvent};
+use tv_app::player::Player;
 
 const TUNE_DELAY: Duration = Duration::from_millis(400);
 const SEND_STEP: Duration = Duration::from_millis(20);
-
 
 fn lavapipe_gpu() -> Option<std::sync::Arc<Gpu>> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
@@ -30,9 +30,26 @@ fn live_ts() -> Option<(Vec<u8>, f64)> {
     let secs = 12.0;
     let ok = Command::new("ffmpeg")
         .args(["-loglevel", "error", "-y"])
-        .args(["-f", "lavfi", "-i", &format!("testsrc2=size=320x180:rate=25:duration={secs}")])
-        .args(["-f", "lavfi", "-i", &format!("sine=frequency=440:duration={secs}")])
-        .args(["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"])
+        .args([
+            "-f",
+            "lavfi",
+            "-i",
+            &format!("testsrc2=size=320x180:rate=25:duration={secs}"),
+        ])
+        .args([
+            "-f",
+            "lavfi",
+            "-i",
+            &format!("sine=frequency=440:duration={secs}"),
+        ])
+        .args([
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-pix_fmt",
+            "yuv420p",
+        ])
         .args(["-g", "50", "-keyint_min", "50", "-sc_threshold", "0"])
         .args(["-c:a", "mp2", "-f", "mpegts"])
         .arg(&path)
@@ -96,12 +113,17 @@ fn every_zap_stage_follows_the_delays_of_a_live_source() {
     lumina_video_core::audio_output::set_null_output(true);
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     let started = Instant::now();
-    let mut zap = tv_app::zap_stages::ZapStages::begin(started);
-    p.start(&format!("http://127.0.0.1:{port}/?src=1&freq=10773&msys=dvbs2&sr=23000"), 0)
-        .unwrap();
+    let mut zap = lumina_video_core::metrics::zap_stages::ZapStages::begin(started);
+    p.start(
+        &format!("http://127.0.0.1:{port}/?src=1&freq=10773&msys=dvbs2&sr=23000"),
+        0,
+    )
+    .unwrap();
     let deadline = Instant::now() + Duration::from_secs(30);
     let mut shown = false;
-    while Instant::now() < deadline && !(shown && p.stream_marks().is_some_and(|m| m.key_frame.is_some())) {
+    while Instant::now() < deadline
+        && !(shown && p.stream_marks().is_some_and(|m| m.key_frame.is_some()))
+    {
         for e in p.poll() {
             match e {
                 PlayerEvent::Failed(m) => panic!("player failed: {m}"),
@@ -120,7 +142,10 @@ fn every_zap_stage_follows_the_delays_of_a_live_source() {
     zap.note_marks(marks);
     p.stop();
     assert!(shown, "no picture");
-    let first_bytes = marks.first_bytes.expect("first bytes").duration_since(started);
+    let first_bytes = marks
+        .first_bytes
+        .expect("first bytes")
+        .duration_since(started);
     let pat = marks.pat.expect("pat").duration_since(started);
     let pmt = marks.pmt.expect("pmt").duration_since(started);
     let key = marks.key_frame.expect("key frame").duration_since(started);
@@ -132,7 +157,13 @@ fn every_zap_stage_follows_the_delays_of_a_live_source() {
         key >= first_bytes + SEND_STEP,
         "the join is mid GOP, so the key frame comes later: {key:?} after bytes {first_bytes:?}"
     );
-    assert!(picture >= key, "picture {picture:?} before key frame {key:?}");
+    assert!(
+        picture >= key,
+        "picture {picture:?} before key frame {key:?}"
+    );
     let names: Vec<_> = zap.rows().iter().map(|r| r.name).collect();
-    assert!(names.contains(&"PAT wait") && names.contains(&"First key frame"), "{names:?}");
+    assert!(
+        names.contains(&"PAT wait") && names.contains(&"First key frame"),
+        "{names:?}"
+    );
 }

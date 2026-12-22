@@ -1,7 +1,7 @@
+use glass_bench_core::focus::Key;
+use lumina_video_core::player_api::PlayerEvent;
 use tv_app::app::{App, RemoteLink};
 use tv_app::playback::Phase;
-use tv_app::player::PlayerEvent;
-use tv_core::focus::Key;
 use tv_remote::service::{Request, Response, Service, os_rng};
 
 fn app() -> (App, std::sync::Arc<Service>) {
@@ -180,7 +180,8 @@ mod socket {
 
     #[test]
     fn pair_with_the_code_on_the_settings_row_and_drive_the_app_over_a_socket() {
-        let mut st = Stage::with_gpu(Arc::new(glass_bench_render::Gpu::headless().unwrap())).unwrap();
+        let mut st =
+            Stage::with_gpu(Arc::new(glass_bench_render::Gpu::headless().unwrap())).unwrap();
         let remote = Remote::start("127.0.0.1:0", None).unwrap();
         let port = remote.port;
         let mut a = App::new();
@@ -230,8 +231,8 @@ mod socket {
                 200
             );
         }
-        reference.press(tv_core::focus::Key::Down);
-        reference.press(tv_core::focus::Key::Right);
+        reference.press(glass_bench_core::focus::Key::Down);
+        reference.press(glass_bench_core::focus::Key::Right);
         a.step(1.0 / 60.0);
         a.settle(1.0);
         reference.settle(1.0);

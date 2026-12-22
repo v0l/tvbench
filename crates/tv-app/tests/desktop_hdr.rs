@@ -64,8 +64,8 @@ fn playing_hdr10(env: HdrEnv) -> App {
     app.start_playback_for_scene(MediaId::new("demo", "movie-1"));
     app.wait_loaded();
     app.set_video_live(true);
-    app.fake_event(tv_app::player::PlayerEvent::Duration(600.0));
-    app.fake_event(tv_app::player::PlayerEvent::Position(2.0));
+    app.fake_event(lumina_video_core::player_api::PlayerEvent::Duration(600.0));
+    app.fake_event(lumina_video_core::player_api::PlayerEvent::Position(2.0));
     app.settle(0.1);
     app.playback
         .player
@@ -239,14 +239,14 @@ fn show_as_sdr_on_the_output_row_is_a_button_for_this_run_only_and_why_sdr_turns
     app.settle(0.1);
     let at = action_row(&app, "Output", tv_app::playback_info::RowAction::ShowSdr);
     app.controls.overlay.focus = Focus::Menu(Menu::Stats, at);
-    app.press(tv_core::focus::Key::Select);
+    app.press(glass_bench_core::focus::Key::Select);
     app.controls.info_age = f32::MAX;
     app.settle(0.1);
     assert_eq!(app.hdr_output_peak_nits(), None);
     assert_eq!(hdr_row(&app, "Output").as_deref(), Some("SDR"));
     let at = action_row(&app, "Why SDR", tv_app::playback_info::RowAction::ShowHdr);
     app.controls.overlay.focus = Focus::Menu(Menu::Stats, at);
-    app.press(tv_core::focus::Key::Select);
+    app.press(glass_bench_core::focus::Key::Select);
     app.controls.info_age = f32::MAX;
     app.settle(0.1);
     assert_eq!(app.hdr_output_peak_nits(), Some(400.0));
@@ -266,7 +266,7 @@ fn action_row(app: &App, label: &str, action: tv_app::playback_info::RowAction) 
 
 #[test]
 fn clicking_or_tapping_the_show_as_sdr_row_runs_the_same_action_as_select() {
-    use tv_core::input::{Button, Event, Point, TouchPhase};
+    use glass_bench_core::input::{Button, Event, Point, TouchPhase};
     let mut st = tv_app::stage::Stage::with_gpu(std::sync::Arc::new(
         glass_bench_render::Gpu::headless().unwrap(),
     ))
@@ -360,7 +360,7 @@ fn why_sdr_button_fits_and_is_painted_at_desktop_and_phone_width() {
             boxes.iter().any(|b| b.0 == "Show as HDR"),
             "{w}x{h}: no button painted"
         );
-        let rects: Vec<tv_core::geom::Rect> =
+        let rects: Vec<glass_bench_core::geom::Rect> =
             p.panel_rects().into_iter().filter(|r| r.w > 14.0).collect();
         let mut found = violations(&boxes, w, h, h);
         found.extend(rect_violations(&boxes, &rects, w, h, h));

@@ -2,9 +2,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use glass_bench_core::focus::Key;
 use tv_app::app::App;
 use tv_app::setup_boot;
-use tv_core::focus::Key;
 use tv_core::setup::Screen;
 use tv_core::setup::fakes::{FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs};
 use tv_core::sources::Found;

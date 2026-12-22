@@ -7,14 +7,14 @@ use std::time::Duration;
 
 mod registry;
 
+use glass_bench_core::focus::Key;
+use glass_bench_core::geom::Rect;
+use glass_bench_core::input::Event;
+#[cfg(any(feature = "desktop", feature = "ios"))]
+use glass_bench_core::input::{KeyName, Mods};
 use tv_app::app::App;
 use tv_app::device_input::{EventSource, InputRouter};
 use tv_app::stage::Stage;
-use tv_core::focus::Key;
-use tv_core::geom::Rect;
-use tv_core::input::Event;
-#[cfg(any(feature = "desktop", feature = "ios"))]
-use tv_core::input::{KeyName, Mods};
 use tv_core::remote::{EV_KEY, EvdevDecoder};
 use tv_core::setup::keyboard::{action_cells, cols, letter_rows};
 
@@ -275,7 +275,10 @@ fn registry() -> Vec<Entry> {
             name: "first boot source field",
             open: open_setup_field,
             shape: board,
-            sources: &["tv-core/src/sources/editor.rs", "tv-core/src/setup/machine.rs"],
+            sources: &[
+                "tv-core/src/sources/editor.rs",
+                "tv-core/src/setup/machine.rs",
+            ],
             start: (1, 0),
         },
         Entry {
@@ -354,7 +357,11 @@ fn keyboard_owners() -> BTreeSet<String> {
         let builds_key_grid = text.contains("fn key_row(");
         if builds_keyboard || builds_key_grid {
             let short = name.rsplit_once("/src/").map(|x| x.1).unwrap_or(&name);
-            let crate_dir = if name.contains("tv-core/src") { "tv-core/src/" } else { "" };
+            let crate_dir = if name.contains("tv-core/src") {
+                "tv-core/src/"
+            } else {
+                ""
+            };
             owners.insert(format!("{crate_dir}{short}"));
         }
     }
@@ -529,7 +536,8 @@ fn trail_by_winit(app: &mut App) -> Vec<(usize, usize)> {
             ));
             for down in [true, false] {
                 clock += 0.2;
-                let events = router.window_keyboard(name, down, false, Mods::default(), None, clock);
+                let events =
+                    router.window_keyboard(name, down, false, Mods::default(), None, clock);
                 feed(app, events);
             }
             app.settle(0.05);
@@ -543,19 +551,37 @@ fn the_real_key_paths_walk_every_keyboard_the_same_way_and_return_to_the_column(
     for entry in registry() {
         let mut base = (entry.open)();
         let start = focus(&base).unwrap();
-        assert_eq!(start, entry.start, "{}: the keyboard opens on its own start cell", entry.name);
+        assert_eq!(
+            start, entry.start,
+            "{}: the keyboard opens on its own start cell",
+            entry.name
+        );
         let by_press = trail_by_press(&mut base);
         println!("TRAIL {} start {:?} {:?}", entry.name, start, by_press);
         let mut direct = (entry.open)();
-        assert_eq!(trail_by_evdev(&mut direct), by_press, "{} evdev path", entry.name);
+        assert_eq!(
+            trail_by_evdev(&mut direct),
+            by_press,
+            "{} evdev path",
+            entry.name
+        );
         #[cfg(any(feature = "desktop", feature = "ios"))]
         {
             let mut window = (entry.open)();
-            assert_eq!(trail_by_winit(&mut window), by_press, "{} winit path", entry.name);
+            assert_eq!(
+                trail_by_winit(&mut window),
+                by_press,
+                "{} winit path",
+                entry.name
+            );
         }
         let down_down = by_press[4];
         let up_up = by_press[6];
-        assert_eq!(up_up.0, start.0, "{}: down down up up returns to the row", entry.name);
+        assert_eq!(
+            up_up.0, start.0,
+            "{}: down down up up returns to the row",
+            entry.name
+        );
         assert_eq!(up_up.1, start.1 + 3, "{}: and the same column", entry.name);
         assert_ne!(down_down.0, up_up.0, "{}: the walk moved rows", entry.name);
     }
@@ -579,7 +605,11 @@ fn assert_space_moves_caret(entry: &Entry, size: (f32, f32), press: impl Fn(&mut
     let text = app.field_text().unwrap();
     press(&mut app);
     let after = caret_x(&mut app, &mut st, size, &what);
-    assert_eq!(app.field_text().unwrap(), format!("{text} "), "{what}: space inserted");
+    assert_eq!(
+        app.field_text().unwrap(),
+        format!("{text} "),
+        "{what}: space inserted"
+    );
     assert!(after > before + 1.0, "{what}: caret {before} then {after}");
     write_space_still(&mut app, &mut st, size, &entry.name_slug());
 }
@@ -609,8 +639,14 @@ fn window_space(app: &mut App) {
     let name = glass_bench::winit_keys::key_name(&WKey::Named(NamedKey::Space));
     assert_eq!(name, KeyName::Space);
     for (i, down) in [true, false].into_iter().enumerate() {
-        let events =
-            router.window_keyboard(name, down, false, Mods::default(), Some(" "), 20.0 + i as f32);
+        let events = router.window_keyboard(
+            name,
+            down,
+            false,
+            Mods::default(),
+            Some(" "),
+            20.0 + i as f32,
+        );
         feed(app, events);
     }
 }
@@ -631,9 +667,12 @@ fn a_trailing_space_from_the_window_keyboard_moves_the_caret_in_every_field() {
 fn the_on_screen_space_key_moves_the_caret_in_every_keyboard_field() {
     let space = action_cells()
         .iter()
-        .position(|c| *c == tv_core::setup::keyboard::Cell::Space)
+        .position(|c| *c == glass_bench_core::keyboard::Cell::Space)
         .unwrap();
-    for entry in registry().iter().filter(|e| (e.shape)().len() == letter_rows() + 1) {
+    for entry in registry()
+        .iter()
+        .filter(|e| (e.shape)().len() == letter_rows() + 1)
+    {
         for size in [TV, PHONE] {
             assert_space_moves_caret(entry, size, |app| {
                 reach(app, letter_rows(), 0, cols());

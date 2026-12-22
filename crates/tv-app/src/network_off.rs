@@ -1,7 +1,7 @@
+use glass_bench_core::focus::{Key, Nav};
+use glass_bench_core::keyboard::Keyboard;
+use glass_bench_core::text_field::{Edit, TextField};
 use glass_bench_render::Painter;
-use tv_core::focus::{Key, Nav};
-use tv_core::setup::Keyboard;
-use tv_core::text_field::{Edit, TextField};
 
 use crate::app::Env;
 use crate::stage::Stage;

@@ -1,7 +1,7 @@
+use glass_bench_core::focus::Nav;
+use glass_bench_core::input::{Command, Context, Device, Event, Point};
 use glass_bench_core::router;
-use tv_core::focus::Nav;
-use tv_core::input::{Command, Context, Device, Event, Point};
-use tv_core::text_field::Edit;
+use glass_bench_core::text_field::Edit;
 
 use super::App;
 
@@ -31,7 +31,7 @@ impl App {
         })
     }
 
-    pub fn ime_area(&self) -> Option<tv_core::geom::Rect> {
+    pub fn ime_area(&self) -> Option<glass_bench_core::geom::Rect> {
         let g = self.field_geom()?;
         let lay = self.env.layout;
         let (x, y) = (g.text_x + g.caret_x, g.rect.y);
@@ -42,7 +42,7 @@ impl App {
         };
         let wx = (lay.w * 0.5 + (x - lay.w * 0.5) * k) * lay.scale;
         let wy = (lay.h * 0.5 + (y - lay.h * 0.5) * k) * lay.scale;
-        Some(tv_core::geom::Rect::new(
+        Some(glass_bench_core::geom::Rect::new(
             wx,
             wy,
             4.0,
@@ -240,8 +240,8 @@ impl App {
     fn navigate(&mut self, n: Nav) {
         if self.playback.is_active() {
             match n {
-                Nav::Jump(tv_core::focus::Jump::PageUp) => self.zap(1),
-                Nav::Jump(tv_core::focus::Jump::PageDown) => self.zap(-1),
+                Nav::Jump(glass_bench_core::focus::Jump::PageUp) => self.zap(1),
+                Nav::Jump(glass_bench_core::focus::Jump::PageDown) => self.zap(-1),
                 _ => {}
             }
             return;

@@ -1,7 +1,7 @@
+use glass_bench_core::geom::Rect;
+use glass_bench_core::motion::Tween;
 use glass_bench_render::{Painter, TextAlign};
-use tv_core::geom::Rect;
 use tv_core::media::MediaItem;
-use tv_core::motion::Tween;
 
 use crate::layout::Layout;
 use crate::stage::Stage;
@@ -24,7 +24,7 @@ impl Screensaver {
         fade_in.retarget(
             1.0,
             if reduced { 0.0 } else { 1.2 },
-            tv_core::motion::Ease::OutQuad,
+            glass_bench_core::motion::Ease::OutQuad,
         );
         Screensaver {
             items,

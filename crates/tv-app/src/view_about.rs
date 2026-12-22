@@ -1,8 +1,8 @@
+use glass_bench_core::focus::Key;
+use glass_bench_core::geom::Rect;
 use glass_bench_render::Painter;
 use glass_bench_ui::{QrModules, paint_qr};
 use tv_core::about::{self, DONATE_ADDRESS, REPO_URL};
-use tv_core::focus::Key;
-use tv_core::geom::Rect;
 
 use crate::app::Env;
 use crate::panel::{Panel, PanelOutcome, PanelRow, show_backdrop};

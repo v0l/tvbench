@@ -4,9 +4,10 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use glass_bench_render::{Gpu, SCENE_FORMAT};
+use lumina_video_core::deinterlace::policy::{Mode, Quality, Settings};
+use lumina_video_core::player_api::{PipelineReading, PlayerEvent};
 use tv_app::lumina_player::LuminaPlayer;
-use tv_app::player::{PipelineReading, Player, PlayerEvent};
-use tv_core::deinterlace::{Mode, Quality, Settings};
+use tv_app::player::Player;
 
 fn lavapipe_gpu() -> Option<std::sync::Arc<Gpu>> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
@@ -25,15 +26,27 @@ fn make(name: &str, interlaced: bool) -> Option<std::path::PathBuf> {
     let rate = if interlaced { 50 } else { 25 };
     let mut cmd = Command::new("ffmpeg");
     cmd.args(["-loglevel", "error", "-y"])
-        .args(["-f", "lavfi", "-i", &format!("testsrc2=size=640x360:rate={rate}:duration=12")])
+        .args([
+            "-f",
+            "lavfi",
+            "-i",
+            &format!("testsrc2=size=640x360:rate={rate}:duration=12"),
+        ])
         .args(["-f", "lavfi", "-i", "sine=frequency=440:duration=12"]);
     if interlaced {
         cmd.args(["-vf", "interlace=scan=tff", "-flags", "+ilme+ildct"])
             .args(["-x264opts", "tff=1"]);
     }
-    cmd.args(["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"])
-        .args(["-c:a", "mp2", "-f", "mpegts"])
-        .arg(&path);
+    cmd.args([
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-pix_fmt",
+        "yuv420p",
+    ])
+    .args(["-c:a", "mp2", "-f", "mpegts"])
+    .arg(&path);
     cmd.status().ok().filter(|s| s.success())?;
     Some(path)
 }
@@ -67,7 +80,10 @@ fn play(gpu: &std::sync::Arc<Gpu>, file: &std::path::Path, mode: Mode) -> Pipeli
     }
     let last = p.reading();
     p.stop();
-    assert!(settled_at.is_some_and(|s| position >= s + METER_WINDOW_SECS), "played only to {position}");
+    assert!(
+        settled_at.is_some_and(|s| position >= s + METER_WINDOW_SECS),
+        "played only to {position}"
+    );
     last
 }
 
@@ -89,7 +105,10 @@ fn readings() -> Option<(PipelineReading, PipelineReading, PipelineReading)> {
     let _ = std::fs::remove_file(prog);
     eprintln!(
         "interlaced Auto: {:?} fps from {:?}; Off: {:?}; progressive: {:?}",
-        on.fps, on.deinterlaced.as_ref().map(|d| d.frame_fps), off.fps, progressive.fps
+        on.fps,
+        on.deinterlaced.as_ref().map(|d| d.frame_fps),
+        off.fps,
+        progressive.fps
     );
     Some((on, off, progressive))
 }
@@ -101,11 +120,19 @@ fn an_interlaced_stream_reads_the_field_rate_and_a_progressive_one_the_frame_rat
     };
     let shown = on.fps.expect("fps while deinterlacing");
     let d = on.deinterlaced.expect("deinterlacing is on");
-    assert!(shown >= d.frame_fps - 1.0, "field rate {shown} against frame rate {}", d.frame_fps);
+    assert!(
+        shown >= d.frame_fps - 1.0,
+        "field rate {shown} against frame rate {}",
+        d.frame_fps
+    );
     assert!(off.deinterlaced.is_none());
     assert!(off.fps.is_some_and(|f| f > 0.0), "{:?}", off.fps);
     assert!(progressive.deinterlaced.is_none());
-    assert!(progressive.fps.is_some_and(|f| f > 0.0), "{:?}", progressive.fps);
+    assert!(
+        progressive.fps.is_some_and(|f| f > 0.0),
+        "{:?}",
+        progressive.fps
+    );
 }
 
 #[test]
@@ -117,7 +144,11 @@ fn on_an_idle_machine_the_field_rate_is_twice_the_frame_rate() {
     let shown = on.fps.expect("fps while deinterlacing");
     let d = on.deinterlaced.expect("deinterlacing is on");
     assert!((shown - 50.0).abs() < 4.0, "field rate {shown}");
-    assert!((d.frame_fps - 25.0).abs() < 2.0, "frame rate {}", d.frame_fps);
+    assert!(
+        (d.frame_fps - 25.0).abs() < 2.0,
+        "frame rate {}",
+        d.frame_fps
+    );
     assert!((off.fps.unwrap() - 25.0).abs() < 2.0);
     assert!((progressive.fps.unwrap() - 25.0).abs() < 2.0);
 }

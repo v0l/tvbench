@@ -1,5 +1,5 @@
 use crate::cec::*;
-use crate::input::{Event, KeyName};
+use glass_bench_core::input::{Event, KeyName};
 
 const MONITOR_EDID: &[u8] = include_bytes!("../tests/fixtures/monitor_edid.bin");
 

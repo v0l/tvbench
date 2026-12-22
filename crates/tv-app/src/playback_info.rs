@@ -1,10 +1,9 @@
 use tv_core::colour::{ColourInfo, VideoRange};
 use tv_core::dovi::DoviPath;
 use tv_core::hdr::{HdrDecision, SdrReason};
-use tv_core::media_policy::audio_policy::AudioCodec;
 use tv_core::playback::{PlayMethod, PlayReport, StreamInfo, reason_words};
 
-use crate::player::{PipelineReading, Track};
+use lumina_video_core::player_api::{PipelineReading, Track};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row {
@@ -69,12 +68,12 @@ pub struct Inputs<'a> {
     pub source_url: Option<&'a str>,
     pub signal: Option<tv_core::media::SignalReading>,
     pub zap_ms: Option<u32>,
-    pub zap_stages: Vec<crate::zap_stages::StageRow>,
+    pub zap_stages: Vec<lumina_video_core::metrics::zap_stages::StageRow>,
     pub live: bool,
     pub audio_only: bool,
     pub outlook: Option<String>,
     pub decoder_note: Option<String>,
-    pub attempts: Option<tv_core::media_policy::decode_attempts::AttemptsView>,
+    pub attempts: Option<lumina_video_core::decode_attempts::AttemptsView>,
     pub container: Option<String>,
 }
 
@@ -139,7 +138,10 @@ pub fn signal_row_text(r: &tv_core::media::SignalReading) -> String {
     )
 }
 
-pub fn scan_text(interlace: tv_core::scan::Interlace, deinterlaced: bool) -> String {
+pub fn scan_text(
+    interlace: lumina_video_core::stream_scan::Interlace,
+    deinterlaced: bool,
+) -> String {
     if !interlace.is_interlaced() {
         return interlace.words().to_string();
     }
@@ -150,36 +152,7 @@ pub fn scan_text(interlace: tv_core::scan::Interlace, deinterlaced: bool) -> Str
     }
 }
 
-pub fn video_codec_name(codec: &str) -> String {
-    match codec.to_lowercase().as_str() {
-        "hevc" | "h265" => "HEVC".into(),
-        "h264" | "avc" => "H.264".into(),
-        "av1" => "AV1".into(),
-        "vp9" => "VP9".into(),
-        "vp8" => "VP8".into(),
-        "mpeg2video" => "MPEG-2".into(),
-        other => other.to_uppercase(),
-    }
-}
-
-pub fn audio_codec_name(codec: &str) -> String {
-    match AudioCodec::classify(codec) {
-        AudioCodec::Other => codec.to_uppercase(),
-        known => format!("{} ({})", known.display(), codec.to_uppercase()),
-    }
-}
-
-pub fn channel_layout(channels: u32) -> String {
-    match channels {
-        1 => "mono".into(),
-        2 => "stereo".into(),
-        3 => "2.1".into(),
-        6 => "5.1".into(),
-        7 => "6.1".into(),
-        8 => "7.1".into(),
-        n => format!("{n} channels"),
-    }
-}
+use lumina_video_core::media_names::{audio_codec_name, channel_layout, video_codec_name};
 
 pub fn mbps(bits: u64) -> String {
     format!("{:.1} Mbps", bits as f64 / 1_000_000.0)
@@ -267,7 +240,7 @@ fn play_mode(i: &Inputs) -> Section {
         .or_else(|| i.report.and_then(|r| r.container.clone()))
         .or_else(|| i.container.clone())
         .or_else(|| i.reading.facts.as_ref().and_then(|f| f.container.clone()))
-        .map(|c| tv_core::scan::container_name(&c));
+        .map(|c| lumina_video_core::stream_scan::container_name(&c));
     rows.push(row("Container", or_unknown(container)));
     Section {
         title: "Playback",
@@ -384,7 +357,10 @@ fn video(i: &Inputs) -> Section {
     if let Some(f) = i.reading.fps.filter(|f| *f > 0.0) {
         rows.push(row(
             "Playing at",
-            tv_core::deinterlace::playing_text(f, i.reading.deinterlaced.map(|d| d.frame_fps)),
+            lumina_video_core::deinterlace::policy::playing_text(
+                f,
+                i.reading.deinterlaced.map(|d| d.frame_fps),
+            ),
         ));
     }
     Section {
@@ -455,9 +431,9 @@ fn handling(c: &ColourInfo, decision: Option<HdrDecision>) -> String {
         {
             "HDR data lost before display".into()
         }
-        (Some(tv_core::colour::Transfer::Sdr), _) => "plays as SDR".into(),
-        (Some(tv_core::colour::Transfer::Pq), true) => "plays as HDR10".into(),
-        (Some(tv_core::colour::Transfer::Hlg), true) => "plays as HLG, sent as HDR10".into(),
+        (Some(glass_bench_core::Transfer::Sdr), _) => "plays as SDR".into(),
+        (Some(glass_bench_core::Transfer::Pq), true) => "plays as HDR10".into(),
+        (Some(glass_bench_core::Transfer::Hlg), true) => "plays as HLG, sent as HDR10".into(),
         (Some(_), false) => "tone mapped to SDR".into(),
         (None, _) => "not known".into(),
     }
@@ -820,7 +796,7 @@ pub fn subtitle_view(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::player::DecoderPick;
+    use lumina_video_core::player_api::DecoderPick;
     use tv_core::dovi::DoviInfo;
     use tv_core::hdr::HdrLink;
 
@@ -1157,7 +1133,7 @@ mod tests {
     fn presented_hdr_is_shown_by_the_tv_and_never_called_tone_mapped() {
         let s = hevc_hdr10();
         let mut r = reading();
-        r.presented = Some(crate::presented_player::PresentedReading {
+        r.presented = Some(lumina_video_core::player_api::PresentedReading {
             backend: "webos".into(),
             hardware: true,
             video_codec: "HEVC".into(),
@@ -1387,19 +1363,19 @@ mod tests {
         PipelineReading {
             decoded_size: Some((1920, 1080)),
             fps: Some(50.32),
-            facts: Some(tv_core::scan::StreamFacts {
+            facts: Some(lumina_video_core::stream_scan::StreamFacts {
                 video_codec: Some("h264".into()),
                 profile: Some("High".into()),
                 level: Some(4.0),
                 width: Some(1920),
                 height: Some(1080),
                 frame_rate: Some(25.0),
-                interlace: Some(tv_core::scan::Interlace::TopFirst),
+                interlace: Some(lumina_video_core::stream_scan::Interlace::TopFirst),
                 bitrate: Some(7_400_000),
                 ..Default::default()
             }),
-            scan: Some(tv_core::scan::Interlace::TopFirst),
-            deinterlaced: Some(crate::player::DeinterlaceReading {
+            scan: Some(lumina_video_core::stream_scan::Interlace::TopFirst),
+            deinterlaced: Some(lumina_video_core::player_api::DeinterlaceReading {
                 method: "motion adaptive",
                 cost_ms: Some(1.5),
                 frame_fps: 25.16,
@@ -1476,7 +1452,7 @@ mod tests {
     fn a_progressive_stream_says_progressive() {
         let mut r = live_reading();
         r.deinterlaced = None;
-        r.scan = Some(tv_core::scan::Interlace::None);
+        r.scan = Some(lumina_video_core::stream_scan::Interlace::None);
         let info = PlaybackInfo::build(&live_inputs(&r));
         assert_eq!(info.value_in("Video", "Scan"), Some("Progressive"));
     }

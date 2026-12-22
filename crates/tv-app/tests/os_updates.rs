@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
+use glass_bench_core::focus::Key;
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::os_updates::OsUpdates;
 use tv_app::scenes::{SIZES, violations};
 use tv_app::stage::Stage;
 use tv_app::view_settings::Pref;
-use tv_core::focus::Key;
 use tvbench_apt_helper::request::Request;
 use tvbench_apt_helper::status::{Installed, Package, State, Status};
 
@@ -306,10 +306,9 @@ fn the_update_rows_fit_at_every_size_and_stills_are_written() {
                     failures.push(format!("{w}x{h} {tag} {row:?}: {v}"));
                 }
                 let cut = st.r.truncated_texts(&p);
-                for t in cut
-                    .iter()
-                    .filter(|t| (t.contains("update") || t.contains("Update")) && t.chars().count() < 30)
-                {
+                for t in cut.iter().filter(|t| {
+                    (t.contains("update") || t.contains("Update")) && t.chars().count() < 30
+                }) {
                     if row != Pref::OsInstall && row != Pref::OsResult {
                         failures.push(format!("{w}x{h} {tag} {row:?}: truncated {t:?}"));
                     }

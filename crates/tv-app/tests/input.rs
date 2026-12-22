@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
+use glass_bench_core::input::{Button, Device, Event, Ime, KeyName, Mods, Point, TouchPhase};
+use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::stage::Stage;
-use tv_core::input::{Button, Device, Event, Ime, KeyName, Mods, Point, TouchPhase};
-use glass_bench_render::Gpu;
 
 fn app() -> App {
     let mut a = App::new();
@@ -106,7 +106,9 @@ fn clicking_a_tab_switches_screens() {
     let (w, h) = (1920.0, 1080.0);
     let mut a = app();
     let _st = painted(&mut a, w, h);
-    let p = a.menu_center(tv_app::nav::Destination::Settings.index()).unwrap();
+    let p = a
+        .menu_center(tv_app::nav::Destination::Settings.index())
+        .unwrap();
     left_click(&mut a, p);
     a.settle(0.5);
     assert_eq!(a.screen_name(), "settings");
@@ -396,7 +398,7 @@ fn a_tap_selects_and_a_drag_scrolls_on_touch() {
     });
     assert_eq!(a.details_open(), 1);
     assert_eq!(a.device(), Device::Touch);
-    a.press(tv_core::focus::Key::Back);
+    a.press(glass_bench_core::focus::Key::Back);
     for _ in 0..60 {
         a.settle(0.05);
         frame(&mut a, &mut st, w, h);

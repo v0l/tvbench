@@ -1,5 +1,5 @@
-use tv_core::focus::Key;
-use tv_core::input::Point;
+use glass_bench_core::focus::Key;
+use glass_bench_core::input::Point;
 
 use super::App;
 
@@ -9,7 +9,7 @@ impl App {
             self.player_hits.seek.map(|r| {
                 let a = self.window_point(r.x, r.y);
                 let b = self.window_point(r.right(), r.bottom());
-                tv_core::input::SeekBar {
+                glass_bench_core::input::SeekBar {
                     x: a.x,
                     y: a.y,
                     w: b.x - a.x,

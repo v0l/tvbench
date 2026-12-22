@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
+use glass_bench_core::focus::Key;
+use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::stage::Stage;
 use tv_app::view_settings::Pref;
-use tv_core::focus::Key;
-use glass_bench_render::Gpu;
 
 const HINT_BAR_TOP_FROM_BOTTOM: f32 = 92.0;
 

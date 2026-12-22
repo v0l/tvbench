@@ -1,6 +1,6 @@
+use glass_bench_core::geom::Rect;
 use glass_bench_render::Painter;
 use glass_bench_ui::{KeyTone, key};
-use tv_core::geom::Rect;
 
 pub fn system_keyboard() -> bool {
     cfg!(feature = "ios")
@@ -18,13 +18,13 @@ pub fn show_key(
 }
 
 pub struct EntryPaint<'a> {
-    pub kb: &'a tv_core::setup::Keyboard,
+    pub kb: &'a glass_bench_core::keyboard::Keyboard,
     pub keys: &'a crate::ui::FocusAnim,
     pub time: f32,
     pub reduced: bool,
     pub title: &'a str,
     pub line: &'a str,
-    pub line_color: tv_core::geom::Color,
+    pub line_color: glass_bench_core::geom::Color,
 }
 
 pub fn show_entry(
@@ -79,7 +79,7 @@ pub fn show_keys(
     p: &mut Painter,
     m: &mut dyn glass_bench_ui::TextMeasure,
     hits: &mut glass_bench_core::router::Hits,
-    kb: &tv_core::setup::Keyboard,
+    kb: &glass_bench_core::keyboard::Keyboard,
     keys: &crate::ui::FocusAnim,
     x: f32,
     keys_y: f32,

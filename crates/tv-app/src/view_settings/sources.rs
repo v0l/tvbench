@@ -6,7 +6,7 @@ use crate::view_home::{Outcome, SourceCmd};
 use super::{SettingsView, SourceState};
 
 impl SettingsView {
-    pub(super) fn select_source(&mut self, f: tv_core::focus::Focus) -> Outcome {
+    pub(super) fn select_source(&mut self, f: glass_bench_core::focus::Focus) -> Outcome {
         let count = self.provider_ids.len();
         if f.row == count {
             return Outcome::Sources(SourceCmd::Add);

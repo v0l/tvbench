@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
+use glass_bench_core::focus::Key;
+use lumina_video_core::playback_plan::{OptionState, PlanOption};
 use tv_app::app::App;
 use tv_app::nav::Destination;
-use tv_app::playback_options::{OptionState, PlanOption, PlanRequest, Planner};
+use tv_app::playback_options::{PlanRequest, Planner};
 use tv_app::view_playback_options::{LOADING, RETRY, TITLE};
-use tv_core::focus::Key;
 
 fn option(stage: &str, name: &str, state: OptionState, reason: &str) -> PlanOption {
     PlanOption {

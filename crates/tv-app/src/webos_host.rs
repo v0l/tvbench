@@ -1,4 +1,4 @@
-use tv_core::input::{Button, Event, KeyName, Mods, Point};
+use glass_bench_core::input::{Button, Event, KeyName, Mods, Point};
 
 use crate::webos_input::{LgKey, lg_key};
 

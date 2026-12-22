@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
+use glass_bench_core::focus::Key;
+use glass_bench_core::input::{Event, Point};
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::nav::{Destination, Region};
 use tv_app::stage::Stage;
-use tv_core::focus::Key;
-use tv_core::input::{Event, Point};
 use tv_core::network::{NetworkState, SharedProbe};
 
 fn unplugged() -> NetworkState {

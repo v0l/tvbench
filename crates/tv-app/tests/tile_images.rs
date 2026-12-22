@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
+use glass_bench_core::focus::Key;
+use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::stage::Stage;
-use tv_core::focus::Key;
-use glass_bench_render::Gpu;
 
 fn load_and_paint(app: &mut App, st: &mut Stage, w: f32, h: f32) -> glass_bench_render::Painter {
     for _ in 0..90 {
@@ -23,7 +23,11 @@ fn load_and_paint(app: &mut App, st: &mut Stage, w: f32, h: f32) -> glass_bench_
     app.paint(st, w, h)
 }
 
-fn assert_no_image_is_stretched(st: &Stage, p: &glass_bench_render::Painter, label: &str) -> (usize, usize) {
+fn assert_no_image_is_stretched(
+    st: &Stage,
+    p: &glass_bench_render::Painter,
+    label: &str,
+) -> (usize, usize) {
     let mut wide_whole = 0;
     let mut tall = 0;
     for (tex, rect, uv) in p.image_draws() {

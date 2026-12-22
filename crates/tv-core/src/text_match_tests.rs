@@ -479,7 +479,8 @@ fn search_over_twenty_thousand_candidates_p99_is_inside_the_key_repeat_interval(
     times.sort_by(|a, b| a.partial_cmp(b).unwrap());
     let p99 = times[times.len() * 99 / 100];
     let median = times[times.len() / 2];
-    let repeat_ms = f64::from(crate::focus::InputConfig::default().repeat_interval) * 1000.0;
+    let repeat_ms =
+        f64::from(glass_bench_core::focus::InputConfig::default().repeat_interval) * 1000.0;
     println!(
         "20000 candidates: median {median:.2} ms, p99 {p99:.2} ms, frame 16.7 ms, key repeat interval {repeat_ms:.0} ms"
     );

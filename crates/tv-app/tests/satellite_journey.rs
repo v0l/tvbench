@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
+use glass_bench_core::input::{Event, KeyName, Mods};
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::images::{DiskCache, Fetcher, ImageSource};
 use tv_app::stage::Stage;
 use tv_core::epg::{EpgChannel, EpgEvent, EpgModel, Group};
-use tv_core::input::{Event, KeyName, Mods};
 use tv_core::media::MediaId;
 
 const T0: i64 = 1_800_000_000;
@@ -64,7 +64,8 @@ fn lineup() -> Vec<EpgChannel> {
                     start: T0 - 1800,
                     end: T0 + 1800,
                     title: format!("Now on {name}"),
-                    description: "The live programme with a long description from the broadcast.".into(),
+                    description: "The live programme with a long description from the broadcast."
+                        .into(),
                     genre: "Entertainment".into(),
                     rating: "12+".into(),
                     crid_series: String::new(),
@@ -156,7 +157,13 @@ fn chips_follow_the_bouquets_and_the_journey_runs_through_the_real_keys() {
     {
         let v = a.live_view().unwrap();
         let present = v.model.groups_present();
-        for g in [Group::Entertainment, Group::Movies, Group::Sport, Group::News, Group::Kids] {
+        for g in [
+            Group::Entertainment,
+            Group::Movies,
+            Group::Sport,
+            Group::News,
+            Group::Kids,
+        ] {
             assert!(present.contains(&g), "{g:?}");
         }
         assert!(!present.contains(&Group::Music));
@@ -187,7 +194,10 @@ fn chips_follow_the_bouquets_and_the_journey_runs_through_the_real_keys() {
     key(&mut a, KeyName::Right);
     key(&mut a, KeyName::Enter);
     let v = a.live_view().unwrap();
-    let panel = v.panel.as_ref().expect("the details panel opens on a later programme");
+    let panel = v
+        .panel
+        .as_ref()
+        .expect("the details panel opens on a later programme");
     let e = &v.model.channel(panel.row).unwrap().events[panel.event];
     assert_eq!(e.title, "Later film");
     assert!(e.description.starts_with("A later programme."));
@@ -205,19 +215,28 @@ fn logos_arrive_without_moving_any_row_and_a_channel_without_one_keeps_its_tile(
     frames(&mut a, &mut st, w, h, 5);
     let before: Vec<_> = {
         let v = a.live_view().unwrap();
-        (0..8).filter_map(|i| a.slot_rect(i + 1, 0).map(|r| (i, r))).collect::<Vec<_>>()
+        (0..8)
+            .filter_map(|i| a.slot_rect(i + 1, 0).map(|r| (i, r)))
+            .collect::<Vec<_>>()
             .into_iter()
             .map(|(i, r)| (i, r.x, r.y, r.w, r.h, v.model.count()))
             .collect()
     };
     let logos: Vec<(MediaId, String)> = (0..4)
-        .map(|i| (MediaId::new("sat", format!("c{i}")), format!("https://logos.example/{i}.png")))
+        .map(|i| {
+            (
+                MediaId::new("sat", format!("c{i}")),
+                format!("https://logos.example/{i}.png"),
+            )
+        })
         .collect();
     a.live_view_mut().unwrap().model.set_logos(&logos);
     frames(&mut a, &mut st, w, h, 40);
     let after: Vec<_> = {
         let v = a.live_view().unwrap();
-        (0..8).filter_map(|i| a.slot_rect(i + 1, 0).map(|r| (i, r))).collect::<Vec<_>>()
+        (0..8)
+            .filter_map(|i| a.slot_rect(i + 1, 0).map(|r| (i, r)))
+            .collect::<Vec<_>>()
             .into_iter()
             .map(|(i, r)| (i, r.x, r.y, r.w, r.h, v.model.count()))
             .collect()
@@ -225,7 +244,14 @@ fn logos_arrive_without_moving_any_row_and_a_channel_without_one_keeps_its_tile(
     assert_eq!(before, after, "no layout jump when logos arrive");
     assert!(!before.is_empty());
     let v = a.live_view().unwrap();
-    assert!(v.model.channels().iter().filter(|c| c.logo.is_some()).count() == 4);
+    assert!(
+        v.model
+            .channels()
+            .iter()
+            .filter(|c| c.logo.is_some())
+            .count()
+            == 4
+    );
     assert!(v.model.channels().iter().any(|c| c.logo.is_none()));
 }
 
@@ -238,13 +264,15 @@ fn the_panel_shows_artwork_and_cast_only_when_the_metadata_layer_found_them() {
     key(&mut a, KeyName::Enter);
     assert!(a.live_view().unwrap().panel.is_some());
     frames(&mut a, &mut st, 1280.0, 720.0, 5);
-    a.live_view_mut().unwrap().set_programme_info_for_test(ProgrammeInfo {
-        service: "TMDB".into(),
-        title: "Later film".into(),
-        poster_url: Some("https://img.example/p.jpg".into()),
-        cast: vec!["First Actor".into(), "Second Actor".into()],
-        ..ProgrammeInfo::default()
-    });
+    a.live_view_mut()
+        .unwrap()
+        .set_programme_info_for_test(ProgrammeInfo {
+            service: "TMDB".into(),
+            title: "Later film".into(),
+            poster_url: Some("https://img.example/p.jpg".into()),
+            cast: vec!["First Actor".into(), "Second Actor".into()],
+            ..ProgrammeInfo::default()
+        });
     frames(&mut a, &mut st, 1280.0, 720.0, 30);
     assert!(a.live_view().unwrap().panel.is_some());
 }
@@ -252,10 +280,20 @@ fn the_panel_shows_artwork_and_cast_only_when_the_metadata_layer_found_them() {
 #[test]
 fn stills_of_the_chips_logos_and_the_programme_panel_at_every_size() {
     let mut st = stage();
-    for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0), (3840.0, 2160.0), (390.0, 844.0)] {
+    for (w, h) in [
+        (1280.0, 720.0),
+        (1920.0, 1080.0),
+        (3840.0, 2160.0),
+        (390.0, 844.0),
+    ] {
         let mut a = open();
         let logos: Vec<(MediaId, String)> = (0..4)
-            .map(|i| (MediaId::new("sat", format!("c{i}")), format!("https://logos.example/{i}.png")))
+            .map(|i| {
+                (
+                    MediaId::new("sat", format!("c{i}")),
+                    format!("https://logos.example/{i}.png"),
+                )
+            })
             .collect();
         a.live_view_mut().unwrap().model.set_logos(&logos);
         frames(&mut a, &mut st, w, h, 3);
@@ -264,12 +302,18 @@ fn stills_of_the_chips_logos_and_the_programme_panel_at_every_size() {
         key(&mut a, KeyName::Down);
         key(&mut a, KeyName::Right);
         key(&mut a, KeyName::Enter);
-        a.live_view_mut().unwrap().set_programme_info_for_test(tv_core::metadata::programme::ProgrammeInfo {
-            service: "TMDB".into(),
-            poster_url: Some("https://img.example/p.jpg".into()),
-            cast: vec!["First Actor".into(), "Second Actor".into(), "Third Actor".into()],
-            ..Default::default()
-        });
+        a.live_view_mut().unwrap().set_programme_info_for_test(
+            tv_core::metadata::programme::ProgrammeInfo {
+                service: "TMDB".into(),
+                poster_url: Some("https://img.example/p.jpg".into()),
+                cast: vec![
+                    "First Actor".into(),
+                    "Second Actor".into(),
+                    "Third Actor".into(),
+                ],
+                ..Default::default()
+            },
+        );
         still(&mut a, &mut st, w, h, "sat_panel");
     }
 }

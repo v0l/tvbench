@@ -1,14 +1,14 @@
 use std::sync::Arc;
 
+use glass_bench_core::geom::Color;
+use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::scenes::SIZES;
 use tv_app::scenes::violations;
 use tv_app::stage::Stage;
 use tv_app::ui;
 use tv_core::badges::BadgeKind;
-use tv_core::geom::Color;
 use tv_core::media::MediaId;
-use glass_bench_render::Gpu;
 
 type Boxes = Vec<(String, f32, f32, f32, f32)>;
 

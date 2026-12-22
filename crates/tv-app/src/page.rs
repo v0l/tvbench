@@ -1,8 +1,8 @@
+use glass_bench_core::focus::Key;
+use glass_bench_core::geom::Rect;
 use glass_bench_core::router::{Reaction, Surface};
 use glass_bench_core::scroll::{ScrollSource, Scroller};
-use tv_core::focus::Key;
-use tv_core::geom::Rect;
-use tv_core::text_field::Edit;
+use glass_bench_core::text_field::Edit;
 
 use crate::app::Env;
 use crate::layout::Layout;

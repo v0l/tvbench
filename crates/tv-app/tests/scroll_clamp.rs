@@ -92,16 +92,29 @@ fn the_licence_panel_clamps_a_kept_offset_when_the_lines_shrink_and_grow() {
     };
     paint(&mut a, 390.0, 844.0);
     for _ in 0..4000 {
-        a.press(tv_core::focus::Key::Down);
+        a.press(glass_bench_core::focus::Key::Down);
     }
     for (w, h) in [(390.0, 844.0), (3840.0, 2160.0), (1280.0, 720.0)] {
         paint(&mut a, w, h);
         for _ in 0..4000 {
-            a.press(tv_core::focus::Key::Down);
+            a.press(glass_bench_core::focus::Key::Down);
         }
         let boxes = paint(&mut a, w, h);
-        let last = a.panel_rows().into_iter().rev().find(|r| !r.title.is_empty()).unwrap().title;
-        assert!(boxes.iter().any(|b| b.0 == last), "{w}x{h}: the last line {last:?} is not on screen: {:?}", boxes.iter().map(|b| (&b.0[..b.0.len().min(20)], b.2)).collect::<Vec<_>>());
+        let last = a
+            .panel_rows()
+            .into_iter()
+            .rev()
+            .find(|r| !r.title.is_empty())
+            .unwrap()
+            .title;
+        assert!(
+            boxes.iter().any(|b| b.0 == last),
+            "{w}x{h}: the last line {last:?} is not on screen: {:?}",
+            boxes
+                .iter()
+                .map(|b| (&b.0[..b.0.len().min(20)], b.2))
+                .collect::<Vec<_>>()
+        );
     }
 }
 
@@ -158,7 +171,10 @@ fn every_file_that_owns_a_scroller_is_covered_by_a_clamp_test() {
         ("view_search.rs", shared),
         ("view_settings/frame.rs", settings),
         ("view_setup/mod.rs", flow),
-        ("about_panes.rs", "the_licence_panel_clamps_a_kept_offset_when_the_lines_shrink_and_grow"),
+        (
+            "about_panes.rs",
+            "the_licence_panel_clamps_a_kept_offset_when_the_lines_shrink_and_grow",
+        ),
         ("view_sources/rows.rs", flow),
     ]
     .iter()
@@ -169,11 +185,7 @@ fn every_file_that_owns_a_scroller_is_covered_by_a_clamp_test() {
         include_str!("scroll_clamp.rs"),
         include_str!("hover_scroll.rs")
     );
-    let n = registry::assert_covered_by_tests(
-        "scroller owners",
-        owners_in_source(),
-        &table,
-        &source,
-    );
+    let n =
+        registry::assert_covered_by_tests("scroller owners", owners_in_source(), &table, &source);
     assert_eq!(n, 17);
 }

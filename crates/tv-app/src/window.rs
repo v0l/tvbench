@@ -3,13 +3,13 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use glass_bench::winit_keys::{key_name_physical, mods_of};
+use glass_bench_core::input::{Button, Event, Ime, Point, TouchPhase};
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::cursor_policy::{CursorDriver, CursorEvent, CursorSink};
 use tv_app::device_input::InputRouter;
 use tv_app::frame_pump::{Acquired, FramePump, FrameSurface, GpuBusy};
 use tv_app::stage::Stage;
-use tv_core::input::{Button, Event, Ime, Point, TouchPhase};
 use winit::application::ApplicationHandler;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};

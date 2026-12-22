@@ -195,7 +195,7 @@ pub struct Settings {
     pub key_hints: bool,
     pub hdr_output: bool,
     pub refresh_match: tv_core::refresh::Match,
-    pub deinterlace: tv_core::deinterlace::Settings,
+    pub deinterlace: lumina_video_core::deinterlace::policy::Settings,
     pub scroll_anchor: f32,
     pub live: crate::live_prefs::LivePrefs,
 }
@@ -214,15 +214,17 @@ impl Default for Settings {
             key_hints: true,
             hdr_output: std::env::var("TVBENCH_HDR").map_or(true, |v| v != "off"),
             refresh_match: tv_core::refresh::Match::Auto,
-            deinterlace: tv_core::deinterlace::Settings::default(),
+            deinterlace: lumina_video_core::deinterlace::policy::Settings::default(),
             scroll_anchor: tv_core::scroll::ANCHOR,
             live: crate::live_prefs::LivePrefs::default(),
         }
     }
 }
 
-pub fn cycle_mode(m: tv_core::deinterlace::Mode) -> tv_core::deinterlace::Mode {
-    use tv_core::deinterlace::Mode;
+pub fn cycle_mode(
+    m: lumina_video_core::deinterlace::policy::Mode,
+) -> lumina_video_core::deinterlace::policy::Mode {
+    use lumina_video_core::deinterlace::policy::Mode;
     match m {
         Mode::Off => Mode::Auto,
         Mode::Auto => Mode::Always,
@@ -230,8 +232,10 @@ pub fn cycle_mode(m: tv_core::deinterlace::Mode) -> tv_core::deinterlace::Mode {
     }
 }
 
-pub fn cycle_quality(q: tv_core::deinterlace::Quality) -> tv_core::deinterlace::Quality {
-    use tv_core::deinterlace::Quality;
+pub fn cycle_quality(
+    q: lumina_video_core::deinterlace::policy::Quality,
+) -> lumina_video_core::deinterlace::policy::Quality {
+    use lumina_video_core::deinterlace::policy::Quality;
     match q {
         Quality::Automatic => Quality::MotionAdaptive,
         Quality::MotionAdaptive => Quality::Bob,

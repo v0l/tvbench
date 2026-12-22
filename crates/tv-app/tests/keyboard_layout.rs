@@ -1,17 +1,17 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use glass_bench_core::focus::Key;
+use glass_bench_core::geom::Rect;
+use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::setup_boot;
 use tv_app::stage::Stage;
-use tv_core::focus::Key;
-use tv_core::geom::Rect;
 use tv_core::registry::MemoryCredentials;
 use tv_core::setup::fakes::{FakeBackend, FakeNetwork, fake_connectors, fake_specs};
 use tv_core::setup::keyboard::{action_cells, action_row, cols, letter_rows};
 use tv_core::sources::Book;
 use tv_core::sources::editor::{Row, Stage as EditorStage};
-use glass_bench_render::Gpu;
 
 pub(crate) const SIZES: [(f32, f32); 8] = [
     (1280.0, 720.0),
@@ -245,9 +245,17 @@ fn the_search_keyboard_keeps_its_column_between_rows_at_every_size() {
                     .min_by(|a, b| gap(&drawn[*a], x).partial_cmp(&gap(&drawn[*b], x)).unwrap())
                     .unwrap();
                 app.press(Key::Down);
-                assert_eq!(app.focused(), Some((row + 1, want)), "{w}x{h} down from {row},{col}");
+                assert_eq!(
+                    app.focused(),
+                    Some((row + 1, want)),
+                    "{w}x{h} down from {row},{col}"
+                );
                 app.press(Key::Up);
-                assert_eq!(app.focused(), Some((row, col)), "{w}x{h} back up from {row},{col}");
+                assert_eq!(
+                    app.focused(),
+                    Some((row, col)),
+                    "{w}x{h} back up from {row},{col}"
+                );
             }
         }
     }

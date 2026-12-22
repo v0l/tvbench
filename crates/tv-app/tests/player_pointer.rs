@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
+use glass_bench_core::geom::Rect;
+use glass_bench_core::input::{Button, Event, Point, TouchPhase};
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::overlay::{Chip, Focus, Menu};
 use tv_app::scenes::{PlayerState, enter_player};
 use tv_app::stage::Stage;
-use tv_core::geom::Rect;
-use tv_core::input::{Button, Event, Point, TouchPhase};
 
 const W: f32 = 1920.0;
 const H: f32 = 1080.0;

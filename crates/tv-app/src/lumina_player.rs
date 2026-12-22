@@ -9,13 +9,17 @@ use lumina_video_core::media_info::{AspectMode, MediaInfo, SubtitleKind};
 use lumina_video_core::player::CorePlayer;
 use lumina_video_core::video::{PixelFormat, VideoState};
 
-use crate::player::{
-    Aspect, ChapterMark, DeinterlaceReading, PipelineReading, Player, PlayerEvent, QualityVariant,
-    Track,
-};
+use crate::player::Player;
+use lumina_video_core::audio_desc::PmtAudio;
 use lumina_video_core::deinterlace::engine::Deinterlacer;
 use lumina_video_core::deinterlace::state::DeintState;
-use tv_core::audio_desc::PmtAudio;
+use lumina_video_core::player_api::{
+    Aspect, ChapterMark, DeinterlaceReading, PipelineReading, PlayerEvent, QualityVariant, Track,
+    VideoRect,
+};
+use lumina_video_core::player_builder::{
+    BuiltPlayer, PlayerBuilder, PlayerRoute, PresentedLayer, PresentedSession,
+};
 
 fn tv_colour_from_decoder(
     c: &lumina_video_core::colour::ColourInfo,
@@ -96,9 +100,9 @@ struct Shared {
     aspect: AspectMode,
     pixel_aspect: f32,
     deint: DeintState,
-    facts: Option<tv_core::scan::StreamFacts>,
+    facts: Option<lumina_video_core::stream_scan::StreamFacts>,
     pmt_audio: Vec<PmtAudio>,
-    present: crate::play_metrics::VideoPresentMeter,
+    present: lumina_video_core::present_meter::VideoPresentMeter,
     serial: u64,
     epoch: Instant,
 }
@@ -303,6 +307,13 @@ pub struct LuminaPlayer {
     clock: Option<lumina_video_core::audio::AudioHandle>,
     offset_trace: Option<lumina_video_core::metrics::av_offset::AvOffsetTrace>,
     cadence_rate: Option<f32>,
+    layer: Option<PresentedLayer>,
+    layer_route: bool,
+    session: Option<PresentedSession>,
+    preference: lumina_video_core::audio_policy::OutputPreference,
+    aspect: Aspect,
+    rect: Option<VideoRect>,
+    open_error: Option<String>,
 }
 
 const STREAM_PROBE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -337,10 +348,10 @@ fn to_tracks(info: &MediaInfo, kinds: &[PmtAudio]) -> Vec<Track> {
         track.codec = t.codec.clone();
         track.channels = t.channels;
         track.default = t.default;
-        let kind = tv_core::audio_desc::pid_of_track_id(&t.id)
+        let kind = lumina_video_core::audio_desc::pid_of_track_id(&t.id)
             .and_then(|pid| kinds.iter().find(|k| k.pid == pid))
             .map(|k| k.kind);
-        track.description = tv_core::audio_desc::is_audio_description(
+        track.description = lumina_video_core::audio_desc::is_audio_description(
             t.language.as_deref(),
             t.title.as_deref(),
             kind,
@@ -441,7 +452,46 @@ impl LuminaPlayer {
             clock: None,
             offset_trace: None,
             cadence_rate: None,
+            layer: None,
+            layer_route: false,
+            session: None,
+            preference: Default::default(),
+            aspect: Aspect::Fit,
+            rect: None,
+            open_error: None,
         }
+    }
+
+    pub fn with_presented_layer(mut self, layer: Option<PresentedLayer>) -> LuminaPlayer {
+        self.layer_route = layer.as_ref().is_some_and(|l| {
+            l.offer().state == lumina_video_core::playback_plan::OptionState::Chosen
+        });
+        self.layer = layer;
+        self
+    }
+
+    pub fn presented_layer(&self) -> Option<PresentedLayer> {
+        self.layer.clone()
+    }
+
+    fn builder(&self, url: &str, start_secs: u32) -> PlayerBuilder {
+        let mut builder = PlayerBuilder::new(url)
+            .start_at(start_secs)
+            .pin_decoder(self.pin.clone())
+            .attach_audio_after_open()
+            .deliver_frames()
+            .audio_preference(self.preference)
+            .aspect(self.aspect)
+            .audio_history(crate::config::audio_buffer_history_file(
+                &crate::config::config_dir(),
+            ));
+        if let Some(layer) = self.layer.clone() {
+            builder = builder.with_presented_layer(layer);
+        }
+        if let Some(rect) = self.rect {
+            builder = builder.video_rect(rect);
+        }
+        builder
     }
 
     pub fn stats(&self) -> PullStats {
@@ -449,24 +499,31 @@ impl LuminaPlayer {
     }
 
     fn open(&mut self, url: &str, start_secs: u32) {
-        let url = if url.contains("://") {
-            url.to_string()
-        } else {
-            format!("file://{url}")
-        };
-        self.probe_colour(&url);
-        let mut core = CorePlayer::new(url.clone());
-        core.pin_decoder(self.pin.clone());
-        core.attach_audio_after_open();
-        core.deliver_frames();
-        core.set_audio_buffer_policy(
-            lumina_video_core::audio_buffer::AudioBufferPolicy::from_history_file(Some(
-                &crate::config::audio_buffer_history_file(&crate::config::config_dir()),
-            )),
-        );
-        core.init_decoder();
-        self.pending = Some(Pending { core: Some(core) });
+        let config = self.builder(url, start_secs).negotiate();
+        let url = config.url().to_string();
         self.url = Some(url.clone());
+        if config.route() == PlayerRoute::Presented {
+            match config.open() {
+                Ok(BuiltPlayer::Presented(session)) => self.session = Some(session),
+                Ok(BuiltPlayer::Frames(_)) => {
+                    self.open_error = Some("the layer route opened a frame player".into())
+                }
+                Err(e) => self.open_error = Some(e),
+            }
+            return;
+        }
+        self.probe_colour(&url);
+        match config.open() {
+            Ok(BuiltPlayer::Frames(core)) => self.pending = Some(Pending { core: Some(*core) }),
+            Ok(BuiltPlayer::Presented(_)) => {
+                self.open_error = Some("the frame route opened a layer player".into());
+                return;
+            }
+            Err(e) => {
+                self.open_error = Some(e);
+                return;
+            }
+        }
         self.clock = None;
         self.offset_trace = Some(lumina_video_core::metrics::av_offset::AvOffsetTrace::default());
         self.tap = lumina_video_core::metrics::stream_tap::is_live_satip(&url)
@@ -843,10 +900,13 @@ impl Player for LuminaPlayer {
         Ok(())
     }
 
-    fn audio_reading(&self) -> Option<crate::player::AudioReading> {
+    fn audio_reading(&self) -> Option<lumina_video_core::player_api::AudioReading> {
+        if let Some(s) = self.session.as_ref() {
+            return s.audio_reading();
+        }
         self.radio.as_ref().map(|r| {
             let m = r.reading();
-            crate::player::AudioReading {
+            lumina_video_core::player_api::AudioReading {
                 frames: m.frames,
                 rms: m.rms,
                 peak: m.peak,
@@ -865,6 +925,9 @@ impl Player for LuminaPlayer {
     }
 
     fn toggle_pause(&mut self) {
+        if let Some(s) = self.session.as_mut() {
+            return s.toggle_pause();
+        }
         if let Some(r) = self.radio.as_mut() {
             r.toggle_pause();
             return;
@@ -879,6 +942,9 @@ impl Player for LuminaPlayer {
     }
 
     fn seek(&mut self, delta_secs: f64) {
+        if let Some(s) = self.session.as_mut() {
+            return s.seek(delta_secs);
+        }
         let Some(core) = self.core.as_ref() else {
             return;
         };
@@ -887,6 +953,9 @@ impl Player for LuminaPlayer {
     }
 
     fn seek_to(&mut self, secs: f64) {
+        if let Some(s) = self.session.as_mut() {
+            return s.seek_to(secs);
+        }
         if let Some(core) = self.core.as_mut() {
             let mut target = secs.max(0.0);
             if let Some(d) = core.duration() {
@@ -898,6 +967,9 @@ impl Player for LuminaPlayer {
     }
 
     fn set_audio(&mut self, id: i64) {
+        if let Some(s) = self.session.as_mut() {
+            return s.set_audio(id);
+        }
         if let Some(core) = self.core.as_mut() {
             core.select_audio_track(id as u32);
         }
@@ -970,7 +1042,36 @@ impl Player for LuminaPlayer {
     }
 
     fn set_aspect(&mut self, aspect: Aspect) {
+        self.aspect = aspect;
+        if let Some(s) = self.session.as_mut() {
+            s.set_aspect(aspect);
+        }
         self.shared.lock().unwrap().aspect = to_mode(aspect);
+    }
+
+    fn set_video_rect(&mut self, rect: VideoRect) {
+        self.rect = Some(rect);
+        if let Some(s) = self.session.as_mut() {
+            s.set_video_rect(rect);
+        }
+    }
+
+    fn video_size(&self) -> Option<(u32, u32)> {
+        self.session.as_ref().and_then(|s| s.video_size())
+    }
+
+    fn shows_on_platform_layer(&self) -> bool {
+        self.layer_route
+    }
+
+    fn set_audio_preference(
+        &mut self,
+        preference: lumina_video_core::audio_policy::OutputPreference,
+    ) {
+        self.preference = preference;
+        if let Some(s) = self.session.as_mut() {
+            s.set_audio_preference(preference);
+        }
     }
 
     fn set_colour(&mut self, colour: Option<tv_core::colour::ColourInfo>) {
@@ -984,8 +1085,8 @@ impl Player for LuminaPlayer {
         self.shared.lock().unwrap().colour
     }
 
-    fn counters(&self) -> crate::player::PlayerCounters {
-        crate::player::PlayerCounters {
+    fn counters(&self) -> lumina_video_core::player_api::PlayerCounters {
+        lumina_video_core::player_api::PlayerCounters {
             frames_decoded: self.stats.frames,
             pull_ms: self.last_pull_ms,
             upload_ms: self.last_import_ms,
@@ -999,6 +1100,9 @@ impl Player for LuminaPlayer {
     }
 
     fn reading(&self) -> PipelineReading {
+        if let Some(s) = self.session.as_ref() {
+            return s.reading();
+        }
         let mut out = PipelineReading::default();
         if let Some(core) = self.core.as_ref() {
             out.decoded_size = core.dimensions();
@@ -1046,15 +1150,17 @@ impl Player for LuminaPlayer {
         out.scan = (s.facts.is_some() || s.deint.decoded.is_some()).then(|| s.deint.interlace());
         out.deinterlaced = s.deinterlaced_now().then(|| DeinterlaceReading {
             method: match s.deint.last_pass() {
-                Some(tv_core::deinterlace::Pass::Bob) => "bob",
+                Some(lumina_video_core::deinterlace::policy::Pass::Bob) => "bob",
                 _ => "motion adaptive",
             },
             cost_ms: s.deint.adaptive_cost_ms(),
             frame_fps: s.deint.frame_rate().unwrap_or(0.0),
         });
         if s.deinterlaced_now() {
-            out.fps =
-                tv_core::deinterlace::presented_rate(s.deint.field_rate(), s.deint.frame_rate());
+            out.fps = lumina_video_core::deinterlace::policy::presented_rate(
+                s.deint.field_rate(),
+                s.deint.frame_rate(),
+            );
         }
         out
     }
@@ -1063,24 +1169,24 @@ impl Player for LuminaPlayer {
         self.opened_at
     }
 
-    fn stream_marks(&self) -> Option<crate::zap_stages::StreamMarks> {
+    fn stream_marks(&self) -> Option<lumina_video_core::metrics::zap_stages::StreamMarks> {
         self.tap.as_ref().map(|t| t.marks())
     }
 
-    fn set_deinterlace(&mut self, settings: tv_core::deinterlace::Settings) {
+    fn set_deinterlace(&mut self, settings: lumina_video_core::deinterlace::policy::Settings) {
         self.shared.lock().unwrap().deint.set_settings(settings);
     }
 
     fn decode_options(
         &self,
-        need: &tv_core::media_policy::decode_attempts::StreamNeed,
-    ) -> tv_core::media_policy::decode_attempts::DecodeOptions {
+        need: &lumina_video_core::decode_attempts::StreamNeed,
+    ) -> lumina_video_core::decode_attempts::DecodeOptions {
         lumina_video_core::decode_open::options_for(need)
     }
 
     fn pin_decoder(
         &mut self,
-        candidate: Option<&tv_core::media_policy::decode_attempts::DecodeCandidate>,
+        candidate: Option<&lumina_video_core::decode_attempts::DecodeCandidate>,
     ) -> Result<(), String> {
         self.pin = lumina_video_core::decode_open::pin_of(candidate)?;
         Ok(())
@@ -1097,6 +1203,10 @@ impl Player for LuminaPlayer {
     }
 
     fn stop(&mut self) {
+        if let Some(mut s) = self.session.take() {
+            s.stop();
+        }
+        self.open_error = None;
         self.deferred = None;
         self.pending = None;
         {
@@ -1115,6 +1225,12 @@ impl Player for LuminaPlayer {
 
     fn poll(&mut self) -> Vec<PlayerEvent> {
         self.open_when_clear();
+        if let Some(e) = self.open_error.take() {
+            return vec![PlayerEvent::Failed(e)];
+        }
+        if let Some(s) = self.session.as_mut() {
+            return s.poll();
+        }
         if self.radio.is_some() {
             return self.poll_radio();
         }
@@ -1244,7 +1360,10 @@ impl Player for LuminaPlayer {
     }
 
     fn is_running(&self) -> bool {
-        if self.radio.is_some() {
+        if let Some(s) = self.session.as_ref() {
+            return s.is_running();
+        }
+        if self.radio.is_some() || self.open_error.is_some() {
             return true;
         }
         self.core.is_some() || self.deferred.is_some() || self.pending.is_some()

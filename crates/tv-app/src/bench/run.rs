@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::path::Path;
 use std::time::Instant;
 
-use tv_core::focus::Key;
+use glass_bench_core::focus::Key;
 use tv_core::media::MediaId;
 
 use super::model::{FrameRec, Meta, PlayerFrame, RunFile};

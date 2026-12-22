@@ -2,9 +2,9 @@ use glass_bench_core::focus::{Key, Nav};
 use glass_bench_core::input::Point;
 use glass_bench_core::router::{Hits, Reaction, Surface};
 use glass_bench_core::scroll::FocusVia;
+use glass_bench_core::text_field::{Edit, TextField};
 use tv_core::setup::machine::Event as SetupEvent;
 use tv_core::sources::editor::Event as EditorEvent;
-use tv_core::text_field::{Edit, TextField};
 
 use super::{App, Env, Page};
 use crate::controls::Controls;

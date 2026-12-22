@@ -4,9 +4,9 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use glass_bench_core::focus::Key;
 use tv_app::app::App;
 use tv_app::data::{Data, base_registry};
-use tv_core::focus::Key;
 use tv_core::media::ImageKind;
 use tv_core::metadata::enricher::{Enricher, Services, system_clock};
 use tv_core::metadata::worker::NoImages;
@@ -51,7 +51,12 @@ impl MetadataService for Recorder {
     fn attribution(&self) -> &'static str {
         ""
     }
-    fn search(&self, _: SearchKind, title: &str, year: Option<u16>) -> MetadataResult<Vec<Candidate>> {
+    fn search(
+        &self,
+        _: SearchKind,
+        title: &str,
+        year: Option<u16>,
+    ) -> MetadataResult<Vec<Candidate>> {
         self.log(format!("search {title} {year:?}"));
         Ok(vec![Candidate {
             service: TMDB.into(),
@@ -181,7 +186,9 @@ fn items_fill_in_on_the_library_screen_without_the_focus_moving_and_pause_stops_
     let enricher = enricher_for(cfg.path(), rec.clone());
     let mut app = build_app(cfg.path(), &media, &enricher);
     app.open_tab(tv_app::nav::Destination::Library.index());
-    assert!(pump_until(&mut app, Duration::from_secs(5), |a| !a.library_titles().is_empty()));
+    assert!(pump_until(&mut app, Duration::from_secs(5), |a| !a
+        .library_titles()
+        .is_empty()));
     app.press(Key::Down);
     let before = app.library_focus().unwrap();
     assert_eq!(filled(&app), 0);
@@ -190,11 +197,18 @@ fn items_fill_in_on_the_library_screen_without_the_focus_moving_and_pause_stops_
     app.metadata_worker().unwrap().nudge();
     let first = pump_until(&mut app, Duration::from_secs(10), |a| filled(a) >= 1);
     assert!(first, "no item was filled, calls {:?}", rec.calls());
-    assert_eq!(app.library_focus().unwrap(), before, "focus moved while items filled in");
+    assert_eq!(
+        app.library_focus().unwrap(),
+        before,
+        "focus moved while items filled in"
+    );
     assert!(pump_until(&mut app, Duration::from_secs(20), |a| filled(a) == 6));
     assert_eq!(app.library_focus().unwrap(), before);
     let sent = rec.calls();
-    assert!(sent.iter().all(|c| !c.contains("tvb-worker") && !c.contains("folder")));
+    assert!(
+        sent.iter()
+            .all(|c| !c.contains("tvb-worker") && !c.contains("folder"))
+    );
     assert!(sent.iter().any(|c| c.starts_with("search Quiet Harbour")));
 
     enricher
@@ -224,7 +238,10 @@ fn items_fill_in_on_the_library_screen_without_the_focus_moving_and_pause_stops_
         .set_setting(&tv_store::settings::METADATA_PAUSED, &false)
         .unwrap();
     app.metadata_worker().unwrap().nudge();
-    assert!(pump_until(&mut app, Duration::from_secs(20), |_| rec.calls().len() > n));
+    assert!(pump_until(&mut app, Duration::from_secs(20), |_| rec
+        .calls()
+        .len()
+        > n));
     tv_app::config::override_config_dir_on_this_thread(None);
 }
 
@@ -245,7 +262,10 @@ fn ten_thousand_queued_rows_keep_the_frame_inside_the_refresh_interval() {
             (format!("folder:bulk{i}"), p)
         })
         .collect();
-    enricher.library().work_push_many("folder", &rows, "item", 10, 1).unwrap();
+    enricher
+        .library()
+        .work_push_many("folder", &rows, "item", 10, 1)
+        .unwrap();
     assert_eq!(enricher.library().work_counts().pending, 10_000);
     let mut app = build_app(cfg.path(), &media, &enricher);
     app.open_tab(tv_app::nav::Destination::Library.index());
@@ -270,7 +290,11 @@ fn ten_thousand_queued_rows_keep_the_frame_inside_the_refresh_interval() {
     let p99 = ms[ms.len() * 99 / 100];
     let worst = *ms.last().unwrap();
     let budget = app.env.ladder.interval_ms() as f64;
-    println!("frames {} p50 {p50:.3} ms p99 {p99:.3} ms worst {worst:.3} ms budget {budget:.1} ms requests {}", ms.len(), rec.count.load(Ordering::SeqCst));
+    println!(
+        "frames {} p50 {p50:.3} ms p99 {p99:.3} ms worst {worst:.3} ms budget {budget:.1} ms requests {}",
+        ms.len(),
+        rec.count.load(Ordering::SeqCst)
+    );
     assert!(p99 < budget, "p99 {p99} over the {budget} ms budget");
     let _: BTreeMap<String, u32> = BTreeMap::new();
     tv_app::config::override_config_dir_on_this_thread(None);

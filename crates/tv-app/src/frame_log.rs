@@ -1,4 +1,4 @@
-use crate::frame_pump::wait_stats;
+use lumina_video_core::present_meter::wait_stats;
 
 const WINDOW: usize = 120;
 

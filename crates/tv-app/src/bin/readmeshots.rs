@@ -2,15 +2,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::Result;
+use glass_bench_core::focus::Key;
+use glass_bench_render::image_out::write_png;
+use glass_bench_render::{Gpu, Quality};
+use lumina_video_core::player_api::{ChapterMark, PlayerEvent, Track};
 use tv_app::app::App;
 use tv_app::art::{Style, generate};
 use tv_app::overlay::Chip;
-use tv_app::player::{ChapterMark, PlayerEvent, Track};
 use tv_app::scenes::find;
 use tv_app::stage::Stage;
-use tv_core::focus::Key;
-use glass_bench_render::image_out::write_png;
-use glass_bench_render::{Gpu, Quality};
 
 const DURATION: f64 = 7080.0;
 

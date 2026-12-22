@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
+use glass_bench_core::focus::Key;
+use glass_bench_core::input::{Button, Event, Point, TouchPhase};
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::settings_registry::CategoryId;
 use tv_app::stage::Stage;
 use tv_app::view_settings::{Level, Pref};
-use tv_core::focus::Key;
-use tv_core::input::{Button, Event, Point, TouchPhase};
 
 const SIZES: [(f32, f32); 2] = [(1280.0, 720.0), (390.0, 844.0)];
 
@@ -19,7 +19,10 @@ fn frames(a: &mut App, st: &mut Stage, w: f32, h: f32, n: usize) {
 }
 
 fn snapshot(a: &App) -> (String, String) {
-    (format!("{:?}", a.env.settings), format!("{:?}", a.env.audio.settings))
+    (
+        format!("{:?}", a.env.settings),
+        format!("{:?}", a.env.audio.settings),
+    )
 }
 
 fn start(st: &mut Stage, w: f32, h: f32) -> App {
@@ -73,13 +76,20 @@ fn row_cell(a: &App) -> (usize, usize) {
 fn click(a: &mut App, p: Point) {
     a.input(Event::PointerMoved(p));
     for down in [true, false] {
-        a.input(Event::PointerButton { button: Button::Left, down });
+        a.input(Event::PointerButton {
+            button: Button::Left,
+            down,
+        });
     }
 }
 
 fn tap(a: &mut App, p: Point) {
     for phase in [TouchPhase::Started, TouchPhase::Ended] {
-        a.input(Event::Touch { id: 1, phase, at: p });
+        a.input(Event::Touch {
+            id: 1,
+            phase,
+            at: p,
+        });
     }
 }
 
@@ -103,8 +113,16 @@ fn journey(w: f32, h: f32, how: &str) {
         hit(&mut a, p);
     }
     frames(&mut a, &mut st, w, h, 20);
-    assert_eq!(a.settings_view().unwrap().level(), Level::Rows, "{how}: Picture opens its page");
-    assert_eq!(a.settings_view().unwrap().category(), CategoryId::Picture, "{how}");
+    assert_eq!(
+        a.settings_view().unwrap().level(),
+        Level::Rows,
+        "{how}: Picture opens its page"
+    );
+    assert_eq!(
+        a.settings_view().unwrap().category(),
+        CategoryId::Picture,
+        "{how}"
+    );
 
     focus_picker_row(&mut a, &mut st, w, h);
     assert_on_picker_row(&a, how);
@@ -116,7 +134,11 @@ fn journey(w: f32, h: f32, how: &str) {
         hit(&mut a, p);
     }
     frames(&mut a, &mut st, w, h, 20);
-    assert_eq!(a.settings_view().unwrap().focused_pref(), None, "{how}: the option page is open");
+    assert_eq!(
+        a.settings_view().unwrap().focused_pref(),
+        None,
+        "{how}: the option page is open"
+    );
     if how == "keys" || how == "pointer" || how == "touch" {
         frames(&mut a, &mut st, w, h, 5);
         let p = a.paint(&mut st, w, h);
@@ -125,7 +147,10 @@ fn journey(w: f32, h: f32, how: &str) {
         let dir = std::path::Path::new("../../target/shots");
         std::fs::create_dir_all(dir).unwrap();
         glass_bench_render::image_out::write_png(
-            &dir.join(format!("journey_{how}_picker_{}x{}.png", w as u32, h as u32)),
+            &dir.join(format!(
+                "journey_{how}_picker_{}x{}.png",
+                w as u32, h as u32
+            )),
             fw,
             fh,
             &rgba,
@@ -139,7 +164,11 @@ fn journey(w: f32, h: f32, how: &str) {
     a.press(Key::Back);
     frames(&mut a, &mut st, w, h, 20);
     assert_on_category_list(&a, &format!("{how}: back from the page"));
-    assert_eq!(snapshot(&a), before, "{how}: browsing changed a stored setting");
+    assert_eq!(
+        snapshot(&a),
+        before,
+        "{how}: browsing changed a stored setting"
+    );
 }
 
 #[test]

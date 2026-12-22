@@ -61,7 +61,7 @@ fn form(r: &Registry, kind: &str, preset: &[(&str, &str)], state: State) -> Vec<
         .position(|i| *i == PickItem::Type(at))
         .unwrap();
     ed.handle(Event::Highlight(card));
-    ed.handle(Event::Key(tv_core::focus::Key::Select));
+    ed.handle(Event::Key(glass_bench_core::focus::Key::Select));
     for (k, v) in preset {
         ed.values.insert((*k).into(), (*v).into());
     }
@@ -309,14 +309,14 @@ fn a_scan_row_without_an_address_or_plan_says_what_is_missing_and_saves_nothing(
         .position(|i| *i == PickItem::Type(at))
         .unwrap();
     ed.handle(Event::Highlight(card));
-    ed.handle(Event::Key(tv_core::focus::Key::Select));
+    ed.handle(Event::Key(glass_bench_core::focus::Key::Select));
     let row = ed
         .rows()
         .iter()
         .position(|r| r.row == Row::Action("scan"))
         .unwrap();
     ed.handle(Event::Highlight(row));
-    let fx = ed.handle(Event::Key(tv_core::focus::Key::Select));
+    let fx = ed.handle(Event::Key(glass_bench_core::focus::Key::Select));
     assert!(fx.is_empty());
     assert!(ed.outcome.is_none());
     assert_eq!(ed.notice.as_deref(), Some("Tuner address is needed first"));

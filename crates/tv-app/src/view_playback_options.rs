@@ -1,13 +1,14 @@
+use glass_bench_core::focus::Key;
 use glass_bench_render::Painter;
-use tv_core::focus::Key;
 use tv_core::media::{MediaId, MediaItem};
 
 use crate::app::Env;
 use crate::jobs::Job;
 use crate::panel::{Panel, PanelOutcome, PanelRow, show_backdrop};
-use crate::playback_options::{PlanOption, Planner, options_job, rows, summary};
+use crate::playback_options::{Planner, options_job, rows, summary};
 use crate::stage::Stage;
 use glass_bench_core::router::Hits;
+use lumina_video_core::playback_plan::PlanOption;
 
 pub const TITLE: &str = "Playback options";
 pub const LOADING: &str = "Reading the file and this device";

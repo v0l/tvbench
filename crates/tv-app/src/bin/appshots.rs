@@ -1,12 +1,12 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use tv_app::app::App;
-use tv_app::stage::Stage;
-use tv_core::focus::Key;
+use glass_bench_core::focus::Key;
 use glass_bench_render::Quality;
 use glass_bench_render::frames::{Frame, contact_sheet, write_apng};
 use glass_bench_render::image_out::write_png;
+use tv_app::app::App;
+use tv_app::stage::Stage;
 
 struct Rec {
     st: Stage,
@@ -197,9 +197,9 @@ fn screens(out: &Path, w: f32, h: f32, tag: &str) -> Result<()> {
     r.press(&[Key::Down, Key::Select]);
     r.app.wait_loaded();
     r.app
-        .fake_event(tv_app::player::PlayerEvent::Duration(7080.0));
+        .fake_event(lumina_video_core::player_api::PlayerEvent::Duration(7080.0));
     r.app
-        .fake_event(tv_app::player::PlayerEvent::Position(2460.0));
+        .fake_event(lumina_video_core::player_api::PlayerEvent::Position(2460.0));
     r.app.settle(0.5);
     r.shot(out, &format!("now_playing_{tag}"))?;
     Ok(())

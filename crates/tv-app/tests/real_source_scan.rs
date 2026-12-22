@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
+use glass_bench_core::focus::Key;
 use tv_app::app::App;
-use tv_core::focus::Key;
 use tv_core::sources::editor::{Event, PickItem, Row, Stage};
 
 fn idle(addr: &str) -> bool {
@@ -46,7 +46,13 @@ fn real_satip_add_form_opens_the_scan_screen_and_the_scan_starts() {
     let mut a = App::stress();
     a.use_config_dir_for_sources();
     let mut book = a.book.clone();
-    if book.config().unwrap().providers.iter().any(|p| p.id == "sat") {
+    if book
+        .config()
+        .unwrap()
+        .providers
+        .iter()
+        .any(|p| p.id == "sat")
+    {
         book.remove("sat").unwrap();
     }
     a.wait_loaded();
@@ -77,7 +83,13 @@ fn real_satip_add_form_opens_the_scan_screen_and_the_scan_starts() {
         ed.values.insert("url".into(), addr.clone());
         ed.values.insert("plan".into(), "astra-28.2e".into());
     }
-    let labels: Vec<String> = a.sources_editor().unwrap().rows().into_iter().map(|r| r.label).collect();
+    let labels: Vec<String> = a
+        .sources_editor()
+        .unwrap()
+        .rows()
+        .into_iter()
+        .map(|r| r.label)
+        .collect();
     println!("form rows: {labels:?}");
     let at = a
         .sources_editor()
@@ -116,7 +128,10 @@ fn real_satip_add_form_opens_the_scan_screen_and_the_scan_starts() {
         a.step(1.0 / 30.0);
         std::thread::sleep(Duration::from_millis(100));
     }
-    assert!(!tv_providers::tuner::connector::scan_view().running, "the scan stopped");
+    assert!(
+        !tv_providers::tuner::connector::scan_view().running,
+        "the scan stopped"
+    );
     assert!(started, "the scan started on the box");
     assert!(wait_idle(&addr, 30), "the box is left idle");
     println!("box idle after the stop");

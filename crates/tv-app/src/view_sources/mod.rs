@@ -4,9 +4,9 @@ mod rows;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use glass_bench_render::Painter;
-use tv_core::focus::{Focus, Key, Nav};
-use tv_core::geom::Rect;
-use tv_core::motion::{Spring, Tween, curve, spring_cfg, time};
+use glass_bench_core::focus::{Focus, Key, Nav};
+use glass_bench_core::geom::Rect;
+use glass_bench_core::motion::{Spring, Tween, curve, spring_cfg, time};
 use tv_core::registry::Registry;
 use tv_core::sources::editor::{
     Editor, Effect, Event, Mode, Outcome, Reply, Stage, TestState, run_effect,
@@ -157,7 +157,7 @@ impl SourceFlow {
         self.editor.keyboard().is_some()
     }
 
-    pub fn field(&self) -> Option<&tv_core::text_field::TextField> {
+    pub fn field(&self) -> Option<&glass_bench_core::text_field::TextField> {
         self.editor.keyboard().map(|k| &k.field)
     }
 

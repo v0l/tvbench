@@ -215,7 +215,10 @@ impl Autoplay {
             && let Some(preference) = tv_app::playback::autoplay_preference(name)
             && elapsed_secs >= *at
         {
-            log.line(&format!("autoplay audio preference {} set", preference.label()));
+            log.line(&format!(
+                "autoplay audio preference {} set",
+                preference.label()
+            ));
             app.set_audio_preference(preference);
             self.plan.pop_front();
         }
@@ -466,7 +469,7 @@ impl ExportedPlane {
     }
 }
 
-impl tv_app::presented_player::VideoPlane for ExportedPlane {
+impl lumina_video_core::player_api::VideoPlane for ExportedPlane {
     fn window(&mut self) -> Result<String, String> {
         if let Some(id) = &self.id {
             return Ok(id.to_string_lossy().into_owned());
@@ -495,7 +498,7 @@ impl tv_app::presented_player::VideoPlane for ExportedPlane {
         Ok(text)
     }
 
-    fn place(&mut self, video: (u32, u32), rect: tv_app::presented_player::VideoRect) {
+    fn place(&mut self, video: (u32, u32), rect: lumina_video_core::player_api::VideoRect) {
         let Some(id) = &self.id else { return };
         let Ok(set) = (unsafe {
             self.lib
@@ -681,10 +684,10 @@ fn run_webos_window(log: &mut Log) -> Result<()> {
     stage.r.direct_present = true;
     let mut app = App::from_config();
     app.use_remote_key_names(tv_app::webos_input::hint_names());
-    let player =
-        tv_app::presented_player::webos_player(hwmedia::webos::backend(), None, config.size)
-            .with_plane(Box::new(ExportedPlane::open()?));
-    app.use_presented(player);
+    let layer = lumina_video_core::player_builder::PresentedLayer::platform(config.size)
+        .map(|l| ExportedPlane::open().map(|p| l.with_plane(Box::new(p))))
+        .transpose()?;
+    app.use_lumina_layered(gpu.clone(), &mut stage, layer);
     app.set_refresh_hz(60.0);
     tv_app::remote_boot::attach_from_env(&mut app);
 

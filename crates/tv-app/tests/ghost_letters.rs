@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
+use glass_bench_core::geom::Rect;
+use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::stage::Stage;
-use tv_core::geom::Rect;
 use tv_core::media::{MediaId, MediaItem, MediaKind};
-use glass_bench_render::Gpu;
 
 fn item() -> MediaItem {
     let mut m = MediaItem::new(MediaId::new("demo", "ghost"), MediaKind::Movie, "Zebra");

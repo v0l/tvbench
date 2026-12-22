@@ -2,15 +2,16 @@
 
 use std::sync::Arc;
 
+use glass_bench_core::geom::Rect;
+use glass_bench_core::input::{Event, KeyName, Mods};
 use glass_bench_render::Gpu;
+use lumina_video_core::decode_attempts::{DecodeOptions, DeviceReport};
+use lumina_video_core::player_api::PlayerEvent;
 use tv_app::app::App;
-use tv_app::player::{FakeBehaviour, PlayerEvent};
+use tv_app::player::FakeBehaviour;
 use tv_app::scenes::{rect_violations, violations};
 use tv_app::stage::Stage;
-use tv_core::geom::Rect;
-use tv_core::input::{Event, KeyName, Mods};
 use tv_core::media::MediaId;
-use tv_core::media_policy::decode_attempts::{DecodeOptions, DeviceReport};
 
 const SIZES: [(f32, f32); 3] = [(1280.0, 720.0), (390.0, 844.0), (412.0, 900.0)];
 const GB: f64 = 1024.0 * 1024.0 * 1024.0;
@@ -42,7 +43,7 @@ fn options() -> DecodeOptions {
         .map(lumina_video_core::decode_open::Device::candidate)
         .collect();
     candidates.push(
-        tv_core::media_policy::decode_attempts::DecodeCandidate::software(
+        lumina_video_core::decode_attempts::DecodeCandidate::software(
             lumina_video_core::decode_open::SOFTWARE,
             0,
         ),

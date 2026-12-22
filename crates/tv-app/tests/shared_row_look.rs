@@ -1,10 +1,10 @@
+use glass_bench_core::geom::Rect;
 use glass_bench_render::Painter;
 use tv_app::live_rows::{LiveRows, Window};
 use tv_app::panel::ROW_H;
 use tv_app::stage::Stage;
 use tv_app::ui;
 use tv_core::epg::{EpgChannel, EpgEvent, EpgModel};
-use tv_core::geom::Rect;
 use tv_core::media::MediaId;
 
 fn stage() -> Stage {

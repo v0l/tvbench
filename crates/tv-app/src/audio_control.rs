@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use lumina_video_core::audio_policy::OutputPreference;
 use tv_core::audio::host::Host;
 use tv_core::audio::outputs::{AudioOutputs, Output, ProcOutputs};
 use tv_core::audio::settings::{
@@ -8,7 +9,6 @@ use tv_core::audio::settings::{
     resolve_on,
 };
 use tv_core::badges::Bitstream;
-use tv_core::media_policy::audio_policy::OutputPreference;
 
 const PREFERENCE_KEY: &str = "audio_output_preference";
 
@@ -434,8 +434,8 @@ impl AudioControl {
             .map_or_else(|| self.resolved.takes.clone(), |f| f.1.clone())
     }
 
-    pub fn sink_caps(&self) -> tv_core::media_policy::audio_policy::SinkCaps {
-        tv_core::media_policy::audio_policy::SinkCaps::pcm(self.max_channels())
+    pub fn sink_caps(&self) -> lumina_video_core::audio_policy::SinkCaps {
+        lumina_video_core::audio_policy::SinkCaps::pcm(self.max_channels())
     }
 
     pub fn summary(&self) -> String {
@@ -675,7 +675,7 @@ mod tests {
 
     #[test]
     fn the_channel_choice_changes_which_track_wins() {
-        use tv_core::media_policy::audio_policy::{AudioCodec, TrackDesc, choose_track};
+        use lumina_video_core::audio_policy::{AudioCodec, TrackDesc, choose_track};
         let mut c = AudioControl::new(Arc::new(FakeOutputs::new(vec![usb()])));
         let tracks = vec![
             TrackDesc {

@@ -4,9 +4,9 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use glass_bench_core::focus::Key;
 use tv_app::app::App;
 use tv_app::stage::Stage;
-use tv_core::focus::Key;
 use tv_core::registry::MemoryCredentials;
 use tv_core::sources::Book;
 
@@ -55,7 +55,9 @@ fn server(with_icon: bool) -> String {
                         format!("<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><u:BrowseResponse xmlns:u=\"urn:schemas-upnp-org:service:ContentDirectory:1\"><Result>{}</Result><NumberReturned>1</NumberReturned><TotalMatches>1</TotalMatches><UpdateID>1</UpdateID></u:BrowseResponse></s:Body></s:Envelope>", didl()).into_bytes(),
                     )
                 } else {
-                    let _ = s.write_all(b"HTTP/1.1 404 X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    let _ = s.write_all(
+                        b"HTTP/1.1 404 X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    );
                     return;
                 };
                 let head = format!(
@@ -146,10 +148,25 @@ fn the_card_shows_the_devices_own_icon_and_keeps_the_type_icon_when_the_fetch_fa
     assert!(d.found.values["icon_url"].ends_with("/icon.png"));
     assert_eq!(d.found.label, "Attic Library");
     assert_eq!(d.found.detail, "Acme Vault 3, 127.0.0.1");
-    let _ = shot(&mut with, &mut st, 1280.0, 720.0, &format!("{out}/discovery_card_1280x720.png"));
-    let _ = shot(&mut with, &mut st, 390.0, 844.0, &format!("{out}/discovery_card_390x844.png"));
+    let _ = shot(
+        &mut with,
+        &mut st,
+        1280.0,
+        720.0,
+        &format!("{out}/discovery_card_1280x720.png"),
+    );
+    let _ = shot(
+        &mut with,
+        &mut st,
+        390.0,
+        844.0,
+        &format!("{out}/discovery_card_390x844.png"),
+    );
     let url = with.sources_editor().unwrap().detected()[0].found.values["icon_url"].clone();
-    assert!(st.icon_for(&url).is_some(), "the icon reached the texture cache");
+    assert!(
+        st.icon_for(&url).is_some(),
+        "the icon reached the texture cache"
+    );
 
     let mut without = card_app(false, "without");
     without.env.settings.reduced = true;

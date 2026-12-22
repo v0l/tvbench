@@ -2,9 +2,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use glass_bench_core::focus::Key;
 use tv_app::app::App;
 use tv_app::view_settings::Pref;
-use tv_core::focus::Key;
 use tv_core::registry::MemoryCredentials;
 use tv_core::sources::Book;
 use tv_core::sources::editor::{Row, Stage};
@@ -91,7 +91,9 @@ fn the_add_form_scan_and_the_settings_scan_open_the_same_screen_with_the_same_jo
         .collect();
     let scan_rows = ["Scan for channels", "Full scan", "Rescan on the device"];
     assert_eq!(
-        rows.iter().filter(|l| scan_rows.contains(&l.as_str())).count(),
+        rows.iter()
+            .filter(|l| scan_rows.contains(&l.as_str()))
+            .count(),
         1,
         "one scan row: {rows:?}"
     );
@@ -145,6 +147,10 @@ fn a_hdhomerun_form_has_no_scan_row_and_settings_says_where_its_rescan_is() {
     a.go_to_settings_row(Pref::TunerScan);
     a.press(Key::Select);
     assert!(!a.panel_open());
-    assert!(a.failure_text().contains("Rescan on the device"), "{}", a.failure_text());
+    assert!(
+        a.failure_text().contains("Rescan on the device"),
+        "{}",
+        a.failure_text()
+    );
     let _ = std::fs::remove_dir_all(dir);
 }

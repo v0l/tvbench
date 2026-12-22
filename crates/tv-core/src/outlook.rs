@@ -1,5 +1,5 @@
-use crate::media_policy::decode_attempts::normal_codec;
 use crate::playback::StreamInfo;
+use lumina_video_core::decode_attempts::normal_codec;
 
 pub const MIN_RATE_RATIO: f32 = 0.9;
 

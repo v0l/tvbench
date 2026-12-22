@@ -2,10 +2,10 @@ use std::sync::Arc;
 
 mod registry;
 
+use glass_bench_core::focus::Key;
+use glass_bench_core::input::{Button, Event};
 use tv_app::app::App;
 use tv_app::nav::Destination;
-use tv_core::focus::Key;
-use tv_core::input::{Button, Event};
 #[cfg(feature = "os")]
 use tv_core::netfake::FakeBackend;
 use tv_core::registry::MemoryCredentials;
@@ -34,16 +34,16 @@ const WAYS: [Way; 8] = [
     Way::TwoFingerTap,
 ];
 
-fn touch(a: &mut App, id: u64, phase: tv_core::input::TouchPhase, x: f32, y: f32) {
+fn touch(a: &mut App, id: u64, phase: glass_bench_core::input::TouchPhase, x: f32, y: f32) {
     a.input(Event::Touch {
         id,
         phase,
-        at: tv_core::input::Point { x, y },
+        at: glass_bench_core::input::Point { x, y },
     });
 }
 
 fn edge_swipe(a: &mut App) {
-    use tv_core::input::TouchPhase::*;
+    use glass_bench_core::input::TouchPhase::*;
     a.set_input_width(1280.0);
     touch(a, 1, Started, 8.0, 300.0);
     touch(a, 1, Moved, 60.0, 305.0);
@@ -52,7 +52,7 @@ fn edge_swipe(a: &mut App) {
 }
 
 fn two_finger_tap(a: &mut App) {
-    use tv_core::input::TouchPhase::*;
+    use glass_bench_core::input::TouchPhase::*;
     a.set_input_width(1280.0);
     touch(a, 1, Started, 500.0, 300.0);
     a.input_tick(0.05);
@@ -63,7 +63,7 @@ fn two_finger_tap(a: &mut App) {
 }
 
 fn pointer_button(a: &mut App, button: Button) {
-    a.input(Event::PointerMoved(tv_core::input::Point {
+    a.input(Event::PointerMoved(glass_bench_core::input::Point {
         x: 400.0,
         y: 300.0,
     }));
@@ -80,7 +80,7 @@ fn back(a: &mut App, way: Way) {
         }),
         Way::Pill => {
             if a.playing.is_none() {
-                a.input(Event::PointerMoved(tv_core::input::Point {
+                a.input(Event::PointerMoved(glass_bench_core::input::Point {
                     x: 300.0,
                     y: 300.0,
                 }));
@@ -96,9 +96,9 @@ fn back(a: &mut App, way: Way) {
         Way::Escape => {
             for down in [true, false] {
                 a.input(Event::Key {
-                    key: tv_core::input::KeyName::Escape,
+                    key: glass_bench_core::input::KeyName::Escape,
                     down,
-                    mods: tv_core::input::Mods::default(),
+                    mods: glass_bench_core::input::Mods::default(),
                     repeat: false,
                 });
             }
@@ -139,7 +139,7 @@ fn paint_at(a: &mut App, w: f32, h: f32) {
     }
 }
 
-fn click(a: &mut App, p: tv_core::input::Point) {
+fn click(a: &mut App, p: glass_bench_core::input::Point) {
     a.settle(1.0);
     a.input(Event::PointerMoved(p));
     for down in [true, false] {
@@ -151,10 +151,10 @@ fn click(a: &mut App, p: tv_core::input::Point) {
     a.settle(0.3);
 }
 
-fn centre_of(a: &App) -> tv_core::input::Point {
+fn centre_of(a: &App) -> glass_bench_core::input::Point {
     let r = a.back_control_rect().expect("a visible back control");
     let lay = a.env.layout;
-    tv_core::input::Point {
+    glass_bench_core::input::Point {
         x: (r.x + r.w * 0.5) * lay.scale,
         y: (r.y + r.h * 0.5) * lay.scale,
     }
@@ -167,7 +167,7 @@ fn the_pushed_views_show_a_back_control_to_the_pointer_and_clicking_it_leaves() 
         #[cfg(feature = "os")]
         {
             a.env.net_backend = Arc::new(FakeBackend::pi());
-            a.input(Event::PointerMoved(tv_core::input::Point {
+            a.input(Event::PointerMoved(glass_bench_core::input::Point {
                 x: 300.0,
                 y: 300.0,
             }));
@@ -186,7 +186,7 @@ fn the_pushed_views_show_a_back_control_to_the_pointer_and_clicking_it_leaves() 
             assert!(a.network().is_none(), "network {w}x{h}");
         }
 
-        a.input(Event::PointerMoved(tv_core::input::Point {
+        a.input(Event::PointerMoved(glass_bench_core::input::Point {
             x: 300.0,
             y: 300.0,
         }));
@@ -210,7 +210,7 @@ fn the_pushed_views_show_a_back_control_to_the_pointer_and_clicking_it_leaves() 
         a.press(Key::Select);
         a.wait_loaded();
         a.settle(1.0);
-        a.input(Event::PointerMoved(tv_core::input::Point {
+        a.input(Event::PointerMoved(glass_bench_core::input::Point {
             x: 310.0,
             y: 310.0,
         }));
@@ -288,7 +288,7 @@ fn write_png_still(
 }
 
 fn pointer_on(a: &mut App) {
-    a.input(Event::PointerMoved(tv_core::input::Point {
+    a.input(Event::PointerMoved(glass_bench_core::input::Point {
         x: 300.0,
         y: 300.0,
     }));
@@ -519,7 +519,7 @@ fn the_metadata_and_fix_match_views_show_one_back_pill_and_no_second_back_row() 
     tv_app::config::override_config_dir_on_this_thread(Some(dir));
     for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
         let mut a = home();
-        a.input(Event::PointerMoved(tv_core::input::Point {
+        a.input(Event::PointerMoved(glass_bench_core::input::Point {
             x: 300.0,
             y: 300.0,
         }));
@@ -902,7 +902,10 @@ fn any_key_or_click_wakes_the_screensaver_and_nothing_else_happens() {
         assert_eq!(a.screen_name(), "home", "{way:?}");
     }
     let mut a = idle_home();
-    click(&mut a, tv_core::input::Point { x: 300.0, y: 300.0 });
+    click(
+        &mut a,
+        glass_bench_core::input::Point { x: 300.0, y: 300.0 },
+    );
     assert!(!a.saver_active(), "a click wakes it");
 }
 
@@ -965,7 +968,7 @@ fn details_from_every_tab_goes_back_on_the_first_press_after_a_hover_with_the_se
                 a.press(Key::Right);
             }
             a.settle(0.5);
-            a.input(Event::PointerMoved(tv_core::input::Point {
+            a.input(Event::PointerMoved(glass_bench_core::input::Point {
                 x: 700.0,
                 y: 500.0,
             }));

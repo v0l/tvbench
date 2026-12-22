@@ -1,9 +1,9 @@
+use glass_bench_core::focus::Key;
+use glass_bench_core::input::{Event, Mods};
 use tv_app::app::App;
 use tv_app::nav::Destination;
 use tv_app::stage::Stage;
 use tv_core::epg::{EpgChannel, EpgEvent, EpgModel};
-use tv_core::focus::Key;
-use tv_core::input::{Event, Mods};
 use tv_core::media::MediaId;
 
 mod common;
@@ -133,7 +133,13 @@ fn scroll_stills_when_asked() {
                 }
             }
             frames(&mut a, &mut st, w, h, 90);
-            write(&mut a, &mut st, w, h, &dir.join(format!("{name}_{w}x{h}.png")));
+            write(
+                &mut a,
+                &mut st,
+                w,
+                h,
+                &dir.join(format!("{name}_{w}x{h}.png")),
+            );
         }
     }
 }

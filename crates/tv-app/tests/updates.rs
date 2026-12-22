@@ -5,12 +5,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use glass_bench_core::geom::Rect;
+use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::scenes::{SIZES, enter, rect_violations, rows_from, scenes, violations};
 use tv_app::stage::Stage;
 use tv_app::updates::{FirstFrame, Status, UpdateCheck, check, evaluate, url_from_config};
-use tv_core::geom::Rect;
-use glass_bench_render::Gpu;
 
 struct Fake {
     url: String,
@@ -175,7 +175,7 @@ fn pressing_ok_on_the_updates_row_checks_once_and_shows_the_answer() {
     app.open_tab(tv_app::nav::Destination::Settings.index());
     app.settle(0.3);
     app.go_to_settings_row(tv_app::view_settings::Pref::Updates);
-    app.press(tv_core::focus::Key::Select);
+    app.press(glass_bench_core::focus::Key::Select);
     let t = Instant::now();
     while app.env.updates.status != Status::Available("99.0.0".into())
         && t.elapsed() < Duration::from_secs(10)
@@ -194,7 +194,7 @@ fn pressing_ok_with_no_url_makes_no_request_and_says_so() {
     app.open_tab(tv_app::nav::Destination::Settings.index());
     app.settle(0.3);
     app.go_to_settings_row(tv_app::view_settings::Pref::Updates);
-    app.press(tv_core::focus::Key::Select);
+    app.press(glass_bench_core::focus::Key::Select);
     app.settle(0.2);
     assert_eq!(app.env.updates.status, Status::Off);
 }

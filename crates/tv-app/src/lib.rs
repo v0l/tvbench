@@ -5,9 +5,6 @@ pub mod app_tile;
 pub mod art;
 pub mod art_size;
 pub mod audio_control;
-pub use lumina_video_core::metrics::audio_health;
-pub mod audio_plan;
-pub use lumina_video_core::metrics::av_offset;
 pub mod bar_text;
 pub mod bench;
 pub mod busy;
@@ -66,7 +63,12 @@ pub mod live_paint;
 pub mod live_prefs;
 pub mod live_rows;
 pub mod logging;
-#[cfg(any(feature = "desktop", feature = "android", feature = "ios"))]
+#[cfg(any(
+    feature = "desktop",
+    feature = "android",
+    feature = "ios",
+    feature = "webos"
+))]
 pub mod lumina_player;
 pub mod measure;
 pub mod menu_panel;
@@ -125,9 +127,6 @@ pub mod view_playback_options;
 pub mod view_power;
 pub mod view_scan;
 pub mod view_tuner;
-pub use glass_bench_render::governor as quality_ladder;
-pub use lumina_video_core::metrics::zap_stages;
-pub mod presented_player;
 pub mod remote_boot;
 pub mod scenes;
 pub mod screensaver;
@@ -148,8 +147,6 @@ pub mod transport_bar;
 pub mod uevent;
 pub mod ui;
 pub mod updates;
-#[cfg(any(feature = "webos", feature = "desktop"))]
-pub mod video_feed;
 pub mod view_details;
 pub mod view_home;
 pub mod view_library;

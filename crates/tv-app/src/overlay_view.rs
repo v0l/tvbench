@@ -1,9 +1,9 @@
 use crate::overlay_cards::CardLine;
+use glass_bench_core::geom::{Color, Rect};
+use glass_bench_core::motion::{Tween, curve, time};
 use glass_bench_render::{Painter, TextStyle};
 use glass_bench_ui::{ChipState, chip as chip_part, chip_ink, level_bar};
 use glass_bench_widgets::Role;
-use tv_core::geom::{Color, Rect};
-use tv_core::motion::{Tween, curve, time};
 
 use crate::layout::Layout;
 use crate::overlay::{self, Chip, Focus, Menu, Overlay};

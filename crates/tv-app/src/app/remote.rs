@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use tv_core::focus::Key;
+use glass_bench_core::focus::Key;
 use tv_remote::{Command, RemoteKey, Service, Status};
 
 use super::App;
@@ -90,8 +90,8 @@ impl App {
         }
     }
 
-    pub fn media_command(&mut self, cmd: tv_core::input::Command) {
-        use tv_core::input::Command as C;
+    pub fn media_command(&mut self, cmd: glass_bench_core::input::Command) {
+        use glass_bench_core::input::Command as C;
         self.idle_activity();
         let phase = self.playback_phase();
         let playing = phase == Some(Phase::Playing);

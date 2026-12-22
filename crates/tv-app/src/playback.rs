@@ -7,7 +7,8 @@ use tv_core::playback::{
 
 use crate::data::{Data, Extras, SessionPhase};
 use crate::jobs::Job;
-use crate::player::{Player, PlayerEvent, Track};
+use crate::player::Player;
+use lumina_video_core::player_api::{PlayerEvent, Track};
 
 pub const EXTERNAL_SUB_BASE: i64 = 1000;
 
@@ -24,7 +25,7 @@ fn description_swap(tracks: &[Track]) -> Option<i64> {
     if !chosen.description {
         return None;
     }
-    let at = tv_core::audio_desc::main_track(
+    let at = lumina_video_core::audio_desc::main_track(
         tracks,
         |t| t.description,
         |t| {
@@ -85,8 +86,8 @@ pub struct Session {
     pub audio: Vec<Track>,
     pub subs: Vec<Track>,
     pub external_subs: Vec<ExternalSub>,
-    pub chapters: Vec<crate::player::ChapterMark>,
-    pub variants: Vec<crate::player::QualityVariant>,
+    pub chapters: Vec<lumina_video_core::player_api::ChapterMark>,
+    pub variants: Vec<lumina_video_core::player_api::QualityVariant>,
     pub selected_variant: Option<u32>,
     pub buffering: i32,
     pub last_report: f64,
@@ -124,8 +125,8 @@ pub fn autoplay_target(name: &str) -> Option<(&str, u32)> {
 
 pub fn autoplay_preference(
     name: &str,
-) -> Option<tv_core::media_policy::audio_policy::OutputPreference> {
-    tv_core::media_policy::audio_policy::OutputPreference::from_label(
+) -> Option<lumina_video_core::audio_policy::OutputPreference> {
+    lumina_video_core::audio_policy::OutputPreference::from_label(
         name.strip_prefix("pref ")?.trim(),
     )
 }
@@ -148,10 +149,10 @@ pub struct Playback {
     last_failure: Option<String>,
     software_note: Option<String>,
     audio_settled: bool,
-    attempts: Option<tv_core::media_policy::decode_attempts::Attempts>,
+    attempts: Option<lumina_video_core::decode_attempts::Attempts>,
     attempt_started: Option<Instant>,
-    need_hint: Option<tv_core::media_policy::decode_attempts::StreamNeed>,
-    decode_memory: tv_core::media_policy::decode_attempts::FailureMemory,
+    need_hint: Option<lumina_video_core::decode_attempts::StreamNeed>,
+    decode_memory: lumina_video_core::decode_attempts::FailureMemory,
     url: Option<String>,
     first_frame: bool,
     has_played: bool,
@@ -163,7 +164,7 @@ pub struct Playback {
     pub play_report: Option<PlayReport>,
     report_job: Option<Job<PlayReport>>,
     report_age: f64,
-    pub zap: crate::zap_stages::ZapStages,
+    pub zap: lumina_video_core::metrics::zap_stages::ZapStages,
     pub signal: Option<tv_core::media::SignalReading>,
     signal_job: Option<Job<Option<tv_core::media::SignalReading>>>,
     signal_age: f64,
@@ -205,7 +206,7 @@ impl Playback {
             attempts: None,
             attempt_started: None,
             need_hint: None,
-            decode_memory: tv_core::media_policy::decode_attempts::FailureMemory::new(),
+            decode_memory: lumina_video_core::decode_attempts::FailureMemory::new(),
             url: None,
             first_frame: false,
             has_played: false,
@@ -344,7 +345,7 @@ impl Playback {
         self.play_report = None;
         self.report_job = None;
         self.report_age = f64::MAX;
-        self.zap = crate::zap_stages::ZapStages::begin(Instant::now());
+        self.zap = lumina_video_core::metrics::zap_stages::ZapStages::begin(Instant::now());
         self.signal = None;
         self.signal_job = None;
         self.signal_age = f64::MAX;
@@ -440,7 +441,7 @@ impl Playback {
         self.software_note.as_deref().filter(|_| self.has_played)
     }
 
-    pub fn decoder_attempts(&self) -> Option<tv_core::media_policy::decode_attempts::AttemptsView> {
+    pub fn decoder_attempts(&self) -> Option<lumina_video_core::decode_attempts::AttemptsView> {
         self.attempts.as_ref().map(|a| a.view())
     }
 
@@ -466,7 +467,7 @@ impl Playback {
         if options.candidates.is_empty() {
             return;
         }
-        self.attempts = Some(tv_core::media_policy::decode_attempts::Attempts::plan(
+        self.attempts = Some(lumina_video_core::decode_attempts::Attempts::plan(
             need,
             options,
             &mut self.decode_memory,
@@ -484,7 +485,7 @@ impl Playback {
             self.attempt_started = None;
             if let Err(e) = self.player.pin_decoder(Some(&candidate)) {
                 attempts.fail(
-                    tv_core::media_policy::decode_attempts::FailureKind::InitFailed,
+                    lumina_video_core::decode_attempts::FailureKind::InitFailed,
                     &e,
                     &mut self.decode_memory,
                 );
@@ -498,7 +499,7 @@ impl Playback {
             match started {
                 Ok(()) => return true,
                 Err(e) => {
-                    let kind = tv_core::media_policy::decode_attempts::classify(&e);
+                    let kind = lumina_video_core::decode_attempts::classify(&e);
                     attempts.fail(kind, &e, &mut self.decode_memory);
                 }
             }
@@ -519,7 +520,7 @@ impl Playback {
         match stalled_for {
             Some(waited) => attempts.stalled(waited, &mut self.decode_memory),
             None => attempts.fail(
-                tv_core::media_policy::decode_attempts::classify(raw),
+                lumina_video_core::decode_attempts::classify(raw),
                 raw,
                 &mut self.decode_memory,
             ),
@@ -742,7 +743,7 @@ impl Playback {
             s.chapters = extras
                 .chapters
                 .iter()
-                .map(|c| crate::player::ChapterMark {
+                .map(|c| lumina_video_core::player_api::ChapterMark {
                     start_secs: c.start_secs as f64,
                     title: Some(c.title.clone()),
                 })
@@ -1077,7 +1078,7 @@ mod tests {
 
     #[test]
     fn the_autoplay_preference_line_names_every_output_preference_by_its_label() {
-        use tv_core::media_policy::audio_policy::OutputPreference;
+        use lumina_video_core::audio_policy::OutputPreference;
         for p in OutputPreference::ALL {
             assert_eq!(autoplay_preference(&format!("pref {}", p.label())), Some(p));
         }
@@ -1258,8 +1259,8 @@ mod tests {
     fn fake_options(
         gpu0_free_gb: f64,
         gpu1_free_gb: f64,
-    ) -> tv_core::media_policy::decode_attempts::DecodeOptions {
-        use tv_core::media_policy::decode_attempts::*;
+    ) -> lumina_video_core::decode_attempts::DecodeOptions {
+        use lumina_video_core::decode_attempts::*;
         let gpu = |n: u32| DecodeDevice {
             key: format!("cuda:{n}"),
             label: format!("GPU {n}"),
@@ -1716,7 +1717,7 @@ mod tests {
 
     #[test]
     fn chapters_variants_and_buffering_reach_the_session() {
-        use crate::player::{ChapterMark, QualityVariant};
+        use lumina_video_core::player_api::{ChapterMark, QualityVariant};
         let d = data();
         let mut pb = Playback::with_fake();
         pb.play(&d, &MediaId::new("demo", "movie-1"));
@@ -1752,7 +1753,7 @@ mod tests {
 
     #[test]
     fn chapters_survive_a_stream_that_reports_none() {
-        use crate::player::ChapterMark;
+        use lumina_video_core::player_api::ChapterMark;
         let d = data();
         let mut pb = Playback::with_fake();
         pb.play(&d, &MediaId::new("demo", "movie-1"));
@@ -1774,7 +1775,7 @@ mod tests {
 
     #[test]
     fn the_widened_player_controls_reach_the_backend() {
-        use crate::player::Aspect;
+        use lumina_video_core::player_api::Aspect;
         let d = data();
         let mut pb = Playback::with_fake();
         pb.play(&d, &MediaId::new("demo", "movie-1"));

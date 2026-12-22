@@ -4,8 +4,9 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use glass_bench_render::{Gpu, SCENE_FORMAT};
+use lumina_video_core::player_api::PlayerEvent;
 use tv_app::lumina_player::LuminaPlayer;
-use tv_app::player::{Player, PlayerEvent};
+use tv_app::player::Player;
 
 fn lavapipe_gpu() -> Option<std::sync::Arc<Gpu>> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
@@ -24,9 +25,21 @@ fn mid_gop_ts() -> Option<std::path::PathBuf> {
     let full = dir.join(format!("tvb-join-{}-full.ts", std::process::id()));
     let status = Command::new("ffmpeg")
         .args(["-loglevel", "error", "-y"])
-        .args(["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25:duration=14"])
+        .args([
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=320x180:rate=25:duration=14",
+        ])
         .args(["-f", "lavfi", "-i", "sine=frequency=440:duration=14"])
-        .args(["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"])
+        .args([
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-pix_fmt",
+            "yuv420p",
+        ])
         .args(["-g", "150", "-keyint_min", "150", "-sc_threshold", "0"])
         .args(["-c:a", "mp2", "-f", "mpegts"])
         .arg(&full)

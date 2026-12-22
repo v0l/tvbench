@@ -12,7 +12,7 @@ glass_bench_ui      -> core, render   theme, components, focus animation, layout
 glass_bench         -> all   facade that re-exports
 ```
 
-Nothing in those crates names `tv_core`, `tv_providers`, `MediaItem`, `Jellyfin` or `tvbench`; the glass_bench repository tests that. tvbench has no copy: `crates/tv-app/tests/no_glass_copy.rs` fails on a `glass/` directory, a path dependency on one, or a glass package that does not come from the git source. `tv-core` re-exports `glass_bench_core::{geom, focus, motion, input, idle, text_field}` so `tv_core::focus::Key` keeps working.
+Nothing in those crates names `tv_core`, `tv_providers`, `MediaItem`, `Jellyfin` or `tvbench`; the glass_bench repository tests that. tvbench has no copy: `crates/tv-app/tests/no_glass_copy.rs` fails on a `glass/` directory, a path dependency on one, or a glass package that does not come from the git source. tvbench names `glass_bench_core::{geom, focus, motion, input, idle, text_field}` where it uses them; no tvbench crate re-exports a dependency we own (`crates/tv-app/tests/player_boundary.rs`).
 
 | Crate | Holds | Dependencies and licences |
 |---|---|---|

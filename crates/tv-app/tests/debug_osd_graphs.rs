@@ -1,9 +1,9 @@
 use glass_bench_render::Painter;
-use tv_app::audio_health::AudioHealth;
+use lumina_video_core::metrics::audio_health::AudioHealth;
+use lumina_video_core::metrics::feed::FeedReading;
+use lumina_video_core::player_api::PipelineReading;
 use tv_app::debug_osd::{DebugOsd, STRIPS, Strip};
 use tv_app::layout::Layout;
-use tv_app::play_metrics::FeedReading;
-use tv_app::player::PipelineReading;
 use tv_app::stage::Stage;
 
 fn reading(step: usize) -> PipelineReading {

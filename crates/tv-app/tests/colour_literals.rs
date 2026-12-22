@@ -95,7 +95,7 @@ fn the_colour_scan_catches_each_literal_form_and_skips_test_code() {
         "fn b() { let c = Color::hex(0x112233); }",
         "fn c() { let c = Color::WHITE.alpha(0.5); }",
         "const ERROR: u32 = 0xff9a8a;",
-        "fn d() { let c = tv_core::geom::Color::BLACK; }",
+        "fn d() { let c = glass_bench_core::geom::Color::BLACK; }",
         "fn e() { wgpu::Color::BLACK; }",
         "const SDL_QUIT: u32 = 0x100;",
         "#[cfg(test)]",

@@ -3,9 +3,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use glass_bench_render::{Gpu, SCENE_FORMAT};
+use lumina_video_core::deinterlace::policy::{Mode, Quality, Settings};
+use lumina_video_core::player_api::PlayerEvent;
 use tv_app::lumina_player::LuminaPlayer;
-use tv_app::player::{Player, PlayerEvent};
-use tv_core::deinterlace::{Mode, Quality, Settings};
+use tv_app::player::Player;
 
 fn gpu() -> Arc<Gpu> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
@@ -17,7 +18,8 @@ fn gpu() -> Arc<Gpu> {
         .into_iter()
         .find(|a| {
             let i = a.get_info();
-            i.device_pci_bus_id == want || (!want.contains(':') && i.name.to_lowercase().contains(&want.to_lowercase()))
+            i.device_pci_bus_id == want
+                || (!want.contains(':') && i.name.to_lowercase().contains(&want.to_lowercase()))
         })
         .unwrap_or_else(|| panic!("no adapter matches {want}"));
     eprintln!("adapter: {}", adapter.get_info().name);
@@ -194,7 +196,13 @@ fn main() {
             let path = out_dir.join(format!("{tag}_{shots}.png"));
             save(&path, &rgba, w, h, None);
             let crop = out_dir.join(format!("{tag}_{shots}_crop.png"));
-            save(&crop, &rgba, w, h, Some((w / 2 - 240, h / 2 - 135, 480, 270)));
+            save(
+                &crop,
+                &rgba,
+                w,
+                h,
+                Some((w / 2 - 240, h / 2 - 135, 480, 270)),
+            );
             println!(
                 "{tag} shot {shots}: comb energy {:.3} ({} x {}) {}",
                 comb(&rgba, w, h),
@@ -204,7 +212,10 @@ fn main() {
             );
             if !info_printed {
                 let r = p.reading();
-                println!("{tag} reading: scan {:?} deinterlaced {:?} facts {:?} fps {:?}", r.scan, r.deinterlaced, r.facts, r.fps);
+                println!(
+                    "{tag} reading: scan {:?} deinterlaced {:?} facts {:?} fps {:?}",
+                    r.scan, r.deinterlaced, r.facts, r.fps
+                );
                 info_printed = true;
             }
             shots += 1;

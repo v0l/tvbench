@@ -311,7 +311,7 @@ pub fn tv_report_of(
     Report {
         json: serde_json::json!({
             "read": offer::summary(device),
-            "sound_output": crate::presented_player::sound_output::label(&output),
+            "sound_output": lumina_video_core::presented::sound_output::label(&output),
             "video": video,
             "passthrough": formats,
         }),
@@ -395,6 +395,7 @@ mod tests {
                     sads: vec![[0x15, 0x07, 0x50], [0x57, 0x06, 0x03], [0x3d, 0x1e, 0xc0]],
                     object_audio: Some(true),
                 }),
+                route: None,
             },
         )
     }

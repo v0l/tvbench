@@ -4,9 +4,9 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use glass_bench_core::focus::Key;
 use tv_app::app::App;
 use tv_app::data::{Data, base_registry};
-use tv_core::focus::Key;
 use tv_core::media::{MediaId, MediaKind};
 use tv_core::registry::{Config, MemoryCredentials, ProviderEntry};
 
@@ -146,9 +146,15 @@ fn pump(a: &mut App) {
 fn to_row(a: &mut App, title: &str) {
     for _ in 0..40 {
         let rows = a.panel_rows();
-        let at = rows.iter().position(|r| r.title == title).unwrap_or_else(|| {
-            panic!("no row {title}: {:?}", rows.iter().map(|r| &r.title).collect::<Vec<_>>())
-        });
+        let at = rows
+            .iter()
+            .position(|r| r.title == title)
+            .unwrap_or_else(|| {
+                panic!(
+                    "no row {title}: {:?}",
+                    rows.iter().map(|r| &r.title).collect::<Vec<_>>()
+                )
+            });
         let now = a.panel_selected();
         if at == now {
             return;
@@ -170,7 +176,11 @@ fn media_dir(tag: &str) -> std::path::PathBuf {
     let d = std::env::temp_dir().join(format!("tvb-meta-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("Evening Orchestra (2023)")).unwrap();
-    std::fs::write(d.join("Evening Orchestra (2023)/Evening Orchestra (2023).mp4"), "x").unwrap();
+    std::fs::write(
+        d.join("Evening Orchestra (2023)/Evening Orchestra (2023).mp4"),
+        "x",
+    )
+    .unwrap();
     d
 }
 
@@ -188,7 +198,10 @@ fn the_key_to_poster_journey_survives_a_restart() {
     app.open_details(&id);
     assert!(app.details_item().unwrap().overview.is_none());
     assert!(app.details_buttons().iter().all(|b| b != "Fix match"));
-    assert!(fake.lines.lock().unwrap().is_empty(), "nothing is sent while off");
+    assert!(
+        fake.lines.lock().unwrap().is_empty(),
+        "nothing is sent while off"
+    );
 
     app.open_metadata();
     assert!(app.panel_open());
@@ -241,7 +254,11 @@ fn the_key_to_poster_journey_survives_a_restart() {
     let item = app.details_item().unwrap().clone();
     assert_eq!(item.overview.as_deref(), Some("A conductor returns home."));
     assert_eq!(item.metadata_from.as_deref(), Some("TMDB"));
-    assert!(item.artwork.iter().any(|a| a.url.as_deref().is_some_and(|u| u.contains("/eo.jpg"))));
+    assert!(
+        item.artwork
+            .iter()
+            .any(|a| a.url.as_deref().is_some_and(|u| u.contains("/eo.jpg")))
+    );
     assert!(app.details_buttons().iter().any(|b| b == "Fix match"));
     drop(app);
 
@@ -268,7 +285,8 @@ fn fix_match_picks_another_title_and_the_choice_survives_a_restart() {
         let store = tv_core::store::config_store(cfg.path()).unwrap();
         store.set_meta("metadata_tmdb_url", &fake.base).unwrap();
         store.set_secret("metadata.tmdb", "testkey1234").unwrap();
-        tv_core::metadata::enricher::set_mode(&store, "folder", tv_core::metadata::Mode::Tmdb).unwrap();
+        tv_core::metadata::enricher::set_mode(&store, "folder", tv_core::metadata::Mode::Tmdb)
+            .unwrap();
     }
     let (mut app, id) = build_app(cfg.path(), &media);
     app.open_details(&id);
@@ -286,7 +304,10 @@ fn fix_match_picks_another_title_and_the_choice_survives_a_restart() {
     assert!(app.panel_open());
     pump(&mut app);
     let titles: Vec<String> = app.panel_rows().into_iter().map(|r| r.title).collect();
-    assert!(titles.iter().any(|t| t == "Evening Orchestra Live (2023)"), "{titles:?}");
+    assert!(
+        titles.iter().any(|t| t == "Evening Orchestra Live (2023)"),
+        "{titles:?}"
+    );
     to_row(&mut app, "Evening Orchestra Live (2023)");
     app.press(Key::Select);
     pump(&mut app);

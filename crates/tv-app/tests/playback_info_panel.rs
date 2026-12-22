@@ -1,15 +1,15 @@
 use std::sync::Arc;
 
+use glass_bench_core::focus::Key;
+use glass_bench_core::geom::Rect;
+use glass_bench_core::input::{Event, KeyName, Mods};
 use glass_bench_render::Gpu;
+use lumina_video_core::player_api::{DecoderPick, PipelineReading, PlayerEvent, Track};
 use tv_app::app::App;
 use tv_app::overlay::{Chip, Focus, Menu};
-use tv_app::player::{DecoderPick, PipelineReading, PlayerEvent, Track};
 use tv_app::scenes::{rect_violations, violations};
 use tv_app::stage::Stage;
 use tv_core::colour::{ColourInfo, VideoRange};
-use tv_core::focus::Key;
-use tv_core::geom::Rect;
-use tv_core::input::{Event, KeyName, Mods};
 use tv_core::media::MediaId;
 use tv_core::playback::{PlayMethod, PlayReport, StreamInfo};
 
@@ -196,7 +196,7 @@ fn hovering_never_scrolls_the_panel_but_the_wheel_does() {
     open_with_i(&mut app, &mut st, w, h);
     frame(&mut app, &mut st, w, h, 4);
     let lay = tv_app::layout::Layout::new(w, h, 0);
-    let at = |r: Rect| tv_core::input::Point {
+    let at = |r: Rect| glass_bench_core::input::Point {
         x: (r.x + r.w * 0.5) * lay.scale,
         y: (r.y + r.h * 0.5) * lay.scale,
     };
@@ -247,7 +247,7 @@ fn the_debug_osd_stills_show_the_shown_rows_without_feed_rows() {
             decoder: Some(DecoderPick::named("hwmedia:nvidia on GPU 1", true)),
             dropped_frames: Some(2),
             late_frames: Some(0),
-            shown: Some(tv_app::play_metrics::ShownReading {
+            shown: Some(lumina_video_core::present_meter::ShownReading {
                 shown_fps: 24.9,
                 interval_p50_ms: 40.0,
                 interval_p95_ms: 48.7,
@@ -316,7 +316,7 @@ fn the_now_playing_and_transport_stills_at_both_sizes() {
         glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
 
         app.set_video_live(true);
-        app.press(tv_core::focus::Key::Select);
+        app.press(glass_bench_core::focus::Key::Select);
         frame(&mut app, &mut st, w, h, 6);
         let p = app.paint(&mut st, w, h);
         st.r.render(&p).unwrap();

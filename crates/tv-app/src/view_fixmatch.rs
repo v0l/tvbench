@@ -1,11 +1,11 @@
+use glass_bench_core::focus::{Focus, Key, Nav};
+use glass_bench_core::keyboard::Keyboard;
+use glass_bench_core::keyboard::Outcome as KeyOutcome;
+use glass_bench_core::text_field::Edit;
 use glass_bench_render::Painter;
-use tv_core::focus::{Focus, Key, Nav};
 use tv_core::media::{MediaItem, MediaKind};
 use tv_core::metadata::enricher::{Choice, Enricher};
 use tv_core::metadata::{Candidate, SearchKind, TMDB, TVDB, service_name};
-use tv_core::setup::Keyboard;
-use tv_core::setup::keyboard::Outcome as KeyOutcome;
-use tv_core::text_field::Edit;
 
 use crate::app::Env;
 use crate::jobs::Job;

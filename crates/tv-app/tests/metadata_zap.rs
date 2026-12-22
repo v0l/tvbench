@@ -2,11 +2,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use glass_bench_core::focus::Key;
+use glass_bench_core::input::{Event, KeyName, Mods};
 use tv_app::app::App;
 use tv_app::data::Data;
 use tv_app::metadata_runner::Options;
-use tv_core::focus::Key;
-use tv_core::input::{Event, KeyName, Mods};
 use tv_core::media::ImageKind;
 use tv_core::metadata::enricher::{Enricher, Services, set_mode, system_clock};
 use tv_core::metadata::worker::LogoSet;
@@ -15,7 +15,9 @@ use tv_core::registry::{ProviderEntry, Registry};
 use tv_providers::tuner::book::{self, ChannelBook, GuideCache, GuideEntry, Kind, Service};
 use tv_providers::tuner::provider::Tuner;
 use tv_providers::tuner::status::FrontendStatus;
-use tv_providers::tuner::{FrontendCaps, Reading, System, TsStream, Tune, TunerBackend, TunerError};
+use tv_providers::tuner::{
+    FrontendCaps, Reading, System, TsStream, Tune, TunerBackend, TunerError,
+};
 
 struct FakeBackend;
 
@@ -62,9 +64,17 @@ impl MetadataService for Recorder {
     fn attribution(&self) -> &'static str {
         ""
     }
-    fn search(&self, _: SearchKind, title: &str, year: Option<u16>) -> MetadataResult<Vec<Candidate>> {
+    fn search(
+        &self,
+        _: SearchKind,
+        title: &str,
+        year: Option<u16>,
+    ) -> MetadataResult<Vec<Candidate>> {
         self.searches.fetch_add(1, Ordering::SeqCst);
-        self.calls.lock().unwrap().push(format!("search {title} {year:?}"));
+        self.calls
+            .lock()
+            .unwrap()
+            .push(format!("search {title} {year:?}"));
         Ok(vec![Candidate {
             service: TMDB.into(),
             id: title.replace(' ', "_"),
@@ -281,11 +291,25 @@ fn zapping_three_channels_that_share_a_title_asks_the_service_once_per_title() {
         n.total() >= 5 && n.open() == 0
     }));
     let after_listing = rec.calls.lock().unwrap().clone();
-    let searches: Vec<&String> = after_listing.iter().filter(|c| c.starts_with("search")).collect();
+    let searches: Vec<&String> = after_listing
+        .iter()
+        .filter(|c| c.starts_with("search"))
+        .collect();
     assert_eq!(searches.len(), 2, "{after_listing:?}");
-    assert!(searches.iter().any(|c| c.starts_with("search Harbour Lights ")));
-    assert!(searches.iter().any(|c| c.starts_with("search Quiet Orchard ")));
-    let fetches = after_listing.iter().filter(|c| c.starts_with("fetch")).count();
+    assert!(
+        searches
+            .iter()
+            .any(|c| c.starts_with("search Harbour Lights "))
+    );
+    assert!(
+        searches
+            .iter()
+            .any(|c| c.starts_with("search Quiet Orchard "))
+    );
+    let fetches = after_listing
+        .iter()
+        .filter(|c| c.starts_with("fetch"))
+        .count();
     assert_eq!(fetches, 2);
 
     r.app.press(Key::Select);
@@ -294,7 +318,11 @@ fn zapping_three_channels_that_share_a_title_asks_the_service_once_per_title() {
         page(&mut r.app, KeyName::PageUp);
         pump_until(&mut r.app, Duration::from_millis(1200), |_| false);
     }
-    assert!(r.app.fake_started().len() >= 3, "{:?}", r.app.fake_started());
+    assert!(
+        r.app.fake_started().len() >= 3,
+        "{:?}",
+        r.app.fake_started()
+    );
     pump_until(&mut r.app, Duration::from_millis(2500), |_| false);
     assert_eq!(
         rec.calls.lock().unwrap().clone(),

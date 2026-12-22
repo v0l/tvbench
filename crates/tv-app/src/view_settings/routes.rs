@@ -7,11 +7,11 @@ use crate::layout::Layout;
 use crate::page::{Deferred, PageIo, PageSurface};
 use crate::settings_registry::CategoryId;
 use crate::view_home::Outcome;
+use glass_bench_core::geom::Rect;
 use glass_bench_core::input::Point;
 use glass_bench_core::router::{Hits, Reaction, Surface};
 use glass_bench_core::scroll::FocusVia;
 use glass_bench_core::scroll::Scroller;
-use tv_core::geom::Rect;
 
 use super::{Level, SettingsView, TOP, UNIT};
 

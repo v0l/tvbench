@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 
-use crate::input::Event;
 use crate::remote::cec_event;
+use glass_bench_core::input::Event;
 
 pub const TV: u8 = 0;
 pub const BROADCAST: u8 = 15;

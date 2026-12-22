@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
+use glass_bench_core::geom::Rect;
 use glass_bench_render::{Gpu, Painter};
 use tv_app::busy::Busy;
 use tv_app::stage::Stage;
-use tv_core::geom::Rect;
 
 #[test]
 fn the_busy_bar_and_panel_draw_a_lit_sweep_inside_their_track() {

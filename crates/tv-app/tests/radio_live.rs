@@ -5,14 +5,15 @@ use std::net::TcpListener;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use glass_bench_core::focus::Key;
+use glass_bench_core::input::{Event, KeyName, Mods};
 use glass_bench_render::Gpu;
+use lumina_video_core::player_api::PlayerEvent;
 use tv_app::app::App;
 use tv_app::data::Data;
 use tv_app::lumina_player::LuminaPlayer;
-use tv_app::player::{Player, PlayerEvent};
+use tv_app::player::Player;
 use tv_app::stage::Stage;
-use tv_core::focus::Key;
-use tv_core::input::{Event, KeyName, Mods};
 use tv_core::registry::{ProviderEntry, Registry};
 use tv_providers::tuner::book::{self, ChannelBook, GuideCache, GuideEntry, Kind, Service};
 use tv_providers::tuner::provider::Tuner;
@@ -118,8 +119,22 @@ fn app(name: &str, gpu: Arc<Gpu>, st: &mut Stage) -> App {
         .as_secs() as i64;
     ChannelBook {
         services: vec![
-            service("a", "RTE Radio 1", 1, 5261, Kind::Radio, format!("{base}/rte")),
-            service("b", "BBC R4 Extra", 2, 10339, Kind::Radio, format!("{base}/bbc")),
+            service(
+                "a",
+                "RTE Radio 1",
+                1,
+                5261,
+                Kind::Radio,
+                format!("{base}/rte"),
+            ),
+            service(
+                "b",
+                "BBC R4 Extra",
+                2,
+                10339,
+                Kind::Radio,
+                format!("{base}/bbc"),
+            ),
             service("c", "RTE 2FM", 3, 5262, Kind::Radio, format!("{base}/rte")),
             service("d", "RTE One", 4, 5300, Kind::Tv, format!("{base}/tv")),
         ],
@@ -184,12 +199,24 @@ fn wait_for(a: &mut App, what: &str, mut done: impl FnMut(&mut App) -> bool) {
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    let s = a.playback.session.as_ref().map(|s| (s.title.clone(), s.phase.clone(), s.audio_only, s.position));
-    panic!("timed out waiting for {what}: {s:?} {:?} toast {:?}", a.playback.player.audio_reading(), a.toast_text());
+    let s = a
+        .playback
+        .session
+        .as_ref()
+        .map(|s| (s.title.clone(), s.phase.clone(), s.audio_only, s.position));
+    panic!(
+        "timed out waiting for {what}: {s:?} {:?} toast {:?}",
+        a.playback.player.audio_reading(),
+        a.toast_text()
+    );
 }
 
 fn frames(a: &App) -> u64 {
-    a.playback.player.audio_reading().map(|r| r.frames).unwrap_or(0)
+    a.playback
+        .player
+        .audio_reading()
+        .map(|r| r.frames)
+        .unwrap_or(0)
 }
 
 fn playing_title(a: &App) -> String {
@@ -239,7 +266,8 @@ fn radio_services_play_with_a_radio_screen_zap_between_radio_only_and_go_back() 
     let mut a = app("journey", gpu, &mut st);
     a.open_tab(tv_app::nav::Destination::Live.index());
     wait_for(&mut a, "the live screen", |a| {
-        a.live_view().is_some_and(|v| !v.loading && v.model.count() >= 4)
+        a.live_view()
+            .is_some_and(|v| !v.loading && v.model.count() >= 4)
     });
     a.settle(0.3);
     a.press(Key::Select);
@@ -250,9 +278,15 @@ fn radio_services_play_with_a_radio_screen_zap_between_radio_only_and_go_back() 
     assert!(s.live);
     let reading = a.playback.player.audio_reading().unwrap();
     println!("RADIO audio sink {reading:?}");
-    assert!(reading.rms > 0.002 || reading.peak > 0.01, "silence: {reading:?}");
+    assert!(
+        reading.rms > 0.002 || reading.peak > 0.01,
+        "silence: {reading:?}"
+    );
     wait_for(&mut a, "a position", |a| {
-        a.playback.session.as_ref().is_some_and(|s| s.position > 0.0)
+        a.playback
+            .session
+            .as_ref()
+            .is_some_and(|s| s.position > 0.0)
     });
     wait_for(&mut a, "the audio track", |a| {
         a.playback
@@ -273,7 +307,10 @@ fn radio_services_play_with_a_radio_screen_zap_between_radio_only_and_go_back() 
     let wide = paint_still(&mut a, &mut st, 1280.0, 720.0, "radio_screen");
     assert!(distinct_colours(&wide) > 8, "the radio screen is blank");
     let phone = paint_still(&mut a, &mut st, 390.0, 844.0, "radio_screen");
-    assert!(distinct_colours(&phone) > 8, "the phone radio screen is blank");
+    assert!(
+        distinct_colours(&phone) > 8,
+        "the phone radio screen is blank"
+    );
 
     page(&mut a, KeyName::PageUp);
     wait_for(&mut a, "zap up to the next radio", |a| {

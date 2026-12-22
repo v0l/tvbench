@@ -7,7 +7,6 @@ pub mod store;
 #[cfg(test)]
 mod machine_tests;
 
-pub use keyboard::{Cell, Keyboard};
 pub use machine::{Action, Effect, Event, Screen, Setup};
 pub use runner::Runner;
 

@@ -3,14 +3,14 @@ use std::sync::Arc;
 
 mod registry;
 
+use glass_bench_core::focus::Key;
+use glass_bench_core::geom::Rect;
+use glass_bench_core::input::{Event, KeyName, Mods, Point, TouchPhase};
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::nav::Destination;
 use tv_app::stage::Stage;
 use tv_app::view_settings::Pref;
-use tv_core::focus::Key;
-use tv_core::geom::Rect;
-use tv_core::input::{Event, KeyName, Mods, Point, TouchPhase};
 use tv_core::media::{FrontendRow, MediaId, SignalReading};
 
 const W: f32 = 1280.0;
@@ -158,10 +158,10 @@ fn about() -> App {
 
 fn playback_options() -> App {
     let options = (0..24)
-        .map(|i| tv_app::playback_options::PlanOption {
+        .map(|i| lumina_video_core::playback_plan::PlanOption {
             stage: "audio route".into(),
             name: format!("Dolby Digital Plus, 6 channels, decode {i}"),
-            state: tv_app::playback_options::OptionState::Alternative,
+            state: lumina_video_core::playback_plan::OptionState::Alternative,
             reason: "ranked below the chosen route".into(),
         })
         .collect::<Vec<_>>();

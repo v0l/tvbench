@@ -1,8 +1,8 @@
+use glass_bench_core::geom::Rect;
 use glass_bench_render::Painter;
 use glass_bench_widgets::look::glass_stack;
 use glass_bench_widgets::{Align, Id, Role, Space, SurfaceStyle, Tree};
 use glass_bench_widgets::{Query, Responses};
-use tv_core::geom::Rect;
 
 use crate::pane::Pane;
 use crate::theme::Hue;

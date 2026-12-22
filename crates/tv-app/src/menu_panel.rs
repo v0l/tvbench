@@ -1,7 +1,7 @@
+use glass_bench_core::geom::{Color, Rect};
 use glass_bench_render::Painter;
 use glass_bench_widgets::look::glass_stack;
 use glass_bench_widgets::{Align, Id, Query, Responses, Role, Space, SurfaceStyle, Tree};
-use tv_core::geom::{Color, Rect};
 
 use crate::overlay_view::{MENU_ROW_H, MenuItem};
 use crate::pane::Pane;

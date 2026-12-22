@@ -20,7 +20,7 @@ The audio and the video open their own connection to the source, so on a live st
 | Play, pause, seek, volume, mute, speed | `CorePlayer` for video, the audio pipe for sound; speed resamples the audio and scales the clock |
 | Audio tracks | FFmpeg streams, `MediaInfo::audio_tracks`; a switch reopens the audio decoder at the current position |
 | Embedded text subtitles | FFmpeg subtitle decoders, cues kept per stream |
-| External SRT and VTT | `tv_core::media_policy::subtitles` (lumina's `subtitles`) |
+| External SRT and VTT | `lumina_video_core::subtitles` |
 | Image subtitles (PGS, VOBSUB, DVB) | listed, not selectable, the provider should burn them in |
 | Chapters | FFmpeg chapters |
 | HLS and DASH variants | FFmpeg programs, lumina's adaptive controller, a pin selects one |
@@ -84,7 +84,7 @@ A live channel has no provider report, so the panel fills from the stream itself
 
 ## Audio description
 
-A track is an audio description when the PMT says so: the ISO 639 language descriptor audio type 3 (visual impaired commentary), or the AC-3 component type and AAC descriptor mix flags, read by `tv_core::audio_desc::PmtFinder` from the transport stream during the scan probe. Types 1 (clean effects) and 2 (hearing impaired) are never descriptions. Only when the PMT gives no type does the language code (`NAR`, `AD`, `QAD`, `VIS`) or the title decide. The real BBC One CI HD PMT tags its description track `NAR` with type 0, so the code is what catches it there. When the player picked such a track the session selects the first main track instead, preferring English, once per start; a later user choice is kept. The audio menu labels the track `Audio description`.
+A track is an audio description when the PMT says so: the ISO 639 language descriptor audio type 3 (visual impaired commentary), or the AC-3 component type and AAC descriptor mix flags, read by `lumina_video_core::audio_desc::PmtFinder` from the transport stream during the scan probe. Types 1 (clean effects) and 2 (hearing impaired) are never descriptions. Only when the PMT gives no type does the language code (`NAR`, `AD`, `QAD`, `VIS`) or the title decide. The real BBC One CI HD PMT tags its description track `NAR` with type 0, so the code is what catches it there. When the player picked such a track the session selects the first main track instead, preferring English, once per start; a later user choice is kept. The audio menu labels the track `Audio description`.
 
 ## Playback outlook
 

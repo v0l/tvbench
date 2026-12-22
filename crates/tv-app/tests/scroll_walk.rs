@@ -3,6 +3,7 @@ use std::sync::Arc;
 mod registry;
 
 use async_trait::async_trait;
+use glass_bench_core::focus::Key;
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::data::Data;
@@ -10,7 +11,6 @@ use tv_app::layout::Layout;
 use tv_app::nav::Destination;
 use tv_app::stage::Stage;
 use tv_core::epg::{EpgChannel, EpgEvent, EpgModel};
-use tv_core::focus::Key;
 use tv_core::media::{MediaId, MediaItem, MediaKind};
 use tv_core::provider::{
     Browse, Capability, Ctx, Details, DetailsCap, Health, HomeRow, Page, PageRequest, Provider,
@@ -26,7 +26,6 @@ const SIZES: [(f32, f32); 6] = [
     (412.0, 900.0),
     (2560.0, 1440.0),
 ];
-
 
 struct Shelves {
     shelves: usize,
@@ -441,7 +440,11 @@ fn check(name: &str, w: f32, h: f32, down: &[Stop], up: &[Stop]) {
     }
     if let Some(tol) = line_tolerance(name) {
         let Some((_, centre)) = steady_line(down) else {
-            assert!(name == "settings_long", "{name} {w}x{h}: no steady line (down {})", line(down));
+            assert!(
+                name == "settings_long",
+                "{name} {w}x{h}: no steady line (down {})",
+                line(down)
+            );
             return;
         };
         assert!(
@@ -451,7 +454,11 @@ fn check(name: &str, w: f32, h: f32, down: &[Stop], up: &[Stop]) {
     }
     if name.starts_with("home") {
         for s in down.iter().chain(up).filter(|s| s.row >= 2) {
-            assert!(s.centre < 0.6, "{} the focused rail sits at the bottom", at(s));
+            assert!(
+                s.centre < 0.6,
+                "{} the focused rail sits at the bottom",
+                at(s)
+            );
         }
         let last = down.last().unwrap();
         assert!(

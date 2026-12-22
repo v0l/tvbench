@@ -4,8 +4,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use glass_bench_render::Gpu;
+use lumina_video_core::player_api::PlayerEvent;
 use tv_app::lumina_player::LuminaPlayer;
-use tv_app::player::{Player, PlayerEvent};
+use tv_app::player::Player;
 use tv_core::provider::{Ctx, Provider};
 use tv_providers::tuner::book::{self, ChannelBook};
 use tv_providers::tuner::provider::{Tuner, build_backend};
@@ -30,7 +31,10 @@ fn play_real(name: &str, gpu: Arc<Gpu>, addr: &str, dir: &std::path::Path) {
     let tuner = Arc::new(Tuner::new("real", "Astra", backend));
     let ctx = Ctx::new(1);
     let chans = pollster::block_on(tuner.live().unwrap().channels(&ctx)).unwrap();
-    let c = chans.iter().find(|c| c.item.title == name).expect("service in the book");
+    let c = chans
+        .iter()
+        .find(|c| c.item.title == name)
+        .expect("service in the book");
     assert!(c.radio);
     let streams = pollster::block_on(tuner.playable().unwrap().streams(&ctx, &c.item.id)).unwrap();
     assert!(streams[0].audio_only);

@@ -10,8 +10,8 @@ use glass_bench_ui::{
     measure_segments, segmented_control,
 };
 use tv_core::epg::{BlockKind, EpgEvent, EpgModel};
-use tv_core::focus::{FocusGrid, Jump, Key, Nav, RowSpec};
-use tv_core::geom::Rect;
+use glass_bench_core::focus::{FocusGrid, Jump, Key, Nav, RowSpec};
+use glass_bench_core::geom::Rect;
 use tv_core::media::{MediaId, SignalReading};
 use tv_core::metadata::enricher::ProgrammeOutcome;
 use tv_core::scroll::{ScrollSpec, scroll_target};

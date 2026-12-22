@@ -97,7 +97,7 @@ Size budget, from the TV: `/media`, where installed apps and the app's data dir 
 
 Native dependencies for the target: `drm-sys` and `wayland-sys` load their libraries at run time or are unused, `alsa-sys` (through cpal) links `libasound.so.2`, `ffmpeg-sys-next` links the bundled FFmpeg, and there is no sqlite in the workspace.
 
-Player. The webOS build plays through `PresentedPlayer` on lumina's FFmpeg demuxer, audio decoder and audio output, with the picture on the TV's own decoder (see webos-play.md). The audio and subtitle policy modules are copied under `src/media_policy` for the build without lumina and stay the lumina ones on desktop.
+Player. The webOS build plays through the same player as every other build (`lumina_player.rs`); lumina's `PlayerBuilder` negotiates the platform layer route there, with lumina's FFmpeg demuxer, audio decoder and audio output and the picture on the TV's own decoder (see webos-play.md).
 
 ## Window, graphics and input backend
 

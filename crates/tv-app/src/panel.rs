@@ -1,6 +1,6 @@
+use glass_bench_core::focus::Key;
+use glass_bench_core::geom::Rect;
 use glass_bench_render::Painter;
-use tv_core::focus::Key;
-use tv_core::geom::Rect;
 use tv_core::media::MediaId;
 
 use crate::app::Env;
@@ -40,18 +40,18 @@ pub trait Panel {
     fn focus_at(&mut self, row: usize);
     fn rows(&self) -> Vec<PanelRow>;
     fn selected(&self) -> usize;
-    fn keyboard(&self) -> Option<&tv_core::setup::Keyboard> {
+    fn keyboard(&self) -> Option<&glass_bench_core::keyboard::Keyboard> {
         None
     }
-    fn edit(&mut self, _e: tv_core::text_field::Edit) {}
+    fn edit(&mut self, _e: glass_bench_core::text_field::Edit) {}
     fn submit(&mut self) -> PanelOutcome {
         PanelOutcome::None
     }
-    fn nav(&mut self, _n: tv_core::focus::Nav) {}
+    fn nav(&mut self, _n: glass_bench_core::focus::Nav) {}
     fn focus_cell(&mut self, row: usize, _col: usize) {
         self.focus_at(row);
     }
-    fn field(&self) -> Option<&tv_core::text_field::TextField> {
+    fn field(&self) -> Option<&glass_bench_core::text_field::TextField> {
         self.keyboard().map(|k| &k.field)
     }
     fn busy(&self) -> bool {

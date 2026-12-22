@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
+use glass_bench_core::geom::Rect;
+use glass_bench_render::Gpu;
 use tv_app::app::{App, RemoteLink};
 use tv_app::scenes::{SIZES, enter, rect_violations, rows_from, scenes, violations};
 use tv_app::stage::Stage;
-use tv_core::geom::Rect;
 use tv_remote::service::{Service, os_rng};
-use glass_bench_render::Gpu;
 
 type Boxes = Vec<(String, f32, f32, f32, f32)>;
 
@@ -24,7 +24,10 @@ fn hints_home_holds_at_phone_sizes() {
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     let mut failures = Vec::new();
     for (w, h) in [(390.0, 844.0), (412.0, 900.0)] {
-        let scene = scenes().into_iter().find(|s| s.name == "hints_home").unwrap();
+        let scene = scenes()
+            .into_iter()
+            .find(|s| s.name == "hints_home")
+            .unwrap();
         let mut app = App::stress();
         app.wait_loaded();
         enter(&mut app, &scene).unwrap();
@@ -115,7 +118,10 @@ fn the_fix_match_button_stays_inside_the_window_at_every_window_size() {
     let mut failures = Vec::new();
     let mut with_button = 0;
     for (w, h) in SIZES {
-        for scene in scenes().into_iter().filter(|s| s.name.starts_with("details_")) {
+        for scene in scenes()
+            .into_iter()
+            .filter(|s| s.name.starts_with("details_"))
+        {
             let mut app = App::stress();
             app.wait_loaded();
             enter(&mut app, &scene).unwrap();

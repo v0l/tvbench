@@ -1,10 +1,10 @@
+use glass_bench_core::focus::Key;
+use glass_bench_core::geom::Rect;
+use glass_bench_core::input::{Event, KeyName, Mods, Point};
 use tv_app::app::App;
 use tv_app::nav::Destination;
 use tv_app::stage::Stage;
 use tv_core::epg::{EpgChannel, EpgEvent, EpgModel};
-use tv_core::focus::Key;
-use tv_core::geom::Rect;
-use tv_core::input::{Event, KeyName, Mods, Point};
 use tv_core::media::MediaId;
 
 const T0: i64 = 1_800_000_000;
@@ -35,7 +35,8 @@ fn channels(n: usize) -> Vec<EpgChannel> {
             );
             let mut t = T0 - 3600;
             while t < T0 + 86400 {
-                c.events.push(EpgEvent::new(t, t + 1800, &format!("Programme {i} {t}")));
+                c.events
+                    .push(EpgEvent::new(t, t + 1800, &format!("Programme {i} {t}")));
                 t += 1800;
             }
             c.guide_loaded = true;
@@ -145,7 +146,7 @@ fn lower_cells(a: &App, h: f32) -> Vec<(usize, usize)> {
         .filter(|(r, c)| {
             *r < tv_app::view_settings::COLUMN_BASE
                 && a.slot_center(*r, *c)
-                .is_some_and(|p| p.y > h * 0.3 && p.y < h * 0.95 && p.x > 0.0)
+                    .is_some_and(|p| p.y > h * 0.3 && p.y < h * 0.95 && p.x > 0.0)
         })
         .collect()
 }
@@ -251,7 +252,10 @@ fn the_end_of_the_long_settings_page_shows_its_last_rows_and_no_actionable_cell_
     let p = a.paint(&mut st, W, H);
     let boxes = st.r.measured_text_boxes(&p);
     let v = a.settings_view().unwrap();
-    assert!((v.scroll_offset() - v.scroll_max()).abs() < 0.5, "not at the end");
+    assert!(
+        (v.scroll_offset() - v.scroll_max()).abs() < 0.5,
+        "not at the end"
+    );
     let rows = v.shown_row_labels();
     assert_eq!(rows.len(), v.shown_row_count());
     let last = rows.last().unwrap();
@@ -260,21 +264,41 @@ fn the_end_of_the_long_settings_page_shows_its_last_rows_and_no_actionable_cell_
             .iter()
             .any(|(t, x, y, _, h)| t == label && *x > 320.0 && *y >= 100.0 && *y + *h <= H)
     };
-    assert!(seen(&last.0), "the last row {:?} is not painted at the end", last.0);
-    let trailing_plain = rows.iter().rev().take_while(|(_, actionable)| !actionable).count();
+    assert!(
+        seen(&last.0),
+        "the last row {:?} is not painted at the end",
+        last.0
+    );
+    let trailing_plain = rows
+        .iter()
+        .rev()
+        .take_while(|(_, actionable)| !actionable)
+        .count();
     let first_plain = rows.len() - trailing_plain;
     for (label, _) in &rows[first_plain..] {
-        assert!(seen(label), "the trailing plain row {label:?} is not painted");
+        assert!(
+            seen(label),
+            "the trailing plain row {label:?} is not painted"
+        );
     }
     let actionable = rows.iter().filter(|(_, a)| *a).count();
     let built = a.focus_cells().len();
-    let on_screen = snapshot(&a).iter().filter(|(_, r)| r.bottom() > 0.0 && r.y < H).count();
-    assert!(actionable > 0 && built == 0, "{built} hit cells at the end, {actionable} actionable rows above");
+    let on_screen = snapshot(&a)
+        .iter()
+        .filter(|(_, r)| r.bottom() > 0.0 && r.y < H)
+        .count();
+    assert!(
+        actionable > 0 && built == 0,
+        "{built} hit cells at the end, {actionable} actionable rows above"
+    );
     assert_eq!(
         on_screen, 0,
         "every actionable row sits above the last plain rows at the end"
     );
-    assert!(trailing_plain > 0, "the page ends on plain rows, so no hit cell is correct");
+    assert!(
+        trailing_plain > 0,
+        "the page ends on plain rows, so no hit cell is correct"
+    );
     if let Ok(dir) = std::env::var("TVBENCH_STILLS_DIR") {
         st.r.render(&p).unwrap();
         let (fw, fh, rgba) = st.r.read_rgba().unwrap();
@@ -283,7 +307,11 @@ fn the_end_of_the_long_settings_page_shows_its_last_rows_and_no_actionable_cell_
     }
 }
 
-fn open_category(a: &mut App, st: &mut Stage, index: usize) -> (tv_app::settings_registry::CategoryId, f32) {
+fn open_category(
+    a: &mut App,
+    st: &mut Stage,
+    index: usize,
+) -> (tv_app::settings_registry::CategoryId, f32) {
     a.press(Key::Back);
     a.settle(0.5);
     for _ in 0..tv_app::settings_registry::REGISTRY.len() {
@@ -301,7 +329,9 @@ fn open_category(a: &mut App, st: &mut Stage, index: usize) -> (tv_app::settings
     a.press(Key::Select);
     a.settle(0.5);
     frames(a, st, W, H, 60);
-    let v = a.settings_view().unwrap_or_else(|| panic!("no settings view after opening category {index}"));
+    let v = a
+        .settings_view()
+        .unwrap_or_else(|| panic!("no settings view after opening category {index}"));
     (v.category(), v.scroll_max())
 }
 
@@ -339,7 +369,10 @@ fn a_short_page_changed_to_the_long_one_starts_at_the_top() {
     }
     frames(&mut a, &mut st, W, H, 60);
     let (_, short) = open_category(&mut a, &mut st, short_index);
-    assert!(short < 1.0, "the second page is meant to be short, max {short}");
+    assert!(
+        short < 1.0,
+        "the second page is meant to be short, max {short}"
+    );
     let (again, _) = open_category(&mut a, &mut st, long_index);
     assert_eq!(again, long_id);
     let v = a.settings_view().unwrap();
@@ -350,7 +383,9 @@ fn a_short_page_changed_to_the_long_one_starts_at_the_top() {
         v.scroll_offset()
     );
     assert!(
-        snapshot(&a).iter().any(|(_, r)| r.y >= 100.0 && r.bottom() <= H),
+        snapshot(&a)
+            .iter()
+            .any(|(_, r)| r.y >= 100.0 && r.bottom() <= H),
         "no first row on screen"
     );
 }
@@ -384,7 +419,10 @@ fn the_wheel_never_scrolls_past_either_end_on_any_list() {
                 .filter(|(_, x, y, _, h)| *x > 320.0 && *y > 130.0 && *y + *h <= H + 1.0)
                 .count()
         };
-        assert!(painted > 0, "{name}: the wheel scrolled every row off the screen");
+        assert!(
+            painted > 0,
+            "{name}: the wheel scrolled every row off the screen"
+        );
         for _ in 0..40 {
             wheel(&mut a, -5.0);
         }
@@ -408,7 +446,11 @@ fn wheel_then_pointer_then_click_then_keys_on_the_live_list() {
     let wheeled = a.live_view().unwrap().scroll_offset();
     assert!(wheeled > 0.0, "wheel down scrolls the list");
     frames(&mut a, &mut st, W, H, 60);
-    assert_eq!(a.live_view().unwrap().scroll_offset(), wheeled, "and it stops");
+    assert_eq!(
+        a.live_view().unwrap().scroll_offset(),
+        wheeled,
+        "and it stops"
+    );
 
     let cells = lower_cells(&a, H);
     let mut seen = Vec::new();
@@ -420,7 +462,10 @@ fn wheel_then_pointer_then_click_then_keys_on_the_live_list() {
         assert_eq!(a.live_view().unwrap().scroll_offset(), wheeled);
     }
     seen.dedup();
-    assert!(seen.len() > 1, "the highlight follows the pointer: {seen:?}");
+    assert!(
+        seen.len() > 1,
+        "the highlight follows the pointer: {seen:?}"
+    );
 
     let (r, c) = cells[0];
     let p = a.slot_center(r, c).unwrap();
@@ -428,7 +473,11 @@ fn wheel_then_pointer_then_click_then_keys_on_the_live_list() {
     click(&mut a);
     a.wait_loaded();
     frames(&mut a, &mut st, W, H, 60);
-    assert_eq!(a.live_view().unwrap().scroll_offset(), wheeled, "a click does not recentre");
+    assert_eq!(
+        a.live_view().unwrap().scroll_offset(),
+        wheeled,
+        "a click does not recentre"
+    );
     let clicked = a.live_view().unwrap().model.focus_row();
 
     key(&mut a, KeyName::Down);
@@ -444,7 +493,7 @@ fn wheel_then_pointer_then_click_then_keys_on_the_live_list() {
 fn click(a: &mut App) {
     for down in [true, false] {
         a.input(Event::PointerButton {
-            button: tv_core::input::Button::Left,
+            button: glass_bench_core::input::Button::Left,
             down,
         });
     }
@@ -478,10 +527,17 @@ fn journey_at(name: &str, w: f32, h: f32) {
     let moved = shift_between(&start, &a, name);
     assert!(moved > 1.0, "{name}: wheel down scrolls by {moved}");
     frames(&mut a, &mut st, w, h, 60);
-    assert!(unmoved(&wheeled, &a).is_ok(), "{name}: the wheel offset keeps drifting");
+    assert!(
+        unmoved(&wheeled, &a).is_ok(),
+        "{name}: the wheel offset keeps drifting"
+    );
 
     let cells = lower_cells(&a, h);
-    assert!(cells.len() > 1, "{name}: no rows under the pointer after the wheel: {:?}", snapshot(&a));
+    assert!(
+        cells.len() > 1,
+        "{name}: no rows under the pointer after the wheel: {:?}",
+        snapshot(&a)
+    );
     for (r, c) in cells.iter().take(6) {
         let p = a.slot_center(*r, *c).unwrap();
         move_to(&mut a, p);
@@ -509,7 +565,11 @@ fn journey_at(name: &str, w: f32, h: f32) {
         (now.y - at.y).abs() < 0.5,
         "{name}: a click recentred the list, {at:?} became {now:?}"
     );
-    assert_eq!(a.focused(), Some((r, c)), "{name}: click focuses the clicked cell");
+    assert_eq!(
+        a.focused(),
+        Some((r, c)),
+        "{name}: click focuses the clicked cell"
+    );
 
     let (forward, back) = if name == "search" {
         (Key::Right, Key::Left)
@@ -522,7 +582,11 @@ fn journey_at(name: &str, w: f32, h: f32) {
     assert_ne!(below, (r, c), "{name}: a key moves from the clicked cell");
     a.press(back);
     frames(&mut a, &mut st, w, h, 30);
-    assert_eq!(a.focused(), Some((r, c)), "{name}: Up returns to the clicked cell");
+    assert_eq!(
+        a.focused(),
+        Some((r, c)),
+        "{name}: Up returns to the clicked cell"
+    );
 }
 
 #[test]

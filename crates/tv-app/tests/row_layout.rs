@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
+use glass_bench_core::focus::Key;
+use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::stage::Stage;
-use tv_core::focus::Key;
-use glass_bench_render::Gpu;
 
 fn overlaps(a: &(String, f32, f32, f32, f32), b: &(String, f32, f32, f32, f32)) -> bool {
     let x = a.1 < b.1 + b.3 && b.1 < a.1 + a.3;
@@ -26,7 +26,9 @@ fn run(w: f32, h: f32) {
         app.settle(1.5);
         st.begin_frame(1.0 / 60.0);
         let p = app.paint(&mut st, w, h);
-        let nav = ["Search", "Home", "Movies", "Shows", "Library", "Live", "Settings"];
+        let nav = [
+            "Search", "Home", "Movies", "Shows", "Library", "Live", "Settings",
+        ];
         let lay = tv_app::layout::Layout::new(w, h, 0);
         for b in p.text_boxes() {
             if b.2 < 130.0 * lay.scale && !nav.contains(&b.0.as_str()) && !b.0.contains(':') {

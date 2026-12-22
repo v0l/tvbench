@@ -1,4 +1,4 @@
-use tv_core::focus::Key;
+use glass_bench_core::focus::Key;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Chip {

@@ -1,18 +1,25 @@
 use std::time::{Duration, Instant};
 
 use glass_bench_render::SCENE_FORMAT;
+use lumina_video_core::player_api::PlayerEvent;
 use tv_app::lumina_player::LuminaPlayer;
-use tv_app::player::{Player, PlayerEvent};
+use tv_app::player::Player;
 
 fn main() {
-    let _ = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).try_init();
+    let _ = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn"))
+        .try_init();
     let url = std::env::args().nth(1).expect("url");
     let secs: f64 = std::env::args()
         .nth(2)
         .and_then(|s| s.parse().ok())
         .unwrap_or(8.0);
-    if let Some(device) = std::env::var("PLAYCHECK_SINK").ok().filter(|d| !d.is_empty()) {
-        lumina_video_core::audio_output::set_preferred_output(lumina_video_core::audio_output::find_output_id(&device));
+    if let Some(device) = std::env::var("PLAYCHECK_SINK")
+        .ok()
+        .filter(|d| !d.is_empty())
+    {
+        lumina_video_core::audio_output::set_preferred_output(
+            lumina_video_core::audio_output::find_output_id(&device),
+        );
     } else if std::env::var_os("PLAYCHECK_REAL_AUDIO").is_none() {
         lumina_video_core::audio_output::set_null_output(true);
     }
@@ -20,13 +27,35 @@ fn main() {
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
-    let gpu = std::sync::Arc::new(lumina_video_core::capabilities::open_gpu(&instance, None, &lumina_video_core::capabilities::GpuSelection { pci_bus: std::env::var("TVBENCH_GPU_BUS").ok(), masked: wgpu::Features::empty() }).map(|(adapter, device, queue)| glass_bench_render::Gpu { instance, adapter, device, queue }).expect("gpu"));
+    let gpu = std::sync::Arc::new(
+        lumina_video_core::capabilities::open_gpu(
+            &instance,
+            None,
+            &lumina_video_core::capabilities::GpuSelection {
+                pci_bus: std::env::var("TVBENCH_GPU_BUS").ok(),
+                masked: wgpu::Features::empty(),
+            },
+        )
+        .map(|(adapter, device, queue)| glass_bench_render::Gpu {
+            instance,
+            adapter,
+            device,
+            queue,
+        })
+        .expect("gpu"),
+    );
     println!("adapter {}", gpu.adapter_name());
-    let hz: Option<f64> = std::env::var("PLAYCHECK_HZ").ok().and_then(|v| v.parse().ok());
+    let hz: Option<f64> = std::env::var("PLAYCHECK_HZ")
+        .ok()
+        .and_then(|v| v.parse().ok());
     let target = hz.map(|_| {
         gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: None,
-            size: wgpu::Extent3d { width: 320, height: 180, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width: 320,
+                height: 180,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -60,7 +89,11 @@ fn main() {
                     return;
                 }
                 PlayerEvent::Ended { .. } => println!("ended at {last_pos:.2}"),
-                PlayerEvent::Tracks(t) => println!("tracks {}: {:?}", t.len(), t.iter().map(|t| (&t.kind, t.id)).collect::<Vec<_>>()),
+                PlayerEvent::Tracks(t) => println!(
+                    "tracks {}: {:?}",
+                    t.len(),
+                    t.iter().map(|t| (&t.kind, t.id)).collect::<Vec<_>>()
+                ),
                 PlayerEvent::Chapters(c) => println!("chapters {}", c.len()),
                 PlayerEvent::Duration(d) => println!("duration {d:.2}"),
                 _ => {}
@@ -157,7 +190,13 @@ fn main() {
             println!("why software: {why}");
         }
         for (i, a) in d.attempts.iter().enumerate() {
-            println!("attempt {}: {} {}: {}", i + 1, a.decoder, a.device, a.result);
+            println!(
+                "attempt {}: {} {}: {}",
+                i + 1,
+                a.decoder,
+                a.device,
+                a.result
+            );
         }
     }
     p.stop();

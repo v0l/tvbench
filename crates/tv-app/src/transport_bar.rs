@@ -1,9 +1,9 @@
+use glass_bench_core::geom::{Color, Rect};
 use glass_bench_render::{Painter, TextStyle};
 use glass_bench_ui::{
     CaptionSpec, ChipState, SeekSpec, bubble, bubble_rect, caption, chip, chip_label, seek_bar,
     seek_times,
 };
-use tv_core::geom::{Color, Rect};
 
 use crate::layout::Layout;
 use crate::overlay::{Focus, Menu};

@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
+use glass_bench::winit_keys::{key_name, key_name_physical, mods_of};
 use glass_bench_render::Gpu;
+use lumina_video_core::player_api::PlayerEvent;
 use tv_app::app::App;
 use tv_app::device_input::InputRouter;
 use tv_app::overlay::{Focus, Menu};
-use tv_app::player::PlayerEvent;
 use tv_app::stage::Stage;
-use glass_bench::winit_keys::{key_name, key_name_physical, mods_of};
 use tv_core::media::MediaId;
 use winit::keyboard::{Key, ModifiersState, NamedKey, SmolStr};
 
@@ -74,7 +74,11 @@ impl Rig {
     }
 
     fn press_i(&mut self) {
-        self.press(Key::Character(SmolStr::new("i")), Some("i"), ModifiersState::empty());
+        self.press(
+            Key::Character(SmolStr::new("i")),
+            Some("i"),
+            ModifiersState::empty(),
+        );
     }
 
     fn stats_open(&self) -> bool {
@@ -90,10 +94,11 @@ fn the_info_entry_points_all_open_the_same_tab_for_each_kind_of_playback() {
     file.app.playback.session.as_mut().unwrap().chapters.clear();
     cases.push(("file", file, Menu::Stats));
     let mut chapters = Rig::new(false);
-    chapters.app.playback.session.as_mut().unwrap().chapters = vec![tv_app::player::ChapterMark {
-        start_secs: 0.0,
-        title: Some("One".into()),
-    }];
+    chapters.app.playback.session.as_mut().unwrap().chapters =
+        vec![lumina_video_core::player_api::ChapterMark {
+            start_secs: 0.0,
+            title: Some("One".into()),
+        }];
     cases.push(("file with chapters", chapters, Menu::Chapters));
     let live = Rig::new(true);
     cases.push(("live without a guide", live, Menu::Stats));
@@ -123,7 +128,10 @@ fn the_info_entry_points_all_open_the_same_tab_for_each_kind_of_playback() {
         let first_is_info_tab = |f: &Focus| f.menu().is_some_and(Menu::is_info_tab);
         for (how, got) in [
             ("key", &by_key),
-            ("programme click with no guide", &by_click_on_a_programme_card),
+            (
+                "programme click with no guide",
+                &by_click_on_a_programme_card,
+            ),
             ("chip", &by_chip),
         ] {
             if !first_is_info_tab(got) || (expect != Menu::Chapters && *got != want) {
@@ -137,7 +145,11 @@ fn the_info_entry_points_all_open_the_same_tab_for_each_kind_of_playback() {
 #[test]
 fn paused_playback_opens_the_same_tab() {
     let mut r = Rig::new(false);
-    r.press(Key::Named(NamedKey::Space), Some(" "), ModifiersState::empty());
+    r.press(
+        Key::Named(NamedKey::Space),
+        Some(" "),
+        ModifiersState::empty(),
+    );
     r.press_i();
     assert!(r.stats_open(), "focus {:?}", r.app.controls.overlay.focus);
 }
@@ -146,7 +158,10 @@ fn paused_playback_opens_the_same_tab() {
 fn the_info_chip_names_its_key_when_key_hints_are_on() {
     let mut r = Rig::new(false);
     let chips = tv_app::controls::chips_for(r.app.playback.session.as_ref().unwrap());
-    let at = chips.iter().position(|c| *c == tv_app::overlay::Chip::Info).unwrap();
+    let at = chips
+        .iter()
+        .position(|c| *c == tv_app::overlay::Chip::Info)
+        .unwrap();
     r.app.controls.overlay.focus = Focus::Bar(at);
     r.app.controls.overlay.idle = 0.0;
     r.frames(12);
@@ -165,7 +180,11 @@ fn space_pauses_with_the_bar_hidden_and_resumes() {
         actions.iter().filter(|a| a.as_str() == "pause").count()
     };
     assert_eq!(pauses(&r), 0);
-    r.press(Key::Named(NamedKey::Space), Some(" "), ModifiersState::empty());
+    r.press(
+        Key::Named(NamedKey::Space),
+        Some(" "),
+        ModifiersState::empty(),
+    );
     assert_eq!(pauses(&r), 1, "focus {:?}", r.app.controls.overlay.focus);
     r.press(Key::Named(NamedKey::Enter), None, ModifiersState::empty());
     assert_ne!(r.app.controls.overlay.focus, Focus::Hidden);
@@ -175,7 +194,11 @@ fn space_pauses_with_the_bar_hidden_and_resumes() {
 fn arrows_show_the_bar_and_seek_with_the_bar_hidden() {
     let mut r = Rig::new(false);
     r.hide_controls();
-    r.press(Key::Named(NamedKey::ArrowRight), None, ModifiersState::empty());
+    r.press(
+        Key::Named(NamedKey::ArrowRight),
+        None,
+        ModifiersState::empty(),
+    );
     assert_ne!(r.app.controls.overlay.focus, Focus::Hidden);
 }
 
@@ -194,7 +217,11 @@ fn alt_enter_and_ctrl_q_reach_fullscreen_and_quit() {
     let mut r = Rig::new(false);
     r.press(Key::Named(NamedKey::Enter), None, ModifiersState::ALT);
     assert!(r.app.take_fullscreen_toggle());
-    r.press(Key::Character(SmolStr::new("q")), Some("q"), ModifiersState::CONTROL);
+    r.press(
+        Key::Character(SmolStr::new("q")),
+        Some("q"),
+        ModifiersState::CONTROL,
+    );
     assert!(r.app.quit);
 }
 
@@ -224,7 +251,11 @@ fn page_up_and_page_down_change_channel_on_live_tv_and_do_nothing_on_a_file() {
     live.press(Key::Named(NamedKey::PageUp), None, ModifiersState::empty());
     assert_eq!(live.app.zap_requested(), Some(1));
     let mut live = Rig::new(true);
-    live.press(Key::Named(NamedKey::PageDown), None, ModifiersState::empty());
+    live.press(
+        Key::Named(NamedKey::PageDown),
+        None,
+        ModifiersState::empty(),
+    );
     assert_eq!(live.app.zap_requested(), Some(-1));
     let mut file = Rig::new(false);
     file.press(Key::Named(NamedKey::PageUp), None, ModifiersState::empty());
@@ -245,7 +276,12 @@ fn the_i_key_types_an_i_when_a_text_field_has_focus() {
     let mut router = InputRouter::new(None);
     for down in [true, false] {
         for e in router.window_keyboard(
-            key_name_physical(&Key::Character(SmolStr::new("i")), &winit::keyboard::PhysicalKey::Unidentified(winit::keyboard::NativeKeyCode::Unidentified)),
+            key_name_physical(
+                &Key::Character(SmolStr::new("i")),
+                &winit::keyboard::PhysicalKey::Unidentified(
+                    winit::keyboard::NativeKeyCode::Unidentified,
+                ),
+            ),
             down,
             false,
             Default::default(),
@@ -259,14 +295,30 @@ fn the_i_key_types_an_i_when_a_text_field_has_focus() {
 }
 
 #[test]
-fn the_i_key_on_a_live_channel_with_no_guide_shows_the_programme_message_and_right_reaches_playback() {
+fn the_i_key_on_a_live_channel_with_no_guide_shows_the_programme_message_and_right_reaches_playback()
+ {
     let mut r = Rig::new(true);
     r.press_i();
-    assert!(r.app.controls.overlay.focus.menu().is_some_and(Menu::is_info_tab));
-    r.press(Key::Named(NamedKey::ArrowRight), None, ModifiersState::empty());
+    assert!(
+        r.app
+            .controls
+            .overlay
+            .focus
+            .menu()
+            .is_some_and(Menu::is_info_tab)
+    );
+    r.press(
+        Key::Named(NamedKey::ArrowRight),
+        None,
+        ModifiersState::empty(),
+    );
     if !r.stats_open() {
         r.press(Key::Named(NamedKey::ArrowUp), None, ModifiersState::empty());
-        r.press(Key::Named(NamedKey::ArrowRight), None, ModifiersState::empty());
+        r.press(
+            Key::Named(NamedKey::ArrowRight),
+            None,
+            ModifiersState::empty(),
+        );
     }
     r.press_i();
     assert!(!matches!(r.app.controls.overlay.focus, Focus::Menu(..)));
@@ -281,8 +333,11 @@ fn a_non_latin_layout_still_opens_it_by_the_physical_i_key() {
     for down in [true, false] {
         r.at += 0.2;
         let key = glass_bench::winit_keys::key_name_physical(&logical, &physical);
-        assert_eq!(key, tv_core::input::KeyName::Char('i'));
-        for e in r.router.window_keyboard(key, down, false, Default::default(), None, r.at) {
+        assert_eq!(key, glass_bench_core::input::KeyName::Char('i'));
+        for e in r
+            .router
+            .window_keyboard(key, down, false, Default::default(), None, r.at)
+        {
             r.app.input(e);
         }
     }
@@ -331,7 +386,12 @@ fn the_i_key_on_a_live_channel_opens_an_info_tab_and_closes_it() {
     let mut r = Rig::new(true);
     r.press_i();
     assert!(
-        r.app.controls.overlay.focus.menu().is_some_and(Menu::is_info_tab),
+        r.app
+            .controls
+            .overlay
+            .focus
+            .menu()
+            .is_some_and(Menu::is_info_tab),
         "focus {:?}",
         r.app.controls.overlay.focus
     );

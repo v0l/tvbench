@@ -2,11 +2,11 @@ mod fake;
 
 use std::sync::Arc;
 
+use glass_bench_core::focus::Key;
+use glass_bench_core::input::{Button, Event, Point};
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::stage::Stage;
-use tv_core::focus::Key;
-use tv_core::input::{Button, Event, Point};
 use tv_core::registry::{CredentialStore, MemoryCredentials};
 use tv_core::sources::Book;
 use tv_core::sources::editor::{Row, Stage as Flow};
@@ -159,7 +159,7 @@ fn a_finger_drag_scrolls_a_source_flow_list() {
     a.press(Key::Select);
     frames(&mut a, &mut st, 3);
     let before = a.flow_row_offset();
-    use tv_core::input::TouchPhase;
+    use glass_bench_core::input::TouchPhase;
     let id = 1;
     a.input(Event::Touch {
         id,
@@ -230,7 +230,7 @@ fn the_radio_and_remote_action_rows_can_be_clicked_with_the_pointer() {
 
 #[test]
 fn a_touch_tap_while_the_flow_is_working_goes_back_to_the_form() {
-    use tv_core::input::TouchPhase;
+    use glass_bench_core::input::TouchPhase;
     let dir = std::env::temp_dir().join(format!("tvb-ptr6-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -266,7 +266,7 @@ fn a_touch_tap_while_the_flow_is_working_goes_back_to_the_form() {
 
 #[test]
 fn touch_taps_pick_a_found_tuner_card_and_the_address_card() {
-    use tv_core::input::TouchPhase;
+    use glass_bench_core::input::TouchPhase;
     use tv_core::sources::{Found, Values};
     let dir = std::env::temp_dir().join(format!("tvb-ptr7-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -333,7 +333,7 @@ fn touch_taps_pick_a_found_tuner_card_and_the_address_card() {
 
 #[test]
 fn a_touch_tap_on_cancel_leaves_the_source_form() {
-    use tv_core::input::TouchPhase;
+    use glass_bench_core::input::TouchPhase;
     let dir = std::env::temp_dir().join(format!("tvb-ptr5-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();

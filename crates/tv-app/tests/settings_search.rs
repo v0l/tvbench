@@ -1,5 +1,5 @@
+use glass_bench_core::input::Event;
 use tv_app::app::App;
-use tv_core::input::Event;
 use tv_app::settings_registry::CategoryId;
 use tv_app::settings_rows;
 use tv_app::view_settings::{Level, Pref};
@@ -32,10 +32,16 @@ fn a_deep_link_opens_the_row_from_any_screen() {
 fn a_deep_link_written_for_the_old_categories_still_opens_its_row() {
     let mut a = app();
     assert!(a.open_settings("video/reduced-motion"));
-    assert_eq!(a.settings_view().unwrap().category(), CategoryId::Accessibility);
+    assert_eq!(
+        a.settings_view().unwrap().category(),
+        CategoryId::Accessibility
+    );
     assert_eq!(focused_pref(&a), Some(Pref::ReducedMotion));
     assert!(a.open_settings("remote/key-hints"));
-    assert_eq!(a.settings_view().unwrap().category(), CategoryId::Accessibility);
+    assert_eq!(
+        a.settings_view().unwrap().category(),
+        CategoryId::Accessibility
+    );
     assert_eq!(focused_pref(&a), Some(Pref::KeyHints));
 }
 

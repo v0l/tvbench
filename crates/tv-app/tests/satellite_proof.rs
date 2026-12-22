@@ -1,18 +1,23 @@
 use std::sync::Arc;
 
+use glass_bench_core::input::{Event, KeyName, Mods};
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::stage::Stage;
 use tv_core::epg::{EpgChannel, EpgModel};
-use tv_core::input::{Event, KeyName, Mods};
 use tv_core::media::MediaId;
 use tv_core::metadata::Mode;
-use tv_providers::tuner::mpegts::{PACKET, SectionReader, is_hd, parse_bat, parse_sdt, service_kind};
+use tv_providers::tuner::mpegts::{
+    PACKET, SectionReader, is_hd, parse_bat, parse_sdt, service_kind,
+};
 
 #[test]
 #[ignore]
 fn first_twenty_channels_of_a_live_capture_with_real_logos() {
-    let (Ok(capture), Ok(shots)) = (std::env::var("TVBENCH_CAPTURE"), std::env::var("TVBENCH_SHOTS")) else {
+    let (Ok(capture), Ok(shots)) = (
+        std::env::var("TVBENCH_CAPTURE"),
+        std::env::var("TVBENCH_SHOTS"),
+    ) else {
         return;
     };
     let dir = std::env::temp_dir().join(format!("tvb-proof-cfg-{}", std::process::id()));
@@ -34,7 +39,15 @@ fn first_twenty_channels_of_a_live_capture_with_real_logos() {
             if let Some(sdt) = parse_sdt(&sec) {
                 ts = sdt.ts_id;
                 for s in sdt.services {
-                    names.insert(s.service_id, (s.name, is_hd(s.service_type), s.scrambled, service_kind(s.service_type)));
+                    names.insert(
+                        s.service_id,
+                        (
+                            s.name,
+                            is_hd(s.service_type),
+                            s.scrambled,
+                            service_kind(s.service_type),
+                        ),
+                    );
                 }
             }
             if let Some(b) = parse_bat(&sec) {
@@ -52,7 +65,10 @@ fn first_twenty_channels_of_a_live_capture_with_real_logos() {
             }
         }
     }
-    let mut rows: Vec<(u16, u16)> = numbers.into_iter().filter(|(sid, _)| names.contains_key(sid)).collect();
+    let mut rows: Vec<(u16, u16)> = numbers
+        .into_iter()
+        .filter(|(sid, _)| names.contains_key(sid))
+        .collect();
     rows.sort_by_key(|(sid, n)| (*n, *sid));
     rows.dedup_by_key(|(_, n)| *n);
     rows.truncate(20);
@@ -69,7 +85,10 @@ fn first_twenty_channels_of_a_live_capture_with_real_logos() {
         })
         .collect();
     for c in &channels {
-        println!("PROOF {} {} hd={} bouquets={:?}", c.number, c.name, c.hd, c.bouquets);
+        println!(
+            "PROOF {} {} hd={} bouquets={:?}",
+            c.number, c.name, c.hd, c.bouquets
+        );
     }
     let wanted: Vec<String> = channels.iter().map(|c| c.name.clone()).collect();
     let urls = tv_providers::logos::logo_urls(
@@ -107,7 +126,12 @@ fn first_twenty_channels_of_a_live_capture_with_real_logos() {
         }
         if w > 500.0 {
             for down in [true, false] {
-                a.input(Event::Key { key: KeyName::Up, down, mods: Mods::default(), repeat: false });
+                a.input(Event::Key {
+                    key: KeyName::Up,
+                    down,
+                    mods: Mods::default(),
+                    repeat: false,
+                });
             }
             a.settle(0.1);
         }

@@ -1,6 +1,6 @@
+use glass_bench_core::geom::{Color, Rect};
 use glass_bench_render::Painter;
 use glass_bench_ui::Glyph;
-use tv_core::geom::{Color, Rect};
 
 pub use crate::theme::icon_color;
 

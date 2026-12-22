@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
+use glass_bench_core::focus::Key;
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::nav::{Destination, Region};
 use tv_app::stage::Stage;
-use tv_core::focus::Key;
 
 const SIZES: [(f32, f32); 9] = [
     (1280.0, 720.0),
@@ -103,7 +103,12 @@ enum Pushed {
     Sources,
 }
 
-const PUSHED: [Pushed; 4] = [Pushed::Details, Pushed::Player, Pushed::Setup, Pushed::Sources];
+const PUSHED: [Pushed; 4] = [
+    Pushed::Details,
+    Pushed::Player,
+    Pushed::Setup,
+    Pushed::Sources,
+];
 
 #[test]
 fn every_pushed_screen_keeps_focus_and_back_returns() {
@@ -293,14 +298,14 @@ fn returning_from_details_restores_the_exact_card() {
 
 #[test]
 fn tapping_a_tab_focuses_the_menu_and_tapping_a_card_returns_to_content() {
-    use tv_core::input::{Button, Event};
+    use glass_bench_core::input::{Button, Event};
     let (w, h) = (1920.0, 1080.0);
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     let mut a = app_on(Destination::Home);
     st.begin_frame(1.0 / 60.0);
     let _ = a.paint(&mut st, w, h);
     let tab = a.menu_center(Destination::Movies.index()).unwrap();
-    let click = |a: &mut App, p: tv_core::input::Point| {
+    let click = |a: &mut App, p: glass_bench_core::input::Point| {
         a.input(Event::PointerMoved(p));
         a.input(Event::PointerButton {
             button: Button::Left,
@@ -358,7 +363,14 @@ fn the_menu_bar_is_the_same_rect_on_every_top_level_screen() {
                             && y.1 < x.1 + x.3 - 1.0
                             && x.2 < y.2 + y.4 - 1.0
                             && y.2 < x.2 + x.4 - 1.0;
-                        assert!(!hit, "shows {w}x{h}: {:?} {:?} overlaps {:?} {:?}", x.0, (x.1, x.3), y.0, (y.1, y.3));
+                        assert!(
+                            !hit,
+                            "shows {w}x{h}: {:?} {:?} overlaps {:?} {:?}",
+                            x.0,
+                            (x.1, x.3),
+                            y.0,
+                            (y.1, y.3)
+                        );
                     }
                 }
             }

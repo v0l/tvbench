@@ -6,18 +6,18 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use glass_bench_render::Painter;
-use tv_core::focus::{Focus, Key, Nav};
-use tv_core::geom::{Color, Rect};
-use tv_core::motion::{Tween, curve, time};
+use glass_bench_core::focus::{Focus, Key, Nav};
+use glass_bench_core::geom::{Color, Rect};
+use glass_bench_core::motion::{Tween, curve, time};
 use tv_core::netctl::{self, Event, Reply, Request, StaticIp};
 use tv_core::netstatus::{
     Check, NetBackend, NetSnapshot, WifiAp, internet_line, run_checks, summary,
 };
 use tv_core::network::{NetworkState, failure_text};
 use tv_core::provider::ProviderError;
-use tv_core::setup::Keyboard;
-use tv_core::setup::keyboard::Outcome as KeyOutcome;
-use tv_core::text_field::{Edit, TextField};
+use glass_bench_core::keyboard::Keyboard;
+use glass_bench_core::keyboard::Outcome as KeyOutcome;
+use glass_bench_core::text_field::{Edit, TextField};
 
 use crate::app::Env;
 use crate::jobs::Job;

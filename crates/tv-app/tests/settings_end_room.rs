@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
+use glass_bench_core::focus::Key;
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::layout::Layout;
 use tv_app::settings_registry as registry;
 use tv_app::stage::Stage;
-use tv_core::focus::Key;
 
 const SIZES: [(f32, f32); 5] = [
     (1280.0, 720.0),

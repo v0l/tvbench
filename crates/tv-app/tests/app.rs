@@ -1,6 +1,6 @@
+use glass_bench_core::focus::Key;
 use tv_app::app::App;
 use tv_app::view_details::POSTER;
-use tv_core::focus::Key;
 
 fn app() -> App {
     let mut a = App::new();
@@ -137,7 +137,10 @@ fn settings_toggle_reduced_motion_and_quality() {
     assert_eq!(a.screen_name(), "settings");
     a.go_to_settings_row(tv_app::view_settings::Pref::Quality);
     a.press(Key::Select);
-    assert_eq!(a.env.settings.quality, Some(glass_bench_render::Quality::Low));
+    assert_eq!(
+        a.env.settings.quality,
+        Some(glass_bench_render::Quality::Low)
+    );
     a.go_to_settings_row(tv_app::view_settings::Pref::ReducedMotion);
     a.press(Key::Select);
     assert!(a.env.settings.reduced);
@@ -262,8 +265,8 @@ fn library_card_opens_details_with_the_shared_transition() {
 
 #[test]
 fn play_starts_the_player_at_the_resume_point_and_back_stops_it() {
+    use lumina_video_core::player_api::PlayerEvent;
     use tv_app::playback::Phase;
-    use tv_app::player::PlayerEvent;
     let mut a = app();
     a.use_fake_player();
     a.press(Key::Select);
@@ -285,7 +288,7 @@ fn play_starts_the_player_at_the_resume_point_and_back_stops_it() {
 
 #[test]
 fn a_live_channel_plays_without_a_scrub_bar_and_ignores_seek() {
-    use tv_app::player::PlayerEvent;
+    use lumina_video_core::player_api::PlayerEvent;
     let mut a = app();
     a.use_fake_player();
     to_tabs(&mut a);
@@ -384,7 +387,7 @@ fn a_player_that_cannot_start_is_reported_without_a_stuck_screen() {
             fn set_audio(&mut self, _: i64) {}
             fn set_subtitle(&mut self, _: Option<i64>) {}
             fn stop(&mut self) {}
-            fn poll(&mut self) -> Vec<tv_app::player::PlayerEvent> {
+            fn poll(&mut self) -> Vec<lumina_video_core::player_api::PlayerEvent> {
                 Vec::new()
             }
             fn is_running(&self) -> bool {
@@ -512,8 +515,10 @@ fn a_slow_source_never_blocks_a_frame() {
     r.register_type(
         tv_core::sources::built_in_spec("slow", "Slow"),
         std::sync::Arc::new(move |c: &BuildContext<'_>| {
-            Ok(std::sync::Arc::new(Slow(Demo::with_id(&c.entry.id), slow_gates.clone()))
-                as std::sync::Arc<dyn tv_core::provider::Provider>)
+            Ok(
+                std::sync::Arc::new(Slow(Demo::with_id(&c.entry.id), slow_gates.clone()))
+                    as std::sync::Arc<dyn tv_core::provider::Provider>,
+            )
         }),
     );
     let cfg = tv_core::registry::Config::parse("[[provider]]\nid='s'\ntype='slow'\nname='Slow'\n")
@@ -526,7 +531,10 @@ fn a_slow_source_never_blocks_a_frame() {
         a.step(1.0 / 60.0);
         frames += 1;
     }
-    assert!(a.home_is_loading(), "the UI kept stepping while the source was held");
+    assert!(
+        a.home_is_loading(),
+        "the UI kept stepping while the source was held"
+    );
     gates.home.store(true, SeqCst);
     a.wait_loaded();
     assert!(!a.home_is_loading(), "home finished loading");
@@ -534,11 +542,18 @@ fn a_slow_source_never_blocks_a_frame() {
     a.press(Key::Down);
     a.press(Key::Down);
     a.press(Key::Select);
-    assert_eq!(a.details_open(), 1, "opening details did not wait for the source");
+    assert_eq!(
+        a.details_open(),
+        1,
+        "opening details did not wait for the source"
+    );
     for _ in 0..30 {
         a.step(1.0 / 60.0);
     }
-    assert!(a.is_busy(), "the details stayed loading while the source was held");
+    assert!(
+        a.is_busy(),
+        "the details stayed loading while the source was held"
+    );
     gates.details.store(true, SeqCst);
     a.wait_loaded();
     assert!(!a.is_busy());

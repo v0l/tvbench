@@ -1,13 +1,13 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use glass_bench_core::focus::Key;
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::data::Data;
 use tv_app::scenes::violations;
 use tv_app::stage::Stage;
 use tv_app::view_scan::ScanJob;
-use tv_core::focus::Key;
 use tv_core::media::MediaId;
 use tv_core::registry::{ProviderEntry, Registry};
 use tv_providers::tuner::book::{self, ChannelBook, Kind, Service};
@@ -211,7 +211,10 @@ fn journey_start_a_scan_see_progress_cancel_and_resume() {
     assert!(rows.len() >= 2, "{rows:?}");
     assert!(rows[0].detail.contains("new services"), "{rows:?}");
     assert!(rows[0].detail.contains("quality 73%"), "{rows:?}");
-    assert!(rows[0].title.contains("H") && rows[0].title.contains("22000"), "{rows:?}");
+    assert!(
+        rows[0].title.contains("H") && rows[0].title.contains("22000"),
+        "{rows:?}"
+    );
     assert!(rows[0].detail.starts_with("locked"), "{rows:?}");
     assert_eq!(rows[0].meter, Some(73));
     let v = scan_view();
@@ -473,7 +476,9 @@ fn journey_move_to_the_services_select_one_and_back_keeps_them() {
     let p = a.paint(&mut st, 1280.0, 720.0);
     let boxes = st.r.measured_text_boxes(&p);
     assert!(
-        boxes.iter().any(|b| b.0.contains("service id") && b.0.contains("pids")),
+        boxes
+            .iter()
+            .any(|b| b.0.contains("service id") && b.0.contains("pids")),
         "no detail line: {:?}",
         boxes.iter().map(|b| b.0.clone()).collect::<Vec<_>>()
     );
@@ -566,13 +571,18 @@ fn a_scan_that_cannot_save_shows_the_store_cause_on_two_lines_and_fits() {
             st.begin_frame(1.0 / 60.0);
             let p = a.paint(&mut st, w, h);
             let boxes = st.r.measured_text_boxes(&p);
-            let shown = boxes.iter().any(|b| b.0 == "The channel list could not be saved on this box");
+            let shown = boxes
+                .iter()
+                .any(|b| b.0 == "The channel list could not be saved on this box");
             if shown || std::time::Instant::now() > deadline {
                 break (p, boxes);
             }
         };
         let texts: Vec<String> = boxes.iter().map(|b| b.0.clone()).collect();
-        if !texts.iter().any(|t| t == "The channel list could not be saved on this box") {
+        if !texts
+            .iter()
+            .any(|t| t == "The channel list could not be saved on this box")
+        {
             failures.push(format!("{w}x{h}: no plain reason in {texts:?}"));
         }
         if !texts.iter().any(|t| t == &detail) {

@@ -212,8 +212,10 @@ fn a_direct_run_playing_a_fake_source_writes_the_metrics_line() {
         .start_playback_for_scene(tv_core::media::MediaId::new("demo", "movie-4"));
     lp.app.wait_loaded();
     lp.app.set_video_live(true);
-    lp.app.fake_event(tv_app::player::PlayerEvent::Duration(600.0));
-    lp.app.fake_event(tv_app::player::PlayerEvent::Position(2.0));
+    lp.app
+        .fake_event(lumina_video_core::player_api::PlayerEvent::Duration(600.0));
+    lp.app
+        .fake_event(lumina_video_core::player_api::PlayerEvent::Position(2.0));
     lp.tick_with(SDR, None, 0.016).unwrap();
     let line = lp.last_metrics_line.clone().expect("a metrics line");
     assert!(line.starts_with("metrics pos"), "{line}");
@@ -263,8 +265,10 @@ fn twenty_five_fps_video_switches_the_tv_to_fifty_hz_and_stopping_restores_it() 
         .start_playback_for_scene(tv_core::media::MediaId::new("demo", "movie-4"));
     lp.app.wait_loaded();
     lp.app.set_video_live(true);
-    lp.app.fake_event(tv_app::player::PlayerEvent::Duration(600.0));
-    lp.app.fake_event(tv_app::player::PlayerEvent::Position(2.0));
+    lp.app
+        .fake_event(lumina_video_core::player_api::PlayerEvent::Duration(600.0));
+    lp.app
+        .fake_event(lumina_video_core::player_api::PlayerEvent::Position(2.0));
     for _ in 0..4 {
         lp.tick_with(SDR, None, 0.016).unwrap();
     }
@@ -330,8 +334,10 @@ fn match_refresh_off_never_changes_the_mode() {
     lp.app
         .start_playback_for_scene(tv_core::media::MediaId::new("demo", "movie-4"));
     lp.app.set_video_live(true);
-    lp.app.fake_event(tv_app::player::PlayerEvent::Duration(600.0));
-    lp.app.fake_event(tv_app::player::PlayerEvent::Position(2.0));
+    lp.app
+        .fake_event(lumina_video_core::player_api::PlayerEvent::Duration(600.0));
+    lp.app
+        .fake_event(lumina_video_core::player_api::PlayerEvent::Position(2.0));
     for _ in 0..4 {
         lp.tick_with(SDR, None, 0.016).unwrap();
     }
@@ -389,10 +395,10 @@ fn idle_renders_nothing(reduced: bool, quality: Option<glass_bench_render::Quali
     lp.redraw_unchanged = false;
     let settled = lp.frames;
     for down in [true, false] {
-        lp.app.input(tv_core::input::Event::Key {
-            key: tv_core::input::KeyName::Right,
+        lp.app.input(glass_bench_core::input::Event::Key {
+            key: glass_bench_core::input::KeyName::Right,
             down,
-            mods: tv_core::input::Mods::default(),
+            mods: glass_bench_core::input::Mods::default(),
             repeat: false,
         });
     }

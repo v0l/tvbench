@@ -1,5 +1,5 @@
-use crate::input::{Event, KeyName, Mods};
 use crate::remote::*;
+use glass_bench_core::input::{Event, KeyName, Mods};
 
 const RC_RECORDING: &str = include_str!("../tests/fixtures/rc_ok_back.hex");
 const PROC_DEVICES: &str = include_str!("../tests/fixtures/proc_bus_input_devices.txt");

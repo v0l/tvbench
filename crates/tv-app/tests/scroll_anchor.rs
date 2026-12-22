@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
+use glass_bench_core::focus::Key;
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::layout::Layout;
 use tv_app::nav::Destination;
 use tv_app::stage::Stage;
-use tv_core::focus::Key;
 use tv_core::media::MediaId;
 
 const SIZES: [(f32, f32); 4] = [
@@ -157,7 +157,10 @@ fn a_short_library_does_not_push_the_focus_down() {
         let walked = walk(&mut a, &mut st, w, h, 3);
         let (_, _, first) = walked[1];
         for (n, _, f) in &walked[1..] {
-            assert!((f - first).abs() < 0.02, "{w}x{h} down {n}: {f:.2} vs {first:.2}");
+            assert!(
+                (f - first).abs() < 0.02,
+                "{w}x{h} down {n}: {f:.2} vs {first:.2}"
+            );
         }
         assert!(first < 0.5, "{w}x{h}: {first:.2}");
     }
@@ -193,7 +196,7 @@ fn registry_entry(d: Destination) -> Kind {
 
 #[test]
 fn every_registered_destination_follows_the_anchor_with_and_without_mouse_noise() {
-    use tv_core::input::{Event, Point};
+    use glass_bench_core::input::{Event, Point};
     for noise in [false, true] {
         for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
             for d in Destination::ALL {
@@ -204,7 +207,9 @@ fn every_registered_destination_follows_the_anchor_with_and_without_mouse_noise(
                 for n in 0..10 {
                     frames(&mut a, &mut st, w, h, 45);
                     let Some((row, col)) = a.focused() else { break };
-                    let Some(r) = a.slot_rect(row, col) else { break };
+                    let Some(r) = a.slot_rect(row, col) else {
+                        break;
+                    };
                     let lay = Layout::new(w, h, 0);
                     if matches!(registry_entry(d), Kind::Anchored(_)) {
                         assert!(

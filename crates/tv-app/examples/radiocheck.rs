@@ -1,7 +1,8 @@
 use std::time::{Duration, Instant};
 
+use lumina_video_core::player_api::PlayerEvent;
 use tv_app::lumina_player::LuminaPlayer;
-use tv_app::player::{Player, PlayerEvent};
+use tv_app::player::Player;
 
 fn main() {
     let url = std::env::args().nth(1).expect("url");
@@ -14,7 +15,8 @@ fn main() {
         backends: wgpu::Backends::VULKAN,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
-    let gpu = std::sync::Arc::new(glass_bench_render::Gpu::with_instance(instance, None).expect("gpu"));
+    let gpu =
+        std::sync::Arc::new(glass_bench_render::Gpu::with_instance(instance, None).expect("gpu"));
     let mut p = LuminaPlayer::new(gpu, glass_bench_render::SCENE_FORMAT);
     let started = Instant::now();
     p.start_audio_only(&url, 0).unwrap();
@@ -32,7 +34,9 @@ fn main() {
                 PlayerEvent::Tracks(t) => {
                     tracks = t
                         .iter()
-                        .map(|t| format!("{:?} {:?} Hz {:?} ch", t.codec, t.sample_rate, t.channels))
+                        .map(|t| {
+                            format!("{:?} {:?} Hz {:?} ch", t.codec, t.sample_rate, t.channels)
+                        })
                         .collect::<Vec<_>>()
                         .join(", ")
                 }

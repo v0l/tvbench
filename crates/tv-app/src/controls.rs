@@ -1,10 +1,10 @@
-use tv_core::focus::Key;
+use glass_bench_core::focus::Key;
 use tv_core::playback::{PlayMethod, QualityOption};
 
 use crate::overlay::{Action, Chip, Context, Focus, Menu, Overlay};
 use crate::overlay_view::{Fade, MenuItem, Subtitle};
 use crate::playback::{Phase, Playback, Session};
-use crate::player::{Aspect, Track};
+use lumina_video_core::player_api::{Aspect, Track};
 
 pub const SPEEDS: [f32; 6] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
@@ -119,7 +119,7 @@ pub const INFO_REFRESH_SECS: f32 = 1.0;
 pub fn fetch_cues(url: &str) -> Option<tv_core_subtitles::Cues> {
     let mut res = ureq::get(url).call().ok()?;
     let text = res.body_mut().read_to_string().ok()?;
-    let track = tv_core::media_policy::subtitles::SubtitleTrack::from_srt(&text).ok()?;
+    let track = lumina_video_core::subtitles::SubtitleTrack::from_srt(&text).ok()?;
     Some(tv_core_subtitles::Cues(
         track
             .cues
@@ -200,7 +200,7 @@ pub fn track_label(t: &Track) -> (String, String) {
         .unwrap_or_else(|| format!("Track {}", t.id + 1));
     let mut detail: Vec<String> = Vec::new();
     if let Some(c) = &t.codec {
-        let atmos = crate::player::atmos_core_suffix(c, t.title.as_deref());
+        let atmos = lumina_video_core::player_api::atmos_core_suffix(c, t.title.as_deref());
         match atmos {
             _ if t.atmos => detail.push(format!("{c} Atmos")),
             Some(s) => detail.push(format!("{c} ({s})")),
@@ -777,7 +777,7 @@ pub fn method_label(m: PlayMethod) -> &'static str {
 mod tests {
     use super::*;
     use crate::data::{Data, default_registry};
-    use crate::player::PlayerEvent;
+    use lumina_video_core::player_api::PlayerEvent;
     use tv_core::media::MediaId;
 
     fn playing(id: &str) -> (Playback, Data, Controls) {
@@ -798,7 +798,7 @@ mod tests {
     }
 
     fn tracks(pb: &Playback) {
-        use crate::player::Track;
+        use lumina_video_core::player_api::Track;
         let mut a1 = Track::new(0, "audio");
         a1.lang = Some("English".into());
         a1.selected = true;
@@ -905,11 +905,11 @@ mod tests {
     fn the_info_chip_opens_chapters_when_the_stream_has_them() {
         let (mut pb, d, mut c) = playing("movie-1");
         pb.push_event(PlayerEvent::Chapters(vec![
-            crate::player::ChapterMark {
+            lumina_video_core::player_api::ChapterMark {
                 start_secs: 0.0,
                 title: Some("One".into()),
             },
-            crate::player::ChapterMark {
+            lumina_video_core::player_api::ChapterMark {
                 start_secs: 100.0,
                 title: None,
             },
@@ -1059,7 +1059,7 @@ mod tests {
         std::fs::write(&file, "1\n00:00:01,000 --> 00:00:03,000\nBonjour\n").unwrap();
         let cues = fetch_cues(&format!("file://{}", file.display()));
         assert!(cues.is_none());
-        let parsed = tv_core::media_policy::subtitles::SubtitleTrack::from_srt(
+        let parsed = lumina_video_core::subtitles::SubtitleTrack::from_srt(
             "1\n00:00:01,000 --> 00:00:03,000\nBonjour\n",
         )
         .unwrap();
@@ -1118,7 +1118,7 @@ mod tests {
 
     #[test]
     fn unavailable_audio_tracks_are_marked_with_the_reason_and_never_picked() {
-        use crate::player::Track;
+        use lumina_video_core::player_api::Track;
         let (mut pb, d, mut c) = playing("movie-1");
         let mut a1 = Track::new(0, "audio");
         a1.lang = Some("English".into());

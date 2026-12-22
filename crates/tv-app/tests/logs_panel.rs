@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
+use glass_bench_core::focus::Key;
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::logging;
 use tv_app::stage::Stage;
 use tv_app::view_settings::Pref;
-use tv_core::focus::Key;
 
 fn config(name: &str) -> std::path::PathBuf {
     let d = std::env::temp_dir().join(format!("tvb-logs-panel-{name}-{}", std::process::id()));

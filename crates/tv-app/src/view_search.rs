@@ -1,9 +1,9 @@
+use glass_bench_core::focus::{Action, Align, FocusGrid, Key, RowSpec};
+use glass_bench_core::geom::Rect;
+use glass_bench_core::motion::{Tween, curve, time};
 use glass_bench_core::scroll::Scroller;
 use glass_bench_render::Painter;
-use tv_core::focus::{Action, Align, FocusGrid, Key, RowSpec};
-use tv_core::geom::Rect;
 use tv_core::media::MediaItem;
-use tv_core::motion::{Tween, curve, time};
 
 use crate::app::Env;
 use crate::data::Data;
@@ -17,7 +17,7 @@ use crate::view_library::{CARD, COLS, PITCH_X, poster_scroll};
 use glass_bench_core::input::Point;
 use glass_bench_core::router::{Hits, Reaction, Surface};
 use glass_bench_core::scroll::FocusVia;
-use tv_core::text_field::{Edit, TextField};
+use glass_bench_core::text_field::{Edit, TextField};
 
 const KEYS: [&str; 4] = ["abcdefg", "hijklmn", "opqrstu", "vwxyz  "];
 pub const KEY_ROWS: usize = 4;
@@ -217,7 +217,7 @@ impl SearchView {
         self.yscroll.scroll_to(target);
     }
 
-    fn after_move(&mut self, before: tv_core::focus::Focus, reduced: bool) {
+    fn after_move(&mut self, before: glass_bench_core::focus::Focus, reduced: bool) {
         self.anim.follow(&self.grid, before);
         self.retarget(reduced);
     }
@@ -520,7 +520,7 @@ impl Surface for SearchView {
         true
     }
 
-    fn navigate(&mut self, n: tv_core::focus::Nav) -> bool {
+    fn navigate(&mut self, n: glass_bench_core::focus::Nav) -> bool {
         let before = self.grid.focus();
         let moved = self.grid.navigate(n);
         if moved {

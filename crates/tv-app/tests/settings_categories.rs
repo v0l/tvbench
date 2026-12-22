@@ -1,8 +1,9 @@
 use std::sync::{Arc, Mutex};
 
+use glass_bench_core::focus::Key;
 use glass_bench_render::Gpu;
 use tv_app::app::App;
-use tv_app::audio_control::{AudioControl, Row, FakeServer, ServerState, SinkInfo};
+use tv_app::audio_control::{AudioControl, FakeServer, Row, ServerState, SinkInfo};
 use tv_app::scenes::violations;
 use tv_app::settings_registry::{self as registry, CategoryId};
 use tv_app::stage::Stage;
@@ -10,7 +11,6 @@ use tv_app::view_settings::{Level, Pref};
 use tv_core::audio::host::{Host, Os, Server};
 use tv_core::audio::outputs::FakeOutputs;
 use tv_core::audio::settings::{AudioSettings, SinkTarget};
-use tv_core::focus::Key;
 
 const SIZES: [(f32, f32); 5] = [
     (1280.0, 720.0),
@@ -63,7 +63,10 @@ fn first_pref(cat: CategoryId) -> Option<Pref> {
 fn settle_until(a: &mut App, done: impl Fn(&App) -> bool) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
     while !done(a) {
-        assert!(std::time::Instant::now() < deadline, "the test sound never finished");
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the test sound never finished"
+        );
         a.settle(0.1);
     }
 }
@@ -146,7 +149,10 @@ fn journey_settings_audio_test_sound_pick_another_sink_and_restart_keeps_it() {
     a.press(Key::Select);
     settle_until(&mut a, |a| a.env.audio.last_test.is_some());
     assert_eq!(a.env.audio.last_test, Some(Ok(())));
-    assert_eq!(played.lock().unwrap().as_slice(), [SinkTarget::SystemDefault]);
+    assert_eq!(
+        played.lock().unwrap().as_slice(),
+        [SinkTarget::SystemDefault]
+    );
     assert_eq!(a.env.audio.value(Row::TestSound), "Played");
     assert_eq!(a.env.audio.hint(Row::TestSound), "You should hear a tone");
 
@@ -250,7 +256,10 @@ fn stills_of_other_categories_are_written() {
     std::fs::create_dir_all(shots).unwrap();
     for (name, pref) in [
         ("video", Pref::Quality),
-        ("subtitles", Pref::Subtitle(tv_app::subtitle_prefs::Row::Size)),
+        (
+            "subtitles",
+            Pref::Subtitle(tv_app::subtitle_prefs::Row::Size),
+        ),
         ("updates", Pref::Updates),
     ] {
         let mut a = app(dir.path());
@@ -278,7 +287,12 @@ fn stills_of_every_category_at_every_size_when_asked() {
     let dir = tempfile::tempdir().unwrap();
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     let ctx = registry::everything_on();
-    for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0), (390.0, 844.0), (412.0, 900.0)] {
+    for (w, h) in [
+        (1280.0, 720.0),
+        (1920.0, 1080.0),
+        (390.0, 844.0),
+        (412.0, 900.0),
+    ] {
         for cat in registry::visible_categories(&ctx) {
             let mut a = app(dir.path());
             if let Some(p) = first_pref(cat)
@@ -368,7 +382,12 @@ fn every_category_fits_at_every_size_with_no_cut_or_overlapping_text() {
                 failures.push(format!("{w}x{h} {cat:?}: {v}"));
             }
             for t in st.r.truncated_texts(&p) {
-                if !t.contains("Direct ALSA") && !t.contains("Stored output") && !t.contains("Stress library") && !t.contains("System and updates") && t.chars().count() < 40 {
+                if !t.contains("Direct ALSA")
+                    && !t.contains("Stored output")
+                    && !t.contains("Stress library")
+                    && !t.contains("System and updates")
+                    && t.chars().count() < 40
+                {
                     failures.push(format!("{w}x{h} {cat:?}: truncated {t:?}"));
                 }
             }

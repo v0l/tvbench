@@ -1,8 +1,8 @@
 use std::sync::{Arc, Mutex};
 
+use glass_bench_core::focus::Key;
 use tv_app::app::App;
 use tv_app::launch_app::{FakeLauncher, LaunchPlan};
-use tv_core::focus::Key;
 
 fn app_with_launcher(fail: bool) -> (App, Arc<Mutex<Vec<LaunchPlan>>>) {
     let mut a = App::new();

@@ -1,8 +1,9 @@
 use std::time::{Duration, Instant};
 
 use glass_bench_render::{Gpu, SCENE_FORMAT};
+use lumina_video_core::player_api::PlayerEvent;
 use tv_app::lumina_player::LuminaPlayer;
-use tv_app::player::{Player, PlayerEvent};
+use tv_app::player::Player;
 
 fn main() {
     tv_app::logging::init_console();
@@ -26,7 +27,7 @@ fn main() {
     if !real {
         player
             .pin_decoder(Some(
-                &tv_core::media_policy::decode_attempts::DecodeCandidate::software("software", 0),
+                &lumina_video_core::decode_attempts::DecodeCandidate::software("software", 0),
             ))
             .ok();
     }

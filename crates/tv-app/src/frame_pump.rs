@@ -219,7 +219,7 @@ const HISTORY: usize = 120;
 const MIN_BASELINE: usize = 30;
 const NOTICEABLE_INTERVALS: f32 = 24.0;
 
-pub use lumina_video_core::present_meter::{WaitStats, wait_stats};
+use lumina_video_core::present_meter::{WaitStats, wait_stats};
 
 pub fn busy_threshold_ms(baseline: WaitStats, interval_ms: f32) -> f32 {
     baseline.p95_ms + interval_ms

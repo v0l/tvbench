@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
+use glass_bench_core::focus::Key;
+use glass_bench_core::input::{Event, Mods, Point};
 use glass_bench_render::Gpu;
+use lumina_video_core::player_api::PlayerEvent;
 use tv_app::app::App;
 use tv_app::overlay::{Focus, Menu};
-use tv_app::player::PlayerEvent;
 use tv_app::stage::Stage;
-use tv_core::focus::Key;
-use tv_core::input::{Event, Mods, Point};
 use tv_core::media::MediaId;
 
 const SIZES: [(f32, f32); 5] = [

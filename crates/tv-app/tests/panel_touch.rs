@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
+use glass_bench_core::input::{Event, Point, TouchPhase};
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::stage::Stage;
-use tv_core::input::{Event, Point, TouchPhase};
 use tv_core::media::{FrontendRow, SignalReading};
 
 fn frames(a: &mut App, st: &mut Stage, n: usize) {

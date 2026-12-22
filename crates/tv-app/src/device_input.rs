@@ -9,8 +9,8 @@ use std::thread;
 #[cfg(feature = "os")]
 use std::time::Duration;
 
-use tv_core::input::Event;
-use tv_core::input::{KeyName, Mods};
+use glass_bench_core::input::Event;
+use glass_bench_core::input::{KeyName, Mods};
 use tv_core::remote::{Dedup, Source};
 #[cfg(feature = "os")]
 use tv_core::remote::{

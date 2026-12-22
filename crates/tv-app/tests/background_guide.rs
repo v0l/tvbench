@@ -2,9 +2,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use glass_bench_core::focus::Key;
 use tv_app::app::App;
 use tv_app::data::Data;
-use tv_core::focus::Key;
 use tv_core::registry::{ProviderEntry, Registry};
 use tv_providers::tuner::book::{self, ChannelBook, GuideCache, Kind, Service};
 use tv_providers::tuner::mpegts::{PACKET, Polarisation};
@@ -13,7 +13,8 @@ use tv_providers::tuner::{
     FrontendCaps, Reading, System, TsStream, Tune, TunerBackend, TunerError,
 };
 
-const CAPTURE: &[u8] = include_bytes!("../../tv-providers/tests/fixtures/satip/astra_10847_v_tables.ts");
+const CAPTURE: &[u8] =
+    include_bytes!("../../tv-providers/tests/fixtures/satip/astra_10847_v_tables.ts");
 
 #[derive(Default)]
 struct Log {
@@ -132,7 +133,13 @@ fn app_in(dir: &std::path::Path, log: Arc<Log>, write_book: bool) -> (App, std::
             Polarisation::Vertical,
         ));
     }
-    services.push(service("far", 90, 9001, 11_000_000, Polarisation::Horizontal));
+    services.push(service(
+        "far",
+        90,
+        9001,
+        11_000_000,
+        Polarisation::Horizontal,
+    ));
     if write_book {
         ChannelBook {
             services,
@@ -192,11 +199,19 @@ fn the_guide_fills_in_the_background_with_no_key_press_yields_on_a_tune_and_resu
     run_until(&mut a, "the first transponder", |_| cached() > 10);
     run_until(&mut a, "the grid to show events", |a| {
         a.live_view().is_some_and(|v| {
-            v.model.channels().iter().filter(|c| !c.events.is_empty()).count() >= 3
+            v.model
+                .channels()
+                .iter()
+                .filter(|c| !c.events.is_empty())
+                .count()
+                >= 3
         })
     });
     assert!(
-        a.live_view().unwrap().guide_status().contains("Guide updating")
+        a.live_view()
+            .unwrap()
+            .guide_status()
+            .contains("Guide updating")
             || a.live_view().unwrap().guide_status().contains("Guide"),
         "{}",
         a.live_view().unwrap().guide_status()
@@ -204,7 +219,9 @@ fn the_guide_fills_in_the_background_with_no_key_press_yields_on_a_tune_and_resu
     assert_eq!(a.live_view().unwrap().refreshes_started, 0);
 
     let tunes_before = log.tunes.lock().unwrap().len();
-    run_until(&mut a, "a tuner opening", |_| log.open.load(Ordering::SeqCst) == 1);
+    run_until(&mut a, "a tuner opening", |_| {
+        log.open.load(Ordering::SeqCst) == 1
+    });
     let id = a.live_view().unwrap().model.channel(0).unwrap().id.clone();
     a.live_view_mut().unwrap().model.jump_to_row(0);
     a.press(Key::Down);
@@ -213,7 +230,9 @@ fn the_guide_fills_in_the_background_with_no_key_press_yields_on_a_tune_and_resu
     let _ = (tunes_before, id);
     assert!(a.playing.is_some());
     let at_tune = log.tunes.lock().unwrap().len();
-    run_until(&mut a, "the worker to let go", |_| log.open.load(Ordering::SeqCst) <= 1);
+    run_until(&mut a, "the worker to let go", |_| {
+        log.open.load(Ordering::SeqCst) <= 1
+    });
     std::thread::sleep(Duration::from_millis(200));
     a.settle(2.0);
     assert!(!a.guide.running(), "no background read while watching");
@@ -223,14 +242,19 @@ fn the_guide_fills_in_the_background_with_no_key_press_yields_on_a_tune_and_resu
     );
     let steps = a.guide.steps_started;
     a.settle(15.0);
-    assert_eq!(a.guide.steps_started, steps, "paused for as long as the stream plays");
+    assert_eq!(
+        a.guide.steps_started, steps,
+        "paused for as long as the stream plays"
+    );
 
     a.press(Key::Back);
     a.press(Key::Back);
     a.settle(0.5);
     assert!(a.playing.is_none());
     a.settle(10.5);
-    run_until(&mut a, "the worker to resume", |a| a.guide.steps_started > steps);
+    run_until(&mut a, "the worker to resume", |a| {
+        a.guide.steps_started > steps
+    });
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -253,10 +277,18 @@ fn a_restart_shows_the_cached_guide_at_once() {
     b.open_tab(tv_app::nav::Destination::Live.index());
     run_until(&mut b, "events from the cache", |b| {
         b.live_view().is_some_and(|v| {
-            v.model.channels().iter().filter(|c| !c.events.is_empty()).count() >= 3
+            v.model
+                .channels()
+                .iter()
+                .filter(|c| !c.events.is_empty())
+                .count()
+                >= 3
         })
     });
-    assert!(log2.tunes.lock().unwrap().is_empty(), "no tuner needed to show the cache");
+    assert!(
+        log2.tunes.lock().unwrap().is_empty(),
+        "no tuner needed to show the cache"
+    );
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -274,6 +306,10 @@ fn a_tuner_with_no_transponders_is_asked_once_a_minute_not_every_frame() {
         std::thread::sleep(Duration::from_millis(3));
     }
     assert!(a.guide.steps_started >= 1, "the worker never asked");
-    assert!(a.guide.steps_started <= 3, "{} steps in a simulated minute", a.guide.steps_started);
+    assert!(
+        a.guide.steps_started <= 3,
+        "{} steps in a simulated minute",
+        a.guide.steps_started
+    );
     let _ = std::fs::remove_dir_all(dir);
 }

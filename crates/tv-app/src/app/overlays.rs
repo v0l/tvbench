@@ -1,7 +1,7 @@
+use glass_bench_core::geom::Rect;
+use glass_bench_core::input::Device;
 use glass_bench_render::Painter;
 use glass_bench_ui::Hint;
-use tv_core::geom::Rect;
-use tv_core::input::Device;
 
 use super::{App, Page};
 use crate::layout::Layout;

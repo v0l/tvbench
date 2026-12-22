@@ -1,7 +1,7 @@
+use glass_bench_core::focus::{InputConfig, Key, KeyEvent, KeyState};
+use glass_bench_core::geom::Rect;
+use glass_bench_core::idle::IdleClock;
 use glass_bench_render::{Painter, Quality};
-use tv_core::focus::{InputConfig, Key, KeyEvent, KeyState};
-use tv_core::geom::Rect;
-use tv_core::idle::IdleClock;
 use tv_core::media::{MediaId, MediaItem};
 
 use crate::data::{Data, default_registry};
@@ -42,7 +42,7 @@ pub struct Env {
     pub cec: crate::cec_link::CecLink,
     #[cfg(feature = "os")]
     pub power: Option<crate::power_health::PowerHealth>,
-    pub ladder: crate::quality_ladder::Ladder,
+    pub ladder: glass_bench_render::governor::Ladder,
     pub audio: crate::audio_control::AudioControl,
     pub network: tv_core::network::NetworkStatus,
     pub network_state: tv_core::network::NetworkState,
@@ -182,7 +182,7 @@ pub struct App {
     network_view: Option<Box<crate::view_network::NetworkView>>,
     pub book: tv_core::sources::Book,
     home_load: Option<HomeLoader>,
-    saved_focus: Option<(tv_core::focus::Focus, Option<(usize, usize)>)>,
+    saved_focus: Option<(glass_bench_core::focus::Focus, Option<(usize, usize)>)>,
     sources_failing: bool,
     details: Vec<DetailsView>,
     panel: Option<Box<dyn crate::panel::Panel>>,
@@ -209,7 +209,6 @@ pub struct App {
     video_live: bool,
     pub video_backdrop: Option<(glass_bench_render::TextureId, (u32, u32))>,
     lumina: bool,
-    presented: bool,
     persist_dir: Option<std::path::PathBuf>,
     quality_pinned_for_run: bool,
     saved_simple: Option<SimpleSettings>,
@@ -218,7 +217,7 @@ pub struct App {
     paint_size: (u32, u32),
     pub render_scale_override: Option<f32>,
     pub quit: bool,
-    input: tv_core::input::Input,
+    input: glass_bench_core::input::Input,
     clipboard: Box<dyn crate::clipboard::Clipboard>,
     opener: crate::open_url::Opener,
     hint_age: f32,
@@ -456,7 +455,7 @@ impl App {
             cec: crate::cec_link::CecLink::new(None),
             #[cfg(feature = "os")]
             power: None,
-            ladder: crate::quality_ladder::Ladder::new(
+            ladder: glass_bench_render::governor::Ladder::new(
                 Quality::from_env_var("TVBENCH_QUALITY").unwrap_or(Quality::High),
             ),
             audio: crate::audio_control::AudioControl::empty(),
@@ -500,7 +499,7 @@ impl App {
             sources_failing: false,
             details: Vec::new(),
             panel: None,
-            planner: crate::playback_options::default_planner(),
+            planner: crate::playback_options::planner_for(None),
             zap_list: Vec::new(),
             zap_job: None,
             zap_pending: None,
@@ -523,7 +522,6 @@ impl App {
             video_live: false,
             video_backdrop: None,
             lumina: false,
-            presented: false,
             persist_dir: None,
             quality_pinned_for_run: false,
             saved_simple: None,
@@ -534,7 +532,7 @@ impl App {
             paint_size: (0, 0),
             render_scale_override: None,
             quit: false,
-            input: tv_core::input::Input::new(std::env::var("TVBENCH_KIOSK").is_ok()),
+            input: glass_bench_core::input::Input::new(std::env::var("TVBENCH_KIOSK").is_ok()),
             clipboard: Box::new(crate::clipboard::MemoryClipboard::default()),
             opener: crate::open_url::none,
             hint_age: 99.0,
@@ -1138,11 +1136,11 @@ impl App {
 
     pub fn type_text(&mut self, text: &str) {
         self.wake();
-        self.apply_edit(tv_core::text_field::Edit::Insert(text.to_string()));
+        self.apply_edit(glass_bench_core::text_field::Edit::Insert(text.to_string()));
     }
 
     pub fn backspace(&mut self) {
-        self.apply_edit(tv_core::text_field::Edit::Backspace { word: false });
+        self.apply_edit(glass_bench_core::text_field::Edit::Backspace { word: false });
     }
 
     fn network_in_text_entry(&self) -> bool {
@@ -1899,7 +1897,7 @@ impl App {
         self.playback = Playback::with_fake();
     }
 
-    pub fn fake_event(&self, e: crate::player::PlayerEvent) {
+    pub fn fake_event(&self, e: lumina_video_core::player_api::PlayerEvent) {
         self.playback.push_event(e);
     }
 
@@ -1947,7 +1945,9 @@ impl App {
         if let Some(s) = self.playback.session.as_mut() {
             s.chapters.clear();
         }
-        self.fake_event(crate::player::PlayerEvent::Chapters(Vec::new()));
+        self.fake_event(lumina_video_core::player_api::PlayerEvent::Chapters(
+            Vec::new(),
+        ));
         self.settle(0.1);
     }
 
@@ -2008,8 +2008,8 @@ impl App {
         let Some(fake) = self.playback.fake.clone() else {
             return;
         };
-        fake.lock().unwrap().reading = crate::player::PipelineReading {
-            decoder: Some(crate::player::DecoderPick::named(
+        fake.lock().unwrap().reading = lumina_video_core::player_api::PipelineReading {
+            decoder: Some(lumina_video_core::player_api::DecoderPick::named(
                 "hwmedia:v4l2 with-a-very-long-backend-name on /dev/video19",
                 true,
             )),
@@ -2130,7 +2130,7 @@ impl App {
         );
     }
 
-    pub fn play_stats(&self) -> Option<crate::player::PipelineReading> {
+    pub fn play_stats(&self) -> Option<lumina_video_core::player_api::PipelineReading> {
         if !self.playback.is_active() {
             return None;
         }
@@ -2243,13 +2243,15 @@ impl App {
     }
 
     pub fn tick_playback(&mut self) {
-        if self.presented {
+        let on_layer = self.playback.player.shows_on_platform_layer();
+        if on_layer {
             let (w, h) = self.paint_size;
             let video = self.playback.player.video_size();
-            let rect = crate::presented_player::video_rect(video, (w, h), self.controls.aspect);
+            let rect =
+                lumina_video_core::player_api::video_rect(video, (w, h), self.controls.aspect);
             self.playback.player.set_video_rect(rect);
         }
-        if self.lumina || self.presented {
+        if self.lumina {
             self.video_live =
                 self.playback.session.as_ref().is_some_and(|s| {
                     s.position > 0.0 || s.phase != crate::playback::Phase::Starting
@@ -2339,7 +2341,7 @@ impl App {
                             .get(&crate::nav::Destination::Home)
                             .map(|m| {
                                 (
-                                    tv_core::focus::Focus {
+                                    glass_bench_core::focus::Focus {
                                         row: m.row,
                                         col: m.col,
                                     },
@@ -2504,33 +2506,49 @@ impl App {
                 .is_some_and(|s| !matches!(s.phase, Phase::Starting | Phase::Failed(_)))
     }
 
-    #[cfg(any(feature = "desktop", feature = "android", feature = "ios"))]
+    #[cfg(any(
+        feature = "desktop",
+        feature = "android",
+        feature = "ios",
+        feature = "webos"
+    ))]
     pub fn use_lumina(&mut self, gpu: std::sync::Arc<glass_bench_render::Gpu>, st: &mut Stage) {
-        let player = crate::lumina_player::LuminaPlayer::new(gpu, glass_bench_render::SCENE_FORMAT);
+        let layer = lumina_video_core::player_builder::PresentedLayer::platform(self.paint_size);
+        self.use_lumina_layered(gpu, st, layer);
+    }
+
+    #[cfg(any(
+        feature = "desktop",
+        feature = "android",
+        feature = "ios",
+        feature = "webos"
+    ))]
+    pub fn use_lumina_layered(
+        &mut self,
+        gpu: std::sync::Arc<glass_bench_render::Gpu>,
+        st: &mut Stage,
+        layer: Option<lumina_video_core::player_builder::PresentedLayer>,
+    ) {
+        self.planner = crate::playback_options::planner_for(layer.clone());
+        let player = crate::lumina_player::LuminaPlayer::new(gpu, glass_bench_render::SCENE_FORMAT)
+            .with_presented_layer(layer);
         st.r.set_video(Some(std::sync::Arc::new(player.layer())));
         self.playback = Playback::new(Box::new(player));
         self.lumina = true;
     }
 
-    #[cfg(any(feature = "webos", feature = "desktop"))]
-    pub fn use_presented(&mut self, player: crate::presented_player::PresentedPlayer) {
-        self.planner = player.planner();
-        self.playback = Playback::new(Box::new(player));
-        self.presented = true;
-    }
-
     pub fn presented_mode(&self) -> bool {
-        self.presented
+        self.playback.player.shows_on_platform_layer()
     }
 
-    pub fn video_hole(&self) -> Option<tv_core::geom::Rect> {
-        if !self.presented || !self.video_on_screen() {
+    pub fn video_hole(&self) -> Option<glass_bench_core::geom::Rect> {
+        if !self.presented_mode() || !self.video_on_screen() {
             return None;
         }
         let (w, h) = self.paint_size;
         let video = self.playback.player.video_size();
-        let r = crate::presented_player::video_rect(video, (w, h), self.controls.aspect);
-        Some(tv_core::geom::Rect::new(
+        let r = lumina_video_core::player_api::video_rect(video, (w, h), self.controls.aspect);
+        Some(glass_bench_core::geom::Rect::new(
             r.x as f32,
             r.y as f32,
             r.width as f32,
@@ -2750,7 +2768,7 @@ impl App {
 
     pub fn paint(&mut self, st: &mut Stage, w: f32, h: f32) -> Painter {
         self.paint_size = (w as u32, h as u32);
-        let holes: Vec<(u32, tv_core::geom::Rect)> =
+        let holes: Vec<(u32, glass_bench_core::geom::Rect)> =
             self.video_hole().map(|r| (0, r)).into_iter().collect();
         st.r.set_holes(&holes);
         self.env.display.width = w as u32;
@@ -2774,8 +2792,8 @@ impl App {
         ui::set_pointer_mode(
             !self.hover_guard.keyboard_owns_focus()
                 && match self.input.device() {
-                    tv_core::input::Device::Pointer => self.input.pointer_present(),
-                    tv_core::input::Device::Touch => true,
+                    glass_bench_core::input::Device::Pointer => self.input.pointer_present(),
+                    glass_bench_core::input::Device::Touch => true,
                     _ => false,
                 },
         );
@@ -3113,7 +3131,7 @@ impl App {
 
     pub fn set_audio_preference(
         &mut self,
-        preference: tv_core::media_policy::audio_policy::OutputPreference,
+        preference: lumina_video_core::audio_policy::OutputPreference,
     ) {
         self.env.audio.preference = preference;
         self.audio_changed();

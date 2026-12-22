@@ -2,11 +2,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use glass_bench_core::focus::Key;
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::frame_pump::{Acquired, FramePump, FrameSurface, GpuBusy, Ready};
 use tv_app::stage::Stage;
-use tv_core::focus::Key;
 
 type Frame = (u32, (u32, u32));
 
@@ -118,7 +118,7 @@ fn the_busy_hint_names_n_and_the_measured_baseline() {
     assert!(hint.contains("p95"));
 }
 
-fn overlaps(a: (f32, f32, f32, f32), b: tv_core::geom::Rect) -> bool {
+fn overlaps(a: (f32, f32, f32, f32), b: glass_bench_core::geom::Rect) -> bool {
     a.0 < b.right() && a.0 + a.2 > b.x && a.1 < b.bottom() && a.1 + a.3 > b.y
 }
 
@@ -157,7 +157,7 @@ fn the_busy_toast_box_does_not_overlap_the_menu_or_the_clock_at_each_size() {
                 let s = b.0.as_str();
                 s.len() == 5 && s.as_bytes()[2] == b':'
             }) {
-                let c = tv_core::geom::Rect::new(c.1, c.2, c.3, c.4);
+                let c = glass_bench_core::geom::Rect::new(c.1, c.2, c.3, c.4);
                 assert!(!overlaps(t, c), "{w}x{h}: toast overlaps the clock");
             }
         }

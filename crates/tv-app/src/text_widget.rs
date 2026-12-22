@@ -1,9 +1,9 @@
+use glass_bench_core::geom::Rect;
+use glass_bench_core::text_field::TextField;
 use glass_bench_render::Painter;
 use glass_bench_ui::{
     TextInputOptions, TextInputState, text_input_geometry, text_input_layout, text_input_with,
 };
-use tv_core::geom::Rect;
-use tv_core::text_field::TextField;
 
 use crate::stage::Stage;
 use glass_bench_core::router::FieldGeom;

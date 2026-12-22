@@ -1,8 +1,8 @@
 use glass_bench_core::Scale;
+use glass_bench_core::geom::Rect;
 use glass_bench_core::nav::NavStack;
 use glass_bench_render::Painter;
 use glass_bench_widgets::{Query, Responses, Tree, Ui};
-use tv_core::geom::Rect;
 
 use crate::measure::SharedMeasure;
 use crate::ui;

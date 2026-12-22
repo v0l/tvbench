@@ -6,9 +6,9 @@ use super::editor::{
 };
 use super::manage::Book;
 use super::spec::*;
-use crate::focus::Key;
 use crate::registry::{Config, CredentialStore, MemoryCredentials};
 use crate::setup::{ApiError, QuickConnectState, Ticket};
+use glass_bench_core::focus::Key;
 
 fn server_spec() -> ConfigSpec {
     ConfigSpec::new("fake", "Fake server", "A test server", "server")

@@ -126,7 +126,7 @@ pub fn row_ink(focus: f32) -> Color {
         .mix(theme.ink, (f * theme.focus.text_flip).clamp(0.0, 1.0))
 }
 
-pub use glass_bench_ui::CardLook;
+use glass_bench_ui::CardLook;
 
 pub fn card_look(focus: f32) -> CardLook {
     CardLook::new(&skin(), focus)

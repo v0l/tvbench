@@ -1,6 +1,6 @@
+use glass_bench_core::input::Point;
 use glass_bench_core::router::FieldGeom;
-use tv_core::input::Point;
-use tv_core::text_field::TextField;
+use glass_bench_core::text_field::TextField;
 
 use super::surfaces::page_ref;
 use super::{App, Page};
@@ -20,7 +20,7 @@ impl App {
         self.top().hits().field_geom().cloned()
     }
 
-    pub fn slot_rect(&self, row: usize, col: usize) -> Option<tv_core::geom::Rect> {
+    pub fn slot_rect(&self, row: usize, col: usize) -> Option<glass_bench_core::geom::Rect> {
         self.top().hits().rect_of(row, col)
     }
 

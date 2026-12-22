@@ -5,8 +5,8 @@ use std::sync::Arc;
 use crate::theme::Hue;
 
 use glass_bench_render::Painter;
-use tv_core::focus::Key;
-use tv_core::geom::Rect;
+use glass_bench_core::focus::Key;
+use glass_bench_core::geom::Rect;
 use tv_providers::tuner::TunerBackend;
 use tv_providers::tuner::book::Kind;
 use tv_providers::tuner::connector::{self, ScanControl, ScanView};

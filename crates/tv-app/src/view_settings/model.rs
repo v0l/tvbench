@@ -6,8 +6,8 @@ use crate::audio_control::Row as AudioRow;
 use crate::settings_registry::{self as registry, CategoryId, Kind};
 use crate::settings_rows::{category_slug, pref_slug};
 use crate::subtitle_prefs::{self, Row as SubRow};
+use lumina_video_core::deinterlace::policy::{Mode, Quality as DeintQuality};
 use tv_core::audio::settings::CHANNEL_CHOICES;
-use tv_core::deinterlace::{Mode, Quality as DeintQuality};
 
 #[cfg(feature = "os")]
 use super::standby_follows_tv;
@@ -315,7 +315,7 @@ impl SettingsView {
             Pref::Audio(AudioRow::Preference) => choice(
                 &slug,
                 &label,
-                tv_core::media_policy::audio_policy::OutputPreference::ALL
+                lumina_video_core::audio_policy::OutputPreference::ALL
                     .iter()
                     .map(|p| p.label().to_string())
                     .collect(),

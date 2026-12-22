@@ -2,8 +2,8 @@ use std::sync::mpsc::channel;
 use std::thread;
 use std::time::Duration;
 
+use glass_bench_core::input::{Event, KeyName};
 use tv_app::device_input::watch_paths;
-use tv_core::input::{Event, KeyName};
 
 const REMOTE: &str = "I: Bus=0019 Vendor=0001 Product=0001 Version=0100\nN: Name=\"rc-cec\"\nP: Phys=cec0/input0\nH: Handlers=kbd event1\nB: PROP=0\nB: EV=100013\nB: KEY=100000000 0 0 40000000 168000000000 10000000\n";
 const KEYBOARD: &str = "I: Bus=0003 Vendor=046d Product=c52b Version=0111\nN: Name=\"Logitech USB Receiver Keyboard\"\nP: Phys=usb-0000:01:00.0-1/input0\nH: Handlers=sysrq kbd leds event0\nB: PROP=0\nB: EV=120013\nB: KEY=168000000000 50000000\n\n";
@@ -112,5 +112,8 @@ fn a_device_that_went_away_and_came_back_on_the_same_node_is_read_again() {
             saw_down = true;
         }
     }
-    assert!(saw_down, "the node was never opened again after the device went away");
+    assert!(
+        saw_down,
+        "the node was never opened again after the device went away"
+    );
 }

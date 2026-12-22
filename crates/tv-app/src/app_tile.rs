@@ -1,12 +1,13 @@
+use glass_bench_core::geom::Rect;
 use glass_bench_render::Painter;
 use tv_core::apps::{AppEntry, Verdict};
-use tv_core::geom::Rect;
 use tv_core::media::fnv;
 
 use crate::art;
 use crate::stage::Stage;
 use crate::theme::Hue;
-use crate::ui::{self, CardLook};
+use crate::ui;
+use glass_bench_ui::CardLook;
 
 pub fn chip_text(app: &AppEntry) -> String {
     if app.needs_widevine {

@@ -3,8 +3,8 @@ mod paint;
 use glass_bench_core::scroll::{ScrollSnapshot, Scroller};
 use glass_bench_render::{Painter, TextAlign};
 use tv_core::apps::AppEntry;
-use tv_core::focus::{Action, FocusGrid, Key, RowSpec};
-use tv_core::geom::Rect;
+use glass_bench_core::focus::{Action, FocusGrid, Key, RowSpec};
+use glass_bench_core::geom::Rect;
 use tv_core::media::{MediaId, MediaItem};
 
 use tv_core::provider::RowRole;
@@ -141,7 +141,7 @@ impl HomeView {
         HomeView::build(Vec::new(), Vec::new(), true)
     }
 
-    pub fn restore_focus(&mut self, f: tv_core::focus::Focus, hide: Option<(usize, usize)>) {
+    pub fn restore_focus(&mut self, f: glass_bench_core::focus::Focus, hide: Option<(usize, usize)>) {
         if f.row < self.grid.row_count() && self.grid.rows()[f.row].len > 0 {
             self.grid.set_focus(f.row, f.col);
             self.anim.sync(&self.grid, true);
@@ -376,7 +376,7 @@ impl HomeView {
         }
     }
 
-    fn after_move(&mut self, before: tv_core::focus::Focus, reduced: bool) {
+    fn after_move(&mut self, before: glass_bench_core::focus::Focus, reduced: bool) {
         let f = self.grid.focus();
         if f != before {
             self.anim.moved_to(f);
@@ -430,7 +430,7 @@ impl Surface for HomeView {
         true
     }
 
-    fn navigate(&mut self, n: tv_core::focus::Nav) -> bool {
+    fn navigate(&mut self, n: glass_bench_core::focus::Nav) -> bool {
         let before = self.grid.focus();
         let moved = self.grid.navigate(n);
         if moved {

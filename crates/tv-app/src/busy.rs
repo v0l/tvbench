@@ -1,6 +1,6 @@
+use glass_bench_core::geom::Rect;
 use glass_bench_render::Painter;
 use glass_bench_widgets::{Align, Query, Responses, Space, Tree};
-use tv_core::geom::Rect;
 
 use crate::pane::Pane;
 

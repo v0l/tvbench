@@ -1,7 +1,7 @@
+use glass_bench_core::geom::Rect;
 use glass_bench_render::Painter;
 use glass_bench_widgets::{Align, Query, Responses, Role, Space, Tree};
 use tv_core::epg::EpgChannel;
-use tv_core::geom::Rect;
 use tv_core::media::SignalReading;
 
 use crate::data::LiveEntry;
@@ -9,8 +9,8 @@ use crate::layout::Layout;
 use crate::live_paint::channel_tile_color;
 use crate::page_head::rgb;
 use crate::pane::Pane;
-use crate::player::AudioReading;
 use crate::ui::paper;
+use lumina_video_core::player_api::AudioReading;
 
 pub const METER_BARS: usize = 24;
 

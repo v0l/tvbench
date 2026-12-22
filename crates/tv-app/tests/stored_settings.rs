@@ -1,7 +1,7 @@
+use glass_bench_core::focus::Key;
 use glass_bench_render::Quality;
 use tv_app::app::App;
 use tv_app::view_settings::Pref;
-use tv_core::focus::Key;
 
 fn app(dir: &std::path::Path) -> App {
     let mut a = App::stress();
@@ -323,7 +323,7 @@ fn match_refresh_rate_survives_a_restart() {
 
 #[test]
 fn audio_output_preference_defaults_to_auto_in_a_fresh_config_and_survives_a_restart() {
-    use tv_core::media_policy::audio_policy::OutputPreference;
+    use lumina_video_core::audio_policy::OutputPreference;
     let dir = tempfile::tempdir().unwrap();
     assert_eq!(
         tv_store::settings::default_json("audio_output_preference"),
@@ -470,8 +470,14 @@ fn a_settings_store_saved_by_the_build_before_the_regrouping_loads_into_every_ne
     assert_eq!((s.overscan, s.screensaver), (3, 4));
     assert!(s.live.list && !s.live.guide_background && !s.live.only_idle);
     assert_eq!(s.live.quiet, 1);
-    assert_eq!(s.deinterlace.mode, tv_core::deinterlace::Mode::Always);
-    assert_eq!(s.deinterlace.quality, tv_core::deinterlace::Quality::Bob);
+    assert_eq!(
+        s.deinterlace.mode,
+        lumina_video_core::deinterlace::policy::Mode::Always
+    );
+    assert_eq!(
+        s.deinterlace.quality,
+        lumina_video_core::deinterlace::policy::Quality::Bob
+    );
     assert_eq!(s.subtitles.size_index, 4);
     assert_eq!(s.subtitles.delay_tenths, -7);
     let shown = |a: &mut App, p: Pref| {

@@ -140,7 +140,7 @@ fn a_player_that_fails_ends_the_run_with_player_error_and_its_text() {
         t += 0.05;
         if failures < 2 && t > 0.3 + 0.3 * failures as f64 {
             failures += 1;
-            app.fake_event(tv_app::player::PlayerEvent::Failed(
+            app.fake_event(lumina_video_core::player_api::PlayerEvent::Failed(
                 "streaming stopped, reason not-negotiated (-4)".into(),
             ));
         }

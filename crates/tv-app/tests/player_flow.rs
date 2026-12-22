@@ -1,14 +1,14 @@
 use std::sync::Arc;
 
+use glass_bench_core::focus::Key;
+use glass_bench_core::geom::Rect;
+use glass_bench_core::input::{Button, Event, Point, TouchPhase};
 use glass_bench_render::Gpu;
+use lumina_video_core::player_api::{ChapterMark, PlayerEvent, Track};
 use tv_app::app::App;
 use tv_app::overlay::{Chip, Focus, Menu};
-use tv_app::player::{ChapterMark, PlayerEvent, Track};
 use tv_app::scenes::{SIZES, rect_violations, violations};
 use tv_app::stage::Stage;
-use tv_core::focus::Key;
-use tv_core::geom::Rect;
-use tv_core::input::{Button, Event, Point, TouchPhase};
 use tv_core::media::MediaId;
 use tv_core::playback::{Segment, SegmentKind};
 
