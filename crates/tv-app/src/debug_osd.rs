@@ -2,7 +2,7 @@ use glass_bench_core::geom::Rect;
 use glass_bench_render::Painter;
 
 use crate::layout::Layout;
-use crate::play_metrics::{UiMeter, log_line, stats_lines};
+use crate::play_metrics::{ProcessMeter, UiMeter, log_line, stats_lines};
 use crate::theme::Hue;
 use lumina_video_core::player_api::PipelineReading;
 
@@ -26,9 +26,15 @@ pub enum Strip {
     ReadAhead,
     AudioBuffer,
     VideoHeld,
+    Network,
 }
 
-pub const STRIPS: [Strip; 3] = [Strip::ReadAhead, Strip::AudioBuffer, Strip::VideoHeld];
+pub const STRIPS: [Strip; 4] = [
+    Strip::ReadAhead,
+    Strip::AudioBuffer,
+    Strip::VideoHeld,
+    Strip::Network,
+];
 
 impl Strip {
     pub fn label(self) -> &'static str {
@@ -36,6 +42,7 @@ impl Strip {
             Strip::ReadAhead => "read ahead",
             Strip::AudioBuffer => "audio buffer",
             Strip::VideoHeld => "video held",
+            Strip::Network => "network",
         }
     }
 
@@ -44,6 +51,7 @@ impl Strip {
             Strip::ReadAhead => "%",
             Strip::AudioBuffer => " ms",
             Strip::VideoHeld => "",
+            Strip::Network => " Mbit/s",
         }
     }
 
@@ -56,6 +64,11 @@ impl Strip {
             Strip::ReadAhead => r.buffer_percent.map(|v| v as f32),
             Strip::AudioBuffer => r.audio_health.as_ref()?.buffer_ms.map(|v| v as f32),
             Strip::VideoHeld => r.feed.as_ref().map(|f| f.held_video as f32),
+            Strip::Network => r
+                .feed
+                .as_ref()?
+                .net_last_second_kb_s
+                .map(|kb| kb as f32 * 8.0 / 1000.0),
         }
     }
 }
@@ -75,8 +88,10 @@ pub fn strip_fractions(strip: Strip, values: &[f32]) -> Vec<f32> {
 pub struct DebugOsd {
     pub shown: bool,
     pub ui: UiMeter,
+    pub process: ProcessMeter,
+    pub first_frame_ms: Option<u32>,
     last_log: Option<f64>,
-    strips: [lumina_video_core::metrics::feed::Series; 3],
+    strips: [lumina_video_core::metrics::feed::Series; STRIPS.len()],
     next_strip_sample: Option<f64>,
 }
 
@@ -112,8 +127,9 @@ impl DebugOsd {
         }
     }
 
-    pub fn frame(&mut self, _now: f64, work_ms: f32, interval_ms: f32) {
+    pub fn frame(&mut self, now: f64, work_ms: f32, interval_ms: f32) {
         self.ui.frame(work_ms, interval_ms);
+        self.process.sample(now);
     }
 
     pub fn log_due(&mut self, now: f64, stats: &PipelineReading) -> Option<String> {
@@ -122,11 +138,19 @@ impl DebugOsd {
             return None;
         }
         self.last_log = Some(now);
-        Some(log_line(&self.ui, stats))
+        Some(format!(
+            "{} | {}",
+            log_line(&self.ui, stats),
+            self.process.line()
+        ))
+    }
+
+    pub fn sample_due(&self, now: f64) -> bool {
+        !self.next_strip_sample.is_some_and(|due| now < due)
     }
 
     pub fn sample_strips(&mut self, now: f64, stats: &PipelineReading) {
-        if self.next_strip_sample.is_some_and(|due| now < due) {
+        if !self.sample_due(now) {
             return;
         }
         self.next_strip_sample = Some(match self.next_strip_sample {
@@ -156,6 +180,10 @@ impl DebugOsd {
     pub fn lines(&self, stats: Option<&PipelineReading>, wall: &str) -> Vec<String> {
         let mut lines = vec![format!("debug  {wall}")];
         lines.extend(stats_lines(&self.ui, stats));
+        if let Some(ms) = self.first_frame_ms {
+            lines.push(format!("first frame {ms} ms"));
+        }
+        lines.push(self.process.line());
         lines
     }
 
@@ -303,12 +331,13 @@ mod tests {
             }),
             feed: Some(lumina_video_core::metrics::feed::FeedReading {
                 held_video: 33,
+                net_last_second_kb_s: Some(1_000),
                 ..Default::default()
             }),
             ..Default::default()
         };
         let got: Vec<_> = STRIPS.iter().map(|s| s.sample(&reading)).collect();
-        assert_eq!(got, vec![Some(96.0), Some(341.0), Some(33.0)]);
+        assert_eq!(got, vec![Some(96.0), Some(341.0), Some(33.0), Some(8.0)]);
         let empty = PipelineReading::default();
         assert!(STRIPS.iter().all(|s| s.sample(&empty).is_none()));
     }

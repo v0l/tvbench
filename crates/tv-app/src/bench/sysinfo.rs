@@ -109,6 +109,16 @@ pub fn parse_cpu_lines(stat: &str) -> Vec<(u64, u64)> {
     out
 }
 
+pub fn status_rss_kb(status: &str) -> Option<u64> {
+    status
+        .lines()
+        .find_map(|l| l.strip_prefix("VmRSS:"))?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()
+}
+
 pub fn parse_meminfo(text: &str) -> (Option<u64>, Option<u64>) {
     let mut fields: HashMap<&str, u64> = HashMap::new();
     for line in text.lines() {
