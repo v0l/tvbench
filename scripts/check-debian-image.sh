@@ -7,6 +7,7 @@ if [ "${1:-}" = --boot ]; then
 fi
 
 . "$(dirname "$0")/dpkg-triggers-ok.sh"
+. "$(dirname "$0")/rpi-boards.sh"
 img=${1:-out/tvbench-rpios-pi5.img}
 [ "$(id -u)" = 0 ] || { echo "run as root inside the arm64 builder" >&2; exit 2; }
 [ "$(uname -m)" = aarch64 ] || { echo "run inside the arm64 builder" >&2; exit 2; }
@@ -43,6 +44,10 @@ check "no userconf.txt on the boot partition" absent "$mnt/boot/firmware/usercon
 check "userconfig wizard not enabled" disabled userconfig.service
 check "getty on tty1 masked" test "$(readlink "$mnt/etc/systemd/system/getty@tty1.service")" = /dev/null
 check "tvbench.service enabled" enabled tvbench.service
+only_board_kernels() {
+    [ -z "$(board_foreign_kernels rpi5 < "$mnt/var/lib/dpkg/status")" ]
+}
+check "only the board's kernel packages installed" only_board_kernels
 check "tvbench-cec.service enabled" enabled tvbench-cec.service
 check "tvbench-net.service enabled" enabled tvbench-net.service
 check "root authorized_keys written" test -s "$mnt/root/.ssh/authorized_keys"
