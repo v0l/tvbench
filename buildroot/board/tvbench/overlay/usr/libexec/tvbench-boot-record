@@ -65,6 +65,19 @@ reset_reason() {
     echo
 }
 
+history() {
+    local n=$1 prev=$2 under=$3 shutdown=$4 file=$diag/boots.txt up
+    up=$(prev_journal -n 1 -o short-monotonic | sed -n 's/^\[ *\([0-9]*\)\..*/\1/p' | tail -1)
+    {
+        [ -r "$file" ] && sed "s/^\(boot=$prev time=[0-9]*\) .*/\1 uptime=${up:-unknown} undervoltage=$under shutdown=$shutdown/" "$file"
+        echo "boot=$n time=$(($(date +%s) - $(uptime_s))) uptime=unknown undervoltage=unknown shutdown=unknown"
+    } | tail -50 > "$file.new"
+    mv "$file.new" "$file"
+    tail -10 "$file" > "$file.last"
+    mirror_to_boot "$file.last" boots.txt
+    rm -f "$file.last"
+}
+
 watchdog_bootstatus() {
     cat "${TVBENCH_WATCHDOG_DIR:-/sys/class/watchdog/watchdog0}/bootstatus" 2>/dev/null || echo unknown
 }
@@ -133,6 +146,7 @@ start() {
         echo "previous=$shutdown"
         echo "undervoltage_events=${under:-0}"
     } > "$diag/state.env"
+    history "$n" "$prev" "${under:-0}" "$shutdown"
     chown -R "$owner" "$diag" 2>/dev/null || true
     prune
     mirror_to_boot "$out"
