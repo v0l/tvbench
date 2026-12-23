@@ -1447,6 +1447,34 @@ fn the_metadata_and_fix_match_panels_are_checked_with_the_back_pill() {
 }
 
 #[test]
+fn the_power_notices_fit_the_screen_at_every_size() {
+    let mut st = stage();
+    for text in [tv_core::power::WEAK_SUPPLY, tv_core::power::POWER_DROP] {
+        let mut app = home();
+        for (w, h) in SHAPES {
+            app.show_toast(text);
+            for _ in 0..8 {
+                frame(&mut app, &mut st, w, h);
+            }
+            let boxes = frame(&mut app, &mut st, w, h);
+            let said: Vec<_> = boxes
+                .iter()
+                .filter(|b| !b.0.is_empty() && text.contains(b.0.as_str()))
+                .filter(|b| b.0.len() > 20)
+                .collect();
+            assert!(!said.is_empty(), "no notice at {w}x{h}: {boxes:?}");
+            for b in said {
+                assert!(
+                    b.1 >= 0.0 && b.2 >= 0.0 && b.1 + b.3 <= w && b.2 + b.4 <= h,
+                    "notice off screen at {w}x{h}: {b:?}"
+                );
+            }
+            write_still(&mut st, &mut app, w, h, &format!("power_{}", text.len()));
+        }
+    }
+}
+
+#[test]
 fn metadata_screens_write_stills() {
     let mut st = stage();
     for (w, h) in [
