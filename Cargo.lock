@@ -6053,6 +6053,7 @@ name = "tv-core"
 version = "0.1.1"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "bech32 0.11.1",
  "glass_bench_core",
  "libc",
@@ -6061,6 +6062,7 @@ dependencies = [
  "pollster 0.4.0",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "thiserror 2.0.21",
  "toml 0.9.12+spec-1.1.0",
