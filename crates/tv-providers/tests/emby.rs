@@ -94,12 +94,13 @@ fn query(path: &str, key: &str) -> Option<String> {
         .map(|(_, v)| v.replace("%20", " ").replace("%2C", ","))
 }
 
-fn rfc3339(offset_secs: i64) -> String {
-    let t = chrono::Utc::now() + chrono::Duration::seconds(offset_secs);
+fn rfc3339(from: chrono::DateTime<chrono::Utc>, offset_secs: i64) -> String {
+    let t = from + chrono::Duration::seconds(offset_secs);
     t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 
 fn fake(state: State, seen: Arc<Mutex<Vec<String>>>) -> common::FakeServer {
+    let started = chrono::Utc::now();
     serve(move |req: &Request| {
         seen.lock()
             .unwrap()
@@ -187,8 +188,8 @@ fn fake(state: State, seen: Arc<Mutex<Vec<String>>>) -> common::FakeServer {
                             "Id": format!("p{i}"),
                             "ChannelId": "c1",
                             "Name": format!("Harbour Programme {i}"),
-                            "StartDate": rfc3339(i as i64 * 1800 - 600),
-                            "EndDate": rfc3339((i + 1) as i64 * 1800 - 600),
+                            "StartDate": rfc3339(started, i as i64 * 1800 - 600),
+                            "EndDate": rfc3339(started, (i + 1) as i64 * 1800 - 600),
                         })
                     })
                     .collect();
@@ -284,6 +285,7 @@ fn the_background_guide_worker_leaves_a_server_guide_alone() {
         pollster::block_on(live.now_next_here(&ctx, &MediaId::new("emby", "c1"))),
         Err(ProviderError::Unsupported)
     );
+    std::thread::sleep(std::time::Duration::from_millis(1100));
     let after = pollster::block_on(live.guide(&ctx, &MediaId::new("emby", "c1"))).unwrap();
     assert_eq!(before, after);
     assert!(
