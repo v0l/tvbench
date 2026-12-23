@@ -9,7 +9,7 @@ fn rail_clip(lay: &Layout, ry: f32, top: f32) -> Rect {
     } else {
         lay.h - HINTS_BAND
     };
-    let bottom = (ry - 80.0 + ROW_PITCH + 70.0).min(limit);
+    let bottom = (ry - RAIL_HEAD + ROW_PITCH + 70.0).min(limit);
     Rect::new(0.0, top, lay.w, (bottom - top).max(0.0))
 }
 
@@ -29,7 +29,7 @@ impl HomeView {
         r: &Rail,
         card: &mut dyn FnMut(&mut Painter, usize, Rect, &Self),
     ) {
-        let top = (r.ry - 80.0).max(NAV_BOTTOM);
+        let top = (r.ry - RAIL_HEAD).max(NAV_BOTTOM);
         p.push_clip(rail_clip(lay, r.ry, top));
         ui::text_at(
             p,
@@ -301,7 +301,7 @@ impl HomeView {
                         count: 0,
                     };
                     self.rail(p, &lay, &rail, &mut |_, _, _, _| {});
-                    let top = (ry - 80.0).max(NAV_BOTTOM);
+                    let top = (ry - RAIL_HEAD).max(NAV_BOTTOM);
                     p.push_clip(rail_clip(&lay, ry, top));
                     ui::message(p, 96.0, ry + 10.0, &msg, "Check the source in Settings.");
                     p.pop_clip();
@@ -315,7 +315,7 @@ impl HomeView {
                         count: 0,
                     };
                     self.rail(p, &lay, &rail, &mut |_, _, _, _| {});
-                    let top = (ry - 80.0).max(NAV_BOTTOM);
+                    let top = (ry - RAIL_HEAD).max(NAV_BOTTOM);
                     p.push_clip(rail_clip(&lay, ry, top));
                     glass_bench_ui::skeleton_row(
                         p,

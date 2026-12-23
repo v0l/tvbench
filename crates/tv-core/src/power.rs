@@ -8,7 +8,44 @@ pub const DRIVER_POLL_SECS: f32 = 2.0;
 pub const WEAK_SUPPLY: &str =
     "The power supply is too weak: the box is slowing itself down. Use the official 27 W supply.";
 
+pub const POWER_DROP: &str = "The last start ended by a power drop. Try the official power supply.";
+
 pub const HISTORY_LINES: usize = 50;
+
+const RESTART_WINDOW_SECS: u64 = 3600;
+const CLOCK_SLACK_SECS: u64 = 60;
+
+pub fn restarts_label(boots: &str, now: u64, uptime: u64) -> Option<String> {
+    let mut times = Vec::new();
+    for line in boots.lines() {
+        let field = |key: &str| {
+            line.split_whitespace()
+                .find_map(|p| p.strip_prefix(key)?.parse::<u64>().ok())
+        };
+        if let (Some(boot), Some(time)) = (field("boot="), field("time=")) {
+            times.push((boot, time));
+        }
+    }
+    let &(_, latest) = times.last()?;
+    let unknown = || Some("restart time unknown, the clock changed".to_string());
+    if now.saturating_sub(uptime).abs_diff(latest) > CLOCK_SLACK_SECS {
+        return unknown();
+    }
+    let mut after = latest;
+    let mut n = 0;
+    for &(boot, time) in times.iter().rev() {
+        if time > after {
+            return unknown();
+        }
+        if now.saturating_sub(time) > RESTART_WINDOW_SECS {
+            break;
+        }
+        n += usize::from(boot > 1);
+        after = time;
+    }
+    let unit = if n == 1 { "time" } else { "times" };
+    Some(format!("restarted {n} {unit} in the last hour"))
+}
 
 pub fn parse_throttled(text: &str) -> Option<u32> {
     let t = text.trim();
@@ -53,15 +90,17 @@ pub struct Boot {
     pub id: String,
     pub weak: bool,
     pub told: bool,
+    pub told_drop: bool,
 }
 
 impl Boot {
     fn line(&self) -> String {
         format!(
-            "boot={} weak={} told={}",
+            "boot={} weak={} told={} told_drop={}",
             self.id,
             u8::from(self.weak),
-            u8::from(self.told)
+            u8::from(self.told),
+            u8::from(self.told_drop)
         )
     }
 
@@ -73,6 +112,7 @@ impl Boot {
                 "boot" => b.id = v.to_string(),
                 "weak" => b.weak = v == "1",
                 "told" => b.told = v == "1",
+                "told_drop" => b.told_drop = v == "1",
                 _ => {}
             }
         }
@@ -122,17 +162,21 @@ impl History {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Notice {
     None,
-    Toast,
+    Toast(&'static str),
 }
 
-pub fn note(history: &mut History, boot_id: &str, sample: Sample) -> Notice {
+pub fn note(history: &mut History, boot_id: &str, sample: Sample, dropped: bool) -> Notice {
     let boot = history.current(boot_id);
     if sample.weak_now() || sample.weak_since_boot() {
         boot.weak = true;
     }
     if boot.weak && !boot.told {
         boot.told = true;
-        return Notice::Toast;
+        return Notice::Toast(WEAK_SUPPLY);
+    }
+    if dropped && !boot.weak && !boot.told_drop {
+        boot.told_drop = true;
+        return Notice::Toast(POWER_DROP);
     }
     Notice::None
 }
@@ -215,18 +259,22 @@ mod tests {
             throttled: None,
             alarm: Some(false),
         };
-        assert_eq!(note(&mut h, "a", fine), Notice::None);
-        assert_eq!(note(&mut h, "a", weak), Notice::Toast);
-        assert_eq!(note(&mut h, "a", weak), Notice::None);
-        assert_eq!(note(&mut h, "a", fine), Notice::None);
+        assert_eq!(note(&mut h, "a", fine, false), Notice::None);
+        assert_eq!(note(&mut h, "a", weak, false), Notice::Toast(WEAK_SUPPLY));
+        assert_eq!(note(&mut h, "a", weak, false), Notice::None);
+        assert_eq!(note(&mut h, "a", fine, false), Notice::None);
         let reread = History::parse(&h.text());
         let mut h = reread;
         assert_eq!(
-            note(&mut h, "a", weak),
+            note(&mut h, "a", weak, false),
             Notice::None,
             "a restart of the app in the same boot"
         );
-        assert_eq!(note(&mut h, "b", weak), Notice::Toast, "the next boot");
+        assert_eq!(
+            note(&mut h, "b", weak, false),
+            Notice::Toast(WEAK_SUPPLY),
+            "the next boot"
+        );
         assert_eq!(h.boots.len(), 2);
     }
 
@@ -235,7 +283,7 @@ mod tests {
         let mut h = History::default();
         let fine = Sample::default();
         for i in 0..60 {
-            note(&mut h, &format!("boot{i}"), fine);
+            note(&mut h, &format!("boot{i}"), fine, false);
         }
         assert_eq!(h.boots.len(), HISTORY_LINES);
         assert_eq!(h.boots[0].id, "boot10");
@@ -249,7 +297,7 @@ mod tests {
             throttled: Some(0x50005),
             alarm: None,
         };
-        note(&mut h, "a", weak);
+        note(&mut h, "a", weak, false);
         let (value, hint) = status(weak, &h);
         assert_eq!(value, "Too weak now");
         assert!(hint.starts_with(WEAK_SUPPLY), "{hint}");
@@ -261,7 +309,7 @@ mod tests {
             throttled: Some(0),
             alarm: Some(false),
         };
-        note(&mut h, "b", after);
+        note(&mut h, "b", after, false);
         assert_eq!(
             status(after, &h),
             ("Good".into(), "Too weak on 1 of the last 2 boots".into())

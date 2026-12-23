@@ -196,4 +196,4 @@ FFmpeg demuxes MPEG-TS with several audio PIDs and lists them as tracks. DVB sub
 
 ## Audio only streams
 
-`Player::start_audio_only` plays a stream with no video track (a satellite radio service). `CorePlayer` needs a video stream, so radio runs only the audio pipe (`radio_player.rs`) with its own clock: the position is the played audio, and the meter feeds the radio screen. See [live-tv.md](live-tv.md).
+`Player::start_audio_only` plays a stream with no video track (a satellite radio service). `CorePlayer` needs a video stream, so radio runs lumina's audio only player with its own clock: the position is the played audio, and the meter feeds the radio screen. See [live-tv.md](live-tv.md).
