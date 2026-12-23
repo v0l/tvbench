@@ -242,7 +242,7 @@ pub fn run(args: &[String], dir: &Path) -> Result<String, String> {
             request.mask_16bit,
             &audio,
             connector_refresh(dir),
-            start,
+            start.max(u32::try_from(request.start_secs).unwrap_or(u32::MAX)),
         );
         Ok((url, probe))
     };
