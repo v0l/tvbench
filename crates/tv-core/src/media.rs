@@ -431,6 +431,21 @@ impl Programme {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_show_with_one_season_says_season_and_not_seasons() {
+        use super::{MediaId, MediaItem, MediaKind};
+        for (kind, noun) in [
+            (MediaKind::Show, "season"),
+            (MediaKind::Anime, "episode"),
+            (MediaKind::Album, "track"),
+        ] {
+            let mut m = MediaItem::new(MediaId::new("a", "b"), kind, "x");
+            m.child_count = Some(1);
+            assert_eq!(m.meta_line(), format!("1 {noun}"));
+            m.child_count = Some(2);
+            assert_eq!(m.meta_line(), format!("2 {noun}s"));
+        }
+    }
     use super::*;
 
     fn img(kind: ImageKind, size: Option<(u32, u32)>) -> Image {
