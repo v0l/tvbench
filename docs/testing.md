@@ -34,7 +34,7 @@ The whole workspace run must stay under 10 minutes and every single test under 1
 |---|---|---|---|---|
 | Decoders and players | `binary_id(tv-app::desktop) \| binary_id(tv-app::radio_live) \| (binary_id(=tv-app) & test(/^(audio_probe\|decoder_probe\|platform\|colour_probe\|scan_probe\|radio_player)::/))` | 19s | 12.3s | 0.9s |
 | Layout | `binary_id(tv-app::layout)` | 48s | 29.4s | 9.1s |
-| Navigation | `binary_id(tv-app::navigation)` | 62s | 36.4s | 12.8s |
+| Navigation | `binary_id(tv-app::navigation)` | 34s | 22.7s | 0.4s |
 | Player UI | `binary_id(tv-app::player)` | 27s | 18.0s | 1.0s |
 | Live TV | `binary_id(tv-app::live)` | 21s | 13.7s | 0.7s |
 | Library | `binary_id(tv-app::library)` | 19s | 12.2s | 3.1s |
