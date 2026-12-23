@@ -76,6 +76,7 @@ fn the_free_space_comes_from_the_volume_the_log_is_written_to() {
 
 #[cfg(target_os = "linux")]
 const OBSERVED_BYTES_PER_MINUTE: std::ops::RangeInclusive<u64> = 4056..=4506;
+#[cfg(target_os = "linux")]
 const DEVICE_DIR: &str = "/var/lib/tvbench";
 
 #[cfg(target_os = "linux")]

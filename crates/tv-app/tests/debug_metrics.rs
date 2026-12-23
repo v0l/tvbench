@@ -5,6 +5,7 @@ use std::time::Instant;
 use tv_app::app::App;
 use tv_app::debug_osd::{DebugOsd, STRIPS, Strip, panel_rect_with};
 use tv_app::layout::Layout;
+#[cfg(target_os = "linux")]
 use tv_app::play_metrics::ProcessMeter;
 use tv_app::view_settings::Pref;
 
@@ -64,6 +65,7 @@ fn an_idle_sleep_is_not_a_stall_and_a_slow_frame_is() {
     assert_eq!(osd.ui.stalls, 1);
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn the_process_is_read_once_a_second() {
     let mut meter = ProcessMeter::default();

@@ -78,6 +78,7 @@ fn memory_budget_differs_by_platform_and_fits_a_4k_hero() {
     assert_eq!(small_gpu.max_backdrop_width(), 1920);
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn four_k_decode_costs_about_what_the_library_decode_and_resize_cost_on_this_host() {
     let bytes = png(3840, 2160);
