@@ -6017,6 +6017,7 @@ dependencies = [
  "flexi_logger",
  "glass_bench",
  "glass_bench_core",
+ "glass_bench_paint",
  "glass_bench_render",
  "glass_bench_soft",
  "glass_bench_uefi",

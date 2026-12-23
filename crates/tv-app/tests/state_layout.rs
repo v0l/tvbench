@@ -4,6 +4,7 @@ mod registry;
 
 use glass_bench_core::focus::Key;
 use glass_bench_core::input::{Button, Event, Point};
+use glass_bench_paint::{Item, Painter};
 use glass_bench_render::Gpu;
 use tv_app::app::{App, RemoteLink};
 use tv_app::nav::Destination;
@@ -76,7 +77,7 @@ fn frame(app: &mut App, st: &mut Stage, w: f32, h: f32) -> Vec<TextBox> {
     st.begin_frame(1.0 / 60.0);
     let p = app.paint(st, w, h);
     app.step(1.0 / 60.0);
-    let boxes = p.text_boxes();
+    let boxes = drawn_text_boxes(&p);
     let s = tv_app::layout::Layout::new(w, h, 0).scale;
     let boxes = with_back_pill(app, boxes, s);
     let area = match (app.live_view(), app.settings_view()) {
@@ -97,6 +98,22 @@ fn frame(app: &mut App, st: &mut Stage, w: f32, h: f32) -> Vec<TextBox> {
         }
         None => boxes,
     }
+}
+
+fn drawn_text_boxes(p: &Painter) -> Vec<TextBox> {
+    let clips = p.items.iter().filter_map(|i| match i {
+        Item::Text(t) if t.visible() => Some(t.clip),
+        _ => None,
+    });
+    p.text_boxes()
+        .into_iter()
+        .zip(clips)
+        .map(|(b, clip)| {
+            let top = b.2.max(clip.y);
+            let bottom = (b.2 + b.4).min(clip.bottom());
+            (b.0, b.1, top, b.3, bottom - top)
+        })
+        .collect()
 }
 
 fn clip_to_rows(b: TextBox, area: glass_bench_core::geom::Rect) -> TextBox {
@@ -962,7 +979,39 @@ fn home_rails_top(w: f32, h: f32) -> f32 {
 }
 
 fn run_on(names: &[&str], shapes: &[(f32, f32)]) {
-    let mut st = stage();
+    run_in(&mut stage(), names, shapes);
+}
+
+struct HeldLogos(Arc<std::sync::RwLock<()>>);
+
+impl tv_app::images::Fetcher for HeldLogos {
+    fn fetch(&self, _: &tv_app::images::ImageSource) -> Result<Vec<u8>, String> {
+        drop(self.0.read());
+        Err("held".into())
+    }
+}
+
+#[test]
+fn search_placeholder_letters_stay_under_the_top_nav() {
+    let gate = Arc::new(std::sync::RwLock::new(()));
+    let held = gate.write().unwrap();
+    let dir = std::env::temp_dir().join(format!("tvb-state-held-{}", std::process::id()));
+    let mut st = Stage::with_fetcher(
+        Arc::new(Gpu::headless().unwrap()),
+        Arc::new(HeldLogos(gate.clone())),
+        tv_app::images::DiskCache::new(dir.clone(), 1 << 20),
+    )
+    .unwrap();
+    run_in(
+        &mut st,
+        &["search_satellite"],
+        &[(1080.0, 1920.0), (390.0, 844.0)],
+    );
+    drop(held);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+fn run_in(st: &mut Stage, names: &[&str], shapes: &[(f32, f32)]) {
     let all = entries();
     let mut checked = 0;
     let mut failures: Vec<String> = Vec::new();
@@ -980,8 +1029,7 @@ fn run_on(names: &[&str], shapes: &[(f32, f32)]) {
                 _ if entry.clipped => h * 0.4,
                 _ => h,
             };
-            let (t, found) =
-                check_states(entry.name, &mut app, &mut st, w, h, rows_from, entry.scroll);
+            let (t, found) = check_states(entry.name, &mut app, st, w, h, rows_from, entry.scroll);
             failures.extend(found);
             screen_samples += t.samples;
             screen_cells += t.cells;
