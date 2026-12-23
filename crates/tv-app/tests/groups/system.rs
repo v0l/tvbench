@@ -1,8 +1,6 @@
 #![allow(clippy::duplicate_mod)]
 #[path = "../about_screen.rs"]
 mod about_screen;
-#[path = "../player_boundary.rs"]
-mod player_boundary;
 #[path = "../boot_diag.rs"]
 mod boot_diag;
 #[path = "../busy_still.rs"]
@@ -42,6 +40,8 @@ mod no_glass_copy;
 mod os_updates;
 #[path = "../play_cli.rs"]
 mod play_cli;
+#[path = "../player_boundary.rs"]
+mod player_boundary;
 #[path = "../power_helper.rs"]
 #[cfg(feature = "os")]
 mod power_helper;
@@ -52,6 +52,9 @@ mod power_menu;
 mod remote;
 #[path = "../splash.rs"]
 mod splash;
+#[path = "../ssh_settings.rs"]
+#[cfg(feature = "os")]
+mod ssh_settings;
 #[path = "../updates.rs"]
 mod updates;
 #[path = "../webos_remote.rs"]

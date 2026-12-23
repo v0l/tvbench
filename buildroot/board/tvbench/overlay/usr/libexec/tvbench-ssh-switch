@@ -24,9 +24,11 @@ prepare() {
     [ -e "$dir" ] || mkdir -p "$dir" || return 1
     cd -P "$dir" || return 1
     [ "$(pwd -P)" = "$dir" ] || { echo "tvbench-ssh-switch: $dir is not a plain directory" >&2; return 1; }
+    if [ "$(id -u)" = 0 ]; then
+        { chown root:root . && chmod 0755 .; } || return 1
+    fi
     [ -e enabled ] || [ -L enabled ] || : > enabled
     [ "$(id -u)" = 0 ] || return 0
-    [ -O . ] || { chown root:root . && chmod 0755 .; } || return 1
     if [ -e "$host_key" ] || [ -L "$host_key" ]; then
         { [ -f "$host_key" ] && [ ! -L "$host_key" ] && [ -O "$host_key" ]; } || rm -f "$host_key" || return 1
     fi

@@ -7,7 +7,8 @@ const SCRIPT: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../buildroot/board/tvbench/overlay/usr/libexec/tvbench-ssh-switch"
 );
-const PUB: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO4yaWNVnzHBTJPsteGoXe3lL7/kdaTqEQc0SEWWb1/O t";
+const PUB: &str =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO4yaWNVnzHBTJPsteGoXe3lL7/kdaTqEQc0SEWWb1/O t";
 
 const CASES: [(Option<&str>, Option<&str>, bool, From); 11] = [
     (None, None, true, From::Default),
@@ -18,7 +19,12 @@ const CASES: [(Option<&str>, Option<&str>, bool, From); 11] = [
     (Some("banana\n"), None, true, From::BadFlag),
     (Some("off\non\n"), None, true, From::BadFlag),
     (Some("on\n"), Some("TVBENCH_SSH=off\n"), false, From::Boot),
-    (Some("on\n"), Some("TVBENCH_QUALITY=low\r\nTVBENCH_SSH=\"off\"\r\n"), false, From::Boot),
+    (
+        Some("on\n"),
+        Some("TVBENCH_QUALITY=low\r\nTVBENCH_SSH=\"off\"\r\n"),
+        false,
+        From::Boot,
+    ),
     (Some("on\n"), Some("#TVBENCH_SSH=off\n"), true, From::Flag),
     (Some("off\n"), Some("TVBENCH_SSH=on\n"), false, From::Flag),
 ];
@@ -57,7 +63,11 @@ fn the_root_script_decides_the_same_as_the_launcher() {
             .output()
             .unwrap();
         let said = String::from_utf8_lossy(&out.stdout);
-        assert_eq!(said.trim(), if on { "on" } else { "off" }, "{flag:?} {boot:?}");
+        assert_eq!(
+            said.trim(),
+            if on { "on" } else { "off" },
+            "{flag:?} {boot:?}"
+        );
     }
 }
 
@@ -66,9 +76,15 @@ fn setting_the_switch_writes_one_word() {
     let d = tempfile::tempdir().unwrap();
     let s = switch(d.path(), Some("garbage that is long\n"), None);
     s.set(false).unwrap();
-    assert_eq!(std::fs::read_to_string(d.path().join("ssh/enabled")).unwrap(), "off\n");
+    assert_eq!(
+        std::fs::read_to_string(d.path().join("ssh/enabled")).unwrap(),
+        "off\n"
+    );
     s.set(true).unwrap();
-    assert_eq!(std::fs::read_to_string(d.path().join("ssh/enabled")).unwrap(), "on\n");
+    assert_eq!(
+        std::fs::read_to_string(d.path().join("ssh/enabled")).unwrap(),
+        "on\n"
+    );
 }
 
 #[test]
@@ -87,7 +103,11 @@ fn facts_come_from_what_root_published() {
     let s = switch(d.path(), None, None);
     assert_eq!(s.facts().fingerprint, None);
     assert_eq!(s.facts().keys, None);
-    std::fs::write(d.path().join("ssh/dropbear_ed25519_host_key.pub"), format!("{PUB}\n")).unwrap();
+    std::fs::write(
+        d.path().join("ssh/dropbear_ed25519_host_key.pub"),
+        format!("{PUB}\n"),
+    )
+    .unwrap();
     std::fs::write(d.path().join("ssh/authorized_keys.count"), "2\n").unwrap();
     assert_eq!(s.facts().keys, Some(2));
     assert_eq!(s.facts().fingerprint, fingerprint(PUB));

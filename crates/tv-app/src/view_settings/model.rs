@@ -242,6 +242,8 @@ impl SettingsView {
             #[cfg(feature = "os")]
             Pref::StandbyFollowsTv => Row::toggle(&slug, &label, standby_follows_tv()),
             #[cfg(feature = "os")]
+            Pref::Ssh => Row::toggle(&slug, &label, self.ssh.as_ref().is_some_and(|s| s.state.on)),
+            #[cfg(feature = "os")]
             Pref::OsSecurity => Row::toggle(&slug, &label, env.os_updates.security_auto()),
             Pref::Quality => choice(
                 &slug,

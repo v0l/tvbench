@@ -122,7 +122,7 @@ stage_os() {
     chmod 0644 "$root/usr/lib/systemd/system/tvbench-ssh.path"
     sed -i 's#:-tvbench-ssh\.service}#:-ssh.service}#' "$root/usr/libexec/tvbench-ssh-switch"
     install -d -m 0755 "$root/usr/lib/systemd/system/ssh.service.d"
-    printf '[Service]\nExecCondition=/usr/libexec/tvbench-ssh-switch allowed\n' > "$root/usr/lib/systemd/system/ssh.service.d/tvbench.conf"
+    printf '[Unit]\nAfter=boot-firmware.mount\n\n[Service]\nExecCondition=/usr/libexec/tvbench-ssh-switch allowed\n' > "$root/usr/lib/systemd/system/ssh.service.d/tvbench.conf"
     chmod 0644 "$root/usr/lib/systemd/system/ssh.service.d/tvbench.conf"
     map_paths < "$overlay/usr/lib/sysctl.d/50-tvbench-crash.conf" > "$root/usr/lib/sysctl.d/50-tvbench-crash.conf"
     install -m 0644 "$overlay/usr/lib/systemd/journald.conf.d/tvbench.conf" "$root/usr/lib/systemd/journald.conf.d/"

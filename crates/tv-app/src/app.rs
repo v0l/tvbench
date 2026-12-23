@@ -42,6 +42,9 @@ pub struct Env {
     pub cec: crate::cec_link::CecLink,
     #[cfg(feature = "os")]
     pub power: Option<crate::power_health::PowerHealth>,
+    #[cfg(feature = "os")]
+    pub ssh: Option<tv_core::ssh_switch::SshSwitch>,
+    pub from_phone: bool,
     pub ladder: glass_bench_render::governor::Ladder,
     pub audio: crate::audio_control::AudioControl,
     pub network: tv_core::network::NetworkStatus,
@@ -362,6 +365,10 @@ impl App {
             app.env.os_updates = crate::os_updates::OsUpdates::from_env();
             app.env.cec = crate::cec_link::CecLink::from_env();
             app.env.power = Some(crate::power_health::PowerHealth::system());
+            app.env.ssh = tv_core::ssh_switch::SshSwitch::from_env();
+            if let Some(ssh) = &app.env.ssh {
+                log::info!("ssh switch {:?}", ssh.read());
+            }
             app.env.net_backend = std::sync::Arc::new(tv_core::netsys::SystemBackend::system());
         }
         app.net = if tv_providers::lan_sweep::sandboxed() {
@@ -455,6 +462,9 @@ impl App {
             cec: crate::cec_link::CecLink::new(None),
             #[cfg(feature = "os")]
             power: None,
+            #[cfg(feature = "os")]
+            ssh: None,
+            from_phone: false,
             ladder: glass_bench_render::governor::Ladder::new(
                 Quality::from_env_var("TVBENCH_QUALITY").unwrap_or(Quality::High),
             ),
@@ -1333,7 +1343,10 @@ impl App {
             Outcome::OpenPower => self.open_power_menu(),
             Outcome::OpenAbout(page) => {
                 log::info!("panel about {page:?} opened");
-                self.panel = Some(Box::new(crate::view_about::AboutView::new(page)));
+                let view = crate::view_about::AboutView::new(page);
+                #[cfg(feature = "os")]
+                let view = view.with_ssh(self.env.ssh.as_ref());
+                self.panel = Some(Box::new(view));
             }
             #[cfg(feature = "os")]
             Outcome::OpenNetwork => {

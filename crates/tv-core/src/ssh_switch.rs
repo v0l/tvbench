@@ -66,6 +66,20 @@ impl SshSwitch {
         Some(SshSwitch::new(dir.into(), boot.into()))
     }
 
+    pub fn installed() -> SshSwitch {
+        SshSwitch::from_env().unwrap_or_else(|| {
+            let places = [
+                ("/data/tvbench/ssh", DEFAULT_BOOT_ENV),
+                ("/var/lib/tvbench/ssh", "/boot/firmware/tvbench.env"),
+            ];
+            let (dir, boot) = places
+                .into_iter()
+                .find(|(dir, _)| std::path::Path::new(dir).is_dir())
+                .unwrap_or(places[0]);
+            SshSwitch::new(dir.into(), boot.into())
+        })
+    }
+
     pub fn read(&self) -> SshState {
         if self.boot_forces_off() {
             return SshState {
