@@ -133,7 +133,12 @@ fn real_zaps_from_cold_and_between_channels() {
             pb.stop(&data);
             let waited = wait_released(&addr_state);
             let line = zap(&mut pb, &data, id);
-            println!("COLD {} #{k} (box released after {} ms): {}", names[n], waited.as_millis(), line.unwrap_or_else(|| "no picture in 40 s".into()));
+            println!(
+                "COLD {} #{k} (box released after {} ms): {}",
+                names[n],
+                waited.as_millis(),
+                line.unwrap_or_else(|| "no picture in 40 s".into())
+            );
         }
     }
     for k in 0..rounds {
@@ -141,7 +146,12 @@ fn real_zaps_from_cold_and_between_channels() {
             pb.stop(&data);
             let waited = wait_released(&addr_state);
             let line = zap(&mut pb, &data, id);
-            println!("SWITCH to {} #{k} (box released after {} ms): {}", names[n], waited.as_millis(), line.unwrap_or_else(|| "no picture in 40 s".into()));
+            println!(
+                "SWITCH to {} #{k} (box released after {} ms): {}",
+                names[n],
+                waited.as_millis(),
+                line.unwrap_or_else(|| "no picture in 40 s".into())
+            );
         }
     }
     pb.stop(&data);

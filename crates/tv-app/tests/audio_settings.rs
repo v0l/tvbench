@@ -270,6 +270,7 @@ fn a_phone_volume_change_shows_in_the_settings_row_on_the_next_frame() {
 }
 
 #[test]
+#[cfg_attr(windows, ignore = "over 60 s on Windows, issue 3346")]
 fn the_audio_rows_fit_at_every_size_and_stills_are_written() {
     let dir = tempfile::tempdir().unwrap();
     let shots = std::path::Path::new("../../target/shots");

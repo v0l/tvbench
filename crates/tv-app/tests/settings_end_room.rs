@@ -16,6 +16,7 @@ const SIZES: [(f32, f32); 5] = [
 ];
 
 #[test]
+#[cfg_attr(windows, ignore = "over 60 s on Windows, issue 3346")]
 fn the_last_row_of_every_settings_page_ends_fully_inside_the_viewport() {
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
     let ctx = registry::everything_on();

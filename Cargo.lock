@@ -6074,7 +6074,6 @@ dependencies = [
  "lumina-video-core",
  "pollster 0.4.0",
  "rqrr",
- "rustix 1.1.6",
  "serde",
  "serde_json",
  "sha2",

@@ -136,7 +136,12 @@ fn owners_in_source() -> Vec<String> {
                 .iter()
                 .any(|t| text.contains(t));
                 if owns {
-                    out.push(p.strip_prefix(root).unwrap().to_string_lossy().to_string());
+                    out.push(
+                        p.strip_prefix(root)
+                            .unwrap()
+                            .to_string_lossy()
+                            .replace('\\', "/"),
+                    );
                 }
             }
         }

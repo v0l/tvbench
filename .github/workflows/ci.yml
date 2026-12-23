@@ -15,11 +15,10 @@ jobs:
         os: [ubuntu-latest]
         include:
           - os: macos-latest
-            not_blocking: the desktop build has Linux only code paths (decoder_probe, hwmedia webos, tvbench-apt-helper), port tracked in tvbench issue 3141
           - os: windows-latest
-            not_blocking: the desktop build has Linux only code paths (decoder_probe, hwmedia webos, tvbench-apt-helper), port tracked in tvbench issue 3141
+            not_blocking: needs the lumina-video Windows build fix pinned, tracked in tvbench issue 3141
     name: test (${{ matrix.os }})
-    continue-on-error: ${{ matrix.os != 'ubuntu-latest' }}
+    continue-on-error: ${{ matrix.os == 'windows-latest' }}
     runs-on: ${{ matrix.os }}
     env:
       CMAKE_POLICY_VERSION_MINIMUM: "3.5"
@@ -69,11 +68,18 @@ jobs:
       - name: FFmpeg for the build, never packaged (macOS)
         if: runner.os == 'macOS'
         run: brew install pkg-config ffmpeg
+      - name: Test environment (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          echo "LUMINA_DECODE=software" >> "$GITHUB_ENV"
+          echo "TVBENCH_ISOLATE_LAN=1" >> "$GITHUB_ENV"
       - name: Format of changed files
         shell: bash
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: scripts/check-changed-format.sh "$BASE"
+      - run: cargo fetch --locked
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo nextest run --workspace --profile ci
       - run: cargo test --workspace --doc

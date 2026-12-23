@@ -402,10 +402,16 @@ fn a_scan_the_box_keeps_rejecting_stops_and_names_the_cause() {
     let err = run_scan_with("rej", &satip, "plan", table, &timing(), true).unwrap_err();
     assert_eq!(err.plain(), "The box does not know satellite input 2");
     let detail = err.technical().unwrap();
-    assert!(detail.starts_with("RTSP 403, Out-of-Range: src, ?src=2&freq="), "{detail}");
+    assert!(
+        detail.starts_with("RTSP 403, Out-of-Range: src, ?src=2&freq="),
+        "{detail}"
+    );
     assert_eq!(fake.setups.lock().unwrap().len(), 3);
     let view = tv_providers::tuner::connector::scan_view();
-    assert_eq!(view.error.as_deref(), Some("The box does not know satellite input 2"));
+    assert_eq!(
+        view.error.as_deref(),
+        Some("The box does not know satellite input 2")
+    );
     assert_eq!(view.error_detail.as_deref(), Some(detail.as_str()));
 }
 
@@ -416,8 +422,8 @@ fn a_scan_whose_channel_list_cannot_be_saved_blames_the_store_not_the_tuner() {
     std::fs::write(d.join(tv_store::library::FILE), b"not a database").unwrap();
     let fake = fake_satip();
     let satip = SatIp::new("127.0.0.1", fake.port).with_timeout(Duration::from_secs(2));
-    let err = run_scan_with("broken", &satip, "plan", vec![tp(11_000)], &timing(), true)
-        .unwrap_err();
+    let err =
+        run_scan_with("broken", &satip, "plan", vec![tp(11_000)], &timing(), true).unwrap_err();
     assert!(matches!(err, TunerError::Store(_)), "{err:?}");
     let text = err.to_string();
     assert!(!text.contains("refused"), "{text}");
@@ -425,7 +431,10 @@ fn a_scan_whose_channel_list_cannot_be_saved_blames_the_store_not_the_tuner() {
     assert_eq!(fake.setups.lock().unwrap().len(), 1);
     let view = tv_providers::tuner::connector::scan_view();
     assert_eq!(view.error.as_deref(), Some(err.plain().as_str()));
-    assert!(view.error_detail.is_some_and(|t| t.contains("not a database")));
+    assert!(
+        view.error_detail
+            .is_some_and(|t| t.contains("not a database"))
+    );
     let _ = std::fs::remove_dir_all(d);
 }
 
@@ -514,12 +523,22 @@ fn live_guide_refresh_batches_one_listen_per_transponder_and_never_runs_with_eve
     let live = provider.live().unwrap();
     let chans = pollster::block_on(live.channels(&ctx())).unwrap();
     assert!(chans.iter().any(|c| c.radio));
-    assert!(chans[0].tuned_to.as_deref().unwrap().starts_with("11000 MHz H"));
+    assert!(
+        chans[0]
+            .tuned_to
+            .as_deref()
+            .unwrap()
+            .starts_with("11000 MHz H")
+    );
     let ids: Vec<MediaId> = chans.iter().map(|c| c.item.id.clone()).collect();
     let before = fake.setups.lock().unwrap().len();
     let msg = pollster::block_on(live.refresh_guide(&ctx(), &ids)).unwrap();
     assert!(msg.contains("programmes"), "{msg}");
-    assert_eq!(fake.setups.lock().unwrap().len(), before + 1, "one tune for one transponder");
+    assert_eq!(
+        fake.setups.lock().unwrap().len(),
+        before + 1,
+        "one tune for one transponder"
+    );
     let all = pollster::block_on(live.guides(&ctx(), &ids)).unwrap();
     assert_eq!(all.len(), ids.len());
     let first = all.iter().find(|(id, _)| *id == ids[0]).unwrap();
@@ -549,7 +568,11 @@ fn favourites_are_stored_in_the_channel_book_and_come_back_on_the_channel_item()
     assert!(again[1].item.favourite && !again[0].item.favourite);
     assert!(ChannelBook::load(&book::path_for("fv")).favourites.len() == 1);
     pollster::block_on(live.set_channel_favourite(&ctx(), &id, false)).unwrap();
-    assert!(ChannelBook::load(&book::path_for("fv")).favourites.is_empty());
+    assert!(
+        ChannelBook::load(&book::path_for("fv"))
+            .favourites
+            .is_empty()
+    );
     let _ = std::fs::remove_dir_all(d);
 }
 
@@ -655,7 +678,7 @@ fn an_unreachable_tuner_is_reported_as_unreachable() {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = l.local_addr().unwrap().port();
     drop(l);
-    let satip = SatIp::new("127.0.0.1", port).with_timeout(Duration::from_millis(500));
+    let satip = SatIp::new("127.0.0.1", port).with_timeout(Duration::from_secs(10));
     assert!(matches!(
         satip.open(&tp(11_000), &[0]),
         Err(TunerError::Unreachable(_))

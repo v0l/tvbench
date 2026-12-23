@@ -9,7 +9,7 @@ use crate::app::App;
 pub const SOURCE_ID: &str = "bench";
 
 pub fn resolve_item(app: &mut App, item: &str, state_dir: &Path) -> Result<MediaId, String> {
-    if item.starts_with('/') || item.starts_with("./") {
+    if Path::new(item).is_absolute() || item.starts_with('/') || item.starts_with("./") {
         return add_file(app, Path::new(item), state_dir);
     }
     MediaId::parse(item).ok_or_else(|| format!("{item} is not a provider:id item or a file path"))

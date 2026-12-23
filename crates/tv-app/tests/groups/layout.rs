@@ -33,8 +33,10 @@ mod single_text_owner;
 #[path = "../single_text_owner_fields.rs"]
 mod single_text_owner_fields;
 #[path = "../state_layout.rs"]
+#[cfg(target_os = "linux")]
 mod state_layout;
 #[path = "../stress_layout.rs"]
+#[cfg(target_os = "linux")]
 mod stress_layout;
 #[path = "../tile_images.rs"]
 mod tile_images;

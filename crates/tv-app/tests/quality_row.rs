@@ -40,7 +40,10 @@ fn the_render_scale_row_cycles_and_auto_drops_the_scale_only_after_the_levels_ar
     a.wait_loaded();
     a.settle(1.0);
     let runs = texts(&mut a, &mut st, Pref::RenderScale);
-    assert!(runs.iter().any(|t| t.starts_with("Auto: 100 percent")), "{runs:?}");
+    assert!(
+        runs.iter().any(|t| t.starts_with("Auto: 100 percent")),
+        "{runs:?}"
+    );
     assert!(
         runs.iter()
             .any(|t| t.contains("Auto lowers the scale only after every quality level")),

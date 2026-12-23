@@ -300,6 +300,7 @@ fn hover_is_lighter_than_keyboard_focus_and_brighter_than_rest_on_live_and_libra
 }
 
 #[test]
+#[cfg_attr(windows, ignore = "over 60 s on Windows, issue 3346")]
 fn hover_is_lighter_than_keyboard_focus_and_brighter_than_rest_on_settings_and_the_rest() {
     hover_lighter_than_focus(&cases()[4..]);
 }

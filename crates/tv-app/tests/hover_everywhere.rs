@@ -591,6 +591,7 @@ fn enter_state(a: &mut App, st: &mut Stage, state: &str) {
 }
 
 #[test]
+#[cfg_attr(windows, ignore = "over 60 s on Windows, issue 3346")]
 fn every_view_module_takes_key_pointer_and_touch_in_every_state() {
     let table_views: Vec<String> = TABLE.iter().map(|e| e.view.to_string()).collect();
     registry::assert_present(

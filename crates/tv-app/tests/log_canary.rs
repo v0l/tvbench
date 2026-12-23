@@ -26,7 +26,7 @@ fn config_dir() -> std::path::PathBuf {
     std::fs::create_dir_all(playlist.parent().unwrap()).unwrap();
     std::fs::write(&playlist, list).unwrap();
     let toml = format!(
-        "[[provider]]\nid = \"tv\"\ntype = \"iptv\"\nname = \"Canary TV\"\nurl = \"{}\"\n\n[[provider]]\nid = \"jf\"\ntype = \"jellyfin\"\nname = \"Canary JF\"\nurl = \"http://127.0.0.1:9\"\ncredentials = \"jf.login\"\n\n[secrets]\n\"jf.login\" = \"user1:CANARYJFTOKEN\"\n\"metadata.tmdb\" = \"CANARYTMDBKEY\"\n",
+        "[[provider]]\nid = \"tv\"\ntype = \"iptv\"\nname = \"Canary TV\"\nurl = '{}'\n\n[[provider]]\nid = \"jf\"\ntype = \"jellyfin\"\nname = \"Canary JF\"\nurl = \"http://127.0.0.1:9\"\ncredentials = \"jf.login\"\n\n[secrets]\n\"jf.login\" = \"user1:CANARYJFTOKEN\"\n\"metadata.tmdb\" = \"CANARYTMDBKEY\"\n",
         playlist.display()
     );
     tv_core::store::import_toml(&d, &toml).unwrap();

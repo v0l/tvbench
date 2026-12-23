@@ -125,7 +125,7 @@ fn the_config_directory_follows_the_data_directory_before_the_log_opens() {
     }
     tv_app::webos_update::point_config_dir_at_data_dir();
     assert_eq!(
-        std::env::var(tv_store::paths::CONFIG_DIR_VAR).unwrap(),
-        "/tmp/tvbench-webos-data/config"
+        std::path::PathBuf::from(std::env::var(tv_store::paths::CONFIG_DIR_VAR).unwrap()),
+        std::path::Path::new("/tmp/tvbench-webos-data/config")
     );
 }
