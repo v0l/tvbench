@@ -177,6 +177,7 @@ impl FrameSurface for WindowSurface {
     }
 
     fn configure(&mut self, config: &Self::Config) {
+        tv_app::surface_plan::log_configure(config);
         self.surface.configure(&self.device, config);
     }
 
