@@ -1,38 +1,5 @@
-use tv_core::hdr::HdrDecision;
-
 use crate::display_backend::{OutputMode, PixelFormat};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SurfacePlan {
-    pub format: wgpu::TextureFormat,
-    pub color_space: wgpu::SurfaceColorSpace,
-}
-
-pub const HDR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgb10a2Unorm;
-
-pub fn plan_surface(
-    decision: HdrDecision,
-    formats: &[wgpu::TextureFormat],
-    pq_formats: &[wgpu::TextureFormat],
-) -> SurfacePlan {
-    if decision.is_hdr() && pq_formats.contains(&HDR_FORMAT) {
-        return SurfacePlan {
-            format: HDR_FORMAT,
-            color_space: wgpu::SurfaceColorSpace::Bt2100Pq,
-        };
-    }
-    let sdr = formats
-        .iter()
-        .copied()
-        .find(|f| *f == wgpu::TextureFormat::Bgra8Unorm)
-        .or_else(|| formats.iter().copied().find(|f| !f.is_srgb()))
-        .or_else(|| formats.first().copied())
-        .unwrap_or(wgpu::TextureFormat::Bgra8Unorm);
-    SurfacePlan {
-        format: sdr,
-        color_space: wgpu::SurfaceColorSpace::Auto,
-    }
-}
+use crate::surface_plan::{HDR_FORMAT, SurfacePlan};
 
 pub fn pixel_format_of(plan: &SurfacePlan) -> PixelFormat {
     if plan.format == HDR_FORMAT {
@@ -88,7 +55,8 @@ pub fn surface_target(p: DrmSurfaceParams) -> wgpu::SurfaceTargetUnsafe {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tv_core::hdr::{HdrLink, SdrReason};
+    use crate::surface_plan::plan_surface;
+    use tv_core::hdr::{HdrDecision, HdrLink, SdrReason};
 
     const PQ: HdrDecision = HdrDecision::Pq {
         link: HdrLink::Rgb10,
@@ -116,34 +84,10 @@ mod tests {
     }
 
     #[test]
-    fn hdr_picks_ten_bit_with_pq_when_the_surface_offers_it() {
-        let f = [
-            wgpu::TextureFormat::Bgra8Unorm,
-            wgpu::TextureFormat::Rgb10a2Unorm,
-        ];
-        let plan = plan_surface(PQ, &f, &[HDR_FORMAT]);
-        assert_eq!(plan.format, HDR_FORMAT);
-        assert_eq!(plan.color_space, wgpu::SurfaceColorSpace::Bt2100Pq);
-        assert_eq!(pixel_format_of(&plan), PixelFormat::Rgb10a2);
-    }
-
-    #[test]
-    fn hdr_without_pq_support_stays_sdr() {
-        let f = [wgpu::TextureFormat::Bgra8Unorm];
-        let plan = plan_surface(PQ, &f, &[]);
-        assert_eq!(plan.format, wgpu::TextureFormat::Bgra8Unorm);
-        assert_eq!(plan.color_space, wgpu::SurfaceColorSpace::Auto);
-        assert_eq!(pixel_format_of(&plan), PixelFormat::Bgra8);
-    }
-
-    #[test]
-    fn sdr_prefers_a_non_srgb_format() {
-        let f = [
-            wgpu::TextureFormat::Bgra8UnormSrgb,
-            wgpu::TextureFormat::Rgba8Unorm,
-        ];
-        let plan = plan_surface(SDR, &f, &[HDR_FORMAT]);
-        assert_eq!(plan.format, wgpu::TextureFormat::Rgba8Unorm);
+    fn the_scanout_pixel_format_follows_the_plan() {
+        let sdr = SurfacePlan::sdr(wgpu::TextureFormat::Bgra8Unorm);
+        assert_eq!(pixel_format_of(&SurfacePlan::PQ), PixelFormat::Rgb10a2);
+        assert_eq!(pixel_format_of(&sdr), PixelFormat::Bgra8);
     }
 
     #[test]
