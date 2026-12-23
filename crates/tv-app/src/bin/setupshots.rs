@@ -187,6 +187,8 @@ fn main() -> Result<()> {
             (3840.0, 2160.0, "2160".into()),
         ],
     };
+    #[cfg(not(feature = "os"))]
+    println!("wifi stills skipped: build with --features os");
     for (w, h, tag) in sizes {
         let tag = tag.as_str();
         #[cfg(feature = "os")]
