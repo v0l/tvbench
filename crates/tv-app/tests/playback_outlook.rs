@@ -41,11 +41,10 @@ fn app_with(allow: Option<&str>) -> App {
 
 fn open(a: &mut App) {
     a.open_details(&MediaId::new("demo", "movie-1"));
-    let t = std::time::Instant::now();
-    while a.details_warning().is_none() && t.elapsed() < std::time::Duration::from_secs(5) {
+    tv_wait::until("the details warning", || {
         a.step(1.0 / 60.0);
-        std::thread::sleep(std::time::Duration::from_millis(2));
-    }
+        a.details_warning().is_some()
+    });
     a.settle(0.6);
 }
 
@@ -264,11 +263,10 @@ fn the_choice_is_kept_for_the_title_and_shown_as_the_reason_line_in_the_info_pan
     a.press(Key::Down);
     a.press(Key::Down);
     a.press(Key::Select);
-    let t = std::time::Instant::now();
-    while a.playback.is_resolving() && t.elapsed() < std::time::Duration::from_secs(5) {
+    tv_wait::until("the source to resolve", || {
         a.step(1.0 / 60.0);
-        std::thread::sleep(std::time::Duration::from_millis(2));
-    }
+        !a.playback.is_resolving()
+    });
     let choice = a.env.choices.get(&MediaId::new("demo", "movie-1")).unwrap();
     assert!(matches!(
         choice,

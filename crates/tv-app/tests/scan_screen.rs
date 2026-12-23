@@ -506,14 +506,13 @@ fn scan_screens_fit_and_write_stills() {
         a.open_scan_with(job(Arc::new(SlowSky)));
         a.press(Key::Select);
         wait_until(&mut a, "progress", || scan_view().done >= 3);
-        let deadline = std::time::Instant::now() + Duration::from_secs(20);
         let (p, boxes) = loop {
             a.settle(0.1);
             st.begin_frame(1.0 / 60.0);
             let p = a.paint(&mut st, w, h);
             let boxes = st.r.measured_text_boxes(&p);
             let tuning = boxes.iter().any(|b| b.0.starts_with("Tuning "));
-            if tuning || !scan_view().running || std::time::Instant::now() > deadline {
+            if tuning || !scan_view().running {
                 break (p, boxes);
             }
         };
@@ -565,7 +564,6 @@ fn a_scan_that_cannot_save_shows_the_store_cause_on_two_lines_and_fits() {
         );
         let detail = v.error_detail.clone().unwrap();
         assert!(detail.contains("not a database"), "{detail}");
-        let deadline = std::time::Instant::now() + Duration::from_secs(20);
         let (p, boxes) = loop {
             a.settle(0.1);
             st.begin_frame(1.0 / 60.0);
@@ -574,7 +572,7 @@ fn a_scan_that_cannot_save_shows_the_store_cause_on_two_lines_and_fits() {
             let shown = boxes
                 .iter()
                 .any(|b| b.0 == "The channel list could not be saved on this box");
-            if shown || std::time::Instant::now() > deadline {
+            if shown {
                 break (p, boxes);
             }
         };

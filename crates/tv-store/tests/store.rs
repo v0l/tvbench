@@ -2,7 +2,7 @@ use std::io::BufRead;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use tv_store::{BookRow, ConfigStore, LibraryStore, ProviderRecord, ServiceRow};
 

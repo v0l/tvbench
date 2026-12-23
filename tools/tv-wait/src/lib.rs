@@ -9,7 +9,6 @@ pub fn until(what: &str, mut ready: impl FnMut() -> bool) {
     while !ready() {
         if reported.elapsed() >= REPORT {
             reported = Instant::now();
-            log::warn!("still waiting for {what} after {:?}", started.elapsed());
             eprintln!("still waiting for {what} after {:?}", started.elapsed());
         }
         std::thread::sleep(POLL);

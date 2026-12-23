@@ -131,6 +131,7 @@ webos = ["wgpu/gles", "lumina-video-core/ffmpeg", "lumina-video-core/device-audi
 [dependencies]
 tv-core = { path = "../tv-core" }
 tv-store = { path = "../tv-store" }
+tv-wait = { path = "../../tools/tv-wait" }
 tv-providers = { path = "../tv-providers" }
 tv-remote = { path = "../tv-remote" }
 tv-update = { path = "../tv-update" }
@@ -168,7 +169,6 @@ libc = "0.2"
 ash = "0.38"
 
 [dev-dependencies]
-tv-wait = { path = "../../tools/tv-wait" }
 env_logger = { version = "0.11", default-features = false }
 rqrr = "0.11"
 sha2 = "0.10"

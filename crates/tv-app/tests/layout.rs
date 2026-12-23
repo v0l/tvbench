@@ -258,13 +258,10 @@ fn setup_lays_out_at_every_window_shape() {
         let factory = setup_boot::factory(fake_specs(), conns, dir.clone());
         let mut app = App::new();
         app.begin_setup(runner, factory);
-        let t = std::time::Instant::now();
-        while app.setup_editor().is_none_or(|e| e.detected().len() < 5)
-            && t.elapsed() < std::time::Duration::from_secs(20)
-        {
+        tv_wait::until("five detected sources", || {
             app.step(1.0 / 60.0);
-            std::thread::sleep(std::time::Duration::from_millis(3));
-        }
+            app.setup_editor().is_some_and(|e| e.detected().len() >= 5)
+        });
         check("setup grid", &mut app, &mut st, w, h, false);
         for k in 0..9 {
             app.press(Key::Down);
@@ -313,13 +310,10 @@ fn setup_add_another_and_skip_cards_lay_out_at_every_window_shape() {
         let factory = setup_boot::factory(fake_specs(), conns, dir.clone());
         let mut app = App::new();
         app.begin_setup(runner, factory);
-        let t = std::time::Instant::now();
-        while !matches!(app.setup_screen(), Some(tv_core::setup::Screen::Sources))
-            && t.elapsed() < std::time::Duration::from_secs(20)
-        {
+        tv_wait::until("the setup sources screen", || {
             app.step(1.0 / 60.0);
-            std::thread::sleep(std::time::Duration::from_millis(3));
-        }
+            matches!(app.setup_screen(), Some(tv_core::setup::Screen::Sources))
+        });
         for _ in 0..8 {
             app.press(Key::Right);
         }

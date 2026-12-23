@@ -243,13 +243,10 @@ fn setup() -> App {
     let factory = setup_boot::factory(fake_specs(), conns, dir);
     let mut a = App::new();
     a.begin_setup(runner, factory);
-    let t = std::time::Instant::now();
-    while a.setup_editor().is_none_or(|e| e.detected().len() < 9)
-        && t.elapsed() < std::time::Duration::from_secs(20)
-    {
+    tv_wait::until("nine detected sources", || {
         a.step(1.0 / 60.0);
-        std::thread::sleep(std::time::Duration::from_millis(3));
-    }
+        a.setup_editor().is_some_and(|e| e.detected().len() >= 9)
+    });
     a
 }
 
