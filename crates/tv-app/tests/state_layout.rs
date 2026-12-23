@@ -41,7 +41,6 @@ struct Entry {
     clipped: bool,
     scroll: Scroll,
     focusable: bool,
-    phone_ready: bool,
     build: fn() -> App,
 }
 
@@ -887,7 +886,6 @@ fn entries() -> Vec<Entry> {
         clipped,
         scroll,
         focusable: name != "scan" && name != "scan_from_add",
-        phone_ready: name != "home",
         build,
     };
     let rows = Scroll::Rows("rows slide sideways to keep the focused card in view");
@@ -972,6 +970,11 @@ fn layout_shapes() -> Vec<(f32, f32)> {
     out
 }
 
+fn home_rails_top(w: f32, h: f32) -> f32 {
+    let lay = tv_app::layout::Layout::new(w, h, 0);
+    (lay.rows_base() - tv_app::view_home::RAIL_HEAD) * lay.scale
+}
+
 fn run_on(names: &[&str], shapes: &[(f32, f32)]) {
     let mut st = stage();
     let all = entries();
@@ -985,11 +988,12 @@ fn run_on(names: &[&str], shapes: &[(f32, f32)]) {
         let mut screen_samples = 0;
         let mut screen_cells = 0;
         for &(w, h) in shapes {
-            if w < 600.0 && !entry.phone_ready {
-                continue;
-            }
             let mut app = (entry.build)();
-            let rows_from = if entry.clipped { h * 0.4 } else { h };
+            let rows_from = match entry.name {
+                "home" => home_rails_top(w, h),
+                _ if entry.clipped => h * 0.4,
+                _ => h,
+            };
             let (t, found) =
                 check_states(entry.name, &mut app, &mut st, w, h, rows_from, entry.scroll);
             failures.extend(found);
