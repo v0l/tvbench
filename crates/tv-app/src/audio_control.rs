@@ -456,7 +456,7 @@ impl AudioControl {
                 None => self.resolved.receiver_line(),
             },
             Row::Passthrough => self.passthrough_line(),
-            Row::Preference => "Auto and Prefer passthrough send the original sound to the receiver when the Passthrough row lists it, Prefer decoded PCM plays the box's own decoded sound first".to_string(),
+            Row::Preference => "Auto sends the original sound when it can".to_string(),
         }
     }
 
@@ -478,14 +478,17 @@ impl AudioControl {
         };
         if sent.is_empty() {
             let why = refused.into_iter().find_map(|v| v.refusal);
-            return format!("Nothing is passed through, {}", why.unwrap_or_default());
+            return why.map_or_else(String::new, |w| crate::playback_options::sentence(&w));
+        }
+        if self.preference == OutputPreference::PreferPcm {
+            return format!(
+                "Decoded sound comes first, can be passed through: {}",
+                names(&sent)
+            );
         }
         let mut line = format!("Passed through: {}", names(&sent));
         if !refused.is_empty() {
             line.push_str(&format!(". Not passed through: {}", names(&refused)));
-        }
-        if self.preference == OutputPreference::PreferPcm {
-            line.push_str(". Decoded sound comes first with your preference");
         }
         line
     }

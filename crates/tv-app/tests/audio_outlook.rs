@@ -292,10 +292,33 @@ fn the_settings_rows_say_what_the_tv_and_its_receiver_take() {
     assert!(audio.hint(Row::Receiver).contains("TrueHD"));
     assert_eq!(audio.value(Row::Channels), "Auto, stereo");
 
+    for (w, h) in [(1920.0, 1080.0), (1280.0, 720.0), (390.0, 844.0)] {
+        for preference in OutputPreference::ALL {
+            for sound in [earc_receiver(), speakers(), unread()] {
+                let mut app = app_on(&gpu, &mut st, sound);
+                app.env.audio.preference = preference;
+                app.open_tab(tv_app::nav::Destination::Settings.index());
+                app.go_to_settings_row(tv_app::view_settings::Pref::Audio(Row::Passthrough));
+                for _ in 0..24 {
+                    app.settle(0.3);
+                    st.begin_frame(1.0 / 60.0);
+                    let _ = app.paint(&mut st, w, h);
+                }
+                let p = app.paint(&mut st, w, h);
+                let cut = st.r.truncated_texts(&p);
+                let line = app.env.audio.hint(Row::Passthrough);
+                assert!(p.text_runs().contains(&line), "{w}x{h}: no {line}");
+                for text in [line, app.env.audio.hint(Row::Preference)] {
+                    assert!(!cut.contains(&text), "{w}x{h}: {text} is cut");
+                }
+            }
+        }
+    }
+
     let app = app_on(&gpu, &mut st, speakers());
     let hint = app.env.audio.hint(Row::Passthrough);
     assert_eq!(app.env.audio.value(Row::Passthrough), "Not possible");
-    assert!(hint.starts_with("Nothing is passed through, "), "{hint}");
+    assert!(hint.ends_with("which takes no bitstream"), "{hint}");
 
     let app = App::stress();
     assert_eq!(app.env.audio.value(Row::Passthrough), "Not read");
@@ -325,7 +348,7 @@ const OUTPUT_WORDS: [&str; 6] = [
     "bitstream",
     "downmix",
     "as pcm",
-    "on this box",
+    "plays as {",
 ];
 
 const SECOND_MODELS: [&str; 5] = [

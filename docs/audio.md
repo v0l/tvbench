@@ -15,11 +15,10 @@ The ELD parser is `tv_core::audio::eld`. It reads both the `/proc` text and the 
 | Key | Values | Default and why |
 |---|---|---|
 | `output` | `auto` or an output id | `auto`: a connected HDMI sink, else the first non HDMI output, else the first output. A choice |
-| `channels` | `auto`, `2.0`, `5.1`, `7.1` | `auto`: the ELD speaker allocation capped by the sink's PCM channel limit, 2.0 when there is no ELD. From the device. Stored and used for track ranking and the badge note; the output plays stereo today, see Applying |
+| `channels` | `auto`, `2.0`, `5.1`, `7.1` | `auto`: no limit from the app, lumina reads what the output takes. The others cap the channels lumina plans with; the output plays stereo today, see Applying |
 | `volume` | 0 to 100 | 100, so the box adds no attenuation of its own. A choice. Applied as a software gain on the samples, 5 percent steps |
 | `mute` | on or off | off |
 | `delay_ms` | -500 to 500, 50 ms steps | 0. The player offers no latency report, so the bound is a stated choice. Positive plays the sound later. Applied live by moving the audio clock the video follows |
-| `passthrough` | on or off | off. Stored, ignored and shown greyed with the reason until bitstream output exists |
 
 Night mode is left out: the FFmpeg audio decoder in lumina has no dynamic range compression.
 
@@ -39,7 +38,7 @@ A preferred device that is not listed falls back to the default. `LUMINA_NULL_AU
 
 The audio thread drives lumina's `AudioHandle`: the base PTS of the first sample after a start, seek or track change, plus the frames the device has played (`snd_pcm_delay` subtracted). The video scheduler follows that clock. Volume and mute scale the samples, the delay shifts the clock base live, and a track change reopens the decoder at the current position. Output changes take effect on the next play.
 
-Only stereo PCM leaves the box today: lumina's FFmpeg audio decoder outputs mono or stereo and refuses more channels, so a 5.1 or 7.1 track is downmixed by FFmpeg and the Speakers setting cannot raise it. Passthrough has no path. `TVBENCH_AUDIO_SERVER=none|pipewire|pulse` still overrides the sound server detection that picks System default.
+Only stereo PCM leaves the box today: lumina's FFmpeg audio decoder outputs mono or stereo and refuses more channels, so a 5.1 or 7.1 track is downmixed by FFmpeg and the Speakers setting cannot raise it. The desktop and Pi player has no bitstream output, on a TV with its own media pipeline the pipeline takes the bitstreams the Passthrough row lists. `TVBENCH_AUDIO_SERVER=none|pipewire|pulse` still overrides the sound server detection that picks System default.
 
 Every two seconds the list is read again. When the chosen output is not connected or has gone, the box uses the automatic output and shows a message once, and keeps the saved choice. When the device returns it is used again.
 
