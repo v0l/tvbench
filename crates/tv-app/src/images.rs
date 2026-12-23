@@ -351,12 +351,15 @@ mod tests {
         let _ = fs::remove_dir_all(dir);
     }
 
-    struct Slow(u64, std::sync::atomic::AtomicUsize);
+    struct Held(
+        std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+        std::sync::atomic::AtomicUsize,
+    );
 
-    impl Fetcher for Slow {
+    impl Fetcher for Held {
         fn fetch(&self, _s: &ImageSource) -> Result<Vec<u8>, String> {
             self.1.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            std::thread::sleep(std::time::Duration::from_millis(self.0));
+            self.0.lock().unwrap().recv().unwrap();
             Ok(png(64, 96))
         }
     }
@@ -364,26 +367,29 @@ mod tests {
     #[test]
     fn pipeline_delivers_off_thread_and_second_load_hits_the_cache() {
         let dir = tmp("pipe");
-        let fetcher = Arc::new(Slow(30, std::sync::atomic::AtomicUsize::new(0)));
+        let (release, held) = std::sync::mpsc::channel();
+        let fetcher = Arc::new(Held(
+            std::sync::Mutex::new(held),
+            std::sync::atomic::AtomicUsize::new(0),
+        ));
         let mut p = ImagePipeline::new(fetcher.clone(), DiskCache::new(dir.clone(), 1 << 24), 2);
         let src = ImageSource::Url("http://x/a.png".into());
-        let t = std::time::Instant::now();
         let id = p.request(src.clone(), 32, 48);
-        assert!(t.elapsed().as_millis() < 10, "request must not block");
+        release.send(()).unwrap();
         let mut got = Vec::new();
-        while got.is_empty() {
+        tv_wait::until("the first load", || {
             got = p.poll(8);
-            std::thread::sleep(std::time::Duration::from_millis(2));
-        }
+            !got.is_empty()
+        });
         assert_eq!(got[0].id, id);
         assert_eq!(got[0].result.as_ref().unwrap().w, 32);
         assert_eq!(fetcher.1.load(std::sync::atomic::Ordering::SeqCst), 1);
         p.request(src, 32, 48);
         let mut again = Vec::new();
-        while again.is_empty() {
+        tv_wait::until("the cached load", || {
             again = p.poll(8);
-            std::thread::sleep(std::time::Duration::from_millis(1));
-        }
+            !again.is_empty()
+        });
         assert_eq!(
             fetcher.1.load(std::sync::atomic::Ordering::SeqCst),
             1,

@@ -1,5 +1,6 @@
 #![cfg(unix)]
 
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 
@@ -9,10 +10,17 @@ fn helper() -> std::path::PathBuf {
 }
 
 fn run(src: &Path, name: &str, boot: &Path) -> std::process::Output {
+    let bin = boot.with_file_name("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let sync = bin.join("sync");
+    std::fs::write(&sync, "#!/bin/bash\ntouch \"$(dirname \"$0\")/synced\"\n").unwrap();
+    std::fs::set_permissions(&sync, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
     Command::new("bash")
         .arg(helper())
         .arg(src)
         .arg(name)
+        .env("PATH", path)
         .env("TVBENCH_BOOT_DIR", boot)
         .env("TVBENCH_NO_REMOUNT", "1")
         .output()
@@ -33,6 +41,10 @@ fn the_shared_helper_copies_a_file_into_the_diag_folder() {
         "adapter /dev/cec0\n"
     );
     assert!(!boot.join("tvbench-diag/cec.txt.new").exists());
+    assert!(
+        tmp.path().join("bin/synced").exists(),
+        "the copy was not flushed through the test's sync"
+    );
 }
 
 #[test]

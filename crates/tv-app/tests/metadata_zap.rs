@@ -249,16 +249,19 @@ fn rig(online: bool) -> Rig {
     }
 }
 
-fn pump_until(a: &mut App, limit: Duration, done: impl Fn(&App) -> bool) -> bool {
-    let t = Instant::now();
-    while t.elapsed() < limit {
+fn pump_until(a: &mut App, what: &str, done: impl Fn(&App) -> bool) {
+    tv_wait::until(what, || {
         a.step(1.0 / 60.0);
-        if done(a) {
-            return true;
-        }
+        done(a)
+    });
+}
+
+fn idle(a: &mut App, ms: u64) {
+    let t = Instant::now();
+    while t.elapsed() < Duration::from_millis(ms) {
+        a.step(1.0 / 60.0);
         std::thread::sleep(Duration::from_millis(5));
     }
-    false
 }
 
 fn page(a: &mut App, key: KeyName) {
@@ -274,11 +277,11 @@ fn page(a: &mut App, key: KeyName) {
 
 fn open_live(a: &mut App) {
     a.open_tab(tv_app::nav::Destination::Live.index());
-    assert!(pump_until(a, Duration::from_secs(10), |a| {
+    pump_until(a, "the channels and their guide", |a| {
         a.live_view().is_some_and(|v| {
             !v.loading && v.model.count() >= 3 && v.model.channels().iter().all(|c| c.guide_loaded)
         })
-    }));
+    });
 }
 
 #[test]
@@ -286,10 +289,10 @@ fn zapping_three_channels_that_share_a_title_asks_the_service_once_per_title() {
     let mut r = rig(true);
     open_live(&mut r.app);
     let rec = r.rec.clone();
-    assert!(pump_until(&mut r.app, Duration::from_secs(20), |_| {
+    pump_until(&mut r.app, "five lookups to finish", |_| {
         let n = r.enricher.library().work_counts();
         n.total() >= 5 && n.open() == 0
-    }));
+    });
     let after_listing = rec.calls.lock().unwrap().clone();
     let searches: Vec<&String> = after_listing
         .iter()
@@ -315,15 +318,18 @@ fn zapping_three_channels_that_share_a_title_asks_the_service_once_per_title() {
     r.app.press(Key::Select);
     r.app.start_playback_for_scene_wait();
     for _ in 0..3 {
+        let before = r.app.fake_started().len();
         page(&mut r.app, KeyName::PageUp);
-        pump_until(&mut r.app, Duration::from_millis(1200), |_| false);
+        pump_until(&mut r.app, "the zapped channel to start", |a| {
+            a.fake_started().len() > before
+        });
     }
     assert!(
         r.app.fake_started().len() >= 3,
         "{:?}",
         r.app.fake_started()
     );
-    pump_until(&mut r.app, Duration::from_millis(2500), |_| false);
+    idle(&mut r.app, 2500);
     assert_eq!(
         rec.calls.lock().unwrap().clone(),
         after_listing,
@@ -336,11 +342,11 @@ fn zapping_three_channels_that_share_a_title_asks_the_service_once_per_title() {
 fn nothing_is_requested_from_the_live_screen_while_online_metadata_is_off() {
     let mut r = rig(false);
     open_live(&mut r.app);
-    pump_until(&mut r.app, Duration::from_millis(3000), |_| false);
+    idle(&mut r.app, 3000);
     r.app.press(Key::Select);
     r.app.start_playback_for_scene_wait();
     page(&mut r.app, KeyName::PageUp);
-    pump_until(&mut r.app, Duration::from_millis(1500), |_| false);
+    idle(&mut r.app, 1500);
     assert!(r.rec.calls.lock().unwrap().is_empty());
     assert_eq!(r.enricher.library().work_counts().total(), 0);
     tv_app::config::override_config_dir_on_this_thread(None);

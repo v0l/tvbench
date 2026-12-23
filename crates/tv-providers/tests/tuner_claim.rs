@@ -128,10 +128,8 @@ fn ctx() -> Ctx {
     c
 }
 
-fn wait_for(_what: &str, f: impl Fn() -> bool) {
-    while !f() {
-        std::thread::sleep(Duration::from_millis(2));
-    }
+fn wait_for(what: &str, f: impl Fn() -> bool) {
+    tv_wait::until(what, f);
 }
 
 fn start_guide(t: &Arc<Tuner>) -> std::thread::JoinHandle<()> {

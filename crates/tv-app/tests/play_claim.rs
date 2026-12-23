@@ -1,6 +1,6 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use glass_bench_core::focus::Key;
 use tv_app::app::App;
@@ -24,15 +24,17 @@ struct Box1 {
     most: AtomicUsize,
     open: AtomicUsize,
     tunes: AtomicUsize,
+    close_held: std::sync::atomic::AtomicBool,
 }
 
 struct Session(Arc<Box1>, u32);
 
-const CLOSE_TAKES: Duration = Duration::from_millis(60);
 
 impl Drop for Session {
     fn drop(&mut self) {
-        std::thread::sleep(CLOSE_TAKES);
+        tv_wait::until("the close to be let go", || {
+            !self.0.close_held.load(Ordering::SeqCst)
+        });
         self.0
             .log
             .lock()
@@ -170,15 +172,10 @@ fn app(
 }
 
 fn run_until(a: &mut App, what: &str, mut f: impl FnMut(&mut App) -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(40);
-    while Instant::now() < deadline {
+    tv_wait::until(what, || {
         a.step(1.0 / 60.0);
-        if f(a) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(4));
-    }
-    panic!("timed out waiting for {what}");
+        f(a)
+    });
 }
 
 #[test]
@@ -199,29 +196,19 @@ fn selecting_a_channel_on_another_transponder_while_the_guide_reads_plays_withou
     if held == A {
         a.press(Key::Down);
     }
-    let frame = a.frame_interval();
+    fake.close_held.store(true, Ordering::SeqCst);
     a.press(Key::Select);
     assert!(a.playing.is_some(), "Select on a channel did not start it");
-    let started = Instant::now();
-    let mut worst = Duration::ZERO;
-    run_until(&mut a, "the play", |a| {
-        let t = Instant::now();
+    for _ in 0..30 {
         a.step(1.0 / 60.0);
-        worst = worst.max(t.elapsed());
-        fake.log
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|l| l.starts_with("play"))
-    });
-    println!(
-        "play reached the box after {:?}, worst step {worst:?}, frame {frame:?}",
-        started.elapsed()
-    );
-    assert!(
-        worst < CLOSE_TAKES,
-        "a step waited for the close: {worst:?}"
-    );
+    }
+    let played = |fake: &Box1| {
+        let log = fake.log.lock().unwrap();
+        log.iter().any(|l| l.starts_with("play"))
+    };
+    assert!(!played(&fake), "the play went out before the frontend closed");
+    fake.close_held.store(false, Ordering::SeqCst);
+    run_until(&mut a, "the play", |_| played(&fake));
     a.settle(0.5);
     let log = fake.log.lock().unwrap().clone();
     let want = if held == A { B } else { A };

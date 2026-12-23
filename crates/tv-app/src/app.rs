@@ -2115,11 +2115,13 @@ impl App {
     }
 
     pub fn start_playback_for_scene_wait(&mut self) {
-        let t = std::time::Instant::now();
-        while self.playback.is_resolving() && t.elapsed() < std::time::Duration::from_secs(10) {
-            self.step(0.0);
-            std::thread::sleep(std::time::Duration::from_millis(2));
-        }
+        tv_wait::until("the source to resolve", || {
+            let resolving = self.playback.is_resolving();
+            if resolving {
+                self.step(0.0);
+            }
+            !resolving
+        });
         self.step(1.0 / 60.0);
     }
 
@@ -2984,13 +2986,10 @@ impl App {
     }
 
     pub fn wait_sources_idle(&mut self) {
-        for _ in 0..600 {
+        tv_wait::until("the sources editor to be idle", || {
             self.step(1.0 / 60.0);
-            if !self.sources_editor().is_some_and(|e| e.is_waiting()) {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+            !self.sources_editor().is_some_and(|e| e.is_waiting())
+        });
     }
 
     pub fn open_home(&mut self) {
@@ -3007,12 +3006,24 @@ impl App {
     }
 
     pub fn wait_loaded(&mut self) {
+        tv_wait::until("the app to stop loading", || self.loaded_step());
+        self.step(1.0 / 60.0);
+    }
+
+    pub fn wait_loaded_within(&mut self, limit: std::time::Duration) {
         let t = std::time::Instant::now();
-        while self.is_busy() && t.elapsed() < std::time::Duration::from_secs(20) {
-            self.step(1.0 / 60.0);
+        while !self.loaded_step() && t.elapsed() < limit {
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
         self.step(1.0 / 60.0);
+    }
+
+    fn loaded_step(&mut self) -> bool {
+        let busy = self.is_busy();
+        if busy {
+            self.step(1.0 / 60.0);
+        }
+        !busy
     }
 
     pub fn is_busy(&self) -> bool {

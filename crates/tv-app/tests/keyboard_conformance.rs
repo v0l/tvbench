@@ -3,7 +3,6 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
 mod registry;
 
@@ -162,13 +161,10 @@ fn open_fixmatch_id() -> App {
         "Evening Orchestra (2023)",
     );
     app.open_fix_match_with(item, enricher);
-    for _ in 0..200 {
+    tv_wait::until("the matches to load", || {
         app.step(1.0 / 60.0);
-        if !app.panel_busy() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
+        !app.panel_busy()
+    });
     app.settle(0.5);
     panel_row(&mut app, "Enter a TMDB id");
     app.press(Key::Select);
@@ -178,12 +174,10 @@ fn open_fixmatch_id() -> App {
 
 #[cfg(feature = "os")]
 fn wait_for(a: &mut App, what: &str, ready: impl Fn(&App) -> bool) {
-    let t = std::time::Instant::now();
-    while !ready(a) && t.elapsed() < Duration::from_secs(20) {
+    tv_wait::until(what, || {
         a.step(1.0 / 60.0);
-        std::thread::sleep(Duration::from_millis(3));
-    }
-    assert!(ready(a), "{what}");
+        ready(a)
+    });
 }
 
 #[cfg(feature = "os")]
@@ -226,14 +220,11 @@ fn network_rig(backend: tv_core::netfake::FakeBackend) -> App {
 
 #[cfg(feature = "os")]
 fn pump_network(a: &mut App) {
-    for _ in 0..400 {
+    tv_wait::until("the network screen to settle", || {
         a.step(1.0 / 60.0);
         let n = a.network().unwrap();
-        if !n.is_loading() && !n.busy() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(2));
-    }
+        !n.is_loading() && !n.busy()
+    });
     a.step(1.0 / 60.0);
 }
 

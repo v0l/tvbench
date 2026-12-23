@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 mod registry;
 
@@ -467,15 +466,11 @@ fn sources() -> App {
 fn sources_pick() -> App {
     tv_providers::lan::isolate(true);
     let mut app = on_scene("sources_add");
-    let t = std::time::Instant::now();
-    while app
-        .sources_editor()
-        .is_none_or(|e| e.is_detecting() || e.searches().is_empty())
-        && t.elapsed() < Duration::from_secs(20)
-    {
+    tv_wait::until("the source search to finish", || {
         app.step(1.0 / 60.0);
-        std::thread::sleep(Duration::from_millis(3));
-    }
+        app.sources_editor()
+            .is_some_and(|e| !e.is_detecting() && !e.searches().is_empty())
+    });
     app
 }
 
@@ -557,13 +552,10 @@ fn playback_options() -> App {
         "Evening Orchestra (2023)",
     );
     app.open_playback_options(item);
-    for _ in 0..200 {
+    tv_wait::until("the playback options to load", || {
         app.step(1.0 / 60.0);
-        if !app.panel_busy() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+        !app.panel_busy()
+    });
     app.settle(0.5);
     assert!(app.panel_open());
     assert_eq!(app.panel_rows().len(), 9, "{:?}", app.panel_rows());
@@ -664,13 +656,10 @@ fn fixmatch() -> App {
         "Evening Orchestra (2023)",
     );
     app.open_fix_match_with(item, enricher);
-    for _ in 0..200 {
+    tv_wait::until("the matches to load", || {
         app.step(1.0 / 60.0);
-        if !app.panel_busy() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+        !app.panel_busy()
+    });
     app.settle(0.5);
     assert!(app.panel_open());
     assert!(app.panel_rows().len() >= 5, "{:?}", app.panel_rows());
@@ -711,13 +700,10 @@ fn setup() -> App {
     let factory = setup_boot::factory(fake_specs(), conns, dir);
     let mut app = App::new();
     app.begin_setup(runner, factory);
-    let t = std::time::Instant::now();
-    while app.setup_editor().is_none_or(|e| e.detected().len() < 3)
-        && t.elapsed() < Duration::from_secs(20)
-    {
+    tv_wait::until("three detected sources", || {
         app.step(1.0 / 60.0);
-        std::thread::sleep(Duration::from_millis(3));
-    }
+        app.setup_editor().is_some_and(|e| e.detected().len() >= 3)
+    });
     app
 }
 

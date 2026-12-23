@@ -745,12 +745,10 @@ fn setup_app(net: tv_core::setup::fakes::FakeNetwork) -> App {
 }
 
 fn wait_for(a: &mut App, what: &str, ready: impl Fn(&App) -> bool) {
-    let t = std::time::Instant::now();
-    while !ready(a) && t.elapsed() < std::time::Duration::from_secs(20) {
+    tv_wait::until(what, || {
         a.step(1.0 / 60.0);
-        std::thread::sleep(std::time::Duration::from_millis(3));
-    }
-    assert!(ready(a), "{what}");
+        ready(a)
+    });
 }
 
 #[cfg(feature = "os")]

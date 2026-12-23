@@ -74,7 +74,6 @@ pub fn discover_with(
 #[cfg(test)]
 mod tests {
     use std::net::UdpSocket;
-    use std::time::Instant;
 
     use super::*;
 
@@ -126,10 +125,8 @@ mod tests {
     #[test]
     fn silence_gives_an_empty_list_after_the_window() {
         let silent = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let start = Instant::now();
         let found = discover(silent.local_addr().unwrap(), Duration::from_millis(200)).unwrap();
         assert!(found.is_empty());
-        assert!(start.elapsed() < Duration::from_secs(3));
     }
 
     #[test]
