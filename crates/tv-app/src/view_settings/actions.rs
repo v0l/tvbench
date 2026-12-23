@@ -94,6 +94,7 @@ impl SettingsView {
                     .min(crate::theme::STYLES.len() - 1);
                 env.settings.style = crate::theme::STYLES[i].to_string();
             }
+            Pref::DebugOverlay => env.settings.debug_overlay = truth(value).unwrap_or(false),
             Pref::KeyHints => env.settings.key_hints = truth(value).unwrap_or(true),
             Pref::Screensaver => {
                 let n = super::idle_choices().len();

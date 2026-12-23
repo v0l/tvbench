@@ -76,6 +76,7 @@ pub fn cec_key(code: u8) -> Option<KeyName> {
         0x46 => KeyName::Pause,
         0x48 => KeyName::Rewind,
         0x49 => KeyName::FastForward,
+        0x72 => KeyName::DebugOverlay,
         _ => return None,
     })
 }

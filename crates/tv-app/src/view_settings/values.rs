@@ -363,6 +363,17 @@ impl SettingsView {
                 },
                 s("Show the keys you can press at the bottom of the screen"),
             ),
+            Pref::DebugOverlay => (
+                s("Debug overlay at start"),
+                s(if env.settings.debug_overlay {
+                    "On"
+                } else {
+                    "Off"
+                }),
+                s(
+                    "Frame times, buffers and network rate. F3 or the Red button shows it at any time",
+                ),
+            ),
             Pref::Overscan => (
                 s("Safe area margin"),
                 format!("{} percent", env.settings.overscan),

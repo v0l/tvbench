@@ -23,6 +23,7 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("reduced_motion", "false"),
     ("high_contrast", "false"),
     ("key_hints", "true"),
+    ("debug_overlay", "false"),
     ("metadata_sources", "{}"),
     ("metadata_threshold", "85"),
     ("metadata_paused", "false"),
@@ -58,6 +59,7 @@ pub const SCROLL_ANCHOR: Key<f32> = Key::new("scroll_anchor");
 pub const REDUCED_MOTION: Key<bool> = Key::new("reduced_motion");
 pub const HIGH_CONTRAST: Key<bool> = Key::new("high_contrast");
 pub const KEY_HINTS: Key<bool> = Key::new("key_hints");
+pub const DEBUG_OVERLAY: Key<bool> = Key::new("debug_overlay");
 pub const METADATA_SOURCES: Key<std::collections::BTreeMap<String, String>> =
     Key::new("metadata_sources");
 pub const METADATA_THRESHOLD: Key<u8> = Key::new("metadata_threshold");
@@ -85,6 +87,7 @@ pub const DECLARED: &[&str] = &[
     "reduced_motion",
     "high_contrast",
     "key_hints",
+    "debug_overlay",
     "metadata_sources",
     "metadata_threshold",
     "metadata_paused",
@@ -133,6 +136,7 @@ mod tests {
             REDUCED_MOTION.name,
             HIGH_CONTRAST.name,
             KEY_HINTS.name,
+            DEBUG_OVERLAY.name,
             METADATA_SOURCES.name,
             METADATA_THRESHOLD.name,
             METADATA_PAUSED.name,
