@@ -35,7 +35,7 @@ The grouping, the sections and the reason for each row's home are in [settings-s
 | Subtitles | size, plate, opacity, position, delay |
 | Accessibility | Reduced motion, High contrast, Key hints |
 | Remote and network | Phone remote, HDMI control, HDMI input, Wi-Fi and address |
-| System and updates | App update and the OS update rows when available, About this box, Benchmark, Logs, Clear cache |
+| System and updates | App update and the OS update rows when available, About this box, Benchmark, Logs, Clear cache, Debug overlay at start |
 
 ## Stored values
 

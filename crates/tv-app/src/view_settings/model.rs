@@ -240,6 +240,7 @@ impl SettingsView {
             Pref::ReducedMotion => Row::toggle(&slug, &label, env.settings.reduced),
             Pref::HighContrast => Row::toggle(&slug, &label, env.settings.high_contrast),
             Pref::KeyHints => Row::toggle(&slug, &label, env.settings.key_hints),
+            Pref::DebugOverlay => Row::toggle(&slug, &label, env.settings.debug_overlay),
             Pref::GuideBackground => Row::toggle(&slug, &label, env.settings.live.guide_background),
             Pref::GuideIdle => Row::toggle(&slug, &label, env.settings.live.only_idle),
             Pref::Audio(AudioRow::Mute) => Row::toggle(&slug, &label, env.audio.settings.mute),

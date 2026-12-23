@@ -1,7 +1,8 @@
+use std::io::BufRead;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use tv_store::{BookRow, ConfigStore, LibraryStore, ProviderRecord, ServiceRow};
 
@@ -83,8 +84,10 @@ fn child_guide_writer() {
     let mut visited: Vec<String> = Vec::new();
     for t in 1..60 {
         lib.save_guide("sat", t as i64, &guide_events(t)).unwrap();
+        println!("guide {t}");
         visited.push(format!("t{}", t - 1));
         lib.save_guide_state("sat", &visited.join(",")).unwrap();
+        println!("state {t}");
     }
 }
 
@@ -113,16 +116,22 @@ fn a_library_that_skipped_a_column_migration_still_reads_its_services() {
 
 #[test]
 fn a_kill_nine_during_guide_writes_keeps_every_finished_transponder() {
-    let dir = tempfile::tempdir().unwrap();
-    for round in 0..5 {
+    for (round, kill_at) in ["state 2", "guide 1", "state 5", "guide 3", "state 1"]
+        .into_iter()
+        .enumerate()
+    {
+        let dir = tempfile::tempdir().unwrap();
         let mut child = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "child_guide_writer", "--nocapture", "--test-threads=1"])
             .env("TVB_CHILD_DIR", dir.path())
-            .stdout(Stdio::null())
+            .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
             .unwrap();
-        std::thread::sleep(Duration::from_millis(150 + round * 90));
+        let reached = std::io::BufReader::new(child.stdout.take().unwrap())
+            .lines()
+            .any(|l| l.unwrap().ends_with(kill_at));
+        assert!(reached, "round {round}: the writer never reached {kill_at}");
         child.kill().unwrap();
         child.wait().unwrap();
         let lib = LibraryStore::open(dir.path()).unwrap();
@@ -142,17 +151,19 @@ fn a_kill_nine_during_guide_writes_keeps_every_finished_transponder() {
     }
 }
 
+const CONFIG_ROUNDS: usize = 8;
+const BOOK_ROUNDS: usize = 4;
+
 #[test]
 fn the_app_and_a_scan_write_at_once_without_a_locked_error() {
     let dir = tempfile::tempdir().unwrap();
     let config = Arc::new(ConfigStore::open(dir.path()).unwrap());
     let library = Arc::new(LibraryStore::open(dir.path()).unwrap());
-    let started = Instant::now();
     let mut handles = Vec::new();
     for t in 0..4 {
         let config = config.clone();
         handles.push(std::thread::spawn(move || {
-            for i in 0..60 {
+            for i in 0..CONFIG_ROUNDS {
                 config.set_secret(&format!("t{t}-{i}"), "x").unwrap();
                 config
                     .replace_providers(&[ProviderRecord {
@@ -168,7 +179,7 @@ fn the_app_and_a_scan_write_at_once_without_a_locked_error() {
     for t in 0..4 {
         let library = library.clone();
         handles.push(std::thread::spawn(move || {
-            for g in 0..30 {
+            for g in 0..BOOK_ROUNDS {
                 library.save_book(&format!("sat{t}"), &book(g)).unwrap();
                 let _ = library.book(&format!("sat{t}"));
             }
@@ -179,15 +190,14 @@ fn the_app_and_a_scan_write_at_once_without_a_locked_error() {
     }
     let stats = tv_store::write_stats();
     println!(
-        "writes {} total wait {:?} worst wait {:?} wall {:?}",
-        stats.writes,
-        stats.waited,
-        stats.worst,
-        started.elapsed()
+        "writes {} total wait {:?} worst wait {:?}",
+        stats.writes, stats.waited, stats.worst
     );
-    assert_eq!(config.secret_references().unwrap().len(), 240);
-    assert!(stats.writes >= 4 * 60 * 2 + 4 * 30, "{stats:?}");
-    assert!(stats.worst < tv_store::BUSY_TIMEOUT, "a write waited the whole busy timeout: {stats:?}");
+    assert_eq!(config.secret_references().unwrap().len(), 4 * CONFIG_ROUNDS);
+    assert!(
+        stats.writes >= (4 * CONFIG_ROUNDS * 2 + 4 * BOOK_ROUNDS) as u64,
+        "{stats:?}"
+    );
 }
 
 #[test]

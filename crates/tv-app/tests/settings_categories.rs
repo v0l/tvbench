@@ -61,14 +61,10 @@ fn first_pref(cat: CategoryId) -> Option<Pref> {
 }
 
 fn settle_until(a: &mut App, done: impl Fn(&App) -> bool) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    while !done(a) {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the test sound never finished"
-        );
+    tv_wait::until("the test sound to finish", || {
         a.settle(0.1);
-    }
+        done(a)
+    });
 }
 
 #[test]

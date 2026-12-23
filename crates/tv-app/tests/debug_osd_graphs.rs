@@ -19,6 +19,7 @@ fn reading(step: usize) -> PipelineReading {
             sent: step as u64,
             held_video: if dip { 0 } else { 20 + step % 14 },
             read_ahead_kb: Some(31_730),
+            net_last_second_kb_s: Some(if dip { 0 } else { 2_000 }),
             ..Default::default()
         }),
         decoded_size: Some((3840, 1608)),

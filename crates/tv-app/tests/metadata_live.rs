@@ -167,16 +167,11 @@ fn pump(a: &mut App, ms: u64) {
     }
 }
 
-fn pump_until(a: &mut App, limit: Duration, done: impl Fn() -> bool) -> bool {
-    let t = Instant::now();
-    while t.elapsed() < limit {
+fn pump_until(a: &mut App, what: &str, done: impl Fn() -> bool) {
+    tv_wait::until(what, || {
         a.step(1.0 / 60.0);
-        if done() {
-            return true;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    false
+        done()
+    });
 }
 
 #[test]
@@ -190,10 +185,10 @@ fn live_channels_and_programmes_are_looked_up_once_per_title_and_nothing_goes_ou
 
     let mut on = rig(true);
     let rec = on.rec.clone();
-    assert!(pump_until(&mut on.app, Duration::from_secs(15), || {
+    pump_until(&mut on.app, "the metadata lookups to finish", || {
         let n = on.enricher.library().work_counts();
         n.total() > 0 && n.open() == 0
-    }));
+    });
     let calls = rec.calls.lock().unwrap().clone();
     let searches: Vec<&String> = calls.iter().filter(|c| c.starts_with("search")).collect();
     assert_eq!(searches.len(), 2, "two titles for three channels: {calls:?}");

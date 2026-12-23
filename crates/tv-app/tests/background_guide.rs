@@ -174,14 +174,10 @@ fn app_in(dir: &std::path::Path, log: Arc<Log>, write_book: bool) -> (App, std::
 }
 
 fn run_until(a: &mut App, what: &str, mut f: impl FnMut(&mut App) -> bool) {
-    for _ in 0..1500 {
+    tv_wait::until(what, || {
         a.step(1.0 / 60.0);
-        if f(a) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(4));
-    }
-    panic!("timed out waiting for {what}");
+        f(a)
+    });
 }
 
 fn cached() -> usize {
@@ -305,7 +301,10 @@ fn a_tuner_with_no_transponders_is_asked_once_a_minute_not_every_frame() {
         a.settle(1.0);
         std::thread::sleep(Duration::from_millis(3));
     }
-    assert!(a.guide.steps_started >= 1, "the worker never asked");
+    tv_wait::until("the worker to ask", || {
+        a.settle(0.0);
+        a.guide.steps_started >= 1
+    });
     assert!(
         a.guide.steps_started <= 3,
         "{} steps in a simulated minute",

@@ -1819,9 +1819,8 @@ mod tests {
     fn play_returns_before_the_source_answers() {
         let d = data();
         let mut pb = Playback::with_fake();
-        let t = Instant::now();
         pb.play(&d, &MediaId::new("demo", "movie-1"));
-        assert!(t.elapsed() < Duration::from_millis(40));
+        assert!(pb.is_resolving());
         assert!(pb.is_active());
     }
 

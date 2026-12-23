@@ -25,14 +25,11 @@ fn rig(backend: FakeBackend) -> (App, Arc<FakeBackend>) {
 }
 
 fn pump(a: &mut App) {
-    for _ in 0..400 {
+    tv_wait::until("the network screen to settle", || {
         a.step(1.0 / 60.0);
         let n = a.network().unwrap();
-        if !n.is_loading() && !n.busy() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(2));
-    }
+        !n.is_loading() && !n.busy()
+    });
     a.step(1.0 / 60.0);
 }
 
@@ -181,11 +178,10 @@ fn a_service_that_never_answers_ends_the_wait() {
     let mut a = App::new();
     a.env.net_backend = b;
     a.open_network();
-    for _ in 0..60 {
+    tv_wait::until("the missing NetworkManager to be reported", || {
         a.step(0.1);
-        std::thread::sleep(Duration::from_millis(2));
-    }
-    assert_eq!(message(&a), "NetworkManager is not available");
+        message(&a) == "NetworkManager is not available"
+    });
     a.network_mut().unwrap().select_row("Wi-Fi");
     a.press(Key::Select);
     a.network_mut().unwrap().select_row("Hidden network");

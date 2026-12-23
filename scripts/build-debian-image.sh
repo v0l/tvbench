@@ -85,6 +85,10 @@ customise() {
         apt-get clean
     '
 
+    local foreign
+    mapfile -t foreign < <(board_foreign_kernels rpi5 < "$mnt/var/lib/dpkg/status")
+    [ "${#foreign[@]}" -eq 0 ] || in_root env DEBIAN_FRONTEND=noninteractive apt-get purge -y "${foreign[@]}"
+
     echo "$hostname" > "$mnt/etc/hostname"
     sed -i "s/127.0.1.1.*/127.0.1.1\t$hostname/" "$mnt/etc/hosts"
 

@@ -7,6 +7,13 @@ use crate::media::MediaItem;
 use crate::provider::*;
 use crate::sources::{ConfigSpec, Connector};
 
+fn failure_level(e: &ProviderError) -> log::Level {
+    match e {
+        ProviderError::Cancelled => log::Level::Debug,
+        _ => log::Level::Warn,
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ProviderEntry {
     pub id: String,
@@ -346,12 +353,12 @@ impl Registry {
         let mut out = Vec::new();
         for (entry, p) in &self.instances {
             if let Err(e) = p.health(ctx).await {
-                log::warn!("provider {} health check failed: {e}", entry.id);
+                log::log!(failure_level(&e), "provider {} health check failed: {e}", entry.id);
                 out.push((self.badge(&entry.id), e));
             } else if let Some(b) = p.browse()
                 && let Err(e) = b.home_rows(ctx).await
             {
-                log::warn!("provider {} home rows failed: {e}", entry.id);
+                log::log!(failure_level(&e), "provider {} home rows failed: {e}", entry.id);
                 out.push((self.badge(&entry.id), e));
             } else {
                 log::debug!("provider {} healthy", entry.id);
@@ -367,7 +374,7 @@ impl Registry {
             let rows = match b.home_rows(ctx).await {
                 Ok(rows) => rows,
                 Err(e) => {
-                    log::warn!("provider {} home rows failed: {e}", entry.id);
+                    log::log!(failure_level(&e), "provider {} home rows failed: {e}", entry.id);
                     continue;
                 }
             };
@@ -428,7 +435,7 @@ impl Registry {
                     }));
                 }
                 Err(e) => {
-                    log::warn!("provider {pid} row {rid} failed: {e}");
+                    log::log!(failure_level(&e), "provider {pid} row {rid} failed: {e}");
                     last_err = Some(e)
                 }
             }
@@ -483,4 +490,15 @@ fn rank_merged(q: &str, hits: Vec<BadgedItem>) -> Vec<BadgedItem> {
         .collect();
     scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
     scored.into_iter().map(|(_, _, b)| b).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_abandoned_load_is_not_logged_as_a_warning() {
+        assert_eq!(failure_level(&ProviderError::Cancelled), log::Level::Debug);
+        assert_eq!(failure_level(&ProviderError::Unsupported), log::Level::Warn);
+    }
 }

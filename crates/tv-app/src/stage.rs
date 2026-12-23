@@ -18,7 +18,10 @@ fn renderer(gpu: Arc<Gpu>) -> Result<Renderer> {
 
 pub const ICON_SIZE: (u32, u32) = (96, 96);
 
+const TMDB_LOGO: &[u8] = include_bytes!("../assets/tmdb/blue_short.png");
+
 pub struct Stage {
+    tmdb_logo: Option<(glass_bench_render::TextureId, (u32, u32))>,
     pub r: Renderer,
     pub tex: Textures,
     pub reduced: bool,
@@ -50,6 +53,7 @@ impl Stage {
     pub fn with_gpu(gpu: Arc<Gpu>) -> Result<Stage> {
         let max_dim = gpu.device.limits().max_texture_dimension_2d;
         let mut st = Stage {
+            tmdb_logo: None,
             r: renderer(gpu)?,
             tex: Textures::for_demo(),
             reduced: false,
@@ -82,6 +86,7 @@ impl Stage {
     ) -> Result<Stage> {
         let max_dim = gpu.device.limits().max_texture_dimension_2d;
         let mut st = Stage {
+            tmdb_logo: None,
             r: renderer(gpu)?,
             tex: Textures::new(fetcher, cache),
             reduced: false,
@@ -148,6 +153,23 @@ impl Stage {
     pub fn icon_failed(&self, url: &str) -> bool {
         let src = crate::images::ImageSource::Url(format!("{}{url}", crate::textures::ICON_PREFIX));
         self.tex.failed(&src, ICON_SIZE)
+    }
+
+    pub fn tmdb_logo(&mut self) -> Option<Ready> {
+        if self.tmdb_logo.is_none() {
+            let art = crate::images::decode_whole(TMDB_LOGO)
+                .inspect_err(|e| log::error!("the TMDB logo did not decode: {e}"))
+                .ok()?;
+            let tex = self.r.create_texture(art.w, art.h, &art.rgba);
+            self.tmdb_logo = Some((tex, (art.w, art.h)));
+        }
+        let (tex, size) = self.tmdb_logo?;
+        Some(Ready {
+            tex,
+            accent: crate::theme::Hue::Image.color(),
+            fade: 1.0,
+            size,
+        })
     }
 
     pub fn sheet(&mut self, url: &str) -> Option<Ready> {
