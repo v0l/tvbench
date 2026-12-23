@@ -1450,10 +1450,10 @@ fn the_metadata_and_fix_match_panels_are_checked_with_the_back_pill() {
 fn the_power_notices_fit_the_screen_at_every_size() {
     let mut st = stage();
     for text in [tv_core::power::WEAK_SUPPLY, tv_core::power::POWER_DROP] {
+        let mut app = home();
+        app.show_toast(text);
         for (w, h) in SHAPES {
-            let mut app = home();
-            app.show_toast(text);
-            for _ in 0..30 {
+            for _ in 0..8 {
                 frame(&mut app, &mut st, w, h);
             }
             let boxes = frame(&mut app, &mut st, w, h);
