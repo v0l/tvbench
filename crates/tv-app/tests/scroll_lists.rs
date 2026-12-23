@@ -457,9 +457,7 @@ fn walk_list(list: &List, w: f32, h: f32, noise: bool, failures: &mut Vec<String
     }
     let back = a.slot_rect(row0, col0);
     if !back.is_some_and(|q| (q.y - first.y).abs() < 1.0) {
-        failures.push(format!(
-            "{what}: back at the top {first:?} is now {back:?}"
-        ));
+        failures.push(format!("{what}: back at the top {first:?} is now {back:?}"));
     }
 }
 
@@ -508,7 +506,8 @@ fn hovering_a_row_does_not_move_the_list() {
                 a.press(Key::Down);
             }
             rest(&mut a, &mut st, w, h);
-            let at = selected(&a, cursor).unwrap_or_else(|| panic!("{name} {w}x{h}: nothing selected"));
+            let at =
+                selected(&a, cursor).unwrap_or_else(|| panic!("{name} {w}x{h}: nothing selected"));
             let lay = Layout::new(w, h, 0);
             let mut others: Vec<(usize, usize)> = a
                 .focus_cells()
@@ -575,11 +574,18 @@ fn every_screen_that_scrolls_to_focus_is_registered() {
                 continue;
             }
             let text = std::fs::read_to_string(&path).unwrap();
-            let name = path.strip_prefix(&src).unwrap().to_string_lossy().into_owned();
+            let name = path
+                .strip_prefix(&src)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
             if calls.iter().any(|c| text.contains(c)) && !covered.contains(&name.as_str()) {
                 missing.push(name);
             }
         }
     }
-    assert!(missing.is_empty(), "no anchor conformance entry: {missing:?}");
+    assert!(
+        missing.is_empty(),
+        "no anchor conformance entry: {missing:?}"
+    );
 }
