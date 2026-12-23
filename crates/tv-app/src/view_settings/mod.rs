@@ -124,6 +124,8 @@ pub struct SettingsView {
     pub system: crate::diag::SystemInfo,
     #[cfg(feature = "os")]
     pub hdmi: Option<crate::hdmi_link::HdmiLink>,
+    #[cfg(feature = "os")]
+    pub ssh: Option<crate::ssh_info::SshInfo>,
     pub bench: Option<crate::bench::last::LastRun>,
     t: f32,
     system_at: f32,
@@ -190,6 +192,7 @@ impl SettingsView {
             ctx.os_updates = env.os_updates.available();
             ctx.reboot_required = env.os_updates.reboot_required();
             ctx.display_link = hdmi.is_some();
+            ctx.ssh = env.ssh.is_some();
         }
         let cats_list = registry::visible_categories(&ctx);
         let scale = Scale {
@@ -201,7 +204,7 @@ impl SettingsView {
             ui: Ui::new(look_for(env, settings_span(env)), scale),
             list_span: settings_span(env),
             nav: NavStack::new(0),
-            screen: SettingsScreen::new(glass_bench_core::settings::SettingsModel::new(Vec::new())),
+            screen: model::empty_screen(),
             queue: Vec::new(),
             changes: Vec::new(),
             look_key: (
@@ -228,6 +231,8 @@ impl SettingsView {
             system: crate::diag::SystemInfo::load(),
             #[cfg(feature = "os")]
             hdmi,
+            #[cfg(feature = "os")]
+            ssh: env.ssh.as_ref().map(crate::ssh_info::SshInfo::load),
             bench: crate::bench::last::LastRun::load(),
             t: 0.0,
             system_at: 0.0,
@@ -385,6 +390,10 @@ impl SettingsView {
         if self.t - self.system_at > SYSTEM_REFRESH_SECS {
             self.system_at = self.t;
             self.system = crate::diag::SystemInfo::load();
+            #[cfg(feature = "os")]
+            {
+                self.ssh = env.ssh.as_ref().map(crate::ssh_info::SshInfo::load);
+            }
         }
         self.sync_values(env);
         self.frame(env, dt);

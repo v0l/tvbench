@@ -4,6 +4,7 @@ mod registry;
 
 use async_trait::async_trait;
 use glass_bench_core::focus::Key;
+use glass_bench_core::input::{Event, Point};
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::data::Data;
@@ -200,7 +201,7 @@ fn on(mut a: App, d: Destination) -> App {
     a
 }
 
-fn frames(a: &mut App, st: &mut Stage, w: f32, h: f32, n: usize) {
+pub(crate) fn frames(a: &mut App, st: &mut Stage, w: f32, h: f32, n: usize) {
     for _ in 0..n {
         st.begin_frame(1.0 / 60.0);
         let _ = a.paint(st, w, h);
@@ -240,6 +241,13 @@ fn walk(a: &mut App, st: &mut Stage, w: f32, h: f32, key: Key, limit: usize) -> 
             out.push(s);
         }
         let before = a.focused();
+        if key == Key::Down {
+            let jitter = (out.len() % 2) as f32;
+            a.input(Event::PointerMoved(Point {
+                x: w * 0.99 + jitter,
+                y: h * 0.99,
+            }));
+        }
         a.press(key);
         frames(a, st, w, h, 1);
         if a.focused() == before {
@@ -384,12 +392,15 @@ fn steady_line(stops: &[Stop]) -> Option<(usize, f32)> {
         .map(|i| (i, stops[i].centre))
 }
 
-fn line_tolerance(name: &str) -> Option<f32> {
+fn line_tolerance(name: &str) -> Result<f32, &'static str> {
     match name {
-        "settings" | "details" | "details_short" => None,
-        "settings_long" | "search" => Some(0.05),
-        "library" | "movies" | "shows" | "library_big" | "movies_big" => Some(0.07),
-        _ => Some(0.03),
+        "settings" => Err("the shortest settings page fits the view and never scrolls"),
+        "details" | "details_short" => {
+            Err("only the rail row scrolls, it is held to the line on its own")
+        }
+        "settings_long" | "search" => Ok(0.05),
+        "library" | "movies" | "shows" | "library_big" | "movies_big" => Ok(0.07),
+        _ => Ok(0.03),
     }
 }
 
@@ -438,8 +449,8 @@ fn check(name: &str, w: f32, h: f32, down: &[Stop], up: &[Stop]) {
             at(last)
         );
     }
-    if let Some(tol) = line_tolerance(name) {
-        let Some((_, centre)) = steady_line(down) else {
+    if let Ok(cap) = line_tolerance(name) {
+        let Some((from, centre)) = steady_line(down) else {
             assert!(
                 name == "settings_long",
                 "{name} {w}x{h}: no steady line (down {})",
@@ -447,6 +458,8 @@ fn check(name: &str, w: f32, h: f32, down: &[Stop], up: &[Stop]) {
             );
             return;
         };
+        let half_row = (down[from].bottom - down[from].top) / 2.0;
+        let tol = cap.min(half_row + 0.003);
         assert!(
             (centre - anchor).abs() <= tol,
             "{name} {w}x{h}: line at {centre:.2}, want {anchor} within {tol}"

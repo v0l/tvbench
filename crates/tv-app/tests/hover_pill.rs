@@ -445,7 +445,9 @@ fn the_rest_helper_is_a_fixed_point() {
     let (w, h) = (390.0, 844.0);
     let mut a = tab(Destination::Library, true);
     let cell = (0, 0);
+    let reduced = a.env.settings.reduced;
     common::rested(&mut a, &mut st, w, h);
+    assert_eq!(a.env.settings.reduced, reduced, "rested restores motion");
     let rested = mean_luma(&mut st, &mut a, w, h, cell);
     std::thread::sleep(std::time::Duration::from_millis(400));
     frames(&mut a, &mut st, w, h, 120);

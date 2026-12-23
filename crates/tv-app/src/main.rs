@@ -62,6 +62,22 @@ fn main() -> anyhow::Result<()> {
             }
         };
     }
+    #[cfg(feature = "os")]
+    if args.first().is_some_and(|a| a == "ssh") {
+        tv_app::logging::init_console();
+        let words: Vec<&str> = args[1..].iter().map(String::as_str).collect();
+        let switch = tv_core::ssh_switch::SshSwitch::installed();
+        return match tv_app::ssh_info::run(&switch, &words) {
+            Ok(out) => {
+                print!("{out}");
+                Ok(())
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(2);
+            }
+        };
+    }
     if tv_app::cli::is_command(&args) {
         tv_app::logging::init_console();
         let dir = tv_app::config::config_dir();

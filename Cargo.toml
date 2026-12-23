@@ -12,6 +12,7 @@ glass_bench_soft = { git = "https://github.com/v0l/glass_bench", rev = "922731f2
 glass_bench_uefi = { git = "https://github.com/v0l/glass_bench", rev = "922731f2e604d338398767ba2c5309c44f3f3505" }
 glass_bench = { git = "https://github.com/v0l/glass_bench", rev = "922731f2e604d338398767ba2c5309c44f3f3505" }
 glass_bench_render = { git = "https://github.com/v0l/glass_bench", rev = "922731f2e604d338398767ba2c5309c44f3f3505" }
+glass_bench_paint = { git = "https://github.com/v0l/glass_bench", rev = "922731f2e604d338398767ba2c5309c44f3f3505" }
 glass_bench_ui = { git = "https://github.com/v0l/glass_bench", rev = "922731f2e604d338398767ba2c5309c44f3f3505" }
 glass_bench_widgets = { git = "https://github.com/v0l/glass_bench", rev = "922731f2e604d338398767ba2c5309c44f3f3505" }
 

@@ -337,6 +337,21 @@ impl SettingsView {
                 s("Shut the box down when the TV goes to standby"),
             ),
             #[cfg(feature = "os")]
+            Pref::Ssh => {
+                let (value, hint) = self
+                    .ssh
+                    .as_ref()
+                    .map(|i| (i.state.word(), i.note()))
+                    .unwrap_or(("Unknown", ""));
+                (s("SSH"), s(value), s(hint))
+            }
+            #[cfg(feature = "os")]
+            Pref::SshDetails => (
+                s("SSH connection"),
+                s(super::model::OPEN_WORD),
+                self.ssh.as_ref().map(|i| i.summary()).unwrap_or_default(),
+            ),
+            #[cfg(feature = "os")]
             Pref::Power => {
                 let (value, hint) = env
                     .power

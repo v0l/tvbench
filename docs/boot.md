@@ -78,3 +78,5 @@ ssh root@tvbench journalctl -u tvbench -n 50
 ```
 
 The keys land in `/root/.ssh/authorized_keys` on the read only root. With the variable unset nobody can log in. The host key is made on first start in `/data/tvbench/ssh/dropbear_ed25519_host_key`, so it survives reboots and updates. `scripts/check-ssh.sh` checks the build target.
+
+Settings, System and updates, Remote access turns SSH off and on and shows the address, host key fingerprint and key count; `tvbench ssh status` prints the same. It is on until turned off. `TVBENCH_SSH=off` in `tvbench.env` on the boot partition wins over Settings. Turning it off keeps the keys.
