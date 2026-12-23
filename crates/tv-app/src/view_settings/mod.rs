@@ -201,7 +201,7 @@ impl SettingsView {
             ui: Ui::new(look_for(env, settings_span(env)), scale),
             list_span: settings_span(env),
             nav: NavStack::new(0),
-            screen: SettingsScreen::new(glass_bench_core::settings::SettingsModel::new(Vec::new())),
+            screen: model::empty_screen(),
             queue: Vec::new(),
             changes: Vec::new(),
             look_key: (
