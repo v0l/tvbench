@@ -42,6 +42,12 @@ impl App {
     }
 
     pub fn remote_command(&mut self, cmd: Command) {
+        self.env.from_phone = true;
+        self.run_remote_command(cmd);
+        self.env.from_phone = false;
+    }
+
+    fn run_remote_command(&mut self, cmd: Command) {
         match cmd {
             Command::Key { key } => match key {
                 RemoteKey::Up => self.press(Key::Up),

@@ -203,7 +203,7 @@ fn describe(setup: &Setup) -> Copy {
                     "{} saved. Add another one, or finish and open Home.",
                     match setup.added() {
                         1 => "One source is".to_string(),
-                        n => format!("{n} sources are"),
+                        n => tv_core::count::counted_as(n, "source is", "sources are"),
                     }
                 ),
             )

@@ -8,8 +8,7 @@ impl SettingsView {
         match id {
             CategoryId::Sources => match self.provider_ids.len() {
                 0 => "None added yet".to_string(),
-                1 => "1 source".to_string(),
-                n => format!("{n} sources"),
+                n => tv_core::count::counted(n, "source"),
             },
             CategoryId::Picture => format!(
                 "Quality {}, HDR {}",
@@ -336,6 +335,21 @@ impl SettingsView {
                     "Off"
                 }),
                 s("Shut the box down when the TV goes to standby"),
+            ),
+            #[cfg(feature = "os")]
+            Pref::Ssh => {
+                let (value, hint) = self
+                    .ssh
+                    .as_ref()
+                    .map(|i| (i.state.word(), i.note()))
+                    .unwrap_or(("Unknown", ""));
+                (s("SSH"), s(value), s(hint))
+            }
+            #[cfg(feature = "os")]
+            Pref::SshDetails => (
+                s("SSH connection"),
+                s(super::model::OPEN_WORD),
+                self.ssh.as_ref().map(|i| i.summary()).unwrap_or_default(),
             ),
             #[cfg(feature = "os")]
             Pref::Power => {

@@ -1,0 +1,84 @@
+#!/bin/sh
+dir=${TVBENCH_SSH_DIR:-/data/tvbench/ssh}
+boot_env=${TVBENCH_BOOT_ENV:-/boot/tvbench.env}
+unit=${TVBENCH_SSH_UNIT:-tvbench-ssh.service}
+keys=${TVBENCH_SSH_AUTHORIZED:-/root/.ssh/authorized_keys}
+system_pub=${TVBENCH_SSH_HOST_PUB:-/etc/ssh/ssh_host_ed25519_key.pub}
+host_key=dropbear_ed25519_host_key
+
+state() {
+    boot=$(tr -d '\r' 2>/dev/null < "$boot_env" | sed -n 's/^[[:space:]]*TVBENCH_SSH=//p' | tail -n 1 | tr -d "\"' \t")
+    if [ "$boot" = off ]; then
+        echo off
+        return
+    fi
+    flag=
+    [ -f "$dir/enabled" ] && flag=$(sed 's/^[[:space:]]*//;s/[[:space:]]*$//' "$dir/enabled")
+    case "$flag" in
+        off) echo off ;;
+        *) echo on ;;
+    esac
+}
+
+prepare() {
+    [ -e "$dir" ] || mkdir -p "$dir" || return 1
+    cd -P "$dir" || return 1
+    [ "$(pwd -P)" = "$dir" ] || { echo "tvbench-ssh-switch: $dir is not a plain directory" >&2; return 1; }
+    if [ "$(id -u)" = 0 ]; then
+        { chown root:root . && chmod 0755 .; } || return 1
+    fi
+    [ -e enabled ] || [ -L enabled ] || : > enabled
+    [ "$(id -u)" = 0 ] || return 0
+    if [ -e "$host_key" ] || [ -L "$host_key" ]; then
+        { [ -f "$host_key" ] && [ ! -L "$host_key" ] && [ -O "$host_key" ]; } || rm -f "$host_key" || return 1
+    fi
+    owner=$(id -u tvbench 2>/dev/null) || return 0
+    if [ -f enabled ] && [ ! -L enabled ] && [ "$(stat -c %h:%u enabled)" != "1:$owner" ]; then
+        [ "$(stat -c %h enabled)" = 1 ] && chown -h tvbench enabled
+    fi
+    return 0
+}
+
+write_fact() {
+    rm -f "$1"
+    echo "$2" > "$1"
+}
+
+publish() {
+    count=0
+    [ -r "$keys" ] && count=$(grep -cvE '^[[:space:]]*(#|$)' "$keys")
+    write_fact authorized_keys.count "$count"
+    pub=
+    if [ -f "$host_key" ]; then
+        pub=$(dropbearkey -y -f "$host_key" | grep '^ssh-')
+    elif [ -r "$system_pub" ]; then
+        pub=$(head -n 1 "$system_pub")
+    fi
+    [ -z "$pub" ] || write_fact "$host_key.pub" "$pub"
+}
+
+case "${1:-apply}" in
+    state) state ;;
+    allowed)
+        prepare || exit 1
+        [ "$(state)" = on ]
+        ;;
+    apply)
+        prepare || exit 1
+        while :; do
+            want=$(state)
+            echo "tvbench-ssh-switch: ssh $want"
+            if [ "$want" = on ]; then
+                systemctl start "$unit" || exit 1
+            else
+                systemctl stop "$unit" || exit 1
+            fi
+            publish
+            [ "$(state)" = "$want" ] && break
+        done
+        ;;
+    *)
+        echo "usage: tvbench-ssh-switch [apply|allowed|state]" >&2
+        exit 2
+        ;;
+esac

@@ -606,9 +606,15 @@ pub fn skin_reduced(reduced: bool) -> Skin {
 
 pub fn tag_for(item: &MediaItem) -> Option<String> {
     match item.kind {
-        MediaKind::Anime => Some(format!("{} episodes", item.child_count.unwrap_or(0))),
+        MediaKind::Anime => Some(tv_core::count::counted(
+            item.child_count.unwrap_or(0),
+            "episode",
+        )),
         MediaKind::Show => item.next_up.clone().map(|n| format!("Next {n}")),
-        MediaKind::Album => Some(format!("{} tracks", item.child_count.unwrap_or(0))),
+        MediaKind::Album => Some(tv_core::count::counted(
+            item.child_count.unwrap_or(0),
+            "track",
+        )),
         MediaKind::Movie => item
             .runtime_secs
             .filter(|r| *r >= 60)
@@ -673,9 +679,8 @@ pub fn card_captioned(
         },
     );
     if let Some(sub) = sub {
-        let (cx, cy) = rect.center();
-        let f = look.focus.clamp(0.0, 1.25);
-        p.push_scale_about(cx, cy, 1.0 + skin().theme.card.focus_scale_gain * f);
+        let (margin, scale) = skin().card_growth(look.focus);
+        p.push_scale_inward(rect, margin, scale);
         glass_bench_ui::themed_text(
             p,
             &skin(),

@@ -37,7 +37,10 @@ fn phase_head(v: &ScanView, started: bool) -> (String, String) {
         ),
         Phase::Finished => (
             "Finished".into(),
-            format!("All {} transponders tuned", v.done),
+            format!(
+                "All {} tuned",
+                tv_core::count::counted(v.done, "transponder")
+            ),
         ),
         Phase::Stopped => (
             "Stopped".into(),
@@ -116,7 +119,7 @@ impl ScanScreen {
         let all = rows_of(&self.view);
         let len = all.len();
         let visible = visible_rows(rect, TR_PITCH);
-        let top = window_top(&self.tr.scroller, self.tr.sel, visible, len);
+        let top = self.tr.top(visible, len);
         let count = visible.min(len);
         let natural: Vec<usize> = (0..count).map(|k| len - 1 - (top - k)).collect();
         let window: Vec<&PanelRow> = natural.iter().map(|&i| &all[i]).collect();
@@ -148,7 +151,7 @@ impl ScanScreen {
     pub(super) fn show_services(&mut self, st: &mut Stage, p: &mut Painter, rect: Rect) {
         let len = self.view.board.found.len();
         let visible = visible_rows(rect, SV_PITCH);
-        let top = window_top(&self.sv.scroller, self.sv.sel, visible, len);
+        let top = self.sv.top(visible, len);
         let shown: Vec<(usize, FoundService)> = self
             .services_newest_first()
             .skip(len.saturating_sub(1).saturating_sub(top))

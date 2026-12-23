@@ -92,7 +92,8 @@ fn items(registry: &Registry, id: &str, json: bool) -> Result<String, String> {
             )
         })
         .collect();
-    out.push_str(&format!("{} items\n", rows.len()));
+    out.push_str(&tv_core::count::counted(rows.len(), "item"));
+    out.push('\n');
     Ok(out)
 }
 
@@ -120,7 +121,8 @@ mod tests {
         assert!(text.contains("demo:movie-1"), "{text}");
         let v: serde_json::Value =
             serde_json::from_str(&go(&["source", "items", "demo", "--json"]).unwrap()).unwrap();
-        assert!(text.ends_with(&format!("{} items\n", v.as_array().unwrap().len())));
+        let count = tv_core::count::counted(v.as_array().unwrap().len(), "item");
+        assert!(text.ends_with(&format!("{count}\n")));
         assert!(
             go(&["source", "items", "nope"])
                 .unwrap_err()

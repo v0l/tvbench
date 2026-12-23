@@ -310,9 +310,8 @@ impl MetadataService for Tvdb {
         self.login()?;
         let sample = self.search(SearchKind::Tv, "Lamp Keepers", Some(2005))?;
         Ok(format!(
-            "Key accepted, sample lookup found {} result{}",
-            sample.len(),
-            if sample.len() == 1 { "" } else { "s" }
+            "Key accepted, sample lookup found {}",
+            tv_core::count::counted(sample.len(), "result")
         ))
     }
 }

@@ -125,9 +125,13 @@ impl LiveView {
                 .map(|c| format!("{} {}", c.number, c.name))
                 .unwrap_or_default()
         } else if !self.guide_line.is_empty() {
-            format!("{} channels, {}", self.model.count(), self.guide_line)
+            format!(
+                "{}, {}",
+                tv_core::count::counted(self.model.count(), "channel"),
+                self.guide_line
+            )
         } else {
-            format!("{} channels", self.model.count())
+            tv_core::count::counted(self.model.count(), "channel")
         };
         let w = if self.list_mode() { g.w } else { g.ch_w };
         st.live_cards

@@ -208,7 +208,7 @@ fn journey_start_a_scan_see_progress_cancel_and_resume() {
     });
     let rows = a.panel_rows();
     assert!(rows.len() >= 2, "{rows:?}");
-    assert!(rows[0].detail.contains("new services"), "{rows:?}");
+    assert!(rows[0].detail.contains("new service"), "{rows:?}");
     assert!(rows[0].detail.contains("quality 73%"), "{rows:?}");
     assert!(
         rows[0].title.contains("H") && rows[0].title.contains("22000"),

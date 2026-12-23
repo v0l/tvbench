@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch the SSH switch in tvbench Settings
+
+[Path]
+PathChanged=/data/tvbench/ssh/enabled
+Unit=tvbench-ssh-switch.service
+MakeDirectory=no
+
+[Install]
+WantedBy=multi-user.target

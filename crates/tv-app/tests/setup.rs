@@ -300,7 +300,7 @@ fn the_no_network_message_shows_and_add_a_source_anyway_reaches_the_grid() {
 }
 
 fn write_still(st: &mut tv_app::stage::Stage, app: &mut App, shots: &str, name: &str) {
-    for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
+    for (w, h) in [(1920.0, 1080.0), (1280.0, 720.0), (390.0, 844.0)] {
         for _ in 0..30 {
             st.begin_frame(1.0 / 60.0);
             let _ = app.paint(st, w, h);

@@ -61,9 +61,9 @@ pub fn discover_with(
         }
     }
     log::info!(
-        "discovery to {target} over {} routes: {reply_count} replies, {} servers",
+        "discovery to {target} over {} routes: {reply_count} replies, {}",
         socket_routes.len(),
-        found.len()
+        tv_core::count::counted(found.len(), "server")
     );
     for s in &found {
         log::debug!("discovered {} at {}", s.name, tv_core::redact::host_only(&s.address));

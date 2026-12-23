@@ -332,7 +332,7 @@ mod tests {
             b.finish(false, 2, None, now);
             let t = b.totals(now, 10, i + 1);
             match i {
-                0 | 1 => assert_eq!(t.eta_ms, None, "needs {ETA_AFTER} transponders"),
+                0 | 1 => assert_eq!(t.eta_ms, None, "needs ETA_AFTER transponders"),
                 2 => assert_eq!(t.eta_ms, Some(12_000 * 7)),
                 _ => assert_eq!(t.eta_ms, Some(12_000 * 6)),
             }

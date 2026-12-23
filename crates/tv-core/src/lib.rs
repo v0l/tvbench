@@ -1,4 +1,3 @@
-
 pub mod about;
 pub mod apps;
 pub mod audio;
@@ -9,6 +8,7 @@ pub mod cec;
 pub mod cec_monitor;
 pub mod channel_logo;
 pub mod colour;
+pub mod count;
 pub mod demo;
 pub mod dovi;
 pub mod epg;
@@ -43,6 +43,11 @@ pub mod retry;
 pub mod scroll;
 pub mod setup;
 pub mod sources;
+#[cfg(feature = "os")]
+pub mod ssh_switch;
+#[cfg(test)]
+#[cfg(feature = "os")]
+mod ssh_switch_tests;
 pub mod store;
 pub mod text_match;
 

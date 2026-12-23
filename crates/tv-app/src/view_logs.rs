@@ -230,7 +230,7 @@ impl Panel for LogsView {
     }
 
     fn step(&mut self, dt: f32, _env: &Env) {
-        self.list.step(dt);
+        self.list.step(&self.hits, dt);
     }
 
     fn paint(&mut self, _st: &mut Stage, p: &mut Painter, env: &Env) {

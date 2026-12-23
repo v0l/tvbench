@@ -16,6 +16,7 @@ use crate::stage::Stage;
 use crate::ui::{self, txt};
 use glass_bench_core::router::Hits;
 
+const TMDB_LOGO_DP: (f32, f32) = (123.0, 16.0);
 const THRESHOLDS: [u8; 5] = [70, 80, 85, 90, 95];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -215,6 +216,7 @@ impl MetadataView {
                     title: service_name(svc).into(),
                     detail: notice.into(),
                     dim: true,
+                    mark: (svc == TMDB).then_some(TMDB_LOGO_DP),
                     ..PanelRow::default()
                 },
                 act: None,
@@ -467,7 +469,10 @@ impl MetadataView {
             Act::RetryFailed => {
                 if let Some(e) = &self.enricher {
                     let n = e.library().work_retry_failed((e.clock())()).unwrap_or(0);
-                    self.message = Some(format!("{n} items queued again"));
+                    self.message = Some(format!(
+                        "{} queued again",
+                        tv_core::count::counted(n, "item")
+                    ));
                 }
             }
             Act::WhilePlaying => {

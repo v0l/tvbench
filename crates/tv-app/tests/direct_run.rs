@@ -409,6 +409,29 @@ fn idle_renders_nothing(reduced: bool, quality: Option<glass_bench_render::Quali
 }
 
 #[test]
+fn the_drifting_home_screen_redraws_on_the_idle_wake_and_not_at_frame_rate() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(mut lp) = build(&dir.path().join("f")) else {
+        return;
+    };
+    lp.app.wait_loaded();
+    lp.app.env.settings.reduced = false;
+    lp.display.device_mut().mode = Some(hd());
+    lp.display
+        .hotplug_mut()
+        .queued
+        .push(HotplugEvent::ConnectorChanged);
+    let idle = tv_app::wake::IDLE_WAKE.as_secs_f32();
+    for _ in 0..(tv_app::wake::INPUT_ACTIVE_SECS / idle) as usize + 8 {
+        lp.tick_with(SDR, None, idle).unwrap();
+    }
+    assert!(!lp.app.wake_sources(0, false).any());
+    let settled = lp.frames;
+    lp.tick_with(SDR, None, idle).unwrap();
+    assert_eq!(lp.frames, settled + 1, "the backdrop is still drifting");
+}
+
+#[test]
 fn the_app_decides_the_output_when_ticked_without_a_decision() {
     let dir = tempfile::tempdir().unwrap();
     let Some(mut lp) = build(&dir.path().join("f")) else {

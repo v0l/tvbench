@@ -20,7 +20,7 @@ impl Panel for MetadataView {
 
     fn step(&mut self, dt: f32, env: &Env) {
         self.t += dt;
-        self.list.step(dt);
+        self.list.step(&self.hits, dt);
         self.gate = env.metadata_view.gate;
         self.current = env
             .metadata_view
@@ -87,6 +87,21 @@ impl Panel for MetadataView {
             env,
             &crate::panel_list::ListLook::of("Metadata", &sub, &rows, self.sel),
         );
+        if let (Some(at), Some(logo)) = (self.list.mark(), st.tmdb_logo()) {
+            glass_bench_ui::cover_image(
+                p,
+                glass_bench_ui::CoverLayer {
+                    tex: logo.tex,
+                    size: logo.size,
+                    fade: logo.fade,
+                },
+                at,
+                0.0,
+                (0.5, 0.5),
+                crate::theme::Hue::Image.color(),
+                1.0,
+            );
+        }
     }
 
     fn hits(&self) -> &Hits {

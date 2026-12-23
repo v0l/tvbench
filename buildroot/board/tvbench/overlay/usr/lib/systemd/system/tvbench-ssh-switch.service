@@ -1,0 +1,13 @@
+[Unit]
+Description=Start or stop SSH as tvbench Settings says
+After=data.mount
+After=boot.mount
+Requires=data.mount
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/tvbench-ssh-switch apply
+
+[Install]
+WantedBy=multi-user.target

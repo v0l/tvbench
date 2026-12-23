@@ -493,7 +493,7 @@ fn the_guide_is_read_from_the_air_and_feeds_live_guide() {
     let satip = SatIp::new("127.0.0.1", fake.port).with_timeout(Duration::from_secs(2));
     run_scan_with("air", &satip, "plan", vec![tp(11_000)], &timing(), true).unwrap();
     let msg = run_guide("air", &satip, Duration::from_millis(400)).unwrap();
-    assert!(msg.contains("programmes"), "{msg}");
+    assert!(msg.contains("1 programme read"), "{msg}");
     let cache = GuideCache::load(&book::guide_path_for("air"));
     assert!(
         cache
@@ -533,7 +533,7 @@ fn live_guide_refresh_batches_one_listen_per_transponder_and_never_runs_with_eve
     let ids: Vec<MediaId> = chans.iter().map(|c| c.item.id.clone()).collect();
     let before = fake.setups.lock().unwrap().len();
     let msg = pollster::block_on(live.refresh_guide(&ctx(), &ids)).unwrap();
-    assert!(msg.contains("programmes"), "{msg}");
+    assert!(msg.contains("1 programme read"), "{msg}");
     assert_eq!(
         fake.setups.lock().unwrap().len(),
         before + 1,

@@ -438,11 +438,7 @@ impl SearchView {
                 p,
                 &ui::skin(),
                 (96.0 + dx, 668.0 + dy + (stacked_y - results_y)),
-                &if self.results.len() == 1 {
-                    "1 result".to_string()
-                } else {
-                    format!("{} results", self.results.len())
-                },
+                &tv_core::count::counted(self.results.len(), "result"),
                 glass_bench_ui::ThemedText {
                     size: 34.0,
                     weight: 700,
@@ -468,12 +464,8 @@ impl SearchView {
             ui::card_captioned(st, p, it, rect, look, Some(badge));
             let empty = Vec::new();
             let spans = self.spans.get(i).unwrap_or(&empty);
-            let (cx, cy) = rect.center();
-            p.push_scale_about(
-                cx,
-                cy,
-                1.0 + ui::skin().theme.card.focus_scale_gain * look.focus.clamp(0.0, 1.25),
-            );
+            let (margin, scale) = ui::skin().card_growth(look.focus);
+            p.push_scale_inward(rect, margin, scale);
             st.result_titles
                 .show(i, p, &it.title, spans, rect, look.focus);
             p.pop_transform();

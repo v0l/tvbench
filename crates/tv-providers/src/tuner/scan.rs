@@ -173,8 +173,12 @@ impl Scan {
                 let n = self.absorb(&t, *f);
                 added = n;
                 match reading {
-                    Some(r) => format!("{n} new services, quality {}%", r.quality),
-                    None => format!("{n} new services"),
+                    Some(r) => format!(
+                        "{}, quality {}%",
+                        tv_core::count::counted(n, "new service"),
+                        r.quality
+                    ),
+                    None => tv_core::count::counted(n, "new service"),
                 }
             }
         };

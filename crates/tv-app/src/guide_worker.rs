@@ -45,7 +45,10 @@ impl GuideView {
             } else if self.next_services.iter().any(|s| s == channel_key) {
                 format!("Reading this channel's transponder next, {at} of {total}")
             } else {
-                format!("Loading: {at} of {total} transponders")
+                format!(
+                    "Loading: {at} of {}",
+                    tv_core::count::counted(total, "transponder")
+                )
             };
             ("No guide yet".to_string(), progress)
         } else {
@@ -62,9 +65,9 @@ impl GuideView {
         }
         if self.active && self.total > 0 {
             let mut line = format!(
-                "Guide updating, {} of {} transponders",
+                "Guide updating, {} of {}",
                 (self.done + 1).min(self.total),
-                self.total
+                tv_core::count::counted(self.total, "transponder")
             );
             if let Some(t) = self.last_complete {
                 line.push_str(&format!(", last complete {}", hm(t)));
@@ -77,7 +80,11 @@ impl GuideView {
         match self.last_complete {
             Some(t) => format!("Guide complete {}", hm(t)),
             None if self.total > 0 => {
-                format!("Guide paused, {} of {} transponders", self.done, self.total)
+                format!(
+                    "Guide paused, {} of {}",
+                    self.done,
+                    tv_core::count::counted(self.total, "transponder")
+                )
             }
             None => String::new(),
         }
@@ -200,9 +207,9 @@ impl GuideWorker {
         match job.poll() {
             Some(Ok(Some(p))) => {
                 log::info!(
-                    "guide step: {} of {} transponders, {} events read{}",
+                    "guide step: {} of {}, {} events read{}",
                     p.done,
-                    p.total,
+                    tv_core::count::counted(p.total, "transponder"),
                     p.events_read,
                     if p.complete { ", cycle complete" } else { "" }
                 );

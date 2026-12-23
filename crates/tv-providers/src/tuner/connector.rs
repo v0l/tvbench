@@ -72,9 +72,9 @@ pub fn resume_hint(id: &str, plan_key: &str) -> Option<String> {
         return None;
     }
     Some(format!(
-        "{} of {} transponders done. Scan again to carry on",
+        "{} of {} done. Scan again to carry on",
         p.done.len(),
-        p.done.len() + p.queued.len()
+        tv_core::count::counted(p.done.len() + p.queued.len(), "transponder")
     ))
 }
 
@@ -231,8 +231,8 @@ fn scan_body(
         return Err(TunerError::Busy);
     };
     log::info!(
-        "scan start on {id}, plan {plan_key}, {} transponders, {}",
-        scan.remaining(),
+        "scan start on {id}, plan {plan_key}, {}, {}",
+        tv_core::count::counted(scan.remaining(), "transponder"),
         if quick { "quick" } else if fresh { "fresh" } else { "resuming" }
     );
     scan_loop(&mut scan, backend, timing, ctl, &mut book, &path, clock, &claim)?;
@@ -247,24 +247,30 @@ fn scan_body(
     let playable = book.playable().count();
     let n = book.services.len();
     log::info!(
-        "scan finished on {id}: {n} channels, {playable} playable, {} tuned, {} never tuned{}",
+        "scan finished on {id}: {}, {playable} playable, {} tuned, {} never tuned{}",
+        tv_core::count::counted(n, "channel"),
         scan.tuned(),
         scan.never_tuned(),
         if cancelled { ", stopped by the user" } else { "" }
     );
     let kind = if quick { "Quick scan" } else { "Full scan" };
     Ok(if cancelled {
-        format!("Stopped with {n} channels so far. Scan again to carry on")
+        format!(
+            "Stopped with {} so far. Scan again to carry on",
+            tv_core::count::counted(n, "channel")
+        )
     } else if scan.never_tuned() > 0 {
         format!(
-            "{kind}, {} of {} transponders tuned. {n} channels found, {playable} can be watched",
+            "{kind}, {} of {} tuned. {} found, {playable} can be watched",
             scan.tuned(),
-            scan.planned()
+            tv_core::count::counted(scan.planned(), "transponder"),
+            tv_core::count::counted(n, "channel")
         )
     } else {
         format!(
-            "{kind}, {} transponders. {n} channels found, {playable} can be watched",
-            scan.tuned()
+            "{kind}, {}. {} found, {playable} can be watched",
+            tv_core::count::counted(scan.tuned(), "transponder"),
+            tv_core::count::counted(n, "channel")
         )
     })
 }
@@ -325,9 +331,10 @@ fn scan_loop(
         };
         let added = scan.record(outcome);
         log::info!(
-            "scan transponder {} MHz: {}, {added} new services, {} of {} done",
+            "scan transponder {} MHz: {}, {}, {} of {} done",
             t.freq_khz / 1000,
             if no_lock { "no lock" } else { "locked" },
+            tv_core::count::counted(added, "new service"),
             scan.progress().done.len(),
             scan.progress().done.len() + scan.remaining()
         );
@@ -382,7 +389,10 @@ pub fn run_guide(
     cache
         .save(&guide_path_for(id))
         .map_err(TunerError::Store)?;
-    Ok(format!("{n} programmes read from the air"))
+    Ok(format!(
+        "{} read from the air",
+        tv_core::count::counted(n, "programme")
+    ))
 }
 
 pub fn plan_for_lnb(plan: &str, lnb: super::Lnb) -> Vec<super::Tune> {
@@ -511,11 +521,17 @@ impl Connector for TunerConnector {
         let book = ChannelBook::load(&path_for(&id_of(values)));
         if book.services.is_empty() {
             match backend.lineup() {
-                Ok(Some(l)) => lines.push(format!("{} channels in its lineup", l.len())),
+                Ok(Some(l)) => lines.push(format!(
+                    "{} in its lineup",
+                    tv_core::count::counted(l.len(), "channel")
+                )),
                 _ => lines.push("No channels yet. Use Scan for channels".into()),
             }
         } else {
-            lines.push(format!("{} channels stored", book.services.len()));
+            lines.push(format!(
+                "{} stored",
+                tv_core::count::counted(book.services.len(), "channel")
+            ));
         }
         Ok(Report {
             lines,
