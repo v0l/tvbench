@@ -46,6 +46,7 @@ log = "0.4"
 
 [dev-dependencies]
 tempfile = "3"
+tv-wait = { path = "../../tools/tv-wait" }
 glass_bench_core = { workspace = true }
 nostr = { version = "0.45", default-features = false, features = ["std", "os-rng"] }
 
