@@ -260,7 +260,7 @@ impl Panel for PowerView {
     }
 
     fn step(&mut self, dt: f32, _env: &Env) {
-        self.list.step(dt);
+        self.list.step(&self.hits, dt);
         let Step::Notice(action) = self.stage else {
             return;
         };

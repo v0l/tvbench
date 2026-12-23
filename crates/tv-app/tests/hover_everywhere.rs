@@ -244,6 +244,11 @@ fn setup() -> App {
         a.step(1.0 / 60.0);
         a.setup_editor().is_some_and(|e| e.detected().len() >= 9)
     });
+    for _ in 0..9 {
+        a.press(Key::Up);
+        a.step(1.0 / 60.0);
+    }
+    assert_eq!(a.setup_selected(), Some(0), "the picker starts at its top");
     a
 }
 

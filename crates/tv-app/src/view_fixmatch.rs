@@ -246,7 +246,7 @@ impl Panel for FixMatchView {
 
     fn step(&mut self, dt: f32, env: &Env) {
         self.t += dt;
-        self.list.step(dt);
+        self.list.step(&self.hits, dt);
         if let Some(job) = &mut self.job
             && let Some(r) = job.poll()
         {
