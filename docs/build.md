@@ -98,10 +98,11 @@ Proven without the Pi: the three disk ids agree (`check-rpi-image.sh`), `blkid` 
 
 ```bash
 scripts/flash.sh /dev/sdX
-scripts/verify-card.sh dist/rpi5/tvbench-rpi5.img /dev/sdX
+sync
+sudo scripts/verify-card.sh dist/rpi5/tvbench-rpi5.img /dev/sdX
 ```
 
-`tvbench-flash` already reads the card back and compares the sha256. `scripts/verify-card.sh` repeats it with the image, then compares the MBR disk id and the `cmdline.txt` root PARTUUID read from the card, and exits non zero on any difference. Run it before ejecting.
+`tvbench-flash` already reads the card back and compares the sha256. `scripts/verify-card.sh` repeats it with the image, then compares the MBR disk id and the `cmdline.txt` root PARTUUID read from the card, and exits non zero on any difference. Reading a block device needs root, so run it as root; without root it prints the sudo line and exits 2 before any check. Run it before ejecting.
 
 ## Measured
 
