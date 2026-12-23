@@ -421,25 +421,57 @@ fn find_demo(exe: &Path) -> Option<PathBuf> {
 }
 
 #[cfg(unix)]
+fn profile_args(exe: &Path) -> Vec<String> {
+    let named = exe
+        .ancestors()
+        .filter_map(|p| p.file_name()?.to_str())
+        .find(|n| matches!(*n, "debug" | "release"));
+    match named {
+        Some("release") => vec!["--release".into()],
+        Some("debug") => Vec::new(),
+        _ if cfg!(debug_assertions) => Vec::new(),
+        _ => vec!["--release".into()],
+    }
+}
+
+#[cfg(unix)]
 fn demo_provider() -> PathBuf {
     let exe = std::env::current_exe().unwrap();
     if let Some(bin) = find_demo(&exe) {
         return bin;
     }
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let mut args = vec![
+        "build".to_string(),
+        "-p".into(),
+        "tv-providers".into(),
+        "--bin".into(),
+        "tvbench-demo-provider".into(),
+    ];
+    args.extend(profile_args(&exe));
     let ok = std::process::Command::new(cargo)
-        .args([
-            "build",
-            "-p",
-            "tv-providers",
-            "--bin",
-            "tvbench-demo-provider",
-        ])
+        .args(&args)
         .status()
         .unwrap()
         .success();
     assert!(ok);
     find_demo(&exe).expect("demo provider built")
+}
+
+#[cfg(unix)]
+#[test]
+fn demo_provider_builds_in_the_test_profile() {
+    assert_eq!(
+        profile_args(Path::new("/t/target/release/deps/tv-app-abcd")),
+        vec!["--release"]
+    );
+    assert!(profile_args(Path::new("/t/target/debug/deps/tv-app-abcd")).is_empty());
+    assert_eq!(
+        profile_args(Path::new(
+            "/t/target/release/build/tv-app/9a2c88f0/out/library-9a2c88f0"
+        )),
+        vec!["--release"]
+    );
 }
 
 #[cfg(unix)]
