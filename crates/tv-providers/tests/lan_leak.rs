@@ -21,10 +21,7 @@ fn responder() -> SocketAddr {
 }
 
 fn settle_to(baseline: usize) {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while open_descriptors() > baseline && Instant::now() < deadline {
-        thread::sleep(Duration::from_millis(10));
-    }
+    tv_wait::until("the descriptors to close", || open_descriptors() <= baseline);
 }
 
 #[test]

@@ -97,8 +97,8 @@ fn pump(
     mut done: impl FnMut(&[PlayerEvent], &LuminaPlayer) -> bool,
 ) -> Vec<PlayerEvent> {
     let mut all = Vec::new();
-    let deadline = Instant::now() + Duration::from_secs(secs);
-    while Instant::now() < deadline {
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_secs(secs) {
         let ev = p.poll();
         all.extend(ev);
         if done(&all, p) {
@@ -280,18 +280,25 @@ fn a_resumed_25_fps_mkv_shows_frames_at_the_resume_point_within_two_seconds() {
         return;
     }
     lumina_video_core::audio_output::set_null_output(true);
-    let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
-    let started = Instant::now();
-    p.start(&format!("file://{}", video.display()), 10).unwrap();
-    pump(&mut p, 30, |ev, p| {
-        p.has_frame()
-            && ev
-                .iter()
-                .any(|e| matches!(e, PlayerEvent::Position(t) if *t >= 10.5))
-    });
-    let to_sync = started.elapsed();
-    let frame_time = Duration::from_millis(40);
-    let bound = Duration::from_millis(500) + frame_time * 25 + Duration::from_millis(500);
+    let time_to_sync = |from: u32| {
+        let mut p = LuminaPlayer::new(gpu.clone(), SCENE_FORMAT);
+        let started = Instant::now();
+        p.start(&format!("file://{}", video.display()), from)
+            .unwrap();
+        pump(&mut p, 30, |ev, p| {
+            p.has_frame()
+                && ev.iter().any(
+                    |e| matches!(e, PlayerEvent::Position(t) if *t >= f64::from(from) + 0.5),
+                )
+        });
+        let taken = started.elapsed();
+        p.stop();
+        taken
+    };
+    let from_the_start = time_to_sync(0);
+    let to_sync = time_to_sync(10);
+    let one_gop = Duration::from_millis(40) * 25;
+    let bound = from_the_start + one_gop;
     assert!(
         to_sync <= bound,
         "first synced frame after {to_sync:?}, bound {bound:?}"

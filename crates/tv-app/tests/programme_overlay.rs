@@ -239,6 +239,13 @@ impl Rig {
         });
     }
 
+    fn until_without_app_time(&mut self, what: &str, f: impl Fn(&App) -> bool) {
+        tv_wait::until(what, || {
+            self.app.step(0.0);
+            f(&self.app)
+        });
+    }
+
     fn texts(&mut self, w: f32, h: f32) -> Vec<String> {
         self.st.begin_frame(1.0 / 60.0);
         self.app.paint(&mut self.st, w, h).text_runs()
@@ -433,15 +440,7 @@ fn the_controls_show_now_next_and_progress_and_the_info_key_opens_the_panel_and_
 fn select_on_the_zap_banner_opens_the_panel() {
     let mut r = rig("banner", true, false);
     r.tune(0);
-    let deadline = std::time::Instant::now() + Duration::from_secs(30);
-    while !ready(&r.app) && std::time::Instant::now() < deadline {
-        r.app.step(0.0);
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    assert!(
-        ready(&r.app),
-        "never reached: the guide for the playing channel"
-    );
+    r.until_without_app_time("the guide for the playing channel", ready);
     assert!(!r.app.controls.overlay.visible());
     let t = r.texts(1920.0, 1080.0);
     assert!(
@@ -531,7 +530,7 @@ fn the_now_and_next_read_from_the_playing_stream_reach_the_open_overlay() {
         Some(GuideStatus::Reading)
     );
     r.gate.store(true, Ordering::SeqCst);
-    r.until("the stream's own guide to arrive", ready);
+    r.until_without_app_time("the stream's own guide to arrive", ready);
     r.app.press(Key::Up);
     let title = r
         .app

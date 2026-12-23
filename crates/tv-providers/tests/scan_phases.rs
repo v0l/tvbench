@@ -196,8 +196,7 @@ fn a_second_scan_started_while_one_runs_cannot_write_into_the_first() {
         Ok(_) => foreign.push(0),
     }
     let stop = AtomicBool::new(false);
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !stop.load(Ordering::SeqCst) && Instant::now() < deadline {
+    while !stop.load(Ordering::SeqCst) {
         let v = scan_view();
         for f in v
             .board
