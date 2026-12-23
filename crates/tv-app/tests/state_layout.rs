@@ -1451,8 +1451,8 @@ fn the_power_notices_fit_the_screen_at_every_size() {
     let mut st = stage();
     for text in [tv_core::power::WEAK_SUPPLY, tv_core::power::POWER_DROP] {
         let mut app = home();
-        app.show_toast(text);
         for (w, h) in SHAPES {
+            app.show_toast(text);
             for _ in 0..8 {
                 frame(&mut app, &mut st, w, h);
             }
