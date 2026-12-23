@@ -1,4 +1,6 @@
-use std::io::{Read, Write};
+mod fake;
+
+use std::io::Write;
 use std::net::{TcpListener, UdpSocket};
 use std::sync::Arc;
 use std::thread;
@@ -37,10 +39,10 @@ fn server(with_icon: bool) -> String {
             let Ok(mut s) = s else { continue };
             let base = b2.clone();
             thread::spawn(move || {
-                let mut buf = [0u8; 4096];
-                let n = s.read(&mut buf).unwrap_or(0);
-                let head = String::from_utf8_lossy(&buf[..n]).to_string();
-                let path = head.split_whitespace().nth(1).unwrap_or("").to_string();
+                let Some(request) = fake::read_request(&mut s) else {
+                    return;
+                };
+                let path = request.path;
                 let (ct, body): (&str, Vec<u8>) = if path == "/icon.png" && with_icon {
                     ("image/png", png())
                 } else if path == "/desc.xml" {
