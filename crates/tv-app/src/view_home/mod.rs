@@ -1,10 +1,10 @@
 mod paint;
 
+use glass_bench_core::focus::{Action, FocusGrid, Key, RowSpec};
+use glass_bench_core::geom::Rect;
 use glass_bench_core::scroll::{ScrollSnapshot, Scroller};
 use glass_bench_render::{Painter, TextAlign};
 use tv_core::apps::AppEntry;
-use glass_bench_core::focus::{Action, FocusGrid, Key, RowSpec};
-use glass_bench_core::geom::Rect;
 use tv_core::media::{MediaId, MediaItem};
 
 use tv_core::provider::RowRole;
@@ -142,7 +142,11 @@ impl HomeView {
         HomeView::build(Vec::new(), Vec::new(), true)
     }
 
-    pub fn restore_focus(&mut self, f: glass_bench_core::focus::Focus, hide: Option<(usize, usize)>) {
+    pub fn restore_focus(
+        &mut self,
+        f: glass_bench_core::focus::Focus,
+        hide: Option<(usize, usize)>,
+    ) {
         if f.row < self.grid.row_count() && self.grid.rows()[f.row].len > 0 {
             self.grid.set_focus(f.row, f.col);
             self.anim.sync(&self.grid, true);

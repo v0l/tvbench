@@ -11,7 +11,8 @@ use crate::layout::Layout;
 
 const ROWS: usize = 40;
 const STACKED: usize = 3;
-const LONG: &str = "A setting whose name is far too long to share its line with its control on a phone";
+const LONG: &str =
+    "A setting whose name is far too long to share its line with its control on a phone";
 
 fn page(stacked: bool) -> (App, SettingsView) {
     let mut app = App::stress();
@@ -48,7 +49,10 @@ fn a_stacked_row_changes_the_pitch_the_view_scrolls_by() {
     let pitch = stacked.nav_list().1;
     assert!(pitch > PITCH_DP, "{pitch}");
     let step = drawn(&stacked, 1).y - drawn(&stacked, 0).y;
-    assert!((step - pitch).abs() < 0.01, "drawn {step}, scrolled {pitch}");
+    assert!(
+        (step - pitch).abs() < 0.01,
+        "drawn {step}, scrolled {pitch}"
+    );
 }
 
 #[test]

@@ -1,10 +1,10 @@
 #![allow(clippy::duplicate_mod)]
+#[path = "../card_focus_bounds.rs"]
+mod card_focus_bounds;
 #[path = "../debug_metrics.rs"]
 mod debug_metrics;
 #[path = "../debug_osd_graphs.rs"]
 mod debug_osd_graphs;
-#[path = "../card_focus_bounds.rs"]
-mod card_focus_bounds;
 #[path = "../focus_clearance.rs"]
 mod focus_clearance;
 #[path = "../ghost_letters.rs"]

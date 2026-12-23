@@ -4,7 +4,7 @@ use std::sync::Arc;
 use glass_bench_check::{Screen, audit_change, audit_states};
 use glass_bench_core::Scale;
 use glass_bench_core::input::{Event, Point};
-use glass_bench_paint::Painter;
+use glass_bench_paint::{Painter, Quality};
 use glass_bench_render::Gpu;
 use tv_app::app::App;
 use tv_app::nav::Destination;
@@ -68,17 +68,21 @@ impl Walk {
             .iter()
             .filter(|c| c.state.has_cursor())
             .count();
-        let mut found = vec![audit_states(&mut self.st.r, &p, &screen)];
-        for (c, ratio) in screen.state_ratios(&p) {
-            if !c.state.is_rest() {
-                let w = self.size.0;
-                println!("{what} {w}: {} {} {ratio:.2}:1", c.label, c.state);
+        let (w, h) = self.size;
+        for q in Quality::ALL {
+            let screen = screen.clone().quality(q);
+            let mut found = vec![audit_states(&mut self.st.r, &p, &screen)];
+            for (c, ratio) in screen.state_ratios(&p) {
+                if !c.state.is_rest() {
+                    println!("{what} {w} {q:?}: {} {} {ratio:.2}:1", c.label, c.state);
+                }
             }
-        }
-        found.extend(rest.map(|(a, b)| audit_change((a, b), (&p, &screen))));
-        for r in found.iter().filter(|r| !r.is_clean()) {
-            let (w, h) = self.size;
-            self.dirty.push(format!("{what} {w}x{h}: {}", r.message()));
+            found
+                .extend(rest.map(|(a, b)| audit_change((a, &b.clone().quality(q)), (&p, &screen))));
+            for r in found.iter().filter(|r| !r.is_clean()) {
+                self.dirty
+                    .push(format!("{what} {w}x{h} {q:?}: {}", r.message()));
+            }
         }
     }
 
