@@ -48,6 +48,19 @@ pub struct Scenario {
     pub steps: Vec<Step>,
 }
 
+impl Scenario {
+    pub fn scripted_secs(&self) -> f64 {
+        self.steps
+            .iter()
+            .map(|s| match s.action {
+                Action::Keys => s.key_presses().len() as f64 * KEY_GAP_SECS as f64,
+                Action::Tab | Action::Seek => super::run::SETTLE_SECS,
+                _ => s.secs.unwrap_or(1.0) as f64,
+            })
+            .sum()
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub enum ScenarioError {
     Parse(String),

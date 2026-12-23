@@ -1,4 +1,6 @@
 #![allow(clippy::duplicate_mod)]
+#[path = "../debug_metrics.rs"]
+mod debug_metrics;
 #[path = "../debug_osd_graphs.rs"]
 mod debug_osd_graphs;
 #[path = "../card_focus_bounds.rs"]

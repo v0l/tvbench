@@ -126,13 +126,10 @@ pub(crate) fn setup_app(dir: &std::path::Path) -> App {
     let factory = setup_boot::factory(fake_specs(), conns, dir.to_path_buf());
     let mut app = App::new();
     app.begin_setup(runner, factory);
-    let t = std::time::Instant::now();
-    while !matches!(app.setup_screen(), Some(tv_core::setup::Screen::Sources))
-        && t.elapsed() < std::time::Duration::from_secs(20)
-    {
+    tv_wait::until("the setup sources screen", || {
         app.step(1.0 / 60.0);
-        std::thread::sleep(std::time::Duration::from_millis(3));
-    }
+        matches!(app.setup_screen(), Some(tv_core::setup::Screen::Sources))
+    });
     app
 }
 

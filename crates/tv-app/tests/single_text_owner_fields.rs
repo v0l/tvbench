@@ -2,7 +2,6 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
 
 use glass_bench_core::focus::Key;
 use glass_bench_core::input::{Event, KeyName, Mods};
@@ -233,14 +232,11 @@ fn the_sources_editor_fields_get_one_character_per_press() {
 
 #[cfg(feature = "os")]
 fn pump(a: &mut App) {
-    for _ in 0..400 {
+    tv_wait::until("the network screen to settle", || {
         a.step(1.0 / 60.0);
         let n = a.network().unwrap();
-        if !n.is_loading() && !n.busy() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(2));
-    }
+        !n.is_loading() && !n.busy()
+    });
     a.step(1.0 / 60.0);
 }
 
@@ -335,12 +331,10 @@ fn wizard() -> (App, PathBuf) {
     let factory = setup_boot::factory(fake_specs(), conns, dir.clone());
     let mut app = App::new();
     app.begin_setup(runner, factory);
-    let start = std::time::Instant::now();
-    while !matches!(app.setup_screen(), Some(Screen::Sources)) {
-        assert!(start.elapsed().as_secs() < 20);
+    tv_wait::until("the setup sources screen", || {
         app.step(1.0 / 60.0);
-        std::thread::sleep(Duration::from_millis(3));
-    }
+        matches!(app.setup_screen(), Some(Screen::Sources))
+    });
     app.press(Key::Right);
     app.press(Key::Select);
     for _ in 0..10 {

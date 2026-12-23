@@ -1,4 +1,6 @@
 #![allow(clippy::duplicate_mod)]
+#[path = "../appshots_run.rs"]
+mod appshots_run;
 #[path = "../about_screen.rs"]
 mod about_screen;
 #[path = "../player_boundary.rs"]

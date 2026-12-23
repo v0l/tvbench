@@ -27,6 +27,8 @@ if [ "${1:-}" = --in-fakeroot ]; then
 
     mcopy -i "$work/boot.fat" -s -p -m ::/ "$boot" > /dev/null
 
+    board_purge_kernels "$root" "$board" > "$work/purge.log" 2>&1 || { cat "$work/purge.log" >&2; exit 1; }
+
     dpkg --root="$root" --unpack --force-not-root --force-architecture --force-script-chrootless \
         --no-triggers --force-depends "$work"/debs/*.deb > "$work/dpkg.log" 2>&1
     awk -v RS= -v ORS='\n\n' '

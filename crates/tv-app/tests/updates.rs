@@ -3,7 +3,6 @@ use std::net::TcpListener;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
-use std::time::{Duration, Instant};
 
 use glass_bench_core::geom::Rect;
 use glass_bench_render::Gpu;
@@ -39,11 +38,10 @@ fn fake_server(status: &'static str, body: &'static str) -> Fake {
 }
 
 fn wait_done(u: &mut UpdateCheck) {
-    let t = Instant::now();
-    while matches!(u.status, Status::Checking) && t.elapsed() < Duration::from_secs(10) {
+    tv_wait::until("the update check to finish", || {
         u.poll();
-        thread::sleep(Duration::from_millis(5));
-    }
+        !matches!(u.status, Status::Checking)
+    });
 }
 
 #[test]
@@ -176,14 +174,10 @@ fn pressing_ok_on_the_updates_row_checks_once_and_shows_the_answer() {
     app.settle(0.3);
     app.go_to_settings_row(tv_app::view_settings::Pref::Updates);
     app.press(glass_bench_core::focus::Key::Select);
-    let t = Instant::now();
-    while app.env.updates.status != Status::Available("99.0.0".into())
-        && t.elapsed() < Duration::from_secs(10)
-    {
+    tv_wait::until("the offered update", || {
         app.settle(0.05);
-        thread::sleep(Duration::from_millis(5));
-    }
-    assert_eq!(app.env.updates.status, Status::Available("99.0.0".into()));
+        app.env.updates.status == Status::Available("99.0.0".into())
+    });
     assert_eq!(server.hits.load(Ordering::SeqCst), 1);
 }
 

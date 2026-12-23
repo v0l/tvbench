@@ -9,15 +9,128 @@ pub struct UiMeter {
     pub frame_ms: Series,
     pub interval_ms: Series,
     pub stalls: u64,
+    pub build_ms: Series,
+    pub render_ms: Series,
+    pub present_ms: Series,
+    idle: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ProcessReading {
+    pub rss_kb: Option<u64>,
+    pub available_kb: Option<u64>,
+    pub cpu_percent: Option<f32>,
+}
+
+#[derive(Clone, Default)]
+pub struct ProcessMeter {
+    pub reading: ProcessReading,
+    last: Option<(f64, f64)>,
+}
+
+const PROCESS_SAMPLE_SECS: f64 = 1.0;
+
+impl ProcessMeter {
+    pub fn due(&self, now: f64) -> bool {
+        self.last
+            .is_none_or(|(t, _)| now - t >= PROCESS_SAMPLE_SECS)
+    }
+
+    pub fn note(
+        &mut self,
+        now: f64,
+        cpu_secs: Option<f64>,
+        rss_kb: Option<u64>,
+        available_kb: Option<u64>,
+    ) {
+        let cpu_percent = match (self.last, cpu_secs) {
+            (Some((t, c)), Some(cpu)) if now > t => Some(((cpu - c) / (now - t) * 100.0) as f32),
+            _ => None,
+        };
+        self.last = cpu_secs.map(|c| (now, c)).or(Some((now, 0.0)));
+        self.reading = ProcessReading {
+            rss_kb,
+            available_kb,
+            cpu_percent,
+        };
+    }
+
+    pub fn sample(&mut self, now: f64) {
+        if !self.due(now) {
+            return;
+        }
+        let rss = std::fs::read_to_string("/proc/self/status")
+            .ok()
+            .and_then(|t| crate::bench::sysinfo::status_rss_kb(&t));
+        let available = crate::art_size::mem_available_bytes().map(|b| b / 1024);
+        self.note(now, process_cpu_secs(), rss, available);
+    }
+
+    pub fn line(&self) -> String {
+        let r = self.reading;
+        format!(
+            "cpu {} %  rss {} MB  available {} MB",
+            r.cpu_percent
+                .map(|v| format!("{v:.0}"))
+                .unwrap_or_else(|| "-".into()),
+            dash(r.rss_kb.map(|v| v / 1024)),
+            dash(r.available_kb.map(|v| v / 1024)),
+        )
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn process_cpu_secs() -> Option<f64> {
+    let t = rustix::time::clock_gettime(rustix::time::ClockId::ProcessCPUTime);
+    Some(t.tv_sec as f64 + t.tv_nsec as f64 / 1e9)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn process_cpu_secs() -> Option<f64> {
+    None
+}
+
+fn av_offset_ms(r: &PipelineReading) -> Option<i64> {
+    r.feed
+        .as_ref()
+        .and_then(|f| {
+            f.displayed_pts_us
+                .map(|shown| (shown - (f.position_secs * 1e6) as i64) / 1000)
+        })
+        .or_else(|| {
+            r.audio_health
+                .as_ref()
+                .and_then(|h| h.drift_ms)
+                .map(i64::from)
+        })
+}
+
+fn read_ahead_secs(r: &PipelineReading) -> Option<f32> {
+    let kb = r.feed.as_ref()?.read_ahead_kb?;
+    let bits = r.facts.as_ref()?.bitrate.filter(|b| *b > 0)?;
+    Some((kb * 1024 * 8) as f32 / bits as f32)
 }
 
 impl UiMeter {
     pub fn frame(&mut self, work_ms: f32, interval_ms: f32) {
         self.frame_ms.push(work_ms);
+        if std::mem::take(&mut self.idle) && interval_ms > STALL_MS {
+            return;
+        }
         self.interval_ms.push(interval_ms);
         if interval_ms > STALL_MS {
             self.stalls += 1;
         }
+    }
+
+    pub fn sleeping(&mut self, planned: std::time::Duration) {
+        self.idle |= planned.as_secs_f32() * 1000.0 > STALL_MS;
+    }
+
+    pub fn parts(&mut self, build_ms: f32, render_ms: f32, present_ms: f32) {
+        self.build_ms.push(build_ms);
+        self.render_ms.push(render_ms);
+        self.present_ms.push(present_ms);
     }
 
     pub fn fps(&self) -> Option<f32> {
@@ -46,7 +159,10 @@ fn mbit_kb(v: Option<u32>) -> String {
 fn decode_path(r: &PipelineReading) -> String {
     match (&r.presented, &r.decoder) {
         (Some(p), _) => format!("{} {} {}x{}", p.backend, p.video_codec, p.size.0, p.size.1),
-        (None, Some(d)) => d.element.clone(),
+        (None, Some(d)) => match r.decoded_size {
+            Some((w, h)) => format!("{} {w}x{h}", d.element),
+            None => d.element.clone(),
+        },
         _ => "-".into(),
     }
 }
@@ -61,6 +177,14 @@ pub fn stats_lines(ui: &UiMeter, r: Option<&PipelineReading>) -> Vec<String> {
         spread(ui.interval_ms.stats()),
         ui.stalls
     )];
+    if !ui.build_ms.is_empty() {
+        out.push(format!(
+            "build {}  render {}  present {} ms",
+            spread(ui.build_ms.stats()),
+            spread(ui.render_ms.stats()),
+            spread(ui.present_ms.stats())
+        ));
+    }
     let Some(r) = r else {
         return out;
     };
@@ -72,6 +196,9 @@ pub fn stats_lines(ui: &UiMeter, r: Option<&PipelineReading>) -> Vec<String> {
     ));
     if let Some(s) = r.shown {
         out.extend(shown_lines(&s, r));
+    }
+    if let Some(v) = av_offset_ms(r) {
+        out.push(format!("a/v offset {v} ms"));
     }
     if let Some(f) = r.feed.as_ref().filter(|f| f.sent > 0) {
         out.push(format!(
@@ -110,8 +237,9 @@ pub fn stats_lines(ui: &UiMeter, r: Option<&PipelineReading>) -> Vec<String> {
     }
     if f.read_ahead_kb.is_some() {
         out.push(format!(
-            "read ahead {} KB ({} percent)  dry {}  net {} / {} Mbit/s (1 s / 10 s)",
+            "read ahead {} KB {} s ({} percent)  dry {}  net {} / {} Mbit/s (1 s / 10 s)",
             dash(f.read_ahead_kb),
+            dash(read_ahead_secs(r).map(|v| format!("{v:.1}"))),
             dash(r.buffer_percent),
             f.read_ahead_dry,
             mbit_kb(f.net_last_second_kb_s),

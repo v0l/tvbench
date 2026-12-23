@@ -31,6 +31,8 @@ step scripts/check-docs.sh
 step scripts/check-ui-rules.sh
 step scripts/check-pins.sh
 step scripts/test-check-pins.sh
+step scripts/check-workflow-pins.sh
+step scripts/test-workflow-pins.sh
 step scripts/check-aur-urls.sh
 step scripts/check-test-time.sh
 step scripts/check-duplicates.sh
