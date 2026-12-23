@@ -6041,6 +6041,7 @@ dependencies = [
  "tv-remote",
  "tv-store",
  "tv-update",
+ "tv-wait",
  "tvbench-apt-helper",
  "ureq",
  "wgpu",
@@ -6117,6 +6118,13 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
+]
+
+[[package]]
+name = "tv-wait"
+version = "0.1.1"
+dependencies = [
+ "log",
 ]
 
 [[package]]

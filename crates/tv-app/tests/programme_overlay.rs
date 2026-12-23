@@ -217,17 +217,10 @@ fn rig(name: &str, cached: bool, feed: bool) -> Rig {
 impl Rig {
     fn tune(&mut self, row: usize) {
         self.app.open_channels();
-        for _ in 0..400 {
-            self.app.step(1.0 / 60.0);
-            if self
-                .app
-                .live_view()
+        self.until("the channel list", |a| {
+            a.live_view()
                 .is_some_and(|v| !v.loading && v.model.count() >= 3)
-            {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        });
         self.app.settle(0.3);
         for _ in 0..row {
             self.app.press(Key::Down);
@@ -240,18 +233,10 @@ impl Rig {
     }
 
     fn until(&mut self, what: &str, f: impl Fn(&App) -> bool) {
-        let deadline = std::time::Instant::now() + Duration::from_secs(20);
-        loop {
+        tv_wait::until(what, || {
             self.app.step(1.0 / 60.0);
-            if f(&self.app) {
-                return;
-            }
-            assert!(
-                std::time::Instant::now() < deadline,
-                "waited 20 s for {what}"
-            );
-            std::thread::sleep(Duration::from_millis(5));
-        }
+            f(&self.app)
+        });
     }
 
     fn texts(&mut self, w: f32, h: f32) -> Vec<String> {
