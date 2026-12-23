@@ -52,6 +52,15 @@ fn server_spec() -> ConfigSpec {
         )
 }
 
+fn path_spec() -> ConfigSpec {
+    ConfigSpec::new("list", "List", "A list file", "list").field(
+        Field::new("path", "List file", FieldKind::Path, Store::Path)
+            .required()
+            .must_exist()
+            .help("Where the list is"),
+    )
+}
+
 fn folder_spec() -> ConfigSpec {
     ConfigSpec::new("folder", "Folder", "A folder", "folder")
         .field(
@@ -517,6 +526,48 @@ fn edit_mode_hides_the_id_and_keeps_the_stored_secret_unshown() {
     go_to(&mut ed, Row::Test);
     press(&mut ed, Key::Select);
     assert!(matches!(&ed.test, TestState::Passed(r) if r.user.as_deref() == Some("ada")));
+}
+
+#[test]
+fn a_path_longer_than_128_characters_is_typed_whole_and_accepted() {
+    let root = temp("longpath");
+    let mut deep = root.clone();
+    while deep.to_string_lossy().chars().count() < 300 {
+        deep = deep.join("a-folder-with-a-long-name");
+    }
+    std::fs::create_dir_all(&deep).unwrap();
+    let file = deep.join("list.m3u");
+    std::fs::write(&file, "name | http://a\n").unwrap();
+    let path = file.to_string_lossy().to_string();
+    assert!(
+        path.chars().count() >= 300,
+        "{} chars",
+        path.chars().count()
+    );
+    let book = Book::in_memory(Config::default(), Arc::new(MemoryCredentials::default()));
+    let mut ed = Editor::for_type(path_spec(), Vec::new(), book);
+    type_into(&mut ed, "path", &path);
+    assert!(matches!(ed.stage, Stage::Form { .. }), "{:?}", ed.stage);
+    assert_eq!(ed.values["path"], path);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_folder_longer_than_128_characters_is_picked_whole() {
+    let root = temp("longfolder");
+    let mut deep = root.clone();
+    while deep.to_string_lossy().chars().count() < 300 {
+        deep = deep.join("a-folder-with-a-long-name");
+    }
+    std::fs::create_dir_all(&deep).unwrap();
+    let path = deep.to_string_lossy().to_string();
+    let book = Book::in_memory(Config::default(), Arc::new(MemoryCredentials::default()));
+    let mut ed = Editor::for_type(folder_spec(), Vec::new(), book);
+    ed.values.insert("path".into(), path.clone());
+    go_to(&mut ed, Row::Field("path"));
+    press(&mut ed, Key::Select);
+    assert!(matches!(&ed.stage, Stage::Folder { path: at, .. } if at == &path));
+    let _ = std::fs::remove_dir_all(root);
 }
 
 #[test]
