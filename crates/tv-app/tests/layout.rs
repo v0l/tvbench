@@ -36,10 +36,10 @@ fn settled(app: &mut App, st: &mut Stage, w: f32, h: f32) -> Vec<TextBox> {
         app.settle(0.5);
         frame(app, st, w, h);
     }
-    while st.tex.in_flight() > 0 {
-        std::thread::yield_now();
+    tv_wait::until("every image to arrive", || {
         frame(app, st, w, h);
-    }
+        st.tex.in_flight() == 0
+    });
     frame(app, st, w, h)
 }
 

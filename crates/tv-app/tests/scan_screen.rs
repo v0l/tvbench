@@ -202,10 +202,10 @@ fn journey_start_a_scan_see_progress_cancel_and_resume() {
     assert!(a.panel_rows().is_empty());
     a.press(Key::Select);
     wait_until(&mut a, "the first transponders", || scan_view().done >= 2);
-    while a.panel_rows().len() < 2 {
+    tv_wait::until("two service rows", || {
         a.step(1.0 / 60.0);
-        std::thread::sleep(Duration::from_millis(10));
-    }
+        a.panel_rows().len() >= 2
+    });
     let rows = a.panel_rows();
     assert!(rows.len() >= 2, "{rows:?}");
     assert!(rows[0].detail.contains("new services"), "{rows:?}");

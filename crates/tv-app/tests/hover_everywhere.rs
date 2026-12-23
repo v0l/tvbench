@@ -809,10 +809,10 @@ fn hovering_over_any_list_never_moves_it() {
     for e in TABLE {
         let mut a = (e.open)();
         frames(&mut a, &mut st, 4);
-        while a.sources_editor().is_some_and(|ed| ed.is_detecting()) {
+        tv_wait::until("the detection to finish", || {
             frames(&mut a, &mut st, 1);
-            std::thread::sleep(std::time::Duration::from_millis(2));
-        }
+            !a.sources_editor().is_some_and(|ed| ed.is_detecting())
+        });
         frames(&mut a, &mut st, 4);
         let mut calm = 0;
         let mut last = cells(&a);
