@@ -245,6 +245,23 @@ fn no_link_net() -> Arc<dyn Network> {
 
 #[cfg(not(feature = "os"))]
 #[test]
+fn the_wireless_network_stays_on_no_network_so_no_wifi_still_is_waiting() {
+    let dir = temp("wireless-off");
+    let mut app = app_with(
+        Arc::new(FakeNetwork::wireless("hunter2")),
+        found_jelly(),
+        &dir,
+    );
+    assert!(matches!(app.setup_screen(), Some(Screen::NoNetwork { .. })));
+    for _ in 0..300 {
+        app.step(1.0 / 60.0);
+    }
+    assert!(matches!(app.setup_screen(), Some(Screen::NoNetwork { .. })));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[cfg(not(feature = "os"))]
+#[test]
 fn the_no_network_message_shows_and_add_a_source_anyway_reaches_the_grid() {
     let dir = temp("nolink");
     let mut app = app_with(no_link_net(), found_jelly(), &dir);
