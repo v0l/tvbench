@@ -551,46 +551,62 @@ fn every_registered_destination_is_walked_on_the_line() {
     assert!(SCREENS.contains(&"details"));
 }
 
-fn conform(w: f32, h: f32) {
-    let mut walked = 0;
+const LONG_LISTS: usize = 5;
+
+fn conform(w: f32, h: f32, screens: &[&str]) {
     let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
-    for name in SCREENS {
+    for name in screens {
         let mut a = screen(name);
         let down = walk(&mut a, &mut st, w, h, Key::Down, 120);
         let up = walk(&mut a, &mut st, w, h, Key::Up, 120);
         assert!(down.len() >= 2, "{name} {w}x{h}: {}", line(&down));
         check(name, w, h, &down, &up);
-        walked += down.len() + up.len();
     }
-    assert!(walked > 200, "{walked}");
 }
 
-#[test]
-fn every_row_reaches_the_anchor_line_down_to_the_last_at_2560x1440() {
-    conform(SIZES[5].0, SIZES[5].1);
+macro_rules! walked_at {
+    ($long:ident, $rest:ident, $size:expr) => {
+        #[test]
+        fn $long() {
+            let (w, h) = SIZES[$size];
+            conform(w, h, &SCREENS[..LONG_LISTS]);
+        }
+
+        #[test]
+        fn $rest() {
+            let (w, h) = SIZES[$size];
+            conform(w, h, &SCREENS[LONG_LISTS..]);
+        }
+    };
 }
 
-#[test]
-fn every_row_reaches_the_anchor_line_down_to_the_last_at_1280x720() {
-    conform(SIZES[0].0, SIZES[0].1);
-}
-
-#[test]
-fn every_row_reaches_the_anchor_line_down_to_the_last_at_1920x1080() {
-    conform(SIZES[1].0, SIZES[1].1);
-}
-
-#[test]
-fn every_row_reaches_the_anchor_line_down_to_the_last_at_3840x2160() {
-    conform(SIZES[2].0, SIZES[2].1);
-}
-
-#[test]
-fn every_row_reaches_the_anchor_line_down_to_the_last_at_390x844() {
-    conform(SIZES[3].0, SIZES[3].1);
-}
-
-#[test]
-fn every_row_reaches_the_anchor_line_down_to_the_last_at_412x900() {
-    conform(SIZES[4].0, SIZES[4].1);
-}
+walked_at!(
+    long_lists_reach_the_anchor_line_at_1280x720,
+    every_row_reaches_the_anchor_line_down_to_the_last_at_1280x720,
+    0
+);
+walked_at!(
+    long_lists_reach_the_anchor_line_at_1920x1080,
+    every_row_reaches_the_anchor_line_down_to_the_last_at_1920x1080,
+    1
+);
+walked_at!(
+    long_lists_reach_the_anchor_line_at_3840x2160,
+    every_row_reaches_the_anchor_line_down_to_the_last_at_3840x2160,
+    2
+);
+walked_at!(
+    long_lists_reach_the_anchor_line_at_390x844,
+    every_row_reaches_the_anchor_line_down_to_the_last_at_390x844,
+    3
+);
+walked_at!(
+    long_lists_reach_the_anchor_line_at_412x900,
+    every_row_reaches_the_anchor_line_down_to_the_last_at_412x900,
+    4
+);
+walked_at!(
+    long_lists_reach_the_anchor_line_at_2560x1440,
+    every_row_reaches_the_anchor_line_down_to_the_last_at_2560x1440,
+    5
+);

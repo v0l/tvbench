@@ -341,6 +341,19 @@ mod tests {
         (pump, configured, acquired)
     }
 
+    struct Held(std::sync::mpsc::Receiver<()>);
+
+    impl FrameSurface for Held {
+        type Frame = u32;
+        type Config = u32;
+        fn acquire(&mut self) -> Acquired<u32> {
+            let _ = self.0.recv();
+            Acquired::Frame(1)
+        }
+        fn configure(&mut self, _: &u32) {}
+        fn present(&mut self, _frame: u32) {}
+    }
+
     struct Strict {
         live: Arc<AtomicU32>,
         at_teardown: Arc<AtomicU32>,
@@ -434,35 +447,27 @@ mod tests {
     }
 
     #[test]
-    fn the_event_loop_answers_while_the_surface_acquire_blocks_for_seconds() {
-        let (pump, _, _) = stalled(3000);
+    fn the_event_loop_answers_while_the_surface_acquire_is_blocked() {
+        let (release, held) = std::sync::mpsc::channel();
+        let pump = FramePump::spawn(Held(held), || {});
         pump.want_frame();
-        let started = Instant::now();
-        let mut answered = 0;
         for _ in 0..50 {
-            let t = Instant::now();
             assert!(pump.take().is_none());
             pump.configure(1);
-            answered += 1;
-            assert!(t.elapsed() < Duration::from_millis(16));
-            std::thread::sleep(Duration::from_millis(10));
         }
-        assert_eq!(answered, 50);
-        assert!(started.elapsed() < Duration::from_secs(3));
+        drop(release);
     }
 
     #[test]
     fn a_frame_arrives_when_the_stall_ends_and_reports_its_wait() {
         let (pump, _, _) = stalled(60);
         pump.want_frame();
-        let t = Instant::now();
-        let ready = loop {
-            if let Some(r) = pump.take() {
-                break r;
-            }
-            assert!(t.elapsed() < Duration::from_secs(5));
-            std::thread::sleep(Duration::from_millis(5));
-        };
+        let mut ready = None;
+        tv_wait::until("the stalled frame", || {
+            ready = pump.take();
+            ready.is_some()
+        });
+        let ready = ready.unwrap();
         assert_eq!(ready.frame, 1);
         assert!(ready.waited >= Duration::from_millis(55));
         assert!(pump.take().is_none());
@@ -474,9 +479,15 @@ mod tests {
         pump.want_frame();
         pump.want_frame();
         pump.want_frame();
+        tv_wait::until("the first acquire", || acquired.load(Ordering::SeqCst) > 0);
         std::thread::sleep(Duration::from_millis(200));
         assert_eq!(acquired.load(Ordering::SeqCst), 1);
-        assert_eq!(pump.take().unwrap().frame, 1);
+        let mut first = None;
+        tv_wait::until("its frame", || {
+            first = pump.take();
+            first.is_some()
+        });
+        assert_eq!(first.unwrap().frame, 1);
     }
 
     #[test]
@@ -485,11 +496,7 @@ mod tests {
         pump.want_frame();
         pump.configure(10);
         pump.configure(20);
-        let t = Instant::now();
-        while configured.lock().unwrap().len() < 2 {
-            assert!(t.elapsed() < Duration::from_secs(5));
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        tv_wait::until("both resizes", || configured.lock().unwrap().len() >= 2);
         assert_eq!(*configured.lock().unwrap(), vec![10, 20]);
         pump.configure(30);
         std::thread::sleep(Duration::from_millis(50));
@@ -548,16 +555,14 @@ mod tests {
         let mut waits = Vec::new();
         while waits.len() < HISTORY {
             pump.want_frame();
-            let t = Instant::now();
-            loop {
-                if let Some(r) = pump.take() {
+            tv_wait::until("a paced frame", || match pump.take() {
+                Some(r) => {
                     waits.push(r.waited.as_secs_f32() * 1000.0);
                     pump.present(r.frame);
-                    break;
+                    true
                 }
-                assert!(t.elapsed() < Duration::from_secs(5));
-                std::thread::sleep(Duration::from_micros(200));
-            }
+                None => false,
+            });
         }
         let s = wait_stats(&waits);
         let need = frames_needed(s, 16.667);

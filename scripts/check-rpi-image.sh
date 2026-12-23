@@ -98,6 +98,17 @@ dpkg_status_triggers_settled() {
 check "dpkg status has no awaited or pending triggers without the first boot configure oneshot" dpkg_status_triggers_settled
 check "kernel package of the board present" bash -c "debugfs -R 'ls /usr/lib/modules' '$dev' 2>/dev/null | grep -q -- '-$(board_kernel_suffix "$board")'"
 
+only_board_kernels() {
+    cat_root /var/lib/dpkg/status > "$work/status"
+    grep -qx "Package: $(board_kernel_pkg "$board")" "$work/status" || return 1
+    [ -z "$(board_foreign_kernels "$board" < "$work/status")" ] || return 1
+    ! debugfs -R 'ls -p /usr/lib/modules' "$dev" 2> /dev/null | cut -d/ -f6 | grep -- '-rpi-' |
+        grep -qv -- "-$(board_kernel_suffix "$board")\$"
+}
+check "only the board's kernel packages and modules installed" only_board_kernels
+cat_root /var/lib/dpkg/status | awk -v RS= '/(^|\n)Status: [a-z]+ ok installed/' |
+    sed -n 's/^Package: \(linux-image-.*\)/     installed \1/p'
+
 no_foreign_partuuid() {
     local found
     found=$( { mtype -i "$bdev" ::cmdline.txt; cat_root /etc/fstab; } | grep -o 'PARTUUID=[0-9a-f]*' | sort -u | grep -v "^PARTUUID=$label\$")

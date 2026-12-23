@@ -53,6 +53,7 @@ pub fn rows_of(groups: &Groups) -> Vec<PanelRow> {
                 dim: !f.in_use,
                 meter: f.in_use.then_some(f.reading.quality),
                 bad: f.in_use && !f.reading.locked,
+                mark: None,
             });
             if f.in_use
                 && let Some(last) = out.last_mut()

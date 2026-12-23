@@ -151,12 +151,10 @@ fn setup_with(network: FakeNetwork, servers: usize, tag: &str) -> App {
 
 fn until(a: &mut App, ready: impl Fn(&App) -> bool) {
     let mut st = stage();
-    let start = std::time::Instant::now();
-    while !ready(a) && start.elapsed().as_secs() < 5 {
+    tv_wait::until("the setup screen to fill", || {
         frames(a, &mut st, 1280.0, 720.0, 1);
-        std::thread::sleep(std::time::Duration::from_millis(3));
-    }
-    assert!(ready(a), "setup never got ready");
+        ready(a)
+    });
 }
 
 fn sources_pick() -> App {

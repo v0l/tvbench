@@ -439,7 +439,7 @@ pub fn run_recorded(
     app.render_scale_override = opts.render_scale;
     let gpu = stage.r.gpu.clone();
     attach_player_for_scenario(&mut app, gpu, stage, &scenario, BenchSink::Fake);
-    app.wait_loaded();
+    app.wait_loaded_within(std::time::Duration::from_secs(20));
     let mut runner = Runner::new(&scenario, opts, item, recorder, SysReader::new(roots))?;
     runner.attach_watchdog(super::watchdog::Watchdog::spawn(
         super::watchdog::limit_secs(&scenario, opts.play_secs),

@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use dolby_vision::rpu::extension_metadata::blocks::ExtMetadataBlockLevel5;
 use dolby_vision::rpu::generate::{GenerateConfig, GenerateProfile, VideoShot};
@@ -253,20 +253,15 @@ fn draw_centre(gpu: &Gpu, p: &LuminaPlayer, w: u32, h: u32) -> [u8; 3] {
     [data[i], data[i + 1], data[i + 2]]
 }
 
-fn wait(p: &mut LuminaPlayer, secs: u64, mut done: impl FnMut(&LuminaPlayer) -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(secs);
-    while Instant::now() < deadline {
+fn wait(p: &mut LuminaPlayer, mut done: impl FnMut(&LuminaPlayer) -> bool) {
+    tv_wait::until("the player state", || {
         for e in p.poll() {
             if let PlayerEvent::Failed(m) = e {
                 panic!("player failed: {m}");
             }
         }
-        if done(p) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(15));
-    }
-    panic!("timed out");
+        done(p)
+    });
 }
 
 fn played(gpu: &std::sync::Arc<Gpu>, file: &Path, colour: ColourInfo, expect_rpu: bool) -> [u8; 3] {
@@ -274,7 +269,7 @@ fn played(gpu: &std::sync::Arc<Gpu>, file: &Path, colour: ColourInfo, expect_rpu
     let mut p = LuminaPlayer::new(gpu.clone(), SCENE_FORMAT);
     p.set_colour(Some(colour));
     p.start(&format!("file://{}", file.display()), 0).unwrap();
-    wait(&mut p, 40, |p| {
+    wait(&mut p, |p| {
         p.has_frame() && (!expect_rpu || p.rpu_profile().is_some())
     });
     draw_centre(gpu, &p, 320, 180)

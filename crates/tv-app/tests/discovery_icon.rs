@@ -113,13 +113,10 @@ fn card_app(with_icon: bool, tag: &str) -> App {
         a.press(if now < add_row { Key::Down } else { Key::Up });
     }
     a.press(Key::Select);
-    for _ in 0..1500 {
+    tv_wait::until("the detection to finish", || {
         a.step(1.0 / 60.0);
-        if !a.sources_editor().unwrap().is_detecting() {
-            break;
-        }
-        thread::sleep(Duration::from_millis(5));
-    }
+        !a.sources_editor().unwrap().is_detecting()
+    });
     assert_eq!(a.sources_editor().unwrap().detected().len(), 1);
     a
 }
@@ -163,23 +160,24 @@ fn the_card_shows_the_devices_own_icon_and_keeps_the_type_icon_when_the_fetch_fa
         &format!("{out}/discovery_card_390x844.png"),
     );
     let url = with.sources_editor().unwrap().detected()[0].found.values["icon_url"].clone();
-    assert!(
-        st.icon_for(&url).is_some(),
-        "the icon reached the texture cache"
-    );
+    tv_wait::until("the icon to reach the texture cache", || {
+        with.step(1.0 / 60.0);
+        let p = with.paint(&mut st, 390.0, 844.0);
+        st.r.render(&p).unwrap();
+        st.icon_for(&url).is_some()
+    });
 
     let mut without = card_app(false, "without");
     without.env.settings.reduced = true;
     let url = without.sources_editor().unwrap().detected()[0].found.values["icon_url"].clone();
     let mut st2 = Stage::new().unwrap();
-    for _ in 0..120 {
+    tv_wait::until("the icon fetch to fail", || {
         without.step(1.0 / 60.0);
         let p = without.paint(&mut st2, 1280.0, 720.0);
         st2.r.render(&p).unwrap();
-        thread::sleep(Duration::from_millis(5));
-    }
+        st2.icon_failed(&url)
+    });
     assert!(st2.icon_for(&url).is_none());
-    assert!(st2.icon_failed(&url), "a failed fetch keeps the type icon");
     tv_providers::specs::set_ssdp_target(None);
     tv_providers::lan::isolate(false);
 }

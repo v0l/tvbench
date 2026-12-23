@@ -49,6 +49,7 @@ pub struct Context {
     pub os_updates: bool,
     pub reboot_required: bool,
     pub display_link: bool,
+    pub ssh: bool,
 }
 
 pub struct Row {
@@ -99,6 +100,11 @@ fn reboot(c: &Context) -> bool {
 #[cfg(feature = "os")]
 fn display_link(c: &Context) -> bool {
     c.display_link
+}
+
+#[cfg(feature = "os")]
+fn ssh(c: &Context) -> bool {
+    c.ssh
 }
 
 const fn row(id: Pref, kind: Kind) -> Row {
@@ -332,6 +338,14 @@ pub static REGISTRY: [Category; 7] = [
                     row(Pref::StandbyFollowsTv, Kind::Toggle),
                 ],
             ),
+            #[cfg(feature = "os")]
+            section(
+                "Remote access",
+                &[
+                    row_if(Pref::Ssh, Kind::Toggle, ssh),
+                    row_if(Pref::SshDetails, Kind::Open, ssh),
+                ],
+            ),
             section(
                 "Diagnostics",
                 &[
@@ -339,6 +353,7 @@ pub static REGISTRY: [Category; 7] = [
                     row(Pref::ClearCache, Kind::Action),
                 ],
             ),
+            section("Developer", &[row(Pref::DebugOverlay, Kind::Toggle)]),
         ],
     },
 ];
@@ -435,6 +450,7 @@ pub fn everything_on() -> Context {
         os_updates: true,
         reboot_required: true,
         display_link: true,
+        ssh: true,
     }
 }
 

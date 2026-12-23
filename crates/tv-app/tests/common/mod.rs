@@ -41,10 +41,9 @@ pub fn sample_frames() -> usize {
 
 pub fn rested(a: &mut App, st: &mut Stage, w: f32, h: f32) {
     a.wait_loaded();
-    let started = std::time::Instant::now();
     let mut calm = 0;
     let mut last = picture(a, st, w, h);
-    while calm < 3 && started.elapsed() < std::time::Duration::from_secs(20) {
+    tv_wait::until("three calm pictures in a row", || {
         for _ in 0..sample_frames() {
             tick(a, st, w, h);
         }
@@ -56,5 +55,6 @@ pub fn rested(a: &mut App, st: &mut Stage, w: f32, h: f32) {
             calm = 0;
         }
         last = now;
-    }
+        calm >= 3
+    });
 }

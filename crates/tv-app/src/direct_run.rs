@@ -271,13 +271,20 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
         let (pw, ph) = self.last_mode.map_or((0, 0), |m| (m.width, m.height));
         self.target
             .set_source(stage.r.target_size(pw as f32, ph as f32));
+        let mut parts = None;
+        let draw_started = Instant::now();
         let rendered = self.target.draw(&mut |view, format, _| {
+            let build_started = Instant::now();
             let p = app.paint(stage, pw as f32, ph as f32);
+            let build_ms = build_started.elapsed().as_secs_f32() * 1000.0;
             let key = stage.r.frame_key(&p);
             if !redraw_unchanged && key.is_some() && key == *drawn_key {
                 return false;
             }
-            match stage.r.render_to(&p, Some((view, format))) {
+            let render_started = Instant::now();
+            let drawn = stage.r.render_to(&p, Some((view, format)));
+            parts = Some((build_ms, render_started.elapsed().as_secs_f32() * 1000.0));
+            match drawn {
                 Ok(()) => {
                     *drawn_key = key;
                     true
@@ -289,6 +296,14 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
                 }
             }
         });
+        if let Some((build_ms, render_ms)) = parts {
+            let drawn_ms = draw_started.elapsed().as_secs_f32() * 1000.0;
+            self.app.note_frame_parts(
+                build_ms,
+                render_ms,
+                (drawn_ms - build_ms - render_ms).max(0.0),
+            );
+        }
         if rendered {
             self.frames += 1;
             self.first_frame.note_presented();
@@ -490,6 +505,7 @@ mod real {
                 if let crate::wake::Wake::Sleep(until) =
                     crate::wake::next_wake(&sources, last_redraw, now, lp.app.frame_interval())
                 {
+                    lp.app.note_sleep(until.saturating_duration_since(now));
                     std::thread::park_timeout(until.saturating_duration_since(now));
                     continue;
                 }

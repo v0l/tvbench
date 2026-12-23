@@ -67,6 +67,13 @@ grep -q '^ExecStartPre=+/usr/bin/rm -f /run/tvbench/first-frame$' "$launcher" ||
 grep -q '^ExecStartPre=+/usr/bin/systemctl --no-block start tvbench-splash.service$' "$launcher" || bad "a launcher restart does not bring the splash back"
 grep -q '^Before=sysinit.target$' "$splash" && grep -q '^Conflicts=.*splash' "$launcher" && bad "the launcher stops the splash"
 grep -q 'tvbench-splash.service' "$repo/buildroot/board/tvbench/post-build.sh" || bad "post-build does not enable the splash"
+if command -v cargo > /dev/null 2>&1; then
+    (cd "$repo" && cargo check --quiet -p tv-app --no-default-features --features os --bin tvbench-splash) || bad "the os-only splash does not build without the desktop stack"
+    tree=$(cd "$repo" && cargo tree -p tv-app --no-default-features --features os -e normal --prefix none 2> /dev/null) || bad "cargo tree failed for the os-only splash"
+    echo "$tree" | grep -qiE '(^|/)(ffmpeg|libav)' && bad "the os-only splash pulls in ffmpeg"
+else
+    bad "cargo is missing: the os-only splash build was not checked"
+fi
 grep -q 'tvbench-splash.service' "$repo/scripts/test-debian-scripts.sh" || bad "the deb test does not check the splash"
 for h in tvbench-display-check tvbench-launcher-crash; do
     grep -q 'tvbench-splash' "$overlay/usr/libexec/$h" || bad "$h prints on the tty without releasing the splash"
@@ -332,6 +339,56 @@ out=$(run_start TVBENCH_DISPLAY=direct)
 echo "$out" | grep -q 'cage-ran' || bad "a stale first frame marker hid a failed start"
 [ "$(cat "$s/direct-failures")" = 1 ] || bad "a stale first frame marker cleared the counter"
 rm -f "$s/first-frame"
+
+sys=$overlay/usr/lib/systemd/system
+for u in tvbench-ssh.path tvbench-ssh.service tvbench-ssh-switch.service; do
+    [ -f "$sys/$u" ] || { bad "$u is missing"; continue; }
+    [ -L "$overlay/etc/systemd/system/multi-user.target.wants/$u" ] || bad "$u is not enabled"
+    grep -nvE '^($|#|\[(Unit|Service|Path|Install)\]$|[A-Za-z]+=.*$)' "$sys/$u" && bad "$u has a line systemd cannot read"
+done
+grep -q '^PathChanged=/data/tvbench/ssh/enabled$' "$sys/tvbench-ssh.path" || bad "ssh path does not watch the flag"
+grep -q '^Unit=tvbench-ssh-switch.service$' "$sys/tvbench-ssh.path" || bad "ssh path starts the wrong unit"
+grep -q '^ExecStart=/usr/libexec/tvbench-ssh-switch apply$' "$sys/tvbench-ssh-switch.service" || bad "ssh switch unit has no fixed ExecStart"
+grep -q '^ExecCondition=/usr/libexec/tvbench-ssh-switch allowed$' "$sys/tvbench-ssh.service" || bad "ssh service ignores the flag"
+for want in TVBENCH_SSH_DIR=/data/tvbench/ssh TVBENCH_BOOT_ENV=/boot/tvbench.env; do
+    grep -q "^Environment=$want\$" "$sys/tvbench.service" || bad "tvbench.service lacks $want"
+done
+
+ssh=$work/ssh-switch
+mkdir -p "$ssh/bin" "$ssh/root"
+ssh=$(cd -P "$ssh" && pwd -P)
+printf '#!/bin/sh\necho "$*" >> "%s"\n' "$ssh/calls" > "$ssh/bin/systemctl"
+printf '#!/bin/sh\necho "ssh-ed25519 AAAAfake root@box"\n' > "$ssh/bin/dropbearkey"
+chmod +x "$ssh/bin/systemctl" "$ssh/bin/dropbearkey"
+printf 'ssh-ed25519 AAAA one\n\n# note\nssh-ed25519 BBBB two\n' > "$ssh/root/keys"
+switch() {
+    PATH=$ssh/bin:$PATH TVBENCH_SSH_DIR=$ssh/data TVBENCH_BOOT_ENV=$ssh/boot.env \
+        TVBENCH_SSH_AUTHORIZED=$ssh/root/keys "$overlay/usr/libexec/tvbench-ssh-switch" "$@" >/dev/null 2>&1
+}
+last() { tail -n 1 "$ssh/calls" 2>/dev/null; }
+switch apply || bad "ssh switch failed on a fresh box"
+[ "$(last)" = "start tvbench-ssh.service" ] || bad "ssh is not started by default: $(last)"
+[ -f "$ssh/data/enabled" ] || bad "root does not make the flag file for the launcher"
+[ "$(cat "$ssh/data/authorized_keys.count")" = 2 ] || bad "key count is wrong"
+echo off > "$ssh/data/enabled"
+switch apply
+[ "$(last)" = "stop tvbench-ssh.service" ] || bad "off does not stop ssh: $(last)"
+switch allowed && bad "the service may start while the flag is off"
+echo on > "$ssh/data/enabled"
+switch allowed || bad "the service may not start while the flag is on"
+: > "$ssh/data/dropbear_ed25519_host_key"
+switch apply
+[ "$(cat "$ssh/data/dropbear_ed25519_host_key.pub")" = "ssh-ed25519 AAAAfake root@box" ] || bad "the public host key is not published"
+echo TVBENCH_SSH=off > "$ssh/boot.env"
+switch apply
+[ "$(last)" = "stop tvbench-ssh.service" ] || bad "boot env does not win: $(last)"
+echo untouched > "$ssh/victim"
+ln -sf "$ssh/victim" "$ssh/data/authorized_keys.count"
+switch apply
+[ "$(cat "$ssh/victim")" = untouched ] || bad "root followed a symlink in the ssh directory"
+rm -rf "$ssh/data"
+ln -s "$ssh/root" "$ssh/data"
+switch allowed && bad "a symlinked ssh directory is accepted"
 
 [ "$fail" = 0 ] && echo "test-boot-units: ok"
 exit "$fail"

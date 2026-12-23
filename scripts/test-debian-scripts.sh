@@ -65,8 +65,10 @@ deb_contents_and_scripts() {
         usr/lib/systemd/system/tvbench.service usr/lib/udev/rules.d/71-tvbench-seat.rules \
         usr/share/tvbench/bench/player.toml usr/lib/tmpfiles.d/tvbench.conf \
         usr/lib/systemd/system/tvbench-first-boot.service usr/lib/systemd/system/tvbench-splash.service \
-        etc/systemd/system/sysinit.target.wants/tvbench-splash.service; do
-        grep -q "\./$f\$" <<< "$list" || return 1
+        etc/systemd/system/sysinit.target.wants/tvbench-splash.service usr/libexec/tvbench-ssh-switch \
+        usr/lib/systemd/system/tvbench-ssh.path usr/lib/systemd/system/tvbench-ssh-switch.service \
+        usr/lib/systemd/system/ssh.service.d/tvbench.conf; do
+        grep -qE "\./$f( -> .*)?\$" <<< "$list" || return 1
     done
     for f in usr/bin/tvbench usr/bin/tvbench-bench usr/share/tvbench/bench/player.toml; do
         grep -q "\./$f\$" <<< "$plain_list" || return 1
@@ -78,6 +80,8 @@ deb_contents_and_scripts() {
     if grep -rhE '(^|[^a-z])/data($|/)|/boot/[a-z]' "$d/root/usr/lib/systemd/system" "$d/root/usr/libexec" | grep -qv '/boot/firmware'; then return 1; fi
     grep -q 'EnvironmentFile=-/boot/firmware/tvbench.env' "$d/root/usr/lib/systemd/system/tvbench.service" || return 1
     grep -q 'HOME=/var/lib/tvbench' "$d/root/usr/lib/systemd/system/tvbench.service" || return 1
+    grep -q '^PathChanged=/var/lib/tvbench/ssh/enabled$' "$d/root/usr/lib/systemd/system/tvbench-ssh.path" || return 1
+    grep -q 'TVBENCH_SSH_UNIT:-ssh.service}' "$d/root/usr/libexec/tvbench-ssh-switch" || return 1
     grep -q '^Before=ssh.service' "$d/root/usr/lib/systemd/system/tvbench-first-boot.service" || return 1
     grep -q 'ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key' "$d/root/usr/lib/systemd/system/tvbench-first-boot.service" || return 1
     ! grep -q 'ConditionFirstBoot' "$d/root/usr/lib/systemd/system/tvbench-first-boot.service" || return 1
@@ -170,6 +174,28 @@ board_apply_drops_resize() {
 }
 check "board setup sets the PARTUUID and drops the resize word" board_apply_drops_resize
 
+kernel_status_sample() {
+    local p
+    for p in linux-base linux-headers-6.1+rpt-common-rpi linux-kbuild-6.1+rpt linux-libc-dev \
+        linux-{image,headers,base}-rpi-{v8,2712} linux-{image,headers,base}-6.1+rpt-rpi-{v8,2712} linux-image-arm64; do
+        printf 'Package: %s\nStatus: install ok installed\n\n' "$p"
+    done
+    printf 'Package: linux-image-6.0+rpt-rpi-v6\nStatus: purge ok not-installed\n'
+}
+foreign_kernels_are_the_other_boards() {
+    . "$repo/scripts/rpi-boards.sh"
+    local board own other got want
+    for board in rpi4 rpi5; do
+        own=$(board_kernel_suffix "$board")
+        other=rpi-2712
+        [ "$own" = rpi-v8 ] || other=rpi-v8
+        got=$(kernel_status_sample | board_foreign_kernels "$board" | sort | tr '\n' ' ')
+        want=$(printf '%s\n' linux-{image,headers,base}-$other linux-{image,headers,base}-6.1+rpt-$other linux-image-arm64 | sort | tr '\n' ' ')
+        [ "$got" = "$want" ] || { echo "$board: $got" >&2; return 1; }
+    done
+}
+check "each board keeps only its own kernel packages" foreign_kernels_are_the_other_boards
+
 triggers_status_sample() {
     printf 'Package: fontconfig-config\nStatus: install ok %s\nTriggers-Awaited: sgml-base\n\nPackage: b\nStatus: install ok installed\n' "$1"
 }
@@ -229,5 +255,54 @@ verify_card_target_rules() {
     rm -rf "$d"
 }
 check "verify-card refuses /dev/sdX, a missing by-id, a partition, and accepts a file" verify_card_target_rules
+
+verify_card_needs_root() {
+    [ "$(id -u)" = 0 ] && return 0
+    local d dev out rc
+    d=$(mktemp -d)
+    truncate -s 16M "$d/a.img"
+    printf 'label: dos\nlabel-id: 0xb14ff1ba\nunit: sectors\n\nstart=2048, size=8192, type=c\nstart=10240, size=20000, type=83\n' | sfdisk -q "$d/a.img" || return 1
+    truncate -s 4M "$d/boot.fat"
+    mkfs.vfat -F 32 "$d/boot.fat" > /dev/null || return 1
+    printf 'console=serial0,115200 root=PARTUUID=b14ff1ba-02 rootwait\n' > "$d/cmdline.txt"
+    mcopy -i "$d/boot.fat" "$d/cmdline.txt" ::cmdline.txt || return 1
+    dd if="$d/boot.fat" of="$d/a.img" bs=512 seek=2048 conv=notrunc status=none
+    dev=
+    for b in /dev/disk/by-id/* /dev/sd? /dev/mmcblk? /dev/nvme?n?; do
+        [ -b "$b" ] || continue
+        resolved=$(readlink -f "$b")
+        [ -e "/sys/class/block/$(basename "$resolved")/partition" ] && continue
+        if ! dd if="$resolved" bs=1 count=1 of=/dev/null status=none 2> /dev/null; then dev=$b; break; fi
+    done
+    if [ -z "$dev" ]; then rm -rf "$d"; return 0; fi
+    out=$("$repo/scripts/verify-card.sh" "$d/a.img" "$dev" 2>&1)
+    rc=$?
+    rm -rf "$d"
+    [ "$rc" -eq 2 ] || return 1
+    grep -q 'read the card as root: sudo scripts/verify-card.sh' <<< "$out" || return 1
+    ! grep -q '^FAIL' <<< "$out" || return 1
+    ! grep -q 'syntax error' <<< "$out" || return 1
+}
+check "verify-card on an unreadable target exits 2 with the root hint and no FAIL lines" verify_card_needs_root
+
+verify_card_corrupt_id_fails() {
+    local d out rc
+    d=$(mktemp -d)
+    truncate -s 16M "$d/a.img"
+    printf 'label: dos\nlabel-id: 0xb14ff1ba\nunit: sectors\n\nstart=2048, size=8192, type=c\nstart=10240, size=20000, type=83\n' | sfdisk -q "$d/a.img" || return 1
+    truncate -s 4M "$d/boot.fat"
+    mkfs.vfat -F 32 "$d/boot.fat" > /dev/null || return 1
+    printf 'console=serial0,115200 root=PARTUUID=b14ff1ba-02 rootwait\n' > "$d/cmdline.txt"
+    mcopy -i "$d/boot.fat" "$d/cmdline.txt" ::cmdline.txt || return 1
+    dd if="$d/boot.fat" of="$d/a.img" bs=512 seek=2048 conv=notrunc status=none
+    cp "$d/a.img" "$d/b.img"
+    printf 'X' | dd of="$d/b.img" bs=1 seek=440 conv=notrunc status=none
+    out=$("$repo/scripts/verify-card.sh" "$d/a.img" "$d/b.img" 2>&1)
+    rc=$?
+    rm -rf "$d"
+    [ "$rc" -eq 1 ] || return 1
+    grep -q '^FAIL MBR disk id' <<< "$out" || return 1
+}
+check "verify-card fails on a corrupted disk id" verify_card_corrupt_id_fails
 
 exit $fail

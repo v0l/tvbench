@@ -94,6 +94,7 @@ impl SettingsView {
                     .min(crate::theme::STYLES.len() - 1);
                 env.settings.style = crate::theme::STYLES[i].to_string();
             }
+            Pref::DebugOverlay => env.settings.debug_overlay = truth(value).unwrap_or(false),
             Pref::KeyHints => env.settings.key_hints = truth(value).unwrap_or(true),
             Pref::Screensaver => {
                 let n = super::idle_choices().len();
@@ -141,12 +142,43 @@ impl SettingsView {
                 };
             }
             #[cfg(feature = "os")]
+            Pref::Ssh => return self.set_ssh(truth(value), env),
+            #[cfg(feature = "os")]
             Pref::OsSecurity if truth(value) != Some(env.os_updates.security_auto()) => {
                 return self.activate(pref, env);
             }
             _ => {}
         }
         Outcome::None
+    }
+
+    #[cfg(feature = "os")]
+    fn set_ssh(&mut self, wanted: Option<bool>, env: &mut Env) -> Outcome {
+        let Some(switch) = env.ssh.as_ref() else {
+            return Outcome::None;
+        };
+        let now = switch.read();
+        let Some(on) = wanted.filter(|on| *on != now.on) else {
+            return Outcome::None;
+        };
+        if env.from_phone {
+            return Outcome::Toast("Use the TV remote to change SSH".into());
+        }
+        if now.from == tv_core::ssh_switch::From::Boot {
+            return Outcome::Toast(now.reason().into());
+        }
+        let saved = switch.set(on);
+        self.ssh = Some(crate::ssh_info::SshInfo::load(switch));
+        match saved {
+            Ok(()) => {
+                log::info!("ssh switched {}", if on { "on" } else { "off" });
+                Outcome::None
+            }
+            Err(e) => {
+                log::error!("ssh switch not saved: {e}");
+                Outcome::Toast(format!("Cannot save that: {e}"))
+            }
+        }
     }
 
     fn set_subtitle(&mut self, row: SubRow, value: &Value, env: &mut Env) -> Outcome {
@@ -234,6 +266,8 @@ impl SettingsView {
             Pref::Donate => Outcome::OpenAbout(crate::view_about::Page::Donate),
             Pref::SourceCode => Outcome::OpenAbout(crate::view_about::Page::Source),
             Pref::Licences => Outcome::OpenAbout(crate::view_about::Page::Licences),
+            #[cfg(feature = "os")]
+            Pref::SshDetails => Outcome::OpenAbout(crate::view_about::Page::Ssh),
             Pref::LiveTv => Outcome::OpenChannels,
             Pref::TunerStatus => Outcome::OpenTuner,
             Pref::TunerScan => Outcome::OpenScan,

@@ -338,6 +338,21 @@ impl SettingsView {
                 s("Shut the box down when the TV goes to standby"),
             ),
             #[cfg(feature = "os")]
+            Pref::Ssh => {
+                let (value, hint) = self
+                    .ssh
+                    .as_ref()
+                    .map(|i| (i.state.word(), i.note()))
+                    .unwrap_or(("Unknown", ""));
+                (s("SSH"), s(value), s(hint))
+            }
+            #[cfg(feature = "os")]
+            Pref::SshDetails => (
+                s("SSH connection"),
+                s(super::model::OPEN_WORD),
+                self.ssh.as_ref().map(|i| i.summary()).unwrap_or_default(),
+            ),
+            #[cfg(feature = "os")]
             Pref::Power => {
                 let (value, hint) = env
                     .power
@@ -362,6 +377,17 @@ impl SettingsView {
                     s("Off")
                 },
                 s("Show the keys you can press at the bottom of the screen"),
+            ),
+            Pref::DebugOverlay => (
+                s("Debug overlay at start"),
+                s(if env.settings.debug_overlay {
+                    "On"
+                } else {
+                    "Off"
+                }),
+                s(
+                    "Frame times, buffers and network rate. F3 or the Red button shows it at any time",
+                ),
             ),
             Pref::Overscan => (
                 s("Safe area margin"),

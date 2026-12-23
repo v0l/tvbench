@@ -28,6 +28,11 @@ impl Rig {
             dir.path().display()
         );
         script(&dir.path().join("bin/vcmailbox"), &vcmailbox);
+        let sync = format!(
+            "#!/bin/bash\ntouch {}/synced\n",
+            dir.path().display()
+        );
+        script(&dir.path().join("bin/sync"), &sync);
         Rig { dir }
     }
 
@@ -124,6 +129,12 @@ fn the_script_reads_the_same_primary_current_and_state_as_the_rust_model() {
 
 #[test]
 fn the_script_makes_the_same_writes_as_the_rust_model() {
+    let rig = Rig::new(&Autoboot { default: 2, tryboot: 3 }, 3, true);
+    assert!(rig.run(&["set-primary", "B"]).0);
+    assert!(
+        rig.dir.path().join("synced").exists(),
+        "the write was not flushed through the rig's sync"
+    );
     for (default, tryboot, booted, flag) in CASES {
         for slot in [Slot::A, Slot::B] {
             let m = model(default, tryboot, booted, flag);

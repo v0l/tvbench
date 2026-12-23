@@ -121,7 +121,10 @@ fn expected(p: Pref) -> (CategoryId, &'static str) {
         Pref::Power => (SystemUpdates, "About"),
         #[cfg(feature = "os")]
         Pref::PowerMenu | Pref::StandbyFollowsTv => (SystemUpdates, "Power"),
+        #[cfg(feature = "os")]
+        Pref::Ssh | Pref::SshDetails => (SystemUpdates, "Remote access"),
         Pref::Logs | Pref::ClearCache => (SystemUpdates, "Diagnostics"),
+        Pref::DebugOverlay => (SystemUpdates, "Developer"),
     }
 }
 

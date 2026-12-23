@@ -233,6 +233,7 @@ impl SettingsView {
             Pref::ReducedMotion => Row::toggle(&slug, &label, env.settings.reduced),
             Pref::HighContrast => Row::toggle(&slug, &label, env.settings.high_contrast),
             Pref::KeyHints => Row::toggle(&slug, &label, env.settings.key_hints),
+            Pref::DebugOverlay => Row::toggle(&slug, &label, env.settings.debug_overlay),
             Pref::GuideBackground => Row::toggle(&slug, &label, env.settings.live.guide_background),
             Pref::GuideIdle => Row::toggle(&slug, &label, env.settings.live.only_idle),
             Pref::Audio(AudioRow::Mute) => Row::toggle(&slug, &label, env.audio.settings.mute),
@@ -241,6 +242,8 @@ impl SettingsView {
             }
             #[cfg(feature = "os")]
             Pref::StandbyFollowsTv => Row::toggle(&slug, &label, standby_follows_tv()),
+            #[cfg(feature = "os")]
+            Pref::Ssh => Row::toggle(&slug, &label, self.ssh.as_ref().is_some_and(|s| s.state.on)),
             #[cfg(feature = "os")]
             Pref::OsSecurity => Row::toggle(&slug, &label, env.os_updates.security_auto()),
             Pref::Quality => choice(

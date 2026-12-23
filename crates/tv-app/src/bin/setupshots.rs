@@ -114,6 +114,7 @@ fn fake_app(net: FakeNetwork, jelly: FakeBackend, dir: PathBuf) -> App {
     app
 }
 
+#[cfg(feature = "os")]
 fn wifi_flow(out: &Path, w: f32, h: f32, tag: &str, dir: &Path) -> Result<()> {
     let mut net = FakeNetwork::wireless("hunter2");
     net.delay_ms = 1500;
@@ -186,8 +187,11 @@ fn main() -> Result<()> {
             (3840.0, 2160.0, "2160".into()),
         ],
     };
+    #[cfg(not(feature = "os"))]
+    println!("wifi stills skipped: build with --features os");
     for (w, h, tag) in sizes {
         let tag = tag.as_str();
+        #[cfg(feature = "os")]
         wifi_flow(&out, w, h, tag, &dir)?;
         grid_flow(&out, w, h, tag, &dir)?;
     }

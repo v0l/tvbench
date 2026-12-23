@@ -6041,6 +6041,7 @@ dependencies = [
  "tv-remote",
  "tv-store",
  "tv-update",
+ "tv-wait",
  "tvbench-apt-helper",
  "ureq",
  "wgpu",
@@ -6052,6 +6053,7 @@ name = "tv-core"
 version = "0.1.1"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "bech32 0.11.1",
  "glass_bench_core",
  "libc",
@@ -6060,6 +6062,7 @@ dependencies = [
  "pollster 0.4.0",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "thiserror 2.0.21",
  "toml 0.9.12+spec-1.1.0",
@@ -6086,6 +6089,7 @@ dependencies = [
  "tungstenite",
  "tv-core",
  "tv-store",
+ "tv-wait",
  "ureq",
 ]
 
@@ -6118,6 +6122,10 @@ dependencies = [
  "sha2",
  "tempfile",
 ]
+
+[[package]]
+name = "tv-wait"
+version = "0.1.1"
 
 [[package]]
 name = "tvbench-apt-helper"
