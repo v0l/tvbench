@@ -1,8 +1,6 @@
 #![cfg(target_os = "linux")]
 
-use std::io::Write;
 use std::process::{Child, Command, Stdio};
-use std::time::{Duration, Instant};
 
 use glass_bench_render::{Gpu, SCENE_FORMAT};
 use lumina_video_core::player_api::PlayerEvent;
@@ -10,58 +8,16 @@ use tv_app::lumina_player::LuminaPlayer;
 use tv_app::player::Player;
 use tv_core::audio::settings::SinkTarget;
 
-const SINK: &str = "tvb-proof-player";
-
-struct NullSink(Child);
-
-impl NullSink {
-    fn create() -> Option<NullSink> {
-        let mut cli = Command::new("pw-cli")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .ok()?;
-        let line = format!(
-            "create-node adapter {{ factory.name=support.null-audio-sink node.name={SINK} media.class=Audio/Sink object.linger=false audio.position=[FL FR] }}\n"
-        );
-        cli.stdin.as_mut()?.write_all(line.as_bytes()).ok()?;
-        let sink = NullSink(cli);
-        wait_for(Duration::from_secs(20), || {
-            Command::new("pw-dump")
-                .output()
-                .is_ok_and(|d| String::from_utf8_lossy(&d.stdout).contains(SINK))
-        })
-        .then_some(sink)
-    }
-}
-
-fn wait_for(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
-    let deadline = Instant::now() + limit;
-    while Instant::now() < deadline {
-        if done() {
-            return true;
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    false
-}
-
-impl Drop for NullSink {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
+use super::null_sink::NullSink;
 
 struct Recording(Child);
 
 const WAV_HEADER: u64 = 44;
 const CAPTURE_BYTES_PER_SEC: u64 = 48_000 * 2 * 2;
 
-fn record(path: &std::path::Path) -> Recording {
+fn record(sink: &str, path: &std::path::Path) -> Recording {
     let child = Command::new("pw-record")
-        .args(["--target", SINK, "-P", "stream.capture.sink=true"])
+        .args(["--target", sink, "-P", "stream.capture.sink=true"])
         .args(["--rate", "48000", "--channels", "2", "--format", "s16"])
         .arg(path)
         .stderr(Stdio::null())
@@ -139,7 +95,7 @@ fn the_player_puts_the_clip_sound_on_the_null_sink_monitor_through_the_sound_ser
         return;
     };
     lumina_video_core::audio_output::set_null_output(false);
-    let Some(_sink) = NullSink::create() else {
+    let Some(sink) = NullSink::create("player") else {
         eprintln!("no PipeWire, skipping");
         return;
     };
@@ -149,13 +105,13 @@ fn the_player_puts_the_clip_sound_on_the_null_sink_monitor_through_the_sound_ser
         return;
     };
     let silent = dir.path().join("silent.wav");
-    record(&silent).until_bytes(&silent, CAPTURE_BYTES_PER_SEC);
+    record(&sink.name, &silent).until_bytes(&silent, CAPTURE_BYTES_PER_SEC);
     let floor = rms(&silent);
 
     let played = dir.path().join("played.wav");
-    let mut rec = record(&played);
+    let mut rec = record(&sink.name, &played);
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
-    p.set_audio_target(&SinkTarget::Named(SINK.to_string()), 2);
+    p.set_audio_target(&SinkTarget::Named(sink.name.clone()), 2);
     p.start(&format!("file://{}", video.display()), 0).unwrap();
     let mut position = 0.0f64;
     tv_wait::until("three seconds of playback", || {

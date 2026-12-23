@@ -1,44 +1,14 @@
-use std::io::Write;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 use lumina_video_core::audio_output::{find_output_id, play_test_tone};
 
-const SINK: &str = "tvb-proof-null";
+use super::null_sink::NullSink;
 
-struct NullSink(Child);
-
-impl NullSink {
-    fn create() -> Option<NullSink> {
-        let mut cli = Command::new("pw-cli")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .ok()?;
-        let line = format!(
-            "create-node adapter {{ factory.name=support.null-audio-sink node.name={SINK} media.class=Audio/Sink object.linger=false audio.position=[FL FR] }}\n"
-        );
-        cli.stdin.as_mut()?.write_all(line.as_bytes()).ok()?;
-        std::thread::sleep(Duration::from_millis(1500));
-        let dump = Command::new("pw-dump").output().ok()?;
-        String::from_utf8_lossy(&dump.stdout)
-            .contains(SINK)
-            .then_some(NullSink(cli))
-    }
-}
-
-impl Drop for NullSink {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
-fn record(path: &std::path::Path, secs: u64) -> Child {
+fn record(sink: &str, path: &std::path::Path, secs: u64) -> Child {
     let child = Command::new("timeout")
         .arg(secs.to_string())
-        .args(["pw-record", "--target", SINK, "-P", "stream.capture.sink=true"])
+        .args(["pw-record", "--target", sink, "-P", "stream.capture.sink=true"])
         .args(["--rate", "48000", "--channels", "2", "--format", "s16"])
         .arg(path)
         .stderr(Stdio::null())
@@ -73,19 +43,19 @@ fn peak(path: &std::path::Path) -> f64 {
 
 #[test]
 fn a_named_sink_target_puts_a_tone_on_the_null_sink_monitor() {
-    let Some(_sink) = NullSink::create() else {
+    let Some(sink) = NullSink::create("tone") else {
         eprintln!("no PipeWire here, skipping");
         return;
     };
     let dir = tempfile::tempdir().unwrap();
     let silent = dir.path().join("silent.wav");
-    let mut r = record(&silent, 3);
+    let mut r = record(&sink.name, &silent, 3);
     r.wait().unwrap();
     let floor = rms(&silent).max(peak(&silent));
 
     let tone = dir.path().join("tone.wav");
-    let mut r = record(&tone, 4);
-    let id = find_output_id(SINK);
+    let mut r = record(&sink.name, &tone, 4);
+    let id = find_output_id(&sink.name);
     let played = play_test_tone(id.as_deref(), &Default::default());
     r.wait().unwrap();
     eprintln!(

@@ -31,6 +31,8 @@ mod real_zap;
 mod real_library_attempts;
 #[path = "../real_radio.rs"]
 mod real_radio;
+#[path = "../null_sink.rs"]
+mod null_sink;
 #[path = "../system_audio.rs"]
 mod system_audio;
 #[path = "../system_audio_player.rs"]
