@@ -247,6 +247,41 @@ fn no_link_net() -> Arc<dyn Network> {
     Arc::new(net)
 }
 
+#[test]
+fn setupshots_finishes_in_the_build_it_was_made_in() {
+    let dir = temp("setupshots");
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_setupshots"))
+        .arg(&dir)
+        .arg("640x360")
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    let os = cfg!(feature = "os");
+    assert_eq!(dir.join("02_wifi_list_640x360.png").exists(), os);
+    assert_eq!(stdout.contains("wifi stills skipped"), !os);
+    assert!(dir.join("05_address_typed_640x360.png").exists());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[cfg(not(feature = "os"))]
+#[test]
+fn the_wireless_network_stays_on_no_network_so_no_wifi_still_is_waiting() {
+    let dir = temp("wireless-off");
+    let mut app = app_with(
+        Arc::new(FakeNetwork::wireless("hunter2")),
+        found_jelly(),
+        &dir,
+    );
+    assert!(matches!(app.setup_screen(), Some(Screen::NoNetwork { .. })));
+    for _ in 0..300 {
+        app.step(1.0 / 60.0);
+    }
+    assert!(matches!(app.setup_screen(), Some(Screen::NoNetwork { .. })));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[cfg(not(feature = "os"))]
 #[test]
 fn the_no_network_message_shows_and_add_a_source_anyway_reaches_the_grid() {
