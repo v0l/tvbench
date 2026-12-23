@@ -196,7 +196,8 @@ grep -q '^boot_count=3' "$d/state.env" || bad "state.env boot_count"
 grep -q '^boot=1 time=[0-9]* uptime=38 undervoltage=1 shutdown=unclean$' "$d/boots.txt" || bad "boots.txt: unclean boot 1"
 grep -q '^boot=2 time=[0-9]* uptime=38 undervoltage=1 shutdown=clean$' "$d/boots.txt" || bad "boots.txt: clean boot 2"
 grep -q '^boot=3 time=[0-9]* uptime=unknown undervoltage=unknown shutdown=unknown$' "$d/boots.txt" || bad "boots.txt: running boot 3"
-for i in $(seq 60); do record "$overlay/usr/libexec/tvbench-boot-record" start; done
+seq 60 | sed 's/.*/boot=& time=0 uptime=1 undervoltage=0 shutdown=clean/' > "$d/boots.txt"
+record "$overlay/usr/libexec/tvbench-boot-record" start
 [ "$(wc -l < "$d/boots.txt")" = 50 ] || bad "boots.txt not capped at 50"
 tail -10 "$d/boots.txt" | cmp -s - "$work/bootdir/tvbench-diag/boots.txt" || bad "last 10 boots not mirrored to /boot"
 
