@@ -8,8 +8,7 @@ impl SettingsView {
         match id {
             CategoryId::Sources => match self.provider_ids.len() {
                 0 => "None added yet".to_string(),
-                1 => "1 source".to_string(),
-                n => format!("{n} sources"),
+                n => tv_core::count::counted(n, "source"),
             },
             CategoryId::Picture => format!(
                 "Quality {}, HDR {}",

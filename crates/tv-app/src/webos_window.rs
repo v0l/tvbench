@@ -252,7 +252,10 @@ impl Autoplay {
     fn tick(&mut self, app: &mut App, log: &mut Log) {
         if let Some(job) = &mut self.lineup {
             if let Some(list) = job.poll() {
-                log.line(&format!("autoplay lineup {} services", list.len()));
+                log.line(&format!(
+                    "autoplay lineup {}",
+                    tv_core::count::counted(list.len(), "service")
+                ));
                 self.entries = list;
                 self.lineup = None;
             } else if !job.is_pending() {

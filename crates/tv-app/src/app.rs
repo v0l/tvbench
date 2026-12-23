@@ -310,13 +310,13 @@ impl App {
             caps.measured.len()
         );
         log::info!(
-            "boots to {} ({} sources, {} failed)",
+            "boots to {} ({}, {} failed)",
             if app.in_setup() {
                 "setup"
             } else {
                 app.screen_name()
             },
-            app.env.data.registry.providers().len(),
+            tv_core::count::counted(app.env.data.registry.providers().len(), "source"),
             app.env.data.failures.len()
         );
         app

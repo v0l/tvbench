@@ -514,7 +514,10 @@ impl Live for Tuner {
             cache.merge(builder.finish(), now);
             cache.save(&self.guide_path).map_err(ProviderError::Other)?;
         }
-        Ok(format!("{total} programmes read from the air"))
+        Ok(format!(
+            "{} read from the air",
+            tv_core::count::counted(total, "programme")
+        ))
     }
 
     async fn set_channel_favourite(

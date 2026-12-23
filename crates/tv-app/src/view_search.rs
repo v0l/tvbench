@@ -438,11 +438,7 @@ impl SearchView {
                 p,
                 &ui::skin(),
                 (96.0 + dx, 668.0 + dy + (stacked_y - results_y)),
-                &if self.results.len() == 1 {
-                    "1 result".to_string()
-                } else {
-                    format!("{} results", self.results.len())
-                },
+                &tv_core::count::counted(self.results.len(), "result"),
                 glass_bench_ui::ThemedText {
                     size: 34.0,
                     weight: 700,

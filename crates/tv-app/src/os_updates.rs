@@ -15,16 +15,13 @@ pub fn ago(now: u64, then: u64) -> String {
     match secs {
         0..=59 => "just now".into(),
         60..=3599 => {
-            let m = secs / 60;
-            format!("{m} minute{} ago", if m == 1 { "" } else { "s" })
+            format!("{} ago", tv_core::count::counted(secs / 60, "minute"))
         }
         3600..=86399 => {
-            let h = secs / 3600;
-            format!("{h} hour{} ago", if h == 1 { "" } else { "s" })
+            format!("{} ago", tv_core::count::counted(secs / 3600, "hour"))
         }
         _ => {
-            let d = secs / 86400;
-            format!("{d} day{} ago", if d == 1 { "" } else { "s" })
+            format!("{} ago", tv_core::count::counted(secs / 86400, "day"))
         }
     }
 }
@@ -314,7 +311,10 @@ impl OsUpdates {
         match s.state {
             State::Failed | State::Refused => short(s.error.trim_end_matches('.'), 64),
             State::Done if s.action == "upgrade" => {
-                format!("Installed {} packages.{code}", s.before.len())
+                format!(
+                    "Installed {}.{code}",
+                    tv_core::count::counted(s.before.len(), "package")
+                )
             }
             State::Done => format!("Last step {} finished.{code}", s.action),
             State::Running => format!("Step {} is running", s.action),

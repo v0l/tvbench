@@ -257,9 +257,8 @@ impl MetadataService for Tmdb {
         }
         let sample = self.search(SearchKind::Movie, "Copper Tide", Some(1982))?;
         Ok(format!(
-            "Key accepted, sample lookup found {} result{}",
-            sample.len(),
-            if sample.len() == 1 { "" } else { "s" }
+            "Key accepted, sample lookup found {}",
+            tv_core::count::counted(sample.len(), "result")
         ))
     }
 }

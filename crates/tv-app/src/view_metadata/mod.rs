@@ -467,7 +467,10 @@ impl MetadataView {
             Act::RetryFailed => {
                 if let Some(e) = &self.enricher {
                     let n = e.library().work_retry_failed((e.clock())()).unwrap_or(0);
-                    self.message = Some(format!("{n} items queued again"));
+                    self.message = Some(format!(
+                        "{} queued again",
+                        tv_core::count::counted(n, "item")
+                    ));
                 }
             }
             Act::WhilePlaying => {

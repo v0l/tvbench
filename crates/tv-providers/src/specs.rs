@@ -404,7 +404,11 @@ impl Connector for JellyfinConnector {
             && let Ok(libs) = self.libraries(values, credential)
         {
             let names: Vec<String> = libs.iter().map(|l| l.name.clone()).collect();
-            lines.push(format!("{} libraries: {}", names.len(), names.join(", ")));
+            lines.push(format!(
+                "{}: {}",
+                tv_core::count::counted_as(names.len(), "library", "libraries"),
+                names.join(", ")
+            ));
         }
         Ok(Report {
             lines,

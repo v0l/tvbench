@@ -287,18 +287,26 @@ impl ScanScreen {
                 "Getting the tuner and the transponder list ready. Back stops the scan".into()
             }
             Phase::Waiting => "Waiting for the tuner to be free. Back stops the scan".into(),
-            Phase::Stopping => format!("Stopping after this transponder, {found} services so far"),
+            Phase::Stopping => format!(
+                "Stopping after this transponder, {} so far",
+                tv_core::count::counted(found, "service")
+            ),
             Phase::Tuning | Phase::Between => format!(
-                "Transponder {} of {total}, {found} services found. Back stops the scan",
+                "Transponder {} of {total}, {} found. Back stops the scan",
                 (self.view.done + 1).min(total),
+                tv_core::count::counted(found, "service"),
             ),
             Phase::Finished => format!(
-                "Scan finished: {} of {} transponders, {found} services",
-                self.view.done, self.view.total
+                "Scan finished: {} of {}, {}",
+                self.view.done,
+                tv_core::count::counted(self.view.total, "transponder"),
+                tv_core::count::counted(found, "service")
             ),
             Phase::Stopped | Phase::Failed => format!(
-                "Scan stopped: {} of {} transponders, {found} services",
-                self.view.done, self.view.total
+                "Scan stopped: {} of {}, {}",
+                self.view.done,
+                tv_core::count::counted(self.view.total, "transponder"),
+                tv_core::count::counted(found, "service")
             ),
         }
     }
@@ -329,9 +337,9 @@ impl ScanScreen {
         let v = &self.view;
         let t = v.board.totals(v.now_ms, v.total as usize, v.done as usize);
         let mut s = format!(
-            "{} of {} transponders, {} TV, {} radio, {} encrypted, elapsed {}",
+            "{} of {}, {} TV, {} radio, {} encrypted, elapsed {}",
             v.done,
-            v.total,
+            tv_core::count::counted(v.total, "transponder"),
             t.tv,
             t.radio,
             t.encrypted,

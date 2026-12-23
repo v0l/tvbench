@@ -436,7 +436,7 @@ impl LibraryView {
             p.pop_transform();
             x += rect.w + 14.0;
         }
-        let count = format!("{} titles", self.shown.len());
+        let count = tv_core::count::counted(self.shown.len(), "title");
         ui::right_text(
             p,
             (lay.col_right() - 300.0, 180.0),

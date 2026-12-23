@@ -9,6 +9,7 @@ pub mod cec;
 pub mod cec_monitor;
 pub mod channel_logo;
 pub mod colour;
+pub mod count;
 pub mod demo;
 pub mod dovi;
 pub mod epg;

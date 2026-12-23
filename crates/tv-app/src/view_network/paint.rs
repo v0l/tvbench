@@ -13,8 +13,8 @@ impl NetworkView {
             Page::Keep => (
                 "Keep these settings?".into(),
                 format!(
-                    "Going back to the old settings in {} seconds",
-                    self.keep_left.max(0.0).ceil() as u32
+                    "Going back to the old settings in {}",
+                    tv_core::count::counted(self.keep_left.max(0.0).ceil() as u32, "second")
                 ),
             ),
             Page::Test => (

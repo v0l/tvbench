@@ -277,9 +277,9 @@ impl MediaItem {
         }
         if let Some(c) = &self.child_count {
             match self.kind {
-                MediaKind::Show => parts.push(format!("{c} seasons")),
-                MediaKind::Anime => parts.push(format!("{c} episodes")),
-                MediaKind::Album => parts.push(format!("{c} tracks")),
+                MediaKind::Show => parts.push(crate::count::counted(*c, "season")),
+                MediaKind::Anime => parts.push(crate::count::counted(*c, "episode")),
+                MediaKind::Album => parts.push(crate::count::counted(*c, "track")),
                 _ => {}
             }
         }

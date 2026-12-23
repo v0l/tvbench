@@ -606,9 +606,15 @@ pub fn skin_reduced(reduced: bool) -> Skin {
 
 pub fn tag_for(item: &MediaItem) -> Option<String> {
     match item.kind {
-        MediaKind::Anime => Some(format!("{} episodes", item.child_count.unwrap_or(0))),
+        MediaKind::Anime => Some(tv_core::count::counted(
+            item.child_count.unwrap_or(0),
+            "episode",
+        )),
         MediaKind::Show => item.next_up.clone().map(|n| format!("Next {n}")),
-        MediaKind::Album => Some(format!("{} tracks", item.child_count.unwrap_or(0))),
+        MediaKind::Album => Some(tv_core::count::counted(
+            item.child_count.unwrap_or(0),
+            "track",
+        )),
         MediaKind::Movie => item
             .runtime_secs
             .filter(|r| *r >= 60)

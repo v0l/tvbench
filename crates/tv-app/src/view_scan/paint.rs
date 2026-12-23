@@ -37,7 +37,10 @@ fn phase_head(v: &ScanView, started: bool) -> (String, String) {
         ),
         Phase::Finished => (
             "Finished".into(),
-            format!("All {} transponders tuned", v.done),
+            format!(
+                "All {} tuned",
+                tv_core::count::counted(v.done, "transponder")
+            ),
         ),
         Phase::Stopped => (
             "Stopped".into(),
