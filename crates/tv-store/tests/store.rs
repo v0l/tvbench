@@ -1,3 +1,4 @@
+use std::io::BufRead;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -83,8 +84,10 @@ fn child_guide_writer() {
     let mut visited: Vec<String> = Vec::new();
     for t in 1..60 {
         lib.save_guide("sat", t as i64, &guide_events(t)).unwrap();
+        println!("guide {t}");
         visited.push(format!("t{}", t - 1));
         lib.save_guide_state("sat", &visited.join(",")).unwrap();
+        println!("state {t}");
     }
 }
 
@@ -113,16 +116,22 @@ fn a_library_that_skipped_a_column_migration_still_reads_its_services() {
 
 #[test]
 fn a_kill_nine_during_guide_writes_keeps_every_finished_transponder() {
-    let dir = tempfile::tempdir().unwrap();
-    for round in 0..5 {
+    for (round, kill_at) in ["state 2", "guide 1", "state 5", "guide 3", "state 1"]
+        .into_iter()
+        .enumerate()
+    {
+        let dir = tempfile::tempdir().unwrap();
         let mut child = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "child_guide_writer", "--nocapture", "--test-threads=1"])
             .env("TVB_CHILD_DIR", dir.path())
-            .stdout(Stdio::null())
+            .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
             .unwrap();
-        std::thread::sleep(Duration::from_millis(150 + round * 90));
+        let reached = std::io::BufReader::new(child.stdout.take().unwrap())
+            .lines()
+            .any(|l| l.unwrap().ends_with(kill_at));
+        assert!(reached, "round {round}: the writer never reached {kill_at}");
         child.kill().unwrap();
         child.wait().unwrap();
         let lib = LibraryStore::open(dir.path()).unwrap();
