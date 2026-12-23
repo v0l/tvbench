@@ -307,6 +307,32 @@ fn stills_of_every_category_at_every_size_when_asked() {
             let path = out.join(format!("{cat:?}_{}x{}.png", w as u32, h as u32));
             glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
         }
+        let mut a = app(dir.path());
+        a.open_tab(tv_app::nav::Destination::Settings.index());
+        a.press(Key::Back);
+        for _ in 0..12 {
+            a.settle(0.3);
+            st.begin_frame(1.0 / 60.0);
+            let _ = a.paint(&mut st, w, h);
+        }
+        let p = a.paint(&mut st, w, h);
+        st.r.render(&p).unwrap();
+        let (fw, fh, rgba) = st.r.read_rgba().unwrap();
+        let path = out.join(format!("Categories_{}x{}.png", w as u32, h as u32));
+        glass_bench_render::image_out::write_png(&path, fw, fh, &rgba).unwrap();
+    }
+}
+
+#[test]
+fn every_category_tile_has_its_own_drawn_icon() {
+    let ctx = registry::everything_on();
+    let mut seen = Vec::new();
+    for id in registry::visible_categories(&ctx) {
+        let icon = registry::category(id).icon;
+        let glyph = tv_app::glyphs::glyph_for(icon);
+        assert_ne!(glyph, glass_bench_ui::Glyph::Bars, "{icon}");
+        assert!(!seen.contains(&glyph), "{icon}");
+        seen.push(glyph);
     }
 }
 

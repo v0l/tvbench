@@ -36,10 +36,15 @@ impl<'a> ListLook<'a> {
 #[derive(Default)]
 pub struct PanelList {
     pane: Pane,
+    mark: Option<Rect>,
 }
 
 fn row_id(n: usize) -> Id {
     LIST.index(n as u32)
+}
+
+fn mark_id(n: usize) -> Id {
+    LIST.index(n as u32).index(1)
 }
 
 fn build_row(t: &mut Tree, n: usize, row: &PanelRow, sel: bool) {
@@ -64,6 +69,9 @@ fn build_row(t: &mut Tree, n: usize, row: &PanelRow, sel: bool) {
         }
     }
     t.end();
+    if let Some((w, h)) = row.mark {
+        t.custom(mark_id(n), w, h).align(Align::Center);
+    }
     if !row.value.is_empty() {
         let v = t
             .label(&row.value)
@@ -148,7 +156,16 @@ impl PanelList {
                 hits.item(Rect::new(x + r.x, top + r.y, r.w, r.h), Some(panel), n, 0);
             }
         }
+        self.mark = (first..(first + shown).min(look.rows.len()))
+            .filter(|n| look.rows[*n].mark.is_some())
+            .map(|n| self.pane.ui.responses.get(mark_id(n)).rect)
+            .find(|r| r.w > 0.0)
+            .map(|r| Rect::new(x + r.x, top + r.y, r.w, r.h));
         self.pane.draw(p, area);
         shown
+    }
+
+    pub fn mark(&self) -> Option<Rect> {
+        self.mark
     }
 }

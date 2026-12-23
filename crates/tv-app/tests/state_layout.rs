@@ -1513,6 +1513,61 @@ fn the_power_notices_fit_the_screen_at_every_size() {
 }
 
 #[test]
+fn the_tmdb_logo_sits_beside_the_tmdb_notice_at_every_size() {
+    let mut st = stage();
+    let logo = st.tmdb_logo().expect("logo decodes");
+    let ratio = logo.size.0 as f32 / logo.size.1 as f32;
+    assert!((ratio - 273.42 / 35.52).abs() < 0.1, "stretched artwork {ratio}");
+    for (w, h) in SHAPES {
+        let mut app = metadata();
+        frame(&mut app, &mut st, w, h);
+        let key = app
+            .panel_rows()
+            .iter()
+            .position(|r| r.title == "TMDB read access token")
+            .unwrap();
+        for _ in 0..key {
+            app.press(Key::Down);
+        }
+        app.settle(0.5);
+        for _ in 0..3 {
+            frame(&mut app, &mut st, w, h);
+        }
+        st.begin_frame(1.0 / 60.0);
+        let p = app.paint(&mut st, w, h);
+        let drawn: Vec<_> = p
+            .image_ops()
+            .into_iter()
+            .filter(|i| i.tex == logo.tex)
+            .collect();
+        assert_eq!(drawn.len(), 1, "{w}x{h}");
+        let r = drawn[0].rect;
+        assert!(
+            r.x >= 0.0 && r.y >= 0.0 && r.x + r.w <= w && r.y + r.h <= h,
+            "logo off screen at {w}x{h}: {r:?}"
+        );
+        assert!((r.w / r.h - ratio).abs() < 0.2, "{w}x{h}: {r:?}");
+        let boxes = p.text_boxes();
+        let title = boxes.iter().find(|b| b.0 == "Metadata").unwrap();
+        assert!(r.h < title.4, "logo outranks the title at {w}x{h}: {r:?}");
+        assert!(r.h < h * 200.0 / 1080.0, "{w}x{h}");
+        let notice = boxes
+            .iter()
+            .find(|b| b.0.starts_with("This product uses"))
+            .unwrap_or_else(|| panic!("no notice at {w}x{h}: {boxes:?}"));
+        let mid = r.y + r.h * 0.5;
+        assert!(
+            (mid - (notice.2 + notice.4 * 0.5)).abs() < notice.4 * 3.0,
+            "logo away from the notice at {w}x{h}: {r:?} {notice:?}"
+        );
+        let apart = notice.1 + notice.3 <= r.x + 0.5
+            || notice.2 + notice.4 <= r.y + 0.5
+            || r.y + r.h <= notice.2 + 0.5;
+        assert!(apart, "logo over the notice at {w}x{h}: {r:?} {notice:?}");
+    }
+}
+
+#[test]
 fn metadata_screens_write_stills() {
     let mut st = stage();
     for (w, h) in [

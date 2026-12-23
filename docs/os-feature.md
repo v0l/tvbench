@@ -8,9 +8,9 @@ A person running tvbench on their own computer or TV must never get a Wi-Fi keyb
 
 ## What it gates
 
-`tv-app` modules: `cec_link`, `direct_boot`, `direct_display`, `direct_run`, `display_backend`, `drm_device`, `drm_hdr`, `hdmi_link`, `kms_scanout`, `libseat`, `link_watch`, `os_updates`, `power_health`, `view_power`, `present`, `setup_net`, `uevent`, `view_network`.
+`tv-app` modules: `cec_link`, `direct_boot`, `direct_display`, `direct_run`, `display_backend`, `drm_device`, `drm_hdr`, `hdmi_link`, `kms_scanout`, `libseat`, `link_watch`, `os_updates`, `power_health`, `view_power`, `present`, `setup_net`, `ssh_info`, `uevent`, `view_network`.
 
-`tv-core` modules: `cec`, `cec_monitor`, `netctl`, `netengine`, `netfake`, `nethelper`, `netstatus`, `netsys`, `power_request`.
+`tv-core` modules: `cec`, `cec_monitor`, `netctl`, `netengine`, `netfake`, `nethelper`, `netstatus`, `netsys`, `power_request`, `ssh_switch`.
 
 Inside shared files:
 

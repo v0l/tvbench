@@ -21,11 +21,20 @@ pub enum Page {
     Donate,
     Source,
     Licences,
+    #[cfg(feature = "os")]
+    Ssh,
+}
+
+impl Page {
+    fn is_text(self) -> bool {
+        !matches!(self, Page::Donate | Page::Source)
+    }
 }
 
 pub struct AboutView {
     pub page: Page,
     qr: Option<QrModules>,
+    document: String,
     lines: Vec<String>,
     wrapped_cols: usize,
     top: f32,
@@ -40,10 +49,16 @@ impl AboutView {
             Page::Donate => QrModules::new(&about::donate_uri()),
             Page::Source => QrModules::new(REPO_URL),
             Page::Licences => None,
+            #[cfg(feature = "os")]
+            Page::Ssh => None,
         };
         AboutView {
             page,
             qr,
+            document: match page {
+                Page::Licences => about::licence_document(),
+                _ => String::new(),
+            },
             lines: Vec::new(),
             wrapped_cols: 0,
             top: 0.0,
@@ -58,6 +73,8 @@ impl AboutView {
             Page::Donate => "Donate with Bitcoin",
             Page::Source => "Source code",
             Page::Licences => "Licences",
+            #[cfg(feature = "os")]
+            Page::Ssh => "SSH connection",
         }
     }
 
@@ -66,6 +83,8 @@ impl AboutView {
             Page::Donate => "Scan the code with a Bitcoin wallet, or copy the address",
             Page::Source => "Scan the code to open the repository on your phone",
             Page::Licences => "tvbench is free software, here are its terms and the parts it uses",
+            #[cfg(feature = "os")]
+            Page::Ssh => "How to reach this box over your network",
         }
     }
 
@@ -74,7 +93,17 @@ impl AboutView {
             Page::Donate => about::donate_uri(),
             Page::Source => REPO_URL.to_string(),
             Page::Licences => String::new(),
+            #[cfg(feature = "os")]
+            Page::Ssh => String::new(),
         }
+    }
+
+    #[cfg(feature = "os")]
+    pub fn with_ssh(mut self, switch: Option<&tv_core::ssh_switch::SshSwitch>) -> AboutView {
+        if let (Page::Ssh, Some(switch)) = (self.page, switch) {
+            self.document = crate::ssh_info::SshInfo::load(switch).document();
+        }
+        self
     }
 
     pub fn qr(&self) -> Option<&QrModules> {
@@ -99,7 +128,8 @@ impl AboutView {
         let key = inner_w.to_bits() as usize;
         if self.wrapped_cols != key {
             self.wrapped_cols = key;
-            self.lines = about::licence_document()
+            self.lines = self
+                .document
                 .split('\n')
                 .flat_map(|para| {
                     if para.trim().is_empty() {
@@ -128,11 +158,11 @@ impl Panel for AboutView {
         match (self.page, key) {
             (Page::Donate, Key::Select) => PanelOutcome::Copy(DONATE_ADDRESS.to_string()),
             (Page::Source, Key::Select) => PanelOutcome::OpenUrl(REPO_URL.to_string()),
-            (Page::Licences, Key::Down) => {
+            (page, Key::Down) if page.is_text() => {
                 self.top += SCROLL_STEP;
                 PanelOutcome::None
             }
-            (Page::Licences, Key::Up) => {
+            (page, Key::Up) if page.is_text() => {
                 self.top = (self.top - SCROLL_STEP).max(0.0);
                 PanelOutcome::None
             }
@@ -168,7 +198,7 @@ impl Panel for AboutView {
         let top = 262.0 + lay.vshift();
         let w = lay.col_w().min(1500.0);
         match self.page {
-            Page::Licences => {
+            page if page.is_text() => {
                 let room = (lay.h - top - 120.0).max(LINE_PITCH * 4.0);
                 self.wrap_for(st, w - 72.0);
                 let area = Rect::new(lay.col_x(), top, w, room);
@@ -218,7 +248,7 @@ impl Panel for AboutView {
 
     fn rows(&self) -> Vec<PanelRow> {
         match self.page {
-            Page::Licences => self
+            page if page.is_text() => self
                 .lines
                 .iter()
                 .map(|l| PanelRow {

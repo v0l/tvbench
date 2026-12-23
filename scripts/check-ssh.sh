@@ -9,8 +9,16 @@ bad() { echo "check-ssh: $*" >&2; fail=1; }
 unit=usr/lib/systemd/system/tvbench-ssh.service
 wants=etc/systemd/system/multi-user.target.wants/tvbench-ssh.service
 
+sys=usr/lib/systemd/system
+enabled=etc/systemd/system/multi-user.target.wants
+switch_files=("$sys/tvbench-ssh.path" "$sys/tvbench-ssh-switch.service" usr/libexec/tvbench-ssh-switch)
+switch_links=("$enabled/tvbench-ssh.path" "$enabled/tvbench-ssh-switch.service")
 [ -f "$overlay/$unit" ] || bad "overlay lacks $unit"
 [ -L "$overlay/$wants" ] || bad "overlay lacks the enable symlink $wants"
+for f in "${switch_files[@]}"; do [ -f "$overlay/$f" ] || bad "overlay lacks $f"; done
+for f in "${switch_links[@]}"; do [ -L "$overlay/$f" ] || bad "overlay lacks the enable symlink $f"; done
+grep -q '^ExecCondition=/usr/libexec/tvbench-ssh-switch allowed$' "$overlay/$unit" 2>/dev/null ||
+    bad "$unit ignores the flag"
 for flag in ' -s ' ' -g ' '^Restart=always' '^Requires=data.mount' 'dropbear_ed25519_host_key'; do
     grep -q -e "$flag" "$overlay/$unit" 2>/dev/null || bad "$unit lacks $flag"
 done
@@ -21,6 +29,9 @@ if git -C "$repo" ls-files | grep -q 'authorized_keys'; then bad "authorized_key
 [ -d "$target" ] || { echo "check-ssh: no target dir $target" >&2; exit 1; }
 [ -f "$target/$unit" ] || bad "target lacks $unit"
 [ -L "$target/$wants" ] || bad "target lacks the enable symlink $wants"
+for f in "${switch_files[@]}"; do [ -f "$target/$f" ] || bad "target lacks $f"; done
+for f in "${switch_links[@]}"; do [ -L "$target/$f" ] || bad "target lacks the enable symlink $f"; done
+[ -x "$target/usr/libexec/tvbench-ssh-switch" ] || bad "tvbench-ssh-switch is not executable"
 [ -x "$target/usr/sbin/dropbear" ] || bad "target lacks /usr/sbin/dropbear"
 [ -x "$target/usr/bin/dropbearkey" ] || bad "target lacks /usr/bin/dropbearkey"
 [ "$(readlink "$target/etc/systemd/system/dropbear.service")" = /dev/null ] || bad "stock dropbear.service is not masked"

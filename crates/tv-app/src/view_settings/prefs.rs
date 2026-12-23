@@ -56,6 +56,10 @@ pub enum Pref {
     PowerMenu,
     #[cfg(feature = "os")]
     StandbyFollowsTv,
+    #[cfg(feature = "os")]
+    Ssh,
+    #[cfg(feature = "os")]
+    SshDetails,
     Deinterlace,
     DeinterlaceQuality,
 }
@@ -117,6 +121,10 @@ impl Pref {
             Pref::PowerMenu => "Power",
             #[cfg(feature = "os")]
             Pref::StandbyFollowsTv => "Turn off with the TV",
+            #[cfg(feature = "os")]
+            Pref::Ssh => "SSH",
+            #[cfg(feature = "os")]
+            Pref::SshDetails => "SSH connection",
             Pref::Deinterlace => "Deinterlacing",
             Pref::DeinterlaceQuality => "Deinterlacing quality",
         }
@@ -168,6 +176,8 @@ impl Pref {
             Pref::Power,
             Pref::PowerMenu,
             Pref::StandbyFollowsTv,
+            Pref::Ssh,
+            Pref::SshDetails,
         ]);
         v.extend(
             crate::subtitle_prefs::ROWS

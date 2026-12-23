@@ -30,6 +30,8 @@ Environment=TVBENCH_CONFIG_DIR=/data/tvbench/config
 Environment=TVBENCH_FIRST_FRAME=/run/tvbench/first-frame
 Environment=TVBENCH_CACHE=/data/tvbench/cache
 Environment=TVBENCH_DIAG_DIR=/data/tvbench/diag
+Environment=TVBENCH_SSH_DIR=/data/tvbench/ssh
+Environment=TVBENCH_BOOT_ENV=/boot/tvbench.env
 EnvironmentFile=-/boot/tvbench.env
 ExecStartPre=+/usr/bin/rm -f /run/tvbench/first-frame
 ExecStartPre=+/usr/bin/systemctl --no-block start tvbench-splash.service
