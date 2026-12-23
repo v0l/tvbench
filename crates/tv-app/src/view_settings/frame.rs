@@ -1,4 +1,5 @@
 use crate::theme::Hue;
+use glass_bench_core::control::Control;
 use glass_bench_core::focus::{FocusGrid, RowSpec};
 use glass_bench_core::input::{Event, Point};
 use glass_bench_core::scale::MIN_TOUCH_DP;
@@ -249,7 +250,7 @@ impl SettingsView {
         }
     }
 
-    fn publish_hits(&mut self) {
+    pub(super) fn publish_hits(&mut self) {
         self.hits.begin();
         let (x, y) = (self.list_rect.x, self.list_rect.y);
         let (clip_list, _) = self.nav_list();
@@ -403,6 +404,14 @@ impl SettingsView {
         self.ui.set_focus(id);
         self.frame(env, 0.0);
         self.refresh_cells();
+    }
+
+    pub fn controls(&self) -> Vec<Control> {
+        let mut out = self.ui.controls();
+        for c in &mut out {
+            c.rect = c.rect.translate(self.list_rect.x, self.list_rect.y);
+        }
+        out
     }
 
     pub fn paint(&mut self, st: &mut Stage, p: &mut Painter, env: &impl Ambient) {

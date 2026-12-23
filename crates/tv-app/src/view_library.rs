@@ -228,7 +228,7 @@ impl LibraryView {
         self.yscroll.restore(ScrollSnapshot { offset: 0.0 });
     }
 
-    fn filter_index(&self) -> usize {
+    pub(crate) fn filter_index(&self) -> usize {
         self.lib
             .filters()
             .iter()
@@ -407,26 +407,24 @@ impl LibraryView {
 
         ui::text_at(p, (x0, 160.0), self.lib.title(), (52.0, 700, 1.0), None, 0);
         let mut x = x0 + 324.0;
+        let skin = ui::skin();
         for (i, (_, label)) in self.lib.filters().iter().enumerate() {
             let style = TextStyle::new(28.0, 700, ink());
             let tw = st.r.measure_text(label, &style).width;
             let rect = Rect::new(x, 168.0, tw + 56.0, 56.0);
             self.hits.item(rect, None, 0, i);
-            let fa = self.anim.amt(0, i).clamp(0.0, 1.0);
-            let (fa, ring) = ui::hover_split(fa);
+            let amount = self.anim.amt(0, i).clamp(0.0, 1.0);
+            let (fa, _) = ui::hover_split(amount);
             let on = i == self.filter_index();
             p.push_scale_about(rect.x + rect.w * 0.5, rect.y + 28.0, 1.0 + 0.08 * fa);
             if fa > 0.02 {
                 ui::look().glow(p, rect, 28.0, 30.0, glass_bench_ui::Tone::Paper, 0.3 * fa);
             }
-            let base = if on { 0.20 } else { 0.08 };
-            ui::look().fill(
-                p,
-                rect,
-                28.0,
-                glass_bench_ui::Tone::Paper,
-                base + (0.96 - base) * fa + ui::hover_lift(base) * ring,
-            );
+            if on {
+                let look = skin.theme.selected_look(0.20);
+                glass_bench_ui::selected_fill(p, &skin, rect, 28.0, look, 1.0 - fa);
+            }
+            glass_bench_ui::pill_focus(p, &skin, rect, 28.0, amount, 0.08, 0.0);
             let c = paper(if on { 1.0 } else { 0.75 }).mix(ink(), fa);
             let label_style = glass_bench_ui::ColoredText {
                 width: Some(tw + 4.0),
@@ -522,9 +520,14 @@ impl Surface for LibraryView {
         &self.hits
     }
 
-    fn focus_at(&mut self, row: usize, col: usize, _via: FocusVia) -> bool {
+    fn focus_at(&mut self, row: usize, col: usize, via: FocusVia) -> bool {
+        let before = self.grid.focus();
         if !self.grid.focus_at(row, col) {
             return false;
+        }
+        if via == FocusVia::Key {
+            self.after_move(before, self.io.env.reduced);
+            return true;
         }
         self.anim.moved_to(self.grid.focus());
         self.anim.sync(&self.grid, false);

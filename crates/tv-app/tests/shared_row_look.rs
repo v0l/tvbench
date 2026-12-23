@@ -48,6 +48,7 @@ fn live_row(p: &mut Painter, rect: Rect, focused: bool) {
         row_h: rect.h,
         gap: 0.0,
         focus: focused.then_some(0),
+        current: None,
         reduced: true,
     };
     for _ in 0..3 {

@@ -31,6 +31,7 @@ pub const MENU_ROW_H: f32 = 76.0;
 pub struct PlayerHits {
     pub chips: Vec<(Chip, Rect)>,
     pub seek: Option<Rect>,
+    pub knob: Option<Rect>,
     pub menu: Vec<(usize, Rect)>,
     pub menu_rect: Option<Rect>,
     pub skip: Option<Rect>,
@@ -399,7 +400,7 @@ pub fn paint(st: &mut Stage, p: &mut Painter, v: &View, lay: &Layout, accent: Co
         Rect::new(x, placed.bar.y + BAR_VPAD, inner, TITLE_H),
         caption,
     );
-    show_seek(st, p, v, &placed, accent);
+    hits.knob = Some(show_seek(st, p, v, &placed, accent));
     let focus_chip = match v.overlay.focus {
         Focus::Bar(i) if !v.overlay.skip_focused && !v.overlay.card_focused => Some(i),
         _ => None,

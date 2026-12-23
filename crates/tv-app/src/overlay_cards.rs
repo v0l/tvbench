@@ -94,7 +94,10 @@ impl OverlayCards {
         focused: bool,
         accent: Color,
     ) -> Rect {
-        let glass = glass_style(0.7);
+        let glass = SurfaceStyle {
+            rest: glass_style(0.7).rest,
+            ..*ui::look().style(Surface::Pill)
+        };
         let mut build = |t: &mut Tree, _: &Responses, _: &Query| {
             t.col().align(Align::Start);
             let b = t
