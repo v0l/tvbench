@@ -4,6 +4,14 @@ mod window;
 #[path = "webos_window.rs"]
 mod window;
 
+#[cfg(all(target_os = "linux", feature = "desktop"))]
+fn check_layer() -> Result<Option<lumina_video_core::player_builder::PresentedLayer>, String> {
+    Ok(None)
+}
+
+#[cfg(all(target_os = "linux", feature = "webos", not(feature = "desktop")))]
+use window::check_layer;
+
 #[cfg(feature = "os")]
 fn run_interactive() -> anyhow::Result<()> {
     tv_app::direct_boot::run_with_fallback(
@@ -34,7 +42,7 @@ fn main() -> anyhow::Result<()> {
     if tv_app::play_cli::is_play(&args) {
         tv_app::logging::init_console();
         let dir = tv_app::config::config_dir();
-        return match tv_app::play_cli::run(&args, &dir) {
+        return match tv_app::play_cli::run(&args, &dir, &check_layer) {
             Ok(out) => {
                 print!("{out}");
                 Ok(())

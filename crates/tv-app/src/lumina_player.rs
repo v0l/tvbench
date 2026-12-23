@@ -347,6 +347,7 @@ pub struct LuminaPlayer {
     cadence_rate: Option<f32>,
     layer: Option<PresentedLayer>,
     layer_route: bool,
+    audio_target: Option<tv_core::audio::settings::SinkTarget>,
     session: Option<PresentedSession>,
     preference: lumina_video_core::audio_policy::OutputPreference,
     aspect: Aspect,
@@ -492,6 +493,7 @@ impl LuminaPlayer {
             cadence_rate: None,
             layer: None,
             layer_route: false,
+            audio_target: None,
             session: None,
             preference: Default::default(),
             aspect: Aspect::Fit,
@@ -1055,6 +1057,12 @@ impl Player for LuminaPlayer {
             SinkTarget::Named(n) => OutputChoice::Named(n.clone()),
             SinkTarget::Alsa(d) => OutputChoice::Alsa(d.clone()),
         });
+        let before = self.audio_target.replace(target.clone());
+        if before.is_some_and(|b| b != *target)
+            && let Some(s) = self.session.as_mut()
+        {
+            s.audio_output_changed();
+        }
     }
 
     fn set_audio_output(&mut self, device: Option<&str>, channels: u32) {

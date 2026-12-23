@@ -131,6 +131,10 @@ pub fn autoplay_preference(
     )
 }
 
+pub fn autoplay_audio_track(name: &str) -> Option<i64> {
+    name.strip_prefix("audio ")?.trim().parse().ok()
+}
+
 pub struct Playback {
     pub player: Box<dyn Player>,
     pub last_poll_ms: f32,
@@ -1082,6 +1086,9 @@ mod tests {
         for p in OutputPreference::ALL {
             assert_eq!(autoplay_preference(&format!("pref {}", p.label())), Some(p));
         }
+        assert_eq!(autoplay_audio_track("audio 2"), Some(2));
+        assert_eq!(autoplay_audio_track("audio loud"), None);
+        assert_eq!(autoplay_audio_track("BBC Radio"), None);
         assert_eq!(autoplay_preference("pref loud"), None);
         assert_eq!(autoplay_preference("url http://h/a"), None);
     }

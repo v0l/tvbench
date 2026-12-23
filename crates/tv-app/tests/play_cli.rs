@@ -7,7 +7,10 @@ fn tvbench(args: &[&str]) -> std::process::Output {
         .args(args)
         .env("VK_ICD_FILENAMES", "/usr/share/vulkan/icd.d/lvp_icd.json")
         .env("__EGL_VENDOR_LIBRARY_FILENAMES", "/nonexistent")
-        .env("TVBENCH_CONFIG_DIR", std::env::temp_dir().join(format!("tvb-play-{}", std::process::id())))
+        .env(
+            "TVBENCH_CONFIG_DIR",
+            std::env::temp_dir().join(format!("tvb-play-{}", std::process::id())),
+        )
         .output()
         .expect("run tvbench")
 }
@@ -34,6 +37,45 @@ fn unknown_arguments_print_usage_and_exit_non_zero_without_opening_a_window() {
     let help = tvbench(&["--help"]);
     assert!(help.status.success());
     assert!(String::from_utf8_lossy(&help.stdout).contains("play check"));
+}
+
+#[test]
+fn play_check_switches_the_audio_track_mid_run_and_prints_both_routes() {
+    let path = std::env::temp_dir().join(format!("tvb-play-two-{}.mkv", std::process::id()));
+    let made = Command::new("ffmpeg")
+        .args("-hide_banner -loglevel error -y -f lavfi -i".split(' '))
+        .arg("testsrc2=s=320x180:r=25:d=3")
+        .args("-f lavfi -i sine=440:d=3 -map 0 -map 1 -map 1".split(' '))
+        .args("-c:v libx264 -c:a:0 mp2 -c:a:1 ac3".split(' '))
+        .arg(&path)
+        .status();
+    if !made.is_ok_and(|s| s.success()) {
+        return;
+    }
+    let out = tvbench(&[
+        "play",
+        "check",
+        path.to_str().unwrap(),
+        "--seconds",
+        "2",
+        "--null-audio",
+        "--software",
+        "--switch-audio",
+        "next",
+        "--json",
+    ]);
+    let _ = std::fs::remove_file(&path);
+    let j: serde_json::Value = serde_json::from_slice(&out.stdout).expect("json");
+    let switch = &j["audio_switch"];
+    assert_eq!(switch["before"]["track"], 0, "{switch}");
+    assert_eq!(switch["before"]["codec"], "mp2", "{switch}");
+    assert_eq!(switch["after"]["track"], 1, "{switch}");
+    assert_eq!(switch["after"]["codec"], "ac3", "{switch}");
+    assert_eq!(switch["after"]["route"], "DevicePcm", "{switch}");
+    assert!(
+        switch["after"]["position_s"].as_f64() > switch["before"]["position_s"].as_f64(),
+        "{switch}"
+    );
 }
 
 #[test]
@@ -77,7 +119,9 @@ fn play_check_of_an_hdr10_clip_on_a_masked_device_shows_the_half_float_tone_mapp
     assert_eq!(j["tone_mapped"], true);
     assert_eq!(j["gpu_validation_errors"].as_array().unwrap().len(), 0);
     assert!(j["video"]["frames_shown"].as_u64().unwrap() > 0, "{j}");
-    let surfaces = j["window"]["surfaces"].as_array().unwrap_or_else(|| panic!("{j}"));
+    let surfaces = j["window"]["surfaces"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{j}"));
     assert_eq!(surfaces.len(), tv_app::surface_plan::window_plans().len());
     for s in surfaces {
         assert!(s["samples"].as_u64().unwrap() > 0, "{s}");
