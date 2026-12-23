@@ -18,8 +18,8 @@ count=$(git -C "$repo" rev-list --count HEAD 2> /dev/null || echo 0)
 version=${TVBENCH_VERSION:-$base+git$count}
 maintainer=${TVBENCH_MAINTAINER:-tvbench <tvbench@example.com>}
 
-units="tvbench tvbench-cec tvbench-net tvbench-power tvbench-display-check tvbench-hdmi-link tvbench-wifi tvbench-boot-record tvbench-boot-frame tvbench-timeline tvbench-launcher-failed"
-helpers="tvbench-start tvbench-core tvbench-display-check tvbench-hdmi-link tvbench-launcher-crash tvbench-wifi tvbench-boot-record tvbench-boot-diag tvbench-timeline"
+units="tvbench tvbench-cec tvbench-net tvbench-power tvbench-display-check tvbench-hdmi-link tvbench-wifi tvbench-boot-record tvbench-boot-frame tvbench-timeline tvbench-launcher-failed tvbench-ssh-switch"
+helpers="tvbench-start tvbench-core tvbench-display-check tvbench-hdmi-link tvbench-launcher-crash tvbench-wifi tvbench-boot-record tvbench-boot-diag tvbench-timeline tvbench-ssh-switch"
 
 depends_plain="libc6, libgcc-s1, libglib2.0-0t64, libavformat61, libavcodec61, libswresample5, libswscale8, libavutil59, libasound2t64, libvulkan1, mesa-vulkan-drivers, libudev1, xkb-data"
 depends_app="libc6, libgcc-s1, libglib2.0-0t64, libavformat61, libavcodec61, libswresample5, libswscale8, libavutil59, libasound2t64, seatd, libseat1, libvulkan1, mesa-vulkan-drivers, v4l-utils, network-manager, libdrm2, libudev1, xkb-data, adduser"
@@ -118,6 +118,12 @@ stage_os() {
     done
     install -m 0644 "$overlay/usr/lib/udev/rules.d/71-tvbench-seat.rules" "$root/usr/lib/udev/rules.d/"
     install -m 0644 "$overlay/usr/lib/systemd/system/tvbench-power.path" "$root/usr/lib/systemd/system/"
+    map_paths < "$overlay/usr/lib/systemd/system/tvbench-ssh.path" > "$root/usr/lib/systemd/system/tvbench-ssh.path"
+    chmod 0644 "$root/usr/lib/systemd/system/tvbench-ssh.path"
+    sed -i 's#:-tvbench-ssh\.service}#:-ssh.service}#' "$root/usr/libexec/tvbench-ssh-switch"
+    install -d -m 0755 "$root/usr/lib/systemd/system/ssh.service.d"
+    printf '[Service]\nExecCondition=/usr/libexec/tvbench-ssh-switch allowed\n' > "$root/usr/lib/systemd/system/ssh.service.d/tvbench.conf"
+    chmod 0644 "$root/usr/lib/systemd/system/ssh.service.d/tvbench.conf"
     map_paths < "$overlay/usr/lib/sysctl.d/50-tvbench-crash.conf" > "$root/usr/lib/sysctl.d/50-tvbench-crash.conf"
     install -m 0644 "$overlay/usr/lib/systemd/journald.conf.d/tvbench.conf" "$root/usr/lib/systemd/journald.conf.d/"
     install -m 0644 "$repo"/dist/bench/*.toml "$root/usr/share/tvbench/bench/"
@@ -171,7 +177,7 @@ m tvbench render
 m tvbench input
 EOF
     chmod 0644 "$root/usr/lib/sysusers.d/tvbench.conf"
-    for u in tvbench-first-boot.service tvbench-grow-root.service tvbench-dpkg-configure.service tvbench.service tvbench-cec.service tvbench-net.service tvbench-hdmi-link.service tvbench-wifi.service tvbench-boot-record.service tvbench-boot-frame.service tvbench-timeline.service tvbench-display-check.service tvbench-apt-helper.path tvbench-power.path; do
+    for u in tvbench-first-boot.service tvbench-grow-root.service tvbench-dpkg-configure.service tvbench.service tvbench-cec.service tvbench-net.service tvbench-hdmi-link.service tvbench-wifi.service tvbench-boot-record.service tvbench-boot-frame.service tvbench-timeline.service tvbench-display-check.service tvbench-apt-helper.path tvbench-power.path tvbench-ssh.path tvbench-ssh-switch.service; do
         ln -s "/usr/lib/systemd/system/$u" "$root/etc/systemd/system/multi-user.target.wants/$u"
     done
     install -d -m 0755 "$root/etc/systemd/system/sysinit.target.wants"

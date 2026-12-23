@@ -65,8 +65,10 @@ deb_contents_and_scripts() {
         usr/lib/systemd/system/tvbench.service usr/lib/udev/rules.d/71-tvbench-seat.rules \
         usr/share/tvbench/bench/player.toml usr/lib/tmpfiles.d/tvbench.conf \
         usr/lib/systemd/system/tvbench-first-boot.service usr/lib/systemd/system/tvbench-splash.service \
-        etc/systemd/system/sysinit.target.wants/tvbench-splash.service; do
-        grep -q "\./$f\$" <<< "$list" || return 1
+        etc/systemd/system/sysinit.target.wants/tvbench-splash.service usr/libexec/tvbench-ssh-switch \
+        usr/lib/systemd/system/tvbench-ssh.path usr/lib/systemd/system/tvbench-ssh-switch.service \
+        usr/lib/systemd/system/ssh.service.d/tvbench.conf; do
+        grep -qE "\./$f( -> .*)?\$" <<< "$list" || return 1
     done
     for f in usr/bin/tvbench usr/bin/tvbench-bench usr/share/tvbench/bench/player.toml; do
         grep -q "\./$f\$" <<< "$plain_list" || return 1
@@ -78,6 +80,8 @@ deb_contents_and_scripts() {
     if grep -rhE '(^|[^a-z])/data($|/)|/boot/[a-z]' "$d/root/usr/lib/systemd/system" "$d/root/usr/libexec" | grep -qv '/boot/firmware'; then return 1; fi
     grep -q 'EnvironmentFile=-/boot/firmware/tvbench.env' "$d/root/usr/lib/systemd/system/tvbench.service" || return 1
     grep -q 'HOME=/var/lib/tvbench' "$d/root/usr/lib/systemd/system/tvbench.service" || return 1
+    grep -q '^PathChanged=/var/lib/tvbench/ssh/enabled$' "$d/root/usr/lib/systemd/system/tvbench-ssh.path" || return 1
+    grep -q 'TVBENCH_SSH_UNIT:-ssh.service}' "$d/root/usr/libexec/tvbench-ssh-switch" || return 1
     grep -q '^Before=ssh.service' "$d/root/usr/lib/systemd/system/tvbench-first-boot.service" || return 1
     grep -q 'ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key' "$d/root/usr/lib/systemd/system/tvbench-first-boot.service" || return 1
     ! grep -q 'ConditionFirstBoot' "$d/root/usr/lib/systemd/system/tvbench-first-boot.service" || return 1
