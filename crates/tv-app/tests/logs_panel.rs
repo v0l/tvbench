@@ -52,7 +52,7 @@ fn logs_panel_shows_path_level_last_lines_and_copies_the_path() {
     let rows = app.panel_rows();
     assert_eq!(rows[0].title, "Log file");
     assert!(
-        rows[0].detail.ends_with("logs/tvbench.log"),
+        std::path::Path::new(&rows[0].detail).ends_with("logs/tvbench.log"),
         "{:?}",
         rows[0]
     );
@@ -85,7 +85,10 @@ fn logs_panel_shows_path_level_last_lines_and_copies_the_path() {
     app.press(Key::Down);
     app.press(Key::Select);
     let copied = app.clipboard_text().unwrap_or_default();
-    assert!(copied.ends_with("logs/tvbench.log"), "{copied}");
+    assert!(
+        std::path::Path::new(&copied).ends_with("logs/tvbench.log"),
+        "{copied}"
+    );
     assert_eq!(app.toast_text(), Some("Path copied"));
 
     app.press(Key::Back);

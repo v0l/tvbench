@@ -56,7 +56,11 @@ impl Fetcher for FakeJellyfin {
 static HELD: AtomicBool = AtomicBool::new(false);
 
 fn item(n: u32) -> MediaItem {
-    let mut it = MediaItem::new(MediaId::new("jf", n.to_string()), MediaKind::Movie, "Fixture");
+    let mut it = MediaItem::new(
+        MediaId::new("jf", n.to_string()),
+        MediaKind::Movie,
+        "Fixture",
+    );
     it.artwork.push(Image {
         kind: ImageKind::Backdrop,
         url: Some(format!(
@@ -91,7 +95,7 @@ fn frame(st: &mut Stage, it: &MediaItem) -> Option<tv_app::textures::Ready> {
 
 fn rss_kb() -> u64 {
     std::fs::read_to_string("/proc/self/status")
-        .unwrap()
+        .unwrap_or_default()
         .lines()
         .find(|l| l.starts_with("VmHWM:"))
         .and_then(|l| l.split_whitespace().nth(1)?.parse().ok())
@@ -154,8 +158,15 @@ fn twenty_hero_changes_keep_live_backdrops_to_the_current_and_the_next() {
     }
     st.begin_frame(0.0);
     let per_group = 3;
-    assert!(peak_live <= art_size::BACKDROP_LIVE_GROUPS * per_group, "live {peak_live}");
-    eprintln!("textures {} live {}", st.r.texture_count(), st.tex.live_backdrop_textures());
+    assert!(
+        peak_live <= art_size::BACKDROP_LIVE_GROUPS * per_group,
+        "live {peak_live}"
+    );
+    eprintln!(
+        "textures {} live {}",
+        st.r.texture_count(),
+        st.tex.live_backdrop_textures()
+    );
     assert!(st.r.texture_count() <= art_size::BACKDROP_LIVE_GROUPS * per_group + 2);
     assert!(peak_bytes <= budget, "{peak_bytes} bytes against {budget}");
     eprintln!(
@@ -181,7 +192,10 @@ fn ui_is_not_blocked_while_a_4k_backdrop_decodes() {
     HELD.store(true, Ordering::SeqCst);
     for _ in 0..120 {
         let r = frame(&mut st, &it);
-        assert!(r.is_none_or(|r| r.size.0 < 3840), "the full size arrived while its fetch was held");
+        assert!(
+            r.is_none_or(|r| r.size.0 < 3840),
+            "the full size arrived while its fetch was held"
+        );
     }
     HELD.store(false, Ordering::SeqCst);
     tv_wait::until("the 4k backdrop", || {

@@ -1,3 +1,5 @@
+#![cfg(target_os = "linux")]
+
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 use std::thread;
 use std::time::Duration;
@@ -21,7 +23,9 @@ fn responder() -> SocketAddr {
 }
 
 fn settle_to(baseline: usize) {
-    tv_wait::until("the descriptors to close", || open_descriptors() <= baseline);
+    tv_wait::until("the descriptors to close", || {
+        open_descriptors() <= baseline
+    });
 }
 
 #[test]

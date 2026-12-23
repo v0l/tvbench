@@ -152,7 +152,6 @@ hwmedia = { git = "https://github.com/v0l/hwmedia", rev = "b8ac750c177c071d5d41c
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "metal", "dx12"] }
 winit = { version = "0.30", optional = true }
 anyhow = "1"
-rustix = { version = "1", default-features = false, features = ["fs", "std", "time"] }
 log = "0.4"
 flexi_logger = { version = "0.32", default-features = false, features = ["async"] }
 pollster = "0.4"
@@ -160,10 +159,13 @@ async-trait = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 arboard = { version = "3.7.0", default-features = false, features = ["wayland-data-control"], optional = true }
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+fs4 = "1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ffmpeg-next = { version = "9.1", default-features = false, features = ["codec", "format"], optional = true }
 libloading = "0.8"
+rustix = { version = "1", default-features = false, features = ["std", "time"] }
 drm = { version = "0.15", optional = true }
 libc = "0.2"
 ash = "0.38"

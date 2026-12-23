@@ -174,6 +174,7 @@ fn table() -> Vec<Case> {
             state,
             rows: with(&[&["Relays", "Show sensitive streams", ENABLED]]),
         });
+        #[cfg(unix)]
         out.push(Case {
             kind: "remote",
             preset: &[],

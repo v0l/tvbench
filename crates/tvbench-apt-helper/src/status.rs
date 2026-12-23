@@ -75,6 +75,7 @@ impl Status {
         f.write_all(b"\n")?;
         f.sync_all()?;
         drop(f);
+        #[cfg(unix)]
         std::fs::set_permissions(&tmp, std::os::unix::fs::PermissionsExt::from_mode(0o644))?;
         std::fs::rename(&tmp, dir.join(STATUS_FILE))
     }

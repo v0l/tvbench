@@ -361,6 +361,7 @@ mod tests {
             go(&["log", "path"], &d)
                 .unwrap()
                 .trim_end()
+                .replace('\\', "/")
                 .ends_with("logs/tvbench.log")
         );
         let _ = std::fs::remove_dir_all(d);

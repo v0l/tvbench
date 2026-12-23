@@ -7,7 +7,12 @@ const DESKTOP_MEM: u64 = 8 << 30;
 
 fn png(w: u32, h: u32) -> Vec<u8> {
     let img = image::RgbaImage::from_fn(w, h, |x, y| {
-        image::Rgba([(x * 255 / w) as u8, (y * 255 / h) as u8, ((x / 8 + y / 8) % 2 * 255) as u8, 255])
+        image::Rgba([
+            (x * 255 / w) as u8,
+            (y * 255 / h) as u8,
+            ((x / 8 + y / 8) % 2 * 255) as u8,
+            255,
+        ])
     });
     let mut out = Vec::new();
     img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
@@ -27,7 +32,11 @@ fn hero_width_follows_the_window_in_physical_pixels() {
         (5000, 3840),
     ];
     for (window, want) in table {
-        assert_eq!(art_size::backdrop_width(window, None, &l), want, "window {window}");
+        assert_eq!(
+            art_size::backdrop_width(window, None, &l),
+            want,
+            "window {window}"
+        );
     }
 }
 
@@ -47,11 +56,21 @@ fn a_1920_source_in_a_1280_window_is_at_least_the_window_and_never_more_than_the
 #[test]
 fn the_jellyfin_request_asks_for_the_texture_width() {
     let url = "http://j/Items/1/Images/Backdrop/0?tag=t&maxWidth=1280";
-    assert_eq!(width_url(url, 3840), "http://j/Items/1/Images/Backdrop/0?tag=t&maxWidth=3840");
-    assert_eq!(width_url(url, 512), "http://j/Items/1/Images/Backdrop/0?tag=t&maxWidth=512");
+    assert_eq!(
+        width_url(url, 3840),
+        "http://j/Items/1/Images/Backdrop/0?tag=t&maxWidth=3840"
+    );
+    assert_eq!(
+        width_url(url, 512),
+        "http://j/Items/1/Images/Backdrop/0?tag=t&maxWidth=512"
+    );
     assert!(!width_url(url, 512).contains("quality="));
     assert_eq!(sized_url(url, (1920, 0), false), width_url(url, 1920));
-    let card = sized_url("http://j/Items/1/Images/Primary?tag=t&maxWidth=640", (240, 360), false);
+    let card = sized_url(
+        "http://j/Items/1/Images/Primary?tag=t&maxWidth=640",
+        (240, 360),
+        false,
+    );
     assert!(card.ends_with("maxWidth=240&maxHeight=360"));
 }
 
@@ -73,11 +92,14 @@ fn memory_budget_differs_by_platform_and_fits_a_4k_hero() {
     assert!(art_size::BACKDROP_LIVE_GROUPS as u64 * tv_group <= tv.budget_bytes);
     let rgba_4k = 3840u64 * 2160 * 4;
     assert_eq!(rgba_4k, 33_177_600);
-    assert!(art_size::BACKDROP_LIVE_GROUPS as u64 * Limits::group_bytes(3840) <= desktop.budget_bytes);
+    assert!(
+        art_size::BACKDROP_LIVE_GROUPS as u64 * Limits::group_bytes(3840) <= desktop.budget_bytes
+    );
     let small_gpu = Limits::new(2048, DESKTOP_MEM);
     assert_eq!(small_gpu.max_backdrop_width(), 1920);
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn four_k_decode_costs_about_what_the_library_decode_and_resize_cost_on_this_host() {
     let bytes = png(3840, 2160);

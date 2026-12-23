@@ -50,6 +50,7 @@ fn the_log_budget_follows_the_free_space_the_share_and_the_covered_minutes() {
     assert_eq!(unknown.rotate_bytes, m * 150);
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn the_free_space_comes_from_the_volume_the_log_is_written_to() {
     let dir = scratch("free");
@@ -73,9 +74,12 @@ fn the_free_space_comes_from_the_volume_the_log_is_written_to() {
     );
 }
 
+#[cfg(target_os = "linux")]
 const OBSERVED_BYTES_PER_MINUTE: std::ops::RangeInclusive<u64> = 4056..=4506;
+#[cfg(target_os = "linux")]
 const DEVICE_DIR: &str = "/var/lib/tvbench";
 
+#[cfg(target_os = "linux")]
 fn measure_menus_bytes_per_minute() -> u64 {
     let dir =
         scratch(&format!("measure-{:?}", std::thread::current().id()).replace(['(', ')'], ""));
@@ -117,6 +121,7 @@ fn measure_menus_bytes_per_minute() -> u64 {
     (bytes as f64 * 60.0 / scripted) as u64
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn the_measured_volume_is_the_menus_run_re_measured_within_its_observed_spread() {
     assert_eq!(

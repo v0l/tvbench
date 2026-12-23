@@ -8,7 +8,13 @@ use super::null_sink::NullSink;
 fn record(sink: &str, path: &std::path::Path, secs: u64) -> Child {
     let child = Command::new("timeout")
         .arg(secs.to_string())
-        .args(["pw-record", "--target", sink, "-P", "stream.capture.sink=true"])
+        .args([
+            "pw-record",
+            "--target",
+            sink,
+            "-P",
+            "stream.capture.sink=true",
+        ])
         .args(["--rate", "48000", "--channels", "2", "--format", "s16"])
         .arg(path)
         .stderr(Stdio::null())
@@ -22,7 +28,9 @@ fn rms(path: &std::path::Path) -> f64 {
     let bytes = std::fs::read(path).unwrap_or_default();
     let data = bytes.get(44..).unwrap_or(&[]);
     let samples: Vec<f64> = data
-        .as_chunks::<2>().0.iter()
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|c| i16::from_le_bytes(*c) as f64)
         .collect();
     if samples.is_empty() {
@@ -36,7 +44,9 @@ fn peak(path: &std::path::Path) -> f64 {
     bytes
         .get(44..)
         .unwrap_or(&[])
-        .as_chunks::<2>().0.iter()
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|c| (i16::from_le_bytes(*c) as f64).abs())
         .fold(0.0, f64::max)
 }

@@ -137,7 +137,7 @@ pub fn display_card(override_path: Option<&str>) -> Result<DisplayCard, String> 
     )
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

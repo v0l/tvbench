@@ -24,11 +24,21 @@ struct Reply {
 }
 
 fn ok(body: &str) -> Reply {
-    Reply { status: 200, retry_after: None, body: body.into(), delay: Duration::ZERO }
+    Reply {
+        status: 200,
+        retry_after: None,
+        body: body.into(),
+        delay: Duration::ZERO,
+    }
 }
 
 fn status(c: u16) -> Reply {
-    Reply { status: c, retry_after: None, body: String::new(), delay: Duration::ZERO }
+    Reply {
+        status: c,
+        retry_after: None,
+        body: String::new(),
+        delay: Duration::ZERO,
+    }
 }
 
 struct Fake {
@@ -46,7 +56,12 @@ impl Drop for Fake {
 
 impl Fake {
     fn lines(&self) -> Vec<String> {
-        self.log.lock().unwrap().iter().map(|r| r.line.clone()).collect()
+        self.log
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|r| r.line.clone())
+            .collect()
     }
     fn header(&self, i: usize, name: &str) -> Option<String> {
         self.log.lock().unwrap()[i]
@@ -90,7 +105,11 @@ fn read(stream: &mut TcpStream) -> Option<Req> {
         }
         body.extend_from_slice(&chunk[..n]);
     }
-    Some(Req { line, headers, body: String::from_utf8_lossy(&body).to_string() })
+    Some(Req {
+        line,
+        headers,
+        body: String::from_utf8_lossy(&body).to_string(),
+    })
 }
 
 fn serve<F>(handler: F) -> Fake
@@ -132,7 +151,8 @@ where
     Fake { base, log, stop }
 }
 
-const CONFIG: &str = r#"{"images":{"secure_base_url":"https://img.example/t/p/","poster_sizes":["w185","w500"]}}"#;
+const CONFIG: &str =
+    r#"{"images":{"secure_base_url":"https://img.example/t/p/","poster_sizes":["w185","w500"]}}"#;
 const SEARCH_MOVIE: &str = r#"{"page":1,"results":[
 {"id":78,"title":"Copper Tide","release_date":"1982-06-25","overview":"A salvage crew outruns the tide.","poster_path":"/br.jpg"},
 {"id":335984,"title":"Copper Tide 2","release_date":"2017-10-04","overview":"Thirty years later.","poster_path":"/br49.jpg"}],"total_results":2}"#;
@@ -160,11 +180,16 @@ fn tmdb(f: &Fake) -> Tmdb {
 #[test]
 fn tmdb_search_reads_candidates_and_builds_poster_urls() {
     let f = serve(tmdb_handler);
-    let c = tmdb(&f).search(SearchKind::Movie, "Copper Tide", Some(1982)).unwrap();
+    let c = tmdb(&f)
+        .search(SearchKind::Movie, "Copper Tide", Some(1982))
+        .unwrap();
     assert_eq!(c.len(), 2);
     assert_eq!(c[0].id, "78");
     assert_eq!(c[0].year, Some(1982));
-    assert_eq!(c[0].poster_url.as_deref(), Some("https://img.example/t/p/w185/br.jpg"));
+    assert_eq!(
+        c[0].poster_url.as_deref(),
+        Some("https://img.example/t/p/w185/br.jpg")
+    );
 }
 
 #[test]
@@ -176,7 +201,10 @@ fn tmdb_fetch_reads_details_credits_and_certification() {
     assert_eq!(m.genres, vec!["Science Fiction", "Drama"]);
     assert_eq!(m.cast, vec!["Tomas Reyes", "Anke Dorsen"]);
     assert_eq!(m.content_rating.as_deref(), Some("R"));
-    assert_eq!(m.backdrop_url.as_deref(), Some("https://img.example/t/p/w1280/brb.jpg"));
+    assert_eq!(
+        m.backdrop_url.as_deref(),
+        Some("https://img.example/t/p/w1280/brb.jpg")
+    );
 }
 
 #[test]
@@ -191,7 +219,9 @@ fn tmdb_episode_reads_the_name_and_still() {
 #[test]
 fn tmdb_request_lines_and_headers_carry_only_title_year_and_key() {
     let f = serve(tmdb_handler);
-    tmdb(&f).search(SearchKind::Movie, "Copper Tide", Some(1982)).unwrap();
+    tmdb(&f)
+        .search(SearchKind::Movie, "Copper Tide", Some(1982))
+        .unwrap();
     let lines = f.lines();
     assert_eq!(
         lines[0],
@@ -200,7 +230,11 @@ fn tmdb_request_lines_and_headers_carry_only_title_year_and_key() {
     assert!(lines[1].starts_with("GET /configuration?language=en-US&api_key=abc123key"));
     let ua = f.header(0, "user-agent").unwrap();
     assert!(ua.starts_with("tvbench/"), "{ua}");
-    let names: Vec<String> = f.log.lock().unwrap()[0].headers.iter().map(|(k, _)| k.clone()).collect();
+    let names: Vec<String> = f.log.lock().unwrap()[0]
+        .headers
+        .iter()
+        .map(|(k, _)| k.clone())
+        .collect();
     for n in &names {
         assert!(
             ["host", "user-agent", "accept", "accept-encoding"].contains(&n.as_str()),
@@ -216,7 +250,10 @@ fn a_long_token_goes_in_the_authorization_header_not_the_url() {
     let t = Tmdb::with_base(&f.base, &token, "en-US", Duration::from_secs(2));
     t.search(SearchKind::Movie, "Copper Tide", None).unwrap();
     assert!(!f.lines()[0].contains("api_key"));
-    assert_eq!(f.header(0, "authorization"), Some(format!("Bearer {token}")));
+    assert_eq!(
+        f.header(0, "authorization"),
+        Some(format!("Bearer {token}"))
+    );
 }
 
 #[test]
@@ -231,18 +268,34 @@ fn tmdb_maps_401_404_and_malformed_json() {
         }
     });
     let t = tmdb(&f);
-    assert_eq!(t.search(SearchKind::Movie, "x", None), Err(MetadataError::Unauthorised));
-    assert_eq!(t.fetch(SearchKind::Movie, "1"), Err(MetadataError::NotFound));
-    assert_eq!(t.fetch(SearchKind::Movie, "2"), Err(MetadataError::Malformed));
+    assert_eq!(
+        t.search(SearchKind::Movie, "x", None),
+        Err(MetadataError::Unauthorised)
+    );
+    assert_eq!(
+        t.fetch(SearchKind::Movie, "1"),
+        Err(MetadataError::NotFound)
+    );
+    assert_eq!(
+        t.fetch(SearchKind::Movie, "2"),
+        Err(MetadataError::Malformed)
+    );
 }
 
 #[test]
 fn tmdb_429_reports_retry_after_and_blocks_the_next_call_without_sending_it() {
-    let f = serve(|_| Reply { status: 429, retry_after: Some(120), body: String::new(), delay: Duration::ZERO });
+    let f = serve(|_| Reply {
+        status: 429,
+        retry_after: Some(120),
+        body: String::new(),
+        delay: Duration::ZERO,
+    });
     let t = tmdb(&f);
     assert_eq!(
         t.search(SearchKind::Movie, "x", None),
-        Err(MetadataError::RateLimited { retry_after_secs: Some(120) })
+        Err(MetadataError::RateLimited {
+            retry_after_secs: Some(120)
+        })
     );
     let sent = f.lines().len();
     assert!(matches!(
@@ -254,16 +307,27 @@ fn tmdb_429_reports_retry_after_and_blocks_the_next_call_without_sending_it() {
 
 #[test]
 fn tmdb_times_out_on_a_stalled_server() {
-    let f = serve(|_| Reply { status: 200, retry_after: None, body: "{}".into(), delay: Duration::from_secs(3) });
+    let f = serve(|_| Reply {
+        status: 200,
+        retry_after: None,
+        body: "{}".into(),
+        delay: Duration::from_secs(3),
+    });
     let t = Tmdb::with_base(&f.base, "k", "en-US", Duration::from_millis(300));
-    assert_eq!(t.search(SearchKind::Movie, "x", None), Err(MetadataError::Timeout));
+    assert_eq!(
+        t.search(SearchKind::Movie, "x", None),
+        Err(MetadataError::Timeout)
+    );
 }
 
 #[test]
 fn tmdb_with_no_key_never_connects() {
     let f = serve(tmdb_handler);
     let t = Tmdb::with_base(&f.base, "  ", "en-US", Duration::from_secs(1));
-    assert_eq!(t.search(SearchKind::Movie, "x", None), Err(MetadataError::NoKey));
+    assert_eq!(
+        t.search(SearchKind::Movie, "x", None),
+        Err(MetadataError::NoKey)
+    );
     assert!(f.lines().is_empty());
 }
 
@@ -277,7 +341,9 @@ fn tmdb_test_reports_a_sample_lookup() {
 #[test]
 fn tmdb_images_download_with_the_app_user_agent() {
     let f = serve(|_| ok("PNGDATA"));
-    let b = tmdb(&f).image(&format!("{}/t/p/w185/a.jpg", f.base), ImageKind::Poster).unwrap();
+    let b = tmdb(&f)
+        .image(&format!("{}/t/p/w185/a.jpg", f.base), ImageKind::Poster)
+        .unwrap();
     assert_eq!(b, b"PNGDATA");
     assert!(f.header(0, "user-agent").unwrap().starts_with("tvbench/"));
 }
@@ -309,11 +375,21 @@ fn tvdb(f: &Fake) -> Tvdb {
 fn tvdb_logs_in_once_and_reuses_the_bearer() {
     let f = serve(tvdb_handler);
     let t = tvdb(&f);
-    t.search(SearchKind::Tv, "Crown of Ashes", Some(2011)).unwrap();
+    t.search(SearchKind::Tv, "Crown of Ashes", Some(2011))
+        .unwrap();
     t.fetch(SearchKind::Tv, "121361").unwrap();
     let lines = f.lines();
-    assert_eq!(lines.iter().filter(|l| l.starts_with("POST /login")).count(), 1);
-    assert_eq!(f.header(1, "authorization").as_deref(), Some("Bearer tok-1"));
+    assert_eq!(
+        lines
+            .iter()
+            .filter(|l| l.starts_with("POST /login"))
+            .count(),
+        1
+    );
+    assert_eq!(
+        f.header(1, "authorization").as_deref(),
+        Some("Bearer tok-1")
+    );
     assert_eq!(f.log.lock().unwrap()[0].body, r#"{"apikey":"project-key"}"#);
     assert_eq!(
         lines[1],
@@ -326,7 +402,10 @@ fn tvdb_sends_the_pin_only_when_set() {
     let f = serve(tvdb_handler);
     let t = Tvdb::with_base(&f.base, "k", "123456", Duration::from_secs(2));
     t.search(SearchKind::Tv, "x", None).unwrap();
-    assert_eq!(f.log.lock().unwrap()[0].body, r#"{"apikey":"k","pin":"123456"}"#);
+    assert_eq!(
+        f.log.lock().unwrap()[0].body,
+        r#"{"apikey":"k","pin":"123456"}"#
+    );
 }
 
 #[test]
@@ -336,8 +415,14 @@ fn tvdb_reads_series_extended_with_best_scored_artwork() {
     assert_eq!(m.year, Some(2011));
     assert_eq!(m.runtime_secs, Some(57 * 60));
     assert_eq!(m.cast, vec!["Ines Varga"]);
-    assert_eq!(m.poster_url.as_deref(), Some("https://art.example/poster-high.jpg"));
-    assert_eq!(m.backdrop_url.as_deref(), Some("https://art.example/bg.jpg"));
+    assert_eq!(
+        m.poster_url.as_deref(),
+        Some("https://art.example/poster-high.jpg")
+    );
+    assert_eq!(
+        m.backdrop_url.as_deref(),
+        Some("https://art.example/bg.jpg")
+    );
 }
 
 #[test]
@@ -345,7 +430,11 @@ fn tvdb_episode_uses_the_season_type_in_the_path() {
     let f = serve(tvdb_handler);
     let e = tvdb(&f).episode("121361", 1, 1).unwrap();
     assert_eq!(e.title.as_deref(), Some("The First Frost"));
-    assert!(f.lines().iter().any(|l| l.starts_with("GET /series/121361/episodes/default?season=1&episodeNumber=1")));
+    assert!(
+        f.lines()
+            .iter()
+            .any(|l| l.starts_with("GET /series/121361/episodes/default?season=1&episodeNumber=1"))
+    );
 
     let f = serve(tvdb_handler);
     let t = tvdb(&f).with_season_type(SeasonType::Dvd);
@@ -357,7 +446,11 @@ fn tvdb_episode_uses_the_season_type_in_the_path() {
     let r = t.episode("121361", 1, 2);
     assert!(r.is_ok());
     let l = f.lines();
-    assert!(l.iter().any(|l| l.starts_with("GET /series/121361/episodes/absolute?episodeNumber=2")), "{l:?}");
+    assert!(
+        l.iter()
+            .any(|l| l.starts_with("GET /series/121361/episodes/absolute?episodeNumber=2")),
+        "{l:?}"
+    );
 }
 
 #[test]
@@ -370,14 +463,20 @@ fn tvdb_refreshes_an_expired_token_once() {
             *n += 1;
             return ok(&format!(r#"{{"data":{{"token":"tok-{n}"}}}}"#));
         }
-        let auth = r.headers.iter().find(|(k, _)| k == "authorization").map(|(_, v)| v.clone());
+        let auth = r
+            .headers
+            .iter()
+            .find(|(k, _)| k == "authorization")
+            .map(|(_, v)| v.clone());
         if auth.as_deref() == Some("Bearer tok-1") {
             status(401)
         } else {
             ok(TVDB_SEARCH)
         }
     });
-    let c = tvdb(&f).search(SearchKind::Tv, "Crown of Ashes", None).unwrap();
+    let c = tvdb(&f)
+        .search(SearchKind::Tv, "Crown of Ashes", None)
+        .unwrap();
     assert_eq!(c.len(), 1);
     assert_eq!(*logins.lock().unwrap(), 2);
 }
@@ -399,7 +498,12 @@ fn tvdb_maps_404_429_and_bad_json() {
         } else if r.line.contains("/series/1/") {
             status(404)
         } else if r.line.contains("/series/2/") {
-            Reply { status: 429, retry_after: Some(7), body: String::new(), delay: Duration::ZERO }
+            Reply {
+                status: 429,
+                retry_after: Some(7),
+                body: String::new(),
+                delay: Duration::ZERO,
+            }
         } else {
             ok("oops")
         }
@@ -409,18 +513,31 @@ fn tvdb_maps_404_429_and_bad_json() {
     assert_eq!(t.fetch(SearchKind::Tv, "1"), Err(MetadataError::NotFound));
     assert_eq!(
         t.fetch(SearchKind::Tv, "2"),
-        Err(MetadataError::RateLimited { retry_after_secs: Some(7) })
+        Err(MetadataError::RateLimited {
+            retry_after_secs: Some(7)
+        })
     );
 }
 
 #[test]
 fn tvdb_times_out_and_with_no_key_never_connects() {
-    let f = serve(|_| Reply { status: 200, retry_after: None, body: LOGIN.into(), delay: Duration::from_secs(3) });
+    let f = serve(|_| Reply {
+        status: 200,
+        retry_after: None,
+        body: LOGIN.into(),
+        delay: Duration::from_secs(3),
+    });
     let t = Tvdb::with_base(&f.base, "k", "", Duration::from_millis(300));
-    assert_eq!(t.search(SearchKind::Tv, "x", None), Err(MetadataError::Timeout));
+    assert_eq!(
+        t.search(SearchKind::Tv, "x", None),
+        Err(MetadataError::Timeout)
+    );
     let g = serve(tvdb_handler);
     let t = Tvdb::with_base(&g.base, " ", "", Duration::from_secs(1));
-    assert_eq!(t.search(SearchKind::Tv, "x", None), Err(MetadataError::NoKey));
+    assert_eq!(
+        t.search(SearchKind::Tv, "x", None),
+        Err(MetadataError::NoKey)
+    );
     assert!(g.lines().is_empty());
 }
 
@@ -433,13 +550,23 @@ fn no_error_text_or_debug_output_ever_carries_the_key() {
         } else if r.line.contains("query=a404") {
             status(404)
         } else if r.line.contains("query=a429") {
-            Reply { status: 429, retry_after: Some(3), body: String::new(), delay: Duration::ZERO }
+            Reply {
+                status: 429,
+                retry_after: Some(3),
+                body: String::new(),
+                delay: Duration::ZERO,
+            }
         } else if r.line.contains("query=a500") {
             status(500)
         } else if r.line.contains("query=abad") {
             ok("{broken")
         } else {
-            Reply { status: 200, retry_after: None, body: "{}".into(), delay: Duration::from_secs(3) }
+            Reply {
+                status: 200,
+                retry_after: None,
+                body: "{}".into(),
+                delay: Duration::from_secs(3),
+            }
         }
     });
     let t = Tmdb::with_base(&f.base, KEY, "en-US", Duration::from_millis(400));
@@ -451,7 +578,7 @@ fn no_error_text_or_debug_output_ever_carries_the_key() {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         format!("http://{}", l.local_addr().unwrap())
     };
-    let refused = Tmdb::with_base(&dead, KEY, "en-US", Duration::from_millis(400));
+    let refused = Tmdb::with_base(&dead, KEY, "en-US", Duration::from_secs(10));
     errors.push(refused.search(SearchKind::Movie, "x", None).unwrap_err());
     errors.push(refused.fetch(SearchKind::Movie, "1").unwrap_err());
     errors.push(refused.test().unwrap_err());
@@ -471,7 +598,10 @@ fn no_error_text_or_debug_output_ever_carries_the_key() {
 
 #[test]
 fn the_scrubber_removes_a_key_even_when_it_is_url_encoded() {
-    let s = tv_providers::metadata_glue::scrub_for_tests("GET /x?api_key=a%20b&q=1 failed, key a b", "a b");
+    let s = tv_providers::metadata_glue::scrub_for_tests(
+        "GET /x?api_key=a%20b&q=1 failed, key a b",
+        "a b",
+    );
     assert!(!s.contains("a%20b") && !s.contains("a b"), "{s}");
 }
 

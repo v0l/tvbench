@@ -59,8 +59,7 @@ pub fn budget(free_bytes: Option<u64>, cover_minutes: u64, share_percent: u64) -
 
 pub fn free_bytes(dir: &Path) -> Option<u64> {
     let _ = std::fs::create_dir_all(dir);
-    let s = rustix::fs::statvfs(dir).ok()?;
-    Some(s.f_bavail.saturating_mul(s.f_frsize))
+    fs4::available_space(dir).ok()
 }
 
 pub fn stored_budget(config_dir: &Path) -> Budget {

@@ -504,6 +504,7 @@ mod tests {
         format!("1 ({comm}) S 1 1 1 0 -1 0 0 0 0 0 {ticks} 0 0 0 20 0 1 0 1 0 0\n")
     }
 
+    #[cfg(unix)]
     fn pi_tree(dir: &Path, step: u64) {
         put(dir, "proc/stat", &stat(step));
         put(dir, "proc/loadavg", "3.50 2.00 1.00 4/200 999\n");
@@ -569,6 +570,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_pi_shaped_tree_gives_every_counter() {
         let dir = tempfile::tempdir().unwrap();

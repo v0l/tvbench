@@ -206,6 +206,7 @@ fn a_responder_that_drops_the_first_packets_is_still_found() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "macOS has one loopback address")]
 fn every_interface_sends_its_own_search() {
     let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
     let target = socket.local_addr().unwrap();

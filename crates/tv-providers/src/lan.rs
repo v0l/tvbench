@@ -374,6 +374,7 @@ pub fn listen(group: Ipv4Addr, port: u16, ifaces: &[Iface], wait: Duration) -> V
         return Vec::new();
     };
     let _ = sock.set_reuse_address(true);
+    #[cfg(unix)]
     let _ = sock.set_reuse_port(true);
     if sock
         .bind(&SockAddr::from(SocketAddrV4::new(

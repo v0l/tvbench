@@ -52,6 +52,7 @@ fn refused_lines_are_refused() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn a_symlink_request_file_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -68,6 +69,7 @@ fn the_helper_refuses_every_user_but_root() {
     }
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn the_binary_exits_with_two_and_touches_nothing_when_not_root() {
     if std::fs::read_to_string("/proc/self/status")
