@@ -339,6 +339,7 @@ pub static REGISTRY: [Category; 7] = [
                     row(Pref::ClearCache, Kind::Action),
                 ],
             ),
+            section("Developer", &[row(Pref::DebugOverlay, Kind::Toggle)]),
         ],
     },
 ];

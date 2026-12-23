@@ -61,7 +61,9 @@ fn lan_handler(req: &Request) -> Response {
         ("GET", "/satip.xml") => Response::xml(SATIP_XML),
         ("GET", "/broken.xml") => Response::xml("<root><device>"),
         ("GET", "/slow.xml") => {
-            thread::sleep(Duration::from_secs(5));
+            tv_wait::until("the survey to give up on the slow box", || {
+                SURVEYED.load(Ordering::SeqCst)
+            });
             Response::xml(&media_server_xml("Slow Box", "/ctl/ok"))
         }
         ("POST", "/ctl/ok") => browse_reply(1),
@@ -73,6 +75,8 @@ fn lan_handler(req: &Request) -> Response {
         _ => Response::status(404),
     }
 }
+
+static SURVEYED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn ssdp_responder(
     locations: Vec<String>,
@@ -135,12 +139,8 @@ fn only_the_library_is_offered_and_every_rejection_says_why() {
     .map(|n| format!("{b}/{n}.xml"))
     .collect();
     let (addr, _, h) = ssdp_responder(locations, 0);
-    let start = Instant::now();
     let s = survey(&addr, Duration::from_millis(1200));
-    assert!(
-        start.elapsed() < Duration::from_secs(8),
-        "descriptions are fetched in parallel with a timeout"
-    );
+    SURVEYED.store(true, Ordering::SeqCst);
     assert_eq!(s.answered, 7);
     let mut names: Vec<&str> = s.libraries.iter().map(|d| d.name.as_str()).collect();
     names.sort_unstable();

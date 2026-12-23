@@ -6074,6 +6074,7 @@ dependencies = [
  "lumina-video-core",
  "pollster 0.4.0",
  "rqrr",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "sha2",
@@ -6085,6 +6086,7 @@ dependencies = [
  "tv-remote",
  "tv-store",
  "tv-update",
+ "tv-wait",
  "tvbench-apt-helper",
  "ureq",
  "wgpu",
@@ -6130,6 +6132,7 @@ dependencies = [
  "tungstenite",
  "tv-core",
  "tv-store",
+ "tv-wait",
  "ureq",
 ]
 
@@ -6162,6 +6165,10 @@ dependencies = [
  "sha2",
  "tempfile",
 ]
+
+[[package]]
+name = "tv-wait"
+version = "0.1.1"
 
 [[package]]
 name = "tvbench-apt-helper"

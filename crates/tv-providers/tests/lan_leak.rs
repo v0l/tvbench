@@ -2,7 +2,7 @@
 
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use tv_providers::lan::{self, Route};
 
@@ -23,10 +23,9 @@ fn responder() -> SocketAddr {
 }
 
 fn settle_to(baseline: usize) {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while open_descriptors() > baseline && Instant::now() < deadline {
-        thread::sleep(Duration::from_millis(10));
-    }
+    tv_wait::until("the descriptors to close", || {
+        open_descriptors() <= baseline
+    });
 }
 
 #[test]
@@ -63,11 +62,11 @@ fn restarting_a_search_on_every_key_press_keeps_one_search_of_sockets_open() {
         peak = peak.max(open_descriptors());
     }
     lan::cancel_searches();
-    let deadline = Instant::now() + Duration::from_millis(2500);
-    while Instant::now() < deadline && open_descriptors() > baseline {
-        peak = peak.max(open_descriptors());
-        thread::sleep(Duration::from_millis(5));
-    }
+    tv_wait::until("the cancelled search to close its sockets", || {
+        let open = open_descriptors();
+        peak = peak.max(open);
+        open <= baseline
+    });
     assert!(
         peak <= bound,
         "peak {peak} open descriptors, bound {bound} (baseline {baseline})"

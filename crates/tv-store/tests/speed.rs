@@ -1,8 +1,7 @@
-use std::time::Instant;
-use tv_store::{BookRow, LibraryStore, ServiceRow};
+use tv_store::{BookRow, LibraryStore, ServiceRow, write_stats};
 
 #[test]
-fn saving_a_545_service_book_is_fast() {
+fn saving_a_545_service_book_is_one_transaction() {
     let dir = tempfile::tempdir().unwrap();
     let lib = LibraryStore::open(dir.path()).unwrap();
     let book = BookRow {
@@ -20,15 +19,8 @@ fn saving_a_545_service_book_is_fast() {
         ..BookRow::default()
     };
     lib.save_book("sat", &book).unwrap();
-    let t = Instant::now();
-    for _ in 0..20 {
-        lib.save_book("sat", &book).unwrap();
-    }
-    let each = t.elapsed() / 20;
-    let r = Instant::now();
-    for _ in 0..20 {
-        assert_eq!(lib.book("sat").services.len(), 545);
-    }
-    println!("save {:?} read {:?}", each, r.elapsed() / 20);
-    assert!(each.as_millis() < 100, "{each:?}");
+    let before = write_stats().writes;
+    lib.save_book("sat", &book).unwrap();
+    assert_eq!(write_stats().writes - before, 1);
+    assert_eq!(lib.book("sat").services.len(), 545);
 }

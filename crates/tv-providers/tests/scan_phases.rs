@@ -67,21 +67,18 @@ struct Sample {
     view: ScanView,
 }
 
-fn sample_until_done(started: Instant, max: Duration) -> Vec<Sample> {
+fn sample_until_done(started: Instant) -> Vec<Sample> {
     let mut out = Vec::new();
-    let deadline = Instant::now() + max;
-    loop {
+    tv_wait::until("the scan to finish", || {
         let view = scan_view();
         let done = !view.running;
         out.push(Sample {
             at_ms: started.elapsed().as_millis() as u64,
             view,
         });
-        if done || Instant::now() > deadline {
-            return out;
-        }
-        std::thread::sleep(Duration::from_millis(2));
-    }
+        done
+    });
+    out
 }
 
 fn blank_while_running(samples: &[Sample]) -> (u64, usize, Vec<String>) {
@@ -123,7 +120,7 @@ fn the_sampled_scan_never_shows_no_transponder_while_the_thread_tunes() {
         )
         .is_ok()
     );
-    let samples = sample_until_done(started, Duration::from_secs(20));
+    let samples = sample_until_done(started);
     let (ms, count, stretches) = blank_while_running(&samples);
     let mut phases: Vec<(Phase, u64)> = Vec::new();
     for w in samples.windows(2) {
@@ -196,8 +193,7 @@ fn a_second_scan_started_while_one_runs_cannot_write_into_the_first() {
         Ok(_) => foreign.push(0),
     }
     let stop = AtomicBool::new(false);
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !stop.load(Ordering::SeqCst) && Instant::now() < deadline {
+    while !stop.load(Ordering::SeqCst) {
         let v = scan_view();
         for f in v
             .board

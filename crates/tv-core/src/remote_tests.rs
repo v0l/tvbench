@@ -75,6 +75,7 @@ fn every_remote_key_maps_to_the_one_key_set() {
 
 #[test]
 fn cec_user_control_codes_map_to_navigation() {
+    assert_eq!(cec_key(0x72), Some(KeyName::DebugOverlay));
     assert_eq!(cec_key(0x00), Some(KeyName::Enter));
     assert_eq!(cec_key(0x01), Some(KeyName::Up));
     assert_eq!(cec_key(0x02), Some(KeyName::Down));

@@ -46,12 +46,12 @@ fn loaded() -> App {
 }
 
 fn wait_frame(pump: &FramePump<StalledSurface>) -> Ready<Frame> {
-    loop {
-        if let Some(r) = pump.take() {
-            return r;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    let mut ready = None;
+    tv_wait::until("a frame from the pump", || {
+        ready = pump.take();
+        ready.is_some()
+    });
+    ready.unwrap()
 }
 
 #[test]

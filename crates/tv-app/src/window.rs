@@ -393,6 +393,7 @@ impl ApplicationHandler for Shell {
         }
         match tv_app::wake::next_wake(&sources, live.last, now, self.app.frame_interval()) {
             tv_app::wake::Wake::Sleep(until) => {
+                self.app.note_sleep(until.saturating_duration_since(now));
                 event_loop.set_control_flow(ControlFlow::WaitUntil(until))
             }
             tv_app::wake::Wake::Redraw => {
@@ -649,7 +650,19 @@ impl ApplicationHandler for Shell {
                     }
                 };
                 let render_ms = render_started.elapsed().as_secs_f32() * 1000.0;
+                let present_started = Instant::now();
                 live.pump.present(frame);
+                self.app.note_frame_parts(
+                    build_ms,
+                    render_ms,
+                    present_started.elapsed().as_secs_f32() * 1000.0,
+                );
+                if let Some(line) = self
+                    .app
+                    .metrics_log_line(self.started.elapsed().as_secs_f64())
+                {
+                    log::debug!("{line}");
+                }
                 if let Some(start) = &frame_mark {
                     let end = tv_app::thread_clock::mark();
                     let span = tv_app::thread_clock::Span::between(start, &end);

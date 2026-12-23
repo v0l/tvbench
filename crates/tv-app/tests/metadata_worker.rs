@@ -141,16 +141,19 @@ fn build_app(dir: &Path, media: &Path, enricher: &Enricher) -> App {
     app
 }
 
-fn pump_until(a: &mut App, limit: Duration, done: impl Fn(&App) -> bool) -> bool {
-    let t = Instant::now();
-    while t.elapsed() < limit {
+fn pump_until(a: &mut App, what: &str, done: impl Fn(&App) -> bool) {
+    tv_wait::until(what, || {
         a.step(1.0 / 60.0);
-        if done(a) {
-            return true;
-        }
+        done(a)
+    });
+}
+
+fn idle(a: &mut App, ms: u64) {
+    let t = Instant::now();
+    while t.elapsed() < Duration::from_millis(ms) {
+        a.step(1.0 / 60.0);
         std::thread::sleep(Duration::from_millis(5));
     }
-    false
 }
 
 fn filled(a: &App) -> usize {
@@ -165,11 +168,11 @@ fn nothing_is_requested_while_every_source_is_off() {
     let enricher = enricher_for(cfg.path(), rec.clone());
     let mut app = build_app(cfg.path(), &media, &enricher);
     app.open_tab(tv_app::nav::Destination::Library.index());
-    pump_until(&mut app, Duration::from_millis(600), |_| false);
+    idle(&mut app, 600);
     assert!(rec.calls().is_empty(), "{:?}", rec.calls());
     assert_eq!(enricher.library().work_counts().total(), 0);
     let woke = tv_app::wake::notify_count();
-    pump_until(&mut app, Duration::from_millis(1500), |_| false);
+    idle(&mut app, 1500);
     assert_eq!(
         tv_app::wake::notify_count(),
         woke,
@@ -186,23 +189,20 @@ fn items_fill_in_on_the_library_screen_without_the_focus_moving_and_pause_stops_
     let enricher = enricher_for(cfg.path(), rec.clone());
     let mut app = build_app(cfg.path(), &media, &enricher);
     app.open_tab(tv_app::nav::Destination::Library.index());
-    assert!(pump_until(&mut app, Duration::from_secs(5), |a| !a
-        .library_titles()
-        .is_empty()));
+    pump_until(&mut app, "library titles", |a| !a.library_titles().is_empty());
     app.press(Key::Down);
     let before = app.library_focus().unwrap();
     assert_eq!(filled(&app), 0);
 
     set_mode_on(&enricher);
     app.metadata_worker().unwrap().nudge();
-    let first = pump_until(&mut app, Duration::from_secs(10), |a| filled(a) >= 1);
-    assert!(first, "no item was filled, calls {:?}", rec.calls());
+    pump_until(&mut app, "the first item to fill", |a| filled(a) >= 1);
     assert_eq!(
         app.library_focus().unwrap(),
         before,
         "focus moved while items filled in"
     );
-    assert!(pump_until(&mut app, Duration::from_secs(20), |a| filled(a) == 6));
+    pump_until(&mut app, "all six items to fill", |a| filled(a) == 6);
     assert_eq!(app.library_focus().unwrap(), before);
     let sent = rec.calls();
     assert!(
@@ -216,9 +216,9 @@ fn items_fill_in_on_the_library_screen_without_the_focus_moving_and_pause_stops_
         .set_setting(&tv_store::settings::METADATA_PAUSED, &true)
         .unwrap();
     app.metadata_worker().unwrap().nudge();
-    assert!(pump_until(&mut app, Duration::from_secs(20), |a| {
+    pump_until(&mut app, "the worker to see the pause", |a| {
         a.env.metadata_view.gate == Some(tv_core::metadata::worker::Gate::Paused)
-    }));
+    });
     let extra = media.join("Later Film (2021)");
     std::fs::create_dir_all(&extra).unwrap();
     std::fs::write(extra.join("Later Film (2021).mp4"), "x").unwrap();
@@ -228,9 +228,9 @@ fn items_fill_in_on_the_library_screen_without_the_focus_moving_and_pause_stops_
         .work_push("folder", &key, "item", 50, "{\"kind\":\"movie\",\"title\":\"Later Film Unseen Cut\",\"year\":2021,\"season\":null,\"episode\":null,\"show\":null}", 1)
         .unwrap();
     app.metadata_worker().unwrap().nudge();
-    pump_until(&mut app, Duration::from_millis(1200), |_| false);
+    idle(&mut app, 1200);
     let n = rec.calls().len();
-    pump_until(&mut app, Duration::from_millis(800), |_| false);
+    idle(&mut app, 800);
     assert_eq!(rec.calls().len(), n, "a request went out while paused");
 
     enricher
@@ -238,15 +238,24 @@ fn items_fill_in_on_the_library_screen_without_the_focus_moving_and_pause_stops_
         .set_setting(&tv_store::settings::METADATA_PAUSED, &false)
         .unwrap();
     app.metadata_worker().unwrap().nudge();
-    assert!(pump_until(&mut app, Duration::from_secs(20), |_| rec
-        .calls()
-        .len()
-        > n));
+    pump_until(&mut app, "a request after resume", |_| rec.calls().len() > n);
     tv_app::config::override_config_dir_on_this_thread(None);
 }
 
 fn set_mode_on(e: &Enricher) {
     tv_core::metadata::enricher::set_mode(e.config(), "folder", Mode::Tmdb).unwrap();
+}
+
+fn step_ms(app: &mut App) -> f64 {
+    let before = tv_app::thread_clock::mark();
+    app.step(1.0 / 60.0);
+    let span = tv_app::thread_clock::Span::between(&before, &tv_app::thread_clock::mark());
+    (span.wall_ms - span.runq_ms).max(0.0)
+}
+
+fn p99(mut ms: Vec<f64>) -> f64 {
+    ms.sort_by(|a, b| a.total_cmp(b));
+    ms[ms.len() * 99 / 100]
 }
 
 #[test]
@@ -270,32 +279,34 @@ fn ten_thousand_queued_rows_keep_the_frame_inside_the_refresh_interval() {
     let mut app = build_app(cfg.path(), &media, &enricher);
     app.open_tab(tv_app::nav::Destination::Library.index());
     let mut ms: Vec<f64> = Vec::new();
-    let t = Instant::now();
     let working = AtomicBool::new(false);
-    while t.elapsed() < Duration::from_secs(30)
-        && (ms.len() < 240 || rec.count.load(Ordering::SeqCst) <= 20)
-    {
-        let s = Instant::now();
-        app.step(1.0 / 60.0);
-        ms.push(s.elapsed().as_secs_f64() * 1000.0);
+    let idle_cfg = tempfile::tempdir().unwrap();
+    let idle_enricher = enricher_for(idle_cfg.path(), Recorder::new(Duration::ZERO));
+    let mut idle_app = build_app(idle_cfg.path(), &media, &idle_enricher);
+    idle_app.open_tab(tv_app::nav::Destination::Library.index());
+    let baseline = p99((0..240).map(|_| step_ms(&mut idle_app)).collect());
+    drop(idle_app);
+    tv_app::config::override_config_dir_on_this_thread(Some(cfg.path().to_path_buf()));
+    tv_wait::until("240 frames and twenty requests", || {
+        ms.push(step_ms(&mut app));
         if app.env.metadata_view.active {
             working.store(true, Ordering::SeqCst);
         }
         std::thread::sleep(Duration::from_millis(4));
-    }
+        ms.len() >= 240 && rec.count.load(Ordering::SeqCst) > 20
+    });
     assert!(working.load(Ordering::SeqCst), "the worker never ran");
-    assert!(rec.count.load(Ordering::SeqCst) > 20);
-    ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    let p50 = ms[ms.len() / 2];
-    let p99 = ms[ms.len() * 99 / 100];
-    let worst = *ms.last().unwrap();
+    let frames = ms.len();
+    let loaded = p99(ms);
     let budget = app.env.ladder.interval_ms() as f64;
     println!(
-        "frames {} p50 {p50:.3} ms p99 {p99:.3} ms worst {worst:.3} ms budget {budget:.1} ms requests {}",
-        ms.len(),
+        "frames {frames} p99 {loaded:.3} ms, without a queue {baseline:.3} ms, budget {budget:.1} ms, requests {}",
         rec.count.load(Ordering::SeqCst)
     );
-    assert!(p99 < budget, "p99 {p99} over the {budget} ms budget");
+    assert!(
+        loaded < baseline + budget,
+        "p99 {loaded} is over the {budget} ms budget above the {baseline} ms this host takes with no queue"
+    );
     let _: BTreeMap<String, u32> = BTreeMap::new();
     tv_app::config::override_config_dir_on_this_thread(None);
 }

@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use glass_bench_render::{Color, Gpu, Painter, Rect};
 use tv_app::art_size::Limits;
@@ -80,19 +79,13 @@ fn shot(dir: &str, name: &str, src: (u32, u32), win: (u32, u32), before: bool) {
     let (w, h) = (win.0 as f32, win.1 as f32);
     st.tex.view = win;
     st.tex.ui_scale = 1.0;
-    let deadline = Instant::now() + Duration::from_secs(60);
-    loop {
+    tv_wait::until("the hero backdrop at the wanted size", || {
         st.begin_frame(1.0 / 30.0);
         bd.show(&mut st, &it, true);
         bd.step(1.0);
-        let ready = st.backdrop_for(&it);
-        if ready.map(|r| r.size.0 >= want.min(ready.unwrap().size.0.max(want)) && r.fade >= 1.0 && r.size.0 >= want).unwrap_or(false)
-            || Instant::now() > deadline
-        {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
+        st.backdrop_for(&it)
+            .is_some_and(|r| r.size.0 >= want && r.fade >= 1.0)
+    });
     for _ in 0..3 {
         st.begin_frame(1.0 / 30.0);
         bd.step(1.0);

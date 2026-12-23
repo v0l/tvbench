@@ -1,7 +1,7 @@
 #![cfg(target_os = "linux")]
 
 use std::process::Command;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use glass_bench_render::{Gpu, SCENE_FORMAT};
 use lumina_video_core::deinterlace::policy::{Mode, Quality, Settings};
@@ -59,10 +59,9 @@ fn play(gpu: &std::sync::Arc<Gpu>, file: &std::path::Path, mode: Mode) -> Pipeli
         quality: Quality::Bob,
     });
     p.start(&format!("file://{}", file.display()), 0).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(40);
     let mut position = 0.0f64;
     let mut settled_at = None;
-    while Instant::now() < deadline {
+    tv_wait::until("the meter window", || {
         for e in p.poll() {
             match e {
                 PlayerEvent::Failed(m) => panic!("player failed: {m}"),
@@ -74,16 +73,13 @@ fn play(gpu: &std::sync::Arc<Gpu>, file: &std::path::Path, mode: Mode) -> Pipeli
             settled_at = Some(position);
         }
         if settled_at.is_some_and(|s| position >= s + METER_WINDOW_SECS) {
-            break;
+            return true;
         }
         std::thread::sleep(Duration::from_millis(8));
-    }
+        false
+    });
     let last = p.reading();
     p.stop();
-    assert!(
-        settled_at.is_some_and(|s| position >= s + METER_WINDOW_SECS),
-        "played only to {position}"
-    );
     last
 }
 

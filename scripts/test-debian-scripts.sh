@@ -170,6 +170,28 @@ board_apply_drops_resize() {
 }
 check "board setup sets the PARTUUID and drops the resize word" board_apply_drops_resize
 
+kernel_status_sample() {
+    local p
+    for p in linux-base linux-headers-6.1+rpt-common-rpi linux-kbuild-6.1+rpt linux-libc-dev \
+        linux-{image,headers,base}-rpi-{v8,2712} linux-{image,headers,base}-6.1+rpt-rpi-{v8,2712} linux-image-arm64; do
+        printf 'Package: %s\nStatus: install ok installed\n\n' "$p"
+    done
+    printf 'Package: linux-image-6.0+rpt-rpi-v6\nStatus: purge ok not-installed\n'
+}
+foreign_kernels_are_the_other_boards() {
+    . "$repo/scripts/rpi-boards.sh"
+    local board own other got want
+    for board in rpi4 rpi5; do
+        own=$(board_kernel_suffix "$board")
+        other=rpi-2712
+        [ "$own" = rpi-v8 ] || other=rpi-v8
+        got=$(kernel_status_sample | board_foreign_kernels "$board" | sort | tr '\n' ' ')
+        want=$(printf '%s\n' linux-{image,headers,base}-$other linux-{image,headers,base}-6.1+rpt-$other linux-image-arm64 | sort | tr '\n' ' ')
+        [ "$got" = "$want" ] || { echo "$board: $got" >&2; return 1; }
+    done
+}
+check "each board keeps only its own kernel packages" foreign_kernels_are_the_other_boards
+
 triggers_status_sample() {
     printf 'Package: fontconfig-config\nStatus: install ok %s\nTriggers-Awaited: sgml-base\n\nPackage: b\nStatus: install ok installed\n' "$1"
 }

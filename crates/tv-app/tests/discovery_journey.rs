@@ -45,14 +45,10 @@ fn ssdp(locations: Vec<String>) -> (String, thread::JoinHandle<()>) {
 }
 
 fn wait_search_done(a: &mut App) {
-    for _ in 0..1500 {
+    tv_wait::until("the search to finish", || {
         a.step(1.0 / 60.0);
-        if !a.sources_editor().is_some_and(|e| e.is_detecting()) {
-            return;
-        }
-        thread::sleep(Duration::from_millis(5));
-    }
-    panic!("the search never finished");
+        !a.sources_editor().is_some_and(|e| e.is_detecting())
+    });
 }
 
 fn open_add(a: &mut App) {
@@ -94,13 +90,10 @@ fn add_by_address_finds_a_library_without_multicast() {
     a.type_text(library.base.trim_start_matches("http://"));
     a.sources_submit();
     a.wait_sources_idle();
-    for _ in 0..600 {
+    tv_wait::until("the picking stage", || {
         a.step(1.0 / 60.0);
-        if a.sources_editor().unwrap().is_picking() {
-            break;
-        }
-        thread::sleep(Duration::from_millis(5));
-    }
+        a.sources_editor().unwrap().is_picking()
+    });
     let ed = a.sources_editor().unwrap();
     assert!(ed.is_picking(), "{:?}", ed.stage);
     let found: Vec<_> = ed.detected().iter().filter(|d| d.kind == "dlna").collect();

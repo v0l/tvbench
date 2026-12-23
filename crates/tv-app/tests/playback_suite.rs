@@ -206,10 +206,9 @@ fn an_hls_rendition_plays() {
     use tv_app::player::Player;
     p.start(&format!("file://{}", playlist.display()), 0)
         .unwrap();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(40);
     let mut position = 0.0f64;
     let mut failed = None;
-    while std::time::Instant::now() < deadline && position < 2.0 && failed.is_none() {
+    tv_wait::until("two seconds of the hls rendition", || {
         for e in p.poll() {
             match e {
                 PlayerEvent::Position(t) => position = position.max(t),
@@ -217,8 +216,8 @@ fn an_hls_rendition_plays() {
                 _ => {}
             }
         }
-        std::thread::sleep(std::time::Duration::from_millis(15));
-    }
+        position >= 2.0 || failed.is_some()
+    });
     assert!(failed.is_none(), "{failed:?}");
     assert!(position >= 2.0, "position stayed at {position}");
     assert!(p.has_frame());

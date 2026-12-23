@@ -13,8 +13,36 @@ board_kernel_suffix() {
     case "$1" in rpi4) echo rpi-v8 ;; rpi5) echo rpi-2712 ;; esac
 }
 
-board_other_suffix() {
-    case "$1" in rpi4) echo rpi-2712 ;; rpi5) echo rpi-v8 ;; esac
+board_foreign_kernels() {
+    awk -v RS= -F'\n' -v own="-$(board_kernel_suffix "$1")" '
+        {
+            pkg = status = ""
+            for (i = 1; i <= NF; i++) {
+                if ($i ~ /^Package: /) pkg = substr($i, 10)
+                if ($i ~ /^Status: /) status = $i
+            }
+            if (pkg ~ /^linux-(image|headers|base)-/ && pkg !~ /-common(-|$)/ && status !~ / not-installed$/ &&
+                substr(pkg, length(pkg) - length(own) + 1) != own) print pkg
+        }'
+}
+
+board_purge_kernels() {
+    local root=$1 board=$2 pkgs pkg ver
+    mapfile -t pkgs < <(board_foreign_kernels "$board" < "$root/var/lib/dpkg/status")
+    [ "${#pkgs[@]}" -gt 0 ] || return 0
+    for pkg in "${pkgs[@]}"; do
+        rm -f "$root/var/lib/dpkg/info/$pkg".{preinst,postinst,prerm,postrm}
+    done
+    dpkg --root="$root" --purge --force-not-root --force-architecture --force-script-chrootless \
+        "${pkgs[@]}" || return 1
+    for pkg in "${pkgs[@]}"; do
+        case $pkg in
+            linux-image-[0-9]*)
+                ver=${pkg#linux-image-}
+                rm -rf "$root/usr/lib/modules/$ver" "$root/boot/initrd.img-$ver" "$root/var/lib/initramfs-tools/$ver"
+                ;;
+        esac
+    done
 }
 
 board_boot_kernel() {

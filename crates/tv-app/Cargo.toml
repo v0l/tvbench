@@ -131,6 +131,7 @@ webos = ["wgpu/gles", "lumina-video-core/ffmpeg", "lumina-video-core/device-audi
 [dependencies]
 tv-core = { path = "../tv-core" }
 tv-store = { path = "../tv-store" }
+tv-wait = { path = "../tv-wait" }
 tv-providers = { path = "../tv-providers" }
 tv-remote = { path = "../tv-remote" }
 tv-update = { path = "../tv-update" }
@@ -164,6 +165,7 @@ fs4 = "1"
 [target.'cfg(target_os = "linux")'.dependencies]
 ffmpeg-next = { version = "9.1", default-features = false, features = ["codec", "format"], optional = true }
 libloading = "0.8"
+rustix = { version = "1", default-features = false, features = ["std", "time"] }
 drm = { version = "0.15", optional = true }
 libc = "0.2"
 ash = "0.38"

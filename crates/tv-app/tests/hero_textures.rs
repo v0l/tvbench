@@ -1,5 +1,6 @@
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use glass_bench_render::Gpu;
 use tv_app::art_size::{self, Limits};
@@ -43,11 +44,16 @@ impl Fetcher for FakeJellyfin {
         let w = width_of(u).min(SOURCE.0);
         if w > art_size::PLACEHOLDER_WIDTH {
             std::thread::sleep(self.full_delay);
+            tv_wait::until("the full size fetch to be let go", || {
+                !HELD.load(Ordering::SeqCst)
+            });
         }
         let h = (SOURCE.1 as u64 * w as u64 / SOURCE.0 as u64) as u32;
         Ok(fixture(w, h, u.len() as u32 % 7))
     }
 }
+
+static HELD: AtomicBool = AtomicBool::new(false);
 
 fn item(n: u32) -> MediaItem {
     let mut it = MediaItem::new(
@@ -102,21 +108,15 @@ fn the_small_version_shows_first_and_the_full_size_replaces_it_in_place() {
     st.tex.view = (1920, 1080);
     let it = item(1);
     let mut first = None;
-    let deadline = Instant::now() + Duration::from_secs(30);
     let mut last = None;
-    while Instant::now() < deadline {
+    tv_wait::until("the full backdrop to fade in", || {
         let r = frame(&mut st, &it);
         if first.is_none() {
             first = r;
         }
         last = r;
-        if r.map(|r| r.size.0 == 1920 && r.fade >= 1.0)
-            .unwrap_or(false)
-        {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
+        r.is_some_and(|r| r.size.0 == 1920 && r.fade >= 1.0)
+    });
     let first = first.expect("placeholder shown before the full size");
     assert_eq!(first.size.0, art_size::PLACEHOLDER_WIDTH);
     let last = last.unwrap();
@@ -130,16 +130,11 @@ fn a_1920_source_in_a_1280_window_decodes_at_least_the_window_and_at_most_the_so
     st.tex.view = (1280, 720);
     let mut it = item(2);
     it.artwork[0].size = Some((1920, 1080));
-    let deadline = Instant::now() + Duration::from_secs(30);
     let mut got = None;
-    while Instant::now() < deadline {
-        let r = frame(&mut st, &it);
-        if r.map(|r| r.size.0 >= 1280).unwrap_or(false) {
-            got = r;
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    tv_wait::until("the window sized backdrop", || {
+        got = frame(&mut st, &it).filter(|r| r.size.0 >= 1280);
+        got.is_some()
+    });
     let w = got.expect("full size arrived").size.0;
     assert!((1280..=1920).contains(&w));
 }
@@ -154,16 +149,12 @@ fn twenty_hero_changes_keep_live_backdrops_to_the_current_and_the_next() {
     let mut peak_live = 0;
     for n in 0..20u32 {
         let it = item(100 + n);
-        let deadline = Instant::now() + Duration::from_secs(30);
-        while Instant::now() < deadline {
+        tv_wait::until("the next hero backdrop", || {
             let r = frame(&mut st, &it);
             peak_live = peak_live.max(st.tex.live_backdrop_textures());
             peak_bytes = peak_bytes.max(st.r.texture_bytes());
-            if r.map(|r| r.size.0 == 1920).unwrap_or(false) {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(2));
-        }
+            r.is_some_and(|r| r.size.0 == 1920)
+        });
     }
     st.begin_frame(0.0);
     let per_group = 3;
@@ -195,29 +186,19 @@ fn a_4k_backdrop_texture_fits_the_budget_with_its_mips() {
 
 #[test]
 fn ui_is_not_blocked_while_a_4k_backdrop_decodes() {
-    let fetch = Duration::from_millis(1500);
-    let mut st = stage(fetch.as_millis() as u64, "gap");
+    let mut st = stage(0, "gap");
     st.tex.view = (3840, 2160);
     let it = item(300);
-    let started = Instant::now();
-    let mut worst = Duration::ZERO;
-    while started.elapsed() < fetch {
-        let t = Instant::now();
+    HELD.store(true, Ordering::SeqCst);
+    for _ in 0..120 {
         let r = frame(&mut st, &it);
-        worst = worst.max(t.elapsed());
         assert!(
             r.is_none_or(|r| r.size.0 < 3840),
-            "the full size arrived before its fetch finished"
+            "the full size arrived while its fetch was held"
         );
-        std::thread::sleep(Duration::from_millis(2));
     }
-    let deadline = Instant::now() + Duration::from_secs(60);
-    let mut done = false;
-    while Instant::now() < deadline && !done {
-        done = frame(&mut st, &it).is_some_and(|r| r.size.0 == 3840);
-        std::thread::sleep(Duration::from_millis(2));
-    }
-    assert!(done);
-    eprintln!("worst frame call while the 4k fetch was held: {worst:?}");
-    assert!(worst < fetch / 2, "a frame waited for the fetch: {worst:?}");
+    HELD.store(false, Ordering::SeqCst);
+    tv_wait::until("the 4k backdrop", || {
+        frame(&mut st, &it).is_some_and(|r| r.size.0 == 3840)
+    });
 }

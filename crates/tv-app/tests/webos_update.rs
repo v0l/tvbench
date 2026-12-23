@@ -1,6 +1,5 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 use tv_app::updates::{Status, UpdateCheck};
@@ -60,11 +59,10 @@ impl Installer for Recorder {
 }
 
 fn settle(u: &mut UpdateCheck, until: impl Fn(&Status) -> bool) {
-    let t = Instant::now();
-    while !until(&u.status) && t.elapsed() < Duration::from_secs(10) {
+    tv_wait::until("the update status", || {
         u.poll();
-        std::thread::sleep(Duration::from_millis(5));
-    }
+        until(&u.status)
+    });
 }
 
 #[test]
