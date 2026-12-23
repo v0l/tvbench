@@ -21,6 +21,7 @@ use glass_bench_core::scroll::FocusVia;
 
 pub const ROW_PITCH: f32 = 470.0;
 const ROW_LABEL: f32 = 60.0;
+pub const RAIL_HEAD: f32 = 80.0;
 const ROW_BOTTOM_PAD: f32 = 40.0;
 pub const APP_W: f32 = 320.0;
 pub const APP_H: f32 = 180.0;
