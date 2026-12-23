@@ -14,7 +14,7 @@ pub struct PlanRequest {
     pub url: String,
     pub start_secs: u32,
     pub preference: OutputPreference,
-    pub sink_max_channels: u32,
+    pub speaker_limit: Option<u32>,
 }
 
 pub type Planner = Arc<dyn Fn(&PlanRequest) -> Result<Vec<PlanOption>, String> + Send + Sync>;
@@ -24,10 +24,12 @@ pub fn planner_for(layer: Option<lumina_video_core::player_builder::PresentedLay
         let mut builder = lumina_video_core::player_builder::PlayerBuilder::new(&request.url)
             .start_at(request.start_secs)
             .audio_preference(request.preference)
-            .sink_max_channels(request.sink_max_channels)
             .audio_history(crate::config::audio_buffer_history_file(
                 &crate::config::config_dir(),
             ));
+        if let Some(limit) = request.speaker_limit {
+            builder = builder.sink_max_channels(limit);
+        }
         if let Some(layer) = layer.clone() {
             builder = builder.with_presented_layer(layer);
         }
@@ -40,7 +42,7 @@ pub fn options_job(
     planner: Planner,
     id: MediaId,
     preference: OutputPreference,
-    sink_max_channels: u32,
+    speaker_limit: Option<u32>,
 ) -> Job<Result<Vec<PlanOption>, String>> {
     let data = data.clone();
     Job::spawn(data.timeout, move |ctx| {
@@ -52,7 +54,7 @@ pub fn options_job(
             url: stream.url,
             start_secs: stream.resume_secs,
             preference,
-            sink_max_channels,
+            speaker_limit,
         };
         let result = planner(&request);
         match &result {

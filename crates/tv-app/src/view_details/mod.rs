@@ -56,6 +56,7 @@ pub struct DetailsView {
     hits: Hits,
     notice: crate::notice_card::NoticeCard,
     fixable: bool,
+    audio_note: crate::audio_outlook::Note,
     io: PageIo,
 }
 
@@ -155,6 +156,7 @@ impl DetailsView {
             text_w: 1180.0,
             hits: crate::ui::hits(),
             notice: crate::notice_card::NoticeCard::new(),
+            audio_note: crate::audio_outlook::Note::default(),
             io: PageIo::default(),
             fixable: crate::data::metadata_enricher(&crate::config::config_dir())
                 .is_some_and(|m| m.mode(&item_provider) != tv_core::metadata::Mode::Off),

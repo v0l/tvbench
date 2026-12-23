@@ -237,11 +237,10 @@ impl SettingsView {
                 AudioRow::Receiver => {
                     env.audio.refresh_server();
                     env.audio.refresh();
+                    env.audio.read_ability();
                     Outcome::Toast("Audio outputs refreshed".into())
                 }
-                AudioRow::Passthrough => {
-                    Outcome::Toast("Passthrough needs a later update, audio plays as PCM".into())
-                }
+                AudioRow::Passthrough => Outcome::Toast(env.audio.passthrough_line()),
                 _ => Outcome::None,
             },
             Pref::Benchmark => {

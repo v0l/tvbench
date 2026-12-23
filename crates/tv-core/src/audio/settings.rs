@@ -4,8 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::host::Host;
 use super::outputs::{Kind, Output};
-use crate::badges::Bitstream;
-use lumina_video_core::audio_passthrough::{Eld, EldFormat as Format, EldLayout as Layout};
+use lumina_video_core::audio_passthrough::Eld;
 
 pub const FILE: &str = "audio.toml";
 pub const AUTO: &str = "auto";
@@ -14,7 +13,6 @@ pub const SINK_PREFIX: &str = "sink:";
 pub const VOLUME_STEP: u32 = 5;
 pub const DELAY_STEP_MS: i32 = 50;
 pub const DELAY_LIMIT_MS: i32 = 500;
-pub const PASSTHROUGH_IMPLEMENTED: bool = false;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ChannelChoice {
@@ -46,6 +44,15 @@ impl ChannelChoice {
         }
     }
 
+    pub fn limit(self) -> Option<u32> {
+        match self {
+            ChannelChoice::Auto => None,
+            ChannelChoice::Stereo => Some(2),
+            ChannelChoice::Surround51 => Some(6),
+            ChannelChoice::Surround71 => Some(8),
+        }
+    }
+
     pub fn step(self, dir: i32) -> ChannelChoice {
         let i = CHANNEL_CHOICES.iter().position(|c| *c == self).unwrap_or(0) as i32;
         CHANNEL_CHOICES[(i + dir).clamp(0, CHANNEL_CHOICES.len() as i32 - 1) as usize]
@@ -60,7 +67,6 @@ pub struct AudioSettings {
     pub volume: u32,
     pub mute: bool,
     pub delay_ms: i32,
-    pub passthrough: bool,
 }
 
 impl Default for AudioSettings {
@@ -71,7 +77,6 @@ impl Default for AudioSettings {
             volume: 100,
             mute: false,
             delay_ms: 0,
-            passthrough: false,
         }
     }
 }
@@ -140,9 +145,6 @@ pub struct Resolved {
     pub ignored_raw: Option<String>,
     pub output: Option<Output>,
     pub fallback: Option<String>,
-    pub channels: u32,
-    pub layout: Layout,
-    pub takes: Vec<Bitstream>,
     pub eld: Option<Eld>,
     pub delay_ms: i32,
     pub volume: u32,
@@ -183,37 +185,8 @@ fn auto_output(outputs: &[Output]) -> Option<&Output> {
         .or_else(|| outputs.first())
 }
 
-pub fn takes_for(eld: Option<&Eld>, passthrough: bool) -> Vec<Bitstream> {
-    if !(PASSTHROUGH_IMPLEMENTED && passthrough) {
-        return Vec::new();
-    }
-    let Some(eld) = eld else {
-        return Vec::new();
-    };
-    eld.bitstreams()
-        .into_iter()
-        .filter_map(|f| match f {
-            Format::Ac3 => Some(Bitstream::Ac3),
-            Format::Eac3 => Some(Bitstream::Eac3),
-            Format::Dts => Some(Bitstream::Dts),
-            Format::DtsHd => Some(Bitstream::DtsHd),
-            Format::TrueHd => Some(Bitstream::TrueHd),
-            _ => None,
-        })
-        .collect()
-}
-
 pub fn resolve(settings: &AudioSettings, outputs: &[Output]) -> Resolved {
     resolve_on(&Host::kiosk(), settings, outputs)
-}
-
-fn speaker_layout(settings: &AudioSettings, eld: Option<&Eld>) -> Layout {
-    match settings.channels {
-        ChannelChoice::Auto => eld.map(|e| e.layout()).unwrap_or(Layout::Stereo),
-        ChannelChoice::Stereo => Layout::Stereo,
-        ChannelChoice::Surround51 => Layout::Surround51,
-        ChannelChoice::Surround71 => Layout::Surround71,
-    }
 }
 
 fn is_system_pick(output: &str) -> bool {
@@ -225,15 +198,11 @@ fn resolve_system(settings: &AudioSettings, ignored_raw: Option<String>) -> Reso
         Some(n) if !n.is_empty() => SinkTarget::Named(n.to_string()),
         _ => SinkTarget::SystemDefault,
     };
-    let layout = speaker_layout(settings, None);
     Resolved {
         target,
         ignored_raw,
         output: None,
         fallback: None,
-        channels: layout.channels(),
-        layout,
-        takes: Vec::new(),
         eld: None,
         delay_ms: settings.delay_ms,
         volume: settings.volume,
@@ -269,7 +238,6 @@ pub fn resolve_on(host: &Host, settings: &AudioSettings, outputs: &[Output]) -> 
     let eld = chosen
         .filter(|o| o.kind == Kind::Hdmi)
         .and_then(|o| o.eld.clone());
-    let layout = speaker_layout(settings, eld.as_ref());
     Resolved {
         target: match chosen {
             Some(o) => SinkTarget::Alsa(o.alsa_device.clone()),
@@ -278,9 +246,6 @@ pub fn resolve_on(host: &Host, settings: &AudioSettings, outputs: &[Output]) -> 
         ignored_raw: None,
         output: chosen.cloned(),
         fallback,
-        channels: layout.channels(),
-        layout,
-        takes: takes_for(eld.as_ref(), settings.passthrough),
         eld,
         delay_ms: settings.delay_ms,
         volume: settings.volume,
@@ -292,7 +257,7 @@ pub fn resolve_on(host: &Host, settings: &AudioSettings, outputs: &[Output]) -> 
 mod tests {
     use super::*;
     use crate::audio::host::{Os, Server};
-    use lumina_video_core::audio_passthrough::EldSad as Sad;
+    use lumina_video_core::audio_passthrough::{EldFormat as Format, EldSad as Sad};
 
     fn eld(speakers: u8, pcm: u8) -> Eld {
         Eld::from_descriptors(
@@ -344,10 +309,7 @@ mod tests {
         let d = AudioSettings::default();
         assert_eq!(d.output, "auto");
         assert_eq!(d.channels, ChannelChoice::Auto);
-        assert_eq!(
-            (d.volume, d.mute, d.delay_ms, d.passthrough),
-            (100, false, 0, false)
-        );
+        assert_eq!((d.volume, d.mute, d.delay_ms), (100, false, 0));
     }
 
     #[test]
@@ -363,7 +325,6 @@ mod tests {
             volume: 35,
             mute: true,
             delay_ms: -150,
-            passthrough: true,
         };
         s.save(dir.path()).unwrap();
         assert_eq!(AudioSettings::load(dir.path()), (s, None));
@@ -423,16 +384,13 @@ mod tests {
         ];
         let r = resolve(&AudioSettings::default(), &outputs);
         assert_eq!(r.output.as_ref().unwrap().id, "b");
-        assert_eq!(r.layout, Layout::Surround51);
-        assert_eq!(r.channels, 6);
         assert!(r.fallback.is_none());
         assert_eq!(r.receiver_line(), "Receiver accepts: PCM 5.1, TrueHD");
     }
 
     #[test]
-    fn auto_without_an_eld_is_stereo() {
+    fn auto_without_an_eld_reports_no_receiver() {
         let r = resolve(&AudioSettings::default(), &[usb()]);
-        assert_eq!(r.channels, 2);
         assert_eq!(r.receiver_line(), "Receiver accepts: not reported");
         let none = resolve(&AudioSettings::default(), &[]);
         assert!(none.output.is_none());
@@ -441,18 +399,11 @@ mod tests {
     }
 
     #[test]
-    fn a_chosen_channel_count_wins_over_the_receiver() {
-        let outputs = vec![hdmi("a", "HDMI 1", true, Some(eld(0x0f, 6)))];
-        let s = AudioSettings {
-            channels: ChannelChoice::Surround71,
-            ..AudioSettings::default()
-        };
-        assert_eq!(resolve(&s, &outputs).channels, 8);
-        let s = AudioSettings {
-            channels: ChannelChoice::Stereo,
-            ..AudioSettings::default()
-        };
-        assert_eq!(resolve(&s, &outputs).channels, 2);
+    fn only_a_chosen_speaker_layout_limits_the_channels() {
+        assert_eq!(
+            CHANNEL_CHOICES.map(ChannelChoice::limit),
+            [None, Some(2), Some(6), Some(8)]
+        );
     }
 
     #[test]
@@ -604,17 +555,7 @@ mod tests {
         let outputs = vec![hdmi("b", "HDMI 2", true, Some(eld(0x0f, 6)))];
         let r = resolve_on(&desktop(false), &pick("auto"), &outputs);
         assert_eq!(r.alsa_device(), None);
-        assert_eq!(r.channels, 2);
+        assert!(r.eld.is_none());
         assert_eq!(r.output_name(), "System default");
-    }
-
-    #[test]
-    fn passthrough_is_stored_but_ignored() {
-        let outputs = vec![hdmi("a", "HDMI 1", true, Some(eld(0x0f, 6)))];
-        let s = AudioSettings {
-            passthrough: true,
-            ..AudioSettings::default()
-        };
-        assert!(resolve(&s, &outputs).takes.is_empty());
     }
 }

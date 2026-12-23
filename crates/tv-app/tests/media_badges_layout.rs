@@ -30,7 +30,6 @@ fn settle(a: &mut App, st: &mut Stage, w: f32, h: f32) -> Boxes {
 
 fn details_of(st: &mut Stage, key: &str, w: f32, h: f32) -> Boxes {
     let mut a = App::stress();
-    a.env.audio.force(8, Vec::new());
     a.wait_loaded();
     a.open_details(&MediaId::new("demo", key));
     settle(&mut a, st, w, h)
@@ -120,7 +119,6 @@ fn search_rows_with_badges_keep_the_pills_off_the_title_and_runtime() {
     let mut failures = Vec::new();
     for (w, h) in sizes() {
         let mut a = App::stress();
-        a.env.audio.force(8, Vec::new());
         a.wait_loaded();
         a.search_for("paper");
         let mut boxes = settle(&mut a, &mut st, w, h);

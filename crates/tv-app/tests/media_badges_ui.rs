@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
+use glass_bench_render::Gpu;
+use glass_bench_render::image_out::write_png;
 use tv_app::app::App;
 use tv_app::data::{Data, default_registry};
 use tv_app::scenes::{SIZES, violations};
 use tv_app::stage::Stage;
 use tv_core::media::MediaId;
-use glass_bench_render::Gpu;
-use glass_bench_render::image_out::write_png;
 
 type Boxes = Vec<(String, f32, f32, f32, f32)>;
 
@@ -21,20 +21,7 @@ fn demo_id(n: u32) -> MediaId {
 }
 
 fn details_boxes(st: &mut Stage, id: &MediaId, w: f32, h: f32, shot: Option<&str>) -> Boxes {
-    details_with(st, id, w, h, shot, 8, Vec::new())
-}
-
-fn details_with(
-    st: &mut Stage,
-    id: &MediaId,
-    w: f32,
-    h: f32,
-    shot: Option<&str>,
-    channels: u32,
-    takes: Vec<tv_core::badges::Bitstream>,
-) -> Boxes {
     let mut a = App::with_data(Data::new(default_registry()));
-    a.env.audio.force(channels, takes);
     a.wait_loaded();
     a.open_details(id);
     for _ in 0..8 {
@@ -99,26 +86,6 @@ fn a_sd_item_shows_sd_and_no_hdr_badge() {
     assert!(boxes.iter().any(|b| b.0 == "AAC 2.0"));
     assert!(!boxes.iter().any(|b| b.0.contains("HDR")));
     assert!(!boxes.iter().any(|b| b.0 == "4K" || b.0 == "1080p"));
-}
-
-#[test]
-fn the_note_under_the_audio_line_says_what_this_box_plays() {
-    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
-    let lesser = details_with(&mut st, &demo_id(4), 1920.0, 1080.0, None, 6, Vec::new());
-    assert!(
-        lesser.iter().any(|b| b.0 == "plays as 5.1 on this box"),
-        "{lesser:?}"
-    );
-    let exact = details_with(
-        &mut st,
-        &demo_id(4),
-        1920.0,
-        1080.0,
-        None,
-        2,
-        vec![tv_core::badges::Bitstream::TrueHd],
-    );
-    assert!(!exact.iter().any(|b| b.0.contains("plays as")));
 }
 
 #[test]

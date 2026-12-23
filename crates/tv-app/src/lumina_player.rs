@@ -1046,10 +1046,9 @@ impl Player for LuminaPlayer {
         }
     }
 
-    fn set_audio_target(&mut self, target: &tv_core::audio::settings::SinkTarget, channels: u32) {
+    fn set_audio_target(&mut self, target: &tv_core::audio::settings::SinkTarget) {
         use lumina_video_core::output_choice::{OutputChoice, choose};
         use tv_core::audio::settings::SinkTarget;
-        let _ = channels;
         choose(&match target {
             SinkTarget::SystemDefault | SinkTarget::Unset => OutputChoice::Default,
             SinkTarget::Named(n) => OutputChoice::Named(n.clone()),
@@ -1057,9 +1056,8 @@ impl Player for LuminaPlayer {
         });
     }
 
-    fn set_audio_output(&mut self, device: Option<&str>, channels: u32) {
+    fn set_audio_output(&mut self, device: Option<&str>) {
         use lumina_video_core::output_choice::{OutputChoice, choose};
-        let _ = channels;
         choose(&match device {
             Some(pcm) => OutputChoice::Alsa(pcm.to_string()),
             None => OutputChoice::Default,
@@ -1175,13 +1173,8 @@ impl Player for LuminaPlayer {
         }
         {
             out.decoder = self.core.as_ref().and_then(|c| c.decoder_pick());
-            out.sink_caps = self
-                .clock
-                .as_ref()
-                .and_then(|c| c.output_report())
-                .map(|l| format!("audio/x-raw, channels=(int)2, device={}", l.device));
+            out.audio_out = self.clock.as_ref().and_then(|c| c.pcm_out());
         }
-        out.sink_max_channels = Some(2);
         let s = self.shared.lock().unwrap();
         out.facts = s.facts.clone();
         out.shown = s.present.reading(self.stats.frames);

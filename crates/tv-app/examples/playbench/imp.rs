@@ -3,9 +3,9 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use glass_bench_render::{Gpu, SCENE_FORMAT};
 use tv_app::lumina_player::LuminaPlayer;
 use tv_app::player::Player;
-use glass_bench_render::{Gpu, SCENE_FORMAT};
 
 const FRAME_TICK: Duration = Duration::from_micros(16_667);
 
@@ -111,7 +111,9 @@ fn percentile(v: &mut [f64], p: f64) -> f64 {
 fn run(gpu: &Arc<Gpu>, clip: &Clip, measure_secs: f64) -> String {
     match std::env::var("PLAYBENCH_SINK").ok() {
         Some(device) => {
-            lumina_video_core::audio_output::set_preferred_output(lumina_video_core::audio_output::find_output_id(&device));
+            lumina_video_core::audio_output::set_preferred_output(
+                lumina_video_core::audio_output::find_output_id(&device),
+            );
         }
         None => lumina_video_core::audio_output::set_null_output(true),
     }
@@ -161,7 +163,7 @@ fn run(gpu: &Arc<Gpu>, clip: &Clip, measure_secs: f64) -> String {
     let max = pulls.iter().cloned().fold(0.0, f64::max);
     let dropped = (media_secs * 24.0 - delivered as f64).max(0.0);
     let rate = media_secs / wall;
-    let sink = p.reading().sink_caps;
+    let sink = p.reading().audio_out.map(|o| o.display());
     let decoder = p.reading().decoder.map(|d| d.element).unwrap_or_default();
     println!(
         "   decoder {decoder} audio output {}",

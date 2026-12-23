@@ -547,34 +547,6 @@ fn nits_text(n: f32) -> String {
     }
 }
 
-fn sink_channels(caps: &str) -> Option<u32> {
-    let at = caps.find("channels=")?;
-    let rest = &caps[at + "channels=".len()..];
-    let digits: String = rest
-        .chars()
-        .skip_while(|c| !c.is_ascii_digit())
-        .take_while(|c| c.is_ascii_digit())
-        .collect();
-    digits.parse().ok()
-}
-
-fn sink_text(r: &PipelineReading) -> String {
-    match r.sink_caps.as_deref() {
-        Some(caps) if caps.starts_with("audio/x-raw") => match sink_channels(caps) {
-            Some(n) => format!("PCM {}", channel_layout(n)),
-            None => "PCM".into(),
-        },
-        Some(caps) => {
-            let media = caps.split(',').next().unwrap_or(caps).trim();
-            format!("bitstream {media}")
-        }
-        None => match r.sink_max_channels {
-            Some(n) => format!("PCM, up to {}", channel_layout(n)),
-            None => UNKNOWN.into(),
-        },
-    }
-}
-
 fn audio(i: &Inputs) -> Section {
     let mut rows = Vec::new();
     match i.audio {
@@ -602,38 +574,24 @@ fn audio(i: &Inputs) -> Section {
         }
         None => rows.push(row("Track", UNKNOWN)),
     }
-    let out = i
-        .reading
-        .presented
-        .as_ref()
-        .and_then(|p| p.audio_out.as_ref());
-    rows.push(row(
-        "Output",
-        match out {
-            Some(o) => o.display(),
-            None => sink_text(i.reading),
-        },
-    ));
-    let passthrough = match (out, i.reading.sink_caps.as_deref()) {
-        (Some(o), _) => Some(o.passthrough),
-        (None, Some(caps)) => Some(!caps.starts_with("audio/x-raw")),
-        (None, None) => None,
-    };
+    let out = i.reading.audio_out.as_ref();
+    rows.push(row("Output", or_unknown(out.map(|o| o.display()))));
     rows.push(row(
         "Passthrough",
-        match passthrough {
+        match out.map(|o| o.passthrough) {
             Some(true) => "On",
             Some(false) => "Off",
             None => UNKNOWN,
         },
     ));
-    if let (Some(t), Some(max)) = (i.audio, i.reading.sink_max_channels)
+    if let (Some(t), Some(out)) = (i.audio, out)
         && let Some(ch) = t.channels
-        && ch > max
+        && !out.passthrough
+        && ch > out.channels
     {
         rows.push(row(
             "Downmix",
-            format!("{} to {}", channel_layout(ch), channel_layout(max)),
+            format!("{} to {}", channel_layout(ch), channel_layout(out.channels)),
         ));
     }
     if let Some(p) = &i.audio_pick {
@@ -837,6 +795,15 @@ mod tests {
         t
     }
 
+    fn pcm_out(channels: u32) -> lumina_video_core::player_api::AudioOut {
+        lumina_video_core::player_api::AudioOut {
+            passthrough: false,
+            codec: "Dolby Digital Plus".into(),
+            channels,
+            atmos: false,
+        }
+    }
+
     fn reading() -> PipelineReading {
         PipelineReading {
             decoder: Some(DecoderPick::named("hwmedia:v4l2", true)),
@@ -846,8 +813,7 @@ mod tests {
             late_frames: Some(5),
             buffer_percent: Some(100),
             average_bitrate: Some(38_100_000),
-            sink_caps: Some("audio/x-raw, format=(string)S16LE, channels=(int)6".into()),
-            sink_max_channels: Some(6),
+            audio_out: Some(pcm_out(6)),
             ..Default::default()
         }
     }
@@ -1148,15 +1114,10 @@ mod tests {
             size: (3840, 1604),
             frame_rate: Some(23.976),
             audio_codec: Some("eac3".into()),
-            audio_out: Some(lumina_video_core::player_api::AudioOut {
-                passthrough: false,
-                codec: "Dolby Digital Plus".into(),
-                channels: 2,
-                atmos: false,
-            }),
             audio_plan: Default::default(),
             dolby_vision: None,
         });
+        r.audio_out = Some(pcm_out(2));
         let t = eac3_track();
         let mut inputs = base(Some(&s), &r, Some(&t));
         inputs.hdr.decision = Some(HdrDecision::Sdr(SdrReason::DisplayHasNoPq));
@@ -1200,7 +1161,7 @@ mod tests {
                 Some(23.976),
                 Default::default(),
             );
-            presented.audio_out = Some(lumina_video_core::player_api::AudioOut {
+            r.audio_out = Some(lumina_video_core::player_api::AudioOut {
                 passthrough,
                 codec: "Dolby Digital Plus".into(),
                 channels: if passthrough { 6 } else { 2 },
@@ -1304,8 +1265,7 @@ mod tests {
     fn a_seven_one_track_on_a_stereo_sink_shows_the_downmix_and_why_it_was_picked() {
         let s = hevc_hdr10();
         let mut r = reading();
-        r.sink_caps = Some("audio/x-raw, channels=(int)2".into());
-        r.sink_max_channels = Some(2);
+        r.audio_out = Some(pcm_out(2));
         let mut t = eac3_track();
         t.channels = Some(8);
         let mut default = Track::new(0, "audio");

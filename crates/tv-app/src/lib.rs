@@ -5,6 +5,7 @@ pub mod app_tile;
 pub mod art;
 pub mod art_size;
 pub mod audio_control;
+pub mod audio_outlook;
 pub mod bar_text;
 pub mod bench;
 pub mod busy;

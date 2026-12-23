@@ -143,7 +143,7 @@ fn mute_and_delay_apply_to_the_player_at_once() {
 }
 
 #[test]
-fn choosing_an_output_and_channels_reaches_the_player_and_the_badge_note_in_the_same_frame() {
+fn choosing_an_output_and_channels_reaches_the_player_and_the_speaker_limit() {
     let dir = tempfile::tempdir().unwrap();
     let mut a = app_with(dir.path(), Arc::new(FakeOutputs::new(outputs(true))));
     focus(&mut a, Row::Output);
@@ -152,21 +152,17 @@ fn choosing_an_output_and_channels_reaches_the_player_and_the_badge_note_in_the_
     a.press(Key::Down);
     a.press(Key::Select);
     assert_eq!(a.env.audio.settings.output, "vc4hdmi0:0");
-    assert_eq!(a.env.audio.max_channels(), 6);
+    assert_eq!(a.env.audio.speaker_limit(), None);
     assert!(
-        actions(&a).contains(&"audio_output Some(\"hw:CARD=vc4hdmi0,DEV=0\") 6".to_string()),
+        actions(&a).contains(&"audio_output Some(\"hw:CARD=vc4hdmi0,DEV=0\")".to_string()),
         "{:?}",
         actions(&a)
     );
     focus(&mut a, Row::Channels);
     a.press(Key::Right);
-    assert_eq!(a.env.audio.max_channels(), 2);
-    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
-    let _ = a.paint(&mut st, 1920.0, 1080.0);
-    assert_eq!(st.audio_output.0, 2);
+    assert_eq!(a.env.audio.speaker_limit(), Some(2));
     a.press(Key::Right);
-    let _ = a.paint(&mut st, 1920.0, 1080.0);
-    assert_eq!(st.audio_output.0, 6);
+    assert_eq!(a.env.audio.speaker_limit(), Some(6));
 }
 
 #[test]

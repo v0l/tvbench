@@ -246,7 +246,7 @@ fn every_stored_key_names_its_input_path_or_the_reason_it_has_none() {
         ("deinterlace", "kept: visible row, default Auto"),
         (
             "audio",
-            "kept: passthrough is shown on the Receiver row and not settable yet",
+            "kept: output, speakers, level and delay are user choices, what the output takes is read from the device",
         ),
         (
             "audio_output_preference",

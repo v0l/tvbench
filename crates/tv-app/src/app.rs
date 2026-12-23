@@ -583,6 +583,7 @@ impl App {
             self.toast(&msg);
         }
         self.env.audio.apply(&mut *self.playback.player);
+        self.env.audio.read_ability();
     }
 
     pub(crate) fn adopt_player_volume_now(&mut self) {
@@ -605,6 +606,7 @@ impl App {
                 Err(e) => self.toast(&format!("The output did not open: {e}")),
             }
         }
+        self.env.audio.poll_ability();
         self.audio_poll += dt;
         if self.audio_poll < 2.0 {
             return;
@@ -629,10 +631,12 @@ impl App {
             .map(|o| o.id.clone());
         if before != after {
             self.env.audio.apply(&mut *self.playback.player);
+            self.env.audio.read_ability();
         }
     }
 
     pub fn use_system_audio(&mut self) {
+        let reader = self.env.audio.reader();
         self.env.audio = crate::audio_control::AudioControl::system();
         self.env.audio.load_from(&crate::config::config_dir());
         self.controls.volume = self.env.audio.settings.volume;
@@ -641,6 +645,7 @@ impl App {
             self.toast(&n);
         }
         self.env.audio.apply(&mut *self.playback.player);
+        self.env.audio.use_reader(reader);
     }
 
     #[cfg(feature = "desktop")]
@@ -1266,6 +1271,7 @@ impl App {
                 } else {
                     from
                 };
+                self.env.audio.read_ability();
                 let view = DetailsView::new(*item, from, &self.env);
                 if self.details.is_empty() {
                     self.underlay_hide = Some(slot);
@@ -2042,8 +2048,12 @@ impl App {
             late_frames: Some(340),
             buffer_percent: Some(87),
             average_bitrate: Some(61_300_000),
-            sink_caps: Some("audio/x-raw, format=(string)S16LE, channels=(int)2".into()),
-            sink_max_channels: Some(2),
+            audio_out: Some(lumina_video_core::player_api::AudioOut {
+                passthrough: false,
+                codec: "TrueHD".into(),
+                channels: 2,
+                atmos: false,
+            }),
             ..Default::default()
         };
         if let Some(s) = self.playback.session.as_mut() {
@@ -2555,11 +2565,14 @@ impl App {
         layer: Option<lumina_video_core::player_builder::PresentedLayer>,
     ) {
         self.planner = crate::playback_options::planner_for(layer.clone());
+        let reader = crate::audio_outlook::reader_for(layer.clone());
         let player = crate::lumina_player::LuminaPlayer::new(gpu, glass_bench_render::SCENE_FORMAT)
             .with_presented_layer(layer);
         st.r.set_video(Some(std::sync::Arc::new(player.layer())));
         self.video_layer = Some(player.layer());
         self.playback = Playback::new(Box::new(player));
+        self.env.audio.apply(&mut *self.playback.player);
+        self.env.audio.use_reader(reader);
         self.lumina = true;
     }
 
@@ -2841,7 +2854,6 @@ impl App {
                 },
         );
         st.begin_frame(self.last_dt);
-        st.audio_output = (self.env.audio.max_channels(), self.env.audio.takes());
         st.wall = (self.wall_clock)();
         let mut p = Painter::new(w, h);
         if let Some(hole) = self.video_hole() {
@@ -3176,7 +3188,7 @@ impl App {
             url: url.to_string(),
             start_secs: 0,
             preference: self.env.audio.preference,
-            sink_max_channels: self.env.audio.max_channels(),
+            speaker_limit: self.env.audio.speaker_limit(),
         })
         .map(|options| crate::playback_options::rows(&options))
     }

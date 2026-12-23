@@ -61,7 +61,7 @@ impl DetailsView {
             76.0,
             4,
             f32::MAX,
-            true,
+            self.audio_note.text(&env.audio, &self.item.media),
         );
         let mut by = end + 34.0;
         if let Some(err) = &self.error {
