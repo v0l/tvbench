@@ -121,7 +121,7 @@ required-features = ["webos"]
 
 [features]
 default = ["desktop"]
-desktop = ["dep:winit", "dep:arboard", "lumina-video-core/default", "lumina-video-core/hwmedia", "dep:ffmpeg-next", "wgpu/vulkan"]
+desktop = ["dep:sharebench", "dep:tokio", "dep:winit", "dep:arboard", "lumina-video-core/default", "lumina-video-core/hwmedia", "dep:ffmpeg-next", "wgpu/vulkan"]
 os = ["tv-core/os", "dep:tvbench-apt-helper", "dep:drm"]
 direct-drm = ["desktop", "os", "wgpu/drm"]
 ios = ["dep:winit"]
@@ -149,6 +149,8 @@ glass_bench_render = { workspace = true, features = ["bundled-fonts", "dolby_vis
 glass_bench = { workspace = true, features = ["winit"] }
 lumina-video-core = { default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "2a14f22eb6db5afe9ff87364ff24083b79533ab3" }
 hwmedia = { git = "https://github.com/v0l/hwmedia", rev = "b8ac750c177c071d5d41ce9a6bffe5a0cd6d7a4c", default-features = false, features = ["webos"] }
+sharebench = { git = "https://github.com/v0l/sharebench", rev = "7a8ef4bd9af25366e9a14855656bb06b68ad333d", optional = true }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"], optional = true }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "metal", "dx12"] }
 winit = { version = "0.30", optional = true }
 anyhow = "1"

@@ -1,6 +1,7 @@
 pub mod connect;
 pub mod editor;
 pub mod manage;
+pub mod share;
 pub mod spec;
 
 #[cfg(test)]
