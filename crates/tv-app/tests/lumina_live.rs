@@ -64,9 +64,14 @@ fn lumina_plays_a_generated_mpeg_ts_file_without_a_vaapi_post_processor() {
         }
         failed.is_some() || positions > 5
     });
+    let overlay = tv_app::play_metrics::stats_lines(&Default::default(), Some(&player.reading()));
     player.stop();
     let _ = std::fs::remove_file(ts);
     assert!(failed.is_none(), "lumina failed: {failed:?}");
+    assert!(
+        overlay.iter().any(|l| l.contains("pos ")) && !overlay.join("\n").contains("pos 0.0 s"),
+        "{overlay:?}"
+    );
     assert!(
         positions > 5,
         "no playback progress ({positions} positions)"
