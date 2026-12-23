@@ -46,6 +46,22 @@ fn a_test_binary_without_a_config_dir_never_resolves_into_home() {
 }
 
 #[test]
+fn a_test_sandbox_lives_in_the_target_dir_and_the_next_run_removes_it() {
+    let home = tempfile::tempdir().unwrap();
+    let first = std::path::PathBuf::from(run_child(home.path(), None));
+    assert!(
+        first.starts_with(env!("CARGO_TARGET_TMPDIR")),
+        "{}",
+        first.display()
+    );
+    let second = std::path::PathBuf::from(run_child(home.path(), None));
+    assert_ne!(first, second);
+    if std::path::Path::new("/proc/self").exists() {
+        assert!(!first.exists(), "{}", first.display());
+    }
+}
+
+#[test]
 fn a_test_binary_with_a_config_dir_resolves_it() {
     let home = tempfile::tempdir().unwrap();
     let dir = tempfile::tempdir().unwrap();
