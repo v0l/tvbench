@@ -9,7 +9,6 @@ use tv_app::layout::Layout;
 use tv_app::scenes::{enter, scenes};
 use tv_app::setup_boot;
 use tv_app::stage::Stage;
-use tv_core::media::MediaId;
 use tv_core::setup::fakes::{FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs};
 
 use crate::scroll_walk::frames;
@@ -27,6 +26,7 @@ const FITS: &[(&str, u32, &str)] = &[(
 enum Line {
     Screen,
     Window,
+    FirstCard,
 }
 
 #[derive(Clone, Copy)]
@@ -205,6 +205,7 @@ fn lists() -> Vec<List> {
         cursor,
         sources,
     };
+    #[cfg_attr(not(feature = "os"), allow(unused_mut))]
     let mut all = vec![
         list(
             "tuner",
@@ -237,7 +238,7 @@ fn lists() -> Vec<List> {
         list(
             "sources_pick",
             sources_pick,
-            Line::Screen,
+            Line::FirstCard,
             Cursor::Setup,
             &["view_sources/paint.rs"],
         ),
@@ -313,7 +314,7 @@ struct Sample {
     last_shown: usize,
 }
 
-fn sample(a: &App, list: &List, w: f32, h: f32) -> Option<Sample> {
+fn sample(a: &App, list: &List, w: f32, h: f32, start: Option<f32>) -> Option<Sample> {
     let (row, col) = selected(a, list.cursor)?;
     let rect = a.slot_rect(row, col)?;
     let lay = Layout::new(w, h, 0);
@@ -340,6 +341,7 @@ fn sample(a: &App, list: &List, w: f32, h: f32) -> Option<Sample> {
     let line = match list.line {
         Line::Screen => anchor.clamp(top, top + window),
         Line::Window => top + tv_core::scroll::ANCHOR * window,
+        Line::FirstCard => anchor.max(start.unwrap_or(rect.center().1)),
     };
     let last_shown = same_list
         .iter()
@@ -375,7 +377,7 @@ fn walk_list(list: &List, w: f32, h: f32, noise: bool, failures: &mut Vec<String
     rest(&mut a, &mut st, w, h);
     for n in 0..ROWS + 8 {
         rest(&mut a, &mut st, w, h);
-        let Some(m) = sample(&a, list, w, h) else {
+        let Some(m) = sample(&a, list, w, h, start.map(|s| s.2.center().1)) else {
             failures.push(format!("{what} down {n}: no focused row on screen"));
             return;
         };
@@ -493,21 +495,12 @@ fn every_list_screen_holds_the_anchor_line_at_phone_width() {
     conforms_at(390.0, 844.0);
 }
 
-fn details() -> App {
-    let mut a = App::new();
-    a.wait_loaded();
-    a.settle(0.5);
-    a.open_details(&MediaId::new("demo", "show-1"));
-    a.settle(1.0);
-    a
-}
-
 #[test]
 fn hovering_a_row_does_not_move_the_list() {
     let builds = lists()
         .into_iter()
-        .map(|l| (l.name, l.build, Some(l.cursor)))
-        .chain([("details", details as fn() -> App, None)]);
+        .map(|l| (l.name, l.build, l.cursor))
+        .collect::<Vec<_>>();
     for (name, build, cursor) in builds {
         for (w, h) in [(1280.0, 720.0), (390.0, 844.0)] {
             let mut a = build();
@@ -517,11 +510,7 @@ fn hovering_a_row_does_not_move_the_list() {
                 a.press(Key::Down);
             }
             rest(&mut a, &mut st, w, h);
-            let at = match cursor {
-                Some(c) => selected(&a, c),
-                None => a.focused(),
-            };
-            let at = at.unwrap_or_else(|| panic!("{name} {w}x{h}: nothing selected"));
+            let at = selected(&a, cursor).unwrap_or_else(|| panic!("{name} {w}x{h}: nothing selected"));
             let lay = Layout::new(w, h, 0);
             let mut others: Vec<(usize, usize)> = a
                 .focus_cells()

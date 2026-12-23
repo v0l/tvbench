@@ -250,6 +250,11 @@ fn setup() -> App {
         a.step(1.0 / 60.0);
         std::thread::sleep(std::time::Duration::from_millis(3));
     }
+    for _ in 0..9 {
+        a.press(Key::Up);
+        a.step(1.0 / 60.0);
+    }
+    assert_eq!(a.setup_selected(), Some(0), "the picker starts at its top");
     a
 }
 

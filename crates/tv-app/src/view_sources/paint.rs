@@ -63,7 +63,8 @@ impl SourceUi {
         let spec = tv_core::scroll::ScrollSpec::new(
             total_bottom - top,
             bottom - top,
-            lay.anchor_within(top, bottom - top),
+            lay.anchor_within(top, bottom - top)
+                .max((place(0).center().1 - top) / (bottom - top)),
         );
         let followed = tv_core::scroll::scroll_target(&spec, sel_rect.y - top, sel_rect.h);
         let shift = if self.hits.held() {
