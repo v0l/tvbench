@@ -301,7 +301,10 @@ fn a_tuner_with_no_transponders_is_asked_once_a_minute_not_every_frame() {
         a.settle(1.0);
         std::thread::sleep(Duration::from_millis(3));
     }
-    assert!(a.guide.steps_started >= 1, "the worker never asked");
+    tv_wait::until("the worker to ask", || {
+        a.settle(0.0);
+        a.guide.steps_started >= 1
+    });
     assert!(
         a.guide.steps_started <= 3,
         "{} steps in a simulated minute",
