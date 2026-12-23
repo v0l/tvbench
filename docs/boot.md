@@ -37,6 +37,7 @@ Everything is kept on the data partition under `/data/tvbench/diag`, with a copy
 - `panic.txt`: written by the launcher's panic hook with thread, place, message, uptime and a backtrace.
 - `cores/`: core dumps from `/usr/libexec/tvbench-core`, one capped at 1/40 of the data partition, the two newest kept.
 - `boot-N.txt` and `/boot/tvbench-diag/last-boot.txt`: the boot record, at every boot.
+- `boots.txt`: one line per boot for the last 50, with the last 10 in `/boot/tvbench-diag/boots.txt`.
 - `pstore-N/`: kernel panic logs from RAM (`dtoverlay=ramoops`), saved at the next boot. A power loss leaves nothing.
 - `hdmi.txt`: the HDMI mode, bit depth and colour format from `tvbench-hdmi-link.service`.
 - `cec.txt`: CEC state, 15 s, 45 s and 135 s after boot.
@@ -61,7 +62,7 @@ After 3 launcher stops within 60 seconds the screen shows `The launcher stopped 
 
 ## Power
 
-A Pi 5 needs the official 27 W USB C supply (5 V 5 A). On a weak supply the firmware lowers the ARM clock, from 2.4 GHz to as low as 1.0 GHz, and playback stutters. Every 2 seconds the app reads the `rpi_volt` hwmon `in0_lcrit_alarm` and the firmware `get_throttled` file when the kernel has one. The first time in a boot that either reports undervoltage or throttling, now or since boot, a toast says "The power supply is too weak: the box is slowing itself down. Use the official 27 W supply." Settings, System and updates, About has a Power supply row (Good, Too weak now, Was too weak this boot, Unknown) with how many of the last boots had a weak supply, from `power-boots.txt` in the diag dir (one line per boot, the last 50). The notice only names the cause; the supply has to be changed.
+A Pi 5 needs the official 27 W USB C supply (5 V 5 A). On a weak supply the firmware lowers the ARM clock, from 2.4 GHz to as low as 1.0 GHz, and playback stutters. Every 2 seconds the app reads the `rpi_volt` hwmon `in0_lcrit_alarm` and the firmware `get_throttled` file when the kernel has one. The first time in a boot that either reports undervoltage or throttling, now or since boot, a toast says "The power supply is too weak: the box is slowing itself down. Use the official 27 W supply." Settings, System and updates, About has a Power supply row (Good, Too weak now, Was too weak this boot, Unknown) with how many of the last boots had a weak supply, from `power-boots.txt` in the diag dir (one line per boot, the last 50). After an unclean shutdown with undervoltage in the boot record, and no weak supply reported now, the toast says "The last start ended by a power drop. Try the official power supply." The notice only names the cause; the supply has to be changed.
 
 Watchdog and reboots: the bcm2835 watchdog holds at most 15 s, so a longer `RuntimeWatchdogSec` is wrapped by the driver and resets the board every 30 to 40 s while systemd feeds it. `RuntimeWatchdogSec=15` only makes PID 1 ping the hardware watchdog. `tvbench.service` has `StartLimitBurst=5` in 60 s with no start limit action. The only deliberate reboot is `tvbench-markgood` after 90 s without a first frame on a trial boot.
 

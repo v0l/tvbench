@@ -99,12 +99,13 @@ fn slow_images_do_not_stall_frames_and_arrive_with_a_fade() {
     *gate.0.lock().unwrap() = true;
     gate.1.notify_all();
 
-    let started = Instant::now();
     let mut loading_times = Vec::new();
-    while st.tex.in_flight() > 0 && started.elapsed() < Duration::from_secs(60) {
-        loading_times.push(frame(&mut app, &mut st));
-    }
-    assert!(st.tex.in_flight() == 0, "all images eventually arrive");
+    tv_wait::until("all images to arrive", || {
+        if st.tex.in_flight() > 0 {
+            loading_times.push(frame(&mut app, &mut st));
+        }
+        st.tex.in_flight() == 0
+    });
     assert!(st.tex.uploads_total > 5);
     assert!(
         st.tex.max_uploads_in_a_frame <= tv_app::textures::UPLOADS_PER_FRAME,
@@ -148,13 +149,10 @@ fn second_run_serves_everything_from_the_disk_cache_without_fetching() {
         .unwrap();
         let mut app = App::new();
         app.wait_loaded();
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(20) {
+        tv_wait::until("the first uploads", || {
             frame(&mut app, &mut st);
-            if st.tex.in_flight() == 0 && st.tex.uploads_total > 5 {
-                break;
-            }
-        }
+            st.tex.in_flight() == 0 && st.tex.uploads_total > 5
+        });
         if run == 0 {
             assert!(n.load(std::sync::atomic::Ordering::SeqCst) > 5);
             n.store(0, std::sync::atomic::Ordering::SeqCst);

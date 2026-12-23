@@ -51,6 +51,28 @@ fn panic_hook_writes_message_place_and_backtrace() {
 }
 
 #[test]
+fn the_system_row_says_how_often_the_box_restarted() {
+    let dir = scratch("restarts");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let line = |boot: u32, ago: u64| format!("boot={boot} time={}\n", now - ago);
+    let hint = |text: String| {
+        std::fs::write(dir.join("boots.txt"), text).unwrap();
+        SystemInfo::read(Some(&dir), Some(100), &dir.join("hwmon")).hint()
+    };
+    let steady = line(1, 9000) + &line(2, 7200) + &line(3, 600) + &line(4, 100);
+    assert!(hint(steady).ends_with("restarted 2 times in the last hour"));
+    assert!(hint(line(1, 100)).ends_with("restarted 0 times in the last hour"));
+    let old_jump = line(2, 8000) + &line(3, 9000) + &line(4, 100);
+    assert!(hint(old_jump).ends_with("restarted 1 time in the last hour"));
+    let backwards = line(2, 50) + &line(3, 100);
+    assert!(hint(backwards).ends_with("restart time unknown, the clock changed"));
+    assert!(hint(line(2, 90_000)).ends_with("restart time unknown, the clock changed"));
+}
+
+#[test]
 fn system_info_reads_boot_state_restarts_and_undervoltage() {
     let dir = scratch("info");
     std::fs::write(

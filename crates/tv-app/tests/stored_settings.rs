@@ -114,6 +114,7 @@ fn choosing_each_simple_row_default_through_the_keys_stores_the_default() {
         Pref::ReducedMotion,
         Pref::HighContrast,
         Pref::KeyHints,
+        Pref::DebugOverlay,
         Pref::Screensaver,
         Pref::Style,
     ] {
@@ -176,6 +177,10 @@ fn every_stored_key_names_its_input_path_or_the_reason_it_has_none() {
         (
             "key_hints",
             "Pref::KeyHints in choosing_each_simple_row_default",
+        ),
+        (
+            "debug_overlay",
+            "Pref::DebugOverlay in choosing_each_simple_row_default",
         ),
         (
             "screensaver",
@@ -301,6 +306,7 @@ fn pref_key(p: Pref) -> &'static str {
         Pref::ReducedMotion => "reduced_motion",
         Pref::HighContrast => "high_contrast",
         Pref::KeyHints => "key_hints",
+        Pref::DebugOverlay => "debug_overlay",
         Pref::Screensaver => "screensaver",
         Pref::Style => "style",
         _ => unreachable!(),

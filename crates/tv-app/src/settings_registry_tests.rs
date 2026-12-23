@@ -124,6 +124,7 @@ fn expected(p: Pref) -> (CategoryId, &'static str) {
         #[cfg(feature = "os")]
         Pref::Ssh | Pref::SshDetails => (SystemUpdates, "Remote access"),
         Pref::Logs | Pref::ClearCache => (SystemUpdates, "Diagnostics"),
+        Pref::DebugOverlay => (SystemUpdates, "Developer"),
     }
 }
 

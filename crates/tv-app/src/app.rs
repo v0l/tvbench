@@ -83,6 +83,7 @@ struct SimpleSettings {
     reduced: bool,
     high_contrast: bool,
     key_hints: bool,
+    debug_overlay: bool,
     scroll_anchor: f32,
     quality: &'static str,
     overscan: u32,
@@ -98,6 +99,7 @@ impl SimpleSettings {
             reduced: s.reduced,
             high_contrast: s.high_contrast,
             key_hints: s.key_hints,
+            debug_overlay: s.debug_overlay,
             scroll_anchor: s.scroll_anchor,
             quality: crate::view_settings::quality_key(s.quality),
             overscan: s.overscan,
@@ -114,6 +116,7 @@ impl SimpleSettings {
             ("reduced_motion", json!(self.reduced)),
             ("high_contrast", json!(self.high_contrast)),
             ("key_hints", json!(self.key_hints)),
+            ("debug_overlay", json!(self.debug_overlay)),
             ("scroll_anchor", json!(self.scroll_anchor)),
             ("quality", json!(self.quality)),
             ("safe_area", json!(self.overscan)),
@@ -1590,6 +1593,10 @@ impl App {
         if let Some(v) = stored("high_contrast").and_then(|v| v.as_bool()) {
             s.high_contrast = v;
         }
+        if let Some(v) = stored("debug_overlay").and_then(|v| v.as_bool()) {
+            s.debug_overlay = v;
+            self.debug_osd.shown |= v;
+        }
         if let Some(v) = stored("key_hints").and_then(|v| v.as_bool()) {
             s.key_hints = v;
         }
@@ -2121,11 +2128,13 @@ impl App {
     }
 
     pub fn start_playback_for_scene_wait(&mut self) {
-        let t = std::time::Instant::now();
-        while self.playback.is_resolving() && t.elapsed() < std::time::Duration::from_secs(10) {
-            self.step(0.0);
-            std::thread::sleep(std::time::Duration::from_millis(2));
-        }
+        tv_wait::until("the source to resolve", || {
+            let resolving = self.playback.is_resolving();
+            if resolving {
+                self.step(0.0);
+            }
+            !resolving
+        });
         self.step(1.0 / 60.0);
     }
 
@@ -2165,6 +2174,9 @@ impl App {
     }
 
     pub fn metrics_log_line(&mut self, now_secs: f64) -> Option<String> {
+        if !self.debug_osd.sample_due(now_secs) {
+            return None;
+        }
         let stats = self.play_stats()?;
         self.debug_osd.log_due(now_secs, &stats)
     }
@@ -2750,7 +2762,16 @@ impl App {
         })
     }
 
+    pub fn note_sleep(&mut self, planned: std::time::Duration) {
+        self.debug_osd.ui.sleeping(planned);
+    }
+
+    pub fn note_frame_parts(&mut self, build_ms: f32, render_ms: f32, present_ms: f32) {
+        self.debug_osd.ui.parts(build_ms, render_ms, present_ms);
+    }
+
     pub fn note_frame(&mut self, ms: f32) {
+        self.debug_osd.first_frame_ms = self.playback.zap.total_ms();
         self.debug_osd
             .frame(self.now as f64, ms, self.last_dt * 1000.0);
         let sig = (
@@ -2978,13 +2999,10 @@ impl App {
     }
 
     pub fn wait_sources_idle(&mut self) {
-        for _ in 0..600 {
+        tv_wait::until("the sources editor to be idle", || {
             self.step(1.0 / 60.0);
-            if !self.sources_editor().is_some_and(|e| e.is_waiting()) {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+            !self.sources_editor().is_some_and(|e| e.is_waiting())
+        });
     }
 
     pub fn open_home(&mut self) {
@@ -3001,12 +3019,24 @@ impl App {
     }
 
     pub fn wait_loaded(&mut self) {
+        tv_wait::until("the app to stop loading", || self.loaded_step());
+        self.step(1.0 / 60.0);
+    }
+
+    pub fn wait_loaded_within(&mut self, limit: std::time::Duration) {
         let t = std::time::Instant::now();
-        while self.is_busy() && t.elapsed() < std::time::Duration::from_secs(20) {
-            self.step(1.0 / 60.0);
+        while !self.loaded_step() && t.elapsed() < limit {
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
         self.step(1.0 / 60.0);
+    }
+
+    fn loaded_step(&mut self) -> bool {
+        let busy = self.is_busy();
+        if busy {
+            self.step(1.0 / 60.0);
+        }
+        !busy
     }
 
     pub fn is_busy(&self) -> bool {

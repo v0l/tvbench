@@ -14,7 +14,7 @@ Grouped by what a person is looking for, not by the module that owns the code. S
 | Subtitles | Text, Placement and timing | how subtitles look and when they show |
 | Accessibility | one section, no heading | motion, contrast and the key hints at the bottom |
 | Remote and network | Remote, TV control, Network | phone remote, and with the `os` feature HDMI CEC, Wi-Fi and address |
-| System and updates | Updates, About, Power, Remote access, Diagnostics | app and system updates, version, benchmark, SSH, logs, cache |
+| System and updates | Updates, About, Power, Remote access, Diagnostics, Developer | app and system updates, version, benchmark, SSH, logs, cache |
 
 Rules the registry tests hold:
 
@@ -109,6 +109,7 @@ Old is the category before this change. Shown when: always, `os` (built with the
 | SSH connection | `SshDetails` | System | System and updates | Remote access | Open | `os` | not stored |
 | Logs | `Logs` | System | System and updates | Diagnostics | Open | always | not stored |
 | Clear cache | `ClearCache` | System | System and updates | Diagnostics | Action: Clear | always | not stored |
+| Debug overlay at start | `DebugOverlay` | none | System and updates | Developer | Toggle | always | `debug_overlay` |
 
 Quality and Render scale stay two rows in one section. One merged control would lose the pairs the old build could store (High at 50 percent), and the keys `quality` and `render_scale` stay as they are.
 

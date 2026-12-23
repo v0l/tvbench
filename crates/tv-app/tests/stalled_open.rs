@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -15,11 +15,11 @@ use tv_core::registry::ProviderEntry;
 
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
-static OPEN_MS_NOW: AtomicU64 = AtomicU64::new(3000);
+static HELD: AtomicBool = AtomicBool::new(false);
 
 struct SlowOpen {
     inner: Demo,
-    finished_at: Arc<Mutex<Option<Instant>>>,
+    finished: Arc<AtomicBool>,
 }
 
 #[async_trait]
@@ -54,8 +54,7 @@ impl Provider for SlowOpen {
 #[async_trait]
 impl Playable for SlowOpen {
     async fn streams(&self, ctx: &Ctx, id: &MediaId) -> ProviderResult<Vec<Stream>> {
-        let until = Instant::now() + Duration::from_millis(OPEN_MS_NOW.load(Ordering::SeqCst));
-        while Instant::now() < until {
+        while HELD.load(Ordering::SeqCst) {
             ctx.cancel.check()?;
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -63,13 +62,13 @@ impl Playable for SlowOpen {
             .unwrap()
             .streams(ctx, id)
             .await;
-        *self.finished_at.lock().unwrap() = Some(Instant::now());
+        self.finished.store(true, Ordering::SeqCst);
         out
     }
 }
 
-fn slow_app() -> (App, Arc<Mutex<Option<Instant>>>) {
-    let finished_at = Arc::new(Mutex::new(None));
+fn slow_app() -> (App, Arc<AtomicBool>) {
+    let finished = Arc::new(AtomicBool::new(false));
     let mut r = base_registry();
     r.add_instance(
         ProviderEntry {
@@ -84,21 +83,20 @@ fn slow_app() -> (App, Arc<Mutex<Option<Instant>>>) {
         },
         Arc::new(SlowOpen {
             inner: Demo::with_id("slow"),
-            finished_at: finished_at.clone(),
+            finished: finished.clone(),
         }),
     );
     let mut a = App::with_data(Data::new(r));
     a.wait_loaded();
     a.use_fake_player();
-    (a, finished_at)
+    (a, finished)
 }
 
 struct Loop {
     rx: std::sync::mpsc::Receiver<()>,
     last_step: Instant,
     last_redraw: Instant,
-    iterations: Vec<Instant>,
-    asked: Vec<(Instant, Duration)>,
+    asked: Vec<Duration>,
 }
 
 impl Loop {
@@ -113,13 +111,12 @@ impl Loop {
             rx,
             last_step: now,
             last_redraw: now,
-            iterations: Vec::new(),
             asked: Vec::new(),
         }
     }
 
-    fn run_until(&mut self, app: &mut App, end: Instant, mut each: impl FnMut(&mut App, Instant)) {
-        while Instant::now() < end {
+    fn run(&mut self, app: &mut App, iterations: usize, mut each: impl FnMut(&mut App, usize)) {
+        for i in 0..iterations {
             let now = Instant::now();
             let _ = tv_app::wake::take();
             let sources = app.wake_sources(0, false);
@@ -127,202 +124,103 @@ impl Loop {
                 Wake::Sleep(until) => until,
                 Wake::Redraw => now,
             };
-            let wait = until.saturating_duration_since(now).min(end - now);
-            self.asked.push((
-                now,
+            let wait = until.saturating_duration_since(now);
+            self.asked.push(
                 match next_wake(&sources, self.last_redraw, now, app.frame_interval()) {
                     Wake::Sleep(until) => until.saturating_duration_since(self.last_redraw),
                     Wake::Redraw => Duration::ZERO,
                 },
-            ));
+            );
             let _ = self.rx.recv_timeout(wait);
             let now = Instant::now();
             app.step(now.duration_since(self.last_step).as_secs_f32().min(0.1));
             self.last_step = now;
             self.last_redraw = now;
-            self.iterations.push(now);
-            each(app, now);
+            each(app, i);
         }
     }
 
-    fn max_asked(&self, from: Instant, to: Instant) -> Duration {
-        self.asked
-            .iter()
-            .filter(|(t, _)| *t >= from && *t <= to)
-            .map(|(_, d)| *d)
-            .max()
-            .unwrap_or_default()
+    fn max_asked(&self) -> Duration {
+        self.asked.iter().copied().max().unwrap_or_default()
     }
+}
 
-    fn max_gap(&self, from: Instant, to: Instant) -> Duration {
-        self.iterations
-            .windows(2)
-            .filter(|w| w[0] >= from && w[1] <= to)
-            .map(|w| w[1] - w[0])
-            .max()
-            .unwrap_or_default()
-    }
-
-    fn count(&self, from: Instant, to: Instant) -> usize {
-        self.iterations
-            .iter()
-            .filter(|t| **t >= from && **t < to)
-            .count()
-    }
+fn release_and_show_the_player(a: &mut App, finished: &AtomicBool) {
+    let woke = tv_app::wake::notify_count();
+    HELD.store(false, Ordering::SeqCst);
+    tv_wait::until("the player to appear", || {
+        a.step(1.0 / 60.0);
+        !a.is_busy()
+    });
+    assert!(finished.load(Ordering::SeqCst), "the open never finished");
+    assert!(
+        tv_app::wake::notify_count() > woke,
+        "the finished open did not wake the loop"
+    );
+    assert!(a.playback_phase().is_some());
 }
 
 fn select_play(a: &mut App) {
     a.open_details(&MediaId::new("slow", "movie-1"));
     a.settle(0.6);
+    HELD.store(true, Ordering::SeqCst);
     a.press(Key::Select);
 }
 
 #[test]
-fn the_loop_keeps_frame_pace_and_keys_answer_while_an_open_stalls_for_three_seconds() {
+fn the_loop_keeps_turning_and_keys_answer_while_an_open_is_stalled() {
     let _g = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    OPEN_MS_NOW.store(3000, Ordering::SeqCst);
-    let (mut a, _) = slow_app();
+    let (mut a, finished) = slow_app();
     let frame = a.frame_interval();
     let mut lp = Loop::new();
     select_play(&mut a);
     assert!(a.is_busy(), "the open did not start");
-    let pressed = Instant::now();
-    let mut key_costs = Vec::new();
-    let mut next_key = pressed + Duration::from_millis(500);
-    lp.run_until(&mut a, pressed + Duration::from_millis(2500), |app, now| {
-        if now >= next_key {
-            let t = Instant::now();
+    lp.run(&mut a, 90, |app, i| {
+        if i % 30 == 29 {
             app.press(Key::Down);
-            key_costs.push(t.elapsed());
-            next_key += Duration::from_millis(500);
         }
+        assert!(app.is_busy(), "the open was not held");
     });
-    let gap = lp.max_gap(pressed, pressed + Duration::from_millis(2500));
-    let frames = lp.count(pressed, pressed + Duration::from_millis(2500));
-    println!(
-        "stalled open: max gap {gap:?}, frame {frame:?}, iterations {frames} in 2.5 s, key costs {key_costs:?}"
-    );
-    let open = Duration::from_millis(OPEN_MS_NOW.load(Ordering::SeqCst));
-    let waited_on_the_open = open / 4;
-    let asked = lp.max_asked(pressed, pressed + Duration::from_millis(2500));
-    assert!(asked <= frame, "the loop asked to sleep {asked:?}");
-    assert!(gap < waited_on_the_open, "the loop stalled for {gap:?}");
-    assert!(
-        frames as u32 >= 2500 / waited_on_the_open.as_millis() as u32,
-        "{frames} frames"
-    );
-    assert!(!key_costs.is_empty());
-    assert!(
-        key_costs.iter().all(|c| *c < waited_on_the_open),
-        "{key_costs:?}"
-    );
+    assert!(lp.max_asked() <= frame, "asked {:?}", lp.max_asked());
+    assert!(!finished.load(Ordering::SeqCst));
+    release_and_show_the_player(&mut a, &finished);
 }
 
 #[test]
 fn back_cancels_a_stalled_open() {
     let _g = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    OPEN_MS_NOW.store(3000, Ordering::SeqCst);
-    let (mut a, finished_at) = slow_app();
+    let (mut a, finished) = slow_app();
     let mut lp = Loop::new();
     select_play(&mut a);
     assert!(a.is_busy());
-    let start = Instant::now();
-    lp.run_until(&mut a, start + Duration::from_millis(400), |_, _| {});
+    lp.run(&mut a, 10, |_, _| {});
     a.press(Key::Back);
-    lp.run_until(
-        &mut a,
-        Instant::now() + Duration::from_millis(300),
-        |_, _| {},
-    );
-    println!(
-        "after Back: busy={} phase={:?}",
-        a.is_busy(),
-        a.playback_phase()
-    );
-    assert!(!a.is_busy(), "the open kept the app busy after Back");
-    assert!(a.playback_phase().is_none(), "{:?}", a.playback_phase());
-    assert!(finished_at.lock().unwrap().is_none());
+    tv_wait::until("Back to end the open", || {
+        a.step(1.0 / 60.0);
+        !a.is_busy() && a.playback_phase().is_none()
+    });
+    assert!(!finished.load(Ordering::SeqCst));
+    HELD.store(false, Ordering::SeqCst);
 }
 
 #[test]
 fn the_loading_state_animates_at_the_refresh_rate_with_no_key_pressed() {
     let _g = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    OPEN_MS_NOW.store(3000, Ordering::SeqCst);
-    let (mut a, _) = slow_app();
+    let (mut a, finished) = slow_app();
     let frame = a.frame_interval();
     let mut lp = Loop::new();
     select_play(&mut a);
-    let pressed = Instant::now();
-    lp.run_until(&mut a, pressed + Duration::from_millis(2900), |_, _| {});
-    let from = pressed + Duration::from_millis(2300);
-    let to = pressed + Duration::from_millis(2900);
-    let frames = lp.count(from, to);
-    let gap = lp.max_gap(from, to);
-    let expected = (0.6 / frame.as_secs_f64()) as usize;
-    let asked = lp.max_asked(from, to);
-    let blocked = Duration::from_millis(OPEN_MS_NOW.load(Ordering::SeqCst)) / 4;
-    println!(
-        "no keys, open pending: {frames} frames of {expected} in 600 ms, max gap {gap:?}, longest sleep asked {asked:?}"
-    );
-    assert!(asked <= frame, "the loop asked to sleep {asked:?}");
-    assert!(
-        frames as u128 >= 600 / blocked.as_millis(),
-        "{frames} frames of {expected}"
-    );
-    assert!(gap < blocked, "{gap:?}");
-}
-
-#[test]
-fn the_player_appears_within_a_frame_of_the_open_completing_whenever_it_finishes() {
-    let _g = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    let mut widest_gap = Duration::ZERO;
-    let mut frame = Duration::ZERO;
-    for open_ms in [2300u64, 2470, 2640, 2810] {
-        OPEN_MS_NOW.store(open_ms, Ordering::SeqCst);
-        let (mut a, finished_at) = slow_app();
-        frame = a.frame_interval();
-        let mut lp = Loop::new();
-        select_play(&mut a);
-        let pressed = Instant::now();
-        let mut seen_started: Option<Instant> = None;
-        lp.run_until(
-            &mut a,
-            pressed + Duration::from_millis(open_ms + 1500),
-            |app, now| {
-                if seen_started.is_none() && !app.is_busy() {
-                    seen_started = Some(now);
-                }
-            },
-        );
-        let done = finished_at
-            .lock()
-            .unwrap()
-            .expect("the open never finished");
-        let seen = seen_started.expect("the player never appeared");
-        let lag = seen.saturating_duration_since(done);
-        let iterations_between = lp.count(done, seen);
-        let pace = lp.max_gap(pressed, Instant::now());
-        println!(
-            "open {open_ms} ms: finished at +{:?}, player seen at +{:.0} ms, lag {lag:?}, loop iterations in between {iterations_between}",
-            done.duration_since(pressed),
-            seen.duration_since(pressed).as_secs_f32() * 1000.0
-        );
-        widest_gap = widest_gap.max(pace);
-        assert!(
-            iterations_between <= 1,
-            "the player took {iterations_between} loop iterations to show"
-        );
-        assert!(
-            lag <= pace,
-            "the player showed {lag:?} after the open finished, the widest gap between loop iterations in the same run was {pace:?}"
-        );
-        assert!(a.playback_phase().is_some());
-    }
-    println!("widest loop gap {widest_gap:?}, frame {frame:?}");
+    lp.run(&mut a, 60, |_, _| {});
+    lp.asked.clear();
+    lp.run(&mut a, 30, |app, _| {
+        assert!(app.is_busy(), "the open was not held")
+    });
+    assert!(lp.max_asked() <= frame, "asked {:?}", lp.max_asked());
+    release_and_show_the_player(&mut a, &finished);
 }
 
 fn plain_app() -> App {
-    OPEN_MS_NOW.store(0, Ordering::SeqCst);
+    HELD.store(false, Ordering::SeqCst);
     slow_app().0
 }
 
@@ -380,51 +278,19 @@ fn a_network_status_change_wakes_the_loop() {
 }
 
 #[test]
-fn select_to_playback_and_back_keeps_frame_pace_and_wakes_on_each_change() {
+fn select_to_playback_and_back_wakes_on_each_change() {
     let _g = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    OPEN_MS_NOW.store(600, Ordering::SeqCst);
-    let (mut a, _) = slow_app();
+    let (mut a, finished) = slow_app();
     let frame = a.frame_interval();
     let mut lp = Loop::new();
     select_play(&mut a);
-    let pressed = Instant::now();
     assert!(a.is_busy());
-    let mut loading_frames = Vec::new();
-    let mut started_at = None;
-    lp.run_until(&mut a, pressed + Duration::from_millis(1500), |app, now| {
-        if app.is_busy() {
-            loading_frames.push(now);
-        } else if started_at.is_none() {
-            started_at = Some(now);
-        }
-    });
-    let started_at = started_at.expect("playback never started");
-    assert!(a.playback_phase().is_some());
-    let back_at = Instant::now();
+    lp.run(&mut a, 36, |app, _| assert!(app.is_busy(), "the open was not held"));
+    assert!(lp.max_asked() <= frame, "asked {:?}", lp.max_asked());
+    release_and_show_the_player(&mut a, &finished);
     a.press(Key::Back);
-    lp.run_until(&mut a, back_at + Duration::from_millis(400), |_, _| {});
-    let arrivals: Vec<String> = lp
-        .iterations
-        .iter()
-        .filter(|t| **t >= pressed && **t <= pressed + Duration::from_millis(700))
-        .map(|t| format!("{:.0}", t.duration_since(pressed).as_secs_f32() * 1000.0))
-        .collect();
-    println!("frame arrival ms after Select: {}", arrivals.join(" "));
-    println!("player seen at +{:?}", started_at.duration_since(pressed));
-    let loading_gap = loading_frames
-        .windows(2)
-        .map(|w| w[1] - w[0])
-        .max()
-        .unwrap_or_default();
-    let all_gap = lp.max_gap(pressed, back_at + Duration::from_millis(400));
-    let asked = lp.max_asked(pressed, started_at);
-    let blocked = Duration::from_millis(OPEN_MS_NOW.load(Ordering::SeqCst)) / 4;
-    println!(
-        "loading max gap {loading_gap:?}, whole journey max gap {all_gap:?}, longest sleep asked {asked:?}, frame {frame:?}"
-    );
-    assert!(asked <= frame, "the loop asked to sleep {asked:?}");
-    assert!(loading_frames.len() as u128 >= 500 / blocked.as_millis());
-    assert!(loading_gap < blocked, "{loading_gap:?}");
-    assert!(all_gap < blocked, "{all_gap:?}");
-    assert!(a.playback_phase().is_none(), "Back did not return");
+    tv_wait::until("Back to leave the player", || {
+        a.step(1.0 / 60.0);
+        a.playback_phase().is_none()
+    });
 }

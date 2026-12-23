@@ -2,7 +2,7 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use tv_app::app::App;
 use tv_app::data::Data;
@@ -255,30 +255,22 @@ fn opening_details_queues_that_item_ahead_of_everything_else() {
     set_mode(e.config(), "folder", Mode::Off).unwrap();
     let item = MediaItem::new(MediaId::new("folder", "focused"), MediaKind::Movie, "Focused Film");
     a.open_details_item(item);
-    let t = Instant::now();
-    let mut row = None;
-    while t.elapsed() < Duration::from_secs(5) {
+    for _ in 0..60 {
         a.step(1.0 / 60.0);
-        row = e.library().work_get("folder", "folder:focused");
-        if row.is_some() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(row.is_none(), "nothing is queued while the setting is off");
+    assert!(
+        e.library().work_get("folder", "folder:focused").is_none(),
+        "nothing is queued while the setting is off"
+    );
     set_mode(e.config(), "folder", Mode::Tmdb).unwrap();
     let item = MediaItem::new(MediaId::new("folder", "focused2"), MediaKind::Movie, "Focused Film");
     a.open_details_item(item);
-    let t = Instant::now();
     let mut found = None;
-    while t.elapsed() < Duration::from_secs(5) {
+    tv_wait::until("the details item to be queued", || {
         a.step(1.0 / 60.0);
         found = e.library().work_get("folder", "folder:focused2");
-        if found.is_some() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
+        found.is_some()
+    });
     let row = found.expect("the details item was queued");
     assert!(row.priority >= tv_store::work::PRIORITY_DETAILS || row.state != tv_store::WorkState::Pending);
     let counts = Arc::new(AtomicUsize::new(0));

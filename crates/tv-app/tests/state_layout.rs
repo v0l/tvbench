@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 mod registry;
 
@@ -41,7 +40,6 @@ struct Entry {
     clipped: bool,
     scroll: Scroll,
     focusable: bool,
-    phone_ready: bool,
     build: fn() -> App,
 }
 
@@ -468,15 +466,11 @@ fn sources() -> App {
 fn sources_pick() -> App {
     tv_providers::lan::isolate(true);
     let mut app = on_scene("sources_add");
-    let t = std::time::Instant::now();
-    while app
-        .sources_editor()
-        .is_none_or(|e| e.is_detecting() || e.searches().is_empty())
-        && t.elapsed() < Duration::from_secs(20)
-    {
+    tv_wait::until("the source search to finish", || {
         app.step(1.0 / 60.0);
-        std::thread::sleep(Duration::from_millis(3));
-    }
+        app.sources_editor()
+            .is_some_and(|e| !e.is_detecting() && !e.searches().is_empty())
+    });
     app
 }
 
@@ -558,13 +552,10 @@ fn playback_options() -> App {
         "Evening Orchestra (2023)",
     );
     app.open_playback_options(item);
-    for _ in 0..200 {
+    tv_wait::until("the playback options to load", || {
         app.step(1.0 / 60.0);
-        if !app.panel_busy() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+        !app.panel_busy()
+    });
     app.settle(0.5);
     assert!(app.panel_open());
     assert_eq!(app.panel_rows().len(), 9, "{:?}", app.panel_rows());
@@ -665,13 +656,10 @@ fn fixmatch() -> App {
         "Evening Orchestra (2023)",
     );
     app.open_fix_match_with(item, enricher);
-    for _ in 0..200 {
+    tv_wait::until("the matches to load", || {
         app.step(1.0 / 60.0);
-        if !app.panel_busy() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+        !app.panel_busy()
+    });
     app.settle(0.5);
     assert!(app.panel_open());
     assert!(app.panel_rows().len() >= 5, "{:?}", app.panel_rows());
@@ -712,13 +700,10 @@ fn setup() -> App {
     let factory = setup_boot::factory(fake_specs(), conns, dir);
     let mut app = App::new();
     app.begin_setup(runner, factory);
-    let t = std::time::Instant::now();
-    while app.setup_editor().is_none_or(|e| e.detected().len() < 3)
-        && t.elapsed() < Duration::from_secs(20)
-    {
+    tv_wait::until("three detected sources", || {
         app.step(1.0 / 60.0);
-        std::thread::sleep(Duration::from_millis(3));
-    }
+        app.setup_editor().is_some_and(|e| e.detected().len() >= 3)
+    });
     app
 }
 
@@ -887,7 +872,6 @@ fn entries() -> Vec<Entry> {
         clipped,
         scroll,
         focusable: name != "scan" && name != "scan_from_add",
-        phone_ready: name != "home",
         build,
     };
     let rows = Scroll::Rows("rows slide sideways to keep the focused card in view");
@@ -972,6 +956,11 @@ fn layout_shapes() -> Vec<(f32, f32)> {
     out
 }
 
+fn home_rails_top(w: f32, h: f32) -> f32 {
+    let lay = tv_app::layout::Layout::new(w, h, 0);
+    (lay.rows_base() - tv_app::view_home::RAIL_HEAD) * lay.scale
+}
+
 fn run_on(names: &[&str], shapes: &[(f32, f32)]) {
     let mut st = stage();
     let all = entries();
@@ -985,11 +974,12 @@ fn run_on(names: &[&str], shapes: &[(f32, f32)]) {
         let mut screen_samples = 0;
         let mut screen_cells = 0;
         for &(w, h) in shapes {
-            if w < 600.0 && !entry.phone_ready {
-                continue;
-            }
             let mut app = (entry.build)();
-            let rows_from = if entry.clipped { h * 0.4 } else { h };
+            let rows_from = match entry.name {
+                "home" => home_rails_top(w, h),
+                _ if entry.clipped => h * 0.4,
+                _ => h,
+            };
             let (t, found) =
                 check_states(entry.name, &mut app, &mut st, w, h, rows_from, entry.scroll);
             failures.extend(found);
@@ -1442,6 +1432,34 @@ fn the_metadata_and_fix_match_panels_are_checked_with_the_back_pill() {
                 boxes.iter().any(|b| b.0 == "Back"),
                 "no pill box at {w}x{h}"
             );
+        }
+    }
+}
+
+#[test]
+fn the_power_notices_fit_the_screen_at_every_size() {
+    let mut st = stage();
+    for text in [tv_core::power::WEAK_SUPPLY, tv_core::power::POWER_DROP] {
+        let mut app = home();
+        for (w, h) in SHAPES {
+            app.show_toast(text);
+            for _ in 0..8 {
+                frame(&mut app, &mut st, w, h);
+            }
+            let boxes = frame(&mut app, &mut st, w, h);
+            let said: Vec<_> = boxes
+                .iter()
+                .filter(|b| !b.0.is_empty() && text.contains(b.0.as_str()))
+                .filter(|b| b.0.len() > 20)
+                .collect();
+            assert!(!said.is_empty(), "no notice at {w}x{h}: {boxes:?}");
+            for b in said {
+                assert!(
+                    b.1 >= 0.0 && b.2 >= 0.0 && b.1 + b.3 <= w && b.2 + b.4 <= h,
+                    "notice off screen at {w}x{h}: {b:?}"
+                );
+            }
+            write_still(&mut st, &mut app, w, h, &format!("power_{}", text.len()));
         }
     }
 }

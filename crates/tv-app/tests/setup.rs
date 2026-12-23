@@ -1,4 +1,5 @@
 use std::sync::Arc;
+#[cfg(feature = "os")]
 use std::time::Duration;
 
 use glass_bench_core::focus::Key;
@@ -13,11 +14,14 @@ fn temp(name: &str) -> std::path::PathBuf {
     d
 }
 
-fn wait(app: &mut App, _what: &str, f: impl Fn(&App) -> bool) {
-    while !f(app) {
-        app.step(1.0 / 60.0);
-        std::thread::sleep(Duration::from_millis(3));
-    }
+fn wait(app: &mut App, what: &str, f: impl Fn(&App) -> bool) {
+    tv_wait::until(what, || {
+        let done = f(app);
+        if !done {
+            app.step(1.0 / 60.0);
+        }
+        done
+    });
 }
 
 fn app_with(net: Arc<dyn Network>, jelly: FakeBackend, dir: &std::path::Path) -> App {

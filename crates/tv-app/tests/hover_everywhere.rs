@@ -172,13 +172,10 @@ fn playback_options() -> App {
         tv_core::media::MediaKind::Movie,
         "Evening Orchestra",
     ));
-    for _ in 0..200 {
+    tv_wait::until("the playback options to load", || {
         a.step(1.0 / 60.0);
-        if !a.panel_busy() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+        !a.panel_busy()
+    });
     assert_eq!(a.panel_rows().len(), 24);
     a
 }
@@ -243,13 +240,10 @@ fn setup() -> App {
     let factory = setup_boot::factory(fake_specs(), conns, dir);
     let mut a = App::new();
     a.begin_setup(runner, factory);
-    let t = std::time::Instant::now();
-    while a.setup_editor().is_none_or(|e| e.detected().len() < 9)
-        && t.elapsed() < std::time::Duration::from_secs(20)
-    {
+    tv_wait::until("nine detected sources", || {
         a.step(1.0 / 60.0);
-        std::thread::sleep(std::time::Duration::from_millis(3));
-    }
+        a.setup_editor().is_some_and(|e| e.detected().len() >= 9)
+    });
     a
 }
 
@@ -815,10 +809,10 @@ fn hovering_over_any_list_never_moves_it() {
     for e in TABLE {
         let mut a = (e.open)();
         frames(&mut a, &mut st, 4);
-        while a.sources_editor().is_some_and(|ed| ed.is_detecting()) {
+        tv_wait::until("the detection to finish", || {
             frames(&mut a, &mut st, 1);
-            std::thread::sleep(std::time::Duration::from_millis(2));
-        }
+            !a.sources_editor().is_some_and(|ed| ed.is_detecting())
+        });
         frames(&mut a, &mut st, 4);
         let mut calm = 0;
         let mut last = cells(&a);
@@ -844,11 +838,10 @@ fn hovering_over_any_list_never_moves_it() {
             }
         }
         if e.view == "view_setup" {
-            let t = std::time::Instant::now();
-            while t.elapsed() < std::time::Duration::from_secs(1) {
+            tv_wait::until("the setup work to finish", || {
                 frames(&mut a, &mut st, 1);
-                std::thread::sleep(std::time::Duration::from_millis(10));
-            }
+                !a.setup_editor().is_some_and(|e| e.detected().len() < 9)
+            });
         }
         let before = cells(&a);
         if before.len() < 2 {

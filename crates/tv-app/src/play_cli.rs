@@ -109,7 +109,7 @@ pub fn resolve_source(source: &str) -> Result<(String, u32), String> {
         return Ok((source.to_string(), 0));
     }
     let mut app = crate::app::App::from_config();
-    app.wait_loaded();
+    app.wait_loaded_within(std::time::Duration::from_secs(20));
     let stream = item_stream(&app, source)?;
     Ok((stream.url, stream.resume_secs))
 }

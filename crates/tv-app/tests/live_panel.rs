@@ -106,17 +106,13 @@ fn app(name: &str, url: &str) -> App {
 }
 
 fn wait_rows(a: &mut App, n: usize) {
-    for _ in 0..400 {
+    tv_wait::until("the live screen to fill", || {
         a.step(1.0 / 60.0);
-        if a.live_view().is_some_and(|v| {
+        a.live_view().is_some_and(|v| {
             !v.loading && v.model.count() >= n && v.model.channels().iter().all(|c| c.guide_loaded)
-        }) {
-            a.settle(0.3);
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    panic!("the live screen never filled");
+        })
+    });
+    a.settle(0.3);
 }
 
 fn live_reading() -> PipelineReading {
@@ -153,14 +149,10 @@ fn open_panel(a: &mut App) {
     a.press(Key::Select);
     a.start_playback_for_scene_wait();
     a.fake_event(PlayerEvent::Position(1.0));
-    for _ in 0..300 {
+    tv_wait::until("a signal reading", || {
         a.step(1.0 / 60.0);
-        if a.signal_seen() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    assert!(a.signal_seen());
+        a.signal_seen()
+    });
 }
 
 fn frames(a: &mut App, st: &mut Stage, w: f32, h: f32, n: usize) {

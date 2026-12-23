@@ -133,13 +133,10 @@ fn build_app(dir: &Path, media: &Path) -> (App, MediaId) {
 }
 
 fn pump(a: &mut App) {
-    for _ in 0..600 {
+    tv_wait::until("the panel test and the load to finish", || {
         a.step(1.0 / 60.0);
-        if !a.panel_testing() && !a.is_busy() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(3));
-    }
+        !a.panel_testing() && !a.is_busy()
+    });
     a.step(1.0 / 60.0);
 }
 

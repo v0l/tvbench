@@ -1,6 +1,5 @@
 #![cfg(target_os = "linux")]
 
-use std::time::{Duration, Instant};
 
 use glass_bench_render::{Gpu, SCENE_FORMAT};
 use lumina_video_core::player_api::PlayerEvent;
@@ -53,10 +52,9 @@ fn lumina_plays_a_generated_mpeg_ts_file_without_a_vaapi_post_processor() {
             0,
         )
         .unwrap();
-    let t = Instant::now();
     let mut failed = None;
     let mut positions = 0;
-    while t.elapsed() < Duration::from_secs(15) {
+    tv_wait::until("playback progress", || {
         for e in player.poll() {
             match e {
                 PlayerEvent::Failed(m) => failed = Some(m),
@@ -64,11 +62,8 @@ fn lumina_plays_a_generated_mpeg_ts_file_without_a_vaapi_post_processor() {
                 _ => {}
             }
         }
-        if failed.is_some() || positions > 5 {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
+        failed.is_some() || positions > 5
+    });
     player.stop();
     let _ = std::fs::remove_file(ts);
     assert!(failed.is_none(), "lumina failed: {failed:?}");

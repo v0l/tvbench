@@ -1,6 +1,5 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use glass_bench_core::focus::Key;
 use tv_app::app::App;
@@ -18,15 +17,13 @@ fn temp(name: &str) -> PathBuf {
 }
 
 fn wait(app: &mut App, what: &str, f: impl Fn(&App) -> bool) {
-    let start = Instant::now();
-    while !f(app) {
-        assert!(
-            start.elapsed() < Duration::from_secs(30),
-            "timed out: {what}"
-        );
-        app.step(1.0 / 60.0);
-        std::thread::sleep(Duration::from_millis(3));
-    }
+    tv_wait::until(what, || {
+        let done = f(app);
+        if !done {
+            app.step(1.0 / 60.0);
+        }
+        done
+    });
 }
 
 fn focus_row(a: &mut App, target: usize) {
