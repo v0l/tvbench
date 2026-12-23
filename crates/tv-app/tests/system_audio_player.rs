@@ -158,7 +158,7 @@ fn the_player_puts_the_clip_sound_on_the_null_sink_monitor_through_the_sound_ser
     p.set_audio_target(&SinkTarget::Named(SINK.to_string()), 2);
     p.start(&format!("file://{}", video.display()), 0).unwrap();
     let mut position = 0.0f64;
-    let played_enough = wait_for(Duration::from_secs(40), || {
+    tv_wait::until("three seconds of playback", || {
         for e in p.poll() {
             if let PlayerEvent::Position(t) = e {
                 position = position.max(t);
@@ -168,7 +168,6 @@ fn the_player_puts_the_clip_sound_on_the_null_sink_monitor_through_the_sound_ser
     });
     p.stop();
     rec.stop();
-    assert!(played_enough, "the player only reached {position} s");
     let level = rms(&played);
     eprintln!("baseline rms {floor}, player rms {level}");
     assert!(
