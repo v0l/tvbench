@@ -134,6 +134,7 @@ pub fn rows_of(v: &ScanView) -> Vec<PanelRow> {
                         dim: r.no_signal,
                         meter: if r.no_signal { None } else { quality_of(label) },
                         bad: false,
+                        mark: None,
                     }
                 }
                 None => PanelRow {
@@ -143,6 +144,7 @@ pub fn rows_of(v: &ScanView) -> Vec<PanelRow> {
                     dim: label == "no signal",
                     meter: quality_of(label),
                     bad: false,
+                    mark: None,
                 },
             },
         )
