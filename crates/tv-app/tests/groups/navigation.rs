@@ -12,16 +12,14 @@ mod back_navigation;
 mod cec_settings;
 #[path = "../error_states.rs"]
 mod error_states;
-#[path = "../hover_pill.rs"]
-mod hover_pill;
-#[path = "../shared_row_look.rs"]
-mod shared_row_look;
-#[path = "../hover_scroll.rs"]
-mod hover_scroll;
 #[path = "../hover_everywhere.rs"]
 mod hover_everywhere;
+#[path = "../hover_pill.rs"]
+mod hover_pill;
 #[path = "../hover_player_menus.rs"]
 mod hover_player_menus;
+#[path = "../hover_scroll.rs"]
+mod hover_scroll;
 #[path = "../input.rs"]
 mod input;
 #[path = "../late_input.rs"]
@@ -43,28 +41,33 @@ mod panel_touch;
 mod screensaver;
 #[path = "../scroll_anchor.rs"]
 mod scroll_anchor;
-#[path = "../scroll_stills.rs"]
-mod scroll_stills;
+#[path = "../shared_row_look.rs"]
+mod shared_row_look;
+
 #[path = "../scroll_clamp.rs"]
 mod scroll_clamp;
+#[path = "../scroll_lists.rs"]
+mod scroll_lists;
+#[path = "../scroll_stills.rs"]
+mod scroll_stills;
 #[path = "../scroll_walk.rs"]
 mod scroll_walk;
 #[path = "../search_fuzzy.rs"]
 mod search_fuzzy;
 #[path = "../search_grid.rs"]
 mod search_grid;
-#[path = "../settings_categories.rs"]
-mod settings_categories;
-#[path = "../settings_frame_cost.rs"]
-mod settings_frame_cost;
-#[path = "../settings_search.rs"]
-mod settings_search;
 #[path = "../settings_browse_journey.rs"]
 mod settings_browse_journey;
+#[path = "../settings_categories.rs"]
+mod settings_categories;
 #[path = "../settings_end_room.rs"]
 mod settings_end_room;
 #[path = "../settings_focus_contrast.rs"]
 mod settings_focus_contrast;
+#[path = "../settings_frame_cost.rs"]
+mod settings_frame_cost;
+#[path = "../settings_search.rs"]
+mod settings_search;
 #[path = "../settings_source_card.rs"]
 mod settings_source_card;
 #[path = "../stored_settings.rs"]

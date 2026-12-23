@@ -88,7 +88,8 @@ impl PanelList {
         PanelList::default()
     }
 
-    pub fn step(&mut self, dt: f32) {
+    pub fn step(&mut self, hits: &Hits, dt: f32) {
+        hits.step_rows(dt);
         self.pane.step(dt);
     }
 

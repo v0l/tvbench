@@ -79,7 +79,7 @@ impl Panel for PlaybackOptionsView {
     }
 
     fn step(&mut self, dt: f32, _env: &Env) {
-        self.list.step(dt);
+        self.list.step(&self.hits, dt);
         if let State::Loading(job) = &mut self.state {
             match job.poll() {
                 Some(Ok(options)) => self.state = State::Ready(options),

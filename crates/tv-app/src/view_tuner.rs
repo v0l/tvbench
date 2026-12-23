@@ -86,7 +86,7 @@ impl TunerView {
             job: None,
             loading: false,
             sel: 0,
-            age: 0.0,
+            age: f32::NEG_INFINITY,
             hits: crate::ui::hits(),
             list: crate::panel_list::PanelList::new(),
         }
@@ -113,7 +113,7 @@ impl Panel for TunerView {
     }
 
     fn step(&mut self, dt: f32, env: &Env) {
-        self.list.step(dt);
+        self.list.step(&self.hits, dt);
         if let Some(job) = &mut self.job
             && let Some(g) = job.poll()
         {

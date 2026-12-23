@@ -11,7 +11,7 @@ impl Surface for DetailsView {
         }
         self.anim.moved_to(self.grid.focus());
         self.anim.sync(&self.grid, false);
-        if via == FocusVia::Key || self.grid.focus().row != self.kids_row() {
+        if via == FocusVia::Key {
             self.scroll_children_to_focus(self.io.env.reduced);
         }
         true

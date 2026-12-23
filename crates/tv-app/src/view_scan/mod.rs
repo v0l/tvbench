@@ -4,9 +4,9 @@ use std::sync::Arc;
 
 use crate::theme::Hue;
 
-use glass_bench_render::Painter;
 use glass_bench_core::focus::Key;
 use glass_bench_core::geom::Rect;
+use glass_bench_render::Painter;
 use tv_providers::tuner::TunerBackend;
 use tv_providers::tuner::book::Kind;
 use tv_providers::tuner::connector::{self, ScanControl, ScanView};
@@ -46,26 +46,43 @@ pub fn window_top(
     }
     let newest = len - 1;
     let visible = visible.max(1);
-    let span = sel.map(|s| (s.min(newest) as f32, 1.0));
-    let bottom = scroll
-        .reveal(span, len as f32, visible as f32, true)
+    let span = sel.map(|s| ((newest - s.min(newest)) as f32, 1.0));
+    let first = scroll
+        .follow_span(span, len as f32, visible as f32, true)
         .round()
         .max(0.0) as usize;
-    (bottom + visible - 1).min(newest)
+    newest - first.min(newest)
 }
 
 #[derive(Clone, Debug, Default)]
 struct ListState {
     sel: Option<usize>,
     scroller: crate::list_scroll::ListScroll,
+    shown_top: std::cell::Cell<usize>,
+    held_top: Option<usize>,
 }
 
 impl ListState {
+    fn top(&self, visible: usize, len: usize) -> usize {
+        let top = match self.held_top {
+            Some(t) => t.min(len.saturating_sub(1)),
+            None => window_top(&self.scroller, self.sel, visible, len),
+        };
+        self.shown_top.set(top);
+        top
+    }
+
+    fn point_at(&mut self, age: usize) {
+        self.held_top = Some(self.shown_top.get());
+        self.sel = Some(age);
+    }
+
     fn step(&mut self, up: bool, len: usize) {
         if len == 0 {
             return;
         }
         let newest = len - 1;
+        self.held_top = None;
         self.sel = Some(match self.sel {
             None => newest,
             Some(s) if up => (s + 1).min(newest),
@@ -467,11 +484,11 @@ impl Panel for ScanScreen {
     fn focus_at(&mut self, row: usize) {
         if row >= SERVICE_ROW_BASE {
             self.side = Side::Services;
-            self.sv.sel = Some(row - SERVICE_ROW_BASE);
+            self.sv.point_at(row - SERVICE_ROW_BASE);
         } else {
             self.side = Side::Transponders;
             let len = self.view.lines.len();
-            self.tr.sel = Some(len.saturating_sub(1).saturating_sub(row));
+            self.tr.point_at(len.saturating_sub(1).saturating_sub(row));
         }
     }
 
@@ -480,6 +497,9 @@ impl Panel for ScanScreen {
     }
 
     fn selected(&self) -> usize {
+        if self.side == Side::Services {
+            return SERVICE_ROW_BASE + self.sv.sel.unwrap_or(0);
+        }
         let len = self.view.lines.len();
         match self.tr.sel {
             Some(age) => len.saturating_sub(1).saturating_sub(age),
@@ -515,20 +535,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_window_keeps_the_focused_row_put_when_rows_are_appended() {
+    fn a_row_appended_under_the_pointer_does_not_move_the_list() {
+        let mut s = ListState::default();
+        assert_eq!(s.top(5, 20), 19);
+        s.point_at(17);
+        assert_eq!(s.top(5, 21), 19);
+        s.step(false, 21);
+        assert_eq!(s.top(5, 21), 17);
+    }
+
+    #[test]
+    fn the_window_holds_the_focused_row_on_the_anchor_line() {
         let s = ListState::default();
         assert_eq!(window_top(&s.scroller, None, 5, 0), 0);
         assert_eq!(window_top(&s.scroller, None, 5, 3), 2);
         assert_eq!(window_top(&s.scroller, None, 5, 20), 19);
-        let top = window_top(&s.scroller, Some(17), 5, 20);
-        assert_eq!(top, 19);
+        assert_eq!(window_top(&s.scroller, Some(17), 5, 20), 18);
         assert_eq!(
             window_top(&s.scroller, Some(17), 5, 25),
-            19,
-            "appends leave it"
+            18,
+            "appends keep the focused row where it is"
         );
-        assert_eq!(window_top(&s.scroller, Some(10), 5, 25), 14);
-        assert_eq!(window_top(&s.scroller, Some(18), 5, 25), 18);
+        assert_eq!(window_top(&s.scroller, Some(10), 5, 25), 11);
         assert_eq!(window_top(&s.scroller, Some(0), 5, 25), 4);
     }
 }

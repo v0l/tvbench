@@ -20,7 +20,7 @@ impl Panel for MetadataView {
 
     fn step(&mut self, dt: f32, env: &Env) {
         self.t += dt;
-        self.list.step(dt);
+        self.list.step(&self.hits, dt);
         self.gate = env.metadata_view.gate;
         self.current = env
             .metadata_view

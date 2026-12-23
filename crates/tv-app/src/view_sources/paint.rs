@@ -60,11 +60,12 @@ impl SourceUi {
         };
         let total_bottom = top + det_block + label_h + type_rows as f32 * row_h;
         let sel_rect = place(selected.min(items.len().saturating_sub(1)));
-        let followed = if sel_rect.bottom() > bottom {
-            (sel_rect.bottom() - bottom).min((total_bottom - bottom).max(0.0))
-        } else {
-            0.0
-        };
+        let spec = tv_core::scroll::ScrollSpec::new(
+            total_bottom - top,
+            bottom - top,
+            lay.anchor_within(top, bottom - top),
+        );
+        let followed = tv_core::scroll::scroll_target(&spec, sel_rect.y - top, sel_rect.h);
         let shift = if self.hits.held() {
             self.pick_shift.min((total_bottom - bottom).max(0.0))
         } else {
