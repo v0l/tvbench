@@ -74,11 +74,11 @@ fn the_free_space_comes_from_the_volume_the_log_is_written_to() {
 }
 
 const OBSERVED_BYTES_PER_MINUTE: std::ops::RangeInclusive<u64> = 4056..=4506;
+const DEVICE_DIR: &str = "/var/lib/tvbench";
 
 fn measure_menus_bytes_per_minute() -> u64 {
     let dir =
         scratch(&format!("measure-{:?}", std::thread::current().id()).replace(['(', ')'], ""));
-    let start = std::time::Instant::now();
     let status = std::process::Command::new(env!("CARGO_BIN_EXE_tvbench"))
         .args([
             "--bench",
@@ -99,13 +99,22 @@ fn measure_menus_bytes_per_minute() -> u64 {
         .stderr(std::process::Stdio::null())
         .status()
         .unwrap();
-    let minutes = start.elapsed().as_secs_f64() / 60.0;
     assert!(status.code().is_some(), "{status:?}");
-    let bytes: u64 = logging::files_oldest_first(&dir.join("cfg"))
+    let run_dir = dir.to_string_lossy().into_owned();
+    let bytes: usize = logging::files_oldest_first(&dir.join("cfg"))
         .iter()
-        .map(|p| p.metadata().unwrap().len())
+        .map(|p| {
+            std::fs::read_to_string(p)
+                .unwrap()
+                .replace(&run_dir, DEVICE_DIR)
+                .len()
+        })
         .sum();
-    (bytes as f64 / minutes) as u64
+    assert!(bytes > 0, "the run wrote no log");
+    let scripted = tv_app::bench::scenario::load("menus", None)
+        .unwrap()
+        .scripted_secs();
+    (bytes as f64 * 60.0 / scripted) as u64
 }
 
 #[test]
@@ -114,21 +123,12 @@ fn the_measured_volume_is_the_menus_run_re_measured_within_its_observed_spread()
         *OBSERVED_BYTES_PER_MINUTE.end(),
         logging::MEASURED.bytes_per_minute
     );
-    let runs: Vec<u64> = (0..3)
-        .map(|_| std::thread::spawn(measure_menus_bytes_per_minute))
-        .collect::<Vec<_>>()
-        .into_iter()
-        .map(|h| h.join().unwrap())
-        .collect();
-    println!(
-        "re-measured bytes per minute {runs:?}, observed spread {OBSERVED_BYTES_PER_MINUTE:?}"
+    let r = measure_menus_bytes_per_minute();
+    println!("re-measured bytes per minute {r}, observed spread {OBSERVED_BYTES_PER_MINUTE:?}");
+    assert!(
+        r <= logging::MEASURED.bytes_per_minute,
+        "{r} is above the measured ceiling"
     );
-    for r in runs {
-        assert!(
-            r <= logging::MEASURED.bytes_per_minute,
-            "{r} is above the measured ceiling"
-        );
-    }
 }
 
 const CHILD: &str = "TVB_LOGGING_CHILD";

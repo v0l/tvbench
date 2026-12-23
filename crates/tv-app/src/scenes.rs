@@ -630,20 +630,16 @@ pub fn enter(app: &mut App, scene: &Scene) -> Result<(), String> {
                 ed.values.insert("url".into(), "http://127.0.0.1:1".into());
             }
             app.press_test_in_sources();
-            for _ in 0..200 {
+            tv_wait::until("the source test to answer", || {
                 app.settle(0.05);
-                std::thread::sleep(std::time::Duration::from_millis(5));
-                let done = app.sources_editor().is_some_and(|e| {
+                app.sources_editor().is_none_or(|e| {
                     !matches!(
                         e.test,
                         tv_core::sources::editor::TestState::Running
                             | tv_core::sources::editor::TestState::Idle
                     )
-                });
-                if done {
-                    break;
-                }
-            }
+                })
+            });
         }
         Step::SettingsSubtitles => {
             app.open_tab(crate::nav::Destination::Settings.index());

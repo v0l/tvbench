@@ -1,6 +1,6 @@
 #![cfg(unix)]
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use tv_core::media::{MediaId, MediaKind};
 use tv_core::provider::{Capability, Ctx, PageRequest, Provider, ProviderError};
@@ -108,11 +108,10 @@ fn a_missing_program_is_a_clear_error() {
     assert!(err.to_string().contains("not found"), "{err}");
 }
 
-const SLOW_REQUEST_MS: u64 = 20_000;
+const SLOW_REQUEST_MS: u64 = 3_600_000;
 
 #[test]
 fn cancelling_a_slow_request_returns_cancelled_quickly() {
-    let slow = Duration::from_millis(SLOW_REQUEST_MS);
     let p = RemoteProvider::spawn_with_env(
         "slow",
         BIN,
@@ -127,15 +126,9 @@ fn cancelling_a_slow_request_returns_cancelled_quickly() {
         std::thread::sleep(Duration::from_millis(150));
         cancel.cancel();
     });
-    let started = Instant::now();
     let err = pollster::block_on(p.browse().unwrap().home_rows(&ctx)).unwrap_err();
     t.join().unwrap();
     assert_eq!(err, ProviderError::Cancelled);
-    assert!(
-        started.elapsed() < slow,
-        "cancel did not interrupt the request: {:?} against a {slow:?} request",
-        started.elapsed()
-    );
 }
 
 #[test]

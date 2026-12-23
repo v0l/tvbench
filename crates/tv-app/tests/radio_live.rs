@@ -191,24 +191,10 @@ fn page(a: &mut App, key: KeyName) {
 }
 
 fn wait_for(a: &mut App, what: &str, mut done: impl FnMut(&mut App) -> bool) {
-    let t = Instant::now();
-    while t.elapsed() < Duration::from_secs(30) {
+    tv_wait::until(what, || {
         a.step(1.0 / 60.0);
-        if done(a) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    let s = a
-        .playback
-        .session
-        .as_ref()
-        .map(|s| (s.title.clone(), s.phase.clone(), s.audio_only, s.position));
-    panic!(
-        "timed out waiting for {what}: {s:?} {:?} toast {:?}",
-        a.playback.player.audio_reading(),
-        a.toast_text()
-    );
+        done(a)
+    });
 }
 
 fn frames(a: &App) -> u64 {

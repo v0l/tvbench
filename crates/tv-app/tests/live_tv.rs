@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use glass_bench_core::focus::Key;
 use glass_bench_core::input::{Event, KeyName, Mods};
@@ -164,28 +163,20 @@ fn app(name: &str) -> App {
 }
 
 fn wait_panel_rows(a: &mut App, n: usize) {
-    for _ in 0..400 {
+    tv_wait::until("the panel to fill", || {
         a.step(1.0 / 60.0);
-        if a.panel_rows().len() >= n {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    panic!("panel never filled: {:?}", a.panel_rows());
+        a.panel_rows().len() >= n
+    });
 }
 
 fn wait_live(a: &mut App, n: usize) {
-    for _ in 0..400 {
+    tv_wait::until("the live screen to fill", || {
         a.step(1.0 / 60.0);
-        if a.live_view().is_some_and(|v| {
+        a.live_view().is_some_and(|v| {
             !v.loading && v.model.count() >= n && v.model.channels().iter().all(|c| c.guide_loaded)
-        }) {
-            a.settle(0.3);
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    panic!("the live screen never filled");
+        })
+    });
+    a.settle(0.3);
 }
 
 fn page(a: &mut App, key: KeyName) {
@@ -241,13 +232,10 @@ fn journey_open_live_tv_pick_a_channel_zap_and_go_back() {
     assert!(a.playback_is_live());
 
     page(&mut a, tv_core::remote::evdev_key(402).unwrap());
-    for _ in 0..200 {
+    tv_wait::until("the channel above to start", || {
         a.step(1.0 / 60.0);
-        if started_urls(&a).len() >= 2 {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
+        started_urls(&a).len() >= 2
+    });
     let urls = started_urls(&a);
     assert_eq!(urls.len(), 2, "{urls:?}");
     assert!(
@@ -256,13 +244,10 @@ fn journey_open_live_tv_pick_a_channel_zap_and_go_back() {
     );
 
     page(&mut a, tv_core::remote::evdev_key(403).unwrap());
-    for _ in 0..200 {
+    tv_wait::until("the channel below to start", || {
         a.step(1.0 / 60.0);
-        if started_urls(&a).len() >= 3 {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
+        started_urls(&a).len() >= 3
+    });
     assert!(started_urls(&a)[2].contains("pids=100"));
 
     a.press(Key::Back);
@@ -301,14 +286,10 @@ fn the_info_panel_shows_signal_and_zap_time_for_a_live_channel() {
     a.press(Key::Select);
     a.start_playback_for_scene_wait();
     a.fake_event(PlayerEvent::Position(1.0));
-    for _ in 0..300 {
+    tv_wait::until("a signal reading to reach the player", || {
         a.step(1.0 / 60.0);
-        if a.signal_seen() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    assert!(a.signal_seen(), "no signal reading reached the player");
+        a.signal_seen()
+    });
     a.toggle_stats();
     a.step(1.0 / 60.0);
     let text = a.info_text();

@@ -790,12 +790,14 @@ fn run_webos_window(log: &mut Log) -> Result<()> {
             surface_config.width as f32,
             surface_config.height as f32,
         );
-        stages.paint += paint_started.elapsed().as_secs_f32() * 1000.0;
+        let built_ms = paint_started.elapsed().as_secs_f32() * 1000.0;
+        stages.paint += built_ms;
         let render_started = Instant::now();
         if let Err(e) = stage.r.render_to(&p, Some((&view, surface_config.format))) {
             log.line(&format!("render: {e}"));
         }
-        stages.render += render_started.elapsed().as_secs_f32() * 1000.0;
+        let rendered_ms = render_started.elapsed().as_secs_f32() * 1000.0;
+        stages.render += rendered_ms;
         stages.prepare += stage.r.stats.prepare_ms;
         stages.encode += stage.r.stats.encode_ms;
         stages.submit += stage.r.stats.submit_ms;
@@ -809,7 +811,13 @@ fn run_webos_window(log: &mut Log) -> Result<()> {
         stages.quads += stage.r.stats.quads;
         stages.draws += stage.r.stats.draws;
         stages.passes += stage.r.stats.passes;
+        let present_started = Instant::now();
         pump.present(frame);
+        app.note_frame_parts(
+            built_ms,
+            rendered_ms,
+            present_started.elapsed().as_secs_f32() * 1000.0,
+        );
         let frame_ms = now.elapsed().as_secs_f32() * 1000.0;
         if frame_ms > SLOW_FRAME_MS {
             slow_frames += 1;

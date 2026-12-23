@@ -102,18 +102,13 @@ fn a_device_that_went_away_and_came_back_on_the_same_node_is_read_again() {
     ));
     thread::sleep(Duration::from_millis(200));
     std::fs::write(input.join("event1"), record(108, 1)).unwrap();
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    let mut saw_down = false;
-    while std::time::Instant::now() < deadline && !saw_down {
-        if let Ok(Event::Key {
-            key: KeyName::Down, ..
-        }) = rx.recv_timeout(Duration::from_millis(200))
-        {
-            saw_down = true;
-        }
-    }
-    assert!(
-        saw_down,
-        "the node was never opened again after the device went away"
-    );
+    tv_wait::until("the node to be opened again after the device went away", || {
+        matches!(
+            rx.try_recv(),
+            Ok(Event::Key {
+                key: KeyName::Down,
+                ..
+            })
+        )
+    });
 }

@@ -332,10 +332,9 @@ fn now_playing_pixels(w: f32, h: f32) -> (u32, u32, Vec<u8>) {
     tv_app::stills::freeze(&mut app);
     app.set_video_live(false);
     app.env.settings.reduced = true;
-    let started = std::time::Instant::now();
     let mut calm = 0;
     let mut last = Vec::new();
-    while calm < 3 && started.elapsed() < std::time::Duration::from_secs(20) {
+    while calm < 3 {
         frame(&mut app, &mut st, w, h, 30);
         let p = app.paint(&mut st, w, h);
         st.r.render(&p).unwrap();

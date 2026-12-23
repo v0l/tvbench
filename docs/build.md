@@ -63,7 +63,7 @@ Not in the packages and set by the image builder: hostname, root `authorized_key
 1. Read the two partitions of the Lite image with `dd`, the root with `debugfs rdump` inside one `fakeroot` session, the boot partition with `mcopy`.
 2. `apt-get install -d` against a private apt state, with the Lite image's own dpkg status as the installed set, downloads only what tvbench-os needs that Lite lacks (about 100 packages, 107 MB), signed by the Debian and Raspberry Pi keyrings.
 3. `dpkg --unpack --force-script-chrootless` unpacks them into the root, then the status file is marked installed. No maintainer script runs. The packages that have one (`seatd`, `unattended-upgrades`, `fontconfig`, `fonts-dejavu-core`) do nothing that a fresh image needs: the unit link for seatd is made by the builder, the others only migrate old configuration.
-4. The builder applies the setup in the table above, removes the other board's boot files, and writes the board's `config.txt` lines from the table in `scripts/rpi-boards.sh`. rpi4 uses `kernel8.img` (package `linux-image-rpi-v8`), rpi5 uses `kernel_2712.img` (`linux-image-rpi-2712`).
+4. The builder applies the setup in the table above, removes the other board's boot files, purges the other board's kernel, header and base packages (`board_foreign_kernels` in `scripts/rpi-boards.sh`, checked by the image check), and writes the board's `config.txt` lines from the table in `scripts/rpi-boards.sh`. rpi4 uses `kernel8.img` (package `linux-image-rpi-v8`), rpi5 uses `kernel_2712.img` (`linux-image-rpi-2712`).
 5. `truncate`, `mke2fs -d` for the ext4 root, `mkfs.vfat` and `mcopy` for the boot partition, `sfdisk` for the table, with the disk id of the Lite image so the PARTUUID in `cmdline.txt` stays valid.
 
 ### What `debugfs rdump` loses
@@ -98,10 +98,11 @@ Proven without the Pi: the three disk ids agree (`check-rpi-image.sh`), `blkid` 
 
 ```bash
 scripts/flash.sh /dev/sdX
-scripts/verify-card.sh dist/rpi5/tvbench-rpi5.img /dev/sdX
+sync
+sudo scripts/verify-card.sh dist/rpi5/tvbench-rpi5.img /dev/sdX
 ```
 
-`tvbench-flash` already reads the card back and compares the sha256. `scripts/verify-card.sh` repeats it with the image, then compares the MBR disk id and the `cmdline.txt` root PARTUUID read from the card, and exits non zero on any difference. Run it before ejecting.
+`tvbench-flash` already reads the card back and compares the sha256. `scripts/verify-card.sh` repeats it with the image, then compares the MBR disk id and the `cmdline.txt` root PARTUUID read from the card, and exits non zero on any difference. Reading a block device needs root, so run it as root; without root it prints the sudo line and exits 2 before any check. Run it before ejecting.
 
 ## Measured
 
