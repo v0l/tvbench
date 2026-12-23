@@ -661,7 +661,7 @@ impl ApplicationHandler for Shell {
                     .app
                     .metrics_log_line(self.started.elapsed().as_secs_f64())
                 {
-                    log::info!("{line}");
+                    log::debug!("{line}");
                 }
                 if let Some(start) = &frame_mark {
                     let end = tv_app::thread_clock::mark();
