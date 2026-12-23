@@ -40,6 +40,7 @@ pub fn sample_frames() -> usize {
 }
 
 pub fn rested(a: &mut App, st: &mut Stage, w: f32, h: f32) {
+    let reduced = std::mem::replace(&mut a.env.settings.reduced, true);
     a.wait_loaded();
     let mut calm = 0;
     let mut last = picture(a, st, w, h);
@@ -57,4 +58,5 @@ pub fn rested(a: &mut App, st: &mut Stage, w: f32, h: f32) {
         last = now;
         calm >= 3
     });
+    a.env.settings.reduced = reduced;
 }
