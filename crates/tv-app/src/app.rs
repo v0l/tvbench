@@ -19,6 +19,7 @@ use crate::view_settings::{Settings, SettingsView};
 use crate::view_setup::SetupView;
 use crate::view_sources::SourceFlow;
 
+mod controls_list;
 mod geometry;
 mod overlays;
 mod player_pointer;

@@ -64,12 +64,7 @@ impl LiveView {
         let n = self.chip_count();
         let labels: Vec<String> = (0..n).map(|i| self.chip_label(i)).collect();
         let segments: Vec<Segment> = labels.iter().map(|l| Segment::new(l)).collect();
-        let selected = self
-            .model
-            .groups_present()
-            .iter()
-            .position(|x| *x == self.model.group())
-            .unwrap_or(0);
+        let selected = self.selected_chip();
         let reduced = env.settings.reduced;
         let stale = self.chip_state.as_ref().is_none_or(|s| s.len() != n);
         if stale {
@@ -148,6 +143,7 @@ impl LiveView {
             row_h: m.row_h(),
             gap: self.geo.gap,
             focus: (!self.chips_focus && self.focus_visible).then(|| self.focus_index()),
+            current: None,
             reduced,
         }
     }
@@ -170,12 +166,16 @@ impl LiveView {
             );
             t += tv_core::epg::STEP_SECS;
         }
-        let win = self.row_window(false);
+        let on_name = self.name_focus || self.model.blocks(self.model.focus_row()).is_empty();
+        let mut win = self.row_window(false);
+        if !on_name {
+            win.current = win.focus.take();
+        }
         self.frame_rows = win.end - win.first;
         let area = g.area;
         let channel_area = Rect::new(g.x, area.y, g.ch_w, area.h);
         let cells = st.live_rows.grid_cells(p, channel_area, &self.model, &win);
-        p.push_clip(area);
+        p.push_clip(skin.theme.ring_room(area));
         let focus_row = self.model.focus_row();
         let focus_time = self.model.focus_time();
         let focus_on = !self.chips_focus && self.focus_visible;
