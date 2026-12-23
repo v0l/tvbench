@@ -3,6 +3,8 @@ mod jobs;
 mod keys;
 mod paint;
 
+use glass_bench_core::focus::{FocusGrid, Jump, Key, Nav, RowSpec};
+use glass_bench_core::geom::Rect;
 use glass_bench_core::scroll::{ScrollSnapshot, ScrollSource, Scroller};
 use glass_bench_render::{Painter, TextStyle};
 use glass_bench_ui::{
@@ -10,8 +12,6 @@ use glass_bench_ui::{
     measure_segments, segmented_control,
 };
 use tv_core::epg::{BlockKind, EpgEvent, EpgModel};
-use glass_bench_core::focus::{FocusGrid, Jump, Key, Nav, RowSpec};
-use glass_bench_core::geom::Rect;
 use tv_core::media::{MediaId, SignalReading};
 use tv_core::metadata::enricher::ProgrammeOutcome;
 use tv_core::scroll::{ScrollSpec, scroll_target};
@@ -233,6 +233,14 @@ impl LiveView {
 
     pub fn group_chips(&self) -> usize {
         self.model.groups_present().len()
+    }
+
+    pub fn selected_chip(&self) -> usize {
+        self.model
+            .groups_present()
+            .iter()
+            .position(|x| *x == self.model.group())
+            .unwrap_or(0)
     }
 
     pub fn chip_count(&self) -> usize {

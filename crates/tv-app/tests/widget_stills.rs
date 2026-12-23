@@ -8,6 +8,7 @@ use tv_app::app::App;
 use tv_app::scenes::{enter, scenes};
 use tv_app::setup_boot;
 use tv_app::stage::Stage;
+use tv_app::view_settings::Pref;
 use tv_core::epg::{EpgChannel, EpgEvent, EpgModel};
 use tv_core::media::MediaId;
 use tv_core::setup::fakes::{FakeBackend, FakeNetwork, fake_connectors, fake_found, fake_specs};
@@ -100,6 +101,38 @@ fn frame_cost_when_asked() {
         a.step(1.0 / 60.0);
         st.begin_frame(1.0 / 60.0);
         let _ = a.paint(&mut st, 1280.0, 720.0);
+    }
+}
+
+#[test]
+fn settings_state_stills_when_asked() {
+    let Some(dir) = out() else {
+        return;
+    };
+    let mut st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    for (w, h) in [(1920.0, 1080.0), (390.0, 844.0)] {
+        let mut a = App::stress();
+        tv_app::stills::freeze(&mut a);
+        a.wait_loaded();
+        a.open_tab(tv_app::nav::Destination::Settings.index());
+        a.settle(0.3);
+        for (name, pref) in [
+            ("settings_choice_row", Pref::Quality),
+            ("settings_toggle_row", Pref::ReducedMotion),
+            ("settings_number_row", Pref::Overscan),
+        ] {
+            a.go_to_settings_row(pref);
+            snap(&mut st, &mut a, &dir, name, w, h);
+        }
+        let mut a = App::stress();
+        tv_app::stills::freeze(&mut a);
+        a.wait_loaded();
+        a.open_tab(tv_app::nav::Destination::Settings.index());
+        a.settle(0.3);
+        a.press(Key::Right);
+        snap(&mut st, &mut a, &dir, "settings_source_button", w, h);
+        a.press(Key::Right);
+        snap(&mut st, &mut a, &dir, "settings_source_next_button", w, h);
     }
 }
 

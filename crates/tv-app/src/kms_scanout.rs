@@ -14,7 +14,7 @@ use drm::control::{
 use glass_bench_render::Gpu;
 
 use crate::direct_run::{DrawFn, FrameTarget};
-use crate::present::SurfacePlan;
+use crate::surface_plan::SurfacePlan;
 
 pub const BYTES_PER_PIXEL: u32 = 4;
 const COPY_ALIGNMENT: u32 = 256;

@@ -38,6 +38,7 @@ fn corner_luma(st: &mut Stage, pointer: bool, focused: bool) -> f32 {
         row_h: 110.0,
         gap: 0.0,
         focus: focused.then_some(0),
+        current: None,
         reduced: true,
     };
     for _ in 0..3 {

@@ -1,10 +1,10 @@
 #![allow(clippy::duplicate_mod)]
+#[path = "../card_focus_bounds.rs"]
+mod card_focus_bounds;
 #[path = "../debug_metrics.rs"]
 mod debug_metrics;
 #[path = "../debug_osd_graphs.rs"]
 mod debug_osd_graphs;
-#[path = "../card_focus_bounds.rs"]
-mod card_focus_bounds;
 #[path = "../focus_clearance.rs"]
 mod focus_clearance;
 #[path = "../ghost_letters.rs"]
@@ -36,6 +36,8 @@ mod row_layout;
 mod single_text_owner;
 #[path = "../single_text_owner_fields.rs"]
 mod single_text_owner_fields;
+#[path = "../state_contrast.rs"]
+mod state_contrast;
 #[path = "../state_layout.rs"]
 #[cfg(target_os = "linux")]
 mod state_layout;

@@ -21,7 +21,7 @@ use lumina_video_core::player_builder::{
     BuiltPlayer, PlayerBuilder, PlayerRoute, PresentedLayer, PresentedSession,
 };
 
-fn tv_colour_from_decoder(
+pub fn tv_colour_from_decoder(
     c: &lumina_video_core::colour::ColourInfo,
 ) -> Option<tv_core::colour::ColourInfo> {
     use lumina_video_core::colour::Transfer;
@@ -31,17 +31,23 @@ fn tv_colour_from_decoder(
         _ => return None,
     };
     let mut out = tv_core::colour::ColourInfo::new(range);
-    out.mastering = c.mastering.map(|m| tv_core::colour::MasteringDisplay {
-        red: m.red,
-        green: m.green,
-        blue: m.blue,
-        white: m.white,
-        max_nits: m.max_nits,
-        min_nits: m.min_nits,
+    out.mastering = c.mastering.and_then(|m| {
+        tv_core::colour::MasteringDisplay {
+            red: m.red,
+            green: m.green,
+            blue: m.blue,
+            white: m.white,
+            max_nits: m.max_nits,
+            min_nits: m.min_nits,
+        }
+        .declared()
     });
-    out.light = c.content_light.map(|l| tv_core::colour::ContentLight {
-        max_content_nits: l.max_cll as f32,
-        max_frame_average_nits: l.max_fall as f32,
+    out.light = c.content_light.and_then(|l| {
+        tv_core::colour::ContentLight {
+            max_content_nits: l.max_cll as f32,
+            max_frame_average_nits: l.max_fall as f32,
+        }
+        .declared()
     });
     Some(out)
 }
@@ -252,8 +258,21 @@ impl glass_bench_render::VideoLayer for LuminaLayer {
             pass.set_viewport(0.0, 0.0, width, height, 0.0, 1.0);
             return;
         }
-        s.renderer.draw_placed(
-            &self.gpu.queue,
+        s.draw_unmapped(&self.gpu, pass, texture, s.aspect, (width, height));
+    }
+}
+
+impl Shared {
+    fn draw_unmapped(
+        &self,
+        gpu: &Gpu,
+        pass: &mut wgpu::RenderPass<'_>,
+        texture: &VideoTexture,
+        mode: AspectMode,
+        (target_width, target_height): (f32, f32),
+    ) {
+        self.renderer.draw_placed(
+            &gpu.queue,
             pass,
             texture,
             ColorParams {
@@ -261,12 +280,31 @@ impl glass_bench_render::VideoLayer for LuminaLayer {
                 ..ColorParams::default()
             },
             Placement {
-                mode: s.aspect,
-                pixel_aspect: s.pixel_aspect,
-                target_width: width,
-                target_height: height,
+                mode,
+                pixel_aspect: self.pixel_aspect,
+                target_width,
+                target_height,
             },
         );
+    }
+}
+
+impl LuminaLayer {
+    pub fn draw_source(&self, pass: &mut wgpu::RenderPass<'_>, width: f32, height: f32) {
+        let s = self.shared.lock().unwrap();
+        if let Some(texture) = s.texture.as_ref().or(s.deint.latest()) {
+            s.draw_unmapped(
+                &self.gpu,
+                pass,
+                texture,
+                AspectMode::Stretch,
+                (width, height),
+            );
+        }
+    }
+
+    pub fn tone(&self) -> Option<ToneParams> {
+        self.shared.lock().unwrap().tone
     }
 }
 

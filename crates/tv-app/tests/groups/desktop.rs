@@ -3,6 +3,8 @@
 mod deinterlace_rate;
 #[path = "../dovi_player.rs"]
 mod dovi_player;
+#[path = "../hdr_surface_matrix.rs"]
+mod hdr_surface_matrix;
 #[path = "../hls_timeline.rs"]
 mod hls_timeline;
 #[path = "../key_sources.rs"]

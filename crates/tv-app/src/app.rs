@@ -19,6 +19,7 @@ use crate::view_settings::{Settings, SettingsView};
 use crate::view_setup::SetupView;
 use crate::view_sources::SourceFlow;
 
+mod controls_list;
 mod geometry;
 mod overlays;
 mod player_pointer;
@@ -234,6 +235,7 @@ pub struct App {
     drag_field: bool,
     back_hit: Option<Rect>,
     fullscreen_toggle: bool,
+    video_layer: Option<crate::lumina_player::LuminaLayer>,
     hold_overlays: bool,
     pub catalogue: tv_core::apps::Catalogue,
     pub launcher: Box<dyn crate::launch_app::AppLauncher>,
@@ -556,6 +558,7 @@ impl App {
             drag_field: false,
             back_hit: None,
             fullscreen_toggle: false,
+            video_layer: None,
             hold_overlays: false,
             catalogue: tv_core::apps::Catalogue::builtin(),
             launcher: Box::new(crate::launch_app::FakeLauncher::default()),
@@ -2556,8 +2559,13 @@ impl App {
         let player = crate::lumina_player::LuminaPlayer::new(gpu, glass_bench_render::SCENE_FORMAT)
             .with_presented_layer(layer);
         st.r.set_video(Some(std::sync::Arc::new(player.layer())));
+        self.video_layer = Some(player.layer());
         self.playback = Playback::new(Box::new(player));
         self.lumina = true;
+    }
+
+    pub fn video_layer(&self) -> Option<&crate::lumina_player::LuminaLayer> {
+        self.video_layer.as_ref()
     }
 
     pub fn presented_mode(&self) -> bool {
@@ -2565,7 +2573,11 @@ impl App {
     }
 
     pub fn video_hole(&self) -> Option<glass_bench_core::geom::Rect> {
-        if !self.presented_mode() || !self.video_on_screen() {
+        self.presented_mode().then(|| self.picture_rect()).flatten()
+    }
+
+    pub fn picture_rect(&self) -> Option<glass_bench_core::geom::Rect> {
+        if !self.video_on_screen() {
             return None;
         }
         let (w, h) = self.paint_size;

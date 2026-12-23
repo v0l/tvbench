@@ -268,7 +268,9 @@ pub fn run(args: &[String], dir: &Path) -> Result<String, String> {
         }
         Action::Check(s) => {
             let (url, probe) = report_for(s)?;
-            check(
+            let selection = probe.selection.clone();
+            let start_secs = probe.start_secs as u32;
+            let mut report = check(
                 &url,
                 &CheckOptions {
                     probe,
@@ -278,7 +280,14 @@ pub fn run(args: &[String], dir: &Path) -> Result<String, String> {
                     pause_for: request.pause_for,
                     prepared: false,
                 },
-            )?
+            )?;
+            if cfg!(feature = "desktop") && report.json.get("video").is_some() {
+                lumina_video_core::decode_open::force_software(request.software);
+                report.json["window"] =
+                    window_pictures(&url, start_secs, &selection, request.seconds)
+                        .unwrap_or_else(|why| serde_json::json!({ "error": why }));
+            }
+            report
         }
     };
     Ok(if request.json {
@@ -286,6 +295,92 @@ pub fn run(args: &[String], dir: &Path) -> Result<String, String> {
     } else {
         report.text()
     })
+}
+
+const WINDOW_CHECK_SIZE: (u32, u32) = (640, 360);
+const WINDOW_CHECK_OPEN: std::time::Duration = std::time::Duration::from_secs(60);
+const WINDOW_CHECK_EVERY: std::time::Duration = std::time::Duration::from_millis(250);
+
+fn window_pictures(
+    url: &str,
+    start_secs: u32,
+    selection: &GpuSelection,
+    seconds: f64,
+) -> Result<serde_json::Value, String> {
+    use crate::player::Player;
+    use lumina_video_core::player_api::PlayerEvent;
+    use std::time::Instant;
+
+    let instance = wgpu::Instance::default();
+    let (adapter, device, queue) =
+        lumina_video_core::capabilities::open_gpu(&instance, None, selection)?;
+    let gpu = std::sync::Arc::new(glass_bench_render::Gpu {
+        instance,
+        adapter,
+        device,
+        queue,
+    });
+    let peak =
+        lumina_video_core::display_probe::read_window_display(Path::new("/sys/class/drm"), None)
+            .and_then(|(_, hdr)| hdr?.max_nits)
+            .unwrap_or(glass_bench_render::tonemap::DEFAULT_DISPLAY_PEAK_NITS as f32);
+    let mut player =
+        crate::lumina_player::LuminaPlayer::new(gpu.clone(), glass_bench_render::SCENE_FORMAT);
+    let layer = player.layer();
+    let mut window =
+        crate::picture_watch::OffscreenWindow::new(gpu, layer.clone(), WINDOW_CHECK_SIZE)?;
+    let mut tallies: Vec<_> = crate::surface_plan::window_plans()
+        .into_iter()
+        .map(|plan| (plan, crate::picture_watch::Tally::default()))
+        .collect();
+    player.start(url, start_secs)?;
+    let opened = Instant::now();
+    let mut first: Option<Instant> = None;
+    let mut sampled = opened;
+    while first.is_none_or(|at| at.elapsed().as_secs_f64() < seconds) {
+        for event in player.poll() {
+            if let PlayerEvent::Failed(why) = event {
+                return Err(why);
+            }
+        }
+        if !player.is_running() {
+            break;
+        }
+        if player.has_frame() {
+            first.get_or_insert_with(Instant::now);
+            if sampled.elapsed() >= WINDOW_CHECK_EVERY {
+                sampled = Instant::now();
+                for (plan, tally) in &mut tallies {
+                    tally.add(window.picture(*plan, peak)?);
+                }
+            }
+        } else if opened.elapsed() > WINDOW_CHECK_OPEN {
+            return Err("the app player showed no frame".into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(4));
+    }
+    let tone = layer.tone();
+    let colour = player.colour();
+    player.stop();
+    let surfaces: Vec<_> = tallies
+        .iter()
+        .map(|(plan, tally)| {
+            serde_json::json!({
+                "format": format!("{:?}", plan.format),
+                "color_space": format!("{:?}", plan.color_space),
+                "samples": tally.samples,
+                "black_samples": tally.black,
+                "mean_picture_luma": tally.presented_mean(),
+                "mean_decoded_luma": tally.source_mean(),
+            })
+        })
+        .collect();
+    Ok(serde_json::json!({
+        "colour": colour.map(|c| format!("{c:?}")),
+        "tone": tone.map(|t| format!("{t:?}")),
+        "display_peak_nits": peak,
+        "surfaces": surfaces,
+    }))
 }
 
 fn tv_report() -> Report {

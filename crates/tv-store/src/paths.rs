@@ -11,10 +11,7 @@ pub fn refusing_real_config() -> bool {
             && std::env::var_os(ALLOW_VAR).is_none())
 }
 
-pub fn resolve(
-    env: &dyn Fn(&str) -> Option<String>,
-    refuse_real: bool,
-) -> Result<PathBuf, String> {
+pub fn resolve(env: &dyn Fn(&str) -> Option<String>, refuse_real: bool) -> Result<PathBuf, String> {
     if let Some(d) = env(CONFIG_DIR_VAR) {
         return Ok(PathBuf::from(d));
     }
@@ -39,15 +36,35 @@ pub fn config_dir() -> PathBuf {
 
 const SANDBOX_PREFIX: &str = "tvbench-test-config-";
 
+fn target_dir_of(exe: &Path) -> Option<(&Path, &'static str)> {
+    let named = |dir: &Path, name: &str| dir.file_name() == Some(name.as_ref());
+    let dir = exe.parent()?;
+    let profile = if named(dir, "deps") {
+        dir.parent()
+    } else if named(dir, "out") {
+        dir.ancestors()
+            .nth(3)
+            .filter(|d| named(d, "build"))
+            .and_then(Path::parent)
+    } else {
+        Some(dir).filter(|d| named(d, "debug") || named(d, "release"))
+    };
+    if let Some(target) = profile.and_then(Path::parent) {
+        return Some((target, "cargo layout"));
+    }
+    exe.ancestors()
+        .find(|a| a.join("CACHEDIR.TAG").is_file())
+        .map(|target| (target, "CACHEDIR.TAG"))
+}
+
 fn sandbox_root() -> PathBuf {
-    std::env::current_exe()
-        .ok()
-        .and_then(|exe| {
-            exe.ancestors()
-                .find(|a| a.join("CACHEDIR.TAG").is_file())
-                .map(|target| target.join("tmp"))
-        })
-        .unwrap_or_else(std::env::temp_dir)
+    let exe = std::env::current_exe().ok();
+    let (root, source) = match exe.as_deref().and_then(target_dir_of) {
+        Some((target, source)) => (target.join("tmp"), source),
+        None => (std::env::temp_dir(), "system temp dir"),
+    };
+    log::info!("test config sandbox root {} from {source}", root.display());
+    root
 }
 
 fn remove_dead_sandboxes(root: &Path) {
@@ -79,7 +96,10 @@ pub fn sandbox_dir() -> PathBuf {
         let dir = root.join(format!("{SANDBOX_PREFIX}{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         if let Err(e) = std::fs::create_dir_all(&dir) {
-            panic!("cannot create the test config directory {}: {e}", dir.display());
+            panic!(
+                "cannot create the test config directory {}: {e}",
+                dir.display()
+            );
         }
         dir
     })
@@ -100,6 +120,26 @@ mod tests {
     }
 
     #[test]
+    fn a_cargo_built_binary_names_its_target_dir_with_no_marker() {
+        for (exe, target) in [
+            ("/nowhere/target/debug/deps/t-1", "/nowhere/target"),
+            (
+                "/nowhere/t/aarch64-linux/release/deps/t-1",
+                "/nowhere/t/aarch64-linux",
+            ),
+            (
+                "/nowhere/target/debug/build/p/0a/out/t-1",
+                "/nowhere/target",
+            ),
+            ("/nowhere/target/release/tvbench", "/nowhere/target"),
+        ] {
+            let got = target_dir_of(Path::new(exe)).map(|(t, _)| t);
+            assert_eq!(got, Some(Path::new(target)), "{exe}");
+        }
+        assert_eq!(target_dir_of(Path::new("/nowhere/bin/tvbench")), None);
+    }
+
+    #[test]
     fn the_home_directory_is_refused_when_guarded() {
         let env = env_of(&[("HOME", "/tmp/h"), ("XDG_CONFIG_HOME", "/tmp/x")]);
         let err = resolve(&env, true).unwrap_err();
@@ -115,8 +155,14 @@ mod tests {
     #[test]
     fn unguarded_falls_back_to_xdg_then_home() {
         let env = env_of(&[("HOME", "/tmp/h"), ("XDG_CONFIG_HOME", "/tmp/x")]);
-        assert_eq!(resolve(&env, false).unwrap(), PathBuf::from("/tmp/x/tvbench"));
+        assert_eq!(
+            resolve(&env, false).unwrap(),
+            PathBuf::from("/tmp/x/tvbench")
+        );
         let env = env_of(&[("HOME", "/tmp/h")]);
-        assert_eq!(resolve(&env, false).unwrap(), PathBuf::from("/tmp/h/.config/tvbench"));
+        assert_eq!(
+            resolve(&env, false).unwrap(),
+            PathBuf::from("/tmp/h/.config/tvbench")
+        );
     }
 }

@@ -2600,22 +2600,33 @@ dependencies = [
 [[package]]
 name = "glass_bench"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=922731f2e604d338398767ba2c5309c44f3f3505#922731f2e604d338398767ba2c5309c44f3f3505"
+source = "git+https://github.com/v0l/glass_bench?rev=febef93f723c4962cbc27e9bc47abd1dc7695d8e#febef93f723c4962cbc27e9bc47abd1dc7695d8e"
 dependencies = [
  "anyhow",
  "glass_bench_core",
  "glass_bench_render",
  "glass_bench_ui",
  "glass_bench_widgets",
+ "jni 0.22.4",
  "log",
  "wgpu",
  "winit",
 ]
 
 [[package]]
+name = "glass_bench_check"
+version = "0.1.0"
+source = "git+https://github.com/v0l/glass_bench?rev=febef93f723c4962cbc27e9bc47abd1dc7695d8e#febef93f723c4962cbc27e9bc47abd1dc7695d8e"
+dependencies = [
+ "glass_bench_core",
+ "glass_bench_paint",
+ "glass_bench_ui",
+]
+
+[[package]]
 name = "glass_bench_core"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=922731f2e604d338398767ba2c5309c44f3f3505#922731f2e604d338398767ba2c5309c44f3f3505"
+source = "git+https://github.com/v0l/glass_bench?rev=febef93f723c4962cbc27e9bc47abd1dc7695d8e#febef93f723c4962cbc27e9bc47abd1dc7695d8e"
 dependencies = [
  "libm",
  "serde",
@@ -2626,12 +2637,12 @@ dependencies = [
 [[package]]
 name = "glass_bench_fonts"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=922731f2e604d338398767ba2c5309c44f3f3505#922731f2e604d338398767ba2c5309c44f3f3505"
+source = "git+https://github.com/v0l/glass_bench?rev=febef93f723c4962cbc27e9bc47abd1dc7695d8e#febef93f723c4962cbc27e9bc47abd1dc7695d8e"
 
 [[package]]
 name = "glass_bench_paint"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=922731f2e604d338398767ba2c5309c44f3f3505#922731f2e604d338398767ba2c5309c44f3f3505"
+source = "git+https://github.com/v0l/glass_bench?rev=febef93f723c4962cbc27e9bc47abd1dc7695d8e#febef93f723c4962cbc27e9bc47abd1dc7695d8e"
 dependencies = [
  "bytemuck",
  "glass_bench_core",
@@ -2640,7 +2651,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_render"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=922731f2e604d338398767ba2c5309c44f3f3505#922731f2e604d338398767ba2c5309c44f3f3505"
+source = "git+https://github.com/v0l/glass_bench?rev=febef93f723c4962cbc27e9bc47abd1dc7695d8e#febef93f723c4962cbc27e9bc47abd1dc7695d8e"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2660,7 +2671,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_soft"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=922731f2e604d338398767ba2c5309c44f3f3505#922731f2e604d338398767ba2c5309c44f3f3505"
+source = "git+https://github.com/v0l/glass_bench?rev=febef93f723c4962cbc27e9bc47abd1dc7695d8e#febef93f723c4962cbc27e9bc47abd1dc7695d8e"
 dependencies = [
  "ab_glyph",
  "glass_bench_core",
@@ -2671,7 +2682,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_uefi"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=922731f2e604d338398767ba2c5309c44f3f3505#922731f2e604d338398767ba2c5309c44f3f3505"
+source = "git+https://github.com/v0l/glass_bench?rev=febef93f723c4962cbc27e9bc47abd1dc7695d8e#febef93f723c4962cbc27e9bc47abd1dc7695d8e"
 dependencies = [
  "glass_bench_core",
  "glass_bench_fonts",
@@ -2683,7 +2694,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_ui"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=922731f2e604d338398767ba2c5309c44f3f3505#922731f2e604d338398767ba2c5309c44f3f3505"
+source = "git+https://github.com/v0l/glass_bench?rev=febef93f723c4962cbc27e9bc47abd1dc7695d8e#febef93f723c4962cbc27e9bc47abd1dc7695d8e"
 dependencies = [
  "glass_bench_core",
  "glass_bench_paint",
@@ -2695,7 +2706,7 @@ dependencies = [
 [[package]]
 name = "glass_bench_widgets"
 version = "0.1.0"
-source = "git+https://github.com/v0l/glass_bench?rev=922731f2e604d338398767ba2c5309c44f3f3505#922731f2e604d338398767ba2c5309c44f3f3505"
+source = "git+https://github.com/v0l/glass_bench?rev=febef93f723c4962cbc27e9bc47abd1dc7695d8e#febef93f723c4962cbc27e9bc47abd1dc7695d8e"
 dependencies = [
  "glass_bench_core",
  "glass_bench_paint",
@@ -4561,7 +4572,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d8fae84b431384b68627d0f9b3b1245fcf9f46f6c0e3dc902e9dce64edd1967"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.45.0",
 ]
 
 [[package]]
@@ -6060,6 +6071,7 @@ dependencies = [
  "flexi_logger",
  "fs4",
  "glass_bench",
+ "glass_bench_check",
  "glass_bench_core",
  "glass_bench_paint",
  "glass_bench_render",

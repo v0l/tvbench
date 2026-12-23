@@ -83,6 +83,7 @@ pub mod pane;
 pub mod panel;
 pub mod panel_list;
 pub mod pick_cards;
+pub mod picture_watch;
 pub mod platform;
 #[cfg(all(target_os = "linux", any(feature = "desktop", feature = "webos")))]
 pub mod play_cli;
@@ -122,6 +123,7 @@ pub mod stage;
 pub mod stills;
 pub mod stream_need;
 pub mod subtitle_prefs;
+pub mod surface_plan;
 pub mod surface_size;
 pub mod sys_link;
 pub mod text_widget;
