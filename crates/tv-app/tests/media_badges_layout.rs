@@ -124,20 +124,12 @@ fn search_rows_with_badges_keep_the_pills_off_the_title_and_runtime() {
         a.wait_loaded();
         a.search_for("paper");
         let mut boxes = settle(&mut a, &mut st, w, h);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-        while a.search_results().is_empty() && std::time::Instant::now() < deadline {
+        tv_wait::until("the search results", || {
             a.wait_loaded();
             boxes = settle(&mut a, &mut st, w, h);
-        }
-        boxes = if a.search_results().is_empty() {
-            boxes
-        } else {
-            settle(&mut a, &mut st, w, h)
-        };
-        if a.search_results().is_empty() {
-            failures.push(format!("{w}x{h}: search returned nothing"));
-            continue;
-        }
+            !a.search_results().is_empty()
+        });
+        boxes = settle(&mut a, &mut st, w, h);
         for t in ["104 min", "4K", "HDR10"] {
             if !boxes.iter().any(|b| b.0 == t) {
                 failures.push(format!("{w}x{h}: {t:?} not drawn on the result card"));

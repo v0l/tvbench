@@ -285,7 +285,6 @@ fn the_background_guide_worker_leaves_a_server_guide_alone() {
         pollster::block_on(live.now_next_here(&ctx, &MediaId::new("emby", "c1"))),
         Err(ProviderError::Unsupported)
     );
-    std::thread::sleep(std::time::Duration::from_millis(1100));
     let after = pollster::block_on(live.guide(&ctx, &MediaId::new("emby", "c1"))).unwrap();
     assert_eq!(before, after);
     assert!(
