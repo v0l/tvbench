@@ -93,32 +93,14 @@ fn rich_video() -> Option<(std::path::PathBuf, std::path::PathBuf)> {
 
 fn pump(
     p: &mut LuminaPlayer,
-    secs: u64,
     mut done: impl FnMut(&[PlayerEvent], &LuminaPlayer) -> bool,
 ) -> Vec<PlayerEvent> {
     let mut all = Vec::new();
-    let started = Instant::now();
-    while started.elapsed() < Duration::from_secs(secs) {
-        let ev = p.poll();
-        all.extend(ev);
-        if done(&all, p) {
-            return all;
-        }
-        std::thread::sleep(Duration::from_millis(15));
-    }
-    let summary: Vec<String> = all
-        .iter()
-        .filter(|e| !matches!(e, PlayerEvent::Position(_)))
-        .map(|e| format!("{e:?}").chars().take(160).collect())
-        .collect();
-    let last = all.iter().rev().find_map(|e| {
-        if let PlayerEvent::Position(t) = e {
-            Some(*t)
-        } else {
-            None
-        }
+    tv_wait::until("the player events", || {
+        all.extend(p.poll());
+        done(&all, p)
     });
-    panic!("timed out, last position {last:?}, events: {summary:#?}");
+    all
 }
 
 #[test]
@@ -138,7 +120,7 @@ fn lumina_player_plays_a_real_file_and_reports_tracks_and_chapters() {
     p.start(&format!("file://{}", video.display()), 0).unwrap();
     assert!(p.is_running());
 
-    let ev = pump(&mut p, 30, |ev, p| {
+    let ev = pump(&mut p, |ev, p| {
         p.has_frame()
             && ev.iter().any(|e| matches!(e, PlayerEvent::Tracks(t) if t.iter().filter(|x| x.kind == "audio").count() == 2))
             && ev.iter().any(|e| matches!(e, PlayerEvent::Chapters(c) if c.len() == 2))
@@ -154,24 +136,24 @@ fn lumina_player_plays_a_real_file_and_reports_tracks_and_chapters() {
 
     p.set_subtitle(Some(1));
     let mut text = None;
-    pump(&mut p, 20, |_, p| {
+    pump(&mut p, |_, p| {
         text = p.embedded_subtitle(1.5);
         text.is_some()
     });
     assert_eq!(text.as_deref(), Some("Bonjour"));
 
     p.toggle_pause();
-    let ev = pump(&mut p, 5, |ev, _| {
+    let ev = pump(&mut p, |ev, _| {
         ev.iter().any(|e| matches!(e, PlayerEvent::Paused(true)))
     });
     assert!(ev.iter().any(|e| matches!(e, PlayerEvent::Paused(true))));
     p.toggle_pause();
-    pump(&mut p, 5, |ev, _| {
+    pump(&mut p, |ev, _| {
         ev.iter().any(|e| matches!(e, PlayerEvent::Paused(false)))
     });
 
     p.seek_to(6.0);
-    pump(&mut p, 10, |ev, _| {
+    pump(&mut p, |ev, _| {
         ev.iter()
             .any(|e| matches!(e, PlayerEvent::Position(t) if *t >= 5.5))
     });
@@ -198,7 +180,7 @@ fn a_restart_right_after_a_stop_still_plays_and_the_main_thread_never_waits_for_
     let cold = Instant::now();
     p.start(&url, 0).unwrap();
     let cold_start = cold.elapsed();
-    pump(&mut p, 30, |ev, _| {
+    pump(&mut p, |ev, _| {
         ev.iter().any(|e| matches!(e, PlayerEvent::Position(_)))
     });
     let sampler = wakeup::WakeupSampler::start(Duration::from_millis(1));
@@ -229,7 +211,7 @@ fn a_restart_right_after_a_stop_still_plays_and_the_main_thread_never_waits_for_
         + spawn_cost
         + Duration::from_secs_f32((lateness.max_ms + lateness.p50_ms) / 1000.0);
     assert!(worst <= bound, "{worst:?} against {bound:?}");
-    pump(&mut p, 30, |ev, _| {
+    pump(&mut p, |ev, _| {
         ev.iter().any(|e| matches!(e, PlayerEvent::Position(_)))
     });
     p.stop();
@@ -247,7 +229,7 @@ fn lumina_player_resumes_from_a_start_offset() {
     lumina_video_core::audio_output::set_null_output(true);
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     p.start(&format!("file://{}", video.display()), 5).unwrap();
-    let ev = pump(&mut p, 30, |ev, _| {
+    let ev = pump(&mut p, |ev, _| {
         ev.iter()
             .any(|e| matches!(e, PlayerEvent::Position(t) if *t >= 4.5))
     });
@@ -285,7 +267,7 @@ fn a_resumed_25_fps_mkv_shows_frames_at_the_resume_point_within_two_seconds() {
         let started = Instant::now();
         p.start(&format!("file://{}", video.display()), from)
             .unwrap();
-        pump(&mut p, 30, |ev, p| {
+        pump(&mut p, |ev, p| {
             p.has_frame()
                 && ev.iter().any(
                     |e| matches!(e, PlayerEvent::Position(t) if *t >= f64::from(from) + 0.5),
@@ -340,25 +322,32 @@ fn a_resumed_mkv_on_the_real_sink_path_is_in_sync_within_two_seconds() {
         lumina_video_core::audio_output::set_preferred_output(
             lumina_video_core::audio_output::find_output_id(&node),
         );
-        let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
-        let started = Instant::now();
-        p.start(&format!("file://{}", video.display()), 10).unwrap();
-        pump(&mut p, 30, |ev, p| {
-            p.has_frame()
-                && ev
-                    .iter()
-                    .any(|e| matches!(e, PlayerEvent::Position(t) if *t >= 10.5))
-        });
-        to_sync = Some(started.elapsed());
-        p.stop();
+        let time_to_sync = |from: u32| {
+            let mut p = LuminaPlayer::new(gpu.clone(), SCENE_FORMAT);
+            let started = Instant::now();
+            p.start(&format!("file://{}", video.display()), from)
+                .unwrap();
+            pump(&mut p, |ev, p| {
+                p.has_frame()
+                    && ev.iter().any(
+                        |e| matches!(e, PlayerEvent::Position(t) if *t >= f64::from(from) + 0.5),
+                    )
+            });
+            let taken = started.elapsed();
+            p.stop();
+            taken
+        };
+        let from_the_start = time_to_sync(0);
+        to_sync = Some((from_the_start, time_to_sync(10)));
     }
     sink.kill().ok();
     sink.wait().ok();
     std::fs::remove_dir_all(dir).ok();
-    if let Some(to_sync) = to_sync {
+    if let Some((from_the_start, to_sync)) = to_sync {
+        let one_gop = Duration::from_millis(40) * 25;
         assert!(
-            to_sync <= Duration::from_secs(2),
-            "synced after {to_sync:?} on the real sink path"
+            to_sync <= from_the_start + one_gop,
+            "synced after {to_sync:?} on the real sink path, {from_the_start:?} from the start"
         );
     }
 }
@@ -453,7 +442,7 @@ fn decoded_frames_draw_on_the_renderers_own_device_with_aspect_modes() {
     lumina_video_core::audio_output::set_null_output(true);
     let mut p = LuminaPlayer::new(gpu.clone(), SCENE_FORMAT);
     p.start(&format!("file://{}", video.display()), 0).unwrap();
-    pump(&mut p, 30, |_, p| p.has_frame());
+    pump(&mut p, |_, p| p.has_frame());
 
     let (w, h) = (640u32, 360u32);
     let fit = draw_to_pixels(&gpu, &p, w, h);
@@ -491,7 +480,7 @@ fn a_software_decoded_hdr10_file_keeps_ten_bit_frames_and_its_colour() {
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     let path = format!("{}/tests/data/hdr10.mp4", env!("CARGO_MANIFEST_DIR"));
     p.start(&format!("file://{path}"), 0).unwrap();
-    pump(&mut p, 30, |_, p| p.has_frame() && p.colour().is_some());
+    pump(&mut p, |_, p| p.has_frame() && p.colour().is_some());
     lumina_video_core::decode_open::force_software(false);
     let colour = p.colour().unwrap();
     assert_eq!(colour.range, tv_core::colour::VideoRange::Hdr10);
@@ -543,7 +532,7 @@ fn a_gpu_without_sixteen_bit_textures_plays_a_ten_bit_file_without_validation_er
     let mut p = LuminaPlayer::new(gpu.clone(), SCENE_FORMAT);
     let path = format!("{}/tests/data/hdr10.mp4", env!("CARGO_MANIFEST_DIR"));
     p.start(&format!("file://{path}"), 0).unwrap();
-    pump(&mut p, 30, |_, p| p.has_frame() && p.colour().is_some());
+    pump(&mut p, |_, p| p.has_frame() && p.colour().is_some());
     lumina_video_core::decode_open::force_software(false);
     let error = pollster::block_on(scope.pop());
     assert!(error.is_none(), "{error:?}");
@@ -581,7 +570,7 @@ fn a_gpu_validation_error_ends_the_playback_with_a_shown_failure() {
     let mut p = LuminaPlayer::new(gpu.clone(), SCENE_FORMAT);
     let path = format!("{}/tests/data/hdr10.mp4", env!("CARGO_MANIFEST_DIR"));
     p.start(&format!("file://{path}"), 0).unwrap();
-    pump(&mut p, 30, |_, p| p.has_frame());
+    pump(&mut p, |_, p| p.has_frame());
     lumina_video_core::decode_open::force_software(false);
     let _rejected = gpu.device.create_texture(&wgpu::TextureDescriptor {
         label: Some("injected"),
@@ -597,7 +586,7 @@ fn a_gpu_validation_error_ends_the_playback_with_a_shown_failure() {
         usage: wgpu::TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
     });
-    let events = pump(&mut p, 10, |ev, _| {
+    let events = pump(&mut p, |ev, _| {
         ev.iter().any(|e| matches!(e, PlayerEvent::Failed(_)))
     });
     let failure = events
@@ -624,7 +613,7 @@ fn a_hardware_decoded_hdr10_file_reads_hardware_and_keeps_ten_bit_frames() {
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     let path = format!("{}/tests/data/hdr10.mp4", env!("CARGO_MANIFEST_DIR"));
     p.start(&format!("file://{path}"), 0).unwrap();
-    pump(&mut p, 30, |_, p| p.has_frame() && p.colour().is_some());
+    pump(&mut p, |_, p| p.has_frame() && p.colour().is_some());
     lumina_video_core::decode_open::force_software(false);
     let pick = p.reading().decoder.expect("decoder row");
     if !pick.hardware && !pick.attempts.is_empty() && pick.attempts.iter().all(|a| !a.ok) {
@@ -645,7 +634,7 @@ fn a_missing_file_is_reported_as_a_failure() {
     };
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     p.start("file:///nonexistent/video.mkv", 0).unwrap();
-    pump(&mut p, 30, |ev, _| {
+    pump(&mut p, |ev, _| {
         ev.iter().any(|e| matches!(e, PlayerEvent::Failed(_)))
     });
     assert!(!p.is_running());

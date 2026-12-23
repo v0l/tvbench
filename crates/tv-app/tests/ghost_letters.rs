@@ -27,9 +27,8 @@ fn the_placeholder_letter_is_gone_once_the_poster_has_faded_in() {
     let rect = Rect::new(100.0, 100.0, 208.0, 312.0);
     let mut shown_early = false;
     let mut gone_late = false;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     let mut i = 0;
-    while std::time::Instant::now() < deadline {
+    tv_wait::until("the letter to leave the loaded poster", || {
         i += 1;
         st.begin_frame(1.0 / 60.0);
         let mut p = glass_bench_render::Painter::new(960.0, 540.0);
@@ -47,11 +46,8 @@ fn the_placeholder_letter_is_gone_once_the_poster_has_faded_in() {
             gone_late = true;
         }
         std::thread::sleep(std::time::Duration::from_millis(3));
-        if gone_late {
-            break;
-        }
-    }
+        gone_late
+    });
     assert!(shown_early, "the letter stands in while the poster loads");
-    assert!(gone_late, "no ghost letter under a fully loaded poster");
     let _ = App::new;
 }

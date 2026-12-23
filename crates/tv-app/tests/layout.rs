@@ -319,14 +319,13 @@ fn setup_add_another_and_skip_cards_lay_out_at_every_window_shape() {
         }
         check("setup skip card focused", &mut app, &mut st, w, h, false);
         app.press(Key::Select);
-        let t = std::time::Instant::now();
-        while !matches!(
-            app.setup_screen(),
-            Some(tv_core::setup::Screen::Done { .. })
-        ) && t.elapsed() < std::time::Duration::from_secs(20)
-        {
+        tv_wait::until("the done card", || {
             app.step(1.0 / 60.0);
-        }
+            matches!(
+                app.setup_screen(),
+                Some(tv_core::setup::Screen::Done { .. })
+            )
+        });
         let boxes = frame(&mut app, &mut st, w, h);
         assert!(
             app.in_setup(),

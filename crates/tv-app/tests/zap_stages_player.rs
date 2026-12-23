@@ -119,11 +119,8 @@ fn every_zap_stage_follows_the_delays_of_a_live_source() {
         0,
     )
     .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(30);
     let mut shown = false;
-    while Instant::now() < deadline
-        && !(shown && p.stream_marks().is_some_and(|m| m.key_frame.is_some()))
-    {
+    tv_wait::until("the first picture and key frame", || {
         for e in p.poll() {
             match e {
                 PlayerEvent::Failed(m) => panic!("player failed: {m}"),
@@ -131,8 +128,8 @@ fn every_zap_stage_follows_the_delays_of_a_live_source() {
                 _ => {}
             }
         }
-        std::thread::sleep(Duration::from_millis(4));
-    }
+        shown && p.stream_marks().is_some_and(|m| m.key_frame.is_some())
+    });
     zap.note_resolved(started);
     if let Some(t) = p.opened_at() {
         zap.note_opened(t);

@@ -172,13 +172,10 @@ fn playback_options() -> App {
         tv_core::media::MediaKind::Movie,
         "Evening Orchestra",
     ));
-    for _ in 0..200 {
+    tv_wait::until("the playback options to load", || {
         a.step(1.0 / 60.0);
-        if !a.panel_busy() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+        !a.panel_busy()
+    });
     assert_eq!(a.panel_rows().len(), 24);
     a
 }
@@ -841,11 +838,10 @@ fn hovering_over_any_list_never_moves_it() {
             }
         }
         if e.view == "view_setup" {
-            let t = std::time::Instant::now();
-            while t.elapsed() < std::time::Duration::from_secs(1) {
+            tv_wait::until("the setup work to finish", || {
                 frames(&mut a, &mut st, 1);
-                std::thread::sleep(std::time::Duration::from_millis(10));
-            }
+                !a.setup_editor().is_some_and(|e| e.detected().len() < 9)
+            });
         }
         let before = cells(&a);
         if before.len() < 2 {

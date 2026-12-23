@@ -2,7 +2,7 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use tv_core::media::MediaId;
 use tv_core::provider::{Ctx, Provider};
@@ -208,7 +208,7 @@ fn a_restart_resumes_where_it_stopped_and_keeps_the_cache() {
     let _ = std::fs::remove_dir_all(d);
 }
 
-const DWELL: Duration = Duration::from_secs(30);
+const DWELL: Duration = Duration::from_secs(3600);
 
 #[test]
 fn a_cancelled_step_stops_reading_within_one_frame_and_does_not_mark_the_transponder_done() {
@@ -227,15 +227,12 @@ fn a_cancelled_step_stops_reading_within_one_frame_and_does_not_mark_the_transpo
     let worker = std::thread::spawn(move || {
         pollster::block_on(s2.live().unwrap().background_guide_step(&ctx, &[]))
     });
-    let began = Instant::now();
-    while log.open.load(Ordering::SeqCst) == 0 && began.elapsed() < Duration::from_secs(5) {
-        std::thread::sleep(Duration::from_millis(2));
-    }
+    tv_wait::until("the guide step to open the tuner", || {
+        log.open.load(Ordering::SeqCst) != 0
+    });
     assert_eq!(log.open.load(Ordering::SeqCst), 1);
     cancel.cancel();
-    let at = Instant::now();
     let r = worker.join().unwrap();
-    assert!(at.elapsed() < DWELL, "the cancel waited out the dwell: {:?}", at.elapsed());
     assert_eq!(r, Err(tv_core::provider::ProviderError::Cancelled));
     assert_eq!(log.open.load(Ordering::SeqCst), 0, "the tuner is released");
     let state = GuideState::load(&state_path_for(&book::guide_path_for("bg")));

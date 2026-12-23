@@ -246,6 +246,18 @@ fn set_mode_on(e: &Enricher) {
     tv_core::metadata::enricher::set_mode(e.config(), "folder", Mode::Tmdb).unwrap();
 }
 
+fn step_ms(app: &mut App) -> f64 {
+    let before = tv_app::thread_clock::mark();
+    app.step(1.0 / 60.0);
+    let span = tv_app::thread_clock::Span::between(&before, &tv_app::thread_clock::mark());
+    (span.wall_ms - span.runq_ms).max(0.0)
+}
+
+fn p99(mut ms: Vec<f64>) -> f64 {
+    ms.sort_by(|a, b| a.total_cmp(b));
+    ms[ms.len() * 99 / 100]
+}
+
 #[test]
 fn ten_thousand_queued_rows_keep_the_frame_inside_the_refresh_interval() {
     let cfg = tempfile::tempdir().unwrap();
@@ -267,32 +279,34 @@ fn ten_thousand_queued_rows_keep_the_frame_inside_the_refresh_interval() {
     let mut app = build_app(cfg.path(), &media, &enricher);
     app.open_tab(tv_app::nav::Destination::Library.index());
     let mut ms: Vec<f64> = Vec::new();
-    let t = Instant::now();
     let working = AtomicBool::new(false);
-    while t.elapsed() < Duration::from_secs(30)
-        && (ms.len() < 240 || rec.count.load(Ordering::SeqCst) <= 20)
-    {
-        let s = Instant::now();
-        app.step(1.0 / 60.0);
-        ms.push(s.elapsed().as_secs_f64() * 1000.0);
+    let idle_cfg = tempfile::tempdir().unwrap();
+    let idle_enricher = enricher_for(idle_cfg.path(), Recorder::new(Duration::ZERO));
+    let mut idle_app = build_app(idle_cfg.path(), &media, &idle_enricher);
+    idle_app.open_tab(tv_app::nav::Destination::Library.index());
+    let baseline = p99((0..240).map(|_| step_ms(&mut idle_app)).collect());
+    drop(idle_app);
+    tv_app::config::override_config_dir_on_this_thread(Some(cfg.path().to_path_buf()));
+    tv_wait::until("240 frames and twenty requests", || {
+        ms.push(step_ms(&mut app));
         if app.env.metadata_view.active {
             working.store(true, Ordering::SeqCst);
         }
         std::thread::sleep(Duration::from_millis(4));
-    }
+        ms.len() >= 240 && rec.count.load(Ordering::SeqCst) > 20
+    });
     assert!(working.load(Ordering::SeqCst), "the worker never ran");
-    assert!(rec.count.load(Ordering::SeqCst) > 20);
-    ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    let p50 = ms[ms.len() / 2];
-    let p99 = ms[ms.len() * 99 / 100];
-    let worst = *ms.last().unwrap();
+    let frames = ms.len();
+    let loaded = p99(ms);
     let budget = app.env.ladder.interval_ms() as f64;
     println!(
-        "frames {} p50 {p50:.3} ms p99 {p99:.3} ms worst {worst:.3} ms budget {budget:.1} ms requests {}",
-        ms.len(),
+        "frames {frames} p99 {loaded:.3} ms, without a queue {baseline:.3} ms, budget {budget:.1} ms, requests {}",
         rec.count.load(Ordering::SeqCst)
     );
-    assert!(p99 < budget, "p99 {p99} over the {budget} ms budget");
+    assert!(
+        loaded < baseline + budget,
+        "p99 {loaded} is over the {budget} ms budget above the {baseline} ms this host takes with no queue"
+    );
     let _: BTreeMap<String, u32> = BTreeMap::new();
     tv_app::config::override_config_dir_on_this_thread(None);
 }

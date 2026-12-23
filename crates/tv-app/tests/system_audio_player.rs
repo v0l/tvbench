@@ -67,17 +67,16 @@ fn record(path: &std::path::Path) -> Recording {
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
-    let flowing = wait_for(Duration::from_secs(20), || {
+    tv_wait::until("pw-record to write a sample", || {
         std::fs::metadata(path).is_ok_and(|m| m.len() > WAV_HEADER)
     });
-    assert!(flowing, "pw-record never wrote a sample");
     Recording(child)
 }
 
 impl Recording {
     fn until_bytes(mut self, path: &std::path::Path, bytes: u64) {
         let start = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-        wait_for(Duration::from_secs(30), || {
+        tv_wait::until("the recording to grow", || {
             std::fs::metadata(path).is_ok_and(|m| m.len() >= start + bytes)
         });
         self.stop();

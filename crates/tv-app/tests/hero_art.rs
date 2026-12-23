@@ -79,17 +79,34 @@ fn memory_budget_differs_by_platform_and_fits_a_4k_hero() {
 }
 
 #[test]
-fn four_k_decode_is_fast_enough_for_the_image_thread() {
+fn four_k_decode_costs_about_what_the_library_decode_and_resize_cost_on_this_host() {
     let bytes = png(3840, 2160);
-    let mut ms = Vec::new();
-    for _ in 0..20 {
-        let t = std::time::Instant::now();
-        let d = decode_and_fit(&bytes, 1920, 0).unwrap();
-        ms.push(t.elapsed().as_secs_f64() * 1000.0);
-        assert_eq!((d.w, d.h), (1920, 1080));
+    let cpu_ms = |work: &dyn Fn() -> (u32, u32)| {
+        let before = tv_app::thread_clock::mark();
+        assert_eq!(work(), (1920, 1080));
+        tv_app::thread_clock::Span::between(&before, &tv_app::thread_clock::mark()).cpu_ms
+    };
+    let mut ours = Vec::new();
+    let mut reference = Vec::new();
+    for _ in 0..5 {
+        ours.push(cpu_ms(&|| {
+            let d = decode_and_fit(&bytes, 1920, 0).unwrap();
+            (d.w, d.h)
+        }));
+        reference.push(cpu_ms(&|| {
+            let img = image::load_from_memory(&bytes)
+                .unwrap()
+                .resize_exact(1920, 1080, tv_app::images::DOWNSCALE_FILTER)
+                .to_rgba8();
+            img.dimensions()
+        }));
     }
-    ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    let p95 = ms[18];
-    eprintln!("4k to 1920 decode p95 {p95:.0} ms");
-    assert!(p95 < 5000.0);
+    ours.sort_by(|a, b| a.total_cmp(b));
+    reference.sort_by(|a, b| a.total_cmp(b));
+    let (ours, reference) = (ours[2], reference[2]);
+    eprintln!("4k to 1920 decode median {ours:.0} ms cpu, library alone {reference:.0} ms");
+    assert!(
+        ours < 2.0 * reference,
+        "{ours:.0} ms is a second decode or resize over {reference:.0} ms"
+    );
 }

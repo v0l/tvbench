@@ -71,10 +71,10 @@ fn a_video_without_a_hardware_decoder_shows_a_warning_and_never_blocks_play() {
     a.press(Key::Select);
     a.settle(0.2);
     assert!(a.playback.is_resolving() || a.playback.session.is_some());
-    let t = std::time::Instant::now();
-    while a.playback.is_resolving() && t.elapsed() < std::time::Duration::from_secs(5) {
+    tv_wait::until("the source to resolve", || {
         a.step(1.0 / 60.0);
-    }
+        !a.playback.is_resolving()
+    });
     let started = a
         .playback
         .fake
@@ -136,11 +136,10 @@ fn up_and_down_reach_the_warning_and_select_on_play_transcoded_starts_the_transc
     a.press(Key::Down);
     a.press(Key::Down);
     a.press(Key::Select);
-    let t = std::time::Instant::now();
-    while a.playback.is_resolving() && t.elapsed() < std::time::Duration::from_secs(5) {
+    tv_wait::until("the source to resolve", || {
         a.step(1.0 / 60.0);
-        std::thread::sleep(std::time::Duration::from_millis(2));
-    }
+        !a.playback.is_resolving()
+    });
     let started = a
         .playback
         .fake
@@ -187,21 +186,20 @@ fn play_on_the_home_hero_starts_at_once_and_a_toast_warns_without_blocking() {
         a.toast_text().is_none(),
         "no warning delays or replaces Play"
     );
-    let t = std::time::Instant::now();
-    while a.toast_text().is_none() && t.elapsed() < std::time::Duration::from_secs(5) {
+    tv_wait::until("the warning toast", || {
         a.step(1.0 / 60.0);
-        std::thread::sleep(std::time::Duration::from_millis(2));
-    }
+        a.toast_text().is_some()
+    });
     let toast = a.toast_text().expect("the warning toast shows").to_string();
     assert!(
         toast.starts_with("This video has no hardware decoder"),
         "{toast}"
     );
     assert!(toast.contains("Details"), "{toast}");
-    let t = std::time::Instant::now();
-    while a.playback.is_resolving() && t.elapsed() < std::time::Duration::from_secs(5) {
+    tv_wait::until("the source to resolve", || {
         a.step(1.0 / 60.0);
-    }
+        !a.playback.is_resolving()
+    });
     let started = a
         .playback
         .fake

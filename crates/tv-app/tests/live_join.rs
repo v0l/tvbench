@@ -1,7 +1,7 @@
 #![cfg(target_os = "linux")]
 
 use std::process::Command;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use glass_bench_render::{Gpu, SCENE_FORMAT};
 use lumina_video_core::player_api::PlayerEvent;
@@ -69,9 +69,8 @@ fn a_join_in_the_middle_of_a_gop_is_not_blamed_on_the_hardware_decoder() {
     lumina_video_core::audio_output::set_null_output(true);
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
     p.start(&format!("file://{}", file.display()), 0).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(40);
     let mut shown = false;
-    while Instant::now() < deadline && !shown {
+    tv_wait::until("a picture", || {
         for e in p.poll() {
             match e {
                 PlayerEvent::Failed(m) => panic!("player failed: {m}"),
@@ -80,11 +79,11 @@ fn a_join_in_the_middle_of_a_gop_is_not_blamed_on_the_hardware_decoder() {
             }
         }
         std::thread::sleep(Duration::from_millis(8));
-    }
+        shown
+    });
     let reading = p.reading();
     p.stop();
     let _ = std::fs::remove_file(file);
-    assert!(shown, "no picture after a join in the middle of a GOP");
     let pick = reading.decoder.expect("a decoder is reported");
     let why = pick.reason.unwrap_or_default();
     assert!(

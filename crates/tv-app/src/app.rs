@@ -2967,13 +2967,10 @@ impl App {
     }
 
     pub fn wait_sources_idle(&mut self) {
-        for _ in 0..600 {
+        tv_wait::until("the sources editor to be idle", || {
             self.step(1.0 / 60.0);
-            if !self.sources_editor().is_some_and(|e| e.is_waiting()) {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+            !self.sources_editor().is_some_and(|e| e.is_waiting())
+        });
     }
 
     pub fn open_home(&mut self) {
