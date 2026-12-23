@@ -18,7 +18,7 @@ fn clip() -> Option<std::path::PathBuf> {
         .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i"])
         .arg("testsrc2=s=320x180:r=25:d=1")
         .args(["-c:v", "libx265", "-pix_fmt", "yuv420p10le", "-x265-params"])
-        .arg("colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400:log-level=error")
+        .arg("colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,0):max-cll=0,0:log-level=error")
         .arg(&path)
         .status()
         .ok()?
@@ -39,7 +39,11 @@ fn unknown_arguments_print_usage_and_exit_non_zero_without_opening_a_window() {
 #[test]
 fn play_caps_json_lists_gpus_decoders_displays_audio_and_the_unread() {
     let out = tvbench(&["play", "caps", "--json"]);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let j: serde_json::Value = serde_json::from_slice(&out.stdout).expect("json");
     for key in ["gpus", "video_decoders", "displays", "audio", "unread"] {
         assert!(j.get(key).is_some(), "{key}");
@@ -62,12 +66,23 @@ fn play_check_of_an_hdr10_clip_on_a_masked_device_shows_the_half_float_tone_mapp
         "--mask-16bit",
         "--json",
     ]);
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let j: serde_json::Value = serde_json::from_slice(&out.stdout).expect("json");
     assert_eq!(j["ten_bit_in_half_float_planes"], true, "{j}");
     assert_eq!(j["plan"]["video"]["colour_path"], "TenBitInHalfFloat");
     assert_eq!(j["tone_mapped"], true);
     assert_eq!(j["gpu_validation_errors"].as_array().unwrap().len(), 0);
     assert!(j["video"]["frames_shown"].as_u64().unwrap() > 0, "{j}");
+    let surfaces = j["window"]["surfaces"].as_array().unwrap_or_else(|| panic!("{j}"));
+    assert_eq!(surfaces.len(), tv_app::surface_plan::window_plans().len());
+    for s in surfaces {
+        assert!(s["samples"].as_u64().unwrap() > 0, "{s}");
+        assert_eq!(s["black_samples"], 0, "{s}");
+        assert!(s["mean_picture_luma"].as_f64().unwrap() > 25.0, "{s}");
+    }
     let _ = std::fs::remove_file(clip);
 }

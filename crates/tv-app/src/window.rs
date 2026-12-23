@@ -56,6 +56,7 @@ impl FrameSurface for WindowSurface {
     }
 
     fn configure(&mut self, config: &Self::Config) {
+        tv_app::surface_plan::log_configure(config);
         self.surface.configure(&self.device, config);
     }
 
@@ -100,6 +101,8 @@ struct Live {
     ime_on: bool,
     hdr_active: bool,
     sdr_format: wgpu::TextureFormat,
+    pq_formats: Vec<wgpu::TextureFormat>,
+    watch: tv_app::picture_watch::PictureWatch,
 }
 
 impl Live {
@@ -231,9 +234,15 @@ impl Shell {
             .get_default_config(&gpu.adapter, plan.size.0, plan.size.1)
             .ok_or_else(|| anyhow::anyhow!("surface not supported"))?;
         config.present_mode = wgpu::PresentMode::Fifo;
-        config.format = config.format.remove_srgb_suffix();
+        let surface_caps = surface.get_capabilities(&gpu.adapter);
+        config.format = tv_app::surface_plan::window_format(&surface_caps.formats)
+            .unwrap_or_else(|| config.format.remove_srgb_suffix());
+        if cfg!(feature = "desktop") {
+            config.usage |= surface_caps.usages & wgpu::TextureUsages::COPY_SRC;
+        }
         config.view_formats = vec![];
         config.desired_maximum_frame_latency = if cfg!(feature = "ios") { 2 } else { 1 };
+        tv_app::surface_plan::log_configure(&config);
         surface.configure(&gpu.device, &config);
         #[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(unused_mut))]
         let mut stage = Stage::with_gpu(gpu.clone())?;
@@ -273,8 +282,7 @@ impl Shell {
         if self.bench.is_none() {
             self.app.use_lumina(gpu.clone(), &mut stage);
         }
-        let offer =
-            lumina_video_core::hdr_surface::surface_offer(&surface.get_capabilities(&gpu.adapter));
+        let offer = lumina_video_core::hdr_surface::surface_offer(&surface_caps);
         let gpu_caps = lumina_video_core::capabilities::gpu_caps(&gpu.adapter, &gpu.device);
         log::info!("window surface offers {}", offer.formats.join(", "));
         let monitor_name = window.current_monitor().and_then(|m| m.name());
@@ -350,6 +358,8 @@ impl Shell {
             ime_on: false,
             hdr_active: false,
             sdr_format,
+            pq_formats: tv_app::surface_plan::pq_formats(&surface_caps),
+            watch: tv_app::picture_watch::PictureWatch::new(gpu.clone()),
         });
         Ok(())
     }
@@ -590,7 +600,12 @@ impl ApplicationHandler for Shell {
                     self.app.set_output_now(output_now_of(&live.window));
                 }
                 let hdr_peak = self.app.hdr_output_peak_nits();
-                let want_hdr = hdr_peak.is_some();
+                let plan = tv_app::surface_plan::plan_surface(
+                    self.app.hdr_decision().0,
+                    &[live.sdr_format],
+                    &live.pq_formats,
+                );
+                let want_hdr = plan.is_pq();
                 if want_hdr != live.hdr_active {
                     log::info!(
                         "window hdr output {} ({:?}, peak {:?} nits)",
@@ -598,17 +613,13 @@ impl ApplicationHandler for Shell {
                         self.app.hdr_decision().0,
                         hdr_peak
                     );
-                    if want_hdr {
-                        live.config.format = glass_bench_render::tonemap::HDR_OUTPUT_FORMAT;
-                        live.config.color_space = wgpu::SurfaceColorSpace::Bt2100Pq;
-                    } else {
-                        live.config.format = live.sdr_format;
-                        live.config.color_space = wgpu::SurfaceColorSpace::Auto;
-                    }
+                    plan.apply_to(&mut live.config);
                     live.pump.configure(live.config.clone());
                     live.hdr_active = want_hdr;
                 }
-                live.stage.r.set_hdr_output(hdr_peak);
+                live.stage
+                    .r
+                    .set_hdr_output(hdr_peak.filter(|_| plan.is_pq()));
                 let Some(ready) = live.pump.take() else {
                     live.pump.want_frame();
                     return;
@@ -650,6 +661,8 @@ impl ApplicationHandler for Shell {
                     }
                 };
                 let render_ms = render_started.elapsed().as_secs_f32() * 1000.0;
+                live.watch
+                    .frame(&self.app, &frame.texture, live.config.color_space, now);
                 let present_started = Instant::now();
                 live.pump.present(frame);
                 self.app.note_frame_parts(

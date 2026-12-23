@@ -8,8 +8,8 @@ use tv_core::hdr::{DisplayHdr, HdrDecision, HdrLink, SdrReason};
 use crate::app::App;
 use crate::direct_display::{DirectDisplay, DrmDevice, Hotplug, Seat};
 use crate::display_backend::{DisplayBackend, OutputMode, PresentOutcome};
-use crate::present::{HDR_FORMAT, SurfacePlan, plan_surface};
 use crate::stage::Stage;
+use crate::surface_plan::{HDR_FORMAT, SurfacePlan, plan_surface};
 use crate::updates::FirstFrame;
 
 pub type DrawFn<'a> = dyn FnMut(&wgpu::TextureView, wgpu::TextureFormat, (u32, u32)) -> bool + 'a;
@@ -263,7 +263,7 @@ impl<S: Seat, H: Hotplug, D: DrmDevice, T: FrameTarget> DirectLoop<S, H, D, T> {
         }
         self.stage
             .r
-            .set_hdr_output((plan.format == HDR_FORMAT).then_some(self.peak_nits));
+            .set_hdr_output(plan.is_pq().then_some(self.peak_nits));
         let app = &mut self.app;
         let stage = &mut self.stage;
         let redraw_unchanged = self.redraw_unchanged;
