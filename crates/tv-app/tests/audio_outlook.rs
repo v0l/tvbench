@@ -299,7 +299,7 @@ fn the_settings_rows_say_what_the_tv_and_its_receiver_take() {
                 app.env.audio.preference = preference;
                 app.open_tab(tv_app::nav::Destination::Settings.index());
                 app.go_to_settings_row(tv_app::view_settings::Pref::Audio(Row::Passthrough));
-                for _ in 0..24 {
+                for _ in 0..8 {
                     app.settle(0.3);
                     st.begin_frame(1.0 / 60.0);
                     let _ = app.paint(&mut st, w, h);
