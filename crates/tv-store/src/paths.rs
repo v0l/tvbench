@@ -11,10 +11,7 @@ pub fn refusing_real_config() -> bool {
             && std::env::var_os(ALLOW_VAR).is_none())
 }
 
-pub fn resolve(
-    env: &dyn Fn(&str) -> Option<String>,
-    refuse_real: bool,
-) -> Result<PathBuf, String> {
+pub fn resolve(env: &dyn Fn(&str) -> Option<String>, refuse_real: bool) -> Result<PathBuf, String> {
     if let Some(d) = env(CONFIG_DIR_VAR) {
         return Ok(PathBuf::from(d));
     }
@@ -99,7 +96,10 @@ pub fn sandbox_dir() -> PathBuf {
         let dir = root.join(format!("{SANDBOX_PREFIX}{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         if let Err(e) = std::fs::create_dir_all(&dir) {
-            panic!("cannot create the test config directory {}: {e}", dir.display());
+            panic!(
+                "cannot create the test config directory {}: {e}",
+                dir.display()
+            );
         }
         dir
     })
@@ -123,8 +123,14 @@ mod tests {
     fn a_cargo_built_binary_names_its_target_dir_with_no_marker() {
         for (exe, target) in [
             ("/nowhere/target/debug/deps/t-1", "/nowhere/target"),
-            ("/nowhere/t/aarch64-linux/release/deps/t-1", "/nowhere/t/aarch64-linux"),
-            ("/nowhere/target/debug/build/p/0a/out/t-1", "/nowhere/target"),
+            (
+                "/nowhere/t/aarch64-linux/release/deps/t-1",
+                "/nowhere/t/aarch64-linux",
+            ),
+            (
+                "/nowhere/target/debug/build/p/0a/out/t-1",
+                "/nowhere/target",
+            ),
             ("/nowhere/target/release/tvbench", "/nowhere/target"),
         ] {
             let got = target_dir_of(Path::new(exe)).map(|(t, _)| t);
@@ -149,8 +155,14 @@ mod tests {
     #[test]
     fn unguarded_falls_back_to_xdg_then_home() {
         let env = env_of(&[("HOME", "/tmp/h"), ("XDG_CONFIG_HOME", "/tmp/x")]);
-        assert_eq!(resolve(&env, false).unwrap(), PathBuf::from("/tmp/x/tvbench"));
+        assert_eq!(
+            resolve(&env, false).unwrap(),
+            PathBuf::from("/tmp/x/tvbench")
+        );
         let env = env_of(&[("HOME", "/tmp/h")]);
-        assert_eq!(resolve(&env, false).unwrap(), PathBuf::from("/tmp/h/.config/tvbench"));
+        assert_eq!(
+            resolve(&env, false).unwrap(),
+            PathBuf::from("/tmp/h/.config/tvbench")
+        );
     }
 }

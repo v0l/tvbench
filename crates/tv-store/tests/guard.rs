@@ -35,7 +35,11 @@ fn run_child_from(
         cmd.env("TVBENCH_CONFIG_DIR", d);
     }
     let out = cmd.output().unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     std::fs::read_to_string(report).unwrap()
 }
 
