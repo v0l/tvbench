@@ -13,8 +13,16 @@ fn child_resolves_with_no_config_dir_set() {
 }
 
 fn run_child(home: &std::path::Path, config_dir_var: Option<&std::path::Path>) -> String {
+    run_child_from(&std::env::current_exe().unwrap(), home, config_dir_var)
+}
+
+fn run_child_from(
+    exe: &std::path::Path,
+    home: &std::path::Path,
+    config_dir_var: Option<&std::path::Path>,
+) -> String {
     let report = home.join("report.txt");
-    let mut cmd = Command::new(std::env::current_exe().unwrap());
+    let mut cmd = Command::new(exe);
     cmd.args(["--exact", "child_resolves_with_no_config_dir_set"])
         .env(CHILD, "1")
         .env(REPORT, &report)
@@ -58,6 +66,24 @@ fn a_test_sandbox_lives_in_the_target_dir_and_the_next_run_removes_it() {
     assert_ne!(first, second);
     if std::path::Path::new("/proc/self").exists() {
         assert!(!first.exists(), "{}", first.display());
+    }
+}
+
+#[test]
+fn a_target_dir_without_a_cachedir_tag_still_holds_the_sandbox() {
+    let home = tempfile::tempdir().unwrap();
+    let exe = std::env::current_exe().unwrap();
+    for layout in ["debug/deps", "debug/build/tv-store/0a/out"] {
+        let fake = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+        let target = fake.path().join("target");
+        let dir = target.join(layout);
+        std::fs::create_dir_all(&dir).unwrap();
+        let moved = dir.join(exe.file_name().unwrap());
+        if std::fs::hard_link(&exe, &moved).is_err() {
+            std::fs::copy(&exe, &moved).unwrap();
+        }
+        let got = std::path::PathBuf::from(run_child_from(&moved, home.path(), None));
+        assert!(got.starts_with(target.join("tmp")), "{}", got.display());
     }
 }
 
