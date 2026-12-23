@@ -187,11 +187,10 @@ fn job(backend: Arc<dyn TunerBackend>) -> ScanJob {
 }
 
 fn wait_until(a: &mut App, what: &str, mut f: impl FnMut() -> bool) {
-    while !f() {
+    tv_wait::until(what, || {
         a.step(1.0 / 60.0);
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    let _ = what;
+        f()
+    });
 }
 
 #[test]
@@ -506,16 +505,17 @@ fn scan_screens_fit_and_write_stills() {
         a.open_scan_with(job(Arc::new(SlowSky)));
         a.press(Key::Select);
         wait_until(&mut a, "progress", || scan_view().done >= 3);
-        let (p, boxes) = loop {
+        let mut seen = None;
+        tv_wait::until("a tuning line or the end of the scan", || {
             a.settle(0.1);
             st.begin_frame(1.0 / 60.0);
             let p = a.paint(&mut st, w, h);
             let boxes = st.r.measured_text_boxes(&p);
             let tuning = boxes.iter().any(|b| b.0.starts_with("Tuning "));
-            if tuning || !scan_view().running {
-                break (p, boxes);
-            }
-        };
+            seen = Some((p, boxes));
+            tuning || !scan_view().running
+        });
+        let (p, boxes) = seen.unwrap();
         for v in violations(&boxes, w, h, 0.0) {
             failures.push(format!("scan {w}x{h}: {v}"));
         }
@@ -564,7 +564,8 @@ fn a_scan_that_cannot_save_shows_the_store_cause_on_two_lines_and_fits() {
         );
         let detail = v.error_detail.clone().unwrap();
         assert!(detail.contains("not a database"), "{detail}");
-        let (p, boxes) = loop {
+        let mut seen = None;
+        tv_wait::until("the store failure on screen", || {
             a.settle(0.1);
             st.begin_frame(1.0 / 60.0);
             let p = a.paint(&mut st, w, h);
@@ -572,10 +573,10 @@ fn a_scan_that_cannot_save_shows_the_store_cause_on_two_lines_and_fits() {
             let shown = boxes
                 .iter()
                 .any(|b| b.0 == "The channel list could not be saved on this box");
-            if shown {
-                break (p, boxes);
-            }
-        };
+            seen = Some((p, boxes));
+            shown
+        });
+        let (p, boxes) = seen.unwrap();
         let texts: Vec<String> = boxes.iter().map(|b| b.0.clone()).collect();
         if !texts
             .iter()
