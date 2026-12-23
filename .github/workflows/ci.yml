@@ -48,18 +48,26 @@ jobs:
         run: |
           scripts/check-pins.sh
           scripts/test-check-pins.sh
+          scripts/check-workflow-pins.sh
       - name: Software Vulkan (Windows)
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          curl -sL -o mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/24.2.7/mesa3d-24.2.7-release-msvc.7z
+          curl -fsSL -o mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/24.2.7/mesa3d-24.2.7-release-msvc.7z
+          echo "adbb439c1bf833a1e24a735a6dea3c3ceaf8459dfddd811a12f5aa5c832ad3fe  mesa.7z" | sha256sum -c -
           7z x mesa.7z -omesa -y
           echo "VK_ICD_FILENAMES=$PWD/mesa/x64/lvp_icd.x86_64.json" >> "$GITHUB_ENV"
       - name: LGPL FFmpeg for the build, never packaged (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.1-latest-win64-lgpl-shared-9.1.zip' -OutFile ffmpeg-lgpl.zip
+          $uri = 'https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-22-12-44/ffmpeg-n9.1-55-g7b14643730-win64-lgpl-shared-9.1.zip'
+          $want = '05e6a1318a8074f6e37cb4b83d0d45e09e4d21ee8156691c471da3a4f5cb7743'
+          Invoke-WebRequest -UseBasicParsing -Uri $uri -OutFile ffmpeg-lgpl.zip
+          $got = (Get-FileHash -Algorithm SHA256 -Path ffmpeg-lgpl.zip).Hash.ToLower()
+          if ($got -ne $want) {
+            throw "ffmpeg-lgpl.zip sha256 is $got, expected $want from $uri"
+          }
           Expand-Archive -Path ffmpeg-lgpl.zip -DestinationPath ffmpeg-x
           $inner = Get-ChildItem ffmpeg-x -Directory | Select-Object -First 1
           Move-Item $inner.FullName ffmpeg-lgpl
