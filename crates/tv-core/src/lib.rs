@@ -43,6 +43,11 @@ pub mod retry;
 pub mod scroll;
 pub mod setup;
 pub mod sources;
+#[cfg(feature = "os")]
+pub mod ssh_switch;
+#[cfg(test)]
+#[cfg(feature = "os")]
+mod ssh_switch_tests;
 pub mod store;
 pub mod text_match;
 
