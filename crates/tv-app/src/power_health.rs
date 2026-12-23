@@ -7,6 +7,7 @@ pub struct PowerHealth {
     history_file: Option<PathBuf>,
     boot_id: String,
     since_poll: f32,
+    dropped: bool,
     pub sample: Sample,
     pub history: History,
 }
@@ -54,7 +55,13 @@ impl PowerHealth {
             .and_then(read)
             .map(|t| History::parse(&t))
             .unwrap_or_default();
+        let info = crate::diag::SystemInfo::read(
+            history_file.as_deref().and_then(Path::parent),
+            None,
+            &sys.join("class/hwmon"),
+        );
         PowerHealth {
+            dropped: info.previous.as_deref() == Some("unclean") && info.undervoltage_events > 0,
             sys,
             history_file,
             boot_id,
@@ -86,7 +93,8 @@ impl PowerHealth {
             return None;
         }
         let before = self.history.clone();
-        let notice = tv_core::power::note(&mut self.history, &self.boot_id, self.sample);
+        let notice =
+            tv_core::power::note(&mut self.history, &self.boot_id, self.sample, self.dropped);
         if self.history != before
             && let Some(f) = &self.history_file
         {
@@ -98,9 +106,9 @@ impl PowerHealth {
             }
         }
         match notice {
-            Notice::Toast => {
-                log::warn!("power supply too weak: {:?}", self.sample);
-                Some(tv_core::power::WEAK_SUPPLY)
+            Notice::Toast(text) => {
+                log::warn!("power notice: {text} {:?}", self.sample);
+                Some(text)
             }
             Notice::None => None,
         }
@@ -154,11 +162,35 @@ mod tests {
         assert_eq!(p.step(tv_core::power::DRIVER_POLL_SECS), None);
         assert_eq!(
             std::fs::read_to_string(&file).unwrap(),
-            "boot=b1 weak=1 told=1\n"
+            "boot=b1 weak=1 told=1 told_drop=0\n"
         );
         let mut again = PowerHealth::new(dir.path().to_path_buf(), Some(file.clone()), "b1".into());
         assert_eq!(again.step(0.0), None);
         assert_eq!(again.status().0, "Too weak now");
+    }
+
+    #[test]
+    fn a_start_after_a_power_drop_says_so_once() {
+        for (previous, events, want) in [
+            ("unclean", 2, Some(tv_core::power::POWER_DROP)),
+            ("unclean", 0, None),
+            ("clean", 2, None),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            pi5(dir.path(), "0\n", None);
+            let diag = dir.path().join("diag");
+            std::fs::create_dir_all(&diag).unwrap();
+            std::fs::write(
+                diag.join("state.env"),
+                format!("previous={previous}\nundervoltage_events={events}\n"),
+            )
+            .unwrap();
+            let file = diag.join("power-boots.txt");
+            let start =
+                || PowerHealth::new(dir.path().to_path_buf(), Some(file.clone()), "b1".into());
+            assert_eq!(start().step(0.0), want, "{previous} {events}");
+            assert_eq!(start().step(0.0), None);
+        }
     }
 
     #[test]

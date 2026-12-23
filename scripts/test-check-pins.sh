@@ -11,6 +11,7 @@ fake_dep() {
         glass_bench_core) pname=glass_bench_core ;;
         glass_bench_ui) pname=glass_bench_ui ;;
         hwmedia) pname=hwmedia ;;
+        lumina-video-core) pname=lumina-video-core ;;
     esac
     cat > "$path/Cargo.toml" <<EOF
 [package]
@@ -186,6 +187,80 @@ hwnew=$(git -C "$d/tree/remotes/hwmedia" rev-parse HEAD)
 sed -i "s|^hwmedia = .*|hwmedia = { git = \"file://$d/tree/remotes/hwmedia\", rev = \"$hwnew\" }|" "$d/tree/Cargo.toml"
 out=$(run_check "$d/tree"); rc=$?
 if [ $rc -ne 0 ] && echo "$out" | grep -q "differs from the rev lumina-video pins"; then ok "hwmedia ahead of the rev lumina pins fails"; else bad "hwmedia ahead of the rev lumina pins fails (rc=$rc): $out"; fi
+
+bump_tree() {
+    local d=$1 tree=$d/tree gb=$d/remotes/glass_bench lum=$d/remotes/lumina-video
+    fake_dep "$gb" glass_bench_core glass-one
+    git -C "$gb" commit -q --allow-empty -m glass-two
+    local gbold
+    gbold=$(git -C "$gb" rev-parse HEAD~1)
+    fake_dep "$lum" lumina-video-core lumina-one
+    git -C "$lum" commit -q --allow-empty -m lumina-two
+    local lumold
+    lumold=$(git -C "$lum" rev-parse HEAD~1)
+    mkdir -p "$tree/crates/tv-core/src" "$tree/crates/tv-app/src" "$tree/crates/tv-android/src" "$tree/scripts"
+    for crate in tv-core tv-app tv-android; do
+        echo "" > "$tree/crates/$crate/src/lib.rs"
+        printf '[package]\nname = "%s"\nversion = "0.0.0"\nedition = "2021"\n\n[dependencies]\n' "$crate" > "$tree/crates/$crate/Cargo.toml"
+        if [ "$crate" = tv-core ]; then
+            printf 'glass_bench_core = { workspace = true }\n' >> "$tree/crates/$crate/Cargo.toml"
+        fi
+        printf 'lumina-video-core = { default-features = false, git = "file://%s", rev = "%s" }\n' "$lum" "$lumold" >> "$tree/crates/$crate/Cargo.toml"
+    done
+    printf '[workspace]\nmembers = ["crates/tv-core", "crates/tv-app", "crates/tv-android"]\n\n[workspace.dependencies]\nglass_bench_core = { git = "file://%s", rev = "%s" }\nlumina-video-core = { git = "file://%s", rev = "%s" }\n' "$gb" "$gbold" "$lum" "$lumold" > "$tree/Cargo.toml"
+    cp "$repo/scripts/check-pins.sh" "$tree/scripts/check-pins.sh"
+    cp "$repo/scripts/bump-pins.sh" "$tree/scripts/bump-pins.sh"
+    chmod +x "$tree/scripts/check-pins.sh" "$tree/scripts/bump-pins.sh"
+    git -C "$tree" init -q -b main
+    git -C "$tree" config user.email t@example.com
+    git -C "$tree" config user.name t
+    git -C "$tree" add -A
+    git -C "$tree" commit -qm fixture
+}
+
+run_bump() {
+    local d=$1
+    shift
+    (cd "$d/tree" && FAKE_REMOTE_DIR="$d/remotes" PATH="${BUMP_PATH:-$PATH}" scripts/bump-pins.sh "$@" 2>&1)
+}
+
+d="$fixture/bump_lumina"
+bump_tree "$d"
+lumnew=$(git -C "$d/remotes/lumina-video" rev-parse HEAD)
+out=$(run_bump "$d" lumina-video); rc=$?
+okpins=1
+for f in "$d/tree/Cargo.toml" "$d/tree/crates/tv-core/Cargo.toml" "$d/tree/crates/tv-app/Cargo.toml" "$d/tree/crates/tv-android/Cargo.toml"; do
+    grep -q "lumina-video-core = .*rev = \"$lumnew\"" "$f" || okpins=0
+done
+diffok=0
+echo "$out" | grep -q '^-lumina-video-core' && echo "$out" | grep -q '^+lumina-video-core' && diffok=1
+if [ $rc -eq 0 ] && [ $okpins -eq 1 ] && [ $diffok -eq 1 ]; then ok "bump-pins moves the lumina-video rev in every manifest to the remote head and prints the diff"; else bad "bump-pins moves the lumina-video rev in every manifest and prints the diff (rc=$rc): $out"; fi
+
+d="$fixture/bump_glass"
+bump_tree "$d"
+gbnew=$(git -C "$d/remotes/glass_bench" rev-parse HEAD)
+out=$(run_bump "$d" glass_bench); rc=$?
+if [ $rc -eq 0 ] && grep -q "glass_bench_core = .*rev = \"$gbnew\"" "$d/tree/Cargo.toml"; then ok "bump-pins moves the glass_bench rev to the remote head"; else bad "bump-pins moves the glass_bench rev (rc=$rc): $out"; fi
+
+d="$fixture/bump_sed_fail"
+bump_tree "$d"
+printf '#!/bin/sh\nexit 1\n' > "$d/sed"
+chmod +x "$d/sed"
+out=$(BUMP_PATH="$d:$PATH" run_bump "$d" lumina-video); rc=$?
+if [ $rc -ne 0 ] && echo "$out" | grep -qi "sed"; then ok "bump-pins exits non zero when a sed step fails"; else bad "bump-pins exits non zero when a sed step fails (rc=$rc): $out"; fi
+
+d="$fixture/bump_not_head"
+bump_tree "$d"
+lumold=$(git -C "$d/remotes/lumina-video" rev-parse HEAD~1)
+printf '#!/bin/bash\nif [ "${1:-}" = "--rev" ]; then echo "%s"; exit 0; fi\nexit 0\n' "$lumold" > "$d/tree/scripts/check-pins.sh"
+chmod +x "$d/tree/scripts/check-pins.sh"
+git -C "$d/tree" add -A
+git -C "$d/tree" commit -qm stub
+out=$(run_bump "$d" lumina-video); rc=$?
+if [ $rc -ne 0 ] && echo "$out" | grep -q "remote head"; then ok "bump-pins fails when the resolved rev is not the remote head"; else bad "bump-pins fails when the resolved rev is not the remote head (rc=$rc): $out"; fi
+
+direct=$(grep -rn --include='*.sh' -E 'sed -i' "$repo/scripts" | grep -v '/test-' | grep -E 'Cargo\.toml|Cargo\.lock|pins-allowed' || true)
+if [ -z "$direct" ]; then ok "no script edits a manifest or pin file with a bare sed -i"; else bad "no script edits a manifest or pin file with a bare sed -i: $direct"; fi
 
 echo "test-check-pins: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
