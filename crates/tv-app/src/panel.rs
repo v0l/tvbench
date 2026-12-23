@@ -20,6 +20,7 @@ pub struct PanelRow {
     pub dim: bool,
     pub meter: Option<u8>,
     pub bad: bool,
+    pub mark: Option<(f32, f32)>,
 }
 
 pub enum PanelOutcome {
