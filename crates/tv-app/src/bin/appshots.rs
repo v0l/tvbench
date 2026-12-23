@@ -6,7 +6,9 @@ use glass_bench_render::Quality;
 use glass_bench_render::frames::{Frame, contact_sheet, write_apng};
 use glass_bench_render::image_out::write_png;
 use tv_app::app::App;
+use tv_app::nav::Destination;
 use tv_app::stage::Stage;
+use tv_app::view_settings::Pref;
 
 struct Rec {
     st: Stage,
@@ -14,6 +16,7 @@ struct Rec {
     frames: Vec<Frame>,
     w: f32,
     h: f32,
+    problems: Vec<String>,
 }
 
 impl Rec {
@@ -31,6 +34,7 @@ impl Rec {
             frames: Vec::new(),
             w,
             h,
+            problems: Vec::new(),
         })
     }
 
@@ -79,6 +83,17 @@ impl Rec {
             self.app.settle(0.05);
         }
     }
+
+    fn check(&mut self, ok: bool, what: &str) {
+        if !ok {
+            self.problems.push(what.to_string());
+        }
+    }
+
+    fn select_pref(&mut self, pref: Pref) {
+        self.app.go_to_settings_row(pref);
+        self.press(&[Key::Select]);
+    }
 }
 
 fn save_seq(out: &Path, name: &str, frames: &[Frame], pick: usize) -> Result<()> {
@@ -98,28 +113,35 @@ fn save_seq(out: &Path, name: &str, frames: &[Frame], pick: usize) -> Result<()>
     )
 }
 
-fn go_tab(r: &mut Rec, index: usize) {
+fn go_tab(r: &mut Rec, to: Destination) {
     while r.app.screen_name() != "home" || r.app.details_open() > 0 {
         r.press(&[Key::Back]);
         r.app.settle(1.0);
     }
     r.app.settle(1.0);
     r.press(&[Key::Up, Key::Up, Key::Up, Key::Up]);
-    match index {
-        0 => r.press(&[Key::Left]),
-        1 => {}
-        n => {
-            for _ in 0..n - 1 {
-                r.press(&[Key::Right]);
-            }
+    let from = Destination::Home.index();
+    let steps = to.index() + Destination::ALL.len() - from;
+    let steps = steps % Destination::ALL.len();
+    if steps <= Destination::ALL.len() / 2 {
+        for _ in 0..steps {
+            r.press(&[Key::Right]);
+        }
+    } else {
+        for _ in 0..Destination::ALL.len() - steps {
+            r.press(&[Key::Left]);
         }
     }
     r.press(&[Key::Select]);
     r.app.wait_loaded();
     r.app.settle(0.5);
+    r.check(
+        r.app.screen_name() == to.name(),
+        &format!("tab {} did not open, on {}", to.name(), r.app.screen_name()),
+    );
 }
 
-fn screens(out: &Path, w: f32, h: f32, tag: &str) -> Result<()> {
+fn screens(out: &Path, w: f32, h: f32, tag: &str) -> Result<Vec<String>> {
     let mut r = Rec::new(w, h)?;
     r.app.idle_override = Some(0.0);
     r.app.settle(0.5);
@@ -135,65 +157,68 @@ fn screens(out: &Path, w: f32, h: f32, tag: &str) -> Result<()> {
     r.shot(out, &format!("details_movie_{tag}"))?;
     r.press(&[Key::Back]);
     r.app.settle(1.0);
-    go_tab(&mut r, 3);
+    go_tab(&mut r, Destination::Shows);
     r.press(&[Key::Down, Key::Right, Key::Select]);
-    assert_eq!(r.app.details_open(), 1, "series details opened");
+    r.check(r.app.details_open() == 1, "series details opened");
     r.shot(out, &format!("details_series_{tag}"))?;
     r.press(&[Key::Down, Key::Right]);
     r.shot(out, &format!("details_seasons_{tag}"))?;
-    go_tab(&mut r, 3);
+    go_tab(&mut r, Destination::Shows);
     r.press(&[Key::Down, Key::Select]);
-    assert_eq!(r.app.details_open(), 1, "anime details opened");
+    r.check(r.app.details_open() == 1, "anime details opened");
     r.shot(out, &format!("details_anime_{tag}"))?;
     r.press(&[Key::Down, Key::Right, Key::Right]);
     r.shot(out, &format!("details_episodes_{tag}"))?;
-    go_tab(&mut r, 2);
+    go_tab(&mut r, Destination::Movies);
     r.press(&[Key::Down, Key::Right]);
     r.shot(out, &format!("movies_{tag}"))?;
-    go_tab(&mut r, 3);
+    go_tab(&mut r, Destination::Shows);
     r.press(&[Key::Down, Key::Right]);
     r.shot(out, &format!("shows_{tag}"))?;
     r.press(&[Key::Up, Key::Right, Key::Right, Key::Select]);
     r.shot(out, &format!("shows_anime_filter_{tag}"))?;
-    go_tab(&mut r, 4);
+    go_tab(&mut r, Destination::Library);
     r.press(&[Key::Down, Key::Right, Key::Right]);
     r.shot(out, &format!("library_{tag}"))?;
-    go_tab(&mut r, 0);
+    go_tab(&mut r, Destination::Search);
     r.shot(out, &format!("search_empty_{tag}"))?;
     r.app.type_text("ligh");
     r.shot(out, &format!("search_results_{tag}"))?;
     r.app.type_text("zzzz");
     r.shot(out, &format!("search_no_match_{tag}"))?;
-    go_tab(&mut r, 5);
+    go_tab(&mut r, Destination::Settings);
     r.shot(out, &format!("settings_{tag}"))?;
-    r.press(&[Key::Down, Key::Down, Key::Down, Key::Select]);
-    assert!(
+    r.select_pref(Pref::HighContrast);
+    r.check(
         r.app.env.settings.high_contrast,
-        "high contrast was switched on"
+        "high contrast was switched on",
     );
-    assert_eq!(r.app.env.settings.overscan, 0);
+    r.check(r.app.env.settings.overscan == 0, "overscan stayed at zero");
     r.shot(out, &format!("settings_high_contrast_{tag}"))?;
-    go_tab(&mut r, 1);
+    go_tab(&mut r, Destination::Home);
     r.shot(out, &format!("home_high_contrast_{tag}"))?;
     r.press(&[Key::Down, Key::Down, Key::Right, Key::Select]);
     r.shot(out, &format!("details_high_contrast_{tag}"))?;
-    go_tab(&mut r, 3);
+    go_tab(&mut r, Destination::Shows);
     r.press(&[Key::Down, Key::Right]);
     r.shot(out, &format!("shows_high_contrast_{tag}"))?;
-    go_tab(&mut r, 5);
-    r.press(&[Key::Down, Key::Down, Key::Down, Key::Select]);
-    assert!(!r.app.env.settings.high_contrast);
-    go_tab(&mut r, 1);
+    go_tab(&mut r, Destination::Settings);
+    r.select_pref(Pref::HighContrast);
+    r.check(
+        !r.app.env.settings.high_contrast,
+        "high contrast was switched off",
+    );
+    go_tab(&mut r, Destination::Home);
     r.app.wait_loaded();
     r.app.idle_override = Some(5.0);
     r.app.settle(6.0);
-    assert!(r.app.saver_active());
+    r.check(r.app.saver_active(), "screensaver started");
     r.shot(out, &format!("screensaver_{tag}"))?;
     r.press(&[Key::Select]);
-    assert!(!r.app.saver_active());
+    r.check(!r.app.saver_active(), "screensaver woke");
     r.app.idle_override = Some(0.0);
     r.app.use_fake_player();
-    go_tab(&mut r, 1);
+    go_tab(&mut r, Destination::Home);
     r.press(&[Key::Down, Key::Select]);
     r.app.wait_loaded();
     r.app
@@ -202,10 +227,10 @@ fn screens(out: &Path, w: f32, h: f32, tag: &str) -> Result<()> {
         .fake_event(lumina_video_core::player_api::PlayerEvent::Position(2460.0));
     r.app.settle(0.5);
     r.shot(out, &format!("now_playing_{tag}"))?;
-    Ok(())
+    Ok(r.problems)
 }
 
-fn empty_states(out: &Path, w: f32, h: f32, tag: &str) -> Result<()> {
+fn empty_states(out: &Path, w: f32, h: f32, tag: &str) -> Result<Vec<String>> {
     let st = Stage::new()?;
     let mut st = st;
     st.r.quality = Quality::High;
@@ -217,6 +242,7 @@ fn empty_states(out: &Path, w: f32, h: f32, tag: &str) -> Result<()> {
         frames: Vec::new(),
         w,
         h,
+        problems: Vec::new(),
     };
     r.app.idle_override = Some(0.0);
     r.shot(out, &format!("home_server_unreachable_{tag}"))?;
@@ -226,11 +252,12 @@ fn empty_states(out: &Path, w: f32, h: f32, tag: &str) -> Result<()> {
         frames: Vec::new(),
         w,
         h,
+        problems: Vec::new(),
     };
     r2.st.r.quality = Quality::High;
     r2.app.idle_override = Some(0.0);
     r2.shot(out, &format!("home_no_sources_{tag}"))?;
-    Ok(())
+    Ok(Vec::new())
 }
 
 fn empty_app(toml: &str) -> App {
@@ -246,7 +273,7 @@ fn empty_app(toml: &str) -> App {
     a
 }
 
-fn transitions(out: &Path) -> Result<()> {
+fn transitions(out: &Path) -> Result<Vec<String>> {
     let mut r = Rec::new(960.0, 540.0)?;
     r.app.settle(0.5);
     r.settle_images()?;
@@ -290,33 +317,42 @@ fn transitions(out: &Path) -> Result<()> {
     r.app.press(Key::Select);
     r.run(70)?;
     save_seq(out, "seq_library_open", &r.frames, 12)?;
-    Ok(())
+    Ok(r.problems)
 }
 
 fn main() -> Result<()> {
     let out = PathBuf::from(std::env::args().nth(1).unwrap_or("out/app".into()));
     let only = std::env::args().nth(2);
+    let mut problems: Vec<String> = Vec::new();
     match only.as_deref() {
         Some(s) if tv_app::layout::parse_size(s).is_some() => {
             let (w, h) = tv_app::layout::parse_size(s).unwrap();
-            screens(&out, w, h, s)?;
-            empty_states(&out, w, h, s)
+            problems.extend(screens(&out, w, h, s)?);
+            problems.extend(empty_states(&out, w, h, s)?);
         }
-        Some("transitions") => transitions(&out),
+        Some("transitions") => problems.extend(transitions(&out)?),
         Some("1080") => {
-            screens(&out, 1920.0, 1080.0, "1080")?;
-            empty_states(&out, 1920.0, 1080.0, "1080")
+            problems.extend(screens(&out, 1920.0, 1080.0, "1080")?);
+            problems.extend(empty_states(&out, 1920.0, 1080.0, "1080")?);
         }
         Some("2160") => {
-            screens(&out, 3840.0, 2160.0, "2160")?;
-            empty_states(&out, 3840.0, 2160.0, "2160")
+            problems.extend(screens(&out, 3840.0, 2160.0, "2160")?);
+            problems.extend(empty_states(&out, 3840.0, 2160.0, "2160")?);
         }
         _ => {
-            screens(&out, 1920.0, 1080.0, "1080")?;
-            empty_states(&out, 1920.0, 1080.0, "1080")?;
-            screens(&out, 3840.0, 2160.0, "2160")?;
-            empty_states(&out, 3840.0, 2160.0, "2160")?;
-            transitions(&out)
+            problems.extend(screens(&out, 1920.0, 1080.0, "1080")?);
+            problems.extend(empty_states(&out, 1920.0, 1080.0, "1080")?);
+            problems.extend(screens(&out, 3840.0, 2160.0, "2160")?);
+            problems.extend(empty_states(&out, 3840.0, 2160.0, "2160")?);
+            problems.extend(transitions(&out)?);
         }
     }
+    if !problems.is_empty() {
+        anyhow::bail!(
+            "{} appshots checks failed: {}",
+            problems.len(),
+            problems.join("; ")
+        );
+    }
+    Ok(())
 }

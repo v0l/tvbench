@@ -130,7 +130,7 @@ fn search_finds_a_title_and_reports_no_match() {
 fn settings_toggle_reduced_motion_and_quality() {
     let mut a = app();
     to_tabs(&mut a);
-    for _ in 0..5 {
+    for _ in 0..tv_app::nav::Destination::Settings.index() - 1 {
         a.press(Key::Right);
     }
     a.press(Key::Select);
