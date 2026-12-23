@@ -11,6 +11,7 @@ fake_dep() {
         glass_bench_core) pname=glass_bench_core ;;
         glass_bench_ui) pname=glass_bench_ui ;;
         hwmedia) pname=hwmedia ;;
+        sharebench) pname=sharebench ;;
         lumina-video-core) pname=lumina-video-core ;;
     esac
     cat > "$path/Cargo.toml" <<EOF
@@ -35,6 +36,7 @@ make_tree() {
     mkdir -p "$dir/crates/tv-app/src" "$dir/scripts" "$dir/remotes"
     echo "" > "$dir/crates/tv-app/src/lib.rs"
     cp "$repo/scripts/check-pins.sh" "$dir/scripts/check-pins.sh"
+    fake_dep "$dir/remotes/sharebench" sharebench share-one
 }
 
 write_pins() {
@@ -48,6 +50,7 @@ members = ["crates/tv-app"]
 glass_bench_core = { git = "file://$gb", rev = "$gbrev" }
 lumina_video_core = { git = "file://$lum", rev = "$lumrev" }
 hwmedia = { git = "file://$hw" }
+sharebench = { git = "file://$dir/remotes/sharebench", rev = "$(git -C "$dir/remotes/sharebench" rev-parse HEAD)" }
 $extra
 EOF
     local extra_dep=""
@@ -62,6 +65,7 @@ edition = "2021"
 glass_bench_core = { workspace = true }
 lumina_video_core = { workspace = true }
 hwmedia = { workspace = true }
+sharebench = { workspace = true }
 $extra_dep
 EOF
 }

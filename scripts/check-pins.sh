@@ -7,7 +7,7 @@ if [ "${1:-}" = "--help" ]; then
     cat <<'HELP'
 usage: scripts/check-pins.sh [--rev <dep>] [dir]
 
-Checks that each owned dependency (glass_bench, lumina-video, hwmedia) has
+Checks that each owned dependency (glass_bench, lumina-video, hwmedia, sharebench) has
 exactly one rev in the tree, no branch, tag, path or patch override, and is
 never behind its remote main. --rev <dep> prints only the one resolved rev
 of <dep> and exits. dir checks another tree. Chain order to bump:
@@ -19,7 +19,7 @@ HELP
     exit 0
 fi
 
-deps=(glass_bench lumina-video hwmedia)
+deps=(glass_bench lumina-video hwmedia sharebench)
 target_dir=$repo
 rev_dep=""
 if [ "${1:-}" = "--rev" ]; then
@@ -49,6 +49,7 @@ fetch_url() {
         glass_bench) echo https://github.com/v0l/glass_bench ;;
         lumina-video) echo https://github.com/v0l/lumina-video.git ;;
         hwmedia) echo https://github.com/v0l/hwmedia ;;
+        sharebench) echo https://github.com/v0l/sharebench ;;
     esac
 }
 

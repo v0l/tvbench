@@ -179,9 +179,22 @@ fn connect(
         .map_err(|e| e.to_string())?;
     tcp.set_write_timeout(Some(deadline))
         .map_err(|e| e.to_string())?;
+    lumina_video_core::network::ensure_crypto_provider();
     tungstenite::client_tls(request, tcp)
         .map(|(ws, _)| ws)
         .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tls_tests {
+    #[test]
+    fn a_wss_relay_with_two_tls_providers_built_in_fails_without_a_panic() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let relay = format!("wss://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || drop(listener.accept()));
+        assert!(super::connect(&relay, std::time::Duration::from_secs(5)).is_err());
+        server.join().unwrap();
+    }
 }
 
 fn ask(
