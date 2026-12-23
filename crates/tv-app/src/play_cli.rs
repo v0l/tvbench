@@ -1,12 +1,17 @@
 use std::path::Path;
 
+use lumina_video_core::audio_outlook::{AudioAbility, TrackFacts};
 use lumina_video_core::audio_policy::OutputPreference;
 use lumina_video_core::capabilities::GpuSelection;
+use lumina_video_core::player_builder::{
+    PlayerBuilder, PlayerRoute, PresentedLayer, audio_ability,
+};
 use lumina_video_core::probe::{
     AudioSwitch, CheckOptions, ProbeOptions, RefreshPolicy, Report, caps, check, measure_audio,
-    plan, read_rate,
+    options_json, plan, read_rate,
 };
 use tv_core::audio::outputs::{AudioOutputs, ProcOutputs};
+use tv_core::badges::AudioInfo;
 
 use crate::audio_control::AudioControl;
 
@@ -25,8 +30,7 @@ pub struct Request {
     pub switch_audio: Option<AudioSwitch>,
 }
 
-pub type LayerSource<'a> =
-    &'a dyn Fn() -> Result<Option<lumina_video_core::player_builder::PresentedLayer>, String>;
+pub type LayerSource<'a> = &'a dyn Fn() -> Result<Option<PresentedLayer>, String>;
 
 #[derive(Debug, PartialEq)]
 pub enum Action {
@@ -142,14 +146,96 @@ fn is_media_path(source: &str) -> bool {
     source.contains("://") || source.starts_with('/') || source.starts_with("./")
 }
 
-pub fn resolve_source(source: &str) -> Result<(String, u32), String> {
+#[derive(Debug, PartialEq)]
+pub struct Source {
+    pub url: String,
+    pub start_secs: u32,
+    pub listed: Option<Vec<AudioInfo>>,
+}
+
+impl Source {
+    fn file(url: &str) -> Source {
+        Source {
+            url: url.to_string(),
+            start_secs: 0,
+            listed: None,
+        }
+    }
+}
+
+pub fn resolve_source(source: &str) -> Result<Source, String> {
     if is_media_path(source) {
-        return Ok((source.to_string(), 0));
+        return Ok(Source::file(source));
     }
     let mut app = crate::app::App::from_config();
     app.wait_loaded_within(std::time::Duration::from_secs(20));
     let stream = item_stream(&app, source)?;
-    Ok((stream.url, stream.resume_secs))
+    let listed = tv_core::media::MediaId::parse(source).and_then(|id| {
+        let ctx = tv_core::provider::Ctx::default();
+        app.env.data.details_blocking(&ctx, &id).ok()
+    });
+    Ok(Source {
+        url: stream.url,
+        start_secs: stream.resume_secs,
+        listed: listed.map(|d| d.item.media.audio),
+    })
+}
+
+fn plan_report(
+    source: &Source,
+    probe: &ProbeOptions,
+    speaker_limit: Option<u32>,
+) -> Result<Report, String> {
+    let layer = PresentedLayer::platform(WINDOW_CHECK_SIZE);
+    let mut builder = PlayerBuilder::new(&source.url)
+        .start_at(probe.start_secs as u32)
+        .audio_preference(probe.preference);
+    if let Some(layer) = layer.clone() {
+        builder = builder.with_presented_layer(layer);
+    }
+    let config = builder.negotiate();
+    let mut report = match config.route() {
+        PlayerRoute::Frames => plan(&source.url, probe)?,
+        PlayerRoute::Presented => Report {
+            json: serde_json::json!({
+                "source": tv_core::redact::place(&source.url),
+                "plan": { "options": options_json(&config.plan()?) },
+            }),
+        },
+    };
+    let ability = audio_ability(layer.as_ref(), speaker_limit)?;
+    report.json["route"] = config.route().name().into();
+    report.json["details_page"] = details_page(
+        &ability,
+        &config.audio_tracks()?,
+        source.listed.as_deref(),
+        probe.preference,
+    );
+    Ok(report)
+}
+
+pub fn details_page(
+    ability: &AudioAbility,
+    tracks: &[TrackFacts],
+    listed: Option<&[AudioInfo]>,
+    preference: OutputPreference,
+) -> serde_json::Value {
+    let read: Vec<AudioInfo> = tracks.iter().map(crate::audio_outlook::info_of).collect();
+    let audio = listed.unwrap_or(&read);
+    let facts: Vec<TrackFacts> = audio.iter().map(crate::audio_outlook::facts_of).collect();
+    let name = |a: &AudioInfo| {
+        a.choice()
+            .map_or_else(|| a.codec.clone().unwrap_or_default(), |c| c.text())
+    };
+    serde_json::json!({
+        "tracks_from": if listed.is_some() { "the source" } else { "the file" },
+        "tracks": audio.iter().map(name).collect::<Vec<_>>(),
+        "plays": match ability.outlook(&facts, preference) {
+            Ok(o) => o.out.display(),
+            Err(why) => why,
+        },
+        "note": crate::audio_outlook::note(ability, audio, preference),
+    })
 }
 
 pub fn item_stream(app: &crate::app::App, source: &str) -> Result<tv_core::media::Stream, String> {
@@ -236,7 +322,7 @@ pub fn app_probe_options(
     start_secs: u32,
 ) -> ProbeOptions {
     ProbeOptions {
-        sink_max_channels: Some(audio.max_channels()),
+        sink_max_channels: audio.speaker_limit(),
         refresh_for,
         start_secs: f64::from(start_secs),
         ..probe_options(dir, mask_16bit)
@@ -267,8 +353,8 @@ fn probe_options(dir: &Path, mask_16bit: bool) -> ProbeOptions {
 
 pub fn run(args: &[String], dir: &Path, layer: LayerSource) -> Result<String, String> {
     let request = parse(&args[1..])?;
-    let report_for = |source: &str| -> Result<(String, ProbeOptions), String> {
-        let (url, start) = resolve_source(source)?;
+    let report_for = |source: &str| -> Result<(Source, ProbeOptions, Option<u32>), String> {
+        let source = resolve_source(source)?;
         let audio = audio_route(
             dir,
             std::sync::Arc::new(ProcOutputs::system()),
@@ -280,9 +366,11 @@ pub fn run(args: &[String], dir: &Path, layer: LayerSource) -> Result<String, St
             request.mask_16bit,
             &audio,
             connector_refresh(dir),
-            start.max(u32::try_from(request.start_secs).unwrap_or(u32::MAX)),
+            source
+                .start_secs
+                .max(u32::try_from(request.start_secs).unwrap_or(u32::MAX)),
         );
-        Ok((url, probe))
+        Ok((source, probe, audio.speaker_limit()))
     };
     let probe = probe_options(dir, request.mask_16bit);
     let report: Report = match &request.action {
@@ -293,19 +381,19 @@ pub fn run(args: &[String], dir: &Path, layer: LayerSource) -> Result<String, St
             Some(&crate::config::audio_buffer_history_file(dir)),
         )?,
         Action::Read(s) => {
-            let (url, start) = resolve_source(s)?;
+            let source = resolve_source(s)?;
             read_rate(
-                &url,
-                request.start_secs.max(u64::from(start)),
+                &source.url,
+                request.start_secs.max(u64::from(source.start_secs)),
                 request.seconds,
             )?
         }
         Action::Plan(s) => {
-            let (url, probe) = report_for(s)?;
-            plan(&url, &probe)?
+            let (source, probe, speaker_limit) = report_for(s)?;
+            plan_report(&source, &probe, speaker_limit)?
         }
         Action::Check(s) => {
-            let (url, probe) = report_for(s)?;
+            let (Source { url, .. }, probe, _) = report_for(s)?;
             let selection = probe.selection.clone();
             let start_secs = probe.start_secs as u32;
             if let Some(layer) = layer()? {
@@ -652,11 +740,11 @@ mod tests {
     fn paths_and_urls_pass_through_and_junk_is_refused() {
         assert_eq!(
             resolve_source("/a/b.mkv").unwrap(),
-            ("/a/b.mkv".to_string(), 0)
+            Source::file("/a/b.mkv")
         );
         assert_eq!(
             resolve_source("http://h/x").unwrap(),
-            ("http://h/x".to_string(), 0)
+            Source::file("http://h/x")
         );
         assert!(resolve_source("nothing").is_err());
     }
@@ -714,13 +802,12 @@ mod tests {
             std::sync::Arc::new(ProcOutputs::new(asound.path())),
             tv_core::audio::host::Host::kiosk(),
         );
-        assert_eq!(audio.max_channels(), 2);
         assert_eq!(
             audio.resolved.target,
             tv_core::audio::settings::SinkTarget::Alsa("hw:CARD=vc4hdmi0,DEV=0".into())
         );
         let options = app_probe_options(dir.path(), false, &audio, None, 3395);
-        assert_eq!(options.sink_max_channels, Some(2));
+        assert_eq!(options.sink_max_channels, None);
         assert_eq!(options.start_secs, 3395.0);
     }
 }

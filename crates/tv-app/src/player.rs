@@ -20,13 +20,13 @@ pub trait Player {
     fn seek_to(&mut self, _secs: f64) {}
     fn set_volume(&mut self, _percent: u32) {}
     fn set_muted(&mut self, _muted: bool) {}
-    fn set_audio_output(&mut self, _device: Option<&str>, _channels: u32) {}
-    fn set_audio_target(&mut self, target: &tv_core::audio::settings::SinkTarget, channels: u32) {
+    fn set_audio_output(&mut self, _device: Option<&str>) {}
+    fn set_audio_target(&mut self, target: &tv_core::audio::settings::SinkTarget) {
         let device = match target {
             tv_core::audio::settings::SinkTarget::Alsa(d) => Some(d.as_str()),
             _ => None,
         };
-        self.set_audio_output(device, channels);
+        self.set_audio_output(device);
     }
     fn set_audio_delay_ms(&mut self, _ms: i32) {}
     fn set_audio_preference(
@@ -147,11 +147,11 @@ impl Player for SharedFake {
     fn set_muted(&mut self, muted: bool) {
         self.0.lock().unwrap().set_muted(muted)
     }
-    fn set_audio_output(&mut self, device: Option<&str>, channels: u32) {
-        self.0.lock().unwrap().set_audio_output(device, channels)
+    fn set_audio_output(&mut self, device: Option<&str>) {
+        self.0.lock().unwrap().set_audio_output(device)
     }
-    fn set_audio_target(&mut self, target: &tv_core::audio::settings::SinkTarget, channels: u32) {
-        self.0.lock().unwrap().set_audio_target(target, channels)
+    fn set_audio_target(&mut self, target: &tv_core::audio::settings::SinkTarget) {
+        self.0.lock().unwrap().set_audio_target(target)
     }
     fn set_audio_delay_ms(&mut self, ms: i32) {
         self.0.lock().unwrap().set_audio_delay_ms(ms)
@@ -271,9 +271,8 @@ impl Player for FakePlayer {
     fn set_muted(&mut self, muted: bool) {
         self.actions.push(format!("muted {muted}"));
     }
-    fn set_audio_output(&mut self, device: Option<&str>, channels: u32) {
-        self.actions
-            .push(format!("audio_output {device:?} {channels}"));
+    fn set_audio_output(&mut self, device: Option<&str>) {
+        self.actions.push(format!("audio_output {device:?}"));
     }
     fn set_audio_delay_ms(&mut self, ms: i32) {
         self.actions.push(format!("audio_delay {ms}"));

@@ -1,15 +1,20 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use lumina_video_core::audio_outlook::AudioAbility;
 use lumina_video_core::audio_policy::OutputPreference;
+use lumina_video_core::media_names::channel_layout;
 use tv_core::audio::host::Host;
 use tv_core::audio::outputs::{AudioOutputs, Output, ProcOutputs};
 use tv_core::audio::settings::{
     AudioSettings, ChannelChoice, DELAY_LIMIT_MS, Resolved, SINK_PREFIX, SinkTarget, delay_label,
     resolve_on,
 };
-use tv_core::badges::Bitstream;
 
+use crate::audio_outlook::{AbilityReader, no_reader};
+use crate::jobs::Job;
+
+const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 const PREFERENCE_KEY: &str = "audio_output_preference";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -149,7 +154,11 @@ pub struct AudioControl {
     pub last_test: Option<Result<(), String>>,
     dir: Option<PathBuf>,
     announced: Option<String>,
-    forced: Option<(u32, Vec<Bitstream>)>,
+    reader: AbilityReader,
+    reading: Option<Job<Result<AudioAbility, String>>>,
+    read_again: bool,
+    ability: Option<Result<AudioAbility, String>>,
+    revision: u64,
 }
 
 #[cfg(feature = "desktop")]
@@ -214,7 +223,11 @@ impl AudioControl {
             last_test: None,
             dir: None,
             announced: None,
-            forced: None,
+            reader: no_reader(),
+            reading: None,
+            read_again: false,
+            ability: None,
+            revision: 0,
         }
     }
 
@@ -225,8 +238,55 @@ impl AudioControl {
         self.tester = Arc::new(tester);
     }
 
-    pub fn force(&mut self, channels: u32, takes: Vec<Bitstream>) {
-        self.forced = Some((channels, takes));
+    pub fn use_reader(&mut self, reader: AbilityReader) {
+        self.reader = reader;
+        self.read_ability();
+    }
+
+    pub fn reader(&self) -> AbilityReader {
+        self.reader.clone()
+    }
+
+    pub fn read_ability(&mut self) {
+        if self.reading.is_some() {
+            self.read_again = true;
+            return;
+        }
+        let reader = self.reader.clone();
+        let limit = self.speaker_limit();
+        self.reading = Some(Job::spawn(READ_TIMEOUT, move |_| reader(limit)));
+    }
+
+    pub fn poll_ability(&mut self) {
+        let Some(job) = &mut self.reading else {
+            return;
+        };
+        let got = job.poll();
+        if got.is_none() && job.is_pending() {
+            return;
+        }
+        self.reading = None;
+        let got = got.unwrap_or_else(|| Err("the reading stopped before it finished".into()));
+        if let Err(why) = &got {
+            log::info!("audio output not read: {why}");
+        }
+        self.ability = Some(got);
+        self.revision += 1;
+        if std::mem::take(&mut self.read_again) {
+            self.read_ability();
+        }
+    }
+
+    pub fn ability(&self) -> Option<&AudioAbility> {
+        self.ability.as_ref()?.as_ref().ok()
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    pub fn speaker_limit(&self) -> Option<u32> {
+        self.settings.channels.limit()
     }
 
     pub fn system() -> AudioControl {
@@ -334,21 +394,35 @@ impl AudioControl {
                 Some(Err(_)) => "Failed".to_string(),
             },
             Row::Channels => match self.settings.channels {
-                ChannelChoice::Auto => format!("Auto, {}", self.resolved.layout.label()),
+                ChannelChoice::Auto => match self.ability() {
+                    Some(a) => format!("Auto, {}", channel_layout(a.pcm_channels())),
+                    None => "Auto".to_string(),
+                },
                 c => c.label().to_string(),
             },
             Row::Volume => self.volume_label(),
             Row::Mute => if self.settings.mute { "On" } else { "Off" }.to_string(),
             Row::Delay => delay_label(self.settings.delay_ms),
-            Row::Receiver => match &self.resolved.eld {
-                Some(e) if !e.monitor_name.is_empty() => short_name(&e.monitor_name),
-                Some(_) => "Connected".to_string(),
-                None => "Not reported".to_string(),
+            Row::Receiver => match (
+                self.ability().and_then(|a| a.receiver()),
+                &self.resolved.eld,
+            ) {
+                (Some(Ok(r)), _) => short_name(&r.name),
+                (Some(Err(_)), _) => "Not reported".to_string(),
+                (None, Some(e)) if !e.monitor_name.is_empty() => short_name(&e.monitor_name),
+                (None, Some(_)) => "Connected".to_string(),
+                (None, None) => "Not reported".to_string(),
             },
-            Row::Passthrough => if self.settings.passthrough {
-                "On"
-            } else {
-                "Off"
+            Row::Passthrough => match self.ability() {
+                None => "Not read",
+                Some(a)
+                    if a.bitstreams(self.preference)
+                        .iter()
+                        .any(|v| v.refusal.is_none()) =>
+                {
+                    "Available"
+                }
+                Some(_) => "Not possible",
             }
             .to_string(),
             Row::Preference => self.preference.label().to_string(),
@@ -363,18 +437,60 @@ impl AudioControl {
                 Some(Ok(())) => "You should hear a tone".to_string(),
                 Some(Err(e)) => format!("The output did not open: {e}"),
             },
-            Row::Channels => "What the box mixes down to. Auto reads the receiver".to_string(),
+            Row::Channels => match self.ability() {
+                Some(a) => format!(
+                    "The most channels the box mixes to. Decoded sound leaves as {} now",
+                    channel_layout(a.pcm_channels())
+                ),
+                None => "The most channels the box mixes to".to_string(),
+            },
             Row::Volume => "Left and right change it in steps of 5 percent".to_string(),
             Row::Mute => "Silences the box, the TV volume is not touched".to_string(),
             Row::Delay => "Left and right move the sound by 50 ms, plus is later".to_string(),
-            Row::Receiver => self.resolved.receiver_line(),
-            Row::Passthrough => "Not available yet, the box always decodes to PCM".to_string(),
-            Row::Preference => "Auto and Prefer passthrough send the original sound to the receiver when it takes it, Prefer decoded PCM plays the box's own decoded sound first".to_string(),
+            Row::Receiver => match self.ability().and_then(|a| a.receiver()) {
+                Some(Ok(r)) if r.formats.is_empty() => {
+                    "Receiver accepts: decoded sound only".to_string()
+                }
+                Some(Ok(r)) => format!("Receiver accepts: {}", r.formats.join(", ")),
+                Some(Err(why)) => format!("Receiver accepts: not reported ({why})"),
+                None => self.resolved.receiver_line(),
+            },
+            Row::Passthrough => self.passthrough_line(),
+            Row::Preference => "Auto sends the original sound when it can".to_string(),
         }
     }
 
-    pub fn greyed(row: Row) -> bool {
-        row == Row::Passthrough
+    pub fn passthrough_line(&self) -> String {
+        let ability = match &self.ability {
+            None => return "The audio output is not read yet".to_string(),
+            Some(Err(why)) => return format!("The audio output could not be read, {why}"),
+            Some(Ok(ability)) => ability,
+        };
+        let (sent, refused): (Vec<_>, Vec<_>) = ability
+            .bitstreams(self.preference)
+            .into_iter()
+            .partition(|v| v.refusal.is_none());
+        let names = |list: &[lumina_video_core::audio_outlook::BitstreamVerdict]| {
+            list.iter()
+                .map(|v| v.codec.display())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        if sent.is_empty() {
+            let why = refused.into_iter().find_map(|v| v.refusal);
+            return why.map_or_else(String::new, |w| crate::playback_options::sentence(&w));
+        }
+        if self.preference == OutputPreference::PreferPcm {
+            return format!(
+                "Decoded sound comes first, can be passed through: {}",
+                names(&sent)
+            );
+        }
+        let mut line = format!("Passed through: {}", names(&sent));
+        if !refused.is_empty() {
+            line.push_str(&format!(". Not passed through: {}", names(&refused)));
+        }
+        line
     }
 
     pub fn volume_label(&self) -> String {
@@ -424,20 +540,6 @@ impl AudioControl {
         }
     }
 
-    pub fn max_channels(&self) -> u32 {
-        self.forced.as_ref().map_or(self.resolved.channels, |f| f.0)
-    }
-
-    pub fn takes(&self) -> Vec<Bitstream> {
-        self.forced
-            .as_ref()
-            .map_or_else(|| self.resolved.takes.clone(), |f| f.1.clone())
-    }
-
-    pub fn sink_caps(&self) -> lumina_video_core::audio_policy::SinkCaps {
-        lumina_video_core::audio_policy::SinkCaps::pcm(self.max_channels())
-    }
-
     pub fn summary(&self) -> String {
         let output = match &self.resolved.target {
             SinkTarget::Named(n) => self
@@ -447,12 +549,14 @@ impl AudioControl {
             SinkTarget::SystemDefault => "System default".to_string(),
             _ => self.resolved.output_name(),
         };
-        let layout = match self.resolved.layout {
-            lumina_video_core::audio_passthrough::EldLayout::Stereo => "stereo",
-            lumina_video_core::audio_passthrough::EldLayout::Surround51 => "5.1",
-            lumina_video_core::audio_passthrough::EldLayout::Surround71 => "7.1",
-        };
-        format!("{}, {layout}", short_name(&output))
+        match self.ability() {
+            Some(a) => format!(
+                "{}, {}",
+                short_name(&output),
+                channel_layout(a.pcm_channels())
+            ),
+            None => short_name(&output),
+        }
     }
 
     pub fn output_label(&self) -> String {
@@ -598,7 +702,7 @@ impl AudioControl {
     }
 
     pub fn apply(&self, player: &mut dyn crate::player::Player) {
-        player.set_audio_target(&self.resolved.target, self.resolved.channels);
+        player.set_audio_target(&self.resolved.target);
         player.set_volume(self.settings.volume);
         player.set_muted(self.settings.mute);
         player.set_audio_delay_ms(self.settings.delay_ms);
@@ -674,39 +778,22 @@ mod tests {
     }
 
     #[test]
-    fn the_channel_choice_changes_which_track_wins() {
-        use lumina_video_core::audio_policy::{AudioCodec, TrackDesc, choose_track};
+    fn a_reading_asked_for_while_one_runs_is_done_again_with_the_new_speaker_limit() {
         let mut c = AudioControl::new(Arc::new(FakeOutputs::new(vec![usb()])));
-        let tracks = vec![
-            TrackDesc {
-                index: 0,
-                codec: AudioCodec::Aac,
-                channels: 2,
-                language: Some("eng".into()),
-                default: false,
-                object_audio: false,
-            },
-            TrackDesc {
-                index: 1,
-                codec: AudioCodec::Ac3,
-                channels: 6,
-                language: Some("eng".into()),
-                default: false,
-                object_audio: false,
-            },
-        ];
-        let has = |_: &TrackDesc| true;
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let seen = asked.clone();
+        c.use_reader(Arc::new(move |limit| {
+            seen.lock().unwrap().push(limit);
+            Err("nothing here".into())
+        }));
         c.settings.channels = ChannelChoice::Stereo;
-        assert_eq!(
-            choose_track(&tracks, &c.sink_caps(), Some("eng"), &has),
-            Some(0)
-        );
-        c.settings.channels = ChannelChoice::Surround51;
-        c.refresh();
-        assert_eq!(
-            choose_track(&tracks, &c.sink_caps(), Some("eng"), &has),
-            Some(1)
-        );
+        c.read_ability();
+        while c.revision() < 2 {
+            c.poll_ability();
+            std::thread::yield_now();
+        }
+        assert_eq!(*asked.lock().unwrap(), [None, Some(2)]);
+        assert!(c.passthrough_line().contains("nothing here"));
     }
 
     #[test]
@@ -721,7 +808,7 @@ mod tests {
         assert_eq!(
             p.actions,
             vec![
-                "audio_output Some(\"hw:CARD=Device,DEV=0\") 2",
+                "audio_output Some(\"hw:CARD=Device,DEV=0\")",
                 "volume 35",
                 "muted true",
                 "audio_delay -100",

@@ -148,7 +148,7 @@ Details shows up to four pills under the meta line, Home and Search cards show a
 
 Dolby Atmos is shown only for TrueHD or Dolby Digital Plus when Jellyfin's `AudioSpatialFormat` is `DolbyAtmos`, or the stream profile or title says Atmos. DTS:X is shown only for DTS when the flag is `DTSX` or the profile or title says DTS:X. A TrueHD track with neither is TrueHD 7.1, never Atmos. The codec alone never makes a spatial claim.
 
-Badges drop in the order resolution, HDR, audio, video codec, subtitles, and never past four. When the audio output cannot play the source as it is (no passthrough for that format, or fewer channels than the source, or a spatial track decoded as plain channels), Details adds a quiet line under the pills such as `plays as 5.1 on this box`, read from the audio settings and the receiver ELD (see [audio.md](audio.md)), the same data the track ranking uses.
+Badges drop in the order resolution, HDR, audio, video codec, subtitles, and never past four. When the plan does not play the best track as it is, Details adds a quiet line under the pills such as `Plays Dolby Digital 5.1 passthrough, Dolby Atmos 7.1 not used here`. The text comes from lumina's audio plan for the item's tracks on this device (`tvbench play plan` prints the same note).
 
 ## Depending on lumina-video-core
 

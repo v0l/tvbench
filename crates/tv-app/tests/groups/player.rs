@@ -1,4 +1,6 @@
 #![allow(clippy::duplicate_mod)]
+#[path = "../audio_outlook.rs"]
+mod audio_outlook;
 #[path = "../bench_run.rs"]
 mod bench_run;
 #[path = "../bench_window_player.rs"]

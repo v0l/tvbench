@@ -53,7 +53,7 @@ impl PlaybackOptionsView {
             self.planner.clone(),
             self.id.clone(),
             env.audio.preference,
-            env.audio.max_channels(),
+            env.audio.speaker_limit(),
         ));
     }
 

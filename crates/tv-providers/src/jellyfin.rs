@@ -177,7 +177,12 @@ impl Jellyfin {
             .header(self.auth_name(), &self.auth_header(None))
             .send_json(&body)
             .map_err(map_err)
-            .inspect_err(|e| log::warn!("sign in to {} failed: {e}", tv_core::redact::host_only(&self.base)))?;
+            .inspect_err(|e| {
+                log::warn!(
+                    "sign in to {} failed: {e}",
+                    tv_core::redact::host_only(&self.base)
+                )
+            })?;
         let r: AuthResult = resp
             .body_mut()
             .read_json()
@@ -210,7 +215,10 @@ impl Jellyfin {
             req = req.query(k, v);
         }
         let mut resp = req.call().map_err(map_err).inspect_err(|e| {
-            log::warn!("GET {}{path} failed: {e}", tv_core::redact::host_only(&self.base))
+            log::warn!(
+                "GET {}{path} failed: {e}",
+                tv_core::redact::host_only(&self.base)
+            )
         })?;
         ctx.cancel.check()?;
         resp.body_mut()
@@ -323,6 +331,7 @@ impl Jellyfin {
                     channels: s["Channels"].as_u64().map(|n| n as u32),
                     layout: text(&s["ChannelLayout"]),
                     spatial: text(&s["AudioSpatialFormat"]).filter(|f| f != "None"),
+                    language: text(&s["Language"]),
                     default: s["IsDefault"].as_bool().unwrap_or(false),
                 }),
                 Some("Subtitle") => info.subtitles.push(tv_core::badges::SubtitleInfo {
@@ -1201,7 +1210,8 @@ impl Quality for Jellyfin {
                 .and_then(|x| x["Codec"].as_str())
                 .map(str::to_string);
             info.method = PlayMethod::DirectStream;
-            info.reason = Some("The default audio track cannot be played here".into());
+            info.reason =
+                Some("The server was asked for another track than the default one".into());
         }
         self.remember_method(id, info.method);
         Ok((base, info))

@@ -1,12 +1,12 @@
 mod input;
 mod paint;
 
-use glass_bench_core::scroll::{ScrollSnapshot, Scroller};
-use glass_bench_render::Painter;
 use glass_bench_core::focus::{Action, FocusGrid, Key, RowSpec};
 use glass_bench_core::geom::{Color, Rect};
-use tv_core::media::{MediaId, MediaItem, MediaKind, Programme};
 use glass_bench_core::motion::{Tween, curve, time};
+use glass_bench_core::scroll::{ScrollSnapshot, Scroller};
+use glass_bench_render::Painter;
+use tv_core::media::{MediaId, MediaItem, MediaKind, Programme};
 use tv_core::provider::Details;
 
 use crate::app::Env;
@@ -56,6 +56,7 @@ pub struct DetailsView {
     hits: Hits,
     notice: crate::notice_card::NoticeCard,
     fixable: bool,
+    audio_note: crate::audio_outlook::Note,
     io: PageIo,
 }
 
@@ -155,6 +156,7 @@ impl DetailsView {
             text_w: 1180.0,
             hits: crate::ui::hits(),
             notice: crate::notice_card::NoticeCard::new(),
+            audio_note: crate::audio_outlook::Note::default(),
             io: PageIo::default(),
             fixable: crate::data::metadata_enricher(&crate::config::config_dir())
                 .is_some_and(|m| m.mode(&item_provider) != tv_core::metadata::Mode::Off),

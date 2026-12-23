@@ -7,7 +7,7 @@ if [ "${1:-}" = "--help" ]; then
     cat <<'HELP'
 usage: scripts/bump-pins.sh [dependency...]
 
-With names (glass_bench, lumina-video, hwmedia) only those are bumped.
+With names (glass_bench, lumina-video, hwmedia, sharebench) only those are bumped.
 
 Bumps every owned dependency to its remote head in chain order: hwmedia
 first, then lumina-video, then glass_bench. Refuses a dirty tree and a
@@ -38,6 +38,7 @@ remote_url() {
         glass_bench) echo https://github.com/v0l/glass_bench ;;
         lumina-video) echo https://github.com/v0l/lumina-video.git ;;
         hwmedia) echo https://github.com/v0l/hwmedia ;;
+        sharebench) echo https://github.com/v0l/sharebench ;;
     esac
 }
 
@@ -94,8 +95,20 @@ bump_lumina() {
     done
 }
 
+bump_sharebench() {
+    local rev=$1 files file
+    files=$(manifests_with '^sharebench = .*rev = "[0-9a-f]{7,40}"')
+    if [ -z "$files" ]; then
+        echo "bump-pins: no sharebench pin line found" >&2
+        return 1
+    fi
+    for file in $files; do
+        bump_manifest "$file" "/^sharebench = /s/rev = \"[0-9a-f]{7,40}\"/rev = \"$rev\"/" || return 1
+    done
+}
+
 checked=()
-for dep in ${@:-hwmedia lumina-video glass_bench}; do
+for dep in ${@:-hwmedia lumina-video glass_bench sharebench}; do
     head=$(remote_head "$dep") || head=""
     if [ -z "$head" ]; then
         echo "bump-pins: could not read the remote head of $dep (no network?)" >&2
@@ -111,6 +124,7 @@ for dep in ${@:-hwmedia lumina-video glass_bench}; do
     case "$dep" in
         glass_bench) bump_glass "$head" || { echo "bump-pins: glass_bench bump failed" >&2; exit 1; } ;;
         lumina-video) bump_lumina "$head" || { echo "bump-pins: lumina-video bump failed" >&2; exit 1; } ;;
+        sharebench) bump_sharebench "$head" || { echo "bump-pins: sharebench bump failed" >&2; exit 1; } ;;
         hwmedia)
             echo "   hwmedia is reached through lumina-video: bump lumina-video first, it carries the hwmedia pin" >&2
             exit 1

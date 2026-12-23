@@ -477,14 +477,13 @@ pub fn pill(
 
 #[allow(clippy::too_many_arguments)]
 fn badge_row(
-    audio: &AudioOut,
     r: &mut dyn TextMeasurer,
     p: &mut Painter,
     item: &MediaItem,
     x: f32,
     y: f32,
     width: f32,
-    note: bool,
+    note: Option<&str>,
 ) -> f32 {
     let sk = skin();
     let badges = item.badges();
@@ -510,12 +509,12 @@ fn badge_row(
         cx += w + PILL_GAP;
     }
     let mut h = PILL_H + 16.0;
-    if note && let Some(n) = audio_note(audio, item) {
+    if let Some(n) = note {
         glass_bench_ui::themed_text(
             p,
             &sk,
             (x, y + h),
-            &n,
+            n,
             glass_bench_ui::ThemedText {
                 size: 24.0,
                 weight: 500,
@@ -530,13 +529,6 @@ fn badge_row(
     h + 4.0
 }
 
-pub type AudioOut = (u32, Vec<tv_core::badges::Bitstream>);
-
-pub fn audio_note(audio: &AudioOut, item: &MediaItem) -> Option<String> {
-    let choice = item.badges().best_audio?;
-    choice.output_note(audio.0, &audio.1)
-}
-
 #[allow(clippy::too_many_arguments)]
 pub fn hero_text(
     st: &mut Stage,
@@ -549,14 +541,13 @@ pub fn hero_text(
     title_size: f32,
     overview_lines: usize,
     bottom: f32,
-    details: bool,
+    note: Option<&str>,
 ) -> f32 {
     let mut meta = item.meta_line();
     if let Some(sub) = &item.next_up {
         meta = format!("Next up {sub}   {meta}");
     }
     let sk = skin();
-    let audio = st.audio_output.clone();
     let args = glass_bench_ui::HeroArgs {
         title: &item.title,
         meta,
@@ -570,7 +561,7 @@ pub fn hero_text(
         bottom,
     };
     glass_bench_ui::hero_text(&mut st.r, p, &sk, &args, &mut |r, p, y| {
-        badge_row(&audio, r, p, item, x, y, width, details)
+        badge_row(r, p, item, x, y, width, note)
     })
 }
 

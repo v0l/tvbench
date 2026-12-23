@@ -118,7 +118,7 @@ fn main() {
                 r.decoded_size,
                 c.queue_depth,
                 r.decoder.as_ref().map(|d| (&d.element, &d.reason)),
-                r.sink_caps,
+                r.audio_out.as_ref().map(|o| o.display()),
                 r.shown,
             );
         }

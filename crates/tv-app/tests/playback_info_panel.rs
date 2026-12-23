@@ -122,8 +122,12 @@ fn fill_awkward(app: &mut App) {
         late_frames: Some(340),
         buffer_percent: Some(87),
         average_bitrate: Some(61_300_000),
-        sink_caps: Some("audio/x-raw, format=(string)S16LE, channels=(int)2".into()),
-        sink_max_channels: Some(2),
+        audio_out: Some(lumina_video_core::player_api::AudioOut {
+            passthrough: false,
+            codec: "TrueHD".into(),
+            channels: 2,
+            atmos: false,
+        }),
         ..Default::default()
     };
     let s = app.playback.session.as_mut().unwrap();

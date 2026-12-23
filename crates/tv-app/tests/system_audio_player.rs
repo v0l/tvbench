@@ -111,7 +111,7 @@ fn the_player_puts_the_clip_sound_on_the_null_sink_monitor_through_the_sound_ser
     let played = dir.path().join("played.wav");
     let mut rec = record(&sink.name, &played);
     let mut p = LuminaPlayer::new(gpu, SCENE_FORMAT);
-    p.set_audio_target(&SinkTarget::Named(sink.name.clone()), 2);
+    p.set_audio_target(&SinkTarget::Named(sink.name.clone()));
     p.start(&format!("file://{}", video.display()), 0).unwrap();
     let mut position = 0.0f64;
     tv_wait::until("three seconds of playback", || {

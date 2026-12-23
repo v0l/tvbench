@@ -29,6 +29,8 @@ pub struct AudioInfo {
     #[serde(default)]
     pub spatial: Option<String>,
     #[serde(default)]
+    pub language: Option<String>,
+    #[serde(default)]
     pub default: bool,
 }
 
@@ -183,15 +185,6 @@ pub enum CodecBase {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Bitstream {
-    Ac3,
-    Eac3,
-    Dts,
-    DtsHd,
-    TrueHd,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AudioChoice {
     pub family: AudioFamily,
     pub base: CodecBase,
@@ -273,7 +266,7 @@ impl AudioInfo {
         })
     }
 
-    fn channel_count(&self) -> Option<u32> {
+    pub fn channel_count(&self) -> Option<u32> {
         if let Some(c) = self.channels.filter(|c| *c > 0) {
             return Some(c);
         }
@@ -307,34 +300,8 @@ pub fn channel_layout_text(channels: u32) -> Option<&'static str> {
 }
 
 impl AudioChoice {
-    pub fn bitstream(&self) -> Option<Bitstream> {
-        match self.base {
-            CodecBase::TrueHd => Some(Bitstream::TrueHd),
-            CodecBase::Eac3 => Some(Bitstream::Eac3),
-            CodecBase::Ac3 => Some(Bitstream::Ac3),
-            CodecBase::Dts => Some(match self.family {
-                AudioFamily::DtsHdMa | AudioFamily::DtsHd | AudioFamily::DtsX => Bitstream::DtsHd,
-                _ => Bitstream::Dts,
-            }),
-            _ => None,
-        }
-    }
-
     pub fn is_spatial(&self) -> bool {
         matches!(self.family, AudioFamily::DolbyAtmos | AudioFamily::DtsX)
-    }
-
-    pub fn output_note(&self, max_channels: u32, takes: &[Bitstream]) -> Option<String> {
-        if self.bitstream().is_some_and(|b| takes.contains(&b)) {
-            return None;
-        }
-        let source = self.channels?;
-        let out = source.min(max_channels.max(1));
-        if !self.is_spatial() && out >= source {
-            return None;
-        }
-        let layout = channel_layout_text(out)?;
-        Some(format!("plays as {layout} on this box"))
     }
 
     pub fn text(&self) -> String {
@@ -345,18 +312,19 @@ impl AudioChoice {
     }
 }
 
-fn best_audio(audio: &[AudioInfo]) -> Option<AudioChoice> {
+pub fn best_track(audio: &[AudioInfo]) -> Option<(usize, AudioChoice)> {
     audio
         .iter()
-        .filter_map(|a| a.choice().map(|c| (c, a.default)))
-        .max_by_key(|(c, default)| {
+        .enumerate()
+        .filter_map(|(i, a)| a.choice().map(|c| (i, c, a.default)))
+        .max_by_key(|(_, c, default)| {
             (
                 c.family.rank(),
                 c.channels.unwrap_or(0).min(8),
                 *default as u8,
             )
         })
-        .map(|(c, _)| c)
+        .map(|(i, c, _)| (i, c))
 }
 
 fn video_codec_text(codec: &str) -> Option<&'static str> {
@@ -388,7 +356,6 @@ fn subtitle_text(s: &SubtitleInfo) -> Option<&'static str> {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MediaBadges {
     pub badges: Vec<Badge>,
-    pub best_audio: Option<AudioChoice>,
 }
 
 impl MediaBadges {
@@ -409,8 +376,7 @@ impl MediaBadges {
                 label: t.into(),
             });
         }
-        let best = best_audio(&info.audio);
-        if let Some(c) = best {
+        if let Some((_, c)) = best_track(&info.audio) {
             let text = c.text();
             badges.push(Badge {
                 kind: BadgeKind::Audio,
@@ -438,10 +404,7 @@ impl MediaBadges {
                 },
             });
         }
-        MediaBadges {
-            badges,
-            best_audio: best,
-        }
+        MediaBadges { badges }
     }
 
     pub fn shown(&self, max: usize) -> &[Badge] {
@@ -694,41 +657,6 @@ mod tests {
         assert_eq!(subtitle_text(&plain), None);
         assert_eq!(subtitle_text(&sdh), Some("SDH"));
         assert_eq!(subtitle_text(&cc), Some("CC"));
-    }
-
-    #[test]
-    fn the_note_tells_what_the_box_plays_when_it_is_lesser_than_the_source() {
-        let mut a = audio("truehd", 8);
-        a.spatial = Some("DolbyAtmos".into());
-        let c = a.choice().unwrap();
-        assert_eq!(
-            c.output_note(6, &[]).as_deref(),
-            Some("plays as 5.1 on this box")
-        );
-        assert_eq!(
-            c.output_note(2, &[Bitstream::Eac3]).as_deref(),
-            Some("plays as 2.0 on this box")
-        );
-        assert_eq!(
-            c.output_note(8, &[]).as_deref(),
-            Some("plays as 7.1 on this box")
-        );
-        assert_eq!(c.output_note(2, &[Bitstream::TrueHd]), None);
-        let plain = audio("truehd", 8).choice().unwrap();
-        assert_eq!(plain.output_note(8, &[]), None);
-        assert_eq!(
-            plain.output_note(2, &[]).as_deref(),
-            Some("plays as 2.0 on this box")
-        );
-        assert_eq!(audio("aac", 2).choice().unwrap().output_note(2, &[]), None);
-        assert_eq!(
-            audio("aac", 2)
-                .choice()
-                .unwrap()
-                .output_note(1, &[])
-                .as_deref(),
-            Some("plays as 1.0 on this box")
-        );
     }
 
     #[test]

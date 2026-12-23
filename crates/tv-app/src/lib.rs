@@ -5,6 +5,7 @@ pub mod app_tile;
 pub mod art;
 pub mod art_size;
 pub mod audio_control;
+pub mod audio_outlook;
 pub mod bar_text;
 pub mod bench;
 pub mod busy;
@@ -114,6 +115,8 @@ pub mod setup_boot;
 pub mod setup_cards;
 #[cfg(feature = "os")]
 pub mod setup_net;
+#[cfg(feature = "desktop")]
+pub mod share_cli;
 pub mod shell_notes;
 pub mod source_cli;
 pub mod splash;
