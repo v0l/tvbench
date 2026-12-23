@@ -63,7 +63,11 @@ impl Strip {
         match self {
             Strip::ReadAhead => r.buffer_percent.map(|v| v as f32),
             Strip::AudioBuffer => r.audio_health.as_ref()?.buffer_ms.map(|v| v as f32),
-            Strip::VideoHeld => r.feed.as_ref().map(|f| f.held_video as f32),
+            Strip::VideoHeld => r
+                .feed
+                .as_ref()
+                .filter(|f| f.sent > 0)
+                .map(|f| f.held_video as f32),
             Strip::Network => r
                 .feed
                 .as_ref()?
@@ -330,6 +334,7 @@ mod tests {
                 ..Default::default()
             }),
             feed: Some(lumina_video_core::metrics::feed::FeedReading {
+                sent: 1,
                 held_video: 33,
                 net_last_second_kb_s: Some(1_000),
                 ..Default::default()

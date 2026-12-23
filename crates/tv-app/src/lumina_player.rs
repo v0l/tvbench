@@ -1142,6 +1142,10 @@ impl Player for LuminaPlayer {
         let mut out = PipelineReading::default();
         if let Some(core) = self.core.as_ref() {
             out.decoded_size = core.dimensions();
+            out.feed = Some(lumina_video_core::metrics::feed::FeedReading {
+                position_secs: core.position().as_secs_f64(),
+                ..Default::default()
+            });
             let metrics = core.sync_metrics_snapshot();
             out.fps = Some(metrics.current_fps).filter(|f| *f > 0.0);
             out.late_frames = Some(metrics.steady_out_of_sync_count);

@@ -36,6 +36,7 @@ fn options() -> DecodeOptions {
             index,
             ordinal: index,
             node: node.to_string(),
+            pci_bus_id: Some(node.to_string()),
         })
         .collect();
     let mut candidates: Vec<_> = devices
