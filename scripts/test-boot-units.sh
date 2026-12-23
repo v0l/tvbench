@@ -67,6 +67,13 @@ grep -q '^ExecStartPre=+/usr/bin/rm -f /run/tvbench/first-frame$' "$launcher" ||
 grep -q '^ExecStartPre=+/usr/bin/systemctl --no-block start tvbench-splash.service$' "$launcher" || bad "a launcher restart does not bring the splash back"
 grep -q '^Before=sysinit.target$' "$splash" && grep -q '^Conflicts=.*splash' "$launcher" && bad "the launcher stops the splash"
 grep -q 'tvbench-splash.service' "$repo/buildroot/board/tvbench/post-build.sh" || bad "post-build does not enable the splash"
+if command -v cargo > /dev/null 2>&1; then
+    (cd "$repo" && cargo check --quiet -p tv-app --no-default-features --features os --bin tvbench-splash) || bad "the os-only splash does not build without the desktop stack"
+    tree=$(cd "$repo" && cargo tree -p tv-app --no-default-features --features os -e normal --prefix none 2> /dev/null) || bad "cargo tree failed for the os-only splash"
+    echo "$tree" | grep -qiE '(^|/)(ffmpeg|libav)' && bad "the os-only splash pulls in ffmpeg"
+else
+    bad "cargo is missing: the os-only splash build was not checked"
+fi
 grep -q 'tvbench-splash.service' "$repo/scripts/test-debian-scripts.sh" || bad "the deb test does not check the splash"
 for h in tvbench-display-check tvbench-launcher-crash; do
     grep -q 'tvbench-splash' "$overlay/usr/libexec/$h" || bad "$h prints on the tty without releasing the splash"
