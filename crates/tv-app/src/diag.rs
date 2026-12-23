@@ -155,6 +155,7 @@ pub struct SystemInfo {
     pub launcher_restarts: u32,
     pub undervoltage_now: Option<bool>,
     pub undervoltage_events: u32,
+    pub restarts: Option<String>,
 }
 
 fn state_value(text: &str, key: &str) -> Option<String> {
@@ -177,6 +178,16 @@ impl SystemInfo {
             info.undervoltage_events = state_value(&state, "undervoltage_events")
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(0);
+        }
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs());
+        if let (Ok(boots), Ok(now), Some(uptime)) = (
+            std::fs::read_to_string(dir.join("boots.txt")),
+            now,
+            uptime_secs,
+        ) {
+            info.restarts = tv_core::power::restarts_label(&boots, now, uptime);
         }
         info.launcher_restarts = std::fs::read_to_string(dir.join("launcher-stops-total"))
             .map(|t| t.lines().count() as u32)
@@ -224,8 +235,13 @@ impl SystemInfo {
             .boot_count
             .map(|n| format!("Boot {n}"))
             .unwrap_or_else(|| "Boot unknown".into());
+        let restarts = self
+            .restarts
+            .as_deref()
+            .map(|r| format!(", {r}"))
+            .unwrap_or_default();
         format!(
-            "{boot}, last: {}, launcher restarts {}, {}",
+            "{boot}, last: {}, launcher restarts {}, {}{restarts}",
             self.previous_label(),
             self.launcher_restarts,
             self.undervoltage_label()
