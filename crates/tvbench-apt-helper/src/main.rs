@@ -1,7 +1,14 @@
-use tvbench_apt_helper::require_root;
-use tvbench_apt_helper::run::{Config, handle};
-
+#[cfg(not(unix))]
 fn main() {
+    eprintln!("tvbench-apt-helper only runs on the Debian image");
+    std::process::exit(2);
+}
+
+#[cfg(unix)]
+fn main() {
+    use tvbench_apt_helper::require_root;
+    use tvbench_apt_helper::run::{Config, handle};
+
     if let Err(e) = require_root(euid()) {
         eprintln!("tvbench-apt-helper: {e}");
         std::process::exit(2);
@@ -14,6 +21,7 @@ fn main() {
     );
 }
 
+#[cfg(unix)]
 fn euid() -> u32 {
     std::fs::read_to_string("/proc/self/status")
         .ok()

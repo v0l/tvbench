@@ -1,5 +1,6 @@
 pub mod apt;
 pub mod request;
+#[cfg(unix)]
 pub mod run;
 pub mod status;
 
