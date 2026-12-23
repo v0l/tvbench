@@ -1,4 +1,5 @@
 use std::sync::Arc;
+#[cfg(feature = "os")]
 use std::time::Duration;
 
 use glass_bench_core::focus::Key;
