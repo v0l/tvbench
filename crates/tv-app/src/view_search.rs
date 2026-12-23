@@ -468,12 +468,8 @@ impl SearchView {
             ui::card_captioned(st, p, it, rect, look, Some(badge));
             let empty = Vec::new();
             let spans = self.spans.get(i).unwrap_or(&empty);
-            let (cx, cy) = rect.center();
-            p.push_scale_about(
-                cx,
-                cy,
-                1.0 + ui::skin().theme.card.focus_scale_gain * look.focus.clamp(0.0, 1.25),
-            );
+            let (margin, scale) = ui::skin().card_growth(look.focus);
+            p.push_scale_inward(rect, margin, scale);
             st.result_titles
                 .show(i, p, &it.title, spans, rect, look.focus);
             p.pop_transform();

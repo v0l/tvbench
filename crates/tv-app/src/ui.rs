@@ -673,9 +673,8 @@ pub fn card_captioned(
         },
     );
     if let Some(sub) = sub {
-        let (cx, cy) = rect.center();
-        let f = look.focus.clamp(0.0, 1.25);
-        p.push_scale_about(cx, cy, 1.0 + skin().theme.card.focus_scale_gain * f);
+        let (margin, scale) = skin().card_growth(look.focus);
+        p.push_scale_inward(rect, margin, scale);
         glass_bench_ui::themed_text(
             p,
             &skin(),
