@@ -1,6 +1,7 @@
 #![cfg(target_os = "linux")]
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -138,6 +139,82 @@ fn a_release_with_a_different_cert_is_accepted_and_installed() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert_eq!(installed(dir.path()).unwrap(), fs::read(&cert).unwrap());
+}
+
+const BUILDROOT_STUB: &str = r#"#!/bin/sh
+set -e
+while [ "$1" != make ]; do shift; done
+for arg; do
+    case $arg in O=*) out=${arg#O=} ;; esac
+    goal=$arg
+done
+build=$out/build/tvbench-local
+case $goal in
+    tvbench-dirclean) rm -rf "$build" ;;
+    BR2_JLEVEL=*)
+        mkdir -p "$build" "$out/images"
+        if [ ! -f "$build/.stamp_rsynced" ]; then
+            cp "$LAUNCHER_SOURCE" "$build/launcher"
+            touch "$build/.stamp_rsynced"
+        fi
+        cp "$build/launcher" "$out/images/tvbench-qemu.img"
+        touch "$out/images/rootfs.squashfs"
+        ;;
+esac
+"#;
+
+#[test]
+fn build_image_ships_the_source_as_it_is_now_on_a_reused_output_dir() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for sub in [
+        "scripts",
+        "bin",
+        "work/buildroot-2026.11",
+        "buildroot/package/tvbench",
+    ] {
+        fs::create_dir_all(root.join(sub)).unwrap();
+    }
+    for file in [
+        "scripts/build-image.sh",
+        "buildroot/package/tvbench/tvbench.mk",
+    ] {
+        fs::copy(repo().join(file), root.join(file)).unwrap();
+    }
+    fs::write(root.join("bin/systemd-run"), BUILDROOT_STUB).unwrap();
+    fs::set_permissions(
+        root.join("bin/systemd-run"),
+        fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+    let path = format!(
+        "{}:{}",
+        root.join("bin").display(),
+        std::env::var("PATH").unwrap()
+    );
+    let source = root.join("launcher.rs");
+    for version in ["first", "second"] {
+        fs::write(&source, version).unwrap();
+        let out = Command::new("bash")
+            .arg(root.join("scripts/build-image.sh"))
+            .arg("qemu")
+            .env("PATH", &path)
+            .env("TVBENCH_BUILD_DIR", root.join("work"))
+            .env("BR2_DL_DIR", root.join("dl"))
+            .env("LAUNCHER_SOURCE", &source)
+            .env_remove("TVBENCH_SSH_KEYS")
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("out/tvbench-qemu.img")).unwrap(),
+            version
+        );
+    }
 }
 
 #[test]

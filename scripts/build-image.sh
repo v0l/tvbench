@@ -43,6 +43,11 @@ run_make() {
 }
 
 run_make "tvbench_${board}_defconfig"
+for mk in "$repo"/buildroot/package/*/*.mk; do
+    if grep -q '_SITE_METHOD = local$' "$mk"; then
+        run_make "$(basename "$mk" .mk)-dirclean"
+    fi
+done
 run_make
 
 if [ "$board" = pi5 ]; then
