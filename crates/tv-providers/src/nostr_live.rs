@@ -185,18 +185,6 @@ fn connect(
         .map_err(|e| e.to_string())
 }
 
-#[cfg(test)]
-mod tls_tests {
-    #[test]
-    fn a_wss_relay_with_two_tls_providers_built_in_fails_without_a_panic() {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let relay = format!("wss://{}", listener.local_addr().unwrap());
-        let server = std::thread::spawn(move || drop(listener.accept()));
-        assert!(super::connect(&relay, std::time::Duration::from_secs(5)).is_err());
-        server.join().unwrap();
-    }
-}
-
 fn ask(
     relay: &str,
     filter: &Filter,
@@ -646,4 +634,16 @@ pub fn register(r: &mut Registry) {
             Ok(Arc::new(NostrLive::new(&e.id, &name, relays, sensitive)) as Arc<dyn Provider>)
         }),
     );
+}
+
+#[cfg(test)]
+mod tls_tests {
+    #[test]
+    fn a_wss_relay_with_two_tls_providers_built_in_fails_without_a_panic() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let relay = format!("wss://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || drop(listener.accept()));
+        assert!(super::connect(&relay, std::time::Duration::from_secs(5)).is_err());
+        server.join().unwrap();
+    }
 }
