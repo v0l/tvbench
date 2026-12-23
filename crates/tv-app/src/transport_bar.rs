@@ -35,7 +35,13 @@ pub fn show_title(st: &mut Stage, p: &mut Painter, v: &View, at: Rect, caption: 
     st.bar_text.title(p, at, &v.session.title, side.as_deref());
 }
 
-pub fn show_seek(st: &mut Stage, p: &mut Painter, v: &View, placed: &Placed, accent: Color) {
+pub fn show_seek(
+    st: &mut Stage,
+    p: &mut Painter,
+    v: &View,
+    placed: &Placed,
+    accent: Color,
+) -> Rect {
     let s = v.session;
     let seek = placed.seek;
     let skin = ui::skin();
@@ -79,6 +85,7 @@ pub fn show_seek(st: &mut Stage, p: &mut Painter, v: &View, placed: &Placed, acc
     if v.overlay.scrub.is_some() {
         show_bubble(st, p, v, seek, placed.bar, knob.x + knob.w * 0.5, shown);
     }
+    knob
 }
 
 fn show_bubble(

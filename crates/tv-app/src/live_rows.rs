@@ -28,6 +28,7 @@ pub struct Window {
     pub row_h: f32,
     pub gap: f32,
     pub focus: Option<usize>,
+    pub current: Option<usize>,
     pub reduced: bool,
 }
 
@@ -66,7 +67,7 @@ fn open_row(t: &mut Tree, index: usize, win: &Window, w: f32) {
         .pad_xy(Space::None, Space::None)
         .align(Align::Center);
     if win.focus != Some(index) {
-        r.passive();
+        r.selected(win.current == Some(index)).passive();
     }
 }
 
@@ -94,10 +95,13 @@ fn collect(pane: &Pane, area: Rect, win: &Window, tiles: bool) -> Vec<RowRect> {
         .collect()
 }
 
+const NOWHERE: Id = Id::new("live-nowhere");
+
 fn prepare(pane: &mut Pane, win: &Window) {
     pane.ui.set_pointer_override(Some(ui::pointer_mode()));
-    if let Some(f) = win.focus {
-        pane.ui.set_focus(ROW.index(f as u32));
+    match win.focus {
+        Some(f) => pane.ui.set_focus(ROW.index(f as u32)),
+        None => pane.ui.set_focus(NOWHERE),
     }
 }
 

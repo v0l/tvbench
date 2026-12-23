@@ -36,6 +36,8 @@ mod row_layout;
 mod single_text_owner;
 #[path = "../single_text_owner_fields.rs"]
 mod single_text_owner_fields;
+#[path = "../state_contrast.rs"]
+mod state_contrast;
 #[path = "../state_layout.rs"]
 #[cfg(target_os = "linux")]
 mod state_layout;

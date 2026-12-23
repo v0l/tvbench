@@ -40,6 +40,7 @@ fn window(dy: f32, focused: bool) -> Window {
         row_h: 110.0,
         gap: 0.0,
         focus: focused.then_some(SHOWN),
+        current: None,
         reduced: true,
     }
 }

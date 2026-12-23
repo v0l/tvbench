@@ -4,6 +4,8 @@ mod model;
 mod prefs;
 mod routes;
 mod sources;
+#[cfg(test)]
+mod stacked_rows;
 mod values;
 
 pub use model::{
@@ -200,11 +202,13 @@ impl SettingsView {
             width_dp: env.layout.col_w() / UNIT,
             height_dp: (env.layout.h - TOP - BOTTOM) / UNIT,
         };
+        let screen = model::empty_screen();
         let mut v = SettingsView {
+            pitch: screen.pitch(),
+            screen,
             ui: Ui::new(look_for(env, settings_span(env)), scale),
             list_span: settings_span(env),
             nav: NavStack::new(0),
-            screen: model::empty_screen(),
             queue: Vec::new(),
             changes: Vec::new(),
             look_key: (
@@ -240,7 +244,6 @@ impl SettingsView {
             typed_at: f32::NEG_INFINITY,
             hits: crate::ui::hits(),
             list_rect: glass_bench_core::Rect::default(),
-            pitch: glass_bench_widgets::settings::PITCH_DP,
             io: PageIo::default(),
         };
         v.ui.reduced = env.settings.reduced;
@@ -368,6 +371,10 @@ impl SettingsView {
             }
         }
         None
+    }
+
+    pub fn context(&self) -> Context {
+        self.ctx
     }
 
     pub fn focused_pref(&self) -> Option<Pref> {

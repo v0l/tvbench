@@ -415,10 +415,14 @@ impl Surface for HomeView {
         &self.hits
     }
 
-    fn focus_at(&mut self, row: usize, col: usize, _via: FocusVia) -> bool {
+    fn focus_at(&mut self, row: usize, col: usize, via: FocusVia) -> bool {
         let before = self.grid.focus();
         if !self.grid.focus_at(row, col) {
             return false;
+        }
+        if via == FocusVia::Key {
+            self.after_move(before, self.io.env.reduced);
+            return true;
         }
         self.anim.moved_to(self.grid.focus());
         self.anim.sync(&self.grid, false);

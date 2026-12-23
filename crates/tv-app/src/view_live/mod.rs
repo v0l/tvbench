@@ -235,6 +235,14 @@ impl LiveView {
         self.model.groups_present().len()
     }
 
+    pub fn selected_chip(&self) -> usize {
+        self.model
+            .groups_present()
+            .iter()
+            .position(|x| *x == self.model.group())
+            .unwrap_or(0)
+    }
+
     pub fn chip_count(&self) -> usize {
         let n = self.group_chips() + 1;
         if self.stacked { n } else { n + 1 }
