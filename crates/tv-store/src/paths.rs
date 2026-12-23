@@ -37,10 +37,47 @@ pub fn config_dir() -> PathBuf {
     sandbox_dir()
 }
 
+const SANDBOX_PREFIX: &str = "tvbench-test-config-";
+
+fn sandbox_root() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| {
+            exe.ancestors()
+                .find(|a| a.join("CACHEDIR.TAG").is_file())
+                .map(|target| target.join("tmp"))
+        })
+        .unwrap_or_else(std::env::temp_dir)
+}
+
+fn remove_dead_sandboxes(root: &Path) {
+    let processes = Path::new("/proc");
+    if !processes.join("self").exists() {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let dead = entry
+            .file_name()
+            .to_str()
+            .and_then(|n| n.strip_prefix(SANDBOX_PREFIX))
+            .and_then(|pid| pid.parse::<u32>().ok())
+            .is_some_and(|pid| !processes.join(pid.to_string()).exists());
+        if dead {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
 pub fn sandbox_dir() -> PathBuf {
     static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     DIR.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!("tvbench-test-config-{}", std::process::id()));
+        let root = sandbox_root();
+        remove_dead_sandboxes(&root);
+        let dir = root.join(format!("{SANDBOX_PREFIX}{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         if let Err(e) = std::fs::create_dir_all(&dir) {
             panic!("cannot create the test config directory {}: {e}", dir.display());
         }
