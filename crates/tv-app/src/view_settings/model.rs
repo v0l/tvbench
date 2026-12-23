@@ -1,5 +1,6 @@
 use glass_bench_core::settings::{Category, Row, RowKind, Section, SettingsModel};
 use glass_bench_render::Quality;
+use glass_bench_widgets::settings::SettingsScreen;
 
 use crate::app::Env;
 use crate::audio_control::Row as AudioRow;
@@ -22,6 +23,12 @@ pub const SOURCES_SECTION_TITLE: &str = "Your sources";
 pub struct Built {
     pub model: SettingsModel,
     pub prefs: Vec<(String, Pref)>,
+}
+
+pub(super) fn empty_screen() -> SettingsScreen {
+    let mut screen = SettingsScreen::new(SettingsModel::new(Vec::new()));
+    screen.set_glyphs(|key| Some(crate::glyphs::glyph_for(key)));
+    screen
 }
 
 pub fn quality_index(q: Option<Quality>) -> usize {
