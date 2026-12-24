@@ -25,13 +25,13 @@ fn description_swap(tracks: &[Track]) -> Option<i64> {
     if !chosen.description {
         return None;
     }
+    let wanted = lumina_video_core::audio_policy::wanted_language();
     let at = lumina_video_core::audio_desc::main_track(
         tracks,
         |t| t.description,
-        |t| {
-            t.lang
-                .as_deref()
-                .is_some_and(|l| l.eq_ignore_ascii_case("eng") || l.eq_ignore_ascii_case("en"))
+        |t| match (&wanted, &t.lang) {
+            (Some(w), Some(l)) => lumina_video_core::media_info::same_language(w, l),
+            _ => false,
         },
         |t| t.unavailable.is_none(),
     )?;

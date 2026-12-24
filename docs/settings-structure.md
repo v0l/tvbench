@@ -76,6 +76,7 @@ Old is the category before this change. Shown when: always, `os` (built with the
 | Mute | `Audio(Mute)` | Audio | Sound | Level | Toggle | always | `audio`, field `mute`, bool |
 | Audio delay | `Audio(Delay)` | Audio | Sound | Level | Number: minus 500 to 500 ms, step 50 | always | `audio`, field `delay_ms`, ms |
 | Audio output preference | `Audio(Preference)` | Audio | Sound | Level | Picker: Auto, Prefer decoded PCM, Prefer passthrough | always | `audio_output_preference`: the label, default `Auto` |
+| Audio language | `Audio(Language)` | Audio | Sound | Level | Picker: Auto, then every language with a two letter code, by name | always | `audio_language`: the two letter code or `auto`, default `auto` (the system language) |
 | Receiver | `Audio(Receiver)` | Audio | Sound | Receiver | Info | always | not stored |
 | Passthrough | `Audio(Passthrough)` | Audio | Sound | Receiver | Info | always | not stored |
 | Subtitle size | `Subtitle(Size)` | Subtitles | Subtitles | Text | Choice: 32, 38, 44, 52, 62 px, the labels the screen shows today | always | `subtitles`, field `size_index`: an index 0 to 4, not a size. The px are text heights at the 1080 design size, not dp |

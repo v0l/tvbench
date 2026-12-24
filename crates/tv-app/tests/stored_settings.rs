@@ -207,6 +207,10 @@ fn every_stored_key_names_its_input_path_or_the_reason_it_has_none() {
             "Pref::Audio(Preference), audio_output_preference_defaults_to_auto_in_a_fresh_config_and_survives_a_restart",
         ),
         (
+            "audio_language",
+            "Pref::Audio(Language), the_audio_language_defaults_to_auto_reaches_the_player_and_survives_a_restart",
+        ),
+        (
             "deinterlace",
             "stored as an object, deinterlace_prefs round trip tests",
         ),
@@ -251,6 +255,10 @@ fn every_stored_key_names_its_input_path_or_the_reason_it_has_none() {
         (
             "audio_output_preference",
             "kept: a real choice between two orders of the same tiers, default Auto",
+        ),
+        (
+            "audio_language",
+            "kept: which language the user listens in cannot be read from a device, default follows the system",
         ),
         (
             "metadata_sources",
@@ -349,6 +357,40 @@ fn audio_output_preference_defaults_to_auto_in_a_fresh_config_and_survives_a_res
     drop(a);
     let b = app(dir.path());
     assert_eq!(b.env.audio.preference, changed);
+}
+
+#[test]
+fn the_audio_language_defaults_to_auto_reaches_the_player_and_survives_a_restart() {
+    use tv_app::audio_control::{LANGUAGE_AUTO, Row, language_choices};
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(
+        tv_store::settings::default_json("audio_language"),
+        Some("\"auto\"")
+    );
+    let mut a = app(dir.path());
+    assert_eq!(a.env.audio.language, LANGUAGE_AUTO);
+    assert_eq!(a.env.audio.value(Row::Language), "Auto");
+    let irish = language_choices()
+        .iter()
+        .position(|(code, _)| *code == "ga")
+        .unwrap();
+    a.env.audio.set_language_index(irish);
+    a.audio_changed();
+    assert_eq!(a.env.audio.value(Row::Language), "Irish");
+    assert_eq!(
+        lumina_video_core::audio_policy::wanted_language().as_deref(),
+        Some("ga")
+    );
+    drop(a);
+    lumina_video_core::audio_policy::prefer_language(None);
+    let b = app(dir.path());
+    assert_eq!(b.env.audio.language, "ga");
+    assert_eq!(
+        lumina_video_core::audio_policy::wanted_language().as_deref(),
+        Some("ga"),
+        "loading the setting tells the player"
+    );
+    lumina_video_core::audio_policy::prefer_language(None);
 }
 
 #[test]

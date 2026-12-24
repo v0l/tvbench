@@ -104,6 +104,48 @@ pub fn listen(
 
 pub const READ_SLICE_MS: u64 = 16;
 
+#[derive(Default)]
+pub struct Carousel {
+    seen: std::collections::HashMap<(u8, u16, u8, u8), (Duration, u32)>,
+    last_new: Duration,
+    longest_repeat: Duration,
+}
+
+impl Carousel {
+    pub fn push(&mut self, section: &[u8], at: Duration) {
+        let Some(table) = mpegts::table_id(section) else {
+            return;
+        };
+        if parse_eit(section).is_none() || section.len() < 8 {
+            return;
+        }
+        let service = u16::from_be_bytes([section[3], section[4]]);
+        let version = (section[5] >> 1) & 0x1F;
+        match self.seen.entry((table, service, section[6], version)) {
+            std::collections::hash_map::Entry::Occupied(mut e) => {
+                let (last, times) = e.get_mut();
+                self.longest_repeat = self.longest_repeat.max(at.saturating_sub(*last));
+                *last = at;
+                *times += 1;
+            }
+            std::collections::hash_map::Entry::Vacant(e) => {
+                e.insert((at, 1));
+                self.last_new = at;
+            }
+        }
+    }
+
+    pub fn sections(&self) -> usize {
+        self.seen.len()
+    }
+
+    pub fn came_round(&self, at: Duration) -> bool {
+        !self.seen.is_empty()
+            && self.seen.values().all(|(_, times)| *times > 1)
+            && at.saturating_sub(self.last_new) >= self.longest_repeat
+    }
+}
+
 pub fn listen_until(
     backend: &dyn TunerBackend,
     tune: &Tune,
@@ -113,9 +155,31 @@ pub fn listen_until(
 ) -> Result<(), TunerError> {
     let mut stream = backend.open(tune, &[mpegts::PID_EIT, mpegts::PID_TDT])?;
     let mut reader = SectionReader::new();
-    let deadline = Instant::now() + wait;
+    let mut carousel = Carousel::default();
+    let lock_wait = super::scan::Collect::default().lock_wait;
+    let mut locked = false;
+    let started = Instant::now();
+    let deadline = started + wait;
     while let Some(left) = deadline.checked_duration_since(Instant::now()) {
         if stop() {
+            break;
+        }
+        if !locked && started.elapsed() >= lock_wait {
+            log::debug!(
+                "guide: {} kHz sent nothing in {} ms, the wait for a lock",
+                tune.freq_khz,
+                lock_wait.as_millis()
+            );
+            break;
+        }
+        if carousel.came_round(started.elapsed()) {
+            log::debug!(
+                "guide: {} kHz came round after {} ms of {} ms, {} sections",
+                tune.freq_khz,
+                started.elapsed().as_millis(),
+                wait.as_millis(),
+                carousel.sections()
+            );
             break;
         }
         let chunk = match stream.read(left.min(Duration::from_millis(READ_SLICE_MS))) {
@@ -123,8 +187,10 @@ pub fn listen_until(
             Err(TunerError::Timeout) => continue,
             Err(e) => return Err(e),
         };
+        locked |= !chunk.is_empty();
         for p in chunk.chunks(mpegts::PACKET) {
             for (_, s) in reader.push(p) {
+                carousel.push(&s, started.elapsed());
                 builder.push_section(&s);
             }
         }
@@ -170,6 +236,48 @@ mod tests {
         assert_eq!(e[0].title, "Nuacht");
         assert_eq!(e[0].end - e[0].start, 1800);
         assert_eq!(e[1].title, "Weather");
+    }
+
+    #[test]
+    fn a_carousel_has_come_round_once_every_section_repeated_and_a_repeat_period_brought_nothing_new()
+     {
+        let ms = Duration::from_millis;
+        let text = short_event_descriptor("eng", b"News", b"");
+        let now_next = |service: u16, number: u8| {
+            numbered(
+                &eit(0x4E, service, 7, 2, &[event(1, T0, 1800, &text)]),
+                number,
+                1,
+            )
+        };
+        let mut c = Carousel::default();
+        assert!(!c.came_round(ms(0)), "nothing read yet");
+        c.push(&now_next(100, 0), ms(100));
+        c.push(&now_next(100, 1), ms(200));
+        c.push(&now_next(200, 0), ms(300));
+        assert!(!c.came_round(ms(5_000)), "no section has repeated");
+        c.push(&now_next(100, 0), ms(2_100));
+        c.push(&now_next(100, 1), ms(2_200));
+        assert!(!c.came_round(ms(9_000)), "one section was seen only once");
+        c.push(&now_next(200, 0), ms(2_300));
+        assert_eq!(c.sections(), 3);
+        assert!(c.came_round(ms(2_300)));
+
+        c.push(&now_next(300, 0), ms(2_400));
+        assert!(
+            !c.came_round(ms(2_400)),
+            "a new section starts the wait again"
+        );
+        c.push(&now_next(300, 0), ms(4_400));
+        assert!(c.came_round(ms(4_400)));
+
+        let mut junk = Carousel::default();
+        junk.push(&tdt(T0), ms(1));
+        junk.push(&tdt(T0), ms(2));
+        assert!(
+            !junk.came_round(ms(60_000)),
+            "the clock table is not the guide"
+        );
     }
 
     #[test]

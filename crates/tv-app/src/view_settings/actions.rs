@@ -217,6 +217,7 @@ impl SettingsView {
             AudioRow::Preference => {
                 env.audio.preference = OutputPreference::from_index(index(value).unwrap_or(0));
             }
+            AudioRow::Language => env.audio.set_language_index(index(value).unwrap_or(0)),
             AudioRow::Delay => {
                 let limit = tv_core::audio::settings::DELAY_LIMIT_MS;
                 env.audio.settings.delay_ms =

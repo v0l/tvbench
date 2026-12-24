@@ -91,9 +91,11 @@ fn expected(p: Pref) -> (CategoryId, &'static str) {
         Pref::Overscan | Pref::Screensaver | Pref::Style => (Picture, "Screen"),
         Pref::Audio(r) => match r {
             AudioRow::Output | AudioRow::Channels | AudioRow::TestSound => (Sound, "Output"),
-            AudioRow::Volume | AudioRow::Mute | AudioRow::Delay | AudioRow::Preference => {
-                (Sound, "Level")
-            }
+            AudioRow::Volume
+            | AudioRow::Mute
+            | AudioRow::Delay
+            | AudioRow::Preference
+            | AudioRow::Language => (Sound, "Level"),
             AudioRow::Receiver | AudioRow::Passthrough => (Sound, "Receiver"),
         },
         Pref::Subtitle(r) => match r {

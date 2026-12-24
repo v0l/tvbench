@@ -244,6 +244,70 @@ fn f3_reaches_the_debug_overlay_through_the_key_map_not_the_window_loop() {
     assert!(!r.app.debug_osd.shown);
 }
 
+fn on_a_channel() -> Rig {
+    let st = Stage::with_gpu(Arc::new(Gpu::headless().unwrap())).unwrap();
+    let mut app = App::new();
+    app.wait_loaded();
+    app.use_fake_player();
+    app.start_playback_for_scene(MediaId::new("demo", "channel-2"));
+    app.wait_loaded();
+    let mut r = Rig {
+        app,
+        st,
+        router: InputRouter::new(None),
+        at: 0.0,
+    };
+    r.frames(3);
+    assert!(r.app.playback_is_live(), "a channel plays as live");
+    r
+}
+
+fn tv_remote(r: &mut Rig, scancode: i32) {
+    use tv_app::webos_host::{HostEvent, Out, translate};
+    for down in [true, false] {
+        for out in translate(HostEvent::Key {
+            scancode,
+            down,
+            repeat: false,
+        }) {
+            if let Out::Input(event) = out {
+                r.app.input(event);
+            }
+        }
+    }
+    r.app.wait_loaded();
+    r.frames(3);
+}
+
+const LG_CHANNEL_UP: i32 = 480;
+const LG_CHANNEL_DOWN: i32 = 481;
+
+#[test]
+fn the_tv_remotes_channel_keys_change_the_channel_that_is_playing() {
+    let playing = |r: &Rig| r.app.playing.as_ref().map(|id| id.id.clone());
+    for hidden in [false, true] {
+        let mut r = on_a_channel();
+        if hidden {
+            r.hide_controls();
+        }
+        assert_eq!(playing(&r).as_deref(), Some("channel-2"));
+        tv_remote(&mut r, LG_CHANNEL_UP);
+        assert_eq!(
+            playing(&r).as_deref(),
+            Some("channel-3"),
+            "channel up, controls hidden: {hidden}"
+        );
+        tv_remote(&mut r, LG_CHANNEL_DOWN);
+        tv_remote(&mut r, LG_CHANNEL_DOWN);
+        assert_eq!(
+            playing(&r).as_deref(),
+            Some("channel-1"),
+            "channel down twice, controls hidden: {hidden}"
+        );
+        assert!(r.app.playback_is_live());
+    }
+}
+
 #[test]
 fn page_up_and_page_down_change_channel_on_live_tv_and_do_nothing_on_a_file() {
     let mut live = Rig::new(true);

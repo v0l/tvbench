@@ -194,6 +194,9 @@ pub fn translate(event: HostEvent) -> Vec<Out> {
 
 fn translate_key(scancode: i32, down: bool, repeat: bool) -> Vec<Out> {
     let Some(mapped) = lg_key(scancode) else {
+        if down && !repeat {
+            log::info!("remote key with code {scancode} has no meaning in the app");
+        }
         return Vec::new();
     };
     match mapped {

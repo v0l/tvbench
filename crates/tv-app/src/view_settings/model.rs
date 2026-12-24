@@ -331,6 +331,15 @@ impl SettingsView {
                     .collect(),
                 env.audio.preference.index(),
             ),
+            Pref::Audio(AudioRow::Language) => picker(
+                &slug,
+                &label,
+                crate::audio_control::language_choices()
+                    .iter()
+                    .map(|(_, name)| name.to_string())
+                    .collect(),
+                env.audio.language_index(),
+            ),
             Pref::Audio(AudioRow::Channels) => choice(
                 &slug,
                 &label,

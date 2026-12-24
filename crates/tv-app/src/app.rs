@@ -856,8 +856,14 @@ impl App {
 
     pub fn zap(&mut self, step: i32) {
         if !self.playback_is_live() {
+            log::info!("channel key ({step:+}) ignored: nothing live is playing");
             return;
         }
+        log::info!(
+            "channel key ({step:+}): lineup of {}, playing {:?}",
+            self.zap_list.len(),
+            self.playing.as_ref().map(|id| id.id.as_str())
+        );
         self.zap_calls.push(step);
         if self.zap_list.is_empty() {
             if self.zap_job.is_none() {
@@ -877,6 +883,12 @@ impl App {
             let id = self.zap_list[i].item.id.clone();
             self.controls.reset();
             self.start_playback(id);
+        } else {
+            log::warn!(
+                "channel key: no other channel to go to from {} among {}",
+                current.id,
+                self.zap_list.len()
+            );
         }
     }
 

@@ -116,11 +116,17 @@ fn real_minisatip_user_url_then_vertical() {
     }
     println!("--- user url H fec 34");
     let a = tune_once(&satip, &h, &pids, 10);
-    println!("H result {:?}", a.as_ref().map(|c| (c.raw.len(), c.reading)));
+    println!(
+        "H result {:?}",
+        a.as_ref().map(|c| (c.raw.len(), c.reading))
+    );
     std::thread::sleep(Duration::from_secs(30));
     println!("--- V");
     let b = tune_once(&satip, &v, &pids, 10);
-    println!("V result {:?}", b.as_ref().map(|c| (c.raw.len(), c.reading)));
+    println!(
+        "V result {:?}",
+        b.as_ref().map(|c| (c.raw.len(), c.reading))
+    );
 }
 
 #[test]
@@ -138,7 +144,11 @@ fn real_minisatip_one_transponder() {
     }
     let pids = [0u16, 16, 17, 18, 20];
     let c = tune_once(&satip, &t, &pids, 8);
-    println!("RESULT {mhz} {:?} {:?}", pol, c.map(|c| (c.raw.len(), c.reading)));
+    println!(
+        "RESULT {mhz} {:?} {:?}",
+        pol,
+        c.map(|c| (c.raw.len(), c.reading))
+    );
     if let Ok(path) = std::env::var("TVBENCH_CAPTURE") {
         let _ = path;
     }
@@ -167,7 +177,9 @@ impl TunerBackend for WaitIdle {
     fn kind(&self) -> &'static str {
         "satip"
     }
-    fn describe(&self) -> Result<tv_providers::tuner::FrontendCaps, tv_providers::tuner::TunerError> {
+    fn describe(
+        &self,
+    ) -> Result<tv_providers::tuner::FrontendCaps, tv_providers::tuner::TunerError> {
         self.0.describe()
     }
     fn open(
@@ -180,7 +192,10 @@ impl TunerBackend for WaitIdle {
             let free = self
                 .0
                 .frontends()
-                .map(|f| f.iter().all(|x| !x.in_use || x.freq_khz / 1000 == tune.freq_khz / 1000))
+                .map(|f| {
+                    f.iter()
+                        .all(|x| !x.in_use || x.freq_khz / 1000 == tune.freq_khz / 1000)
+                })
                 .unwrap_or(false);
             if free {
                 break;
@@ -200,7 +215,10 @@ impl TunerBackend for WaitIdle {
 #[ignore]
 fn real_minisatip_full_scan() {
     let Some(address) = address() else { return };
-    let dir = std::path::PathBuf::from(env_or("TVBENCH_SCAN_DIR", "/mnt/data/tmp/tvbench-full-scan"));
+    let dir = std::path::PathBuf::from(env_or(
+        "TVBENCH_SCAN_DIR",
+        "/mnt/data/tmp/tvbench-full-scan",
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     book::set_dir(Some(dir));
@@ -222,7 +240,11 @@ fn real_minisatip_full_scan() {
     let r = run_scan_limited("real", &satip, "astra-28.2e", table, total, &timing, true);
     println!("{r:?}");
     let b = ChannelBook::load(&book::path_for("real"));
-    println!("complete {} done {}", b.progress.complete, b.progress.done.len());
+    println!(
+        "complete {} done {}",
+        b.progress.complete,
+        b.progress.done.len()
+    );
     for s in &b.services {
         println!(
             "SVC {} | {:?} | scrambled {} | {} MHz",
@@ -346,7 +368,14 @@ fn real_minisatip_scan_into_a_copied_library() {
     for t in &table {
         println!("request {}", satip.stream_url(t, &[0, 16, 17]));
     }
-    let r = run_scan_with("sat", &satip, "astra-28.2e", table, &Collect::default(), true);
+    let r = run_scan_with(
+        "sat",
+        &satip,
+        "astra-28.2e",
+        table,
+        &Collect::default(),
+        true,
+    );
     println!("result {r:?}");
     if let Err(e) = &r {
         println!("shown {}", e.plain());
@@ -362,9 +391,8 @@ fn real_minisatip_signal_frontends_and_guide() {
     let t = Tune::satellite(10_847_000, Polarisation::Vertical, 23_000, true);
     let mut builder = GuideBuilder::new(&["eng"]);
     let rows = {
-        let backend: std::sync::Arc<dyn TunerBackend> = std::sync::Arc::new(
-            SatIp::from_address(&address).unwrap(),
-        );
+        let backend: std::sync::Arc<dyn TunerBackend> =
+            std::sync::Arc::new(SatIp::from_address(&address).unwrap());
         let stream_hold = std::thread::spawn({
             let a = address.clone();
             move || {
@@ -396,7 +424,44 @@ fn real_minisatip_signal_frontends_and_guide() {
     sids.sort_unstable();
     sids.dedup();
     println!("services with events {sids:?}");
-    for e in entries.iter().filter(|e| Some(e.service_id) == sids.first().copied()).take(6) {
+    for e in entries
+        .iter()
+        .filter(|e| Some(e.service_id) == sids.first().copied())
+        .take(6)
+    {
         println!("  {} {} {} {}", e.service_id, e.start, e.end, e.title);
     }
+}
+
+#[test]
+#[ignore]
+fn real_minisatip_guide_listen_time_per_transponder() {
+    let Some(address) = address() else { return };
+    let satip = SatIp::from_address(&address).unwrap();
+    let allowance = Duration::from_secs(env_or("TVBENCH_GUIDE_WAIT", "12").parse().unwrap());
+    let limit: usize = env_or("TVBENCH_SCAN_LIMIT", "6").parse().unwrap();
+    let mut total = Duration::ZERO;
+    let mut tried = 0u32;
+    for t in transponders("astra-28.2e").unwrap().into_iter().take(limit) {
+        let mut builder = GuideBuilder::new(&["eng"]);
+        let started = Instant::now();
+        let outcome = tv_providers::tuner::guide::listen(&satip, &t, allowance, &mut builder);
+        let took = started.elapsed();
+        total += took;
+        tried += 1;
+        println!(
+            "{} kHz {:?}: {} ms of {} ms, {} programmes, {:?}",
+            t.freq_khz,
+            t.pol,
+            took.as_millis(),
+            allowance.as_millis(),
+            builder.len(),
+            outcome.map(|_| "ok")
+        );
+    }
+    println!(
+        "{tried} transponders in {} ms, {} ms at the full allowance",
+        total.as_millis(),
+        allowance.as_millis() * u128::from(tried)
+    );
 }

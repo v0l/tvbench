@@ -16,6 +16,18 @@ use crate::jobs::Job;
 
 const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 const PREFERENCE_KEY: &str = "audio_output_preference";
+const LANGUAGE_KEY: &str = "audio_language";
+pub const LANGUAGE_AUTO: &str = "auto";
+
+pub fn language_choices() -> Vec<(&'static str, &'static str)> {
+    let mut all = vec![(LANGUAGE_AUTO, "Auto")];
+    all.extend(lumina_video_core::media_info::spoken_languages());
+    all
+}
+
+fn system_language() -> Option<String> {
+    lumina_video_core::media_info::normalize_language(&crate::data::locale_tag())
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SinkInfo {
@@ -99,9 +111,10 @@ pub enum Row {
     Receiver,
     Passthrough,
     Preference,
+    Language,
 }
 
-pub const ROWS: [Row; 9] = [
+pub const ROWS: [Row; 10] = [
     Row::Output,
     Row::TestSound,
     Row::Channels,
@@ -111,6 +124,7 @@ pub const ROWS: [Row; 9] = [
     Row::Receiver,
     Row::Passthrough,
     Row::Preference,
+    Row::Language,
 ];
 
 impl Row {
@@ -125,6 +139,7 @@ impl Row {
             Row::Receiver => "Receiver",
             Row::Passthrough => "Passthrough",
             Row::Preference => "Audio output preference",
+            Row::Language => "Audio language",
         }
     }
 }
@@ -142,6 +157,7 @@ fn short_name(name: &str) -> String {
 pub struct AudioControl {
     pub settings: AudioSettings,
     pub preference: OutputPreference,
+    pub language: String,
     outputs: Arc<dyn AudioOutputs>,
     pub list: Vec<Output>,
     pub resolved: Resolved,
@@ -211,6 +227,7 @@ impl AudioControl {
         AudioControl {
             settings,
             preference: OutputPreference::default(),
+            language: LANGUAGE_AUTO.to_string(),
             outputs,
             list,
             resolved,
@@ -325,6 +342,36 @@ impl AudioControl {
         self.preference = tv_core::store::settings_json::<String>(dir, PREFERENCE_KEY)
             .and_then(|l| OutputPreference::from_label(&l))
             .unwrap_or_default();
+        self.language = tv_core::store::settings_json::<String>(dir, LANGUAGE_KEY)
+            .filter(|code| language_choices().iter().any(|(c, _)| c == code))
+            .unwrap_or_else(|| LANGUAGE_AUTO.to_string());
+        self.tell_the_player_the_language();
+    }
+
+    pub fn wanted_language(&self) -> Option<String> {
+        if self.language == LANGUAGE_AUTO {
+            system_language()
+        } else {
+            Some(self.language.clone())
+        }
+    }
+
+    pub fn language_index(&self) -> usize {
+        language_choices()
+            .iter()
+            .position(|(code, _)| *code == self.language)
+            .unwrap_or(0)
+    }
+
+    pub fn set_language_index(&mut self, index: usize) {
+        let choices = language_choices();
+        let (code, _) = choices.get(index).copied().unwrap_or(choices[0]);
+        self.language = code.to_string();
+        self.tell_the_player_the_language();
+    }
+
+    fn tell_the_player_the_language(&self) {
+        lumina_video_core::audio_policy::prefer_language(self.wanted_language().as_deref());
     }
 
     pub fn refresh_server(&mut self) {
@@ -366,6 +413,7 @@ impl AudioControl {
         }
         if let Some(dir) = &self.dir {
             let _ = tv_core::store::save_setting(dir, PREFERENCE_KEY, &self.preference.label());
+            let _ = tv_core::store::save_setting(dir, LANGUAGE_KEY, &self.language);
         }
     }
 
@@ -426,6 +474,7 @@ impl AudioControl {
             }
             .to_string(),
             Row::Preference => self.preference.label().to_string(),
+            Row::Language => language_choices()[self.language_index()].1.to_string(),
         }
     }
 
@@ -457,6 +506,14 @@ impl AudioControl {
             },
             Row::Passthrough => self.passthrough_line(),
             Row::Preference => "Auto sends the original sound when it can".to_string(),
+            Row::Language => match (self.language == LANGUAGE_AUTO, self.wanted_language()) {
+                (true, Some(code)) => format!(
+                    "Auto follows the system language, {}",
+                    lumina_video_core::media_info::language_name(&code).unwrap_or("not named")
+                ),
+                (true, None) => "Auto keeps the language each stream starts with".to_string(),
+                (false, _) => "Played first when a stream has it".to_string(),
+            },
         }
     }
 
@@ -513,6 +570,11 @@ impl AudioControl {
                 let n = OutputPreference::ALL.len() as i32;
                 let i = (self.preference.index() as i32 + dir).rem_euclid(n);
                 self.preference = OutputPreference::from_index(i as usize);
+                return true;
+            }
+            Row::Language => {
+                let n = language_choices().len() as i32;
+                self.set_language_index((self.language_index() as i32 + dir).rem_euclid(n) as usize);
                 return true;
             }
             Row::Receiver | Row::Passthrough | Row::TestSound => {}

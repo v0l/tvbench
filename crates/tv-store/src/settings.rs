@@ -38,6 +38,7 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("screensaver", "2"),
     ("style", "\"cinema\""),
     ("audio_output_preference", "\"Auto\""),
+    ("audio_language", "\"auto\""),
     ("refresh_match", "\"Auto\""),
     ("log_level", "\"info\""),
     ("log_cover_minutes", "150"),
@@ -76,6 +77,7 @@ pub const SAFE_AREA: Key<u32> = Key::new("safe_area");
 pub const SCREENSAVER: Key<usize> = Key::new("screensaver");
 pub const STYLE: Key<String> = Key::new("style");
 pub const AUDIO_OUTPUT_PREFERENCE: Key<String> = Key::new("audio_output_preference");
+pub const AUDIO_LANGUAGE: Key<String> = Key::new("audio_language");
 pub const REFRESH_MATCH: Key<String> = Key::new("refresh_match");
 pub const LOG_LEVEL: Key<String> = Key::new("log_level");
 pub const LOG_COVER_MINUTES: Key<u64> = Key::new("log_cover_minutes");
@@ -102,6 +104,7 @@ pub const DECLARED: &[&str] = &[
     "screensaver",
     "style",
     "audio_output_preference",
+    "audio_language",
     "refresh_match",
     "log_level",
     "log_cover_minutes",
@@ -151,6 +154,7 @@ mod tests {
             SCREENSAVER.name,
             STYLE.name,
             AUDIO_OUTPUT_PREFERENCE.name,
+            AUDIO_LANGUAGE.name,
             REFRESH_MATCH.name,
             LOG_LEVEL.name,
             LOG_COVER_MINUTES.name,
