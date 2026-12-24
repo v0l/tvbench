@@ -7,8 +7,8 @@ use lumina_video_core::player_builder::{
     PlayerBuilder, PlayerRoute, PresentedLayer, audio_ability,
 };
 use lumina_video_core::probe::{
-    CheckOptions, ProbeOptions, RefreshPolicy, Report, caps, check, measure_audio, options_json,
-    plan, read_rate,
+    AudioSwitch, CheckOptions, ProbeOptions, RefreshPolicy, Report, caps, check, measure_audio,
+    options_json, plan, read_rate,
 };
 use tv_core::audio::outputs::{AudioOutputs, ProcOutputs};
 use tv_core::badges::AudioInfo;
@@ -27,7 +27,10 @@ pub struct Request {
     pub mask_16bit: bool,
     pub pause_for: Option<f64>,
     pub start_secs: u64,
+    pub switch_audio: Option<AudioSwitch>,
 }
+
+pub type LayerSource<'a> = &'a dyn Fn() -> Result<Option<PresentedLayer>, String>;
 
 #[derive(Debug, PartialEq)]
 pub enum Action {
@@ -52,7 +55,9 @@ pub fn parse(args: &[String]) -> Result<Request, String> {
         mask_16bit: false,
         pause_for: None,
         start_secs: 0,
+        switch_audio: None,
     };
+    let mut switch_after = None;
     while let Some(a) = it.next() {
         match a.as_str() {
             "--json" => r.json = true,
@@ -65,6 +70,27 @@ pub fn parse(args: &[String]) -> Result<Request, String> {
                         .and_then(|v| v.parse::<f64>().ok())
                         .filter(|s| *s > 0.0)
                         .ok_or("--pause-for needs a positive number")?,
+                )
+            }
+            "--switch-audio" => {
+                let track = it
+                    .next()
+                    .and_then(|v| match v.as_str() {
+                        "next" => Some(None),
+                        id => id.parse::<i64>().ok().map(Some),
+                    })
+                    .ok_or("--switch-audio needs next or a track number")?;
+                r.switch_audio = Some(AudioSwitch {
+                    after_secs: 0.0,
+                    track,
+                });
+            }
+            "--switch-after" => {
+                switch_after = Some(
+                    it.next()
+                        .and_then(|v| v.parse::<f64>().ok())
+                        .filter(|s| *s > 0.0)
+                        .ok_or("--switch-after needs a positive number")?,
                 )
             }
             "--start" => {
@@ -89,6 +115,16 @@ pub fn parse(args: &[String]) -> Result<Request, String> {
                 }
             }
         }
+    }
+    match (r.switch_audio.as_mut(), switch_after) {
+        (Some(s), after) => {
+            s.after_secs = after.unwrap_or(r.seconds / 2.0);
+            if s.after_secs >= r.seconds {
+                return Err("--switch-after must be shorter than --seconds".into());
+            }
+        }
+        (None, Some(_)) => return Err("--switch-after needs --switch-audio".into()),
+        (None, None) => {}
     }
     r.action = match (verb, source) {
         ("caps", None) => Action::Caps,
@@ -315,7 +351,7 @@ fn probe_options(dir: &Path, mask_16bit: bool) -> ProbeOptions {
     }
 }
 
-pub fn run(args: &[String], dir: &Path) -> Result<String, String> {
+pub fn run(args: &[String], dir: &Path, layer: LayerSource) -> Result<String, String> {
     let request = parse(&args[1..])?;
     let report_for = |source: &str| -> Result<(Source, ProbeOptions, Option<u32>), String> {
         let source = resolve_source(source)?;
@@ -360,6 +396,18 @@ pub fn run(args: &[String], dir: &Path) -> Result<String, String> {
             let (Source { url, .. }, probe, _) = report_for(s)?;
             let selection = probe.selection.clone();
             let start_secs = probe.start_secs as u32;
+            if let Some(layer) = layer()? {
+                return print(
+                    &lumina_video_core::presented::check_presented(
+                        &url,
+                        &probe,
+                        request.seconds,
+                        request.switch_audio.as_ref(),
+                        layer,
+                    )?,
+                    request.json,
+                );
+            }
             let mut report = check(
                 &url,
                 &CheckOptions {
@@ -369,6 +417,7 @@ pub fn run(args: &[String], dir: &Path) -> Result<String, String> {
                     software: request.software,
                     pause_for: request.pause_for,
                     prepared: false,
+                    switch_audio: request.switch_audio,
                 },
             )?;
             if cfg!(feature = "desktop") && report.json.get("video").is_some() {
@@ -380,7 +429,11 @@ pub fn run(args: &[String], dir: &Path) -> Result<String, String> {
             report
         }
     };
-    Ok(if request.json {
+    print(&report, request.json)
+}
+
+fn print(report: &Report, json: bool) -> Result<String, String> {
+    Ok(if json {
         serde_json::to_string_pretty(&report.json).map_err(|e| e.to_string())? + "\n"
     } else {
         report.text()
@@ -557,6 +610,21 @@ mod tests {
         let r = parse(&a(&["check", "/x.mkv", "--pause-for", "12"])).unwrap();
         assert_eq!(r.pause_for, Some(12.0));
         assert!(parse(&a(&["check", "/x.mkv", "--pause-for", "0"])).is_err());
+        let switch = |extra: &[&str]| {
+            let mut args = vec!["check", "/x.mkv", "--seconds", "20"];
+            args.extend(extra);
+            parse(&a(&args)).map(|r| r.switch_audio)
+        };
+        let asked = |after_secs, track| Ok(Some(AudioSwitch { after_secs, track }));
+        assert_eq!(switch(&[]), Ok(None));
+        assert_eq!(switch(&["--switch-audio", "next"]), asked(10.0, None));
+        assert_eq!(
+            switch(&["--switch-after", "5", "--switch-audio", "2"]),
+            asked(5.0, Some(2))
+        );
+        assert!(switch(&["--switch-audio", "loud"]).is_err());
+        assert!(switch(&["--switch-after", "5"]).is_err());
+        assert!(switch(&["--switch-audio", "next", "--switch-after", "20"]).is_err());
         let r = parse(&a(&["read", "jf:1", "--start", "1200", "--seconds", "6"])).unwrap();
         assert_eq!(r.action, Action::Read("jf:1".into()));
         assert_eq!((r.start_secs, r.seconds), (1200, 6.0));

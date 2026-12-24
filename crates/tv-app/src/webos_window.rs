@@ -211,16 +211,22 @@ fn autoplay_url(name: &str) -> Option<&str> {
 }
 
 impl Autoplay {
-    fn apply_due_preference(&mut self, app: &mut App, log: &mut Log, elapsed_secs: f32) {
+    fn apply_due_changes(&mut self, app: &mut App, log: &mut Log, elapsed_secs: f32) {
         while let Some((name, at)) = self.plan.front()
-            && let Some(preference) = tv_app::playback::autoplay_preference(name)
             && elapsed_secs >= *at
         {
-            log.line(&format!(
-                "autoplay audio preference {} set",
-                preference.label()
-            ));
-            app.set_audio_preference(preference);
+            if let Some(preference) = tv_app::playback::autoplay_preference(name) {
+                log.line(&format!(
+                    "autoplay audio preference {} set",
+                    preference.label()
+                ));
+                app.set_audio_preference(preference);
+            } else if let Some(track) = tv_app::playback::autoplay_audio_track(name) {
+                log.line(&format!("autoplay audio track {track} chosen"));
+                app.playback.player.set_audio(track);
+            } else {
+                break;
+            }
             self.plan.pop_front();
         }
     }
@@ -239,7 +245,9 @@ impl Autoplay {
             return None;
         }
         let only_urls = plan.iter().all(|(n, _)| {
-            autoplay_url(n).is_some() || tv_app::playback::autoplay_preference(n).is_some()
+            autoplay_url(n).is_some()
+                || tv_app::playback::autoplay_preference(n).is_some()
+                || tv_app::playback::autoplay_audio_track(n).is_some()
         });
         Some(Autoplay {
             plan,
@@ -267,7 +275,7 @@ impl Autoplay {
             return;
         }
         if let Some((name, since, secs)) = self.current.clone() {
-            self.apply_due_preference(app, log, since.elapsed().as_secs_f32());
+            self.apply_due_changes(app, log, since.elapsed().as_secs_f32());
             if self.last_report.elapsed().as_secs_f32() >= 5.0 {
                 self.last_report = Instant::now();
                 let reading = app.playback.player.reading();
@@ -295,7 +303,7 @@ impl Autoplay {
         if self.last_report > Instant::now() {
             return;
         }
-        self.apply_due_preference(app, log, f32::MAX);
+        self.apply_due_changes(app, log, f32::MAX);
         let Some((name, secs)) = self.plan.pop_front() else {
             return;
         };
@@ -575,11 +583,48 @@ fn log_raw_event(log: &mut Log, raw: &[u8; SDL_EVENT_BYTES], logged: &mut u64, m
     log.line(&format!("sdl event type {kind:#x} raw {hex}"));
 }
 
-pub fn run() -> Result<()> {
-    tv_app::webos_update::point_config_dir_at_data_dir();
+fn name_the_app() {
     if std::env::var_os(hwmedia::webos::APP_ID_ENV).is_none() {
         unsafe { std::env::set_var(hwmedia::webos::APP_ID_ENV, tv_update::webos::APP_ID) };
     }
+}
+
+type Layer = lumina_video_core::player_builder::PresentedLayer;
+
+fn platform_layer(size: (u32, u32)) -> Result<Option<Layer>> {
+    Layer::platform(size)
+        .map(|l| ExportedPlane::open().map(|p| l.with_plane(Box::new(p))))
+        .transpose()
+}
+
+fn start_sdl() -> Result<Sdl> {
+    let sdl = Sdl::load()?;
+    sdl.set_hint("SDL_WEBOS_ACCESS_POLICY_KEYS_BACK", "true");
+    sdl.set_hint("SDL_WEBOS_ACCESS_POLICY_KEYS_EXIT", "true");
+    let init = sdl.sym::<unsafe extern "C" fn(u32) -> c_int>("SDL_Init")?;
+    if unsafe { init(SDL_INIT_VIDEO) } != 0 {
+        return Err(anyhow!("SDL_Init: {}", sdl.error()));
+    }
+    Ok(sdl)
+}
+
+pub fn check_layer() -> Result<Option<Layer>, String> {
+    name_the_app();
+    let open = || {
+        let sdl = start_sdl()?;
+        let mut host = SdlHost {
+            sdl: &sdl,
+            window: std::ptr::null_mut(),
+        };
+        let config = open_window(&mut host, None).map_err(|e| anyhow!(e))?;
+        platform_layer(config.size)
+    };
+    open().map_err(|e: anyhow::Error| format!("the TV gave the check no window: {e:#}"))
+}
+
+pub fn run() -> Result<()> {
+    tv_app::webos_update::point_config_dir_at_data_dir();
+    name_the_app();
     if std::env::var_os("TVBENCH_DIAG_DIR").is_none() {
         let diag = tv_app::config::config_dir().join("diag");
         let _ = std::fs::create_dir_all(&diag);
@@ -602,13 +647,7 @@ pub fn run() -> Result<()> {
 
 fn run_webos_window(log: &mut Log) -> Result<()> {
     tv_app::diag::install_panic_hook(tv_app::diag::diag_dir());
-    let sdl = Sdl::load()?;
-    sdl.set_hint("SDL_WEBOS_ACCESS_POLICY_KEYS_BACK", "true");
-    sdl.set_hint("SDL_WEBOS_ACCESS_POLICY_KEYS_EXIT", "true");
-    let init = sdl.sym::<unsafe extern "C" fn(u32) -> c_int>("SDL_Init")?;
-    if unsafe { init(SDL_INIT_VIDEO) } != 0 {
-        return Err(anyhow!("SDL_Init: {}", sdl.error()));
-    }
+    let sdl = start_sdl()?;
     let requested = std::env::var("TVBENCH_WEBOS_SIZE")
         .ok()
         .and_then(|v| parse_size(&v));
@@ -688,9 +727,7 @@ fn run_webos_window(log: &mut Log) -> Result<()> {
     stage.r.direct_present = true;
     let mut app = App::from_config();
     app.use_remote_key_names(tv_app::webos_input::hint_names());
-    let layer = lumina_video_core::player_builder::PresentedLayer::platform(config.size)
-        .map(|l| ExportedPlane::open().map(|p| l.with_plane(Box::new(p))))
-        .transpose()?;
+    let layer = platform_layer(config.size)?;
     app.use_lumina_layered(gpu.clone(), &mut stage, layer);
     app.set_refresh_hz(60.0);
     tv_app::remote_boot::attach_from_env(&mut app);
