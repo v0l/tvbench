@@ -16,7 +16,7 @@ tv-store = { path = "../tv-store" }
 glass_bench = { workspace = true, features = ["winit"] }
 glass_bench_core = { workspace = true }
 glass_bench_render = { workspace = true }
-lumina-video-core = { default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "a0d1291827388e2a9210fab97999506748be1d9b" }
+lumina-video-core = { default-features = false, git = "https://github.com/v0l/lumina-video.git", rev = "32467182f5064e0324cdeaf9a95ea8a65700df6c" }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "gles"] }
 winit = { version = "0.30", features = ["android-game-activity"] }
 android-activity = { version = "0.6", features = ["game-activity"] }
